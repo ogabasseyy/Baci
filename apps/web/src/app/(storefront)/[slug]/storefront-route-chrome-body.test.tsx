@@ -1,0 +1,193 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const pathnameState = vi.hoisted(() => ({
+  pending: null as Promise<never> | null,
+  value: '/acme',
+}));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => {
+    if (pathnameState.pending) {
+      throw pathnameState.pending;
+    }
+    return pathnameState.value;
+  },
+}));
+vi.mock('@/components/storefront/experience/ExperienceShell', () => ({
+  ExperienceShell: ({
+    children,
+    merchantSlug,
+  }: {
+    children: React.ReactNode;
+    merchantSlug: string;
+  }) => (
+    <div data-merchant-slug={merchantSlug} data-testid="experience-shell">
+      {children}
+    </div>
+  ),
+}));
+vi.mock('@/components/storefront/experience/ExperienceUnavailable', () => ({
+  ExperienceUnavailable: ({ checkoutPath }: { checkoutPath: string }) => (
+    <div data-testid="experience-unavailable">{checkoutPath}</div>
+  ),
+}));
+
+import { StorefrontNativeChromeSlot } from './storefront-native-chrome-slot';
+import { StorefrontRouteChromeBody } from './storefront-route-chrome-body';
+import type { StorefrontShellBridgeState } from './storefront-shell-bridge-context';
+
+const baseMerchant = {
+  id: 'merchant-1',
+  user_id: '',
+  business_name: 'Acme Store',
+  business_type: 'electronics',
+  slug: 'acme',
+  template_id: 'ogabassey',
+  is_published: true,
+};
+
+function makeReadyBridge(
+  experienceState: Extract<
+    StorefrontShellBridgeState,
+    { kind: 'ready' }
+  >['experienceState'],
+  routingMode: 'path' | 'domain' = 'path'
+): Extract<StorefrontShellBridgeState, { kind: 'ready' }> {
+  return {
+    kind: 'ready',
+    appearance: { mode: 'light', variant: 'ogabassey' },
+    chatwootConfig: null,
+    experienceState,
+    shellSnapshot: {
+      merchant: baseMerchant,
+      routingMode,
+      basePath: routingMode === 'domain' ? '' : '/acme',
+      navigationCategories: [],
+    },
+  };
+}
+
+describe('StorefrontRouteChromeBody', () => {
+  beforeEach(() => {
+    pathnameState.pending = null;
+    pathnameState.value = '/acme';
+  });
+
+  it('hides native chrome on Experience-owned routes and shows ExperienceUnavailable except on checkout', async () => {
+    pathnameState.value = '/acme/products/phone';
+    const ownedBridge = makeReadyBridge({
+      status: 'ready',
+      routes: [{ path: '/products/[handle]', view: 'product' }],
+    });
+
+    const { rerender } = render(
+      <StorefrontRouteChromeBody
+        bridgeState={ownedBridge}
+        dynamicSlot={<div data-testid="dynamic-slot" />}
+        experienceRuntimeEnabled
+        headerSlot={<div>Header</div>}
+        shellSnapshot={ownedBridge.shellSnapshot}
+      >
+        <StorefrontNativeChromeSlot>
+          <div data-testid="native-footer">Footer</div>
+        </StorefrontNativeChromeSlot>
+        <div>Route child</div>
+      </StorefrontRouteChromeBody>
+    );
+
+    expect(screen.getByTestId('experience-shell')).toHaveAttribute(
+      'data-merchant-slug',
+      'acme'
+    );
+    await waitFor(() => {
+      expect(screen.queryByText('Header')).not.toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('native-footer')).not.toBeInTheDocument();
+    expect(screen.queryByRole('main')).not.toBeInTheDocument();
+    expect(screen.getByText('Route child')).toBeInTheDocument();
+
+    const unavailableBridge = makeReadyBridge(
+      { status: 'unavailable' },
+      'domain'
+    );
+    pathnameState.value = '/shop';
+    rerender(
+      <StorefrontRouteChromeBody
+        bridgeState={unavailableBridge}
+        dynamicSlot={null}
+        experienceRuntimeEnabled={false}
+        headerSlot={<div>Header</div>}
+        shellSnapshot={unavailableBridge.shellSnapshot}
+      >
+        <div>Checkout route</div>
+      </StorefrontRouteChromeBody>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('experience-unavailable')).toHaveTextContent(
+        '/checkout'
+      );
+    });
+    expect(screen.queryByText('Checkout route')).not.toBeInTheDocument();
+
+    pathnameState.value = '/checkout';
+    rerender(
+      <StorefrontRouteChromeBody
+        bridgeState={unavailableBridge}
+        dynamicSlot={null}
+        experienceRuntimeEnabled={false}
+        headerSlot={<div>Header</div>}
+        shellSnapshot={unavailableBridge.shellSnapshot}
+      >
+        <div>Checkout route</div>
+      </StorefrontRouteChromeBody>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Checkout route')).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId('experience-unavailable')
+    ).not.toBeInTheDocument();
+  });
+
+  it('marks header navigation hidden on /track-order routes and preserves children when pathname suspends', async () => {
+    pathnameState.value = '/acme/track-order';
+    const readyBridge = makeReadyBridge({ status: 'none' });
+
+    const { container, rerender } = render(
+      <StorefrontRouteChromeBody
+        bridgeState={readyBridge}
+        dynamicSlot={null}
+        experienceRuntimeEnabled={false}
+        headerSlot={<div>Header</div>}
+        shellSnapshot={readyBridge.shellSnapshot}
+      >
+        <div>Track order route</div>
+      </StorefrontRouteChromeBody>
+    );
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('.storefront-header-slot')
+      ).toHaveAttribute('data-hide-navigation', 'true');
+    });
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
+
+    pathnameState.pending = new Promise<never>(() => undefined);
+    rerender(
+      <StorefrontRouteChromeBody
+        bridgeState={null}
+        dynamicSlot={null}
+        experienceRuntimeEnabled={false}
+        headerSlot={<div>Header</div>}
+        shellSnapshot={null}
+      >
+        <div>Static fallback child</div>
+      </StorefrontRouteChromeBody>
+    );
+
+    expect(screen.getByText('Static fallback child')).toBeInTheDocument();
+  });
+});

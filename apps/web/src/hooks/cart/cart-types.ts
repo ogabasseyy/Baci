@@ -157,6 +157,11 @@ export interface CartContextType {
 }
 
 export interface StorefrontCartProviderProps {
+  /**
+   * True while the layout shell is still resolving the storefront tenant.
+   * Defers storage hydration and blocks mutations until a tenant slug binds.
+   */
+  awaitingTenantBinding?: boolean;
   children: ReactNode;
   enableSmartCartPro?: boolean;
   merchantSlug?: string | null;

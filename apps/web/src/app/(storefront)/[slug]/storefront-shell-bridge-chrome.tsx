@@ -24,10 +24,8 @@ import type { StorefrontShellSnapshot } from '@/hooks/merchant/types';
 import { getStorefrontChatwootWidgetConfig } from '@/lib/chatwoot/storefront-widget-config';
 import { loadPublishedExperience } from '@/lib/experience/published-manifest';
 import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runtime';
-import {
-  type StorefrontBridgeExperienceState,
-  StorefrontNativeChromeSlot,
-} from './storefront-client-shell';
+import { StorefrontNativeChromeSlot } from './storefront-native-chrome-slot';
+import type { StorefrontBridgeExperienceState } from './storefront-shell-bridge-context';
 
 export async function resolveBridgeExperienceState(
   merchant: StorefrontShellSnapshot['merchant']

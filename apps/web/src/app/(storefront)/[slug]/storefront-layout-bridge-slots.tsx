@@ -1,9 +1,5 @@
 import { loadUnpublishedStorefront } from '@/components/storefront/unpublished-storefront';
 import {
-  StorefrontShellBridgeSync,
-  StorefrontShellUnpublishedSync,
-} from './storefront-client-shell';
-import {
   resolveStorefrontLayoutTenant,
   type StorefrontLayoutBaseResolution,
 } from './storefront-layout-tenant';
@@ -13,6 +9,8 @@ import {
   StorefrontBridgeHeadEffects,
   StorefrontOgabasseyHeaderBridge,
 } from './storefront-shell-bridge-chrome';
+import { StorefrontShellBridgeSync } from './storefront-shell-bridge-sync';
+import { StorefrontShellUnpublishedSync } from './storefront-shell-unpublished-sync';
 
 /**
  * Streams the request-scoped header bridge once the merchant base snapshot

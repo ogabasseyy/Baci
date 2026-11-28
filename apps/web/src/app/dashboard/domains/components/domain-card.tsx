@@ -65,7 +65,7 @@ interface DomainCardProps {
   domain: Domain;
 }
 
-const DOMAIN_REQUEST_TIMEOUT_MS = 10_000;
+const DOMAIN_VERIFY_TIMEOUT_MS = 35_000;
 
 type ToastFn = ReturnType<typeof useToast>['toast'];
 type AppRouter = ReturnType<typeof useRouter>;
@@ -91,7 +91,7 @@ async function runVerifyDomain({
   const controller = new AbortController();
   const timeoutId = setTimeout(
     () => controller.abort(),
-    DOMAIN_REQUEST_TIMEOUT_MS
+    DOMAIN_VERIFY_TIMEOUT_MS
   );
 
   try {
@@ -153,7 +153,7 @@ async function runDeleteDomain({
   const controller = new AbortController();
   const timeoutId = setTimeout(
     () => controller.abort(),
-    DOMAIN_REQUEST_TIMEOUT_MS
+    DOMAIN_VERIFY_TIMEOUT_MS
   );
 
   try {

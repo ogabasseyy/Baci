@@ -145,6 +145,28 @@ CREATE POLICY domain_provider_bindings_merchant_select
     )
   );
 
+-- Allow staff with effective settings.view or settings.edit to read pending/active
+-- parent rows in public.domains so onboarding/verification/deletion queries succeed.
+DROP POLICY IF EXISTS domains_staff_settings_select ON public.domains;
+CREATE POLICY domains_staff_settings_select
+  ON public.domains
+  FOR SELECT
+  TO authenticated
+  USING (
+    public.check_staff_permission(
+      auth.uid(),
+      domains.merchant_id,
+      'settings',
+      'view'
+    )
+    OR public.check_staff_permission(
+      auth.uid(),
+      domains.merchant_id,
+      'settings',
+      'edit'
+    )
+  );
+
 -- Protect SaaS-bound parent `public.domains` rows from direct client mutations
 -- to routing-authoritative columns AND from direct client DELETEs.
 CREATE OR REPLACE FUNCTION domain_lifecycle_private.guard_saas_bound_domains_parent_update()
@@ -554,6 +576,15 @@ BEGIN
 
   IF v_target.status <> 'active' THEN
     RAISE EXCEPTION 'domain_not_active' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.domain_provider_bindings b
+    WHERE b.domain_id = v_target.id
+      AND b.lifecycle_state IN ('deleting', 'deleting_reconciling')
+  ) THEN
+    RAISE EXCEPTION 'domain_deletion_in_progress' USING ERRCODE = 'P0001';
   END IF;
 
   PERFORM pg_catalog.set_config('app.domain_lifecycle_bypass', 'on', true);

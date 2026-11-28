@@ -40,7 +40,10 @@ export async function GET(
       );
     }
 
-    if (!hasPermission(access, 'settings', 'view')) {
+    if (
+      !hasPermission(access, 'settings', 'view') &&
+      !hasPermission(access, 'settings', 'edit')
+    ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

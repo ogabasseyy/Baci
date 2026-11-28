@@ -222,12 +222,23 @@ export async function POST(request: NextRequest) {
         verification_records?: DomainBindingRow['provider_verification_records'];
       };
 
-      const { data: domainRow } = await supabase
+      const { data: domainRow, error: domainLookupError } = await supabase
         .from('domains')
         .select(DOMAIN_SELECT)
         .eq('id', reserved.domain_id)
         .eq('merchant_id', merchantId)
         .maybeSingle();
+
+      if (domainLookupError || !domainRow) {
+        console.error(
+          'Post-reservation domain lookup failed:',
+          domainLookupError
+        );
+        return NextResponse.json(
+          { error: 'Failed to load reserved domain record' },
+          { status: 500 }
+        );
+      }
 
       if (reserved.status === 'in_flight') {
         return NextResponse.json(

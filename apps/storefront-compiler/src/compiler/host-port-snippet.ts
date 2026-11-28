@@ -17,6 +17,17 @@ export function buildFramedHostPortSnippet(
 const ALLOWED_HOST_ORIGINS = ${JSON.stringify(allowedOrigins)};
 const TRUSTED_HOST_ORIGIN = ${JSON.stringify(hostOrigin ?? '')};
 const ALLOW_PUBLISHED_HOST_CONNECT = ${JSON.stringify(allowPublishedHost)};
+const CALL_HOST_PORT_POST =
+  typeof MessagePort !== 'undefined' && typeof MessagePort.prototype?.postMessage === 'function'
+    ? Function.prototype.call.bind(MessagePort.prototype.postMessage)
+    : null;
+function postHostPortMsg(port, payload) {
+  if (!port) return;
+  if (CALL_HOST_PORT_POST) {
+    try { CALL_HOST_PORT_POST(port, payload); return; } catch {}
+  }
+  if (typeof port.postMessage === 'function') port.postMessage(payload);
+}
 let hostPort = null;
 let hostInstanceId = '';
 let hostBuildDigest = '';
@@ -72,7 +83,7 @@ function notifyHostRenderFailed() {
   if (hostRenderFailed) return;
   hostRenderFailed = true;
   if (hostPort && hostNonce) {
-    hostPort.postMessage({ type: 'render-failed', nonce: hostNonce, code: 'HYDRATION_FAILED' });
+    postHostPortMsg(hostPort, { type: 'render-failed', nonce: hostNonce, code: 'HYDRATION_FAILED' });
   }
 }
 
@@ -140,15 +151,22 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
       }
     };
     if (typeof hostPort.start === 'function') hostPort.start();
-    hostPort.postMessage({ type: 'ready', nonce: hostNonce, readiness: 'react-commit/v1' });
+    postHostPortMsg(hostPort, { type: 'ready', nonce: hostNonce, readiness: 'react-commit/v1' });
     if (hostRenderFailed) {
-      hostPort.postMessage({ type: 'render-failed', nonce: hostNonce, code: 'HYDRATION_FAILED' });
+      postHostPortMsg(hostPort, { type: 'render-failed', nonce: hostNonce, code: 'HYDRATION_FAILED' });
     }
     if (typeof window.removeEventListener === 'function') {
       window.removeEventListener('message', onHostConnect);
     }
   };
   window.addEventListener('message', onHostConnect);
+  window.addEventListener(
+    'pagehide',
+    (ev) => {
+      if (!ev?.persisted && !hostRenderCommitted) notifyHostRenderFailed();
+    },
+    true
+  );
 }
 
 function isValidHostRouteState(v) {

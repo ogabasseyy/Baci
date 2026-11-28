@@ -3,6 +3,7 @@ import {
   cspAllowlistSchema,
   hostOriginSchema,
   httpsOriginSchema,
+  isValidCollectionRouteParams,
   isValidProductRouteParams,
   previewOriginSchema,
 } from './origin-schemas';
@@ -114,6 +115,24 @@ describe('origin-schemas', () => {
     expect(isValidProductRouteParams(['variantId'])).toBe(false);
     expect(isValidProductRouteParams(['category', 'variant'])).toBe(false);
     expect(isValidProductRouteParams(['unknownQualifier', 'productSlug'])).toBe(
+      false
+    );
+  });
+
+  it('validates collection route parameter combinations via isValidCollectionRouteParams', () => {
+    expect(isValidCollectionRouteParams(['handle'])).toBe(true);
+    expect(isValidCollectionRouteParams(['brand'])).toBe(true);
+    expect(isValidCollectionRouteParams(['category', 'brand'])).toBe(true);
+    expect(isValidCollectionRouteParams(['categoryId', 'condition'])).toBe(
+      true
+    );
+
+    expect(isValidCollectionRouteParams([])).toBe(false);
+    expect(isValidCollectionRouteParams(['locale', 'brand'])).toBe(false);
+    expect(isValidCollectionRouteParams(['category', 'collection'])).toBe(
+      false
+    );
+    expect(isValidCollectionRouteParams(['categoryId', 'collectionId'])).toBe(
       false
     );
   });

@@ -1,6 +1,7 @@
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { buildFramedAnchorInterceptorSnippet } from './framed-anchor-snippet';
+import { buildDeclaredRouteMatcherSnippet } from './route-matcher-snippet';
 
 describe('framed-anchor-snippet', () => {
   it('routes same-tab clicks to navigation.go, _blank/auxclick to navigation.open, and /checkout to checkout.open', () => {
@@ -13,26 +14,43 @@ describe('framed-anchor-snippet', () => {
         rootHandlers.set(t, cb);
       },
     };
-    const ctx: Record<string, unknown> = {
-      TRUSTED_HOST_ORIGIN: 'https://shop.ogabassey.com',
-      window: { parent: {}, addEventListener: () => {} },
-      document: rootEl,
-      URL,
-      WeakSet,
-      Promise,
-    };
-    vm.runInNewContext(
-      `${buildFramedAnchorInterceptorSnippet()}\nglobalThis.attach = attachFramedNavigationInterceptors;`,
-      ctx
-    );
-    (
-      ctx.attach as (
+    const ctx: {
+      attach?: (
         c: unknown,
         com: unknown,
         init: unknown,
         getP: () => string
-      ) => void
-    )(
+      ) => void;
+      [key: string]: unknown;
+    } = {
+      DECLARED_ROUTES: [
+        { path: '/', view: 'home' },
+        { path: '/collections/:handle', view: 'collection' },
+      ],
+      TRUSTED_HOST_ORIGIN: 'https://shop.ogabassey.com',
+      window: {
+        parent: {},
+        open: () => ({}),
+        location: { origin: 'https://shop.ogabassey.com', assign: () => {} },
+        addEventListener: () => {},
+      },
+      document: rootEl,
+      URL,
+      Object,
+      Array,
+      Math,
+      decodeURIComponent,
+      WeakSet,
+      Promise,
+    };
+    vm.runInNewContext(
+      `${buildDeclaredRouteMatcherSnippet()}\n${buildFramedAnchorInterceptorSnippet()}\nglobalThis.attach = attachFramedNavigationInterceptors;`,
+      ctx
+    );
+    if (typeof ctx.attach !== 'function') {
+      throw new Error('Expected attachFramedNavigationInterceptors');
+    }
+    ctx.attach(
       rootEl,
       {
         navigation: {
@@ -69,10 +87,10 @@ describe('framed-anchor-snippet', () => {
       target: makeAnchor('/collections/phones?brand=Apple'),
       preventDefault: () => {},
     });
-    rootHandlers.get('click')?.({
-      type: 'click',
-      button: 0,
-      target: makeAnchor('/products/iphone-16?variant=blue#specs', '_blank'),
+    rootHandlers.get('auxclick')?.({
+      type: 'auxclick',
+      button: 1,
+      target: makeAnchor('/products/iphone-16?variant=blue#specs'),
       preventDefault: () => {},
     });
     rootHandlers.get('click')?.({
@@ -85,5 +103,89 @@ describe('framed-anchor-snippet', () => {
     expect(goCalls).toEqual(['/collections/phones?brand=Apple']);
     expect(openCalls).toEqual(['/products/iphone-16?variant=blue#specs']);
     expect(checkoutOpened).toBe(1);
+  });
+
+  it('enforces standalone same-origin declared-route navigation boundary while allowing authorized SDK navigation', () => {
+    let navListener: ((ev: unknown) => void) | undefined;
+    const assigned: string[] = [];
+    const winSelf: Record<string, unknown> = {
+      location: {
+        origin: 'https://shop.ogabassey.com',
+        assign: (p: string) => {
+          assigned.push(p);
+          let blocked = false;
+          navListener?.({
+            cancelable: true,
+            hashChange: false,
+            destination: {
+              url: new URL(p, 'https://shop.ogabassey.com').href,
+            },
+            preventDefault: () => {
+              blocked = true;
+            },
+          });
+          if (blocked) assigned.pop();
+        },
+      },
+      open: () => ({}),
+      navigation: {
+        currentEntry: { url: 'https://shop.ogabassey.com/' },
+        addEventListener: (_t: string, cb: (ev: unknown) => void) => {
+          navListener = cb;
+        },
+      },
+    };
+    winSelf.parent = winSelf;
+    const ctx: {
+      install?: () => boolean;
+      goAuth?: (p: string) => void;
+      [key: string]: unknown;
+    } = {
+      DECLARED_ROUTES: [
+        { path: '/', view: 'home' },
+        { path: '/collections/:handle', view: 'collection' },
+      ],
+      window: winSelf,
+      URL,
+      Object,
+      Array,
+      Math,
+      decodeURIComponent,
+    };
+    vm.runInNewContext(
+      `${buildDeclaredRouteMatcherSnippet()}\n${buildFramedAnchorInterceptorSnippet()}\nglobalThis.install = installRuntimeNavigationBoundary; globalThis.goAuth = dispatchAuthorizedStandaloneLocationAssign;`,
+      ctx
+    );
+    if (typeof ctx.install !== 'function' || typeof ctx.goAuth !== 'function') {
+      throw new Error('Expected runtime navigation boundary entry points');
+    }
+    expect(ctx.install()).toBe(true);
+
+    // Direct cross-origin and undeclared navigations are prevented
+    let externalBlocked = false;
+    navListener?.({
+      cancelable: true,
+      hashChange: false,
+      destination: { url: 'https://evil.example/steal' },
+      preventDefault: () => {
+        externalBlocked = true;
+      },
+    });
+    expect(externalBlocked).toBe(true);
+
+    let undeclaredBlocked = false;
+    navListener?.({
+      cancelable: true,
+      hashChange: false,
+      destination: { url: 'https://shop.ogabassey.com/secret-admin' },
+      preventDefault: () => {
+        undeclaredBlocked = true;
+      },
+    });
+    expect(undeclaredBlocked).toBe(true);
+
+    // Authorized SDK navigation to declared route succeeds
+    ctx.goAuth('/collections/phones?brand=Apple');
+    expect(assigned).toEqual(['/collections/phones?brand=Apple']);
   });
 });

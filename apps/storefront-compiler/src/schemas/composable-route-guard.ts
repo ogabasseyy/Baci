@@ -1,5 +1,8 @@
 import type { z } from 'zod';
-import { isValidProductRouteParams } from './origin-schemas';
+import {
+  isValidCollectionRouteParams,
+  isValidProductRouteParams,
+} from './origin-schemas';
 
 const RESERVED_PUBLISHED_EXPERIENCE_PAGES: ReadonlySet<string> = new Set([
   'about',
@@ -72,6 +75,14 @@ export function validateRouteViewShape(
     ctx.addIssue({
       code: 'custom',
       message: `${route.view} route "${route.path}" must capture a dynamic segment`,
+    });
+  } else if (
+    route.view === 'collection' &&
+    !isValidCollectionRouteParams(Array.from(paramNames))
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `collection route "${route.path}" must capture recognized collection/category or filter parameters`,
     });
   } else if (
     route.view === 'product' &&

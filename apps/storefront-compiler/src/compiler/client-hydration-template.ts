@@ -24,6 +24,7 @@ ${buildFramedHostPortSnippet(previewOrigin, hostOrigin, mode)}
 ${buildHostBootstrapStateSnippet()}
 ${buildRouteEnrichmentSnippet()}
 ${buildFramedAnchorInterceptorSnippet()}
+const RUNTIME_NAV_READY = installRuntimeNavigationBoundary();
 const UNSAFE_PATH_CHARS = /[\\\\\\u0000-\\u001f\\u007f]/;
 function resolveSafeInternalPath(p) {
   if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || UNSAFE_PATH_CHARS.test(p)) {
@@ -66,7 +67,7 @@ function resolveDeclaredNavigationTarget(rawPath) {
 }
 const rootElement = document.getElementById('root');
 const stateScript = document.getElementById('__BACI_STOREFRONT_STATE__');
-if (rootElement && stateScript?.textContent) {
+if (RUNTIME_NAV_READY && rootElement && stateScript?.textContent) {
   void (async () => {
     try {
       const initialProps = JSON.parse(stateScript.textContent);
@@ -156,7 +157,7 @@ if (rootElement && stateScript?.textContent) {
             canonicalPath: resolved.normalized,
             publicDataRevision: currentRevision,
           };
-          window.location.assign(resolved.normalized);
+          dispatchAuthorizedStandaloneLocationAssign(resolved.normalized);
           return { status: 'ok', value: nextState };
         }
         if (method === 'navigation.open') {
@@ -166,10 +167,10 @@ if (rootElement && stateScript?.textContent) {
           if (window.parent && window.parent !== window) {
             return dispatchFramedNavigation('navigation.open', safePath, routeEpoch);
           }
-          if (typeof window.open !== 'function') {
+          if (!NATIVE_WINDOW_OPEN) {
             return { status: 'error', code: 'UNSUPPORTED_BROWSER_API', message: 'New browsing context unavailable' };
           }
-          const win = window.open(safePath, '_blank');
+          const win = openAuthorizedStandaloneWindow(safePath);
           if (win) {
             try { win.opener = null; } catch {}
             return { status: 'ok', value: { presented: true } };

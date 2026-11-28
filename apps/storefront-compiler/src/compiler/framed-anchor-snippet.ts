@@ -1,5 +1,9 @@
+import { buildRuntimeNavigationBoundarySnippet } from './runtime-navigation-boundary';
+
 export function buildFramedAnchorInterceptorSnippet(): string {
   return `
+${buildRuntimeNavigationBoundarySnippet()}
+
 function readDomStringAttr(el, attrName, propName) {
   if (!el) return null;
   if (typeof el.hasAttribute === 'function' && typeof el.getAttribute === 'function') {
@@ -39,7 +43,7 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
     (typeof TRUSTED_HOST_ORIGIN === 'string' && TRUSTED_HOST_ORIGIN.length > 0 && origin === TRUSTED_HOST_ORIGIN);
 
   const handleClick = (boundRoot) => (event) => {
-    if (!event || event.defaultPrevented) return;
+    if (!event || (typeof wasMerchantPrevented === 'function' ? wasMerchantPrevented(event) : event.defaultPrevented)) return;
     const isAuxClick = event.type === 'auxclick';
     if (event.type !== 'click' && !isAuxClick) return;
     if (isAuxClick ? event.button !== 1 : (typeof event.button === 'number' && event.button !== 0)) return;
@@ -132,7 +136,7 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
   };
 
   const handleSubmit = (event) => {
-    if (!event || event.defaultPrevented) return;
+    if (!event || (typeof wasMerchantPrevented === 'function' ? wasMerchantPrevented(event) : event.defaultPrevented)) return;
     if (seenSubmits && typeof event === 'object') {
       if (seenSubmits.has(event)) return;
       seenSubmits.add(event);

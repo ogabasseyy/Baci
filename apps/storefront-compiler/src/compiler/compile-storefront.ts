@@ -55,7 +55,7 @@ export interface CompiledStorefrontRelease {
  * Security is enforced by capability boundaries rather than static JS AST denylisting:
  * 1. Closed-graph esbuild + Tailwind v4 resolution (pinned package allowlist, virtual files, declared assets).
  * 2. Zero-binding V8 isolate (`bindings: []`) + Outbound Worker (`merchant_id` bound from dispatch params) + runtime SSR try/catch fallback.
- * 3. Strict runtime CSP (`form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'`) and opaque `sandbox="allow-scripts"` iframe + authenticated MessagePort host validation.
+ * 3. Browser capability containment: strict CSP (`script-src 'self'`, `worker-src 'none'`, `form-action 'none'`, `base-uri 'none'`, `object-src 'none'`, `frame-src 'none'`), `window.open` lockdown, host-bound `frame-ancestors` + parent `frame-src` CSP + `bindExperiencePort` single-load teardown for opaque `sandbox="allow-scripts"` frames, and a fail-closed pre-entry `window.navigation` (`currentEntry !== null`) `'navigate'` guard for standalone `full-code` storefronts.
  */
 export async function compileStorefrontWorker(
   rawInput: unknown

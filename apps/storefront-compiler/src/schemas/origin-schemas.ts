@@ -98,6 +98,43 @@ const RECOGNIZED_PRODUCT_QUALIFIER_PARAMS: ReadonlySet<string> = new Set(
   )
 );
 
+const COLLECTION_SLUG_QUALIFIER_PARAMS: ReadonlySet<string> = new Set(
+  'category|categorySlug|collection|collectionSlug|handle|slug|department'.split(
+    '|'
+  )
+);
+
+const COLLECTION_ID_QUALIFIER_PARAMS: ReadonlySet<string> = new Set([
+  'categoryId',
+  'collectionId',
+]);
+
+const COLLECTION_FILTER_QUALIFIER_PARAMS: ReadonlySet<string> = new Set([
+  'brand',
+  'condition',
+  'filter',
+  'page',
+]);
+
+export function isValidCollectionRouteParams(
+  paramList: readonly string[]
+): boolean {
+  if (paramList.length === 0) return false;
+  if (paramList.length === 1) return true;
+  let catSlugCount = 0;
+  let catIdCount = 0;
+  for (const p of paramList) {
+    if (COLLECTION_SLUG_QUALIFIER_PARAMS.has(p)) {
+      catSlugCount += 1;
+    } else if (COLLECTION_ID_QUALIFIER_PARAMS.has(p)) {
+      catIdCount += 1;
+    } else if (!COLLECTION_FILTER_QUALIFIER_PARAMS.has(p)) {
+      return false;
+    }
+  }
+  return catSlugCount <= 1 && catIdCount <= 1;
+}
+
 export function isValidProductRouteParams(
   paramList: readonly string[]
 ): boolean {

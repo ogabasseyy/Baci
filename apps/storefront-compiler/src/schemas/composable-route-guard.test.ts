@@ -67,5 +67,17 @@ describe('composable-route-guard', () => {
         'variantId',
       ]).success
     ).toBe(false);
+    expect(
+      checkShape({ path: '/:locale/:brand', view: 'collection' }, true, [
+        'locale',
+        'brand',
+      ]).success
+    ).toBe(false);
+    expect(
+      checkShape({ path: '/:category/:brand', view: 'collection' }, true, [
+        'category',
+        'brand',
+      ]).success
+    ).toBe(true);
   });
 });

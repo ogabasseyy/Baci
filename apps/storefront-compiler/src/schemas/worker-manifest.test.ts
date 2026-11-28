@@ -59,5 +59,25 @@ describe('worker-manifest schema', () => {
     expect(() => parseWorkerStorefrontManifest(wrongTenantHost)).toThrow(
       /must match merchantSlug/
     );
+
+    const unsupportedMultiCollection = createOgabasseyStorefrontManifest();
+    unsupportedMultiCollection.routes.push({
+      path: '/collections/:locale/:brand',
+      view: 'collection',
+    });
+    expect(() =>
+      parseWorkerStorefrontManifest(unsupportedMultiCollection)
+    ).toThrow(/recognized collection\/category or filter/i);
+
+    const validMultiCollection = createOgabasseyStorefrontManifest();
+    validMultiCollection.routes.push({
+      path: '/collections/:category/:brand',
+      view: 'collection',
+    });
+    expect(
+      parseWorkerStorefrontManifest(validMultiCollection).routes.some(
+        (r) => r.path === '/collections/:category/:brand'
+      )
+    ).toBe(true);
   });
 });

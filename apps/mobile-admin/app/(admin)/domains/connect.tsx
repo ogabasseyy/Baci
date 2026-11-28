@@ -25,7 +25,7 @@ import { supabase } from '@/lib/supabase';
 // Basic Regex Validation
 const DOMAIN_REGEX =
   /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/i;
-const DOMAIN_CONNECT_TIMEOUT_MS = 10_000;
+const DOMAIN_CONNECT_TIMEOUT_MS = 30_000;
 
 interface DomainVerificationRecord {
   type: string;

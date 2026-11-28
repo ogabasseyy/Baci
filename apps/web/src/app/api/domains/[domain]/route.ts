@@ -323,6 +323,13 @@ export async function DELETE(
         vercel_create_state?: DomainBindingRow['vercel_create_state'];
       };
 
+      if (reqData.status === 'not_found') {
+        return NextResponse.json(
+          { error: 'Domain not found' },
+          { status: 404 }
+        );
+      }
+
       if (reqData.status === 'in_flight') {
         return NextResponse.json(
           {
@@ -334,41 +341,43 @@ export async function DELETE(
         );
       }
 
-      if (reqData.status === 'deleting' && reqData.operation_id) {
-        const result = await reconcileDeletingBinding(
-          {
-            ...(bindingRow as DomainBindingRow),
-            lifecycle_state: 'deleting',
-            current_operation_id: reqData.operation_id,
-            cloudflare_zone_id:
-              reqData.cloudflare_zone_id ?? bindingRow.cloudflare_zone_id,
-            cloudflare_hostname_id:
-              reqData.cloudflare_hostname_id ??
-              bindingRow.cloudflare_hostname_id,
-            cloudflare_create_state:
-              reqData.cloudflare_create_state ??
-              (bindingRow.cloudflare_create_state as DomainBindingRow['cloudflare_create_state']),
-            vercel_create_state:
-              reqData.vercel_create_state ??
-              (bindingRow.vercel_create_state as DomainBindingRow['vercel_create_state']),
-          },
-          { cfConfig, writer }
-        );
-
-        revalidateMerchantFeed(merchantId);
-        after(() => triggerDomainEdgeConfigSync());
-
+      if (reqData.status !== 'deleting' || !reqData.operation_id) {
         return NextResponse.json(
-          {
-            success: true,
-            released: result.released,
-            lifecycleState: result.released
-              ? 'deleted'
-              : 'deleting_reconciling',
-          },
-          { status: result.released ? 200 : 202 }
+          { error: 'Unexpected domain deletion state' },
+          { status: 500 }
         );
       }
+
+      const result = await reconcileDeletingBinding(
+        {
+          ...(bindingRow as DomainBindingRow),
+          lifecycle_state: 'deleting',
+          current_operation_id: reqData.operation_id,
+          cloudflare_zone_id:
+            reqData.cloudflare_zone_id ?? bindingRow.cloudflare_zone_id,
+          cloudflare_hostname_id:
+            reqData.cloudflare_hostname_id ?? bindingRow.cloudflare_hostname_id,
+          cloudflare_create_state:
+            reqData.cloudflare_create_state ??
+            (bindingRow.cloudflare_create_state as DomainBindingRow['cloudflare_create_state']),
+          vercel_create_state:
+            reqData.vercel_create_state ??
+            (bindingRow.vercel_create_state as DomainBindingRow['vercel_create_state']),
+        },
+        { cfConfig, writer }
+      );
+
+      revalidateMerchantFeed(merchantId);
+      after(() => triggerDomainEdgeConfigSync());
+
+      return NextResponse.json(
+        {
+          success: true,
+          released: result.released,
+          lifecycleState: result.released ? 'deleted' : 'deleting_reconciling',
+        },
+        { status: result.released ? 200 : 202 }
+      );
     }
 
     // Legacy Vercel BYOD or Baci-purchased domain cleanup (no SaaS binding)

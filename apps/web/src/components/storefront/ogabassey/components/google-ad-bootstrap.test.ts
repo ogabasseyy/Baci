@@ -59,7 +59,17 @@ describe('google-ad-bootstrap', () => {
       singleRequest: true,
     });
     expect(setConfig).toHaveBeenCalledWith({
+      pps: {
+        taxonomies: {
+          IAB_CONTENT_2_2: {
+            values: ['596', '632'],
+          },
+        },
+      },
       targeting: {
+        brand: null,
+        category: null,
+        page_type: 'home',
         path: '/',
       },
     });
@@ -97,7 +107,17 @@ describe('google-ad-bootstrap', () => {
     setGoogleAdManagerPath('/ogabassey/quiz');
 
     expect(setConfig).toHaveBeenLastCalledWith({
+      pps: {
+        taxonomies: {
+          IAB_CONTENT_2_2: {
+            values: ['596', '632'],
+          },
+        },
+      },
       targeting: {
+        brand: null,
+        category: null,
+        page_type: 'quiz',
         path: '/ogabassey/quiz',
       },
     });
@@ -106,7 +126,9 @@ describe('google-ad-bootstrap', () => {
 
   it('falls back to legacy GPT settings when setConfig is unavailable', async () => {
     addLoadedGptScript();
+    const clearTargeting = vi.fn();
     const pubAdsService = {
+      clearTargeting,
       collapseEmptyDivs: vi.fn(),
       enableSingleRequest: vi.fn(),
       setTargeting: vi.fn(),
@@ -130,6 +152,12 @@ describe('google-ad-bootstrap', () => {
     expect(pubAdsService.enableSingleRequest).toHaveBeenCalledOnce();
     expect(pubAdsService.collapseEmptyDivs).toHaveBeenCalledOnce();
     expect(pubAdsService.setTargeting).toHaveBeenCalledWith('path', '/');
+    expect(pubAdsService.setTargeting).toHaveBeenCalledWith(
+      'page_type',
+      'home'
+    );
+    expect(clearTargeting).toHaveBeenCalledWith('brand');
+    expect(clearTargeting).toHaveBeenCalledWith('category');
   });
 
   it('waits for the LCP window to end before injecting gpt.js into document.head', async () => {

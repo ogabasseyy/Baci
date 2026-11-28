@@ -1,6 +1,7 @@
 'use client';
 
 import { waitForLcpWindowEnd } from '@/lib/posthog/wait-for-lcp';
+import { deriveGptPageContext } from './derive-gpt-page-context';
 
 const GPT_SCRIPT_SRC = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
 
@@ -38,16 +39,29 @@ function setPagePathTargeting(
   googletag: typeof window.googletag,
   pubAdsService: googletag.PubAdsService
 ) {
+  const { iabContentIds, targeting } = deriveGptPageContext(targetedPath);
+
   if (typeof googletag.setConfig === 'function') {
     googletag.setConfig({
-      targeting: {
-        path: targetedPath,
+      pps: {
+        taxonomies: {
+          IAB_CONTENT_2_2: {
+            values: iabContentIds,
+          },
+        },
       },
+      targeting,
     });
     return;
   }
 
-  pubAdsService.setTargeting('path', targetedPath);
+  for (const [key, value] of Object.entries(targeting)) {
+    if (value !== null) {
+      pubAdsService.setTargeting(key, value);
+    } else {
+      pubAdsService.clearTargeting?.(key);
+    }
+  }
 }
 
 function configureGoogleTagServices(resolve: () => void) {

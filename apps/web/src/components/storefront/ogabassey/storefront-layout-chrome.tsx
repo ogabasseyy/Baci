@@ -150,7 +150,7 @@ export function OgabasseyLayoutChrome({
   if (section === 'header') {
     return (
       <>
-        <GoogleAdManager />
+        <GoogleAdManager merchantSlug={merchant?.slug} />
         {!resolvedHideNavigation && <Navbar storeSlug={basePath} />}
       </>
     );

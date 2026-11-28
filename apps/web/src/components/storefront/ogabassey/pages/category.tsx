@@ -157,13 +157,19 @@ export const OgabasseyV2CategoryPage: React.FC<
               onFilterChange={handleFilterChange}
               onClearFilters={() => setFilters(initialFilterState)}
             />
-            <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
-              <AdUnit
-                placementKey="SIDEBAR_HALF_PAGE"
-                refreshKey={serializeCategoryAdRefreshKey(filters, 1, viewMode)}
-                slotInstance="category-sidebar"
-              />
-            </div>
+            {filteredProducts.length > 0 && (
+              <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
+                <AdUnit
+                  placementKey="SIDEBAR_HALF_PAGE"
+                  refreshKey={serializeCategoryAdRefreshKey(
+                    filters,
+                    1,
+                    viewMode
+                  )}
+                  slotInstance="category-sidebar"
+                />
+              </div>
+            )}
           </div>
 
           {/* Product Grid */}

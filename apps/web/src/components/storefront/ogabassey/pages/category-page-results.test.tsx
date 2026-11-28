@@ -251,4 +251,15 @@ describe('CategoryPageResults', () => {
       screen.getByLabelText('Filters sidebar').parentElement
     ).not.toHaveClass('sticky');
   });
+
+  it('omits SIDEBAR_HALF_PAGE when no visible products remain on the screen', () => {
+    renderResults({
+      canShowFilters: true,
+      hasKnownProducts: false,
+      hasVisibleProducts: false,
+      visibleProducts: [],
+    });
+
+    expect(screen.queryByTestId('category-ad-unit')).not.toBeInTheDocument();
+  });
 });

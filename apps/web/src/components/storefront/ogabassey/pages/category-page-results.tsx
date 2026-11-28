@@ -130,17 +130,19 @@ export function CategoryPageResults({
               onClearFilters={onClearFilters}
               showPriceFilter={showPriceFilter}
             />
-            <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
-              <AdUnit
-                placementKey="SIDEBAR_HALF_PAGE"
-                refreshKey={serializeCategoryAdRefreshKey(
-                  filters,
-                  currentPageNumber,
-                  viewMode
-                )}
-                slotInstance="category-sidebar"
-              />
-            </div>
+            {hasVisibleProducts && (
+              <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
+                <AdUnit
+                  placementKey="SIDEBAR_HALF_PAGE"
+                  refreshKey={serializeCategoryAdRefreshKey(
+                    filters,
+                    currentPageNumber,
+                    viewMode
+                  )}
+                  slotInstance="category-sidebar"
+                />
+              </div>
+            )}
           </div>
         )}
 

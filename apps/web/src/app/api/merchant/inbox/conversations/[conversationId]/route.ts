@@ -48,7 +48,9 @@ export async function PATCH(
     conversationId: conversationId.data,
   };
   // Read before the chat changes: the reminder is then only written over this
-  // version, so a teammate's newer one is noticed.
+  // version, so a teammate's newer one is noticed. The receive time orders two
+  // changes when the chat no longer shows which one is in force.
+  const startedAt = new Date().toISOString();
   const seen =
     update.data.followUpAt !== undefined || update.data.status !== undefined
       ? await readChatFollowUpReminderVersion(resolved.supabase, chat)
@@ -66,6 +68,7 @@ export async function PATCH(
       update: update.data,
       customerName: result.conversation.customerName,
       seen,
+      startedAt,
       recheck: () => observeChatFollowUp(resolved.binding, conversationId.data),
       observed: {
         status: result.conversation.status,
@@ -91,6 +94,7 @@ export async function PATCH(
     conversationId: conversationId.data,
     update: update.data,
     seen,
+    startedAt,
     sent: 'followUpSent' in result ? result.followUpSent : undefined,
     cancelSent:
       'followUpCancelSent' in result ? result.followUpCancelSent : undefined,

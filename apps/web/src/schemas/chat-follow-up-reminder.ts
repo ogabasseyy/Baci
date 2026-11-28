@@ -12,10 +12,14 @@ export const dueChatFollowUpReminderSchema = z.object({
   customer_name: z.string().max(80),
 });
 
-/** A chat's pending reminder as read before changing it: write stamp and time. */
+/**
+ * A chat's pending reminder as read before changing it: write stamp, time, and
+ * when the change that recorded it was received.
+ */
 export const chatFollowUpReminderVersionSchema = z.object({
   revision: z.string().min(1).max(64),
   due_at: z.string().min(1).max(64),
+  change_started_at: z.string().min(1).max(64),
 });
 
 /** The listed rows, each still unchecked: one bad row must not reject the rest. */

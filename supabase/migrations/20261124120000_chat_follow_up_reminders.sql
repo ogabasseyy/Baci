@@ -46,6 +46,10 @@ CREATE TABLE IF NOT EXISTS public.chat_follow_up_reminders (
   -- The server writes only over the stamp it read before it changed the chat,
   -- so an older request cannot replace or remove a newer reminder.
   revision uuid NOT NULL DEFAULT gen_random_uuid(),
+  -- When the server received the change that recorded this time. It orders two
+  -- changes of one chat when the chat no longer shows which one is in force (a
+  -- customer message reopened it and the engine dropped its snooze time).
+  change_started_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
   created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
   updated_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
   -- Also the index on merchant_id for the foreign key.

@@ -34,7 +34,11 @@ import { PATCH } from './route';
 
 const binding = { merchantId: 'm', accountId: 2, inboxId: 20 };
 const supabase = { marker: 'session-client' };
-const seen = { revision: 'rev-1', dueAt: '2026-11-25T08:00:00.000Z' };
+const seen = {
+  revision: 'rev-1',
+  dueAt: '2026-11-25T08:00:00.000Z',
+  changeStartedAt: '2026-11-24T10:00:00.000Z',
+};
 
 function patch(conversationId: string, body: unknown, raw = false) {
   return PATCH(
@@ -106,6 +110,7 @@ describe('PATCH /api/merchant/inbox/conversations/[conversationId]', () => {
       update: { followUpAt: '2026-11-25T09:00:00Z' },
       customerName: 'Ada',
       seen,
+      startedAt: expect.any(String),
       recheck: expect.any(Function),
       observed: {
         status: 'snoozed',
@@ -168,6 +173,7 @@ describe('PATCH /api/merchant/inbox/conversations/[conversationId]', () => {
       update,
       customerName: 'Ada',
       seen,
+      startedAt: expect.any(String),
       recheck: expect.any(Function),
       observed: snoozed,
     });

@@ -6,6 +6,7 @@ const input = {
   conversationId: 7,
   dueAt: '2026-11-25T09:00:00.000Z',
   customerName: 'Ada',
+  startedAt: '2026-11-24T12:00:00.000Z',
 };
 
 function insertClient(error: unknown = null) {
@@ -39,6 +40,7 @@ describe('saveChatFollowUpReminder', () => {
       conversation_id: 7,
       due_at: input.dueAt,
       customer_name: 'Ada',
+      change_started_at: input.startedAt,
     });
   });
 
@@ -64,6 +66,7 @@ describe('saveChatFollowUpReminder', () => {
     expect(update).toHaveBeenCalledWith({
       due_at: input.dueAt,
       customer_name: 'Ada',
+      change_started_at: input.startedAt,
     });
     expect(byMerchant).toHaveBeenCalledWith('merchant_id', MERCHANT);
     expect(byChat).toHaveBeenCalledWith('conversation_id', 7);

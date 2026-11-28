@@ -24,7 +24,11 @@ function readClient(answer: () => Promise<unknown>) {
 describe('readChatFollowUpReminderVersion', () => {
   it('returns the stamp and time of this store and chat only', async () => {
     const { client, select, byMerchant, byChat } = readClient(async () => ({
-      data: { revision: 'rev-1', due_at: '2026-11-25T09:00:00+00:00' },
+      data: {
+        revision: 'rev-1',
+        due_at: '2026-11-25T09:00:00+00:00',
+        change_started_at: '2026-11-24T12:00:00.5+00:00',
+      },
       error: null,
     }));
 
@@ -33,8 +37,9 @@ describe('readChatFollowUpReminderVersion', () => {
     ).resolves.toEqual({
       revision: 'rev-1',
       dueAt: '2026-11-25T09:00:00+00:00',
+      changeStartedAt: '2026-11-24T12:00:00.5+00:00',
     });
-    expect(select).toHaveBeenCalledWith('revision, due_at');
+    expect(select).toHaveBeenCalledWith('revision, due_at, change_started_at');
     expect(byMerchant).toHaveBeenCalledWith('merchant_id', chat.merchantId);
     expect(byChat).toHaveBeenCalledWith('conversation_id', 7);
   });

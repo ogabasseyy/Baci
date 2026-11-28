@@ -16,6 +16,8 @@ export async function holdUnconfirmedChatFollowUpReminder(
     conversationId: number;
     dueAt: string;
     customerName: string;
+    /** When the change recording this time was received. */
+    startedAt: string;
   }
 ): Promise<boolean> {
   const removed = await client
@@ -32,6 +34,7 @@ export async function holdUnconfirmedChatFollowUpReminder(
       conversation_id: input.conversationId,
       due_at: input.dueAt,
       customer_name: input.customerName,
+      change_started_at: input.startedAt,
     },
     { onConflict: 'merchant_id,conversation_id', ignoreDuplicates: true }
   );

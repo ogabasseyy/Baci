@@ -27,8 +27,10 @@ const recheck = vi.fn();
 const read = (revision: string) => ({
   revision,
   dueAt: '2026-11-25T08:00:00.000Z',
+  changeStartedAt: '2026-11-24T10:00:00.000Z',
 });
-const base = { ...chat, customerName: 'Ada', seen: read('rev-1'), recheck };
+const [startedAt, seen] = ['2026-11-24T12:00:00.000Z', read('rev-1')];
+const base = { ...chat, customerName: 'Ada', seen, startedAt, recheck };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -53,6 +55,7 @@ describe('syncChatFollowUpReminder', () => {
       ...chat,
       version: 'rev-1',
       dueAt: '2026-11-25T09:00:00.000Z',
+      startedAt,
       customerName: 'Ada',
     });
     expect(mocks.clear).not.toHaveBeenCalled();

@@ -1,7 +1,7 @@
 // Two team members changing one chat's follow-up at nearly the same moment, run
 // through the real route and reminder modules against an in-memory table.
 import { NextRequest, NextResponse } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeReminderTable } from '@/lib/chatwoot/chat-follow-up-reminder-table.test-support';
 
 const mocks = vi.hoisted(() => ({
@@ -40,6 +40,8 @@ type Change = { followUpAt: string | null };
 
 let table: ReturnType<typeof fakeReminderTable>;
 let engine: Record<string, unknown>;
+/** Each change reaches the server a second after the one before. */
+let received: number;
 
 /** The engine is sent, and shows, whole seconds only. */
 const snoozed = (until: string) => ({
@@ -56,8 +58,10 @@ const shown = () => ({
 });
 const dueTimes = () => table.rows.map((row) => row.due_at);
 
-const patch = (change: Change) =>
-  PATCH(
+const patch = (change: Change) => {
+  received += 1000;
+  vi.setSystemTime(received);
+  return PATCH(
     new NextRequest(
       'https://app.example.test/api/merchant/inbox/conversations/7',
       {
@@ -68,6 +72,7 @@ const patch = (change: Change) =>
     ),
     { params: Promise.resolve({ conversationId: '7' }) }
   );
+};
 
 /** The engine takes the change and answers with what it shows right then. */
 const apply = (change: Change) => {
@@ -97,6 +102,8 @@ async function overtaken(
 
 beforeEach(async () => {
   vi.resetAllMocks();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  received = Date.parse('2026-11-24T12:00:00.000Z');
   table = fakeReminderTable();
   engine = cleared;
   mocks.read.mockImplementation(async () => shown());
@@ -105,6 +112,10 @@ beforeEach(async () => {
     binding: { merchantId },
     supabase: table.client,
   });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('bugfix: two team members changing one follow-up at the same moment', () => {
@@ -174,7 +185,22 @@ describe('bugfix: two team members changing one follow-up at the same moment', (
     await olderWritesFirst(true, justAfterNine);
   });
 
-  async function olderWritesFirst(hasReminder: boolean, later: string) {
+  it.each([
+    ['a later time', true, nine, ten],
+    ['an earlier time', true, ten, nine],
+    ['a first reminder', false, nine, ten],
+  ])('the newer save still lands with %s when the chat reopens before it writes', async (_label, hasReminder, first, later) => {
+    await olderWritesFirst(hasReminder, later, { first, meanwhile: reopened });
+  });
+
+  async function olderWritesFirst(
+    hasReminder: boolean,
+    later: string,
+    {
+      first = nine,
+      meanwhile,
+    }: { first?: string; meanwhile?: typeof reopened } = {}
+  ) {
     if (hasReminder) await existing('2026-11-25T08:00:00.000Z');
     const answers: Array<() => void> = [];
     const heldBack = (change: Change) => () => {
@@ -182,15 +208,16 @@ describe('bugfix: two team members changing one follow-up at the same moment', (
       return new Promise((resolve) => answers.push(() => resolve(answer)));
     };
     mocks.update
-      .mockImplementationOnce(heldBack({ followUpAt: nine }))
+      .mockImplementationOnce(heldBack({ followUpAt: first }))
       .mockImplementationOnce(heldBack({ followUpAt: later }));
 
-    const older = patch({ followUpAt: nine });
+    const older = patch({ followUpAt: first });
     await vi.waitFor(() => expect(answers).toHaveLength(1));
     const newer = patch({ followUpAt: later });
     await vi.waitFor(() => expect(answers).toHaveLength(2));
     answers[0]();
     await older;
+    if (meanwhile) engine = meanwhile;
     answers[1]();
     await newer;
 

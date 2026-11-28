@@ -23,7 +23,12 @@ const binding = { merchantId: 'm' } as unknown as Parameters<
   typeof recoverAcceptedFollowUpReminder
 >[1];
 const requested = '2026-11-25T09:00:00Z';
-const seen = { revision: 'rev-1', dueAt: '2026-11-25T08:00:00.000Z' };
+const seen = {
+  revision: 'rev-1',
+  dueAt: '2026-11-25T08:00:00.000Z',
+  changeStartedAt: '2026-11-24T10:00:00.000Z',
+};
+const startedAt = '2026-11-24T12:00:00.000Z';
 const engine = (conversation: Record<string, unknown>) =>
   mocks.read.mockResolvedValue({
     ok: true,
@@ -37,6 +42,7 @@ const recover = (
     conversationId: 7,
     update: { followUpAt, priority: 'high' },
     seen,
+    startedAt,
     sent,
   });
 const unreadable = () =>
@@ -61,6 +67,7 @@ describe('recoverAcceptedFollowUpReminder', () => {
       update: { followUpAt: requested, priority: 'high' },
       customerName: 'Ada',
       seen,
+      startedAt,
       recheck: expect.any(Function),
       observed: {
         status: 'snoozed',
@@ -107,6 +114,7 @@ describe('recoverAcceptedFollowUpReminder', () => {
       update: { followUpAt: requested, priority: 'high' },
       customerName: 'Ada',
       seen,
+      startedAt,
       recheck: expect.any(Function),
       observed: undefined,
     });
@@ -123,6 +131,7 @@ describe('recoverAcceptedFollowUpReminder', () => {
       merchantId: 'm',
       conversationId: 7,
       dueAt: '2026-11-25T09:00:00.000Z',
+      startedAt,
       customerName: 'Ada',
     });
     expect(mocks.sync).not.toHaveBeenCalled();
@@ -153,6 +162,7 @@ describe('bugfix: a cancellation that failed partway still drops the reminder', 
       conversationId: 7,
       update,
       seen,
+      startedAt,
       cancelSent,
     });
 
@@ -168,6 +178,7 @@ describe('bugfix: a cancellation that failed partway still drops the reminder', 
       update,
       customerName: 'Ada',
       seen,
+      startedAt,
       recheck: expect.any(Function),
       observed: { status: 'open', followUp: true, snoozedUntil: undefined },
     });
@@ -183,6 +194,7 @@ describe('bugfix: a cancellation that failed partway still drops the reminder', 
       update: { followUpAt: null },
       customerName: '',
       seen,
+      startedAt,
       recheck: expect.any(Function),
       observed: undefined,
     });

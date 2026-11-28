@@ -238,6 +238,14 @@ BEGIN
   IF again.id IS DISTINCT FROM first.id OR again.revision IS NOT DISTINCT FROM first.revision THEN
     RAISE EXCEPTION 'a repeated time did not keep the identity under a new revision';
   END IF;
+  -- The receive time orders two changes of a reopened chat, so the later
+  -- writer's value is stored even when it repeats the same time.
+  UPDATE public.chat_follow_up_reminders SET due_at = due_at, change_started_at = '2026-01-02T03:04:05Z'
+  WHERE conversation_id = 130;
+  SELECT * INTO again FROM public.chat_follow_up_reminders WHERE conversation_id = 130;
+  IF first.change_started_at IS NULL OR again.change_started_at <> '2026-01-02T03:04:05Z' THEN
+    RAISE EXCEPTION 'the receive time of a change was not recorded';
+  END IF;
   UPDATE public.chat_follow_up_reminders SET customer_name = 'older'
   WHERE conversation_id = 130 AND revision = first.revision;
   GET DIAGNOSTICS v_changed = ROW_COUNT;

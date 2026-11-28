@@ -4,11 +4,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { chatFollowUpReminderVersionSchema } from '@/schemas/chat-follow-up-reminder';
 
 /**
- * The write stamp and time of a chat's pending reminder. `null`: the chat has
- * none. `undefined`: it could not be read.
+ * The write stamp and time of a chat's pending reminder, and when the change that
+ * recorded it was received. `null`: the chat has none. `undefined`: it could not
+ * be read.
  */
 export type ReminderVersion =
-  | { revision: string; dueAt: string }
+  | { revision: string; dueAt: string; changeStartedAt: string }
   | null
   | undefined;
 
@@ -20,7 +21,7 @@ export async function readChatFollowUpReminderVersion(
   try {
     const { data, error } = await client
       .from('chat_follow_up_reminders')
-      .select('revision, due_at')
+      .select('revision, due_at, change_started_at')
       .eq('merchant_id', input.merchantId)
       .eq('conversation_id', input.conversationId)
       .maybeSingle();
@@ -28,7 +29,11 @@ export async function readChatFollowUpReminderVersion(
     if (data === null) return null;
     const row = chatFollowUpReminderVersionSchema.safeParse(data);
     if (!row.success) return undefined;
-    return { revision: row.data.revision, dueAt: row.data.due_at };
+    return {
+      revision: row.data.revision,
+      dueAt: row.data.due_at,
+      changeStartedAt: row.data.change_started_at,
+    };
   } catch {
     return undefined;
   }

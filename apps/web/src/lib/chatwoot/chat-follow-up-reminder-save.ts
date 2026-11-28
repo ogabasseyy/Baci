@@ -24,12 +24,15 @@ export async function saveChatFollowUpReminder(
     conversationId: number;
     dueAt: string;
     customerName: string;
+    /** When the change recording this time was received. */
+    startedAt: string;
     version: string | null;
   }
 ): Promise<ReminderWrite> {
   const values = {
     due_at: input.dueAt,
     customer_name: input.customerName,
+    change_started_at: input.startedAt,
   };
   if (input.version === null) {
     const { error } = await client.from('chat_follow_up_reminders').insert({

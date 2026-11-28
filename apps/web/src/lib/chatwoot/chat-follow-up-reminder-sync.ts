@@ -32,7 +32,8 @@ const MAX_ATTEMPTS = 3;
  * was written meanwhile, the reminder and then the chat are read again, and the
  * one there is only replaced or removed when the chat shows that this request's
  * follow-up is the one in force. So the older request stands down and the newer
- * one still lands.
+ * one still lands. A chat reopened early by a customer message shows no time;
+ * then the set received later replaces the one received earlier.
  *
  * Best effort and never throws: the chat has already been changed, so a
  * failure here only costs the reminder and is logged without customer text.
@@ -46,6 +47,8 @@ export async function syncChatFollowUpReminder(
     customerName: string;
     /** The reminder's version, read before the chat was changed. */
     seen: ReminderVersion;
+    /** When this change was received, before the chat was changed. */
+    startedAt: string;
     /**
      * What the engine showed when it was read back after the change. If it
      * shows another follow-up than this change left (a different snooze time
@@ -88,7 +91,7 @@ export async function syncChatFollowUpReminder(
         reread &&
         version &&
         observed &&
-        mayBeNewer(dueAt, observed, version.dueAt)
+        mayBeNewer(dueAt, observed, version, input.startedAt)
       ) {
         return 'unchanged';
       }
@@ -103,6 +106,7 @@ export async function syncChatFollowUpReminder(
               ...chat,
               version: revision,
               dueAt,
+              startedAt: input.startedAt,
               customerName: reminderCustomerName(input.customerName),
             });
       if (outcome === 'done') return report(true, wanted, input);
@@ -115,22 +119,31 @@ export async function syncChatFollowUpReminder(
 }
 
 /**
- * For a reminder found written by someone else: true unless the chat shows that
- * ours is the follow-up in force. A set needs a snooze closer to our time than
- * to the recorded one (no time shown confirms nothing); a clear needs the
- * follow-up label gone or the chat Done.
+ * For a reminder found written by someone else: true unless ours is the
+ * follow-up in force. A set needs a snooze closer to our time than to the
+ * recorded one. A chat reopened with its follow-up label shows no time, so the
+ * set received later wins; any other chat without a time confirms nothing. A
+ * clear needs the follow-up label gone or the chat Done.
  */
 function mayBeNewer(
   requestedAt: string | null,
   observed: ObservedFollowUp,
-  recordedAt: string
+  recorded: { dueAt: string; changeStartedAt: string },
+  startedAt: string
 ): boolean {
   if (requestedAt === null) {
     return observed.status !== 'resolved' && observed.followUp === true;
   }
   const shown = Date.parse(observed.snoozedUntil ?? '');
+  const reopened =
+    observed.followUp === true &&
+    observed.status !== 'resolved' &&
+    observed.status !== 'snoozed';
+  if (Number.isNaN(shown) && reopened) {
+    return !(Date.parse(startedAt) > Date.parse(recorded.changeStartedAt));
+  }
   const ours = Math.abs(shown - Date.parse(requestedAt));
-  const theirs = Math.abs(shown - Date.parse(recordedAt));
+  const theirs = Math.abs(shown - Date.parse(recorded.dueAt));
   // An unreadable time (NaN) is never closer.
   return !(ours < theirs);
 }

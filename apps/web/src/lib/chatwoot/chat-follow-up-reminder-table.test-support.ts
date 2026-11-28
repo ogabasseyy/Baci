@@ -11,13 +11,15 @@ export type FakeReminderRow = {
   conversation_id: number;
   due_at: string;
   customer_name: string;
+  change_started_at: string;
   processed_at: string | null;
 };
 
 type Written = Pick<
   FakeReminderRow,
   'merchant_id' | 'conversation_id' | 'due_at' | 'customer_name'
->;
+> &
+  Partial<Pick<FakeReminderRow, 'change_started_at'>>;
 type Filter = (row: FakeReminderRow) => boolean;
 
 export function fakeReminderTable() {
@@ -29,6 +31,8 @@ export function fakeReminderTable() {
     other.conversation_id === row.conversation_id;
   const add = (row: Written) => {
     rows.push({
+      // The column's default.
+      change_started_at: new Date().toISOString(),
       ...row,
       id: next('id'),
       revision: next('rev'),

@@ -37,13 +37,15 @@ export async function recoverAcceptedFollowUpReminder(
     update: MerchantInboxUpdate;
     /** The reminder's version, read before the chat was changed. */
     seen: ReminderVersion;
+    /** When this change was received, before the chat was changed. */
+    startedAt: string;
     /** Set when the snooze was sent and not refused. */
     sent?: SentFollowUp;
     /** Set when Done or a reopen was sent and not refused. */
     cancelSent?: SentFollowUp['state'];
   }
 ): Promise<void> {
-  const { conversationId, update, seen, sent, cancelSent } = input;
+  const { conversationId, update, seen, startedAt, sent, cancelSent } = input;
   const recheck = () => observeChatFollowUp(binding, conversationId);
   const requestedAt = update.followUpAt;
   if (typeof requestedAt !== 'string' && !cancelSent) return;
@@ -63,6 +65,7 @@ export async function recoverAcceptedFollowUpReminder(
       update,
       customerName: shown?.customerName ?? '',
       seen,
+      startedAt,
       observed,
       recheck,
     });
@@ -81,6 +84,7 @@ export async function recoverAcceptedFollowUpReminder(
       update,
       customerName,
       seen,
+      startedAt,
       // A snooze to another time here means a newer change won.
       observed,
       recheck,
@@ -93,6 +97,7 @@ export async function recoverAcceptedFollowUpReminder(
       merchantId: binding.merchantId,
       conversationId,
       dueAt: reminderDueAt(requestedAt),
+      startedAt,
       customerName: reminderCustomerName(
         shown?.customerName ?? sent.customerName
       ),

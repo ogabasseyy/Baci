@@ -2,7 +2,10 @@ import posthog from 'posthog-js';
 import { markPostHogBrowserInitialized } from '@/lib/posthog/browser-state';
 import { connectClientEventSink } from '@/lib/posthog/capture-client-event';
 import { isCheckoutPathname } from '@/lib/posthog/checkout-path';
-import { connectCheckoutRecorder } from '@/lib/posthog/checkout-recording-boundary';
+import {
+  connectCheckoutRecorder,
+  isRecordableCheckoutDeclared,
+} from '@/lib/posthog/checkout-recording-boundary';
 import { buildPostHogClientConfig } from '@/lib/posthog/client-config';
 import type { PostHogEnv } from '@/lib/posthog/config';
 import { pendingClientExceptionQueue } from '@/lib/posthog/pending-client-exception-queue';
@@ -167,7 +170,12 @@ export function initializePostHogBrowser(
   isPostHogBrowserDisabled = false;
 
   const lightweight = isLightweightPostHogSurface(options);
-  const sessionRecording = !lightweight && isCheckoutPostHogSurface(options);
+  // A checkout path alone is not enough: the store's checkout must have declared
+  // itself recordable (server-decided, see shouldRecordCheckout).
+  const sessionRecording =
+    !lightweight &&
+    isRecordableCheckoutDeclared() &&
+    isCheckoutPostHogSurface(options);
 
   if (hasInitializedPostHogBrowser) {
     if (
@@ -227,6 +235,7 @@ export function initializePostHogBrowser(
     connectCheckoutRecorder({
       isRecordingConfigured: () =>
         lastConfiguredPostHogSessionRecording === true,
+      refresh: () => initializePostHogBrowser(env, logger),
       stop: () => {
         lastConfiguredPostHogSessionRecording = false;
         posthog.stopSessionRecording?.();

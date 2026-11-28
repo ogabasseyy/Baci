@@ -355,6 +355,60 @@ describe('initializePostHogBrowser', () => {
     vi.unstubAllGlobals();
   });
 
+  it('records nothing on a checkout path that no store declared recordable', async () => {
+    const env = { NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token' };
+    try {
+      for (const [hostname, pathname] of [
+        ['other-store.com', '/checkout'],
+        ['usebaci.com', '/other-store/checkout'],
+        ['ogabassey.com', '/checkout'],
+      ]) {
+        vi.stubGlobal('location', {
+          hostname,
+          pathname,
+          href: `https://${hostname}${pathname}`,
+        });
+        const { initializePostHogBrowser } = await importBrowserInitializer();
+
+        initializePostHogBrowser(env);
+
+        expect(mocks.buildPostHogClientConfig).toHaveBeenLastCalledWith(
+          env,
+          'ph_project_token',
+          { lightweight: false, sessionRecording: false }
+        );
+      }
+      expect(mocks.posthogStartSessionRecording).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('starts once the checkout is declared after PostHog has booted', async () => {
+    const env = { NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token' };
+    try {
+      vi.stubGlobal('location', {
+        hostname: 'usebaci.com',
+        pathname: '/ogabassey/checkout',
+        href: 'https://usebaci.com/ogabassey/checkout',
+      });
+      const { initializePostHogBrowser } = await importBrowserInitializer();
+      const { declareRecordableCheckout } = await import(
+        '@/lib/posthog/checkout-recording-boundary'
+      );
+      initializePostHogBrowser(env);
+      expect(mocks.posthogStartSessionRecording).not.toHaveBeenCalled();
+
+      const withdraw = declareRecordableCheckout();
+      expect(mocks.posthogStartSessionRecording).toHaveBeenCalledOnce();
+
+      withdraw();
+      expect(mocks.posthogStopSessionRecording).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('starts and stops session recording only on checkout route transitions', async () => {
     const env = {
       NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
@@ -366,6 +420,9 @@ describe('initializePostHogBrowser', () => {
         href: 'https://ogabassey.com/products/iphone',
       });
       const { initializePostHogBrowser } = await importBrowserInitializer();
+      (
+        await import('@/lib/posthog/checkout-recording-boundary')
+      ).declareRecordableCheckout();
 
       initializePostHogBrowser(env);
       expect(mocks.buildPostHogClientConfig).toHaveBeenLastCalledWith(
@@ -422,6 +479,9 @@ describe('initializePostHogBrowser', () => {
         href: 'https://ogabassey.com/checkout',
       });
       const { initializePostHogBrowser } = await importBrowserInitializer();
+      (
+        await import('@/lib/posthog/checkout-recording-boundary')
+      ).declareRecordableCheckout();
       const { stopCheckoutRecordingBeforeLeaving } = await import(
         '@/lib/posthog/checkout-recording-boundary'
       );
@@ -459,6 +519,9 @@ describe('initializePostHogBrowser', () => {
         href: 'https://ogabassey.com/checkout',
       });
       const { initializePostHogBrowser } = await importBrowserInitializer();
+      (
+        await import('@/lib/posthog/checkout-recording-boundary')
+      ).declareRecordableCheckout();
 
       initializePostHogBrowser(env);
 

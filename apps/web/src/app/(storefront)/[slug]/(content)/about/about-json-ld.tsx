@@ -1,6 +1,7 @@
 import { JsonLd } from '@/components/seo/json-ld';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import {
   generateAboutPageJsonLd,
@@ -16,7 +17,7 @@ export async function AboutJsonLd({ params }: PageProps) {
   const { slug } = await params;
   const merchant = await getMerchantByIdentifier(slug);
 
-  if (!merchant) return null;
+  if (!merchant || isStorefrontUnpublished(merchant)) return null;
 
   const aboutPage = (merchant.about_page || {}) as MerchantAboutPage;
   if (!hasAboutPageContent(aboutPage, merchant.pages?.about)) {

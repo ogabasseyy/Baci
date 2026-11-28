@@ -682,8 +682,14 @@ BEGIN
   UPDATE public.domain_provider_bindings
   SET cloudflare_zone_id = coalesce(p_cloudflare_zone_id, cloudflare_zone_id),
       cloudflare_hostname_id = coalesce(p_cloudflare_hostname_id, cloudflare_hostname_id),
-      cloudflare_create_state = CASE WHEN p_provider = 'cloudflare' THEN p_state ELSE cloudflare_create_state END,
-      vercel_create_state = CASE WHEN p_provider = 'vercel' THEN p_state ELSE vercel_create_state END,
+      cloudflare_create_state = CASE
+        WHEN p_provider = 'cloudflare' THEN CASE WHEN p_state = 'failed' THEN 'none' ELSE p_state END
+        ELSE cloudflare_create_state
+      END,
+      vercel_create_state = CASE
+        WHEN p_provider = 'vercel' THEN CASE WHEN p_state = 'failed' THEN 'none' ELSE p_state END
+        ELSE vercel_create_state
+      END,
       provider_verification_records = coalesce(p_verification_records, provider_verification_records),
       next_reconcile_at = v_next_reconcile,
       lifecycle_state = CASE

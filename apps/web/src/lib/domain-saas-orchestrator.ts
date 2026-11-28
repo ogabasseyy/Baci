@@ -177,7 +177,7 @@ export async function reconcileProvisioningBinding(
         domainId: binding.domain_id,
         operationId,
         provider: 'cloudflare',
-        state: isDefinitiveClientError ? 'none' : 'indeterminate',
+        state: isDefinitiveClientError ? 'failed' : 'indeterminate',
         nextReconcileSeconds: 120,
       });
     }

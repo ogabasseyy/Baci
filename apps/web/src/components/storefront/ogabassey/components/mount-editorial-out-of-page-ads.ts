@@ -6,7 +6,15 @@ import {
 const EDITORIAL_ANCHOR_AD_UNIT = '/23331099951/editorial_bottom_anchor';
 const EDITORIAL_INTERSTITIAL_AD_UNIT = '/23331099951/editorial_interstitial';
 
-export function mountEditorialOutOfPageAds(): () => void {
+export interface MountEditorialOutOfPageAdsOptions {
+  includeAnchor?: boolean;
+  includeInterstitial?: boolean;
+}
+
+export function mountEditorialOutOfPageAds({
+  includeAnchor = true,
+  includeInterstitial = true,
+}: MountEditorialOutOfPageAdsOptions = {}): () => void {
   let disposed = false;
   const activeSlots: googletag.Slot[] = [];
 
@@ -28,13 +36,23 @@ export function mountEditorialOutOfPageAds(): () => void {
 
         const formats = googletag.enums?.OutOfPageFormat;
         const pubads = googletag.pubads();
+        const isCookiePromptOpen =
+          typeof document !== 'undefined' &&
+          document.querySelector('[data-storefront-cookie-consent]') !== null;
 
-        const definitions: ReadonlyArray<
+        const definitions: Array<
           readonly [string, googletag.OutOfPageFormatValue | undefined]
-        > = [
-          [EDITORIAL_ANCHOR_AD_UNIT, formats?.BOTTOM_ANCHOR],
-          [EDITORIAL_INTERSTITIAL_AD_UNIT, formats?.INTERSTITIAL],
-        ];
+        > = [];
+
+        if (includeAnchor && !isCookiePromptOpen) {
+          definitions.push([EDITORIAL_ANCHOR_AD_UNIT, formats?.BOTTOM_ANCHOR]);
+        }
+        if (includeInterstitial) {
+          definitions.push([
+            EDITORIAL_INTERSTITIAL_AD_UNIT,
+            formats?.INTERSTITIAL,
+          ]);
+        }
 
         for (const [adUnitPath, format] of definitions) {
           if (format === undefined) {

@@ -15,6 +15,7 @@ import {
 import { ProductCard } from '../components/ProductCard';
 import { products } from '../data/products';
 import type { Product } from '../types';
+import { serializeCategoryAdRefreshKey } from './serialize-category-ad-refresh-key';
 import { useCategoryFiltering } from './use-category-filtering';
 
 interface OgabasseyV2CategoryPageProps {
@@ -159,7 +160,7 @@ export const OgabasseyV2CategoryPage: React.FC<
             <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
               <AdUnit
                 placementKey="SIDEBAR_HALF_PAGE"
-                refreshKey={filteredProducts.length}
+                refreshKey={serializeCategoryAdRefreshKey(filters, 1, viewMode)}
                 slotInstance="category-sidebar"
               />
             </div>

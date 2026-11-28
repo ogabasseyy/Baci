@@ -3,18 +3,19 @@ import { eventPipelinePiggyvestCredentialPaths } from './event-pipeline-piggyves
 
 describe('eventPipelinePiggyvestCredentialPaths', () => {
   it('pins the five reviewed chains plus the invoice confirmation chains', () => {
-    expect(eventPipelinePiggyvestCredentialPaths).toHaveLength(22);
+    expect(eventPipelinePiggyvestCredentialPaths).toHaveLength(23);
     for (const chain of eventPipelinePiggyvestCredentialPaths) {
       expect(chain[chain.length - 1]).toBe('apps/web/src/env.ts');
     }
   });
 
-  it('keeps direct env edges on HMAC/API routes and the CRON_SECRET invoice cron only', () => {
+  it('keeps direct env edges on HMAC/API routes and the CRON_SECRET invoice cron and the staff invoice-account route only', () => {
     const direct = eventPipelinePiggyvestCredentialPaths.filter(
       (chain) => chain.length === 2
     );
     expect(direct.map(([route]) => route).sort()).toEqual([
       'apps/web/src/app/api/cron/piggyvest-invoice-confirm/route.ts',
+      'apps/web/src/app/api/orders/[id]/piggyvest-account/route.ts',
       'apps/web/src/app/api/storefront/customer/wallet/piggyvest-plan/route.ts',
       'apps/web/src/app/api/webhooks/piggyvest/route.ts',
     ]);

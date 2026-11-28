@@ -193,6 +193,40 @@ describe('bugfix: two team members changing one follow-up at the same moment', (
     await olderWritesFirst(hasReminder, later, { first, meanwhile: reopened });
   });
 
+  /** Sends each change in turn; none writes its reminder until released. */
+  async function inFlight(...changes: Change[]) {
+    const answers: Array<() => void> = [];
+    const releases: Array<() => Promise<void>> = [];
+    for (const change of changes) {
+      mocks.update.mockImplementationOnce(() => {
+        const answer = apply(change);
+        return new Promise((resolve) => answers.push(() => resolve(answer)));
+      });
+      const done = patch(change);
+      const index = releases.length;
+      await vi.waitFor(() => expect(answers).toHaveLength(index + 1));
+      releases.push(async () => {
+        answers[index]();
+        await done;
+      });
+    }
+    return releases;
+  }
+
+  it('bugfix: a later save of an equal time is not forgotten when the chat then reopens', async () => {
+    await existing('2026-11-25T08:00:00.000Z');
+    const [first, second, third] = await inFlight(
+      { followUpAt: nine },
+      { followUpAt: ten },
+      { followUpAt: nine }
+    );
+    await first();
+    await third();
+    engine = reopened;
+    await second();
+    expect(dueTimes()).toEqual([nine]);
+  });
+
   async function olderWritesFirst(
     hasReminder: boolean,
     later: string,
@@ -202,24 +236,13 @@ describe('bugfix: two team members changing one follow-up at the same moment', (
     }: { first?: string; meanwhile?: typeof reopened } = {}
   ) {
     if (hasReminder) await existing('2026-11-25T08:00:00.000Z');
-    const answers: Array<() => void> = [];
-    const heldBack = (change: Change) => () => {
-      const answer = apply(change);
-      return new Promise((resolve) => answers.push(() => resolve(answer)));
-    };
-    mocks.update
-      .mockImplementationOnce(heldBack({ followUpAt: first }))
-      .mockImplementationOnce(heldBack({ followUpAt: later }));
-
-    const older = patch({ followUpAt: first });
-    await vi.waitFor(() => expect(answers).toHaveLength(1));
-    const newer = patch({ followUpAt: later });
-    await vi.waitFor(() => expect(answers).toHaveLength(2));
-    answers[0]();
-    await older;
+    const [older, newer] = await inFlight(
+      { followUpAt: first },
+      { followUpAt: later }
+    );
+    await older();
     if (meanwhile) engine = meanwhile;
-    answers[1]();
-    await newer;
+    await newer();
 
     expect(dueTimes()).toEqual([later]);
   }

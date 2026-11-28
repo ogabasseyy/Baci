@@ -121,9 +121,10 @@ export async function syncChatFollowUpReminder(
 /**
  * For a reminder found written by someone else: true unless ours is the
  * follow-up in force. A set needs a snooze closer to our time than to the
- * recorded one. A chat reopened with its follow-up label shows no time, so the
- * set received later wins; any other chat without a time confirms nothing. A
- * clear needs the follow-up label gone or the chat Done.
+ * recorded one. Two sets of one time, and a chat reopened with its follow-up
+ * label (it shows no time), go by receive order: the later one writes, so its
+ * receive time is the one kept. Any other chat without a time confirms nothing.
+ * A clear needs the follow-up label gone or the chat Done.
  */
 function mayBeNewer(
   requestedAt: string | null,
@@ -134,14 +135,17 @@ function mayBeNewer(
   if (requestedAt === null) {
     return observed.status !== 'resolved' && observed.followUp === true;
   }
+  const receivedLater =
+    Date.parse(startedAt) > Date.parse(recorded.changeStartedAt);
+  if (Date.parse(recorded.dueAt) === Date.parse(requestedAt)) {
+    return !receivedLater;
+  }
   const shown = Date.parse(observed.snoozedUntil ?? '');
   const reopened =
     observed.followUp === true &&
     observed.status !== 'resolved' &&
     observed.status !== 'snoozed';
-  if (Number.isNaN(shown) && reopened) {
-    return !(Date.parse(startedAt) > Date.parse(recorded.changeStartedAt));
-  }
+  if (Number.isNaN(shown) && reopened) return !receivedLater;
   const ours = Math.abs(shown - Date.parse(requestedAt));
   const theirs = Math.abs(shown - Date.parse(recorded.dueAt));
   // An unreadable time (NaN) is never closer.

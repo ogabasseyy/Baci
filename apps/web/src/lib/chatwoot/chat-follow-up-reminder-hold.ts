@@ -7,7 +7,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * recorded now (the sweep checks the chat before pushing). A pending reminder
  * is never replaced by an unconfirmed time; a handled one for another time is
  * removed first so it does not block this one (one for this very time keeps its
- * history). Returns false when a write failed.
+ * history). One recorded by a change received after this one stays: a taken
+ * reminder may still be put back for a retry. Returns false when a write failed.
  */
 export async function holdUnconfirmedChatFollowUpReminder(
   client: Pick<SupabaseClient, 'from'>,
@@ -26,7 +27,8 @@ export async function holdUnconfirmedChatFollowUpReminder(
     .eq('merchant_id', input.merchantId)
     .eq('conversation_id', input.conversationId)
     .not('processed_at', 'is', null)
-    .neq('due_at', input.dueAt);
+    .neq('due_at', input.dueAt)
+    .lt('change_started_at', input.startedAt);
   if (removed.error) return false;
   const { error } = await client.from('chat_follow_up_reminders').upsert(
     {

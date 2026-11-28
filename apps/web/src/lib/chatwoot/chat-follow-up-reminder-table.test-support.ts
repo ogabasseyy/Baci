@@ -61,6 +61,13 @@ export function fakeReminderTable() {
         filters.push((row) => field(row, name) !== value);
         return builder;
       },
+      /** Times only. */
+      lt(name: string, value: string) {
+        filters.push(
+          (row) => Date.parse(String(field(row, name))) < Date.parse(value)
+        );
+        return builder;
+      },
       not(name: string, _operator: 'is', value: null) {
         filters.push((row) => field(row, name) !== value);
         return builder;

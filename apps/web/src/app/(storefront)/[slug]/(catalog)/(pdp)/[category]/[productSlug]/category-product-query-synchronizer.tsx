@@ -11,8 +11,8 @@ import {
   type CategoryProductRouteSearchParams,
   getInitialCriticalVariantSelection,
   getInitialCriticalVariantSelectionPrimaryImage,
-  hasExplicitVariantOrOfferQuery,
 } from './critical-variant-selection';
+import { hasExplicitVariantOrOfferQuery } from './has-explicit-variant-or-offer-query';
 
 export interface CategoryProductQuerySynchronizerProps {
   basePreloadImage: string | null;

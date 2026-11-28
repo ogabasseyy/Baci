@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   approved: vi.fn(() => false),
   invalidateQuizProductCaches: vi.fn(),
+  isQuizDeadlineClockStale: vi.fn(),
   phase: vi.fn(() => '1a'),
   resolveQuizSweepWatermarks: vi.fn(),
   rpc: vi.fn(),
@@ -10,6 +11,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/quiz/quiz-runtime-env', () => ({
   getQuizPhaseEnv: mocks.phase,
   getQuizProductionApprovedEnv: mocks.approved,
+}));
+vi.mock('./is-quiz-deadline-clock-stale', () => ({
+  isQuizDeadlineClockStale: mocks.isQuizDeadlineClockStale,
 }));
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({ rpc: mocks.rpc }),
@@ -41,6 +45,7 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     resetQuizSweepStateForTests();
     mocks.phase.mockReturnValue('1a');
     mocks.approved.mockReturnValue(false);
+    mocks.isQuizDeadlineClockStale.mockResolvedValue(false);
     mocks.resolveQuizSweepWatermarks.mockResolvedValue({
       events: emptyTable,
       reservations: emptyTable,
@@ -74,6 +79,32 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     expect(result.status).toBe(200);
     expect(result.body).toMatchObject({ expired: 1, released: 1 });
     expect(mocks.invalidateQuizProductCaches).toHaveBeenCalled();
+  });
+
+  it('processes deadlines itself when the database clock has stopped reporting', async () => {
+    mocks.isQuizDeadlineClockStale.mockResolvedValue(true);
+
+    const result = await finalizeDueQuizEvents({
+      deadlineMode: 'database-clock',
+    });
+
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+      'set_quiz_runtime_control_v2',
+      'process_due_quiz_deadlines_v2',
+      'expire_unclaimed_ranked_quiz_awards_v2',
+      'close_due_product_quiz_events',
+    ]);
+    expect(result.status).toBe(200);
+  });
+
+  it('processes deadlines in a recovery run without consulting clock health', async () => {
+    await finalizeDueQuizEvents();
+
+    expect(mocks.isQuizDeadlineClockStale).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      'process_due_quiz_deadlines_v2',
+      expect.anything()
+    );
   });
 
   it('does not answer a recovery request with an in-flight database-clock sweep', async () => {

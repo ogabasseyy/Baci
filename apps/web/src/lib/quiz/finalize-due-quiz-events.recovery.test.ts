@@ -26,6 +26,9 @@ vi.mock('@/lib/supabase/admin', () => ({
 vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn() },
 }));
+vi.mock('./is-quiz-deadline-clock-stale', () => ({
+  isQuizDeadlineClockStale: async () => false,
+}));
 vi.mock('./quiz-sweep-watermarks', () => ({
   resolveQuizSweepWatermarks: mocks.resolveQuizSweepWatermarks,
 }));

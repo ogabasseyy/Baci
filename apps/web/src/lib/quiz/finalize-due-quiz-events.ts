@@ -6,6 +6,7 @@ import {
 } from '@/lib/quiz/quiz-runtime-env';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/types/supabase';
+import { isQuizDeadlineClockStale } from './is-quiz-deadline-clock-stale';
 import {
   addStepPayload,
   emptySummary,
@@ -153,7 +154,10 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
   if (runtimeGateResult.error) {
     logRpcFailure(runtimeGateStep.name, runtimeGateResult.error);
     summary.failed += 1;
-  } else if (deadlineMode === 'fallback') {
+  } else if (
+    deadlineMode === 'fallback' ||
+    (await isQuizDeadlineClockStale(client))
+  ) {
     const deadlineResult = await runStep(client, deadlineStep);
     if (
       deadlineResult.error &&

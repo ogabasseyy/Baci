@@ -112,7 +112,11 @@ Petrock reconciliation runs every minute through
 `bin/process-petrock-reconciliation.sh`. Supabase's quiz deadline clock owns
 scheduled quiz deadlines. The continuous VPS quiz worker refreshes the
 approval gate, expires unclaimed awards, closes legacy events, and invalidates
-product caches. A one-shot VPS quiz run can process deadlines for recovery.
+product caches. If `quiz_deadline_clock_health_v2` has not reported for 60
+seconds, or cannot be read, that worker processes the deadlines itself until the
+clock reports again, and logs a warning each time. A one-shot VPS quiz run can
+also process deadlines, but the minute crontab entry shares the continuous
+worker's lock and runs only while that service is down.
 The `CRON_SECRET`-authenticated `/api/cron/petrock-reconcile` and
 `/api/quiz/finalize` routes remain manual fallbacks.
 

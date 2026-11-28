@@ -20,7 +20,7 @@ const failedRow = {
 
 function buildSupabase(result: { data?: unknown[]; error?: unknown }) {
   const builder: Record<string, unknown> = {};
-  for (const method of ['select', 'eq', 'not', 'is', 'lt', 'in']) {
+  for (const method of ['select', 'eq', 'neq', 'not', 'is', 'lt', 'in']) {
     builder[method] = vi.fn().mockReturnValue(builder);
   }
   builder.limit = vi

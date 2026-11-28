@@ -179,9 +179,9 @@ export function useCriticalCommerceQuerySync({
       // Only guard against a late initial sync for the current navigation;
       // a fresh query navigation supersedes prior attribute clicks.
       hasUserInteractedRef.current = false;
-    } else if (hasUserInteractedRef.current) {
-      return;
     }
+
+    const shouldPreserveUserSelection = hasUserInteractedRef.current;
 
     hasSyncedQuerySelectionRef.current = true;
     setQueryRouteOfferOverride((current) => {
@@ -198,7 +198,10 @@ export function useCriticalCommerceQuerySync({
       };
     });
 
-    if (nextSelection.initialVariantSelection || isNewQueryNavigation) {
+    if (
+      !shouldPreserveUserSelection &&
+      (nextSelection.initialVariantSelection || isNewQueryNavigation)
+    ) {
       applySelectionSnapshot(
         nextSelection.initialVariantSelection ?? initialVariantSelection
       );

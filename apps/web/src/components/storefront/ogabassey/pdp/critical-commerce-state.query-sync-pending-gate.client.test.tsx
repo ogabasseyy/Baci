@@ -5,6 +5,7 @@ import { createCriticalCartProduct } from './critical-cart-product';
 import {
   OgabasseyPdpCriticalCommerceControls,
   OgabasseyPdpCriticalCommerceProvider,
+  OgabasseyPdpCriticalCommerceSummary,
   OgabasseyPdpCriticalQuerySync,
 } from './critical-commerce.client';
 
@@ -54,6 +55,15 @@ const offerProduct = createCriticalCartProduct({
       price: 720_000,
       stock_quantity: 2,
     },
+  ],
+});
+
+const variantOfferProduct = createCriticalCartProduct({
+  ...offerProduct,
+  has_variants: true,
+  variants: [
+    { id: 'v-256-new', product_id: 'prod-offer', merchant_id: 'm1', attributes: { storage: '256GB' }, condition: 'new', price_override: 850_000, stock_quantity: 4 },
+    { id: 'v-512-used', product_id: 'prod-offer', merchant_id: 'm1', attributes: { storage: '512GB' }, condition: 'used', price_override: 950_000, stock_quantity: 3 },
   ],
 });
 
@@ -211,6 +221,53 @@ describe('OgabasseyPdpCriticalCommerceProvider pending query-sync gate', () => {
     const addButton = screen.getByRole('button', { name: 'Add to cart' });
     expect(addButton).not.toHaveAttribute('aria-disabled');
     fireEvent.click(addButton);
+    expect(cartMocks.addToCart).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks purchase for resolved missing offers after an early storage click until condition changes', () => {
+    const props = {
+      awaitingQuerySelectionSync: true,
+      cartProduct: variantOfferProduct,
+      variantAxes: ['storage', 'condition'],
+      variantAxisOptions: { storage: ['256GB', '512GB'], condition: ['new', 'used'] },
+      variantCount: 2,
+    };
+    const { rerender } = render(
+      <OgabasseyPdpCriticalCommerceProvider {...props}>
+        <OgabasseyPdpCriticalCommerceSummary />
+        <OgabasseyPdpCriticalCommerceControls cartHref={'/cart' as Route} productName="Pixel 9 Pro" />
+      </OgabasseyPdpCriticalCommerceProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select 512GB storage' }));
+    act(() => {
+      rerender(
+        <OgabasseyPdpCriticalCommerceProvider {...props}>
+          <OgabasseyPdpCriticalQuerySync
+            initialVariantSelection={{ attributes: { storage: '256GB' }, condition: 'new', variantId: 'v-256-new' }}
+            routeOfferMissing
+          />
+          <OgabasseyPdpCriticalCommerceSummary />
+          <OgabasseyPdpCriticalCommerceControls cartHref={'/cart' as Route} productName="Pixel 9 Pro" />
+        </OgabasseyPdpCriticalCommerceProvider>
+      );
+    });
+
+    expect(screen.getByRole('button', { name: 'Select 512GB storage' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/no longer available/);
+    const blockedButton = screen.getByRole('button', { name: 'Add to cart' });
+    expect(blockedButton).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(blockedButton);
+    expect(cartMocks.addToCart).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Choose a condition to add this to your cart.'
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select Used condition' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const readyButton = screen.getByRole('button', { name: 'Add to cart' });
+    expect(readyButton).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(readyButton);
     expect(cartMocks.addToCart).toHaveBeenCalledTimes(1);
   });
 });

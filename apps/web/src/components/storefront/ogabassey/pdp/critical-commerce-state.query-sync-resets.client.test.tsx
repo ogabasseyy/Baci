@@ -144,7 +144,7 @@ describe('OgabasseyPdpCriticalQuerySync canonical resets', () => {
     });
 
     expect(screen.getByTestId('selected-storage')).toHaveTextContent('256GB');
-    expect(screen.getByTestId('missing-offer')).toHaveTextContent('false');
+    expect(screen.getByTestId('missing-offer')).toHaveTextContent('true');
   });
 
   it('clears streamed offer overrides and restores canonical pricing when navigating back to the canonical URL', () => {

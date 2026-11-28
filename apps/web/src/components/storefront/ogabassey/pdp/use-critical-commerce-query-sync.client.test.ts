@@ -201,4 +201,36 @@ describe('useCriticalCommerceQuerySync', () => {
     expect(result.current.isQuerySelectionPending).toBe(false);
     expect(result.current.selectedAttributes.storage).toBe('512GB');
   });
+
+  it('applies resolved routeOfferMissing while preserving early shopper attribute clicks', () => {
+    const { result } = renderHook(() =>
+      useCriticalCommerceQuerySync({
+        ...createHookOptions(),
+        awaitingQuerySelectionSync: true,
+      })
+    );
+
+    act(() => {
+      result.current.applyUserAttributeSelection({ storage: '512GB' }, [
+        'storage',
+      ]);
+    });
+    expect(result.current.selectedAttributes.storage).toBe('512GB');
+
+    act(() => {
+      result.current.handleQuerySelectionSync({
+        initialOfferId: null,
+        initialVariantSelection: {
+          attributes: { storage: '256GB' },
+          condition: 'new',
+          variantId: 'var-256-new',
+        },
+        routeOfferMissing: true,
+      });
+    });
+
+    expect(result.current.isQuerySelectionPending).toBe(false);
+    expect(result.current.selectedAttributes.storage).toBe('512GB');
+    expect(result.current.effectiveRouteOfferMissing).toBe(true);
+  });
 });

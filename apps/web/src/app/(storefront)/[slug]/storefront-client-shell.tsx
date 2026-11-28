@@ -209,6 +209,9 @@ export function StorefrontClientShell({
               {headerSlot}
             </div>
           ) : null}
+          {/* Keep the element tag as <div> so upgrading showOgabasseyChrome on
+              hydration never remounts the committed route tree, while restoring
+              the main landmark role for native OgaBassey route bodies. */}
           <div
             key="storefront-route-body"
             className={
@@ -217,6 +220,7 @@ export function StorefrontClientShell({
                 : 'storefront-route-body'
             }
             id={showOgabasseyChrome ? 'main-content' : undefined}
+            role={showOgabasseyChrome ? 'main' : undefined}
           >
             {children}
           </div>

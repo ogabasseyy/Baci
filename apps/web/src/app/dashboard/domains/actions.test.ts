@@ -120,7 +120,7 @@ describe('setPrimaryDomain', () => {
     );
     expect(mocks.supabaseClient.rpc).toHaveBeenCalledWith(
       'set_merchant_primary_domain',
-      { p_domain: 'shop.example.com' }
+      { p_merchant_id: 'merchant-1', p_domain: 'shop.example.com' }
     );
     expect(mocks.revalidatePath).toHaveBeenCalledWith('/dashboard/domains');
     expect(mocks.revalidateMerchantFeed).toHaveBeenCalledWith('merchant-1');

@@ -33,6 +33,17 @@ path:
 - `DOMAIN_LIFECYCLE_WRITER_DB_NAME`
 - `DOMAIN_LIFECYCLE_WRITER_DB_PASSWORD`
 - `DOMAIN_LIFECYCLE_WRITER_DB_CA`
+
+## 3. Enable Database Activation Gate (Step 2 Only)
+
+`public.reserve_merchant_domain_onboarding` fails closed until the database activation flag is explicitly enabled by an operator after Step 0 and hosted writer preflight pass:
+
+```sql
+UPDATE domain_lifecycle_private.lifecycle_settings
+SET saas_onboarding_enabled = true,
+    updated_at = now()
+WHERE singleton IS TRUE;
+```
 - `CLOUDFLARE_SAAS_ZONE_ID`
 
 The runtime verifies TLS certificate identity, login identity, role membership,

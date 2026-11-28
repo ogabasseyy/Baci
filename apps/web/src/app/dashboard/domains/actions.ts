@@ -69,7 +69,7 @@ export async function setPrimaryDomain(
     // (works for both SaaS-bound and legacy/purchased domains).
     const { error: updateError } = await supabase.rpc(
       'set_merchant_primary_domain',
-      { p_domain: domain.trim().toLowerCase() }
+      { p_merchant_id: merchant.id, p_domain: domain.trim().toLowerCase() }
     );
 
     if (updateError) {

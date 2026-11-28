@@ -165,6 +165,7 @@ export async function POST(request: NextRequest) {
       const { data: reservation, error: reserveError } = await supabase.rpc(
         'reserve_merchant_domain_onboarding',
         {
+          p_merchant_id: merchantId,
           p_hostname: domain,
           p_is_primary: isPrimary ?? null,
         }
@@ -172,6 +173,12 @@ export async function POST(request: NextRequest) {
 
       if (reserveError) {
         const msg = reserveError.message ?? '';
+        if (msg.includes('cloudflare_saas_onboarding_disabled')) {
+          return NextResponse.json(
+            { error: 'Cloudflare for SaaS onboarding is currently disabled' },
+            { status: 503 }
+          );
+        }
         if (
           reserveError.code === '23505' ||
           msg.includes('domain_already_registered')
@@ -208,6 +215,8 @@ export async function POST(request: NextRequest) {
         binding_id?: string;
         operation_id: string;
         lifecycle_state: DomainBindingRow['lifecycle_state'];
+        cloudflare_zone_id?: string | null;
+        cloudflare_hostname_id?: string | null;
         cloudflare_create_state?: DomainBindingRow['cloudflare_create_state'];
         vercel_create_state?: DomainBindingRow['vercel_create_state'];
         verification_records?: DomainBindingRow['provider_verification_records'];
@@ -245,8 +254,8 @@ export async function POST(request: NextRequest) {
         merchant_id: merchantId,
         hostname: domain,
         dns_routing_provider: 'cloudflare_saas',
-        cloudflare_zone_id: cfConfig.zoneId,
-        cloudflare_hostname_id: null,
+        cloudflare_zone_id: reserved.cloudflare_zone_id ?? cfConfig.zoneId,
+        cloudflare_hostname_id: reserved.cloudflare_hostname_id ?? null,
         requested_is_primary: isPrimary ?? false,
         lifecycle_state: reserved.lifecycle_state,
         current_operation_id: reserved.operation_id,
@@ -254,7 +263,7 @@ export async function POST(request: NextRequest) {
         cloudflare_create_state: reserved.cloudflare_create_state ?? 'none',
         vercel_create_state: reserved.vercel_create_state ?? 'none',
         next_reconcile_at: null,
-        provider_verification_records: [],
+        provider_verification_records: reserved.verification_records ?? [],
       };
 
       const reconciled = await reconcileProvisioningBinding(initialBinding, {

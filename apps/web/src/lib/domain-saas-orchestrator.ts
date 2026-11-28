@@ -96,6 +96,10 @@ export async function reconcileProvisioningBinding(
     const isResumingUnresolved =
       binding.cloudflare_create_state === 'in_flight' ||
       binding.cloudflare_create_state === 'indeterminate';
+    const targetCfConfig: CloudflareSaasConfig = {
+      ...cfConfig,
+      zoneId: binding.cloudflare_zone_id ?? cfConfig.zoneId,
+    };
 
     try {
       if (!isResumingUnresolved) {
@@ -104,21 +108,24 @@ export async function reconcileProvisioningBinding(
           operationId,
           provider: 'cloudflare',
           state: 'in_flight',
-          cloudflareZoneId: cfConfig.zoneId,
+          cloudflareZoneId: targetCfConfig.zoneId,
         });
       }
 
       let remote = binding.cloudflare_hostname_id
         ? await getCloudflareCustomHostname(
             binding.cloudflare_hostname_id,
-            cfConfig
+            targetCfConfig
           )
-        : await findCloudflareCustomHostnameByName(binding.hostname, cfConfig);
+        : await findCloudflareCustomHostnameByName(
+            binding.hostname,
+            targetCfConfig
+          );
 
       if (!remote && !isResumingUnresolved) {
         remote = await createCloudflareCustomHostname(
           binding.hostname,
-          cfConfig
+          targetCfConfig
         );
       }
 
@@ -132,7 +139,7 @@ export async function reconcileProvisioningBinding(
           operationId,
           provider: 'cloudflare',
           state: 'confirmed',
-          cloudflareZoneId: cfConfig.zoneId,
+          cloudflareZoneId: targetCfConfig.zoneId,
           cloudflareHostnameId: remote.id,
           verificationRecords: records,
         });

@@ -37,6 +37,20 @@ CREATE SCHEMA IF NOT EXISTS domain_lifecycle_private;
 REVOKE ALL ON SCHEMA domain_lifecycle_private FROM PUBLIC, anon, authenticated, service_role;
 GRANT USAGE ON SCHEMA domain_lifecycle_private TO baci_domain_lifecycle_writer;
 
+-- Database-backed activation gate so direct authenticated RPC calls cannot
+-- reserve bindings before the restricted writer and Cloudflare SaaS zone are active.
+CREATE TABLE IF NOT EXISTS domain_lifecycle_private.lifecycle_settings (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  saas_onboarding_enabled boolean NOT NULL DEFAULT false,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE domain_lifecycle_private.lifecycle_settings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE domain_lifecycle_private.lifecycle_settings
+  FROM PUBLIC, anon, authenticated, service_role, baci_domain_lifecycle_writer;
+INSERT INTO domain_lifecycle_private.lifecycle_settings (singleton, saas_onboarding_enabled)
+VALUES (true, false)
+ON CONFLICT (singleton) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS public.domain_provider_bindings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   domain_id uuid NOT NULL UNIQUE REFERENCES public.domains(id) ON DELETE CASCADE,
@@ -123,6 +137,12 @@ CREATE POLICY domain_provider_bindings_merchant_select
       'settings',
       'view'
     )
+    OR public.check_staff_permission(
+      auth.uid(),
+      domain_provider_bindings.merchant_id,
+      'settings',
+      'edit'
+    )
   );
 
 -- Protect SaaS-bound parent `public.domains` rows from direct client mutations
@@ -178,9 +198,11 @@ CREATE TRIGGER trg_guard_saas_bound_domains_parent_update
   FOR EACH ROW
   EXECUTE FUNCTION domain_lifecycle_private.guard_saas_bound_domains_parent_update();
 
--- Helper: resolve caller's merchant_id and enforce owner or active staff with
--- effective settings.edit permission (honoring explicit per-user revocations).
-CREATE OR REPLACE FUNCTION domain_lifecycle_private.resolve_authorized_merchant_for_domain_edit()
+-- Helper: verify caller is owner or active staff with effective settings.edit
+-- permission for the exact selected merchant ID.
+CREATE OR REPLACE FUNCTION domain_lifecycle_private.resolve_authorized_merchant_for_domain_edit(
+  p_merchant_id uuid
+)
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -188,40 +210,24 @@ SET search_path = ''
 AS $fn$
 DECLARE
   v_uid uuid := auth.uid();
-  v_merchant_id uuid;
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'unauthorized' USING ERRCODE = '42501';
   END IF;
 
-  SELECT m.id
-  INTO v_merchant_id
-  FROM public.merchants m
-  WHERE m.user_id = v_uid
-  LIMIT 1;
-
-  IF v_merchant_id IS NOT NULL THEN
-    RETURN v_merchant_id;
-  END IF;
-
-  SELECT s.merchant_id
-  INTO v_merchant_id
-  FROM public.staff_members s
-  WHERE s.user_id = v_uid
-    AND s.status = 'active'
-    AND public.check_staff_permission(v_uid, s.merchant_id, 'settings', 'edit')
-  LIMIT 1;
-
-  IF v_merchant_id IS NULL THEN
+  IF p_merchant_id IS NULL
+    OR NOT public.check_staff_permission(v_uid, p_merchant_id, 'settings', 'edit')
+  THEN
     RAISE EXCEPTION 'forbidden_settings_edit' USING ERRCODE = '42501';
   END IF;
 
-  RETURN v_merchant_id;
+  RETURN p_merchant_id;
 END;
 $fn$;
 
 -- Merchant-callable Intent RPC 1: Reserve BYOD SaaS domain onboarding
 CREATE OR REPLACE FUNCTION public.reserve_merchant_domain_onboarding(
+  p_merchant_id uuid,
   p_hostname text,
   p_is_primary boolean DEFAULT NULL
 )
@@ -235,12 +241,23 @@ DECLARE
   v_hostname text;
   v_tld text;
   v_entitled boolean := false;
+  v_enabled boolean := false;
   v_existing public.domain_provider_bindings%ROWTYPE;
   v_domain_id uuid;
   v_op_id uuid := gen_random_uuid();
   v_lease_until timestamptz := now() + interval '30 seconds';
 BEGIN
-  v_merchant_id := domain_lifecycle_private.resolve_authorized_merchant_for_domain_edit();
+  v_merchant_id := domain_lifecycle_private.resolve_authorized_merchant_for_domain_edit(p_merchant_id);
+
+  SELECT s.saas_onboarding_enabled
+  INTO v_enabled
+  FROM domain_lifecycle_private.lifecycle_settings s
+  WHERE s.singleton IS TRUE;
+
+  IF coalesce(v_enabled, false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'cloudflare_saas_onboarding_disabled' USING ERRCODE = 'P0001';
+  END IF;
+
   v_hostname := pg_catalog.lower(pg_catalog.btrim(coalesce(p_hostname, '')));
 
   IF v_hostname = ''
@@ -319,8 +336,11 @@ BEGIN
       'binding_id', v_existing.id,
       'operation_id', v_op_id,
       'lifecycle_state', v_existing.lifecycle_state,
+      'cloudflare_zone_id', v_existing.cloudflare_zone_id,
+      'cloudflare_hostname_id', v_existing.cloudflare_hostname_id,
       'cloudflare_create_state', v_existing.cloudflare_create_state,
-      'vercel_create_state', v_existing.vercel_create_state
+      'vercel_create_state', v_existing.vercel_create_state,
+      'verification_records', v_existing.provider_verification_records
     );
   END IF;
 
@@ -392,6 +412,7 @@ $fn$;
 
 -- Merchant-callable Intent RPC 2: Request deletion of a merchant-owned domain
 CREATE OR REPLACE FUNCTION public.request_merchant_domain_deletion(
+  p_merchant_id uuid,
   p_hostname text
 )
 RETURNS jsonb
@@ -407,7 +428,7 @@ DECLARE
   v_op_id uuid := gen_random_uuid();
   v_lease_until timestamptz := now() + interval '30 seconds';
 BEGIN
-  v_merchant_id := domain_lifecycle_private.resolve_authorized_merchant_for_domain_edit();
+  v_merchant_id := domain_lifecycle_private.resolve_authorized_merchant_for_domain_edit(p_merchant_id);
   v_hostname := pg_catalog.lower(pg_catalog.btrim(coalesce(p_hostname, '')));
 
   SELECT d.id
@@ -482,6 +503,7 @@ $fn$;
 -- Merchant-callable Intent RPC 3: Atomically set an active domain as primary
 -- (handles SaaS-bound domains cleanly without bypassing the parent guard trigger)
 CREATE OR REPLACE FUNCTION public.set_merchant_primary_domain(
+  p_merchant_id uuid,
   p_domain text
 )
 RETURNS jsonb
@@ -495,7 +517,7 @@ DECLARE
   v_entitled boolean := false;
   v_target public.domains%ROWTYPE;
 BEGIN
-  v_merchant_id := domain_lifecycle_private.resolve_authorized_merchant_for_domain_edit();
+  v_merchant_id := domain_lifecycle_private.resolve_authorized_merchant_for_domain_edit(p_merchant_id);
   v_hostname := pg_catalog.lower(pg_catalog.btrim(coalesce(p_domain, '')));
 
   SELECT (
@@ -556,14 +578,14 @@ BEGIN
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION public.reserve_merchant_domain_onboarding(text, boolean) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.reserve_merchant_domain_onboarding(text, boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.reserve_merchant_domain_onboarding(uuid, text, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.reserve_merchant_domain_onboarding(uuid, text, boolean) TO authenticated;
 
-REVOKE ALL ON FUNCTION public.request_merchant_domain_deletion(text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.request_merchant_domain_deletion(text) TO authenticated;
+REVOKE ALL ON FUNCTION public.request_merchant_domain_deletion(uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.request_merchant_domain_deletion(uuid, text) TO authenticated;
 
-REVOKE ALL ON FUNCTION public.set_merchant_primary_domain(text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.set_merchant_primary_domain(text) TO authenticated;
+REVOKE ALL ON FUNCTION public.set_merchant_primary_domain(uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.set_merchant_primary_domain(uuid, text) TO authenticated;
 
 -- Trusted Server-Only RPC 1: Claim due bindings exclusively (post-commit safe)
 CREATE OR REPLACE FUNCTION domain_lifecycle_private.claim_due_domain_bindings(

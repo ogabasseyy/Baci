@@ -296,7 +296,7 @@ export async function DELETE(
 
       const { data: deletionReq, error: reqError } = await supabase.rpc(
         'request_merchant_domain_deletion',
-        { p_hostname: normalizedDomain }
+        { p_merchant_id: merchantId, p_hostname: normalizedDomain }
       );
 
       if (reqError) {

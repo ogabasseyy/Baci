@@ -99,6 +99,33 @@ VALUES (
 
 RESET ROLE;
 
+-- 0. Reservation must fail closed while lifecycle_settings.saas_onboarding_enabled = false
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '97110000-0000-4000-8000-000000000101', true);
+DO $test_disabled_gate$
+DECLARE v_rejected boolean := false;
+BEGIN
+  BEGIN
+    PERFORM public.reserve_merchant_domain_onboarding(
+      '97110000-0000-4000-8000-000000000001',
+      'gated-off.example.com',
+      false
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'reservation should fail closed while saas_onboarding_enabled = false';
+  END IF;
+END;
+$test_disabled_gate$;
+
+-- Enable SaaS onboarding for the remainder of this disposable test transaction
+RESET ROLE;
+UPDATE domain_lifecycle_private.lifecycle_settings
+SET saas_onboarding_enabled = true
+WHERE singleton IS TRUE;
+
 -- 1. Ineligible free merchant must be rejected
 SET LOCAL ROLE authenticated;
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '97110000-0000-4000-8000-000000000102', true);
@@ -106,7 +133,11 @@ DO $test_free$
 DECLARE v_rejected boolean := false;
 BEGIN
   BEGIN
-    PERFORM public.reserve_merchant_domain_onboarding('free-shop.example.com', false);
+    PERFORM public.reserve_merchant_domain_onboarding(
+      '97110000-0000-4000-8000-000000000002',
+      'free-shop.example.com',
+      false
+    );
   EXCEPTION WHEN SQLSTATE '42501' THEN
     v_rejected := true;
   END;
@@ -122,7 +153,11 @@ DO $test_staff_denied$
 DECLARE v_rejected boolean := false;
 BEGIN
   BEGIN
-    PERFORM public.reserve_merchant_domain_onboarding('denied-staff.example.com', false);
+    PERFORM public.reserve_merchant_domain_onboarding(
+      '97110000-0000-4000-8000-000000000001',
+      'denied-staff.example.com',
+      false
+    );
   EXCEPTION WHEN SQLSTATE '42501' THEN
     v_rejected := true;
   END;
@@ -140,7 +175,11 @@ DECLARE
   v_domain_id uuid;
   v_parent_blocked boolean := false;
 BEGIN
-  v_res := public.reserve_merchant_domain_onboarding('pilot-saas.example.com', true);
+  v_res := public.reserve_merchant_domain_onboarding(
+    '97110000-0000-4000-8000-000000000001',
+    'pilot-saas.example.com',
+    true
+  );
   IF v_res->>'status' <> 'reserved' THEN
     RAISE EXCEPTION 'expected reserved status, got %', v_res;
   END IF;
@@ -247,7 +286,10 @@ SELECT pg_catalog.set_config('request.jwt.claim.sub', '97110000-0000-4000-8000-0
 DO $request_delete$
 DECLARE v_del jsonb;
 BEGIN
-  v_del := public.request_merchant_domain_deletion('pilot-saas.example.com');
+  v_del := public.request_merchant_domain_deletion(
+    '97110000-0000-4000-8000-000000000001',
+    'pilot-saas.example.com'
+  );
   IF v_del->>'status' <> 'deleting' THEN
     RAISE EXCEPTION 'expected deleting status, got %', v_del;
   END IF;

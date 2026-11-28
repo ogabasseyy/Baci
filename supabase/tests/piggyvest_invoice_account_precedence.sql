@@ -4,7 +4,7 @@
 -- inflow claim, and the opaque customer-facing provider label.
 BEGIN;
 
-SELECT pg_catalog.set_config('app.audit_actor_user_id', 'pv780000-0000-4000-8000-000000000001', true);
+SELECT pg_catalog.set_config('app.audit_actor_user_id', 'aa780000-0000-4000-8000-000000000001', true);
 SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
 SELECT pg_catalog.set_config('request.jwt.claims', '{"role":"service_role"}', true);
 

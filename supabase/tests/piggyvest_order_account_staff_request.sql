@@ -3,7 +3,7 @@
 -- catalog; behaviour runs as an authenticated owner via JWT claims.
 BEGIN;
 
-SELECT pg_catalog.set_config('app.audit_actor_user_id', 'pv780000-0000-4000-8000-000000000001', true);
+SELECT pg_catalog.set_config('app.audit_actor_user_id', 'aa780000-0000-4000-8000-000000000001', true);
 
 INSERT INTO auth.users(id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
 VALUES

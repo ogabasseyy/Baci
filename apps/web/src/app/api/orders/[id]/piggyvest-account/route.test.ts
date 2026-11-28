@@ -151,6 +151,57 @@ describe('POST /api/orders/[id]/piggyvest-account', () => {
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the request open when the provider answered something unparseable', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: created, error: null });
+    mocks.reserve.mockRejectedValue(
+      new PiggyvestApiError(
+        'PIGGYVEST_REQUEST_ERROR',
+        'PiggyVest returned a non-JSON response',
+        200,
+        false
+      )
+    );
+    const response = await POST(req('POST'), params());
+    expect(response.status).toBe(502);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    new PiggyvestApiError('PIGGYVEST_RELAY_UNAVAILABLE', 'relay down'),
+    new PiggyvestApiError('PIGGYVEST_AUTH_ERROR', 'rejected', 401),
+    new Error('validation before send'),
+  ])('closes the request on a proven-not-sent or refused failure', async (failure) => {
+    mocks.rpc
+      .mockResolvedValueOnce({ data: created, error: null })
+      .mockResolvedValueOnce({ data: true, error: null });
+    mocks.reserve.mockRejectedValue(failure);
+    expect((await POST(req('POST'), params())).status).toBe(502);
+    expect(mocks.rpc).toHaveBeenLastCalledWith(
+      'fail_piggyvest_order_account_request',
+      { p_reference: 'BACI-PVINV-ABC' }
+    );
+  });
+
+  it('treats a synchronous ready answer as pending and never writes an account', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: created, error: null });
+    mocks.reserve.mockResolvedValue({
+      status: 'ready',
+      reference: 'BACI-PVINV-ABC',
+      account_details: {
+        account_number: '3000000009',
+        account_name: 'Acme/Ogabassey',
+        bank_name: 'POCKET',
+      },
+    });
+    const response = await POST(req('POST'), params());
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ status: 'pending' });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledWith('request_piggyvest_order_account', {
+      p_order_id: ORDER_ID,
+    });
+  });
+
   it('short-circuits to the active account without calling the provider', async () => {
     mocks.rpc.mockResolvedValue({
       data: {

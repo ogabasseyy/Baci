@@ -61,6 +61,11 @@ export type FinalizeOrderGatewayPaymentOutcome =
       // snapshot (cron sweeps) use this — not the snapshot — to decide
       // whether the capture is a possible duplicate charge.
       capturedOnPaidOrder?: boolean;
+      // True only when a paid-order side effect (email, settlement, ...)
+      // failed or was deferred on this pass and is still owed. Absent
+      // otherwise. Callers whose gateway the generic side-effect drain does
+      // not heal use it to keep their own retry going.
+      sideEffectsIncomplete?: true;
     };
 
 export interface FinalizeOrderGatewayPaymentTransaction {

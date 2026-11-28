@@ -3,6 +3,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { logger } from '@/lib/logger';
 import { finalizeOrderGatewayPayment } from '@/lib/payments/finalize-order-gateway-payment';
+import {
+  isTerminalCaptureHoldError,
+  isTerminalTransactionError,
+  recordConfirmFailure,
+  TerminalConfirmError,
+} from '@/lib/piggyvest/order-account-confirm-retry';
 
 const TRANSACTION_SELECT =
   'id, amount, currency, merchant_id, metadata, order_id, platform_fee, gateway_reference';
@@ -38,11 +44,14 @@ export async function confirmReceivedPiggyvestOrderPayments(args: {
   const { data: requests, error } = await supabase
     .from('piggyvest_order_account_requests')
     .select(
-      'id, order_id, merchant_id, account_number, received_reference, received_amount_kobo'
+      'id, order_id, merchant_id, account_number, received_reference, received_amount_kobo, attempts'
     )
     .eq('status', 'received')
     .eq('merchant_id', OGABASSEY_MERCHANT_ID)
-    .order('received_at', { ascending: true })
+    // Only requests whose backoff has elapsed: a failing request moves out of
+    // this window, so it can never starve a newer payment.
+    .lte('next_attempt_at', new Date().toISOString())
+    .order('next_attempt_at', { ascending: true })
     .limit(args.limit ?? 20);
   if (error) throw new Error('PIGGYVEST_ORDER_CONFIRM_QUERY_FAILED');
 
@@ -52,12 +61,22 @@ export async function confirmReceivedPiggyvestOrderPayments(args: {
       const outcome = await confirmOne(supabase, scheduleAfter, request);
       result[outcome] += 1;
     } catch (caught) {
-      result.failed += 1;
+      const reason = caught instanceof Error ? caught.message : 'unknown';
       logger.error({
         message: 'PiggyVest order payment confirmation failed',
         requestId: request.id,
-        error: caught instanceof Error ? caught.message : 'unknown',
+        error: reason,
       });
+      try {
+        const terminal = caught instanceof TerminalConfirmError;
+        if (terminal) await markReview(supabase, request.id);
+        const next = terminal
+          ? 'review'
+          : await recordConfirmFailure(supabase, request, reason);
+        result[next === 'review' ? 'reviewed' : 'failed'] += 1;
+      } catch {
+        result.failed += 1;
+      }
     }
   }
   return result;
@@ -70,7 +89,17 @@ type ReceivedRequest = {
   account_number: string | null;
   received_reference: string | null;
   received_amount_kobo: number | null;
+  attempts: number;
 };
+
+function isBalanceChanged(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'error_code' in error &&
+    error.error_code === 'BALANCE_CHANGED'
+  );
+}
 
 async function markReview(
   supabase: SupabaseClient,
@@ -102,12 +131,14 @@ async function confirmOne(
   }
   const { data: order, error: orderError } = await supabase
     .from('orders')
-    .select('id, merchant_id, customer_email, currency')
+    .select('id, merchant_id, customer_email, currency, payment_method')
     .eq('id', request.order_id)
     .eq('merchant_id', request.merchant_id)
     .maybeSingle();
   if (orderError) throw new Error('PIGGYVEST_ORDER_LOOKUP_FAILED');
-  if (!order) {
+  // REDVAULT orders are captured and held through Paystack evidence, which a
+  // PiggyVest transfer can never satisfy: a person decides, nothing retries.
+  if (!order || order.payment_method === 'uba_redvault') {
     await markReview(supabase, request.id);
     return 'reviewed';
   }
@@ -134,6 +165,9 @@ async function confirmOne(
     }
   );
   if (reserveError || !transactionId) {
+    if (isTerminalTransactionError(reserveError?.message)) {
+      throw new TerminalConfirmError('PIGGYVEST_ORDER_TRANSACTION_REFUSED');
+    }
     throw new Error('PIGGYVEST_ORDER_TRANSACTION_FAILED');
   }
   const { data: transaction, error: transactionError } = await supabase
@@ -158,12 +192,26 @@ async function confirmOne(
     orderId: request.order_id,
     reference,
     scheduleAfter,
+    // The balance the claim saw. The completion recomputes it under the
+    // order lock, so a total raised after the reservation (the exact amount
+    // no longer settles the order) is refused instead of marking it paid.
+    expectedOutstandingMinor: kobo,
     supabase,
     transaction: transaction as never,
   });
+  if (outcome.kind === 'completion_failed' && isBalanceChanged(outcome.error)) {
+    await markReview(supabase, request.id);
+    return 'reviewed';
+  }
   if (outcome.kind !== 'completed') {
-    // Transient failures stay 'received' so the next pass retries; every
+    // Transient failures stay 'received' and retry with backoff; every
     // other outcome is a hold or block that needs a person.
+    if (
+      outcome.kind === 'capture_hold_failed' &&
+      isTerminalCaptureHoldError(outcome.error)
+    ) {
+      throw new TerminalConfirmError('PIGGYVEST_ORDER_CAPTURE_REFUSED');
+    }
     if (
       outcome.kind === 'completion_failed' ||
       outcome.kind === 'order_fetch_failed' ||
@@ -177,6 +225,18 @@ async function confirmOne(
     }
     await markReview(supabase, request.id);
     return 'reviewed';
+  }
+  if (outcome.sideEffectsIncomplete) {
+    // The order is paid but a side effect (settlement, paid email) is still
+    // owed. The generic paid-order drain does not heal piggyvest rows, so
+    // the request stays 'received' and the next pass re-runs finalization,
+    // which replays failed steps idempotently on an already-paid order.
+    logger.warn({
+      message: 'PiggyVest order paid with side effects still owed; retrying',
+      requestId: request.id,
+      orderId: request.order_id,
+    });
+    throw new Error('PIGGYVEST_ORDER_SIDE_EFFECTS_PENDING');
   }
   const { error: paidError } = await supabase
     .from('piggyvest_order_account_requests')

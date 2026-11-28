@@ -119,13 +119,13 @@ export async function POST(
         paymentPolicy: 'EXACT_ONLY',
       });
     } catch (caught) {
-      // A network error is indeterminate (the provider may still deliver the
-      // number), so the request stays open for a late attach. Every other
-      // failure is a definite refusal: close the request.
-      const indeterminate =
-        caught instanceof PiggyvestApiError &&
-        caught.code === 'PIGGYVEST_NETWORK_ERROR';
-      if (!indeterminate) await markFailed(supabase, outcome.reference);
+      // Only a definite refusal closes the request: an explicit provider
+      // decline, a rejected credential, a relay that sent nothing, or input
+      // refused before anything was sent. A network error, or an answer that
+      // was not JSON or failed the schema parse, may still be followed by the
+      // account webhook, so the request stays open for a late attach.
+      if (isDefiniteRefusal(caught))
+        await markFailed(supabase, outcome.reference);
       logger.error({
         message: 'Order account reservation rejected',
         code: caught instanceof PiggyvestApiError ? caught.code : 'UNKNOWN',
@@ -138,6 +138,10 @@ export async function POST(
         502
       );
     }
+    // A synchronous `ready` answer is treated exactly like `initiated`: the
+    // account number is never written from this response. Numbers come only
+    // from the signed reserve_virtual_account.success webhook, so a staff
+    // session can never put an unverified number on a customer's invoice.
     return NextResponse.json({ status: 'pending' }, { status: 202 });
   } catch (error) {
     logger.error({
@@ -189,4 +193,13 @@ async function markFailed(supabase: SupabaseClient, reference: string) {
       errorCode: error.code,
     });
   }
+}
+
+function isDefiniteRefusal(caught: unknown): boolean {
+  if (!(caught instanceof PiggyvestApiError)) return true;
+  return (
+    caught.declined ||
+    caught.code === 'PIGGYVEST_AUTH_ERROR' ||
+    caught.code === 'PIGGYVEST_RELAY_UNAVAILABLE'
+  );
 }

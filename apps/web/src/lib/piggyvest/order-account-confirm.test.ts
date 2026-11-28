@@ -19,18 +19,35 @@ const request = {
   account_number: '1000000001',
   received_reference: 'pvb-ref-1',
   received_amount_kobo: 5000000,
+  attempts: 0,
 };
 
-function fakeSupabase(requests: unknown[]) {
+function fakeSupabase(
+  requests: unknown[],
+  options: {
+    order?: Record<string, unknown>;
+    rpcResult?: { data: unknown; error: unknown };
+  } = {}
+) {
   const updates: Record<string, unknown>[] = [];
-  const rpc = vi.fn().mockResolvedValue({ data: 'txn-1', error: null });
+  const queries: [string, unknown[]][] = [];
+  const rpc = vi
+    .fn()
+    .mockResolvedValue(options.rpcResult ?? { data: 'txn-1', error: null });
   const from = vi.fn((table: string) => {
     const chain: Record<string, unknown> = {};
     const self = () => chain;
     Object.assign(chain, {
       select: self,
       eq: self,
-      order: self,
+      lte: (...a: unknown[]) => {
+        queries.push(['lte', a]);
+        return chain;
+      },
+      order: (...a: unknown[]) => {
+        queries.push(['order', a]);
+        return chain;
+      },
       update: (values: Record<string, unknown>) => {
         updates.push(values);
         return chain;
@@ -40,7 +57,12 @@ function fakeSupabase(requests: unknown[]) {
         Promise.resolve({
           data:
             table === 'orders'
-              ? { id: 'order-1', customer_email: 'a@b.test', currency: 'NGN' }
+              ? {
+                  id: 'order-1',
+                  customer_email: 'a@b.test',
+                  currency: 'NGN',
+                  ...options.order,
+                }
               : { id: 'txn-1', gateway_reference: 'pvb-ref-1', amount: 50000 },
           error: null,
         }),
@@ -50,7 +72,7 @@ function fakeSupabase(requests: unknown[]) {
     });
     return chain;
   });
-  return { client: { from, rpc } as never, rpc, updates };
+  return { client: { from, rpc } as never, rpc, updates, queries };
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -91,7 +113,62 @@ it('leaves a request received for retry when finalization fails transiently', as
     scheduleAfter: vi.fn(),
   });
   expect(result.failed).toBe(1);
-  expect(updates).toEqual([]);
+  expect(updates).toEqual([
+    expect.objectContaining({ attempts: 1, last_error: expect.any(String) }),
+  ]);
+  expect(updates).not.toContainEqual(
+    expect.objectContaining({ status: 'paid' })
+  );
+});
+
+it('gates completion on the received amount so a raised total cannot be settled', async () => {
+  mocks.finalize.mockResolvedValue({ kind: 'completed' });
+  const { client } = fakeSupabase([request]);
+  await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(mocks.finalize).toHaveBeenCalledWith(
+    expect.objectContaining({ expectedOutstandingMinor: 5000000 })
+  );
+});
+
+it('moves a request to review, never paid, when the order total was raised after reservation', async () => {
+  mocks.finalize.mockResolvedValue({
+    kind: 'completion_failed',
+    error: {
+      error_code: 'BALANCE_CHANGED',
+      expected_outstanding_minor: 5000000,
+      live_outstanding_minor: 7000000,
+    },
+  });
+  const { client, updates } = fakeSupabase([request]);
+  const result = await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(result).toEqual({ confirmed: 0, failed: 0, reviewed: 1 });
+  expect(updates).toContainEqual(expect.objectContaining({ status: 'review' }));
+  expect(updates).not.toContainEqual(
+    expect.objectContaining({ status: 'paid' })
+  );
+});
+
+it('keeps a request received while a paid-order side effect is still owed', async () => {
+  mocks.finalize.mockResolvedValue({
+    kind: 'completed',
+    sideEffectsIncomplete: true,
+  });
+  const { client, updates } = fakeSupabase([request]);
+  const result = await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(result).toEqual({ confirmed: 0, failed: 1, reviewed: 0 });
+  expect(updates).not.toContainEqual(
+    expect.objectContaining({ status: 'paid' })
+  );
+  expect(updates).toContainEqual(expect.objectContaining({ attempts: 1 }));
 });
 
 it('sends a non-Ogabassey request to review without creating a transaction', async () => {
@@ -127,6 +204,7 @@ it('only queries received requests for the Ogabassey merchant', async () => {
       eq(...a);
       return chain;
     },
+    lte: () => chain,
     order: () => chain,
     limit: () => Promise.resolve({ data: [], error: null }),
   });
@@ -136,4 +214,118 @@ it('only queries received requests for the Ogabassey merchant', async () => {
   });
   expect(eq).toHaveBeenCalledWith('status', 'received');
   expect(eq).toHaveBeenCalledWith('merchant_id', OGABASSEY_MERCHANT_ID);
+});
+
+it('selects only requests that are due, soonest first, so a failing request cannot starve newer ones', async () => {
+  mocks.finalize.mockResolvedValue({
+    kind: 'completion_failed',
+    error: new Error('x'),
+  });
+  const { client, queries, updates } = fakeSupabase([request]);
+  await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(queries).toContainEqual([
+    'lte',
+    ['next_attempt_at', expect.any(String)],
+  ]);
+  expect(queries).toContainEqual([
+    'order',
+    ['next_attempt_at', { ascending: true }],
+  ]);
+  // The failed request leaves the due window by a growing delay.
+  const retry = updates.find((u) => 'next_attempt_at' in u);
+  expect(retry).toMatchObject({ attempts: 1 });
+  expect(Date.parse(String(retry?.next_attempt_at))).toBeGreaterThan(
+    Date.now()
+  );
+});
+
+it('backs off exponentially with the failure count', async () => {
+  mocks.finalize.mockResolvedValue({
+    kind: 'completion_failed',
+    error: new Error('x'),
+  });
+  const { client, updates } = fakeSupabase([{ ...request, attempts: 4 }]);
+  await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  const retry = updates.find((u) => 'next_attempt_at' in u);
+  const minutes =
+    (Date.parse(String(retry?.next_attempt_at)) - Date.now()) / 60_000;
+  expect(retry).toMatchObject({ attempts: 5 });
+  expect(minutes).toBeGreaterThan(15);
+  expect(minutes).toBeLessThanOrEqual(16);
+});
+
+it('holds a request for review once it has failed the attempt cap', async () => {
+  mocks.finalize.mockResolvedValue({
+    kind: 'completion_failed',
+    error: new Error('x'),
+  });
+  const { client, updates } = fakeSupabase([{ ...request, attempts: 9 }]);
+  const result = await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(result).toEqual({ confirmed: 0, failed: 0, reviewed: 1 });
+  expect(updates).toContainEqual(
+    expect.objectContaining({ attempts: 10, status: 'review' })
+  );
+});
+
+it('sends a deterministic transaction refusal straight to review', async () => {
+  const { client, updates } = fakeSupabase([request], {
+    rpcResult: { data: null, error: { message: 'order_not_found' } },
+  });
+  const result = await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(result).toEqual({ confirmed: 0, failed: 0, reviewed: 1 });
+  expect(updates).toContainEqual(expect.objectContaining({ status: 'review' }));
+  expect(mocks.finalize).not.toHaveBeenCalled();
+});
+
+it('retries an unrecognised transaction failure instead of reviewing it', async () => {
+  const { client, updates } = fakeSupabase([request], {
+    rpcResult: { data: null, error: { message: 'connection reset' } },
+  });
+  const result = await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(result.failed).toBe(1);
+  expect(updates).not.toContainEqual(
+    expect.objectContaining({ status: 'review' })
+  );
+});
+
+it('sends a REDVAULT order to review without creating a transaction', async () => {
+  const { client, rpc, updates } = fakeSupabase([request], {
+    order: { payment_method: 'uba_redvault' },
+  });
+  const result = await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(result.reviewed).toBe(1);
+  expect(rpc).not.toHaveBeenCalled();
+  expect(updates).toContainEqual(expect.objectContaining({ status: 'review' }));
+});
+
+it('sends a deterministic REDVAULT capture refusal to review, not a retry loop', async () => {
+  mocks.finalize.mockResolvedValue({
+    kind: 'capture_hold_failed',
+    error: new Error('redvault_capture_transaction_mismatch'),
+  });
+  const { client, updates } = fakeSupabase([request]);
+  const result = await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(result.reviewed).toBe(1);
+  expect(updates).toContainEqual(expect.objectContaining({ status: 'review' }));
 });

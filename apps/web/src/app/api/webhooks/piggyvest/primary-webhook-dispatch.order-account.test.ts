@@ -184,3 +184,38 @@ it('leaves an unknown reference to the existing deferral (no 503 loop)', async (
   });
   expect(response).toBeNull();
 });
+
+it.each([
+  ['interest', ['interest']],
+  ['custody', ['custody']],
+  ['interest and custody', ['interest', 'custody']],
+] as const)('never claims or attaches for an inflow or reserve signed only by %s', async (_name, families) => {
+  for (const event of [inflow, reserve]) {
+    const rpc = vi.fn();
+    await dispatchPrimaryPiggyvestIntake({
+      ...base,
+      families: [...families],
+      event,
+      createClient: client(rpc),
+      env: { NODE_ENV: 'test' },
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  }
+  expect(mocks.bank).not.toHaveBeenCalled();
+});
+
+it('still drives the order-account RPCs for a bank-only or legacy-only signature', async () => {
+  for (const families of [['bank'], ['legacy']] as const) {
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ data: { outcome: 'received' }, error: null });
+    await dispatchPrimaryPiggyvestIntake({
+      ...base,
+      families: [...families],
+      event: inflow,
+      createClient: client(rpc),
+      env: { NODE_ENV: 'test' },
+    });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  }
+});

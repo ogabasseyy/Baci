@@ -3,7 +3,10 @@ import type { PiggyvestIntakeClient } from '@/lib/piggyvest/intake-client.types'
 import { attachPiggyvestOrderAccount } from '@/lib/piggyvest/order-account-attach';
 import { claimPiggyvestOrderAccountInflow } from '@/lib/piggyvest/order-account-inflow';
 import { isPiggyvestKilled } from '@/lib/piggyvest/piggyvest-kill-switch';
-import { authorizesLegacyHandling } from '@/lib/piggyvest/primary-event-owner';
+import {
+  authorizesLegacyHandling,
+  authorizesOrderAccountHandling,
+} from '@/lib/piggyvest/primary-event-owner';
 import { primaryInterestWebhookResponse } from '@/lib/piggyvest/primary-interest-webhook-response';
 import { dispatchPrimaryWalletBankInboxIntake } from '@/lib/piggyvest/primary-wallet-bank-inbox-intake';
 import { dispatchPrimaryCardSignedCustodyIntake } from '@/lib/piggyvest/primary-wallet-card-custody-intake-dispatch';
@@ -133,7 +136,13 @@ export async function dispatchPrimaryPiggyvestIntake(input: {
     killSwitchDeferrals.add(deferred);
     return deferred;
   }
-  if (input.createClient) {
+  // Family-gated like every other intake: an unauthorized family skips the
+  // order-account RPCs and continues to the existing handling below, where
+  // the wallet inflow refuses it and the route quarantines it by key family.
+  if (
+    input.createClient &&
+    authorizesOrderAccountHandling(input.event.eventType, input.families)
+  ) {
     const orderAccount = await dispatchOrderAccount(
       input.event,
       input.createClient

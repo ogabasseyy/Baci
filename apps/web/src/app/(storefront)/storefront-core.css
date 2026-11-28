@@ -82,7 +82,8 @@
 }
 
 @layer components {
-  .ogabassey-storefront-shell {
+  .ogabassey-storefront-shell,
+  .ogabassey-navbar {
     --ogabassey-brand: var(--store-primary, #d62027);
     --ogabassey-brand-text: var(
       --store-primary-text,
@@ -109,6 +110,9 @@
       --store-border,
       color-mix(in srgb, var(--ogabassey-surface-text) 12%, transparent)
     );
+  }
+
+  .ogabassey-storefront-shell {
     background: var(--ogabassey-shell-background);
     color: var(--ogabassey-surface-text);
     display: flex;

@@ -12,6 +12,7 @@ interface UseCriticalAddToCartBlockerInput {
   querySelectionPending?: boolean;
   routeOfferMissingActive: boolean;
   submitAddToCart: () => void;
+  tenantBindingPending?: boolean;
   visibleAxes: string[];
 }
 

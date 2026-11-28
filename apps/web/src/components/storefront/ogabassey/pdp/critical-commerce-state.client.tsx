@@ -140,7 +140,8 @@ export function OgabasseyPdpCriticalCommerceProvider({
     hasRequiredVariantSelection &&
     hasRequiredHiddenVariantSelection &&
     hasPurchasableVariantSelection;
-  const { sharedCartEnabled = false } = useCart();
+  const { awaitingTenantBinding = false, sharedCartEnabled = false } =
+    useCart();
   const stockLimit = productForCart.manage_stock
     ? Math.max(
         0,
@@ -189,6 +190,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
 
   const canAddToCart =
     !isQuerySelectionPending &&
+    !awaitingTenantBinding &&
     hasRequiredVariantSelection &&
     hasRequiredHiddenVariantSelection &&
     hasPurchasableVariantSelection &&
@@ -224,6 +226,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
       querySelectionPending: isQuerySelectionPending,
       routeOfferMissingActive,
       submitAddToCart,
+      tenantBindingPending: awaitingTenantBinding,
       visibleAxes: renderableVariantAxes,
     });
 

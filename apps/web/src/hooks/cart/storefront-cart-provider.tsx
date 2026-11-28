@@ -276,6 +276,7 @@ export function StorefrontCartProvider({
     dismissUpsell,
     hasSmartCartPro: enableSmartCartPro,
     // Revocation/reset must still fence readiness immediately.
+    awaitingTenantBinding,
     isHydrated: hydrated,
     sharedCartEnabled: delegated,
     sharedCartAccountsEnabled: delegated && sharedCartAccountsEnabled,

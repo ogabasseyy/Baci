@@ -38,9 +38,16 @@ export function useCriticalCommerceCartActions({
   quantity,
 }: CriticalCommerceCartActionsInput) {
   // `cart` defaults for test doubles that stub only the cart actions.
-  const { addToCart, cart = [], removeFromCart, updateQuantity } = useCart();
+  const {
+    addToCart,
+    awaitingTenantBinding = false,
+    cart = [],
+    removeFromCart,
+    updateQuantity,
+  } = useCart();
+  const isMutationPending = isQuerySelectionPending || awaitingTenantBinding;
   const isExactSelection =
-    !isQuerySelectionPending &&
+    !isMutationPending &&
     (hasExactVariantSelection ??
       (!productForCart.has_variants ||
         Boolean(effectivePurchasableVariantSelection)));
@@ -72,7 +79,7 @@ export function useCriticalCommerceCartActions({
     : mergingCartLine?.variantId;
 
   function handleAddToCart() {
-    if (isQuerySelectionPending || !canAddToCart) {
+    if (isMutationPending || !canAddToCart) {
       return;
     }
 
@@ -81,7 +88,7 @@ export function useCriticalCommerceCartActions({
 
   function handleIncrementCartQuantity() {
     if (
-      isQuerySelectionPending ||
+      isMutationPending ||
       !canAddToCart ||
       quantityInCart <= 0 ||
       (maxQuantity !== null && quantityInCart >= maxQuantity)
@@ -94,7 +101,7 @@ export function useCriticalCommerceCartActions({
   }
 
   function handleDecrementCartQuantity() {
-    if (isQuerySelectionPending || quantityInCart <= 0) {
+    if (isMutationPending || quantityInCart <= 0) {
       return;
     }
 

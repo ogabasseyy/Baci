@@ -26,6 +26,8 @@ interface ResolveCriticalAddToCartBlockerInput {
   missingHiddenAxes?: string[];
   /** True until the streamed query synchronizer delivers URL offer/variant params. */
   querySelectionPending?: boolean;
+  /** True while the storefront cart provider is waiting for tenant binding. */
+  tenantBindingPending?: boolean;
   /** Option groups the page shows, in display order. */
   visibleAxes?: string[];
   routeOfferMissingActive: boolean;
@@ -47,6 +49,7 @@ export function resolveCriticalAddToCartBlocker({
   missingHiddenAxes = [],
   querySelectionPending = false,
   routeOfferMissingActive,
+  tenantBindingPending = false,
   visibleAxes = [],
 }: ResolveCriticalAddToCartBlockerInput): CriticalAddToCartBlocker | null {
   if (canAddToCart) {
@@ -94,6 +97,14 @@ export function resolveCriticalAddToCartBlocker({
       kind: 'out-of-stock',
       axes: [],
       message: 'This item is out of stock right now.',
+    };
+  }
+
+  if (tenantBindingPending) {
+    return {
+      kind: 'resolving-selection',
+      axes: [],
+      message: 'Preparing your cart...',
     };
   }
 

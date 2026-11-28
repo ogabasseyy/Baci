@@ -121,6 +121,8 @@ export interface CartContextType {
   dismissUpsell: () => void;
   hasSmartCartPro: boolean;
   isHydrated: boolean;
+  /** True while the storefront shell is still binding tenant mutations. */
+  awaitingTenantBinding?: boolean;
   /** Present only when the provider delegates to the shared server cart. */
   sharedCartEnabled?: boolean;
   /** Account linking additionally requires the accounts enrollment. */

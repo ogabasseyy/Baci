@@ -100,4 +100,28 @@ describe('resolveCriticalAddToCartBlocker', () => {
       message: 'Confirming selected option availability...',
     });
   });
+
+  it('reports resolving-selection while cart tenant binding is pending once options and stock are valid', () => {
+    expect(
+      resolveCriticalAddToCartBlocker({
+        ...base,
+        tenantBindingPending: true,
+      })
+    ).toMatchObject({
+      kind: 'resolving-selection',
+      axes: [],
+      message: 'Preparing your cart...',
+    });
+
+    expect(
+      resolveCriticalAddToCartBlocker({
+        ...base,
+        missingAxes: ['color'],
+        tenantBindingPending: true,
+      })
+    ).toMatchObject({
+      kind: 'missing-selection',
+      axes: ['color'],
+    });
+  });
 });

@@ -7,6 +7,7 @@ import { projectAdvertisedPhonePrices } from '@/lib/advertised-phone-price-proje
 import { getBlogCacheTag } from '@/lib/blog-cache-tags';
 import { getBlogContentLinksCacheTag } from '@/lib/blog-content-link-cache-tags';
 import { BLOG_LISTING_PAGE_SIZE } from '@/lib/blog-listing-page-size';
+import { projectCachedBlogMerchant } from '@/lib/cached-blog-merchant-projection';
 import type {
   CachedCategoryRecord,
   CachedCategorySeo,
@@ -2415,19 +2416,7 @@ async function getCachedBlogPostCore(
   }
 
   return {
-    merchant: {
-      id: merchant.id,
-      business_name: merchant.business_name,
-      slug: merchant.slug,
-      logo_url: merchant.logo_url,
-      custom_domain: merchant.custom_domain,
-      country: merchant.country,
-      payout_currency: merchant.payout_currency,
-      social_media: merchant.social_media,
-      ...(typeof merchant.is_published === 'boolean'
-        ? { is_published: merchant.is_published }
-        : {}),
-    },
+    merchant: projectCachedBlogMerchant(merchant, 'post'),
     post,
   };
 }
@@ -2672,19 +2661,7 @@ async function getCachedBlogListingCore(
   });
 
   return {
-    merchant: {
-      id: merchant.id,
-      business_name: merchant.business_name,
-      slug: merchant.slug,
-      logo_url: merchant.logo_url,
-      template_id: merchant.template_id,
-      custom_domain: merchant.custom_domain,
-      country: merchant.country,
-      social_media: merchant.social_media,
-      ...(typeof merchant.is_published === 'boolean'
-        ? { is_published: merchant.is_published }
-        : {}),
-    },
+    merchant: projectCachedBlogMerchant(merchant, 'listing'),
     posts: publicPosts,
     totalPosts,
     currentPage: page,
@@ -2856,16 +2833,7 @@ export async function getCachedBlogAuthor(
   const author = resolveBlogAuthorIdentity(authorName, publicPosts);
 
   return {
-    merchant: {
-      id: merchant.id,
-      business_name: merchant.business_name,
-      slug: merchant.slug,
-      logo_url: merchant.logo_url,
-      custom_domain: merchant.custom_domain,
-      ...(typeof merchant.is_published === 'boolean'
-        ? { is_published: merchant.is_published }
-        : {}),
-    },
+    merchant: projectCachedBlogMerchant(merchant, 'author'),
     author,
     posts: publicPosts,
     totalPosts: totalCount,

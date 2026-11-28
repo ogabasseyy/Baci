@@ -2,18 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { eventPipelinePiggyvestCredentialPaths } from './event-pipeline-piggyvest-credential-paths';
 
 describe('eventPipelinePiggyvestCredentialPaths', () => {
-  it('pins the five reviewed credential chains', () => {
-    expect(eventPipelinePiggyvestCredentialPaths).toHaveLength(5);
+  it('pins the five reviewed chains plus the invoice confirmation chains', () => {
+    expect(eventPipelinePiggyvestCredentialPaths).toHaveLength(22);
     for (const chain of eventPipelinePiggyvestCredentialPaths) {
       expect(chain[chain.length - 1]).toBe('apps/web/src/env.ts');
     }
   });
 
-  it('keeps direct env edges on HMAC/API routes only', () => {
+  it('keeps direct env edges on HMAC/API routes and the CRON_SECRET invoice cron only', () => {
     const direct = eventPipelinePiggyvestCredentialPaths.filter(
       (chain) => chain.length === 2
     );
     expect(direct.map(([route]) => route).sort()).toEqual([
+      'apps/web/src/app/api/cron/piggyvest-invoice-confirm/route.ts',
       'apps/web/src/app/api/storefront/customer/wallet/piggyvest-plan/route.ts',
       'apps/web/src/app/api/webhooks/piggyvest/route.ts',
     ]);

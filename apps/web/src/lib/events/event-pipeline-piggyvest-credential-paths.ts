@@ -7,6 +7,8 @@
 // vtu-pending-transaction, which pulls the Kuda client whose debug logger
 // reads only the getKudaBillDebug boolean flag. No route in these chains
 // touches a service-role credential.
+import { eventPipelinePiggyvestInvoiceConfirmCredentialPaths } from '@/lib/events/event-pipeline-piggyvest-invoice-confirm-credential-paths';
+
 const envPath = 'apps/web/src/env.ts';
 const savingsShared =
   'apps/web/src/app/api/storefront/customer/savings/shared.ts';
@@ -41,4 +43,6 @@ export const eventPipelinePiggyvestCredentialPaths = [
     ...vtuCredentialSuffix,
   ],
   ['apps/web/src/app/api/webhooks/piggyvest/route.ts', envPath],
+  // Owner-approved invoice payment confirmation cron (separate file).
+  ...eventPipelinePiggyvestInvoiceConfirmCredentialPaths,
 ] as const;

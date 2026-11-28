@@ -74,6 +74,7 @@ describe('event pipeline authority importer boundary', () => {
       'apps/web/src/lib/events/event-pipeline-service-role-test-client.ts',
       'apps/web/src/lib/ads/server-credential-client.ts',
       'apps/web/src/lib/ads/server-spend-client.ts',
+      'apps/web/src/app/api/cron/piggyvest-invoice-confirm/route.ts',
       'apps/web/src/lib/jumia/server-credential-client.ts',
       'apps/web/src/lib/loyalty/server-resolver-client.ts',
       'apps/web/src/lib/receipts/server-login-hint-client.ts',

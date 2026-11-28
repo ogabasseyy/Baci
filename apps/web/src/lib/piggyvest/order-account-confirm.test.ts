@@ -106,3 +106,34 @@ it('sends a non-Ogabassey request to review without creating a transaction', asy
   expect(rpc).not.toHaveBeenCalled();
   expect(updates).toContainEqual(expect.objectContaining({ status: 'review' }));
 });
+
+it('stops picking new requests once the deadline has passed', async () => {
+  const { client, rpc } = fakeSupabase([request]);
+  const result = await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+    deadlineMs: Date.now() - 1,
+  });
+  expect(result).toEqual({ confirmed: 0, failed: 0, reviewed: 0 });
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it('only queries received requests for the Ogabassey merchant', async () => {
+  const eq = vi.fn();
+  const chain: Record<string, unknown> = {};
+  Object.assign(chain, {
+    select: () => chain,
+    eq: (...a: unknown[]) => {
+      eq(...a);
+      return chain;
+    },
+    order: () => chain,
+    limit: () => Promise.resolve({ data: [], error: null }),
+  });
+  await confirmReceivedPiggyvestOrderPayments({
+    supabase: { from: () => chain } as never,
+    scheduleAfter: vi.fn(),
+  });
+  expect(eq).toHaveBeenCalledWith('status', 'received');
+  expect(eq).toHaveBeenCalledWith('merchant_id', OGABASSEY_MERCHANT_ID);
+});

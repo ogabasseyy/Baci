@@ -26,6 +26,8 @@ export async function confirmReceivedPiggyvestOrderPayments(args: {
   supabase: SupabaseClient;
   scheduleAfter: (task: () => Promise<void>) => void;
   limit?: number;
+  /** Epoch ms; no new request is started once it has passed. */
+  deadlineMs?: number;
 }): Promise<ConfirmedOrderAccountResult> {
   const { supabase, scheduleAfter } = args;
   const result: ConfirmedOrderAccountResult = {
@@ -39,11 +41,13 @@ export async function confirmReceivedPiggyvestOrderPayments(args: {
       'id, order_id, merchant_id, account_number, received_reference, received_amount_kobo'
     )
     .eq('status', 'received')
+    .eq('merchant_id', OGABASSEY_MERCHANT_ID)
     .order('received_at', { ascending: true })
     .limit(args.limit ?? 20);
   if (error) throw new Error('PIGGYVEST_ORDER_CONFIRM_QUERY_FAILED');
 
   for (const request of requests ?? []) {
+    if (args.deadlineMs !== undefined && Date.now() >= args.deadlineMs) break;
     try {
       const outcome = await confirmOne(supabase, scheduleAfter, request);
       result[outcome] += 1;

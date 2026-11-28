@@ -14,4 +14,23 @@ export const createDomainSchema = z.object({
   isPrimary: z.boolean().optional(),
 });
 
+export const domainActionSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('update_nameservers'),
+    data: z.object({
+      nameserver1: z.string(),
+      nameserver2: z.string(),
+      nameserver3: z.string().optional(),
+      nameserver4: z.string().optional(),
+      nameserver5: z.string().optional(),
+    }),
+  }),
+  z.object({
+    action: z.literal('update_lock'),
+    data: z.object({
+      lock: z.boolean(),
+    }),
+  }),
+]);
+
 export type CreateDomainInput = z.infer<typeof createDomainSchema>;

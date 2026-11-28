@@ -120,6 +120,10 @@ export async function reconcileDeletingBinding(
     binding.vercel_create_state !== 'deleted' &&
     binding.vercel_create_state !== 'none'
   ) {
+    const vercelWasUnresolved =
+      binding.vercel_create_state === 'in_flight' ||
+      binding.vercel_create_state === 'indeterminate';
+
     try {
       await vercelClient.removeDomain(binding.hostname, {
         signal: AbortSignal.timeout(8_000),
@@ -134,9 +138,12 @@ export async function reconcileDeletingBinding(
       const message = error instanceof Error ? error.message.toLowerCase() : '';
       const isNotFound =
         message.includes('not found') || message.includes('404');
-      if (isNotFound) {
-        // Not-found on Vercel DELETE is terminal for confirmed, in_flight, and
-        // indeterminate attempts (including lost-response retries).
+      if (isNotFound && !vercelWasUnresolved) {
+        // Not-found on Vercel DELETE is terminal only when the Vercel domain
+        // was previously confirmed (e.g. deleted on an earlier attempt whose
+        // response was lost). When an earlier create was unresolved
+        // (`in_flight` / `indeterminate`), a single 404 cannot prove the late
+        // create will not still land, so keep `indeterminate`.
         binding = await writer.recordProviderResult({
           domainId: binding.domain_id,
           operationId,

@@ -352,14 +352,14 @@ describe('domain-saas-orchestrator', () => {
     expect(sweep2.binding.cloudflare_create_state).toBe('deleted');
   });
 
-  it('treats 404 on a known Cloudflare hostname ID and Vercel not-found as terminal after lost delete responses', async () => {
-    const initial = makeBinding({
+  it('treats 404 on a known Cloudflare hostname ID and confirmed Vercel domain as terminal, while preserving unresolved Vercel creates', async () => {
+    const confirmedInitial = makeBinding({
       lifecycle_state: 'deleting_reconciling',
       cloudflare_hostname_id: 'cf_known_1',
       cloudflare_create_state: 'indeterminate',
-      vercel_create_state: 'indeterminate',
+      vercel_create_state: 'confirmed',
     });
-    const writer = makeWriter(initial);
+    const confirmedWriter = makeWriter(confirmedInitial);
 
     const cf404Fetch = vi.fn(async () => new Response('', { status: 404 }));
     const vercelClient = {
@@ -370,13 +370,28 @@ describe('domain-saas-orchestrator', () => {
       }),
     };
 
-    const res = await reconcileDeletingBinding(initial, {
+    const confirmedRes = await reconcileDeletingBinding(confirmedInitial, {
       cfConfig: { apiToken: 'tok', zoneId: 'zone_1', fetchImpl: cf404Fetch },
-      writer,
+      writer: confirmedWriter,
       vercelClient,
     });
-    expect(res.released).toBe(true);
-    expect(res.binding.cloudflare_create_state).toBe('deleted');
-    expect(res.binding.vercel_create_state).toBe('deleted');
+    expect(confirmedRes.released).toBe(true);
+    expect(confirmedRes.binding.cloudflare_create_state).toBe('deleted');
+    expect(confirmedRes.binding.vercel_create_state).toBe('deleted');
+
+    // Unresolved Vercel create receiving 404 must stay indeterminate and NOT release
+    const unresolvedInitial = makeBinding({
+      lifecycle_state: 'deleting_reconciling',
+      cloudflare_create_state: 'deleted',
+      vercel_create_state: 'indeterminate',
+    });
+    const unresolvedWriter = makeWriter(unresolvedInitial);
+    const unresolvedRes = await reconcileDeletingBinding(unresolvedInitial, {
+      cfConfig: { apiToken: 'tok', zoneId: 'zone_1', fetchImpl: cf404Fetch },
+      writer: unresolvedWriter,
+      vercelClient,
+    });
+    expect(unresolvedRes.released).toBe(false);
+    expect(unresolvedRes.binding.vercel_create_state).toBe('indeterminate');
   });
 });

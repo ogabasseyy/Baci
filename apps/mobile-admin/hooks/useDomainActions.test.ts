@@ -36,12 +36,9 @@ import { useDomainActions } from './useDomainActions';
 const ACTIVE_DOMAIN: Domain = {
   id: 'dom-1',
   domain: 'Shop.Example.com',
-  tld: '.com',
   domain_type: 'custom',
   status: 'active',
   is_primary: false,
-  ssl_status: 'active',
-  verified_at: '2026-11-28T12:00:00Z',
   created_at: '2026-11-28T12:00:00Z',
 };
 

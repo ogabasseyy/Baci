@@ -295,35 +295,64 @@ export async function reconcileDeletingBinding(
         ...cfConfig,
         zoneId: binding.cloudflare_zone_id ?? cfConfig.zoneId,
       };
-      const result = await deleteCloudflareCustomHostnameVerified(
-        binding.hostname,
-        binding.cloudflare_hostname_id,
-        targetConfig
-      );
 
-      // A 404 on an already-known Cloudflare hostname ID is terminal (the object
-      // was deleted on an earlier attempt whose response was lost). Only keep
-      // `indeterminate` when no provider ID was ever recorded for an unresolved create.
-      const isTerminalMissing =
-        !wasUnresolved ||
-        result.resolvedId !== null ||
-        binding.cloudflare_hostname_id !== null;
+      // If no Cloudflare hostname ID was persisted yet (e.g. an unresolved create
+      // that finished late), discover and persist the ID through the fenced writer
+      // BEFORE issuing DELETE. That way, if DELETE succeeds on Cloudflare but its
+      // response is lost, the next sweep sees the persisted ID and treats 404 as
+      // terminal instead of looping in `indeterminate` forever.
+      if (!binding.cloudflare_hostname_id) {
+        const discovered = await findCloudflareCustomHostnameByName(
+          binding.hostname,
+          targetConfig
+        );
+        if (!discovered) {
+          if (!wasUnresolved) {
+            binding = await writer.recordProviderResult({
+              domainId: binding.domain_id,
+              operationId,
+              provider: 'cloudflare',
+              state: 'deleted',
+            });
+          } else {
+            // Unresolved create with no known ID not visible yet: schedule another check.
+            binding = await writer.recordProviderResult({
+              domainId: binding.domain_id,
+              operationId,
+              provider: 'cloudflare',
+              state: 'indeterminate',
+              nextReconcileSeconds: 120,
+            });
+          }
+        } else {
+          binding = await writer.recordProviderResult({
+            domainId: binding.domain_id,
+            operationId,
+            provider: 'cloudflare',
+            state: 'indeterminate',
+            cloudflareZoneId: targetConfig.zoneId,
+            cloudflareHostnameId: discovered.id,
+            nextReconcileSeconds: 120,
+          });
+        }
+      }
 
-      if (isTerminalMissing) {
+      if (
+        binding.cloudflare_hostname_id &&
+        binding.cloudflare_create_state !== 'deleted'
+      ) {
+        await deleteCloudflareCustomHostnameVerified(
+          binding.hostname,
+          binding.cloudflare_hostname_id,
+          targetConfig
+        );
+        // A 404 on an already-known Cloudflare hostname ID is terminal (the object
+        // was deleted on an earlier attempt whose response was lost).
         binding = await writer.recordProviderResult({
           domainId: binding.domain_id,
           operationId,
           provider: 'cloudflare',
           state: 'deleted',
-        });
-      } else {
-        // Unresolved create with no known ID not visible yet: schedule another check.
-        binding = await writer.recordProviderResult({
-          domainId: binding.domain_id,
-          operationId,
-          provider: 'cloudflare',
-          state: 'indeterminate',
-          nextReconcileSeconds: 120,
         });
       }
     } catch {

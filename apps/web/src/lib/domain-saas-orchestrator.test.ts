@@ -161,11 +161,29 @@ describe('domain-saas-orchestrator', () => {
     expect(sweep1.released).toBe(false);
     expect(sweep1.binding.cloudflare_create_state).toBe('indeterminate');
 
-    // Sweep 2 (t=150s): Late Cloudflare object appears -> deleted and hostname released
-    let call = 0;
-    const lateAppearFetch = vi.fn(async () => {
-      call += 1;
-      if (call === 1) {
+    // Sweep 2 (t=150s): Late Cloudflare object appears -> ID persisted, deleted, and hostname released
+    const lateAppearFetch = vi.fn(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === 'DELETE') {
+          return new Response(
+            JSON.stringify({ success: true, result: { id: 'cf_late_99' } }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/custom_hostnames/cf_late_99')) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              result: {
+                id: 'cf_late_99',
+                hostname: 'shop.example.com',
+                status: 'pending',
+              },
+            }),
+            { status: 200 }
+          );
+        }
         return new Response(
           JSON.stringify({
             success: true,
@@ -180,11 +198,7 @@ describe('domain-saas-orchestrator', () => {
           { status: 200 }
         );
       }
-      return new Response(
-        JSON.stringify({ success: true, result: { id: 'cf_late_99' } }),
-        { status: 200 }
-      );
-    });
+    );
 
     const sweep2 = await reconcileDeletingBinding(sweep1.binding, {
       cfConfig: {
@@ -195,8 +209,91 @@ describe('domain-saas-orchestrator', () => {
       writer,
     });
     expect(sweep2.released).toBe(true);
+    expect(sweep2.binding.cloudflare_hostname_id).toBe('cf_late_99');
     expect(sweep2.binding.cloudflare_create_state).toBe('deleted');
-    expect(lateAppearFetch).toHaveBeenCalledTimes(2);
+    expect(lateAppearFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('persists a late-discovered Cloudflare ID before DELETE so a lost DELETE response still completes on the next sweep', async () => {
+    const initial = makeBinding({
+      lifecycle_state: 'deleting_reconciling',
+      cloudflare_hostname_id: null,
+      cloudflare_create_state: 'indeterminate',
+      vercel_create_state: 'deleted',
+    });
+    const writer = makeWriter(initial);
+    const events: string[] = [];
+    const origRecord = writer.recordProviderResult;
+    writer.recordProviderResult = vi.fn(async (input) => {
+      events.push(
+        `record:${input.state}:${input.cloudflareHostnameId ?? 'none'}`
+      );
+      return origRecord(input);
+    });
+
+    // Sweep 1: discovers cf_recovered_1, persists it, then DELETE times out (lost response)
+    const lostDeleteFetch = vi.fn(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === 'DELETE') {
+          events.push('cf:DELETE');
+          throw new Error('network timeout after Cloudflare deleted');
+        }
+        if (url.includes('/custom_hostnames/cf_recovered_1')) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              result: {
+                id: 'cf_recovered_1',
+                hostname: 'shop.example.com',
+                status: 'pending',
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            success: true,
+            result: [
+              {
+                id: 'cf_recovered_1',
+                hostname: 'shop.example.com',
+                status: 'pending',
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+    );
+
+    const sweep1 = await reconcileDeletingBinding(initial, {
+      cfConfig: {
+        apiToken: 'tok',
+        zoneId: 'zone_1',
+        fetchImpl: lostDeleteFetch,
+      },
+      writer,
+    });
+    expect(sweep1.released).toBe(false);
+    expect(sweep1.binding.cloudflare_hostname_id).toBe('cf_recovered_1');
+    expect(events.indexOf('record:indeterminate:cf_recovered_1')).toBeLessThan(
+      events.indexOf('cf:DELETE')
+    );
+
+    // Sweep 2: Cloudflare now returns 404 for the persisted ID -> terminal deleted & released
+    const cf404Fetch = vi.fn(async () => new Response('', { status: 404 }));
+    const sweep2 = await reconcileDeletingBinding(sweep1.binding, {
+      cfConfig: {
+        apiToken: 'tok',
+        zoneId: 'zone_1',
+        fetchImpl: cf404Fetch,
+      },
+      writer,
+    });
+    expect(sweep2.released).toBe(true);
+    expect(sweep2.binding.cloudflare_create_state).toBe('deleted');
   });
 
   it('treats 404 on a known Cloudflare hostname ID and Vercel not-found as terminal after lost delete responses', async () => {

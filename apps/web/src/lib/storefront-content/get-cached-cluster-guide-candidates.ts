@@ -3,10 +3,8 @@ import { cacheLife, cacheTag } from 'next/cache';
 import { getBlogContentLinksCacheTag } from '@/lib/blog-content-link-cache-tags';
 import { createPublicClient } from '@/lib/supabase/public';
 import type { PublishedClusterPost } from './content-cluster-types';
-import {
-  getStorefrontClusterGuideRules,
-  type StorefrontClusterRule,
-} from './storefront-cluster-guide-request';
+import { getStorefrontClusterGuideRules } from './get-storefront-cluster-guide-rules';
+import type { StorefrontClusterRule } from './storefront-cluster-guide-request';
 
 const CLUSTER_GUIDE_CANDIDATE_LIMIT = 64;
 

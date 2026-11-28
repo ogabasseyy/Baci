@@ -411,6 +411,43 @@ describe('initializePostHogBrowser', () => {
     }
   });
 
+  it('stops recording at the route boundary and restarts on return to checkout', async () => {
+    const env = {
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+    };
+    try {
+      vi.stubGlobal('location', {
+        hostname: 'ogabassey.com',
+        pathname: '/checkout',
+        href: 'https://ogabassey.com/checkout',
+      });
+      const { initializePostHogBrowser } = await importBrowserInitializer();
+      const { stopCheckoutRecordingBeforeLeaving } = await import(
+        '@/lib/posthog/checkout-recording-boundary'
+      );
+      initializePostHogBrowser(env);
+
+      stopCheckoutRecordingBeforeLeaving('/account');
+      expect(mocks.posthogStopSessionRecording).toHaveBeenCalledOnce();
+
+      // The later reconfigure must not stop twice, and returning restarts.
+      initializePostHogBrowser(env, console, {
+        lightweight: false,
+        pathname: '/account',
+        hostname: 'ogabassey.com',
+      });
+      initializePostHogBrowser(env, console, {
+        lightweight: false,
+        pathname: '/checkout',
+        hostname: 'ogabassey.com',
+      });
+      expect(mocks.posthogStopSessionRecording).toHaveBeenCalledOnce();
+      expect(mocks.posthogStartSessionRecording).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('enables session recording on initial load of a checkout route', async () => {
     const env = {
       NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',

@@ -2,6 +2,7 @@ import posthog from 'posthog-js';
 import { markPostHogBrowserInitialized } from '@/lib/posthog/browser-state';
 import { connectClientEventSink } from '@/lib/posthog/capture-client-event';
 import { isCheckoutPathname } from '@/lib/posthog/checkout-path';
+import { connectCheckoutRecorder } from '@/lib/posthog/checkout-recording-boundary';
 import { buildPostHogClientConfig } from '@/lib/posthog/client-config';
 import type { PostHogEnv } from '@/lib/posthog/config';
 import { pendingClientExceptionQueue } from '@/lib/posthog/pending-client-exception-queue';
@@ -223,6 +224,14 @@ export function initializePostHogBrowser(
     });
     hasInitializedPostHogBrowser = true;
     markPostHogBrowserInitialized();
+    connectCheckoutRecorder({
+      isRecordingConfigured: () =>
+        lastConfiguredPostHogSessionRecording === true,
+      stop: () => {
+        lastConfiguredPostHogSessionRecording = false;
+        posthog.stopSessionRecording?.();
+      },
+    });
     postHogLoadedStateCheckAttempts = 0;
     flushPendingPostHogPageviewsIfClientLoaded();
     flushPendingPostHogWebVitals();

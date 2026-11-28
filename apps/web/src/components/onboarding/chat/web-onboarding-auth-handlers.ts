@@ -86,6 +86,7 @@ export async function runWebAuthQuickReply(
     return;
   }
   if (option.id === 'auth:magic_link') {
+    setAuthDraft((prev) => ({ ...prev, fullName: '', password: '' }));
     appendMessages(
       { role: 'user', text: option.label },
       {

@@ -100,7 +100,8 @@ export function ChatMessageBubble({ message, data }: ChatMessageBubbleProps) {
             <div>
               <dt className="text-muted-foreground">Store Link</dt>
               <dd className="font-medium text-foreground">
-                {data.slug}.usebaci.com
+                {data.slug}.
+                {process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'usebaci.com'}
               </dd>
             </div>
             <div>

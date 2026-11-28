@@ -48,23 +48,32 @@ export function CountryPickerDialog({
             className="pl-9"
           />
         </div>
-        <ul className="max-h-72 space-y-1 overflow-y-auto">
-          {filteredCountries.map((country) => (
-            <li key={country.code}>
-              <button
-                type="button"
-                onClick={() => {
-                  setCountrySearch('');
-                  onSelectCountry(country.code, country.name);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-muted"
-              >
-                <span aria-hidden="true">{country.flag}</span>
-                <span>{country.name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        {filteredCountries.length === 0 ? (
+          <p
+            role="status"
+            className="py-4 text-center text-sm text-muted-foreground"
+          >
+            No countries found
+          </p>
+        ) : (
+          <ul className="max-h-72 space-y-1 overflow-y-auto">
+            {filteredCountries.map((country) => (
+              <li key={country.code}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCountrySearch('');
+                    onSelectCountry(country.code, country.name);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-muted"
+                >
+                  <span aria-hidden="true">{country.flag}</span>
+                  <span>{country.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </DialogContent>
     </Dialog>
   );

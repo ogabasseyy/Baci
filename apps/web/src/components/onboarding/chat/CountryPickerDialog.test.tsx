@@ -20,4 +20,20 @@ describe('CountryPickerDialog', () => {
 
     expect(onSelectCountry).toHaveBeenCalledWith('NG', 'Nigeria');
   });
+
+  it('announces an empty-state status when no countries match', () => {
+    render(
+      <CountryPickerDialog
+        open
+        onOpenChange={vi.fn()}
+        onSelectCountry={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Search countries'), {
+      target: { value: 'zzzz-no-match' },
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('No countries found');
+  });
 });

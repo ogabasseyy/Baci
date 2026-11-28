@@ -22,7 +22,8 @@ describe('storefront route-scoped listing, content, utility, and blog-post CSS',
     ]) {
       expect(result.css).toContain(`.${parts.join('-')}`);
     }
-    expect(result.css).toContain('.min-h-\\[1100px\\]');
+    expect(result.css).toContain('.min-h-\\[200px\\]');
+    expect(result.css).toContain('.min-h-\\[900px\\]');
     expect(result.css).toContain('.bg-store-primary');
     expect(result.css).toContain('.aspect-square');
     expect(result.css).toContain('.line-clamp-2');
@@ -56,7 +57,8 @@ describe('storefront route-scoped listing, content, utility, and blog-post CSS',
     ]) {
       expect(result.css).toContain(`.${parts.join('-')}`);
     }
-    expect(result.css).toContain('.min-h-\\[1100px\\]');
+    expect(result.css).toContain('.min-h-\\[200px\\]');
+    expect(result.css).toContain('.min-h-\\[900px\\]');
     expect(result.css).toContain('.bg-store-primary');
     expect(result.css).toContain('.rounded-3xl');
     expect(result.css).toContain('.leading-7');
@@ -82,7 +84,8 @@ describe('storefront route-scoped listing, content, utility, and blog-post CSS',
     ]) {
       expect(result.css).toContain(`.${parts.join('-')}`);
     }
-    expect(result.css).toContain('.min-h-\\[1100px\\]');
+    expect(result.css).toContain('.min-h-\\[200px\\]');
+    expect(result.css).toContain('.min-h-\\[900px\\]');
     expect(result.css).toContain('.bg-store-primary');
     // Route-unique: min-h-[100px] comes only from RepairDeviceStep and
     // min-h-[250px] only from the quiz ad fallback in this sheet's sources.

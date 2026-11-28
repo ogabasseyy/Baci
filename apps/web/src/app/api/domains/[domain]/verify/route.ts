@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { cookies } from 'next/headers';
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { hasPermission } from '@/lib/api-auth';
@@ -18,7 +19,9 @@ import {
 } from '@/lib/get-merchant-for-api-request';
 import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import { createClient } from '@/lib/supabase/server';
+import { buildStorefrontMerchantLookupTags } from '@/lib/tenant-cache-tags';
 import { vercel } from '@/lib/vercel';
+import { purgeVercelStorefrontPublicationCache } from '@/lib/vercel-storefront-publication-cache';
 
 /**
  * Parse Vercel verification challenges into user-friendly error messages
@@ -251,6 +254,15 @@ export async function POST(
       await writer.advanceToVerifyingRouting(domainRecord.id, verifyOpId);
       await triggerDomainEdgeConfigSync();
 
+      // Hard-expire any cached 404 misses for this hostname before probing
+      const lookupTags = buildStorefrontMerchantLookupTags(bindingRow.hostname);
+      for (const tag of lookupTags) {
+        revalidateTag(tag, { expire: 0 });
+      }
+      await purgeVercelStorefrontPublicationCache(lookupTags, {
+        mode: 'delete',
+      }).catch(() => undefined);
+
       const probe = await probeStorefrontRouting(
         bindingRow.hostname,
         expectedSlug
@@ -258,6 +270,9 @@ export async function POST(
       if (!probe.ok) {
         await writer.withdrawVerifyingRouting(domainRecord.id, verifyOpId);
         await triggerDomainEdgeConfigSync();
+        for (const tag of lookupTags) {
+          revalidateTag(tag, { expire: 0 });
+        }
         return NextResponse.json(
           {
             success: false,

@@ -162,6 +162,16 @@ export async function POST(request: NextRequest) {
     const cfConfig = readCloudflareSaasConfig();
     const writer = cfConfig ? createDomainLifecycleWriter() : null;
     if (cfConfig && writer) {
+      if (domain.startsWith('www.')) {
+        return NextResponse.json(
+          {
+            error:
+              'Enter the root domain without the www. prefix (e.g., example.com).',
+          },
+          { status: 400 }
+        );
+      }
+
       const { data: reservation, error: reserveError } = await supabase.rpc(
         'reserve_merchant_domain_onboarding',
         {

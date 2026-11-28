@@ -284,6 +284,7 @@ BEGIN
 
   IF v_hostname = ''
     OR length(v_hostname) > 253
+    OR v_hostname LIKE 'www.%'
     OR v_hostname !~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$'
   THEN
     RAISE EXCEPTION 'invalid_hostname' USING ERRCODE = '22023';

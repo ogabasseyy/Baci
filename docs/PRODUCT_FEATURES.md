@@ -77,9 +77,6 @@
 - **Agentic Commerce (UCP/ACP, WebMCP & LLM Markdown)** (`Web`, `Storefront`, `API`)
   - `/agent-commerce.json`, `/agent-trust.json`, signed UCP/ACP catalog/cart/checkout APIs, WebMCP `modelContext` storefront tools, `.md` LLM renderer (`/api/llm/...`), and merchant crawler/trust dashboard.
   - Code: `apps/web/src/app/dashboard/agentic/client-page.tsx`, `apps/web/src/app/api/agentic/`, `apps/web/src/components/storefront/webmcp-storefront-tools.tsx`
-- **Experience Builder & Publication Workflow** (`Web`, `API`, `Shared`)
-  - Experience-driven storefront authoring with preview, approval, and publication gates powered by `@baci/experience-sdk`.
-  - Code: `apps/web/src/app/api/builder-experience/`, `apps/web/src/app/api/builder-publication/`, `packages/experience-sdk/`
 
 ### Operations & Mobile Admin
 - **Multi-Branch Switching & 8-Role Staff RBAC** (`Web`, `Mobile Admin`, `API`)
@@ -169,3 +166,4 @@ Always label these explicitly as **In Development** or **In Planning** if surfac
 - **Google Pay Agentic Commerce & Full UCP Checkout** (`docs/superpowers/plans/2026-10-29-google-pay-agentic-commerce.md`).
 - **Order Refund Status & Recovery** (`docs/superpowers/plans/2026-09-30-order-refund-status-and-recovery.md`).
 - **Partner Catalogue Syndication (e.g., BrilStash)** (`docs/superpowers/plans/2026-11-18-yield-brilstash-catalogue.md`).
+- **Experience Builder & Publication Workflow** — Disabled by default in production (`docs/connectors/experience-release-runbook.md`, `apps/web/src/app/api/builder-experience/`, `packages/experience-sdk/`).

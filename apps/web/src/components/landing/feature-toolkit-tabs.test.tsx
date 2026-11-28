@@ -20,12 +20,24 @@ vi.mock('next/link', () => ({
 }));
 
 describe('FeatureToolkitTabs', () => {
-  it('renders all category tabs and shows the first category panel by default', () => {
+  it('renders all category tabs and keeps every controlled tabpanel in the DOM', () => {
     render(<FeatureToolkitTabs />);
 
     const tabs = screen.getAllByRole('tab');
     expect(tabs).toHaveLength(PLATFORM_FEATURE_CATEGORIES.length);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+
+    for (const [index, tab] of tabs.entries()) {
+      const panelId = tab.getAttribute('aria-controls');
+      expect(panelId).toBeTruthy();
+      const panel = panelId ? document.getElementById(panelId) : null;
+      expect(panel).not.toBeNull();
+      if (index === 0) {
+        expect(panel).not.toHaveAttribute('hidden');
+      } else {
+        expect(panel).toHaveAttribute('hidden');
+      }
+    }
 
     // First tab ("Sell & Convert") highlights negotiations and discount codes
     expect(

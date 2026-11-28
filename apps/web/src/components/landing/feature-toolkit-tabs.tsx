@@ -121,65 +121,72 @@ export function FeatureToolkitTabs({
         })}
       </div>
 
-      {/* Active Category Panel */}
-      <div
-        role="tabpanel"
-        id={`toolkit-panel-${activeCategory.id}`}
-        aria-labelledby={`toolkit-tab-${activeCategory.id}`}
-        className="rounded-3xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm"
-      >
-        <p className="text-base text-muted-foreground mb-6">
-          {activeCategory.tagline}
-        </p>
+      {/* Category Panels (all kept in DOM with hidden on inactive for valid aria-controls) */}
+      {categories.map((category) => {
+        const isSelected = category.id === activeCategory.id;
+        return (
+          <div
+            key={category.id}
+            role="tabpanel"
+            id={`toolkit-panel-${category.id}`}
+            aria-labelledby={`toolkit-tab-${category.id}`}
+            hidden={!isSelected}
+            className="rounded-3xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm"
+          >
+            <p className="text-base text-muted-foreground mb-6">
+              {category.tagline}
+            </p>
 
-        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {activeCategory.items.map((item) => (
-            <li key={item.id}>
-              <article className="h-full flex flex-col justify-between p-5 rounded-2xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800/80 hover:border-accent/40 transition-colors">
-                <div>
-                  <div className="flex items-start gap-3 mb-3">
-                    <div className="size-9 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-center shrink-0">
-                      <FeatureIcon
-                        name={item.icon}
-                        className="size-4 text-accent"
-                      />
+            <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {category.items.map((item) => (
+                <li key={item.id}>
+                  <article className="h-full flex flex-col justify-between p-5 rounded-2xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800/80 hover:border-accent/40 transition-colors">
+                    <div>
+                      <div className="flex items-start gap-3 mb-3">
+                        <div className="size-9 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-center shrink-0">
+                          <FeatureIcon
+                            name={item.icon}
+                            className="size-4 text-accent"
+                          />
+                        </div>
+                        <h4 className="text-base font-semibold text-primary dark:text-white leading-snug">
+                          {item.title}
+                        </h4>
+                      </div>
+                      <p className="text-sm text-muted-foreground leading-relaxed">
+                        {item.description}
+                      </p>
                     </div>
-                    <h4 className="text-base font-semibold text-primary dark:text-white leading-snug">
-                      {item.title}
-                    </h4>
-                  </div>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    {item.description}
-                  </p>
-                </div>
 
-                <ul
-                  aria-label="Available on"
-                  className="flex flex-wrap gap-1.5 mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-800/60"
-                >
-                  {item.surfaces.map((surface) => (
-                    <li
-                      key={surface}
-                      className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800"
+                    <ul
+                      aria-label="Available on"
+                      className="flex flex-wrap gap-1.5 mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-800/60"
                     >
-                      {surface}
-                    </li>
-                  ))}
-                  {item.availability && (
-                    <li className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-accent/10 text-accent">
-                      {item.availability}
-                    </li>
-                  )}
-                </ul>
-              </article>
-            </li>
-          ))}
-        </ul>
+                      {item.surfaces.map((surface) => (
+                        <li
+                          key={surface}
+                          className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800"
+                        >
+                          {surface}
+                        </li>
+                      ))}
+                      {item.availability && (
+                        <li className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-accent/10 text-accent">
+                          {item.availability}
+                        </li>
+                      )}
+                    </ul>
+                  </article>
+                </li>
+              ))}
+            </ul>
 
-        <p className="mt-6 text-xs text-muted-foreground">
-          {PLATFORM_AVAILABILITY_NOTE}
-        </p>
-      </div>
+            <p className="mt-6 text-xs text-muted-foreground">
+              {PLATFORM_AVAILABILITY_NOTE}
+            </p>
+          </div>
+        );
+      })}
     </div>
   );
 }

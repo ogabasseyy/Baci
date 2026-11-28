@@ -55,17 +55,9 @@ export const OPERATIONS_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] =
           icon: 'bot',
           title: 'Agentic Commerce (UCP/ACP & WebMCP)',
           description:
-            'Expose /agent-commerce.json, /agent-trust.json, WebMCP browser tools, LLM .md pages, and signed agentic checkout sessions with crawler controls.',
+            'Expose /agent-commerce.json, /agent-trust.json, WebMCP browser tools, LLM .md pages, and signed agentic checkout sessions with crawler controls. Capability readiness and authorization apply; not automatic ChatGPT or Google shopping admission.',
           surfaces: ['Web', 'Storefront'],
           availability: 'Readiness & auth apply',
-        },
-        {
-          id: 'experience-builder',
-          icon: 'layout',
-          title: 'Experience Builder & Publication Workflow',
-          description:
-            'Author custom storefront experiences with preview, approval, and publication gates powered by the Baci Experience SDK.',
-          surfaces: ['Web'],
         },
       ],
     },
@@ -81,9 +73,9 @@ export const OPERATIONS_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] =
           icon: 'users',
           title: 'Multi-Branch Switching & 8-Role Staff RBAC',
           description:
-            'Scope dashboards, orders, and expenses by branch and invite team members across 8 roles (Admin, Manager, Sales, Inventory, Accountant, Support, Marketing, Fulfillment).',
+            'Manage multiple store branches and scope dashboards, orders, and expenses by branch, plus invite team members across 8 roles on eligible plans.',
           surfaces: ['Web', 'Mobile Admin'],
-          availability: 'Premium',
+          availability: 'Staff RBAC: Premium',
         },
         {
           id: 'barcode-scanner',
@@ -183,9 +175,9 @@ export const OPERATIONS_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] =
         {
           id: 'domains-email',
           icon: 'globe',
-          title: 'In-App Domains & Custom Sender Email',
+          title: 'Domain Purchase, DNS & Custom Sender Email',
           description:
-            'Search and buy custom domains via Paystack with automatic SSL, DNS/WHOIS management, and verified custom sender email domains (noreply@yourstore.com).',
+            'Domain purchase and management in-app via Paystack with automatic SSL, DNS/WHOIS controls, and verified custom sender email domains (noreply@yourstore.com). Android in-app purchasing is not enabled.',
           surfaces: ['Web', 'Mobile Admin'],
           availability: 'Starter+ / Pro+',
         },

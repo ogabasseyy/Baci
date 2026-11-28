@@ -2,11 +2,9 @@
 
 import { Handshake, Smartphone, Sparkles, Ticket } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
-import {
-  DiscountsPreviewPanel,
-  MobileAdminPreviewPanel,
-  NegotiationPreviewPanel,
-} from '@/components/landing/product-showcase-panels';
+import { DiscountsPreviewPanel } from '@/components/landing/discounts-preview-panel';
+import { MobileAdminPreviewPanel } from '@/components/landing/mobile-admin-preview-panel';
+import { NegotiationPreviewPanel } from '@/components/landing/negotiation-preview-panel';
 
 type ShowcaseMode = 'negotiation' | 'discounts' | 'mobile-admin';
 
@@ -98,26 +96,23 @@ export function ProductShowcase() {
         </div>
       </div>
 
-      {mode === 'negotiation' && (
-        <NegotiationPreviewPanel
-          offerAmount={offerAmount}
-          onSelectOffer={setOfferAmount}
-        />
-      )}
+      <NegotiationPreviewPanel
+        hidden={mode !== 'negotiation'}
+        offerAmount={offerAmount}
+        onSelectOffer={setOfferAmount}
+      />
 
-      {mode === 'discounts' && (
-        <DiscountsPreviewPanel
-          appliedCode={appliedCode}
-          onSelectCode={setAppliedCode}
-        />
-      )}
+      <DiscountsPreviewPanel
+        hidden={mode !== 'discounts'}
+        appliedCode={appliedCode}
+        onSelectCode={setAppliedCode}
+      />
 
-      {mode === 'mobile-admin' && (
-        <MobileAdminPreviewPanel
-          negotiationApproved={negotiationApproved}
-          onToggleApprove={() => setNegotiationApproved((prev) => !prev)}
-        />
-      )}
+      <MobileAdminPreviewPanel
+        hidden={mode !== 'mobile-admin'}
+        negotiationApproved={negotiationApproved}
+        onToggleApprove={() => setNegotiationApproved((prev) => !prev)}
+      />
     </div>
   );
 }

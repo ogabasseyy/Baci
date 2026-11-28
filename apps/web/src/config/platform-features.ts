@@ -131,4 +131,12 @@ export const PLATFORM_ROADMAP_FEATURES: readonly PlatformRoadmapFeature[] = [
     description:
       'End-to-end refund lifecycle tracking and automated reconciliation across payment gateways.',
   },
+  {
+    id: 'experience-builder-publication',
+    icon: 'layout',
+    title: 'Experience Builder & Publication Workflow',
+    status: 'In Development',
+    description:
+      'Full-code experience-driven storefront authoring with preview, approval, and publication gates powered by the Baci Experience SDK (currently disabled in production).',
+  },
 ];

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ProductShowcase } from '@/components/landing/product-showcase';
 
 describe('ProductShowcase', () => {
-  it('renders Price Negotiation preview by default with ARIA tab-panel wiring and updates offer state', () => {
+  it('renders Price Negotiation preview by default with ARIA tab-panel wiring and keeps all panels in the DOM', () => {
     render(<ProductShowcase />);
 
     const tabs = screen.getAllByRole('tab');
@@ -22,6 +22,17 @@ describe('ProductShowcase', () => {
       'aria-labelledby',
       'showcase-tab-negotiation'
     );
+
+    for (const [index, tab] of tabs.entries()) {
+      const panelId = tab.getAttribute('aria-controls');
+      const controlled = panelId ? document.getElementById(panelId) : null;
+      expect(controlled).not.toBeNull();
+      if (index === 0) {
+        expect(controlled).not.toHaveAttribute('hidden');
+      } else {
+        expect(controlled).toHaveAttribute('hidden');
+      }
+    }
 
     expect(
       screen.getByText(/Within your 2% margin floor/i)

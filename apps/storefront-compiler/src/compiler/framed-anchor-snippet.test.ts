@@ -8,11 +8,17 @@ describe('framed-anchor-snippet', () => {
     const rootHandlers = new Map<string, (ev: unknown) => void>();
     const goCalls: string[] = [];
     const openCalls: string[] = [];
+    const scrolledIds: string[] = [];
     let checkoutOpened = 0;
     const rootEl = {
       addEventListener: (t: string, cb: (ev: unknown) => void) => {
         rootHandlers.set(t, cb);
       },
+      getElementById: (id: string) => ({
+        scrollIntoView: () => {
+          scrolledIds.push(id);
+        },
+      }),
     };
     const ctx: {
       attach?: (
@@ -99,10 +105,17 @@ describe('framed-anchor-snippet', () => {
       target: makeAnchor('/checkout'),
       preventDefault: () => {},
     });
+    rootHandlers.get('click')?.({
+      type: 'click',
+      button: 0,
+      target: makeAnchor('#details'),
+      preventDefault: () => {},
+    });
 
     expect(goCalls).toEqual(['/collections/phones?brand=Apple']);
     expect(openCalls).toEqual(['/products/iphone-16?variant=blue#specs']);
     expect(checkoutOpened).toBe(1);
+    expect(scrolledIds).toEqual(['details']);
   });
 
   it('enforces standalone same-origin declared-route navigation boundary while allowing authorized SDK navigation', () => {

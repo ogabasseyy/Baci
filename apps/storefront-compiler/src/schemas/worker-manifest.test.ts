@@ -79,5 +79,17 @@ describe('worker-manifest schema', () => {
         (r) => r.path === '/collections/:category/:brand'
       )
     ).toBe(true);
+
+    for (const badSlashPath of [
+      '//',
+      '/products//iphone',
+      '/products/[handle]/',
+    ]) {
+      const badSlashManifest = createOgabasseyStorefrontManifest();
+      badSlashManifest.routes.push({ path: badSlashPath, view: 'editorial' });
+      expect(() => parseWorkerStorefrontManifest(badSlashManifest)).toThrow(
+        /repeated or trailing slashes/i
+      );
+    }
   });
 });

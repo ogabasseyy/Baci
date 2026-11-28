@@ -109,9 +109,7 @@ function lockDomBoundaryIntrinsics() {
         let isOnce = false;
         let hasSignal = false;
         let sig = undefined;
-        if (typeof options === 'boolean') {
-          cap = options;
-        } else if (options && (typeof options === 'object' || typeof options === 'function')) {
+        if (options && (typeof options === 'object' || typeof options === 'function')) {
           cap = !!options.capture;
           const rawOnce = options.once;
           if (rawOnce !== undefined) isOnce = !!rawOnce;
@@ -119,6 +117,8 @@ function lockDomBoundaryIntrinsics() {
           if (rawPassive !== undefined) { hasPassive = true; isPassive = !!rawPassive; }
           const rawSig = options.signal;
           if (rawSig !== undefined) { hasSignal = true; sig = rawSig; }
+        } else {
+          cap = !!options;
         }
         const normOpts = NATIVE_OBJ_CREATE(null);
         normOpts.capture = cap;
@@ -168,9 +168,9 @@ function lockDomBoundaryIntrinsics() {
       value: function removeEventListener(type, listener, options) {
         const typeStr = \`\${type}\`;
         const cap =
-          typeof options === 'boolean'
-            ? options
-            : !!(options && (typeof options === 'object' || typeof options === 'function') && options.capture);
+          options && (typeof options === 'object' || typeof options === 'function')
+            ? !!options.capture
+            : !!options;
         if (listener && (typeof listener === 'function' || typeof listener === 'object')) {
           const byListener = CALL_WEAKMAP_GET(listenerRegistry, this);
           const byKey = byListener ? CALL_WEAKMAP_GET(byListener, listener) : null;
@@ -233,6 +233,8 @@ function lockDomBoundaryIntrinsics() {
   wrapInlineClickProp(DOC_PROTO, 'onauxclick');
   wrapInlineClickProp(WIN_PROTO, 'onclick');
   wrapInlineClickProp(WIN_PROTO, 'onauxclick');
+  wrapInlineClickProp(window, 'onclick');
+  wrapInlineClickProp(window, 'onauxclick');
 }
 `;
 }

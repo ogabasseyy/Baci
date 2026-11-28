@@ -149,7 +149,7 @@ function lockOpenShadowIntrinsic() {
     configurable: false,
     writable: false,
     value: function attachOpenShadow(init) {
-      const rawInit = init && typeof init === 'object' ? init : null;
+      const rawInit = init && (typeof init === 'object' || typeof init === 'function') ? init : null;
       const safeInit = NATIVE_OBJ_CREATE(null);
       if (rawInit) {
         // Read forwarded ShadowRootInit dictionary members in Web IDL lexicographical order

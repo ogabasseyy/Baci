@@ -71,17 +71,38 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
       isAuxClick ||
       event.button === 1 ||
       Boolean(event.metaKey || event.ctrlKey || event.shiftKey);
+    const scrollHashById = (hashStr) => {
+      if (typeof hashStr !== 'string' || !hashStr.startsWith('#')) return;
+      try {
+        const fragId = decodeURIComponent(hashStr.slice(1));
+        if (fragId && typeof document !== 'undefined') {
+          const targetEl =
+            (typeof document.getElementById === 'function' && document.getElementById(fragId)) ||
+            (typeof document.getElementsByName === 'function' ? document.getElementsByName(fragId)?.[0] : null);
+          targetEl?.scrollIntoView?.();
+        } else if ((hashStr === '#' || hashStr === '#top') && typeof window.scrollTo === 'function') {
+          window.scrollTo(0, 0);
+        }
+      } catch {}
+    };
     const rawHref = readDomStringAttr(node, 'href', 'href');
-    if (typeof rawHref !== 'string' || rawHref.length === 0 || rawHref.startsWith('#')) return;
+    if (typeof rawHref !== 'string') return;
+    const trimmedHref = rawHref.trim();
+    if (trimmedHref.length === 0) return;
+    if (trimmedHref.startsWith('#') && !wantsNewTab) {
+      event.preventDefault();
+      scrollHashById(trimmedHref);
+      return;
+    }
     try {
       const baseHref = getBaseHref();
       const baseOrigin = new URL(baseHref).origin;
-      const parsed = new URL(rawHref, baseHref);
+      const parsed = new URL(trimmedHref, baseHref);
       if (!isStorefrontCanonicalOrigin(parsed.origin, baseOrigin)) {
         event.preventDefault();
         return;
       }
-      if ((rawHref.startsWith('/') && rawHref.includes('//')) || /[%\\\\]/.test(rawHref) || parsed.pathname.includes('//')) {
+      if ((trimmedHref.startsWith('/') && trimmedHref.includes('//')) || /[%\\\\]/.test(trimmedHref) || parsed.pathname.includes('//')) {
         event.preventDefault();
         return;
       }
@@ -91,13 +112,7 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
         return;
       }
       const scrollHashTarget = () => {
-        if (!parsed.hash) return;
-        try {
-          const fragId = decodeURIComponent(parsed.hash.slice(1));
-          if (fragId && typeof document !== 'undefined' && typeof document.getElementById === 'function') {
-            document.getElementById(fragId)?.scrollIntoView?.();
-          }
-        } catch {}
+        scrollHashById(parsed.hash);
       };
       if (!parsed.search && parsed.hash && !wantsNewTab) {
         const livePath = typeof getPathname === 'function' ? getPathname() : initialProps?.pathname;

@@ -11,19 +11,30 @@ function rmStartsWith(str, prefix) {
   return typeof str === 'string' && str.length >= prefix.length && RM_STR_SLICE(str, 0, prefix.length) === prefix;
 }
 
+function rmIsCanonicalPathname(pathname) {
+  if (typeof pathname !== 'string' || pathname.length === 0) return false;
+  if (!rmStartsWith(pathname, '/')) return false;
+  if (pathname === '/') return true;
+  if (RM_STR_SLICE(pathname, pathname.length - 1) === '/') return false;
+  return RM_STR_INDEX_OF(pathname, '//') === -1;
+}
+
 function rmSplitPathSegments(pathname) {
   const box = RM_OBJ_CREATE(null);
+  if (pathname === '/') {
+    box.length = 0;
+    return box;
+  }
   let count = 0;
-  let cursor = 0;
+  let cursor = 1;
   const len = pathname.length;
-  while (cursor < len) {
+  while (cursor <= len) {
     const slash = RM_STR_INDEX_OF(pathname, '/', cursor);
     const end = slash === -1 ? len : slash;
-    if (end > cursor) {
-      box[count] = RM_STR_SLICE(pathname, cursor, end);
-      count += 1;
-    }
-    cursor = slash === -1 ? len : slash + 1;
+    box[count] = RM_STR_SLICE(pathname, cursor, end);
+    count += 1;
+    if (slash === -1) break;
+    cursor = slash + 1;
   }
   box.length = count;
   return box;
@@ -42,8 +53,9 @@ function isDynamicRouteSegment(seg) {
 
 const RANKED_DECLARED_ROUTES = RM_OBJ_FREEZE(
   (Array.isArray(DECLARED_ROUTES) ? DECLARED_ROUTES : [])
+    .filter((route) => rmIsCanonicalPathname(route?.path))
     .map((route, idx) => {
-      const parsedBox = typeof route?.path === 'string' ? rmSplitPathSegments(route.path) : { length: 0 };
+      const parsedBox = rmSplitPathSegments(route.path);
       const segs = [];
       const dynFlags = [];
       let staticCount = 0;
@@ -73,7 +85,7 @@ const RANKED_DECLARED_ROUTES = RM_OBJ_FREEZE(
 );
 
 function matchDeclaredRoute(pathname) {
-  if (typeof pathname !== 'string') return null;
+  if (!rmIsCanonicalPathname(pathname)) return null;
   if (pathname === '/_baci' || rmStartsWith(pathname, '/_baci/')) return null;
   const reqSegs = rmSplitPathSegments(pathname);
   for (let eIdx = 0; eIdx < RANKED_DECLARED_ROUTES.length; eIdx++) {

@@ -100,7 +100,7 @@ describe('route-catalog-loader-snippet', () => {
     expect(sentParams.get('q')).toBe('pro max');
   });
 
-  it('handles collection categoryExists, categoryId qualifiers, filter-only collections, and avoids inferring unknown multi-param segments as categories', async () => {
+  it('handles collection categoryExists, categoryId qualifiers, filter-only collections, and department+brand collection routes', async () => {
     const { calls, load } = createLoaderHarness((ep, kind) => {
       if (ep.includes('category=missing')) {
         return { ok: true, data: { categoryExists: false, products: [] } };

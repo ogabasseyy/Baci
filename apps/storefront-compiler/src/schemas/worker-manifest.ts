@@ -129,7 +129,11 @@ export const workerStorefrontManifestSchema = z
             .string()
             .min(1)
             .max(240)
-            .regex(/^\/(?:[a-zA-Z0-9_:\-[\]/]*)$/),
+            .regex(/^\/(?:[a-zA-Z0-9_:\-[\]/]*)$/)
+            .refine(
+              (p) => !p.includes('//') && (p === '/' || !p.endsWith('/')),
+              'Route path must not contain repeated or trailing slashes'
+            ),
           view: storefrontRouteViewSchema,
         })
       )

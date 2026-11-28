@@ -12,6 +12,13 @@ import {
 import { createPreviewDispatcher } from './experience-preview-dispatch';
 import type { createRouteCoordinator } from './experience-route-coordinator';
 
+function isDynamicPreviewSegment(seg: string): boolean {
+  return (
+    /^\[[a-zA-Z_][a-zA-Z0-9_]*\]$/.test(seg) ||
+    /^:[a-zA-Z_][a-zA-Z0-9_]*$/.test(seg)
+  );
+}
+
 function matchDeclaredPreviewRoute(
   routes: ExperienceFrameLaunch['routes'],
   pathname: string
@@ -19,31 +26,33 @@ function matchDeclaredPreviewRoute(
   view: ExperiencePreviewRouteView;
   params: Record<string, string>;
 } | null {
-  const parts = pathname.split('/');
-  const ranked = [...routes].sort((a, b) => {
-    const countStatic = (p: string) =>
-      p
-        .split('/')
-        .filter(
-          (seg) =>
-            seg.length > 0 && !seg.startsWith('[') && !seg.startsWith(':')
-        ).length;
-    return countStatic(b.path) - countStatic(a.path);
-  });
-  for (const route of ranked) {
-    const pattern = route.path.split('/');
-    if (pattern.length !== parts.length) continue;
-    const params: Record<string, string> = {};
-    const matches = pattern.every((part, idx) => {
-      const seg = parts[idx] ?? '';
-      if (/^\[[a-zA-Z_][a-zA-Z0-9_]*\]$/.test(part)) {
-        if (!seg) return false;
-        params[part.slice(1, -1)] = seg;
-        return true;
+  const reqSegs = pathname === '/' ? [] : pathname.slice(1).split('/');
+  const ranked = routes
+    .map((route, idx) => {
+      const segs = route.path === '/' ? [] : route.path.slice(1).split('/');
+      const dynFlags = segs.map(isDynamicPreviewSegment);
+      const staticCount = dynFlags.filter((d) => !d).length;
+      return { route, idx, segs, dynFlags, staticCount };
+    })
+    .sort((a, b) => {
+      if (b.staticCount !== a.staticCount) return b.staticCount - a.staticCount;
+      const minLen = Math.min(a.dynFlags.length, b.dynFlags.length);
+      for (let i = 0; i < minLen; i++) {
+        if (a.dynFlags[i] !== b.dynFlags[i]) return a.dynFlags[i] ? 1 : -1;
       }
-      if (/^:[a-zA-Z_][a-zA-Z0-9_]*$/.test(part)) {
+      return a.idx - b.idx;
+    });
+  for (const { route, segs, dynFlags } of ranked) {
+    if (segs.length !== reqSegs.length) continue;
+    const params: Record<string, string> = {};
+    const matches = segs.every((part, idx) => {
+      const seg = reqSegs[idx] ?? '';
+      if (dynFlags[idx]) {
         if (!seg) return false;
-        params[part.slice(1)] = seg;
+        const paramName = part.startsWith(':')
+          ? part.slice(1)
+          : part.slice(1, -1);
+        params[paramName] = seg;
         return true;
       }
       return part === seg;

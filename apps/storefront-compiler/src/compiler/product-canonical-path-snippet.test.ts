@@ -2,11 +2,14 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { buildProductCanonicalPathSnippet } from './product-canonical-path-snippet';
 
-function buildResolver(routes: Array<{ path: string; view: string }>) {
+function buildResolver(routes: { path: string; view: string }[]) {
   const ctx: Record<string, unknown> = {
     DECLARED_ROUTES: routes,
     encodeURIComponent,
+    decodeURIComponent,
     Array,
+    Object,
+    Math,
     Set,
     String,
   };
@@ -44,5 +47,49 @@ describe('product-canonical-path-snippet', () => {
         variants: [{ id: 'v1', sku: 'SKU-ONLY' }],
       })
     ).toBe('/products/SKU-ONLY');
+  });
+
+  it('rejects stale editorial, undeclared, or mismatched upstream canonicalPath values and derives the declared product route instead', () => {
+    const resolve = buildResolver([
+      { path: '/pages/story', view: 'editorial' },
+      { path: '/:category/:productSlug', view: 'product' },
+    ]);
+
+    // Stale editorial route (even if product slug happens to equal 'story') must NOT be returned as product canonicalPath
+    expect(
+      resolve({
+        id: 'p1',
+        slug: 'story',
+        categorySlug: 'smartphones',
+        canonicalPath: '/pages/story',
+      })
+    ).toBe('/smartphones/story');
+
+    // Wrong product slug or wrong category on upstream canonicalPath falls back to derived product path
+    expect(
+      resolve({
+        id: 'p1',
+        slug: 'iphone-16',
+        categorySlug: 'smartphones',
+        canonicalPath: '/smartphones/other-device',
+      })
+    ).toBe('/smartphones/iphone-16');
+    expect(
+      resolve({
+        id: 'p1',
+        slug: 'iphone-16',
+        categorySlug: 'smartphones',
+        canonicalPath: '/laptops/iphone-16',
+      })
+    ).toBe('/smartphones/iphone-16');
+
+    // Valid upstream canonicalPath on narrow host PublicProduct (without categorySlug) is preserved
+    expect(
+      resolve({
+        id: 'p1',
+        slug: 'iphone-16',
+        canonicalPath: '/smartphones/iphone-16',
+      })
+    ).toBe('/smartphones/iphone-16');
   });
 });

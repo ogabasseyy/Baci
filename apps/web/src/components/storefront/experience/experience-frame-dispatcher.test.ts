@@ -152,6 +152,8 @@ it('supports declared /cart and :param full-code routes for navigation.go and na
     { path: '/', view: 'home' as const },
     { path: '/cart', view: 'cart' as const },
     { path: '/search', view: 'search' as const },
+    { path: '/:category/foo', view: 'collection' as const },
+    { path: '/bar/:productSlug', view: 'product' as const },
     {
       path: '/products/:category/:productSlug',
       view: 'product' as const,
@@ -226,6 +228,22 @@ it('supports declared /cart and :param full-code routes for navigation.go and na
       routeId: 'product',
       canonicalPath: '/products/smartphones/iphone-16',
       params: { category: 'smartphones', productSlug: 'iphone-16' },
+    },
+  });
+
+  await expect(
+    run({
+      method: 'navigation.go',
+      requestId: 'go-positional-tiebreak',
+      args: { path: '/bar/foo' },
+    } as never)
+  ).resolves.toMatchObject({
+    status: 'ok',
+    value: {
+      epoch: 4,
+      routeId: 'product',
+      canonicalPath: '/bar/foo',
+      params: { productSlug: 'foo' },
     },
   });
 

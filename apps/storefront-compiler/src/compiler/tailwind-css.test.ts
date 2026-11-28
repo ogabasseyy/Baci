@@ -6,7 +6,7 @@ import {
 } from './tailwind-css';
 
 describe('tailwind-css', () => {
-  it('extracts arbitrary Tailwind candidates, compiles nested relative CSS @imports, and rejects cyclic @imports', async () => {
+  it('extracts arbitrary Tailwind candidates, compiles nested relative CSS @imports, rejects cyclic @imports, and preserves entry CSS import order', async () => {
     const manifest = createOgabasseyStorefrontManifest();
     manifest.files = [
       { path: 'src/styles/sub.css', content: '.pill { border-width: 2px; }' },
@@ -24,8 +24,8 @@ describe('tailwind-css', () => {
 
     const cyclic = createOgabasseyStorefrontManifest();
     cyclic.files = [
-      { path: 'src/a.css', content: '@import "./b.css";' },
-      { path: 'src/b.css', content: '@import "./a.css";' },
+      { path: 'src/a.css', content: '.a {} @import "./b.css";' },
+      { path: 'src/b.css', content: '.b {} @import "./a.css";' },
       {
         path: 'src/StorefrontApp.tsx',
         content: 'export default function App() { return <main />; }',
@@ -34,5 +34,27 @@ describe('tailwind-css', () => {
     await expect(compileStorefrontTailwindCss(cyclic)).rejects.toThrow(
       /Cyclic CSS @import/
     );
+
+    const ordered = createOgabasseyStorefrontManifest();
+    ordered.files = [
+      {
+        path: 'src/styles/a.css',
+        content: '.marker-after-a { --slot: second; }',
+      },
+      {
+        path: 'src/styles/z.css',
+        content: '.marker-before-z { --slot: first; }',
+      },
+      {
+        path: 'src/StorefrontApp.tsx',
+        content:
+          'import "./styles/z.css";\nimport "./styles/a.css";\nexport default function App() { return <div className="marker-before-z marker-after-a" />; }',
+      },
+    ];
+    const orderedResult = await compileStorefrontTailwindCss(ordered);
+    const zIdx = orderedResult.css.indexOf('.marker-before-z');
+    const aIdx = orderedResult.css.indexOf('.marker-after-a');
+    expect(zIdx).toBeGreaterThanOrEqual(0);
+    expect(aIdx).toBeGreaterThan(zIdx);
   });
 });

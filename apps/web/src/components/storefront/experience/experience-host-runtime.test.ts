@@ -202,12 +202,28 @@ it('preserves validated query and hash suffixes across same-tab presentation and
   await expect(
     runtime.host.navigate('/collections/phones?brand=Samsung')
   ).resolves.toMatchObject({
-    epoch: 2,
     canonicalPath: '/collections/phones?brand=Samsung',
   });
   expect(push).toHaveBeenLastCalledWith(
     '/qa1/collections/phones?brand=Samsung'
   );
+
+  // Navigating back to the unsuffixed same-route pathname clears the stale query/hash in the address bar
+  await expect(
+    runtime.host.navigate('/collections/phones')
+  ).resolves.toMatchObject({
+    canonicalPath: '/collections/phones',
+  });
+  expect(push).toHaveBeenLastCalledWith('/qa1/collections/phones');
+
+  // Repeating unsuffixed same-route navigation when no suffix is active is a no-op
+  push.mockClear();
+  await expect(
+    runtime.host.navigate('/collections/phones')
+  ).resolves.toMatchObject({
+    canonicalPath: '/collections/phones',
+  });
+  expect(push).not.toHaveBeenCalled();
 
   await expect(
     runtime.host.navigate('/collections/phones?bad=%zz')

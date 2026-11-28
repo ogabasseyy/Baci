@@ -15,5 +15,14 @@ describe('generation-churn-sim', () => {
     });
     expect(split.catalogCacheHitRatio).toBeGreaterThan(94);
     expect(single.catalogCacheHitRatio).toBeLessThan(65);
+    expect(split.writeCount).toBe(180);
+
+    await expect(
+      runGenerationChurnBenchmarkAsync({
+        inventoryWritesPerMinute: 60,
+        strategy: 'split-availability',
+        productCount: 0,
+      })
+    ).rejects.toThrow(/productCount/);
   });
 });

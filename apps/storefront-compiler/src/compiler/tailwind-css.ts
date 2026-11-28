@@ -9,6 +9,7 @@ import {
   type WorkerStorefrontManifest,
 } from '../schemas/worker-manifest';
 import { StorefrontCompilerError } from './closed-graph-plugin';
+import { resolveEntryCssImportOrder } from './css-import-order';
 import {
   assertAllowedAssetUrl,
   extractAllCssResourceUrls,
@@ -141,9 +142,28 @@ export async function compileStorefrontTailwindCss(
     if (!visitState.has(cssPath)) detectCssCycle(cssPath, []);
   }
 
-  const virtualImports = Array.from(virtualCssByPath.keys())
-    .filter((cssPath) => !childImportedPaths.has(cssPath))
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const entryOrderedCss = await resolveEntryCssImportOrder(manifest);
+  const coveredCss = new Set<string>();
+  const markCovered = (cssPath: string): void => {
+    if (coveredCss.has(cssPath)) return;
+    coveredCss.add(cssPath);
+    for (const dep of importsByPath.get(cssPath) ?? []) markCovered(dep);
+  };
+  const orderedRoots: string[] = [];
+  for (const cssPath of entryOrderedCss) {
+    if (virtualCssByPath.has(cssPath) && !coveredCss.has(cssPath)) {
+      orderedRoots.push(cssPath);
+      markCovered(cssPath);
+    }
+  }
+  const fallbackRoots = Array.from(virtualCssByPath.keys())
+    .filter(
+      (cssPath) => !coveredCss.has(cssPath) && !childImportedPaths.has(cssPath)
+    )
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  orderedRoots.push(...fallbackRoots);
+
+  const virtualImports = orderedRoots
     .map((cssPath) => `@import "./${cssPath}";`)
     .join('\n');
   const rootCss = `@import "tailwindcss";\n${virtualImports}`;

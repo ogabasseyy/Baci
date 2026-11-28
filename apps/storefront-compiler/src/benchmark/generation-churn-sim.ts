@@ -59,14 +59,24 @@ export async function runGenerationChurnBenchmarkAsync(options: {
   strategy: CacheKeyStrategy;
   productCount?: number;
 }): Promise<ChurnScenarioMetrics> {
+  if (
+    !Number.isFinite(options.inventoryWritesPerMinute) ||
+    options.inventoryWritesPerMinute < 0
+  ) {
+    throw new Error(
+      'inventoryWritesPerMinute must be a non-negative finite number'
+    );
+  }
+  const requestedCount = options.productCount ?? 2000;
+  if (!Number.isSafeInteger(requestedCount) || requestedCount < 1) {
+    throw new Error('productCount must be a positive integer');
+  }
   const merchantId = '00000000-0000-4000-8000-000000000001';
   const trustedParams: TrustedOutboundParams = {
     merchantId,
     merchantSlug: 'ogabassey',
   };
-  const products = generateOgabasseyBackingCatalog(
-    options.productCount ?? 2000
-  );
+  const products = generateOgabasseyBackingCatalog(requestedCount);
   const plane = new SimulatedPostgrestOutboundPlane({
     merchantId,
     products,
@@ -89,8 +99,9 @@ export async function runGenerationChurnBenchmarkAsync(options: {
   for (let tick = 0; tick < totalTicks; tick++) {
     const writesAtTick = writesPerTick.get(tick) ?? 0;
     for (let w = 0; w < writesAtTick; w++) {
-      plane.recordInventoryWrite(merchantId, tick + w);
-      writeCount += 1;
+      if (plane.recordInventoryWrite(merchantId, tick + w)) {
+        writeCount += 1;
+      }
     }
     const targetUrl = schedule[tick] ?? schedule[0];
     await plane.handleOutboundFetch(

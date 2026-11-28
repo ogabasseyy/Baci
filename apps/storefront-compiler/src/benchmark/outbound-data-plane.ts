@@ -126,11 +126,11 @@ export class SimulatedPostgrestOutboundPlane {
     merchantId: string,
     variantIndex: number,
     explicitQty?: number
-  ): void {
+  ): boolean {
     const catalog = this.catalogByMerchant.get(merchantId);
-    if (!catalog || catalog.length === 0) return;
+    if (!catalog || catalog.length === 0) return false;
     const product = catalog[variantIndex % catalog.length];
-    if (!product) return;
+    if (!product || product.variants.length === 0) return false;
     if (explicitQty !== undefined) {
       for (const variant of product.variants) {
         variant.stockQty = explicitQty;
@@ -144,6 +144,7 @@ export class SimulatedPostgrestOutboundPlane {
       merchantId,
       (this.availabilityGen.get(merchantId) ?? 1) + 1
     );
+    return true;
   }
 
   public recordCatalogMetadataWrite(merchantId: string): void {

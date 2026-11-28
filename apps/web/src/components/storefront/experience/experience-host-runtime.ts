@@ -37,6 +37,8 @@ export function createPublishedExperienceHost({
   let watchedPolicy = '';
   let watchedCatalog = '';
   let watchedInstance = '';
+  let lastNavigatedRoutePath = '';
+  let lastNavigatedSuffix = '';
   const current = () => {
     const s = controller.getSnapshot();
     if (!s) throw Error('NO_EXPERIENCE');
@@ -205,8 +207,13 @@ export function createPublishedExperienceHost({
         `${targetUrl.pathname}${targetUrl.search}${targetUrl.hash}`
       );
       const canonicalWithSuffix = `${destination}${suffix}`;
+      if (lastNavigatedRoutePath !== s.data.bootstrap.route.canonicalPath) {
+        lastNavigatedSuffix = '';
+      }
       if (!owned) {
         // The native PDP has no experience boundary to acknowledge this transition.
+        lastNavigatedRoutePath = destination;
+        lastNavigatedSuffix = suffix;
         controller.exit();
         live.current.router.push(routerHref);
         return {
@@ -218,13 +225,28 @@ export function createPublishedExperienceHost({
         };
       }
       if (s.data.bootstrap.route.canonicalPath === destination) {
-        if (!suffix) return s.data.bootstrap.route;
+        const browserSuffix =
+          typeof window !== 'undefined' &&
+          (window.location.search || window.location.hash)
+            ? `${window.location.search}${window.location.hash}`
+            : '';
+        const currentSuffix = lastNavigatedSuffix || browserSuffix;
+        if (!suffix && !currentSuffix) return s.data.bootstrap.route;
+        lastNavigatedRoutePath = destination;
+        lastNavigatedSuffix = suffix;
         live.current.router.push(routerHref);
-        return {
-          ...s.data.bootstrap.route,
-          canonicalPath: canonicalWithSuffix,
-        };
+        const latestRoute =
+          controller.getSnapshot()?.data.bootstrap.route ??
+          s.data.bootstrap.route;
+        return suffix
+          ? {
+              ...latestRoute,
+              canonicalPath: canonicalWithSuffix,
+            }
+          : latestRoute;
       }
+      lastNavigatedRoutePath = destination;
+      lastNavigatedSuffix = suffix;
       controller.beginTransition();
       return await new Promise<RouteState>((resolve, reject) => {
         const timer = setTimeout(() => {

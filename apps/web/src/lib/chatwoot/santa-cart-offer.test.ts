@@ -141,7 +141,54 @@ describe('findSantaCartOffer', () => {
     expect(mocks.verify).not.toHaveBeenCalled();
   });
 
-  it('uses the newest offer for the product', async () => {
+  it('pages back to an offer pushed off the newest page', async () => {
+    const chatter = (id: number) =>
+      row({ id, message_type: 0, content_attributes: {} });
+    const page = (first: number) =>
+      Array.from({ length: 20 }, (_, index) => chatter(first + index));
+    mocks.get
+      .mockResolvedValueOnce({ ok: true, body: { payload: page(100) } })
+      .mockResolvedValueOnce({ ok: true, body: { payload: [row()] } });
+
+    expect(await findSantaCartOffer(input)).toEqual(offer);
+    expect(mocks.get).toHaveBeenLastCalledWith(
+      { inboxId: 1 },
+      '/conversations/7/messages',
+      { before: '100' }
+    );
+  });
+
+  it('stops paging after a bounded number of pages', async () => {
+    rows(
+      ...Array.from({ length: 20 }, (_, index) =>
+        row({ id: 100 + index, message_type: 0 })
+      )
+    );
+
+    expect(await findSantaCartOffer(input)).toBeNull();
+    expect(mocks.get).toHaveBeenCalledTimes(5);
+  });
+
+  it('falls back to the next price when the best one no longer holds', async () => {
+    rows(
+      row({ id: 11 }),
+      row({
+        id: 12,
+        content_attributes: {
+          baci_santa_offers: [{ ...offer, grantedPrice: 99000 }],
+        },
+      })
+    );
+    mocks.verify
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ ...offer, grantedPrice: 99000 });
+
+    expect(await findSantaCartOffer(input)).toMatchObject({
+      grantedPrice: 99000,
+    });
+  });
+
+  it('charges the best price shown, even when a later offer is worse', async () => {
     rows(
       row({
         id: 11,
@@ -152,11 +199,10 @@ describe('findSantaCartOffer', () => {
       }),
       row({ id: 9, created_at: NOW.getTime() / 1000 - 500 })
     );
-    mocks.verify.mockResolvedValue({ ...offer, grantedPrice: 99000 });
     expect(await findSantaCartOffer(input)).toMatchObject({
-      grantedPrice: 99000,
+      grantedPrice: 98000,
     });
-    expect(mocks.verify.mock.calls[0][0].grantedPrice).toBe(99000);
+    expect(mocks.verify.mock.calls[0][0].grantedPrice).toBe(98000);
   });
 
   it.each([

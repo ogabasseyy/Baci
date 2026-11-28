@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { readCartJsonBody } from '@/lib/cart/request-context';
 import { checkCartQuota } from '@/lib/cart/request-quota';
 import { loadChatwootCartContext } from '@/lib/chatwoot/cart-context';
@@ -9,6 +9,7 @@ import {
 } from '@/lib/chatwoot/commerce-context';
 import { commitChatwootCartAdd } from '@/lib/chatwoot/commit-cart-add';
 import { findSantaCartOffer } from '@/lib/chatwoot/santa-cart-offer';
+import { tellShopperSantaPriceWasNotApplied } from '@/lib/chatwoot/santa-price-notice';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { chatwootCartAddMutationRequestSchema } from '@/schemas/chatwoot-cart-add-mutation-request';
 
@@ -91,5 +92,12 @@ export async function POST(request: NextRequest) {
     sessionToken: parsed.data.sessionToken,
     variantId: parsed.data.variantId,
     santaOffer,
+    onSantaPriceNotApplied: () =>
+      after(() =>
+        tellShopperSantaPriceWasNotApplied({
+          merchantId: cartContext.state.merchantId,
+          conversationId: parsed.data.conversationId,
+        })
+      ),
   });
 }

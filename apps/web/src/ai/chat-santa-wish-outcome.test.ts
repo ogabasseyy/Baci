@@ -26,7 +26,7 @@ describe('santaWishOutcome', () => {
       "Santa's price for Demo Phone X: ₦98,000 (usual ₦100,000)."
     );
     expect(outcome.reply.reply).toContain('Add to cart');
-    expect(outcome.reply.reply).toContain("Santa's price for one");
+    expect(outcome.reply.reply).toContain("isn't already in your cart");
     expect(outcome.santaOffers).toEqual([offer]);
     expect(outcome.cards).toEqual([
       { name: 'Demo Phone X', slug: 'demo-phone-x', currency: 'NGN' },
@@ -52,16 +52,17 @@ describe('santaWishOutcome', () => {
     expect(outcome.cards).toHaveLength(1);
   });
 
-  it('shows one card and one price line when a product is granted twice', () => {
+  it('shows one card and the best price when a product is granted twice', () => {
     const outcome = santaWishOutcome(base, {
       reply: 'Deal',
-      offers: [offer, { ...offer, grantedPrice: 99000 }],
+      offers: [{ ...offer, grantedPrice: 99000 }, offer],
     });
     expect(outcome.cards).toHaveLength(1);
     expect(outcome.reply.reply.match(/Santa's price for Demo/g)).toHaveLength(
       1
     );
     expect(outcome.reply.reply).toContain('₦98,000');
+    expect(outcome.reply.reply).not.toContain('₦99,000');
   });
 
   it('keeps the price lines when Santa’s own words are very long', () => {

@@ -3,6 +3,12 @@ import { z } from 'zod';
 /** Key under which verified Santa offers ride on the outgoing chat message. */
 export const CHAT_SANTA_OFFERS_KEY = 'baci_santa_offers';
 export const CHAT_SANTA_MAX_OFFERS = 3;
+/**
+ * The chat widget's product card offers "Add to cart" only for slugs of this
+ * shape (no dots), so Santa grants a price on no other product.
+ */
+export const CHAT_SANTA_CARD_SLUG_PATTERN =
+  /^[a-zA-Z0-9_]+(?:-[a-zA-Z0-9_]+)*$/;
 
 /**
  * A negotiated price the server has checked against the catalog price and the

@@ -8,6 +8,7 @@ import { getCachedSantaProductList } from '@/ai/santa-data';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { createPublicClient } from '@/lib/supabase/public';
 import {
+  CHAT_SANTA_CARD_SLUG_PATTERN,
   CHAT_SANTA_MAX_OFFERS,
   type ChatSantaOffer,
 } from '@/schemas/chat-santa-offer';
@@ -60,7 +61,8 @@ export async function verifySantaOffer(input: {
   // A product requiring variant or condition selection cannot be expressed by a chat wish.
   if (requiresProductSelection(product)) return null;
   const slug = product.slug?.trim() ?? '';
-  if (!slug) return null;
+  // A price nobody can add from the chat is not granted.
+  if (!CHAT_SANTA_CARD_SLUG_PATTERN.test(slug)) return null;
   const livePrice = Number(product.price);
   if (!(livePrice > 0) || input.grantedPrice > livePrice) return null;
   if (

@@ -7,9 +7,6 @@ import {
 import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 import type { ChatAutoReplyProduct } from './chat-auto-reply';
 
-/** Only a slug the widget's product card accepts can carry an add button. */
-const CARD_SLUG = /^[a-z0-9_]+(?:-[a-z0-9_]+)*$/i;
-
 function money(amount: number, currency: string): string {
   return new Intl.NumberFormat('en-NG', {
     style: 'currency',
@@ -19,11 +16,12 @@ function money(amount: number, currency: string): string {
   }).format(amount);
 }
 
-/** The first grant per product, matching the one the cart will apply. */
+/** The best grant per product, which is the one the cart add charges. */
 function onePerProduct(offers: readonly ChatSantaOffer[]): ChatSantaOffer[] {
   const bySlug = new Map<string, ChatSantaOffer>();
   for (const offer of offers) {
-    if (CARD_SLUG.test(offer.slug) && !bySlug.has(offer.slug)) {
+    const kept = bySlug.get(offer.slug);
+    if (!kept || offer.grantedPrice < kept.grantedPrice) {
       bySlug.set(offer.slug, offer);
     }
   }
@@ -49,7 +47,7 @@ export function santaWishOutcome(
           (offer) =>
             `Santa's price for ${offer.name}: ${money(offer.grantedPrice, offer.currency)} (usual ${money(offer.catalogPrice, offer.currency)}).`
         ),
-        "Tap Options on the card below, then Add to cart. Your cart will show Santa's price for one.",
+        "Tap Options on the card below, then Add to cart. Santa's price covers one, and only if it isn't already in your cart (if it is, remove it first).",
       ].join('\n')
     : '';
   const reply = footer

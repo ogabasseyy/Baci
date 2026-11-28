@@ -18,7 +18,6 @@ export async function dispatchChatwootInlineCartMutation(
   input: SharedInput & {
     lineTokens: QuantityInput['lineTokens'];
     message: MutationMessage;
-    onSantaOffer?: AddInput['onSantaOffer'];
     requestId: string;
     sessionExpiresAt: number;
     postRaw: (prefix: string, value: unknown) => void;

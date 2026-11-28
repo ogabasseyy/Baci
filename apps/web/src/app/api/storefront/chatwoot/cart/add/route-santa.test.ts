@@ -1,12 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  after: vi.fn(),
+  notice: vi.fn(),
   body: vi.fn(),
   commit: vi.fn(),
   context: vi.fn(),
   quota: vi.fn(),
   santa: vi.fn(),
   verify: vi.fn(),
+}));
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: mocks.after,
+}));
+vi.mock('@/lib/chatwoot/santa-price-notice', () => ({
+  tellShopperSantaPriceWasNotApplied: mocks.notice,
 }));
 vi.mock('@/lib/cart/request-context', () => ({
   readCartJsonBody: mocks.body,
@@ -65,6 +74,23 @@ describe('Chatwoot cart add route and Santa', () => {
       productSlug: 'phone-13',
     });
     expect(mocks.commit.mock.calls[0][0].santaOffer).toBe(offer);
+  });
+
+  it('tells the shopper, after replying, when the price was not applied', async () => {
+    mocks.commit.mockImplementation(async ({ onSantaPriceNotApplied }) => {
+      onSantaPriceNotApplied();
+      return new Response(null, { status: 200 });
+    });
+
+    await POST(request());
+
+    expect(mocks.after).toHaveBeenCalledOnce();
+    expect(mocks.notice).not.toHaveBeenCalled();
+    await mocks.after.mock.calls[0][0]();
+    expect(mocks.notice).toHaveBeenCalledWith({
+      merchantId,
+      conversationId: 905,
+    });
   });
 
   it('reads no chat messages for a session that fails verification', async () => {

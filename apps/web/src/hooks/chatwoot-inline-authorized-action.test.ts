@@ -138,30 +138,4 @@ describe('dispatchChatwootAuthorizedAction', () => {
     };
     expect(call.getSessionToken()).toBe('renewed');
   });
-
-  it('applies a Santa price from an add with the cart’s bargain feature', async () => {
-    const applyNegotiatedPrice = vi.fn();
-    const value = input({ event: 'baci-cart-add', data: base });
-    value.getCartState = () =>
-      ({
-        cart: [{ id: 'p-1', cartItemId: 'line-1', price: 100000, quantity: 1 }],
-        merchantSlug: 'store',
-        sharedCartRef: { cartId: 'cart-1', version: 9 },
-        applyNegotiatedPrice,
-      }) as unknown as ReturnType<typeof value.getCartState>;
-    await dispatchChatwootAuthorizedAction(value);
-    const call = mocks.mutation.mock.calls[0]?.[0] as {
-      onSantaOffer: (offer: unknown) => void;
-    };
-
-    call.onSantaOffer({
-      productId: 'p-1',
-      grantedPrice: 98000,
-      cartVersion: 9,
-    });
-
-    await vi.waitFor(() =>
-      expect(applyNegotiatedPrice).toHaveBeenCalledWith('line-1', 98000)
-    );
-  });
 });

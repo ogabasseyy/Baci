@@ -69,6 +69,25 @@ describe('verifySantaAnswer', () => {
     });
   });
 
+  it('grants no price on a product the chat card cannot add', async () => {
+    mocks.row.mockResolvedValue({
+      data: {
+        id: 'p-1',
+        name: 'Demo Phone X',
+        slug: 'demo-phone-6.7',
+        price: 100000,
+        has_variants: false,
+      },
+      error: null,
+    });
+    const result = await verifySantaAnswer(input(grant(90000)));
+    expect(result).toEqual({
+      reply: SANTA_NO_DEAL_REPLY,
+      offers: [],
+      dropped: true,
+    });
+  });
+
   it('drops a price below the floor and does not promise the deal', async () => {
     const result = await verifySantaAnswer(input(grant(89999)));
     expect(result).toEqual({

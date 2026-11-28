@@ -42,31 +42,6 @@ function response(body: unknown, ok = true, status = ok ? 200 : 400) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('handleChatwootInlineCartAdd', () => {
-  const santaOffer = { productId: 'p-1', grantedPrice: 98000, cartVersion: 9 };
-  const addReturning = async (body: Record<string, unknown>) => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => response({ operationId: 'add-request-01', ...body }))
-    );
-    const onSantaOffer = vi.fn();
-    await handleChatwootInlineCartAdd(input({ onSantaOffer }));
-    return onSantaOffer;
-  };
-
-  it('hands a Santa price to the page after an accepted add', async () => {
-    const onSantaOffer = await addReturning({ accepted: true, santaOffer });
-
-    expect(onSantaOffer).toHaveBeenCalledWith(santaOffer);
-  });
-
-  it.each([
-    ['a refused add', { accepted: false, code: 'not_addable', santaOffer }],
-    ['an add without an offer', { accepted: true }],
-    ['a malformed offer', { accepted: true, santaOffer: { grantedPrice: 1 } }],
-  ])('applies no price for %s', async (_name, body) => {
-    expect(await addReturning(body)).not.toHaveBeenCalled();
-  });
-
   it('sends catalog identity only and refreshes after the canonical add', async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       response({

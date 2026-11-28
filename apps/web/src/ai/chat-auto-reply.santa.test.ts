@@ -58,8 +58,11 @@ const offer = {
 };
 const normal = { reply: 'Wish to Santa!', confidence: 0.9, needsHuman: false };
 
-function setSanta(on: boolean, date: string) {
+function setSanta(on: boolean, date: string, addToCart = true) {
   if (on) vi.stubEnv('EKAETTE_CHATWOOT_SANTA_ENABLED', 'true');
+  if (on && addToCart) {
+    vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+  }
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(date));
 }
@@ -98,18 +101,25 @@ describe('generateChatAutoReply in Santa mode', () => {
     expect(mocks.generate.mock.calls[0][0].system).toContain('Santa mode');
     expect(result).toMatchObject({
       ok: true,
-      reply: { reply: 'Ho ho ho, deal!' },
       santaOffers: [offer],
+      cards: [{ name: 'Demo Phone X', slug: 's', currency: 'NGN' }],
     });
+    expect(result.ok && result.reply.reply).toContain('Ho ho ho, deal!');
+    expect(result.ok && result.reply.reply).toContain('₦90,000');
+  });
+
+  it('never grants a price when the chat cannot add to cart', async () => {
+    setSanta(true, '2026-12-10T12:00:00Z', false);
+    await generateChatAutoReply(input);
+    expect(mocks.wish).not.toHaveBeenCalled();
+    expect(mocks.generate.mock.calls[0][0].system).not.toContain('Santa mode');
   });
 
   it('outside December there is no wish path even with the flag on', async () => {
     setSanta(true, '2026-11-22T12:00:00Z');
     const result = await generateChatAutoReply(input);
     expect(mocks.wish).not.toHaveBeenCalled();
-    expect(mocks.generate.mock.calls[0][0].system).toBe(
-      CHAT_AUTO_REPLY_SYSTEM_PROMPT
-    );
+    expect(mocks.generate.mock.calls[0][0].system).not.toContain('Santa mode');
     expect(result.ok && result.reply.reply).toBe('Wish to Santa!');
   });
 

@@ -225,9 +225,24 @@ describe('google-ad-bootstrap', () => {
     );
     addLoadedGptScript();
 
+    const enableServices = vi.fn(() => {
+      const entries = window.dataLayer.map((entry) =>
+        Array.from(entry as ArrayLike<unknown>)
+      );
+      expect(entries).toContainEqual([
+        'consent',
+        'update',
+        expect.objectContaining({
+          ad_personalization: 'granted',
+          ad_storage: 'granted',
+          ad_user_data: 'granted',
+        }),
+      ]);
+    });
+
     window.googletag = {
       cmd: { push: (callback: () => void) => callback() },
-      enableServices: vi.fn(),
+      enableServices,
       pubads: vi.fn(() => ({
         collapseEmptyDivs: vi.fn(),
         enableSingleRequest: vi.fn(),
@@ -239,17 +254,6 @@ describe('google-ad-bootstrap', () => {
     const { ensureGoogleAdManagerBoot } = await loadBootstrap();
     await ensureGoogleAdManagerBoot();
 
-    const entries = window.dataLayer.map((entry) =>
-      Array.from(entry as ArrayLike<unknown>)
-    );
-    expect(entries).toContainEqual([
-      'consent',
-      'update',
-      expect.objectContaining({
-        ad_personalization: 'granted',
-        ad_storage: 'granted',
-        ad_user_data: 'granted',
-      }),
-    ]);
+    expect(enableServices).toHaveBeenCalledOnce();
   });
 });

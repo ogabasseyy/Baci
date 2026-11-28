@@ -105,7 +105,7 @@ export async function ImeiCheckResolvedContent({
 
   const { ImeiCheckPageContent } = await import('./imei-check-page-content');
 
-  return <ImeiCheckPageContent omitHero />;
+  return <ImeiCheckPageContent merchantSlug={merchant.slug} omitHero />;
 }
 
 export default function ImeiCheckPage({

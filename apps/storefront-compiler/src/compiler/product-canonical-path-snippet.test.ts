@@ -92,4 +92,34 @@ describe('product-canonical-path-snippet', () => {
       })
     ).toBe('/smartphones/iphone-16');
   });
+
+  it('omits or falls past identifiers requiring percent-encoding so generated canonical paths always satisfy framed bridge navigation', () => {
+    const resolveSkuOnly = buildResolver([
+      { path: '/products/:sku', view: 'product' },
+    ]);
+    expect(
+      resolveSkuOnly({
+        slug: 'iphone-16',
+        sku: 'ABC 123',
+      })
+    ).toBeUndefined();
+    expect(
+      resolveSkuOnly({
+        slug: 'iphone-16',
+        sku: 'ABC 123',
+        canonicalPath: '/products/ABC%20123',
+      })
+    ).toBeUndefined();
+
+    const resolveSkuThenSlug = buildResolver([
+      { path: '/items/:sku', view: 'product' },
+      { path: '/products/:slug', view: 'product' },
+    ]);
+    expect(
+      resolveSkuThenSlug({
+        slug: 'iphone-16',
+        sku: 'ABC 123',
+      })
+    ).toBe('/products/iphone-16');
+  });
 });

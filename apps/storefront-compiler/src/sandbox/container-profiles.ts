@@ -78,7 +78,13 @@ export function buildRunscDockerCompilerProfile(options: {
     throw new Error('Compiler container image must be pinned by sha256 digest');
   }
   const cpus = options.cpus ?? 1;
+  if (!Number.isFinite(cpus) || cpus < 0.01 || cpus > 64) {
+    throw new Error('cpus must be a finite number between 0.01 and 64');
+  }
   const memoryMiB = options.memoryMiB ?? 512;
+  if (!Number.isSafeInteger(memoryMiB) || memoryMiB < 64 || memoryMiB > 16384) {
+    throw new Error('memoryMiB must be an integer between 64 and 16384');
+  }
   const sigkillTimeoutMs = deriveCompileSigkillTimeoutMs(options.measuredP95Ms);
   return {
     hostKind: 'runsc-docker',
@@ -117,6 +123,9 @@ export function buildCloudflareContainerCompilerProfile(options: {
   instanceType: CloudflareContainerInstanceType;
   measuredP95Ms: number;
 }): CloudflareContainerCompilerProfile {
+  if (!Object.hasOwn(INSTANCE_SPECS, options.instanceType)) {
+    throw new Error('Unsupported Cloudflare Container instanceType');
+  }
   const spec = INSTANCE_SPECS[options.instanceType];
   return {
     hostKind: 'cloudflare-containers',

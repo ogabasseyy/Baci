@@ -1,5 +1,7 @@
 export function buildProductCanonicalPathSnippet(): string {
   return `
+const SAFE_NAV_SEGMENT = /^[a-zA-Z0-9_-]+$/;
+
 function isDynProductRouteSeg(seg) {
   return typeof seg === 'string' && (seg.startsWith(':') || (seg.startsWith('[') && seg.length >= 2 && seg.endsWith(']')));
 }
@@ -7,7 +9,6 @@ function isDynProductRouteSeg(seg) {
 function matchDeclaredRouteForProductCheck(pathname) {
   if (typeof matchDeclaredRoute === 'function') return matchDeclaredRoute(pathname);
   if (!Array.isArray(DECLARED_ROUTES)) return null;
-  const dec = typeof decodeURIComponent === 'function' ? decodeURIComponent : (v) => v;
   const reqSegs = pathname === '/' ? [] : pathname.slice(1).split('/');
   const entries = DECLARED_ROUTES
     .filter((r) => r && typeof r.path === 'string' && r.path.startsWith('/') && (r.path === '/' || !r.path.endsWith('/')) && !r.path.includes('//'))
@@ -32,13 +33,8 @@ function matchDeclaredRouteForProductCheck(pathname) {
     let ok = true;
     for (let i = 0; i < segs.length; i++) {
       if (dynFlags[i]) {
-        try {
-          const d = dec(reqSegs[i]);
-          const nm = segs[i].startsWith(':') ? segs[i].slice(1) : segs[i].slice(1, -1);
-          params[nm] = d;
-        } catch {
-          return null;
-        }
+        const nm = segs[i].startsWith(':') ? segs[i].slice(1) : segs[i].slice(1, -1);
+        params[nm] = reqSegs[i];
       } else if (segs[i] !== reqSegs[i]) {
         ok = false;
         break;
@@ -53,15 +49,17 @@ function isValidUpstreamProductCanonicalPath(p, candidate) {
   if (
     typeof candidate !== 'string' ||
     candidate.length <= 1 ||
-    !candidate.startsWith('/') ||
-    candidate.startsWith('//') ||
+    !/^\\/[a-zA-Z0-9_/-]+$/.test(candidate) ||
     candidate.endsWith('/') ||
     candidate.includes('//') ||
-    /[?#\\\\]/.test(candidate) ||
     candidate === '/_baci' ||
     candidate.startsWith('/_baci/')
   ) {
     return false;
+  }
+  const rawSegs = candidate.slice(1).split('/');
+  for (let sIdx = 0; sIdx < rawSegs.length; sIdx++) {
+    if (!SAFE_NAV_SEGMENT.test(rawSegs[sIdx])) return false;
   }
   const matched = matchDeclaredRouteForProductCheck(candidate);
   if (!matched || matched.view !== 'product' || !matched.params || typeof matched.params !== 'object') {
@@ -72,7 +70,7 @@ function isValidUpstreamProductCanonicalPath(p, candidate) {
   for (let i = 0; i < entries.length; i++) {
     const k = entries[i][0];
     const val = entries[i][1];
-    if (typeof val !== 'string' || val.length === 0 || val === '.' || val === '..') return false;
+    if (typeof val !== 'string' || !SAFE_NAV_SEGMENT.test(val)) return false;
     if (k === 'categoryId' || k === 'collectionId') {
       if (typeof p.categoryId === 'string' && p.categoryId.length > 0 && val !== p.categoryId) return false;
     } else if (k === 'category' || k === 'categorySlug' || k === 'collection' || k === 'collectionSlug') {
@@ -106,6 +104,7 @@ function tryBuildSingleProductRoute(p, routePath, slug) {
   const dynIdx = [];
   for (let i = 0; i < segs.length; i++) {
     if (isDynProductRouteSeg(segs[i])) dynIdx.push(i);
+    else if (!SAFE_NAV_SEGMENT.test(segs[i])) return undefined;
   }
   const NON_PROD_PARAMS = new Set(['variant', 'variantId', 'category', 'categoryId', 'categorySlug', 'collection', 'collectionId', 'collectionSlug', 'brand', 'condition', 'filter', 'page']);
   const EXPLICIT_PROD_PARAMS = new Set(['productSlug', 'product', 'itemSlug', 'productId', 'sku', 'slug', 'handle']);
@@ -133,6 +132,11 @@ function tryBuildSingleProductRoute(p, routePath, slug) {
   const slugParam = slugSeg.startsWith(':') ? slugSeg.slice(1) : slugSeg.slice(1, -1);
   if (NON_PROD_PARAMS.has(slugParam)) return undefined;
   const out = [];
+  const pushSafe = (val) => {
+    if (typeof val !== 'string' || !SAFE_NAV_SEGMENT.test(val)) return false;
+    out.push(val);
+    return true;
+  };
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
     if (!isDynProductRouteSeg(s)) {
@@ -141,36 +145,29 @@ function tryBuildSingleProductRoute(p, routePath, slug) {
     }
     const name = s.startsWith(':') ? s.slice(1) : s.slice(1, -1);
     if (name === 'categoryId' || name === 'collectionId') {
-      if (typeof p.categoryId !== 'string' || p.categoryId.length === 0) return undefined;
-      out.push(encodeURIComponent(p.categoryId));
+      if (!pushSafe(p.categoryId)) return undefined;
     } else if (name === 'category' || name === 'categorySlug' || name === 'collection' || name === 'collectionSlug') {
-      if (typeof p.categorySlug !== 'string' || p.categorySlug.length === 0) return undefined;
-      out.push(encodeURIComponent(p.categorySlug));
+      if (!pushSafe(p.categorySlug)) return undefined;
     } else if (name === 'brand') {
-      if (typeof p.brand !== 'string' || p.brand.length === 0) return undefined;
-      out.push(encodeURIComponent(p.brand));
+      if (!pushSafe(p.brand)) return undefined;
     } else if (name === 'condition') {
-      if (typeof p.condition !== 'string' || p.condition.length === 0) return undefined;
-      out.push(encodeURIComponent(p.condition));
+      if (!pushSafe(p.condition)) return undefined;
     } else if (name === 'filter' || name === 'page') {
       return undefined;
     } else if (name === 'productId') {
-      if (typeof p.id !== 'string' || p.id.length === 0) return undefined;
-      out.push(encodeURIComponent(p.id));
+      if (!pushSafe(p.id)) return undefined;
     } else if (name === 'sku') {
       const topSku = typeof p.sku === 'string' && p.sku.length > 0 ? p.sku : '';
       const varSkus = Array.isArray(p.variants)
         ? Array.from(new Set(p.variants.map((v) => (v && typeof v.sku === 'string' && v.sku.length > 0 ? v.sku : '')).filter(Boolean)))
         : [];
       const resolvedSku = topSku || (varSkus.length === 1 ? varSkus[0] : '');
-      if (!resolvedSku) return undefined;
-      out.push(encodeURIComponent(resolvedSku));
+      if (!pushSafe(resolvedSku)) return undefined;
     } else if (name === 'variant' || name === 'variantId') {
       const v0 = Array.isArray(p.variants) && p.variants[0] && p.variants[0].id ? String(p.variants[0].id) : '';
-      if (!v0) return undefined;
-      out.push(encodeURIComponent(v0));
+      if (!pushSafe(v0)) return undefined;
     } else if (name === 'productSlug' || name === 'product' || name === 'itemSlug' || name === 'slug' || name === 'handle' || i === slugIdx) {
-      out.push(encodeURIComponent(slug));
+      if (!pushSafe(slug)) return undefined;
     } else {
       return undefined;
     }

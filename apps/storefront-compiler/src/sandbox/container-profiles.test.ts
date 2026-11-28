@@ -32,6 +32,33 @@ describe('container-profiles', () => {
       })
     ).toThrow(/sha256 digest/);
 
+    for (const badCpus of [
+      0,
+      -1,
+      0.0001,
+      128,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ]) {
+      expect(() =>
+        buildRunscDockerCompilerProfile({
+          imageDigest: digest,
+          measuredP95Ms: 500,
+          cpus: badCpus,
+        })
+      ).toThrow(/cpus/);
+    }
+
+    for (const badMemory of [0, -512, 32, 128.5, 32768, Number.NaN]) {
+      expect(() =>
+        buildRunscDockerCompilerProfile({
+          imageDigest: digest,
+          measuredP95Ms: 500,
+          memoryMiB: badMemory,
+        })
+      ).toThrow(/memoryMiB/);
+    }
+
     const cf = buildCloudflareContainerCompilerProfile({
       instanceType: 'basic',
       measuredP95Ms: 900,

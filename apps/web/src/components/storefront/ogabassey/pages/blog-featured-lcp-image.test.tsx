@@ -62,10 +62,6 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('./ad-unit', () => ({
-  AdUnit: () => <div data-testid="ad-unit" />,
-}));
-
 describe('OgabasseyV2Blog - Featured LCP Image', () => {
   const mockPosts: BlogPost[] = [
     {

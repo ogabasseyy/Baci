@@ -196,6 +196,59 @@ async function requestDomainConnection(
   return parsed;
 }
 
+async function fetchRefreshedVerificationRecords(
+  domainName: string
+): Promise<DomainVerificationRecord[]> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session) throw new Error('Not authenticated');
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(
+    () => controller.abort(),
+    DOMAIN_CONNECT_TIMEOUT_MS
+  );
+  try {
+    const response = await fetch(
+      `${API_URL}/domains/${encodeURIComponent(domainName)}/verification`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        signal: controller.signal,
+      }
+    );
+    const payload = await readResponseJson(response);
+    if (!response.ok) {
+      throw new Error(
+        await readResponseError(
+          response,
+          'Failed to refresh DNS records',
+          payload
+        )
+      );
+    }
+    if (
+      payload &&
+      typeof payload === 'object' &&
+      'verificationRecords' in payload &&
+      Array.isArray(payload.verificationRecords)
+    ) {
+      const valid = payload.verificationRecords.filter(
+        isDomainVerificationRecord
+      );
+      if (valid.length > 0) {
+        return valid;
+      }
+    }
+    throw new Error('No DNS verification records returned yet.');
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function copyToClipboard(text: string) {
   try {
     const clipboard = await import('expo-clipboard');
@@ -213,6 +266,30 @@ export default function ConnectDomainScreen() {
   const [loading, setLoading] = useState(false);
   const [verificationInfo, setVerificationInfo] =
     useState<DomainVerificationInfo | null>(null);
+  const [isRefreshingRecords, setIsRefreshingRecords] = useState(false);
+
+  const handleRefreshRecords = async () => {
+    if (!verificationInfo || isRefreshingRecords) return;
+    setIsRefreshingRecords(true);
+    try {
+      const records = await fetchRefreshedVerificationRecords(
+        verificationInfo.domain
+      );
+      setVerificationInfo({
+        domain: verificationInfo.domain,
+        records,
+      });
+    } catch (error) {
+      Alert.alert(
+        'Refresh Failed',
+        error instanceof Error
+          ? error.message
+          : 'Could not refresh DNS records. Please try again.'
+      );
+    } finally {
+      setIsRefreshingRecords(false);
+    }
+  };
 
   const handleConnect = () => {
     const cleanDomain = domain.trim().toLowerCase();
@@ -373,7 +450,29 @@ export default function ConnectDomainScreen() {
           <Pressable
             style={[
               styles.button,
-              { backgroundColor: colors.primary, marginTop: SPACING.xl },
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderWidth: 1,
+                marginTop: SPACING.md,
+              },
+            ]}
+            disabled={isRefreshingRecords}
+            onPress={handleRefreshRecords}
+          >
+            {isRefreshingRecords ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Text style={[styles.buttonText, { color: colors.text }]}>
+                Refresh DNS Records
+              </Text>
+            )}
+          </Pressable>
+
+          <Pressable
+            style={[
+              styles.button,
+              { backgroundColor: colors.primary, marginTop: SPACING.md },
             ]}
             onPress={handleDone}
           >

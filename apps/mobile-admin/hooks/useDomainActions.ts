@@ -142,7 +142,15 @@ async function runVerify(
       }
     );
 
-    let data: { success?: boolean; error?: string } | null = null;
+    let data: {
+      success?: boolean;
+      error?: string;
+      verificationRecords?: Array<{
+        type?: string;
+        name?: string;
+        value?: string;
+      }>;
+    } | null = null;
     const contentType = response.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
       try {
@@ -156,10 +164,19 @@ async function runVerify(
       Alert.alert('Success', 'Domain verified successfully!');
       onRefresh();
     } else {
-      const message =
+      const baseMessage =
         data?.error ||
         (await response.text().catch(() => '')) ||
         'Could not verify domain.';
+      const recordLines = Array.isArray(data?.verificationRecords)
+        ? data.verificationRecords
+            .filter((r) => r?.type && r?.name && r?.value)
+            .map((r) => `${r.type} ${r.name} -> ${r.value}`)
+        : [];
+      const message =
+        recordLines.length > 0
+          ? `${baseMessage}\n\nRequired DNS records:\n${recordLines.join('\n')}`
+          : baseMessage;
       Alert.alert('Verification Failed', message);
     }
   } catch (error) {

@@ -191,6 +191,16 @@ describe('transitionFromTextInput slug handling', () => {
     });
     expect(shortInput.nextStep).toBe('business_name');
 
+    const reservedDirect = transitionFromTextInput(
+      'slug',
+      'admin',
+      BASE_DATA,
+      false
+    );
+    expect(reservedDirect.nextData).toBeUndefined();
+    expect(reservedDirect.nextStep).toBeUndefined();
+    expect(reservedDirect.messages?.[1]?.text).toContain('reserved');
+
     const reservedSlug = transitionFromTextInput(
       'slug',
       'admin',
@@ -198,6 +208,7 @@ describe('transitionFromTextInput slug handling', () => {
       true
     );
     expect(reservedSlug.nextData).toBeUndefined();
+    expect(reservedSlug.nextStep).toBeUndefined();
     expect(reservedSlug.messages?.[1]?.text).toContain('reserved');
 
     const typedOther = transitionFromTextInput(

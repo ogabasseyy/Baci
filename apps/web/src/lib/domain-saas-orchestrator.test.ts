@@ -44,11 +44,15 @@ function makeWriter(initial: DomainBindingRow): DomainLifecycleWriter {
           input.cloudflareHostnameId ?? current.cloudflare_hostname_id,
         cloudflare_create_state:
           input.provider === 'cloudflare'
-            ? (input.state as DomainBindingRow['cloudflare_create_state'])
+            ? ((input.state === 'failed'
+                ? 'none'
+                : input.state) as DomainBindingRow['cloudflare_create_state'])
             : current.cloudflare_create_state,
         vercel_create_state:
           input.provider === 'vercel'
-            ? (input.state as DomainBindingRow['vercel_create_state'])
+            ? ((input.state === 'failed'
+                ? 'none'
+                : input.state) as DomainBindingRow['vercel_create_state'])
             : current.vercel_create_state,
         provider_verification_records:
           input.verificationRecords ?? current.provider_verification_records,
@@ -136,6 +140,58 @@ describe('domain-saas-orchestrator', () => {
     expect(res.binding.cloudflare_hostname_id).toBe('cf_recovered_1');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(vercelClient.addDomain).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not mark Cloudflare create indeterminate when the initial read-only GET lookup times out', async () => {
+    const initial = makeBinding({
+      lifecycle_state: 'provisioning',
+      cloudflare_create_state: 'none',
+      vercel_create_state: 'confirmed',
+    });
+    const writer = makeWriter(initial);
+
+    // Sweep 1: initial read-only GET lookup times out before any POST is issued
+    const timeoutFetch = vi.fn(async () => {
+      throw new Error('network timeout during lookup');
+    });
+    const sweep1 = await reconcileProvisioningBinding(initial, {
+      cfConfig: { apiToken: 'tok', zoneId: 'zone_1', fetchImpl: timeoutFetch },
+      writer,
+    });
+    expect(sweep1.settled).toBe(false);
+    expect(sweep1.binding.cloudflare_create_state).toBe('none');
+    expect(writer.recordProviderResult).not.toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'cloudflare', state: 'in_flight' })
+    );
+
+    // Sweep 2: GET returns empty list -> records in_flight, then issues POST create and settles
+    const createFetch = vi.fn(
+      async (_input: string | URL | Request, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              result: {
+                id: 'cf_created_1',
+                hostname: 'shop.example.com',
+                status: 'pending',
+                ssl: { status: 'pending_validation', validation_records: [] },
+              },
+            }),
+            { status: 201 }
+          );
+        }
+        return new Response(JSON.stringify({ success: true, result: [] }), {
+          status: 200,
+        });
+      }
+    );
+    const sweep2 = await reconcileProvisioningBinding(sweep1.binding, {
+      cfConfig: { apiToken: 'tok', zoneId: 'zone_1', fetchImpl: createFetch },
+      writer,
+    });
+    expect(sweep2.settled).toBe(true);
+    expect(sweep2.binding.cloudflare_hostname_id).toBe('cf_created_1');
   });
 
   it('keeps hostname reserved when unresolved Cloudflare create has not appeared yet, then deletes on late appearance after 120s', async () => {

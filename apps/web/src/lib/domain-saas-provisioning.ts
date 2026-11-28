@@ -91,22 +91,16 @@ export async function reconcileProvisioningBinding(
     const isResumingUnresolved =
       binding.cloudflare_create_state === 'in_flight' ||
       binding.cloudflare_create_state === 'indeterminate';
+    let createAttempted = isResumingUnresolved;
     const targetCfConfig: CloudflareSaasConfig = {
       ...cfConfig,
       zoneId: binding.cloudflare_zone_id ?? cfConfig.zoneId,
     };
 
     try {
-      if (!isResumingUnresolved) {
-        binding = await writer.recordProviderResult({
-          domainId: binding.domain_id,
-          operationId,
-          provider: 'cloudflare',
-          state: 'in_flight',
-          cloudflareZoneId: targetCfConfig.zoneId,
-        });
-      }
-
+      // Perform the read-only lookup BEFORE recording `in_flight` create intent
+      // so a transport/timeout failure during GET cannot falsely mark an
+      // unissued POST as `indeterminate` and permanently stall onboarding.
       let remote = binding.cloudflare_hostname_id
         ? await getCloudflareCustomHostname(
             binding.cloudflare_hostname_id,
@@ -118,6 +112,14 @@ export async function reconcileProvisioningBinding(
           );
 
       if (!remote && !isResumingUnresolved) {
+        binding = await writer.recordProviderResult({
+          domainId: binding.domain_id,
+          operationId,
+          provider: 'cloudflare',
+          state: 'in_flight',
+          cloudflareZoneId: targetCfConfig.zoneId,
+        });
+        createAttempted = true;
         remote = await createCloudflareCustomHostname(
           binding.hostname,
           targetCfConfig
@@ -154,10 +156,11 @@ export async function reconcileProvisioningBinding(
         });
       }
     } catch (error) {
-      // Reserve `indeterminate` for genuinely ambiguous transport/timeout/5xx/429
-      // outcomes. When a definitive 4xx HTTP error proves no hostname was created
-      // during a fresh attempt, reset to `none` so a later retry after fixing
-      // credentials/config can still call create.
+      // Reserve `indeterminate` for genuinely ambiguous POST outcomes.
+      // When a read-only GET lookup failed before any POST was issued, or when
+      // a definitive 4xx HTTP error proves no hostname was created during a
+      // fresh attempt, record `failed` (resetting to `none`) so a later retry
+      // can still issue create.
       const isDefinitiveClientError =
         !isResumingUnresolved &&
         error instanceof CloudflareSaasError &&
@@ -166,12 +169,13 @@ export async function reconcileProvisioningBinding(
         error.httpStatus < 500 &&
         error.httpStatus !== 408 &&
         error.httpStatus !== 429;
+      const canSafelyRetryCreate = !createAttempted || isDefinitiveClientError;
 
       binding = await writer.recordProviderResult({
         domainId: binding.domain_id,
         operationId,
         provider: 'cloudflare',
-        state: isDefinitiveClientError ? 'failed' : 'indeterminate',
+        state: canSafelyRetryCreate ? 'failed' : 'indeterminate',
         nextReconcileSeconds: 120,
       });
     }

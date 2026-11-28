@@ -174,13 +174,31 @@ describe('transitionFromTextInput slug handling', () => {
     expect(skipped.nextStep).toBe('slug');
   });
 
-  it('does not falsely match single-letter business categories and routes typed "other" to other_business_type', () => {
-    const shortInput = transitionFromTextInput('business_type', 'a', BASE_DATA);
+  it('rejects single-letter business types, avoids short false matches, and routes typed "other" to other_business_type', () => {
+    const oneChar = transitionFromTextInput('business_type', 'a', BASE_DATA);
+    expect(oneChar.nextData).toBeUndefined();
+    expect(oneChar.nextStep).toBeUndefined();
+    expect(oneChar.messages?.[1]?.text).toContain('at least 2 characters');
+
+    const shortInput = transitionFromTextInput(
+      'business_type',
+      'ai',
+      BASE_DATA
+    );
     expect(shortInput.nextData).toEqual({
       businessType: 'other',
-      otherBusinessType: 'a',
+      otherBusinessType: 'ai',
     });
     expect(shortInput.nextStep).toBe('business_name');
+
+    const reservedSlug = transitionFromTextInput(
+      'slug',
+      'admin',
+      BASE_DATA,
+      true
+    );
+    expect(reservedSlug.nextData).toBeUndefined();
+    expect(reservedSlug.messages?.[1]?.text).toContain('reserved');
 
     const typedOther = transitionFromTextInput(
       'business_type',

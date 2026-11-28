@@ -84,6 +84,13 @@ export default defineConfig({
         ),
       },
       {
+        find: /^@baci\/shared\/onboarding-chat$/,
+        replacement: path.resolve(
+          __dirname,
+          '../../packages/shared/src/onboarding-chat/index.ts'
+        ),
+      },
+      {
         find: '@baci/shared',
         replacement: path.resolve(
           __dirname,

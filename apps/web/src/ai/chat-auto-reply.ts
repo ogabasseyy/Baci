@@ -17,6 +17,7 @@ import {
 } from '@/ai/chat-auto-reply-shopping';
 import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import { searchChatCatalogWithFallback } from '@/ai/chat-catalog-query';
+import { santaWishOutcome } from '@/ai/chat-santa-wish-outcome';
 import {
   findNamedEkaetteProduct,
   researchEkaetteProduct,
@@ -191,11 +192,13 @@ export async function generateChatAutoReply(input: {
       input.question,
       CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH
     ).value;
-    // Santa mode needs the flag, December in Lagos and the Santa store.
-    const santa = isSantaModeActive({
-      merchantId: input.merchantId,
-      santaTenantMerchantId: tenant.merchantId,
-    });
+    // Santa also needs in-chat add to cart: never grant a price nobody can use.
+    const santa =
+      checkoutEnabled &&
+      isSantaModeActive({
+        merchantId: input.merchantId,
+        santaTenantMerchantId: tenant.merchantId,
+      });
     const namedProduct = shoppingEnabled
       ? findNamedEkaetteProduct(question, search.products)
       : undefined;
@@ -250,13 +253,7 @@ export async function generateChatAutoReply(input: {
         ...input,
         deadlineMs: startedAt + 24_000,
       });
-      if (wish) {
-        return {
-          ok: true,
-          reply: { ...object, reply: wish.reply },
-          santaOffers: wish.offers,
-        };
-      }
+      if (wish) return santaWishOutcome(object, wish);
     }
     if (
       shoppingEnabled &&

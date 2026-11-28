@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "40947b6936ff63a1a5cca35c5ef0e362ef9dc5e0",
+  "originMainSha": "61a905d64b71211043be5bd382c2f491cd5dd79a",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "eb4e6b3e1863cd28b5d147931cfd04ca29d7e61217ba188bb6b1e6d1bb1f2173",
-  "routingProxyInputSha256": "815c594af2dd0df58d25adcfa0317f851836c5308856ddf7d0e7a00624b647f7",
+  "routeTreeSha256": "9f703b41bdc054232df788282a4231db413faa14d8d5c52b672082e75303d6f0",
+  "routingProxyInputSha256": "2a121aa8f3b4637d960fb912d7805ca6d66fdf78d1f34aa7149a16c61ba3a45b",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -1425,6 +1425,18 @@
       "routePattern": "/api/storefront/chatwoot/context/verify",
       "sourceKind": "api_route",
       "sourcePath": "apps/web/src/app/api/storefront/chatwoot/context/verify/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "api-route:storefront/chatwoot/customer-link/route.ts",
+      "methods": [
+        "OPTIONS",
+        "POST"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/chatwoot/customer-link",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/chatwoot/customer-link/route.ts"
     },
     {
       "decision": "origin_dynamic",
@@ -9547,5 +9559,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "39f39402fc55863f74608a30c0fc00ba8da73be3568905234df03aac5474aa7e"
+  "inventorySha256": "bd4c568a7cc2b76b109808d990f254bf25a66b07e887d5d3928a45d1d4996815"
 }

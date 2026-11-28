@@ -8,6 +8,7 @@ import {
   readExperiencePublicationState,
   renewExperienceLaunch,
 } from './experience-launch-client';
+import { splitExperienceOpenPath } from './experience-navigation-open';
 import { createPublicationAdmission } from './experience-publication-watch';
 import type { ExperienceShellController } from './experience-shell-controller';
 export interface ExperienceHostLive {
@@ -183,34 +184,48 @@ export function createPublishedExperienceHost({
     },
     async navigate(requestedPath) {
       const s = current();
+      let pathname = requestedPath;
+      let suffix = '';
+      if (/[?#]/.test(requestedPath)) {
+        try {
+          ({ pathname, suffix } = splitExperienceOpenPath(requestedPath));
+        } catch {
+          throw Error('INVALID_ROUTE');
+        }
+      }
       const { destination, owned } = await resolveHostDestination(
         s,
-        requestedPath,
+        pathname,
         controller.getSnapshot
       );
+      const targetUrl = new URL(
+        s.data.launch.canonicalBase.replace(/\/$/, '') + destination + suffix
+      );
+      const routerHref = asRoute(
+        `${targetUrl.pathname}${targetUrl.search}${targetUrl.hash}`
+      );
+      const canonicalWithSuffix = `${destination}${suffix}`;
       if (!owned) {
         // The native PDP has no experience boundary to acknowledge this transition.
         controller.exit();
-        live.current.router.push(
-          asRoute(
-            new URL(
-              s.data.launch.canonicalBase.replace(/\/$/, '') + destination
-            ).pathname
-          )
-        );
+        live.current.router.push(routerHref);
         return {
           ...s.data.bootstrap.route,
           epoch: s.data.bootstrap.route.epoch + 1,
-          canonicalPath: destination,
+          canonicalPath: canonicalWithSuffix,
           routeId: 'product',
           params: { handle: destination.split('/').at(-1) ?? '' },
         };
       }
-      if (s.data.bootstrap.route.canonicalPath === destination)
-        return s.data.bootstrap.route;
+      if (s.data.bootstrap.route.canonicalPath === destination) {
+        if (!suffix) return s.data.bootstrap.route;
+        live.current.router.push(routerHref);
+        return {
+          ...s.data.bootstrap.route,
+          canonicalPath: canonicalWithSuffix,
+        };
+      }
       controller.beginTransition();
-      const target =
-        s.data.launch.canonicalBase.replace(/\/$/, '') + destination;
       return await new Promise<RouteState>((resolve, reject) => {
         const timer = setTimeout(() => {
           unsubscribe();
@@ -222,10 +237,17 @@ export function createPublishedExperienceHost({
           if (next?.data.bootstrap.route.canonicalPath === destination) {
             clearTimeout(timer);
             unsubscribe();
-            resolve(next.data.bootstrap.route);
+            resolve(
+              suffix
+                ? {
+                    ...next.data.bootstrap.route,
+                    canonicalPath: canonicalWithSuffix,
+                  }
+                : next.data.bootstrap.route
+            );
           }
         });
-        live.current.router.push(asRoute(new URL(target).pathname));
+        live.current.router.push(routerHref);
       });
     },
     dispatch: (request) => dispatch(request),

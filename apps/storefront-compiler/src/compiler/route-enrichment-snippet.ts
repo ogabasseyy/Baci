@@ -129,8 +129,19 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
     }
     return '';
   };
-  const enrich = (targetPath, targetEpoch, liveBootstrap) => {
-    const querySuffix = resolveEpochQuery(targetPath, targetEpoch);
+  const enrich = (targetPath, targetEpoch, liveBootstrap, explicitCanonicalPath) => {
+    let querySuffix = resolveEpochQuery(targetPath, targetEpoch);
+    if (!querySuffix && typeof explicitCanonicalPath === 'string' && explicitCanonicalPath.includes('?')) {
+      try {
+        const parsedCanon = new URL(explicitCanonicalPath, 'https://storefront.baci.internal');
+        if (parsedCanon.pathname === targetPath && parsedCanon.search) {
+          querySuffix = parsedCanon.search;
+          if (Number.isSafeInteger(targetEpoch)) {
+            queriesByEpoch.set(targetEpoch, { pathname: targetPath, search: querySuffix });
+          }
+        }
+      } catch {}
+    }
     const fullTarget = targetPath + querySuffix;
     const reqToken = \`\${String(targetEpoch)}:\${fullTarget}\`;
     if (activePendingToken && activePendingToken !== reqToken) {

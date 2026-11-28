@@ -271,7 +271,10 @@ if (RUNTIME_NAV_READY && rootElement && stateScript?.textContent) {
           if (evtEpoch > routeEpoch) routeEpoch = evtEpoch;
           currentProps = deriveNextRenderProps(currentProps, route, null, runtimeAssets, enrichedCatalogCache);
           currentRevision = currentProps.publicDataRevision;
-          refreshRouteEnrichment(currentProps.pathname, evtEpoch, null);
+          refreshRouteEnrichment(currentProps.pathname, evtEpoch, null, route.canonicalPath);
+          if (typeof route.canonicalPath === 'string' && route.canonicalPath.includes('#')) {
+            scrollHashFragment('#' + route.canonicalPath.split('#').slice(1).join('#'));
+          }
           scheduleHydratedRender();
         }
       );

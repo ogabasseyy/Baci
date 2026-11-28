@@ -149,6 +149,71 @@ it('completes authored product navigation at the trusted catalog canonical desti
   );
 });
 
+it('preserves validated query and hash suffixes across same-tab presentation and host.navigate', async () => {
+  const controller = createExperienceShellController();
+  const data = {
+    manifest: {
+      buildDigest: 'a'.repeat(64),
+      policyRevision: 'p',
+      routes: [
+        { path: '/', view: 'home' },
+        { path: '/collections/[handle]', view: 'collection' },
+      ],
+    },
+    launch: {
+      instanceId: 'suffix-test',
+      canonicalBase: 'http://localhost/qa1',
+    },
+    bootstrap: {
+      route: { epoch: 1, canonicalPath: '/' },
+      catalog: { revision: 'r', products: [] },
+    },
+  };
+  controller.activate('home', data as never);
+  const push = vi.fn((href: string) => {
+    if (href.startsWith('/qa1/collections/phones')) {
+      controller.activate('collection', {
+        ...data,
+        bootstrap: {
+          ...data.bootstrap,
+          route: { epoch: 2, canonicalPath: '/collections/phones' },
+        },
+      } as never);
+    }
+  });
+  const runtime = createPublishedExperienceHost({
+    controller,
+    live: { current: { cart: null, router: { refresh: vi.fn(), push } } },
+    merchantSlug: 'qa1',
+    present: vi.fn(),
+  });
+
+  await expect(
+    runtime.host.navigate('/collections/phones?brand=Apple#specs')
+  ).resolves.toMatchObject({
+    epoch: 2,
+    canonicalPath: '/collections/phones?brand=Apple#specs',
+  });
+  expect(push).toHaveBeenLastCalledWith(
+    '/qa1/collections/phones?brand=Apple#specs'
+  );
+
+  // Subsequent same-pathname suffix update pushes query change without timing out
+  await expect(
+    runtime.host.navigate('/collections/phones?brand=Samsung')
+  ).resolves.toMatchObject({
+    epoch: 2,
+    canonicalPath: '/collections/phones?brand=Samsung',
+  });
+  expect(push).toHaveBeenLastCalledWith(
+    '/qa1/collections/phones?brand=Samsung'
+  );
+
+  await expect(
+    runtime.host.navigate('/collections/phones?bad=%zz')
+  ).rejects.toThrow('INVALID_ROUTE');
+});
+
 it('bounds refreshes when consecutive server launches fail publication admission, then rearms after verified recovery', async () => {
   calls.state.mockResolvedValue({ active: false });
   calls.renew.mockResolvedValue({

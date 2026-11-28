@@ -274,12 +274,22 @@ export async function POST(
 
       await writer.commitDomainActive(domainRecord.id, verifyOpId);
       revalidateMerchantFeed(merchantId);
-      after(() => triggerDomainEdgeConfigSync());
+
+      // Publish the updated primary redirect synchronously with retry so an
+      // active primary domain is not left pointing at the old redirect target.
+      let edgeConfigSynced = await triggerDomainEdgeConfigSync();
+      if (!edgeConfigSynced) {
+        edgeConfigSynced = await triggerDomainEdgeConfigSync();
+      }
+      if (!edgeConfigSynced) {
+        after(() => triggerDomainEdgeConfigSync());
+      }
 
       return NextResponse.json({
         success: true,
         verified: true,
         lifecycleState: 'active',
+        edgeConfigSynced,
         verificationRecords,
         message: 'Domain successfully verified and active!',
       });

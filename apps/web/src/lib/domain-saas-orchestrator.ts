@@ -1,6 +1,7 @@
 import 'server-only';
 import {
   type CloudflareSaasConfig,
+  CloudflareSaasError,
   createCloudflareCustomHostname,
   deleteCloudflareCustomHostnameVerified,
   extractCloudflareVerificationRecords,
@@ -158,12 +159,25 @@ export async function reconcileProvisioningBinding(
           nextReconcileSeconds: 120,
         });
       }
-    } catch {
+    } catch (error) {
+      // Reserve `indeterminate` for genuinely ambiguous transport/timeout/5xx/429
+      // outcomes. When a definitive 4xx HTTP error proves no hostname was created
+      // during a fresh attempt, reset to `none` so a later retry after fixing
+      // credentials/config can still call create.
+      const isDefinitiveClientError =
+        !isResumingUnresolved &&
+        error instanceof CloudflareSaasError &&
+        typeof error.httpStatus === 'number' &&
+        error.httpStatus >= 400 &&
+        error.httpStatus < 500 &&
+        error.httpStatus !== 408 &&
+        error.httpStatus !== 429;
+
       binding = await writer.recordProviderResult({
         domainId: binding.domain_id,
         operationId,
         provider: 'cloudflare',
-        state: 'indeterminate',
+        state: isDefinitiveClientError ? 'none' : 'indeterminate',
         nextReconcileSeconds: 120,
       });
     }
@@ -183,7 +197,9 @@ export async function reconcileProvisioningBinding(
           provider: 'vercel',
           state: 'in_flight',
         });
-        const added = await vercelClient.addDomain(binding.hostname);
+        const added = await vercelClient.addDomain(binding.hostname, {
+          signal: AbortSignal.timeout(8_000),
+        });
         records = mergeVercelChallengeRecords(records, added.verification);
         binding = await writer.recordProviderResult({
           domainId: binding.domain_id,
@@ -193,7 +209,9 @@ export async function reconcileProvisioningBinding(
           verificationRecords: records,
         });
       } else {
-        const verified = await vercelClient.verifyDomain(binding.hostname);
+        const verified = await vercelClient.verifyDomain(binding.hostname, {
+          signal: AbortSignal.timeout(8_000),
+        });
         records = mergeVercelChallengeRecords(records, verified.verification);
         binding = await writer.recordProviderResult({
           domainId: binding.domain_id,
@@ -303,7 +321,9 @@ export async function reconcileDeletingBinding(
     binding.vercel_create_state !== 'none'
   ) {
     try {
-      await vercelClient.removeDomain(binding.hostname);
+      await vercelClient.removeDomain(binding.hostname, {
+        signal: AbortSignal.timeout(8_000),
+      });
       binding = await writer.recordProviderResult({
         domainId: binding.domain_id,
         operationId,

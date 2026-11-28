@@ -86,7 +86,7 @@ describe('GET /api/cron/reconcile-domain-bindings', () => {
     const claimDueBindings = vi
       .fn()
       .mockResolvedValueOnce([crashedBinding])
-      .mockResolvedValueOnce([]);
+      .mockResolvedValue([]);
 
     mockCreateDomainLifecycleWriter.mockReturnValue({ claimDueBindings });
     mockReconcileProvisioningBinding.mockResolvedValue({
@@ -134,7 +134,10 @@ describe('GET /api/cron/reconcile-domain-bindings', () => {
     });
 
     mockCreateDomainLifecycleWriter.mockReturnValue({
-      claimDueBindings: vi.fn().mockResolvedValue([interruptedDelete]),
+      claimDueBindings: vi
+        .fn()
+        .mockResolvedValueOnce([interruptedDelete])
+        .mockResolvedValue([]),
     });
     mockReconcileDeletingBinding.mockResolvedValue({
       released: true,

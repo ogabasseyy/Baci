@@ -27,9 +27,15 @@ const DOMAIN_REGEX =
   /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/i;
 const DOMAIN_CONNECT_TIMEOUT_MS = 10_000;
 
+interface DomainVerificationRecord {
+  type: string;
+  name: string;
+  value: string;
+}
+
 interface DomainVerificationInfo {
   domain: string;
-  token: string;
+  records: DomainVerificationRecord[];
 }
 
 async function readResponseJson(response: Response): Promise<unknown> {
@@ -60,24 +66,67 @@ async function readResponseError(
   return text.trim() || `${fallback} (${response.status})`;
 }
 
-function isDomainConnectionResponse(value: unknown): value is {
-  domain: { domain: string };
-  verification: { value: string };
-} {
+function isDomainVerificationRecord(
+  value: unknown
+): value is DomainVerificationRecord {
+  if (!value || typeof value !== 'object') return false;
+  const r = value as Record<string, unknown>;
+  return (
+    typeof r.type === 'string' &&
+    typeof r.name === 'string' &&
+    typeof r.value === 'string'
+  );
+}
+
+function parseDomainConnectionResponse(
+  value: unknown
+): DomainVerificationInfo | null {
   if (!value || typeof value !== 'object') {
-    return false;
+    return null;
   }
   const record = value as Record<string, unknown>;
-  const domain = record.domain;
+  const domainObj = record.domain;
+  if (
+    !domainObj ||
+    typeof domainObj !== 'object' ||
+    typeof (domainObj as { domain?: unknown }).domain !== 'string'
+  ) {
+    return null;
+  }
+  const domainName = (domainObj as { domain: string }).domain;
+
+  if (
+    Array.isArray(record.verificationRecords) &&
+    record.verificationRecords.length > 0
+  ) {
+    const validRecords = record.verificationRecords.filter(
+      isDomainVerificationRecord
+    );
+    if (validRecords.length > 0) {
+      return { domain: domainName, records: validRecords };
+    }
+  }
+
   const verification = record.verification;
-  return (
-    !!domain &&
-    typeof domain === 'object' &&
-    typeof (domain as { domain?: unknown }).domain === 'string' &&
-    !!verification &&
+  if (
+    verification &&
     typeof verification === 'object' &&
     typeof (verification as { value?: unknown }).value === 'string'
-  );
+  ) {
+    const v = verification as { type?: unknown; name?: unknown; value: string };
+    return {
+      domain: domainName,
+      records: [
+        {
+          type: typeof v.type === 'string' ? v.type : 'TXT',
+          name: typeof v.name === 'string' ? v.name : '@',
+          value: v.value,
+        },
+      ],
+    };
+  }
+
+  return null;
 }
 
 // Module-scope helpers keep try/finally, throw-inside-try, and dynamic
@@ -139,14 +188,12 @@ async function requestDomainConnection(
     throw new Error(message);
   }
 
-  if (!isDomainConnectionResponse(result)) {
+  const parsed = parseDomainConnectionResponse(result);
+  if (!parsed) {
     throw new Error('Unexpected server response');
   }
 
-  return {
-    domain: result.domain.domain,
-    token: result.verification.value,
-  };
+  return parsed;
 }
 
 async function copyToClipboard(text: string) {
@@ -244,63 +291,72 @@ export default function ConnectDomainScreen() {
               ]}
             >
               To verify ownership of {verificationInfo.domain}, please add the
-              following TXT record to your DNS settings.
+              following DNS record
+              {verificationInfo.records.length > 1 ? 's' : ''} to your DNS
+              settings.
             </Text>
           </View>
 
-          <View
-            style={[
-              styles.recordCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-              shadows.sm,
-            ]}
-          >
-            <View style={styles.recordRow}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>
-                Type
-              </Text>
-              <Text style={[styles.value, { color: colors.text }]}>TXT</Text>
-            </View>
+          {verificationInfo.records.map((record) => (
             <View
-              style={[styles.divider, { backgroundColor: colors.border }]}
-            />
-
-            <View style={styles.recordRow}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>
-                Host
-              </Text>
-              <Text style={[styles.value, { color: colors.text }]}>@</Text>
-            </View>
-            <View
-              style={[styles.divider, { backgroundColor: colors.border }]}
-            />
-
-            <View style={styles.recordRow}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>
-                Value
-              </Text>
-              <Pressable
-                style={[
-                  styles.copyValue,
-                  { backgroundColor: colors.background },
-                ]}
-                onPress={() => copyToClipboard(verificationInfo.token)}
-              >
-                <Text
-                  style={[styles.tokenText, { color: colors.text }]}
-                  numberOfLines={1}
-                  ellipsizeMode="middle"
-                >
-                  {verificationInfo.token}
+              key={`${record.type}-${record.name}-${record.value}`}
+              style={[
+                styles.recordCard,
+                { backgroundColor: colors.card, borderColor: colors.border },
+                shadows.sm,
+              ]}
+            >
+              <View style={styles.recordRow}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>
+                  Type
                 </Text>
-                <Ionicons
-                  name="copy-outline"
-                  size={16}
-                  color={colors.primary}
-                />
-              </Pressable>
+                <Text style={[styles.value, { color: colors.text }]}>
+                  {record.type}
+                </Text>
+              </View>
+              <View
+                style={[styles.divider, { backgroundColor: colors.border }]}
+              />
+
+              <View style={styles.recordRow}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>
+                  Host
+                </Text>
+                <Text style={[styles.value, { color: colors.text }]}>
+                  {record.name}
+                </Text>
+              </View>
+              <View
+                style={[styles.divider, { backgroundColor: colors.border }]}
+              />
+
+              <View style={styles.recordRow}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>
+                  Value
+                </Text>
+                <Pressable
+                  style={[
+                    styles.copyValue,
+                    { backgroundColor: colors.background },
+                  ]}
+                  onPress={() => copyToClipboard(record.value)}
+                >
+                  <Text
+                    style={[styles.tokenText, { color: colors.text }]}
+                    numberOfLines={1}
+                    ellipsizeMode="middle"
+                  >
+                    {record.value}
+                  </Text>
+                  <Ionicons
+                    name="copy-outline"
+                    size={16}
+                    color={colors.primary}
+                  />
+                </Pressable>
+              </View>
             </View>
-          </View>
+          ))}
 
           <View
             style={[

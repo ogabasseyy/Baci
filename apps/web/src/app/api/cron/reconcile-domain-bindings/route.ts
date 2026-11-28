@@ -35,23 +35,35 @@ export async function GET(request: Request): Promise<NextResponse> {
     });
   }
 
-  let claimedBindings: Awaited<ReturnType<typeof writer.claimDueBindings>>;
-  try {
-    claimedBindings = await writer.claimDueBindings(BATCH_LIMIT, LEASE_SECONDS);
-  } catch (error) {
-    console.error('[reconcile-domain-bindings] Claim failed:', error);
-    return NextResponse.json(
-      { error: 'Failed to claim due domain bindings' },
-      { status: 500 }
-    );
-  }
-
+  const startedAt = Date.now();
+  const MAX_RUN_MS = 40_000;
+  let claimed = 0;
   let reconciled = 0;
   let released = 0;
   let withdrewRouting = 0;
   let failed = 0;
 
-  for (const binding of claimedBindings) {
+  // Claim one due binding at a time right before processing it so later rows
+  // never sit idle while their 30-second lease expires behind earlier slow calls.
+  while (claimed < BATCH_LIMIT && Date.now() - startedAt < MAX_RUN_MS) {
+    let nextBatch: Awaited<ReturnType<typeof writer.claimDueBindings>>;
+    try {
+      nextBatch = await writer.claimDueBindings(1, LEASE_SECONDS);
+    } catch (error) {
+      console.error('[reconcile-domain-bindings] Claim failed:', error);
+      if (claimed === 0) {
+        return NextResponse.json(
+          { error: 'Failed to claim due domain bindings' },
+          { status: 500 }
+        );
+      }
+      break;
+    }
+
+    const binding = nextBatch[0];
+    if (!binding) break;
+    claimed += 1;
+
     try {
       if (binding.lifecycle_state === 'provisioning') {
         await reconcileProvisioningBinding(binding, { cfConfig, writer });
@@ -94,7 +106,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   }
 
   return NextResponse.json({
-    claimed: claimedBindings.length,
+    claimed,
     reconciled,
     released,
     failed,

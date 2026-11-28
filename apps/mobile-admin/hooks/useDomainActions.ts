@@ -51,40 +51,15 @@ async function runSetPrimary(
 ): Promise<void> {
   setActionLoading(true);
   try {
-    // Find the current primary domain for rollback
-    const { data: currentPrimary } = await supabase
-      .from('domains')
-      .select('id')
-      .eq('merchant_id', merchantId)
-      .eq('is_primary', true)
-      .maybeSingle();
-
-    // Unset any existing primary domain scoped to this merchant
-    const { error: unsetError } = await supabase
-      .from('domains')
-      .update({ is_primary: false })
-      .eq('merchant_id', merchantId)
-      .eq('is_primary', true);
-
-    if (unsetError) throw unsetError;
-
-    // Set the new primary
-    const { error: setError } = await supabase
-      .from('domains')
-      .update({ is_primary: true })
-      .eq('merchant_id', merchantId)
-      .eq('id', domain.id);
-
-    if (setError) {
-      // Rollback: restore the original primary
-      if (currentPrimary?.id) {
-        await supabase
-          .from('domains')
-          .update({ is_primary: true })
-          .eq('id', currentPrimary.id);
+    const { error: setPrimaryError } = await supabase.rpc(
+      'set_merchant_primary_domain',
+      {
+        p_merchant_id: merchantId,
+        p_domain: domain.domain.trim().toLowerCase(),
       }
-      throw setError;
-    }
+    );
+
+    if (setPrimaryError) throw setPrimaryError;
 
     Alert.alert('Success', `${domain.domain} is now your primary domain.`);
     onRefresh();
@@ -118,7 +93,17 @@ async function runDelete(
     );
 
     if (response.ok) {
-      Alert.alert('Deleted', 'Domain has been removed.');
+      const payload = (await response.json().catch(() => null)) as {
+        released?: boolean;
+      } | null;
+      if (response.status === 202 || payload?.released === false) {
+        Alert.alert(
+          'Deletion In Progress',
+          'Provider cleanup is finishing in the background. This domain will disappear once removal completes.'
+        );
+      } else {
+        Alert.alert('Deleted', 'Domain has been removed.');
+      }
       onRefresh();
     } else {
       throw new Error(

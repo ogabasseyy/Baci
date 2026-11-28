@@ -1,5 +1,19 @@
 export function buildFramedBridgeDispatchersSnippet(): string {
   return `
+const FBD_MAP_SIZE =
+  typeof HOST_MAP_SIZE === 'function'
+    ? HOST_MAP_SIZE
+    : typeof Map !== 'undefined' && typeof Object.getOwnPropertyDescriptor(Map.prototype, 'size')?.get === 'function'
+      ? Function.prototype.call.bind(Object.getOwnPropertyDescriptor(Map.prototype, 'size').get)
+      : (m) => m.size;
+const FBD_SET_HAS =
+  typeof HOST_SET_HAS === 'function'
+    ? HOST_SET_HAS
+    : typeof Set !== 'undefined' && typeof Set.prototype?.has === 'function'
+      ? Function.prototype.call.bind(Set.prototype.has)
+      : (s, v) => s.has(v);
+const FBD_DATE_NOW = typeof Date !== 'undefined' && typeof Date.now === 'function' ? Date.now.bind(Date) : () => 0;
+
 function dispatchFramedCatalog(method, paramKey, trimmedVal, fallbackEpoch) {
   if (trimmedVal.length > 100) {
     return Promise.resolve({ status: 'error', code: 'INVALID_REQUEST', message: \`Catalog \${paramKey} exceeds maximum length\` });
@@ -52,14 +66,14 @@ function dispatchFramedNavigation(method, safePath, fallbackEpoch, navHooks) {
   if (!hostPort) {
     return Promise.resolve({ status: 'error', code: 'LAUNCH_EXPIRED', message: 'Framed host channel is not connected' });
   }
-  if (framedNavBacklog >= 16 || hostPending.size + framedNavBacklog >= 128) {
+  if (framedNavBacklog >= 16 || FBD_MAP_SIZE(hostPending) + framedNavBacklog >= 128) {
     return Promise.resolve({ status: 'error', code: 'QUOTA_EXCEEDED', message: 'Too many pending requests' });
   }
   framedNavBacklog++;
-  const deadline = Date.now() + 10000;
+  const deadline = FBD_DATE_NOW() + 10000;
   const next = framedNavigationChain
     .then(() => {
-      const rem = deadline - Date.now();
+      const rem = deadline - FBD_DATE_NOW();
       if (rem <= 0) {
         return { status: 'error', code: 'INVALID_REQUEST', message: 'Host bridge request timed out' };
       }
@@ -78,6 +92,8 @@ function dispatchFramedNavigation(method, safePath, fallbackEpoch, navHooks) {
 
 function dispatchFramedCartOrCheckout(method, args, fallbackEpoch) {
   const safeArgs = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+  const isCartMutation = FBD_SET_HAS(CART_MUTATION_METHODS, method);
+  const isCartMethod = method === 'cart.readPublic' || isCartMutation;
   return sendFramedBridgeRequest(method, safeArgs, fallbackEpoch).then((raw) => {
     if (raw && typeof raw === 'object') {
       if (raw.status === 'error' && typeof raw.code === 'string' && typeof raw.message === 'string') {
@@ -90,7 +106,7 @@ function dispatchFramedCartOrCheckout(method, args, fallbackEpoch) {
         return { status: 'ok', value: { presented: raw.value.presented } };
       }
       if (
-        method.startsWith('cart.') &&
+        isCartMethod &&
         raw.status === 'ok' &&
         raw.value &&
         typeof raw.value === 'object' &&
@@ -98,7 +114,7 @@ function dispatchFramedCartOrCheckout(method, args, fallbackEpoch) {
       ) {
         return { status: 'ok', value: raw.value };
       }
-      if (CART_MUTATION_METHODS.has(method)) {
+      if (isCartMutation) {
         if (raw.status === 'conflict' && Number.isSafeInteger(raw.currentVersion)) {
           return { status: 'conflict', currentVersion: raw.currentVersion };
         }

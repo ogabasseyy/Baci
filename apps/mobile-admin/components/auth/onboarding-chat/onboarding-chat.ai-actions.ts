@@ -36,7 +36,7 @@ export async function runAiNameSuggestion(
     });
     const names = (result.businessNames ?? [])
       .map((item) => item.trim())
-      .filter(Boolean)
+      .filter((item) => item.length >= 2)
       .slice(0, 6);
     if (names.length === 0) {
       return {

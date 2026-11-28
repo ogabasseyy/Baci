@@ -84,7 +84,7 @@ export function StorefrontMerchantProvider({
   const basePath =
     routingMode === 'domain'
       ? ''
-      : (shellSnapshot?.basePath ?? `/${resolvedSlug}`);
+      : (shellSnapshot?.basePath ?? (resolvedSlug ? `/${resolvedSlug}` : ''));
   const resolvedNavigationCategories =
     shellSnapshot?.navigationCategories ?? navigationCategories;
 

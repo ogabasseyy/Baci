@@ -10,6 +10,7 @@ import type { V2ThemeMode } from '@/components/storefront/ogabassey/providers/v2
 import { StorefrontPageSkeleton } from '@/components/ui/skeletons';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
+import { StorefrontMerchantProvider } from '@/hooks/merchant/storefront-merchant-provider';
 import { getStorefrontNavigationCategories } from '@/lib/cached-categories';
 import {
   type CachedMerchant,
@@ -524,19 +525,28 @@ export async function StorefrontContent({
         templateMerchant = null;
       }
 
+      const routingMode = pathPrefix === '' ? 'domain' : 'path';
+
       if (TemplateHome && templateMerchant) {
         return (
           <>
             {homepageSchema}
             <AnalyticsProvider />
-            <TemplateHome
-              storeSlug={merchant.slug}
-              merchant={templateMerchant}
-              products={merchantProducts}
-              categories={categories || []}
-              isPreview={false}
-              initialTheme={initialTheme}
-            />
+            <StorefrontMerchantProvider
+              initialMerchant={templateMerchant}
+              initialRoutingMode={routingMode}
+              navigationCategories={categories || []}
+              slug={merchant.slug}
+            >
+              <TemplateHome
+                storeSlug={merchant.slug}
+                merchant={templateMerchant}
+                products={merchantProducts}
+                categories={categories || []}
+                isPreview={false}
+                initialTheme={initialTheme}
+              />
+            </StorefrontMerchantProvider>
             {discoveryLinksSection}
           </>
         );
@@ -553,13 +563,20 @@ export async function StorefrontContent({
   return (
     <>
       {homepageSchema}
-      {
-        await renderDefaultStorefrontWrapper({
-          merchantProducts,
-          categories: categories || [],
-          initialTheme,
-        })
-      }
+      <StorefrontMerchantProvider
+        initialMerchant={toTemplateMerchantData(merchant)}
+        initialRoutingMode={pathPrefix === '' ? 'domain' : 'path'}
+        navigationCategories={categories || []}
+        slug={merchant.slug}
+      >
+        {
+          await renderDefaultStorefrontWrapper({
+            merchantProducts,
+            categories: categories || [],
+            initialTheme,
+          })
+        }
+      </StorefrontMerchantProvider>
       {discoveryLinksSection}
     </>
   );

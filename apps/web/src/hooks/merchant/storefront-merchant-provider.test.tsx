@@ -206,4 +206,18 @@ describe('StorefrontMerchantProvider', () => {
     expect(result.current.routingMode).toBe('path');
     expect(result.current.basePath).toBe('/ogabassey');
   });
+
+  it('uses an empty basePath instead of "/" when unbound slug is empty', () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <StorefrontMerchantProvider loading shellSnapshot={null} slug="">
+        {children}
+      </StorefrontMerchantProvider>
+    );
+
+    const { result } = renderHook(() => useMerchant(), { wrapper });
+
+    expect(result.current.loading).toBe(true);
+    expect(result.current.merchant).toBeNull();
+    expect(result.current.basePath).toBe('');
+  });
 });

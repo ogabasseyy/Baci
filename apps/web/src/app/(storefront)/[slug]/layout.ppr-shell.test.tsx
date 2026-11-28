@@ -8,6 +8,7 @@ import {
   createDeferred,
   getStorefrontShellSnapshot,
   getStorefrontShellSnapshotBase,
+  ogabasseyLayoutProvidersEnabled,
   resetStorefrontLayoutTestState,
   StorefrontLayout,
   themeProviderAppearances,
@@ -338,6 +339,49 @@ describe('storefront layout PPR shell', () => {
     expect(screen.getByRole('main')).toHaveTextContent(
       'Generic storefront body'
     );
+    expect(ogabasseyLayoutProvidersEnabled.at(-1)).toBe(false);
+
+    unmount();
+  });
+
+  it('enables OgabasseyLayoutProviders from resolved template_id for non-ogabassey identifiers', async () => {
+    const customTemplateMerchant = {
+      ...baseShellSnapshotWithoutCategories.merchant,
+      slug: 'acme-gadgets',
+      custom_domain: 'acme-gadgets.com',
+      template_id: 'ogabassey',
+    };
+    vi.mocked(getStorefrontShellSnapshotBase).mockResolvedValue({
+      ...baseShellSnapshotWithoutCategories,
+      merchant: customTemplateMerchant,
+      routingMode: 'domain',
+      basePath: '',
+    });
+    vi.mocked(getStorefrontShellSnapshot).mockResolvedValue({
+      ...baseShellSnapshot,
+      merchant: customTemplateMerchant,
+      routingMode: 'domain',
+      basePath: '',
+    });
+
+    let unmount: () => void = () => undefined;
+    const ui = StorefrontLayout({
+      params: Promise.resolve({ slug: 'acme-gadgets.com' }),
+      children: (
+        <section>
+          <h1>Acme Storefront</h1>
+        </section>
+      ),
+    });
+
+    await act(async () => {
+      ({ unmount } = render(ui));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(ogabasseyLayoutProvidersEnabled.at(-1)).toBe(true);
+    });
 
     unmount();
   });

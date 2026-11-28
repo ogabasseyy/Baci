@@ -181,6 +181,11 @@ export function StorefrontClientShell({
     bridgeState?.kind !== 'unpublished' &&
     !isExperienceOwned &&
     !showExperienceUnavailable;
+  const enableOgabasseyProviders = readyState
+    ? isOgabasseyTemplate
+    : bridgeState?.kind === 'unpublished'
+      ? false
+      : activeAppearance.variant === 'ogabassey';
 
   const shellContent = (
     <div
@@ -263,9 +268,7 @@ export function StorefrontClientShell({
                   : false
               }
             >
-              <OgabasseyLayoutProviders
-                enabled={activeAppearance.variant === 'ogabassey'}
-              >
+              <OgabasseyLayoutProviders enabled={enableOgabasseyProviders}>
                 <ChatwootWidget config={readyState?.chatwootConfig ?? null}>
                   {experienceRuntimeEnabled ? (
                     <ExperienceShell merchantSlug={merchantSlug ?? ''}>

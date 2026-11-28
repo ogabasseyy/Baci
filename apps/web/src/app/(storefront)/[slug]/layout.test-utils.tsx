@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { expect, vi } from 'vitest';
 
 export const providerSnapshots: unknown[] = [];
+export const ogabasseyLayoutProvidersEnabled: boolean[] = [];
 export const themeProviderAppearances: unknown[] = [];
 export const themeProviderDocumentScopes: unknown[] = [];
 export let themeProviderRenders = 0;
@@ -58,8 +59,16 @@ vi.mock('@/components/storefront/ogabassey/storefront-layout', () => ({
 vi.mock(
   '@/components/storefront/ogabassey/storefront-layout-providers',
   () => ({
-    OgabasseyLayoutProviders: ({ children }: { children: ReactNode }) =>
+    OgabasseyLayoutProviders: ({
       children,
+      enabled = true,
+    }: {
+      children: ReactNode;
+      enabled?: boolean;
+    }) => {
+      ogabasseyLayoutProvidersEnabled.push(enabled);
+      return children;
+    },
   })
 );
 
@@ -266,6 +275,7 @@ export function resetStorefrontLayoutTestState() {
   mockIsValidMerchantIdentifier.mockReturnValue(true);
   mockWebMcp.mockClear();
   mockOgabasseyStorefrontLayout.mockClear();
+  ogabasseyLayoutProvidersEnabled.length = 0;
   providerSnapshots.length = 0;
   themeProviderAppearances.length = 0;
   themeProviderDocumentScopes.length = 0;

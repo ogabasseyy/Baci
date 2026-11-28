@@ -46,22 +46,18 @@ export async function loadSantaProductTerms(
     currency: string;
   } & ({ productName: string } | { productId: string })
 ): Promise<SantaProductTerms | null> {
-  // Santa grants only from the products its prompt lists.
-  const listed =
-    'productName' in input
-      ? await getCachedSantaProductList(
-          input.merchantId,
-          input.priceNegotiationEnabled
-        )
-      : null;
-  if (
-    'productName' in input &&
-    !listed?.some((product) => product.name === input.productName)
-  ) {
-    return null;
+  // Santa grants only from the products its prompt lists. That list is cached,
+  // so it says nothing about today's price or limit: both are read live below.
+  if ('productName' in input) {
+    const listed = await getCachedSantaProductList(
+      input.merchantId,
+      input.priceNegotiationEnabled
+    );
+    if (!listed.some((product) => product.name === input.productName)) {
+      return null;
+    }
   }
 
-  // The catalog list is cached, so the live row decides the price.
   const supabase = createPublicClient({ clientInfo: 'baci-santa-chat-offer' });
   const query = supabase
     .from('products')
@@ -85,14 +81,12 @@ export async function loadSantaProductTerms(
   const livePrice = Number(product.price);
   if (!(livePrice > 0)) return null;
   // The discount limit is listed under the product's name today.
-  const entry = listed
-    ? listed.find((candidate) => candidate.name === product.name)
-    : await fetchSantaProductEntry(
-        input.merchantId,
-        input.priceNegotiationEnabled,
-        product.name,
-        livePrice
-      );
+  const entry = await fetchSantaProductEntry(
+    input.merchantId,
+    input.priceNegotiationEnabled,
+    product.name,
+    livePrice
+  );
   if (!entry) return null;
   // Never grant a price on an item the chat would refuse to add.
   const inStock = await isChatProductInStock({

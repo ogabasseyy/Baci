@@ -48,6 +48,10 @@ const grant = (price: number) =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.stock.mockResolvedValue(true);
+  mocks.entry.mockResolvedValue({
+    name: 'Demo Phone X',
+    max_discount_percentage: 10,
+  });
   mocks.catalog.mockResolvedValue([
     {
       name: 'Demo Phone X',
@@ -138,6 +142,24 @@ describe('verifySantaAnswer', () => {
       MERCHANT,
       true,
       'Demo Phone X Plus',
+      100000
+    );
+  });
+
+  it('refuses a discount the live catalog no longer allows', async () => {
+    // The cached prompt list still says 10%; today's margin allows 2%.
+    mocks.entry.mockResolvedValue({
+      name: 'Demo Phone X',
+      max_discount_percentage: 2,
+    });
+
+    const result = await verifySantaAnswer(input(grant(90000)));
+
+    expect(result).toMatchObject({ offers: [], dropped: true });
+    expect(mocks.entry).toHaveBeenCalledWith(
+      MERCHANT,
+      true,
+      'Demo Phone X',
       100000
     );
   });

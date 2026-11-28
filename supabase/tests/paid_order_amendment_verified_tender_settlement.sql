@@ -26,6 +26,7 @@ DECLARE
   payload jsonb;
   result jsonb;
   refund_amount bigint;
+  extra_transfer uuid;
   draft_cancel jsonb := '{"action":"open_verified_cancellation","reason":"Synthetic cancellation","idempotencyKey":"cancel-open-verified"}';
   confirm_cancel jsonb := '{"action":"cancel_with_verified_refunds","reason":"Synthetic cancellation","idempotencyKey":"cancel-confirm-verified"}';
 BEGIN
@@ -180,6 +181,59 @@ BEGIN
     PERFORM pg_temp.assert_verified_tender_cancellation(
       f,method,o,m,lender,capture_reference,paid_leg,paid_reference,amendment,receipt,bank_account);
   END LOOP;
+
+  -- An equal-price amendment has no allocated top-up to pin the receiving
+  -- account. An additional incoming transfer bound to the still-active order
+  -- must independently prevent rotation until its cancellation return is claimed.
+  f := pg_temp.verified_funding_fixture('credit_direct',false,0);
+  o := (f->>'order')::uuid;
+  m := (f->>'merchant')::uuid;
+  UPDATE private.paid_order_amendment_config SET verified_credit_direct_refunds_enabled = true,
+    scenarios = array_append(scenarios,'verified_funds:credit_direct:serialized_variant:downgrade')
+  WHERE merchant_id = m;
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+  quote := public.preview_paid_order_amendment(o,jsonb_build_object('lineId',f->>'line',
+    'replacement',jsonb_build_object('id',f->>'variant','kind','variant')));
+  payload := jsonb_build_object('previewId',quote->>'previewId','customerAgreed',true,
+    'reason','Synthetic equal-price replacement','idempotencyKey','equal-amendment-extra-transfer');
+  result := public.confirm_paid_order_amendment(o,payload);
+  amendment := (result->>'amendmentId')::uuid;
+  IF result->>'state' IS DISTINCT FROM 'settled'
+    OR EXISTS (SELECT 1 FROM private.paid_order_bank_evidence
+      WHERE merchant_id = m AND account_id = (SELECT bank_account_id
+        FROM private.paid_order_amendment_config WHERE merchant_id = m)
+        AND direction = 'incoming' AND order_id = o AND allocation = 'top_up') THEN
+    RAISE EXCEPTION 'Equal-price amendment unexpectedly allocated a bank top-up' USING ERRCODE = 'P4451';
+  END IF;
+  SELECT bank_account_id INTO STRICT bank_account
+  FROM private.paid_order_amendment_config WHERE merchant_id = m;
+  PERFORM set_config('request.jwt.claim.role','service_role',true);
+  extra_transfer := public.register_paid_order_bank_evidence(
+    bank_account,'EXTRA-UNCLAIMED-' || o,'incoming',500000,now(),
+    'Synthetic extra incoming transfer',NULL,o);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  result := public.run_paid_order_amendment_action(o,amendment,
+    '{"action":"open_verified_cancellation","reason":"Synthetic cancellation","idempotencyKey":"equal-amendment-cancel"}');
+  IF result->>'holdFulfillment' IS DISTINCT FROM 'true'
+    OR NOT EXISTS (SELECT 1 FROM private.paid_order_bank_evidence
+      WHERE id = extra_transfer AND bound_order_id = o AND allocation IS NULL)
+    OR EXISTS (SELECT 1 FROM private.paid_order_offline_disbursements
+      WHERE order_id = o AND evidence_id IS NULL) THEN
+    RAISE EXCEPTION 'Synthetic extra transfer did not reproduce the unclaimed amended-order state' USING ERRCODE = 'P4452';
+  END IF;
+  BEGIN
+    UPDATE private.paid_order_amendment_config
+    SET bank_account_id = gen_random_uuid(),bank_evidence_cutover = now()
+    WHERE merchant_id = m;
+    RAISE EXCEPTION 'Bank account rotated with an unclaimed transfer on an amended order' USING ERRCODE = 'P4453';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'bank_return_claim_open' THEN RAISE; END IF;
+  END;
+  IF (SELECT bank_account_id FROM private.paid_order_amendment_config WHERE merchant_id = m)
+    IS DISTINCT FROM bank_account THEN
+    RAISE EXCEPTION 'Rejected amended-order transfer rotation changed the configured account' USING ERRCODE = 'P4454';
+  END IF;
 
   -- A bound cash receipt for an order that has entered fulfillment cannot
   -- support a future amendment or return claim and must not pin the bank account.

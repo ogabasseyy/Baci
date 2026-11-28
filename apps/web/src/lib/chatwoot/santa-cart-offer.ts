@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { verifySantaOffer } from '@/ai/chat-santa-offers';
+import { loadSantaProductTerms } from '@/ai/chat-santa-offers';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import {
@@ -22,6 +22,10 @@ import {
 } from './merchant-inbox-client';
 import { PROVIDER_MESSAGE_PAGE_SIZE } from './merchant-inbox-provider-limits';
 import { isDecemberInLagos, isSantaModeActive } from './santa-mode';
+import {
+  offerWithinSantaTerms,
+  type SantaProductTerms,
+} from './santa-price-terms';
 
 const OFFER_LIFETIME_MS = 24 * 60 * 60 * 1000;
 /** Shorter than the widget's 12s add timeout, leaving room for the add. */
@@ -29,7 +33,6 @@ const LOOKUP_BUDGET_MS = 4_000;
 const OUTGOING = 1;
 /** 100 messages: far more than one shopper sends after a wish in a day. */
 const MAX_MESSAGE_PAGES = 5;
-const MAX_PRICES_TO_CHECK = 3;
 
 function parseMessages(rows: readonly unknown[]) {
   return rows.flatMap((raw) => {
@@ -130,6 +133,8 @@ async function lookup(input: {
   conversationId: number;
   productSlug: string;
   now: Date;
+  /** A moment in the December window the redeemable offers belong to. */
+  offeredAt: Date;
 }): Promise<SantaCartOfferLookup> {
   // Only a store with the assistant can have offered a Santa price.
   const binding = getChatAutoReplyBinding(input.merchantId);
@@ -140,7 +145,7 @@ async function lookup(input: {
     !isSantaModeActive({
       merchantId: input.merchantId,
       santaTenantMerchantId: tenant.merchantId,
-      now: input.now,
+      now: input.offeredAt,
     })
   ) {
     return null;
@@ -157,27 +162,44 @@ async function lookup(input: {
     input.conversationId,
     now
   );
+  // With part of the chat unread a better price could be missed.
+  if (!complete) return 'unchecked';
   const offers = readOffers(messages, input.productSlug, now);
-  for (const offer of offers.slice(0, MAX_PRICES_TO_CHECK)) {
-    // The message records what Santa said; today's price and ceiling decide.
-    const verified = await verifySantaOffer({
-      merchantId: input.merchantId,
-      priceNegotiationEnabled: tenant.priceNegotiationEnabled,
-      currency: tenant.currencyCode,
-      productName: offer.name,
-      grantedPrice: offer.grantedPrice,
-    });
+  // The message records what Santa said; today's price and limit decide.
+  const terms = new Map<string, SantaProductTerms | null>();
+  for (const offer of offers) {
+    // A number shown in another currency is not a price in this one.
+    if (offer.currency !== tenant.currencyCode) continue;
+    if (!terms.has(offer.name)) {
+      terms.set(
+        offer.name,
+        await loadSantaProductTerms({
+          merchantId: input.merchantId,
+          priceNegotiationEnabled: tenant.priceNegotiationEnabled,
+          currency: tenant.currencyCode,
+          productName: offer.name,
+        })
+      );
+    }
+    const today = terms.get(offer.name);
     if (
-      verified &&
-      verified.productId === offer.productId &&
-      verified.slug === input.productSlug
+      !today ||
+      today.productId !== offer.productId ||
+      today.slug !== input.productSlug
     ) {
-      // At or below Santa's price already: nothing is owed.
+      continue;
+    }
+    const verified = offerWithinSantaTerms(
+      today,
+      offer.grantedPrice,
+      tenant.currencyCode
+    );
+    // At or below Santa's price already: nothing is owed.
+    if (verified) {
       return verified.grantedPrice < verified.catalogPrice ? verified : null;
     }
   }
-  if (offers.length > 0) return 'no_longer_holds';
-  return complete ? null : 'unchecked';
+  return offers.length > 0 ? 'no_longer_holds' : null;
 }
 
 /**
@@ -193,15 +215,19 @@ export async function findSantaCartOffer(input: {
   now?: Date;
 }): Promise<SantaCartOfferLookup> {
   const now = input.now ?? new Date();
+  // An offer made late on 31 December keeps its full lifetime.
+  const offeredAt = isDecemberInLagos(now)
+    ? now
+    : new Date(now.getTime() - OFFER_LIFETIME_MS);
   if (
     process.env.EKAETTE_CHATWOOT_SANTA_ENABLED !== 'true' ||
-    !isDecemberInLagos(now)
+    !isDecemberInLagos(offeredAt)
   ) {
     return null;
   }
   try {
     return await withTimeout(
-      lookup({ ...input, now }),
+      lookup({ ...input, now, offeredAt }),
       LOOKUP_BUDGET_MS,
       'Santa cart offer lookup timed out'
     );

@@ -3,6 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CartPrincipal } from '@/lib/cart/principal';
 import { getCart, mutateCart } from '@/lib/cart/service';
+import { santaMinorUnits } from './santa-price-terms';
 
 const MAX_OPERATION_ID_LENGTH = 128;
 
@@ -10,7 +11,8 @@ export type SantaPriceOutcome =
   | 'applied'
   | 'already_priced'
   | 'not_applied'
-  | 'not_permitted';
+  | 'not_permitted'
+  | 'no_longer_holds';
 
 /**
  * Saves Santa's price on the item just added, with the same
@@ -23,13 +25,17 @@ export type SantaPriceOutcome =
 export async function applySantaPriceToCart(input: {
   client: SupabaseClient;
   principal: CartPrincipal;
-  offer: { productId: string; grantedPrice: number };
+  offer: { productId: string; grantedPrice: number; currency: string };
   addOperationId: string;
 }): Promise<SantaPriceOutcome> {
   const deps = { client: input.client, principal: input.principal };
   try {
     const current = await getCart(deps);
     if (!current.ok) return 'not_applied';
+    // A number shown in one currency is never charged in another.
+    if (current.cart.currency !== input.offer.currency) {
+      return 'no_longer_holds';
+    }
     const lines = current.cart.lines.filter(
       (candidate) => candidate.item.productId === input.offer.productId
     );
@@ -37,9 +43,8 @@ export async function applySantaPriceToCart(input: {
     if (lines.length !== 1 || !line || line.quantity !== 1) {
       return 'not_applied';
     }
-    // Up to whole minor units, so rounding never takes more than was granted
-    // and never pushes an exact 2% offer past the cart's limit.
-    const price = Math.ceil(input.offer.grantedPrice * 100 - 1e-6);
+    // The same rounding as the price the shopper was shown.
+    const price = santaMinorUnits(input.offer.grantedPrice);
     if (line.negotiationStatus === 'accepted' || price >= line.unitPriceMinor) {
       return 'already_priced';
     }

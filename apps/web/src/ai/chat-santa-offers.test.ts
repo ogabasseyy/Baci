@@ -96,6 +96,11 @@ describe('verifySantaAnswer', () => {
     });
   });
 
+  it('grants the same rounded price it will charge', async () => {
+    const result = await verifySantaAnswer(input(grant(97999.9902)));
+    expect(result.offers[0]?.grantedPrice).toBe(98000);
+  });
+
   it('grants no price on a sold-out product', async () => {
     mocks.stock.mockResolvedValue(false);
     const result = await verifySantaAnswer(input(grant(90000)));

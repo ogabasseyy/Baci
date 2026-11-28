@@ -39,7 +39,7 @@ export async function commitChatwootCartAdd(input: {
   variantId?: string;
   /** A verified Santa price owed to the added item, or why there is none. */
   santaOffer?:
-    | { productId: string; grantedPrice: number }
+    | { productId: string; grantedPrice: number; currency: string }
     | 'unchecked'
     | 'no_longer_holds'
     | null;
@@ -159,7 +159,7 @@ export async function commitChatwootCartAdd(input: {
       offer: input.santaOffer,
       addOperationId: input.operationId,
     });
-    if (outcome === 'not_applied' || outcome === 'not_permitted') {
+    if (outcome !== 'applied' && outcome !== 'already_priced') {
       input.onSantaPriceNotApplied?.(outcome);
     }
   }

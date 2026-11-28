@@ -5,13 +5,15 @@ const mocks = vi.hoisted(() => ({
   binding: vi.fn(),
   conversation: vi.fn(),
   get: vi.fn(),
-  verify: vi.fn(),
+  terms: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/agentic/agentic-chat-tenant', () => ({
   resolveAgenticChatTenant: mocks.tenant,
 }));
-vi.mock('@/ai/chat-santa-offers', () => ({ verifySantaOffer: mocks.verify }));
+vi.mock('@/ai/chat-santa-offers', () => ({
+  loadSantaProductTerms: mocks.terms,
+}));
 vi.mock('./chat-auto-reply-config', () => ({
   getChatAutoReplyBinding: mocks.binding,
 }));
@@ -21,50 +23,26 @@ vi.mock('./merchant-inbox-client', () => ({
 }));
 
 import { findSantaCartOffer } from './santa-cart-offer';
+import {
+  input,
+  MERCHANT,
+  NOW,
+  offer,
+  row,
+  tenant,
+  terms,
+} from './santa-cart-offer.test-support';
 
-const MERCHANT = '11111111-1111-4111-8111-111111111111';
-const NOW = new Date('2026-12-10T12:00:00Z');
-const offer = {
-  productId: 'p-1',
-  slug: 'demo-phone-x',
-  name: 'Demo Phone X',
-  catalogPrice: 100000,
-  grantedPrice: 98000,
-  currency: 'NGN',
-};
-const input = {
-  merchantId: MERCHANT,
-  conversationId: 7,
-  productSlug: 'demo-phone-x',
-  now: NOW,
-};
-
-function row(overrides: Record<string, unknown> = {}) {
-  return {
-    id: 10,
-    message_type: 1,
-    private: false,
-    created_at: NOW.getTime() / 1000 - 60,
-    content: 'Ho ho ho',
-    content_attributes: { baci_santa_offers: [offer] },
-    sender: { type: 'agent_bot' },
-    ...overrides,
-  };
-}
 const rows = (...payload: unknown[]) =>
   mocks.get.mockResolvedValue({ ok: true, body: { payload } });
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv('EKAETTE_CHATWOOT_SANTA_ENABLED', 'true');
-  mocks.tenant.mockResolvedValue({
-    merchantId: MERCHANT,
-    priceNegotiationEnabled: true,
-    currencyCode: 'NGN',
-  });
+  mocks.tenant.mockResolvedValue(tenant);
   mocks.binding.mockReturnValue({ inboxId: 1 });
   mocks.conversation.mockResolvedValue({ ok: true });
-  mocks.verify.mockResolvedValue(offer);
+  mocks.terms.mockResolvedValue(terms);
   rows(row());
 });
 afterEach(() => {
@@ -78,12 +56,11 @@ describe('findSantaCartOffer', () => {
       { inboxId: 1 },
       '/conversations/7/messages'
     );
-    expect(mocks.verify).toHaveBeenCalledWith({
+    expect(mocks.terms).toHaveBeenCalledWith({
       merchantId: MERCHANT,
       priceNegotiationEnabled: true,
       currency: 'NGN',
       productName: 'Demo Phone X',
-      grantedPrice: 98000,
     });
   });
 
@@ -112,7 +89,7 @@ describe('findSantaCartOffer', () => {
     ],
     [
       'the price cannot be re-checked',
-      () => mocks.verify.mockRejectedValue(new Error('catalog down')),
+      () => mocks.terms.mockRejectedValue(new Error('catalog down')),
     ],
   ])('reports unchecked when %s', async (_name, arrange) => {
     arrange();
@@ -175,7 +152,7 @@ describe('findSantaCartOffer', () => {
   ])('ignores %s', async (_name, overrides) => {
     rows(row(overrides));
     expect(await findSantaCartOffer(input)).toBeNull();
-    expect(mocks.verify).not.toHaveBeenCalled();
+    expect(mocks.terms).not.toHaveBeenCalled();
   });
 
   it('pages back to an offer pushed off the newest page', async () => {
@@ -206,53 +183,18 @@ describe('findSantaCartOffer', () => {
     expect(mocks.get).toHaveBeenCalledTimes(5);
   });
 
-  it('falls back to the next price when the best one no longer holds', async () => {
-    rows(
-      row({ id: 11 }),
-      row({
-        id: 12,
-        content_attributes: {
-          baci_santa_offers: [{ ...offer, grantedPrice: 99000 }],
-        },
-      })
-    );
-    mocks.verify
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ ...offer, grantedPrice: 99000 });
+  it('honours a late December offer into 1 January', async () => {
+    const now = new Date('2027-01-01T00:30:00Z');
+    rows(row({ created_at: Date.parse('2026-12-31T21:00:00Z') / 1000 }));
 
-    expect(await findSantaCartOffer(input)).toMatchObject({
-      grantedPrice: 99000,
-    });
+    expect(await findSantaCartOffer({ ...input, now })).toEqual(offer);
   });
 
-  it('charges the best price shown, even when a later offer is worse', async () => {
-    rows(
-      row({
-        id: 11,
-        created_at: NOW.getTime() / 1000 - 10,
-        content_attributes: {
-          baci_santa_offers: [{ ...offer, grantedPrice: 99000 }],
-        },
-      }),
-      row({ id: 9, created_at: NOW.getTime() / 1000 - 500 })
-    );
-    expect(await findSantaCartOffer(input)).toMatchObject({
-      grantedPrice: 98000,
-    });
-    expect(mocks.verify.mock.calls[0][0].grantedPrice).toBe(98000);
-  });
+  it('reads nothing once every December offer has expired', async () => {
+    const now = new Date('2027-01-02T00:30:00Z');
 
-  it.each([
-    ['today’s check refuses it', null],
-    ['the name now belongs to another product', { ...offer, productId: 'p-2' }],
-  ])('reports an offer that no longer holds when %s', async (_name, verified) => {
-    mocks.verify.mockResolvedValue(verified);
-    expect(await findSantaCartOffer(input)).toBe('no_longer_holds');
-  });
-
-  it('owes nothing when the price already fell to the offer', async () => {
-    mocks.verify.mockResolvedValue({ ...offer, catalogPrice: 98000 });
-    expect(await findSantaCartOffer(input)).toBeNull();
+    expect(await findSantaCartOffer({ ...input, now })).toBeNull();
+    expect(mocks.get).not.toHaveBeenCalled();
   });
 
   it('never blocks the add when the lookup throws', async () => {

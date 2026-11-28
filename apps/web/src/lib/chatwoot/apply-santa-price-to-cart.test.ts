@@ -32,11 +32,14 @@ const saved = (price: number, status = 'accepted') => ({
 const apply = (operationId = 'add-request-01') =>
   applySantaPriceToCart({
     ...(deps as { client: never; principal: never }),
-    offer: { productId: 'p-1', grantedPrice: 98000 },
+    offer: { productId: 'p-1', grantedPrice: 98000, currency: 'NGN' },
     addOperationId: operationId,
   });
 const cartWith = (...lines: object[]) =>
-  mocks.getCart.mockResolvedValue({ ok: true, cart: { version: 13, lines } });
+  mocks.getCart.mockResolvedValue({
+    ok: true,
+    cart: { currency: 'NGN', version: 13, lines },
+  });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -71,7 +74,7 @@ describe('applySantaPriceToCart', () => {
     expect(
       await applySantaPriceToCart({
         ...(deps as { client: never; principal: never }),
-        offer: { productId: 'p-1', grantedPrice: 97.9902 },
+        offer: { productId: 'p-1', grantedPrice: 97.9902, currency: 'NGN' },
         addOperationId: 'add-request-01',
       })
     ).toBe('applied');
@@ -84,11 +87,21 @@ describe('applySantaPriceToCart', () => {
     const outcome = await applySantaPriceToCart({
       client: {} as never,
       principal: { allowedOperations: ['add'] } as never,
-      offer: { productId: 'p-1', grantedPrice: 98000 },
+      offer: { productId: 'p-1', grantedPrice: 98000, currency: 'NGN' },
       addOperationId: 'add-request-01',
     });
 
     expect(outcome).toBe('not_permitted');
+    expect(mocks.mutateCart).not.toHaveBeenCalled();
+  });
+
+  it('prices nothing when the cart is in another currency', async () => {
+    mocks.getCart.mockResolvedValue({
+      ok: true,
+      cart: { currency: 'USD', version: 13, lines: [line] },
+    });
+
+    expect(await apply()).toBe('no_longer_holds');
     expect(mocks.mutateCart).not.toHaveBeenCalled();
   });
 

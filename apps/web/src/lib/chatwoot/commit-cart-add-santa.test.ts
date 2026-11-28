@@ -37,7 +37,11 @@ vi.mock('@/lib/chatwoot/commerce-context', () => ({
 import { commitChatwootCartAdd } from './commit-cart-add';
 import { cart, input, principal } from './commit-cart-add.test-support';
 
-const santaOffer = { productId: 'p-1', grantedPrice: 98000 };
+const santaOffer = {
+  productId: 'p-1',
+  grantedPrice: 98000,
+  currency: 'NGN',
+};
 const onSantaPriceNotApplied = vi.fn();
 const add = async (
   offer: typeof santaOffer | 'unchecked' | 'no_longer_holds' | null = santaOffer
@@ -84,6 +88,7 @@ describe('commitChatwootCartAdd with a Santa price', () => {
   it.each([
     'not_applied',
     'not_permitted',
+    'no_longer_holds',
   ])('reports a price it could not apply: %s', async (outcome) => {
     mocks.apply.mockResolvedValue(outcome);
 

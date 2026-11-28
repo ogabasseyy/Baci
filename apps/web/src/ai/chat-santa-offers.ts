@@ -1,5 +1,4 @@
 import {
-  isSantaGrantedPriceWithinCeiling,
   parseSantaActions,
   requiresProductSelection,
   stripSantaActions,
@@ -7,6 +6,10 @@ import {
 import { getCachedSantaProductList } from '@/ai/santa-data';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { isChatProductInStock } from '@/lib/chatwoot/is-chat-product-in-stock';
+import {
+  offerWithinSantaTerms,
+  type SantaProductTerms,
+} from '@/lib/chatwoot/santa-price-terms';
 import { createPublicClient } from '@/lib/supabase/public';
 import {
   CHAT_SANTA_CARD_SLUG_PATTERN,
@@ -30,16 +33,15 @@ export type SantaVerifiedAnswer = {
 };
 
 /**
- * One granted price checked against the live catalog and the product's maximum
- * discount. Null means the store will not honour it.
+ * A product's live price and discount limit. Null means no Santa price can be
+ * honoured on it at all.
  */
-export async function verifySantaOffer(input: {
+export async function loadSantaProductTerms(input: {
   merchantId: string;
   priceNegotiationEnabled: boolean;
   currency: string;
   productName: string;
-  grantedPrice: number;
-}): Promise<ChatSantaOffer | null> {
+}): Promise<SantaProductTerms | null> {
   const catalog = await getCachedSantaProductList(
     input.merchantId,
     input.priceNegotiationEnabled
@@ -67,16 +69,7 @@ export async function verifySantaOffer(input: {
   // A price nobody can add from the chat is not granted.
   if (!CHAT_SANTA_CARD_SLUG_PATTERN.test(slug)) return null;
   const livePrice = Number(product.price);
-  if (!(livePrice > 0) || input.grantedPrice > livePrice) return null;
-  if (
-    !isSantaGrantedPriceWithinCeiling(
-      livePrice,
-      input.grantedPrice,
-      entry.max_discount_percentage
-    )
-  ) {
-    return null;
-  }
+  if (!(livePrice > 0)) return null;
   // Never grant a price on an item the chat would refuse to add.
   const inStock = await isChatProductInStock({
     merchantId: input.merchantId,
@@ -89,9 +82,22 @@ export async function verifySantaOffer(input: {
     slug,
     name: product.name,
     catalogPrice: livePrice,
-    grantedPrice: input.grantedPrice,
-    currency: input.currency,
+    maxDiscountPercentage: entry.max_discount_percentage,
   };
+}
+
+/** One granted price checked against today's terms. */
+async function verifySantaOffer(input: {
+  merchantId: string;
+  priceNegotiationEnabled: boolean;
+  currency: string;
+  productName: string;
+  grantedPrice: number;
+}): Promise<ChatSantaOffer | null> {
+  const terms = await loadSantaProductTerms(input);
+  return (
+    terms && offerWithinSantaTerms(terms, input.grantedPrice, input.currency)
+  );
 }
 
 const UNPARSED_ACTION_RE = /\bACTION\s*:\s*ADD_TO_CART\b/i;

@@ -1,3 +1,4 @@
+import type * as NextServer from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -11,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
 }));
 vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
+  ...(await importOriginal<typeof NextServer>()),
   after: mocks.after,
 }));
 vi.mock('@/lib/chatwoot/santa-price-notice', () => ({

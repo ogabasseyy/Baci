@@ -1,13 +1,22 @@
 import { OgabasseyImeiChecker } from '@/components/storefront/ogabassey/pages/imei-checker';
+import { UtilitySponsoredBreak } from '../UtilitySponsoredBreak';
 
 export function ImeiCheckPageContent({
+  merchantSlug,
   omitHero = true,
 }: {
+  merchantSlug?: string;
   omitHero?: boolean;
 }) {
   return (
     <>
       <OgabasseyImeiChecker omitHero={omitHero} omitShell />
+      <UtilitySponsoredBreak
+        className="pb-10"
+        merchantSlug={merchantSlug}
+        placementKey="BLOG_SIDEBAR"
+        slotInstance="imei-checker"
+      />
       <section className="pb-20">
         <div className="rounded-2xl border border-store-border bg-store-background-text/5 p-6 shadow-sm md:p-8">
           <h2 className="text-xl font-bold text-store-background-text">

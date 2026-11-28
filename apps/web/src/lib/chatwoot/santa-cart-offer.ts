@@ -43,7 +43,7 @@ function parseMessages(rows: readonly unknown[]) {
 
 /**
  * The chat's messages back to the start of the offer lifetime, newest page
- * first. `complete` is false when a page could not be read.
+ * first. `complete` is false when a page or a row on it could not be read.
  */
 async function readRecentMessages(
   binding: ChatAutoReplyBinding,
@@ -67,6 +67,11 @@ async function readRecentMessages(
     }
     const parsed = parseMessages(list.data.payload);
     messages.push(...parsed);
+    // A row that cannot be read could be the offer itself.
+    if (parsed.length !== list.data.payload.length) {
+      complete = false;
+      break;
+    }
     // A short page is the oldest one; past the lifetime nothing older counts.
     if (
       list.data.payload.length < PROVIDER_MESSAGE_PAGE_SIZE ||
@@ -170,18 +175,19 @@ async function lookup(input: {
   for (const offer of offers) {
     // A number shown in another currency is not a price in this one.
     if (offer.currency !== tenant.currencyCode) continue;
-    if (!terms.has(offer.name)) {
+    // By id, so renaming a product does not cancel its offer.
+    if (!terms.has(offer.productId)) {
       terms.set(
-        offer.name,
+        offer.productId,
         await loadSantaProductTerms({
           merchantId: input.merchantId,
           priceNegotiationEnabled: tenant.priceNegotiationEnabled,
           currency: tenant.currencyCode,
-          productName: offer.name,
+          productId: offer.productId,
         })
       );
     }
-    const today = terms.get(offer.name);
+    const today = terms.get(offer.productId);
     if (
       !today ||
       today.productId !== offer.productId ||

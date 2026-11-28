@@ -33,36 +33,46 @@ export type SantaVerifiedAnswer = {
 };
 
 /**
- * A product's live price and discount limit. Null means no Santa price can be
- * honoured on it at all.
+ * A product's live price and discount limit, found by the name Santa used or by
+ * the id an offer recorded. Null means no Santa price can be honoured on it.
  */
-export async function loadSantaProductTerms(input: {
-  merchantId: string;
-  priceNegotiationEnabled: boolean;
-  currency: string;
-  productName: string;
-}): Promise<SantaProductTerms | null> {
+export async function loadSantaProductTerms(
+  input: {
+    merchantId: string;
+    priceNegotiationEnabled: boolean;
+    currency: string;
+  } & ({ productName: string } | { productId: string })
+): Promise<SantaProductTerms | null> {
   const catalog = await getCachedSantaProductList(
     input.merchantId,
     input.priceNegotiationEnabled
   );
-  const entry = catalog.find((product) => product.name === input.productName);
-  if (!entry) return null;
+  if (
+    'productName' in input &&
+    !catalog.some((product) => product.name === input.productName)
+  ) {
+    return null;
+  }
 
   // The catalog list is cached, so the live row decides the price.
   const supabase = createPublicClient({ clientInfo: 'baci-santa-chat-offer' });
-  const { data: product, error } = await supabase
+  const query = supabase
     .from('products')
     .select(
       'id, name, slug, price, has_variants, has_condition_offers, variant_model, available_conditions'
     )
     .eq('merchant_id', input.merchantId)
-    .eq('name', entry.name)
-    .eq('status', 'active')
-    .maybeSingle();
+    .eq('status', 'active');
+  const { data: product, error } = await ('productId' in input
+    ? query.eq('id', input.productId)
+    : query.eq('name', input.productName)
+  ).maybeSingle();
   // A failed read throws: it is not the same as a refused price.
   if (error) throw new Error('Santa product lookup failed');
   if (!product) return null;
+  // The discount limit is listed under the product's name today.
+  const entry = catalog.find((listed) => listed.name === product.name);
+  if (!entry) return null;
   // A product requiring variant or condition selection cannot be expressed by a chat wish.
   if (requiresProductSelection(product)) return null;
   const slug = product.slug?.trim() ?? '';

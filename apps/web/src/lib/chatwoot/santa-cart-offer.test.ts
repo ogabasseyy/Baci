@@ -60,7 +60,7 @@ describe('findSantaCartOffer', () => {
       merchantId: MERCHANT,
       priceNegotiationEnabled: true,
       currency: 'NGN',
-      productName: 'Demo Phone X',
+      productId: 'p-1',
     });
   });
 
@@ -170,6 +170,16 @@ describe('findSantaCartOffer', () => {
       '/conversations/7/messages',
       { before: '100' }
     );
+  });
+
+  it.each([
+    ['one row on the page', [row(), { id: 'not-a-row' }]],
+    ['a whole full page', Array.from({ length: 20 }, () => ({ id: null }))],
+  ])('reports unchecked when it cannot read %s', async (_name, payload) => {
+    rows(...payload);
+
+    expect(await findSantaCartOffer(input)).toBe('unchecked');
+    expect(mocks.terms).not.toHaveBeenCalled();
   });
 
   it('stops paging after a bounded number of pages', async () => {

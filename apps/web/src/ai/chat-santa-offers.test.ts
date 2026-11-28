@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   catalog: vi.fn(),
   row: vi.fn(),
   stock: vi.fn(),
+  eq: vi.fn(),
 }));
 vi.mock('@/lib/chatwoot/is-chat-product-in-stock', () => ({
   isChatProductInStock: mocks.stock,
@@ -15,14 +16,22 @@ vi.mock('@/lib/supabase/public', () => ({
   createPublicClient: () => ({
     from: () => {
       const chain: Record<string, unknown> = {};
-      for (const m of ['select', 'eq']) chain[m] = () => chain;
+      chain.select = () => chain;
+      chain.eq = (...args: unknown[]) => {
+        mocks.eq(...args);
+        return chain;
+      };
       chain.maybeSingle = () => mocks.row();
       return chain;
     },
   }),
 }));
 
-import { SANTA_NO_DEAL_REPLY, verifySantaAnswer } from './chat-santa-offers';
+import {
+  loadSantaProductTerms,
+  SANTA_NO_DEAL_REPLY,
+  verifySantaAnswer,
+} from './chat-santa-offers';
 
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const input = (text: string) => ({
@@ -94,6 +103,32 @@ describe('verifySantaAnswer', () => {
       offers: [],
       dropped: true,
     });
+  });
+
+  it('finds a renamed product by the id an offer recorded', async () => {
+    mocks.catalog.mockResolvedValue([
+      { name: 'Demo Phone X Plus', max_discount_percentage: 2 },
+    ]);
+    mocks.row.mockResolvedValue({
+      data: {
+        id: 'p-1',
+        name: 'Demo Phone X Plus',
+        slug: 'demo-phone-x',
+        price: 100000,
+        has_variants: false,
+      },
+      error: null,
+    });
+
+    expect(
+      await loadSantaProductTerms({
+        merchantId: MERCHANT,
+        priceNegotiationEnabled: true,
+        currency: 'NGN',
+        productId: 'p-1',
+      })
+    ).toMatchObject({ productId: 'p-1', maxDiscountPercentage: 2 });
+    expect(mocks.eq).toHaveBeenCalledWith('id', 'p-1');
   });
 
   it('grants the same rounded price it will charge', async () => {

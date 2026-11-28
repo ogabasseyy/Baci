@@ -21,7 +21,8 @@ it('ships utility layout styles without scanning dashboard sources', async () =>
   ]) {
     expect(result.css).toContain(`.${parts.join('-')}`);
   }
-  expect(result.css).toContain('.min-h-\\[1100px\\]');
+  expect(result.css).toContain('.min-h-\\[200px\\]');
+  expect(result.css).toContain('.min-h-\\[900px\\]');
   expect(result.css).toContain('.bg-store-primary');
   expect(result.css).toContain('.min-h-\\[100px\\]');
   expect(result.css).toContain('.space-y-6');

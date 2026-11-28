@@ -3,7 +3,10 @@ import {
   requiresProductSelection,
   stripSantaActions,
 } from '@baci/shared/lib';
-import { getCachedSantaProductList } from '@/ai/santa-data';
+import {
+  fetchSantaProductEntry,
+  getCachedSantaProductList,
+} from '@/ai/santa-data';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { isChatProductInStock } from '@/lib/chatwoot/is-chat-product-in-stock';
 import {
@@ -43,13 +46,17 @@ export async function loadSantaProductTerms(
     currency: string;
   } & ({ productName: string } | { productId: string })
 ): Promise<SantaProductTerms | null> {
-  const catalog = await getCachedSantaProductList(
-    input.merchantId,
-    input.priceNegotiationEnabled
-  );
+  // Santa grants only from the products its prompt lists.
+  const listed =
+    'productName' in input
+      ? await getCachedSantaProductList(
+          input.merchantId,
+          input.priceNegotiationEnabled
+        )
+      : null;
   if (
     'productName' in input &&
-    !catalog.some((product) => product.name === input.productName)
+    !listed?.some((product) => product.name === input.productName)
   ) {
     return null;
   }
@@ -71,7 +78,13 @@ export async function loadSantaProductTerms(
   if (error) throw new Error('Santa product lookup failed');
   if (!product) return null;
   // The discount limit is listed under the product's name today.
-  const entry = catalog.find((listed) => listed.name === product.name);
+  const entry = listed
+    ? listed.find((candidate) => candidate.name === product.name)
+    : await fetchSantaProductEntry(
+        input.merchantId,
+        input.priceNegotiationEnabled,
+        product.name
+      );
   if (!entry) return null;
   // A product requiring variant or condition selection cannot be expressed by a chat wish.
   if (requiresProductSelection(product)) return null;

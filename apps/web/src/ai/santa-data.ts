@@ -100,6 +100,26 @@ const fetchSantaProductList = async (
   return selectSantaCatalogProducts(products);
 };
 
+/**
+ * One product's limits, whether or not the sampled prompt list holds it: an
+ * offer already made must not lapse because the catalog grew.
+ */
+export async function fetchSantaProductEntry(
+  merchantId: string,
+  priceNegotiationEnabled: boolean,
+  name: string
+): Promise<ProductRow | null> {
+  const supabase = createPublicClient({ clientInfo: 'baci-santa-catalog' });
+  const { data, error } = await supabase
+    .rpc('get_santa_catalog', { p_merchant_id: merchantId })
+    .eq('name', name);
+  if (error) {
+    throw new Error('Santa catalog is temporarily unavailable');
+  }
+  const product = (data as SantaCatalogProjection[] | null)?.[0];
+  return product ? toSantaProduct(product, priceNegotiationEnabled) : null;
+}
+
 export const getCachedSantaProductList = unstable_cache(
   fetchSantaProductList,
   ['santa-product-list'],

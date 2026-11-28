@@ -8,6 +8,7 @@ vi.mock('@/lib/supabase/public', () => ({
 }));
 
 import {
+  fetchSantaProductEntry,
   getCachedSantaProductList,
   getCachedSantaProducts,
   selectSantaCatalogProducts,
@@ -102,6 +103,26 @@ describe('Santa catalog data', () => {
     const catalog = await getCachedSantaProducts('merchant-1', true, 'NGN');
 
     expect(catalog).toContain('(catalog price: 100000 NGN,');
+  });
+
+  it('reads one product’s limits straight from the catalog function', async () => {
+    const eq = vi.fn(async () => ({
+      data: [
+        {
+          brand: 'Apple',
+          name: 'Demo Phone X',
+          price: 100000,
+          max_margin_discount_percentage: 1,
+        },
+      ],
+      error: null,
+    }));
+    mocks.createPublicClient.mockReturnValue({ rpc: () => ({ eq }) });
+
+    expect(
+      await fetchSantaProductEntry('m-1', true, 'Demo Phone X')
+    ).toMatchObject({ name: 'Demo Phone X', max_discount_percentage: 1 });
+    expect(eq).toHaveBeenCalledWith('name', 'Demo Phone X');
   });
 
   it('samples across the price range without absolute currency thresholds', () => {

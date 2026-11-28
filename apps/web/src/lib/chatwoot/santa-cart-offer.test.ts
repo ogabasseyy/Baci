@@ -6,6 +6,10 @@ const mocks = vi.hoisted(() => ({
   conversation: vi.fn(),
   get: vi.fn(),
   terms: vi.fn(),
+  productId: vi.fn(),
+}));
+vi.mock('./find-product-id-by-slug', () => ({
+  findProductIdBySlug: mocks.productId,
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/agentic/agentic-chat-tenant', () => ({
@@ -43,6 +47,7 @@ beforeEach(() => {
   mocks.binding.mockReturnValue({ inboxId: 1 });
   mocks.conversation.mockResolvedValue({ ok: true });
   mocks.terms.mockResolvedValue(terms);
+  mocks.productId.mockResolvedValue('p-1');
   rows(row());
 });
 afterEach(() => {
@@ -139,7 +144,7 @@ describe('findSantaCartOffer', () => {
       'an offer for another product',
       {
         content_attributes: {
-          baci_santa_offers: [{ ...offer, slug: 'other' }],
+          baci_santa_offers: [{ ...offer, productId: 'p-2' }],
         },
       },
     ],
@@ -153,6 +158,22 @@ describe('findSantaCartOffer', () => {
     rows(row(overrides));
     expect(await findSantaCartOffer(input)).toBeNull();
     expect(mocks.terms).not.toHaveBeenCalled();
+  });
+
+  it('follows the product when its slug changed after the offer', async () => {
+    rows(
+      row({
+        content_attributes: {
+          baci_santa_offers: [{ ...offer, slug: 'old-demo-phone' }],
+        },
+      })
+    );
+
+    expect(await findSantaCartOffer(input)).toEqual(offer);
+    expect(mocks.productId).toHaveBeenCalledWith({
+      merchantId: MERCHANT,
+      slug: 'demo-phone-x',
+    });
   });
 
   it('pages back to an offer pushed off the newest page', async () => {

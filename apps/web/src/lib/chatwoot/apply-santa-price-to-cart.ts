@@ -64,9 +64,11 @@ export async function applySantaPriceToCart(input: {
         MAX_OPERATION_ID_LENGTH
       ),
     });
+    // A lost reply is not a refusal: read what the cart actually holds.
+    const after = result.ok ? result : await getCart(deps);
     // The cart can store a price as only proposed; that one is not charged.
-    const saved = result.ok
-      ? result.cart.lines.find((candidate) => candidate.id === line.id)
+    const saved = after.ok
+      ? after.cart.lines.find((candidate) => candidate.id === line.id)
       : undefined;
     return saved?.negotiationStatus === 'accepted' &&
       saved.unitPriceMinor === price

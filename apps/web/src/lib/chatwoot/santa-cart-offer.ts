@@ -16,6 +16,7 @@ import {
   type ChatAutoReplyBinding,
   getChatAutoReplyBinding,
 } from './chat-auto-reply-config';
+import { findProductIdBySlug } from './find-product-id-by-slug';
 import {
   getMerchantInboxConversation,
   providerGet,
@@ -88,13 +89,12 @@ async function readRecentMessages(
 }
 
 /**
- * Every unexpired price the assistant offered for this product, best first.
- * The card's add carries only the product, so the shopper gets the best price
- * they were shown, never a worse one than the card they tapped.
+ * Every unexpired price the assistant offered, best first. The card's add
+ * carries only the product, so the shopper gets the best price they were shown,
+ * never a worse one than the card they tapped.
  */
 function readOffers(
   messages: ReturnType<typeof parseMessages>,
-  productSlug: string,
   now: number
 ): ChatSantaOffer[] {
   const offers = messages
@@ -115,12 +115,9 @@ function readOffers(
     })
     .flatMap((candidate) => {
       const offer = chatSantaOfferSchema.safeParse(candidate);
-      return offer.success && offer.data.slug === productSlug
-        ? [offer.data]
-        : [];
+      return offer.success ? [offer.data] : [];
     });
-  const byPrice = new Map(offers.map((offer) => [offer.grantedPrice, offer]));
-  return [...byPrice.values()].sort((a, b) => a.grantedPrice - b.grantedPrice);
+  return offers.sort((a, b) => a.grantedPrice - b.grantedPrice);
 }
 
 /**
@@ -169,7 +166,13 @@ async function lookup(input: {
   );
   // With part of the chat unread a better price could be missed.
   if (!complete) return 'unchecked';
-  const offers = readOffers(messages, input.productSlug, now);
+  const sent = readOffers(messages, now);
+  if (sent.length === 0) return null;
+  const productId = await findProductIdBySlug({
+    merchantId: input.merchantId,
+    slug: input.productSlug,
+  });
+  const offers = sent.filter((offer) => offer.productId === productId);
   // The message records what Santa said; today's price and limit decide.
   const terms = new Map<string, SantaProductTerms | null>();
   for (const offer of offers) {

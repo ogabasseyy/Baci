@@ -6,6 +6,10 @@ const mocks = vi.hoisted(() => ({
   conversation: vi.fn(),
   get: vi.fn(),
   terms: vi.fn(),
+  productId: vi.fn(),
+}));
+vi.mock('./find-product-id-by-slug', () => ({
+  findProductIdBySlug: mocks.productId,
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/agentic/agentic-chat-tenant', () => ({
@@ -43,6 +47,7 @@ beforeEach(() => {
   mocks.binding.mockReturnValue({ inboxId: 1 });
   mocks.conversation.mockResolvedValue({ ok: true });
   mocks.terms.mockResolvedValue(terms);
+  mocks.productId.mockResolvedValue('p-1');
   rows(row());
 });
 afterEach(() => {

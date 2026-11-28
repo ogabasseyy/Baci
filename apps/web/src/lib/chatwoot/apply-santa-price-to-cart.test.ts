@@ -105,6 +105,24 @@ describe('applySantaPriceToCart', () => {
     expect(mocks.mutateCart).not.toHaveBeenCalled();
   });
 
+  it('counts a price the cart saved although the reply was lost', async () => {
+    mocks.mutateCart.mockResolvedValue({
+      ok: false,
+      code: 'temporarily_unavailable',
+    });
+    mocks.getCart
+      .mockResolvedValueOnce({
+        ok: true,
+        cart: { currency: 'NGN', version: 13, lines: [line] },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        cart: { currency: 'NGN', version: 14, ...saved(9_800_000).cart },
+      });
+
+    expect(await apply()).toBe('applied');
+  });
+
   it('keeps the operation id within the cart’s limit', async () => {
     await apply('a'.repeat(128));
 

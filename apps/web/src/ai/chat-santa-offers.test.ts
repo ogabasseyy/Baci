@@ -5,12 +5,14 @@ const mocks = vi.hoisted(() => ({
   row: vi.fn(),
   stock: vi.fn(),
   eq: vi.fn(),
+  entry: vi.fn(),
 }));
 vi.mock('@/lib/chatwoot/is-chat-product-in-stock', () => ({
   isChatProductInStock: mocks.stock,
 }));
 vi.mock('@/ai/santa-data', () => ({
   getCachedSantaProductList: mocks.catalog,
+  fetchSantaProductEntry: mocks.entry,
 }));
 vi.mock('@/lib/supabase/public', () => ({
   createPublicClient: () => ({
@@ -106,9 +108,12 @@ describe('verifySantaAnswer', () => {
   });
 
   it('finds a renamed product by the id an offer recorded', async () => {
-    mocks.catalog.mockResolvedValue([
-      { name: 'Demo Phone X Plus', max_discount_percentage: 2 },
-    ]);
+    // No longer in the sampled prompt list, and renamed since the offer.
+    mocks.catalog.mockResolvedValue([]);
+    mocks.entry.mockResolvedValue({
+      name: 'Demo Phone X Plus',
+      max_discount_percentage: 2,
+    });
     mocks.row.mockResolvedValue({
       data: {
         id: 'p-1',
@@ -129,6 +134,11 @@ describe('verifySantaAnswer', () => {
       })
     ).toMatchObject({ productId: 'p-1', maxDiscountPercentage: 2 });
     expect(mocks.eq).toHaveBeenCalledWith('id', 'p-1');
+    expect(mocks.entry).toHaveBeenCalledWith(
+      MERCHANT,
+      true,
+      'Demo Phone X Plus'
+    );
   });
 
   it('grants the same rounded price it will charge', async () => {

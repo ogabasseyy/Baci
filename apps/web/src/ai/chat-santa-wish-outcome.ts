@@ -47,7 +47,7 @@ export function santaWishOutcome(
           (offer) =>
             `Santa's price for ${offer.name}: ${money(offer.grantedPrice, offer.currency)} (usual ${money(offer.catalogPrice, offer.currency)}).`
         ),
-        "Tap Options on the card below, then Add to cart. Santa's price lasts 24 hours and covers one item that isn't already in your cart (if it is, remove it first).",
+        "Tap Options on the card below, then Add to cart. Santa's price lasts 24 hours and covers one per cart, for an item that isn't already in your cart (if it is, remove it first).",
       ].join('\n')
     : '';
   const reply = footer

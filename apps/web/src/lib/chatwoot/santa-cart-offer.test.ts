@@ -1,0 +1,179 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  tenant: vi.fn(),
+  binding: vi.fn(),
+  conversation: vi.fn(),
+  get: vi.fn(),
+  verify: vi.fn(),
+}));
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/agentic/agentic-chat-tenant', () => ({
+  resolveAgenticChatTenant: mocks.tenant,
+}));
+vi.mock('@/ai/chat-santa-offers', () => ({ verifySantaOffer: mocks.verify }));
+vi.mock('./chat-auto-reply-config', () => ({
+  getChatAutoReplyBinding: mocks.binding,
+}));
+vi.mock('./merchant-inbox-client', () => ({
+  getMerchantInboxConversation: mocks.conversation,
+  providerGet: mocks.get,
+}));
+
+import { findSantaCartOffer } from './santa-cart-offer';
+
+const MERCHANT = '11111111-1111-4111-8111-111111111111';
+const NOW = new Date('2026-12-10T12:00:00Z');
+const offer = {
+  productId: 'p-1',
+  slug: 'demo-phone-x',
+  name: 'Demo Phone X',
+  catalogPrice: 100000,
+  grantedPrice: 98000,
+  currency: 'NGN',
+};
+const input = {
+  merchantId: MERCHANT,
+  conversationId: 7,
+  productSlug: 'demo-phone-x',
+  now: NOW,
+};
+
+function row(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 10,
+    message_type: 1,
+    private: false,
+    created_at: NOW.getTime() / 1000 - 60,
+    content: 'Ho ho ho',
+    content_attributes: { baci_santa_offers: [offer] },
+    sender: { type: 'agent_bot' },
+    ...overrides,
+  };
+}
+const rows = (...payload: unknown[]) =>
+  mocks.get.mockResolvedValue({ ok: true, body: { payload } });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv('EKAETTE_CHATWOOT_SANTA_ENABLED', 'true');
+  mocks.tenant.mockResolvedValue({
+    merchantId: MERCHANT,
+    priceNegotiationEnabled: true,
+    currencyCode: 'NGN',
+  });
+  mocks.binding.mockReturnValue({ inboxId: 1 });
+  mocks.conversation.mockResolvedValue({ ok: true });
+  mocks.verify.mockResolvedValue(offer);
+  rows(row());
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('findSantaCartOffer', () => {
+  it('returns the assistant’s offer after re-checking it against today’s price', async () => {
+    expect(await findSantaCartOffer(input)).toEqual(offer);
+    expect(mocks.get).toHaveBeenCalledWith(
+      { inboxId: 1 },
+      '/conversations/7/messages'
+    );
+    expect(mocks.verify).toHaveBeenCalledWith({
+      merchantId: MERCHANT,
+      priceNegotiationEnabled: true,
+      currency: 'NGN',
+      productName: 'Demo Phone X',
+      grantedPrice: 98000,
+    });
+  });
+
+  it('does nothing at all when Santa is switched off', async () => {
+    vi.stubEnv('EKAETTE_CHATWOOT_SANTA_ENABLED', 'false');
+    expect(await findSantaCartOffer(input)).toBeNull();
+    expect(mocks.tenant).not.toHaveBeenCalled();
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it('does nothing outside December', async () => {
+    expect(
+      await findSantaCartOffer({
+        ...input,
+        now: new Date('2026-11-30T12:00:00Z'),
+      })
+    ).toBeNull();
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it('ignores another store’s chat', async () => {
+    mocks.tenant.mockResolvedValue({ merchantId: 'other' });
+    expect(await findSantaCartOffer(input)).toBeNull();
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it('reads no messages from a conversation outside the store’s inbox', async () => {
+    mocks.conversation.mockResolvedValue({ ok: false, code: 'not_found' });
+    expect(await findSantaCartOffer(input)).toBeNull();
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a shopper’s own message', { message_type: 0 }],
+    ['a staff reply', { sender: { type: 'user' } }],
+    ['a private note', { private: true }],
+    ['an offer older than a day', { created_at: NOW.getTime() / 1000 - 90000 }],
+    [
+      'an offer for another product',
+      {
+        content_attributes: {
+          baci_santa_offers: [{ ...offer, slug: 'other' }],
+        },
+      },
+    ],
+    [
+      'a malformed offer',
+      {
+        content_attributes: { baci_santa_offers: [{ slug: 'demo-phone-x' }] },
+      },
+    ],
+  ])('ignores %s', async (_name, overrides) => {
+    rows(row(overrides));
+    expect(await findSantaCartOffer(input)).toBeNull();
+    expect(mocks.verify).not.toHaveBeenCalled();
+  });
+
+  it('uses the newest offer for the product', async () => {
+    rows(
+      row({
+        id: 11,
+        created_at: NOW.getTime() / 1000 - 10,
+        content_attributes: {
+          baci_santa_offers: [{ ...offer, grantedPrice: 99000 }],
+        },
+      }),
+      row({ id: 9, created_at: NOW.getTime() / 1000 - 500 })
+    );
+    mocks.verify.mockResolvedValue({ ...offer, grantedPrice: 99000 });
+    expect(await findSantaCartOffer(input)).toMatchObject({
+      grantedPrice: 99000,
+    });
+    expect(mocks.verify.mock.calls[0][0].grantedPrice).toBe(99000);
+  });
+
+  it.each([
+    ['today’s ceiling refuses it', null],
+    ['the name now belongs to another product', { ...offer, productId: 'p-2' }],
+    ['the price fell to the offer', { ...offer, catalogPrice: 98000 }],
+  ])('returns nothing when %s', async (_name, verified) => {
+    mocks.verify.mockResolvedValue(verified);
+    expect(await findSantaCartOffer(input)).toBeNull();
+  });
+
+  it('never blocks the add when the lookup fails', async () => {
+    const errors = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    mocks.get.mockRejectedValue(new Error('chat engine down'));
+    expect(await findSantaCartOffer(input)).toBeNull();
+    errors.mockRestore();
+  });
+});

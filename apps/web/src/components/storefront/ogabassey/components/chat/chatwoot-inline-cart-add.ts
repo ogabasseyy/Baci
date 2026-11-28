@@ -1,5 +1,9 @@
 import { postChatwootBridgeJson } from './chatwoot-bridge-request';
 import { runCartSessionCookieWrite } from '@/hooks/cart/cart-session-cookie-write';
+import {
+  type ChatSantaCartOffer,
+  chatSantaCartOfferSchema,
+} from '@/schemas/chat-santa-cart-offer';
 import type { chatwootCommerceMessageSchema } from '@/schemas/chatwoot-commerce-message';
 import type { chatwootCartReviewSnapshotSchema } from '@/schemas/chatwoot-cart-review-snapshot';
 import type { z } from 'zod';
@@ -18,6 +22,8 @@ export async function handleChatwootInlineCartAdd(input: {
   isCurrentCartContext: () => boolean;
   isCurrentContext: () => boolean;
   message: AddMessage;
+  /** The add came with a verified Santa price for the page to apply. */
+  onSantaOffer?: (offer: ChatSantaCartOffer) => void;
   onSessionTokenRenewed?: (sessionToken: string) => void;
   post: (value: unknown) => void;
   refreshSharedCart?: () => Promise<void>;
@@ -105,6 +111,10 @@ export async function handleChatwootInlineCartAdd(input: {
     } catch {
       // The server commit remains authoritative; leave the result unchanged.
     }
+  }
+  if (accepted && input.isCurrentCartContext()) {
+    const santa = chatSantaCartOfferSchema.safeParse(mutation?.santaOffer);
+    if (santa.success) input.onSantaOffer?.(santa.data);
   }
   if (!input.isCurrentAction()) return;
   input.post({

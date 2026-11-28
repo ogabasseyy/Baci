@@ -72,6 +72,26 @@ afterEach(() => {
 });
 
 describe('commitChatwootCartAdd', () => {
+  const santaOffer = { productId: 'p-1', grantedPrice: 98000 };
+  const addWithSanta = async () =>
+    (await commitChatwootCartAdd({ ...input, santaOffer })).json();
+
+  it('returns a Santa price with the cart version that holds the add', async () => {
+    expect(await addWithSanta()).toMatchObject({
+      accepted: true,
+      santaOffer: { ...santaOffer, cartVersion: 13 },
+    });
+  });
+
+  it('never returns a Santa price for a refused add', async () => {
+    mocks.rpc.mockResolvedValue({ data: { ok: false, code: 'invalid_item' } });
+
+    expect(await addWithSanta()).toEqual({
+      accepted: false,
+      code: 'not_addable',
+    });
+  });
+
   it('commits through the versioned RPC and renews the session', async () => {
     const { body, response } = await run();
 

@@ -27,7 +27,11 @@ export type SantaVerifiedAnswer = {
   dropped: boolean;
 };
 
-async function verifyOne(input: {
+/**
+ * One granted price checked against the live catalog and the product's maximum
+ * discount. Null means the store will not honour it.
+ */
+export async function verifySantaOffer(input: {
   merchantId: string;
   priceNegotiationEnabled: boolean;
   currency: string;
@@ -108,7 +112,7 @@ export async function verifySantaAnswer(input: {
   try {
     const verifyAll = Promise.all(
       actions.map((action) =>
-        verifyOne({
+        verifySantaOffer({
           merchantId: input.merchantId,
           priceNegotiationEnabled: input.priceNegotiationEnabled,
           currency: input.currency,

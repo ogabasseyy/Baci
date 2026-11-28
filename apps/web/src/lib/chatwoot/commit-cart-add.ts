@@ -35,6 +35,8 @@ export async function commitChatwootCartAdd(input: {
   productSlug: string;
   sessionToken: string;
   variantId?: string;
+  /** A verified Santa price for the added item, for the page to apply. */
+  santaOffer?: { productId: string; grantedPrice: number } | null;
 }) {
   const { cartContext } = input;
   let client: ReturnType<typeof createCartScopedClient>;
@@ -242,6 +244,15 @@ export async function commitChatwootCartAdd(input: {
       operationId: result.operationId,
       replayed: result.replayed,
       ...(sessionToken ? { sessionToken } : {}),
+      ...(input.santaOffer
+        ? {
+            santaOffer: {
+              productId: input.santaOffer.productId,
+              grantedPrice: input.santaOffer.grantedPrice,
+              cartVersion: result.cart.version,
+            },
+          }
+        : {}),
     },
     { headers: NO_STORE_HEADERS }
   );

@@ -3,6 +3,7 @@ import { postChatwootCanonicalCartView } from '@/components/storefront/ogabassey
 import { handleChatwootInlineProductLookup } from '@/components/storefront/ogabassey/components/chat/chatwoot-inline-product-lookup';
 import type { useCart } from '@/hooks/cart';
 import type { ChatwootCommerceMessage } from '@/schemas/chatwoot-commerce-message';
+import { applySantaCartPrice } from './apply-santa-cart-price';
 import { handleChatwootCheckoutAction } from './chatwoot-checkout-action';
 import type { ChatwootCheckoutMerchant } from './chatwoot-checkout-merchant';
 import { handleChatwootDeliveryOptionsAction } from './chatwoot-delivery-options-action';
@@ -124,6 +125,14 @@ export async function dispatchChatwootAuthorizedAction(
       input.getAuthorizedSessionToken() ?? input.actionSessionToken,
     lineTokens: input.lineTokens,
     message,
+    // Not awaited: the chat gets its add result while the cart catches up.
+    onSantaOffer: (offer) => {
+      void applySantaCartPrice({
+        offer,
+        getCartState: input.getCartState,
+        isCurrent: actionContext.isCurrentCartContext,
+      });
+    },
     postRaw: input.post,
     refreshSharedCart: input.getCartState().refreshSharedCart,
     requestId,

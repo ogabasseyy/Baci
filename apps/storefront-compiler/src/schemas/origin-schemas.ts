@@ -92,6 +92,24 @@ const EXPLICIT_PRODUCT_ID_PARAMS: ReadonlySet<string> = new Set(
   'productSlug|product|itemSlug|productId|sku|slug|handle'.split('|')
 );
 
+const SLUG_STYLE_PRODUCT_PARAMS: ReadonlySet<string> = new Set(
+  'productSlug|product|itemSlug|slug|handle'.split('|')
+);
+
+const PRODUCT_CAT_SLUG_PARAMS: ReadonlySet<string> = new Set(
+  'category|categorySlug|collection|collectionSlug'.split('|')
+);
+
+const PRODUCT_CAT_ID_PARAMS: ReadonlySet<string> = new Set([
+  'categoryId',
+  'collectionId',
+]);
+
+const PRODUCT_VARIANT_PARAMS: ReadonlySet<string> = new Set([
+  'variant',
+  'variantId',
+]);
+
 const RECOGNIZED_PRODUCT_QUALIFIER_PARAMS: ReadonlySet<string> = new Set(
   'category|categoryId|categorySlug|collection|collectionId|collectionSlug|brand|condition|variant|variantId|slug|handle|productSlug|product|itemSlug|productId|sku'.split(
     '|'
@@ -161,8 +179,33 @@ export function isValidProductRouteParams(
   const primaryIdx = explicitIdx >= 0 ? explicitIdx : fallbackIdx;
   const primary = paramList[primaryIdx];
   if (!primary || NON_PRODUCT_IDENTIFIER_PARAMS.has(primary)) return false;
-  return paramList.every(
-    (p, idx) => idx === primaryIdx || RECOGNIZED_PRODUCT_QUALIFIER_PARAMS.has(p)
+  let slugStyleCount = 0;
+  let catSlugCount = 0;
+  let catIdCount = 0;
+  let variantCount = 0;
+  for (let idx = 0; idx < paramList.length; idx++) {
+    const p = paramList[idx] ?? '';
+    if (idx !== primaryIdx && !RECOGNIZED_PRODUCT_QUALIFIER_PARAMS.has(p)) {
+      return false;
+    }
+    if (
+      SLUG_STYLE_PRODUCT_PARAMS.has(p) ||
+      (!RECOGNIZED_PRODUCT_QUALIFIER_PARAMS.has(p) && idx === primaryIdx)
+    ) {
+      slugStyleCount += 1;
+    } else if (PRODUCT_CAT_SLUG_PARAMS.has(p)) {
+      catSlugCount += 1;
+    } else if (PRODUCT_CAT_ID_PARAMS.has(p)) {
+      catIdCount += 1;
+    } else if (PRODUCT_VARIANT_PARAMS.has(p)) {
+      variantCount += 1;
+    }
+  }
+  return (
+    slugStyleCount <= 1 &&
+    catSlugCount <= 1 &&
+    catIdCount <= 1 &&
+    variantCount <= 1
   );
 }
 

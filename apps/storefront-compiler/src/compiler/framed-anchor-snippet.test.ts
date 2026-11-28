@@ -112,7 +112,24 @@ describe('framed-anchor-snippet', () => {
       preventDefault: () => {},
     });
 
-    expect(goCalls).toEqual(['/collections/phones?brand=Apple']);
+    // Shadow-DOM retargeted click (event.target is custom-element host, composedPath holds inner <a>)
+    const shadowHost = {
+      tagName: 'MY-CARD',
+      parentElement: rootEl,
+    };
+    const shadowAnchor = makeAnchor('/collections/laptops');
+    rootHandlers.get('click')?.({
+      type: 'click',
+      button: 0,
+      target: shadowHost,
+      composedPath: () => [shadowAnchor, {}, shadowHost, rootEl],
+      preventDefault: () => {},
+    });
+
+    expect(goCalls).toEqual([
+      '/collections/phones?brand=Apple',
+      '/collections/laptops',
+    ]);
     expect(openCalls).toEqual(['/products/iphone-16?variant=blue#specs']);
     expect(checkoutOpened).toBe(1);
     expect(scrolledIds).toEqual(['details']);

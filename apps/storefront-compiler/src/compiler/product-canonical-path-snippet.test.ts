@@ -83,14 +83,28 @@ describe('product-canonical-path-snippet', () => {
       })
     ).toBe('/smartphones/iphone-16');
 
-    // Valid upstream canonicalPath on narrow host PublicProduct (without categorySlug) is preserved
+    // Valid upstream canonicalPath when required qualifiers exist on the product is preserved
     expect(
       resolve({
         id: 'p1',
         slug: 'iphone-16',
+        categorySlug: 'smartphones',
         canonicalPath: '/smartphones/iphone-16',
       })
     ).toBe('/smartphones/iphone-16');
+
+    // Missing required qualifier (e.g. brand or categorySlug omitted) invalidates upstream canonicalPath
+    const resolveWithBrandFallback = buildResolver([
+      { path: '/brands/:brand/:slug', view: 'product' },
+      { path: '/products/:slug', view: 'product' },
+    ]);
+    expect(
+      resolveWithBrandFallback({
+        id: 'p1',
+        slug: 'iphone-16',
+        canonicalPath: '/brands/Apple/iphone-16',
+      })
+    ).toBe('/products/iphone-16');
   });
 
   it('omits or falls past identifiers requiring percent-encoding so generated canonical paths always satisfy framed bridge navigation', () => {

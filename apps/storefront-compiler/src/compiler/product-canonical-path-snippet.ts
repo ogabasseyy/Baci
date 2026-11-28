@@ -72,13 +72,13 @@ function isValidUpstreamProductCanonicalPath(p, candidate) {
     const val = entries[i][1];
     if (typeof val !== 'string' || !SAFE_NAV_SEGMENT.test(val)) return false;
     if (k === 'categoryId' || k === 'collectionId') {
-      if (typeof p.categoryId === 'string' && p.categoryId.length > 0 && val !== p.categoryId) return false;
+      if (typeof p.categoryId !== 'string' || p.categoryId.length === 0 || val.toLowerCase() !== p.categoryId.toLowerCase()) return false;
     } else if (k === 'category' || k === 'categorySlug' || k === 'collection' || k === 'collectionSlug') {
-      if (typeof p.categorySlug === 'string' && p.categorySlug.length > 0 && p.categorySlug !== 'catalog' && val !== p.categorySlug) return false;
+      if (typeof p.categorySlug !== 'string' || p.categorySlug.length === 0 || p.categorySlug === 'catalog' || val.toLowerCase() !== p.categorySlug.toLowerCase()) return false;
     } else if (k === 'brand') {
-      if (typeof p.brand === 'string' && p.brand.length > 0 && val.toLowerCase() !== p.brand.toLowerCase()) return false;
+      if (typeof p.brand !== 'string' || p.brand.length === 0 || val.toLowerCase() !== p.brand.toLowerCase()) return false;
     } else if (k === 'condition') {
-      if (typeof p.condition === 'string' && p.condition.length > 0 && val.toLowerCase() !== p.condition.toLowerCase()) return false;
+      if (typeof p.condition !== 'string' || p.condition.length === 0 || val.toLowerCase() !== p.condition.toLowerCase()) return false;
     } else if (k === 'filter' || k === 'page') {
       return false;
     } else if (k === 'productId') {
@@ -90,7 +90,7 @@ function isValidUpstreamProductCanonicalPath(p, candidate) {
       if (!topMatch && !varMatch) return false;
       matchedIdentity = true;
     } else if (k === 'variant' || k === 'variantId') {
-      if (Array.isArray(p.variants) && p.variants.length > 0 && !p.variants.some((v) => v && String(v.id || '') === val)) return false;
+      if (!Array.isArray(p.variants) || !p.variants.some((v) => v && String(v.id || '') === val)) return false;
     } else {
       if (typeof p.slug !== 'string' || p.slug.length === 0 || val !== p.slug) return false;
       matchedIdentity = true;

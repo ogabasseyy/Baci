@@ -183,14 +183,24 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
           Boolean(explicitSku) &&
           candidate.sku !== explicitSku &&
           !(Array.isArray(candidate.variants) && candidate.variants.some((v) => v && v.sku === explicitSku));
-        const slugMismatch = Boolean(productSlug) && String(candidate.slug) !== productSlug;
-        const catMismatch = Boolean(categoryVal) && (!candidate.categorySlug || candidate.categorySlug.toLowerCase() !== categoryVal.toLowerCase());
-        const catIdMismatch = Boolean(categoryIdVal) && (!candidate.categoryId || candidate.categoryId.toLowerCase() !== categoryIdVal.toLowerCase());
+        const slugAliasKeys = ['productSlug', 'product', 'itemSlug', 'slug', 'handle'];
+        const slugMismatch =
+          (Boolean(productSlug) && String(candidate.slug) !== productSlug) ||
+          slugAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && String(candidate.slug) !== matchedRoute.params[k]);
+        const catAliasKeys = ['category', 'categorySlug', 'collection', 'collectionSlug'];
+        const catMismatch =
+          (Boolean(categoryVal) && (!candidate.categorySlug || candidate.categorySlug.toLowerCase() !== categoryVal.toLowerCase())) ||
+          catAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && (!candidate.categorySlug || candidate.categorySlug.toLowerCase() !== String(matchedRoute.params[k]).toLowerCase()));
+        const catIdAliasKeys = ['categoryId', 'collectionId'];
+        const catIdMismatch =
+          (Boolean(categoryIdVal) && (!candidate.categoryId || candidate.categoryId.toLowerCase() !== categoryIdVal.toLowerCase())) ||
+          catIdAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && (!candidate.categoryId || candidate.categoryId.toLowerCase() !== String(matchedRoute.params[k]).toLowerCase()));
         const brandMismatch = Boolean(reqBrand) && (!candidate.brand || candidate.brand.toLowerCase() !== reqBrand.toLowerCase());
         const condMismatch = Boolean(reqCond) && (!candidate.condition || candidate.condition.toLowerCase() !== reqCond.toLowerCase());
+        const varAliasKeys = ['variantId', 'variant'];
         const variantMismatch =
-          Boolean(reqVariant) &&
-          (!Array.isArray(candidate.variants) || !candidate.variants.some((v) => v && String(v.id) === reqVariant));
+          (Boolean(reqVariant) && (!Array.isArray(candidate.variants) || !candidate.variants.some((v) => v && String(v.id) === reqVariant))) ||
+          varAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && (!Array.isArray(candidate.variants) || !candidate.variants.some((v) => v && String(v.id) === String(matchedRoute.params[k]))));
         if (idMismatch || skuMismatch || slugMismatch || catMismatch || catIdMismatch || brandMismatch || condMismatch || variantMismatch) {
           status = 404;
           view = 'not_found';

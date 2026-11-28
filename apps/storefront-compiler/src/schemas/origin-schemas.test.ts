@@ -117,6 +117,17 @@ describe('origin-schemas', () => {
     expect(isValidProductRouteParams(['unknownQualifier', 'productSlug'])).toBe(
       false
     );
+    expect(isValidProductRouteParams(['product', 'slug'])).toBe(false);
+    expect(isValidProductRouteParams(['handle', 'productSlug'])).toBe(false);
+    expect(
+      isValidProductRouteParams(['category', 'collection', 'productSlug'])
+    ).toBe(false);
+    expect(
+      isValidProductRouteParams(['categoryId', 'collectionId', 'productSlug'])
+    ).toBe(false);
+    expect(
+      isValidProductRouteParams(['productSlug', 'variant', 'variantId'])
+    ).toBe(false);
   });
 
   it('validates collection route parameter combinations via isValidCollectionRouteParams', () => {

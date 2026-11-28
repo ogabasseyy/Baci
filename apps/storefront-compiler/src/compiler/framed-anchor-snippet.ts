@@ -17,6 +17,39 @@ function readDomStringAttr(el, attrName, propName) {
   return typeof p === 'string' ? p : null;
 }
 
+function resolveFramedEventAnchor(event, boundRoot) {
+  const isAnchorElem = (n) => {
+    if (!n || typeof n !== 'object') return false;
+    const rawTag =
+      typeof readTrustedProp === 'function'
+        ? readTrustedProp(GET_ELEM_TAG_NAME, ELEM_PROTO, n, 'tagName')
+        : n.tagName;
+    const tag = typeof rawTag === 'string' ? rawTag.toUpperCase() : '';
+    return tag === 'A' || tag === 'AREA';
+  };
+  let path = null;
+  if (typeof CALL_COMPOSED_PATH === 'function' && CALL_COMPOSED_PATH) {
+    try { path = CALL_COMPOSED_PATH(event); } catch { if (EVENT_PROTO) return null; }
+  } else if (!EVENT_PROTO && typeof event?.composedPath === 'function') {
+    try { path = event.composedPath(); } catch {}
+  }
+  if (path && typeof path.length === 'number') {
+    let found = null;
+    for (let i = 0; i < path.length; i++) {
+      const item = path[i];
+      if (item === boundRoot) return found;
+      if (!found && isAnchorElem(item)) found = item;
+    }
+    return found;
+  }
+  let node = event.target;
+  while (node && node !== boundRoot) {
+    if (isAnchorElem(node)) return node;
+    node = node.parentElement || node.parentNode;
+  }
+  return null;
+}
+
 function attachFramedNavigationInterceptors(container, commerce, initialProps, getPathname) {
   const roots = [];
   if (container && typeof container.addEventListener === 'function') roots.push(container);
@@ -52,14 +85,8 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
       if (seenClicks.has(event)) return;
       seenClicks.add(event);
     }
-    let node = event.target;
-    while (node && node !== boundRoot) {
-      const tag = typeof node.tagName === 'string' ? node.tagName.toUpperCase() : '';
-      if (tag === 'A' || tag === 'AREA') break;
-      node = node.parentElement || node.parentNode;
-    }
-    const foundTag = node && typeof node.tagName === 'string' ? node.tagName.toUpperCase() : '';
-    if (foundTag !== 'A' && foundTag !== 'AREA') return;
+    const node = resolveFramedEventAnchor(event, boundRoot);
+    if (!node) return;
     const targetAttr = readDomStringAttr(node, 'target', 'target');
     const normalizedTarget = typeof targetAttr === 'string' ? targetAttr.trim().toLowerCase() : '';
     if (normalizedTarget.length > 0 && normalizedTarget !== '_self' && normalizedTarget !== '_blank') {

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "reviewed_at": "2026-11-28T12:12:00+00:00",
-  "source_revision": "ac03779949b52b9e0028e8a82add952e27535eaa",
-  "evidence_digest": "53a35fe86024454ab376f09d01fb58fcdd1f7583511eef51a59f5e79c92e4bc5",
-  "claims_digest": "ed5310f86c867bda68dd41698901075f8add2b984d750d3349445e8dcb7e9665",
+  "source_revision": "c1c8fcaa8828e84dd35a1689a33c528a27625cd7",
+  "evidence_digest": "6e2131fe5c521411ec5e94dea2b6c9675f1bc96523183c8cc79db9e8e6dedfb3",
+  "claims_digest": "61ac961cc35480673d51f11355b931f0d4b8e3721aa223d033990c91bde39c9e",
   "review_scope": "Source evidence only. Re-reviewed custom-domain BYOD onboarding, Cloudflare for SaaS multi-tenant lifecycle (restricted writer boundary, verification refresh, scheduled reconciler, inbound-only verifying_routing Edge Config sync, zone-grouped multi-tenant outbox purge, and multi-record connect-domain UI) alongside existing domain claims. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {

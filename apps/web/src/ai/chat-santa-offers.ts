@@ -1,13 +1,21 @@
 import {
-  isSantaGrantedPriceWithinCeiling,
   parseSantaActions,
   requiresProductSelection,
   stripSantaActions,
 } from '@baci/shared/lib';
-import { getCachedSantaProductList } from '@/ai/santa-data';
+import {
+  fetchSantaProductEntry,
+  getCachedSantaProductList,
+} from '@/ai/santa-data';
 import { withTimeout } from '@/app/api/chat/route-helpers';
+import { isChatProductInStock } from '@/lib/chatwoot/is-chat-product-in-stock';
+import {
+  offerWithinSantaTerms,
+  type SantaProductTerms,
+} from '@/lib/chatwoot/santa-price-terms';
 import { createPublicClient } from '@/lib/supabase/public';
 import {
+  CHAT_SANTA_CARD_SLUG_PATTERN,
   CHAT_SANTA_MAX_OFFERS,
   type ChatSantaOffer,
 } from '@/schemas/chat-santa-offer';
@@ -27,55 +35,87 @@ export type SantaVerifiedAnswer = {
   dropped: boolean;
 };
 
-async function verifyOne(input: {
+/**
+ * A product's live price and discount limit, found by the name Santa used or by
+ * the id an offer recorded. Null means no Santa price can be honoured on it.
+ */
+export async function loadSantaProductTerms(
+  input: {
+    merchantId: string;
+    priceNegotiationEnabled: boolean;
+    currency: string;
+  } & ({ productName: string } | { productId: string })
+): Promise<SantaProductTerms | null> {
+  // Santa grants only from the products its prompt lists. That list is cached,
+  // so it says nothing about today's price or limit: both are read live below.
+  if ('productName' in input) {
+    const listed = await getCachedSantaProductList(
+      input.merchantId,
+      input.priceNegotiationEnabled
+    );
+    if (!listed.some((product) => product.name === input.productName)) {
+      return null;
+    }
+  }
+
+  const supabase = createPublicClient({ clientInfo: 'baci-santa-chat-offer' });
+  const query = supabase
+    .from('products')
+    .select(
+      'id, name, slug, price, has_variants, has_condition_offers, variant_model, available_conditions'
+    )
+    .eq('merchant_id', input.merchantId)
+    .eq('status', 'active');
+  const { data: product, error } = await ('productId' in input
+    ? query.eq('id', input.productId)
+    : query.eq('name', input.productName)
+  ).maybeSingle();
+  // A failed read throws: it is not the same as a refused price.
+  if (error) throw new Error('Santa product lookup failed');
+  if (!product) return null;
+  // A product requiring variant or condition selection cannot be expressed by a chat wish.
+  if (requiresProductSelection(product)) return null;
+  const slug = product.slug?.trim() ?? '';
+  // A price nobody can add from the chat is not granted.
+  if (!CHAT_SANTA_CARD_SLUG_PATTERN.test(slug)) return null;
+  const livePrice = Number(product.price);
+  if (!(livePrice > 0)) return null;
+  // The discount limit is listed under the product's name today.
+  const entry = await fetchSantaProductEntry(
+    input.merchantId,
+    input.priceNegotiationEnabled,
+    product.name,
+    livePrice
+  );
+  if (!entry) return null;
+  // Never grant a price on an item the chat would refuse to add.
+  const inStock = await isChatProductInStock({
+    merchantId: input.merchantId,
+    slug,
+    currency: input.currency,
+  });
+  if (!inStock) return null;
+  return {
+    productId: product.id,
+    slug,
+    name: product.name,
+    catalogPrice: livePrice,
+    maxDiscountPercentage: entry.max_discount_percentage,
+  };
+}
+
+/** One granted price checked against today's terms. */
+async function verifySantaOffer(input: {
   merchantId: string;
   priceNegotiationEnabled: boolean;
   currency: string;
   productName: string;
   grantedPrice: number;
 }): Promise<ChatSantaOffer | null> {
-  const catalog = await getCachedSantaProductList(
-    input.merchantId,
-    input.priceNegotiationEnabled
+  const terms = await loadSantaProductTerms(input);
+  return (
+    terms && offerWithinSantaTerms(terms, input.grantedPrice, input.currency)
   );
-  const entry = catalog.find((product) => product.name === input.productName);
-  if (!entry) return null;
-
-  // The catalog list is cached, so the live row decides the price.
-  const supabase = createPublicClient({ clientInfo: 'baci-santa-chat-offer' });
-  const { data: product, error } = await supabase
-    .from('products')
-    .select(
-      'id, name, slug, price, has_variants, has_condition_offers, variant_model, available_conditions'
-    )
-    .eq('merchant_id', input.merchantId)
-    .eq('name', entry.name)
-    .eq('status', 'active')
-    .maybeSingle();
-  if (error || !product) return null;
-  // A product requiring variant or condition selection cannot be expressed by a chat wish.
-  if (requiresProductSelection(product)) return null;
-  const slug = product.slug?.trim() ?? '';
-  if (!slug) return null;
-  const livePrice = Number(product.price);
-  if (!(livePrice > 0) || input.grantedPrice > livePrice) return null;
-  if (
-    !isSantaGrantedPriceWithinCeiling(
-      livePrice,
-      input.grantedPrice,
-      entry.max_discount_percentage
-    )
-  ) {
-    return null;
-  }
-  return {
-    productId: product.id,
-    slug,
-    name: product.name,
-    catalogPrice: livePrice,
-    grantedPrice: input.grantedPrice,
-    currency: input.currency,
-  };
 }
 
 const UNPARSED_ACTION_RE = /\bACTION\s*:\s*ADD_TO_CART\b/i;
@@ -108,7 +148,7 @@ export async function verifySantaAnswer(input: {
   try {
     const verifyAll = Promise.all(
       actions.map((action) =>
-        verifyOne({
+        verifySantaOffer({
           merchantId: input.merchantId,
           priceNegotiationEnabled: input.priceNegotiationEnabled,
           currency: input.currency,

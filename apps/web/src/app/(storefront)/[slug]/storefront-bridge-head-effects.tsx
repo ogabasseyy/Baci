@@ -11,7 +11,6 @@ import { CookieConsent } from '@/components/storefront/cookie-consent';
 import { DeferredPageViewTracker } from '@/components/storefront/deferred-page-view-tracker';
 import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
 import { StorefrontChromeRuntime } from '@/components/storefront/ogabassey/storefront-chrome-runtime';
-import { OgabasseyHeaderCriticalStyle } from '@/components/storefront/ogabassey/storefront-header-critical-style';
 import {
   getOgabasseyBasePath,
   shouldEnableOgabasseyGoogleStoreWidget,
@@ -21,29 +20,12 @@ import { StorefrontSpeculationRules } from '@/components/storefront/ogabassey/st
 import { WebMcpStorefrontTools } from '@/components/storefront/webmcp-storefront-tools';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { StorefrontShellSnapshot } from '@/hooks/merchant/types';
-import { getStorefrontChatwootWidgetConfig } from '@/lib/chatwoot/storefront-widget-config';
-import { loadPublishedExperience } from '@/lib/experience/published-manifest';
-import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runtime';
 import { StorefrontNativeChromeSlot } from './storefront-native-chrome-slot';
-import type { StorefrontBridgeExperienceState } from './storefront-shell-bridge-context';
 
-export async function resolveBridgeExperienceState(
-  merchant: StorefrontShellSnapshot['merchant']
-): Promise<StorefrontBridgeExperienceState> {
-  if (!getExperienceStorefrontRuntime()) {
-    return { status: 'none' };
-  }
-
-  try {
-    const experience = await loadPublishedExperience(merchant);
-    return experience
-      ? { status: 'ready', routes: experience.routes }
-      : { status: 'none' };
-  } catch {
-    return { status: 'unavailable' };
-  }
-}
-
+/**
+ * Renders streamed analytics pixels, CDN preconnect hints, and deferred
+ * OgaBassey footer/overlay chrome for resolved tenants.
+ */
 export function StorefrontBridgeHeadEffects({
   shellSnapshot,
 }: {
@@ -118,39 +100,4 @@ export function StorefrontBridgeHeadEffects({
       ) : null}
     </>
   );
-}
-
-export function StorefrontOgabasseyHeaderBridge({
-  merchant,
-  routingMode,
-}: {
-  merchant: StorefrontShellSnapshot['merchant'];
-  routingMode: StorefrontShellSnapshot['routingMode'];
-}) {
-  if (merchant.template_id !== OGABASSEY_TEMPLATE_ID) {
-    return null;
-  }
-
-  const basePath = getOgabasseyBasePath(merchant.slug, routingMode);
-
-  return (
-    <>
-      <OgabasseyHeaderCriticalStyle />
-      <StorefrontChromeRuntime
-        basePath={basePath}
-        merchant={merchant}
-        section="header"
-      />
-    </>
-  );
-}
-
-export function resolveBridgeChatwootConfig(
-  merchant: StorefrontShellSnapshot['merchant']
-) {
-  const merchantSlug = merchant.slug || '';
-  const chatwootConfig = getStorefrontChatwootWidgetConfig(merchant.id);
-  return chatwootConfig && merchantSlug
-    ? { ...chatwootConfig, storeSlug: merchantSlug }
-    : null;
 }

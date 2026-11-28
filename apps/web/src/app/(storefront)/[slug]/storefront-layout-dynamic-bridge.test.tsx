@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,9 +8,6 @@ const mockResolveBridgeExperienceState = vi.fn();
 const mockStorefrontBridgeHeadEffects = vi.fn<(props: unknown) => ReactElement>(
   () => <div data-testid="bridge-head-effects" />
 );
-const mockStorefrontOgabasseyHeaderBridge = vi.fn<
-  (props: unknown) => ReactElement
->(() => <div data-testid="ogabassey-header-bridge" />);
 const mockStorefrontShellBridgeSync = vi.fn<(props: unknown) => ReactElement>(
   () => <div data-testid="bridge-sync" />
 );
@@ -23,15 +20,17 @@ vi.mock('./storefront-layout-tenant', () => ({
   resolveStorefrontLayoutTenant: (...args: unknown[]) =>
     mockResolveStorefrontLayoutTenant(...args),
 }));
-vi.mock('./storefront-shell-bridge-chrome', () => ({
+vi.mock('./resolve-bridge-chatwoot-config', () => ({
   resolveBridgeChatwootConfig: (...args: unknown[]) =>
     mockResolveBridgeChatwootConfig(...args),
+}));
+vi.mock('./resolve-bridge-experience-state', () => ({
   resolveBridgeExperienceState: (...args: unknown[]) =>
     mockResolveBridgeExperienceState(...args),
+}));
+vi.mock('./storefront-bridge-head-effects', () => ({
   StorefrontBridgeHeadEffects: (props: unknown) =>
     mockStorefrontBridgeHeadEffects(props),
-  StorefrontOgabasseyHeaderBridge: (props: unknown) =>
-    mockStorefrontOgabasseyHeaderBridge(props),
 }));
 vi.mock('./storefront-shell-bridge-sync', () => ({
   StorefrontShellBridgeSync: (props: unknown) =>
@@ -45,10 +44,7 @@ vi.mock('@/components/storefront/unpublished-storefront', () => ({
   loadUnpublishedStorefront: () => mockLoadUnpublishedStorefront(),
 }));
 
-import {
-  StorefrontHeaderSlot,
-  StorefrontLayoutDynamicBridge,
-} from './storefront-layout-bridge-slots';
+import { StorefrontLayoutDynamicBridge } from './storefront-layout-dynamic-bridge';
 
 const readyMerchant = {
   id: 'merchant-1',
@@ -60,73 +56,14 @@ const readyMerchant = {
   is_published: true,
 };
 
-describe('storefront-layout-bridge-slots', () => {
+describe('StorefrontLayoutDynamicBridge', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.unstubAllEnvs();
     mockLoadUnpublishedStorefront.mockResolvedValue(
       ({ businessName }: { businessName: string }) => (
         <div>{businessName} unpublished</div>
       )
     );
-  });
-
-  it('returns null from StorefrontHeaderSlot for invalid, missing, or unpublished non-dev tenants', async () => {
-    vi.stubEnv('NODE_ENV', 'production');
-    expect(
-      await StorefrontHeaderSlot({
-        resolveLayoutBase: async () => ({
-          valid: false,
-          slug: 'bad',
-          shellSnapshotBase: null,
-        }),
-      })
-    ).toBeNull();
-
-    expect(
-      await StorefrontHeaderSlot({
-        resolveLayoutBase: async () => ({
-          valid: true,
-          slug: 'missing',
-          shellSnapshotBase: null,
-        }),
-      })
-    ).toBeNull();
-
-    expect(
-      await StorefrontHeaderSlot({
-        resolveLayoutBase: async () => ({
-          valid: true,
-          slug: 'draft',
-          shellSnapshotBase: {
-            merchant: { ...readyMerchant, is_published: false },
-            routingMode: 'path',
-            basePath: '/draft',
-          },
-        }),
-      })
-    ).toBeNull();
-  });
-
-  it('renders StorefrontOgabasseyHeaderBridge when published', async () => {
-    const ui = await StorefrontHeaderSlot({
-      resolveLayoutBase: async () => ({
-        valid: true,
-        slug: 'gadget-hub',
-        shellSnapshotBase: {
-          merchant: readyMerchant,
-          routingMode: 'path',
-          basePath: '/gadget-hub',
-        },
-      }),
-    });
-
-    render(ui);
-    expect(screen.getByTestId('ogabassey-header-bridge')).toBeInTheDocument();
-    expect(mockStorefrontOgabasseyHeaderBridge).toHaveBeenCalledWith({
-      merchant: readyMerchant,
-      routingMode: 'path',
-    });
   });
 
   it('renders unpublished gate, sync, and fallback when tenant is unpublished', async () => {
@@ -161,7 +98,12 @@ describe('storefront-layout-bridge-slots', () => {
       basePath: '',
       navigationCategories: [],
     };
-    const chatwootConfig = { websiteToken: 'tok-1', storeSlug: 'gadget-hub' };
+    const chatwootConfig = {
+      platformOrigin: 'https://chat.usebaci.com',
+      storefrontOrigin: 'https://gadgethub.com',
+      websiteToken: 'tok-1',
+      storeSlug: 'gadget-hub',
+    };
     const experienceState = { status: 'ready' as const, routes: [] };
     mockResolveStorefrontLayoutTenant.mockResolvedValue({
       kind: 'ready',

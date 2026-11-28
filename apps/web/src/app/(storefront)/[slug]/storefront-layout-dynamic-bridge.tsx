@@ -1,43 +1,11 @@
 import { loadUnpublishedStorefront } from '@/components/storefront/unpublished-storefront';
-import {
-  resolveStorefrontLayoutTenant,
-  type StorefrontLayoutBaseResolution,
-} from './storefront-layout-tenant';
-import {
-  resolveBridgeChatwootConfig,
-  resolveBridgeExperienceState,
-  StorefrontBridgeHeadEffects,
-  StorefrontOgabasseyHeaderBridge,
-} from './storefront-shell-bridge-chrome';
+import { resolveBridgeChatwootConfig } from './resolve-bridge-chatwoot-config';
+import { resolveBridgeExperienceState } from './resolve-bridge-experience-state';
+import { StorefrontBridgeHeadEffects } from './storefront-bridge-head-effects';
+import type { StorefrontLayoutBaseResolution } from './storefront-layout-base-resolver';
+import { resolveStorefrontLayoutTenant } from './storefront-layout-tenant';
 import { StorefrontShellBridgeSync } from './storefront-shell-bridge-sync';
 import { StorefrontShellUnpublishedSync } from './storefront-shell-unpublished-sync';
-
-/**
- * Streams the request-scoped header bridge once the merchant base snapshot
- * resolves, without delaying the static PPR shell.
- */
-export async function StorefrontHeaderSlot({
-  resolveLayoutBase,
-}: {
-  resolveLayoutBase: () => Promise<StorefrontLayoutBaseResolution>;
-}) {
-  const { valid, shellSnapshotBase } = await resolveLayoutBase();
-  if (!valid || !shellSnapshotBase) {
-    return null;
-  }
-
-  const isDevelopment = process.env.NODE_ENV === 'development';
-  if (!shellSnapshotBase.merchant.is_published && !isDevelopment) {
-    return null;
-  }
-
-  return (
-    <StorefrontOgabasseyHeaderBridge
-      merchant={shellSnapshotBase.merchant}
-      routingMode={shellSnapshotBase.routingMode}
-    />
-  );
-}
 
 /**
  * Streams tenant bridge metadata, publication gate markers, and analytics

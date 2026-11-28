@@ -32,6 +32,7 @@ import {
 } from '@/components/storefront/ogabassey/variant-attributes';
 import { OGABASSEY_DOMAIN } from '@/config/ogabassey';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
+import type { MerchantData } from '@/hooks/merchant/types';
 import {
   type CachedProductLcpHint,
   getCachedProductLcpHint,
@@ -44,6 +45,7 @@ import { loadPublishedExperience } from '@/lib/experience/published-manifest';
 import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runtime';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
 import { isKorapayConfigured } from '@/lib/korapay';
+import { toTemplateMerchantData } from '@/lib/merchant-template-data';
 import { getKnownOgaBasseyMerchantId } from '@/lib/ogabassey-route-identity';
 import { isPaystackConfigured } from '@/lib/paystack';
 import type { Product } from '@/lib/products';
@@ -143,6 +145,7 @@ type TemplateProductRenderMode = 'full' | 'belowFold';
  */
 async function renderTemplateProductPage({
   currency,
+  merchant,
   product,
   serverPrimaryDetails,
   semanticSections,
@@ -150,6 +153,7 @@ async function renderTemplateProductPage({
   templateId,
 }: {
   currency: CurrencyConfig;
+  merchant?: MerchantData;
   product: Product;
   renderMode?: TemplateProductRenderMode;
   serverPrimaryDetails: ReactNode;
@@ -177,8 +181,11 @@ async function renderTemplateProductPage({
 
   return (
     <DefaultProductPageRenderer
+      merchant={merchant}
       product={product}
+      routingMode={isDomainIdentifier(storeSlug) ? 'domain' : 'path'}
       semanticSections={semanticSections}
+      storeSlug={storeSlug}
     />
   );
 }
@@ -605,6 +612,7 @@ async function CategoryProductPageContent({
     });
   const productPage = await renderTemplateProductPage({
     currency: currencyConfig,
+    merchant: toTemplateMerchantData(merchant),
     product: renderableProduct,
     renderMode,
     serverPrimaryDetails: (

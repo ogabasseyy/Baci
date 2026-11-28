@@ -68,10 +68,7 @@ vi.mock('@/components/storefront/storefront-appearance', () => ({
     mockResolveStorefrontAppearance(slug),
 }));
 
-import {
-  createStorefrontLayoutBaseResolver,
-  resolveStorefrontLayoutTenant,
-} from './storefront-layout-tenant';
+import { resolveStorefrontLayoutTenant } from './storefront-layout-tenant';
 
 const baseSnapshotMerchant = {
   id: 'merchant-1',
@@ -104,32 +101,6 @@ describe('storefront-layout-tenant', () => {
     mockResolveStorefrontAppearance.mockReturnValue({
       mode: 'light',
       variant: 'default',
-    });
-  });
-
-  it('memoizes createStorefrontLayoutBaseResolver across calls and flags invalid slugs', async () => {
-    mockGetStorefrontShellSnapshotBase.mockResolvedValue(baseResolution);
-    const resolveValid = createStorefrontLayoutBaseResolver(
-      Promise.resolve({ slug: 'gadget-hub' })
-    );
-
-    const [first, second] = await Promise.all([resolveValid(), resolveValid()]);
-    expect(first).toEqual({
-      valid: true,
-      slug: 'gadget-hub',
-      shellSnapshotBase: baseResolution,
-    });
-    expect(second).toBe(first);
-    expect(mockGetStorefrontShellSnapshotBase).toHaveBeenCalledTimes(1);
-
-    mockIsValidMerchantIdentifier.mockReturnValue(false);
-    const resolveInvalid = createStorefrontLayoutBaseResolver(
-      Promise.resolve({ slug: 'bad/slug' })
-    );
-    expect(await resolveInvalid()).toEqual({
-      valid: false,
-      slug: 'bad/slug',
-      shellSnapshotBase: null,
     });
   });
 

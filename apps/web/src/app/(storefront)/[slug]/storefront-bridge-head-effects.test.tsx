@@ -4,9 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockPrefetchDNS = vi.fn();
 const mockPreconnect = vi.fn();
-const mockGetStorefrontChatwootWidgetConfig = vi.fn();
-const mockGetExperienceStorefrontRuntime = vi.fn();
-const mockLoadPublishedExperience = vi.fn();
 const mockChromeRuntime = vi.fn(({ section }: { section: string }) => (
   <div data-testid={`chrome-${section}`} />
 ));
@@ -58,12 +55,6 @@ vi.mock('@/components/storefront/ogabassey/storefront-chrome-runtime', () => ({
   StorefrontChromeRuntime: (props: { section: string }) =>
     mockChromeRuntime(props),
 }));
-vi.mock(
-  '@/components/storefront/ogabassey/storefront-header-critical-style',
-  () => ({
-    OgabasseyHeaderCriticalStyle: () => <style data-testid="header-style" />,
-  })
-);
 vi.mock('@/components/storefront/ogabassey/storefront-layout-utils', () => ({
   getOgabasseyBasePath: (slug?: string, mode?: string) =>
     mode === 'domain' ? '' : `/${slug ?? ''}`,
@@ -83,29 +74,13 @@ vi.mock(
 vi.mock('@/components/storefront/webmcp-storefront-tools', () => ({
   WebMcpStorefrontTools: () => <div data-testid="webmcp-tools" />,
 }));
-vi.mock('@/lib/chatwoot/storefront-widget-config', () => ({
-  getStorefrontChatwootWidgetConfig: (...args: unknown[]) =>
-    mockGetStorefrontChatwootWidgetConfig(...args),
-}));
-vi.mock('@/lib/experience/storefront-runtime', () => ({
-  getExperienceStorefrontRuntime: () => mockGetExperienceStorefrontRuntime(),
-}));
-vi.mock('@/lib/experience/published-manifest', () => ({
-  loadPublishedExperience: (...args: unknown[]) =>
-    mockLoadPublishedExperience(...args),
-}));
 vi.mock('./storefront-native-chrome-slot', () => ({
   StorefrontNativeChromeSlot: ({ children }: { children: ReactNode }) => (
     <>{children}</>
   ),
 }));
 
-import {
-  resolveBridgeChatwootConfig,
-  resolveBridgeExperienceState,
-  StorefrontBridgeHeadEffects,
-  StorefrontOgabasseyHeaderBridge,
-} from './storefront-shell-bridge-chrome';
+import { StorefrontBridgeHeadEffects } from './storefront-bridge-head-effects';
 
 const ogabasseyMerchant = {
   id: 'merchant-1',
@@ -117,51 +92,12 @@ const ogabasseyMerchant = {
   is_published: true,
 };
 
-describe('storefront-shell-bridge-chrome', () => {
+describe('StorefrontBridgeHeadEffects', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('resolves experience state across disabled, ready, missing, and error states', async () => {
-    mockGetExperienceStorefrontRuntime.mockReturnValue(null);
-    expect(await resolveBridgeExperienceState(ogabasseyMerchant)).toEqual({
-      status: 'none',
-    });
-
-    mockGetExperienceStorefrontRuntime.mockReturnValue({});
-    mockLoadPublishedExperience.mockResolvedValue({
-      routes: [{ path: '/', view: 'home' }],
-    });
-    expect(await resolveBridgeExperienceState(ogabasseyMerchant)).toEqual({
-      status: 'ready',
-      routes: [{ path: '/', view: 'home' }],
-    });
-
-    mockLoadPublishedExperience.mockResolvedValue(null);
-    expect(await resolveBridgeExperienceState(ogabasseyMerchant)).toEqual({
-      status: 'none',
-    });
-
-    mockLoadPublishedExperience.mockRejectedValue(new Error('network'));
-    expect(await resolveBridgeExperienceState(ogabasseyMerchant)).toEqual({
-      status: 'unavailable',
-    });
-  });
-
-  it('resolves chatwoot config only when widget config and slug both exist', () => {
-    mockGetStorefrontChatwootWidgetConfig.mockReturnValue({
-      websiteToken: 'tok',
-    });
-    expect(resolveBridgeChatwootConfig(ogabasseyMerchant)).toEqual({
-      websiteToken: 'tok',
-      storeSlug: 'acme',
-    });
-
-    mockGetStorefrontChatwootWidgetConfig.mockReturnValue(null);
-    expect(resolveBridgeChatwootConfig(ogabasseyMerchant)).toBeNull();
-  });
-
-  it('renders analytics, CDN hints, and native OgaBassey footer chrome only for ogabassey templates', () => {
+  it('renders analytics pixels, CDN preconnects, and deferred OgaBassey footer/overlay chrome only for ogabassey templates', () => {
     const { rerender } = render(
       <StorefrontBridgeHeadEffects
         shellSnapshot={{
@@ -194,24 +130,5 @@ describe('storefront-shell-bridge-chrome', () => {
 
     expect(screen.queryByTestId('chrome-footer')).not.toBeInTheDocument();
     expect(screen.queryByTestId('chrome-overlay')).not.toBeInTheDocument();
-  });
-
-  it('renders StorefrontOgabasseyHeaderBridge only when template_id is ogabassey', () => {
-    const { container, rerender } = render(
-      <StorefrontOgabasseyHeaderBridge
-        merchant={{ ...ogabasseyMerchant, template_id: 'modern' }}
-        routingMode="path"
-      />
-    );
-    expect(container).toBeEmptyDOMElement();
-
-    rerender(
-      <StorefrontOgabasseyHeaderBridge
-        merchant={ogabasseyMerchant}
-        routingMode="domain"
-      />
-    );
-    expect(screen.getByTestId('header-style')).toBeInTheDocument();
-    expect(screen.getByTestId('chrome-header')).toBeInTheDocument();
   });
 });

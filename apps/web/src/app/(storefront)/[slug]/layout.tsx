@@ -15,14 +15,10 @@ import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runt
 import { isValidMerchantIdentifier } from '@/lib/validation';
 import { buildStorefrontMerchantMetadata } from './build-storefront-merchant-metadata';
 import { StorefrontClientShell } from './storefront-client-shell';
-import {
-  StorefrontHeaderSlot,
-  StorefrontLayoutDynamicBridge,
-} from './storefront-layout-bridge-slots';
-import {
-  createStorefrontLayoutBaseResolver,
-  resolveStorefrontLayoutTenant,
-} from './storefront-layout-tenant';
+import { StorefrontHeaderSlot } from './storefront-header-slot';
+import { createStorefrontLayoutBaseResolver } from './storefront-layout-base-resolver';
+import { StorefrontLayoutDynamicBridge } from './storefront-layout-dynamic-bridge';
+import { resolveStorefrontLayoutTenant } from './storefront-layout-tenant';
 import { StorefrontPprStaticShell } from './storefront-ppr-static-shell';
 import { StorefrontShellFrame } from './storefront-shell-frame';
 import { StorefrontThemeFrame } from './storefront-theme-frame';

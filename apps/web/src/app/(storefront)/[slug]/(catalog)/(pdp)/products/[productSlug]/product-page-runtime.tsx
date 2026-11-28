@@ -11,6 +11,7 @@ import {
 } from '@/lib/cached-data';
 import { generateStorefrontProductSchema } from '@/lib/generate-storefront-product-schema';
 import { isKorapayConfigured } from '@/lib/korapay';
+import { toTemplateMerchantData } from '@/lib/merchant-template-data';
 import { isPaystackConfigured } from '@/lib/paystack';
 import { getProductUrl } from '@/lib/product-url';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
@@ -37,6 +38,7 @@ import { resolveStorefrontProductCategoryName } from '@/lib/storefront-product-c
 import { buildProductPriceSeoCopy } from '@/lib/storefront-product-price-seo';
 import { isUnsupportedSpecValue } from '@/lib/storefront-specs/is-unsupported-spec-value';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import { isDomainIdentifier } from '@/lib/validation';
 import type { FAQItem } from '@/types/faq';
 import ProductDetailClient from './product-detail-client';
 import type { ProductPageRuntimeProps } from './product-page-types';
@@ -112,7 +114,12 @@ export async function ProductPageRuntime({
           <JsonLd data={productSchema} />
           <JsonLd data={breadcrumbSchema} />
           {faqSchema && <JsonLd data={faqSchema} />}
-          <ProductDetailClient product={product} faqs={productFaqs} />
+          <ProductDetailClient
+            product={product}
+            faqs={productFaqs}
+            initialMerchant={toTemplateMerchantData(merchant)}
+            initialRoutingMode={isDomainIdentifier(slug) ? 'domain' : 'path'}
+          />
           {/* Stream SEO enrichment and the repairs link below the visible PDP
               shell so late content never hides or shifts it. */}
           <Suspense fallback={null}>

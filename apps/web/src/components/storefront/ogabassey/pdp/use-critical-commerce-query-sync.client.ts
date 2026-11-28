@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import type { Product as CartProduct } from '@/lib/products';
+import type { CriticalCartProduct } from './critical-cart-product';
 import { buildCriticalInitialVariantIntent } from './critical-commerce-initial-intent';
 import { buildCriticalQuerySyncKey } from './critical-commerce-query-sync-key';
 import {
@@ -11,13 +11,13 @@ import {
 import type { OgabasseyPdpCriticalQuerySelectionSync } from './critical-commerce-state-context.client';
 import { resolveCriticalDefaultAndDisplaySelection } from './resolve-critical-default-and-display-selection';
 
-type CartProductVariants = NonNullable<CartProduct['variants']>;
+type CartProductVariants = NonNullable<CriticalCartProduct['variants']>;
 
 interface ResolveCriticalVariantSelectionStateOptions {
   renderableVariantAxes: string[];
   requiredVariantAxes: string[];
   selection: InitialCriticalVariantSelection | undefined;
-  selectionCartProduct: CartProduct;
+  selectionCartProduct: CriticalCartProduct;
   variantAxisOptions: Record<string, string[]>;
   variants: CartProductVariants;
 }
@@ -63,7 +63,7 @@ interface UseCriticalCommerceQuerySyncOptions {
   renderableVariantAxes: string[];
   requiredVariantAxes: string[];
   routeOfferMissing: boolean;
-  selectionCartProduct: CartProduct;
+  selectionCartProduct: CriticalCartProduct;
   variantAxisOptions: Record<string, string[]>;
   variants: CartProductVariants;
 }

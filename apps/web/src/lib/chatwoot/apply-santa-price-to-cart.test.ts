@@ -57,7 +57,7 @@ describe('applySantaPriceToCart', () => {
         negotiatedUnitPriceMinor: 9_800_000,
       },
       expectedVersion: 13,
-      operationId: 'santa-add-request-01',
+      operationId: 'santa-0-add-request-01',
     });
   });
 
@@ -135,6 +135,27 @@ describe('applySantaPriceToCart', () => {
       });
 
     expect(await apply()).toBe('applied');
+  });
+
+  it('retries on the fresh cart after another edit clashed', async () => {
+    mocks.mutateCart
+      .mockResolvedValueOnce({ ok: false, code: 'version_conflict' })
+      .mockResolvedValueOnce(saved(9_800_000));
+
+    expect(await apply()).toBe('applied');
+    expect(mocks.mutateCart.mock.calls[1][1].operationId).toBe(
+      'santa-1-add-request-01'
+    );
+  });
+
+  it('gives up after one retry', async () => {
+    mocks.mutateCart.mockResolvedValue({
+      ok: false,
+      code: 'version_conflict',
+    });
+
+    expect(await apply()).toBe('not_applied');
+    expect(mocks.mutateCart).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the operation id within the cart’s limit', async () => {

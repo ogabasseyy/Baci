@@ -77,15 +77,6 @@ export async function loadSantaProductTerms(
   // A failed read throws: it is not the same as a refused price.
   if (error) throw new Error('Santa product lookup failed');
   if (!product) return null;
-  // The discount limit is listed under the product's name today.
-  const entry = listed
-    ? listed.find((candidate) => candidate.name === product.name)
-    : await fetchSantaProductEntry(
-        input.merchantId,
-        input.priceNegotiationEnabled,
-        product.name
-      );
-  if (!entry) return null;
   // A product requiring variant or condition selection cannot be expressed by a chat wish.
   if (requiresProductSelection(product)) return null;
   const slug = product.slug?.trim() ?? '';
@@ -93,6 +84,16 @@ export async function loadSantaProductTerms(
   if (!CHAT_SANTA_CARD_SLUG_PATTERN.test(slug)) return null;
   const livePrice = Number(product.price);
   if (!(livePrice > 0)) return null;
+  // The discount limit is listed under the product's name today.
+  const entry = listed
+    ? listed.find((candidate) => candidate.name === product.name)
+    : await fetchSantaProductEntry(
+        input.merchantId,
+        input.priceNegotiationEnabled,
+        product.name,
+        livePrice
+      );
+  if (!entry) return null;
   // Never grant a price on an item the chat would refuse to add.
   const inStock = await isChatProductInStock({
     merchantId: input.merchantId,

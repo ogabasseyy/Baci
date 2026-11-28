@@ -1,5 +1,8 @@
 import { isSantaGrantedPriceWithinCeiling } from '@baci/shared/lib';
-import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
+import {
+  CHAT_SANTA_MAX_NAME_LENGTH,
+  type ChatSantaOffer,
+} from '@/schemas/chat-santa-offer';
 
 /** What a product's price and discount limit are right now. */
 export type SantaProductTerms = {
@@ -40,7 +43,8 @@ export function offerWithinSantaTerms(
   return {
     productId: terms.productId,
     slug: terms.slug,
-    name: terms.name,
+    // Shortened here, so what is shown and stored passes redemption's check.
+    name: terms.name.slice(0, CHAT_SANTA_MAX_NAME_LENGTH),
     catalogPrice: terms.catalogPrice,
     grantedPrice: price,
     currency,

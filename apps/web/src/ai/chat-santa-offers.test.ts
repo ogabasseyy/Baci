@@ -137,7 +137,8 @@ describe('verifySantaAnswer', () => {
     expect(mocks.entry).toHaveBeenCalledWith(
       MERCHANT,
       true,
-      'Demo Phone X Plus'
+      'Demo Phone X Plus',
+      100000
     );
   });
 

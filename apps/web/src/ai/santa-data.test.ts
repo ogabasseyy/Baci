@@ -120,9 +120,30 @@ describe('Santa catalog data', () => {
     mocks.createPublicClient.mockReturnValue({ rpc: () => ({ eq }) });
 
     expect(
-      await fetchSantaProductEntry('m-1', true, 'Demo Phone X')
+      await fetchSantaProductEntry('m-1', true, 'Demo Phone X', 100000)
     ).toMatchObject({ name: 'Demo Phone X', max_discount_percentage: 1 });
     expect(eq).toHaveBeenCalledWith('name', 'Demo Phone X');
+  });
+
+  it('takes the strictest limit among same-named products at that price', async () => {
+    const row = (price: number, margin: number) => ({
+      brand: 'Apple',
+      name: 'Demo Phone X',
+      price,
+      max_margin_discount_percentage: margin,
+    });
+    const eq = vi.fn(async () => ({
+      data: [row(250000, 0), row(100000, 2), row(100000, 1)],
+      error: null,
+    }));
+    mocks.createPublicClient.mockReturnValue({ rpc: () => ({ eq }) });
+
+    expect(
+      await fetchSantaProductEntry('m-1', true, 'Demo Phone X', 100000)
+    ).toMatchObject({ price: 100000, max_discount_percentage: 1 });
+    expect(
+      await fetchSantaProductEntry('m-1', true, 'Demo Phone X', 99000)
+    ).toBeNull();
   });
 
   it('samples across the price range without absolute currency thresholds', () => {

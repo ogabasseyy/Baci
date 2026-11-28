@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { chatSantaOfferSchema } from '@/schemas/chat-santa-offer';
 import { offerWithinSantaTerms, santaMinorUnits } from './santa-price-terms';
 
 const terms = {
@@ -30,6 +31,16 @@ describe('offerWithinSantaTerms', () => {
       grantedPrice: 98,
       currency: 'NGN',
     });
+  });
+
+  it('keeps a very long product name readable by redemption', () => {
+    const offer = offerWithinSantaTerms(
+      { ...terms, name: 'x'.repeat(500) },
+      99,
+      'NGN'
+    );
+
+    expect(chatSantaOfferSchema.safeParse(offer).success).toBe(true);
   });
 
   it.each([

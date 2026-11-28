@@ -6,6 +6,8 @@ import { getCart, mutateCart } from '@/lib/cart/service';
 import { santaMinorUnits } from './santa-price-terms';
 
 const MAX_OPERATION_ID_LENGTH = 128;
+/** One retry: another edit of the cart may land between the read and the save. */
+const PRICE_ATTEMPTS = 2;
 
 export type SantaPriceOutcome =
   | 'applied'
@@ -22,12 +24,27 @@ export type SantaPriceOutcome =
  * Only a single unit on one line is priced: a unit the shopper had saved
  * before is never repriced.
  */
-export async function applySantaPriceToCart(input: {
+export async function applySantaPriceToCart(
+  input: PriceInput
+): Promise<SantaPriceOutcome> {
+  for (let attempt = 0; attempt < PRICE_ATTEMPTS; attempt += 1) {
+    const outcome = await priceOnce(input, attempt);
+    if (outcome !== 'conflict') return outcome;
+  }
+  return 'not_applied';
+}
+
+type PriceInput = {
   client: SupabaseClient;
   principal: CartPrincipal;
   offer: { productId: string; grantedPrice: number; currency: string };
   addOperationId: string;
-}): Promise<SantaPriceOutcome> {
+};
+
+async function priceOnce(
+  input: PriceInput,
+  attempt: number
+): Promise<SantaPriceOutcome | 'conflict'> {
   const deps = { client: input.client, principal: input.principal };
   try {
     const current = await getCart(deps);
@@ -60,11 +77,13 @@ export async function applySantaPriceToCart(input: {
         negotiatedUnitPriceMinor: price,
       },
       expectedVersion: current.cart.version,
-      operationId: `santa-${input.addOperationId}`.slice(
+      // A retry is a new command against a newer cart, so it gets its own id.
+      operationId: `santa-${attempt}-${input.addOperationId}`.slice(
         0,
         MAX_OPERATION_ID_LENGTH
       ),
     });
+    if (!result.ok && result.code === 'version_conflict') return 'conflict';
     // A lost reply is not a refusal: read what the cart actually holds.
     const after = result.ok ? result : await getCart(deps);
     // The cart can store a price as only proposed; that one is not charged.

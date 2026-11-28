@@ -102,12 +102,15 @@ const fetchSantaProductList = async (
 
 /**
  * One product's limits, whether or not the sampled prompt list holds it: an
- * offer already made must not lapse because the catalog grew.
+ * offer already made must not lapse because the catalog grew. The catalog
+ * function carries no id and names may be shared, so only rows at the product's
+ * price count, and the strictest of those decides.
  */
 export async function fetchSantaProductEntry(
   merchantId: string,
   priceNegotiationEnabled: boolean,
-  name: string
+  name: string,
+  price: number
 ): Promise<ProductRow | null> {
   const supabase = createPublicClient({ clientInfo: 'baci-santa-catalog' });
   const { data, error } = await supabase
@@ -116,8 +119,11 @@ export async function fetchSantaProductEntry(
   if (error) {
     throw new Error('Santa catalog is temporarily unavailable');
   }
-  const product = (data as SantaCatalogProjection[] | null)?.[0];
-  return product ? toSantaProduct(product, priceNegotiationEnabled) : null;
+  const [strictest] = ((data as SantaCatalogProjection[] | null) ?? [])
+    .filter((row) => Number(row.price) === price)
+    .map((row) => toSantaProduct(row, priceNegotiationEnabled))
+    .sort((a, b) => a.max_discount_percentage - b.max_discount_percentage);
+  return strictest ?? null;
 }
 
 export const getCachedSantaProductList = unstable_cache(

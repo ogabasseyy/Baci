@@ -176,3 +176,91 @@ it('selects the newest open repayment claim by event time', () => {
     evidenceId: '9d165858-13b4-47d7-a4eb-38f97bb6c182',
   });
 });
+
+it('clears outgoing evidence when a refreshed workspace exposes another claim', () => {
+  const submit = vi.fn();
+  const firstClaim = workspaceSchema.parse({
+    canStart: false,
+    canEdit: true,
+    canRefund: true,
+    isVerifiedFunding: true,
+    customer: null,
+    summary: null,
+    events: [
+      {
+        id: 1,
+        type: 'offline_disbursement_claimed',
+        createdAt: '2026-11-23T12:00:00Z',
+        details: { claimId: 'claim-1' },
+      },
+    ],
+    refunds: [],
+    bankEvidence: [],
+  });
+  const { rerender } = render(
+    <OrderAmendmentBankRepayment
+      workspace={firstClaim}
+      currency="NGN"
+      cancelled={false}
+      submit={submit}
+    />
+  );
+  const evidenceId = '9d165858-13b4-47d7-a4eb-38f97bb6c182';
+  fireEvent.change(
+    screen.getByLabelText('Verified outgoing bank evidence ID'),
+    {
+      target: { value: evidenceId },
+    }
+  );
+  expect(
+    screen.getByRole('button', { name: 'Verify bank repayment' })
+  ).toBeEnabled();
+
+  const nextClaim = workspaceSchema.parse({
+    ...firstClaim,
+    events: [
+      ...firstClaim.events,
+      {
+        id: 2,
+        type: 'offline_disbursement_verified',
+        createdAt: '2026-11-23T13:00:00Z',
+        details: { claimId: 'claim-1' },
+      },
+      {
+        id: 3,
+        type: 'offline_disbursement_claimed',
+        createdAt: '2026-11-23T14:00:00Z',
+        details: { claimId: 'claim-2' },
+      },
+    ],
+  });
+  rerender(
+    <OrderAmendmentBankRepayment
+      workspace={nextClaim}
+      currency="NGN"
+      cancelled={false}
+      submit={submit}
+    />
+  );
+  expect(
+    screen.getByLabelText('Verified outgoing bank evidence ID')
+  ).toHaveValue('');
+  expect(
+    screen.getByRole('button', { name: 'Verify bank repayment' })
+  ).toBeDisabled();
+
+  fireEvent.change(
+    screen.getByLabelText('Verified outgoing bank evidence ID'),
+    {
+      target: { value: '42bd8acc-2396-4be1-9c6e-ef95c35e55f7' },
+    }
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Verify bank repayment' })
+  );
+  expect(submit).toHaveBeenCalledWith({
+    action: 'record_offline_refund',
+    claimId: 'claim-2',
+    evidenceId: '42bd8acc-2396-4be1-9c6e-ef95c35e55f7',
+  });
+});

@@ -23,16 +23,21 @@ export function OrderAmendmentBankRepayment({
   cancelled: boolean;
   submit: (action: Record<string, string>) => Promise<void>;
 }) {
-  const [outgoingId, setOutgoingId] = useState('');
+  const [outgoingEvidence, setOutgoingEvidence] = useState<{
+    claimId: string;
+    value: string;
+  } | null>(null);
   const money = (minor: number) => formatDisplayCurrency(minor / 100, currency);
-  const evidenceIdIsValid = paidOrderEvidenceIdSchema.safeParse(
-    outgoingId.trim()
-  ).success;
   const latestClaim = findLatestOpenDisbursementClaim(workspace.events);
   const claimId =
     typeof latestClaim?.details.claimId === 'string'
       ? latestClaim.details.claimId
       : null;
+  const outgoingId =
+    outgoingEvidence?.claimId === claimId ? outgoingEvidence.value : '';
+  const evidenceIdIsValid = paidOrderEvidenceIdSchema.safeParse(
+    outgoingId.trim()
+  ).success;
 
   return (
     <>
@@ -81,7 +86,10 @@ export function OrderAmendmentBankRepayment({
             id="outgoing-evidence-id"
             value={outgoingId}
             maxLength={36}
-            onChange={(event) => setOutgoingId(event.target.value)}
+            onChange={(event) =>
+              claimId &&
+              setOutgoingEvidence({ claimId, value: event.target.value })
+            }
           />
           <p className="text-sm text-muted-foreground">
             Enter a valid evidence UUID from the verified bank transfer.

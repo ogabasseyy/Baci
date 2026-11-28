@@ -1,8 +1,10 @@
 import { buildRuntimeNavigationBoundarySnippet } from './runtime-navigation-boundary';
 
-export function buildFramedAnchorInterceptorSnippet(): string {
+export function buildFramedAnchorInterceptorSnippet(
+  merchantSlug?: string
+): string {
   return `
-${buildRuntimeNavigationBoundarySnippet()}
+${buildRuntimeNavigationBoundarySnippet(merchantSlug)}
 
 function readDomStringAttr(el, attrName, propName) {
   if (!el) return null;

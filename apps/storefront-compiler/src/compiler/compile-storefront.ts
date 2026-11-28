@@ -119,7 +119,8 @@ export async function compileStorefrontWorker(
       manifest.routes,
       manifest.previewOrigin,
       canonicalHostOrigin,
-      manifest.mode
+      manifest.mode,
+      manifest.merchantSlug
     )
   );
 

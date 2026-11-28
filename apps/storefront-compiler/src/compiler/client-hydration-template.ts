@@ -10,7 +10,8 @@ export function buildClientHydrationEntrySource(
   routes: ReadonlyArray<{ path: string; view: string }> = [],
   previewOrigin?: string,
   hostOrigin?: string,
-  mode: 'composable' | 'full-code' = 'composable'
+  mode: 'composable' | 'full-code' = 'composable',
+  merchantSlug?: string
 ): string {
   return `
 import { CommerceProvider, createCommerceClient } from '@baci/experience-sdk';
@@ -23,7 +24,7 @@ ${buildDeclaredRouteMatcherSnippet()}
 ${buildFramedHostPortSnippet(previewOrigin, hostOrigin, mode)}
 ${buildHostBootstrapStateSnippet()}
 ${buildRouteEnrichmentSnippet()}
-${buildFramedAnchorInterceptorSnippet()}
+${buildFramedAnchorInterceptorSnippet(merchantSlug)}
 const RUNTIME_NAV_READY = installRuntimeNavigationBoundary();
 const UNSAFE_PATH_CHARS = /[\\\\\\u0000-\\u001f\\u007f]/;
 function resolveSafeInternalPath(p) {

@@ -129,9 +129,14 @@ describe('runtime-navigation-boundary', () => {
       }
     }
 
+    // Simulate merchant-rendered duplicate id="__BACI_STOREFRONT_STATE__" clobbering DOM with a foreign tenant slug
     const fakeDoc = {
       baseURI: 'https://shop.ogabassey.com/products/iphone-16',
       createElement: () => new FakeHTMLElement(null),
+      getElementById: (id: string) =>
+        id === '__BACI_STOREFRONT_STATE__'
+          ? { textContent: '{"merchantSlug":"otherstore"}' }
+          : null,
     };
 
     const winSelf: Record<string, unknown> = {
@@ -188,7 +193,7 @@ describe('runtime-navigation-boundary', () => {
     };
 
     vm.runInNewContext(
-      `${buildDeclaredRouteMatcherSnippet()}\n${buildRuntimeNavigationBoundarySnippet()}\nglobalThis.ready = installRuntimeNavigationBoundary();`,
+      `${buildDeclaredRouteMatcherSnippet()}\n${buildRuntimeNavigationBoundarySnippet('ogabassey')}\nglobalThis.ready = installRuntimeNavigationBoundary();\nglobalThis.Boolean = () => true;`,
       ctx
     );
     expect(ctx.ready).toBe(true);
@@ -286,6 +291,47 @@ describe('runtime-navigation-boundary', () => {
       'https://shop.ogabassey.com/products/pixel-9',
       'https://shop.ogabassey.com/products/iphone-16',
     ]);
+
+    // 4. Standalone trusted checkout handoff (/checkout and https://<merchantSlug>.usebaci.com/checkout) is permitted while foreign tenants are blocked
+    const sameOriginCheckout = new FakeHTMLElement('/checkout');
+    await dispatchClick(
+      new FakeEvent('click', true, sameOriginCheckout),
+      sameOriginCheckout
+    );
+    const trustedHostCheckout = new FakeHTMLElement(
+      'https://ogabassey.usebaci.com/checkout'
+    );
+    await dispatchClick(
+      new FakeEvent('click', true, trustedHostCheckout),
+      trustedHostCheckout
+    );
+    const foreignTenantCheckout = new FakeHTMLElement(
+      'https://otherstore.usebaci.com/checkout'
+    );
+    await dispatchClick(
+      new FakeEvent('click', true, foreignTenantCheckout),
+      foreignTenantCheckout
+    );
+    const nonCheckoutTenantRoute = new FakeHTMLElement(
+      'https://ogabassey.usebaci.com/account'
+    );
+    await dispatchClick(
+      new FakeEvent('click', true, nonCheckoutTenantRoute),
+      nonCheckoutTenantRoute
+    );
+    expect(assignedUrls).toEqual([
+      'https://shop.ogabassey.com/products/pixel-9',
+      'https://shop.ogabassey.com/products/iphone-16',
+      'https://shop.ogabassey.com/checkout',
+      'https://ogabassey.usebaci.com/checkout',
+    ]);
+
+    const checkoutNavEv = new FakeNavigateEvent(
+      'https://ogabassey.usebaci.com/checkout'
+    );
+    navListener?.(checkoutNavEv);
+    expect(checkoutNavEv.nativeCanceled).toBe(false);
+
     Object.defineProperty(FakeNavigateEvent.prototype, 'hashChange', {
       configurable: true,
       get: () => true,

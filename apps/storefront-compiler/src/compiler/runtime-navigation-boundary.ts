@@ -1,8 +1,19 @@
 import { buildRuntimeEventIntrinsicsSnippet } from './runtime-event-intrinsics';
 
-export function buildRuntimeNavigationBoundarySnippet(): string {
+export function buildRuntimeNavigationBoundarySnippet(
+  merchantSlug?: string
+): string {
+  const safeSlug =
+    typeof merchantSlug === 'string' &&
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(merchantSlug)
+      ? merchantSlug
+      : '';
+  const trustedCheckoutOrigin = safeSlug
+    ? `https://${safeSlug}.usebaci.com`
+    : '';
   return `${buildRuntimeEventIntrinsicsSnippet()}
 const SVG_XLINK_NS = 'http://www.w3.org/1999/xlink';
+const COMPILER_TRUSTED_CHECKOUT_ORIGIN = ${JSON.stringify(trustedCheckoutOrigin)};
 const trustedDownloadAnchors = NATIVE_WEAKSET ? new NATIVE_WEAKSET() : null;
 
 function readParsedUrlParts(rawUrl, baseUrl) {
@@ -15,12 +26,35 @@ function readParsedUrlParts(rawUrl, baseUrl) {
   };
 }
 
+function isSafeCheckoutHandoffPathname(pathname, allowCartHandoff) {
+  if (
+    typeof pathname !== 'string' ||
+    RM_STR_INDEX_OF(pathname, '//') !== -1 ||
+    RM_STR_INDEX_OF(pathname, '%') !== -1 ||
+    RM_STR_INDEX_OF(pathname, '\\\\') !== -1
+  ) {
+    return false;
+  }
+  if (pathname === '/checkout' || rmStartsWith(pathname, '/checkout/')) return true;
+  return !!(allowCartHandoff && pathname === '/cart');
+}
+
 function resolveAllowedStandaloneHref(rawUrl, trustedOrigin, authorizedHref, baseUrl) {
   if (typeof rawUrl !== 'string' || !hasHttpOriginPrefix(trustedOrigin)) return null;
   try {
     const parts = readParsedUrlParts(rawUrl, hasHttpOriginPrefix(baseUrl) ? baseUrl : trustedOrigin);
-    if (!isHttpProtocol(parts.protocol) || parts.origin !== trustedOrigin) return null;
+    if (!isHttpProtocol(parts.protocol)) return null;
     if (parts.pathname === '/_baci' || rmStartsWith(parts.pathname, '/_baci/')) return null;
+    if (
+      parts.protocol === 'https:' &&
+      COMPILER_TRUSTED_CHECKOUT_ORIGIN !== '' &&
+      parts.origin === COMPILER_TRUSTED_CHECKOUT_ORIGIN &&
+      isSafeCheckoutHandoffPathname(parts.pathname, true)
+    ) {
+      return parts.href;
+    }
+    if (parts.origin !== trustedOrigin) return null;
+    if (isSafeCheckoutHandoffPathname(parts.pathname, false)) return parts.href;
     if (authorizedHref && parts.href === authorizedHref) return parts.href;
     if (RANKED_DECLARED_ROUTES.length > 0) {
       const matched = matchDeclaredRoute(parts.pathname);
@@ -195,7 +229,9 @@ function attachLinkActivationBoundary(isFramed) {
       readTrustedProp(GET_MOUSE_CTRL, MOUSE_EVENT_PROTO, event, 'ctrlKey') === true ||
       readTrustedProp(GET_MOUSE_SHIFT, MOUSE_EVENT_PROTO, event, 'shiftKey') === true;
     const rawDownload = readElemAttr(foundAnchor, 'download');
-    const downloadName = !hasModifierOrAux && typeof rawDownload === 'string' ? rawDownload : null;
+    const isSameOriginDest =
+      allowedHref === INITIAL_WINDOW_ORIGIN || rmStartsWith(allowedHref, INITIAL_WINDOW_ORIGIN + '/');
+    const downloadName = isSameOriginDest && !hasModifierOrAux && typeof rawDownload === 'string' ? rawDownload : null;
     const wantsNewTab = downloadName === null && (normTarget === '_blank' || hasModifierOrAux);
     const state = { href: allowedHref, newTab: wantsNewTab, download: downloadName, done: false };
     schedulePostDispatchTask(() => executePendingLinkNav(event, state));

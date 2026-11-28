@@ -53,8 +53,7 @@ def catch_up_candidate(app_id:)
   run = latest_main_release_run(runs)
   return skip_catch_up("no release from main was found.") unless run
 
-  app_version = released_app_version(run)
-  number = released_build_number(run).to_s
+  app_version, number = released_build(run)
   unless Gem::Version.new(app_version) > Gem::Version.new(live.version_string)
     return skip_catch_up("nothing newer than #{live.version_string} from main (latest: #{app_version}).")
   end

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { mainRun, runCandidate } from './catch-up-world';
+import { mainRun, releaseSettings, runCandidate } from './catch-up-world';
 
 const releaseWorkflow = readFileSync(
   resolve(
@@ -37,19 +37,40 @@ describe('admin iOS catch-up: proving a build came from main', () => {
   it('takes the version from the release workflow of that run', () => {
     const output = runCandidate({
       builds: [{ number: 607, version: '2.1.607' }],
-      releaseWorkflow: "env:\n  APP_VERSION_MAJOR_MINOR: '2.1'\n",
+      releaseWorkflow: releaseSettings('2.1'),
     });
     expect(output).toContain('send=2.1.607 build=607');
   });
 
-  it('can read the version line of the real release workflow', () => {
-    const majorMinor = releaseWorkflow.match(
-      /APP_VERSION_MAJOR_MINOR: '(.+)'/
-    )?.[1];
+  it('numbers a run with its own offset, not a later one', () => {
+    // The offset changed after run 577, which starts no release by itself.
+    const output = runCandidate({
+      builds: [{ number: 607 }, { number: 677 }],
+      runs: [mainRun(607)],
+      environment: { BUILD_NUMBER_BASE: '100' },
+    });
+    expect(output).toContain('send=2.0.607 build=607');
+  });
+
+  it('follows the offset the run itself had', () => {
+    const output = runCandidate({
+      builds: [{ number: 607 }, { number: 677 }],
+      runs: [mainRun(607, { offset: 100 })],
+    });
+    expect(output).toContain('send=2.0.677 build=677');
+  });
+
+  it('can read both settings of the real release workflow', () => {
+    const setting = (name: string) =>
+      releaseWorkflow.match(new RegExp(`^ {2}${name}: '(.+)'$`, 'm'))?.[1];
+    const majorMinor = setting('APP_VERSION_MAJOR_MINOR');
+    const offset = Number(setting('BUILD_NUMBER_BASE'));
     expect(majorMinor).toBeDefined();
+    expect(offset).toBeGreaterThanOrEqual(0);
     const output = runCandidate({
       live: '1.0',
       builds: [{ number: 607, version: `${majorMinor}.607` }],
+      runs: [{ number: 607 - offset }],
       releaseWorkflow,
     });
     expect(output).toContain(`send=${majorMinor}.607 build=607`);
@@ -94,6 +115,14 @@ describe('admin iOS catch-up: proving a build came from main', () => {
     });
     expect(output).toContain('no release from main was found');
     expect(output).toContain('send=none');
+  });
+
+  it('fails visibly when the offset line cannot be read', () => {
+    const output = runCandidate({
+      builds: [{ number: 607 }],
+      releaseWorkflow: "env:\n  APP_VERSION_MAJOR_MINOR: '2.0'\n",
+    });
+    expect(output).toContain('FAIL Could not read BUILD_NUMBER_BASE');
   });
 
   it('fails visibly when the version line cannot be read', () => {

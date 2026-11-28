@@ -22,8 +22,6 @@ permissions:
 env:
   RUBY_VERSION: '3.4'
   WORKING_DIR: apps/mobile-admin
-  # Must match ios-release.yml: build number = run number + this.
-  BUILD_NUMBER_BASE: '30'
 
 jobs:
   catch-up:

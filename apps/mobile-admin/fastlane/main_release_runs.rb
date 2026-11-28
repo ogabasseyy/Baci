@@ -7,8 +7,9 @@ RELEASE_WORKFLOW_FILE = "ios-release.yml"
 # The step of that workflow whose success means the build reached TestFlight.
 RELEASE_UPLOAD_STEP = "Fastlane release"
 RELEASE_RUNS_PER_PAGE = 100
-# Its <major>.<minor>: a run names its build's version this plus the build number.
+# How that workflow names a run's build: <major>.<minor>.<run number + offset>.
 RELEASE_VERSION_LINE = /^  APP_VERSION_MAJOR_MINOR: '(\d+\.\d+)'/
+RELEASE_OFFSET_LINE = /^  BUILD_NUMBER_BASE: '(\d+)'/
 
 # Failures name the status and path only, never the token or the response body.
 def github_api(path)
@@ -61,20 +62,22 @@ def latest_main_release_run(runs)
   nil
 end
 
-# The build number that run gave its upload. A push cannot override it.
-def released_build_number(run)
-  run["run_number"] + Integer(ENV.fetch("BUILD_NUMBER_BASE"), 10)
+def release_setting(workflow, line, name, run)
+  workflow[line, 1] ||
+    UI.user_error!("Could not read #{name} for release run #{run['run_number']}")
 end
 
-# The version it gave that build, from the workflow as it stood at its commit.
-# Apple tells builds apart by version and number together.
-def released_app_version(run)
+# The version and build number that run gave its upload. Both settings are read
+# from the workflow as it stood at its commit: either may have changed since,
+# and a change to the workflow alone starts no release. A push cannot override
+# the number. Apple tells builds apart by version and number together.
+def released_build(run)
   file = github_api("contents/.github/workflows/#{RELEASE_WORKFLOW_FILE}?ref=#{run['head_sha']}")
-  major_minor = file.fetch("content").unpack1("m")[RELEASE_VERSION_LINE, 1]
-  unless major_minor
-    UI.user_error!("Could not read APP_VERSION_MAJOR_MINOR for release run #{run['run_number']}")
-  end
-  "#{major_minor}.#{released_build_number(run)}"
+  workflow = file.fetch("content").unpack1("m")
+  major_minor = release_setting(workflow, RELEASE_VERSION_LINE, "APP_VERSION_MAJOR_MINOR", run)
+  offset = release_setting(workflow, RELEASE_OFFSET_LINE, "BUILD_NUMBER_BASE", run)
+  number = (run["run_number"] + Integer(offset, 10)).to_s
+  ["#{major_minor}.#{number}", number]
 end
 
 # Every attempt: a failed re-run does not undo an earlier upload.

@@ -26,9 +26,6 @@ function script(workflow: string, step: string) {
   return body.slice(body.indexOf('run: |')).trim();
 }
 
-const value = (workflow: string, key: string) =>
-  workflow.match(new RegExp(`^ {2}${key}: '(.+)'$`, 'm'))?.[1];
-
 describe('admin iOS catch-up lane', () => {
   it('loads its helpers with fastlane import', () => {
     expect(fastfile).toContain('import("main_release_runs.rb")');
@@ -113,9 +110,8 @@ describe('admin iOS catch-up workflow', () => {
   });
 
   it('maps build numbers to runs the way the release workflow numbers them', () => {
-    expect(value(catchUp, 'BUILD_NUMBER_BASE')).toBe(
-      value(release, 'BUILD_NUMBER_BASE')
-    );
+    // Read from each run's own commit, so the catch-up keeps no copy.
+    expect(catchUp).not.toContain('BUILD_NUMBER_BASE');
     expect(release).toContain(
       'BUILD_NUMBER=$(( GH_RUN_NUMBER + BUILD_NUMBER_BASE ))'
     );

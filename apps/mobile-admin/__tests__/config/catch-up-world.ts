@@ -21,8 +21,9 @@ export interface ReleaseRun {
   branch?: string;
   status?: string;
   upload?: string;
-  // The release workflow's <major>.<minor> at this run's commit, if it differs.
+  // The release workflow's settings at this run's commit, if they differ.
   majorMinor?: string;
+  offset?: number;
 }
 
 export interface World {
@@ -33,9 +34,15 @@ export interface World {
   editable?: { state: string; build?: number };
   // The release workflow as it stood at each run's commit.
   releaseWorkflow?: string;
+  // Extra variables in the catch-up's own environment.
+  environment?: Record<string, string>;
 }
 
 const RUN_OFFSET = 30;
+
+// The env block of the release workflow, as far as the catch-up reads it.
+export const releaseSettings = (majorMinor = '2.0', offset = RUN_OFFSET) =>
+  `env:\n  BUILD_NUMBER_BASE: '${offset}'\n  APP_VERSION_MAJOR_MINOR: '${majorMinor}'\n`;
 
 // A main push that uploaded TestFlight build `build`.
 export const mainRun = (
@@ -48,7 +55,7 @@ export const mainRun = (
 
 export function runCandidate({
   live = '2.0.605',
-  releaseWorkflow = "env:\n  APP_VERSION_MAJOR_MINOR: '2.0'\n",
+  releaseWorkflow = releaseSettings(),
   ...world
 }: World) {
   const script = `
@@ -109,9 +116,8 @@ export function runCandidate({
         unless path.match?(%r{\\Acontents/\\.github/workflows/ios-release\\.yml\\?ref=sha-\\d+\\z})
           raise "wrong file: #{path}"
         end
-        own = runs.find { |r| path.end_with?("ref=sha-#{r['number']}") }["majorMinor"]
-        line = own && "env:\\n  APP_VERSION_MAJOR_MINOR: '#{own}'\\n"
-        { "content" => line ? [line].pack("m") : WORLD["releaseWorkflowBase64"] }
+        own = runs.find { |r| path.end_with?("ref=sha-#{r['number']}") }["workflow"]
+        { "content" => own || WORLD["releaseWorkflowBase64"] }
       else
         id = path[%r{actions/runs/(\\d+)/jobs}, 1].to_i
         run = runs.find { |r| r["number"] == id }
@@ -122,17 +128,26 @@ export function runCandidate({
     build = catch_up_candidate(app_id: "id")
     puts(build ? "send=#{build.app_version} build=#{build.build_number}" : "send=none")
   `;
-  const runs = world.runs ?? world.builds.map((b) => mainRun(b.number));
+  const base64 = (text: string) => Buffer.from(text).toString('base64');
+  const runs = (world.runs ?? world.builds.map((b) => mainRun(b.number))).map(
+    (run) =>
+      run.majorMinor || run.offset !== undefined
+        ? {
+            ...run,
+            workflow: base64(releaseSettings(run.majorMinor, run.offset)),
+          }
+        : run
+  );
   return execFileSync('ruby', ['-e', script], {
     encoding: 'utf8',
     env: {
       ...process.env,
-      BUILD_NUMBER_BASE: String(RUN_OFFSET),
+      ...world.environment,
       WORLD: JSON.stringify({
         ...world,
         live,
         runs,
-        releaseWorkflowBase64: Buffer.from(releaseWorkflow).toString('base64'),
+        releaseWorkflowBase64: base64(releaseWorkflow),
       }),
     },
   });

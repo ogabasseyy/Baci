@@ -68,7 +68,7 @@ it('claims an order-account inflow before any wallet or bank-inbox handling', as
     ...base,
     event: inflow,
     createClient: client(rpc),
-    env: {},
+    env: { NODE_ENV: 'test' },
   });
   expect((response as Response).status).toBe(200);
   expect(rpc).toHaveBeenCalledWith('claim_piggyvest_order_account_inflow', {
@@ -90,7 +90,7 @@ it('acknowledges a mismatched order-account payment (review) without crediting a
     ...base,
     event: inflow,
     createClient: client(rpc),
-    env: {},
+    env: { NODE_ENV: 'test' },
   });
   expect((response as Response).status).toBe(200);
   expect(mocks.inflow).not.toHaveBeenCalled();
@@ -104,7 +104,7 @@ it('falls through to wallet handling only when the account is not an order accou
     ...base,
     event: inflow,
     createClient: client(rpc),
-    env: {},
+    env: { NODE_ENV: 'test' },
   });
   expect(mocks.inflow).toHaveBeenCalledTimes(1);
 });
@@ -118,7 +118,7 @@ it('answers a retryable 503, not a fall-through, when the order-account lookup e
     ...base,
     event: inflow,
     createClient: client(rpc),
-    env: {},
+    env: { NODE_ENV: 'test' },
   });
   expect((response as Response).status).toBe(503);
   expect(mocks.bank).not.toHaveBeenCalled();
@@ -131,7 +131,7 @@ it('defers an order-account inflow while the kill switch is on, without touching
     ...base,
     event: inflow,
     createClient: client(rpc),
-    env: { PIGGYVEST_KILL_SWITCH: 'true' },
+    env: { NODE_ENV: 'test', PIGGYVEST_KILL_SWITCH: 'true' },
   });
   expect((response as Response).status).toBe(503);
   expect(rpc).not.toHaveBeenCalled();
@@ -146,7 +146,7 @@ it('attaches the account on reserve_virtual_account.success and acknowledges', a
     ...base,
     event: reserve,
     createClient: client(rpc),
-    env: {},
+    env: { NODE_ENV: 'test' },
   });
   expect((response as Response).status).toBe(200);
   expect(rpc).toHaveBeenCalledWith('attach_piggyvest_order_account', {
@@ -167,7 +167,7 @@ it('acknowledges a replayed attach as existing', async () => {
     ...base,
     event: reserve,
     createClient: client(rpc),
-    env: {},
+    env: { NODE_ENV: 'test' },
   });
   expect((response as Response).status).toBe(200);
 });
@@ -180,7 +180,7 @@ it('leaves an unknown reference to the existing deferral (no 503 loop)', async (
     ...base,
     event: reserve,
     createClient: client(rpc),
-    env: {},
+    env: { NODE_ENV: 'test' },
   });
   expect(response).toBeNull();
 });

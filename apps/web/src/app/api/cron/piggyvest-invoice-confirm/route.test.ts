@@ -7,10 +7,10 @@ const mocks = vi.hoisted(() => ({
   client: vi.fn(),
   after: vi.fn(),
 }));
-vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
-  after: mocks.after,
-}));
+vi.mock('next/server', async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return { ...actual, after: mocks.after };
+});
 vi.mock('@/env', () => ({ getCronSecret: () => mocks.secret() }));
 vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },

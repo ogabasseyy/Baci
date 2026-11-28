@@ -62,4 +62,20 @@ describe('OgabasseyPdpCriticalQuerySync', () => {
 
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('signals pending on unmount so Suspense-driven navigations re-arm the purchase gate', () => {
+    const syncQuerySelection = vi.fn();
+
+    const { unmount } = render(
+      <OgabasseyPdpCriticalQuerySyncContext.Provider value={syncQuerySelection}>
+        <OgabasseyPdpCriticalQuerySync initialOfferId="offer-1" />
+      </OgabasseyPdpCriticalQuerySyncContext.Provider>
+    );
+
+    expect(syncQuerySelection).toHaveBeenCalledTimes(1);
+    unmount();
+
+    expect(syncQuerySelection).toHaveBeenCalledTimes(2);
+    expect(syncQuerySelection).toHaveBeenLastCalledWith({ pending: true });
+  });
 });

@@ -233,4 +233,44 @@ describe('useCriticalCommerceQuerySync', () => {
     expect(result.current.selectedAttributes.storage).toBe('512GB');
     expect(result.current.effectiveRouteOfferMissing).toBe(true);
   });
+
+  it('re-arms isQuerySelectionPending when a subsequent navigation signals pending until the next sync commits', () => {
+    const { result } = renderHook(() =>
+      useCriticalCommerceQuerySync({
+        ...createHookOptions(),
+        awaitingQuerySelectionSync: true,
+      })
+    );
+
+    act(() => {
+      result.current.handleQuerySelectionSync({
+        initialOfferId: 'offer-used',
+        initialVariantSelection: {
+          attributes: { storage: '512GB' },
+          condition: 'used',
+          variantId: 'var-512-used',
+        },
+        routeOfferMissing: false,
+      });
+    });
+
+    expect(result.current.isQuerySelectionPending).toBe(false);
+    expect(result.current.effectiveOfferId).toBe('offer-used');
+
+    act(() => {
+      result.current.handleQuerySelectionSync({ pending: true });
+    });
+
+    expect(result.current.isQuerySelectionPending).toBe(true);
+
+    act(() => {
+      result.current.handleQuerySelectionSync({
+        initialOfferId: null,
+        routeOfferMissing: true,
+      });
+    });
+
+    expect(result.current.isQuerySelectionPending).toBe(false);
+    expect(result.current.effectiveRouteOfferMissing).toBe(true);
+  });
 });

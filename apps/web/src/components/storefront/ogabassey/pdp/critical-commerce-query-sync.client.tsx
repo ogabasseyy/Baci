@@ -18,6 +18,7 @@ export function OgabasseyPdpCriticalQuerySync({
   routeOfferMissing,
 }: OgabasseyPdpCriticalQuerySelectionSync) {
   const syncQuerySelection = useContext(OgabasseyPdpCriticalQuerySyncContext);
+  const syncQuerySelectionRef = useRef(syncQuerySelection);
   const lastSyncedKeyRef = useRef<string | null>(null);
   const syncKey = buildCriticalQuerySyncKey({
     canonicalReset,
@@ -27,12 +28,19 @@ export function OgabasseyPdpCriticalQuerySync({
   });
 
   useLayoutEffect(() => {
-    if (!syncQuerySelection || lastSyncedKeyRef.current === syncKey) {
+    syncQuerySelectionRef.current = syncQuerySelection;
+  });
+
+  useLayoutEffect(() => {
+    if (
+      !syncQuerySelectionRef.current ||
+      lastSyncedKeyRef.current === syncKey
+    ) {
       return;
     }
 
     lastSyncedKeyRef.current = syncKey;
-    syncQuerySelection({
+    syncQuerySelectionRef.current({
       canonicalReset,
       initialOfferId,
       initialVariantSelection,
@@ -44,8 +52,16 @@ export function OgabasseyPdpCriticalQuerySync({
     initialVariantSelection,
     routeOfferMissing,
     syncKey,
-    syncQuerySelection,
   ]);
+
+  useLayoutEffect(() => {
+    return () => {
+      // When Suspense suspends the resolved query synchronizer for a client-side
+      // navigation, re-arm the provider's pending gate until the next stream lands.
+      lastSyncedKeyRef.current = null;
+      syncQuerySelectionRef.current?.({ pending: true });
+    };
+  }, []);
 
   return null;
 }

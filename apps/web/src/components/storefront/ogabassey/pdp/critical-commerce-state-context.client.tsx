@@ -82,6 +82,8 @@ export interface OgabasseyPdpCriticalQuerySelectionSync {
   canonicalReset?: boolean;
   initialVariantSelection?: InitialCriticalVariantSelection;
   initialOfferId?: string | null;
+  /** Marks query selection synchronization as pending while the next route streams. */
+  pending?: boolean;
   routeOfferMissing?: boolean;
 }
 

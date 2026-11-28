@@ -106,10 +106,10 @@ export function useCriticalCommerceQuerySync({
     initialOfferId?: string | null;
     routeOfferMissing?: boolean;
   } | null>(null);
-  const [hasSyncedInitialQuerySelection, setHasSyncedInitialQuerySelection] =
+  const [hasSyncedCurrentQuerySelection, setHasSyncedCurrentQuerySelection] =
     useState(!awaitingQuerySelectionSync);
   const isQuerySelectionPending =
-    awaitingQuerySelectionSync && !hasSyncedInitialQuerySelection;
+    awaitingQuerySelectionSync && !hasSyncedCurrentQuerySelection;
   const hasUserInteractedRef = useRef(false);
   const hasSyncedQuerySelectionRef = useRef(false);
   const lastReceivedSyncKeyRef = useRef<string | null>(null);
@@ -154,7 +154,12 @@ export function useCriticalCommerceQuerySync({
   function handleQuerySelectionSync(
     nextSelection: OgabasseyPdpCriticalQuerySelectionSync
   ) {
-    setHasSyncedInitialQuerySelection(true);
+    if (nextSelection.pending) {
+      setHasSyncedCurrentQuerySelection(false);
+      return;
+    }
+
+    setHasSyncedCurrentQuerySelection(true);
     const incomingSyncKey = buildCriticalQuerySyncKey(nextSelection);
     const previousSyncKey = lastReceivedSyncKeyRef.current;
     const isNewQueryNavigation =

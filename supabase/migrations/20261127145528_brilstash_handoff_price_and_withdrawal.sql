@@ -56,7 +56,8 @@ BEGIN
   END IF;
 
   -- BrilStash drops every below-floor listing even if its quantity is zero.
-  IF current_price < 250000 AND EXISTS (
+  -- A missing price cannot be shown to meet the floor, so it fails closed too.
+  IF (current_price IS NULL OR current_price < 250000) AND EXISTS (
     SELECT 1 FROM private.brilstash_installations i
     WHERE i.id = installation.id AND i.source_on_demand
   ) THEN

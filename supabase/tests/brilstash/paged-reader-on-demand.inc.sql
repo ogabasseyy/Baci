@@ -41,3 +41,20 @@ EXCEPTION WHEN check_violation THEN
   IF SQLERRM <> 'Below-floor BrilStash listings require retirement' THEN RAISE; END IF;
 END $$;
 RESET ROLE;
+
+-- A missing price cannot be shown to meet the floor, so it must fail closed.
+-- (Production columns are NOT NULL; this fixture allows NULL to exercise the guard.)
+UPDATE public.products SET price = NULL WHERE slug = 'paged-2';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE target uuid := '30000000-0000-4000-8000-000000000003';
+BEGIN
+  PERFORM public.approve_brilstash_stock_withdrawal(
+    target, (public.inspect_brilstash_installation(target)->>'catalogueRevision')::bigint,
+    'paged-2', 'Price is missing'
+  );
+  RAISE EXCEPTION 'operator could approve a stock withdrawal for a listing without a price';
+EXCEPTION WHEN check_violation THEN
+  IF SQLERRM <> 'Below-floor BrilStash listings require retirement' THEN RAISE; END IF;
+END $$;
+RESET ROLE;

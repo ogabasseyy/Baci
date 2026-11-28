@@ -544,7 +544,7 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
         return (
             <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
                 {shouldLoadKlumpScript && (
-                    <div id="klump__checkout" className="hidden" aria-hidden="true" />
+                    <div id="klump__checkout" className="hidden" aria-hidden="true" data-ph-block />
                 )}
                 <div className="bg-white rounded-xl shadow-lg max-w-md w-full p-8 text-center">
                     <div className="size-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -581,7 +581,7 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
     return (
         <div className="min-h-screen bg-white flex flex-col items-center justify-center p-4">
             {shouldLoadKlumpScript && (
-                <div id="klump__checkout" className="hidden" aria-hidden="true" />
+                <div id="klump__checkout" className="hidden" aria-hidden="true" data-ph-block />
             )}
             <div className="text-center">
                 <div className="relative size-20 mx-auto mb-6">

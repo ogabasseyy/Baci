@@ -123,6 +123,7 @@ export function OxygenVerificationForms({
               <input
                 name="signature"
                 type="file"
+                data-ph-block
                 accept="image/jpeg,image/png"
                 required
               />

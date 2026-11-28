@@ -56,6 +56,48 @@ describe('PostHog client config', () => {
     );
   });
 
+  it('never lets project settings add network, console or canvas capture', () => {
+    const config = buildPostHogClientConfig({}, 'phc_test', {
+      sessionRecording: true,
+    });
+
+    expect(config.enable_recording_console_log).toBe(false);
+    expect(config.session_recording).toMatchObject({
+      recordHeaders: false,
+      recordBody: false,
+      captureCanvas: { recordCanvas: false },
+    });
+  });
+
+  it('records request and page addresses without their query or fragment', () => {
+    const mask = buildPostHogClientConfig({}, 'phc_test', {
+      sessionRecording: true,
+    }).session_recording?.maskCapturedNetworkRequestFn;
+
+    expect(
+      mask?.({
+        name: 'https://shop.test/api/track-order?token=secret#frag',
+      } as Parameters<NonNullable<typeof mask>>[0])?.name
+    ).toBe('https://shop.test/api/track-order');
+  });
+
+  it('blocks hidden fields, file names and inline images outright', () => {
+    const selector = buildPostHogClientConfig({}, 'phc_test', {
+      sessionRecording: true,
+    }).session_recording?.blockSelector;
+
+    for (const part of [
+      'iframe',
+      '[data-ph-block]',
+      '[data-session-replay-block]',
+      'input[type="hidden"]',
+      'input[type="file"]',
+      'img[src^="data:"]',
+    ]) {
+      expect(selector).toContain(part);
+    }
+  });
+
   it('disables session recording by default on non-checkout surfaces to protect CWV', () => {
     const config = buildPostHogClientConfig({ NODE_ENV: 'production' });
 

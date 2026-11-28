@@ -17,6 +17,7 @@ export function OxygenSelfieButton({
     return (
       <a
         href={url}
+        data-ph-block
         target="_blank"
         rel="noopener noreferrer"
         className={oxygenButtonClass}

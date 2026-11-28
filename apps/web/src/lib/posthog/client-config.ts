@@ -1,4 +1,5 @@
 import type { CaptureResult, PostHogConfig, Properties } from 'posthog-js';
+import { buildCheckoutReplayConfig } from '@/lib/posthog/checkout-replay-config';
 import { dropRecoveredChunkExceptionCapture } from '@/lib/posthog/chunk-recovery-exception-filter';
 import {
   getPostHogProxyPath,
@@ -10,18 +11,6 @@ import { sanitizePostHogExceptionText } from '@/lib/posthog/exception-text';
 import { PLATFORM_ROOT_ROUTE_SEGMENTS } from '@/lib/posthog/platform-root-routes';
 import { isPublicBlogPathname } from '@/lib/posthog/public-blog-path';
 import { getPostHogTracingHeaderHostnames } from '@/lib/posthog/tracing-hostnames';
-
-// Record replay only on checkout routes at 100% (WEIGHT-B P1, updated
-// 2026-11-25): rrweb's input serializer (`maskAllInputs` masking every
-// keystroke) was the single worst field INP contributor — a 1,096ms
-// #document.oninput LoAF on forms and search-as-you-type. Keeping
-// `disable_session_recording: true` on all non-checkout pages removes 100% of
-// recorder overhead from storefront/blog/dashboard CWV while capturing every
-// checkout session to diagnose drop-offs. posthog-js's
-// `session_recording.sampleRate` (0..1) takes precedence over the project's
-// remote sampling config — verified against @posthog/types
-// `SessionRecordingOptions.sampleRate` in posthog-js@1.393.5.
-const CHECKOUT_SESSION_RECORDING_SAMPLE_RATE = 1;
 
 const SENSITIVE_PROPERTY_TOKENS = new Set([
   'password',
@@ -584,13 +573,9 @@ export function buildPostHogClientConfig(
     capture_performance: false,
     disable_session_recording: options.sessionRecording !== true,
     disable_surveys: true,
-    session_recording: {
-      maskAllInputs: true,
-      maskTextFn: () => REDACTED_VALUE,
-      maskTextSelector: 'body',
-      blockSelector: 'iframe, [data-ph-block], [data-session-replay-block]',
-      sampleRate: CHECKOUT_SESSION_RECORDING_SAMPLE_RATE,
-    },
+    session_recording: buildCheckoutReplayConfig(REDACTED_VALUE),
+    // A project setting must not add console output to a recording.
+    enable_recording_console_log: false,
     // Project credential keys are intentionally absent here:
     // restorePostHogProjectCredentialProperties rewrites token/api_key after
     // sanitization, and blacklisting them would break PostHog ingestion.

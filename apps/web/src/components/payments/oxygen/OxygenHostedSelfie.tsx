@@ -166,6 +166,7 @@ export function OxygenHostedSelfie({
             !renewal.renewing && (
               <a
                 href={url}
+                data-ph-block
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(event) => {

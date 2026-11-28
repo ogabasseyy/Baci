@@ -61,8 +61,10 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('./ad-unit', () => ({
-  AdUnit: () => <div data-testid="ad-unit" />,
+vi.mock('../components/deferred-ad-unit', () => ({
+  DeferredAdUnit: ({ placementKey, slotInstance }: { placementKey: string; slotInstance?: string }) => (
+    <div data-placement={placementKey} data-slot-instance={slotInstance} data-testid="deferred-ad-unit" />
+  ),
 }));
 
 describe('OgabasseyV2Blog', () => {
@@ -247,10 +249,13 @@ describe('OgabasseyV2Blog', () => {
       />
     );
 
-    expect(screen.getByRole('link', { name: 'View Green Tips' })).toHaveAttribute(
+    const greenTipsLink = screen.getByRole('link', { name: 'View Green Tips' });
+    expect(greenTipsLink).toHaveAttribute(
       'href',
       '/test-store/blog/category/tips-and-tricks'
     );
+    expect(greenTipsLink).toHaveClass('bg-green-700');
+    expect(greenTipsLink).not.toHaveClass('bg-green-600');
   });
 
   it('renders UTC-stable date labels to avoid hydration drift', () => {

@@ -9,6 +9,7 @@ import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildRepairsIndexSchema } from '@/lib/storefront-repairs/repairs-schema';
+import { UtilitySponsoredBreak } from '../UtilitySponsoredBreak';
 
 export interface RepairsPageRouteProps {
   params: Promise<{ slug: string }>;
@@ -78,11 +79,19 @@ export async function RepairsPageContent({
       <JsonLd data={breadcrumbSchema} />
       {repairsIndexSchema && <JsonLd data={repairsIndexSchema} />}
       {isOgabasseyMerchant(merchant) ? (
-        <OgabasseyV2Repairs
-          basePath={basePath}
-          groups={groups}
-          omitHero={omitHero}
-        />
+        <>
+          <OgabasseyV2Repairs
+            basePath={basePath}
+            groups={groups}
+            omitHero={omitHero}
+          />
+          <UtilitySponsoredBreak
+            className="mx-auto max-w-[1400px] bg-store-secondary px-4 pb-12 md:px-6"
+            merchantSlug={merchant.slug}
+            placementKey="PRODUCT_GRID_MPU"
+            slotInstance="repairs-break"
+          />
+        </>
       ) : (
         <GenericRepairsPage
           basePath={basePath}

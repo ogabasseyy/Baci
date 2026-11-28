@@ -39,6 +39,7 @@ export function projectSafeProduct(
     ...(row.sku ? { sku: row.sku } : {}),
     name: row.name,
     categorySlug: row.categorySlug,
+    ...(row.categoryId ? { categoryId: row.categoryId } : {}),
     categoryName: row.categoryName,
     brand: row.brand,
     condition: row.condition,

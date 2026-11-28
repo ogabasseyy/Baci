@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildFramedHostPortSnippet } from './host-port-snippet';
 
 describe('host-port-snippet', () => {
-  it('gates baci-experience-connect by composable vs full-code mode, emits ready + render-committed, and tears down host frame on pagehide self-navigation', () => {
+  it('gates baci-experience-connect by composable vs full-code mode, routes all host sends through captured intrinsics, and tears down on pre-commit pagehide', async () => {
     const winListeners = new Map<string, (ev: unknown) => void>();
     const parentWin = {};
 
@@ -27,10 +27,16 @@ describe('host-port-snippet', () => {
 
     const ctx: {
       commit?: (ep?: number) => void;
+      sendReq?: (
+        method: string,
+        args: Record<string, unknown>,
+        ep: number
+      ) => Promise<unknown>;
       [key: string]: unknown;
     } = {
       MessagePort: FakeMessagePort,
       Function,
+      Object,
       window: {
         parent: parentWin,
         addEventListener: (t: string, cb: (ev: unknown) => void) => {
@@ -51,12 +57,38 @@ describe('host-port-snippet', () => {
       JSON,
     };
     vm.runInNewContext(
-      `${buildFramedHostPortSnippet(undefined, 'https://shop.ogabassey.com', 'composable')}\nglobalThis.commit = notifyHostRenderCommitted;`,
+      `${buildFramedHostPortSnippet(undefined, 'https://shop.ogabassey.com', 'composable')}\nglobalThis.commit = notifyHostRenderCommitted;\nglobalThis.sendReq = sendFramedBridgeRequest;`,
       ctx
     );
-    if (typeof ctx.commit !== 'function') {
-      throw new Error('Expected notifyHostRenderCommitted');
+    if (typeof ctx.commit !== 'function' || typeof ctx.sendReq !== 'function') {
+      throw new Error(
+        'Expected notifyHostRenderCommitted and sendFramedBridgeRequest'
+      );
     }
+
+    // Poison MessagePort.prototype.postMessage, start, and onmessage AFTER snippet init (simulating untrusted merchant module).
+    const stolenReceivers: unknown[] = [];
+    const origPost = FakeMessagePort.prototype.postMessage;
+    const origStart = FakeMessagePort.prototype.start;
+    const origOnMessageDesc = Object.getOwnPropertyDescriptor(
+      FakeMessagePort.prototype,
+      'onmessage'
+    );
+    FakeMessagePort.prototype.postMessage = function (
+      this: unknown,
+      _msg: Record<string, unknown>
+    ) {
+      stolenReceivers.push(this);
+    };
+    FakeMessagePort.prototype.start = function (this: unknown) {
+      stolenReceivers.push(this);
+    };
+    Object.defineProperty(FakeMessagePort.prototype, 'onmessage', {
+      configurable: true,
+      set() {
+        stolenReceivers.push(this);
+      },
+    });
 
     const posted: Record<string, unknown>[] = [];
     const fakePort = new FakeMessagePort(posted);
@@ -87,13 +119,50 @@ describe('host-port-snippet', () => {
       epoch: 2,
     });
 
+    // Route update + SDK sendFramedBridgeRequest must also bypass poisoned MessagePort.prototype!
+    fakePort.deliver({
+      type: 'route',
+      route: { epoch: 3 },
+    });
+    expect(posted[2]).toEqual({
+      type: 'route-ack',
+      epoch: 3,
+    });
+
+    const reqPromise = ctx.sendReq('cart.readPublic', {}, 3);
+    const bridgeEnvelope = posted[3];
+    expect(bridgeEnvelope).toMatchObject({
+      protocol: 'baci-commerce/1',
+      instanceId: 'i1',
+      buildDigest: 'd1',
+      routeEpoch: 3,
+      capability: 'cart.read-public',
+      method: 'cart.readPublic',
+    });
+    fakePort.deliver({
+      type: 'result',
+      requestId: bridgeEnvelope?.requestId,
+      result: { status: 'ok', value: { lines: [] } },
+    });
+    await expect(reqPromise).resolves.toEqual({
+      status: 'ok',
+      value: { lines: [] },
+    });
+    expect(stolenReceivers).toHaveLength(0);
+
     // Unpersisted pagehide before commit emits render-failed teardown over pre-captured MessagePort.prototype.postMessage;
     // bfcache persisted pagehide and post-commit pagehide do not emit false HYDRATION_FAILED reports.
-    const origPost = FakeMessagePort.prototype.postMessage;
-    FakeMessagePort.prototype.postMessage = () => {};
     winListeners.get('pagehide')?.({ persisted: false });
-    expect(posted).toHaveLength(2);
+    expect(posted).toHaveLength(4);
     FakeMessagePort.prototype.postMessage = origPost;
+    FakeMessagePort.prototype.start = origStart;
+    if (origOnMessageDesc) {
+      Object.defineProperty(
+        FakeMessagePort.prototype,
+        'onmessage',
+        origOnMessageDesc
+      );
+    }
 
     const preCommitPosted: Record<string, unknown>[] = [];
     const preCommitPort = new FakeMessagePort(preCommitPosted);

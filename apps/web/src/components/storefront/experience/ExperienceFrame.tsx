@@ -79,6 +79,7 @@ export function ExperienceFrame({
             p.canonicalPath ? [p.canonicalPath] : []
           ) ?? []),
       ],
+      privatePreview: !host,
       state: () => ({ ...state() }),
       now: Date.now,
     });

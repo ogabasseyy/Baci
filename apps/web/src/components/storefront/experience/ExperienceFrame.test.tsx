@@ -497,6 +497,7 @@ it('sends SDK navigation results through epoch-tracking channel.send', async () 
     routes: [
       { path: '/', view: 'home' },
       { path: '/pages/story', view: 'editorial' },
+      { path: '/cart', view: 'cart' },
     ],
   };
   render(<ExperienceFrame launch={launch} isActive={async () => true} />);
@@ -521,5 +522,29 @@ it('sends SDK navigation results through epoch-tracking channel.send', async () 
   expect(binding.send).toHaveBeenCalledWith({
     type: 'route',
     route: expect.objectContaining({ epoch: 2, canonicalPath: '/pages/story' }),
+  });
+
+  await act(async () => {
+    binding.receive(
+      {
+        protocol: 'baci-commerce/1',
+        requestId: 'nav-cart',
+        instanceId: 'sdk-nav',
+        buildDigest: launch.buildDigest,
+        routeEpoch: 2,
+        capability: 'navigation',
+        method: 'navigation.go',
+        args: { path: '/cart' },
+      },
+      { postMessage } as unknown as MessagePort
+    );
+  });
+  expect(binding.send).toHaveBeenLastCalledWith({
+    type: 'route',
+    route: expect.objectContaining({
+      epoch: 3,
+      routeId: 'cart',
+      canonicalPath: '/cart',
+    }),
   });
 });

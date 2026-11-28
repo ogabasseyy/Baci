@@ -71,20 +71,25 @@ export function splitExperienceOpenPath(rawPath: string): {
 export function canonicalExperiencePath(
   base: string,
   routes: string[],
-  path: string
+  path: string,
+  options?: { privatePreview?: boolean }
 ) {
+  const blockedPrefix = options?.privatePreview
+    ? /^\/(checkout|admin|api|auth|dashboard|_baci)(\/|$)/
+    : /^\/(checkout|cart|admin|api|auth|dashboard|_baci)(\/|$)/;
   if (
     !/^\/[a-zA-Z0-9_/-]*$/.test(path) ||
     path.includes('//') ||
     path.split('/').some((p) => p === '.' || p === '..') ||
-    /^\/(checkout|cart|admin|api|auth|dashboard)(\/|$)/.test(path)
+    blockedPrefix.test(path)
   )
     throw Error('INVALID_REQUEST');
   const match = routes.some((route) => {
     const pattern = route
       .split('/')
       .map((part) =>
-        /^\[[a-zA-Z][a-zA-Z0-9_]*\]$/.test(part)
+        /^\[[a-zA-Z_][a-zA-Z0-9_]*\]$/.test(part) ||
+        (options?.privatePreview && /^:[a-zA-Z_][a-zA-Z0-9_]*$/.test(part))
           ? '[a-zA-Z0-9_-]+'
           : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       )
@@ -111,6 +116,7 @@ export function canonicalExperiencePath(
 export function createNavigationPresentation(deps: {
   base: string;
   routes: string[];
+  privatePreview?: boolean;
   state: () => NavigationState;
   now: () => number;
 }) {
@@ -154,7 +160,8 @@ export function createNavigationPresentation(deps: {
       const baseHref = canonicalExperiencePath(
         deps.base,
         resolvedPath ? [resolvedPath] : deps.routes,
-        pathname
+        pathname,
+        { privatePreview: deps.privatePreview }
       );
       const href = `${baseHref}${suffix}`;
       const old = replay.get(input.requestId);

@@ -41,7 +41,15 @@ describe('host-bootstrap-state-snippet', () => {
           priceNgn: 1500000,
           inStock: true,
           variants: [
-            { id: 'v1', label: '128GB', priceNgn: 1500000, inStock: true },
+            {
+              id: 'v1',
+              sku: 'OGA-16-128',
+              label: '128GB',
+              storage: '128GB',
+              color: 'Obsidian',
+              priceNgn: 1500000,
+              inStock: true,
+            },
           ],
         },
       ],
@@ -77,7 +85,7 @@ describe('host-bootstrap-state-snippet', () => {
             id: 'p1',
             slug: 'iphone-16',
             name: 'iPhone 16',
-            price: 1500000,
+            price: 1450000,
             available: false,
             variants: [],
           },
@@ -87,11 +95,21 @@ describe('host-bootstrap-state-snippet', () => {
       cache
     );
     expect(next.view).toBe('product');
-    expect((next.productDetail as Record<string, unknown>)?.brand).toBe(
-      'Apple'
-    );
-    expect((next.productDetail as Record<string, unknown>)?.inStock).toBe(
-      false
-    );
+    const detail = next.productDetail as Record<string, unknown>;
+    expect(detail?.brand).toBe('Apple');
+    expect(detail?.inStock).toBe(false);
+    expect(detail?.variants).toEqual([
+      expect.objectContaining({
+        id: 'v1',
+        sku: 'OGA-16-128',
+        label: '128GB',
+        storage: '128GB',
+        color: 'Obsidian',
+        price: 1450000,
+        priceNgn: 1450000,
+        available: false,
+        inStock: false,
+      }),
+    ]);
   });
 });

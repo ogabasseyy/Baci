@@ -70,3 +70,61 @@ it('does not permanently exhaust link presentation after completed presentations
     now += 1000;
   }
 });
+
+it('allows declared /cart and :param routes only in privatePreview mode while keeping /cart denied on published hosts and /checkout always denied', () => {
+  const baseState = () => ({
+    epoch: 1,
+    instanceId: 'i',
+    shopperPartition: 'p',
+    transition: false,
+    active: true,
+  });
+  const publishedNav = createNavigationPresentation({
+    base: 'https://shop.example',
+    routes: ['/cart', '/products/:slug'],
+    state: baseState,
+    now: () => 1000,
+  });
+  expect(() =>
+    publishedNav.presentCanonicalLink({ requestId: 'pub-cart', path: '/cart' })
+  ).toThrow('INVALID_REQUEST');
+
+  const previewNav = createNavigationPresentation({
+    base: 'https://shop.example',
+    routes: ['/', '/cart', '/products/:category/:productSlug'],
+    privatePreview: true,
+    state: baseState,
+    now: () => 1000,
+  });
+  expect(
+    previewNav.presentCanonicalLink({ requestId: 'prev-cart', path: '/cart' })
+      .href
+  ).toBe('https://shop.example/cart');
+  previewNav.cancel();
+
+  const previewNavLater = createNavigationPresentation({
+    base: 'https://shop.example',
+    routes: ['/', '/products/:category/:productSlug'],
+    privatePreview: true,
+    state: baseState,
+    now: () => 2000,
+  });
+  expect(
+    previewNavLater.presentCanonicalLink({
+      requestId: 'prev-pdp',
+      path: '/products/smartphones/iphone-16',
+    }).href
+  ).toBe('https://shop.example/products/smartphones/iphone-16');
+  expect(() =>
+    previewNavLater.presentCanonicalLink({
+      requestId: 'undeclared-cart',
+      path: '/cart',
+    })
+  ).toThrow('NOT_FOUND');
+  expect(() =>
+    previewNavLater.presentCanonicalLink({
+      requestId: 'prev-checkout',
+      path: '/checkout',
+    })
+  ).toThrow('INVALID_REQUEST');
+});

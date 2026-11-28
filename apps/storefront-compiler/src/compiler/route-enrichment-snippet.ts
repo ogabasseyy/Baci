@@ -69,7 +69,7 @@ function mergeEnrichedRouteWithLiveBootstrap(enrichedValue, liveBootstrap, asset
     const live = (row.id && hostById.get(row.id)) || (row.slug && hostBySlug.get(row.slug)) || null;
     if (!live) return row;
     return normalizeHostBootstrapProduct(
-      { ...row, ...live, priceNgn: typeof live.price === 'number' ? live.price : row.priceNgn, inStock: typeof live.available === 'boolean' ? live.available : row.inStock, brand: row.brand, condition: row.condition, shortSpecs: row.shortSpecs, sku: row.sku, imageUrl: row.imageUrl, imageAlt: row.imageAlt },
+      { ...row, ...live, _enrichedVariants: row.variants, priceNgn: typeof live.price === 'number' ? live.price : row.priceNgn, inStock: typeof live.available === 'boolean' ? live.available : row.inStock, brand: row.brand, condition: row.condition, shortSpecs: row.shortSpecs, sku: row.sku, categoryId: row.categoryId, imageUrl: row.imageUrl, imageAlt: row.imageAlt },
       assetsTarget,
       row.categorySlug || '',
       enrichedCache

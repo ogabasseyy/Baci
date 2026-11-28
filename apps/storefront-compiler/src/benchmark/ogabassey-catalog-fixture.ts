@@ -135,6 +135,7 @@ export function generateOgabasseyBackingCatalog(
       slug,
       name: `${brand} ${series} (${condition}) #${i + 1}`,
       categorySlug: category.slug,
+      categoryId: `cat_${category.slug}`,
       categoryName: category.name,
       brand,
       condition,

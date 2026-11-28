@@ -21,7 +21,7 @@ export function ExperiencePreviewNavigation({
             onNavigate(
               canonicalBase.replace(/\/$/, '') +
                 route.path.replace(
-                  /\[[^\]]+\]/g,
+                  /\[[^\]]+\]|:[a-zA-Z_][a-zA-Z0-9_]*/g,
                   route.view === 'collection'
                     ? 'devices'
                     : route.view === 'product'

@@ -45,7 +45,8 @@ export async function applySantaPriceToCart(input: {
     }
     // The same rounding as the price the shopper was shown.
     const price = santaMinorUnits(input.offer.grantedPrice);
-    if (line.negotiationStatus === 'accepted' || price >= line.unitPriceMinor) {
+    // The effective price, bargained or not: only one at or below Santa's keeps.
+    if (price >= line.unitPriceMinor) {
       return 'already_priced';
     }
     // The same right the cart's bargain button needs.

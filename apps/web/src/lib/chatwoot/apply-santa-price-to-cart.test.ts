@@ -61,6 +61,20 @@ describe('applySantaPriceToCart', () => {
     });
   });
 
+  it('replaces a worse bargain already on the line with Santa’s price', async () => {
+    cartWith({
+      ...line,
+      negotiationStatus: 'accepted',
+      negotiatedUnitPriceMinor: 9_900_000,
+      unitPriceMinor: 9_900_000,
+    });
+
+    expect(await apply()).toBe('applied');
+    expect(
+      mocks.mutateCart.mock.calls[0][1].command.negotiatedUnitPriceMinor
+    ).toBe(9_800_000);
+  });
+
   it('reports not applied when the cart only stored it as proposed', async () => {
     mocks.mutateCart.mockResolvedValue(saved(9_800_000, 'pending'));
 
@@ -141,7 +155,10 @@ describe('applySantaPriceToCart', () => {
   });
 
   it.each([
-    ['a retried add already priced it', { negotiationStatus: 'accepted' }],
+    [
+      'a retried add already priced it',
+      { negotiationStatus: 'accepted', unitPriceMinor: 9_800_000 },
+    ],
     ['the price already fell to Santa’s', { unitPriceMinor: 9_800_000 }],
   ])('changes nothing when %s', async (_name, change) => {
     cartWith({ ...line, ...change });

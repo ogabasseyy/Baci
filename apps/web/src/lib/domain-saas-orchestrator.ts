@@ -209,9 +209,25 @@ export async function reconcileProvisioningBinding(
           verificationRecords: records,
         });
       } else {
-        const verified = await vercelClient.verifyDomain(binding.hostname, {
-          signal: AbortSignal.timeout(8_000),
-        });
+        let verified: Awaited<ReturnType<typeof vercelClient.verifyDomain>>;
+        try {
+          verified = await vercelClient.verifyDomain(binding.hostname, {
+            signal: AbortSignal.timeout(8_000),
+          });
+        } catch (verifyError) {
+          const msg =
+            verifyError instanceof Error
+              ? verifyError.message.toLowerCase()
+              : '';
+          const isNotFound = msg.includes('not found') || msg.includes('404');
+          if (!isNotFound) {
+            throw verifyError;
+          }
+          // Earlier Vercel create never registered the project domain; safely retry addDomain.
+          verified = await vercelClient.addDomain(binding.hostname, {
+            signal: AbortSignal.timeout(8_000),
+          });
+        }
         records = mergeVercelChallengeRecords(records, verified.verification);
         binding = await writer.recordProviderResult({
           domainId: binding.domain_id,
@@ -221,12 +237,18 @@ export async function reconcileProvisioningBinding(
           verificationRecords: records,
         });
       }
-    } catch {
+    } catch (error) {
+      const msg = error instanceof Error ? error.message.toLowerCase() : '';
+      const isDefinitiveFailure =
+        !isResumingUnresolved &&
+        (msg.includes('missing vercel configuration') ||
+          msg.includes('forbidden') ||
+          msg.includes('unauthorized'));
       binding = await writer.recordProviderResult({
         domainId: binding.domain_id,
         operationId,
         provider: 'vercel',
-        state: 'indeterminate',
+        state: isDefinitiveFailure ? 'failed' : 'indeterminate',
         nextReconcileSeconds: 120,
       });
     }

@@ -130,10 +130,14 @@ export async function reconcileProvisioningBinding(
       }
 
       if (remote) {
-        records = extractCloudflareVerificationRecords(
+        const cfRecords = extractCloudflareVerificationRecords(
           binding.hostname,
           remote
         );
+        const persistedVercelRecords = records.filter(
+          (r) => r.purpose === 'vercel_ownership'
+        );
+        records = [...cfRecords, ...persistedVercelRecords];
         binding = await writer.recordProviderResult({
           domainId: binding.domain_id,
           operationId,

@@ -167,10 +167,21 @@ async function runDeleteDomain({
     clearTimeout(timeoutId);
 
     if (response.ok) {
-      toast({
-        title: 'Domain Deleted',
-        description: 'The domain has been successfully removed.',
-      });
+      const data = (await response.json().catch(() => null)) as {
+        released?: boolean;
+      } | null;
+      if (response.status === 202 || data?.released === false) {
+        toast({
+          title: 'Deletion In Progress',
+          description:
+            'Provider cleanup is finishing in the background. This domain will disappear once removal completes.',
+        });
+      } else {
+        toast({
+          title: 'Domain Deleted',
+          description: 'The domain has been successfully removed.',
+        });
+      }
       setShowDeleteDialog(false);
       router.refresh();
     } else {

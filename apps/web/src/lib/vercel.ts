@@ -37,6 +37,7 @@ async function fetchVercel(path: string, options: RequestInit = {}) {
   const response = await fetch(url.toString(), {
     ...options,
     headers,
+    signal: options.signal ?? AbortSignal.timeout(8_000),
   });
 
   const data = await response.json();

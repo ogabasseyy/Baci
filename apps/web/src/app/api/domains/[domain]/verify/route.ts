@@ -138,7 +138,7 @@ export async function POST(
     const { data: bindingRow, error: bindingError } = await supabase
       .from('domain_provider_bindings')
       .select(
-        'id, domain_id, hostname, cloudflare_zone_id, cloudflare_hostname_id, lifecycle_state'
+        'id, domain_id, hostname, cloudflare_zone_id, cloudflare_hostname_id, lifecycle_state, provider_verification_records'
       )
       .eq('domain_id', domainRecord.id)
       .maybeSingle();
@@ -175,7 +175,7 @@ export async function POST(
             zoneConfig
           );
 
-      const verificationRecords = extractCloudflareVerificationRecords(
+      const cfRecords = extractCloudflareVerificationRecords(
         bindingRow.hostname,
         cfRemote
       );
@@ -183,6 +183,35 @@ export async function POST(
         cfRemote?.status === 'active' && cfRemote?.ssl?.status === 'active';
 
       const vercelResult = await vercel.verifyDomain(bindingRow.hostname);
+      const persistedVercelRecords = Array.isArray(
+        bindingRow.provider_verification_records
+      )
+        ? bindingRow.provider_verification_records.filter(
+            (record: { purpose?: string }) =>
+              record?.purpose === 'vercel_ownership'
+          )
+        : [];
+      const liveVercelRecords = (vercelResult.verification ?? [])
+        .filter((v) => v.type === 'TXT' && v.domain && v.value)
+        .map((v) => ({
+          name: v.domain,
+          purpose: 'vercel_ownership' as const,
+          status: 'pending' as const,
+          type: 'TXT' as const,
+          value: v.value,
+        }));
+      const mergedVercelRecords = [...persistedVercelRecords];
+      for (const live of liveVercelRecords) {
+        if (
+          !mergedVercelRecords.some(
+            (r: { name?: string; value?: string }) =>
+              r.name === live.name && r.value === live.value
+          )
+        ) {
+          mergedVercelRecords.push(live);
+        }
+      }
+      const verificationRecords = [...cfRecords, ...mergedVercelRecords];
       if (!cfActive || !vercelResult.verified) {
         return NextResponse.json(
           {

@@ -17,12 +17,12 @@ const LANDING_FAQS = [
   {
     question: 'Can customers negotiate prices or use discount codes?',
     answer:
-      'Yes! Baci has built-in price negotiations (single-item and whole-cart offers with margin-protected counter-offers and real-time mobile approvals), plus percentage or fixed-amount discount codes, promo vouchers, and tiered loyalty rewards.',
+      'Yes! Every store can create percentage or fixed-amount discount codes and promo vouchers. On Pro and above, you can also enable built-in price negotiations (single-item and whole-cart offers with margin-protected counter-offers and real-time mobile approvals) and tiered loyalty rewards.',
   },
   {
     question: 'What payment methods can I accept?',
     answer:
-      'Baci supports Paystack, Korapay, Dedicated Virtual Bank Accounts (DVA), Pay on Delivery, Pay-for-Me links, USDT/USDC crypto via Juicyway, and Buy Now Pay Later through CredPal, Credit Direct, and Klump—plus Ship on Credit and branch Virtual Terminals.',
+      'Baci supports Paystack, Korapay, Dedicated Virtual Bank Accounts (DVA), Pay on Delivery, Pay-for-Me links, USDT/USDC crypto via Juicyway, and Buy Now Pay Later through CredPal, Credit Direct, and Klump—plus Ship on Credit and branch Virtual Terminals on eligible plans. Gateway availability depends on your plan, country, and provider setup.',
   },
   {
     question: 'Can I buy or connect my own domain name and email?',

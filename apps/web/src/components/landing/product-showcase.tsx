@@ -9,31 +9,56 @@ import {
   Tag,
   Ticket,
 } from 'lucide-react';
-import { useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 
 type ShowcaseMode = 'negotiation' | 'discounts' | 'mobile-admin';
 
 const LIST_PRICE = 120_000;
+const SHOWCASE_TABS = [
+  { id: 'negotiation', label: 'Price Negotiation', Icon: Handshake },
+  { id: 'discounts', label: 'Discounts & Loyalty', Icon: Ticket },
+  { id: 'mobile-admin', label: 'Mobile Admin', Icon: Smartphone },
+] as const;
 
 export function ProductShowcase() {
   const [mode, setMode] = useState<ShowcaseMode>('negotiation');
   const [offerAmount, setOfferAmount] = useState<number>(118_000);
-  const [appliedCode, setAppliedCode] = useState<
-    'WELCOME10' | 'VIP5000' | null
-  >('WELCOME10');
+  const [appliedCode, setAppliedCode] = useState<'WELCOME10' | 'VIP5000'>(
+    'WELCOME10'
+  );
   const [negotiationApproved, setNegotiationApproved] =
     useState<boolean>(false);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const isAutoAccepted = offerAmount >= 117_600; // within 2% auto-negotiation floor
+  const isAutoAccepted = offerAmount >= 117_600;
   const counterOffer = 117_600;
-
   const discountAmount =
-    appliedCode === 'WELCOME10'
-      ? Math.round(LIST_PRICE * 0.1)
-      : appliedCode === 'VIP5000'
-        ? 5_000
-        : 0;
+    appliedCode === 'WELCOME10' ? Math.round(LIST_PRICE * 0.1) : 5_000;
   const finalTotal = LIST_PRICE - discountAmount;
+
+  function handleTabKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % SHOWCASE_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + SHOWCASE_TABS.length) % SHOWCASE_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = SHOWCASE_TABS.length - 1;
+    }
+    if (nextIndex === null) return;
+
+    event.preventDefault();
+    const nextTab = SHOWCASE_TABS[nextIndex];
+    if (nextTab) {
+      setMode(nextTab.id);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  }
 
   return (
     <div className="mt-16 rounded-3xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 lg:p-10 shadow-sm">
@@ -53,33 +78,22 @@ export function ProductShowcase() {
           aria-label="Interactive product preview modes"
           className="inline-flex flex-wrap gap-2 p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800"
         >
-          {(
-            [
-              {
-                id: 'negotiation',
-                label: 'Price Negotiation',
-                Icon: Handshake,
-              },
-              {
-                id: 'discounts',
-                label: 'Discounts & Loyalty',
-                Icon: Ticket,
-              },
-              {
-                id: 'mobile-admin',
-                label: 'Mobile Admin',
-                Icon: Smartphone,
-              },
-            ] as const
-          ).map(({ id, label, Icon }) => {
+          {SHOWCASE_TABS.map(({ id, label, Icon }, index) => {
             const selected = mode === id;
             return (
               <button
                 key={id}
+                ref={(el) => {
+                  tabRefs.current[index] = el;
+                }}
                 type="button"
                 role="tab"
+                id={`showcase-tab-${id}`}
                 aria-selected={selected}
+                aria-controls={`showcase-panel-${id}`}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => setMode(id)}
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   selected
                     ? 'bg-white dark:bg-slate-950 text-primary dark:text-white shadow-xs'
@@ -94,15 +108,16 @@ export function ProductShowcase() {
         </div>
       </div>
 
-      {/* Mode 1: Price Negotiation */}
       {mode === 'negotiation' && (
         <div
           role="tabpanel"
+          id="showcase-panel-negotiation"
+          aria-labelledby="showcase-tab-negotiation"
           className="grid gap-6 lg:grid-cols-2 items-center rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 p-6"
         >
           <div className="space-y-4">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-              Margin-Protected Haggling
+              Margin-Protected Haggling · Pro+
             </span>
             <h4 className="text-xl font-bold text-primary dark:text-white">
               Close hesitant buyers without hurting your margins
@@ -162,28 +177,27 @@ export function ProductShowcase() {
                   </span>
                 </div>
               ) : (
-                <div className="space-y-1.5 text-xs pt-1">
-                  <p className="text-amber-700 dark:text-amber-300 font-medium">
-                    Below floor—Baci sends a margin-safe counter-offer of ₦
-                    {counterOffer.toLocaleString()} or routes price-match
-                    evidence to Mobile Admin.
-                  </p>
-                </div>
+                <p className="text-xs text-amber-700 dark:text-amber-300 font-medium pt-1">
+                  Below floor—Baci sends a margin-safe counter-offer of ₦
+                  {counterOffer.toLocaleString()} or routes price-match evidence
+                  to Mobile Admin.
+                </p>
               )}
             </div>
           </div>
         </div>
       )}
 
-      {/* Mode 2: Discounts & Loyalty */}
       {mode === 'discounts' && (
         <div
           role="tabpanel"
+          id="showcase-panel-discounts"
+          aria-labelledby="showcase-tab-discounts"
           className="grid gap-6 lg:grid-cols-2 items-center rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 p-6"
         >
           <div className="space-y-4">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-purple-500/10 text-purple-700 dark:text-purple-300">
-              Promotions & Retention
+              Promotions &amp; Retention
             </span>
             <h4 className="text-xl font-bold text-primary dark:text-white">
               Discount codes, promo vouchers &amp; tiered loyalty built in
@@ -223,7 +237,7 @@ export function ProductShowcase() {
               <span>₦{LIST_PRICE.toLocaleString()}</span>
             </div>
             <div className="flex justify-between text-emerald-700 dark:text-emerald-300 font-medium">
-              <span>Promo ({appliedCode ?? 'None'})</span>
+              <span>Promo ({appliedCode})</span>
               <span>-₦{discountAmount.toLocaleString()}</span>
             </div>
             <div className="flex justify-between font-bold text-primary dark:text-white pt-2 border-t border-slate-200 dark:border-slate-800">
@@ -237,10 +251,11 @@ export function ProductShowcase() {
         </div>
       )}
 
-      {/* Mode 3: Mobile Admin Super-App */}
       {mode === 'mobile-admin' && (
         <div
           role="tabpanel"
+          id="showcase-panel-mobile-admin"
+          aria-labelledby="showcase-tab-mobile-admin"
           className="grid gap-6 lg:grid-cols-2 items-center rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 p-6"
         >
           <div className="space-y-4">

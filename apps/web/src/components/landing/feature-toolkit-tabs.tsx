@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { FeatureIcon } from '@/components/landing/feature-icon';
 import {
+  PLATFORM_AVAILABILITY_NOTE,
   PLATFORM_FEATURE_CATEGORIES,
   type PlatformFeatureCategory,
 } from '@/config/platform-features';
@@ -164,11 +165,20 @@ export function FeatureToolkitTabs({
                       {surface}
                     </li>
                   ))}
+                  {item.availability && (
+                    <li className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-accent/10 text-accent">
+                      {item.availability}
+                    </li>
+                  )}
                 </ul>
               </article>
             </li>
           ))}
         </ul>
+
+        <p className="mt-6 text-xs text-muted-foreground">
+          {PLATFORM_AVAILABILITY_NOTE}
+        </p>
       </div>
     </div>
   );

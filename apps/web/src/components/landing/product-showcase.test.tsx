@@ -3,8 +3,25 @@ import { describe, expect, it } from 'vitest';
 import { ProductShowcase } from '@/components/landing/product-showcase';
 
 describe('ProductShowcase', () => {
-  it('renders Price Negotiation preview by default and updates offer state', () => {
+  it('renders Price Negotiation preview by default with ARIA tab-panel wiring and updates offer state', () => {
     render(<ProductShowcase />);
+
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(tabs[0]).toHaveAttribute('tabindex', '0');
+    expect(tabs[0]).toHaveAttribute(
+      'aria-controls',
+      'showcase-panel-negotiation'
+    );
+    expect(tabs[1]).toHaveAttribute('tabindex', '-1');
+
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveAttribute('id', 'showcase-panel-negotiation');
+    expect(panel).toHaveAttribute(
+      'aria-labelledby',
+      'showcase-tab-negotiation'
+    );
 
     expect(
       screen.getByText(/Within your 2% margin floor/i)
@@ -36,5 +53,25 @@ describe('ProductShowcase', () => {
     expect(
       screen.getByRole('button', { name: /Approved/i })
     ).toBeInTheDocument();
+  });
+
+  it('supports ArrowRight, ArrowLeft, End, and Home keyboard navigation', () => {
+    render(<ProductShowcase />);
+
+    const tabs = screen.getAllByRole('tab');
+    tabs[0].focus();
+
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(tabs[1]).toHaveAttribute('tabindex', '0');
+
+    fireEvent.keyDown(tabs[1], { key: 'End' });
+    expect(tabs[2]).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(tabs[2], { key: 'Home' });
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(tabs[0], { key: 'ArrowLeft' });
+    expect(tabs[2]).toHaveAttribute('aria-selected', 'true');
   });
 });

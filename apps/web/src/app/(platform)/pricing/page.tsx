@@ -7,6 +7,7 @@ import { PlatformHeader } from '@/components/platform/header';
 import { JsonLd } from '@/components/seo/json-ld';
 import { Button } from '@/components/ui/button';
 import { PLATFORM_CONFIG } from '@/config/platform';
+import { PLATFORM_AVAILABILITY_NOTE } from '@/config/platform-features';
 
 const PRICING_TITLE = 'Pricing - Baci';
 const PRICING_DESCRIPTION =
@@ -63,7 +64,7 @@ const PRICING_PLANS: readonly PricingPlan[] = [
       'Up to 10 Products',
       'AI Storefront & Visual Builder (29+ Blocks)',
       'Paystack, Korapay, Bank Transfer (DVA) & POD',
-      'Discount Codes, Price Negotiations & Reviews',
+      'Discount Codes, Verified Reviews & Messaging',
       'Baci Mobile Admin App (iOS & Android)',
       'Standard Support',
     ],
@@ -79,10 +80,10 @@ const PRICING_PLANS: readonly PricingPlan[] = [
     features: [
       'Unlimited Products & Categories',
       'Custom Web Domain + Custom Sender Email',
+      'Price Negotiations ("Haggling") & Loyalty Tiers',
       'BNPL (CredPal, Credit Direct, Klump) & Crypto',
       'Ad Pixels, Server-Side CAPI & ROAS Sync',
-      'Jumia Marketplace Sync & Shopping Feeds',
-      'Loyalty Tiers, Blog Engine & AI SEO Tools',
+      'Jumia Marketplace Sync, Feeds & AI SEO Tools',
       'Priority Support & No Baci Transaction Fees',
     ],
     cta: 'Get Started',
@@ -131,8 +132,14 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
     premium: true,
   },
   {
-    feature: 'Price Negotiations & Discount Codes',
+    feature: 'Discount Codes, Verified Reviews & Messaging',
     free: true,
+    pro: true,
+    premium: true,
+  },
+  {
+    feature: 'Price Negotiations ("Haggling")',
+    free: false,
     pro: true,
     premium: true,
   },
@@ -236,6 +243,9 @@ export default function PricingPage() {
               </h1>
               <p className="text-xl text-muted-foreground">
                 Start for free, upgrade as you grow. No hidden fees.
+              </p>
+              <p className="mt-3 text-sm text-muted-foreground">
+                {PLATFORM_AVAILABILITY_NOTE}
               </p>
             </div>
 

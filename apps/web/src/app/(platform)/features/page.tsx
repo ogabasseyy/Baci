@@ -10,6 +10,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { Button } from '@/components/ui/button';
 import { PLATFORM_CONFIG } from '@/config/platform';
 import {
+  PLATFORM_AVAILABILITY_NOTE,
   PLATFORM_FEATURE_CATEGORIES,
   PLATFORM_SPOTLIGHT_FEATURES,
 } from '@/config/platform-features';
@@ -91,6 +92,9 @@ export default function FeaturesPage() {
                 From AI storefront creation and price negotiations to discount
                 codes, virtual terminals, and mobile inventory management—all in
                 one platform.
+              </p>
+              <p className="mt-4 text-sm text-muted-foreground">
+                {PLATFORM_AVAILABILITY_NOTE}
               </p>
             </div>
 
@@ -190,6 +194,11 @@ export default function FeaturesPage() {
                               {surface}
                             </li>
                           ))}
+                          {item.availability && (
+                            <li className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-accent/10 text-accent">
+                              {item.availability}
+                            </li>
+                          )}
                         </ul>
                       </article>
                     </li>

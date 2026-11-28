@@ -16,11 +16,17 @@ import {
 } from '@/lib/committed-snapshot-store';
 import { runWhenPageActivated } from '@/lib/dom/run-when-page-activated';
 import type { Product } from '../types';
+import { readSavedItemsFromStorage } from './read-saved-items-storage';
 
 interface ToastState {
   show: boolean;
   message: string;
   type: 'add' | 'remove';
+}
+
+interface PendingSavedAction {
+  action: 'add' | 'remove';
+  product: Product;
 }
 
 interface V2SavedContextType {
@@ -63,78 +69,49 @@ function warnMissingSavedProvider() {
   console.warn('V2SavedProvider is missing; using inert saved-items fallback');
 }
 
-function hasRequiredStoredString(
-  value: Record<string, unknown>,
-  key: 'image' | 'name' | 'price'
-) {
-  const fieldValue = value[key];
-  return typeof fieldValue === 'string' && fieldValue.trim().length > 0;
-}
-
-function isStoredSavedProduct(value: unknown): value is Product {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-
-  const product = value as Record<string, unknown>;
-  const hasValidId =
-    (typeof product.id === 'string' && product.id.trim().length > 0) ||
-    typeof product.id === 'number';
-
-  return (
-    hasValidId &&
-    hasRequiredStoredString(product, 'name') &&
-    hasRequiredStoredString(product, 'price') &&
-    hasRequiredStoredString(product, 'image') &&
-    typeof product.description === 'string'
-  );
-}
-
-function warnInvalidSavedStorageData() {
-  console.warn('Saved items storage returned invalid data');
-}
-
-function readSavedItemsFromStorage(): Product[] {
-  let stored: string | null = null;
-
-  try {
-    stored = window.localStorage.getItem(SAVED_STORAGE_KEY);
-  } catch (error) {
-    warnSavedStorageUnavailable(error);
-    return [];
-  }
-
-  if (!stored) {
-    return [];
-  }
-
-  try {
-    const parsedSavedItems: unknown = JSON.parse(stored);
-
-    if (Array.isArray(parsedSavedItems)) {
-      const validSavedItems = parsedSavedItems.filter(isStoredSavedProduct);
-
-      if (validSavedItems.length !== parsedSavedItems.length) {
-        warnInvalidSavedStorageData();
-      }
-
-      return validSavedItems;
-    }
-
-    warnInvalidSavedStorageData();
-    return [];
-  } catch (error) {
-    console.error('Failed to parse saved items', error);
-    return [];
-  }
-}
-
 function writeSavedItemsToStorage(savedItems: Product[]) {
   try {
     window.localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(savedItems));
   } catch (error) {
     warnSavedStorageUnavailable(error);
   }
+}
+
+function toggleSavedListItem(
+  list: readonly Product[],
+  product: Product
+): { action: 'add' | 'remove'; nextList: Product[] } {
+  const exists = list.some((item) => String(item.id) === String(product.id));
+  if (exists) {
+    return {
+      action: 'remove',
+      nextList: list.filter((item) => String(item.id) !== String(product.id)),
+    };
+  }
+
+  return { action: 'add', nextList: [...list, product] };
+}
+
+function reconcilePendingSavedActions(
+  storedItems: Product[],
+  pendingActions: readonly PendingSavedAction[]
+): Product[] {
+  let nextItems = storedItems;
+
+  for (const pending of pendingActions) {
+    const exists = nextItems.some(
+      (item) => String(item.id) === String(pending.product.id)
+    );
+    if (pending.action === 'add' && !exists) {
+      nextItems = [...nextItems, pending.product];
+    } else if (pending.action === 'remove' && exists) {
+      nextItems = nextItems.filter(
+        (item) => String(item.id) !== String(pending.product.id)
+      );
+    }
+  }
+
+  return nextItems;
 }
 
 export const useV2Saved = () => {
@@ -167,13 +144,29 @@ export const V2SavedProvider: React.FC<{
     type: 'add',
   });
   const hasHydratedStorageRef = useRef(false);
+  const pendingActionsRef = useRef<PendingSavedAction[]>([]);
+  const unhydratedItemsRef = useRef<Product[]>([]);
 
   const hydrateSavedItems = () => {
-    if (!enabled || typeof window === 'undefined' || hasHydratedStorageRef.current) {
+    if (
+      !enabled ||
+      typeof window === 'undefined' ||
+      hasHydratedStorageRef.current
+    ) {
       return null;
     }
 
-    const nextSavedItems = readSavedItemsFromStorage();
+    const storedItems = readSavedItemsFromStorage(
+      SAVED_STORAGE_KEY,
+      warnSavedStorageUnavailable
+    );
+    const pendingActions = pendingActionsRef.current;
+    pendingActionsRef.current = [];
+    unhydratedItemsRef.current = [];
+    const nextSavedItems =
+      pendingActions.length > 0
+        ? reconcilePendingSavedActions(storedItems, pendingActions)
+        : storedItems;
 
     hasHydratedStorageRef.current = true;
     setHasHydratedStorage(true);
@@ -182,8 +175,18 @@ export const V2SavedProvider: React.FC<{
   };
 
   useEffect(() => {
-    if (!enabled || typeof window === 'undefined' || hasHydratedStorageRef.current) {
+    if (
+      !enabled ||
+      typeof window === 'undefined' ||
+      hasHydratedStorageRef.current
+    ) {
       return undefined;
+    }
+
+    if (pendingActionsRef.current.length > 0) {
+      return runWhenPageActivated(() => {
+        hydrateSavedItems();
+      });
     }
 
     let cancelActivationGate: (() => void) | undefined;
@@ -243,27 +246,36 @@ export const V2SavedProvider: React.FC<{
   const toggleSaved = (product: Product) => {
     const hydratedSavedItems = hydrateSavedItems();
 
+    if (!enabled && !hasHydratedStorageRef.current) {
+      const { action, nextList } = toggleSavedListItem(
+        unhydratedItemsRef.current,
+        product
+      );
+      unhydratedItemsRef.current = nextList;
+      pendingActionsRef.current.push({ action, product });
+      setSavedItems(nextList);
+      setToastState({
+        show: true,
+        message:
+          action === 'add' ? 'Added to Saved Items' : 'Removed from Saved',
+        type: action,
+      });
+      return;
+    }
+
     setSavedItems((prev) => {
       // First interaction may synchronously hydrate storage and enqueue that
       // state update in the same React batch; prefer the freshly-read storage
       // snapshot, otherwise use the already-hydrated state.
       const source = hydratedSavedItems ?? prev;
-      // Ensure we compare IDs correctly (handle string/number mismatch if any)
-      const exists = source.some((p) => String(p.id) === String(product.id));
-      if (exists) {
-        setToastState({
-          show: true,
-          message: 'Removed from Saved',
-          type: 'remove',
-        });
-        return source.filter((p) => String(p.id) !== String(product.id));
-      }
+      const { action, nextList } = toggleSavedListItem(source, product);
       setToastState({
         show: true,
-        message: 'Added to Saved Items',
-        type: 'add',
+        message:
+          action === 'add' ? 'Added to Saved Items' : 'Removed from Saved',
+        type: action,
       });
-      return [...source, product];
+      return nextList;
     });
   };
 

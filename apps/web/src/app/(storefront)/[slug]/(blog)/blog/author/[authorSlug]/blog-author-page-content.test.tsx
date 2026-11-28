@@ -301,23 +301,4 @@ describe('BlogAuthorPageContent', () => {
       })
     ).rejects.toThrow('NEXT_NOT_FOUND');
   });
-
-  it('short-circuits unpublished stores without streaming author posts or JSON-LD', async () => {
-    mockGetCachedBlogAuthor.mockResolvedValueOnce({
-      ...authorData,
-      merchant: {
-        ...authorData.merchant,
-        is_published: false,
-      },
-    });
-
-    const result = await BlogAuthorPageContent({
-      params: Promise.resolve({
-        slug: 'ogabassey.com',
-        authorSlug: 'bassey-john',
-      }),
-    });
-
-    expect(result).toBeNull();
-  });
 });

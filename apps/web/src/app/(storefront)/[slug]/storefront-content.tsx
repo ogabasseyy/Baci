@@ -10,13 +10,11 @@ import type { V2ThemeMode } from '@/components/storefront/ogabassey/providers/v2
 import { StorefrontPageSkeleton } from '@/components/ui/skeletons';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
-import { StorefrontMerchantProvider } from '@/hooks/merchant/storefront-merchant-provider';
 import { getStorefrontNavigationCategories } from '@/lib/cached-categories';
 import {
   type CachedMerchant,
   getCachedStorefrontHomeProducts,
 } from '@/lib/cached-data';
-import { toTemplateMerchantData } from '@/lib/merchant-template-data';
 import type { Product } from '@/lib/products';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
@@ -27,7 +25,8 @@ import {
 } from '@/lib/seo-utils';
 import { buildRequestScopedStoreUrl } from '@/lib/store-url';
 import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
-import type { TemplateComponents } from '@/templates/registry';
+import { renderStorefrontFallbackHome } from './storefront-fallback-home';
+import { renderStorefrontGenericTemplateHome } from './storefront-generic-template-home';
 
 interface StorefrontContentProps {
   merchant: CachedMerchant;
@@ -176,26 +175,6 @@ function getFirstStorefrontHomeCategory(
   }
 
   return Array.isArray(category) ? (category[0] ?? null) : category;
-}
-
-async function renderDefaultStorefrontWrapper({
-  categories,
-  initialTheme,
-  merchantProducts,
-}: {
-  categories: { name: string; slug: string }[];
-  initialTheme?: V2ThemeMode;
-  merchantProducts: Product[];
-}) {
-  const { StorefrontWrapper } = await import('./storefront-wrapper');
-
-  return (
-    <StorefrontWrapper
-      products={merchantProducts}
-      categories={categories}
-      initialTheme={initialTheme}
-    />
-  );
 }
 
 /**
@@ -492,64 +471,22 @@ export async function StorefrontContent({
         );
       }
     } else if (genericComponentsPromise) {
-      let TemplateHome: TemplateComponents['Home'] | null = null;
-      let templateMerchant: ReturnType<typeof toTemplateMerchantData> | null =
-        null;
+      const renderedTemplateHome = await renderStorefrontGenericTemplateHome({
+        categories: categories || [],
+        discoveryLinksSection,
+        genericComponentsPromise,
+        homepageSchema,
+        initialTheme,
+        merchant,
+        merchantProducts,
+        onMissingTemplate: warnMissingTemplate,
+        onTemplateError: reportTemplateRenderFailure,
+        pathPrefix,
+        templateId,
+      });
 
-      try {
-        const components: TemplateComponents | null =
-          await genericComponentsPromise;
-
-        if (components) {
-          TemplateHome = components.Home;
-          templateMerchant = toTemplateMerchantData(merchant);
-        } else {
-          warnMissingTemplate({
-            merchantId: merchant.id,
-            merchantTemplateId: merchant.template_id,
-            resolvedTemplateId: templateId,
-          });
-        }
-      } catch (error) {
-        reportTemplateRenderFailure({
-          error,
-          merchantId: merchant.id,
-          templateId,
-        });
-        console.error('Failed to server-render storefront template:', {
-          merchantId: merchant.id,
-          templateId,
-          error,
-        });
-        TemplateHome = null;
-        templateMerchant = null;
-      }
-
-      const routingMode = pathPrefix === '' ? 'domain' : 'path';
-
-      if (TemplateHome && templateMerchant) {
-        return (
-          <>
-            {homepageSchema}
-            <AnalyticsProvider />
-            <StorefrontMerchantProvider
-              initialMerchant={templateMerchant}
-              initialRoutingMode={routingMode}
-              navigationCategories={categories || []}
-              slug={merchant.slug}
-            >
-              <TemplateHome
-                storeSlug={merchant.slug}
-                merchant={templateMerchant}
-                products={merchantProducts}
-                categories={categories || []}
-                isPreview={false}
-                initialTheme={initialTheme}
-              />
-            </StorefrontMerchantProvider>
-            {discoveryLinksSection}
-          </>
-        );
+      if (renderedTemplateHome) {
+        return renderedTemplateHome;
       }
     } else {
       warnMissingTemplate({
@@ -560,26 +497,15 @@ export async function StorefrontContent({
     }
   }
 
-  return (
-    <>
-      {homepageSchema}
-      <StorefrontMerchantProvider
-        initialMerchant={toTemplateMerchantData(merchant)}
-        initialRoutingMode={pathPrefix === '' ? 'domain' : 'path'}
-        navigationCategories={categories || []}
-        slug={merchant.slug}
-      >
-        {
-          await renderDefaultStorefrontWrapper({
-            merchantProducts,
-            categories: categories || [],
-            initialTheme,
-          })
-        }
-      </StorefrontMerchantProvider>
-      {discoveryLinksSection}
-    </>
-  );
+  return renderStorefrontFallbackHome({
+    categories: categories || [],
+    discoveryLinksSection,
+    homepageSchema,
+    initialTheme,
+    merchant,
+    merchantProducts,
+    pathPrefix,
+  });
 }
 
 /**

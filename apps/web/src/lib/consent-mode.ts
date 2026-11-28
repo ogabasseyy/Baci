@@ -43,21 +43,35 @@ declare global {
   }
 }
 
+const CONSENT_DEFAULTS_APPLIED = Symbol.for('baci.consentModeDefaultsApplied');
+
+type ConsentDataLayer = unknown[] & {
+  [CONSENT_DEFAULTS_APPLIED]?: boolean;
+};
+
 /**
- * Initialize Google Consent Mode v2 with default denied state
- * This MUST be called before gtag.js loads
+ * Initialize Google Consent Mode v2 with default denied state.
+ * Idempotent per `window.dataLayer` instance so multiple Google tags (GA4 and
+ * GPT) can safely ensure defaults exist without pushing duplicate `default`
+ * commands after a shopper has already granted consent.
  */
 export function initializeConsentMode(): void {
   if (typeof window === 'undefined') return;
 
-  // Initialize dataLayer
   window.dataLayer = window.dataLayer || [];
+  const dataLayer = window.dataLayer as ConsentDataLayer;
 
-  // Define gtag function
-  window.gtag = function gtag() {
-    // biome-ignore lint/complexity/noArguments: Google Tag Manager pattern
-    window.dataLayer.push(arguments);
-  };
+  if (typeof window.gtag !== 'function') {
+    window.gtag = function gtag() {
+      // biome-ignore lint/complexity/noArguments: Google Tag Manager pattern
+      window.dataLayer.push(arguments);
+    };
+  }
+
+  if (dataLayer[CONSENT_DEFAULTS_APPLIED]) {
+    return;
+  }
+  dataLayer[CONSENT_DEFAULTS_APPLIED] = true;
 
   // Set default consent state BEFORE any tags fire
   window.gtag('consent', 'default', {
@@ -112,7 +126,10 @@ export function updateConsentMode(preferences: {
   marketing: boolean;
   functional: boolean;
 }): void {
-  if (typeof window === 'undefined' || !window.gtag) return;
+  if (typeof window === 'undefined') return;
+  if (typeof window.gtag !== 'function') {
+    initializeConsentMode();
+  }
 
   const consentUpdate: ConsentSettings = {
     ad_storage: preferences.marketing ? 'granted' : 'denied',

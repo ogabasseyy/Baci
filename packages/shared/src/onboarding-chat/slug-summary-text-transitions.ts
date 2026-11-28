@@ -91,7 +91,7 @@ export function transitionFromSummaryText(
 ): TransitionResult {
   const normalizedSummary = lower.replace(/[!.\s]+$/g, '');
   if (
-    /^(?:yes(?:\s*,)?\s*)?(?:launch(?:\s+(?:my\s+store|store|it|now))?|yes)$/.test(
+    /^(?:yes(?:\s*,)?\s*)?(?:(?:please\s+)?launch(?:\s+(?:my\s+store|store|it|now))?|yes)$/.test(
       normalizedSummary
     )
   ) {

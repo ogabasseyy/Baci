@@ -1,21 +1,39 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ catalog: vi.fn(), row: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  catalog: vi.fn(),
+  row: vi.fn(),
+  stock: vi.fn(),
+  eq: vi.fn(),
+  entry: vi.fn(),
+}));
+vi.mock('@/lib/chatwoot/is-chat-product-in-stock', () => ({
+  isChatProductInStock: mocks.stock,
+}));
 vi.mock('@/ai/santa-data', () => ({
   getCachedSantaProductList: mocks.catalog,
+  fetchSantaProductEntry: mocks.entry,
 }));
 vi.mock('@/lib/supabase/public', () => ({
   createPublicClient: () => ({
     from: () => {
       const chain: Record<string, unknown> = {};
-      for (const m of ['select', 'eq']) chain[m] = () => chain;
+      chain.select = () => chain;
+      chain.eq = (...args: unknown[]) => {
+        mocks.eq(...args);
+        return chain;
+      };
       chain.maybeSingle = () => mocks.row();
       return chain;
     },
   }),
 }));
 
-import { SANTA_NO_DEAL_REPLY, verifySantaAnswer } from './chat-santa-offers';
+import {
+  loadSantaProductTerms,
+  SANTA_NO_DEAL_REPLY,
+  verifySantaAnswer,
+} from './chat-santa-offers';
 
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const input = (text: string) => ({
@@ -29,6 +47,11 @@ const grant = (price: number) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.stock.mockResolvedValue(true);
+  mocks.entry.mockResolvedValue({
+    name: 'Demo Phone X',
+    max_discount_percentage: 10,
+  });
   mocks.catalog.mockResolvedValue([
     {
       name: 'Demo Phone X',
@@ -66,6 +89,94 @@ describe('verifySantaAnswer', () => {
         },
       ],
       dropped: false,
+    });
+  });
+
+  it('grants no price on a product the chat card cannot add', async () => {
+    mocks.row.mockResolvedValue({
+      data: {
+        id: 'p-1',
+        name: 'Demo Phone X',
+        slug: 'demo-phone-6.7',
+        price: 100000,
+        has_variants: false,
+      },
+      error: null,
+    });
+    const result = await verifySantaAnswer(input(grant(90000)));
+    expect(result).toEqual({
+      reply: SANTA_NO_DEAL_REPLY,
+      offers: [],
+      dropped: true,
+    });
+  });
+
+  it('finds a renamed product by the id an offer recorded', async () => {
+    // No longer in the sampled prompt list, and renamed since the offer.
+    mocks.catalog.mockResolvedValue([]);
+    mocks.entry.mockResolvedValue({
+      name: 'Demo Phone X Plus',
+      max_discount_percentage: 2,
+    });
+    mocks.row.mockResolvedValue({
+      data: {
+        id: 'p-1',
+        name: 'Demo Phone X Plus',
+        slug: 'demo-phone-x',
+        price: 100000,
+        has_variants: false,
+      },
+      error: null,
+    });
+
+    expect(
+      await loadSantaProductTerms({
+        merchantId: MERCHANT,
+        priceNegotiationEnabled: true,
+        currency: 'NGN',
+        productId: 'p-1',
+      })
+    ).toMatchObject({ productId: 'p-1', maxDiscountPercentage: 2 });
+    expect(mocks.eq).toHaveBeenCalledWith('id', 'p-1');
+    expect(mocks.entry).toHaveBeenCalledWith(
+      MERCHANT,
+      true,
+      'Demo Phone X Plus',
+      100000
+    );
+  });
+
+  it('refuses a discount the live catalog no longer allows', async () => {
+    // The cached prompt list still says 10%; today's margin allows 2%.
+    mocks.entry.mockResolvedValue({
+      name: 'Demo Phone X',
+      max_discount_percentage: 2,
+    });
+
+    const result = await verifySantaAnswer(input(grant(90000)));
+
+    expect(result).toMatchObject({ offers: [], dropped: true });
+    expect(mocks.entry).toHaveBeenCalledWith(
+      MERCHANT,
+      true,
+      'Demo Phone X',
+      100000
+    );
+  });
+
+  it('grants the same rounded price it will charge', async () => {
+    const result = await verifySantaAnswer(input(grant(97999.9902)));
+    expect(result.offers[0]?.grantedPrice).toBe(98000);
+  });
+
+  it('grants no price on a sold-out product', async () => {
+    mocks.stock.mockResolvedValue(false);
+    const result = await verifySantaAnswer(input(grant(90000)));
+    expect(result).toMatchObject({ offers: [], dropped: true });
+    expect(mocks.stock).toHaveBeenCalledWith({
+      merchantId: MERCHANT,
+      slug: 'demo-phone-x',
+      currency: 'NGN',
     });
   });
 

@@ -59,5 +59,12 @@ describe('StorefrontOgabasseyHeaderBridge', () => {
       'data-base-path',
       ''
     );
+    expect(mockChromeRuntime).toHaveBeenCalledWith(
+      expect.objectContaining({
+        basePath: '',
+        merchant: ogabasseyMerchant,
+        section: 'header',
+      })
+    );
   });
 });

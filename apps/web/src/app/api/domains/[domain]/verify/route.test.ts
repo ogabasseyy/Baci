@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type ServerModule = typeof import('next/server');
+type CloudflareSaasModule = typeof import('@/lib/cloudflare-saas');
 
 type MutationRecord = {
   filters: [string, unknown][];
@@ -65,7 +66,7 @@ vi.mock('@/lib/merchant-feature-gates', () => ({
 }));
 
 vi.mock('@/lib/cloudflare-saas', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/cloudflare-saas')>();
+  const actual = await importOriginal<CloudflareSaasModule>();
   return {
     ...actual,
     findCloudflareCustomHostnameByName: (...args: unknown[]) =>

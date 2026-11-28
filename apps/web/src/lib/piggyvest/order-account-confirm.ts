@@ -171,7 +171,9 @@ async function confirmOne(
       outcome.kind === 'inventory_cleanup_failed' ||
       outcome.kind === 'capture_hold_failed'
     ) {
-      throw new Error(`PIGGYVEST_ORDER_FINALIZE_${outcome.kind}`);
+      throw new Error('PIGGYVEST_ORDER_FINALIZE_FAILED', {
+        cause: outcome.kind,
+      });
     }
     await markReview(supabase, request.id);
     return 'reviewed';

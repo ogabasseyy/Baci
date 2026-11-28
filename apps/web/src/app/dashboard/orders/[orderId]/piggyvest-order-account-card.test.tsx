@@ -95,4 +95,63 @@ describe('PiggyvestOrderAccountCard', () => {
       'We could not get an account number.'
     );
   });
+  it('offers a new account number once the shown one expires', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-11-28T10:00:00Z'));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        json({
+          status: 'active',
+          account_number: '3000000001',
+          bank_name: 'POCKET',
+          account_name: 'Acme/Ogabassey',
+          expires_at: '2026-11-28T10:00:10Z',
+        })
+      )
+      .mockResolvedValueOnce(
+        json({
+          status: 'active',
+          account_number: '3000000002',
+          bank_name: 'POCKET',
+          account_name: 'Acme/Ogabassey',
+          expires_at: '2026-11-29T10:00:00Z',
+        })
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<PiggyvestOrderAccountCard orderId="o1" paymentStatus="Unpaid" />);
+    await user.click(
+      screen.getByRole('button', { name: 'Get one-time account number' })
+    );
+    expect(await screen.findByText('3000000001')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11_000);
+    });
+    expect(screen.queryByText('3000000001', { exact: true })).toBeNull();
+    await user.click(
+      await screen.findByRole('button', { name: 'Get a new account number' })
+    );
+    expect(await screen.findByText('3000000002')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a received message instead of a new number when the payment already arrived', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(json({ status: 'received' }))
+    );
+    render(<PiggyvestOrderAccountCard orderId="o1" paymentStatus="Unpaid" />);
+    await user.click(
+      screen.getByRole('button', { name: 'Get one-time account number' })
+    );
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Payment received'
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+  });
 });

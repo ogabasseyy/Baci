@@ -58,4 +58,17 @@ describe('mapTrackingPaymentAccounts', () => {
     expect(mapTrackingPaymentAccounts(undefined)).toEqual([]);
     expect(mapTrackingPaymentAccounts({})).toEqual([]);
   });
+  it('never carries the one-time account provider name to customers', () => {
+    const [mapped] = mapTrackingPaymentAccounts([
+      {
+        account_number: '3000000001',
+        bank_name: 'POCKET',
+        account_name: 'Acme/Store',
+        provider: 'piggyvest',
+        expires_at: '2026-11-29T10:00:00.000Z',
+      },
+    ]);
+    expect(mapped.provider).toBe('one_time');
+    expect(JSON.stringify(mapped)).not.toContain('piggyvest');
+  });
 });

@@ -22,6 +22,8 @@ type Phase =
   | { kind: 'idle' }
   | { kind: 'preparing' }
   | { kind: 'ready'; account: AccountDetails }
+  | { kind: 'expired'; account: AccountDetails }
+  | { kind: 'received' }
   | { kind: 'error'; message: string };
 
 const GENERIC_ERROR =
@@ -32,6 +34,10 @@ function readAccount(body: unknown): AccountDetails | null {
   return value?.status === 'active' && value.account_number
     ? (value as AccountDetails)
     : null;
+}
+
+function isReceived(body: unknown): boolean {
+  return (body as { status?: string } | null)?.status === 'received';
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -62,6 +68,21 @@ export function PiggyvestOrderAccountCard({
     };
   }, []);
 
+  // A shown number stops being payable at its expiry: switch to the
+  // "get a new number" state without waiting for a reload.
+  useEffect(() => {
+    if (phase.kind !== 'ready') return;
+    const account = phase.account;
+    const remaining = Date.parse(account.expires_at) - Date.now();
+    const expire = () => setPhase({ kind: 'expired', account });
+    if (!Number.isFinite(remaining) || remaining <= 0) {
+      expire();
+      return;
+    }
+    const handle = setTimeout(expire, Math.min(remaining, 2_147_483_647));
+    return () => clearTimeout(handle);
+  }, [phase]);
+
   if (
     merchantId !== OGABASSEY_MERCHANT_ID ||
     !UNPAID_STATUSES.has(paymentStatus)
@@ -76,10 +97,13 @@ export function PiggyvestOrderAccountCard({
       if (!alive.current) return;
       try {
         const response = await fetch(url, { cache: 'no-store' });
-        const account = response.ok
-          ? readAccount(await readJson(response))
-          : null;
+        const body = response.ok ? await readJson(response) : null;
+        const account = readAccount(body);
         if (!alive.current) return;
+        if (isReceived(body)) {
+          setPhase({ kind: 'received' });
+          return;
+        }
         if (account) {
           setPhase({ kind: 'ready', account });
           return;
@@ -111,6 +135,10 @@ export function PiggyvestOrderAccountCard({
       if (!response.ok) {
         const error = (body as { error?: string } | null)?.error;
         setPhase({ kind: 'error', message: error || GENERIC_ERROR });
+        return;
+      }
+      if (isReceived(body)) {
+        setPhase({ kind: 'received' });
         return;
       }
       const account = readAccount(body);
@@ -157,14 +185,28 @@ export function PiggyvestOrderAccountCard({
           <p role="status" className="text-muted-foreground text-sm">
             Preparing account number…
           </p>
+        ) : phase.kind === 'received' ? (
+          <p role="status" className="text-muted-foreground text-sm">
+            Payment received. This order will update shortly.
+          </p>
         ) : (
           <>
+            {phase.kind === 'expired' && (
+              <p role="status" className="text-muted-foreground text-sm">
+                Account number {phase.account.account_number} has expired and
+                can no longer receive payment.
+              </p>
+            )}
             {phase.kind === 'error' && (
               <p role="alert" className="text-destructive text-sm">
                 {phase.message}
               </p>
             )}
-            <Button onClick={start}>Get one-time account number</Button>
+            <Button onClick={start}>
+              {phase.kind === 'expired'
+                ? 'Get a new account number'
+                : 'Get one-time account number'}
+            </Button>
           </>
         )}
       </CardContent>

@@ -22,9 +22,6 @@ vi.mock('next/image', () => ({
     props: { src, alt },
   }),
 }));
-vi.mock('@/components/storefront/ogabassey/pages/ad-unit', () => ({
-  AdUnit: () => null,
-}));
 vi.mock('./blog-listing-ogabassey-lcp-hero', () => ({
   BlogListingOgabasseyLcpHero: () => <article>Root featured story</article>,
 }));

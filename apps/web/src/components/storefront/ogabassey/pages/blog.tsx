@@ -234,6 +234,7 @@ export function OgabasseyV2Blog({
                       activateOnInteraction
                       activateOnScroll
                       placementKey="BLOG_SIDEBAR"
+                      refreshKey={activeCategory}
                       slotInstance={`blog-grid-${index + 1}`}
                       timeoutMs={0}
                     />

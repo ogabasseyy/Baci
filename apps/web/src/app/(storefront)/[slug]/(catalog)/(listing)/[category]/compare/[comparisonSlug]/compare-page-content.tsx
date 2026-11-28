@@ -9,6 +9,7 @@ import {
 } from '@/lib/storefront-compare/compare-schema';
 import { loadComparePage } from '@/lib/storefront-compare/load-compare-page';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { isDomainIdentifier } from '@/lib/validation';
 import { ComparePageBreadcrumb } from './compare-page-breadcrumb';
 import { CompareRelatedLinks } from './compare-related-links';
@@ -86,6 +87,10 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
         title="Comparison not found"
       />
     );
+  }
+
+  if (isStorefrontUnpublished(page.merchant)) {
+    return null;
   }
 
   const schemas = buildComparePageSchemas({

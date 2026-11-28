@@ -215,4 +215,25 @@ describe('PriceBandPageContent', () => {
     expect(screen.getByText(/₹2,500|INR/)).toBeInTheDocument();
     expect(screen.queryByText('₦2,500')).not.toBeInTheDocument();
   });
+
+  it('short-circuits unpublished stores without rendering price-band products', async () => {
+    mockLoadPriceBandPage.mockResolvedValueOnce({
+      ...priceBandPageModel,
+      merchant: {
+        slug: 'ogabassey',
+        is_published: false,
+      },
+    });
+    const { PriceBandPageContent } = await import('./price-band-page-content');
+
+    const result = await PriceBandPageContent({
+      params: Promise.resolve({
+        slug: 'ogabassey',
+        category: 'smartphones',
+        priceBandSlug: 'under-500k',
+      }),
+    });
+
+    expect(result).toBeNull();
+  });
 });

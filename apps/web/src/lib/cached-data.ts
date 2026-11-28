@@ -2862,6 +2862,9 @@ export async function getCachedBlogAuthor(
       slug: merchant.slug,
       logo_url: merchant.logo_url,
       custom_domain: merchant.custom_domain,
+      ...(typeof merchant.is_published === 'boolean'
+        ? { is_published: merchant.is_published }
+        : {}),
     },
     author,
     posts: publicPosts,

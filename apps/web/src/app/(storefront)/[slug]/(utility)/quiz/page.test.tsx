@@ -111,4 +111,19 @@ describe('QuizPage', () => {
       QuizPage({ params: Promise.resolve({ slug: 'other' }) })
     ).rejects.toThrow('NEXT_NOT_FOUND');
   });
+
+  it('short-circuits unpublished stores server-side', async () => {
+    vi.mocked(isValidMerchantIdentifier).mockReturnValue(true);
+    vi.mocked(getCachedMerchant).mockResolvedValue({
+      is_published: false,
+      slug: 'ogabassey',
+      template_id: OGABASSEY_TEMPLATE_ID,
+    } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
+
+    const result = await QuizPage({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+
+    expect(result).toBeNull();
+  });
 });

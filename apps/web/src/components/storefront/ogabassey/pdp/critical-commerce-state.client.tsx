@@ -102,6 +102,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
   } | null>(null);
   const hasUserInteractedRef = useRef(false);
   const hasSyncedQuerySelectionRef = useRef(false);
+  const lastReceivedSyncKeyRef = useRef<string | null>(null);
   const selectedVariantCondition = selectedAttributes.condition;
   const resolverSelectedAttributes = Object.fromEntries(
     Object.entries(selectedAttributes).filter(([axis]) => axis !== 'condition')
@@ -319,6 +320,12 @@ export function OgabasseyPdpCriticalCommerceProvider({
   function handleQuerySelectionSync(
     nextSelection: OgabasseyPdpCriticalQuerySelectionSync
   ) {
+    const incomingSyncKey = buildCriticalQuerySyncKey(nextSelection);
+    const previousSyncKey = lastReceivedSyncKeyRef.current;
+    const isNewQueryNavigation =
+      previousSyncKey !== null && previousSyncKey !== incomingSyncKey;
+    lastReceivedSyncKeyRef.current = incomingSyncKey;
+
     if (nextSelection.canonicalReset) {
       if (!hasSyncedQuerySelectionRef.current) {
         return;
@@ -333,7 +340,11 @@ export function OgabasseyPdpCriticalCommerceProvider({
       return;
     }
 
-    if (hasUserInteractedRef.current) {
+    if (isNewQueryNavigation) {
+      // Only guard against a late initial sync for the current navigation;
+      // a fresh query navigation supersedes prior attribute clicks.
+      hasUserInteractedRef.current = false;
+    } else if (hasUserInteractedRef.current) {
       return;
     }
 
@@ -352,8 +363,10 @@ export function OgabasseyPdpCriticalCommerceProvider({
       };
     });
 
-    if (nextSelection.initialVariantSelection) {
-      applyInitialSelectionSnapshot(nextSelection.initialVariantSelection);
+    if (nextSelection.initialVariantSelection || isNewQueryNavigation) {
+      applyInitialSelectionSnapshot(
+        nextSelection.initialVariantSelection ?? initialVariantSelection
+      );
     }
   }
 
@@ -391,6 +404,23 @@ export function OgabasseyPdpCriticalCommerceProvider({
   );
 }
 
+function buildCriticalQuerySyncKey(
+  selection: OgabasseyPdpCriticalQuerySelectionSync
+): string {
+  const sortedAttributes = Object.entries(
+    selection.initialVariantSelection?.attributes ?? {}
+  ).sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey));
+
+  return JSON.stringify({
+    attributes: sortedAttributes,
+    canonicalReset: Boolean(selection.canonicalReset),
+    condition: selection.initialVariantSelection?.condition ?? null,
+    initialOfferId: selection.initialOfferId ?? null,
+    routeOfferMissing: Boolean(selection.routeOfferMissing),
+    variantId: selection.initialVariantSelection?.variantId ?? null,
+  });
+}
+
 export function OgabasseyPdpCriticalQuerySync({
   canonicalReset,
   initialOfferId,
@@ -399,16 +429,11 @@ export function OgabasseyPdpCriticalQuerySync({
 }: OgabasseyPdpCriticalQuerySelectionSync) {
   const syncQuerySelection = useContext(OgabasseyPdpCriticalQuerySyncContext);
   const lastSyncedKeyRef = useRef<string | null>(null);
-  const sortedAttributes = Object.entries(
-    initialVariantSelection?.attributes ?? {}
-  ).sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey));
-  const syncKey = JSON.stringify({
-    attributes: sortedAttributes,
-    canonicalReset: Boolean(canonicalReset),
-    condition: initialVariantSelection?.condition ?? null,
-    initialOfferId: initialOfferId ?? null,
-    routeOfferMissing: Boolean(routeOfferMissing),
-    variantId: initialVariantSelection?.variantId ?? null,
+  const syncKey = buildCriticalQuerySyncKey({
+    canonicalReset,
+    initialOfferId,
+    initialVariantSelection,
+    routeOfferMissing,
   });
 
   useLayoutEffect(() => {

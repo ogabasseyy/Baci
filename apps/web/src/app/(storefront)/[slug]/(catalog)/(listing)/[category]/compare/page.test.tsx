@@ -244,4 +244,27 @@ describe('CategoryCompareIndexPage', () => {
       })
     ).rejects.toThrow('NEXT_REDIRECT:/ogabassey/smartphones/compare');
   });
+
+  it('short-circuits unpublished stores without streaming comparison links', async () => {
+    mockLoadCategoryCompareHubData.mockResolvedValueOnce({
+      categoryName: 'Smartphones',
+      categorySlug: 'smartphones',
+      merchant: {
+        business_name: 'Ogabassey',
+        is_published: false,
+        slug: 'ogabassey',
+      },
+      products: [],
+      storeUrl: 'https://ogabassey.com',
+    });
+
+    const result = await CategoryCompareIndexRuntime({
+      params: Promise.resolve({
+        slug: 'ogabassey',
+        category: 'smartphones',
+      }),
+    });
+
+    expect(result).toBeNull();
+  });
 });

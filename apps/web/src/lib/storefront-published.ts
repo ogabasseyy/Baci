@@ -7,10 +7,10 @@
  * Supabase merchant snapshots (`is_published: boolean`) never stream draft
  * catalog, blog, or content HTML in SSR responses.
  */
-export function isStorefrontUnpublished(merchant: {
-  is_published?: boolean | null;
-}): boolean {
+export function isStorefrontUnpublished(
+  merchant: { is_published?: boolean | null } | null | undefined
+): boolean {
   return (
-    merchant.is_published === false && process.env.NODE_ENV !== 'development'
+    merchant?.is_published === false && process.env.NODE_ENV !== 'development'
   );
 }

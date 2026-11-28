@@ -12,6 +12,7 @@ import {
 import { getBrowserBankCardOffers } from '@/lib/checkout/get-browser-bank-card-offers';
 import { loadPublishedExperience } from '@/lib/experience/published-manifest';
 import { selectTrustedExperienceCheckout } from '@/lib/experience/route-data-revision';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { isDomainIdentifier } from '@/lib/validation';
 import { oxygenCheckoutOrderSchema } from '@/schemas/oxygen-checkout-order';
 
@@ -30,6 +31,10 @@ export async function CheckoutContent({
 
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
 
   const query = await searchParams;

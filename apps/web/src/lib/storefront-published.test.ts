@@ -18,11 +18,13 @@ describe('isStorefrontUnpublished', () => {
     expect(isStorefrontUnpublished({ is_published: false })).toBe(false);
   });
 
-  it('returns false when is_published is true, null, or omitted', () => {
+  it('returns false when is_published is true, null, omitted, or merchant is nullish', () => {
     vi.stubEnv('NODE_ENV', 'production');
 
     expect(isStorefrontUnpublished({ is_published: true })).toBe(false);
     expect(isStorefrontUnpublished({ is_published: null })).toBe(false);
     expect(isStorefrontUnpublished({})).toBe(false);
+    expect(isStorefrontUnpublished(null)).toBe(false);
+    expect(isStorefrontUnpublished(undefined)).toBe(false);
   });
 });

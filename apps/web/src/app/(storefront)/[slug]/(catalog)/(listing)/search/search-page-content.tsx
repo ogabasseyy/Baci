@@ -18,6 +18,7 @@ import {
 } from '@/lib/gift-cards/preview-catalog';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import type { StorefrontSearchProductsPage } from '@/lib/storefront-search';
 import { ProductIndexCard } from '../products/product-index-card';
 import { SearchCompareButton } from './search-compare-button';
@@ -78,6 +79,10 @@ export async function SearchPageContent({
     searchResult,
     storeUrl,
   } = await loadSearchPageData({ params, searchParams });
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
 
   if (redirectHref) {
     redirect(asRoute(redirectHref));

@@ -217,6 +217,9 @@ describe('ProductsPageContent maintained buying path modules', () => {
       params: Promise.resolve({ slug: 'ogabassey.com' }),
       searchParams: Promise.resolve({ page: '1' }),
     });
+    if (!result) {
+      throw new Error('Expected ProductsPageContent to return an element');
+    }
 
     render((result.props as { fallback: React.ReactElement }).fallback);
 
@@ -269,6 +272,9 @@ describe('ProductsPageContent maintained buying path modules', () => {
       params: Promise.resolve({ slug: 'ogabassey.com' }),
       searchParams: Promise.resolve({ page: '1' }),
     });
+    if (!result) {
+      throw new Error('Expected ProductsPageContent to return an element');
+    }
 
     render((result.props as { fallback: React.ReactElement }).fallback);
 
@@ -292,6 +298,9 @@ describe('ProductsPageContent maintained buying path modules', () => {
       params: Promise.resolve({ slug: 'demo-store' }),
       searchParams: Promise.resolve({ page: '1' }),
     });
+    if (!result) {
+      throw new Error('Expected ProductsPageContent to return an element');
+    }
 
     render((result.props as { fallback: React.ReactElement }).fallback);
 

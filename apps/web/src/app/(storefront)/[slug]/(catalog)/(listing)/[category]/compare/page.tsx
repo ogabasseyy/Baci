@@ -17,6 +17,7 @@ import {
   getStorefrontPathPrefix,
   resolveStorefrontPathHref,
 } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
@@ -199,6 +200,10 @@ export async function CategoryCompareIndexRuntime({
 
   if (!data) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(data.merchant)) {
+    return null;
   }
 
   // Anti-thin-page guard (curated-indexability parity): a category with zero

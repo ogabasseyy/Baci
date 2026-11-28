@@ -14,6 +14,7 @@ import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { buildRepairsDeviceSchema } from '@/lib/storefront-repairs/repairs-schema';
 import {
   getStorefrontOpenGraphImages,
@@ -158,6 +159,9 @@ export default async function RepairDeviceDetailPage({
   }
 
   const { detail, merchant } = resolved;
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const baseUrl = buildStoreUrl(merchant);
   const repairsUrl = `${baseUrl}/repairs`;
   const deviceUrl = `${repairsUrl}/${detail.device.slug}`;

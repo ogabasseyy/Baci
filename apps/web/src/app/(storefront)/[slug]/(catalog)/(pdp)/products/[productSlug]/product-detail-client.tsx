@@ -69,7 +69,7 @@ function ProductDetailClientContent({
   const { merchant, basePath } = useMerchant();
   const getHref = (path: string) =>
     path.startsWith('http') ? path : `${basePath || ''}${path}`;
-  const { cart, updateQuantity } = useCart();
+  const { awaitingTenantBinding = false, cart, updateQuantity } = useCart();
   const { formatCurrency, currencyCode } = useCurrency();
   const { addToRecentlyViewed } = useRecentlyViewed();
   const [quantity, setQuantity] = useState(product.minimum_order_quantity || 1);
@@ -241,6 +241,7 @@ function ProductDetailClientContent({
               />
 
               <ProductDetailPurchasePanel
+                awaitingTenantBinding={awaitingTenantBinding}
                 product={product}
                 cartItem={cartItem}
                 hasEffectiveVariant={Boolean(effectiveVariant)}

@@ -759,6 +759,7 @@ export default async function CategoryProductPage({
     <>
       {criticalCommerceContext ? (
         <OgabasseyPdpCriticalCommerceProvider
+          awaitingQuerySelectionSync
           cartProduct={criticalCommerceContext.cartProduct}
           currency={criticalCurrency ?? undefined}
           initialVariantSelection={

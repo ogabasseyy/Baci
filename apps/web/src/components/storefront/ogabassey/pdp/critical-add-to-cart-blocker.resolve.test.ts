@@ -85,4 +85,19 @@ describe('resolveCriticalAddToCartBlocker', () => {
       kind: 'unavailable',
     });
   });
+
+  it('reports resolving-selection before missing axes or offers while streamed query sync is pending', () => {
+    expect(
+      resolveCriticalAddToCartBlocker({
+        ...base,
+        missingAxes: ['color'],
+        querySelectionPending: true,
+        routeOfferMissingActive: true,
+      })
+    ).toMatchObject({
+      kind: 'resolving-selection',
+      axes: [],
+      message: 'Confirming selected option availability...',
+    });
+  });
 });

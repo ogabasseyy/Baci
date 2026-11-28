@@ -32,6 +32,7 @@ export {
 } from './critical-commerce-state-context.client';
 
 export function OgabasseyPdpCriticalCommerceProvider({
+  awaitingQuerySelectionSync = false,
   cartProduct,
   children,
   currency = DEFAULT_CRITICAL_PRICE_CURRENCY,
@@ -63,9 +64,11 @@ export function OgabasseyPdpCriticalCommerceProvider({
     effectiveRouteOfferMissing,
     explicitSelectedAxes,
     handleQuerySelectionSync,
+    isQuerySelectionPending,
     selectedAttributes,
     selectedVariantId,
   } = useCriticalCommerceQuerySync({
+    awaitingQuerySelectionSync,
     initialOfferId,
     initialVariantSelection,
     renderableVariantAxes,
@@ -185,6 +188,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
   }
 
   const canAddToCart =
+    !isQuerySelectionPending &&
     hasRequiredVariantSelection &&
     hasRequiredHiddenVariantSelection &&
     hasPurchasableVariantSelection &&
@@ -203,6 +207,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
     canAddToCart,
     effectivePurchasableVariantSelection,
     hasExactVariantSelection,
+    isQuerySelectionPending,
     maxQuantity,
     productForCart,
     quantity,
@@ -216,6 +221,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
       maxQuantity,
       missingAxes: missingRenderableVariantAxes,
       missingHiddenAxes: missingHiddenRequiredVariantAxes,
+      querySelectionPending: isQuerySelectionPending,
       routeOfferMissingActive,
       submitAddToCart,
       visibleAxes: renderableVariantAxes,
@@ -263,6 +269,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
           handleIncrementCartQuantity,
           isAtMaxQuantity,
           isAtMinCartQuantity,
+          isQuerySelectionPending,
           maxQuantity,
           productForCart,
           quantity,

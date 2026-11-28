@@ -58,6 +58,7 @@ function resolveCriticalVariantSelectionState({
 }
 
 interface UseCriticalCommerceQuerySyncOptions {
+  awaitingQuerySelectionSync?: boolean;
   initialOfferId?: string | null;
   initialVariantSelection?: InitialCriticalVariantSelection;
   renderableVariantAxes: string[];
@@ -73,6 +74,7 @@ interface UseCriticalCommerceQuerySyncOptions {
  * query updates against prior shopper interactions.
  */
 export function useCriticalCommerceQuerySync({
+  awaitingQuerySelectionSync = false,
   initialOfferId,
   initialVariantSelection,
   renderableVariantAxes,
@@ -104,6 +106,10 @@ export function useCriticalCommerceQuerySync({
     initialOfferId?: string | null;
     routeOfferMissing?: boolean;
   } | null>(null);
+  const [hasSyncedInitialQuerySelection, setHasSyncedInitialQuerySelection] =
+    useState(!awaitingQuerySelectionSync);
+  const isQuerySelectionPending =
+    awaitingQuerySelectionSync && !hasSyncedInitialQuerySelection;
   const hasUserInteractedRef = useRef(false);
   const hasSyncedQuerySelectionRef = useRef(false);
   const lastReceivedSyncKeyRef = useRef<string | null>(null);
@@ -148,6 +154,7 @@ export function useCriticalCommerceQuerySync({
   function handleQuerySelectionSync(
     nextSelection: OgabasseyPdpCriticalQuerySelectionSync
   ) {
+    setHasSyncedInitialQuerySelection(true);
     const incomingSyncKey = buildCriticalQuerySyncKey(nextSelection);
     const previousSyncKey = lastReceivedSyncKeyRef.current;
     const isNewQueryNavigation =
@@ -205,6 +212,7 @@ export function useCriticalCommerceQuerySync({
     effectiveRouteOfferMissing,
     explicitSelectedAxes,
     handleQuerySelectionSync,
+    isQuerySelectionPending,
     selectedAttributes,
     selectedVariantId,
   };

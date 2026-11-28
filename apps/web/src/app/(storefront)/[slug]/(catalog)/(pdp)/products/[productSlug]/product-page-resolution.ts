@@ -1,7 +1,6 @@
 import { resolveVariantSelectionParamResolution } from '@baci/shared/lib';
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import { cache } from 'react';
-import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
 import {
   getCachedLegacyProductRedirectTarget,
   getCachedProductWithDetails,
@@ -23,63 +22,11 @@ import type {
   ResolvedMerchant,
   ResolvedSearchParams,
 } from './product-page-types';
+import { buildProductRedirectSearchParams } from './product-redirect-search-params';
 
 interface ProductLookupResult {
   merchant: ResolvedMerchant;
   product: Product | null;
-}
-
-const LEGACY_SELECTION_PARAM_KEYS = new Set([
-  'selectedoptions',
-  'variant',
-  'variantid',
-  'variant_id',
-]);
-
-function normalizeSearchParamKey(key: string) {
-  return key
-    .trim()
-    .toLowerCase()
-    .replace(/[\s-]+/g, '_');
-}
-
-function appendSearchParamValue(
-  params: URLSearchParams,
-  key: string,
-  value: string | string[] | undefined
-) {
-  if (typeof value === 'string') {
-    params.append(key, value);
-    return;
-  }
-
-  if (!Array.isArray(value)) {
-    return;
-  }
-
-  for (const entry of value) {
-    if (typeof entry === 'string') {
-      params.append(key, entry);
-    }
-  }
-}
-
-function buildRedirectSearchParams(searchParams: ResolvedSearchParams) {
-  const nextParams = new URLSearchParams();
-
-  for (const [key, value] of Object.entries(searchParams)) {
-    if (
-      normalizeSearchParamKey(key) ===
-      STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM
-    ) {
-      // Middleware injects this as an internal cache key only. Never expose it
-      // through public variant-cleanup redirects or crawlable canonical URLs.
-      continue;
-    }
-    appendSearchParamValue(nextParams, key, value);
-  }
-
-  return nextParams;
 }
 
 function buildSelectionSafeRedirectPath(
@@ -92,22 +39,10 @@ function buildSelectionSafeRedirectPath(
     storeSlug,
     getProductUrl(product)
   );
-  const nextParams = buildRedirectSearchParams(searchParams);
-  const removableKeys = new Set(
-    recognizedParamKeys.map((key) => normalizeSearchParamKey(key))
-  );
-
-  for (const key of Array.from(nextParams.keys())) {
-    const normalizedKey = normalizeSearchParamKey(key);
-    if (
-      removableKeys.has(normalizedKey) ||
-      LEGACY_SELECTION_PARAM_KEYS.has(normalizedKey)
-    ) {
-      nextParams.delete(key);
-    }
-  }
-
-  const queryString = nextParams.toString();
+  const queryString = buildProductRedirectSearchParams(
+    searchParams,
+    recognizedParamKeys
+  ).toString();
   return queryString ? `${targetPath}?${queryString}` : targetPath;
 }
 
@@ -193,7 +128,7 @@ export function getCategorizedRedirectTarget(
   if (searchParams === undefined) {
     return targetPath;
   }
-  const queryString = buildRedirectSearchParams(searchParams).toString();
+  const queryString = buildProductRedirectSearchParams(searchParams).toString();
   return queryString ? `${targetPath}?${queryString}` : targetPath;
 }
 

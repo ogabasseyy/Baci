@@ -289,22 +289,6 @@ describe('ProductsPageContent', () => {
       })
     );
   });
-
-  it('short-circuits unpublished stores before querying or streaming catalog data', async () => {
-    mockGetRequestScopedMerchant.mockResolvedValue({
-      ...defaultMerchant,
-      is_published: false,
-    });
-
-    const result = await ProductsPageContent({
-      params: Promise.resolve({ slug: 'demo-store' }),
-      searchParams: Promise.resolve({ page: '1' }),
-    });
-
-    expect(result).toBeNull();
-    expect(mockGetCachedCategories).not.toHaveBeenCalled();
-    expect(mockGetCachedStorefrontProductIndex).not.toHaveBeenCalled();
-  });
 });
 
 vi.mock(

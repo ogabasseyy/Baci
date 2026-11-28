@@ -169,4 +169,36 @@ describe('useCriticalCommerceQuerySync', () => {
     expect(result.current.effectiveOfferId).toBeNull();
     expect(result.current.selectedAttributes.storage).toBe('256GB');
   });
+
+  it('keeps isQuerySelectionPending true until canonicalReset or query sync resolves', () => {
+    const { result } = renderHook(() =>
+      useCriticalCommerceQuerySync({
+        ...createHookOptions(),
+        awaitingQuerySelectionSync: true,
+      })
+    );
+
+    expect(result.current.isQuerySelectionPending).toBe(true);
+
+    act(() => {
+      result.current.applyUserAttributeSelection({ storage: '512GB' }, [
+        'storage',
+      ]);
+    });
+    expect(result.current.isQuerySelectionPending).toBe(true);
+
+    act(() => {
+      result.current.handleQuerySelectionSync({
+        canonicalReset: true,
+        initialVariantSelection: {
+          attributes: { storage: '256GB' },
+          condition: 'new',
+          variantId: 'var-256-new',
+        },
+      });
+    });
+
+    expect(result.current.isQuerySelectionPending).toBe(false);
+    expect(result.current.selectedAttributes.storage).toBe('512GB');
+  });
 });

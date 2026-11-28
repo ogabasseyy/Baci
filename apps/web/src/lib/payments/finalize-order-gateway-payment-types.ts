@@ -6,7 +6,7 @@ export interface FinalizeOrderGatewayPaymentArgs {
   supabase: SupabaseClient;
   transaction: FinalizeOrderGatewayPaymentTransaction;
   orderId: string;
-  gateway: 'juicyway' | 'paystack' | 'korapay';
+  gateway: 'juicyway' | 'paystack' | 'korapay' | 'piggyvest';
   reference: string;
   gatewayResponse?: Record<string, unknown>;
   wonTransactionFlip?: boolean;

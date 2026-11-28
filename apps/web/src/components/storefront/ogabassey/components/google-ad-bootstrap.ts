@@ -1,5 +1,6 @@
 'use client';
 
+import { applyStoredConsent, initializeConsentMode } from '@/lib/consent-mode';
 import { waitForLcpWindowEnd } from '@/lib/posthog/wait-for-lcp';
 import { deriveGptPageContext } from './derive-gpt-page-context';
 
@@ -7,7 +8,20 @@ const GPT_SCRIPT_SRC = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
 
 let googleAdManagerBootPromise: Promise<void> | null = null;
 let servicesConfigured = false;
+let consentListenerRegistered = false;
 let targetedPath = '/';
+
+function ensureAdConsentModeSynced() {
+  initializeConsentMode();
+  applyStoredConsent();
+
+  if (!consentListenerRegistered) {
+    const syncConsent = () => applyStoredConsent();
+    window.addEventListener('cookie-consent-updated', syncConsent);
+    window.addEventListener('storage', syncConsent);
+    consentListenerRegistered = true;
+  }
+}
 
 export function ensureGoogleTag() {
   window.googletag =
@@ -85,6 +99,8 @@ export function ensureGoogleAdManagerBoot() {
   if (typeof window === 'undefined') {
     return Promise.resolve();
   }
+
+  ensureAdConsentModeSynced();
 
   const googletag = ensureGoogleTag();
 

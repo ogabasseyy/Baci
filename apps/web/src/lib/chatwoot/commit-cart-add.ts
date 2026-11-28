@@ -18,6 +18,7 @@ import {
   hashCartSessionProof,
   renewChatwootSessionCapability,
 } from '@/lib/chatwoot/commerce-context';
+import type { SantaPriceMiss } from '@/lib/chatwoot/santa-price-notice';
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' };
 
@@ -36,9 +37,13 @@ export async function commitChatwootCartAdd(input: {
   productSlug: string;
   sessionToken: string;
   variantId?: string;
-  /** A verified Santa price owed to the added item. */
-  santaOffer?: { productId: string; grantedPrice: number } | null;
-  onSantaPriceNotApplied?: () => void;
+  /** A verified Santa price owed to the added item, or why there is none. */
+  santaOffer?:
+    | { productId: string; grantedPrice: number }
+    | 'unchecked'
+    | 'no_longer_holds'
+    | null;
+  onSantaPriceNotApplied?: (reason: SantaPriceMiss) => void;
 }) {
   const { cartContext } = input;
   let client: ReturnType<typeof createCartScopedClient>;
@@ -145,14 +150,18 @@ export async function commitChatwootCartAdd(input: {
 
   // Saved before the add is reported, so neither the chat's cart view nor a
   // quick checkout can see the item without the price Santa promised.
-  if (input.santaOffer) {
+  if (typeof input.santaOffer === 'string') {
+    input.onSantaPriceNotApplied?.(input.santaOffer);
+  } else if (input.santaOffer) {
     const outcome = await applySantaPriceToCart({
       client,
       principal,
       offer: input.santaOffer,
       addOperationId: input.operationId,
     });
-    if (outcome === 'not_applied') input.onSantaPriceNotApplied?.();
+    if (outcome === 'not_applied' || outcome === 'not_permitted') {
+      input.onSantaPriceNotApplied?.(outcome);
+    }
   }
 
   // The RPC returns the canonical stored receipt. Reload the owner-scoped cart

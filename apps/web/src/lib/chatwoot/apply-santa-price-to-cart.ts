@@ -6,7 +6,11 @@ import { getCart, mutateCart } from '@/lib/cart/service';
 
 const MAX_OPERATION_ID_LENGTH = 128;
 
-export type SantaPriceOutcome = 'applied' | 'already_priced' | 'not_applied';
+export type SantaPriceOutcome =
+  | 'applied'
+  | 'already_priced'
+  | 'not_applied'
+  | 'not_permitted';
 
 /**
  * Saves Santa's price on the item just added, with the same
@@ -33,9 +37,15 @@ export async function applySantaPriceToCart(input: {
     if (lines.length !== 1 || !line || line.quantity !== 1) {
       return 'not_applied';
     }
-    const price = Math.round(input.offer.grantedPrice * 100);
-    if (line.negotiatedUnitPriceMinor != null || price >= line.unitPriceMinor) {
+    // Up to whole minor units, so rounding never takes more than was granted
+    // and never pushes an exact 2% offer past the cart's limit.
+    const price = Math.ceil(input.offer.grantedPrice * 100 - 1e-6);
+    if (line.negotiationStatus === 'accepted' || price >= line.unitPriceMinor) {
       return 'already_priced';
+    }
+    // The same right the cart's bargain button needs.
+    if (!input.principal.allowedOperations.includes('set_negotiated_price')) {
+      return 'not_permitted';
     }
     const result = await mutateCart(deps, {
       command: {
@@ -49,7 +59,14 @@ export async function applySantaPriceToCart(input: {
         MAX_OPERATION_ID_LENGTH
       ),
     });
-    return result.ok ? 'applied' : 'not_applied';
+    // The cart can store a price as only proposed; that one is not charged.
+    const saved = result.ok
+      ? result.cart.lines.find((candidate) => candidate.id === line.id)
+      : undefined;
+    return saved?.negotiationStatus === 'accepted' &&
+      saved.unitPriceMinor === price
+      ? 'applied'
+      : 'not_applied';
   } catch {
     console.error('[santa-cart-price] could not save the price');
     return 'not_applied';

@@ -38,22 +38,30 @@ function parseMessages(rows: readonly unknown[]) {
   });
 }
 
-/** The chat's messages back to the start of the offer lifetime, newest page first. */
+/**
+ * The chat's messages back to the start of the offer lifetime, newest page
+ * first. `complete` is false when a page could not be read.
+ */
 async function readRecentMessages(
   binding: ChatAutoReplyBinding,
   conversationId: number,
   now: number
 ) {
   const messages: ReturnType<typeof parseMessages> = [];
+  let complete = true;
   let before: number | null = null;
   for (let page = 0; page < MAX_MESSAGE_PAGES; page += 1) {
     const path = `/conversations/${conversationId}/messages`;
     const response = before
       ? await providerGet(binding, path, { before: String(before) })
       : await providerGet(binding, path);
-    if (!response.ok) break;
-    const list = providerInboxMessageListSchema.safeParse(response.body);
-    if (!list.success) break;
+    const list = response.ok
+      ? providerInboxMessageListSchema.safeParse(response.body)
+      : null;
+    if (!list?.success) {
+      complete = false;
+      break;
+    }
     const parsed = parseMessages(list.data.payload);
     messages.push(...parsed);
     // A short page is the oldest one; past the lifetime nothing older counts.
@@ -68,7 +76,7 @@ async function readRecentMessages(
     }
     before = Math.min(...parsed.map((message) => message.id));
   }
-  return messages;
+  return { messages, complete };
 }
 
 /**
@@ -107,15 +115,28 @@ function readOffers(
   return [...byPrice.values()].sort((a, b) => a.grantedPrice - b.grantedPrice);
 }
 
+/**
+ * A verified offer, `null` when none is owed, or why a possible offer cannot be
+ * honoured so the shopper can be told.
+ */
+export type SantaCartOfferLookup =
+  | ChatSantaOffer
+  | 'unchecked'
+  | 'no_longer_holds'
+  | null;
+
 async function lookup(input: {
   merchantId: string;
   conversationId: number;
   productSlug: string;
   now: Date;
-}): Promise<ChatSantaOffer | null> {
+}): Promise<SantaCartOfferLookup> {
+  // Only a store with the assistant can have offered a Santa price.
+  const binding = getChatAutoReplyBinding(input.merchantId);
+  if (!binding) return null;
   const tenant = await resolveAgenticChatTenant();
+  if (!tenant) return 'unchecked';
   if (
-    !tenant ||
     !isSantaModeActive({
       merchantId: input.merchantId,
       santaTenantMerchantId: tenant.merchantId,
@@ -124,16 +145,18 @@ async function lookup(input: {
   ) {
     return null;
   }
-  const binding = getChatAutoReplyBinding(input.merchantId);
-  if (!binding) return null;
   // The inbox is the tenant boundary inside the chat engine.
   const owned = await getMerchantInboxConversation(
     binding,
     input.conversationId
   );
-  if (!owned.ok) return null;
+  if (!owned.ok) return owned.code === 'not_found' ? null : 'unchecked';
   const now = input.now.getTime();
-  const messages = await readRecentMessages(binding, input.conversationId, now);
+  const { messages, complete } = await readRecentMessages(
+    binding,
+    input.conversationId,
+    now
+  );
   const offers = readOffers(messages, input.productSlug, now);
   for (const offer of offers.slice(0, MAX_PRICES_TO_CHECK)) {
     // The message records what Santa said; today's price and ceiling decide.
@@ -147,26 +170,28 @@ async function lookup(input: {
     if (
       verified &&
       verified.productId === offer.productId &&
-      verified.slug === input.productSlug &&
-      verified.grantedPrice < verified.catalogPrice
+      verified.slug === input.productSlug
     ) {
-      return verified;
+      // At or below Santa's price already: nothing is owed.
+      return verified.grantedPrice < verified.catalogPrice ? verified : null;
     }
   }
-  return null;
+  if (offers.length > 0) return 'no_longer_holds';
+  return complete ? null : 'unchecked';
 }
 
 /**
  * The Santa price owed to an item being added from this chat, if any. With
- * Santa off it returns at once, so a chat add behaves exactly as before; a
- * failed lookup also returns null and the item is added at the normal price.
+ * Santa off it returns at once, so a chat add behaves exactly as before. A
+ * failed lookup is `unchecked`: the add still goes ahead and the shopper is
+ * told, so a promised price is never dropped in silence.
  */
 export async function findSantaCartOffer(input: {
   merchantId: string;
   conversationId: number;
   productSlug: string;
   now?: Date;
-}): Promise<ChatSantaOffer | null> {
+}): Promise<SantaCartOfferLookup> {
   const now = input.now ?? new Date();
   if (
     process.env.EKAETTE_CHATWOOT_SANTA_ENABLED !== 'true' ||
@@ -184,6 +209,6 @@ export async function findSantaCartOffer(input: {
     console.error('[santa-cart-offer] lookup failed', {
       conversationId: input.conversationId,
     });
-    return null;
+    return 'unchecked';
   }
 }

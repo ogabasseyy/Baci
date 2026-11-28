@@ -12,7 +12,23 @@ const line = {
   quantity: 1,
   unitPriceMinor: 10_000_000,
 };
-const deps = { client: {}, principal: {} } as never;
+const deps = {
+  client: {},
+  principal: { allowedOperations: ['add', 'set_negotiated_price'] },
+} as never;
+const saved = (price: number, status = 'accepted') => ({
+  ok: true,
+  cart: {
+    lines: [
+      {
+        ...line,
+        negotiationStatus: status,
+        negotiatedUnitPriceMinor: price,
+        unitPriceMinor: status === 'accepted' ? price : line.unitPriceMinor,
+      },
+    ],
+  },
+});
 const apply = (operationId = 'add-request-01') =>
   applySantaPriceToCart({
     ...(deps as { client: never; principal: never }),
@@ -25,7 +41,7 @@ const cartWith = (...lines: object[]) =>
 beforeEach(() => {
   vi.clearAllMocks();
   cartWith(line);
-  mocks.mutateCart.mockResolvedValue({ ok: true });
+  mocks.mutateCart.mockResolvedValue(saved(9_800_000));
 });
 
 describe('applySantaPriceToCart', () => {
@@ -40,6 +56,40 @@ describe('applySantaPriceToCart', () => {
       expectedVersion: 13,
       operationId: 'santa-add-request-01',
     });
+  });
+
+  it('reports not applied when the cart only stored it as proposed', async () => {
+    mocks.mutateCart.mockResolvedValue(saved(9_800_000, 'pending'));
+
+    expect(await apply()).toBe('not_applied');
+  });
+
+  it('rounds an exact 2% offer up, inside the cart’s limit', async () => {
+    cartWith({ ...line, unitPriceMinor: 9999 });
+    mocks.mutateCart.mockResolvedValue(saved(9800));
+
+    expect(
+      await applySantaPriceToCart({
+        ...(deps as { client: never; principal: never }),
+        offer: { productId: 'p-1', grantedPrice: 97.9902 },
+        addOperationId: 'add-request-01',
+      })
+    ).toBe('applied');
+    expect(
+      mocks.mutateCart.mock.calls[0][1].command.negotiatedUnitPriceMinor
+    ).toBe(9800);
+  });
+
+  it('says so when the cart session may add but not bargain', async () => {
+    const outcome = await applySantaPriceToCart({
+      client: {} as never,
+      principal: { allowedOperations: ['add'] } as never,
+      offer: { productId: 'p-1', grantedPrice: 98000 },
+      addOperationId: 'add-request-01',
+    });
+
+    expect(outcome).toBe('not_permitted');
+    expect(mocks.mutateCart).not.toHaveBeenCalled();
   });
 
   it('keeps the operation id within the cart’s limit', async () => {
@@ -60,10 +110,7 @@ describe('applySantaPriceToCart', () => {
   });
 
   it.each([
-    [
-      'a retried add already priced it',
-      { negotiatedUnitPriceMinor: 9_800_000 },
-    ],
+    ['a retried add already priced it', { negotiationStatus: 'accepted' }],
     ['the price already fell to Santa’s', { unitPriceMinor: 9_800_000 }],
   ])('changes nothing when %s', async (_name, change) => {
     cartWith({ ...line, ...change });

@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
   }
   if (!quota.allowed) return unavailable(429, 'quota_exceeded');
 
-  // Null at once unless Santa is on; a failed lookup adds at the normal price.
+  // Null at once unless Santa is on; a failed lookup still adds, and says so.
   const santaOffer = await findSantaCartOffer({
     merchantId: cartContext.state.merchantId,
     conversationId: parsed.data.conversationId,
@@ -92,11 +92,12 @@ export async function POST(request: NextRequest) {
     sessionToken: parsed.data.sessionToken,
     variantId: parsed.data.variantId,
     santaOffer,
-    onSantaPriceNotApplied: () =>
+    onSantaPriceNotApplied: (reason) =>
       after(() =>
         tellShopperSantaPriceWasNotApplied({
           merchantId: cartContext.state.merchantId,
           conversationId: parsed.data.conversationId,
+          reason,
         })
       ),
   });

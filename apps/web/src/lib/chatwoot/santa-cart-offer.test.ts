@@ -87,6 +87,43 @@ describe('findSantaCartOffer', () => {
     });
   });
 
+  it('reads nothing for a store without the assistant', async () => {
+    mocks.binding.mockReturnValue(null);
+    expect(await findSantaCartOffer(input)).toBeNull();
+    expect(mocks.tenant).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'the store cannot be resolved',
+      () => mocks.tenant.mockResolvedValue(null),
+    ],
+    [
+      'the conversation cannot be read',
+      () =>
+        mocks.conversation.mockResolvedValue({
+          ok: false,
+          code: 'unavailable',
+        }),
+    ],
+    [
+      'the messages cannot be read',
+      () => mocks.get.mockResolvedValue({ ok: false, status: 502 }),
+    ],
+    [
+      'the price cannot be re-checked',
+      () => mocks.verify.mockRejectedValue(new Error('catalog down')),
+    ],
+  ])('reports unchecked when %s', async (_name, arrange) => {
+    arrange();
+    const errors = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    expect(await findSantaCartOffer(input)).toBe('unchecked');
+    errors.mockRestore();
+  });
+
   it('does nothing at all when Santa is switched off', async () => {
     vi.stubEnv('EKAETTE_CHATWOOT_SANTA_ENABLED', 'false');
     expect(await findSantaCartOffer(input)).toBeNull();
@@ -206,20 +243,24 @@ describe('findSantaCartOffer', () => {
   });
 
   it.each([
-    ['today’s ceiling refuses it', null],
+    ['today’s check refuses it', null],
     ['the name now belongs to another product', { ...offer, productId: 'p-2' }],
-    ['the price fell to the offer', { ...offer, catalogPrice: 98000 }],
-  ])('returns nothing when %s', async (_name, verified) => {
+  ])('reports an offer that no longer holds when %s', async (_name, verified) => {
     mocks.verify.mockResolvedValue(verified);
+    expect(await findSantaCartOffer(input)).toBe('no_longer_holds');
+  });
+
+  it('owes nothing when the price already fell to the offer', async () => {
+    mocks.verify.mockResolvedValue({ ...offer, catalogPrice: 98000 });
     expect(await findSantaCartOffer(input)).toBeNull();
   });
 
-  it('never blocks the add when the lookup fails', async () => {
+  it('never blocks the add when the lookup throws', async () => {
     const errors = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
     mocks.get.mockRejectedValue(new Error('chat engine down'));
-    expect(await findSantaCartOffer(input)).toBeNull();
+    expect(await findSantaCartOffer(input)).toBe('unchecked');
     errors.mockRestore();
   });
 });

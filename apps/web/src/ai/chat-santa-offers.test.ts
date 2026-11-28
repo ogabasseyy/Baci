@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ catalog: vi.fn(), row: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  catalog: vi.fn(),
+  row: vi.fn(),
+  stock: vi.fn(),
+}));
+vi.mock('@/lib/chatwoot/is-chat-product-in-stock', () => ({
+  isChatProductInStock: mocks.stock,
+}));
 vi.mock('@/ai/santa-data', () => ({
   getCachedSantaProductList: mocks.catalog,
 }));
@@ -29,6 +36,7 @@ const grant = (price: number) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.stock.mockResolvedValue(true);
   mocks.catalog.mockResolvedValue([
     {
       name: 'Demo Phone X',
@@ -85,6 +93,17 @@ describe('verifySantaAnswer', () => {
       reply: SANTA_NO_DEAL_REPLY,
       offers: [],
       dropped: true,
+    });
+  });
+
+  it('grants no price on a sold-out product', async () => {
+    mocks.stock.mockResolvedValue(false);
+    const result = await verifySantaAnswer(input(grant(90000)));
+    expect(result).toMatchObject({ offers: [], dropped: true });
+    expect(mocks.stock).toHaveBeenCalledWith({
+      merchantId: MERCHANT,
+      slug: 'demo-phone-x',
+      currency: 'NGN',
     });
   });
 

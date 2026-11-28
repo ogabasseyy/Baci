@@ -10,11 +10,15 @@ vi.mock('./chat-auto-reply-client', () => ({
 }));
 
 import {
-  SANTA_PRICE_NOT_APPLIED_NOTICE,
+  SANTA_PRICE_NOTICES,
   tellShopperSantaPriceWasNotApplied,
 } from './santa-price-notice';
 
-const input = { merchantId: 'm-1', conversationId: 7 };
+const input = {
+  merchantId: 'm-1',
+  conversationId: 7,
+  reason: 'not_applied' as const,
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -28,9 +32,21 @@ describe('tellShopperSantaPriceWasNotApplied', () => {
 
     expect(mocks.post).toHaveBeenCalledWith(
       { inboxId: 1 },
-      { conversationId: 7, content: SANTA_PRICE_NOT_APPLIED_NOTICE }
+      { conversationId: 7, content: SANTA_PRICE_NOTICES.not_applied }
     );
-    expect(SANTA_PRICE_NOT_APPLIED_NOTICE).toContain('remove it');
+    expect(SANTA_PRICE_NOTICES.not_applied).toContain('remove it');
+  });
+
+  it.each([
+    'unchecked',
+    'no_longer_holds',
+    'not_permitted',
+  ] as const)('explains %s in its own words', async (reason) => {
+    await tellShopperSantaPriceWasNotApplied({ ...input, reason });
+
+    expect(mocks.post.mock.calls[0][1].content).toBe(
+      SANTA_PRICE_NOTICES[reason]
+    );
   });
 
   it('posts nothing when the assistant is not set up for the store', async () => {

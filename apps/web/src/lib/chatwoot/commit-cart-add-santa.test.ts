@@ -39,7 +39,9 @@ import { cart, input, principal } from './commit-cart-add.test-support';
 
 const santaOffer = { productId: 'p-1', grantedPrice: 98000 };
 const onSantaPriceNotApplied = vi.fn();
-const add = async (offer: typeof santaOffer | null = santaOffer) =>
+const add = async (
+  offer: typeof santaOffer | 'unchecked' | 'no_longer_holds' | null = santaOffer
+) =>
   (
     await commitChatwootCartAdd({
       ...input,
@@ -79,11 +81,23 @@ describe('commitChatwootCartAdd with a Santa price', () => {
     expect(onSantaPriceNotApplied).not.toHaveBeenCalled();
   });
 
-  it('reports a price it could not apply', async () => {
-    mocks.apply.mockResolvedValue('not_applied');
+  it.each([
+    'not_applied',
+    'not_permitted',
+  ])('reports a price it could not apply: %s', async (outcome) => {
+    mocks.apply.mockResolvedValue(outcome);
 
     expect(await add()).toMatchObject({ accepted: true });
-    expect(onSantaPriceNotApplied).toHaveBeenCalledOnce();
+    expect(onSantaPriceNotApplied).toHaveBeenCalledWith(outcome);
+  });
+
+  it.each([
+    'unchecked',
+    'no_longer_holds',
+  ] as const)('adds the item and says why there is no price: %s', async (reason) => {
+    expect(await add(reason)).toMatchObject({ accepted: true });
+    expect(mocks.apply).not.toHaveBeenCalled();
+    expect(onSantaPriceNotApplied).toHaveBeenCalledWith(reason);
   });
 
   it('stays quiet when a retried add was already priced', async () => {

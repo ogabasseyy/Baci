@@ -6,6 +6,7 @@ import {
 } from '@baci/shared/lib';
 import { getCachedSantaProductList } from '@/ai/santa-data';
 import { withTimeout } from '@/app/api/chat/route-helpers';
+import { isChatProductInStock } from '@/lib/chatwoot/is-chat-product-in-stock';
 import { createPublicClient } from '@/lib/supabase/public';
 import {
   CHAT_SANTA_CARD_SLUG_PATTERN,
@@ -57,7 +58,9 @@ export async function verifySantaOffer(input: {
     .eq('name', entry.name)
     .eq('status', 'active')
     .maybeSingle();
-  if (error || !product) return null;
+  // A failed read throws: it is not the same as a refused price.
+  if (error) throw new Error('Santa product lookup failed');
+  if (!product) return null;
   // A product requiring variant or condition selection cannot be expressed by a chat wish.
   if (requiresProductSelection(product)) return null;
   const slug = product.slug?.trim() ?? '';
@@ -74,6 +77,13 @@ export async function verifySantaOffer(input: {
   ) {
     return null;
   }
+  // Never grant a price on an item the chat would refuse to add.
+  const inStock = await isChatProductInStock({
+    merchantId: input.merchantId,
+    slug,
+    currency: input.currency,
+  });
+  if (!inStock) return null;
   return {
     productId: product.id,
     slug,

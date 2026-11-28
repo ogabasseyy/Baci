@@ -79,7 +79,7 @@ describe('Chatwoot cart add route and Santa', () => {
 
   it('tells the shopper, after replying, when the price was not applied', async () => {
     mocks.commit.mockImplementation(async ({ onSantaPriceNotApplied }) => {
-      onSantaPriceNotApplied();
+      onSantaPriceNotApplied('unchecked');
       return new Response(null, { status: 200 });
     });
 
@@ -91,6 +91,7 @@ describe('Chatwoot cart add route and Santa', () => {
     expect(mocks.notice).toHaveBeenCalledWith({
       merchantId,
       conversationId: 905,
+      reason: 'unchecked',
     });
   });
 

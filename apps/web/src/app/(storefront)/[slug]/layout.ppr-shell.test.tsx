@@ -71,6 +71,7 @@ describe('storefront layout PPR shell', () => {
         'generic-store'
       );
     });
+    expect(getStorefrontShellSnapshotBase).toHaveBeenCalledTimes(1);
 
     unmount();
   });
@@ -114,6 +115,11 @@ describe('storefront layout PPR shell', () => {
     });
     expect(
       container?.querySelector('.ogabassey-storefront-shell')
+    ).toBeTruthy();
+    expect(
+      container?.querySelector(
+        '.ogabassey-storefront-shell .storefront-footer-slot'
+      )
     ).toBeTruthy();
     expect(
       container?.querySelector('#main-content.ogabassey-storefront-main > main')

@@ -68,6 +68,7 @@ export interface OgabasseyPdpCriticalCommerceState {
 }
 
 export interface OgabasseyPdpCriticalQuerySelectionSync {
+  canonicalReset?: boolean;
   initialVariantSelection?: InitialCriticalVariantSelection;
   initialOfferId?: string | null;
   routeOfferMissing?: boolean;

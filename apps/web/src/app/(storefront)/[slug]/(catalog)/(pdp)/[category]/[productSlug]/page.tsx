@@ -55,6 +55,7 @@ import {
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { stripVolatileProductPriceSentences } from '@/lib/storefront-product-description';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import {
@@ -315,7 +316,12 @@ async function CategoryProductQuerySynchronizer({
       canonicalSelection
     )
   ) {
-    return null;
+    return (
+      <OgabasseyPdpCriticalQuerySync
+        canonicalReset
+        initialVariantSelection={canonicalSelection}
+      />
+    );
   }
 
   return (
@@ -536,6 +542,10 @@ async function CategoryProductPageContent({
     productResultPromise,
   });
 
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
+
   const baseUrl = buildStoreUrl(merchant);
   const renderableProduct: Product = {
     ...product,
@@ -646,6 +656,10 @@ export default async function CategoryProductPage({
       notFound();
     }
 
+    if (isStorefrontUnpublished(merchant)) {
+      return null;
+    }
+
     return renderCategoryProductNotFoundContent(slug);
   }
 
@@ -672,10 +686,18 @@ export default async function CategoryProductPage({
       notFound();
     }
 
+    if (isStorefrontUnpublished(merchant)) {
+      return null;
+    }
+
     return renderCategoryProductNotFoundContent(slug);
   }
 
   const { result: productResult, loadProductResult } = routeControl;
+
+  if (isStorefrontUnpublished(productResult.merchant)) {
+    return null;
+  }
 
   if (!('product' in productResult)) {
     const resolvedSearchParams = await searchParams;

@@ -340,4 +340,82 @@ describe('OgabasseyPdpCriticalQuerySync', () => {
     expect(screen.getByTestId('selected-storage')).toHaveTextContent('256GB');
     expect(screen.getByTestId('missing-offer')).toHaveTextContent('false');
   });
+
+  it('clears streamed offer overrides and restores canonical pricing when navigating back to the canonical URL', () => {
+    const { rerender } = render(
+      <OgabasseyPdpCriticalCommerceProvider
+        cartProduct={offerOnlyProduct}
+        variantCount={0}
+      >
+        <OgabasseyPdpCriticalQuerySync
+          initialOfferId="offer-used"
+          routeOfferMissing={false}
+        />
+        <Probe />
+      </OgabasseyPdpCriticalCommerceProvider>
+    );
+
+    expect(screen.getByTestId('price')).toHaveTextContent('720,000');
+
+    act(() => {
+      rerender(
+        <OgabasseyPdpCriticalCommerceProvider
+          cartProduct={offerOnlyProduct}
+          variantCount={0}
+        >
+          <OgabasseyPdpCriticalQuerySync routeOfferMissing />
+          <Probe />
+        </OgabasseyPdpCriticalCommerceProvider>
+      );
+    });
+
+    expect(screen.getByTestId('missing-offer')).toHaveTextContent('true');
+
+    act(() => {
+      rerender(
+        <OgabasseyPdpCriticalCommerceProvider
+          cartProduct={offerOnlyProduct}
+          variantCount={0}
+        >
+          <OgabasseyPdpCriticalQuerySync canonicalReset />
+          <Probe />
+        </OgabasseyPdpCriticalCommerceProvider>
+      );
+    });
+
+    expect(screen.getByTestId('price')).toHaveTextContent('900,000');
+    expect(screen.getByTestId('missing-offer')).toHaveTextContent('false');
+  });
+
+  it('preserves early shopper clicks when canonicalReset arrives after an unparameterized first load', () => {
+    const { rerender } = render(
+      <OgabasseyPdpCriticalCommerceProvider
+        cartProduct={multiVariantProduct}
+        variantAxes={['storage']}
+        variantAxisOptions={{ storage: ['256GB', '512GB'] }}
+        variantCount={2}
+      >
+        <Probe />
+      </OgabasseyPdpCriticalCommerceProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pick 256GB' }));
+    expect(screen.getByTestId('selected-storage')).toHaveTextContent('256GB');
+
+    act(() => {
+      rerender(
+        <OgabasseyPdpCriticalCommerceProvider
+          cartProduct={multiVariantProduct}
+          variantAxes={['storage']}
+          variantAxisOptions={{ storage: ['256GB', '512GB'] }}
+          variantCount={2}
+        >
+          <OgabasseyPdpCriticalQuerySync canonicalReset />
+          <Probe />
+        </OgabasseyPdpCriticalCommerceProvider>
+      );
+    });
+
+    expect(screen.getByTestId('selected-storage')).toHaveTextContent('256GB');
+  });
 });

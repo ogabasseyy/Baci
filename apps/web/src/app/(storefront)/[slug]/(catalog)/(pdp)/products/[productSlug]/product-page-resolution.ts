@@ -12,6 +12,7 @@ import { loadFreshExperienceProduct } from '@/lib/experience/fresh-product';
 import type { Product } from '@/lib/products';
 import { asRoute } from '@/lib/routes';
 import { getProductUrl } from '@/lib/seo-utils';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { isValidMerchantIdentifier } from '@/lib/validation';
 import { buildProductRedirectPath } from './build-product-redirect-path';
@@ -260,6 +261,9 @@ export async function resolveProductPage(
     notFound();
   }
   const { merchant, product } = productResult;
+  if (isStorefrontUnpublished(merchant)) {
+    return { kind: 'unpublished' };
+  }
   if (!product) {
     const legacyRedirectPath = await getLegacyVariantProductRedirectPath(
       slug,

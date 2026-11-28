@@ -7,6 +7,7 @@ import { getMerchantByIdentifier } from '@/lib/cached-data';
 import { toTemplateMerchantData } from '@/lib/merchant-template-data';
 import { generateOrganizationSchema } from '@/lib/seo-utils';
 import { buildRequestScopedStoreUrl } from '@/lib/store-url';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { ContentPageCrawlSummary } from '../content-page-crawl-summary';
 import { ContactPageClient } from '../pages/contact/contact-page-client';
@@ -25,6 +26,10 @@ export async function ContactPageContent({ params }: PageProps) {
 
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
 
   const baseUrl = buildRequestScopedStoreUrl(merchant, await headers());

@@ -1,4 +1,3 @@
-import type { ExperienceManifest } from '@baci/shared/experience';
 import { Suspense } from 'react';
 import * as ReactDOM from 'react-dom';
 import { buildMerchantAnalyticsSettings } from '@/components/analytics/analytics-merchant-settings';
@@ -25,19 +24,25 @@ import type { StorefrontShellSnapshot } from '@/hooks/merchant/types';
 import { getStorefrontChatwootWidgetConfig } from '@/lib/chatwoot/storefront-widget-config';
 import { loadPublishedExperience } from '@/lib/experience/published-manifest';
 import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runtime';
+import {
+  type StorefrontBridgeExperienceState,
+  StorefrontNativeChromeSlot,
+} from './storefront-client-shell';
 
-export async function resolveBridgeExperienceRoutes(
+export async function resolveBridgeExperienceState(
   merchant: StorefrontShellSnapshot['merchant']
-): Promise<ExperienceManifest['routes'] | null> {
+): Promise<StorefrontBridgeExperienceState> {
   if (!getExperienceStorefrontRuntime()) {
-    return null;
+    return { status: 'none' };
   }
 
   try {
     const experience = await loadPublishedExperience(merchant);
-    return experience?.routes ?? null;
+    return experience
+      ? { status: 'ready', routes: experience.routes }
+      : { status: 'none' };
   } catch {
-    return null;
+    return { status: 'unavailable' };
   }
 }
 
@@ -88,7 +93,7 @@ export function StorefrontBridgeHeadEffects({
       <DeferredPageViewTracker merchantId={merchant.id} />
       <CookieConsent />
       {isOgabassey ? (
-        <>
+        <StorefrontNativeChromeSlot>
           <StorefrontSpeculationRules basePath={basePath} />
           <DeferredGoogleStoreWidget
             enabled={shouldEnableGoogleStoreWidget}
@@ -111,7 +116,7 @@ export function StorefrontBridgeHeadEffects({
               />
             </Suspense>
           </div>
-        </>
+        </StorefrontNativeChromeSlot>
       ) : null}
     </>
   );

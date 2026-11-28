@@ -101,6 +101,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
     routeOfferMissing?: boolean;
   } | null>(null);
   const hasUserInteractedRef = useRef(false);
+  const hasSyncedQuerySelectionRef = useRef(false);
   const selectedVariantCondition = selectedAttributes.condition;
   const resolverSelectedAttributes = Object.fromEntries(
     Object.entries(selectedAttributes).filter(([axis]) => axis !== 'condition')
@@ -286,13 +287,57 @@ export function OgabasseyPdpCriticalCommerceProvider({
     setSelectedAttributes(nextSelection);
   }
 
+  function applyInitialSelectionSnapshot(
+    selection: typeof initialVariantSelection
+  ) {
+    const nextIntent = buildCriticalInitialVariantIntent({
+      attributes: selection?.attributes,
+      condition: selection?.condition,
+      requiredAxes: [...requiredVariantAxes, ...renderableVariantAxes],
+    });
+    const { initialDisplayVariantSelection: nextDisplaySelection } =
+      resolveCriticalDefaultAndDisplaySelection({
+        explicitVariantCondition: nextIntent.explicitCondition,
+        initialResolverAttributes: nextIntent.resolverAttributes,
+        initialVariantSelection: selection,
+        selectionCartProduct,
+        variants,
+      });
+
+    setSelectedVariantId(selection?.variantId);
+    setExplicitSelectedAxes(nextIntent.explicitSelectedAxes);
+    setSelectedAttributes(
+      pickInitialSelectedAttributes({
+        explicitAttributes: nextIntent.selectedAttributes,
+        fallbackAxisOptions: variantAxisOptions,
+        renderableVariantAxes,
+        selection: nextDisplaySelection,
+      })
+    );
+  }
+
   function handleQuerySelectionSync(
     nextSelection: OgabasseyPdpCriticalQuerySelectionSync
   ) {
+    if (nextSelection.canonicalReset) {
+      if (!hasSyncedQuerySelectionRef.current) {
+        return;
+      }
+
+      hasSyncedQuerySelectionRef.current = false;
+      hasUserInteractedRef.current = false;
+      setQueryRouteOfferOverride(null);
+      applyInitialSelectionSnapshot(
+        nextSelection.initialVariantSelection ?? initialVariantSelection
+      );
+      return;
+    }
+
     if (hasUserInteractedRef.current) {
       return;
     }
 
+    hasSyncedQuerySelectionRef.current = true;
     setQueryRouteOfferOverride((current) => {
       if (
         current?.initialOfferId === nextSelection.initialOfferId &&
@@ -308,30 +353,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
     });
 
     if (nextSelection.initialVariantSelection) {
-      const nextIntent = buildCriticalInitialVariantIntent({
-        attributes: nextSelection.initialVariantSelection.attributes,
-        condition: nextSelection.initialVariantSelection.condition,
-        requiredAxes: [...requiredVariantAxes, ...renderableVariantAxes],
-      });
-      const { initialDisplayVariantSelection: nextDisplaySelection } =
-        resolveCriticalDefaultAndDisplaySelection({
-          explicitVariantCondition: nextIntent.explicitCondition,
-          initialResolverAttributes: nextIntent.resolverAttributes,
-          initialVariantSelection: nextSelection.initialVariantSelection,
-          selectionCartProduct,
-          variants,
-        });
-
-      setSelectedVariantId(nextSelection.initialVariantSelection.variantId);
-      setExplicitSelectedAxes(nextIntent.explicitSelectedAxes);
-      setSelectedAttributes(
-        pickInitialSelectedAttributes({
-          explicitAttributes: nextIntent.selectedAttributes,
-          fallbackAxisOptions: variantAxisOptions,
-          renderableVariantAxes,
-          selection: nextDisplaySelection,
-        })
-      );
+      applyInitialSelectionSnapshot(nextSelection.initialVariantSelection);
     }
   }
 
@@ -370,6 +392,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
 }
 
 export function OgabasseyPdpCriticalQuerySync({
+  canonicalReset,
   initialOfferId,
   initialVariantSelection,
   routeOfferMissing,
@@ -381,6 +404,7 @@ export function OgabasseyPdpCriticalQuerySync({
   ).sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey));
   const syncKey = JSON.stringify({
     attributes: sortedAttributes,
+    canonicalReset: Boolean(canonicalReset),
     condition: initialVariantSelection?.condition ?? null,
     initialOfferId: initialOfferId ?? null,
     routeOfferMissing: Boolean(routeOfferMissing),
@@ -394,11 +418,13 @@ export function OgabasseyPdpCriticalQuerySync({
 
     lastSyncedKeyRef.current = syncKey;
     syncQuerySelection({
+      canonicalReset,
       initialOfferId,
       initialVariantSelection,
       routeOfferMissing,
     });
   }, [
+    canonicalReset,
     initialOfferId,
     initialVariantSelection,
     routeOfferMissing,

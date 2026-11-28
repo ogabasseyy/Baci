@@ -257,6 +257,11 @@ body:has([data-compare-hub-intro-resolved]) [data-compare-hub-intro-pending] {
     }
   }
 
+  /* Dissolve the slot box once the header streams so sticky navbars travel the full shell height. */
+  .storefront-header-slot:has(header, nav) {
+    display: contents;
+  }
+
   body:has([data-storefront-unpublished-gate]) .storefront-header-slot,
   body:has([data-storefront-unpublished-gate]) .storefront-route-body,
   body:has([data-storefront-unpublished-gate]) .ogabassey-storefront-main,

@@ -23,6 +23,7 @@ import { loadUnpublishedStorefront } from '@/components/storefront/unpublished-s
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { getStorefrontNavigationCategories } from '@/lib/cached-categories';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
+import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runtime';
 import { isValidMerchantIdentifier } from '@/lib/validation';
 import {
   isOgabasseyCanonicalDomainSlug,
@@ -37,7 +38,7 @@ import {
 import { StorefrontPprStaticShell } from './storefront-ppr-static-shell';
 import {
   resolveBridgeChatwootConfig,
-  resolveBridgeExperienceRoutes,
+  resolveBridgeExperienceState,
   StorefrontBridgeHeadEffects,
   StorefrontOgabasseyHeaderBridge,
 } from './storefront-shell-bridge-chrome';
@@ -91,13 +92,59 @@ export function generateViewport(): Viewport {
   };
 }
 
-async function resolveStorefrontLayoutTenant(
+type StorefrontLayoutBaseResolution =
+  | {
+      valid: false;
+      slug: string;
+      shellSnapshotBase: null;
+    }
+  | {
+      valid: true;
+      slug: string;
+      shellSnapshotBase: Awaited<
+        ReturnType<typeof getStorefrontShellSnapshotBase>
+      >;
+    };
+
+function createStorefrontLayoutBaseResolver(
   params: Promise<{ slug: string }>
+): () => Promise<StorefrontLayoutBaseResolution> {
+  let basePromise: Promise<StorefrontLayoutBaseResolution> | null = null;
+
+  return () => {
+    if (!basePromise) {
+      basePromise = (async () => {
+        const { slug } = await params;
+        if (!isValidMerchantIdentifier(slug)) {
+          return {
+            valid: false as const,
+            slug,
+            shellSnapshotBase: null,
+          };
+        }
+
+        const shellSnapshotBase = await getStorefrontShellSnapshotBase(slug);
+        return {
+          valid: true as const,
+          slug,
+          shellSnapshotBase,
+        };
+      })();
+    }
+
+    return basePromise;
+  };
+}
+
+async function resolveStorefrontLayoutTenant(
+  params: Promise<{ slug: string }>,
+  resolveLayoutBase = createStorefrontLayoutBaseResolver(params)
 ) {
   const isHomeRequestBeforeSlug = isStorefrontHomeRequest();
   const settledStateBox = isHomeRequestBeforeSlug
     ? getSettledCanonicalOgabasseyHomeStateBox(params)
     : null;
+  const baseResolutionPromise = resolveLayoutBase();
   const { slug } = await params;
 
   if (!isValidMerchantIdentifier(slug)) {
@@ -128,14 +175,13 @@ async function resolveStorefrontLayoutTenant(
   // the categories fetch need not wait for merchant resolution. Same cache
   // key as the snapshot's own call, so a match dedupes to one fetch; the
   // snapshot revalidates the id before adopting the early result.
-  const shellSnapshotBasePromise = getStorefrontShellSnapshotBase(slug);
   const eagerCategories = isOgabasseyHomeIdentifier(slug)
     ? {
         merchantId: OGABASSEY_MERCHANT_ID,
         categories: getStorefrontNavigationCategories(OGABASSEY_MERCHANT_ID),
       }
     : null;
-  const shellSnapshotBase = await shellSnapshotBasePromise;
+  const { shellSnapshotBase } = await baseResolutionPromise;
 
   if (!shellSnapshotBase) {
     notFound();
@@ -212,17 +258,12 @@ export async function StorefrontLayoutContent(props: {
 }
 
 async function StorefrontHeaderSlot({
-  params,
+  resolveLayoutBase,
 }: {
-  params: Promise<{ slug: string }>;
+  resolveLayoutBase: () => Promise<StorefrontLayoutBaseResolution>;
 }) {
-  const { slug } = await params;
-  if (!isValidMerchantIdentifier(slug)) {
-    return null;
-  }
-
-  const shellSnapshotBase = await getStorefrontShellSnapshotBase(slug);
-  if (!shellSnapshotBase) {
+  const { valid, shellSnapshotBase } = await resolveLayoutBase();
+  if (!valid || !shellSnapshotBase) {
     return null;
   }
 
@@ -241,10 +282,15 @@ async function StorefrontHeaderSlot({
 
 async function StorefrontLayoutDynamicBridge({
   params,
+  resolveLayoutBase,
 }: {
   params: Promise<{ slug: string }>;
+  resolveLayoutBase: () => Promise<StorefrontLayoutBaseResolution>;
 }) {
-  const resolution = await resolveStorefrontLayoutTenant(params);
+  const resolution = await resolveStorefrontLayoutTenant(
+    params,
+    resolveLayoutBase
+  );
 
   if (resolution.kind === 'unpublished') {
     const StoreNotPublished = await loadUnpublishedStorefront();
@@ -260,7 +306,7 @@ async function StorefrontLayoutDynamicBridge({
     );
   }
 
-  const experienceRoutes = await resolveBridgeExperienceRoutes(
+  const experienceState = await resolveBridgeExperienceState(
     resolution.shellSnapshot.merchant
   );
 
@@ -271,7 +317,7 @@ async function StorefrontLayoutDynamicBridge({
         chatwootConfig={resolveBridgeChatwootConfig(
           resolution.shellSnapshot.merchant
         )}
-        experienceRoutes={experienceRoutes}
+        experienceState={experienceState}
         shellSnapshot={resolution.shellSnapshot}
       />
       <StorefrontBridgeHeadEffects shellSnapshot={resolution.shellSnapshot} />
@@ -293,6 +339,8 @@ export default function StorefrontLayout(props: {
   // routes that intentionally need no static visual fallback.
   const fallbackContent =
     loadingFallback === undefined ? <ShellChromeLoading /> : loadingFallback;
+  const experienceRuntimeEnabled = Boolean(getExperienceStorefrontRuntime());
+  const resolveLayoutBase = createStorefrontLayoutBaseResolver(props.params);
 
   return (
     <>
@@ -320,13 +368,17 @@ export default function StorefrontLayout(props: {
         <StorefrontClientShell
           dynamicSlot={
             <Suspense fallback={null}>
-              <StorefrontLayoutDynamicBridge params={props.params} />
+              <StorefrontLayoutDynamicBridge
+                params={props.params}
+                resolveLayoutBase={resolveLayoutBase}
+              />
             </Suspense>
           }
+          experienceRuntimeEnabled={experienceRuntimeEnabled}
           fallbackAppearance={fallbackAppearance}
           headerSlot={
             <Suspense fallback={null}>
-              <StorefrontHeaderSlot params={props.params} />
+              <StorefrontHeaderSlot resolveLayoutBase={resolveLayoutBase} />
             </Suspense>
           }
         >

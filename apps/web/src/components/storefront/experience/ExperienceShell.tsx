@@ -38,9 +38,9 @@ export function ExperienceShell({
   const router = useRouter();
   const pathname = usePathname();
   const cart = useCartSafe();
-  const live = useRef({ state, cart, router, pathname });
+  const live = useRef({ state, cart, router, pathname, merchantSlug });
   useEffect(() => {
-    live.current = { state, cart, router, pathname };
+    live.current = { state, cart, router, pathname, merchantSlug };
   });
   const [checkoutPresented, setCheckoutPresented] = useState(false);
   const [boundInstance, setBoundInstance] = useState<string | null>(null);

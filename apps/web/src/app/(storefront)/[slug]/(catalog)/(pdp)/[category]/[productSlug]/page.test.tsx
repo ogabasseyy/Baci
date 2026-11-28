@@ -4968,4 +4968,43 @@ describe('[category]/[productSlug] page render', () => {
       'https://ogabassey.com/laptops/hp-laptop-14-ep0063nia'
     );
   });
+
+  it('emits canonicalReset query sync on canonical PDP renders', async () => {
+    render(
+      await resolveRsc(
+        await CategoryProductPage({
+          params: Promise.resolve({
+            slug: 'teststore',
+            category: 'laptops',
+            productSlug: 'hp-laptop-14-ep0063nia',
+          }),
+          searchParams: Promise.resolve({}),
+        })
+      )
+    );
+
+    expect(mockOgabasseyPdpCriticalQuerySync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        canonicalReset: true,
+      })
+    );
+  });
+
+  it('short-circuits unpublished tenants server-side without rendering product HTML', async () => {
+    mockGetRequestScopedMerchant.mockResolvedValue({
+      ...baseMerchant,
+      is_published: false,
+    });
+
+    const unpublishedResult = await CategoryProductPage({
+      params: Promise.resolve({
+        slug: 'teststore',
+        category: 'laptops',
+        productSlug: 'hp-laptop-14-ep0063nia',
+      }),
+      searchParams: Promise.resolve({}),
+    });
+
+    expect(unpublishedResult).toBeNull();
+  });
 });

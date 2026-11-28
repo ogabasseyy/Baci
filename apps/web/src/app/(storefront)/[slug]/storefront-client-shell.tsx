@@ -8,6 +8,8 @@ import {
   ChatwootWidget,
   type ChatwootWidgetConfig,
 } from '@/components/storefront/chatwoot-widget';
+import { ExperienceShell } from '@/components/storefront/experience/ExperienceShell';
+import { ExperienceUnavailable } from '@/components/storefront/experience/ExperienceUnavailable';
 import { OgabasseyLayoutProviders } from '@/components/storefront/ogabassey/storefront-layout-providers';
 import {
   getOgabasseyLayoutStyle,
@@ -25,12 +27,17 @@ import {
 } from '@/lib/experience/route-ownership';
 import { merchantHasFeature } from '@/lib/merchant-has-feature';
 
+export type StorefrontBridgeExperienceState =
+  | { status: 'none' }
+  | { status: 'ready'; routes: ExperienceManifest['routes'] }
+  | { status: 'unavailable' };
+
 export type StorefrontShellBridgeState =
   | {
       kind: 'ready';
       appearance: StorefrontAppearance;
       chatwootConfig: ChatwootWidgetConfig | null;
-      experienceRoutes: ExperienceManifest['routes'] | null;
+      experienceState: StorefrontBridgeExperienceState;
       shellSnapshot: StorefrontShellSnapshot;
     }
   | {
@@ -43,6 +50,16 @@ type PublishBridgeState = (next: StorefrontShellBridgeState | null) => void;
 const StorefrontShellBridgeContext = createContext<PublishBridgeState | null>(
   null
 );
+const StorefrontNativeChromeVisibilityContext = createContext<boolean>(true);
+
+export function StorefrontNativeChromeSlot({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const visible = useContext(StorefrontNativeChromeVisibilityContext);
+  return visible ? children : null;
+}
 
 function isOwnedByExperience(
   routes: ExperienceManifest['routes'] | null | undefined,
@@ -72,12 +89,12 @@ function isOwnedByExperience(
 export function StorefrontShellBridgeSync({
   appearance,
   chatwootConfig,
-  experienceRoutes = null,
+  experienceState = { status: 'none' },
   shellSnapshot,
 }: {
   appearance: StorefrontAppearance;
   chatwootConfig: ChatwootWidgetConfig | null;
-  experienceRoutes?: ExperienceManifest['routes'] | null;
+  experienceState?: StorefrontBridgeExperienceState;
   shellSnapshot: StorefrontShellSnapshot;
 }) {
   const publish = useContext(StorefrontShellBridgeContext);
@@ -87,10 +104,10 @@ export function StorefrontShellBridgeSync({
       kind: 'ready',
       appearance,
       chatwootConfig,
-      experienceRoutes,
+      experienceState,
       shellSnapshot,
     });
-  }, [appearance, chatwootConfig, experienceRoutes, publish, shellSnapshot]);
+  }, [appearance, chatwootConfig, experienceState, publish, shellSnapshot]);
 
   return null;
 }
@@ -115,11 +132,13 @@ export function StorefrontShellUnpublishedSync({
 export function StorefrontClientShell({
   children,
   dynamicSlot,
+  experienceRuntimeEnabled = false,
   fallbackAppearance,
   headerSlot,
 }: {
   children: React.ReactNode;
   dynamicSlot: React.ReactNode;
+  experienceRuntimeEnabled?: boolean;
   fallbackAppearance: StorefrontAppearance;
   headerSlot: React.ReactNode;
 }) {
@@ -136,90 +155,127 @@ export function StorefrontClientShell({
       ? ''
       : `/${merchant?.slug ?? ''}`
     : '';
+  const experienceRoutes =
+    readyState?.experienceState.status === 'ready'
+      ? readyState.experienceState.routes
+      : null;
   const isExperienceOwned = readyState
-    ? isOwnedByExperience(readyState.experienceRoutes, basePath, pathname)
+    ? isOwnedByExperience(experienceRoutes, basePath, pathname)
     : false;
+  const checkoutPath = basePath ? `${basePath}/checkout` : '/checkout';
+  const isCheckoutRoute = Boolean(
+    pathname &&
+      (pathname === checkoutPath || pathname.startsWith(`${checkoutPath}/`))
+  );
+  const showExperienceUnavailable =
+    readyState?.experienceState.status === 'unavailable' && !isCheckoutRoute;
   const isOgabasseyTemplate = merchant?.template_id === OGABASSEY_TEMPLATE_ID;
-  const showOgabasseyChrome = isOgabasseyTemplate && !isExperienceOwned;
+  const showOgabasseyChrome =
+    isOgabasseyTemplate &&
+    bridgeState?.kind !== 'unpublished' &&
+    !isExperienceOwned &&
+    !showExperienceUnavailable;
   const hideNavigation = shouldHideOgabasseyNavigation(pathname);
   const merchantSlug = merchant?.slug ?? null;
+  const showNativeChrome =
+    bridgeState?.kind !== 'unpublished' &&
+    !isExperienceOwned &&
+    !showExperienceUnavailable;
+
+  const shellContent = (
+    <div
+      className={
+        showOgabasseyChrome ? 'ogabassey-storefront-shell' : 'contents'
+      }
+      style={
+        showOgabasseyChrome && merchant
+          ? getOgabasseyLayoutStyle(merchant)
+          : undefined
+      }
+    >
+      {bridgeState?.kind ===
+      'unpublished' ? null : showExperienceUnavailable ? (
+        <ExperienceUnavailable
+          checkoutFallback={null}
+          checkoutPath={checkoutPath}
+        />
+      ) : (
+        <>
+          {!isExperienceOwned ? (
+            <div
+              className="storefront-header-slot"
+              data-hide-navigation={hideNavigation ? 'true' : undefined}
+            >
+              {headerSlot}
+            </div>
+          ) : null}
+          <div
+            key="storefront-route-body"
+            className={
+              showOgabasseyChrome
+                ? 'ogabassey-storefront-main'
+                : 'storefront-route-body'
+            }
+            id={showOgabasseyChrome ? 'main-content' : undefined}
+          >
+            {children}
+          </div>
+        </>
+      )}
+      {dynamicSlot}
+    </div>
+  );
 
   return (
     <StorefrontShellBridgeContext.Provider value={setBridgeState}>
-      <StorefrontThemeProvider
-        appearance={activeAppearance}
-        scopeDocument={bridgeState !== null}
+      <StorefrontNativeChromeVisibilityContext.Provider
+        value={showNativeChrome}
       >
-        <StorefrontMerchantProvider
-          loading={!shellSnapshot}
-          shellSnapshot={shellSnapshot}
-          slug={merchantSlug ?? ''}
+        <StorefrontThemeProvider
+          appearance={activeAppearance}
+          scopeDocument={bridgeState !== null}
         >
-          <StorefrontCartProvider
-            deferValidationUntilIdle
-            enableSmartCartPro
-            merchantId={merchant?.id ?? null}
-            merchantSlug={merchantSlug}
-            sharedCartAccountsEnabled={
-              merchant
-                ? merchantHasFeature(merchant, 'shared_cart_accounts')
-                : false
-            }
-            sharedCartEnabled={
-              merchant ? merchantHasFeature(merchant, 'shared_cart') : false
-            }
-            sharedCartRealtimeEnabled={
-              merchant
-                ? merchantHasFeature(merchant, 'shared_cart_realtime')
-                : false
-            }
+          <StorefrontMerchantProvider
+            loading={!shellSnapshot}
+            shellSnapshot={shellSnapshot}
+            slug={merchantSlug ?? ''}
           >
-            <OgabasseyLayoutProviders
-              enabled={activeAppearance.variant === 'ogabassey'}
+            <StorefrontCartProvider
+              deferValidationUntilIdle
+              enableSmartCartPro
+              merchantId={merchant?.id ?? null}
+              merchantSlug={merchantSlug}
+              sharedCartAccountsEnabled={
+                merchant
+                  ? merchantHasFeature(merchant, 'shared_cart_accounts')
+                  : false
+              }
+              sharedCartEnabled={
+                merchant ? merchantHasFeature(merchant, 'shared_cart') : false
+              }
+              sharedCartRealtimeEnabled={
+                merchant
+                  ? merchantHasFeature(merchant, 'shared_cart_realtime')
+                  : false
+              }
             >
-              <ChatwootWidget config={readyState?.chatwootConfig ?? null}>
-                {bridgeState?.kind === 'unpublished' ? null : (
-                  <div
-                    className={
-                      showOgabasseyChrome
-                        ? 'ogabassey-storefront-shell'
-                        : 'contents'
-                    }
-                    style={
-                      showOgabasseyChrome && merchant
-                        ? getOgabasseyLayoutStyle(merchant)
-                        : undefined
-                    }
-                  >
-                    {!isExperienceOwned ? (
-                      <div
-                        className="storefront-header-slot"
-                        data-hide-navigation={
-                          hideNavigation ? 'true' : undefined
-                        }
-                      >
-                        {headerSlot}
-                      </div>
-                    ) : null}
-                    <div
-                      key="storefront-route-body"
-                      className={
-                        showOgabasseyChrome
-                          ? 'ogabassey-storefront-main'
-                          : 'storefront-route-body'
-                      }
-                      id={showOgabasseyChrome ? 'main-content' : undefined}
-                    >
-                      {children}
-                    </div>
-                  </div>
-                )}
-                {dynamicSlot}
-              </ChatwootWidget>
-            </OgabasseyLayoutProviders>
-          </StorefrontCartProvider>
-        </StorefrontMerchantProvider>
-      </StorefrontThemeProvider>
+              <OgabasseyLayoutProviders
+                enabled={activeAppearance.variant === 'ogabassey'}
+              >
+                <ChatwootWidget config={readyState?.chatwootConfig ?? null}>
+                  {experienceRuntimeEnabled ? (
+                    <ExperienceShell merchantSlug={merchantSlug ?? ''}>
+                      {shellContent}
+                    </ExperienceShell>
+                  ) : (
+                    shellContent
+                  )}
+                </ChatwootWidget>
+              </OgabasseyLayoutProviders>
+            </StorefrontCartProvider>
+          </StorefrontMerchantProvider>
+        </StorefrontThemeProvider>
+      </StorefrontNativeChromeVisibilityContext.Provider>
     </StorefrontShellBridgeContext.Provider>
   );
 }

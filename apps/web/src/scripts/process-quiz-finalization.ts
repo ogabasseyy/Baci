@@ -112,7 +112,7 @@ export async function runQuizFinalizationLoop({
     try {
       // Supabase's clock owns scheduled deadlines. Keep refreshing its gate
       // and running worker maintenance here. The sweep processes deadlines
-      // itself only when that clock stops reporting.
+      // itself only while that clock is not healthy.
       const result = await runJob({ deadlineMode: 'database-clock' });
       logger.info(
         '[quiz-finalization] completed',

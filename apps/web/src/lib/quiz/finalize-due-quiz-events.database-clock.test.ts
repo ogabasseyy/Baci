@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   approved: vi.fn(() => false),
   invalidateQuizProductCaches: vi.fn(),
-  isQuizDeadlineClockStale: vi.fn(),
+  isQuizDeadlineClockHealthy: vi.fn(),
   phase: vi.fn(() => '1a'),
   resolveQuizSweepWatermarks: vi.fn(),
   rpc: vi.fn(),
@@ -12,8 +12,8 @@ vi.mock('@/lib/quiz/quiz-runtime-env', () => ({
   getQuizPhaseEnv: mocks.phase,
   getQuizProductionApprovedEnv: mocks.approved,
 }));
-vi.mock('./is-quiz-deadline-clock-stale', () => ({
-  isQuizDeadlineClockStale: mocks.isQuizDeadlineClockStale,
+vi.mock('./is-quiz-deadline-clock-healthy', () => ({
+  isQuizDeadlineClockHealthy: mocks.isQuizDeadlineClockHealthy,
 }));
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({ rpc: mocks.rpc }),
@@ -45,7 +45,7 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     resetQuizSweepStateForTests();
     mocks.phase.mockReturnValue('1a');
     mocks.approved.mockReturnValue(false);
-    mocks.isQuizDeadlineClockStale.mockResolvedValue(false);
+    mocks.isQuizDeadlineClockHealthy.mockResolvedValue(true);
     mocks.resolveQuizSweepWatermarks.mockResolvedValue({
       events: emptyTable,
       reservations: emptyTable,
@@ -81,8 +81,8 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     expect(mocks.invalidateQuizProductCaches).toHaveBeenCalled();
   });
 
-  it('processes deadlines itself when the database clock has stopped reporting', async () => {
-    mocks.isQuizDeadlineClockStale.mockResolvedValue(true);
+  it('processes deadlines itself when the database clock is not healthy', async () => {
+    mocks.isQuizDeadlineClockHealthy.mockResolvedValue(false);
 
     const result = await finalizeDueQuizEvents({
       deadlineMode: 'database-clock',
@@ -100,7 +100,7 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
   it('processes deadlines in a recovery run without consulting clock health', async () => {
     await finalizeDueQuizEvents();
 
-    expect(mocks.isQuizDeadlineClockStale).not.toHaveBeenCalled();
+    expect(mocks.isQuizDeadlineClockHealthy).not.toHaveBeenCalled();
     expect(mocks.rpc).toHaveBeenCalledWith(
       'process_due_quiz_deadlines_v2',
       expect.anything()

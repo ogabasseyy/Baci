@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logger } from '@/lib/logger';
 import type { Database } from '@/types/supabase';
-import { isQuizDeadlineClockStale } from './is-quiz-deadline-clock-stale';
+import { isQuizDeadlineClockHealthy } from './is-quiz-deadline-clock-healthy';
 
 vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn() },
@@ -18,14 +18,17 @@ const select = vi.fn(() => ({ eq }));
 const from = vi.fn(() => ({ select }));
 const client = { from } as unknown as SupabaseClient<Database>;
 
-function reportsAt(lastRunAt: string) {
+function reportsAt(lastRunAt: string, consecutiveFailures = 0) {
   maybeSingle.mockResolvedValue({
-    data: { last_run_at: lastRunAt },
+    data: {
+      last_run_at: lastRunAt,
+      consecutive_failures: consecutiveFailures,
+    },
     error: null,
   });
 }
 
-describe('isQuizDeadlineClockStale', () => {
+describe('isQuizDeadlineClockHealthy', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
@@ -36,50 +39,59 @@ describe('isQuizDeadlineClockStale', () => {
     vi.useRealTimers();
   });
 
-  it('reads only the last run time from the clock health row', async () => {
+  it('reads only the run time and failure count from the health row', async () => {
     reportsAt(secondsAgo(1));
 
-    await isQuizDeadlineClockStale(client);
+    await isQuizDeadlineClockHealthy(client);
 
     expect(from).toHaveBeenCalledWith('quiz_deadline_clock_health_v2');
-    expect(select).toHaveBeenCalledWith('last_run_at');
+    expect(select).toHaveBeenCalledWith('last_run_at, consecutive_failures');
     expect(eq).toHaveBeenCalledWith('singleton', true);
   });
 
   it.each([
     1, 31, 60,
-  ])('trusts a clock that reported %i seconds ago', async (seconds) => {
+  ])('trusts a clean run reported %i seconds ago', async (seconds) => {
     reportsAt(secondsAgo(seconds));
 
-    await expect(isQuizDeadlineClockStale(client)).resolves.toBe(false);
+    await expect(isQuizDeadlineClockHealthy(client)).resolves.toBe(true);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('does not trust a clock that keeps running but failing', async () => {
+    reportsAt(secondsAgo(1), 3);
+
+    await expect(isQuizDeadlineClockHealthy(client)).resolves.toBe(false);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'FAILING' })
+    );
   });
 
   it.each([
     ['has been silent for more than a minute', secondsAgo(61)],
     ['reports an unreadable time', 'not-a-time'],
-  ])('treats the clock as stopped when it %s', async (_case, lastRunAt) => {
+  ])('does not trust a clock that %s', async (_case, lastRunAt) => {
     reportsAt(lastRunAt);
 
-    await expect(isQuizDeadlineClockStale(client)).resolves.toBe(true);
+    await expect(isQuizDeadlineClockHealthy(client)).resolves.toBe(false);
     expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({ code: 'NOT_REPORTING' })
     );
   });
 
-  it('treats a clock that never reported as stopped', async () => {
+  it('does not trust a clock that never reported', async () => {
     maybeSingle.mockResolvedValue({ data: null, error: null });
 
-    await expect(isQuizDeadlineClockStale(client)).resolves.toBe(true);
+    await expect(isQuizDeadlineClockHealthy(client)).resolves.toBe(false);
   });
 
-  it('treats a failed health read as stopped and logs only its code', async () => {
+  it('does not trust a failed health read and logs only its code', async () => {
     maybeSingle.mockResolvedValue({
       data: null,
       error: { code: '42501', message: 'private detail' },
     });
 
-    await expect(isQuizDeadlineClockStale(client)).resolves.toBe(true);
+    await expect(isQuizDeadlineClockHealthy(client)).resolves.toBe(false);
     expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({ code: '42501' })
     );
@@ -88,9 +100,9 @@ describe('isQuizDeadlineClockStale', () => {
     );
   });
 
-  it('treats a rejected health request as stopped', async () => {
+  it('does not trust a rejected health request', async () => {
     maybeSingle.mockRejectedValue(new Error('network down'));
 
-    await expect(isQuizDeadlineClockStale(client)).resolves.toBe(true);
+    await expect(isQuizDeadlineClockHealthy(client)).resolves.toBe(false);
   });
 });

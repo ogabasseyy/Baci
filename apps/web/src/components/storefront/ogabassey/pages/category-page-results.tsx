@@ -132,6 +132,7 @@ export function CategoryPageResults({
             <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
               <AdUnit
                 placementKey="SIDEBAR_HALF_PAGE"
+                refreshKey={`${currentPageNumber}-${filteredProductCount}-${viewMode}`}
                 slotInstance="category-sidebar"
               />
             </div>

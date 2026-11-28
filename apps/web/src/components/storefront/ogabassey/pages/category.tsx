@@ -159,6 +159,7 @@ export const OgabasseyV2CategoryPage: React.FC<
             <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
               <AdUnit
                 placementKey="SIDEBAR_HALF_PAGE"
+                refreshKey={filteredProducts.length}
                 slotInstance="category-sidebar"
               />
             </div>

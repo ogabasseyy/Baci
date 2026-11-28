@@ -151,11 +151,14 @@ export async function reconcileDeletingBinding(
           state: 'deleted',
         });
       } else {
+        // Preserve `confirmed` when creation was already confirmed before cleanup
+        // began so a lost DELETE response followed by 404 on retry can still
+        // terminate cleanly instead of getting stuck in `indeterminate`.
         binding = await writer.recordProviderResult({
           domainId: binding.domain_id,
           operationId,
           provider: 'vercel',
-          state: 'indeterminate',
+          state: vercelWasUnresolved ? 'indeterminate' : 'confirmed',
           nextReconcileSeconds: 120,
         });
       }

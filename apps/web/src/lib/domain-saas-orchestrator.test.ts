@@ -394,4 +394,45 @@ describe('domain-saas-orchestrator', () => {
     expect(unresolvedRes.released).toBe(false);
     expect(unresolvedRes.binding.vercel_create_state).toBe('indeterminate');
   });
+
+  it('preserves confirmed Vercel creation across a lost DELETE response so a subsequent 404 still finalizes deletion', async () => {
+    const initial = makeBinding({
+      lifecycle_state: 'deleting',
+      cloudflare_create_state: 'deleted',
+      vercel_create_state: 'confirmed',
+    });
+    const writer = makeWriter(initial);
+
+    // Sweep 1: Vercel DELETE times out after deleting -> stays confirmed (not indeterminate)
+    const timeoutVercel = {
+      addDomain: vi.fn(),
+      verifyDomain: vi.fn(),
+      removeDomain: vi.fn(async () => {
+        throw new Error('network timeout after delete');
+      }),
+    };
+    const sweep1 = await reconcileDeletingBinding(initial, {
+      cfConfig: { apiToken: 'tok', zoneId: 'zone_1' },
+      writer,
+      vercelClient: timeoutVercel,
+    });
+    expect(sweep1.released).toBe(false);
+    expect(sweep1.binding.vercel_create_state).toBe('confirmed');
+
+    // Sweep 2: Vercel returns 404 -> terminal deleted and hostname released
+    const notFoundVercel = {
+      addDomain: vi.fn(),
+      verifyDomain: vi.fn(),
+      removeDomain: vi.fn(async () => {
+        throw new Error('Domain not found (404)');
+      }),
+    };
+    const sweep2 = await reconcileDeletingBinding(sweep1.binding, {
+      cfConfig: { apiToken: 'tok', zoneId: 'zone_1' },
+      writer,
+      vercelClient: notFoundVercel,
+    });
+    expect(sweep2.released).toBe(true);
+    expect(sweep2.binding.vercel_create_state).toBe('deleted');
+  });
 });

@@ -26,7 +26,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
-  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
@@ -38,9 +37,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useToast } from '@/hooks/use-toast';
-import { fetchWithCsrf } from '@/lib/api-client';
 import type { DomainVerificationRecord } from '@/schemas/cloudflare-saas';
-import { setPrimaryDomain } from '../actions';
+import {
+  runDeleteDomain,
+  runSetPrimaryDomain,
+  runVerifyDomain,
+} from './domain-card-actions';
+import { DomainCardDnsRecords } from './domain-card-dns-records';
 
 export interface Domain {
   id: string;
@@ -63,182 +66,6 @@ export interface Domain {
 
 interface DomainCardProps {
   domain: Domain;
-}
-
-const DOMAIN_VERIFY_TIMEOUT_MS = 35_000;
-
-type ToastFn = ReturnType<typeof useToast>['toast'];
-type AppRouter = ReturnType<typeof useRouter>;
-
-interface DomainActionContext {
-  domainName: string;
-  toast: ToastFn;
-  router: AppRouter;
-}
-
-// Module-scope helpers keep try/finally out of the component body
-// (React Compiler cannot lower try/finally inside components yet).
-async function runVerifyDomain({
-  domainName,
-  toast,
-  router,
-  setIsVerifying,
-  setPendingRecords,
-}: DomainActionContext & {
-  setIsVerifying: (verifying: boolean) => void;
-  setPendingRecords: (records: DomainVerificationRecord[]) => void;
-}): Promise<void> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(
-    () => controller.abort(),
-    DOMAIN_VERIFY_TIMEOUT_MS
-  );
-
-  try {
-    const response = await fetchWithCsrf(
-      `/api/domains/${encodeURIComponent(domainName)}/verify`,
-      {
-        method: 'POST',
-        signal: controller.signal,
-      }
-    );
-    clearTimeout(timeoutId);
-    const data = await response.json();
-
-    if (response.ok && data.success) {
-      setPendingRecords([]);
-      toast({
-        title: 'Domain Verified! ✅',
-        description: `${domainName} has been verified and is now active.`,
-      });
-      router.refresh();
-    } else {
-      if (Array.isArray(data.verificationRecords)) {
-        setPendingRecords(data.verificationRecords);
-      }
-      toast({
-        title: 'Verification Failed',
-        description:
-          data.error ||
-          'Could not verify domain. Please check your DNS records.',
-        variant: 'destructive',
-      });
-    }
-  } catch (error) {
-    clearTimeout(timeoutId);
-    console.error('Error verifying domain', error);
-    toast({
-      title: 'Verification Error',
-      description:
-        error instanceof Error && error.name === 'AbortError'
-          ? 'Request timed out. Please try again.'
-          : 'An error occurred while verifying the domain. Please try again.',
-      variant: 'destructive',
-    });
-  } finally {
-    setIsVerifying(false);
-  }
-}
-
-async function runDeleteDomain({
-  domainName,
-  toast,
-  router,
-  setIsDeleting,
-  setShowDeleteDialog,
-}: DomainActionContext & {
-  setIsDeleting: (deleting: boolean) => void;
-  setShowDeleteDialog: (open: boolean) => void;
-}): Promise<void> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(
-    () => controller.abort(),
-    DOMAIN_VERIFY_TIMEOUT_MS
-  );
-
-  try {
-    const response = await fetchWithCsrf(
-      `/api/domains/${encodeURIComponent(domainName)}`,
-      {
-        method: 'DELETE',
-        signal: controller.signal,
-      }
-    );
-    clearTimeout(timeoutId);
-
-    if (response.ok) {
-      const data = (await response.json().catch(() => null)) as {
-        released?: boolean;
-      } | null;
-      if (response.status === 202 || data?.released === false) {
-        toast({
-          title: 'Deletion In Progress',
-          description:
-            'Provider cleanup is finishing in the background. This domain will disappear once removal completes.',
-        });
-      } else {
-        toast({
-          title: 'Domain Deleted',
-          description: 'The domain has been successfully removed.',
-        });
-      }
-      setShowDeleteDialog(false);
-      router.refresh();
-    } else {
-      const data = await response.json();
-      toast({
-        title: 'Error',
-        description: data.error || 'Failed to delete domain',
-        variant: 'destructive',
-      });
-    }
-  } catch (error) {
-    clearTimeout(timeoutId);
-    console.error('Error deleting domain', error);
-    toast({
-      title: 'Error',
-      description:
-        error instanceof Error && error.name === 'AbortError'
-          ? 'Request timed out. Please try again.'
-          : 'An error occurred while deleting the domain',
-      variant: 'destructive',
-    });
-  } finally {
-    // Keep the dialog open on failure so the user can retry without
-    // reopening it; it is closed explicitly on success above.
-    setIsDeleting(false);
-  }
-}
-
-async function runSetPrimaryDomain({
-  domainName,
-  toast,
-  router,
-  setIsSettingPrimary,
-}: DomainActionContext & {
-  setIsSettingPrimary: (saving: boolean) => void;
-}): Promise<void> {
-  try {
-    const result = await setPrimaryDomain(domainName);
-    if (!result.success) {
-      throw new Error(result.error);
-    }
-    toast({
-      title: 'Success',
-      description: 'Domain set as primary',
-    });
-    // revalidatePath in action should trigger update, but router.refresh() ensures client sees it
-    router.refresh();
-  } catch (error) {
-    toast({
-      title: 'Error',
-      description:
-        error instanceof Error ? error.message : 'Failed to set primary domain',
-      variant: 'destructive',
-    });
-  } finally {
-    setIsSettingPrimary(false);
-  }
 }
 
 export function DomainCard({ domain }: DomainCardProps) {
@@ -474,29 +301,7 @@ export function DomainCard({ domain }: DomainCardProps) {
             </div>
           </div>
         </CardHeader>
-        {pendingRecords.length > 0 && (
-          <CardContent className="pt-0">
-            <div className="space-y-2 rounded-md border bg-muted/40 p-3 text-xs">
-              <p className="font-medium text-foreground">
-                Required DNS records to complete verification:
-              </p>
-              {pendingRecords.map((record) => (
-                <div
-                  key={`${record.type}-${record.name}-${record.value}`}
-                  className="grid gap-1 rounded border bg-background p-2 font-mono"
-                >
-                  <div>
-                    <span className="font-semibold">{record.type}</span>{' '}
-                    <span className="break-all">{record.name}</span>
-                  </div>
-                  <div className="break-all text-muted-foreground">
-                    {record.value}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        )}
+        <DomainCardDnsRecords records={pendingRecords} />
       </Card>
 
       <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>

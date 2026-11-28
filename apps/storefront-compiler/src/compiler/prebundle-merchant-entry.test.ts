@@ -30,5 +30,37 @@ describe('prebundle-merchant-entry', () => {
         targetRuntime: 'client',
       })
     ).rejects.toBeInstanceOf(StorefrontCompilerError);
+
+    // Non-literal dynamic import(expr) is rejected instead of escaping into output
+    await expect(
+      prebundleMerchantEntrySource({
+        entry: 'src/App.tsx',
+        virtualFiles: new Map([
+          [
+            'src/App.tsx',
+            `const modPath = './feature'; export const load = () => import(modPath); export default () => null;`,
+          ],
+        ]),
+        declaredPackages: new Set(['react']),
+        declaredAssetIds: new Set(),
+        targetRuntime: 'client',
+      })
+    ).rejects.toBeInstanceOf(StorefrontCompilerError);
+
+    // Resolved virtual dynamic import('./Card') and declared singleton import('react') succeed
+    const dynamicOk = await prebundleMerchantEntrySource({
+      entry: 'src/App.tsx',
+      virtualFiles: new Map([
+        [
+          'src/App.tsx',
+          `export const loadCard = () => import('./Card'); export const loadReact = () => import('react'); export default () => null;`,
+        ],
+        ['src/Card.tsx', `export const label = 'ok';`],
+      ]),
+      declaredPackages: new Set(['react']),
+      declaredAssetIds: new Set(),
+      targetRuntime: 'client',
+    });
+    expect(dynamicOk).toContain('import("react")');
   });
 });

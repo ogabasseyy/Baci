@@ -53,17 +53,36 @@ export function formatPhase0MarkdownReport(
   ].join('\n');
 }
 
-async function main(): Promise<void> {
-  const report = await runPhase0Benchmarks();
-  process.stdout.write(`${formatPhase0MarkdownReport(report)}\n`);
+export interface Phase0BenchmarkCliDeps {
+  runBenchmarks?: () => Promise<Phase0BenchmarkReport>;
+  writeStdout?: (chunk: string) => void;
+  writeStderr?: (chunk: string) => void;
+  setExitCode?: (code: number) => void;
+}
+
+export async function runPhase0BenchmarkCli(
+  deps: Phase0BenchmarkCliDeps = {}
+): Promise<void> {
+  const run = deps.runBenchmarks ?? runPhase0Benchmarks;
+  const out = deps.writeStdout ?? ((s: string) => process.stdout.write(s));
+  const err = deps.writeStderr ?? ((s: string) => process.stderr.write(s));
+  const setCode =
+    deps.setExitCode ??
+    ((c: number) => {
+      process.exitCode = c;
+    });
+  try {
+    const report = await run();
+    out(`${formatPhase0MarkdownReport(report)}\n`);
+  } catch (error: unknown) {
+    err(
+      `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`
+    );
+    setCode(1);
+  }
 }
 
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : null;
 if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
-  main().catch((error: unknown) => {
-    process.stderr.write(
-      `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`
-    );
-    process.exitCode = 1;
-  });
+  void runPhase0BenchmarkCli();
 }

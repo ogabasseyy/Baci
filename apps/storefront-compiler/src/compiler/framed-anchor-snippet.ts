@@ -79,8 +79,13 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
           const targetEl =
             (typeof document.getElementById === 'function' && document.getElementById(fragId)) ||
             (typeof document.getElementsByName === 'function' ? document.getElementsByName(fragId)?.[0] : null);
-          targetEl?.scrollIntoView?.();
-        } else if ((hashStr === '#' || hashStr === '#top') && typeof window.scrollTo === 'function') {
+          if (targetEl) {
+            targetEl.scrollIntoView?.();
+            targetEl.focus?.({ preventScroll: true });
+            return;
+          }
+        }
+        if ((hashStr === '#' || fragId.toLowerCase() === 'top') && typeof window.scrollTo === 'function') {
           window.scrollTo(0, 0);
         }
       } catch {}

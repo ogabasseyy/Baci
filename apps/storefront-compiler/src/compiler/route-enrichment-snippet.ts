@@ -109,53 +109,72 @@ async function fetchWorkerRouteEnrichment(workerOrigin, targetPathname) {
 function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getState, applyEnriched) {
   const workerOrigin = resolveWorkerCatalogOrigin(initialProps);
   let enrichedKey = typeof initialProps?.pathname === 'string' && initialProps.pathname.startsWith('/') ? initialProps.pathname : '/';
+  let activePendingToken = '';
+  let activeEnrichSeq = 0;
   let inFlightNav = null;
   const queriesByEpoch = new Map();
   const resolveEpochQuery = (targetPath, targetEpoch) => {
-    if (Number.isSafeInteger(targetEpoch) && queriesByEpoch.has(targetEpoch)) {
-      const bound = queriesByEpoch.get(targetEpoch);
-      return bound && bound.pathname === targetPath ? bound.search : '';
-    }
     if (
       inFlightNav &&
       inFlightNav.pathname === targetPath &&
       Number.isSafeInteger(targetEpoch) &&
-      targetEpoch > inFlightNav.startEpoch
+      targetEpoch >= inFlightNav.startEpoch
     ) {
       queriesByEpoch.set(targetEpoch, { pathname: targetPath, search: inFlightNav.search });
       return inFlightNav.search;
+    }
+    if (Number.isSafeInteger(targetEpoch) && queriesByEpoch.has(targetEpoch)) {
+      const bound = queriesByEpoch.get(targetEpoch);
+      return bound && bound.pathname === targetPath ? bound.search : '';
     }
     return '';
   };
   const enrich = (targetPath, targetEpoch, liveBootstrap) => {
     const querySuffix = resolveEpochQuery(targetPath, targetEpoch);
     const fullTarget = targetPath + querySuffix;
+    const reqToken = \`\${String(targetEpoch)}:\${fullTarget}\`;
+    if (activePendingToken && activePendingToken !== reqToken) {
+      activeEnrichSeq += 1;
+      activePendingToken = '';
+    }
     const hasUncached =
       Array.isArray(liveBootstrap?.catalog?.products) &&
       liveBootstrap.catalog.products.some((p) => isUncachedNarrowBootstrapRow(p, enrichedCache));
-    if (!workerOrigin || typeof fetch !== 'function' || (fullTarget === enrichedKey && !hasUncached)) {
+    if (
+      !workerOrigin ||
+      typeof fetch !== 'function' ||
+      (fullTarget === enrichedKey && !hasUncached) ||
+      (reqToken === activePendingToken && !hasUncached)
+    ) {
       return false;
     }
-    void fetchWorkerRouteEnrichment(workerOrigin, fullTarget).then((payload) => {
-      const cur = getState();
-      if (!payload || targetEpoch < cur.epoch || cur.props?.pathname !== targetPath) return;
-      if (payload.assets && typeof payload.assets === 'object' && !Array.isArray(payload.assets)) {
-        for (const [aid, aurl] of Object.entries(payload.assets)) {
-          if (typeof aurl === 'string' && !isDeclaredManifestAsset(aid)) runtimeAssets[aid] = aurl;
+    const reqSeq = ++activeEnrichSeq;
+    activePendingToken = reqToken;
+    void fetchWorkerRouteEnrichment(workerOrigin, fullTarget)
+      .then((payload) => {
+        if (!payload || reqSeq !== activeEnrichSeq) return;
+        const cur = getState();
+        if (!cur || targetEpoch < cur.epoch || cur.props?.pathname !== targetPath) return;
+        if (payload.assets && typeof payload.assets === 'object' && !Array.isArray(payload.assets)) {
+          for (const [aid, aurl] of Object.entries(payload.assets)) {
+            if (typeof aurl === 'string' && !isDeclaredManifestAsset(aid)) runtimeAssets[aid] = aurl;
+          }
         }
-      }
-      const merged = mergeEnrichedRouteWithLiveBootstrap(payload.value, querySuffix ? null : (liveBootstrap || lastHostBootstrap), runtimeAssets, enrichedCache);
-      enrichedKey = fullTarget;
-      applyEnriched({
-        ...cur.props,
-        _productsPathname: targetPath,
-        view: payload.value.view || cur.props.view,
-        title: merged.title || cur.props.title,
-        products: merged.products,
-        facets: merged.facets,
-        productDetail: merged.productDetail,
+        const merged = mergeEnrichedRouteWithLiveBootstrap(payload.value, querySuffix ? null : (liveBootstrap || lastHostBootstrap), runtimeAssets, enrichedCache);
+        enrichedKey = fullTarget;
+        applyEnriched({
+          ...cur.props,
+          _productsPathname: targetPath,
+          view: payload.value.view || cur.props.view,
+          title: merged.title || cur.props.title,
+          products: merged.products,
+          facets: merged.facets,
+          productDetail: merged.productDetail,
+        });
+      })
+      .finally(() => {
+        if (reqSeq === activeEnrichSeq) activePendingToken = '';
       });
-    });
     return true;
   };
   enrich.createNavHooks = (pathname, search) => ({
@@ -172,6 +191,18 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
         queriesByEpoch.set(ep, { pathname: slot.pathname, search: slot.search });
         for (const k of queriesByEpoch.keys()) {
           if (k < ep - 16) queriesByEpoch.delete(k);
+        }
+        const cur = getState();
+        const desiredKey = slot.pathname + slot.search;
+        const desiredToken = \`\${String(ep)}:\${desiredKey}\`;
+        if (cur && cur.epoch === ep && cur.props?.pathname === slot.pathname) {
+          if (activePendingToken && activePendingToken !== desiredToken) {
+            activeEnrichSeq += 1;
+            activePendingToken = '';
+          }
+          if (activePendingToken !== desiredToken && enrichedKey !== desiredKey) {
+            enrich(slot.pathname, ep, null);
+          }
         }
       }
     },

@@ -80,12 +80,14 @@ export function createClosedStorefrontGraphPlugin(options: {
   declaredPackages: ReadonlySet<string>;
   declaredAssetIds: ReadonlySet<string>;
   externalSingletons?: ReadonlySet<string>;
+  resolvedExternalDynamicImports?: Set<string>;
 }): Plugin {
   const {
     virtualFiles,
     declaredPackages,
     declaredAssetIds,
     externalSingletons,
+    resolvedExternalDynamicImports,
   } = options;
 
   return {
@@ -193,9 +195,13 @@ export function createClosedStorefrontGraphPlugin(options: {
           ? args.path.split('/').slice(0, 2).join('/')
           : (args.path.split('/')[0] ?? '');
         if (externalSingletons?.has(resolvedRoot)) {
-          return args.kind === 'require-call'
-            ? { path: args.path, namespace: 'singleton-cjs' }
-            : { path: args.path, external: true };
+          if (args.kind === 'require-call') {
+            return { path: args.path, namespace: 'singleton-cjs' };
+          }
+          if (args.kind === 'dynamic-import') {
+            resolvedExternalDynamicImports?.add(args.path);
+          }
+          return { path: args.path, external: true };
         }
 
         return buildCtx.resolve(args.path, {

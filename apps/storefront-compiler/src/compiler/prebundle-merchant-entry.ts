@@ -4,6 +4,7 @@ import {
   createClosedStorefrontGraphPlugin,
   StorefrontCompilerError,
 } from './closed-graph-plugin';
+import { assertNoUnresolvedDynamicImports } from './dynamic-import-guard';
 
 export const PREBUNDLE_VIRTUAL_ENTRY = '__baci_prebundled_app__.js';
 
@@ -27,6 +28,7 @@ export async function prebundleMerchantEntrySource(options: {
     declaredAssetIds,
     targetRuntime,
   } = options;
+  const resolvedExternalDynamicImports = new Set<string>();
   try {
     const result = await build({
       entryPoints: [entry],
@@ -53,10 +55,16 @@ export async function prebundleMerchantEntrySource(options: {
           declaredPackages,
           declaredAssetIds,
           externalSingletons: SINGLETON_RUNTIME_PACKAGES,
+          resolvedExternalDynamicImports,
         }),
       ],
     });
-    return result.outputFiles?.[0]?.text ?? '';
+    const outputCode = result.outputFiles?.[0]?.text ?? '';
+    assertNoUnresolvedDynamicImports(
+      outputCode,
+      resolvedExternalDynamicImports
+    );
+    return outputCode;
   } catch (error) {
     if (error instanceof StorefrontCompilerError) throw error;
     throw new StorefrontCompilerError(

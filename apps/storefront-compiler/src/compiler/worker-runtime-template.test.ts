@@ -78,6 +78,16 @@ describe('worker-runtime-template', () => {
       upstreamMode = '403';
       const err502 = await mf.dispatchFetch('https://ogabassey.mybaci.store/');
       expect(err502.status).toBe(502);
+      const err502Html = await err502.text();
+      const errScriptMatch =
+        /<script type="module" src="([^"]+)"><\/script>/.exec(err502Html);
+      expect(errScriptMatch?.[1]).toBeTruthy();
+      const errScriptRes = await mf.dispatchFetch(
+        `https://ogabassey.mybaci.store${errScriptMatch?.[1] ?? ''}`,
+        { headers: { Origin: 'null' } }
+      );
+      expect(errScriptRes.status).toBe(200);
+      expect(errScriptRes.headers.get('access-control-allow-origin')).toBe('*');
 
       upstreamMode = 'bad-json';
       const badJson502 = await mf.dispatchFetch(

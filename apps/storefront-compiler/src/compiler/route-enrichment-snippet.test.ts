@@ -4,43 +4,69 @@ import { buildHostBootstrapStateSnippet } from './host-bootstrap-state-snippet';
 import { buildRouteEnrichmentSnippet } from './route-enrichment-snippet';
 import { buildDeclaredRouteMatcherSnippet } from './route-matcher-snippet';
 
+type RouteEnricherFn = {
+  (p: string, ep: number, boot: unknown): boolean;
+  createNavHooks: (
+    p: string,
+    s: string
+  ) => {
+    onSend: () => unknown;
+    onSettle: (slot: unknown, res: unknown) => void;
+  };
+};
+
 describe('route-enrichment-snippet', () => {
-  it('binds query strings to settled navigation epochs and enriches route state via /_baci/catalog?op=route', async () => {
+  it('enriches same-path equal-epoch query navigations, does not suppress newer epochs, and drops out-of-order stale query responses', async () => {
+    const pendingResolvers = new Map<string, (brand: string) => void>();
     const requestedUrls: string[] = [];
-    const applied: Record<string, unknown>[] = [];
-    const ctx: Record<string, unknown> = {
+    const appliedTitles: string[] = [];
+    const ctx: {
+      createEnricher?: (
+        init: unknown,
+        assets: unknown,
+        cache: unknown,
+        getS: () => unknown,
+        apply: (next: Record<string, unknown>) => void
+      ) => RouteEnricherFn;
+      hostEpoch: number;
+      [key: string]: unknown;
+    } = {
       ASSETS_MAP: {},
       DECLARED_ROUTES: [{ path: '/collections/[handle]', view: 'collection' }],
-      hostEpoch: 1,
+      hostEpoch: 2,
       lastHostBootstrap: null,
-      fetch: async (url: string) => {
+      fetch: (url: string) => {
         requestedUrls.push(url);
-        return {
-          json: async () => ({
-            status: 'ok',
-            value: {
-              view: 'collection',
-              title: 'Phones',
-              products: [
-                {
-                  id: 'p1',
-                  slug: 's1',
-                  name: 'Phone',
-                  brand: 'Apple',
-                  priceNgn: 100,
-                  inStock: true,
-                  variants: [],
+        return new Promise((resolve) => {
+          pendingResolvers.set(`${requestedUrls.length}:${url}`, (brand) => {
+            resolve({
+              json: async () => ({
+                status: 'ok',
+                value: {
+                  view: 'collection',
+                  title: `${brand} Phones`,
+                  products: [
+                    {
+                      id: `p-${brand}`,
+                      slug: `s-${brand}`,
+                      name: brand,
+                      brand,
+                      priceNgn: 100,
+                      inStock: true,
+                      variants: [],
+                    },
+                  ],
+                  facets: {
+                    brands: [{ value: brand, count: 1 }],
+                    conditions: [],
+                    totalMatches: 1,
+                  },
+                  productDetail: null,
                 },
-              ],
-              facets: {
-                brands: [{ value: 'Apple', count: 1 }],
-                conditions: [],
-                totalMatches: 1,
-              },
-              productDetail: null,
-            },
-          }),
-        };
+              }),
+            });
+          });
+        });
       },
       URL,
       decodeURIComponent,
@@ -59,7 +85,11 @@ describe('route-enrichment-snippet', () => {
       `${buildDeclaredRouteMatcherSnippet()}\n${buildHostBootstrapStateSnippet()}\n${buildRouteEnrichmentSnippet()}\nglobalThis.createEnricher = createRouteEnricher;`,
       ctx
     );
-    let state = {
+    if (typeof ctx.createEnricher !== 'function') {
+      throw new Error('Expected createRouteEnricher');
+    }
+
+    let state: { props: Record<string, unknown>; epoch: number } = {
       props: {
         pathname: '/collections/phones',
         view: 'collection',
@@ -67,49 +97,104 @@ describe('route-enrichment-snippet', () => {
       },
       epoch: 2,
     };
-    let resolveApplied!: () => void;
-    const appliedDone = new Promise<void>((r) => {
-      resolveApplied = r;
-    });
-    const enricher = (
-      ctx.createEnricher as (
-        init: unknown,
-        assets: unknown,
-        cache: unknown,
-        getS: () => unknown,
-        apply: (next: Record<string, unknown>) => void
-      ) => {
-        (p: string, ep: number, boot: unknown): boolean;
-        createNavHooks: (
-          p: string,
-          s: string
-        ) => {
-          onSend: () => unknown;
-          onSettle: (slot: unknown, res: unknown) => void;
-        };
-      }
-    )(
-      { workerOrigin: 'https://worker.test', pathname: '/' },
+    const applyWaiters: (() => void)[] = [];
+    const waitForNextApply = () =>
+      new Promise<void>((resolve) => {
+        applyWaiters.push(resolve);
+      });
+    const enricher = ctx.createEnricher(
+      { workerOrigin: 'https://worker.test', pathname: '/collections/phones' },
       {},
       new Map(),
       () => state,
       (next) => {
-        state = { props: next as typeof state.props, epoch: 2 };
-        applied.push(next);
-        resolveApplied();
+        state = { props: next, epoch: state.epoch };
+        appliedTitles.push(String(next.title));
+        applyWaiters.shift()?.();
       }
     );
-    const hooks = enricher.createNavHooks(
+
+    // 1. Navigating to ?brand=Apple and immediately returning to unfiltered enrichedKey ('/collections/phones')
+    // invalidates the pending Apple request even though unfiltered needs no new fetch
+    const earlyAppleHooks = enricher.createNavHooks(
+      '/collections/phones',
+      '?brand=EarlyApple'
+    );
+    const earlyAppleSlot = earlyAppleHooks.onSend();
+    enricher('/collections/phones', 2, null);
+    earlyAppleHooks.onSettle(earlyAppleSlot, {
+      status: 'ok',
+      value: { epoch: 2 },
+    });
+    expect(requestedUrls).toHaveLength(1);
+
+    const backUnfilteredHooks = enricher.createNavHooks(
+      '/collections/phones',
+      ''
+    );
+    const backSlot = backUnfilteredHooks.onSend();
+    enricher('/collections/phones', 2, null);
+    backUnfilteredHooks.onSettle(backSlot, {
+      status: 'ok',
+      value: { epoch: 2 },
+    });
+    expect(requestedUrls).toHaveLength(1);
+    const earlyKey = [...pendingResolvers.keys()][0] ?? '';
+    pendingResolvers.get(earlyKey)?.('EarlyApple');
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(appliedTitles).toEqual([]);
+
+    // 2. Apple starts at epoch 2 (real order: onSend -> equal-epoch route -> onSettle), then Samsung starts at epoch 2 BEFORE Apple resolves
+    const appleHooks = enricher.createNavHooks(
       '/collections/phones',
       '?brand=Apple'
     );
-    const slot = hooks.onSend();
-    hooks.onSettle(slot, { status: 'ok', value: { epoch: 2 } });
+    const appleSlot = appleHooks.onSend();
     enricher('/collections/phones', 2, null);
-    await appliedDone;
-    expect(requestedUrls[0]).toContain(
-      encodeURIComponent('/collections/phones?brand=Apple')
+    appleHooks.onSettle(appleSlot, { status: 'ok', value: { epoch: 2 } });
+    expect(requestedUrls).toHaveLength(2);
+
+    const samsungHooks = enricher.createNavHooks(
+      '/collections/phones',
+      '?brand=Samsung'
     );
-    expect(applied).toHaveLength(1);
+    const samsungSlot = samsungHooks.onSend();
+    samsungHooks.onSettle(samsungSlot, { status: 'ok', value: { epoch: 2 } });
+    expect(requestedUrls).toHaveLength(3);
+
+    // Complete in reverse order: Samsung resolves first, stale Apple resolves second and is ignored
+    const keys = [...pendingResolvers.keys()];
+    const samsungDone = waitForNextApply();
+    pendingResolvers.get(keys[2] ?? '')?.('Samsung');
+    await samsungDone;
+    expect(appliedTitles).toEqual(['Samsung Phones']);
+
+    pendingResolvers.get(keys[1] ?? '')?.('Apple');
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(appliedTitles).toEqual(['Samsung Phones']);
+
+    // 3. Pending request at epoch 2 does not suppress advancing to epoch 3 on the same pathname + query
+    const xiaomiE2 = enricher.createNavHooks(
+      '/collections/phones',
+      '?brand=Xiaomi'
+    );
+    const slotE2 = xiaomiE2.onSend();
+    xiaomiE2.onSettle(slotE2, { status: 'ok', value: { epoch: 2 } });
+    expect(requestedUrls).toHaveLength(4);
+
+    ctx.hostEpoch = 3;
+    state = { ...state, epoch: 3 };
+    const xiaomiE3 = enricher.createNavHooks(
+      '/collections/phones',
+      '?brand=Xiaomi'
+    );
+    const slotE3 = xiaomiE3.onSend();
+    xiaomiE3.onSettle(slotE3, { status: 'ok', value: { epoch: 3 } });
+    expect(requestedUrls).toHaveLength(5);
+    const xiaomiDone = waitForNextApply();
+    const e3Key = [...pendingResolvers.keys()][4] ?? '';
+    pendingResolvers.get(e3Key)?.('Xiaomi');
+    await xiaomiDone;
+    expect(appliedTitles).toEqual(['Samsung Phones', 'Xiaomi Phones']);
   });
 });

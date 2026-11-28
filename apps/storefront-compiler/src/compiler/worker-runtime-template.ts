@@ -99,7 +99,7 @@ export default {
   async fetch(request) {
     const startedAt = performance.now();
     const url = new URL(request.url);
-    if (url.pathname === '/_baci/catalog' && request.method === 'OPTIONS') {
+    if ((url.pathname === '/_baci/catalog' || url.pathname === '${frameErrorAsset.path}') && request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-allow-headers': 'accept', 'cache-control': 'no-store' } });
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -109,7 +109,7 @@ export default {
       });
     }
     if (url.pathname === '${frameErrorAsset.path}') {
-      return new Response(request.method === 'HEAD' ? null : ${JSON.stringify(frameErrorAsset.source)}, { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400, immutable', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
+      return new Response(request.method === 'HEAD' ? null : ${JSON.stringify(frameErrorAsset.source)}, { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=86400, immutable', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
     }
     if (url.pathname === '/_baci/catalog') {
       return handleCatalogBridgeRequest(url, request.method);

@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { readCartJsonBody } from '@/lib/cart/request-context';
 import { checkCartQuota } from '@/lib/cart/request-quota';
 import { loadChatwootCartContext } from '@/lib/chatwoot/cart-context';
@@ -8,6 +8,8 @@ import {
   verifyChatwootSessionCapability,
 } from '@/lib/chatwoot/commerce-context';
 import { commitChatwootCartAdd } from '@/lib/chatwoot/commit-cart-add';
+import { findSantaCartOffer } from '@/lib/chatwoot/santa-cart-offer';
+import { tellShopperSantaPriceWasNotApplied } from '@/lib/chatwoot/santa-price-notice';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { chatwootCartAddMutationRequestSchema } from '@/schemas/chatwoot-cart-add-mutation-request';
 
@@ -75,6 +77,13 @@ export async function POST(request: NextRequest) {
   }
   if (!quota.allowed) return unavailable(429, 'quota_exceeded');
 
+  // Null at once unless Santa is on; a failed lookup still adds, and says so.
+  const santaOffer = await findSantaCartOffer({
+    merchantId: cartContext.state.merchantId,
+    conversationId: parsed.data.conversationId,
+    productSlug: parsed.data.productSlug,
+  });
+
   return commitChatwootCartAdd({
     cartContext,
     cartVersion: parsed.data.cartVersion,
@@ -82,5 +91,14 @@ export async function POST(request: NextRequest) {
     productSlug: parsed.data.productSlug,
     sessionToken: parsed.data.sessionToken,
     variantId: parsed.data.variantId,
+    santaOffer,
+    onSantaPriceNotApplied: (reason) =>
+      after(() =>
+        tellShopperSantaPriceWasNotApplied({
+          merchantId: cartContext.state.merchantId,
+          conversationId: parsed.data.conversationId,
+          reason,
+        })
+      ),
   });
 }

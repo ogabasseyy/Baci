@@ -12,6 +12,7 @@ import { asRoute } from '@/lib/routes';
 import { sanitizeSchemaUrl } from '@/lib/sanitize-json-ld';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { parseBlogListingPage } from '../../blog-listing-page-params';
 import {
   type BlogSearchParamValue,
@@ -74,6 +75,9 @@ export async function BlogAuthorPageContent({
   }
 
   const { merchant, author, posts, totalPosts, totalPages, currentPage } = data;
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const baseUrl = buildStoreUrl(merchant);
   // Keep interactive navigation relative to the current storefront origin.
   // This avoids request-header dynamic APIs while preserving custom-domain,

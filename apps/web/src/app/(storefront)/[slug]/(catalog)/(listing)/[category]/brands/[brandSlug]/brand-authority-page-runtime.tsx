@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { cache } from 'react';
 import { brandAuthorityPageLoader } from '@/lib/storefront-category/load-brand-authority-page';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { BrandAuthorityPageContent } from './brand-authority-page-content';
 
 interface BrandAuthorityPageRouteProps {
@@ -47,6 +48,9 @@ async function loadIndexableBrandAuthorityPage(
 async function renderBrandAuthorityPage(props: BrandAuthorityPageRouteProps) {
   await connection();
   const { page, merchantSlug } = await loadIndexableBrandAuthorityPage(props);
+  if (isStorefrontUnpublished(page.merchant)) {
+    return null;
+  }
   const pathPrefix = await brandAuthorityPageLoader.getStorefrontPathPrefix(
     merchantSlug,
     page.merchant.slug

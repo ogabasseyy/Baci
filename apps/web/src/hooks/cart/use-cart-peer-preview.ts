@@ -16,7 +16,8 @@ import type { SharedCartRuntime } from './use-shared-cart-runtime';
 export type CartPeerPreviewContext = Pick<
   SharedCartRuntime,
   'enabled' | 'merchantId' | 'sessionGeneration' | 'state'
->;
+> &
+  Partial<Pick<SharedCartRuntime, 'bindingPending'>>;
 
 interface PeerPreview {
   /** The tab that announced the edit. */
@@ -55,7 +56,8 @@ export function useCartPeerPreview(
   context: CartPeerPreviewContext,
   open: OpenCartPeerChannel = openCartPeerChannel
 ): CartPeerLine[] | null {
-  const { enabled, merchantId, sessionGeneration, state } = context;
+  const { bindingPending, enabled, merchantId, sessionGeneration, state } =
+    context;
   const [preview, setPreview] = useState<PeerPreview | null>(null);
   const latest = useRef(context);
   const channelRef = useRef<CartPeerChannel | null>(null);
@@ -73,6 +75,7 @@ export function useCartPeerPreview(
   const version = state.confirmed?.version ?? null;
   const ready =
     enabled &&
+    !bindingPending &&
     state.generation === sessionGeneration &&
     cartId !== null &&
     state.confirmed !== null &&

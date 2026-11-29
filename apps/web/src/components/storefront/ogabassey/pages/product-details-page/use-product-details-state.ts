@@ -16,22 +16,28 @@ import {
   getMissingSelectionFields,
 } from './product-details-helpers';
 import { resolveProductDetailsOfferState } from './product-details-offer-state';
-import { useDeliveryToday } from './use-delivery-today';
 import { shareProductLink } from './product-share';
+import { resolveProductColorImageIndex } from './resolve-product-color-image-index';
+import { useDeliveryToday } from './use-delivery-today';
 import { useProductDetailsBuyAction } from './use-product-details-buy-action';
 import { useProductDetailsCartQuantity } from './use-product-details-cart-quantity';
 import { useProductDetailsSelectionState } from './use-product-details-selection-state';
 
-export type ProductDetailsActiveTab =
-  | 'compare' | 'description' | 'reviews' | 'specs';
+export type ProductDetailsActiveTab = 'compare' | 'description' | 'reviews' | 'specs';
 
 export function useProductDetailsState(serverProduct: Product) {
   const deliveryToday = useDeliveryToday();
   const searchParams = useSearchParams();
   const router = useRouter();
   const merchantContext = useMerchantSafe();
-  const { addToCart, applyNegotiatedPrice, cart, removeFromCart, updateQuantity } =
-    useCart();
+  const {
+    addToCart,
+    applyNegotiatedPrice,
+    awaitingTenantBinding = false,
+    cart,
+    removeFromCart,
+    updateQuantity,
+  } = useCart();
   const { toast } = useToast();
   const { isSaved, toggleSaved } = useV2Saved();
   const checkoutRedirectTimeoutRef = useRef<number | null>(null);
@@ -82,6 +88,7 @@ export function useProductDetailsState(serverProduct: Product) {
 
   useProductDetailsBuyAction({
     addToCart,
+    awaitingTenantBinding,
     basePath,
     checkoutRedirectTimeoutRef,
     productData,
@@ -160,15 +167,7 @@ export function useProductDetailsState(serverProduct: Product) {
       setSecondaryColor(null);
     }
 
-    const colorName = productData.colors[index]?.name;
-    const colorImage = colorName ? productData.colorImages[colorName]?.[0] : undefined;
-    if (colorImage) {
-      const imageIndex = productData.images.findIndex((image) => image === colorImage);
-      setSelectedImage(imageIndex >= 0 ? imageIndex : 0);
-      return;
-    }
-
-    setSelectedImage(index < productData.images.length ? index : 0);
+    setSelectedImage(resolveProductColorImageIndex(productData, index));
   };
 
   const handleColorDoubleClick = (index: number) => {

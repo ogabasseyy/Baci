@@ -109,7 +109,7 @@ export function dispatchExperienceCommerceRequest(
               expectedVersion: ref.version,
               operationId: crypto.randomUUID(),
             },
-            merchantSlug
+            live.current.merchantSlug || merchantSlug
           )
         : { ok: false };
     },

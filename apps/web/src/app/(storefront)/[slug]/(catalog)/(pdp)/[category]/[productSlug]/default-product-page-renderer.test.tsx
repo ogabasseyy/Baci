@@ -1,17 +1,33 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { StorefrontMerchantProvider } from '@/hooks/merchant/storefront-merchant-provider';
+import { useCurrency } from '@/hooks/use-currency';
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import type { Product } from '@/lib/products';
 
+function MockDefaultDetail({ product }: { product: Product }) {
+  const { currencyCode, formatCurrency } = useCurrency();
+  const basePath = useMerchantSafe()?.basePath ?? '';
+  return (
+    <article aria-label="Default product detail">
+      {product.name}
+      <span data-testid="currency-code">{currencyCode}</span>
+      <span data-testid="formatted-price">{formatCurrency(product.price)}</span>
+      <span data-testid="base-path">{basePath}</span>
+    </article>
+  );
+}
+
 const mockDefaultProductDetailClient = vi.hoisted(() =>
-  vi.fn(({ product }: { product: Product }) => (
-    <article aria-label="Default product detail">{product.name}</article>
-  ))
+  vi.fn((_props: { product: Product }) => null)
 );
 
 vi.mock('./default-product-detail-client', () => ({
-  DefaultProductDetailClient: (props: { product: Product }) =>
-    mockDefaultProductDetailClient(props),
+  DefaultProductDetailClient: (props: { product: Product }) => {
+    mockDefaultProductDetailClient(props);
+    return <MockDefaultDetail product={props.product} />;
+  },
 }));
 
 import { DefaultProductPageRenderer } from './default-product-page-renderer';
@@ -66,5 +82,33 @@ describe('DefaultProductPageRenderer', () => {
     expect(
       screen.getByRole('region', { name: 'Semantic product sections' })
     ).toHaveTextContent('Crawlable details');
+  });
+
+  it('preserves non-NGN merchant currency and basePath when outer shell merchant snapshot is null during SSR', () => {
+    render(
+      <StorefrontMerchantProvider loading shellSnapshot={null} slug="">
+        <DefaultProductPageRenderer
+          merchant={{
+            id: 'merchant-us',
+            user_id: '',
+            business_name: 'US Tech Store',
+            business_type: 'electronics',
+            slug: 'us-tech',
+            country: 'US',
+            payout_currency: 'USD',
+          }}
+          product={makeProduct()}
+          routingMode="path"
+          semanticSections={null}
+          storeSlug="us-tech"
+        />
+      </StorefrontMerchantProvider>
+    );
+
+    expect(screen.getByTestId('currency-code')).toHaveTextContent('USD');
+    expect(screen.getByTestId('formatted-price')).toHaveTextContent(
+      '$645,600.00'
+    );
+    expect(screen.getByTestId('base-path')).toHaveTextContent('/us-tech');
   });
 });

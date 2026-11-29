@@ -174,4 +174,36 @@ describe('OgabasseyPdpCriticalCommerceControls', () => {
     );
     expect(screen.queryByText('In Cart')).not.toBeInTheDocument();
   });
+
+  it('marks the button aria-busy without a status banner while resolving streamed selection until tapped', () => {
+    mockState.canAddToCart = false;
+    mockState.addToCartBlocker = {
+      kind: 'resolving-selection',
+      message: 'Confirming selected option availability...',
+    };
+
+    const { rerender } = render(
+      <OgabasseyPdpCriticalCommerceControls
+        cartHref={'/cart' as Route}
+        productName="Google Pixel 9"
+      />
+    );
+
+    const addButton = screen.getByRole('button', { name: 'Add to cart' });
+    expect(addButton).toHaveAttribute('aria-disabled', 'true');
+    expect(addButton).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    mockState.addToCartBlockedAttempt = 1;
+    rerender(
+      <OgabasseyPdpCriticalCommerceControls
+        cartHref={'/cart' as Route}
+        productName="Google Pixel 9"
+      />
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Confirming selected option availability...'
+    );
+  });
 });

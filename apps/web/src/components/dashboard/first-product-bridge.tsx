@@ -9,8 +9,6 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { type ChangeEvent, type FormEvent, useRef, useState } from 'react';
-import { autofillProductDetails } from '@/ai/flows/autofill-product-details';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -22,12 +20,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { getCountryByCode } from '@/lib/countries';
 import { FirstProductSuccessCard } from './first-product-success-card';
-import {
-  readProductPhotoFile,
-  submitFirstProduct,
-} from './submit-first-product';
+import { useFirstProductBridge } from './use-first-product-bridge';
 
 interface FirstProductBridgeProps {
   merchantId: string;
@@ -46,103 +40,34 @@ export function FirstProductBridge({
   onDismiss,
   onProductCreated,
 }: FirstProductBridgeProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState('');
-  const [price, setPrice] = useState('');
-  const [stock, setStock] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('');
-  const [brand, setBrand] = useState(businessName?.trim() || '');
-  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
-  const [isAutofilling, setIsAutofilling] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [createdProductName, setCreatedProductName] = useState<string | null>(
-    null
-  );
-
-  const currencySymbol =
-    (country ? getCountryByCode(country)?.currencySymbol : null) || '₦';
-
-  async function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setErrorMessage(null);
-    setPhotoDataUrl(null);
-    try {
-      setPhotoDataUrl(await readProductPhotoFile(file));
-    } catch (error) {
-      event.target.value = '';
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'Could not load image preview. Please try another file.'
-      );
-    }
-  }
-
-  async function handleAutofill() {
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      setErrorMessage(
-        'Enter a product name first so AI can write the details.'
-      );
-      return;
-    }
-    setErrorMessage(null);
-    setIsAutofilling(true);
-    try {
-      const result = await autofillProductDetails({
-        productName: trimmedName,
-        businessType: businessType || 'general',
-      });
-      if (result.details.suggestedName) setName(result.details.suggestedName);
-      if (result.details.description)
-        setDescription(result.details.description);
-      if (result.details.category) setCategory(result.details.category);
-      if (result.details.brand) setBrand(result.details.brand);
-    } catch {
-      setErrorMessage(
-        'AI autofill is unavailable right now. You can still publish your product directly.'
-      );
-    } finally {
-      setIsAutofilling(false);
-    }
-  }
-
-  function handleDismiss() {
-    if (isSubmitting) return;
-    onDismiss();
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setErrorMessage(null);
-    setIsSubmitting(true);
-    try {
-      const created = await submitFirstProduct({
-        merchantId,
-        name,
-        priceText: price,
-        stockText: stock,
-        description,
-        category,
-        brand,
-        businessName,
-        photoDataUrl,
-      });
-      setCreatedProductName(created);
-      onProductCreated();
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'Could not publish product. Please try again.'
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
+  const {
+    fileInputRef,
+    name,
+    setName,
+    price,
+    setPrice,
+    stock,
+    setStock,
+    description,
+    setDescription,
+    photoDataUrl,
+    isAutofilling,
+    isSubmitting,
+    errorMessage,
+    createdProductName,
+    currencySymbol,
+    handlePhotoChange,
+    handleAutofill,
+    handleDismiss,
+    handleSubmit,
+  } = useFirstProductBridge({
+    merchantId,
+    businessName,
+    businessType,
+    country,
+    onDismiss,
+    onProductCreated,
+  });
 
   if (createdProductName) {
     return (

@@ -88,6 +88,119 @@ describe('FirstProductBridge', () => {
     );
   });
 
+  it('ignores stale AI Fill responses when the merchant edits the product name while pending', async () => {
+    let resolveAutofill!: (value: {
+      details: {
+        suggestedName: string;
+        description: string;
+        category: string;
+        brand: string;
+      };
+    }) => void;
+    mockAutofillProductDetails.mockReturnValue(
+      new Promise((resolve) => {
+        resolveAutofill = resolve;
+      })
+    );
+
+    render(
+      <FirstProductBridge
+        businessName="Kemi Style"
+        businessType="fashion"
+        country="NG"
+        merchantId="merchant-1"
+        onDismiss={vi.fn()}
+        onProductCreated={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Product name'), {
+      target: { value: 'ankara dress' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /AI Fill/i }));
+
+    fireEvent.change(screen.getByLabelText('Product name'), {
+      target: { value: 'Silk Scarf' },
+    });
+    fireEvent.change(screen.getByLabelText('Short description (optional)'), {
+      target: { value: 'Hand-rolled silk scarf.' },
+    });
+
+    resolveAutofill({
+      details: {
+        suggestedName: 'Ankara Maxi Dress',
+        description: 'Breathable hand-printed Ankara maxi dress.',
+        category: 'Dresses',
+        brand: 'Kemi Style',
+      },
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /AI Fill/i })
+      ).not.toBeDisabled();
+    });
+
+    expect(screen.getByLabelText('Product name')).toHaveValue('Silk Scarf');
+    expect(screen.getByLabelText('Short description (optional)')).toHaveValue(
+      'Hand-rolled silk scarf.'
+    );
+  });
+
+  it('preserves a manual description edit made while AI Fill is pending', async () => {
+    let resolveAutofill!: (value: {
+      details: {
+        suggestedName: string;
+        description: string;
+        category: string;
+        brand: string;
+      };
+    }) => void;
+    mockAutofillProductDetails.mockReturnValue(
+      new Promise((resolve) => {
+        resolveAutofill = resolve;
+      })
+    );
+
+    render(
+      <FirstProductBridge
+        businessName="Kemi Style"
+        businessType="fashion"
+        country="NG"
+        merchantId="merchant-1"
+        onDismiss={vi.fn()}
+        onProductCreated={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Product name'), {
+      target: { value: 'ankara dress' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /AI Fill/i }));
+
+    fireEvent.change(screen.getByLabelText('Short description (optional)'), {
+      target: { value: 'Custom merchant copy.' },
+    });
+
+    resolveAutofill({
+      details: {
+        suggestedName: 'Ankara Maxi Dress',
+        description: 'AI generated copy.',
+        category: 'Dresses',
+        brand: 'Kemi Style',
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Product name')).toHaveValue(
+        'Ankara Maxi Dress'
+      );
+    });
+    expect(screen.getByLabelText('Short description (optional)')).toHaveValue(
+      'Custom merchant copy.'
+    );
+  });
+
   it('publishes the first active product via CSRF-protected API and notifies parent', async () => {
     const onProductCreated = vi.fn();
     mockFetchWithCsrf.mockResolvedValue({

@@ -37,6 +37,29 @@ export function generateSessionToken(): string {
   return crypto.randomUUID();
 }
 
+const CLIENT_PREDICTIONS_CACHE_MAX = 100;
+const CLIENT_PREDICTIONS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+interface CachedClientPredictions {
+  predictions: PlacePrediction[];
+  expiresAt: number;
+}
+
+const clientPredictionsCache = new Map<string, CachedClientPredictions>();
+
+function buildClientCacheKey(
+  input: string,
+  sessionToken?: string,
+  country?: string
+): string {
+  const normalizedInput = input.trim().toLowerCase().replace(/\s+/g, ' ');
+  return `${sessionToken ?? ''}|${(country ?? '').toLowerCase()}|${normalizedInput}`;
+}
+
+export function clearPlacePredictionsCache(): void {
+  clientPredictionsCache.clear();
+}
+
 /**
  * Get place predictions via server-side API route
  */
@@ -45,7 +68,17 @@ export async function getPlacePredictions(
   sessionToken?: string,
   country?: string
 ): Promise<PlacePrediction[]> {
-  if (!input || input.length < 2) return [];
+  if (!input || input.trim().length < 2) return [];
+
+  const cacheKey = buildClientCacheKey(input, sessionToken, country);
+  const now = Date.now();
+  const cached = clientPredictionsCache.get(cacheKey);
+  if (cached) {
+    if (cached.expiresAt > now) {
+      return cached.predictions;
+    }
+    clientPredictionsCache.delete(cacheKey);
+  }
 
   // Errors propagate to the caller (AddressAutocomplete) so it can surface a
   // failure state — e.g. reveal a manual address fallback — instead of
@@ -60,7 +93,26 @@ export async function getPlacePredictions(
     `/api/places/autocomplete?${params.toString()}`
   );
 
-  return data.predictions || [];
+  const predictions = data.predictions || [];
+  // Google Maps Platform terms prohibit caching Google prediction lists;
+  // only cache Geoapify (OpenStreetMap) fallback predictions client-side.
+  if (
+    predictions.length > 0 &&
+    predictions.every((prediction) => prediction.provider === 'geoapify')
+  ) {
+    if (clientPredictionsCache.size >= CLIENT_PREDICTIONS_CACHE_MAX) {
+      const oldestKey = clientPredictionsCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        clientPredictionsCache.delete(oldestKey);
+      }
+    }
+    clientPredictionsCache.set(cacheKey, {
+      predictions,
+      expiresAt: now + CLIENT_PREDICTIONS_CACHE_TTL_MS,
+    });
+  }
+
+  return predictions;
 }
 
 /**

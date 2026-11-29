@@ -6,6 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { Suspense } from 'react';
+import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useV2Saved } from '@/components/storefront/ogabassey/providers/v2-saved-context';
 import type { Product as OgabasseyProduct } from '@/components/storefront/ogabassey/types';
@@ -14,6 +15,10 @@ import { useMerchant } from '@/hooks/merchant/use-merchant';
 import type { Product } from '@/lib/products';
 
 const pathnameControl = vi.hoisted(() => ({
+  chatwootProps: [] as Array<{
+    config: unknown;
+    configPending?: boolean;
+  }>,
   pendingPromise: null as Promise<never> | null,
   value: '/acme-gadgets',
 }));
@@ -27,9 +32,18 @@ vi.mock('next/navigation', () => ({
   },
 }));
 vi.mock('@/components/storefront/chatwoot-widget', () => ({
-  ChatwootWidget: ({ children }: { children: React.ReactNode }) => (
-    <>{children}</>
-  ),
+  ChatwootWidget: ({
+    children,
+    config,
+    configPending,
+  }: {
+    children: React.ReactNode;
+    config: unknown;
+    configPending?: boolean;
+  }) => {
+    pathnameControl.chatwootProps.push({ config, configPending });
+    return <>{children}</>;
+  },
 }));
 vi.mock('@/components/storefront/experience/ExperienceShell', () => ({
   ExperienceShell: ({
@@ -113,6 +127,7 @@ function RealProviderProbe() {
 describe('StorefrontClientShell with real providers', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    pathnameControl.chatwootProps.length = 0;
     pathnameControl.pendingPromise = null;
     pathnameControl.value = '/acme-gadgets';
   });
@@ -142,6 +157,10 @@ describe('StorefrontClientShell with real providers', () => {
     );
 
     // Children commit immediately despite usePathname() suspending.
+    expect(pathnameControl.chatwootProps.at(-1)).toEqual({
+      config: null,
+      configPending: true,
+    });
     expect(
       screen.getByRole('heading', { name: 'Product Shell Probe' })
     ).toBeInTheDocument();
@@ -203,6 +222,10 @@ describe('StorefrontClientShell with real providers', () => {
     await waitFor(() => {
       expect(screen.getByTestId('cart-slug')).toHaveTextContent('acme-gadgets');
     });
+    expect(pathnameControl.chatwootProps.at(-1)).toEqual({
+      config: null,
+      configPending: false,
+    });
     expect(screen.getByTestId('merchant-slug')).toHaveTextContent(
       'acme-gadgets'
     );
@@ -240,5 +263,22 @@ describe('StorefrontClientShell with real providers', () => {
       expect(screen.queryByText('Private content')).not.toBeInTheDocument();
     });
     expect(screen.queryByTestId('header-chrome')).not.toBeInTheDocument();
+  });
+
+  it('does not call crypto.randomUUID during SSR rendering of StorefrontClientShell', () => {
+    const randomUuidSpy = vi.spyOn(crypto, 'randomUUID');
+    randomUuidSpy.mockClear();
+
+    const html = renderToString(
+      <StorefrontClientShell
+        dynamicSlot={null}
+        fallbackAppearance={{ mode: 'light', variant: 'default' }}
+        headerSlot={null}
+      >
+        <RealProviderProbe />
+      </StorefrontClientShell>
+    );
+    expect(html).toContain('Product Shell Probe');
+    expect(randomUuidSpy).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { SharedCartPendingEntry } from './shared-cart-state';
 import { useCartPeerPreview } from './use-cart-peer-preview';
@@ -236,5 +238,27 @@ describe('cart peer preview', () => {
       useCartPeerPreview(context({ importStatus: 'pending' }), open)
     );
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('does not call crypto.randomUUID, Date.now, or Math.random during SSR/initial render', () => {
+    const randomUuidSpy = vi.spyOn(crypto, 'randomUUID');
+    randomUuidSpy.mockClear();
+    const dateNowSpy = vi.spyOn(Date, 'now');
+    const mathRandomSpy = vi.spyOn(Math, 'random');
+
+    function Probe() {
+      const preview = useCartPeerPreview(context());
+      return createElement('span', null, preview ? 'preview' : 'none');
+    }
+
+    try {
+      expect(renderToString(createElement(Probe))).toBe('<span>none</span>');
+      expect(randomUuidSpy).not.toHaveBeenCalled();
+      expect(dateNowSpy).not.toHaveBeenCalled();
+      expect(mathRandomSpy).not.toHaveBeenCalled();
+    } finally {
+      dateNowSpy.mockRestore();
+      mathRandomSpy.mockRestore();
+    }
   });
 });

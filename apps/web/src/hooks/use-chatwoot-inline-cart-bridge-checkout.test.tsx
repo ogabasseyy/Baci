@@ -55,15 +55,18 @@ import { useChatwootInlineCartBridge } from './use-chatwoot-inline-cart-bridge';
 function HookHarness({
   checkoutEnabled,
   openSecureApplication,
+  onAuthRequired,
 }: {
   checkoutEnabled?: boolean;
   openSecureApplication?: (path: string) => void;
+  onAuthRequired?: () => void;
 }) {
   useChatwootInlineCartBridge(
     'store',
     origin,
     checkoutEnabled,
-    openSecureApplication
+    openSecureApplication,
+    onAuthRequired
   );
   return null;
 }

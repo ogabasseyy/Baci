@@ -7,11 +7,11 @@ vi.mock('./chat-order-actions', () => ({
     onContinueApplication,
   }: {
     merchantSlug: string;
-    onContinueApplication: (orderId: string) => void;
+    onContinueApplication?: (orderId: string) => void;
   }) => (
     <button
       type="button"
-      onClick={() => onContinueApplication(`order-for-${merchantSlug}`)}
+      onClick={() => onContinueApplication?.(`order-for-${merchantSlug}`)}
     >
       Continue {merchantSlug}
     </button>
@@ -41,9 +41,10 @@ describe('ChatwootOrdersPanel', () => {
   it('portals into #cw-widget-holder, marks widget inert, and closes on back or Escape', () => {
     const onClose = vi.fn();
     const onContinue = vi.fn();
-    const { unmount } = render(
+    const { rerender, unmount } = render(
       <ChatwootOrdersPanel
         storeSlug="ogabassey"
+        oxygenEnabled
         onClose={onClose}
         onContinueApplication={onContinue}
       />
@@ -54,6 +55,16 @@ describe('ChatwootOrdersPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue ogabassey' }));
     expect(onContinue).toHaveBeenCalledWith('order-for-ogabassey');
+
+    rerender(
+      <ChatwootOrdersPanel
+        storeSlug="ogabassey"
+        onClose={onClose}
+        onContinueApplication={onContinue}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Continue ogabassey' }));
+    expect(onContinue).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to conversation' }));
     expect(onClose).toHaveBeenCalledTimes(1);

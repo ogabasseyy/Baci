@@ -129,7 +129,7 @@ it('retains Geoapify attribution when editing the locality of its selected stree
   );
   render(<ManualAddress />);
   changeField('Delivery Address', '12 Sample Street');
-  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await act(async () => vi.advanceTimersByTimeAsync(400));
   fireEvent.click(screen.getByRole('button', { name: /12 Sample Street/ }));
   expect(
     screen.getAllByRole('link', { name: 'Geoapify' }).at(-1)
@@ -150,7 +150,7 @@ afterEach(() => {
 it('accepts separate city and state when a natural-language street has no suggestions', async () => {
   render(<ManualAddress />);
   changeField('Delivery Address', '12 Sample Estate Ogombo');
-  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await act(async () => vi.advanceTimersByTimeAsync(400));
   expect(screen.getByText(/Address suggestions are unavailable/)).toBeVisible();
   expect(screen.getByLabelText('Address ready')).toHaveTextContent('false');
 
@@ -215,7 +215,7 @@ it('discards a pending place selection after the customer edits the city', async
   );
   render(<ManualAddress />);
   changeField('Delivery Address', '12 Sample Street');
-  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await act(async () => vi.advanceTimersByTimeAsync(400));
   fireEvent.click(screen.getByRole('button', { name: /12 Sample Street/ }));
   changeField('City / Town', 'Epe');
   await act(async () =>

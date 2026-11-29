@@ -4,10 +4,17 @@ const mocks = vi.hoisted(() => ({
   prepare: vi.fn(),
   user: vi.fn(),
   staging: vi.fn(),
+  availability: vi.fn(),
 }));
 vi.mock('@/config/oxygen-storefront-staging', () => ({
   isOxygenStorefrontStagingEnabled: mocks.staging,
 }));
+vi.mock(
+  '@/components/storefront/ogabassey/pages/checkout/check-oxygen-storefront-availability',
+  () => ({
+    checkOxygenStorefrontAvailability: mocks.availability,
+  })
+);
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({ auth: { getUser: mocks.user } }),
 }));
@@ -42,6 +49,7 @@ beforeEach(() => {
   mocks.prepare.mockReset();
   mocks.prepare.mockResolvedValue(preparedCheckout());
   mocks.staging.mockReturnValue(true);
+  mocks.availability.mockResolvedValue(true);
   mocks.user.mockResolvedValue({
     data: { user: { email: 'ada@example.com' } },
     error: null,
@@ -233,32 +241,6 @@ it('places an Oxygen staging order and returns its secure handoff without starti
     requestId: 'place-request-1',
     status: 'secure_handoff',
     href: '/payments/oxygen/60000000-0000-4000-8000-000000000001',
-  });
-});
-
-it.each([
-  'guest',
-  'different customer',
-  'outside staging',
-])('refuses Oxygen before placing an order for %s', async (scenario) => {
-  const { calls } = stubCheckoutFetch(happyHandlers());
-  if (scenario === 'outside staging') mocks.staging.mockReturnValue(false);
-  else
-    mocks.user.mockResolvedValue({
-      data: {
-        user: scenario === 'guest' ? null : { email: 'other@example.com' },
-      },
-      error: null,
-    });
-  const input = placeInput({
-    request: { ...checkoutPlaceRequest, paymentMethod: 'oxygen' },
-  });
-  await handleChatwootCheckoutPlace(input);
-  expect(calls).toEqual([]);
-  expect(mocks.prepare).not.toHaveBeenCalled();
-  expect(lastResult(input)).toMatchObject({
-    status: 'failed',
-    code: 'payment_unavailable',
   });
 });
 

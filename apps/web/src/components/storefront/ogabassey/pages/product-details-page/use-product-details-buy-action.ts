@@ -20,6 +20,7 @@ type ProductVariantSelection =
 
 interface UseProductDetailsBuyActionParams {
   addToCart: ReturnType<typeof useCart>['addToCart'];
+  awaitingTenantBinding?: boolean;
   basePath: string;
   checkoutRedirectTimeoutRef: RefObject<number | null>;
   productData: NormalizedProductDetails;
@@ -34,6 +35,7 @@ interface UseProductDetailsBuyActionParams {
 
 export function useProductDetailsBuyAction({
   addToCart,
+  awaitingTenantBinding = false,
   basePath,
   checkoutRedirectTimeoutRef,
   productData,
@@ -58,7 +60,7 @@ export function useProductDetailsBuyAction({
 
   useEffect(() => {
     const action = searchParams.get('action');
-    if (action !== 'buy' || buyActionHandled.current) {
+    if (awaitingTenantBinding || action !== 'buy' || buyActionHandled.current) {
       return;
     }
 
@@ -135,6 +137,7 @@ export function useProductDetailsBuyAction({
     }, 500);
   }, [
     addToCart,
+    awaitingTenantBinding,
     basePath,
     checkoutRedirectTimeoutRef,
     productData,

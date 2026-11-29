@@ -6,6 +6,7 @@ import {
   getCachedMerchant,
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -34,6 +35,10 @@ export default async function ReviewsPage({
   const merchant = isDomainIdentifier(slug)
     ? await getCachedMerchantByDomain(lookupKey)
     : await getCachedMerchant(lookupKey);
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
 
   if (merchant?.template_id !== 'ogabassey') {
     notFound();

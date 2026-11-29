@@ -9,6 +9,7 @@ import type { CachedMerchant } from '@/lib/cached-data';
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { RepairBookingLcpIntro } from './repair-booking-lcp-intro';
 import { RepairBookingPrepSection } from './repair-booking-prep-section';
 
@@ -49,6 +50,10 @@ export async function RepairPageContent({
   preselection,
 }: RepairPageContentProps) {
   const { slug } = await params;
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
 
   if (!canUseRepairBooking(merchant)) {
     notFound();

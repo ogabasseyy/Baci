@@ -53,9 +53,15 @@ export function createEkaetteBankLookup(storeSlug = '') {
               sessionToken: command.sessionToken,
             },
             storeSlug,
-            controller.signal
+            controller.signal,
+            { allowNonOkResponse: true }
           );
-          if (Array.isArray(payload?.banks)) {
+          if (
+            payload?.httpStatus === 401 ||
+            payload?.code === 'auth_required'
+          ) {
+            respond({ status: 'auth_required' });
+          } else if (Array.isArray(payload?.banks)) {
             respond({ status: 'banks', banks: payload.banks });
           } else {
             respond({ status: 'banks_unavailable' });
@@ -74,9 +80,12 @@ export function createEkaetteBankLookup(storeSlug = '') {
             phone: command.phone,
           },
           storeSlug,
-          controller.signal
+          controller.signal,
+          { allowNonOkResponse: true }
         );
-        if (
+        if (payload?.httpStatus === 401 || payload?.code === 'auth_required') {
+          respond({ status: 'auth_required' });
+        } else if (
           typeof payload?.accountName === 'string' &&
           payload.accountName.trim() &&
           typeof payload?.maskedAccountNumber === 'string' &&

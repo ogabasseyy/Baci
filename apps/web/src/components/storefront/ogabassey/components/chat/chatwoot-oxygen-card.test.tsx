@@ -3,11 +3,35 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatwootOxygenCard } from './chatwoot-oxygen-card';
 
 const dialogProps = vi.fn();
+const cleanupMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const cartState = vi.hoisted(() => ({ clearCart: vi.fn() }));
+
+vi.mock('@/hooks/merchant', () => ({
+  useMerchantSafe: () => ({ merchant: { id: 'merchant-1' } }),
+}));
+
+vi.mock('@/hooks/cart', () => ({
+  useCartSafe: () => cartState,
+}));
+
+vi.mock('@/components/payments/oxygen/oxygen-checkout-cleanup', () => ({
+  cleanupOxygenCompletedCheckout: cleanupMock,
+}));
 
 vi.mock('@/components/payments/oxygen/OxygenApplicationDialog', () => ({
   OxygenApplicationDialog: (props: Record<string, unknown>) => {
     dialogProps(props);
-    return <div data-testid="oxygen-dialog">Embedded Oxygen Dialog</div>;
+    return (
+      <div data-testid="oxygen-dialog">
+        Embedded Oxygen Dialog
+        <button
+          type="button"
+          onClick={() => (props.onCompleted as (() => void) | undefined)?.()}
+        >
+          Complete application
+        </button>
+      </div>
+    );
   },
 }));
 
@@ -41,6 +65,7 @@ describe('ChatwootOxygenCard', () => {
           payment_method: 'oxygen',
           customer_name: 'Ada Obi',
           customer_email: 'ada@example.com',
+          net_payable: 90_000,
         },
       })
     );
@@ -99,6 +124,7 @@ describe('ChatwootOxygenCard', () => {
             payment_method: 'oxygen',
             customer_name: 'Ada Obi',
             customer_email: 'ada@example.com',
+            net_payable: 90_000,
           },
         })
       );

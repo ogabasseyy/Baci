@@ -10,6 +10,7 @@ import { getRepairDeviceDetailBySlug } from '@/lib/repairs/repairs-catalog-data'
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
@@ -128,6 +129,9 @@ export async function generateMetadata({
 export async function RepairPageResolved(props: RepairPageRouteProps) {
   const { slug } = await props.params;
   const merchant = await getRepairMerchant(slug);
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const { canUseRepairBooking, RepairPageContent } = await import(
     './repair-page-content'
   );

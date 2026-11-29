@@ -37,6 +37,7 @@ export interface AuthorizedChatwootActionInput {
   hasSessionAlias: () => boolean;
   isCurrentTarget: () => boolean;
   onSessionTokenRenewed: (sessionToken: string) => void;
+  oxygenAvailable?: boolean;
 }
 
 /** Runs one authorized, still-fresh widget action against the storefront cart. */
@@ -128,6 +129,9 @@ export async function dispatchChatwootAuthorizedAction(
     refreshSharedCart: input.getCartState().refreshSharedCart,
     requestId,
     sessionExpiresAt: input.getSessionExpiresAt(),
+    ...(input.oxygenAvailable !== undefined
+      ? { oxygenAvailable: input.oxygenAvailable }
+      : {}),
     sessionToken: input.actionSessionToken,
     snapshot: authorized.snapshot,
     storeSlug,

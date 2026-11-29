@@ -3,6 +3,7 @@ import {
   reserveGeoapifyRequest,
   reserveGooglePlacesRequest,
 } from '../provider-budget';
+import { clearPlacesAutocompleteCache } from './cache';
 import {
   createGoogleResponse,
   GET,
@@ -37,6 +38,7 @@ function respond(body: unknown, status = 200) {
 
 describe('address provider fallback', () => {
   beforeEach(() => {
+    clearPlacesAutocompleteCache();
     mockFetch.mockReset();
     vi.clearAllMocks();
     vi.stubEnv('GEOAPIFY_API_KEY', 'test-geo-key');
@@ -156,6 +158,28 @@ describe('address provider fallback', () => {
     expect(response.status).toBe(200);
     expect((await response.json()).predictions[0].provider).toBe('geoapify');
     expect(reserveGooglePlacesRequest).not.toHaveBeenCalled();
+    expect(reserveGeoapifyRequest).toHaveBeenCalledOnce();
+    expect(mockFetch).toHaveBeenCalledOnce();
+    expect(response.headers.get('Cache-Control')).toBe(
+      'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
+    );
+
+    // Repeating the same normalized Geoapify query hits the server cache.
+    const cachedResponse = await GET(
+      makeRequest({
+        fallback: 'geoapify',
+        input: '  lagos ',
+        country: 'NG',
+        sessionToken: 'sess-1',
+      })
+    );
+    expect(cachedResponse.status).toBe(200);
+    expect(cachedResponse.headers.get('Cache-Control')).toBe(
+      'private, max-age=60'
+    );
+    expect((await cachedResponse.json()).predictions[0].provider).toBe(
+      'geoapify'
+    );
     expect(reserveGeoapifyRequest).toHaveBeenCalledOnce();
     expect(mockFetch).toHaveBeenCalledOnce();
   });

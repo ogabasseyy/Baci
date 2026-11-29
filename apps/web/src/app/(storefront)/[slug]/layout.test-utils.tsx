@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { expect, vi } from 'vitest';
 
 export const providerSnapshots: unknown[] = [];
+export const ogabasseyLayoutProvidersEnabled: boolean[] = [];
 export const themeProviderAppearances: unknown[] = [];
 export const themeProviderDocumentScopes: unknown[] = [];
 export let themeProviderRenders = 0;
@@ -53,6 +54,54 @@ vi.mock('@/app/(storefront)/ogabassey/ogabassey-home-hero-shell-data', () => ({
 
 vi.mock('@/components/storefront/ogabassey/storefront-layout', () => ({
   OgabasseyStorefrontLayout: mockOgabasseyStorefrontLayout,
+}));
+
+vi.mock(
+  '@/components/storefront/ogabassey/storefront-layout-providers',
+  () => ({
+    OgabasseyLayoutProviders: ({
+      children,
+      enabled = true,
+    }: {
+      children: ReactNode;
+      enabled?: boolean;
+    }) => {
+      ogabasseyLayoutProvidersEnabled.push(enabled);
+      return children;
+    },
+  })
+);
+
+vi.mock('@/components/storefront/chatwoot-widget', () => ({
+  ChatwootWidget: ({ children }: { children: ReactNode }) => children,
+}));
+
+vi.mock('@/components/storefront/cookie-consent', () => ({
+  CookieConsent: () => null,
+}));
+
+vi.mock(
+  '@/components/storefront/ogabassey/storefront-header-critical-style',
+  () => ({
+    OgabasseyHeaderCriticalStyle: () => null,
+  })
+);
+
+vi.mock('@/components/storefront/ogabassey/storefront-chrome-runtime', () => ({
+  StorefrontChromeRuntime: ({ section }: { section: string }) => (
+    <div data-testid={`chrome-runtime-${section}`} />
+  ),
+}));
+
+vi.mock(
+  '@/components/storefront/ogabassey/storefront-speculation-rules',
+  () => ({
+    StorefrontSpeculationRules: () => null,
+  })
+);
+
+vi.mock('@/components/analytics/deferred-google-store-widget', () => ({
+  DeferredGoogleStoreWidget: () => null,
 }));
 
 vi.mock('@/components/storefront/deferred-page-view-tracker', () => ({
@@ -226,6 +275,7 @@ export function resetStorefrontLayoutTestState() {
   mockIsValidMerchantIdentifier.mockReturnValue(true);
   mockWebMcp.mockClear();
   mockOgabasseyStorefrontLayout.mockClear();
+  ogabasseyLayoutProvidersEnabled.length = 0;
   providerSnapshots.length = 0;
   themeProviderAppearances.length = 0;
   themeProviderDocumentScopes.length = 0;

@@ -10,6 +10,7 @@ export interface BrandAuthorityMerchant {
   country?: string;
   custom_domain?: string;
   id: string;
+  is_published?: boolean;
   payout_currency: string;
   slug: string;
 }
@@ -72,6 +73,9 @@ async function getCachedMerchant(
     custom_domain:
       typeof row.custom_domain === 'string' ? row.custom_domain : undefined,
     id: merchant.id,
+    ...(typeof merchant.is_published === 'boolean'
+      ? { is_published: merchant.is_published }
+      : {}),
     payout_currency:
       typeof merchant.payout_currency === 'string'
         ? merchant.payout_currency

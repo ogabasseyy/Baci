@@ -146,13 +146,18 @@ export async function buildShoppingAutoReplyOutcome(input: {
     object.confidence >= CHAT_AUTO_REPLY_MIN_CONFIDENCE
   ) {
     const query = object.cartProductQuery;
-    const product = query
-      ? (findNamedEkaetteProduct(query, search.products) ??
-        findNamedEkaetteProduct(
-          query,
-          (await withLookupDeadline(handleSearchProducts({ query }))).products
-        ))
+    const initialProduct = query
+      ? findNamedEkaetteProduct(query, search.products)
       : undefined;
+    const fallbackProduct =
+      query && !initialProduct
+        ? findNamedEkaetteProduct(
+            query,
+            (await withLookupDeadline(handleSearchProducts({ query }))).products
+          )
+        : undefined;
+    const product = initialProduct ?? fallbackProduct;
+    const foundAfterGeneration = Boolean(fallbackProduct);
     const card =
       product && currency
         ? projectChatProductCard(product, merchantSlug, currency)
@@ -184,6 +189,7 @@ export async function buildShoppingAutoReplyOutcome(input: {
           kind,
           isFirstTurn,
           productName: card?.name,
+          forceFallback: foundAfterGeneration,
         }),
       },
       ...(card ? { cards: [card] } : {}),

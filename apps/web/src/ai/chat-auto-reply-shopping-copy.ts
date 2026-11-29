@@ -1,5 +1,8 @@
 const FALSE_CART_MUTATION_CLAIM =
-  /\b(?:i(?:'ve| have| just)?\s+added|added\s+(?:it|that|this|the\b[^.!?\n]*)\s+to\s+(?:your\s+)?cart|placed\s+(?:your\s+)?order)\b/i;
+  /\b(?:i(?:['’]ve| have| just)?\s+added|added\s+(?:it|that|this|the\b[^.!?\n]*)\s+to\s+(?:your\s+)?cart|placed\s+(?:your\s+)?order)\b/i;
+
+const OPTIONS_CONTROL_REFERENCE =
+  /\b(?:(?:in|under|via|from|tap|click|select|use|open|see|view|check)\s+(?:the\s+)?options|options\s+(?:below|button|menu|panel|tab))\b/i;
 
 export type ShoppingFallbackKind =
   | 'checkout_help'
@@ -14,6 +17,7 @@ export function resolveShoppingReply(input: {
   kind: ShoppingFallbackKind;
   isFirstTurn: boolean;
   productName?: string;
+  forceFallback?: boolean;
 }): string {
   const greeting = input.isFirstTurn ? 'Hello! Welcome — ' : '';
   const name = input.productName?.trim() || 'item';
@@ -28,11 +32,17 @@ export function resolveShoppingReply(input: {
   };
 
   const trimmed = input.aiReply.trim();
-  if (input.kind === 'missing_model' || !trimmed) {
+  if (input.forceFallback || input.kind === 'missing_model' || !trimmed) {
     return fallbackByKind[input.kind];
   }
-  if (input.kind !== 'cart_action' && FALSE_CART_MUTATION_CLAIM.test(trimmed)) {
+  if (FALSE_CART_MUTATION_CLAIM.test(trimmed)) {
     return fallbackByKind[input.kind];
+  }
+  if (
+    input.kind === 'storefront_only' &&
+    OPTIONS_CONTROL_REFERENCE.test(trimmed)
+  ) {
+    return fallbackByKind.storefront_only;
   }
   return trimmed;
 }

@@ -361,7 +361,9 @@ describe('Ekaette staging product research', () => {
     ).resolves.toMatchObject({
       ok: true,
       cards: [{ slug: 'iphone-13' }],
-      reply: { reply: expect.stringContaining('Review checkout') },
+      reply: {
+        reply: expect.stringContaining('iPhone 13 (128GB, Used)'),
+      },
     });
     expect(mocks.search).toHaveBeenLastCalledWith({ query: 'iPhone 13' });
     expect(mocks.generate).toHaveBeenCalledOnce();
@@ -572,6 +574,51 @@ describe('Ekaette staging product research', () => {
       },
     });
     expect(result).not.toHaveProperty('cartAction');
+  });
+
+  it('reconciles the reply when a cart product is only found in the post-generation lookup', async () => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+    mocks.search.mockImplementation(async ({ query }: { query: string }) =>
+      query === 'iPhone 15'
+        ? {
+            products: [
+              {
+                name: 'iPhone 15',
+                slug: 'iphone-15',
+                brand: 'Apple',
+                price: 950000,
+                stock: 3,
+                has_variants: true,
+              },
+            ],
+            total: 1,
+          }
+        : { products: [], total: 0 }
+    );
+    mocks.generate.mockResolvedValue({
+      object: {
+        ...reply,
+        reply: "I couldn't find that item in our current catalog.",
+        confidence: 0.95,
+        intent: 'add_to_cart',
+        cartProductQuery: 'iPhone 15',
+        cartAdd: true,
+      },
+    });
+
+    const result = await generateChatAutoReply({
+      ...input,
+      question: 'Add the one we talked about earlier to my cart',
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      cards: [{ slug: 'iphone-15' }],
+      reply: {
+        reply:
+          'Hello! Welcome — here is the iPhone 15. Please pick your preferred option below, then tap Add to cart or let me know which one you’d like.',
+      },
+    });
   });
 
   it('runs a single manufacturer search with a public model and topic only', async () => {

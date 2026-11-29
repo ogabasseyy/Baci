@@ -65,7 +65,9 @@ export function useCartPeerPreview(
   const lastPosted = useRef<string | null>(null);
   const lastEdit = useRef<CartPeerMessage | null>(null);
   // Stable for the life of this tab's cart hook, across carts.
-  const [sender] = useState(createCartPeerSender);
+  // Created lazily inside client effects so SSR prerendering never reads
+  // crypto.randomUUID(), Date.now(), or Math.random().
+  const senderRef = useRef<string | null>(null);
   // Advance only after commit so a message never reads an abandoned render.
   useEffect(() => {
     latest.current = context;
@@ -137,7 +139,7 @@ export function useCartPeerPreview(
     };
   }, [ready, merchantId, cartId, sessionGeneration, open]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: cartId and merchantId changes reopen the channel above, which clears the last-posted refs this effect reads; sender is stable for the hook's life.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: cartId and merchantId changes reopen the channel above, which clears the last-posted refs this effect reads; senderRef is stable for the hook's life.
   useEffect(() => {
     const channel = channelRef.current;
     const confirmed = state.confirmed;
@@ -146,6 +148,10 @@ export function useCartPeerPreview(
       lastEdit.current = null;
       return;
     }
+    if (senderRef.current === null) {
+      senderRef.current = createCartPeerSender();
+    }
+    const sender = senderRef.current;
     const version = confirmed.version;
     if (!pending) {
       // Nothing was announced for an edit that changed no quantity.

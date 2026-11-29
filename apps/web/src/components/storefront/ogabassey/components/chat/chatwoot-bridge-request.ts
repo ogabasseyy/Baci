@@ -27,11 +27,7 @@ export async function postChatwootBridgeJson(
       body: serialized,
       signal,
     });
-    if (
-      response.status === 403 &&
-      !hasCsrfHeader(initialHeaders) &&
-      !options.allowNonOkResponse
-    ) {
+    if (response.status === 403 && !hasCsrfHeader(initialHeaders)) {
       const csrfToken = await initializeCsrfToken(signal);
       if (csrfToken) {
         response = await fetch(url, {

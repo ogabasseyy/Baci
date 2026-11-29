@@ -139,11 +139,12 @@ async function placeForKeys(
       fail,
     });
   }
-  if (
-    isOxygen &&
-    !(await verifyChatwootOxygenCheckoutSession(request.customer.email))
-  ) {
-    return fail('payment_unavailable');
+  if (isOxygen) {
+    const oxygenSession = await verifyChatwootOxygenCheckoutSession(
+      request.customer.email,
+      merchant.id
+    );
+    if (!oxygenSession.ok) return fail(oxygenSession.code);
   }
 
   const sameCart = () => {

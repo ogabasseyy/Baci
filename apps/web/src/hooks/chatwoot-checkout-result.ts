@@ -9,6 +9,7 @@ export const CHATWOOT_CHECKOUT_STATUS_PREFIX = 'baci-checkout-payment-status:';
 
 export const CHATWOOT_CHECKOUT_FAILURE_CODES = [
   'disabled',
+  'auth_required',
   'cart_changed',
   'delivery_unavailable',
   'details_invalid',

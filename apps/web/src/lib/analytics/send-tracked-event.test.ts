@@ -13,7 +13,11 @@ vi.mock('@/lib/marketing-consent', () => ({
   isMarketingAllowed: mockMarketingAllowed,
 }));
 
-import { sendTrackedEvent } from './send-tracked-event';
+import {
+  flushTrackedEvents,
+  resetTrackedEventQueue,
+  sendTrackedEvent,
+} from './send-tracked-event';
 
 const addToCart = {
   event_type: 'add_to_cart',
@@ -25,24 +29,33 @@ const addToCart = {
   currency: 'NGN',
 } as const;
 
-const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+const fetchMock = vi.fn(
+  async (_input: string, _init?: RequestInit) =>
+    new Response(null, { status: 200 })
+);
 
-function sentInit(): RequestInit {
-  const call = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-  return call[1];
+function sentInit(callIndex = 0): RequestInit {
+  const init = fetchMock.mock.calls[callIndex]?.[1];
+  if (!init) {
+    throw new Error(`Expected fetch call ${callIndex} to include RequestInit`);
+  }
+  return init;
 }
 
 describe('sendTrackedEvent', () => {
   beforeEach(() => {
+    resetTrackedEventQueue();
     fetchMock.mockClear();
     vi.stubGlobal('fetch', fetchMock);
   });
 
   afterEach(() => {
+    resetTrackedEventQueue();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it('sends with keepalive so an add right before navigation is not cancelled', async () => {
+  it('sends conversion events immediately with keepalive', async () => {
     await sendTrackedEvent(addToCart);
 
     expect(fetchMock).toHaveBeenCalledWith('/api/events', expect.anything());
@@ -59,9 +72,14 @@ describe('sendTrackedEvent', () => {
     expect(sentInit().keepalive).toBe(false);
   });
 
-  it('keeps passing the current consent flags unchanged', async () => {
+  it('keeps passing the current consent flags unchanged for single buffered events', async () => {
+    vi.useFakeTimers();
     await sendTrackedEvent({ ...addToCart, event_type: 'product_view' });
+    expect(fetchMock).not.toHaveBeenCalled();
 
+    await vi.advanceTimersByTimeAsync(1_500);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(sentInit().body));
     expect(body).toMatchObject({
       event_type: 'product_view',
@@ -69,6 +87,45 @@ describe('sendTrackedEvent', () => {
       marketing_consent: false,
     });
     expect(body.session_id).toMatch(/^sess_/);
+  });
+
+  it('batches page_view and product_view into a single POST /api/events request', async () => {
+    vi.useFakeTimers();
+
+    await sendTrackedEvent({
+      event_type: 'page_view',
+      merchant_id: 'merchant-1',
+    });
+    await sendTrackedEvent({
+      ...addToCart,
+      event_type: 'product_view',
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1_500);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(sentInit().body));
+    expect(body.events).toHaveLength(2);
+    expect(body.events[0].event_type).toBe('page_view');
+    expect(body.events[1].event_type).toBe('product_view');
+    expect(sentInit().keepalive).toBe(true);
+  });
+
+  it('flushes buffered events immediately on pagehide', async () => {
+    vi.useFakeTimers();
+
+    await sendTrackedEvent({
+      event_type: 'page_view',
+      merchant_id: 'merchant-1',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new Event('pagehide'));
+    await Promise.resolve();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('swallows network failures', async () => {
@@ -94,6 +151,7 @@ describe('sendTrackedEvent', () => {
       getItem.mockRestore();
     }
   });
+
   describe('bugfix: raw address overwrote the sanitized page_url', () => {
     it('never posts a token or email from the address or referrer', async () => {
       window.history.replaceState(
@@ -106,6 +164,7 @@ describe('sendTrackedEvent', () => {
       );
 
       await sendTrackedEvent({ ...addToCart, event_type: 'page_view' });
+      await flushTrackedEvents();
 
       const raw = String(sentInit().body);
       const body = JSON.parse(raw);

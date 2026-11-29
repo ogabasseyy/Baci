@@ -3,7 +3,40 @@
 import { isAnalyticsAllowed } from '@/lib/analytics-consent';
 import { isMarketingAllowed } from '@/lib/marketing-consent';
 import { sanitizeTrackingUrl } from '@/lib/privacy/sanitize-tracking-url';
-import type { TrackedEvent } from './tracked-event-types';
+import type { EventType, TrackedEvent } from './tracked-event-types';
+
+type PreparedTrackedEvent = TrackedEvent & {
+  analytics_consent: boolean;
+  marketing_consent: boolean;
+  timestamp: string;
+  session_id?: string;
+  user_agent?: string;
+  referrer?: string;
+  page_url?: string;
+};
+
+// Stay under the browser's 64 KB in-flight keepalive budget.
+const KEEPALIVE_BODY_LIMIT = 60_000;
+const BATCH_BYTE_LIMIT = 50_000;
+const MAX_BATCH_SIZE = 10;
+const BATCH_FLUSH_DELAY_MS = 1_500;
+
+/**
+ * High-volume browsing events are coalesced into a single `/api/events`
+ * batch (e.g. PDP `page_view` + `product_view`) to cut serverless invocations.
+ * Conversion/action events (`add_to_cart`, `begin_checkout`, `purchase`, etc.)
+ * are always sent immediately.
+ */
+const BATCHABLE_EVENT_TYPES = new Set<EventType>([
+  'page_view',
+  'product_view',
+  'search',
+]);
+
+let pendingEvents: PreparedTrackedEvent[] = [];
+let pendingBytes = 0;
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let lifecycleListenersRegistered = false;
 
 // Get or create session ID
 function getSessionId(): string {
@@ -38,19 +71,12 @@ function getEventMetadata(): Record<string, string | undefined> {
   };
 }
 
-// Stay under the browser's 64 KB in-flight keepalive budget.
-const KEEPALIVE_BODY_LIMIT = 60_000;
+function byteLength(text: string): number {
+  return new TextEncoder().encode(text).byteLength;
+}
 
-// Send event to our API (stores in Supabase)
-export async function sendTrackedEvent(event: TrackedEvent): Promise<void> {
+async function postEventPayload(body: string, label: string): Promise<void> {
   try {
-    const body = JSON.stringify({
-      ...event,
-      ...getEventMetadata(),
-      analytics_consent: isAnalyticsAllowed(),
-      marketing_consent: isMarketingAllowed(),
-      timestamp: new Date().toISOString(),
-    });
     const response = await fetch('/api/events', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -59,12 +85,111 @@ export async function sendTrackedEvent(event: TrackedEvent): Promise<void> {
       // click that navigates away is still recorded. Browsers cap
       // in-flight keepalive bodies at 64 KB, so oversized payloads fall
       // back to a normal request instead of being rejected.
-      keepalive:
-        new TextEncoder().encode(body).byteLength <= KEEPALIVE_BODY_LIMIT,
+      keepalive: byteLength(body) <= KEEPALIVE_BODY_LIMIT,
     });
 
     if (!response.ok) {
-      console.warn('Failed to track event:', event.event_type);
+      console.warn('Failed to track event:', label);
+    }
+  } catch (error) {
+    // Silently fail - don't break user experience for analytics
+    console.warn('Event tracking error:', error);
+  }
+}
+
+function registerLifecycleFlushListeners(): void {
+  if (lifecycleListenersRegistered || typeof window === 'undefined') return;
+  lifecycleListenersRegistered = true;
+
+  const handleVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') {
+      void flushTrackedEvents();
+    }
+  };
+  const handlePageHide = () => {
+    void flushTrackedEvents();
+  };
+
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener('pagehide', handlePageHide);
+}
+
+/** Flush any buffered browsing events immediately. */
+export async function flushTrackedEvents(): Promise<void> {
+  if (flushTimer !== null) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  if (pendingEvents.length === 0) return;
+
+  const batch = pendingEvents;
+  pendingEvents = [];
+  pendingBytes = 0;
+
+  if (batch.length === 1) {
+    const [single] = batch;
+    await postEventPayload(JSON.stringify(single), single.event_type);
+    return;
+  }
+
+  await postEventPayload(
+    JSON.stringify({ events: batch }),
+    `batch(${batch.length})`
+  );
+}
+
+/** Reset internal queue state (for tests). */
+export function resetTrackedEventQueue(): void {
+  if (flushTimer !== null) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  pendingEvents = [];
+  pendingBytes = 0;
+}
+
+// Send event to our API (stores in Supabase)
+export async function sendTrackedEvent(event: TrackedEvent): Promise<void> {
+  try {
+    const prepared: PreparedTrackedEvent = {
+      ...event,
+      ...getEventMetadata(),
+      analytics_consent: isAnalyticsAllowed(),
+      marketing_consent: isMarketingAllowed(),
+      timestamp: new Date().toISOString(),
+    };
+
+    const serialized = JSON.stringify(prepared);
+    const size = byteLength(serialized);
+
+    // Send conversion/action events and oversized payloads immediately.
+    if (
+      !BATCHABLE_EVENT_TYPES.has(event.event_type) ||
+      size > BATCH_BYTE_LIMIT
+    ) {
+      await postEventPayload(serialized, event.event_type);
+      return;
+    }
+
+    registerLifecycleFlushListeners();
+
+    // If adding this event would exceed the batch byte limit, flush existing first.
+    if (pendingEvents.length > 0 && pendingBytes + size > BATCH_BYTE_LIMIT) {
+      await flushTrackedEvents();
+    }
+
+    pendingEvents.push(prepared);
+    pendingBytes += size;
+
+    if (pendingEvents.length >= MAX_BATCH_SIZE) {
+      await flushTrackedEvents();
+      return;
+    }
+
+    if (flushTimer === null) {
+      flushTimer = setTimeout(() => {
+        void flushTrackedEvents();
+      }, BATCH_FLUSH_DELAY_MS);
     }
   } catch (error) {
     // Silently fail - don't break user experience for analytics

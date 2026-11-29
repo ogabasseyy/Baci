@@ -120,7 +120,7 @@ export function AddressAutocomplete({
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
     placeDetailsRequestId.current += 1;
 
-    if (newValue.length < 2) {
+    if (newValue.trim().length < 2) {
       predictionRequestId.current += 1;
       setPredictions([]);
       setIsLoading(false);
@@ -141,7 +141,7 @@ export function AddressAutocomplete({
         () => predictionRequestId.current === currentRequestId,
         handleProviderError
       );
-    }, 300);
+    }, 400);
   };
 
   const handleClear = () => {

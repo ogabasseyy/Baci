@@ -35,10 +35,19 @@ export function StoreLaunchSheet({
   customDomain,
   slug,
 }: StoreLaunchSheetProps) {
+  const links = buildStoreShareLinks(slug, businessName, customDomain);
+  const targetKey = open ? (links?.storeUrl ?? null) : null;
+  const [prevTargetKey, setPrevTargetKey] = useState<string | null>(targetKey);
   const [copiedField, setCopiedField] = useState<'url' | 'instagram' | null>(
     null
   );
-  const links = buildStoreShareLinks(slug, businessName, customDomain);
+
+  if (prevTargetKey !== targetKey) {
+    setPrevTargetKey(targetKey);
+    if (copiedField !== null) {
+      setCopiedField(null);
+    }
+  }
 
   if (!links) return null;
 

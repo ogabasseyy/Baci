@@ -98,4 +98,34 @@ describe('StoreLaunchSheet', () => {
       expect(writeText).toHaveBeenCalledWith('https://kemistyle.com');
     });
   });
+
+  it('resets copied status when the sheet closes or the target store changes', async () => {
+    const { rerender } = render(
+      <StoreLaunchSheet
+        businessName="Kemi Style"
+        onOpenChange={vi.fn()}
+        open={true}
+        slug="kemi-style"
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Copy link/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Copied/i })).toBeVisible();
+    });
+
+    rerender(
+      <StoreLaunchSheet
+        businessName="Ada Fashion"
+        onOpenChange={vi.fn()}
+        open={true}
+        slug="ada-fashion"
+      />
+    );
+
+    expect(screen.getByRole('button', { name: /Copy link/i })).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: /Copied/i })
+    ).not.toBeInTheDocument();
+  });
 });

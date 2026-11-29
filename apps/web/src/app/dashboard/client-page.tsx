@@ -121,7 +121,11 @@ export default function DashboardClientPage({
       />
       <DashboardPageReadiness
         merchantId={merchant?.id}
-        onStorePublished={() => setIsLaunchSheetOpen(true)}
+        onStorePublished={() => {
+          setIsLaunchSheetOpen(true);
+          reloadMerchant();
+          router.refresh();
+        }}
       />
       <StoreLaunchSheet
         businessName={merchant?.business_name}

@@ -8,8 +8,8 @@ const NUMBER = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?`;
  */
 const SHOPPER_AMOUNT = new RegExp(
   [
-    String.raw`(?:₦|\bNGN\s?|\bnaira\s?)\s?(${NUMBER})\s?(k\b)?`,
-    String.raw`\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)\s?(k\b)?(?!\s?(?:${UNITS})\b)`,
+    String.raw`(?:₦|\bNGN\s?|\bnaira\s?)\s?(${NUMBER})(?![\d,])\s?(k\b)?`,
+    String.raw`\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)(?![\d,])\s?(k\b)?(?!\s?(?:${UNITS})\b)`,
     String.raw`\b(\d{1,2}(?:\.\d+)?)\s?(k)\b`,
     String.raw`\b(?:pay|offer|budget|give|have|for|at|only)\s+(?:is\s+)?(\d{1,2}(?:\.\d+)?)\b(?![\w%]|[.,]\d)`,
   ].join('|'),
@@ -20,14 +20,29 @@ const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const GENERIC = new Set(['phone', 'phones', 'with', 'from', 'used', 'new']);
 
-/** Words that name this product in a shopper's message ("iphone", "15"). */
-function productTokens(productName: string): string[] {
-  return productName
+/**
+ * True when a shopper message names this product: every word of its name that
+ * holds a number ("15", "s24") and at least one other word ("iphone"), so
+ * "the iPhone 16" never counts for an iPhone 15.
+ */
+export function messageNamesProduct(
+  message: string,
+  productName: string
+): boolean {
+  const tokens = productName
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter(
-      (token) => (token.length >= 4 || /\d/.test(token)) && !GENERIC.has(token)
-    );
+    .filter((token) => token && !GENERIC.has(token));
+  const numbered = tokens.filter((token) => /\d/.test(token));
+  const lettered = tokens.filter(
+    (token) => !/\d/.test(token) && token.length >= 3
+  );
+  if (numbered.length === 0 && lettered.length === 0) return true;
+  const words = new Set(message.toLowerCase().split(/[^a-z0-9]+/));
+  return (
+    numbered.every((token) => words.has(token)) &&
+    (lettered.length === 0 || lettered.some((token) => words.has(token)))
+  );
 }
 
 /** Money-like amounts in one shopper message, product-name numbers removed. */
@@ -54,16 +69,11 @@ export function shopperOfferedAmount(
   productName: string
 ): boolean {
   const wanted = santaMinorUnits(amount);
-  const tokens = productTokens(productName);
-  return messages.some((message) => {
-    const words = new Set(message.toLowerCase().split(/[^a-z0-9]+/));
-    const namesProduct =
-      tokens.length === 0 || tokens.some((token) => words.has(token));
-    return (
-      namesProduct &&
+  return messages.some(
+    (message) =>
+      messageNamesProduct(message, productName) &&
       shopperAmounts(message, productName).some(
         (value) => santaMinorUnits(value) === wanted
       )
-    );
-  });
+  );
 }

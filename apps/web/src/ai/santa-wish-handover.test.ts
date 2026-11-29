@@ -129,3 +129,34 @@ describe('a team request goes to an elf', () => {
     });
   });
 });
+
+describe('bugfix: the handover tied the shopper offer to the wrong product', () => {
+  it('names the product the shopper priced', () => {
+    const result = decide(
+      'Yours for ₦50,000!',
+      [offer('iPhone 15', 98000), offer('Galaxy S24', 90000)],
+      'I can pay 70k for Galaxy S24'
+    );
+    expect(result.handover).toMatchObject({
+      productName: 'Galaxy S24',
+      checkedPrice: 90000,
+      shopperOffer: 70000,
+    });
+  });
+
+  it('names no product when it is not clear which one', () => {
+    const result = decide(
+      'Yours for ₦50,000!',
+      [offer('iPhone 15', 98000), offer('Galaxy S24', 90000)],
+      'I can pay 70k'
+    );
+    expect(result.handover?.productName).toBeUndefined();
+    expect(result.handover?.shopperOffer).toBe(70000);
+  });
+
+  it('passes a spoken team promise with no checked request to a person', () => {
+    const result = decide("I'll ask the team and someone will reply here.", []);
+    expect(result.reply).toBe(SANTA_ELF_HANDOVER_REPLY);
+    expect(result.handover?.reason).toMatch(/person/);
+  });
+});

@@ -6,12 +6,14 @@ import {
 import {
   containsSantaMoneyTalk,
   mentionsSantaDealTerms,
+  santaNamesOutsideCompany,
+  santaPromisesAPerson,
 } from '@/ai/santa-money-rule';
 import {
   fillSantaPricePlaceholders,
   unknownSantaPricePlaceholders,
 } from '@/ai/santa-price-placeholders';
-import { shopperAmounts } from '@/ai/santa-shopper-offer';
+import { messageNamesProduct, shopperAmounts } from '@/ai/santa-shopper-offer';
 import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 
 /** Santa's words when a wish goes to a person (an "elf"). No price, no time. */
@@ -51,6 +53,12 @@ function wordsProblem(draft: string, offers: readonly ChatSantaOffer[]) {
   }
   if (mentionsSantaDealTerms(draft)) {
     return "Santa's reply talked about a discount or paying in parts";
+  }
+  if (santaNamesOutsideCompany(draft)) {
+    return "Santa's reply named an outside company";
+  }
+  if (santaPromisesAPerson(draft)) {
+    return "Santa's reply promised that a person would look";
   }
   return null;
 }
@@ -92,7 +100,16 @@ export function decideSantaWishReply(input: {
       offers: verified.offers,
     };
   }
-  const [offer] = verified.offers;
+  // The product the shopper priced, only when that is clear.
+  const named = verified.offers.filter((candidate) =>
+    messageNamesProduct(input.shopperMessage, candidate.name)
+  );
+  const offer =
+    named.length === 1
+      ? named[0]
+      : verified.offers.length === 1
+        ? verified.offers[0]
+        : undefined;
   const [shopperOffer] = shopperAmounts(
     input.shopperMessage,
     offer?.name ?? ''

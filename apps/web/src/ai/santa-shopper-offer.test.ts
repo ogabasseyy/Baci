@@ -17,6 +17,7 @@ describe('shopperAmounts', () => {
   it('does not read model numbers or sizes', () => {
     expect(shopperAmounts('Ask about the iPhone 13', 'iPhone 13')).toEqual([]);
     expect(shopperAmounts('I want the iPhone 15 128GB')).toEqual([]);
+    expect(shopperAmounts('Demo Phone X has a 5000 mAh battery')).toEqual([]);
   });
 });
 
@@ -40,6 +41,12 @@ describe('shopperOfferedAmount', () => {
   it('refuses a number that is only the model', () => {
     expect(
       shopperOfferedAmount(['Please ask about the iPhone 13'], 13, 'iPhone 13')
+    ).toBe(false);
+  });
+
+  it('refuses an offer for a related model with another number', () => {
+    expect(
+      shopperOfferedAmount(['70k for the iPhone 16'], 70000, 'iPhone 15')
     ).toBe(false);
   });
 });

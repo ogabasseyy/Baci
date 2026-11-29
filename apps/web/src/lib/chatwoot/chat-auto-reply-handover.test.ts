@@ -114,4 +114,13 @@ describe('handOver', () => {
       [binding, { conversationId: 7, content: 'Tell me more.' }],
     ]);
   });
+
+  it('posts no fallback when a person took the chat during the failed move', async () => {
+    mocks.status.mockResolvedValue(false);
+    mocks.snapshot
+      .mockResolvedValueOnce({ status: 'pending', labels: [] })
+      .mockResolvedValue({ status: 'open', labels: [] });
+    await handOver(binding, event, 'x', { ifMoveFails: 'Tell me more.' });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
 });

@@ -7,7 +7,18 @@
 const PLACEHOLDER = /\{\{\s*PRICE\s*:[^}]*\}\}/gi;
 
 const CURRENCY =
-  /[₦$£€]|\b(?:naira|kobo|NGN|USD|GBP|EUR|GHS|KES|ZAR|dollars?|pounds? sterling|euros?|cedis?|shillings?)\b/i;
+  /[₦$£€¥₹]|\b(?:naira|kobo|NGN|USD|GBP|EUR|CAD|AUD|JPY|INR|BRL|ZAR|AED|KES|GHS|EGP|XAF|XOF|RWF|TZS|UGX|dollars?|pounds? sterling|euros?|cedis?|shillings?|rand|dirhams?|rupees?|yen)\b/i;
+/** Any three capital letters right by a number reads as a currency code. */
+const CODE_BY_NUMBER = /\d\s?[A-Z]{3}\b|\b[A-Z]{3}\s?\d/;
+const COUNTS = String.raw`GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|px|kids?|children|years?|months?|days?|hours?|minutes?|people|friends?|wishes|gifts?|times`;
+/**
+ * A number of any size right after price words ("yours for 50", "costs 75",
+ * "only 20"), checked before the year and size exemptions below.
+ */
+const PRICE_CONTEXT_NUMBER = new RegExp(
+  String.raw`\b(?:for|at|only|just|pay|price|costs?|deal)\s+\d+(?:[.,]\d+)*\b(?!\s?(?:${COUNTS})\b)`,
+  'i'
+);
 const SCALE_WORD = /\b(?:thousand|million|billion|grand|hundred)\b/i;
 const SHORTHAND = /\b\d+(?:\.\d+)?\s?k\b/i;
 const PERCENT = /\d\s?%|\b(?:per ?cent|percent)\b/i;
@@ -22,7 +33,9 @@ export function containsSantaMoneyTalk(text: string): boolean {
     CURRENCY.test(words) ||
     SCALE_WORD.test(words) ||
     SHORTHAND.test(words) ||
-    PERCENT.test(words)
+    PERCENT.test(words) ||
+    CODE_BY_NUMBER.test(words) ||
+    PRICE_CONTEXT_NUMBER.test(words)
   ) {
     return true;
   }
@@ -40,4 +53,27 @@ const DEAL_TERMS =
 
 export function mentionsSantaDealTerms(text: string): boolean {
   return DEAL_TERMS.test(text.replace(PLACEHOLDER, ' '));
+}
+
+/** Outside companies and the chat software: Santa must never name them. */
+const OUTSIDE_NAMES =
+  /\b(?:paystack|korapay|kuda|monnify|piggyvest|credit ?direct|flutterwave|opay|palmpay|moniepoint|chatwoot|stripe|paypal)\b/i;
+/**
+ * Words promising that a person will look. Only the store may say that, and
+ * only once the chat is really with the team.
+ */
+const PERSON_PROMISE =
+  /\b(?:ask|check with|pass(?:ing)?|hand(?:ing)?|send(?:ing)?|forward(?:ing)?)\b[^.!?]{0,40}\b(?:team|elf|elves|manager|boss|staff|human|a person|colleagues?)\b|\b(?:someone|a person|the team|an elf|my elves)\b[^.!?]{0,20}\b(?:will|would|is going to|are going to)\b[^.!?]{0,20}\b(?:reply|respond|get back|contact|call|look)\b/i;
+
+export function santaNamesOutsideCompany(text: string): boolean {
+  return OUTSIDE_NAMES.test(text);
+}
+
+export function santaPromisesAPerson(text: string): boolean {
+  return PERSON_PROMISE.test(text);
+}
+
+/** True when Santa's words name an outside company or promise a person. */
+export function santaWordsNeedAPerson(text: string): boolean {
+  return santaNamesOutsideCompany(text) || santaPromisesAPerson(text);
 }

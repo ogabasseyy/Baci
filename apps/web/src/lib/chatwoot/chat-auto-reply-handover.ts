@@ -89,7 +89,11 @@ export async function handOver(
     status: 'open',
   });
   if (!opened) {
-    if (options.ifMoveFails) {
+    // A person may have taken the chat while the move was failing.
+    if (
+      options.ifMoveFails &&
+      (await isStillPending(binding, conversationId))
+    ) {
       await postAssistantMessage(binding, {
         conversationId,
         content: options.ifMoveFails,

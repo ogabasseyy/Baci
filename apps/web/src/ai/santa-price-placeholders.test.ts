@@ -32,4 +32,13 @@ describe('Santa price placeholders', () => {
       )
     ).toEqual(['Phone C']);
   });
+
+  it('fills a product granted twice with its best price, as the cart charges', () => {
+    expect(
+      fillSantaPricePlaceholders('{{PRICE:Phone A}}', [
+        offer('Phone A', 98000),
+        offer('Phone A', 99000),
+      ])
+    ).toBe('₦98,000');
+  });
 });

@@ -34,7 +34,14 @@ export function fillSantaPricePlaceholders(
   text: string,
   offers: readonly ChatSantaOffer[]
 ): string {
-  const byName = new Map(offers.map((offer) => [key(offer.name), offer]));
+  // The best price per product, which is the one the cart charges.
+  const byName = new Map<string, ChatSantaOffer>();
+  for (const offer of offers) {
+    const kept = byName.get(key(offer.name));
+    if (!kept || offer.grantedPrice < kept.grantedPrice) {
+      byName.set(key(offer.name), offer);
+    }
+  }
   return text.replace(PLACEHOLDER, (whole, name: string) => {
     const offer = byName.get(key(name));
     return offer ? money(offer.grantedPrice, offer.currency) : whole;

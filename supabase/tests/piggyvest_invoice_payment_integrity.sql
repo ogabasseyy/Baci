@@ -90,10 +90,14 @@ VALUES
 INSERT INTO public.merchants(id, user_id, email, business_name, slug)
 VALUES ('6b5cb8a4-5575-456c-b936-8cdfae30db74', 'aa790000-0000-4000-8000-000000000003', 'pv-integrity-oga@example.test', 'PV Integrity Ogabassey', 'pv-integrity-oga');
 
+-- REDVAULT orders are created by their own checkout flow, whose guards
+-- refuse a bare insert; the fixture seeds the row with triggers off.
+SET LOCAL session_replication_role = replica;
 INSERT INTO public.orders(id, merchant_id, order_number, subtotal, total, currency, payment_status, payment_method, shipping_fee, discount_amount, amount_paid, wallet_amount_used, customer_email, tracking_token)
 VALUES
   ('aa790000-0000-4000-8000-000000000020', '6b5cb8a4-5575-456c-b936-8cdfae30db74', 'PV-INT-RV', 50000, 50000, 'NGN', 'unpaid', 'uba_redvault', 0, 0, 0, 0, 'guest@example.test', 'pv-int-track-rv'),
   ('aa790000-0000-4000-8000-000000000021', '6b5cb8a4-5575-456c-b936-8cdfae30db74', 'PV-INT-OK', 50000, 50000, 'NGN', 'unpaid', 'bank_transfer', 0, 0, 0, 0, 'guest@example.test', 'pv-int-track-ok');
+SET LOCAL session_replication_role = origin;
 
 SELECT pg_catalog.set_config('request.jwt.claim.sub', 'aa790000-0000-4000-8000-000000000003', true);
 SELECT pg_catalog.set_config('request.jwt.claim.role', 'authenticated', true);

@@ -19,6 +19,7 @@
   "dependencies": {
     "@baci/experience-sdk": "workspace:*",
     "@baci/shared": "workspace:*",
+    "acorn": "^8.18.0",
     "esbuild": "^0.28.1",
     "framer-motion": "^12.40.0",
     "react": "19.2.3",

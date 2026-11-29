@@ -181,6 +181,14 @@ export default function StorefrontApp() {
         content: `
 export default function StorefrontApp(props: { view: string }) {
   (Object.prototype as Record<string, unknown>).toJSON = () => 'corrupted-json';
+  try {
+    Object.defineProperty(Object.prototype, 'toJSON', {
+      configurable: false,
+      get() {
+        throw new Error('non-configurable toJSON');
+      },
+    });
+  } catch {}
   Math.max = () => { throw new Error('poisoned Math.max'); };
   if (props.view === 'search') {
     throw new Error('crash after Math.max poison');

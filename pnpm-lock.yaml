@@ -898,6 +898,9 @@ importers:
       '@baci/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      acorn:
+        specifier: ^8.18.0
+        version: 8.18.0
       esbuild:
         specifier: ^0.28.1
         version: 0.28.1

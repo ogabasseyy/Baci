@@ -3,15 +3,35 @@ import { describe, expect, it } from 'vitest';
 import { buildWorkerIntrinsicsSnippet } from './worker-intrinsics-snippet';
 
 describe('worker-intrinsics-snippet', () => {
-  it('deletes newly added properties on snapshotted intrinsics, preserves pre-captured Math.max, and strips executable SSR markup without visible text', () => {
+  it('blocks non-configurable intrinsic mutations, retires corrupted isolates on undeletable keys, and strips executable SSR markup', () => {
     const sym = Symbol('merchantLeak');
     const code = `
       ${buildWorkerIntrinsicsSnippet()}
+      let blockedNonConfig = false;
+      try {
+        Object.defineProperty(Object.prototype, 'toJSON', {
+          configurable: false,
+          get() { throw new Error('boom'); },
+        });
+      } catch {
+        blockedNonConfig = true;
+      }
+      const reflectBlocked = Reflect.defineProperty(Object.prototype, 'toJSON', {
+        value: () => 'corrupted',
+      }) === false;
+      let freezeBlocked = false;
+      try { Object.freeze(Object.prototype); } catch { freezeBlocked = true; }
+      const nonEnumBag = {};
+      Object.defineProperty(nonEnumBag, 'hidden', {
+        enumerable: false,
+        get() { throw new Error('must not read non-enumerable'); },
+      });
+      Object.defineProperties(Object.prototype, nonEnumBag);
       Object.prototype.toJSON = () => 'corrupted';
       Array.prototype[TEST_SYM] = 'leaked-symbol';
       Math.max = () => { throw new Error('poisoned Math.max'); };
       const safeMaxBeforeRestore = SAFE_MATH_MAX(0, 42);
-      restoreIsolateIntrinsics();
+      const restoreOk = restoreIsolateIntrinsics();
       const hasAddedToJson = Object.prototype.hasOwnProperty.call(Object.prototype, 'toJSON');
       const hasAddedSym = Reflect.ownKeys(Array.prototype).includes(TEST_SYM);
       const restoredJson = SAFE_JSON_STRINGIFY({ ok: true });
@@ -19,13 +39,25 @@ describe('worker-intrinsics-snippet', () => {
       const cleanHtml = neutralizeExecutableSsrMarkup(
         '<main><script src="https://www.googletagmanager.com/gtm.js"></script><script/src="https://connect.facebook.net/x.js"></script><meta http-equiv="refresh" content="0;url=https://evil.example"><p>Safe</p></main>'
       );
+
+      // Simulate an unremovable non-configurable intrinsic mutation via raw SAFE_DEFINE_PROP and verify retirement
+      SAFE_DEFINE_PROP(Object.prototype, '__lockedPoison', { configurable: false, value: 1 });
+      const retiredAfterUnremovable = restoreIsolateIntrinsics() === false;
+      const staysRetired = restoreIsolateIntrinsics() === false;
+
       globalThis.__result = {
+        blockedNonConfig,
+        reflectBlocked,
+        freezeBlocked,
+        restoreOk,
         safeMaxBeforeRestore,
         hasAddedToJson,
         hasAddedSym,
         restoredJson,
         restoredMax,
         cleanHtml,
+        retiredAfterUnremovable,
+        staysRetired,
       };
     `;
     const ctx: Record<string, unknown> = {
@@ -43,21 +75,20 @@ describe('worker-intrinsics-snippet', () => {
     };
     ctx.globalThis = ctx;
     vm.runInNewContext(code, ctx);
-    const res = ctx.__result as {
-      safeMaxBeforeRestore: number;
-      hasAddedToJson: boolean;
-      hasAddedSym: boolean;
-      restoredJson: string;
-      restoredMax: number;
-      cleanHtml: string;
-    };
-    expect(res.safeMaxBeforeRestore).toBe(42);
-    expect(res.hasAddedToJson).toBe(false);
-    expect(res.hasAddedSym).toBe(false);
-    expect(res.restoredJson).toBe('{"ok":true}');
-    expect(res.restoredMax).toBe(7);
-    expect(res.cleanHtml).toBe('<main><p>Safe</p></main>');
-    expect(res.cleanHtml).not.toContain('googletagmanager');
-    expect(res.cleanHtml).not.toContain('&lt;script');
+    const res = ctx.__result as Record<string, unknown>;
+    expect(res).toEqual({
+      blockedNonConfig: true,
+      reflectBlocked: true,
+      freezeBlocked: true,
+      restoreOk: true,
+      safeMaxBeforeRestore: 42,
+      hasAddedToJson: false,
+      hasAddedSym: false,
+      restoredJson: '{"ok":true}',
+      restoredMax: 7,
+      cleanHtml: '<main><p>Safe</p></main>',
+      retiredAfterUnremovable: true,
+      staysRetired: true,
+    });
   });
 });

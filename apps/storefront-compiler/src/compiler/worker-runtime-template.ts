@@ -112,7 +112,8 @@ function buildSafeErrorResponse(method, origin, pathname, startedAt, renderStart
   const rMs = SAFE_MATH_MAX(0, now - renderStart);
   const tMs = SAFE_MATH_MAX(0, now - startedAt);
   const fallbackTitle = 'Storefront Render Error';
-  const fallbackLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: fallbackTitle, url: CANONICAL_HOST_ORIGIN + pathname };
+  const safeUrlLiteral = escapeJsonForScript(SAFE_STRING(CANONICAL_HOST_ORIGIN + pathname));
+  const fallbackLdJson = \`{"@context":"https://schema.org","@type":"WebSite","name":"\${fallbackTitle}","url":\${safeUrlLiteral}}\`;
   const fallbackHtml = \`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -122,7 +123,7 @@ function buildSafeErrorResponse(method, origin, pathname, startedAt, renderStart
   <meta name="robots" content="noindex, nofollow" />
   <link rel="stylesheet" href="${cssAssetPath}" />
   <style>:root{--store-primary:\${escapeHtmlAttr(THEME_TOKENS.primary)};--store-secondary:\${escapeHtmlAttr(THEME_TOKENS.secondary)};--store-accent:\${escapeHtmlAttr(THEME_TOKENS.accent)};--theme-primary:\${escapeHtmlAttr(THEME_TOKENS.primary)};--theme-secondary:\${escapeHtmlAttr(THEME_TOKENS.secondary)};--theme-accent:\${escapeHtmlAttr(THEME_TOKENS.accent)};}</style>
-  <script type="application/ld+json">\${escapeJsonForScript(fallbackLd)}</script>
+  <script type="application/ld+json">\${fallbackLdJson}</script>
 </head>
 <body>
   <div id="root"><main class="storefront-shell min-h-screen p-8 max-w-3xl mx-auto"><h1>\${fallbackTitle}</h1><p>Something went wrong while rendering this page.</p></main></div>
@@ -147,7 +148,9 @@ export default {
     let reqOrigin = '';
     let reqPathname = '/';
     try {
-      restoreIsolateIntrinsics();
+      if (!restoreIsolateIntrinsics()) {
+        return buildSafeErrorResponse(request.method === 'HEAD' ? 'HEAD' : 'GET', '', '/', startedAt, renderStart);
+      }
       reqMethod = request.method;
       const url = new SAFE_URL(request.url);
       reqOrigin = url.origin;
@@ -185,6 +188,7 @@ export default {
       if (status === 502) {
         appHtml = \`<main class="storefront-shell min-h-screen p-8 max-w-3xl mx-auto"><h1>\${escapeHtmlAttr(title)}</h1><p>Please try again in a moment.</p></main>\`;
       } else {
+        let intrinsicsHealthy = true;
         try {
           const StorefrontApp = await loadStorefrontApp();
           const ssrAssets = collectCatalogAssetUrls(ASSETS_MAP, products, productDetail);
@@ -197,7 +201,10 @@ export default {
           restoreIsolateIntrinsics();
           return buildSafeErrorResponse(reqMethod, reqOrigin, reqPathname, startedAt, renderStart);
         } finally {
-          restoreIsolateIntrinsics();
+          intrinsicsHealthy = restoreIsolateIntrinsics();
+        }
+        if (!intrinsicsHealthy) {
+          return buildSafeErrorResponse(reqMethod, reqOrigin, reqPathname, startedAt, renderStart);
         }
       }
       const renderMs = SAFE_PERF_NOW() - renderStart;

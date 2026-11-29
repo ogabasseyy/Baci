@@ -73,5 +73,26 @@ describe('dynamic-import-guard', () => {
         new Set(['react'])
       )
     ).toThrow(StorefrontCompilerError);
+
+    expect(() =>
+      assertNoUnresolvedDynamicImports(
+        'export const objDiv = (spec) => ({}) / import(spec) / 2;',
+        new Set(['react'])
+      )
+    ).toThrow(/Unresolved non-literal dynamic import\(\)/);
+
+    expect(() =>
+      assertNoUnresolvedDynamicImports(
+        'const x = {} / import(spec) / 2; export default x;',
+        new Set(['react'])
+      )
+    ).toThrow(/Unresolved non-literal dynamic import\(\)/);
+
+    expect(() =>
+      assertNoUnresolvedDynamicImports(
+        'const fnDiv = function() {} / import(spec) / 2; export default fnDiv;',
+        new Set(['react'])
+      )
+    ).toThrow(/Unresolved non-literal dynamic import\(\)/);
   });
 });

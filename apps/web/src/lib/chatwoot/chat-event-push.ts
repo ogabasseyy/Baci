@@ -10,6 +10,7 @@ import {
   chatEventPushArgs,
   createChatEventPushStore,
 } from './chat-event-push-store';
+import { handoverPushBody } from './chat-handover-push-body';
 
 export type ChatEventPushInput = {
   merchantId: string;
@@ -35,8 +36,6 @@ export type ChatEventPushResult =
   /** `nothingSent`: the push provably never reached the delivery provider. */
   | { status: 'failed'; nothingSent: boolean };
 
-const HANDOVER_PUSH_BODY =
-  'The assistant handed this chat to your team. Open it to reply.';
 const FOLLOW_UP_PUSH_BODY =
   'This chat is due for a follow-up. Open it to reply.';
 
@@ -47,7 +46,7 @@ function pushContent(input: ChatEventPushInput) {
       title: input.customerName
         ? `${input.customerName} needs a person`
         : 'A customer needs a person',
-      body: HANDOVER_PUSH_BODY,
+      body: handoverPushBody(input.preview),
       data: {
         type: 'customer_message',
         conversation_id: input.conversationId,

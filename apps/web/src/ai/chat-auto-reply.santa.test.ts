@@ -162,4 +162,41 @@ describe('generateChatAutoReply in Santa mode', () => {
     });
     expect(result.ok && result.santaOffers).toBeUndefined();
   });
+
+  it('tells the assistant that a shared wish is a wish and service is not', async () => {
+    setSanta(true, '2026-12-10T12:00:00Z');
+    await generateChatAutoReply(input);
+    const system: string = mocks.generate.mock.calls[0][0].system;
+    expect(system).toContain('sharing a wish, hope or dream with Santa');
+    expect(system).toContain('Ordinary customer service is NEVER a wish');
+  });
+
+  it('a sharing wish returns Santa words with no price and no card', async () => {
+    setSanta(true, '2026-12-10T12:00:00Z');
+    mocks.wish.mockResolvedValue({
+      reply: 'Ho ho ho, sending love!',
+      offers: [],
+    });
+    const result = await generateChatAutoReply(input);
+    expect(result).toMatchObject({ ok: true, santaOffers: [] });
+    expect(result.ok && result.reply.reply).toBe('Ho ho ho, sending love!');
+    expect(result.ok && result.cards).toBeUndefined();
+  });
+
+  it('passes a request for the team on to the chat handler', async () => {
+    setSanta(true, '2026-12-10T12:00:00Z');
+    const teamRequest = {
+      productName: 'Demo Phone X',
+      offeredPrice: 70000,
+      catalogPrice: 100000,
+      currency: 'NGN',
+    };
+    mocks.wish.mockResolvedValue({
+      reply: 'I will ask the elves.',
+      offers: [],
+      teamRequest,
+    });
+    const result = await generateChatAutoReply(input);
+    expect(result).toMatchObject({ ok: true, santaTeamRequest: teamRequest });
+  });
 });

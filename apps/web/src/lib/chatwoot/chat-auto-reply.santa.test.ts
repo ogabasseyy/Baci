@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   post: vi.fn(),
+  status: vi.fn(),
+  alert: vi.fn(),
+}));
+vi.mock('./chat-handover-alert', () => ({
+  alertMerchantOfHandover: mocks.alert,
 }));
 vi.mock('@/ai/chat-auto-reply', () => ({
   generateChatAutoReply: mocks.generate,
@@ -13,7 +18,7 @@ vi.mock('./chat-auto-reply-history', () => ({
 }));
 vi.mock('./chat-auto-reply-client', () => ({
   postAssistantMessage: mocks.post,
-  setConversationStatus: vi.fn().mockResolvedValue(true),
+  setConversationStatus: mocks.status,
   setConversationLabels: vi.fn().mockResolvedValue(true),
   getConversationSnapshot: vi
     .fn()
@@ -54,6 +59,8 @@ const reply = { reply: 'Deal!', confidence: 0.9, needsHuman: false };
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.post.mockResolvedValue(true);
+  mocks.status.mockResolvedValue(true);
+  mocks.alert.mockResolvedValue('notified');
 });
 
 describe('runChatAutoReply with Santa offers', () => {
@@ -74,5 +81,52 @@ describe('runChatAutoReply with Santa offers', () => {
       conversationId: 7,
       content: 'Deal!',
     });
+  });
+
+  it('hands a wish Santa asked about to the team, with the offer in a private note', async () => {
+    mocks.generate.mockResolvedValue({
+      ok: true,
+      reply: { ...reply, reply: 'I will ask the elves at the workshop.' },
+      santaOffers: [],
+      santaTeamRequest: {
+        productName: 'Demo Phone X',
+        offeredPrice: 70000,
+        catalogPrice: 100000,
+        currency: 'NGN',
+      },
+    });
+
+    expect(await runChatAutoReply(binding, event)).toBe('handed_over');
+
+    // The shopper hears Santa once; no second generic handover message.
+    const publicPosts = mocks.post.mock.calls.filter(
+      ([, msg]) => !msg.isPrivate
+    );
+    expect(publicPosts).toEqual([
+      [
+        binding,
+        { conversationId: 7, content: 'I will ask the elves at the workshop.' },
+      ],
+    ]);
+    const note = mocks.post.mock.calls.find(([, msg]) => msg.isPrivate)?.[1];
+    expect(note.content).toContain('Santa wish');
+    expect(note.content).toContain('Demo Phone X');
+    expect(note.content).toContain('₦70,000');
+    expect(note.content).toContain('₦100,000');
+    expect(mocks.status).toHaveBeenCalledWith(binding, {
+      conversationId: 7,
+      status: 'open',
+    });
+    // The admin app hides private notes, so the push itself carries the wish.
+    expect(mocks.alert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 7,
+        merchantId: binding.merchantId,
+      }),
+      {
+        pushBody:
+          'Santa wish: Demo Phone X at ₦70,000 (usual ₦100,000). Open the chat to grant or decline it.',
+      }
+    );
   });
 });

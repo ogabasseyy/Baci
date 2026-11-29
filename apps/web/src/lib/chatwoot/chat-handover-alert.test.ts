@@ -38,6 +38,16 @@ describe('alertMerchantOfHandover', () => {
     });
   });
 
+  it('pushes a summary the assistant gave, but records only the event', async () => {
+    await alertMerchantOfHandover(input, { pushBody: 'Santa wish: X' });
+    expect(mocks.record).toHaveBeenCalledWith(input);
+    expect(mocks.push).toHaveBeenCalledWith({
+      ...input,
+      preview: 'Santa wish: X',
+      kind: 'handover',
+    });
+  });
+
   it.each([
     ['the merchant turned alerts off', { outcome: 'muted', duplicate: false }],
     [

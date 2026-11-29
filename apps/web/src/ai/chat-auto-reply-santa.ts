@@ -1,7 +1,9 @@
 import 'server-only';
 
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
+import { SANTA_CHAT_RULES } from '@/ai/chat-santa-chat-rules';
 import { verifySantaAnswer } from '@/ai/chat-santa-offers';
+import type { SantaTeamRequest } from '@/ai/chat-santa-team-request';
 import { generateTextWithChain } from '@/ai/generate-text-with-chain';
 import { sanitizePromptInput } from '@/ai/provider';
 import {
@@ -27,7 +29,11 @@ export async function answerSantaWish(input: {
   question: string;
   history: readonly ChatAutoReplyTurn[];
   deadlineMs?: number;
-}): Promise<{ reply: string; offers: ChatSantaOffer[] }> {
+}): Promise<{
+  reply: string;
+  offers: ChatSantaOffer[];
+  teamRequest?: SantaTeamRequest;
+}> {
   const clean = (text: string) =>
     sanitizePromptInput(text, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH).value;
   const deadline = input.deadlineMs ?? Date.now() + WISH_TIMEOUT_MS;
@@ -35,7 +41,7 @@ export async function answerSantaWish(input: {
     SANTA_CATALOG_TIMEOUT_MS,
     Math.max(1_000, deadline - Date.now())
   );
-  const system = await generateSantaPrompt(input.tenant, catalogBudget);
+  const system = `${await generateSantaPrompt(input.tenant, catalogBudget)}\n\n${SANTA_CHAT_RULES}`;
   const remaining = deadline - Date.now();
   if (remaining < 1_000) {
     throw new Error('Santa wish deadline exceeded');
@@ -63,5 +69,9 @@ export async function answerSantaWish(input: {
     timeoutMs: Math.max(1_000, deadline - Date.now()),
   });
   const reply = verified.reply.slice(0, CHAT_AUTO_REPLY_MAX_LENGTH);
-  return { reply, offers: verified.offers };
+  return {
+    reply,
+    offers: verified.offers,
+    ...(verified.teamRequest ? { teamRequest: verified.teamRequest } : {}),
+  };
 }

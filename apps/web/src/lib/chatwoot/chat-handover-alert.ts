@@ -19,7 +19,9 @@ export type ChatHandoverAlertOutcome = ChatEventIntakeOutcome | 'failed';
  * must not undo or block that.
  */
 export async function alertMerchantOfHandover(
-  event: ChatHandoverEvent
+  event: ChatHandoverEvent,
+  /** Merchant-facing words for the push, e.g. a Santa wish and its price. */
+  options: { pushBody?: string } = {}
 ): Promise<ChatHandoverAlertOutcome> {
   try {
     const recorded = await recordChatHandover(event);
@@ -38,7 +40,7 @@ export async function alertMerchantOfHandover(
       // recorded alert, but it is logged (no customer text) like a message push.
       const push = await sendChatEventPush({
         ...event,
-        preview: '',
+        preview: options.pushBody ?? '',
         kind: 'handover',
       }).catch(() => ({ status: 'failed' as const }));
       if (

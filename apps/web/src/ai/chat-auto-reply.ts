@@ -17,6 +17,7 @@ import {
 } from '@/ai/chat-auto-reply-shopping';
 import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import { searchChatCatalogWithFallback } from '@/ai/chat-catalog-query';
+import type { SantaTeamRequest } from '@/ai/chat-santa-team-request';
 import { santaWishOutcome } from '@/ai/chat-santa-wish-outcome';
 import {
   findNamedEkaetteProduct,
@@ -98,6 +99,7 @@ export type ChatAutoReplyResult =
       ok: true;
       reply: ChatAutoReply;
       santaOffers?: ChatSantaOffer[];
+      santaTeamRequest?: SantaTeamRequest;
       cards?: ChatAutoReplyProduct[];
       suggestions?: ChatSuggestion[];
       checkoutName?: ReturnType<typeof checkoutNameSchema.parse>;

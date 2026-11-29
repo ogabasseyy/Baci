@@ -58,7 +58,7 @@ describe('answerSantaWish', () => {
       reply: 'Deal!',
       offers: [offer],
     });
-    expect(mocks.text.mock.calls[0][0].system).toBe('SANTA SYSTEM');
+    expect(mocks.text.mock.calls[0][0].system).toMatch(/^SANTA SYSTEM\n\n/);
     expect(mocks.verify.mock.calls[0][0].timeoutMs).toBeGreaterThanOrEqual(
       1000
     );
@@ -73,6 +73,37 @@ describe('answerSantaWish', () => {
     expect(await answerSantaWish(input)).toEqual({
       reply: 'I cannot approve that',
       offers: [],
+    });
+  });
+
+  it('gives Santa the chat rules for sharing wishes, the naughty list and secrets', async () => {
+    await answerSantaWish(input);
+    const system: string = mocks.text.mock.calls[0][0].system;
+    expect(system).toContain('Sharing wishes');
+    expect(system).toContain('never write an ACTION line');
+    expect(system).toContain('naughty list');
+    expect(system).toContain('Never tell the customer the lowest price');
+    expect(system).toContain('ACTION:ASK_TEAM|PRODUCT:');
+    expect(system).toContain('Do not promise payment plans');
+  });
+
+  it('passes on a checked request for the team', async () => {
+    const teamRequest = {
+      productName: 'Demo Phone X',
+      offeredPrice: 70000,
+      catalogPrice: 100000,
+      currency: 'NGN',
+    };
+    mocks.verify.mockResolvedValue({
+      reply: 'Asking the elves',
+      offers: [],
+      dropped: false,
+      teamRequest,
+    });
+    expect(await answerSantaWish(input)).toEqual({
+      reply: 'Asking the elves',
+      offers: [],
+      teamRequest,
     });
   });
 

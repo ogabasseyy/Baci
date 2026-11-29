@@ -74,13 +74,16 @@ export async function POST(request: NextRequest) {
         }
 
         if (hasPendingCleanup) {
+          // Return a non-2xx status (409) so web and mobile callers do not
+          // treat response.ok as completed account deletion while background
+          // custom-domain cleanup is still finishing.
           return NextResponse.json(
             {
               code: 'CUSTOM_DOMAIN_CLEANUP_IN_PROGRESS',
               error:
                 'We started removing your connected custom domains. Please retry deleting your account in a moment once cleanup completes.',
             },
-            { status: 202 }
+            { status: 409 }
           );
         }
       }

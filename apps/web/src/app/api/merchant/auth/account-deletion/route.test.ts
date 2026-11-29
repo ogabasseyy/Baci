@@ -160,7 +160,7 @@ describe('POST /api/merchant/auth/account-deletion', () => {
     );
     expect(mockSupabase.rpc).toHaveBeenCalledWith('delete_current_user');
 
-    // Async 202 cleanup -> returns 202 without calling delete_current_user
+    // Async 202 cleanup -> returns non-2xx 409 without calling delete_current_user
     mockSupabase.rpc.mockClear();
     mockHandleSaasDomainDeletion.mockResolvedValueOnce(
       NextResponse.json({ success: true, released: false }, { status: 202 })
@@ -171,7 +171,7 @@ describe('POST /api/merchant/auth/account-deletion', () => {
       })
     );
     const asyncBody = await asyncRes.json();
-    expect(asyncRes.status).toBe(202);
+    expect(asyncRes.status).toBe(409);
     expect(asyncBody.code).toBe('CUSTOM_DOMAIN_CLEANUP_IN_PROGRESS');
     expect(mockSupabase.rpc).not.toHaveBeenCalled();
   });

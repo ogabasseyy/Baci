@@ -194,6 +194,37 @@ describe('domain-saas-orchestrator', () => {
     expect(sweep2.binding.cloudflare_hostname_id).toBe('cf_created_1');
   });
 
+  it('allows a fresh Cloudflare create rejected with HTTP 429 to retry on the next sweep', async () => {
+    const initial = makeBinding({
+      lifecycle_state: 'provisioning',
+      cloudflare_create_state: 'none',
+      vercel_create_state: 'confirmed',
+    });
+    const writer = makeWriter(initial);
+
+    const rateLimitedFetch = vi.fn(
+      async (_input: string | URL | Request, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          return new Response('', { status: 429 });
+        }
+        return new Response(JSON.stringify({ success: true, result: [] }), {
+          status: 200,
+        });
+      }
+    );
+
+    const sweep1 = await reconcileProvisioningBinding(initial, {
+      cfConfig: {
+        apiToken: 'tok',
+        zoneId: 'zone_1',
+        fetchImpl: rateLimitedFetch,
+      },
+      writer,
+    });
+    expect(sweep1.settled).toBe(false);
+    expect(sweep1.binding.cloudflare_create_state).toBe('none');
+  });
+
   it('keeps hostname reserved when unresolved Cloudflare create has not appeared yet, then deletes on late appearance after 120s', async () => {
     // Vercel already settled as deleted; Cloudflare create timed out (indeterminate)
     const initial = makeBinding({

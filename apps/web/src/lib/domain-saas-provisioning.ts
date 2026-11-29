@@ -156,19 +156,19 @@ export async function reconcileProvisioningBinding(
         });
       }
     } catch (error) {
-      // Reserve `indeterminate` for genuinely ambiguous POST outcomes.
-      // When a read-only GET lookup failed before any POST was issued, or when
-      // a definitive 4xx HTTP error proves no hostname was created during a
-      // fresh attempt, record `failed` (resetting to `none`) so a later retry
-      // can still issue create.
+      // Reserve `indeterminate` for genuinely ambiguous POST outcomes (timeouts,
+      // transport errors, 408, or 5xx). When a read-only GET lookup failed before
+      // any POST was issued, or when a definitive 4xx HTTP error (including 429
+      // rate limiting) proves Cloudflare rejected the request without creating a
+      // hostname, record `failed` (resetting to `none` with backoff) so a later
+      // retry can still issue create.
       const isDefinitiveClientError =
         !isResumingUnresolved &&
         error instanceof CloudflareSaasError &&
         typeof error.httpStatus === 'number' &&
         error.httpStatus >= 400 &&
         error.httpStatus < 500 &&
-        error.httpStatus !== 408 &&
-        error.httpStatus !== 429;
+        error.httpStatus !== 408;
       const canSafelyRetryCreate = !createAttempted || isDefinitiveClientError;
 
       binding = await writer.recordProviderResult({

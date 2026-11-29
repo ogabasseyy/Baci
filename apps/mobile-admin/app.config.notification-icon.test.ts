@@ -28,10 +28,48 @@ async function notificationsPluginOptions(): Promise<NotificationsPluginOptions>
   if (!Array.isArray(plugin)) {
     throw new Error('expo-notifications plugin is not configured');
   }
-  return plugin[1] as NotificationsPluginOptions;
+  const options: unknown = plugin[1];
+  if (!isNotificationsPluginOptions(options)) {
+    throw new Error('expo-notifications plugin options are malformed');
+  }
+  return options;
 }
 
-/** Reads the PNG header and the first row of pixels, without an image library. */
+function isNotificationsPluginOptions(
+  value: unknown
+): value is NotificationsPluginOptions {
+  if (typeof value !== 'object' || value === null) return false;
+  return (
+    'icon' in value &&
+    typeof value.icon === 'string' &&
+    'color' in value &&
+    typeof value.color === 'string' &&
+    'defaultChannel' in value &&
+    typeof value.defaultChannel === 'string'
+  );
+}
+
+const BYTES_PER_PIXEL = 4;
+
+/**
+ * Undoes the PNG row filter for the first row of an RGBA image. With no row
+ * above it, "Up" adds nothing and "Paeth" predicts the pixel to the left.
+ */
+function decodeFirstRow(filter: number, row: Buffer): Buffer {
+  const decoded = Buffer.from(row);
+  if (filter === 0 || filter === 2) return decoded;
+  if (filter !== 1 && filter !== 3 && filter !== 4) {
+    throw new Error(`unknown PNG row filter ${filter}`);
+  }
+  for (let index = BYTES_PER_PIXEL; index < decoded.length; index += 1) {
+    const left = decoded[index - BYTES_PER_PIXEL] ?? 0;
+    const predicted = filter === 3 ? Math.floor(left / 2) : left;
+    decoded[index] = ((decoded[index] ?? 0) + predicted) % 256;
+  }
+  return decoded;
+}
+
+/** Reads the PNG header and the top row's transparency, without an image library. */
 function readPng(file: string) {
   const bytes = readFileSync(file);
   const width = bytes.readUInt32BE(16);
@@ -48,9 +86,16 @@ function readPng(file: string) {
     offset += 12 + length;
   }
   const pixels = inflateSync(Buffer.concat(data));
-  // Row 0: one filter byte, then four bytes for every pixel.
-  const firstRow = pixels.subarray(1, 1 + width * 4);
-  return { width, height, colorType, firstRow };
+  // Row 0: one filter byte, then four bytes (red, green, blue, alpha) a pixel.
+  const firstRow = decodeFirstRow(
+    pixels.readUInt8(0),
+    pixels.subarray(1, 1 + width * BYTES_PER_PIXEL)
+  );
+  const topRowAlpha = Array.from(
+    { length: width },
+    (_, pixel) => firstRow[pixel * BYTES_PER_PIXEL + 3]
+  );
+  return { width, height, colorType, topRowAlpha };
 }
 
 afterEach(() => {
@@ -76,8 +121,14 @@ describe('mobile-admin Android notification icon', () => {
     expect(png.height).toBe(96);
     // Colour type 6 is RGB with transparency.
     expect(png.colorType).toBe(6);
-    // The top edge is padding: every byte is zero only when it is fully
-    // transparent. The app icon fails here, its top row is solid yellow.
-    expect(png.firstRow.every((value) => value === 0)).toBe(true);
+    // The top edge is padding, so every pixel there is fully transparent.
+    expect(png.topRowAlpha.every((alpha) => alpha === 0)).toBe(true);
+  });
+
+  it('would reject the full-colour app icon, whose top edge is solid', () => {
+    const appIcon = readPng(join(__dirname, './assets/images/icon.png'));
+
+    expect(appIcon.colorType).toBe(6);
+    expect(appIcon.topRowAlpha.every((alpha) => alpha === 255)).toBe(true);
   });
 });

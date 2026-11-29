@@ -89,5 +89,22 @@ describe('closed-graph-plugin', () => {
         ])
       )
     ).rejects.toThrow(/Prohibited cookie access/);
+
+    await expect(
+      bundleVirtual(
+        new Map([
+          [
+            'src/App.tsx',
+            `import { readCookie } from './runtime.d.ts'; export default () => readCookie();`,
+          ],
+          [
+            'src/runtime.d.ts',
+            `export const readCookie = () => document.cookie;`,
+          ],
+        ])
+      )
+    ).rejects.toThrow(
+      /declaration file "src\/runtime\.d\.ts" cannot be imported at runtime/i
+    );
   });
 });

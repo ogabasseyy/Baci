@@ -223,6 +223,12 @@ export function createClosedStorefrontGraphPlugin(options: {
         if (args.path.endsWith('.css')) {
           return { contents: '', loader: 'js' };
         }
+        if (/\.d\.[cm]?ts$/i.test(args.path)) {
+          throw new StorefrontCompilerError(
+            'GRAPH_ESCAPE_BLOCKED',
+            `TypeScript declaration file "${args.path}" cannot be imported at runtime`
+          );
+        }
         const ext = path.posix.extname(args.path).slice(1);
         if (!['tsx', 'ts', 'jsx', 'js'].includes(ext)) {
           throw new StorefrontCompilerError(
@@ -230,10 +236,7 @@ export function createClosedStorefrontGraphPlugin(options: {
             `Unsupported source extension: "${ext}"`
           );
         }
-        if (
-          !args.path.startsWith('__baci_') &&
-          !/\.d\.[cm]?ts$/i.test(args.path)
-        ) {
+        if (!args.path.startsWith('__baci_')) {
           assertNoMerchantCookieAccess(
             args.path,
             contents,

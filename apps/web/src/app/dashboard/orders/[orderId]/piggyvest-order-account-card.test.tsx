@@ -45,6 +45,7 @@ describe('PiggyvestOrderAccountCard', () => {
 
   it('moves from preparing to the account number once polling finds it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-11-28T10:00:00Z'));
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const fetchMock = vi
       .fn()

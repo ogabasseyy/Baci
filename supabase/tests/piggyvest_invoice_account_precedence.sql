@@ -71,9 +71,10 @@ SELECT pg_temp.assert_true((SELECT s.account_number = '2000000004' FROM private.
 -- A replay of the same inflow keeps the (already expired) account untouched.
 SELECT pg_temp.assert_true((public.claim_piggyvest_order_account_inflow('2000000003', 5000000, 'pv-prec-ref', 'aa780000-0000-4000-8000-000000000002')->>'outcome') = 'duplicate', 'replay is a duplicate');
 
--- Non-PiggyVest ordering is unchanged: a null provider still loses to Paystack.
+-- Non-PiggyVest ordering is unchanged: another provider (provider is NOT
+-- NULL, default korapay) still loses to Paystack.
 INSERT INTO public.order_payment_accounts(order_id, account_number, bank_name, account_name, provider, expires_at, created_at)
-VALUES ('aa780000-0000-4000-8000-000000000012', '2000000006', 'Other', 'Other/ORD', NULL, NULL, now() - interval '1 minute'),
+VALUES ('aa780000-0000-4000-8000-000000000012', '2000000006', 'Other', 'Other/ORD', 'korapay', NULL, now() - interval '1 minute'),
        ('aa780000-0000-4000-8000-000000000012', '2000000007', 'Paystack-Titan', 'Shop Ltd/ORD', 'paystack', NULL, now() - interval '3 hours');
 SELECT pg_temp.assert_true((SELECT s.account_number = '2000000007' FROM private.manual_document_payment_account_snapshot('aa780000-0000-4000-8000-000000000012') AS s), 'Paystack still outranks other providers');
 

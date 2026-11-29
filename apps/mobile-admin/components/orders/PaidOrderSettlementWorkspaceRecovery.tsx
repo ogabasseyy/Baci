@@ -57,7 +57,7 @@ export function PaidOrderSettlementWorkspaceRecovery({
       )}
       {unreadableMessage && (
         <Text style={{ color: colors.text }}>
-          A saved settlement request could not be read. Reload the order status
+          A saved settlement request needs recovery. Reload the order status
           before starting another settlement action.
         </Text>
       )}

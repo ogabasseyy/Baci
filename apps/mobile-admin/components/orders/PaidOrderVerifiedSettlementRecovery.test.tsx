@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import { DARK_COLORS, type ThemeColors } from '@/constants/theme';
+import { PaidOrderAmendmentError } from '@/lib/paid-order-amendment-api';
 import { PaidOrderVerifiedSettlement } from './PaidOrderVerifiedSettlement';
 
 const mocks = vi.hoisted(() => ({
@@ -106,7 +107,7 @@ it('clears unreadable saved settlement data and requires an order refresh', asyn
   );
 
   expect(
-    await screen.findByText(/saved settlement request could not be read/i)
+    await screen.findByText(/saved settlement request needs recovery/i)
   ).toBeVisible();
   expect(mocks.remove).toHaveBeenCalledOnce();
   const cancel = screen.getByRole('button', {
@@ -167,7 +168,7 @@ it('restores the unreadable settlement lock from storage after remount', async (
     </QueryClientProvider>
   );
   expect(
-    await screen.findByText(/saved settlement request could not be read/i)
+    await screen.findByText(/saved settlement request needs recovery/i)
   ).toBeVisible();
   first.unmount();
   render(
@@ -211,4 +212,64 @@ it('does not show unreadable recovery while stored settlement data is loading', 
   expect(
     screen.queryByRole('button', { name: 'Reload order status' })
   ).not.toBeInTheDocument();
+});
+
+it('does not resubmit an authoritatively rejected action when storage cleanup fails', async () => {
+  vi.clearAllMocks();
+  mocks.get.mockResolvedValue(null);
+  mocks.set.mockResolvedValue(undefined);
+  mocks.remove.mockRejectedValueOnce(new Error('storage unavailable'));
+  mocks.finance.mockRejectedValueOnce(
+    new PaidOrderAmendmentError('Bank evidence is no longer eligible.', 403)
+  );
+  const refreshOrder = vi.fn().mockResolvedValue(true);
+  const queryClient = new QueryClient();
+  render(
+    <QueryClientProvider client={queryClient}>
+      <PaidOrderVerifiedSettlement
+        orderId={id}
+        amendmentId={id}
+        operatorId={id}
+        colors={testColors}
+        refreshOrder={refreshOrder}
+        verification={{
+          canStart: false,
+          canRefund: true,
+          summary: { amendmentId: id },
+          customer: null,
+          isVerifiedFunding: true,
+          verifiedCreditDirectRefund: true,
+          events: [],
+          bankEvidence: [],
+        }}
+      />
+    </QueryClientProvider>
+  );
+
+  const refund = screen.getByRole('button', {
+    name: 'Record verified Credit Direct refund',
+  });
+  await waitFor(() => expect(refund).toBeEnabled());
+  fireEvent.click(refund);
+  await waitFor(() => expect(mocks.set).toHaveBeenCalled());
+  await waitFor(() => expect(mocks.finance).toHaveBeenCalledOnce());
+  expect(
+    await screen.findByText(/saved settlement request needs recovery/i)
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: 'Retry the same settlement request' })
+  ).not.toBeInTheDocument();
+  expect(mocks.set).toHaveBeenCalledWith(
+    `verified-amendment-operation:${id}:${id}:${id}:unreadable`,
+    '1'
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reload order status' }));
+  await waitFor(() => expect(mocks.finance).toHaveBeenCalledOnce());
+  expect(mocks.remove).toHaveBeenCalledWith(
+    `verified-amendment-operation:${id}:${id}:${id}`
+  );
+  expect(mocks.remove).toHaveBeenCalledWith(
+    `verified-amendment-operation:${id}:${id}:${id}:unreadable`
+  );
 });

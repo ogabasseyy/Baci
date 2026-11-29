@@ -128,7 +128,18 @@ export function PaidOrderVerifiedSettlement({
               error.status < 500 &&
               error.status !== 408);
         if (definitiveRejection) {
-          await clear();
+          try {
+            await clear();
+          } catch (clearError) {
+            try {
+              await asyncStorage.setItem(unreadableKey, '1');
+            } catch {
+              // Keep the in-memory lock even if storage cannot persist recovery.
+            }
+            client.setQueryData(key, { unreadable: true as const });
+            setUnreadableMessage(true);
+            throw clearError;
+          }
           throw error;
         }
         setMessage(

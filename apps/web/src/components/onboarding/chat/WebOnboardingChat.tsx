@@ -12,6 +12,7 @@ import { checkPasswordStrength } from '@/lib/utils';
 import { ChatMessageBubble } from './ChatMessageBubble';
 import { CountryPickerDialog } from './CountryPickerDialog';
 import { LogoDropzoneChip } from './LogoDropzoneChip';
+import { MobileStorePreviewDialog } from './MobileStorePreviewDialog';
 import { useWebOnboardingChat } from './use-web-onboarding-chat';
 import {
   getWebQuickRepliesForStep,
@@ -21,6 +22,7 @@ import {
 export default function WebOnboardingChat() {
   const chat = useWebOnboardingChat();
   const [showPassword, setShowPassword] = useState(false);
+  const [isMobilePreviewOpen, setIsMobilePreviewOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const quickReplies = getWebQuickRepliesForStep({
@@ -73,13 +75,27 @@ export default function WebOnboardingChat() {
           aria-label="Store setup chat"
           className="flex h-[calc(100dvh-6.5rem)] flex-col overflow-hidden rounded-2xl border border-border bg-card/90 shadow-lg backdrop-blur-sm"
         >
-          <div className="border-b border-border px-4 py-3">
-            <h1 className="text-base font-semibold text-foreground">
-              Set up your Baci store
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Chat with Baci to create your store in minutes — no long forms.
-            </p>
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <div>
+              <h1 className="text-base font-semibold text-foreground">
+                Set up your Baci store
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Chat with Baci to create your store in minutes — no long forms.
+              </p>
+            </div>
+            {chat.data.businessName ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsMobilePreviewOpen(true)}
+                className="shrink-0 gap-1.5 text-xs lg:hidden"
+              >
+                <Globe className="size-3.5" aria-hidden="true" />
+                Preview store
+              </Button>
+            ) : null}
           </div>
 
           <div
@@ -251,6 +267,15 @@ export default function WebOnboardingChat() {
         open={chat.isCountryModalOpen}
         onOpenChange={chat.setIsCountryModalOpen}
         onSelectCountry={chat.handleSelectCountry}
+      />
+      <MobileStorePreviewDialog
+        open={isMobilePreviewOpen}
+        onOpenChange={setIsMobilePreviewOpen}
+        businessName={chat.data.businessName}
+        businessType={chat.data.businessType}
+        slug={chat.data.slug}
+        logoDataUri={chat.logoDraftUri || undefined}
+        brandColors={chat.data.brandColors}
       />
     </div>
   );

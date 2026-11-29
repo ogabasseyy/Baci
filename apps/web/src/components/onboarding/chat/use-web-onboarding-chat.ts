@@ -26,6 +26,12 @@ import {
   type WebChatStep,
 } from './web-onboarding-chat-helpers';
 import {
+  applyPreselectedCategorySkip,
+  buildEntryWelcomeMessage,
+  hasCompletedMerchant,
+  parseOnboardingEntryContext,
+} from './web-onboarding-entry';
+import {
   type LogoDraft,
   runWebLogoFileUpload,
   runWebLogoGeneration,
@@ -33,35 +39,24 @@ import {
   runWebStoreLaunch,
 } from './web-onboarding-store-actions';
 
-async function hasCompletedMerchant(
-  supabase: ReturnType<typeof createClient>,
-  userId: string
-): Promise<boolean> {
-  if (typeof supabase.from !== 'function') return false;
-  try {
-    const { data: existingMerchant } = await supabase
-      .from('merchants')
-      .select('business_name')
-      .eq('user_id', userId)
-      .maybeSingle();
-    return Boolean(existingMerchant?.business_name);
-  } catch {
-    return false;
-  }
-}
-
 export function useWebOnboardingChat() {
+  const [entry] = useState(() =>
+    parseOnboardingEntryContext(
+      typeof window !== 'undefined' ? window.location.search : ''
+    )
+  );
   const [user, setUser] = useState<User | null>(null);
   const [isHydrating, setIsHydrating] = useState(true);
   const [step, setStep] = useState<WebChatStep>('auth_choice');
-  const [data, setData] = useState<OnboardingChatData>(() =>
-    buildInitialWebStoreData(null)
-  );
-  const [messages, setMessages] = useState<OnboardingChatMessage[]>([
+  const [data, setData] = useState<OnboardingChatData>(() => ({
+    ...buildInitialWebStoreData(null),
+    ...(entry.category ? { businessType: entry.category } : {}),
+  }));
+  const [messages, setMessages] = useState<OnboardingChatMessage[]>(() => [
     {
       id: 'welcome',
       role: 'assistant',
-      text: "Hi! I'm Baci. Let's get your online store live in a couple of minutes. First, how would you like to create your account?",
+      text: buildEntryWelcomeMessage(entry),
     },
   ]);
   const [inputText, setInputText] = useState('');
@@ -94,7 +89,10 @@ export function useWebOnboardingChat() {
   };
 
   const applyStoreWelcomeState = (nextUser: User) => {
-    const nextData = buildInitialWebStoreData(nextUser);
+    const nextData = {
+      ...buildInitialWebStoreData(nextUser),
+      ...(entry.category ? { businessType: entry.category } : {}),
+    };
     const needsName = !nextData.firstName || !nextData.lastName;
     draftOwnerIdRef.current = nextUser.id;
     setAuthDraft({ fullName: '', email: '', password: '' });
@@ -189,7 +187,12 @@ export function useWebOnboardingChat() {
     appendMessages,
   };
 
-  const applyStoreTransition = (result: TransitionResult) => {
+  const applyStoreTransition = (rawResult: TransitionResult) => {
+    const result = applyPreselectedCategorySkip(
+      rawResult,
+      data,
+      entry.categoryLabel
+    );
     if (result.nextData) setData((prev) => ({ ...prev, ...result.nextData }));
     if (result.clearAiArtifacts) {
       setSuggestedNames([]);

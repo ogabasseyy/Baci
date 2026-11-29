@@ -198,6 +198,16 @@ it('preserves validated query and hash suffixes across same-tab presentation and
     '/qa1/collections/phones?brand=Apple#specs'
   );
 
+  // Repeating identical suffixed same-route navigation is a no-op and does not push a duplicate history entry
+  push.mockClear();
+  await expect(
+    runtime.host.navigate('/collections/phones?brand=Apple#specs')
+  ).resolves.toMatchObject({
+    epoch: 2,
+    canonicalPath: '/collections/phones?brand=Apple#specs',
+  });
+  expect(push).not.toHaveBeenCalled();
+
   // Subsequent same-pathname suffix update pushes query change without timing out
   await expect(
     runtime.host.navigate('/collections/phones?brand=Samsung')

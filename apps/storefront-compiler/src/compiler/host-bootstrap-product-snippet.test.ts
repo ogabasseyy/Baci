@@ -3,16 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { buildHostBootstrapProductSnippet } from './host-bootstrap-product-snippet';
 
 describe('host-bootstrap-product-snippet', () => {
-  it('merges live host price and availability onto cached enriched variants without dropping sku, storage, or color', () => {
+  it('merges live host variants, drops deleted variants when live variants[] is empty, and attaches generated asset IDs to URL-only products', () => {
     const ctx: {
       remember?: (cache: unknown, state: unknown) => void;
       normalize?: (
         p: unknown,
-        assets: unknown,
+        assets: Record<string, string>,
         fallbackCat: string,
         cache: unknown
       ) => {
         categoryId?: string;
+        requiresVariant?: boolean;
+        image: { assetId: string; alt: string } | null;
         variants: Record<string, unknown>[];
       };
       [key: string]: unknown;
@@ -21,6 +23,7 @@ describe('host-bootstrap-product-snippet', () => {
       Array,
       Object,
       Map,
+      Set,
       String,
       Boolean,
     };
@@ -35,6 +38,31 @@ describe('host-bootstrap-product-snippet', () => {
       throw new Error('Expected product snippet helpers');
     }
 
+    // URL-only enriched product constructs image: { assetId, alt } and installs URL in assetsTarget
+    const assetsTarget: Record<string, string> = {};
+    const urlOnly = ctx.normalize(
+      {
+        id: 'p_url',
+        slug: 'pixel-9-pro',
+        name: 'Pixel 9 Pro',
+        priceNgn: 1350000,
+        inStock: true,
+        imageUrl: 'https://cdn.usebaci.com/pixel-9-pro.webp',
+        imageAlt: 'Pixel 9 Pro Front',
+        variants: [],
+      },
+      assetsTarget,
+      'smartphones',
+      new Map()
+    );
+    expect(assetsTarget['catalog-product-p_url']).toBe(
+      'https://cdn.usebaci.com/pixel-9-pro.webp'
+    );
+    expect(urlOnly.image).toEqual({
+      assetId: 'catalog-product-p_url',
+      alt: 'Pixel 9 Pro Front',
+    });
+
     const cache = new Map();
     ctx.remember(cache, {
       products: [
@@ -48,6 +76,7 @@ describe('host-bootstrap-product-snippet', () => {
           shortSpecs: 'OLED 120Hz',
           priceNgn: 1800000,
           inStock: true,
+          requiresVariant: true,
           variants: [
             {
               id: 'v1',
@@ -123,63 +152,13 @@ describe('host-bootstrap-product-snippet', () => {
       }),
     ]);
 
-    // Narrow host bootstrap with empty variants[] preserves cached variants and propagates out-of-stock:
-    const mergedEmptyVars = ctx.normalize(
+    // Authoritative empty variants: [] drops cached variants and clears stale requiresVariant:
+    const authoritativeEmpty = ctx.normalize(
       {
         id: 'p1',
         slug: 'iphone-16-pro',
         name: 'iPhone 16 Pro',
         price: 1750000,
-        available: false,
-        variants: [],
-      },
-      {},
-      '',
-      cache
-    );
-    expect(mergedEmptyVars.variants).toHaveLength(2);
-    expect(mergedEmptyVars.variants[0]).toMatchObject({
-      id: 'v1',
-      sku: 'OGA-16-128',
-      storage: '128GB',
-      color: 'Obsidian',
-      available: false,
-      inStock: false,
-    });
-
-    // Aggregate-only available: true with empty variants[] must NOT promote cached unavailable variants to available:
-    ctx.remember(cache, {
-      products: [
-        {
-          id: 'p2',
-          slug: 'galaxy-s25',
-          priceNgn: 1400000,
-          inStock: false,
-          variants: [
-            {
-              id: 'gv1',
-              sku: 'GAL-1',
-              label: '128GB',
-              priceNgn: 1400000,
-              inStock: false,
-            },
-            {
-              id: 'gv2',
-              sku: 'GAL-2',
-              label: '256GB',
-              priceNgn: 1500000,
-              inStock: false,
-            },
-          ],
-        },
-      ],
-    });
-    const aggregateTrue = ctx.normalize(
-      {
-        id: 'p2',
-        slug: 'galaxy-s25',
-        name: 'Galaxy S25',
-        price: 1400000,
         available: true,
         variants: [],
       },
@@ -187,9 +166,28 @@ describe('host-bootstrap-product-snippet', () => {
       '',
       cache
     );
-    expect(aggregateTrue.variants).toEqual([
-      expect.objectContaining({ id: 'gv1', available: false, inStock: false }),
-      expect.objectContaining({ id: 'gv2', available: false, inStock: false }),
-    ]);
+    expect(authoritativeEmpty.variants).toEqual([]);
+    expect(authoritativeEmpty.requiresVariant).toBe(false);
+
+    // Partial update omitting variants (variants: undefined) reuses cached variants and propagates out-of-stock:
+    const omittedVars = ctx.normalize(
+      {
+        id: 'p1',
+        slug: 'iphone-16-pro',
+        name: 'iPhone 16 Pro',
+        price: 1750000,
+        available: false,
+      },
+      {},
+      '',
+      cache
+    );
+    expect(omittedVars.variants).toHaveLength(2);
+    expect(omittedVars.variants[0]).toMatchObject({
+      id: 'v1',
+      sku: 'OGA-16-128',
+      available: false,
+      inStock: false,
+    });
   });
 });

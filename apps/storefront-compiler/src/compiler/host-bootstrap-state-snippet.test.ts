@@ -87,7 +87,14 @@ describe('host-bootstrap-state-snippet', () => {
             name: 'iPhone 16',
             price: 1450000,
             available: false,
-            variants: [],
+            variants: [
+              {
+                id: 'v1',
+                label: '128GB',
+                price: 1450000,
+                available: false,
+              },
+            ],
           },
         ],
       },

@@ -88,14 +88,23 @@ export function createHostSuffixSync(controller: ExperienceShellController) {
         trackedSuffix = '';
       }
       const routeSuffix = extractExperienceRouteSuffix(currentCanonicalPath);
-      const browserSuffix =
-        typeof window !== 'undefined' &&
-        (window.location.search || window.location.hash)
-          ? `${window.location.search}${window.location.hash}`
-          : '';
-      return trackedPath === destination
-        ? trackedSuffix || routeSuffix || browserSuffix
-        : routeSuffix || browserSuffix;
+      const snap = controller.getSnapshot();
+      const browserSuffix = snap?.active
+        ? (parseBrowserSuffixForRoute(
+            snap.data.launch.canonicalBase,
+            destination
+          ) ?? '')
+        : '';
+      const candidate =
+        trackedPath === destination
+          ? trackedSuffix || routeSuffix || browserSuffix
+          : routeSuffix || browserSuffix;
+      if (!candidate) return '';
+      try {
+        return splitExperienceOpenPath(`${destination}${candidate}`).suffix;
+      } catch {
+        return candidate;
+      }
     },
     commitSuffix(
       destination: string,

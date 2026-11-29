@@ -232,7 +232,7 @@ export function createPublishedExperienceHost({
           destination,
           curCanonical
         );
-        if (!suffix && !currentSuffix) return s.data.bootstrap.route;
+        if (suffix === currentSuffix) return s.data.bootstrap.route;
         live.current.router.push(routerHref);
         return (
           suffixSync.commitSuffix(destination, suffix, beforeEpoch) ??

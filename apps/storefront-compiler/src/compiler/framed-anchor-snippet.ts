@@ -60,28 +60,33 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
   if (typeof document !== 'undefined' && document !== container && typeof document.addEventListener === 'function') {
     roots.push(document);
   }
-  if (!window.parent || window.parent === window || roots.length === 0) {
-    return;
-  }
+  const isFramed = Boolean(window.parent && window.parent !== window);
+  if (roots.length === 0) return;
   const seenClicks = typeof WeakSet === 'function' ? new WeakSet() : null;
   const seenSubmits = typeof WeakSet === 'function' ? new WeakSet() : null;
   const slug = typeof initialProps?.merchantSlug === 'string' && initialProps.merchantSlug.length > 0 ? initialProps.merchantSlug : 'store';
-  const canonicalOrigin =
+  const hostCanon =
     typeof TRUSTED_HOST_ORIGIN === 'string' && /^https?:\\/\\//i.test(TRUSTED_HOST_ORIGIN)
       ? new URL(TRUSTED_HOST_ORIGIN).origin
       : \`https://\${slug}.usebaci.com\`;
+  const canonicalOrigin =
+    !isFramed && typeof window.location?.origin === 'string' && /^https?:\\/\\//i.test(window.location.origin)
+      ? window.location.origin
+      : hostCanon;
   const getBaseHref = () => {
     const liveRoute = typeof getPathname === 'function' ? getPathname() : initialProps?.pathname;
     const rawRoute = typeof liveRoute === 'string' && liveRoute.startsWith('/') ? liveRoute.split('#')[0] : '/';
     return \`\${canonicalOrigin}\${rawRoute || '/'}\`;
   };
   const isStorefrontCanonicalOrigin = (origin, baseOrigin) =>
-    origin === baseOrigin ||
-    origin === \`https://\${slug}.usebaci.com\` ||
-    (typeof document !== 'undefined' &&
-      typeof document.baseURI === 'string' &&
-      /^https?:\\/\\//i.test(document.baseURI) &&
-      origin === new URL(document.baseURI).origin);
+    !isFramed
+      ? origin === baseOrigin
+      : origin === baseOrigin ||
+        origin === \`https://\${slug}.usebaci.com\` ||
+        (typeof document !== 'undefined' &&
+          typeof document.baseURI === 'string' &&
+          /^https?:\\/\\//i.test(document.baseURI) &&
+          origin === new URL(document.baseURI).origin);
 
   const findAnchorAcrossRoots = (event) => {
     for (let i = 0; i < roots.length; i++) {
@@ -242,6 +247,7 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
   };
 
   const formSubmit = createFramedFormSubmitHandler({
+    isFramed,
     seenSubmits,
     isEventCanceledByMerchant,
     getBaseHref,
@@ -256,38 +262,29 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
       const fallbackStop = typeof event.stopPropagation === 'function' ? event.stopPropagation.bind(event) : null;
       Object.defineProperty(event, 'stopImmediatePropagation', {
         configurable: true,
-        value: () => {
-          if (fallbackStop) fallbackStop();
-        },
+        value: () => { if (fallbackStop) fallbackStop(); },
       });
     } catch {}
   };
   const addWinCap =
     typeof CALL_ET_ADD === 'function' && CALL_ET_ADD
-      ? (t, fn) => {
-          try { CALL_ET_ADD(window, t, fn, true); } catch { window.addEventListener?.(t, fn, true); }
-        }
+      ? (t, fn) => { try { CALL_ET_ADD(window, t, fn, true); } catch { window.addEventListener?.(t, fn, true); } }
       : typeof window.addEventListener === 'function'
         ? (t, fn) => window.addEventListener(t, fn, true)
         : null;
   if (addWinCap) {
-    addWinCap('click', (ev) => {
-      disarmImmediateStop(ev);
-      handleCaptureClick(ev);
-    });
-    addWinCap('auxclick', (ev) => {
-      disarmImmediateStop(ev);
-      handleCaptureClick(ev);
-    });
-    addWinCap('submit', (ev) => {
-      disarmImmediateStop(ev);
-      formSubmit.handleCaptureSubmit(ev);
-    });
+    if (isFramed) {
+      addWinCap('click', (ev) => { disarmImmediateStop(ev); handleCaptureClick(ev); });
+      addWinCap('auxclick', (ev) => { disarmImmediateStop(ev); handleCaptureClick(ev); });
+    }
+    addWinCap('submit', (ev) => { disarmImmediateStop(ev); formSubmit.handleCaptureSubmit(ev); });
   }
   for (const r of roots) {
-    const onRootClick = handleClick(r);
-    r.addEventListener('click', onRootClick);
-    r.addEventListener('auxclick', onRootClick);
+    if (isFramed) {
+      const onRootClick = handleClick(r);
+      r.addEventListener('click', onRootClick);
+      r.addEventListener('auxclick', onRootClick);
+    }
     r.addEventListener('submit', formSubmit.handleBubbleSubmit);
   }
 }

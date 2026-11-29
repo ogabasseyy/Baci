@@ -196,4 +196,101 @@ describe('route-enrichment-merge-snippet', () => {
       price: 400000,
     });
   });
+
+  it('keeps retrying intermediate comparable worker revisions (5:1 -> 6:1 -> 7:1) and preserves host assets while stale', async () => {
+    let workerRev = '6:1';
+    const timers: (() => void)[] = [];
+    const runtimeAssets: Record<string, string> = {
+      'catalog-product-p1': 'https://cdn.baci.test/live-v7.jpg',
+    };
+    const ctx: { createEnricher?: (...a: unknown[]) => RouteEnricherFn } = {};
+    vm.runInNewContext(
+      `${buildDeclaredRouteMatcherSnippet()}\n${buildHostBootstrapStateSnippet()}\n${buildRouteEnrichmentSnippet()}\nglobalThis.createEnricher = createRouteEnricher;`,
+      Object.assign(ctx, {
+        ASSETS_MAP: {},
+        DECLARED_ROUTES: [{ path: '/collections/:h', view: 'collection' }],
+        hostEpoch: 2,
+        lastHostBootstrap: null,
+        setTimeout: (cb: () => void) => timers.push(cb),
+        clearTimeout: () => {},
+        fetch: async () => ({
+          json: async () => ({
+            status: 'ok',
+            value: {
+              view: 'collection',
+              title: 'Phones',
+              publicDataRevision: workerRev,
+              products: [
+                {
+                  id: 'p1',
+                  slug: 's1',
+                  name: 'Phone',
+                  brand: workerRev === '7:1' ? 'Fresh7' : 'Stale6',
+                  imageUrl: `https://cdn.baci.test/${workerRev}.jpg`,
+                  priceNgn: 100,
+                  inStock: true,
+                  variants: [],
+                },
+              ],
+              facets: { brands: [], conditions: [], totalMatches: 1 },
+              productDetail: null,
+            },
+            assets: {
+              'catalog-product-p1': `https://cdn.baci.test/${workerRev}.jpg`,
+            },
+          }),
+        }),
+        URL,
+      })
+    );
+    const flush = () => new Promise<void>((r) => setImmediate(r));
+    let state = {
+      props: { pathname: '/collections/phones', view: 'collection' } as Record<
+        string,
+        unknown
+      >,
+      epoch: 2,
+    };
+    const enricher = ctx.createEnricher?.(
+      {
+        workerOrigin: 'https://worker.test',
+        pathname: '/',
+        publicDataRevision: '5:1',
+      },
+      runtimeAssets,
+      new Map(),
+      () => state,
+      (next: Record<string, unknown>) => {
+        state = { props: next, epoch: state.epoch };
+      }
+    );
+    expect(
+      enricher?.('/collections/phones', 2, {
+        catalog: {
+          revision: '7:1',
+          products: [
+            {
+              id: 'p1',
+              slug: 's1',
+              price: 100,
+              available: true,
+              image: { assetId: 'catalog-product-p1', alt: 'v7' },
+            },
+          ],
+        },
+      })
+    ).toBe(true);
+    await flush();
+    // Stale intermediate '6:1' response must not overwrite host's v7 asset URL and must schedule retry
+    expect(runtimeAssets['catalog-product-p1']).toBe(
+      'https://cdn.baci.test/live-v7.jpg'
+    );
+    expect(timers).toHaveLength(1);
+
+    workerRev = '7:1';
+    timers.shift()?.();
+    await flush();
+    const first = (state.props.products as Record<string, unknown>[])?.[0];
+    expect(first?.brand).toBe('Fresh7');
+  });
 });

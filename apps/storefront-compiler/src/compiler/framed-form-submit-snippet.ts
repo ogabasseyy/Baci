@@ -115,6 +115,7 @@ function wrapOwnOnSubmitIfPresent(targetObj, onReturnFalse) {
 
 function createFramedFormSubmitHandler(deps) {
   const {
+    isFramed = true,
     seenSubmits,
     isEventCanceledByMerchant,
     getBaseHref,
@@ -128,7 +129,8 @@ function createFramedFormSubmitHandler(deps) {
   };
   const prepareSubmitAction = (event, form) => {
     const initialSubmitter = event.submitter || null;
-    if (resolveEffectiveFormMethod(form, initialSubmitter) === 'dialog') {
+    const initialMethod = resolveEffectiveFormMethod(form, initialSubmitter);
+    if (initialMethod === 'dialog') {
       return null;
     }
     let inlineReturnedFalse = false;
@@ -149,22 +151,54 @@ function createFramedFormSubmitHandler(deps) {
         return origPrevent();
       };
     }
+    let standaloneBlankReservation = null;
+    if (!isFramed && initialMethod === 'get' && typeof reserveAuthorizedStandaloneWindow === 'function') {
+      const initSubTarget = initialSubmitter ? readTrustedElemAttr(initialSubmitter, 'formtarget', 'formTarget') : null;
+      const initRawTarget = initSubTarget !== null ? initSubTarget : readTrustedElemAttr(form, 'target', 'target');
+      if (typeof initRawTarget === 'string' && initRawTarget.trim().toLowerCase() === '_blank') {
+        try {
+          const initBase = getBaseHref();
+          const initSubAct = initialSubmitter ? readTrustedElemAttr(initialSubmitter, 'formaction', 'formAction') : null;
+          const initAct = initSubAct !== null ? initSubAct : readTrustedElemAttr(form, 'action', 'action');
+          const initTrim = typeof initAct === 'string' ? initAct.trim() : '';
+          const initUrl = new URL(initTrim.length > 0 ? initTrim : initBase, initBase);
+          if (
+            isStorefrontCanonicalOrigin(initUrl.origin, new URL(initBase).origin) &&
+            typeof resolveAllowedStandaloneHref === 'function' &&
+            resolveAllowedStandaloneHref(initUrl.pathname, initUrl.origin, null, initBase)
+          ) {
+            standaloneBlankReservation = reserveAuthorizedStandaloneWindow();
+          }
+        } catch {}
+      }
+    }
+    const releaseUnclaimedBlankReservation = () => {
+      if (standaloneBlankReservation) {
+        if (typeof activeLinkReservation !== 'undefined' && activeLinkReservation === standaloneBlankReservation) {
+          activeLinkReservation = null;
+        }
+        if (!standaloneBlankReservation.claimed && standaloneBlankReservation.win && typeof closeReservedStandaloneWindow === 'function') {
+          closeReservedStandaloneWindow(standaloneBlankReservation.win);
+        }
+        standaloneBlankReservation = null;
+      }
+    };
 
     return () => {
-      if (inlineReturnedFalse || isEventCanceledByMerchant(event)) return;
-      const submitter = event.submitter || initialSubmitter;
-      if (resolveEffectiveFormMethod(form, submitter) !== 'get') return;
-      const subTarget = submitter ? readTrustedElemAttr(submitter, 'formtarget', 'formTarget') : null;
-      const rawTarget = subTarget !== null ? subTarget : readTrustedElemAttr(form, 'target', 'target');
-      const normTarget = typeof rawTarget === 'string' ? rawTarget.trim().toLowerCase() : '';
-      if (normTarget.length > 0 && normTarget !== '_self' && normTarget !== '_blank') {
-        return;
-      }
-      const wantsNewTab = normTarget === '_blank';
-      const subAction = submitter ? readTrustedElemAttr(submitter, 'formaction', 'formAction') : null;
-      const rawAction = subAction !== null ? subAction : readTrustedElemAttr(form, 'action', 'action');
-      const baseHrefSnapshot = getBaseHref();
       try {
+        if (inlineReturnedFalse || isEventCanceledByMerchant(event)) return;
+        const submitter = event.submitter || initialSubmitter;
+        if (resolveEffectiveFormMethod(form, submitter) !== 'get') return;
+        const subTarget = submitter ? readTrustedElemAttr(submitter, 'formtarget', 'formTarget') : null;
+        const rawTarget = subTarget !== null ? subTarget : readTrustedElemAttr(form, 'target', 'target');
+        const normTarget = typeof rawTarget === 'string' ? rawTarget.trim().toLowerCase() : '';
+        if (normTarget.length > 0 && normTarget !== '_self' && normTarget !== '_blank') {
+          return;
+        }
+        const wantsNewTab = normTarget === '_blank';
+        const subAction = submitter ? readTrustedElemAttr(submitter, 'formaction', 'formAction') : null;
+        const rawAction = subAction !== null ? subAction : readTrustedElemAttr(form, 'action', 'action');
+        const baseHrefSnapshot = getBaseHref();
         const baseOrigin = new URL(baseHrefSnapshot).origin;
         const trimmedAction = typeof rawAction === 'string' ? rawAction.trim() : '';
         const parsed = new URL(trimmedAction.length > 0 ? trimmedAction : baseHrefSnapshot, baseHrefSnapshot);
@@ -179,10 +213,6 @@ function createFramedFormSubmitHandler(deps) {
         ) {
           return;
         }
-        if (parsed.pathname === '/checkout' || parsed.pathname.startsWith('/checkout/')) {
-          void commerce.checkout.open();
-          return;
-        }
         const qs = serializeFramedGetFormParams(form, submitter).toString();
         const searchPart = qs.length > 0 ? '?' + qs : '';
         const safeHash =
@@ -193,29 +223,44 @@ function createFramedFormSubmitHandler(deps) {
             ? parsed.hash
             : '';
         const dest = parsed.pathname + searchPart + safeHash;
+        if (parsed.pathname === '/checkout' || parsed.pathname.startsWith('/checkout/')) {
+          if (isFramed) {
+            void commerce.checkout.open();
+          } else if (wantsNewTab && typeof openAuthorizedStandaloneWindow === 'function') {
+            openAuthorizedStandaloneWindow(dest);
+          } else if (typeof dispatchAuthorizedStandaloneLocationAssign === 'function') {
+            dispatchAuthorizedStandaloneLocationAssign(dest);
+          }
+          return;
+        }
         const scrollTarget = () => scrollHashById(parsed.hash);
         if (wantsNewTab) {
-          void Promise.resolve(commerce.navigation.open(dest)).then((res) => {
-            const fallbackSameFrame =
-              res &&
-              ((res.status === 'ok' && res.value && res.value.presented === false) ||
-                (res.status === 'error' && res.code === 'INVALID_REQUEST' && Boolean(searchPart || parsed.hash)));
-            if (fallbackSameFrame) {
-              void Promise.resolve(commerce.navigation.go(dest)).then((goRes) => {
-                if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
-                  setTimeout(scrollTarget, 0);
-                }
-              });
-            }
-          });
-        } else {
-          void Promise.resolve(commerce.navigation.go(dest)).then((goRes) => {
-            if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
-              setTimeout(scrollTarget, 0);
-            }
-          });
+          void Promise.resolve(commerce.navigation.open(dest))
+            .then((res) => {
+              const fallbackSameFrame =
+                isFramed &&
+                res &&
+                ((res.status === 'ok' && res.value && res.value.presented === false) ||
+                  (res.status === 'error' && res.code === 'INVALID_REQUEST' && Boolean(searchPart || parsed.hash)));
+              if (fallbackSameFrame) {
+                void Promise.resolve(commerce.navigation.go(dest)).then((goRes) => {
+                  if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
+                    setTimeout(scrollTarget, 0);
+                  }
+                });
+              }
+            })
+            .finally(releaseUnclaimedBlankReservation);
+          return;
         }
-      } catch {}
+        void Promise.resolve(commerce.navigation.go(dest)).then((goRes) => {
+          if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
+            setTimeout(scrollTarget, 0);
+          }
+        });
+      } catch {} finally {
+        releaseUnclaimedBlankReservation();
+      }
     };
   };
 

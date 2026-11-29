@@ -166,16 +166,15 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
           payload.value.publicDataRevision !== '0'
             ? payload.value.publicDataRevision
             : '';
+        const comparableRev = isComparableRevisionNamespace(liveRev, payloadWorkerRev);
         const isStaleWorker =
           Boolean(liveRev && payloadWorkerRev) &&
-          ((enrichedHostRevision !== '' &&
-            liveRev !== enrichedHostRevision &&
-            enrichedWorkerRevision !== '' &&
-            payloadWorkerRev === enrichedWorkerRevision &&
-            payloadWorkerRev !== liveRev) ||
-            (enrichedHostRevision === '' &&
-              isComparableRevisionNamespace(liveRev, payloadWorkerRev) &&
-              payloadWorkerRev !== liveRev));
+          (comparableRev
+            ? payloadWorkerRev !== liveRev
+            : enrichedHostRevision !== '' &&
+              liveRev !== enrichedHostRevision &&
+              enrichedWorkerRevision !== '' &&
+              payloadWorkerRev === enrichedWorkerRevision);
         const bootForMerge = liveBootstrap || (typeof lastHostBootstrap !== 'undefined' ? lastHostBootstrap : null);
         const merged = await mergeEnrichedRouteWithLiveBootstrap(
           payload.value,
@@ -193,11 +192,6 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
         if (reqSeq !== activeEnrichSeq) return;
         const cur = getState();
         if (!cur || targetEpoch < cur.epoch || cur.props?.pathname !== targetPath) return;
-        if (payload.assets && typeof payload.assets === 'object' && !Array.isArray(payload.assets)) {
-          for (const [aid, aurl] of Object.entries(payload.assets)) {
-            if (typeof aurl === 'string' && !isDeclaredManifestAsset(aid)) runtimeAssets[aid] = aurl;
-          }
-        }
         if (isStaleWorker) {
           workerBehindHost = true;
           const wasSameSettledTarget = fullTarget === enrichedKey;
@@ -214,6 +208,11 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
           }
           queueNextStaleRetry();
           return;
+        }
+        if (payload.assets && typeof payload.assets === 'object' && !Array.isArray(payload.assets)) {
+          for (const [aid, aurl] of Object.entries(payload.assets)) {
+            if (typeof aurl === 'string' && !isDeclaredManifestAsset(aid)) runtimeAssets[aid] = aurl;
+          }
         }
         workerBehindHost = false;
         staleRetryCount = 0;

@@ -40,7 +40,9 @@ function resolveWorkerCatalogOrigin(initialProps) {
   return '';
 }
 
-function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead) {
+function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAsset) {
+  const hostAid = live?.image && typeof live.image === 'object' && typeof live.image.assetId === 'string' ? live.image.assetId : '';
+  const hostAssetUrl = hostAid && assetsTarget && typeof assetsTarget[hostAid] === 'string' ? assetsTarget[hostAid] : '';
   return normalizeHostBootstrapProduct(
     {
       ...row,
@@ -53,8 +55,8 @@ function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead) {
       shortSpecs: row.shortSpecs,
       sku: row.sku,
       categoryId: row.categoryId,
-      imageUrl: row.imageUrl,
-      imageAlt: row.imageAlt,
+      imageUrl: preferHostAsset && hostAssetUrl ? hostAssetUrl : row.imageUrl,
+      imageAlt: preferHostAsset && typeof live?.image?.alt === 'string' && live.image.alt ? live.image.alt : row.imageAlt,
     },
     assetsTarget,
     row.categorySlug || '',
@@ -117,11 +119,12 @@ async function mergeEnrichedRouteWithLiveBootstrap(
       if (typeof h.slug === 'string' && h.slug) hostBySlug.set(h.slug, h);
     }
   }
+  const effectiveAssetsTarget = allowCacheWrite ? assetsTarget : { ...(assetsTarget || {}) };
   const verifiedBySlug = new Map();
   const resolveUncappedRow = async (row, isExhaustive) => {
     if (!row || typeof row !== 'object') return null;
     const live = (row.id && hostById.get(row.id)) || (row.slug && hostBySlug.get(row.slug)) || null;
-    if (live) return applyLiveRowOverlay(row, live, assetsTarget, enrichedCache);
+    if (live) return applyLiveRowOverlay(row, live, effectiveAssetsTarget, enrichedCache, !allowCacheWrite);
     if (isExhaustive) return null;
     const slug = typeof row.slug === 'string' ? row.slug.trim() : '';
     if (verifyHostProduct && slug.length > 0) {
@@ -133,10 +136,10 @@ async function mergeEnrichedRouteWithLiveBootstrap(
       const res = await checkPromise;
       if (res && res.status === 'error' && res.code === 'NOT_FOUND') return null;
       if (res && res.status === 'ok' && res.value && typeof res.value === 'object') {
-        return applyLiveRowOverlay(row, res.value, assetsTarget, enrichedCache);
+        return applyLiveRowOverlay(row, res.value, effectiveAssetsTarget, enrichedCache, !allowCacheWrite);
       }
     }
-    return normalizeHostBootstrapProduct(row, assetsTarget, row.categorySlug || '', enrichedCache);
+    return normalizeHostBootstrapProduct(row, effectiveAssetsTarget, row.categorySlug || '', enrichedCache);
   };
   const products = [];
   for (let i = 0; i < baseRows.length; i += 8) {

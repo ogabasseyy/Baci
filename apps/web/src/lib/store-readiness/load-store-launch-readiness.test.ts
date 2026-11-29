@@ -273,4 +273,47 @@ describe('loadStoreLaunchReadiness', () => {
       })
     ).rejects.toThrow();
   });
+
+  it('skips unavailable recommended payment and identity reads when includeRecommended is false', async () => {
+    const authenticatedClient = client({
+      country: 'NG',
+      paymentError: { message: 'settings unavailable' },
+      paystackError: { message: 'paystack unavailable' },
+      identityError: { message: 'identity unavailable' },
+    });
+
+    const result = await loadStoreLaunchReadiness({
+      supabase: authenticatedClient.supabase,
+      merchantId: 'merchant-1',
+      includeRecommended: false,
+    });
+
+    expect(result.isReady).toBe(true);
+    expect(result.completedRequired).toBe(4);
+    expect(result.totalRequired).toBe(4);
+    expect(authenticatedClient.supabase.from).not.toHaveBeenCalledWith(
+      'merchant_feature_settings'
+    );
+    expect(authenticatedClient.supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['merchant', { merchantError: { message: 'merchant unavailable' } }],
+    [
+      'active product count',
+      { activeProductError: { message: 'products unavailable' } },
+    ],
+    [
+      'total product count',
+      { totalProductError: { message: 'products unavailable' } },
+    ],
+  ])('still rejects when %s fails with includeRecommended set to false', async (_name, options) => {
+    await expect(
+      loadStoreLaunchReadiness({
+        supabase: client(options).supabase,
+        merchantId: 'merchant-1',
+        includeRecommended: false,
+      })
+    ).rejects.toThrow();
+  });
 });

@@ -77,4 +77,21 @@ describe('utility StorefrontFullCssLayout', () => {
 
     expect(screen.getByRole('main')).toHaveTextContent('Utility content');
   });
+
+  it('catches suspending child routes inside a null-fallback Suspense boundary', () => {
+    const pending = new Promise<void>(() => {
+      // Intentionally unresolved to verify Suspense catches dynamic params.
+    });
+    function SuspendingChild(): never {
+      throw pending;
+    }
+
+    const { container } = render(
+      <StorefrontFullCssLayout>
+        <SuspendingChild />
+      </StorefrontFullCssLayout>
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
 });

@@ -155,6 +155,38 @@ Credentials and provider bodies must not enter client bundles, responses, logs
 or event payloads. At expiry, replace this boundary or obtain a new explicit
 owner decision; never silently extend it.
 
+## PiggyVest invoice payment confirmation only
+
+<!-- exception: piggyvest-invoice-order-confirm status=approved expires=2027-05-31T00:00:00.000Z -->
+
+The owner explicitly approved this exception on 2026-11-28 in the Claude Code
+conversation that built PiggyVest one-time accounts for Ogabassey invoices
+(branch `feat/piggyvest-invoice-disposable-accounts`). They were shown that the
+PiggyVest webhook holds only the restricted intake login, that marking an order
+paid needs the service role, and offered a restricted database path costing
+about a day more; they chose "Approve narrow exception". It expires at
+**2027-05-31T00:00:00.000Z**, or when order finalization moves to a restricted
+worker role, whichever occurs first.
+
+The permitted chain is the CRON_SECRET-gated
+`apps/web/src/app/api/cron/piggyvest-invoice-confirm/route.ts` →
+`apps/web/src/lib/piggyvest/order-account-confirm.ts#confirmReceivedPiggyvestOrderPayments`
+→ the existing `create_payment_transaction` RPC and
+`apps/web/src/lib/payments/finalize-order-gateway-payment.ts` (the same
+finalizer Paystack uses). It may only read and update
+`piggyvest_order_account_requests` rows the webhook already claimed as
+`received` for `OGABASSEY_MERCHANT_ID`, create the matching `piggyvest`
+transaction keyed on the PiggyVest reference, finalize that order, and book a
+direct-to-merchant settlement. The exact import paths are pinned in the
+event-pipeline credential path lists.
+
+The webhook itself stays on the restricted intake login: it verifies the
+signature, claims the inflow and checks the exact amount in SQL before any row
+reaches this cron. No sibling route, merchant, table query, write or RPC
+inherits this approval. Credentials and provider bodies must not enter client
+bundles, responses, logs or event payloads. At expiry, replace this boundary or
+obtain a new explicit owner decision; never silently extend it.
+
 ## GIGL tracking notification worker (retired)
 
 The temporary exception for `apps/web/src/app/api/cron/gigl-tracking-notifications/route.ts`

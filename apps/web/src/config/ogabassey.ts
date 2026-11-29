@@ -24,6 +24,9 @@ export const OGABASSEY_HOME_COMMITTED_HERO_IMAGE_URL =
 export const OGABASSEY_TWITTER_HANDLE = '@ogabasseyy';
 
 export const OGABASSEY_MERCHANT_ID = '6b5cb8a4-5575-456c-b936-8cdfae30db74';
+/** Ogabassey's PiggyVest Expense Profile (Main) wallet that holds invoice one-time accounts. Not a secret. */
+export const OGABASSEY_PIGGYVEST_INVOICE_WALLET_ID =
+  '01KANDA7A3TBX63MW1HXH7CPRF';
 const OGABASSEY_FAVICON_BASE_PATH = `merchants/${OGABASSEY_MERCHANT_ID}/favicon`;
 
 export const OGABASSEY_FAVICON_URL = `${DEFAULT_MEDIA_CDN_ORIGIN}/media/${OGABASSEY_FAVICON_BASE_PATH}/favicon-32.png`;

@@ -31,6 +31,7 @@ export {
   OgabasseyPdpCriticalCommerceConditionFact,
   OgabasseyPdpCriticalConditionBadge,
 } from './critical-commerce-condition.client';
+export { OgabasseyPdpCriticalQuerySync } from './critical-commerce-query-sync.client';
 export {
   OgabasseyPdpCriticalCommerceProvider,
   useOgabasseyPdpCriticalCommerce,

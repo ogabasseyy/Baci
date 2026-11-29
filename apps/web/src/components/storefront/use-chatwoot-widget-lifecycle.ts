@@ -16,6 +16,7 @@ export type ChatwootWidgetConfig = {
   storeSlug: string;
   checkoutEnabled?: boolean;
   oxygenHostedOrigins?: readonly string[];
+  oxygenSelfieOrigins?: readonly string[];
 };
 
 type ChatwootWidgetWindow = Window & {

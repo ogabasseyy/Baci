@@ -5,6 +5,7 @@ import {
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -60,6 +61,10 @@ export default async function RepairStatusPage({
   const merchant = await getStatusMerchant(slug);
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
 
   return (

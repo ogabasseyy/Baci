@@ -104,4 +104,23 @@ describe('RepairsPage static params', () => {
       screen.queryByRole('heading', { name: 'Repair Lab' })
     ).not.toBeInTheDocument();
   });
+
+  it('short-circuits unpublished stores without querying repair devices', async () => {
+    vi.mocked(getCachedMerchant).mockResolvedValueOnce({
+      id: 'merchant-1',
+      slug: 'ogabassey',
+      business_type: 'electronics',
+      is_published: false,
+      feature_settings: { repairs_catalog_enabled: true },
+    } as Awaited<ReturnType<typeof getCachedMerchant>>);
+
+    const page = RepairsPage({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+    const child = page.props.children[1].props.children;
+    const result = await child.type(child.props);
+
+    expect(result).toBeNull();
+    expect(getRepairDevicesForMerchant).not.toHaveBeenCalled();
+  });
 });

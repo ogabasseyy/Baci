@@ -73,6 +73,37 @@ describe('brandAuthorityPublicData', () => {
     );
   });
 
+  it('propagates boolean is_published when present in the merchant snapshot', async () => {
+    mockReadStorefrontMerchantSnapshot.mockResolvedValue({
+      status: 'found',
+      value: {
+        custom_domain: 'draft.example',
+        resolution_status: 'found',
+        merchant_data: {
+          business_name: 'Draft Store',
+          country: 'NG',
+          id: 'merchant-2',
+          is_published: false,
+          payout_currency: 'NGN',
+          slug: 'draft-store',
+        },
+        feature_settings: null,
+      },
+    });
+
+    await expect(
+      brandAuthorityPublicData.getMerchant('draft-store')
+    ).resolves.toEqual({
+      business_name: 'Draft Store',
+      country: 'NG',
+      custom_domain: 'draft.example',
+      id: 'merchant-2',
+      is_published: false,
+      payout_currency: 'NGN',
+      slug: 'draft-store',
+    });
+  });
+
   it('returns null when the bounded snapshot reader reports not found', async () => {
     mockReadStorefrontMerchantSnapshot.mockResolvedValue({
       status: 'not_found',

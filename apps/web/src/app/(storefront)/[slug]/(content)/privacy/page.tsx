@@ -14,6 +14,7 @@ import {
   getIndexableRobotsMetadata,
 } from '@/lib/seo-utils';
 import { buildRequestScopedStoreUrl, buildStoreUrl } from '@/lib/store-url';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { isLegalPagePublishable } from '../../is-legal-page-publishable';
 import { PrivacyPageClient } from '../pages/privacy/privacy-page-client';
 
@@ -72,6 +73,10 @@ async function PrivacyPageContent({ params }: PageProps) {
 
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
 
   if (!isLegalPagePublishable(merchant, 'privacy')) {

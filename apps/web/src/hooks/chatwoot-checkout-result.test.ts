@@ -8,6 +8,7 @@ describe('chat checkout result vocabulary', () => {
   it('exposes the fixed failure code set, including unsupported carts', () => {
     expect([...CHATWOOT_CHECKOUT_FAILURE_CODES]).toEqual([
       'disabled',
+      'auth_required',
       'cart_changed',
       'delivery_unavailable',
       'details_invalid',

@@ -134,7 +134,7 @@ export function useCheckoutShippingQuotes({
             requirePreferredQuoteMatch: currentStep === 'payment',
           }
         )
-      : resetQuotesForAddressChange();
+      : resetQuotesForAddressChange({ preserveDeliveryMethod: true });
 
   const isNewDeliveryAddressReady = isCheckoutDeliveryAddressReady({
     address: newAddressStreet,
@@ -181,7 +181,13 @@ export function useCheckoutShippingQuotes({
       deliveryMethod === 'airport'
     ) {
       if (!merchantId) {
-        resetQuotesForAddressChange();
+        invalidatePendingQuoteRequests(
+          quoteRequestSequence,
+          quoteAbortController
+        );
+        setIsLoadingQuotes(false);
+        setResolvedQuoteRequest(null);
+        setShippingQuotes([]);
         return;
       }
 

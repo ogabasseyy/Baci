@@ -155,6 +155,7 @@ describe('client-hydration-template', () => {
     let onMsg: ((ev: unknown) => void) | undefined;
     let portHandler: ((ev: unknown) => void) | undefined;
     const sent: Record<string, unknown>[] = [];
+    const fetchedUrls: string[] = [];
     const parentWin = {};
     const ctx: Record<string, unknown> = {
       URL,
@@ -174,6 +175,15 @@ describe('client-hydration-template', () => {
       decodeURIComponent,
       setTimeout,
       clearTimeout,
+      fetch: async (url: string) => {
+        fetchedUrls.push(url);
+        return {
+          json: async () => ({
+            status: 'ok',
+            value: { view: 'collection', title: 'Phones', products: [] },
+          }),
+        };
+      },
       window: {
         location: { origin: 'https://worker.example', assign: () => {} },
         open: () => ({}),
@@ -256,5 +266,23 @@ describe('client-hydration-template', () => {
     expect(navMsg?.args).toEqual({
       path: '/collections/phones?brand=Apple#specs',
     });
+    portHandler?.({
+      data: {
+        type: 'bootstrap',
+        bootstrap: {
+          route: {
+            epoch: 3,
+            routeId: 'collection',
+            params: { category: 'phones' },
+            canonicalPath: '/collections/phones',
+            publicDataRevision: '1:2',
+          },
+          catalog: { revision: '1:2', products: [] },
+        },
+      },
+    });
+    expect(fetchedUrls.at(-1)).toBe(
+      'https://worker.example/_baci/catalog?op=route&path=%2Fcollections%2Fphones'
+    );
   });
 });

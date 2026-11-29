@@ -9,14 +9,17 @@ import { useLayoutEffect } from 'react';
  */
 export function ExperiencePathnameSync({
   onPathnameChange,
+  onLocationChange,
 }: {
   onPathnameChange: (pathname: string | null) => void;
+  onLocationChange?: () => void;
 }) {
   const pathname = usePathname();
 
   useLayoutEffect(() => {
     onPathnameChange(pathname);
-  }, [onPathnameChange, pathname]);
+    onLocationChange?.();
+  }, [onPathnameChange, onLocationChange, pathname]);
 
   return null;
 }

@@ -263,7 +263,8 @@ if (RUNTIME_NAV_READY && rootElement && stateScript?.textContent) {
             bootstrap,
           };
           currentRevision = currentProps.publicDataRevision;
-          refreshRouteEnrichment(currentProps.pathname, bootEpoch, bootstrap);
+          refreshRouteEnrichment(currentProps.pathname, bootEpoch, bootstrap, bootstrap.route?.canonicalPath);
+          scrollCanonicalHash(bootstrap.route?.canonicalPath);
           return scheduleHydratedRender();
         },
         (route) => {
@@ -273,9 +274,7 @@ if (RUNTIME_NAV_READY && rootElement && stateScript?.textContent) {
           currentProps = deriveNextRenderProps(currentProps, route, null, runtimeAssets, enrichedCatalogCache);
           currentRevision = currentProps.publicDataRevision;
           refreshRouteEnrichment(currentProps.pathname, evtEpoch, null, route.canonicalPath);
-          if (typeof route.canonicalPath === 'string' && route.canonicalPath.includes('#')) {
-            scrollHashFragment('#' + route.canonicalPath.split('#').slice(1).join('#'));
-          }
+          scrollCanonicalHash(route.canonicalPath);
           scheduleHydratedRender();
         }
       );

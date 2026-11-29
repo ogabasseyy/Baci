@@ -134,17 +134,27 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
     return '';
   };
   const enrich = (targetPath, targetEpoch, liveBootstrap, explicitCanonicalPath) => {
-    let querySuffix = resolveEpochQuery(targetPath, targetEpoch);
-    if (!querySuffix && typeof explicitCanonicalPath === 'string' && explicitCanonicalPath.includes('?')) {
+    let querySuffix = '';
+    if (
+      inFlightNav &&
+      inFlightNav.pathname === targetPath &&
+      Number.isSafeInteger(targetEpoch) &&
+      targetEpoch >= inFlightNav.startEpoch
+    ) {
+      querySuffix = inFlightNav.search;
+      queriesByEpoch.set(targetEpoch, { pathname: targetPath, search: querySuffix });
+    } else if (typeof explicitCanonicalPath === 'string' && explicitCanonicalPath.startsWith('/')) {
       try {
         const parsedCanon = new URL(explicitCanonicalPath, 'https://storefront.baci.internal');
-        if (parsedCanon.pathname === targetPath && parsedCanon.search) {
-          querySuffix = parsedCanon.search;
+        if (parsedCanon.pathname === targetPath) {
+          querySuffix = parsedCanon.search || '';
           if (Number.isSafeInteger(targetEpoch)) {
             queriesByEpoch.set(targetEpoch, { pathname: targetPath, search: querySuffix });
           }
         }
       } catch {}
+    } else {
+      querySuffix = resolveEpochQuery(targetPath, targetEpoch);
     }
     const liveRev =
       typeof liveBootstrap?.catalog?.revision === 'string' && liveBootstrap.catalog.revision.length > 0
@@ -248,6 +258,11 @@ function scrollHashFragment(hash) {
       }
     } catch {}
   }, 0);
+}
+function scrollCanonicalHash(canonicalPath) {
+  if (typeof canonicalPath === 'string' && canonicalPath.includes('#')) {
+    scrollHashFragment('#' + canonicalPath.split('#').slice(1).join('#'));
+  }
 }
 `;
 }

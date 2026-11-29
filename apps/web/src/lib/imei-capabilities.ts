@@ -7,6 +7,7 @@ import {
   PUBLIC_IMEI_SERVICE_TIERS,
 } from '@baci/shared/imei';
 import { resolveImeiProviderBinding } from '@/lib/imei-providers/tier-bindings';
+import { isWalletPayableImeiProvider } from './imei-wallet-pay-providers';
 
 /** Narrow getter injection keeps environment authority in the existing route. */
 export interface ImeiCapabilitiesConfiguration {
@@ -92,6 +93,6 @@ export function getWalletPayableImeiTierKeys(
   input: CapabilitiesInput
 ): ImeiServiceTierKey[] {
   return advertisedImeiTiers(input)
-    .filter(({ provider }) => provider === 'sickw' || provider === 'petrock')
+    .filter(({ provider }) => isWalletPayableImeiProvider(provider))
     .map(({ tierKey }) => tierKey);
 }

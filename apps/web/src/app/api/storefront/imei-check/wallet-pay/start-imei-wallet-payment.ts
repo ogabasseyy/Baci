@@ -3,6 +3,7 @@ import type { ImeiDeviceCategory, ImeiServiceTierKey } from '@baci/shared/imei';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import type { ImeiAccessClient } from '@/lib/imei-access';
+import { isWalletPayableImeiProvider } from '@/lib/imei-wallet-pay-providers';
 import { resolvePrimaryWalletIdentity } from '@/lib/piggyvest/primary-wallet-identity';
 import { readWalletPayRuntime } from '@/lib/piggyvest/wallet-pay-runtime';
 import { walletPayScope } from '@/lib/piggyvest/wallet-pay-scope';
@@ -75,10 +76,8 @@ function refuse(code: string, error: string, status: number) {
 /**
  * IMEI check paid from the PiggyVest main wallet, step 1: create the pending
  * lookup and issue a payment of exactly the server price. Nothing is charged
- * here; the customer confirms with their PIN on the wallet-pay route. Sickw
- * (instant) and Petrock (asynchronous) checks are both offered: a Petrock
- * order is placed only once the payment is confirmed, with no store-credit
- * debit.
+ * here; the customer confirms with their PIN on the wallet-pay route. Only
+ * checks on a provider wallet pay delivers are offered.
  */
 export async function startImeiWalletPayment(
   input: {
@@ -127,10 +126,7 @@ export async function startImeiWalletPayment(
       'Paying from your PiggyVest wallet is not available yet.',
       409
     );
-  if (
-    input.binding.provider !== 'sickw' &&
-    input.binding.provider !== 'petrock'
-  ) {
+  if (!isWalletPayableImeiProvider(input.binding.provider)) {
     // A key that already has a lookup (an attempt made while this check ran
     // on Sickw) is answered from it, exactly as the store-credit path does.
     // The refusal is reserved for a key with nothing behind it, so the app
@@ -168,8 +164,7 @@ export async function startImeiWalletPayment(
     imei_hash: input.imeiHash,
     device_category: input.deviceCategory ?? null,
     merchant_id: input.merchantId,
-    // Delivery after the charge runs exactly the provider priced here.
-    provider: input.binding.provider,
+    provider: input.binding.provider, // delivery runs exactly this one
     status: 'pending',
     tier: input.requestedTier,
   });

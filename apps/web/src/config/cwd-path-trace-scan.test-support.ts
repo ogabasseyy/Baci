@@ -1,6 +1,3 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
-
 // Test helpers for the whole-project trace guard. A cwd path with a
 // computed segment (e.g. joining a variable file name to process.cwd())
 // makes Turbopack trace the entire app directory into every function
@@ -76,7 +73,37 @@ function readArguments(source: string, open: number) {
 }
 
 const STRING_LITERAL = /^(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`[^`$]*`)$/;
-const PATH_CALL = /(?<![\w$])(?:join|resolve)\s*\(/g;
+const CALL = /(?<![\w$.])((?:[\w$]+\s*\.\s*)?[\w$]+)\s*\(/g;
+const PATH_HELPERS = new Set(['join', 'resolve']);
+// Group 2: group 1 of the named-import pattern below holds the bindings.
+const PATH_MODULE = `(['"])(?:node:)?path\\2`;
+
+// Callee spellings that mean path.join/path.resolve in this file: the
+// bare names, any `x.join`/`x.resolve` member call, and local aliases
+// from named imports (`import { join as pathJoin } from 'node:path'`).
+// Namespace and default imports (`* as p`, `import p from 'path'`) are
+// covered by the member-call rule.
+function pathCallees(source: string): Set<string> {
+  const callees = new Set(PATH_HELPERS);
+  const named = new RegExp(
+    `\\bimport\\s*(?:[\\w$]+\\s*,\\s*)?\\{([^}]*)\\}\\s*from\\s*${PATH_MODULE}`,
+    'g'
+  );
+  for (const match of source.matchAll(named)) {
+    for (const part of match[1].split(',')) {
+      const [imported, local] = part.trim().split(/\s+as\s+/);
+      if (PATH_HELPERS.has(imported) && local) callees.add(local.trim());
+    }
+  }
+  return callees;
+}
+
+function isPathCall(callee: string, callees: Set<string>): boolean {
+  const member = callee.split('.').map((part) => part.trim());
+  return member.length === 2
+    ? PATH_HELPERS.has(member[1])
+    : callees.has(callee);
+}
 
 // Names bound to the cwd in this file, plus the cwd call itself.
 function cwdExpressions(source: string): Set<string> {
@@ -89,12 +116,14 @@ function cwdExpressions(source: string): Set<string> {
   return names;
 }
 
-/** Returns each cwd-rooted join/resolve call with a non-literal segment. */
+/** Returns each cwd-rooted path join/resolve call with a non-literal segment. */
 export function computedCwdPaths(rawSource: string): string[] {
   const source = stripComments(rawSource);
   const cwdNames = cwdExpressions(source);
+  const callees = pathCallees(source);
   const found: string[] = [];
-  for (const match of source.matchAll(PATH_CALL)) {
+  for (const match of source.matchAll(CALL)) {
+    if (!isPathCall(match[1], callees)) continue;
     const open = (match.index ?? 0) + match[0].length;
     const { args, end } = readArguments(source, open);
     const [first, ...segments] = args;
@@ -104,53 +133,4 @@ export function computedCwdPaths(rawSource: string): string[] {
     }
   }
   return found;
-}
-
-const IMPORT_SPECIFIER =
-  /(?:\bimport\s*\(\s*|\bfrom\s*|\bimport\s+)(['"])([^'"]+)\1/g;
-const TYPE_ONLY = /^\s*(?:import|export)\s+type\b/;
-const EXTENSIONS = ['', '.ts', '.tsx', '.mts', '.mjs', '.js'];
-
-/** Runtime import specifiers (type-only imports never reach the bundle). */
-export function runtimeImportSpecifiers(rawSource: string): string[] {
-  const statements = stripComments(rawSource).split(
-    /;|\n(?=\s*(?:import|export)\b)/
-  );
-  return statements
-    .filter((statement) => !TYPE_ONLY.test(statement))
-    .flatMap((statement) =>
-      [...statement.matchAll(IMPORT_SPECIFIER)].map((match) => match[2])
-    );
-}
-
-function resolveModule(srcDir: string, fromFile: string, specifier: string) {
-  let base: string;
-  if (specifier.startsWith('@/')) base = join(srcDir, specifier.slice(2));
-  else if (specifier.startsWith('.'))
-    base = resolve(dirname(fromFile), specifier);
-  else return undefined; // packages: not app source
-  const candidates = [
-    ...EXTENSIONS.map((ext) => base + ext),
-    ...EXTENSIONS.slice(1).map((ext) => join(base, `index${ext}`)),
-  ];
-  return candidates.find((file) => existsSync(file) && statSync(file).isFile());
-}
-
-/** Every app source file reachable at runtime from `entry` (src-relative). */
-export function runtimeImportGraph(srcDir: string, entry: string): string[] {
-  const seen = new Set<string>();
-  const queue = [join(srcDir, entry)];
-  while (queue.length > 0) {
-    const file = queue.pop() as string;
-    if (seen.has(file)) continue;
-    seen.add(file);
-    if (!/\.(?:ts|tsx|mts|mjs|js)$/.test(file)) continue;
-    for (const specifier of runtimeImportSpecifiers(
-      readFileSync(file, 'utf8')
-    )) {
-      const target = resolveModule(srcDir, file, specifier);
-      if (target && !seen.has(target)) queue.push(target);
-    }
-  }
-  return [...seen].map((file) => relative(srcDir, file)).sort();
 }

@@ -39,5 +39,13 @@ describe('csp-header', () => {
     expect(summary.unvettedOrigins).toEqual([
       'https://custom.analytics.example',
     ]);
+
+    const unvettedScriptManifest = createOgabasseyStorefrontManifest();
+    unvettedScriptManifest.cspAllowlist.scriptOrigins = [
+      'https://attacker.example',
+    ];
+    expect(() =>
+      buildContentSecurityPolicyHeader(unvettedScriptManifest)
+    ).toThrow(/Unvetted executable scriptOrigins denied/);
   });
 });

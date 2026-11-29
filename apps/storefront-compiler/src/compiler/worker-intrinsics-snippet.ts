@@ -131,9 +131,7 @@ const RAW_INTRINSIC_TARGETS = (() => {
   return list;
 })();
 
-const PROTECTED_INTRINSIC_SET = new SAFE_SET_CTOR(
-  RAW_INTRINSIC_TARGETS.filter((t) => t !== globalThis)
-);
+const PROTECTED_INTRINSIC_SET = new SAFE_SET_CTOR(RAW_INTRINSIC_TARGETS);
 
 function assertMutableIntrinsicDesc(target, desc) {
   if (SAFE_SET_HAS(PROTECTED_INTRINSIC_SET, target)) {

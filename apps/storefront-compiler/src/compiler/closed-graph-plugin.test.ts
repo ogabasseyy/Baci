@@ -106,5 +106,16 @@ describe('closed-graph-plugin', () => {
     ).rejects.toThrow(
       /declaration file "src\/runtime\.d\.ts" cannot be imported at runtime/i
     );
+
+    await expect(
+      bundleVirtual(
+        new Map([
+          [
+            'src/App.tsx',
+            `export default () => <img src="/assets/missing" alt="Missing" />;`,
+          ],
+        ])
+      )
+    ).rejects.toThrow(/Undeclared asset URL "\/assets\/missing"/);
   });
 });

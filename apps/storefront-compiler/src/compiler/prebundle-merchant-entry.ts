@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { assertValidMerchantAssetLiterals } from './asset-source-guard';
 import {
   COMPILER_ROOT,
   createClosedStorefrontGraphPlugin,
@@ -72,6 +73,12 @@ export async function prebundleMerchantEntrySource(options: {
         ? `function __export() {}\n${rawMerchantGraph.slice(firstModuleOffset)}`
         : rawMerchantGraph;
     assertNoMerchantCookieAccess(entry, strippedMerchantGraph, 'js');
+    assertValidMerchantAssetLiterals(
+      entry,
+      strippedMerchantGraph,
+      'js',
+      declaredAssetIds
+    );
 
     const result = await build({
       entryPoints: [entry],

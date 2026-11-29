@@ -21,6 +21,15 @@ describe('worker-intrinsics-snippet', () => {
       }) === false;
       let freezeBlocked = false;
       try { Object.freeze(Object.prototype); } catch { freezeBlocked = true; }
+      let globalNonConfigBlocked = false;
+      try {
+        Object.defineProperty(globalThis, 'Response', {
+          configurable: false,
+          value: () => null,
+        });
+      } catch {
+        globalNonConfigBlocked = true;
+      }
       let uint8Blocked = false;
       try {
         Object.defineProperty(Uint8Array.prototype, 'set', {
@@ -89,6 +98,7 @@ describe('worker-intrinsics-snippet', () => {
       const iterCheck = [];
       for (const x of ['a', 'b']) iterCheck.push(x);
       const restoredArrayIter =
+        globalNonConfigBlocked &&
         arrayIterBlocked &&
         regexpIterBlocked &&
         iterCheck.join(',') === 'a,b' &&

@@ -2,6 +2,7 @@ import type {
   CspAllowlist,
   WorkerStorefrontManifest,
 } from '../schemas/worker-manifest';
+import { StorefrontCompilerError } from './closed-graph-plugin';
 
 const PRIVATE_VETTED_CSP_SETS: Readonly<
   Record<keyof CspAllowlist, ReadonlySet<string>>
@@ -92,6 +93,13 @@ export function summarizeCspGovernance(
 export function buildContentSecurityPolicyHeader(
   manifest: WorkerStorefrontManifest
 ): string {
+  const governance = summarizeCspGovernance(manifest.cspAllowlist);
+  if (governance.unvettedByDirective.scriptOrigins.length > 0) {
+    throw new StorefrontCompilerError(
+      'GRAPH_ESCAPE_BLOCKED',
+      `Unvetted executable scriptOrigins denied: ${governance.unvettedByDirective.scriptOrigins.join(', ')}`
+    );
+  }
   const { scriptOrigins, connectOrigins, imgOrigins } = manifest.cspAllowlist;
   const scriptSrc = Array.from(new Set(["'self'", ...scriptOrigins])).join(' ');
   const imgSrc = Array.from(

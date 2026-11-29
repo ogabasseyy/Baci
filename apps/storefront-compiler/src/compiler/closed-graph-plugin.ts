@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'esbuild';
+import { assertValidMerchantAssetLiterals } from './asset-source-guard';
 import {
   BANNED_MERCHANT_SUBPATH_SPECIFIERS,
   isProhibitedImportSpecifier,
@@ -241,6 +242,12 @@ export function createClosedStorefrontGraphPlugin(options: {
             args.path,
             contents,
             ext as 'tsx' | 'ts' | 'jsx' | 'js'
+          );
+          assertValidMerchantAssetLiterals(
+            args.path,
+            contents,
+            ext as 'tsx' | 'ts' | 'jsx' | 'js',
+            declaredAssetIds
           );
         }
         return {

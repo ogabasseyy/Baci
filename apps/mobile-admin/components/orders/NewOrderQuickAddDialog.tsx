@@ -36,6 +36,7 @@ export function NewOrderQuickAddDialog({
       contentContainerStyle={styles.modalKeyboardCenterContent}
       keyboardAware
       onClose={() => setShowCustomItemModal(false)}
+      scrollEnabled
       visible={showCustomItemModal}
     >
       <View style={[styles.dialog, { backgroundColor: colors.card }]}>

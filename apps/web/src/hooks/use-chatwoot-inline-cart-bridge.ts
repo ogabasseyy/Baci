@@ -10,11 +10,8 @@ import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { evaluateChatwootActionCartFreshness } from './chatwoot-action-cart-freshness';
 import { createChatwootActionGenerations } from './chatwoot-action-generations';
 import { toChatwootCheckoutMerchant } from './chatwoot-checkout-merchant';
-import {
-  CHATWOOT_CHECKOUT_PLACE_PREFIX,
-  type ChatwootCheckoutPlaceResult,
-  isChatwootCheckoutEvent,
-} from './chatwoot-checkout-result';
+import { forwardChatwootOxygenPlaceOutcome } from './chatwoot-checkout-oxygen';
+import { isChatwootCheckoutEvent } from './chatwoot-checkout-result';
 import { isChatwootInlineActionEvent } from './chatwoot-inline-action-event';
 import { dispatchChatwootAuthorizedAction } from './chatwoot-inline-authorized-action';
 import { postChatwootInlineCartActionFailure } from './chatwoot-inline-cart-action-failure';
@@ -29,22 +26,27 @@ export function useChatwootInlineCartBridge(
   widgetOrigin: string,
   checkoutEnabled = false,
   openSecureApplication?: (path: string) => void,
-  onAuthRequired?: () => void
+  onAuthRequired?: () => void,
+  oxygenAvailable?: boolean
 ) {
   const cartState = useCart();
   const merchant = useMerchantSafe()?.merchant ?? null;
   const latestMerchant = useRef(merchant);
-  const latestOpenSecureApplication = useRef(openSecureApplication);
-  const latestOnAuthRequired = useRef(onAuthRequired);
+  const latestState = useRef<ActiveCartState>(cartState);
+  const latestOxygen = useRef({
+    openSecureApplication,
+    onAuthRequired,
+    available: oxygenAvailable ?? Boolean(openSecureApplication),
+  });
   useLayoutEffect(() => {
     latestMerchant.current = merchant;
-    latestOpenSecureApplication.current = openSecureApplication;
-    latestOnAuthRequired.current = onAuthRequired;
-  }, [merchant, openSecureApplication, onAuthRequired]);
-  const latestState = useRef<ActiveCartState>(cartState);
-  useLayoutEffect(() => {
     latestState.current = cartState;
-  }, [cartState, cartState.sharedCartRef]);
+    latestOxygen.current = {
+      openSecureApplication,
+      onAuthRequired,
+      available: oxygenAvailable ?? Boolean(openSecureApplication),
+    };
+  });
 
   useEffect(() => {
     let active = true;
@@ -254,32 +256,22 @@ export function useChatwootInlineCartBridge(
         lineTokens,
         post: (prefix, value) => {
           postToTarget(prefix, value);
-          const openApp = latestOpenSecureApplication.current;
           if (
-            openApp &&
             message.event === 'baci-checkout-place-request' &&
             message.data.paymentMethod === 'oxygen' &&
-            prefix === CHATWOOT_CHECKOUT_PLACE_PREFIX &&
             action.isCurrent() &&
             isCurrentTarget(frame, target, conversationId)
           ) {
-            const result = value as ChatwootCheckoutPlaceResult;
-            if (
-              result.status === 'secure_handoff' &&
-              result.requestId === requestId &&
-              /^\/payments\/oxygen\/[0-9a-f-]{36}$/i.test(result.href)
-            ) {
-              openApp(result.href);
-            } else if (
-              result.status === 'failed' &&
-              result.code === 'auth_required' &&
-              result.requestId === requestId
-            ) {
-              latestOnAuthRequired.current?.();
-            }
+            forwardChatwootOxygenPlaceOutcome({
+              prefix,
+              value,
+              requestId,
+              openSecureApplication: latestOxygen.current.openSecureApplication,
+              onAuthRequired: latestOxygen.current.onAuthRequired,
+            });
           }
         },
-        oxygenAvailable: Boolean(latestOpenSecureApplication.current),
+        oxygenAvailable: latestOxygen.current.available,
         postRawPayload: (payload) => target.postMessage(payload, widgetOrigin),
         getCartState: () => latestState.current,
         getMerchant: () => toChatwootCheckoutMerchant(latestMerchant.current),
@@ -298,7 +290,6 @@ export function useChatwootInlineCartBridge(
         },
       });
     }
-
     window.addEventListener('message', onMessage);
     return () => {
       active = false;

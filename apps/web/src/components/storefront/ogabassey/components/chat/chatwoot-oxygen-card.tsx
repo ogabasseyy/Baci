@@ -10,6 +10,7 @@ import {
   type OxygenCustomerPrefill,
   oxygenCustomerPrefillSchema,
 } from '@/schemas/oxygen-customer-prefill';
+import { isOxygenSettledStatus } from '@/schemas/oxygen-checkout-order';
 
 const OxygenApplicationDialog = lazy(() =>
   import('@/components/payments/oxygen/OxygenApplicationDialog').then(
@@ -95,12 +96,15 @@ export function ChatwootOxygenCard({
           typeof order?.net_payable === 'number' &&
           Number.isFinite(order.net_payable)
             ? order.net_payable
-            : typeof order?.total === 'number' && Number.isFinite(order.total)
-              ? order.total
-              : undefined;
+            : null;
+        if (rawPayable === null) {
+          throw new Error('Order contact unavailable');
+        }
+        const isZeroDue =
+          rawPayable <= 0 || isOxygenSettledStatus(order?.payment_status);
         if (!controller.signal.aborted) {
           setOrderNumber(number);
-          if (rawPayable !== undefined && rawPayable <= 0) {
+          if (isZeroDue) {
             setZeroDue(true);
             setOrderTotal(undefined);
           } else {

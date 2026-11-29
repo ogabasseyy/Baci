@@ -226,26 +226,9 @@ export function OxygenApplicationDialog({
                                 : undefined
                             }
                           >
-                            {onCompleted ? (
-                              <OxygenOrderConfirmationContext.Provider
-                                value={onCompleted}
-                              >
-                                <OxygenProviderFlow
-                                  active={open && !selfieUrl}
-                                  orderId={orderId}
-                                  merchantSlug={merchantSlug}
-                                  prefill={prefill}
-                                  conversational={embedded}
-                                  productAmount={productAmount}
-                                  products={products}
-                                  currency={currency}
-                                  onProgress={(value) => {
-                                    stage.current = value;
-                                    if (embedded) setChatStage(value);
-                                  }}
-                                />
-                              </OxygenOrderConfirmationContext.Provider>
-                            ) : (
+                            <OxygenOrderConfirmationContext.Provider
+                              value={onCompleted}
+                            >
                               <OxygenProviderFlow
                                 active={open && !selfieUrl}
                                 orderId={orderId}
@@ -260,7 +243,7 @@ export function OxygenApplicationDialog({
                                   if (embedded) setChatStage(value);
                                 }}
                               />
-                            )}
+                            </OxygenOrderConfirmationContext.Provider>
                           </div>
                         </OxygenPaymentOpenContext.Provider>
                       </OxygenHostedOriginsContext.Provider>

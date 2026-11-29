@@ -370,4 +370,28 @@ describe('ChatwootInlineCartBridge in-chat checkout', () => {
       );
     });
   });
+
+  it('invokes onAuthRequired even when openSecureApplication is undefined', async () => {
+    resetChatwootCheckoutOrderMemory();
+    const { target, postMessage } = installFrame();
+    const onAuthRequired = vi.fn();
+    render(<HookHarness checkoutEnabled onAuthRequired={onAuthRequired} />);
+
+    await act(async () => {
+      await establishWidgetContext(target, postMessage);
+      sendWidgetMessage(target, 'baci-checkout-place-request', {
+        ...placeData,
+        customer: { ...placeData.customer, email: 'guest@example.com' },
+        cartVersion: 8,
+        paymentMethod: 'oxygen',
+      });
+      await waitFor(() => expect(onAuthRequired).toHaveBeenCalledTimes(1), {
+        timeout: 10_000,
+      });
+    });
+
+    expect(widgetPosts(postMessage, 'baci-checkout-place-result:')).toEqual([
+      { requestId: 'place-request-1', status: 'failed', code: 'auth_required' },
+    ]);
+  });
 });

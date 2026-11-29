@@ -65,6 +65,7 @@ describe('ChatwootOxygenCard', () => {
           payment_method: 'oxygen',
           customer_name: 'Ada Obi',
           customer_email: 'ada@example.com',
+          net_payable: 90_000,
         },
       })
     );
@@ -123,6 +124,7 @@ describe('ChatwootOxygenCard', () => {
             payment_method: 'oxygen',
             customer_name: 'Ada Obi',
             customer_email: 'ada@example.com',
+            net_payable: 90_000,
           },
         })
       );
@@ -230,5 +232,61 @@ describe('ChatwootOxygenCard', () => {
     expect(screen.queryByTestId('oxygen-dialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Return to chat' }));
     expect(onCloseCard).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed when net_payable is missing instead of falling back to gross order.total', async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        order: {
+          id: '60000000-0000-4000-8000-000000000001',
+          payment_method: 'oxygen',
+          customer_name: 'Ada Obi',
+          customer_email: 'ada@example.com',
+          total: 150_000,
+        },
+      })
+    );
+
+    render(
+      <ChatwootOxygenCard
+        orderId="60000000-0000-4000-8000-000000000001"
+        storeSlug="ogabassey"
+      />
+    );
+
+    expect(
+      await screen.findByText('I couldn’t load the details from your checkout.')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('oxygen-dialog')).not.toBeInTheDocument();
+  });
+
+  it('renders the zero-due notice for settled orders even when net_payable is positive', async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        order: {
+          id: '60000000-0000-4000-8000-000000000001',
+          payment_method: 'oxygen',
+          payment_status: 'paid',
+          customer_name: 'Ada Obi',
+          customer_email: 'ada@example.com',
+          total: 100_000,
+          net_payable: 100_000,
+        },
+      })
+    );
+
+    render(
+      <ChatwootOxygenCard
+        orderId="60000000-0000-4000-8000-000000000001"
+        storeSlug="ogabassey"
+      />
+    );
+
+    expect(
+      await screen.findByText(
+        'This order is already covered — no financing is required.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('oxygen-dialog')).not.toBeInTheDocument();
   });
 });

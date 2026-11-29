@@ -2,9 +2,10 @@ import { z } from 'zod';
 import { checkOxygenStorefrontAvailability } from '@/components/storefront/ogabassey/pages/checkout/check-oxygen-storefront-availability';
 import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
 import { createClient } from '@/lib/supabase/client';
-import type {
-  ChatwootCheckoutFailureCode,
-  ChatwootCheckoutPlaceResult,
+import {
+  CHATWOOT_CHECKOUT_PLACE_PREFIX,
+  type ChatwootCheckoutFailureCode,
+  type ChatwootCheckoutPlaceResult,
 } from './chatwoot-checkout-result';
 
 export type ChatwootOxygenSessionCheck =
@@ -60,5 +61,27 @@ export function postChatwootOxygenHandoff(input: {
       status: 'secure_handoff',
       href: `/payments/oxygen/${input.orderId}`,
     });
+  }
+}
+
+/** Triggers Oxygen card launch or sign-in when an Oxygen place result is emitted. */
+export function forwardChatwootOxygenPlaceOutcome(input: {
+  prefix: string;
+  value: unknown;
+  requestId: string;
+  openSecureApplication?: (path: string) => void;
+  onAuthRequired?: () => void;
+}): void {
+  if (input.prefix !== CHATWOOT_CHECKOUT_PLACE_PREFIX) return;
+  const result = input.value as ChatwootCheckoutPlaceResult;
+  if (result.requestId !== input.requestId) return;
+  if (
+    input.openSecureApplication &&
+    result.status === 'secure_handoff' &&
+    /^\/payments\/oxygen\/[0-9a-f-]{36}$/i.test(result.href)
+  ) {
+    input.openSecureApplication(result.href);
+  } else if (result.status === 'failed' && result.code === 'auth_required') {
+    input.onAuthRequired?.();
   }
 }

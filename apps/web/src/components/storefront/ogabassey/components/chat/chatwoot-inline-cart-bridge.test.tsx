@@ -103,7 +103,8 @@ describe('ChatwootInlineCartBridge', () => {
       'https://chatwoot.example.com',
       false,
       undefined,
-      undefined
+      undefined,
+      false
     );
     expect(view.container).toBeEmptyDOMElement();
 
@@ -125,7 +126,8 @@ describe('ChatwootInlineCartBridge', () => {
       'https://chatwoot.example.com',
       true,
       undefined,
-      undefined
+      expect.any(Function),
+      false
     );
   });
 
@@ -139,6 +141,7 @@ describe('ChatwootInlineCartBridge', () => {
           payment_method: 'oxygen',
           customer_name: 'Ada Obi',
           customer_email: 'ada@example.com',
+          net_payable: 90_000,
         },
       })
     );
@@ -286,6 +289,59 @@ describe('ChatwootInlineCartBridge', () => {
     expect(typeof mocks.useChatwootInlineCartBridge.mock.lastCall?.[4]).toBe(
       'function'
     );
+    expect(mocks.useChatwootInlineCartBridge.mock.lastCall?.[5]).toBe(true);
+  });
+
+  it('mounts ChatwootOxygenCard on verified secure_handoff even if initial mount availability failed', async () => {
+    mocks.merchant.id = 'merchant-1';
+    mocks.merchant.feature_settings = { oxygen_enabled: true };
+    mocks.checkAvailability.mockResolvedValueOnce(false);
+    const orderId = '60000000-0000-4000-8000-000000000001';
+    const holder = document.createElement('div');
+    holder.id = 'cw-widget-holder';
+    const widget = document.createElement('iframe');
+    widget.id = 'chatwoot_live_chat_widget';
+    holder.append(widget);
+    document.body.append(holder);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          order: {
+            id: orderId,
+            payment_method: 'oxygen',
+            customer_name: 'Ada Obi',
+            customer_email: 'ada@example.com',
+            net_payable: 90_000,
+          },
+        })
+      )
+    );
+
+    render(
+      <ChatwootInlineCartBridge
+        storeSlug="store-a"
+        widgetOrigin="https://chatwoot.example.com"
+        checkoutEnabled
+      />
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mocks.useChatwootInlineCartBridge.mock.lastCall?.[5]).toBe(false);
+    const openApp = mocks.useChatwootInlineCartBridge.mock.lastCall?.[3] as
+      | ((path: string) => void)
+      | undefined;
+    expect(openApp).toBeTypeOf('function');
+    act(() => {
+      openApp?.(`/payments/oxygen/${orderId}`);
+    });
+
+    expect(
+      await within(holder).findByLabelText('Secure application order')
+    ).toHaveTextContent(orderId);
   });
 
   it('opens sign-in when bank lookup returns auth_required and posts baci-ekaette-oxygen-completed on completion', async () => {

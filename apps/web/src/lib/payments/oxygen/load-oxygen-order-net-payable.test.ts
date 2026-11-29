@@ -78,15 +78,15 @@ function makeSupabaseMock({
 }
 
 describe('loadOxygenOrderNetPayable', () => {
-  it('subtracts active wallet and savings credits from gross order total', async () => {
+  it('subtracts active wallet and savings credits from gross order total even when wallet_amount_used is 0', async () => {
     const supabase = makeSupabaseMock({
-      walletAmountUsed: 15_000,
+      walletAmountUsed: 0,
       walletRows: [
         {
           amount: 15_000,
           status: 'completed',
           source_type: 'order_redemption',
-          type: 'debit',
+          type: 'redemption',
         },
       ],
       savingsRows: [{ amount: 5_000, metadata: { status: 'active' } }],
@@ -105,6 +105,41 @@ describe('loadOxygenOrderNetPayable', () => {
     });
 
     expect(net).toBe(80_000);
+  });
+
+  it('nets completed order_reversal rows back out of wallet credit', async () => {
+    const supabase = makeSupabaseMock({
+      walletAmountUsed: 0,
+      walletRows: [
+        {
+          amount: 15_000,
+          status: 'completed',
+          source_type: 'order_redemption',
+          type: 'redemption',
+        },
+        {
+          amount: 5_000,
+          status: 'completed',
+          source_type: 'order_reversal',
+          type: 'credit',
+        },
+      ],
+      savingsRows: [],
+    });
+
+    const net = await loadOxygenOrderNetPayable({
+      supabase,
+      userId: 'user-1',
+      merchantSlug: 'ogabassey',
+      orderId: 'order-1',
+      order: {
+        total: 100_000,
+        amount_paid: 0,
+        payment_status: 'partially_paid',
+      },
+    });
+
+    expect(net).toBe(90_000);
   });
 
   it('returns null when the owned customer record cannot be resolved', async () => {

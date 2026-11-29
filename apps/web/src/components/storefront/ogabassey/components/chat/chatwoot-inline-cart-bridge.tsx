@@ -69,19 +69,28 @@ export function ChatwootInlineCartBridge({
       cancelled = true;
     };
   }, [activeSlug, checkoutEnabled, merchantId, merchantOxygenSetting, storeSlug]);
-  const oxygenEnabled =
+  const canOpenOxygen =
     checkoutEnabled &&
     (isOxygenStorefrontStagingEnabled() ||
       (Boolean(merchantId) &&
         activeSlug === storeSlug &&
-        merchantOxygenSetting !== false &&
-        remoteOxygenMerchantId === merchantId));
+        merchantOxygenSetting !== false));
+  const oxygenEnabled =
+    canOpenOxygen &&
+    (isOxygenStorefrontStagingEnabled() ||
+      remoteOxygenMerchantId === merchantId);
   useChatwootInlineCartBridge(
     storeSlug,
     widgetOrigin,
     checkoutEnabled,
-    oxygenEnabled ? setApplicationPath : undefined,
-    oxygenEnabled ? () => setSignInOpen(true) : undefined
+    canOpenOxygen
+      ? (path) => {
+          if (merchantId) setRemoteOxygenMerchantId(merchantId);
+          setApplicationPath(path);
+        }
+      : undefined,
+    checkoutEnabled ? () => setSignInOpen(true) : undefined,
+    oxygenEnabled
   );
   useEffect(() => {
     if (!inlineEnabled || activeSlug !== storeSlug || basePath === undefined)

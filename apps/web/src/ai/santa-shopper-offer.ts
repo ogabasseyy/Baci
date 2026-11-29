@@ -1,14 +1,28 @@
 const UNITS = String.raw`GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|pro|max|plus|ultra|mini`;
 const NUMBER = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?`;
+const SUFFIXES = 'thousand|million|billion|mil|mn|bn|k|m|b';
+const MULTIPLIERS: Record<string, number> = {
+  k: 1e3,
+  thousand: 1e3,
+  m: 1e6,
+  mn: 1e6,
+  mil: 1e6,
+  million: 1e6,
+  b: 1e9,
+  bn: 1e9,
+  billion: 1e9,
+};
+const CURRENCY_MARK = String.raw`(?:[₦₵$£€¥₹]|\b(?:NGN|USD|GBP|EUR|CAD|AUD|JPY|INR|BRL|ZAR|AED|KES|GHS|EGP|XAF|XOF|RWF|TZS|UGX)\s?|\bnaira\s?)`;
 /**
- * An amount that reads as money: a currency mark (with an optional "k"), 3+
+ * An amount that reads as money: a currency mark (with an optional "k", "m"
+ * or "bn"), 3+
  * digits or separators (not a bare year), a "k", or one or two digits right
  * after offer words. Only used to tell the team what the shopper offered.
  */
 const SHOPPER_AMOUNT = new RegExp(
   [
-    String.raw`(?:[₦$£€¥₹]|\b(?:NGN|USD|GBP|EUR|CAD|AUD|JPY|INR|BRL|ZAR|AED|KES|GHS|EGP|XAF|XOF|RWF|TZS|UGX)\s?|\bnaira\s?)\s?(${NUMBER})(?![\d,])\s?(k\b)?`,
-    String.raw`\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)(?![\d,])\s?(k\b)?(?!\s?(?:${UNITS})\b)`,
+    String.raw`${CURRENCY_MARK}\s?(${NUMBER})(?![\d,])(?:\s?(${SUFFIXES})\b)?`,
+    String.raw`\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)(?![\d,])\s?(k\b)?(?!\s?(?:${UNITS}|m|mn|mil|bn|b|million|billion)\b)`,
     String.raw`\b(\d{1,2}(?:\.\d+)?)\s?(k)\b`,
     String.raw`\b(?:pay|offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing)|have|got|for|at|only)[\s:,-]+(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}(\d{1,2}(?:\.\d+)?)\b(?![\w%]|[.,]\d)`,
     String.raw`\b(\d{1,2}(?:\.\d+)?)\s+(?:is\s+)?my\s+(?:(?:final|last|best|max)\s+)?(?:offer|budget)\b`,
@@ -46,6 +60,7 @@ const SYMBOL_CODES: Record<string, string> = {
   '¥': 'JPY',
   '₹': 'INR',
   '₦': 'NGN',
+  '₵': 'GHS',
 };
 const WORD_CODES: Record<string, string> = {
   dollar: 'USD',
@@ -69,8 +84,12 @@ const WORD_CODES: Record<string, string> = {
   francs: 'XAF',
 };
 const CURRENCY_WORDS = Object.keys(WORD_CODES).join('|');
+const SYMBOLS = '[$£€¥₹₦₵]';
+const CODE_WORDS = String.raw`\b(?:${FOREIGN_CODES.join('|')}|${CURRENCY_WORDS})\b`;
+const MARKED_NUMBER = String.raw`\d[\d,.]*(?:\s?(?:${SUFFIXES}))?`;
+/** A mark before the number, or after it ("700$", not the "2 $" in "2 $50"). */
 const MARKED_AMOUNT = new RegExp(
-  String.raw`([$£€¥₹₦]|\b(?:${FOREIGN_CODES.join('|')}|${CURRENCY_WORDS})\b)\s?\d[\d,.]*\s?k?\b|\d[\d,.]*\s?k?\s?(\b(?:${FOREIGN_CODES.join('|')}|${CURRENCY_WORDS})\b)`,
+  String.raw`(${SYMBOLS}|${CODE_WORDS})\s?${MARKED_NUMBER}\b|${MARKED_NUMBER}\s?(${CODE_WORDS}|${SYMBOLS}(?!\s?\d))`,
   'gi'
 );
 
@@ -101,8 +120,13 @@ export function shopperAmounts(message: string, productName = ''): number[] {
     : message;
   for (const token of productName.toLowerCase().split(/[^a-z0-9]+/)) {
     if (/\d/.test(token)) {
+      // Not where it carries a currency mark or follows offer words: that is
+      // an offer which happens to equal the model number.
       text = text.replace(
-        new RegExp(String.raw`\b${escapeRegExp(token)}\b`, 'gi'),
+        new RegExp(
+          String.raw`(?<!(?:${CURRENCY_MARK}|\b(?:pay|offer|offering)\s)\s?)\b${escapeRegExp(token)}\b`,
+          'gi'
+        ),
         ' '
       );
     }
@@ -111,8 +135,9 @@ export function shopperAmounts(message: string, productName = ''): number[] {
     // "Christmas 2026" is a year, not an offer.
     if (match[3] && !match[4] && /^(?:19|20)\d{2}$/.test(match[3])) return [];
     const raw = match[1] ?? match[3] ?? match[5] ?? match[7] ?? match[8] ?? '';
-    const kilo = Boolean(match[2] || match[4] || match[6]);
-    const value = Number.parseFloat(raw.replace(/,/g, '')) * (kilo ? 1000 : 1);
+    const suffix = (match[2] ?? match[4] ?? match[6] ?? '').toLowerCase();
+    const value =
+      Number.parseFloat(raw.replace(/,/g, '')) * (MULTIPLIERS[suffix] ?? 1);
     return Number.isFinite(value) ? [value] : [];
   });
 }

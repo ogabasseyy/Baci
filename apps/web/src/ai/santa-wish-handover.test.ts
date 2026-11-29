@@ -99,26 +99,20 @@ describe('bugfix: the stricter rule judges the whole chat for money', () => {
     });
   });
 
-  it('keeps Santa words beside a checked cart line', () => {
-    const result = decide('Your wish is granted!', {
-      offers: [offer('Demo Phone X', 98000)],
-      shopper: ['I can pay 98k for Demo Phone X'],
-    });
-    expect(result).toEqual({
-      reply: 'Your wish is granted!',
-      offers: [offer('Demo Phone X', 98000)],
-    });
-  });
-
-  it('hands over a checked grant whose words type money', () => {
-    const result = decide('You save ₦2,000!', {
-      offers: [offer('Demo Phone X', 98000)],
-    });
-    expect(result.handover).toMatchObject({
-      productName: 'Demo Phone X',
-      checkedPrice: 98000,
-      catalogPrice: 100000,
-    });
+  it.each([
+    'Your wish is granted!',
+    "That's 15 for you",
+    'You save ₦2,000!',
+    "You'll save 50!",
+    'It is half price for you!',
+    'Yours for fifty!',
+    'You can split the payment over three weeks.',
+    '',
+  ])('shows only the store line beside a checked price, not "%s"', (reply) => {
+    const offers = [offer('Demo Phone 15', 98000)];
+    expect(
+      decide(reply, { offers, shopper: ['I can pay 98k for Demo Phone 15'] })
+    ).toEqual({ reply: 'Ho ho ho! Your wish is granted.', offers });
   });
 
   it('hands over a refused grant or an ASK_TEAM line, with the product', () => {
@@ -255,51 +249,12 @@ describe('bugfix: a listed model number is not money', () => {
 });
 
 describe('bugfix: amounts the team note must not guess', () => {
-  it('never sends a written-out price beside a checked cart line', () => {
-    expect(
-      handedOver(
-        decide('Yours for fifty!', { offers: [offer('Demo Phone X', 98000)] })
-      )
-    ).toBe(true);
-  });
-
   it('reports no offer when one message has different amounts', () => {
     const result = decide('x', {
       shopper: ['70k for one phone and 80k for the other'],
     });
     expect(handedOver(result)).toBe(true);
     expect(result.handover?.shopperOffer).toBeUndefined();
-  });
-});
-
-describe('bugfix: nothing beside the store price can contradict it', () => {
-  const offers = [offer('Demo Phone 15', 98000)];
-
-  it.each([
-    "You'll save 50!",
-    'It is half price for you!',
-    'I knocked a little off the price.',
-  ])('hands over a savings claim: %s', (reply) => {
-    expect(handedOver(decide(reply, { offers }))).toBe(true);
-  });
-
-  it.each([
-    'Wish granted, that is 50 better!',
-    'Wish granted, you keep twenty!',
-    'Your wish is granted, half of it was kindness!',
-  ])('keeps the offer but swaps in store words for %s', (reply) => {
-    expect(decide(reply, { offers })).toEqual({
-      reply: 'Ho ho ho! Your wish is granted.',
-      offers,
-    });
-  });
-
-  it.each([
-    'Your Demo Phone 15 wish is granted!',
-    'The 15 is a lovely choice, with 128GB!',
-    'Granted in time for Christmas 2026!',
-  ])('keeps Santa own words: %s', (reply) => {
-    expect(decide(reply, { offers })).toEqual({ reply, offers });
   });
 });
 
@@ -312,5 +267,11 @@ describe('bugfix: a refused amount is not the shopper offer', () => {
     const result = decide('x', { shopper: [message] });
     expect(handedOver(result)).toBe(true);
     expect(result.handover?.shopperOffer).toBeUndefined();
+  });
+});
+
+describe('bugfix: a cedi price is money', () => {
+  it('never sends it without a checked cart line', () => {
+    expect(handedOver(decide('I can do GH₵700'))).toBe(true);
   });
 });

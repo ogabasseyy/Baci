@@ -58,3 +58,43 @@ describe('bugfix: currency words written before the number', () => {
     ).toEqual([]);
   });
 });
+
+describe('bugfix: symbols, suffixes and model-number offers', () => {
+  it.each([
+    '700$ for Demo Phone X',
+    '700 € for it',
+    '$2m for it',
+    'GH₵700 for it',
+  ])('is not an NGN offer: %s', (message) => {
+    expect(
+      shopperAmounts(withoutForeignAmounts(message, 'NGN'), 'Demo Phone X')
+    ).toEqual([]);
+  });
+
+  it('keeps a store-currency amount after a bare number', () => {
+    expect(
+      shopperAmounts(withoutForeignAmounts('qty 2 ₦500 each', 'NGN'))
+    ).toEqual([500]);
+  });
+
+  it.each([
+    ['I offer ₦2m for Demo Phone X', 2_000_000],
+    ['₦1.5 million', 1_500_000],
+    ['NGN 3mn', 3_000_000],
+    ['₦1bn', 1_000_000_000],
+    ['GH₵700', 700],
+  ])('reads the whole amount in "%s"', (message, amount) => {
+    expect(shopperAmounts(message, 'Demo Phone X')).toEqual([amount]);
+  });
+
+  it('does not report the digits of an unmarked "500m"', () => {
+    expect(shopperAmounts('a 500m cable')).toEqual([]);
+  });
+
+  it.each([
+    'I offer $15 for iPhone 15',
+    'I will pay 15 for the iPhone 15',
+  ])('keeps an offer equal to the model number: %s', (message) => {
+    expect(shopperAmounts(message, 'iPhone 15')).toEqual([15]);
+  });
+});

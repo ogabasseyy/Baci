@@ -4,7 +4,7 @@
  * looks for money-like content only, so model names and sizes ("iPhone 15 128GB", "256 GB", "5000 mAh") pass.
  */
 const CURRENCY =
-  /[₦$£€¥₹]|\b(?:naira|kobo|NGN|USD|GBP|EUR|CAD|AUD|JPY|INR|BRL|ZAR|AED|KES|GHS|EGP|XAF|XOF|RWF|TZS|UGX|dollars?|pounds? sterling|euros?|cedis?|shillings?|rand|dirhams?|rupees?|yen)\b/i;
+  /[₦₵$£€¥₹]|\b(?:naira|kobo|NGN|USD|GBP|EUR|CAD|AUD|JPY|INR|BRL|ZAR|AED|KES|GHS|EGP|XAF|XOF|RWF|TZS|UGX|dollars?|pounds? sterling|euros?|cedis?|shillings?|rand|dirhams?|rupees?|yen)\b/i;
 /** Any three capital letters right by a number reads as a currency code. */
 const CODE_BY_NUMBER = /\d\s?[A-Z]{3}\b|\b[A-Z]{3}\s?\d/;
 const COUNTS = String.raw`GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|px|kids?|children|years?|months?|days?|hours?|minutes?|people|friends?|wishes|gifts?|times|options?|choices?`;
@@ -83,34 +83,6 @@ const SAVINGS =
 
 export function mentionsSantaDealTerms(text: string): boolean {
   return DEAL_TERMS.test(plain(text)) || SAVINGS.test(plain(text));
-}
-
-const SPEC =
-  /\b\d+(?:\.\d+)?\s?(?:GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|px|G)\b|\b20[2-9]\d\b/gi;
-const ANY_NUMBER = new RegExp(
-  String.raw`\d|\b(?:${SMALL_WORDS}|${LARGE_WORDS}|half|twice|double)\b`,
-  'i'
-);
-
-/**
- * Whether the words carry a number besides the products' own names, sizes and
- * years. Beside the store's price line such a number could contradict it.
- */
-export function santaTypesANumber(
-  text: string,
-  productNames: readonly string[]
-): boolean {
-  let rest = plain(text).toLowerCase();
-  for (const name of productNames) {
-    rest = rest.replaceAll(name.toLowerCase(), ' ');
-  }
-  const nameNumbers = new Set(
-    productNames.flatMap((name) => name.match(/\d+/g) ?? [])
-  );
-  rest = rest
-    .replace(SPEC, ' ')
-    .replace(/\b\d+\b/g, (digits) => (nameNumbers.has(digits) ? ' ' : digits));
-  return ANY_NUMBER.test(rest);
 }
 
 /** Outside companies and the chat software: Santa must never name them. */

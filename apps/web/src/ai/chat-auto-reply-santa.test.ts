@@ -63,7 +63,7 @@ beforeEach(() => {
 describe('answerSantaWish', () => {
   it('answers as Santa with the verified offer and bounded verification timeout', async () => {
     expect(await answerSantaWish(input)).toEqual({
-      reply: 'Deal!',
+      reply: 'Granted.',
       offers: [offer],
     });
     expect(mocks.text.mock.calls[0][0].system).toMatch(/^SANTA SYSTEM\n\n/);
@@ -127,16 +127,16 @@ describe('answerSantaWish', () => {
     });
   });
 
-  it('bugfix: never sends Santa words that type a price; an elf takes it', async () => {
+  it('bugfix: never sends Santa words that type a price beside the offer', async () => {
     mocks.verify.mockResolvedValue({
       reply: 'Deal at ₦50,000!',
       offers: [offer],
       dropped: false,
     });
-    const result = await answerSantaWish(input);
-    expect(result.reply).toBe(SANTA_ELF_HANDOVER_REPLY);
-    expect(result.offers).toEqual([]);
-    expect(result.handover?.checkedPrice).toBe(90000);
+    expect(await answerSantaWish(input)).toEqual({
+      reply: 'Granted.',
+      offers: [offer],
+    });
   });
 
   it('fails fast when the shared deadline is already exhausted', async () => {

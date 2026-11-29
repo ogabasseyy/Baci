@@ -9,7 +9,6 @@ import {
   santaNamesOutsideCompany,
   santaPromisesAPerson,
   santaRevealsStoreCosts,
-  santaTypesANumber,
 } from '@/ai/santa-money-rule';
 import {
   shopperAmounts,
@@ -69,15 +68,15 @@ function wordsProblem(draft: string): string | null {
 }
 
 /**
- * The reply the shopper gets. The rule (owner's choice): once the shopper has
- * mentioned money anywhere in the chat the code can see, Santa's own words go
- * out only beside a store-checked cart line; otherwise a person (an "elf")
- * takes the wish. Wishes with no money keep Santa's words, which still must
- * name no money, deal, outside company or person, and never agree a sale.
- * When the earlier chat is unknown (unread or cut short), "granted" goes to a
- * person too, since an offer could sit in the unread part. Listed model
- * numbers ("Nokia 3310") are not money. Unchecked words are never sent; the
- * team is told nothing has been agreed.
+ * The reply the shopper gets (owner's choices). Beside a store-checked cart
+ * line, Santa's own words are never sent: a fixed store line goes out, so
+ * nothing can contradict the price. Without one, money anywhere in the chat
+ * the code can see sends the wish to a person (an "elf"). Wishes with no money
+ * keep Santa's words, which still must name no money, deal, outside company or
+ * person, and never agree a sale. When the earlier chat is unknown (unread or
+ * cut short), "granted" goes to a person too, since an offer could sit in the
+ * unread part. Listed model numbers ("Nokia 3310") are not money. Unchecked
+ * words are never sent; the team is told nothing has been agreed.
  */
 export function decideSantaWishReply(input: {
   verified: SantaVerifiedAnswer;
@@ -142,18 +141,7 @@ export function decideSantaWishReply(input: {
   };
 
   if (offers.length > 0) {
-    const draft = verified.reply || SANTA_GRANTED_FALLBACK_TEXT;
-    const problem = wordsProblem(unnumbered(draft));
-    if (problem) return handover(problem);
-    // The grant stands; words with a number of their own are swapped for the
-    // store's, so nothing sits beside the price line that could contradict it.
-    const names = offers.map((offer) => offer.name);
-    return {
-      reply: santaTypesANumber(unnumbered(draft), names)
-        ? SANTA_GRANTED_FALLBACK_TEXT
-        : draft,
-      offers,
-    };
+    return { reply: SANTA_GRANTED_FALLBACK_TEXT, offers };
   }
   if (verified.dropped) {
     return handover('Santa tried to agree a price the store would not honour');

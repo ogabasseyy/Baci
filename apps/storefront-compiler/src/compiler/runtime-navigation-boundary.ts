@@ -1,4 +1,5 @@
 import { buildRuntimeEventIntrinsicsSnippet } from './runtime-event-intrinsics';
+import { buildStandaloneNavActionsSnippet } from './standalone-nav-actions-snippet';
 
 export function buildRuntimeNavigationBoundarySnippet(
   merchantSlug?: string
@@ -64,63 +65,7 @@ function resolveAllowedStandaloneHref(rawUrl, trustedOrigin, authorizedHref, bas
   } catch { return null; }
 }
 
-const NATIVE_LOCATION_ASSIGN =
-  typeof window !== 'undefined' && typeof window.location?.assign === 'function'
-    ? window.location.assign.bind(window.location)
-    : null;
-const NATIVE_WINDOW_OPEN =
-  typeof window !== 'undefined' && typeof window.open === 'function'
-    ? window.open.bind(window)
-    : null;
-const INITIAL_WINDOW_ORIGIN =
-  typeof window !== 'undefined' && typeof window.location?.origin === 'string' ? window.location.origin : '';
-let authorizedStandaloneNavHref = null;
-
-function openAuthorizedStandaloneWindow(safeHref) {
-  if (!NATIVE_WINDOW_OPEN) return null;
-  const win = NATIVE_WINDOW_OPEN(safeHref, '_blank');
-  if (win) { try { win.opener = null; } catch {} }
-  return win;
-}
-
-function dispatchAuthorizedStandaloneLocationAssign(safePath) {
-  if (!NATIVE_LOCATION_ASSIGN) return;
-  let targetHref = null;
-  try {
-    if (hasHttpOriginPrefix(INITIAL_WINDOW_ORIGIN)) targetHref = readParsedUrlParts(safePath, INITIAL_WINDOW_ORIGIN).href;
-  } catch {}
-  authorizedStandaloneNavHref = targetHref;
-  try { NATIVE_LOCATION_ASSIGN(safePath); } finally { authorizedStandaloneNavHref = null; }
-}
-
-function dispatchAuthorizedStandaloneDownload(safeHref, downloadName) {
-  if (typeof document === 'undefined' || !document) return;
-  const dlAnchor = CALL_DOC_CREATE_ELEM
-    ? CALL_DOC_CREATE_ELEM(document, 'a')
-    : !DOC_PROTO && typeof document.createElement === 'function'
-      ? document.createElement('a')
-      : null;
-  if (!dlAnchor) return;
-  if (CALL_ELEM_SET_ATTR) {
-    CALL_ELEM_SET_ATTR(dlAnchor, 'href', safeHref);
-    CALL_ELEM_SET_ATTR(dlAnchor, 'download', downloadName);
-  } else if (!ELEM_PROTO && typeof dlAnchor.setAttribute === 'function') {
-    dlAnchor.setAttribute('href', safeHref);
-    dlAnchor.setAttribute('download', downloadName);
-  } else {
-    return;
-  }
-  if (trustedDownloadAnchors && CALL_WEAKSET_ADD) {
-    try { CALL_WEAKSET_ADD(trustedDownloadAnchors, dlAnchor); } catch {}
-  }
-  authorizedStandaloneNavHref = safeHref;
-  try {
-    if (CALL_HTMLELEM_CLICK) CALL_HTMLELEM_CLICK(dlAnchor);
-    else if (!HTMLELEM_PROTO && typeof dlAnchor.click === 'function') dlAnchor.click();
-  } finally {
-    authorizedStandaloneNavHref = null;
-  }
-}
+${buildStandaloneNavActionsSnippet()}
 
 function isQualifyingLinkActivationEvent(event) {
   if (!event) return false;
@@ -176,9 +121,14 @@ function attachLinkActivationBoundary(isFramed) {
   const executePendingLinkNav = (event, state) => {
     if (!state || state.done) return;
     state.done = true;
-    if (wasMerchantPrevented(event)) return;
+    if (activeLinkReservation === state.reservation) activeLinkReservation = null;
+    if (state.reservation?.claimed) return;
+    if (wasMerchantPrevented(event)) {
+      if (state.reservation?.win) closeReservedStandaloneWindow(state.reservation.win);
+      return;
+    }
     if (state.download !== null) dispatchAuthorizedStandaloneDownload(state.href, state.download);
-    else if (state.newTab) openAuthorizedStandaloneWindow(state.href);
+    else if (state.newTab) commitReservedStandaloneWindow(state.reservation?.win, state.href);
     else dispatchAuthorizedStandaloneLocationAssign(state.href);
   };
   const onWindowCapture = (event) => {
@@ -233,7 +183,8 @@ function attachLinkActivationBoundary(isFramed) {
       allowedHref === INITIAL_WINDOW_ORIGIN || rmStartsWith(allowedHref, INITIAL_WINDOW_ORIGIN + '/');
     const downloadName = isSameOriginDest && !hasModifierOrAux && typeof rawDownload === 'string' ? rawDownload : null;
     const wantsNewTab = downloadName === null && (normTarget === '_blank' || hasModifierOrAux);
-    const state = { href: allowedHref, newTab: wantsNewTab, download: downloadName, done: false };
+    const reservation = wantsNewTab ? reserveAuthorizedStandaloneWindow() : null;
+    const state = { href: allowedHref, newTab: wantsNewTab, download: downloadName, reservation, done: false };
     schedulePostDispatchTask(() => executePendingLinkNav(event, state));
   };
   addWinListener('click', onWindowCapture, true);

@@ -221,5 +221,28 @@ describe('route-enrichment-snippet', () => {
     });
     expect(samePathBootstrap).toBe(true);
     expect(requestedUrls).toHaveLength(6);
+    const revDone = waitForNextApply();
+    const revKey = [...pendingResolvers.keys()][5] ?? '';
+    pendingResolvers.get(revKey)?.('UnpublishedBrand');
+    await revDone;
+    // Empty authoritative host catalog products: [] excludes stale worker rows
+    expect(state.props.products).toEqual([]);
+
+    const memberDone = waitForNextApply();
+    expect(
+      enricher('/collections/phones', 5, {
+        catalog: {
+          revision: 'rev-new-10',
+          products: [
+            { id: 'p-Apple', slug: 's-Apple', price: 250, available: true },
+          ],
+        },
+      })
+    ).toBe(true);
+    const memberKey = [...pendingResolvers.keys()][6] ?? '';
+    pendingResolvers.get(memberKey)?.('Samsung');
+    await memberDone;
+    // Stale worker row 'p-Samsung' absent from host products ['p-Apple'] is filtered out
+    expect(state.props.products).toEqual([]);
   });
 });

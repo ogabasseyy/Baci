@@ -146,9 +146,13 @@ describe('runtime-navigation-boundary', () => {
         assign: (u: string) => assignedUrls.push(u),
       },
       open: (href: string) => {
-        openedUrls.push({ href, hadUserActivation: transientUserActivation });
+        const r = { href, hadUserActivation: transientUserActivation };
+        openedUrls.push(r);
         transientUserActivation = false;
-        return { opener: {} };
+        const setHref = (next: string) => {
+          r.href = next;
+        };
+        return { opener: {}, close: () => {}, location: { replace: setHref } };
       },
       navigation: {
         currentEntry: { url: 'https://shop.ogabassey.com/products/iphone-16' },
@@ -204,8 +208,8 @@ describe('runtime-navigation-boundary', () => {
           await Promise.resolve();
         }
       }
-      drainPostDispatchQueue();
       transientUserActivation = false;
+      drainPostDispatchQueue();
     };
 
     // 1. onclick calling stopPropagation() + returning false suppresses replay; contextmenu stopPropagation is untouched

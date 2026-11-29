@@ -41,18 +41,29 @@ function resolveWorkerCatalogOrigin(initialProps) {
 function mergeEnrichedRouteWithLiveBootstrap(enrichedValue, liveBootstrap, assetsTarget, enrichedCache) {
   const baseRows = Array.isArray(enrichedValue.products) ? enrichedValue.products : [];
   const hostRows = Array.isArray(liveBootstrap?.catalog?.products) ? liveBootstrap.catalog.products : null;
-  if (enrichedCache) {
-    rememberEnrichedProducts(enrichedCache, {
-      products: baseRows,
-      productDetail: enrichedValue.productDetail ?? null,
-    });
-  }
-  if (!hostRows || hostRows.length === 0) {
+  if (!hostRows) {
+    if (enrichedCache) {
+      rememberEnrichedProducts(enrichedCache, {
+        products: baseRows,
+        productDetail: enrichedValue.productDetail ?? null,
+      });
+    }
     return {
       products: baseRows,
       facets: enrichedValue.facets || buildFacetsFromProducts(baseRows),
       productDetail: enrichedValue.productDetail ?? null,
       title: enrichedValue.title,
+      view: enrichedValue.view,
+    };
+  }
+  if (hostRows.length === 0) {
+    const isProd = enrichedValue.view === 'product';
+    return {
+      products: [],
+      facets: { brands: [], conditions: [], totalMatches: 0 },
+      productDetail: null,
+      title: isProd ? 'Product Not Found' : enrichedValue.title,
+      view: isProd ? 'not_found' : enrichedValue.view,
     };
   }
   const hostById = new Map();
@@ -65,9 +76,9 @@ function mergeEnrichedRouteWithLiveBootstrap(enrichedValue, liveBootstrap, asset
     }
   }
   const overlayRow = (row) => {
-    if (!row || typeof row !== 'object') return row;
+    if (!row || typeof row !== 'object') return null;
     const live = (row.id && hostById.get(row.id)) || (row.slug && hostBySlug.get(row.slug)) || null;
-    if (!live) return row;
+    if (!live) return null;
     return normalizeHostBootstrapProduct(
       { ...row, ...live, _enrichedVariants: row.variants, priceNgn: typeof live.price === 'number' ? live.price : row.priceNgn, inStock: typeof live.available === 'boolean' ? live.available : row.inStock, brand: row.brand, condition: row.condition, shortSpecs: row.shortSpecs, sku: row.sku, categoryId: row.categoryId, imageUrl: row.imageUrl, imageAlt: row.imageAlt },
       assetsTarget,
@@ -75,13 +86,22 @@ function mergeEnrichedRouteWithLiveBootstrap(enrichedValue, liveBootstrap, asset
       enrichedCache
     );
   };
-  const products = baseRows.map(overlayRow);
+  const products = baseRows.map(overlayRow).filter(Boolean);
   const productDetail = enrichedValue.productDetail ? overlayRow(enrichedValue.productDetail) : null;
+  if (enrichedCache) {
+    rememberEnrichedProducts(enrichedCache, { products, productDetail });
+  }
+  const isMissingProd = enrichedValue.view === 'product' && !productDetail;
+  const facets =
+    products.length === baseRows.length && enrichedValue.facets
+      ? enrichedValue.facets
+      : buildFacetsFromProducts(products);
   return {
     products,
-    facets: enrichedValue.facets || buildFacetsFromProducts(products),
+    facets,
     productDetail,
-    title: enrichedValue.title,
+    title: isMissingProd ? 'Product Not Found' : enrichedValue.title,
+    view: isMissingProd ? 'not_found' : enrichedValue.view,
   };
 }
 
@@ -192,7 +212,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
             if (typeof aurl === 'string' && !isDeclaredManifestAsset(aid)) runtimeAssets[aid] = aurl;
           }
         }
-        const merged = mergeEnrichedRouteWithLiveBootstrap(payload.value, querySuffix ? null : (liveBootstrap || lastHostBootstrap), runtimeAssets, enrichedCache);
+        const merged = mergeEnrichedRouteWithLiveBootstrap(payload.value, liveBootstrap || lastHostBootstrap, runtimeAssets, enrichedCache);
         enrichedKey = fullTarget;
         enrichedRevision =
           liveRev ||
@@ -202,7 +222,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
         applyEnriched({
           ...cur.props,
           _productsPathname: targetPath,
-          view: payload.value.view || cur.props.view,
+          view: merged.view || cur.props.view,
           title: merged.title || cur.props.title,
           products: merged.products,
           facets: merged.facets,

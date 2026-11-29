@@ -64,18 +64,22 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
   const seenClicks = typeof WeakSet === 'function' ? new WeakSet() : null;
   const seenSubmits = typeof WeakSet === 'function' ? new WeakSet() : null;
   const slug = typeof initialProps?.merchantSlug === 'string' && initialProps.merchantSlug.length > 0 ? initialProps.merchantSlug : 'store';
+  const canonicalOrigin =
+    typeof TRUSTED_HOST_ORIGIN === 'string' && /^https?:\\/\\//i.test(TRUSTED_HOST_ORIGIN)
+      ? new URL(TRUSTED_HOST_ORIGIN).origin
+      : \`https://\${slug}.usebaci.com\`;
   const getBaseHref = () => {
-    if (typeof document !== 'undefined' && typeof document.baseURI === 'string' && /^https?:\\/\\//i.test(document.baseURI)) {
-      return document.baseURI;
-    }
     const livePath = typeof getPathname === 'function' ? getPathname() : initialProps?.pathname;
     const safePath = typeof livePath === 'string' && livePath.startsWith('/') ? livePath : '/';
-    return \`https://\${slug}.usebaci.com\${safePath}\`;
+    return \`\${canonicalOrigin}\${safePath}\`;
   };
   const isStorefrontCanonicalOrigin = (origin, baseOrigin) =>
     origin === baseOrigin ||
     origin === \`https://\${slug}.usebaci.com\` ||
-    (typeof TRUSTED_HOST_ORIGIN === 'string' && TRUSTED_HOST_ORIGIN.length > 0 && origin === TRUSTED_HOST_ORIGIN);
+    (typeof document !== 'undefined' &&
+      typeof document.baseURI === 'string' &&
+      /^https?:\\/\\//i.test(document.baseURI) &&
+      origin === new URL(document.baseURI).origin);
 
   const findAnchorAcrossRoots = (event) => {
     for (let i = 0; i < roots.length; i++) {

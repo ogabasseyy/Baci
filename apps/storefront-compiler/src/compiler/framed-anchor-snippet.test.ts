@@ -10,7 +10,10 @@ describe('framed-anchor-snippet', () => {
     const openCalls: string[] = [];
     const scrolledIds: string[] = [];
     let checkoutOpened = 0;
+    let currentPath = '/';
     const rootEl = {
+      baseURI:
+        'https://preview-edge.usebaci.com/published/ogabassey/abc123/index.html',
       addEventListener: (t: string, cb: (ev: unknown) => void) => {
         rootHandlers.set(t, cb);
       },
@@ -77,7 +80,7 @@ describe('framed-anchor-snippet', () => {
         },
       },
       { merchantSlug: 'ogabassey', pathname: '/' },
-      () => '/'
+      () => currentPath
     );
 
     const makeAnchor = (href: string, target = '') => ({
@@ -154,10 +157,19 @@ describe('framed-anchor-snippet', () => {
       preventDefault: () => {},
     });
 
+    currentPath = '/collections/phones';
+    rootHandlers.get('click')?.({
+      type: 'click',
+      button: 0,
+      target: makeAnchor('?brand=Samsung'),
+      preventDefault: () => {},
+    });
+
     expect(goCalls).toEqual([
       '/collections/phones?brand=Apple',
       '/collections/laptops',
       '/search?q=Open%20Box&brand=Apple%2BPro#camera%20details',
+      '/collections/phones?brand=Samsung',
     ]);
     expect(openCalls).toEqual([
       '/products/iphone-16?variant=blue#specs',

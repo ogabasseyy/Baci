@@ -256,4 +256,99 @@ describe('SetupChecklist', () => {
     expect(window.location.search).toBe('?tab=orders');
     expect(window.location.hash).toBe('#recent');
   });
+
+  it('shows recommended mobile copy for a published store with only recommended steps left', async () => {
+    const publishedRecommendedReadiness = {
+      ...readiness,
+      isReady: true,
+      isPublished: true,
+      completedRequired: 4,
+      totalRequired: 4,
+      completedRecommended: 0,
+      totalRecommended: 1,
+      overallProgress: 80,
+      items: [
+        ...readiness.items.slice(0, 4).map((item) => ({
+          ...item,
+          completed: true,
+        })),
+        {
+          id: 'analytics',
+          label: 'Add marketing pixels',
+          description: 'Configure optional tracking.',
+          completed: false,
+          priority: 'recommended',
+          category: 'marketing',
+        },
+      ],
+    } satisfies WebStoreReadiness;
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => publishedRecommendedReadiness,
+    } as Response);
+
+    render(<SetupChecklist compact merchantId={readiness.merchantId} />);
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'Complete Recommended Setup, 1 recommended step left',
+      })
+    ).toBeInTheDocument();
+  });
+
+  it('reports required gaps on the mobile drawer when a published store regresses', async () => {
+    const publishedRegressedReadiness = {
+      ...readiness,
+      isReady: false,
+      isPublished: true,
+      completedRequired: 3,
+      totalRequired: 4,
+      completedRecommended: 0,
+      totalRecommended: 1,
+      overallProgress: 60,
+      items: [
+        {
+          ...readiness.items[0],
+          completed: true,
+        },
+        {
+          ...readiness.items[1],
+          completed: false,
+        },
+        {
+          ...readiness.items[2],
+          completed: true,
+        },
+        {
+          ...readiness.items[3],
+          completed: true,
+        },
+        {
+          id: 'analytics',
+          label: 'Add marketing pixels',
+          description: 'Configure optional tracking.',
+          completed: false,
+          priority: 'recommended',
+          category: 'marketing',
+        },
+      ],
+    } satisfies WebStoreReadiness;
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => publishedRegressedReadiness,
+    } as Response);
+
+    render(<SetupChecklist compact merchantId={readiness.merchantId} />);
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'Finish Setup, 3 of 4 required steps done',
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Complete Recommended Setup')
+    ).not.toBeInTheDocument();
+  });
 });

@@ -35,20 +35,24 @@ export function SetupChecklistMobileDrawer({
 }: SetupChecklistMobileDrawerProps) {
   if (readiness.isPublished && incompleteItems.length === 0) return null;
 
-  const drawerLabel = readiness.isPublished
+  const hasRequiredIncomplete = requiredIncomplete.length > 0;
+  const isPublishedWithRecommendedOnly =
+    readiness.isPublished && !hasRequiredIncomplete;
+
+  const drawerLabel = isPublishedWithRecommendedOnly
     ? 'Complete Recommended Setup'
-    : readiness.isReady
+    : !hasRequiredIncomplete && readiness.isReady
       ? 'Ready to Launch'
       : 'Finish Setup';
-  const drawerSubtext = readiness.isPublished
+  const drawerSubtext = isPublishedWithRecommendedOnly
     ? `${incompleteItems.length} recommended ${incompleteItems.length === 1 ? 'step' : 'steps'} left`
-    : readiness.isReady
+    : !hasRequiredIncomplete && readiness.isReady
       ? 'Tap to publish your store'
       : `${readiness.completedRequired}/${readiness.totalRequired} required steps done`;
 
-  const drawerAriaLabel = readiness.isPublished
+  const drawerAriaLabel = isPublishedWithRecommendedOnly
     ? `${drawerLabel}, ${drawerSubtext}`
-    : readiness.isReady
+    : !hasRequiredIncomplete && readiness.isReady
       ? 'Ready to Launch, tap to publish your store'
       : `Finish Setup, ${readiness.completedRequired} of ${readiness.totalRequired} required steps done`;
 

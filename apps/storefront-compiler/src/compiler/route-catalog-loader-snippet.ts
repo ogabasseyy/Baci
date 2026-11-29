@@ -102,8 +102,10 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
             ? lastCol[1]
             : ''
         : '');
+    const effectiveCategory = categoryParam === 'all' ? '' : categoryParam;
     const colQuery = canonicalizeSearchParams(searchParams);
-    if (categoryParam) colQuery.set('category', categoryParam);
+    if (effectiveCategory) colQuery.set('category', effectiveCategory);
+    else if (colQuery.get('category') === 'all') colQuery.delete('category');
     if (catIdParam) colQuery.set('categoryId', catIdParam);
     if (matchedRoute.params.brand) colQuery.set('brand', matchedRoute.params.brand);
     if (matchedRoute.params.condition) colQuery.set('condition', matchedRoute.params.condition);
@@ -113,7 +115,7 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
     const endpoint = qs
       ? \`https://catalog.baci.internal/v1/search?\${qs}\`
       : 'https://catalog.baci.internal/v1/search';
-    const hasCatFilter = Boolean(categoryParam || catIdParam);
+    const hasCatFilter = Boolean(colQuery.get('category') || catIdParam);
     const upstream = await fetchCatalogJson(endpoint, hasCatFilter ? 'collection' : 'search');
     if (!upstream.ok) {
       status = 502;

@@ -159,6 +159,15 @@ describe('route-catalog-loader-snippet', () => {
     expect(new URL(calls[3]?.ep ?? '').searchParams.get('categoryId')).toBe(
       'cat-phones-uuid'
     );
+
+    // /collections/all sentinel omits category=all and categoryExists requirement
+    const allCol = await load(
+      { view: 'collection', params: { handle: 'all' } },
+      new URLSearchParams('category=all')
+    );
+    expect(allCol.status).toBe(200);
+    expect(calls[4]?.ep).toBe('https://catalog.baci.internal/v1/search');
+    expect(calls[4]?.kind).toBe('search');
   });
 
   it('queries and enforces simultaneous productId + slug + sku, categoryId qualifiers, brand/condition filters, and variant existence', async () => {
@@ -234,20 +243,18 @@ describe('route-catalog-loader-snippet', () => {
         )
       ).status
     ).toBe(404);
+    const baseMatch = {
+      productId: 'prod-16',
+      productSlug: 'iphone-16',
+      sku: 'APL-16-128',
+      brand: 'Apple',
+      condition: 'New',
+      variantId: 'var-128',
+    };
     expect(
       (
         await load(
-          {
-            view: 'product',
-            params: {
-              productId: 'prod-16',
-              productSlug: 'iphone-16',
-              sku: 'APL-16-128',
-              brand: 'Samsung',
-              condition: 'New',
-              variantId: 'var-128',
-            },
-          },
+          { view: 'product', params: { ...baseMatch, brand: 'Samsung' } },
           new URLSearchParams()
         )
       ).status
@@ -257,14 +264,7 @@ describe('route-catalog-loader-snippet', () => {
         await load(
           {
             view: 'product',
-            params: {
-              productId: 'prod-16',
-              productSlug: 'iphone-16',
-              sku: 'APL-16-128',
-              brand: 'Apple',
-              condition: 'Refurbished',
-              variantId: 'var-128',
-            },
+            params: { ...baseMatch, condition: 'Refurbished' },
           },
           new URLSearchParams()
         )
@@ -273,17 +273,7 @@ describe('route-catalog-loader-snippet', () => {
     expect(
       (
         await load(
-          {
-            view: 'product',
-            params: {
-              productId: 'prod-16',
-              productSlug: 'iphone-16',
-              sku: 'APL-16-128',
-              brand: 'Apple',
-              condition: 'New',
-              variantId: 'var-128',
-            },
-          },
+          { view: 'product', params: baseMatch },
           new URLSearchParams()
         )
       ).status

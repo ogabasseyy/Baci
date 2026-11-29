@@ -12,7 +12,6 @@ import {
   type getOgabasseyPreferredProviders,
   OGABASSEY_MODEL_PROVIDER_OPTIONS,
 } from '@/app/api/chat/ogabassey-model-providers';
-import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
@@ -21,6 +20,8 @@ import {
   checkoutNameDecisionSchema,
 } from '@/schemas/chat-auto-reply';
 import type { ChatAutoReplyProduct } from './chat-auto-reply';
+import { resolveShoppingReply } from './chat-auto-reply-shopping-copy';
+import { projectChatProductCard } from './project-chat-product-card';
 
 const CART_ACTION_MIN_CONFIDENCE = 0.85;
 export const LOOKUP_DEADLINE_MS = 10_000;
@@ -36,48 +37,6 @@ export function withLookupDeadline<T>(
     timer = setTimeout(() => reject(new Error('Lookup timed out')), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
-
-function projectProductCard(
-  product: ChatProductResult,
-  storeSlug: string,
-  currency: string
-): ChatAutoReplyProduct | null {
-  const { slug, image_url, brand } = product;
-  if (!slug || !/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/i.test(slug)) return null;
-  const price = new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency,
-    maximumFractionDigits: 2,
-    minimumFractionDigits: 0,
-  }).format(product.price);
-  const options = requiresProductSelection(product);
-  return {
-    name: product.name,
-    slug,
-    currency,
-    ...(image_url && URL.parse(image_url)?.protocol === 'https:'
-      ? { imageUrl: image_url }
-      : {}),
-    ...(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(storeSlug)
-      ? {
-          productPath: getStorefrontProductHref(
-            {
-              id: product.id,
-              name: product.name,
-              category: product.category,
-              slug,
-            },
-            `/${storeSlug}`
-          ),
-        }
-      : {}),
-    ...(brand ? { brand } : {}),
-    ...(product.has_condition_offers ? { storefrontOnly: true } : {}),
-    ...(Number.isFinite(product.price)
-      ? { priceLabel: options ? `From ${price}` : price }
-      : {}),
-  };
 }
 
 export async function extractCheckoutNameReply(input: {
@@ -150,10 +109,19 @@ export async function buildShoppingAutoReplyOutcome(input: {
     canGuidePaySmallSmall,
   } = input;
 
+  const isFirstTurn = !history.some((turn) => turn.role === 'assistant');
+
   if (checkoutEnabled && object.checkoutHelp && !object.needsHuman) {
     return {
       ok: true,
-      reply: { ...object, reply: 'I can help you check out here.' },
+      reply: {
+        ...object,
+        reply: resolveShoppingReply({
+          aiReply: object.reply,
+          kind: 'checkout_help',
+          isFirstTurn,
+        }),
+      },
       suggestions: ['review_checkout'],
     };
   }
@@ -162,7 +130,11 @@ export async function buildShoppingAutoReplyOutcome(input: {
       ok: true,
       reply: {
         ...object,
-        reply: 'You can check your order in the secure order panel below.',
+        reply: resolveShoppingReply({
+          aiReply: object.reply,
+          kind: 'order_help',
+          isFirstTurn,
+        }),
       },
       suggestions: ['orders'],
     };
@@ -183,26 +155,36 @@ export async function buildShoppingAutoReplyOutcome(input: {
       : undefined;
     const card =
       product && currency
-        ? projectProductCard(product, merchantSlug, currency)
+        ? projectChatProductCard(product, merchantSlug, currency)
         : null;
+    const needsOptionsFirst =
+      Boolean(product && requiresProductSelection(product)) &&
+      (object.cartOptions?.length ?? 0) === 0;
     const cartAction =
       object.cartAdd &&
       object.confidence >= CART_ACTION_MIN_CONFIDENCE &&
       card &&
-      !card.storefrontOnly
+      !card.storefrontOnly &&
+      !needsOptionsFirst
         ? { slug: card.slug, options: object.cartOptions ?? [] }
         : undefined;
+    const kind = cartAction
+      ? 'cart_action'
+      : card
+        ? card.storefrontOnly
+          ? 'storefront_only'
+          : 'choose_options'
+        : 'missing_model';
     return {
       ok: true,
       reply: {
         ...object,
-        reply: cartAction
-          ? 'If you need another choice, you can pick it on the card below.'
-          : card
-            ? card.storefrontOnly
-              ? 'Open the product card to choose your options.'
-              : 'Choose your options on the card below. You can tap Add to cart or ask me to add it.\n\nReview checkout will show which payment options are available.'
-            : 'Which model would you like me to find for you?',
+        reply: resolveShoppingReply({
+          aiReply: object.reply,
+          kind,
+          isFirstTurn,
+          productName: card?.name,
+        }),
       },
       ...(card ? { cards: [card] } : {}),
       ...(cartAction ? { cartAction } : {}),
@@ -247,7 +229,7 @@ export async function buildShoppingAutoReplyOutcome(input: {
   const cards =
     canShowCards && currency
       ? picks.flatMap((item) => {
-          const card = projectProductCard(item, merchantSlug, currency);
+          const card = projectChatProductCard(item, merchantSlug, currency);
           return card ? [card] : [];
         })
       : [];
@@ -256,8 +238,12 @@ export async function buildShoppingAutoReplyOutcome(input: {
     object.intent === 'add_to_cart'
       ? {
           ...object,
-          reply:
-            'You can tap Options on the product card to add it to your cart.',
+          reply: resolveShoppingReply({
+            aiReply: object.reply,
+            kind: 'choose_options',
+            isFirstTurn,
+            productName: cards[0]?.name,
+          }),
         }
       : withCartLimit(object);
   const shopping = recommended || cards.length > 0;

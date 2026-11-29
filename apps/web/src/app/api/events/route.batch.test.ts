@@ -96,8 +96,43 @@ describe('POST /api/events batching', () => {
       success: true,
       processed: 2,
       event_ids: [null, null],
+      results: [
+        { index: 0, ok: true, event_id: null },
+        { index: 1, ok: true, event_id: null },
+      ],
     });
     expect(mocks.insert).toHaveBeenCalledTimes(2);
+  });
+
+  it('continues processing and returns 207 with per-event outcomes on partial failure', async () => {
+    mocks.insert
+      .mockResolvedValueOnce({ error: null })
+      .mockResolvedValueOnce({ error: { message: 'write failed' } })
+      .mockResolvedValueOnce({ error: null });
+
+    const response = await POST(
+      batchRequest({
+        events: [
+          { event_type: 'page_view', merchant_id: MERCHANT_ID },
+          { event_type: 'product_view', merchant_id: MERCHANT_ID },
+          { event_type: 'search', merchant_id: MERCHANT_ID, search_term: 'tv' },
+        ],
+      })
+    );
+
+    expect(response.status).toBe(207);
+    await expect(response.json()).resolves.toEqual({
+      success: false,
+      processed: 2,
+      failed: 1,
+      event_ids: [null, null, null],
+      results: [
+        { index: 0, ok: true, event_id: null },
+        { index: 1, ok: false, status: 500, error: 'Failed to store event' },
+        { index: 2, ok: true, event_id: null },
+      ],
+    });
+    expect(mocks.insert).toHaveBeenCalledTimes(3);
   });
 
   it('reuses the resolved ingress context across same-page events in durable mode', async () => {

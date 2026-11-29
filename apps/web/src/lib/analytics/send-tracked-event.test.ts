@@ -156,9 +156,37 @@ describe('sendTrackedEvent', () => {
     resolveFirst(new Response(null, { status: 200 }));
     await Promise.all([first, flushPromise, second]);
 
-    // Once the first request settles, keepalive capacity is released again.
-    await sendTrackedEvent(addToCart);
+    // Once the first request settles, the 40 KB reservation is released so
+    // resending the same 25 KB payload receives keepalive: true.
+    await sendTrackedEvent({
+      ...addToCart,
+      product_name: 'b'.repeat(25_000),
+    });
     expect(sentInit(2).keepalive).toBe(true);
+  });
+
+  it('splits a batch into individual sends when preflight validation returns 400', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 400 }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 400 }));
+
+    await sendTrackedEvent({
+      event_type: 'page_view',
+      merchant_id: 'merchant-1',
+    });
+    await sendTrackedEvent({
+      event_type: 'search',
+      merchant_id: 'merchant-1',
+      search_term: 'x'.repeat(600),
+    });
+    await flushTrackedEvents();
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(String(sentInit(1).body)).event_type).toBe('page_view');
+    expect(JSON.parse(String(sentInit(2).body)).event_type).toBe('search');
+    warn.mockRestore();
   });
 
   it('never builds an oversized batch when concurrent events trigger overflow flushes', async () => {

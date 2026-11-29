@@ -5,10 +5,8 @@ import { isEventTimestampWithinWindow } from '@/lib/events/event-timestamp-windo
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { logger } from '@/lib/logger';
 import { createServiceClient } from '@/lib/supabase/service';
-import {
-  analyticsEventBatchRequestSchema,
-  analyticsEventRequestSchema,
-} from '@/schemas/analytics-event';
+import { analyticsEventRequestSchema } from '@/schemas/analytics-event';
+import { analyticsEventBatchRequestSchema } from '@/schemas/analytics-event-batch';
 import {
   createEventBatchContext,
   type LegacyFanoutTask,
@@ -16,6 +14,16 @@ import {
 } from './process-analytics-event';
 
 const MAX_EVENT_BYTES = 64 * 1024;
+
+type BatchItemOutcome =
+  | { index: number; ok: true; event_id: string | null }
+  | {
+      index: number;
+      ok: false;
+      status: number;
+      error: string;
+      code?: string;
+    };
 
 function scheduleLegacyFanout(task: LegacyFanoutTask | undefined) {
   if (!task) return;
@@ -116,28 +124,78 @@ async function handleBatchEvents(request: NextRequest, body: unknown) {
   }
 
   const batchContext = createEventBatchContext();
+  const outcomes: BatchItemOutcome[] = [];
   const eventIds: Array<string | null> = [];
+  let succeededCount = 0;
 
-  try {
-    for (const input of events) {
+  for (const [index, input] of events.entries()) {
+    try {
       const result = await processAnalyticsEvent(request, input, batchContext);
       if (!result.ok) {
-        return NextResponse.json(result.body, { status: result.status });
+        outcomes.push({
+          index,
+          ok: false,
+          status: result.status,
+          error: result.body.error,
+          ...(result.body.code ? { code: result.body.code } : {}),
+        });
+        eventIds.push(null);
+        continue;
       }
       scheduleLegacyFanout(result.legacyFanout);
-      eventIds.push(result.eventId ?? null);
+      const eventId = result.eventId ?? null;
+      outcomes.push({ index, ok: true, event_id: eventId });
+      eventIds.push(eventId);
+      succeededCount += 1;
+    } catch (error) {
+      logger.error({ error, message: 'Event tracking error' });
+      outcomes.push({
+        index,
+        ok: false,
+        status: 500,
+        error: 'Internal server error',
+      });
+      eventIds.push(null);
     }
+  }
 
+  const failedOutcomes = outcomes.filter(
+    (outcome): outcome is Extract<BatchItemOutcome, { ok: false }> =>
+      !outcome.ok
+  );
+
+  if (failedOutcomes.length === 0) {
     return NextResponse.json({
       success: true,
-      processed: eventIds.length,
+      processed: succeededCount,
       event_ids: eventIds,
+      results: outcomes,
     });
-  } catch (error) {
-    logger.error({ error, message: 'Event tracking error' });
+  }
+
+  if (succeededCount > 0) {
     return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
+      {
+        success: false,
+        processed: succeededCount,
+        failed: failedOutcomes.length,
+        event_ids: eventIds,
+        results: outcomes,
+      },
+      { status: 207 }
     );
   }
+
+  const [firstFailure] = failedOutcomes;
+  return NextResponse.json(
+    {
+      success: false,
+      processed: 0,
+      failed: failedOutcomes.length,
+      error: firstFailure.error,
+      ...(firstFailure.code ? { code: firstFailure.code } : {}),
+      results: outcomes,
+    },
+    { status: firstFailure.status }
+  );
 }

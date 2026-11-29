@@ -76,7 +76,10 @@ function byteLength(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
 
-async function postEventPayload(body: string, label: string): Promise<void> {
+async function postEventPayload(
+  body: string,
+  label: string
+): Promise<number | null> {
   const size = byteLength(body);
   // Reserve against the shared 64 KiB browser in-flight keepalive budget so
   // concurrent batch flushes and conversion events never exceed the cap.
@@ -96,12 +99,18 @@ async function postEventPayload(body: string, label: string): Promise<void> {
       keepalive: useKeepalive,
     });
 
+    // Drain the response body before releasing the keepalive reservation so
+    // the local counter stays aligned with the browser's in-flight budget.
+    await response.text().catch(() => undefined);
+
     if (!response.ok) {
       console.warn('Failed to track event:', label);
     }
+    return response.status;
   } catch (error) {
     // Silently fail - don't break user experience for analytics
     console.warn('Event tracking error:', error);
+    return null;
   } finally {
     if (useKeepalive) {
       inFlightKeepaliveBytes = Math.max(0, inFlightKeepaliveBytes - size);
@@ -115,11 +124,11 @@ function registerLifecycleFlushListeners(): void {
 
   const handleVisibilityChange = () => {
     if (document.visibilityState === 'hidden') {
-      void flushTrackedEvents();
+      void flushTrackedEvents({ lifecycle: true });
     }
   };
   const handlePageHide = () => {
-    void flushTrackedEvents();
+    void flushTrackedEvents({ lifecycle: true });
   };
 
   document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -137,8 +146,49 @@ function detachPendingBatch(): PreparedTrackedEvent[] {
   return batch;
 }
 
-async function sendBatch(batch: PreparedTrackedEvent[]): Promise<void> {
+function splitBatchForKeepalive(
+  batch: PreparedTrackedEvent[],
+  remainingBytes: number
+): PreparedTrackedEvent[][] {
+  if (batch.length <= 1 || remainingBytes <= 0) return [batch];
+  const fullBody = JSON.stringify({ events: batch });
+  if (byteLength(fullBody) <= remainingBytes) return [batch];
+
+  const chunks: PreparedTrackedEvent[][] = [];
+  let current: PreparedTrackedEvent[] = [];
+  let currentBytes = 14; // `{"events":[]}`
+
+  for (const item of batch) {
+    const itemBytes = byteLength(JSON.stringify(item)) + 1;
+    if (current.length > 0 && currentBytes + itemBytes > remainingBytes) {
+      chunks.push(current);
+      current = [item];
+      currentBytes = 14 + itemBytes;
+    } else {
+      current.push(item);
+      currentBytes += itemBytes;
+    }
+  }
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+  return chunks;
+}
+
+async function sendBatch(
+  batch: PreparedTrackedEvent[],
+  lifecycle = false
+): Promise<void> {
   if (batch.length === 0) return;
+
+  if (lifecycle && batch.length > 1) {
+    const remaining = KEEPALIVE_BODY_LIMIT - inFlightKeepaliveBytes;
+    const chunks = splitBatchForKeepalive(batch, remaining);
+    if (chunks.length > 1) {
+      await Promise.all(chunks.map((chunk) => sendBatch(chunk, false)));
+      return;
+    }
+  }
 
   if (batch.length === 1) {
     const [single] = batch;
@@ -146,16 +196,28 @@ async function sendBatch(batch: PreparedTrackedEvent[]): Promise<void> {
     return;
   }
 
-  await postEventPayload(
+  const status = await postEventPayload(
     JSON.stringify({ events: batch }),
     `batch(${batch.length})`
   );
+
+  // HTTP 400 from `/api/events` only occurs during preflight validation before
+  // any writes happen; fall back to individual sends so valid events survive.
+  if (status === 400) {
+    await Promise.all(
+      batch.map((item) =>
+        postEventPayload(JSON.stringify(item), item.event_type)
+      )
+    );
+  }
 }
 
 /** Flush any buffered browsing events immediately. */
-export async function flushTrackedEvents(): Promise<void> {
+export async function flushTrackedEvents(options?: {
+  lifecycle?: boolean;
+}): Promise<void> {
   const batch = detachPendingBatch();
-  await sendBatch(batch);
+  await sendBatch(batch, options?.lifecycle === true);
 }
 
 /** Reset internal queue state (for tests). */

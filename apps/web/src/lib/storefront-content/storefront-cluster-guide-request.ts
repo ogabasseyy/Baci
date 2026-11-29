@@ -5,6 +5,7 @@ import type {
   BuildCommercialGuideLinksContext,
   SupportedClusterCategory,
 } from './content-cluster-types';
+import { getStorefrontClusterGuideRules } from './get-storefront-cluster-guide-rules';
 
 export interface StorefrontClusterRule {
   [key: string]: Json;
@@ -24,15 +25,6 @@ type StorefrontClusterGuideContext = Omit<
   BuildCommercialGuideLinksContext,
   'categorySlug'
 > & { categorySlug: string };
-
-const STOREFRONT_CLUSTER_RULES: StorefrontClusterRule[] = Object.entries(
-  CONTENT_CLUSTER_SUPPORT
-).map(([categorySlug, support], ruleOrder) => ({
-  article_tokens: [...support.articleTokens],
-  category_names: [...support.categoryNames],
-  category_slug: categorySlug,
-  rule_order: ruleOrder,
-}));
 
 export function isSupportedClusterCategory(
   categorySlug: string
@@ -57,17 +49,9 @@ export function buildStorefrontClusterGuideRequest(
     };
   }
 
-  const rules =
-    categorySlug === 'gaming-laptops'
-      ? STOREFRONT_CLUSTER_RULES.filter(
-          (rule) =>
-            rule.category_slug !== 'gaming' && rule.category_slug !== 'laptops'
-        )
-      : STOREFRONT_CLUSTER_RULES;
-
   return {
     p_category_slug: categorySlug,
-    p_cluster_rules: rules,
+    p_cluster_rules: getStorefrontClusterGuideRules(categorySlug),
     p_search_query: buildClusterGuideSearchQuery({
       ...context,
       categorySlug,

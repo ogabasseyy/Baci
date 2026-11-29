@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { ThemeColors } from '@/constants/theme';
-import { AuthenticatedFetchPreflightError } from '@/hooks/orders/authenticated-fetch';
 import { usePaidOrderSettlementPending } from '@/hooks/orders/usePaidOrderSettlementPending';
 import {
   type AmendmentWorkspace,
@@ -10,6 +9,12 @@ import {
   paidOrderAmendment,
   type VerifiedSettlementAction,
 } from '@/lib/paid-order-amendment-api';
+import {
+  clearSavedSettlementAction,
+  isDefinitiveSettlementRejection,
+  markSettlementCleanupRecovery,
+  reloadSettlementStatusAndClearSavedAction,
+} from '@/lib/paid-order-settlement-recovery';
 import { asyncStorage } from '@/lib/storage';
 import { generateUUID } from '@/utils/uuid';
 import { PaidOrderSettlementAction } from './PaidOrderSettlementAction';
@@ -48,7 +53,8 @@ export function PaidOrderVerifiedSettlement({
   } = usePaidOrderSettlementPending({ operatorId, orderId, amendmentId });
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [message, setMessage] = useState('');
-  const recoveryRequired = unreadableSavedAction || refreshRequired;
+  const recoveryRequired =
+    unreadableSavedAction || refreshRequired || pending.isError;
   const [cancellation, setCancellation] = useState<
     'open_verified_cancellation' | 'cancel_with_verified_refunds' | null
   >(null);
@@ -94,20 +100,14 @@ export function PaidOrderVerifiedSettlement({
   }
 
   async function submit(payload: VerifiedSettlementAction, retrySaved = false) {
-    if (
-      inFlight.current ||
-      (!workspaceFresh && !retrySaved) ||
-      (recoveryRequired && !retrySaved)
-    )
-      return;
+    if (inFlight.current || (!workspaceFresh && !retrySaved)) return;
+    if (recoveryRequired && !retrySaved) return;
     const wasPending = Boolean(savedAction);
     inFlight.current = true;
     setBusy(true);
     setMessage('');
-    const clear = async () => {
-      await asyncStorage.removeItem(storageKey);
-      client.setQueryData(key, null);
-    };
+    const clear = () =>
+      clearSavedSettlementAction(storageKey, unreadableKey, key, client);
     try {
       await asyncStorage.setItem(storageKey, JSON.stringify(payload));
       client.setQueryData(key, payload);
@@ -117,27 +117,20 @@ export function PaidOrderVerifiedSettlement({
         // A transport failure may follow a server commit. Keep the exact
         // command until a confirmed result or an authoritative rejection.
         const rejected = error instanceof PaidOrderAmendmentError;
-        const definitiveRejection = wasPending
-          ? rejected &&
-            error.status === 409 &&
-            Boolean(error.code) &&
-            error.code !== 'amendment_busy'
-          : error instanceof AuthenticatedFetchPreflightError ||
-            (rejected &&
-              error.status >= 400 &&
-              error.status < 500 &&
-              error.status !== 408);
+        const definitiveRejection = isDefinitiveSettlementRejection(
+          error,
+          wasPending
+        );
         if (definitiveRejection) {
           try {
             await clear();
           } catch (clearError) {
-            try {
-              await asyncStorage.setItem(unreadableKey, '1');
-            } catch {
-              // Keep the in-memory lock even if storage cannot persist recovery.
-            }
-            client.setQueryData(key, { unreadable: true as const });
-            setUnreadableMessage(true);
+            await markSettlementCleanupRecovery(
+              unreadableKey,
+              key,
+              client,
+              () => setUnreadableMessage(true)
+            );
             throw clearError;
           }
           throw error;
@@ -182,19 +175,19 @@ export function PaidOrderVerifiedSettlement({
     setBusy(true);
     setMessage('Refreshing order status…');
     try {
-      const refreshed = await refreshOrder();
-      if (!refreshed) {
-        setMessage('Unable to refresh order status. Try again.');
-        return;
-      }
-      if (unreadableSavedAction) {
-        await asyncStorage.removeItem(storageKey);
-        await asyncStorage.removeItem(unreadableKey);
-        client.setQueryData(key, null);
-        setUnreadableMessage(false);
-      }
-      setRefreshRequired(false);
-      setMessage('Order status refreshed.');
+      const result = await reloadSettlementStatusAndClearSavedAction({
+        refreshOrder,
+        retryPendingRead: () => pending.refetch(),
+        pendingReadError: pending.isError,
+        unreadableSavedAction,
+        storageKey,
+        unreadableKey,
+        queryKey: key,
+        queryClient: client,
+        clearUnreadableMessage: () => setUnreadableMessage(false),
+      });
+      setRefreshRequired(!result.refreshed && refreshRequired);
+      setMessage(result.message);
     } catch {
       setMessage('Unable to refresh order status. Try again.');
     } finally {
@@ -207,7 +200,7 @@ export function PaidOrderVerifiedSettlement({
       <PaidOrderSettlementWorkspaceRecovery
         colors={colors}
         busy={busy}
-        pendingReadError={pending.isError}
+        pendingReadError={pending.isError || unreadableMessage}
         unreadableMessage={unreadableMessage}
         recoveryRequired={recoveryRequired}
         workspaceFresh={workspaceFresh}

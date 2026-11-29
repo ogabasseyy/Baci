@@ -91,6 +91,6 @@ it('keeps saved-request retry and cancellation guidance available', () => {
   );
   expect(onRetryPending).toHaveBeenCalledOnce();
   expect(
-    screen.getByText(/saved settlement request could not be read/i)
+    screen.getByText(/saved settlement request needs recovery/i)
   ).toBeDefined();
 });

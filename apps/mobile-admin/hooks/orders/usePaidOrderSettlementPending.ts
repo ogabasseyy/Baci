@@ -33,6 +33,7 @@ export function usePaidOrderSettlementPending({
           setUnreadableMessage(true);
           return { unreadable: true as const };
         }
+        setUnreadableMessage(false);
         saved = await asyncStorage.getItem(storageKey);
       } catch {
         setUnreadableMessage(true);

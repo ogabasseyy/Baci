@@ -127,7 +127,7 @@ it('retries the exact verified cancellation command after an ambiguous response'
   fireEvent.click(
     screen.getByRole('button', { name: 'Retry the same settlement request' })
   );
-  await waitFor(() => expect(mocks.remove).toHaveBeenCalledOnce());
+  await waitFor(() => expect(mocks.remove).toHaveBeenCalledTimes(2));
   expect(mocks.finance).toHaveBeenNthCalledWith(2, id, id, payload);
 });
 

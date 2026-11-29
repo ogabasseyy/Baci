@@ -1,0 +1,160 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  approved: vi.fn(() => false),
+  invalidateQuizProductCaches: vi.fn(),
+  isQuizDeadlineClockHealthy: vi.fn(),
+  phase: vi.fn(() => '1a'),
+  resolveQuizSweepWatermarks: vi.fn(),
+  rpc: vi.fn(),
+}));
+vi.mock('@/lib/quiz/quiz-runtime-env', () => ({
+  getQuizPhaseEnv: mocks.phase,
+  getQuizProductionApprovedEnv: mocks.approved,
+}));
+vi.mock('./is-quiz-deadline-clock-healthy', () => ({
+  isQuizDeadlineClockHealthy: mocks.isQuizDeadlineClockHealthy,
+}));
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: () => ({ rpc: mocks.rpc }),
+}));
+vi.mock('@/lib/logger', () => ({
+  logger: { error: vi.fn() },
+}));
+vi.mock('./quiz-sweep-watermarks', () => ({
+  resolveQuizSweepWatermarks: mocks.resolveQuizSweepWatermarks,
+}));
+vi.mock('./quiz-product-cache-invalidation', () => ({
+  invalidateQuizProductCaches: mocks.invalidateQuizProductCaches,
+}));
+
+import {
+  finalizeDueQuizEvents,
+  resetQuizSweepStateForTests,
+} from './finalize-due-quiz-events';
+
+const emptyTable = {
+  status: 'empty',
+  floor: '1970-01-01T00:00:00.000Z',
+  boundarySnapshots: new Map(),
+};
+
+describe('finalizeDueQuizEvents with the database deadline clock', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetQuizSweepStateForTests();
+    mocks.phase.mockReturnValue('1a');
+    mocks.approved.mockReturnValue(false);
+    mocks.isQuizDeadlineClockHealthy.mockResolvedValue(true);
+    mocks.resolveQuizSweepWatermarks.mockResolvedValue({
+      events: emptyTable,
+      reservations: emptyTable,
+      awards: emptyTable,
+      hasProbeFailure: false,
+    });
+    mocks.invalidateQuizProductCaches.mockResolvedValue(true);
+    mocks.rpc.mockResolvedValue({ data: {}, error: null });
+  });
+
+  it('keeps worker maintenance and cache invalidation while the database owns deadlines', async () => {
+    mocks.phase.mockReturnValue('production');
+    mocks.approved.mockReturnValue(true);
+    mocks.rpc
+      .mockResolvedValueOnce({ data: { updated: true }, error: null })
+      .mockResolvedValueOnce({
+        data: { expired: 1, released: 1 },
+        error: null,
+      });
+
+    const result = await finalizeDueQuizEvents({
+      deadlineMode: 'database-clock',
+    });
+
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+      'set_quiz_runtime_control_v2',
+      'expire_unclaimed_ranked_quiz_awards_v2',
+      'close_due_product_quiz_events',
+      'finalize_due_quiz_events',
+    ]);
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ expired: 1, released: 1 });
+    expect(mocks.invalidateQuizProductCaches).toHaveBeenCalled();
+  });
+
+  it('processes deadlines itself when the database clock is not healthy', async () => {
+    mocks.isQuizDeadlineClockHealthy.mockResolvedValue(false);
+
+    const result = await finalizeDueQuizEvents({
+      deadlineMode: 'database-clock',
+    });
+
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+      'set_quiz_runtime_control_v2',
+      'process_due_quiz_deadlines_v2',
+      'expire_unclaimed_ranked_quiz_awards_v2',
+      'close_due_product_quiz_events',
+    ]);
+    expect(result.status).toBe(200);
+  });
+
+  it('processes deadlines in a recovery run without consulting clock health', async () => {
+    await finalizeDueQuizEvents();
+
+    expect(mocks.isQuizDeadlineClockHealthy).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      'process_due_quiz_deadlines_v2',
+      expect.anything()
+    );
+  });
+
+  it('does not answer a recovery request with an in-flight database-clock sweep', async () => {
+    const clockSweepRpcs = [
+      'set_quiz_runtime_control_v2',
+      'expire_unclaimed_ranked_quiz_awards_v2',
+      'close_due_product_quiz_events',
+    ];
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reportHeld = () => {};
+    const held = new Promise<void>((resolve) => {
+      reportHeld = resolve;
+    });
+    let isFirstClose = true;
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'close_due_product_quiz_events' && isFirstClose) {
+        isFirstClose = false;
+        reportHeld();
+        await released;
+      }
+      return { data: {}, error: null };
+    });
+    const rpcNames = () => mocks.rpc.mock.calls.map(([name]) => name);
+
+    const clockSweep = finalizeDueQuizEvents({
+      deadlineMode: 'database-clock',
+    });
+    const duplicateClockSweep = finalizeDueQuizEvents({
+      deadlineMode: 'database-clock',
+    });
+    const recoverySweep = finalizeDueQuizEvents();
+
+    expect(duplicateClockSweep).toBe(clockSweep);
+    expect(recoverySweep).not.toBe(clockSweep);
+    await held;
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(rpcNames()).toEqual(clockSweepRpcs);
+
+    release();
+    await Promise.all([clockSweep, recoverySweep]);
+
+    expect(rpcNames()).toEqual([
+      ...clockSweepRpcs,
+      'set_quiz_runtime_control_v2',
+      'process_due_quiz_deadlines_v2',
+      'expire_unclaimed_ranked_quiz_awards_v2',
+      'close_due_product_quiz_events',
+    ]);
+  });
+});

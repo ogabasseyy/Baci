@@ -23,10 +23,9 @@ VALUES
 
 INSERT INTO public.piggyvest_order_account_requests(order_id, merchant_id, reference, wallet_id, expected_amount_kobo, expires_at, status)
 VALUES
-  -- Order 1: the first account is attached and paid; a replacement request
-  -- was raised while the first account was close to expiry.
+  -- Order 1: the first account is attached below; its replacement request
+  -- is raised only once that account is live and close to expiry.
   ('aa7b0000-0000-4000-8000-000000000010', 'aa7b0000-0000-4000-8000-000000000002', 'pv-att-first', 'wallet-1', 5000000, now() + interval '10 minutes', 'requested'),
-  ('aa7b0000-0000-4000-8000-000000000010', 'aa7b0000-0000-4000-8000-000000000002', 'pv-att-replacement', 'wallet-1', 5000000, now() + interval '1 day', 'requested'),
   -- Order 3 (control): only a failed earlier request, so attaching still works.
   ('aa7b0000-0000-4000-8000-000000000012', 'aa7b0000-0000-4000-8000-000000000002', 'pv-att-old-failed', 'wallet-1', 5000000, now() + interval '1 day', 'failed'),
   ('aa7b0000-0000-4000-8000-000000000012', 'aa7b0000-0000-4000-8000-000000000002', 'pv-att-control', 'wallet-1', 5000000, now() + interval '1 day', 'requested');
@@ -49,6 +48,11 @@ BEGIN
   IF outcome <> 'attached' THEN RAISE EXCEPTION 'first account must attach, got %', outcome; END IF;
   claim := public.claim_piggyvest_order_account_inflow('1000000101', 5000000, 'pv-att-pay-1', 'aa7b0000-0000-4000-8000-000000000002');
   IF claim->>'outcome' <> 'received' THEN RAISE EXCEPTION 'first payment must be received, got %', claim; END IF;
+
+  -- Staff asked for a replacement while the first account had under 15
+  -- minutes left (the request RPC leaves that active account in place).
+  INSERT INTO public.piggyvest_order_account_requests(order_id, merchant_id, reference, wallet_id, expected_amount_kobo, expires_at, status)
+  VALUES ('aa7b0000-0000-4000-8000-000000000010', 'aa7b0000-0000-4000-8000-000000000002', 'pv-att-replacement', 'wallet-1', 5000000, now() + interval '1 day', 'requested');
 
   -- The replacement number arrives before the confirm job runs.
   outcome := public.attach_piggyvest_order_account('pv-att-replacement', 'wallet-1', '1000000102', 'Acme/Store', 'POCKET', 'p-repl');

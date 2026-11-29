@@ -16,21 +16,30 @@ VALUES ('aa790000-0000-4000-8000-000000000002', 'aa790000-0000-4000-8000-0000000
 INSERT INTO public.orders(id, merchant_id, order_number, subtotal, total, currency, payment_status, payment_method, shipping_fee, discount_amount, amount_paid, wallet_amount_used, customer_email, tracking_token)
 VALUES
   ('aa790000-0000-4000-8000-000000000010', 'aa790000-0000-4000-8000-000000000002', 'PV-INT-1', 50000, 50000, 'NGN', 'unpaid', 'bank_transfer', 0, 0, 0, 0, 'guest@example.test', 'pv-int-track-1'),
-  ('aa790000-0000-4000-8000-000000000011', 'aa790000-0000-4000-8000-000000000002', 'PV-INT-2', 50000, 50000, 'NGN', 'unpaid', 'bank_transfer', 0, 0, 0, 0, 'guest@example.test', 'pv-int-track-2');
+  ('aa790000-0000-4000-8000-000000000011', 'aa790000-0000-4000-8000-000000000002', 'PV-INT-2', 50000, 50000, 'NGN', 'unpaid', 'bank_transfer', 0, 0, 0, 0, 'guest@example.test', 'pv-int-track-2'),
+  ('aa790000-0000-4000-8000-000000000012', 'aa790000-0000-4000-8000-000000000002', 'PV-INT-3', 50000, 50000, 'NGN', 'unpaid', 'bank_transfer', 0, 0, 0, 0, 'guest@example.test', 'pv-int-track-3');
 
 INSERT INTO public.piggyvest_order_account_requests(order_id, merchant_id, reference, wallet_id, expected_amount_kobo, expires_at, status, account_number)
 VALUES
   ('aa790000-0000-4000-8000-000000000010', 'aa790000-0000-4000-8000-000000000002', 'pv-int-1', 'wallet-1', 5000000, now() + interval '1 hour', 'active', '2000000001'),
-  ('aa790000-0000-4000-8000-000000000011', 'aa790000-0000-4000-8000-000000000002', 'pv-int-2', 'wallet-1', 5000000, now() + interval '1 hour', 'active', '2000000002');
+  ('aa790000-0000-4000-8000-000000000011', 'aa790000-0000-4000-8000-000000000002', 'pv-int-2', 'wallet-1', 5000000, now() + interval '1 hour', 'active', '2000000002'),
+  ('aa790000-0000-4000-8000-000000000012', 'aa790000-0000-4000-8000-000000000002', 'pv-int-3', 'wallet-1', 5000000, now() + interval '1 hour', 'active', '2000000003');
+
+-- The outstanding balance moves without the amount-sync trigger noticing
+-- (triggers off here; e.g. a payment recorded elsewhere): the claim-time
+-- recheck is the last line of defence. The trigger path is covered by
+-- piggyvest_invoice_account_amount_sync.sql and by order 3 below.
+SET LOCAL session_replication_role = replica;
+UPDATE public.orders SET total = 70000
+WHERE id = 'aa790000-0000-4000-8000-000000000010';
+SET LOCAL session_replication_role = origin;
 
 DO $$
 DECLARE
   claim jsonb;
 BEGIN
-  -- Staff raise the total after the reservation: paying the reserved amount
-  -- must be reviewed, never claimed as an exact payment.
-  UPDATE public.orders SET total = 70000
-  WHERE id = 'aa790000-0000-4000-8000-000000000010';
+  -- Paying the reserved amount after the balance moved must be reviewed,
+  -- never claimed as an exact payment.
   claim := public.claim_piggyvest_order_account_inflow('2000000001', 5000000, 'int-ref-raised', 'aa790000-0000-4000-8000-000000000002');
   IF claim->>'outcome' <> 'review' OR claim->>'reason' <> 'outstanding_changed' THEN
     RAISE EXCEPTION 'raised total must be reviewed, got %', claim;
@@ -47,6 +56,19 @@ BEGIN
   claim := public.claim_piggyvest_order_account_inflow('2000000002', 5000000, 'int-ref-ok', 'aa790000-0000-4000-8000-000000000002');
   IF claim->>'outcome' <> 'received' THEN
     RAISE EXCEPTION 'unchanged total must be received, got %', claim;
+  END IF;
+
+  -- Staff raise the total through a normal edit: the amount-sync trigger
+  -- retires the reserved account, and a late payment to it is reviewed
+  -- (never received, never passed on to wallet handling).
+  UPDATE public.orders SET total = 70000
+  WHERE id = 'aa790000-0000-4000-8000-000000000012';
+  IF (SELECT status FROM public.piggyvest_order_account_requests WHERE reference = 'pv-int-3') <> 'superseded' THEN
+    RAISE EXCEPTION 'a raised total must supersede the reserved account';
+  END IF;
+  claim := public.claim_piggyvest_order_account_inflow('2000000003', 5000000, 'int-ref-superseded', 'aa790000-0000-4000-8000-000000000002');
+  IF claim->>'outcome' <> 'review' OR claim->>'reason' <> 'not_active' THEN
+    RAISE EXCEPTION 'a payment to a superseded account must be reviewed, got %', claim;
   END IF;
 
   -- Moving the received request to review files exactly one review row.

@@ -2,5 +2,5 @@
   <color name="splashscreen_background">#f0bf58</color>
   <color name="iconBackground">#f0bf58</color>
   <color name="colorPrimary">#023c69</color>
-  <color name="notification_icon_color">#000000</color>
+  <color name="notification_icon_color">#23255D</color>
 </resources>

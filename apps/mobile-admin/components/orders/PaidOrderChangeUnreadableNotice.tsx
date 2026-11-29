@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { ThemeColors } from '@/constants/theme';
 
@@ -6,7 +7,7 @@ interface Props {
   disabled: boolean;
   storageReadFailure: boolean;
   storageCleanupFailure: boolean;
-  onReload: () => void;
+  onReload: () => Promise<boolean>;
 }
 
 export function PaidOrderChangeUnreadableNotice({
@@ -16,6 +17,17 @@ export function PaidOrderChangeUnreadableNotice({
   storageCleanupFailure,
   onReload,
 }: Props) {
+  const [completionMessage, setCompletionMessage] = useState('');
+
+  async function reloadOrderStatus() {
+    setCompletionMessage('');
+    if (await onReload()) {
+      setCompletionMessage(
+        recoveryMessage(storageReadFailure, storageCleanupFailure)
+      );
+    }
+  }
+
   return (
     <View>
       <Text style={{ color: colors.text }}>
@@ -29,7 +41,7 @@ export function PaidOrderChangeUnreadableNotice({
         accessibilityRole="button"
         accessibilityState={{ disabled }}
         disabled={disabled}
-        onPress={onReload}
+        onPress={() => void reloadOrderStatus()}
         style={{
           minHeight: 44,
           justifyContent: 'center',
@@ -44,6 +56,22 @@ export function PaidOrderChangeUnreadableNotice({
               : 'Reload order status'}
         </Text>
       </Pressable>
+      {completionMessage ? (
+        <Text style={{ color: colors.text }}>{completionMessage}</Text>
+      ) : null}
     </View>
   );
+}
+
+function recoveryMessage(
+  storageReadFailure: boolean,
+  storageCleanupFailure: boolean
+): string {
+  if (storageReadFailure) {
+    return 'Saved confirmation recovered. Check its status or retry the same request.';
+  }
+  if (storageCleanupFailure) {
+    return 'Order status reloaded and saved request cleared.';
+  }
+  return 'Order status reloaded. Close and reopen Change items to continue.';
 }

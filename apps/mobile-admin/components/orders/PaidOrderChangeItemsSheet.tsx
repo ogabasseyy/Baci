@@ -62,19 +62,21 @@ export function PaidOrderChangeItemsSheet({
       : { method: staffMethod }
   ).data;
 
-  async function run(action: () => Promise<void>) {
-    if (inFlight.current) return;
+  async function run(action: () => Promise<void>): Promise<boolean> {
+    if (inFlight.current) return false;
     inFlight.current = true;
     setBusy(true);
     setMessage('');
     try {
       await action();
+      return true;
     } catch (error) {
       setMessage(
         error instanceof Error
           ? error.message
           : 'Unable to load the order change.'
       );
+      return false;
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -142,16 +144,7 @@ export function PaidOrderChangeItemsSheet({
             storageReadFailure={storageReadFailure}
             storageCleanupFailure={storageCleanupFailure}
             onReload={() =>
-              void run(async () => {
-                await amendment.recoverUnreadableConfirmation();
-                setMessage(
-                  storageReadFailure
-                    ? 'Saved confirmation recovered. Check its status or retry the same request.'
-                    : storageCleanupFailure
-                      ? 'Order status reloaded and saved request cleared.'
-                      : 'Order status reloaded. Close and reopen Change items to continue.'
-                );
-              })
+              run(() => amendment.recoverUnreadableConfirmation())
             }
           />
         ) : pending ? (

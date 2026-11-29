@@ -23,7 +23,7 @@ vi.mock('react-native', () => ({
 }));
 
 it('explains unreadable saved state and disables reload while busy', () => {
-  const onReload = vi.fn();
+  const onReload = vi.fn().mockResolvedValue(true);
   render(
     <PaidOrderChangeUnreadableNotice
       colors={{} as ThemeColors}
@@ -47,7 +47,7 @@ it('explains unreadable saved state and disables reload while busy', () => {
 });
 
 it('reloads order status when enabled', () => {
-  const onReload = vi.fn();
+  const onReload = vi.fn().mockResolvedValue(true);
   render(
     <PaidOrderChangeUnreadableNotice
       colors={{} as ThemeColors}
@@ -68,7 +68,7 @@ it('labels a retry when local storage could not be read', () => {
       disabled={false}
       storageReadFailure
       storageCleanupFailure={false}
-      onReload={vi.fn()}
+      onReload={vi.fn().mockResolvedValue(true)}
     />
   );
   expect(screen.getByText(/retry reading it before continuing/i)).toBeDefined();
@@ -84,7 +84,7 @@ it('offers status confirmation after clearing a confirmed request fails', () => 
       disabled={false}
       storageReadFailure={false}
       storageCleanupFailure
-      onReload={vi.fn()}
+      onReload={vi.fn().mockResolvedValue(true)}
     />
   );
   expect(screen.getByText(/confirmation result was received/i)).toBeDefined();

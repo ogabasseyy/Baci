@@ -5,6 +5,7 @@ interface Props {
   colors: ThemeColors;
   disabled: boolean;
   storageReadFailure: boolean;
+  storageCleanupFailure: boolean;
   onReload: () => void;
 }
 
@@ -12,6 +13,7 @@ export function PaidOrderChangeUnreadableNotice({
   colors,
   disabled,
   storageReadFailure,
+  storageCleanupFailure,
   onReload,
 }: Props) {
   return (
@@ -19,7 +21,9 @@ export function PaidOrderChangeUnreadableNotice({
       <Text style={{ color: colors.text }}>
         {storageReadFailure
           ? 'The saved confirmation could not be read from local storage. Retry reading it before continuing.'
-          : 'The saved confirmation is invalid. Reload the order status before starting another change.'}
+          : storageCleanupFailure
+            ? 'The confirmation result was received, but the saved request could not be cleared. Reload order status and retry cleanup before continuing.'
+            : 'The saved confirmation is invalid. Reload the order status before starting another change.'}
       </Text>
       <Pressable
         accessibilityRole="button"
@@ -35,7 +39,9 @@ export function PaidOrderChangeUnreadableNotice({
         <Text style={{ color: disabled ? colors.textMuted : colors.primary }}>
           {storageReadFailure
             ? 'Retry reading confirmation'
-            : 'Reload order status'}
+            : storageCleanupFailure
+              ? 'Confirm order status and clear request'
+              : 'Reload order status'}
         </Text>
       </Pressable>
     </View>

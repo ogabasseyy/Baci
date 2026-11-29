@@ -29,6 +29,7 @@ it('explains unreadable saved state and disables reload while busy', () => {
       colors={{} as ThemeColors}
       disabled
       storageReadFailure={false}
+      storageCleanupFailure={false}
       onReload={onReload}
     />
   );
@@ -52,6 +53,7 @@ it('reloads order status when enabled', () => {
       colors={{} as ThemeColors}
       disabled={false}
       storageReadFailure={false}
+      storageCleanupFailure={false}
       onReload={onReload}
     />
   );
@@ -65,11 +67,30 @@ it('labels a retry when local storage could not be read', () => {
       colors={{} as ThemeColors}
       disabled={false}
       storageReadFailure
+      storageCleanupFailure={false}
       onReload={vi.fn()}
     />
   );
   expect(screen.getByText(/retry reading it before continuing/i)).toBeDefined();
   expect(
     screen.getByRole('button', { name: 'Retry reading confirmation' })
+  ).toBeDefined();
+});
+
+it('offers status confirmation after clearing a confirmed request fails', () => {
+  render(
+    <PaidOrderChangeUnreadableNotice
+      colors={{} as ThemeColors}
+      disabled={false}
+      storageReadFailure={false}
+      storageCleanupFailure
+      onReload={vi.fn()}
+    />
+  );
+  expect(screen.getByText(/confirmation result was received/i)).toBeDefined();
+  expect(
+    screen.getByRole('button', {
+      name: 'Confirm order status and clear request',
+    })
   ).toBeDefined();
 });

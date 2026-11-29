@@ -13,7 +13,10 @@ import { AuthenticatedFetchPreflightError } from './authenticated-fetch';
 type ConfirmationOutcome = 'confirmed' | 'competing' | 'unknown';
 type PendingConfirmationState =
   | { status: 'readable'; payload: AmendmentConfirmation | null }
-  | { status: 'unreadable'; reason: 'storage-read' | 'invalid-payload' };
+  | {
+      status: 'unreadable';
+      reason: 'storage-read' | 'invalid-payload' | 'storage-cleanup';
+    };
 
 const definitiveReplayConflicts = new Set([
   'already_amended',
@@ -48,7 +51,7 @@ export function usePaidOrderAmendment(
   const storageKey = workspaceKey.join(':');
   const pending = useQuery({
     queryKey: pendingKey,
-    queryFn: async () => {
+    queryFn: async (): Promise<PendingConfirmationState> => {
       let saved: string | null;
       try {
         saved = await asyncStorage.getItem(storageKey);
@@ -107,7 +110,15 @@ export function usePaidOrderAmendment(
   });
 
   async function clearPending() {
-    await asyncStorage.removeItem(storageKey);
+    try {
+      await asyncStorage.removeItem(storageKey);
+    } catch (error) {
+      client.setQueryData(pendingKey, {
+        status: 'unreadable',
+        reason: 'storage-cleanup',
+      } satisfies PendingConfirmationState);
+      throw error;
+    }
     client.setQueryData(pendingKey, {
       status: 'readable',
       payload: null,

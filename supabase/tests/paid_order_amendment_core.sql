@@ -134,6 +134,22 @@ BEGIN
       price = v_order_item.price
     WHERE id = v_line;
   END LOOP;
+  UPDATE public.order_items SET variant_id = NULL, offer_line = true,
+    offer_id = gen_random_uuid() WHERE id = v_line;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Unsupported legacy offer line still advertises paid-order changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'Legacy offer line preview was admitted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+  END;
+  UPDATE public.order_items SET variant_id = v_order_item.variant_id,
+    offer_line = v_order_item.offer_line,
+    offer_id = v_order_item.offer_id, offer_id_snapshot = v_order_item.offer_id_snapshot
+  WHERE id = v_line;
   DELETE FROM public.merchant_settlements
   WHERE source_type = 'order' AND source_id = v_order;
   IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN

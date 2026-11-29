@@ -179,3 +179,43 @@ it('offers a saved-confirmation read retry after storage fails', async () => {
   });
   await vi.waitFor(() => expect(recover).toHaveBeenCalledOnce());
 });
+
+it('offers status and cleanup recovery after local removal fails', async () => {
+  const recover = vi.fn().mockResolvedValue(undefined);
+  render(
+    <PaidOrderChangeItemsSheet
+      orderId="order"
+      items={[]}
+      formatPrice={String}
+      amendment={{
+        canStart: false,
+        canRefund: false,
+        workspaceError: false,
+        workspaceFresh: true,
+        summary: null,
+        verification: null,
+        operatorId: 'operator',
+        refreshOrder: vi.fn(),
+        pending: null,
+        pendingUnreadable: true,
+        pendingUnreadableReason: 'storage-cleanup',
+        recoverUnreadableConfirmation: recover,
+        confirm: vi.fn(),
+        checkConfirmation: vi.fn(),
+      }}
+      onClose={vi.fn()}
+    />
+  );
+  expect(screen.getByText(/confirmation result was received/i)).toBeDefined();
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Confirm order status and clear request',
+      })
+    );
+  });
+  await vi.waitFor(() => expect(recover).toHaveBeenCalledOnce());
+  expect(
+    screen.getByText(/order status reloaded and saved request cleared/i)
+  ).toBeDefined();
+});

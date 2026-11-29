@@ -116,6 +116,29 @@ describe('usePaidOrderAmendment', () => {
     await waitFor(() => expect(result.current.pending).toBeNull());
   });
 
+  it('requires authoritative status recovery when clearing a confirmed command fails', async () => {
+    const { result } = await openHook();
+    mocks.remove.mockRejectedValueOnce(new Error('Storage unavailable'));
+    await act(async () => {
+      await expect(result.current.confirm(confirmation)).rejects.toThrow(
+        'Storage unavailable'
+      );
+    });
+
+    await waitFor(() => expect(result.current.pendingUnreadable).toBe(true));
+    expect(result.current.pendingUnreadableReason).toBe('storage-cleanup');
+    expect(result.current.canStart).toBe(false);
+    expect(persisted).toBe(JSON.stringify(confirmation));
+
+    await act(async () => {
+      await result.current.recoverUnreadableConfirmation();
+    });
+
+    expect(mocks.remove).toHaveBeenCalledTimes(2);
+    expect(persisted).toBeNull();
+    await waitFor(() => expect(result.current.pendingUnreadable).toBe(false));
+  });
+
   it.each([
     [confirmation.idempotencyKey, 'confirmed'],
     ['other-confirmation', 'competing'],

@@ -1,3 +1,5 @@
+import { eventPipelinePiggyvestInvoiceConfirmAdminPaths } from '@/lib/events/event-pipeline-piggyvest-invoice-confirm-credential-paths';
+
 // Admin-client chains through the gateway reconciliation cron.
 const route =
   'apps/web/src/app/api/cron/reconcile-gateway-paid-orders/route.ts';
@@ -21,4 +23,6 @@ export const eventPipelineGatewayCronAdminPaths = [
     'apps/web/src/app/api/cron/cleanup-checkout-shipping-recovery-previews/route.ts',
     admin,
   ],
+  // Owner-approved PiggyVest invoice confirmation cron (own file).
+  ...eventPipelinePiggyvestInvoiceConfirmAdminPaths,
 ];

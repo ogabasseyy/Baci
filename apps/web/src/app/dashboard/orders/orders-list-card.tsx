@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, MessageCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { BagLoader } from '@/components/ui/bag-loader';
 import { Button } from '@/components/ui/button';
@@ -13,12 +13,18 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { buildStoreShareLinks } from '@/lib/store-share-links';
 import type { Order, ShippingStatus } from './actions';
 import { OrderCard } from './order-card';
 
 export function OrdersListCard({
+  businessName,
+  customDomain,
   filteredOrders,
+  hasAnyOrders = true,
+  isPublished,
   selectedOrders,
+  slug,
   ordersLoading,
   ordersError,
   onSelectAll,
@@ -32,8 +38,13 @@ export function OrdersListCard({
   onDeleteSelected,
   formatCurrency,
 }: {
+  businessName?: string | null;
+  customDomain?: string | null;
   filteredOrders: Order[];
+  hasAnyOrders?: boolean;
+  isPublished?: boolean | null;
   selectedOrders: Set<string>;
+  slug?: string | null;
   ordersLoading: boolean;
   ordersError: string | null;
   onSelectAll: (isSelected: boolean) => void;
@@ -47,6 +58,9 @@ export function OrdersListCard({
   onDeleteSelected: () => void;
   formatCurrency: (amount: number, currency?: string | null) => string;
 }) {
+  const shareLinks = isPublished
+    ? buildStoreShareLinks(slug, businessName, customDomain)
+    : null;
   const allSelected =
     filteredOrders.length > 0 && selectedOrders.size === filteredOrders.length;
   const partiallySelected =
@@ -153,6 +167,33 @@ export function OrdersListCard({
                     formatCurrency={formatCurrency}
                   />
                 ))
+              ) : !hasAnyOrders && shareLinks ? (
+                <div className="m-4 flex flex-col items-center gap-3 rounded-xl border border-dashed p-6 text-center">
+                  <p className="font-semibold text-base">
+                    Your first order is one share away
+                  </p>
+                  <p className="max-w-sm text-muted-foreground text-sm">
+                    Share your store link on WhatsApp Status or send it to
+                    customers so they can browse and order directly.
+                  </p>
+                  <Button asChild size="sm">
+                    <a
+                      href={shareLinks.whatsappShareUrl}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <MessageCircle className="mr-1.5 size-4" />
+                      Share Store on WhatsApp
+                    </a>
+                  </Button>
+                </div>
+              ) : !hasAnyOrders ? (
+                <Alert className="m-4">
+                  <AlertTitle>No orders yet</AlertTitle>
+                  <AlertDescription>
+                    Publish your store to start taking orders from customers.
+                  </AlertDescription>
+                </Alert>
               ) : (
                 <Alert className="m-4">
                   <AlertTitle>No orders found</AlertTitle>

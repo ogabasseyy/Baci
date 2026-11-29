@@ -56,6 +56,7 @@ import { summarizeInsuranceConfirmation } from './insurance-confirmation-summary
 import { OrderPaymentSummary } from './OrderPaymentSummary';
 import { OrderAmendmentPanel } from './order-amendment-panel';
 import { OrderRefundSection } from './order-refund-section';
+import { PiggyvestOrderAccountCard } from './piggyvest-order-account-card';
 import { ShipmentDetailsCard } from './shipment-details-card';
 import { useOrderCancellation } from './use-order-cancellation';
 
@@ -529,6 +530,10 @@ export default function OrderDetailsClientPage({
 
           <div className="grid auto-rows-max items-start gap-4">
             <OrderPaymentSummary order={order} />
+            <PiggyvestOrderAccountCard
+              orderId={order.id}
+              paymentStatus={order.paymentStatus}
+            />
             <OrderRefundSection
               order={order}
               setOrder={setOrder}

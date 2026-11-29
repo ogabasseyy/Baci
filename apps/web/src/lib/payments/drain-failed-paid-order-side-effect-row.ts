@@ -71,6 +71,13 @@ export async function drainFailedPaidOrderSideEffectRow({
   try {
     const txn = row.transactions;
     const gateway = txn.gateway;
+    if (gateway === 'piggyvest') {
+      // PiggyVest invoice payments are healed by their own confirm cron
+      // (piggyvest-invoice-confirm), which replays finalization while the
+      // request is still 'received'. This drain cannot verify the gateway
+      // and must not retire the rows terminally before that cron heals them.
+      return { action: 'skipped', reason: 'owned_by_piggyvest_confirm' };
+    }
     if (!isHealableGateway(gateway)) {
       // The parent selects failed rows without a gateway filter into a
       // bounded unordered batch: returning without retiring would let a

@@ -85,7 +85,7 @@ BEGIN
   v := pg_temp.handover('evt-hand-0001', 7);
   IF v <> '{"outcome":"notified"}'::jsonb THEN RAISE EXCEPTION 'first handover: %', v; END IF;
   SELECT n.* INTO v_n FROM public.notifications n JOIN public.chat_message_events e ON e.notification_id = n.id WHERE e.event_key = 'evt-hand-0001';
-  IF v_n.title <> 'Ada needs a person' OR v_n.message <> 'The assistant handed this chat to your team. Open it to reply.'
+  IF v_n.title <> 'Ada is asking for you' OR v_n.message <> 'Your assistant passed this chat to you. Open it to reply.'
     OR v_n.notification_type <> 'info' OR v_n.target_type <> 'specific'
     OR v_n.target_merchant_ids <> ARRAY['c4a72000-0000-4000-8000-0000000000b1'::uuid]
     OR v_n.created_by <> 'c4a72000-0000-4000-8000-0000000000a1' OR v_n.is_system IS NOT TRUE
@@ -102,7 +102,7 @@ BEGIN
   IF v <> '{"outcome":"notified","duplicate":true}'::jsonb THEN RAISE EXCEPTION 'duplicate: %', v; END IF;
   v := pg_temp.handover('evt-hand-0002', 8, p_name => '');
   IF v <> '{"outcome":"notified"}'::jsonb OR NOT EXISTS (SELECT 1 FROM public.notifications n JOIN public.chat_message_events e ON e.notification_id = n.id
-    WHERE e.event_key = 'evt-hand-0002' AND n.title = 'A customer needs a person') THEN RAISE EXCEPTION 'nameless handover: %', v; END IF;
+    WHERE e.event_key = 'evt-hand-0002' AND n.title = 'A customer is asking for you') THEN RAISE EXCEPTION 'nameless handover: %', v; END IF;
 
   -- An unread message alert for the same chat never swallows a handover.
   v := pg_temp.message('evt-hand-msg01', 9);

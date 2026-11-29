@@ -1,4 +1,7 @@
-import { useChatwootSupportActive } from './chatwoot-widget';
+import {
+  useChatwootLauncherSuppressed,
+  useChatwootSupportActive,
+} from './chatwoot-widget';
 
 export const config = {
   platformOrigin: 'https://support.example.com',
@@ -9,9 +12,14 @@ export const config = {
 
 export function SupportStatus() {
   return (
-    <output data-testid="support-active">
-      {String(useChatwootSupportActive())}
-    </output>
+    <>
+      <output data-testid="support-active">
+        {String(useChatwootSupportActive())}
+      </output>
+      <output data-testid="launcher-suppressed">
+        {String(useChatwootLauncherSuppressed())}
+      </output>
+    </>
   );
 }
 

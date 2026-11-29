@@ -257,15 +257,17 @@ export async function runSubmitOnboardingWorkflow(
       });
       throw error;
     }
+    const isExistingCompletedMerchant =
+      persisted.status === 'completed' && !recoveredFromDomainConflict;
     return {
       success: true,
-      message:
-        persisted.status === 'completed' && !recoveredFromDomainConflict
-          ? 'Welcome back! Redirecting to your dashboard...'
-          : 'Store created!',
+      message: isExistingCompletedMerchant
+        ? 'Welcome back! Redirecting to your dashboard...'
+        : 'Store created!',
       businessName: persisted.businessName,
       merchantId: merchant.id,
       merchantSlug,
+      isNewlyCompleted: !isExistingCompletedMerchant,
     };
   } catch (error) {
     if (error instanceof OnboardingSlugUnavailableError) {

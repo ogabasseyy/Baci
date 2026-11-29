@@ -1,5 +1,5 @@
 export const HANDOVER_PUSH_BODY =
-  'The assistant handed this chat to your team. Open it to reply.';
+  'Your assistant passed this chat to you. Tap to reply.';
 
 /**
  * A handover push says why when the assistant gave a merchant-facing summary

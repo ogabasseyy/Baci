@@ -2,6 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
+import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/(storefront)/storefront-chat-style-loader', () => ({
@@ -105,45 +106,75 @@ describe('DeferredChatWidget', () => {
     expect(loadChatWidget).not.toHaveBeenCalled();
   });
 
-  it('suppresses the AI launcher only after the configured Chatwoot widget starts', () => {
-    (window as Window & {
-      chatwootSDK?: {
-        run: (options: { websiteToken: string; baseUrl: string }) => void;
-      };
-    }).chatwootSDK = {
-      run: vi.fn(({ websiteToken, baseUrl }) => {
-        (window as Window & {
-          $chatwoot?: { websiteToken: string; baseUrl: string };
-        }).$chatwoot = { websiteToken, baseUrl };
-      }),
+  it('suppresses the AI launcher during SSR and while configured Chatwoot is loading, and falls back on SDK error', () => {
+    const chatwootConfig = {
+      platformOrigin: 'https://support.example.com',
+      storefrontOrigin: 'https://shop.example.com',
+      websiteToken: 'public-widget-token-123456',
+      storeSlug: 'shop',
     };
-    render(
-      <ChatwootWidget
-        config={{
-          platformOrigin: 'https://support.example.com',
-          storefrontOrigin: 'https://shop.example.com',
-          websiteToken: 'public-widget-token-123456',
-          storeSlug: 'shop',
-        }}
-      >
+
+    const ssrHtml = renderToString(
+      <ChatwootWidget config={chatwootConfig}>
+        <DeferredChatWidget />
+      </ChatwootWidget>
+    );
+    expect(ssrHtml).not.toContain('Open AI chat assistant');
+
+    const { rerender } = render(
+      <ChatwootWidget config={chatwootConfig}>
         <DeferredChatWidget />
       </ChatwootWidget>
     );
 
     expect(
-      screen.getByRole('button', { name: 'Open AI chat assistant' })
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: 'Open AI chat assistant' })
+    ).not.toBeInTheDocument();
     const script = document.getElementById('baci-chatwoot-sdk');
     expect(script).not.toBeNull();
-    script?.dispatchEvent(new Event('load'));
+
+    // If sdk.js fails to load, the legacy Sparkles launcher appears as fallback.
+    fireEvent.error(script as HTMLElement);
     expect(
       screen.getByRole('button', { name: 'Open AI chat assistant' })
     ).toBeInTheDocument();
-    fireEvent(window, new Event('chatwoot:ready'));
 
+    // Non-Chatwoot merchants (config=null) render the AI launcher directly.
+    rerender(
+      <ChatwootWidget config={null}>
+        <DeferredChatWidget />
+      </ChatwootWidget>
+    );
+    expect(
+      screen.getByRole('button', { name: 'Open AI chat assistant' })
+    ).toBeInTheDocument();
+  });
+
+  it('suppresses the AI launcher while storefront Chatwoot config is still pending', () => {
+    const ssrPendingHtml = renderToString(
+      <ChatwootWidget config={null} configPending>
+        <DeferredChatWidget />
+      </ChatwootWidget>
+    );
+    expect(ssrPendingHtml).not.toContain('Open AI chat assistant');
+
+    const { rerender } = render(
+      <ChatwootWidget config={null} configPending>
+        <DeferredChatWidget />
+      </ChatwootWidget>
+    );
     expect(
       screen.queryByRole('button', { name: 'Open AI chat assistant' })
     ).not.toBeInTheDocument();
+
+    rerender(
+      <ChatwootWidget config={null} configPending={false}>
+        <DeferredChatWidget />
+      </ChatwootWidget>
+    );
+    expect(
+      screen.getByRole('button', { name: 'Open AI chat assistant' })
+    ).toBeInTheDocument();
   });
 
   it('preserves an activated AI chat runtime while Chatwoot is the visible chat', async () => {
@@ -171,6 +202,17 @@ describe('DeferredChatWidget', () => {
     });
     const user = userEvent.setup();
     const view = render(
+      <ChatwootWidget config={null}>
+        <DeferredChatWidget loadChatWidget={loadChatWidget} />
+      </ChatwootWidget>
+    );
+
+    await user.click(
+      screen.getByRole('button', { name: 'Open AI chat assistant' })
+    );
+    await user.click(await screen.findByRole('button', { name: 'AI 0' }));
+
+    view.rerender(
       <ChatwootWidget
         config={{
           platformOrigin: 'https://support.example.com',
@@ -183,10 +225,6 @@ describe('DeferredChatWidget', () => {
       </ChatwootWidget>
     );
 
-    await user.click(
-      screen.getByRole('button', { name: 'Open AI chat assistant' })
-    );
-    await user.click(await screen.findByRole('button', { name: 'AI 0' }));
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 

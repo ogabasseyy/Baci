@@ -89,6 +89,20 @@ describe('drainFailedPaidOrderSideEffectRow', () => {
     expect(mocks.verifyGatewayCharge).not.toHaveBeenCalled();
   });
 
+  it('leaves piggyvest rows untouched for their own confirm cron', async () => {
+    const { drain, finalizePayment } = harness();
+
+    await expect(
+      drain(row({ gateway: 'piggyvest', gateway_response: { ok: true } }))
+    ).resolves.toEqual({
+      action: 'skipped',
+      reason: 'owned_by_piggyvest_confirm',
+    });
+    expect(mocks.retireTerminalSideEffectDrain).not.toHaveBeenCalled();
+    expect(finalizePayment).not.toHaveBeenCalled();
+    expect(mocks.verifyGatewayCharge).not.toHaveBeenCalled();
+  });
+
   it('retires and skips a completed transaction without a reference', async () => {
     const { drain, finalizePayment } = harness();
     mocks.retireTerminalSideEffectDrain.mockResolvedValue(true);

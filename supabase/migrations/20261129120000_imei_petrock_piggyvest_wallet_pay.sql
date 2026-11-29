@@ -10,7 +10,10 @@
 --     with NO debit, only while the lookup's payment is being delivered.
 --     'cancel_unsubmitted_petrock_imei_lookup' cancels a wallet-paid lookup
 --     only once its PiggyVest refund is owed, never with a store-credit refund.
---     Everything else is unchanged from 20261112190000 (latest).
+--     'insert_pending' may record the provider a wallet-paid start priced, and
+--     'read_status' / 'read_replay' return it, so delivery after the charge
+--     runs that same provider. Everything else is unchanged from
+--     20261112190000 (latest).
 --   * finalize_petrock_imei_lookup, for a lookup with no store-credit debit
 --     but a PiggyVest payment: saves a result only while that payment's
 --     delivery is claimed, and a failure only once its refund is owed. The
@@ -216,7 +219,8 @@ BEGIN
   IF operation IN ('read_replay','read_status') THEN
     SELECT jsonb_build_object('id',l.id,'customer_id',l.customer_id,'merchant_id',l.merchant_id,
       'tier',l.tier,'imei_hash',l.imei_hash,'device_category',l.device_category,'amount_ngn',l.amount_ngn,
-      'status',l.status,'cached_response',l.cached_response,'cached_status',l.cached_status)
+      'status',l.status,'cached_response',l.cached_response,'cached_status',l.cached_status,
+      'provider',l.provider)
       INTO result FROM public.imei_lookups l
       WHERE l.customer_id=customer_id AND l.merchant_id=merchant_id
         AND ((operation='read_replay' AND l.idempotency_key=(args->>'idempotency_key')::uuid)
@@ -242,12 +246,16 @@ BEGIN
       OR args->>'customer_id' IS DISTINCT FROM customer_id::text
       OR args->>'merchant_id' IS DISTINCT FROM merchant_id::text
       OR args->>'status' IS DISTINCT FROM 'pending'
-      OR coalesce(args->>'imei_hash','') !~ '^[a-f0-9]{64}$' THEN
+      OR coalesce(args->>'imei_hash','') !~ '^[a-f0-9]{64}$'
+      -- A wallet-paid lookup records the provider its start priced (Sickw or
+      -- Petrock), so delivery runs exactly that provider after the charge.
+      OR (args ? 'provider' AND args->>'provider' IS NOT NULL
+        AND args->>'provider' NOT IN ('sickw','petrock')) THEN
       RAISE EXCEPTION 'imei_access_insert_invalid' USING ERRCODE='22023';
     END IF;
-    INSERT INTO public.imei_lookups(customer_id,merchant_id,tier,imei_hash,idempotency_key,amount_ngn,status,device_category)
+    INSERT INTO public.imei_lookups(customer_id,merchant_id,tier,imei_hash,idempotency_key,amount_ngn,status,device_category,provider)
       VALUES(customer_id,merchant_id,args->>'tier',args->>'imei_hash',(args->>'idempotency_key')::uuid,
-        expected_amount,'pending',args->>'device_category') RETURNING id INTO lookup_id;
+        expected_amount,'pending',args->>'device_category',args->>'provider') RETURNING id INTO lookup_id;
     RETURN jsonb_build_object('id',lookup_id);
   END IF;
   lookup_id := coalesce(args->>'p_lookup_id',args->>'lookup_id')::uuid;

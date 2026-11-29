@@ -94,9 +94,20 @@ describe('startImeiWalletPayment', () => {
 
   it('issues the same exact-price payment for a Petrock (asynchronous) check', async () => {
     const d = deps();
+    const insertPending = vi.fn(async () => ({
+      data: { id: LOOKUP },
+      error: null,
+    }));
     const response = await startImeiWalletPayment(
-      input({ binding: { provider: 'petrock' } }),
+      input({
+        binding: { provider: 'petrock' },
+        supabaseAdmin: { insertPending },
+      }),
       d
+    );
+    // The priced provider is recorded, so delivery runs exactly it.
+    expect(insertPending).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'petrock', status: 'pending' })
     );
     expect(response.status).toBe(202);
     await expect(response.json()).resolves.toMatchObject({

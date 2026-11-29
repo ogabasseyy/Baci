@@ -67,7 +67,7 @@ describe('refundUncollectedPayment', () => {
   describe('a Petrock order still in flight', () => {
     it('is never failed or refunded: its poller decides', async () => {
       mocks.isPetrockInFlight.mockResolvedValue(true);
-      await refundUncollectedPayment(input);
+      await expect(refundUncollectedPayment(input)).resolves.toBe('pending');
       expect(mocks.isPetrockInFlight).toHaveBeenCalledWith('op');
       expect(mocks.finish).not.toHaveBeenCalled();
       expect(mocks.refund).not.toHaveBeenCalled();

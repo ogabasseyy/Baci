@@ -25,7 +25,7 @@ export const refundUncollectedPayment: WalletPayDeliverer = async ({
   }
   // A Petrock order still in flight may yet deliver: its poller saves the
   // result or opens the refund. The claim stays; nothing is refunded here.
-  if (await delivery.isPetrockInFlight(operationId)) return;
+  if (await delivery.isPetrockInFlight(operationId)) return 'pending';
   const answer = await delivery.finish(operationId, 'failed', claimToken);
   if (answer !== 'refund_owed' && answer !== 'duplicate')
     throw new Error('Uncollected payment could not be failed');

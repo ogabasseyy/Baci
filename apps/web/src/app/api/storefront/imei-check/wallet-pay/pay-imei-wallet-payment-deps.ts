@@ -81,13 +81,13 @@ export function createPayImeiWalletPaymentDeps(auth: {
             if (error) throw new Error('IMEI lookup read failed');
             return (data as { status?: string } | null)?.status ?? null;
           },
-          // The wallet pay start always declares asynchronous support, so the
-          // check runs where the start priced it: Sickw, or Petrock.
+          // The provider the start priced (recorded on the lookup): Petrock
+          // only when that client could wait for it. Older lookups run Sickw.
           prepare: (row) =>
             prepareImeiProvider({
               access: supabaseAdmin,
               configuration: imeiProviderConfiguration,
-              clientSupportsAsync: true,
+              clientSupportsAsync: row.provider === 'petrock',
               deviceCategory: row.device_category ?? undefined,
               requestedTier: row.tier,
             }) as never,

@@ -168,6 +168,8 @@ export async function startImeiWalletPayment(
     imei_hash: input.imeiHash,
     device_category: input.deviceCategory ?? null,
     merchant_id: input.merchantId,
+    // Delivery after the charge runs exactly the provider priced here.
+    provider: input.binding.provider,
     status: 'pending',
     tier: input.requestedTier,
   });

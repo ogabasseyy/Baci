@@ -126,6 +126,27 @@ describe('runWalletPayDrain', () => {
     expect(summary).toMatchObject({ delivered: 1, skipped: 1 });
   });
 
+  it('counts a claim left open on purpose (Petrock in flight) as pending, not delivered', async () => {
+    worker.listWork.mockResolvedValue({
+      settle: [],
+      refund: [],
+      deliver: [{ operationId: A, purpose: 'imei_check' }],
+    });
+    worker.claim.mockResolvedValue({
+      status: 'reclaimed',
+      purpose: 'imei_check',
+      purchaseRef: 'lookup-1',
+      amountKobo: 50000,
+      claimToken: C,
+    });
+    const imei = vi.fn(async () => 'pending' as const);
+    const summary = await runWalletPayDrain(
+      { runtime, deliverers: { imei_check: imei } },
+      deps
+    );
+    expect(summary).toMatchObject({ delivered: 0, pending: 1 });
+  });
+
   it('leaves a payment alone when the claim is lost (a customer request is delivering)', async () => {
     worker.listWork.mockResolvedValue({
       settle: [],

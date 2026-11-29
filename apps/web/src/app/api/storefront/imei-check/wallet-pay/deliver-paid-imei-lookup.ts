@@ -297,9 +297,19 @@ export async function deliverPaidImeiLookup(
   }
 
   const prepared = await deps.prepare(lookup);
-  if (!('response' in prepared) && prepared.binding.provider === 'petrock')
+  // The check runs on the provider the start priced, never another one after
+  // the charge (a client that could not wait never gets a Petrock order).
+  const moved =
+    !('response' in prepared) &&
+    lookup.provider != null &&
+    prepared.binding.provider !== lookup.provider;
+  if (
+    !moved &&
+    !('response' in prepared) &&
+    prepared.binding.provider === 'petrock'
+  )
     return await deliverPetrock(input, deps, claim.claimToken, prepared);
-  if ('response' in prepared || prepared.binding.provider !== 'sickw')
+  if (moved || 'response' in prepared || prepared.binding.provider !== 'sickw')
     return await failAndRefund(input, deps, claim.claimToken, {
       body: errorBody({
         code: 'IMEI_TIER_NOT_AVAILABLE',

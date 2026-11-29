@@ -378,6 +378,50 @@ describe('lookupPriceKobo', () => {
       expect(submit).not.toHaveBeenCalled();
     });
 
+    it('a check priced on Sickw is refunded, never sent to Petrock after the charge', async () => {
+      const d = deps({ prepare: petrock() });
+      const response = await deliverPaidImeiLookup(
+        { ...base, lookup: { ...lookup, provider: 'sickw' as const } },
+        d
+      );
+      expect(response.status).toBe(502);
+      expect(d.submitPetrock).not.toHaveBeenCalled();
+      expect(submit).not.toHaveBeenCalled();
+      expect(order).toEqual([
+        'finish:failed',
+        'refund',
+        'cache:refunded_error',
+      ]);
+    });
+
+    it('a check priced on Petrock is refunded if it now resolves to Sickw', async () => {
+      const d = deps();
+      const response = await deliverPaidImeiLookup(
+        { ...base, lookup: { ...lookup, provider: 'petrock' as const } },
+        d
+      );
+      expect(response.status).toBe(502);
+      expect(submit).not.toHaveBeenCalled();
+      expect(d.submitPetrock).not.toHaveBeenCalled();
+      expect(order).toEqual([
+        'finish:failed',
+        'refund',
+        'cache:refunded_error',
+      ]);
+    });
+
+    it('a check priced on Petrock is ordered on Petrock', async () => {
+      const d = deps({
+        prepare: petrock(),
+        readStatus: vi.fn(async () => 'pending_provider'),
+      });
+      await deliverPaidImeiLookup(
+        { ...base, lookup: { ...lookup, provider: 'petrock' as const } },
+        d
+      );
+      expect(d.submitPetrock).toHaveBeenCalledTimes(1);
+    });
+
     it('records an immediate result as delivered', async () => {
       const d = deps({
         prepare: petrock(),

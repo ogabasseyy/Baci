@@ -91,6 +91,29 @@ SELECT set_config('test.cancel', pg_temp.new_lookup(), true);
 SELECT set_config('test.debit', pg_temp.new_lookup(), true);
 RESET ROLE;
 
+-- 0. A wallet-paid start records the provider it priced (and only a known
+-- one), and the status read returns it for delivery.
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_id text;
+BEGIN
+  v_id := pg_temp.imei_call('insert_pending', jsonb_build_object(
+    'customer_id', 'f9a10000-0000-4000-8000-000000000003', 'merchant_id', 'f9a10000-0000-4000-8000-000000000002',
+    'tier', 'simLock', 'imei_hash', repeat('b', 64), 'device_category', 'smartphone',
+    'idempotency_key', gen_random_uuid(), 'amount_ngn', 500, 'status', 'pending', 'provider', 'petrock')) ->> 'id';
+  IF (pg_temp.imei_call('read_status', jsonb_build_object('lookup_id', v_id)) ->> 'provider') IS DISTINCT FROM 'petrock' THEN
+    RAISE EXCEPTION 'the priced provider was not recorded';
+  END IF;
+  IF NOT pg_temp.refused(pg_catalog.format('SELECT pg_temp.imei_call(%L, %L::jsonb)', 'insert_pending',
+      jsonb_build_object('customer_id', 'f9a10000-0000-4000-8000-000000000003',
+        'merchant_id', 'f9a10000-0000-4000-8000-000000000002', 'tier', 'simLock', 'imei_hash', repeat('b', 64),
+        'idempotency_key', gen_random_uuid(), 'amount_ngn', 500, 'status', 'pending', 'provider', 'other')),
+    'imei_access_insert_invalid') THEN
+    RAISE EXCEPTION 'an unknown provider was recorded';
+  END IF;
+END $$;
+RESET ROLE;
+
 -- 1. The order is recorded only while the payment's delivery is claimed.
 SELECT set_config('test.early_op', pg_temp.wp_dispatched(current_setting('test.early'), 50000), true);
 SET LOCAL ROLE authenticated;

@@ -146,5 +146,50 @@ describe('host-bootstrap-product-snippet', () => {
       available: false,
       inStock: false,
     });
+
+    // Aggregate-only available: true with empty variants[] must NOT promote cached unavailable variants to available:
+    ctx.remember(cache, {
+      products: [
+        {
+          id: 'p2',
+          slug: 'galaxy-s25',
+          priceNgn: 1400000,
+          inStock: false,
+          variants: [
+            {
+              id: 'gv1',
+              sku: 'GAL-1',
+              label: '128GB',
+              priceNgn: 1400000,
+              inStock: false,
+            },
+            {
+              id: 'gv2',
+              sku: 'GAL-2',
+              label: '256GB',
+              priceNgn: 1500000,
+              inStock: false,
+            },
+          ],
+        },
+      ],
+    });
+    const aggregateTrue = ctx.normalize(
+      {
+        id: 'p2',
+        slug: 'galaxy-s25',
+        name: 'Galaxy S25',
+        price: 1400000,
+        available: true,
+        variants: [],
+      },
+      {},
+      '',
+      cache
+    );
+    expect(aggregateTrue.variants).toEqual([
+      expect.objectContaining({ id: 'gv1', available: false, inStock: false }),
+      expect.objectContaining({ id: 'gv2', available: false, inStock: false }),
+    ]);
   });
 });

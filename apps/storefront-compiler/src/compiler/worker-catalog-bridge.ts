@@ -251,15 +251,15 @@ async function handleCatalogBridgeRequest(url, method) {
   if (op === 'collection') {
     const handle = (url.searchParams.get('handle') || '').trim();
     if (!handle) return jsonCatalogBridgeResponse(400, { status: 'error', code: 'INVALID_REQUEST', message: 'Collection handle is required' }, method);
-    const up = await fetchCatalogJson(\`https://catalog.baci.internal/v1/search?category=\${encodeURIComponent(handle)}\`, 'collection');
+    const isAll = handle === 'all';
+    const ep = isAll ? 'https://catalog.baci.internal/v1/search' : \`https://catalog.baci.internal/v1/search?category=\${encodeURIComponent(handle)}\`;
+    const up = await fetchCatalogJson(ep, isAll ? 'search' : 'collection');
     if (!up.ok) return jsonCatalogBridgeResponse(502, { status: 'error', code: 'SNAPSHOT_STALE', message: 'Catalog temporarily unavailable' }, method);
-    if (!up.data.categoryExists) return jsonCatalogBridgeResponse(404, { status: 'error', code: 'NOT_FOUND', message: 'Collection not found' }, method);
+    if (!isAll && !up.data.categoryExists) return jsonCatalogBridgeResponse(404, { status: 'error', code: 'NOT_FOUND', message: 'Collection not found' }, method);
     const assets = {};
     const mapped = (up.data.products || []).map((row) => toSdkPublicProduct(row, assets));
     if (mapped.some((m) => m === null)) return jsonCatalogBridgeResponse(502, { status: 'error', code: 'SNAPSHOT_STALE', message: 'Malformed catalog product record' }, method);
-    const gen = up.data.generation;
-    const availGen = up.data.availabilityGeneration;
-    const revision = gen != null && availGen != null ? \`\${gen}:\${availGen}\` : String(gen ?? availGen ?? '0');
+    const revision = formatUpstreamRevision(up.data);
     return jsonCatalogBridgeResponse(200, { status: 'ok', value: { products: mapped, revision }, assets }, method);
   }
   if (op === 'product') {

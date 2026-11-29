@@ -32,6 +32,19 @@ import { CommerceProvider, createCommerceClient } from '@baci/experience-sdk';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server.browser';
 
+const SAFE_PERF_NOW = performance.now.bind(performance);
+const SAFE_NUM_TO_FIXED = Function.prototype.call.bind(Number.prototype.toFixed);
+const SAFE_STR_REPLACE = Function.prototype.call.bind(String.prototype.replace);
+const SAFE_STR_STARTS_WITH = Function.prototype.call.bind(String.prototype.startsWith);
+const SAFE_JSON_STRINGIFY = JSON.stringify;
+const SAFE_ARRAY_IS_ARRAY = Array.isArray;
+const SAFE_ARRAY_SOME = Function.prototype.call.bind(Array.prototype.some);
+const SAFE_RESPONSE = Response;
+const SAFE_URL = URL;
+const HTTP_ORIGIN_RE = /^https?:\\/\\//i;
+const CONNECT_SRC_RE = /connect-src ([^;]+)/;
+const SAFE_RE_TEST = Function.prototype.call.bind(RegExp.prototype.test);
+
 let cachedStorefrontApp = null;
 async function loadStorefrontApp() {
   if (cachedStorefrontApp) return cachedStorefrontApp;
@@ -51,11 +64,13 @@ const SSR_COMMERCE = createCommerceClient(async () => ({ status: 'error', code: 
 const EMPTY_FACETS = { brands: [], conditions: [], totalMatches: 0 };
 
 function escapeHtmlAttr(value) {
-  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const s = String(value);
+  return SAFE_STR_REPLACE(SAFE_STR_REPLACE(SAFE_STR_REPLACE(SAFE_STR_REPLACE(s, /&/g, '&amp;'), /</g, '&lt;'), />/g, '&gt;'), /"/g, '&quot;');
 }
 
 function escapeJsonForScript(value) {
-  return JSON.stringify(value).replace(/</g, '\\\\u003c').replace(/>/g, '\\\\u003e').replace(/&/g, '\\\\u0026');
+  const s = SAFE_JSON_STRINGIFY(value);
+  return SAFE_STR_REPLACE(SAFE_STR_REPLACE(SAFE_STR_REPLACE(s, /</g, '\\\\u003c'), />/g, '\\\\u003e'), /&/g, '\\\\u0026');
 }
 
 const ALLOWED_SEARCH_PARAMS = ['brand', 'category', 'categoryId', 'condition', 'limit', 'page', 'q'];
@@ -95,32 +110,70 @@ async function fetchCatalogJson(endpointUrl, kind) {
   }
 }
 ${buildWorkerCatalogBridgeSnippet()}
+function buildHtmlCspHeader(origin) {
+  return SAFE_RE_TEST(HTTP_ORIGIN_RE, origin)
+    ? SAFE_STR_REPLACE(CSP_HEADER, CONNECT_SRC_RE, \`connect-src $1 \${origin}\`)
+    : CSP_HEADER;
+}
+
+function buildSafeErrorResponse(method, origin, pathname, startedAt, renderStart) {
+  const now = SAFE_PERF_NOW();
+  const rMs = Math.max(0, now - renderStart);
+  const tMs = Math.max(0, now - startedAt);
+  const fallbackTitle = 'Storefront Render Error';
+  const fallbackLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: fallbackTitle, url: CANONICAL_HOST_ORIGIN + pathname };
+  const fallbackHtml = \`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>\${fallbackTitle}</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="stylesheet" href="${cssAssetPath}" />
+  <style>:root{--store-primary:\${escapeHtmlAttr(THEME_TOKENS.primary)};--store-secondary:\${escapeHtmlAttr(THEME_TOKENS.secondary)};--store-accent:\${escapeHtmlAttr(THEME_TOKENS.accent)};--theme-primary:\${escapeHtmlAttr(THEME_TOKENS.primary)};--theme-secondary:\${escapeHtmlAttr(THEME_TOKENS.secondary)};--theme-accent:\${escapeHtmlAttr(THEME_TOKENS.accent)};}</style>
+  <script type="application/ld+json">\${escapeJsonForScript(fallbackLd)}</script>
+</head>
+<body>
+  <div id="root"><main class="storefront-shell min-h-screen p-8 max-w-3xl mx-auto"><h1>\${fallbackTitle}</h1><p>Something went wrong while rendering this page.</p></main></div>
+  <script type="module" src="${frameErrorAsset.path}"></script>
+</body>
+</html>\`;
+  return new SAFE_RESPONSE(method === 'HEAD' ? null : fallbackHtml, {
+    status: 500,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'content-security-policy': buildHtmlCspHeader(origin),
+      'server-timing': \`ssr;dur=\${SAFE_NUM_TO_FIXED(rMs, 2)},total;dur=\${SAFE_NUM_TO_FIXED(tMs, 2)}\`,
+    },
+  });
+}
+
 export default {
   async fetch(request) {
-    const startedAt = performance.now();
-    const url = new URL(request.url);
+    const startedAt = SAFE_PERF_NOW();
+    const url = new SAFE_URL(request.url);
     if ((url.pathname === '/_baci/catalog' || url.pathname === '${frameErrorAsset.path}') && request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-allow-headers': 'accept', 'cache-control': 'no-store' } });
+      return new SAFE_RESPONSE(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-allow-headers': 'accept', 'cache-control': 'no-store' } });
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return new Response('Method Not Allowed', {
+      return new SAFE_RESPONSE('Method Not Allowed', {
         status: 405,
         headers: { Allow: 'GET, HEAD', 'content-security-policy': CSP_HEADER },
       });
     }
     if (url.pathname === '${frameErrorAsset.path}') {
-      return new Response(request.method === 'HEAD' ? null : ${JSON.stringify(frameErrorAsset.source)}, { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=86400, immutable', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
+      return new SAFE_RESPONSE(request.method === 'HEAD' ? null : ${JSON.stringify(frameErrorAsset.source)}, { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=86400, immutable', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
     }
     if (url.pathname === '/_baci/catalog') {
       return handleCatalogBridgeRequest(url, request.method);
     }
-    if (url.pathname === '/_baci' || url.pathname.startsWith('/_baci/')) {
-      return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
+    if (url.pathname === '/_baci' || SAFE_STR_STARTS_WITH(url.pathname, '/_baci/')) {
+      return new SAFE_RESPONSE('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
     }
     const merchantSlug = TRUSTED_MERCHANT_SLUG;
     const matchedRoute = matchDeclaredRoute(url.pathname);
     if (matchedRoute && matchedRoute.view === 'bad_request') {
-      return new Response('Bad Request', {
+      return new SAFE_RESPONSE('Bad Request', {
         status: 400,
         headers: { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' },
       });
@@ -138,40 +191,37 @@ export default {
       view, pathname: url.pathname, workerOrigin: url.origin, merchantSlug, title, products, facets, productDetail, publicDataRevision,
     };
 
-    const renderStart = performance.now();
-    let appHtml = '';
-    if (status === 502) {
-      appHtml = \`<main class="storefront-shell min-h-screen p-8 max-w-3xl mx-auto"><h1>\${escapeHtmlAttr(title)}</h1><p>Please try again in a moment.</p></main>\`;
-    } else {
-      try {
-        const StorefrontApp = await loadStorefrontApp();
-        const ssrAssets = collectCatalogAssetUrls(ASSETS_MAP, products, productDetail);
-        appHtml = renderToString(
-          createElement(CommerceProvider, { commerce: SSR_COMMERCE, assets: ssrAssets }, createElement(StorefrontApp, renderProps))
-        );
-      } catch {
-        status = 500;
-        view = 'error';
-        title = 'Storefront Render Error';
-        appHtml = \`<main class="storefront-shell min-h-screen p-8 max-w-3xl mx-auto"><h1>\${escapeHtmlAttr(title)}</h1><p>Something went wrong while rendering this page.</p></main>\`;
+    const renderStart = SAFE_PERF_NOW();
+    try {
+      let appHtml = '';
+      if (status === 502) {
+        appHtml = \`<main class="storefront-shell min-h-screen p-8 max-w-3xl mx-auto"><h1>\${escapeHtmlAttr(title)}</h1><p>Please try again in a moment.</p></main>\`;
+      } else {
+        try {
+          const StorefrontApp = await loadStorefrontApp();
+          const ssrAssets = collectCatalogAssetUrls(ASSETS_MAP, products, productDetail);
+          appHtml = renderToString(
+            createElement(CommerceProvider, { commerce: SSR_COMMERCE, assets: ssrAssets }, createElement(StorefrontApp, renderProps))
+          );
+        } catch {
+          return buildSafeErrorResponse(request.method, url.origin, url.pathname, startedAt, renderStart);
+        }
       }
-    }
-    const renderMs = performance.now() - renderStart;
+      const renderMs = SAFE_PERF_NOW() - renderStart;
+      const pdInStock = productDetail
+        ? typeof productDetail.available === 'boolean'
+          ? productDetail.available
+          : typeof productDetail.inStock === 'boolean'
+            ? productDetail.inStock
+            : SAFE_ARRAY_IS_ARRAY(productDetail.variants) && SAFE_ARRAY_SOME(productDetail.variants, (v) => (typeof v.available === 'boolean' ? v.available : v.inStock === true))
+        : false;
+      const jsonLd = status === 200 && view === 'product' && productDetail
+        ? { '@context': 'https://schema.org', '@type': 'Product', name: productDetail.name, brand: { '@type': 'Brand', name: productDetail.brand }, offers: { '@type': 'Offer', priceCurrency: productDetail.currency || 'NGN', price: productDetail.priceNgn ?? productDetail.price, availability: pdInStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' } }
+        : { '@context': 'https://schema.org', '@type': view === 'collection' ? 'CollectionPage' : 'WebSite', name: title, url: CANONICAL_HOST_ORIGIN + url.pathname };
+      const robotsMeta = status !== 200 ? '<meta name="robots" content="noindex, nofollow" />' : '<meta name="robots" content="index, follow" />';
+      const hydrationBootstrap = status >= 500 ? '<script type="module" src="${frameErrorAsset.path}"></script>' : \`<script id="__BACI_STOREFRONT_STATE__" type="application/json">\${escapeJsonForScript(renderProps)}</script>\\n  <script type="module" src="${clientAssetPath}"></script>\`;
 
-    const pdInStock = productDetail
-      ? typeof productDetail.available === 'boolean'
-        ? productDetail.available
-        : typeof productDetail.inStock === 'boolean'
-          ? productDetail.inStock
-          : Array.isArray(productDetail.variants) && productDetail.variants.some((v) => (typeof v.available === 'boolean' ? v.available : v.inStock === true))
-      : false;
-    const jsonLd = status === 200 && view === 'product' && productDetail
-      ? { '@context': 'https://schema.org', '@type': 'Product', name: productDetail.name, brand: { '@type': 'Brand', name: productDetail.brand }, offers: { '@type': 'Offer', priceCurrency: productDetail.currency || 'NGN', price: productDetail.priceNgn ?? productDetail.price, availability: pdInStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' } }
-      : { '@context': 'https://schema.org', '@type': view === 'collection' ? 'CollectionPage' : 'WebSite', name: title, url: CANONICAL_HOST_ORIGIN + url.pathname };
-    const robotsMeta = status !== 200 ? '<meta name="robots" content="noindex, nofollow" />' : '<meta name="robots" content="index, follow" />';
-    const hydrationBootstrap = status >= 500 ? '<script type="module" src="${frameErrorAsset.path}"></script>' : \`<script id="__BACI_STOREFRONT_STATE__" type="application/json">\${escapeJsonForScript(renderProps)}</script>\\n  <script type="module" src="${clientAssetPath}"></script>\`;
-
-    const html = \`<!DOCTYPE html>
+      const html = \`<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -188,18 +238,18 @@ export default {
 </body>
 </html>\`;
 
-    const totalMs = performance.now() - startedAt;
-    const htmlCspHeader = /^https?:\\/\\//i.test(url.origin)
-      ? CSP_HEADER.replace(/connect-src ([^;]+)/, \`connect-src $1 \${url.origin}\`)
-      : CSP_HEADER;
-    return new Response(request.method === 'HEAD' ? null : html, {
-      status,
-      headers: {
-        'content-type': 'text/html; charset=utf-8',
-        'content-security-policy': htmlCspHeader,
-        'server-timing': \`ssr;dur=\${renderMs.toFixed(2)},total;dur=\${totalMs.toFixed(2)}\`,
-      },
-    });
+      const totalMs = SAFE_PERF_NOW() - startedAt;
+      return new SAFE_RESPONSE(request.method === 'HEAD' ? null : html, {
+        status,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-security-policy': buildHtmlCspHeader(url.origin),
+          'server-timing': \`ssr;dur=\${SAFE_NUM_TO_FIXED(renderMs, 2)},total;dur=\${SAFE_NUM_TO_FIXED(totalMs, 2)}\`,
+        },
+      });
+    } catch {
+      return buildSafeErrorResponse(request.method, url.origin, url.pathname, startedAt, renderStart);
+    }
   },
 };
 `;

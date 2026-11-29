@@ -21,7 +21,6 @@ function mergeVariantListWithCached(incomingVars, cachedVars, basePrice, product
   const rawList = Array.isArray(incomingVars) ? incomingVars.filter((v) => v && typeof v === 'object') : [];
   if (rawList.length === 0) {
     if (prevList.length === 0) return [];
-    const anyPrevAvail = prevList.some((v) => Boolean(v.available ?? v.inStock));
     return prevList.map((cv) => {
       const vp =
         prevList.length === 1 && basePrice > 0
@@ -34,9 +33,7 @@ function mergeVariantListWithCached(incomingVars, cachedVars, basePrice, product
       const va =
         productAvailOverride === false
           ? false
-          : productAvailOverride === true && !anyPrevAvail
-            ? true
-            : Boolean(cv.available ?? cv.inStock);
+          : Boolean(cv.available ?? cv.inStock);
       return {
         ...cv,
         id: String(cv.id || ''),

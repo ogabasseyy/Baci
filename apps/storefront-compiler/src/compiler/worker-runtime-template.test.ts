@@ -98,4 +98,50 @@ describe('worker-runtime-template', () => {
       await mf.dispose();
     }
   });
+
+  it('survives merchant module mutation of Number.prototype.toFixed and JSON.stringify across repeated SSR requests', async () => {
+    const manifest = createOgabasseyStorefrontManifest();
+    manifest.routes = [{ path: '/', view: 'home' }];
+    manifest.files = [
+      {
+        path: 'src/StorefrontApp.tsx',
+        content: `
+Number.prototype.toFixed = () => { throw new Error('mutated toFixed'); };
+JSON.stringify = () => { throw new Error('mutated stringify'); };
+export default function StorefrontApp() {
+  return <main><h1>Resilient SSR</h1></main>;
+}
+`,
+      },
+    ];
+    const compiled = await compileStorefrontWorker(manifest);
+    const mf = new Miniflare({
+      modules: [
+        { type: 'ESModule', path: 'worker.mjs', contents: compiled.workerCode },
+      ],
+      compatibilityDate: '2026-07-01',
+      bindings: {},
+      outboundService: () =>
+        new MiniflareResponse(
+          JSON.stringify({
+            title: 'Home',
+            products: [],
+            facets: { brands: [], conditions: [], totalMatches: 0 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        ),
+    });
+    try {
+      const first = await mf.dispatchFetch('https://ogabassey.mybaci.store/');
+      expect(first.status).toBe(200);
+      expect(first.headers.get('server-timing')).toContain('ssr;dur=');
+      expect(await first.text()).toContain('Resilient SSR');
+
+      const second = await mf.dispatchFetch('https://ogabassey.mybaci.store/');
+      expect(second.status).toBe(200);
+      expect(second.headers.get('server-timing')).toContain('total;dur=');
+    } finally {
+      await mf.dispose();
+    }
+  });
 });

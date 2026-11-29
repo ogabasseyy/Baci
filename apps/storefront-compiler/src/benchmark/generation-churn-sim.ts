@@ -60,12 +60,10 @@ export async function runGenerationChurnBenchmarkAsync(options: {
   productCount?: number;
 }): Promise<ChurnScenarioMetrics> {
   if (
-    !Number.isFinite(options.inventoryWritesPerMinute) ||
+    !Number.isSafeInteger(options.inventoryWritesPerMinute) ||
     options.inventoryWritesPerMinute < 0
   ) {
-    throw new Error(
-      'inventoryWritesPerMinute must be a non-negative finite number'
-    );
+    throw new Error('inventoryWritesPerMinute must be a non-negative integer');
   }
   const requestedCount = options.productCount ?? 2000;
   if (!Number.isSafeInteger(requestedCount) || requestedCount < 1) {

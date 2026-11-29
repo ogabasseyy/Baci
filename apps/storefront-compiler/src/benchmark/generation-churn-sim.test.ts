@@ -24,5 +24,12 @@ describe('generation-churn-sim', () => {
         productCount: 0,
       })
     ).rejects.toThrow(/productCount/);
+    await expect(
+      runGenerationChurnBenchmarkAsync({
+        inventoryWritesPerMinute: 0.1,
+        strategy: 'split-availability',
+        productCount: 10,
+      })
+    ).rejects.toThrow(/inventoryWritesPerMinute/);
   });
 });

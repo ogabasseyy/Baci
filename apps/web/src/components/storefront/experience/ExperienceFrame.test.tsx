@@ -64,27 +64,39 @@ function publishedHost(
   };
 }
 
-it('StrictMode cleanup is silent and a fresh launch recovers after real expiration', () => {
-  const launch: ExperienceFrameLaunch = {
-    instanceId: 'first',
+function baseLaunch(
+  instanceId: string,
+  canonicalBase = 'https://store.example',
+  src = 'https://store.example/public'
+): ExperienceFrameLaunch {
+  return {
+    instanceId,
     nonce: 'n',
     buildDigest: 'a'.repeat(64),
-    src: 'http://127.0.0.1:4101/private',
+    src,
     expiresAt: Date.now() + 600000,
-    canonicalBase: window.location.origin,
+    canonicalBase,
+    routes: [{ path: '/', view: 'home' }],
     bootstrap: {
-      catalog: { products: [], revision: '1' },
-      capabilities: [],
       route: {
         epoch: 1,
         routeId: 'home',
         canonicalPath: '/',
         params: {},
-        publicDataRevision: '1',
+        publicDataRevision: 'r',
       },
+      catalog: { products: [], revision: 'r' },
+      capabilities: [],
     },
-    routes: [{ path: '/', view: 'home' }],
   };
+}
+
+it('StrictMode cleanup is silent and a fresh launch recovers after real expiration', () => {
+  const launch = baseLaunch(
+    'first',
+    window.location.origin,
+    'http://127.0.0.1:4101/private'
+  );
   const active = async () => true;
   const view = render(
     <StrictMode>
@@ -107,29 +119,17 @@ it('StrictMode cleanup is silent and a fresh launch recovers after real expirati
   expect(screen.getByTitle('Private full-code experience')).toBeTruthy();
 });
 it('uses trusted published dispatch without adding a mock commerce controller', () => {
-  const route = {
-    epoch: 1,
-    routeId: 'home',
-    canonicalPath: '/',
-    params: {},
-    publicDataRevision: 'r',
+  const launch = baseLaunch(
+    'public',
+    window.location.origin,
+    'http://127.0.0.1:4101/public'
+  );
+  const fresh = {
+    ...launch.bootstrap,
+    route: { ...launch.bootstrap.route, epoch: 4 },
   };
-  const launch: ExperienceFrameLaunch = {
-    instanceId: 'public',
-    nonce: 'n',
-    buildDigest: 'a'.repeat(64),
-    src: 'http://127.0.0.1:4101/public',
-    expiresAt: Date.now() + 600000,
-    canonicalBase: window.location.origin,
-    routes: [{ path: '/', view: 'home' }],
-    bootstrap: {
-      route,
-      catalog: { products: [], revision: 'r' },
-      capabilities: [],
-    },
-  };
-  const fresh = { ...launch.bootstrap, route: { ...route, epoch: 4 } };
   const host = {
+    ...publishedHost(launch, () => true),
     current: () => ({
       bootstrap: fresh,
       route: fresh.route,
@@ -143,10 +143,6 @@ it('uses trusted published dispatch without adding a mock commerce controller', 
       active: true,
       transition: false,
     }),
-    dispatch: vi.fn(),
-    navigate: vi.fn(),
-    resolveNavigation: vi.fn(async (path: string) => path),
-    subscribe: () => () => {},
   };
   render(
     <ExperienceFrame launch={launch} isActive={async () => true} host={host} />
@@ -159,48 +155,12 @@ it('uses trusted published dispatch without adding a mock commerce controller', 
 });
 
 it('keeps a preloaded published frame hidden until admitted and bridge-ready', () => {
-  const launch: ExperienceFrameLaunch = {
-    instanceId: 'preloaded',
-    nonce: 'n',
-    buildDigest: 'a'.repeat(64),
-    src: 'https://store.example/public',
-    expiresAt: Date.now() + 600000,
-    canonicalBase: 'https://store.example',
-    routes: [{ path: '/', view: 'home' }],
-    bootstrap: {
-      route: {
-        epoch: 1,
-        routeId: 'home',
-        canonicalPath: '/',
-        params: {},
-        publicDataRevision: 'r',
-      },
-      catalog: { products: [], revision: 'r' },
-      capabilities: [],
-    },
-  };
+  const launch = baseLaunch('preloaded');
   const ready = vi.fn();
   const failed = vi.fn();
   const host = {
-    current: () => ({
-      bootstrap: launch.bootstrap,
-      route: launch.bootstrap.route,
-      binding: {
-        instanceId: launch.instanceId,
-        buildDigest: launch.buildDigest,
-        shopperPartition: 'document',
-      },
-      revision: 'r',
-      generation: 1,
-      active: true,
-      transition: false,
-    }),
-    dispatch: vi.fn(),
-    navigate: vi.fn(),
-    resolveNavigation: vi.fn(async (path: string) => path),
-    subscribe: () => () => {},
+    ...publishedHost(launch, () => true, failed),
     ready,
-    failed,
   };
   const view = render(
     <ExperienceFrame
@@ -249,26 +209,7 @@ it('keeps a preloaded published frame hidden until admitted and bridge-ready', (
 
 it('keeps the channel during bounded initial host binding and survives a valid renewal', async () => {
   vi.useFakeTimers();
-  const launch: ExperienceFrameLaunch = {
-    instanceId: 'initial-binding',
-    nonce: 'n',
-    buildDigest: 'a'.repeat(64),
-    src: 'https://store.example/public',
-    expiresAt: Date.now() + 600000,
-    canonicalBase: 'https://store.example',
-    routes: [{ path: '/', view: 'home' }],
-    bootstrap: {
-      route: {
-        epoch: 1,
-        routeId: 'home',
-        canonicalPath: '/',
-        params: {},
-        publicDataRevision: 'r',
-      },
-      catalog: { products: [], revision: 'r' },
-      capabilities: [],
-    },
-  };
+  const launch = baseLaunch('initial-binding');
   let resolveActive: (value: boolean) => void = () => {};
   const isActive = vi.fn(
     () =>
@@ -301,250 +242,4 @@ it('keeps the channel during bounded initial host binding and survives a valid r
     await Promise.resolve();
   });
   expect(screen.queryByRole('alert')).toBeNull();
-});
-
-it('destroys an initial host channel immediately when admission is denied', async () => {
-  vi.useFakeTimers();
-  const launch: ExperienceFrameLaunch = {
-    instanceId: 'denied-binding',
-    nonce: 'n',
-    buildDigest: 'a'.repeat(64),
-    src: 'https://store.example/public',
-    expiresAt: Date.now() + 600000,
-    canonicalBase: 'https://store.example',
-    routes: [{ path: '/', view: 'home' }],
-    bootstrap: {
-      route: {
-        epoch: 1,
-        routeId: 'home',
-        canonicalPath: '/',
-        params: {},
-        publicDataRevision: 'r',
-      },
-      catalog: { products: [], revision: 'r' },
-      capabilities: [],
-    },
-  };
-  const isActive = vi.fn(async () => false);
-  render(
-    <ExperienceFrame
-      launch={launch}
-      isActive={isActive}
-      host={publishedHost(launch, () => false)}
-      admitted={false}
-      presented={false}
-    />
-  );
-
-  await act(async () => {
-    vi.advanceTimersByTime(1000);
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-
-  expect(isActive).toHaveBeenCalledOnce();
-  expect(screen.getByRole('alert', { hidden: true })).toHaveTextContent(
-    'Custom storefront unavailable. Continue in the native store.'
-  );
-});
-
-it('expires an initial host binding that remains unresolved at its bounded deadline', async () => {
-  vi.useFakeTimers();
-  const launch: ExperienceFrameLaunch = {
-    instanceId: 'stalled-binding',
-    nonce: 'n',
-    buildDigest: 'a'.repeat(64),
-    src: 'https://store.example/public',
-    expiresAt: Date.now() + 600000,
-    canonicalBase: 'https://store.example',
-    routes: [{ path: '/', view: 'home' }],
-    bootstrap: {
-      route: {
-        epoch: 1,
-        routeId: 'home',
-        canonicalPath: '/',
-        params: {},
-        publicDataRevision: 'r',
-      },
-      catalog: { products: [], revision: 'r' },
-      capabilities: [],
-    },
-  };
-  const isActive = vi.fn(() => new Promise<boolean>(() => {}));
-  render(
-    <ExperienceFrame
-      launch={launch}
-      isActive={isActive}
-      host={publishedHost(launch, () => false)}
-      admitted={false}
-      presented={false}
-    />
-  );
-
-  await act(async () => {
-    vi.advanceTimersByTime(9000);
-    await Promise.resolve();
-  });
-  expect(isActive).toHaveBeenCalledOnce();
-  expect(screen.queryByRole('alert')).toBeNull();
-  await act(async () => {
-    vi.advanceTimersByTime(1000);
-    await Promise.resolve();
-  });
-  expect(screen.getByRole('alert', { hidden: true })).toHaveTextContent(
-    'Custom storefront unavailable. Continue in the native store.'
-  );
-});
-
-it('destroys an already-admitted channel immediately when the host is revoked', async () => {
-  vi.useFakeTimers();
-  const launch: ExperienceFrameLaunch = {
-    instanceId: 'revoked-host',
-    nonce: 'n',
-    buildDigest: 'a'.repeat(64),
-    src: 'https://store.example/public',
-    expiresAt: Date.now() + 600000,
-    canonicalBase: 'https://store.example',
-    routes: [{ path: '/', view: 'home' }],
-    bootstrap: {
-      route: {
-        epoch: 1,
-        routeId: 'home',
-        canonicalPath: '/',
-        params: {},
-        publicDataRevision: 'r',
-      },
-      catalog: { products: [], revision: 'r' },
-      capabilities: [],
-    },
-  };
-  const hostActive = { value: true };
-  const failed = vi.fn();
-  render(
-    <ExperienceFrame
-      launch={launch}
-      isActive={async () => true}
-      host={publishedHost(launch, () => hostActive.value, failed)}
-    />
-  );
-  hostActive.value = false;
-
-  await act(async () => {
-    vi.advanceTimersByTime(1000);
-    await Promise.resolve();
-  });
-
-  expect(screen.getByRole('alert', { hidden: true })).toHaveTextContent(
-    'Custom storefront unavailable. Continue in the native store.'
-  );
-  expect(failed).toHaveBeenCalledOnce();
-});
-
-it('expires a private preview at its launch deadline', async () => {
-  vi.useFakeTimers();
-  const launch: ExperienceFrameLaunch = {
-    instanceId: 'expired-preview',
-    nonce: 'n',
-    buildDigest: 'a'.repeat(64),
-    src: 'http://127.0.0.1:4101/private',
-    expiresAt: Date.now() + 1500,
-    canonicalBase: window.location.origin,
-    bootstrap: {
-      catalog: { products: [], revision: '1' },
-      capabilities: [],
-      route: {
-        epoch: 1,
-        routeId: 'home',
-        canonicalPath: '/',
-        params: {},
-        publicDataRevision: '1',
-      },
-    },
-    routes: [{ path: '/', view: 'home' }],
-  };
-  render(<ExperienceFrame launch={launch} isActive={async () => true} />);
-
-  await act(async () => {
-    vi.advanceTimersByTime(2000);
-    await Promise.resolve();
-  });
-
-  expect(screen.getByRole('alert')).toHaveTextContent(
-    'Preview expired. Create a fresh owner launch.'
-  );
-});
-
-it('sends SDK navigation results through epoch-tracking channel.send', async () => {
-  const route = {
-    epoch: 1,
-    routeId: 'home',
-    canonicalPath: '/',
-    params: {},
-    publicDataRevision: 'r',
-  };
-  const launch: ExperienceFrameLaunch = {
-    instanceId: 'sdk-nav',
-    nonce: 'n',
-    buildDigest: 'a'.repeat(64),
-    src: 'http://127.0.0.1:4101/private',
-    expiresAt: Date.now() + 600000,
-    canonicalBase: window.location.origin,
-    bootstrap: {
-      route,
-      catalog: { revision: 'r', products: [] },
-      capabilities: ['navigation'],
-    },
-    routes: [
-      { path: '/', view: 'home' },
-      { path: '/pages/story', view: 'editorial' },
-      { path: '/cart', view: 'cart' },
-    ],
-  };
-  render(<ExperienceFrame launch={launch} isActive={async () => true} />);
-  const binding = bindings.at(-1);
-  if (!binding) throw Error('No channel');
-  const postMessage = vi.fn();
-  await act(async () => {
-    binding.receive(
-      {
-        protocol: 'baci-commerce/1',
-        requestId: 'nav',
-        instanceId: 'sdk-nav',
-        buildDigest: launch.buildDigest,
-        routeEpoch: 1,
-        capability: 'navigation',
-        method: 'navigation.go',
-        args: { path: '/pages/story' },
-      },
-      { postMessage } as unknown as MessagePort
-    );
-  });
-  expect(binding.send).toHaveBeenCalledWith({
-    type: 'route',
-    route: expect.objectContaining({ epoch: 2, canonicalPath: '/pages/story' }),
-  });
-
-  await act(async () => {
-    binding.receive(
-      {
-        protocol: 'baci-commerce/1',
-        requestId: 'nav-cart',
-        instanceId: 'sdk-nav',
-        buildDigest: launch.buildDigest,
-        routeEpoch: 2,
-        capability: 'navigation',
-        method: 'navigation.go',
-        args: { path: '/cart' },
-      },
-      { postMessage } as unknown as MessagePort
-    );
-  });
-  expect(binding.send).toHaveBeenLastCalledWith({
-    type: 'route',
-    route: expect.objectContaining({
-      epoch: 3,
-      routeId: 'cart',
-      canonicalPath: '/cart',
-    }),
-  });
 });

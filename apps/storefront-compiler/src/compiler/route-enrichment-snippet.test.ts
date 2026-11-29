@@ -196,5 +196,30 @@ describe('route-enrichment-snippet', () => {
     pendingResolvers.get(e3Key)?.('Xiaomi');
     await xiaomiDone;
     expect(appliedTitles).toEqual(['Samsung Phones', 'Xiaomi Phones']);
+
+    // 4. Same-path bootstrap with a newer catalog revision triggers re-enrichment even when cached fields exist
+    state = {
+      props: {
+        pathname: '/collections/phones',
+        view: 'collection',
+        title: 'Col',
+      },
+      epoch: 4,
+    };
+    const samePathBootstrap = enricher('/collections/phones', 4, {
+      catalog: {
+        revision: 'rev-new-9',
+        products: [],
+      },
+      route: {
+        epoch: 4,
+        routeId: 'collection',
+        canonicalPath: '/collections/phones',
+        params: {},
+        publicDataRevision: 'rev-new-9',
+      },
+    });
+    expect(samePathBootstrap).toBe(true);
+    expect(requestedUrls).toHaveLength(6);
   });
 });

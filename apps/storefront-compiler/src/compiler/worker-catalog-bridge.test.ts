@@ -14,6 +14,22 @@ describe('worker-catalog-bridge', () => {
         new URLSearchParams(sp),
       formatUpstreamRevision: () => '2:3',
       fetchCatalogJson: async (ep: string) => {
+        if (ep === 'https://catalog.baci.internal/v1/search') {
+          return {
+            ok: true,
+            data: {
+              products: [
+                {
+                  id: 'p1',
+                  slug: 'iphone-16',
+                  name: 'iPhone 16',
+                  priceNgn: 1500000,
+                  variants: [],
+                },
+              ],
+            },
+          };
+        }
         if (ep.includes('productSlug=iphone-16')) {
           return {
             ok: true,
@@ -75,5 +91,17 @@ describe('worker-catalog-bridge', () => {
     };
     expect(body.status).toBe('ok');
     expect(body.value.canonicalPath).toBe('/products/iphone-16');
+
+    const allRes = await handle(
+      new URL('https://store.test/_baci/catalog?op=collection&handle=all'),
+      'GET'
+    );
+    expect(allRes.status).toBe(200);
+    const allBody = (await allRes.json()) as {
+      status: string;
+      value: { products: { id: string }[] };
+    };
+    expect(allBody.status).toBe('ok');
+    expect(allBody.value.products).toHaveLength(1);
   });
 });

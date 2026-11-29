@@ -6,7 +6,9 @@ import type { useToast } from '@/hooks/use-toast';
 import type { Order, ShippingStatus } from './actions';
 import { OrdersListCard } from './orders-list-card';
 
-type ToastFn = ReturnType<typeof useToast>['toast'];
+type ToastFn = (
+  props: Parameters<ReturnType<typeof useToast>['toast']>[0]
+) => unknown;
 
 interface OrdersListSectionMerchant {
   business_name?: string | null;

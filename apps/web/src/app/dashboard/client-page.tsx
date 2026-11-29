@@ -63,18 +63,51 @@ export default function DashboardClientPage({
     merchantId
   );
   const [isLaunchSheetOpen, setIsLaunchSheetOpen] = useState(false);
+  const [locallyPublishedMerchantId, setLocallyPublishedMerchantId] = useState<
+    string | null
+  >(null);
+  const [pendingMerchantReload, setPendingMerchantReload] = useState(false);
 
   if (prevMerchantId !== merchantId) {
     setPrevMerchantId(merchantId);
     if (isLaunchSheetOpen) {
       setIsLaunchSheetOpen(false);
     }
+    if (locallyPublishedMerchantId !== null) {
+      setLocallyPublishedMerchantId(null);
+    }
+    if (pendingMerchantReload) {
+      setPendingMerchantReload(false);
+    }
   }
 
+  const effectiveIsPublished =
+    Boolean(merchant?.is_published) ||
+    (Boolean(merchantId) && locallyPublishedMerchantId === merchantId);
+
+  const handleLaunchSheetOpenChange = (open: boolean) => {
+    setIsLaunchSheetOpen(open);
+    if (!open && pendingMerchantReload) {
+      setPendingMerchantReload(false);
+      reloadMerchant();
+    }
+  };
+
   const { isPublishing, togglePublish } = useDashboardPublishToggle({
-    isPublished: merchant?.is_published,
+    isPublished: effectiveIsPublished,
     merchantId: merchant?.id,
-    onPublished: () => setIsLaunchSheetOpen(true),
+    onPublished: () => {
+      setIsLaunchSheetOpen(true);
+      if (merchantId) {
+        setLocallyPublishedMerchantId(merchantId);
+      }
+      setPendingMerchantReload(true);
+    },
+    onUnpublished: () => {
+      setLocallyPublishedMerchantId(null);
+      setPendingMerchantReload(false);
+      reloadMerchant();
+    },
     refresh: router.refresh,
     reloadMerchant,
     toast,
@@ -114,7 +147,7 @@ export default function DashboardClientPage({
     <div className="space-y-6 p-3 md:p-6 pb-24 md:pb-8 overflow-x-hidden">
       <DashboardPageHeader
         businessName={merchant?.business_name}
-        isPublished={merchant?.is_published}
+        isPublished={effectiveIsPublished}
         isPublishing={isPublishing}
         onPublishToggle={togglePublish}
         slug={merchant?.slug}
@@ -123,21 +156,24 @@ export default function DashboardClientPage({
         merchantId={merchant?.id}
         onStorePublished={() => {
           setIsLaunchSheetOpen(true);
-          reloadMerchant();
+          if (merchantId) {
+            setLocallyPublishedMerchantId(merchantId);
+          }
+          setPendingMerchantReload(true);
           router.refresh();
         }}
       />
       <StoreLaunchSheet
         businessName={merchant?.business_name}
         customDomain={merchant?.custom_domain}
-        onOpenChange={setIsLaunchSheetOpen}
+        onOpenChange={handleLaunchSheetOpenChange}
         open={isLaunchSheetOpen}
         slug={merchant?.slug}
       />
       <DashboardPageInsights
         businessName={merchant?.business_name}
         dashboardData={dashboardData}
-        isPublished={merchant?.is_published}
+        isPublished={effectiveIsPublished}
         slug={merchant?.slug}
       />
       <DashboardPageMobileOverview
@@ -153,7 +189,7 @@ export default function DashboardClientPage({
         businessName={merchant?.business_name}
         country={merchant?.country ?? null}
         customDomain={merchant?.custom_domain}
-        isPublished={merchant?.is_published}
+        isPublished={effectiveIsPublished}
         monthlyChartData={monthlyChartData}
         recentSales={recentSales}
         slug={merchant?.slug}

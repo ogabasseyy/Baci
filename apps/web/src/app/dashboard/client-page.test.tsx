@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardMetrics, MonthlyChartData } from './actions';
 import DashboardClientPage from './client-page';
@@ -170,6 +170,46 @@ describe('DashboardClientPage', () => {
     expect(screen.queryByText('New')).not.toBeInTheDocument();
   });
 
+  it('preserves the launch sheet on checklist publish and reloads merchant when closed', async () => {
+    const reloadMerchant = vi.fn();
+    mockUseMerchant.mockReturnValue({
+      merchant: {
+        business_name: 'Demo Store',
+        country: 'NG',
+        id: 'merchant-1',
+        is_published: false,
+        slug: 'demo-store',
+      },
+      reloadMerchant,
+    });
+
+    render(
+      <DashboardClientPage
+        initialChartData={chartData}
+        initialMetrics={metrics}
+        initialRecentSales={[]}
+      />
+    );
+
+    await screen.findByTestId('setup-checklist');
+    const onPublish = mockSetupChecklist.mock.calls.at(-1)?.[0]?.onPublish as
+      | (() => void)
+      | undefined;
+
+    act(() => {
+      onPublish?.();
+    });
+
+    expect(reloadMerchant).not.toHaveBeenCalled();
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText('Share your store to get your first order')
+    ).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(reloadMerchant).toHaveBeenCalledTimes(1);
+  });
+
   it('closes the launch sheet when the active merchant changes', async () => {
     const reloadMerchant = vi.fn();
     mockUseMerchant.mockReturnValue({
@@ -200,7 +240,7 @@ describe('DashboardClientPage', () => {
       onPublish?.();
     });
 
-    expect(reloadMerchant).toHaveBeenCalledTimes(1);
+    expect(reloadMerchant).not.toHaveBeenCalled();
     expect(mockRefresh).toHaveBeenCalledTimes(1);
     expect(
       screen.getByText('Share your store to get your first order')

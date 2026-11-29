@@ -12,6 +12,7 @@ interface UseDashboardPublishToggleOptions {
   isPublished: boolean | undefined | null;
   merchantId: string | undefined;
   onPublished?: () => void;
+  onUnpublished?: () => void;
   refresh: () => void;
   /** Deliberately not invoked: this callback reloads the implicit merchant. */
   reloadMerchant: () => void;
@@ -22,6 +23,7 @@ export function useDashboardPublishToggle({
   isPublished,
   merchantId,
   onPublished,
+  onUnpublished,
   refresh,
   toast,
 }: UseDashboardPublishToggleOptions) {
@@ -75,6 +77,8 @@ export function useDashboardPublishToggle({
       });
       if (!isPublished) {
         onPublished?.();
+      } else {
+        onUnpublished?.();
       }
       refresh();
     } catch (_error) {

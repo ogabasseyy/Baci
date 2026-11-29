@@ -35,6 +35,7 @@ const BATCHABLE_EVENT_TYPES = new Set<EventType>([
 
 let pendingEvents: PreparedTrackedEvent[] = [];
 let pendingBytes = 0;
+let inFlightKeepaliveBytes = 0;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let lifecycleListenersRegistered = false;
 
@@ -76,16 +77,23 @@ function byteLength(text: string): number {
 }
 
 async function postEventPayload(body: string, label: string): Promise<void> {
+  const size = byteLength(body);
+  // Reserve against the shared 64 KiB browser in-flight keepalive budget so
+  // concurrent batch flushes and conversion events never exceed the cap.
+  const useKeepalive =
+    size <= KEEPALIVE_BODY_LIMIT &&
+    inFlightKeepaliveBytes + size <= KEEPALIVE_BODY_LIMIT;
+
+  if (useKeepalive) {
+    inFlightKeepaliveBytes += size;
+  }
+
   try {
     const response = await fetch('/api/events', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
-      // Let the request outlive the page so an add-to-cart or checkout
-      // click that navigates away is still recorded. Browsers cap
-      // in-flight keepalive bodies at 64 KB, so oversized payloads fall
-      // back to a normal request instead of being rejected.
-      keepalive: byteLength(body) <= KEEPALIVE_BODY_LIMIT,
+      keepalive: useKeepalive,
     });
 
     if (!response.ok) {
@@ -94,6 +102,10 @@ async function postEventPayload(body: string, label: string): Promise<void> {
   } catch (error) {
     // Silently fail - don't break user experience for analytics
     console.warn('Event tracking error:', error);
+  } finally {
+    if (useKeepalive) {
+      inFlightKeepaliveBytes = Math.max(0, inFlightKeepaliveBytes - size);
+    }
   }
 }
 
@@ -146,6 +158,7 @@ export function resetTrackedEventQueue(): void {
   }
   pendingEvents = [];
   pendingBytes = 0;
+  inFlightKeepaliveBytes = 0;
 }
 
 // Send event to our API (stores in Supabase)

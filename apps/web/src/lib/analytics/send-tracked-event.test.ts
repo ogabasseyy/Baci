@@ -128,6 +128,39 @@ describe('sendTrackedEvent', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('disables keepalive on a concurrent post when in-flight keepalive bytes would exceed 60 KB', async () => {
+    let resolveFirst!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFirst = resolve;
+        })
+    );
+
+    const first = sendTrackedEvent({
+      event_type: 'search',
+      merchant_id: 'merchant-1',
+      search_term: 'a'.repeat(40_000),
+    });
+    const flushPromise = flushTrackedEvents();
+
+    const second = sendTrackedEvent({
+      ...addToCart,
+      product_name: 'b'.repeat(25_000),
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sentInit(0).keepalive).toBe(true);
+    expect(sentInit(1).keepalive).toBe(false);
+
+    resolveFirst(new Response(null, { status: 200 }));
+    await Promise.all([first, flushPromise, second]);
+
+    // Once the first request settles, keepalive capacity is released again.
+    await sendTrackedEvent(addToCart);
+    expect(sentInit(2).keepalive).toBe(true);
+  });
+
   it('swallows network failures', async () => {
     fetchMock.mockRejectedValueOnce(new Error('offline'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

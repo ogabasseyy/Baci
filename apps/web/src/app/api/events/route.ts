@@ -1,17 +1,40 @@
-import { type NextRequest, NextResponse } from 'next/server';
+import { after, type NextRequest, NextResponse } from 'next/server';
+import { trustedServerAdPlatformFanout } from '@/lib/analytics/trusted-server-ad-platform-fanout';
+import { isLegacyAnalyticsFanoutDisabled } from '@/lib/events/event-pipeline-config';
 import { isEventTimestampWithinWindow } from '@/lib/events/event-timestamp-window';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { logger } from '@/lib/logger';
+import { createServiceClient } from '@/lib/supabase/service';
 import {
   analyticsEventBatchRequestSchema,
   analyticsEventRequestSchema,
 } from '@/schemas/analytics-event';
 import {
   createEventBatchContext,
+  type LegacyFanoutTask,
   processAnalyticsEvent,
 } from './process-analytics-event';
 
 const MAX_EVENT_BYTES = 64 * 1024;
+
+function scheduleLegacyFanout(task: LegacyFanoutTask | undefined) {
+  if (!task) return;
+  const { resolvedMerchantId, fanoutEvent } = task;
+  after(async () => {
+    if (isLegacyAnalyticsFanoutDisabled()) return;
+    try {
+      await trustedServerAdPlatformFanout(
+        createServiceClient('event-pipeline'),
+        resolvedMerchantId,
+        fanoutEvent
+      );
+    } catch {
+      logger.error({
+        message: 'CAPI fan-out error after response',
+      });
+    }
+  });
+}
 
 export async function POST(request: NextRequest) {
   const bodyResult = await readBoundedJsonBody(request, MAX_EVENT_BYTES);
@@ -62,6 +85,7 @@ export async function POST(request: NextRequest) {
     if (!result.ok) {
       return NextResponse.json(result.body, { status: result.status });
     }
+    scheduleLegacyFanout(result.legacyFanout);
     return NextResponse.json({ success: true, event_id: result.eventId });
   } catch (error) {
     logger.error({ error, message: 'Event tracking error' });
@@ -100,6 +124,7 @@ async function handleBatchEvents(request: NextRequest, body: unknown) {
       if (!result.ok) {
         return NextResponse.json(result.body, { status: result.status });
       }
+      scheduleLegacyFanout(result.legacyFanout);
       eventIds.push(result.eventId ?? null);
     }
 

@@ -1,10 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { after, type NextRequest } from 'next/server';
+import type { NextRequest } from 'next/server';
 import {
   isConversionEvent,
   normalizeEventType,
 } from '@/lib/analytics/send-to-ad-platforms';
-import { trustedServerAdPlatformFanout } from '@/lib/analytics/trusted-server-ad-platform-fanout';
 import { buildAnalyticsEventData } from '@/lib/events/build-analytics-event-data';
 import { clientMarketingTargets } from '@/lib/events/client-marketing-targets';
 import { createEventIngressClient } from '@/lib/events/event-ingress-capability';
@@ -21,13 +20,17 @@ import { recordAnalyticsDomainEvent } from '@/lib/events/record-analytics-domain
 import { shopperIp } from '@/lib/events/shopper-ip';
 import { logger } from '@/lib/logger';
 import { createClient as createServerClient } from '@/lib/supabase/server';
-import { createServiceClient } from '@/lib/supabase/service';
 import type { AnalyticsEventRequest } from '@/schemas/analytics-event';
 import { buildLegacyAdPlatformFanoutEvent } from './build-legacy-ad-platform-fanout-event';
 import { resolveLegacyFanoutContext } from './resolve-legacy-fanout-context';
 
+export interface LegacyFanoutTask {
+  resolvedMerchantId: string;
+  fanoutEvent: ReturnType<typeof buildLegacyAdPlatformFanoutEvent>;
+}
+
 export type ProcessEventResult =
-  | { ok: true; eventId?: string }
+  | { ok: true; eventId?: string; legacyFanout?: LegacyFanoutTask }
   | { ok: false; status: number; body: { error: string; code?: string } };
 
 type ResolvedContext = Awaited<ReturnType<typeof resolveEventIngressContext>>;
@@ -270,20 +273,11 @@ export async function processAnalyticsEvent(
         eventId: fanoutEventId,
         resolvedMerchantId,
       });
-      after(async () => {
-        if (isLegacyAnalyticsFanoutDisabled()) return;
-        try {
-          await trustedServerAdPlatformFanout(
-            createServiceClient('event-pipeline'),
-            resolvedMerchantId,
-            fanoutEvent
-          );
-        } catch {
-          logger.error({
-            message: 'CAPI fan-out error after response',
-          });
-        }
-      });
+      return {
+        ok: true,
+        eventId: responseEventId,
+        legacyFanout: { resolvedMerchantId, fanoutEvent },
+      };
     }
   }
 

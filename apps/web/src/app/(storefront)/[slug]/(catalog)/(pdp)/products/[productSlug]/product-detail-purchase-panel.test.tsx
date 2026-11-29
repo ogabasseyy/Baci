@@ -83,4 +83,45 @@ describe('ProductDetailPurchasePanel', () => {
     expect(updateQuantity).toHaveBeenCalledWith('line-1', 3, undefined);
     expect(screen.getByText('View Cart and Checkout')).toBeDefined();
   });
+
+  it('keeps Add to Cart and in-cart steppers in a resolving state while awaitingTenantBinding is true', () => {
+    const onAddToCart = vi.fn();
+    const { rerender } = render(
+      <ProductDetailPurchasePanel
+        {...base}
+        awaitingTenantBinding
+        cartItem={undefined}
+        onAddToCart={onAddToCart}
+      />
+    );
+
+    const addButton = screen.getByRole('button', { name: 'Add to Cart' });
+    expect(addButton).toBeDisabled();
+    expect(addButton).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Preparing your cart...'
+    );
+
+    const cartItem = {
+      cartItemId: 'line-1',
+      quantity: 2,
+      variantAttributes: {},
+    } as CartItem;
+    rerender(
+      <ProductDetailPurchasePanel
+        {...base}
+        awaitingTenantBinding
+        cartItem={cartItem}
+      />
+    );
+    expect(
+      screen.getByRole('button', { name: 'Decrease quantity of Widget' })
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Increase quantity of Widget' })
+    ).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Preparing your cart...'
+    );
+  });
 });

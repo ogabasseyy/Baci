@@ -30,11 +30,14 @@ export function useSharedCart(
   options: UseSharedCartOptions
 ): UseSharedCartResult {
   const runtime = useSharedCartRuntime(options);
-  const { state, enabled, hydrated } = runtime;
+  const { state, enabled, bindingPending, hydrated } = runtime;
   const snapshots = createCartSnapshotActions(runtime);
   const connected = useCartSubscription({
     enabled:
-      runtime.enabled && runtime.realtimeEnabled && runtime.surfaceActive,
+      runtime.enabled &&
+      !runtime.bindingPending &&
+      runtime.realtimeEnabled &&
+      runtime.surfaceActive,
     merchantId: runtime.merchantId,
     merchantSlug: runtime.merchantSlug,
     cartId: state.cartId,
@@ -131,7 +134,7 @@ export function useSharedCart(
     return sum + itemTotal + assurancePremium;
   }, 0);
 
-  if (!enabled) {
+  if (!enabled || bindingPending) {
     return {
       addToCart: noop,
       cart: [],
@@ -142,7 +145,7 @@ export function useSharedCart(
       importConflicts: [],
       importStatus: 'none',
       importWarnings: [],
-      isHydrated: true,
+      isHydrated: !bindingPending,
       isTerminal: false,
       removeFromCart: noop,
       repriceLine: noop,

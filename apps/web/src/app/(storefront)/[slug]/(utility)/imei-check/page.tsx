@@ -10,6 +10,7 @@ import {
 } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
@@ -97,6 +98,10 @@ export async function ImeiCheckResolvedContent({
 
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
 
   if (merchant.template_id !== OGABASSEY_TEMPLATE_ID) {

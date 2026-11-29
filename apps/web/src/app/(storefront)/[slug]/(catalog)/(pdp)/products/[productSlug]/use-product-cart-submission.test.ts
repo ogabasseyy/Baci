@@ -8,17 +8,24 @@ import {
   useProductCartSubmission,
 } from './use-product-cart-submission';
 
-const { mockAddToCart, mockSetMerchantSlug, mockToast, mockTrackAddToCart } =
-  vi.hoisted(() => ({
-    mockAddToCart: vi.fn(),
-    mockSetMerchantSlug: vi.fn(),
-    mockToast: vi.fn(),
-    mockTrackAddToCart: vi.fn(),
-  }));
+const {
+  mockAddToCart,
+  mockAwaitingTenantBinding,
+  mockSetMerchantSlug,
+  mockToast,
+  mockTrackAddToCart,
+} = vi.hoisted(() => ({
+  mockAddToCart: vi.fn(),
+  mockAwaitingTenantBinding: { value: false },
+  mockSetMerchantSlug: vi.fn(),
+  mockToast: vi.fn(),
+  mockTrackAddToCart: vi.fn(),
+}));
 
 vi.mock('@/hooks/cart', () => ({
   useCart: () => ({
     addToCart: mockAddToCart,
+    awaitingTenantBinding: mockAwaitingTenantBinding.value,
     setMerchantSlug: mockSetMerchantSlug,
   }),
 }));
@@ -82,6 +89,7 @@ function input(
 describe('useProductCartSubmission', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAwaitingTenantBinding.value = false;
   });
 
   it('adds a simple product with the merchant slug and confirmation without tracking it twice', () => {
@@ -248,5 +256,25 @@ describe('useProductCartSubmission', () => {
       expect.objectContaining({ title: 'Added to cart!' })
     );
     expect(mockTrackAddToCart).not.toHaveBeenCalled();
+  });
+
+  it('defers cart mutations without reporting an out-of-stock error while awaitingTenantBinding is true', () => {
+    mockAwaitingTenantBinding.value = true;
+    const { result } = renderHook(() => useProductCartSubmission(input()));
+
+    act(() => {
+      result.current();
+    });
+
+    expect(mockAddToCart).not.toHaveBeenCalled();
+    expect(mockSetMerchantSlug).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Preparing your cart',
+      })
+    );
+    expect(mockToast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Unable to add to cart' })
+    );
   });
 });

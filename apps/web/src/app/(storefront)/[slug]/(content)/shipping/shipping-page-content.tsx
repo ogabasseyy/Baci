@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/components/seo/json-ld';
 import { TrustPolicyPageClient } from '@/components/storefront/trust/trust-policy-page-client';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { getContactHref, getTrustRouteContext } from '../trust-route-context';
 
 interface PageProps {
@@ -13,6 +14,10 @@ export async function ShippingPageContent({ params }: PageProps) {
 
   if (!context) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(context.merchant)) {
+    return null;
   }
 
   const shippingPolicy = context.trustProfile.shippingPolicy;

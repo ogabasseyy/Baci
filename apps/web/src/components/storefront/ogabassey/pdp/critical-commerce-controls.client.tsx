@@ -31,6 +31,11 @@ export function OgabasseyPdpCriticalCommerceControls({
   // something the shopper can fix, so the button stays tappable and the
   // tap explains what to choose instead of doing nothing.
   const isSoldOut = addToCartBlocker?.kind === 'out-of-stock';
+  const isResolvingSelection =
+    addToCartBlocker?.kind === 'resolving-selection';
+  const showBlockerStatus =
+    Boolean(addToCartBlocker) &&
+    (!isResolvingSelection || addToCartBlockedAttempt > 0);
   const hasIncompleteSelection =
     addToCartBlocker?.kind === 'missing-selection' ||
     addToCartBlocker?.kind === 'unconfirmed-selection';
@@ -122,7 +127,8 @@ export function OgabasseyPdpCriticalCommerceControls({
       ) : (
         <>
           <button
-            aria-describedby={addToCartBlocker ? blockerHintId : undefined}
+            aria-busy={isResolvingSelection || undefined}
+            aria-describedby={showBlockerStatus ? blockerHintId : undefined}
             aria-disabled={addToCartBlocker && !isSoldOut ? true : undefined}
             data-ogabassey-pdp-commerce-primary-action
             disabled={isSoldOut}
@@ -131,7 +137,7 @@ export function OgabasseyPdpCriticalCommerceControls({
           >
             Add to cart
           </button>
-          {addToCartBlocker ? (
+          {showBlockerStatus && addToCartBlocker ? (
             <p
               data-attention={addToCartBlockedAttempt > 0 ? 'true' : undefined}
               data-ogabassey-pdp-commerce-blocker

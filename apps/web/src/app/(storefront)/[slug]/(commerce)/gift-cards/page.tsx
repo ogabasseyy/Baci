@@ -15,6 +15,7 @@ import { getGiftCardPreviewQuote } from '@/lib/gift-cards/preview-quote';
 import { getGiftCardQuote } from '@/lib/gift-cards/quote';
 import { asRoute } from '@/lib/routes';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { createClient } from '@/lib/supabase/server';
 import { MockGiftCardConfirmation } from './mock-gift-card-confirmation';
 import { PilotWalletForm } from './pilot-wallet-form';
@@ -46,6 +47,9 @@ export default function GiftCardPage(props: GiftCardPageProps) {
 async function GiftCardPreview({ params, searchParams }: GiftCardPageProps) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const merchant = await getRequestScopedMerchant(slug);
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   if (!merchant || !isGiftCardPreviewEnabled(merchant.slug)) notFound();
 
   // Search selects a catalog item via selection. Only submitting the price

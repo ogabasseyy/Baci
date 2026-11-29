@@ -7,6 +7,7 @@ import { useCartDelegationTransitions } from './use-cart-delegation-transitions'
 import { useSharedCartDelegation } from './use-shared-cart-delegation';
 
 interface Input {
+  awaitingTenantBinding?: boolean;
   sharedCartEnabled: boolean;
   sharedCartRealtimeEnabled: boolean;
   merchantId: string | null;
@@ -29,6 +30,7 @@ interface Input {
  */
 export function useStorefrontCartDelegation(input: Input) {
   const { bumpSessionGeneration, delegated, shared } = useSharedCartDelegation({
+    awaitingTenantBinding: input.awaitingTenantBinding,
     sharedCartEnabled: input.sharedCartEnabled,
     sharedCartRealtimeEnabled: input.sharedCartRealtimeEnabled,
     merchantId: input.merchantId,
@@ -37,6 +39,7 @@ export function useStorefrontCartDelegation(input: Input) {
   });
 
   useCartDelegationTransitions({
+    awaitingTenantBinding: input.awaitingTenantBinding,
     delegated,
     merchantSlug: input.merchantSlug,
     initialMerchantSlug: input.initialMerchantSlug,

@@ -262,7 +262,7 @@ function deriveNextRenderProps(prevProps, routeObj, catalogObj, assetsTarget, en
     publicDataRevision,
     ...(routeObj ? { route: routeObj } : {}),
   };
-  if (enrichedCache) rememberEnrichedProducts(enrichedCache, nextState);
+  if (enrichedCache) rememberEnrichedProducts(enrichedCache, nextState, false);
   return nextState;
 }
 `;

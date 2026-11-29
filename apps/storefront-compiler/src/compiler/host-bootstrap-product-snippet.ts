@@ -1,11 +1,7 @@
 export function buildHostBootstrapProductSnippet(): string {
   return `
 function hasOwnEnrichedCardFields(p) {
-  return (
-    (typeof p?.brand === 'string' && p.brand.length > 0) ||
-    (typeof p?.condition === 'string' && p.condition.length > 0) ||
-    (typeof p?.shortSpecs === 'string' && p.shortSpecs.length > 0)
-  );
+  return p?._enriched === true || Boolean((typeof p?.brand === 'string' && p.brand) || (typeof p?.condition === 'string' && p.condition) || (typeof p?.shortSpecs === 'string' && p.shortSpecs));
 }
 
 function isUncachedNarrowBootstrapRow(p, cache) {
@@ -77,18 +73,8 @@ function mergeVariantListWithCached(incomingVars, cachedVars, basePrice, product
             ? false
             : Boolean(cv?.available ?? cv?.inStock);
     const mergedSku = vsku || (typeof cv?.sku === 'string' ? cv.sku : '');
-    const mergedStorage =
-      typeof v.storage === 'string' && v.storage
-        ? v.storage
-        : typeof cv?.storage === 'string' && cv.storage
-          ? cv.storage
-          : '';
-    const mergedColor =
-      typeof v.color === 'string' && v.color
-        ? v.color
-        : typeof cv?.color === 'string' && cv.color
-          ? cv.color
-          : '';
+    const mergedStorage = typeof v.storage === 'string' && v.storage ? v.storage : typeof cv?.storage === 'string' && cv.storage ? cv.storage : '';
+    const mergedColor = typeof v.color === 'string' && v.color ? v.color : typeof cv?.color === 'string' && cv.color ? cv.color : '';
     return {
       ...(cv || {}),
       ...v,
@@ -105,7 +91,7 @@ function mergeVariantListWithCached(incomingVars, cachedVars, basePrice, product
   });
 }
 
-function rememberEnrichedProducts(cache, state) {
+function rememberEnrichedProducts(cache, state, isWorkerAuthoritative = true) {
   const rows = Array.isArray(state?.products)
     ? state.productDetail
       ? [...state.products, state.productDetail]
@@ -120,26 +106,44 @@ function rememberEnrichedProducts(cache, state) {
       (typeof r.id === 'string' && cache.get('id:' + r.id)) ||
       (typeof r.slug === 'string' && cache.get('slug:' + r.slug)) ||
       (typeof r.sku === 'string' && cache.get('sku:' + r.sku)) ||
-      {};
+      null;
+    if (!isWorkerAuthoritative && !prev) continue;
+    const base = prev || {};
     const basePrice = typeof r.priceNgn === 'number' ? r.priceNgn : typeof r.price === 'number' ? r.price : 0;
     const availOverride = typeof r.available === 'boolean' ? r.available : typeof r.inStock === 'boolean' ? r.inStock : undefined;
-    const mergedVars = mergeVariantListWithCached(r.variants, prev.variants, basePrice, availOverride);
+    const mergedVars = mergeVariantListWithCached(r.variants, base.variants, basePrice, availOverride);
     const activeSkus = new Set();
+    const nextSku =
+      typeof r.sku === 'string'
+        ? r.sku
+        : isWorkerAuthoritative && ('brand' in r || 'shortSpecs' in r || 'condition' in r)
+          ? ''
+          : base.sku || '';
+    const nextCatId =
+      typeof r.categoryId === 'string'
+        ? r.categoryId
+        : isWorkerAuthoritative && ('brand' in r || 'shortSpecs' in r || 'condition' in r)
+          ? ''
+          : base.categoryId || '';
     const merged = {
-      brand: typeof r.brand === 'string' && r.brand.length > 0 ? r.brand : prev.brand || '',
-      condition: typeof r.condition === 'string' && r.condition.length > 0 ? r.condition : prev.condition || '',
-      shortSpecs: typeof r.shortSpecs === 'string' && r.shortSpecs.length > 0 ? r.shortSpecs : prev.shortSpecs || '',
-      sku: typeof r.sku === 'string' && r.sku.length > 0 ? r.sku : prev.sku || '',
-      categorySlug: typeof r.categorySlug === 'string' && r.categorySlug.length > 0 ? r.categorySlug : prev.categorySlug || '',
-      categoryId: typeof r.categoryId === 'string' && r.categoryId.length > 0 ? r.categoryId : prev.categoryId || '',
-      imageUrl: typeof r.imageUrl === 'string' && r.imageUrl.length > 0 ? r.imageUrl : prev.imageUrl || '',
-      imageAlt: typeof r.imageAlt === 'string' && r.imageAlt.length > 0 ? r.imageAlt : prev.imageAlt || '',
+      _enriched: Boolean(isWorkerAuthoritative || base._enriched),
+      brand: typeof r.brand === 'string' ? r.brand : base.brand || '',
+      condition: typeof r.condition === 'string' ? r.condition : base.condition || '',
+      shortSpecs: typeof r.shortSpecs === 'string' ? r.shortSpecs : base.shortSpecs || '',
+      sku: nextSku,
+      categorySlug:
+        typeof r.categorySlug === 'string' && (r.categorySlug !== 'catalog' || !base.categorySlug)
+          ? r.categorySlug
+          : base.categorySlug || '',
+      categoryId: nextCatId,
+      imageUrl: typeof r.imageUrl === 'string' ? r.imageUrl : base.imageUrl || '',
+      imageAlt: typeof r.imageAlt === 'string' ? r.imageAlt : base.imageAlt || '',
       requiresVariant:
         typeof r.requiresVariant === 'boolean'
           ? r.requiresVariant
           : Array.isArray(r.variants)
             ? mergedVars.length > 0
-            : prev.requiresVariant,
+            : base.requiresVariant,
       variants: mergedVars,
     };
     if (merged.sku) activeSkus.add(merged.sku);
@@ -147,9 +151,12 @@ function rememberEnrichedProducts(cache, state) {
       const v = mergedVars[j];
       if (typeof v?.sku === 'string' && v.sku) activeSkus.add(v.sku);
     }
-    if (Array.isArray(prev.variants)) {
-      for (let j = 0; j < prev.variants.length; j++) {
-        const oldSku = prev.variants[j]?.sku;
+    if (typeof base.sku === 'string' && base.sku && !activeSkus.has(base.sku) && cache.get('sku:' + base.sku) === prev) {
+      cache.delete('sku:' + base.sku);
+    }
+    if (Array.isArray(base.variants)) {
+      for (let j = 0; j < base.variants.length; j++) {
+        const oldSku = base.variants[j]?.sku;
         if (typeof oldSku === 'string' && oldSku && !activeSkus.has(oldSku) && cache.get('sku:' + oldSku) === prev) {
           cache.delete('sku:' + oldSku);
         }
@@ -164,7 +171,8 @@ function rememberEnrichedProducts(cache, state) {
 function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrichedCache) {
   const pid = String(p.id || '');
   const pslug = String(p.slug || '');
-  const psku = typeof p.sku === 'string' ? p.sku : '';
+  const hasExplicitSku = typeof p.sku === 'string';
+  const psku = hasExplicitSku ? p.sku : '';
   const existing = (pid && enrichedCache?.get('id:' + pid)) || (pslug && enrichedCache?.get('slug:' + pslug)) || (psku && enrichedCache?.get('sku:' + psku)) || null;
   const basePrice = typeof p.priceNgn === 'number' ? p.priceNgn : typeof p.price === 'number' ? p.price : 0;
   const explicitAvail = typeof p.available === 'boolean' ? p.available : typeof p.inStock === 'boolean' ? p.inStock : undefined;
@@ -180,7 +188,8 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
     typeof ASSETS_MAP === 'object' &&
     ASSETS_MAP !== null &&
     Object.prototype.hasOwnProperty.call(ASSETS_MAP, rawAid);
-  const hasImgUrl = typeof p.imageUrl === 'string' && p.imageUrl.length > 0;
+  const hasExplicitImgUrl = typeof p.imageUrl === 'string';
+  const hasImgUrl = hasExplicitImgUrl && p.imageUrl.length > 0;
   const aid = isDeclared && hasImgUrl ? '' : rawAid;
   const selectedAid = hasImgUrl ? aid || \`catalog-product-\${pid || pslug || 'item'}\` : aid;
   if (hasImgUrl) {
@@ -189,7 +198,7 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
     }
   }
   const resolvedImg =
-    hasImgUrl
+    hasExplicitImgUrl
       ? p.imageUrl
       : aid && typeof assetsTarget[aid] === 'string'
         ? assetsTarget[aid]
@@ -199,7 +208,9 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
       ? p.imageAlt
       : typeof p.image?.alt === 'string' && p.image.alt.length > 0
         ? p.image.alt
-        : existing?.imageAlt || String(p.name || '');
+        : !hasExplicitImgUrl && existing?.imageAlt
+          ? existing.imageAlt
+          : String(p.name || '');
   const resolvedImage =
     p.image && typeof p.image === 'object' && !Array.isArray(p.image)
       ? selectedAid
@@ -242,19 +253,25 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
     typeof p.categorySlug === 'string' && p.categorySlug.length > 0 && p.categorySlug !== 'catalog'
       ? p.categorySlug
       : derivedCanonCat || cachedCat || fallbackCategory || 'catalog';
-  const categoryId =
-    typeof p.categoryId === 'string' && p.categoryId.length > 0
-      ? p.categoryId
-      : existing?.categoryId || '';
+  const hasExplicitCatId = typeof p.categoryId === 'string';
+  const categoryId = hasExplicitCatId ? p.categoryId : existing?.categoryId || '';
+  const resolvedSku = hasExplicitSku ? psku : existing?.sku || '';
+  if (existing) {
+    if (hasExplicitSku && !psku && existing.sku) {
+      if (enrichedCache?.get('sku:' + existing.sku) === existing) enrichedCache.delete('sku:' + existing.sku);
+      existing.sku = '';
+    }
+    if (hasExplicitCatId && !p.categoryId) existing.categoryId = '';
+  }
   return {
     id: pid,
     slug: pslug,
-    ...(psku || existing?.sku ? { sku: psku || existing.sku } : {}),
+    ...(resolvedSku ? { sku: resolvedSku } : {}),
     name: String(p.name || ''),
     categorySlug,
     ...(categoryId ? { categoryId } : {}),
-    brand: typeof p.brand === 'string' && p.brand.length > 0 ? p.brand : existing?.brand || '',
-    condition: typeof p.condition === 'string' && p.condition.length > 0 ? p.condition : existing?.condition || '',
+    brand: typeof p.brand === 'string' ? p.brand : existing?.brand || '',
+    condition: typeof p.condition === 'string' ? p.condition : existing?.condition || '',
     price: basePrice,
     priceNgn: basePrice,
     currency: typeof p.currency === 'string' ? p.currency : 'NGN',
@@ -262,7 +279,7 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
     inStock: avail,
     imageUrl: resolvedImg,
     imageAlt: resolvedImageAlt,
-    shortSpecs: typeof p.shortSpecs === 'string' && p.shortSpecs.length > 0 ? p.shortSpecs : existing?.shortSpecs || '',
+    shortSpecs: typeof p.shortSpecs === 'string' ? p.shortSpecs : existing?.shortSpecs || '',
     ...(typeof p.canonicalPath === 'string' ? { canonicalPath: p.canonicalPath } : {}),
     requiresVariant:
       typeof p.requiresVariant === 'boolean'

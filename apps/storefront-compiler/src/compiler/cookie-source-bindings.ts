@@ -1,18 +1,24 @@
 import {
+  fnBodyReturnsBrowser,
+  isBrowserGlobalExpr,
+} from './cookie-browser-expr';
+import {
   type AstRecord,
   evalStaticString,
   isAstNode,
-  isBrowserGlobalExpr,
   isPureDataValueExpr,
   isReflectiveNamespace,
   REFLECTIVE_KEY_METHODS,
   resolvePropKeyName,
 } from './cookie-source-ast-helpers';
 
+export { isBrowserGlobalExpr };
+
 export interface ModuleCookieBindings {
   safeConstObjects: Map<string, AstRecord>;
   constStrings: Map<string, string>;
   browserGlobalRefs: Set<string>;
+  browserReturningFns: Set<string>;
   reflectiveRefs: Set<string>;
   reflectiveCallIds: Set<string>;
 }
@@ -41,9 +47,11 @@ export function collectModuleCookieBindings(
   const constStrings = new Map<string, string>();
   const unsafeNames = new Set<string>();
   const browserGlobalRefs = new Set<string>();
+  const browserReturningFns = new Set<string>();
   const reflectiveRefs = new Set<string>();
   const reflectiveCallIds = new Set<string>();
   const valueEdges: { targetPattern: AstRecord; expr: AstRecord }[] = [];
+  const fnDefs: { name: string; fnNode: AstRecord }[] = [];
 
   const markUnsafe = (name: string): void => {
     safeConstObjects.delete(name);
@@ -55,12 +63,27 @@ export function collectModuleCookieBindings(
   while (stack.length > 0) {
     const cur = stack.pop();
     if (!cur) continue;
+    if (
+      cur.type === 'FunctionDeclaration' &&
+      isAstNode(cur.id) &&
+      typeof cur.id.name === 'string'
+    ) {
+      fnDefs.push({ name: cur.id.name, fnNode: cur });
+    }
     if (cur.type === 'VariableDeclaration' && Array.isArray(cur.declarations)) {
       const isConst = cur.kind === 'const';
       for (const decl of cur.declarations) {
         if (!isAstNode(decl)) continue;
         if (isAstNode(decl.id) && isAstNode(decl.init)) {
           valueEdges.push({ targetPattern: decl.id, expr: decl.init });
+          if (
+            decl.id.type === 'Identifier' &&
+            typeof decl.id.name === 'string' &&
+            (decl.init.type === 'ArrowFunctionExpression' ||
+              decl.init.type === 'FunctionExpression')
+          ) {
+            fnDefs.push({ name: decl.id.name, fnNode: decl.init });
+          }
         }
         if (
           isConst &&
@@ -142,6 +165,21 @@ export function collectModuleCookieBindings(
 
   for (let pass = 0; pass < 8; pass++) {
     let changed = false;
+    for (const { name, fnNode } of fnDefs) {
+      if (
+        !browserReturningFns.has(name) &&
+        fnBodyReturnsBrowser(
+          fnNode,
+          browserGlobalRefs,
+          reflectiveRefs,
+          constStrings,
+          browserReturningFns
+        )
+      ) {
+        browserReturningFns.add(name);
+        changed = true;
+      }
+    }
     for (const { targetPattern, expr } of valueEdges) {
       const exprIsRefl = isReflectiveNamespace(
         expr,
@@ -152,18 +190,25 @@ export function collectModuleCookieBindings(
         expr,
         browserGlobalRefs,
         reflectiveRefs,
-        constStrings
+        constStrings,
+        browserReturningFns
       );
+      if (exprIsBrowser) {
+        const ids = new Set<string>();
+        collectPatternIdentifiers(targetPattern, ids);
+        for (const id of ids) {
+          if (!browserGlobalRefs.has(id)) {
+            browserGlobalRefs.add(id);
+            changed = true;
+          }
+        }
+      }
       if (
         targetPattern.type === 'Identifier' &&
         typeof targetPattern.name === 'string'
       ) {
         if (exprIsRefl && !reflectiveRefs.has(targetPattern.name)) {
           reflectiveRefs.add(targetPattern.name);
-          changed = true;
-        }
-        if (exprIsBrowser && !browserGlobalRefs.has(targetPattern.name)) {
-          browserGlobalRefs.add(targetPattern.name);
           changed = true;
         }
         if (
@@ -185,9 +230,9 @@ export function collectModuleCookieBindings(
           }
         }
       } else if (
+        exprIsRefl &&
         targetPattern.type === 'ObjectPattern' &&
-        Array.isArray(targetPattern.properties) &&
-        (exprIsRefl || exprIsBrowser)
+        Array.isArray(targetPattern.properties)
       ) {
         for (const prop of targetPattern.properties) {
           if (!isAstNode(prop) || prop.type !== 'Property') continue;
@@ -196,19 +241,11 @@ export function collectModuleCookieBindings(
             Boolean(prop.computed),
             constStrings
           );
+          if (!kName || !REFLECTIVE_KEY_METHODS.has(kName)) continue;
           const ids = new Set<string>();
           collectPatternIdentifiers(prop.value, ids);
           for (const id of ids) {
-            if (exprIsBrowser && !browserGlobalRefs.has(id)) {
-              browserGlobalRefs.add(id);
-              changed = true;
-            }
-            if (
-              exprIsRefl &&
-              kName &&
-              REFLECTIVE_KEY_METHODS.has(kName) &&
-              !reflectiveCallIds.has(id)
-            ) {
+            if (!reflectiveCallIds.has(id)) {
               reflectiveCallIds.add(id);
               changed = true;
             }
@@ -223,6 +260,7 @@ export function collectModuleCookieBindings(
     safeConstObjects,
     constStrings,
     browserGlobalRefs,
+    browserReturningFns,
     reflectiveRefs,
     reflectiveCallIds,
   };

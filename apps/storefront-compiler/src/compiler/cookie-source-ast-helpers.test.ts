@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   type AstRecord,
   evalStaticString,
-  isBrowserGlobalExpr,
   isPlainApplicationDataExpr,
   isReflectiveNamespace,
   resolvePropKeyName,
 } from './cookie-source-ast-helpers';
+import { isBrowserGlobalExpr } from './cookie-source-bindings';
 
 function parseModule(code: string): AstRecord {
   return parse(code, {

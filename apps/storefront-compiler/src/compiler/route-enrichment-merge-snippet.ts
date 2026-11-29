@@ -53,8 +53,8 @@ function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAss
       brand: row.brand,
       condition: row.condition,
       shortSpecs: row.shortSpecs,
-      sku: row.sku,
-      categoryId: row.categoryId,
+      sku: typeof row.sku === 'string' ? row.sku : '',
+      categoryId: typeof row.categoryId === 'string' ? row.categoryId : '',
       imageUrl: preferHostAsset && hostAssetUrl ? hostAssetUrl : row.imageUrl,
       imageAlt: preferHostAsset && typeof live?.image?.alt === 'string' && live.image.alt ? live.image.alt : row.imageAlt,
     },
@@ -139,7 +139,16 @@ async function mergeEnrichedRouteWithLiveBootstrap(
         return applyLiveRowOverlay(row, res.value, effectiveAssetsTarget, enrichedCache, !allowCacheWrite);
       }
     }
-    return normalizeHostBootstrapProduct(row, effectiveAssetsTarget, row.categorySlug || '', enrichedCache);
+    return normalizeHostBootstrapProduct(
+      {
+        ...row,
+        sku: typeof row.sku === 'string' ? row.sku : '',
+        categoryId: typeof row.categoryId === 'string' ? row.categoryId : '',
+      },
+      effectiveAssetsTarget,
+      row.categorySlug || '',
+      enrichedCache
+    );
   };
   const products = [];
   for (let i = 0; i < baseRows.length; i += 8) {

@@ -5,14 +5,16 @@ import {
   type AstRecord,
   evalStaticString,
   isAstNode,
-  isBrowserGlobalExpr,
   isPlainApplicationDataExpr,
   isReflectiveNamespace,
   REFLECTIVE_KEY_METHODS,
   resolvePropKeyName,
   resolveSafeObjectInitProperty,
 } from './cookie-source-ast-helpers';
-import { collectModuleCookieBindings } from './cookie-source-bindings';
+import {
+  collectModuleCookieBindings,
+  isBrowserGlobalExpr,
+} from './cookie-source-bindings';
 
 const FORBIDDEN_COOKIE_NAMES: ReadonlySet<string> = new Set([
   'cookie',
@@ -62,11 +64,18 @@ export function assertNoMerchantCookieAccess(
     safeConstObjects,
     constStrings,
     browserGlobalRefs,
+    browserReturningFns,
     reflectiveRefs,
     reflectiveCallIds,
   } = collectModuleCookieBindings(ast);
   const isBrowserExpr = (expr: unknown): boolean =>
-    isBrowserGlobalExpr(expr, browserGlobalRefs, reflectiveRefs, constStrings);
+    isBrowserGlobalExpr(
+      expr,
+      browserGlobalRefs,
+      reflectiveRefs,
+      constStrings,
+      browserReturningFns
+    );
   function fail(detail: string): never {
     throw new StorefrontCompilerError(
       'GRAPH_ESCAPE_BLOCKED',

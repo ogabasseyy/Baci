@@ -21,6 +21,13 @@ export const BROWSER_GLOBAL_ROOTS: ReadonlySet<string> = new Set([
   'top',
   'parent',
 ]);
+export const DOM_BROWSER_ACCESSOR_PROPS: ReadonlySet<string> = new Set([
+  'ownerDocument',
+  'defaultView',
+  'contentWindow',
+  'contentDocument',
+  'parentWindow',
+]);
 export const REFLECTIVE_KEY_METHODS: ReadonlySet<string> = new Set([
   'get',
   'set',
@@ -204,94 +211,6 @@ export function isReflectiveNamespace(
       constStrings
     );
     return Boolean(prop && REFLECTIVE_GLOBALS.has(prop));
-  }
-  return false;
-}
-
-export function isBrowserGlobalExpr(
-  expr: unknown,
-  browserGlobalRefs: ReadonlySet<string>,
-  reflectiveRefs?: ReadonlySet<string>,
-  constStrings?: ReadonlyMap<string, string>
-): boolean {
-  if (!isAstNode(expr)) return false;
-  if (expr.type === 'ThisExpression') return true;
-  if (expr.type === 'Identifier' && typeof expr.name === 'string') {
-    return (
-      BROWSER_GLOBAL_ROOTS.has(expr.name) || browserGlobalRefs.has(expr.name)
-    );
-  }
-  if (expr.type === 'ChainExpression') {
-    return isBrowserGlobalExpr(
-      expr.expression,
-      browserGlobalRefs,
-      reflectiveRefs,
-      constStrings
-    );
-  }
-  if (expr.type === 'MemberExpression') {
-    return isBrowserGlobalExpr(
-      expr.object,
-      browserGlobalRefs,
-      reflectiveRefs,
-      constStrings
-    );
-  }
-  if (
-    (expr.type === 'LogicalExpression' ||
-      expr.type === 'AssignmentExpression') &&
-    (isBrowserGlobalExpr(
-      expr.left,
-      browserGlobalRefs,
-      reflectiveRefs,
-      constStrings
-    ) ||
-      isBrowserGlobalExpr(
-        expr.right,
-        browserGlobalRefs,
-        reflectiveRefs,
-        constStrings
-      ))
-  ) {
-    return true;
-  }
-  if (expr.type === 'ConditionalExpression') {
-    return (
-      isBrowserGlobalExpr(
-        expr.consequent,
-        browserGlobalRefs,
-        reflectiveRefs,
-        constStrings
-      ) ||
-      isBrowserGlobalExpr(
-        expr.alternate,
-        browserGlobalRefs,
-        reflectiveRefs,
-        constStrings
-      )
-    );
-  }
-  if (expr.type === 'SequenceExpression' && Array.isArray(expr.expressions)) {
-    return isBrowserGlobalExpr(
-      expr.expressions.at(-1),
-      browserGlobalRefs,
-      reflectiveRefs,
-      constStrings
-    );
-  }
-  if (
-    expr.type === 'CallExpression' &&
-    Array.isArray(expr.arguments) &&
-    isAstNode(expr.callee) &&
-    expr.callee.type === 'MemberExpression' &&
-    isReflectiveNamespace(expr.callee.object, reflectiveRefs, constStrings)
-  ) {
-    return isBrowserGlobalExpr(
-      expr.arguments[0],
-      browserGlobalRefs,
-      reflectiveRefs,
-      constStrings
-    );
   }
   return false;
 }

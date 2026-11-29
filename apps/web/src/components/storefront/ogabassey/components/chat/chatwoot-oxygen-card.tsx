@@ -46,6 +46,7 @@ export function ChatwootOxygenCard({
   const [contactUnavailable, setContactUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const completedRef = useRef(false);
+  const cleanedUpRef = useRef(false);
   const [portalTarget, setPortalTarget] = useState<{
     holder: HTMLElement;
     widget: HTMLElement;
@@ -132,6 +133,18 @@ export function ChatwootOxygenCard({
     };
   }, [open, widget]);
 
+  const isCartHydrated = cart?.isHydrated ?? true;
+  useEffect(() => {
+    if (!completed || !merchantId || cleanedUpRef.current || !isCartHydrated) {
+      return;
+    }
+    cleanedUpRef.current = true;
+    void cleanupOxygenCompletedCheckout(orderId, merchantId, {
+      merchantSlug: storeSlug,
+      cart,
+    });
+  }, [cart, completed, isCartHydrated, merchantId, orderId, storeSlug]);
+
   if (!holder || !widget) return null;
   return createPortal(
     <>
@@ -184,12 +197,6 @@ export function ChatwootOxygenCard({
                   if (completedRef.current) return;
                   completedRef.current = true;
                   setCompleted(true);
-                  if (merchantId) {
-                    void cleanupOxygenCompletedCheckout(orderId, merchantId, {
-                      merchantSlug: storeSlug,
-                      cart,
-                    });
-                  }
                   onCompleted?.({ orderId, orderNumber });
                 }}
               />

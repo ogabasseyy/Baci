@@ -64,6 +64,25 @@ export function postChatwootOxygenHandoff(input: {
   }
 }
 
+function isChatwootCheckoutPlaceResult(
+  value: unknown
+): value is ChatwootCheckoutPlaceResult {
+  if (!value || typeof value !== 'object') return false;
+  if (!('requestId' in value) || typeof value.requestId !== 'string') {
+    return false;
+  }
+  if (!('status' in value) || typeof value.status !== 'string') {
+    return false;
+  }
+  if (value.status === 'secure_handoff') {
+    return 'href' in value && typeof value.href === 'string';
+  }
+  if (value.status === 'failed') {
+    return 'code' in value && typeof value.code === 'string';
+  }
+  return true;
+}
+
 /** Triggers Oxygen card launch or sign-in when an Oxygen place result is emitted. */
 export function forwardChatwootOxygenPlaceOutcome(input: {
   prefix: string;
@@ -73,7 +92,8 @@ export function forwardChatwootOxygenPlaceOutcome(input: {
   onAuthRequired?: () => void;
 }): void {
   if (input.prefix !== CHATWOOT_CHECKOUT_PLACE_PREFIX) return;
-  const result = input.value as ChatwootCheckoutPlaceResult;
+  if (!isChatwootCheckoutPlaceResult(input.value)) return;
+  const result = input.value;
   if (result.requestId !== input.requestId) return;
   if (
     input.openSecureApplication &&

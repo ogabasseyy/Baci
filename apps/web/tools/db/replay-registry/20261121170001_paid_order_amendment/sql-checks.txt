@@ -14,3 +14,4 @@ supabase/tests/paid_order_amendment_mobile_payment_boundaries.sql
 supabase/tests/paid_order_amendment_verified_tender_settlement.sql
 supabase/tests/paid_order_amendment_tender_import.sql
 supabase/tests/paid_order_amendment_staff_tender.sql
+supabase/tests/paid_order_amendment_cancelled_partial_return.sql

@@ -153,6 +153,9 @@ export default function DashboardClientPage({
         slug={merchant?.slug}
       />
       <DashboardPageReadiness
+        businessName={merchant?.business_name}
+        businessType={merchant?.business_type}
+        country={merchant?.country}
         merchantId={merchant?.id}
         onStorePublished={() => {
           setIsLaunchSheetOpen(true);

@@ -112,3 +112,19 @@ describe('bugfix: dot thousands separators are not read as decimals', () => {
     expect(shopperAmounts('$70.50 for it')).toEqual([70.5]);
   });
 });
+
+describe('bugfix: prefixed dollar signs are their own currency', () => {
+  it.each([
+    ['I offer CA$50', 'CAD'],
+    ['A$50 for Demo Phone X', 'AUD'],
+    ['US$50', 'USD'],
+  ])('keeps "%s" on a %s store', (message, currency) => {
+    expect(
+      shopperAmounts(withoutForeignAmounts(message, currency), 'Demo Phone X')
+    ).toEqual([50]);
+  });
+
+  it('drops a Canadian amount on a US store', () => {
+    expect(shopperAmounts(withoutForeignAmounts('CA$50', 'USD'))).toEqual([]);
+  });
+});

@@ -14,7 +14,7 @@ vi.mock('@/ai/chat-auto-reply', () => ({
   generateChatAutoReply: mocks.generate,
 }));
 vi.mock('./chat-auto-reply-history', () => ({
-  loadChatAutoReplyHistory: mocks.history,
+  loadChatAutoReplyHistoryWithStatus: mocks.history,
   isLatestChatMessage: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('./chat-auto-reply-client', () => ({
@@ -63,7 +63,11 @@ const reply = { reply: 'Deal!', confidence: 0.9, needsHuman: false };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.history.mockResolvedValue([]);
+  mocks.history.mockResolvedValue({
+    turns: [],
+    shopperMessages: [],
+    complete: true,
+  });
   mocks.post.mockResolvedValue(true);
   mocks.status.mockResolvedValue(true);
   mocks.alert.mockResolvedValue('notified');
@@ -130,7 +134,7 @@ describe('runChatAutoReply with Santa offers', () => {
       }),
       {
         pushBody:
-          'Santa wish: Demo Phone X at ₦70,000 (usual ₦100,000). Nothing agreed yet. Open the chat to answer.',
+          'Santa wish: Demo Phone X, mentioned ₦70,000 (usual ₦100,000). Nothing agreed yet. Open the chat to answer.',
       }
     );
   });
@@ -173,5 +177,25 @@ describe('runChatAutoReply with Santa offers', () => {
       ]);
       expect(mocks.alert).not.toHaveBeenCalled();
     });
+  });
+
+  it('gives Santa every shopper message, the current one whole', async () => {
+    mocks.history.mockResolvedValue({
+      turns: [],
+      shopperMessages: ['I offer 50k'],
+      complete: true,
+    });
+    mocks.generate.mockResolvedValue({ ok: true, reply, santaOffers: [] });
+    const content = `${'a '.repeat(1100)}yes`;
+    await runChatAutoReply(binding, { ...event, content });
+    expect(mocks.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        santaContext: {
+          earlierShopperMessages: ['I offer 50k'],
+          currentMessage: content,
+          complete: true,
+        },
+      })
+    );
   });
 });

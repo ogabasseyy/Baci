@@ -35,9 +35,14 @@ const OFFER_CONTEXT_NUMBER = new RegExp(
   String.raw`(?:\b(?:offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing))\b[\s:,-]*(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}${AMOUNT}|\b(?:can|could|will|would|do) (?:you|u) (?:do|take|accept)(?: it)?(?: (?:at|for))? (?:\d{2,}(?:[.,]\d+)*|(?:${LARGE_WORDS}))|\b(?:i|we)(?:'?ve)?(?: only| just)? (?:have|got)(?: only| just)? \d{2,}(?:[.,]\d+)*)\b(?!\s?(?:${COUNTS})\b)|\b\d+(?:[.,]\d+)*\s+(?:is\s+)?(?:my|the)\s+(?:(?:final|last|best|max)\s+)?(?:offer|budget)\b`,
   'i'
 );
-/** "A million", not "a million children" or "a thousand thanks". */
+/** "A million", not counted things ("a hundred books", "a million children"). */
 const SCALE_WORD =
-  /\b(?:thousand|million|billion|grand|hundred)\b(?!\s+(?:of\s+)?(?:children|kids|people|families|wishes|times|years|days|smiles|thanks|hugs|stars|reasons|blessings|lights|miles)\b)/i;
+  /\b(?:thousand|million|billion|grand|hundred)\b(?!\s+(?:of\s+)?(?!(?:is|as|was|plus|bucks|bills|notes)\b)(?:children|people|[a-z]+s)\b)/i;
+/** "My budget is five", "would you take five?": not "offer one prayer". */
+const SMALL_WORD_OFFER = new RegExp(
+  String.raw`\b(?:offer(?:ing)?|budget|(?:can|could|will|would|do) (?:you|u) (?:do|take|accept))(?:\s+(?:is|of|just|only))*\s+(?:one|${SMALL_WORDS})(?=\s*(?:$|[?.!,;]|for\b|only\b))`,
+  'i'
+);
 /** "50k", "2m", "1.5bn", "3mn", "2 mil": money shorthands (not "5G", "M2"). */
 const SHORTHAND = /\b\d+(?:\.\d+)?\s?(?:k|m|mn|mil|bn|b)\b/i;
 const PERCENT = /\d\s?%|\b(?:per ?cent|percent)\b/i;
@@ -54,6 +59,7 @@ export function containsSantaMoneyTalk(message: string): boolean {
   if (
     OFFER_CONTEXT_NUMBER.test(text) ||
     SMALL_WORD_PRICE.test(text) ||
+    SMALL_WORD_OFFER.test(text) ||
     CURRENCY.test(text) ||
     SCALE_WORD.test(text) ||
     SHORTHAND.test(text) ||

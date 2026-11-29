@@ -30,6 +30,7 @@ export type SantaHandover = {
   reason: string;
   currency: string;
   productName?: string;
+  /** An amount the shopper wrote: it may be an offer or a quoted price. */
   shopperOffer?: number;
   checkedPrice?: number;
   catalogPrice?: number;
@@ -50,14 +51,16 @@ const REFUSES =
  * never Santa's own words, so nothing Santa writes can agree a price or
  * promise a person. A store-checked cart line goes out with the "granted"
  * line. Without one, a person (an "elf") takes the wish when a grant was
- * refused, Santa asked for one, or the shopper mentioned money, a discount or
- * paying in parts anywhere in the chat the code can see. Listed model numbers
+ * refused, Santa asked for one, the shopper mentioned money, a discount or
+ * paying in parts anywhere in the chat, or the chat could not be read in full. Listed model numbers
  * ("Nokia 3310") are not money. The team is told nothing has been agreed.
  */
 export function decideSantaWishReply(input: {
   verified: SantaVerifiedAnswer;
   /** Every shopper message the code can see, the current one last. */
   shopperMessages: readonly string[];
+  /** False when the earlier chat could not be read in full. */
+  historyComplete: boolean;
   currency: string;
   /** Listed product names, so their model numbers are not read as money. */
   catalogNames?: readonly string[];
@@ -131,6 +134,9 @@ export function decideSantaWishReply(input: {
   }
   if (shopperMessages.some(mentionsSantaDealTerms)) {
     return handover('the shopper asked about a discount or paying in parts');
+  }
+  if (!input.historyComplete) {
+    return handover('the earlier chat could not be read in full');
   }
   return { reply: SANTA_NEUTRAL_REPLY, offers: [] };
 }

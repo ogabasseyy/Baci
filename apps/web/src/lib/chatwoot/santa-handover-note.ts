@@ -9,14 +9,14 @@ function money(amount: number, currency: string): string {
   }).format(amount);
 }
 
-const PUSH_NAME_MAX_LENGTH = 80;
+const PUSH_NAME_MAX_LENGTH = 72;
 
 function facts(handover: SantaHandover): string[] {
   const { currency } = handover;
   return [
     handover.productName ? `Product: ${handover.productName}.` : '',
     handover.shopperOffer
-      ? `Shopper's offer: ${money(handover.shopperOffer, currency)}.`
+      ? `Amount the shopper mentioned: ${money(handover.shopperOffer, currency)}.`
       : '',
     handover.checkedPrice
       ? `Store-checked Santa price: ${money(handover.checkedPrice, currency)}.`
@@ -29,7 +29,7 @@ function facts(handover: SantaHandover): string[] {
 
 /**
  * The private note the team reads when Santa passes a wish on: why, the
- * product, the shopper's offer and the store-checked prices, and that nothing
+ * product, the amount the shopper mentioned and the store-checked prices, and that nothing
  * is agreed. Never a cost or a discount limit.
  */
 export function santaHandoverNote(handover: SantaHandover): string {
@@ -51,7 +51,7 @@ export function santaHandoverPushBody(handover: SantaHandover): string {
       : handover.productName
     : '';
   const offer = handover.shopperOffer
-    ? ` at ${money(handover.shopperOffer, handover.currency)}`
+    ? `, mentioned ${money(handover.shopperOffer, handover.currency)}`
     : '';
   const usual = handover.catalogPrice
     ? ` (usual ${money(handover.catalogPrice, handover.currency)})`

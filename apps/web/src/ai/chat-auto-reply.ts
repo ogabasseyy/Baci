@@ -113,6 +113,8 @@ export async function generateChatAutoReply(input: {
   conversationId: number;
   question: string;
   history: readonly ChatAutoReplyTurn[];
+  /** Everything the shopper wrote, for Santa's money check. */
+  santaContext?: Parameters<typeof answerSantaWish>[0]['santaContext'];
 }): Promise<ChatAutoReplyResult> {
   // Check per-conversation before per-merchant so one chat cannot drain store quota.
   const perConversation = checkRateLimit(

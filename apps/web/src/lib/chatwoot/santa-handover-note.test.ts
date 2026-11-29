@@ -16,7 +16,7 @@ const full = {
 describe('santaHandoverNote', () => {
   it('gives the team the reason, product, offer, prices and no agreement', () => {
     expect(santaHandoverNote(full)).toBe(
-      "Santa passed this wish to the team because Santa's reply mentioned money the store did not check. Product: Demo Phone X. Shopper's offer: ₦70,000. Store-checked Santa price: ₦98,000. Usual price: ₦100,000. Nothing has been agreed, and this chat cannot put a custom price in the cart. Answer the customer here"
+      "Santa passed this wish to the team because Santa's reply mentioned money the store did not check. Product: Demo Phone X. Amount the shopper mentioned: ₦70,000. Store-checked Santa price: ₦98,000. Usual price: ₦100,000. Nothing has been agreed, and this chat cannot put a custom price in the cart. Answer the customer here"
     );
   });
 
@@ -30,7 +30,7 @@ describe('santaHandoverNote', () => {
 describe('santaHandoverPushBody', () => {
   it('names the wish and says nothing is agreed', () => {
     expect(santaHandoverPushBody(full)).toBe(
-      'Santa wish: Demo Phone X at ₦70,000 (usual ₦100,000). Nothing agreed yet. Open the chat to answer.'
+      'Santa wish: Demo Phone X, mentioned ₦70,000 (usual ₦100,000). Nothing agreed yet. Open the chat to answer.'
     );
   });
 

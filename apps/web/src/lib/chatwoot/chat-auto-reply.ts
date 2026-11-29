@@ -29,7 +29,7 @@ import {
 } from './chat-auto-reply-handover';
 import {
   isLatestChatMessage,
-  loadChatAutoReplyHistory,
+  loadChatAutoReplyHistoryWithStatus,
 } from './chat-auto-reply-history';
 import {
   CHAT_LABEL_AI,
@@ -86,16 +86,22 @@ export async function runChatAutoReply(
     .slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH);
   const work = await withDeadline(
     (async () => {
-      const history = await withDeadline(
-        loadChatAutoReplyHistory(binding, conversationId, event.id),
+      // A slow or failed read is an unknown earlier chat, not an empty one.
+      const earlier = await withDeadline(
+        loadChatAutoReplyHistoryWithStatus(binding, conversationId, event.id),
         HISTORY_DEADLINE_MS,
-        []
+        { turns: [], shopperMessages: [], complete: false }
       );
       const generated = await generateChatAutoReply({
         merchantId: binding.merchantId,
         conversationId,
         question,
-        history,
+        history: earlier.turns,
+        santaContext: {
+          earlierShopperMessages: earlier.shopperMessages,
+          currentMessage: (event.content ?? '').trim(),
+          complete: earlier.complete,
+        },
       });
       const latest = await isLatestChatMessage(
         binding,

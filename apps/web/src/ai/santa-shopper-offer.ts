@@ -54,6 +54,11 @@ const FOREIGN_CODES = [
   'NGN',
 ];
 const SYMBOL_CODES: Record<string, string> = {
+  CA$: 'CAD',
+  C$: 'CAD',
+  AU$: 'AUD',
+  A$: 'AUD',
+  US$: 'USD',
   $: 'USD',
   '£': 'GBP',
   '€': 'EUR',
@@ -84,7 +89,8 @@ const WORD_CODES: Record<string, string> = {
   francs: 'XAF',
 };
 const CURRENCY_WORDS = Object.keys(WORD_CODES).join('|');
-const SYMBOLS = '[$£€¥₹₦₵]';
+// Prefixed dollars first, so "CA$50" is not read as US "$50".
+const SYMBOLS = String.raw`(?:(?<![a-z])(?:CA|AU|US|C|A)\$|[$£€¥₹₦₵])`;
 const CODE_WORDS = String.raw`\b(?:${FOREIGN_CODES.join('|')}|${CURRENCY_WORDS})\b`;
 const MARKED_NUMBER = String.raw`\d[\d,.]*(?:\s?(?:${SUFFIXES}))?`;
 /** A mark before the number, or after it ("700$", not the "2 $" in "2 $50"). */
@@ -103,7 +109,7 @@ export function withoutForeignAmounts(
     (whole, before?: string, after?: string) => {
       const marker = (before ?? after ?? '').trim();
       const code =
-        SYMBOL_CODES[marker] ??
+        SYMBOL_CODES[marker.toUpperCase()] ??
         WORD_CODES[marker.toLowerCase()] ??
         marker.toUpperCase();
       return code === currency.toUpperCase() ? whole : ' ';

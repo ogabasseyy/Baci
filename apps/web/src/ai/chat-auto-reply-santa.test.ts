@@ -46,6 +46,7 @@ const input = {
   conversationId: 7,
   question: 'I wish for Demo Phone X at 90000',
   history: [{ role: 'user' as const, content: 'hi' }],
+  santaContext: { complete: true },
 };
 
 beforeEach(() => {
@@ -83,6 +84,15 @@ describe('answerSantaWish', () => {
       offers: [],
       handover: { reason: expect.stringMatching(/would not honour/) },
     });
+  });
+
+  it('bugfix: sends an elf when the caller read no whole chat', async () => {
+    mocks.verify.mockResolvedValue({ reply: 'x', offers: [], dropped: false });
+    const result = await answerSantaWish({
+      ...input,
+      santaContext: undefined,
+    });
+    expect(result.reply).toBe(SANTA_ELF_HANDOVER_REPLY);
   });
 
   it('judges money across the shopper turns it was given', async () => {

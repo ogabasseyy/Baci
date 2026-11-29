@@ -23,6 +23,7 @@ const decide = (
   {
     offers = [] as ReturnType<typeof offer>[],
     shopper = ['Santa, here is my wish'],
+    historyComplete = true,
     dropped = false,
     askedTeam = false,
     productHint = undefined as string | undefined,
@@ -38,6 +39,7 @@ const decide = (
       ...(productHint ? { productHint } : {}),
     },
     shopperMessages: shopper,
+    historyComplete,
     currency: 'NGN',
     ...(catalogNames ? { catalogNames } : {}),
   });
@@ -247,5 +249,53 @@ describe('bugfix: a refused amount is not the shopper offer', () => {
     const result = decide('x', { shopper: [message] });
     expect(handedOver(result)).toBe(true);
     expect(result.handover?.shopperOffer).toBeUndefined();
+  });
+});
+
+describe('bugfix: an earlier chat that cannot be read in full', () => {
+  it('goes to a person rather than guessing', () => {
+    expect(
+      handedOver(decide('x', { shopper: ['yes'], historyComplete: false }))
+    ).toBe(true);
+  });
+
+  it('still sends a checked price', () => {
+    const offers = [offer('Demo Phone X', 98000)];
+    expect(decide('x', { offers, historyComplete: false }).offers).toEqual(
+      offers
+    );
+  });
+});
+
+describe('bugfix: small written offers reach a person', () => {
+  it.each([
+    'My budget is five',
+    'I offer five',
+    'Would you take five?',
+    'can you do nine for it',
+  ])('hands over "%s"', (message) => {
+    expect(handedOver(decide('x', { shopper: [message] }))).toBe(true);
+  });
+
+  it('does not read "I can offer one prayer" as money', () => {
+    expect(
+      decide('x', { shopper: ['I can offer one prayer'] }).handover
+    ).toBeUndefined();
+  });
+});
+
+describe('bugfix: counted things are not money', () => {
+  it.each([
+    'I wish a hundred books could reach the school',
+    'A thousand candles for grandma',
+  ])('keeps "%s" with Santa', (message) => {
+    expect(decide('x', { shopper: [message] }).handover).toBeUndefined();
+  });
+
+  it.each([
+    'I have a hundred bucks',
+    'a thousand is my budget',
+  ])('still hands over "%s"', (message) => {
+    expect(handedOver(decide('x', { shopper: [message] }))).toBe(true);
   });
 });

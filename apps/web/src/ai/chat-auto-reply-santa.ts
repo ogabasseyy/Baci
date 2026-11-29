@@ -55,6 +55,14 @@ export async function answerSantaWish(input: {
   conversationId: number;
   question: string;
   history: readonly ChatAutoReplyTurn[];
+  /** What the money check reads; missing means the chat is not fully known. */
+  santaContext?: {
+    complete: boolean;
+    /** Every earlier shopper message, not only the model's turns. */
+    earlierShopperMessages?: readonly string[];
+    /** The message being answered, not cut to the model's limit. */
+    currentMessage?: string;
+  };
   deadlineMs?: number;
 }): Promise<SantaWishReply> {
   const clean = (text: string) =>
@@ -105,11 +113,13 @@ export async function answerSantaWish(input: {
     verified: { ...verified, ...(productHint ? { productHint } : {}) },
     catalogNames,
     shopperMessages: [
-      ...input.history
-        .filter((turn) => turn.role === 'user')
-        .map((turn) => turn.content),
-      input.question,
+      ...(input.santaContext?.earlierShopperMessages ??
+        input.history
+          .filter((turn) => turn.role === 'user')
+          .map((turn) => turn.content)),
+      input.santaContext?.currentMessage ?? input.question,
     ],
+    historyComplete: input.santaContext?.complete === true,
     currency: input.tenant.currencyCode,
   });
   return {

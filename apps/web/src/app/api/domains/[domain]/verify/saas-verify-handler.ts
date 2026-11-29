@@ -11,6 +11,7 @@ import {
 import { createDomainLifecycleWriter } from '@/lib/domain-lifecycle-writer';
 import { probeStorefrontRouting } from '@/lib/domain-saas-orchestrator';
 import { triggerDomainEdgeConfigSync } from '@/lib/edge-config-sync';
+import { getStorefrontPublicationResponseCacheTag } from '@/lib/proxy/public-cache-policy';
 import { buildStorefrontMerchantLookupTags } from '@/lib/tenant-cache-tags';
 import { vercel } from '@/lib/vercel';
 import { purgeVercelStorefrontPublicationCache } from '@/lib/vercel-storefront-publication-cache';
@@ -140,12 +141,19 @@ export async function handleSaasDomainVerification({
   await writer.advanceToVerifyingRouting(domainId, verifyOpId);
   await triggerDomainEdgeConfigSync();
 
-  // Hard-expire any cached 404 misses for this hostname before probing
+  // Hard-expire any cached 404 misses or stale storefront documents for this hostname before probing
   const lookupTags = buildStorefrontMerchantLookupTags(bindingRow.hostname);
+  const publicationTag = getStorefrontPublicationResponseCacheTag(
+    '/',
+    bindingRow.hostname
+  );
+  const purgeTags = publicationTag
+    ? [...lookupTags, publicationTag]
+    : lookupTags;
   for (const tag of lookupTags) {
     revalidateTag(tag, { expire: 0 });
   }
-  await purgeVercelStorefrontPublicationCache(lookupTags, {
+  await purgeVercelStorefrontPublicationCache(purgeTags, {
     mode: 'delete',
   }).catch(() => undefined);
 
@@ -156,6 +164,9 @@ export async function handleSaasDomainVerification({
     for (const tag of lookupTags) {
       revalidateTag(tag, { expire: 0 });
     }
+    await purgeVercelStorefrontPublicationCache(purgeTags, {
+      mode: 'delete',
+    }).catch(() => undefined);
     return NextResponse.json(
       {
         success: false,

@@ -151,6 +151,10 @@ describe('handleSaasDomainVerification', () => {
       'shop.example.com',
       'ogabassey'
     );
+    expect(mocks.purgeVercelStorefrontPublicationCache).toHaveBeenCalledWith(
+      expect.arrayContaining(['ph:shop.example.com']),
+      { mode: 'delete' }
+    );
     expect(writer.commitDomainActive).toHaveBeenCalledWith(
       'dom-1',
       expect.any(String)

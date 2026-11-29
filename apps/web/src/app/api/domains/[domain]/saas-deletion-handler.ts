@@ -9,6 +9,7 @@ import {
 } from '@/lib/domain-lifecycle-writer';
 import { reconcileDeletingBinding } from '@/lib/domain-saas-orchestrator';
 import { triggerDomainEdgeConfigSync } from '@/lib/edge-config-sync';
+import { getStorefrontPublicationResponseCacheTag } from '@/lib/proxy/public-cache-policy';
 import { buildStorefrontMerchantLookupTags } from '@/lib/tenant-cache-tags';
 import { purgeVercelStorefrontPublicationCache } from '@/lib/vercel-storefront-publication-cache';
 
@@ -125,10 +126,17 @@ export async function handleSaasDomainDeletion({
 
   if (result.released) {
     const lookupTags = buildStorefrontMerchantLookupTags(normalizedDomain);
+    const publicationTag = getStorefrontPublicationResponseCacheTag(
+      '/',
+      normalizedDomain
+    );
+    const purgeTags = publicationTag
+      ? [...lookupTags, publicationTag]
+      : lookupTags;
     for (const tag of lookupTags) {
       revalidateTag(tag, { expire: 0 });
     }
-    await purgeVercelStorefrontPublicationCache(lookupTags, {
+    await purgeVercelStorefrontPublicationCache(purgeTags, {
       mode: 'delete',
     }).catch(() => undefined);
   }

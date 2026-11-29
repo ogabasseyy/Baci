@@ -8,6 +8,7 @@ import {
   reconcileProvisioningBinding,
 } from '@/lib/domain-saas-orchestrator';
 import { triggerDomainEdgeConfigSync } from '@/lib/edge-config-sync';
+import { getStorefrontPublicationResponseCacheTag } from '@/lib/proxy/public-cache-policy';
 import { buildStorefrontMerchantLookupTags } from '@/lib/tenant-cache-tags';
 import { purgeVercelStorefrontPublicationCache } from '@/lib/vercel-storefront-publication-cache';
 
@@ -80,10 +81,17 @@ export async function GET(request: Request): Promise<NextResponse> {
           binding.current_operation_id
         );
         const lookupTags = buildStorefrontMerchantLookupTags(binding.hostname);
+        const publicationTag = getStorefrontPublicationResponseCacheTag(
+          '/',
+          binding.hostname
+        );
+        const purgeTags = publicationTag
+          ? [...lookupTags, publicationTag]
+          : lookupTags;
         for (const tag of lookupTags) {
           revalidateTag(tag, { expire: 0 });
         }
-        await purgeVercelStorefrontPublicationCache(lookupTags, {
+        await purgeVercelStorefrontPublicationCache(purgeTags, {
           mode: 'delete',
         }).catch(() => undefined);
         reconciled += 1;
@@ -100,10 +108,17 @@ export async function GET(request: Request): Promise<NextResponse> {
           const lookupTags = buildStorefrontMerchantLookupTags(
             binding.hostname
           );
+          const publicationTag = getStorefrontPublicationResponseCacheTag(
+            '/',
+            binding.hostname
+          );
+          const purgeTags = publicationTag
+            ? [...lookupTags, publicationTag]
+            : lookupTags;
           for (const tag of lookupTags) {
             revalidateTag(tag, { expire: 0 });
           }
-          await purgeVercelStorefrontPublicationCache(lookupTags, {
+          await purgeVercelStorefrontPublicationCache(purgeTags, {
             mode: 'delete',
           }).catch(() => undefined);
           released += 1;

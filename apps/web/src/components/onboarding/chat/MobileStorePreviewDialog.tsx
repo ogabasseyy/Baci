@@ -2,6 +2,7 @@
 
 import type { OnboardingBrandColors } from '@baci/shared/onboarding-chat';
 import { Globe } from 'lucide-react';
+import type { RefObject } from 'react';
 import { OnboardingPuckPreview } from '@/components/onboarding-puck-preview';
 import {
   Dialog,
@@ -19,6 +20,7 @@ interface MobileStorePreviewDialogProps {
   slug: string;
   logoDataUri?: string;
   brandColors: OnboardingBrandColors;
+  returnFocusRef?: RefObject<HTMLButtonElement | null>;
 }
 
 export function MobileStorePreviewDialog({
@@ -29,12 +31,21 @@ export function MobileStorePreviewDialog({
   slug,
   logoDataUri,
   brandColors,
+  returnFocusRef,
 }: MobileStorePreviewDialogProps) {
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'usebaci.com';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85dvh] max-w-lg flex-col gap-3 p-4">
+      <DialogContent
+        className="flex max-h-[85dvh] max-w-lg flex-col gap-3 p-4"
+        onCloseAutoFocus={(event) => {
+          if (returnFocusRef?.current) {
+            event.preventDefault();
+            returnFocusRef.current.focus();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Live storefront preview</DialogTitle>
           <DialogDescription className="flex items-center gap-1.5 font-mono text-xs">

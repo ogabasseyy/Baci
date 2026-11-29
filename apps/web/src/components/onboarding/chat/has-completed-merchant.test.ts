@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { createClient } from '@/lib/supabase/client';
-import { hasCompletedMerchant } from './has-completed-merchant';
-
-type SupabaseClient = ReturnType<typeof createClient>;
+import {
+  hasCompletedMerchant,
+  type MerchantLookupClient,
+} from './has-completed-merchant';
 
 describe('hasCompletedMerchant', () => {
   it('returns true when a merchant with business_name exists', async () => {
-    const supabase = {
+    const supabase: MerchantLookupClient = {
       from: vi.fn(() => ({
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
@@ -16,13 +16,13 @@ describe('hasCompletedMerchant', () => {
           })),
         })),
       })),
-    } as unknown as SupabaseClient;
+    };
 
     await expect(hasCompletedMerchant(supabase, 'user-1')).resolves.toBe(true);
   });
 
   it('returns false when lookup rejects transiently', async () => {
-    const supabase = {
+    const supabase: MerchantLookupClient = {
       from: vi.fn(() => ({
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
@@ -30,7 +30,7 @@ describe('hasCompletedMerchant', () => {
           })),
         })),
       })),
-    } as unknown as SupabaseClient;
+    };
 
     await expect(hasCompletedMerchant(supabase, 'user-1')).resolves.toBe(false);
   });

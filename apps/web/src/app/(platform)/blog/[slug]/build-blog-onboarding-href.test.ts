@@ -38,5 +38,17 @@ describe('buildBlogOnboardingHref', () => {
         keywords: ['shopify alternatives'],
       })
     ).toBe('/onboarding?source=blog&article=baci-vs-shopify-nigeria');
+
+    expect(
+      buildBlogOnboardingHref({
+        slug: 'how-to-start-an-online-store-from-home',
+        title: 'How to Start an Online Store from Home',
+        category: 'Guides',
+        tags: ['beginners'],
+        keywords: ['start from home'],
+      })
+    ).toBe(
+      '/onboarding?source=blog&article=how-to-start-an-online-store-from-home'
+    );
   });
 });

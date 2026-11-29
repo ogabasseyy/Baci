@@ -44,23 +44,24 @@ function readStoredEntry(): OnboardingEntryContext | null {
   try {
     const raw = window.sessionStorage.getItem(ENTRY_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<OnboardingEntryContext>;
-    const matchedType =
-      typeof parsed.category === 'string'
-        ? WEB_BUSINESS_TYPES.find(
-            (item) =>
-              item.id !== 'other' &&
-              item.id.toLowerCase() === parsed.category?.toLowerCase()
-          )
-        : undefined;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const record = parsed as Record<string, unknown>;
+    const rawCategory =
+      typeof record.category === 'string' ? record.category.toLowerCase() : '';
+    const matchedType = rawCategory
+      ? WEB_BUSINESS_TYPES.find(
+          (item) => item.id !== 'other' && item.id.toLowerCase() === rawCategory
+        )
+      : undefined;
     return {
       category: matchedType?.id ?? null,
       categoryLabel: matchedType?.label ?? null,
       source: sanitizeQueryToken(
-        typeof parsed.source === 'string' ? parsed.source : null
+        typeof record.source === 'string' ? record.source : null
       ),
       article: sanitizeQueryToken(
-        typeof parsed.article === 'string' ? parsed.article : null
+        typeof record.article === 'string' ? record.article : null
       ),
     };
   } catch {

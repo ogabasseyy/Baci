@@ -36,7 +36,8 @@ const CATEGORY_HINTS: ReadonlyArray<{
   },
   {
     businessTypeId: 'home-goods',
-    pattern: /\b(home|furniture|decor|kitchenware|interior)\b/i,
+    pattern:
+      /\b(home\s+goods|home\s+decor|furniture|decor|kitchenware|interior)\b/i,
   },
   {
     businessTypeId: 'pharmaceuticals',

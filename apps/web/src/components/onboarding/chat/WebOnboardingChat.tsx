@@ -23,6 +23,7 @@ export default function WebOnboardingChat() {
   const chat = useWebOnboardingChat();
   const [showPassword, setShowPassword] = useState(false);
   const [isMobilePreviewOpen, setIsMobilePreviewOpen] = useState(false);
+  const previewButtonRef = useRef<HTMLButtonElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const quickReplies = getWebQuickRepliesForStep({
@@ -86,6 +87,7 @@ export default function WebOnboardingChat() {
             </div>
             {chat.data.businessName ? (
               <Button
+                ref={previewButtonRef}
                 type="button"
                 variant="outline"
                 size="sm"
@@ -276,6 +278,7 @@ export default function WebOnboardingChat() {
         slug={chat.data.slug}
         logoDataUri={chat.logoDraftUri || undefined}
         brandColors={chat.data.brandColors}
+        returnFocusRef={previewButtonRef}
       />
     </div>
   );

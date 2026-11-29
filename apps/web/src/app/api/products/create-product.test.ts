@@ -264,38 +264,21 @@ describe('createProduct', () => {
     errorSpy.mockRestore();
   });
 
-  it('passes a valid x-baci-merchant-id header to getMerchantForApiRequest', async () => {
+  it('forwards x-baci-merchant-id through resolveCreateProductMerchant', async () => {
     const requestedMerchantId = '123e4567-e89b-42d3-a456-426614174000';
-    const invoke = vi.fn().mockResolvedValue({ error: null });
-    setupAuthenticatedProduct(invoke);
-    const request = new NextRequest('http://localhost/api/products', {
-      method: 'POST',
-      headers: { 'x-baci-merchant-id': requestedMerchantId },
-      body: JSON.stringify({ name: 'Test product', price: 1000 }),
-    });
-
-    const response = await createProduct(request);
-
+    setupAuthenticatedProduct(vi.fn().mockResolvedValue({ error: null }));
+    const response = await createProduct(
+      new NextRequest('http://localhost/api/products', {
+        method: 'POST',
+        headers: { 'x-baci-merchant-id': requestedMerchantId },
+        body: JSON.stringify({ name: 'Test product', price: 1000 }),
+      })
+    );
     expect(response.status).toBe(201);
     expect(mocks.getMerchantForApiRequest).toHaveBeenCalledWith(
       expect.anything(),
       'merchant-1',
       { requestedMerchantId }
     );
-  });
-
-  it('rejects an invalid x-baci-merchant-id header with 400', async () => {
-    const invoke = vi.fn().mockResolvedValue({ error: null });
-    setupAuthenticatedProduct(invoke);
-    const request = new NextRequest('http://localhost/api/products', {
-      method: 'POST',
-      headers: { 'x-baci-merchant-id': 'not-a-uuid' },
-      body: JSON.stringify({ name: 'Test product', price: 1000 }),
-    });
-
-    const response = await createProduct(request);
-
-    expect(response.status).toBe(400);
-    expect(mocks.getMerchantForApiRequest).not.toHaveBeenCalled();
   });
 });

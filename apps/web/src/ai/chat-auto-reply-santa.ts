@@ -31,6 +31,8 @@ export async function answerSantaWish(input: {
   conversationId: number;
   question: string;
   history: readonly ChatAutoReplyTurn[];
+  /** False or missing when the earlier chat could not be read in full. */
+  historyComplete?: boolean;
   deadlineMs?: number;
 }): Promise<SantaWishReply> {
   const clean = (text: string) =>
@@ -66,17 +68,18 @@ export async function answerSantaWish(input: {
     priceNegotiationEnabled: input.tenant.priceNegotiationEnabled,
     currency: input.tenant.currencyCode,
     timeoutMs: Math.max(1_000, deadline - Date.now()),
+  });
+  // Santa's words are judged here; unchecked words never reach the shopper.
+  const decided = decideSantaWishReply({
+    verified,
     shopperMessages: [
       ...input.history
         .filter((turn) => turn.role === 'user')
         .map((turn) => turn.content),
       input.question,
     ],
-  });
-  // Santa's words are judged here; unchecked words never reach the shopper.
-  const decided = decideSantaWishReply({
-    verified,
-    shopperMessage: input.question,
+    // Unknown unless the caller read the whole chat.
+    historyComplete: input.historyComplete === true,
     currency: input.tenant.currencyCode,
   });
   return {

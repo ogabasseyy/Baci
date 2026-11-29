@@ -79,12 +79,7 @@ const isWishIntent = (intent: string | undefined) => intent === 'wish';
 /** A failed wish falls back to the normal answer, which never offers a deal. */
 async function answerSantaWishSafely(
   tenant: AgenticChatTenant,
-  input: {
-    conversationId: number;
-    question: string;
-    history: readonly ChatAutoReplyTurn[];
-    deadlineMs?: number;
-  }
+  input: Omit<Parameters<typeof answerSantaWish>[0], 'tenant'>
 ) {
   try {
     return await answerSantaWish({ tenant, ...input });
@@ -118,6 +113,8 @@ export async function generateChatAutoReply(input: {
   conversationId: number;
   question: string;
   history: readonly ChatAutoReplyTurn[];
+  /** False when the earlier chat could not be read in full (Santa only). */
+  historyComplete?: boolean;
 }): Promise<ChatAutoReplyResult> {
   // Check per-conversation before per-merchant so one chat cannot drain store quota.
   const perConversation = checkRateLimit(

@@ -1,8 +1,5 @@
 import type { SantaVerifiedAnswer } from '@/ai/chat-santa-offers';
-import {
-  SANTA_GRANTED_FALLBACK_TEXT,
-  SANTA_NO_DEAL_REPLY,
-} from '@/ai/chat-santa-offers';
+import { SANTA_GRANTED_FALLBACK_TEXT } from '@/ai/chat-santa-offers';
 import {
   containsSantaMoneyTalk,
   mentionsSantaDealTerms,
@@ -11,11 +8,6 @@ import {
   santaPromisesAPerson,
 } from '@/ai/santa-money-rule';
 import {
-  fillSantaPricePlaceholders,
-  unknownSantaPricePlaceholders,
-} from '@/ai/santa-price-placeholders';
-import {
-  messageNamesProduct,
   shopperAmounts,
   withoutForeignAmounts,
 } from '@/ai/santa-shopper-offer';
@@ -49,18 +41,7 @@ export type SantaWishReply = {
 };
 
 /** Why Santa's own words cannot be sent, or null when they are fine. */
-function wordsProblem(
-  draft: string,
-  offers: readonly ChatSantaOffer[],
-  shopperOffered: boolean
-) {
-  // Accepting a money offer is only safe with a checked cart line behind it.
-  if (offers.length === 0 && shopperOffered && santaAcceptsADeal(draft)) {
-    return "Santa's reply accepted a deal the store did not check";
-  }
-  if (unknownSantaPricePlaceholders(draft, offers).length > 0) {
-    return "Santa's reply used a price the store did not check";
-  }
+function wordsProblem(draft: string): string | null {
   if (containsSantaMoneyTalk(draft)) {
     return "Santa's reply mentioned money the store did not check";
   }
@@ -77,78 +58,77 @@ function wordsProblem(
 }
 
 /**
- * The reply the shopper gets. Santa's words go out only when they pass the
- * store's rules, with each `{{PRICE:<name>}}` filled from that product's
- * checked offer. Otherwise, and whenever the shopper asked for the team, the
- * wish goes to a person and Santa says an elf will pick it up: unchecked words
- * are never sent, and the team is told nothing has been agreed.
+ * The reply the shopper gets. The rule (owner's choice): once the shopper has
+ * mentioned money anywhere in the chat the code can see, Santa's own words go
+ * out only beside a store-checked cart line; otherwise a person (an "elf")
+ * takes the wish. Wishes with no money keep Santa's words, which still must
+ * name no money, deal, outside company or person. When the earlier chat is
+ * unknown (unread or cut short), any deal or acceptance word goes to a person
+ * too, since an offer could sit in the unread part. Unchecked words are never
+ * sent; the team is told nothing has been agreed.
  */
 export function decideSantaWishReply(input: {
   verified: SantaVerifiedAnswer;
-  shopperMessage: string;
+  /** Every shopper message the code can see, the current one last. */
+  shopperMessages: readonly string[];
+  historyComplete: boolean;
   currency: string;
 }): SantaWishReply {
   const { verified } = input;
-  if (verified.dropped) return { reply: SANTA_NO_DEAL_REPLY, offers: [] };
-  if (verified.teamRequest) {
+  const offers = verified.dropped ? [] : verified.offers;
+  // Only money in the store's own currency counts as the shopper's offer;
+  // any money at all still means a person should look.
+  const moneyInChat = input.shopperMessages.some(containsSantaMoneyTalk);
+  const handover = (reason: string): SantaWishReply => {
+    const [offer] = offers;
+    const productName = offer?.name ?? verified.productHint;
+    const [shopperOffer] = [...input.shopperMessages]
+      .reverse()
+      .flatMap((message) =>
+        shopperAmounts(
+          withoutForeignAmounts(message, input.currency),
+          productName ?? ''
+        )
+      );
     return {
       reply: SANTA_ELF_HANDOVER_REPLY,
       offers: [],
       handover: {
-        reason: 'the shopper asked Santa to check a lower price with the team',
-        currency: verified.teamRequest.currency,
-        productName: verified.teamRequest.productName,
-        shopperOffer: verified.teamRequest.offeredPrice,
-        catalogPrice: verified.teamRequest.catalogPrice,
+        reason,
+        currency: offer?.currency ?? input.currency,
+        ...(productName ? { productName } : {}),
+        ...(shopperOffer ? { shopperOffer } : {}),
+        ...(offer
+          ? {
+              checkedPrice: offer.grantedPrice,
+              catalogPrice: offer.catalogPrice,
+            }
+          : {}),
       },
     };
-  }
-  const draft =
-    verified.reply ||
-    (verified.offers.length > 0 ? SANTA_GRANTED_FALLBACK_TEXT : '');
-  // Only amounts in the store's own currency are the shopper's offer.
-  const shopperText = withoutForeignAmounts(
-    input.shopperMessage,
-    input.currency
-  );
-  const problem = draft
-    ? wordsProblem(
-        draft,
-        verified.offers,
-        shopperAmounts(shopperText).length > 0
-      )
-    : null;
-  if (!problem) {
-    return {
-      reply: fillSantaPricePlaceholders(draft, verified.offers),
-      offers: verified.offers,
-    };
-  }
-  // The product the shopper priced, only when that is clear.
-  const named = verified.offers.filter((candidate) =>
-    messageNamesProduct(input.shopperMessage, candidate.name)
-  );
-  const offer =
-    named.length === 1
-      ? named[0]
-      : verified.offers.length === 1
-        ? verified.offers[0]
-        : undefined;
-  const [shopperOffer] = shopperAmounts(shopperText, offer?.name ?? '');
-  return {
-    reply: SANTA_ELF_HANDOVER_REPLY,
-    offers: [],
-    handover: {
-      reason: problem,
-      currency: offer?.currency ?? input.currency,
-      ...(offer
-        ? {
-            productName: offer.name,
-            checkedPrice: offer.grantedPrice,
-            catalogPrice: offer.catalogPrice,
-          }
-        : {}),
-      ...(shopperOffer ? { shopperOffer } : {}),
-    },
   };
+
+  if (offers.length > 0) {
+    const draft = verified.reply || SANTA_GRANTED_FALLBACK_TEXT;
+    const problem = wordsProblem(draft);
+    return problem ? handover(problem) : { reply: draft, offers };
+  }
+  if (verified.dropped) {
+    return handover('Santa tried to agree a price the store would not honour');
+  }
+  if (verified.askedTeam) {
+    return handover('Santa asked for a person to look at the wish');
+  }
+  if (moneyInChat) {
+    return handover(
+      'the shopper mentioned money and Santa has no store-checked price for it'
+    );
+  }
+  const draft = verified.reply || SANTA_NEUTRAL_REPLY;
+  const problem =
+    wordsProblem(draft) ??
+    (!input.historyComplete && santaAcceptsADeal(draft)
+      ? "Santa's reply accepted something and the earlier chat could not be read in full"
+      : null);
+  return problem ? handover(problem) : { reply: draft, offers: [] };
 }

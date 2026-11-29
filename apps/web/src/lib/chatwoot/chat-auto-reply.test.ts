@@ -17,6 +17,10 @@ vi.mock('@/ai/chat-auto-reply', () => ({
 }));
 vi.mock('./chat-auto-reply-history', () => ({
   loadChatAutoReplyHistory: mocks.history,
+  loadChatAutoReplyHistoryWithStatus: async (...args: unknown[]) => ({
+    turns: await mocks.history(...args),
+    complete: true,
+  }),
   isLatestChatMessage: mocks.latest,
 }));
 vi.mock('./chat-auto-reply-client', () => ({

@@ -1,11 +1,8 @@
 /**
  * The simple code rule every Santa reply must pass: Santa never types money.
- * Prices reach the shopper only through `{{PRICE:<product>}}` placeholders the
- * store fills with checked prices. It looks for money-like content only, so
- * model names and sizes ("iPhone 15 128GB", "256 GB", "5000 mAh") pass.
+ * A checked price reaches the shopper only in the store's own price line. It
+ * looks for money-like content only, so model names and sizes ("iPhone 15 128GB", "256 GB", "5000 mAh") pass.
  */
-const PLACEHOLDER = /\{\{\s*PRICE\s*:[^}]*\}\}/gi;
-
 const CURRENCY =
   /[₦$£€¥₹]|\b(?:naira|kobo|NGN|USD|GBP|EUR|CAD|AUD|JPY|INR|BRL|ZAR|AED|KES|GHS|EGP|XAF|XOF|RWF|TZS|UGX|dollars?|pounds? sterling|euros?|cedis?|shillings?|rand|dirhams?|rupees?|yen)\b/i;
 /** Any three capital letters right by a number reads as a currency code. */
@@ -28,23 +25,18 @@ const LARGE_NUMBER =
   /\b(?:\d{1,3}(?:,\d{3})+|\d{4,})(?:\.\d+)?\b(?!\s?(?:GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|px)\b)/gi;
 const YEAR = /^(?:19|20)\d{2}$/;
 
-/** A scale or shorthand stuck to a placeholder ("{{PRICE:x}}k") changes it. */
-const PLACEHOLDER_SUFFIX = /\}\}\s?(?:k|m|bn|%)(?![a-z])/i;
-
 export function containsSantaMoneyTalk(text: string): boolean {
-  if (PLACEHOLDER_SUFFIX.test(text)) return true;
-  const words = text.replace(PLACEHOLDER, ' ');
   if (
-    CURRENCY.test(words) ||
-    SCALE_WORD.test(words) ||
-    SHORTHAND.test(words) ||
-    PERCENT.test(words) ||
-    CODE_BY_NUMBER.test(words) ||
-    PRICE_CONTEXT_NUMBER.test(words)
+    CURRENCY.test(text) ||
+    SCALE_WORD.test(text) ||
+    SHORTHAND.test(text) ||
+    PERCENT.test(text) ||
+    CODE_BY_NUMBER.test(text) ||
+    PRICE_CONTEXT_NUMBER.test(text)
   ) {
     return true;
   }
-  return Array.from(words.matchAll(LARGE_NUMBER)).some(
+  return Array.from(text.matchAll(LARGE_NUMBER)).some(
     (match) => !YEAR.test(match[0])
   );
 }
@@ -54,10 +46,10 @@ export function containsSantaMoneyTalk(text: string): boolean {
  * money, but the store has checked no such deal, so a person should look.
  */
 const DEAL_TERMS =
-  /\b(?:instal(?:l)?ments?|payment plans?|down ?payments?|deposits?|part[- ]?payments?|pay small small|pay (?:later|monthly|in (?:parts|bits))|layaway|discount(?:s|ed)?|cheaper|price (?:drop|cut))\b/i;
+  /\b(?:instal(?:l)?ments?|payment plans?|down ?payments?|deposits?|part[- ]?payments?|pay small small|pay (?:later|monthly|in (?:parts|bits))|layaway|(?:split|spread)(?: up)?(?: the)? (?:payment|cost|price|bill)s?|pay (?:over|weekly|bit by bit|in installments)|discount(?:s|ed)?|cheaper|price (?:drop|cut))\b/i;
 
 export function mentionsSantaDealTerms(text: string): boolean {
-  return DEAL_TERMS.test(text.replace(PLACEHOLDER, ' '));
+  return DEAL_TERMS.test(text);
 }
 
 /** Outside companies and the chat software: Santa must never name them. */
@@ -78,15 +70,10 @@ export function santaPromisesAPerson(text: string): boolean {
   return PERSON_PROMISE.test(text);
 }
 
-/** True when Santa's words name an outside company or promise a person. */
-export function santaWordsNeedAPerson(text: string): boolean {
-  return santaNamesOutsideCompany(text) || santaPromisesAPerson(text);
-}
-
 /** Words accepting a deal ("deal", "it's yours", "your wish is granted"). */
 const ACCEPTANCE =
   /\b(?:deal|it'?s yours|yours for|you can have it|granted|accepted|approved|agreed)\b/i;
 
 export function santaAcceptsADeal(text: string): boolean {
-  return ACCEPTANCE.test(text.replace(PLACEHOLDER, ' '));
+  return ACCEPTANCE.test(text);
 }

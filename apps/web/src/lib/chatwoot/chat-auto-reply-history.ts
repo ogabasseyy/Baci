@@ -8,6 +8,46 @@ import { listMerchantInboxMessages } from './merchant-inbox-client';
 const MAX_TURNS = 8;
 
 /**
+ * The recent exchange, oldest first, without the message being answered, and
+ * whether it is the whole chat. `complete` is false when the chat could not be
+ * read, an older page exists, or more turns were cut than are kept: Santa then
+ * treats the earlier chat as unknown.
+ */
+export async function loadChatAutoReplyHistoryWithStatus(
+  binding: ChatAutoReplyBinding,
+  conversationId: number,
+  currentMessageId: number
+): Promise<{ turns: ChatAutoReplyTurn[]; complete: boolean }> {
+  const result = await listMerchantInboxMessages(binding, { conversationId });
+  if (!result.ok) return { turns: [], complete: false };
+  const conversational = result.messages.filter(
+    (message) =>
+      message.id !== currentMessageId &&
+      message.text.trim() &&
+      // A person's reply is not the assistant's: showing it as an
+      // assistant turn would let the model imitate staff wording.
+      (message.sender === 'customer' || message.sender === 'assistant')
+  );
+  const turns = conversational.slice(-MAX_TURNS).map((message) => ({
+    role:
+      message.sender === 'customer'
+        ? ('user' as const)
+        : ('assistant' as const),
+    ...(message.sender === 'assistant' && message.kind === 'product_card'
+      ? { productCard: true as const }
+      : {}),
+    ...(message.checkoutNameRequested
+      ? { checkoutNameRequested: true as const }
+      : {}),
+    content: message.text.slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH),
+  }));
+  return {
+    turns,
+    complete: !result.hasOlder && conversational.length <= MAX_TURNS,
+  };
+}
+
+/**
  * The recent exchange, oldest first, without the message being answered.
  * Best effort: when it cannot be read the assistant answers from the single
  * message, and low confidence hands over to a person.
@@ -17,28 +57,13 @@ export async function loadChatAutoReplyHistory(
   conversationId: number,
   currentMessageId: number
 ): Promise<ChatAutoReplyTurn[]> {
-  const result = await listMerchantInboxMessages(binding, { conversationId });
-  if (!result.ok) return [];
-  return result.messages
-    .filter(
-      (message) =>
-        message.id !== currentMessageId &&
-        message.text.trim() &&
-        // A person's reply is not the assistant's: showing it as an
-        // assistant turn would let the model imitate staff wording.
-        (message.sender === 'customer' || message.sender === 'assistant')
+  return (
+    await loadChatAutoReplyHistoryWithStatus(
+      binding,
+      conversationId,
+      currentMessageId
     )
-    .slice(-MAX_TURNS)
-    .map((message) => ({
-      role: message.sender === 'customer' ? 'user' : 'assistant',
-      ...(message.sender === 'assistant' && message.kind === 'product_card'
-        ? { productCard: true as const }
-        : {}),
-      ...(message.checkoutNameRequested
-        ? { checkoutNameRequested: true as const }
-        : {}),
-      content: message.text.slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH),
-    }));
+  ).turns;
 }
 
 /**

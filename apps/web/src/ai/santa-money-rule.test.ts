@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   containsSantaMoneyTalk,
-  santaWordsNeedAPerson,
+  santaNamesOutsideCompany,
+  santaPromisesAPerson,
 } from './santa-money-rule';
 
 describe('containsSantaMoneyTalk', () => {
@@ -24,8 +25,6 @@ describe('containsSantaMoneyTalk', () => {
     'Deal, yours for 50 CAD',
     'Only 20 AED',
     'It costs 75 for you',
-    'Only {{PRICE:Nokia 105}}k',
-    'Just {{PRICE:Nokia 105}} thousand!',
     'The price is 50',
     'Your price: 50',
     'The cost will be just 75!',
@@ -41,27 +40,30 @@ describe('containsSantaMoneyTalk', () => {
     'Santa sends love to your 2 kids',
     'The iPhone 13 is lovely for your 3 children',
     'A 5000 mAh battery for long calls',
-    'Your wish for {{PRICE:Demo Phone X}} is granted!',
     'Ho ho ho! Tell me more about your wish.',
   ])('leaves non-money text alone: %s', (text) => {
     expect(containsSantaMoneyTalk(text)).toBe(false);
   });
 });
 
-describe('santaWordsNeedAPerson', () => {
+describe('outside names and person promises', () => {
   it.each([
     'You can pay with Paystack!',
     'Ask on Chatwoot',
     "I'll ask the team and someone will reply here.",
     'Let me check with my elves and get back to you.',
   ])('flags %s', (text) => {
-    expect(santaWordsNeedAPerson(text)).toBe(true);
+    expect(santaNamesOutsideCompany(text) || santaPromisesAPerson(text)).toBe(
+      true
+    );
   });
 
   it.each([
     'Ho ho ho! Merry Christmas to you and your family.',
     'Tell me more about your wish!',
   ])('leaves %s alone', (text) => {
-    expect(santaWordsNeedAPerson(text)).toBe(false);
+    expect(santaNamesOutsideCompany(text) || santaPromisesAPerson(text)).toBe(
+      false
+    );
   });
 });

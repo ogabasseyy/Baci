@@ -67,16 +67,32 @@ describe('answerSantaWish', () => {
     );
   });
 
-  it('returns the store refusal when verification drops the grant', async () => {
+  it('passes a dropped grant to an elf', async () => {
     mocks.verify.mockResolvedValue({
       reply: 'NO DEAL',
       offers: [],
       dropped: true,
     });
-    expect(await answerSantaWish(input)).toEqual({
-      reply: 'NO DEAL',
+    expect(await answerSantaWish(input)).toMatchObject({
+      reply: SANTA_ELF_HANDOVER_REPLY,
       offers: [],
+      handover: { reason: expect.stringMatching(/would not honour/) },
     });
+  });
+
+  it('judges money across the shopper turns it was given', async () => {
+    mocks.verify.mockResolvedValue({
+      reply: 'Merry Christmas!',
+      offers: [],
+      dropped: false,
+    });
+    const result = await answerSantaWish({
+      ...input,
+      question: 'yes',
+      history: [{ role: 'user' as const, content: 'I can pay 50k' }],
+      historyComplete: true,
+    });
+    expect(result.reply).toBe(SANTA_ELF_HANDOVER_REPLY);
   });
 
   it('gives Santa the chat rules for sharing wishes, the naughty list and money', async () => {
@@ -86,28 +102,23 @@ describe('answerSantaWish', () => {
     expect(system).toContain('never write an ACTION line');
     expect(system).toContain('naughty list');
     expect(system).toContain('Never type money');
-    expect(system).toContain('{{PRICE:[exact catalog name]}}');
     expect(system).toContain('Never tell the customer the lowest price');
-    expect(system).toContain('ACTION:ASK_TEAM|PRODUCT:');
+    expect(system).toContain('the store passes the wish to an elf by itself');
     expect(system).toContain('Do not talk about payment plans');
   });
 
-  it('passes a checked team request to an elf', async () => {
+  it('passes an ASK_TEAM line to an elf', async () => {
     mocks.verify.mockResolvedValue({
       reply: 'Asking the elves',
       offers: [],
       dropped: false,
-      teamRequest: {
-        productName: 'Demo Phone X',
-        offeredPrice: 70000,
-        catalogPrice: 100000,
-        currency: 'NGN',
-      },
+      askedTeam: true,
+      productHint: 'Demo Phone X',
     });
     expect(await answerSantaWish(input)).toMatchObject({
       reply: SANTA_ELF_HANDOVER_REPLY,
       offers: [],
-      handover: { productName: 'Demo Phone X', shopperOffer: 70000 },
+      handover: { productName: 'Demo Phone X' },
     });
   });
 

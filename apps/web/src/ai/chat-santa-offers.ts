@@ -5,16 +5,12 @@ import {
 } from '@baci/shared/lib';
 import {
   parseSantaTeamRequests,
-  type SantaTeamRequest,
-  shopperAskedForTeam,
   stripSantaTeamRequests,
-  teamRequestFromTerms,
 } from '@/ai/chat-santa-team-request';
 import {
   fetchSantaProductEntry,
   getCachedSantaProductList,
 } from '@/ai/santa-data';
-import { shopperOfferedAmount } from '@/ai/santa-shopper-offer';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { isChatProductInStock } from '@/lib/chatwoot/is-chat-product-in-stock';
 import {
@@ -37,15 +33,17 @@ export const SANTA_GRANTED_FALLBACK_TEXT =
 
 export type SantaVerifiedAnswer = {
   /**
-   * Santa's words with no directives in them, still unchecked (prices are
-   * `{{PRICE:<name>}}` placeholders), or the fixed refusal when dropped.
+   * Santa's words with no directives in them, still unchecked, or the fixed
+   * refusal when dropped.
    */
   reply: string;
   offers: ChatSantaOffer[];
   /** True when the model tried to grant a price the store would not honour. */
   dropped: boolean;
-  /** A wish Santa asked the store's team to decide, checked by the store. */
-  teamRequest?: SantaTeamRequest;
+  /** True when Santa wrote an ASK_TEAM line: it wants a person. */
+  askedTeam?: boolean;
+  /** A listed product a directive named, for the team's note (no price). */
+  productHint?: string;
 };
 
 /**
@@ -133,50 +131,30 @@ async function verifySantaOffer(input: {
 
 const UNPARSED_ACTION_RE = /\bACTION\s*:\s*(?:ADD_TO_CART|ASK_TEAM)\b/i;
 
-/**
- * A team request checked against the product's live price and limit (never
- * the cached list), or none when it names nothing real, Santa could approve
- * it itself, or the check fails or outlives the shared deadline.
- */
-async function checkTeamRequest(
-  input: {
-    merchantId: string;
-    priceNegotiationEnabled: boolean;
-    currency: string;
-    timeoutMs?: number;
-  },
-  request: { productName: string; price: number; currency?: string }
-): Promise<SantaTeamRequest | null> {
-  // An offer in another currency is not a number in this store's money.
-  if (request.currency && request.currency !== input.currency) return null;
+/** The first name a directive used that Santa's catalog lists, if any. */
+async function listedProductHint(
+  input: { merchantId: string; priceNegotiationEnabled: boolean },
+  names: readonly string[]
+): Promise<string | undefined> {
+  if (names.length === 0) return undefined;
   try {
-    const lookup = loadSantaProductTerms({
-      merchantId: input.merchantId,
-      priceNegotiationEnabled: input.priceNegotiationEnabled,
-      currency: input.currency,
-      productName: request.productName,
-    });
-    const terms = input.timeoutMs
-      ? await withTimeout(
-          lookup,
-          input.timeoutMs,
-          'Santa team request check timed out'
-        )
-      : await lookup;
-    return terms
-      ? teamRequestFromTerms(terms, request.price, input.currency)
-      : null;
+    const listed = await getCachedSantaProductList(
+      input.merchantId,
+      input.priceNegotiationEnabled
+    );
+    const known = new Set(listed.map((product) => product.name));
+    return names.find((name) => known.has(name));
   } catch {
-    return null;
+    return undefined;
   }
 }
 
 /**
  * Checks Santa's directives. Every ACTION line is checked here against the
  * catalog and the product's maximum discount; if any line fails or any
- * malformed ACTION marker remains, none is honoured and the fixed refusal is
- * returned. One ASK_TEAM line may ask a person to decide a wish; it grants
- * nothing. Santa's words themselves are judged afterwards
+ * malformed ACTION marker remains, none is honoured and the answer is marked
+ * dropped. An ASK_TEAM line grants nothing: it only marks that Santa wants a
+ * person. Santa's words themselves are judged afterwards
  * (`decideSantaWishReply`), never shown unchecked.
  */
 export async function verifySantaAnswer(input: {
@@ -185,51 +163,38 @@ export async function verifySantaAnswer(input: {
   priceNegotiationEnabled: boolean;
   currency: string;
   timeoutMs?: number;
-  /**
-   * The shopper's own messages, oldest first, the current one last. A team
-   * request needs their ask or yes in the current one, and an offer they made.
-   */
-  shopperMessages?: readonly string[];
 }): Promise<SantaVerifiedAnswer> {
   const actions = parseSantaActions(input.text);
-  const teamRequests = parseSantaTeamRequests(input.text);
+  const teamNames = parseSantaTeamRequests(input.text);
   const visible = stripSantaTeamRequests(stripSantaActions(input.text));
-  const refused: SantaVerifiedAnswer = {
+  // Only looked up when the answer goes to a person, after any price check.
+  const hint = async () => {
+    const productHint = await listedProductHint(input, [
+      ...actions.map((action) => action.productName),
+      ...teamNames,
+    ]);
+    return productHint ? { productHint } : {};
+  };
+  const refuse = async (): Promise<SantaVerifiedAnswer> => ({
     reply: SANTA_NO_DEAL_REPLY,
     offers: [],
     dropped: true,
-  };
-  if (UNPARSED_ACTION_RE.test(visible)) return refused;
-  // Granting and asking a person in one breath contradict each other.
-  if (teamRequests.length > 1 || (teamRequests[0] && actions.length > 0)) {
-    return refused;
-  }
-  if (actions.length === 0) {
-    const [asked] = teamRequests;
-    const shopper = input.shopperMessages ?? [];
-    if (
-      asked &&
-      (!shopperAskedForTeam(shopper.at(-1)) ||
-        !shopperOfferedAmount(
-          shopper,
-          asked.price,
-          asked.productName,
-          input.currency
-        ))
-    ) {
-      return refused;
-    }
-    const teamRequest = asked ? await checkTeamRequest(input, asked) : null;
-    // Santa's words promise a person; with no checked request nobody would come.
-    if (asked && !teamRequest) return refused;
+    ...(await hint()),
+  });
+  if (UNPARSED_ACTION_RE.test(visible)) return refuse();
+  if (teamNames.length > 0) {
     return {
       reply: visible,
       offers: [],
       dropped: false,
-      ...(teamRequest ? { teamRequest } : {}),
+      askedTeam: true,
+      ...(await hint()),
     };
   }
-  if (actions.length > CHAT_SANTA_MAX_OFFERS) return refused;
+  if (actions.length === 0) {
+    return { reply: visible, offers: [], dropped: false };
+  }
+  if (actions.length > CHAT_SANTA_MAX_OFFERS) return refuse();
   try {
     const verifyAll = Promise.all(
       actions.map((action) =>
@@ -252,13 +217,13 @@ export async function verifySantaAnswer(input: {
     const offers = checked.filter(
       (offer): offer is ChatSantaOffer => offer !== null
     );
-    if (offers.length !== actions.length) return refused;
+    if (offers.length !== actions.length) return refuse();
     return {
       reply: visible || SANTA_GRANTED_FALLBACK_TEXT,
       offers,
       dropped: false,
     };
   } catch {
-    return refused;
+    return refuse();
   }
 }

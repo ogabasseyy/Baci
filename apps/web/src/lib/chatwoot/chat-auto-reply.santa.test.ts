@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  history: vi.fn(),
   generate: vi.fn(),
   post: vi.fn(),
   status: vi.fn(),
@@ -13,7 +14,7 @@ vi.mock('@/ai/chat-auto-reply', () => ({
   generateChatAutoReply: mocks.generate,
 }));
 vi.mock('./chat-auto-reply-history', () => ({
-  loadChatAutoReplyHistory: vi.fn().mockResolvedValue([]),
+  loadChatAutoReplyHistoryWithStatus: mocks.history,
   isLatestChatMessage: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('./chat-auto-reply-client', () => ({
@@ -62,6 +63,7 @@ const reply = { reply: 'Deal!', confidence: 0.9, needsHuman: false };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.history.mockResolvedValue({ turns: [], complete: true });
   mocks.post.mockResolvedValue(true);
   mocks.status.mockResolvedValue(true);
   mocks.alert.mockResolvedValue('notified');
@@ -171,5 +173,14 @@ describe('runChatAutoReply with Santa offers', () => {
       ]);
       expect(mocks.alert).not.toHaveBeenCalled();
     });
+  });
+
+  it('tells the assistant when the earlier chat could not be read in full', async () => {
+    mocks.history.mockResolvedValue({ turns: [], complete: false });
+    mocks.generate.mockResolvedValue({ ok: true, reply, santaOffers: [] });
+    await runChatAutoReply(binding, event);
+    expect(mocks.generate).toHaveBeenCalledWith(
+      expect.objectContaining({ historyComplete: false })
+    );
   });
 });

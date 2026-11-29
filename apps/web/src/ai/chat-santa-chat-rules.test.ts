@@ -6,7 +6,8 @@ describe('SANTA_CHAT_RULES', () => {
     expect(SANTA_CHAT_RULES).toContain('Sharing wishes');
     expect(SANTA_CHAT_RULES).toContain('naughty list');
     expect(SANTA_CHAT_RULES).toContain('Maximum Discount');
-    expect(SANTA_CHAT_RULES).toContain('ACTION:ASK_TEAM|PRODUCT:');
+    expect(SANTA_CHAT_RULES).not.toContain('ACTION:ASK_TEAM');
+    expect(SANTA_CHAT_RULES).not.toContain('{{PRICE');
   });
 
   it('never names a provider or the chat software to the model', () => {

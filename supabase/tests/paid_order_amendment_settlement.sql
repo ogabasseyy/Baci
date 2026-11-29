@@ -176,6 +176,18 @@ BEGIN
       'idempotencyKey','fixture-late-cancelled'))->>'outcome' IS DISTINCT FROM 'unapplied' THEN
     RAISE EXCEPTION 'late money was allocated to a cancelled order';
   END IF;
+  BEGIN
+    UPDATE private.paid_order_amendment_config
+    SET bank_account_id = gen_random_uuid(),bank_evidence_cutover = now()
+    WHERE merchant_id = m;
+    RAISE EXCEPTION 'Bank account rotated before a canceled unapplied transfer was returned';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'bank_return_claim_open' THEN RAISE; END IF;
+  END;
+  IF (SELECT bank_account_id FROM private.paid_order_amendment_config WHERE merchant_id = m)
+    IS DISTINCT FROM (f->>'bank')::uuid THEN
+    RAISE EXCEPTION 'Rejected canceled unapplied-transfer rotation changed the configured bank';
+  END IF;
   claim := (pg_temp.amendment_action(f,jsonb_build_object('action','claim_offline_disbursement',
     'sourceKind','unapplied','sourceId',late_evidence,'idempotencyKey','fixture-late-claim'))->>'claimId')::uuid;
   outgoing := pg_temp.amendment_bank(f,5000000,late_evidence);

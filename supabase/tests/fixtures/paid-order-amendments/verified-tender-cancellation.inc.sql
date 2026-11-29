@@ -165,6 +165,19 @@ BEGIN
       END;
     END IF;
     IF method IN ('cash','pos') THEN
+      IF NOT EXISTS (SELECT 1 FROM private.paid_order_verified_refund_evidence refund
+          JOIN public.transactions refund_transaction ON refund_transaction.id = refund.transaction_id
+          WHERE refund.order_id = o AND refund.payment_id = paid_leg
+            AND refund.purpose = 'cancellation' AND refund.method = $2
+            AND refund.amount_minor = 2000000 AND refund.transaction_id IS NOT NULL
+            AND refund_transaction.order_id = o AND refund_transaction.transaction_type = 'refund'
+            AND refund_transaction.status = 'completed')
+        OR NOT EXISTS (SELECT 1 FROM private.paid_order_bank_evidence
+          WHERE id = receipt AND transaction_id = paid_leg AND allocation = 'top_up')
+        OR EXISTS (SELECT 1 FROM private.paid_order_offline_disbursements
+          WHERE source_kind = 'cancellation_leg' AND source_id = receipt) THEN
+        RAISE EXCEPTION 'Verified cancellation refund path did not settle the source top-up';
+      END IF;
       rotation_account := gen_random_uuid();
       rotation_cutover := now() + interval '1 second';
       UPDATE private.paid_order_amendment_config

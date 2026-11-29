@@ -148,6 +148,23 @@ describe('usePaidOrderAmendment', () => {
     expect(result.current.canStart).toBe(false);
   });
 
+  it('preserves unreadable recovery when the order screen is reopened', async () => {
+    persisted = '{malformed';
+    const client = new QueryClient();
+    const first = renderAmendmentHook(true, client);
+    await waitFor(() =>
+      expect(first.result.current.pendingUnreadable).toBe(true)
+    );
+    first.unmount();
+
+    const reopened = renderAmendmentHook(true, client);
+    await waitFor(() =>
+      expect(reopened.result.current.pendingUnreadable).toBe(true)
+    );
+    expect(reopened.result.current.canStart).toBe(false);
+    await waitFor(() => expect(mocks.workspace).toHaveBeenCalledTimes(2));
+  });
+
   it('checks the server when the local recovery state cannot be read', async () => {
     mocks.get.mockRejectedValue(new Error('Storage unavailable'));
     const { result } = renderAmendmentHook(true);

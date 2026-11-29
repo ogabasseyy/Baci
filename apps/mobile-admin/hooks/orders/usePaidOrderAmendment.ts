@@ -1,5 +1,5 @@
 import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import {
   type AmendmentConfirmation,
@@ -11,6 +11,9 @@ import { amendmentConfirmationSchema } from '@/schemas/paid-order-amendment';
 import { AuthenticatedFetchPreflightError } from './authenticated-fetch';
 
 type ConfirmationOutcome = 'confirmed' | 'competing' | 'unknown';
+type PendingConfirmationState =
+  | { status: 'readable'; payload: AmendmentConfirmation | null }
+  | { status: 'unreadable' };
 
 const definitiveReplayConflicts = new Set([
   'already_amended',
@@ -43,7 +46,6 @@ export function usePaidOrderAmendment(
   const workspaceKey = ['paid-order-amendment', user?.id, merchantId, orderId];
   const pendingKey = [...workspaceKey, 'pending'];
   const storageKey = workspaceKey.join(':');
-  const [pendingUnreadable, setPendingUnreadable] = useState(false);
   const pending = useQuery({
     queryKey: pendingKey,
     queryFn: async () => {
@@ -51,26 +53,33 @@ export function usePaidOrderAmendment(
       try {
         saved = await asyncStorage.getItem(storageKey);
       } catch {
-        setPendingUnreadable(true);
-        return null;
+        return { status: 'unreadable' } satisfies PendingConfirmationState;
       }
       if (!saved) {
-        setPendingUnreadable(false);
-        return null;
+        return {
+          status: 'readable',
+          payload: null,
+        } satisfies PendingConfirmationState;
       }
       try {
         const parsed = amendmentConfirmationSchema.safeParse(JSON.parse(saved));
-        setPendingUnreadable(!parsed.success);
-        return parsed.success ? parsed.data : null;
+        return parsed.success
+          ? {
+              status: 'readable',
+              payload: parsed.data,
+            }
+          : ({ status: 'unreadable' } satisfies PendingConfirmationState);
       } catch {
-        setPendingUnreadable(true);
-        return null;
+        return { status: 'unreadable' } satisfies PendingConfirmationState;
       }
     },
     enabled: Boolean(user?.id),
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
+  const pendingPayload =
+    pending.data?.status === 'readable' ? pending.data.payload : null;
+  const pendingUnreadable = pending.data?.status === 'unreadable';
   const workspace = useQuery({
     queryKey: workspaceKey,
     queryFn: ({ signal }) => paidOrderAmendment.workspace(orderId, signal),
@@ -80,7 +89,7 @@ export function usePaidOrderAmendment(
       Boolean(
         user?.id &&
           (!deferWorkspace ||
-            pending.data ||
+            pendingPayload ||
             pendingUnreadable ||
             pending.isError ||
             query.state.data?.summary)
@@ -90,8 +99,10 @@ export function usePaidOrderAmendment(
 
   async function clearPending() {
     await asyncStorage.removeItem(storageKey);
-    client.setQueryData(pendingKey, null);
-    setPendingUnreadable(false);
+    client.setQueryData(pendingKey, {
+      status: 'readable',
+      payload: null,
+    } satisfies PendingConfirmationState);
   }
 
   async function recoverUnreadableConfirmation() {
@@ -151,10 +162,13 @@ export function usePaidOrderAmendment(
   async function confirm(
     payload: AmendmentConfirmation
   ): Promise<ConfirmationOutcome> {
-    const wasPending = Boolean(pending.data);
+    const wasPending = Boolean(pendingPayload);
     // Persist before sending so a process restart retains the exact request.
     await asyncStorage.setItem(storageKey, JSON.stringify(payload));
-    client.setQueryData(pendingKey, payload);
+    client.setQueryData(pendingKey, {
+      status: 'readable',
+      payload,
+    } satisfies PendingConfirmationState);
     try {
       await paidOrderAmendment.confirm(orderId, payload);
     } catch (error) {
@@ -211,7 +225,7 @@ export function usePaidOrderAmendment(
     workspaceFresh: workspace.isSuccess,
     operatorId: user?.id,
     refreshOrder,
-    pending: pending.data,
+    pending: pendingPayload,
     pendingUnreadable,
     recoverUnreadableConfirmation,
     confirm,

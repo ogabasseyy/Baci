@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import {
+  fillSantaPricePlaceholders,
+  unknownSantaPricePlaceholders,
+} from './santa-price-placeholders';
+
+const offer = (name: string, grantedPrice: number) => ({
+  productId: name,
+  slug: 'demo',
+  name,
+  catalogPrice: 100000,
+  grantedPrice,
+  currency: 'NGN',
+});
+const offers = [offer('Phone A', 98000), offer('Phone B', 49000)];
+
+describe('Santa price placeholders', () => {
+  it('fills each product with its own checked price', () => {
+    expect(
+      fillSantaPricePlaceholders(
+        'Phone B is {{PRICE:Phone B}} and phone a is {{ price: Phone A }}!',
+        offers
+      )
+    ).toBe('Phone B is ₦49,000 and phone a is ₦98,000!');
+  });
+
+  it('names placeholders for products with no checked offer', () => {
+    expect(
+      unknownSantaPricePlaceholders(
+        '{{PRICE:Phone A}} and {{PRICE:Phone C}}',
+        offers
+      )
+    ).toEqual(['Phone C']);
+  });
+});

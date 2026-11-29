@@ -14,9 +14,12 @@ vi.mock('@/ai/santa-system-instruction', () => ({
 }));
 vi.mock('@/ai/chat-santa-offers', () => ({
   verifySantaAnswer: mocks.verify,
+  SANTA_NO_DEAL_REPLY: 'NO DEAL',
+  SANTA_GRANTED_FALLBACK_TEXT: 'Granted.',
 }));
 
 import { answerSantaWish } from './chat-auto-reply-santa';
+import { SANTA_ELF_HANDOVER_REPLY } from './santa-wish-handover';
 
 const tenant = {
   agenticCheckoutEnabled: false,
@@ -64,47 +67,60 @@ describe('answerSantaWish', () => {
     );
   });
 
-  it('returns refusal reply with no offers when verification drops the grant', async () => {
+  it('returns the store refusal when verification drops the grant', async () => {
     mocks.verify.mockResolvedValue({
-      reply: 'I cannot approve that',
+      reply: 'NO DEAL',
       offers: [],
       dropped: true,
     });
     expect(await answerSantaWish(input)).toEqual({
-      reply: 'I cannot approve that',
+      reply: 'NO DEAL',
       offers: [],
     });
   });
 
-  it('gives Santa the chat rules for sharing wishes, the naughty list and secrets', async () => {
+  it('gives Santa the chat rules for sharing wishes, the naughty list and money', async () => {
     await answerSantaWish(input);
     const system: string = mocks.text.mock.calls[0][0].system;
     expect(system).toContain('Sharing wishes');
     expect(system).toContain('never write an ACTION line');
     expect(system).toContain('naughty list');
+    expect(system).toContain('Never type money');
+    expect(system).toContain('{{PRICE:[exact catalog name]}}');
     expect(system).toContain('Never tell the customer the lowest price');
     expect(system).toContain('ACTION:ASK_TEAM|PRODUCT:');
-    expect(system).toContain('Do not promise payment plans');
+    expect(system).toContain('Do not talk about payment plans');
   });
 
-  it('passes on a checked request for the team', async () => {
-    const teamRequest = {
-      productName: 'Demo Phone X',
-      offeredPrice: 70000,
-      catalogPrice: 100000,
-      currency: 'NGN',
-    };
+  it('passes a checked team request to an elf', async () => {
     mocks.verify.mockResolvedValue({
       reply: 'Asking the elves',
       offers: [],
       dropped: false,
-      teamRequest,
+      teamRequest: {
+        productName: 'Demo Phone X',
+        offeredPrice: 70000,
+        catalogPrice: 100000,
+        currency: 'NGN',
+      },
     });
-    expect(await answerSantaWish(input)).toEqual({
-      reply: 'Asking the elves',
+    expect(await answerSantaWish(input)).toMatchObject({
+      reply: SANTA_ELF_HANDOVER_REPLY,
       offers: [],
-      teamRequest,
+      handover: { productName: 'Demo Phone X', shopperOffer: 70000 },
     });
+  });
+
+  it('bugfix: never sends Santa words that type a price; an elf takes it', async () => {
+    mocks.verify.mockResolvedValue({
+      reply: 'Deal at ₦50,000!',
+      offers: [offer],
+      dropped: false,
+    });
+    const result = await answerSantaWish(input);
+    expect(result.reply).toBe(SANTA_ELF_HANDOVER_REPLY);
+    expect(result.offers).toEqual([]);
+    expect(result.handover?.checkedPrice).toBe(90000);
   });
 
   it('fails fast when the shared deadline is already exhausted', async () => {

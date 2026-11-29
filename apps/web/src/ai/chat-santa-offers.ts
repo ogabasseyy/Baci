@@ -4,16 +4,9 @@ import {
   stripSantaActions,
 } from '@baci/shared/lib';
 import {
-  claimsUnverifiedSantaGrant,
-  disclosesSantaSecrets,
-  promisesPaymentPlan,
-} from '@/ai/chat-santa-grant-claim';
-import {
   parseSantaTeamRequests,
   type SantaTeamRequest,
-  santaTeamRequestLine,
   shopperAskedForTeam,
-  shopperOfferedAmount,
   stripSantaTeamRequests,
   teamRequestFromTerms,
 } from '@/ai/chat-santa-team-request';
@@ -21,6 +14,7 @@ import {
   fetchSantaProductEntry,
   getCachedSantaProductList,
 } from '@/ai/santa-data';
+import { shopperOfferedAmount } from '@/ai/santa-shopper-offer';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { isChatProductInStock } from '@/lib/chatwoot/is-chat-product-in-stock';
 import {
@@ -38,15 +32,14 @@ import {
 export const SANTA_NO_DEAL_REPLY =
   "Ho ho ho! The elves checked the workshop, and that price would put us both on the naughty list, so I can't approve it. Tell me another wish or a budget and we'll see what Santa can do.";
 
-/** Shown when Santa asked the team but wrote no words of its own. */
-export const SANTA_TEAM_REQUEST_REPLY =
-  "Ho ho ho! I've passed your wish to the elves at the workshop. A member of the team will look at it here in this chat.";
-
-const SANTA_GRANTED_FALLBACK_TEXT =
+export const SANTA_GRANTED_FALLBACK_TEXT =
   'Ho ho ho! Your wish is granted. Your offer is below.';
 
 export type SantaVerifiedAnswer = {
-  /** What the customer sees: Santa's words with no directives in them. */
+  /**
+   * Santa's words with no directives in them, still unchecked (prices are
+   * `{{PRICE:<name>}}` placeholders), or the fixed refusal when dropped.
+   */
   reply: string;
   offers: ChatSantaOffer[];
   /** True when the model tried to grant a price the store would not honour. */
@@ -179,21 +172,12 @@ async function checkTeamRequest(
 }
 
 /**
- * The shopper's reply for a team request: fixed, noncommittal words (Santa's
- * own could promise an approval or name another price), then the line that
- * names the exact wish the team receives.
- */
-function teamRequestReply(request: SantaTeamRequest): string {
-  return `${SANTA_TEAM_REQUEST_REPLY}\n\n${santaTeamRequestLine(request)}`;
-}
-
-/**
- * Turns Santa's raw text into what the customer may see. Every ACTION line is
- * checked here against the catalog and the product's maximum discount; if any
- * line fails or any malformed ACTION marker remains, none is honoured and
- * Santa's own words are replaced by a fixed refusal. Words that promise a
- * price with no checked line behind them are refused the same way. One
- * ASK_TEAM line may ask a person to decide a wish; it grants nothing.
+ * Checks Santa's directives. Every ACTION line is checked here against the
+ * catalog and the product's maximum discount; if any line fails or any
+ * malformed ACTION marker remains, none is honoured and the fixed refusal is
+ * returned. One ASK_TEAM line may ask a person to decide a wish; it grants
+ * nothing. Santa's words themselves are judged afterwards
+ * (`decideSantaWishReply`), never shown unchecked.
  */
 export async function verifySantaAnswer(input: {
   text: string;
@@ -216,16 +200,11 @@ export async function verifySantaAnswer(input: {
     dropped: true,
   };
   if (UNPARSED_ACTION_RE.test(visible)) return refused;
-  // Santa's limits come from costs: words that state them are never shown.
-  if (disclosesSantaSecrets(visible)) return refused;
-  // No financing has been checked, so none may be promised.
-  if (promisesPaymentPlan(visible)) return refused;
   // Granting and asking a person in one breath contradict each other.
   if (teamRequests.length > 1 || (teamRequests[0] && actions.length > 0)) {
     return refused;
   }
   if (actions.length === 0) {
-    if (claimsUnverifiedSantaGrant(visible)) return refused;
     const [asked] = teamRequests;
     const shopper = input.shopperMessages ?? [];
     if (
@@ -238,12 +217,11 @@ export async function verifySantaAnswer(input: {
     const teamRequest = asked ? await checkTeamRequest(input, asked) : null;
     // Santa's words promise a person; with no checked request nobody would come.
     if (asked && !teamRequest) return refused;
-    if (!teamRequest) return { reply: visible, offers: [], dropped: false };
     return {
-      reply: teamRequestReply(teamRequest),
+      reply: visible,
       offers: [],
       dropped: false,
-      teamRequest,
+      ...(teamRequest ? { teamRequest } : {}),
     };
   }
   if (actions.length > CHAT_SANTA_MAX_OFFERS) return refused;
@@ -270,21 +248,6 @@ export async function verifySantaAnswer(input: {
       (offer): offer is ChatSantaOffer => offer !== null
     );
     if (offers.length !== actions.length) return refused;
-    // Words may only name the prices these checked lines carry.
-    const backed = offers.flatMap((offer) => [
-      offer.grantedPrice,
-      offer.catalogPrice,
-    ]);
-    // A number inside a product's own name ("256 GB", "2022") is not a price.
-    const wordsWithoutNames = offers.reduce(
-      (text, offer) =>
-        text.replace(
-          new RegExp(offer.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
-          ' '
-        ),
-      visible
-    );
-    if (claimsUnverifiedSantaGrant(wordsWithoutNames, backed)) return refused;
     return {
       reply: visible || SANTA_GRANTED_FALLBACK_TEXT,
       offers,

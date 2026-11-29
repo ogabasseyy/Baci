@@ -183,20 +183,21 @@ describe('generateChatAutoReply in Santa mode', () => {
     expect(result.ok && result.cards).toBeUndefined();
   });
 
-  it('passes a request for the team on to the chat handler', async () => {
+  it('passes a Santa handover on to the chat handler', async () => {
     setSanta(true, '2026-12-10T12:00:00Z');
-    const teamRequest = {
-      productName: 'Demo Phone X',
-      offeredPrice: 70000,
-      catalogPrice: 100000,
+    const handover = {
+      reason: 'the shopper asked Santa to check a lower price with the team',
       currency: 'NGN',
+      productName: 'Demo Phone X',
+      shopperOffer: 70000,
+      catalogPrice: 100000,
     };
     mocks.wish.mockResolvedValue({
-      reply: 'I will ask the elves.',
+      reply: 'An elf will pick it up.',
       offers: [],
-      teamRequest,
+      handover,
     });
     const result = await generateChatAutoReply(input);
-    expect(result).toMatchObject({ ok: true, santaTeamRequest: teamRequest });
+    expect(result).toMatchObject({ ok: true, santaHandover: handover });
   });
 });

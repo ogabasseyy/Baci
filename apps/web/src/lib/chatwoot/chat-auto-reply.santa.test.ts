@@ -25,6 +25,10 @@ vi.mock('./chat-auto-reply-client', () => ({
     .mockResolvedValue({ status: 'pending', labels: [] }),
 }));
 
+import {
+  SANTA_ELF_HANDOVER_REPLY,
+  SANTA_NEUTRAL_REPLY,
+} from '@/ai/santa-wish-handover';
 import { runChatAutoReply } from './chat-auto-reply';
 
 const binding = {
@@ -86,13 +90,14 @@ describe('runChatAutoReply with Santa offers', () => {
   it('hands a wish Santa asked about to the team, with the offer in a private note', async () => {
     mocks.generate.mockResolvedValue({
       ok: true,
-      reply: { ...reply, reply: 'I will ask the elves at the workshop.' },
+      reply: { ...reply, reply: SANTA_ELF_HANDOVER_REPLY },
       santaOffers: [],
-      santaTeamRequest: {
-        productName: 'Demo Phone X',
-        offeredPrice: 70000,
-        catalogPrice: 100000,
+      santaHandover: {
+        reason: 'the shopper asked Santa to check a lower price with the team',
         currency: 'NGN',
+        productName: 'Demo Phone X',
+        shopperOffer: 70000,
+        catalogPrice: 100000,
       },
     });
 
@@ -103,13 +108,11 @@ describe('runChatAutoReply with Santa offers', () => {
       ([, msg]) => !msg.isPrivate
     );
     expect(publicPosts).toEqual([
-      [
-        binding,
-        { conversationId: 7, content: 'I will ask the elves at the workshop.' },
-      ],
+      [binding, { conversationId: 7, content: SANTA_ELF_HANDOVER_REPLY }],
     ]);
     const note = mocks.post.mock.calls.find(([, msg]) => msg.isPrivate)?.[1];
-    expect(note.content).toContain('Santa wish');
+    expect(note.content).toContain('Santa passed this wish to the team');
+    expect(note.content).toContain('Nothing has been agreed');
     expect(note.content).toContain('Demo Phone X');
     expect(note.content).toContain('₦70,000');
     expect(note.content).toContain('₦100,000');
@@ -125,7 +128,7 @@ describe('runChatAutoReply with Santa offers', () => {
       }),
       {
         pushBody:
-          'Santa wish: Demo Phone X at ₦70,000 (usual ₦100,000). Open the chat to answer the customer.',
+          'Santa wish: Demo Phone X at ₦70,000 (usual ₦100,000). Nothing agreed yet. Open the chat to answer.',
       }
     );
   });
@@ -133,13 +136,14 @@ describe('runChatAutoReply with Santa offers', () => {
   describe('bugfix: Santa promised the team before the chat was queued', () => {
     const teamResult = {
       ok: true,
-      reply: { ...reply, reply: 'I will ask the elves at the workshop.' },
+      reply: { ...reply, reply: SANTA_ELF_HANDOVER_REPLY },
       santaOffers: [],
-      santaTeamRequest: {
-        productName: 'Demo Phone X',
-        offeredPrice: 70000,
-        catalogPrice: 100000,
+      santaHandover: {
+        reason: 'the shopper asked Santa to check a lower price with the team',
         currency: 'NGN',
+        productName: 'Demo Phone X',
+        shopperOffer: 70000,
+        catalogPrice: 100000,
       },
     };
 
@@ -158,11 +162,14 @@ describe('runChatAutoReply with Santa offers', () => {
       expect(order).toEqual(['queued', 'told shopper']);
     });
 
-    it('never promises the team when the queue move fails', async () => {
+    it('sends only the neutral line when the queue move fails', async () => {
       mocks.status.mockResolvedValue(false);
       mocks.generate.mockResolvedValue(teamResult);
       expect(await runChatAutoReply(binding, event)).toBe('failed');
-      expect(mocks.post).not.toHaveBeenCalled();
+      expect(mocks.post.mock.calls).toEqual([
+        [binding, { conversationId: 7, content: SANTA_NEUTRAL_REPLY }],
+      ]);
+      expect(mocks.alert).not.toHaveBeenCalled();
     });
   });
 });

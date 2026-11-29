@@ -32,20 +32,6 @@ export function parseSantaTeamRequests(
   }));
 }
 
-/**
- * The fixed line the shopper sees with every team request, so the shopper
- * and the merchant always read the same product and price.
- */
-export function santaTeamRequestLine(request: SantaTeamRequest): string {
-  const price = new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: request.currency,
-    maximumFractionDigits: 2,
-    minimumFractionDigits: 0,
-  }).format(request.offeredPrice);
-  return `Wish sent to the team: ${request.productName} at ${price}.`;
-}
-
 export function stripSantaTeamRequests(text: string): string {
   return text
     .replace(TEAM_REQUEST_GLOBAL, '')
@@ -101,40 +87,4 @@ const TEAM_REQUEST_REFUSAL =
 export function shopperAskedForTeam(message: string | undefined): boolean {
   const text = message ?? '';
   return TEAM_REQUEST_CONSENT.test(text) && !TEAM_REQUEST_REFUSAL.test(text);
-}
-
-const UNITS = String.raw`GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|pro|max|plus|ultra|mini`;
-/** An amount that reads as money: a currency, 3+ digits or separators, or "k". */
-const SHOPPER_AMOUNT = new RegExp(
-  String.raw`(?:₦|\bNGN\s?|\bnaira\s?)\s?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)|\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)\s?(k\b)?(?!\s?(?:${UNITS})\b)|\b(\d{1,2}(?:\.\d+)?)\s?k\b|\b(?:pay|offer|budget|give|have|for|at|only)\s+(?:is\s+)?(\d{1,2}(?:\.\d+)?)\b(?![\w%]|[.,]\d)`,
-  'gi'
-);
-
-/**
- * True when one of the shopper's own messages offered this amount ("70,000",
- * "₦70000", "70k", "I can give 50"), so the team is never sent a number the
- * model invented. Numbers inside the product's name ("iPhone 13") and
- * specifications ("256 GB") are not offers.
- */
-export function shopperOfferedAmount(
-  messages: readonly string[],
-  amount: number,
-  productName: string
-): boolean {
-  const wanted = santaMinorUnits(amount);
-  const name = new RegExp(
-    productName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-    'gi'
-  );
-  return messages.some((message) =>
-    Array.from(message.replace(name, ' ').matchAll(SHOPPER_AMOUNT)).some(
-      (match) => {
-        const kilo = match[3] || match[4];
-        const raw = match[1] ?? match[2] ?? match[4] ?? match[5] ?? '';
-        const value =
-          Number.parseFloat(raw.replace(/,/g, '')) * (kilo ? 1000 : 1);
-        return Number.isFinite(value) && santaMinorUnits(value) === wanted;
-      }
-    )
-  );
 }

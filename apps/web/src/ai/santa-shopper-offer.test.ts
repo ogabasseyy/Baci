@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { shopperAmounts, shopperOfferedAmount } from './santa-shopper-offer';
+
+describe('shopperAmounts', () => {
+  it.each([
+    ['I can pay 70,000', 70000],
+    ['₦70000 is my budget', 70000],
+    ['my offer is 70k', 70000],
+    ['₦70k', 70000],
+    ['NGN 70k please', 70000],
+    ['naira 70k', 70000],
+    ['I can give 50 for it', 50],
+  ])('reads %s', (message, amount) => {
+    expect(shopperAmounts(message)).toContain(amount);
+  });
+
+  it('does not read model numbers or sizes', () => {
+    expect(shopperAmounts('Ask about the iPhone 13', 'iPhone 13')).toEqual([]);
+    expect(shopperAmounts('I want the iPhone 15 128GB')).toEqual([]);
+  });
+});
+
+describe('shopperOfferedAmount', () => {
+  it('accepts an offer made for this product', () => {
+    expect(
+      shopperOfferedAmount(['70k for the iphone 15'], 70000, 'iPhone 15')
+    ).toBe(true);
+  });
+
+  it('refuses an offer the shopper made for another product', () => {
+    expect(
+      shopperOfferedAmount(
+        ['70k for the Galaxy S24', 'Please ask the team about the iPhone 15'],
+        70000,
+        'iPhone 15'
+      )
+    ).toBe(false);
+  });
+
+  it('refuses a number that is only the model', () => {
+    expect(
+      shopperOfferedAmount(['Please ask about the iPhone 13'], 13, 'iPhone 13')
+    ).toBe(false);
+  });
+});

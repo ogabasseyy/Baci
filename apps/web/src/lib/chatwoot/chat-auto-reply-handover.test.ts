@@ -88,4 +88,30 @@ describe('handOver', () => {
     expect(await handOver(binding, event, 'x')).toBe('failed');
     expect(mocks.post).not.toHaveBeenCalled();
   });
+
+  it('bugfix: tells the team when the shopper did not get the handover words', async () => {
+    mocks.post.mockImplementation(async (_binding, message) =>
+      Boolean(message.isPrivate)
+    );
+    expect(
+      await handOver(binding, event, 'a Santa wish', {
+        customerMessage: 'An elf will pick it up.',
+      })
+    ).toBe('handed_over');
+    const note = mocks.post.mock.calls.find(([, m]) => m.isPrivate)?.[1];
+    expect(note.content).toContain(
+      'The customer did not receive the handover message, so please reply to them.'
+    );
+    expect(mocks.alert).toHaveBeenCalledOnce();
+  });
+
+  it('sends a neutral line, and nothing else, when the move fails', async () => {
+    mocks.status.mockResolvedValue(false);
+    expect(
+      await handOver(binding, event, 'x', { ifMoveFails: 'Tell me more.' })
+    ).toBe('failed');
+    expect(mocks.post.mock.calls).toEqual([
+      [binding, { conversationId: 7, content: 'Tell me more.' }],
+    ]);
+  });
 });

@@ -65,14 +65,19 @@ export async function isStillPending(
 /**
  * Moves the chat to a person, alerts the merchant and leaves the reason in a
  * private note. `customerMessage` replaces the standard handover words (Santa
- * telling the shopper the team will look); like them it is sent only once the
- * chat really is in the team's queue.
+ * saying an elf will pick the wish up); like them it is sent only once the
+ * chat really is in the team's queue. `ifMoveFails` is sent instead when the
+ * move fails: it must promise nothing.
  */
 export async function handOver(
   binding: ChatAutoReplyBinding,
   event: ChatWebhookMessageCreated,
   reason: string,
-  options: { customerMessage?: string; pushBody?: string } = {}
+  options: {
+    customerMessage?: string;
+    pushBody?: string;
+    ifMoveFails?: string;
+  } = {}
 ): Promise<ChatAutoReplyOutcome> {
   const conversationId = event.conversation.id;
   if (!(await isStillPending(binding, conversationId))) return 'skipped';
@@ -83,7 +88,15 @@ export async function handOver(
     conversationId,
     status: 'open',
   });
-  if (!opened) return 'failed';
+  if (!opened) {
+    if (options.ifMoveFails) {
+      await postAssistantMessage(binding, {
+        conversationId,
+        content: options.ifMoveFails,
+      });
+    }
+    return 'failed';
+  }
   // Alert the merchant as soon as the chat enters the person queue; DB applies
   // their alert level, and a slow/failed alert never blocks the reply/labels.
   const alertEvent = {
@@ -100,13 +113,14 @@ export async function handOver(
       ? alertMerchantOfHandover(alertEvent, { pushBody: options.pushBody })
       : alertMerchantOfHandover(alertEvent)
   ).catch(() => undefined);
-  await postAssistantMessage(binding, {
+  const told = await postAssistantMessage(binding, {
     conversationId,
     content: options.customerMessage || HANDOVER_MESSAGE,
   });
+  // The chat is already the team's, so a retry would skip it: say so instead.
   await postAssistantMessage(binding, {
     conversationId,
-    content: `Assistant handed this over: ${reason}.`,
+    content: `Assistant handed this over: ${reason}.${told ? '' : ' The customer did not receive the handover message, so please reply to them.'}`,
     isPrivate: true,
   });
   await updateLabels(binding, conversationId, {

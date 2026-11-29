@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { generateChatAutoReply } from '@/ai/chat-auto-reply';
+import { SANTA_NEUTRAL_REPLY } from '@/ai/santa-wish-handover';
 import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
 import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
@@ -37,9 +38,9 @@ import {
 } from './chat-auto-reply-labels';
 import { prepareChatwootProductCards } from './prepare-product-cards';
 import {
-  santaTeamRequestNote,
-  santaTeamRequestPushBody,
-} from './santa-team-request-note';
+  santaHandoverNote,
+  santaHandoverPushBody,
+} from './santa-handover-note';
 
 export type { ChatAutoReplyOutcome } from './chat-auto-reply-handover';
 
@@ -121,18 +122,14 @@ export async function runChatAutoReply(
   }
   const reason = needsHandover(result.reply);
   if (reason) return handOver(binding, event, reason);
-  // Santa asks the team: queue the chat first, and only then let Santa tell
-  // the shopper a person will look, with the wish in the note and the push.
-  if (result.santaTeamRequest) {
-    return handOver(
-      binding,
-      event,
-      santaTeamRequestNote(result.santaTeamRequest),
-      {
-        customerMessage: result.reply.reply,
-        pushBody: santaTeamRequestPushBody(result.santaTeamRequest),
-      }
-    );
+  // Santa passes the wish to an "elf", a person: queue the chat first, and
+  // only then tell the shopper, with the wish in the note and the push.
+  if (result.santaHandover) {
+    return handOver(binding, event, santaHandoverNote(result.santaHandover), {
+      customerMessage: result.reply.reply,
+      pushBody: santaHandoverPushBody(result.santaHandover),
+      ifMoveFails: SANTA_NEUTRAL_REPLY,
+    });
   }
 
   // Recheck right before sending in case a person replied meanwhile.

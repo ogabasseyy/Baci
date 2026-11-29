@@ -9,7 +9,7 @@ import {
 import type { OxygenCustomerPrefill } from '@/schemas/oxygen-customer-prefill';
 import styles from './OxygenApplicationDialog.module.css';
 import { OxygenHostedPayment } from './OxygenHostedPayment';
-import { isOxygenSelfieUrl, OxygenHostedSelfie } from './OxygenHostedSelfie';
+import { OxygenHostedSelfie } from './OxygenHostedSelfie';
 import {
   OxygenCheckoutCloseContext,
   OxygenHostedOriginsContext,
@@ -26,6 +26,7 @@ import type { OxygenCheckoutProduct } from './OxygenProductSummary';
 import { OxygenProviderFlow } from './OxygenProviderFlow';
 import { oxygenButtonClass } from './oxygen-checkout-styles';
 import { oxygenConversationPrompt } from './oxygen-conversation-prompt';
+import { resolveOxygenDialogSurfaces } from './oxygen-surface-policy';
 import type { OxygenSelfieRenewHandler } from './use-oxygen-selfie-renewal-bridge';
 
 export function OxygenApplicationDialog({
@@ -64,6 +65,26 @@ export function OxygenApplicationDialog({
   const [selfieConfirmed, setSelfieConfirmed] = useState<string | null>(null);
   const selfieRenew = useRef<OxygenSelfieRenewHandler | null>(null);
   const hostedOpen = Boolean(paymentUrl || selfieUrl);
+  const { openSelfie, registerSelfieRenewal, openPayment } =
+    resolveOxygenDialogSurfaces({
+      embedded,
+      orderId,
+      hostedOrigins,
+      selfieOrigins,
+      paymentUrl,
+      setPaymentUrl,
+      onOpenSelfie: (url, workflowId) => {
+        setSelfieDismissed(false);
+        setSelfieWorkflowId(workflowId);
+        setSelfieUrl(url);
+      },
+      onRegisterSelfieRenewal: (handler) => {
+        selfieRenew.current = handler;
+        return () => {
+          if (selfieRenew.current === handler) selfieRenew.current = null;
+        };
+      },
+    });
 
   useEffect(() => {
     if (!open) return;
@@ -169,48 +190,15 @@ export function OxygenApplicationDialog({
               {oxygenConversationPrompt(chatStage)}
             </p>
           )}
-        <OxygenSelfieSurfaceContext.Provider
-          value={
-            embedded && selfieOrigins.length === 0
-              ? null
-              : (url, workflowId) => {
-                  if (isOxygenSelfieUrl(url, selfieOrigins)) {
-                    setSelfieDismissed(false);
-                    setSelfieWorkflowId(workflowId);
-                    setSelfieUrl(url);
-                  }
-                }
-          }
-        >
+        <OxygenSelfieSurfaceContext.Provider value={openSelfie}>
           <OxygenSelfieDismissedContext.Provider value={selfieDismissed}>
             <OxygenSelfieOpenContext.Provider value={Boolean(selfieUrl)}>
               <OxygenSelfieRenewalContext.Provider
-                value={
-                  embedded && selfieOrigins.length === 0
-                    ? null
-                    : (handler) => {
-                        selfieRenew.current = handler;
-                        return () => {
-                          if (selfieRenew.current === handler)
-                            selfieRenew.current = null;
-                        };
-                      }
-                }
+                value={registerSelfieRenewal}
               >
                 <OxygenSelfieConfirmedContext.Provider value={selfieConfirmed}>
                   <OxygenCheckoutCloseContext.Provider value={close}>
-                    <OxygenPaymentSurfaceContext.Provider
-                      value={
-                        embedded && hostedOrigins.length === 0
-                          ? (url) => {
-                              if (url && typeof window !== 'undefined')
-                                window.location.assign(
-                                  `/payments/oxygen/${encodeURIComponent(orderId)}`
-                                );
-                            }
-                          : setPaymentUrl
-                      }
-                    >
+                    <OxygenPaymentSurfaceContext.Provider value={openPayment}>
                       <OxygenHostedOriginsContext.Provider
                         value={hostedOrigins}
                       >

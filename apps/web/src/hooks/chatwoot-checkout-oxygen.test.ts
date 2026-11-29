@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   isStagingEnabled: vi.fn(),
@@ -14,9 +14,11 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 
 import {
+  forwardChatwootOxygenPlaceOutcome,
   postChatwootOxygenHandoff,
   verifyChatwootOxygenCheckoutSession,
 } from './chatwoot-checkout-oxygen';
+import { CHATWOOT_CHECKOUT_PLACE_PREFIX } from './chatwoot-checkout-result';
 
 describe('chatwoot-checkout-oxygen', () => {
   beforeEach(() => {
@@ -94,5 +96,43 @@ describe('chatwoot-checkout-oxygen', () => {
       status: 'secure_handoff',
       href: `/payments/oxygen/${validOrderId}`,
     });
+  });
+
+  it('narrows place outcomes before dispatching secure_handoff or auth_required', () => {
+    const openApp = vi.fn();
+    const onAuthRequired = vi.fn();
+    const validOrderId = '550e8400-e29b-41d4-a716-446655440000';
+
+    forwardChatwootOxygenPlaceOutcome({
+      prefix: CHATWOOT_CHECKOUT_PLACE_PREFIX,
+      value: { requestId: 'req-1', status: 'payment_ready' },
+      requestId: 'req-1',
+      openSecureApplication: openApp,
+      onAuthRequired,
+    });
+    expect(openApp).not.toHaveBeenCalled();
+    expect(onAuthRequired).not.toHaveBeenCalled();
+
+    forwardChatwootOxygenPlaceOutcome({
+      prefix: CHATWOOT_CHECKOUT_PLACE_PREFIX,
+      value: {
+        requestId: 'req-1',
+        status: 'secure_handoff',
+        href: `/payments/oxygen/${validOrderId}`,
+      },
+      requestId: 'req-1',
+      openSecureApplication: openApp,
+      onAuthRequired,
+    });
+    expect(openApp).toHaveBeenCalledWith(`/payments/oxygen/${validOrderId}`);
+
+    forwardChatwootOxygenPlaceOutcome({
+      prefix: CHATWOOT_CHECKOUT_PLACE_PREFIX,
+      value: { requestId: 'req-2', status: 'failed', code: 'auth_required' },
+      requestId: 'req-2',
+      openSecureApplication: openApp,
+      onAuthRequired,
+    });
+    expect(onAuthRequired).toHaveBeenCalledTimes(1);
   });
 });

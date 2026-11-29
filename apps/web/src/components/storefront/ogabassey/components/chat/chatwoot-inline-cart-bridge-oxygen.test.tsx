@@ -43,6 +43,13 @@ vi.mock('./chat-order-actions', () => ({
 vi.mock('@/components/payments/oxygen/oxygen-checkout-cleanup', () => ({
   cleanupOxygenCompletedCheckout: mocks.cleanup,
 }));
+vi.mock('@/components/storefront/checkout-code-signin', () => ({
+  CheckoutCodeSignin: ({ onSuccess }: { onSuccess: () => void }) => (
+    <button type="button" onClick={onSuccess}>
+      Complete sign in
+    </button>
+  ),
+}));
 vi.mock('@/components/payments/oxygen/OxygenApplicationDialog', () => ({
   OxygenApplicationDialog: ({
     embedded,
@@ -243,8 +250,9 @@ describe('ChatwootInlineCartBridge production Oxygen flow', () => {
       })
     ).toBeVisible();
     fireEvent.click(
-      within(holder).getByRole('button', { name: 'Back to conversation' })
+      within(holder).getByRole('button', { name: 'Complete sign in' })
     );
+    await waitFor(() => expect(mocks.checkAvailability).toHaveBeenCalledTimes(2));
 
     const openApplication = mocks.useChatwootInlineCartBridge.mock.lastCall?.[3] as
       | ((path: string) => void)

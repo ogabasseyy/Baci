@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useContext } from 'react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   OxygenOrderConfirmationContext,
   OxygenPaymentSurfaceContext,
@@ -28,16 +28,20 @@ vi.mock('./OxygenProviderFlow', () => ({
         >
           Open saved payment
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            openSelfie?.(
-              'https://staging.d1l1k5yxed9cvn.amplifyapp.com/?token=synthetic'
-            )
-          }
-        >
-          Open saved selfie
-        </button>
+        {openSelfie ? (
+          <button
+            type="button"
+            onClick={() =>
+              openSelfie(
+                'https://staging.d1l1k5yxed9cvn.amplifyapp.com/?token=synthetic'
+              )
+            }
+          >
+            Open saved selfie
+          </button>
+        ) : (
+          <span>External selfie required</span>
+        )}
         <button type="button" onClick={() => confirmOrder?.()}>
           Confirm Oxygen order
         </button>
@@ -47,6 +51,8 @@ vi.mock('./OxygenProviderFlow', () => ({
 }));
 
 import { OxygenApplicationDialog } from './OxygenApplicationDialog';
+
+const originalLocation = window.location;
 
 beforeEach(() => {
   capture.mockClear();
@@ -58,12 +64,54 @@ beforeEach(() => {
   };
 });
 
-it('keeps payment/selfie inline and invokes onCompleted in embedded mode when origins are provided', async () => {
-  const onCompleted = vi.fn();
+afterEach(() => {
+  Object.defineProperty(window, 'location', {
+    value: originalLocation,
+    configurable: true,
+    writable: true,
+  });
+  window.history.replaceState({}, '', '/');
+});
+
+it('falls back to document handoffs in embedded mode when on a non-Oxygen storefront page', () => {
+  const assign = vi.fn();
+  Object.defineProperty(window, 'location', {
+    value: {
+      ...originalLocation,
+      pathname: '/ogabassey/products/iphone-15',
+      search: '',
+      assign,
+    },
+    configurable: true,
+    writable: true,
+  });
+
   render(
     <OxygenApplicationDialog
       embedded
       orderId="order-1"
+      hostedOrigins={['https://payment.hydrogenpay.com']}
+      selfieOrigins={['https://staging.d1l1k5yxed9cvn.amplifyapp.com']}
+    />
+  );
+
+  expect(screen.getByText('External selfie required')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Open saved payment' }));
+  expect(assign).toHaveBeenCalledWith('/payments/oxygen/order-1');
+  expect(screen.queryByTitle('Oxygen secure payment')).toBeNull();
+});
+
+it('keeps payment/selfie inline on an Oxygen payment surface and invokes onCompleted', async () => {
+  window.history.replaceState(
+    {},
+    '',
+    '/payments/oxygen/00000000-0000-4000-8000-000000000001'
+  );
+  const onCompleted = vi.fn();
+  render(
+    <OxygenApplicationDialog
+      embedded
+      orderId="00000000-0000-4000-8000-000000000001"
       hostedOrigins={['https://payment.hydrogenpay.com']}
       selfieOrigins={['https://staging.d1l1k5yxed9cvn.amplifyapp.com']}
       onCompleted={onCompleted}

@@ -70,7 +70,7 @@ const WORD_CODES: Record<string, string> = {
 };
 const CURRENCY_WORDS = Object.keys(WORD_CODES).join('|');
 const MARKED_AMOUNT = new RegExp(
-  String.raw`([$£€¥₹₦]|\b(?:${FOREIGN_CODES.join('|')})\b)\s?\d[\d,.]*\s?k?\b|\d[\d,.]*\s?k?\s?(\b(?:${FOREIGN_CODES.join('|')}|${CURRENCY_WORDS})\b)`,
+  String.raw`([$£€¥₹₦]|\b(?:${FOREIGN_CODES.join('|')}|${CURRENCY_WORDS})\b)\s?\d[\d,.]*\s?k?\b|\d[\d,.]*\s?k?\s?(\b(?:${FOREIGN_CODES.join('|')}|${CURRENCY_WORDS})\b)`,
   'gi'
 );
 

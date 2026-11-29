@@ -8,13 +8,23 @@ const CURRENCY =
 /** Any three capital letters right by a number reads as a currency code. */
 const CODE_BY_NUMBER = /\d\s?[A-Z]{3}\b|\b[A-Z]{3}\s?\d/;
 const COUNTS = String.raw`GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|px|kids?|children|years?|months?|days?|hours?|minutes?|people|friends?|wishes|gifts?|times|options?|choices?`;
+const SMALL_WORDS = 'two|three|four|five|six|seven|eight|nine';
+const LARGE_WORDS =
+  'ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety';
+/** Digits, or a written-out number from ten up ("fifty", "twenty-five"). */
+const AMOUNT = String.raw`(?:\d+(?:[.,]\d+)*|(?:${LARGE_WORDS})(?:[\s-](?:one|${SMALL_WORDS}))?(?![\s-](?:one|${SMALL_WORDS})\b))`;
+/** "Yours for five": small written numbers count only after the price itself. */
+const SMALL_WORD_PRICE = new RegExp(
+  String.raw`\b(?:yours for|price|costs?|pay)\b[\s:,-]*(?:(?:is|just|only|of|be|a)\s+){0,3}(?:one|${SMALL_WORDS})\b(?!\s?(?:of|${COUNTS})\b)`,
+  'i'
+);
 /**
  * A number of any size after price words, allowing a colon or a few small
  * words between ("yours for 50", "the price is 50", "your price: 50"),
  * checked before the year and size exemptions below.
  */
 const PRICE_CONTEXT_NUMBER = new RegExp(
-  String.raw`\b(?:for|at|only|just|pay|price|costs?|deal)\b[\s:,-]*(?:(?:is|of|be|will|would|just|only|now|at|for|it'?s|a)\s+){0,3}\d+(?:[.,]\d+)*\b(?!\s?(?:${COUNTS})\b)`,
+  String.raw`\b(?:for|at|only|just|pay|price|costs?|deal)\b[\s:,-]*(?:(?:is|of|be|will|would|just|only|now|at|for|it'?s|a)\s+){0,3}${AMOUNT}\b(?!\s?(?:${COUNTS})\b)`,
   'i'
 );
 /**
@@ -23,7 +33,7 @@ const PRICE_CONTEXT_NUMBER = new RegExp(
  * need two digits, so "I only have 1 phone" is left alone.
  */
 const OFFER_CONTEXT_NUMBER = new RegExp(
-  String.raw`(?:\b(?:offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing))\b[\s:,-]*(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}\d+(?:[.,]\d+)*|\b(?:i|we)(?:'?ve)?(?: only| just)? (?:have|got)(?: only| just)? \d{2,}(?:[.,]\d+)*)\b(?!\s?(?:${COUNTS})\b)|\b\d+(?:[.,]\d+)*\s+(?:is\s+)?(?:my|the)\s+(?:(?:final|last|best|max)\s+)?(?:offer|budget)\b`,
+  String.raw`(?:\b(?:offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing))\b[\s:,-]*(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}${AMOUNT}|\b(?:i|we)(?:'?ve)?(?: only| just)? (?:have|got)(?: only| just)? \d{2,}(?:[.,]\d+)*)\b(?!\s?(?:${COUNTS})\b)|\b\d+(?:[.,]\d+)*\s+(?:is\s+)?(?:my|the)\s+(?:(?:final|last|best|max)\s+)?(?:offer|budget)\b`,
   'i'
 );
 const SCALE_WORD = /\b(?:thousand|million|billion|grand|hundred)\b/i;
@@ -42,6 +52,7 @@ export function containsSantaMoneyTalk(message: string): boolean {
   const text = plain(message);
   if (
     OFFER_CONTEXT_NUMBER.test(text) ||
+    SMALL_WORD_PRICE.test(text) ||
     CURRENCY.test(text) ||
     SCALE_WORD.test(text) ||
     SHORTHAND.test(text) ||

@@ -253,3 +253,21 @@ describe('bugfix: a listed model number is not money', () => {
     expect(result.handover?.shopperOffer).toBe(50000);
   });
 });
+
+describe('bugfix: amounts the team note must not guess', () => {
+  it('never sends a written-out price beside a checked cart line', () => {
+    expect(
+      handedOver(
+        decide('Yours for fifty!', { offers: [offer('Demo Phone X', 98000)] })
+      )
+    ).toBe(true);
+  });
+
+  it('reports no offer when one message has different amounts', () => {
+    const result = decide('x', {
+      shopper: ['70k for one phone and 80k for the other'],
+    });
+    expect(handedOver(result)).toBe(true);
+    expect(result.handover?.shopperOffer).toBeUndefined();
+  });
+});

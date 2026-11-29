@@ -2,28 +2,41 @@ const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * The one listed product whose whole name the message writes. Two different
- * products name neither, so the team is never told the wrong one.
+ * The one listed product whose whole name the message writes. A shorter name
+ * inside a longer one's words is the same mention; written on its own as well
+ * ("MacBook and MacBook Air") it is a second product. Two different products
+ * name neither, so the team is never told the wrong one.
  */
 export function listedProductNamedIn(
   message: string,
   names: readonly string[]
 ): string | undefined {
-  const written = names
-    .filter(
-      (name) =>
-        name.trim() &&
-        new RegExp(
-          String.raw`(?<![\p{L}\p{N}])${escapeRegExp(name.trim())}(?![\p{L}\p{N}])`,
-          'iu'
-        ).test(message)
-    )
-    .sort((a, b) => b.length - a.length);
-  const [longest] = written;
-  const unambiguous = written.every((name) =>
-    longest?.toLowerCase().includes(name.toLowerCase())
+  const mentions = names.flatMap((listed) => {
+    const name = listed.trim();
+    if (!name) return [];
+    const written = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${escapeRegExp(name)}(?![\p{L}\p{N}])`,
+      'giu'
+    );
+    return Array.from(message.matchAll(written), (match) => ({
+      name: listed,
+      start: match.index,
+      end: match.index + match[0].length,
+    }));
+  });
+  const separate = mentions.filter(
+    (mention) =>
+      !mentions.some(
+        (other) =>
+          other.start <= mention.start &&
+          other.end >= mention.end &&
+          other.end - other.start > mention.end - mention.start
+      )
   );
-  return unambiguous ? longest : undefined;
+  const [first] = separate;
+  return separate.every((mention) => mention.name === first?.name)
+    ? first?.name
+    : undefined;
 }
 
 /**

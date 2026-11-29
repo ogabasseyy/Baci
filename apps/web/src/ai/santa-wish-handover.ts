@@ -100,12 +100,20 @@ export function decideSantaWishReply(input: {
     const messages = productName
       ? shopperMessages.slice(-1)
       : [...shopperMessages].reverse();
-    const [shopperOffer] = messages.flatMap((message) =>
-      shopperAmounts(
-        withoutForeignAmounts(message, input.currency),
-        productName ?? ''
+    // Several different amounts in one message: the team is told none
+    // rather than a guess.
+    const amounts = messages
+      .map(
+        (message) =>
+          new Set(
+            shopperAmounts(
+              withoutForeignAmounts(message, input.currency),
+              productName ?? ''
+            )
+          )
       )
-    );
+      .find((found) => found.size > 0);
+    const [shopperOffer] = amounts?.size === 1 ? amounts : [];
     return {
       reply: SANTA_ELF_HANDOVER_REPLY,
       offers: [],

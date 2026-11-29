@@ -176,3 +176,30 @@ describe('words that agree a sale', () => {
     expect(santaAgreesASale(text)).toBe(false);
   });
 });
+
+describe('bugfix: written-out amounts are money', () => {
+  it.each([
+    'Yours for fifty!',
+    'The price is one',
+    'Yours for five, little one',
+    'The price is twenty-five',
+    'It costs seven',
+    'I offer fifty for the phone',
+    'My budget is ninety',
+    'Pay just forty',
+  ])('flags %s', (text) => {
+    expect(containsSantaMoneyTalk(text)).toBe(true);
+  });
+
+  it.each([
+    'I wish for one thing: health for my family',
+    'A gift for two of your children',
+    'I have loved you for twenty years',
+    'I have loved you for twenty-five years',
+    'I have loved you for twenty five years',
+    'Santa has been busy for ten days',
+    'Wishing for nine happy reindeer',
+  ])('leaves %s alone', (text) => {
+    expect(containsSantaMoneyTalk(text)).toBe(false);
+  });
+});

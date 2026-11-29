@@ -47,3 +47,14 @@ describe('withoutForeignAmounts', () => {
     ]);
   });
 });
+
+describe('bugfix: currency words written before the number', () => {
+  it.each([
+    'dollars 700 for Demo Phone X',
+    'euros 500 please',
+  ])('is not an NGN offer: %s', (message) => {
+    expect(
+      shopperAmounts(withoutForeignAmounts(message, 'NGN'), 'Demo Phone X')
+    ).toEqual([]);
+  });
+});

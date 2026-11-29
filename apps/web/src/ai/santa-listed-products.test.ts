@@ -37,3 +37,19 @@ describe('withoutListedModelNumbers', () => {
     );
   });
 });
+
+describe('bugfix: two products where one name contains the other', () => {
+  const nested = ['MacBook', 'MacBook Air'];
+
+  it('names neither when both are written', () => {
+    expect(
+      listedProductNamedIn('70k for MacBook and 80k for MacBook Air', nested)
+    ).toBeUndefined();
+  });
+
+  it('still names the longer one written on its own', () => {
+    expect(listedProductNamedIn('80k for the macbook air', nested)).toBe(
+      'MacBook Air'
+    );
+  });
+});

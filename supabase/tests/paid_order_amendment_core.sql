@@ -93,6 +93,32 @@ BEGIN
     IF SQLERRM <> 'order_not_found' THEN RAISE; END IF;
   END;
   PERFORM set_config('request.jwt.claim.sub',v_actor::text,true);
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'Eligible Paystack card order was not advertised';
+  END IF;
+  UPDATE public.orders SET currency = 'USD' WHERE id = v_order;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Ineligible currency still advertises paid-order changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'USD order preview was admitted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+  END;
+  UPDATE public.orders SET currency = 'NGN', payment_method = 'bank_transfer' WHERE id = v_order;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Ineligible payment method still advertises paid-order changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'Bank-transfer order preview was admitted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+  END;
+  UPDATE public.orders SET payment_method = 'card' WHERE id = v_order;
   v_preview := public.preview_paid_order_amendment(v_order,jsonb_build_object(
     'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
   IF (v_preview->>'adjustmentMinor')::bigint <> (v_expected->>'adjustmentMinor')::bigint

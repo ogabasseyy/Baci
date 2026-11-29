@@ -92,4 +92,32 @@ describe('usePaidOrderSettlementPending', () => {
     );
     expect(storage.removeItem).not.toHaveBeenCalled();
   });
+
+  it.each([
+    'marker',
+    'command',
+  ] as const)('exposes authoritative recovery when reading the saved %s fails', async (read) => {
+    if (read === 'marker') {
+      storage.getItem.mockRejectedValueOnce(new Error('storage unavailable'));
+    } else {
+      storage.getItem
+        .mockResolvedValueOnce(null)
+        .mockRejectedValueOnce(new Error('storage unavailable'));
+    }
+    const { result } = renderHook(
+      () =>
+        usePaidOrderSettlementPending({
+          operatorId: id,
+          orderId: id,
+          amendmentId: id,
+        }),
+      { wrapper }
+    );
+    await waitFor(() =>
+      expect(result.current.unreadableSavedAction).toBe(true)
+    );
+    expect(result.current.pending.isSuccess).toBe(true);
+    expect(result.current.pending.isError).toBe(false);
+    expect(result.current.unreadableMessage).toBe(true);
+  });
 });

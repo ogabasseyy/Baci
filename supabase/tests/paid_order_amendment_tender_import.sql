@@ -10,8 +10,13 @@ DECLARE
   template jsonb := jsonb_build_object('method','cash','receiptReference','VALID-RECEIPT-01',
     'reconciliationReference','CLOSEOUT-123','amountMinor',2000000,'occurredAt',now());
   local_receipt jsonb := template || jsonb_build_object('orderId',a->>'order');
+  receipt_z jsonb := template || jsonb_build_object('orderId',a->>'order',
+    'receiptReference','Z-ORDERED-01','reconciliationReference','CLOSEOUT-Z-001');
+  receipt_a jsonb := template || jsonb_build_object('orderId',a->>'order',
+    'receiptReference','A-ORDERED-01','reconciliationReference','CLOSEOUT-A-001');
   foreign_receipt jsonb := template || jsonb_build_object('orderId',b->>'order','receiptReference','FOREIGN-RECEIPT-01');
   ids jsonb;
+  ordered_ids jsonb;
 BEGIN
   IF has_function_privilege('authenticated','public.import_paid_order_tender_receipts(uuid,text,jsonb)','EXECUTE')
     OR has_function_privilege('anon','public.import_paid_order_tender_receipts(uuid,text,jsonb)','EXECUTE') THEN
@@ -46,6 +51,14 @@ BEGIN
       WHERE id = (ids->>0)::uuid AND bound_order_id = (a->>'order')::uuid AND amount_minor = 2000000
         AND statement_entry = 'finance-till/CLOSEOUT-123' AND collection_method = 'cash')
   THEN RAISE EXCEPTION 'Signed receipt scope, audit or replay drift'; END IF;
+  ordered_ids := public.import_paid_order_tender_receipts(merchant,'finance-till',
+    jsonb_build_array(receipt_z,receipt_a));
+  IF jsonb_array_length(ordered_ids) IS DISTINCT FROM 2
+    OR NOT EXISTS (SELECT 1 FROM private.paid_order_bank_evidence
+      WHERE id = (ordered_ids->>0)::uuid AND statement_entry = 'finance-till/CLOSEOUT-Z-001')
+    OR NOT EXISTS (SELECT 1 FROM private.paid_order_bank_evidence
+      WHERE id = (ordered_ids->>1)::uuid AND statement_entry = 'finance-till/CLOSEOUT-A-001')
+  THEN RAISE EXCEPTION 'Imported evidence IDs no longer match manifest receipt order'; END IF;
 END;
 $$;
 ROLLBACK;

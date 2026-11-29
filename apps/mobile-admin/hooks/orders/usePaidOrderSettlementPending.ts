@@ -27,11 +27,17 @@ export function usePaidOrderSettlementPending({
   const pending = useQuery({
     queryKey,
     queryFn: async () => {
-      if ((await asyncStorage.getItem(unreadableKey)) === '1') {
+      let saved: string | null;
+      try {
+        if ((await asyncStorage.getItem(unreadableKey)) === '1') {
+          setUnreadableMessage(true);
+          return { unreadable: true as const };
+        }
+        saved = await asyncStorage.getItem(storageKey);
+      } catch {
         setUnreadableMessage(true);
         return { unreadable: true as const };
       }
-      const saved = await asyncStorage.getItem(storageKey);
       if (!saved) return null;
       let decoded: unknown;
       try {

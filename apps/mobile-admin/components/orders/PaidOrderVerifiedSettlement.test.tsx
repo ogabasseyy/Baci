@@ -175,3 +175,43 @@ it('keeps settlement actions blocked until a failed post-submit refresh recovers
   await waitFor(() => expect(refund).toBeEnabled());
   expect(refreshOrder).toHaveBeenCalledTimes(2);
 });
+
+it('offers an authoritative reload when saved-settlement storage cannot be read', async () => {
+  vi.clearAllMocks();
+  mocks.get.mockRejectedValueOnce(new Error('storage unavailable'));
+  mocks.remove.mockResolvedValue(undefined);
+  const refreshOrder = vi.fn().mockResolvedValue(true);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PaidOrderVerifiedSettlement
+        orderId={id}
+        amendmentId={id}
+        operatorId={id}
+        colors={testColors}
+        refreshOrder={refreshOrder}
+        verification={{
+          canStart: false,
+          canRefund: true,
+          summary: { amendmentId: id },
+          customer: null,
+          isVerifiedFunding: true,
+          verifiedCreditDirectRefund: true,
+          events: [],
+          bankEvidence: [],
+        }}
+      />
+    </QueryClientProvider>
+  );
+
+  const refund = screen.getByRole('button', {
+    name: 'Record verified Credit Direct refund',
+  });
+  expect(
+    await screen.findByRole('button', { name: 'Reload order status' })
+  ).toBeVisible();
+  expect(refund).toBeDisabled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reload order status' }));
+  await waitFor(() => expect(refund).toBeEnabled());
+  expect(refreshOrder).toHaveBeenCalledOnce();
+});

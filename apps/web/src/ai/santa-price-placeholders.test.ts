@@ -41,4 +41,12 @@ describe('Santa price placeholders', () => {
       ])
     ).toBe('₦98,000');
   });
+
+  it('matches the full catalog name of a product whose offer name was cut', () => {
+    const full = `Phone ${'Z'.repeat(250)}`;
+    const cut = offer(full.slice(0, 200), 98000);
+    const text = `{{PRICE:${full}}}`;
+    expect(unknownSantaPricePlaceholders(text, [cut])).toEqual([]);
+    expect(fillSantaPricePlaceholders(text, [cut])).toBe('₦98,000');
+  });
 });

@@ -210,7 +210,12 @@ export async function verifySantaAnswer(input: {
     if (
       asked &&
       (!shopperAskedForTeam(shopper.at(-1)) ||
-        !shopperOfferedAmount(shopper, asked.price, asked.productName))
+        !shopperOfferedAmount(
+          shopper,
+          asked.price,
+          asked.productName,
+          input.currency
+        ))
     ) {
       return refused;
     }

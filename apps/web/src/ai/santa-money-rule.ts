@@ -12,11 +12,12 @@ const CURRENCY =
 const CODE_BY_NUMBER = /\d\s?[A-Z]{3}\b|\b[A-Z]{3}\s?\d/;
 const COUNTS = String.raw`GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|px|kids?|children|years?|months?|days?|hours?|minutes?|people|friends?|wishes|gifts?|times`;
 /**
- * A number of any size right after price words ("yours for 50", "costs 75",
- * "only 20"), checked before the year and size exemptions below.
+ * A number of any size after price words, allowing a colon or a few small
+ * words between ("yours for 50", "the price is 50", "your price: 50"),
+ * checked before the year and size exemptions below.
  */
 const PRICE_CONTEXT_NUMBER = new RegExp(
-  String.raw`\b(?:for|at|only|just|pay|price|costs?|deal)\s+\d+(?:[.,]\d+)*\b(?!\s?(?:${COUNTS})\b)`,
+  String.raw`\b(?:for|at|only|just|pay|price|costs?|deal)\b[\s:,-]*(?:(?:is|of|be|will|would|just|only|now|at|for|it'?s|a)\s+){0,3}\d+(?:[.,]\d+)*\b(?!\s?(?:${COUNTS})\b)`,
   'i'
 );
 const SCALE_WORD = /\b(?:thousand|million|billion|grand|hundred)\b/i;

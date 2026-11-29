@@ -49,4 +49,31 @@ describe('shopperOfferedAmount', () => {
       shopperOfferedAmount(['70k for the iPhone 16'], 70000, 'iPhone 15')
     ).toBe(false);
   });
+
+  it('ignores an offer in another currency', () => {
+    expect(
+      shopperOfferedAmount(
+        ['$700 for the iPhone 15; please ask the team'],
+        700,
+        'iPhone 15',
+        'NGN'
+      )
+    ).toBe(false);
+    expect(
+      shopperOfferedAmount(['₦700 for the iPhone 15'], 700, 'iPhone 15', 'NGN')
+    ).toBe(true);
+  });
+
+  it('needs the distinguishing words of an unnumbered name', () => {
+    expect(
+      shopperOfferedAmount(['70k for the MacBook Pro'], 70000, 'MacBook Air')
+    ).toBe(false);
+    expect(
+      shopperOfferedAmount(
+        ['70k for the iphone 15 pro max'],
+        70000,
+        'Apple iPhone 15 Pro Max 256GB'
+      )
+    ).toBe(true);
+  });
 });

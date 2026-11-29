@@ -22,8 +22,8 @@ const GENERIC = new Set(['phone', 'phones', 'with', 'from', 'used', 'new']);
 
 /**
  * True when a shopper message names this product: every word of its name that
- * holds a number ("15", "s24") and at least one other word ("iphone"), so
- * "the iPhone 16" never counts for an iPhone 15.
+ * holds a number ("15", "s24", sizes aside) and most of its other words, so
+ * "the iPhone 16" never counts for an iPhone 15, nor "MacBook Pro" for Air.
  */
 export function messageNamesProduct(
   message: string,
@@ -33,7 +33,10 @@ export function messageNamesProduct(
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((token) => token && !GENERIC.has(token));
-  const numbered = tokens.filter((token) => /\d/.test(token));
+  // A storage size ("256gb") is a detail, not what tells models apart.
+  const numbered = tokens.filter(
+    (token) => /\d/.test(token) && !/^\d+(?:gb|tb)$/.test(token)
+  );
   const lettered = tokens.filter(
     (token) => !/\d/.test(token) && token.length >= 3
   );
@@ -41,7 +44,68 @@ export function messageNamesProduct(
   const words = new Set(message.toLowerCase().split(/[^a-z0-9]+/));
   return (
     numbered.every((token) => words.has(token)) &&
-    (lettered.length === 0 || lettered.some((token) => words.has(token)))
+    // Most of the other words, so "MacBook Pro" is not "MacBook Air".
+    lettered.filter((token) => words.has(token)).length * 2 > lettered.length
+  );
+}
+
+const FOREIGN_CODES = [
+  'USD',
+  'GBP',
+  'EUR',
+  'CAD',
+  'AUD',
+  'JPY',
+  'INR',
+  'BRL',
+  'ZAR',
+  'AED',
+  'KES',
+  'GHS',
+  'EGP',
+  'XAF',
+  'XOF',
+  'RWF',
+  'TZS',
+  'UGX',
+  'NGN',
+];
+const SYMBOL_CODES: Record<string, string> = {
+  $: 'USD',
+  '£': 'GBP',
+  '€': 'EUR',
+  '¥': 'JPY',
+  '₹': 'INR',
+  '₦': 'NGN',
+};
+const WORD_CODES: Record<string, string> = {
+  dollar: 'USD',
+  dollars: 'USD',
+  pound: 'GBP',
+  pounds: 'GBP',
+  euro: 'EUR',
+  euros: 'EUR',
+  naira: 'NGN',
+  cedi: 'GHS',
+  cedis: 'GHS',
+};
+const MARKED_AMOUNT = new RegExp(
+  String.raw`([$£€¥₹₦]|\b(?:${FOREIGN_CODES.join('|')})\b)\s?\d[\d,.]*\s?k?\b|\d[\d,.]*\s?k?\s?(\b(?:${FOREIGN_CODES.join('|')}|dollars?|pounds?|euros?|cedis?|naira)\b)`,
+  'gi'
+);
+
+/** The message with amounts marked in another currency removed. */
+function withoutForeignAmounts(message: string, currency: string): string {
+  return message.replace(
+    MARKED_AMOUNT,
+    (whole, before?: string, after?: string) => {
+      const marker = (before ?? after ?? '').trim();
+      const code =
+        SYMBOL_CODES[marker] ??
+        WORD_CODES[marker.toLowerCase()] ??
+        marker.toUpperCase();
+      return code === currency.toUpperCase() ? whole : ' ';
+    }
   );
 }
 
@@ -66,14 +130,16 @@ export function shopperAmounts(message: string, productName = ''): number[] {
 export function shopperOfferedAmount(
   messages: readonly string[],
   amount: number,
-  productName: string
+  productName: string,
+  currency = 'NGN'
 ): boolean {
   const wanted = santaMinorUnits(amount);
   return messages.some(
     (message) =>
       messageNamesProduct(message, productName) &&
-      shopperAmounts(message, productName).some(
-        (value) => santaMinorUnits(value) === wanted
-      )
+      shopperAmounts(
+        withoutForeignAmounts(message, currency),
+        productName
+      ).some((value) => santaMinorUnits(value) === wanted)
   );
 }

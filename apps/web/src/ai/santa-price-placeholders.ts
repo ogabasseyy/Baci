@@ -1,4 +1,7 @@
-import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
+import {
+  CHAT_SANTA_MAX_NAME_LENGTH,
+  type ChatSantaOffer,
+} from '@/schemas/chat-santa-offer';
 
 /**
  * Santa never types a price. It writes `{{PRICE:<exact product name>}}` and
@@ -8,6 +11,40 @@ import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 const PLACEHOLDER = /\{\{\s*PRICE\s*:\s*([^}]*?)\s*\}\}/gi;
 
 const key = (name: string) => name.trim().toLowerCase();
+
+/**
+ * The offer a placeholder names. An offer stores a name cut to the schema's
+ * limit, so a longer full catalog name matches by that cut prefix.
+ */
+function offerFor(
+  name: string,
+  offers: ReadonlyMap<string, ChatSantaOffer>
+): ChatSantaOffer | undefined {
+  const wanted = key(name);
+  const exact = offers.get(wanted);
+  if (exact) return exact;
+  for (const [stored, offer] of offers) {
+    if (
+      stored.length >= CHAT_SANTA_MAX_NAME_LENGTH &&
+      wanted.startsWith(stored)
+    ) {
+      return offer;
+    }
+  }
+  return undefined;
+}
+
+/** The best price per product, which is the one the cart charges. */
+function bestByName(offers: readonly ChatSantaOffer[]) {
+  const byName = new Map<string, ChatSantaOffer>();
+  for (const offer of offers) {
+    const kept = byName.get(key(offer.name));
+    if (!kept || offer.grantedPrice < kept.grantedPrice) {
+      byName.set(key(offer.name), offer);
+    }
+  }
+  return byName;
+}
 
 function money(amount: number, currency: string): string {
   return new Intl.NumberFormat('en-NG', {
@@ -23,10 +60,10 @@ export function unknownSantaPricePlaceholders(
   text: string,
   offers: readonly ChatSantaOffer[]
 ): string[] {
-  const known = new Set(offers.map((offer) => key(offer.name)));
+  const byName = bestByName(offers);
   return Array.from(text.matchAll(PLACEHOLDER))
     .map((match) => match[1] ?? '')
-    .filter((name) => !known.has(key(name)));
+    .filter((name) => !offerFor(name, byName));
 }
 
 /** The reply with every placeholder replaced by its product's checked price. */
@@ -34,16 +71,9 @@ export function fillSantaPricePlaceholders(
   text: string,
   offers: readonly ChatSantaOffer[]
 ): string {
-  // The best price per product, which is the one the cart charges.
-  const byName = new Map<string, ChatSantaOffer>();
-  for (const offer of offers) {
-    const kept = byName.get(key(offer.name));
-    if (!kept || offer.grantedPrice < kept.grantedPrice) {
-      byName.set(key(offer.name), offer);
-    }
-  }
+  const byName = bestByName(offers);
   return text.replace(PLACEHOLDER, (whole, name: string) => {
-    const offer = byName.get(key(name));
+    const offer = offerFor(name, byName);
     return offer ? money(offer.grantedPrice, offer.currency) : whole;
   });
 }

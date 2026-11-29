@@ -3,6 +3,7 @@ import {
   assertAllowedAssetUrl,
   extractAllCssResourceUrls,
   normalizeCssForInspection,
+  rewriteCssDeclaredAssetUrls,
   validateAndNormalizeMerchantCss,
 } from './css-safety';
 
@@ -51,5 +52,14 @@ describe('css-safety', () => {
         new Set(['src/a.css'])
       )
     ).toThrow(/Forbidden @plugin/);
+
+    const rewritten = rewriteCssDeclaredAssetUrls(
+      '.hero{content:"url(/assets/a)";background:url("/assets/\\61");background-image:image-set(\'/assets/a\' 1x, url(/assets/a) 2x);mask:url(#clip)}',
+      '/published/ogabassey/deadbeef',
+      declared
+    );
+    expect(rewritten).toBe(
+      '.hero{content:"url(/assets/a)";background:url("/published/ogabassey/deadbeef/assets/a");background-image:image-set(\'/published/ogabassey/deadbeef/assets/a\' 1x, url(/published/ogabassey/deadbeef/assets/a) 2x);mask:url(#clip)}'
+    );
   });
 });

@@ -9,14 +9,19 @@ import {
 describe('compileStorefrontWorker capability & closed-graph enforcement', () => {
   it('compiles deterministically without executing merchant module code and enforces zero bindings', async () => {
     const manifest = createOgabasseyStorefrontManifest();
+    manifest.files[0] = {
+      path: 'src/styles/theme.css',
+      content: '.hero-bg { background-image: url("/assets/hero-banner"); }',
+    };
     manifest.files[manifest.files.length - 1] = {
       path: 'src/StorefrontApp.tsx',
       content: `
+        import './styles/theme.css';
         if (typeof globalThis !== 'undefined' && globalThis.__COMPILER_HOST__) {
           throw new Error('MUST_NOT_EXECUTE_AT_COMPILE_TIME');
         }
         export default function SafeApp() {
-          return <main className="p-6"><h1 className="text-2xl font-bold">Deterministic Store</h1></main>;
+          return <main className="p-6 hero-bg"><h1 className="text-2xl font-bold">Deterministic Store</h1></main>;
         }
       `,
     };
@@ -32,6 +37,11 @@ describe('compileStorefrontWorker capability & closed-graph enforcement', () => 
       expect(first.metrics.clientGzipBytes).toBeLessThanOrEqual(150 * 1024);
       expect(first.metrics.cssGzipBytes).toBeLessThanOrEqual(50 * 1024);
       expect(first.cssCode).toContain('.p-6');
+      expect(first.cssCode).toContain(
+        `/published/ogabassey/${first.buildDigest}/assets/hero-banner`
+      );
+      expect(first.cssCode).not.toContain('url(/assets/hero-banner)');
+      expect(first.cssCode).not.toContain('url("/assets/hero-banner")');
       expect(first.cspGovernance.vettedOrigins).toContain(
         'https://www.googletagmanager.com'
       );

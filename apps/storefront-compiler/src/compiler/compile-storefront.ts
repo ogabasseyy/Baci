@@ -13,6 +13,7 @@ import {
   createClosedStorefrontGraphPlugin,
   StorefrontCompilerError,
 } from './closed-graph-plugin';
+import { rewriteCssDeclaredAssetUrls } from './css-safety';
 import {
   computeManifestSourceDigest,
   sha256Hex,
@@ -246,21 +247,37 @@ export async function compileStorefrontWorker(
 
   const sourceDigest = computeManifestSourceDigest(manifest);
   const buildDigest = sha256Hex([workerCode, clientCode, compiledCss.css]);
+  const cssCode = rewriteCssDeclaredAssetUrls(
+    compiledCss.css,
+    `/published/${manifest.merchantSlug}/${buildDigest}`,
+    declaredAssetIds
+  );
+  const cssRawBytes = Buffer.byteLength(cssCode, 'utf8');
+  const cssGzipBytes = gzipSync(Buffer.from(cssCode, 'utf8')).byteLength;
+  if (
+    cssRawBytes > WORKER_COMPILER_LIMITS.maxCssRawBytes ||
+    cssGzipBytes > WORKER_COMPILER_LIMITS.maxCssGzipBytes
+  ) {
+    throw new StorefrontCompilerError(
+      'BUDGET_EXCEEDED',
+      `Compiled CSS (${cssRawBytes} raw / ${cssGzipBytes} gzipped bytes) exceeds stylesheet budget`
+    );
+  }
 
   return {
     buildDigest,
     sourceDigest,
     workerCode,
     clientCode,
-    cssCode: compiledCss.css,
+    cssCode,
     assets: { clientAssetPath, cssAssetPath },
     metrics: {
       workerRawBytes,
       workerGzipBytes,
       clientRawBytes,
       clientGzipBytes,
-      cssRawBytes: compiledCss.rawBytes,
-      cssGzipBytes: compiledCss.gzipBytes,
+      cssRawBytes,
+      cssGzipBytes,
     },
     bindings: [],
     cspGovernance: summarizeCspGovernance(manifest.cspAllowlist),

@@ -6,11 +6,17 @@ const RAW_CLIENT_FETCH =
     : typeof fetch === 'function'
       ? fetch
       : null;
-const REQ_PROTO = typeof Request === 'function' ? Request.prototype : null;
+const NATIVE_REQUEST = typeof Request === 'function' ? Request : null;
+const REQ_PROTO = NATIVE_REQUEST ? NATIVE_REQUEST.prototype : null;
 const GET_REQ_URL = bindNativeGetter(REQ_PROTO, 'url');
 const GET_REQ_METHOD = bindNativeGetter(REQ_PROTO, 'method');
 const GET_REQ_HEADERS = bindNativeGetter(REQ_PROTO, 'headers');
 const GET_REQ_SIGNAL = bindNativeGetter(REQ_PROTO, 'signal');
+const GET_REQ_BODY = bindNativeGetter(REQ_PROTO, 'body');
+const GET_REQ_BODY_USED = bindNativeGetter(REQ_PROTO, 'bodyUsed');
+const CALL_REQ_ARRAY_BUF = bindNativeMethod(REQ_PROTO, 'arrayBuffer');
+const STREAM_PROTO_NET = typeof ReadableStream === 'function' ? ReadableStream.prototype : null;
+const GET_STREAM_LOCKED_NET = bindNativeGetter(STREAM_PROTO_NET, 'locked');
 const GET_URL_HREF_NET = bindNativeGetter(URL_PROTO, 'href');
 const GET_URL_ORIGIN_NET = bindNativeGetter(URL_PROTO, 'origin');
 const GET_URL_PATH_NET = bindNativeGetter(URL_PROTO, 'pathname');
@@ -32,6 +38,7 @@ function createGuardedStorefrontFetch(initialOrigin) {
       return NATIVE_PROMISE_REJECT(new NATIVE_TYPE_ERR('Fetch API unavailable'));
     }
     let rawUrl = '';
+    let isReqInput = false;
     if (typeof input === 'string') {
       rawUrl = input;
     } else if (input && typeof input === 'object') {
@@ -40,7 +47,10 @@ function createGuardedStorefrontFetch(initialOrigin) {
         rawUrl = asUrlHref;
       } else {
         const asReqUrl = readTrustedProp(GET_REQ_URL, REQ_PROTO, input, 'url');
-        if (typeof asReqUrl === 'string' && asReqUrl.length > 0) rawUrl = asReqUrl;
+        if (typeof asReqUrl === 'string' && asReqUrl.length > 0) {
+          rawUrl = asReqUrl;
+          isReqInput = true;
+        }
       }
     }
     if (!rawUrl) {
@@ -90,8 +100,35 @@ function createGuardedStorefrontFetch(initialOrigin) {
         ? init.signal
         : readTrustedProp(GET_REQ_SIGNAL, REQ_PROTO, input, 'signal');
     if (sig !== undefined) safeInit.signal = sig;
-    if (!isSameOrigin && init && typeof init === 'object' && init.body !== undefined) {
-      safeInit.body = init.body;
+    if (!isSameOrigin && normMethod !== 'get' && normMethod !== 'head') {
+      const hasInitBody = !!(init && typeof init === 'object' && init.body !== undefined);
+      if (hasInitBody) {
+        safeInit.body = init.body;
+        let isStreamBody = false;
+        if (safeInit.body && typeof safeInit.body === 'object') {
+          if (GET_STREAM_LOCKED_NET) {
+            try { GET_STREAM_LOCKED_NET(safeInit.body); isStreamBody = true; } catch {}
+          } else if (typeof safeInit.body.getReader === 'function') {
+            isStreamBody = true;
+          }
+        }
+        if (isStreamBody) safeInit.duplex = 'half';
+      } else if (isReqInput) {
+        if (readTrustedProp(GET_REQ_BODY_USED, REQ_PROTO, input, 'bodyUsed') === true) {
+          return NATIVE_PROMISE_REJECT(new NATIVE_TYPE_ERR('Request body is already used'));
+        }
+        const reqBody = readTrustedProp(GET_REQ_BODY, REQ_PROTO, input, 'body');
+        if (reqBody !== null && CALL_REQ_ARRAY_BUF) {
+          return CALL_PROMISE_THEN(CALL_REQ_ARRAY_BUF(input), (buf) => {
+            safeInit.body = buf;
+            return RAW_CLIENT_FETCH(targetHref, safeInit);
+          });
+        }
+        if (reqBody !== undefined && reqBody !== null) {
+          safeInit.body = reqBody;
+          safeInit.duplex = 'half';
+        }
+      }
     }
     return RAW_CLIENT_FETCH(targetHref, safeInit);
   };

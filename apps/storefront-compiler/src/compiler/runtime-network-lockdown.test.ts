@@ -36,6 +36,7 @@ describe('runtime-network-lockdown', () => {
     const ctx: Record<string, unknown> = {
       URL,
       Request,
+      ReadableStream,
       Promise,
       TypeError,
       Object,
@@ -87,6 +88,27 @@ describe('runtime-network-lockdown', () => {
         redirect: 'error',
       },
     });
+
+    const postReq = new Request('https://www.google-analytics.com/g/collect', {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: 'v=2&tid=G-TEST',
+      credentials: 'include',
+    });
+    await guardedFetch(postReq);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.url).toBe('https://www.google-analytics.com/g/collect');
+    expect(calls[1]?.init).toMatchObject({
+      method: 'POST',
+      credentials: 'omit',
+      redirect: 'error',
+    });
+    expect(calls[1]?.init.duplex).toBeUndefined();
+    const forwarded = new Request(
+      calls[1]?.url ?? '',
+      calls[1]?.init as RequestInit
+    );
+    expect(await forwarded.text()).toBe('v=2&tid=G-TEST');
 
     expect(() => new (winObj.XMLHttpRequest as new () => unknown)()).toThrow(
       /XMLHttpRequest is disabled/

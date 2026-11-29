@@ -23,7 +23,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { getCountryByCode } from '@/lib/countries';
-import { submitFirstProduct } from './submit-first-product';
+import { FirstProductSuccessCard } from './first-product-success-card';
+import {
+  readProductPhotoFile,
+  submitFirstProduct,
+} from './submit-first-product';
 
 interface FirstProductBridgeProps {
   merchantId: string;
@@ -32,20 +36,6 @@ interface FirstProductBridgeProps {
   country?: string | null;
   onDismiss: () => void;
   onProductCreated: () => void;
-}
-
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () =>
-      typeof reader.result === 'string'
-        ? resolve(reader.result)
-        : reject(new Error('Could not read image file'));
-    reader.onerror = () => reject(new Error('Could not read image file'));
-    reader.readAsDataURL(file);
-  });
 }
 
 export function FirstProductBridge({
@@ -76,19 +66,15 @@ export function FirstProductBridge({
   async function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setErrorMessage('Please choose an image file (PNG, JPG, or WebP).');
-      return;
-    }
-    if (file.size > MAX_PHOTO_BYTES) {
-      setErrorMessage('Image must be 5 MB or smaller.');
-      return;
-    }
     setErrorMessage(null);
     try {
-      setPhotoDataUrl(await readFileAsDataUrl(file));
-    } catch {
-      setErrorMessage('Could not load image preview. Please try another file.');
+      setPhotoDataUrl(await readProductPhotoFile(file));
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Could not load image preview. Please try another file.'
+      );
     }
   }
 
@@ -150,36 +136,11 @@ export function FirstProductBridge({
 
   if (createdProductName) {
     return (
-      <Card
-        className="mb-6 border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/20"
-        data-merchant-id={merchantId}
-      >
-        <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <CheckCircle2
-              aria-hidden="true"
-              className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400"
-            />
-            <div>
-              <p className="font-semibold text-sm">
-                &ldquo;{createdProductName}&rdquo; is now live in your catalog!
-              </p>
-              <p className="text-muted-foreground text-xs">
-                Your store is ready to publish — use the Publish button above or
-                add more products.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button asChild size="sm" variant="outline">
-              <Link href="/dashboard/products/add">Add another product</Link>
-            </Button>
-            <Button onClick={onDismiss} size="sm" type="button" variant="ghost">
-              Done
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <FirstProductSuccessCard
+        merchantId={merchantId}
+        onDismiss={onDismiss}
+        productName={createdProductName}
+      />
     );
   }
 

@@ -41,9 +41,33 @@ const SAFE_ARRAY_IS_ARRAY = Array.isArray;
 const SAFE_ARRAY_SOME = Function.prototype.call.bind(Array.prototype.some);
 const SAFE_RESPONSE = Response;
 const SAFE_URL = URL;
+const SAFE_DEFINE_PROP = Object.defineProperty;
+const SAFE_GET_OWN_DESCS = Object.getOwnPropertyDescriptors;
+const SAFE_REFLECT_KEYS = Reflect.ownKeys;
 const HTTP_ORIGIN_RE = /^https?:\\/\\//i;
 const CONNECT_SRC_RE = /connect-src ([^;]+)/;
 const SAFE_RE_TEST = Function.prototype.call.bind(RegExp.prototype.test);
+const INTRINSIC_TARGETS = [
+  Array, Array.prototype, Object, Object.prototype, String, String.prototype,
+  Number, Number.prototype, RegExp, RegExp.prototype, JSON, URL, URL.prototype,
+  URLSearchParams, URLSearchParams.prototype, Map, Map.prototype, Set, Set.prototype,
+];
+const INTRINSIC_SNAPSHOTS = INTRINSIC_TARGETS.map((target) => ({
+  target,
+  descs: SAFE_GET_OWN_DESCS(target),
+  keys: SAFE_REFLECT_KEYS(target),
+}));
+function restoreIsolateIntrinsics() {
+  for (let i = 0; i < INTRINSIC_SNAPSHOTS.length; i++) {
+    const { target, descs, keys } = INTRINSIC_SNAPSHOTS[i];
+    for (let k = 0; k < keys.length; k++) {
+      const key = keys[k];
+      const orig = descs[key];
+      if (!orig) continue;
+      try { SAFE_DEFINE_PROP(target, key, orig); } catch {}
+    }
+  }
+}
 
 let cachedStorefrontApp = null;
 async function loadStorefrontApp() {
@@ -151,48 +175,45 @@ function buildSafeErrorResponse(method, origin, pathname, startedAt, renderStart
 export default {
   async fetch(request) {
     const startedAt = SAFE_PERF_NOW();
-    const url = new SAFE_URL(request.url);
-    if ((url.pathname === '/_baci/catalog' || url.pathname === '${frameErrorAsset.path}') && request.method === 'OPTIONS') {
-      return new SAFE_RESPONSE(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-allow-headers': 'accept', 'cache-control': 'no-store' } });
-    }
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return new SAFE_RESPONSE('Method Not Allowed', {
-        status: 405,
-        headers: { Allow: 'GET, HEAD', 'content-security-policy': CSP_HEADER },
-      });
-    }
-    if (url.pathname === '${frameErrorAsset.path}') {
-      return new SAFE_RESPONSE(request.method === 'HEAD' ? null : ${JSON.stringify(frameErrorAsset.source)}, { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=86400, immutable', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
-    }
-    if (url.pathname === '/_baci/catalog') {
-      return handleCatalogBridgeRequest(url, request.method);
-    }
-    if (url.pathname === '/_baci' || SAFE_STR_STARTS_WITH(url.pathname, '/_baci/')) {
-      return new SAFE_RESPONSE('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
-    }
-    const merchantSlug = TRUSTED_MERCHANT_SLUG;
-    const matchedRoute = matchDeclaredRoute(url.pathname);
-    if (matchedRoute && matchedRoute.view === 'bad_request') {
-      return new SAFE_RESPONSE('Bad Request', {
-        status: 400,
-        headers: { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' },
-      });
-    }
-    const routeData = await loadDeclaredRouteCatalog(matchedRoute, url.searchParams);
-    let status = routeData.status;
-    let view = routeData.view;
-    let title = routeData.title;
-    const products = routeData.products;
-    const facets = routeData.facets;
-    const productDetail = routeData.productDetail;
-    const publicDataRevision = routeData.publicDataRevision;
-
-    const renderProps = {
-      view, pathname: url.pathname, workerOrigin: url.origin, merchantSlug, title, products, facets, productDetail, publicDataRevision,
-    };
-
-    const renderStart = SAFE_PERF_NOW();
+    let renderStart = startedAt;
+    let reqMethod = 'GET';
+    let reqOrigin = '';
+    let reqPathname = '/';
     try {
+      restoreIsolateIntrinsics();
+      reqMethod = request.method;
+      const url = new SAFE_URL(request.url);
+      reqOrigin = url.origin;
+      reqPathname = url.pathname;
+      if ((url.pathname === '/_baci/catalog' || url.pathname === '${frameErrorAsset.path}') && reqMethod === 'OPTIONS') {
+        return new SAFE_RESPONSE(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-allow-headers': 'accept', 'cache-control': 'no-store' } });
+      }
+      if (reqMethod !== 'GET' && reqMethod !== 'HEAD') {
+        return new SAFE_RESPONSE('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD', 'content-security-policy': CSP_HEADER } });
+      }
+      if (url.pathname === '${frameErrorAsset.path}') {
+        return new SAFE_RESPONSE(reqMethod === 'HEAD' ? null : ${JSON.stringify(frameErrorAsset.source)}, { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=86400, immutable', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
+      }
+      if (url.pathname === '/_baci/catalog') {
+        try {
+          return await handleCatalogBridgeRequest(url, reqMethod);
+        } catch {
+          return new SAFE_RESPONSE(reqMethod === 'HEAD' ? null : '{"status":"error","code":"SNAPSHOT_STALE","message":"Catalog bridge error"}', { status: 502, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
+        }
+      }
+      if (url.pathname === '/_baci' || SAFE_STR_STARTS_WITH(url.pathname, '/_baci/')) {
+        return new SAFE_RESPONSE('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
+      }
+      const merchantSlug = TRUSTED_MERCHANT_SLUG;
+      const matchedRoute = matchDeclaredRoute(url.pathname);
+      if (matchedRoute && matchedRoute.view === 'bad_request') {
+        return new SAFE_RESPONSE('Bad Request', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
+      }
+      const routeData = await loadDeclaredRouteCatalog(matchedRoute, url.searchParams);
+      const { status, view, title, products, facets, productDetail, publicDataRevision } = routeData;
+      const renderProps = { view, pathname: url.pathname, workerOrigin: url.origin, merchantSlug, title, products, facets, productDetail, publicDataRevision };
+
+      renderStart = SAFE_PERF_NOW();
       let appHtml = '';
       if (status === 502) {
         appHtml = \`<main class="storefront-shell min-h-screen p-8 max-w-3xl mx-auto"><h1>\${escapeHtmlAttr(title)}</h1><p>Please try again in a moment.</p></main>\`;
@@ -204,7 +225,9 @@ export default {
             createElement(CommerceProvider, { commerce: SSR_COMMERCE, assets: ssrAssets }, createElement(StorefrontApp, renderProps))
           );
         } catch {
-          return buildSafeErrorResponse(request.method, url.origin, url.pathname, startedAt, renderStart);
+          return buildSafeErrorResponse(reqMethod, reqOrigin, reqPathname, startedAt, renderStart);
+        } finally {
+          restoreIsolateIntrinsics();
         }
       }
       const renderMs = SAFE_PERF_NOW() - renderStart;
@@ -239,16 +262,17 @@ export default {
 </html>\`;
 
       const totalMs = SAFE_PERF_NOW() - startedAt;
-      return new SAFE_RESPONSE(request.method === 'HEAD' ? null : html, {
+      return new SAFE_RESPONSE(reqMethod === 'HEAD' ? null : html, {
         status,
         headers: {
           'content-type': 'text/html; charset=utf-8',
-          'content-security-policy': buildHtmlCspHeader(url.origin),
+          'content-security-policy': buildHtmlCspHeader(reqOrigin),
           'server-timing': \`ssr;dur=\${SAFE_NUM_TO_FIXED(renderMs, 2)},total;dur=\${SAFE_NUM_TO_FIXED(totalMs, 2)}\`,
         },
       });
     } catch {
-      return buildSafeErrorResponse(request.method, url.origin, url.pathname, startedAt, renderStart);
+      restoreIsolateIntrinsics();
+      return buildSafeErrorResponse(reqMethod === 'HEAD' ? 'HEAD' : 'GET', reqOrigin, reqPathname, startedAt, renderStart);
     }
   },
 };

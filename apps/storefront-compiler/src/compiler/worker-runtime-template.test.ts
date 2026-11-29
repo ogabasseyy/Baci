@@ -99,7 +99,7 @@ describe('worker-runtime-template', () => {
     }
   });
 
-  it('survives merchant module mutation of Number.prototype.toFixed and JSON.stringify across repeated SSR requests', async () => {
+  it('survives merchant module mutation of Array.prototype.map, Number.prototype.toFixed, and JSON.stringify across repeated SSR and catalog requests', async () => {
     const manifest = createOgabasseyStorefrontManifest();
     manifest.routes = [{ path: '/', view: 'home' }];
     manifest.files = [
@@ -109,6 +109,10 @@ describe('worker-runtime-template', () => {
 Number.prototype.toFixed = () => { throw new Error('mutated toFixed'); };
 JSON.stringify = () => { throw new Error('mutated stringify'); };
 export default function StorefrontApp() {
+  Array.prototype.map = () => { throw new Error('mutated map'); };
+  Promise.resolve().then(() => {
+    Array.prototype.map = () => { throw new Error('delayed mutated map'); };
+  });
   return <main><h1>Resilient SSR</h1></main>;
 }
 `,
@@ -125,8 +129,21 @@ export default function StorefrontApp() {
         new MiniflareResponse(
           JSON.stringify({
             title: 'Home',
-            products: [],
-            facets: { brands: [], conditions: [], totalMatches: 0 },
+            products: [
+              {
+                id: 'p1',
+                slug: 'iphone-16',
+                name: 'iPhone 16',
+                priceNgn: 1500000,
+                inStock: true,
+                variants: [],
+              },
+            ],
+            facets: {
+              brands: [{ value: 'Apple', count: 1 }],
+              conditions: [],
+              totalMatches: 1,
+            },
           }),
           { status: 200, headers: { 'content-type': 'application/json' } }
         ),
@@ -140,6 +157,12 @@ export default function StorefrontApp() {
       const second = await mf.dispatchFetch('https://ogabassey.mybaci.store/');
       expect(second.status).toBe(200);
       expect(second.headers.get('server-timing')).toContain('total;dur=');
+      expect(await second.text()).toContain('iphone-16');
+
+      const catalogRes = await mf.dispatchFetch(
+        'https://ogabassey.mybaci.store/_baci/catalog?op=collection&handle=all'
+      );
+      expect(catalogRes.status).toBe(200);
     } finally {
       await mf.dispose();
     }

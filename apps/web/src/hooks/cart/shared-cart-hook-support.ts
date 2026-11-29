@@ -104,7 +104,9 @@ export const FALLBACK_POLL_MS = 60_000;
 
 export const RECONCILE_POLL_MS = 180_000;
 
-export const FETCH_COALESCE_MS = 15_000;
+export const PROVISION_RETRY_MS = 15_000;
+
+export const FETCH_COALESCE_MS = 5_000;
 
 export const RETRY_BASE_MS = 1_000;
 

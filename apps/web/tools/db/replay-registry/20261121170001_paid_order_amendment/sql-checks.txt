@@ -1,4 +1,5 @@
 supabase/tests/paid_order_amendment_core.sql
+supabase/tests/paid_order_amendment_workspace_eligibility.sql
 supabase/tests/paid_order_amendment_capture.sql
 supabase/tests/paid_order_amendment_concurrency.sql
 supabase/tests/paid_order_amendment_settlement.sql

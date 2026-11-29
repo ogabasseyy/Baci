@@ -1,0 +1,194 @@
+\set ON_ERROR_STOP on
+BEGIN;
+
+DO $$
+BEGIN
+  IF to_regprocedure('public.preview_paid_order_amendment(uuid,jsonb)') IS NULL
+    OR to_regprocedure('public.confirm_paid_order_amendment(uuid,jsonb)') IS NULL
+    OR to_regprocedure('public.read_paid_order_amendment(uuid)') IS NULL THEN
+    RAISE EXCEPTION 'paid order amendment commands are missing';
+  END IF;
+  IF has_table_privilege('authenticated', 'private.paid_order_amendments', 'INSERT')
+    OR has_table_privilege('authenticated', 'private.paid_order_amendment_config', 'UPDATE')
+    OR has_table_privilege('authenticated', 'private.paid_order_offer_amendment_writes', 'INSERT')
+    OR has_table_privilege('service_role', 'private.paid_order_offer_amendment_writes', 'INSERT')
+    OR has_function_privilege('anon', 'public.confirm_paid_order_amendment(uuid,jsonb)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'amendment admission can be bypassed';
+  END IF;
+END
+$$;
+
+ROLLBACK;
+
+-- Run with -v fixture_json="$(cat supabase/tests/fixtures/paid-order-amendments/scenarios.json)"
+\if :{?fixture_json}
+\else
+\set fixture_json `tr -d '\n' < supabase/tests/fixtures/paid-order-amendments/scenarios.json`
+\endif
+BEGIN;
+SELECT set_config('baci.amendment_fixture', :'fixture_json', true) IS NOT NULL AS fixture_loaded;
+
+DO $$
+DECLARE
+  v_case jsonb;
+  v_expected jsonb;
+  v_merchant uuid := gen_random_uuid();
+  v_actor uuid := gen_random_uuid();
+  v_order uuid := gen_random_uuid();
+  v_line uuid := gen_random_uuid();
+  v_original uuid := gen_random_uuid();
+  v_replacement uuid := gen_random_uuid();
+  v_old_variant uuid := gen_random_uuid();
+  v_new_variant uuid := gen_random_uuid();
+  v_old_unit uuid := gen_random_uuid();
+  v_new_unit uuid := gen_random_uuid();
+  v_preview jsonb;
+  v_request jsonb;
+  v_amendment jsonb;
+  v_order_item public.order_items%ROWTYPE;
+  v_line_check text;
+BEGIN
+  SELECT value INTO STRICT v_case FROM jsonb_array_elements(
+    current_setting('baci.amendment_fixture')::jsonb->'cases'
+  ) WHERE value->>'id' = 'upgrade-paystack-plus-offline';
+  v_expected := v_case->'expected';
+
+  PERFORM set_config('request.jwt.claim.role','service_role',true);
+  INSERT INTO auth.users(id, instance_id, aud, role, email, created_at, updated_at)
+    VALUES (v_actor,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',
+      'fixture@example.invalid',now(),now());
+  INSERT INTO public.merchants(id,user_id,email,business_name,slug)
+    VALUES (v_merchant,v_actor,'fixture@example.invalid','Amendment Fixture','fixture-amendment');
+  INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios)
+    VALUES (v_merchant,1,true,ARRAY['paystack_integration_wallet:serialized_variant:upgrade']);
+  INSERT INTO public.orders(id,merchant_id,order_number,source,currency,payment_method,
+    payment_status,shipping_status,total,subtotal,amount_paid)
+  VALUES (v_order,v_merchant,'FIXTURE-AMENDMENT','online_store','NGN','card','paid','pending',
+    (v_case#>>'{order,totalMinor}')::numeric / 100,(v_case#>>'{order,totalMinor}')::numeric / 100,
+    (v_case#>>'{order,totalMinor}')::numeric / 100);
+  INSERT INTO public.products(id,merchant_id,name,price,status,taxable,vat_rate,has_variants,inventory_tracking_policy)
+  VALUES (v_original,v_merchant,'Fixture original',300000,'active',false,0,true,'serialized_strict'),
+    (v_replacement,v_merchant,'Fixture replacement',350000,'active',false,0,true,'serialized_strict');
+  INSERT INTO public.product_variants(id,product_id,merchant_id,inventory_tracking_policy,attributes)
+  VALUES (v_old_variant,v_original,v_merchant,'serialized_strict','{"color":"Black","storage":"128 GB"}'),
+    (v_new_variant,v_replacement,v_merchant,'serialized_strict','{"color":"Black","storage":"256 GB"}');
+  INSERT INTO public.order_items(id,order_id,product_id,variant_id,name,price,quantity,vat_rate,vat_amount)
+  VALUES (v_line,v_order,v_original,v_old_variant,'Fixture original',300000,1,0,0);
+  INSERT INTO public.variant_inventory(
+    id,variant_id,merchant_id,identifier_type,identifier_value,status,order_id,order_item_id
+  ) VALUES (v_old_unit,v_old_variant,v_merchant,'serial','FIXTURE-ORIGINAL','reserved',v_order,v_line),
+    (v_new_unit,v_new_variant,v_merchant,'serial','FIXTURE-REPLACEMENT','available',NULL,NULL);
+  INSERT INTO public.transactions(merchant_id,order_id,transaction_type,amount,currency,status,gateway,gateway_reference,gateway_response)
+  VALUES (v_merchant,v_order,'payment',300000,'NGN','completed','paystack','fixture-amendment-capture','{"channel":"card"}');
+  INSERT INTO public.merchant_settlements(merchant_id,source_type,source_id,gateway,
+    gateway_reference,gross_amount,net_amount,expected_settlement_date,metadata)
+  VALUES (v_merchant,'order',v_order,'paystack','fixture-amendment-capture',300000,299000,current_date,
+    '{"paystack_collection":"integration"}');
+
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  PERFORM set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'cross-tenant preview succeeded';
+  EXCEPTION WHEN no_data_found THEN
+    IF SQLERRM <> 'order_not_found' THEN RAISE; END IF;
+  END;
+  PERFORM set_config('request.jwt.claim.sub',v_actor::text,true);
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'Eligible Paystack card order was not advertised';
+  END IF;
+  SELECT * INTO STRICT v_order_item FROM public.order_items WHERE id = v_line;
+  FOREACH v_line_check IN ARRAY ARRAY['assurance_flag','assurance_fee','vat_rate','vat_amount',
+      'line_extension','order_total'] LOOP
+    CASE v_line_check
+      WHEN 'assurance_flag' THEN
+        UPDATE public.order_items SET has_assurance = true WHERE id = v_line;
+      WHEN 'assurance_fee' THEN
+        UPDATE public.order_items SET assurance_fee = 1 WHERE id = v_line;
+      WHEN 'vat_rate' THEN
+        UPDATE public.order_items SET vat_rate = 1 WHERE id = v_line;
+      WHEN 'vat_amount' THEN
+        UPDATE public.order_items SET vat_amount = 1 WHERE id = v_line;
+      WHEN 'line_extension' THEN
+        UPDATE public.order_items SET line_extension_amount = price * quantity + 1 WHERE id = v_line;
+      WHEN 'order_total' THEN
+        UPDATE public.order_items SET price = price + 1 WHERE id = v_line;
+    END CASE;
+    IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+      RAISE EXCEPTION 'Line condition % still advertised paid-order changes',v_line_check;
+    END IF;
+    BEGIN
+      PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+        'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+      RAISE EXCEPTION 'Preview admitted line condition %',v_line_check;
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+    END;
+    UPDATE public.order_items SET
+      has_assurance = v_order_item.has_assurance,
+      assurance_fee = v_order_item.assurance_fee,
+      vat_rate = v_order_item.vat_rate,
+      vat_amount = v_order_item.vat_amount,
+      line_extension_amount = v_order_item.line_extension_amount,
+      price = v_order_item.price
+    WHERE id = v_line;
+  END LOOP;
+  UPDATE public.order_items SET variant_id = NULL, offer_line = true,
+    offer_id = gen_random_uuid() WHERE id = v_line;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Unsupported legacy offer line still advertises paid-order changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'Legacy offer line preview was admitted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+  END;
+  UPDATE public.order_items SET variant_id = v_order_item.variant_id,
+    offer_line = v_order_item.offer_line,
+    offer_id = v_order_item.offer_id, offer_id_snapshot = v_order_item.offer_id_snapshot
+  WHERE id = v_line;
+  DELETE FROM public.merchant_settlements
+  WHERE source_type = 'order' AND source_id = v_order;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Order without matching settlement still advertises paid-order changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'Order without matching settlement preview was admitted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+  END;
+  INSERT INTO public.merchant_settlements(merchant_id,source_type,source_id,gateway,
+    gateway_reference,gross_amount,net_amount,expected_settlement_date,metadata)
+  VALUES (v_merchant,'order',v_order,'paystack','fixture-amendment-capture',300000,299000,current_date,
+    '{"paystack_collection":"integration"}');
+  UPDATE public.orders SET currency = 'USD' WHERE id = v_order;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Ineligible currency still advertises paid-order changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'USD order preview was admitted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+  END;
+  UPDATE public.orders SET currency = 'NGN', payment_method = 'bank_transfer' WHERE id = v_order;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Ineligible payment method still advertises paid-order changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'Bank-transfer order preview was admitted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+  END;
+  UPDATE public.orders SET payment_method = 'card' WHERE id = v_order;
+END
+$$;
+ROLLBACK;

@@ -42,15 +42,15 @@ export function buildStoreLaunchReadiness(
       id: 'verify_kyc',
       label: 'Verify your identity (KYC)',
       description: facts.kycRequired
-        ? 'NIN, BVN, or CAC required for payments'
+        ? 'NIN, BVN, or CAC required to unlock online payouts'
         : 'Required before enabling Nigerian online payouts',
       completed: !facts.kycRequired || facts.hasVerifiedIdentity,
-      priority: facts.kycRequired ? 'required' : 'recommended',
+      priority: 'recommended',
       category: 'payments',
     },
     {
       ...facts.paymentRequirement,
-      priority: 'required',
+      priority: 'recommended',
       category: 'payments',
     },
     {

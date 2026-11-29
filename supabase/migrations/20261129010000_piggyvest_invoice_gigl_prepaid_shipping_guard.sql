@@ -1,8 +1,10 @@
 -- PiggyVest invoice accounts: refuse GIGL orders whose shipping is prepaid at
 -- checkout. Those orders need Baci-retained shipping before booking, which a
--- direct-to-merchant PiggyVest transfer never provides. Redefines
--- request_piggyvest_order_account from 20261128180000; grants are unchanged
--- by CREATE OR REPLACE.
+-- direct-to-merchant PiggyVest transfer never provides. Also refuses a new
+-- account while an earlier account's payment is received (or in review) but
+-- not yet confirmed, so the customer cannot pay the same balance twice.
+-- Redefines request_piggyvest_order_account from 20261128180000; grants are
+-- unchanged by CREATE OR REPLACE.
 
 CREATE OR REPLACE FUNCTION public.request_piggyvest_order_account(p_order_id uuid)
 RETURNS jsonb
@@ -70,6 +72,15 @@ BEGIN
      OR v_shipping_status IN ('cancelled', 'canceled')
      OR lower(COALESCE(v_payment_status, '')) NOT IN ('pending', 'unpaid', 'partially_paid') THEN
     RETURN jsonb_build_object('outcome', 'ineligible', 'reason', 'order_closed');
+  END IF;
+  -- A payment already landed on an earlier account but is not confirmed yet:
+  -- the order still reads unpaid, so a new number would invite a second
+  -- payment for the same balance. Checked under the order payment lock.
+  IF EXISTS (
+    SELECT 1 FROM public.piggyvest_order_account_requests
+    WHERE order_id = p_order_id AND status IN ('received', 'review')
+  ) THEN
+    RETURN jsonb_build_object('outcome', 'ineligible', 'reason', 'payment_received');
   END IF;
   -- REDVAULT orders are captured and held through Paystack evidence; a
   -- PiggyVest transfer can never satisfy that, so the order cannot take an

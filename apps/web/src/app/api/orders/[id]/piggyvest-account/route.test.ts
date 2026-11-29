@@ -248,6 +248,19 @@ describe('POST /api/orders/[id]/piggyvest-account', () => {
     expect(mocks.reserve).not.toHaveBeenCalled();
   });
 
+  it('refuses a new account while an earlier payment awaits confirmation', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: { outcome: 'ineligible', reason: 'payment_received' },
+      error: null,
+    });
+    const response = await POST(req('POST'), params());
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.code).toBe('ORDER_PAYMENT_RECEIVED');
+    expect(JSON.stringify(body).toLowerCase()).not.toContain('piggyvest');
+    expect(mocks.reserve).not.toHaveBeenCalled();
+  });
+
   it('maps a database authorization failure to 403 without raw details', async () => {
     mocks.rpc.mockResolvedValue({
       data: null,

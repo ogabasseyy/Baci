@@ -81,6 +81,13 @@ export async function POST(
     }
     const outcome = result.data;
     if (outcome.outcome === 'ineligible') {
+      if (outcome.reason === 'payment_received') {
+        return fail(
+          'A payment to an earlier account number for this order has arrived and is being confirmed. Do not send a new number.',
+          'ORDER_PAYMENT_RECEIVED',
+          409
+        );
+      }
       if (outcome.reason === 'shipping_funding') {
         return fail(
           'GIG shipping on this order is paid at checkout, so it cannot use a one-time account number. Use the invoice account number instead.',

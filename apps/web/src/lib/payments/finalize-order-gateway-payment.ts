@@ -21,6 +21,7 @@ import { persistPrePushRetryMarkers } from '@/lib/payments/persist-pre-push-retr
 import { resolveOrderGatewayCompletion } from '@/lib/payments/resolve-order-gateway-completion';
 import { runPaidOrderSideEffects } from '@/lib/payments/run-paid-order-side-effects';
 import { settleCapturedOrderPayment } from '@/lib/payments/settle-captured-order-payment';
+import { hasIncompleteSideEffects } from '@/lib/payments/side-effect-completion';
 
 export async function finalizeOrderGatewayPayment({
   supabase,
@@ -123,9 +124,8 @@ export async function finalizeOrderGatewayPayment({
     .single();
 
   if (orderFetchError || !order) {
-    // Order IS paid, side effects have not run: persist pre-push markers so
-    // the cron drain finds it even after redeliveries are exhausted (the
-    // wedge sweep only scans NOT-paid orders).
+    // Order IS paid, side effects have not run: persist pre-push markers so the
+    // cron drain finds it past redeliveries (the wedge sweep skips paid orders).
     await recordPostCompletionFailure(
       orderFetchError,
       'Paid order fetch failed after atomic completion'
@@ -242,7 +242,7 @@ export async function finalizeOrderGatewayPayment({
     }
 
     const sideEffectsResult = await runPaidOrderSideEffects(sideEffectArgs);
-    sideEffectsIncomplete = sideEffectsResult.failedSteps.length > 0;
+    sideEffectsIncomplete = hasIncompleteSideEffects(sideEffectsResult);
     logger.info({
       concurrentTakeoverSteps: sideEffectsResult.concurrentTakeoverSteps,
       failedSteps: sideEffectsResult.failedSteps,

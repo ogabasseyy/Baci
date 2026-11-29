@@ -2,7 +2,8 @@
 -- prepays at checkout cannot take a PiggyVest invoice account (the transfer
 -- lands in the merchant's wallet, so Baci never retains the tariff and the
 -- booking would be refused after payment). Wallet-funded GIGL orders and
--- non-GIGL orders still get an account.
+-- non-GIGL orders still get an account. Once an earlier account's payment is
+-- received (or in review) but not confirmed, no new account is issued.
 BEGIN;
 
 SELECT pg_catalog.set_config('app.audit_actor_user_id', 'aa7a0000-0000-4000-8000-000000000001', true);
@@ -60,6 +61,43 @@ BEGIN
   r := public.request_piggyvest_order_account('aa7a0000-0000-4000-8000-000000000012');
   IF r->>'outcome' <> 'created' THEN
     RAISE EXCEPTION 'non-GIGL order must get an account, got %', r;
+  END IF;
+END $$;
+
+-- An earlier account's exact payment has landed (received) or needs a human
+-- (review); the order still reads unpaid until the confirm job runs.
+SET LOCAL session_replication_role = replica;
+INSERT INTO public.piggyvest_order_account_requests (order_id, merchant_id, reference, wallet_id, expected_amount_kobo, expires_at, status, received_reference, received_amount_kobo, received_at)
+VALUES
+  ('aa7a0000-0000-4000-8000-000000000011', '6b5cb8a4-5575-456c-b936-8cdfae30db74', 'BACI-PVINV-GIGLRECEIVED', '01KANDA7A3TBX63MW1HXH7CPRF', 5250000, now() + interval '1 day', 'received', 'pv-received-1', 5250000, now()),
+  ('aa7a0000-0000-4000-8000-000000000012', '6b5cb8a4-5575-456c-b936-8cdfae30db74', 'BACI-PVINV-GIGLREVIEW', '01KANDA7A3TBX63MW1HXH7CPRF', 5250000, now() + interval '1 day', 'review', 'pv-review-1', 5250000, now());
+SET LOCAL session_replication_role = origin;
+
+DO $$
+DECLARE
+  r jsonb;
+  v_before bigint;
+BEGIN
+  SELECT count(*) INTO v_before FROM public.piggyvest_order_account_requests
+  WHERE order_id IN ('aa7a0000-0000-4000-8000-000000000011', 'aa7a0000-0000-4000-8000-000000000012');
+
+  r := public.request_piggyvest_order_account('aa7a0000-0000-4000-8000-000000000011');
+  IF r->>'outcome' <> 'ineligible' OR r->>'reason' <> 'payment_received' THEN
+    RAISE EXCEPTION 'a received payment must block a new account, got %', r;
+  END IF;
+  r := public.request_piggyvest_order_account('aa7a0000-0000-4000-8000-000000000012');
+  IF r->>'outcome' <> 'ineligible' OR r->>'reason' <> 'payment_received' THEN
+    RAISE EXCEPTION 'a payment in review must block a new account, got %', r;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.piggyvest_order_account_requests
+      WHERE order_id IN ('aa7a0000-0000-4000-8000-000000000011', 'aa7a0000-0000-4000-8000-000000000012')
+        AND status = 'failed') THEN
+    RAISE EXCEPTION 'a blocked request must not fail the pending earlier request';
+  END IF;
+  IF (SELECT count(*) FROM public.piggyvest_order_account_requests
+      WHERE order_id IN ('aa7a0000-0000-4000-8000-000000000011', 'aa7a0000-0000-4000-8000-000000000012')) <> v_before THEN
+    RAISE EXCEPTION 'a blocked request must not insert a row';
   END IF;
 END $$;
 

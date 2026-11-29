@@ -3,10 +3,15 @@ import {
   requiresProductSelection,
   stripSantaActions,
 } from '@baci/shared/lib';
-import { claimsUnverifiedSantaGrant } from '@/ai/chat-santa-grant-claim';
+import {
+  claimsUnverifiedSantaGrant,
+  disclosesSantaSecrets,
+  mentionsOtherAmounts,
+} from '@/ai/chat-santa-grant-claim';
 import {
   parseSantaTeamRequests,
   type SantaTeamRequest,
+  santaTeamRequestLine,
   stripSantaTeamRequests,
   teamRequestFromTerms,
 } from '@/ai/chat-santa-team-request';
@@ -145,8 +150,10 @@ async function checkTeamRequest(
     currency: string;
     timeoutMs?: number;
   },
-  request: { productName: string; price: number }
+  request: { productName: string; price: number; currency?: string }
 ): Promise<SantaTeamRequest | null> {
+  // An offer in another currency is not a number in this store's money.
+  if (request.currency && request.currency !== input.currency) return null;
   try {
     const lookup = loadSantaProductTerms({
       merchantId: input.merchantId,
@@ -167,6 +174,20 @@ async function checkTeamRequest(
   } catch {
     return null;
   }
+}
+
+/**
+ * Santa's words for a team request, kept only when they name no other price,
+ * then the fixed line naming the exact wish the team receives.
+ */
+function teamRequestReply(visible: string, request: SantaTeamRequest): string {
+  const words = visible.split(request.productName).join(' ');
+  const own =
+    visible &&
+    !mentionsOtherAmounts(words, [request.offeredPrice, request.catalogPrice])
+      ? visible
+      : SANTA_TEAM_REQUEST_REPLY;
+  return `${own}\n\n${santaTeamRequestLine(request)}`;
 }
 
 /**
@@ -193,6 +214,8 @@ export async function verifySantaAnswer(input: {
     dropped: true,
   };
   if (UNPARSED_ACTION_RE.test(visible)) return refused;
+  // Santa's limits come from costs: words that state them are never shown.
+  if (disclosesSantaSecrets(visible)) return refused;
   // Granting and asking a person in one breath contradict each other.
   if (teamRequests.length > 1 || (teamRequests[0] && actions.length > 0)) {
     return refused;
@@ -203,11 +226,12 @@ export async function verifySantaAnswer(input: {
     const teamRequest = asked ? await checkTeamRequest(input, asked) : null;
     // Santa's words promise a person; with no checked request nobody would come.
     if (asked && !teamRequest) return refused;
+    if (!teamRequest) return { reply: visible, offers: [], dropped: false };
     return {
-      reply: visible || (teamRequest ? SANTA_TEAM_REQUEST_REPLY : ''),
+      reply: teamRequestReply(visible, teamRequest),
       offers: [],
       dropped: false,
-      ...(teamRequest ? { teamRequest } : {}),
+      teamRequest,
     };
   }
   if (actions.length > CHAT_SANTA_MAX_OFFERS) return refused;

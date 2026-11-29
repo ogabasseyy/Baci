@@ -5,10 +5,17 @@
  * sentence (or neighbouring pair) with a grant word and an amount, and no
  * negation or question.
  */
-const GRANT_WORD =
-  /\b(?:granted|grant(?:ing)?|approved?|accept(?:ed)?|deal|agreed?|it'?s yours|yours for|you can have it)\b/i;
-const NEGATION =
-  /\b(?:not|no|never|can'?t|cannot|won'?t|unable|isn'?t|couldn'?t|wouldn'?t)\b|naughty|\?/i;
+const GRANT_TERMS = String.raw`granted|grant(?:ing)?|approved?|accept(?:ed)?|deal|agreed?|it'?s yours|yours for|you can have it|can do|go (?:down|as low) to|as low as`;
+const GRANT_WORD = new RegExp(String.raw`\b(?:${GRANT_TERMS})\b`, 'i');
+/**
+ * A negation only counts when it governs the grant ("cannot grant", "not one
+ * the elves can accept"): within a few plain words, with no punctuation
+ * between, so "No problem, it's yours for ₦50,000" is still a promise.
+ */
+const NEGATION = new RegExp(
+  String.raw`\b(?:not|no|never|can'?t|cannot|won'?t|unable|isn'?t|couldn'?t|wouldn'?t)(?:\s+[\w']+){0,4}?\s+(?:${GRANT_TERMS})\b|naughty|\?`,
+  'i'
+);
 
 /** Sentences one at a time and in neighbouring pairs ("₦40,000. Deal!"). */
 function windows(text: string): string[] {
@@ -52,4 +59,25 @@ export function claimsUnverifiedSantaGrant(
       !NEGATION.test(window) &&
       spokenAmounts(window).some((amount) => !allowed.has(cents(amount)))
   );
+}
+
+/**
+ * Santa's limits come from the store's costs, so a reply must never state
+ * them: the Maximum Discount, a small percentage, a lowest or floor price,
+ * the cost price or a margin.
+ */
+const SECRET_NUMBERS =
+  /maximum discount|\b(?:\d|[1-4]\d)(?:\.\d+)?\s?(?:%|per ?cent)|\b(?:lowest|floor|minimum|bottom)(?: possible)? price\b|\bcost price\b|\bmargins?\b/i;
+
+export function disclosesSantaSecrets(text: string): boolean {
+  return SECRET_NUMBERS.test(text);
+}
+
+/** True when the text names an amount other than the allowed ones. */
+export function mentionsOtherAmounts(
+  text: string,
+  allowedAmounts: readonly number[]
+): boolean {
+  const allowed = new Set(allowedAmounts.map(cents));
+  return spokenAmounts(text).some((amount) => !allowed.has(cents(amount)));
 }

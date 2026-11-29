@@ -91,7 +91,7 @@ describe('Santa asks the team about a wish it cannot approve', () => {
     );
     expect(result).toEqual({
       reply:
-        'That is below what I can approve, so I will ask the elves at the workshop.',
+        'That is below what I can approve, so I will ask the elves at the workshop.\n\nWish sent to the team: Demo Phone X at ₦70,000.',
       offers: [],
       dropped: false,
       teamRequest: {

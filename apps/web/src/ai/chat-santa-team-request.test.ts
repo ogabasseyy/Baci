@@ -18,7 +18,7 @@ describe('parseSantaTeamRequests', () => {
     const text =
       'Let me ask the elves! ACTION:ASK_TEAM|PRODUCT:Demo Phone X|PRICE:70,000 NGN.';
     expect(parseSantaTeamRequests(text)).toEqual([
-      { productName: 'Demo Phone X', price: 70000 },
+      { productName: 'Demo Phone X', price: 70000, currency: 'NGN' },
     ]);
     expect(stripSantaTeamRequests(text)).toBe('Let me ask the elves!');
   });

@@ -191,7 +191,46 @@ describe('bugfix: team requests were checked against a stale or loose price', ()
 describe('bugfix: an action-only team request left the shopper with no reply', () => {
   it('tells the shopper the team will look', async () => {
     const result = await verifySantaAnswer(input(ask('70000', '')));
-    expect(result.reply).toBe(SANTA_TEAM_REQUEST_REPLY);
+    expect(result.reply).toBe(
+      `${SANTA_TEAM_REQUEST_REPLY}\n\nWish sent to the team: Demo Phone X at ₦70,000.`
+    );
     expect(result.teamRequest?.offeredPrice).toBe(70000);
+  });
+});
+
+describe('bugfix: Codex round 2 on Santa words and team requests', () => {
+  it('refuses a reply that reveals the discount limit', async () => {
+    expect(
+      await verifySantaAnswer(
+        input('Ho ho! My Maximum Discount is 2% for that.')
+      )
+    ).toEqual(refused);
+  });
+
+  it('refuses a team request whose price is in another currency', async () => {
+    expect(await verifySantaAnswer(input(ask('700 USD')))).toEqual(refused);
+  });
+
+  it('accepts the store currency as a suffix', async () => {
+    const result = await verifySantaAnswer(input(ask('70,000 NGN')));
+    expect(result.teamRequest?.offeredPrice).toBe(70000);
+  });
+
+  it('replaces words naming another price with the checked wish', async () => {
+    const result = await verifySantaAnswer(
+      input(ask('70000', 'I will ask the elves about ₦50,000.'))
+    );
+    expect(result.reply).not.toContain('50,000');
+    expect(result.reply).toContain('Demo Phone X');
+    expect(result.reply).toContain('₦70,000');
+  });
+
+  it('always tells the shopper exactly which wish went to the team', async () => {
+    const result = await verifySantaAnswer(
+      input(ask('70000', 'Let me ask the elves!'))
+    );
+    expect(result.reply).toBe(
+      'Let me ask the elves!\n\nWish sent to the team: Demo Phone X at ₦70,000.'
+    );
   });
 });

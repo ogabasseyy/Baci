@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { claimsUnverifiedSantaGrant } from './chat-santa-grant-claim';
+import {
+  claimsUnverifiedSantaGrant,
+  disclosesSantaSecrets,
+} from './chat-santa-grant-claim';
 
 describe('bugfix: Santa could promise a price in words without a checked offer', () => {
   it.each([
@@ -9,6 +12,9 @@ describe('bugfix: Santa could promise a price in words without a checked offer',
     "It's yours for ₦1. Merry Christmas!",
     'I accept your offer of 60000.',
     'Fine fine, for you it is ₦40,000. Deal!',
+    "No problem, it's yours for ₦50,000.",
+    'No, really, I can do ₦60,000 for you.',
+    'I can go as low as ₦98,000 for you.',
   ])('flags a price promise with no offer behind it: %s', (text) => {
     expect(claimsUnverifiedSantaGrant(text)).toBe(true);
   });
@@ -24,5 +30,23 @@ describe('bugfix: Santa could promise a price in words without a checked offer',
     'Wish granted: a 256 GB phone full of family photos!',
   ])('leaves an honest reply alone: %s', (text) => {
     expect(claimsUnverifiedSantaGrant(text)).toBe(false);
+  });
+});
+
+describe('bugfix: Santa could reveal its floor or discount limit', () => {
+  it.each([
+    'The Maximum Discount is 2% on that one.',
+    'I can only take 2% off, little one.',
+    'My lowest price is ₦98,000.',
+    'Our cost price is a secret!',
+  ])('flags %s', (text) => {
+    expect(disclosesSantaSecrets(text)).toBe(true);
+  });
+
+  it.each([
+    'I am 100% sure your mum will love it.',
+    'Demo Phone X is ₦100,000.',
+  ])('leaves %s alone', (text) => {
+    expect(disclosesSantaSecrets(text)).toBe(false);
   });
 });

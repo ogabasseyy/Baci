@@ -9,7 +9,7 @@ import type { SantaProductTerms } from '@/lib/chatwoot/santa-price-terms';
  * The store checks the product's live terms and the number, then hands the chat to a person
  * with the wish in a private note. Nothing is granted by this line.
  */
-const TEAM_REQUEST_SOURCE = String.raw`ACTION:ASK_TEAM\|PRODUCT:((?:(?!ACTION:).)+?)\|PRICE:\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?![\d,])(?:\s*[A-Z]{3}\b)?[.,!?;:]*`;
+const TEAM_REQUEST_SOURCE = String.raw`ACTION:ASK_TEAM\|PRODUCT:((?:(?!ACTION:).)+?)\|PRICE:\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?![\d,])(?:\s*([A-Z]{3})\b)?[.,!?;:]*`;
 const TEAM_REQUEST_GLOBAL = new RegExp(TEAM_REQUEST_SOURCE, 'gi');
 
 export type SantaTeamRequest = {
@@ -21,11 +21,26 @@ export type SantaTeamRequest = {
 
 export function parseSantaTeamRequests(
   text: string
-): { productName: string; price: number }[] {
+): { productName: string; price: number; currency?: string }[] {
   return Array.from(text.matchAll(TEAM_REQUEST_GLOBAL)).map((match) => ({
     productName: (match[1] ?? '').trim(),
     price: Number.parseFloat((match[2] ?? '').replace(/,/g, '')),
+    ...(match[3] ? { currency: match[3].toUpperCase() } : {}),
   }));
+}
+
+/**
+ * The fixed line the shopper sees with every team request, so the shopper
+ * and the merchant always read the same product and price.
+ */
+export function santaTeamRequestLine(request: SantaTeamRequest): string {
+  const price = new Intl.NumberFormat('en-NG', {
+    style: 'currency',
+    currency: request.currency,
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+  }).format(request.offeredPrice);
+  return `Wish sent to the team: ${request.productName} at ${price}.`;
 }
 
 export function stripSantaTeamRequests(text: string): string {

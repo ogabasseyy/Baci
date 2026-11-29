@@ -105,12 +105,20 @@ export function buildContentSecurityPolicyHeader(
   const imgSrc = Array.from(
     new Set(["'self'", 'https://cdn.usebaci.com', 'data:', ...imgOrigins])
   ).join(' ');
-  const tenantSubdomainOrigin = `https://${manifest.merchantSlug}.usebaci.com`;
-  const canonicalHostOrigin = manifest.hostOrigin ?? tenantSubdomainOrigin;
+  const isolatedStorefrontOrigin = `https://${manifest.merchantSlug}.mybaci.store`;
+  const platformShellOrigin = `https://${manifest.merchantSlug}.usebaci.com`;
+  const canonicalHostOrigin =
+    manifest.hostOrigin ??
+    (manifest.mode === 'full-code'
+      ? isolatedStorefrontOrigin
+      : platformShellOrigin);
   const connectSrc = Array.from(
     new Set([
       'https://api.usebaci.com',
-      `${tenantSubdomainOrigin}/_baci/catalog`,
+      `${isolatedStorefrontOrigin}/_baci/catalog`,
+      ...(manifest.mode === 'composable'
+        ? [`${platformShellOrigin}/_baci/catalog`]
+        : []),
       `${canonicalHostOrigin}/_baci/catalog`,
       ...connectOrigins,
     ])
@@ -121,7 +129,8 @@ export function buildContentSecurityPolicyHeader(
           new Set([
             'https://usebaci.com',
             ...(manifest.previewOrigin ? [manifest.previewOrigin] : []),
-            tenantSubdomainOrigin,
+            platformShellOrigin,
+            isolatedStorefrontOrigin,
             canonicalHostOrigin,
           ])
         )
@@ -134,6 +143,7 @@ export function buildContentSecurityPolicyHeader(
   ).join(' ');
   return [
     "default-src 'none'",
+    ...(manifest.mode === 'composable' ? ['sandbox allow-scripts'] : []),
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src ${imgSrc}`,

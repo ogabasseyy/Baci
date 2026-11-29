@@ -13,7 +13,7 @@ import {
   createClosedStorefrontGraphPlugin,
   StorefrontCompilerError,
 } from './closed-graph-plugin';
-import { rewriteCssDeclaredAssetUrls } from './css-safety';
+import { rewriteCssDeclaredAssetUrls } from './css-asset-rewriter';
 import {
   computeManifestSourceDigest,
   sha256Hex,
@@ -53,10 +53,10 @@ export interface CompiledStorefrontRelease {
 /**
  * Compiles a merchant storefront manifest into an isolated Worker + client release.
  *
- * Security is enforced by capability boundaries rather than static JS AST denylisting:
+ * Security is enforced by architectural origin separation and capability boundaries rather than in-realm JS monkey-patching:
  * 1. Closed-graph esbuild + Tailwind v4 resolution (pinned package allowlist, virtual files, declared assets).
  * 2. Zero-binding V8 isolate (`bindings: []`) + Outbound Worker (`merchant_id` bound from dispatch params) + runtime SSR try/catch fallback.
- * 3. Browser capability containment: strict CSP (`script-src 'self'`, `worker-src 'none'`, `form-action 'none'`, `base-uri 'none'`, `object-src 'none'`, `frame-src 'none'`), `window.open` lockdown, host-bound `frame-ancestors` + parent `frame-src` CSP + `bindExperiencePort` single-load teardown for opaque `sandbox="allow-scripts"` frames, and a fail-closed pre-entry `window.navigation` (`currentEntry !== null`) `'navigate'` guard for standalone `full-code` storefronts.
+ * 3. Browser origin & CSP isolation: `composable` releases enforce an opaque `null` origin via `<iframe sandbox="allow-scripts">` and HTTP `CSP: sandbox allow-scripts`; `full-code` releases execute exclusively on dedicated cookieless, storage-isolated edge origins (`https://<merchantSlug>.mybaci.store` or `https://<preview>.baci-preview.com`, never `*.usebaci.com` or Next.js app hosts), governed by HTTP CSP (`script-src 'self'`, `connect-src`, `webrtc 'block'`, `worker-src 'none'`, `form-action 'none'`, `base-uri 'none'`, `object-src 'none'`, `frame-src 'none'`) and fail-closed Navigation API routing.
  */
 export async function compileStorefrontWorker(
   rawInput: unknown
@@ -101,7 +101,10 @@ export async function compileStorefrontWorker(
     manifest.assets.map((a) => [a.assetId, `/assets/${a.assetId}`])
   );
   const canonicalHostOrigin =
-    manifest.hostOrigin ?? `https://${manifest.merchantSlug}.usebaci.com`;
+    manifest.hostOrigin ??
+    (manifest.mode === 'full-code'
+      ? `https://${manifest.merchantSlug}.mybaci.store`
+      : `https://${manifest.merchantSlug}.usebaci.com`);
 
   const clientVirtualFiles = new Map(
     manifest.files.map((f) => [f.path, f.content])

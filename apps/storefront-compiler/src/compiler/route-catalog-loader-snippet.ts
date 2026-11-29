@@ -8,6 +8,11 @@ function isFilterOnlyRouteParam(key) {
   return key === 'brand' || key === 'condition' || key === 'filter' || key === 'page';
 }
 
+function extractUpstreamCatalogRevision(data) {
+  const cand = data?.catalogRevision ?? data?.hostCatalogRevision ?? data?.snapshotRevision;
+  return typeof cand === 'string' && cand.length > 0 ? cand : '';
+}
+
 async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
   let status = 200;
   let view = matchedRoute ? matchedRoute.view : 'not_found';
@@ -16,6 +21,7 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
   let facets = EMPTY_FACETS;
   let productDetail = null;
   let publicDataRevision = '0';
+  let catalogRevision = '';
   const routeAssetRegistry = Object.create(null);
 
   if (!matchedRoute) {
@@ -32,6 +38,7 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
       products = (upstream.data.products || []).map((row) => normalizeSsrCatalogProduct(row, routeAssetRegistry));
       facets = normalizeSsrCatalogFacets(upstream.data.facets);
       publicDataRevision = formatUpstreamRevision(upstream.data);
+      catalogRevision = extractUpstreamCatalogRevision(upstream.data);
     }
   } else if (matchedRoute.view === 'search') {
     const canonical = canonicalizeSearchParams(searchParams);
@@ -80,6 +87,7 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
       products = (upstream.data.products || []).map((row) => normalizeSsrCatalogProduct(row, routeAssetRegistry));
       facets = normalizeSsrCatalogFacets(upstream.data.facets);
       publicDataRevision = formatUpstreamRevision(upstream.data);
+      catalogRevision = extractUpstreamCatalogRevision(upstream.data);
     }
   } else if (matchedRoute.view === 'cart') {
     title = 'Your Cart';
@@ -141,6 +149,7 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
       products = (upstream.data.products || []).map((row) => normalizeSsrCatalogProduct(row, routeAssetRegistry));
       facets = normalizeSsrCatalogFacets(upstream.data.facets);
       publicDataRevision = formatUpstreamRevision(upstream.data);
+      catalogRevision = extractUpstreamCatalogRevision(upstream.data);
     }
   } else if (matchedRoute.view === 'product') {
     const paramEntries = Object.entries(matchedRoute.params);
@@ -226,12 +235,13 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
           productDetail = candidate;
           title = productDetail.name;
           publicDataRevision = formatUpstreamRevision(upstream.data);
+          catalogRevision = extractUpstreamCatalogRevision(upstream.data);
         }
       }
     }
   }
 
-  return { status, view, title, products, facets, productDetail, publicDataRevision };
+  return { status, view, title, products, facets, productDetail, publicDataRevision, ...(catalogRevision ? { catalogRevision } : {}) };
 }
 `;
 }

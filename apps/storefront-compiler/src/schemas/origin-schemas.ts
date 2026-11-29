@@ -231,6 +231,8 @@ export const hostOriginSchema = z
         parsed.hostname !== 'usebaci.com' &&
         parsed.hostname !== 'api.usebaci.com' &&
         parsed.hostname !== 'cdn.usebaci.com' &&
+        parsed.hostname !== 'mybaci.store' &&
+        parsed.hostname !== 'baci-preview.com' &&
         !IPV4_OR_IPV6_HOST.test(parsed.hostname)
       );
     } catch {

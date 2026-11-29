@@ -29,7 +29,7 @@ describe('client-hydration-template', () => {
       {},
       [{ path: '/', view: 'home' }],
       undefined,
-      'https://shop.ogabassey.com',
+      'https://ogabassey.mybaci.store',
       'full-code'
     );
     let onMsg: ((ev: unknown) => void) | undefined;
@@ -73,7 +73,7 @@ describe('client-hydration-template', () => {
     });
     onMsg?.({
       source: parentWin,
-      origin: 'https://shop.ogabassey.com',
+      origin: 'https://ogabassey.mybaci.store',
       data: mkData('n-fc'),
       ports: mkPort(),
     });
@@ -97,7 +97,7 @@ describe('client-hydration-template', () => {
       {},
       [{ path: '/', view: 'home' }],
       undefined,
-      'https://shop.ogabassey.com',
+      'https://ogabassey.mybaci.store',
       'full-code'
     );
     for (const navStub of [
@@ -105,7 +105,10 @@ describe('client-hydration-template', () => {
       { currentEntry: null, addEventListener: () => {} },
     ]) {
       const winSelf: Record<string, unknown> = {
-        location: { origin: 'https://shop.ogabassey.com', assign: () => {} },
+        location: {
+          origin: 'https://ogabassey.mybaci.store',
+          assign: () => {},
+        },
         open: () => ({}),
         navigation: navStub,
         addEventListener: () => {},

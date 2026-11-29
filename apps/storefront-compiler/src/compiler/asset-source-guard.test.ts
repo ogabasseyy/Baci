@@ -3,13 +3,15 @@ import { assertValidMerchantAssetLiterals } from './asset-source-guard';
 import { StorefrontCompilerError } from './closed-graph-plugin';
 
 describe('asset-source-guard', () => {
-  it('allows declared /assets/* references and external product URLs', () => {
+  it('allows declared /assets/* references, chained const aliases, and external product URLs', () => {
     expect(() =>
       assertValidMerchantAssetLiterals(
         'src/App.tsx',
-        `export default function App() {
-          return <img src="/assets/hero-banner" alt="Hero" />;
-        }`,
+        `const id = 'hero-banner';
+         const alias = id;
+         export default function App() {
+           return <img src={\`/assets/\${alias}\`} alt="Hero" />;
+         }`,
         'tsx',
         new Set(['hero-banner'])
       )
@@ -39,10 +41,10 @@ describe('asset-source-guard', () => {
     expect(() =>
       assertValidMerchantAssetLiterals(
         'src/App.tsx',
-        `export default () => fetch('/api/storefront/customer/wallet?merchant=ogabassey');`,
+        `const base = '/assets/'; export default (id: string) => <img src={base + id} alt="Dyn" />;`,
         'tsx',
         declared
       )
-    ).toThrow(/Same-origin credentialed "\/api\/\*"/);
+    ).toThrow(/Dynamic "\/assets\/\*"/);
   });
 });

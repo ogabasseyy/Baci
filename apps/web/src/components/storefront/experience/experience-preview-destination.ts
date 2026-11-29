@@ -3,29 +3,42 @@ import type {
   ExperienceFrameLaunch,
   ExperiencePreviewRouteView,
 } from './experience-frame-types';
+import { areMatchedProductParamsCompatible } from './experience-preview-param-guard';
+import { matchPreviewRoute } from './experience-preview-route-matcher';
 
 const SAFE_PREVIEW_SEG = /^[a-zA-Z0-9_-]+$/;
-const NON_CATEGORY_PREFIXES = new Set(
-  'products|product|items|item|p'.split('|')
-);
-const STRICT_CATALOG_QUALIFIERS = new Set(
-  'categoryId|collectionId|productId|sku|brand|condition|variant|variantId'.split(
-    '|'
-  )
-);
-const CAT_SLUG_PARAMS = new Set(
-  'category|categorySlug|collection|collectionSlug|department'.split('|')
-);
-const SEARCH_QUERY_PARAMS = new Set(
-  'q|query|term|search|keyword|filter'.split('|')
-);
-
-function isDynSeg(seg: string): boolean {
-  return (
-    /^\[[a-zA-Z_][a-zA-Z0-9_]*\]$/.test(seg) ||
-    /^:[a-zA-Z_][a-zA-Z0-9_]*$/.test(seg)
-  );
-}
+const NON_CATEGORY_PREFIXES = new Set([
+  'products',
+  'product',
+  'items',
+  'item',
+  'p',
+]);
+const STRICT_CATALOG_QUALIFIERS = new Set([
+  'categoryId',
+  'collectionId',
+  'productId',
+  'sku',
+  'brand',
+  'condition',
+  'variant',
+  'variantId',
+]);
+const CAT_SLUG_PARAMS = new Set([
+  'category',
+  'categorySlug',
+  'collection',
+  'collectionSlug',
+  'department',
+]);
+const SEARCH_QUERY_PARAMS = new Set([
+  'q',
+  'query',
+  'term',
+  'search',
+  'keyword',
+  'filter',
+]);
 
 function extractParamName(token: string): string {
   return token.startsWith(':') ? token.slice(1) : token.slice(1, -1);
@@ -37,45 +50,6 @@ function readRuntimeSafeSeg(obj: unknown, key: string): string | undefined {
   return typeof val === 'string' && SAFE_PREVIEW_SEG.test(val)
     ? val
     : undefined;
-}
-
-export function matchPreviewRoute(
-  routes: ExperienceFrameLaunch['routes'],
-  pathname: string
-) {
-  if (!pathname.startsWith('/')) return null;
-  const cleanPath = pathname.split(/[?#]/)[0] ?? pathname;
-  const reqSegs = cleanPath === '/' ? [] : cleanPath.slice(1).split('/');
-  if (reqSegs.some((s) => !SAFE_PREVIEW_SEG.test(s))) return null;
-  const ranked = routes
-    .map((route, idx) => {
-      const segs = route.path === '/' ? [] : route.path.slice(1).split('/');
-      const dynFlags = segs.map(isDynSeg);
-      const staticCount = dynFlags.filter((d) => !d).length;
-      return { route, idx, segs, dynFlags, staticCount };
-    })
-    .sort((a, b) => {
-      if (b.staticCount !== a.staticCount) return b.staticCount - a.staticCount;
-      const minLen = Math.min(a.dynFlags.length, b.dynFlags.length);
-      for (let i = 0; i < minLen; i++) {
-        if (a.dynFlags[i] !== b.dynFlags[i]) return a.dynFlags[i] ? 1 : -1;
-      }
-      return a.idx - b.idx;
-    });
-  for (const { route, segs, dynFlags } of ranked) {
-    if (segs.length !== reqSegs.length) continue;
-    const params: Record<string, string> = {};
-    const ok = segs.every((part, idx) => {
-      const seg = reqSegs[idx] ?? '';
-      if (dynFlags[idx]) {
-        params[extractParamName(part)] = seg;
-        return true;
-      }
-      return part === seg;
-    });
-    if (ok) return { path: route.path, view: route.view, params };
-  }
-  return null;
 }
 
 function extractRouteQualifiers(
@@ -112,7 +86,12 @@ function extractProductQualifiers(
   const out: Record<string, string> = {};
   if (product.canonicalPath?.startsWith('/')) {
     const matched = matchPreviewRoute(routes, product.canonicalPath);
-    if (matched?.view === 'product') Object.assign(out, matched.params);
+    if (
+      matched?.view === 'product' &&
+      areMatchedProductParamsCompatible(matched.params, product)
+    ) {
+      Object.assign(out, matched.params);
+    }
     const segs = product.canonicalPath.split('/').filter(Boolean);
     const first = segs[0];
     if (
@@ -239,11 +218,14 @@ export function buildPreviewDestination(
   const catalogList = products ?? [];
   if (route.view === 'product') {
     for (const candidate of catalogList) {
+      const matched = candidate.canonicalPath
+        ? matchPreviewRoute(routes, candidate.canonicalPath)
+        : null;
       if (
-        candidate.canonicalPath &&
-        matchPreviewRoute(routes, candidate.canonicalPath)?.path === route.path
+        matched?.path === route.path &&
+        areMatchedProductParamsCompatible(matched.params, candidate)
       ) {
-        return candidate.canonicalPath;
+        return candidate.canonicalPath ?? null;
       }
     }
   }

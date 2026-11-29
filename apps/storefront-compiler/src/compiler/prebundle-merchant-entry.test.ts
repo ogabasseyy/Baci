@@ -63,21 +63,21 @@ describe('prebundle-merchant-entry', () => {
     });
     expect(dynamicOk).toContain('import("react")');
 
-    // Cross-module browser global alias + computed runtime cookie key is rejected across linked merchant files
+    // Cross-module exported asset prefix + undeclared asset suffix is rejected across linked merchant files
     await expect(
       prebundleMerchantEntrySource({
         entry: 'src/App.tsx',
         virtualFiles: new Map([
-          ['src/doc.ts', `export const sharedDoc = document;`],
+          ['src/paths.ts', `export const assetPrefix = '/assets/';`],
           [
             'src/App.tsx',
-            `import { sharedDoc as d } from './doc'; export default function App() { const k = ['coo', 'kie'].join(''); return String((d as unknown as Record<string, unknown>)[k]); }`,
+            `import { assetPrefix } from './paths'; export default function App() { return <img src={assetPrefix + 'undeclared-banner'} alt="x" />; }`,
           ],
         ]),
         declaredPackages: new Set(['react']),
-        declaredAssetIds: new Set(),
+        declaredAssetIds: new Set(['hero-banner']),
         targetRuntime: 'client',
       })
-    ).rejects.toThrow(/Prohibited cookie access/);
+    ).rejects.toThrow(/Undeclared asset URL/);
   });
 });

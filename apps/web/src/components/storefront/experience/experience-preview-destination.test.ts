@@ -45,4 +45,25 @@ describe('experience-preview-destination', () => {
     // Without catalog products, /:slug demo fallback '/device' is shadowed by static editorial '/device' and returns null
     expect(buildPreviewDestination(routes, routes[3])).toBeNull();
   });
+
+  it('builds /:category/:productId from candidate.id instead of reusing a slug-based canonicalPath', () => {
+    const idRoutes: ExperienceFrameLaunch['routes'] = [
+      { path: '/:category/:productId', view: 'product' },
+    ];
+    const products = [
+      {
+        id: 'prod-16',
+        slug: 'iphone-16',
+        name: 'iPhone 16',
+        price: 1500000,
+        currency: 'NGN',
+        image: null,
+        canonicalPath: '/smartphones/iphone-16',
+        variants: [],
+      },
+    ];
+    expect(buildPreviewDestination(idRoutes, idRoutes[0], products)).toBe(
+      '/smartphones/prod-16'
+    );
+  });
 });

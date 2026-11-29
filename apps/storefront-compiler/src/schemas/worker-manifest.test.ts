@@ -54,10 +54,36 @@ describe('worker-manifest schema', () => {
       /catalog-product-/
     );
 
+    const fullCodeOnUsebaci = createOgabasseyStorefrontManifest();
+    fullCodeOnUsebaci.hostOrigin = 'https://ogabassey.usebaci.com';
+    expect(() => parseWorkerStorefrontManifest(fullCodeOnUsebaci)).toThrow(
+      /mybaci\.store or an isolated/
+    );
+
+    const fullCodeOnSharedCustomDomain = createOgabasseyStorefrontManifest();
+    fullCodeOnSharedCustomDomain.hostOrigin = 'https://shop.ogabassey.com';
+    expect(() =>
+      parseWorkerStorefrontManifest(fullCodeOnSharedCustomDomain)
+    ).toThrow(/mybaci\.store or an isolated/);
+
+    const fullCodeIsolatedHost = createOgabasseyStorefrontManifest();
+    fullCodeIsolatedHost.hostOrigin = 'https://ogabassey.mybaci.store';
+    expect(parseWorkerStorefrontManifest(fullCodeIsolatedHost).hostOrigin).toBe(
+      'https://ogabassey.mybaci.store'
+    );
+
     const wrongTenantHost = createOgabasseyStorefrontManifest();
+    wrongTenantHost.mode = 'composable';
+    wrongTenantHost.routes = [{ path: '/', view: 'home' }];
     wrongTenantHost.hostOrigin = 'https://other-store.usebaci.com';
     expect(() => parseWorkerStorefrontManifest(wrongTenantHost)).toThrow(
       /must match merchantSlug/
+    );
+
+    const wrongMybaciHost = createOgabasseyStorefrontManifest();
+    wrongMybaciHost.hostOrigin = 'https://other-store.mybaci.store';
+    expect(() => parseWorkerStorefrontManifest(wrongMybaciHost)).toThrow(
+      /mybaci\.store/
     );
 
     const unsupportedMultiCollection = createOgabasseyStorefrontManifest();

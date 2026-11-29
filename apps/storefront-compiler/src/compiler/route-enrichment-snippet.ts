@@ -43,6 +43,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
       ? initialProps.publicDataRevision
       : '';
   let enrichedHostRevision = '';
+  let provisionalToken = '';
   let workerBehindHost = false;
   let staleRetryCount = 0;
   let staleRetryTimer = null;
@@ -79,7 +80,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
       getState()?.props?.route?.publicDataRevision,
       typeof lastHostBootstrap !== 'undefined' ? lastHostBootstrap?.catalog?.revision : '',
     ];
-    return cands.find((v) => typeof v === 'string' && v.length > 0) || '';
+    return cands.find((v) => typeof v === 'string' && v.length > 0 && v !== '0') || '';
   };
   const enrich = (targetPath, targetEpoch, liveBootstrap, explicitCanonicalPath, isStaleRetry = false) => {
     if (!isStaleRetry) staleRetryCount = 0;
@@ -167,14 +168,10 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
             ? payload.value.publicDataRevision
             : '';
         const comparableRev = isComparableRevisionNamespace(liveRev, payloadWorkerRev);
+        const correlatableRev = [payload.value.catalogRevision, payload.value.hostCatalogRevision, payload.value.snapshotRevision].find((v) => typeof v === 'string' && v.length > 0 && isComparableRevisionNamespace(liveRev, v)) || '';
         const isStaleWorker =
           Boolean(liveRev && payloadWorkerRev) &&
-          (comparableRev
-            ? payloadWorkerRev !== liveRev
-            : enrichedHostRevision !== '' &&
-              liveRev !== enrichedHostRevision &&
-              enrichedWorkerRevision !== '' &&
-              payloadWorkerRev === enrichedWorkerRevision);
+          (comparableRev ? payloadWorkerRev !== liveRev : !correlatableRev || correlatableRev !== liveRev);
         const bootForMerge = liveBootstrap || (typeof lastHostBootstrap !== 'undefined' ? lastHostBootstrap : null);
         const merged = await mergeEnrichedRouteWithLiveBootstrap(
           payload.value,
@@ -194,8 +191,10 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
         if (!cur || targetEpoch < cur.epoch || cur.props?.pathname !== targetPath) return;
         if (isStaleWorker) {
           workerBehindHost = true;
-          const wasSameSettledTarget = fullTarget === enrichedKey;
+          const epochTargetToken = \`\${String(targetEpoch)}:\${fullTarget}\`;
+          const wasSameSettledTarget = fullTarget === enrichedKey || epochTargetToken === provisionalToken;
           if (!wasSameSettledTarget) {
+            provisionalToken = epochTargetToken;
             applyEnriched({
               ...cur.props,
               _productsPathname: targetPath,
@@ -215,6 +214,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
           }
         }
         workerBehindHost = false;
+        provisionalToken = '';
         staleRetryCount = 0;
         enrichedKey = fullTarget;
         if (payloadWorkerRev) enrichedWorkerRevision = payloadWorkerRev;

@@ -60,6 +60,9 @@ describe('origin-schemas', () => {
       hostOriginSchema.safeParse('https://shop.ogabassey.com').success
     ).toBe(true);
     expect(
+      hostOriginSchema.safeParse('https://ogabassey.mybaci.store').success
+    ).toBe(true);
+    expect(
       hostOriginSchema.safeParse('https://ogabassey.usebaci.com').success
     ).toBe(true);
 
@@ -67,6 +70,8 @@ describe('origin-schemas', () => {
       'https://usebaci.com',
       'https://api.usebaci.com',
       'https://cdn.usebaci.com',
+      'https://mybaci.store',
+      'https://baci-preview.com',
       'https://shop.ogabassey.com.',
       'https://shop.ogabassey.com:444',
       'http://shop.ogabassey.com',

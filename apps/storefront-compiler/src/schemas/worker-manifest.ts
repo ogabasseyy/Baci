@@ -7,6 +7,7 @@ import {
   cssColorTokenSchema,
   RESERVED_ROUTE_PARAM_NAMES,
 } from './css-color-token';
+import { validateManifestHostOrigin } from './manifest-host-origin-guard';
 import {
   type CspAllowlist,
   cspAllowlistSchema,
@@ -170,25 +171,13 @@ export const workerStorefrontManifestSchema = z
     previewOrigin: previewOriginSchema.optional(),
   })
   .superRefine((manifest, ctx) => {
-    const normalizedHostOriginHostname = (() => {
-      if (!manifest.hostOrigin) return '';
-      try {
-        return new URL(manifest.hostOrigin).hostname
-          .replace(/\.+$/, '')
-          .toLowerCase();
-      } catch {
-        return '';
-      }
-    })();
-    if (
-      (normalizedHostOriginHostname === 'usebaci.com' ||
-        normalizedHostOriginHostname.endsWith('.usebaci.com')) &&
-      manifest.hostOrigin !== `https://${manifest.merchantSlug}.usebaci.com`
-    ) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'hostOrigin on usebaci.com must match merchantSlug',
-      });
+    const hostOriginIssue = validateManifestHostOrigin(
+      manifest.mode,
+      manifest.merchantSlug,
+      manifest.hostOrigin
+    );
+    if (hostOriginIssue) {
+      ctx.addIssue({ code: 'custom', message: hostOriginIssue });
     }
     const normalizedPaths = manifest.files.map((file) =>
       file.path.toLowerCase()

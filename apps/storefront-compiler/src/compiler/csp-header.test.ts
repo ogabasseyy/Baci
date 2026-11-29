@@ -8,12 +8,13 @@ import {
 describe('csp-header', () => {
   it('enforces form-action none, base-uri none, object-src none, and isolates composable vs full-code frame-ancestors', () => {
     const fullCode = createOgabasseyStorefrontManifest();
-    fullCode.hostOrigin = 'https://shop.ogabassey.com';
+    fullCode.hostOrigin = 'https://ogabassey.mybaci.store';
     const fullCsp = buildContentSecurityPolicyHeader(fullCode);
     expect(fullCsp).toContain("default-src 'none'");
+    expect(fullCsp).not.toContain('sandbox allow-scripts');
     expect(fullCsp).not.toContain("connect-src 'self'");
-    expect(fullCsp).toContain('https://shop.ogabassey.com/_baci/catalog');
-    expect(fullCsp).toContain('https://ogabassey.usebaci.com/_baci/catalog');
+    expect(fullCsp).toContain('https://ogabassey.mybaci.store/_baci/catalog');
+    expect(fullCsp).not.toContain('https://ogabassey.usebaci.com');
     expect(fullCsp).toContain("form-action 'none'");
     expect(fullCsp).toContain("base-uri 'none'");
     expect(fullCsp).toContain("object-src 'none'");
@@ -26,8 +27,9 @@ describe('csp-header', () => {
     composable.mode = 'composable';
     composable.hostOrigin = 'https://shop.ogabassey.com';
     const compCsp = buildContentSecurityPolicyHeader(composable);
+    expect(compCsp).toContain('sandbox allow-scripts;');
     expect(compCsp).toContain(
-      'frame-ancestors https://usebaci.com https://ogabassey.usebaci.com https://shop.ogabassey.com;'
+      'frame-ancestors https://usebaci.com https://ogabassey.usebaci.com https://ogabassey.mybaci.store https://shop.ogabassey.com;'
     );
   });
 

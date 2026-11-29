@@ -6,7 +6,6 @@ import {
   BANNED_MERCHANT_SUBPATH_SPECIFIERS,
   isProhibitedImportSpecifier,
 } from './banned-specifiers';
-import { assertNoMerchantCookieAccess } from './cookie-source-guard';
 
 function resolveCompilerPackageRoot(startDir: string): string {
   let currentDir = path.resolve(startDir);
@@ -238,11 +237,6 @@ export function createClosedStorefrontGraphPlugin(options: {
           );
         }
         if (!args.path.startsWith('__baci_')) {
-          assertNoMerchantCookieAccess(
-            args.path,
-            contents,
-            ext as 'tsx' | 'ts' | 'jsx' | 'js'
-          );
           assertValidMerchantAssetLiterals(
             args.path,
             contents,

@@ -1,9 +1,7 @@
 import { buildRuntimeDomPrimitivesSnippet } from './runtime-dom-primitives';
-import { buildRuntimeNetworkLockdownSnippet } from './runtime-network-lockdown';
 
 export function buildRuntimeEventIntrinsicsSnippet(): string {
   return `${buildRuntimeDomPrimitivesSnippet()}
-${buildRuntimeNetworkLockdownSnippet()}
 const merchantPreventedEvents = NATIVE_WEAKSET ? new NATIVE_WEAKSET() : null;
 const boundaryPreventedEvents = NATIVE_WEAKSET ? new NATIVE_WEAKSET() : null;
 const activePassiveEvents = NATIVE_WEAKSET ? new NATIVE_WEAKSET() : null;
@@ -92,34 +90,8 @@ function wrapInlineClickProp(proto, prop) {
   });
 }
 
-function lockDomBoundaryIntrinsics(initialOrigin) {
+function lockDomBoundaryIntrinsics() {
   NATIVE_OBJ_DEF_PROP(window, 'open', { configurable: false, writable: false, value: () => null });
-  lockClientNetworkIntrinsics(
-    typeof initialOrigin === 'string' && initialOrigin.length > 0
-      ? initialOrigin
-      : typeof window.location?.origin === 'string'
-        ? window.location.origin
-        : ''
-  );
-  try { NATIVE_OBJ_DEF_PROP(window, 'cookieStore', { configurable: false, writable: false, value: undefined }); } catch {}
-  if (WIN_PROTO && 'cookieStore' in WIN_PROTO) {
-    try { NATIVE_OBJ_DEF_PROP(WIN_PROTO, 'cookieStore', { configurable: false, get: () => undefined }); } catch {}
-  }
-  const htmlDocProto = typeof HTMLDocument === 'function' ? HTMLDocument.prototype : null;
-  if (htmlDocProto) {
-    try { NATIVE_OBJ_DEF_PROP(htmlDocProto, 'cookie', { configurable: false, get: () => '', set: () => true }); } catch {}
-  }
-  if (DOC_PROTO) {
-    try { NATIVE_OBJ_DEF_PROP(DOC_PROTO, 'cookie', { configurable: false, get: () => '', set: () => true }); } catch {}
-  }
-  if (typeof document !== 'undefined' && document) {
-    try { NATIVE_OBJ_DEF_PROP(document, 'cookie', { configurable: false, get: () => '', set: () => true }); } catch {}
-  }
-  for (const legacyAcc of ['__lookupGetter__', '__lookupSetter__', '__defineGetter__', '__defineSetter__']) {
-    if (legacyAcc in Object.prototype) {
-      try { NATIVE_OBJ_DEF_PROP(Object.prototype, legacyAcc, { configurable: false, writable: false, value: () => undefined }); } catch {}
-    }
-  }
   lockOpenShadowIntrinsic();
   if (EVENT_TARGET_PROTO && CALL_ET_ADD && CALL_ET_REMOVE && listenerRegistry && CALL_WEAKMAP_GET && CALL_WEAKMAP_SET) {
     const isSignalAborted = (sig) => {

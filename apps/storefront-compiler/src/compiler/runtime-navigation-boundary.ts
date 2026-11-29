@@ -193,7 +193,7 @@ function attachLinkActivationBoundary(isFramed) {
 
 function installRuntimeNavigationBoundary() {
   if (typeof window === 'undefined') return false;
-  try { lockDomBoundaryIntrinsics(INITIAL_WINDOW_ORIGIN); } catch { return false; }
+  try { lockDomBoundaryIntrinsics(); } catch { return false; }
   const isFramed = !!(window.parent && window.parent !== window);
   const navApi = window.navigation;
   const navEventsActive = !!(

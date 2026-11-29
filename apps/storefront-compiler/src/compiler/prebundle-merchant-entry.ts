@@ -6,7 +6,6 @@ import {
   PINNED_PACKAGE_ALLOWLIST,
   StorefrontCompilerError,
 } from './closed-graph-plugin';
-import { assertNoMerchantCookieAccess } from './cookie-source-guard';
 import { assertNoUnresolvedDynamicImports } from './dynamic-import-guard';
 
 export const PREBUNDLE_VIRTUAL_ENTRY = '__baci_prebundled_app__.js';
@@ -72,7 +71,6 @@ export async function prebundleMerchantEntrySource(options: {
       firstModuleOffset > 0
         ? `function __export() {}\n${rawMerchantGraph.slice(firstModuleOffset)}`
         : rawMerchantGraph;
-    assertNoMerchantCookieAccess(entry, strippedMerchantGraph, 'js');
     assertValidMerchantAssetLiterals(
       entry,
       strippedMerchantGraph,

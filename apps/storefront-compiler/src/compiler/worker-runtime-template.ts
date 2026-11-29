@@ -21,7 +21,10 @@ export function buildWorkerSsrEntrySource(options: {
   const cspHeaderValue = buildContentSecurityPolicyHeader(manifest);
   const frameErrorAsset = buildFrameErrorAsset(manifest);
   const canonicalHostOrigin =
-    manifest.hostOrigin ?? `https://${manifest.merchantSlug}.usebaci.com`;
+    manifest.hostOrigin ??
+    (manifest.mode === 'full-code'
+      ? `https://${manifest.merchantSlug}.mybaci.store`
+      : `https://${manifest.merchantSlug}.usebaci.com`);
   const assetsMapJson = JSON.stringify(
     Object.fromEntries(
       manifest.assets.map((a) => [a.assetId, `/assets/${a.assetId}`])

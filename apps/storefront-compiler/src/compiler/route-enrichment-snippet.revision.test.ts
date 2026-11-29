@@ -12,8 +12,9 @@ type RouteEnricherFn = (
 ) => boolean;
 
 describe('route-enrichment-snippet revision tracking', () => {
-  it('tracks host and worker revisions separately and retries when worker snapshot lags behind a host revision advance', async () => {
+  it('requires correlatable snapshot convergence across multi-step host advances (H1 -> H3 vs W1 -> W2 -> W3)', async () => {
     let workerRev = '5:1';
+    let workerCatalogRev = '1'.repeat(64);
     let workerBrand = 'OldBrand';
     let fetchCount = 0;
     const scheduledTimers: (() => void)[] = [];
@@ -45,6 +46,9 @@ describe('route-enrichment-snippet revision tracking', () => {
               view: 'collection',
               title: 'Phones',
               publicDataRevision: workerRev,
+              ...(workerCatalogRev
+                ? { catalogRevision: workerCatalogRev }
+                : {}),
               products: [
                 {
                   id: 'p1',
@@ -128,11 +132,12 @@ describe('route-enrichment-snippet revision tracking', () => {
     expect(scheduledTimers).toHaveLength(0);
 
     const shaB = '2'.repeat(64);
+    const shaC = '3'.repeat(64);
     state = { ...state, epoch: 2 };
     expect(
       enricher?.('/collections/phones', 2, {
         catalog: {
-          revision: shaB,
+          revision: shaC,
           products: [
             { id: 'p1', slug: 'iphone-16', price: 1200, available: true },
           ],
@@ -144,17 +149,30 @@ describe('route-enrichment-snippet revision tracking', () => {
     expect(appliedBrands).toEqual(['OldBrand']);
     expect(scheduledTimers).toHaveLength(1);
 
+    // Worker advances only one step (W1 -> W2 / H2 while host is at H3): must remain stale and keep retrying
     workerRev = '6:1';
-    workerBrand = 'NewBrand';
+    workerCatalogRev = shaB;
+    workerBrand = 'MidBrand';
     scheduledTimers.shift()?.();
     await flushMicrotasks();
     expect(fetchCount).toBe(3);
+    expect(appliedBrands).toEqual(['OldBrand']);
+    expect(scheduledTimers).toHaveLength(1);
+
+    // Worker reaches W3 / H3: now converged
+    workerRev = '7:1';
+    workerCatalogRev = shaC;
+    workerBrand = 'NewBrand';
+    scheduledTimers.shift()?.();
+    await flushMicrotasks();
+    expect(fetchCount).toBe(4);
     expect(appliedBrands).toEqual(['OldBrand', 'NewBrand']);
+    expect(scheduledTimers).toHaveLength(0);
 
     expect(
       enricher?.('/collections/phones', 2, {
         catalog: {
-          revision: shaB,
+          revision: shaC,
           products: [
             { id: 'p1', slug: 'iphone-16', price: 1200, available: true },
           ],

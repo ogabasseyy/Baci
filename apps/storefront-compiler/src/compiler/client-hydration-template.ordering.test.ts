@@ -9,7 +9,7 @@ describe('client-hydration-template ordering & fail-closed SSR inertness', () =>
       {},
       [{ path: '/', view: 'home' }],
       undefined,
-      'https://shop.ogabassey.com',
+      'https://ogabassey.mybaci.store',
       'full-code'
     )
       .replace(
@@ -42,7 +42,7 @@ describe('client-hydration-template ordering & fail-closed SSR inertness', () =>
       addEventListener: () => {},
     };
     const winSelf: Record<string, unknown> = {
-      location: { origin: 'https://shop.ogabassey.com', assign: () => {} },
+      location: { origin: 'https://ogabassey.mybaci.store', assign: () => {} },
       open: () => ({}),
       navigation: undefined,
       addEventListener: (

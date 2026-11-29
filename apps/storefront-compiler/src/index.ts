@@ -4,7 +4,7 @@ export {
   compileStorefrontWorker,
   StorefrontCompilerError,
 } from './compiler/compile-storefront';
-export { rewriteCssDeclaredAssetUrls } from './compiler/css-safety';
+export { rewriteCssDeclaredAssetUrls } from './compiler/css-asset-rewriter';
 export {
   type CompiledStorefrontCss,
   compileStorefrontTailwindCss,

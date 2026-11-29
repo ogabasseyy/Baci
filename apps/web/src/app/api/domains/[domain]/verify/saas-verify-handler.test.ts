@@ -122,7 +122,10 @@ describe('handleSaasDomainVerification', () => {
     });
     mocks.vercelVerifyDomain.mockResolvedValue({ verified: true });
     mocks.triggerDomainEdgeConfigSync.mockResolvedValue(true);
-    mocks.purgeVercelStorefrontPublicationCache.mockResolvedValue(undefined);
+    mocks.purgeVercelStorefrontPublicationCache.mockResolvedValue({
+      ok: true,
+      reason: 'deleted',
+    });
     writer.advanceToVerifyingRouting.mockResolvedValue(undefined);
     writer.commitDomainActive.mockResolvedValue(undefined);
     writer.withdrawVerifyingRouting.mockResolvedValue(undefined);
@@ -192,6 +195,32 @@ describe('handleSaasDomainVerification', () => {
       expect.stringContaining('shop.example.com'),
       { expire: 0 }
     );
+  });
+
+  it('withdraws verifying_routing without probing when cache eviction fails', async () => {
+    mocks.purgeVercelStorefrontPublicationCache.mockResolvedValueOnce({
+      ok: false,
+      reason: 'request_failed',
+    });
+
+    const res = await handleSaasDomainVerification({
+      bindingRow: BASE_BINDING,
+      domainId: 'dom-1',
+      getVerificationErrorMessage: () => 'err',
+      merchantId: 'merchant-1',
+      supabase: makeSupabase('ogabassey'),
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(502);
+    expect(body.verified).toBe(false);
+    expect(body.lifecycleState).toBe('pending_verification');
+    expect(mocks.probeStorefrontRouting).not.toHaveBeenCalled();
+    expect(writer.withdrawVerifyingRouting).toHaveBeenCalledWith(
+      'dom-1',
+      expect.any(String)
+    );
+    expect(writer.commitDomainActive).not.toHaveBeenCalled();
   });
 
   it('returns 503 when the SaaS lifecycle service is unavailable and propagates writer rejections', async () => {

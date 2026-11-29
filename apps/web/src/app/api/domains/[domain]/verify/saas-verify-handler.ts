@@ -153,9 +153,28 @@ export async function handleSaasDomainVerification({
   for (const tag of lookupTags) {
     revalidateTag(tag, { expire: 0 });
   }
-  await purgeVercelStorefrontPublicationCache(purgeTags, {
+  const purgeResult = await purgeVercelStorefrontPublicationCache(purgeTags, {
     mode: 'delete',
-  }).catch(() => undefined);
+  }).catch(() => ({ ok: false as const, reason: 'request_failed' as const }));
+
+  if (!purgeResult.ok) {
+    await writer.withdrawVerifyingRouting(domainId, verifyOpId);
+    await triggerDomainEdgeConfigSync();
+    for (const tag of lookupTags) {
+      revalidateTag(tag, { expire: 0 });
+    }
+    return NextResponse.json(
+      {
+        success: false,
+        verified: false,
+        lifecycleState: 'pending_verification',
+        verificationRecords,
+        error:
+          'Could not clear cached storefront responses before routing verification. Please retry.',
+      },
+      { status: 502 }
+    );
+  }
 
   const probe = await probeStorefrontRouting(bindingRow.hostname, expectedSlug);
   if (!probe.ok) {

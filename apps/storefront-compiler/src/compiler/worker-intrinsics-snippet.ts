@@ -38,6 +38,25 @@ const HTTP_ORIGIN_RE = /^https?:\\/\\//i;
 const CONNECT_SRC_RE = /connect-src ([^;]+)/;
 const SAFE_RE_TEST = Function.prototype.call.bind(RegExp.prototype.test);
 
+const STREAM_DEFAULT_READER_PROTO = (() => {
+  try {
+    return typeof ReadableStream === 'function'
+      ? SAFE_OBJ_GET_PROTO(new ReadableStream().getReader())
+      : null;
+  } catch {
+    return null;
+  }
+})();
+const STREAM_BYOB_READER_PROTO = (() => {
+  try {
+    return typeof ReadableStream === 'function'
+      ? SAFE_OBJ_GET_PROTO(new ReadableStream({ type: 'bytes' }).getReader({ mode: 'byob' }))
+      : null;
+  } catch {
+    return null;
+  }
+})();
+
 const RAW_INTRINSIC_TARGETS = [
   Object, Object.prototype, Function, Function.prototype,
   Array, Array.prototype, String, String.prototype,
@@ -54,6 +73,17 @@ const RAW_INTRINSIC_TARGETS = [
   Headers, Headers.prototype, AbortController, AbortController.prototype,
   typeof ReadableStream !== 'undefined' ? ReadableStream : null,
   typeof ReadableStream !== 'undefined' ? ReadableStream.prototype : null,
+  typeof ReadableStreamDefaultReader !== 'undefined' ? ReadableStreamDefaultReader : null,
+  STREAM_DEFAULT_READER_PROTO,
+  STREAM_DEFAULT_READER_PROTO ? SAFE_OBJ_GET_PROTO(STREAM_DEFAULT_READER_PROTO) : null,
+  typeof ReadableStreamBYOBReader !== 'undefined' ? ReadableStreamBYOBReader : null,
+  STREAM_BYOB_READER_PROTO,
+  typeof WritableStream !== 'undefined' ? WritableStream : null,
+  typeof WritableStream !== 'undefined' ? WritableStream.prototype : null,
+  typeof TransformStream !== 'undefined' ? TransformStream : null,
+  typeof TransformStream !== 'undefined' ? TransformStream.prototype : null,
+  typeof EventTarget !== 'undefined' ? EventTarget : null,
+  typeof EventTarget !== 'undefined' ? EventTarget.prototype : null,
   typeof AbortSignal !== 'undefined' ? AbortSignal : null,
   typeof AbortSignal !== 'undefined' ? AbortSignal.prototype : null,
   typeof TextEncoder !== 'undefined' ? TextEncoder : null,

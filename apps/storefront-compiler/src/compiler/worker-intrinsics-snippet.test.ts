@@ -30,6 +30,17 @@ describe('worker-intrinsics-snippet', () => {
       } catch {
         uint8Blocked = true;
       }
+      const readerProto = Object.getPrototypeOf(new ReadableStream().getReader());
+      let readerProtoBlocked = false;
+      try {
+        Object.defineProperty(readerProto, 'read', {
+          configurable: false,
+          value: () => { throw new Error('poisoned reader.read'); },
+        });
+      } catch {
+        readerProtoBlocked = true;
+      }
+      readerProto.read = () => Promise.reject(new Error('configurable reader poison'));
       Uint8Array.prototype.set = () => { throw new Error('configurable poison'); };
       const nonEnumBag = {};
       Object.defineProperty(nonEnumBag, 'hidden', {
@@ -49,6 +60,10 @@ describe('worker-intrinsics-snippet', () => {
       const buf = new Uint8Array(2);
       buf.set([9, 8], 0);
       const restoredUint8 = buf[0] === 9 && buf[1] === 8 && uint8Blocked;
+      const restoredReaderProto =
+        readerProtoBlocked &&
+        typeof new ReadableStream().getReader().read === 'function' &&
+        !String(new ReadableStream().getReader().read).includes('configurable reader poison');
       const cleanHtml = neutralizeExecutableSsrMarkup(
         '<main><script src="https://www.googletagmanager.com/gtm.js"></script><script/src="https://connect.facebook.net/x.js"></script><meta http-equiv="refresh" content="0;url=https://evil.example"><p>Safe</p></main>'
       );
@@ -69,6 +84,7 @@ describe('worker-intrinsics-snippet', () => {
         restoredJson,
         restoredMax,
         restoredUint8,
+        restoredReaderProto,
         cleanHtml,
         retiredAfterUnremovable,
         staysRetired,
@@ -80,6 +96,7 @@ describe('worker-intrinsics-snippet', () => {
       Response,
       Request,
       Headers,
+      ReadableStream,
       URL,
       URLSearchParams,
       AbortController,
@@ -101,6 +118,7 @@ describe('worker-intrinsics-snippet', () => {
       restoredJson: '{"ok":true}',
       restoredMax: 7,
       restoredUint8: true,
+      restoredReaderProto: true,
       cleanHtml: '<main><p>Safe</p></main>',
       retiredAfterUnremovable: true,
       staysRetired: true,

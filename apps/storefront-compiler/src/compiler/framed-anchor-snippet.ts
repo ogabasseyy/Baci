@@ -135,7 +135,15 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
         const baseOrigin = new URL(baseHrefSnapshot).origin;
         const parsed = new URL(trimmedHref, baseHrefSnapshot);
         if (!isStorefrontCanonicalOrigin(parsed.origin, baseOrigin)) return;
-        if ((trimmedHref.startsWith('/') && trimmedHref.includes('//')) || /[%\\\\]/.test(trimmedHref) || parsed.pathname.includes('//')) {
+        const rawBeforeSuffix = trimmedHref.split(/[?#]/)[0] || '';
+        if (
+          trimmedHref.includes('\\\\') ||
+          (rawBeforeSuffix.startsWith('/') && rawBeforeSuffix.includes('//')) ||
+          rawBeforeSuffix.includes('%') ||
+          /[%\\\\]/.test(parsed.pathname) ||
+          parsed.pathname.includes('//') ||
+          (parsed.search && /%(?![0-9A-Fa-f]{2})/.test(parsed.search))
+        ) {
           return;
         }
         if (parsed.pathname === '/checkout' || parsed.pathname.startsWith('/checkout/')) {
@@ -155,9 +163,9 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
         }
         const safeHash = parsed.hash && /^#[a-zA-Z0-9_-]+$/.test(parsed.hash) ? parsed.hash : '';
         const goDest = parsed.pathname + parsed.search + safeHash;
+        const openHash = parsed.hash && !/%(?![0-9A-Fa-f]{2})/.test(parsed.hash) ? parsed.hash : safeHash;
         if (wantsNewTab) {
-          const openDest = parsed.pathname + parsed.search + parsed.hash;
-          void Promise.resolve(commerce.navigation.open(openDest)).then((res) => {
+          void Promise.resolve(commerce.navigation.open(parsed.pathname + parsed.search + openHash)).then((res) => {
             const fallbackSameFrame =
               res &&
               ((res.status === 'ok' && res.value && res.value.presented === false) ||

@@ -32,6 +32,7 @@ describe('framed-anchor-snippet', () => {
       DECLARED_ROUTES: [
         { path: '/', view: 'home' },
         { path: '/collections/:handle', view: 'collection' },
+        { path: '/search', view: 'search' },
       ],
       TRUSTED_HOST_ORIGIN: 'https://shop.ogabassey.com',
       window: {
@@ -126,9 +127,29 @@ describe('framed-anchor-snippet', () => {
       preventDefault: () => {},
     });
 
+    rootHandlers.get('click')?.({
+      type: 'click',
+      button: 0,
+      target: makeAnchor('/search?q=Open%20Box&brand=Apple%2BPro'),
+      preventDefault: () => {},
+    });
+    rootHandlers.get('click')?.({
+      type: 'click',
+      button: 0,
+      target: makeAnchor('/search?bad=%zz'),
+      preventDefault: () => {},
+    });
+    rootHandlers.get('click')?.({
+      type: 'click',
+      button: 0,
+      target: makeAnchor('/collections/%2e%2e/checkout'),
+      preventDefault: () => {},
+    });
+
     expect(goCalls).toEqual([
       '/collections/phones?brand=Apple',
       '/collections/laptops',
+      '/search?q=Open%20Box&brand=Apple%2BPro',
     ]);
     expect(openCalls).toEqual(['/products/iphone-16?variant=blue#specs']);
     expect(checkoutOpened).toBe(1);
@@ -174,6 +195,7 @@ describe('framed-anchor-snippet', () => {
       DECLARED_ROUTES: [
         { path: '/', view: 'home' },
         { path: '/collections/:handle', view: 'collection' },
+        { path: '/search', view: 'search' },
       ],
       window: winSelf,
       URL,

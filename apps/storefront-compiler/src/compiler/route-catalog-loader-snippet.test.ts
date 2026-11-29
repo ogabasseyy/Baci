@@ -133,11 +133,11 @@ describe('route-catalog-loader-snippet', () => {
     expect(calls[1]?.kind).toBe('search');
     expect(new URL(calls[1]?.ep ?? '').searchParams.get('category')).toBeNull();
 
-    // Supported category-plus-filter multi-param collection (/collections/:department/:brand) selects both and enforces categoryExists
+    // Supported category-plus-filters multi-param collection (/collections/:department/:brand/:condition) selects all and enforces categoryExists
     const catPlusBrand = await load(
       {
         view: 'collection',
-        params: { department: 'smartphones', brand: 'Apple' },
+        params: { department: 'smartphones', brand: 'Apple', condition: 'New' },
       },
       new URLSearchParams()
     );
@@ -147,6 +147,9 @@ describe('route-catalog-loader-snippet', () => {
       'smartphones'
     );
     expect(new URL(calls[2]?.ep ?? '').searchParams.get('brand')).toBe('Apple');
+    expect(new URL(calls[2]?.ep ?? '').searchParams.get('condition')).toBe(
+      'New'
+    );
 
     // :categoryId queries ?categoryId= (not ?category=)
     const byCatId = await load(

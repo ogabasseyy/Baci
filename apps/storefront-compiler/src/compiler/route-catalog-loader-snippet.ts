@@ -47,6 +47,7 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
       matchedRoute.params.categorySlug ||
       matchedRoute.params.collection ||
       matchedRoute.params.collectionSlug ||
+      matchedRoute.params.department ||
       '';
     const searchCatId =
       matchedRoute.params.categoryId || matchedRoute.params.collectionId || '';
@@ -65,7 +66,8 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
           k !== 'categorySlug' &&
           k !== 'collection' &&
           k !== 'collectionId' &&
-          k !== 'collectionSlug'
+          k !== 'collectionSlug' &&
+          k !== 'department'
       )?.[1] ||
         '');
     if (searchCat) canonical.set('category', searchCat);
@@ -96,9 +98,9 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
     title = matchedRoute.params.pageSlug || matchedRoute.params.pageId || matchedRoute.params.page || paramValues[paramValues.length - 1] || 'Editorial';
   } else if (matchedRoute.view === 'collection') {
     const colEntries = Object.entries(matchedRoute.params);
-    const lastCol = colEntries[colEntries.length - 1];
-    const prevCol = colEntries[colEntries.length - 2];
-    const trailingFilter = Boolean(lastCol && isFilterOnlyRouteParam(lastCol[0]));
+    const nonFilterCol = [...colEntries].reverse().find(
+      (e) => !isFilterOnlyRouteParam(e[0]) && e[0] !== 'categoryId' && e[0] !== 'collectionId'
+    );
     const catIdParam =
       matchedRoute.params.categoryId || matchedRoute.params.collectionId || '';
     const categoryParam =
@@ -106,15 +108,10 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
       matchedRoute.params.categorySlug ||
       matchedRoute.params.collection ||
       matchedRoute.params.collectionSlug ||
-      (!catIdParam
-        ? trailingFilter
-          ? matchedRoute.params.handle ||
-            matchedRoute.params.slug ||
-            (prevCol && !isFilterOnlyRouteParam(prevCol[0]) ? prevCol[1] : '')
-          : lastCol && !isFilterOnlyRouteParam(lastCol[0])
-            ? lastCol[1]
-            : ''
-        : '');
+      matchedRoute.params.department ||
+      matchedRoute.params.handle ||
+      matchedRoute.params.slug ||
+      (!catIdParam && nonFilterCol ? nonFilterCol[1] : '');
     const effectiveCategory = categoryParam === 'all' ? '' : categoryParam;
     const colQuery = canonicalizeSearchParams(searchParams);
     if (effectiveCategory) colQuery.set('category', effectiveCategory);

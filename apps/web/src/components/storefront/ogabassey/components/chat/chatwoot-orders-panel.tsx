@@ -8,10 +8,12 @@ import { ChatOrderActions } from './chat-order-actions';
 /** Account data is fetched and rendered by the storefront, outside Chatwoot. */
 export function ChatwootOrdersPanel({
   storeSlug,
+  oxygenEnabled = false,
   onClose,
   onContinueApplication,
 }: {
   storeSlug: string;
+  oxygenEnabled?: boolean;
   onClose: () => void;
   onContinueApplication: (orderId: string) => void;
 }) {
@@ -59,7 +61,10 @@ export function ChatwootOrdersPanel({
         <ChatOrderActions
           merchantSlug={storeSlug}
           allowStagingStore
-          onContinueApplication={onContinueApplication}
+          allowOxygenStore={oxygenEnabled}
+          onContinueApplication={
+            oxygenEnabled ? onContinueApplication : undefined
+          }
         />
       </div>
     </section>,

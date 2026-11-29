@@ -41,6 +41,8 @@ import {
 import { loadChatwootMerchantCurrency } from '@/lib/chatwoot/merchant-currency';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import { isSantaModeActive } from '@/lib/chatwoot/santa-mode';
+import { isChatOxygenMerchantAvailable } from '@/lib/payments/oxygen/chat-availability';
+import { createAnonClient } from '@/lib/supabase/anon';
 import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
@@ -205,7 +207,13 @@ export async function generateChatAutoReply(input: {
       ? findNamedEkaetteProduct(question, search.products)
       : undefined;
     const canGuidePaySmallSmall =
-      currency?.currency === 'NGN' && isStaging && checkoutEnabled;
+      currency?.currency === 'NGN' &&
+      checkoutEnabled &&
+      (isStaging ||
+        (await isChatOxygenMerchantAvailable(
+          createAnonClient(),
+          input.merchantId
+        )));
     const { object: generated } = await generateObjectWithChain({
       chain: [openAIProvider],
       providerOptions: { openai: OGABASSEY_MODEL_PROVIDER_OPTIONS.openai },

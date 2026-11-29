@@ -95,15 +95,6 @@ function buildSystemPrompt(
       'Otherwise use "unclear" with a short friendly "reply".'
     );
   }
-  if (step === 'same_as_home') {
-    return (
-      `${base} The shopper was asked whether their delivery address is also their home address. ` +
-      'Use "confirm" if they indicate it is the same address (e.g. "yes", "yeah", "same", "go ahead", "na my house be that"). ' +
-      'Use "reject" if they indicate their home address is different (e.g. "no", "that is my office", "different"). ' +
-      'Use "side_question" with a brief helpful "reply" if they ask a question (and gently invite them to answer yes or no). ' +
-      'Otherwise use "unclear" with a short clarifying "reply".'
-    );
-  }
   if (step === 'select_bank') {
     const list = (options ?? [])
       .map((item) => `${item.code}: ${item.name}`)
@@ -133,7 +124,7 @@ function buildSystemPrompt(
   if (step === 'employer_name') {
     return (
       `${base} The shopper was asked for the name of their employer or business for Pay Small Small. ` +
-      'Use "confirm" and set "extractedValue" to the cleaned employer/business name (max 150 chars) when they provide it (e.g. "I work at Paystack" -> extractedValue "Paystack"). ' +
+      'Use "confirm" and set "extractedValue" to the cleaned employer/business name (max 100 chars) when they provide it (e.g. "I work at Paystack" -> extractedValue "Paystack"). ' +
       'Use "side_question" with a brief helpful "reply" if they ask a question instead. Otherwise use "unclear" with a short clarifying "reply".'
     );
   }
@@ -249,9 +240,10 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    const extractedLimit = parsed.data.step === 'employer_name' ? 100 : 150;
     const selectedCode = object.selectedCode?.trim() || undefined;
     const extractedValue =
-      object.extractedValue?.trim().slice(0, 150) || undefined;
+      object.extractedValue?.trim().slice(0, extractedLimit) || undefined;
     const reply = object.reply?.trim().slice(0, 260) || undefined;
 
     if (object.intent === 'select_option') {

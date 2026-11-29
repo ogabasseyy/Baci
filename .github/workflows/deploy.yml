@@ -3,8 +3,9 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.coordination_id
 
 on:
   # Manual-only production deploys so routine PR merges do not repeatedly wipe
-  # Vercel's deployment-scoped ISR cache. Trigger via GitHub Actions UI or
-  # `gh workflow run deploy.yml`.
+  # Vercel's deployment-scoped ISR cache. Trigger via
+  # `node .github/scripts/release-production.mjs` (or dispatch with both
+  # `coordination_id` and `expected_release_sha` inputs).
   workflow_dispatch:
     inputs:
       coordination_id:

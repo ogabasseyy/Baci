@@ -1,6 +1,5 @@
 import {
   mkdtempSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -10,37 +9,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  computedCwdPaths,
+  runtimeImportGraph,
+  runtimeImportSpecifiers,
+} from './cwd-path-trace-scan.test-support';
 import { unanchoredCandidatePublicDirs } from './pilot-public-assets-unanchored';
 
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CWD_PATH_CALL =
-  /\b(?:join|resolve)\(\s*(?:cwd|process\.cwd\(\))\s*,([^()]*)\)/g;
-const STRING_LITERAL = /^\s*(?:'[^']*'|"[^"]*")\s*$/;
-
-// The startup-gate modules reachable from instrumentation.ts. Any server
-// file can cause the same problem, but these run in every function.
-function instrumentationBootSources(): string[] {
-  const isSource = (name: string) =>
-    name.endsWith('.ts') && !name.includes('.test.');
-  const root = readdirSync(srcDir)
-    .filter((name) => name.startsWith('instrumentation') && isSource(name))
-    .map((name) => join(srcDir, name));
-  const config = readdirSync(join(srcDir, 'config'))
-    .filter((name) => name.startsWith('pilot-public-assets') && isSource(name))
-    .map((name) => join(srcDir, 'config', name));
-  return [...root, ...config];
-}
-
-function computedCwdPaths(source: string): string[] {
-  const found: string[] = [];
-  for (const match of source.matchAll(CWD_PATH_CALL)) {
-    const segments = match[1].split(',').filter((part) => part.trim());
-    if (!segments.every((part) => STRING_LITERAL.test(part))) {
-      found.push(match[0]);
-    }
-  }
-  return found;
-}
 
 const roots: string[] = [];
 afterEach(() => {
@@ -49,27 +25,87 @@ afterEach(() => {
 });
 
 describe('bugfix: instrumentation traced the whole app into every function', () => {
-  it('flags a computed path segment joined to the cwd', () => {
-    // Arrange: the exact call shape that made Turbopack trace apps/web.
-    const buggy = '].some((file) => stats(join(cwd, file))?.isFile())';
-
+  it.each([
+    // The exact call shape that made Turbopack trace apps/web.
+    ['].some((file) => stats(join(cwd, file))?.isFile())', 'join(cwd, file)'],
+    ['stats(join(cwd, configName()))', 'join(cwd, configName())'],
+    ['stats(join(cwd, files.at(0)))', 'join(cwd, files.at(0))'],
+    [
+      "resolve(process.cwd(), 'public', name)",
+      "resolve(process.cwd(), 'public', name)",
+    ],
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: source text under test
+    ['join(cwd, `next.config.${ext}`)', 'join(cwd, `next.config.${ext}`)'],
+    ['const root = process.cwd(); join(root, file)', 'join(root, file)'],
+    ['path.join(cwd, [a, b][0])', 'join(cwd, [a, b][0])'],
+  ])('flags a computed cwd segment in %s', (source, expected) => {
     // Act
-    const found = computedCwdPaths(buggy);
+    const found = computedCwdPaths(source);
 
     // Assert
-    expect(found).toEqual(['join(cwd, file)']);
-    expect(computedCwdPaths("join(cwd, 'next.config.ts')")).toEqual([]);
+    expect(found).toEqual([expected]);
   });
 
-  it('keeps every cwd path in the instrumentation boot chain literal', () => {
+  it.each([
+    "stats(join(cwd, 'next.config.ts'))?.isFile()",
+    "join(process.cwd(), 'public', '__pilot', 'fillers')",
+    'join(cwd, `public`)',
+    '// join(cwd, file) in a comment',
+    "join(dirname(resolve(entry)), 'public')",
+  ])('accepts a literal or non-cwd path in %s', (source) => {
+    expect(computedCwdPaths(source)).toEqual([]);
+  });
+
+  it('collects runtime imports and skips type-only ones', () => {
     // Arrange
-    const files = instrumentationBootSources();
-    expect(files.length).toBeGreaterThan(3);
+    const source = [
+      "import type { A } from './types';",
+      "export type { B } from './more-types';",
+      "import { join } from 'node:path';",
+      "import { c } from '@/config/c';",
+      "export { d } from './d';",
+      "import './side-effect';",
+      "const e = await import('@/lib/e');",
+    ].join('\n');
+
+    // Act
+    const specifiers = runtimeImportSpecifiers(source);
+
+    // Assert
+    expect(specifiers).toEqual([
+      'node:path',
+      '@/config/c',
+      './d',
+      './side-effect',
+      '@/lib/e',
+    ]);
+  });
+
+  it('walks the instrumentation graph through @/ and dynamic imports', () => {
+    // Act
+    const graph = runtimeImportGraph(srcDir, 'instrumentation.ts');
+
+    // Assert: the transitive boot modules are in scope, not just pilot-*.
+    expect(graph).toEqual(
+      expect.arrayContaining([
+        'instrumentation.ts',
+        'instrumentation-pilot-boot.ts',
+        'config/pilot-lab-enabled.ts',
+        'config/pilot-public-assets-roots.ts',
+        'config/pilot-public-assets-unanchored.ts',
+      ])
+    );
+    expect(graph.some((file) => file.includes('.test.'))).toBe(false);
+  });
+
+  it('keeps every cwd path in the instrumentation import graph literal', () => {
+    // Arrange
+    const files = runtimeImportGraph(srcDir, 'instrumentation.ts');
 
     // Act
     const offenders = files.flatMap((file) =>
-      computedCwdPaths(readFileSync(file, 'utf8')).map(
-        (call) => `${file.slice(srcDir.length + 1)}: ${call}`
+      computedCwdPaths(readFileSync(join(srcDir, file), 'utf8')).map(
+        (call) => `${file}: ${call}`
       )
     );
 

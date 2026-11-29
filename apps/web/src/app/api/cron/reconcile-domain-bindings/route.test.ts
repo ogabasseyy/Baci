@@ -7,6 +7,17 @@ const mockCreateDomainLifecycleWriter = vi.fn();
 const mockReconcileProvisioningBinding = vi.fn();
 const mockReconcileDeletingBinding = vi.fn();
 const mockTriggerDomainEdgeConfigSync = vi.fn();
+const mockRevalidateTag = vi.fn();
+const mockPurgeVercelStorefrontPublicationCache = vi.fn();
+
+vi.mock('next/cache', () => ({
+  revalidateTag: (...args: unknown[]) => mockRevalidateTag(...args),
+}));
+
+vi.mock('@/lib/vercel-storefront-publication-cache', () => ({
+  purgeVercelStorefrontPublicationCache: (...args: unknown[]) =>
+    mockPurgeVercelStorefrontPublicationCache(...args),
+}));
 
 vi.mock('@/lib/cron-secret-auth', () => ({
   hasValidCronSecret: (...args: unknown[]) => mockHasValidCronSecret(...args),
@@ -65,6 +76,7 @@ describe('GET /api/cron/reconcile-domain-bindings', () => {
       zoneId: 'zone_1',
     });
     mockTriggerDomainEdgeConfigSync.mockResolvedValue(undefined);
+    mockPurgeVercelStorefrontPublicationCache.mockResolvedValue(undefined);
   });
 
   it('rejects requests without a valid CRON_SECRET', async () => {
@@ -159,6 +171,53 @@ describe('GET /api/cron/reconcile-domain-bindings', () => {
       failed: 0,
     });
     expect(mockReconcileDeletingBinding).toHaveBeenCalledTimes(1);
+    expect(mockTriggerDomainEdgeConfigSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('hard-expires hostname lookup caches when recovering an interrupted verifying_routing probe', async () => {
+    const interruptedProbe = makeBinding({
+      hostname: 'probe-interrupted.example.com',
+      lifecycle_state: 'verifying_routing',
+      current_operation_id: 'op-probe-1',
+    });
+    const withdrawVerifyingRouting = vi.fn().mockResolvedValue({
+      ...interruptedProbe,
+      lifecycle_state: 'pending_verification',
+    });
+
+    mockCreateDomainLifecycleWriter.mockReturnValue({
+      claimDueBindings: vi
+        .fn()
+        .mockResolvedValueOnce([interruptedProbe])
+        .mockResolvedValue([]),
+      withdrawVerifyingRouting,
+    });
+
+    const res = await GET(
+      new Request('https://usebaci.com/api/cron/reconcile-domain-bindings', {
+        headers: { authorization: 'Bearer test-cron' },
+      })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body).toEqual({
+      claimed: 1,
+      reconciled: 1,
+      released: 0,
+      failed: 0,
+    });
+    expect(withdrawVerifyingRouting).toHaveBeenCalledWith('d-1', 'op-probe-1');
+    expect(mockRevalidateTag).toHaveBeenCalledWith(
+      expect.stringContaining('probe-interrupted.example.com'),
+      { expire: 0 }
+    );
+    expect(mockPurgeVercelStorefrontPublicationCache).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.stringContaining('probe-interrupted.example.com'),
+      ]),
+      { mode: 'delete' }
+    );
     expect(mockTriggerDomainEdgeConfigSync).toHaveBeenCalledTimes(1);
   });
 });

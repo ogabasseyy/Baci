@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { readCloudflareSaasConfig } from '@/lib/cloudflare-saas';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
@@ -7,6 +8,8 @@ import {
   reconcileProvisioningBinding,
 } from '@/lib/domain-saas-orchestrator';
 import { triggerDomainEdgeConfigSync } from '@/lib/edge-config-sync';
+import { buildStorefrontMerchantLookupTags } from '@/lib/tenant-cache-tags';
+import { purgeVercelStorefrontPublicationCache } from '@/lib/vercel-storefront-publication-cache';
 
 export const maxDuration = 60;
 const BATCH_LIMIT = 10;
@@ -77,6 +80,13 @@ export async function GET(request: Request): Promise<NextResponse> {
           binding.domain_id,
           binding.current_operation_id
         );
+        const lookupTags = buildStorefrontMerchantLookupTags(binding.hostname);
+        for (const tag of lookupTags) {
+          revalidateTag(tag, { expire: 0 });
+        }
+        await purgeVercelStorefrontPublicationCache(lookupTags, {
+          mode: 'delete',
+        }).catch(() => undefined);
         withdrewRouting += 1;
         reconciled += 1;
       } else if (

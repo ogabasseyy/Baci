@@ -202,6 +202,12 @@ describe('buildStoreLaunchReadiness', () => {
     expect(result.isReady).toBe(true);
     expect(result.totalRequired).toBe(4);
     expect(result.completedRequired).toBe(4);
+    expect(result.items.slice(0, 4).map((item) => item.priority)).toEqual([
+      'required',
+      'required',
+      'required',
+      'required',
+    ]);
     expect(result.items.find((item) => item.id === 'verify_kyc')).toMatchObject(
       {
         completed: false,

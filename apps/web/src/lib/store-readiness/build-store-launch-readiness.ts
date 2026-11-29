@@ -39,21 +39,6 @@ export function buildStoreLaunchReadiness(
 ): StoreLaunchReadiness {
   const items: StoreReadinessItem<StoreLaunchReadinessItemId>[] = [
     {
-      id: 'verify_kyc',
-      label: 'Verify your identity (KYC)',
-      description: facts.kycRequired
-        ? 'NIN, BVN, or CAC required to unlock online payouts'
-        : 'Required before enabling Nigerian online payouts',
-      completed: !facts.kycRequired || facts.hasVerifiedIdentity,
-      priority: 'recommended',
-      category: 'payments',
-    },
-    {
-      ...facts.paymentRequirement,
-      priority: 'recommended',
-      category: 'payments',
-    },
-    {
       id: 'store_url',
       label: 'Set your store URL',
       description: 'Choose a unique web address for your store',
@@ -89,6 +74,21 @@ export function buildStoreLaunchReadiness(
       ].some(hasText),
       priority: 'required',
       category: 'store',
+    },
+    {
+      id: 'verify_kyc',
+      label: 'Verify your identity (KYC)',
+      description: facts.kycRequired
+        ? 'NIN, BVN, or CAC required to unlock online payouts'
+        : 'Required before enabling Nigerian online payouts',
+      completed: !facts.kycRequired || facts.hasVerifiedIdentity,
+      priority: 'recommended',
+      category: 'payments',
+    },
+    {
+      ...facts.paymentRequirement,
+      priority: 'recommended',
+      category: 'payments',
     },
   ];
   const requiredItems = items.filter((item) => item.priority === 'required');

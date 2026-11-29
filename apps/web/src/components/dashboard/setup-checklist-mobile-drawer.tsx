@@ -33,7 +33,24 @@ export function SetupChecklistMobileDrawer({
   setShowAll,
   showAll,
 }: SetupChecklistMobileDrawerProps) {
-  if (readiness.isReady && readiness.isPublished) return null;
+  if (readiness.isPublished && incompleteItems.length === 0) return null;
+
+  const drawerLabel = readiness.isPublished
+    ? 'Complete Recommended Setup'
+    : readiness.isReady
+      ? 'Ready to Launch'
+      : 'Finish Setup';
+  const drawerSubtext = readiness.isPublished
+    ? `${incompleteItems.length} recommended ${incompleteItems.length === 1 ? 'step' : 'steps'} left`
+    : readiness.isReady
+      ? 'Tap to publish your store'
+      : `${readiness.completedRequired}/${readiness.totalRequired} required steps done`;
+
+  const drawerAriaLabel = readiness.isPublished
+    ? `${drawerLabel}, ${drawerSubtext}`
+    : readiness.isReady
+      ? 'Ready to Launch, tap to publish your store'
+      : `Finish Setup, ${readiness.completedRequired} of ${readiness.totalRequired} required steps done`;
 
   return (
     <div className="block md:hidden">
@@ -42,11 +59,7 @@ export function SetupChecklistMobileDrawer({
           <button
             type="button"
             onClick={() => onOpenChange(true)}
-            aria-label={
-              readiness.isReady
-                ? 'Ready to Launch, tap to publish your store'
-                : `Finish Setup, ${readiness.completedRequired} of ${readiness.totalRequired} required steps done`
-            }
+            aria-label={drawerAriaLabel}
             className="flex w-full cursor-pointer touch-manipulation select-none items-center justify-between rounded-2xl border border-primary/10 bg-linear-to-br from-primary/10 to-transparent p-4 transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <div className="flex items-center gap-4">
@@ -55,13 +68,9 @@ export function SetupChecklistMobileDrawer({
                 isReady={readiness.isReady}
               />
               <div className="flex flex-col">
-                <span className="font-semibold text-sm">
-                  {readiness.isReady ? 'Ready to Launch' : 'Finish Setup'}
-                </span>
+                <span className="font-semibold text-sm">{drawerLabel}</span>
                 <span className="text-muted-foreground text-xs">
-                  {readiness.isReady
-                    ? 'Tap to publish your store'
-                    : `${readiness.completedRequired}/${readiness.totalRequired} required steps done`}
+                  {drawerSubtext}
                 </span>
               </div>
             </div>

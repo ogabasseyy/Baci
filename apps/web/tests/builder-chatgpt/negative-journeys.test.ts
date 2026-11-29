@@ -105,17 +105,19 @@ it('unsafe generated config fails without application and expired leases recover
   expect((await h.publicState()).is_published).toBe(false);
 });
 it('launch requirements block publication without visibility changes', async () => {
-  await h.pool.query(
-    'UPDATE merchant_feature_settings SET pay_on_delivery_enabled=false WHERE merchant_id=$1',
-    [h.merchantId]
-  );
+  await h.pool.query("UPDATE merchants SET country='' WHERE id=$1", [
+    h.merchantId,
+  ]);
   expect(
     await requestStorefrontPublication(h.ctx, {
       storefrontId: h.merchantId,
       expectedVersion: await h.version(),
       idempotencyKey: randomUUID(),
     })
-  ).toMatchObject({ status: 'blocked', missingItems: ['Payment method'] });
+  ).toMatchObject({
+    status: 'blocked',
+    missingItems: ['Country/region setting'],
+  });
   expect((await h.publicState()).is_published).toBe(false);
 });
 it('delivery failure stays verifying and later native publication supersedes without a second receipt', async () => {

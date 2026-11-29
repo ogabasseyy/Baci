@@ -1,4 +1,5 @@
 import { createTimeoutComposedFetch } from '@/lib/supabase/compose-fetch-signal';
+import { createEmptyDatabaseStorefrontFetch } from './storefront-empty-database-fetch';
 
 const RUNTIME_PUBLIC_READ_TIMEOUT_MS = 10_000;
 const BUILD_PUBLIC_READ_TIMEOUT_MS = 30_000;
@@ -26,6 +27,7 @@ function createOfflineBuildFetch() {
 export function createPriorityStorefrontReadFetch(timeoutMs?: number) {
   const buildReadMode = process.env.BACI_STOREFRONT_BUILD_READS;
   if (buildReadMode === 'offline') return createOfflineBuildFetch();
+  if (buildReadMode === 'empty') return createEmptyDatabaseStorefrontFetch();
 
   const effectiveTimeoutMs =
     timeoutMs ??

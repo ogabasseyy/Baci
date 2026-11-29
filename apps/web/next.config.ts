@@ -12,6 +12,7 @@ import { getHostedDraftStandaloneOutput } from './src/config/hosted-draft-standa
 import { applyNextDeploymentIdEnv } from './src/config/next-deployment-id';
 import { IMMUTABLE_NEXT_STATIC_ASSET_HEADERS } from './src/config/next-static-asset-headers';
 import { applyPilotPublicGate } from './src/config/pilot-next-gate';
+import { getPrerenderErrorReportingOptions } from './src/config/prerender-error-reporting';
 import { getReleaseAssetRewriteRules } from './src/config/release-asset-rewrites';
 import { STATIC_GENERATION_LIMITS } from './src/config/static-generation';
 import {
@@ -321,6 +322,7 @@ const nextConfig: NextConfig = {
 
   experimental: {
     ...STATIC_GENERATION_LIMITS,
+    ...getPrerenderErrorReportingOptions(),
 
     // SRI (Subresource Integrity) temporarily disabled
     // Causes ENOENT subresource-integrity-manifest.json in Vercel CLI deploys

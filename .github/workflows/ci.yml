@@ -1113,5 +1113,16 @@ jobs:
         with:
           path: ${{ github.workspace }}/apps/web/.next/cache
           key: ${{ steps.next-cache.outputs.cache-primary-key }}
+      # `build:ci` only compiles. This renders every static page and page shell against an empty
+      # stand-in database, so prerender errors fail the pull request instead of the publish.
+      - name: Prerender pages against an empty database
+        if: needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
+        run: pnpm --filter @baci/web build:ci:prerender
+        env:
+          NODE_OPTIONS: "--max_old_space_size=8192"
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: placeholder-service-key
+          SUPABASE_JWT_SECRET: placeholder-jwt-secret
       - if: needs.changes.outputs.web != 'true' || needs.changes.outputs.test_plan_mode == 'config-smoke'
         run: echo "No web changes — skipping build"

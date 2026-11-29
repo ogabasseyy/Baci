@@ -1,1 +1,2 @@
 supabase/tests/piggyvest_imei_petrock_wallet_pay.sql
+supabase/tests/piggyvest_imei_petrock_wallet_pay_refunds.sql

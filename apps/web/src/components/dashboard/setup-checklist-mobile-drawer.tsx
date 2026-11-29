@@ -36,21 +36,28 @@ export function SetupChecklistMobileDrawer({
   if (readiness.isPublished && incompleteItems.length === 0) return null;
 
   const hasRequiredIncomplete = requiredIncomplete.length > 0;
-  const isPublishedWithRecommendedOnly =
+  const recommendedIncompleteCount = incompleteItems.filter(
+    (item) => item.priority === 'recommended'
+  ).length;
+  const isPublishedWithoutRequiredGaps =
     readiness.isPublished && !hasRequiredIncomplete;
 
-  const drawerLabel = isPublishedWithRecommendedOnly
-    ? 'Complete Recommended Setup'
+  const drawerLabel = isPublishedWithoutRequiredGaps
+    ? recommendedIncompleteCount > 0
+      ? 'Complete Recommended Setup'
+      : 'Finish Optional Setup'
     : !hasRequiredIncomplete && readiness.isReady
       ? 'Ready to Launch'
       : 'Finish Setup';
-  const drawerSubtext = isPublishedWithRecommendedOnly
-    ? `${incompleteItems.length} recommended ${incompleteItems.length === 1 ? 'step' : 'steps'} left`
+  const drawerSubtext = isPublishedWithoutRequiredGaps
+    ? recommendedIncompleteCount > 0
+      ? `${recommendedIncompleteCount} recommended ${recommendedIncompleteCount === 1 ? 'step' : 'steps'} left`
+      : `${incompleteItems.length} optional ${incompleteItems.length === 1 ? 'step' : 'steps'} left`
     : !hasRequiredIncomplete && readiness.isReady
       ? 'Tap to publish your store'
       : `${readiness.completedRequired}/${readiness.totalRequired} required steps done`;
 
-  const drawerAriaLabel = isPublishedWithRecommendedOnly
+  const drawerAriaLabel = isPublishedWithoutRequiredGaps
     ? `${drawerLabel}, ${drawerSubtext}`
     : !hasRequiredIncomplete && readiness.isReady
       ? 'Ready to Launch, tap to publish your store'

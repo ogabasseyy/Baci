@@ -297,6 +297,49 @@ describe('SetupChecklist', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows optional mobile copy when a published store has only optional steps left', async () => {
+    const publishedOptionalOnlyReadiness = {
+      ...readiness,
+      isReady: true,
+      isPublished: true,
+      completedRequired: 4,
+      totalRequired: 4,
+      completedRecommended: 0,
+      totalRecommended: 0,
+      overallProgress: 80,
+      items: [
+        ...readiness.items.slice(0, 4).map((item) => ({
+          ...item,
+          completed: true,
+        })),
+        {
+          id: 'analytics',
+          label: 'Add marketing pixels',
+          description: 'Configure optional tracking.',
+          completed: false,
+          priority: 'optional',
+          category: 'marketing',
+        },
+      ],
+    } satisfies WebStoreReadiness;
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => publishedOptionalOnlyReadiness,
+    } as Response);
+
+    render(<SetupChecklist compact merchantId={readiness.merchantId} />);
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'Finish Optional Setup, 1 optional step left',
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Complete Recommended Setup')
+    ).not.toBeInTheDocument();
+  });
+
   it('reports required gaps on the mobile drawer when a published store regresses', async () => {
     const publishedRegressedReadiness = {
       ...readiness,

@@ -12,8 +12,10 @@ import {
 import { getBrowserBankCardOffers } from '@/lib/checkout/get-browser-bank-card-offers';
 import { loadPublishedExperience } from '@/lib/experience/published-manifest';
 import { selectTrustedExperienceCheckout } from '@/lib/experience/route-data-revision';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { isDomainIdentifier } from '@/lib/validation';
 import { oxygenCheckoutOrderSchema } from '@/schemas/oxygen-checkout-order';
+import { CheckoutMerchantShell } from './checkout-merchant-shell';
 
 export async function CheckoutContent({
   params,
@@ -32,6 +34,10 @@ export async function CheckoutContent({
     notFound();
   }
 
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
+
   const query = await searchParams;
   const oxygenOrderId = query?.oxygenOrderId;
   if (
@@ -43,19 +49,21 @@ export async function CheckoutContent({
   // Resume the existing order before choosing a fresh-checkout template.
   if (oxygenOrderId) {
     return (
-      <CheckoutThemeProvider>
-        <OxygenOrderConfirmationRedirect
-          orderId={oxygenOrderId}
-          merchantId={merchant.id}
-          merchantSlug={merchant.slug}
-        >
-          <OxygenStorefrontCheckout
+      <CheckoutMerchantShell merchant={merchant} storeSlug={slug}>
+        <CheckoutThemeProvider>
+          <OxygenOrderConfirmationRedirect
             orderId={oxygenOrderId}
             merchantId={merchant.id}
             merchantSlug={merchant.slug}
-          />
-        </OxygenOrderConfirmationRedirect>
-      </CheckoutThemeProvider>
+          >
+            <OxygenStorefrontCheckout
+              orderId={oxygenOrderId}
+              merchantId={merchant.id}
+              merchantSlug={merchant.slug}
+            />
+          </OxygenOrderConfirmationRedirect>
+        </CheckoutThemeProvider>
+      </CheckoutMerchantShell>
     );
   }
 
@@ -67,23 +75,27 @@ export async function CheckoutContent({
   }
   if (selectTrustedExperienceCheckout(merchant, experience) === 'legacy-demo') {
     return (
-      <CheckoutThemeProvider>
-        <CheckoutCartCapacityGate
-          cartHref={isDomainIdentifier(slug) ? '/cart' : `/${slug}/cart`}
-        >
-          <NewTemplateCheckoutPage />
-        </CheckoutCartCapacityGate>
-      </CheckoutThemeProvider>
+      <CheckoutMerchantShell merchant={merchant} storeSlug={slug}>
+        <CheckoutThemeProvider>
+          <CheckoutCartCapacityGate
+            cartHref={isDomainIdentifier(slug) ? '/cart' : `/${slug}/cart`}
+          >
+            <NewTemplateCheckoutPage />
+          </CheckoutCartCapacityGate>
+        </CheckoutThemeProvider>
+      </CheckoutMerchantShell>
     );
   }
 
   // Ogabassey Template (or any template that doesn't have a custom checkout)
   // Default to ogabassey checkout as it's the fully functional implementation
   return (
-    <CheckoutThemeProvider>
-      <OgabasseyCheckoutPage
-        bankCardOffers={getBrowserBankCardOffers(merchant.id)}
-      />
-    </CheckoutThemeProvider>
+    <CheckoutMerchantShell merchant={merchant} storeSlug={slug}>
+      <CheckoutThemeProvider>
+        <OgabasseyCheckoutPage
+          bankCardOffers={getBrowserBankCardOffers(merchant.id)}
+        />
+      </CheckoutThemeProvider>
+    </CheckoutMerchantShell>
   );
 }

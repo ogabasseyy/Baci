@@ -41,6 +41,24 @@ describe('FAQJsonLd', () => {
     expect(ui).toBeNull();
   });
 
+  it('returns null without generating FAQ schema when merchant is unpublished', async () => {
+    vi.mocked(getRequestScopedMerchant).mockResolvedValue({
+      business_name: 'Draft Store',
+      is_published: false,
+      template_id: null,
+      slug: 'draft-store',
+      faq_items: [{ question: 'Hidden?', answer: 'Draft answer' }],
+      pages: {},
+    } as unknown as Awaited<ReturnType<typeof getRequestScopedMerchant>>);
+
+    const ui = await FAQJsonLd({
+      params: Promise.resolve({ slug: 'draft-store' }),
+    });
+
+    expect(ui).toBeNull();
+    expect(generateFAQSchema).not.toHaveBeenCalled();
+  });
+
   it('returns null when merchant has no FAQs and is not Ogabassey template', async () => {
     vi.mocked(getRequestScopedMerchant).mockResolvedValue({
       business_name: 'Store',

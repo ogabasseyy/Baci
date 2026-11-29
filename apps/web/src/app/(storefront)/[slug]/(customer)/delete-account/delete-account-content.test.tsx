@@ -119,4 +119,20 @@ describe('Ogabassey account deletion guidance', () => {
       screen.getByRole('link', { name: 'Privacy Policy' })
     ).toHaveAttribute('href', '/ogabassey/privacy');
   });
+
+  it('short-circuits unpublished stores server-side', async () => {
+    vi.mocked(getMerchantByIdentifier).mockResolvedValueOnce({
+      business_name: 'Ogabassey',
+      email: 'privacy@ogabassey.com',
+      is_published: false,
+      logo_url: null,
+      slug: 'ogabassey',
+    } as unknown as Awaited<ReturnType<typeof getMerchantByIdentifier>>);
+
+    const result = await DeleteAccountContent({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+
+    expect(result).toBeNull();
+  });
 });

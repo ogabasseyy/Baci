@@ -16,6 +16,7 @@ import { generateSlug } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildInformationalClusterModel } from '@/lib/storefront-content/build-informational-cluster-model';
 import { loadClassifiedClusterPosts } from '@/lib/storefront-content/load-classified-cluster-posts';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { isDomainIdentifier } from '@/lib/validation';
 import { StorefrontRouteNotFoundContent } from '../../../storefront-route-not-found-content';
@@ -97,6 +98,9 @@ async function renderBlogPostContent({
   }
 
   const { merchant, post, relatedPosts, relatedProducts } = data;
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const content = post.content || '';
   const baseUrl = buildStoreUrl(merchant);
   const blogIndexUrl = `${baseUrl}/blog`;

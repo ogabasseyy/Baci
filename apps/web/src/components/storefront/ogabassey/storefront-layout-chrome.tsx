@@ -151,7 +151,9 @@ export function OgabasseyLayoutChrome({
     return (
       <>
         <GoogleAdManager merchantSlug={merchant?.slug} />
-        {!resolvedHideNavigation && <Navbar storeSlug={basePath} />}
+        {!resolvedHideNavigation && (
+          <Navbar merchantId={merchant?.id} storeSlug={basePath} />
+        )}
       </>
     );
   }

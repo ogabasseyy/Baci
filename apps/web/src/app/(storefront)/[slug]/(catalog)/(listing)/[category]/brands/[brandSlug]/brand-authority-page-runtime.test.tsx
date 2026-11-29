@@ -47,6 +47,11 @@ describe('brandAuthorityPageRuntime', () => {
         brandSlug: 'samsung',
       }),
     });
+    if (!element) {
+      throw new Error(
+        'Expected brandAuthorityPageRuntime to return an element'
+      );
+    }
     element.type(element.props);
 
     // Assert
@@ -84,6 +89,27 @@ describe('brandAuthorityPageRuntime', () => {
         }),
       })
     ).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(mockGetStorefrontPathPrefix).not.toHaveBeenCalled();
+  });
+
+  it('short-circuits unpublished stores before rendering brand content', async () => {
+    mockLoadBrandAuthorityPage.mockResolvedValue({
+      merchant: { is_published: false, slug: 'ogabassey' },
+      pathPrefix: '',
+    });
+    const { brandAuthorityPageRuntime } = await import(
+      './brand-authority-page-runtime'
+    );
+
+    const result = await brandAuthorityPageRuntime.render({
+      params: Promise.resolve({
+        slug: 'ogabassey',
+        category: 'smartphones',
+        brandSlug: 'samsung',
+      }),
+    });
+
+    expect(result).toBeNull();
     expect(mockGetStorefrontPathPrefix).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,9 @@
+import { NON_PRODUCT_IDENTIFIER_PARAMS } from '../schemas/origin-schemas';
+
 export function buildRouteCatalogLoaderSnippet(): string {
   return `
+const NON_PRODUCT_PARAM_SET = new Set(${JSON.stringify(Array.from(NON_PRODUCT_IDENTIFIER_PARAMS))});
+
 function isFilterOnlyRouteParam(key) {
   return key === 'brand' || key === 'condition' || key === 'filter' || key === 'page';
 }
@@ -12,6 +16,7 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
   let facets = EMPTY_FACETS;
   let productDetail = null;
   let publicDataRevision = '0';
+  const routeAssetRegistry = Object.create(null);
 
   if (!matchedRoute) {
     status = 404;
@@ -24,7 +29,7 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
       title = 'Catalog Temporarily Unavailable';
     } else {
       title = upstream.data.title || 'Featured Devices';
-      products = (upstream.data.products || []).map(normalizeSsrCatalogProduct);
+      products = (upstream.data.products || []).map((row) => normalizeSsrCatalogProduct(row, routeAssetRegistry));
       facets = normalizeSsrCatalogFacets(upstream.data.facets);
       publicDataRevision = formatUpstreamRevision(upstream.data);
     }
@@ -72,7 +77,7 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
       title = 'Search Temporarily Unavailable';
     } else {
       title = upstream.data.title || 'Search Catalog';
-      products = (upstream.data.products || []).map(normalizeSsrCatalogProduct);
+      products = (upstream.data.products || []).map((row) => normalizeSsrCatalogProduct(row, routeAssetRegistry));
       facets = normalizeSsrCatalogFacets(upstream.data.facets);
       publicDataRevision = formatUpstreamRevision(upstream.data);
     }
@@ -133,14 +138,13 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
         matchedRoute.params.condition ||
         matchedRoute.params.filter ||
         'Collection';
-      products = (upstream.data.products || []).map(normalizeSsrCatalogProduct);
+      products = (upstream.data.products || []).map((row) => normalizeSsrCatalogProduct(row, routeAssetRegistry));
       facets = normalizeSsrCatalogFacets(upstream.data.facets);
       publicDataRevision = formatUpstreamRevision(upstream.data);
     }
   } else if (matchedRoute.view === 'product') {
     const paramEntries = Object.entries(matchedRoute.params);
-    const isNonProductParam = (k) =>
-      k === 'variant' || k === 'variantId' || k === 'category' || k === 'categoryId' || k === 'categorySlug' || k === 'collection' || k === 'collectionId' || k === 'collectionSlug' || isFilterOnlyRouteParam(k);
+    const isNonProductParam = (k) => NON_PRODUCT_PARAM_SET.has(k) || isFilterOnlyRouteParam(k);
     const explicitId = matchedRoute.params.productId || '';
     const explicitSku = matchedRoute.params.sku || '';
     const fallbackProdEntry = [...paramEntries].reverse().find((e) => !isNonProductParam(e[0]) && e[0] !== 'productId' && e[0] !== 'sku');
@@ -176,7 +180,7 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
         view = 'not_found';
         title = 'Product Not Found';
       } else {
-        const candidate = normalizeSsrCatalogProduct(upstream.data.product);
+        const candidate = normalizeSsrCatalogProduct(upstream.data.product, routeAssetRegistry);
         const reqBrand = matchedRoute.params.brand || '';
         const reqCond = matchedRoute.params.condition || '';
         const reqVariant = matchedRoute.params.variantId || matchedRoute.params.variant || '';

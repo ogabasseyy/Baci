@@ -1,6 +1,49 @@
 export function buildSsrCatalogProjectionSnippet(): string {
   return `
-function normalizeSsrCatalogProduct(p) {
+function allocateCatalogProductImageRef(p, baseAssets, targetAssets) {
+  const map = baseAssets || (typeof ASSETS_MAP === 'object' && ASSETS_MAP !== null ? ASSETS_MAP : null);
+  const isDecl = (id) => Boolean(map && typeof id === 'string' && Object.prototype.hasOwnProperty.call(map, id));
+  const isConflict = (id, url) =>
+    isDecl(id) ||
+    Boolean(targetAssets && Object.prototype.hasOwnProperty.call(targetAssets, id) && targetAssets[id] !== url);
+  const rawImgAid =
+    p.image && typeof p.image === 'object' && !Array.isArray(p.image) && typeof p.image.assetId === 'string' && p.image.assetId.length > 0
+      ? p.image.assetId
+      : '';
+  const hasImgUrl = typeof p.imageUrl === 'string' && p.imageUrl.length > 0;
+  let selectedAid = '';
+  if (rawImgAid && (!hasImgUrl || !isConflict(rawImgAid, p.imageUrl))) {
+    selectedAid = rawImgAid;
+  } else if (hasImgUrl) {
+    const key = String(p.id || p.slug || 'item');
+    const primary = \`catalog-product-\${key}\`;
+    if (!isConflict(primary, p.imageUrl)) {
+      selectedAid = primary;
+    } else {
+      let n = 1;
+      let candidate = \`catalog:product:\${key}\`;
+      while (isConflict(candidate, p.imageUrl)) {
+        n += 1;
+        candidate = \`catalog:product:\${key}#\${n}\`;
+      }
+      selectedAid = candidate;
+    }
+  }
+  if (!selectedAid) return null;
+  if (targetAssets && hasImgUrl && !isDecl(selectedAid)) {
+    targetAssets[selectedAid] = p.imageUrl;
+  }
+  const alt =
+    p.image && typeof p.image === 'object' && !Array.isArray(p.image) && typeof p.image.alt === 'string' && p.image.alt.length > 0
+      ? p.image.alt
+      : typeof p.imageAlt === 'string' && p.imageAlt.length > 0
+        ? p.imageAlt
+        : p.name;
+  return { assetId: selectedAid, alt };
+}
+
+function normalizeSsrCatalogProduct(p, targetAssets) {
+  const safeTarget = targetAssets && typeof targetAssets === 'object' && !Array.isArray(targetAssets) ? targetAssets : null;
   const rawVars = Array.isArray(p.variants) ? p.variants : [];
   const variants = rawVars.map((v) => {
     const vPrice = isFiniteNumber(v.priceNgn) ? v.priceNgn : v.price;
@@ -24,23 +67,7 @@ function normalizeSsrCatalogProduct(p) {
       : typeof p.inStock === 'boolean'
         ? p.inStock
         : variants.some((v) => v.available);
-  const rawImgAid =
-    p.image && typeof p.image === 'object' && !Array.isArray(p.image) && typeof p.image.assetId === 'string' && p.image.assetId.length > 0
-      ? p.image.assetId
-      : '';
-  const collidesDeclared =
-    Boolean(rawImgAid) &&
-    typeof p.imageUrl === 'string' &&
-    p.imageUrl.length > 0 &&
-    typeof ASSETS_MAP === 'object' &&
-    ASSETS_MAP !== null &&
-    Object.prototype.hasOwnProperty.call(ASSETS_MAP, rawImgAid);
-  const safeImg = rawImgAid
-    ? {
-        assetId: collidesDeclared ? \`catalog-product-\${String(p.id || p.slug || 'item')}\` : rawImgAid,
-        alt: typeof p.image.alt === 'string' && p.image.alt.length > 0 ? p.image.alt : p.name,
-      }
-    : undefined;
+  const safeImg = allocateCatalogProductImageRef(p, null, safeTarget) || undefined;
   return {
     id: p.id,
     slug: p.slug,

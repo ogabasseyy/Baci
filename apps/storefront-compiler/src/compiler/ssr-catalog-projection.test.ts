@@ -5,7 +5,10 @@ import { buildSsrCatalogProjectionSnippet } from './ssr-catalog-projection';
 describe('ssr-catalog-projection', () => {
   it('normalizes SSR product prices, requiresVariant, and namespaces colliding declared asset IDs', () => {
     const ctx: Record<string, unknown> = {
-      ASSETS_MAP: { 'hero-banner': '/assets/hero-banner' },
+      ASSETS_MAP: {
+        'hero-banner': '/assets/hero-banner',
+        'catalog-product-p3': '/assets/declared-p3',
+      },
       EMPTY_FACETS: { brands: [], conditions: [], totalMatches: 0 },
       isFiniteNumber: (v: unknown) =>
         typeof v === 'number' && Number.isFinite(v),
@@ -35,5 +38,61 @@ describe('ssr-catalog-projection', () => {
     expect((projected.image as { assetId: string }).assetId).toBe(
       'catalog-product-p1'
     );
+
+    const urlOnly = normProd({
+      id: 'p2',
+      slug: 'laptop',
+      name: 'Laptop',
+      priceNgn: 900000,
+      imageUrl: 'https://cdn.usebaci.com/p2.webp',
+      imageAlt: 'Laptop Hero',
+      variants: [],
+    });
+    expect(urlOnly.image).toEqual({
+      assetId: 'catalog-product-p2',
+      alt: 'Laptop Hero',
+    });
+
+    const targetAssets: Record<string, string> = {};
+    const declaredBaseCollision = (
+      normProd as (
+        p: Record<string, unknown>,
+        target?: Record<string, string>
+      ) => Record<string, unknown>
+    )(
+      {
+        id: 'p3',
+        slug: 'watch',
+        name: 'Watch',
+        priceNgn: 200000,
+        imageUrl: 'https://cdn.usebaci.com/p3-a.webp',
+        variants: [],
+      },
+      targetAssets
+    );
+    const secondSameIdDiffUrl = (
+      normProd as (
+        p: Record<string, unknown>,
+        target?: Record<string, string>
+      ) => Record<string, unknown>
+    )(
+      {
+        id: 'p3',
+        slug: 'watch-2',
+        name: 'Watch 2',
+        priceNgn: 210000,
+        imageUrl: 'https://cdn.usebaci.com/p3-b.webp',
+        variants: [],
+      },
+      targetAssets
+    );
+    expect(declaredBaseCollision.image).toEqual({
+      assetId: 'catalog:product:p3',
+      alt: 'Watch',
+    });
+    expect(secondSameIdDiffUrl.image).toEqual({
+      assetId: 'catalog:product:p3#2',
+      alt: 'Watch 2',
+    });
   });
 });

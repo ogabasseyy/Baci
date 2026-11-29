@@ -278,5 +278,17 @@ describe('route-catalog-loader-snippet', () => {
         )
       ).status
     ).toBe(200);
+
+    const customParamWithTrailingQuals = await load(
+      {
+        view: 'product',
+        params: { device: 'iphone-16', brand: 'Apple', condition: 'New' },
+      },
+      new URLSearchParams()
+    );
+    expect(customParamWithTrailingQuals.status).toBe(200);
+    expect(
+      new URL(calls.at(-1)?.ep ?? '').searchParams.get('productSlug')
+    ).toBe('iphone-16');
   });
 });

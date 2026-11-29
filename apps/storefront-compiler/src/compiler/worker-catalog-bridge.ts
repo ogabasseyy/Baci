@@ -142,15 +142,10 @@ function collectCatalogAssetUrls(baseAssets, list, single) {
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (r && typeof r === 'object' && typeof r.imageUrl === 'string' && r.imageUrl.length > 0) {
-      const rawAid =
-        r.image && typeof r.image === 'object' && typeof r.image.assetId === 'string' && r.image.assetId.length > 0
-          ? r.image.assetId
-          : '';
-      const aid =
-        rawAid && !isDeclaredStaticAssetId(rawAid, baseAssets)
-          ? rawAid
-          : \`catalog-product-\${String(r.id || r.slug || i)}\`;
-      if (!isDeclaredStaticAssetId(aid, baseAssets)) merged[aid] = r.imageUrl;
+      const ref = allocateCatalogProductImageRef(r, baseAssets, merged);
+      if (ref && r.image && typeof r.image === 'object' && !Array.isArray(r.image)) {
+        r.image = ref;
+      }
     }
   }
   return merged;
@@ -171,26 +166,7 @@ function toSdkPublicProduct(p, assetOut) {
       : typeof p.inStock === 'boolean'
         ? p.inStock
         : variants.some((v) => v.available);
-  let image = null;
-  const rawImgAid =
-    p.image && typeof p.image === 'object' && !Array.isArray(p.image) && typeof p.image.assetId === 'string' && p.image.assetId.length > 0
-      ? p.image.assetId
-      : '';
-  const hasImgUrl = typeof p.imageUrl === 'string' && p.imageUrl.length > 0;
-  if (rawImgAid && !(hasImgUrl && isDeclaredStaticAssetId(rawImgAid, null))) {
-    image = { assetId: rawImgAid, alt: typeof p.image.alt === 'string' && p.image.alt.length > 0 ? p.image.alt : p.name };
-    if (assetOut && hasImgUrl && !isDeclaredStaticAssetId(rawImgAid, null)) assetOut[rawImgAid] = p.imageUrl;
-  } else if (hasImgUrl) {
-    const assetId = \`catalog-product-\${String(p.id || p.slug || 'item')}\`;
-    if (assetOut && !isDeclaredStaticAssetId(assetId, null)) assetOut[assetId] = p.imageUrl;
-    const altText =
-      p.image && typeof p.image === 'object' && typeof p.image.alt === 'string' && p.image.alt.length > 0
-        ? p.image.alt
-        : typeof p.imageAlt === 'string' && p.imageAlt.length > 0
-          ? p.imageAlt
-          : p.name;
-    image = { assetId, alt: altText };
-  }
+  const image = allocateCatalogProductImageRef(p, null, assetOut);
   const canonPath = resolveProductCanonicalPath(p);
   return {
     id: String(p.id ?? ''),

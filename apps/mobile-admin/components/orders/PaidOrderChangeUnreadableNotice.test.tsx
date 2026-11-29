@@ -28,13 +28,12 @@ it('explains unreadable saved state and disables reload while busy', () => {
     <PaidOrderChangeUnreadableNotice
       colors={{} as ThemeColors}
       disabled
+      storageReadFailure={false}
       onReload={onReload}
     />
   );
 
-  expect(
-    screen.getByText(/saved confirmation could not be read/i)
-  ).toBeDefined();
+  expect(screen.getByText(/saved confirmation is invalid/i)).toBeDefined();
   expect(
     (
       screen.getByRole('button', {
@@ -52,9 +51,25 @@ it('reloads order status when enabled', () => {
     <PaidOrderChangeUnreadableNotice
       colors={{} as ThemeColors}
       disabled={false}
+      storageReadFailure={false}
       onReload={onReload}
     />
   );
   fireEvent.click(screen.getByRole('button', { name: 'Reload order status' }));
   expect(onReload).toHaveBeenCalledOnce();
+});
+
+it('labels a retry when local storage could not be read', () => {
+  render(
+    <PaidOrderChangeUnreadableNotice
+      colors={{} as ThemeColors}
+      disabled={false}
+      storageReadFailure
+      onReload={vi.fn()}
+    />
+  );
+  expect(screen.getByText(/retry reading it before continuing/i)).toBeDefined();
+  expect(
+    screen.getByRole('button', { name: 'Retry reading confirmation' })
+  ).toBeDefined();
 });

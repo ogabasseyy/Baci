@@ -4,19 +4,22 @@ import type { ThemeColors } from '@/constants/theme';
 interface Props {
   colors: ThemeColors;
   disabled: boolean;
+  storageReadFailure: boolean;
   onReload: () => void;
 }
 
 export function PaidOrderChangeUnreadableNotice({
   colors,
   disabled,
+  storageReadFailure,
   onReload,
 }: Props) {
   return (
     <View>
       <Text style={{ color: colors.text }}>
-        The saved confirmation could not be read. Reload the order status before
-        starting another change.
+        {storageReadFailure
+          ? 'The saved confirmation could not be read from local storage. Retry reading it before continuing.'
+          : 'The saved confirmation is invalid. Reload the order status before starting another change.'}
       </Text>
       <Pressable
         accessibilityRole="button"
@@ -30,7 +33,9 @@ export function PaidOrderChangeUnreadableNotice({
         }}
       >
         <Text style={{ color: disabled ? colors.textMuted : colors.primary }}>
-          Reload order status
+          {storageReadFailure
+            ? 'Retry reading confirmation'
+            : 'Reload order status'}
         </Text>
       </Pressable>
     </View>

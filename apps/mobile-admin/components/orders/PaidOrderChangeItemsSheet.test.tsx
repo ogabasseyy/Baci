@@ -49,6 +49,7 @@ it('distinguishes lines with the same name and different conditions', () => {
         refreshOrder: vi.fn(),
         pending: null,
         pendingUnreadable: false,
+        pendingUnreadableReason: null,
         recoverUnreadableConfirmation: vi.fn(),
         confirm: vi.fn(),
         checkConfirmation: vi.fn(),
@@ -89,6 +90,7 @@ it('retries a pending confirmation without starting a fresh preview', async () =
         refreshOrder: vi.fn(),
         pending,
         pendingUnreadable: false,
+        pendingUnreadableReason: null,
         recoverUnreadableConfirmation: vi.fn(),
         confirm,
         checkConfirmation: vi.fn(),
@@ -121,6 +123,7 @@ it('offers an order reload for an unreadable saved confirmation', async () => {
         refreshOrder: vi.fn(),
         pending: null,
         pendingUnreadable: true,
+        pendingUnreadableReason: 'invalid-payload',
         recoverUnreadableConfirmation: recover,
         confirm: vi.fn(),
         checkConfirmation: vi.fn(),
@@ -128,9 +131,7 @@ it('offers an order reload for an unreadable saved confirmation', async () => {
       onClose={vi.fn()}
     />
   );
-  expect(
-    screen.getByText(/saved confirmation could not be read/i)
-  ).toBeDefined();
+  expect(screen.getByText(/saved confirmation is invalid/i)).toBeDefined();
   await act(async () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Reload order status' })
@@ -140,4 +141,41 @@ it('offers an order reload for an unreadable saved confirmation', async () => {
   expect(
     screen.getByText(/close and reopen change items to continue/i)
   ).toBeDefined();
+});
+
+it('offers a saved-confirmation read retry after storage fails', async () => {
+  const recover = vi.fn().mockResolvedValue(undefined);
+  render(
+    <PaidOrderChangeItemsSheet
+      orderId="order"
+      items={[]}
+      formatPrice={String}
+      amendment={{
+        canStart: false,
+        canRefund: false,
+        workspaceError: false,
+        workspaceFresh: true,
+        summary: null,
+        verification: null,
+        operatorId: 'operator',
+        refreshOrder: vi.fn(),
+        pending: null,
+        pendingUnreadable: true,
+        pendingUnreadableReason: 'storage-read',
+        recoverUnreadableConfirmation: recover,
+        confirm: vi.fn(),
+        checkConfirmation: vi.fn(),
+      }}
+      onClose={vi.fn()}
+    />
+  );
+  expect(
+    screen.getByRole('button', { name: 'Retry reading confirmation' })
+  ).toBeDefined();
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Retry reading confirmation' })
+    );
+  });
+  await vi.waitFor(() => expect(recover).toHaveBeenCalledOnce());
 });

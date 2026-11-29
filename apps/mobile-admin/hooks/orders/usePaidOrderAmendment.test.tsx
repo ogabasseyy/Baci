@@ -173,6 +173,24 @@ describe('usePaidOrderAmendment', () => {
     expect(result.current.canStart).toBe(false);
   });
 
+  it('retries a failed storage read without deleting a recovered confirmation', async () => {
+    mocks.get
+      .mockRejectedValueOnce(new Error('Storage unavailable'))
+      .mockResolvedValueOnce(JSON.stringify(confirmation));
+    const { result } = renderAmendmentHook(true);
+    await waitFor(() => expect(result.current.pendingUnreadable).toBe(true));
+    expect(result.current.pendingUnreadableReason).toBe('storage-read');
+
+    await act(async () => {
+      await result.current.recoverUnreadableConfirmation();
+    });
+
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+    expect(mocks.remove).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.pendingUnreadable).toBe(false));
+    expect(result.current.pending).toEqual(confirmation);
+  });
+
   it('refreshes known settlement recovery even if the order snapshot looks unpaid', async () => {
     const client = new QueryClient();
     const recovery = {

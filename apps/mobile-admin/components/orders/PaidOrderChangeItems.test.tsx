@@ -121,6 +121,7 @@ it('keeps unreadable-confirmation recovery reachable after reopening the order',
     canStart: false,
     pending: null,
     pendingUnreadable: true,
+    pendingUnreadableReason: 'invalid-payload',
     recoverUnreadableConfirmation,
     confirm: mocks.confirm,
     checkConfirmation: mocks.checkConfirmation,
@@ -129,9 +130,7 @@ it('keeps unreadable-confirmation recovery reachable after reopening the order',
 
   showButton();
   fireEvent.click(screen.getByRole('button', { name: 'Change items' }));
-  expect(
-    screen.getByText(/saved confirmation could not be read/i)
-  ).toBeVisible();
+  expect(screen.getByText(/saved confirmation is invalid/i)).toBeVisible();
 });
 
 it.each([

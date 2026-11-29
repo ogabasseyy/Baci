@@ -13,7 +13,7 @@ import { AuthenticatedFetchPreflightError } from './authenticated-fetch';
 type ConfirmationOutcome = 'confirmed' | 'competing' | 'unknown';
 type PendingConfirmationState =
   | { status: 'readable'; payload: AmendmentConfirmation | null }
-  | { status: 'unreadable' };
+  | { status: 'unreadable'; reason: 'storage-read' | 'invalid-payload' };
 
 const definitiveReplayConflicts = new Set([
   'already_amended',
@@ -53,7 +53,10 @@ export function usePaidOrderAmendment(
       try {
         saved = await asyncStorage.getItem(storageKey);
       } catch {
-        return { status: 'unreadable' } satisfies PendingConfirmationState;
+        return {
+          status: 'unreadable',
+          reason: 'storage-read',
+        } satisfies PendingConfirmationState;
       }
       if (!saved) {
         return {
@@ -68,9 +71,15 @@ export function usePaidOrderAmendment(
               status: 'readable',
               payload: parsed.data,
             }
-          : ({ status: 'unreadable' } satisfies PendingConfirmationState);
+          : ({
+              status: 'unreadable',
+              reason: 'invalid-payload',
+            } satisfies PendingConfirmationState);
       } catch {
-        return { status: 'unreadable' } satisfies PendingConfirmationState;
+        return {
+          status: 'unreadable',
+          reason: 'invalid-payload',
+        } satisfies PendingConfirmationState;
       }
     },
     enabled: Boolean(user?.id),
@@ -108,6 +117,22 @@ export function usePaidOrderAmendment(
   async function recoverUnreadableConfirmation() {
     if (!pendingUnreadable) {
       throw new Error('There is no unreadable confirmation to recover.');
+    }
+    if (
+      pending.data?.status === 'unreadable' &&
+      pending.data.reason === 'storage-read'
+    ) {
+      const result = await pending.refetch();
+      if (
+        !result.isSuccess ||
+        result.isPaused ||
+        result.data?.status === 'unreadable'
+      ) {
+        throw new Error(
+          'The saved confirmation still cannot be read. Try again.'
+        );
+      }
+      return;
     }
     if (!(await refreshOrder())) {
       throw new Error('Order status could not be reloaded. Try again.');
@@ -227,6 +252,8 @@ export function usePaidOrderAmendment(
     refreshOrder,
     pending: pendingPayload,
     pendingUnreadable,
+    pendingUnreadableReason:
+      pending.data?.status === 'unreadable' ? pending.data.reason : null,
     recoverUnreadableConfirmation,
     confirm,
     checkConfirmation,

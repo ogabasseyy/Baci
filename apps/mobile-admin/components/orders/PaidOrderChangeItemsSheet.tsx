@@ -51,6 +51,8 @@ export function PaidOrderChangeItemsSheet({
   const [message, setMessage] = useState('');
   const inFlight = useRef(false);
   const { pending, pendingUnreadable } = amendment;
+  const storageReadFailure =
+    amendment.pendingUnreadableReason === 'storage-read';
   const requiresEvidence =
     preview?.bankEvidence !== undefined && preview.adjustmentMinor > 0;
   const canRecordStaffTopUp = preview?.canRecordStaffTopUp === true;
@@ -137,11 +139,14 @@ export function PaidOrderChangeItemsSheet({
           <PaidOrderChangeUnreadableNotice
             colors={colors}
             disabled={busy}
+            storageReadFailure={storageReadFailure}
             onReload={() =>
               void run(async () => {
                 await amendment.recoverUnreadableConfirmation();
                 setMessage(
-                  'Order status reloaded. Close and reopen Change items to continue.'
+                  storageReadFailure
+                    ? 'Saved confirmation recovered. Check its status or retry the same request.'
+                    : 'Order status reloaded. Close and reopen Change items to continue.'
                 );
               })
             }

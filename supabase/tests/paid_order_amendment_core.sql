@@ -96,6 +96,22 @@ BEGIN
   IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'true' THEN
     RAISE EXCEPTION 'Eligible Paystack card order was not advertised';
   END IF;
+  DELETE FROM public.merchant_settlements
+  WHERE source_type = 'order' AND source_id = v_order;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Order without matching settlement still advertises paid-order changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'Order without matching settlement preview was admitted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+  END;
+  INSERT INTO public.merchant_settlements(merchant_id,source_type,source_id,gateway,
+    gateway_reference,gross_amount,net_amount,expected_settlement_date,metadata)
+  VALUES (v_merchant,'order',v_order,'paystack','fixture-amendment-capture',300000,299000,current_date,
+    '{"paystack_collection":"integration"}');
   UPDATE public.orders SET currency = 'USD' WHERE id = v_order;
   IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
     RAISE EXCEPTION 'Ineligible currency still advertises paid-order changes';

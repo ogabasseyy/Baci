@@ -94,9 +94,9 @@ BEGIN
       CONTINUE;
     END IF;
     IF fixture.kind IN ('paused','lower_price','funding_mismatch','duplicate_transfer') THEN
-      IF fixture.kind = 'paused'
+      IF fixture.kind IN ('paused','funding_mismatch','duplicate_transfer')
         AND public.read_paid_order_amendment_workspace(order_id)->>'canStart' IS DISTINCT FROM 'false' THEN
-        RAISE EXCEPTION 'paused swap is visible in the order workspace';
+        RAISE EXCEPTION 'unqualified funding still advertises paid-order changes';
       END IF;
       BEGIN
         PERFORM public.preview_paid_order_amendment(order_id,jsonb_build_object(

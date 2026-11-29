@@ -1,5 +1,8 @@
+import { buildRuntimeStorageLockdownSnippet } from './runtime-storage-lockdown-snippet';
+
 export function buildRuntimeNetworkLockdownSnippet(): string {
   return `
+${buildRuntimeStorageLockdownSnippet()}
 const RAW_CLIENT_FETCH =
   typeof window !== 'undefined' && typeof window.fetch === 'function'
     ? NATIVE_FN_CALL.bind(window.fetch, window)
@@ -135,10 +138,11 @@ function createGuardedStorefrontFetch(initialOrigin) {
 }
 
 function lockClientNetworkIntrinsics(initialOrigin) {
+  lockClientStorageIntrinsics();
   const safeFetch = createGuardedStorefrontFetch(initialOrigin);
   try { NATIVE_OBJ_DEF_PROP(window, 'fetch', { configurable: false, writable: false, value: safeFetch }); } catch {}
   try { NATIVE_OBJ_DEF_PROP(globalThis, 'fetch', { configurable: false, writable: false, value: safeFetch }); } catch {}
-  for (const api of ['XMLHttpRequest', 'EventSource', 'WebSocket', 'BroadcastChannel']) {
+  for (const api of ['XMLHttpRequest', 'EventSource', 'WebSocket', 'BroadcastChannel', 'SharedWorker', 'Worker']) {
     const blockedCtor = function blockedTransport() { rejectBlockedNetworkApi(api); };
     try {
       if (typeof globalThis[api] === 'function' && globalThis[api].prototype) {

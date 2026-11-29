@@ -50,9 +50,8 @@ export function PaidOrderChangeItemsSheet({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const inFlight = useRef(false);
-  const { pending, pendingUnreadable } = amendment;
-  const storageReadFailure =
-    amendment.pendingUnreadableReason === 'storage-read';
+  const { pending, pendingUnreadable, pendingUnreadableReason } = amendment;
+  const storageReadFailure = pendingUnreadableReason === 'storage-read';
   const requiresEvidence =
     preview?.bankEvidence !== undefined && preview.adjustmentMinor > 0;
   const canRecordStaffTopUp = preview?.canRecordStaffTopUp === true;

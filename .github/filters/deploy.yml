@@ -24,6 +24,8 @@ web:
   - '.github/scripts/assert-guide-prebuilt.test.mjs'
   - '.github/scripts/assert-server-trace-scope.mjs'
   - '.github/scripts/assert-server-trace-scope.test.mjs'
+  - '.github/scripts/assert-vercel-function-size.mjs'
+  - '.github/scripts/assert-vercel-function-size.test.mjs'
   - '.github/scripts/cloudflare-purge-cache.mjs'
   - '.github/scripts/sync-cloudflare-vercel-production-env.sh'
   - '.github/scripts/sync-cloudflare-vercel-production-env.test.mjs'

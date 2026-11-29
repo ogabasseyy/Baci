@@ -556,6 +556,10 @@ jobs:
       # 251.5 MB after tracing all of apps/web, PR #4545).
       - name: Check server trace scope and function size
         run: node .github/scripts/assert-server-trace-scope.mjs --next-dir apps/web/.next
+      # Measure the functions exactly as packaged (grouped routes, aliases
+      # resolved), matching Vercel's own size figures, and stop at 220 MiB.
+      - name: Check packaged Vercel function sizes
+        run: node .github/scripts/assert-vercel-function-size.mjs --root . --output .vercel/output
       - name: Verify prebuilt setup guide images
         run: node .github/scripts/assert-guide-prebuilt.mjs
       # Every production deploy replaces content-hashed _next/static chunk

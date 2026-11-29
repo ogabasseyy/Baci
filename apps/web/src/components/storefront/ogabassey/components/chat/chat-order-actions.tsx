@@ -9,16 +9,20 @@ import { useChatAccountScope } from './use-chat-account-scope';
 export function ChatOrderActions({
   merchantSlug,
   allowStagingStore = false,
+  allowOxygenStore = false,
   onContinueApplication,
 }: {
   merchantSlug?: string;
   allowStagingStore?: boolean;
+  allowOxygenStore?: boolean;
   onContinueApplication?: (orderId: string) => void;
 }) {
   const merchant = useMerchantSafe();
   const scope = useChatAccountScope(merchantSlug ?? '');
   const allowedStore =
     merchantSlug === 'ogabassey' ||
+    allowOxygenStore ||
+    merchant?.merchant?.feature_settings?.oxygen_enabled === true ||
     (allowStagingStore && isOxygenStorefrontStagingEnabled());
   if (!merchantSlug || !allowedStore || merchant?.merchant?.slug !== merchantSlug)
     return null;

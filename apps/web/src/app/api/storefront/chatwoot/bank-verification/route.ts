@@ -9,6 +9,8 @@ import {
   verifyChatwootSessionCapability,
 } from '@/lib/chatwoot/commerce-context';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { isChatOxygenMerchantAvailable } from '@/lib/payments/oxygen/chat-availability';
+import { resolveOxygenEnvironment } from '@/lib/payments/oxygen/environment';
 import { readOxygenRuntimeConfiguration } from '@/lib/payments/oxygen/runtime-configuration';
 import { connectOxygenRuntime } from '@/lib/payments/oxygen/runtime-connection';
 import { readOrRefreshSupportedBanks } from '@/lib/payments/oxygen/supported-bank-read-or-refresh';
@@ -63,9 +65,13 @@ function signVerificationReference(input: {
  * and a signed verification reference so raw account numbers are never stored.
  */
 export async function POST(request: NextRequest) {
+  if (process.env.EKAETTE_CHATWOOT_CHECKOUT_ENABLED !== 'true') {
+    return fail(404, 'Bank verification unavailable');
+  }
   if (
-    !isOxygenStorefrontStagingEnabled() ||
-    process.env.EKAETTE_CHATWOOT_CHECKOUT_ENABLED !== 'true'
+    !isOxygenStorefrontStagingEnabled() &&
+    (resolveOxygenEnvironment() !== 'production' ||
+      process.env.OXYGEN_PRODUCTION_RUNTIME_ENABLED !== 'true')
   ) {
     return fail(404, 'Bank verification unavailable');
   }
@@ -73,7 +79,12 @@ export async function POST(request: NextRequest) {
   if (!csrf.valid) return csrf.response ?? fail(403, 'Invalid request');
 
   const auth = await authenticateApiRequest(request);
-  if (auth.error || !auth.user) return fail(401, 'Unauthorized');
+  if (auth.error || !auth.user || !auth.supabase) {
+    return NextResponse.json(
+      { error: 'Unauthorized', code: 'auth_required' },
+      { status: 401, headers: HEADERS }
+    );
+  }
 
   const limit = await checkOxygenProviderRateLimit(
     auth.user.id,
@@ -103,6 +114,15 @@ export async function POST(request: NextRequest) {
     }
   } catch {
     return fail(403, 'Chat session unavailable');
+  }
+
+  if (
+    !(await isChatOxygenMerchantAvailable(
+      auth.supabase,
+      cartContext.state.merchantId
+    ))
+  ) {
+    return fail(403, 'Bank verification unavailable');
   }
 
   try {

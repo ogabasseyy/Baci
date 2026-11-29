@@ -15,6 +15,8 @@ export type StorefrontChatwootWidgetConfig = {
   checkoutEnabled: boolean;
   /** Server-resolved Oxygen hosted-payment origins for embedded recovery. */
   oxygenHostedOrigins?: readonly string[];
+  /** Server-resolved Oxygen selfie origins for embedded verification. */
+  oxygenSelfieOrigins?: readonly string[];
 };
 
 /** Resolve only an explicitly enabled tenant binding; no client input selects a merchant. */
@@ -32,15 +34,20 @@ export function getStorefrontChatwootWidgetConfig(
     const binding = getChatwootTenantBinding(merchantId);
     const checkoutEnabled =
       process.env.EKAETTE_CHATWOOT_CHECKOUT_ENABLED === 'true';
-    const oxygenHostedOrigins = checkoutEnabled
-      ? readOxygenHostedOrigins().hosted
-      : [];
+    const origins = checkoutEnabled
+      ? readOxygenHostedOrigins()
+      : { hosted: [], selfie: [] };
     return {
       platformOrigin: getFixedChatwootPlatformOrigin(),
       storefrontOrigin: binding.origin,
       websiteToken: binding.websiteToken,
       checkoutEnabled,
-      ...(oxygenHostedOrigins.length > 0 ? { oxygenHostedOrigins } : {}),
+      ...(origins.hosted.length > 0
+        ? { oxygenHostedOrigins: origins.hosted }
+        : {}),
+      ...(origins.selfie.length > 0
+        ? { oxygenSelfieOrigins: origins.selfie }
+        : {}),
     };
   } catch (error) {
     if (error instanceof ChatwootCommerceContextError) return null;

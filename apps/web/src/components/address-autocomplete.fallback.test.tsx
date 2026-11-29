@@ -55,7 +55,7 @@ afterEach(() => vi.useRealTimers());
 async function search(input: HTMLElement, text: string) {
   fireEvent.change(input, { target: { value: text } });
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(400);
   });
 }
 
@@ -122,7 +122,7 @@ it('clearing an input cancels its debounced provider call', async () => {
   // The loading indicator replaces the clear button; clearing by text edit
   // must still invalidate the pending debounce.
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
-  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await act(async () => vi.advanceTimersByTimeAsync(400));
   expect(getPlacePredictions).not.toHaveBeenCalled();
 });
 
@@ -188,7 +188,7 @@ it.each([
   // Reset before the debounce fires: no provider call, no stale dropdown.
   fireEvent.click(screen.getByRole('button', { name: action }));
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(400);
   });
   expect(getPlacePredictions).not.toHaveBeenCalled();
   expect(

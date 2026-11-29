@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
 import { useCartSafe } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/merchant';
 import { useChatwootInlineCartBridge } from '@/hooks/use-chatwoot-inline-cart-bridge';
@@ -13,12 +12,14 @@ import { ChatwootSignInPanel } from './chatwoot-sign-in-panel';
 import { createEkaetteBankLookup } from './ekaette-bank-lookup';
 import { createEkaetteCheckoutTurnLookup } from './ekaette-checkout-turn';
 import { createEkaetteDeliveryLookup } from './ekaette-delivery-lookup';
+import { useChatwootOxygenAvailability } from './use-chatwoot-oxygen-availability';
 
 type Props = {
   storeSlug: string;
   widgetOrigin: string;
   checkoutEnabled?: boolean;
   oxygenHostedOrigins?: readonly string[];
+  oxygenSelfieOrigins?: readonly string[];
 };
 
 /** Optional adapter for an already-mounted, trusted Chatwoot widget. */
@@ -27,6 +28,7 @@ export function ChatwootInlineCartBridge({
   widgetOrigin,
   checkoutEnabled = false,
   oxygenHostedOrigins,
+  oxygenSelfieOrigins,
 }: Props) {
   const merchant = useMerchantSafe();
   const cart = useCartSafe();
@@ -38,16 +40,32 @@ export function ChatwootInlineCartBridge({
   const [signInOpen, setSignInOpen] = useState(false);
   const [applicationPath, setApplicationPath] = useState<string | null>(null);
   const inlineEnabled = checkoutEnabled;
-  const oxygenEnabled = checkoutEnabled && isOxygenStorefrontStagingEnabled();
+  const basePath = merchant?.basePath;
+  const activeSlug = merchant?.merchant?.slug;
+  const merchantId = merchant?.merchant?.id;
+  const merchantOxygenSetting =
+    merchant?.merchant?.feature_settings?.oxygen_enabled;
+  const { canOpenOxygen, oxygenEnabled, admitHandoff, refreshAvailability } =
+    useChatwootOxygenAvailability({
+      checkoutEnabled,
+      merchantId,
+      activeSlug,
+      storeSlug,
+      merchantOxygenSetting,
+    });
   useChatwootInlineCartBridge(
     storeSlug,
     widgetOrigin,
     checkoutEnabled,
-    oxygenEnabled ? setApplicationPath : undefined
+    canOpenOxygen
+      ? (path) => {
+          admitHandoff();
+          setApplicationPath(path);
+        }
+      : undefined,
+    checkoutEnabled ? () => setSignInOpen(true) : undefined,
+    oxygenEnabled
   );
-  const basePath = merchant?.basePath;
-  const activeSlug = merchant?.merchant?.slug;
-  const merchantId = merchant?.merchant?.id;
   useEffect(() => {
     if (!inlineEnabled || activeSlug !== storeSlug || basePath === undefined)
       return;
@@ -108,8 +126,10 @@ export function ChatwootInlineCartBridge({
           target.postMessage(`baci-ekaette-delivery-result:${JSON.stringify(result)}`, widgetOrigin);
       });
       void bank.receive(event.data, (result) => {
-        if (active && document.getElementById('chatwoot_live_chat_widget') === frame && !frame.inert)
+        if (active && document.getElementById('chatwoot_live_chat_widget') === frame && !frame.inert) {
           target.postMessage(`baci-ekaette-bank-result:${JSON.stringify(result)}`, widgetOrigin);
+          if (result.status === 'auth_required') setSignInOpen(true);
+        }
       });
       void turn.receive(event.data, (result) => {
         if (active && document.getElementById('chatwoot_live_chat_widget') === frame && !frame.inert)
@@ -196,6 +216,7 @@ export function ChatwootInlineCartBridge({
           storeSlug={storeSlug}
           onClose={() => setSignInOpen(false)}
           onSuccess={() => {
+            refreshAvailability();
             const frame = document.getElementById('chatwoot_live_chat_widget');
             if (frame instanceof HTMLIFrameElement) {
               frame.contentWindow?.postMessage('baci-ekaette-checkout-signed-in', widgetOrigin);
@@ -209,11 +230,31 @@ export function ChatwootInlineCartBridge({
           orderId={applicationPath.split('/').at(-1) ?? ''}
           storeSlug={storeSlug}
           hostedOrigins={oxygenHostedOrigins}
+          selfieOrigins={oxygenSelfieOrigins}
+          onCloseCard={() => setApplicationPath(null)}
+          onCompleted={({ orderId, orderNumber }) => {
+            const frame = document.getElementById('chatwoot_live_chat_widget');
+            const holder = document.getElementById('cw-widget-holder');
+            if (
+              frame instanceof HTMLIFrameElement &&
+              holder?.contains(frame) &&
+              frame.contentWindow
+            ) {
+              frame.contentWindow.postMessage(
+                `baci-ekaette-oxygen-completed:${JSON.stringify({
+                  orderId,
+                  ...(orderNumber ? { orderNumber } : {}),
+                })}`,
+                widgetOrigin
+              );
+            }
+          }}
         />
       )}
       {ordersOpen && (
         <ChatwootOrdersPanel
           storeSlug={storeSlug}
+          oxygenEnabled={oxygenEnabled}
           onClose={() => setOrdersOpen(false)}
           onContinueApplication={(orderId) => {
             if (!oxygenEnabled) return;

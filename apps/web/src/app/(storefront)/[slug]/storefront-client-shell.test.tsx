@@ -6,6 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { Suspense } from 'react';
+import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useV2Saved } from '@/components/storefront/ogabassey/providers/v2-saved-context';
 import type { Product as OgabasseyProduct } from '@/components/storefront/ogabassey/types';
@@ -240,5 +241,22 @@ describe('StorefrontClientShell with real providers', () => {
       expect(screen.queryByText('Private content')).not.toBeInTheDocument();
     });
     expect(screen.queryByTestId('header-chrome')).not.toBeInTheDocument();
+  });
+
+  it('does not call crypto.randomUUID during SSR rendering of StorefrontClientShell', () => {
+    const randomUuidSpy = vi.spyOn(crypto, 'randomUUID');
+    randomUuidSpy.mockClear();
+
+    const html = renderToString(
+      <StorefrontClientShell
+        dynamicSlot={null}
+        fallbackAppearance={{ mode: 'light', variant: 'default' }}
+        headerSlot={null}
+      >
+        <RealProviderProbe />
+      </StorefrontClientShell>
+    );
+    expect(html).toContain('Product Shell Probe');
+    expect(randomUuidSpy).not.toHaveBeenCalled();
   });
 });

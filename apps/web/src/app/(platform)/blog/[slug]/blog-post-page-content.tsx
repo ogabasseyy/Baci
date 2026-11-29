@@ -17,6 +17,7 @@ import {
   generateBreadcrumbSchema,
 } from '@/lib/seo-utils';
 import { BlogPostViewTracker } from './blog-post-view-tracker';
+import { PlatformBlogOnboardingCta } from './platform-blog-onboarding-cta';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -141,6 +142,7 @@ export async function BlogPostPageContent({ params }: PageProps) {
               html={post.content || ''}
               className="prose prose-lg mb-10 max-w-none dark:prose-invert"
             />
+            <PlatformBlogOnboardingCta post={post} />
           </article>
         </main>
         <PlatformFooter />

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it, vi } from 'vitest';
+import { resetTrackedEventState } from '@/lib/analytics/send-tracked-event';
 import { trackEvent } from '@/lib/event-tracking';
 import type { Product } from '@/lib/products';
 import { analyticsEventRequestSchema } from '@/schemas/analytics-event';
@@ -10,6 +11,7 @@ import { redactEventPayload } from './event-redaction';
 const product = { id: 'phone', name: 'Phone', price: 100 } as Product;
 const merchantId = '11111111-1111-4111-8111-111111111111';
 afterEach(() => {
+  resetTrackedEventState();
   localStorage.clear();
   vi.unstubAllGlobals();
 });

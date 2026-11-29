@@ -18,6 +18,7 @@ import {
   isUniqueViolation,
   mapExistingLookup,
 } from '../route-helpers';
+import { replayImeiWalletStart } from './replay-imei-wallet-start';
 import {
   type resumePaidImeiWalletPayment,
   resumeWhileSwitchedOff,
@@ -171,58 +172,18 @@ export async function startImeiWalletPayment(
   if (inserted.error) {
     if (!isUniqueViolation(inserted.error))
       throw new Error('IMEI pending insert failed');
-    const existing = await findLookupByIdempotencyKey(
-      input.supabaseAdmin,
-      input.idempotencyKey
+    const replay = await replayImeiWalletStart(
+      { ...input, customerId: input.customer.id },
+      (purchaseRef) => ({
+        runtime,
+        scope: walletPayScope(runtime, identity),
+        purpose: 'imei_check' as const,
+        purchaseRef,
+      }),
+      deps
     );
-    // A replay of this same request re-asks for the same payment; anything
-    // else answers exactly as the store-credit path does.
-    if (!existing)
-      return refuse('IDEMPOTENCY_CONFLICT', 'Please try again.', 409);
-    if (
-      existing.status !== 'pending' ||
-      existing.customer_id !== input.customer.id ||
-      existing.imei_hash !== input.imeiHash ||
-      existing.tier !== input.requestedTier ||
-      (existing.device_category ?? null) !== (input.deviceCategory ?? null)
-    )
-      return mapExistingLookup(existing, input.replayContext);
-    // Only a lookup this wallet flow owns (a PiggyVest payment was issued for
-    // it) is re-asked: a concurrent store-credit request that won the insert
-    // must never also be paid from the wallet.
-    const purchase = {
-      runtime,
-      scope: walletPayScope(runtime, identity),
-      purpose: 'imei_check' as const,
-      purchaseRef: String(existing.id),
-    };
-    const owned = await deps.findForPurchase(purchase);
-    // No live wallet payment. Re-issue only when one was issued before (it
-    // expired unpaid): the lookup is positively this wallet flow's. Otherwise
-    // it may be a concurrent store-credit request's, or ours mid-issue, so the
-    // replay answers in flight exactly as the store-credit path does.
-    if (!owned) {
-      if (!(await deps.wasAttempted(purchase)))
-        return mapExistingLookup(existing, input.replayContext);
-    } else if (!['issued', 'reserved', 'dispatched'].includes(owned.state))
-      // Confirmed (or under review): never a second payment, but the
-      // operation is handed back so the client can re-check it and the
-      // check is delivered (Codex P2).
-      return NextResponse.json(
-        {
-          status:
-            owned.state === 'needs_review'
-              ? 'payment_review'
-              : 'payment_pending',
-          lookupId: String(existing.id),
-          operationId: owned.operationId,
-          amountKobo: Math.round(Number(existing.amount_ngn) * 100),
-        },
-        { status: 202, headers: NO_STORE }
-      );
-    lookupId = String(existing.id);
-    // The price recorded on the lookup, never today's tier price.
-    amount = Number(existing.amount_ngn);
+    if (replay instanceof Response) return replay;
+    ({ amount, lookupId } = replay);
   } else {
     if (!inserted.data) throw new Error('IMEI pending insert returned no row');
     lookupId = String(inserted.data.id);

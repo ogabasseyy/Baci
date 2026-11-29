@@ -545,27 +545,6 @@ BEGIN
   v_merchant_id := domain_lifecycle_private.resolve_authorized_merchant_for_domain_edit(p_merchant_id);
   v_hostname := pg_catalog.lower(pg_catalog.btrim(coalesce(p_domain, '')));
 
-  SELECT (
-    (
-      jsonb_typeof(m.premium_features) = 'array'
-      AND (
-        m.premium_features ? 'custom_domain'
-        OR m.premium_features ? 'all_features'
-      )
-    )
-    OR (
-      m.plan_tier IN ('starter', 'pro', 'business', 'enterprise')
-      AND (m.plan_expires_at IS NULL OR m.plan_expires_at > now())
-    )
-  )
-  INTO v_entitled
-  FROM public.merchants m
-  WHERE m.id = v_merchant_id;
-
-  IF coalesce(v_entitled, false) IS NOT TRUE THEN
-    RAISE EXCEPTION 'custom_domain_entitlement_required' USING ERRCODE = '42501';
-  END IF;
-
   SELECT d.*
   INTO v_target
   FROM public.domains d
@@ -575,6 +554,31 @@ BEGIN
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'domain_not_found' USING ERRCODE = 'P0001';
+  END IF;
+
+  -- Allow switching back to the platform subdomain even if a paid plan has expired;
+  -- require custom_domain entitlement only when promoting a custom/purchased domain.
+  IF v_target.domain_type <> 'subdomain' THEN
+    SELECT (
+      (
+        jsonb_typeof(m.premium_features) = 'array'
+        AND (
+          m.premium_features ? 'custom_domain'
+          OR m.premium_features ? 'all_features'
+        )
+      )
+      OR (
+        m.plan_tier IN ('starter', 'pro', 'business', 'enterprise')
+        AND (m.plan_expires_at IS NULL OR m.plan_expires_at > now())
+      )
+    )
+    INTO v_entitled
+    FROM public.merchants m
+    WHERE m.id = v_merchant_id;
+
+    IF coalesce(v_entitled, false) IS NOT TRUE THEN
+      RAISE EXCEPTION 'custom_domain_entitlement_required' USING ERRCODE = '42501';
+    END IF;
   END IF;
 
   IF v_target.status <> 'active' THEN

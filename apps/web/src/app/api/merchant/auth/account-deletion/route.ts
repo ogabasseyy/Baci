@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
+import { handleSaasDomainDeletion } from '@/app/api/domains/[domain]/saas-deletion-handler';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { createClient } from '@/lib/supabase/server';
 
@@ -46,23 +47,42 @@ export async function POST(request: NextRequest) {
     if (ownedMerchant) {
       const { data: activeBindings, error: bindingLookupError } = await supabase
         .from('domain_provider_bindings')
-        .select('hostname')
-        .eq('merchant_id', ownedMerchant.id)
-        .limit(1);
+        .select('domain_id, hostname')
+        .eq('merchant_id', ownedMerchant.id);
 
       if (bindingLookupError) {
         throw bindingLookupError;
       }
 
       if (activeBindings && activeBindings.length > 0) {
-        return NextResponse.json(
-          {
-            code: 'CUSTOM_DOMAINS_ACTIVE',
-            error:
-              'Please remove your connected custom domains before deleting your account so external DNS and SSL bindings can be cleaned up.',
-          },
-          { status: 409 }
-        );
+        let hasPendingCleanup = false;
+        for (const binding of activeBindings) {
+          const cleanupResponse = await handleSaasDomainDeletion({
+            domainId: binding.domain_id,
+            merchantId: ownedMerchant.id,
+            normalizedDomain: binding.hostname.trim().toLowerCase(),
+            supabase,
+          });
+          if (!cleanupResponse) continue;
+          if (cleanupResponse.status === 202) {
+            hasPendingCleanup = true;
+            continue;
+          }
+          if (!cleanupResponse.ok) {
+            return cleanupResponse;
+          }
+        }
+
+        if (hasPendingCleanup) {
+          return NextResponse.json(
+            {
+              code: 'CUSTOM_DOMAIN_CLEANUP_IN_PROGRESS',
+              error:
+                'We started removing your connected custom domains. Please retry deleting your account in a moment once cleanup completes.',
+            },
+            { status: 202 }
+          );
+        }
       }
     }
 

@@ -6,7 +6,6 @@ import {
 import {
   claimsUnverifiedSantaGrant,
   disclosesSantaSecrets,
-  mentionsOtherAmounts,
   promisesPaymentPlan,
 } from '@/ai/chat-santa-grant-claim';
 import {
@@ -28,7 +27,6 @@ import {
   type SantaProductTerms,
 } from '@/lib/chatwoot/santa-price-terms';
 import { createPublicClient } from '@/lib/supabase/public';
-import { CHAT_AUTO_REPLY_MAX_LENGTH } from '@/schemas/chat-auto-reply';
 import {
   CHAT_SANTA_CARD_SLUG_PATTERN,
   CHAT_SANTA_MAX_OFFERS,
@@ -180,20 +178,12 @@ async function checkTeamRequest(
 }
 
 /**
- * Santa's words for a team request, kept only when they name no other price,
- * then the fixed line naming the exact wish the team receives.
+ * The shopper's reply for a team request: fixed, noncommittal words (Santa's
+ * own could promise an approval or name another price), then the line that
+ * names the exact wish the team receives.
  */
-function teamRequestReply(visible: string, request: SantaTeamRequest): string {
-  const words = visible.split(request.productName).join(' ');
-  const own =
-    visible &&
-    !mentionsOtherAmounts(words, [request.offeredPrice, request.catalogPrice])
-      ? visible
-      : SANTA_TEAM_REQUEST_REPLY;
-  const line = santaTeamRequestLine(request);
-  // Santa's words are shortened, never the fixed line after them.
-  const room = Math.max(0, CHAT_AUTO_REPLY_MAX_LENGTH - line.length - 2);
-  return `${own.slice(0, room).trimEnd()}\n\n${line}`;
+function teamRequestReply(request: SantaTeamRequest): string {
+  return `${SANTA_TEAM_REQUEST_REPLY}\n\n${santaTeamRequestLine(request)}`;
 }
 
 /**
@@ -239,7 +229,7 @@ export async function verifySantaAnswer(input: {
     if (asked && !teamRequest) return refused;
     if (!teamRequest) return { reply: visible, offers: [], dropped: false };
     return {
-      reply: teamRequestReply(visible, teamRequest),
+      reply: teamRequestReply(teamRequest),
       offers: [],
       dropped: false,
       teamRequest,

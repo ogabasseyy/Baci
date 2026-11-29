@@ -14,7 +14,7 @@ function money(amount: number, currency: string): string {
  * wish. It carries only the product, the shopper's offer and the usual price.
  */
 export function santaTeamRequestNote(request: SantaTeamRequest): string {
-  return `a Santa wish needs your decision: the customer wishes for ${request.productName} at ${money(request.offeredPrice, request.currency)} (usual price ${money(request.catalogPrice, request.currency)}). Reply here to grant or decline it`;
+  return `a Santa wish needs your decision: the customer wishes for ${request.productName} at ${money(request.offeredPrice, request.currency)} (usual price ${money(request.catalogPrice, request.currency)}). Santa could not approve it, and this chat cannot put a custom price in the cart, so a reply alone does not change what they pay. Answer the customer here (for example with a store discount code if you agree)`;
 }
 
 const PUSH_NAME_MAX_LENGTH = 80;
@@ -28,5 +28,5 @@ export function santaTeamRequestPushBody(request: SantaTeamRequest): string {
     request.productName.length > PUSH_NAME_MAX_LENGTH
       ? `${request.productName.slice(0, PUSH_NAME_MAX_LENGTH - 1)}…`
       : request.productName;
-  return `Santa wish: ${name} at ${money(request.offeredPrice, request.currency)} (usual ${money(request.catalogPrice, request.currency)}). Open the chat to grant or decline it.`;
+  return `Santa wish: ${name} at ${money(request.offeredPrice, request.currency)} (usual ${money(request.catalogPrice, request.currency)}). Open the chat to answer the customer.`;
 }

@@ -11,6 +11,6 @@ describe('santaTeamRequestPushBody', () => {
     });
     expect(body.length).toBeLessThanOrEqual(178);
     expect(body).toContain('₦70,000');
-    expect(body).toMatch(/grant or decline it\.$/);
+    expect(body).toMatch(/answer the customer\.$/);
   });
 });

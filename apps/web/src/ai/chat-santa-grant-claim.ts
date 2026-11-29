@@ -34,11 +34,12 @@ const SPOKEN_AMOUNT =
 const BARE_YEAR = /^(?:19|20)\d{2}$/;
 
 /**
- * An amount in words or shorthand ("fifty thousand naira", "50k"). It can
+ * An amount in words or shorthand ("fifty thousand naira", "50k"). A
+ * currency word after a written number ("₦98,000 naira") is not one. It can
  * never match a checked price, so it stands for an unmatched amount.
  */
 const SPELLED_AMOUNT =
-  /\b(?:a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)[\s-]+(?:[a-z-]+[\s-]+)?(?:thousand|million|hundred|grand)\b|\b\d+(?:\.\d+)?\s?k\b|\bnaira\b/i;
+  /\b(?:a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)[\s-]+(?:[a-z-]+[\s-]+)?(?:thousand|million|hundred|grand)\b|\b\d+(?:\.\d+)?\s?k\b/i;
 const UNMATCHABLE_AMOUNT = -1;
 
 function spokenAmounts(text: string): number[] {
@@ -82,23 +83,23 @@ export function disclosesSantaSecrets(text: string): boolean {
   return SECRET_NUMBERS.test(text);
 }
 
-/** True when the text names an amount other than the allowed ones. */
-export function mentionsOtherAmounts(
-  text: string,
-  allowedAmounts: readonly number[]
-): boolean {
-  const allowed = new Set(allowedAmounts.map(cents));
-  return spokenAmounts(text).some((amount) => !allowed.has(cents(amount)));
-}
-
 /**
  * The store has not checked any financing, so Santa's words must not promise
  * one: instalments, payment plans, down payments, deposits, paying in parts
  * or later, or the store's "pay small small".
  */
-const PAYMENT_PLAN =
-  /\b(?:instal(?:l)?ments?|payment plans?|down ?payments?|deposits?|part[- ]?payments?|pay small small|pay (?:in (?:parts|bits|instal(?:l)?ments)|later|monthly|over time))\b/i;
+const PLAN_TERMS = String.raw`instal(?:l)?ments?|payment plans?|down ?payments?|deposits?|part[- ]?payments?|pay small small|pay (?:in (?:parts|bits|instal(?:l)?ments)|later|monthly|over time)`;
+const PAYMENT_PLAN = new RegExp(String.raw`\b(?:${PLAN_TERMS})\b`, 'i');
+/** "can't offer installments", "no payment plans": an honest no, not a promise. */
+const NEGATED_PLAN = new RegExp(
+  String.raw`\b(?:not|no|never|can'?t|cannot|won'?t|unable|isn'?t|don'?t|doesn'?t|couldn'?t)(?:\s+[\w']+){0,4}?\s+(?:${PLAN_TERMS})\b`,
+  'i'
+);
 
 export function promisesPaymentPlan(text: string): boolean {
-  return PAYMENT_PLAN.test(text);
+  return text
+    .split(/(?<=[.!?;])\s+|\n+/)
+    .some(
+      (sentence) => PAYMENT_PLAN.test(sentence) && !NEGATED_PLAN.test(sentence)
+    );
 }

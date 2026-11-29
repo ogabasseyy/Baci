@@ -125,7 +125,7 @@ describe('runChatAutoReply with Santa offers', () => {
       }),
       {
         pushBody:
-          'Santa wish: Demo Phone X at ₦70,000 (usual ₦100,000). Open the chat to grant or decline it.',
+          'Santa wish: Demo Phone X at ₦70,000 (usual ₦100,000). Open the chat to answer the customer.',
       }
     );
   });

@@ -25,7 +25,11 @@ vi.mock('@/lib/supabase/public', () => ({
   }),
 }));
 
-import { SANTA_NO_DEAL_REPLY, verifySantaAnswer } from './chat-santa-offers';
+import {
+  SANTA_NO_DEAL_REPLY,
+  SANTA_TEAM_REQUEST_REPLY,
+  verifySantaAnswer,
+} from './chat-santa-offers';
 
 const input = (text: string) => ({
   text,
@@ -91,8 +95,7 @@ describe('Santa asks the team about a wish it cannot approve', () => {
       )
     );
     expect(result).toEqual({
-      reply:
-        'That is below what I can approve, so I will ask the elves at the workshop.\n\nWish sent to the team: Demo Phone X at ₦70,000.',
+      reply: `${SANTA_TEAM_REQUEST_REPLY}\n\nWish sent to the team: Demo Phone X at ₦70,000.`,
       offers: [],
       dropped: false,
       teamRequest: {

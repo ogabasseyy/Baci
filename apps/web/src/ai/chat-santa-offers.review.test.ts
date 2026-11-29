@@ -231,7 +231,7 @@ describe('bugfix: Codex round 2 on Santa words and team requests', () => {
       input(ask('70000', 'Let me ask the elves!'))
     );
     expect(result.reply).toBe(
-      'Let me ask the elves!\n\nWish sent to the team: Demo Phone X at ₦70,000.'
+      `${SANTA_TEAM_REQUEST_REPLY}\n\nWish sent to the team: Demo Phone X at ₦70,000.`
     );
   });
 });

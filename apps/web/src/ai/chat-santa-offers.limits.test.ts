@@ -130,3 +130,34 @@ describe('bugfix: Codex round 3 on Santa words and team requests', () => {
     );
   });
 });
+
+describe('bugfix: Codex round 4 on Santa words', () => {
+  it('keeps a verified grant written as "₦98,000 naira"', async () => {
+    const result = await verifySantaAnswer(
+      input(
+        'Wish granted at ₦98,000 naira! ACTION:ADD_TO_CART|PRODUCT:Demo Phone X|PRICE:98000'
+      )
+    );
+    expect(result).toMatchObject({ dropped: false });
+  });
+
+  it('keeps an honest no to instalments', async () => {
+    const text =
+      "I can't offer installments, little one; checkout will show the ways to pay.";
+    expect(await verifySantaAnswer(input(text))).toEqual({
+      reply: text,
+      offers: [],
+      dropped: false,
+    });
+  });
+
+  it('never passes on a promise that the team will approve', async () => {
+    const result = await verifySantaAnswer(
+      input(ask('70000', 'The team will definitely approve your wish!'))
+    );
+    expect(result.reply).not.toMatch(/approve/i);
+    expect(result.reply).toContain(
+      'Wish sent to the team: Demo Phone X at ₦70,000.'
+    );
+  });
+});

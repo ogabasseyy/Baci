@@ -44,3 +44,23 @@ export function authorizesLegacyHandling(
   const allowed = RECORD_ONLY_FAMILIES.get(eventType) ?? [];
   return allowed.some((family) => families.includes(family));
 }
+
+/**
+ * Invoice (order) account events: the attach on
+ * reserve_virtual_account.success and the claim on
+ * bank-transfer.inflow.success. Only the legacy or bank wallet keys may
+ * drive them (the same families that authorize inflow credit); a delivery
+ * signed solely by the custody or interest key must reach neither order
+ * account RPC. It is left to the existing key-family quarantine instead.
+ */
+export function authorizesOrderAccountHandling(
+  eventType: string,
+  families: readonly PiggyvestWebhookKeyFamily[]
+): boolean {
+  if (
+    eventType !== 'reserve_virtual_account.success' &&
+    eventType !== 'bank-transfer.inflow.success'
+  )
+    return false;
+  return families.includes('legacy') || families.includes('bank');
+}

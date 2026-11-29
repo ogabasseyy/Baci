@@ -70,6 +70,18 @@ describe('deploy crontab schedules', () => {
     );
   });
 
+  it('schedules the PiggyVest invoice payment confirmation every minute through run-web-cron', () => {
+    const lines = readDeployScript()
+      .split('\n')
+      .filter((line) => line.includes('piggyvest-invoice-confirm'));
+
+    assert.equal(lines.length, 1);
+    assert.match(
+      lines[0],
+      /^\* \* \* \* \* flock -n \$REMOTE_DIR\/locks\/piggyvest-invoice-confirm\.lock bash -lc 'cd \$REMOTE_DIR && \$NODE_BIN \$REMOTE_DIR\/jobs\/run-web-cron\.mjs \/api\/cron\/piggyvest-invoice-confirm' >> \$REMOTE_DIR\/logs\/piggyvest-invoice-confirm\.log 2>&1$/
+    );
+  });
+
   it('schedules the PiggyVest wallet pay drain every five minutes through run-web-cron', () => {
     const deployScript = readDeployScript();
     const lines = deployScript

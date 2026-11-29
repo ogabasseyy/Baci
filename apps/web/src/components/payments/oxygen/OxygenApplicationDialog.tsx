@@ -13,6 +13,7 @@ import { isOxygenSelfieUrl, OxygenHostedSelfie } from './OxygenHostedSelfie';
 import {
   OxygenCheckoutCloseContext,
   OxygenHostedOriginsContext,
+  OxygenOrderConfirmationContext,
   OxygenPaymentOpenContext,
   OxygenPaymentSurfaceContext,
   OxygenSelfieConfirmedContext,
@@ -37,6 +38,7 @@ export function OxygenApplicationDialog({
   selfieOrigins = [],
   hostedOrigins = [],
   embedded = false,
+  onCompleted,
 }: {
   orderId: string;
   merchantSlug?: string;
@@ -47,6 +49,7 @@ export function OxygenApplicationDialog({
   selfieOrigins?: readonly string[];
   hostedOrigins?: readonly string[];
   embedded?: boolean;
+  onCompleted?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<OxygenJourneyStage>('loading');
@@ -166,7 +169,7 @@ export function OxygenApplicationDialog({
           )}
         <OxygenSelfieSurfaceContext.Provider
           value={
-            embedded
+            embedded && selfieOrigins.length === 0
               ? null
               : (url, workflowId) => {
                   if (isOxygenSelfieUrl(url, selfieOrigins)) {
@@ -181,7 +184,7 @@ export function OxygenApplicationDialog({
             <OxygenSelfieOpenContext.Provider value={Boolean(selfieUrl)}>
               <OxygenSelfieRenewalContext.Provider
                 value={
-                  embedded
+                  embedded && selfieOrigins.length === 0
                     ? null
                     : (handler) => {
                         selfieRenew.current = handler;
@@ -196,7 +199,7 @@ export function OxygenApplicationDialog({
                   <OxygenCheckoutCloseContext.Provider value={close}>
                     <OxygenPaymentSurfaceContext.Provider
                       value={
-                        embedded
+                        embedded && hostedOrigins.length === 0
                           ? (url) => {
                               if (url && typeof window !== 'undefined')
                                 window.location.assign(
@@ -223,20 +226,41 @@ export function OxygenApplicationDialog({
                                 : undefined
                             }
                           >
-                            <OxygenProviderFlow
-                              active={open && !selfieUrl}
-                              orderId={orderId}
-                              merchantSlug={merchantSlug}
-                              prefill={prefill}
-                              conversational={embedded}
-                              productAmount={productAmount}
-                              products={products}
-                              currency={currency}
-                              onProgress={(value) => {
-                                stage.current = value;
-                                if (embedded) setChatStage(value);
-                              }}
-                            />
+                            {onCompleted ? (
+                              <OxygenOrderConfirmationContext.Provider
+                                value={onCompleted}
+                              >
+                                <OxygenProviderFlow
+                                  active={open && !selfieUrl}
+                                  orderId={orderId}
+                                  merchantSlug={merchantSlug}
+                                  prefill={prefill}
+                                  conversational={embedded}
+                                  productAmount={productAmount}
+                                  products={products}
+                                  currency={currency}
+                                  onProgress={(value) => {
+                                    stage.current = value;
+                                    if (embedded) setChatStage(value);
+                                  }}
+                                />
+                              </OxygenOrderConfirmationContext.Provider>
+                            ) : (
+                              <OxygenProviderFlow
+                                active={open && !selfieUrl}
+                                orderId={orderId}
+                                merchantSlug={merchantSlug}
+                                prefill={prefill}
+                                conversational={embedded}
+                                productAmount={productAmount}
+                                products={products}
+                                currency={currency}
+                                onProgress={(value) => {
+                                  stage.current = value;
+                                  if (embedded) setChatStage(value);
+                                }}
+                              />
+                            )}
                           </div>
                         </OxygenPaymentOpenContext.Provider>
                       </OxygenHostedOriginsContext.Provider>

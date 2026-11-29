@@ -24,19 +24,47 @@ describe('chatwoot-checkout-oxygen', () => {
     mocks.isStagingEnabled.mockReturnValue(true);
   });
 
-  it('verifies staging flag and case-insensitive customer email match', async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('verifies staging flag, production availability, and case-insensitive customer email match', async () => {
     mocks.getUser.mockResolvedValueOnce({
       data: { user: { email: 'Ada@Example.com' } },
       error: null,
     });
     await expect(
       verifyChatwootOxygenCheckoutSession('  ada@example.com ')
-    ).resolves.toBe(true);
+    ).resolves.toEqual({ ok: true });
 
     mocks.isStagingEnabled.mockReturnValueOnce(false);
     await expect(
       verifyChatwootOxygenCheckoutSession('ada@example.com')
-    ).resolves.toBe(false);
+    ).resolves.toEqual({ ok: false, code: 'payment_unavailable' });
+
+    mocks.isStagingEnabled.mockReturnValueOnce(false);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ available: true }),
+      })
+    );
+    mocks.getUser.mockResolvedValueOnce({
+      data: { user: { email: 'ada@example.com' } },
+      error: null,
+    });
+    await expect(
+      verifyChatwootOxygenCheckoutSession('ada@example.com', 'merchant-1')
+    ).resolves.toEqual({ ok: true });
+
+    mocks.getUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: null,
+    });
+    await expect(
+      verifyChatwootOxygenCheckoutSession('ada@example.com')
+    ).resolves.toEqual({ ok: false, code: 'auth_required' });
   });
 
   it('posts secure_handoff only for valid UUID order IDs', () => {

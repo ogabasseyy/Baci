@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { checkOxygenStorefrontAvailability } from '@/components/storefront/ogabassey/pages/checkout/check-oxygen-storefront-availability';
 import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
 import { useCartSafe } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/merchant';
@@ -19,6 +20,7 @@ type Props = {
   widgetOrigin: string;
   checkoutEnabled?: boolean;
   oxygenHostedOrigins?: readonly string[];
+  oxygenSelfieOrigins?: readonly string[];
 };
 
 /** Optional adapter for an already-mounted, trusted Chatwoot widget. */
@@ -27,6 +29,7 @@ export function ChatwootInlineCartBridge({
   widgetOrigin,
   checkoutEnabled = false,
   oxygenHostedOrigins,
+  oxygenSelfieOrigins,
 }: Props) {
   const merchant = useMerchantSafe();
   const cart = useCartSafe();
@@ -37,17 +40,49 @@ export function ChatwootInlineCartBridge({
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
   const [applicationPath, setApplicationPath] = useState<string | null>(null);
+  const [remoteOxygenMerchantId, setRemoteOxygenMerchantId] = useState<
+    string | null
+  >(null);
   const inlineEnabled = checkoutEnabled;
-  const oxygenEnabled = checkoutEnabled && isOxygenStorefrontStagingEnabled();
+  const basePath = merchant?.basePath;
+  const activeSlug = merchant?.merchant?.slug;
+  const merchantId = merchant?.merchant?.id;
+  const merchantOxygenSetting =
+    merchant?.merchant?.feature_settings?.oxygen_enabled;
+  useEffect(() => {
+    if (
+      !checkoutEnabled ||
+      !merchantId ||
+      activeSlug !== storeSlug ||
+      isOxygenStorefrontStagingEnabled() ||
+      merchantOxygenSetting === false
+    ) {
+      return;
+    }
+    let cancelled = false;
+    void checkOxygenStorefrontAvailability(merchantId).then((available) => {
+      if (!cancelled) {
+        setRemoteOxygenMerchantId(available ? merchantId : null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSlug, checkoutEnabled, merchantId, merchantOxygenSetting, storeSlug]);
+  const oxygenEnabled =
+    checkoutEnabled &&
+    (isOxygenStorefrontStagingEnabled() ||
+      (Boolean(merchantId) &&
+        activeSlug === storeSlug &&
+        merchantOxygenSetting !== false &&
+        remoteOxygenMerchantId === merchantId));
   useChatwootInlineCartBridge(
     storeSlug,
     widgetOrigin,
     checkoutEnabled,
-    oxygenEnabled ? setApplicationPath : undefined
+    oxygenEnabled ? setApplicationPath : undefined,
+    oxygenEnabled ? () => setSignInOpen(true) : undefined
   );
-  const basePath = merchant?.basePath;
-  const activeSlug = merchant?.merchant?.slug;
-  const merchantId = merchant?.merchant?.id;
   useEffect(() => {
     if (!inlineEnabled || activeSlug !== storeSlug || basePath === undefined)
       return;
@@ -108,8 +143,10 @@ export function ChatwootInlineCartBridge({
           target.postMessage(`baci-ekaette-delivery-result:${JSON.stringify(result)}`, widgetOrigin);
       });
       void bank.receive(event.data, (result) => {
-        if (active && document.getElementById('chatwoot_live_chat_widget') === frame && !frame.inert)
+        if (active && document.getElementById('chatwoot_live_chat_widget') === frame && !frame.inert) {
           target.postMessage(`baci-ekaette-bank-result:${JSON.stringify(result)}`, widgetOrigin);
+          if (result.status === 'auth_required') setSignInOpen(true);
+        }
       });
       void turn.receive(event.data, (result) => {
         if (active && document.getElementById('chatwoot_live_chat_widget') === frame && !frame.inert)
@@ -209,11 +246,31 @@ export function ChatwootInlineCartBridge({
           orderId={applicationPath.split('/').at(-1) ?? ''}
           storeSlug={storeSlug}
           hostedOrigins={oxygenHostedOrigins}
+          selfieOrigins={oxygenSelfieOrigins}
+          onCloseCard={() => setApplicationPath(null)}
+          onCompleted={({ orderId, orderNumber }) => {
+            const frame = document.getElementById('chatwoot_live_chat_widget');
+            const holder = document.getElementById('cw-widget-holder');
+            if (
+              frame instanceof HTMLIFrameElement &&
+              holder?.contains(frame) &&
+              frame.contentWindow
+            ) {
+              frame.contentWindow.postMessage(
+                `baci-ekaette-oxygen-completed:${JSON.stringify({
+                  orderId,
+                  ...(orderNumber ? { orderNumber } : {}),
+                })}`,
+                widgetOrigin
+              );
+            }
+          }}
         />
       )}
       {ordersOpen && (
         <ChatwootOrdersPanel
           storeSlug={storeSlug}
+          oxygenEnabled={oxygenEnabled}
           onClose={() => setOrdersOpen(false)}
           onContinueApplication={(orderId) => {
             if (!oxygenEnabled) return;

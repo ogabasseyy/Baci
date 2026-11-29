@@ -3,11 +3,35 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatwootOxygenCard } from './chatwoot-oxygen-card';
 
 const dialogProps = vi.fn();
+const cleanupMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const cartState = vi.hoisted(() => ({ clearCart: vi.fn() }));
+
+vi.mock('@/hooks/merchant', () => ({
+  useMerchantSafe: () => ({ merchant: { id: 'merchant-1' } }),
+}));
+
+vi.mock('@/hooks/cart', () => ({
+  useCartSafe: () => cartState,
+}));
+
+vi.mock('@/components/payments/oxygen/oxygen-checkout-cleanup', () => ({
+  cleanupOxygenCompletedCheckout: cleanupMock,
+}));
 
 vi.mock('@/components/payments/oxygen/OxygenApplicationDialog', () => ({
   OxygenApplicationDialog: (props: Record<string, unknown>) => {
     dialogProps(props);
-    return <div data-testid="oxygen-dialog">Embedded Oxygen Dialog</div>;
+    return (
+      <div data-testid="oxygen-dialog">
+        Embedded Oxygen Dialog
+        <button
+          type="button"
+          onClick={() => (props.onCompleted as (() => void) | undefined)?.()}
+        >
+          Complete application
+        </button>
+      </div>
+    );
   },
 }));
 
@@ -116,5 +140,95 @@ describe('ChatwootOxygenCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByTestId('oxygen-dialog')).toBeInTheDocument();
+  });
+
+  it('passes net_payable and selfieOrigins, runs cleanup, and shows Done — return to chat on completion', async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        order: {
+          id: '60000000-0000-4000-8000-000000000001',
+          order_number: 'ORD-707',
+          payment_method: 'oxygen',
+          customer_name: 'Ada Obi',
+          customer_email: 'ada@example.com',
+          total: 150_000,
+          net_payable: 120_000,
+        },
+      })
+    );
+    const onCompleted = vi.fn();
+    const onCloseCard = vi.fn();
+
+    render(
+      <ChatwootOxygenCard
+        orderId="60000000-0000-4000-8000-000000000001"
+        storeSlug="ogabassey"
+        hostedOrigins={['https://payment.hydrogenpay.com']}
+        selfieOrigins={['https://selfie.oxygen.example']}
+        onCompleted={onCompleted}
+        onCloseCard={onCloseCard}
+      />
+    );
+
+    expect(await screen.findByTestId('oxygen-dialog')).toBeInTheDocument();
+    expect(dialogProps).toHaveBeenCalledWith(
+      expect.objectContaining({
+        productAmount: 120_000,
+        hostedOrigins: ['https://payment.hydrogenpay.com'],
+        selfieOrigins: ['https://selfie.oxygen.example'],
+      })
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Complete application' })
+    );
+    expect(cleanupMock).toHaveBeenCalledWith(
+      '60000000-0000-4000-8000-000000000001',
+      'merchant-1',
+      { merchantSlug: 'ogabassey', cart: cartState }
+    );
+    expect(onCompleted).toHaveBeenCalledWith({
+      orderId: '60000000-0000-4000-8000-000000000001',
+      orderNumber: 'ORD-707',
+    });
+
+    const doneButton = screen.getByRole('button', {
+      name: 'Done — return to chat',
+    });
+    fireEvent.click(doneButton);
+    expect(onCloseCard).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a zero-due notice instead of the Oxygen dialog when net_payable is 0', async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        order: {
+          id: '60000000-0000-4000-8000-000000000001',
+          payment_method: 'oxygen',
+          customer_name: 'Ada Obi',
+          customer_email: 'ada@example.com',
+          total: 50_000,
+          net_payable: 0,
+        },
+      })
+    );
+    const onCloseCard = vi.fn();
+
+    render(
+      <ChatwootOxygenCard
+        orderId="60000000-0000-4000-8000-000000000001"
+        storeSlug="ogabassey"
+        onCloseCard={onCloseCard}
+      />
+    );
+
+    expect(
+      await screen.findByText(
+        'This order is already covered — no financing is required.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('oxygen-dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Return to chat' }));
+    expect(onCloseCard).toHaveBeenCalledTimes(1);
   });
 });

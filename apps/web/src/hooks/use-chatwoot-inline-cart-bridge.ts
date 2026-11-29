@@ -28,14 +28,19 @@ export function useChatwootInlineCartBridge(
   storeSlug: string,
   widgetOrigin: string,
   checkoutEnabled = false,
-  openSecureApplication?: (path: string) => void
+  openSecureApplication?: (path: string) => void,
+  onAuthRequired?: () => void
 ) {
   const cartState = useCart();
   const merchant = useMerchantSafe()?.merchant ?? null;
   const latestMerchant = useRef(merchant);
+  const latestOpenSecureApplication = useRef(openSecureApplication);
+  const latestOnAuthRequired = useRef(onAuthRequired);
   useLayoutEffect(() => {
     latestMerchant.current = merchant;
-  }, [merchant]);
+    latestOpenSecureApplication.current = openSecureApplication;
+    latestOnAuthRequired.current = onAuthRequired;
+  }, [merchant, openSecureApplication, onAuthRequired]);
   const latestState = useRef<ActiveCartState>(cartState);
   useLayoutEffect(() => {
     latestState.current = cartState;
@@ -249,8 +254,9 @@ export function useChatwootInlineCartBridge(
         lineTokens,
         post: (prefix, value) => {
           postToTarget(prefix, value);
+          const openApp = latestOpenSecureApplication.current;
           if (
-            openSecureApplication &&
+            openApp &&
             message.event === 'baci-checkout-place-request' &&
             message.data.paymentMethod === 'oxygen' &&
             prefix === CHATWOOT_CHECKOUT_PLACE_PREFIX &&
@@ -263,10 +269,17 @@ export function useChatwootInlineCartBridge(
               result.requestId === requestId &&
               /^\/payments\/oxygen\/[0-9a-f-]{36}$/i.test(result.href)
             ) {
-              openSecureApplication(result.href);
+              openApp(result.href);
+            } else if (
+              result.status === 'failed' &&
+              result.code === 'auth_required' &&
+              result.requestId === requestId
+            ) {
+              latestOnAuthRequired.current?.();
             }
           }
         },
+        oxygenAvailable: Boolean(latestOpenSecureApplication.current),
         postRawPayload: (payload) => target.postMessage(payload, widgetOrigin),
         getCartState: () => latestState.current,
         getMerchant: () => toChatwootCheckoutMerchant(latestMerchant.current),
@@ -292,5 +305,5 @@ export function useChatwootInlineCartBridge(
       lineTokens.clear();
       window.removeEventListener('message', onMessage);
     };
-  }, [storeSlug, widgetOrigin, checkoutEnabled, openSecureApplication]);
+  }, [storeSlug, widgetOrigin, checkoutEnabled]);
 }

@@ -7,6 +7,13 @@ const mocks = vi.hoisted(() => ({
   currency: vi.fn(),
   rateLimit: vi.fn(),
   preferredProviders: vi.fn(),
+  oxygenMerchantAvailable: vi.fn(async () => false),
+}));
+vi.mock('@/lib/payments/oxygen/chat-availability', () => ({
+  isChatOxygenMerchantAvailable: mocks.oxygenMerchantAvailable,
+}));
+vi.mock('@/lib/supabase/anon', () => ({
+  createAnonClient: () => ({}),
 }));
 vi.mock('@/app/api/chat/ogabassey-model-providers', async (importOriginal) => ({
   ...(await importOriginal<
@@ -129,6 +136,24 @@ describe('generateChatAutoReply', () => {
         'Never ask for identity, bank, or verification details in chat'
       );
     }
+  });
+
+  it.each([
+    true,
+    false,
+  ])('guides Pay Small Small in production when merchant Oxygen availability is %s', async (available) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+    mocks.currency.mockResolvedValue({ currency: 'NGN' });
+    mocks.oxygenMerchantAvailable.mockResolvedValueOnce(available);
+
+    await generateChatAutoReply({
+      ...input,
+      question: 'Do you offer Pay Small Small? How does it work?',
+    });
+
+    const system = mocks.generate.mock.calls[0][0].system;
+    expect(system.includes('Continue with Pay Small Small')).toBe(available);
   });
 
   it('uses the same GPT-6 Luna provider as the existing Ogabassey chat', async () => {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { checkOxygenStorefrontAvailability } from '@/components/storefront/ogabassey/pages/checkout/check-oxygen-storefront-availability';
 import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
 import { createClient } from '@/lib/supabase/client';
 import type {
@@ -6,23 +7,36 @@ import type {
   ChatwootCheckoutPlaceResult,
 } from './chatwoot-checkout-result';
 
+export type ChatwootOxygenSessionCheck =
+  | { ok: true }
+  | { ok: false; code: 'auth_required' | 'payment_unavailable' };
+
 /**
- * Verifies that Oxygen Pay Small Small is enabled on staging and the
- * storefront session belongs to the customer email placing the order.
+ * Verifies that Oxygen Pay Small Small is available for the merchant (or local
+ * staging override) and that the storefront session belongs to the customer
+ * email placing the order, returning `auth_required` for guests.
  */
 export async function verifyChatwootOxygenCheckoutSession(
-  customerEmail: string
-): Promise<boolean> {
-  if (!isOxygenStorefrontStagingEnabled()) return false;
+  customerEmail: string,
+  merchantId?: string
+): Promise<ChatwootOxygenSessionCheck> {
+  if (!isOxygenStorefrontStagingEnabled()) {
+    if (!merchantId) return { ok: false, code: 'payment_unavailable' };
+    const available = await checkOxygenStorefrontAvailability(merchantId);
+    if (!available) return { ok: false, code: 'payment_unavailable' };
+  }
   const {
     data: { user },
     error,
   } = await createClient().auth.getUser();
-  return Boolean(
-    !error &&
-      user?.email &&
-      user.email.trim().toLowerCase() === customerEmail.trim().toLowerCase()
-  );
+  if (
+    error ||
+    !user?.email ||
+    user.email.trim().toLowerCase() !== customerEmail.trim().toLowerCase()
+  ) {
+    return { ok: false, code: 'auth_required' };
+  }
+  return { ok: true };
 }
 
 /**

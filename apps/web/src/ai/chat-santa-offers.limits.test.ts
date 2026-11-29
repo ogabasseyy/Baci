@@ -34,7 +34,7 @@ const input = (text: string) => ({
   priceNegotiationEnabled: true,
   currency: 'NGN',
   shopperMessages: [
-    'I offer ₦70,000 and 70000.001 and 0.001',
+    'I offer ₦70,000 or ₦70000.001 or ₦0.001',
     'Yes please, ask the team.',
   ],
 });

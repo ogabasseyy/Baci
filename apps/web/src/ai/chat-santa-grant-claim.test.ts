@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   claimsUnverifiedSantaGrant,
   disclosesSantaSecrets,
+  promisesPaymentPlan,
 } from './chat-santa-grant-claim';
 
 describe('bugfix: Santa could promise a price in words without a checked offer', () => {
@@ -15,6 +16,8 @@ describe('bugfix: Santa could promise a price in words without a checked offer',
     "No problem, it's yours for ₦50,000.",
     'No, really, I can do ₦60,000 for you.',
     'I can go as low as ₦98,000 for you.',
+    "I can't grant ₦40,000, but deal, yours for ₦50,000.",
+    'Deal, yours for 50!',
   ])('flags a price promise with no offer behind it: %s', (text) => {
     expect(claimsUnverifiedSantaGrant(text)).toBe(true);
   });
@@ -48,5 +51,23 @@ describe('bugfix: Santa could reveal its floor or discount limit', () => {
     'Demo Phone X is ₦100,000.',
   ])('leaves %s alone', (text) => {
     expect(disclosesSantaSecrets(text)).toBe(false);
+  });
+});
+
+describe('bugfix: a denial in one clause hid a plan promised in another', () => {
+  it('flags "I can\'t offer installments, but you can pay monthly"', () => {
+    expect(
+      promisesPaymentPlan(
+        "I can't offer installments, but you can pay monthly."
+      )
+    ).toBe(true);
+  });
+
+  it('keeps a plain denial', () => {
+    expect(
+      promisesPaymentPlan(
+        "I can't offer installments; checkout shows the ways to pay."
+      )
+    ).toBe(false);
   });
 });

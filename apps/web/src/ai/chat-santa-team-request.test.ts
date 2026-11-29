@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseSantaTeamRequests,
+  shopperAskedForTeam,
+  shopperOfferedAmount,
   stripSantaTeamRequests,
   teamRequestFromTerms,
 } from './chat-santa-team-request';
@@ -54,5 +56,49 @@ describe('teamRequestFromTerms', () => {
 
   it('accepts just under the floor', () => {
     expect(teamRequestFromTerms(terms, 97999, 'NGN')?.offeredPrice).toBe(97999);
+  });
+});
+
+describe('bugfix: consent and offers read from the wrong words', () => {
+  it.each([
+    "Please don't ask the team",
+    'No need to check with anyone',
+    'Do not involve a person, thanks',
+  ])('is not consent: %s', (message) => {
+    expect(shopperAskedForTeam(message)).toBe(false);
+  });
+
+  it.each([
+    'Yes please',
+    'ok ask your boss',
+    'please check with the team',
+  ])('is consent: %s', (message) => {
+    expect(shopperAskedForTeam(message)).toBe(true);
+  });
+
+  it('does not read a model number as an offer', () => {
+    expect(
+      shopperOfferedAmount(
+        ['Please ask the team about the iPhone 13'],
+        13,
+        'iPhone 13'
+      )
+    ).toBe(false);
+    expect(
+      shopperOfferedAmount(
+        ['I want the iPhone 13 Pro 256 GB'],
+        256,
+        'iPhone 13 Pro'
+      )
+    ).toBe(false);
+  });
+
+  it.each([
+    ['I can pay 70,000', 70000],
+    ['₦70000 is my budget', 70000],
+    ['my offer is 70k', 70000],
+    ['I can give 50 for it', 50],
+  ])('reads a real offer: %s', (message, amount) => {
+    expect(shopperOfferedAmount([message], amount, 'Demo Phone X')).toBe(true);
   });
 });

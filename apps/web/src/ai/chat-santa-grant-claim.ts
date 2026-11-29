@@ -17,12 +17,19 @@ const NEGATION = new RegExp(
   'i'
 );
 
-/** Sentences one at a time and in neighbouring pairs ("₦40,000. Deal!"). */
-function windows(text: string): string[] {
-  const sentences = text.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
-  return sentences.flatMap((sentence, index) => {
-    const next = sentences[index + 1];
-    return next ? [sentence, `${sentence} ${next}`] : [sentence];
+/**
+ * Clauses (split at sentence ends, commas, semicolons, dashes and "but"), one
+ * at a time and in neighbouring pairs ("₦40,000. Deal!"). Each clause is also
+ * judged alone, so a denial in one clause never hides a promise in another.
+ */
+function santaClauseWindows(text: string): string[] {
+  const clauses = text
+    .split(/(?<=[.!?;,])\s+|\n+|\s[-–—]\s|\s+but\s+/i)
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+  return clauses.flatMap((clause, index) => {
+    const next = clauses[index + 1];
+    return next ? [clause, `${clause} ${next}`] : [clause];
   });
 }
 
@@ -41,6 +48,9 @@ const BARE_YEAR = /^(?:19|20)\d{2}$/;
 const SPELLED_AMOUNT =
   /\b(?:a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)[\s-]+(?:[a-z-]+[\s-]+)?(?:thousand|million|hundred|grand)\b|\b\d+(?:\.\d+)?\s?k\b/i;
 const UNMATCHABLE_AMOUNT = -1;
+/** A one- or two-digit price right after deal wording ("yours for 50"). */
+const SHORT_AMOUNT =
+  /\b(?:for|at|only|just|is)\s+(\d{1,2}(?:\.\d+)?)\b(?![\w%]|[.,]\d)(?!\s?(?:GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|kids?|children|years?|days?|hours?|minutes?)\b)/gi;
 
 function spokenAmounts(text: string): number[] {
   const written = Array.from(text.matchAll(SPOKEN_AMOUNT)).flatMap((match) => {
@@ -48,7 +58,11 @@ function spokenAmounts(text: string): number[] {
     const raw = match[1] ?? match[2] ?? '';
     return [Number.parseFloat(raw.replace(/,/g, ''))];
   });
-  return SPELLED_AMOUNT.test(text) ? [...written, UNMATCHABLE_AMOUNT] : written;
+  const short = Array.from(text.matchAll(SHORT_AMOUNT)).map((match) =>
+    Number.parseFloat(match[1] ?? '')
+  );
+  const all = [...written, ...short];
+  return SPELLED_AMOUNT.test(text) ? [...all, UNMATCHABLE_AMOUNT] : all;
 }
 
 const cents = (amount: number) => Math.round(amount * 100);
@@ -63,7 +77,7 @@ export function claimsUnverifiedSantaGrant(
   allowedAmounts: readonly number[] = []
 ): boolean {
   const allowed = new Set(allowedAmounts.map(cents));
-  return windows(text).some(
+  return santaClauseWindows(text).some(
     (window) =>
       GRANT_WORD.test(window) &&
       !NEGATION.test(window) &&
@@ -97,9 +111,9 @@ const NEGATED_PLAN = new RegExp(
 );
 
 export function promisesPaymentPlan(text: string): boolean {
-  return text
-    .split(/(?<=[.!?;])\s+|\n+/)
-    .some(
-      (sentence) => PAYMENT_PLAN.test(sentence) && !NEGATED_PLAN.test(sentence)
-    );
+  // Clause by clause: "I can't offer installments, but you can pay monthly"
+  // still promises a plan in its second clause.
+  return santaClauseWindows(text).some(
+    (clause) => PAYMENT_PLAN.test(clause) && !NEGATED_PLAN.test(clause)
+  );
 }

@@ -27,6 +27,7 @@ const decide = (
     dropped = false,
     askedTeam = false,
     productHint = undefined as string | undefined,
+    catalogNames = undefined as string[] | undefined,
   } = {}
 ) =>
   decideSantaWishReply({
@@ -40,6 +41,7 @@ const decide = (
     shopperMessages: shopper,
     historyComplete,
     currency: 'NGN',
+    ...(catalogNames ? { catalogNames } : {}),
   });
 const handedOver = (result: ReturnType<typeof decide>) =>
   result.reply === SANTA_ELF_HANDOVER_REPLY && result.offers.length === 0;
@@ -174,5 +176,80 @@ describe('bugfix: the team note paired an earlier offer with another product', (
       productName: 'Phone B',
       shopperOffer: 60000,
     });
+  });
+});
+
+describe('bugfix: Santa never agrees a sale without a checked cart line', () => {
+  it.each([
+    "Deal — it's yours",
+    'Sold! You can have it.',
+  ])('hands over %s even with no money and a complete history', (reply) => {
+    expect(handedOver(decide(reply, { shopper: ['yes'] }))).toBe(true);
+  });
+
+  it('hands over "Deal" after "I offer 50 for the phone"', () => {
+    const result = decide('Lovely, little one!', {
+      shopper: ['I offer 50 for the phone', 'yes'],
+    });
+    expect(handedOver(result)).toBe(true);
+    expect(result.handover).toMatchObject({ shopperOffer: 50 });
+  });
+
+  it.each([
+    ['I can offer you 80', 80],
+    ["I'm offering 75", 75],
+    ['I can only spend up to 60', 60],
+    ['I will give you 40', 40],
+    ["I've got 45", 45],
+    ['my budget: 90', 90],
+    ['50 is my budget', 50],
+  ])('tells the team the offer in "%s"', (message, shopperOffer) => {
+    expect(decide('x', { shopper: [message] }).handover).toMatchObject({
+      shopperOffer,
+    });
+  });
+
+  it('never sends words about the store costs', () => {
+    expect(
+      handedOver(
+        decide("I can't go lower; that is below our cost", {
+          shopper: ['Can you make it cheaper?'],
+        })
+      )
+    ).toBe(true);
+  });
+});
+
+describe('bugfix: a listed model number is not money', () => {
+  const catalogNames = ['Nokia 3310 Classic', 'ASUS RTX 4090 OC'];
+
+  it.each([
+    'Santa, I want a Nokia 3310',
+    'I wish for an RTX 4090',
+  ])('keeps Santa words for %s', (message) => {
+    expect(
+      decide('Lovely choice!', { shopper: [message], catalogNames })
+    ).toEqual({ reply: 'Lovely choice!', offers: [] });
+  });
+
+  it('lets Santa name the model', () => {
+    const reply = 'The Nokia 3310 is a lovely wish!';
+    expect(decide(reply, { catalogNames })).toEqual({ reply, offers: [] });
+  });
+
+  it('still reads a real offer beside the model number', () => {
+    const result = decide('x', {
+      shopper: ['Nokia 3310 for 20000'],
+      catalogNames,
+    });
+    expect(result.handover).toMatchObject({ shopperOffer: 20000 });
+  });
+
+  it('never reports the model number as the offer', () => {
+    const result = decide('x', {
+      shopper: ['I have 50k for the Nokia 3310'],
+      catalogNames,
+    });
+    expect(result.handover?.shopperOffer).toBe(50000);
   });
 });

@@ -10,7 +10,8 @@ const SHOPPER_AMOUNT = new RegExp(
     String.raw`(?:[₦$£€¥₹]|\b(?:NGN|USD|GBP|EUR|CAD|AUD|JPY|INR|BRL|ZAR|AED|KES|GHS|EGP|XAF|XOF|RWF|TZS|UGX)\s?|\bnaira\s?)\s?(${NUMBER})(?![\d,])\s?(k\b)?`,
     String.raw`\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)(?![\d,])\s?(k\b)?(?!\s?(?:${UNITS})\b)`,
     String.raw`\b(\d{1,2}(?:\.\d+)?)\s?(k)\b`,
-    String.raw`\b(?:pay|offer|budget|give|have|for|at|only)\s+(?:is\s+)?(\d{1,2}(?:\.\d+)?)\b(?![\w%]|[.,]\d)`,
+    String.raw`\b(?:pay|offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing)|have|got|for|at|only)[\s:,-]+(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}(\d{1,2}(?:\.\d+)?)\b(?![\w%]|[.,]\d)`,
+    String.raw`\b(\d{1,2}(?:\.\d+)?)\s+(?:is\s+)?my\s+(?:(?:final|last|best|max)\s+)?(?:offer|budget)\b`,
   ].join('|'),
   'gi'
 );
@@ -109,7 +110,7 @@ export function shopperAmounts(message: string, productName = ''): number[] {
   return Array.from(text.matchAll(SHOPPER_AMOUNT)).flatMap((match) => {
     // "Christmas 2026" is a year, not an offer.
     if (match[3] && !match[4] && /^(?:19|20)\d{2}$/.test(match[3])) return [];
-    const raw = match[1] ?? match[3] ?? match[5] ?? match[7] ?? '';
+    const raw = match[1] ?? match[3] ?? match[5] ?? match[7] ?? match[8] ?? '';
     const kilo = Boolean(match[2] || match[4] || match[6]);
     const value = Number.parseFloat(raw.replace(/,/g, '')) * (kilo ? 1000 : 1);
     return Number.isFinite(value) ? [value] : [];

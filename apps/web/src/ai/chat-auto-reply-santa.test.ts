@@ -4,6 +4,10 @@ const mocks = vi.hoisted(() => ({
   text: vi.fn(),
   prompt: vi.fn(),
   verify: vi.fn(),
+  products: vi.fn(),
+}));
+vi.mock('@/ai/santa-data', () => ({
+  getCachedSantaProductList: mocks.products,
 }));
 vi.mock('@/ai/generate-text-with-chain', () => ({
   generateTextWithChain: mocks.text,
@@ -46,6 +50,7 @@ const input = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.products.mockResolvedValue([{ name: 'Demo Phone X' }]);
   mocks.prompt.mockResolvedValue('SANTA SYSTEM');
   mocks.text.mockResolvedValue({ text: 'raw', providerName: 'x' });
   mocks.verify.mockResolvedValue({
@@ -139,6 +144,53 @@ describe('answerSantaWish', () => {
       answerSantaWish({ ...input, deadlineMs: Date.now() - 100 })
     ).rejects.toThrow('Santa wish deadline exceeded');
     expect(mocks.text).not.toHaveBeenCalled();
+  });
+
+  it('bugfix: names the product on a money handover with no directive', async () => {
+    mocks.verify.mockResolvedValue({
+      reply: 'That is a naughty list offer.',
+      offers: [],
+      dropped: false,
+    });
+    const result = await answerSantaWish({
+      ...input,
+      question: '70k for Demo Phone X',
+    });
+    expect(result.handover).toMatchObject({
+      productName: 'Demo Phone X',
+      shopperOffer: 70000,
+    });
+  });
+
+  it('still hands over, without a product, when the list cannot be read', async () => {
+    mocks.products.mockRejectedValue(new Error('down'));
+    mocks.verify.mockResolvedValue({ reply: 'x', offers: [], dropped: false });
+    const result = await answerSantaWish({
+      ...input,
+      question: '70k for Demo Phone X',
+    });
+    expect(result.reply).toBe(SANTA_ELF_HANDOVER_REPLY);
+    expect(result.handover?.productName).toBeUndefined();
+  });
+
+  it('never waits for the product list past the caller deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.products.mockReturnValue(new Promise(() => {}));
+      mocks.verify.mockResolvedValue({
+        reply: 'x',
+        offers: [],
+        dropped: false,
+      });
+      const done = vi.fn();
+      void answerSantaWish({ ...input, deadlineMs: Date.now() + 1_100 }).then(
+        done
+      );
+      await vi.advanceTimersByTimeAsync(1_150);
+      expect(done).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lets a model failure reach the caller, which falls back', async () => {

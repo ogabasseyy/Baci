@@ -158,6 +158,33 @@ describe('chat auto-reply provider client', () => {
     expect(body.private).toBe(true);
   });
 
+  it('bugfix: writes the private note as the agent when the bot is refused', async () => {
+    const fetchMock = stubFetch((_url, init) =>
+      header(init) === binding.botApiAccessToken
+        ? { status: 401, body: {} }
+        : { body: {} }
+    );
+    expect(
+      await postAssistantMessage(binding, {
+        conversationId: 7,
+        content: 'note',
+        isPrivate: true,
+      })
+    ).toBe(true);
+    expect(fetchMock.mock.calls.map(([, init]) => header(init))).toEqual([
+      binding.botApiAccessToken,
+      binding.apiAccessToken,
+    ]);
+  });
+
+  it('never speaks to the customer with the agent credential', async () => {
+    const fetchMock = stubFetch(() => ({ status: 401, body: {} }));
+    expect(
+      await postAssistantMessage(binding, { conversationId: 7, content: 'x' })
+    ).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('moves the status as the bot', async () => {
     const fetchMock = stubFetch(() => ({ body: {} }));
     await setConversationStatus(binding, { conversationId: 7, status: 'open' });

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   containsSantaMoneyTalk,
   mentionsSantaDealTerms,
+  santaAgreesASale,
   santaNamesOutsideCompany,
   santaPromisesAPerson,
+  santaRevealsStoreCosts,
 } from './santa-money-rule';
 
 describe('containsSantaMoneyTalk', () => {
@@ -104,5 +106,73 @@ describe('bugfix: Codex last round on money wording', () => {
     expect(containsSantaMoneyTalk(text) || mentionsSantaDealTerms(text)).toBe(
       false
     );
+  });
+});
+
+describe('bugfix: short offer and budget amounts are money', () => {
+  it.each([
+    'I offer 50 for the phone',
+    'My budget is 50',
+    'my budget: 90',
+    'I can offer you 80',
+    "I'm offering 75",
+    'I can only spend up to 60',
+    'I will give you 40',
+    'I only have 50',
+    "I've got 45",
+    '50 is my budget',
+  ])('flags %s', (text) => {
+    expect(containsSantaMoneyTalk(text)).toBe(true);
+  });
+
+  it.each([
+    'I have 2 kids',
+    'I offer my love to my 3 children',
+    'Give my 2 children a lovely Christmas',
+    'Let me offer you 2 options',
+  ])('leaves %s alone', (text) => {
+    expect(containsSantaMoneyTalk(text)).toBe(false);
+  });
+});
+
+describe('bugfix: costs and margins are never disclosed', () => {
+  it.each([
+    "I can't go lower; that is below our cost",
+    'Our margin on this one is tiny.',
+    'We paid 50 to the supplier.',
+    'That would be under cost price.',
+    'We would sell it at a loss!',
+    'That is the lowest price I can approve.',
+    'It costs us more than that.',
+    'Even the wholesale figure is higher.',
+  ])('flags %s', (text) => {
+    expect(santaRevealsStoreCosts(text)).toBe(true);
+  });
+
+  it.each([
+    'Christmas joy at all costs, my dear!',
+    'Ho ho ho! Tell me more about your wish.',
+  ])('leaves %s alone', (text) => {
+    expect(santaRevealsStoreCosts(text)).toBe(false);
+  });
+});
+
+describe('words that agree a sale', () => {
+  it.each([
+    "Deal, it's yours!",
+    'Deal — it’s yours',
+    'It is yours, little one!',
+    'Sold! You can have it.',
+    'Your offer is accepted.',
+  ])('flags %s', (text) => {
+    expect(santaAgreesASale(text)).toBe(true);
+  });
+
+  it.each([
+    'Your wish for a happier 2027 is granted, my dear!',
+    'That is a great deal of love.',
+    'You have had a lot to deal with this year.',
+  ])('leaves %s alone', (text) => {
+    expect(santaAgreesASale(text)).toBe(false);
   });
 });

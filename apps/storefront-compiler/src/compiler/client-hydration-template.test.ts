@@ -157,6 +157,10 @@ describe('client-hydration-template', () => {
       .replace(
         'const createElement = () => ({}); const useEffect = () => {};',
         'const createElement = (fn, p, ...c) => (typeof fn === "function" ? fn({ ...(p || {}), children: c }) : {}); const useEffect = (fn) => fn();'
+      )
+      .replace(
+        'const hydrateRoot = () => ({ render: () => {} });',
+        'const hydrateRoot = () => { globalThis.__onHydrateRoot?.(); return { render: () => {} }; };'
       );
     let onMsg: ((ev: unknown) => void) | undefined;
     let portHandler: ((ev: unknown) => void) | undefined;
@@ -172,6 +176,7 @@ describe('client-hydration-template', () => {
     const ctx: Record<string, unknown> = {
       URL,
       URLSearchParams,
+      __onHydrateRoot: () => resolveHydrationReady?.(),
       fetch: async (url: string) => {
         fetchedUrls.push(url);
         return {
@@ -194,11 +199,7 @@ describe('client-hydration-template', () => {
       document: {
         getElementById: (id: string) =>
           id === 'root'
-            ? {
-                addEventListener: (type: string) => {
-                  if (type === 'submit') resolveHydrationReady?.();
-                },
-              }
+            ? { addEventListener: () => {} }
             : id === '__BACI_STOREFRONT_STATE__'
               ? { textContent: statePayload }
               : null,

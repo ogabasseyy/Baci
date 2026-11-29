@@ -84,18 +84,13 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
           ? initialProps.publicDataRevision
           : '0';
       let reactRoot = null;
-      let scheduleHydratedRender = () => false;
-      let refreshRouteEnrichment = null;
-      let StorefrontApp = null;
       let hydrationCommitted = false;
       let pendingPostCommitRender = false;
       let renderSeq = 0;
+      let scheduleHydratedRender = () => { pendingPostCommitRender = true; return true; };
+      let refreshRouteEnrichment = null;
       const commerce = createCommerceClient(async (method, args) => {
-        if (
-          method === 'catalog.collection' ||
-          method === 'catalog.product' ||
-          method === 'catalog.variants'
-        ) {
+        if (method === 'catalog.collection' || method === 'catalog.product' || method === 'catalog.variants') {
           const paramKey = method === 'catalog.variants' ? 'productId' : 'handle';
           const rawVal = args ? args[paramKey] : undefined;
           if (typeof rawVal !== 'string' || rawVal.trim().length === 0) {
@@ -115,10 +110,7 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
           const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
           const timer = ctrl && typeof setTimeout === 'function' ? setTimeout(() => ctrl.abort(), 4000) : null;
           try {
-            const ep = new URL(
-              \`/_baci/catalog?op=\${op}&\${paramKey}=\${encodeURIComponent(rawVal.trim())}\`,
-              window.location.origin
-            );
+            const ep = new URL(\`/_baci/catalog?op=\${op}&\${paramKey}=\${encodeURIComponent(rawVal.trim())}\`, window.location.origin);
             const res = await fetch(ep.href, ctrl ? { headers: { accept: 'application/json' }, signal: ctrl.signal } : { headers: { accept: 'application/json' } });
             const payload = await res.json();
             if (payload && typeof payload === 'object' && (payload.status === 'ok' || payload.status === 'error')) {
@@ -203,48 +195,6 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
         }
         return { status: 'error', code: 'CART_ENROLLMENT_REQUIRED', message: 'Commerce transport requires active storefront session' };
       });
-      function HydrationCommitGate(props) {
-        useEffect(() => {
-          hydrationCommitted = true;
-          if (pendingPostCommitRender) {
-            pendingPostCommitRender = false;
-            if (reactRoot && typeof reactRoot.render === 'function') {
-              reactRoot.render(buildAppTree(currentProps, ++renderSeq, routeEpoch));
-              return;
-            }
-            notifyHostRenderCommitted();
-            return;
-          }
-          notifyHostRenderCommitted(props.renderEpoch);
-        }, [props.renderSeq, props.renderEpoch]);
-        return props.children;
-      }
-      const mod = await import(${JSON.stringify(`./${entryPath}`)});
-      if (!mod || !mod.default) {
-        notifyHostRenderFailed();
-        return;
-      }
-      StorefrontApp = mod.default;
-      const buildAppTree = (propsToRender, seq = renderSeq, epochVal = routeEpoch) =>
-        createElement(
-          CommerceProvider,
-          { commerce, assets: { ...runtimeAssets } },
-          createElement(HydrationCommitGate, { renderSeq: seq, renderEpoch: epochVal }, createElement(StorefrontApp, propsToRender))
-        );
-      scheduleHydratedRender = () => {
-        if (!hydrationCommitted) {
-          pendingPostCommitRender = true;
-          return true;
-        }
-        if (reactRoot && typeof reactRoot.render === 'function') {
-          reactRoot.render(buildAppTree(currentProps, ++renderSeq, routeEpoch));
-          return true;
-        }
-        return false;
-      };
-      reactRoot = hydrateRoot(rootElement, buildAppTree(currentProps, 0, routeEpoch), {
-        onUncaughtError: () => notifyHostRenderFailed(),
-      });
       refreshRouteEnrichment = createRouteEnricher(
         initialProps,
         runtimeAssets,
@@ -286,6 +236,48 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
         }
       );
       attachFramedNavigationInterceptors(rootElement, commerce, initialProps, () => currentProps?.route?.canonicalPath || currentProps?.pathname);
+      function HydrationCommitGate(props) {
+        useEffect(() => {
+          hydrationCommitted = true;
+          if (pendingPostCommitRender) {
+            pendingPostCommitRender = false;
+            if (reactRoot && typeof reactRoot.render === 'function') {
+              reactRoot.render(buildAppTree(currentProps, ++renderSeq, routeEpoch));
+              return;
+            }
+            notifyHostRenderCommitted();
+            return;
+          }
+          notifyHostRenderCommitted(props.renderEpoch);
+        }, [props.renderSeq, props.renderEpoch]);
+        return props.children;
+      }
+      const mod = await import(${JSON.stringify(`./${entryPath}`)});
+      if (!mod || !mod.default) {
+        notifyHostRenderFailed();
+        return;
+      }
+      const StorefrontApp = mod.default;
+      const buildAppTree = (propsToRender, seq = renderSeq, epochVal = routeEpoch) =>
+        createElement(
+          CommerceProvider,
+          { commerce, assets: { ...runtimeAssets } },
+          createElement(HydrationCommitGate, { renderSeq: seq, renderEpoch: epochVal }, createElement(StorefrontApp, propsToRender))
+        );
+      scheduleHydratedRender = () => {
+        if (!hydrationCommitted) {
+          pendingPostCommitRender = true;
+          return true;
+        }
+        if (reactRoot && typeof reactRoot.render === 'function') {
+          reactRoot.render(buildAppTree(currentProps, ++renderSeq, routeEpoch));
+          return true;
+        }
+        return false;
+      };
+      reactRoot = hydrateRoot(rootElement, buildAppTree(currentProps, 0, routeEpoch), {
+        onUncaughtError: () => notifyHostRenderFailed(),
+      });
     } catch (err) {
       notifyHostRenderFailed();
       if (typeof console !== 'undefined' && typeof console.error === 'function') {
@@ -294,6 +286,9 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
     }
   })();
 } else {
+  void resolveTrustedRootElement().then((el) => {
+    if (el) { try { el.inert = true; el.setAttribute?.('inert', ''); el.replaceChildren?.(); } catch {} }
+  });
   notifyHostRenderFailed();
 }
 `;

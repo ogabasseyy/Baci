@@ -55,6 +55,12 @@ describe('worker-runtime-template', () => {
       expect(spoofRes.headers.get('content-security-policy')).toContain(
         "form-action 'none'"
       );
+      expect(spoofRes.headers.get('content-security-policy')).toContain(
+        'https://ogabassey.mybaci.store/_baci/catalog'
+      );
+      expect(spoofRes.headers.get('content-security-policy')).not.toContain(
+        "connect-src 'self'"
+      );
       expect(await spoofRes.text()).toContain('"merchantSlug":"ogabassey"');
       expect(upstreamUrls).toEqual([
         'https://catalog.baci.internal/v1/search?q=phone',

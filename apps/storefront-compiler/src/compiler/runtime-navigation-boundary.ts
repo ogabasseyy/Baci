@@ -193,7 +193,7 @@ function attachLinkActivationBoundary(isFramed) {
 
 function installRuntimeNavigationBoundary() {
   if (typeof window === 'undefined') return false;
-  try { lockDomBoundaryIntrinsics(); } catch { return false; }
+  try { lockDomBoundaryIntrinsics(INITIAL_WINDOW_ORIGIN); } catch { return false; }
   const isFramed = !!(window.parent && window.parent !== window);
   const navApi = window.navigation;
   const navEventsActive = !!(
@@ -203,7 +203,28 @@ function installRuntimeNavigationBoundary() {
     navApi.currentEntry !== undefined &&
     hasHttpOriginPrefix(INITIAL_WINDOW_ORIGIN)
   );
-  if (!isFramed && !navEventsActive) return false;
+  if (!isFramed && !navEventsActive) {
+    attachLinkActivationBoundary(true);
+    const neutralizeRoot = (el) => {
+      if (!el) return;
+      try {
+        el.inert = true;
+        if (CALL_ELEM_SET_ATTR) CALL_ELEM_SET_ATTR(el, 'inert', '');
+        else if (!ELEM_PROTO && typeof el.setAttribute === 'function') el.setAttribute('inert', '');
+        if (typeof el.replaceChildren === 'function') el.replaceChildren();
+        else el.textContent = '';
+      } catch {}
+    };
+    const syncNeutralizeRoot = () => neutralizeRoot(readTrustedElementById('root'));
+    syncNeutralizeRoot();
+    if (typeof document !== 'undefined' && document) {
+      if (CALL_ET_ADD) { try { CALL_ET_ADD(document, 'DOMContentLoaded', syncNeutralizeRoot, { once: true }); } catch {} }
+      else if (!EVENT_TARGET_PROTO && typeof document.addEventListener === 'function') {
+        document.addEventListener('DOMContentLoaded', syncNeutralizeRoot, { once: true });
+      }
+    }
+    return false;
+  }
   attachLinkActivationBoundary(isFramed);
   if (!navEventsActive) return true;
   navApi.addEventListener('navigate', (event) => {

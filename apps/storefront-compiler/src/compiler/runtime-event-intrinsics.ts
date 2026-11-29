@@ -1,7 +1,9 @@
 import { buildRuntimeDomPrimitivesSnippet } from './runtime-dom-primitives';
+import { buildRuntimeNetworkLockdownSnippet } from './runtime-network-lockdown';
 
 export function buildRuntimeEventIntrinsicsSnippet(): string {
   return `${buildRuntimeDomPrimitivesSnippet()}
+${buildRuntimeNetworkLockdownSnippet()}
 const merchantPreventedEvents = NATIVE_WEAKSET ? new NATIVE_WEAKSET() : null;
 const boundaryPreventedEvents = NATIVE_WEAKSET ? new NATIVE_WEAKSET() : null;
 const activePassiveEvents = NATIVE_WEAKSET ? new NATIVE_WEAKSET() : null;
@@ -90,8 +92,15 @@ function wrapInlineClickProp(proto, prop) {
   });
 }
 
-function lockDomBoundaryIntrinsics() {
+function lockDomBoundaryIntrinsics(initialOrigin) {
   NATIVE_OBJ_DEF_PROP(window, 'open', { configurable: false, writable: false, value: () => null });
+  lockClientNetworkIntrinsics(
+    typeof initialOrigin === 'string' && initialOrigin.length > 0
+      ? initialOrigin
+      : typeof window.location?.origin === 'string'
+        ? window.location.origin
+        : ''
+  );
   try { NATIVE_OBJ_DEF_PROP(window, 'cookieStore', { configurable: false, writable: false, value: undefined }); } catch {}
   if (WIN_PROTO && 'cookieStore' in WIN_PROTO) {
     try { NATIVE_OBJ_DEF_PROP(WIN_PROTO, 'cookieStore', { configurable: false, get: () => undefined }); } catch {}

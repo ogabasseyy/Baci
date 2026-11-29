@@ -10,12 +10,19 @@ import { collectModuleCookieBindings } from './cookie-source-bindings';
 
 const ASSET_PATH_TOKEN_RE = /(?:^|[\s"',(])\/assets\/([^\s"',)]*)/g;
 const DYNAMIC_ASSET_PREFIX_RE = /(?:^|[\s"',(])\/assets\/[^\s"',)]*$/;
+const CREDENTIALED_API_PATH_RE = /(?:^|[\s"',(])\/api(?:\/|\?|$)/;
 
 function verifyStaticAssetString(
   text: string,
   filePath: string,
   declaredAssetIds: ReadonlySet<string>
 ): void {
+  if (CREDENTIALED_API_PATH_RE.test(text)) {
+    throw new StorefrontCompilerError(
+      'GRAPH_ESCAPE_BLOCKED',
+      `Same-origin credentialed "/api/*" endpoint access is forbidden in merchant module "${filePath}"`
+    );
+  }
   if (!text.includes('/assets/')) return;
   ASSET_PATH_TOKEN_RE.lastIndex = 0;
   let match = ASSET_PATH_TOKEN_RE.exec(text);
@@ -92,23 +99,36 @@ export function assertValidMerchantAssetLiterals(
           const cooked = isAstNode(q)
             ? (q.value as { cooked?: unknown } | undefined)?.cooked
             : undefined;
-          if (
-            typeof cooked === 'string' &&
-            DYNAMIC_ASSET_PREFIX_RE.test(cooked)
-          ) {
+          if (typeof cooked === 'string') {
+            if (CREDENTIALED_API_PATH_RE.test(cooked)) {
+              throw new StorefrontCompilerError(
+                'GRAPH_ESCAPE_BLOCKED',
+                `Same-origin credentialed "/api/*" endpoint access is forbidden in merchant module "${filePath}"`
+              );
+            }
+            if (DYNAMIC_ASSET_PREFIX_RE.test(cooked)) {
+              throw new StorefrontCompilerError(
+                'GRAPH_ESCAPE_BLOCKED',
+                `Dynamic "/assets/*" path construction is forbidden in merchant module "${filePath}"`
+              );
+            }
+          }
+        }
+      } else if (node.type === 'BinaryExpression') {
+        const lhs = evalStaticString(node.left, constStrings);
+        if (lhs !== null) {
+          if (CREDENTIALED_API_PATH_RE.test(lhs)) {
+            throw new StorefrontCompilerError(
+              'GRAPH_ESCAPE_BLOCKED',
+              `Same-origin credentialed "/api/*" endpoint access is forbidden in merchant module "${filePath}"`
+            );
+          }
+          if (DYNAMIC_ASSET_PREFIX_RE.test(lhs)) {
             throw new StorefrontCompilerError(
               'GRAPH_ESCAPE_BLOCKED',
               `Dynamic "/assets/*" path construction is forbidden in merchant module "${filePath}"`
             );
           }
-        }
-      } else if (node.type === 'BinaryExpression') {
-        const lhs = evalStaticString(node.left, constStrings);
-        if (lhs !== null && DYNAMIC_ASSET_PREFIX_RE.test(lhs)) {
-          throw new StorefrontCompilerError(
-            'GRAPH_ESCAPE_BLOCKED',
-            `Dynamic "/assets/*" path construction is forbidden in merchant module "${filePath}"`
-          );
         }
       }
     }

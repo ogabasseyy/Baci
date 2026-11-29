@@ -94,10 +94,10 @@ export function buildContentSecurityPolicyHeader(
   manifest: WorkerStorefrontManifest
 ): string {
   const governance = summarizeCspGovernance(manifest.cspAllowlist);
-  if (governance.unvettedByDirective.scriptOrigins.length > 0) {
+  if (governance.unvettedOrigins.length > 0) {
     throw new StorefrontCompilerError(
       'GRAPH_ESCAPE_BLOCKED',
-      `Unvetted executable scriptOrigins denied: ${governance.unvettedByDirective.scriptOrigins.join(', ')}`
+      `Unvetted CSP origins denied: ${governance.unvettedOrigins.join(', ')}`
     );
   }
   const { scriptOrigins, connectOrigins, imgOrigins } = manifest.cspAllowlist;
@@ -105,11 +105,16 @@ export function buildContentSecurityPolicyHeader(
   const imgSrc = Array.from(
     new Set(["'self'", 'https://cdn.usebaci.com', 'data:', ...imgOrigins])
   ).join(' ');
-  const connectSrc = Array.from(
-    new Set(["'self'", 'https://api.usebaci.com', ...connectOrigins])
-  ).join(' ');
   const tenantSubdomainOrigin = `https://${manifest.merchantSlug}.usebaci.com`;
   const canonicalHostOrigin = manifest.hostOrigin ?? tenantSubdomainOrigin;
+  const connectSrc = Array.from(
+    new Set([
+      'https://api.usebaci.com',
+      `${tenantSubdomainOrigin}/_baci/catalog`,
+      `${canonicalHostOrigin}/_baci/catalog`,
+      ...connectOrigins,
+    ])
+  ).join(' ');
   const frameAncestors = (
     manifest.mode === 'composable'
       ? Array.from(
@@ -128,7 +133,7 @@ export function buildContentSecurityPolicyHeader(
         )
   ).join(' ');
   return [
-    "default-src 'self'",
+    "default-src 'none'",
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src ${imgSrc}`,

@@ -101,9 +101,11 @@ async function fetchCatalogJson(endpointUrl, kind) {
 }
 ${buildWorkerCatalogBridgeSnippet()}
 function buildHtmlCspHeader(origin) {
-  return SAFE_RE_TEST(HTTP_ORIGIN_RE, origin)
-    ? SAFE_STR_REPLACE(CSP_HEADER, CONNECT_SRC_RE, \`connect-src $1 \${origin}\`)
-    : CSP_HEADER;
+  if (!SAFE_RE_TEST(HTTP_ORIGIN_RE, origin)) return CSP_HEADER;
+  const scopedCatalogSource = \`\${origin}/_baci/catalog\`;
+  return SAFE_STR_INDEX_OF(CSP_HEADER, scopedCatalogSource) !== -1
+    ? CSP_HEADER
+    : SAFE_STR_REPLACE(CSP_HEADER, CONNECT_SRC_RE, \`connect-src $1 \${scopedCatalogSource}\`);
 }
 
 function buildSafeErrorResponse(method, origin, pathname, startedAt, renderStart) {

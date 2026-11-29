@@ -35,5 +35,14 @@ describe('asset-source-guard', () => {
         declared
       )
     ).toThrow(StorefrontCompilerError);
+
+    expect(() =>
+      assertValidMerchantAssetLiterals(
+        'src/App.tsx',
+        `export default () => fetch('/api/storefront/customer/wallet?merchant=ogabassey');`,
+        'tsx',
+        declared
+      )
+    ).toThrow(/Same-origin credentialed "\/api\/\*"/);
   });
 });

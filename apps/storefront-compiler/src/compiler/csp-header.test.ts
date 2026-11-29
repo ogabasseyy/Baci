@@ -10,6 +10,10 @@ describe('csp-header', () => {
     const fullCode = createOgabasseyStorefrontManifest();
     fullCode.hostOrigin = 'https://shop.ogabassey.com';
     const fullCsp = buildContentSecurityPolicyHeader(fullCode);
+    expect(fullCsp).toContain("default-src 'none'");
+    expect(fullCsp).not.toContain("connect-src 'self'");
+    expect(fullCsp).toContain('https://shop.ogabassey.com/_baci/catalog');
+    expect(fullCsp).toContain('https://ogabassey.usebaci.com/_baci/catalog');
     expect(fullCsp).toContain("form-action 'none'");
     expect(fullCsp).toContain("base-uri 'none'");
     expect(fullCsp).toContain("object-src 'none'");
@@ -46,6 +50,14 @@ describe('csp-header', () => {
     ];
     expect(() =>
       buildContentSecurityPolicyHeader(unvettedScriptManifest)
-    ).toThrow(/Unvetted executable scriptOrigins denied/);
+    ).toThrow(/Unvetted CSP origins denied/);
+
+    const unvettedConnectManifest = createOgabasseyStorefrontManifest();
+    unvettedConnectManifest.cspAllowlist.connectOrigins = [
+      'https://exfil.example',
+    ];
+    expect(() =>
+      buildContentSecurityPolicyHeader(unvettedConnectManifest)
+    ).toThrow(/Unvetted CSP origins denied/);
   });
 });

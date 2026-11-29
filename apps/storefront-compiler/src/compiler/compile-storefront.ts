@@ -71,10 +71,10 @@ export async function compileStorefrontWorker(
   }
 
   const cspGovernance = summarizeCspGovernance(manifest.cspAllowlist);
-  if (cspGovernance.unvettedByDirective.scriptOrigins.length > 0) {
+  if (cspGovernance.unvettedOrigins.length > 0) {
     throw new StorefrontCompilerError(
       'GRAPH_ESCAPE_BLOCKED',
-      `Unvetted executable scriptOrigins denied: ${cspGovernance.unvettedByDirective.scriptOrigins.join(', ')}`
+      `Unvetted CSP origins denied: ${cspGovernance.unvettedOrigins.join(', ')}`
     );
   }
 

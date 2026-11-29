@@ -10,6 +10,7 @@ describe('framed-form-submit-snippet standalone mode', () => {
     const openedPopups: { closed: boolean; close: () => void }[] = [];
     const postTasks: (() => void)[] = [];
     const standaloneCapture: ((ev: unknown) => void)[] = [];
+    const standaloneBubble: ((ev: unknown) => void)[] = [];
 
     class FakeMsgChannel {
       port1: { onmessage: (() => void) | null; close: () => void } = {
@@ -68,7 +69,10 @@ describe('framed-form-submit-snippet standalone mode', () => {
         cb: (ev: unknown) => void,
         cap?: unknown
       ) => {
-        if (cap === true && t === 'submit') standaloneCapture.push(cb);
+        if (t === 'submit') {
+          if (cap === true) standaloneCapture.push(cb);
+          else standaloneBubble.push(cb);
+        }
       },
     };
     standaloneWin.parent = standaloneWin;
@@ -152,5 +156,33 @@ describe('framed-form-submit-snippet standalone mode', () => {
     while (postTasks.length > 0) postTasks.shift()?.();
     expect(openedPopups[0]?.closed).toBe(true);
     expect(standaloneOpen).toEqual([]);
+
+    // Submit handler mutating _self -> _blank reserves synchronously during bubble and opens new tab
+    const dynamicBlankForm = new FakeElement(
+      'FORM',
+      { action: '/search', method: 'get' },
+      {
+        elements: [
+          new FakeElement('INPUT', { name: 'q' }, { value: 'iphone' }),
+        ],
+      }
+    );
+    const dynEv = {
+      type: 'submit',
+      cancelable: true,
+      target: dynamicBlankForm,
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+    };
+    for (const fn of standaloneCapture) fn(dynEv);
+    expect(openedPopups).toHaveLength(1);
+    dynamicBlankForm.attrs.target = '_blank';
+    for (const fn of standaloneBubble) fn(dynEv);
+    expect(openedPopups).toHaveLength(2);
+    while (postTasks.length > 0) postTasks.shift()?.();
+    expect(standaloneOpen).toEqual(['/search?q=iphone']);
+    expect(openedPopups[1]?.closed).toBe(false);
   });
 });

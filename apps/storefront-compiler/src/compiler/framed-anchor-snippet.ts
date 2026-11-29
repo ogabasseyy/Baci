@@ -279,6 +279,11 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
     }
     addWinCap('submit', (ev) => { disarmImmediateStop(ev); formSubmit.handleCaptureSubmit(ev); });
   }
+  if (typeof CALL_ET_ADD === 'function' && CALL_ET_ADD) {
+    try { CALL_ET_ADD(window, 'submit', formSubmit.handleBubbleSubmit, false); } catch { window.addEventListener?.('submit', formSubmit.handleBubbleSubmit, false); }
+  } else if (typeof window.addEventListener === 'function') {
+    window.addEventListener('submit', formSubmit.handleBubbleSubmit, false);
+  }
   for (const r of roots) {
     if (isFramed) {
       const onRootClick = handleClick(r);

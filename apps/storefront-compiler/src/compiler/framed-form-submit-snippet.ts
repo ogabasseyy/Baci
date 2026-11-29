@@ -10,18 +10,13 @@ function readTrustedElemAttr(el, attrName, propName) {
 
 function readTrustedElemTag(el) {
   if (!el || typeof el !== 'object') return '';
-  const raw =
-    typeof readTrustedProp === 'function'
-      ? readTrustedProp(GET_ELEM_TAG_NAME, ELEM_PROTO, el, 'tagName')
-      : el.tagName;
+  const raw = typeof readTrustedProp === 'function' ? readTrustedProp(GET_ELEM_TAG_NAME, ELEM_PROTO, el, 'tagName') : el.tagName;
   return typeof raw === 'string' ? raw.toUpperCase() : '';
 }
-
 function resolveEffectiveFormMethod(form, submitter) {
   const subMethod = submitter ? readTrustedElemAttr(submitter, 'formmethod', 'formMethod') : null;
   const rawMethod = subMethod !== null ? subMethod : readTrustedElemAttr(form, 'method', 'method');
   const norm = typeof rawMethod === 'string' ? rawMethod.trim().toLowerCase() : '';
-  // HTML5 invalid/missing value default for method/formmethod is GET; only explicit 'post' and 'dialog' differ
   return norm === 'post' || norm === 'dialog' ? norm : 'get';
 }
 
@@ -123,16 +118,39 @@ function createFramedFormSubmitHandler(deps) {
     commerce,
     scrollHashById,
   } = deps;
+  const pendingSubmits = typeof WeakMap === 'function' ? new WeakMap() : null;
   const resolveEventForm = (event) => {
     const t = event?.target;
     return readTrustedElemTag(t) === 'FORM' ? t : null;
   };
-  const prepareSubmitAction = (event, form) => {
-    const initialSubmitter = event.submitter || null;
-    const initialMethod = resolveEffectiveFormMethod(form, initialSubmitter);
-    if (initialMethod === 'dialog') {
+  const readEffectiveTarget = (form, submitter) => {
+    const subT = submitter ? readTrustedElemAttr(submitter, 'formtarget', 'formTarget') : null;
+    const rawT = subT !== null ? subT : readTrustedElemAttr(form, 'target', 'target');
+    return typeof rawT === 'string' ? rawT.trim().toLowerCase() : '';
+  };
+  const resolveSubmitParsedUrl = (form, submitter) => {
+    const subAction = submitter ? readTrustedElemAttr(submitter, 'formaction', 'formAction') : null;
+    const rawAction = subAction !== null ? subAction : readTrustedElemAttr(form, 'action', 'action');
+    const baseHref = getBaseHref();
+    const baseOrigin = new URL(baseHref).origin;
+    const trimmed = typeof rawAction === 'string' ? rawAction.trim() : '';
+    const parsed = new URL(trimmed.length > 0 ? trimmed : baseHref, baseHref);
+    if (!isStorefrontCanonicalOrigin(parsed.origin, baseOrigin)) return null;
+    const beforeSuffix = trimmed.split(/[?#]/)[0] || '';
+    if (
+      trimmed.includes('\\\\') ||
+      (beforeSuffix.startsWith('/') && beforeSuffix.includes('//')) ||
+      beforeSuffix.includes('%') ||
+      /[%\\\\]/.test(parsed.pathname) ||
+      parsed.pathname.includes('//')
+    ) {
       return null;
     }
+    return { parsed, baseHref };
+  };
+  const prepareSubmitAction = (event, form) => {
+    const initialSubmitter = event.submitter || null;
+    if (resolveEffectiveFormMethod(form, initialSubmitter) === 'dialog') return null;
     let inlineReturnedFalse = false;
     const markInlineCanceled = (ev) => {
       if (ev === event) inlineReturnedFalse = true;
@@ -152,25 +170,26 @@ function createFramedFormSubmitHandler(deps) {
       };
     }
     let standaloneBlankReservation = null;
-    if (!isFramed && initialMethod === 'get' && typeof reserveAuthorizedStandaloneWindow === 'function') {
-      const initSubTarget = initialSubmitter ? readTrustedElemAttr(initialSubmitter, 'formtarget', 'formTarget') : null;
-      const initRawTarget = initSubTarget !== null ? initSubTarget : readTrustedElemAttr(form, 'target', 'target');
-      if (typeof initRawTarget === 'string' && initRawTarget.trim().toLowerCase() === '_blank') {
-        try {
-          const initBase = getBaseHref();
-          const initSubAct = initialSubmitter ? readTrustedElemAttr(initialSubmitter, 'formaction', 'formAction') : null;
-          const initAct = initSubAct !== null ? initSubAct : readTrustedElemAttr(form, 'action', 'action');
-          const initTrim = typeof initAct === 'string' ? initAct.trim() : '';
-          const initUrl = new URL(initTrim.length > 0 ? initTrim : initBase, initBase);
-          if (
-            isStorefrontCanonicalOrigin(initUrl.origin, new URL(initBase).origin) &&
-            typeof resolveAllowedStandaloneHref === 'function' &&
-            resolveAllowedStandaloneHref(initUrl.pathname, initUrl.origin, null, initBase)
-          ) {
-            standaloneBlankReservation = reserveAuthorizedStandaloneWindow();
-          }
-        } catch {}
-      }
+    const syncBlankReservation = () => {
+      if (isFramed || standaloneBlankReservation || inlineReturnedFalse || isEventCanceledByMerchant(event)) return;
+      if (typeof reserveAuthorizedStandaloneWindow !== 'function') return;
+      const curSub = event.submitter || initialSubmitter;
+      if (resolveEffectiveFormMethod(form, curSub) !== 'get') return;
+      if (readEffectiveTarget(form, curSub) !== '_blank') return;
+      try {
+        const resolvedUrl = resolveSubmitParsedUrl(form, curSub);
+        if (
+          resolvedUrl &&
+          typeof resolveAllowedStandaloneHref === 'function' &&
+          resolveAllowedStandaloneHref(resolvedUrl.parsed.pathname, resolvedUrl.parsed.origin, null, resolvedUrl.baseHref)
+        ) {
+          standaloneBlankReservation = reserveAuthorizedStandaloneWindow();
+        }
+      } catch {}
+    };
+    syncBlankReservation();
+    if (pendingSubmits && event && typeof event === 'object') {
+      pendingSubmits.set(event, syncBlankReservation);
     }
     const releaseUnclaimedBlankReservation = () => {
       if (standaloneBlankReservation) {
@@ -189,30 +208,12 @@ function createFramedFormSubmitHandler(deps) {
         if (inlineReturnedFalse || isEventCanceledByMerchant(event)) return;
         const submitter = event.submitter || initialSubmitter;
         if (resolveEffectiveFormMethod(form, submitter) !== 'get') return;
-        const subTarget = submitter ? readTrustedElemAttr(submitter, 'formtarget', 'formTarget') : null;
-        const rawTarget = subTarget !== null ? subTarget : readTrustedElemAttr(form, 'target', 'target');
-        const normTarget = typeof rawTarget === 'string' ? rawTarget.trim().toLowerCase() : '';
-        if (normTarget.length > 0 && normTarget !== '_self' && normTarget !== '_blank') {
-          return;
-        }
-        const wantsNewTab = normTarget === '_blank';
-        const subAction = submitter ? readTrustedElemAttr(submitter, 'formaction', 'formAction') : null;
-        const rawAction = subAction !== null ? subAction : readTrustedElemAttr(form, 'action', 'action');
-        const baseHrefSnapshot = getBaseHref();
-        const baseOrigin = new URL(baseHrefSnapshot).origin;
-        const trimmedAction = typeof rawAction === 'string' ? rawAction.trim() : '';
-        const parsed = new URL(trimmedAction.length > 0 ? trimmedAction : baseHrefSnapshot, baseHrefSnapshot);
-        if (!isStorefrontCanonicalOrigin(parsed.origin, baseOrigin)) return;
-        const rawBeforeSuffix = trimmedAction.split(/[?#]/)[0] || '';
-        if (
-          trimmedAction.includes('\\\\') ||
-          (rawBeforeSuffix.startsWith('/') && rawBeforeSuffix.includes('//')) ||
-          rawBeforeSuffix.includes('%') ||
-          /[%\\\\]/.test(parsed.pathname) ||
-          parsed.pathname.includes('//')
-        ) {
-          return;
-        }
+        const normTarget = readEffectiveTarget(form, submitter);
+        if (normTarget.length > 0 && normTarget !== '_self' && normTarget !== '_blank') return;
+        const wantsNewTab = normTarget === '_blank' && (isFramed || Boolean(standaloneBlankReservation));
+        const resolvedUrl = resolveSubmitParsedUrl(form, submitter);
+        if (!resolvedUrl) return;
+        const { parsed } = resolvedUrl;
         const qs = serializeFramedGetFormParams(form, submitter).toString();
         const searchPart = qs.length > 0 ? '?' + qs : '';
         const safeHash =
@@ -237,12 +238,11 @@ function createFramedFormSubmitHandler(deps) {
         if (wantsNewTab) {
           void Promise.resolve(commerce.navigation.open(dest))
             .then((res) => {
-              const fallbackSameFrame =
-                isFramed &&
+              const fallbackSameTab =
                 res &&
                 ((res.status === 'ok' && res.value && res.value.presented === false) ||
-                  (res.status === 'error' && res.code === 'INVALID_REQUEST' && Boolean(searchPart || parsed.hash)));
-              if (fallbackSameFrame) {
+                  (isFramed && res.status === 'error' && res.code === 'INVALID_REQUEST' && Boolean(searchPart || parsed.hash)));
+              if (fallbackSameTab) {
                 void Promise.resolve(commerce.navigation.go(dest)).then((goRes) => {
                   if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
                     setTimeout(scrollTarget, 0);
@@ -280,10 +280,11 @@ function createFramedFormSubmitHandler(deps) {
     },
     handleBubbleSubmit(event) {
       if (!event || isEventCanceledByMerchant(event)) return;
-      if (seenSubmits && typeof event === 'object') {
-        if (seenSubmits.has(event)) return;
-        seenSubmits.add(event);
+      if (seenSubmits && typeof event === 'object' && seenSubmits.has(event)) {
+        pendingSubmits?.get(event)?.();
+        return;
       }
+      if (seenSubmits && typeof event === 'object') seenSubmits.add(event);
       const form = resolveEventForm(event);
       if (!form) return;
       const runAction = prepareSubmitAction(event, form);

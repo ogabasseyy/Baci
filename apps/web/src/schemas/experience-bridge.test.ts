@@ -61,25 +61,34 @@ describe('experience bridge input', () => {
       parseBridgeRequest({
         ...request(),
         capability: 'navigation',
+        method: 'navigation.go',
+        args: { path: '/collections/phones?brand=Apple&q=iphone%2016#specs' },
+      }).args
+    ).toEqual({ path: '/collections/phones?brand=Apple&q=iphone%2016#specs' });
+    expect(
+      parseBridgeRequest({
+        ...request(),
+        capability: 'navigation',
         method: 'navigation.open',
         args: { path: '/collections/devices?q=iphone%2016#top' },
       }).args
     ).toEqual({ path: '/collections/devices?q=iphone%2016#top' });
-    for (const path of [
-      'https://evil.invalid',
-      '//evil.invalid',
-      '/\\evil.invalid',
-      '/%2f/evil.invalid',
-      '/collections/devices?q=%ZZ',
-    ])
-      expect(() =>
-        parseBridgeRequest({
-          ...request(),
-          capability: 'navigation',
-          method: 'navigation.open',
-          args: { path },
-        })
-      ).toThrow();
+    for (const method of ['navigation.go', 'navigation.open'] as const)
+      for (const path of [
+        'https://evil.invalid',
+        '//evil.invalid',
+        '/\\evil.invalid',
+        '/%2f/evil.invalid',
+        '/collections/devices?q=%ZZ',
+      ])
+        expect(() =>
+          parseBridgeRequest({
+            ...request(),
+            capability: 'navigation',
+            method,
+            args: { path },
+          })
+        ).toThrow();
   });
 });
 

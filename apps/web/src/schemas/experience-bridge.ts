@@ -8,18 +8,7 @@ import { experienceCapabilitySchema } from './experience-manifest';
 
 const id = z.string().min(1).max(100);
 const quantity = z.number().int().min(1).max(999);
-const path = z
-  .string()
-  .min(1)
-  .max(500)
-  .refine(
-    (p) =>
-      p.startsWith('/') &&
-      !p.startsWith('//') &&
-      !/[\\%]/.test(p) &&
-      [...p].every((c) => c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127)
-  );
-const openPath = z
+const navigationPath = z
   .string()
   .min(1)
   .max(500)
@@ -61,8 +50,8 @@ const args = {
   'cart.set_quantity': z.strictObject({ lineId: id, quantity }),
   'checkout.prepare': z.strictObject({}),
   'checkout.open': z.strictObject({}),
-  'navigation.go': z.strictObject({ path }),
-  'navigation.open': z.strictObject({ path: openPath }),
+  'navigation.go': z.strictObject({ path: navigationPath }),
+  'navigation.open': z.strictObject({ path: navigationPath }),
 } as const;
 const envelope = z.strictObject({
   protocol: z.literal('baci-commerce/1'),

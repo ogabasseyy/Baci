@@ -198,7 +198,18 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
         const brandMismatch = Boolean(reqBrand) && (!candidate.brand || candidate.brand.toLowerCase() !== reqBrand.toLowerCase());
         const condMismatch = Boolean(reqCond) && (!candidate.condition || candidate.condition.toLowerCase() !== reqCond.toLowerCase());
         const varAliasKeys = ['variantId', 'variant'];
+        const variantSkuMismatch =
+          Boolean(explicitSku) &&
+          Boolean(reqVariant) &&
+          (!Array.isArray(candidate.variants) ||
+            !candidate.variants.some(
+              (v) =>
+                v &&
+                String(v.id) === reqVariant &&
+                (v.sku === explicitSku || (!v.sku && candidate.sku === explicitSku))
+            ));
         const variantMismatch =
+          variantSkuMismatch ||
           (Boolean(reqVariant) && (!Array.isArray(candidate.variants) || !candidate.variants.some((v) => v && String(v.id) === reqVariant))) ||
           varAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && (!Array.isArray(candidate.variants) || !candidate.variants.some((v) => v && String(v.id) === String(matchedRoute.params[k]))));
         if (idMismatch || skuMismatch || slugMismatch || catMismatch || catIdMismatch || brandMismatch || condMismatch || variantMismatch) {

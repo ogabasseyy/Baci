@@ -134,4 +134,127 @@ describe('client-hydration-template', () => {
       expect(ctx.__appImported).toBeUndefined();
     }
   });
+
+  it('forwards validated search and hash suffixes through framed navigation.go requests', async () => {
+    const entrySrc = buildClientHydrationEntrySource(
+      'src/App.tsx',
+      {},
+      [
+        { path: '/', view: 'home' },
+        { path: '/collections/:category', view: 'collection' },
+      ],
+      undefined,
+      'https://shop.ogabassey.com',
+      'composable',
+      'ogabassey'
+    );
+    const stubbed = stubHydrationEntry(entrySrc).replace(
+      'const createCommerceClient = (fn) => fn;',
+      'const createCommerceClient = (fn) => { globalThis.__commerce = fn; return fn; };'
+    );
+    let onMsg: ((ev: unknown) => void) | undefined;
+    let portHandler: ((ev: unknown) => void) | undefined;
+    const sent: Record<string, unknown>[] = [];
+    const parentWin = {};
+    const ctx: Record<string, unknown> = {
+      URL,
+      URLSearchParams,
+      Object,
+      Map,
+      Set,
+      Promise,
+      Number,
+      String,
+      Array,
+      Boolean,
+      Math,
+      Date,
+      Function,
+      encodeURIComponent,
+      decodeURIComponent,
+      setTimeout,
+      clearTimeout,
+      window: {
+        location: { origin: 'https://worker.example', assign: () => {} },
+        open: () => ({}),
+        navigation: { currentEntry: null, addEventListener: () => {} },
+        parent: parentWin,
+        addEventListener: (t: string, cb: (ev: unknown) => void) => {
+          if (t === 'message') onMsg = cb;
+        },
+        removeEventListener: () => {},
+      },
+      document: {
+        getElementById: (id: string) =>
+          id === 'root'
+            ? { addEventListener: () => {} }
+            : id === '__BACI_STOREFRONT_STATE__'
+              ? {
+                  textContent:
+                    '{"view":"home","pathname":"/","merchantSlug":"ogabassey","publicDataRevision":"1:1"}',
+                }
+              : null,
+        addEventListener: () => {},
+      },
+    };
+    vm.runInNewContext(stubbed, ctx);
+    await new Promise((r) => setTimeout(r, 10));
+    const port = {
+      start: () => {},
+      postMessage: (m: Record<string, unknown>) => {
+        sent.push(m);
+        if (m.method === 'navigation.go') {
+          portHandler?.({
+            data: {
+              type: 'result',
+              requestId: m.requestId,
+              result: {
+                status: 'ok',
+                value: {
+                  epoch: 2,
+                  routeId: 'collection',
+                  params: { category: 'phones' },
+                  canonicalPath: '/collections/phones?brand=Apple#specs',
+                  publicDataRevision: '1:2',
+                },
+              },
+            },
+          });
+        }
+      },
+      set onmessage(fn: (ev: unknown) => void) {
+        portHandler = fn;
+      },
+    };
+    onMsg?.({
+      source: parentWin,
+      origin: 'https://shop.ogabassey.com',
+      data: {
+        type: 'baci-experience-connect',
+        nonce: 'n-1',
+        instanceId: 'i1',
+        buildDigest: 'a'.repeat(64),
+      },
+      ports: [port],
+    });
+    const commerce = ctx.__commerce as (
+      method: string,
+      args: Record<string, unknown>
+    ) => Promise<Record<string, unknown>>;
+    expect(commerce).toBeTypeOf('function');
+    const res = await commerce('navigation.go', {
+      path: '/collections/phones?brand=Apple#specs',
+    });
+    expect(res).toMatchObject({
+      status: 'ok',
+      value: {
+        epoch: 2,
+        canonicalPath: '/collections/phones?brand=Apple#specs',
+      },
+    });
+    const navMsg = sent.find((m) => m.method === 'navigation.go');
+    expect(navMsg?.args).toEqual({
+      path: '/collections/phones?brand=Apple#specs',
+    });
+  });
 });

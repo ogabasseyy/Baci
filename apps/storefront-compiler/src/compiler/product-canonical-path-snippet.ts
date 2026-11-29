@@ -7,8 +7,9 @@ function isDynProductRouteSeg(seg) {
 }
 
 function matchDeclaredRouteForProductCheck(pathname) {
-  if (typeof matchDeclaredRoute === 'function') return matchDeclaredRoute(pathname);
-  if (!Array.isArray(DECLARED_ROUTES)) return null;
+  if (!Array.isArray(DECLARED_ROUTES)) {
+    return typeof matchDeclaredRoute === 'function' ? matchDeclaredRoute(pathname) : null;
+  }
   const reqSegs = pathname === '/' ? [] : pathname.slice(1).split('/');
   const entries = DECLARED_ROUTES
     .filter((r) => r && typeof r.path === 'string' && r.path.startsWith('/') && (r.path === '/' || !r.path.endsWith('/')) && !r.path.includes('//'))
@@ -40,12 +41,12 @@ function matchDeclaredRouteForProductCheck(pathname) {
         break;
       }
     }
-    if (ok) return { view: route.view, params };
+    if (ok) return { view: route.view, path: route.path, params };
   }
   return null;
 }
 
-function isValidUpstreamProductCanonicalPath(p, candidate) {
+function isValidUpstreamProductCanonicalPath(p, candidate, expectedRoutePath) {
   if (
     typeof candidate !== 'string' ||
     candidate.length <= 1 ||
@@ -62,11 +63,19 @@ function isValidUpstreamProductCanonicalPath(p, candidate) {
     if (!SAFE_NAV_SEGMENT.test(rawSegs[sIdx])) return false;
   }
   const matched = matchDeclaredRouteForProductCheck(candidate);
-  if (!matched || matched.view !== 'product' || !matched.params || typeof matched.params !== 'object') {
+  if (
+    !matched ||
+    matched.view !== 'product' ||
+    (expectedRoutePath && matched.path && matched.path !== expectedRoutePath) ||
+    !matched.params ||
+    typeof matched.params !== 'object'
+  ) {
     return false;
   }
   const entries = Object.entries(matched.params);
   let matchedIdentity = false;
+  let capturedSku = '';
+  let capturedVar = '';
   for (let i = 0; i < entries.length; i++) {
     const k = entries[i][0];
     const val = entries[i][1];
@@ -88,13 +97,26 @@ function isValidUpstreamProductCanonicalPath(p, candidate) {
       const topMatch = typeof p.sku === 'string' && p.sku.length > 0 && p.sku === val;
       const varMatch = Array.isArray(p.variants) && p.variants.some((v) => v && typeof v.sku === 'string' && v.sku === val);
       if (!topMatch && !varMatch) return false;
+      capturedSku = val;
       matchedIdentity = true;
     } else if (k === 'variant' || k === 'variantId') {
       if (!Array.isArray(p.variants) || !p.variants.some((v) => v && String(v.id || '') === val)) return false;
+      capturedVar = val;
     } else {
       if (typeof p.slug !== 'string' || p.slug.length === 0 || val !== p.slug) return false;
       matchedIdentity = true;
     }
+  }
+  if (capturedSku && capturedVar) {
+    const pairOk =
+      Array.isArray(p.variants) &&
+      p.variants.some(
+        (v) =>
+          v &&
+          String(v.id || '') === capturedVar &&
+          (v.sku === capturedSku || (!v.sku && p.sku === capturedSku))
+      );
+    if (!pairOk) return false;
   }
   return matchedIdentity;
 }
@@ -109,12 +131,15 @@ function tryBuildSingleProductRoute(p, routePath, slug) {
   const NON_PROD_PARAMS = new Set(['variant', 'variantId', 'category', 'categoryId', 'categorySlug', 'collection', 'collectionId', 'collectionSlug', 'brand', 'condition', 'filter', 'page']);
   const EXPLICIT_PROD_PARAMS = new Set(['productSlug', 'product', 'itemSlug', 'productId', 'sku', 'slug', 'handle']);
   let explicitDyn;
+  let hasSkuSeg = false;
+  let hasVarSeg = false;
   for (let d = dynIdx.length - 1; d >= 0; d--) {
     const seg = segs[dynIdx[d]];
     const nm = seg.startsWith(':') ? seg.slice(1) : seg.slice(1, -1);
-    if (EXPLICIT_PROD_PARAMS.has(nm)) {
+    if (nm === 'sku') hasSkuSeg = true;
+    if (nm === 'variant' || nm === 'variantId') hasVarSeg = true;
+    if (explicitDyn === undefined && EXPLICIT_PROD_PARAMS.has(nm)) {
       explicitDyn = dynIdx[d];
-      break;
     }
   }
   let fallbackDyn;
@@ -131,6 +156,22 @@ function tryBuildSingleProductRoute(p, routePath, slug) {
   const slugSeg = segs[slugIdx];
   const slugParam = slugSeg.startsWith(':') ? slugSeg.slice(1) : slugSeg.slice(1, -1);
   if (NON_PROD_PARAMS.has(slugParam)) return undefined;
+  const safeTopSku = typeof p.sku === 'string' && SAFE_NAV_SEGMENT.test(p.sku) ? p.sku : '';
+  let chosenVar = null;
+  if (Array.isArray(p.variants)) {
+    for (let vIdx = 0; vIdx < p.variants.length; vIdx++) {
+      const v = p.variants[vIdx];
+      if (!v || typeof v !== 'object') continue;
+      const vId = v.id !== undefined && v.id !== null ? String(v.id) : '';
+      const vSku = typeof v.sku === 'string' ? v.sku : '';
+      const idOk = !hasVarSeg || SAFE_NAV_SEGMENT.test(vId);
+      const skuOk = !hasSkuSeg || SAFE_NAV_SEGMENT.test(vSku) || (!vSku && Boolean(safeTopSku));
+      if (idOk && skuOk && (hasVarSeg || SAFE_NAV_SEGMENT.test(vSku))) {
+        chosenVar = { id: vId, sku: SAFE_NAV_SEGMENT.test(vSku) ? vSku : safeTopSku };
+        break;
+      }
+    }
+  }
   const out = [];
   const pushSafe = (val) => {
     if (typeof val !== 'string' || !SAFE_NAV_SEGMENT.test(val)) return false;
@@ -157,15 +198,10 @@ function tryBuildSingleProductRoute(p, routePath, slug) {
     } else if (name === 'productId') {
       if (!pushSafe(p.id)) return undefined;
     } else if (name === 'sku') {
-      const topSku = typeof p.sku === 'string' && p.sku.length > 0 ? p.sku : '';
-      const varSkus = Array.isArray(p.variants)
-        ? Array.from(new Set(p.variants.map((v) => (v && typeof v.sku === 'string' && v.sku.length > 0 ? v.sku : '')).filter(Boolean)))
-        : [];
-      const resolvedSku = topSku || (varSkus.length === 1 ? varSkus[0] : '');
+      const resolvedSku = hasVarSeg ? (chosenVar?.sku || '') : (safeTopSku || chosenVar?.sku || '');
       if (!pushSafe(resolvedSku)) return undefined;
     } else if (name === 'variant' || name === 'variantId') {
-      const v0 = Array.isArray(p.variants) && p.variants[0] && p.variants[0].id ? String(p.variants[0].id) : '';
-      if (!pushSafe(v0)) return undefined;
+      if (!pushSafe(chosenVar?.id || '')) return undefined;
     } else if (name === 'productSlug' || name === 'product' || name === 'itemSlug' || name === 'slug' || name === 'handle' || i === slugIdx) {
       if (!pushSafe(slug)) return undefined;
     } else {
@@ -176,16 +212,17 @@ function tryBuildSingleProductRoute(p, routePath, slug) {
 }
 
 function resolveProductCanonicalPath(p) {
-  if (isValidUpstreamProductCanonicalPath(p, p?.canonicalPath)) {
+  if (!p || typeof p !== 'object') return undefined;
+  if (isValidUpstreamProductCanonicalPath(p, p.canonicalPath)) {
     return p.canonicalPath;
   }
-  const slug = typeof p?.slug === 'string' && p.slug.length > 0 ? p.slug : '';
-  if (!slug || !Array.isArray(DECLARED_ROUTES)) return undefined;
+  if (!Array.isArray(DECLARED_ROUTES)) return undefined;
+  const slug = typeof p.slug === 'string' && p.slug.length > 0 ? p.slug : '';
   for (let rIdx = 0; rIdx < DECLARED_ROUTES.length; rIdx++) {
     const r = DECLARED_ROUTES[rIdx];
     if (!r || r.view !== 'product' || typeof r.path !== 'string') continue;
     const built = tryBuildSingleProductRoute(p, r.path, slug);
-    if (built !== undefined) return built;
+    if (built !== undefined && isValidUpstreamProductCanonicalPath(p, built, r.path)) return built;
   }
   return undefined;
 }

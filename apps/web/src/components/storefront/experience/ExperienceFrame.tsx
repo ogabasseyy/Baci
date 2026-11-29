@@ -252,6 +252,7 @@ export function ExperienceFrame({
         <ExperiencePreviewNavigation
           canonicalBase={launch.canonicalBase}
           routes={launch.routes}
+          products={launch.bootstrap.catalog.products}
           onNavigate={(href) => sameTab.current?.(href)}
         />
       )}

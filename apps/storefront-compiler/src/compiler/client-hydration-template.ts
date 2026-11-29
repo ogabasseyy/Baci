@@ -143,7 +143,7 @@ if (RUNTIME_NAV_READY && rootElement && stateScript?.textContent) {
           if (!resolved.ok) return resolved.error;
           if (window.parent && window.parent !== window) {
             const navHooks = refreshRouteEnrichment?.createNavHooks?.(resolved.pathname, resolved.search);
-            const framedRes = await dispatchFramedNavigation('navigation.go', resolved.pathname, routeEpoch, navHooks);
+            const framedRes = await dispatchFramedNavigation('navigation.go', resolved.normalized, routeEpoch, navHooks);
             if (framedRes.status === 'ok') {
               if (framedRes.value.epoch > routeEpoch) routeEpoch = framedRes.value.epoch;
               currentRevision = framedRes.value.publicDataRevision;

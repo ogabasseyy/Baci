@@ -158,7 +158,8 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
         }
       }
       event.preventDefault();
-      const goDest = parsed.search ? parsed.pathname + parsed.search : parsed.pathname;
+      const safeHash = parsed.hash && /^#[a-zA-Z0-9_-]+$/.test(parsed.hash) ? parsed.hash : '';
+      const goDest = parsed.pathname + parsed.search + safeHash;
       if (wantsNewTab) {
         const openDest = parsed.pathname + parsed.search + parsed.hash;
         void Promise.resolve(commerce.navigation.open(openDest)).then((res) => {

@@ -32,8 +32,43 @@ it('renders preview routes and joins canonical paths with demo substitutions', (
 
   expect(onNavigate.mock.calls).toEqual([
     ['https://preview.example/collections/devices'],
-    ['https://preview.example/products/device/device'],
+    ['https://preview.example/products/device/variant-1'],
     ['https://preview.example/pages/design'],
     ['https://preview.example/cart'],
+  ]);
+});
+
+it('builds multi-parameter collection and product preview URLs from representative bootstrap catalog products', () => {
+  const onNavigate = vi.fn();
+  const routes: ExperienceFrameLaunch['routes'] = [
+    { path: '/:category', view: 'collection' },
+    { path: '/:category/:productSlug', view: 'product' },
+  ];
+  render(
+    <ExperiencePreviewNavigation
+      canonicalBase="https://preview.example/"
+      routes={routes}
+      products={[
+        {
+          id: 'prod-001',
+          slug: 'iphone-16-pro',
+          name: 'iPhone 16 Pro',
+          price: 1500000,
+          currency: 'NGN',
+          image: null,
+          canonicalPath: '/smartphones/iphone-16-pro',
+          variants: [{ id: 'var-256', label: '256GB', available: true }],
+        },
+      ]}
+      onNavigate={onNavigate}
+    />
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'collection' }));
+  fireEvent.click(screen.getByRole('button', { name: 'product' }));
+
+  expect(onNavigate.mock.calls).toEqual([
+    ['https://preview.example/smartphones'],
+    ['https://preview.example/smartphones/iphone-16-pro'],
   ]);
 });

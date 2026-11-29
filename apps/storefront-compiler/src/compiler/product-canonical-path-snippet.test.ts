@@ -21,7 +21,7 @@ function buildResolver(routes: { path: string; view: string }[]) {
 }
 
 describe('product-canonical-path-snippet', () => {
-  it('builds /:category/:productSlug paths and omits :sku paths when variant SKUs are ambiguous', () => {
+  it('builds /:category/:productSlug paths and selects a deterministic concrete variant for :sku and :variantId routes', () => {
     const resolveCat = buildResolver([
       { path: '/:category/:productSlug', view: 'product' },
     ]);
@@ -40,13 +40,69 @@ describe('product-canonical-path-snippet', () => {
           { id: 'v2', sku: 'SKU-2' },
         ],
       })
-    ).toBeUndefined();
+    ).toBe('/products/SKU-1');
     expect(
       resolveSku({
         slug: 'iphone-16',
-        variants: [{ id: 'v1', sku: 'SKU-ONLY' }],
+        variants: [],
       })
-    ).toBe('/products/SKU-ONLY');
+    ).toBeUndefined();
+
+    const resolveIdSkuVariant = buildResolver([
+      { path: '/products/:productId/:sku/:variantId', view: 'product' },
+    ]);
+    expect(
+      resolveIdSkuVariant({
+        id: 'prod-001',
+        slug: 'iphone-16',
+        variants: [
+          { id: 'bad id', sku: 'SKU-1' },
+          { id: 'v2', sku: 'SKU-2' },
+        ],
+      })
+    ).toBe('/products/prod-001/SKU-2/v2');
+    expect(
+      resolveIdSkuVariant({
+        id: 'prod-001',
+        slug: 'iphone-16',
+        canonicalPath: '/products/prod-001/SKU-1/v2',
+        variants: [
+          { id: 'v1', sku: 'SKU-1' },
+          { id: 'v2', sku: 'SKU-2' },
+        ],
+      })
+    ).toBe('/products/prod-001/SKU-1/v1');
+  });
+
+  it('verifies derived candidates against the ranked route matcher so shadowed routes fall through or omit', () => {
+    const resolveShadowedWithFallback = buildResolver([
+      { path: '/:slug', view: 'product' },
+      { path: '/special', view: 'editorial' },
+      { path: '/products/:slug', view: 'product' },
+    ]);
+    expect(
+      resolveShadowedWithFallback({
+        id: 'p-special',
+        slug: 'special',
+      })
+    ).toBe('/products/special');
+    expect(
+      resolveShadowedWithFallback({
+        id: 'p-normal',
+        slug: 'iphone-16',
+      })
+    ).toBe('/iphone-16');
+
+    const resolveShadowedOnly = buildResolver([
+      { path: '/:slug', view: 'product' },
+      { path: '/special', view: 'editorial' },
+    ]);
+    expect(
+      resolveShadowedOnly({
+        id: 'p-special',
+        slug: 'special',
+      })
+    ).toBeUndefined();
   });
 
   it('rejects stale editorial, undeclared, or mismatched upstream canonicalPath values and derives the declared product route instead', () => {

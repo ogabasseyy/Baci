@@ -162,4 +162,115 @@ describe('route-enrichment-snippet revision tracking', () => {
       })
     ).toBe(false);
   });
+
+  it('schedules bounded retries when the initial enrichment fetch for a newly navigated route fails transiently', async () => {
+    let attempts = 0;
+    const timers: (() => void)[] = [];
+    const ctx: {
+      createEnricher?: (
+        init: unknown,
+        assets: unknown,
+        cache: unknown,
+        getS: () => unknown,
+        apply: (next: Record<string, unknown>) => void
+      ) => RouteEnricherFn;
+      [key: string]: unknown;
+    } = {
+      ASSETS_MAP: {},
+      DECLARED_ROUTES: [{ path: '/collections/:handle', view: 'collection' }],
+      hostEpoch: 2,
+      lastHostBootstrap: null,
+      setTimeout: (cb: () => void) => {
+        timers.push(cb);
+        return timers.length;
+      },
+      clearTimeout: () => {},
+      fetch: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error('network_timeout');
+        return {
+          json: async () => ({
+            status: 'ok',
+            value: {
+              view: 'collection',
+              title: 'Laptops',
+              publicDataRevision: '5:1',
+              products: [
+                {
+                  id: 'p2',
+                  slug: 'macbook-pro',
+                  name: 'MacBook Pro',
+                  brand: 'Apple',
+                  condition: 'New',
+                  shortSpecs: 'M4 Pro',
+                  priceNgn: 2500000,
+                  inStock: true,
+                  variants: [],
+                },
+              ],
+              facets: {
+                brands: [{ value: 'Apple', count: 1 }],
+                conditions: [{ value: 'New', count: 1 }],
+                totalMatches: 1,
+              },
+              productDetail: null,
+            },
+          }),
+        };
+      },
+      URL,
+    };
+    vm.runInNewContext(
+      `${buildDeclaredRouteMatcherSnippet()}\n${buildHostBootstrapStateSnippet()}\n${buildRouteEnrichmentSnippet()}\nglobalThis.createEnricher = createRouteEnricher;`,
+      ctx
+    );
+
+    const flush = () => new Promise<void>((r) => setImmediate(r));
+    let state: { props: Record<string, unknown>; epoch: number } = {
+      props: {
+        pathname: '/collections/laptops',
+        view: 'collection',
+        title: 'Col',
+      },
+      epoch: 2,
+    };
+    const enricher = ctx.createEnricher?.(
+      {
+        workerOrigin: 'https://worker.test',
+        pathname: '/',
+        publicDataRevision: '5:1',
+      },
+      {},
+      new Map(),
+      () => state,
+      (next) => {
+        state = { props: next, epoch: state.epoch };
+      }
+    );
+
+    expect(
+      enricher?.('/collections/laptops', 2, {
+        catalog: {
+          revision: '3'.repeat(64),
+          products: [
+            { id: 'p2', slug: 'macbook-pro', price: 2500000, available: true },
+          ],
+        },
+      })
+    ).toBe(true);
+    await flush();
+    expect(attempts).toBe(1);
+    expect(timers).toHaveLength(1);
+
+    timers.shift()?.();
+    await flush();
+    expect(attempts).toBe(2);
+    const enriched = (state.props.products as Record<string, unknown>[])?.[0];
+    expect(enriched).toMatchObject({
+      slug: 'macbook-pro',
+      brand: 'Apple',
+      condition: 'New',
+      shortSpecs: 'M4 Pro',
+    });
+  });
 });

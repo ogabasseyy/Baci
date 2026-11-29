@@ -16,19 +16,14 @@ function isComparableRevisionNamespace(revA, revB) {
 }
 
 async function fetchWorkerRouteEnrichment(workerOrigin, targetPathname) {
-  if (!workerOrigin || typeof fetch !== 'function' || typeof targetPathname !== 'string' || !targetPathname.startsWith('/')) {
-    return null;
-  }
+  if (!workerOrigin || typeof fetch !== 'function' || typeof targetPathname !== 'string' || !targetPathname.startsWith('/')) return null;
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = ctrl && typeof setTimeout === 'function' ? setTimeout(() => ctrl.abort(), 2500) : null;
   try {
     const ep = \`\${workerOrigin}/_baci/catalog?op=route&path=\${encodeURIComponent(targetPathname)}\`;
     const res = await fetch(ep, ctrl ? { headers: { accept: 'application/json' }, signal: ctrl.signal } : { headers: { accept: 'application/json' } });
     const payload = await res.json();
-    if (payload && payload.status === 'ok' && payload.value && typeof payload.value === 'object') {
-      return payload;
-    }
-    return null;
+    return payload && payload.status === 'ok' && payload.value && typeof payload.value === 'object' ? payload : null;
   } catch {
     return null;
   } finally {
@@ -51,15 +46,15 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
   let workerBehindHost = false;
   let staleRetryCount = 0;
   let staleRetryTimer = null;
+  let activeRetryToken = '';
   let activePendingToken = '';
   let activeEnrichSeq = 0;
   let inFlightNav = null;
   const queriesByEpoch = new Map();
   const clearStaleRetry = () => {
-    if (staleRetryTimer !== null && typeof clearTimeout === 'function') {
-      clearTimeout(staleRetryTimer);
-    }
+    if (staleRetryTimer !== null && typeof clearTimeout === 'function') clearTimeout(staleRetryTimer);
     staleRetryTimer = null;
+    activeRetryToken = '';
   };
   const resolveEpochQuery = (targetPath, targetEpoch) => {
     if (
@@ -78,18 +73,13 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
     return '';
   };
   const resolveLiveHostRevision = (liveBootstrap) => {
-    if (typeof liveBootstrap?.catalog?.revision === 'string' && liveBootstrap.catalog.revision.length > 0) {
-      return liveBootstrap.catalog.revision;
-    }
-    if (typeof liveBootstrap?.route?.publicDataRevision === 'string' && liveBootstrap.route.publicDataRevision.length > 0) {
-      return liveBootstrap.route.publicDataRevision;
-    }
-    const curRouteRev = getState()?.props?.route?.publicDataRevision;
-    if (typeof curRouteRev === 'string' && curRouteRev.length > 0) return curRouteRev;
-    if (typeof lastHostBootstrap?.catalog?.revision === 'string' && lastHostBootstrap.catalog.revision.length > 0) {
-      return lastHostBootstrap.catalog.revision;
-    }
-    return '';
+    const cands = [
+      liveBootstrap?.catalog?.revision,
+      liveBootstrap?.route?.publicDataRevision,
+      getState()?.props?.route?.publicDataRevision,
+      typeof lastHostBootstrap !== 'undefined' ? lastHostBootstrap?.catalog?.revision : '',
+    ];
+    return cands.find((v) => typeof v === 'string' && v.length > 0) || '';
   };
   const enrich = (targetPath, targetEpoch, liveBootstrap, explicitCanonicalPath, isStaleRetry = false) => {
     if (!isStaleRetry) staleRetryCount = 0;
@@ -120,7 +110,10 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
     const revisionChanged = Boolean(liveRev && liveRev !== enrichedHostRevision) || workerBehindHost;
     const fullTarget = targetPath + querySuffix;
     const reqToken = \`\${String(targetEpoch)}:\${liveRev || enrichedWorkerRevision || '0'}:\${fullTarget}\`;
-    if (activePendingToken && activePendingToken !== reqToken) {
+    if (
+      (activePendingToken && activePendingToken !== reqToken) ||
+      (!isStaleRetry && activeRetryToken && activeRetryToken !== reqToken)
+    ) {
       activeEnrichSeq += 1;
       activePendingToken = '';
     }
@@ -130,7 +123,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
     if (
       !workerOrigin ||
       typeof fetch !== 'function' ||
-      (fullTarget === enrichedKey && !hasUncached && !revisionChanged) ||
+      (!isStaleRetry && fullTarget === enrichedKey && !hasUncached && !revisionChanged) ||
       (reqToken === activePendingToken && !hasUncached && !isStaleRetry)
     ) {
       return false;
@@ -146,8 +139,11 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
     const queueNextStaleRetry = () => {
       if (staleRetryCount < STALE_WORKER_RETRY_DELAYS_MS.length && typeof setTimeout === 'function') {
         const delayMs = STALE_WORKER_RETRY_DELAYS_MS[staleRetryCount++];
+        activeRetryToken = reqToken;
         staleRetryTimer = setTimeout(() => {
           staleRetryTimer = null;
+          activeRetryToken = '';
+          if (reqSeq !== activeEnrichSeq) return;
           const latest = getState();
           if (latest && latest.epoch === targetEpoch && latest.props?.pathname === targetPath) {
             enrich(targetPath, targetEpoch, liveBootstrap, fullTarget, true);
@@ -161,7 +157,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
         const curBefore = getState();
         if (!curBefore || targetEpoch < curBefore.epoch || curBefore.props?.pathname !== targetPath) return;
         if (!payload) {
-          if (isStaleRetry && workerBehindHost) queueNextStaleRetry();
+          queueNextStaleRetry();
           return;
         }
         const payloadWorkerRev =
@@ -259,9 +255,13 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
         const desiredKey = slot.pathname + slot.search;
         const desiredToken = \`\${String(ep)}:\${curRev}:\${desiredKey}\`;
         if (cur && cur.epoch === ep && cur.props?.pathname === slot.pathname) {
-          if (activePendingToken && activePendingToken !== desiredToken) {
+          if (
+            (activePendingToken && activePendingToken !== desiredToken) ||
+            (activeRetryToken && activeRetryToken !== desiredToken)
+          ) {
             activeEnrichSeq += 1;
             activePendingToken = '';
+            clearStaleRetry();
           }
           if (activePendingToken !== desiredToken && (enrichedKey !== desiredKey || workerBehindHost)) {
             enrich(slot.pathname, ep, null);

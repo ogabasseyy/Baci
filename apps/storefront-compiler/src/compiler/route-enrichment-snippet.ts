@@ -1,108 +1,18 @@
+import { buildRouteEnrichmentMergeSnippet } from './route-enrichment-merge-snippet';
+
 export function buildRouteEnrichmentSnippet(): string {
   return `
-function isDeclaredManifestAsset(id) {
-  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(ASSETS_MAP, id);
-}
+${buildRouteEnrichmentMergeSnippet()}
 
-function seedInitialCatalogAssets(target, state) {
-  const rows = Array.isArray(state?.products)
-    ? state.productDetail
-      ? [...state.products, state.productDetail]
-      : state.products
-    : state?.productDetail
-      ? [state.productDetail]
-      : [];
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    if (r && typeof r === 'object' && typeof r.imageUrl === 'string' && r.imageUrl.length > 0) {
-      const rawAid =
-        r.image && typeof r.image === 'object' && typeof r.image.assetId === 'string' && r.image.assetId.length > 0
-          ? r.image.assetId
-          : '';
-      const aid = rawAid && !isDeclaredManifestAsset(rawAid) ? rawAid : \`catalog-product-\${String(r.id || r.slug || i)}\`;
-      if (!isDeclaredManifestAsset(aid)) target[aid] = r.imageUrl;
-    }
-  }
-}
-
-function resolveWorkerCatalogOrigin(initialProps) {
-  if (typeof initialProps?.workerOrigin === 'string' && /^https?:\\/\\//i.test(initialProps.workerOrigin)) {
-    return initialProps.workerOrigin;
-  }
-  if (typeof document !== 'undefined' && typeof document.baseURI === 'string' && /^https?:\\/\\//i.test(document.baseURI)) {
-    try { return new URL(document.baseURI).origin; } catch {}
-  }
-  if (typeof window !== 'undefined' && typeof window.location?.origin === 'string' && /^https?:\\/\\//i.test(window.location.origin)) {
-    return window.location.origin;
-  }
-  return '';
-}
-
-function mergeEnrichedRouteWithLiveBootstrap(enrichedValue, liveBootstrap, assetsTarget, enrichedCache) {
-  const baseRows = Array.isArray(enrichedValue.products) ? enrichedValue.products : [];
-  const hostRows = Array.isArray(liveBootstrap?.catalog?.products) ? liveBootstrap.catalog.products : null;
-  if (!hostRows) {
-    if (enrichedCache) {
-      rememberEnrichedProducts(enrichedCache, {
-        products: baseRows,
-        productDetail: enrichedValue.productDetail ?? null,
-      });
-    }
-    return {
-      products: baseRows,
-      facets: enrichedValue.facets || buildFacetsFromProducts(baseRows),
-      productDetail: enrichedValue.productDetail ?? null,
-      title: enrichedValue.title,
-      view: enrichedValue.view,
-    };
-  }
-  if (hostRows.length === 0) {
-    const isProd = enrichedValue.view === 'product';
-    return {
-      products: [],
-      facets: { brands: [], conditions: [], totalMatches: 0 },
-      productDetail: null,
-      title: isProd ? 'Product Not Found' : enrichedValue.title,
-      view: isProd ? 'not_found' : enrichedValue.view,
-    };
-  }
-  const hostById = new Map();
-  const hostBySlug = new Map();
-  for (let i = 0; i < hostRows.length; i++) {
-    const h = hostRows[i];
-    if (h && typeof h === 'object') {
-      if (typeof h.id === 'string' && h.id) hostById.set(h.id, h);
-      if (typeof h.slug === 'string' && h.slug) hostBySlug.set(h.slug, h);
-    }
-  }
-  const overlayRow = (row) => {
-    if (!row || typeof row !== 'object') return null;
-    const live = (row.id && hostById.get(row.id)) || (row.slug && hostBySlug.get(row.slug)) || null;
-    if (!live) return null;
-    return normalizeHostBootstrapProduct(
-      { ...row, ...live, _enrichedVariants: row.variants, priceNgn: typeof live.price === 'number' ? live.price : row.priceNgn, inStock: typeof live.available === 'boolean' ? live.available : row.inStock, brand: row.brand, condition: row.condition, shortSpecs: row.shortSpecs, sku: row.sku, categoryId: row.categoryId, imageUrl: row.imageUrl, imageAlt: row.imageAlt },
-      assetsTarget,
-      row.categorySlug || '',
-      enrichedCache
-    );
-  };
-  const products = baseRows.map(overlayRow).filter(Boolean);
-  const productDetail = enrichedValue.productDetail ? overlayRow(enrichedValue.productDetail) : null;
-  if (enrichedCache) {
-    rememberEnrichedProducts(enrichedCache, { products, productDetail });
-  }
-  const isMissingProd = enrichedValue.view === 'product' && !productDetail;
-  const facets =
-    products.length === baseRows.length && enrichedValue.facets
-      ? enrichedValue.facets
-      : buildFacetsFromProducts(products);
-  return {
-    products,
-    facets,
-    productDetail,
-    title: isMissingProd ? 'Product Not Found' : enrichedValue.title,
-    view: isMissingProd ? 'not_found' : enrichedValue.view,
-  };
+function isComparableRevisionNamespace(revA, revB) {
+  if (typeof revA !== 'string' || typeof revB !== 'string' || !revA || !revB) return false;
+  const hex64A = /^[0-9a-f]{64}$/i.test(revA);
+  const hex64B = /^[0-9a-f]{64}$/i.test(revB);
+  if (hex64A || hex64B) return hex64A && hex64B;
+  if (/^\\d+(?::\\d+)?$/.test(revA) && /^\\d+(?::\\d+)?$/.test(revB)) return true;
+  const prefA = revA.match(/^([a-z]+[-_:])/i)?.[1]?.toLowerCase() || '';
+  const prefB = revB.match(/^([a-z]+[-_:])/i)?.[1]?.toLowerCase() || '';
+  return Boolean(prefA && prefA === prefB);
 }
 
 async function fetchWorkerRouteEnrichment(workerOrigin, targetPathname) {
@@ -126,17 +36,31 @@ async function fetchWorkerRouteEnrichment(workerOrigin, targetPathname) {
   }
 }
 
+const STALE_WORKER_RETRY_DELAYS_MS = [300, 900, 2000];
+
 function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getState, applyEnriched) {
   const workerOrigin = resolveWorkerCatalogOrigin(initialProps);
   let enrichedKey = typeof initialProps?.pathname === 'string' && initialProps.pathname.startsWith('/') ? initialProps.pathname : '/';
-  let enrichedRevision =
-    typeof initialProps?.publicDataRevision === 'string' && initialProps.publicDataRevision.length > 0
+  let enrichedWorkerRevision =
+    typeof initialProps?.publicDataRevision === 'string' &&
+    initialProps.publicDataRevision.length > 0 &&
+    initialProps.publicDataRevision !== '0'
       ? initialProps.publicDataRevision
-      : '0';
+      : '';
+  let enrichedHostRevision = '';
+  let workerBehindHost = false;
+  let staleRetryCount = 0;
+  let staleRetryTimer = null;
   let activePendingToken = '';
   let activeEnrichSeq = 0;
   let inFlightNav = null;
   const queriesByEpoch = new Map();
+  const clearStaleRetry = () => {
+    if (staleRetryTimer !== null && typeof clearTimeout === 'function') {
+      clearTimeout(staleRetryTimer);
+    }
+    staleRetryTimer = null;
+  };
   const resolveEpochQuery = (targetPath, targetEpoch) => {
     if (
       inFlightNav &&
@@ -153,7 +77,23 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
     }
     return '';
   };
-  const enrich = (targetPath, targetEpoch, liveBootstrap, explicitCanonicalPath) => {
+  const resolveLiveHostRevision = (liveBootstrap) => {
+    if (typeof liveBootstrap?.catalog?.revision === 'string' && liveBootstrap.catalog.revision.length > 0) {
+      return liveBootstrap.catalog.revision;
+    }
+    if (typeof liveBootstrap?.route?.publicDataRevision === 'string' && liveBootstrap.route.publicDataRevision.length > 0) {
+      return liveBootstrap.route.publicDataRevision;
+    }
+    const curRouteRev = getState()?.props?.route?.publicDataRevision;
+    if (typeof curRouteRev === 'string' && curRouteRev.length > 0) return curRouteRev;
+    if (typeof lastHostBootstrap?.catalog?.revision === 'string' && lastHostBootstrap.catalog.revision.length > 0) {
+      return lastHostBootstrap.catalog.revision;
+    }
+    return '';
+  };
+  const enrich = (targetPath, targetEpoch, liveBootstrap, explicitCanonicalPath, isStaleRetry = false) => {
+    if (!isStaleRetry) staleRetryCount = 0;
+    clearStaleRetry();
     let querySuffix = '';
     if (
       inFlightNav &&
@@ -176,15 +116,10 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
     } else {
       querySuffix = resolveEpochQuery(targetPath, targetEpoch);
     }
-    const liveRev =
-      typeof liveBootstrap?.catalog?.revision === 'string' && liveBootstrap.catalog.revision.length > 0
-        ? liveBootstrap.catalog.revision
-        : typeof liveBootstrap?.route?.publicDataRevision === 'string' && liveBootstrap.route.publicDataRevision.length > 0
-          ? liveBootstrap.route.publicDataRevision
-          : '';
-    const revisionChanged = Boolean(liveRev && liveRev !== enrichedRevision);
+    const liveRev = resolveLiveHostRevision(liveBootstrap);
+    const revisionChanged = Boolean(liveRev && liveRev !== enrichedHostRevision) || workerBehindHost;
     const fullTarget = targetPath + querySuffix;
-    const reqToken = \`\${String(targetEpoch)}:\${liveRev || enrichedRevision}:\${fullTarget}\`;
+    const reqToken = \`\${String(targetEpoch)}:\${liveRev || enrichedWorkerRevision || '0'}:\${fullTarget}\`;
     if (activePendingToken && activePendingToken !== reqToken) {
       activeEnrichSeq += 1;
       activePendingToken = '';
@@ -196,15 +131,70 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
       !workerOrigin ||
       typeof fetch !== 'function' ||
       (fullTarget === enrichedKey && !hasUncached && !revisionChanged) ||
-      (reqToken === activePendingToken && !hasUncached)
+      (reqToken === activePendingToken && !hasUncached && !isStaleRetry)
     ) {
       return false;
     }
     const reqSeq = ++activeEnrichSeq;
     activePendingToken = reqToken;
+    const canVerifyFramed =
+      typeof window !== 'undefined' &&
+      Boolean(window.parent && window.parent !== window) &&
+      typeof hostPort !== 'undefined' &&
+      Boolean(hostPort) &&
+      typeof dispatchFramedCatalog === 'function';
+    const queueNextStaleRetry = () => {
+      if (staleRetryCount < STALE_WORKER_RETRY_DELAYS_MS.length && typeof setTimeout === 'function') {
+        const delayMs = STALE_WORKER_RETRY_DELAYS_MS[staleRetryCount++];
+        staleRetryTimer = setTimeout(() => {
+          staleRetryTimer = null;
+          const latest = getState();
+          if (latest && latest.epoch === targetEpoch && latest.props?.pathname === targetPath) {
+            enrich(targetPath, targetEpoch, liveBootstrap, fullTarget, true);
+          }
+        }, delayMs);
+      }
+    };
     void fetchWorkerRouteEnrichment(workerOrigin, fullTarget)
-      .then((payload) => {
-        if (!payload || reqSeq !== activeEnrichSeq) return;
+      .then(async (payload) => {
+        if (reqSeq !== activeEnrichSeq) return;
+        const curBefore = getState();
+        if (!curBefore || targetEpoch < curBefore.epoch || curBefore.props?.pathname !== targetPath) return;
+        if (!payload) {
+          if (isStaleRetry && workerBehindHost) queueNextStaleRetry();
+          return;
+        }
+        const payloadWorkerRev =
+          typeof payload.value.publicDataRevision === 'string' &&
+          payload.value.publicDataRevision.length > 0 &&
+          payload.value.publicDataRevision !== '0'
+            ? payload.value.publicDataRevision
+            : '';
+        const isStaleWorker =
+          Boolean(liveRev && payloadWorkerRev) &&
+          ((enrichedHostRevision !== '' &&
+            liveRev !== enrichedHostRevision &&
+            enrichedWorkerRevision !== '' &&
+            payloadWorkerRev === enrichedWorkerRevision &&
+            payloadWorkerRev !== liveRev) ||
+            (enrichedHostRevision === '' &&
+              isComparableRevisionNamespace(liveRev, payloadWorkerRev) &&
+              payloadWorkerRev !== liveRev));
+        const bootForMerge = liveBootstrap || (typeof lastHostBootstrap !== 'undefined' ? lastHostBootstrap : null);
+        const merged = await mergeEnrichedRouteWithLiveBootstrap(
+          payload.value,
+          bootForMerge,
+          runtimeAssets,
+          enrichedCache,
+          {
+            targetPathname: targetPath,
+            allowCacheWrite: !isStaleWorker,
+            verifyHostProduct: canVerifyFramed
+              ? (slug) => dispatchFramedCatalog('catalog.product', 'handle', slug, targetEpoch)
+              : null,
+          }
+        );
+        if (reqSeq !== activeEnrichSeq) return;
         const cur = getState();
         if (!cur || targetEpoch < cur.epoch || cur.props?.pathname !== targetPath) return;
         if (payload.assets && typeof payload.assets === 'object' && !Array.isArray(payload.assets)) {
@@ -212,13 +202,28 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
             if (typeof aurl === 'string' && !isDeclaredManifestAsset(aid)) runtimeAssets[aid] = aurl;
           }
         }
-        const merged = mergeEnrichedRouteWithLiveBootstrap(payload.value, liveBootstrap || lastHostBootstrap, runtimeAssets, enrichedCache);
+        if (isStaleWorker) {
+          workerBehindHost = true;
+          const wasSameSettledTarget = fullTarget === enrichedKey;
+          if (!wasSameSettledTarget) {
+            applyEnriched({
+              ...cur.props,
+              _productsPathname: targetPath,
+              view: merged.view || cur.props.view,
+              title: merged.title || cur.props.title,
+              products: merged.products,
+              facets: merged.facets,
+              productDetail: merged.productDetail,
+            });
+          }
+          queueNextStaleRetry();
+          return;
+        }
+        workerBehindHost = false;
+        staleRetryCount = 0;
         enrichedKey = fullTarget;
-        enrichedRevision =
-          liveRev ||
-          (typeof payload.value.publicDataRevision === 'string' && payload.value.publicDataRevision.length > 0
-            ? payload.value.publicDataRevision
-            : enrichedRevision);
+        if (payloadWorkerRev) enrichedWorkerRevision = payloadWorkerRev;
+        if (liveRev) enrichedHostRevision = liveRev;
         applyEnriched({
           ...cur.props,
           _productsPathname: targetPath,
@@ -250,7 +255,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
           if (k < ep - 16) queriesByEpoch.delete(k);
         }
         const cur = getState();
-        const curRev = typeof cur?.props?.publicDataRevision === 'string' && cur.props.publicDataRevision.length > 0 ? cur.props.publicDataRevision : enrichedRevision;
+        const curRev = resolveLiveHostRevision(null) || enrichedWorkerRevision || '0';
         const desiredKey = slot.pathname + slot.search;
         const desiredToken = \`\${String(ep)}:\${curRev}:\${desiredKey}\`;
         if (cur && cur.epoch === ep && cur.props?.pathname === slot.pathname) {
@@ -258,7 +263,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
             activeEnrichSeq += 1;
             activePendingToken = '';
           }
-          if (activePendingToken !== desiredToken && enrichedKey !== desiredKey) {
+          if (activePendingToken !== desiredToken && (enrichedKey !== desiredKey || workerBehindHost)) {
             enrich(slot.pathname, ep, null);
           }
         }

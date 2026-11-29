@@ -90,6 +90,29 @@ function serializeFramedGetFormParams(form, submitter) {
   return params;
 }
 
+const wrappedOwnSubmitFns = typeof WeakSet === 'function' ? new WeakSet() : null;
+function wrapOwnOnSubmitIfPresent(targetObj, onReturnFalse) {
+  if (!targetObj || (typeof targetObj !== 'object' && typeof targetObj !== 'function')) return;
+  const desc = Object.getOwnPropertyDescriptor(targetObj, 'onsubmit');
+  if (!desc || !desc.configurable || typeof desc.value !== 'function') return;
+  const origFn = desc.value;
+  if (wrappedOwnSubmitFns && wrappedOwnSubmitFns.has(origFn)) return;
+  const wrappedFn = function wrappedOwnOnSubmit(ev) {
+    const ret = origFn.call(this, ev);
+    if (ret === false && ev) onReturnFalse(ev);
+    return ret;
+  };
+  if (wrappedOwnSubmitFns) wrappedOwnSubmitFns.add(wrappedFn);
+  try {
+    Object.defineProperty(targetObj, 'onsubmit', {
+      configurable: true,
+      writable: Boolean(desc.writable),
+      enumerable: Boolean(desc.enumerable),
+      value: wrappedFn,
+    });
+  } catch {}
+}
+
 function createFramedFormSubmitHandler(deps) {
   const {
     seenSubmits,
@@ -108,18 +131,27 @@ function createFramedFormSubmitHandler(deps) {
     if (resolveEffectiveFormMethod(form, initialSubmitter) === 'dialog') {
       return null;
     }
+    let inlineReturnedFalse = false;
+    const markInlineCanceled = (ev) => {
+      if (ev === event) inlineReturnedFalse = true;
+      if (typeof recordEffectiveMerchantCancel === 'function') recordEffectiveMerchantCancel(ev);
+    };
+    wrapOwnOnSubmitIfPresent(form, markInlineCanceled);
+    if (typeof document !== 'undefined') wrapOwnOnSubmitIfPresent(document, markInlineCanceled);
+    if (typeof window !== 'undefined') wrapOwnOnSubmitIfPresent(window, markInlineCanceled);
     if (typeof cancelNavigationEvent === 'function') cancelNavigationEvent(event);
     else if (typeof event.preventDefault === 'function') event.preventDefault();
     if (!EVENT_PROTO && typeof event.preventDefault === 'function' && typeof recordEffectiveMerchantCancel === 'function') {
       const origPrevent = event.preventDefault.bind(event);
       event.preventDefault = () => {
+        inlineReturnedFalse = true;
         recordEffectiveMerchantCancel(event);
         return origPrevent();
       };
     }
 
     return () => {
-      if (isEventCanceledByMerchant(event)) return;
+      if (inlineReturnedFalse || isEventCanceledByMerchant(event)) return;
       const submitter = event.submitter || initialSubmitter;
       if (resolveEffectiveFormMethod(form, submitter) !== 'get') return;
       const subTarget = submitter ? readTrustedElemAttr(submitter, 'formtarget', 'formTarget') : null;

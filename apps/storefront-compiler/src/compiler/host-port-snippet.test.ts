@@ -119,23 +119,34 @@ describe('host-port-snippet', () => {
       epoch: 2,
     });
 
-    // Route update + SDK sendFramedBridgeRequest must also bypass poisoned MessagePort.prototype!
+    // Newer bootstrap epoch re-arms render-committed so admission does not time out when expectedEpoch advances!
     fakePort.deliver({
-      type: 'route',
-      route: { epoch: 3 },
+      type: 'bootstrap',
+      bootstrap: { route: { epoch: 3 } },
     });
     expect(posted[2]).toEqual({
-      type: 'route-ack',
+      type: 'render-committed',
+      nonce: 'n1',
       epoch: 3,
     });
 
-    const reqPromise = ctx.sendReq('cart.readPublic', {}, 3);
-    const bridgeEnvelope = posted[3];
+    // Route update + SDK sendFramedBridgeRequest must also bypass poisoned MessagePort.prototype!
+    fakePort.deliver({
+      type: 'route',
+      route: { epoch: 4 },
+    });
+    expect(posted[3]).toEqual({
+      type: 'route-ack',
+      epoch: 4,
+    });
+
+    const reqPromise = ctx.sendReq('cart.readPublic', {}, 4);
+    const bridgeEnvelope = posted[4];
     expect(bridgeEnvelope).toMatchObject({
       protocol: 'baci-commerce/1',
       instanceId: 'i1',
       buildDigest: 'd1',
-      routeEpoch: 3,
+      routeEpoch: 4,
       capability: 'cart.read-public',
       method: 'cart.readPublic',
     });
@@ -153,7 +164,7 @@ describe('host-port-snippet', () => {
     // Unpersisted pagehide before commit emits render-failed teardown over pre-captured MessagePort.prototype.postMessage;
     // bfcache persisted pagehide and post-commit pagehide do not emit false HYDRATION_FAILED reports.
     winListeners.get('pagehide')?.({ persisted: false });
-    expect(posted).toHaveLength(4);
+    expect(posted).toHaveLength(5);
     FakeMessagePort.prototype.postMessage = origPost;
     FakeMessagePort.prototype.start = origStart;
     if (origOnMessageDesc) {

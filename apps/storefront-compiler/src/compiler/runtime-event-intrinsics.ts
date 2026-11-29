@@ -225,16 +225,22 @@ function lockDomBoundaryIntrinsics() {
   }
   wrapInlineClickProp(ELEM_PROTO, 'onclick');
   wrapInlineClickProp(ELEM_PROTO, 'onauxclick');
+  wrapInlineClickProp(ELEM_PROTO, 'onsubmit');
   wrapInlineClickProp(HTMLELEM_PROTO, 'onclick');
   wrapInlineClickProp(HTMLELEM_PROTO, 'onauxclick');
+  wrapInlineClickProp(HTMLELEM_PROTO, 'onsubmit');
+  wrapInlineClickProp(HTMLFORM_PROTO, 'onsubmit');
   wrapInlineClickProp(SVGELEM_PROTO, 'onclick');
   wrapInlineClickProp(SVGELEM_PROTO, 'onauxclick');
   wrapInlineClickProp(DOC_PROTO, 'onclick');
   wrapInlineClickProp(DOC_PROTO, 'onauxclick');
+  wrapInlineClickProp(DOC_PROTO, 'onsubmit');
   wrapInlineClickProp(WIN_PROTO, 'onclick');
   wrapInlineClickProp(WIN_PROTO, 'onauxclick');
+  wrapInlineClickProp(WIN_PROTO, 'onsubmit');
   wrapInlineClickProp(window, 'onclick');
   wrapInlineClickProp(window, 'onauxclick');
+  wrapInlineClickProp(window, 'onsubmit');
 }
 `;
 }

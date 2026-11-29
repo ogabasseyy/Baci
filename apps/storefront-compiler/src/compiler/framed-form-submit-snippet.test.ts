@@ -26,6 +26,7 @@ describe('framed-form-submit-snippet', () => {
 
     class FakeElement {
       #tag: string;
+      #onsubmit: ((ev: unknown) => unknown) | null = null;
       attrs: Record<string, string>;
       value?: string;
       disabled?: boolean;
@@ -42,6 +43,15 @@ describe('framed-form-submit-snippet', () => {
       }
       get tagName() {
         return this.#tag;
+      }
+      get onsubmit() {
+        return this.#onsubmit;
+      }
+      set onsubmit(fn: ((ev: unknown) => unknown) | null) {
+        this.#onsubmit = typeof fn === 'function' ? fn : null;
+      }
+      invokeNativeOnSubmit(ev: unknown) {
+        return this.#onsubmit ? this.#onsubmit.call(this, ev) : undefined;
       }
       hasAttribute(k: string) {
         return Object.hasOwn(this.attrs, k);
@@ -73,7 +83,11 @@ describe('framed-form-submit-snippet', () => {
       ],
       TRUSTED_HOST_ORIGIN: 'https://shop.ogabassey.com',
       Element: FakeElement,
+      HTMLElement: FakeElement,
       MessageChannel: FakeMsgChannel,
+      WeakMap,
+      Function,
+      String,
       window: {
         parent: {},
         open: () => ({}),
@@ -98,7 +112,7 @@ describe('framed-form-submit-snippet', () => {
       Promise,
     };
     vm.runInNewContext(
-      `${buildDeclaredRouteMatcherSnippet()}\n${buildFramedAnchorInterceptorSnippet('ogabassey')}\nglobalThis.attach = attachFramedNavigationInterceptors;`,
+      `${buildDeclaredRouteMatcherSnippet()}\n${buildFramedAnchorInterceptorSnippet('ogabassey')}\ninstallRuntimeNavigationBoundary();\nglobalThis.attach = attachFramedNavigationInterceptors;`,
       ctx
     );
 
@@ -139,6 +153,10 @@ describe('framed-form-submit-snippet', () => {
         },
       };
       for (const fn of winCapture.get('submit') ?? []) fn(ev);
+      if (form.invokeNativeOnSubmit(ev) === false) {
+        nativeCanceled = true;
+        ev.defaultPrevented = true;
+      }
       onMerchantSubmit?.(ev);
       rootHandlers.get('submit')?.(ev);
       for (const fn of winBubble.get('submit') ?? []) fn(ev);
@@ -213,5 +231,19 @@ describe('framed-form-submit-snippet', () => {
       { elements: [] }
     );
     expect(dispatchSubmit(dialogForm)).toBe(false);
+
+    // 5. Native form.onsubmit = () => false suppresses host navigation even without calling preventDefault()
+    const onsubmitCancelForm = new FakeElement(
+      'FORM',
+      { action: '/search', method: 'get' },
+      {
+        elements: [
+          new FakeElement('INPUT', { name: 'q' }, { value: 'blocked' }),
+        ],
+      }
+    );
+    onsubmitCancelForm.onsubmit = () => false;
+    expect(dispatchSubmit(onsubmitCancelForm)).toBe(true);
+    expect(goCalls).toHaveLength(1);
   });
 });

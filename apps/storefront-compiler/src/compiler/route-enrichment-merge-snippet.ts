@@ -1,0 +1,168 @@
+export function buildRouteEnrichmentMergeSnippet(): string {
+  return `
+const HOST_BOOTSTRAP_CATALOG_CAP = 100;
+
+function isDeclaredManifestAsset(id) {
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(ASSETS_MAP, id);
+}
+
+function seedInitialCatalogAssets(target, state) {
+  const rows = Array.isArray(state?.products)
+    ? state.productDetail
+      ? [...state.products, state.productDetail]
+      : state.products
+    : state?.productDetail
+      ? [state.productDetail]
+      : [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (r && typeof r === 'object' && typeof r.imageUrl === 'string' && r.imageUrl.length > 0) {
+      const rawAid =
+        r.image && typeof r.image === 'object' && typeof r.image.assetId === 'string' && r.image.assetId.length > 0
+          ? r.image.assetId
+          : '';
+      const aid = rawAid && !isDeclaredManifestAsset(rawAid) ? rawAid : \`catalog-product-\${String(r.id || r.slug || i)}\`;
+      if (!isDeclaredManifestAsset(aid)) target[aid] = r.imageUrl;
+    }
+  }
+}
+
+function resolveWorkerCatalogOrigin(initialProps) {
+  if (typeof initialProps?.workerOrigin === 'string' && /^https?:\\/\\//i.test(initialProps.workerOrigin)) {
+    return initialProps.workerOrigin;
+  }
+  if (typeof document !== 'undefined' && typeof document.baseURI === 'string' && /^https?:\\/\\//i.test(document.baseURI)) {
+    try { return new URL(document.baseURI).origin; } catch {}
+  }
+  if (typeof window !== 'undefined' && typeof window.location?.origin === 'string' && /^https?:\\/\\//i.test(window.location.origin)) {
+    return window.location.origin;
+  }
+  return '';
+}
+
+function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead) {
+  return normalizeHostBootstrapProduct(
+    {
+      ...row,
+      ...live,
+      _enrichedVariants: row.variants,
+      priceNgn: typeof live.price === 'number' ? live.price : row.priceNgn,
+      inStock: typeof live.available === 'boolean' ? live.available : row.inStock,
+      brand: row.brand,
+      condition: row.condition,
+      shortSpecs: row.shortSpecs,
+      sku: row.sku,
+      categoryId: row.categoryId,
+      imageUrl: row.imageUrl,
+      imageAlt: row.imageAlt,
+    },
+    assetsTarget,
+    row.categorySlug || '',
+    cacheToRead
+  );
+}
+
+async function mergeEnrichedRouteWithLiveBootstrap(
+  enrichedValue,
+  liveBootstrap,
+  assetsTarget,
+  enrichedCache,
+  options
+) {
+  const targetPathname = typeof options?.targetPathname === 'string' ? options.targetPathname : '';
+  const allowCacheWrite = options?.allowCacheWrite !== false;
+  const verifyHostProduct = typeof options?.verifyHostProduct === 'function' ? options.verifyHostProduct : null;
+  const baseRows = Array.isArray(enrichedValue.products) ? enrichedValue.products : [];
+  const hostRows = Array.isArray(liveBootstrap?.catalog?.products) ? liveBootstrap.catalog.products : null;
+  if (!hostRows) {
+    if (enrichedCache && allowCacheWrite) {
+      rememberEnrichedProducts(enrichedCache, {
+        products: baseRows,
+        productDetail: enrichedValue.productDetail ?? null,
+      });
+    }
+    return {
+      products: baseRows,
+      facets: enrichedValue.facets || buildFacetsFromProducts(baseRows),
+      productDetail: enrichedValue.productDetail ?? null,
+      title: enrichedValue.title,
+      view: enrichedValue.view,
+    };
+  }
+  const hasBootRoutePath =
+    typeof liveBootstrap?.route?.canonicalPath === 'string' && liveBootstrap.route.canonicalPath.length > 0;
+  const bootPathname = hasBootRoutePath
+    ? extractRoutePathname(liveBootstrap.route.canonicalPath, targetPathname)
+    : targetPathname;
+  const bootRouteId = typeof liveBootstrap?.route?.routeId === 'string' ? liveBootstrap.route.routeId : '';
+  const sameScope = !targetPathname || bootPathname === targetPathname;
+  if (sameScope && hostRows.length === 0) {
+    const isProd = enrichedValue.view === 'product';
+    return {
+      products: [],
+      facets: { brands: [], conditions: [], totalMatches: 0 },
+      productDetail: null,
+      title: isProd ? 'Product Not Found' : enrichedValue.title,
+      view: isProd ? 'not_found' : enrichedValue.view,
+    };
+  }
+  const isExhaustiveList = sameScope && bootRouteId !== 'product' && hostRows.length < HOST_BOOTSTRAP_CATALOG_CAP;
+  const isExhaustiveDetail = sameScope && (bootRouteId === 'product' || hostRows.length < HOST_BOOTSTRAP_CATALOG_CAP);
+  const hostById = new Map();
+  const hostBySlug = new Map();
+  for (let i = 0; i < hostRows.length; i++) {
+    const h = hostRows[i];
+    if (h && typeof h === 'object') {
+      if (typeof h.id === 'string' && h.id) hostById.set(h.id, h);
+      if (typeof h.slug === 'string' && h.slug) hostBySlug.set(h.slug, h);
+    }
+  }
+  const verifiedBySlug = new Map();
+  const resolveUncappedRow = async (row, isExhaustive) => {
+    if (!row || typeof row !== 'object') return null;
+    const live = (row.id && hostById.get(row.id)) || (row.slug && hostBySlug.get(row.slug)) || null;
+    if (live) return applyLiveRowOverlay(row, live, assetsTarget, enrichedCache);
+    if (isExhaustive) return null;
+    const slug = typeof row.slug === 'string' ? row.slug.trim() : '';
+    if (verifyHostProduct && slug.length > 0) {
+      let checkPromise = verifiedBySlug.get(slug);
+      if (!checkPromise) {
+        checkPromise = Promise.resolve(verifyHostProduct(slug)).catch(() => null);
+        verifiedBySlug.set(slug, checkPromise);
+      }
+      const res = await checkPromise;
+      if (res && res.status === 'error' && res.code === 'NOT_FOUND') return null;
+      if (res && res.status === 'ok' && res.value && typeof res.value === 'object') {
+        return applyLiveRowOverlay(row, res.value, assetsTarget, enrichedCache);
+      }
+    }
+    return normalizeHostBootstrapProduct(row, assetsTarget, row.categorySlug || '', enrichedCache);
+  };
+  const products = [];
+  for (let i = 0; i < baseRows.length; i += 8) {
+    const chunk = await Promise.all(baseRows.slice(i, i + 8).map((r) => resolveUncappedRow(r, isExhaustiveList)));
+    for (let j = 0; j < chunk.length; j++) {
+      if (chunk[j]) products.push(chunk[j]);
+    }
+  }
+  const productDetail = enrichedValue.productDetail
+    ? await resolveUncappedRow(enrichedValue.productDetail, isExhaustiveDetail)
+    : null;
+  if (enrichedCache && allowCacheWrite) {
+    rememberEnrichedProducts(enrichedCache, { products, productDetail });
+  }
+  const isMissingProd = enrichedValue.view === 'product' && !productDetail;
+  const facets =
+    products.length === baseRows.length && enrichedValue.facets
+      ? enrichedValue.facets
+      : buildFacetsFromProducts(products);
+  return {
+    products,
+    facets,
+    productDetail,
+    title: isMissingProd ? 'Product Not Found' : enrichedValue.title,
+    view: isMissingProd ? 'not_found' : enrichedValue.view,
+  };
+}
+`;
+}

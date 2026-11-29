@@ -84,6 +84,7 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
           ? initialProps.publicDataRevision
           : '0';
       let reactRoot = null;
+      let scheduleHydratedRender = () => false;
       let refreshRouteEnrichment = null;
       let StorefrontApp = null;
       let hydrationCommitted = false;
@@ -122,9 +123,14 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
             const payload = await res.json();
             if (payload && typeof payload === 'object' && (payload.status === 'ok' || payload.status === 'error')) {
               if (payload.assets && typeof payload.assets === 'object' && !Array.isArray(payload.assets)) {
+                let assetsChanged = false;
                 for (const [aid, aurl] of Object.entries(payload.assets)) {
-                  if (typeof aurl === 'string' && !isDeclaredManifestAsset(aid)) runtimeAssets[aid] = aurl;
+                  if (typeof aurl === 'string' && !isDeclaredManifestAsset(aid) && runtimeAssets[aid] !== aurl) {
+                    runtimeAssets[aid] = aurl;
+                    assetsChanged = true;
+                  }
                 }
+                if (assetsChanged) scheduleHydratedRender();
               }
               if (payload.status === 'ok' && payload.value && typeof payload.value.revision === 'string') {
                 currentRevision = payload.value.revision;
@@ -222,10 +228,10 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
       const buildAppTree = (propsToRender, seq = renderSeq, epochVal = routeEpoch) =>
         createElement(
           CommerceProvider,
-          { commerce, assets: runtimeAssets },
+          { commerce, assets: { ...runtimeAssets } },
           createElement(HydrationCommitGate, { renderSeq: seq, renderEpoch: epochVal }, createElement(StorefrontApp, propsToRender))
         );
-      const scheduleHydratedRender = () => {
+      scheduleHydratedRender = () => {
         if (!hydrationCommitted) {
           pendingPostCommitRender = true;
           return true;
@@ -254,7 +260,7 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
           if (!bootstrap || typeof bootstrap !== 'object') return false;
           if (bootstrap.assets && typeof bootstrap.assets === 'object' && !Array.isArray(bootstrap.assets)) {
             for (const [aid, aurl] of Object.entries(bootstrap.assets)) {
-              if (typeof aurl === 'string' && !isDeclaredManifestAsset(aid)) runtimeAssets[aid] = aurl;
+              if (typeof aurl === 'string' && /^(?:https?:\\/\\/|\\/(?!\\/))/i.test(aurl)) runtimeAssets[aid] = aurl;
             }
           }
           const bootEpoch = Number.isSafeInteger(bootstrap.route?.epoch) ? bootstrap.route.epoch : routeEpoch;
@@ -269,14 +275,14 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
           return scheduleHydratedRender();
         },
         (route) => {
-          if (!route || typeof route !== 'object') return;
+          if (!route || typeof route !== 'object') return false;
           const evtEpoch = Number.isSafeInteger(route.epoch) ? route.epoch : routeEpoch;
           if (evtEpoch > routeEpoch) routeEpoch = evtEpoch;
           currentProps = deriveNextRenderProps(currentProps, route, null, runtimeAssets, enrichedCatalogCache);
           currentRevision = currentProps.publicDataRevision;
           refreshRouteEnrichment(currentProps.pathname, evtEpoch, null, route.canonicalPath);
           scrollCanonicalHash(route.canonicalPath);
-          scheduleHydratedRender();
+          return scheduleHydratedRender();
         }
       );
       attachFramedNavigationInterceptors(rootElement, commerce, initialProps, () => currentProps?.route?.canonicalPath || currentProps?.pathname);

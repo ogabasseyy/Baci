@@ -99,6 +99,7 @@ const NAV_DEST_PROTO = typeof NavigationDestination !== 'undefined' ? Navigation
 const URL_PROTO = NATIVE_URL ? NATIVE_URL.prototype : null;
 const ELEM_PROTO = typeof Element !== 'undefined' ? Element.prototype : null;
 const HTMLELEM_PROTO = typeof HTMLElement !== 'undefined' ? HTMLElement.prototype : null;
+const HTMLFORM_PROTO = typeof HTMLFormElement !== 'undefined' ? HTMLFormElement.prototype : null;
 const SVGELEM_PROTO = typeof SVGElement !== 'undefined' ? SVGElement.prototype : null;
 const DOC_PROTO = typeof Document !== 'undefined' ? Document.prototype : null;
 const WIN_PROTO = typeof Window !== 'undefined' ? Window.prototype : null;

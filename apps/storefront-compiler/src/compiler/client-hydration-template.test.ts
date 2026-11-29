@@ -44,6 +44,8 @@ describe('client-hydration-template', () => {
       },
       removeEventListener: () => {},
     };
+    const stateJson =
+      '{"view":"home","pathname":"/","merchantSlug":"ogabassey","publicDataRevision":"1:1"}';
     vm.runInNewContext(stubHydrationEntry(entrySrc), {
       URL,
       URLSearchParams,
@@ -53,16 +55,16 @@ describe('client-hydration-template', () => {
         getElementById: (id: string) =>
           id === 'root'
             ? { addEventListener: () => {} }
-            : {
-                textContent:
-                  '{"view":"home","pathname":"/","merchantSlug":"ogabassey","publicDataRevision":"1:1"}',
-              },
+            : { textContent: stateJson },
       },
     });
     expect(onMsg).toBeDefined();
     expect(winObj.open()).toBeNull();
 
     const sent: unknown[] = [];
+    const mkPort = () => [
+      { start: () => {}, postMessage: (m: unknown) => sent.push(m) },
+    ];
     onMsg?.({
       source: parentWin,
       origin: 'https://shop.ogabassey.com',
@@ -72,7 +74,7 @@ describe('client-hydration-template', () => {
         instanceId: 'i1',
         buildDigest: 'a'.repeat(64),
       },
-      ports: [{ start: () => {}, postMessage: (m: unknown) => sent.push(m) }],
+      ports: mkPort(),
     });
     expect(sent).toHaveLength(0);
 
@@ -85,7 +87,7 @@ describe('client-hydration-template', () => {
         instanceId: 'i1',
         buildDigest: 'a'.repeat(64),
       },
-      ports: [{ start: () => {}, postMessage: (m: unknown) => sent.push(m) }],
+      ports: mkPort(),
     });
     expect(sent[0]).toEqual({
       type: 'ready',
@@ -135,10 +137,10 @@ describe('client-hydration-template', () => {
     }
   });
 
-  it('forwards validated search and hash suffixes through framed navigation.go requests', async () => {
+  it('forwards validated search and hash suffixes through framed navigation.go requests and remaps declared assets from trusted bootstrap', async () => {
     const entrySrc = buildClientHydrationEntrySource(
       'src/App.tsx',
-      {},
+      { hero: '/assets/hero' },
       [
         { path: '/', view: 'home' },
         { path: '/collections/:category', view: 'collection' },
@@ -148,31 +150,29 @@ describe('client-hydration-template', () => {
       'composable',
       'ogabassey'
     );
-    const stubbed = stubHydrationEntry(entrySrc).replace(
-      'const createCommerceClient = (fn) => fn;',
-      'const createCommerceClient = (fn) => { globalThis.__commerce = fn; return fn; };'
-    );
+    const stubbed = stubHydrationEntry(entrySrc)
+      .replace(
+        'const CommerceProvider = (p) => p.children;',
+        'const CommerceProvider = (p) => { globalThis.__providerAssets = p.assets; return p.children; };'
+      )
+      .replace(
+        'const createCommerceClient = (fn) => fn;',
+        'const createCommerceClient = (fn) => { globalThis.__commerce = fn; return fn; };'
+      )
+      .replace(
+        'const createElement = () => ({}); const useEffect = () => {};',
+        'const createElement = (fn, p, ...c) => (typeof fn === "function" ? fn({ ...(p || {}), children: c }) : {}); const useEffect = (fn) => fn();'
+      );
     let onMsg: ((ev: unknown) => void) | undefined;
     let portHandler: ((ev: unknown) => void) | undefined;
     const sent: Record<string, unknown>[] = [];
     const fetchedUrls: string[] = [];
     const parentWin = {};
+    const statePayload =
+      '{"view":"home","pathname":"/","merchantSlug":"ogabassey","publicDataRevision":"1:1"}';
     const ctx: Record<string, unknown> = {
       URL,
       URLSearchParams,
-      Object,
-      Map,
-      Set,
-      Promise,
-      Number,
-      String,
-      Array,
-      Boolean,
-      Math,
-      Date,
-      Function,
-      encodeURIComponent,
-      decodeURIComponent,
       setTimeout,
       clearTimeout,
       fetch: async (url: string) => {
@@ -199,10 +199,7 @@ describe('client-hydration-template', () => {
           id === 'root'
             ? { addEventListener: () => {} }
             : id === '__BACI_STOREFRONT_STATE__'
-              ? {
-                  textContent:
-                    '{"view":"home","pathname":"/","merchantSlug":"ogabassey","publicDataRevision":"1:1"}',
-                }
+              ? { textContent: statePayload }
               : null,
         addEventListener: () => {},
       },
@@ -266,10 +263,17 @@ describe('client-hydration-template', () => {
     expect(navMsg?.args).toEqual({
       path: '/collections/phones?brand=Apple#specs',
     });
+    expect((ctx.__providerAssets as Record<string, string>)?.hero).toBe(
+      '/assets/hero'
+    );
+    const digest = 'a'.repeat(64);
     portHandler?.({
       data: {
         type: 'bootstrap',
         bootstrap: {
+          assets: {
+            hero: `https://shop.ogabassey.com/published/ogabassey/${digest}/assets/hero`,
+          },
           route: {
             epoch: 3,
             routeId: 'collection',
@@ -281,6 +285,9 @@ describe('client-hydration-template', () => {
         },
       },
     });
+    expect((ctx.__providerAssets as Record<string, string>)?.hero).toBe(
+      `https://shop.ogabassey.com/published/ogabassey/${digest}/assets/hero`
+    );
     expect(fetchedUrls.at(-1)).toBe(
       'https://worker.example/_baci/catalog?op=route&path=%2Fcollections%2Fphones'
     );

@@ -75,7 +75,7 @@ let hostBootstrapReceived = false;
 let hostRenderCommitted = false;
 let hostCommittedEpoch = 0;
 let hostRenderFailed = false;
-let hostCommitSent = false;
+let hostLastSentCommitEpoch = 0;
 let lastHostBootstrap = null;
 let lastHostRoute = null;
 let onHostBootstrapUpdate = null;
@@ -105,10 +105,10 @@ function notifyHostRenderCommitted(epochArg) {
     hostPort &&
     hostNonce &&
     hostBootstrapReceived &&
-    !hostCommitSent &&
+    hostLastSentCommitEpoch < hostEpoch &&
     (epochArg === undefined || hostCommittedEpoch >= hostEpoch)
   ) {
-    hostCommitSent = true;
+    hostLastSentCommitEpoch = hostEpoch;
     postHostPortMsg(hostPort, { type: 'render-committed', nonce: hostNonce, epoch: hostEpoch });
   }
 }
@@ -168,8 +168,9 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
         lastHostBootstrap = m.bootstrap;
         lastHostRoute = m.bootstrap.route;
         const rerenderInFlight = typeof onHostBootstrapUpdate === 'function' && onHostBootstrapUpdate(m.bootstrap) === true;
-        if (!rerenderInFlight && hostRenderCommitted && !hostRenderFailed && !hostCommitSent) {
-          hostCommitSent = true;
+        if (!rerenderInFlight && hostRenderCommitted && !hostRenderFailed && hostLastSentCommitEpoch < hostEpoch) {
+          hostCommittedEpoch = hostEpoch;
+          hostLastSentCommitEpoch = hostEpoch;
           postHostPortMsg(hostPort, { type: 'render-committed', nonce: hostNonce, epoch: hostEpoch });
         }
       } else if (m?.type === 'route' && Number.isSafeInteger(m.route?.epoch) && m.route.epoch >= hostEpoch) {

@@ -1,12 +1,12 @@
 -- REGRESSION TEST (behaviour): Petrock (asynchronous) IMEI checks paid from
--- the PiggyVest wallet (migration 20261129120000_imei_petrock_piggyvest_wallet_pay).
+-- the PiggyVest wallet (migration 20261129180000_imei_petrock_piggyvest_wallet_pay).
 -- The order is recorded with no store-credit debit only while the payment's
 -- delivery is claimed; the result is saved only while it is claimed; a
 -- failure only once its PiggyVest refund is owed (exactly once, by the poller
 -- holding the lookup's lease); the drain sees an in-flight order; and a
 -- store-credit debit of a wallet-paid lookup is refused. Signed calls, like
 -- the other imei_lookup_access suites. Registered in replay-registry folder
--- 20261129120000_imei_petrock_piggyvest_wallet_pay.
+-- 20261129180000_imei_petrock_piggyvest_wallet_pay.
 \set ON_ERROR_STOP on
 \ir piggyvest_wallet_pay.fixture.inc.sql
 

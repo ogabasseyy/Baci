@@ -28,8 +28,9 @@ export function useFirstProductBridge({
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('');
   const [description, setDescriptionState] = useState('');
+  const defaultBrand = businessName?.trim() || '';
   const [category, setCategory] = useState('');
-  const [brand, setBrand] = useState(businessName?.trim() || '');
+  const [brand, setBrand] = useState(defaultBrand);
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [isReadingPhoto, setIsReadingPhoto] = useState(false);
   const [isAutofilling, setIsAutofilling] = useState(false);
@@ -50,6 +51,8 @@ export function useFirstProductBridge({
   function setName(value: string) {
     nameRef.current = value;
     setNameState(value);
+    setCategory('');
+    setBrand(defaultBrand);
   }
 
   function setDescription(value: string) {
@@ -107,7 +110,8 @@ export function useFirstProductBridge({
         return;
       }
       if (result.details.suggestedName) {
-        setName(result.details.suggestedName);
+        nameRef.current = result.details.suggestedName;
+        setNameState(result.details.suggestedName);
       }
       if (
         result.details.description &&

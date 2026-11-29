@@ -229,4 +229,46 @@ describe('useFirstProductBridge', () => {
     expect(result.current.isSubmitting).toBe(false);
     expect(result.current.errorMessage).toBe('Duplicate product name');
   });
+
+  it('clears AI-generated category and brand when the merchant edits the product name after AI Fill', async () => {
+    mockAutofillProductDetails.mockResolvedValueOnce({
+      details: {
+        suggestedName: 'iPhone 15 Pro',
+        description: 'Flagship phone.',
+        category: 'Smartphones',
+        brand: 'Apple',
+      },
+    });
+    mockSubmitFirstProduct.mockResolvedValueOnce('Ankara Tote Bag');
+
+    const { result } = renderHook(() =>
+      useFirstProductBridge({
+        merchantId: 'merchant-1',
+        businessName: 'Kemi Style',
+        onDismiss: vi.fn(),
+        onProductCreated: vi.fn(),
+      })
+    );
+
+    act(() => result.current.setName('iphone 15'));
+    await act(async () => {
+      await result.current.handleAutofill();
+    });
+    act(() => {
+      result.current.setName('Ankara Tote Bag');
+      result.current.setPrice('15000');
+      result.current.setStock('3');
+    });
+    await act(async () => {
+      await result.current.handleSubmit(makeSubmitEvent());
+    });
+
+    expect(mockSubmitFirstProduct).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Ankara Tote Bag',
+        category: '',
+        brand: 'Kemi Style',
+      })
+    );
+  });
 });

@@ -8,6 +8,7 @@ import {
   getPriceBandStorefrontPathPrefix,
   loadPriceBandPage,
 } from '@/lib/storefront-compare/load-price-band-page';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
@@ -96,6 +97,9 @@ export async function generateMetadata(
 
 async function PriceBandPageRuntime({ params }: PriceBandPageRouteProps) {
   const { page, resolvedParams } = await loadIndexablePriceBandPage({ params });
+  if (isStorefrontUnpublished(page.merchant)) {
+    return null;
+  }
   const pathPrefix = await getPriceBandStorefrontPathPrefix(
     resolvedParams.slug,
     page.merchant.slug

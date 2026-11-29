@@ -12,6 +12,7 @@ import { createPublicationAdmission } from './experience-publication-watch';
 import type { ExperienceShellController } from './experience-shell-controller';
 export interface ExperienceHostLive {
   cart: CartContextType | null;
+  merchantSlug?: string;
   router: { refresh(): void; push(href: ReturnType<typeof asRoute>): void };
 }
 export function createPublishedExperienceHost({

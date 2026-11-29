@@ -9,6 +9,7 @@ import {
 import { getRepairDevicesForMerchant } from '@/lib/repairs/repairs-catalog-data';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
@@ -91,6 +92,10 @@ export async function generateMetadata({
 async function RepairsPageResolved(props: RepairsPageRouteProps) {
   const { slug } = await props.params;
   const merchant = await getRepairsMerchant(slug);
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
 
   if (!merchant || !shouldRenderRepairsPage(merchant)) {
     notFound();

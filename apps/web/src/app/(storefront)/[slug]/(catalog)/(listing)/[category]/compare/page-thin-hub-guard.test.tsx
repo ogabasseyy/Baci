@@ -40,13 +40,15 @@ vi.mock('./load-category-compare-hub-data', () => ({
     mockLoadCategoryCompareHubData(...args),
 }));
 
-const { default: CategoryCompareIndexPage, generateMetadata } = await import(
-  './page'
-);
+const {
+  default: CategoryCompareIndexPage,
+  CategoryCompareIndexRuntime,
+  generateMetadata,
+} = await import('./page');
 
 describe('CategoryCompareIndexPage thin-hub guard', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   it('404s a hub with zero eligible comparisons instead of serving a thin page', async () => {
@@ -63,7 +65,7 @@ describe('CategoryCompareIndexPage thin-hub guard', () => {
     });
 
     await expect(
-      CategoryCompareIndexPage({
+      CategoryCompareIndexRuntime({
         params: Promise.resolve({
           slug: 'ogabassey',
           category: 'printers',
@@ -97,7 +99,7 @@ describe('CategoryCompareIndexPage thin-hub guard', () => {
     });
 
     await expect(
-      CategoryCompareIndexPage({
+      CategoryCompareIndexRuntime({
         params: Promise.resolve({
           slug: 'ogabassey',
           category: 'printers',
@@ -144,7 +146,7 @@ describe('CategoryCompareIndexPage thin-hub guard', () => {
     });
 
     await expect(
-      CategoryCompareIndexPage({
+      CategoryCompareIndexRuntime({
         params: Promise.resolve({
           slug: 'ogabassey',
           category: 'printers',
@@ -169,7 +171,7 @@ describe('CategoryCompareIndexPage thin-hub guard', () => {
     mockLoadCategoryCompareHubData.mockResolvedValue(degradedHub);
 
     render(
-      (await CategoryCompareIndexPage({
+      (await CategoryCompareIndexRuntime({
         params: Promise.resolve({
           slug: 'ogabassey',
           category: 'laptops',
@@ -241,7 +243,7 @@ describe('CategoryCompareIndexPage thin-hub guard', () => {
     });
 
     render(
-      (await CategoryCompareIndexPage({
+      (await CategoryCompareIndexRuntime({
         params: Promise.resolve({
           slug: 'ogabassey',
           category: 'smartphones',
@@ -250,6 +252,17 @@ describe('CategoryCompareIndexPage thin-hub guard', () => {
     );
     expect(
       screen.getByRole('heading', { name: 'Smartphones comparisons' })
+    ).toBeInTheDocument();
+  });
+
+  it('streams CategoryCompareIndexRuntime inside a Suspense fallback', () => {
+    render(
+      <CategoryCompareIndexPage
+        params={Promise.resolve({ slug: 'ogabassey', category: 'printers' })}
+      />
+    );
+    expect(
+      screen.getByRole('status', { name: 'Loading product listing' })
     ).toBeInTheDocument();
   });
 

@@ -11,6 +11,7 @@ import {
   isPublishedOgabassey,
 } from '@/lib/ogabassey-black-friday';
 import { buildRequestScopedStoreUrl } from '@/lib/store-url';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { resolveMerchantContextIdentifier } from '@/lib/storefront-route-identifier';
 import { isDomainIdentifier } from '@/lib/validation';
 import CategoryPage, {
@@ -67,6 +68,9 @@ async function BlackFridayRuntime(props: PageProps) {
   await connection();
   const { slug } = await props.params;
   const merchant = await getRequestScopedMerchant(slug);
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   if (!isPublishedOgabassey(merchant)) {
     return <CategoryPage {...asCategoryProps(props)} />;
   }

@@ -16,6 +16,7 @@ import {
   STOREFRONT_PRODUCTS_PER_PAGE,
 } from '@/lib/storefront-pagination';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   getStorefrontSearchProducts,
   type StorefrontSearchProductsPage,
@@ -83,6 +84,22 @@ export async function loadSearchPageData({
 
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return {
+      refinements,
+      invalidFilters,
+      merchant,
+      page: 1,
+      pathPrefix: '',
+      query,
+      redirectHref: null,
+      searchBasePath: '/search',
+      searchFailed: false,
+      searchResult: null,
+      storeUrl: '',
+    };
   }
 
   const headersList = await headers();

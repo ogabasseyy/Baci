@@ -89,6 +89,20 @@ describe('cart route streaming', () => {
     expect(mocks.single).toHaveBeenCalledOnce();
   });
 
+  it('short-circuits unpublished stores server-side', async () => {
+    mocks.merchant.mockResolvedValueOnce({
+      id: 'merchant-1',
+      is_published: false,
+      slug: 'ogabassey',
+    });
+
+    const result = await ResolvedCartPage({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+
+    expect(result).toBeNull();
+  });
+
   it('streams a loading boundary while the live VAT query is pending', async () => {
     const vat = Promise.withResolvers<{
       data: { vat_registration_status: string; vat_rate: number };

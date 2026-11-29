@@ -73,4 +73,10 @@ describe('storefront-core OgaBassey navbar layering', () => {
       'z-index: 10'
     );
   });
+
+  it('dissolves the header slot wrapper once a header streams so sticky navbars keep full shell travel', () => {
+    expect(cssRuleFor('.storefront-header-slot:has(header, nav)')).toContain(
+      'display: contents'
+    );
+  });
 });

@@ -124,3 +124,21 @@ describe('verifySantaAnswer reads an ASK_TEAM line only as a wish for a person',
     expect(result).toMatchObject({ offers: [], askedTeam: true });
   });
 });
+
+describe('bugfix: a stalled catalog cannot hold the team handover', () => {
+  it('answers without the product name within the caller timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.catalog.mockReturnValue(new Promise(() => {}));
+      const done = vi.fn();
+      void verifySantaAnswer({ ...input(ask()), timeoutMs: 1_000 }).then(done);
+      await vi.advanceTimersByTimeAsync(1_050);
+      expect(done).toHaveBeenCalledWith(
+        expect.objectContaining({ askedTeam: true })
+      );
+      expect(done.mock.calls[0]?.[0].productHint).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

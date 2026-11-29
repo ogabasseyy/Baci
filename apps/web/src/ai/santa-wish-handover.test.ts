@@ -23,7 +23,6 @@ const decide = (
   {
     offers = [] as ReturnType<typeof offer>[],
     shopper = ['Santa, here is my wish'],
-    historyComplete = true,
     dropped = false,
     askedTeam = false,
     productHint = undefined as string | undefined,
@@ -39,34 +38,56 @@ const decide = (
       ...(productHint ? { productHint } : {}),
     },
     shopperMessages: shopper,
-    historyComplete,
     currency: 'NGN',
     ...(catalogNames ? { catalogNames } : {}),
   });
 const handedOver = (result: ReturnType<typeof decide>) =>
   result.reply === SANTA_ELF_HANDOVER_REPLY && result.offers.length === 0;
 
-describe('a wish with no money keeps Santa words', () => {
+describe('a wish with no checked price gets the store line, never Santa words', () => {
   it.each([
     'Your wish is granted, my dear!',
-    'Wish granted for the iPhone 15 128GB!',
-    'Sending love to you and your 2 kids this Christmas.',
-  ])('sends %s', (reply) => {
-    expect(decide(reply)).toEqual({ reply, offers: [] });
+    'Yours for ₦50,000!',
+    "I'll get an elf to look at your wish",
+    'An elf can help you with this',
+    'You can pay with Paystack!',
+    'I can do GH₵700',
+    '',
+  ])('never sends "%s"', (reply) => {
+    expect(decide(reply)).toEqual({ reply: SANTA_NEUTRAL_REPLY, offers: [] });
+  });
+});
+
+describe('bugfix: short offers asked as a question reach a person', () => {
+  it.each([
+    ['Can you do 700?', 700],
+    ['Would you take 700?', 700],
+    ['could u accept 65', 65],
+    ['Do you take 700 for it?', 700],
+    ['will you do it at fifty', undefined],
+  ])('hands over "%s"', (message, shopperOffer) => {
+    const result = decide('Granted!', { shopper: [message] });
+    expect(handedOver(result)).toBe(true);
+    expect(result.handover?.shopperOffer).toBe(shopperOffer);
   });
 
   it.each([
-    'Yours for ₦50,000!',
-    'Deal, it is yours for 50k!',
-    'You can split the payment over three weeks.',
-    'You can pay with Paystack!',
-    "I'll ask the team and someone will reply here.",
-  ])('still never sends unsafe words: %s', (reply) => {
-    expect(handedOver(decide(reply))).toBe(true);
+    'Can you do something for my mum?',
+    'Would you take my wish to the North Pole?',
+  ])('does not read "%s" as money', (message) => {
+    expect(decide('x', { shopper: [message] }).handover).toBeUndefined();
   });
+});
 
-  it('uses the neutral line when Santa wrote nothing', () => {
-    expect(decide('').reply).toBe(SANTA_NEUTRAL_REPLY);
+describe('a shopper asking about a discount or paying in parts reaches a person', () => {
+  it.each([
+    'Can you make it cheaper?',
+    'Can I pay in instalments?',
+    'Any discount for Christmas?',
+  ])('hands over "%s"', (message) => {
+    expect(
+      handedOver(decide('Lovely!', { shopper: [message, 'thank you'] }))
+    ).toBe(true);
   });
 });
 
@@ -94,7 +115,7 @@ describe('bugfix: the stricter rule judges the whole chat for money', () => {
     'The Galaxy S24 Ultra 256 GB please',
   ])('does not count model names, sizes or years as money: %s', (message) => {
     expect(decide('Lovely choice!', { shopper: [message] })).toEqual({
-      reply: 'Lovely choice!',
+      reply: SANTA_NEUTRAL_REPLY,
       offers: [],
     });
   });
@@ -130,25 +151,6 @@ describe('bugfix: the stricter rule judges the whole chat for money', () => {
   });
 });
 
-describe('an unknown earlier chat fails closed without handing over every wish', () => {
-  it('hands over acceptance words when history is incomplete', () => {
-    const result = decide("Deal, it's yours!", {
-      shopper: ['yes'],
-      historyComplete: false,
-    });
-    expect(handedOver(result)).toBe(true);
-  });
-
-  it('still sends a warm reply with no acceptance words', () => {
-    expect(
-      decide('Merry Christmas to your family!', {
-        shopper: ['thank you'],
-        historyComplete: false,
-      }).handover
-    ).toBeUndefined();
-  });
-});
-
 describe('bugfix: the team note paired an earlier offer with another product', () => {
   it('names the product without an offer made in an earlier message', () => {
     const result = decide('x', {
@@ -173,15 +175,8 @@ describe('bugfix: the team note paired an earlier offer with another product', (
   });
 });
 
-describe('bugfix: Santa never agrees a sale without a checked cart line', () => {
-  it.each([
-    "Deal — it's yours",
-    'Sold! You can have it.',
-  ])('hands over %s even with no money and a complete history', (reply) => {
-    expect(handedOver(decide(reply, { shopper: ['yes'] }))).toBe(true);
-  });
-
-  it('hands over "Deal" after "I offer 50 for the phone"', () => {
+describe('bugfix: the team is told short offers', () => {
+  it('after "I offer 50 for the phone"', () => {
     const result = decide('Lovely, little one!', {
       shopper: ['I offer 50 for the phone', 'yes'],
     });
@@ -202,16 +197,6 @@ describe('bugfix: Santa never agrees a sale without a checked cart line', () => 
       shopperOffer,
     });
   });
-
-  it('never sends words about the store costs', () => {
-    expect(
-      handedOver(
-        decide("I can't go lower; that is below our cost", {
-          shopper: ['Can you make it cheaper?'],
-        })
-      )
-    ).toBe(true);
-  });
 });
 
 describe('bugfix: a listed model number is not money', () => {
@@ -220,15 +205,10 @@ describe('bugfix: a listed model number is not money', () => {
   it.each([
     'Santa, I want a Nokia 3310',
     'I wish for an RTX 4090',
-  ])('keeps Santa words for %s', (message) => {
+  ])('reads no money in %s', (message) => {
     expect(
       decide('Lovely choice!', { shopper: [message], catalogNames })
-    ).toEqual({ reply: 'Lovely choice!', offers: [] });
-  });
-
-  it('lets Santa name the model', () => {
-    const reply = 'The Nokia 3310 is a lovely wish!';
-    expect(decide(reply, { catalogNames })).toEqual({ reply, offers: [] });
+    ).toEqual({ reply: SANTA_NEUTRAL_REPLY, offers: [] });
   });
 
   it('still reads a real offer beside the model number', () => {
@@ -267,11 +247,5 @@ describe('bugfix: a refused amount is not the shopper offer', () => {
     const result = decide('x', { shopper: [message] });
     expect(handedOver(result)).toBe(true);
     expect(result.handover?.shopperOffer).toBeUndefined();
-  });
-});
-
-describe('bugfix: a cedi price is money', () => {
-  it('never sends it without a checked cart line', () => {
-    expect(handedOver(decide('I can do GH₵700'))).toBe(true);
   });
 });

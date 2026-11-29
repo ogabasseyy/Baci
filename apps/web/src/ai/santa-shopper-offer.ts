@@ -24,7 +24,7 @@ const SHOPPER_AMOUNT = new RegExp(
     String.raw`${CURRENCY_MARK}\s?(${NUMBER})(?![\d,])(?:\s?(${SUFFIXES})\b)?`,
     String.raw`\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)(?![\d,])\s?(k\b)?(?!\s?(?:${UNITS}|m|mn|mil|bn|b|million|billion)\b)`,
     String.raw`\b(\d{1,2}(?:\.\d+)?)\s?(k)\b`,
-    String.raw`\b(?:pay|offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing)|have|got|for|at|only)[\s:,-]+(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}(\d{1,2}(?:\.\d+)?)\b(?![\w%]|[.,]\d)`,
+    String.raw`\b(?:(?:can|could|will|would|do)\s(?:you|u)\s(?:do|take|accept)(?:\sit)?|pay|offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing)|have|got|for|at|only)[\s:,-]+(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}(\d{1,2}(?:\.\d+)?)\b(?![\w%]|[.,]\d)`,
     String.raw`\b(\d{1,2}(?:\.\d+)?)\s+(?:is\s+)?my\s+(?:(?:final|last|best|max)\s+)?(?:offer|budget)\b`,
   ].join('|'),
   'gi'
@@ -115,9 +115,12 @@ export function withoutForeignAmounts(
 export function shopperAmounts(message: string, productName = ''): number[] {
   // The whole name, then each numbered word of it on its own, so "the 105
   // Nokia" leaves no model number behind to be read as an amount.
+  // "70.000" is seventy thousand to some and seventy to others: no amount is
+  // better than a wrong one.
+  const clear = message.replace(/\b\d{1,3}(?:\.\d{3})+(?:,\d+)?(?!\d)/g, ' ');
   let text = productName
-    ? message.replace(new RegExp(escapeRegExp(productName), 'gi'), ' ')
-    : message;
+    ? clear.replace(new RegExp(escapeRegExp(productName), 'gi'), ' ')
+    : clear;
   for (const token of productName.toLowerCase().split(/[^a-z0-9]+/)) {
     if (/\d/.test(token)) {
       // Not where it carries a currency mark or follows offer words: that is

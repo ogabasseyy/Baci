@@ -1,8 +1,9 @@
 /**
  * Added after the shared Santa prompt when Santa answers inside the store's
- * chat. Where these differ from the rules above, these win. The store still
- * checks every ACTION line and Santa's words; a reply that breaks rule 3, 5 or
- * 6, or any wish involving money without a checked price, goes to a person.
+ * chat. Where these differ from the rules above, these win. The store checks
+ * every ACTION line and writes the words the shopper sees; these rules shape
+ * which lines Santa writes. A wish involving money without a checked price
+ * goes to a person.
  */
 export const SANTA_CHAT_RULES = `**Chat rules (these replace any rule above that says otherwise):**
 

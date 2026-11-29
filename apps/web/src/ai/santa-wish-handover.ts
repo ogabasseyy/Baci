@@ -4,11 +4,6 @@ import { withoutListedModelNumbers } from '@/ai/santa-listed-products';
 import {
   containsSantaMoneyTalk,
   mentionsSantaDealTerms,
-  santaAcceptsADeal,
-  santaAgreesASale,
-  santaNamesOutsideCompany,
-  santaPromisesAPerson,
-  santaRevealsStoreCosts,
 } from '@/ai/santa-money-rule';
 import {
   shopperAmounts,
@@ -20,7 +15,10 @@ import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 export const SANTA_ELF_HANDOVER_REPLY =
   "Ho ho ho! I'm passing your wish to one of my elves at the workshop. They'll pick it up right here in this chat.";
 
-/** Used when the chat could not be moved to a person: it promises nothing. */
+/**
+ * Santa's only words when no price was checked and nobody has to look. Also
+ * used when the chat could not be moved to a person: it promises nothing.
+ */
 export const SANTA_NEUTRAL_REPLY =
   'Ho ho ho! Thank you for sharing your wish with Santa. Tell me a little more about what you would like.';
 
@@ -47,42 +45,19 @@ export type SantaWishReply = {
 const REFUSES =
   /\b(?:won['’]?t|will not|can['’]?t|cannot|not|never|no way|refuse[sd]?|don['’]?t|wouldn['’]?t|isn['’]?t|too (?:much|expensive|high|dear|costly))\b/i;
 
-/** Why Santa's own words cannot be sent, or null when they are fine. */
-function wordsProblem(draft: string): string | null {
-  if (containsSantaMoneyTalk(draft)) {
-    return "Santa's reply mentioned money the store did not check";
-  }
-  if (mentionsSantaDealTerms(draft)) {
-    return "Santa's reply talked about a discount or paying in parts";
-  }
-  if (santaNamesOutsideCompany(draft)) {
-    return "Santa's reply named an outside company";
-  }
-  if (santaPromisesAPerson(draft)) {
-    return "Santa's reply promised that a person would look";
-  }
-  if (santaRevealsStoreCosts(draft)) {
-    return "Santa's reply talked about the store's costs or lowest price";
-  }
-  return null;
-}
-
 /**
- * The reply the shopper gets (owner's choices). Beside a store-checked cart
- * line, Santa's own words are never sent: a fixed store line goes out, so
- * nothing can contradict the price. Without one, money anywhere in the chat
- * the code can see sends the wish to a person (an "elf"). Wishes with no money
- * keep Santa's words, which still must name no money, deal, outside company or
- * person, and never agree a sale. When the earlier chat is unknown (unread or
- * cut short), "granted" goes to a person too, since an offer could sit in the
- * unread part. Listed model numbers ("Nokia 3310") are not money. Unchecked
- * words are never sent; the team is told nothing has been agreed.
+ * The reply the shopper gets (owner's choice): always a store-written line,
+ * never Santa's own words, so nothing Santa writes can agree a price or
+ * promise a person. A store-checked cart line goes out with the "granted"
+ * line. Without one, a person (an "elf") takes the wish when a grant was
+ * refused, Santa asked for one, or the shopper mentioned money, a discount or
+ * paying in parts anywhere in the chat the code can see. Listed model numbers
+ * ("Nokia 3310") are not money. The team is told nothing has been agreed.
  */
 export function decideSantaWishReply(input: {
   verified: SantaVerifiedAnswer;
   /** Every shopper message the code can see, the current one last. */
   shopperMessages: readonly string[];
-  historyComplete: boolean;
   currency: string;
   /** Listed product names, so their model numbers are not read as money. */
   catalogNames?: readonly string[];
@@ -154,13 +129,8 @@ export function decideSantaWishReply(input: {
       'the shopper mentioned money and Santa has no store-checked price for it'
     );
   }
-  const draft = verified.reply || SANTA_NEUTRAL_REPLY;
-  const problem =
-    wordsProblem(unnumbered(draft)) ??
-    (santaAgreesASale(draft)
-      ? "Santa's reply agreed a sale the store has not checked"
-      : !input.historyComplete && santaAcceptsADeal(draft)
-        ? "Santa's reply accepted something and the earlier chat could not be read in full"
-        : null);
-  return problem ? handover(problem) : { reply: draft, offers: [] };
+  if (shopperMessages.some(mentionsSantaDealTerms)) {
+    return handover('the shopper asked about a discount or paying in parts');
+  }
+  return { reply: SANTA_NEUTRAL_REPLY, offers: [] };
 }

@@ -1,7 +1,6 @@
 /**
- * The simple code rule every Santa reply must pass: Santa never types money.
- * A checked price reaches the shopper only in the store's own price line. It
- * looks for money-like content only, so model names and sizes ("iPhone 15 128GB", "256 GB", "5000 mAh") pass.
+ * Finds money in what a shopper wrote, so a person takes any wish with money
+ * and no store-checked price. It looks for money-like content only, so model names and sizes ("iPhone 15 128GB", "256 GB", "5000 mAh") pass.
  */
 const CURRENCY =
   /[₦₵$£€¥₹]|\b(?:naira|kobo|NGN|USD|GBP|EUR|CAD|AUD|JPY|INR|BRL|ZAR|AED|KES|GHS|EGP|XAF|XOF|RWF|TZS|UGX|dollars?|pounds? sterling|euros?|cedis?|shillings?|rand|dirhams?|rupees?|yen)\b/i;
@@ -33,7 +32,7 @@ const PRICE_CONTEXT_NUMBER = new RegExp(
  * need two digits, so "I only have 1 phone" is left alone.
  */
 const OFFER_CONTEXT_NUMBER = new RegExp(
-  String.raw`(?:\b(?:offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing))\b[\s:,-]*(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}${AMOUNT}|\b(?:i|we)(?:'?ve)?(?: only| just)? (?:have|got)(?: only| just)? \d{2,}(?:[.,]\d+)*)\b(?!\s?(?:${COUNTS})\b)|\b\d+(?:[.,]\d+)*\s+(?:is\s+)?(?:my|the)\s+(?:(?:final|last|best|max)\s+)?(?:offer|budget)\b`,
+  String.raw`(?:\b(?:offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing))\b[\s:,-]*(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}${AMOUNT}|\b(?:can|could|will|would|do) (?:you|u) (?:do|take|accept)(?: it)?(?: (?:at|for))? (?:\d{2,}(?:[.,]\d+)*|(?:${LARGE_WORDS}))|\b(?:i|we)(?:'?ve)?(?: only| just)? (?:have|got)(?: only| just)? \d{2,}(?:[.,]\d+)*)\b(?!\s?(?:${COUNTS})\b)|\b\d+(?:[.,]\d+)*\s+(?:is\s+)?(?:my|the)\s+(?:(?:final|last|best|max)\s+)?(?:offer|budget)\b`,
   'i'
 );
 /** "A million", not "a million children" or "a thousand thanks". */
@@ -83,46 +82,4 @@ const SAVINGS =
 
 export function mentionsSantaDealTerms(text: string): boolean {
   return DEAL_TERMS.test(plain(text)) || SAVINGS.test(plain(text));
-}
-
-/** Outside companies and the chat software: Santa must never name them. */
-const OUTSIDE_NAMES =
-  /\b(?:paystack|korapay|kuda|monnify|piggyvest|credit ?direct|flutterwave|opay|palmpay|moniepoint|chatwoot|stripe|paypal)\b/i;
-/**
- * Words promising that a person will look. Only the store may say that, and
- * only once the chat is really with the team.
- */
-const PERSON_PROMISE =
-  /\b(?:ask|check with|pass(?:ing)?|hand(?:ing)?|send(?:ing)?|forward(?:ing)?)\b[^.!?]{0,40}\b(?:team|elf|elves|manager|boss|staff|human|a person|colleagues?)\b|\b(?:someone|a person|the team|an elf|my elves)\b[^.!?]{0,20}\b(?:will|would|is going to|are going to)\b[^.!?]{0,20}\b(?:reply|respond|get back|contact|call|look)\b/i;
-
-export function santaNamesOutsideCompany(text: string): boolean {
-  return OUTSIDE_NAMES.test(text);
-}
-
-export function santaPromisesAPerson(text: string): boolean {
-  return PERSON_PROMISE.test(plain(text));
-}
-
-/**
- * Words agreeing a sale ("deal", "it's yours"; not "a great deal of love" or
- * "a lot to deal with"). Only a store-checked cart line may carry them.
- */
-const SALE_AGREEMENT =
-  /\b(?:deal(?!\s+(?:of|with)\b)|it'?s yours|it is yours|yours for|you can have it|sold|accepted|approved|agreed)\b/i;
-
-export function santaAgreesASale(text: string): boolean {
-  return SALE_AGREEMENT.test(plain(text));
-}
-
-/** Also "granted", which a warm wish may use when the whole chat was read. */
-export function santaAcceptsADeal(text: string): boolean {
-  return santaAgreesASale(text) || /\bgranted\b/i.test(text);
-}
-
-/** The store's costs, margins or lowest price, with or without a number. */
-const STORE_COSTS =
-  /\b(?:(?:our|my|the store'?s) (?:own )?(?:costs?|mark-?up)|cost price|margins?|mark-?up|wholesale|supplier'?s? price|floor price|(?:lowest|minimum|rock[- ]bottom) (?:price|amount|offer|we|i)|(?:below|under|at) cost|what (?:we|it) (?:paid|costs? us)|we (?:only )?paid|costs? us|(?:make|making|lose|losing) (?:a |any )?(?:profit|loss|money)|at a loss|break[- ]even|profits?)\b/i;
-
-export function santaRevealsStoreCosts(text: string): boolean {
-  return STORE_COSTS.test(plain(text));
 }

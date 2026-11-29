@@ -33,8 +33,8 @@ export const SANTA_GRANTED_FALLBACK_TEXT =
 
 export type SantaVerifiedAnswer = {
   /**
-   * Santa's words with no directives in them, still unchecked, or the fixed
-   * refusal when dropped.
+   * Santa's words with no directives in them, or the fixed refusal when
+   * dropped. Not shown to the shopper in the store chat.
    */
   reply: string;
   offers: ChatSantaOffer[];
@@ -131,16 +131,27 @@ async function verifySantaOffer(input: {
 
 const UNPARSED_ACTION_RE = /\bACTION\s*:\s*(?:ADD_TO_CART|ASK_TEAM)\b/i;
 
+const HINT_TIMEOUT_MS = 1_500;
+
 /** The first name a directive used that Santa's catalog lists, if any. */
 async function listedProductHint(
-  input: { merchantId: string; priceNegotiationEnabled: boolean },
+  input: {
+    merchantId: string;
+    priceNegotiationEnabled: boolean;
+    timeoutMs?: number;
+  },
   names: readonly string[]
 ): Promise<string | undefined> {
   if (names.length === 0) return undefined;
   try {
-    const listed = await getCachedSantaProductList(
-      input.merchantId,
-      input.priceNegotiationEnabled
+    // Only a hint for the team's note: it never holds the handover back.
+    const listed = await withTimeout(
+      getCachedSantaProductList(
+        input.merchantId,
+        input.priceNegotiationEnabled
+      ),
+      Math.min(HINT_TIMEOUT_MS, input.timeoutMs ?? HINT_TIMEOUT_MS),
+      'Santa product hint timed out'
     );
     const known = new Set(listed.map((product) => product.name));
     return names.find((name) => known.has(name));
@@ -154,8 +165,8 @@ async function listedProductHint(
  * catalog and the product's maximum discount; if any line fails or any
  * malformed ACTION marker remains, none is honoured and the answer is marked
  * dropped. An ASK_TEAM line grants nothing: it only marks that Santa wants a
- * person. Santa's words themselves are judged afterwards
- * (`decideSantaWishReply`), never shown unchecked.
+ * person. Santa's words never reach the shopper: `decideSantaWishReply` sends
+ * store-written lines.
  */
 export async function verifySantaAnswer(input: {
   text: string;

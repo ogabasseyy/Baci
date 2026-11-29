@@ -14,7 +14,7 @@ vi.mock('@/ai/chat-auto-reply', () => ({
   generateChatAutoReply: mocks.generate,
 }));
 vi.mock('./chat-auto-reply-history', () => ({
-  loadChatAutoReplyHistoryWithStatus: mocks.history,
+  loadChatAutoReplyHistory: mocks.history,
   isLatestChatMessage: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('./chat-auto-reply-client', () => ({
@@ -63,7 +63,7 @@ const reply = { reply: 'Deal!', confidence: 0.9, needsHuman: false };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.history.mockResolvedValue({ turns: [], complete: true });
+  mocks.history.mockResolvedValue([]);
   mocks.post.mockResolvedValue(true);
   mocks.status.mockResolvedValue(true);
   mocks.alert.mockResolvedValue('notified');
@@ -173,26 +173,5 @@ describe('runChatAutoReply with Santa offers', () => {
       ]);
       expect(mocks.alert).not.toHaveBeenCalled();
     });
-  });
-
-  it('treats a cut-off current message as a chat not read in full', async () => {
-    mocks.history.mockResolvedValue({ turns: [], complete: true });
-    mocks.generate.mockResolvedValue({ ok: true, reply, santaOffers: [] });
-    await runChatAutoReply(binding, {
-      ...event,
-      content: 'a '.repeat(1100),
-    });
-    expect(mocks.generate).toHaveBeenCalledWith(
-      expect.objectContaining({ historyComplete: false })
-    );
-  });
-
-  it('tells the assistant when the earlier chat could not be read in full', async () => {
-    mocks.history.mockResolvedValue({ turns: [], complete: false });
-    mocks.generate.mockResolvedValue({ ok: true, reply, santaOffers: [] });
-    await runChatAutoReply(binding, event);
-    expect(mocks.generate).toHaveBeenCalledWith(
-      expect.objectContaining({ historyComplete: false })
-    );
   });
 });

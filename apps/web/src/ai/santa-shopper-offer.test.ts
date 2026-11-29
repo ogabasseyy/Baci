@@ -98,3 +98,17 @@ describe('bugfix: symbols, suffixes and model-number offers', () => {
     expect(shopperAmounts(message, 'iPhone 15')).toEqual([15]);
   });
 });
+
+describe('bugfix: dot thousands separators are not read as decimals', () => {
+  it.each([
+    '€70.000 for Demo Phone X',
+    'I offer €1.250.000,50',
+    'my budget is 70.000.',
+  ])('reports no amount for "%s"', (message) => {
+    expect(shopperAmounts(message, 'Demo Phone X')).toEqual([]);
+  });
+
+  it('still reads a decimal', () => {
+    expect(shopperAmounts('$70.50 for it')).toEqual([70.5]);
+  });
+});

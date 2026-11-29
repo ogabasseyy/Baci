@@ -46,17 +46,15 @@ async function loadListedNames(
 }
 
 /**
- * Answers a Santa wish as Santa. Prices Santa grants are verified by the
- * store, and Santa's words are checked, before they can reach the customer;
- * a reply that fails goes to a person instead. Analytics is best-effort.
+ * Answers a Santa wish. Santa's model only proposes prices (ACTION lines) or
+ * asks for a person: the store checks them and writes every word the customer
+ * sees. Analytics is best-effort.
  */
 export async function answerSantaWish(input: {
   tenant: AgenticChatTenant;
   conversationId: number;
   question: string;
   history: readonly ChatAutoReplyTurn[];
-  /** False or missing when the earlier chat could not be read in full. */
-  historyComplete?: boolean;
   deadlineMs?: number;
 }): Promise<SantaWishReply> {
   const clean = (text: string) =>
@@ -102,7 +100,7 @@ export async function answerSantaWish(input: {
     (verified.offers.length
       ? undefined
       : listedProductNamedIn(input.question, catalogNames));
-  // Santa's words are judged here; unchecked words never reach the shopper.
+  // The store writes the reply; Santa's own words never reach the shopper.
   const decided = decideSantaWishReply({
     verified: { ...verified, ...(productHint ? { productHint } : {}) },
     catalogNames,
@@ -112,8 +110,6 @@ export async function answerSantaWish(input: {
         .map((turn) => turn.content),
       input.question,
     ],
-    // Unknown unless the caller read the whole chat.
-    historyComplete: input.historyComplete === true,
     currency: input.tenant.currencyCode,
   });
   return {

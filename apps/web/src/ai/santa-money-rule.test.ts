@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   containsSantaMoneyTalk,
   mentionsSantaDealTerms,
-  santaAgreesASale,
-  santaNamesOutsideCompany,
-  santaPromisesAPerson,
-  santaRevealsStoreCosts,
 } from './santa-money-rule';
 
 describe('containsSantaMoneyTalk', () => {
@@ -46,28 +42,6 @@ describe('containsSantaMoneyTalk', () => {
     'Ho ho ho! Tell me more about your wish.',
   ])('leaves non-money text alone: %s', (text) => {
     expect(containsSantaMoneyTalk(text)).toBe(false);
-  });
-});
-
-describe('outside names and person promises', () => {
-  it.each([
-    'You can pay with Paystack!',
-    'Ask on Chatwoot',
-    "I'll ask the team and someone will reply here.",
-    'Let me check with my elves and get back to you.',
-  ])('flags %s', (text) => {
-    expect(santaNamesOutsideCompany(text) || santaPromisesAPerson(text)).toBe(
-      true
-    );
-  });
-
-  it.each([
-    'Ho ho ho! Merry Christmas to you and your family.',
-    'Tell me more about your wish!',
-  ])('leaves %s alone', (text) => {
-    expect(santaNamesOutsideCompany(text) || santaPromisesAPerson(text)).toBe(
-      false
-    );
   });
 });
 
@@ -132,48 +106,6 @@ describe('bugfix: short offer and budget amounts are money', () => {
     'Let me offer you 2 options',
   ])('leaves %s alone', (text) => {
     expect(containsSantaMoneyTalk(text)).toBe(false);
-  });
-});
-
-describe('bugfix: costs and margins are never disclosed', () => {
-  it.each([
-    "I can't go lower; that is below our cost",
-    'Our margin on this one is tiny.',
-    'We paid 50 to the supplier.',
-    'That would be under cost price.',
-    'We would sell it at a loss!',
-    'That is the lowest price I can approve.',
-    'It costs us more than that.',
-    'Even the wholesale figure is higher.',
-  ])('flags %s', (text) => {
-    expect(santaRevealsStoreCosts(text)).toBe(true);
-  });
-
-  it.each([
-    'Christmas joy at all costs, my dear!',
-    'Ho ho ho! Tell me more about your wish.',
-  ])('leaves %s alone', (text) => {
-    expect(santaRevealsStoreCosts(text)).toBe(false);
-  });
-});
-
-describe('words that agree a sale', () => {
-  it.each([
-    "Deal, it's yours!",
-    'Deal — it’s yours',
-    'It is yours, little one!',
-    'Sold! You can have it.',
-    'Your offer is accepted.',
-  ])('flags %s', (text) => {
-    expect(santaAgreesASale(text)).toBe(true);
-  });
-
-  it.each([
-    'Your wish for a happier 2027 is granted, my dear!',
-    'That is a great deal of love.',
-    'You have had a lot to deal with this year.',
-  ])('leaves %s alone', (text) => {
-    expect(santaAgreesASale(text)).toBe(false);
   });
 });
 

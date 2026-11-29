@@ -95,7 +95,6 @@ describe('answerSantaWish', () => {
       ...input,
       question: 'yes',
       history: [{ role: 'user' as const, content: 'I can pay 50k' }],
-      historyComplete: true,
     });
     expect(result.reply).toBe(SANTA_ELF_HANDOVER_REPLY);
   });

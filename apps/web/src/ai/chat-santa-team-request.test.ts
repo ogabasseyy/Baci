@@ -1,35 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const mocks = vi.hoisted(() => ({ catalog: vi.fn() }));
-vi.mock('@/ai/santa-data', () => ({
-  getCachedSantaProductList: mocks.catalog,
-}));
-
+import { describe, expect, it } from 'vitest';
 import {
   parseSantaTeamRequests,
   stripSantaTeamRequests,
-  verifySantaTeamRequest,
+  teamRequestFromTerms,
 } from './chat-santa-team-request';
 
-const base = {
-  merchantId: '11111111-1111-4111-8111-111111111111',
-  priceNegotiationEnabled: true,
-  currency: 'NGN',
-  productName: 'Demo Phone X',
+const terms = {
+  productId: 'p-1',
+  slug: 'demo-phone-x',
+  name: 'Demo Phone X',
+  catalogPrice: 100000,
+  maxDiscountPercentage: 2,
 };
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  mocks.catalog.mockResolvedValue([
-    {
-      name: 'Demo Phone X',
-      price: 100000,
-      max_discount_percentage: 2,
-      max_margin_discount_percentage: 2,
-      brand: null,
-    },
-  ]);
-});
 
 describe('parseSantaTeamRequests', () => {
   it('reads the product and offer, with separators and a currency', () => {
@@ -48,9 +30,9 @@ describe('parseSantaTeamRequests', () => {
   });
 });
 
-describe('verifySantaTeamRequest', () => {
-  it('describes a listed product and a real lower offer', async () => {
-    expect(await verifySantaTeamRequest({ ...base, price: 70000 })).toEqual({
+describe('teamRequestFromTerms', () => {
+  it('describes a real offer below what Santa may approve', () => {
+    expect(teamRequestFromTerms(terms, 70000, 'NGN')).toEqual({
       productName: 'Demo Phone X',
       offeredPrice: 70000,
       catalogPrice: 100000,
@@ -61,20 +43,16 @@ describe('verifySantaTeamRequest', () => {
   it.each([
     0,
     -1,
+    Number.NaN,
+    98000, // at the 2% floor: Santa grants it itself
+    99000,
     100000,
     150000,
-    Number.NaN,
-  ])('refuses an offer of %s', async (price) => {
-    expect(await verifySantaTeamRequest({ ...base, price })).toBeNull();
+  ])('refuses an offer of %s', (price) => {
+    expect(teamRequestFromTerms(terms, price, 'NGN')).toBeNull();
   });
 
-  it('refuses a product Santa does not list', async () => {
-    expect(
-      await verifySantaTeamRequest({
-        ...base,
-        productName: 'Made Up Phone',
-        price: 1000,
-      })
-    ).toBeNull();
+  it('accepts just under the floor', () => {
+    expect(teamRequestFromTerms(terms, 97999, 'NGN')?.offeredPrice).toBe(97999);
   });
 });

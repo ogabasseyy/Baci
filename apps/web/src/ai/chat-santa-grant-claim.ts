@@ -21,9 +21,34 @@ function windows(text: string): string[] {
   });
 }
 
-export function claimsUnverifiedSantaGrant(text: string): boolean {
+/** Amounts written in a sentence: with a currency, or 3+ digits / separators. */
+const SPOKEN_AMOUNT =
+  /(?:₦|\bNGN\s?|\$|£|€)\s?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)|\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)\b(?![A-Za-z])/gi;
+
+function spokenAmounts(text: string): number[] {
+  return Array.from(text.matchAll(SPOKEN_AMOUNT)).map((match) =>
+    Number.parseFloat((match[1] ?? match[2] ?? '').replace(/,/g, ''))
+  );
+}
+
+const cents = (amount: number) => Math.round(amount * 100);
+
+/**
+ * True when the words promise a price nobody checked. With no verified line
+ * any spoken grant of an amount counts; beside verified lines, only amounts
+ * other than those lines' granted and usual prices do.
+ */
+export function claimsUnverifiedSantaGrant(
+  text: string,
+  allowedAmounts: readonly number[] = []
+): boolean {
+  const allowed = new Set(allowedAmounts.map(cents));
   return windows(text).some(
     (window) =>
-      GRANT_WORD.test(window) && AMOUNT.test(window) && !NEGATION.test(window)
+      GRANT_WORD.test(window) &&
+      AMOUNT.test(window) &&
+      !NEGATION.test(window) &&
+      (allowed.size === 0 ||
+        spokenAmounts(window).some((amount) => !allowed.has(cents(amount))))
   );
 }

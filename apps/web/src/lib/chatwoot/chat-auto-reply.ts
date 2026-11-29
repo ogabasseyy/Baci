@@ -121,6 +121,19 @@ export async function runChatAutoReply(
   }
   const reason = needsHandover(result.reply);
   if (reason) return handOver(binding, event, reason);
+  // Santa asks the team: queue the chat first, and only then let Santa tell
+  // the shopper a person will look, with the wish in the note and the push.
+  if (result.santaTeamRequest) {
+    return handOver(
+      binding,
+      event,
+      santaTeamRequestNote(result.santaTeamRequest),
+      {
+        customerMessage: result.reply.reply,
+        pushBody: santaTeamRequestPushBody(result.santaTeamRequest),
+      }
+    );
+  }
 
   // Recheck right before sending in case a person replied meanwhile.
   if (!(await isStillPending(binding, conversationId))) return 'skipped';
@@ -143,19 +156,6 @@ export async function runChatAutoReply(
   // customer pending with nobody queued: a person takes it from here.
   if (!sent) {
     return handOver(binding, event, 'the reply could not be sent');
-  }
-  // Santa told the shopper a person will look at the wish: hand it over
-  // quietly, with the wish and the offer in a private note for the team.
-  if (result.santaTeamRequest) {
-    return handOver(
-      binding,
-      event,
-      santaTeamRequestNote(result.santaTeamRequest),
-      {
-        tellCustomer: false,
-        pushBody: santaTeamRequestPushBody(result.santaTeamRequest),
-      }
-    );
   }
   if (result.cards?.length) {
     const cards = await prepareChatwootProductCards(

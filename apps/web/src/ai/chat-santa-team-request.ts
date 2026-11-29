@@ -1,11 +1,12 @@
-import { getCachedSantaProductList } from '@/ai/santa-data';
+import { isSantaGrantedPriceWithinCeiling } from '@baci/shared/lib';
+import type { SantaProductTerms } from '@/lib/chatwoot/santa-price-terms';
 
 /**
  * Santa may ask the store's team to look at a wish it cannot approve itself:
  *
  *   ACTION:ASK_TEAM|PRODUCT:<exact catalog name>|PRICE:<shopper's offer>
  *
- * The store checks the product and the number, then hands the chat to a person
+ * The store checks the product's live terms and the number, then hands the chat to a person
  * with the wish in a private note. Nothing is granted by this line.
  */
 const TEAM_REQUEST_SOURCE = String.raw`ACTION:ASK_TEAM\|PRODUCT:((?:(?!ACTION:).)+?)\|PRICE:\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?![\d,])(?:\s*[A-Z]{3}\b)?[.,!?;:]*`;
@@ -36,29 +37,30 @@ export function stripSantaTeamRequests(text: string): string {
 }
 
 /**
- * The request as the team will read it, or null when the product is not one
- * Santa lists or the offer is not a real amount below its usual price.
+ * The request as the team will read it, from the product's live terms, or
+ * null when the offer is not a real amount below what Santa may approve
+ * itself (Santa grants those directly; no person is needed).
  */
-export async function verifySantaTeamRequest(input: {
-  merchantId: string;
-  priceNegotiationEnabled: boolean;
-  currency: string;
-  productName: string;
-  price: number;
-}): Promise<SantaTeamRequest | null> {
-  if (!Number.isFinite(input.price) || !(input.price > 0)) return null;
-  const listed = await getCachedSantaProductList(
-    input.merchantId,
-    input.priceNegotiationEnabled
-  );
-  const product = listed.find((entry) => entry.name === input.productName);
-  if (!product || !(product.price > 0) || input.price >= product.price) {
+export function teamRequestFromTerms(
+  terms: SantaProductTerms,
+  price: number,
+  currency: string
+): SantaTeamRequest | null {
+  if (!Number.isFinite(price) || !(price > 0)) return null;
+  if (
+    price >= terms.catalogPrice ||
+    isSantaGrantedPriceWithinCeiling(
+      terms.catalogPrice,
+      price,
+      terms.maxDiscountPercentage
+    )
+  ) {
     return null;
   }
   return {
-    productName: product.name,
-    offeredPrice: input.price,
-    catalogPrice: product.price,
-    currency: input.currency,
+    productName: terms.name,
+    offeredPrice: price,
+    catalogPrice: terms.catalogPrice,
+    currency,
   };
 }

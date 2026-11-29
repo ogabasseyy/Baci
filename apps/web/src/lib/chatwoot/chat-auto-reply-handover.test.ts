@@ -64,9 +64,16 @@ describe('handOver', () => {
     expect(mocks.alert).toHaveBeenCalledOnce();
   });
 
-  it('can hand over without a second customer message', async () => {
-    await handOver(binding, event, 'a Santa wish', { tellCustomer: false });
-    expect(publicPosts()).toHaveLength(0);
+  it('sends its own customer words instead of the standard ones', async () => {
+    await handOver(binding, event, 'a Santa wish', {
+      customerMessage: 'The elves will look at your wish.',
+    });
+    expect(publicPosts()).toEqual([
+      [
+        binding,
+        { conversationId: 7, content: 'The elves will look at your wish.' },
+      ],
+    ]);
     expect(mocks.alert).toHaveBeenCalledOnce();
   });
 

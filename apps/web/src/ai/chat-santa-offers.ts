@@ -8,7 +8,7 @@ import {
   parseSantaTeamRequests,
   type SantaTeamRequest,
   stripSantaTeamRequests,
-  verifySantaTeamRequest,
+  teamRequestFromTerms,
 } from '@/ai/chat-santa-team-request';
 import {
   fetchSantaProductEntry,
@@ -30,6 +30,10 @@ import {
 /** Shown instead of Santa's own words when a price could not be verified. */
 export const SANTA_NO_DEAL_REPLY =
   "Ho ho ho! The elves checked the workshop, and that price would put us both on the naughty list, so I can't approve it. Tell me another wish or a budget and we'll see what Santa can do.";
+
+/** Shown when Santa asked the team but wrote no words of its own. */
+export const SANTA_TEAM_REQUEST_REPLY =
+  "Ho ho ho! I've passed your wish to the elves at the workshop. A member of the team will look at it here in this chat.";
 
 const SANTA_GRANTED_FALLBACK_TEXT =
   'Ho ho ho! Your wish is granted. Your offer is below.';
@@ -129,17 +133,37 @@ async function verifySantaOffer(input: {
 
 const UNPARSED_ACTION_RE = /\bACTION\s*:\s*(?:ADD_TO_CART|ASK_TEAM)\b/i;
 
-/** A checked team request, or none when the line names nothing real. */
+/**
+ * A team request checked against the product's live price and limit (never
+ * the cached list), or none when it names nothing real, Santa could approve
+ * it itself, or the check fails or outlives the shared deadline.
+ */
 async function checkTeamRequest(
   input: {
     merchantId: string;
     priceNegotiationEnabled: boolean;
     currency: string;
+    timeoutMs?: number;
   },
   request: { productName: string; price: number }
 ): Promise<SantaTeamRequest | null> {
   try {
-    return await verifySantaTeamRequest({ ...input, ...request });
+    const lookup = loadSantaProductTerms({
+      merchantId: input.merchantId,
+      priceNegotiationEnabled: input.priceNegotiationEnabled,
+      currency: input.currency,
+      productName: request.productName,
+    });
+    const terms = input.timeoutMs
+      ? await withTimeout(
+          lookup,
+          input.timeoutMs,
+          'Santa team request check timed out'
+        )
+      : await lookup;
+    return terms
+      ? teamRequestFromTerms(terms, request.price, input.currency)
+      : null;
   } catch {
     return null;
   }
@@ -180,7 +204,7 @@ export async function verifySantaAnswer(input: {
     // Santa's words promise a person; with no checked request nobody would come.
     if (asked && !teamRequest) return refused;
     return {
-      reply: visible,
+      reply: visible || (teamRequest ? SANTA_TEAM_REQUEST_REPLY : ''),
       offers: [],
       dropped: false,
       ...(teamRequest ? { teamRequest } : {}),
@@ -210,6 +234,12 @@ export async function verifySantaAnswer(input: {
       (offer): offer is ChatSantaOffer => offer !== null
     );
     if (offers.length !== actions.length) return refused;
+    // Words may only name the prices these checked lines carry.
+    const backed = offers.flatMap((offer) => [
+      offer.grantedPrice,
+      offer.catalogPrice,
+    ]);
+    if (claimsUnverifiedSantaGrant(visible, backed)) return refused;
     return {
       reply: visible || SANTA_GRANTED_FALLBACK_TEXT,
       offers,

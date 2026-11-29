@@ -129,4 +129,40 @@ describe('runChatAutoReply with Santa offers', () => {
       }
     );
   });
+
+  describe('bugfix: Santa promised the team before the chat was queued', () => {
+    const teamResult = {
+      ok: true,
+      reply: { ...reply, reply: 'I will ask the elves at the workshop.' },
+      santaOffers: [],
+      santaTeamRequest: {
+        productName: 'Demo Phone X',
+        offeredPrice: 70000,
+        catalogPrice: 100000,
+        currency: 'NGN',
+      },
+    };
+
+    it('moves the chat to the team before telling the shopper', async () => {
+      const order: string[] = [];
+      mocks.status.mockImplementation(async () => {
+        order.push('queued');
+        return true;
+      });
+      mocks.post.mockImplementation(async (_binding, message) => {
+        if (!message.isPrivate) order.push('told shopper');
+        return true;
+      });
+      mocks.generate.mockResolvedValue(teamResult);
+      await runChatAutoReply(binding, event);
+      expect(order).toEqual(['queued', 'told shopper']);
+    });
+
+    it('never promises the team when the queue move fails', async () => {
+      mocks.status.mockResolvedValue(false);
+      mocks.generate.mockResolvedValue(teamResult);
+      expect(await runChatAutoReply(binding, event)).toBe('failed');
+      expect(mocks.post).not.toHaveBeenCalled();
+    });
+  });
 });

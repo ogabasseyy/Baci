@@ -64,14 +64,15 @@ export async function isStillPending(
 
 /**
  * Moves the chat to a person, alerts the merchant and leaves the reason in a
- * private note. `tellCustomer: false` is for a reply that already told the
- * shopper a person will look (Santa asking the team).
+ * private note. `customerMessage` replaces the standard handover words (Santa
+ * telling the shopper the team will look); like them it is sent only once the
+ * chat really is in the team's queue.
  */
 export async function handOver(
   binding: ChatAutoReplyBinding,
   event: ChatWebhookMessageCreated,
   reason: string,
-  options: { tellCustomer?: boolean; pushBody?: string } = {}
+  options: { customerMessage?: string; pushBody?: string } = {}
 ): Promise<ChatAutoReplyOutcome> {
   const conversationId = event.conversation.id;
   if (!(await isStillPending(binding, conversationId))) return 'skipped';
@@ -99,12 +100,10 @@ export async function handOver(
       ? alertMerchantOfHandover(alertEvent, { pushBody: options.pushBody })
       : alertMerchantOfHandover(alertEvent)
   ).catch(() => undefined);
-  if (options.tellCustomer !== false) {
-    await postAssistantMessage(binding, {
-      conversationId,
-      content: HANDOVER_MESSAGE,
-    });
-  }
+  await postAssistantMessage(binding, {
+    conversationId,
+    content: options.customerMessage || HANDOVER_MESSAGE,
+  });
   await postAssistantMessage(binding, {
     conversationId,
     content: `Assistant handed this over: ${reason}.`,

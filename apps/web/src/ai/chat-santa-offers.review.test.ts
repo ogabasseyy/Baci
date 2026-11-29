@@ -1,0 +1,149 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  catalog: vi.fn(),
+  row: vi.fn(),
+  stock: vi.fn(),
+  entry: vi.fn(),
+}));
+vi.mock('@/lib/chatwoot/is-chat-product-in-stock', () => ({
+  isChatProductInStock: mocks.stock,
+}));
+vi.mock('@/ai/santa-data', () => ({
+  getCachedSantaProductList: mocks.catalog,
+  fetchSantaProductEntry: mocks.entry,
+}));
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: () => ({
+    from: () => {
+      const chain: Record<string, unknown> = {};
+      chain.select = () => chain;
+      chain.eq = () => chain;
+      chain.maybeSingle = () => mocks.row();
+      return chain;
+    },
+  }),
+}));
+
+import {
+  SANTA_NO_DEAL_REPLY,
+  SANTA_TEAM_REQUEST_REPLY,
+  verifySantaAnswer,
+} from './chat-santa-offers';
+
+const input = (text: string) => ({
+  text,
+  merchantId: '11111111-1111-4111-8111-111111111111',
+  priceNegotiationEnabled: true,
+  currency: 'NGN',
+});
+const refused = { reply: SANTA_NO_DEAL_REPLY, offers: [], dropped: true };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.stock.mockResolvedValue(true);
+  mocks.entry.mockResolvedValue({
+    name: 'Demo Phone X',
+    max_discount_percentage: 2,
+  });
+  mocks.catalog.mockResolvedValue([
+    {
+      name: 'Demo Phone X',
+      price: 100000,
+      max_discount_percentage: 2,
+      max_margin_discount_percentage: 2,
+      brand: null,
+    },
+  ]);
+  mocks.row.mockResolvedValue({
+    data: {
+      id: 'p-1',
+      name: 'Demo Phone X',
+      slug: 'demo-phone-x',
+      price: 100000,
+      has_variants: false,
+    },
+    error: null,
+  });
+});
+
+const ask = (price: string, words = 'I will ask the elves.') =>
+  `${words} ACTION:ASK_TEAM|PRODUCT:Demo Phone X|PRICE:${price}`;
+
+describe('bugfix: a spoken price could differ from the verified action', () => {
+  it('refuses words granting ₦50,000 beside a verified ₦98,000 line', async () => {
+    const result = await verifySantaAnswer(
+      input(
+        'Wish granted at ₦50,000! ACTION:ADD_TO_CART|PRODUCT:Demo Phone X|PRICE:98000'
+      )
+    );
+    expect(result).toEqual(refused);
+  });
+
+  it('keeps words that grant exactly the verified price', async () => {
+    const result = await verifySantaAnswer(
+      input(
+        'Wish granted at ₦98,000 instead of ₦100,000! ACTION:ADD_TO_CART|PRODUCT:Demo Phone X|PRICE:98000'
+      )
+    );
+    expect(result).toMatchObject({
+      dropped: false,
+      offers: [{ grantedPrice: 98000 }],
+    });
+  });
+});
+
+describe('bugfix: team requests were checked against a stale or loose price', () => {
+  it('refuses an offer Santa could have approved itself', async () => {
+    // 2% off ₦100,000 is ₦98,000: ₦99,000 needs no person.
+    expect(await verifySantaAnswer(input(ask('99000')))).toEqual(refused);
+  });
+
+  it('uses the live price and limit, not the cached list', async () => {
+    mocks.row.mockResolvedValue({
+      data: {
+        id: 'p-1',
+        name: 'Demo Phone X',
+        slug: 'demo-phone-x',
+        price: 120000,
+        has_variants: false,
+      },
+      error: null,
+    });
+    const result = await verifySantaAnswer(input(ask('70000')));
+    expect(result.teamRequest).toEqual({
+      productName: 'Demo Phone X',
+      offeredPrice: 70000,
+      catalogPrice: 120000,
+      currency: 'NGN',
+    });
+    expect(mocks.entry).toHaveBeenCalledWith(
+      expect.any(String),
+      true,
+      'Demo Phone X',
+      120000
+    );
+  });
+
+  it('refuses when two products share the name (ambiguous live read)', async () => {
+    mocks.row.mockResolvedValue({ data: null, error: { message: 'multiple' } });
+    expect(await verifySantaAnswer(input(ask('70000')))).toEqual(refused);
+  });
+
+  it('refuses when the check outlives the shared deadline', async () => {
+    mocks.row.mockReturnValue(new Promise(() => undefined));
+    const result = await verifySantaAnswer({
+      ...input(ask('70000')),
+      timeoutMs: 20,
+    });
+    expect(result).toEqual(refused);
+  });
+});
+
+describe('bugfix: an action-only team request left the shopper with no reply', () => {
+  it('tells the shopper the team will look', async () => {
+    const result = await verifySantaAnswer(input(ask('70000', '')));
+    expect(result.reply).toBe(SANTA_TEAM_REQUEST_REPLY);
+    expect(result.teamRequest?.offeredPrice).toBe(70000);
+  });
+});

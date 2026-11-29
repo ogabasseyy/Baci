@@ -189,9 +189,9 @@ export async function finalizePetrockLookup({
   supabaseAdmin: AdminClient;
   terminalStatus: 'completed' | 'refunded_error' | 'refunded_not_found';
 }) {
-  const finalize = () =>
+  const finalize = (saved: ImeiLookupResponseBody = body) =>
     callBooleanRpc(supabaseAdmin, 'finalize_petrock_imei_lookup', {
-      p_cached_response: body,
+      p_cached_response: saved,
       p_cached_status: status,
       p_lease_token: leaseToken ?? null,
       p_lookup_id: lookupId,
@@ -210,7 +210,12 @@ export async function finalizePetrockLookup({
       throw error;
     const opened = await openWalletRefund({ lookupId, leaseToken });
     if (opened !== 'refund_owed' && opened !== 'duplicate') throw error;
-    return await finalize();
+    // Saved as refunded to the PiggyVest wallet: the app reads this marker
+    // to end its re-checks (Codex P2).
+    return await finalize({
+      ...body,
+      refund: 'piggyvest_wallet',
+    } as ImeiLookupResponseBody);
   }
 }
 

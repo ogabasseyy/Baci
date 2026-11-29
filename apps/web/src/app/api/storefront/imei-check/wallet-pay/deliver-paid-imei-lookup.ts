@@ -1,75 +1,23 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
-import type { ImeiAccessClient } from '@/lib/imei-access';
 import {
   cacheLookupResponse,
   cacheSuccessfulLookup,
 } from '../route-cache-helpers';
 import { errorBody, type ImeiLookupRow, json } from '../route-helpers';
+import type {
+  DeliverPaidImeiLookupDeps,
+  DeliverPaidImeiLookupInput,
+} from './deliver-paid-imei-lookup.types';
+import { deliverPaidPetrockLookup } from './deliver-paid-petrock-lookup';
 
-type ClaimAnswer =
-  | {
-      status: 'claimed' | 'reclaimed';
-      purpose: 'imei_check' | 'vtu';
-      purchaseRef: string;
-      amountKobo: number;
-      claimToken: string;
-    }
-  | {
-      status:
-        | 'not_found'
-        | 'not_confirmed'
-        | 'busy'
-        | 'fulfilled'
-        | 'refund_owed'
-        | 'refunded';
-    };
+export type {
+  DeliverPaidImeiLookupDeps,
+  DeliverPaidImeiLookupInput,
+  PreparedProvider,
+} from './deliver-paid-imei-lookup.types';
 
-// Only the fields of a prepared provider this step uses.
-interface PreparedProvider {
-  binding: { provider: string };
-  provider: { submit: (input: never) => Promise<unknown> };
-  serviceTier: { checksIncluded?: unknown; name?: unknown };
-}
-
-/** What a Petrock (asynchronous) delivery needs to place the order. */
-export type PetrockDelivery = {
-  lookup: ImeiLookupRow;
-  prepared: PreparedProvider;
-  normalizedImei: string;
-};
-
-export interface DeliverPaidImeiLookupDeps {
-  claim: (operationId: string) => Promise<ClaimAnswer>;
-  // Only the current claimant (its token) may finish delivery.
-  finish: (
-    operationId: string,
-    outcome: 'fulfilled' | 'failed',
-    claimToken: string
-  ) => Promise<string>;
-  refund: (paymentId: string) => Promise<string>;
-  prepare: (
-    lookup: ImeiLookupRow
-  ) => Promise<PreparedProvider | { response: Response }>;
-  // The lookup's stored status, re-read to prove a result was persisted.
-  readStatus: (lookupId: string) => Promise<string | null>;
-  /**
-   * Places a Petrock order for a paid lookup with no store-credit debit (the
-   * database records it only while this delivery holds the claim) and
-   * answers the pending (or immediate) outcome. Its poller saves the result
-   * later, and a definite failure opens the PiggyVest refund first.
-   */
-  submitPetrock: (input: PetrockDelivery) => Promise<Response>;
-}
-
-type Input = {
-  lookup: ImeiLookupRow;
-  operationId: string;
-  normalizedImei: string;
-  supabaseAdmin: ImeiAccessClient;
-  /** The payment the caller read for this operation (customer-scoped). */
-  payment: { purpose: string; purchaseRef: string; amountKobo: number };
-};
+type Input = DeliverPaidImeiLookupInput;
 type Outcome = {
   body: Record<string, unknown>;
   status: number;
@@ -184,33 +132,6 @@ type SickwOutcome = {
 };
 
 /**
- * A Petrock check: the order is placed once (the submission is recorded under
- * this delivery's claim, so a reclaim that finds the lookup no longer pending
- * never places it again), and the claim stays while the order is in flight:
- * the drain never refunds it, and the poller saves the result or, on a
- * definite failure, opens the refund first. An immediate result is recorded
- * delivered here (best effort; the drain records a saved result otherwise).
- */
-async function deliverPetrock(
-  input: Input,
-  deps: DeliverPaidImeiLookupDeps,
-  claimToken: string,
-  prepared: PreparedProvider
-) {
-  const response = await deps.submitPetrock({
-    lookup: input.lookup,
-    normalizedImei: input.normalizedImei,
-    prepared,
-  });
-  const now = await deps.readStatus(input.lookup.id).catch(() => null);
-  if (now === 'completed')
-    await deps
-      .finish(input.operationId, 'fulfilled', claimToken)
-      .catch(() => 'conflict');
-  return noStore(response);
-}
-
-/**
  * IMEI check paid from the PiggyVest wallet, final step: run the lookup once
  * the payment is CONFIRMED, exactly once (the database delivery claim), and
  * refund exactly once if the lookup fails definitively. The caller has read
@@ -308,7 +229,12 @@ export async function deliverPaidImeiLookup(
     !('response' in prepared) &&
     prepared.binding.provider === 'petrock'
   )
-    return await deliverPetrock(input, deps, claim.claimToken, prepared);
+    return await deliverPaidPetrockLookup(
+      input,
+      deps,
+      claim.claimToken,
+      prepared
+    );
   if (moved || 'response' in prepared || prepared.binding.provider !== 'sickw')
     return await failAndRefund(input, deps, claim.claimToken, {
       body: errorBody({

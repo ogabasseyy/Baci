@@ -450,6 +450,12 @@ describe('lookupPriceKobo', () => {
       });
       const response = await deliverPaidImeiLookup(base, d);
       expect(response.status).toBe(502);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      // Marked as a PiggyVest refund, so the app ends its re-checks (Codex P2).
+      await expect(response.json()).resolves.toEqual({
+        status: 'error',
+        refund: 'piggyvest_wallet',
+      });
       expect(d.finish).not.toHaveBeenCalled();
     });
 

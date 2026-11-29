@@ -160,6 +160,13 @@ describe('Petrock lookup state transitions', () => {
         lookupId: 'lookup-1',
       });
       expect(rpc).toHaveBeenCalledTimes(2);
+      // Saved with the PiggyVest refund marker the app reads (Codex P2).
+      expect(rpc.mock.calls[1][1]).toMatchObject({
+        p_cached_response: { success: false, refund: 'piggyvest_wallet' },
+      });
+      expect(rpc.mock.calls[0][1].p_cached_response).not.toHaveProperty(
+        'refund'
+      );
     });
 
     it('an already owed refund is saved too (exactly once in the ledger)', async () => {

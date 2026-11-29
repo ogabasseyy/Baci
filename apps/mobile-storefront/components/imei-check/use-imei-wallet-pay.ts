@@ -45,8 +45,12 @@ export function imeiWalletPayCovers(input: {
   payableTiers?: readonly ImeiServiceTierKey[] | null | 'loading';
 }) {
   const { tier } = input;
-  // Only Sickw-backed checks can be paid this way (server rule).
-  if (IMEI_SERVICE_TIERS[tier].providerServiceId === 'petrock-only')
+  // A Petrock-only check is paid this way only when the server says so (a
+  // server that delivers Petrock wallet payments lists it as payable).
+  if (
+    IMEI_SERVICE_TIERS[tier].providerServiceId === 'petrock-only' &&
+    !(Array.isArray(input.payableTiers) && input.payableTiers.includes(tier))
+  )
     return false;
   if (input.refusedTiers?.includes(tier)) return false;
   // A check the server routes to Petrock today is never offered (walk

@@ -1,0 +1,61 @@
+import 'server-only';
+import type {
+  DeliverPaidImeiLookupDeps,
+  DeliverPaidImeiLookupInput,
+  PreparedProvider,
+} from './deliver-paid-imei-lookup.types';
+
+/** A saved IMEI result names the device: never kept by a cache (Muse). */
+function noStore<R extends Response>(response: R): R {
+  response.headers.set('Cache-Control', 'no-store');
+  return response;
+}
+
+/**
+ * An immediate Petrock failure of a wallet-paid check, answered as refunded
+ * to the PiggyVest wallet: the app reads the marker to end its re-checks
+ * (Codex P2). The saved outcome carries the same marker.
+ */
+async function asWalletRefund(response: Response) {
+  const body: unknown = await response.json().catch(() => null);
+  return new Response(
+    JSON.stringify({
+      ...(body && typeof body === 'object' && !Array.isArray(body) ? body : {}),
+      refund: 'piggyvest_wallet',
+      status: 'error',
+    }),
+    {
+      headers: { 'Content-Type': 'application/json' },
+      status: response.status,
+    }
+  );
+}
+
+/**
+ * A Petrock check: the order is placed once (the submission is recorded under
+ * this delivery's claim, so a reclaim that finds the lookup no longer pending
+ * never places it again), and the claim stays while the order is in flight:
+ * the drain never refunds it, and the poller saves the result or, on a
+ * definite failure, opens the refund first. An immediate result is recorded
+ * delivered here (best effort; the drain records a saved result otherwise).
+ */
+export async function deliverPaidPetrockLookup(
+  input: DeliverPaidImeiLookupInput,
+  deps: DeliverPaidImeiLookupDeps,
+  claimToken: string,
+  prepared: PreparedProvider
+) {
+  const response = await deps.submitPetrock({
+    lookup: input.lookup,
+    normalizedImei: input.normalizedImei,
+    prepared,
+  });
+  const now = await deps.readStatus(input.lookup.id).catch(() => null);
+  if (now === 'completed')
+    await deps
+      .finish(input.operationId, 'fulfilled', claimToken)
+      .catch(() => 'conflict');
+  if (now === 'refunded_error' || now === 'refunded_not_found')
+    return noStore(await asWalletRefund(response));
+  return noStore(response);
+}

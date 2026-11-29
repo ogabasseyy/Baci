@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   collectGateFailures,
+  collectPostCutoverFailures,
   GATE_MARKER,
   GATE_RUNBOOK,
   gitRepository,
@@ -21,6 +23,14 @@ const ANDROID_RELEASE = '.github/workflows/android-storefront-release.yml';
 const CI = '.github/workflows/ci.yml';
 const PIN_SHEET = 'apps/mobile-storefront/components/wallet/WalletPinSheet.tsx';
 const PIN_SHEET_SERVER_OFF = 'apps/mobile-storefront/components/wallet/WalletPinSheet.server-off.test.tsx';
+const ORIGIN_MAIN_SHA = execFileSync('git', ['rev-parse', 'refs/remotes/origin/main'], {
+  cwd: ROOT,
+  encoding: 'utf8',
+}).trim();
+const GATE_TEST_FILES = repository
+  .listTracked('.github/scripts')
+  .filter((file) => /^\.github\/scripts\/storefront-release-gate(?:-[\w-]+)?\.test\.mjs$/.test(file))
+  .sort();
 
 // The real repository with some files replaced, added (string) or removed (null).
 function withFiles(files) {
@@ -38,8 +48,32 @@ function withFiles(files) {
   };
 }
 
-test('the repository satisfies the storefront release gate', () => {
-  assert.deepEqual(collectGateFailures(repository), []);
+function withGatedFiles(files = {}) {
+  const gatedIos = repository
+    .readFile(IOS_RELEASE)
+    .replace(/on:\n  push:\n(?:    .*\n)*?    tags:/, 'on:\n  push:\n    tags:');
+  const gatedAndroid = repository
+    .readFile(ANDROID_RELEASE)
+    .replace(/on:\n  push:\n(?:    .*\n)*?    tags:/, 'on:\n  push:\n    tags:');
+  const ciStep = `      - name: Test storefront release gate\n        run: node --test ${GATE_TEST_FILES.join(' ')}\n`;
+  const gatedCi = repository
+    .readFile(CI)
+    .replace('      - name: Test CI change-scope resolver', `${ciStep}      - name: Test CI change-scope resolver`);
+  return withFiles({
+    [GATE_MARKER]: JSON.stringify({
+      baseline_commit: ORIGIN_MAIN_SHA,
+      purpose: 'Synthetic active gate fixture',
+      runbook: GATE_RUNBOOK,
+    }),
+    [IOS_RELEASE]: gatedIos,
+    [ANDROID_RELEASE]: gatedAndroid,
+    [CI]: gatedCi,
+    ...files,
+  });
+}
+
+test('the repository has completed the storefront release gate cutover and keeps restored triggers and source guards', () => {
+  assert.deepEqual(collectPostCutoverFailures(repository), []);
 });
 
 test('TestFlight-only runs use separate cancellation and job queues', () => {
@@ -56,27 +90,37 @@ test('TestFlight-only runs use separate cancellation and job queues', () => {
 });
 
 test('the gate fails when a new PiggyVest mobile file lacks a server-off test', () => {
-  const failures = collectGateFailures(withFiles({ [PIN_SHEET]: 'export function WalletPinSheet() {}' }));
+  const failures = collectGateFailures(withGatedFiles({ [PIN_SHEET]: 'export function WalletPinSheet() {}' }));
   assert.deepEqual(failures, [
     `${PIN_SHEET} is a new or changed PiggyVest storefront file without a server-off test: add ${PIN_SHEET_SERVER_OFF} (see ${GATE_RUNBOOK})`,
   ]);
-  const placeholder = withFiles({ [PIN_SHEET]: 'export function WalletPinSheet() {}', [PIN_SHEET_SERVER_OFF]: "test('off', () => {});" });
+  const placeholder = withGatedFiles({ [PIN_SHEET]: 'export function WalletPinSheet() {}', [PIN_SHEET_SERVER_OFF]: "test('off', () => {});" });
   assert.deepEqual(collectGateFailures(placeholder), [
     `${PIN_SHEET} is a new or changed PiggyVest storefront file whose server-off test ${PIN_SHEET_SERVER_OFF} does not import it or lacks a live test with an assertion (see ${GATE_RUNBOOK})`,
   ]);
-  const covered = withFiles({
+  const covered = withGatedFiles({
     [PIN_SHEET]: 'export function WalletPinSheet() {}',
     [PIN_SHEET_SERVER_OFF]: "import { WalletPinSheet } from './WalletPinSheet';\ntest('off', () => { expect(WalletPinSheet).toBeDefined(); });",
   });
   assert.deepEqual(collectGateFailures(covered), []);
 });
 
-test('the gate fails when a storefront release workflow regains its main push trigger', () => {
+test('post-cutover checks fail if restored triggers are dropped or the gate marker returns', () => {
   const ios = repository.readFile(IOS_RELEASE);
-  const pushOnMain = ios.replace('  push:\n    tags:', '  push:\n    branches:\n      - main\n    tags:');
-  assert.notEqual(pushOnMain, ios, 'fixture must change the iOS trigger');
-  assert.deepEqual(collectGateFailures(withFiles({ [IOS_RELEASE]: pushOnMain })), [
-    `${IOS_RELEASE} push trigger must list only tags (found: branches, tags)`,
+  const gatedIos = ios.replace(/on:\n  push:\n(?:    .*\n)*?    tags:/, 'on:\n  push:\n    tags:');
+  assert.notEqual(gatedIos, ios, 'fixture must drop main branches and paths');
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [IOS_RELEASE]: gatedIos })), [
+    `${IOS_RELEASE} push trigger must target branches: [main] (found: [])`,
+    `${IOS_RELEASE} push trigger must include restored storefront paths`,
+  ]);
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [GATE_MARKER]: '{}' })), [
+    `${GATE_MARKER} must be removed once the storefront release gate is lifted`,
+  ]);
+  const restoredCiStep = repository
+    .readFile(CI)
+    .replace('      - name: Test CI change-scope resolver', '      - name: Test storefront release gate\n        run: echo x\n      - name: Test CI change-scope resolver');
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [CI]: restoredCiStep })), [
+    `${CI} must remove the "Test storefront release gate" step after cutover`,
   ]);
 });
 
@@ -85,7 +129,7 @@ test('the gate fails when another workflow ships or dispatches the storefront', 
   const dispatcher = 'on:\n  push:\n    branches: [main]\njobs:\n  a:\n    steps:\n      - run: gh workflow run ios-storefront-release.yml\n';
   assert.deepEqual(
     collectGateFailures(
-      withFiles({ '.github/workflows/eas-update.yml': easUpdate, '.github/workflows/nightly.yml': dispatcher })
+      withGatedFiles({ '.github/workflows/eas-update.yml': easUpdate, '.github/workflows/nightly.yml': dispatcher })
     ),
     [
       '.github/workflows/eas-update.yml builds or ships the storefront app but is not covered by the storefront release gate',
@@ -95,7 +139,7 @@ test('the gate fails when another workflow ships or dispatches the storefront', 
   const byName = 'on:\n  push:\n    branches: [main]\njobs:\n  a:\n    steps:\n      - run: gh workflow run "iOS Storefront Production Release" --ref main\n';
   const shippingAction = 'runs:\n  using: composite\n  steps:\n    - working-directory: apps/mobile-storefront\n      run: bundle exec fastlane ios release\n      shell: bash\n';
   const failures = collectGateFailures(
-    withFiles({ '.github/workflows/train.yml': byName, '.github/actions/ship-storefront/action.yml': shippingAction })
+    withGatedFiles({ '.github/workflows/train.yml': byName, '.github/actions/ship-storefront/action.yml': shippingAction })
   );
   assert.equal(failures.length, 2);
   assert.equal(failures[0], '.github/actions/ship-storefront/action.yml builds or ships the storefront app but is not covered by the storefront release gate');
@@ -103,13 +147,16 @@ test('the gate fails when another workflow ships or dispatches the storefront', 
 });
 
 test('the gate fails closed without its marker, runbook or a reachable baseline', () => {
-  assert.deepEqual(collectGateFailures(withFiles({ [GATE_MARKER]: null })), [
+  assert.deepEqual(collectGateFailures(withGatedFiles({ [GATE_MARKER]: null })), [
     `${GATE_MARKER} is missing: the storefront release gate needs its marker (see ${GATE_RUNBOOK})`,
   ]);
-  assert.deepEqual(collectGateFailures(withFiles({ [GATE_RUNBOOK]: null })), [`${GATE_RUNBOOK} is missing`]);
-  const marker = JSON.parse(repository.readFile(GATE_MARKER));
-  const unknownBaseline = JSON.stringify({ ...marker, baseline_commit: 'f'.repeat(40) });
-  assert.deepEqual(collectGateFailures(withFiles({ [GATE_MARKER]: unknownBaseline })), [
+  assert.deepEqual(collectGateFailures(withGatedFiles({ [GATE_RUNBOOK]: null })), [`${GATE_RUNBOOK} is missing`]);
+  const unknownBaseline = JSON.stringify({
+    baseline_commit: 'f'.repeat(40),
+    purpose: 'Synthetic active gate fixture',
+    runbook: GATE_RUNBOOK,
+  });
+  assert.deepEqual(collectGateFailures(withGatedFiles({ [GATE_MARKER]: unknownBaseline })), [
     `${GATE_MARKER} baseline_commit ${'f'.repeat(40)} must be a commit on main (refs/remotes/origin/main) that HEAD contains; the gate needs full git history`,
   ]);
 });
@@ -134,18 +181,18 @@ test('the OTA guard must stay in place and run before the source is selected', (
   const ota = repository.readFile(OTA_WORKFLOW);
   const misplaced = `${OTA_WORKFLOW} must run the "${OTA_GUARD_STEP}" step right after its checkout and before "Validate and select reviewed source" in its export job`;
   const withoutGuard = ota.replace(`- name: ${OTA_GUARD_STEP}`, '- name: Renamed step');
-  assert.deepEqual(collectGateFailures(withFiles({ [OTA_WORKFLOW]: withoutGuard })), [misplaced]);
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [OTA_WORKFLOW]: withoutGuard })), [misplaced]);
   const guard = readStep(readJob(ota, 'export'), OTA_GUARD_STEP).text;
   const ownJob = ota
     .replace(`${guard}\n`, '')
     .replace('  export:\n', `  gate:\n    runs-on: ubuntu-24.04\n    steps:\n${guard}\n  export:\n`);
   assert.notEqual(ownJob, ota, 'fixture must move the guard');
-  assert.deepEqual(collectGateFailures(withFiles({ [OTA_WORKFLOW]: ownJob })), [
+  assert.deepEqual(collectGateFailures(withGatedFiles({ [OTA_WORKFLOW]: ownJob })), [
     `${OTA_WORKFLOW} must keep a single job (found: gate, export): the gate guards cover one job`,
     misplaced,
   ]);
   const loosened = guard.replaceAll(GATE_MARKER, '.github/other.json').replace('${{ inputs.source_sha }}', "${{ github.sha }}");
-  assert.deepEqual(collectGateFailures(withFiles({ [OTA_WORKFLOW]: ota.replace(guard, loosened) })), [
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [OTA_WORKFLOW]: ota.replace(guard, loosened) })), [
     `${OTA_WORKFLOW} "${OTA_GUARD_STEP}" must refuse sources that carry ${GATE_MARKER}`,
     `${OTA_WORKFLOW} "${OTA_GUARD_STEP}" must check SOURCE_SHA from inputs.source_sha`,
   ]);
@@ -163,10 +210,10 @@ test('the OTA guard must stay in place and run before the source is selected', (
   ]) {
     const mutated = guard.replace(from, to);
     assert.notEqual(mutated, guard, `fixture must change: ${from}`);
-    assert.deepEqual(collectGateFailures(withFiles({ [OTA_WORKFLOW]: ota.replace(guard, mutated) })), [refusalFailure], from);
+    assert.deepEqual(collectPostCutoverFailures(withFiles({ [OTA_WORKFLOW]: ota.replace(guard, mutated) })), [refusalFailure], from);
   }
   const skippable = guard.replace('        env:', '        continue-on-error: true\n        env:');
-  assert.deepEqual(collectGateFailures(withFiles({ [OTA_WORKFLOW]: ota.replace(guard, skippable) })), [
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [OTA_WORKFLOW]: ota.replace(guard, skippable) })), [
     `${OTA_WORKFLOW} "${OTA_GUARD_STEP}" must run unconditionally and fail the export`,
   ]);
 });
@@ -175,47 +222,48 @@ test('each store release must refuse commits that are not on main before doing a
   const ios = repository.readFile(IOS_RELEASE);
   const guard = readStep(readJob(ios, 'build-and-submit'), RELEASE_GUARD_STEP).text;
   const misplaced = `${IOS_RELEASE} must run "${RELEASE_GUARD_STEP}" right after "Checkout" in its build-and-submit job`;
-  assert.deepEqual(collectGateFailures(withFiles({ [IOS_RELEASE]: ios.replace(`${guard}\n`, '') })), [misplaced]);
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [IOS_RELEASE]: ios.replace(`${guard}\n`, '') })), [misplaced]);
   const later = ios.replace(`${guard}\n`, '').replace('      - name: Setup pnpm\n', `${guard}\n      - name: Setup pnpm\n`);
-  assert.deepEqual(collectGateFailures(withFiles({ [IOS_RELEASE]: later })), [misplaced]);
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [IOS_RELEASE]: later })), [misplaced]);
   const loosened = guard.replace('refs/remotes/origin/main', 'HEAD').replace('${{ github.sha }}', '${{ inputs.build_number }}');
-  assert.deepEqual(collectGateFailures(withFiles({ [IOS_RELEASE]: ios.replace(guard, loosened) })), [
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [IOS_RELEASE]: ios.replace(guard, loosened) })), [
     `${IOS_RELEASE} "${RELEASE_GUARD_STEP}" must refuse a RELEASE_SHA from github.sha that is not on refs/remotes/origin/main`,
   ]);
   const skippable = guard.replace('        env:', "        if: github.event_name == 'push'\n        env:");
-  assert.deepEqual(collectGateFailures(withFiles({ [IOS_RELEASE]: ios.replace(guard, skippable) })), [
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [IOS_RELEASE]: ios.replace(guard, skippable) })), [
     `${IOS_RELEASE} "${RELEASE_GUARD_STEP}" must run unconditionally and fail the release`,
   ]);
   const android = repository.readFile(ANDROID_RELEASE);
   const shallow = android.replace(/(      - name: Checkout\n(?:        .*\n)*?)          fetch-depth: 0\n/, '$1');
   assert.notEqual(shallow, android, 'fixture must drop the full-history checkout');
-  assert.deepEqual(collectGateFailures(withFiles({ [ANDROID_RELEASE]: shallow })), [
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [ANDROID_RELEASE]: shallow })), [
     `${ANDROID_RELEASE} "Checkout" in its build-and-deploy job must fetch full history (fetch-depth: 0) so the guard can see main`,
   ]);
 });
 
-test('CI must run every gate test, unconditionally, in its changes job', () => {
-  const ci = repository.readFile(CI);
+test('CI must run every gate test, unconditionally, in its changes job while gated', () => {
+  const gated = withGatedFiles();
+  const ci = gated.readFile(CI);
   const step = readStep(readJob(ci, 'changes'), 'Test storefront release gate').text;
   const softened = step.replace('        run:', '        continue-on-error: true\n        run:');
-  assert.deepEqual(collectGateFailures(withFiles({ [CI]: ci.replace(step, softened) })), [
+  assert.deepEqual(collectGateFailures(withGatedFiles({ [CI]: ci.replace(step, softened) })), [
     `${CI} "Test storefront release gate" must run unconditionally in its changes job`,
   ]);
   const skipped = step.replace('        run:', "        if: github.event_name == 'push'\n        run:");
-  assert.deepEqual(collectGateFailures(withFiles({ [CI]: ci.replace(step, skipped) })), [
+  assert.deepEqual(collectGateFailures(withGatedFiles({ [CI]: ci.replace(step, skipped) })), [
     `${CI} "Test storefront release gate" must run unconditionally in its changes job`,
   ]);
   const narrowed = step.replace(' .github/scripts/storefront-release-gate-git.test.mjs', '');
   assert.notEqual(narrowed, step, 'fixture must drop a gate test');
-  assert.deepEqual(collectGateFailures(withFiles({ [CI]: ci.replace(step, narrowed) })), [
+  assert.deepEqual(collectGateFailures(withGatedFiles({ [CI]: ci.replace(step, narrowed) })), [
     `${CI} "Test storefront release gate" must run node --test with .github/scripts/storefront-release-gate-git.test.mjs`,
   ]);
-  assert.deepEqual(collectGateFailures(withFiles({ [CI]: ci.replace(`${step}\n`, '') })), [
+  assert.deepEqual(collectGateFailures(withGatedFiles({ [CI]: ci.replace(`${step}\n`, '') })), [
     `${CI} must run the "Test storefront release gate" step in its changes job`,
   ]);
   const jobSkipped = ci.replace('  changes:\n', "  changes:\n    if: github.event_name == 'push'\n");
   assert.notEqual(jobSkipped, ci, 'fixture must add a job condition');
-  assert.deepEqual(collectGateFailures(withFiles({ [CI]: jobSkipped })), [`${CI} changes job must run unconditionally`]);
+  assert.deepEqual(collectGateFailures(withGatedFiles({ [CI]: jobSkipped })), [`${CI} changes job must run unconditionally`]);
 });
 
 test('shipping split across a caller workflow and a local composite action still fails the gate', () => {
@@ -234,7 +282,7 @@ test('shipping split across a caller workflow and a local composite action still
   ].join('\n');
   const action = "runs:\n  using: composite\n  steps:\n    - shell: bash\n      run: bundle exec fastlane ios release\n";
   const failures = collectGateFailures(
-    withFiles({ '.github/workflows/zz-nightly.yml': caller, '.github/actions/zz-ship/action.yml': action })
+    withGatedFiles({ '.github/workflows/zz-nightly.yml': caller, '.github/actions/zz-ship/action.yml': action })
   );
   assert.ok(
     failures.includes('.github/workflows/zz-nightly.yml builds or ships the storefront app but is not covered by the storefront release gate'),
@@ -244,7 +292,7 @@ test('shipping split across a caller workflow and a local composite action still
 
 test('a workflow that pushes a release tag fails the gate', () => {
   const tagger = 'name: Tagger\non:\n  workflow_dispatch:\njobs:\n  tag:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: git push origin v999-storefront\n';
-  const failures = collectGateFailures(withFiles({ '.github/workflows/zz-tagger.yml': tagger }));
+  const failures = collectGateFailures(withGatedFiles({ '.github/workflows/zz-tagger.yml': tagger }));
   assert.equal(failures.filter((failure) => failure.startsWith('.github/workflows/zz-tagger.yml creates a release tag')).length, 1);
 });
 
@@ -254,9 +302,9 @@ test('the manual App Store submit must refuse commits that are not on main', () 
   const submit = repository.readFile(SUBMIT);
   const guard = readStep(readJob(submit, 'submit'), RELEASE_GUARD_STEP).text;
   const misplaced = `${SUBMIT} must run "${RELEASE_GUARD_STEP}" right after "Checkout" in its submit job`;
-  assert.deepEqual(collectGateFailures(withFiles({ [SUBMIT]: submit.replace(`${guard}\n`, '') })), [misplaced]);
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [SUBMIT]: submit.replace(`${guard}\n`, '') })), [misplaced]);
   const shallow = submit.replace('          fetch-depth: 0\n', '');
-  assert.deepEqual(collectGateFailures(withFiles({ [SUBMIT]: shallow })), [
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [SUBMIT]: shallow })), [
     `${SUBMIT} "Checkout" in its submit job must fetch full history (fetch-depth: 0) so the guard can see main`,
   ]);
 });
@@ -266,7 +314,7 @@ test('the OTA export may not run anything before its checkout and guard', () => 
   const ota = repository.readFile(OTA_WORKFLOW);
   const first = ota.replace(/uses: actions\/checkout@\S+/, 'run: echo work before the guard');
   assert.notEqual(first, ota, 'fixture must replace the checkout');
-  const failures = collectGateFailures(withFiles({ [OTA_WORKFLOW]: first }));
+  const failures = collectPostCutoverFailures(withFiles({ [OTA_WORKFLOW]: first }));
   assert.deepEqual(failures, [`${OTA_WORKFLOW} must start its export job with an actions/checkout step: nothing may run before the guard`]);
 });
 
@@ -279,7 +327,7 @@ test('the gate fails when a workflow ships the storefront through a package scri
   const storefront = withScripts('apps/mobile-storefront/package.json', { 'zz:upload': 'eas submit --platform ios' });
   const workflow = 'on:\n  push:\n    branches: [main]\njobs:\n  a:\n    steps:\n      - run: pnpm run zz:ship\n';
   const failures = collectGateFailures(
-    withFiles({ '.github/workflows/nightly-ship.yml': workflow, 'package.json': root, 'apps/mobile-storefront/package.json': storefront })
+    withGatedFiles({ '.github/workflows/nightly-ship.yml': workflow, 'package.json': root, 'apps/mobile-storefront/package.json': storefront })
   );
   assert.ok(
     failures.includes('.github/workflows/nightly-ship.yml builds or ships the storefront app but is not covered by the storefront release gate'),
@@ -291,21 +339,21 @@ test('the OTA publish workflow keeps its release gate refusal guard', () => {
   const publish = repository.readFile(OTA_PUBLISH_WORKFLOW);
   assert.ok(publish, `${OTA_PUBLISH_WORKFLOW} must exist`);
   const withoutGuard = publish.replace(`- name: ${OTA_GUARD_STEP}`, '- name: Renamed step');
-  assert.deepEqual(collectGateFailures(withFiles({ [OTA_PUBLISH_WORKFLOW]: withoutGuard })), [
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [OTA_PUBLISH_WORKFLOW]: withoutGuard })), [
     `${OTA_PUBLISH_WORKFLOW} must run the "${OTA_GUARD_STEP}" step right after its checkout and before "Validate and select reviewed source" in its publish job`,
   ]);
   const withoutRollbackGuard = publish.replace(
     '- name: Refuse rollback target held by the storefront release gate',
     '- name: Renamed rollback guard'
   );
-  assert.deepEqual(collectGateFailures(withFiles({ [OTA_PUBLISH_WORKFLOW]: withoutRollbackGuard })), [
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [OTA_PUBLISH_WORKFLOW]: withoutRollbackGuard })), [
     `${OTA_PUBLISH_WORKFLOW} must run "Refuse rollback target held by the storefront release gate" before "Rollback OTA update on ota.ogabassey.com and smoke-check manifest" in its publish job`,
   ]);
   const conditionalRollbackGuard = publish.replace(
     '- name: Refuse rollback target held by the storefront release gate\n',
     '- name: Refuse rollback target held by the storefront release gate\n        if: false\n'
   );
-  assert.deepEqual(collectGateFailures(withFiles({ [OTA_PUBLISH_WORKFLOW]: conditionalRollbackGuard })), [
+  assert.deepEqual(collectPostCutoverFailures(withFiles({ [OTA_PUBLISH_WORKFLOW]: conditionalRollbackGuard })), [
     `${OTA_PUBLISH_WORKFLOW} "Refuse rollback target held by the storefront release gate" must run unconditionally and fail gated rollbacks`,
   ]);
 });

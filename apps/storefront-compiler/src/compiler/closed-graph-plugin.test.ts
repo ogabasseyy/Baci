@@ -78,5 +78,16 @@ describe('closed-graph-plugin', () => {
         new Set(['react', 'react-dom'])
       )
     ).rejects.toThrow(/Prohibited merchant subpath specifier/);
+
+    await expect(
+      bundleVirtual(
+        new Map([
+          [
+            'src/App.tsx',
+            `export default function App() { return <div>{encodeURIComponent(document.cookie)}</div>; }`,
+          ],
+        ])
+      )
+    ).rejects.toThrow(/Prohibited cookie access/);
   });
 });

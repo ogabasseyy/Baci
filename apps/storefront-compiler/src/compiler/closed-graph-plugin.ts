@@ -5,6 +5,7 @@ import {
   BANNED_MERCHANT_SUBPATH_SPECIFIERS,
   isProhibitedImportSpecifier,
 } from './banned-specifiers';
+import { assertNoMerchantCookieAccess } from './cookie-source-guard';
 
 function resolveCompilerPackageRoot(startDir: string): string {
   let currentDir = path.resolve(startDir);
@@ -227,6 +228,16 @@ export function createClosedStorefrontGraphPlugin(options: {
           throw new StorefrontCompilerError(
             'GRAPH_ESCAPE_BLOCKED',
             `Unsupported source extension: "${ext}"`
+          );
+        }
+        if (
+          !args.path.startsWith('__baci_') &&
+          !/\.d\.[cm]?ts$/i.test(args.path)
+        ) {
+          assertNoMerchantCookieAccess(
+            args.path,
+            contents,
+            ext as 'tsx' | 'ts' | 'jsx' | 'js'
           );
         }
         return {

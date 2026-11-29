@@ -31,11 +31,17 @@ function isImportExpressionNode(node: Node): node is ImportExpressionNode {
 
 export function assertNoUnresolvedDynamicImports(
   code: string,
-  allowedDynamicSpecifiers: ReadonlySet<string>
+  allowedDynamicSpecifiers: ReadonlySet<string>,
+  requireDefaultExport = false
 ): void {
-  let ast: Node;
+  let ast: Node & { body?: unknown[] };
   try {
-    ast = parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
+    ast = parse(code, {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+    }) as Node & {
+      body?: unknown[];
+    };
   } catch (error) {
     throw new StorefrontCompilerError(
       'GRAPH_ESCAPE_BLOCKED',
@@ -43,6 +49,42 @@ export function assertNoUnresolvedDynamicImports(
         ? `Failed to parse prebundled module syntax: ${error.message}`
         : 'Failed to parse prebundled module syntax'
     );
+  }
+
+  if (requireDefaultExport) {
+    const hasDefault =
+      Array.isArray(ast.body) &&
+      ast.body.some((stmt) => {
+        if (!isAstNode(stmt)) return false;
+        if (stmt.type === 'ExportDefaultDeclaration') return true;
+        if (
+          stmt.type === 'ExportNamedDeclaration' &&
+          'specifiers' in stmt &&
+          Array.isArray(stmt.specifiers)
+        ) {
+          return stmt.specifiers.some((spec) => {
+            if (
+              !isAstNode(spec) ||
+              !('exported' in spec) ||
+              !isAstNode(spec.exported)
+            ) {
+              return false;
+            }
+            const exp = spec.exported as Node & {
+              name?: unknown;
+              value?: unknown;
+            };
+            return exp.name === 'default' || exp.value === 'default';
+          });
+        }
+        return false;
+      });
+    if (!hasDefault) {
+      throw new StorefrontCompilerError(
+        'GRAPH_ESCAPE_BLOCKED',
+        'Merchant entry module must provide a runtime default export'
+      );
+    }
   }
 
   const stack: Node[] = [ast];

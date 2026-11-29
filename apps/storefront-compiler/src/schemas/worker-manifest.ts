@@ -95,8 +95,8 @@ export const workerStorefrontManifestSchema = z
     mode: z.enum(['composable', 'full-code']),
     merchantSlug: z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/),
     entry: relativeSourcePathSchema.refine(
-      (p) => /\.(?:tsx|ts|jsx|js)$/.test(p),
-      'Manifest entry must be an executable .tsx, .ts, .jsx, or .js module'
+      (p) => /\.(?:tsx|ts|jsx|js)$/.test(p) && !/\.d\.[cm]?ts$/i.test(p),
+      'Manifest entry must be an executable .tsx, .ts, .jsx, or .js module (not a declaration file)'
     ),
     files: z
       .array(

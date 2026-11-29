@@ -62,7 +62,8 @@ export async function prebundleMerchantEntrySource(options: {
     const outputCode = result.outputFiles?.[0]?.text ?? '';
     assertNoUnresolvedDynamicImports(
       outputCode,
-      resolvedExternalDynamicImports
+      resolvedExternalDynamicImports,
+      true
     );
     return outputCode;
   } catch (error) {

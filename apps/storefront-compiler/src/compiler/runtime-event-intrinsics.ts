@@ -92,6 +92,16 @@ function wrapInlineClickProp(proto, prop) {
 
 function lockDomBoundaryIntrinsics() {
   NATIVE_OBJ_DEF_PROP(window, 'open', { configurable: false, writable: false, value: () => null });
+  try { NATIVE_OBJ_DEF_PROP(window, 'cookieStore', { configurable: false, writable: false, value: undefined }); } catch {}
+  if (WIN_PROTO && 'cookieStore' in WIN_PROTO) {
+    try { NATIVE_OBJ_DEF_PROP(WIN_PROTO, 'cookieStore', { configurable: false, get: () => undefined }); } catch {}
+  }
+  if (DOC_PROTO) {
+    try { NATIVE_OBJ_DEF_PROP(DOC_PROTO, 'cookie', { configurable: false, get: () => '', set: () => true }); } catch {}
+  }
+  if (typeof document !== 'undefined' && document) {
+    try { NATIVE_OBJ_DEF_PROP(document, 'cookie', { configurable: false, get: () => '', set: () => true }); } catch {}
+  }
   lockOpenShadowIntrinsic();
   if (EVENT_TARGET_PROTO && CALL_ET_ADD && CALL_ET_REMOVE && listenerRegistry && CALL_WEAKMAP_GET && CALL_WEAKMAP_SET) {
     const isSignalAborted = (sig) => {

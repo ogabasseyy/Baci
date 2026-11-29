@@ -91,5 +91,17 @@ describe('worker-manifest schema', () => {
         /repeated or trailing slashes/i
       );
     }
+
+    for (const dtsEntry of ['src/app.d.ts', 'src/App.D.TS']) {
+      const dtsManifest = createOgabasseyStorefrontManifest();
+      dtsManifest.entry = dtsEntry;
+      dtsManifest.files.push({
+        path: dtsEntry,
+        content: 'declare const App: () => null; export default App;',
+      });
+      expect(() => parseWorkerStorefrontManifest(dtsManifest)).toThrow(
+        /not a declaration file/i
+      );
+    }
   });
 });

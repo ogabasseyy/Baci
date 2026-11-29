@@ -27,7 +27,7 @@ function resolveCompilerPackageRoot(startDir: string): string {
 
 export const COMPILER_ROOT = resolveCompilerPackageRoot(import.meta.dirname);
 
-const PINNED_PACKAGE_ALLOWLIST: ReadonlySet<string> = new Set([
+export const PINNED_PACKAGE_ALLOWLIST: ReadonlySet<string> = new Set([
   'react',
   'react-dom',
   'scheduler',

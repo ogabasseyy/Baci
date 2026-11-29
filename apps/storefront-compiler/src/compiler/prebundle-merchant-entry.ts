@@ -2,8 +2,10 @@ import { build } from 'esbuild';
 import {
   COMPILER_ROOT,
   createClosedStorefrontGraphPlugin,
+  PINNED_PACKAGE_ALLOWLIST,
   StorefrontCompilerError,
 } from './closed-graph-plugin';
+import { assertNoMerchantCookieAccess } from './cookie-source-guard';
 import { assertNoUnresolvedDynamicImports } from './dynamic-import-guard';
 
 export const PREBUNDLE_VIRTUAL_ENTRY = '__baci_prebundled_app__.js';
@@ -30,6 +32,47 @@ export async function prebundleMerchantEntrySource(options: {
   } = options;
   const resolvedExternalDynamicImports = new Set<string>();
   try {
+    // First link all merchant-authored modules with third-party packages externalized
+    // so cross-module browser-global aliases and exported string constants are verified together.
+    const merchantGraphOnly = await build({
+      entryPoints: [entry],
+      absWorkingDir: COMPILER_ROOT,
+      bundle: true,
+      platform: targetRuntime === 'client' ? 'browser' : 'neutral',
+      format: 'esm',
+      jsx: 'automatic',
+      legalComments: 'none',
+      treeShaking: false,
+      write: false,
+      minify: false,
+      logLevel: 'silent',
+      define: { 'process.env.NODE_ENV': '"production"' },
+      plugins: [
+        createClosedStorefrontGraphPlugin({
+          virtualFiles,
+          declaredPackages,
+          declaredAssetIds,
+          externalSingletons: PINNED_PACKAGE_ALLOWLIST,
+        }),
+      ],
+    });
+    const rawMerchantGraph = merchantGraphOnly.outputFiles?.[0]?.text ?? '';
+    let firstModuleOffset = -1;
+    for (const vPath of virtualFiles.keys()) {
+      const markerIdx = rawMerchantGraph.indexOf(`// source:${vPath}\n`);
+      if (
+        markerIdx !== -1 &&
+        (firstModuleOffset === -1 || markerIdx < firstModuleOffset)
+      ) {
+        firstModuleOffset = markerIdx;
+      }
+    }
+    const strippedMerchantGraph =
+      firstModuleOffset > 0
+        ? `function __export() {}\n${rawMerchantGraph.slice(firstModuleOffset)}`
+        : rawMerchantGraph;
+    assertNoMerchantCookieAccess(entry, strippedMerchantGraph, 'js');
+
     const result = await build({
       entryPoints: [entry],
       absWorkingDir: COMPILER_ROOT,

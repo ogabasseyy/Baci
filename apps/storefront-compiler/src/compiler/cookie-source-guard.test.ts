@@ -11,6 +11,8 @@ describe('cookie-source-guard', () => {
           const catalog = { cookie: 'oatmeal-raisin' };
           const { product: { cookie } } = { product: { cookie: 'ginger-snap' } };
           const { [slug]: selectedPrice } = prices;
+          const ignore = (_a: unknown, _b: unknown) => {};
+          ignore(prices, { getDoc: () => document });
           const lookup = new Map([['cookie', 'choc-chip']]);
           return <section data-item={items[index]} data-price={selectedPrice} data-flavor={catalog.cookie} data-nested={cookie}>{lookup.get('cookie')}</section>;
         }`,
@@ -84,6 +86,14 @@ describe('cookie-source-guard', () => {
     [
       'window.cookieStore member access',
       `export default () => window.cookieStore;`,
+    ],
+    [
+      'Reflect.get([document][0], dynamicKey)',
+      `export default () => Reflect.get([document][0], ['coo', 'kie'].join(''));`,
+    ],
+    [
+      'for-of overwritten var key on document[key]',
+      `export default () => { var key = 'title'; for (key of ['cookie']) {} return (document as unknown as Record<string, string>)[key]; };`,
     ],
     [
       'Reflect.get(document, dynamicKey)',

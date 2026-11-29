@@ -57,7 +57,29 @@ const STREAM_BYOB_READER_PROTO = (() => {
   }
 })();
 
-const RAW_INTRINSIC_TARGETS = [
+const EXTRA_PROTOTYPE_SEEDS = [
+  (() => { try { return SAFE_OBJ_GET_PROTO([][Symbol.iterator]()); } catch { return null; } })(),
+  (() => { try { return SAFE_OBJ_GET_PROTO(''[Symbol.iterator]()); } catch { return null; } })(),
+  (() => { try { return SAFE_OBJ_GET_PROTO(new Map()[Symbol.iterator]()); } catch { return null; } })(),
+  (() => { try { return SAFE_OBJ_GET_PROTO(new Set()[Symbol.iterator]()); } catch { return null; } })(),
+  (() => { try { return SAFE_OBJ_GET_PROTO('a'.matchAll(/a/g)); } catch { return null; } })(),
+  (() => { try { return SAFE_OBJ_GET_PROTO(new URLSearchParams()[Symbol.iterator]()); } catch { return null; } })(),
+  (() => { try { return SAFE_OBJ_GET_PROTO(new Headers()[Symbol.iterator]()); } catch { return null; } })(),
+  (() => { try { const g = function* () {}; return g.constructor; } catch { return null; } })(),
+  (() => { try { const g = function* () {}; return g.prototype; } catch { return null; } })(),
+  (() => { try { const a = async () => {}; return a.constructor; } catch { return null; } })(),
+  (() => { try { const ag = async function* () {}; return ag.constructor; } catch { return null; } })(),
+  (() => { try { const ag = async function* () {}; return ag.prototype; } catch { return null; } })(),
+  (() => {
+    try {
+      return typeof ReadableStream === 'function' && typeof ReadableStream.prototype[Symbol.asyncIterator] === 'function'
+        ? SAFE_OBJ_GET_PROTO(new ReadableStream()[Symbol.asyncIterator]())
+        : null;
+    } catch { return null; }
+  })(),
+];
+
+const SEED_INTRINSIC_TARGETS = [
   Object, Object.prototype, Function, Function.prototype,
   Array, Array.prototype, String, String.prototype,
   Number, Number.prototype, Boolean, Boolean.prototype,
@@ -75,7 +97,6 @@ const RAW_INTRINSIC_TARGETS = [
   typeof ReadableStream !== 'undefined' ? ReadableStream.prototype : null,
   typeof ReadableStreamDefaultReader !== 'undefined' ? ReadableStreamDefaultReader : null,
   STREAM_DEFAULT_READER_PROTO,
-  STREAM_DEFAULT_READER_PROTO ? SAFE_OBJ_GET_PROTO(STREAM_DEFAULT_READER_PROTO) : null,
   typeof ReadableStreamBYOBReader !== 'undefined' ? ReadableStreamBYOBReader : null,
   STREAM_BYOB_READER_PROTO,
   typeof WritableStream !== 'undefined' ? WritableStream : null,
@@ -90,9 +111,25 @@ const RAW_INTRINSIC_TARGETS = [
   typeof TextEncoder !== 'undefined' ? TextEncoder.prototype : null,
   typeof TextDecoder !== 'undefined' ? TextDecoder : null,
   typeof TextDecoder !== 'undefined' ? TextDecoder.prototype : null,
+  ...EXTRA_PROTOTYPE_SEEDS,
   performance,
   globalThis,
 ].filter((t) => t !== null && (typeof t === 'object' || typeof t === 'function'));
+
+const RAW_INTRINSIC_TARGETS = (() => {
+  const seen = new SAFE_SET_CTOR();
+  const list = [];
+  for (let i = 0; i < SEED_INTRINSIC_TARGETS.length; i++) {
+    let cur = SEED_INTRINSIC_TARGETS[i];
+    while (cur !== null && (typeof cur === 'object' || typeof cur === 'function') && !SAFE_SET_HAS(seen, cur)) {
+      seen.add(cur);
+      list.push(cur);
+      if (cur === globalThis) break;
+      cur = SAFE_OBJ_GET_PROTO(cur);
+    }
+  }
+  return list;
+})();
 
 const PROTECTED_INTRINSIC_SET = new SAFE_SET_CTOR(
   RAW_INTRINSIC_TARGETS.filter((t) => t !== globalThis)

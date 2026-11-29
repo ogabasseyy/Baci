@@ -62,5 +62,22 @@ describe('prebundle-merchant-entry', () => {
       targetRuntime: 'client',
     });
     expect(dynamicOk).toContain('import("react")');
+
+    // Cross-module browser global alias + computed runtime cookie key is rejected across linked merchant files
+    await expect(
+      prebundleMerchantEntrySource({
+        entry: 'src/App.tsx',
+        virtualFiles: new Map([
+          ['src/doc.ts', `export const sharedDoc = document;`],
+          [
+            'src/App.tsx',
+            `import { sharedDoc as d } from './doc'; export default function App() { const k = ['coo', 'kie'].join(''); return String((d as unknown as Record<string, unknown>)[k]); }`,
+          ],
+        ]),
+        declaredPackages: new Set(['react']),
+        declaredAssetIds: new Set(),
+        targetRuntime: 'client',
+      })
+    ).rejects.toThrow(/Prohibited cookie access/);
   });
 });

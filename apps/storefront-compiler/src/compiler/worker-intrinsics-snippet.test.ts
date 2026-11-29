@@ -41,6 +41,28 @@ describe('worker-intrinsics-snippet', () => {
         readerProtoBlocked = true;
       }
       readerProto.read = () => Promise.reject(new Error('configurable reader poison'));
+      const arrayIterProto = Object.getPrototypeOf([][Symbol.iterator]());
+      let arrayIterBlocked = false;
+      try {
+        Object.defineProperty(arrayIterProto, 'next', {
+          configurable: false,
+          value: () => ({ done: true, value: undefined }),
+        });
+      } catch {
+        arrayIterBlocked = true;
+      }
+      arrayIterProto.next = () => { throw new Error('configurable iter poison'); };
+      const regexpIterProto = Object.getPrototypeOf('a'.matchAll(/a/g));
+      let regexpIterBlocked = false;
+      try {
+        Object.defineProperty(regexpIterProto, 'next', {
+          configurable: false,
+          value: () => ({ done: true, value: undefined }),
+        });
+      } catch {
+        regexpIterBlocked = true;
+      }
+      regexpIterProto.next = () => { throw new Error('configurable regexp iter poison'); };
       Uint8Array.prototype.set = () => { throw new Error('configurable poison'); };
       const nonEnumBag = {};
       Object.defineProperty(nonEnumBag, 'hidden', {
@@ -64,6 +86,13 @@ describe('worker-intrinsics-snippet', () => {
         readerProtoBlocked &&
         typeof new ReadableStream().getReader().read === 'function' &&
         !String(new ReadableStream().getReader().read).includes('configurable reader poison');
+      const iterCheck = [];
+      for (const x of ['a', 'b']) iterCheck.push(x);
+      const restoredArrayIter =
+        arrayIterBlocked &&
+        regexpIterBlocked &&
+        iterCheck.join(',') === 'a,b' &&
+        Array.from('ab'.matchAll(/[ab]/g), (m) => m[0]).join(',') === 'a,b';
       const cleanHtml = neutralizeExecutableSsrMarkup(
         '<main><script src="https://www.googletagmanager.com/gtm.js"></script><script/src="https://connect.facebook.net/x.js"></script><meta http-equiv="refresh" content="0;url=https://evil.example"><p>Safe</p></main>'
       );
@@ -85,6 +114,7 @@ describe('worker-intrinsics-snippet', () => {
         restoredMax,
         restoredUint8,
         restoredReaderProto,
+        restoredArrayIter,
         cleanHtml,
         retiredAfterUnremovable,
         staysRetired,
@@ -119,6 +149,7 @@ describe('worker-intrinsics-snippet', () => {
       restoredMax: 7,
       restoredUint8: true,
       restoredReaderProto: true,
+      restoredArrayIter: true,
       cleanHtml: '<main><p>Safe</p></main>',
       retiredAfterUnremovable: true,
       staysRetired: true,

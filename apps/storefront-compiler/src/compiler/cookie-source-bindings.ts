@@ -1,6 +1,8 @@
 import {
+  collectPatternIdentifiers,
   fnBodyReturnsBrowser,
   isBrowserGlobalExpr,
+  propagateCallBrowserEdges,
 } from './cookie-browser-expr';
 import {
   type AstRecord,
@@ -23,22 +25,6 @@ export interface ModuleCookieBindings {
   reflectiveCallIds: Set<string>;
 }
 
-function collectPatternIdentifiers(pattern: unknown, out: Set<string>): void {
-  if (!isAstNode(pattern)) return;
-  if (pattern.type === 'Identifier' && typeof pattern.name === 'string') {
-    out.add(pattern.name);
-    return;
-  }
-  for (const [k, v] of Object.entries(pattern)) {
-    if (k === 'type' || k === 'start' || k === 'end') continue;
-    if (Array.isArray(v)) {
-      for (const item of v) collectPatternIdentifiers(item, out);
-    } else {
-      collectPatternIdentifiers(v, out);
-    }
-  }
-}
-
 export function collectModuleCookieBindings(
   ast: AstRecord
 ): ModuleCookieBindings {
@@ -46,17 +32,24 @@ export function collectModuleCookieBindings(
   const constStringInits = new Map<string, AstRecord>();
   const constStrings = new Map<string, string>();
   const unsafeNames = new Set<string>();
+  const declaredOnce = new Set<string>();
   const browserGlobalRefs = new Set<string>();
   const browserReturningFns = new Set<string>();
   const reflectiveRefs = new Set<string>();
   const reflectiveCallIds = new Set<string>();
   const valueEdges: { targetPattern: AstRecord; expr: AstRecord }[] = [];
-  const fnDefs: { name: string; fnNode: AstRecord }[] = [];
+  const fnDefs = new Map<string, AstRecord>();
+  const callNodes: AstRecord[] = [];
 
   const markUnsafe = (name: string): void => {
     safeConstObjects.delete(name);
     constStringInits.delete(name);
     unsafeNames.add(name);
+  };
+  const markPatternUnsafe = (pat: unknown): void => {
+    const ids = new Set<string>();
+    collectPatternIdentifiers(pat, ids);
+    for (const id of ids) markUnsafe(id);
   };
 
   const stack: AstRecord[] = [ast];
@@ -68,10 +61,12 @@ export function collectModuleCookieBindings(
       isAstNode(cur.id) &&
       typeof cur.id.name === 'string'
     ) {
-      fnDefs.push({ name: cur.id.name, fnNode: cur });
+      fnDefs.set(cur.id.name, cur);
+    } else if (cur.type === 'CallExpression' && Array.isArray(cur.arguments)) {
+      callNodes.push(cur);
     }
     if (cur.type === 'VariableDeclaration' && Array.isArray(cur.declarations)) {
-      const isConst = cur.kind === 'const';
+      const canFold = cur.kind === 'const' || cur.kind === 'var';
       for (const decl of cur.declarations) {
         if (!isAstNode(decl)) continue;
         if (isAstNode(decl.id) && isAstNode(decl.init)) {
@@ -82,19 +77,19 @@ export function collectModuleCookieBindings(
             (decl.init.type === 'ArrowFunctionExpression' ||
               decl.init.type === 'FunctionExpression')
           ) {
-            fnDefs.push({ name: decl.id.name, fnNode: decl.init });
+            fnDefs.set(decl.id.name, decl.init);
           }
         }
         if (
-          isConst &&
+          canFold &&
           isAstNode(decl.id) &&
           decl.id.type === 'Identifier' &&
           typeof decl.id.name === 'string' &&
           isAstNode(decl.init) &&
           !unsafeNames.has(decl.id.name) &&
-          !constStringInits.has(decl.id.name) &&
-          !safeConstObjects.has(decl.id.name)
+          !declaredOnce.has(decl.id.name)
         ) {
+          declaredOnce.add(decl.id.name);
           if (
             decl.init.type === 'ObjectExpression' &&
             isPureDataValueExpr(decl.init)
@@ -104,9 +99,7 @@ export function collectModuleCookieBindings(
             constStringInits.set(decl.id.name, decl.init);
           }
         } else {
-          const ids = new Set<string>();
-          collectPatternIdentifiers(decl.id, ids);
-          for (const id of ids) markUnsafe(id);
+          markPatternUnsafe(decl.id);
         }
       }
     } else if (
@@ -114,22 +107,36 @@ export function collectModuleCookieBindings(
       isAstNode(cur.left) &&
       isAstNode(cur.right)
     ) {
-      const ids = new Set<string>();
-      collectPatternIdentifiers(cur.left, ids);
-      for (const id of ids) markUnsafe(id);
+      markPatternUnsafe(cur.left);
       valueEdges.push({ targetPattern: cur.left, expr: cur.right });
-    } else if (cur.type === 'UpdateExpression' && isAstNode(cur.argument)) {
-      const ids = new Set<string>();
-      collectPatternIdentifiers(cur.argument, ids);
-      for (const id of ids) markUnsafe(id);
+    } else if (cur.type === 'UpdateExpression') {
+      markPatternUnsafe(cur.argument);
+    } else if (
+      (cur.type === 'ForOfStatement' || cur.type === 'ForInStatement') &&
+      isAstNode(cur.left)
+    ) {
+      if (
+        cur.left.type === 'VariableDeclaration' &&
+        Array.isArray(cur.left.declarations)
+      ) {
+        for (const d of cur.left.declarations) {
+          if (isAstNode(d) && isAstNode(d.id)) {
+            markPatternUnsafe(d.id);
+            if (isAstNode(cur.right)) {
+              valueEdges.push({ targetPattern: d.id, expr: cur.right });
+            }
+          }
+        }
+      } else {
+        markPatternUnsafe(cur.left);
+        if (isAstNode(cur.right)) {
+          valueEdges.push({ targetPattern: cur.left, expr: cur.right });
+        }
+      }
     } else if (Array.isArray(cur.params)) {
-      const ids = new Set<string>();
-      for (const param of cur.params) collectPatternIdentifiers(param, ids);
-      for (const id of ids) markUnsafe(id);
+      for (const param of cur.params) markPatternUnsafe(param);
     } else if (cur.type === 'CatchClause') {
-      const ids = new Set<string>();
-      collectPatternIdentifiers(cur.param, ids);
-      for (const id of ids) markUnsafe(id);
+      markPatternUnsafe(cur.param);
     } else if (
       (cur.type === 'ImportSpecifier' ||
         cur.type === 'ImportDefaultSpecifier' ||
@@ -164,8 +171,15 @@ export function collectModuleCookieBindings(
   }
 
   for (let pass = 0; pass < 8; pass++) {
-    let changed = false;
-    for (const { name, fnNode } of fnDefs) {
+    let changed = propagateCallBrowserEdges(
+      callNodes,
+      fnDefs,
+      browserGlobalRefs,
+      reflectiveRefs,
+      constStrings,
+      browserReturningFns
+    );
+    for (const [name, fnNode] of fnDefs) {
       if (
         !browserReturningFns.has(name) &&
         fnBodyReturnsBrowser(
@@ -186,14 +200,15 @@ export function collectModuleCookieBindings(
         reflectiveRefs,
         constStrings
       );
-      const exprIsBrowser = isBrowserGlobalExpr(
-        expr,
-        browserGlobalRefs,
-        reflectiveRefs,
-        constStrings,
-        browserReturningFns
-      );
-      if (exprIsBrowser) {
+      if (
+        isBrowserGlobalExpr(
+          expr,
+          browserGlobalRefs,
+          reflectiveRefs,
+          constStrings,
+          browserReturningFns
+        )
+      ) {
         const ids = new Set<string>();
         collectPatternIdentifiers(targetPattern, ids);
         for (const id of ids) {

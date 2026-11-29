@@ -10,8 +10,8 @@ const MAX_TURNS = 8;
 /**
  * The recent exchange, oldest first, without the message being answered, and
  * whether it is the whole chat. `complete` is false when the chat could not be
- * read, an older page exists, or more turns were cut than are kept: Santa then
- * treats the earlier chat as unknown.
+ * read, an older page exists, more turns were cut than are kept, or a message
+ * was too long to keep whole: Santa then treats the earlier chat as unknown.
  */
 export async function loadChatAutoReplyHistoryWithStatus(
   binding: ChatAutoReplyBinding,
@@ -43,7 +43,12 @@ export async function loadChatAutoReplyHistoryWithStatus(
   }));
   return {
     turns,
-    complete: !result.hasOlder && conversational.length <= MAX_TURNS,
+    complete:
+      !result.hasOlder &&
+      conversational.length <= MAX_TURNS &&
+      conversational.every(
+        (message) => message.text.length <= CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH
+      ),
   };
 }
 

@@ -57,3 +57,23 @@ describe('loadChatAutoReplyHistoryWithStatus', () => {
     });
   });
 });
+
+describe('bugfix: a cut-off message is not a full history', () => {
+  it('is not complete when a kept turn is longer than what is read', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/messages')
+        ? {
+            body: {
+              payload: [
+                message(1, { content: `${'a '.repeat(1100)}I offer 50k` }),
+                message(2, { content: 'yes' }),
+              ],
+            },
+          }
+        : { body: conversation(7) }
+    );
+    expect((await loadChatAutoReplyHistoryWithStatus(bot, 7, 2)).complete).toBe(
+      false
+    );
+  });
+});

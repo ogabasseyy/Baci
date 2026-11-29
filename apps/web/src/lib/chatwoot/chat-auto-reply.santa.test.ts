@@ -175,6 +175,18 @@ describe('runChatAutoReply with Santa offers', () => {
     });
   });
 
+  it('treats a cut-off current message as a chat not read in full', async () => {
+    mocks.history.mockResolvedValue({ turns: [], complete: true });
+    mocks.generate.mockResolvedValue({ ok: true, reply, santaOffers: [] });
+    await runChatAutoReply(binding, {
+      ...event,
+      content: 'a '.repeat(1100),
+    });
+    expect(mocks.generate).toHaveBeenCalledWith(
+      expect.objectContaining({ historyComplete: false })
+    );
+  });
+
   it('tells the assistant when the earlier chat could not be read in full', async () => {
     mocks.history.mockResolvedValue({ turns: [], complete: false });
     mocks.generate.mockResolvedValue({ ok: true, reply, santaOffers: [] });

@@ -9,6 +9,7 @@ import {
   santaNamesOutsideCompany,
   santaPromisesAPerson,
   santaRevealsStoreCosts,
+  santaTypesANumber,
 } from '@/ai/santa-money-rule';
 import {
   shopperAmounts,
@@ -42,6 +43,10 @@ export type SantaWishReply = {
   offers: ChatSantaOffer[];
   handover?: SantaHandover;
 };
+
+/** "I won't pay 70k", "70k is too much": the amount is not an offer. */
+const REFUSES =
+  /\b(?:won['’]?t|will not|can['’]?t|cannot|not|never|no way|refuse[sd]?|don['’]?t|wouldn['’]?t|isn['’]?t|too (?:much|expensive|high|dear|costly))\b/i;
 
 /** Why Santa's own words cannot be sent, or null when they are fine. */
 function wordsProblem(draft: string): string | null {
@@ -102,18 +107,22 @@ export function decideSantaWishReply(input: {
       : [...shopperMessages].reverse();
     // Several different amounts in one message: the team is told none
     // rather than a guess.
-    const amounts = messages
-      .map(
-        (message) =>
-          new Set(
-            shopperAmounts(
-              withoutForeignAmounts(message, input.currency),
-              productName ?? ''
-            )
+    // A refused amount is no offer either.
+    const latest = messages
+      .map((message) => ({
+        message,
+        amounts: new Set(
+          shopperAmounts(
+            withoutForeignAmounts(message, input.currency),
+            productName ?? ''
           )
-      )
-      .find((found) => found.size > 0);
-    const [shopperOffer] = amounts?.size === 1 ? amounts : [];
+        ),
+      }))
+      .find(({ amounts }) => amounts.size > 0);
+    const [shopperOffer] =
+      latest?.amounts.size === 1 && !REFUSES.test(latest.message)
+        ? latest.amounts
+        : [];
     return {
       reply: SANTA_ELF_HANDOVER_REPLY,
       offers: [],
@@ -135,7 +144,16 @@ export function decideSantaWishReply(input: {
   if (offers.length > 0) {
     const draft = verified.reply || SANTA_GRANTED_FALLBACK_TEXT;
     const problem = wordsProblem(unnumbered(draft));
-    return problem ? handover(problem) : { reply: draft, offers };
+    if (problem) return handover(problem);
+    // The grant stands; words with a number of their own are swapped for the
+    // store's, so nothing sits beside the price line that could contradict it.
+    const names = offers.map((offer) => offer.name);
+    return {
+      reply: santaTypesANumber(unnumbered(draft), names)
+        ? SANTA_GRANTED_FALLBACK_TEXT
+        : draft,
+      offers,
+    };
   }
   if (verified.dropped) {
     return handover('Santa tried to agree a price the store would not honour');

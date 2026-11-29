@@ -203,3 +203,17 @@ describe('bugfix: written-out amounts are money', () => {
     expect(containsSantaMoneyTalk(text)).toBe(false);
   });
 });
+
+describe('bugfix: scale words that only count are not money', () => {
+  it.each([
+    'I wish a million children could receive gifts',
+    'A thousand thanks, Santa',
+    'I have wished it a hundred times',
+  ])('leaves %s alone', (text) => {
+    expect(containsSantaMoneyTalk(text)).toBe(false);
+  });
+
+  it.each(['I have a million', 'about three grand'])('flags %s', (text) => {
+    expect(containsSantaMoneyTalk(text)).toBe(true);
+  });
+});

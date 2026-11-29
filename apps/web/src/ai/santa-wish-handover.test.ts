@@ -271,3 +271,46 @@ describe('bugfix: amounts the team note must not guess', () => {
     expect(result.handover?.shopperOffer).toBeUndefined();
   });
 });
+
+describe('bugfix: nothing beside the store price can contradict it', () => {
+  const offers = [offer('Demo Phone 15', 98000)];
+
+  it.each([
+    "You'll save 50!",
+    'It is half price for you!',
+    'I knocked a little off the price.',
+  ])('hands over a savings claim: %s', (reply) => {
+    expect(handedOver(decide(reply, { offers }))).toBe(true);
+  });
+
+  it.each([
+    'Wish granted, that is 50 better!',
+    'Wish granted, you keep twenty!',
+    'Your wish is granted, half of it was kindness!',
+  ])('keeps the offer but swaps in store words for %s', (reply) => {
+    expect(decide(reply, { offers })).toEqual({
+      reply: 'Ho ho ho! Your wish is granted.',
+      offers,
+    });
+  });
+
+  it.each([
+    'Your Demo Phone 15 wish is granted!',
+    'The 15 is a lovely choice, with 128GB!',
+    'Granted in time for Christmas 2026!',
+  ])('keeps Santa own words: %s', (reply) => {
+    expect(decide(reply, { offers })).toEqual({ reply, offers });
+  });
+});
+
+describe('bugfix: a refused amount is not the shopper offer', () => {
+  it.each([
+    "Santa, I won't pay 70k for Demo Phone X",
+    'I will not pay 70k',
+    '70k is too much for me',
+  ])('reports no offer for "%s"', (message) => {
+    const result = decide('x', { shopper: [message] });
+    expect(handedOver(result)).toBe(true);
+    expect(result.handover?.shopperOffer).toBeUndefined();
+  });
+});

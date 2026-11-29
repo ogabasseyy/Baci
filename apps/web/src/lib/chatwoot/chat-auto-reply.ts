@@ -97,7 +97,11 @@ export async function runChatAutoReply(
         conversationId,
         question,
         history,
-        historyComplete,
+        // A cut-off question hides words too, like an unread earlier chat.
+        historyComplete:
+          historyComplete &&
+          (event.content ?? '').trim().length <=
+            CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
       });
       const latest = await isLatestChatMessage(
         binding,

@@ -36,7 +36,9 @@ const OFFER_CONTEXT_NUMBER = new RegExp(
   String.raw`(?:\b(?:offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing))\b[\s:,-]*(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}${AMOUNT}|\b(?:i|we)(?:'?ve)?(?: only| just)? (?:have|got)(?: only| just)? \d{2,}(?:[.,]\d+)*)\b(?!\s?(?:${COUNTS})\b)|\b\d+(?:[.,]\d+)*\s+(?:is\s+)?(?:my|the)\s+(?:(?:final|last|best|max)\s+)?(?:offer|budget)\b`,
   'i'
 );
-const SCALE_WORD = /\b(?:thousand|million|billion|grand|hundred)\b/i;
+/** "A million", not "a million children" or "a thousand thanks". */
+const SCALE_WORD =
+  /\b(?:thousand|million|billion|grand|hundred)\b(?!\s+(?:of\s+)?(?:children|kids|people|families|wishes|times|years|days|smiles|thanks|hugs|stars|reasons|blessings|lights|miles)\b)/i;
 /** "50k", "2m", "1.5bn", "3mn", "2 mil": money shorthands (not "5G", "M2"). */
 const SHORTHAND = /\b\d+(?:\.\d+)?\s?(?:k|m|mn|mil|bn|b)\b/i;
 const PERCENT = /\d\s?%|\b(?:per ?cent|percent)\b/i;
@@ -75,8 +77,40 @@ export function containsSantaMoneyTalk(message: string): boolean {
 const DEAL_TERMS =
   /\b(?:instal(?:l)?ments?|payment plans?|down ?payments?|deposits?|part[- ]?payments?|pay small small|pay (?:later|monthly|in (?:parts|bits))|layaway|(?:split|spread)(?: up)?(?: the)? (?:payment|cost|price|bill)s?|pay (?:over|weekly|bit by bit|in installments)|discount(?:s|ed)?|cheaper|price (?:drop|cut))\b|\b(?:(?:it'?s|is|for|totally|completely|absolutely|100%)\s+free|free (?:of charge|delivery|shipping|gift)|no charge|(?:at|for) no (?:extra )?cost|on the house|won'?t cost (?:you )?(?:a thing|anything|a kobo|a penny)|costs? (?:you )?nothing|for nothing|zero cost|gratis|complimentary)\b/i;
 
+/** Claims about savings or a price compared with another. */
+const SAVINGS =
+  /\b(?:you(?:'ll| will)? save(?! (?:my|your|our|the|this|that|their|his|her)\b)|savings|half[- ]?(?:price|off)|(?:less|lower) than (?:usual|normal)|below the (?:usual|normal|original|listed)|knock(?:ed|ing)?\b[^.!?]{0,20}\boff|off the price|reduced price|better price)\b/i;
+
 export function mentionsSantaDealTerms(text: string): boolean {
-  return DEAL_TERMS.test(plain(text));
+  return DEAL_TERMS.test(plain(text)) || SAVINGS.test(plain(text));
+}
+
+const SPEC =
+  /\b\d+(?:\.\d+)?\s?(?:GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|px|G)\b|\b20[2-9]\d\b/gi;
+const ANY_NUMBER = new RegExp(
+  String.raw`\d|\b(?:${SMALL_WORDS}|${LARGE_WORDS}|half|twice|double)\b`,
+  'i'
+);
+
+/**
+ * Whether the words carry a number besides the products' own names, sizes and
+ * years. Beside the store's price line such a number could contradict it.
+ */
+export function santaTypesANumber(
+  text: string,
+  productNames: readonly string[]
+): boolean {
+  let rest = plain(text).toLowerCase();
+  for (const name of productNames) {
+    rest = rest.replaceAll(name.toLowerCase(), ' ');
+  }
+  const nameNumbers = new Set(
+    productNames.flatMap((name) => name.match(/\d+/g) ?? [])
+  );
+  rest = rest
+    .replace(SPEC, ' ')
+    .replace(/\b\d+\b/g, (digits) => (nameNumbers.has(digits) ? ' ' : digits));
+  return ANY_NUMBER.test(rest);
 }
 
 /** Outside companies and the chat software: Santa must never name them. */

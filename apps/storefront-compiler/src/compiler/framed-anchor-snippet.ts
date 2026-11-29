@@ -77,112 +77,148 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
     origin === \`https://\${slug}.usebaci.com\` ||
     (typeof TRUSTED_HOST_ORIGIN === 'string' && TRUSTED_HOST_ORIGIN.length > 0 && origin === TRUSTED_HOST_ORIGIN);
 
-  const handleClick = (boundRoot) => (event) => {
-    if (!event || (typeof wasMerchantPrevented === 'function' ? wasMerchantPrevented(event) : event.defaultPrevented)) return;
-    const isAuxClick = event.type === 'auxclick';
-    if (event.type !== 'click' && !isAuxClick) return;
-    if (isAuxClick ? event.button !== 1 : (typeof event.button === 'number' && event.button !== 0)) return;
-    if (event.altKey) return;
-    if (seenClicks && typeof event === 'object') {
-      if (seenClicks.has(event)) return;
-      seenClicks.add(event);
+  const findAnchorAcrossRoots = (event) => {
+    for (let i = 0; i < roots.length; i++) {
+      const found = resolveFramedEventAnchor(event, roots[i]);
+      if (found) return found;
     }
-    const node = resolveFramedEventAnchor(event, boundRoot);
-    if (!node) return;
-    const targetAttr = readDomStringAttr(node, 'target', 'target');
-    const normalizedTarget = typeof targetAttr === 'string' ? targetAttr.trim().toLowerCase() : '';
-    if (normalizedTarget.length > 0 && normalizedTarget !== '_self' && normalizedTarget !== '_blank') {
-      event.preventDefault();
-      return;
-    }
-    const wantsNewTab =
-      normalizedTarget === '_blank' ||
-      isAuxClick ||
-      event.button === 1 ||
-      Boolean(event.metaKey || event.ctrlKey || event.shiftKey);
-    const scrollHashById = (hashStr) => {
-      if (typeof hashStr !== 'string' || !hashStr.startsWith('#')) return;
-      try {
-        const fragId = decodeURIComponent(hashStr.slice(1));
-        if (fragId && typeof document !== 'undefined') {
-          const targetEl =
-            (typeof document.getElementById === 'function' && document.getElementById(fragId)) ||
-            (typeof document.getElementsByName === 'function' ? document.getElementsByName(fragId)?.[0] : null);
-          if (targetEl) {
-            targetEl.scrollIntoView?.();
-            targetEl.focus?.({ preventScroll: true });
-            return;
-          }
-        }
-        if ((hashStr === '#' || fragId.toLowerCase() === 'top') && typeof window.scrollTo === 'function') {
-          window.scrollTo(0, 0);
-        }
-      } catch {}
-    };
-    const rawHref = readDomStringAttr(node, 'href', 'href');
-    if (typeof rawHref !== 'string') return;
-    const trimmedHref = rawHref.trim();
-    if (trimmedHref.length === 0) return;
-    if (trimmedHref.startsWith('#') && !wantsNewTab) {
-      event.preventDefault();
-      scrollHashById(trimmedHref);
-      return;
-    }
+    return null;
+  };
+
+  const scrollHashById = (hashStr) => {
+    if (typeof hashStr !== 'string' || !hashStr.startsWith('#')) return;
     try {
-      const baseHref = getBaseHref();
-      const baseOrigin = new URL(baseHref).origin;
-      const parsed = new URL(trimmedHref, baseHref);
-      if (!isStorefrontCanonicalOrigin(parsed.origin, baseOrigin)) {
-        event.preventDefault();
-        return;
-      }
-      if ((trimmedHref.startsWith('/') && trimmedHref.includes('//')) || /[%\\\\]/.test(trimmedHref) || parsed.pathname.includes('//')) {
-        event.preventDefault();
-        return;
-      }
-      if (parsed.pathname === '/checkout' || parsed.pathname.startsWith('/checkout/')) {
-        event.preventDefault();
-        void commerce.checkout.open();
-        return;
-      }
-      const scrollHashTarget = () => {
-        scrollHashById(parsed.hash);
-      };
-      if (!parsed.search && parsed.hash && !wantsNewTab) {
-        const livePath = typeof getPathname === 'function' ? getPathname() : initialProps?.pathname;
-        const curPath = typeof livePath === 'string' && livePath.startsWith('/') ? livePath : '/';
-        if (parsed.pathname === curPath) {
-          event.preventDefault();
-          scrollHashTarget();
+      const fragId = decodeURIComponent(hashStr.slice(1));
+      if (fragId && typeof document !== 'undefined') {
+        const targetEl =
+          (typeof document.getElementById === 'function' && document.getElementById(fragId)) ||
+          (typeof document.getElementsByName === 'function' ? document.getElementsByName(fragId)?.[0] : null);
+        if (targetEl) {
+          targetEl.scrollIntoView?.();
+          targetEl.focus?.({ preventScroll: true });
           return;
         }
       }
-      event.preventDefault();
-      const safeHash = parsed.hash && /^#[a-zA-Z0-9_-]+$/.test(parsed.hash) ? parsed.hash : '';
-      const goDest = parsed.pathname + parsed.search + safeHash;
-      if (wantsNewTab) {
-        const openDest = parsed.pathname + parsed.search + parsed.hash;
-        void Promise.resolve(commerce.navigation.open(openDest)).then((res) => {
-          const fallbackSameFrame =
-            res &&
-            ((res.status === 'ok' && res.value && res.value.presented === false) ||
-              (res.status === 'error' && res.code === 'INVALID_REQUEST' && Boolean(parsed.search || parsed.hash)));
-          if (fallbackSameFrame) {
-            void Promise.resolve(commerce.navigation.go(goDest)).then((goRes) => {
-              if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
-                setTimeout(scrollHashTarget, 0);
-              }
-            });
-          }
-        });
-      } else {
-        void Promise.resolve(commerce.navigation.go(goDest)).then((goRes) => {
-          if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
-            setTimeout(scrollHashTarget, 0);
-          }
-        });
+      if ((hashStr === '#' || fragId.toLowerCase() === 'top') && typeof window.scrollTo === 'function') {
+        window.scrollTo(0, 0);
       }
     } catch {}
+  };
+
+  const isEventCanceledByMerchant = (event) =>
+    typeof wasMerchantPrevented === 'function' ? wasMerchantPrevented(event) : Boolean(event?.defaultPrevented);
+
+  const prepareFramedLinkAction = (event, node) => {
+    const isAuxClick = event.type === 'auxclick';
+    return () => {
+      if (isEventCanceledByMerchant(event)) return;
+      const targetAttr = readDomStringAttr(node, 'target', 'target');
+      const normalizedTarget = typeof targetAttr === 'string' ? targetAttr.trim().toLowerCase() : '';
+      const wantsNewTab =
+        normalizedTarget === '_blank' ||
+        isAuxClick ||
+        event.button === 1 ||
+        Boolean(event.metaKey || event.ctrlKey || event.shiftKey);
+      const rawHref = readDomStringAttr(node, 'href', 'href');
+      const baseHrefSnapshot = getBaseHref();
+      if (normalizedTarget.length > 0 && normalizedTarget !== '_self' && normalizedTarget !== '_blank') {
+        return;
+      }
+      if (typeof rawHref !== 'string') return;
+      const trimmedHref = rawHref.trim();
+      if (trimmedHref.length === 0) return;
+      if (trimmedHref.startsWith('#') && !wantsNewTab) {
+        scrollHashById(trimmedHref);
+        return;
+      }
+      try {
+        const baseOrigin = new URL(baseHrefSnapshot).origin;
+        const parsed = new URL(trimmedHref, baseHrefSnapshot);
+        if (!isStorefrontCanonicalOrigin(parsed.origin, baseOrigin)) return;
+        if ((trimmedHref.startsWith('/') && trimmedHref.includes('//')) || /[%\\\\]/.test(trimmedHref) || parsed.pathname.includes('//')) {
+          return;
+        }
+        if (parsed.pathname === '/checkout' || parsed.pathname.startsWith('/checkout/')) {
+          void commerce.checkout.open();
+          return;
+        }
+        const scrollHashTarget = () => {
+          scrollHashById(parsed.hash);
+        };
+        if (!parsed.search && parsed.hash && !wantsNewTab) {
+          const livePath = typeof getPathname === 'function' ? getPathname() : initialProps?.pathname;
+          const curPath = typeof livePath === 'string' && livePath.startsWith('/') ? livePath : '/';
+          if (parsed.pathname === curPath) {
+            scrollHashTarget();
+            return;
+          }
+        }
+        const safeHash = parsed.hash && /^#[a-zA-Z0-9_-]+$/.test(parsed.hash) ? parsed.hash : '';
+        const goDest = parsed.pathname + parsed.search + safeHash;
+        if (wantsNewTab) {
+          const openDest = parsed.pathname + parsed.search + parsed.hash;
+          void Promise.resolve(commerce.navigation.open(openDest)).then((res) => {
+            const fallbackSameFrame =
+              res &&
+              ((res.status === 'ok' && res.value && res.value.presented === false) ||
+                (res.status === 'error' && res.code === 'INVALID_REQUEST' && Boolean(parsed.search || parsed.hash)));
+            if (fallbackSameFrame) {
+              void Promise.resolve(commerce.navigation.go(goDest)).then((goRes) => {
+                if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
+                  setTimeout(scrollHashTarget, 0);
+                }
+              });
+            }
+          });
+        } else {
+          void Promise.resolve(commerce.navigation.go(goDest)).then((goRes) => {
+            if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
+              setTimeout(scrollHashTarget, 0);
+            }
+          });
+        }
+      } catch {}
+    };
+  };
+
+  const isEligibleFramedClick = (event) => {
+    if (!event || isEventCanceledByMerchant(event)) return false;
+    const isAuxClick = event.type === 'auxclick';
+    if (event.type !== 'click' && !isAuxClick) return false;
+    if (isAuxClick ? event.button !== 1 : (typeof event.button === 'number' && event.button !== 0)) return false;
+    if (event.altKey) return false;
+    if (seenClicks && typeof event === 'object' && seenClicks.has(event)) return false;
+    return true;
+  };
+
+  const handleCaptureClick = (event) => {
+    if (!isEligibleFramedClick(event)) return;
+    const node = findAnchorAcrossRoots(event);
+    if (!node) return;
+    if (seenClicks && typeof event === 'object') seenClicks.add(event);
+    if (typeof cancelNavigationEvent === 'function') cancelNavigationEvent(event);
+    else if (typeof event.preventDefault === 'function') event.preventDefault();
+    if (!EVENT_PROTO && typeof event.preventDefault === 'function' && typeof recordEffectiveMerchantCancel === 'function') {
+      const origPrevent = event.preventDefault.bind(event);
+      event.preventDefault = () => {
+        recordEffectiveMerchantCancel(event);
+        return origPrevent();
+      };
+    }
+    const runAction = prepareFramedLinkAction(event, node);
+    if (typeof schedulePostDispatchTask === 'function') schedulePostDispatchTask(runAction);
+    else runAction();
+  };
+
+  const handleClick = (boundRoot) => (event) => {
+    if (!isEligibleFramedClick(event)) return;
+    if (seenClicks && typeof event === 'object') seenClicks.add(event);
+    const node = resolveFramedEventAnchor(event, boundRoot);
+    if (!node) return;
+    const runAction = prepareFramedLinkAction(event, node);
+    if (typeof cancelNavigationEvent === 'function') cancelNavigationEvent(event);
+    else if (typeof event.preventDefault === 'function') event.preventDefault();
+    runAction();
   };
 
   const handleSubmit = (event) => {
@@ -217,10 +253,24 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
       });
     } catch {}
   };
-  if (typeof window.addEventListener === 'function') {
-    window.addEventListener('click', disarmImmediateStop, true);
-    window.addEventListener('auxclick', disarmImmediateStop, true);
-    window.addEventListener('submit', disarmImmediateStop, true);
+  const addWinCap =
+    typeof CALL_ET_ADD === 'function' && CALL_ET_ADD
+      ? (t, fn) => {
+          try { CALL_ET_ADD(window, t, fn, true); } catch { window.addEventListener?.(t, fn, true); }
+        }
+      : typeof window.addEventListener === 'function'
+        ? (t, fn) => window.addEventListener(t, fn, true)
+        : null;
+  if (addWinCap) {
+    addWinCap('click', (ev) => {
+      disarmImmediateStop(ev);
+      handleCaptureClick(ev);
+    });
+    addWinCap('auxclick', (ev) => {
+      disarmImmediateStop(ev);
+      handleCaptureClick(ev);
+    });
+    addWinCap('submit', disarmImmediateStop);
   }
   for (const r of roots) {
     const onRootClick = handleClick(r);

@@ -182,12 +182,35 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
         ? assetsTarget[aid]
         : existing?.imageUrl || '';
   const canonSegs = typeof p.canonicalPath === 'string' ? p.canonicalPath.split('/').filter(Boolean) : [];
+  const canonMatch =
+    typeof p.canonicalPath === 'string' &&
+    p.canonicalPath.startsWith('/') &&
+    typeof RANKED_DECLARED_ROUTES !== 'undefined' &&
+    Array.isArray(RANKED_DECLARED_ROUTES) &&
+    RANKED_DECLARED_ROUTES.length > 0 &&
+    typeof matchDeclaredRoute === 'function'
+      ? matchDeclaredRoute(p.canonicalPath.split(/[?#]/)[0] || '/')
+      : null;
+  const declaredCanonCat =
+    canonMatch?.view === 'product' && canonMatch.params
+      ? canonMatch.params.category || canonMatch.params.categorySlug || canonMatch.params.collection || canonMatch.params.collectionSlug || ''
+      : '';
+  const derivedCanonCat =
+    declaredCanonCat ||
+    ((typeof RANKED_DECLARED_ROUTES === 'undefined' || !Array.isArray(RANKED_DECLARED_ROUTES) || RANKED_DECLARED_ROUTES.length === 0) &&
+    canonSegs.length === 2 &&
+    canonSegs[1] === pslug &&
+    !/^(products?|items?|p)$/i.test(canonSegs[0])
+      ? canonSegs[0]
+      : '');
+  const cachedCat =
+    typeof existing?.categorySlug === 'string' && existing.categorySlug.length > 0 && existing.categorySlug !== 'catalog'
+      ? existing.categorySlug
+      : '';
   const categorySlug =
-    typeof p.categorySlug === 'string' && p.categorySlug.length > 0
+    typeof p.categorySlug === 'string' && p.categorySlug.length > 0 && p.categorySlug !== 'catalog'
       ? p.categorySlug
-      : canonSegs.length >= 2
-        ? canonSegs[0]
-        : existing?.categorySlug || fallbackCategory || 'catalog';
+      : derivedCanonCat || cachedCat || fallbackCategory || 'catalog';
   const categoryId =
     typeof p.categoryId === 'string' && p.categoryId.length > 0
       ? p.categoryId

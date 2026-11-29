@@ -112,4 +112,105 @@ describe('host-bootstrap-state-snippet', () => {
       }),
     ]);
   });
+
+  it('requires every captured product identifier and qualifier to agree before selecting productDetail', () => {
+    const ctx: Record<string, unknown> = {
+      ASSETS_MAP: {},
+      DECLARED_ROUTES: [
+        { path: '/:productId/:productSlug', view: 'product' },
+        { path: '/c/:category/:productSlug', view: 'product' },
+      ],
+      URL,
+      decodeURIComponent,
+      Array,
+      Object,
+      Map,
+      Set,
+      String,
+      Boolean,
+      Math,
+    };
+    vm.runInNewContext(
+      `${buildDeclaredRouteMatcherSnippet()}\n${buildHostBootstrapStateSnippet()}\nglobalThis.derive = deriveNextRenderProps;`,
+      ctx
+    );
+    if (typeof ctx.derive !== 'function') {
+      throw new Error('Expected deriveNextRenderProps export');
+    }
+    const derive = (
+      prevArg: unknown,
+      routeArg: unknown
+    ): Record<string, unknown> => {
+      const res = (ctx.derive as (...args: unknown[]) => unknown)(
+        prevArg,
+        routeArg,
+        null,
+        {},
+        new Map()
+      );
+      if (!res || typeof res !== 'object') {
+        throw new Error('Expected derived props object');
+      }
+      return res as Record<string, unknown>;
+    };
+    const prev = {
+      view: 'home',
+      pathname: '/',
+      title: 'Home',
+      products: [
+        {
+          id: 'prod-A',
+          slug: 'iphone-16',
+          name: 'iPhone 16',
+          categorySlug: 'smartphones',
+          canonicalPath: '/c/smartphones/iphone-16',
+          variants: [{ id: 'v1', sku: 'SKU-A' }],
+        },
+        {
+          id: 'prod-B',
+          slug: 'galaxy-s25',
+          name: 'Galaxy S25',
+          categorySlug: 'smartphones',
+          canonicalPath: '/c/smartphones/galaxy-s25',
+          variants: [{ id: 'v2', sku: 'SKU-B' }],
+        },
+      ],
+      facets: { brands: [], conditions: [], totalMatches: 2 },
+      productDetail: null,
+      publicDataRevision: '1:1',
+    };
+
+    const disagreeingIds = derive(prev, {
+      epoch: 2,
+      routeId: 'product',
+      canonicalPath: '/prod-A/galaxy-s25',
+      params: {},
+      publicDataRevision: '1:2',
+    });
+    expect(disagreeingIds.view).toBe('not_found');
+    expect(disagreeingIds.productDetail).toBeNull();
+
+    const wrongCategory = derive(prev, {
+      epoch: 3,
+      routeId: 'product',
+      canonicalPath: '/c/laptops/iphone-16',
+      params: {},
+      publicDataRevision: '1:3',
+    });
+    expect(wrongCategory.view).toBe('not_found');
+    expect(wrongCategory.productDetail).toBeNull();
+
+    const matchingBoth = derive(prev, {
+      epoch: 4,
+      routeId: 'product',
+      canonicalPath: '/prod-A/iphone-16',
+      params: {},
+      publicDataRevision: '1:4',
+    });
+    expect(matchingBoth.view).toBe('product');
+    const detail = matchingBoth.productDetail;
+    expect(
+      detail && typeof detail === 'object' && 'id' in detail ? detail.id : null
+    ).toBe('prod-A');
+  });
 });

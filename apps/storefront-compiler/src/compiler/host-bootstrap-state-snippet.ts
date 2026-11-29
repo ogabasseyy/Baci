@@ -17,6 +17,111 @@ function extractRoutePathname(canonicalPath, fallbackPath) {
   }
 }
 
+function matchesBootstrapProductTarget(p, matched, routeObj, pathname, routeScopedSingleRow) {
+  if (!p || typeof p !== 'object') return false;
+  const mParams = matched?.params && typeof matched.params === 'object' ? matched.params : null;
+  const rParams = routeObj?.params && typeof routeObj.params === 'object' ? routeObj.params : null;
+  const merged = Object.create(null);
+  if (rParams) {
+    for (const [k, v] of Object.entries(rParams)) {
+      if (typeof v !== 'string' || v.length === 0) continue;
+      if (k === 'handle' && mParams && !('handle' in mParams) && Boolean(mParams.productId || mParams.sku)) continue;
+      merged[k] = v;
+    }
+  }
+  if (mParams) {
+    for (const [k, v] of Object.entries(mParams)) {
+      if (typeof v !== 'string' || v.length === 0) continue;
+      if (k in merged && merged[k] !== v) return false;
+      merged[k] = v;
+    }
+  }
+  const NON_PROD_KEYS = new Set(['variant', 'variantId', 'category', 'categoryId', 'categorySlug', 'collection', 'collectionId', 'collectionSlug', 'brand', 'condition', 'filter', 'page', 'productId', 'sku']);
+  const SLUG_KEYS = new Set(['productSlug', 'product', 'itemSlug', 'slug', 'handle']);
+  const hasRecognizedId = Boolean(merged.productId || merged.sku || Array.from(SLUG_KEYS).some((sk) => Boolean(merged[sk])));
+  const fallbackSlugKey = !hasRecognizedId && mParams ? Object.keys(mParams).reverse().find((k) => !NON_PROD_KEYS.has(k)) || '' : '';
+  let matchedIdentity = false;
+  if (merged.productId) {
+    if (String(p.id || '') !== merged.productId) return false;
+    matchedIdentity = true;
+  }
+  for (const [k, v] of Object.entries(merged)) {
+    if (SLUG_KEYS.has(k) || (fallbackSlugKey && k === fallbackSlugKey)) {
+      if (String(p.slug || '') !== v) return false;
+      matchedIdentity = true;
+    }
+  }
+  const wantSku = merged.sku || '';
+  if (wantSku) {
+    const hasOwnSku = (typeof p.sku === 'string' && p.sku.length > 0) || (Array.isArray(p.variants) && p.variants.some((v) => typeof v?.sku === 'string' && v.sku.length > 0));
+    if (hasOwnSku) {
+      const skuOk = p.sku === wantSku || (Array.isArray(p.variants) && p.variants.some((v) => v?.sku === wantSku));
+      if (!skuOk) return false;
+      matchedIdentity = true;
+    } else if (typeof p.canonicalPath === 'string' && p.canonicalPath.length > 0) {
+      if (p.canonicalPath !== pathname) return false;
+      matchedIdentity = true;
+    } else if (routeScopedSingleRow) {
+      matchedIdentity = true;
+    } else {
+      return false;
+    }
+  }
+  for (const vk of ['variantId', 'variant']) {
+    if (merged[vk]) {
+      const vVal = merged[vk];
+      if (
+        !Array.isArray(p.variants) ||
+        !p.variants.some((v) => v && String(v.id || '') === vVal && (!wantSku || !v.sku || v.sku === wantSku))
+      ) {
+        return false;
+      }
+    }
+  }
+  const pCanon = typeof p.canonicalPath === 'string' && p.canonicalPath.length > 0 ? p.canonicalPath : '';
+  const pCanonMatch = pCanon && RANKED_DECLARED_ROUTES.length > 0 ? matchDeclaredRoute(extractRoutePathname(pCanon, '')) : null;
+  const pCanonParams = pCanonMatch?.view === 'product' && pCanonMatch.params ? pCanonMatch.params : null;
+  const verifyQual = (wantVal, ownVal) => {
+    if (ownVal) return ownVal.toLowerCase() === wantVal.toLowerCase();
+    return (Boolean(pCanon) && pCanon === pathname) || Boolean(routeScopedSingleRow && !pCanon);
+  };
+  for (const ck of ['category', 'categorySlug', 'collection', 'collectionSlug']) {
+    if (merged[ck]) {
+      const ownCat =
+        (typeof p.categorySlug === 'string' && p.categorySlug.length > 0 && p.categorySlug !== 'catalog' ? p.categorySlug : '') ||
+        pCanonParams?.category ||
+        pCanonParams?.categorySlug ||
+        pCanonParams?.collection ||
+        pCanonParams?.collectionSlug ||
+        '';
+      if (!verifyQual(merged[ck], ownCat)) return false;
+    }
+  }
+  for (const cik of ['categoryId', 'collectionId']) {
+    if (merged[cik]) {
+      const ownCid = (typeof p.categoryId === 'string' && p.categoryId) || pCanonParams?.categoryId || pCanonParams?.collectionId || '';
+      if (!verifyQual(merged[cik], ownCid)) return false;
+    }
+  }
+  if (merged.brand) {
+    const ownBrand = (typeof p.brand === 'string' && p.brand) || pCanonParams?.brand || '';
+    if (!verifyQual(merged.brand, ownBrand)) return false;
+  }
+  if (merged.condition) {
+    const ownCond = (typeof p.condition === 'string' && p.condition) || pCanonParams?.condition || '';
+    if (!verifyQual(merged.condition, ownCond)) return false;
+  }
+  if (!matchedIdentity) {
+    if (pCanon && pCanon === pathname) return true;
+    if (Object.keys(merged).length === 0) {
+      const tail = pathname.split('/').filter(Boolean).pop() || '';
+      if (tail && String(p.slug || '') === tail && !pCanon) return true;
+    }
+    return false;
+  }
+  return true;
+}
+
 function buildFacetsFromProducts(list) {
   const brandCounts = new Map();
   const condCounts = new Map();
@@ -50,7 +155,8 @@ function deriveNextRenderProps(prevProps, routeObj, catalogObj, assetsTarget, en
           : prevProps.view
     : prevProps.view;
   const mergedParams = { ...(matched?.params || {}), ...(routeObj?.params && typeof routeObj.params === 'object' ? routeObj.params : {}) };
-  const fallbackCat = mergedParams.category || mergedParams.categorySlug || mergedParams.collection || mergedParams.handle || '';
+  const rawCatParam = mergedParams.category || mergedParams.categorySlug || mergedParams.collection || mergedParams.handle || '';
+  const fallbackCat = view === 'collection' ? rawCatParam : '';
   const prevList = Array.isArray(prevProps.products) ? prevProps.products : [];
   const prevProductsPath =
     typeof prevProps._productsPathname === 'string' && prevProps._productsPathname.length > 0
@@ -123,13 +229,8 @@ function deriveNextRenderProps(prevProps, routeObj, catalogObj, assetsTarget, en
   if (view !== 'product') {
     productDetail = null;
   } else if (hasCanonical || hasCatalog) {
-    const wantSku = mergedParams.sku || '';
-    const explicitSlug = mergedParams.productSlug || mergedParams.product || mergedParams.itemSlug || mergedParams.slug || mergedParams.handle || '';
-    const wantSlug = explicitSlug || (!wantSku && !mergedParams.productId ? pathname.split('/').filter(Boolean).pop() || '' : '');
-    const wantId = mergedParams.productId || '';
-    productDetail =
-      products.find((p) => (wantSku && (p.sku === wantSku || (Array.isArray(p.variants) && p.variants.some((v) => v?.sku === wantSku)))) || (wantSlug && p.slug === wantSlug) || (wantId && p.id === wantId) || p.canonicalPath === pathname) ||
-      (hasCatalog && products.length === 1 && (Boolean(wantSku) || (!wantSlug && !wantId)) ? products[0] : null);
+    const allowSingleNarrowSku = hasCatalog && products.length === 1;
+    productDetail = products.find((p) => matchesBootstrapProductTarget(p, matched, routeObj, pathname, allowSingleNarrowSku)) || null;
   }
   const effectiveView = view === 'product' && (hasCanonical || hasCatalog) && !productDetail ? 'not_found' : view;
   let title = prevProps.title;
@@ -140,7 +241,7 @@ function deriveNextRenderProps(prevProps, routeObj, catalogObj, assetsTarget, en
     else if (effectiveView === 'home') title = 'Featured Devices';
     else if (effectiveView === 'search') title = 'Search Catalog';
     else if (effectiveView === 'cart') title = 'Your Cart';
-    else if (effectiveView === 'collection') title = fallbackCat || 'Collection';
+    else if (effectiveView === 'collection') title = rawCatParam || 'Collection';
     else if (effectiveView === 'editorial') title = mergedParams.pageSlug || mergedParams.pageId || mergedParams.page || mergedParams.handle || 'Editorial';
   }
   const publicDataRevision =

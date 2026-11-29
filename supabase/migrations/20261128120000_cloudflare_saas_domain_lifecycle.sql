@@ -121,6 +121,8 @@ CREATE TABLE IF NOT EXISTS domain_lifecycle_private.domain_provider_attempts (
 CREATE INDEX IF NOT EXISTS idx_domain_provider_attempts_binding_provider
   ON domain_lifecycle_private.domain_provider_attempts (binding_id, provider, created_at DESC);
 
+ALTER TABLE domain_lifecycle_private.domain_provider_attempts ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE public.domain_provider_bindings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.domain_provider_bindings FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.domain_provider_bindings TO authenticated;

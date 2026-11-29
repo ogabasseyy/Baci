@@ -185,7 +185,9 @@ BEGIN
   END IF;
   v_domain_id := (v_res->>'domain_id')::uuid;
 
-  -- Direct client UPDATE to SaaS-bound parent domain must be rejected by trigger
+  -- Direct client UPDATE to SaaS-bound parent domain by the merchant owner
+  -- must be rejected by the BEFORE UPDATE guard trigger (RLS permits owner updates).
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', '97110000-0000-4000-8000-000000000101', true);
   BEGIN
     UPDATE public.domains SET status = 'active' WHERE id = v_domain_id;
   EXCEPTION WHEN SQLSTATE '42501' THEN

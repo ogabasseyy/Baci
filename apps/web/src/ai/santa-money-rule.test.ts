@@ -24,6 +24,8 @@ describe('containsSantaMoneyTalk', () => {
     'Deal, yours for 50 CAD',
     'Only 20 AED',
     'It costs 75 for you',
+    'Only {{PRICE:Nokia 105}}k',
+    'Just {{PRICE:Nokia 105}} thousand!',
     'The price is 50',
     'Your price: 50',
     'The cost will be just 75!',

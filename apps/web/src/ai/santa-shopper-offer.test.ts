@@ -86,4 +86,21 @@ describe('shopperOfferedAmount', () => {
       )
     ).toBe(false);
   });
+
+  it.each([
+    '700 rand',
+    '700 dirhams',
+    '700 rupees',
+    '700 yen',
+    '700 shillings',
+  ])('ignores an offer in %s', (amount) => {
+    expect(
+      shopperOfferedAmount(
+        [`${amount} for the iPhone 15; please ask the team`],
+        700,
+        'iPhone 15',
+        'NGN'
+      )
+    ).toBe(false);
+  });
 });

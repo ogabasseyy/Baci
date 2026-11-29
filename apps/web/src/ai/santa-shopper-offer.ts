@@ -88,14 +88,28 @@ const WORD_CODES: Record<string, string> = {
   naira: 'NGN',
   cedi: 'GHS',
   cedis: 'GHS',
+  rand: 'ZAR',
+  dirham: 'AED',
+  dirhams: 'AED',
+  rupee: 'INR',
+  rupees: 'INR',
+  yen: 'JPY',
+  shilling: 'KES',
+  shillings: 'KES',
+  franc: 'XAF',
+  francs: 'XAF',
 };
+const CURRENCY_WORDS = Object.keys(WORD_CODES).join('|');
 const MARKED_AMOUNT = new RegExp(
-  String.raw`([$£€¥₹₦]|\b(?:${FOREIGN_CODES.join('|')})\b)\s?\d[\d,.]*\s?k?\b|\d[\d,.]*\s?k?\s?(\b(?:${FOREIGN_CODES.join('|')}|dollars?|pounds?|euros?|cedis?|naira)\b)`,
+  String.raw`([$£€¥₹₦]|\b(?:${FOREIGN_CODES.join('|')})\b)\s?\d[\d,.]*\s?k?\b|\d[\d,.]*\s?k?\s?(\b(?:${FOREIGN_CODES.join('|')}|${CURRENCY_WORDS})\b)`,
   'gi'
 );
 
 /** The message with amounts marked in another currency removed. */
-function withoutForeignAmounts(message: string, currency: string): string {
+export function withoutForeignAmounts(
+  message: string,
+  currency: string
+): string {
   return message.replace(
     MARKED_AMOUNT,
     (whole, before?: string, after?: string) => {

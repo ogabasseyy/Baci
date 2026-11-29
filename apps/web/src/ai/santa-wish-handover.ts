@@ -6,6 +6,7 @@ import {
 import {
   containsSantaMoneyTalk,
   mentionsSantaDealTerms,
+  santaAcceptsADeal,
   santaNamesOutsideCompany,
   santaPromisesAPerson,
 } from '@/ai/santa-money-rule';
@@ -13,7 +14,11 @@ import {
   fillSantaPricePlaceholders,
   unknownSantaPricePlaceholders,
 } from '@/ai/santa-price-placeholders';
-import { messageNamesProduct, shopperAmounts } from '@/ai/santa-shopper-offer';
+import {
+  messageNamesProduct,
+  shopperAmounts,
+  withoutForeignAmounts,
+} from '@/ai/santa-shopper-offer';
 import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 
 /** Santa's words when a wish goes to a person (an "elf"). No price, no time. */
@@ -44,7 +49,15 @@ export type SantaWishReply = {
 };
 
 /** Why Santa's own words cannot be sent, or null when they are fine. */
-function wordsProblem(draft: string, offers: readonly ChatSantaOffer[]) {
+function wordsProblem(
+  draft: string,
+  offers: readonly ChatSantaOffer[],
+  shopperOffered: boolean
+) {
+  // Accepting a money offer is only safe with a checked cart line behind it.
+  if (offers.length === 0 && shopperOffered && santaAcceptsADeal(draft)) {
+    return "Santa's reply accepted a deal the store did not check";
+  }
   if (unknownSantaPricePlaceholders(draft, offers).length > 0) {
     return "Santa's reply used a price the store did not check";
   }
@@ -93,7 +106,18 @@ export function decideSantaWishReply(input: {
   const draft =
     verified.reply ||
     (verified.offers.length > 0 ? SANTA_GRANTED_FALLBACK_TEXT : '');
-  const problem = draft ? wordsProblem(draft, verified.offers) : null;
+  // Only amounts in the store's own currency are the shopper's offer.
+  const shopperText = withoutForeignAmounts(
+    input.shopperMessage,
+    input.currency
+  );
+  const problem = draft
+    ? wordsProblem(
+        draft,
+        verified.offers,
+        shopperAmounts(shopperText).length > 0
+      )
+    : null;
   if (!problem) {
     return {
       reply: fillSantaPricePlaceholders(draft, verified.offers),
@@ -110,10 +134,7 @@ export function decideSantaWishReply(input: {
       : verified.offers.length === 1
         ? verified.offers[0]
         : undefined;
-  const [shopperOffer] = shopperAmounts(
-    input.shopperMessage,
-    offer?.name ?? ''
-  );
+  const [shopperOffer] = shopperAmounts(shopperText, offer?.name ?? '');
   return {
     reply: SANTA_ELF_HANDOVER_REPLY,
     offers: [],

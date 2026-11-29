@@ -45,7 +45,9 @@ describe('decideSantaWishReply sends checked words', () => {
     'Your wish for a happier 2027 is granted!',
     'Sending love to you and your 2 kids this Christmas.',
   ])('keeps an ordinary wish: %s', (reply) => {
-    expect(decide(reply, []).handover).toBeUndefined();
+    expect(
+      decide(reply, [], 'Santa, here is my wish').handover
+    ).toBeUndefined();
   });
 
   it('uses the fixed grant words when Santa wrote none', () => {
@@ -158,5 +160,34 @@ describe('bugfix: the handover tied the shopper offer to the wrong product', () 
     const result = decide("I'll ask the team and someone will reply here.", []);
     expect(result.reply).toBe(SANTA_ELF_HANDOVER_REPLY);
     expect(result.handover?.reason).toMatch(/person/);
+  });
+});
+
+describe('bugfix: Codex round 11', () => {
+  it.each([
+    "Deal, it's yours!",
+    'Your wish is granted!',
+  ])('hands over a price-free acceptance of a money offer: %s', (reply) => {
+    const result = decide(reply, [], 'I can pay 50k for Demo Phone X');
+    expect(result.reply).toBe(SANTA_ELF_HANDOVER_REPLY);
+    expect(result.handover?.reason).toMatch(/accepted/);
+  });
+
+  it('keeps "your wish is granted" for a wish with no money offer', () => {
+    const result = decide(
+      'Your wish is granted!',
+      [],
+      'I wish my mum gets well'
+    );
+    expect(result.handover).toBeUndefined();
+  });
+
+  it('never summarises a foreign-currency amount as a store offer', () => {
+    const result = decide(
+      'You can pay with Paystack!',
+      [],
+      '$700 for the iPhone 15'
+    );
+    expect(result.handover?.shopperOffer).toBeUndefined();
   });
 });

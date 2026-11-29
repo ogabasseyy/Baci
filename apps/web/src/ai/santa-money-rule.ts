@@ -28,7 +28,11 @@ const LARGE_NUMBER =
   /\b(?:\d{1,3}(?:,\d{3})+|\d{4,})(?:\.\d+)?\b(?!\s?(?:GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|px)\b)/gi;
 const YEAR = /^(?:19|20)\d{2}$/;
 
+/** A scale or shorthand stuck to a placeholder ("{{PRICE:x}}k") changes it. */
+const PLACEHOLDER_SUFFIX = /\}\}\s?(?:k|m|bn|%)(?![a-z])/i;
+
 export function containsSantaMoneyTalk(text: string): boolean {
+  if (PLACEHOLDER_SUFFIX.test(text)) return true;
   const words = text.replace(PLACEHOLDER, ' ');
   if (
     CURRENCY.test(words) ||
@@ -77,4 +81,12 @@ export function santaPromisesAPerson(text: string): boolean {
 /** True when Santa's words name an outside company or promise a person. */
 export function santaWordsNeedAPerson(text: string): boolean {
   return santaNamesOutsideCompany(text) || santaPromisesAPerson(text);
+}
+
+/** Words accepting a deal ("deal", "it's yours", "your wish is granted"). */
+const ACCEPTANCE =
+  /\b(?:deal|it'?s yours|yours for|you can have it|granted|accepted|approved|agreed)\b/i;
+
+export function santaAcceptsADeal(text: string): boolean {
+  return ACCEPTANCE.test(text.replace(PLACEHOLDER, ' '));
 }

@@ -113,6 +113,9 @@ describe('runtime-network-lockdown', () => {
     expect(() => new (winObj.XMLHttpRequest as new () => unknown)()).toThrow(
       /XMLHttpRequest is disabled/
     );
+    expect(() => new (winObj.RTCPeerConnection as new () => unknown)()).toThrow(
+      /RTCPeerConnection is disabled/
+    );
     expect((navObj.sendBeacon as () => boolean)()).toBe(false);
     expect(new FakeIFrame().contentWindow).toBeNull();
     expect(new FakeIFrame().contentDocument).toBeNull();

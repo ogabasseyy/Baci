@@ -19,6 +19,7 @@ describe('csp-header', () => {
     expect(fullCsp).toContain("object-src 'none'");
     expect(fullCsp).toContain("frame-src 'none'");
     expect(fullCsp).toContain("worker-src 'none'");
+    expect(fullCsp).toContain("webrtc 'block'");
     expect(fullCsp).toContain('frame-ancestors https://usebaci.com;');
 
     const composable = createOgabasseyStorefrontManifest();

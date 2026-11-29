@@ -1,3 +1,5 @@
+import { buildRuntimeSubframeInsertionGuardSnippet } from './runtime-subframe-insertion-guard';
+
 export function buildRuntimeStorageLockdownSnippet(): string {
   return `
 const NATIVE_OBJ_FREEZE_ST = Object.freeze;
@@ -168,6 +170,8 @@ function lockClientStorageIntrinsics() {
       if (dw in DOC_PROTO) defineLockedValue(DOC_PROTO, dw, () => rejectBlockedNetworkApi('document.' + dw));
     }
   }
+  installSubframeInsertionGuard();
 }
+${buildRuntimeSubframeInsertionGuardSnippet()}
 `;
 }

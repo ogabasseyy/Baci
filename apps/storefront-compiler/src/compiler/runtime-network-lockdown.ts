@@ -142,12 +142,24 @@ function lockClientNetworkIntrinsics(initialOrigin) {
   const safeFetch = createGuardedStorefrontFetch(initialOrigin);
   try { NATIVE_OBJ_DEF_PROP(window, 'fetch', { configurable: false, writable: false, value: safeFetch }); } catch {}
   try { NATIVE_OBJ_DEF_PROP(globalThis, 'fetch', { configurable: false, writable: false, value: safeFetch }); } catch {}
-  for (const api of ['XMLHttpRequest', 'EventSource', 'WebSocket', 'BroadcastChannel', 'SharedWorker', 'Worker']) {
+  for (const api of [
+    'XMLHttpRequest',
+    'EventSource',
+    'WebSocket',
+    'BroadcastChannel',
+    'SharedWorker',
+    'Worker',
+    'RTCPeerConnection',
+    'webkitRTCPeerConnection',
+    'mozRTCPeerConnection',
+    'RTCDataChannel',
+    'WebTransport',
+  ]) {
     const blockedCtor = function blockedTransport() { rejectBlockedNetworkApi(api); };
     try {
       if (typeof globalThis[api] === 'function' && globalThis[api].prototype) {
         const p = globalThis[api].prototype;
-        for (const m of ['open', 'send', 'postMessage']) {
+        for (const m of ['open', 'send', 'postMessage', 'createOffer', 'createAnswer', 'createDataChannel', 'setConfiguration', 'addIceCandidate']) {
           if (m in p) {
             try { NATIVE_OBJ_DEF_PROP(p, m, { configurable: false, writable: false, value: () => rejectBlockedNetworkApi(api) }); } catch {}
           }

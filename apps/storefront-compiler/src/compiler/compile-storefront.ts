@@ -90,9 +90,6 @@ export async function compileStorefrontWorker(
       : 'GRAPH_ESCAPE_BLOCKED';
     throw new StorefrontCompilerError(code, message);
   }
-  const cssHash = sha256Hex([compiledCss.css]).slice(0, 12);
-  const cssAssetPath = `/_baci/assets/styles.${cssHash}.css`;
-
   const declaredPackages = new Set<string>(['react', 'react-dom']);
   for (const pkg of manifest.packages) {
     if ((ALLOWED_STOREFRONT_PACKAGES as readonly string[]).includes(pkg.name)) {
@@ -181,22 +178,22 @@ export async function compileStorefrontWorker(
   const workerVirtualFiles = new Map(
     manifest.files.map((f) => [f.path, f.content])
   );
-  workerVirtualFiles.set(
-    PREBUNDLE_VIRTUAL_ENTRY,
-    await prebundleMerchantEntrySource({
-      entry: manifest.entry,
-      virtualFiles: workerVirtualFiles,
-      declaredPackages,
-      declaredAssetIds,
-      targetRuntime: 'worker',
-    })
-  );
+  const workerPrebundledSource = await prebundleMerchantEntrySource({
+    entry: manifest.entry,
+    virtualFiles: workerVirtualFiles,
+    declaredPackages,
+    declaredAssetIds,
+    targetRuntime: 'worker',
+  });
+  workerVirtualFiles.set(PREBUNDLE_VIRTUAL_ENTRY, workerPrebundledSource);
+
+  const cssPathPlaceholder = '/_baci/assets/styles.__CSSHASH12_.css';
   const workerEntryName = '__baci_worker_entry__.tsx';
   workerVirtualFiles.set(
     workerEntryName,
     buildWorkerSsrEntrySource({
       manifest: { ...manifest, entry: PREBUNDLE_VIRTUAL_ENTRY },
-      cssAssetPath,
+      cssAssetPath: cssPathPlaceholder,
       clientAssetPath,
     })
   );
@@ -232,21 +229,14 @@ export async function compileStorefrontWorker(
     );
   }
 
-  const workerCode = workerBuild.outputFiles?.[0]?.text ?? '';
-  const workerRawBytes = Buffer.byteLength(workerCode, 'utf8');
-  const workerGzipBytes = gzipSync(Buffer.from(workerCode, 'utf8')).byteLength;
-  if (
-    !workerCode ||
-    workerGzipBytes > WORKER_COMPILER_LIMITS.maxWorkerGzipBytes
-  ) {
-    throw new StorefrontCompilerError(
-      'BUDGET_EXCEEDED',
-      `Worker SSR bundle (${workerGzipBytes} gzipped bytes) exceeds 1 MiB budget`
-    );
-  }
-
+  const workerTemplateCode = workerBuild.outputFiles?.[0]?.text ?? '';
   const sourceDigest = computeManifestSourceDigest(manifest);
-  const buildDigest = sha256Hex([workerCode, clientCode, compiledCss.css]);
+  const buildDigest = sha256Hex([
+    sourceDigest,
+    workerTemplateCode,
+    clientCode,
+    compiledCss.css,
+  ]);
   const cssCode = rewriteCssDeclaredAssetUrls(
     compiledCss.css,
     `/published/${manifest.merchantSlug}/${buildDigest}`,
@@ -261,6 +251,23 @@ export async function compileStorefrontWorker(
     throw new StorefrontCompilerError(
       'BUDGET_EXCEEDED',
       `Compiled CSS (${cssRawBytes} raw / ${cssGzipBytes} gzipped bytes) exceeds stylesheet budget`
+    );
+  }
+  const cssHash = sha256Hex([cssCode]).slice(0, 12);
+  const cssAssetPath = `/_baci/assets/styles.${cssHash}.css`;
+  const workerCode = workerTemplateCode.replaceAll(
+    cssPathPlaceholder,
+    cssAssetPath
+  );
+  const workerRawBytes = Buffer.byteLength(workerCode, 'utf8');
+  const workerGzipBytes = gzipSync(Buffer.from(workerCode, 'utf8')).byteLength;
+  if (
+    !workerCode ||
+    workerGzipBytes > WORKER_COMPILER_LIMITS.maxWorkerGzipBytes
+  ) {
+    throw new StorefrontCompilerError(
+      'BUDGET_EXCEEDED',
+      `Worker SSR bundle (${workerGzipBytes} gzipped bytes) exceeds 1 MiB budget`
     );
   }
 

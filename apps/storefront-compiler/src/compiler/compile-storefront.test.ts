@@ -42,6 +42,20 @@ describe('compileStorefrontWorker capability & closed-graph enforcement', () => 
       );
       expect(first.cssCode).not.toContain('url(/assets/hero-banner)');
       expect(first.cssCode).not.toContain('url("/assets/hero-banner")');
+
+      const jsChanged = structuredClone(manifest);
+      jsChanged.files[jsChanged.files.length - 1] = {
+        path: 'src/StorefrontApp.tsx',
+        content: `
+          import './styles/theme.css';
+          export default function SafeAppV2() {
+            return <main className="p-6 hero-bg"><h1 className="text-2xl font-bold">Updated JS Only</h1></main>;
+          }
+        `,
+      };
+      const third = await compileStorefrontWorker(jsChanged);
+      expect(third.buildDigest).not.toBe(first.buildDigest);
+      expect(third.assets.cssAssetPath).not.toBe(first.assets.cssAssetPath);
       expect(first.cspGovernance.vettedOrigins).toContain(
         'https://www.googletagmanager.com'
       );

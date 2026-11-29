@@ -115,6 +115,14 @@ describe('cookie-source-guard', () => {
       'parameter shadowing const plain object name',
       `const catalog = { cookie: 'ok' }; export default (catalog: Document) => catalog.cookie;`,
     ],
+    [
+      'legacy document.__lookupGetter__("cookie") reflection',
+      `export default () => (document as unknown as { __lookupGetter__: (k: string) => () => string }).__lookupGetter__('cookie').call(document);`,
+    ],
+    [
+      'Reflect.get(Object.prototype, "__lookupGetter__") reflection',
+      `export default () => Reflect.get(Object.prototype, '__lookupGetter__');`,
+    ],
   ])('rejects %s with GRAPH_ESCAPE_BLOCKED', (_label, badSource) => {
     expect(() =>
       assertNoMerchantCookieAccess('src/Bad.tsx', badSource, 'tsx')

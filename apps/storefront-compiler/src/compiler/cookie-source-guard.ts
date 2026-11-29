@@ -20,6 +20,12 @@ const FORBIDDEN_COOKIE_NAMES: ReadonlySet<string> = new Set([
   'cookie',
   'cookieStore',
 ]);
+const FORBIDDEN_LEGACY_ACCESSORS: ReadonlySet<string> = new Set([
+  '__lookupGetter__',
+  '__lookupSetter__',
+  '__defineGetter__',
+  '__defineSetter__',
+]);
 
 export function assertNoMerchantCookieAccess(
   filePath: string,
@@ -110,6 +116,9 @@ export function assertNoMerchantCookieAccess(
         Boolean(node.computed),
         constStrings
       );
+      if (prop && FORBIDDEN_LEGACY_ACCESSORS.has(prop)) {
+        fail(`.${prop} legacy accessor reflection`);
+      }
       if (
         prop &&
         FORBIDDEN_COOKIE_NAMES.has(prop) &&
@@ -133,6 +142,9 @@ export function assertNoMerchantCookieAccess(
             Boolean(prop.computed),
             constStrings
           );
+          if (propName && FORBIDDEN_LEGACY_ACCESSORS.has(propName)) {
+            fail(`{ ${propName} } legacy accessor destructuring`);
+          }
           if (
             propName &&
             FORBIDDEN_COOKIE_NAMES.has(propName) &&
@@ -191,7 +203,11 @@ export function assertNoMerchantCookieAccess(
         reflectiveCallIds.has(node.callee.name)
       ) {
         const keyVal = evalStaticString(node.arguments[1], constStrings);
-        if (keyVal && FORBIDDEN_COOKIE_NAMES.has(keyVal)) {
+        if (
+          keyVal &&
+          (FORBIDDEN_COOKIE_NAMES.has(keyVal) ||
+            FORBIDDEN_LEGACY_ACCESSORS.has(keyVal))
+        ) {
           fail(`${node.callee.name}("${keyVal}") reflective access`);
         }
         if (
@@ -215,7 +231,11 @@ export function assertNoMerchantCookieAccess(
         }
         if (REFLECTIVE_KEY_METHODS.has(method)) {
           const keyVal = evalStaticString(node.arguments[1], constStrings);
-          if (keyVal && FORBIDDEN_COOKIE_NAMES.has(keyVal)) {
+          if (
+            keyVal &&
+            (FORBIDDEN_COOKIE_NAMES.has(keyVal) ||
+              FORBIDDEN_LEGACY_ACCESSORS.has(keyVal))
+          ) {
             fail(`${method}("${keyVal}") reflective access`);
           }
           if (

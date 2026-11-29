@@ -143,33 +143,9 @@ async function confirmOne(
     return 'reviewed';
   }
   const amount = kobo / 100;
-  const email = (order.customer_email as string | null) ?? '';
-  const { data: transactionId, error: reserveError } = await supabase.rpc(
-    'create_payment_transaction',
-    {
-      p_amount: amount,
-      p_currency: (order.currency as string | null) ?? 'NGN',
-      p_customer_email: email,
-      p_customer_name: email,
-      p_gateway: 'piggyvest',
-      p_merchant_amount: amount,
-      p_merchant_id: request.merchant_id,
-      p_metadata: {
-        piggyvest_account_number: request.account_number,
-        piggyvest_order_account_request_id: request.id,
-      },
-      p_order_id: request.order_id,
-      p_platform_fee: 0,
-      p_reference: reference,
-      p_session_id: null,
-    }
-  );
-  if (reserveError || !transactionId) {
-    if (isTerminalTransactionError(reserveError?.message)) {
-      throw new TerminalConfirmError('PIGGYVEST_ORDER_TRANSACTION_REFUSED');
-    }
-    throw new Error('PIGGYVEST_ORDER_TRANSACTION_FAILED');
-  }
+  const transactionId =
+    (await findExistingTransaction(supabase, request, reference, amount)) ??
+    (await reserveTransaction(supabase, request, order, reference, amount));
   const { data: transaction, error: transactionError } = await supabase
     .from('transactions')
     .select(TRANSACTION_SELECT)
@@ -249,4 +225,71 @@ async function confirmOne(
     .eq('status', 'received');
   if (paidError) throw new Error('PIGGYVEST_ORDER_MARK_PAID_FAILED');
   return 'confirmed';
+}
+
+/**
+ * A retry after the order was already paid (a side effect or the final
+ * request update failed) must reuse the transaction the first pass reserved:
+ * create_payment_transaction refuses a paid order before its reference reuse
+ * lookup, which would send a recoverable request to review.
+ */
+async function findExistingTransaction(
+  supabase: SupabaseClient,
+  request: ReceivedRequest,
+  reference: string,
+  amount: number
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('transactions')
+    .select('id, order_id, amount, gateway')
+    .eq('gateway_reference', reference)
+    .eq('merchant_id', request.merchant_id)
+    .maybeSingle();
+  if (error) throw new Error('PIGGYVEST_ORDER_TRANSACTION_LOOKUP_FAILED');
+  if (!data) return null;
+  if (
+    data.gateway !== 'piggyvest' ||
+    data.order_id !== request.order_id ||
+    Number(data.amount) !== amount
+  ) {
+    throw new TerminalConfirmError('PIGGYVEST_ORDER_TRANSACTION_MISMATCH');
+  }
+  return data.id as string;
+}
+
+async function reserveTransaction(
+  supabase: SupabaseClient,
+  request: ReceivedRequest,
+  order: { currency?: unknown; customer_email?: unknown },
+  reference: string,
+  amount: number
+): Promise<string> {
+  const email = (order.customer_email as string | null) ?? '';
+  const { data: transactionId, error: reserveError } = await supabase.rpc(
+    'create_payment_transaction',
+    {
+      p_amount: amount,
+      p_currency: (order.currency as string | null) ?? 'NGN',
+      p_customer_email: email,
+      p_customer_name: email,
+      p_gateway: 'piggyvest',
+      p_merchant_amount: amount,
+      p_merchant_id: request.merchant_id,
+      p_metadata: {
+        piggyvest_account_number: request.account_number,
+        piggyvest_order_account_request_id: request.id,
+      },
+      p_order_id: request.order_id,
+      p_platform_fee: 0,
+      p_reference: reference,
+      p_session_id: null,
+    }
+  );
+  if (reserveError || !transactionId) {
+    if (isTerminalTransactionError(reserveError?.message)) {
+      throw new TerminalConfirmError('PIGGYVEST_ORDER_TRANSACTION_REFUSED');
+    }
+    throw new Error('PIGGYVEST_ORDER_TRANSACTION_FAILED');
+  }
+  return transactionId as string;
 }

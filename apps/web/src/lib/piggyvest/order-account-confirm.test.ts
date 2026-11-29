@@ -27,6 +27,7 @@ function fakeSupabase(
   options: {
     order?: Record<string, unknown>;
     rpcResult?: { data: unknown; error: unknown };
+    existingTransaction?: Record<string, unknown> | null;
   } = {}
 ) {
   const updates: Record<string, unknown>[] = [];
@@ -37,9 +38,13 @@ function fakeSupabase(
   const from = vi.fn((table: string) => {
     const chain: Record<string, unknown> = {};
     const self = () => chain;
+    let byReference = false;
     Object.assign(chain, {
       select: self,
-      eq: self,
+      eq: (column: string) => {
+        if (column === 'gateway_reference') byReference = true;
+        return chain;
+      },
       lte: (...a: unknown[]) => {
         queries.push(['lte', a]);
         return chain;
@@ -55,8 +60,9 @@ function fakeSupabase(
       limit: () => Promise.resolve({ data: requests, error: null }),
       maybeSingle: () =>
         Promise.resolve({
-          data:
-            table === 'orders'
+          data: byReference
+            ? (options.existingTransaction ?? null)
+            : table === 'orders'
               ? {
                   id: 'order-1',
                   customer_email: 'a@b.test',
@@ -327,5 +333,52 @@ it('sends a deterministic REDVAULT capture refusal to review, not a retry loop',
     scheduleAfter: vi.fn(),
   });
   expect(result.reviewed).toBe(1);
+  expect(updates).toContainEqual(expect.objectContaining({ status: 'review' }));
+});
+
+it('bugfix: a retry after the order was paid reuses the existing transaction instead of reserving again', async () => {
+  mocks.finalize.mockResolvedValue({ kind: 'completed' });
+  const { client, rpc, updates } = fakeSupabase([request], {
+    existingTransaction: {
+      id: 'txn-1',
+      order_id: 'order-1',
+      amount: 50000,
+      gateway: 'piggyvest',
+    },
+    // A paid order makes create_payment_transaction refuse with amount_invalid.
+    rpcResult: { data: null, error: { message: 'amount_invalid' } },
+  });
+  const result = await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(result).toEqual({ confirmed: 1, failed: 0, reviewed: 0 });
+  expect(rpc).not.toHaveBeenCalled();
+  expect(updates).toContainEqual(
+    expect.objectContaining({ status: 'paid', transaction_id: 'txn-1' })
+  );
+});
+
+it.each([
+  ['another order', { order_id: 'order-2' }],
+  ['another amount', { amount: 49999 }],
+  ['another gateway', { gateway: 'paystack' }],
+])('sends a request to review when the reference already belongs to %s', async (_label, change) => {
+  const { client, rpc, updates } = fakeSupabase([request], {
+    existingTransaction: {
+      id: 'txn-9',
+      order_id: 'order-1',
+      amount: 50000,
+      gateway: 'piggyvest',
+      ...change,
+    },
+  });
+  const result = await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(result).toEqual({ confirmed: 0, failed: 0, reviewed: 1 });
+  expect(rpc).not.toHaveBeenCalled();
+  expect(mocks.finalize).not.toHaveBeenCalled();
   expect(updates).toContainEqual(expect.objectContaining({ status: 'review' }));
 });

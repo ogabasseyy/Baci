@@ -51,6 +51,7 @@ export function FirstProductBridge({
     description,
     setDescription,
     photoDataUrl,
+    isReadingPhoto,
     isAutofilling,
     isSubmitting,
     errorMessage,
@@ -234,11 +235,15 @@ export function FirstProductBridge({
               >
                 Skip for now
               </Button>
-              <Button disabled={isSubmitting} size="sm" type="submit">
-                {isSubmitting && (
+              <Button
+                disabled={isSubmitting || isReadingPhoto}
+                size="sm"
+                type="submit"
+              >
+                {(isSubmitting || isReadingPhoto) && (
                   <Loader2 className="mr-1.5 size-4 animate-spin" />
                 )}
-                Publish First Product
+                {isReadingPhoto ? 'Preparing Photo…' : 'Publish First Product'}
               </Button>
             </div>
           </div>

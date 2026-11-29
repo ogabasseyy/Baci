@@ -12,8 +12,11 @@ vi.mock('@/lib/api-client', () => ({
   fetchWithCsrf: mockFetchWithCsrf,
 }));
 
-vi.mock('@/lib/storage', () => ({
+vi.mock('@/lib/delete-uploaded-image', () => ({
   deleteUploadedImage: mockDeleteUploadedImage,
+}));
+
+vi.mock('@/lib/storage', () => ({
   uploadImage: mockUploadImage,
 }));
 

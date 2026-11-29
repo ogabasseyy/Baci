@@ -3,10 +3,8 @@
 import { type ChangeEvent, type FormEvent, useRef, useState } from 'react';
 import { autofillProductDetails } from '@/ai/flows/autofill-product-details';
 import { getCountryByCode } from '@/lib/countries';
-import {
-  readProductPhotoFile,
-  submitFirstProduct,
-} from './submit-first-product';
+import { readProductPhotoFile } from './read-product-photo-file';
+import { submitFirstProduct } from './submit-first-product';
 
 interface UseFirstProductBridgeOptions {
   merchantId: string;
@@ -33,6 +31,7 @@ export function useFirstProductBridge({
   const [category, setCategory] = useState('');
   const [brand, setBrand] = useState(businessName?.trim() || '');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+  const [isReadingPhoto, setIsReadingPhoto] = useState(false);
   const [isAutofilling, setIsAutofilling] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -64,6 +63,7 @@ export function useFirstProductBridge({
     const requestId = ++photoRequestIdRef.current;
     setErrorMessage(null);
     setPhotoDataUrl(null);
+    setIsReadingPhoto(true);
     try {
       const dataUrl = await readProductPhotoFile(file);
       if (photoRequestIdRef.current !== requestId) return;
@@ -76,6 +76,10 @@ export function useFirstProductBridge({
           ? error.message
           : 'Could not load image preview. Please try another file.'
       );
+    } finally {
+      if (photoRequestIdRef.current === requestId) {
+        setIsReadingPhoto(false);
+      }
     }
   }
 
@@ -132,6 +136,7 @@ export function useFirstProductBridge({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isReadingPhoto) return;
     setErrorMessage(null);
     setIsSubmitting(true);
     try {
@@ -170,6 +175,7 @@ export function useFirstProductBridge({
     description,
     setDescription,
     photoDataUrl,
+    isReadingPhoto,
     isAutofilling,
     isSubmitting,
     errorMessage,

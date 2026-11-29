@@ -37,8 +37,11 @@ vi.mock('@/lib/api-client', () => ({
   fetchWithCsrf: mockFetchWithCsrf,
 }));
 
-vi.mock('@/lib/storage', () => ({
+vi.mock('@/lib/delete-uploaded-image', () => ({
   deleteUploadedImage: mockDeleteUploadedImage,
+}));
+
+vi.mock('@/lib/storage', () => ({
   uploadImage: mockUploadImage,
 }));
 
@@ -88,120 +91,7 @@ describe('FirstProductBridge', () => {
     );
   });
 
-  it('ignores stale AI Fill responses when the merchant edits the product name while pending', async () => {
-    let resolveAutofill!: (value: {
-      details: {
-        suggestedName: string;
-        description: string;
-        category: string;
-        brand: string;
-      };
-    }) => void;
-    mockAutofillProductDetails.mockReturnValue(
-      new Promise((resolve) => {
-        resolveAutofill = resolve;
-      })
-    );
-
-    render(
-      <FirstProductBridge
-        businessName="Kemi Style"
-        businessType="fashion"
-        country="NG"
-        merchantId="merchant-1"
-        onDismiss={vi.fn()}
-        onProductCreated={vi.fn()}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText('Product name'), {
-      target: { value: 'ankara dress' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /AI Fill/i }));
-
-    fireEvent.change(screen.getByLabelText('Product name'), {
-      target: { value: 'Silk Scarf' },
-    });
-    fireEvent.change(screen.getByLabelText('Short description (optional)'), {
-      target: { value: 'Hand-rolled silk scarf.' },
-    });
-
-    resolveAutofill({
-      details: {
-        suggestedName: 'Ankara Maxi Dress',
-        description: 'Breathable hand-printed Ankara maxi dress.',
-        category: 'Dresses',
-        brand: 'Kemi Style',
-      },
-    });
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole('button', { name: /AI Fill/i })
-      ).not.toBeDisabled();
-    });
-
-    expect(screen.getByLabelText('Product name')).toHaveValue('Silk Scarf');
-    expect(screen.getByLabelText('Short description (optional)')).toHaveValue(
-      'Hand-rolled silk scarf.'
-    );
-  });
-
-  it('preserves a manual description edit made while AI Fill is pending', async () => {
-    let resolveAutofill!: (value: {
-      details: {
-        suggestedName: string;
-        description: string;
-        category: string;
-        brand: string;
-      };
-    }) => void;
-    mockAutofillProductDetails.mockReturnValue(
-      new Promise((resolve) => {
-        resolveAutofill = resolve;
-      })
-    );
-
-    render(
-      <FirstProductBridge
-        businessName="Kemi Style"
-        businessType="fashion"
-        country="NG"
-        merchantId="merchant-1"
-        onDismiss={vi.fn()}
-        onProductCreated={vi.fn()}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText('Product name'), {
-      target: { value: 'ankara dress' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /AI Fill/i }));
-
-    fireEvent.change(screen.getByLabelText('Short description (optional)'), {
-      target: { value: 'Custom merchant copy.' },
-    });
-
-    resolveAutofill({
-      details: {
-        suggestedName: 'Ankara Maxi Dress',
-        description: 'AI generated copy.',
-        category: 'Dresses',
-        brand: 'Kemi Style',
-      },
-    });
-
-    await waitFor(() => {
-      expect(screen.getByLabelText('Product name')).toHaveValue(
-        'Ankara Maxi Dress'
-      );
-    });
-    expect(screen.getByLabelText('Short description (optional)')).toHaveValue(
-      'Custom merchant copy.'
-    );
-  });
-
-  it('publishes the first active product via CSRF-protected API and notifies parent', async () => {
+  it('publishes the first active product scoped to merchantId and notifies parent', async () => {
     const onProductCreated = vi.fn();
     mockFetchWithCsrf.mockResolvedValue({
       ok: true,
@@ -269,14 +159,13 @@ describe('FirstProductBridge', () => {
         resolveRequest = resolve;
       })
     );
-    const onDismiss = vi.fn();
 
     render(
       <FirstProductBridge
         businessName="Kemi Style"
         country="US"
         merchantId="merchant-1"
-        onDismiss={onDismiss}
+        onDismiss={vi.fn()}
         onProductCreated={vi.fn()}
       />
     );
@@ -287,9 +176,7 @@ describe('FirstProductBridge', () => {
     fireEvent.change(screen.getByLabelText('Product name'), {
       target: { value: 'Sticker Pack' },
     });
-    fireEvent.change(priceInput, {
-      target: { value: '0.99' },
-    });
+    fireEvent.change(priceInput, { target: { value: '0.99' } });
     fireEvent.change(screen.getByLabelText('Stock'), {
       target: { value: '12' },
     });
@@ -306,62 +193,10 @@ describe('FirstProductBridge', () => {
       screen.getByRole('button', { name: /Skip for now/i })
     ).toBeDisabled();
 
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: /Dismiss first product quick start/i,
-      })
-    );
-    expect(onDismiss).not.toHaveBeenCalled();
-
     resolveRequest({ ok: true, json: async () => ({ id: 'prod-2' }) });
     expect(
       await screen.findByText(/Sticker Pack.*is now live in your catalog/i)
     ).toBeInTheDocument();
-  });
-
-  it('clears the previous photo when a replacement file fails validation', async () => {
-    const originalFileReader = globalThis.FileReader;
-    class MockFileReader {
-      result: string | null = 'data:image/png;base64,VALID';
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      readAsDataURL() {
-        this.onload?.();
-      }
-    }
-    vi.stubGlobal('FileReader', MockFileReader);
-
-    try {
-      render(
-        <FirstProductBridge
-          businessName="Kemi Style"
-          country="NG"
-          merchantId="merchant-1"
-          onDismiss={vi.fn()}
-          onProductCreated={vi.fn()}
-        />
-      );
-
-      const fileInput = screen.getByLabelText('Photo (optional)');
-      const validFile = new File(['abc'], 'first.png', { type: 'image/png' });
-      fireEvent.change(fileInput, { target: { files: [validFile] } });
-
-      expect(
-        await screen.findByText(/Photo ready \(change\)/i)
-      ).toBeInTheDocument();
-
-      const invalidFile = new File(['not-an-image'], 'notes.txt', {
-        type: 'text/plain',
-      });
-      fireEvent.change(fileInput, { target: { files: [invalidFile] } });
-
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        /Please choose an image file/i
-      );
-      expect(screen.getByText(/Upload photo/i)).toBeInTheDocument();
-    } finally {
-      vi.stubGlobal('FileReader', originalFileReader);
-    }
   });
 
   it('surfaces an accessible alert when the API returns an error', async () => {

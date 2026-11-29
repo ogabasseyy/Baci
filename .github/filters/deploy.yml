@@ -22,6 +22,8 @@ web:
   - '.github/scripts/blog-smoke-check.mjs'
   - '.github/scripts/assert-guide-prebuilt.mjs'
   - '.github/scripts/assert-guide-prebuilt.test.mjs'
+  - '.github/scripts/assert-server-trace-scope.mjs'
+  - '.github/scripts/assert-server-trace-scope.test.mjs'
   - '.github/scripts/cloudflare-purge-cache.mjs'
   - '.github/scripts/sync-cloudflare-vercel-production-env.sh'
   - '.github/scripts/sync-cloudflare-vercel-production-env.test.mjs'

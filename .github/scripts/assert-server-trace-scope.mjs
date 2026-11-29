@@ -1,0 +1,197 @@
+// Fails a build whose server traces ship app source or other non-runtime
+// files, or whose functions approach Vercel's 250 MB uncompressed limit.
+//
+// Why: a computed path under process.cwd() in code reachable from
+// instrumentation.ts made Turbopack trace the whole apps/web directory
+// (src, tests, docs, tools, sample images) into every server function,
+// and a production deploy was refused at 251.5 MB (PR #4545). Checking
+// the build OUTPUT catches every way of reintroducing that, whatever the
+// source looks like.
+//
+// Usage: node .github/scripts/assert-server-trace-scope.mjs [--next-dir apps/web/.next] [--max-mib 150]
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+// The trace-based size below ran about 55 MiB under Vercel's own figure on
+// the failed 60f69e20 release (199.8 vs 255.5), because Vercel also packs
+// grouped routes, manifests and its config. 150 MiB here therefore means
+// roughly 205 MB at Vercel, well under its 250 MB refusal.
+export const DEFAULT_MAX_MIB = 150;
+
+// Traces Vercel adds to every function next to the route's own trace.
+const SHARED_TRACES = ['server/instrumentation.js.nft.json', 'next-minimal-server.js.nft.json'];
+
+// App directories that never belong in a server function.
+const FORBIDDEN_DIRS = [
+  'builder-mcp-server',
+  'docs',
+  'mcp-server',
+  'orphaned_images_sample',
+  'scripts-tmp',
+  'tests',
+  'tools',
+];
+
+// The remote cache handler is plain .mjs that Next loads from source at
+// runtime (next.config.ts `cacheHandlers`), so it is the only src/ code a
+// function may carry.
+const ALLOWED_SRC = /^src\/lib\/cache\/[^/]+\.mjs$/;
+
+// Pre-existing references from the lab-only /pilot-lab pages (their
+// fixture readers build paths Turbopack cannot scope). They predate the
+// whole-project trace, are a few KB, and never run in production (the
+// lab gate). Allowed only in pilot-lab traces, so nothing else can hide
+// behind them.
+const LAB_TRACE_PREFIX = 'server/app/pilot-lab/';
+const KNOWN_LAB_REFERENCES = [
+  'src/lib/payments/payment-ingress-contract-generations-migration.test.ts',
+  'tests/checkout-browser/harness/public/',
+];
+
+function isKnownLabReference(traceName, appPath) {
+  return (
+    traceName.startsWith(LAB_TRACE_PREFIX) &&
+    KNOWN_LAB_REFERENCES.some((known) =>
+      known.endsWith('/') ? appPath.startsWith(known) : appPath === known
+    )
+  );
+}
+
+const TEST_FILE = /(?:^|\/)[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/;
+
+/**
+ * Why `appPath` (relative to apps/web, '/'-separated) must not ship in the
+ * function traced by `traceName` (relative to .next), or null.
+ */
+export function forbiddenReason(appPath, traceName = '') {
+  if (appPath.startsWith('..') || appPath.startsWith('.next/')) return null;
+  if (appPath.split('/').includes('node_modules')) return null;
+  if (isKnownLabReference(traceName, appPath)) return null;
+  if (TEST_FILE.test(appPath)) return 'test file';
+  if (appPath.startsWith('src/') && !ALLOWED_SRC.test(appPath)) return 'app source (src/)';
+  const top = appPath.split('/')[0];
+  if (FORBIDDEN_DIRS.includes(top)) return `non-runtime directory (${top}/)`;
+  return null;
+}
+
+function listTraces(nextDir, directory = nextDir) {
+  const traces = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      if (directory === nextDir && entry.name === 'cache') continue;
+      traces.push(...listTraces(nextDir, path));
+    } else if (entry.name.endsWith('.nft.json')) {
+      traces.push(path);
+    }
+  }
+  return traces;
+}
+
+function tracedFiles(tracePath) {
+  const { files = [] } = JSON.parse(readFileSync(tracePath, 'utf8'));
+  return files.map((file) => resolve(dirname(tracePath), file));
+}
+
+function sizeOf(path, sizes) {
+  if (!sizes.has(path)) {
+    let size = 0;
+    try {
+      const stat = statSync(path);
+      size = stat.isFile() ? stat.size : 0;
+    } catch {
+      size = 0;
+    }
+    sizes.set(path, size);
+  }
+  return sizes.get(path);
+}
+
+/**
+ * Checks every .nft.json under `nextDir`. Returns forbidden references
+ * (grouped per trace) and approximate per-function sizes: a route's own
+ * trace plus the shared traces every function carries.
+ */
+export function analyzeServerTraces({ nextDir, maxMib = DEFAULT_MAX_MIB }) {
+  const appDir = dirname(resolve(nextDir));
+  const traces = listTraces(resolve(nextDir));
+  const sizes = new Map();
+  const shared = SHARED_TRACES.map((trace) => join(resolve(nextDir), trace))
+    .filter((trace) => existsSync(trace))
+    .flatMap((trace) => tracedFiles(trace));
+  const violations = [];
+  const functions = [];
+  for (const trace of traces) {
+    const files = tracedFiles(trace);
+    const name = relative(resolve(nextDir), trace).split(sep).join('/');
+    const bad = new Map();
+    for (const file of files) {
+      const appPath = relative(appDir, file).split(sep).join('/');
+      const reason = forbiddenReason(appPath, name);
+      if (reason) bad.set(reason, [...(bad.get(reason) ?? []), appPath]);
+    }
+    if (bad.size > 0) violations.push({ trace: name, reasons: bad });
+    const unique = new Set([...files, ...shared, trace.replace(/\.nft\.json$/, '')]);
+    let bytes = 0;
+    for (const file of unique) bytes += sizeOf(file, sizes);
+    functions.push({ trace: name, mib: bytes / 1024 / 1024 });
+  }
+  functions.sort((a, b) => b.mib - a.mib);
+  const oversized = functions.filter((fn) => fn.mib > maxMib);
+  return { traceCount: traces.length, violations, functions, oversized, maxMib };
+}
+
+/** Human-readable report lines and whether the check passed. */
+export function formatReport(result) {
+  const lines = [];
+  const ok = result.traceCount > 0 && result.violations.length === 0 && result.oversized.length === 0;
+  if (result.traceCount === 0) {
+    lines.push('No .nft.json traces found: run this after `next build`.');
+  }
+  lines.push(`Checked ${result.traceCount} server traces. Largest functions (approximate, MiB):`);
+  for (const fn of result.functions.slice(0, 5)) {
+    lines.push(`  ${fn.mib.toFixed(1).padStart(7)}  ${fn.trace}`);
+  }
+  for (const { trace, reasons } of result.violations.slice(0, 10)) {
+    for (const [reason, files] of reasons) {
+      lines.push(`::error::${trace} traces ${files.length} ${reason} file(s), e.g. ${files.slice(0, 3).join(', ')}`);
+    }
+  }
+  if (result.violations.length > 10) {
+    lines.push(`::error::...and ${result.violations.length - 10} more traces with forbidden files.`);
+  }
+  if (result.violations.length > 0) {
+    lines.push(
+      '::error::Server functions would ship non-runtime app files. A computed path under process.cwd() (or similar dynamic fs access) usually causes this: look for the "Dynamic filesystem access causes tracing of the whole project" warning in the build log.'
+    );
+  }
+  for (const fn of result.oversized.slice(0, 5)) {
+    lines.push(`::error::${fn.trace} is about ${fn.mib.toFixed(1)} MiB, over the ${result.maxMib} MiB ceiling (Vercel refuses 250 MB).`);
+  }
+  return { ok, lines };
+}
+
+function parseArgs(argv) {
+  const options = { nextDir: 'apps/web/.next', maxMib: DEFAULT_MAX_MIB };
+  for (let i = 0; i < argv.length; i += 2) {
+    if (argv[i] === '--next-dir') options.nextDir = argv[i + 1];
+    else if (argv[i] === '--max-mib') options.maxMib = Number(argv[i + 1]);
+    else throw new Error(`Unknown argument: ${argv[i]}`);
+  }
+  if (!Number.isFinite(options.maxMib) || options.maxMib <= 0) {
+    throw new Error('--max-mib must be a positive number');
+  }
+  return options;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const options = parseArgs(process.argv.slice(2));
+  if (!existsSync(options.nextDir)) {
+    console.error(`::error::${options.nextDir} does not exist: run this after \`next build\`.`);
+    process.exit(1);
+  }
+  const { ok, lines } = formatReport(analyzeServerTraces(options));
+  for (const line of lines) console.log(line);
+  process.exit(ok ? 0 : 1);
+}

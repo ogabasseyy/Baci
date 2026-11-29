@@ -551,6 +551,11 @@ jobs:
           # Grouped Turbo output hides the active phase until the build exits.
           TURBO_LOG_ORDER: stream
         run: .github/scripts/run-pinned-vercel.sh build --yes --prod
+      # Fail before upload when server traces ship app source or a function
+      # nears Vercel's 250 MB limit (the 60f69e20 release was refused at
+      # 251.5 MB after tracing all of apps/web, PR #4545).
+      - name: Check server trace scope and function size
+        run: node .github/scripts/assert-server-trace-scope.mjs --next-dir apps/web/.next
       - name: Verify prebuilt setup guide images
         run: node .github/scripts/assert-guide-prebuilt.mjs
       # Every production deploy replaces content-hashed _next/static chunk

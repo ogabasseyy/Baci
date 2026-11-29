@@ -22,6 +22,9 @@ function addLoadedGptScript() {
 describe('google-ad-bootstrap', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
+    window.dataLayer = [];
+    Reflect.deleteProperty(window, 'gtag');
     mockWaitForLcpWindowEnd.mockReset();
     mockWaitForLcpWindowEnd.mockImplementation(() => Promise.resolve());
     document.head.replaceChildren();
@@ -207,5 +210,50 @@ describe('google-ad-bootstrap', () => {
     expect(
       document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
     ).not.toBeNull();
+  });
+
+  it('syncs Consent Mode v2 defaults and stored marketing consent before GPT services run', async () => {
+    localStorage.setItem(
+      'baci-cookie-consent',
+      JSON.stringify({
+        analytics: true,
+        functional: true,
+        marketing: true,
+        necessary: true,
+        timestamp: '2026-11-28T00:00:00Z',
+      })
+    );
+    addLoadedGptScript();
+
+    const enableServices = vi.fn(() => {
+      const entries = window.dataLayer.map((entry) =>
+        Array.from(entry as ArrayLike<unknown>)
+      );
+      expect(entries).toContainEqual([
+        'consent',
+        'update',
+        expect.objectContaining({
+          ad_personalization: 'granted',
+          ad_storage: 'granted',
+          ad_user_data: 'granted',
+        }),
+      ]);
+    });
+
+    window.googletag = {
+      cmd: { push: (callback: () => void) => callback() },
+      enableServices,
+      pubads: vi.fn(() => ({
+        collapseEmptyDivs: vi.fn(),
+        enableSingleRequest: vi.fn(),
+        setTargeting: vi.fn(),
+      })),
+      setConfig: vi.fn(),
+    } as unknown as typeof window.googletag;
+
+    const { ensureGoogleAdManagerBoot } = await loadBootstrap();
+    await ensureGoogleAdManagerBoot();
+
+    expect(enableServices).toHaveBeenCalledOnce();
   });
 });

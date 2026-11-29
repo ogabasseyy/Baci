@@ -52,6 +52,13 @@ describe('merchant onboarding email policy', () => {
       decideOnboardingEmail('welcome', { ...context, enabled: false })
     ).toEqual({ kind: 'skip' });
   });
+  it('deep-links day1 directly to the add-product flow when no products exist', () => {
+    expect(decideOnboardingEmail('day1', context)).toEqual({
+      kind: 'send',
+      action: 'Publish your first product',
+      href: '/dashboard/products/add',
+    });
+  });
   it('does not remind someone to add a product they already added', () => {
     expect(
       decideOnboardingEmail('day1', {
@@ -60,7 +67,7 @@ describe('merchant onboarding email policy', () => {
       })
     ).toEqual({ kind: 'skip' });
   });
-  it('uses the actual missing requirement and suppresses obsolete launch blockers', () => {
+  it('uses the actual missing requirement on day3 and nudges publishing once ready', () => {
     expect(decideOnboardingEmail('day3', context)).toMatchObject({
       action: 'Publish your first product',
     });
@@ -69,7 +76,11 @@ describe('merchant onboarding email policy', () => {
         ...context,
         facts: { ...facts, activeProductCount: 1 },
       })
-    ).toEqual({ kind: 'skip' });
+    ).toEqual({
+      kind: 'send',
+      action: 'Publish and share your store',
+      href: '/dashboard',
+    });
   });
   it('only nudges publication when required setup is complete', () => {
     expect(decideOnboardingEmail('day5', context)).toEqual({ kind: 'skip' });

@@ -161,6 +161,48 @@ describe('sendTrackedEvent', () => {
     expect(sentInit(2).keepalive).toBe(true);
   });
 
+  it('never builds an oversized batch when concurrent events trigger overflow flushes', async () => {
+    const resolvers: Array<(response: Response) => void> = [];
+    const deferredFetch = () =>
+      new Promise<Response>((resolve) => {
+        resolvers.push(resolve);
+      });
+    fetchMock
+      .mockImplementationOnce(deferredFetch)
+      .mockImplementationOnce(deferredFetch)
+      .mockImplementationOnce(deferredFetch);
+
+    const p1 = sendTrackedEvent({
+      event_type: 'search',
+      merchant_id: 'merchant-1',
+      search_term: 'a'.repeat(30_000),
+    });
+    const p2 = sendTrackedEvent({
+      event_type: 'search',
+      merchant_id: 'merchant-1',
+      search_term: 'b'.repeat(30_000),
+    });
+    const p3 = sendTrackedEvent({
+      event_type: 'search',
+      merchant_id: 'merchant-1',
+      search_term: 'c'.repeat(30_000),
+    });
+    const flushPromise = flushTrackedEvents();
+
+    for (const resolve of resolvers) {
+      resolve(new Response(null, { status: 200 }));
+    }
+    await Promise.all([p1, p2, p3, flushPromise]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    for (let i = 0; i < 3; i += 1) {
+      const body = String(sentInit(i).body);
+      expect(new TextEncoder().encode(body).byteLength).toBeLessThanOrEqual(
+        64 * 1024
+      );
+    }
+  });
+
   it('swallows network failures', async () => {
     fetchMock.mockRejectedValueOnce(new Error('offline'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

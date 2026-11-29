@@ -126,17 +126,19 @@ function registerLifecycleFlushListeners(): void {
   window.addEventListener('pagehide', handlePageHide);
 }
 
-/** Flush any buffered browsing events immediately. */
-export async function flushTrackedEvents(): Promise<void> {
+function detachPendingBatch(): PreparedTrackedEvent[] {
   if (flushTimer !== null) {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
-  if (pendingEvents.length === 0) return;
-
   const batch = pendingEvents;
   pendingEvents = [];
   pendingBytes = 0;
+  return batch;
+}
+
+async function sendBatch(batch: PreparedTrackedEvent[]): Promise<void> {
+  if (batch.length === 0) return;
 
   if (batch.length === 1) {
     const [single] = batch;
@@ -148,6 +150,12 @@ export async function flushTrackedEvents(): Promise<void> {
     JSON.stringify({ events: batch }),
     `batch(${batch.length})`
   );
+}
+
+/** Flush any buffered browsing events immediately. */
+export async function flushTrackedEvents(): Promise<void> {
+  const batch = detachPendingBatch();
+  await sendBatch(batch);
 }
 
 /** Reset internal queue state (for tests). */
@@ -186,23 +194,30 @@ export async function sendTrackedEvent(event: TrackedEvent): Promise<void> {
 
     registerLifecycleFlushListeners();
 
-    // If adding this event would exceed the batch byte limit, flush existing first.
+    // Detach any overflowing batch synchronously before queueing this event
+    // so concurrent calls cannot interleave and exceed the 64 KiB route limit.
+    let overflowBatch: PreparedTrackedEvent[] | null = null;
     if (pendingEvents.length > 0 && pendingBytes + size > BATCH_BYTE_LIMIT) {
-      await flushTrackedEvents();
+      overflowBatch = detachPendingBatch();
     }
 
     pendingEvents.push(prepared);
     pendingBytes += size;
 
+    let fullBatch: PreparedTrackedEvent[] | null = null;
     if (pendingEvents.length >= MAX_BATCH_SIZE) {
-      await flushTrackedEvents();
-      return;
-    }
-
-    if (flushTimer === null) {
+      fullBatch = detachPendingBatch();
+    } else if (flushTimer === null) {
       flushTimer = setTimeout(() => {
         void flushTrackedEvents();
       }, BATCH_FLUSH_DELAY_MS);
+    }
+
+    if (overflowBatch) {
+      await sendBatch(overflowBatch);
+    }
+    if (fullBatch) {
+      await sendBatch(fullBatch);
     }
   } catch (error) {
     // Silently fail - don't break user experience for analytics

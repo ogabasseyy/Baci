@@ -1,0 +1,189 @@
+import { render } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Product } from '@/lib/products';
+import { CategoryProductQuerySynchronizer } from './category-product-query-synchronizer';
+
+const mockPermanentRedirect = vi.fn((url: string) => {
+  throw new Error(`NEXT_REDIRECT:${url}`);
+});
+const mockPreloadOgabasseyPdpProductResources = vi.fn();
+const mockCriticalQuerySync = vi.fn<(props: unknown) => void>();
+
+vi.mock('next/navigation', () => ({
+  permanentRedirect: (url: string) => mockPermanentRedirect(url),
+}));
+
+vi.mock(
+  '@/app/(storefront)/ogabassey/ogabassey-pdp-product-resource-hints',
+  () => ({
+    preloadOgabasseyPdpProductResources: (args: unknown) =>
+      mockPreloadOgabasseyPdpProductResources(args),
+  })
+);
+
+vi.mock(
+  '@/components/storefront/ogabassey/pdp/critical-commerce.client',
+  () => ({
+    OgabasseyPdpCriticalQuerySync: (props: unknown) => {
+      mockCriticalQuerySync(props);
+      return null;
+    },
+  })
+);
+
+const sampleProduct: Product = {
+  id: 'prod-1',
+  name: 'Pixel 9 Pro',
+  slug: 'pixel-9-pro',
+  description: 'Flagship phone',
+  status: 'active',
+  price: 900000,
+  manage_stock: true,
+  stock: 10,
+  image: 'https://cdn.example.com/base.jpg',
+  imageLarge: 'https://cdn.example.com/base.jpg',
+  imageHint: '',
+  brand: 'Google',
+  gtin: '',
+  mpn: '',
+  category: 'Smartphones',
+  category_slug: 'smartphones',
+  variants: [
+    {
+      id: 'var-base',
+      merchant_id: 'merchant-1',
+      product_id: 'prod-1',
+      condition: 'new',
+      price_override: 900000,
+      stock_quantity: 5,
+      primary_image: 'https://cdn.example.com/base.jpg',
+      attributes: { storage: '128GB', color: 'Obsidian' },
+    },
+    {
+      id: 'var-512',
+      merchant_id: 'merchant-1',
+      product_id: 'prod-1',
+      condition: 'new',
+      price_override: 1100000,
+      stock_quantity: 3,
+      primary_image: 'https://cdn.example.com/pixel-512.jpg',
+      attributes: { storage: '512GB', color: 'Hazel' },
+    },
+  ],
+  offers: [
+    {
+      id: 'offer-used-1',
+      condition: 'used',
+      price: 750000,
+      stock_quantity: 2,
+    },
+  ],
+};
+
+const canonicalSelection = {
+  attributes: { storage: '128GB', color: 'Obsidian' },
+  variantId: 'var-base',
+};
+
+describe('CategoryProductQuerySynchronizer', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('emits canonicalReset when no explicit variant or offer query is present', async () => {
+    const element = await CategoryProductQuerySynchronizer({
+      basePreloadImage: 'https://cdn.example.com/base.jpg',
+      canonicalSelection,
+      commerceProduct: sampleProduct,
+      searchParams: Promise.resolve({}),
+      slug: 'ogabassey.com',
+    });
+
+    render(element);
+
+    expect(mockCriticalQuerySync).toHaveBeenCalledWith({
+      canonicalReset: true,
+      initialVariantSelection: canonicalSelection,
+    });
+    expect(mockPreloadOgabasseyPdpProductResources).not.toHaveBeenCalled();
+  });
+
+  it('preloads distinct variant image and syncs explicit variant_id deep links', async () => {
+    const element = await CategoryProductQuerySynchronizer({
+      basePreloadImage: 'https://cdn.example.com/base.jpg',
+      canonicalSelection,
+      commerceProduct: sampleProduct,
+      searchParams: Promise.resolve({ variant_id: 'var-512' }),
+      slug: 'ogabassey.com',
+    });
+
+    render(element);
+
+    expect(mockPreloadOgabasseyPdpProductResources).toHaveBeenCalledWith({
+      src: 'https://cdn.example.com/pixel-512.jpg',
+    });
+    expect(mockCriticalQuerySync).toHaveBeenCalledWith({
+      initialOfferId: null,
+      initialVariantSelection: {
+        attributes: { storage: '512GB', color: 'Hazel' },
+        condition: 'new',
+        variantId: 'var-512',
+      },
+      routeOfferMissing: false,
+    });
+  });
+
+  it('seeds offer condition for explicit offer_id queries and avoids duplicate preloads', async () => {
+    const element = await CategoryProductQuerySynchronizer({
+      basePreloadImage: 'https://cdn.example.com/base.jpg',
+      canonicalSelection,
+      commerceProduct: sampleProduct,
+      searchParams: Promise.resolve({ offer_id: 'offer-used-1' }),
+      slug: 'ogabassey',
+    });
+
+    render(element);
+
+    expect(mockPreloadOgabasseyPdpProductResources).not.toHaveBeenCalled();
+    expect(mockCriticalQuerySync).toHaveBeenCalledWith({
+      initialOfferId: 'offer-used-1',
+      initialVariantSelection: {
+        ...canonicalSelection,
+        condition: 'used',
+      },
+      routeOfferMissing: false,
+    });
+  });
+
+  it('marks routeOfferMissing when an explicit offer_id is absent', async () => {
+    const element = await CategoryProductQuerySynchronizer({
+      basePreloadImage: 'https://cdn.example.com/base.jpg',
+      canonicalSelection,
+      commerceProduct: sampleProduct,
+      searchParams: Promise.resolve({ offer_id: 'offer-gone' }),
+      slug: 'ogabassey',
+    });
+
+    render(element);
+
+    expect(mockCriticalQuerySync).toHaveBeenCalledWith({
+      initialOfferId: null,
+      initialVariantSelection: canonicalSelection,
+      routeOfferMissing: true,
+    });
+  });
+
+  it('redirects invalid attribute-only variant parameters before syncing query state', async () => {
+    await expect(
+      CategoryProductQuerySynchronizer({
+        basePreloadImage: 'https://cdn.example.com/base.jpg',
+        canonicalSelection,
+        commerceProduct: sampleProduct,
+        searchParams: Promise.resolve({ storage: '512GB' }),
+        slug: 'ogabassey',
+      })
+    ).rejects.toThrow('NEXT_REDIRECT:/ogabassey/smartphones/pixel-9-pro');
+
+    expect(mockCriticalQuerySync).not.toHaveBeenCalled();
+  });
+});

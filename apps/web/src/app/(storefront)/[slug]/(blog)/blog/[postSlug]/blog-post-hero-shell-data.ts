@@ -2,6 +2,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { hasBlogAuthorPage } from '@/lib/blog-authors';
 import { getRequestScopedBlogPost } from '@/lib/cached-data';
 import { generateSlug } from '@/lib/seo-utils';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { isDomainIdentifier } from '@/lib/validation';
 import type { BlogPostHeaderProps } from './BlogPostHeader';
@@ -76,6 +77,9 @@ export async function resolveBlogPostHeroShell(
   }
 
   const { merchant, post } = data;
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const heroSrc = post.featured_image_url?.trim();
   if (!heroSrc) {
     return null;

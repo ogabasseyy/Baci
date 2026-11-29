@@ -17,6 +17,7 @@ import {
 import { buildStoreUrl } from '@/lib/store-url';
 import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
@@ -199,6 +200,10 @@ export async function CompareIndexRuntime(props: CompareIndexPageProps) {
 
   const merchant = await getRequestScopedMerchant(slug);
 
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
+
   if (merchant) {
     const { categories, queryFailed } = await getStorefrontCategories(
       merchant.id
@@ -238,6 +243,9 @@ async function CompareHubResolvedIntro({
   }
 
   const merchant = await getRequestScopedMerchant(slug);
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const merchantName = merchant?.business_name?.trim();
   if (!merchantName) {
     return null;

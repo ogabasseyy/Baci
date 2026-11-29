@@ -24,6 +24,7 @@ export type ProductPageResolution =
       kind: 'product';
       runtimeProps: ProductPageRuntimeProps;
     }
-  | { kind: 'route-not-found' };
+  | { kind: 'route-not-found' }
+  | { kind: 'unpublished' };
 
 export type ResolvedSearchParams = Awaited<PageProps['searchParams']>;

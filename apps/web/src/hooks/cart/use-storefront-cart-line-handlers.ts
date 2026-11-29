@@ -26,6 +26,7 @@ type DelegatedActions = ReturnType<
 
 /** Legacy/delegated line mutations and merchant binding for the provider. */
 export function useStorefrontCartLineHandlers({
+  awaitingTenantBindingRef,
   cartRef,
   cartWideNegotiationActiveRef,
   delegated,
@@ -39,6 +40,7 @@ export function useStorefrontCartLineHandlers({
   setShowUpsell,
   upsellTimerRef,
 }: {
+  awaitingTenantBindingRef?: RefObject<boolean>;
   cartRef: RefObject<CartItem[]>;
   cartWideNegotiationActiveRef: RefObject<boolean>;
   delegated: boolean;
@@ -80,6 +82,7 @@ export function useStorefrontCartLineHandlers({
     quantity = 1,
     options?: AddToCartOptions
   ): AddToCartOutcome => {
+    if (awaitingTenantBindingRef?.current) return 'rejected';
     const gated = gateAddToCart(product, options);
     if (!gated) return 'rejected';
     const productForCart = gated.product;
@@ -214,6 +217,7 @@ export function useStorefrontCartLineHandlers({
     cartItemIdOrProductId: string,
     variantId?: string
   ) => {
+    if (awaitingTenantBindingRef?.current) return;
     if (delegated) {
       delegatedActions.removeFromCart(cartItemIdOrProductId, variantId);
       return;
@@ -247,9 +251,7 @@ export function useStorefrontCartLineHandlers({
 
       return filtered;
     });
-    if (wasGroupActive) {
-      setCartWideNegotiationActive(false);
-    }
+    if (wasGroupActive) setCartWideNegotiationActive(false);
   };
 
   const updateQuantity = (
@@ -257,6 +259,7 @@ export function useStorefrontCartLineHandlers({
     quantity: number,
     variantId?: string
   ) => {
+    if (awaitingTenantBindingRef?.current) return;
     if (delegated) {
       delegatedActions.updateQuantity(
         cartItemIdOrProductId,
@@ -283,9 +286,7 @@ export function useStorefrontCartLineHandlers({
         wasGroupActive,
       })
     );
-    if (wasGroupActive && editApplied) {
-      setCartWideNegotiationActive(false);
-    }
+    if (wasGroupActive && editApplied) setCartWideNegotiationActive(false);
   };
 
   return {

@@ -8,6 +8,7 @@ import type { CartItem } from './cart-types';
 import { getMerchantCartState } from './merchant-cart-storage';
 
 interface Input {
+  awaitingTenantBinding?: boolean;
   delegated: boolean;
   merchantSlug: string | null;
   initialMerchantSlug: string | null;
@@ -23,6 +24,7 @@ interface Input {
 }
 /** Fence delegated rollback and merchant transitions before a stale frame commits. */
 export function useCartDelegationTransitions({
+  awaitingTenantBinding = false,
   delegated,
   merchantSlug,
   initialMerchantSlug,
@@ -55,6 +57,15 @@ export function useCartDelegationTransitions({
   // See react.dev "Adjusting some state when a prop changes". The provider mount-time
   // load (storage is unavailable during SSR) still happens in its hydration effect
   // so the server-rendered empty cart stays until `isHydrated` flips.
+  const [wasAwaitingTenantBinding, setWasAwaitingTenantBinding] = useState(
+    awaitingTenantBinding
+  );
+  const tenantBindingCompleted =
+    wasAwaitingTenantBinding && !awaitingTenantBinding;
+  if (wasAwaitingTenantBinding !== awaitingTenantBinding) {
+    setWasAwaitingTenantBinding(awaitingTenantBinding);
+  }
+
   const [prevInitialMerchantSlug, setPrevInitialMerchantSlug] =
     useState(initialMerchantSlug);
   // In delegated mode the legacy hydration flag never flips (its effect is
@@ -62,7 +73,11 @@ export function useCartDelegationTransitions({
   // It must not reuse `delegated`: during the transition render the slug
   // state still holds the old merchant, which would deadlock the branch.
   const propChangeReady = isHydrated || shared.isHydrated;
-  if (propChangeReady && initialMerchantSlug !== prevInitialMerchantSlug) {
+  if (
+    !awaitingTenantBinding &&
+    ((propChangeReady && initialMerchantSlug !== prevInitialMerchantSlug) ||
+      tenantBindingCompleted)
+  ) {
     setPrevInitialMerchantSlug(initialMerchantSlug);
     const slugToUse = initialMerchantSlug || getMerchantSlugFromStorage();
     // Share the provider's full delegation predicate (including Web

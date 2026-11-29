@@ -6,6 +6,7 @@ import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { loadPublishedExperience } from '@/lib/experience/published-manifest';
 import { resolveExperienceBoundary } from '@/lib/experience/route-data-revision';
 import { resolveExperienceRoute } from '@/lib/experience/route-ownership';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { isValidMerchantIdentifier } from '@/lib/validation';
 
 interface Props {
@@ -31,6 +32,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 async function ResolvedEditorialPage({ params }: Props) {
+  const { slug } = await params;
+  if (isValidMerchantIdentifier(slug)) {
+    const merchant = await getRequestScopedMerchant(slug);
+    if (isStorefrontUnpublished(merchant)) {
+      return null;
+    }
+  }
   const { merchant, path, boundary } = await resolve(params);
   return (
     <ExperienceServerBoundary

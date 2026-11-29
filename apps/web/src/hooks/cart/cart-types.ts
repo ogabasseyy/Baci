@@ -121,6 +121,8 @@ export interface CartContextType {
   dismissUpsell: () => void;
   hasSmartCartPro: boolean;
   isHydrated: boolean;
+  /** True while the storefront shell is still binding tenant mutations. */
+  awaitingTenantBinding?: boolean;
   /** Present only when the provider delegates to the shared server cart. */
   sharedCartEnabled?: boolean;
   /** Account linking additionally requires the accounts enrollment. */
@@ -157,6 +159,11 @@ export interface CartContextType {
 }
 
 export interface StorefrontCartProviderProps {
+  /**
+   * True while the layout shell is still resolving the storefront tenant.
+   * Defers storage hydration and blocks mutations until a tenant slug binds.
+   */
+  awaitingTenantBinding?: boolean;
   children: ReactNode;
   enableSmartCartPro?: boolean;
   merchantSlug?: string | null;

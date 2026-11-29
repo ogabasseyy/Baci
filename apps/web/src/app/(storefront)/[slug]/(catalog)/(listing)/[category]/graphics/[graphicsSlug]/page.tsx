@@ -9,6 +9,7 @@ import {
   buildStorefrontPageHref,
   parseStorefrontPageParam,
 } from '@/lib/storefront-pagination';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { CategoryPageContent } from '../../category-page-content';
 import { GamingGraphicsHubIntro } from './gaming-graphics-hub-intro';
 import { loadGamingGraphicsHub } from './load-gaming-graphics-hub';
@@ -94,6 +95,9 @@ export async function GamingGraphicsHubRuntime(
 ) {
   await connection();
   const { page, params } = await loadPage(props);
+  if (isStorefrontUnpublished(page.merchant)) {
+    return null;
+  }
   const storeUrl = buildStoreUrl(page.merchant);
 
   return (

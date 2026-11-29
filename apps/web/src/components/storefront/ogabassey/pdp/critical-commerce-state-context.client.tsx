@@ -17,6 +17,12 @@ import type {
 import type { InitialCriticalVariantSelection } from './critical-commerce-selection';
 
 export interface OgabasseyPdpCriticalCommerceProviderProps {
+  /**
+   * True while a sibling Suspense query synchronizer streams URL ?offer_id
+   * or ?variant_id params after the static critical shell mounts. Purchase
+   * actions stay gated until query sync delivers its initial state.
+   */
+  awaitingQuerySelectionSync?: boolean;
   cartProduct: CriticalCartProductInput;
   children: ReactNode;
   currency?: CurrencyConfig;
@@ -52,6 +58,7 @@ export interface OgabasseyPdpCriticalCommerceState {
   handleIncrementCartQuantity: () => void;
   isAtMaxQuantity: boolean;
   isAtMinCartQuantity: boolean;
+  isQuerySelectionPending?: boolean;
   maxQuantity: number | null;
   productForCart: CartProduct;
   quantity: number;
@@ -70,6 +77,19 @@ export interface OgabasseyPdpCriticalCommerceState {
   variantCount: number;
   variants: CriticalCartProduct['variants'];
 }
+
+export interface OgabasseyPdpCriticalQuerySelectionSync {
+  canonicalReset?: boolean;
+  initialVariantSelection?: InitialCriticalVariantSelection;
+  initialOfferId?: string | null;
+  /** Marks query selection synchronization as pending while the next route streams. */
+  pending?: boolean;
+  routeOfferMissing?: boolean;
+}
+
+export const OgabasseyPdpCriticalQuerySyncContext = createContext<
+  ((selection: OgabasseyPdpCriticalQuerySelectionSync) => void) | null
+>(null);
 
 export const OgabasseyPdpCriticalCommerceContext =
   createContext<OgabasseyPdpCriticalCommerceState | null>(null);

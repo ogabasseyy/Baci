@@ -6,6 +6,7 @@ import {
   getCachedMerchant,
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { isDomainIdentifier } from '@/lib/validation';
 
 export const metadata: Metadata = {
@@ -51,6 +52,10 @@ export default async function BnplCheckoutPage({
 
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
 
   return (

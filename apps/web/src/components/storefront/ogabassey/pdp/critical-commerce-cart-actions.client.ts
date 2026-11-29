@@ -15,6 +15,7 @@ interface CriticalCommerceCartActionsInput {
   canAddToCart: boolean;
   effectivePurchasableVariantSelection: ResolvedCriticalVariantSelection | null;
   hasExactVariantSelection?: boolean;
+  isQuerySelectionPending?: boolean;
   maxQuantity?: number | null;
   productForCart: CartProduct;
   quantity: number;
@@ -31,16 +32,25 @@ export function useCriticalCommerceCartActions({
   canAddToCart,
   effectivePurchasableVariantSelection,
   hasExactVariantSelection,
+  isQuerySelectionPending = false,
   maxQuantity = null,
   productForCart,
   quantity,
 }: CriticalCommerceCartActionsInput) {
   // `cart` defaults for test doubles that stub only the cart actions.
-  const { addToCart, cart = [], removeFromCart, updateQuantity } = useCart();
+  const {
+    addToCart,
+    awaitingTenantBinding = false,
+    cart = [],
+    removeFromCart,
+    updateQuantity,
+  } = useCart();
+  const isMutationPending = isQuerySelectionPending || awaitingTenantBinding;
   const isExactSelection =
-    hasExactVariantSelection ??
-    (!productForCart.has_variants ||
-      Boolean(effectivePurchasableVariantSelection));
+    !isMutationPending &&
+    (hasExactVariantSelection ??
+      (!productForCart.has_variants ||
+        Boolean(effectivePurchasableVariantSelection)));
   const cartAddOptions = buildCriticalCartAddOptions({
     purchasableSelection: effectivePurchasableVariantSelection,
     productForCart,
@@ -69,7 +79,7 @@ export function useCriticalCommerceCartActions({
     : mergingCartLine?.variantId;
 
   function handleAddToCart() {
-    if (!canAddToCart) {
+    if (isMutationPending || !canAddToCart) {
       return;
     }
 
@@ -78,6 +88,7 @@ export function useCriticalCommerceCartActions({
 
   function handleIncrementCartQuantity() {
     if (
+      isMutationPending ||
       !canAddToCart ||
       quantityInCart <= 0 ||
       (maxQuantity !== null && quantityInCart >= maxQuantity)
@@ -90,7 +101,7 @@ export function useCriticalCommerceCartActions({
   }
 
   function handleDecrementCartQuantity() {
-    if (quantityInCart <= 0) {
+    if (isMutationPending || quantityInCart <= 0) {
       return;
     }
 

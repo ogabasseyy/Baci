@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
 
 const mocks = vi.hoisted(() => ({
   merchant: vi.fn(),
@@ -54,7 +55,19 @@ vi.mock(
   })
 );
 vi.mock('@/components/storefront/ogabassey/pages/checkout-page', () => ({
-  CheckoutPage: () => <p>Default checkout</p>,
+  CheckoutPage: () => {
+    const merchantCtx = useMerchantSafe();
+    return (
+      <>
+        <p>Default checkout</p>
+        <span data-testid="checkout-merchant-context">
+          {merchantCtx?.merchant?.slug ?? 'none'}:{String(merchantCtx?.loading)}
+          :{merchantCtx?.routingMode ?? 'none'}:
+          {merchantCtx?.basePath ?? 'none'}
+        </span>
+      </>
+    );
+  },
 }));
 
 import { CheckoutContent } from './checkout-content';
@@ -102,10 +115,29 @@ it('uses the custom-domain merchant and domain-relative cart for the new templat
 it('rejects unknown merchants and otherwise renders the default checkout', async () => {
   render(await CheckoutContent({ params: Promise.resolve({ slug: 'shop' }) }));
   expect(screen.getByText('Default checkout')).toBeInTheDocument();
+  expect(screen.getByTestId('checkout-merchant-context')).toHaveTextContent(
+    'shop:false:path:/shop'
+  );
   mocks.merchant.mockResolvedValue(null);
   await expect(
     CheckoutContent({ params: Promise.resolve({ slug: 'missing' }) })
   ).rejects.toThrow('not found');
+});
+
+it('seeds domain-routed merchant identity into Ogabassey checkout without waiting for root shell hydration', async () => {
+  mocks.domain.mockResolvedValueOnce({
+    id: 'merchant-2',
+    slug: 'shop',
+    template_id: 'ogabassey',
+  });
+  render(
+    await CheckoutContent({
+      params: Promise.resolve({ slug: 'shop.example.com' }),
+    })
+  );
+  expect(screen.getByTestId('checkout-merchant-context')).toHaveTextContent(
+    'shop:false:domain:'
+  );
 });
 
 it.each([

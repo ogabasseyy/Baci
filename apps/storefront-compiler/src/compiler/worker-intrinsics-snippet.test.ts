@@ -79,6 +79,37 @@ describe('worker-intrinsics-snippet', () => {
         get() { throw new Error('must not read non-enumerable'); },
       });
       Object.defineProperties(Object.prototype, nonEnumBag);
+      let flipReads = 0;
+      let propKeyReads = 0;
+      const flipKey = {
+        toString() {
+          propKeyReads += 1;
+          return propKeyReads === 1 ? 'map' : '__unexpectedSecondKeyRead';
+        },
+      };
+      Object.defineProperty(Array.prototype, flipKey, {
+        get configurable() { flipReads += 1; return flipReads === 1; },
+        writable: true,
+        value: () => ['poisoned'],
+      });
+      let reflectFlipReads = 0;
+      Reflect.defineProperty(Array.prototype, 'slice', {
+        get configurable() { reflectFlipReads += 1; return reflectFlipReads === 1; },
+        writable: true,
+        value: () => ['poisoned-slice'],
+      });
+      let bagFlipReads = 0;
+      const flipBag = {};
+      Object.defineProperty(flipBag, 'filter', {
+        enumerable: true,
+        get() {
+          bagFlipReads += 1;
+          return bagFlipReads === 1
+            ? { configurable: true, writable: true, value: () => ['poisoned-filter'] }
+            : { configurable: false, writable: false, value: () => ['locked-filter'] };
+        },
+      });
+      Object.defineProperties(Array.prototype, flipBag);
       Object.prototype.toJSON = () => 'corrupted';
       Array.prototype[TEST_SYM] = 'leaked-symbol';
       Math.max = () => { throw new Error('poisoned Math.max'); };
@@ -97,6 +128,15 @@ describe('worker-intrinsics-snippet', () => {
         !String(new ReadableStream().getReader().read).includes('configurable reader poison');
       const iterCheck = [];
       for (const x of ['a', 'b']) iterCheck.push(x);
+      const restoredFlipDescriptors =
+        propKeyReads === 1 &&
+        flipReads === 1 &&
+        reflectFlipReads === 1 &&
+        bagFlipReads === 1 &&
+        !Object.prototype.hasOwnProperty.call(Array.prototype, '__unexpectedSecondKeyRead') &&
+        [1, 2].map((x) => x * 2).join(',') === '2,4' &&
+        [1, 2, 3].slice(1).join(',') === '2,3' &&
+        [1, 2, 3].filter((x) => x > 1).join(',') === '2,3';
       const restoredArrayIter =
         globalNonConfigBlocked &&
         arrayIterBlocked &&
@@ -124,6 +164,7 @@ describe('worker-intrinsics-snippet', () => {
         restoredMax,
         restoredUint8,
         restoredReaderProto,
+        restoredFlipDescriptors,
         restoredArrayIter,
         cleanHtml,
         retiredAfterUnremovable,
@@ -159,6 +200,7 @@ describe('worker-intrinsics-snippet', () => {
       restoredMax: 7,
       restoredUint8: true,
       restoredReaderProto: true,
+      restoredFlipDescriptors: true,
       restoredArrayIter: true,
       cleanHtml: '<main><p>Safe</p></main>',
       retiredAfterUnremovable: true,

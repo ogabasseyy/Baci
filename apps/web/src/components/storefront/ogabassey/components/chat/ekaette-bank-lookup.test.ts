@@ -150,4 +150,22 @@ describe('createEkaetteBankLookup', () => {
     await closedReq;
     expect(post).not.toHaveBeenCalled();
   });
+
+  it('returns auth_required when bank verification responds with 401', async () => {
+    const lookup = createEkaetteBankLookup('ogabassey');
+    const post = vi.fn();
+    vi.mocked(postChatwootBridgeJson).mockResolvedValueOnce({
+      httpStatus: 401,
+      code: 'auth_required',
+    });
+
+    await lookup.receive(
+      command({ requestId: REQ_1, action: 'banks' }),
+      post
+    );
+    expect(post).toHaveBeenCalledWith({
+      requestId: REQ_1,
+      status: 'auth_required',
+    });
+  });
 });

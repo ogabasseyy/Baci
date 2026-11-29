@@ -221,7 +221,9 @@ export function ChatOrderPanel({
           <ChatOrderTracking order={order} merchantSlug={merchantSlug} />
           {onContinueApplication &&
             order.payment_method === 'oxygen' &&
-            order.payment_status === 'unpaid' &&
+            ['unpaid', 'pending', 'partially_paid'].includes(
+              order.payment_status ?? ''
+            ) &&
             order.shipping_status !== 'cancelled' && (
               <button
                 type="button"

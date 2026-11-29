@@ -37,6 +37,7 @@ export function ChatwootWidget({
           widgetOrigin={config.platformOrigin}
           checkoutEnabled={config.checkoutEnabled === true}
           oxygenHostedOrigins={config.oxygenHostedOrigins}
+          oxygenSelfieOrigins={config.oxygenSelfieOrigins}
         />
       ) : null}
     </ChatwootSupportActiveContext.Provider>

@@ -36,7 +36,10 @@ const input = (text: string) => ({
   merchantId: '11111111-1111-4111-8111-111111111111',
   priceNegotiationEnabled: true,
   currency: 'NGN',
-  shopperMessage: 'Yes please, ask the team.',
+  shopperMessages: [
+    'I offer ₦70,000 and 70000.001 and 0.001',
+    'Yes please, ask the team.',
+  ],
 });
 const refused = { reply: SANTA_NO_DEAL_REPLY, offers: [], dropped: true };
 

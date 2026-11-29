@@ -13,6 +13,7 @@ import {
   type SantaTeamRequest,
   santaTeamRequestLine,
   shopperAskedForTeam,
+  shopperOfferedAmount,
   stripSantaTeamRequests,
   teamRequestFromTerms,
 } from '@/ai/chat-santa-team-request';
@@ -200,8 +201,11 @@ export async function verifySantaAnswer(input: {
   priceNegotiationEnabled: boolean;
   currency: string;
   timeoutMs?: number;
-  /** The shopper's current message: a team request needs their ask or yes. */
-  shopperMessage?: string;
+  /**
+   * The shopper's own messages, oldest first, the current one last. A team
+   * request needs their ask or yes in the current one, and an offer they made.
+   */
+  shopperMessages?: readonly string[];
 }): Promise<SantaVerifiedAnswer> {
   const actions = parseSantaActions(input.text);
   const teamRequests = parseSantaTeamRequests(input.text);
@@ -223,7 +227,14 @@ export async function verifySantaAnswer(input: {
   if (actions.length === 0) {
     if (claimsUnverifiedSantaGrant(visible)) return refused;
     const [asked] = teamRequests;
-    if (asked && !shopperAskedForTeam(input.shopperMessage)) return refused;
+    const shopper = input.shopperMessages ?? [];
+    if (
+      asked &&
+      (!shopperAskedForTeam(shopper.at(-1)) ||
+        !shopperOfferedAmount(shopper, asked.price))
+    ) {
+      return refused;
+    }
     const teamRequest = asked ? await checkTeamRequest(input, asked) : null;
     // Santa's words promise a person; with no checked request nobody would come.
     if (asked && !teamRequest) return refused;
@@ -266,7 +277,11 @@ export async function verifySantaAnswer(input: {
     ]);
     // A number inside a product's own name ("256 GB", "2022") is not a price.
     const wordsWithoutNames = offers.reduce(
-      (text, offer) => text.split(offer.name).join(' '),
+      (text, offer) =>
+        text.replace(
+          new RegExp(offer.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
+          ' '
+        ),
       visible
     );
     if (claimsUnverifiedSantaGrant(wordsWithoutNames, backed)) return refused;

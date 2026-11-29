@@ -97,3 +97,24 @@ const TEAM_REQUEST_CONSENT =
 export function shopperAskedForTeam(message: string | undefined): boolean {
   return TEAM_REQUEST_CONSENT.test(message ?? '');
 }
+
+const SHOPPER_AMOUNT = /((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s?(k\b)?/gi;
+
+/**
+ * True when one of the shopper's own messages offered this amount ("70,000",
+ * "₦70000", "70k"), so the team is never sent a number the model invented.
+ */
+export function shopperOfferedAmount(
+  messages: readonly string[],
+  amount: number
+): boolean {
+  const wanted = santaMinorUnits(amount);
+  return messages.some((message) =>
+    Array.from(message.matchAll(SHOPPER_AMOUNT)).some((match) => {
+      const value =
+        Number.parseFloat((match[1] ?? '').replace(/,/g, '')) *
+        (match[2] ? 1000 : 1);
+      return Number.isFinite(value) && santaMinorUnits(value) === wanted;
+    })
+  );
+}

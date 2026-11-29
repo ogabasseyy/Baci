@@ -67,7 +67,12 @@ export async function answerSantaWish(input: {
     priceNegotiationEnabled: input.tenant.priceNegotiationEnabled,
     currency: input.tenant.currencyCode,
     timeoutMs: Math.max(1_000, deadline - Date.now()),
-    shopperMessage: input.question,
+    shopperMessages: [
+      ...input.history
+        .filter((turn) => turn.role === 'user')
+        .map((turn) => turn.content),
+      input.question,
+    ],
   });
   const reply = verified.reply.slice(0, CHAT_AUTO_REPLY_MAX_LENGTH);
   return {

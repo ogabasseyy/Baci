@@ -33,7 +33,10 @@ const input = (text: string) => ({
   merchantId: '11111111-1111-4111-8111-111111111111',
   priceNegotiationEnabled: true,
   currency: 'NGN',
-  shopperMessage: 'Yes please, ask the team.',
+  shopperMessages: [
+    'I offer ₦70,000 and 70000.001 and 0.001',
+    'Yes please, ask the team.',
+  ],
 });
 const refused = { reply: SANTA_NO_DEAL_REPLY, offers: [], dropped: true };
 
@@ -96,7 +99,7 @@ describe('bugfix: Codex round 3 on Santa words and team requests', () => {
   it('refuses a team request the shopper never asked for', async () => {
     const result = await verifySantaAnswer({
       ...input(ask('70000')),
-      shopperMessage: 'I only have 70k for Demo Phone X',
+      shopperMessages: ['I only have 70k for Demo Phone X'],
     });
     expect(result).toEqual(refused);
   });
@@ -104,7 +107,7 @@ describe('bugfix: Codex round 3 on Santa words and team requests', () => {
   it('keeps a team request the shopper agreed to', async () => {
     const result = await verifySantaAnswer({
       ...input(ask('70000')),
-      shopperMessage: 'Yes, please check with the team',
+      shopperMessages: ['I can pay 70k', 'Yes, please check with the team'],
     });
     expect(result.teamRequest?.offeredPrice).toBe(70000);
   });
@@ -159,5 +162,53 @@ describe('bugfix: Codex round 4 on Santa words', () => {
     expect(result.reply).toContain(
       'Wish sent to the team: Demo Phone X at ₦70,000.'
     );
+  });
+});
+
+describe('bugfix: Codex round 5', () => {
+  it('refuses a team request at a price the shopper never offered', async () => {
+    const result = await verifySantaAnswer({
+      ...input(ask('70000')),
+      shopperMessages: ['Yes, please ask them what they can do'],
+    });
+    expect(result).toEqual(refused);
+  });
+
+  it('keeps a team request at an offer from an earlier shopper turn', async () => {
+    const result = await verifySantaAnswer({
+      ...input(ask('70000')),
+      shopperMessages: ['I can only pay 70k for Demo Phone X', 'yes please'],
+    });
+    expect(result.teamRequest?.offeredPrice).toBe(70000);
+  });
+
+  it('keeps a valid grant when Santa writes a numeric name in other case', async () => {
+    const name = 'Nokia 105';
+    mocks.catalog.mockResolvedValue([
+      {
+        name,
+        price: 100000,
+        max_discount_percentage: 2,
+        max_margin_discount_percentage: 2,
+        brand: null,
+      },
+    ]);
+    mocks.entry.mockResolvedValue({ name, max_discount_percentage: 2 });
+    mocks.row.mockResolvedValue({
+      data: {
+        id: 'p-1',
+        name,
+        slug: 'nokia-105',
+        price: 100000,
+        has_variants: false,
+      },
+      error: null,
+    });
+    const result = await verifySantaAnswer(
+      input(
+        'Deal, nokia 105 is yours for ₦98,000! ACTION:ADD_TO_CART|PRODUCT:Nokia 105|PRICE:98000'
+      )
+    );
+    expect(result).toMatchObject({ dropped: false });
   });
 });

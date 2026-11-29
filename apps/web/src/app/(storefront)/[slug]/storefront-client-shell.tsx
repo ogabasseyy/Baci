@@ -80,7 +80,10 @@ export function StorefrontClientShell({
             }
           >
             <OgabasseyLayoutProviders enabled={enableOgabasseyProviders}>
-              <ChatwootWidget config={readyState?.chatwootConfig ?? null}>
+              <ChatwootWidget
+                config={readyState?.chatwootConfig ?? null}
+                configPending={bridgeState === null}
+              >
                 <StorefrontRouteChromeBody
                   bridgeState={bridgeState}
                   dynamicSlot={dynamicSlot}

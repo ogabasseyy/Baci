@@ -239,6 +239,9 @@ describe('ChatwootWidget tenant switching', () => {
     );
 
     expect(screen.getByTestId('support-active')).toHaveTextContent('false');
+    expect(screen.getByTestId('launcher-suppressed')).toHaveTextContent(
+      'false'
+    );
     expect(mocks.reload).not.toHaveBeenCalled();
     expect(toggleBubbleVisibility).toHaveBeenCalledWith('hide');
     if (reset) expect(reset).toHaveBeenCalledOnce();

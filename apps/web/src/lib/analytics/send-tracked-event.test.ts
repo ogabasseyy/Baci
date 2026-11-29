@@ -13,11 +13,7 @@ vi.mock('@/lib/marketing-consent', () => ({
   isMarketingAllowed: mockMarketingAllowed,
 }));
 
-import {
-  flushTrackedEvents,
-  resetTrackedEventQueue,
-  sendTrackedEvent,
-} from './send-tracked-event';
+import { resetTrackedEventState, sendTrackedEvent } from './send-tracked-event';
 
 const addToCart = {
   event_type: 'add_to_cart',
@@ -44,18 +40,18 @@ function sentInit(callIndex = 0): RequestInit {
 
 describe('sendTrackedEvent', () => {
   beforeEach(() => {
-    resetTrackedEventQueue();
+    resetTrackedEventState();
     fetchMock.mockClear();
     vi.stubGlobal('fetch', fetchMock);
   });
 
   afterEach(() => {
-    resetTrackedEventQueue();
+    resetTrackedEventState();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it('sends conversion events immediately with keepalive', async () => {
+  it('sends with keepalive so an add right before navigation is not cancelled', async () => {
     await sendTrackedEvent(addToCart);
 
     expect(fetchMock).toHaveBeenCalledWith('/api/events', expect.anything());
@@ -72,62 +68,6 @@ describe('sendTrackedEvent', () => {
     expect(sentInit().keepalive).toBe(false);
   });
 
-  it('keeps passing the current consent flags unchanged for single buffered events', async () => {
-    vi.useFakeTimers();
-    await sendTrackedEvent({ ...addToCart, event_type: 'product_view' });
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    await vi.advanceTimersByTimeAsync(1_500);
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(String(sentInit().body));
-    expect(body).toMatchObject({
-      event_type: 'product_view',
-      analytics_consent: true,
-      marketing_consent: false,
-    });
-    expect(body.session_id).toMatch(/^sess_/);
-  });
-
-  it('batches page_view and product_view into a single POST /api/events request', async () => {
-    vi.useFakeTimers();
-
-    await sendTrackedEvent({
-      event_type: 'page_view',
-      merchant_id: 'merchant-1',
-    });
-    await sendTrackedEvent({
-      ...addToCart,
-      event_type: 'product_view',
-    });
-
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    await vi.advanceTimersByTimeAsync(1_500);
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(String(sentInit().body));
-    expect(body.events).toHaveLength(2);
-    expect(body.events[0].event_type).toBe('page_view');
-    expect(body.events[1].event_type).toBe('product_view');
-    expect(sentInit().keepalive).toBe(true);
-  });
-
-  it('flushes buffered events immediately on pagehide', async () => {
-    vi.useFakeTimers();
-
-    await sendTrackedEvent({
-      event_type: 'page_view',
-      merchant_id: 'merchant-1',
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    window.dispatchEvent(new Event('pagehide'));
-    await Promise.resolve();
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
   it('disables keepalive on a concurrent post when in-flight keepalive bytes would exceed 60 KB', async () => {
     let resolveFirst!: (response: Response) => void;
     fetchMock.mockImplementationOnce(
@@ -142,7 +82,6 @@ describe('sendTrackedEvent', () => {
       merchant_id: 'merchant-1',
       search_term: 'a'.repeat(40_000),
     });
-    const flushPromise = flushTrackedEvents();
 
     const second = sendTrackedEvent({
       ...addToCart,
@@ -154,7 +93,7 @@ describe('sendTrackedEvent', () => {
     expect(sentInit(1).keepalive).toBe(false);
 
     resolveFirst(new Response(null, { status: 200 }));
-    await Promise.all([first, flushPromise, second]);
+    await Promise.all([first, second]);
 
     // Once the first request settles, the 40 KB reservation is released so
     // resending the same 25 KB payload receives keepalive: true.
@@ -165,70 +104,47 @@ describe('sendTrackedEvent', () => {
     expect(sentInit(2).keepalive).toBe(true);
   });
 
-  it('splits a batch into individual sends when preflight validation returns 400', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    fetchMock
-      .mockResolvedValueOnce(new Response(null, { status: 400 }))
-      .mockResolvedValueOnce(new Response(null, { status: 200 }))
-      .mockResolvedValueOnce(new Response(null, { status: 400 }));
+  it('deduplicates rapid identical page_view and product_view events within 3 seconds', async () => {
+    vi.useFakeTimers();
 
     await sendTrackedEvent({
       event_type: 'page_view',
       merchant_id: 'merchant-1',
     });
     await sendTrackedEvent({
-      event_type: 'search',
+      event_type: 'page_view',
       merchant_id: 'merchant-1',
-      search_term: 'x'.repeat(600),
     });
-    await flushTrackedEvents();
+    await sendTrackedEvent({
+      ...addToCart,
+      event_type: 'product_view',
+    });
+    await sendTrackedEvent({
+      ...addToCart,
+      event_type: 'product_view',
+    });
 
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // After 3 seconds, a new view is recorded again.
+    vi.advanceTimersByTime(3_000);
+    await sendTrackedEvent({
+      event_type: 'page_view',
+      merchant_id: 'merchant-1',
+    });
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(JSON.parse(String(sentInit(1).body)).event_type).toBe('page_view');
-    expect(JSON.parse(String(sentInit(2).body)).event_type).toBe('search');
-    warn.mockRestore();
   });
 
-  it('never builds an oversized batch when concurrent events trigger overflow flushes', async () => {
-    const resolvers: Array<(response: Response) => void> = [];
-    const deferredFetch = () =>
-      new Promise<Response>((resolve) => {
-        resolvers.push(resolve);
-      });
-    fetchMock
-      .mockImplementationOnce(deferredFetch)
-      .mockImplementationOnce(deferredFetch)
-      .mockImplementationOnce(deferredFetch);
+  it('keeps passing the current consent flags unchanged', async () => {
+    await sendTrackedEvent({ ...addToCart, event_type: 'product_view' });
 
-    const p1 = sendTrackedEvent({
-      event_type: 'search',
-      merchant_id: 'merchant-1',
-      search_term: 'a'.repeat(30_000),
+    const body = JSON.parse(String(sentInit().body));
+    expect(body).toMatchObject({
+      event_type: 'product_view',
+      analytics_consent: true,
+      marketing_consent: false,
     });
-    const p2 = sendTrackedEvent({
-      event_type: 'search',
-      merchant_id: 'merchant-1',
-      search_term: 'b'.repeat(30_000),
-    });
-    const p3 = sendTrackedEvent({
-      event_type: 'search',
-      merchant_id: 'merchant-1',
-      search_term: 'c'.repeat(30_000),
-    });
-    const flushPromise = flushTrackedEvents();
-
-    for (const resolve of resolvers) {
-      resolve(new Response(null, { status: 200 }));
-    }
-    await Promise.all([p1, p2, p3, flushPromise]);
-
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    for (let i = 0; i < 3; i += 1) {
-      const body = String(sentInit(i).body);
-      expect(new TextEncoder().encode(body).byteLength).toBeLessThanOrEqual(
-        64 * 1024
-      );
-    }
+    expect(body.session_id).toMatch(/^sess_/);
   });
 
   it('swallows network failures', async () => {
@@ -267,7 +183,6 @@ describe('sendTrackedEvent', () => {
       );
 
       await sendTrackedEvent({ ...addToCart, event_type: 'page_view' });
-      await flushTrackedEvents();
 
       const raw = String(sentInit().body);
       const body = JSON.parse(raw);

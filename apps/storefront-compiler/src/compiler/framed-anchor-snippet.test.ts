@@ -167,6 +167,7 @@ describe('framed-anchor-snippet', () => {
 
     expect(goCalls).toEqual([
       '/collections/phones?brand=Apple',
+      '/#details',
       '/collections/laptops',
       '/search?q=Open%20Box&brand=Apple%2BPro#camera%20details',
       '/collections/phones?brand=Samsung',

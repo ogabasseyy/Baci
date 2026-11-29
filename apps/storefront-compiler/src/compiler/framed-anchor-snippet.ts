@@ -1,3 +1,4 @@
+import { buildFramedFormSubmitSnippet } from './framed-form-submit-snippet';
 import { buildRuntimeNavigationBoundarySnippet } from './runtime-navigation-boundary';
 
 export function buildFramedAnchorInterceptorSnippet(
@@ -18,6 +19,7 @@ function readDomStringAttr(el, attrName, propName) {
   const p = el[propName];
   return typeof p === 'string' ? p : null;
 }
+${buildFramedFormSubmitSnippet()}
 
 function resolveFramedEventAnchor(event, boundRoot) {
   const isAnchorElem = (n) => {
@@ -69,9 +71,9 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
       ? new URL(TRUSTED_HOST_ORIGIN).origin
       : \`https://\${slug}.usebaci.com\`;
   const getBaseHref = () => {
-    const livePath = typeof getPathname === 'function' ? getPathname() : initialProps?.pathname;
-    const safePath = typeof livePath === 'string' && livePath.startsWith('/') ? livePath : '/';
-    return \`\${canonicalOrigin}\${safePath}\`;
+    const liveRoute = typeof getPathname === 'function' ? getPathname() : initialProps?.pathname;
+    const rawRoute = typeof liveRoute === 'string' && liveRoute.startsWith('/') ? liveRoute.split('#')[0] : '/';
+    return \`\${canonicalOrigin}\${rawRoute || '/'}\`;
   };
   const isStorefrontCanonicalOrigin = (origin, baseOrigin) =>
     origin === baseOrigin ||
@@ -131,12 +133,12 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
       if (typeof rawHref !== 'string') return;
       const trimmedHref = rawHref.trim();
       if (trimmedHref.length === 0) return;
-      if (trimmedHref.startsWith('#') && !wantsNewTab) {
-        scrollHashById(trimmedHref);
-        return;
+      if (trimmedHref === '#' && !wantsNewTab) {
+        scrollHashById('#');
       }
       try {
-        const baseOrigin = new URL(baseHrefSnapshot).origin;
+        const baseSnapshotUrl = new URL(baseHrefSnapshot);
+        const baseOrigin = baseSnapshotUrl.origin;
         const parsed = new URL(trimmedHref, baseHrefSnapshot);
         if (!isStorefrontCanonicalOrigin(parsed.origin, baseOrigin)) return;
         const rawBeforeSuffix = trimmedHref.split(/[?#]/)[0] || '';
@@ -157,13 +159,13 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
         const scrollHashTarget = () => {
           scrollHashById(parsed.hash);
         };
-        if (!parsed.search && parsed.hash && !wantsNewTab) {
-          const livePath = typeof getPathname === 'function' ? getPathname() : initialProps?.pathname;
-          const curPath = typeof livePath === 'string' && livePath.startsWith('/') ? livePath : '/';
-          if (parsed.pathname === curPath) {
-            scrollHashTarget();
-            return;
-          }
+        const isSameRouteFragment =
+          Boolean(parsed.hash) &&
+          !wantsNewTab &&
+          parsed.pathname === baseSnapshotUrl.pathname &&
+          parsed.search === baseSnapshotUrl.search;
+        if (isSameRouteFragment) {
+          scrollHashTarget();
         }
         const safeHash =
           parsed.hash &&
@@ -172,6 +174,7 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
           /^#[A-Za-z0-9._~:@!$&'()*+,;=%/-]+$/.test(parsed.hash)
             ? parsed.hash
             : '';
+        if (isSameRouteFragment && !safeHash) return;
         const goDest = parsed.pathname + parsed.search + safeHash;
         if (wantsNewTab) {
           void Promise.resolve(commerce.navigation.open(goDest)).then((res) => {
@@ -238,25 +241,14 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
     runAction();
   };
 
-  const handleSubmit = (event) => {
-    if (!event || (typeof wasMerchantPrevented === 'function' ? wasMerchantPrevented(event) : event.defaultPrevented)) return;
-    if (seenSubmits && typeof event === 'object') {
-      if (seenSubmits.has(event)) return;
-      seenSubmits.add(event);
-    }
-    const form = event.target;
-    const submitter = event.submitter || null;
-    const subTarget = readDomStringAttr(submitter, 'formtarget', 'formTarget');
-    const chosenTarget = subTarget !== null ? subTarget : readDomStringAttr(form, 'target', 'target');
-    if (typeof chosenTarget === 'string' && chosenTarget.trim().length > 0 && chosenTarget.trim().toLowerCase() !== '_self') {
-      return;
-    }
-    const subMethod = readDomStringAttr(submitter, 'formmethod', 'formMethod');
-    const rawMethod = subMethod !== null && subMethod.trim().length > 0 ? subMethod : readDomStringAttr(form, 'method', 'method');
-    const formMethod = typeof rawMethod === 'string' && rawMethod.trim().length > 0 ? rawMethod.trim().toLowerCase() : 'get';
-    if (formMethod === 'dialog') return;
-    event.preventDefault();
-  };
+  const formSubmit = createFramedFormSubmitHandler({
+    seenSubmits,
+    isEventCanceledByMerchant,
+    getBaseHref,
+    isStorefrontCanonicalOrigin,
+    commerce,
+    scrollHashById,
+  });
 
   const disarmImmediateStop = (event) => {
     if (!event || typeof event !== 'object') return;
@@ -287,13 +279,16 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
       disarmImmediateStop(ev);
       handleCaptureClick(ev);
     });
-    addWinCap('submit', disarmImmediateStop);
+    addWinCap('submit', (ev) => {
+      disarmImmediateStop(ev);
+      formSubmit.handleCaptureSubmit(ev);
+    });
   }
   for (const r of roots) {
     const onRootClick = handleClick(r);
     r.addEventListener('click', onRootClick);
     r.addEventListener('auxclick', onRootClick);
-    r.addEventListener('submit', handleSubmit);
+    r.addEventListener('submit', formSubmit.handleBubbleSubmit);
   }
 }
 `;

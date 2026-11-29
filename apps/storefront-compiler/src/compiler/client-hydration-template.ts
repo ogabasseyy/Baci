@@ -279,7 +279,7 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
           scheduleHydratedRender();
         }
       );
-      attachFramedNavigationInterceptors(rootElement, commerce, initialProps, () => currentProps?.pathname);
+      attachFramedNavigationInterceptors(rootElement, commerce, initialProps, () => currentProps?.route?.canonicalPath || currentProps?.pathname);
     } catch (err) {
       notifyHostRenderFailed();
       if (typeof console !== 'undefined' && typeof console.error === 'function') {

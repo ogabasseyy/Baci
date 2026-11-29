@@ -22,14 +22,43 @@ vi.mock('@/lib/csrf', () => ({
 
 describe('POST /api/merchant/auth/account-deletion', () => {
   let mockSupabase: any;
+  let activeBindings: Array<{ hostname: string }>;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    activeBindings = [];
 
     mockSupabase = {
       auth: {
         getUser: vi.fn(),
       },
+      from: vi.fn((table: string) => {
+        if (table === 'merchants') {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: 'merchant-1' },
+                  error: null,
+                }),
+              })),
+            })),
+          };
+        }
+        if (table === 'domain_provider_bindings') {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                limit: vi.fn().mockResolvedValue({
+                  data: activeBindings,
+                  error: null,
+                }),
+              })),
+            })),
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      }),
       rpc: vi.fn(),
     };
 
@@ -95,5 +124,28 @@ describe('POST /api/merchant/auth/account-deletion', () => {
 
     expect(response.status).toBe(200);
     expect(mockSupabase.rpc).toHaveBeenCalledWith('delete_current_user');
+  });
+
+  it('returns 409 before delete_current_user when SaaS-bound custom domains still exist', async () => {
+    (checkCsrfProtection as any).mockResolvedValue({ valid: true });
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
+      error: null,
+    });
+    activeBindings = [{ hostname: 'shop.example.com' }];
+
+    const request = new NextRequest(
+      'http://localhost/api/merchant/auth/account-deletion',
+      {
+        method: 'POST',
+      }
+    );
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(body.code).toBe('CUSTOM_DOMAINS_ACTIVE');
+    expect(mockSupabase.rpc).not.toHaveBeenCalled();
   });
 });

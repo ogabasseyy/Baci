@@ -43,7 +43,6 @@ export async function GET(request: Request): Promise<NextResponse> {
   let claimed = 0;
   let reconciled = 0;
   let released = 0;
-  let withdrewRouting = 0;
   let failed = 0;
 
   // Claim one due binding at a time right before processing it so later rows
@@ -87,7 +86,6 @@ export async function GET(request: Request): Promise<NextResponse> {
         await purgeVercelStorefrontPublicationCache(lookupTags, {
           mode: 'delete',
         }).catch(() => undefined);
-        withdrewRouting += 1;
         reconciled += 1;
       } else if (
         binding.lifecycle_state === 'deleting' ||
@@ -111,9 +109,10 @@ export async function GET(request: Request): Promise<NextResponse> {
     }
   }
 
-  if (released > 0 || withdrewRouting > 0) {
-    await triggerDomainEdgeConfigSync().catch(() => undefined);
-  }
+  // Always perform periodic Edge Config reconciliation on each cron sweep so a
+  // transient sync failure after a prior finalized deletion or withdrawn probe
+  // self-heals on the next tick instead of leaving stale redirects behind.
+  await triggerDomainEdgeConfigSync().catch(() => undefined);
 
   return NextResponse.json({
     claimed,

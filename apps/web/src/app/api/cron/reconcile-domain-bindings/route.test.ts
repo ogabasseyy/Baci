@@ -75,7 +75,7 @@ describe('GET /api/cron/reconcile-domain-bindings', () => {
       apiToken: 'cf-token',
       zoneId: 'zone_1',
     });
-    mockTriggerDomainEdgeConfigSync.mockResolvedValue(undefined);
+    mockTriggerDomainEdgeConfigSync.mockResolvedValue(true);
     mockPurgeVercelStorefrontPublicationCache.mockResolvedValue(undefined);
   });
 
@@ -218,6 +218,28 @@ describe('GET /api/cron/reconcile-domain-bindings', () => {
       ]),
       { mode: 'delete' }
     );
+    expect(mockTriggerDomainEdgeConfigSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('still performs periodic Edge Config reconciliation when zero bindings are claimed', async () => {
+    mockCreateDomainLifecycleWriter.mockReturnValue({
+      claimDueBindings: vi.fn().mockResolvedValue([]),
+    });
+
+    const res = await GET(
+      new Request('https://usebaci.com/api/cron/reconcile-domain-bindings', {
+        headers: { authorization: 'Bearer test-cron' },
+      })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body).toEqual({
+      claimed: 0,
+      reconciled: 0,
+      released: 0,
+      failed: 0,
+    });
     expect(mockTriggerDomainEdgeConfigSync).toHaveBeenCalledTimes(1);
   });
 });

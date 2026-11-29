@@ -97,6 +97,15 @@ export async function GET(request: Request): Promise<NextResponse> {
         });
         reconciled += 1;
         if (outcome.released) {
+          const lookupTags = buildStorefrontMerchantLookupTags(
+            binding.hostname
+          );
+          for (const tag of lookupTags) {
+            revalidateTag(tag, { expire: 0 });
+          }
+          await purgeVercelStorefrontPublicationCache(lookupTags, {
+            mode: 'delete',
+          }).catch(() => undefined);
           released += 1;
         }
       }

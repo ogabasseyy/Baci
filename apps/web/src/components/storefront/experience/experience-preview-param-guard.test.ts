@@ -13,36 +13,51 @@ describe('experience-preview-param-guard', () => {
     variants: [{ id: 'var-128', label: '128GB', available: true }],
   };
 
-  it('accepts compatible category and slug params while rejecting slug-as-productId or unverified strict qualifiers', () => {
+  it('accepts compatible routes and prefixed canonical qualifiers while rejecting slug-as-productId or unprefixed category-slug confusion', () => {
     expect(
       areMatchedProductParamsCompatible(
         { category: 'smartphones', slug: 'iphone-16' },
-        candidate
+        candidate,
+        '/:category/:slug'
       )
     ).toBe(true);
     expect(
       areMatchedProductParamsCompatible(
         { category: 'smartphones', productId: 'prod-16' },
-        candidate
+        candidate,
+        '/:category/:productId'
       )
     ).toBe(true);
     expect(
       areMatchedProductParamsCompatible(
         { category: 'smartphones', productId: 'iphone-16' },
-        candidate
+        candidate,
+        '/:category/:productId'
       )
     ).toBe(false);
     expect(
       areMatchedProductParamsCompatible(
         { categoryId: 'smartphones', slug: 'iphone-16' },
-        candidate
+        candidate,
+        '/:categoryId/:slug'
       )
     ).toBe(false);
     expect(
       areMatchedProductParamsCompatible(
         { brand: 'smartphones', slug: 'iphone-16' },
-        candidate
+        candidate,
+        '/:brand/:slug'
       )
     ).toBe(false);
+    expect(
+      areMatchedProductParamsCompatible(
+        { brand: 'Apple', condition: 'New', sku: 'OGB-IPH16-256' },
+        {
+          ...candidate,
+          canonicalPath: '/brands/Apple/New/OGB-IPH16-256',
+        },
+        '/brands/:brand/:condition/:sku'
+      )
+    ).toBe(true);
   });
 });

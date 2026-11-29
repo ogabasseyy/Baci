@@ -88,7 +88,7 @@ function extractProductQualifiers(
     const matched = matchPreviewRoute(routes, product.canonicalPath);
     if (
       matched?.view === 'product' &&
-      areMatchedProductParamsCompatible(matched.params, product)
+      areMatchedProductParamsCompatible(matched.params, product, matched.path)
     ) {
       Object.assign(out, matched.params);
     }
@@ -223,7 +223,11 @@ export function buildPreviewDestination(
         : null;
       if (
         matched?.path === route.path &&
-        areMatchedProductParamsCompatible(matched.params, candidate)
+        areMatchedProductParamsCompatible(
+          matched.params,
+          candidate,
+          matched.path
+        )
       ) {
         return candidate.canonicalPath ?? null;
       }

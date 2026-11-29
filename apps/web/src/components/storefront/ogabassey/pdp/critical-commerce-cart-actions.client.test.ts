@@ -257,4 +257,38 @@ describe('useCriticalCommerceCartActions', () => {
 
     expect(result.current.quantityInCart).toBe(0);
   });
+
+  it('hides canonical cart quantities and blocks all cart mutations while query selection is pending', () => {
+    cartMocks.cart = [
+      {
+        cartItemId: 'simple-1::condition=new',
+        condition: 'new',
+        id: 'simple-1',
+        quantity: 2,
+      },
+    ];
+
+    const { result } = renderHook(() =>
+      useCriticalCommerceCartActions({
+        activeRouteOffer: null,
+        canAddToCart: true,
+        effectivePurchasableVariantSelection: null,
+        isQuerySelectionPending: true,
+        productForCart,
+        quantity: 1,
+      })
+    );
+
+    expect(result.current.quantityInCart).toBe(0);
+
+    act(() => {
+      result.current.handleAddToCart();
+      result.current.handleIncrementCartQuantity();
+      result.current.handleDecrementCartQuantity();
+    });
+
+    expect(cartMocks.addToCart).not.toHaveBeenCalled();
+    expect(cartMocks.updateQuantity).not.toHaveBeenCalled();
+    expect(cartMocks.removeFromCart).not.toHaveBeenCalled();
+  });
 });

@@ -1,4 +1,5 @@
 import { getMerchantByIdentifier } from '@/lib/cached-data';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { WishListPageClient } from './wishlist-client';
 
 export async function WishListContent({
@@ -8,6 +9,9 @@ export async function WishListContent({
 }) {
   const { slug } = await params;
   const merchant = await getMerchantByIdentifier(slug);
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const merchantCountry = merchant?.country ?? null;
   const merchantPayoutCurrency = merchant?.payout_currency ?? null;
 

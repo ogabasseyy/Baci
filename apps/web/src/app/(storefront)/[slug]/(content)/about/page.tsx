@@ -10,6 +10,7 @@ import {
   getIndexableRobotsMetadata,
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import type { MerchantAboutPage } from '@/types/about-page';
 import { ContentPageCrawlSummary } from '../content-page-crawl-summary';
 import { AboutPageClient } from '../pages/about/about-page-client';
@@ -76,6 +77,10 @@ async function AboutContent({ params }: PageProps) {
 
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
 
   const aboutPage = (merchant.about_page || {}) as MerchantAboutPage;

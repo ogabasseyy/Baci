@@ -28,6 +28,7 @@ export interface UseSharedCartOptions {
   merchantSlug: string | null;
   sessionGeneration: number;
   enabled?: boolean;
+  bindingPending?: boolean;
   /** Task 8 wires the live subscription; until then the fallback poll owns convergence. */
   realtimeConnected?: boolean;
   realtimeEnabled?: boolean;

@@ -6,6 +6,7 @@ import { formatVariantAxisLabel } from './critical-variant-selector-options';
  * looks ready and says nothing reads as "Add to cart is broken".
  */
 export type CriticalAddToCartBlocker =
+  | { kind: 'resolving-selection'; axes: string[]; message: string }
   | { kind: 'missing-selection'; axes: string[]; message: string }
   | { kind: 'unconfirmed-selection'; axes: string[]; message: string }
   | { kind: 'offer-missing'; axes: string[]; message: string }
@@ -23,6 +24,10 @@ interface ResolveCriticalAddToCartBlockerInput {
    * pointed back at the visible groups.
    */
   missingHiddenAxes?: string[];
+  /** True until the streamed query synchronizer delivers URL offer/variant params. */
+  querySelectionPending?: boolean;
+  /** True while the storefront cart provider is waiting for tenant binding. */
+  tenantBindingPending?: boolean;
   /** Option groups the page shows, in display order. */
   visibleAxes?: string[];
   routeOfferMissingActive: boolean;
@@ -42,11 +47,21 @@ export function resolveCriticalAddToCartBlocker({
   maxQuantity,
   missingAxes,
   missingHiddenAxes = [],
+  querySelectionPending = false,
   routeOfferMissingActive,
+  tenantBindingPending = false,
   visibleAxes = [],
 }: ResolveCriticalAddToCartBlockerInput): CriticalAddToCartBlocker | null {
   if (canAddToCart) {
     return null;
+  }
+
+  if (querySelectionPending) {
+    return {
+      kind: 'resolving-selection',
+      axes: [],
+      message: 'Confirming selected option availability...',
+    };
   }
 
   if (routeOfferMissingActive) {
@@ -82,6 +97,14 @@ export function resolveCriticalAddToCartBlocker({
       kind: 'out-of-stock',
       axes: [],
       message: 'This item is out of stock right now.',
+    };
+  }
+
+  if (tenantBindingPending) {
+    return {
+      kind: 'resolving-selection',
+      axes: [],
+      message: 'Preparing your cart...',
     };
   }
 

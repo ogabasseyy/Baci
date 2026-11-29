@@ -241,6 +241,7 @@ BEGIN
 END $$;
 RESET ROLE;
 \if :brilstash_on_demand
+\ir on-demand-withdrawal-hold.inc.sql
 \ir paged-reader-on-demand.inc.sql
 \else
 SET LOCAL ROLE anon;

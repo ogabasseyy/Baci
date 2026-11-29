@@ -155,6 +155,10 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
         'warranty', f.warranty) ELSE NULL END,
     'verifiedImages', COALESCE(media.urls, '[]'::jsonb),
     'inventory', CASE
+      -- A reviewed withdrawal on a source-on-demand pilot holds until the listing is
+      -- retired. Counted stock, including a remapped source, must not relist it.
+      WHEN e.source_on_demand IS TRUE AND withdrawal.id IS NOT NULL
+        THEN jsonb_build_object('kind', 'withdrawn', 'units', 0, 'approvalId', withdrawal.id)
       -- A null quantity keeps unbounded serialized products and variants out of the feed.
       WHEN e.stock_policy = 'serialized_then_unlimited'
         THEN jsonb_build_object('kind', 'quantity', 'units', NULL, 'legacyUnits', NULL)

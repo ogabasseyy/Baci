@@ -18,7 +18,8 @@ const PRICE_CONTEXT_NUMBER = new RegExp(
   'i'
 );
 const SCALE_WORD = /\b(?:thousand|million|billion|grand|hundred)\b/i;
-const SHORTHAND = /\b\d+(?:\.\d+)?\s?k\b/i;
+/** "50k", "2m", "1.5bn", "3mn", "2 mil": money shorthands (not "5G", "M2"). */
+const SHORTHAND = /\b\d+(?:\.\d+)?\s?(?:k|m|mn|mil|bn|b)\b/i;
 const PERCENT = /\d\s?%|\b(?:per ?cent|percent)\b/i;
 /** Digits of 1,000 or more, unless they are a size, a capacity or a year. */
 const LARGE_NUMBER =
@@ -42,11 +43,12 @@ export function containsSantaMoneyTalk(text: string): boolean {
 }
 
 /**
- * Words about a price change or paying in parts. With no number they are not
- * money, but the store has checked no such deal, so a person should look.
+ * Words about a price change, paying in parts or getting it free ("it's
+ * free", "on the house"; not "feel free"). With no number they are not money,
+ * but the store has checked no such deal, so a person should look.
  */
 const DEAL_TERMS =
-  /\b(?:instal(?:l)?ments?|payment plans?|down ?payments?|deposits?|part[- ]?payments?|pay small small|pay (?:later|monthly|in (?:parts|bits))|layaway|(?:split|spread)(?: up)?(?: the)? (?:payment|cost|price|bill)s?|pay (?:over|weekly|bit by bit|in installments)|discount(?:s|ed)?|cheaper|price (?:drop|cut))\b/i;
+  /\b(?:instal(?:l)?ments?|payment plans?|down ?payments?|deposits?|part[- ]?payments?|pay small small|pay (?:later|monthly|in (?:parts|bits))|layaway|(?:split|spread)(?: up)?(?: the)? (?:payment|cost|price|bill)s?|pay (?:over|weekly|bit by bit|in installments)|discount(?:s|ed)?|cheaper|price (?:drop|cut))\b|\b(?:(?:it'?s|is|for|totally|completely|absolutely|100%)\s+free|free (?:of charge|delivery|shipping|gift)|no charge|(?:at|for) no (?:extra )?cost|on the house|won'?t cost (?:you )?(?:a thing|anything|a kobo|a penny)|costs? (?:you )?nothing|for nothing|zero cost|gratis|complimentary)\b/i;
 
 export function mentionsSantaDealTerms(text: string): boolean {
   return DEAL_TERMS.test(text);

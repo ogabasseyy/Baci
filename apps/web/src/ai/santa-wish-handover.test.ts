@@ -152,3 +152,27 @@ describe('an unknown earlier chat fails closed without handing over every wish',
     ).toBeUndefined();
   });
 });
+
+describe('bugfix: the team note paired an earlier offer with another product', () => {
+  it('names the product without an offer made in an earlier message', () => {
+    const result = decide('x', {
+      dropped: true,
+      productHint: 'Phone B',
+      shopper: ['70k for Phone A', 'what about Phone B?'],
+    });
+    expect(result.handover).toMatchObject({ productName: 'Phone B' });
+    expect(result.handover?.shopperOffer).toBeUndefined();
+  });
+
+  it('keeps an offer made in the current message beside the product', () => {
+    const result = decide('x', {
+      dropped: true,
+      productHint: 'Phone B',
+      shopper: ['hello', '60k for Phone B'],
+    });
+    expect(result.handover).toMatchObject({
+      productName: 'Phone B',
+      shopperOffer: 60000,
+    });
+  });
+});

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   containsSantaMoneyTalk,
+  mentionsSantaDealTerms,
   santaNamesOutsideCompany,
   santaPromisesAPerson,
 } from './santa-money-rule';
@@ -63,6 +64,44 @@ describe('outside names and person promises', () => {
     'Tell me more about your wish!',
   ])('leaves %s alone', (text) => {
     expect(santaNamesOutsideCompany(text) || santaPromisesAPerson(text)).toBe(
+      false
+    );
+  });
+});
+
+describe('bugfix: Codex last round on money wording', () => {
+  it.each([
+    'Deal, yours for 2m',
+    'Only 1.5bn for you',
+    'Yours for 3mn!',
+    'It is 2 mil, little one',
+    'Just 40K, my dear',
+  ])('counts other money shorthands as money: %s', (text) => {
+    expect(containsSantaMoneyTalk(text)).toBe(true);
+  });
+
+  it.each([
+    "It's free, my dear!",
+    'This one is free of charge.',
+    'No charge for you this Christmas!',
+    'It is on the house!',
+    "It won't cost you a thing.",
+    'It costs nothing.',
+    'Yours at no cost!',
+    'Free delivery for you!',
+    'Take it for free!',
+  ])('treats a free-of-charge promise as a deal: %s', (text) => {
+    expect(mentionsSantaDealTerms(text)).toBe(true);
+  });
+
+  it.each([
+    'The iPhone 15 128GB is lovely',
+    'It has 5G and an M2 chip',
+    'Feel free to tell me more!',
+    'You are free to choose any colour.',
+    'A 2 metre cable? Merry Christmas!',
+  ])('leaves %s alone', (text) => {
+    expect(containsSantaMoneyTalk(text) || mentionsSantaDealTerms(text)).toBe(
       false
     );
   });

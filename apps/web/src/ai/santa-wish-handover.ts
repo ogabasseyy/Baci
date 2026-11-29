@@ -82,14 +82,18 @@ export function decideSantaWishReply(input: {
   const handover = (reason: string): SantaWishReply => {
     const [offer] = offers;
     const productName = offer?.name ?? verified.productHint;
-    const [shopperOffer] = [...input.shopperMessages]
-      .reverse()
-      .flatMap((message) =>
-        shopperAmounts(
-          withoutForeignAmounts(message, input.currency),
-          productName ?? ''
-        )
-      );
+    // Beside a product, only the current message's amount: an earlier one
+    // may have been offered for another product. With no product, the
+    // newest amount the shopper wrote.
+    const messages = productName
+      ? input.shopperMessages.slice(-1)
+      : [...input.shopperMessages].reverse();
+    const [shopperOffer] = messages.flatMap((message) =>
+      shopperAmounts(
+        withoutForeignAmounts(message, input.currency),
+        productName ?? ''
+      )
+    );
     return {
       reply: SANTA_ELF_HANDOVER_REPLY,
       offers: [],

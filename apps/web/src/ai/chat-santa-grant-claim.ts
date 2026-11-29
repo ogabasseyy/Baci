@@ -33,12 +33,21 @@ const SPOKEN_AMOUNT =
 /** A bare year ("2027") with no currency is not a price. */
 const BARE_YEAR = /^(?:19|20)\d{2}$/;
 
+/**
+ * An amount in words or shorthand ("fifty thousand naira", "50k"). It can
+ * never match a checked price, so it stands for an unmatched amount.
+ */
+const SPELLED_AMOUNT =
+  /\b(?:a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)[\s-]+(?:[a-z-]+[\s-]+)?(?:thousand|million|hundred|grand)\b|\b\d+(?:\.\d+)?\s?k\b|\bnaira\b/i;
+const UNMATCHABLE_AMOUNT = -1;
+
 function spokenAmounts(text: string): number[] {
-  return Array.from(text.matchAll(SPOKEN_AMOUNT)).flatMap((match) => {
+  const written = Array.from(text.matchAll(SPOKEN_AMOUNT)).flatMap((match) => {
     if (match[2] && BARE_YEAR.test(match[2])) return [];
     const raw = match[1] ?? match[2] ?? '';
     return [Number.parseFloat(raw.replace(/,/g, ''))];
   });
+  return SPELLED_AMOUNT.test(text) ? [...written, UNMATCHABLE_AMOUNT] : written;
 }
 
 const cents = (amount: number) => Math.round(amount * 100);
@@ -80,4 +89,16 @@ export function mentionsOtherAmounts(
 ): boolean {
   const allowed = new Set(allowedAmounts.map(cents));
   return spokenAmounts(text).some((amount) => !allowed.has(cents(amount)));
+}
+
+/**
+ * The store has not checked any financing, so Santa's words must not promise
+ * one: instalments, payment plans, down payments, deposits, paying in parts
+ * or later, or the store's "pay small small".
+ */
+const PAYMENT_PLAN =
+  /\b(?:instal(?:l)?ments?|payment plans?|down ?payments?|deposits?|part[- ]?payments?|pay small small|pay (?:in (?:parts|bits|instal(?:l)?ments)|later|monthly|over time))\b/i;
+
+export function promisesPaymentPlan(text: string): boolean {
+  return PAYMENT_PLAN.test(text);
 }

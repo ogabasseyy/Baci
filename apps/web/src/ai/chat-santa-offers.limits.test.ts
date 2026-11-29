@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHAT_AUTO_REPLY_MAX_LENGTH } from '@/schemas/chat-auto-reply';
+
+const mocks = vi.hoisted(() => ({
+  catalog: vi.fn(),
+  row: vi.fn(),
+  stock: vi.fn(),
+  entry: vi.fn(),
+}));
+vi.mock('@/lib/chatwoot/is-chat-product-in-stock', () => ({
+  isChatProductInStock: mocks.stock,
+}));
+vi.mock('@/ai/santa-data', () => ({
+  getCachedSantaProductList: mocks.catalog,
+  fetchSantaProductEntry: mocks.entry,
+}));
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: () => ({
+    from: () => {
+      const chain: Record<string, unknown> = {};
+      chain.select = () => chain;
+      chain.eq = () => chain;
+      chain.maybeSingle = () => mocks.row();
+      return chain;
+    },
+  }),
+}));
+
+import { SANTA_NO_DEAL_REPLY, verifySantaAnswer } from './chat-santa-offers';
+
+const input = (text: string) => ({
+  text,
+  merchantId: '11111111-1111-4111-8111-111111111111',
+  priceNegotiationEnabled: true,
+  currency: 'NGN',
+  shopperMessage: 'Yes please, ask the team.',
+});
+const refused = { reply: SANTA_NO_DEAL_REPLY, offers: [], dropped: true };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.stock.mockResolvedValue(true);
+  mocks.entry.mockResolvedValue({
+    name: 'Demo Phone X',
+    max_discount_percentage: 2,
+  });
+  mocks.catalog.mockResolvedValue([
+    {
+      name: 'Demo Phone X',
+      price: 100000,
+      max_discount_percentage: 2,
+      max_margin_discount_percentage: 2,
+      brand: null,
+    },
+  ]);
+  mocks.row.mockResolvedValue({
+    data: {
+      id: 'p-1',
+      name: 'Demo Phone X',
+      slug: 'demo-phone-x',
+      price: 100000,
+      has_variants: false,
+    },
+    error: null,
+  });
+});
+
+const ask = (price: string, words = 'I will ask the elves.') =>
+  `${words} ACTION:ASK_TEAM|PRODUCT:Demo Phone X|PRICE:${price}`;
+
+describe('bugfix: Codex round 3 on Santa words and team requests', () => {
+  it.each([
+    'Deal! You can have it for fifty thousand naira.',
+    'Deal, it is yours for 50k!',
+  ])('refuses a spelled-out spoken grant: %s', async (text) => {
+    expect(await verifySantaAnswer(input(text))).toEqual(refused);
+  });
+
+  it('refuses a spelled-out price beside a verified line', async () => {
+    const result = await verifySantaAnswer(
+      input(
+        'Wish granted for fifty thousand naira! ACTION:ADD_TO_CART|PRODUCT:Demo Phone X|PRICE:98000'
+      )
+    );
+    expect(result).toEqual(refused);
+  });
+
+  it.each([
+    'Yes, you can pay in three installments.',
+    'Just pay a 30% down payment and the rest later!',
+    'Ho ho! Pay small small and it is yours.',
+  ])('refuses a payment-plan promise: %s', async (text) => {
+    expect(await verifySantaAnswer(input(text))).toEqual(refused);
+  });
+
+  it('refuses a team request the shopper never asked for', async () => {
+    const result = await verifySantaAnswer({
+      ...input(ask('70000')),
+      shopperMessage: 'I only have 70k for Demo Phone X',
+    });
+    expect(result).toEqual(refused);
+  });
+
+  it('keeps a team request the shopper agreed to', async () => {
+    const result = await verifySantaAnswer({
+      ...input(ask('70000')),
+      shopperMessage: 'Yes, please check with the team',
+    });
+    expect(result.teamRequest?.offeredPrice).toBe(70000);
+  });
+
+  it('rounds an offer to the minor unit it is shown in', async () => {
+    const result = await verifySantaAnswer(input(ask('70000.001')));
+    expect(result.teamRequest?.offeredPrice).toBe(70000.01);
+  });
+
+  it('never tells the team ₦0 for a tiny offer', async () => {
+    const result = await verifySantaAnswer(input(ask('0.001')));
+    expect(result.teamRequest?.offeredPrice).toBe(0.01);
+    expect(result.reply).toContain('₦0.01');
+  });
+
+  it('keeps the fixed wish line when Santa writes at length', async () => {
+    const result = await verifySantaAnswer(
+      input(ask('70000', `Ho ho ho! ${'Merry Christmas! '.repeat(80)}`))
+    );
+    expect(result.reply.length).toBeLessThanOrEqual(CHAT_AUTO_REPLY_MAX_LENGTH);
+    expect(result.reply).toMatch(
+      /Wish sent to the team: Demo Phone X at ₦70,000\.$/
+    );
+  });
+});

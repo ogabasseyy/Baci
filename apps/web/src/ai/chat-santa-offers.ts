@@ -7,11 +7,13 @@ import {
   claimsUnverifiedSantaGrant,
   disclosesSantaSecrets,
   mentionsOtherAmounts,
+  promisesPaymentPlan,
 } from '@/ai/chat-santa-grant-claim';
 import {
   parseSantaTeamRequests,
   type SantaTeamRequest,
   santaTeamRequestLine,
+  shopperAskedForTeam,
   stripSantaTeamRequests,
   teamRequestFromTerms,
 } from '@/ai/chat-santa-team-request';
@@ -26,6 +28,7 @@ import {
   type SantaProductTerms,
 } from '@/lib/chatwoot/santa-price-terms';
 import { createPublicClient } from '@/lib/supabase/public';
+import { CHAT_AUTO_REPLY_MAX_LENGTH } from '@/schemas/chat-auto-reply';
 import {
   CHAT_SANTA_CARD_SLUG_PATTERN,
   CHAT_SANTA_MAX_OFFERS,
@@ -187,7 +190,10 @@ function teamRequestReply(visible: string, request: SantaTeamRequest): string {
     !mentionsOtherAmounts(words, [request.offeredPrice, request.catalogPrice])
       ? visible
       : SANTA_TEAM_REQUEST_REPLY;
-  return `${own}\n\n${santaTeamRequestLine(request)}`;
+  const line = santaTeamRequestLine(request);
+  // Santa's words are shortened, never the fixed line after them.
+  const room = Math.max(0, CHAT_AUTO_REPLY_MAX_LENGTH - line.length - 2);
+  return `${own.slice(0, room).trimEnd()}\n\n${line}`;
 }
 
 /**
@@ -204,6 +210,8 @@ export async function verifySantaAnswer(input: {
   priceNegotiationEnabled: boolean;
   currency: string;
   timeoutMs?: number;
+  /** The shopper's current message: a team request needs their ask or yes. */
+  shopperMessage?: string;
 }): Promise<SantaVerifiedAnswer> {
   const actions = parseSantaActions(input.text);
   const teamRequests = parseSantaTeamRequests(input.text);
@@ -216,6 +224,8 @@ export async function verifySantaAnswer(input: {
   if (UNPARSED_ACTION_RE.test(visible)) return refused;
   // Santa's limits come from costs: words that state them are never shown.
   if (disclosesSantaSecrets(visible)) return refused;
+  // No financing has been checked, so none may be promised.
+  if (promisesPaymentPlan(visible)) return refused;
   // Granting and asking a person in one breath contradict each other.
   if (teamRequests.length > 1 || (teamRequests[0] && actions.length > 0)) {
     return refused;
@@ -223,6 +233,7 @@ export async function verifySantaAnswer(input: {
   if (actions.length === 0) {
     if (claimsUnverifiedSantaGrant(visible)) return refused;
     const [asked] = teamRequests;
+    if (asked && !shopperAskedForTeam(input.shopperMessage)) return refused;
     const teamRequest = asked ? await checkTeamRequest(input, asked) : null;
     // Santa's words promise a person; with no checked request nobody would come.
     if (asked && !teamRequest) return refused;

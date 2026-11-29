@@ -1,5 +1,8 @@
 import { isSantaGrantedPriceWithinCeiling } from '@baci/shared/lib';
-import type { SantaProductTerms } from '@/lib/chatwoot/santa-price-terms';
+import {
+  type SantaProductTerms,
+  santaMinorUnits,
+} from '@/lib/chatwoot/santa-price-terms';
 
 /**
  * Santa may ask the store's team to look at a wish it cannot approve itself:
@@ -61,12 +64,15 @@ export function teamRequestFromTerms(
   price: number,
   currency: string
 ): SantaTeamRequest | null {
-  if (!Number.isFinite(price) || !(price > 0)) return null;
+  if (!Number.isFinite(price)) return null;
+  // The same minor units every note, push and reply shows.
+  const shown = santaMinorUnits(price) / 100;
+  if (!(shown > 0)) return null;
   if (
-    price >= terms.catalogPrice ||
+    shown >= terms.catalogPrice ||
     isSantaGrantedPriceWithinCeiling(
       terms.catalogPrice,
-      price,
+      shown,
       terms.maxDiscountPercentage
     )
   ) {
@@ -74,8 +80,20 @@ export function teamRequestFromTerms(
   }
   return {
     productName: terms.name,
-    offeredPrice: price,
+    offeredPrice: shown,
     catalogPrice: terms.catalogPrice,
     currency,
   };
+}
+
+/**
+ * Santa may ask the team only when the shopper asked for that or agreed to
+ * it in this message ("yes", "please check", "ask your boss"). A bare low
+ * offer is answered by Santa, never escalated on the model's word alone.
+ */
+const TEAM_REQUEST_CONSENT =
+  /\b(?:yes|yeah|yep|yea|ok(?:ay)?|sure|please|pls|abeg|ask|check|team|manager|boss|human|person|someone|chief|elves?|go ahead)\b/i;
+
+export function shopperAskedForTeam(message: string | undefined): boolean {
+  return TEAM_REQUEST_CONSENT.test(message ?? '');
 }

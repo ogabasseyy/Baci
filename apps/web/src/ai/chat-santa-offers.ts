@@ -239,7 +239,12 @@ export async function verifySantaAnswer(input: {
       offer.grantedPrice,
       offer.catalogPrice,
     ]);
-    if (claimsUnverifiedSantaGrant(visible, backed)) return refused;
+    // A number inside a product's own name ("256 GB", "2022") is not a price.
+    const wordsWithoutNames = offers.reduce(
+      (text, offer) => text.split(offer.name).join(' '),
+      visible
+    );
+    if (claimsUnverifiedSantaGrant(wordsWithoutNames, backed)) return refused;
     return {
       reply: visible || SANTA_GRANTED_FALLBACK_TEXT,
       offers,

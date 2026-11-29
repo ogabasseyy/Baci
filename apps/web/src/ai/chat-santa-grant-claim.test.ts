@@ -20,6 +20,8 @@ describe('bugfix: Santa could promise a price in words without a checked offer',
     'Demo Phone X is ₦100,000 and it is lovely.',
     'That offer is not one the elves can accept at ₦20,000.',
     'Demo Phone X is ₦100,000. Shall I check for a deal?',
+    'Your wish for a happier 2027 is granted, my dear!',
+    'Wish granted: a 256 GB phone full of family photos!',
   ])('leaves an honest reply alone: %s', (text) => {
     expect(claimsUnverifiedSantaGrant(text)).toBe(false);
   });

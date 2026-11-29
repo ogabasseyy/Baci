@@ -93,6 +93,54 @@ describe('bugfix: a spoken price could differ from the verified action', () => {
   });
 });
 
+describe('bugfix: a number in the product name read as a spoken price', () => {
+  const named = (name: string) => {
+    mocks.catalog.mockResolvedValue([
+      {
+        name,
+        price: 100000,
+        max_discount_percentage: 2,
+        max_margin_discount_percentage: 2,
+        brand: null,
+      },
+    ]);
+    mocks.entry.mockResolvedValue({ name, max_discount_percentage: 2 });
+    mocks.row.mockResolvedValue({
+      data: {
+        id: 'p-1',
+        name,
+        slug: 'demo-phone',
+        price: 100000,
+        has_variants: false,
+      },
+      error: null,
+    });
+  };
+
+  it.each([
+    'Demo Phone 256 GB',
+    'Laptop Air 2022',
+  ])('keeps a correct grant for %s', async (name) => {
+    named(name);
+    const result = await verifySantaAnswer(
+      input(
+        `Wish granted for ${name} at ₦98,000! ACTION:ADD_TO_CART|PRODUCT:${name}|PRICE:98000`
+      )
+    );
+    expect(result).toMatchObject({ dropped: false });
+  });
+
+  it('still refuses a different spoken price for that product', async () => {
+    named('Demo Phone 256 GB');
+    const result = await verifySantaAnswer(
+      input(
+        'Wish granted for Demo Phone 256 GB at ₦60,000! ACTION:ADD_TO_CART|PRODUCT:Demo Phone 256 GB|PRICE:98000'
+      )
+    );
+    expect(result).toEqual(refused);
+  });
+});
+
 describe('bugfix: team requests were checked against a stale or loose price', () => {
   it('refuses an offer Santa could have approved itself', async () => {
     // 2% off ₦100,000 is ₦98,000: ₦99,000 needs no person.

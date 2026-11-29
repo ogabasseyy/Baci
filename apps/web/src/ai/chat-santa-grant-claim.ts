@@ -7,8 +7,6 @@
  */
 const GRANT_WORD =
   /\b(?:granted|grant(?:ing)?|approved?|accept(?:ed)?|deal|agreed?|it'?s yours|yours for|you can have it)\b/i;
-const AMOUNT =
-  /(?:₦|\bNGN\b|\bnaira\b|\$|£|€)\s?\d|\d[\d,.]*\s?(?:naira|NGN)\b|\b\d{1,3}(?:,\d{3})+\b|\b\d{3,}\b|₦\s?\d+/i;
 const NEGATION =
   /\b(?:not|no|never|can'?t|cannot|won'?t|unable|isn'?t|couldn'?t|wouldn'?t)\b|naughty|\?/i;
 
@@ -23,12 +21,17 @@ function windows(text: string): string[] {
 
 /** Amounts written in a sentence: with a currency, or 3+ digits / separators. */
 const SPOKEN_AMOUNT =
-  /(?:₦|\bNGN\s?|\$|£|€)\s?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)|\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)\b(?![A-Za-z])/gi;
+  /(?:₦|\bNGN\s?|\$|£|€)\s?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)|\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)\b(?![A-Za-z])(?!\s?(?:GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?)\b)/gi;
+
+/** A bare year ("2027") with no currency is not a price. */
+const BARE_YEAR = /^(?:19|20)\d{2}$/;
 
 function spokenAmounts(text: string): number[] {
-  return Array.from(text.matchAll(SPOKEN_AMOUNT)).map((match) =>
-    Number.parseFloat((match[1] ?? match[2] ?? '').replace(/,/g, ''))
-  );
+  return Array.from(text.matchAll(SPOKEN_AMOUNT)).flatMap((match) => {
+    if (match[2] && BARE_YEAR.test(match[2])) return [];
+    const raw = match[1] ?? match[2] ?? '';
+    return [Number.parseFloat(raw.replace(/,/g, ''))];
+  });
 }
 
 const cents = (amount: number) => Math.round(amount * 100);
@@ -46,9 +49,7 @@ export function claimsUnverifiedSantaGrant(
   return windows(text).some(
     (window) =>
       GRANT_WORD.test(window) &&
-      AMOUNT.test(window) &&
       !NEGATION.test(window) &&
-      (allowed.size === 0 ||
-        spokenAmounts(window).some((amount) => !allowed.has(cents(amount))))
+      spokenAmounts(window).some((amount) => !allowed.has(cents(amount)))
   );
 }

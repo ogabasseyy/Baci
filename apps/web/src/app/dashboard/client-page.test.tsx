@@ -10,6 +10,21 @@ const { mockSetupChecklist, mockStoreBuildStatusCard, mockUseMerchant } =
     mockUseMerchant: vi.fn(),
   }));
 
+vi.mock('next/link', () => ({
+  default: ({
+    children,
+    href,
+    ...props
+  }: {
+    children: React.ReactNode;
+    href: string;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
 vi.mock('next/dynamic', () => ({
   default: () =>
     function DynamicChartStub() {
@@ -108,6 +123,7 @@ describe('DashboardClientPage', () => {
     expect(mockSetupChecklist).toHaveBeenCalledWith({
       dismissible: true,
       merchantId: 'merchant-1',
+      onPublish: expect.any(Function),
     });
   });
 

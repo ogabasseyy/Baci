@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { StoreLaunchSheet } from '@/components/dashboard/store-launch-sheet';
 import { useMerchant } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -57,9 +58,11 @@ export default function DashboardClientPage({
   const router = useRouter();
   const { toast } = useToast();
   const mounted = useIsMounted();
+  const [isLaunchSheetOpen, setIsLaunchSheetOpen] = useState(false);
   const { isPublishing, togglePublish } = useDashboardPublishToggle({
     isPublished: merchant?.is_published,
     merchantId: merchant?.id,
+    onPublished: () => setIsLaunchSheetOpen(true),
     refresh: router.refresh,
     reloadMerchant,
     toast,
@@ -104,7 +107,16 @@ export default function DashboardClientPage({
         onPublishToggle={togglePublish}
         slug={merchant?.slug}
       />
-      <DashboardPageReadiness merchantId={merchant?.id} />
+      <DashboardPageReadiness
+        merchantId={merchant?.id}
+        onStorePublished={() => setIsLaunchSheetOpen(true)}
+      />
+      <StoreLaunchSheet
+        businessName={merchant?.business_name}
+        onOpenChange={setIsLaunchSheetOpen}
+        open={isLaunchSheetOpen}
+        slug={merchant?.slug}
+      />
       <DashboardPageInsights
         businessName={merchant?.business_name}
         dashboardData={dashboardData}
@@ -121,9 +133,11 @@ export default function DashboardClientPage({
         monthlyChartData={monthlyChartData}
       />
       <DashboardPagePerformance
+        businessName={merchant?.business_name}
         country={merchant?.country ?? null}
         monthlyChartData={monthlyChartData}
         recentSales={recentSales}
+        slug={merchant?.slug}
       />
     </div>
   );

@@ -3,10 +3,12 @@ import { StoreBuildStatusCard } from '@/components/dashboard/store-build-status-
 
 interface DashboardPageReadinessProps {
   merchantId?: string;
+  onStorePublished?: () => void;
 }
 
 export function DashboardPageReadiness({
   merchantId,
+  onStorePublished,
 }: DashboardPageReadinessProps) {
   if (!merchantId) return null;
 
@@ -16,7 +18,11 @@ export function DashboardPageReadiness({
       style={{ animationFillMode: 'both' }}
     >
       <StoreBuildStatusCard merchantId={merchantId} />
-      <SetupChecklist dismissible merchantId={merchantId} />
+      <SetupChecklist
+        dismissible
+        merchantId={merchantId}
+        onPublish={onStorePublished}
+      />
     </div>
   );
 }

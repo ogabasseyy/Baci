@@ -479,8 +479,11 @@ export default function OrdersClientPage({
       />
 
       <OrdersListCard
+        businessName={merchant?.business_name}
         filteredOrders={filteredOrders}
+        hasAnyOrders={orders.length > 0}
         selectedOrders={selectedOrders}
+        slug={merchant?.slug}
         ordersLoading={ordersLoading}
         ordersError={ordersError}
         onSelectAll={handleSelectAll}

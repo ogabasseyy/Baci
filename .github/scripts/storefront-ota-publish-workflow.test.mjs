@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { verifyStorefrontOtaExpoConfig } from './verify-storefront-ota-expo-config.mjs';
 
 const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WORKFLOW_PATH = path.resolve(
@@ -125,10 +126,75 @@ test('publish workflow keeps expo-config.json public while asserting code signin
   );
   assert.match(
     workflowText,
-    /prebuildConfig\.updates\?\.codeSigningCertificate !== expectedCertPath/
+    /node "\$RUNNER_TEMP\/verify-storefront-ota-expo-config\.mjs"/
   );
-  assert.match(
-    workflowText,
-    /prebuildConfig\.updates\?\.codeSigningMetadata\?\.keyid \?\? ""/
+});
+
+test('verifyStorefrontOtaExpoConfig validates runtime from public config and signing from prebuild config', () => {
+  const publicConfig = {
+    runtimeVersion: '2.1.685-ios-sdk58-rn0880-splashmotion1',
+    updates: { url: 'https://ota.ogabassey.com/api/manifest' },
+  };
+  const prebuildConfig = {
+    ...publicConfig,
+    updates: {
+      ...publicConfig.updates,
+      codeSigningCertificate: './certs/ota-code-signing.crt',
+      codeSigningMetadata: { alg: 'rsa-v1_5-sha256', keyid: 'main' },
+    },
+  };
+
+  assert.doesNotThrow(() =>
+    verifyStorefrontOtaExpoConfig({
+      publicConfig,
+      prebuildConfig,
+      platform: 'ios',
+      expectedRuntimeVersion: '2.1.685-ios-sdk58-rn0880-splashmotion1',
+      expectedKeyId: 'main',
+      expectedCertPath: './certs/ota-code-signing.crt',
+    })
+  );
+
+  assert.throws(
+    () =>
+      verifyStorefrontOtaExpoConfig({
+        publicConfig,
+        prebuildConfig: publicConfig,
+        platform: 'ios',
+        expectedRuntimeVersion: '2.1.685-ios-sdk58-rn0880-splashmotion1',
+        expectedKeyId: 'main',
+        expectedCertPath: './certs/ota-code-signing.crt',
+      }),
+    /Exported codeSigningCertificate \(\) does not match/
+  );
+
+  assert.throws(
+    () =>
+      verifyStorefrontOtaExpoConfig({
+        publicConfig,
+        prebuildConfig: {
+          ...prebuildConfig,
+          updates: {
+            ...prebuildConfig.updates,
+            codeSigningMetadata: { alg: 'rsa-v1_5-sha256', keyid: 'wrong' },
+          },
+        },
+        platform: 'ios',
+        expectedRuntimeVersion: '2.1.685-ios-sdk58-rn0880-splashmotion1',
+        expectedKeyId: 'main',
+        expectedCertPath: './certs/ota-code-signing.crt',
+      }),
+    /Exported codeSigningMetadata\.keyid \(wrong\) does not match/
+  );
+
+  assert.doesNotThrow(() =>
+    verifyStorefrontOtaExpoConfig({
+      publicConfig,
+      prebuildConfig: undefined,
+      platform: 'ios',
+      expectedRuntimeVersion: '2.1.685-ios-sdk58-rn0880-splashmotion1',
+      expectedKeyId: '',
+      expectedCertPath: '',
+    })
   );
 });

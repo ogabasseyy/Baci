@@ -13,6 +13,8 @@ import {
 import type { User } from '@supabase/supabase-js';
 import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { applyPreselectedCategorySkip } from './apply-preselected-category-skip';
+import { hasCompletedMerchant } from './has-completed-merchant';
 import {
   type AuthDraft,
   runWebAuthQuickReply,
@@ -25,12 +27,7 @@ import {
   WEB_COUNTRIES,
   type WebChatStep,
 } from './web-onboarding-chat-helpers';
-import {
-  applyPreselectedCategorySkip,
-  buildEntryWelcomeMessage,
-  hasCompletedMerchant,
-  parseOnboardingEntryContext,
-} from './web-onboarding-entry';
+import { resolveOnboardingEntryContext } from './web-onboarding-entry';
 import {
   type LogoDraft,
   runWebLogoFileUpload,
@@ -41,7 +38,7 @@ import {
 
 export function useWebOnboardingChat() {
   const [entry] = useState(() =>
-    parseOnboardingEntryContext(
+    resolveOnboardingEntryContext(
       typeof window !== 'undefined' ? window.location.search : ''
     )
   );
@@ -56,7 +53,9 @@ export function useWebOnboardingChat() {
     {
       id: 'welcome',
       role: 'assistant',
-      text: buildEntryWelcomeMessage(entry),
+      text: entry.categoryLabel
+        ? `Hi! I'm Baci. Let's get your ${entry.categoryLabel} store live in a couple of minutes. First, how would you like to create your account?`
+        : "Hi! I'm Baci. Let's get your online store live in a couple of minutes. First, how would you like to create your account?",
     },
   ]);
   const [inputText, setInputText] = useState('');

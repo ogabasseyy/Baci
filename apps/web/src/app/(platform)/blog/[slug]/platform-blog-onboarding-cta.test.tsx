@@ -35,6 +35,15 @@ describe('PlatformBlogOnboardingCta', () => {
     expect(buildBlogOnboardingHref(post)).toBe(
       '/onboarding?source=blog&article=how-to-start-an-online-fashion-store-nigeria&category=fashion'
     );
+    expect(
+      inferOnboardingCategoryFromPost({
+        slug: 'selling-handmade-crafts-online-nigeria',
+        title: 'How to Sell Handmade Crafts Online',
+        category: 'Playbooks',
+        tags: ['artisan'],
+        keywords: ['crafts'],
+      })
+    ).toBe('handmade');
   });
 
   it('omits category when the post is a general platform comparison', () => {

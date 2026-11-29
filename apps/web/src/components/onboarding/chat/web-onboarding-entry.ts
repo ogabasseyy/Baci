@@ -1,8 +1,3 @@
-import type {
-  OnboardingChatData,
-  TransitionResult,
-} from '@baci/shared/onboarding-chat';
-import type { createClient } from '@/lib/supabase/client';
 import { WEB_BUSINESS_TYPES } from './web-onboarding-chat-helpers';
 
 export interface OnboardingEntryContext {
@@ -13,6 +8,7 @@ export interface OnboardingEntryContext {
 }
 
 const SAFE_TOKEN_PATTERN = /^[a-z0-9_-]{1,80}$/i;
+const ENTRY_STORAGE_KEY = 'baci_onboarding_entry';
 
 function sanitizeQueryToken(value: string | null): string | null {
   const trimmed = value?.trim() ?? '';
@@ -20,14 +16,7 @@ function sanitizeQueryToken(value: string | null): string | null {
   return trimmed;
 }
 
-/**
- * Reads optional acquisition & vertical hints from `/onboarding?...` query
- * parameters so visitors arriving from blog playbooks or campaigns get a
- * tailored welcome and pre-selected business category.
- */
-export function parseOnboardingEntryContext(
-  search: string
-): OnboardingEntryContext {
+function parseFromSearch(search: string): OnboardingEntryContext {
   const params = new URLSearchParams(search);
   const rawCategory = (
     params.get('category') ||
@@ -50,58 +39,59 @@ export function parseOnboardingEntryContext(
   };
 }
 
-export function buildEntryWelcomeMessage(
-  entry: OnboardingEntryContext
-): string {
-  if (entry.categoryLabel) {
-    return `Hi! I'm Baci. Let's get your ${entry.categoryLabel} store live in a couple of minutes. First, how would you like to create your account?`;
+function readStoredEntry(): OnboardingEntryContext | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(ENTRY_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<OnboardingEntryContext>;
+    const matchedType =
+      typeof parsed.category === 'string'
+        ? WEB_BUSINESS_TYPES.find(
+            (item) =>
+              item.id !== 'other' &&
+              item.id.toLowerCase() === parsed.category?.toLowerCase()
+          )
+        : undefined;
+    return {
+      category: matchedType?.id ?? null,
+      categoryLabel: matchedType?.label ?? null,
+      source: sanitizeQueryToken(
+        typeof parsed.source === 'string' ? parsed.source : null
+      ),
+      article: sanitizeQueryToken(
+        typeof parsed.article === 'string' ? parsed.article : null
+      ),
+    };
+  } catch {
+    return null;
   }
-  return "Hi! I'm Baci. Let's get your online store live in a couple of minutes. First, how would you like to create your account?";
 }
 
 /**
- * Skips the `business_type` prompt when a valid category was pre-selected via
- * `/onboarding?category=...`, taking the merchant straight to naming their store.
+ * Resolves optional acquisition & vertical hints from `/onboarding?...` query
+ * parameters and persists them in `sessionStorage` so Google OAuth, Magic Link,
+ * and email-confirmation redirects retain the pre-selected vertical.
  */
-export function applyPreselectedCategorySkip(
-  result: TransitionResult,
-  data: OnboardingChatData,
-  categoryLabel: string | null
-): TransitionResult {
-  if (
-    result.nextStep !== 'business_type' ||
-    !data.businessType ||
-    !categoryLabel
-  ) {
-    return result;
+export function resolveOnboardingEntryContext(
+  search: string
+): OnboardingEntryContext {
+  const fromQuery = parseFromSearch(search);
+  const hasQueryValues = Boolean(
+    fromQuery.category || fromQuery.source || fromQuery.article
+  );
+  if (hasQueryValues) {
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(
+          ENTRY_STORAGE_KEY,
+          JSON.stringify(fromQuery)
+        );
+      } catch {
+        // Ignore storage quota / private browsing errors.
+      }
+    }
+    return fromQuery;
   }
-  const messages = result.messages ? [...result.messages] : [];
-  if (messages.length > 0 && messages.at(-1)?.role === 'assistant') {
-    messages[messages.length - 1] = {
-      ...messages[messages.length - 1],
-      text: `Great! What would you like to name your ${categoryLabel} store?`,
-    };
-  }
-  return {
-    ...result,
-    nextStep: 'business_name',
-    messages,
-  };
-}
-
-export async function hasCompletedMerchant(
-  supabase: ReturnType<typeof createClient>,
-  userId: string
-): Promise<boolean> {
-  if (typeof supabase.from !== 'function') return false;
-  try {
-    const { data: existingMerchant } = await supabase
-      .from('merchants')
-      .select('business_name')
-      .eq('user_id', userId)
-      .maybeSingle();
-    return Boolean(existingMerchant?.business_name);
-  } catch {
-    return false;
-  }
+  return readStoredEntry() ?? fromQuery;
 }

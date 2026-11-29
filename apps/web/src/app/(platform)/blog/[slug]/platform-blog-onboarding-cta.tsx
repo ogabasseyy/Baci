@@ -25,6 +25,10 @@ const CATEGORY_HINTS: ReadonlyArray<{
     pattern: /\b(beauty|skincare|cosmetics|makeup|fragrance|wellness)\b/i,
   },
   {
+    businessTypeId: 'handmade',
+    pattern: /\b(handmade|crafts?|artisan|beadwork|crochet|pottery)\b/i,
+  },
+  {
     businessTypeId: 'food-beverage',
     pattern: /\b(food|grocery|groceries|restaurant|bakery|snacks|drinks)\b/i,
   },

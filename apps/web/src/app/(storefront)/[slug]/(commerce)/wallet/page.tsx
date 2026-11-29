@@ -11,6 +11,7 @@ import {
 import { isGiftCardPreviewEnabled } from '@/lib/gift-cards/preview-catalog';
 import { isLocalStorefrontTest } from '@/lib/local-storefront-test';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -62,6 +63,10 @@ async function WalletContent({ params, searchParams }: WalletPageProps) {
 
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
 
   // Only show for Ogabassey template (merchant-specific feature)

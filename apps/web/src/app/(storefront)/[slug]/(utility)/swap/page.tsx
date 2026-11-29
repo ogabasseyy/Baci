@@ -7,6 +7,7 @@ import {
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
@@ -15,6 +16,7 @@ import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
 } from '@/lib/validation';
+import { UtilitySponsoredBreak } from '../UtilitySponsoredBreak';
 
 export async function generateMetadata({
   params,
@@ -89,6 +91,10 @@ export default async function SwapPage({
     notFound();
   }
 
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
+
   // Only show for Ogabassey template (merchant-specific feature)
   if (merchant.template_id !== OGABASSEY_TEMPLATE_ID) {
     notFound();
@@ -97,6 +103,12 @@ export default async function SwapPage({
   return (
     <>
       <OgabasseyV2Swap />
+      <UtilitySponsoredBreak
+        className="mx-auto max-w-[1400px] px-4 pb-10 md:px-6"
+        merchantSlug={merchant.slug}
+        placementKey="PRODUCT_GRID_MPU"
+        slotInstance="swap-break"
+      />
       <section className="mx-auto max-w-[1400px] px-4 pb-20 md:px-6">
         <div className="rounded-2xl border border-store-border bg-store-background-text/5 p-6 shadow-sm md:p-8">
           <h2 className="text-xl font-bold text-store-background-text">

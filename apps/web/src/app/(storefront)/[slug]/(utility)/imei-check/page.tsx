@@ -10,6 +10,7 @@ import {
 } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
@@ -99,13 +100,17 @@ export async function ImeiCheckResolvedContent({
     notFound();
   }
 
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
+
   if (merchant.template_id !== OGABASSEY_TEMPLATE_ID) {
     notFound();
   }
 
   const { ImeiCheckPageContent } = await import('./imei-check-page-content');
 
-  return <ImeiCheckPageContent omitHero />;
+  return <ImeiCheckPageContent merchantSlug={merchant.slug} omitHero />;
 }
 
 export default function ImeiCheckPage({

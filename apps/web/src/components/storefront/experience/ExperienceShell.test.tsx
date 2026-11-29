@@ -10,13 +10,17 @@ import { expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({
   path: '/qa1',
+  pending: null as Promise<never> | null,
   present: () => {},
   push: vi.fn(),
   active: vi.fn(async () => true),
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: f.push, refresh: vi.fn() }),
-  usePathname: () => f.path,
+  usePathname: () => {
+    if (f.pending) throw f.pending;
+    return f.path;
+  },
 }));
 vi.mock('@/hooks/cart/cart-context', () => ({ useCartSafe: () => null }));
 vi.mock('./experience-host-runtime', () => ({
@@ -245,4 +249,19 @@ it('retires a home-only frame when a catalog product opens its native PDP', asyn
   );
   expect(screen.getByText('Native PDP')).toBeVisible();
   f.path = '/qa1';
+});
+
+it('keeps route children rendered when usePathname suspends during prerendering', () => {
+  f.pending = new Promise<never>(() => undefined);
+  try {
+    render(
+      <ExperienceShell merchantSlug="qa1">
+        <p>Static collection content</p>
+      </ExperienceShell>
+    );
+
+    expect(screen.getByText('Static collection content')).toBeInTheDocument();
+  } finally {
+    f.pending = null;
+  }
 });

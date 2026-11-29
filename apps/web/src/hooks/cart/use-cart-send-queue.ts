@@ -30,6 +30,7 @@ export function useCartSendQueue(
     >
 ) {
   const {
+    bindingPending,
     sessionGeneration,
     enabled,
     state,
@@ -47,7 +48,7 @@ export function useCartSendQueue(
   // One per-cart send queue: strict head-of-line order, one in flight.
   // biome-ignore lint/correctness/useExhaustiveDependencies: ensureCart and finishImportOp close over refs and stable dispatch only; the queue state drives re-runs.
   useEffect(() => {
-    if (!enabled || linkPhase !== 'ready') return;
+    if (!enabled || bindingPending || linkPhase !== 'ready') return;
     const generation = sessionGeneration;
     // Settle import operations already removed by the reducer.
     if (importOpIdsRef.current.size > 0) {
@@ -264,12 +265,12 @@ export function useCartSendQueue(
         finishImportOp(pending.operationId, { code: result.code, ok: false });
     }
     void send();
-  }, [enabled, linkPhase, sessionGeneration, state]);
+  }, [bindingPending, enabled, linkPhase, sessionGeneration, state]);
 
   // Retry loop: the first failed entry requeues after backoff, capped so
   // a poisoned queue parks for an explicit retry instead of hammering.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || bindingPending) return;
     const generation = sessionGeneration;
     const failed = state.queue.find((entry) => entry.state === 'failed');
     if (!failed || failed.attempts >= MAX_AUTO_RETRIES) return;
@@ -286,6 +287,7 @@ export function useCartSendQueue(
     );
     return () => clearTimeout(timer);
   }, [
+    bindingPending,
     enabled,
     sessionGeneration,
     state.queue,

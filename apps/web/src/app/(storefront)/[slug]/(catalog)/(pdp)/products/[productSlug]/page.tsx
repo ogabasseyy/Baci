@@ -213,6 +213,9 @@ async function RequestBoundProductPage(props: PageProps) {
   // behind connection() so production can emit a stable static shell first.
   await connection();
   const resolution = await resolveProductPage(props);
+  if (resolution.kind === 'unpublished') {
+    return null;
+  }
   if (resolution.kind === 'route-not-found') {
     return StorefrontRouteNotFound();
   }

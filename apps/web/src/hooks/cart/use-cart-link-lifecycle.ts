@@ -41,6 +41,7 @@ export function useCartLinkLifecycle(
     merchantSlug,
     sessionGeneration,
     enabled,
+    bindingPending,
     dispatch,
     setHydrated,
     setLinkPhase,
@@ -68,6 +69,13 @@ export function useCartLinkLifecycle(
   // biome-ignore lint/correctness/useExhaustiveDependencies: hydrateMissing closes over refs and stable dispatch only; listing it would relink every render.
   useEffect(() => {
     linkRunRef.current += 1;
+    if (bindingPending) {
+      // Tenant binding is still resolving; stay suspended without retiring
+      // any stored device session until final enrollment is known.
+      setHydrated(false);
+      setLinkPhase('adopting');
+      return;
+    }
     if (!enabled) {
       retireDeEnrolledCartDeviceSession?.(merchantSlug, {
         hasCartId: stateRef.current.cartId !== null,
@@ -268,14 +276,14 @@ export function useCartLinkLifecycle(
       visibility.cancel();
       linkRunRef.current += 1;
     };
-  }, [enabled, merchantId, merchantSlug, sessionGeneration]);
+  }, [bindingPending, enabled, merchantId, merchantSlug, sessionGeneration]);
 
   useCartLinkPolling(context);
 
   // Foreground and focus refetch, coalesced with recent reads.
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshNow is ref-stable and reads the live generation; re-subscribing per generation is unnecessary.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || bindingPending) return;
     const onVisibility = () => {
       if (!document.hidden) void refreshNow();
     };
@@ -286,6 +294,6 @@ export function useCartLinkLifecycle(
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', onFocus);
     };
-  }, [enabled]);
+  }, [bindingPending, enabled]);
   return {};
 }

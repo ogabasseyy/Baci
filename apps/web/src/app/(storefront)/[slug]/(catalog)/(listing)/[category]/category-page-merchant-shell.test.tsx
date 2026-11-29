@@ -1,0 +1,146 @@
+import { render, screen } from '@testing-library/react';
+import type React from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { ProductCard } from '@/components/storefront/ogabassey/components/ProductCard';
+import { StorefrontMerchantProvider } from '@/hooks/merchant/storefront-merchant-provider';
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import type { CachedMerchant } from '@/lib/cached-data';
+import { CategoryPageMerchantShell } from './category-page-merchant-shell';
+
+vi.mock('next/link', () => ({
+  default: ({
+    children,
+    href,
+    prefetch: _prefetch,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+    href: string;
+    prefetch?: boolean;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock('@/components/storefront/cdn-format-image', () => ({
+  CdnFormatImage: ({
+    alt,
+    src,
+  }: {
+    alt?: string;
+    src?: string;
+  } & Record<string, unknown>) => (
+    // biome-ignore lint/performance/noImgElement: image test double
+    <img alt={alt ?? ''} src={src ?? ''} />
+  ),
+}));
+
+vi.mock(
+  '@/components/storefront/ogabassey/providers/v2-comparison-context',
+  () => ({
+    useV2Comparison: () => ({
+      addToCompare: vi.fn(),
+      isInCompare: () => false,
+      removeFromCompare: vi.fn(),
+    }),
+  })
+);
+
+vi.mock('@/components/storefront/ogabassey/providers/v2-saved-context', () => ({
+  useV2Saved: () => ({
+    isSaved: () => false,
+    toggleSaved: vi.fn(),
+  }),
+}));
+
+const sampleMerchant = {
+  id: 'merchant-1',
+  business_name: 'OgaBassey',
+  business_type: 'electronics',
+  email: 'hello@ogabassey.com',
+  phone: '+2341234567',
+  country: 'NG',
+  slug: 'ogabassey',
+  custom_domain: 'ogabassey.com',
+  is_published: true,
+  template_id: 'ogabassey',
+  payout_currency: 'NGN',
+  plan_tier: 'pro',
+} as unknown as CachedMerchant;
+
+const sampleProduct = {
+  id: 'prod-1',
+  name: 'iPhone 15 Pro',
+  price: '₦1,250,000',
+  image: 'https://cdn.ogabassey.com/iphone-15-pro.avif',
+  description: 'Flagship smartphone',
+  category: 'Phones',
+  category_slug: 'phones',
+  slug: 'iphone-15-pro',
+  condition: 'New' as const,
+};
+
+function MerchantRoutingProbe() {
+  const ctx = useMerchantSafe();
+  return (
+    <div data-testid="merchant-routing-probe">
+      {ctx?.merchant?.slug}:{ctx?.routingMode}:{ctx?.basePath}
+    </div>
+  );
+}
+
+describe('CategoryPageMerchantShell', () => {
+  it('seeds path prefix for SSR product cards inside an unhydrated layout shell', () => {
+    render(
+      <StorefrontMerchantProvider loading shellSnapshot={null} slug="">
+        <CategoryPageMerchantShell
+          merchant={sampleMerchant}
+          storeSlug="ogabassey"
+        >
+          <MerchantRoutingProbe />
+          <ProductCard
+            isAdded={false}
+            onAddToCart={vi.fn()}
+            product={sampleProduct}
+          />
+        </CategoryPageMerchantShell>
+      </StorefrontMerchantProvider>
+    );
+
+    expect(screen.getByTestId('merchant-routing-probe')).toHaveTextContent(
+      'ogabassey:path:/ogabassey'
+    );
+    expect(
+      screen.getByRole('link', { name: /Buy iPhone 15 Pro/i })
+    ).toHaveAttribute('href', '/ogabassey/phones/iphone-15-pro');
+  });
+
+  it.each([
+    'ogabassey.com',
+    'ogabassey.usebaci.com',
+  ])('keeps root-relative card links for domain identifier %s', (domainSlug) => {
+    render(
+      <StorefrontMerchantProvider loading shellSnapshot={null} slug="">
+        <CategoryPageMerchantShell
+          merchant={sampleMerchant}
+          storeSlug={domainSlug}
+        >
+          <MerchantRoutingProbe />
+          <ProductCard
+            isAdded={false}
+            onAddToCart={vi.fn()}
+            product={sampleProduct}
+          />
+        </CategoryPageMerchantShell>
+      </StorefrontMerchantProvider>
+    );
+
+    expect(screen.getByTestId('merchant-routing-probe')).toHaveTextContent(
+      'ogabassey:domain:'
+    );
+    expect(
+      screen.getByRole('link', { name: /Buy iPhone 15 Pro/i })
+    ).toHaveAttribute('href', '/phones/iphone-15-pro');
+  });
+});

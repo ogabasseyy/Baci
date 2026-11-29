@@ -18,9 +18,8 @@ import {
 } from '@/lib/gift-cards/preview-catalog';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import type { StorefrontSearchProductsPage } from '@/lib/storefront-search';
-import { ProductIndexCard } from '../products/product-index-card';
-import { SearchCompareButton } from './search-compare-button';
 import { SearchComparisonTray } from './search-comparison';
 import { SearchComparisonSession } from './search-comparison-session';
 import { SearchPageBreadcrumb } from './search-page-breadcrumb';
@@ -34,6 +33,7 @@ import { SearchPageStartPanel } from './search-page-start-panel';
 import { SearchPageSuggestions } from './search-page-suggestions';
 import { formatSearchSummary } from './search-page-summary';
 import { searchPageTotalPages } from './search-page-total-pages';
+import { SearchResultsGrid } from './search-results-grid';
 
 export interface SearchPageProps {
   params: Promise<{ slug: string }>;
@@ -78,6 +78,10 @@ export async function SearchPageContent({
     searchResult,
     storeUrl,
   } = await loadSearchPageData({ params, searchParams });
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
 
   if (redirectHref) {
     redirect(asRoute(redirectHref));
@@ -224,38 +228,12 @@ export async function SearchPageContent({
                     />
                   ) : searchQuery ? (
                     effectiveResult.products.length > 0 ? (
-                      <div className="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-3">
-                        {effectiveResult.products.map((product, index) => (
-                          <div key={product.id}>
-                            <ProductIndexCard
-                              formattedPrice={
-                                product.searchMatch &&
-                                product.searchMatch.price === undefined
-                                  ? 'Price unavailable'
-                                  : priceFormatter.format(product.price)
-                              }
-                              pathPrefix={pathPrefix}
-                              product={product}
-                              imagePriority={
-                                merchant.slug === 'ogabassey' && index < 2
-                              }
-                              modern
-                              footer={
-                                <SearchCompareButton
-                                  compact
-                                  product={product}
-                                  price={
-                                    product.searchMatch &&
-                                    product.searchMatch.price === undefined
-                                      ? 'Price unavailable'
-                                      : priceFormatter.format(product.price)
-                                  }
-                                />
-                              }
-                            />
-                          </div>
-                        ))}
-                      </div>
+                      <SearchResultsGrid
+                        merchantSlug={merchant.slug}
+                        pathPrefix={pathPrefix}
+                        priceFormatter={priceFormatter}
+                        products={effectiveResult.products}
+                      />
                     ) : totalPages > 0 ? (
                       <p className="p-6">
                         Products on this page are no longer available. Try

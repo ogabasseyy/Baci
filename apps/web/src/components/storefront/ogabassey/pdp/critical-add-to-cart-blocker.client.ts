@@ -9,8 +9,10 @@ interface UseCriticalAddToCartBlockerInput {
   maxQuantity: number | null;
   missingAxes: string[];
   missingHiddenAxes: string[];
+  querySelectionPending?: boolean;
   routeOfferMissingActive: boolean;
   submitAddToCart: () => void;
+  tenantBindingPending?: boolean;
   visibleAxes: string[];
 }
 

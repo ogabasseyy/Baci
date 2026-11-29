@@ -5,6 +5,21 @@ import {
   GeoapifyAutocompleteError,
 } from '../geoapify-autocomplete';
 import { fetchGoogleAutocomplete } from '../google-autocomplete';
+import {
+  buildAutocompleteCacheKey,
+  getCachedAutocomplete,
+  setCachedAutocomplete,
+} from './cache';
+
+const PUBLIC_GEOAPIFY_CACHE_CONTROL =
+  'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400';
+const PRIVATE_GEOAPIFY_CACHE_CONTROL = 'private, max-age=60';
+
+function geoapifyCacheControl(sessionToken?: string): string {
+  return sessionToken
+    ? PRIVATE_GEOAPIFY_CACHE_CONTROL
+    : PUBLIC_GEOAPIFY_CACHE_CONTROL;
+}
 
 /** Google first within the shared budget; Geoapify needs no Details lookup. */
 export async function GET(request: NextRequest) {
@@ -20,13 +35,15 @@ export async function GET(request: NextRequest) {
       { error: parsed.error.issues[0]?.message || 'Invalid address search' },
       { status: 400 }
     );
-  const { input, sessionToken, country } = parsed.data;
+  const { input, sessionToken, country, fallback } = parsed.data;
   if (input.length < 2)
     return NextResponse.json(
       { predictions: [] },
       { headers: { 'Cache-Control': 'no-store' } }
     );
 
+  // Google Maps Platform terms prohibit caching Google Places prediction lists;
+  // always keep Google responses uncached (`no-store`).
   const google = await fetchGoogleAutocomplete(input, sessionToken, country);
   if (
     google.status === 400 ||
@@ -39,21 +56,37 @@ export async function GET(request: NextRequest) {
       headers: { 'Cache-Control': 'no-store' },
     });
   }
-  if (
-    parsed.data.fallback !== 'geoapify' ||
-    !process.env.GEOAPIFY_API_KEY?.trim()
-  ) {
+  if (fallback !== 'geoapify' || !process.env.GEOAPIFY_API_KEY?.trim()) {
     return NextResponse.json(google.body, {
       status: google.status,
       headers: { 'Cache-Control': 'no-store' },
     });
   }
 
+  const cacheKey = buildAutocompleteCacheKey(input, country, 'geoapify');
+  const cachedGeoapify = getCachedAutocomplete(cacheKey);
+  if (cachedGeoapify) {
+    return NextResponse.json(cachedGeoapify, {
+      status: 200,
+      headers: { 'Cache-Control': geoapifyCacheControl(sessionToken) },
+    });
+  }
+
   try {
     const predictions = await fetchGeoapifyPredictions(input, country);
+    if (predictions.length > 0) {
+      setCachedAutocomplete(cacheKey, { predictions });
+    }
     return NextResponse.json(
       { predictions },
-      { headers: { 'Cache-Control': 'no-store' } }
+      {
+        headers: {
+          'Cache-Control':
+            predictions.length > 0
+              ? geoapifyCacheControl(sessionToken)
+              : 'no-store',
+        },
+      }
     );
   } catch (error) {
     const status =

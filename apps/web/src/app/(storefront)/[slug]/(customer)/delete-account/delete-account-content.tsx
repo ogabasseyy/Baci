@@ -6,6 +6,7 @@ import type { ComponentType } from 'react';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
 import { toTemplateMerchantData } from '@/lib/merchant-template-data';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { getTemplate, type TemplatePageProps } from '@/templates/registry';
 import { OgabasseyDeletionPolicy } from './ogabassey-deletion-policy';
 
@@ -19,6 +20,10 @@ export async function DeleteAccountContent({ params }: PageProps) {
 
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
   const isOgabassey = merchant.slug === 'ogabassey';
   const privacyHref = `${getStorefrontPathPrefix(await headers(), merchant)}/privacy`;

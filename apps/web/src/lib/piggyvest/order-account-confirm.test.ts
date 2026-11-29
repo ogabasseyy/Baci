@@ -382,3 +382,22 @@ it.each([
   expect(mocks.finalize).not.toHaveBeenCalled();
   expect(updates).toContainEqual(expect.objectContaining({ status: 'review' }));
 });
+
+it('bugfix: a GIGL order with checkout-prepaid shipping goes to review instead of being marked paid', async () => {
+  mocks.finalize.mockResolvedValue({ kind: 'completed' });
+  const { client, rpc, updates } = fakeSupabase([request], {
+    order: {
+      shipping_provider: 'GIGL',
+      shipping_funding_source: 'customer_checkout',
+      shipping_platform_retained_amount: 2500,
+    },
+  });
+  const result = await confirmReceivedPiggyvestOrderPayments({
+    supabase: client,
+    scheduleAfter: vi.fn(),
+  });
+  expect(result).toEqual({ confirmed: 0, failed: 0, reviewed: 1 });
+  expect(rpc).not.toHaveBeenCalled();
+  expect(mocks.finalize).not.toHaveBeenCalled();
+  expect(updates).toContainEqual(expect.objectContaining({ status: 'review' }));
+});

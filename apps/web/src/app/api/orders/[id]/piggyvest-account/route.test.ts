@@ -237,6 +237,17 @@ describe('POST /api/orders/[id]/piggyvest-account', () => {
     expect((await POST(req('POST'), params())).status).toBe(400);
   });
 
+  it('tells staff a GIG-prepaid order cannot use a one-time account and reserves nothing', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: { outcome: 'ineligible', reason: 'shipping_funding' },
+      error: null,
+    });
+    const response = await POST(req('POST'), params());
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe('ORDER_SHIPPING_PREPAID');
+    expect(mocks.reserve).not.toHaveBeenCalled();
+  });
+
   it('maps a database authorization failure to 403 without raw details', async () => {
     mocks.rpc.mockResolvedValue({
       data: null,

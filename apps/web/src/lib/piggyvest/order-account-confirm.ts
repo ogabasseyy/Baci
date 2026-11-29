@@ -6,6 +6,7 @@ import { finalizeOrderGatewayPayment } from '@/lib/payments/finalize-order-gatew
 import {
   isTerminalCaptureHoldError,
   isTerminalTransactionError,
+  needsRetainedGiglShipping,
   recordConfirmFailure,
   TerminalConfirmError,
 } from '@/lib/piggyvest/order-account-confirm-retry';
@@ -131,14 +132,20 @@ async function confirmOne(
   }
   const { data: order, error: orderError } = await supabase
     .from('orders')
-    .select('id, merchant_id, customer_email, currency, payment_method')
+    .select(
+      'id, merchant_id, customer_email, currency, payment_method, shipping_provider, shipping_funding_source, shipping_platform_retained_amount'
+    )
     .eq('id', request.order_id)
     .eq('merchant_id', request.merchant_id)
     .maybeSingle();
   if (orderError) throw new Error('PIGGYVEST_ORDER_LOOKUP_FAILED');
   // REDVAULT orders are captured and held through Paystack evidence, which a
   // PiggyVest transfer can never satisfy: a person decides, nothing retries.
-  if (!order || order.payment_method === 'uba_redvault') {
+  if (
+    !order ||
+    order.payment_method === 'uba_redvault' ||
+    needsRetainedGiglShipping(order)
+  ) {
     await markReview(supabase, request.id);
     return 'reviewed';
   }
@@ -227,12 +234,8 @@ async function confirmOne(
   return 'confirmed';
 }
 
-/**
- * A retry after the order was already paid (a side effect or the final
- * request update failed) must reuse the transaction the first pass reserved:
- * create_payment_transaction refuses a paid order before its reference reuse
- * lookup, which would send a recoverable request to review.
- */
+// A retry on an already-paid order reuses the first pass's transaction:
+// create_payment_transaction refuses a paid order before reference reuse.
 async function findExistingTransaction(
   supabase: SupabaseClient,
   request: ReceivedRequest,

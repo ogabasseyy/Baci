@@ -70,3 +70,27 @@ export async function recordConfirmFailure(
   if (error) throw new Error('PIGGYVEST_ORDER_CONFIRM_RETRY_RECORD_FAILED');
   return review ? 'review' : 'retry';
 }
+
+/**
+ * A GIGL order whose shipping the customer prepays at checkout can only be
+ * booked once Baci retains the tariff from the payment. A PiggyVest transfer
+ * lands wholly in the merchant's wallet, so such an order goes to a person
+ * instead of being marked paid with a shipment that cannot be booked. The
+ * staff request refuses these orders; this covers a funding change after the
+ * account was issued.
+ */
+export function needsRetainedGiglShipping(order: {
+  shipping_provider?: unknown;
+  shipping_funding_source?: unknown;
+  shipping_platform_retained_amount?: unknown;
+}): boolean {
+  const retained = Number(order.shipping_platform_retained_amount ?? 0);
+  return (
+    String(order.shipping_provider ?? '')
+      .trim()
+      .toUpperCase() === 'GIGL' &&
+    order.shipping_funding_source === 'customer_checkout' &&
+    Number.isFinite(retained) &&
+    retained > 0
+  );
+}

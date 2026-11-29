@@ -7,6 +7,7 @@ import {
   isTerminalCaptureHoldError,
   isTerminalTransactionError,
   MAX_CONFIRM_ATTEMPTS,
+  needsRetainedGiglShipping,
   recordConfirmFailure,
 } from './order-account-confirm-retry';
 
@@ -69,5 +70,32 @@ describe('order-account-confirm-retry', () => {
       )
     ).resolves.toBe('review');
     expect(updates[0]).toMatchObject({ status: 'review' });
+  });
+});
+
+describe('needsRetainedGiglShipping', () => {
+  it('flags a GIGL order whose shipping is prepaid at checkout', () => {
+    expect(
+      needsRetainedGiglShipping({
+        shipping_provider: ' gigl ',
+        shipping_funding_source: 'customer_checkout',
+        shipping_platform_retained_amount: '2500.00',
+      })
+    ).toBe(true);
+  });
+
+  it.each([
+    ['wallet-funded GIGL', 'GIGL', 'merchant_wallet', 0],
+    ['nothing retained', 'GIGL', 'customer_checkout', 0],
+    ['another carrier', 'Topship', 'customer_checkout', 2500],
+    ['no funding stamp', 'GIGL', null, null],
+  ])('does not flag %s', (_label, provider, source, retained) => {
+    expect(
+      needsRetainedGiglShipping({
+        shipping_provider: provider,
+        shipping_funding_source: source,
+        shipping_platform_retained_amount: retained,
+      })
+    ).toBe(false);
   });
 });

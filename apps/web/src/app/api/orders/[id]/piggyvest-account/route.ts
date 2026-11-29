@@ -81,6 +81,13 @@ export async function POST(
     }
     const outcome = result.data;
     if (outcome.outcome === 'ineligible') {
+      if (outcome.reason === 'shipping_funding') {
+        return fail(
+          'GIG shipping on this order is paid at checkout, so it cannot use a one-time account number. Use the invoice account number instead.',
+          'ORDER_SHIPPING_PREPAID',
+          400
+        );
+      }
       return fail(
         'This order cannot take an account number payment',
         'ORDER_NOT_ELIGIBLE',

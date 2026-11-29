@@ -117,19 +117,24 @@ export async function handleSaasDomainOnboarding({
   }
 
   if (reserved.status === 'in_flight') {
+    const inFlightRecords =
+      reserved.verification_records && reserved.verification_records.length > 0
+        ? reserved.verification_records
+        : [
+            {
+              name: domain,
+              purpose: 'routing' as const,
+              status: 'pending' as const,
+              type: 'CNAME' as const,
+              value: CLOUDFLARE_SAAS_CNAME_TARGET,
+            },
+          ];
+
     return NextResponse.json(
       {
         domain: domainRow,
         lifecycleState: reserved.lifecycle_state,
-        verificationRecords: reserved.verification_records ?? [
-          {
-            name: domain,
-            purpose: 'routing',
-            status: 'pending',
-            type: 'CNAME',
-            value: CLOUDFLARE_SAAS_CNAME_TARGET,
-          },
-        ],
+        verificationRecords: inFlightRecords,
       },
       { status: 202 }
     );

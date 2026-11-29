@@ -245,4 +245,26 @@ describe('OrdersClientPage', () => {
       screen.queryByText('1 item: WhatsApp Phone')
     ).not.toBeInTheDocument();
   });
+
+  it('preserves filtered empty state when initialStats indicates orders exist', () => {
+    render(
+      <OrdersClientPage
+        initialOrders={[]}
+        initialStats={{
+          totalOrders: 12,
+          completedOrders: 10,
+          unpaidOrders: 1,
+          urgentOrders: 0,
+        }}
+      />
+    );
+
+    expect(screen.getByText('No orders found')).toBeInTheDocument();
+    expect(
+      screen.getByText('No orders match the current filters.')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Your first order is one share away')
+    ).not.toBeInTheDocument();
+  });
 });

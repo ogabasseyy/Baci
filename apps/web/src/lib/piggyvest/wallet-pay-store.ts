@@ -177,6 +177,24 @@ export function createWalletPayWorkerStore(input: {
       ]);
       return schemas.manageRows.parse(result.rows)[0].result;
     },
+    // A wallet-paid Petrock check that Petrock definitely failed: opens its
+    // refund (once). leaseToken: the lookup lease the caller holds, if any.
+    async failPetrockImei(lookupId: string, leaseToken: string | null) {
+      const result = await input.execute(workerSql.failPetrockImei, [
+        ...binding,
+        z.uuid().parse(lookupId),
+        leaseToken === null ? '' : z.uuid().parse(leaseToken),
+      ]);
+      return schemas.petrockFailRows.parse(result.rows)[0].result;
+    },
+    // Whether this claimed payment's Petrock order may still deliver.
+    async isPetrockInFlight(operationId: string) {
+      const result = await input.execute(workerSql.petrockInFlight, [
+        ...binding,
+        schemas.operationId.parse(operationId),
+      ]);
+      return schemas.manageRows.parse(result.rows)[0].result;
+    },
     // How a claimed VTU payment's purchase ended (a never-vended pending row
     // is closed as failed in the same call).
     async vtuDeliveryState(operationId: string) {

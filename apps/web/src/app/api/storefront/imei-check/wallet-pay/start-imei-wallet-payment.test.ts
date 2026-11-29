@@ -92,6 +92,29 @@ describe('startImeiWalletPayment', () => {
     );
   });
 
+  it('issues the same exact-price payment for a Petrock (asynchronous) check', async () => {
+    const d = deps();
+    const response = await startImeiWalletPayment(
+      input({ binding: { provider: 'petrock' } }),
+      d
+    );
+    expect(response.status).toBe(202);
+    await expect(response.json()).resolves.toMatchObject({
+      status: 'payment_required',
+      lookupId: LOOKUP,
+      amountKobo: 50000,
+    });
+    expect(d.issue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        request: {
+          purpose: 'imei_check',
+          purchaseRef: LOOKUP,
+          amountKobo: 50000,
+        },
+      })
+    );
+  });
+
   it('is unavailable (503, like the PIN and pay steps; nothing created) when wallet pay is off', async () => {
     const i = input();
     const response = await startImeiWalletPayment(
@@ -119,10 +142,10 @@ describe('startImeiWalletPayment', () => {
     expect(response.status).toBe(409);
   });
 
-  it('is unavailable for Petrock (asynchronous) tiers', async () => {
+  it('is unavailable for a provider wallet pay does not deliver', async () => {
     const response = await startImeiWalletPayment(
       input({
-        binding: { provider: 'petrock' },
+        binding: { provider: 'other' },
         supabaseAdmin: {
           insertPending: vi.fn(),
           readReplay: vi.fn(async () => ({ data: null, error: null })),
@@ -135,14 +158,14 @@ describe('startImeiWalletPayment', () => {
     });
   });
 
-  describe('bugfix: a check moved to Petrock trapped an earlier attempt on the same key', () => {
+  describe('bugfix: a check moved to an undeliverable provider trapped an earlier attempt on the same key', () => {
     // Walk 2026-11-15: the per-check refusal came before the replay lookup,
     // so a key whose attempt already exists could never be answered, and the
     // app had to keep it forever ("Can't check this payment right now").
     it('answers an earlier finished attempt with its saved result, not the refusal', async () => {
       const response = await startImeiWalletPayment(
         input({
-          binding: { provider: 'petrock' },
+          binding: { provider: 'other' },
           replayContext: {
             customerId: 'customer-1',
             deviceCategory: 'smartphone',
@@ -181,7 +204,7 @@ describe('startImeiWalletPayment', () => {
       const insertPending = vi.fn();
       const response = await startImeiWalletPayment(
         input({
-          binding: { provider: 'petrock' },
+          binding: { provider: 'other' },
           supabaseAdmin: {
             insertPending,
             readReplay: vi.fn(async () => ({ data: null, error: null })),

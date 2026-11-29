@@ -52,6 +52,12 @@ function deps(overrides: Record<string, unknown> = {}) {
       provider: { submit },
       serviceTier: { checksIncluded: [], name: 'SIM lock' },
     })),
+    submitPetrock: vi.fn(async () => {
+      order.push('petrock:submit');
+      return new Response(JSON.stringify({ status: 'pending' }), {
+        status: 202,
+      });
+    }),
     ...overrides,
   };
 }
@@ -201,10 +207,10 @@ describe('deliverPaidImeiLookup', () => {
     expect(d.finish).not.toHaveBeenCalled();
   });
 
-  it('refunds when the tier can no longer be served by Sickw', async () => {
+  it('refunds when the tier moved to a provider wallet pay does not deliver', async () => {
     const d = deps({
       prepare: vi.fn(async () => ({
-        binding: { provider: 'petrock' },
+        binding: { provider: 'other' },
         provider: { submit },
         serviceTier: {},
       })),
@@ -341,5 +347,114 @@ describe('lookupPriceKobo', () => {
     expect(lookupPriceKobo({ amount_ngn: '1500.5' as never })).toBe(150050);
     expect(lookupPriceKobo({ amount_ngn: 5.005 })).toBeNaN();
     expect(lookupPriceKobo({ amount_ngn: 'x' as never })).toBeNaN();
+  });
+
+  describe('a Petrock (asynchronous) check', () => {
+    const petrock = () =>
+      vi.fn(async () => ({
+        binding: { provider: 'petrock', costUsd: 0.5 },
+        provider: { submit },
+        serviceTier: { checksIncluded: [], name: 'SIM lock' },
+      }));
+
+    it('places the order once under the claim and leaves the claim for its poller', async () => {
+      const d = deps({
+        prepare: petrock(),
+        readStatus: vi.fn(async () => 'pending_provider'),
+      });
+      const response = await deliverPaidImeiLookup(base, d);
+      expect(response.status).toBe(202);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(d.submitPetrock).toHaveBeenCalledTimes(1);
+      expect(d.submitPetrock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lookup,
+          normalizedImei: '356938035643809',
+        })
+      );
+      // In flight: neither delivered nor refunded here.
+      expect(d.finish).not.toHaveBeenCalled();
+      expect(d.refund).not.toHaveBeenCalled();
+      expect(submit).not.toHaveBeenCalled();
+    });
+
+    it('records an immediate result as delivered', async () => {
+      const d = deps({
+        prepare: petrock(),
+        readStatus: vi.fn(async () => 'completed'),
+        submitPetrock: vi.fn(
+          async () =>
+            new Response(JSON.stringify({ status: 'complete' }), {
+              status: 200,
+            })
+        ),
+      });
+      const response = await deliverPaidImeiLookup(base, d);
+      expect(response.status).toBe(200);
+      expect(d.finish).toHaveBeenCalledWith(OP, 'fulfilled', 'tok-1');
+      expect(d.refund).not.toHaveBeenCalled();
+    });
+
+    it('an immediate failure is refunded by its finalize, never failed again here', async () => {
+      const d = deps({
+        prepare: petrock(),
+        readStatus: vi.fn(async () => 'refunded_error'),
+        submitPetrock: vi.fn(
+          async () =>
+            new Response(JSON.stringify({ status: 'error' }), { status: 502 })
+        ),
+      });
+      const response = await deliverPaidImeiLookup(base, d);
+      expect(response.status).toBe(502);
+      expect(d.finish).not.toHaveBeenCalled();
+    });
+
+    it('a submit that throws before the order leaves the claim (a reclaim refunds a still-pending lookup)', async () => {
+      const d = deps({
+        prepare: petrock(),
+        submitPetrock: vi.fn(async () => {
+          throw new Error('encryption unavailable');
+        }),
+      });
+      await expect(deliverPaidImeiLookup(base, d)).rejects.toThrow();
+      expect(d.finish).not.toHaveBeenCalled();
+      expect(d.refund).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      'provider_submitting',
+      'pending_provider',
+      'submission_unknown',
+    ])('a re-check while the order is %s never claims, orders or refunds', async (status) => {
+      const d = deps({ prepare: petrock() });
+      const response = await deliverPaidImeiLookup(
+        { ...base, lookup: { ...lookup, status } as never },
+        d
+      );
+      expect(response.status).toBe(202);
+      await expect(response.json()).resolves.toEqual({ status: 'delivering' });
+      expect(d.claim).not.toHaveBeenCalled();
+      expect(d.submitPetrock).not.toHaveBeenCalled();
+      expect(d.refund).not.toHaveBeenCalled();
+    });
+
+    it('a reclaim that finds the order placed never places it again or refunds', async () => {
+      const d = deps({
+        prepare: petrock(),
+        claim: vi.fn(async () => ({
+          status: 'reclaimed' as const,
+          purpose: 'imei_check' as const,
+          purchaseRef: LOOKUP,
+          amountKobo: 50000,
+          claimToken: 'tok-2',
+        })),
+        readStatus: vi.fn(async () => 'pending_provider'),
+      });
+      const response = await deliverPaidImeiLookup(base, d);
+      expect(response.status).toBe(202);
+      expect(d.submitPetrock).not.toHaveBeenCalled();
+      expect(d.finish).not.toHaveBeenCalled();
+      expect(d.refund).not.toHaveBeenCalled();
+    });
   });
 });

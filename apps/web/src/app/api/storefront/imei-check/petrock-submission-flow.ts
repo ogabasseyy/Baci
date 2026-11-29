@@ -56,8 +56,24 @@ async function persistUnknown(
   }
 }
 
+/** The submission metadata a begin step records before the order is placed. */
+export type PetrockSubmissionStart = {
+  amount: number;
+  costUsd: number;
+  customerId: string;
+  deviceCategory?: ImeiDeviceCategory;
+  feedbackTokenHash: string;
+  identifierCiphertext: string;
+  lookupId: string;
+  merchantId: string;
+  providerAttemptStartedAt: string;
+  referenceId: string;
+  supabaseAdmin: AdminClient;
+};
+
 export async function submitPetrockLookup({
   amount,
+  begin = redeemImeiWalletAndBeginProviderSubmission,
   binding,
   checksIncluded,
   customerId,
@@ -73,6 +89,12 @@ export async function submitPetrockLookup({
   tierName,
 }: {
   amount: number;
+  /**
+   * Takes the payment and records the submission before the order is placed.
+   * Default: the store-credit debit. A check paid from the PiggyVest wallet
+   * passes a step that records the submission with no debit.
+   */
+  begin?: (start: PetrockSubmissionStart) => Promise<unknown>;
   binding: ImeiProviderBinding;
   checksIncluded: readonly ImeiCheckField[];
   customerId: string;
@@ -94,7 +116,7 @@ export async function submitPetrockLookup({
   const referenceId = randomUUID();
   const startedAt = new Date();
 
-  await redeemImeiWalletAndBeginProviderSubmission({
+  await begin({
     amount,
     costUsd: binding.costUsd,
     customerId,

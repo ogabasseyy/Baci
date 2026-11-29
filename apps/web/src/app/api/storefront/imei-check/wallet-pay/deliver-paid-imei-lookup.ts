@@ -25,12 +25,19 @@ type ClaimAnswer =
         | 'refunded';
     };
 
-// Only the fields of a prepared Sickw provider this step uses.
+// Only the fields of a prepared provider this step uses.
 interface PreparedProvider {
   binding: { provider: string };
   provider: { submit: (input: never) => Promise<unknown> };
   serviceTier: { checksIncluded?: unknown; name?: unknown };
 }
+
+/** What a Petrock (asynchronous) delivery needs to place the order. */
+export type PetrockDelivery = {
+  lookup: ImeiLookupRow;
+  prepared: PreparedProvider;
+  normalizedImei: string;
+};
 
 export interface DeliverPaidImeiLookupDeps {
   claim: (operationId: string) => Promise<ClaimAnswer>;
@@ -46,6 +53,13 @@ export interface DeliverPaidImeiLookupDeps {
   ) => Promise<PreparedProvider | { response: Response }>;
   // The lookup's stored status, re-read to prove a result was persisted.
   readStatus: (lookupId: string) => Promise<string | null>;
+  /**
+   * Places a Petrock order for a paid lookup with no store-credit debit (the
+   * database records it only while this delivery holds the claim) and
+   * answers the pending (or immediate) outcome. Its poller saves the result
+   * later, and a definite failure opens the PiggyVest refund first.
+   */
+  submitPetrock: (input: PetrockDelivery) => Promise<Response>;
 }
 
 type Input = {
@@ -170,6 +184,33 @@ type SickwOutcome = {
 };
 
 /**
+ * A Petrock check: the order is placed once (the submission is recorded under
+ * this delivery's claim, so a reclaim that finds the lookup no longer pending
+ * never places it again), and the claim stays while the order is in flight:
+ * the drain never refunds it, and the poller saves the result or, on a
+ * definite failure, opens the refund first. An immediate result is recorded
+ * delivered here (best effort; the drain records a saved result otherwise).
+ */
+async function deliverPetrock(
+  input: Input,
+  deps: DeliverPaidImeiLookupDeps,
+  claimToken: string,
+  prepared: PreparedProvider
+) {
+  const response = await deps.submitPetrock({
+    lookup: input.lookup,
+    normalizedImei: input.normalizedImei,
+    prepared,
+  });
+  const now = await deps.readStatus(input.lookup.id).catch(() => null);
+  if (now === 'completed')
+    await deps
+      .finish(input.operationId, 'fulfilled', claimToken)
+      .catch(() => 'conflict');
+  return noStore(response);
+}
+
+/**
  * IMEI check paid from the PiggyVest wallet, final step: run the lookup once
  * the payment is CONFIRMED, exactly once (the database delivery claim), and
  * refund exactly once if the lookup fails definitively. The caller has read
@@ -240,7 +281,9 @@ export async function deliverPaidImeiLookup(
   // A previous delivery died mid-flight. Sickw has no lookup by reference,
   // so re-submitting could buy the check twice: refund instead, unless it
   // saved its result after this request read the lookup (Codex P1). Then
-  // record it delivered; the next poll answers the saved result.
+  // record it delivered; the next poll answers the saved result. A Petrock
+  // order it placed meanwhile left the lookup no longer pending: its poller
+  // decides, never a second order or a refund here.
   if (claim.status === 'reclaimed') {
     const now = await deps.readStatus(lookup.id);
     if (now === 'completed') {
@@ -254,6 +297,8 @@ export async function deliverPaidImeiLookup(
   }
 
   const prepared = await deps.prepare(lookup);
+  if (!('response' in prepared) && prepared.binding.provider === 'petrock')
+    return await deliverPetrock(input, deps, claim.claimToken, prepared);
   if ('response' in prepared || prepared.binding.provider !== 'sickw')
     return await failAndRefund(input, deps, claim.claimToken, {
       body: errorBody({

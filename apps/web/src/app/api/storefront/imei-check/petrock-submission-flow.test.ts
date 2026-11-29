@@ -142,6 +142,54 @@ describe('submitPetrockLookup', () => {
     );
   });
 
+  it('a wallet-paid check records its submission with the given step, never a store-credit debit', async () => {
+    const calls: string[] = [];
+    const begin = vi.fn(async () => {
+      calls.push('begin');
+    });
+    const provider = {
+      submit: vi.fn(() => {
+        calls.push('submit');
+        return Promise.resolve({
+          kind: 'pending' as const,
+          providerOrderId: 'order-1',
+          providerStatus: 'new',
+        });
+      }),
+    };
+    const response = await submitPetrockLookup({
+      ...baseInput,
+      begin,
+      provider,
+    });
+    expect(response.status).toBe(202);
+    expect(calls).toEqual(['begin', 'submit']);
+    expect(mocks.redeem).not.toHaveBeenCalled();
+    expect(begin).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 700,
+        costUsd: 0.019,
+        lookupId: 'lookup-1',
+        referenceId: expect.any(String),
+      })
+    );
+  });
+
+  it('a refused wallet submission places no order', async () => {
+    const provider = { submit: vi.fn() };
+    await expect(
+      submitPetrockLookup({
+        ...baseInput,
+        begin: vi.fn(async () => {
+          throw new Error('imei_access_petrock_wallet_pay_not_delivering');
+        }),
+        provider,
+      })
+    ).rejects.toThrow();
+    expect(provider.submit).not.toHaveBeenCalled();
+    expect(mocks.redeem).not.toHaveBeenCalled();
+  });
+
   it('classifies an ambiguous submission without refunding', async () => {
     const provider = {
       submit: vi.fn().mockResolvedValue({

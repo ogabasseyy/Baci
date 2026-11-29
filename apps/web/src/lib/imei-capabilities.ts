@@ -84,14 +84,14 @@ export function getAvailableImeiTierKeys(
 }
 
 /**
- * The advertised checks the savings wallet can pay for: wallet pay only
- * accepts Sickw-run checks, and which checks Petrock runs is server
- * configuration the app can't see, so the server says it here.
+ * The advertised checks the savings wallet can pay for: those run on Sickw or
+ * Petrock (the providers wallet pay delivers), said by the server because
+ * which provider runs a check is server configuration the app can't see.
  */
 export function getWalletPayableImeiTierKeys(
   input: CapabilitiesInput
 ): ImeiServiceTierKey[] {
   return advertisedImeiTiers(input)
-    .filter(({ provider }) => provider === 'sickw')
+    .filter(({ provider }) => provider === 'sickw' || provider === 'petrock')
     .map(({ tierKey }) => tierKey);
 }

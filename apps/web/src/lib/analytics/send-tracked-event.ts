@@ -48,13 +48,15 @@ function getEventMetadata(): Record<string, string | undefined> {
 
 function getDedupeKey(
   event: TrackedEvent,
-  pageUrl: string | undefined
+  pageUrl: string | undefined,
+  analyticsConsent: boolean,
+  marketingConsent: boolean
 ): string | null {
   if (event.event_type === 'page_view') {
-    return `page_view|${event.merchant_id}|${pageUrl ?? ''}`;
+    return `page_view|${event.merchant_id}|${pageUrl ?? ''}|${analyticsConsent ? 1 : 0}${marketingConsent ? 1 : 0}`;
   }
   if (event.event_type === 'product_view') {
-    return `product_view|${event.merchant_id}|${event.product_id}|${pageUrl ?? ''}`;
+    return `product_view|${event.merchant_id}|${event.product_id}|${pageUrl ?? ''}|${analyticsConsent ? 1 : 0}${marketingConsent ? 1 : 0}`;
   }
   return null;
 }
@@ -85,7 +87,14 @@ export async function sendTrackedEvent(event: TrackedEvent): Promise<void> {
   let reservedKeepaliveBytes = 0;
   try {
     const metadata = getEventMetadata();
-    const dedupeKey = getDedupeKey(event, metadata.page_url);
+    const analyticsConsent = isAnalyticsAllowed();
+    const marketingConsent = isMarketingAllowed();
+    const dedupeKey = getDedupeKey(
+      event,
+      metadata.page_url,
+      analyticsConsent,
+      marketingConsent
+    );
     if (dedupeKey && isDuplicateViewEvent(dedupeKey)) {
       return;
     }
@@ -93,8 +102,8 @@ export async function sendTrackedEvent(event: TrackedEvent): Promise<void> {
     const body = JSON.stringify({
       ...event,
       ...metadata,
-      analytics_consent: isAnalyticsAllowed(),
-      marketing_consent: isMarketingAllowed(),
+      analytics_consent: analyticsConsent,
+      marketing_consent: marketingConsent,
       timestamp: new Date().toISOString(),
     });
     const size = new TextEncoder().encode(body).byteLength;
@@ -120,7 +129,9 @@ export async function sendTrackedEvent(event: TrackedEvent): Promise<void> {
 
     // Drain the response body before releasing the keepalive reservation so
     // the local counter stays aligned with the browser's in-flight budget.
-    await response.text().catch(() => undefined);
+    if (typeof response.text === 'function') {
+      await response.text().catch(() => undefined);
+    }
 
     if (!response.ok) {
       console.warn('Failed to track event:', event.event_type);

@@ -4,7 +4,6 @@ export const chatwootCheckoutTurnStepSchema = z.enum([
   'device_protection',
   'payment_mode',
   'delivery_address',
-  'same_as_home',
   'email',
   'phone',
   'confirm_payment',

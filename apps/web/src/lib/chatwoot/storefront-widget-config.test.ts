@@ -125,4 +125,44 @@ describe('storefront Chatwoot widget config', () => {
       expected
     );
   });
+
+  it('includes both hosted and selfie Oxygen origins when checkout is enabled', () => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
+    vi.stubEnv('EKAETTE_CHATWOOT_WIDGET_ENABLED', 'true');
+    vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('OXYGEN_PRODUCTION_RUNTIME_ENABLED', 'true');
+    vi.stubEnv(
+      'OXYGEN_PRODUCTION_HOSTED_HOSTS',
+      'pay.example.com,selfie.example.com'
+    );
+    vi.stubEnv('OXYGEN_PRODUCTION_SELFIE_HOSTS', 'selfie.example.com');
+    vi.stubEnv(
+      'EKAETTE_CHATWOOT_CONTEXT_BINDINGS',
+      JSON.stringify([
+        {
+          merchantId,
+          origin: 'https://shop.example.com',
+          websiteToken,
+          inboxId: 42,
+        },
+      ])
+    );
+    vi.stubEnv(
+      'EKAETTE_CHATWOOT_PLATFORM_ORIGIN',
+      'https://support.example.com'
+    );
+
+    expect(getStorefrontChatwootWidgetConfig(merchantId)).toEqual({
+      platformOrigin: 'https://support.example.com',
+      storefrontOrigin: 'https://shop.example.com',
+      websiteToken,
+      checkoutEnabled: true,
+      oxygenHostedOrigins: [
+        'https://pay.example.com',
+        'https://selfie.example.com',
+      ],
+      oxygenSelfieOrigins: ['https://selfie.example.com'],
+    });
+  });
 });

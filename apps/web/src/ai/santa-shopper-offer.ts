@@ -111,9 +111,19 @@ function withoutForeignAmounts(message: string, currency: string): string {
 
 /** Money-like amounts in one shopper message, product-name numbers removed. */
 export function shopperAmounts(message: string, productName = ''): number[] {
-  const text = productName
+  // The whole name, then each numbered word of it on its own, so "the 105
+  // Nokia" leaves no model number behind to be read as an amount.
+  let text = productName
     ? message.replace(new RegExp(escapeRegExp(productName), 'gi'), ' ')
     : message;
+  for (const token of productName.toLowerCase().split(/[^a-z0-9]+/)) {
+    if (/\d/.test(token)) {
+      text = text.replace(
+        new RegExp(String.raw`\b${escapeRegExp(token)}\b`, 'gi'),
+        ' '
+      );
+    }
+  }
   return Array.from(text.matchAll(SHOPPER_AMOUNT)).flatMap((match) => {
     const raw = match[1] ?? match[3] ?? match[5] ?? match[7] ?? '';
     const kilo = Boolean(match[2] || match[4] || match[6]);

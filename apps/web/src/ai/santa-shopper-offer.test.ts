@@ -76,4 +76,14 @@ describe('shopperOfferedAmount', () => {
       )
     ).toBe(true);
   });
+
+  it('does not read a reordered model number as an offer', () => {
+    expect(
+      shopperOfferedAmount(
+        ['Please ask the team about the 105 Nokia'],
+        105,
+        'Nokia 105'
+      )
+    ).toBe(false);
+  });
 });

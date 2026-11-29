@@ -49,4 +49,12 @@ describe('Santa price placeholders', () => {
     expect(unknownSantaPricePlaceholders(text, [cut])).toEqual([]);
     expect(fillSantaPricePlaceholders(text, [cut])).toBe('₦98,000');
   });
+
+  it('treats two products sharing a cut name as unknown, never as each other', () => {
+    const base = 'Phone '.padEnd(200, 'Z');
+    const a = { ...offer(base, 98000), productId: 'a' };
+    const b = { ...offer(base, 90000), productId: 'b' };
+    const text = `{{PRICE:${base}A}}`;
+    expect(unknownSantaPricePlaceholders(text, [a, b])).toEqual([`${base}A`]);
+  });
 });

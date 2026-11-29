@@ -82,7 +82,7 @@ const TEAM_REQUEST_CONSENT =
 
 /** "please don't ask the team", "no need to check": a refusal, not a yes. */
 const TEAM_REQUEST_REFUSAL =
-  /\b(?:don'?t|do not|no need|not|never|stop|without|no)\b(?:\s+[\w']+){0,3}?\s+(?:ask|check|involve|team|escalat\w*|human|person|manager|boss|anyone|someone)\b/i;
+  /\b(?:(?:do|did|does|could|would|should|must|is|are|was|were|have|has|had)n'?t|can'?t|won'?t|do not|did not|will not|cannot|can not|no need|not|never|stop|without|no)\b(?:\s+[\w']+){0,3}?\s+(?:ask|check|involve|team|escalat\w*|human|person|manager|boss|anyone|someone)\b/i;
 
 export function shopperAskedForTeam(message: string | undefined): boolean {
   const text = message ?? '';

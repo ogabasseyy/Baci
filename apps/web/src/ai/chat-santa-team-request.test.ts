@@ -63,6 +63,9 @@ describe('bugfix: consent and offers read from the wrong words', () => {
     "Please don't ask the team",
     'No need to check with anyone',
     'Do not involve a person, thanks',
+    "I didn't ask the team",
+    "You can't ask anyone",
+    "won't check with your boss",
   ])('is not consent: %s', (message) => {
     expect(shopperAskedForTeam(message)).toBe(false);
   });

@@ -156,7 +156,7 @@ export async function POST(request: NextRequest) {
     const cfConfig = readCloudflareSaasConfig();
     const writer = cfConfig ? createDomainLifecycleWriter() : null;
     if (cfConfig && writer) {
-      return handleSaasDomainOnboarding({
+      return await handleSaasDomainOnboarding({
         cfConfig,
         domain,
         domainSelect: DOMAIN_SELECT,

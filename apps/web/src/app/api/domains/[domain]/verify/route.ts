@@ -145,7 +145,7 @@ export async function POST(
     }
 
     if (bindingRow) {
-      return handleSaasDomainVerification({
+      return await handleSaasDomainVerification({
         bindingRow,
         domainId: domainRecord.id,
         getVerificationErrorMessage,

@@ -81,4 +81,29 @@ describe('useChatwootWidgetLifecycle', () => {
     expect(run).not.toHaveBeenCalled();
     expect(result.current).toBe(false);
   });
+
+  it('reports fallback when the SDK script errors or loads without initializing chatwootSDK', () => {
+    const onFallbackKeyChange = vi.fn();
+    const expectedKey = `${config.platformOrigin}|${config.storefrontOrigin}|${config.websiteToken}`;
+
+    renderHook(() =>
+      useChatwootWidgetLifecycle(config, { onFallbackKeyChange })
+    );
+    const script = document.getElementById('baci-chatwoot-sdk') as HTMLElement;
+    expect(script).not.toBeNull();
+    expect(onFallbackKeyChange).toHaveBeenLastCalledWith(null);
+
+    fireEvent.error(script);
+    expect(onFallbackKeyChange).toHaveBeenLastCalledWith(expectedKey);
+    expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
+
+    const onLoadMissingSdk = vi.fn();
+    renderHook(() =>
+      useChatwootWidgetLifecycle(config, {
+        onFallbackKeyChange: onLoadMissingSdk,
+      })
+    );
+    fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
+    expect(onLoadMissingSdk).toHaveBeenLastCalledWith(expectedKey);
+  });
 });

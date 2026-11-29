@@ -334,9 +334,12 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/storefront-ota"
           pnpm exec expo config --type public --json > "$RUNNER_TEMP/storefront-ota/expo-config.json"
+          if [[ -n "${EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH:-}" ]]; then
+            pnpm exec expo config --type prebuild --json > "$RUNNER_TEMP/expo-config-prebuild.json"
+          fi
           node --input-type=module -e '
             import { readFileSync } from "node:fs";
-            const [configPath, platform, expected, expectedKeyId, expectedCertPath] = process.argv.slice(1);
+            const [configPath, prebuildConfigPath, platform, expected, expectedKeyId, expectedCertPath] = process.argv.slice(1);
             const config = JSON.parse(readFileSync(configPath, "utf8"));
             const actual = platform === "ios"
               ? (config.ios?.runtimeVersion ?? config.runtimeVersion)
@@ -345,15 +348,17 @@ jobs:
               throw new Error("Exported " + platform + " runtimeVersion (" + actual + ") does not match input runtime_version (" + expected + ").");
             }
             if (expectedCertPath) {
-              if (config.updates?.codeSigningCertificate !== expectedCertPath) {
-                throw new Error("Exported codeSigningCertificate (" + (config.updates?.codeSigningCertificate ?? "") + ") does not match EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH.");
+              const prebuildConfig = JSON.parse(readFileSync(prebuildConfigPath, "utf8"));
+              if (prebuildConfig.updates?.codeSigningCertificate !== expectedCertPath) {
+                throw new Error("Exported codeSigningCertificate (" + (prebuildConfig.updates?.codeSigningCertificate ?? "") + ") does not match EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH.");
               }
-              const actualKeyId = config.updates?.codeSigningMetadata?.keyid ?? "";
+              const actualKeyId = prebuildConfig.updates?.codeSigningMetadata?.keyid ?? "";
               if (actualKeyId !== expectedKeyId) {
                 throw new Error("Exported codeSigningMetadata.keyid (" + actualKeyId + ") does not match EFFECTIVE_OTA_SIGNING_KEY_ID (" + expectedKeyId + ").");
               }
             }
-          ' "$RUNNER_TEMP/storefront-ota/expo-config.json" "$BACI_MOBILE_BUILD_PLATFORM" "$RUNTIME_VERSION" "$EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID" "$EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH"
+          ' "$RUNNER_TEMP/storefront-ota/expo-config.json" "$RUNNER_TEMP/expo-config-prebuild.json" "$BACI_MOBILE_BUILD_PLATFORM" "$RUNTIME_VERSION" "$EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID" "$EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH"
+          rm -f "$RUNNER_TEMP/expo-config-prebuild.json"
           if [[ "$BACI_MOBILE_BUILD_PLATFORM" == "ios" ]]; then
             node "$RUNNER_TEMP/prepare-storefront-ota-public-config.mjs" "$RUNNER_TEMP/storefront-ota/expo-config.json" "$IOS_TIKTOK_CONFIGURED"
           fi

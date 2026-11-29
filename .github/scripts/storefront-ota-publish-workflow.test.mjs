@@ -112,3 +112,23 @@ test('smoke-check and verify test files copied flat into RUNNER_TEMP run cleanly
     rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+test('publish workflow keeps expo-config.json public while asserting code signing against prebuild config', () => {
+  const workflowText = readFileSync(WORKFLOW_PATH, 'utf8');
+  assert.match(
+    workflowText,
+    /pnpm exec expo config --type public --json > "\$RUNNER_TEMP\/storefront-ota\/expo-config\.json"/
+  );
+  assert.match(
+    workflowText,
+    /pnpm exec expo config --type prebuild --json > "\$RUNNER_TEMP\/expo-config-prebuild\.json"/
+  );
+  assert.match(
+    workflowText,
+    /prebuildConfig\.updates\?\.codeSigningCertificate !== expectedCertPath/
+  );
+  assert.match(
+    workflowText,
+    /prebuildConfig\.updates\?\.codeSigningMetadata\?\.keyid \?\? ""/
+  );
+});

@@ -188,7 +188,7 @@ describe('web-onboarding-store-actions', () => {
       expect(trackMerchantSignupCompleted).toHaveBeenCalledWith('merchant-42', {
         business_name: 'Kicks Hub',
       });
-      expect(window.location.href).toBe('/dashboard');
+      expect(window.location.href).toBe('/dashboard?welcome=1');
     } finally {
       Object.defineProperty(window, 'location', {
         configurable: true,

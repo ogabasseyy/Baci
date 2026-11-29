@@ -239,7 +239,7 @@ export async function runWebStoreLaunch(
           business_name: result.businessName ?? ctx.data.businessName.trim(),
         });
       }
-      window.location.href = '/dashboard';
+      window.location.href = '/dashboard?welcome=1';
       return;
     }
     if (result.code === 'auth_required') {

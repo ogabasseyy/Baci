@@ -1,6 +1,13 @@
 export function buildBoundedCatalogJsonSnippet(): string {
   return `
 const MAX_CATALOG_RESPONSE_BYTES = 262144;
+const BOUNDED_UINT8 = Uint8Array;
+const BOUNDED_UINT8_SET = Function.prototype.call.bind(Uint8Array.prototype.set);
+const BOUNDED_TEXT_DECODER = TextDecoder;
+const BOUNDED_TEXT_DECODE = Function.prototype.call.bind(TextDecoder.prototype.decode);
+const BOUNDED_TEXT_ENCODER = TextEncoder;
+const BOUNDED_TEXT_ENCODE = Function.prototype.call.bind(TextEncoder.prototype.encode);
+const BOUNDED_JSON_PARSE = JSON.parse;
 
 async function readBoundedCatalogJson(res, maxBytes) {
   const declaredLen =
@@ -25,7 +32,7 @@ async function readBoundedCatalogJson(res, maxBytes) {
         const { done, value } = await reader.read();
         if (done) break;
         const chunk =
-          value instanceof Uint8Array ? value : new Uint8Array(value);
+          value instanceof BOUNDED_UINT8 ? value : new BOUNDED_UINT8(value);
         total += chunk.byteLength;
         if (total > maxBytes) {
           try {
@@ -40,19 +47,19 @@ async function readBoundedCatalogJson(res, maxBytes) {
         reader.releaseLock();
       } catch {}
     }
-    const merged = new Uint8Array(total);
+    const merged = new BOUNDED_UINT8(total);
     let offset = 0;
     for (let i = 0; i < chunks.length; i++) {
-      merged.set(chunks[i], offset);
+      BOUNDED_UINT8_SET(merged, chunks[i], offset);
       offset += chunks[i].byteLength;
     }
-    return JSON.parse(new TextDecoder().decode(merged));
+    return BOUNDED_JSON_PARSE(BOUNDED_TEXT_DECODE(new BOUNDED_TEXT_DECODER(), merged));
   }
   const text = await res.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) {
+  if (BOUNDED_TEXT_ENCODE(new BOUNDED_TEXT_ENCODER(), text).byteLength > maxBytes) {
     return null;
   }
-  return JSON.parse(text);
+  return BOUNDED_JSON_PARSE(text);
 }
 `;
 }

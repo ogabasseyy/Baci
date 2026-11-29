@@ -1,14 +1,41 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generateOgabasseyBackingCatalog } from './ogabassey-catalog-fixture';
 import {
   type Phase0BenchmarkReport,
   runPhase0Benchmarks,
 } from './run-phase0-benchmarks';
 
+function resolveSimulatedDistinctUrlCount(
+  report: Phase0BenchmarkReport
+): number {
+  const recorded = report.generationChurn[0]?.distinctRouteCount;
+  if (
+    typeof recorded === 'number' &&
+    Number.isSafeInteger(recorded) &&
+    recorded > 0
+  ) {
+    return recorded;
+  }
+  if (
+    !Number.isSafeInteger(report.catalogProductCount) ||
+    report.catalogProductCount < 1
+  ) {
+    return 6;
+  }
+  const publishedPdps = generateOgabasseyBackingCatalog(
+    Math.min(report.catalogProductCount, 200)
+  )
+    .filter((p) => p.isPublished)
+    .slice(0, 90).length;
+  return 6 + publishedPdps;
+}
+
 export function formatPhase0MarkdownReport(
   report: Phase0BenchmarkReport
 ): string {
   const { compiler, workerdSsr, generationChurn } = report;
+  const distinctUrls = resolveSimulatedDistinctUrlCount(report);
   const routeRows = workerdSsr.routes
     .map((r) => {
       const obs = r.observedStatus ?? r.expectedStatus;
@@ -44,7 +71,7 @@ export function formatPhase0MarkdownReport(
     '|---|---|---|---|---|---|---|---|',
     routeRows,
     '',
-    '## Generation-Churn Write-Load Simulation (1,800 req / 180s across 96 Listing+PDP URLs)',
+    `## Generation-Churn Write-Load Simulation (1,800 req / 180s across ${distinctUrls} Listing+PDP URLs)`,
     '',
     '| Inventory Writes | Strategy | Catalog Cache Hit Ratio | Full Catalog RPCs | Lightweight Availability RPCs | Generation Samples |',
     '|---|---|---|---|---|---|',

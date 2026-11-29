@@ -161,11 +161,16 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
             return;
           }
         }
-        const safeHash = parsed.hash && /^#[a-zA-Z0-9_-]+$/.test(parsed.hash) ? parsed.hash : '';
+        const safeHash =
+          parsed.hash &&
+          parsed.hash !== '#' &&
+          !/%(?![0-9A-Fa-f]{2})/.test(parsed.hash) &&
+          /^#[A-Za-z0-9._~:@!$&'()*+,;=%/-]+$/.test(parsed.hash)
+            ? parsed.hash
+            : '';
         const goDest = parsed.pathname + parsed.search + safeHash;
-        const openHash = parsed.hash && !/%(?![0-9A-Fa-f]{2})/.test(parsed.hash) ? parsed.hash : safeHash;
         if (wantsNewTab) {
-          void Promise.resolve(commerce.navigation.open(parsed.pathname + parsed.search + openHash)).then((res) => {
+          void Promise.resolve(commerce.navigation.open(goDest)).then((res) => {
             const fallbackSameFrame =
               res &&
               ((res.status === 'ok' && res.value && res.value.presented === false) ||

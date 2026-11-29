@@ -21,6 +21,16 @@ describe('worker-intrinsics-snippet', () => {
       }) === false;
       let freezeBlocked = false;
       try { Object.freeze(Object.prototype); } catch { freezeBlocked = true; }
+      let uint8Blocked = false;
+      try {
+        Object.defineProperty(Uint8Array.prototype, 'set', {
+          configurable: false,
+          value: () => { throw new Error('poisoned Uint8Array.set'); },
+        });
+      } catch {
+        uint8Blocked = true;
+      }
+      Uint8Array.prototype.set = () => { throw new Error('configurable poison'); };
       const nonEnumBag = {};
       Object.defineProperty(nonEnumBag, 'hidden', {
         enumerable: false,
@@ -36,6 +46,9 @@ describe('worker-intrinsics-snippet', () => {
       const hasAddedSym = Reflect.ownKeys(Array.prototype).includes(TEST_SYM);
       const restoredJson = SAFE_JSON_STRINGIFY({ ok: true });
       const restoredMax = Math.max(0, 7);
+      const buf = new Uint8Array(2);
+      buf.set([9, 8], 0);
+      const restoredUint8 = buf[0] === 9 && buf[1] === 8 && uint8Blocked;
       const cleanHtml = neutralizeExecutableSsrMarkup(
         '<main><script src="https://www.googletagmanager.com/gtm.js"></script><script/src="https://connect.facebook.net/x.js"></script><meta http-equiv="refresh" content="0;url=https://evil.example"><p>Safe</p></main>'
       );
@@ -55,6 +68,7 @@ describe('worker-intrinsics-snippet', () => {
         hasAddedSym,
         restoredJson,
         restoredMax,
+        restoredUint8,
         cleanHtml,
         retiredAfterUnremovable,
         staysRetired,
@@ -86,6 +100,7 @@ describe('worker-intrinsics-snippet', () => {
       hasAddedSym: false,
       restoredJson: '{"ok":true}',
       restoredMax: 7,
+      restoredUint8: true,
       cleanHtml: '<main><p>Safe</p></main>',
       retiredAfterUnremovable: true,
       staysRetired: true,

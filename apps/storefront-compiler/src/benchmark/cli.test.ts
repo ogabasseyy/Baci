@@ -82,6 +82,8 @@ describe('benchmark cli', () => {
     expect(out).toContain('| `/` | `200` |');
     expect(out).toContain('| `/products/missing` | `500` (expected `404`) |');
     expect(out).toContain('| 60/min | `split-availability` | 98.5% |');
+    expect(out).not.toContain('across 96 Listing+PDP URLs');
+    expect(out).toMatch(/across \d+ Listing\+PDP URLs/);
     expect(stderrChunks).toHaveLength(0);
     expect(exitCode).toBeUndefined();
     expect(formatPhase0MarkdownReport(SAMPLE_REPORT)).toContain(

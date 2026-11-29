@@ -1,5 +1,24 @@
 import { expect, it } from 'vitest';
-import { createNavigationPresentation } from './experience-navigation-open';
+import {
+  createNavigationPresentation,
+  splitExperienceOpenPath,
+} from './experience-navigation-open';
+
+it('accepts percent-encoded and dot-delimited fragments while rejecting malformed percent escapes', () => {
+  expect(
+    splitExperienceOpenPath('/journal/story?q=Open%20Box#camera%20details')
+  ).toEqual({
+    pathname: '/journal/story',
+    suffix: '?q=Open+Box#camera%20details',
+  });
+  expect(splitExperienceOpenPath('/collections/phones#specs.details')).toEqual({
+    pathname: '/collections/phones',
+    suffix: '#specs.details',
+  });
+  expect(() => splitExperienceOpenPath('/journal/story#bad%zz')).toThrow(
+    'INVALID_REQUEST'
+  );
+});
 
 it('presents one host canonical link, same replay converges; encoded/external/reserved paths denied', () => {
   let state = {

@@ -9,6 +9,7 @@ export interface ChurnScenarioMetrics {
   inventoryWritesPerMinute: number;
   strategy: CacheKeyStrategy;
   totalRequests: number;
+  distinctRouteCount?: number;
   writeCount: number;
   catalogCacheHitRatio: number;
   originGenerationReads: number;
@@ -83,6 +84,7 @@ export async function runGenerationChurnBenchmarkAsync(options: {
   });
 
   const schedule = buildRealisticStorefrontTrafficPool(products);
+  const distinctRouteCount = new Set(schedule).size;
   // 1,800 requests across 180 seconds (3 minutes = 10 req/sec).
   const totalTicks = schedule.length;
   const tickDeltaMs = 100;
@@ -124,6 +126,7 @@ export async function runGenerationChurnBenchmarkAsync(options: {
     inventoryWritesPerMinute: options.inventoryWritesPerMinute,
     strategy: options.strategy,
     totalRequests: plane.telemetry.totalRequests,
+    distinctRouteCount,
     writeCount,
     catalogCacheHitRatio: hitRatio,
     originGenerationReads: plane.telemetry.originGenerationReads,

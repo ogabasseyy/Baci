@@ -61,7 +61,11 @@ export function splitExperienceOpenPath(rawPath: string): {
       throw Error('INVALID_REQUEST');
     }
   }
-  if (parsed.hash && !/^#[a-zA-Z0-9_-]*$/.test(parsed.hash)) {
+  if (
+    parsed.hash &&
+    (/%(?![0-9a-fA-F]{2})/.test(parsed.hash) ||
+      !/^#[A-Za-z0-9._~:@!$&'()*+,;=%/-]*$/.test(parsed.hash))
+  ) {
     throw Error('INVALID_REQUEST');
   }
   const hashSuffix = parsed.hash && parsed.hash !== '#' ? parsed.hash : '';

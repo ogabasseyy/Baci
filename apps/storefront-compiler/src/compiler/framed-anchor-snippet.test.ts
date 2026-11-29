@@ -130,7 +130,15 @@ describe('framed-anchor-snippet', () => {
     rootHandlers.get('click')?.({
       type: 'click',
       button: 0,
-      target: makeAnchor('/search?q=Open%20Box&brand=Apple%2BPro'),
+      target: makeAnchor(
+        '/search?q=Open%20Box&brand=Apple%2BPro#camera%20details'
+      ),
+      preventDefault: () => {},
+    });
+    rootHandlers.get('auxclick')?.({
+      type: 'auxclick',
+      button: 1,
+      target: makeAnchor('/search?q=Open%20Box#camera%20details'),
       preventDefault: () => {},
     });
     rootHandlers.get('click')?.({
@@ -149,9 +157,12 @@ describe('framed-anchor-snippet', () => {
     expect(goCalls).toEqual([
       '/collections/phones?brand=Apple',
       '/collections/laptops',
-      '/search?q=Open%20Box&brand=Apple%2BPro',
+      '/search?q=Open%20Box&brand=Apple%2BPro#camera%20details',
     ]);
-    expect(openCalls).toEqual(['/products/iphone-16?variant=blue#specs']);
+    expect(openCalls).toEqual([
+      '/products/iphone-16?variant=blue#specs',
+      '/search?q=Open%20Box#camera%20details',
+    ]);
     expect(checkoutOpened).toBe(1);
     expect(scrolledIds).toEqual(['details']);
   });

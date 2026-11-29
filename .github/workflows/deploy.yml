@@ -2,8 +2,10 @@ name: Deploy to Vercel
 run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.coordination_id && format('Coordinated release {0}', inputs.coordination_id) || format('Deploy {0}', github.sha) }}
 
 on:
-  push:
-    branches: [main]
+  # Manual-only production deploys so routine PR merges do not repeatedly wipe
+  # Vercel's deployment-scoped ISR cache. Trigger via
+  # `node .github/scripts/release-production.mjs` (or dispatch with both
+  # `coordination_id` and `expected_release_sha` inputs).
   workflow_dispatch:
     inputs:
       coordination_id:

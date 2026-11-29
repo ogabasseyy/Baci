@@ -65,28 +65,23 @@ describe('client-hydration-template', () => {
     const mkPort = () => [
       { start: () => {}, postMessage: (m: unknown) => sent.push(m) },
     ];
+    const mkData = (nonce: string) => ({
+      type: 'baci-experience-connect',
+      nonce,
+      instanceId: 'i1',
+      buildDigest: 'a'.repeat(64),
+    });
     onMsg?.({
       source: parentWin,
       origin: 'https://shop.ogabassey.com',
-      data: {
-        type: 'baci-experience-connect',
-        nonce: 'n-fc',
-        instanceId: 'i1',
-        buildDigest: 'a'.repeat(64),
-      },
+      data: mkData('n-fc'),
       ports: mkPort(),
     });
     expect(sent).toHaveLength(0);
-
     onMsg?.({
       source: parentWin,
       origin: 'https://usebaci.com',
-      data: {
-        type: 'baci-experience-connect',
-        nonce: 'n-preview',
-        instanceId: 'i1',
-        buildDigest: 'a'.repeat(64),
-      },
+      data: mkData('n-preview'),
       ports: mkPort(),
     });
     expect(sent[0]).toEqual({
@@ -170,11 +165,13 @@ describe('client-hydration-template', () => {
     const parentWin = {};
     const statePayload =
       '{"view":"home","pathname":"/","merchantSlug":"ogabassey","publicDataRevision":"1:1"}';
+    let resolveHydrationReady: (() => void) | undefined;
+    const hydrationReady = new Promise<void>((resolve) => {
+      resolveHydrationReady = resolve;
+    });
     const ctx: Record<string, unknown> = {
       URL,
       URLSearchParams,
-      setTimeout,
-      clearTimeout,
       fetch: async (url: string) => {
         fetchedUrls.push(url);
         return {
@@ -197,7 +194,11 @@ describe('client-hydration-template', () => {
       document: {
         getElementById: (id: string) =>
           id === 'root'
-            ? { addEventListener: () => {} }
+            ? {
+                addEventListener: (type: string) => {
+                  if (type === 'submit') resolveHydrationReady?.();
+                },
+              }
             : id === '__BACI_STOREFRONT_STATE__'
               ? { textContent: statePayload }
               : null,
@@ -205,7 +206,7 @@ describe('client-hydration-template', () => {
       },
     };
     vm.runInNewContext(stubbed, ctx);
-    await new Promise((r) => setTimeout(r, 10));
+    await hydrationReady;
     const port = {
       start: () => {},
       postMessage: (m: Record<string, unknown>) => {

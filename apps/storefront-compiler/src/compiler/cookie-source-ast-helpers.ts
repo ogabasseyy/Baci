@@ -8,6 +8,26 @@ const GLOBAL_ROOTS: ReadonlySet<string> = new Set([
   'self',
   'globalThis',
 ]);
+export const BROWSER_GLOBAL_ROOTS: ReadonlySet<string> = new Set([
+  'window',
+  'self',
+  'globalThis',
+  'document',
+  'Document',
+  'HTMLDocument',
+  'Window',
+  'CookieStore',
+  'frames',
+  'top',
+  'parent',
+]);
+export const REFLECTIVE_KEY_METHODS: ReadonlySet<string> = new Set([
+  'get',
+  'set',
+  'has',
+  'getOwnPropertyDescriptor',
+  'defineProperty',
+]);
 
 export function isAstNode(value: unknown): value is AstRecord {
   return (
@@ -19,26 +39,46 @@ export function isAstNode(value: unknown): value is AstRecord {
   );
 }
 
-export function evalStaticString(node: unknown): string | null {
+export function evalStaticString(
+  node: unknown,
+  constStrings?: ReadonlyMap<string, string>
+): string | null {
   if (!isAstNode(node)) return null;
   if (node.type === 'Literal' && typeof node.value === 'string') {
     return node.value;
   }
   if (
+    node.type === 'Identifier' &&
+    typeof node.name === 'string' &&
+    constStrings?.has(node.name)
+  ) {
+    return constStrings.get(node.name) ?? null;
+  }
+  if (
     node.type === 'TemplateLiteral' &&
     Array.isArray(node.expressions) &&
-    node.expressions.length === 0 &&
     Array.isArray(node.quasis) &&
-    node.quasis.length === 1 &&
-    isAstNode(node.quasis[0]) &&
-    typeof (node.quasis[0].value as { cooked?: unknown } | undefined)
-      ?.cooked === 'string'
+    node.quasis.length === node.expressions.length + 1
   ) {
-    return (node.quasis[0].value as { cooked: string }).cooked;
+    let out = '';
+    for (let i = 0; i < node.quasis.length; i++) {
+      const q = node.quasis[i];
+      const cooked = isAstNode(q)
+        ? (q.value as { cooked?: unknown } | undefined)?.cooked
+        : undefined;
+      if (typeof cooked !== 'string') return null;
+      out += cooked;
+      if (i < node.expressions.length) {
+        const part = evalStaticString(node.expressions[i], constStrings);
+        if (part === null) return null;
+        out += part;
+      }
+    }
+    return out;
   }
   if (node.type === 'BinaryExpression' && node.operator === '+') {
-    const left = evalStaticString(node.left);
-    const right = evalStaticString(node.right);
+    const left = evalStaticString(node.left, constStrings);
+    const right = evalStaticString(node.right, constStrings);
     return left !== null && right !== null ? left + right : null;
   }
   return null;
@@ -46,7 +86,8 @@ export function evalStaticString(node: unknown): string | null {
 
 export function resolvePropKeyName(
   keyNode: unknown,
-  computed: boolean
+  computed: boolean,
+  constStrings?: ReadonlyMap<string, string>
 ): string | null {
   if (!isAstNode(keyNode)) return null;
   if (
@@ -56,7 +97,7 @@ export function resolvePropKeyName(
   ) {
     return keyNode.name;
   }
-  return evalStaticString(keyNode);
+  return evalStaticString(keyNode, constStrings);
 }
 
 export function isPureDataValueExpr(expr: unknown): boolean {
@@ -132,18 +173,23 @@ export function resolveSafeObjectInitProperty(
     const prop = objNode.properties[i];
     if (isAstNode(prop) && prop.type === 'Property' && prop.kind === 'init') {
       const key = resolvePropKeyName(prop.key, Boolean(prop.computed));
-      if (key === propName && isAstNode(prop.value)) {
-        return prop.value;
-      }
+      if (key === propName && isAstNode(prop.value)) return prop.value;
     }
   }
   return undefined;
 }
 
-export function isReflectiveNamespace(target: unknown): boolean {
+export function isReflectiveNamespace(
+  target: unknown,
+  reflectiveRefs?: ReadonlySet<string>,
+  constStrings?: ReadonlyMap<string, string>
+): boolean {
   if (!isAstNode(target)) return false;
   if (target.type === 'Identifier' && typeof target.name === 'string') {
-    return REFLECTIVE_GLOBALS.has(target.name);
+    return (
+      REFLECTIVE_GLOBALS.has(target.name) ||
+      Boolean(reflectiveRefs?.has(target.name))
+    );
   }
   if (
     target.type === 'MemberExpression' &&
@@ -152,87 +198,100 @@ export function isReflectiveNamespace(target: unknown): boolean {
     typeof target.object.name === 'string' &&
     GLOBAL_ROOTS.has(target.object.name)
   ) {
-    const prop = resolvePropKeyName(target.property, Boolean(target.computed));
+    const prop = resolvePropKeyName(
+      target.property,
+      Boolean(target.computed),
+      constStrings
+    );
     return Boolean(prop && REFLECTIVE_GLOBALS.has(prop));
   }
   return false;
 }
 
-function collectPatternIdentifiers(pattern: unknown, out: Set<string>): void {
-  if (!isAstNode(pattern)) return;
-  if (pattern.type === 'Identifier' && typeof pattern.name === 'string') {
-    out.add(pattern.name);
-    return;
+export function isBrowserGlobalExpr(
+  expr: unknown,
+  browserGlobalRefs: ReadonlySet<string>,
+  reflectiveRefs?: ReadonlySet<string>,
+  constStrings?: ReadonlyMap<string, string>
+): boolean {
+  if (!isAstNode(expr)) return false;
+  if (expr.type === 'ThisExpression') return true;
+  if (expr.type === 'Identifier' && typeof expr.name === 'string') {
+    return (
+      BROWSER_GLOBAL_ROOTS.has(expr.name) || browserGlobalRefs.has(expr.name)
+    );
   }
-  for (const [k, v] of Object.entries(pattern)) {
-    if (k === 'type' || k === 'start' || k === 'end') continue;
-    if (Array.isArray(v)) {
-      for (const item of v) collectPatternIdentifiers(item, out);
-    } else {
-      collectPatternIdentifiers(v, out);
-    }
+  if (expr.type === 'ChainExpression') {
+    return isBrowserGlobalExpr(
+      expr.expression,
+      browserGlobalRefs,
+      reflectiveRefs,
+      constStrings
+    );
   }
-}
-
-export function collectSafeConstPlainObjects(
-  ast: AstRecord
-): Map<string, AstRecord> {
-  const safeConsts = new Map<string, AstRecord>();
-  const unsafeNames = new Set<string>();
-  const markUnsafe = (name: string): void => {
-    safeConsts.delete(name);
-    unsafeNames.add(name);
-  };
-  const stack: AstRecord[] = [ast];
-  while (stack.length > 0) {
-    const cur = stack.pop();
-    if (!cur) continue;
-    if (cur.type === 'VariableDeclaration' && Array.isArray(cur.declarations)) {
-      const isConst = cur.kind === 'const';
-      for (const decl of cur.declarations) {
-        if (!isAstNode(decl)) continue;
-        if (
-          isConst &&
-          isAstNode(decl.id) &&
-          decl.id.type === 'Identifier' &&
-          typeof decl.id.name === 'string' &&
-          isAstNode(decl.init) &&
-          decl.init.type === 'ObjectExpression' &&
-          isPureDataValueExpr(decl.init) &&
-          !unsafeNames.has(decl.id.name)
-        ) {
-          safeConsts.set(decl.id.name, decl.init);
-        } else {
-          const ids = new Set<string>();
-          collectPatternIdentifiers(decl.id, ids);
-          for (const id of ids) markUnsafe(id);
-        }
-      }
-    } else if (Array.isArray(cur.params)) {
-      const ids = new Set<string>();
-      for (const param of cur.params) collectPatternIdentifiers(param, ids);
-      for (const id of ids) markUnsafe(id);
-    } else if (cur.type === 'CatchClause') {
-      const ids = new Set<string>();
-      collectPatternIdentifiers(cur.param, ids);
-      for (const id of ids) markUnsafe(id);
-    } else if (
-      (cur.type === 'ImportSpecifier' ||
-        cur.type === 'ImportDefaultSpecifier' ||
-        cur.type === 'ImportNamespaceSpecifier') &&
-      isAstNode(cur.local) &&
-      typeof cur.local.name === 'string'
-    ) {
-      markUnsafe(cur.local.name);
-    }
-    for (const [k, v] of Object.entries(cur)) {
-      if (k === 'type' || k === 'start' || k === 'end') continue;
-      if (Array.isArray(v)) {
-        for (const item of v) if (isAstNode(item)) stack.push(item);
-      } else if (isAstNode(v)) {
-        stack.push(v);
-      }
-    }
+  if (expr.type === 'MemberExpression') {
+    return isBrowserGlobalExpr(
+      expr.object,
+      browserGlobalRefs,
+      reflectiveRefs,
+      constStrings
+    );
   }
-  return safeConsts;
+  if (
+    (expr.type === 'LogicalExpression' ||
+      expr.type === 'AssignmentExpression') &&
+    (isBrowserGlobalExpr(
+      expr.left,
+      browserGlobalRefs,
+      reflectiveRefs,
+      constStrings
+    ) ||
+      isBrowserGlobalExpr(
+        expr.right,
+        browserGlobalRefs,
+        reflectiveRefs,
+        constStrings
+      ))
+  ) {
+    return true;
+  }
+  if (expr.type === 'ConditionalExpression') {
+    return (
+      isBrowserGlobalExpr(
+        expr.consequent,
+        browserGlobalRefs,
+        reflectiveRefs,
+        constStrings
+      ) ||
+      isBrowserGlobalExpr(
+        expr.alternate,
+        browserGlobalRefs,
+        reflectiveRefs,
+        constStrings
+      )
+    );
+  }
+  if (expr.type === 'SequenceExpression' && Array.isArray(expr.expressions)) {
+    return isBrowserGlobalExpr(
+      expr.expressions.at(-1),
+      browserGlobalRefs,
+      reflectiveRefs,
+      constStrings
+    );
+  }
+  if (
+    expr.type === 'CallExpression' &&
+    Array.isArray(expr.arguments) &&
+    isAstNode(expr.callee) &&
+    expr.callee.type === 'MemberExpression' &&
+    isReflectiveNamespace(expr.callee.object, reflectiveRefs, constStrings)
+  ) {
+    return isBrowserGlobalExpr(
+      expr.arguments[0],
+      browserGlobalRefs,
+      reflectiveRefs,
+      constStrings
+    );
+  }
+  return false;
 }

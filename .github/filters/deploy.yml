@@ -160,6 +160,7 @@ tracking:
   - 'apps/web/src/lib/shipping/tracking-types.ts'
   - 'apps/web/src/lib/shipping/types.ts'
   - 'apps/web/src/lib/storefront-build-read-fetch.ts'
+  - 'apps/web/src/lib/storefront-empty-database-fetch.ts'
   - 'apps/web/src/lib/storefront-public-read-fetch.ts'
   - 'apps/web/src/lib/supabase/compose-fetch-signal.ts'
   - 'apps/web/src/lib/supabase/public.ts'

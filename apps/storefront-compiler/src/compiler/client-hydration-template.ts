@@ -66,12 +66,13 @@ function resolveDeclaredNavigationTarget(rawPath) {
   const fallbackId = target.pathname === '/' ? 'home' : target.pathname.split('/').filter(Boolean)[0] || 'route';
   return { ok: true, normalized: target.normalized, pathname: target.pathname, search: target.search, hash: target.hash, routeId: fallbackId, params: {} };
 }
-const rootElement = document.getElementById('root');
-const stateScript = document.getElementById('__BACI_STOREFRONT_STATE__');
-if (RUNTIME_NAV_READY && rootElement && stateScript?.textContent) {
+const INITIAL_STATE_JSON = readTrustedStateJson();
+if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
   void (async () => {
     try {
-      const initialProps = JSON.parse(stateScript.textContent);
+      const initialProps = JSON.parse(INITIAL_STATE_JSON);
+      const rootElement = await resolveTrustedRootElement();
+      if (!rootElement) { notifyHostRenderFailed(); return; }
       let currentProps = initialProps;
       const runtimeAssets = { ...ASSETS_MAP };
       const enrichedCatalogCache = new Map();

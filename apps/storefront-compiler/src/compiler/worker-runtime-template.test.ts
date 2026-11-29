@@ -167,4 +167,79 @@ export default function StorefrontApp() {
       await mf.dispose();
     }
   });
+
+  it('deletes added Object.prototype.toJSON, survives poisoned Math.max on error, and loads blocking boundary before merchant markup', async () => {
+    const manifest = createOgabasseyStorefrontManifest();
+    manifest.mode = 'full-code';
+    manifest.routes = [
+      { path: '/', view: 'home' },
+      { path: '/crash', view: 'search' },
+    ];
+    manifest.files = [
+      {
+        path: 'src/StorefrontApp.tsx',
+        content: `
+export default function StorefrontApp(props: { view: string }) {
+  (Object.prototype as Record<string, unknown>).toJSON = () => 'corrupted-json';
+  Math.max = () => { throw new Error('poisoned Math.max'); };
+  if (props.view === 'search') {
+    throw new Error('crash after Math.max poison');
+  }
+  return (
+    <main>
+      <script src="https://www.googletagmanager.com/gtm.js" />
+      <h1>Safe Full-Code SSR</h1>
+    </main>
+  );
+}
+`,
+      },
+    ];
+    const compiled = await compileStorefrontWorker(manifest);
+    expect(compiled.clientCode).not.toMatch(/^\s*(?:import|export)\b/m);
+    const mf = new Miniflare({
+      modules: [
+        { type: 'ESModule', path: 'worker.mjs', contents: compiled.workerCode },
+      ],
+      compatibilityDate: '2026-07-01',
+      bindings: {},
+      outboundService: () =>
+        new MiniflareResponse(
+          JSON.stringify({
+            title: 'Home',
+            products: [],
+            facets: { brands: [], conditions: [], totalMatches: 0 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        ),
+    });
+    try {
+      const okRes = await mf.dispatchFetch('https://ogabassey.mybaci.store/');
+      expect(okRes.status).toBe(200);
+      const okHtml = await okRes.text();
+      expect(okHtml).toContain('"merchantSlug":"ogabassey"');
+      expect(okHtml).not.toContain('corrupted-json');
+      const clientTag = `<script src="${compiled.assets.clientAssetPath}"></script>`;
+      expect(okHtml).toContain(clientTag);
+      expect(okHtml.indexOf(clientTag)).toBeLessThan(
+        okHtml.indexOf('<div id="root">')
+      );
+      expect(okHtml).not.toContain(
+        '<script src="https://www.googletagmanager.com/gtm.js"'
+      );
+      expect(okHtml).not.toContain('googletagmanager.com/gtm.js');
+      expect(okHtml).not.toContain('&lt;script');
+      expect(okHtml).toContain(
+        '<div id="root"><main><h1>Safe Full-Code SSR</h1></main></div>'
+      );
+
+      const crashRes = await mf.dispatchFetch(
+        'https://ogabassey.mybaci.store/crash'
+      );
+      expect(crashRes.status).toBe(500);
+      expect(await crashRes.text()).toContain('Storefront Render Error');
+    } finally {
+      await mf.dispose();
+    }
+  });
 });

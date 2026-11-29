@@ -5,6 +5,7 @@ import { buildContentSecurityPolicyHeader } from './csp-header';
 import { buildFrameErrorAsset } from './frame-error-script-snippet';
 import { buildDeclaredRouteMatcherSnippet } from './route-matcher-snippet';
 import { buildWorkerCatalogBridgeSnippet } from './worker-catalog-bridge';
+import { buildWorkerIntrinsicsSnippet } from './worker-intrinsics-snippet';
 
 export { buildClientHydrationEntrySource, buildContentSecurityPolicyHeader };
 
@@ -32,42 +33,7 @@ import { CommerceProvider, createCommerceClient } from '@baci/experience-sdk';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server.browser';
 
-const SAFE_PERF_NOW = performance.now.bind(performance);
-const SAFE_NUM_TO_FIXED = Function.prototype.call.bind(Number.prototype.toFixed);
-const SAFE_STR_REPLACE = Function.prototype.call.bind(String.prototype.replace);
-const SAFE_STR_STARTS_WITH = Function.prototype.call.bind(String.prototype.startsWith);
-const SAFE_JSON_STRINGIFY = JSON.stringify;
-const SAFE_ARRAY_IS_ARRAY = Array.isArray;
-const SAFE_ARRAY_SOME = Function.prototype.call.bind(Array.prototype.some);
-const SAFE_RESPONSE = Response;
-const SAFE_URL = URL;
-const SAFE_DEFINE_PROP = Object.defineProperty;
-const SAFE_GET_OWN_DESCS = Object.getOwnPropertyDescriptors;
-const SAFE_REFLECT_KEYS = Reflect.ownKeys;
-const HTTP_ORIGIN_RE = /^https?:\\/\\//i;
-const CONNECT_SRC_RE = /connect-src ([^;]+)/;
-const SAFE_RE_TEST = Function.prototype.call.bind(RegExp.prototype.test);
-const INTRINSIC_TARGETS = [
-  Array, Array.prototype, Object, Object.prototype, String, String.prototype,
-  Number, Number.prototype, RegExp, RegExp.prototype, JSON, URL, URL.prototype,
-  URLSearchParams, URLSearchParams.prototype, Map, Map.prototype, Set, Set.prototype,
-];
-const INTRINSIC_SNAPSHOTS = INTRINSIC_TARGETS.map((target) => ({
-  target,
-  descs: SAFE_GET_OWN_DESCS(target),
-  keys: SAFE_REFLECT_KEYS(target),
-}));
-function restoreIsolateIntrinsics() {
-  for (let i = 0; i < INTRINSIC_SNAPSHOTS.length; i++) {
-    const { target, descs, keys } = INTRINSIC_SNAPSHOTS[i];
-    for (let k = 0; k < keys.length; k++) {
-      const key = keys[k];
-      const orig = descs[key];
-      if (!orig) continue;
-      try { SAFE_DEFINE_PROP(target, key, orig); } catch {}
-    }
-  }
-}
+${buildWorkerIntrinsicsSnippet()}
 
 let cachedStorefrontApp = null;
 async function loadStorefrontApp() {
@@ -88,7 +54,7 @@ const SSR_COMMERCE = createCommerceClient(async () => ({ status: 'error', code: 
 const EMPTY_FACETS = { brands: [], conditions: [], totalMatches: 0 };
 
 function escapeHtmlAttr(value) {
-  const s = String(value);
+  const s = SAFE_STRING(value);
   return SAFE_STR_REPLACE(SAFE_STR_REPLACE(SAFE_STR_REPLACE(SAFE_STR_REPLACE(s, /&/g, '&amp;'), /</g, '&lt;'), />/g, '&gt;'), /"/g, '&quot;');
 }
 
@@ -141,9 +107,10 @@ function buildHtmlCspHeader(origin) {
 }
 
 function buildSafeErrorResponse(method, origin, pathname, startedAt, renderStart) {
+  restoreIsolateIntrinsics();
   const now = SAFE_PERF_NOW();
-  const rMs = Math.max(0, now - renderStart);
-  const tMs = Math.max(0, now - startedAt);
+  const rMs = SAFE_MATH_MAX(0, now - renderStart);
+  const tMs = SAFE_MATH_MAX(0, now - startedAt);
   const fallbackTitle = 'Storefront Render Error';
   const fallbackLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: fallbackTitle, url: CANONICAL_HOST_ORIGIN + pathname };
   const fallbackHtml = \`<!DOCTYPE html>
@@ -221,10 +188,13 @@ export default {
         try {
           const StorefrontApp = await loadStorefrontApp();
           const ssrAssets = collectCatalogAssetUrls(ASSETS_MAP, products, productDetail);
-          appHtml = renderToString(
-            createElement(CommerceProvider, { commerce: SSR_COMMERCE, assets: ssrAssets }, createElement(StorefrontApp, renderProps))
+          appHtml = neutralizeExecutableSsrMarkup(
+            renderToString(
+              createElement(CommerceProvider, { commerce: SSR_COMMERCE, assets: ssrAssets }, createElement(StorefrontApp, renderProps))
+            )
           );
         } catch {
+          restoreIsolateIntrinsics();
           return buildSafeErrorResponse(reqMethod, reqOrigin, reqPathname, startedAt, renderStart);
         } finally {
           restoreIsolateIntrinsics();
@@ -242,7 +212,8 @@ export default {
         ? { '@context': 'https://schema.org', '@type': 'Product', name: productDetail.name, brand: { '@type': 'Brand', name: productDetail.brand }, offers: { '@type': 'Offer', priceCurrency: productDetail.currency || 'NGN', price: productDetail.priceNgn ?? productDetail.price, availability: pdInStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' } }
         : { '@context': 'https://schema.org', '@type': view === 'collection' ? 'CollectionPage' : 'WebSite', name: title, url: CANONICAL_HOST_ORIGIN + url.pathname };
       const robotsMeta = status !== 200 ? '<meta name="robots" content="noindex, nofollow" />' : '<meta name="robots" content="index, follow" />';
-      const hydrationBootstrap = status >= 500 ? '<script type="module" src="${frameErrorAsset.path}"></script>' : \`<script id="__BACI_STOREFRONT_STATE__" type="application/json">\${escapeJsonForScript(renderProps)}</script>\\n  <script type="module" src="${clientAssetPath}"></script>\`;
+      const headBootstrap = status >= 500 ? '' : \`\\n  <script id="__BACI_STOREFRONT_STATE__" type="application/json">\${escapeJsonForScript(renderProps)}</script>\\n  <script src="${clientAssetPath}"></script>\`;
+      const bodyBootstrap = status >= 500 ? \`\\n  <script type="module" src="${frameErrorAsset.path}"></script>\` : '';
 
       const html = \`<!DOCTYPE html>
 <html lang="en">
@@ -253,11 +224,10 @@ export default {
   \${robotsMeta}
   <link rel="stylesheet" href="${cssAssetPath}" />
   <style>:root{--store-primary:\${escapeHtmlAttr(THEME_TOKENS.primary)};--store-secondary:\${escapeHtmlAttr(THEME_TOKENS.secondary)};--store-accent:\${escapeHtmlAttr(THEME_TOKENS.accent)};--theme-primary:\${escapeHtmlAttr(THEME_TOKENS.primary)};--theme-secondary:\${escapeHtmlAttr(THEME_TOKENS.secondary)};--theme-accent:\${escapeHtmlAttr(THEME_TOKENS.accent)};}</style>
-  <script type="application/ld+json">\${escapeJsonForScript(jsonLd)}</script>
+  <script type="application/ld+json">\${escapeJsonForScript(jsonLd)}</script>\${headBootstrap}
 </head>
 <body>
-  <div id="root">\${appHtml}</div>
-  \${hydrationBootstrap}
+  <div id="root">\${appHtml}</div>\${bodyBootstrap}
 </body>
 </html>\`;
 

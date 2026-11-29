@@ -131,7 +131,7 @@ export async function compileStorefrontWorker(
       absWorkingDir: COMPILER_ROOT,
       bundle: true,
       platform: 'browser',
-      format: 'esm',
+      format: 'iife',
       jsx: 'automatic',
       write: false,
       minify: true,

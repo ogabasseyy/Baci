@@ -141,7 +141,38 @@ const CALL_ELEM_SET_ATTR = bindNativeMethod(ELEM_PROTO, 'setAttribute');
 const CALL_ELEM_ATTACH_SHADOW = bindNativeMethod(ELEM_PROTO, 'attachShadow');
 const CALL_HTMLELEM_CLICK = bindNativeMethod(HTMLELEM_PROTO, 'click');
 const CALL_DOC_CREATE_ELEM = bindNativeMethod(DOC_PROTO, 'createElement');
+const CALL_DOC_GET_ELEM_BY_ID = bindNativeMethod(DOC_PROTO, 'getElementById');
+const GET_DOC_READY_STATE = bindNativeGetter(DOC_PROTO, 'readyState');
+const GET_NODE_TEXT_CONTENT = bindNativeGetter(NODE_PROTO, 'textContent');
 const GET_SIGNAL_ABORTED = bindNativeGetter(ABORT_SIG_PROTO, 'aborted');
+
+function readTrustedElementById(id) {
+  if (typeof document === 'undefined' || !document) return null;
+  if (CALL_DOC_GET_ELEM_BY_ID) {
+    try { return CALL_DOC_GET_ELEM_BY_ID(document, id); } catch { if (DOC_PROTO) return null; }
+  }
+  return !DOC_PROTO && typeof document.getElementById === 'function' ? document.getElementById(id) : null;
+}
+
+function readTrustedStateJson() {
+  const el = readTrustedElementById('__BACI_STOREFRONT_STATE__');
+  if (!el) return '';
+  const txt = readTrustedProp(GET_NODE_TEXT_CONTENT, NODE_PROTO, el, 'textContent');
+  return typeof txt === 'string' ? txt : '';
+}
+
+async function resolveTrustedRootElement() {
+  let root = readTrustedElementById('root');
+  if (!root && typeof document !== 'undefined' && readTrustedProp(GET_DOC_READY_STATE, DOC_PROTO, document, 'readyState') === 'loading') {
+    await new Promise((resolve) => {
+      if (CALL_ET_ADD) { try { CALL_ET_ADD(document, 'DOMContentLoaded', resolve, { once: true }); return; } catch {} }
+      if (!EVENT_TARGET_PROTO && typeof document.addEventListener === 'function') { document.addEventListener('DOMContentLoaded', resolve, { once: true }); return; }
+      resolve(undefined);
+    });
+    root = readTrustedElementById('root');
+  }
+  return root;
+}
 
 function lockOpenShadowIntrinsic() {
   if (!ELEM_PROTO || !CALL_ELEM_ATTACH_SHADOW) return;

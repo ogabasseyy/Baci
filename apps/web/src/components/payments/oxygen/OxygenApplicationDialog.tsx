@@ -1,7 +1,7 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import {
   type OxygenJourneyStage,
   trackOxygenJourney,
@@ -53,6 +53,8 @@ export function OxygenApplicationDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<OxygenJourneyStage>('loading');
+  const inheritedOnCompleted = useContext(OxygenOrderConfirmationContext);
+  const resolvedOnCompleted = onCompleted ?? inheritedOnCompleted;
   const [open, setOpen] = useState(true);
   const [chatStage, setChatStage] = useState<OxygenJourneyStage>('loading');
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
@@ -227,7 +229,7 @@ export function OxygenApplicationDialog({
                             }
                           >
                             <OxygenOrderConfirmationContext.Provider
-                              value={onCompleted}
+                              value={resolvedOnCompleted}
                             >
                               <OxygenProviderFlow
                                 active={open && !selfieUrl}

@@ -43,6 +43,9 @@ export function ChatwootInlineCartBridge({
   const [remoteOxygenMerchantId, setRemoteOxygenMerchantId] = useState<
     string | null
   >(null);
+  const [handoffOxygenMerchantId, setHandoffOxygenMerchantId] = useState<
+    string | null
+  >(null);
   const inlineEnabled = checkoutEnabled;
   const basePath = merchant?.basePath;
   const activeSlug = merchant?.merchant?.slug;
@@ -78,14 +81,15 @@ export function ChatwootInlineCartBridge({
   const oxygenEnabled =
     canOpenOxygen &&
     (isOxygenStorefrontStagingEnabled() ||
-      remoteOxygenMerchantId === merchantId);
+      remoteOxygenMerchantId === merchantId ||
+      handoffOxygenMerchantId === merchantId);
   useChatwootInlineCartBridge(
     storeSlug,
     widgetOrigin,
     checkoutEnabled,
     canOpenOxygen
       ? (path) => {
-          if (merchantId) setRemoteOxygenMerchantId(merchantId);
+          if (merchantId) setHandoffOxygenMerchantId(merchantId);
           setApplicationPath(path);
         }
       : undefined,

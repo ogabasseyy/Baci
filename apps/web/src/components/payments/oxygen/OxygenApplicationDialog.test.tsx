@@ -303,3 +303,15 @@ it('keeps payment/selfie inline and invokes onCompleted in embedded mode when or
   fireEvent.click(screen.getByRole('button', { name: 'Confirm Oxygen order' }));
   expect(onCompleted).toHaveBeenCalledTimes(1);
 });
+
+it('preserves an inherited OxygenOrderConfirmationContext handler when onCompleted is omitted', () => {
+  const inheritedConfirm = vi.fn();
+  render(
+    <OxygenOrderConfirmationContext.Provider value={inheritedConfirm}>
+      <OxygenApplicationDialog orderId="order-1" />
+    </OxygenOrderConfirmationContext.Provider>
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Oxygen order' }));
+  expect(inheritedConfirm).toHaveBeenCalledTimes(1);
+});

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-11-29T13:29:28+00:00",
-  "source_revision": "02ba9716550e6585a0e45ed4c59be7206f8b5efd",
-  "evidence_digest": "dd91b6a53872341b4dcf7a2bcd2587607e44b18e3b7e873323553c9a01e2f32f",
-  "claims_digest": "fa22d70d10f6e42a8c84763a7cc4297acb95aa3ab9ce1ea789968dd370fd41f6",
+  "reviewed_at": "2026-11-29T13:40:33+00:00",
+  "source_revision": "e35250a6b66ee7f8a1979422e3dfa842de398545",
+  "evidence_digest": "5534f2d1c2ee96c220d550f8e63009e854dc6254473715c384ff7f3223f72da1",
+  "claims_digest": "8f683c2715f8693af0254f906a94da8195ccacef9c59f2920567771a8bf2efee",
   "review_scope": "Source evidence only. Re-reviewed the web order detail page after adding the Ogabassey-only staff card that requests a one-time bank account number for an unpaid order (no agent-facing capability, claim or access change). Re-reviewed web checkout payment-step-availability.ts (vouchers/store credit allow Oxygen, Credit Direct, Klump when net payable > 0) alongside payment configuration, Oxygen admin enablement toggle, storefront availability, and workflow-start gates. Re-reviewed staff mobile manual-order address preservation, rapid street edits, duplicate-customer drafts, pending Places details, and GIG quote/save concurrency; current-main checkout quote rejection, destination/state matching, stale-quote recovery, paid partner pickup, parcel-binding, and prior expense evidence; and web order details, ordinary cancellation, invoice paths, and disabled paid-order item replacement. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {

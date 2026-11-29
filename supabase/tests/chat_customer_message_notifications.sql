@@ -58,7 +58,7 @@ BEGIN
   v := pg_temp.send('evt-0000001', 7);
   IF v <> '{"outcome":"notified"}'::jsonb THEN RAISE EXCEPTION 'first message: %', v; END IF;
   SELECT n.* INTO v_notification FROM public.notifications n JOIN public.chat_message_events e ON e.notification_id = n.id WHERE e.event_key = 'evt-0000001';
-  IF v_notification.title <> 'New message from Ada' OR v_notification.message <> 'Is it in stock?'
+  IF v_notification.title <> 'Ada' OR v_notification.message <> 'Is it in stock?'
     OR v_notification.notification_type <> 'info' OR v_notification.target_type <> 'specific'
     OR v_notification.target_merchant_ids <> ARRAY['c4a70000-0000-4000-8000-0000000000b1'::uuid]
     OR v_notification.created_by <> 'c4a70000-0000-4000-8000-0000000000a1' OR v_notification.is_system IS NOT TRUE
@@ -82,7 +82,7 @@ BEGIN
   v := pg_temp.send('evt-0000003', 8, p_name => '', p_preview => '');
   IF v <> '{"outcome":"notified"}'::jsonb THEN RAISE EXCEPTION 'other chat: %', v; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.notifications n JOIN public.chat_message_events e ON e.notification_id = n.id
-    WHERE e.event_key = 'evt-0000003' AND n.title = 'New customer message' AND n.message = 'A customer sent a message to your store.') THEN
+    WHERE e.event_key = 'evt-0000003' AND n.title = 'New message' AND n.message = 'A customer sent you a message.') THEN
     RAISE EXCEPTION 'fallback wording missing';
   END IF;
   -- ...and once the merchant has read it, the next message notifies again.
@@ -128,7 +128,7 @@ DO $$ DECLARE v jsonb; BEGIN
   v := pg_temp.send('evt-null-0001', 14, p_name => NULL, p_preview => NULL);
   IF v <> '{"outcome":"notified"}'::jsonb OR NOT EXISTS (
     SELECT 1 FROM public.notifications n JOIN public.chat_message_events e ON e.notification_id = n.id
-    WHERE e.event_key = 'evt-null-0001' AND n.title = 'New customer message') THEN
+    WHERE e.event_key = 'evt-null-0001' AND n.title = 'New message') THEN
     RAISE EXCEPTION 'null name/preview: %', v;
   END IF;
 END $$;

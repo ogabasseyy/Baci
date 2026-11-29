@@ -35,9 +35,12 @@ DECLARE
   v_merchant uuid := gen_random_uuid();
   v_actor uuid := gen_random_uuid();
   v_order uuid := gen_random_uuid();
+  v_legacy_order uuid := gen_random_uuid();
   v_line uuid := gen_random_uuid();
+  v_legacy_line uuid := gen_random_uuid();
   v_original uuid := gen_random_uuid();
   v_replacement uuid := gen_random_uuid();
+  v_legacy_offer uuid := gen_random_uuid();
   v_old_variant uuid := gen_random_uuid();
   v_new_variant uuid := gen_random_uuid();
   v_old_unit uuid := gen_random_uuid();
@@ -65,6 +68,9 @@ BEGIN
     payment_status,shipping_status,total,subtotal,amount_paid)
   VALUES (v_order,v_merchant,'FIXTURE-AMENDMENT','online_store','NGN','card','paid','pending',
     (v_case#>>'{order,totalMinor}')::numeric / 100,(v_case#>>'{order,totalMinor}')::numeric / 100,
+    (v_case#>>'{order,totalMinor}')::numeric / 100),
+    (v_legacy_order,v_merchant,'FIXTURE-AMENDMENT-LEGACY','online_store','NGN','card','paid','pending',
+    (v_case#>>'{order,totalMinor}')::numeric / 100,(v_case#>>'{order,totalMinor}')::numeric / 100,
     (v_case#>>'{order,totalMinor}')::numeric / 100);
   INSERT INTO public.products(id,merchant_id,name,price,status,taxable,vat_rate,has_variants,inventory_tracking_policy)
   VALUES (v_original,v_merchant,'Fixture original',300000,'active',false,0,true,'serialized_strict'),
@@ -72,8 +78,11 @@ BEGIN
   INSERT INTO public.product_variants(id,product_id,merchant_id,inventory_tracking_policy,attributes)
   VALUES (v_old_variant,v_original,v_merchant,'serialized_strict','{"color":"Black","storage":"128 GB"}'),
     (v_new_variant,v_replacement,v_merchant,'serialized_strict','{"color":"Black","storage":"256 GB"}');
-  INSERT INTO public.order_items(id,order_id,product_id,variant_id,name,price,quantity,vat_rate,vat_amount)
-  VALUES (v_line,v_order,v_original,v_old_variant,'Fixture original',300000,1,0,0);
+  INSERT INTO public.product_offers(id,product_id,merchant_id,condition,price,stock_quantity,status)
+  VALUES (v_legacy_offer,v_original,v_merchant,'used',300000,1,'active');
+  INSERT INTO public.order_items(id,order_id,product_id,variant_id,name,price,quantity,vat_rate,vat_amount,offer_id)
+  VALUES (v_line,v_order,v_original,v_old_variant,'Fixture original',300000,1,0,0,NULL),
+    (v_legacy_line,v_legacy_order,v_original,NULL,'Fixture legacy offer',300000,1,0,0,v_legacy_offer);
   INSERT INTO public.variant_inventory(
     id,variant_id,merchant_id,identifier_type,identifier_value,status,order_id,order_item_id
   ) VALUES (v_old_unit,v_old_variant,v_merchant,'serial','FIXTURE-ORIGINAL','reserved',v_order,v_line),
@@ -83,7 +92,11 @@ BEGIN
   INSERT INTO public.merchant_settlements(merchant_id,source_type,source_id,gateway,
     gateway_reference,gross_amount,net_amount,expected_settlement_date,metadata)
   VALUES (v_merchant,'order',v_order,'paystack','fixture-amendment-capture',300000,299000,current_date,
+    '{"paystack_collection":"integration"}'),
+    (v_merchant,'order',v_legacy_order,'paystack','fixture-amendment-legacy-capture',300000,299000,current_date,
     '{"paystack_collection":"integration"}');
+  INSERT INTO public.transactions(merchant_id,order_id,transaction_type,amount,currency,status,gateway,gateway_reference,gateway_response)
+  VALUES (v_merchant,v_legacy_order,'payment',300000,'NGN','completed','paystack','fixture-amendment-legacy-capture','{"channel":"card"}');
 
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   PERFORM set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
@@ -134,22 +147,16 @@ BEGIN
       price = v_order_item.price
     WHERE id = v_line;
   END LOOP;
-  UPDATE public.order_items SET variant_id = NULL, offer_line = true,
-    offer_id = gen_random_uuid() WHERE id = v_line;
-  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+  IF public.read_paid_order_amendment_workspace(v_legacy_order)->>'canStart' IS DISTINCT FROM 'false' THEN
     RAISE EXCEPTION 'Unsupported legacy offer line still advertises paid-order changes';
   END IF;
   BEGIN
-    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
-      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    PERFORM public.preview_paid_order_amendment(v_legacy_order,jsonb_build_object(
+      'lineId',v_legacy_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
     RAISE EXCEPTION 'Legacy offer line preview was admitted';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
   END;
-  UPDATE public.order_items SET variant_id = v_order_item.variant_id,
-    offer_line = v_order_item.offer_line,
-    offer_id = v_order_item.offer_id, offer_id_snapshot = v_order_item.offer_id_snapshot
-  WHERE id = v_line;
   DELETE FROM public.merchant_settlements
   WHERE source_type = 'order' AND source_id = v_order;
   IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN

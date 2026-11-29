@@ -1,3 +1,5 @@
+import { buildStoreUrl } from '@/lib/store-url';
+
 export interface StoreShareLinks {
   storeUrl: string;
   launchMessage: string;
@@ -7,16 +9,17 @@ export interface StoreShareLinks {
 
 export function buildStoreShareLinks(
   slug: string | null | undefined,
-  businessName: string | null | undefined
+  businessName: string | null | undefined,
+  customDomain?: string | null
 ): StoreShareLinks | null {
   const cleanSlug = slug?.trim();
   if (!cleanSlug) return null;
 
-  const rootDomain = (
-    process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'usebaci.com'
-  ).trim();
   const displayName = businessName?.trim() || cleanSlug;
-  const storeUrl = `https://${cleanSlug}.${rootDomain}`;
+  const storeUrl = buildStoreUrl({
+    slug: cleanSlug,
+    custom_domain: customDomain ?? undefined,
+  });
   const launchMessage = `We're live! Shop ${displayName} online and order directly here: ${storeUrl}`;
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(launchMessage)}`;
   const instagramBioText = `Shop ${displayName} online: ${storeUrl}`;

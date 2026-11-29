@@ -76,4 +76,26 @@ describe('StoreLaunchSheet', () => {
       );
     });
   });
+
+  it('uses the merchant custom domain when configured', async () => {
+    render(
+      <StoreLaunchSheet
+        businessName="Kemi Style"
+        customDomain="kemistyle.com"
+        onOpenChange={vi.fn()}
+        open={true}
+        slug="kemi-style"
+      />
+    );
+
+    expect(screen.getByText('https://kemistyle.com')).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: /Visit live storefront/i })
+    ).toHaveAttribute('href', 'https://kemistyle.com');
+
+    fireEvent.click(screen.getByRole('button', { name: /Copy link/i }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('https://kemistyle.com');
+    });
+  });
 });

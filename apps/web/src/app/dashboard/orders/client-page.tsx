@@ -480,8 +480,10 @@ export default function OrdersClientPage({
 
       <OrdersListCard
         businessName={merchant?.business_name}
+        customDomain={merchant?.custom_domain}
         filteredOrders={filteredOrders}
-        hasAnyOrders={orders.length > 0}
+        hasAnyOrders={initialStats.totalOrders > 0 || orders.length > 0}
+        isPublished={merchant?.is_published}
         selectedOrders={selectedOrders}
         slug={merchant?.slug}
         ordersLoading={ordersLoading}

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardMetrics, MonthlyChartData } from './actions';
 import DashboardClientPage from './client-page';
@@ -162,5 +162,51 @@ describe('DashboardClientPage', () => {
     expect(screen.queryByText('Total Revenue')).not.toBeInTheDocument();
     expect(screen.queryByText('Active Orders')).not.toBeInTheDocument();
     expect(screen.queryByText('New')).not.toBeInTheDocument();
+  });
+
+  it('closes the launch sheet when the active merchant changes', async () => {
+    const { rerender } = render(
+      <DashboardClientPage
+        initialChartData={chartData}
+        initialMetrics={metrics}
+        initialRecentSales={[]}
+      />
+    );
+
+    await screen.findByTestId('setup-checklist');
+    const onPublish = mockSetupChecklist.mock.calls.at(-1)?.[0]?.onPublish as
+      | (() => void)
+      | undefined;
+
+    act(() => {
+      onPublish?.();
+    });
+
+    expect(
+      screen.getByText('Share your store to get your first order')
+    ).toBeVisible();
+
+    mockUseMerchant.mockReturnValue({
+      merchant: {
+        business_name: 'Unpublished Store',
+        country: 'NG',
+        id: 'merchant-2',
+        is_published: false,
+        slug: 'unpublished-store',
+      },
+      reloadMerchant: vi.fn(),
+    });
+
+    rerender(
+      <DashboardClientPage
+        initialChartData={chartData}
+        initialMetrics={metrics}
+        initialRecentSales={[]}
+      />
+    );
+
+    expect(
+      screen.queryByText('Share your store to get your first order')
+    ).not.toBeInTheDocument();
   });
 });

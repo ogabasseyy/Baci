@@ -30,19 +30,28 @@ const RevenueBarChart = dynamic(
 interface DashboardPagePerformanceProps {
   businessName?: string | null;
   country: string | null;
+  customDomain?: string | null;
+  isPublished?: boolean | null;
   monthlyChartData: MonthlyChartData[];
   recentSales: RecentSale[];
   slug?: string | null;
+  totalOrders?: number;
 }
 
 export function DashboardPagePerformance({
   businessName,
   country,
+  customDomain,
+  isPublished,
   monthlyChartData,
   recentSales,
   slug,
+  totalOrders = 0,
 }: DashboardPagePerformanceProps) {
-  const shareLinks = buildStoreShareLinks(slug, businessName);
+  const shareLinks = isPublished
+    ? buildStoreShareLinks(slug, businessName, customDomain)
+    : null;
+  const hasUnpaidOrders = totalOrders > 0;
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       <div
@@ -76,31 +85,51 @@ export function DashboardPagePerformance({
           <div className="space-y-3 mt-2">
             {recentSales.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-5 text-center">
-                <p className="font-medium text-sm">No orders yet</p>
-                <p className="text-muted-foreground text-xs">
-                  Share your store link on WhatsApp or add products to get your
-                  first sale.
-                </p>
-                <div className="flex w-full flex-col gap-2">
-                  {shareLinks && (
-                    <Button asChild size="sm" variant="default">
-                      <a
-                        href={shareLinks.whatsappShareUrl}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        <MessageCircle className="mr-1.5 size-3.5" />
-                        Share on WhatsApp
-                      </a>
-                    </Button>
-                  )}
-                  <Button asChild size="sm" variant="outline">
-                    <Link href="/dashboard/products/add">
-                      <PackagePlus className="mr-1.5 size-3.5" />
-                      Add product
-                    </Link>
-                  </Button>
-                </div>
+                <p className="font-medium text-sm">No paid sales yet</p>
+                {hasUnpaidOrders ? (
+                  <>
+                    <p className="text-muted-foreground text-xs">
+                      You have orders awaiting payment or confirmation. Review
+                      them in Orders.
+                    </p>
+                    <div className="flex w-full flex-col gap-2">
+                      <Button asChild size="sm" variant="default">
+                        <Link href="/dashboard/orders">
+                          View orders
+                          <ArrowRight className="ml-1.5 size-3.5" />
+                        </Link>
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-muted-foreground text-xs">
+                      {shareLinks
+                        ? 'Share your store link on WhatsApp or add products to get your first paid sale.'
+                        : 'Publish your store and add products to start taking orders.'}
+                    </p>
+                    <div className="flex w-full flex-col gap-2">
+                      {shareLinks && (
+                        <Button asChild size="sm" variant="default">
+                          <a
+                            href={shareLinks.whatsappShareUrl}
+                            rel="noopener noreferrer"
+                            target="_blank"
+                          >
+                            <MessageCircle className="mr-1.5 size-3.5" />
+                            Share on WhatsApp
+                          </a>
+                        </Button>
+                      )}
+                      <Button asChild size="sm" variant="outline">
+                        <Link href="/dashboard/products/add">
+                          <PackagePlus className="mr-1.5 size-3.5" />
+                          Add product
+                        </Link>
+                      </Button>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <>

@@ -19,8 +19,10 @@ import { OrderCard } from './order-card';
 
 export function OrdersListCard({
   businessName,
+  customDomain,
   filteredOrders,
   hasAnyOrders = true,
+  isPublished,
   selectedOrders,
   slug,
   ordersLoading,
@@ -37,8 +39,10 @@ export function OrdersListCard({
   formatCurrency,
 }: {
   businessName?: string | null;
+  customDomain?: string | null;
   filteredOrders: Order[];
   hasAnyOrders?: boolean;
+  isPublished?: boolean | null;
   selectedOrders: Set<string>;
   slug?: string | null;
   ordersLoading: boolean;
@@ -54,7 +58,9 @@ export function OrdersListCard({
   onDeleteSelected: () => void;
   formatCurrency: (amount: number, currency?: string | null) => string;
 }) {
-  const shareLinks = buildStoreShareLinks(slug, businessName);
+  const shareLinks = isPublished
+    ? buildStoreShareLinks(slug, businessName, customDomain)
+    : null;
   const allSelected =
     filteredOrders.length > 0 && selectedOrders.size === filteredOrders.length;
   const partiallySelected =
@@ -181,6 +187,13 @@ export function OrdersListCard({
                     </a>
                   </Button>
                 </div>
+              ) : !hasAnyOrders ? (
+                <Alert className="m-4">
+                  <AlertTitle>No orders yet</AlertTitle>
+                  <AlertDescription>
+                    Publish your store to start taking orders from customers.
+                  </AlertDescription>
+                </Alert>
               ) : (
                 <Alert className="m-4">
                   <AlertTitle>No orders found</AlertTitle>

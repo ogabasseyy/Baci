@@ -24,6 +24,7 @@ interface StoreLaunchSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   businessName?: string | null;
+  customDomain?: string | null;
   slug?: string | null;
 }
 
@@ -31,12 +32,13 @@ export function StoreLaunchSheet({
   open,
   onOpenChange,
   businessName,
+  customDomain,
   slug,
 }: StoreLaunchSheetProps) {
   const [copiedField, setCopiedField] = useState<'url' | 'instagram' | null>(
     null
   );
-  const links = buildStoreShareLinks(slug, businessName);
+  const links = buildStoreShareLinks(slug, businessName, customDomain);
 
   if (!links) return null;
 

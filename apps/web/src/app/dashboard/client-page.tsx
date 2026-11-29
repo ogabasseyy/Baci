@@ -58,7 +58,19 @@ export default function DashboardClientPage({
   const router = useRouter();
   const { toast } = useToast();
   const mounted = useIsMounted();
+  const merchantId = merchant?.id ?? null;
+  const [prevMerchantId, setPrevMerchantId] = useState<string | null>(
+    merchantId
+  );
   const [isLaunchSheetOpen, setIsLaunchSheetOpen] = useState(false);
+
+  if (prevMerchantId !== merchantId) {
+    setPrevMerchantId(merchantId);
+    if (isLaunchSheetOpen) {
+      setIsLaunchSheetOpen(false);
+    }
+  }
+
   const { isPublishing, togglePublish } = useDashboardPublishToggle({
     isPublished: merchant?.is_published,
     merchantId: merchant?.id,
@@ -113,6 +125,7 @@ export default function DashboardClientPage({
       />
       <StoreLaunchSheet
         businessName={merchant?.business_name}
+        customDomain={merchant?.custom_domain}
         onOpenChange={setIsLaunchSheetOpen}
         open={isLaunchSheetOpen}
         slug={merchant?.slug}
@@ -135,9 +148,12 @@ export default function DashboardClientPage({
       <DashboardPagePerformance
         businessName={merchant?.business_name}
         country={merchant?.country ?? null}
+        customDomain={merchant?.custom_domain}
+        isPublished={merchant?.is_published}
         monthlyChartData={monthlyChartData}
         recentSales={recentSales}
         slug={merchant?.slug}
+        totalOrders={dashboardData.orders.value}
       />
     </div>
   );

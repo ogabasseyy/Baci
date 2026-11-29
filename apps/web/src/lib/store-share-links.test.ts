@@ -28,4 +28,20 @@ describe('buildStoreShareLinks', () => {
       'Shop kemi-style online: https://kemi-style.usebaci.com'
     );
   });
+
+  it('prefers the merchant custom domain when configured', () => {
+    const links = buildStoreShareLinks(
+      'kemi-style',
+      'Kemi Style',
+      'https://kemistyle.com/'
+    );
+
+    expect(links?.storeUrl).toBe('https://kemistyle.com');
+    expect(decodeURIComponent(links?.whatsappShareUrl ?? '')).toContain(
+      'https://kemistyle.com'
+    );
+    expect(links?.instagramBioText).toBe(
+      'Shop Kemi Style online: https://kemistyle.com'
+    );
+  });
 });

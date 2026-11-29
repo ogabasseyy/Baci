@@ -6,6 +6,10 @@
 BEGIN;
 
 SELECT pg_catalog.set_config('app.audit_actor_user_id', 'aa7a0000-0000-4000-8000-000000000001', true);
+-- Fixture rows are seeded as the service role (order guards refuse other
+-- callers); behaviour below switches to an authenticated staff session.
+SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
+SELECT pg_catalog.set_config('request.jwt.claims', '{"role":"service_role"}', true);
 
 INSERT INTO auth.users(id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
 VALUES ('aa7a0000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000000', 'authenticated', 'authenticated', 'pv-gigl-guard@example.test', 'test', now(), now(), now(), '{}', '{}');

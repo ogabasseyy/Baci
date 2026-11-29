@@ -1,7 +1,7 @@
 import 'server-only';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { createImeiAccessClient } from '@/lib/imei-access';
-import { beginPiggyvestPetrockSubmission } from '@/lib/imei-providers/petrock/petrock-lookup-state';
+import { beginPiggyvestPetrockSubmissionWithReplay } from '@/lib/imei-providers/petrock/replay-petrock-wallet-begin';
 import { resolvePrimaryWalletIdentity } from '@/lib/piggyvest/primary-wallet-identity';
 import {
   readWalletPayRecoveryRuntime,
@@ -98,8 +98,10 @@ export function createPayImeiWalletPaymentDeps(auth: {
             return await submitPetrockLookup({
               amount: Number(row.amount_ngn),
               // No store-credit debit: the PiggyVest payment is confirmed
-              // and this delivery holds its claim.
-              begin: (start) => beginPiggyvestPetrockSubmission(start),
+              // and this delivery holds its claim. A lost answer is replayed
+              // (same reference) so a committed begin still places the order.
+              begin: (start) =>
+                beginPiggyvestPetrockSubmissionWithReplay(start),
               binding: ready.binding,
               checksIncluded: ready.serviceTier.checksIncluded,
               customerId: row.customer_id,

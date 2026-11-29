@@ -84,4 +84,26 @@ describe('model family page runtime', () => {
     expect(mockNotFound).toHaveBeenCalledOnce();
     expect(mockGetPathPrefix).not.toHaveBeenCalled();
   });
+
+  it('short-circuits unpublished stores before rendering family content', async () => {
+    mockLoad.mockResolvedValueOnce({
+      merchant: { is_published: false, slug: 'store' },
+      heading: 'Galaxy S',
+    });
+    const { modelFamilyPageRuntime } = await import(
+      './model-family-page-runtime'
+    );
+
+    const result = await modelFamilyPageRuntime.render({
+      params: Promise.resolve({
+        slug: 'store',
+        category: 'smartphones',
+        brandSlug: 'samsung',
+        familySlug: 'galaxy-s',
+      }),
+    });
+
+    expect(result).toBeNull();
+    expect(mockGetPathPrefix).not.toHaveBeenCalled();
+  });
 });

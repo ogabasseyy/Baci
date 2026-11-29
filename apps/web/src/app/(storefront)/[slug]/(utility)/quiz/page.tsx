@@ -8,6 +8,7 @@ import {
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -68,6 +69,10 @@ export default async function QuizPage({
   const merchant = isDomainIdentifier(slug)
     ? await getCachedMerchantByDomain(lookupKey)
     : await getCachedMerchant(lookupKey);
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
 
   if (merchant?.template_id !== OGABASSEY_TEMPLATE_ID) {
     notFound();

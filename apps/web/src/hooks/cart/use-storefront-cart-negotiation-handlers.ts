@@ -10,6 +10,7 @@ type DelegatedActions = ReturnType<
 
 /** Smart-cart negotiation and assurance handlers for the provider. */
 export function useStorefrontCartNegotiationHandlers({
+  awaitingTenantBindingRef,
   cart,
   cartWideNegotiationActiveRef,
   delegated,
@@ -19,6 +20,7 @@ export function useStorefrontCartNegotiationHandlers({
   setCartWideNegotiationActive,
   setShowUpsell,
 }: {
+  awaitingTenantBindingRef?: RefObject<boolean>;
   cart: CartItem[];
   cartWideNegotiationActiveRef: RefObject<boolean>;
   delegated: boolean;
@@ -29,7 +31,7 @@ export function useStorefrontCartNegotiationHandlers({
   setShowUpsell: Dispatch<SetStateAction<boolean>>;
 }) {
   const applyNegotiatedPrice = (cartItemId: string, newPrice: number) => {
-    if (!enableSmartCartPro) return;
+    if (!enableSmartCartPro || awaitingTenantBindingRef?.current) return;
     if (delegated) {
       delegatedActions.applyNegotiatedPrice(cartItemId, newPrice);
       return;
@@ -65,7 +67,7 @@ export function useStorefrontCartNegotiationHandlers({
   };
 
   const clearNegotiatedPrice = (cartItemId: string) => {
-    if (!enableSmartCartPro) return;
+    if (!enableSmartCartPro || awaitingTenantBindingRef?.current) return;
     if (delegated) {
       delegatedActions.clearNegotiatedPrice(cartItemId);
       return;
@@ -85,7 +87,7 @@ export function useStorefrontCartNegotiationHandlers({
   };
 
   const applyCartWideNegotiation = (newTotal: number) => {
-    if (!enableSmartCartPro) return;
+    if (!enableSmartCartPro || awaitingTenantBindingRef?.current) return;
 
     if (delegated) {
       delegatedActions.applyCartWideNegotiation(newTotal);
@@ -110,7 +112,7 @@ export function useStorefrontCartNegotiationHandlers({
   };
 
   const toggleAssurance = (cartItemId: string) => {
-    if (!enableSmartCartPro) return;
+    if (!enableSmartCartPro || awaitingTenantBindingRef?.current) return;
     if (delegated) {
       delegatedActions.toggleAssurance(cartItemId);
       return;

@@ -21,6 +21,7 @@ export function useCartLinkPolling(
     Pick<ReturnType<typeof createCartSnapshotActions>, 'hydrateMissing'>
 ) {
   const {
+    bindingPending,
     enabled,
     realtimeConnected,
     sessionGeneration,
@@ -35,7 +36,8 @@ export function useCartLinkPolling(
   } = context;
   // biome-ignore lint/correctness/useExhaustiveDependencies: hydrateMissing/ensureCart close over refs and stable dispatch only; listing them would restart polling every render.
   useEffect(() => {
-    if (!enabled || !state.cartId || surfaceActive === false) return;
+    if (!enabled || bindingPending || !state.cartId || surfaceActive === false)
+      return;
     const generation = sessionGeneration;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -118,6 +120,7 @@ export function useCartLinkPolling(
       if (timer) clearTimeout(timer);
     };
   }, [
+    bindingPending,
     enabled,
     realtimeConnected,
     sessionGeneration,

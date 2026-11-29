@@ -7,6 +7,7 @@ import {
   getMerchantByIdentifier,
 } from '@/lib/cached-data';
 import { getProductUrl } from '@/lib/seo-utils';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import {
   isDomainIdentifier,
@@ -93,6 +94,11 @@ export default async function LegacyProductPage({ params }: PageProps) {
   const { slug, productSlug } = await params;
   if (!isValidMerchantIdentifier(slug)) {
     notFound();
+  }
+
+  const merchant = await getMerchantByIdentifier(slug);
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
 
   const redirectPath = await resolveLegacyProductPath(slug, productSlug);

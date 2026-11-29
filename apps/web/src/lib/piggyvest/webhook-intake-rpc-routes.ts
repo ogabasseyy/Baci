@@ -70,6 +70,28 @@ export const rpcRoutes: Record<string, RpcRoute> = {
         p_restriction_status: 'status',
       }),
   },
+  attach_piggyvest_order_account: {
+    fn: 'order_account_attach',
+    payload: (args) =>
+      pick(args, {
+        p_reference: 'reference',
+        p_wallet_identifier: 'wallet_identifier',
+        p_account_number: 'account_number',
+        p_account_name: 'account_name',
+        p_bank_name: 'bank_name',
+        p_provider_reference: 'provider_reference',
+      }),
+  },
+  claim_piggyvest_order_account_inflow: {
+    fn: 'order_account_claim_inflow',
+    payload: (args) =>
+      pick(args, {
+        p_account_number: 'account_number',
+        p_amount_kobo: 'amount_kobo',
+        p_reference: 'reference',
+        p_merchant_id: 'merchant_id',
+      }),
+  },
   resolve_staging_wallet_owner: {
     fn: 'resolve_staging_owner',
     payload: (args) =>

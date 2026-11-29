@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
+import type { PiggyvestIntakeClient } from '@/lib/piggyvest/intake-client.types';
+import { attachPiggyvestOrderAccount } from '@/lib/piggyvest/order-account-attach';
+import { claimPiggyvestOrderAccountInflow } from '@/lib/piggyvest/order-account-inflow';
 import { isPiggyvestKilled } from '@/lib/piggyvest/piggyvest-kill-switch';
-import { authorizesLegacyHandling } from '@/lib/piggyvest/primary-event-owner';
+import {
+  authorizesLegacyHandling,
+  authorizesOrderAccountHandling,
+} from '@/lib/piggyvest/primary-event-owner';
 import { primaryInterestWebhookResponse } from '@/lib/piggyvest/primary-interest-webhook-response';
 import { dispatchPrimaryWalletBankInboxIntake } from '@/lib/piggyvest/primary-wallet-bank-inbox-intake';
 import { dispatchPrimaryCardSignedCustodyIntake } from '@/lib/piggyvest/primary-wallet-card-custody-intake-dispatch';
@@ -57,6 +63,45 @@ function isMoneyInDelivery(
   );
 }
 
+// Invoice (order) accounts: runs after the kill switch and BEFORE the bank
+// inbox, primary inflow and legacy ledger, so an order-account inflow can
+// never reach wallet crediting. A lookup failure is a retryable 503, never a
+// fall-through.
+async function dispatchOrderAccount(
+  event: PiggyvestWebhookEvent,
+  createClient: () => PiggyvestIntakeClient
+): Promise<Response | null> {
+  try {
+    if (event.eventType === 'reserve_virtual_account.success') {
+      const outcome = await attachPiggyvestOrderAccount(createClient(), event);
+      return outcome === 'attached' || outcome === 'existing'
+        ? NextResponse.json(
+            { received: true },
+            { status: 200, headers: noStore }
+          )
+        : null;
+    }
+    if (event.eventType === 'bank-transfer.inflow.success') {
+      const claim = await claimPiggyvestOrderAccountInflow(
+        createClient(),
+        event
+      );
+      return claim.kind === 'claimed'
+        ? NextResponse.json(
+            { received: true, duplicate: claim.outcome === 'duplicate' },
+            { status: 200, headers: noStore }
+          )
+        : null;
+    }
+  } catch {
+    return retryable(
+      'PIGGYVEST_ORDER_ACCOUNT_UNAVAILABLE',
+      'Order account intake unavailable'
+    );
+  }
+  return null;
+}
+
 export async function dispatchPrimaryPiggyvestIntake(input: {
   rawBody: Buffer;
   signature: string | null;
@@ -71,6 +116,8 @@ export async function dispatchPrimaryPiggyvestIntake(input: {
    */
   keyScope?: WebhookKeyScope;
   env?: NodeJS.ProcessEnv;
+  /** Restricted intake client; enables the order-account branches. */
+  createClient?: () => PiggyvestIntakeClient;
 }): Promise<Response | 'conflict' | null> {
   const { keyScope } = input;
   const env = input.env ?? process.env;
@@ -88,6 +135,19 @@ export async function dispatchPrimaryPiggyvestIntake(input: {
     );
     killSwitchDeferrals.add(deferred);
     return deferred;
+  }
+  // Family-gated like every other intake: an unauthorized family skips the
+  // order-account RPCs and continues to the existing handling below, where
+  // the wallet inflow refuses it and the route quarantines it by key family.
+  if (
+    input.createClient &&
+    authorizesOrderAccountHandling(input.event.eventType, input.families)
+  ) {
+    const orderAccount = await dispatchOrderAccount(
+      input.event,
+      input.createClient
+    );
+    if (orderAccount) return orderAccount;
   }
   if (input.event.eventType === 'wallet-transfer.outflow.success') {
     if (input.families.includes('custody')) {

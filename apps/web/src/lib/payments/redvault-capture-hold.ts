@@ -32,7 +32,7 @@ export async function captureOrHoldRedvaultPayment({
   rpcClient,
   transactionId,
 }: {
-  gateway: 'juicyway' | 'korapay' | 'paystack';
+  gateway: 'juicyway' | 'korapay' | 'paystack' | 'piggyvest';
   gatewayResponse: Record<string, unknown>;
   merchantId: string;
   orderId: string;

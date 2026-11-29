@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, type ReactNode, useContext } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from 'react';
 import { useChatwootCustomerLink } from '@/hooks/use-chatwoot-customer-link';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
 import { ChatwootInlineCartBridge } from './ogabassey/components/chat/chatwoot-inline-cart-bridge';
@@ -17,19 +25,29 @@ export function useChatwootSupportActive(): boolean {
   return useContext(ChatwootSupportActiveContext);
 }
 
-export function ChatwootWidget({
+/**
+ * Isolates Chatwoot's `usePathname()` lifecycle read behind `<Suspense>` so
+ * prerendering routes with uncached dynamic segments never blocks storefront
+ * children outside Suspense.
+ */
+function ChatwootWidgetRuntime({
   config,
-  children,
+  onWidgetStartedChange,
 }: {
   config: ChatwootWidgetConfig | null;
-  children: ReactNode;
+  onWidgetStartedChange: (started: boolean) => void;
 }) {
   const widgetStarted = useChatwootWidgetLifecycle(config);
   useChatwootCustomerLink(config?.storeSlug, widgetStarted);
 
+  useLayoutEffect(() => {
+    onWidgetStartedChange(widgetStarted);
+  }, [onWidgetStartedChange, widgetStarted]);
+
+  useEffect(() => () => onWidgetStartedChange(false), [onWidgetStartedChange]);
+
   return (
-    <ChatwootSupportActiveContext.Provider value={widgetStarted}>
-      {children}
+    <>
       {widgetStarted ? <ChatwootLauncherOverlayStyle /> : null}
       {widgetStarted && config ? (
         <ChatwootInlineCartBridge
@@ -40,6 +58,28 @@ export function ChatwootWidget({
           oxygenSelfieOrigins={config.oxygenSelfieOrigins}
         />
       ) : null}
+    </>
+  );
+}
+
+export function ChatwootWidget({
+  config,
+  children,
+}: {
+  config: ChatwootWidgetConfig | null;
+  children: ReactNode;
+}) {
+  const [widgetStarted, setWidgetStarted] = useState(false);
+
+  return (
+    <ChatwootSupportActiveContext.Provider value={widgetStarted}>
+      {children}
+      <Suspense fallback={null}>
+        <ChatwootWidgetRuntime
+          config={config}
+          onWidgetStartedChange={setWidgetStarted}
+        />
+      </Suspense>
     </ChatwootSupportActiveContext.Provider>
   );
 }

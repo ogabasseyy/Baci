@@ -1,23 +1,20 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { installChatwootMessageGuard } from './chatwoot-inbound-message-guard';
-import { chatwootSdkUrl } from './chatwoot-sdk-url';
 import {
   reconcileChatwootTenant,
   sealChatwootWidget,
 } from './chatwoot-tenant-isolation';
+import {
+  type ChatwootWidgetConfig,
+  getChatwootWidgetConfigKey,
+} from './chatwoot-widget-config';
 import { containPreviousChatwootTenant } from './contain-chatwoot-previous-tenant';
+import { loadChatwootSdkScript } from './load-chatwoot-sdk-script';
 import { reloadChatwootTenantDocument } from './reload-chatwoot-tenant-document';
 
-export type ChatwootWidgetConfig = {
-  platformOrigin: string;
-  storefrontOrigin: string;
-  websiteToken: string;
-  storeSlug: string;
-  checkoutEnabled?: boolean;
-  oxygenHostedOrigins?: readonly string[];
-  oxygenSelfieOrigins?: readonly string[];
-};
+export type { ChatwootWidgetConfig };
+export { getChatwootWidgetConfigKey };
 
 type ChatwootWidgetWindow = Window & {
   chatwootSDK?: {
@@ -38,23 +35,6 @@ type ChatwootWidgetWindow = Window & {
   __baciChatwootPendingContainKey?: string;
 };
 
-function isExactHttpsOrigin(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === 'https:' &&
-      url.origin === value &&
-      url.pathname === '/' &&
-      !url.search &&
-      !url.hash &&
-      !url.username &&
-      !url.password
-    );
-  } catch {
-    return false;
-  }
-}
-
 function isCartOrCheckoutPath(
   pathname: string | null,
   storeSlug: string | undefined
@@ -63,21 +43,6 @@ function isCartOrCheckoutPath(
   if (!segments?.length) return false;
   const routeIndex = segments[0] === storeSlug ? 1 : 0;
   return segments[routeIndex] === 'cart' || segments[routeIndex] === 'checkout';
-}
-
-export function getChatwootWidgetConfigKey(
-  config: ChatwootWidgetConfig | null
-): string {
-  if (
-    !config ||
-    !isExactHttpsOrigin(config.platformOrigin) ||
-    !isExactHttpsOrigin(config.storefrontOrigin) ||
-    !/^[A-Za-z0-9_-]{16,128}$/.test(config.websiteToken) ||
-    config.storeSlug.length === 0
-  ) {
-    return '';
-  }
-  return `${config.platformOrigin}|${config.storefrontOrigin}|${config.websiteToken}`;
 }
 
 /**
@@ -160,9 +125,14 @@ export function useChatwootWidgetLifecycle(
         // stays hidden and tenant switching resumes on the next safe route.
         containPreviousChatwootTenant(widgetWindow);
         setActiveWidgetKey(null);
+        setFallbackKey(configKey);
         return;
       }
-      if (clearPreviousTenant()) reloadChatwootTenantDocument();
+      if (clearPreviousTenant()) {
+        reloadChatwootTenantDocument();
+      } else {
+        setFallbackKey(configKey);
+      }
       return;
     }
 
@@ -216,23 +186,16 @@ export function useChatwootWidgetLifecycle(
 
     installChatwootMessageGuard(platformOrigin);
     widgetWindow.chatwootSettings ??= {};
-    const scriptId = 'baci-chatwoot-sdk';
-    const existingScript = document.getElementById(
-      scriptId
-    ) as HTMLScriptElement | null;
+
     const runOrFallback = () => {
-      if (!active) {
-        return;
-      }
+      if (!active) return;
       if (!widgetWindow.chatwootSDK) {
         if (!widgetWindow.__baciChatwootRunStarted) {
           markFallback();
         }
         return;
       }
-      if (widgetWindow.__baciChatwootRunStarted) {
-        return;
-      }
+      if (widgetWindow.__baciChatwootRunStarted) return;
       const unownedWidget = getCurrentWidget();
       if (unownedWidget) {
         safeHide();
@@ -258,7 +221,7 @@ export function useChatwootWidgetLifecycle(
           widgetWindow.__baciChatwootRunStarted = false;
           widgetWindow.__baciChatwootConfigKey = undefined;
           widgetWindow.__baciChatwootReadyKey = undefined;
-          initializedWidget?.toggleBubbleVisibility?.('hide');
+          initializedWidget.toggleBubbleVisibility?.('hide');
           markFallback();
         }
       } catch {
@@ -296,65 +259,22 @@ export function useChatwootWidgetLifecycle(
       setActiveWidgetKey(configKey);
     };
     window.addEventListener('chatwoot:ready', onReady);
-    let attachedScript: HTMLScriptElement | null = null;
-    const onScriptLoad = () => {
-      if (attachedScript) {
-        attachedScript.dataset.baciLoaded = 'true';
-      }
-      runOrFallback();
-    };
-    const onScriptError = () => {
-      if (attachedScript) {
-        attachedScript.dataset.baciErrored = 'true';
-        if (attachedScript.isConnected) {
-          attachedScript.remove();
-        }
-      }
-      markFallback();
-    };
-    const cleanup = () => {
+
+    const detachScript = loadChatwootSdkScript({
+      platformOrigin,
+      hasSdk: () => Boolean(widgetWindow.chatwootSDK),
+      hasRunStarted: () => Boolean(widgetWindow.__baciChatwootRunStarted),
+      onLoad: runOrFallback,
+      onError: markFallback,
+    });
+
+    return () => {
       active = false;
       window.removeEventListener('chatwoot:ready', onReady);
-      if (attachedScript) {
-        attachedScript.removeEventListener('load', onScriptLoad);
-        attachedScript.removeEventListener('error', onScriptError);
-      }
+      detachScript();
       safeHide(); // The ready handler shows the bubble later.
       setActiveWidgetKey(null);
     };
-
-    if (existingScript) {
-      if (existingScript.dataset.baciErrored === 'true') {
-        markFallback();
-        return cleanup;
-      }
-      if (widgetWindow.chatwootSDK) {
-        runOrFallback();
-        return cleanup;
-      }
-      if (
-        existingScript.dataset.baciLoaded === 'true' &&
-        !widgetWindow.__baciChatwootRunStarted
-      ) {
-        markFallback();
-        return cleanup;
-      }
-      attachedScript = existingScript;
-      existingScript.addEventListener('load', onScriptLoad, { once: true });
-      existingScript.addEventListener('error', onScriptError, { once: true });
-      return cleanup;
-    }
-
-    const script = document.createElement('script');
-    script.id = scriptId;
-    script.src = chatwootSdkUrl(platformOrigin);
-    script.async = true;
-    script.defer = true;
-    attachedScript = script;
-    script.addEventListener('load', onScriptLoad, { once: true });
-    script.addEventListener('error', onScriptError, { once: true });
-    document.head.appendChild(script);
-    return cleanup;
   }, [
     configKey,
     platformOrigin,

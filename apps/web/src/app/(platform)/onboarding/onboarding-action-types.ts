@@ -7,6 +7,7 @@ export type ServerActionState = {
   businessName?: string;
   merchantId?: string;
   merchantSlug?: string;
+  isNewlyCompleted?: boolean;
   errors?: { fieldErrors: Record<string, string[] | undefined> };
 };
 

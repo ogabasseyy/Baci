@@ -263,4 +263,22 @@ describe('createProduct', () => {
     );
     errorSpy.mockRestore();
   });
+
+  it('forwards x-baci-merchant-id through resolveCreateProductMerchant', async () => {
+    const requestedMerchantId = '123e4567-e89b-42d3-a456-426614174000';
+    setupAuthenticatedProduct(vi.fn().mockResolvedValue({ error: null }));
+    const response = await createProduct(
+      new NextRequest('http://localhost/api/products', {
+        method: 'POST',
+        headers: { 'x-baci-merchant-id': requestedMerchantId },
+        body: JSON.stringify({ name: 'Test product', price: 1000 }),
+      })
+    );
+    expect(response.status).toBe(201);
+    expect(mocks.getMerchantForApiRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      'merchant-1',
+      { requestedMerchantId }
+    );
+  });
 });

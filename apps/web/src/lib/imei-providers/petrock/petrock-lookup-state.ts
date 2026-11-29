@@ -212,10 +212,11 @@ export async function finalizePetrockLookup({
     if (opened !== 'refund_owed' && opened !== 'duplicate') throw error;
     // Saved as refunded to the PiggyVest wallet: the app reads this marker
     // to end its re-checks (Codex P2).
-    return await finalize({
+    const refunded: Record<string, unknown> = {
       ...body,
       refund: 'piggyvest_wallet',
-    } as ImeiLookupResponseBody);
+    };
+    return await finalize(refunded as unknown as ImeiLookupResponseBody);
   }
 }
 

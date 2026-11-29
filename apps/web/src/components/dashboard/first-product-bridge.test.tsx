@@ -2,12 +2,17 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FirstProductBridge } from './first-product-bridge';
 
-const { mockAutofillProductDetails, mockFetchWithCsrf, mockUploadImage } =
-  vi.hoisted(() => ({
-    mockAutofillProductDetails: vi.fn(),
-    mockFetchWithCsrf: vi.fn(),
-    mockUploadImage: vi.fn(),
-  }));
+const {
+  mockAutofillProductDetails,
+  mockDeleteUploadedImage,
+  mockFetchWithCsrf,
+  mockUploadImage,
+} = vi.hoisted(() => ({
+  mockAutofillProductDetails: vi.fn(),
+  mockDeleteUploadedImage: vi.fn(),
+  mockFetchWithCsrf: vi.fn(),
+  mockUploadImage: vi.fn(),
+}));
 
 vi.mock('next/link', () => ({
   default: ({
@@ -33,6 +38,7 @@ vi.mock('@/lib/api-client', () => ({
 }));
 
 vi.mock('@/lib/storage', () => ({
+  deleteUploadedImage: mockDeleteUploadedImage,
   uploadImage: mockUploadImage,
 }));
 
@@ -106,6 +112,9 @@ describe('FirstProductBridge', () => {
     fireEvent.change(screen.getByLabelText(/Price/), {
       target: { value: '18500' },
     });
+    fireEvent.change(screen.getByLabelText('Stock'), {
+      target: { value: '5' },
+    });
     fireEvent.click(
       screen.getByRole('button', { name: /Publish First Product/i })
     );
@@ -113,7 +122,10 @@ describe('FirstProductBridge', () => {
     await waitFor(() => {
       expect(mockFetchWithCsrf).toHaveBeenCalledWith(
         '/api/products',
-        expect.objectContaining({ method: 'POST' })
+        expect.objectContaining({
+          method: 'POST',
+          headers: { 'x-baci-merchant-id': 'merchant-1' },
+        })
       );
     });
 
@@ -124,7 +136,7 @@ describe('FirstProductBridge', () => {
       name: 'Linen Shirt',
       price: 18500,
       status: 'active',
-      stock: 10,
+      stock: 5,
       manage_stock: true,
       brand: 'Kemi Style',
     });
@@ -132,6 +144,111 @@ describe('FirstProductBridge', () => {
     expect(
       screen.getByText(/Linen Shirt.*is now live in your catalog/i)
     ).toBeInTheDocument();
+  });
+
+  it('allows fractional prices below one unit and disables dismissal while submitting', async () => {
+    let resolveRequest!: (value: {
+      ok: boolean;
+      json: () => Promise<{ id: string }>;
+    }) => void;
+    mockFetchWithCsrf.mockReturnValue(
+      new Promise((resolve) => {
+        resolveRequest = resolve;
+      })
+    );
+    const onDismiss = vi.fn();
+
+    render(
+      <FirstProductBridge
+        businessName="Kemi Style"
+        country="US"
+        merchantId="merchant-1"
+        onDismiss={onDismiss}
+        onProductCreated={vi.fn()}
+      />
+    );
+
+    const priceInput = screen.getByLabelText(/Price/);
+    expect(priceInput).toHaveAttribute('min', '0.01');
+
+    fireEvent.change(screen.getByLabelText('Product name'), {
+      target: { value: 'Sticker Pack' },
+    });
+    fireEvent.change(priceInput, {
+      target: { value: '0.99' },
+    });
+    fireEvent.change(screen.getByLabelText('Stock'), {
+      target: { value: '12' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Publish First Product/i })
+    );
+
+    expect(
+      screen.getByRole('button', {
+        name: /Dismiss first product quick start/i,
+      })
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /Skip for now/i })
+    ).toBeDisabled();
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Dismiss first product quick start/i,
+      })
+    );
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    resolveRequest({ ok: true, json: async () => ({ id: 'prod-2' }) });
+    expect(
+      await screen.findByText(/Sticker Pack.*is now live in your catalog/i)
+    ).toBeInTheDocument();
+  });
+
+  it('clears the previous photo when a replacement file fails validation', async () => {
+    const originalFileReader = globalThis.FileReader;
+    class MockFileReader {
+      result: string | null = 'data:image/png;base64,VALID';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsDataURL() {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal('FileReader', MockFileReader);
+
+    try {
+      render(
+        <FirstProductBridge
+          businessName="Kemi Style"
+          country="NG"
+          merchantId="merchant-1"
+          onDismiss={vi.fn()}
+          onProductCreated={vi.fn()}
+        />
+      );
+
+      const fileInput = screen.getByLabelText('Photo (optional)');
+      const validFile = new File(['abc'], 'first.png', { type: 'image/png' });
+      fireEvent.change(fileInput, { target: { files: [validFile] } });
+
+      expect(
+        await screen.findByText(/Photo ready \(change\)/i)
+      ).toBeInTheDocument();
+
+      const invalidFile = new File(['not-an-image'], 'notes.txt', {
+        type: 'text/plain',
+      });
+      fireEvent.change(fileInput, { target: { files: [invalidFile] } });
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /Please choose an image file/i
+      );
+      expect(screen.getByText(/Upload photo/i)).toBeInTheDocument();
+    } finally {
+      vi.stubGlobal('FileReader', originalFileReader);
+    }
   });
 
   it('surfaces an accessible alert when the API returns an error', async () => {
@@ -155,6 +272,9 @@ describe('FirstProductBridge', () => {
     });
     fireEvent.change(screen.getByLabelText(/Price/), {
       target: { value: '18500' },
+    });
+    fireEvent.change(screen.getByLabelText('Stock'), {
+      target: { value: '2' },
     });
     fireEvent.click(
       screen.getByRole('button', { name: /Publish First Product/i })

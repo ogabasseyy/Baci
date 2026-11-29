@@ -49,6 +49,7 @@ export function FirstProductBridge({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
+  const [stock, setStock] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
   const [brand, setBrand] = useState(businessName?.trim() || '');
@@ -67,9 +68,11 @@ export function FirstProductBridge({
     const file = event.target.files?.[0];
     if (!file) return;
     setErrorMessage(null);
+    setPhotoDataUrl(null);
     try {
       setPhotoDataUrl(await readProductPhotoFile(file));
     } catch (error) {
+      event.target.value = '';
       setErrorMessage(
         error instanceof Error
           ? error.message
@@ -107,14 +110,21 @@ export function FirstProductBridge({
     }
   }
 
+  function handleDismiss() {
+    if (isSubmitting) return;
+    onDismiss();
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
     setIsSubmitting(true);
     try {
       const created = await submitFirstProduct({
+        merchantId,
         name,
         priceText: price,
+        stockText: stock,
         description,
         category,
         brand,
@@ -165,7 +175,8 @@ export function FirstProductBridge({
         </div>
         <Button
           aria-label="Dismiss first product quick start"
-          onClick={onDismiss}
+          disabled={isSubmitting}
+          onClick={handleDismiss}
           size="icon"
           type="button"
           variant="ghost"
@@ -175,7 +186,7 @@ export function FirstProductBridge({
       </CardHeader>
       <CardContent>
         <form className="space-y-4" onSubmit={handleSubmit}>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-4">
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="first-product-name">Product name</Label>
               <div className="flex gap-2">
@@ -208,13 +219,27 @@ export function FirstProductBridge({
               <Input
                 id="first-product-price"
                 inputMode="decimal"
-                min="1"
+                min="0.01"
                 onChange={(e) => setPrice(e.target.value)}
                 placeholder="25000"
                 required
                 step="any"
                 type="number"
                 value={price}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="first-product-stock">Stock</Label>
+              <Input
+                id="first-product-stock"
+                inputMode="numeric"
+                min="0"
+                onChange={(e) => setStock(e.target.value)}
+                placeholder="e.g. 5"
+                required
+                step="1"
+                type="number"
+                value={stock}
               />
             </div>
           </div>
@@ -243,6 +268,7 @@ export function FirstProductBridge({
               />
               <Button
                 className="h-[62px] w-full justify-center border-dashed"
+                disabled={isSubmitting}
                 onClick={() => fileInputRef.current?.click()}
                 type="button"
                 variant="outline"
@@ -275,7 +301,8 @@ export function FirstProductBridge({
             </Link>
             <div className="flex items-center gap-2">
               <Button
-                onClick={onDismiss}
+                disabled={isSubmitting}
+                onClick={handleDismiss}
                 size="sm"
                 type="button"
                 variant="ghost"

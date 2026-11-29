@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
+import { parseRequestedMerchantId } from '@/app/api/branches/branch-route-utils';
 import { getCountryByCode } from '@/lib/countries';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { deriveProductVariantWriteProjections } from '@/lib/derive-product-variant-projections';
@@ -49,7 +50,15 @@ export async function createProduct(request: NextRequest) {
       );
     }
     const body = parseResult.data;
-    const merchantContext = await getMerchantForApiRequest(supabase, user.id);
+    const requestedMerchant = parseRequestedMerchantId(request);
+    if (requestedMerchant.response) {
+      return requestedMerchant.response;
+    }
+    const merchantContext = requestedMerchant.merchantId
+      ? await getMerchantForApiRequest(supabase, user.id, {
+          requestedMerchantId: requestedMerchant.merchantId,
+        })
+      : await getMerchantForApiRequest(supabase, user.id);
     if (!merchantContext) {
       return NextResponse.json(
         { error: 'Merchant not found' },

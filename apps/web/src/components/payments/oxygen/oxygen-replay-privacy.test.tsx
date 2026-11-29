@@ -1,12 +1,6 @@
 // What a checkout recording may carry from the Oxygen application. Values here
 // are synthetic; see replay-exposure.test-support for the recorder's rules.
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OtpVerificationField } from '@/components/ui/otp-verification/OtpVerificationField';
 import {
@@ -26,6 +20,7 @@ import { OxygenPhoneHandoff } from './OxygenPhoneHandoff';
 import { OxygenResidentialFields } from './OxygenResidentialFields';
 import { OxygenSignature } from './OxygenSignature';
 import { OxygenVerificationForms } from './OxygenVerificationForms';
+import { installOxygenOtpTestEnvironment } from './oxygen-otp-test-environment.test-support';
 
 const workflowId = '60000000-0000-4000-8000-000000000001';
 
@@ -38,14 +33,6 @@ function expectAllMarked(selector: string) {
 }
 
 beforeEach(() => {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-  );
   HTMLElement.prototype.scrollIntoView = vi.fn();
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
   HTMLElement.prototype.releasePointerCapture = vi.fn();
@@ -53,11 +40,14 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  cleanup();
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
   api.fetch.mockReset();
 });
+
+// input-otp never cancels its 0/10/50 ms selection timers. This runs them while
+// the DOM still exists, unmounts, and fails the test if any timer is left. Keep
+// it after the hooks above so its cleanup runs first, with the mocks in place.
+installOxygenOtpTestEnvironment();
 
 describe('Oxygen application in a checkout recording', () => {
   it('keeps the chat-prefilled name and email hidden fields out', () => {

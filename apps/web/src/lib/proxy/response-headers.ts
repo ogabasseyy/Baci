@@ -4,7 +4,10 @@ import {
   type StorefrontDocumentCacheKind,
 } from '@/config/storefront-cdn-cache-control';
 import { selectStorefrontDocumentCacheKind } from '@/config/storefront-document-cache-kind';
-import { STOREFRONT_METADATA_CACHE_BUCKET_HEADER } from '@/config/storefront-metadata-cache-bots';
+import {
+  isStorefrontMetadataBlockingBotUserAgent,
+  STOREFRONT_METADATA_CACHE_BUCKET_HEADER,
+} from '@/config/storefront-metadata-cache-bots';
 import { readOxygenHostedOrigins } from '@/lib/payments/oxygen/oxygen-hosted-origins';
 import { applyBlogQueryNoindexHeader } from '@/lib/proxy/blog-query-noindex-header';
 import { generateCSP } from '@/lib/proxy/csp';
@@ -52,7 +55,7 @@ export function applyStorefrontDocumentCacheHeaders(
   } else {
     response.headers.delete('CDN-Cache-Control');
   }
-  if (kind !== 'non-cacheable' && publicationCacheTag) {
+  if (cacheHeaders.vercelCdnCacheControl && publicationCacheTag) {
     response.headers.set('Vercel-Cache-Tag', publicationCacheTag);
   } else {
     response.headers.delete('Vercel-Cache-Tag');
@@ -177,8 +180,12 @@ export function applySecurityHeaders(
   }
   // Storefront and API routes: no COEP to allow Google Ads iframes
 
-  // Detect bots/crawlers for optimized SEO caching
-  const isBot = BOT_USER_AGENT_REGEX.test(userAgent);
+  // Detect bots/crawlers for optimized SEO caching and Cloudflare isolation
+  const effectiveUserAgent =
+    userAgent || request?.headers.get('user-agent') || '';
+  const isBot = BOT_USER_AGENT_REGEX.test(effectiveUserAgent);
+  const isMetadataBlockingBot =
+    isStorefrontMetadataBlockingBotUserAgent(effectiveUserAgent);
 
   // Add cache headers for static assets
   if (
@@ -230,6 +237,15 @@ export function applySecurityHeaders(
       return response;
     }
 
+    if (isMetadataBlockingBot) {
+      applyStorefrontDocumentCacheHeaders(
+        response,
+        'metadata-blocking-bot',
+        null
+      );
+      return response;
+    }
+
     response.headers.set(
       'Cache-Control',
       isBot
@@ -264,6 +280,7 @@ export function applySecurityHeaders(
     const cachePolicy = getStorefrontPublicCachePolicy(pathname, hostname);
     const cacheKind = selectStorefrontDocumentCacheKind({
       cacheable: !hasAuthSessionHint && cacheable,
+      isMetadataBlockingBot,
       hasPurgePolicy: Boolean(cachePolicy),
       isPdp: isStorefrontPdpDocument(pathname, hostname, routeType),
       durablePdpPurge: cachePolicy?.durablePdpPurge === true,

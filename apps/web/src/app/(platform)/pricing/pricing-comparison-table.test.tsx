@@ -18,7 +18,8 @@ describe('PricingComparisonTable', () => {
     render(<PricingComparisonTable />);
 
     expect(screen.getByText('Up to 10')).toBeInTheDocument();
-    expect(screen.getAllByText('Unlimited')).toHaveLength(2);
+    expect(screen.getByText('1 branch')).toBeInTheDocument();
+    expect(screen.getAllByText('Unlimited')).toHaveLength(4);
     expect(screen.getAllByText('Included').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Not included').length).toBeGreaterThan(0);
 

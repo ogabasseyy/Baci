@@ -5,6 +5,7 @@ import {
   getMerchantForApiRequest,
   type MerchantContext,
 } from '@/lib/get-merchant-for-api-request';
+import { requireProductCreationAccess } from '@/lib/merchant-feature-gates';
 
 export async function resolveCreateProductMerchant(
   request: NextRequest,
@@ -33,6 +34,14 @@ export async function resolveCreateProductMerchant(
         { status: 404 }
       ),
     };
+  }
+
+  const productLimitResponse = await requireProductCreationAccess(
+    supabase,
+    merchantContext.merchantId
+  );
+  if (productLimitResponse) {
+    return { merchantContext: null, response: productLimitResponse };
   }
 
   return { merchantContext, response: null };

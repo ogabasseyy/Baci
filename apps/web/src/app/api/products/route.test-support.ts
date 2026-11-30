@@ -43,6 +43,9 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
     Promise.resolve(productRouteTestState.merchantContext.current)
   ),
 }));
+vi.mock('@/lib/merchant-feature-gates', () => ({
+  requireProductCreationAccess: vi.fn().mockResolvedValue(null),
+}));
 vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: vi.fn(() =>
     Promise.resolve({

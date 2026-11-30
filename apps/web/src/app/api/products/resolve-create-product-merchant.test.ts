@@ -1,13 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetMerchantForApiRequest } = vi.hoisted(() => ({
-  mockGetMerchantForApiRequest: vi.fn(),
-}));
+const { mockGetMerchantForApiRequest, mockRequireProductCreationAccess } =
+  vi.hoisted(() => ({
+    mockGetMerchantForApiRequest: vi.fn(),
+    mockRequireProductCreationAccess: vi.fn(),
+  }));
 
 vi.mock('@/lib/get-merchant-for-api-request', () => ({
   getMerchantForApiRequest: mockGetMerchantForApiRequest,
+}));
+
+vi.mock('@/lib/merchant-feature-gates', () => ({
+  requireProductCreationAccess: mockRequireProductCreationAccess,
 }));
 
 import { resolveCreateProductMerchant } from './resolve-create-product-merchant';
@@ -17,6 +23,7 @@ const mockSupabase = {} as SupabaseClient;
 describe('resolveCreateProductMerchant', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockRequireProductCreationAccess.mockResolvedValue(null);
   });
 
   it('passes a valid x-baci-merchant-id header to getMerchantForApiRequest', async () => {
@@ -77,5 +84,36 @@ describe('resolveCreateProductMerchant', () => {
       mockSupabase,
       'user-1'
     );
+  });
+
+  it('returns 402 when a Free merchant hits the product limit', async () => {
+    const context = { merchantId: 'merchant-free', businessName: 'Store' };
+    mockGetMerchantForApiRequest.mockResolvedValue(context);
+    mockRequireProductCreationAccess.mockResolvedValueOnce(
+      NextResponse.json(
+        {
+          code: 'requires_upgrade',
+          error:
+            'Free plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.',
+        },
+        { status: 402 }
+      )
+    );
+    const request = new NextRequest('http://localhost/api/products', {
+      method: 'POST',
+    });
+
+    const result = await resolveCreateProductMerchant(
+      request,
+      mockSupabase,
+      'user-1'
+    );
+
+    expect(mockRequireProductCreationAccess).toHaveBeenCalledWith(
+      mockSupabase,
+      'merchant-free'
+    );
+    expect(result.merchantContext).toBeNull();
+    expect(result.response?.status).toBe(402);
   });
 });

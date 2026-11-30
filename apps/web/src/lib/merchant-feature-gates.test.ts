@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  FREE_PRODUCT_LIMIT,
   getMerchantFeatureAccess,
   merchantFeatureUpgradeResponse,
   merchantHasFeature,
   requireMerchantFeatureAccess,
+  requireProductCreationAccess,
 } from './merchant-feature-gates';
 
 describe('merchantHasFeature', () => {
@@ -123,6 +125,24 @@ describe('merchantFeatureUpgradeResponse', () => {
       error: 'Growth integrations require Baci Pro',
     });
   });
+
+  it('returns multi_branch and unlimited_products upgrade responses', async () => {
+    const branchResponse = merchantFeatureUpgradeResponse('multi_branch');
+    expect(branchResponse.status).toBe(402);
+    await expect(branchResponse.json()).resolves.toEqual({
+      code: 'requires_upgrade',
+      error: 'Multi-branch support requires Baci Pro',
+    });
+
+    const productResponse =
+      merchantFeatureUpgradeResponse('unlimited_products');
+    expect(productResponse.status).toBe(402);
+    await expect(productResponse.json()).resolves.toEqual({
+      code: 'requires_upgrade',
+      error:
+        'Free plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.',
+    });
+  });
 });
 
 describe('requireMerchantFeatureAccess', () => {
@@ -173,6 +193,128 @@ describe('requireMerchantFeatureAccess', () => {
     expect(response?.status).toBe(500);
     await expect(response?.json()).resolves.toEqual({
       error: 'Failed to verify merchant plan',
+    });
+  });
+});
+
+describe('requireProductCreationAccess', () => {
+  function createSupabaseMock({
+    merchant,
+    merchantError = null,
+    productCount = 0,
+    productCountError = null,
+  }: {
+    merchant: Record<string, unknown> | null;
+    merchantError?: { message: string } | null;
+    productCount?: number | null;
+    productCountError?: { message: string } | null;
+  }) {
+    const merchantSingle = vi.fn().mockResolvedValue({
+      data: merchant,
+      error: merchantError,
+    });
+    const merchantEq = vi.fn(() => ({ single: merchantSingle }));
+    const merchantSelect = vi.fn(() => ({ eq: merchantEq }));
+
+    const productNeq = vi.fn().mockResolvedValue({
+      count: productCount,
+      data: null,
+      error: productCountError,
+    });
+    const productEq = vi.fn(() => ({ neq: productNeq }));
+    const productSelect = vi.fn(() => ({ eq: productEq }));
+
+    const from = vi.fn((table: string) => {
+      if (table === 'merchants') return { select: merchantSelect };
+      if (table === 'products') return { select: productSelect };
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    return { from, productSelect, productNeq };
+  }
+
+  it('allows Pro merchants without counting products', async () => {
+    const mock = createSupabaseMock({
+      merchant: {
+        id: 'merchant-1',
+        plan_expires_at: null,
+        plan_tier: 'pro',
+        premium_features: [],
+      },
+    });
+
+    await expect(
+      requireProductCreationAccess(
+        mock as unknown as Parameters<typeof requireProductCreationAccess>[0],
+        'merchant-1'
+      )
+    ).resolves.toBeNull();
+    expect(mock.productSelect).not.toHaveBeenCalled();
+  });
+
+  it('allows Free merchants below the 10-product limit', async () => {
+    const mock = createSupabaseMock({
+      merchant: {
+        id: 'merchant-1',
+        plan_expires_at: null,
+        plan_tier: 'free',
+        premium_features: [],
+      },
+      productCount: FREE_PRODUCT_LIMIT - 1,
+    });
+
+    await expect(
+      requireProductCreationAccess(
+        mock as unknown as Parameters<typeof requireProductCreationAccess>[0],
+        'merchant-1'
+      )
+    ).resolves.toBeNull();
+    expect(mock.productNeq).toHaveBeenCalledWith('status', 'archived');
+  });
+
+  it('blocks Free merchants at or above the 10-product limit with 402', async () => {
+    const mock = createSupabaseMock({
+      merchant: {
+        id: 'merchant-1',
+        plan_expires_at: null,
+        plan_tier: 'free',
+        premium_features: [],
+      },
+      productCount: FREE_PRODUCT_LIMIT,
+    });
+
+    const response = await requireProductCreationAccess(
+      mock as unknown as Parameters<typeof requireProductCreationAccess>[0],
+      'merchant-1'
+    );
+
+    expect(response?.status).toBe(402);
+    await expect(response?.json()).resolves.toEqual({
+      code: 'requires_upgrade',
+      error:
+        'Free plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.',
+    });
+  });
+
+  it('returns 500 when product count query fails', async () => {
+    const mock = createSupabaseMock({
+      merchant: {
+        id: 'merchant-1',
+        plan_expires_at: null,
+        plan_tier: 'free',
+        premium_features: [],
+      },
+      productCountError: { message: 'count failed' },
+    });
+
+    const response = await requireProductCreationAccess(
+      mock as unknown as Parameters<typeof requireProductCreationAccess>[0],
+      'merchant-1'
+    );
+
+    expect(response?.status).toBe(500);
+    await expect(response?.json()).resolves.toEqual({
+      error: 'Failed to verify product limit',
     });
   });
 });

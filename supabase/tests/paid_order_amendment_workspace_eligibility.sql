@@ -111,6 +111,24 @@ BEGIN
   IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'true' THEN
     RAISE EXCEPTION 'Eligible Paystack card order was not advertised';
   END IF;
+  PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+    'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+  UPDATE private.paid_order_amendment_config
+  SET scenarios = ARRAY['paystack_integration_wallet:condition_offer:upgrade']
+  WHERE merchant_id = v_merchant;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'A scenario for a different inventory pool still advertises paid-order changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'A scenario for a different inventory pool admitted a preview';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'scenario_disabled' THEN RAISE; END IF;
+  END;
+  UPDATE private.paid_order_amendment_config
+  SET scenarios = ARRAY['paystack_integration_wallet:serialized_variant:upgrade']
+  WHERE merchant_id = v_merchant;
   UPDATE public.order_items SET product_id = NULL WHERE id = v_line;
   IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
     RAISE EXCEPTION 'Order with a missing original product still advertises paid-order changes';

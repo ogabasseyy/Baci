@@ -230,15 +230,31 @@ describe('provisionQuizEdgeRooms', () => {
     );
   });
 
-  it('rolls back the draft when init-rooms returns HTTP 409 QUIZ_COORDINATOR_ALREADY_FROZEN', async () => {
+  it('does not roll back the shared draft when a competing request already froze the coordinator before launch', async () => {
     process.env.QUIZ_EDGE_WORKER_URL = 'https://quiz-edge.example.com';
     process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = 'coord-secret-xyz';
 
-    const rpc = vi
-      .fn()
-      .mockResolvedValueOnce({ data: validPayload, error: null })
-      .mockResolvedValueOnce({ data: null, error: null });
-    const fetchMock = vi.fn().mockResolvedValue(
+    let draftBackendMode: 'postgres' | 'edge_rooms' = 'postgres';
+    const rpc = vi.fn().mockImplementation(async (fn: string) => {
+      if (fn === 'prepare_quiz_edge_rooms_v2') {
+        draftBackendMode = 'edge_rooms';
+        return { data: validPayload, error: null };
+      }
+      if (fn === 'reset_quiz_edge_rooms_draft_v2') {
+        draftBackendMode = 'postgres';
+        return { data: null, error: null };
+      }
+      return { data: null, error: null };
+    });
+
+    // Request A succeeds and freezes the coordinator, while overlapping Request B
+    // hits 409 QUIZ_COORDINATOR_ALREADY_FROZEN before Request A invokes launch_quiz_event_v2.
+    const fetchA = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, roomCount: 2 }), {
+        status: 200,
+      })
+    );
+    const fetchB = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({ code: 'QUIZ_COORDINATOR_ALREADY_FROZEN' }),
         {
@@ -247,22 +263,32 @@ describe('provisionQuizEdgeRooms', () => {
       )
     );
 
-    const result = await provisionQuizEdgeRooms({
+    const resA = await provisionQuizEdgeRooms({
       eventId: 'evt-1',
       expectedRoomCount: 2,
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: fetchA as unknown as typeof fetch,
       merchantId: 'merch-1',
       supabase: { rpc },
     });
+    expect(resA).toEqual({ ok: true, roomCount: 2 });
 
-    expect(result).toMatchObject({
-      code: 'QUIZ_EDGE_INIT_ROOMS_FAILED',
+    const resB = await provisionQuizEdgeRooms({
+      eventId: 'evt-1',
+      expectedRoomCount: 2,
+      fetchImpl: fetchB as unknown as typeof fetch,
+      merchantId: 'merch-1',
+      supabase: { rpc },
+    });
+    expect(resB).toMatchObject({
+      code: 'QUIZ_EDGE_COORDINATOR_ALREADY_FROZEN',
       ok: false,
     });
-    expect(rpc).toHaveBeenNthCalledWith(2, 'reset_quiz_edge_rooms_draft_v2', {
-      p_event_id: 'evt-1',
-      p_merchant_id: 'merch-1',
-    });
+    // Shared draft must remain on edge_rooms so Request A launches on Edge, not Postgres
+    expect(draftBackendMode).toBe('edge_rooms');
+    expect(rpc).not.toHaveBeenCalledWith(
+      'reset_quiz_edge_rooms_draft_v2',
+      expect.anything()
+    );
   });
 
   it('maps QZ061, QZ003, and 22023 RPC errors to dedicated error codes', async () => {

@@ -259,14 +259,27 @@ export async function provisionQuizEdgeRooms(args: {
         status: response.status,
         workerErrorCode,
       });
-      if (
-        response.status === 409 &&
-        workerErrorCode === 'QUIZ_PROVISIONING_IN_PROGRESS'
-      ) {
+      if (response.status === 409) {
+        if (workerErrorCode === 'QUIZ_PROVISIONING_IN_PROGRESS') {
+          return {
+            code: 'QUIZ_EDGE_INIT_ROOMS_IN_PROGRESS',
+            message:
+              'Cloudflare Edge room provisioning is already in progress for this event; please wait for the active provisioning attempt to finish.',
+            ok: false,
+          };
+        }
+        if (workerErrorCode === 'QUIZ_COORDINATOR_ALREADY_FROZEN') {
+          return {
+            code: 'QUIZ_EDGE_COORDINATOR_ALREADY_FROZEN',
+            message:
+              'Cloudflare Edge rooms are already frozen for this event with a different configuration; launch with the frozen configuration or create a new draft.',
+            ok: false,
+          };
+        }
         return {
-          code: 'QUIZ_EDGE_INIT_ROOMS_IN_PROGRESS',
+          code: 'QUIZ_EDGE_INIT_ROOMS_CONFLICT',
           message:
-            'Cloudflare Edge room provisioning is already in progress for this event; please wait for the active provisioning attempt to finish.',
+            'Cloudflare Edge room provisioning was superseded by another attempt for this event.',
           ok: false,
         };
       }

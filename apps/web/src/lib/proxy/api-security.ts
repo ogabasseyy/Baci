@@ -9,6 +9,7 @@ import {
   matchAliasApiPrefixShape,
 } from '@/lib/proxy/api-alias';
 import {
+  decorateEdgeCartRateLimitResponse,
   EDGE_CART_CORS_API_PATHS,
   isAllowedEdgeCartOriginShape,
 } from '@/lib/proxy/edge-cart-origin';
@@ -93,10 +94,19 @@ export async function runApiSecurityStage(
       ? null
       : await checkRateLimit(request, rateLimitPathname);
     if (rateLimitResult && !rateLimitResult.allowed) {
-      return createRateLimitResponse(
+      const rateLimitResponse = createRateLimitResponse(
         rateLimitResult.limit,
         rateLimitResult.remaining,
         rateLimitResult.resetTime
+      );
+      return decorateEdgeCartRateLimitResponse(
+        request,
+        apiRateLimitPathname,
+        rateLimitResponse,
+        {
+          isRecentlyUnmappedCustomDomain,
+          resolveCustomDomainSlug: getSlugForOriginCustomDomain,
+        }
       );
     }
   }

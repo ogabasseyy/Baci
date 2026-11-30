@@ -20,6 +20,7 @@ type ApplyRateLimit = (
  */
 const CART_CGNAT_MULTIPLIER = 25;
 const CART_CGNAT_MIN_CEILING_PER_MINUTE = 600;
+const HANDOFF_PREVIEW_TOKEN_PATTERN = /^ch1\.\S{3,2044}$/;
 
 export function isCartClientRateLimitPath(pathname: string): boolean {
   return (
@@ -51,7 +52,23 @@ export async function checkCartClientRateLimit(
   applyRateLimit: ApplyRateLimit
 ): Promise<RateLimitResult | null> {
   const credential = request.headers.get(CART_CLIENT_CREDENTIAL_HEADER);
-  if (!isValidCartClientCredential(credential)) {
+  let bucketSubject: string | null = null;
+  if (isValidCartClientCredential(credential)) {
+    const normalizedHash = createHash('sha256')
+      .update(credential.toLowerCase())
+      .digest('hex');
+    bucketSubject = `cart-credential:${normalizedHash}`;
+  } else if (
+    request.method === 'GET' &&
+    pattern === '/api/storefront/cart/handoff'
+  ) {
+    const handoffToken = request.headers.get('x-handoff-token')?.trim() ?? '';
+    if (HANDOFF_PREVIEW_TOKEN_PATTERN.test(handoffToken)) {
+      const tokenHash = createHash('sha256').update(handoffToken).digest('hex');
+      bucketSubject = `handoff-preview:${tokenHash}`;
+    }
+  }
+  if (!bucketSubject) {
     return null;
   }
 
@@ -73,9 +90,5 @@ export async function checkCartClientRateLimit(
     return ipCeiling;
   }
 
-  const normalizedHash = createHash('sha256')
-    .update(credential.toLowerCase())
-    .digest('hex');
-
-  return applyRateLimit(`cart-credential:${normalizedHash}`, pattern, config);
+  return applyRateLimit(bucketSubject, pattern, config);
 }

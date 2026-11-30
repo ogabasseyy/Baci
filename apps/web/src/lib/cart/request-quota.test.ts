@@ -180,6 +180,27 @@ describe('checkCartQuota', () => {
           operation: 'create',
         })
       ).resolves.toMatchObject({ allowed: false, remaining: 0 });
+
+      for (let shopper = 0; shopper < 500; shopper++) {
+        const previewReq = new NextRequest(
+          'https://ogabassey.usebaci.com/api/storefront/cart/handoff?handoff_id=00000000-0000-4000-8000-000000000001',
+          {
+            headers: {
+              'x-handoff-token': `ch1.payload-${shopper}.sig-${shopper}`,
+              'x-real-ip': '102.89.34.12',
+            },
+            method: 'GET',
+          }
+        );
+        expect(
+          (
+            await checkAnonymousCartQuota(previewReq, {
+              merchantId: 'handoff-preview',
+              operation: 'handoff_preview',
+            })
+          ).allowed
+        ).toBe(true);
+      }
     } finally {
       mockGetRedis.mockImplementation(() => null);
       __resetCartQuotaStoreForTesting();

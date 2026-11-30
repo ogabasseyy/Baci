@@ -1,10 +1,12 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkRateLimit } from '@/lib/rate-limit';
 
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: vi.fn(),
-  createRateLimitResponse: vi.fn(() => new Response(null, { status: 429 })),
+  createRateLimitResponse: vi.fn(
+    () => new NextResponse(JSON.stringify({ retryAfter: 60 }), { status: 429 })
+  ),
 }));
 vi.mock('@/lib/slug-alias-cache', () => ({ getCurrentSlugForAlias: vi.fn() }));
 vi.mock('@/lib/reverse-domain-cache', () => ({
@@ -132,5 +134,50 @@ describe('API security stage for isolated edge cart origins', () => {
       )
     );
     expect(allowedCorsCommand).toBeNull();
+  });
+
+  it('attaches cookieless CORS and Vary headers to middleware 429 responses for admitted edge-cart origins only', async () => {
+    vi.mocked(checkRateLimit).mockResolvedValue({
+      allowed: false,
+      limit: 100,
+      remaining: 0,
+      resetTime: Date.now() + 60_000,
+    });
+
+    const admitted429 = await runApiSecurityStage(
+      new NextRequest('https://api.usebaci.com/api/storefront/cart', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'https://ogabassey.mybaci.store',
+        },
+      }),
+      getApiSecurityContext('/api/storefront/cart', 'api.usebaci.com', 'POST')
+    );
+    expect(admitted429?.status).toBe(429);
+    expect(admitted429?.headers.get('access-control-allow-origin')).toBe(
+      'https://ogabassey.mybaci.store'
+    );
+    expect(admitted429?.headers.get('access-control-expose-headers')).toContain(
+      'Retry-After'
+    );
+    expect(admitted429?.headers.get('vary')).toBe('Origin');
+    expect(
+      admitted429?.headers.get('access-control-allow-credentials')
+    ).toBeNull();
+
+    const evil429 = await runApiSecurityStage(
+      new NextRequest('https://api.usebaci.com/api/storefront/cart', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'https://evil.invalid',
+        },
+      }),
+      getApiSecurityContext('/api/storefront/cart', 'api.usebaci.com', 'POST')
+    );
+    expect(evil429?.status).toBe(429);
+    expect(evil429?.headers.get('access-control-allow-origin')).toBeNull();
+    expect(evil429?.headers.get('vary')).toBe('Origin');
   });
 });

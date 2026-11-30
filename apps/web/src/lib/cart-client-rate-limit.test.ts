@@ -167,4 +167,54 @@ describe('checkCartClientRateLimit via checkRateLimit', () => {
     expect(blocked.allowed).toBe(false);
     expect(blocked.limit).toBe(20);
   });
+
+  it('admits 500 credentialless CGNAT shoppers loading GET /api/storefront/cart/handoff previews via x-handoff-token while keeping tokenless probes at 20/min', async () => {
+    const sharedCgnatIp = '102.89.34.99';
+    for (let shopper = 0; shopper < 500; shopper++) {
+      const token = `ch1.payload-${shopper}.signature-${shopper}`;
+      const previewStage = await runApiSecurityStage(
+        new NextRequest(
+          'https://ogabassey.usebaci.com/api/storefront/cart/handoff?handoff_id=00000000-0000-4000-8000-000000000001',
+          {
+            method: 'GET',
+            headers: {
+              'x-handoff-token': token,
+              'x-real-ip': sharedCgnatIp,
+            },
+          }
+        ),
+        getApiSecurityContext(
+          '/api/storefront/cart/handoff',
+          'ogabassey.usebaci.com',
+          'GET'
+        )
+      );
+      expect(previewStage).toBeNull();
+    }
+
+    const tokenlessIp = '102.89.34.100';
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const ok = await checkRateLimit(
+        new NextRequest(
+          'https://ogabassey.usebaci.com/api/storefront/cart/handoff',
+          {
+            method: 'GET',
+            headers: { 'x-real-ip': tokenlessIp },
+          }
+        )
+      );
+      expect(ok.allowed).toBe(true);
+    }
+    const tokenlessBlocked = await checkRateLimit(
+      new NextRequest(
+        'https://ogabassey.usebaci.com/api/storefront/cart/handoff',
+        {
+          method: 'GET',
+          headers: { 'x-real-ip': tokenlessIp },
+        }
+      )
+    );
+    expect(tokenlessBlocked.allowed).toBe(false);
+    expect(tokenlessBlocked.limit).toBe(20);
+  });
 });

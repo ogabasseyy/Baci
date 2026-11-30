@@ -185,7 +185,20 @@ export class EventCoordinatorEngine {
         `SELECT * FROM coordinator_events WHERE event_id = ?`,
         params.eventId
       ).rows[0];
-      if (existing) return;
+      if (existing) {
+        const expectedRoomsJson = JSON.stringify(uniqueRooms);
+        if (
+          existing.ends_at_ms === params.endsAtMs &&
+          existing.expected_rooms_json === expectedRoomsJson
+        ) {
+          return;
+        }
+        throw new QuizRoomError(
+          'QUIZ_COORDINATOR_ALREADY_FROZEN',
+          `Coordinator for ${params.eventId} is already frozen with a different configuration`,
+          409
+        );
+      }
 
       this.storage.exec(
         `INSERT INTO coordinator_events (

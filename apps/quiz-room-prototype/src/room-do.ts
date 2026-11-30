@@ -509,6 +509,13 @@ export class QuizRoomEngine {
         };
         this.writeAlarmStateSync(initial);
         this.scheduleNextAlarmSync(config, initial);
+      } else if (!existingAlarm.sealed) {
+        const updated: RoomAlarmState = {
+          ...existingAlarm,
+          eventStatus: config.status === 'cancelled' ? 'cancelled' : 'active',
+        };
+        this.writeAlarmStateSync(updated);
+        this.scheduleNextAlarmSync(config, updated);
       }
       this.cachedConfig = config;
       this.rebuildVariantIndex(config);

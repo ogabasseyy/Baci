@@ -7,6 +7,7 @@ import {
   createEmptyControlState,
   QuizControlStateStore,
 } from '../src/control-state';
+import { EventCoordinatorEngine } from '../src/coordinator';
 import { quizAnswerKeyHash } from '../src/crypto';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
 import { QuizRoomEngine } from '../src/room-do';
@@ -723,6 +724,128 @@ describe('Stage 3 operational hardening', () => {
       'evt-trim-1:room-0000',
       'evt-trim-1:room-0001',
     ]);
+  });
+
+  it('reschedules room alarm when retrying initialize() with updated endsAtMs on same storage', async () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    const controlState = new QuizControlStateStore();
+    controlState.applySnapshot(createEmptyControlState(Date.now(), 1));
+    const room = new QuizRoomEngine({
+      roomId: 'evt-retry:room-0000',
+      storage,
+      controlState,
+    });
+    const nowMs = Date.now();
+    const initialConfig = await makeConfig('evt-retry', nowMs);
+
+    room.initialize(initialConfig);
+    expect(room.getNextAlarmMs()).toBe(initialConfig.endsAtMs);
+
+    const laterEndsAtMs = initialConfig.endsAtMs + 120_000;
+    room.initialize({ ...initialConfig, endsAtMs: laterEndsAtMs });
+    expect(room.getNextAlarmMs()).toBe(laterEndsAtMs);
+
+    const earlierEndsAtMs = initialConfig.endsAtMs - 15_000;
+    room.initialize({ ...initialConfig, endsAtMs: earlierEndsAtMs });
+    expect(room.getNextAlarmMs()).toBe(earlierEndsAtMs);
+  });
+
+  it('rejects conflicting coordinator re-freeze with 409 while allowing idempotent replay', () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    const coordinator = new EventCoordinatorEngine({
+      storage,
+      roomClient: {
+        sealRoom: async () => {
+          throw new Error('unexpected seal call');
+        },
+      },
+    });
+    const endsAtMs = Date.now() + 60_000;
+
+    coordinator.freezeExpectedRooms({
+      eventId: 'evt-freeze-conflict',
+      endsAtMs,
+      expectedRoomIds: ['evt-freeze-conflict:room-0000'],
+    });
+    // Identical replay is idempotent
+    expect(() =>
+      coordinator.freezeExpectedRooms({
+        eventId: 'evt-freeze-conflict',
+        endsAtMs,
+        expectedRoomIds: ['evt-freeze-conflict:room-0000'],
+      })
+    ).not.toThrow();
+
+    // Conflicting room list or endsAtMs throws 409
+    expect(() =>
+      coordinator.freezeExpectedRooms({
+        eventId: 'evt-freeze-conflict',
+        endsAtMs: endsAtMs + 10_000,
+        expectedRoomIds: ['evt-freeze-conflict:room-0000'],
+      })
+    ).toThrow(/already frozen/i);
+  });
+
+  it('accepts draft status and rejects invariant violations before mutating coordinator', async () => {
+    const calls: string[] = [];
+    const env = {
+      QUIZ_TICKET_SECRET: 't-sec',
+      QUIZ_JWT_SECRET: 'j-sec',
+      QUIZ_INTERNAL_COORDINATOR_SECRET: COORD_SECRET,
+      QUIZ_ROOM: createStubNamespace((id, path) => {
+        calls.push(`room:${id}:${path}`);
+        return { ok: true, roomId: id };
+      }),
+      LIVE_RANK_INDEX: createStubNamespace(() => ({ ok: true })),
+      RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
+      EVENT_COORDINATOR: createStubNamespace((id, path) => {
+        calls.push(`coord:${id}:${path}`);
+        return { ok: true };
+      }),
+      DEMO_STATE: createStubNamespace(() => ({ ok: true })),
+    };
+
+    const baseConfig = await makeConfig('evt-inv-1', Date.now());
+    const badTimingRes = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: ['evt-inv-1:room-0000'],
+          config: { ...baseConfig, endsAtMs: baseConfig.startsAtMs },
+        }),
+      }),
+      env as never
+    );
+    expect(badTimingRes.status).toBe(400);
+    expect(calls).toEqual([]);
+
+    const tooManyRoomsRes = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: Array.from({ length: 257 }, (_, i) => `evt-inv-1:room-${i}`),
+          config: baseConfig,
+        }),
+      }),
+      env as never
+    );
+    expect(tooManyRoomsRes.status).toBe(400);
+    expect(calls).toEqual([]);
+
+    const draftRes = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: ['evt-inv-1:room-0000'],
+          config: { ...baseConfig, status: 'draft' },
+        }),
+      }),
+      env as never
+    );
+    expect(draftRes.status).toBe(200);
   });
 
   it('configures a dead-letter queue on the Stage 1/3 attempts queue consumer in wrangler.jsonc', () => {

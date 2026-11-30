@@ -1091,25 +1091,29 @@ export default {
             refreshRes.status
           );
         }
-        await Promise.all(
-          roomIds.map(async (roomId) => {
-            const stub = getWeurStub(env.QUIZ_ROOM, roomId);
-            const res = await stub.fetch(
-              'https://room.internal/internal/init',
-              {
-                method: 'POST',
-                body: JSON.stringify(config),
-              }
-            );
-            if (!res.ok) {
-              throw new QuizRoomError(
-                'QUIZ_ROOM_INIT_FAILED',
-                `Failed to init room ${roomId}`,
-                res.status
+        const initBatchSize = 16;
+        for (let i = 0; i < roomIds.length; i += initBatchSize) {
+          const chunk = roomIds.slice(i, i + initBatchSize);
+          await Promise.all(
+            chunk.map(async (roomId) => {
+              const stub = getWeurStub(env.QUIZ_ROOM, roomId);
+              const res = await stub.fetch(
+                'https://room.internal/internal/init',
+                {
+                  method: 'POST',
+                  body: JSON.stringify(config),
+                }
               );
-            }
-          })
-        );
+              if (!res.ok) {
+                throw new QuizRoomError(
+                  'QUIZ_ROOM_INIT_FAILED',
+                  `Failed to init room ${roomId}`,
+                  res.status
+                );
+              }
+            })
+          );
+        }
         const freezeRes = await coordStub.fetch(
           'https://coord.internal/internal/freeze',
           {

@@ -17,6 +17,8 @@ const VALID_STATUSES = new Set<string>([
   'completed',
   'cancelled',
 ]);
+const MAX_INIT_ROOMS = 256;
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 function invalid(message: string): never {
   throw new QuizRoomError('QUIZ_INVALID_INPUT', message, 400);
@@ -73,17 +75,25 @@ function parseOption(raw: unknown, path: string): QuizQuestionOption {
   };
 }
 
-function parseVariant(raw: unknown, path: string): QuizQuestionVariant {
+function parseVariant(
+  raw: unknown,
+  path: string,
+  expectedSlotId: string
+): QuizQuestionVariant {
   if (!isRecord(raw)) invalid(`${path} must be an object`);
-  if (!Array.isArray(raw.options)) {
-    invalid(`${path}.options must be an array`);
+  if (!Array.isArray(raw.options) || raw.options.length === 0) {
+    invalid(`${path}.options must be a non-empty array`);
   }
   if (typeof raw.active !== 'boolean') {
     invalid(`${path}.active must be a boolean`);
   }
+  const slotId = requireNonEmptyString(raw.slotId, `${path}.slotId`);
+  if (slotId !== expectedSlotId) {
+    invalid(`${path}.slotId must match parent slot.id`);
+  }
   return {
     id: requireNonEmptyString(raw.id, `${path}.id`),
-    slotId: requireNonEmptyString(raw.slotId, `${path}.slotId`),
+    slotId,
     prompt: requireNonEmptyString(raw.prompt, `${path}.prompt`),
     options: raw.options.map((opt, idx) =>
       parseOption(opt, `${path}.options[${idx}]`)
@@ -104,12 +114,13 @@ function parseSlot(raw: unknown, path: string): QuizQuestionSlot {
   if (!Array.isArray(raw.variants) || raw.variants.length === 0) {
     invalid(`${path}.variants must be a non-empty array`);
   }
+  const id = requireNonEmptyString(raw.id, `${path}.id`);
   return {
-    id: requireNonEmptyString(raw.id, `${path}.id`),
+    id,
     slotIndex: requireNonNegativeInt(raw.slotIndex, `${path}.slotIndex`),
     active: raw.active,
     variants: raw.variants.map((variant, idx) =>
-      parseVariant(variant, `${path}.variants[${idx}]`)
+      parseVariant(variant, `${path}.variants[${idx}]`, id)
     ),
   };
 }
@@ -139,6 +150,9 @@ function parseEventConfig(raw: unknown): QuizEventConfig {
   const maxAttempts = requirePositiveInt(raw.maxAttempts, 'config.maxAttempts');
   const startsAtMs = requireFiniteNumber(raw.startsAtMs, 'config.startsAtMs');
   const endsAtMs = requireFiniteNumber(raw.endsAtMs, 'config.endsAtMs');
+  if (endsAtMs <= startsAtMs) {
+    invalid('config.endsAtMs must be greater than config.startsAtMs');
+  }
   if (typeof raw.status !== 'string' || !VALID_STATUSES.has(raw.status)) {
     invalid('config.status must be a valid quiz event status');
   }
@@ -148,6 +162,25 @@ function parseEventConfig(raw: unknown): QuizEventConfig {
   const slots = raw.slots.map((slot, idx) =>
     parseSlot(slot, `config.slots[${idx}]`)
   );
+  const activeSlots = [...slots]
+    .filter((slot) => slot.active)
+    .sort((a, b) => a.slotIndex - b.slotIndex)
+    .slice(0, questionCount);
+  if (activeSlots.length < questionCount) {
+    invalid(
+      'config.slots must contain at least config.questionCount active slots'
+    );
+  }
+  for (const slot of activeSlots) {
+    const hasPlayableVariant = slot.variants.some(
+      (variant) => variant.active && SHA256_HEX_RE.test(variant.answerKeyHash)
+    );
+    if (!hasPlayableVariant) {
+      invalid(
+        `active slot ${slot.id} must have at least one active variant with a 64-hex answerKeyHash`
+      );
+    }
+  }
   const retentionPeriodMs = optionalPositiveFiniteNumber(
     raw.retentionPeriodMs,
     'config.retentionPeriodMs'
@@ -189,8 +222,12 @@ export function parseInitRoomsPayload(raw: unknown): ParsedInitRoomsPayload {
   if (!isRecord(raw)) {
     invalid('init-rooms payload must be an object');
   }
-  if (!Array.isArray(raw.roomIds) || raw.roomIds.length === 0) {
-    invalid('roomIds must be a non-empty array of strings');
+  if (
+    !Array.isArray(raw.roomIds) ||
+    raw.roomIds.length === 0 ||
+    raw.roomIds.length > MAX_INIT_ROOMS
+  ) {
+    invalid(`roomIds must be an array of 1 to ${MAX_INIT_ROOMS} strings`);
   }
   const seen = new Set<string>();
   const roomIds: string[] = [];

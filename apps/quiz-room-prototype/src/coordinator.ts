@@ -243,6 +243,7 @@ export class EventCoordinatorEngine {
     endsAtMs: number;
     expectedRoomIds: readonly string[];
   }): void {
+    this.ensureSchemaSync();
     this.storage.transactionSync(() => {
       const check = this.assertFreezeCompatible(params);
       if (check.frozen) return;

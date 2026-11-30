@@ -110,6 +110,9 @@ export class CoordinatorProvisioningStore {
     | { status: 'reserved'; provisioningEpoch: number }
     | { status: 'already_frozen' } {
     const leaseTtlMs = params.leaseTtlMs ?? 30_000;
+    // Ensure schema outside the rollback scope so a 409 inside the transaction
+    // never rolls back newly added tables while leaving schemaInitialized=true.
+    this.ensureSchemaSync();
     return this.storage.transactionSync(() => {
       const check = this.assertFreezeCompatible({
         eventId: params.eventId,
@@ -186,8 +189,8 @@ export class CoordinatorProvisioningStore {
     leaseTtlMs?: number;
   }): void {
     const leaseTtlMs = params.leaseTtlMs ?? 30_000;
+    this.ensureSchemaSync();
     this.storage.transactionSync(() => {
-      this.ensureSchemaSync();
       const lease = this.storage.exec<{ attempt_id: string }>(
         `SELECT attempt_id FROM coordinator_init_leases WHERE event_id = ?`,
         params.eventId
@@ -209,6 +212,7 @@ export class CoordinatorProvisioningStore {
   }
 
   commitInitProvisioning(params: CommitInitProvisioningParams): void {
+    this.ensureSchemaSync();
     this.storage.transactionSync(() => {
       const check = this.assertFreezeCompatible({
         eventId: params.eventId,
@@ -275,8 +279,8 @@ export class CoordinatorProvisioningStore {
     eventId: string;
     attemptId: string;
   }): void {
+    this.ensureSchemaSync();
     this.storage.transactionSync(() => {
-      this.ensureSchemaSync();
       this.storage.exec(
         `DELETE FROM coordinator_init_leases WHERE event_id = ? AND attempt_id = ?`,
         params.eventId,

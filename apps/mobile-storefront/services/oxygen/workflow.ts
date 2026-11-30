@@ -52,6 +52,14 @@ export function createOxygenWorkflow(options: {
     try {
       await task(generation);
     } catch (error) {
+      if (
+        error instanceof OxygenClientError &&
+        error.status === 409 &&
+        ownedWorkflowId &&
+        alive &&
+        generation === revision
+      )
+        await read(generation).catch(() => undefined);
       if (generation === revision)
         publish({
           error:

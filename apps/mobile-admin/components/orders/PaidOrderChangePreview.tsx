@@ -49,8 +49,7 @@ export function PaidOrderChangePreview({
   const money = (minor: number) => formatPrice(minor / 100);
   const canRecordStaffTopUp = preview.canRecordStaffTopUp === true;
   const requiresEvidence =
-    preview.adjustmentMinor > 0 &&
-    (preview.bankEvidence !== undefined || !canRecordStaffTopUp);
+    preview.adjustmentMinor > 0 && preview.bankEvidence !== undefined;
   return (
     <>
       {[preview.beforeLine, preview.afterLine].map((line, index) => (
@@ -74,6 +73,14 @@ export function PaidOrderChangePreview({
             ? `Extra payment ${money(preview.adjustmentMinor)}`
             : `Refund owed ${money(-preview.adjustmentMinor)}`}
       </Text>
+      {preview.adjustmentMinor > 0 &&
+        preview.bankEvidence === undefined &&
+        !canRecordStaffTopUp && (
+          <Text style={{ color: colors.textSecondary }}>
+            Balance due {money(preview.adjustmentMinor)}. Fulfillment will be
+            held until the extra payment is recorded.
+          </Text>
+        )}
       {canRecordStaffTopUp && (
         <>
           <Text style={{ color: colors.text }}>Record payment</Text>

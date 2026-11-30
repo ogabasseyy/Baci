@@ -81,6 +81,17 @@ it('shows the quoted increase and keeps receipt entry tied to the POS choice', (
   rerender(
     <PaidOrderChangePreview
       {...props}
+      preview={{ ...props.preview, canRecordStaffTopUp: false }}
+    />
+  );
+  expect(
+    screen.getByText(
+      'Balance due ₦20000.00. Fulfillment will be held until the extra payment is recorded.'
+    )
+  ).toBeTruthy();
+  rerender(
+    <PaidOrderChangePreview
+      {...props}
       preview={{
         ...props.preview,
         canRecordStaffTopUp: false,

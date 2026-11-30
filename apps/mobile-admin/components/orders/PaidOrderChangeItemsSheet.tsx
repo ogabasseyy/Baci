@@ -12,8 +12,8 @@ import {
   paidOrderAmendment,
 } from '@/lib/paid-order-amendment-api';
 import { generateUUID } from '@/utils/uuid';
+import { createPaidOrderChangeActionRenderer } from './createPaidOrderChangeActionRenderer';
 import type { OrderDetailsItem } from './order-details.types';
-import { PaidOrderChangeAction } from './PaidOrderChangeAction';
 import { PaidOrderChangeMessage } from './PaidOrderChangeMessage';
 import { PaidOrderChangePendingConfirmation } from './PaidOrderChangePendingConfirmation';
 import { PaidOrderChangePreview } from './PaidOrderChangePreview';
@@ -98,21 +98,7 @@ export function PaidOrderChangeItemsSheet({
     payment.reset();
   }
 
-  const action = (
-    label: string,
-    press: () => void,
-    disabled = false,
-    selected?: boolean,
-    key = label
-  ) => (
-    <PaidOrderChangeAction
-      key={key}
-      label={label}
-      onPress={press}
-      disabled={disabled || busy}
-      selected={selected}
-    />
-  );
+  const action = createPaidOrderChangeActionRenderer(busy);
 
   const inputStyle = paidOrderChangeInputStyle(colors);
 

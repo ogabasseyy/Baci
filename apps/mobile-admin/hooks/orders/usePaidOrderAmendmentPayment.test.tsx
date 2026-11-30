@@ -45,6 +45,15 @@ describe('usePaidOrderAmendmentPayment', () => {
     });
   });
 
+  it('allows a standard positive adjustment without an evidence-backed payment', () => {
+    const { result } = renderHook(() =>
+      usePaidOrderAmendmentPayment(preview({ bankEvidence: undefined }))
+    );
+
+    expect(result.current.paymentReady).toBe(true);
+    expect(result.current.paymentFields).toEqual({});
+  });
+
   it('allows an enabled cash top-up and clears a prior evidence selection', () => {
     const { result } = renderHook(() =>
       usePaidOrderAmendmentPayment(

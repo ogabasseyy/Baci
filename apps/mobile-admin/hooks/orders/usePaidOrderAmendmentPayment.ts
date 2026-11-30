@@ -11,7 +11,7 @@ export function usePaidOrderAmendmentPayment(preview: AmendmentPreview | null) {
   const requiresEvidence =
     preview !== null &&
     preview.adjustmentMinor > 0 &&
-    (preview.bankEvidence !== undefined || !canRecordStaffTopUp);
+    preview.bankEvidence !== undefined;
   const staffTopUp = staffTopUpSchema.safeParse(
     staffMethod === 'pos'
       ? { method: staffMethod, receiptReference }
@@ -19,6 +19,7 @@ export function usePaidOrderAmendmentPayment(preview: AmendmentPreview | null) {
   ).data;
   const paymentReady =
     !requiresPayment ||
+    (!requiresEvidence && !canRecordStaffTopUp) ||
     Boolean(
       (requiresEvidence && evidenceId) || (canRecordStaffTopUp && staffTopUp)
     );

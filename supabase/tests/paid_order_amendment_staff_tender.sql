@@ -29,6 +29,10 @@ BEGIN
     IF quote ? 'canRecordStaffTopUp' THEN RAISE EXCEPTION 'Staff tender unexpectedly enabled by default'; END IF;
     UPDATE private.paid_order_amendment_config SET staff_tender_enabled = true,version = version + 1
     WHERE merchant_id = m;
+    IF (SELECT verified_cash_pos_enabled FROM private.paid_order_amendment_config
+        WHERE merchant_id = m) THEN
+      RAISE EXCEPTION 'Staff tender fixture must not enable separately verified cash/POS imports';
+    END IF;
     INSERT INTO private.paid_order_bank_evidence(
       merchant_id,account_id,bank_transaction_id,direction,amount_minor,currency,
       occurred_at,statement_entry,bound_order_id,collection_method

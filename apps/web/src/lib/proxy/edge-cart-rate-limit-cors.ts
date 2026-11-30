@@ -4,22 +4,22 @@ import {
   isAllowedEdgeCartOriginShape,
 } from './edge-cart-origin';
 import { isLocalhost, ROOT_DOMAIN } from './host';
+import { isWarmMappedCustomDomain } from './is-warm-mapped-custom-domain';
 
 /**
  * Attaches cookieless CORS + Vary headers to middleware 429 rate-limit
- * responses on edge-cart routes when the caller presents an admitted origin,
- * so browsers expose `status === 429` and `Retry-After` / `retryAfter` instead
- * of an opaque network error.
+ * responses on edge-cart routes when the caller presents an admitted edge
+ * origin or an already-warm custom-domain mapping in memory. Never performs
+ * uncached Edge Config or database lookups on the rejected path.
  */
-export async function decorateEdgeCartRateLimitResponse(
+export function decorateEdgeCartRateLimitResponse(
   request: NextRequest,
   pathname: string,
   response: NextResponse,
-  options: {
-    isRecentlyUnmappedCustomDomain: (hostname: string) => boolean;
-    resolveCustomDomainSlug: (hostname: string) => Promise<string | null>;
+  options?: {
+    isWarmCustomDomain?: (hostname: string) => boolean;
   }
-): Promise<NextResponse> {
+): NextResponse {
   if (!EDGE_CART_CORS_API_PATHS.has(pathname)) {
     return response;
   }
@@ -44,20 +44,15 @@ export async function decorateEdgeCartRateLimitResponse(
   const hostname = parsed.hostname.replace(/\.+$/, '').toLowerCase();
   const normalizedRoot = ROOT_DOMAIN.toLowerCase();
   const isHttpsDefaultPort = parsed.protocol === 'https:' && parsed.port === '';
-  let allowed =
+  const checkWarmCustomDomain =
+    options?.isWarmCustomDomain ?? isWarmMappedCustomDomain;
+  const allowed =
     isAllowedEdgeCartOriginShape(parsed.origin, pathname) ||
     (isHttpsDefaultPort &&
       (hostname === normalizedRoot ||
-        hostname.endsWith(`.${normalizedRoot}`))) ||
+        hostname.endsWith(`.${normalizedRoot}`) ||
+        checkWarmCustomDomain(hostname))) ||
     (process.env.NODE_ENV !== 'production' && isLocalhost(hostname));
-
-  if (
-    !allowed &&
-    isHttpsDefaultPort &&
-    !options.isRecentlyUnmappedCustomDomain(hostname)
-  ) {
-    allowed = Boolean(await options.resolveCustomDomainSlug(hostname));
-  }
 
   if (allowed) {
     response.headers.set('Access-Control-Allow-Origin', parsed.origin);

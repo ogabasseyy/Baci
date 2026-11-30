@@ -23,13 +23,17 @@ const CART_CGNAT_MULTIPLIER = 25;
 const CART_CGNAT_MIN_CEILING_PER_MINUTE = 1_500;
 const HANDOFF_PREVIEW_TOKEN_PATTERN = /^ch1\.\S{3,2044}$/;
 
+const CART_CGNAT_CLIENT_CREDENTIAL_PATHS: ReadonlySet<string> = new Set([
+  '/api/storefront/cart',
+  '/api/storefront/cart/bootstrap',
+  '/api/storefront/cart/commands',
+  '/api/storefront/cart/handoff',
+  '/api/storefront/cart/handoff/redeem',
+  '/api/storefront/cart/checkout',
+]);
+
 function isCartClientRateLimitPath(pathname: string): boolean {
-  return (
-    pathname === '/api/storefront/cart' ||
-    (pathname.startsWith('/api/storefront/cart/') &&
-      pathname !== '/api/storefront/cart/legacy' &&
-      pathname !== '/api/storefront/cart/preflight')
-  );
+  return CART_CGNAT_CLIENT_CREDENTIAL_PATHS.has(pathname);
 }
 
 /**

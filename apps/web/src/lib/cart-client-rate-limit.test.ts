@@ -247,4 +247,44 @@ describe('checkCartClientRateLimit via checkRateLimit', () => {
     expect(blocked.allowed).toBe(false);
     expect(blocked.limit).toBe(20);
   });
+
+  it('keeps non-CGNAT cart subpaths on the standard per-IP bucket even when rotating valid credentials are supplied', async () => {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const uuid = `33333333-3333-4333-8333-${String(attempt).padStart(12, '0')}`;
+      expect(
+        (
+          await checkRateLimit(
+            new NextRequest(
+              'https://ogabassey.usebaci.com/api/storefront/cart/account',
+              {
+                method: 'POST',
+                headers: {
+                  'x-baci-client-credential': uuid,
+                  'x-real-ip': '102.89.34.200',
+                },
+              }
+            )
+          )
+        ).allowed
+      ).toBe(true);
+    }
+
+    for (const restrictedPath of [
+      '/api/storefront/cart/account',
+      '/api/storefront/cart/realtime',
+      '/api/storefront/cart/session/revoke',
+    ]) {
+      const blocked = await checkRateLimit(
+        new NextRequest(`https://ogabassey.usebaci.com${restrictedPath}`, {
+          method: 'POST',
+          headers: {
+            'x-baci-client-credential': '44444444-4444-4444-8444-444444444444',
+            'x-real-ip': '102.89.34.200',
+          },
+        })
+      );
+      expect(blocked.allowed).toBe(false);
+      expect(blocked.limit).toBe(100);
+    }
+  });
 });

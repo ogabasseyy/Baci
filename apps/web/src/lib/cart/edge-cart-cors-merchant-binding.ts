@@ -6,6 +6,7 @@ import { extractSubdomain, RESERVED_SUBDOMAINS } from '@/lib/proxy/host';
 import type { CartRequestOriginClassification } from './edge-cart-cors-origin';
 import { extractPreviewMerchantUuid } from './extract-preview-merchant-uuid';
 import type { CartRouteMerchant } from './merchant-resolution-types';
+import { warmCartCorsCustomDomains } from './warm-cart-cors-custom-domains';
 
 function stripLeadingWww(hostname: string): string {
   return hostname.startsWith('www.') ? hostname.slice('www.'.length) : hostname;
@@ -54,9 +55,12 @@ function matchesMerchantDirectly(
 
     const customDomain = merchant.customDomain?.trim().toLowerCase();
     if (customDomain) {
-      return (
-        stripLeadingWww(originInfo.hostname) === stripLeadingWww(customDomain)
-      );
+      const bareCustomDomain = stripLeadingWww(customDomain);
+      if (stripLeadingWww(originInfo.hostname) === bareCustomDomain) {
+        warmCartCorsCustomDomains.setPositive(bareCustomDomain, slug);
+        return true;
+      }
+      return false;
     }
   }
 

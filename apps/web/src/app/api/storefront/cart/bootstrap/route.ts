@@ -4,6 +4,7 @@ import { requestUsesSharedPlatformHost } from '@/lib/cart/body-proof-host';
 import { getCartProofEnvironment } from '@/lib/cart/cart-runtime-env';
 import { handleCartCorsPreflight } from '@/lib/cart/edge-cart-cors';
 import { finalizeCartCorsResponse } from '@/lib/cart/finalize-cart-cors-response';
+import { resolvePreResolutionQuotaCorsOrigin } from '@/lib/cart/pre-resolution-quota-cors-origin';
 import {
   cartSessionCookieName,
   readCookieFromRequest,
@@ -80,7 +81,10 @@ export async function POST(request: NextRequest) {
     if (!preQuota.allowed) {
       return finalizeCartCorsResponse(
         cartErrorResponse('quota_exceeded'),
-        null
+        resolvePreResolutionQuotaCorsOrigin(
+          request,
+          '/api/storefront/cart/bootstrap'
+        )
       );
     }
 

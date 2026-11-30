@@ -26,6 +26,9 @@ export function resolveOrderCartAuthority(
         input.supabase,
         input.merchantId
       );
+      // Intentionally trades checkout availability for cart-authority integrity
+      // on unbound requests presenting stale cart cookies during a `merchants`
+      // lookup failure so `SHARED_CART_BINDING_REQUIRED` cannot be bypassed.
       return access.error ? true : access.allowed;
     },
     {

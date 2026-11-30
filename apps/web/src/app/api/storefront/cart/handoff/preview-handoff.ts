@@ -3,6 +3,7 @@ import { classifyCartRequestOrigin } from '@/lib/cart/edge-cart-cors-origin';
 import { finalizeCartCorsResponse } from '@/lib/cart/finalize-cart-cors-response';
 import { rpcHandoffMerchantId, rpcPreviewHandoff } from '@/lib/cart/handoff';
 import { isMcpWebsiteHandoff } from '@/lib/cart/mcp-handoff-preview';
+import { resolvePreResolutionQuotaCorsOrigin } from '@/lib/cart/pre-resolution-quota-cors-origin';
 import {
   CART_HANDOFF_PREVIEW_SCOPE,
   checkAnonymousCartQuota,
@@ -53,7 +54,10 @@ export async function previewCartHandoffResponse(request: NextRequest) {
     if (!preQuota.allowed) {
       return finalizeCartCorsResponse(
         cartErrorResponse('quota_exceeded'),
-        null
+        resolvePreResolutionQuotaCorsOrigin(
+          request,
+          '/api/storefront/cart/handoff'
+        )
       );
     }
 

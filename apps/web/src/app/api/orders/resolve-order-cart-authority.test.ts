@@ -18,7 +18,7 @@ vi.mock('@/lib/cart/order-route-binding', () => ({
 import { resolveOrderCartAuthority } from './resolve-order-cart-authority';
 
 describe('resolveOrderCartAuthority', () => {
-  it('passes server-cart enrollment and fails closed (enrolled=true) when feature lookup errors', async () => {
+  it('passes server-cart enrollment and sacrifices availability to preserve cart-authority integrity (enrolled=true) when feature lookup errors', async () => {
     mocks.resolveAuthority.mockImplementation(
       async (
         _req: unknown,

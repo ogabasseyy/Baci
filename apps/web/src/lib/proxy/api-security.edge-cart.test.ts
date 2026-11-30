@@ -21,6 +21,7 @@ vi.mock('./host', async () => {
 });
 
 import { getApiSecurityContext, runApiSecurityStage } from './api-security';
+import { getSlugForOriginCustomDomain } from './host';
 
 describe('API security stage for isolated edge cart origins', () => {
   beforeEach(() => {
@@ -179,5 +180,6 @@ describe('API security stage for isolated edge cart origins', () => {
     expect(evil429?.status).toBe(429);
     expect(evil429?.headers.get('access-control-allow-origin')).toBeNull();
     expect(evil429?.headers.get('vary')).toBe('Origin');
+    expect(getSlugForOriginCustomDomain).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { warmCartCorsCustomDomains } from '@/lib/cart/warm-cart-cors-custom-domains';
 import {
   ANALYTICS_CONVERSION_API_PATH,
   isAliasApiShapedOnRewritableHost,
@@ -102,11 +103,7 @@ export async function runApiSecurityStage(
       return decorateEdgeCartRateLimitResponse(
         request,
         apiRateLimitPathname,
-        rateLimitResponse,
-        {
-          isRecentlyUnmappedCustomDomain,
-          resolveCustomDomainSlug: getSlugForOriginCustomDomain,
-        }
+        rateLimitResponse
       );
     }
   }
@@ -167,12 +164,17 @@ export async function runApiSecurityStage(
     isAllowedEdgeCartOriginShape(origin, apiSecurityPathname);
   if (isAllowed) return null;
   const customSlug = await getSlugForOriginCustomDomain(originHostname);
-  return customSlug
-    ? null
-    : NextResponse.json(
-        { error: 'Cross-origin request blocked' },
-        { status: 403 }
-      );
+  if (customSlug) {
+    warmCartCorsCustomDomains.setPositive(
+      originHostname.replace(/^www\./, ''),
+      customSlug
+    );
+    return null;
+  }
+  return NextResponse.json(
+    { error: 'Cross-origin request blocked' },
+    { status: 403 }
+  );
 }
 
 function isOriginCheckExempt(request: NextRequest, pathname: string): boolean {

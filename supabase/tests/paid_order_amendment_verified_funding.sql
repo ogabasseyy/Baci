@@ -9,6 +9,7 @@ INSERT INTO verified_funding_cases VALUES
   ('same_price_unknown',pg_temp.verified_funding_fixture('synthetic_new_gateway',false,0)),
   ('credit_direct_scenario_disabled',pg_temp.verified_funding_fixture('credit_direct')),
   ('credit_direct_wrong_provider_scenario',pg_temp.verified_funding_fixture('credit_direct')),
+  ('credit_direct_downgrade_without_refund',pg_temp.verified_funding_fixture('credit_direct',false,-2000000)),
   ('lower_price',pg_temp.verified_funding_fixture('credit_direct',false,-2000000)),
   ('paused',pg_temp.verified_funding_fixture('credit_direct')),
   ('funding_mismatch',pg_temp.verified_funding_fixture('credit_direct')),
@@ -43,6 +44,12 @@ UPDATE private.paid_order_amendment_config config
 SET scenarios = ARRAY['verified_funds:other_lender:serialized_variant:upgrade']
 FROM verified_funding_cases fixture
 WHERE fixture.kind = 'credit_direct_wrong_provider_scenario'
+  AND config.merchant_id = (fixture.ids->>'merchant')::uuid;
+UPDATE private.paid_order_amendment_config config
+SET scenarios = ARRAY['verified_funds:credit_direct:serialized_variant:downgrade'],
+  verified_credit_direct_refunds_enabled = true
+FROM verified_funding_cases fixture
+WHERE fixture.kind = 'credit_direct_downgrade_without_refund'
   AND config.merchant_id = (fixture.ids->>'merchant')::uuid;
 SELECT set_config('request.jwt.claim.role','service_role',true);
 SELECT public.register_paid_order_bank_evidence(config.bank_account_id,'SYNTHETIC-DUPLICATE','incoming',
@@ -99,6 +106,19 @@ BEGIN
       END;
       CONTINUE;
     END IF;
+    IF fixture.kind = 'credit_direct_downgrade_without_refund' THEN
+      IF public.read_paid_order_amendment_workspace(order_id)->>'canStart' IS DISTINCT FROM 'false' THEN
+        RAISE EXCEPTION 'Credit Direct downgrade was advertised without refund approval';
+      END IF;
+      BEGIN
+        PERFORM public.preview_paid_order_amendment(order_id,jsonb_build_object(
+          'lineId',fixture.ids->>'line','replacement',jsonb_build_object('kind','variant','id',fixture.ids->>'variant')));
+        RAISE EXCEPTION 'Credit Direct downgrade was admitted without refund approval';
+      EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'verified_funding_refund_review_required' THEN RAISE; END IF;
+      END;
+      CONTINUE;
+    END IF;
     IF fixture.kind IN ('mixed_legacy','same_price_cash','same_price_unknown') THEN
       IF public.read_paid_order_amendment_workspace(order_id)->>'canStart' IS DISTINCT FROM 'false' THEN
         RAISE EXCEPTION 'unsupported verified funding method was advertised';
@@ -113,7 +133,7 @@ BEGIN
       CONTINUE;
     END IF;
     IF fixture.kind IN ('paused','lower_price','funding_mismatch','duplicate_transfer') THEN
-      IF fixture.kind IN ('paused','funding_mismatch','duplicate_transfer')
+      IF fixture.kind IN ('paused','lower_price','funding_mismatch','duplicate_transfer')
         AND public.read_paid_order_amendment_workspace(order_id)->>'canStart' IS DISTINCT FROM 'false' THEN
         RAISE EXCEPTION 'unqualified funding still advertises paid-order changes';
       END IF;

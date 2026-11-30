@@ -129,6 +129,18 @@ BEGIN
   UPDATE private.paid_order_amendment_config
   SET scenarios = ARRAY['paystack_integration_wallet:serialized_variant:upgrade']
   WHERE merchant_id = v_merchant;
+  UPDATE public.product_variants SET price_override = 250000 WHERE id = v_new_variant;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'A cheaper replacement with only the upgrade scenario still advertises paid-order changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'A cheaper replacement was admitted with only the upgrade scenario';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'scenario_disabled' THEN RAISE; END IF;
+  END;
+  UPDATE public.product_variants SET price_override = NULL WHERE id = v_new_variant;
   UPDATE public.order_items SET product_id = NULL WHERE id = v_line;
   IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
     RAISE EXCEPTION 'Order with a missing original product still advertises paid-order changes';
@@ -226,6 +238,18 @@ BEGIN
     IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
   END;
   UPDATE public.orders SET payment_method = 'card' WHERE id = v_order;
+  UPDATE public.variant_inventory SET status = 'sold', sold_at = now() WHERE id = v_old_unit;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Paid order with an already-sold original serialized unit still advertises item changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'Preview admitted a sold original serialized unit';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+  END;
+  UPDATE public.variant_inventory SET status = 'reserved', sold_at = NULL WHERE id = v_old_unit;
 END
 $$;
 ROLLBACK;

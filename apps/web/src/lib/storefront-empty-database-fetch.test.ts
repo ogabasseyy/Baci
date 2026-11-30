@@ -108,6 +108,19 @@ describe('BACI_STOREFRONT_BUILD_READS=empty', () => {
     expect(response.status).toBe(406);
   });
 
+  it('fails an already aborted read, as the real fetch does', async () => {
+    vi.stubEnv('BACI_STOREFRONT_BUILD_READS', 'empty');
+    const read = createStorefrontPublicReadFetch();
+    const signal = AbortSignal.abort();
+
+    await expect(read(`${REST_URL}/categories`, { signal })).rejects.toBe(
+      signal.reason
+    );
+    await expect(
+      read(new Request(`${REST_URL}/categories`, { signal }))
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   // Node's fetch refuses a relative address, so the stand-in must too: taking
   // one would pass this CI step for a page that fails in production.
   it('rejects a relative address, as the real fetch does', async () => {

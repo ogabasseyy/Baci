@@ -26,18 +26,20 @@ const LOOKUP_PATHS = new Set(
 );
 
 function answer(input: RequestInfo | URL, init?: RequestInit): Response {
+  // As with the real fetch, `init` replaces what a Request input carries.
+  const request = input instanceof Request ? input : undefined;
+  (init?.signal ?? request?.signal)?.throwIfAborted();
   const { pathname } = new URL(input instanceof Request ? input.url : input);
 
+  // Only tables and functions are stood in for. A page that starts needing
+  // storage or auth to prerender fails here, not on a made-up answer.
   if (!pathname.startsWith(REST_PATH)) {
     return Response.json({ message: 'No such service' }, { status: 503 });
   }
   if (LOOKUP_PATHS.has(pathname)) {
     return Response.json([{ resolution_status: 'not_found' }]);
   }
-  // As with the real fetch, headers in `init` replace the Request's own.
-  const headers = new Headers(
-    init?.headers ?? (input instanceof Request ? input.headers : undefined)
-  );
+  const headers = new Headers(init?.headers ?? request?.headers);
   if (headers.get('accept') === SINGLE_ROW_ACCEPT) {
     return Response.json(
       { code: 'PGRST116', message: 'The result contains 0 rows' },

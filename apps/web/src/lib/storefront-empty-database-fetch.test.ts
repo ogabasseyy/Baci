@@ -96,6 +96,28 @@ describe('BACI_STOREFRONT_BUILD_READS=empty', () => {
     expect(network).not.toHaveBeenCalled();
   });
 
+  it('reads the address and Accept header of a Request input', async () => {
+    vi.stubEnv('BACI_STOREFRONT_BUILD_READS', 'empty');
+    forbidNetwork();
+    const request = new Request(`${REST_URL}/merchants?select=id`, {
+      headers: { accept: 'application/vnd.pgrst.object+json' },
+    });
+
+    const response = await createStorefrontPublicReadFetch()(request);
+
+    expect(response.status).toBe(406);
+  });
+
+  // Node's fetch refuses a relative address, so the stand-in must too: taking
+  // one would pass this CI step for a page that fails in production.
+  it('rejects a relative address, as the real fetch does', async () => {
+    vi.stubEnv('BACI_STOREFRONT_BUILD_READS', 'empty');
+
+    await expect(
+      createStorefrontPublicReadFetch()('/rest/v1/categories')
+    ).rejects.toThrow(TypeError);
+  });
+
   describe.each(FACTORIES)('%s outside the CI pass', (_name, createFetch) => {
     it.each([
       'bounded',

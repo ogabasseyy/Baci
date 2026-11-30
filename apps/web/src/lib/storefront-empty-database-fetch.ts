@@ -1,15 +1,28 @@
+import type { StorefrontDatabase } from '@/types/storefront-database';
+
 const REST_PATH = '/rest/v1/';
 const SINGLE_ROW_ACCEPT = 'application/vnd.pgrst.object+json';
 
+type Functions = StorefrontDatabase['public']['Functions'];
+type ResolutionLookup = {
+  [Name in keyof Functions]: Functions[Name]['Returns'] extends readonly {
+    resolution_status: string;
+  }[]
+    ? Name
+    : never;
+}[keyof Functions];
+
 // These lookups treat "no rows" as a broken read, so each needs an explicit
-// "not found" answer. A new lookup with that rule must be added here, or the
-// CI prerender pass fails on the pages that call it.
+// "not found" answer. Typecheck fails here when a function returning
+// `resolution_status` is missing. A lookup that says "not found" some other
+// way needs its own answer below, or the CI prerender pass fails on its pages.
+const LOOKUPS = {
+  resolve_storefront_public_snapshot_v2: true,
+  get_storefront_pdp_core_v2: true,
+  get_storefront_pdp_semantic_enrichment_v1: true,
+} satisfies Record<ResolutionLookup, true>;
 const LOOKUP_PATHS = new Set(
-  [
-    'resolve_storefront_public_snapshot_v2',
-    'get_storefront_pdp_core_v2',
-    'get_storefront_pdp_semantic_enrichment_v1',
-  ].map((rpc) => `${REST_PATH}rpc/${rpc}`)
+  Object.keys(LOOKUPS).map((rpc) => `${REST_PATH}rpc/${rpc}`)
 );
 
 function answer(input: RequestInfo | URL, init?: RequestInit): Response {
@@ -21,7 +34,11 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Response {
   if (LOOKUP_PATHS.has(pathname)) {
     return Response.json([{ resolution_status: 'not_found' }]);
   }
-  if (new Headers(init?.headers).get('accept') === SINGLE_ROW_ACCEPT) {
+  // As with the real fetch, headers in `init` replace the Request's own.
+  const headers = new Headers(
+    init?.headers ?? (input instanceof Request ? input.headers : undefined)
+  );
+  if (headers.get('accept') === SINGLE_ROW_ACCEPT) {
     return Response.json(
       { code: 'PGRST116', message: 'The result contains 0 rows' },
       { status: 406 }

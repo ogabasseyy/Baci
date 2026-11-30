@@ -163,7 +163,9 @@ export async function reconcileProvisioningBinding(
       // hostname, record `failed` (resetting to `none` with backoff) so a later
       // retry can still issue create.
       const isRateLimited =
-        error instanceof CloudflareSaasError && error.httpStatus === 429;
+        !isResumingUnresolved &&
+        error instanceof CloudflareSaasError &&
+        error.httpStatus === 429;
       const isPermanentClientError =
         !isResumingUnresolved &&
         error instanceof CloudflareSaasError &&
@@ -173,7 +175,8 @@ export async function reconcileProvisioningBinding(
         error.httpStatus !== 408 &&
         error.httpStatus !== 429;
       const canSafelyRetryCreate =
-        !createAttempted || isRateLimited || isPermanentClientError;
+        !isResumingUnresolved &&
+        (!createAttempted || isRateLimited || isPermanentClientError);
 
       binding = await writer.recordProviderResult({
         domainId: binding.domain_id,

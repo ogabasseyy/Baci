@@ -164,4 +164,37 @@ describe('reconcileProvisioningBinding', () => {
       })
     );
   });
+
+  it('keeps an unresolved Cloudflare create indeterminate when recovery GET returns HTTP 429', async () => {
+    const initial = makeBinding({
+      cloudflare_create_state: 'indeterminate',
+      vercel_create_state: 'confirmed',
+    });
+    cfMocks.findCloudflareCustomHostnameByName.mockRejectedValueOnce(
+      new cfMocks.CloudflareSaasError('rate limited', 429)
+    );
+    const writer = {
+      recordProviderResult: vi.fn().mockResolvedValueOnce(initial),
+    } as unknown as DomainLifecycleWriter;
+
+    const result = await reconcileProvisioningBinding(initial, {
+      cfConfig: { apiToken: 'tok', zoneId: 'zone-1' },
+      writer,
+      vercelClient: {
+        addDomain: vi.fn(),
+        removeDomain: vi.fn(),
+        verifyDomain: vi.fn(),
+      },
+    });
+
+    expect(result.settled).toBe(false);
+    expect(cfMocks.createCloudflareCustomHostname).not.toHaveBeenCalled();
+    expect(writer.recordProviderResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'cloudflare',
+        state: 'indeterminate',
+        nextReconcileSeconds: 120,
+      })
+    );
+  });
 });

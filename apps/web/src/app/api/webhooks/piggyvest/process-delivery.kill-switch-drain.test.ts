@@ -42,7 +42,9 @@ const inflow = JSON.stringify(inflowEvent);
  * passes run, and credit exactly once after the switch is lifted.
  */
 
-const client = {} as unknown as PiggyvestIntakeClient;
+const client = {
+  rpc: async () => ({ data: { outcome: 'none' }, error: null }),
+} as unknown as PiggyvestIntakeClient;
 
 // In-memory queue with the database's attempt semantics: a claim spends an
 // attempt, 'deferred' refunds it, 'needs_review' and 'processed' are terminal.

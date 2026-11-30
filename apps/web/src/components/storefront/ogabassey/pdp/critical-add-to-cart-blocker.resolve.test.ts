@@ -85,4 +85,43 @@ describe('resolveCriticalAddToCartBlocker', () => {
       kind: 'unavailable',
     });
   });
+
+  it('reports resolving-selection before missing axes or offers while streamed query sync is pending', () => {
+    expect(
+      resolveCriticalAddToCartBlocker({
+        ...base,
+        missingAxes: ['color'],
+        querySelectionPending: true,
+        routeOfferMissingActive: true,
+      })
+    ).toMatchObject({
+      kind: 'resolving-selection',
+      axes: [],
+      message: 'Confirming selected option availability...',
+    });
+  });
+
+  it('reports resolving-selection while cart tenant binding is pending once options and stock are valid', () => {
+    expect(
+      resolveCriticalAddToCartBlocker({
+        ...base,
+        tenantBindingPending: true,
+      })
+    ).toMatchObject({
+      kind: 'resolving-selection',
+      axes: [],
+      message: 'Preparing your cart...',
+    });
+
+    expect(
+      resolveCriticalAddToCartBlocker({
+        ...base,
+        missingAxes: ['color'],
+        tenantBindingPending: true,
+      })
+    ).toMatchObject({
+      kind: 'missing-selection',
+      axes: ['color'],
+    });
+  });
 });

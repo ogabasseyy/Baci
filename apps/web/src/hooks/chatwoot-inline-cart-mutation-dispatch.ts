@@ -20,10 +20,18 @@ export async function dispatchChatwootInlineCartMutation(
     message: MutationMessage;
     requestId: string;
     sessionExpiresAt: number;
+    oxygenAvailable?: boolean;
     postRaw: (prefix: string, value: unknown) => void;
   }
 ): Promise<void> {
-  const { message, postRaw, requestId, lineTokens, ...shared } = input;
+  const {
+    message,
+    postRaw,
+    requestId,
+    lineTokens,
+    oxygenAvailable,
+    ...shared
+  } = input;
   if (message.event === 'baci-cart-quantity') {
     await handleChatwootInlineCartQuantity({
       ...shared,
@@ -38,12 +46,21 @@ export async function dispatchChatwootInlineCartMutation(
       post: (value) => postRaw('baci-cart-add-result:', value),
     });
   } else if (message.event === 'baci-checkout-review-request') {
-    const review = buildChatwootInlineReviewResponse(
-      requestId,
-      shared.snapshot,
-      // The review builder takes epoch seconds; the bridge tracks milliseconds.
-      Math.floor(shared.sessionExpiresAt / 1000)
-    );
+    const expSeconds = Math.floor(shared.sessionExpiresAt / 1000);
+    const review =
+      oxygenAvailable === undefined
+        ? buildChatwootInlineReviewResponse(
+            requestId,
+            shared.snapshot,
+            expSeconds
+          )
+        : buildChatwootInlineReviewResponse(
+            requestId,
+            shared.snapshot,
+            expSeconds,
+            Date.now(),
+            oxygenAvailable
+          );
     if (review.paySmallSmallAvailable) {
       const signedIn = await createClient()
         .auth.getUser()

@@ -4,7 +4,6 @@ import { getCountryByCode } from '@/lib/countries';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { deriveProductVariantWriteProjections } from '@/lib/derive-product-variant-projections';
 import { getProductEmbeddingText } from '@/lib/embeddings';
-import { getMerchantForApiRequest } from '@/lib/get-merchant-for-api-request';
 import {
   getSkuMatrixValidationError,
   inferProductVariantModel,
@@ -21,6 +20,7 @@ import {
 import { createClient } from '@/lib/supabase/server';
 import { createProductSchema, formatZodErrors } from '@/schemas/products';
 import { buildProductImagesInput } from './build-product-images-input';
+import { resolveCreateProductMerchant } from './resolve-create-product-merchant';
 import { scheduleNewProductBlogPurgeAfterResponse } from './schedule-new-product-blog-purge-after-response';
 import { scheduleNewProductCaches } from './schedule-new-product-caches';
 
@@ -49,12 +49,10 @@ export async function createProduct(request: NextRequest) {
       );
     }
     const body = parseResult.data;
-    const merchantContext = await getMerchantForApiRequest(supabase, user.id);
-    if (!merchantContext) {
-      return NextResponse.json(
-        { error: 'Merchant not found' },
-        { status: 404 }
-      );
+    const { merchantContext, response: merchantResponse } =
+      await resolveCreateProductMerchant(request, supabase, user.id);
+    if (merchantResponse || !merchantContext) {
+      return merchantResponse;
     }
     const merchantId = merchantContext.merchantId;
     const businessName = merchantContext.businessName ?? '';

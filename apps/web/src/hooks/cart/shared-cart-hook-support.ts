@@ -28,6 +28,7 @@ export interface UseSharedCartOptions {
   merchantSlug: string | null;
   sessionGeneration: number;
   enabled?: boolean;
+  bindingPending?: boolean;
   /** Task 8 wires the live subscription; until then the fallback poll owns convergence. */
   realtimeConnected?: boolean;
   realtimeEnabled?: boolean;
@@ -99,9 +100,11 @@ export type EnsureCartResult =
   | { ok: false; code: CartErrorCode; retryable: boolean }
   | null;
 
-export const FALLBACK_POLL_MS = 15_000;
+export const FALLBACK_POLL_MS = 60_000;
 
-export const RECONCILE_POLL_MS = 60_000;
+export const RECONCILE_POLL_MS = 180_000;
+
+export const PROVISION_RETRY_MS = 15_000;
 
 export const FETCH_COALESCE_MS = 5_000;
 

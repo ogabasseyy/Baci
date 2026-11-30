@@ -10,6 +10,28 @@ export interface OrderPaymentAccountLike {
   provider?: string | null;
 }
 
+/**
+ * Provider label customer-facing payloads carry for a one-time (disposable)
+ * bank account. The real provider name never reaches customers: the
+ * customer RPCs and API adapters map 'piggyvest' to this opaque value, and
+ * the selector ranks both identically.
+ */
+export const ONE_TIME_ORDER_ACCOUNT_PROVIDER = 'one_time';
+
+function isOneTimeProvider(provider: string | null | undefined): boolean {
+  return (
+    provider === 'piggyvest' || provider === ONE_TIME_ORDER_ACCOUNT_PROVIDER
+  );
+}
+
+/** Replace the internal one-time provider name with its opaque label. */
+export function toCustomerFacingOrderAccountProvider(
+  provider: string | null | undefined
+): string | null {
+  if (provider == null) return null;
+  return provider === 'piggyvest' ? ONE_TIME_ORDER_ACCOUNT_PROVIDER : provider;
+}
+
 const PAYSTACK_DVA_WINDOW_MS = 90 * 60 * 1000;
 const PAYSTACK_DVA_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
@@ -89,7 +111,9 @@ function isActiveOrderPaymentAccount(
     // expiry in the past disqualifies them, and rows without one stay
     // eligible. Live reads use exact expiry; the email sender passes its
     // delivery buffer so the same function encodes the sender rule too.
-    if (!hasExplicitExpiry) return true;
+    // A one-time account is never "always valid": without an expiry it is
+    // ineligible, even for historical documents.
+    if (!hasExplicitExpiry) return !isOneTimeProvider(account.provider);
     if (nowMs + expiryBufferMs >= expiresAt) {
       return allowExpiredPaystackAccount;
     }
@@ -126,10 +150,18 @@ function isActiveOrderPaymentAccount(
   );
 }
 
+// One-time accounts rank first (live, unexpired, single use), then Paystack,
+// then every other provider.
+function providerRank(provider: string | null | undefined): number {
+  if (isOneTimeProvider(provider)) return 0;
+  return provider === 'paystack' ? 1 : 2;
+}
+
 /**
  * Select one account deterministically when an order has legacy and current
- * provider rows. Paystack is preferred because it is the only provider whose
- * DVA rows are matched by the Paystack webhook; otherwise the newest row wins.
+ * provider rows. An eligible one-time account ranks first, then Paystack
+ * (the only provider whose DVA rows the Paystack webhook matches); within a
+ * rank the newest row wins.
  * Eligibility (legacy, future, expiry) applies to every provider so loaders
  * that pass unfiltered rows agree with the sender's pre-filtered query.
  */
@@ -161,8 +193,8 @@ export function selectPreferredOrderPaymentAccount<
 
   return (
     eligibleAccounts.sort((left, right) => {
-      const leftProviderRank = left.provider === 'paystack' ? 0 : 1;
-      const rightProviderRank = right.provider === 'paystack' ? 0 : 1;
+      const leftProviderRank = providerRank(left.provider);
+      const rightProviderRank = providerRank(right.provider);
       if (leftProviderRank !== rightProviderRank) {
         return leftProviderRank - rightProviderRank;
       }

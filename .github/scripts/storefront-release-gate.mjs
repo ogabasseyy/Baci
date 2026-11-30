@@ -12,7 +12,7 @@ import { expandReferences } from './storefront-release-gate-references.mjs';
 import { dispatchFailures } from './storefront-release-gate-dispatch.mjs';
 import { findMissingServerOffTests, STOREFRONT_ROOT } from './storefront-release-gate-server-off.mjs';
 import { ciGateFailures, otaGuardFailures, otaRollbackGuardFailures, releaseGuardFailures, storeSecretsUsed } from './storefront-release-gate-steps.mjs';
-import { dispatchOnlyFailures, readJobIds, releaseTriggerFailures, shipsStorefront } from './storefront-release-gate-workflows.mjs';
+import { dispatchOnlyFailures, readJobIds, readStep, releaseTriggerFailures, restoredReleaseTriggerFailures, shipsStorefront, readJob } from './storefront-release-gate-workflows.mjs';
 
 export { OTA_GUARD_STEP, OTA_ROLLBACK_GUARD_STEP, RELEASE_GUARD_STEP } from './storefront-release-gate-steps.mjs';
 
@@ -159,6 +159,43 @@ export function collectGateFailures(repository) {
   ];
 }
 
+/** Failures after the release gate cutover: restored triggers and retained source/OTA guards. */
+export function collectPostCutoverFailures(repository) {
+  const failures = [];
+  if (repository.readFile(GATE_MARKER) !== undefined) {
+    failures.push(`${GATE_MARKER} must be removed once the storefront release gate is lifted`);
+  }
+  for (const [workflow, { tags, job }] of RELEASE_WORKFLOWS) {
+    const text = repository.readFile(workflow);
+    if (text === undefined) failures.push(`${workflow} is missing`);
+    else failures.push(...restoredReleaseTriggerFailures(workflow, text, tags), ...releaseGuardFailures(workflow, text, job));
+  }
+  for (const workflow of DISPATCH_ONLY_WORKFLOWS) {
+    const text = repository.readFile(workflow);
+    if (text === undefined) {
+      failures.push(`${workflow} is missing`);
+      continue;
+    }
+    failures.push(...dispatchOnlyFailures(workflow, text));
+    const guarded = GUARDED_DISPATCH_WORKFLOWS.get(workflow);
+    if (guarded) failures.push(...releaseGuardFailures(workflow, text, guarded.job));
+  }
+  const ota = repository.readFile(OTA_WORKFLOW);
+  if (ota !== undefined) failures.push(...otaGuardFailures(OTA_WORKFLOW, ota, GATE_MARKER));
+  const otaPublish = repository.readFile(OTA_PUBLISH_WORKFLOW);
+  if (otaPublish !== undefined) {
+    failures.push(
+      ...otaGuardFailures(OTA_PUBLISH_WORKFLOW, otaPublish, GATE_MARKER, 'publish'),
+      ...otaRollbackGuardFailures(OTA_PUBLISH_WORKFLOW, otaPublish, GATE_MARKER, 'publish')
+    );
+  }
+  const ci = repository.readFile(CI_WORKFLOW);
+  if (ci !== undefined && readStep(readJob(ci, 'changes') ?? '', 'Test storefront release gate') !== undefined) {
+    failures.push(`${CI_WORKFLOW} must remove the "Test storefront release gate" step after cutover`);
+  }
+  return failures;
+}
+
 /** Repository facts read from a git checkout (tracked plus untracked, unignored files). */
 export function gitRepository(root) {
   const git = (args) =>
@@ -194,7 +231,7 @@ export function gitRepository(root) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const failures = collectGateFailures(gitRepository(fileURLToPath(new URL('../../', import.meta.url))));
+  const failures = collectPostCutoverFailures(gitRepository(fileURLToPath(new URL('../../', import.meta.url))));
   for (const failure of failures) console.error(`::error::${failure}`);
   process.exitCode = failures.length === 0 ? 0 : 1;
 }

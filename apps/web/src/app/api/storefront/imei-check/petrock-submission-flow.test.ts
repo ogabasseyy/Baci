@@ -36,6 +36,7 @@ const binding = {
 };
 const baseInput = {
   amount: 700,
+  begin: mocks.redeem,
   binding,
   checksIncluded: ['blacklistStatus'] as const,
   customerId: 'customer-1',

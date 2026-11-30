@@ -216,6 +216,29 @@ describe('applyPaidOrderSideEffects — replay (idempotent)', () => {
     expect(state.markCompletedCalls).toHaveLength(0);
     expect(result.skippedSteps).toEqual(['paid_email']);
     expect(result.ranSteps).toEqual([]);
+    expect(result.incompleteSkippedSteps).toEqual([]);
+  });
+
+  it('marks a refused claim on a failed step in backoff as still incomplete', async () => {
+    const emailExec = vi.fn<StepExecutor>();
+    const { supabase } = createMockSupabase({
+      orderId: txn.order_id,
+      claim: () => ({ we_won: false, current_status: 'failed' }),
+    });
+
+    const result = await applyPaidOrderSideEffects({
+      supabase: supabase as never,
+      order: consistentOrder,
+      transaction: txn,
+      gatewayResponse: { fees: 0 },
+      actor: 'cron:retry',
+      executors: { paid_email: emailExec },
+    });
+
+    expect(emailExec).not.toHaveBeenCalled();
+    expect(result.failedSteps).toEqual([]);
+    expect(result.skippedSteps).toEqual(['paid_email']);
+    expect(result.incompleteSkippedSteps).toEqual(['paid_email']);
   });
 });
 

@@ -73,7 +73,7 @@ describe('sendChatEventPush', () => {
     expect(mocks.notify).toHaveBeenCalledWith(
       { store: true },
       input.merchantId,
-      'New message from Ada',
+      'Ada',
       'Is it in stock?',
       {
         type: 'customer_message',
@@ -81,7 +81,7 @@ describe('sendChatEventPush', () => {
         merchant_id: input.merchantId,
       },
       'general',
-      { categoryId: 'chat_reply' }
+      { categoryId: 'chat_reply', onDeliveryStart: expect.any(Function) }
     );
   });
 
@@ -90,11 +90,11 @@ describe('sendChatEventPush', () => {
     expect(mocks.notify).toHaveBeenCalledWith(
       expect.anything(),
       input.merchantId,
-      'New customer message',
-      'A customer sent a message to your store.',
+      'New message',
+      'A customer sent you a message. Tap to reply.',
       expect.anything(),
       'general',
-      { categoryId: 'chat_reply' }
+      { categoryId: 'chat_reply', onDeliveryStart: expect.any(Function) }
     );
   });
 
@@ -111,8 +111,8 @@ describe('sendChatEventPush', () => {
     expect(mocks.notify).toHaveBeenCalledWith(
       { store: true },
       input.merchantId,
-      'Ada needs a person',
-      'The assistant handed this chat to your team. Open it to reply.',
+      'Ada is asking for you',
+      'Your assistant passed this chat to you. Tap to reply.',
       {
         type: 'customer_message',
         conversation_id: 21,
@@ -120,7 +120,7 @@ describe('sendChatEventPush', () => {
         handover: true,
       },
       'general',
-      { categoryId: 'chat_reply' }
+      { categoryId: 'chat_reply', onDeliveryStart: expect.any(Function) }
     );
   });
 
@@ -132,12 +132,46 @@ describe('sendChatEventPush', () => {
     expect(mocks.notify).toHaveBeenCalledWith(
       expect.anything(),
       input.merchantId,
-      'A customer needs a person',
-      'The assistant handed this chat to your team. Open it to reply.',
+      'A customer is asking for you',
+      'Your assistant passed this chat to you. Tap to reply.',
       expect.objectContaining({ handover: true }),
       'general',
-      { categoryId: 'chat_reply' }
+      { categoryId: 'chat_reply', onDeliveryStart: expect.any(Function) }
     );
+  });
+
+  it('pushes a due follow-up with its own wording and a follow-up marker', async () => {
+    await sendChatEventPush(
+      {
+        ...input,
+        eventKey: 'fu-0123456789abcdef0123456789abcdef',
+        preview: '',
+        kind: 'follow_up',
+      },
+      env
+    );
+    expect(mocks.notify).toHaveBeenCalledWith(
+      { store: true },
+      input.merchantId,
+      'Check in with Ada',
+      'This chat is due for a follow-up. Tap to reply.',
+      {
+        type: 'customer_message',
+        conversation_id: 21,
+        merchant_id: input.merchantId,
+        follow_up: true,
+      },
+      'general',
+      { categoryId: 'chat_reply', onDeliveryStart: expect.any(Function) }
+    );
+  });
+
+  it('uses neutral wording for a follow-up on a chat with no name', async () => {
+    await sendChatEventPush(
+      { ...input, customerName: '', preview: '', kind: 'follow_up' },
+      env
+    );
+    expect(mocks.notify.mock.calls[0][2]).toBe('Time to follow up');
   });
 
   it('keeps ordinary message pushes free of the handover marker', async () => {
@@ -165,6 +199,7 @@ describe('sendChatEventPush', () => {
     );
     await expect(sendChatEventPush(input, env)).resolves.toEqual({
       status: 'failed',
+      nothingSent: true,
     });
     expect(mocks.notify).not.toHaveBeenCalled();
   });
@@ -184,6 +219,7 @@ describe('sendChatEventPush', () => {
     });
     await expect(sendChatEventPush(input, env)).resolves.toEqual({
       status: 'failed',
+      nothingSent: true,
     });
   });
 
@@ -191,6 +227,7 @@ describe('sendChatEventPush', () => {
     mocks.notify.mockResolvedValue({ sent: 0, failed: 0, errors: ['boom'] });
     await expect(sendChatEventPush(input, env)).resolves.toEqual({
       status: 'failed',
+      nothingSent: true,
     });
   });
 
@@ -209,6 +246,7 @@ describe('sendChatEventPush', () => {
       status: 'sent',
       sent: 0,
       failed: 0,
+      noDevices: true,
     });
   });
 
@@ -216,6 +254,18 @@ describe('sendChatEventPush', () => {
     mocks.notify.mockRejectedValue(new Error('expo down'));
     await expect(sendChatEventPush(input, env)).resolves.toEqual({
       status: 'failed',
+      nothingSent: true,
+    });
+  });
+
+  it('bugfix: says a failure may have left once delivery to the provider started', async () => {
+    mocks.notify.mockImplementation(async (...args: unknown[]) => {
+      await (args[6] as { onDeliveryStart: () => void }).onDeliveryStart();
+      throw new Error('timed out');
+    });
+    await expect(sendChatEventPush(input, env)).resolves.toEqual({
+      status: 'failed',
+      nothingSent: false,
     });
   });
 

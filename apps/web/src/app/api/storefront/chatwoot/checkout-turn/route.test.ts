@@ -106,9 +106,9 @@ describe('POST /api/storefront/chatwoot/checkout-turn', () => {
       makeRequest({
         conversationId: 42,
         sessionToken: 'session-tok',
-        step: 'same_as_home',
-        question: 'Is this delivery address also your home address?',
-        answer: 'na my house be that, go ahead',
+        step: 'oxygen_consent',
+        question: 'Do you agree to Oxygen Pay Small Small terms?',
+        answer: 'yes, go ahead',
       })
     );
     expect(res.status).toBe(200);
@@ -118,12 +118,48 @@ describe('POST /api/storefront/chatwoot/checkout-turn', () => {
         messages: [
           {
             role: 'assistant',
-            content: 'Is this delivery address also your home address?',
+            content: 'Do you agree to Oxygen Pay Small Small terms?',
           },
-          { role: 'user', content: 'na my house be that, go ahead' },
+          { role: 'user', content: 'yes, go ahead' },
         ],
       })
     );
+  });
+
+  it('rejects the retired same_as_home step and caps employer_name to 100 chars', async () => {
+    const retiredRes = await POST(
+      makeRequest({
+        conversationId: 42,
+        sessionToken: 'session-tok',
+        step: 'same_as_home',
+        question: 'Is this delivery address also your home address?',
+        answer: 'yes',
+      })
+    );
+    expect(retiredRes.status).toBe(400);
+
+    mocks.generate.mockResolvedValueOnce({
+      object: {
+        intent: 'confirm',
+        extractedValue: 'A'.repeat(120),
+        selectedCode: null,
+        reply: null,
+      },
+    });
+    const employerRes = await POST(
+      makeRequest({
+        conversationId: 42,
+        sessionToken: 'session-tok',
+        step: 'employer_name',
+        question: 'What is your employer name?',
+        answer: 'I work at a very long company name',
+      })
+    );
+    expect(employerRes.status).toBe(200);
+    await expect(employerRes.json()).resolves.toEqual({
+      intent: 'confirm',
+      extractedValue: 'A'.repeat(100),
+    });
   });
 
   it('resolves natural bank names to an exact option code', async () => {

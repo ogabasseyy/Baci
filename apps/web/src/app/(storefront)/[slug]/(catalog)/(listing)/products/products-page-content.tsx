@@ -24,6 +24,7 @@ import {
   parseStorefrontPageParam,
   STOREFRONT_PRODUCTS_PER_PAGE,
 } from '@/lib/storefront-pagination';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -53,6 +54,10 @@ export async function ProductsPageContent({ params, searchParams }: PageProps) {
 
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
 
   const showMaintainedLinkModules = merchant.id === OGABASSEY_MERCHANT_ID;

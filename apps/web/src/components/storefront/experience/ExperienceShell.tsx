@@ -1,7 +1,8 @@
 'use client';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import {
   type ReactNode,
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -20,6 +21,7 @@ import { resolveCatalogExperienceRoute } from '@/lib/experience/catalog-route-ow
 import { asRoute } from '@/lib/routes';
 import { ExperienceFrame } from './ExperienceFrame';
 import { createPublishedExperienceHost } from './experience-host-runtime';
+import { ExperiencePathnameSync } from './experience-pathname-sync';
 import { ExperienceShellContext } from './experience-shell-context';
 import { createExperienceShellController } from './experience-shell-controller';
 export function ExperienceShell({
@@ -36,11 +38,11 @@ export function ExperienceShell({
     controller.getServerSnapshot
   );
   const router = useRouter();
-  const pathname = usePathname();
+  const [pathname, setPathname] = useState<string | null>(null);
   const cart = useCartSafe();
-  const live = useRef({ state, cart, router, pathname });
+  const live = useRef({ state, cart, router, pathname, merchantSlug });
   useEffect(() => {
-    live.current = { state, cart, router, pathname };
+    live.current = { state, cart, router, pathname, merchantSlug };
   });
   const [checkoutPresented, setCheckoutPresented] = useState(false);
   const [boundInstance, setBoundInstance] = useState<string | null>(null);
@@ -53,9 +55,19 @@ export function ExperienceShell({
     })
   );
   useEffect(() => {
+    runtime.start?.();
+    return () => runtime.dispose?.();
+  }, [runtime]);
+  useEffect(() => {
+    if (state?.active && state.lease && pathname !== null) {
+      runtime.syncLocation?.(false);
+    }
+  }, [pathname, runtime, state?.active, state?.lease]);
+  useEffect(() => {
     if (
       !state ||
-      /(?:^|\/)(checkout|account|auth|api)(?:\/|$)/.test(pathname ?? '')
+      !pathname ||
+      /(?:^|\/)(checkout|account|auth|api)(?:\/|$)/.test(pathname)
     )
       return;
     const data = state.data;
@@ -134,6 +146,12 @@ export function ExperienceShell({
   }, [isCheckout, controller]);
   return (
     <ExperienceShellContext.Provider value={controller}>
+      <Suspense fallback={null}>
+        <ExperiencePathnameSync
+          onPathnameChange={setPathname}
+          onLocationChange={() => runtime.syncLocation?.()}
+        />
+      </Suspense>
       {state?.active && !isCheckout && (
         <ExperienceFrame
           launch={state.data.launch}

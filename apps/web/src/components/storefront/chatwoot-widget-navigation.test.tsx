@@ -1,12 +1,21 @@
 // @vitest-environment-options {"url":"https://shop.example.com"}
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatwootWidget, useChatwootSupportActive } from './chatwoot-widget';
 
-const mocks = vi.hoisted(() => ({ pathname: '/shop' }));
+const mocks = vi.hoisted(() => ({
+  pathname: '/shop',
+  pendingPathname: null as Promise<never> | null,
+}));
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => mocks.pathname,
+  usePathname: () => {
+    if (mocks.pendingPathname) {
+      throw mocks.pendingPathname;
+    }
+    return mocks.pathname;
+  },
 }));
 
 vi.mock('./ogabassey/components/chat/chatwoot-inline-cart-bridge', () => ({
@@ -42,6 +51,7 @@ function SupportStatus() {
 
 beforeEach(() => {
   mocks.pathname = '/shop';
+  mocks.pendingPathname = null;
   const w = window as TestWindow;
   delete w.chatwootSDK;
   delete w.$chatwoot;
@@ -116,5 +126,23 @@ describe('ChatwootWidget navigation during initialisation', () => {
     mocks.pathname = '/shop/products';
     expect(() => rerender(tree())).not.toThrow();
     expect(toggle).toHaveBeenCalledWith('hide');
+  });
+
+  it('keeps children rendered during SSR and client render when usePathname suspends', () => {
+    mocks.pendingPathname = new Promise<never>(() => undefined);
+
+    const html = renderToString(
+      <ChatwootWidget config={null}>
+        <SupportStatus />
+      </ChatwootWidget>
+    );
+    expect(html).toContain('false');
+
+    render(
+      <ChatwootWidget config={config}>
+        <SupportStatus />
+      </ChatwootWidget>
+    );
+    expect(screen.getByTestId('support-active')).toHaveTextContent('false');
   });
 });

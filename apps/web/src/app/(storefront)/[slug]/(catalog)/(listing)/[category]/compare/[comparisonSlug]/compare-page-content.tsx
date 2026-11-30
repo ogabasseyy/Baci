@@ -9,7 +9,9 @@ import {
 } from '@/lib/storefront-compare/compare-schema';
 import { loadComparePage } from '@/lib/storefront-compare/load-compare-page';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { isDomainIdentifier } from '@/lib/validation';
+import { CompareComparisonTable } from './compare-comparison-table';
 import { ComparePageBreadcrumb } from './compare-page-breadcrumb';
 import { CompareRelatedLinks } from './compare-related-links';
 import {
@@ -86,6 +88,10 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
         title="Comparison not found"
       />
     );
+  }
+
+  if (isStorefrontUnpublished(page.merchant)) {
+    return null;
   }
 
   const schemas = buildComparePageSchemas({
@@ -185,58 +191,11 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
             </div>
           </section>
 
-          <section className="mt-10 overflow-x-auto rounded-2xl border border-store-border bg-store-background shadow-sm">
-            <table
-              aria-label="Product comparison table"
-              className="min-w-full border-collapse text-left"
-            >
-              <thead className="bg-store-background-text/10">
-                <tr>
-                  <th className="px-4 py-3 text-sm font-semibold text-store-background-text">
-                    Spec
-                  </th>
-                  <th className="px-4 py-3 text-sm font-semibold text-store-background-text">
-                    {leftColumnLabel}
-                  </th>
-                  <th className="px-4 py-3 text-sm font-semibold text-store-background-text">
-                    {rightColumnLabel}
-                  </th>
-                </tr>
-              </thead>
-              {comparisonRowGroups.map((group) => (
-                <tbody key={group.category}>
-                  <tr className="border-t border-store-background-text/10 align-top">
-                    <th
-                      scope="rowgroup"
-                      colSpan={3}
-                      className="bg-store-background-text/5 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-store-background-text/70"
-                    >
-                      {group.category}
-                    </th>
-                  </tr>
-                  {group.rows.map((row) => (
-                    <tr
-                      key={`${group.category}-${row.label}`}
-                      className="border-t border-store-background-text/10 align-top"
-                    >
-                      <th
-                        scope="row"
-                        className="px-4 py-3 text-sm font-medium text-store-background-text"
-                      >
-                        {row.label}
-                      </th>
-                      <td className="px-4 py-3 text-sm text-store-background-text/70">
-                        {row.leftValue}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-store-background-text/70">
-                        {row.rightValue}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              ))}
-            </table>
-          </section>
+          <CompareComparisonTable
+            groups={comparisonRowGroups}
+            leftColumnLabel={leftColumnLabel}
+            rightColumnLabel={rightColumnLabel}
+          />
 
           {page.faqItems.length > 0 && (
             <section className="mt-10 space-y-4">

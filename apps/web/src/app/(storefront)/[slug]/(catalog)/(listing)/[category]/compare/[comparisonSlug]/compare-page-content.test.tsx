@@ -208,4 +208,25 @@ describe('ComparePageContent', () => {
       screen.getByRole('columnheader', { name: 'Samsung' })
     ).toBeInTheDocument();
   });
+
+  it('short-circuits unpublished stores without rendering comparison content', async () => {
+    mockLoadComparePage.mockResolvedValueOnce({
+      ...comparePageModel,
+      merchant: {
+        ...comparePageModel.merchant,
+        is_published: false,
+      },
+    });
+    const { ComparePageContent } = await import('./compare-page-content');
+
+    const result = await ComparePageContent({
+      params: Promise.resolve({
+        slug: 'ogabassey',
+        category: 'smartphones',
+        comparisonSlug: 'iphone-17-pro-max-vs-samsung-galaxy-z-trifold',
+      }),
+    });
+
+    expect(result).toBeNull();
+  });
 });

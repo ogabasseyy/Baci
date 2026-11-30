@@ -10,7 +10,7 @@ BEGIN;
 -- ===========================================================================
 DO $$
 DECLARE
-  v_sig constant text := 'public.prepare_quiz_edge_rooms_v2(uuid,uuid,integer,timestamp with time zone,timestamp with time zone,text,text,integer,integer,integer)';
+  v_sig constant text := 'public.prepare_quiz_edge_rooms_v2(uuid,uuid,integer,timestamp with time zone,timestamp with time zone,text,text,integer,integer,integer,text)';
   v_def text;
 BEGIN
   SELECT pg_catalog.pg_get_functiondef(v_sig::pg_catalog.regprocedure)

@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -201,9 +202,15 @@ describe('next.config core options', () => {
         'src/assets/banner.png',
         'src/assets/hero.jpg',
         'src/assets/photo.jpeg',
+        'src/assets/anim.gif',
+        'src/assets/icon.ico',
         'src/assets/thumb.webp',
         'src/assets/card.avif',
         'src/assets/icon.svg',
+        'src/assets/font.woff',
+        'src/assets/font.woff2',
+        'src/assets/font.ttf',
+        'src/assets/clip.mp4',
         'src/lib/cache/remote-cache-handler.test.mjs',
         'public/favicon.ico',
         'orphaned_images_sample/sample.png',
@@ -256,13 +263,18 @@ describe('next.config core options', () => {
       }
       expect(routeTrace.files).toContain(toTraceRel(runtimeCacheHandler));
 
-      const expectedCacheHandlerGraph = [
-        'src/lib/cache/remote-cache-handler.mjs',
-        'src/lib/cache/resilient-remote-cache-handler.mjs',
-        'src/lib/cache/remote-cache-entry-buffer.mjs',
-        'src/lib/cache/remote-cache-timeout.mjs',
-        'src/lib/cache/remote-cache-trust.mjs',
-      ];
+      const expectedCacheHandlerGraph = readdirSync(
+        join(appDir, 'src/lib/cache')
+      )
+        .filter(
+          (name) =>
+            name.endsWith('.mjs') &&
+            !name.endsWith('.test.mjs') &&
+            name !== 'remote-cache-types.mjs'
+        )
+        .map((name) => `src/lib/cache/${name}`);
+
+      expect(expectedCacheHandlerGraph.length).toBeGreaterThanOrEqual(12);
 
       for (const trace of [serverTrace, minimalServerTrace]) {
         for (const handlerFile of expectedCacheHandlerGraph) {

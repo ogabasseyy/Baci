@@ -1,10 +1,10 @@
-// Distributed Rate Limiting
-// Uses Upstash Redis (shared across all Vercel instances) with in-memory fallback.
-// Sliding window algorithm via @upstash/ratelimit SDK.
-
 import { Ratelimit } from '@upstash/ratelimit';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import {
+  checkCartClientRateLimit,
+  isCartClientRateLimitPath,
+} from './cart-client-rate-limit';
 import { checkLegacyBridgeRateLimit } from './legacy-bridge-rate-limit';
 import {
   checkQuizPlayerRateLimit,
@@ -29,10 +29,6 @@ export {
   getRateLimitBucketKey,
   getTrustedClientIdentifier,
 };
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 export interface RateLimitConfig {
   maxRequests: number;
@@ -64,10 +60,6 @@ const IMEI_POLL_RATE_LIMIT: RateLimitConfig = {
   windowMs: 60_000,
 };
 
-// ---------------------------------------------------------------------------
-// Upstash Ratelimit instances (one per unique config, created lazily)
-// ---------------------------------------------------------------------------
-
 const upstashLimiters = new Map<string, Ratelimit>();
 
 function getUpstashLimiter(config: RateLimitConfig): Ratelimit | null {
@@ -92,10 +84,6 @@ function getUpstashLimiter(config: RateLimitConfig): Ratelimit | null {
   return limiter;
 }
 
-// ---------------------------------------------------------------------------
-// Main entry point (async — uses Redis when available, memory fallback)
-// ---------------------------------------------------------------------------
-
 const LEGACY_BRIDGE_PATH = '/api/storefront/cart/legacy';
 
 export function checkRateLimit(
@@ -116,6 +104,19 @@ export function checkRateLimit(
       config,
       getTrustedClientIdentifier(request),
       applyRateLimit
+    );
+  }
+
+  if (isCartClientRateLimitPath(pathname)) {
+    return checkCartClientRateLimit(
+      request,
+      pattern,
+      config,
+      getTrustedClientIdentifier(request),
+      applyRateLimit
+    ).then(
+      (credentialResult) =>
+        credentialResult ?? applyRateLimit(clientIdentifier, pattern, config)
     );
   }
 
@@ -250,10 +251,6 @@ export function checkOxygenPhoneRedemptionRateLimit(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Response helper
-// ---------------------------------------------------------------------------
-
 export function createRateLimitResponse(
   limit: number,
   remaining: number,
@@ -280,10 +277,6 @@ export function createRateLimitResponse(
 
   return response;
 }
-
-// ---------------------------------------------------------------------------
-// Test helpers
-// ---------------------------------------------------------------------------
 
 export function __resetRateLimitStoreForTesting(): void {
   if (process.env.NODE_ENV === 'production') {

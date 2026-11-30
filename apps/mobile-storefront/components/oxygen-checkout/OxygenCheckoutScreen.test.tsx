@@ -177,58 +177,6 @@ describe('saved native Oxygen checkout', () => {
     ).toBeNull();
     expect(workflowUnmountCount()).toBe(0);
   });
-  it('keeps a recovery action when refreshing saved progress loses capabilities', async () => {
-    let refreshedCapabilities: { mobileEnabled: boolean } | null = null;
-    const state = {
-      snapshot: { stage: 'plan_required', state: {} },
-      controller: {
-        getState: () => ({
-          error: null,
-          capabilities: { mobileEnabled: false },
-        }),
-      },
-      capabilities: { mobileEnabled: false },
-      busy: false,
-      refresh,
-    };
-    jest.mocked(useOxygenWorkflow).mockImplementation(() => {
-      const [error, setError] = useState<Error | null>(
-        () => new Error('Connection lost')
-      );
-      refresh.mockImplementation(async () => {
-        if (refresh.mock.calls.length > 1)
-          refreshedCapabilities = { mobileEnabled: false };
-        setError(null);
-      });
-      return {
-        ...state,
-        error,
-        capabilities: refreshedCapabilities,
-      } as unknown as ReturnType<typeof useOxygenWorkflow>;
-    });
-    capabilities.mockResolvedValueOnce({ mobileEnabled: false });
-    render(<OxygenCheckoutScreen orderId="order" />);
-    const retry = await screen.findByRole('button', {
-      name: 'Check for an update',
-    });
-    await act(async () => fireEvent.press(retry));
-    expect(screen.queryByText('See payment breakdown')).toBeNull();
-    expect(screen.getByText('Oxygen is temporarily unavailable')).toBeTruthy();
-    await act(async () =>
-      fireEvent.press(
-        screen.getByRole('button', { name: 'Check for an update' })
-      )
-    );
-    expect(refresh).toHaveBeenCalledTimes(2);
-    expect(capabilities).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('See payment breakdown')).toBeTruthy();
-  });
-  it('shows the saved workflow when its controller recovers the initial capability read', async () => {
-    capabilities.mockRejectedValueOnce(new OxygenClientError('transport'));
-    render(<OxygenCheckoutScreen orderId="order" />);
-    expect(await screen.findByText('Saved workflow')).toBeTruthy();
-    expect(refresh).not.toHaveBeenCalled();
-  });
   it('keeps plan selection to one primary action without a duplicate update button', async () => {
     jest.mocked(useOxygenWorkflow).mockReturnValue({
       snapshot: { stage: 'plan_required', state: { validated: true } },

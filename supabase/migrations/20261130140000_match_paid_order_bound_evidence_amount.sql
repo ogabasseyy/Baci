@@ -1,5 +1,5 @@
 -- Support order-bound tender eligibility scans and preserve the foreign-key lookup path.
-CREATE INDEX paid_order_bank_evidence_bound_order_id_direction_allocation_idx
+CREATE INDEX IF NOT EXISTS paid_order_bank_evidence_bound_order_id_direction_allocation_idx
   ON private.paid_order_bank_evidence(bound_order_id, direction, allocation);
 
 CREATE OR REPLACE FUNCTION private.paid_order_amendment_line_has_enabled_scenario(

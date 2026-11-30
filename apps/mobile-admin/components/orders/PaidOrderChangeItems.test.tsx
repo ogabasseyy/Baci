@@ -71,13 +71,15 @@ vi.mock('react-native', () => ({
   ),
 }));
 
-function showButton() {
-  render(
+function showButton(
+  items = [{ id, quantity: 1, name: 'Tecno Pop 10', price: 129867.5 }]
+) {
+  return render(
     <PaidOrderChangeItems
       colors={{} as ThemeColors}
       orderId={id}
       merchantId={id}
-      items={[{ id, quantity: 1, name: 'Tecno Pop 10', price: 129867.5 }]}
+      items={items}
       formatPrice={(amount) => `₦${amount.toFixed(2)}`}
     />
   );
@@ -92,6 +94,71 @@ beforeEach(() => {
     confirm: mocks.confirm,
     checkConfirmation: mocks.checkConfirmation,
   });
+});
+
+it('starts a fresh selection when the order lines change while the sheet is open', async () => {
+  mocks.search.mockResolvedValue([]);
+  const view = showButton([
+    { id, quantity: 1, name: 'Tecno Pop 10', price: 129867.5 },
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'Change items' }));
+  fireEvent.change(
+    screen.getByRole('textbox', { name: 'Find a replacement' }),
+    {
+      target: { value: 'Tecno' },
+    }
+  );
+
+  const replacementId = '2ca88a1e-c3cb-48c3-849d-b733b3e9021c';
+  view.rerender(
+    <PaidOrderChangeItems
+      colors={{} as ThemeColors}
+      orderId={id}
+      merchantId={id}
+      items={[
+        {
+          id: replacementId,
+          quantity: 1,
+          name: 'Tecno Pop 20',
+          price: 149867.5,
+        },
+      ]}
+      formatPrice={(amount) => `₦${amount.toFixed(2)}`}
+    />
+  );
+
+  expect(
+    (
+      screen.getByRole('textbox', {
+        name: 'Find a replacement',
+      }) as HTMLInputElement
+    ).value
+  ).toBe('');
+  fireEvent.change(
+    screen.getByRole('textbox', { name: 'Find a replacement' }),
+    {
+      target: { value: 'Tecno' },
+    }
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Search catalog' }));
+  await waitFor(() =>
+    expect(mocks.search).toHaveBeenCalledWith(id, replacementId, 'Tecno')
+  );
+});
+
+it('labels recovery cancellations as requiring follow-up', () => {
+  mocks.workspace.mockReturnValue({
+    summary: {
+      state: 'cancelled_for_recovery',
+      balanceDueMinor: 0,
+      refundOwedMinor: 0,
+    },
+  });
+  showButton();
+
+  expect(
+    screen.getByText('Item change cancelled — recovery required')
+  ).toBeVisible();
 });
 
 it('hides the entry when the server has paused new changes', () => {

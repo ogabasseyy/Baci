@@ -81,7 +81,9 @@ export function PaidOrderChangeItems({
                 ? 'Item change settled'
                 : summary.state === 'reversed'
                   ? 'Item change reversed'
-                  : 'Item change cancelled'}
+                  : summary.state === 'cancelled_for_recovery'
+                    ? 'Item change cancelled — recovery required'
+                    : 'Item change cancelled'}
         </Text>
       )}
       {amendment.verification?.summary && amendment.operatorId && (
@@ -97,6 +99,7 @@ export function PaidOrderChangeItems({
       )}
       {open && (
         <PaidOrderChangeItemsSheet
+          key={`${orderId}:${items.map((item) => item.id).join(':')}`}
           orderId={orderId}
           items={items}
           formatPrice={formatPrice}

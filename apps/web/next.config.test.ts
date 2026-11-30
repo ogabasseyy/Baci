@@ -163,4 +163,22 @@ describe('next.config core options', () => {
       getStorefrontMetadataCacheBucket('Instagram 350.0.0.29.93 Android')
     ).toBe('streaming');
   });
+
+  it('excludes non-runtime source and asset directories from serverless traces while preserving runtime .mjs cache handlers', () => {
+    const excludes = nextConfig.outputFileTracingExcludes?.['*'] ?? [];
+
+    expect(excludes).toEqual(
+      expect.arrayContaining([
+        './src/**/*.ts',
+        './src/**/*.tsx',
+        './public/**/*',
+        './orphaned_images_sample/**/*',
+        './tools/**/*',
+        './mcp-server/**/*',
+        './scripts-tmp/**/*',
+      ])
+    );
+    expect(excludes).not.toContain('./src/**/*');
+    expect(excludes).not.toContain('./src/**/*.mjs');
+  });
 });

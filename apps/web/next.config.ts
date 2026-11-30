@@ -192,6 +192,35 @@ const nextConfig: NextConfig = {
     '/middleware': ['./node_modules/@supabase/**/*'],
   },
 
+  // Exclude non-runtime source, test, tooling, and static public directories
+  // from serverless function file traces so functions stay well below
+  // Vercel's 250 MB uncompressed limit. Runtime `.mjs` cache handlers under
+  // `src/lib/cache/*.mjs` remain included.
+  outputFileTracingExcludes: {
+    '*': [
+      './src/**/*.ts',
+      './src/**/*.tsx',
+      './src/**/*.css',
+      './src/**/*.scss',
+      './src/**/*.md',
+      './src/**/*.json',
+      './src/**/*.png',
+      './src/**/*.jpg',
+      './src/**/*.jpeg',
+      './src/**/*.webp',
+      './src/**/*.avif',
+      './src/**/*.svg',
+      './src/**/*.test.mjs',
+      './public/**/*',
+      './orphaned_images_sample/**/*',
+      './tools/**/*',
+      './mcp-server/**/*',
+      './scripts-tmp/**/*',
+      './tests/**/*',
+      './docs/**/*',
+    ],
+  },
+
   images: {
     // Custom loader bypasses Vercel's /_next/image proxy entirely.
     // Cloudflare WAF blocks Vercel's server-side fetches (OPTIMIZED_EXTERNAL_IMAGE_REQUEST_UNAUTHORIZED).

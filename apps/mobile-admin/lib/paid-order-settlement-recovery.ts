@@ -12,6 +12,7 @@ const definitiveSettlementReplayConflicts = new Set([
   'bank_evidence_required',
   'idempotency_conflict',
   'preview_stale',
+  'refund_claim_open',
   'replacement_unavailable',
   'scenario_disabled',
   'staff_pos_receipt_used',

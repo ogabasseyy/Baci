@@ -94,17 +94,13 @@ BEGIN
       EXCEPTION WHEN raise_exception THEN
         IF SQLERRM <> 'bank_evidence_conflict' THEN RAISE; END IF;
       END;
-      BEGIN
-        UPDATE private.paid_order_amendment_config
-        SET bank_account_id = gen_random_uuid(),bank_evidence_cutover = now()
-        WHERE merchant_id = m;
-        RAISE EXCEPTION 'Bank account rotated with an unresolved tender receipt';
-      EXCEPTION WHEN raise_exception THEN
-        IF SQLERRM <> 'bank_return_claim_open' THEN RAISE; END IF;
-      END;
+      rotation_account := gen_random_uuid();
+      UPDATE private.paid_order_amendment_config
+      SET bank_account_id = rotation_account,bank_evidence_cutover = now() + interval '1 second'
+      WHERE merchant_id = m;
       IF (SELECT bank_account_id FROM private.paid_order_amendment_config WHERE merchant_id = m)
-        IS DISTINCT FROM bank_account THEN
-        RAISE EXCEPTION 'Rejected unresolved-tender rotation changed the configured account';
+        IS DISTINCT FROM rotation_account THEN
+        RAISE EXCEPTION 'An unconfirmed cash/POS receipt unnecessarily pinned the old bank account';
       END IF;
     END IF;
 

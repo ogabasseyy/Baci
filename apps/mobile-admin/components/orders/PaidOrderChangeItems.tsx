@@ -32,7 +32,14 @@ export function PaidOrderChangeItems({
   );
   const summary = amendment.summary;
   const canRetryWorkspace = amendment.workspaceError && !deferWorkspace;
-  if (!canOpen && !summary && !open && !canRetryWorkspace) return null;
+  if (
+    !canOpen &&
+    !summary &&
+    !open &&
+    !canRetryWorkspace &&
+    !amendment.workspaceLoading
+  )
+    return null;
 
   return (
     <View style={{ marginBottom: 12, gap: 8 }}>
@@ -55,6 +62,11 @@ export function PaidOrderChangeItems({
             </Text>
           </Pressable>
         </View>
+      )}
+      {amendment.workspaceLoading && (
+        <Text style={{ color: colors.text, paddingHorizontal: 12 }}>
+          Loading item changes…
+        </Text>
       )}
       {canOpen && (
         <Pressable
@@ -82,7 +94,9 @@ export function PaidOrderChangeItems({
                 : summary.state === 'reversed'
                   ? 'Item change reversed'
                   : summary.state === 'cancelled_for_recovery'
-                    ? 'Item change cancelled — recovery required'
+                    ? amendment.isVerifiedFunding
+                      ? 'Order cancelled and refunds verified.'
+                      : 'Item change cancelled — recovery required'
                     : 'Item change cancelled'}
         </Text>
       )}

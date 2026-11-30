@@ -83,8 +83,10 @@ export function PaidOrderChangeItemsSheet({
     }
     if (outcome === 'competing') {
       setMessage('Another change is already recorded for this order.');
-      setPreview(null);
       setResults(null);
+      setSearch('');
+      setReason('');
+      resetPreview();
       return;
     }
     onClose();
@@ -126,6 +128,24 @@ export function PaidOrderChangeItemsSheet({
         <Text style={{ color: colors.text, fontSize: 21, fontWeight: '700' }}>
           Change items
         </Text>
+        {amendment.workspaceFresh === false &&
+        !pending &&
+        !pendingUnreadable ? (
+          <PaidOrderChangeMessage
+            message={
+              amendment.workspaceError
+                ? 'Order status could not be refreshed. Close this sheet and select Retry item changes before confirming.'
+                : 'Refreshing order status. Please wait before continuing.'
+            }
+            color={colors.text}
+          />
+        ) : null}
+        {busy ? (
+          <PaidOrderChangeMessage
+            message="Working. Keep this sheet open."
+            color={colors.text}
+          />
+        ) : null}
         {pendingUnreadable ? (
           <PaidOrderChangeUnreadableNotice
             colors={colors}

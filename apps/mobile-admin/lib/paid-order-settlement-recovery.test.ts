@@ -116,11 +116,9 @@ describe('paid-order settlement recovery utilities', () => {
     expect(isDefinitiveSettlementRejection(staleEvidence, false)).toBe(true);
     expect(isDefinitiveSettlementRejection(staleEvidence, true)).toBe(true);
     expect(isDefinitiveSettlementRejection(transientConflict, false)).toBe(
-      false
+      true
     );
-    expect(isDefinitiveSettlementRejection(transientConflict, true)).toBe(
-      false
-    );
+    expect(isDefinitiveSettlementRejection(transientConflict, true)).toBe(true);
     expect(isDefinitiveSettlementRejection(busy, true)).toBe(false);
     expect(
       isDefinitiveSettlementRejection(

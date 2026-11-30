@@ -161,6 +161,32 @@ it('labels recovery cancellations as requiring follow-up', () => {
   ).toBeVisible();
 });
 
+it('labels verified recovery cancellations as completed', () => {
+  mocks.workspace.mockReturnValue({
+    isVerifiedFunding: true,
+    summary: {
+      state: 'cancelled_for_recovery',
+      balanceDueMinor: 0,
+      refundOwedMinor: 0,
+    },
+  });
+  showButton();
+
+  expect(
+    screen.getByText('Order cancelled and refunds verified.')
+  ).toBeVisible();
+});
+
+it('shows a loading affordance while the amendment workspace is resolving', () => {
+  mocks.workspace.mockReturnValue({
+    canStart: false,
+    workspaceLoading: true,
+  });
+  showButton();
+
+  expect(screen.getByText('Loading item changes…')).toBeVisible();
+});
+
 it('hides the entry when the server has paused new changes', () => {
   mocks.workspace.mockReturnValue({ canStart: false });
   showButton();

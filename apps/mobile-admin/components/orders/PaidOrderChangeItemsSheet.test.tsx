@@ -39,6 +39,8 @@ it('distinguishes lines with the same name and different conditions', () => {
       ]}
       formatPrice={String}
       amendment={{
+        workspaceLoading: false,
+        isVerifiedFunding: false,
         canStart: true,
         canRefund: false,
         workspaceError: false,
@@ -80,6 +82,8 @@ it('retries a pending confirmation without starting a fresh preview', async () =
       items={[]}
       formatPrice={String}
       amendment={{
+        workspaceLoading: false,
+        isVerifiedFunding: false,
         canStart: false,
         canRefund: false,
         workspaceError: false,
@@ -113,6 +117,8 @@ it('offers an order reload for an unreadable saved confirmation', async () => {
       items={[]}
       formatPrice={String}
       amendment={{
+        workspaceLoading: false,
+        isVerifiedFunding: false,
         canStart: false,
         canRefund: false,
         workspaceError: false,
@@ -143,6 +149,94 @@ it('offers an order reload for an unreadable saved confirmation', async () => {
   ).toBeDefined();
 });
 
+it('offers retry only after the workspace refresh fails', () => {
+  const amendment = {
+    workspaceLoading: false,
+    isVerifiedFunding: false,
+    canStart: true,
+    canRefund: false,
+    workspaceError: false,
+    workspaceFresh: false,
+    summary: null,
+    verification: null,
+    operatorId: 'operator',
+    refreshOrder: vi.fn(),
+    pending: null,
+    pendingUnreadable: false,
+    pendingUnreadableReason: null,
+    recoverUnreadableConfirmation: vi.fn(),
+    confirm: vi.fn(),
+    checkConfirmation: vi.fn(),
+  };
+  const props = {
+    orderId: 'order',
+    items: [],
+    formatPrice: String,
+    onClose: vi.fn(),
+  };
+  const { rerender } = render(
+    <PaidOrderChangeItemsSheet {...props} amendment={amendment} />
+  );
+
+  expect(screen.getByText(/Refreshing order status/i)).toBeDefined();
+  expect(
+    screen.queryByText(/Retry item changes before confirming/i)
+  ).toBeNull();
+
+  rerender(
+    <PaidOrderChangeItemsSheet
+      {...props}
+      amendment={{ ...amendment, workspaceError: true }}
+    />
+  );
+  expect(
+    screen.getByText(/could not be refreshed.*Retry item changes/i)
+  ).toBeDefined();
+});
+
+it('shows progress while a confirmation request is in flight', () => {
+  const pending = {
+    previewId: 'preview',
+    idempotencyKey: 'key',
+    customerAgreed: true as const,
+    reason: 'Customer upgrade',
+  };
+  const confirm = vi.fn(() => new Promise<never>(() => {}));
+  render(
+    <PaidOrderChangeItemsSheet
+      orderId="order"
+      items={[]}
+      formatPrice={String}
+      amendment={{
+        workspaceLoading: false,
+        isVerifiedFunding: false,
+        canStart: false,
+        canRefund: false,
+        workspaceError: false,
+        workspaceFresh: true,
+        summary: null,
+        verification: null,
+        operatorId: 'operator',
+        refreshOrder: vi.fn(),
+        pending,
+        pendingUnreadable: false,
+        pendingUnreadableReason: null,
+        recoverUnreadableConfirmation: vi.fn(),
+        confirm,
+        checkConfirmation: vi.fn(),
+      }}
+      onClose={vi.fn()}
+    />
+  );
+
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Retry the same confirmation' })
+  );
+
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(screen.getByText('Working. Keep this sheet open.')).toBeDefined();
+});
+
 it('offers a saved-confirmation read retry after storage fails', async () => {
   const recover = vi.fn().mockResolvedValue(undefined);
   render(
@@ -151,6 +245,8 @@ it('offers a saved-confirmation read retry after storage fails', async () => {
       items={[]}
       formatPrice={String}
       amendment={{
+        workspaceLoading: false,
+        isVerifiedFunding: false,
         canStart: false,
         canRefund: false,
         workspaceError: false,
@@ -188,6 +284,8 @@ it('offers status and cleanup recovery after local removal fails', async () => {
       items={[]}
       formatPrice={String}
       amendment={{
+        workspaceLoading: false,
+        isVerifiedFunding: false,
         canStart: false,
         canRefund: false,
         workspaceError: false,

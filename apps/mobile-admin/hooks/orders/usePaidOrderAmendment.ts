@@ -27,6 +27,7 @@ const definitiveReplayConflicts = new Set([
   'bank_evidence_required',
   'idempotency_conflict',
   'preview_stale',
+  'refund_claim_open',
   'replacement_unavailable',
   'scenario_disabled',
   'staff_pos_receipt_used',
@@ -246,6 +247,10 @@ export function usePaidOrderAmendment(
   }
 
   return {
+    workspaceLoading: !deferWorkspace && workspace.isLoading,
+    isVerifiedFunding: Boolean(
+      workspace.isSuccess && workspace.data.isVerifiedFunding
+    ),
     canStart: Boolean(
       !deferWorkspace &&
         workspace.isSuccess &&

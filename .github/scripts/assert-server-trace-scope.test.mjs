@@ -194,10 +194,14 @@ test('checks traced files outside apps/web against repository rules', () => {
   assert.equal(forbiddenReason('../../../outside-the-repo/file.js'), null);
   // Tests, docs, migrations, CI files and other apps do not.
   assert.equal(forbiddenReason('../../packages/shared/src/money.test.ts'), 'test file');
-  assert.equal(forbiddenReason('../../docs/partners/delivery-api.openapi.yaml'), 'non-runtime repository directory (docs/)');
-  assert.equal(forbiddenReason('../../supabase/migrations/1_init.sql'), 'non-runtime repository directory (supabase/)');
-  assert.equal(forbiddenReason('../../.github/scripts/x.mjs'), 'non-runtime repository directory (.github/)');
+  assert.equal(forbiddenReason('../../docs/partners/delivery-api.openapi.yaml'), 'repository directory outside the app (docs/)');
+  assert.equal(forbiddenReason('../../supabase/migrations/1_init.sql'), 'repository directory outside the app (supabase/)');
+  assert.equal(forbiddenReason('../../.github/scripts/x.mjs'), 'repository directory outside the app (.github/)');
   assert.equal(forbiddenReason('../mobile-admin/app/index.tsx'), 'another app (apps/mobile-admin/)');
+  // Any other repository folder fails closed.
+  assert.equal(forbiddenReason('../../scripts/seed.ts'), 'repository directory outside the app (scripts/)');
+  assert.equal(forbiddenReason('../../vps-workers/run.mjs'), 'repository directory outside the app (vps-workers/)');
+  assert.equal(forbiddenReason('../../tools/x.mjs'), 'repository directory outside the app (tools/)');
 });
 
 test('the CLI rejects an option given without a value', () => {

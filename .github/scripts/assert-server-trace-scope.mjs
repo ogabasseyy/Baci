@@ -60,20 +60,21 @@ function isKnownLabReference(traceName, appPath) {
 
 const TEST_FILE = /(?:^|\/)[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
-// Where the web app sits in the repository, and the repository folders
-// outside it that never belong in a server function. Shared workspace
-// packages (packages/*) are runtime code and stay allowed, except tests.
+// Where the web app sits in the repository. Outside it, a function may
+// carry only shared workspace packages (packages/*, runtime code) and
+// root-level files such as package.json; every other repository folder
+// fails closed, so a future dynamic read reaching the repo root is caught.
 const APP_DIR = 'apps/web';
-const REPO_FORBIDDEN_DIRS = ['.github', 'docs', 'supabase'];
+const REPO_ALLOWED_DIRS = ['packages'];
 
 /** Why repository path `repoPath` (outside apps/web) must not ship, or null. */
 function repoForbiddenReason(repoPath) {
   if (repoPath.startsWith('..')) return null; // outside the repository (e.g. a global store)
   if (TEST_FILE.test(repoPath)) return 'test file';
   const [top, second] = repoPath.split('/');
-  if (REPO_FORBIDDEN_DIRS.includes(top)) return `non-runtime repository directory (${top}/)`;
-  if (top === 'apps' && second) return `another app (apps/${second}/)`;
-  return null;
+  if (second === undefined || REPO_ALLOWED_DIRS.includes(top)) return null;
+  if (top === 'apps') return `another app (apps/${second}/)`;
+  return `repository directory outside the app (${top}/)`;
 }
 
 /**

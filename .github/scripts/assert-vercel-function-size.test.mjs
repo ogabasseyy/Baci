@@ -146,7 +146,7 @@ test('fails on an alias whose target is missing instead of skipping it', () => {
     assert.deepEqual(result.dangling, ['ghost/page.func']);
     const report = formatReport(result);
     assert.equal(report.ok, false);
-    assert.ok(report.lines.some((line) => /::error::ghost\/page\.func is an alias whose target does not exist/.test(line)));
+    assert.ok(report.lines.some((line) => /::error::ghost\/page\.func could not be measured/.test(line)));
   });
 });
 
@@ -156,4 +156,13 @@ test('the CLI rejects an option given without a value', () => {
     assert.notEqual(run.status, 0, args.join(' '));
     assert.match(run.stderr, /needs a value/, args.join(' '));
   }
+});
+
+test('fails on a .func entry that is not a directory instead of skipping it', () => {
+  withFixture({ real: { files: { 'real.bin': 1024 } } }, {}, (root) => {
+    writeFileSync(join(root, '.vercel/output/functions/stray.func'), 'not a function');
+    const result = analyzeVercelFunctions({ root, maxMib: 1 });
+    assert.deepEqual(result.dangling, ['stray.func']);
+    assert.equal(formatReport(result).ok, false);
+  });
 });

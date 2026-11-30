@@ -77,7 +77,11 @@ export function analyzeVercelFunctions({ root = '.', output = '.vercel/output', 
       dangling.push(relative(functionsDir, entry).split(sep).join('/'));
       continue;
     }
-    if (!lstatSync(target).isDirectory()) continue;
+    if (!lstatSync(target).isDirectory()) {
+      // A .func that is not a directory cannot be measured either.
+      dangling.push(relative(functionsDir, entry).split(sep).join('/'));
+      continue;
+    }
     const name = relative(functionsDir, entry).split(sep).join('/');
     const known = byTarget.get(target);
     if (known) {
@@ -100,7 +104,7 @@ export function formatReport(result) {
   const ok = result.functions.length > 0 && result.oversized.length === 0 && dangling.length === 0;
   if (result.functions.length === 0) lines.push('::error::No packaged functions found: run this after `vercel build`.');
   for (const name of dangling) {
-    lines.push(`::error::${name} is an alias whose target does not exist, so its size could not be measured.`);
+    lines.push(`::error::${name} could not be measured: it is an alias to a missing target, or not a directory.`);
   }
   lines.push(`Measured ${result.functions.length} packaged functions (uncompressed MiB, routes sharing it):`);
   for (const fn of result.functions.slice(0, 5)) {

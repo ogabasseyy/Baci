@@ -65,42 +65,48 @@ BEGIN
     'public.commerce_cart_issue_handoff_device_impl(text, uuid, uuid, text, jsonb)',
     'public.commerce_cart_preview_handoff(uuid, text)',
     'public.commerce_cart_redeem_handoff_coverage_impl(text, uuid, text, text, text, uuid, integer, integer, jsonb, jsonb)',
-    'public.commerce_cart_prepare_checkout(uuid, text, integer)',
+    'public.commerce_cart_prepare_checkout(uuid, integer, text)',
     'public.commerce_cart_delivery_context(uuid, integer, integer)'
   ]
   LOOP
     v_def := pg_catalog.pg_get_functiondef(v_proc::pg_catalog.regprocedure);
-    IF (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_cart_needle, '')))
-         / pg_catalog.length(v_cart_needle) <> 1 THEN
-      RAISE EXCEPTION 'edge_anonymous_cart needle count mismatch in %', v_proc;
+    IF pg_catalog.strpos(v_def, 'edge_anonymous_cart') = 0 THEN
+      IF (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_cart_needle, '')))
+           / pg_catalog.length(v_cart_needle) <> 1 THEN
+        RAISE EXCEPTION 'edge_anonymous_cart needle count mismatch in %', v_proc;
+      END IF;
+      EXECUTE pg_catalog.replace(v_def, v_cart_needle, v_cart_replacement);
     END IF;
-    EXECUTE pg_catalog.replace(v_def, v_cart_needle, v_cart_replacement);
   END LOOP;
 
   v_def := pg_catalog.pg_get_functiondef(
     'public.resolve_storefront_public_snapshot_v2(text)'::pg_catalog.regprocedure
   );
-  IF (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_snap_shared_needle, '')))
-       / pg_catalog.length(v_snap_shared_needle) <> 1
-     OR (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_snap_accounts_needle, '')))
-       / pg_catalog.length(v_snap_accounts_needle) <> 1
-     OR (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_snap_realtime_needle, '')))
-       / pg_catalog.length(v_snap_realtime_needle) <> 1 THEN
-    RAISE EXCEPTION 'edge_anonymous_cart snapshot hint contract changed';
+  IF pg_catalog.strpos(v_def, 'edge_anonymous_cart') = 0 THEN
+    IF (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_snap_shared_needle, '')))
+         / pg_catalog.length(v_snap_shared_needle) <> 1
+       OR (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_snap_accounts_needle, '')))
+         / pg_catalog.length(v_snap_accounts_needle) <> 1
+       OR (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_snap_realtime_needle, '')))
+         / pg_catalog.length(v_snap_realtime_needle) <> 1 THEN
+      RAISE EXCEPTION 'edge_anonymous_cart snapshot hint contract changed';
+    END IF;
+    v_def := pg_catalog.replace(v_def, v_snap_shared_needle, v_snap_shared_replacement);
+    v_def := pg_catalog.replace(v_def, v_snap_accounts_needle, v_snap_accounts_replacement);
+    v_def := pg_catalog.replace(v_def, v_snap_realtime_needle, v_snap_realtime_replacement);
+    EXECUTE v_def;
   END IF;
-  v_def := pg_catalog.replace(v_def, v_snap_shared_needle, v_snap_shared_replacement);
-  v_def := pg_catalog.replace(v_def, v_snap_accounts_needle, v_snap_accounts_replacement);
-  v_def := pg_catalog.replace(v_def, v_snap_realtime_needle, v_snap_realtime_replacement);
-  EXECUTE v_def;
 
   v_def := pg_catalog.pg_get_functiondef(
     'public.experience_request_lifecycle(uuid, uuid, bigint, text, jsonb, uuid)'::pg_catalog.regprocedure
   );
-  IF (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_lifecycle_needle, '')))
-       / pg_catalog.length(v_lifecycle_needle) <> 1 THEN
-    RAISE EXCEPTION 'edge_anonymous_cart experience lifecycle contract changed';
+  IF pg_catalog.strpos(v_def, 'edge_anonymous_cart') = 0 THEN
+    IF (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_lifecycle_needle, '')))
+         / pg_catalog.length(v_lifecycle_needle) <> 1 THEN
+      RAISE EXCEPTION 'edge_anonymous_cart experience lifecycle contract changed';
+    END IF;
+    EXECUTE pg_catalog.replace(v_def, v_lifecycle_needle, v_lifecycle_replacement);
   END IF;
-  EXECUTE pg_catalog.replace(v_def, v_lifecycle_needle, v_lifecycle_replacement);
 END
 $edge_anonymous_cart$;
 

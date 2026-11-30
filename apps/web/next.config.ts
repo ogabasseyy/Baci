@@ -11,6 +11,7 @@ import { OGABASSEY_DOCUMENT_LINK_HEADER_VALUE } from './src/config/early-hints-l
 import { getHostedDraftStandaloneOutput } from './src/config/hosted-draft-standalone-output';
 import { applyNextDeploymentIdEnv } from './src/config/next-deployment-id';
 import { IMMUTABLE_NEXT_STATIC_ASSET_HEADERS } from './src/config/next-static-asset-headers';
+import { OUTPUT_FILE_TRACING_EXCLUDES } from './src/config/output-file-tracing-excludes';
 import { applyPilotPublicGate } from './src/config/pilot-next-gate';
 import { getReleaseAssetRewriteRules } from './src/config/release-asset-rewrites';
 import { STATIC_GENERATION_LIMITS } from './src/config/static-generation';
@@ -192,40 +193,7 @@ const nextConfig: NextConfig = {
     '/middleware': ['./node_modules/@supabase/**/*'],
   },
 
-  // Exclude non-runtime source, test, tooling, and static public directories
-  // from serverless function file traces so functions stay well below
-  // Vercel's 250 MB uncompressed limit. Runtime `.mjs` cache handlers under
-  // `src/lib/cache/*.mjs` remain included.
-  outputFileTracingExcludes: {
-    '*': [
-      './src/**/*.ts',
-      './src/**/*.tsx',
-      './src/**/*.css',
-      './src/**/*.scss',
-      './src/**/*.md',
-      './src/**/*.json',
-      './src/**/*.png',
-      './src/**/*.jpg',
-      './src/**/*.jpeg',
-      './src/**/*.gif',
-      './src/**/*.ico',
-      './src/**/*.webp',
-      './src/**/*.avif',
-      './src/**/*.svg',
-      './src/**/*.woff',
-      './src/**/*.woff2',
-      './src/**/*.ttf',
-      './src/**/*.mp4',
-      './src/**/*.test.mjs',
-      './public/**/*',
-      './orphaned_images_sample/**/*',
-      './tools/**/*',
-      './mcp-server/**/*',
-      './scripts-tmp/**/*',
-      './tests/**/*',
-      './docs/**/*',
-    ],
-  },
+  outputFileTracingExcludes: OUTPUT_FILE_TRACING_EXCLUDES,
 
   images: {
     // Custom loader bypasses Vercel's /_next/image proxy entirely.

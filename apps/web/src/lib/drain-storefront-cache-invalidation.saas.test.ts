@@ -40,6 +40,7 @@ vi.mock('@/lib/merchant-saas-purge-targets', () => ({
 import { drainStorefrontCacheInvalidation } from './drain-storefront-cache-invalidation';
 
 const NEW_MERCHANT_CLAIM = {
+  attempts: 1,
   claim_token: 'tok-1',
   generation: 42,
   merchant_id: 'merchant-new-saas',

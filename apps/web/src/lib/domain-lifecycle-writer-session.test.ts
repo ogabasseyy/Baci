@@ -24,7 +24,7 @@ const runtimeConfig = {
     host: 'db.example.internal',
     port: 5432,
     name: 'postgres',
-    login: 'baci_domain_lifecycle_writer_app',
+    login: 'baci_domain_lifecycle_provisioner' as const,
     password: 'secret',
     certificateAuthority:
       '-----BEGIN CERTIFICATE-----\nFAKE\n-----END CERTIFICATE-----',
@@ -33,8 +33,8 @@ const runtimeConfig = {
 
 const VALID_SESSION_ROW = {
   database_name: 'postgres',
-  login_name: 'baci_domain_lifecycle_writer_app',
-  role_name: 'baci_domain_lifecycle_writer_app',
+  login_name: 'baci_domain_lifecycle_provisioner',
+  role_name: 'baci_domain_lifecycle_provisioner',
   safe: true,
   tls: true,
 };

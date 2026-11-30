@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-11-29T14:27:28+00:00",
-  "source_revision": "aeb477bb347ca9aca4b462e5d586f3685847c232",
-  "evidence_digest": "52197db9679e25919b334fe2ee8af67d7674f7d973bb405cbf33ba290e78105f",
-  "claims_digest": "082c4cc2bf22fdee49070b18d6a67d0462b7db5dbb187e06b9cfa36d694f143f",
-  "review_scope": "Source evidence only. Re-reviewed the web order detail page after adding the Ogabassey-only staff card that requests a one-time bank account number for an unpaid order (no agent-facing capability, claim or access change). Re-reviewed web checkout payment-step-availability.ts (vouchers/store credit allow Oxygen, Credit Direct, Klump when net payable > 0) alongside payment configuration, Oxygen admin enablement toggle, storefront availability, and workflow-start gates. Re-reviewed staff mobile manual-order address preservation, rapid street edits, duplicate-customer drafts, pending Places details, and GIG quote/save concurrency; current-main checkout quote rejection, destination/state matching, stale-quote recovery, paid partner pickup, parcel-binding, and prior expense evidence; and web order details, ordinary cancellation, invoice paths, and disabled paid-order item replacement. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-11-30T08:05:00+00:00",
+  "source_revision": "50224cd49ec534f83196a88f5bbf95e1c52c938f",
+  "evidence_digest": "baae4fa4c00584b1b24efe700bbc14e435bf3b4bf21f0a00dfda5c9f7d24123e",
+  "claims_digest": "80b29568c2943051e9328c23acb3dcd54d60fc296fe0f6dbe8ad74352c335810",
+  "review_scope": "Source evidence only. Re-reviewed custom-domain BYOD onboarding, Cloudflare for SaaS multi-tenant lifecycle (restricted writer boundary, verification refresh, scheduled reconciler, inbound-only verifying_routing Edge Config sync, zone-grouped multi-tenant outbox purge, and multi-record connect-domain UI) alongside existing domain claims. Also re-reviewed the web order detail page after adding the Ogabassey-only staff card that requests a one-time bank account number for an unpaid order (no agent-facing capability, claim or access change). Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

@@ -1,9 +1,15 @@
 import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import FeaturesPage from './page';
 
+vi.mock('next/link', () => ({
+  default: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
 vi.mock('@/components/app-body', () => ({
-  default: ({ children }: { children: React.ReactNode }) => children,
+  default: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('@/components/platform/header', () => ({ PlatformHeader: () => null }));
 vi.mock('@/components/platform/footer', () => ({ PlatformFooter: () => null }));
@@ -12,17 +18,17 @@ describe('Baci capability documentation', () => {
   it('documents merchant operating workflows beyond storefront setup', () => {
     render(<FeaturesPage />);
     for (const title of [
-      'Payments and checkout',
-      'Shipping and fulfillment',
-      'Domain purchase and management',
-      'Jumia sales channel',
-      'Invoices and receipts',
-      'Team permissions',
-      'Expenses and profit',
-      'Customer follow-ups',
-      'Bulk catalog imports',
-      'Growth integrations',
-      'Agent-ready commerce: ACP and UCP',
+      'Paystack, Korapay & Bank Transfer (DVA)',
+      'GIGL, Topship, Airport & Pickup Delivery',
+      'Domain Purchase, DNS & Custom Sender Email',
+      'Jumia Marketplace Integration',
+      'Pay-for-Me Links & Instant Invoices',
+      'Multi-Branch Switching & 8-Role Staff RBAC',
+      'Expenses, Profit Review & Item Reconciliation',
+      'Abandoned Checkout Follow-Up Queue',
+      'AI Price-List Paste & Google Sheets Sync',
+      'Ad Pixels, Server-Side CAPI & Spend ROAS',
+      'Agentic Commerce (UCP/ACP & WebMCP)',
     ]) {
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
     }

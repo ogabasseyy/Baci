@@ -68,6 +68,12 @@ function normalizeSsrCatalogProduct(p, targetAssets) {
         ? p.inStock
         : variants.some((v) => v.available);
   const safeImg = allocateCatalogProductImageRef(p, null, safeTarget) || undefined;
+  const canonPath =
+    typeof resolveProductCanonicalPath === 'function'
+      ? resolveProductCanonicalPath(p)
+      : typeof p.canonicalPath === 'string'
+        ? p.canonicalPath
+        : undefined;
   return {
     id: p.id,
     slug: p.slug,
@@ -89,7 +95,7 @@ function normalizeSsrCatalogProduct(p, targetAssets) {
     imageAlt: typeof p.imageAlt === 'string' && p.imageAlt.length > 0 ? p.imageAlt : p.name,
     ...(safeImg ? { image: safeImg } : {}),
     shortSpecs: typeof p.shortSpecs === 'string' ? p.shortSpecs : '',
-    ...(typeof p.canonicalPath === 'string' ? { canonicalPath: p.canonicalPath } : {}),
+    ...(typeof canonPath === 'string' ? { canonicalPath: canonPath } : {}),
     variants,
   };
 }

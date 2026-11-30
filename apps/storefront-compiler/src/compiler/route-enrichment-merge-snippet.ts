@@ -43,10 +43,16 @@ function resolveWorkerCatalogOrigin(initialProps) {
 function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAsset) {
   const hostAid = live?.image && typeof live.image === 'object' && typeof live.image.assetId === 'string' ? live.image.assetId : '';
   const hostAssetUrl = hostAid && assetsTarget && typeof assetsTarget[hostAid] === 'string' ? assetsTarget[hostAid] : '';
+  const keepRowCanon =
+    typeof row.canonicalPath === 'string' &&
+    row.canonicalPath.length > 0 &&
+    typeof matchDeclaredRoute === 'function' &&
+    (!live?.canonicalPath || matchDeclaredRoute(String(live.canonicalPath).split(/[?#]/)[0] || '/')?.view !== 'product');
   return normalizeHostBootstrapProduct(
     {
       ...row,
       ...live,
+      ...(keepRowCanon ? { canonicalPath: row.canonicalPath } : {}),
       _enrichedVariants: row.variants,
       priceNgn: typeof live.price === 'number' ? live.price : row.priceNgn,
       inStock: typeof live.available === 'boolean' ? live.available : row.inStock,

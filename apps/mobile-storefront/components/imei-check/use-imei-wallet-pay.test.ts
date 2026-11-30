@@ -61,7 +61,7 @@ describe('imeiWalletPayCovers', () => {
 describe('bugfix: wallet pay offered where the server refuses it (Codex P2)', () => {
   const ready = { balance: 0, primary_balance_kobo: 100_000_000 };
 
-  it('never offers Petrock-only checks', () => {
+  it('never offers Petrock-only checks the server does not list', () => {
     expect(
       imeiWalletPayCovers({
         canPay: true,
@@ -69,6 +69,26 @@ describe('bugfix: wallet pay offered where the server refuses it (Codex P2)', ()
         tier: 'esimCompatibility',
       })
     ).toBe(false);
+    for (const payableTiers of [null, 'loading', ['basic']] as const)
+      expect(
+        imeiWalletPayCovers({
+          canPay: true,
+          wallet: ready,
+          tier: 'esimCompatibility',
+          payableTiers,
+        })
+      ).toBe(false);
+  });
+
+  it('offers a Petrock-only check the server lists as wallet-payable (Codex P2)', () => {
+    expect(
+      imeiWalletPayCovers({
+        canPay: true,
+        wallet: ready,
+        tier: 'esimCompatibility',
+        payableTiers: ['esimCompatibility'],
+      })
+    ).toBe(true);
   });
 
   it('never trusts a remembered or pending PiggyVest balance', () => {

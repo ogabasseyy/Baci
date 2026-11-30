@@ -45,6 +45,8 @@ const deps = (savedStatus: string) => ({
   refund: vi.fn(async () => 'pending'),
   readStatus: vi.fn(async () => savedStatus),
   prepare: vi.fn(),
+  // A reclaim never places a Petrock order.
+  submitPetrock: vi.fn(),
 });
 
 beforeEach(() => vi.clearAllMocks());

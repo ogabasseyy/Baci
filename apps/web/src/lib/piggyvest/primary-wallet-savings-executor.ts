@@ -58,6 +58,7 @@ const parameterCounts = new Map<string, number>([
   [walletPay.status, 2],
   [walletPay.forPurchase, 2],
   [walletPay.attempted, 2],
+  [walletPay.closeUnpaidVtu, 2],
 ]);
 // Wallet pay worker statements: no customer scope; the first two parameters
 // are the configured integration id and environment.
@@ -69,6 +70,9 @@ const workerParameterCounts = new Map<string, number>([
   [walletPayWorker.work, 3],
   [walletPayWorker.releaseStale, 3],
   [walletPayWorker.imeiDelivered, 3],
+  [walletPayWorker.vtuDeliveryState, 3],
+  [walletPayWorker.failPetrockImei, 4],
+  [walletPayWorker.petrockInFlight, 3],
 ]);
 // The goal cancel forfeit sweep (integration id, environment, selection).
 const workerStatements = new Set<string>([

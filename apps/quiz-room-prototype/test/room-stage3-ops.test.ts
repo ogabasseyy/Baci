@@ -658,6 +658,71 @@ describe('Stage 3 operational hardening', () => {
     );
     expect(res.status).toBe(400);
     expect(calls).toEqual([]);
+
+    const partialConfigRes = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: ['evt-partial:room-0000'],
+          config: { eventId: 'evt-partial', endsAtMs: Date.now() + 60_000 },
+        }),
+      }),
+      env as never
+    );
+    expect(partialConfigRes.status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('trims and deduplicates roomIds before initializing rooms and freezing coordinator', async () => {
+    const initializedRooms: string[] = [];
+    let frozenRooms: string[] = [];
+    const env = {
+      QUIZ_TICKET_SECRET: 't-sec',
+      QUIZ_JWT_SECRET: 'j-sec',
+      QUIZ_INTERNAL_COORDINATOR_SECRET: COORD_SECRET,
+      QUIZ_ROOM: createStubNamespace((id) => {
+        initializedRooms.push(id);
+        return { ok: true, roomId: id };
+      }),
+      LIVE_RANK_INDEX: createStubNamespace(() => ({ ok: true })),
+      RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
+      EVENT_COORDINATOR: createStubNamespace((_id, path, body) => {
+        if (path === '/internal/freeze') {
+          frozenRooms = (body as { expectedRoomIds: string[] }).expectedRoomIds;
+        }
+        return { ok: true };
+      }),
+      DEMO_STATE: createStubNamespace(() => ({ ok: true })),
+    };
+
+    const config = await makeConfig('evt-trim-1', Date.now());
+    const res = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: [
+            ' evt-trim-1:room-0000 ',
+            'evt-trim-1:room-0000',
+            'evt-trim-1:room-0001  ',
+          ],
+          config,
+        }),
+      }),
+      env as never
+    );
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { roomCount: number };
+    expect(json.roomCount).toBe(2);
+    expect(new Set(initializedRooms)).toEqual(
+      new Set(['evt-trim-1:room-0000', 'evt-trim-1:room-0001'])
+    );
+    expect(initializedRooms).toHaveLength(2);
+    expect(frozenRooms).toEqual([
+      'evt-trim-1:room-0000',
+      'evt-trim-1:room-0001',
+    ]);
   });
 
   it('configures a dead-letter queue on the Stage 1/3 attempts queue consumer in wrangler.jsonc', () => {

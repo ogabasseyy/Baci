@@ -1,0 +1,206 @@
+import {
+  type QuizEventConfig,
+  type QuizEventStatus,
+  type QuizMode,
+  type QuizQuestionOption,
+  type QuizQuestionSlot,
+  type QuizQuestionVariant,
+  QuizRoomError,
+} from './contracts';
+
+const VALID_MODES = new Set<string>(['test', 'live']);
+const VALID_STATUSES = new Set<string>([
+  'draft',
+  'scheduled',
+  'active',
+  'finalizing',
+  'completed',
+  'cancelled',
+]);
+
+function invalid(message: string): never {
+  throw new QuizRoomError('QUIZ_INVALID_INPUT', message, 400);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function requireNonEmptyString(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    invalid(`${field} must be a non-empty string`);
+  }
+  return value.trim();
+}
+
+function requirePositiveInt(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
+    invalid(`${field} must be a positive integer`);
+  }
+  return value;
+}
+
+function requireNonNegativeInt(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    invalid(`${field} must be a non-negative integer`);
+  }
+  return value;
+}
+
+function requireFiniteNumber(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    invalid(`${field} must be a finite number`);
+  }
+  return value;
+}
+
+function optionalPositiveFiniteNumber(
+  value: unknown,
+  field: string
+): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    invalid(`${field} must be a positive finite number`);
+  }
+  return value;
+}
+
+function parseOption(raw: unknown, path: string): QuizQuestionOption {
+  if (!isRecord(raw)) invalid(`${path} must be an object`);
+  return {
+    id: requireNonEmptyString(raw.id, `${path}.id`),
+    label: requireNonEmptyString(raw.label, `${path}.label`),
+  };
+}
+
+function parseVariant(raw: unknown, path: string): QuizQuestionVariant {
+  if (!isRecord(raw)) invalid(`${path} must be an object`);
+  if (!Array.isArray(raw.options)) {
+    invalid(`${path}.options must be an array`);
+  }
+  if (typeof raw.active !== 'boolean') {
+    invalid(`${path}.active must be a boolean`);
+  }
+  return {
+    id: requireNonEmptyString(raw.id, `${path}.id`),
+    slotId: requireNonEmptyString(raw.slotId, `${path}.slotId`),
+    prompt: requireNonEmptyString(raw.prompt, `${path}.prompt`),
+    options: raw.options.map((opt, idx) =>
+      parseOption(opt, `${path}.options[${idx}]`)
+    ),
+    answerKeyHash: requireNonEmptyString(
+      raw.answerKeyHash,
+      `${path}.answerKeyHash`
+    ),
+    active: raw.active,
+  };
+}
+
+function parseSlot(raw: unknown, path: string): QuizQuestionSlot {
+  if (!isRecord(raw)) invalid(`${path} must be an object`);
+  if (typeof raw.active !== 'boolean') {
+    invalid(`${path}.active must be a boolean`);
+  }
+  if (!Array.isArray(raw.variants) || raw.variants.length === 0) {
+    invalid(`${path}.variants must be a non-empty array`);
+  }
+  return {
+    id: requireNonEmptyString(raw.id, `${path}.id`),
+    slotIndex: requireNonNegativeInt(raw.slotIndex, `${path}.slotIndex`),
+    active: raw.active,
+    variants: raw.variants.map((variant, idx) =>
+      parseVariant(variant, `${path}.variants[${idx}]`)
+    ),
+  };
+}
+
+function parseEventConfig(raw: unknown): QuizEventConfig {
+  if (!isRecord(raw)) invalid('config must be an object');
+  const eventId = requireNonEmptyString(raw.eventId, 'config.eventId');
+  const merchantId = requireNonEmptyString(raw.merchantId, 'config.merchantId');
+  if (typeof raw.mode !== 'string' || !VALID_MODES.has(raw.mode)) {
+    invalid('config.mode must be "test" or "live"');
+  }
+  if (raw.contractVersion !== 2) {
+    invalid('config.contractVersion must be 2');
+  }
+  const rulesVersion = requireNonEmptyString(
+    raw.rulesVersion,
+    'config.rulesVersion'
+  );
+  const questionCount = requirePositiveInt(
+    raw.questionCount,
+    'config.questionCount'
+  );
+  const timePerQuestionSeconds = requirePositiveInt(
+    raw.timePerQuestionSeconds,
+    'config.timePerQuestionSeconds'
+  );
+  const maxAttempts = requirePositiveInt(raw.maxAttempts, 'config.maxAttempts');
+  const startsAtMs = requireFiniteNumber(raw.startsAtMs, 'config.startsAtMs');
+  const endsAtMs = requireFiniteNumber(raw.endsAtMs, 'config.endsAtMs');
+  if (typeof raw.status !== 'string' || !VALID_STATUSES.has(raw.status)) {
+    invalid('config.status must be a valid quiz event status');
+  }
+  if (!Array.isArray(raw.slots) || raw.slots.length === 0) {
+    invalid('config.slots must be a non-empty array');
+  }
+  const slots = raw.slots.map((slot, idx) =>
+    parseSlot(slot, `config.slots[${idx}]`)
+  );
+  const retentionPeriodMs = optionalPositiveFiniteNumber(
+    raw.retentionPeriodMs,
+    'config.retentionPeriodMs'
+  );
+  const scoreboardTickMs = optionalPositiveFiniteNumber(
+    raw.scoreboardTickMs,
+    'config.scoreboardTickMs'
+  );
+  const flushTickMs = optionalPositiveFiniteNumber(
+    raw.flushTickMs,
+    'config.flushTickMs'
+  );
+
+  return {
+    eventId,
+    merchantId,
+    mode: raw.mode as QuizMode,
+    contractVersion: 2,
+    rulesVersion,
+    questionCount,
+    timePerQuestionSeconds,
+    maxAttempts,
+    startsAtMs,
+    endsAtMs,
+    status: raw.status as QuizEventStatus,
+    slots,
+    ...(retentionPeriodMs !== undefined ? { retentionPeriodMs } : {}),
+    ...(scoreboardTickMs !== undefined ? { scoreboardTickMs } : {}),
+    ...(flushTickMs !== undefined ? { flushTickMs } : {}),
+  };
+}
+
+export interface ParsedInitRoomsPayload {
+  roomIds: readonly string[];
+  config: QuizEventConfig;
+}
+
+export function parseInitRoomsPayload(raw: unknown): ParsedInitRoomsPayload {
+  if (!isRecord(raw)) {
+    invalid('init-rooms payload must be an object');
+  }
+  if (!Array.isArray(raw.roomIds) || raw.roomIds.length === 0) {
+    invalid('roomIds must be a non-empty array of strings');
+  }
+  const seen = new Set<string>();
+  const roomIds: string[] = [];
+  for (let i = 0; i < raw.roomIds.length; i++) {
+    const trimmed = requireNonEmptyString(raw.roomIds[i], `roomIds[${i}]`);
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      roomIds.push(trimmed);
+    }
+  }
+  const config = parseEventConfig(raw.config);
+  return { roomIds, config };
+}

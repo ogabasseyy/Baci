@@ -24,6 +24,7 @@ import {
   DemoStateEngine,
   type DemoTelemetryInput,
 } from './demo-state';
+import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
 import {
   handleQuizQueueBatch,
@@ -1064,32 +1065,8 @@ export default {
           request.headers.get('Authorization'),
           env.QUIZ_INTERNAL_COORDINATOR_SECRET
         );
-        const body = await readJsonBody<{
-          roomIds?: unknown;
-          config?: Partial<QuizEventConfig> | null;
-        }>(request);
-        if (
-          !Array.isArray(body.roomIds) ||
-          body.roomIds.length === 0 ||
-          body.roomIds.some(
-            (id): id is unknown =>
-              typeof id !== 'string' || id.trim().length === 0
-          ) ||
-          typeof body.config !== 'object' ||
-          body.config === null ||
-          typeof body.config.eventId !== 'string' ||
-          body.config.eventId.trim().length === 0 ||
-          typeof body.config.endsAtMs !== 'number' ||
-          !Number.isFinite(body.config.endsAtMs)
-        ) {
-          throw new QuizRoomError(
-            'QUIZ_INVALID_INPUT',
-            'roomIds must be a non-empty string array and config must include eventId and finite endsAtMs',
-            400
-          );
-        }
-        const roomIds = body.roomIds as readonly string[];
-        const config = body.config as QuizEventConfig;
+        const rawBody = await readJsonBody<unknown>(request);
+        const { roomIds, config } = parseInitRoomsPayload(rawBody);
         // Seed a fresh control-state snapshot on EventCoordinatorDO BEFORE
         // initializing rooms so each QuizRoomDO /internal/init call can
         // immediately pull fresh control state without hitting 404 -> 503.

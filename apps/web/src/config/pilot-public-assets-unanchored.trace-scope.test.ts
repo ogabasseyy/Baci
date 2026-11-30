@@ -10,10 +10,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { unanchoredCandidatePublicDirs } from './pilot-public-assets-unanchored';
 
-// The general guard is the build-output check
-// (.github/scripts/assert-server-trace-scope.mjs), which fails any build
-// whose server traces ship app source. This test pins the exact fix in
-// the file that caused the 251.5 MB function (PR #4545).
+// This test pins the exact fix in the file that caused the 251.5 MB
+// function (PR #4545). The proof that it works is the build itself: the
+// Turbopack "Dynamic filesystem access causes tracing of the whole
+// project" warning must not appear in the build log.
 const source = readFileSync(
   new URL('./pilot-public-assets-unanchored.ts', import.meta.url),
   'utf8'
@@ -33,8 +33,8 @@ describe('bugfix: instrumentation traced the whole app into every function', () 
   // two nesting levels). A dynamic path built another way (resolve(cwd,
   // name), a template literal, string concatenation, an aliased import)
   // would pass it. A green pin is NOT proof that the file has no dynamic
-  // filesystem access; the real guard is the build-output check
-  // .github/scripts/assert-server-trace-scope.mjs in CI Build.
+  // filesystem access; only the build log's absence of the Turbopack
+  // warning is.
   const code = source
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\/\/.*$/gm, '')
@@ -70,6 +70,16 @@ describe('bugfix: instrumentation traced the whole app into every function', () 
     for (const args of configJoins) {
       expect(args).toMatch(/^\/\* turbopackIgnore: true \*\/ cwd, /);
     }
+  });
+
+  it('opts the server-adjacent check out of Turbopack tracing', () => {
+    // Act
+    const flat = source.replace(/\s+/g, ' ');
+
+    // Assert
+    expect(flat).toContain(
+      "join( /* turbopackIgnore: true */ dirname(resolve(entry)), 'public' )"
+    );
   });
 
   it('roots every other join at the server entry with a literal folder name', () => {

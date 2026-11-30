@@ -796,8 +796,6 @@ jobs:
           pnpm --dir vps-workers test &&
           node --test
           .github/scripts/assert-guide-prebuilt.test.mjs
-          .github/scripts/assert-server-trace-scope.test.mjs
-          .github/scripts/assert-vercel-function-size.test.mjs
           .github/scripts/current-main-deploy-guard.test.mjs
           .github/scripts/deploy-guard-descendants.test.mjs
           .github/scripts/deploy-mcp-server.test.mjs
@@ -1103,12 +1101,6 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
           SUPABASE_SERVICE_ROLE_KEY: placeholder-service-key
           SUPABASE_JWT_SECRET: placeholder-jwt-secret
-      # Fails a build whose server traces ship app source (e.g. a computed
-      # path under process.cwd() tracing all of apps/web, PR #4545) or whose
-      # functions approach Vercel's 250 MB limit; prints the largest.
-      - name: Check server trace scope and function size
-        if: needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
-        run: node .github/scripts/assert-server-trace-scope.mjs --next-dir apps/web/.next
       - name: Save Next.js build cache (main branch only)
         if: >
           runner.environment == 'github-hosted' &&

@@ -21,6 +21,7 @@ vi.mock('next/navigation', () => ({
     if (f.pending) throw f.pending;
     return f.path;
   },
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/hooks/cart/cart-context', () => ({ useCartSafe: () => null }));
 vi.mock('./experience-host-runtime', () => ({

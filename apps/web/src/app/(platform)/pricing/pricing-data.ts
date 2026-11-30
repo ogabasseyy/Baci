@@ -30,7 +30,7 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
       'AI Storefront & Visual Builder (29+ Blocks)',
       'Paystack, Korapay, Bank Transfer (DVA) & POD',
       'Discount Codes, Verified Reviews & Messaging',
-      'Multi-Branch Store Locations & Mobile Admin App',
+      'Multi-Branch Locations, Staff Roles & Mobile Admin',
       'Standard Support',
     ],
     cta: 'Start Free',
@@ -60,10 +60,9 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     name: 'Premium',
     price: '₦15,000',
     period: '/month',
-    description: 'For multi-staff teams and high-volume sellers.',
+    description: 'For high-volume sellers and multi-location operations.',
     features: [
       'Everything in Pro',
-      'Multiple Staff Accounts (8-Role RBAC)',
       'Branch & Staff Paystack Virtual Terminals',
       'Ship on Credit & Serialized Unit Tracking',
       'Executive Summary & Tax Ledger PDF Reports',
@@ -139,8 +138,8 @@ export const PRICING_COMPARISON_ROWS: readonly PricingComparisonRow[] = [
   },
   {
     feature: 'Multiple Staff Accounts (8-Role RBAC)',
-    free: false,
-    pro: false,
+    free: true,
+    pro: true,
     premium: true,
   },
   {
@@ -153,6 +152,6 @@ export const PRICING_COMPARISON_ROWS: readonly PricingComparisonRow[] = [
 
 export const PRICING_BILLING_GUARANTEES = [
   'No hidden Baci transaction fees on Pro & Premium',
-  'Automated weekly Paystack & Korapay settlements',
+  'T+1 Paystack split settlements, same-day Korapay & weekly Kuda wallet payouts',
   'Switch plans or cancel anytime',
 ] as const;

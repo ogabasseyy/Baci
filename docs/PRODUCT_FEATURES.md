@@ -160,10 +160,9 @@ Do **not** market these on `usebaci.com` or `/features` as general merchant plat
 ## 4. Active Roadmap / Coming Soon (NOT General Availability Yet)
 
 Always label these explicitly as **In Development** or **In Planning** if surfaced publicly:
-- **Paid Order Amendments** — Swap an item/variant on an already-paid order with audit trail and settlement delta (`docs/superpowers/plans/2026-11-20-paid-order-amendments.md`).
-- **Multi-Lender Financing Checkout & FirstEase BNPL** — Consented multi-lender offer comparison at checkout (`docs/superpowers/specs/2026-10-31-multi-lender-financing-checkout-design.md`).
-- **Agent-First Developer Platform & Modular Headless Commerce** — Author stores from ChatGPT/AI agents or activate individual Baci modules from external websites (`docs/superpowers/plans/2026-11-10-baci-developer-platform.md`).
-- **Google Pay Agentic Commerce & Full UCP Checkout** (`docs/superpowers/plans/2026-10-29-google-pay-agentic-commerce.md`).
-- **Order Refund Status & Recovery** (`docs/superpowers/plans/2026-09-30-order-refund-status-and-recovery.md`).
-- **Partner Catalogue Syndication (e.g., BrilStash)** (`docs/superpowers/plans/2026-11-18-yield-brilstash-catalogue.md`).
+- **Paid Order Amendments** — Swap an item/variant on an already-paid order with audit trail and settlement delta (in development).
+- **Multi-Lender Financing Checkout & FirstEase BNPL** — Consented multi-lender offer comparison at checkout (in planning).
+- **Agent-First Authoring & Modular Headless Commerce** — Author stores from ChatGPT/AI agents or activate individual Baci modules from external websites (`docs/connectors/baci-chatgpt-builder-runbook.md`).
+- **Google Pay Agentic Commerce & Full UCP Checkout** — End-to-end UCP checkout with Google Pay for authorized shopping agents (in development).
+- **Order Refund Status & Recovery** — End-to-end refund lifecycle tracking and automated recovery (in development).
 - **Experience Builder & Publication Workflow** — Disabled by default in production (`docs/connectors/experience-release-runbook.md`, `apps/web/src/app/api/builder-experience/`, `packages/experience-sdk/`).

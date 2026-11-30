@@ -172,8 +172,9 @@ export function BaciLandingPage({ metrics }: { metrics: LandingMetrics }) {
               </h2>
               <p className="text-xl text-white/80 max-w-2xl mx-auto">
                 Join thousands of merchants growing their business with Baci.
-                Start free today with negotiations, discount codes, and mobile
-                admin built right in.
+                Start free today with discount codes, verified reviews, and
+                mobile admin built right in—and unlock price negotiations as you
+                scale.
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center pt-4">
                 <Button

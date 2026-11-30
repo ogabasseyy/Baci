@@ -55,7 +55,7 @@ export const OPERATIONS_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] =
           icon: 'bot',
           title: 'Agentic Commerce (UCP/ACP & WebMCP)',
           description:
-            'Expose /agent-commerce.json, /agent-trust.json, WebMCP browser tools, LLM .md pages, and signed agentic checkout sessions with crawler controls. Capability readiness and authorization apply; not automatic ChatGPT or Google shopping admission.',
+            'Expose /agent-commerce.json, /agent-trust.json, WebMCP browser tools, LLM .md pages, and signed agentic checkout sessions for authorized agents. Readiness is not certification, partner approval, and not automatic ChatGPT or Google shopping admission.',
           surfaces: ['Web', 'Storefront'],
           availability: 'Readiness & auth apply',
         },
@@ -73,9 +73,9 @@ export const OPERATIONS_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] =
           icon: 'users',
           title: 'Multi-Branch Switching & 8-Role Staff RBAC',
           description:
-            'Manage multiple store branches and scope dashboards, orders, and expenses by branch, plus invite team members across 8 roles on eligible plans.',
+            'Manage multiple store branches, scope dashboards, orders, and expenses by branch, and invite staff members across 8 roles with granular permissions.',
           surfaces: ['Web', 'Mobile Admin'],
-          availability: 'Staff RBAC: Premium',
+          availability: 'Role permissions apply',
         },
         {
           id: 'barcode-scanner',
@@ -177,7 +177,7 @@ export const OPERATIONS_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] =
           icon: 'globe',
           title: 'Domain Purchase, DNS & Custom Sender Email',
           description:
-            'Domain purchase and management in-app via Paystack with automatic SSL, DNS/WHOIS controls, and verified custom sender email domains (noreply@yourstore.com). Android in-app purchasing is not enabled.',
+            'Domain purchase and management in-app via Paystack with automatic SSL, DNS/WHOIS controls, and verified custom sender email domains (noreply@yourstore.com). Android in-app domain purchasing is not enabled.',
           surfaces: ['Web', 'Mobile Admin'],
           availability: 'Starter+ / Pro+',
         },

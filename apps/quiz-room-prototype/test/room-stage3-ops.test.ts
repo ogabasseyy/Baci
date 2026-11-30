@@ -533,6 +533,48 @@ describe('Stage 3 operational hardening', () => {
     ]);
   });
 
+  it('initializes EventCoordinatorDO freeze + control-state refresh before QuizRoomDO /internal/init', async () => {
+    const order: string[] = [];
+    const env = {
+      QUIZ_TICKET_SECRET: 't-sec',
+      QUIZ_JWT_SECRET: 'j-sec',
+      QUIZ_INTERNAL_COORDINATOR_SECRET: COORD_SECRET,
+      QUIZ_ROOM: createStubNamespace((id, path) => {
+        order.push(`room:${id}:${path}`);
+        return { ok: true, roomId: id };
+      }),
+      LIVE_RANK_INDEX: createStubNamespace(() => ({ ok: true })),
+      RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
+      EVENT_COORDINATOR: createStubNamespace((id, path) => {
+        order.push(`coord:${id}:${path}`);
+        return { ok: true };
+      }),
+      DEMO_STATE: createStubNamespace(() => ({ ok: true })),
+    };
+
+    const config = await makeConfig('evt-order-1', Date.now());
+    const res = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: ['evt-order-1:room-0000', 'evt-order-1:room-0001'],
+          config,
+        }),
+      }),
+      env as never
+    );
+    expect(res.status).toBe(200);
+    expect(order.slice(0, 2)).toEqual([
+      'coord:evt-order-1:/internal/freeze',
+      'coord:evt-order-1:/internal/control-state/refresh',
+    ]);
+    expect(order.slice(2)).toEqual([
+      'room:evt-order-1:room-0000:/internal/init',
+      'room:evt-order-1:room-0001:/internal/init',
+    ]);
+  });
+
   it('configures a dead-letter queue on the Stage 1/3 attempts queue consumer in wrangler.jsonc', () => {
     const wranglerPath = resolve(__dirname, '..', 'wrangler.jsonc');
     const config = JSON.parse(readFileSync(wranglerPath, 'utf8')) as {

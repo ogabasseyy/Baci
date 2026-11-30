@@ -1068,25 +1068,9 @@ export default {
           roomIds: readonly string[];
           config: QuizEventConfig;
         }>(request);
-        await Promise.all(
-          body.roomIds.map(async (roomId) => {
-            const stub = getWeurStub(env.QUIZ_ROOM, roomId);
-            const res = await stub.fetch(
-              'https://room.internal/internal/init',
-              {
-                method: 'POST',
-                body: JSON.stringify(body.config),
-              }
-            );
-            if (!res.ok) {
-              throw new QuizRoomError(
-                'QUIZ_ROOM_INIT_FAILED',
-                `Failed to init room ${roomId}`,
-                res.status
-              );
-            }
-          })
-        );
+        // Initialize EventCoordinatorDO and seed a fresh control-state snapshot
+        // BEFORE initializing rooms so each QuizRoomDO /internal/init call can
+        // immediately pull fresh control state without hitting 404 -> 503.
         const coordStub = getWeurStub(
           env.EVENT_COORDINATOR,
           body.config.eventId
@@ -1126,6 +1110,25 @@ export default {
             refreshRes.status
           );
         }
+        await Promise.all(
+          body.roomIds.map(async (roomId) => {
+            const stub = getWeurStub(env.QUIZ_ROOM, roomId);
+            const res = await stub.fetch(
+              'https://room.internal/internal/init',
+              {
+                method: 'POST',
+                body: JSON.stringify(body.config),
+              }
+            );
+            if (!res.ok) {
+              throw new QuizRoomError(
+                'QUIZ_ROOM_INIT_FAILED',
+                `Failed to init room ${roomId}`,
+                res.status
+              );
+            }
+          })
+        );
         return jsonResponse({
           ok: true,
           eventId: body.config.eventId,

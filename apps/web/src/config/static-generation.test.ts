@@ -9,13 +9,23 @@ describe('STATIC_GENERATION_LIMITS', () => {
   it('activates the shared public-read gate only for production builds', () => {
     const packageJson = JSON.parse(
       readFileSync(resolve(process.cwd(), 'package.json'), 'utf8')
-    ) as { scripts?: { build?: string; 'build:ci'?: string } };
+    ) as {
+      scripts?: {
+        build?: string;
+        'build:ci'?: string;
+        'build:ci:prerender'?: string;
+      };
+    };
 
     expect(packageJson.scripts?.build).toBe(
       'next typegen && node tools/prepare-typed-navigation.mjs --output .typed-navigation/link.d.ts && BACI_STOREFRONT_BUILD_READS=bounded NODE_ENV=production next build'
     );
     expect(packageJson.scripts?.['build:ci']).toBe(
       'BACI_STOREFRONT_BUILD_READS=offline NODE_ENV=production next build --experimental-build-mode=compile'
+    );
+    // The CI prerender pass reuses that compile output, against no real database.
+    expect(packageJson.scripts?.['build:ci:prerender']).toMatch(
+      /^BACI_STOREFRONT_BUILD_READS=empty .*--experimental-build-mode=generate$/
     );
   });
 

@@ -31,6 +31,27 @@ test('keeps pull-request builds offline from production Supabase', async () => {
 });
 
 
+test('renders every page after compiling so prerender errors fail the pull request', async () => {
+  const workflow = YAML.parse(await readFile('.github/workflows/ci.yml', 'utf8'));
+  const { steps } = workflow.jobs.build;
+  const compile = steps.findIndex((step) => step.run === 'pnpm --filter @baci/web build:ci');
+  const prerender = steps.findIndex(
+    (step) => step.run === 'pnpm --filter @baci/web build:ci:prerender'
+  );
+
+  assert.ok(compile >= 0, 'expected the Build job to compile the web app');
+  assert.ok(prerender > compile, 'the prerender pass reuses the compile output');
+  // Same run condition and same placeholder-only environment as the compile step: no production
+  // secret may reach pull-request code, and a failure must fail the required Build check.
+  assert.equal(steps[prerender].if, steps[compile].if);
+  assert.deepEqual(steps[prerender].env, steps[compile].env);
+  assert.equal(steps[prerender]['continue-on-error'], undefined);
+
+  const { scripts } = JSON.parse(await readFile('apps/web/package.json', 'utf8'));
+  assert.match(scripts['build:ci:prerender'], /^BACI_STOREFRONT_BUILD_READS=empty /);
+  assert.match(scripts['build:ci:prerender'], /--experimental-build-mode=generate$/);
+});
+
 test('reclaims hosted-runner disk before dependency and Next cache restoration', async () => {
   const workflow = YAML.parse(await readFile('.github/workflows/ci.yml', 'utf8'));
   const steps = workflow.jobs.build.steps;

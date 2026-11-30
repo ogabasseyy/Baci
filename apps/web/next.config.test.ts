@@ -1,7 +1,17 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve } from 'node:path';
 import type { NextConfig } from 'next';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
+import { collectBuildTraces } from 'next/dist/build/collect-build-traces';
+import type { NextConfigComplete } from 'next/dist/server/config-shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import rawNextConfig from './next.config';
 import {
@@ -164,21 +174,108 @@ describe('next.config core options', () => {
     ).toBe('streaming');
   });
 
-  it('excludes non-runtime source and asset directories from serverless traces while preserving runtime .mjs cache handlers', () => {
-    const excludes = nextConfig.outputFileTracingExcludes?.['*'] ?? [];
+  it('excludes non-runtime source, public, and tooling files from emitted .nft.json traces while retaining the .mjs cache-handler graph', {
+    timeout: 30_000,
+  }, async () => {
+    const appDir = process.cwd();
+    const monorepoRoot = resolve(appDir, '../..');
+    const distDir = mkdtempSync(join(tmpdir(), 'baci-next-trace-'));
 
-    expect(excludes).toEqual(
-      expect.arrayContaining([
-        './src/**/*.ts',
-        './src/**/*.tsx',
-        './public/**/*',
-        './orphaned_images_sample/**/*',
-        './tools/**/*',
-        './mcp-server/**/*',
-        './scripts-tmp/**/*',
-      ])
-    );
-    expect(excludes).not.toContain('./src/**/*');
-    expect(excludes).not.toContain('./src/**/*.mjs');
+    try {
+      const entryName = 'app/api/probe/route';
+      const entryOutputPath = join(distDir, 'server', `${entryName}.js`);
+      const pageDir = dirname(entryOutputPath);
+      mkdirSync(pageDir, { recursive: true });
+      writeFileSync(entryOutputPath, 'module.exports = {};\n');
+
+      const toTraceRel = (appRelativePath: string) =>
+        relative(pageDir, join(appDir, appRelativePath)).replace(/\\/g, '/');
+
+      const excludedSentinels = [
+        'src/app/page.tsx',
+        'src/lib/utils.ts',
+        'src/app/globals.css',
+        'src/app/theme.scss',
+        'src/lib/notes.md',
+        'src/data/fixture.json',
+        'src/assets/banner.png',
+        'src/assets/hero.jpg',
+        'src/assets/photo.jpeg',
+        'src/assets/thumb.webp',
+        'src/assets/card.avif',
+        'src/assets/icon.svg',
+        'src/lib/cache/remote-cache-handler.test.mjs',
+        'public/favicon.ico',
+        'orphaned_images_sample/sample.png',
+        'tools/script.mjs',
+        'mcp-server/index.js',
+        'scripts-tmp/temp.mjs',
+        'tests/e2e.spec.ts',
+        'docs/README.md',
+      ];
+      const runtimeCacheHandler = 'src/lib/cache/remote-cache-handler.mjs';
+
+      writeFileSync(
+        `${entryOutputPath}.nft.json`,
+        JSON.stringify({
+          version: 1,
+          files: [
+            ...excludedSentinels.map(toTraceRel),
+            toTraceRel(runtimeCacheHandler),
+          ],
+        })
+      );
+
+      await collectBuildTraces({
+        dir: appDir,
+        distDir,
+        outputFileTracingRoot: monorepoRoot,
+        edgeRuntimeRoutes: {},
+        staticPages: [],
+        config: nextConfig as NextConfigComplete,
+        buildTraceContext: {
+          chunksTrace: {
+            action: { input: [] },
+            entryNameFilesMap: { [entryName]: [] },
+          },
+        },
+      });
+
+      const routeTrace = JSON.parse(
+        readFileSync(`${entryOutputPath}.nft.json`, 'utf8')
+      ) as { files: string[] };
+      const serverTrace = JSON.parse(
+        readFileSync(join(distDir, 'next-server.js.nft.json'), 'utf8')
+      ) as { files: string[] };
+      const minimalServerTrace = JSON.parse(
+        readFileSync(join(distDir, 'next-minimal-server.js.nft.json'), 'utf8')
+      ) as { files: string[] };
+
+      for (const sentinel of excludedSentinels) {
+        expect(routeTrace.files).not.toContain(toTraceRel(sentinel));
+      }
+      expect(routeTrace.files).toContain(toTraceRel(runtimeCacheHandler));
+
+      const expectedCacheHandlerGraph = [
+        'src/lib/cache/remote-cache-handler.mjs',
+        'src/lib/cache/resilient-remote-cache-handler.mjs',
+        'src/lib/cache/remote-cache-entry-buffer.mjs',
+        'src/lib/cache/remote-cache-timeout.mjs',
+        'src/lib/cache/remote-cache-trust.mjs',
+      ];
+
+      for (const trace of [serverTrace, minimalServerTrace]) {
+        for (const handlerFile of expectedCacheHandlerGraph) {
+          expect(trace.files.some((entry) => entry.endsWith(handlerFile))).toBe(
+            true
+          );
+        }
+        expect(trace.files.some((entry) => entry.endsWith('.test.mjs'))).toBe(
+          false
+        );
+      }
+    } finally {
+      rmSync(distDir, { recursive: true, force: true });
+    }
   });
 });

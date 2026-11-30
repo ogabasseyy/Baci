@@ -9,10 +9,6 @@ export type MerchantFeatureGate =
 
 export type MerchantFeatureSource = {
   edge_anonymous_cart_enabled?: boolean;
-  feature_settings?: {
-    [key: string]: unknown;
-    custom_storefront_edge_enabled?: unknown;
-  } | null;
   plan_expires_at?: string | null;
   plan_tier?: string | null;
   premium_features?: unknown;

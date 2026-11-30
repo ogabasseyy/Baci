@@ -59,9 +59,7 @@ export function hasRequiredCartEnrollment(
 export function isMerchantEdgeStorefrontEnabled(
   features: MerchantFeatureSource | null | undefined
 ): boolean {
-  if (!features) return false;
-  return (
-    merchantHasFeature(features, 'edge_anonymous_cart') ||
-    features.feature_settings?.custom_storefront_edge_enabled === true
+  return Boolean(
+    features && merchantHasFeature(features, 'edge_anonymous_cart')
   );
 }

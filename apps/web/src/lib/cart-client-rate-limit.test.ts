@@ -20,10 +20,30 @@ describe('checkCartClientRateLimit via checkRateLimit', () => {
     __resetRateLimitStoreForTesting();
   });
 
-  it('admits 500 distinct CGNAT shoppers through runApiSecurityStage on bootstrap and cart creation behind one shared IP while preserving per-credential 100/min limits', async () => {
+  it('admits 500 distinct CGNAT shoppers through runApiSecurityStage across OPTIONS preflights, bootstrap, and cart creation behind one shared IP while preserving per-credential 100/min limits', async () => {
     const sharedCgnatIp = '102.89.34.12';
     for (let shopper = 0; shopper < 500; shopper++) {
       const uuid = `00000000-0000-4000-8000-${String(shopper).padStart(12, '0')}`;
+      for (const preflightPath of [
+        '/api/storefront/cart/bootstrap',
+        '/api/storefront/cart',
+        '/api/storefront/cart/commands',
+        '/api/storefront/cart/handoff',
+      ]) {
+        const preflightStage = await runApiSecurityStage(
+          new NextRequest(`https://api.usebaci.com${preflightPath}`, {
+            method: 'OPTIONS',
+            headers: {
+              'access-control-request-method': 'POST',
+              origin: 'https://ogabassey.mybaci.store',
+              'x-real-ip': sharedCgnatIp,
+            },
+          }),
+          getApiSecurityContext(preflightPath, 'api.usebaci.com', 'OPTIONS')
+        );
+        expect(preflightStage).toBeNull();
+      }
+
       const bootstrapStage = await runApiSecurityStage(
         new NextRequest(
           'https://api.usebaci.com/api/storefront/cart/bootstrap',

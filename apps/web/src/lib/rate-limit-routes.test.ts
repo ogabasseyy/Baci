@@ -103,7 +103,7 @@ describe('rate-limit route matching', () => {
     ).toBe(100);
     expect(getRateLimitConfig('/api/storefront/cart/preflight')).toMatchObject({
       pattern: '/api/storefront/cart/preflight',
-      config: { maxRequests: 600, windowMs: 60_000 },
+      config: { maxRequests: 3_000, windowMs: 60_000 },
     });
   });
 

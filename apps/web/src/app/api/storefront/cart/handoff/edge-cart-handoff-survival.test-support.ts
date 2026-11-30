@@ -73,7 +73,6 @@ export function createStatefulSurvivalRpcClient() {
           maybeSingle: vi.fn(() =>
             Promise.resolve({
               data: {
-                feature_settings: { custom_storefront_edge_enabled: true },
                 plan_expires_at: null,
                 plan_tier: 'pro',
                 premium_features: ['edge_anonymous_cart'],

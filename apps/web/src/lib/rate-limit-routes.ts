@@ -55,9 +55,11 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   // single-use capability: bound below the storefront ceiling.
   '/api/storefront/cart/handoff': { maxRequests: 20, windowMs: 60_000 },
   // CORS preflights on edge cart endpoints create no cart or grant and are
-  // cached via Access-Control-Max-Age; keep them in a dedicated carrier-NAT
-  // friendly bucket so preflights never burn the 20/min bootstrap/handoff quotas.
-  '/api/storefront/cart/preflight': { maxRequests: 600, windowMs: 60_000 },
+  // cached per browser/URL via Access-Control-Max-Age, but 500+ first-time
+  // shoppers behind one CGNAT IP each issue distinct preflights across
+  // bootstrap, cart, commands, and handoff (2,000+ OPTIONS/min). Size this
+  // shared bucket to cover the full multi-step CGNAT shopper flow.
+  '/api/storefront/cart/preflight': { maxRequests: 3_000, windowMs: 60_000 },
   // Each delivery estimate verifies the shared cart and reads merchant rates;
   // this optional shopper action gets a tighter public IP budget while
   // retaining the standard bounded memory fallback during Redis outages.

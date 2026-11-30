@@ -52,7 +52,7 @@ describe('hasRequiredCartEnrollment', () => {
 });
 
 describe('isMerchantEdgeStorefrontEnabled', () => {
-  it('detects edge_anonymous_cart or custom_storefront_edge_enabled', () => {
+  it('detects edge_anonymous_cart both standalone and paired with shared_cart', () => {
     expect(
       isMerchantEdgeStorefrontEnabled({
         premium_features: ['edge_anonymous_cart'],
@@ -60,28 +60,36 @@ describe('isMerchantEdgeStorefrontEnabled', () => {
     ).toBe(true);
     expect(
       isMerchantEdgeStorefrontEnabled({
-        premium_features: ['shared_cart'],
-        feature_settings: { custom_storefront_edge_enabled: true },
+        premium_features: ['shared_cart', 'edge_anonymous_cart'],
       })
     ).toBe(true);
     expect(
       isMerchantEdgeStorefrontEnabled({
         premium_features: ['shared_cart'],
-        feature_settings: { custom_storefront_edge_enabled: false },
       })
     ).toBe(false);
     expect(isMerchantEdgeStorefrontEnabled(null)).toBe(false);
   });
 
-  it('selects only anon-granted columns on public.merchants', async () => {
-    const maybeSingle = vi.fn(async () => ({
-      data: {
-        plan_expires_at: null,
-        plan_tier: 'free',
-        premium_features: ['edge_anonymous_cart'],
-      },
-      error: null,
-    }));
+  it('selects only anon-granted columns on public.merchants and preserves edge detection through the projection', async () => {
+    const maybeSingle = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          plan_expires_at: null,
+          plan_tier: 'pro',
+          premium_features: ['shared_cart', 'edge_anonymous_cart'],
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          plan_expires_at: null,
+          plan_tier: 'pro',
+          premium_features: ['shared_cart'],
+        },
+        error: null,
+      });
     const eq = vi.fn(() => ({ maybeSingle }));
     const select = vi.fn(() => ({ eq }));
     const from = vi.fn(() => ({ select }));
@@ -89,13 +97,17 @@ describe('isMerchantEdgeStorefrontEnabled', () => {
       from,
     } as unknown as SupabaseClient);
 
-    await expect(
-      lookup('11111111-1111-4111-8111-111111111111')
-    ).resolves.toEqual({
+    const edgeAndShared = await lookup('11111111-1111-4111-8111-111111111111');
+    expect(edgeAndShared).toEqual({
       plan_expires_at: null,
-      plan_tier: 'free',
-      premium_features: ['edge_anonymous_cart'],
+      plan_tier: 'pro',
+      premium_features: ['shared_cart', 'edge_anonymous_cart'],
     });
+    expect(isMerchantEdgeStorefrontEnabled(edgeAndShared)).toBe(true);
+
+    const sharedOnly = await lookup('22222222-2222-4222-8222-222222222222');
+    expect(isMerchantEdgeStorefrontEnabled(sharedOnly)).toBe(false);
+
     expect(select).toHaveBeenCalledWith(
       'premium_features, plan_tier, plan_expires_at'
     );

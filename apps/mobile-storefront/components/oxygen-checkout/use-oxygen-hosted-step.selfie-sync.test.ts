@@ -39,10 +39,13 @@ it('does not dispatch duplicate refresh_kyc across overlapping or repeated post-
       },
     };
   });
-  let resolveStatus!: (value: { confirmed: boolean }) => void;
+  let resolveStatus!: (value: {
+    confirmed: boolean;
+    checkedAt: string;
+  }) => void;
   selfieStatus.mockImplementationOnce(
     () =>
-      new Promise<{ confirmed: boolean }>((resolve) => {
+      new Promise<{ confirmed: boolean; checkedAt: string }>((resolve) => {
         resolveStatus = resolve;
       })
   );
@@ -55,7 +58,10 @@ it('does not dispatch duplicate refresh_kyc across overlapping or repeated post-
     second = result.current.refresh();
   });
   await act(async () => {
-    resolveStatus({ confirmed: true });
+    resolveStatus({
+      confirmed: true,
+      checkedAt: '2026-11-30T12:00:00.000Z',
+    });
     await Promise.all([first, second]);
   });
   await act(async () => result.current.refresh());

@@ -10,8 +10,8 @@ type Options = {
   enabled: boolean;
   blocked: boolean;
   workflowId: string;
-  client: OxygenClient;
-  controller: OxygenWorkflowController;
+  client: Pick<OxygenClient, 'selfieStatus'>;
+  controller: Pick<OxygenWorkflowController, 'execute' | 'getState'>;
 };
 /** One automatic renewal per mounted checkout; at most two explicit retries. */
 export function useOxygenSelfieRenewal(options: Options) {

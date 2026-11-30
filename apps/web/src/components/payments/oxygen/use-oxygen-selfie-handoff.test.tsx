@@ -219,3 +219,45 @@ it('does not lock out later refresh_kyc when initial confirmation arrives with s
   expect(submit).toHaveBeenCalledWith({ action: 'refresh_kyc' });
   expect(submit).toHaveBeenCalledOnce();
 });
+
+it('still reconciles a pending validate_nin command even when selfie_status is already DONE', () => {
+  const submit = vi.fn();
+  const refresh = vi.fn();
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <OxygenSelfieConfirmedContext.Provider value={snapshot.workflowId}>
+      {children}
+    </OxygenSelfieConfirmedContext.Provider>
+  );
+  renderHook(
+    () =>
+      useOxygenSelfieHandoff(
+        {
+          ...snapshot,
+          stage: 'reconciliation_required',
+          pending: {
+            action: 'validate_nin',
+            status: 'indeterminate',
+            idempotencyKey: snapshot.workflowId,
+          },
+          state: {
+            ...snapshot.state,
+            kyc: {
+              bvn_status: 'DONE',
+              nin_status: 'NOT_DONE',
+              bank_status: 'NOT_DONE',
+              phone_status: 'DONE',
+              selfie_status: 'DONE',
+              address_status: 'NOT_DONE',
+            },
+          },
+        },
+        true,
+        false,
+        submit,
+        refresh
+      ),
+    { wrapper }
+  );
+  expect(submit).not.toHaveBeenCalled();
+  expect(refresh).toHaveBeenCalledOnce();
+});

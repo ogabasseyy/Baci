@@ -19,8 +19,11 @@ export function useOxygenHostedStep({
   selfieRetryAttempt = 0,
 }: {
   snapshot: OxygenRuntimeSnapshot;
-  client: OxygenClient;
-  controller: OxygenWorkflowController;
+  client: Pick<OxygenClient, 'selfieStatus'>;
+  controller: Pick<
+    OxygenWorkflowController,
+    'execute' | 'refresh' | 'pollHostedStatus' | 'getState'
+  >;
   disabled: boolean;
   ready: boolean;
   paymentUrl?: string;

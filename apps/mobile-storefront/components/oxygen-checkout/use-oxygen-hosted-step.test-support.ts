@@ -19,25 +19,50 @@ export const hostedStepSnapshot = oxygenRuntimeSnapshotSchema.parse({
 });
 
 export function setupHostedStep(confirmed: boolean) {
-  const selfieStatus = jest.fn().mockResolvedValue({ confirmed });
-  const execute = jest.fn().mockResolvedValue(undefined);
-  const refresh = jest.fn().mockResolvedValue(undefined);
-  const pollHostedStatus = jest.fn().mockResolvedValue(undefined);
+  const selfieStatus: jest.MockedFunction<OxygenClient['selfieStatus']> = jest
+    .fn()
+    .mockResolvedValue({
+      confirmed,
+      checkedAt: '2026-11-30T12:00:00.000Z',
+    });
+  const execute: jest.MockedFunction<OxygenWorkflowController['execute']> = jest
+    .fn()
+    .mockResolvedValue(undefined);
+  const refresh: jest.MockedFunction<OxygenWorkflowController['refresh']> = jest
+    .fn()
+    .mockResolvedValue(undefined);
+  const pollHostedStatus: jest.MockedFunction<
+    OxygenWorkflowController['pollHostedStatus']
+  > = jest.fn().mockResolvedValue(undefined);
+  const getState: jest.MockedFunction<OxygenWorkflowController['getState']> =
+    jest.fn().mockReturnValue({
+      busy: false,
+      error: null,
+      capabilities: null,
+      snapshot: hostedStepSnapshot,
+    });
+  const client: Pick<OxygenClient, 'selfieStatus'> = { selfieStatus };
+  const controller: Pick<
+    OxygenWorkflowController,
+    'execute' | 'refresh' | 'pollHostedStatus' | 'getState'
+  > = {
+    execute,
+    refresh,
+    pollHostedStatus,
+    getState,
+  };
   return {
     selfieStatus,
     execute,
     refresh,
     pollHostedStatus,
+    getState,
     options: {
       snapshot: hostedStepSnapshot,
       ready: true,
       disabled: false,
-      client: { selfieStatus } as unknown as OxygenClient,
-      controller: {
-        execute,
-        refresh,
-        pollHostedStatus,
-      } as unknown as OxygenWorkflowController,
+      client,
+      controller,
     },
   };
 }

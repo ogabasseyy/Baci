@@ -38,7 +38,11 @@ export function useOxygenSelfieHandoff(
     if (!snapshot || !active || busy) return;
     const { state, workflowId } = snapshot;
     if (confirmed === workflowId) {
-      if (state.kyc?.selfie_status === 'DONE') {
+      if (
+        state.kyc?.selfie_status === 'DONE' &&
+        !snapshot.pending &&
+        snapshot.stage !== 'reconciliation_required'
+      ) {
         if (synced.current === workflowId) synced.current = '';
         return;
       }

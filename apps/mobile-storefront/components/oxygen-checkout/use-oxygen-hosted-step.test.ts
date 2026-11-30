@@ -163,7 +163,10 @@ it('records confirmed and pending status distinctly without logging provider pay
   await act(async () => result.current.refresh());
   expect(recordOxygenSelfieDiagnostic).toHaveBeenCalledTimes(1);
   expect(recordOxygenSelfieDiagnostic).toHaveBeenLastCalledWith('pending');
-  selfieStatus.mockResolvedValue({ confirmed: true });
+  selfieStatus.mockResolvedValue({
+    confirmed: true,
+    checkedAt: '2026-11-30T12:00:00.000Z',
+  });
   await act(async () => result.current.refresh());
   expect(recordOxygenSelfieDiagnostic).toHaveBeenLastCalledWith('confirmed');
 });

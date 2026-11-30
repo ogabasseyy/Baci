@@ -23,7 +23,7 @@ vi.mock('@/lib/routes', () => ({ asRoute: (value: string) => value }));
 import { BlogCrawlDiscoveryLinks } from './blog-crawl-discovery-links';
 
 describe('BlogCrawlDiscoveryLinks', () => {
-  it('renders direct page anchors for crawl discovery without prefetching them', () => {
+  it('renders a bounded set of direct crawl discovery anchors without prefetching them', () => {
     render(
       <BlogCrawlDiscoveryLinks
         buildHref={(page) => (page > 1 ? `/blog?page=${page}` : '/blog')}
@@ -35,6 +35,8 @@ describe('BlogCrawlDiscoveryLinks', () => {
     );
 
     expect(screen.getByText('Browse blog archive pages')).toBeInTheDocument();
+    const links = screen.getAllByRole('link');
+    expect(links.length).toBeLessThanOrEqual(12);
     expect(screen.getByRole('link', { name: 'Blog page 1' })).toHaveAttribute(
       'href',
       '/blog'
@@ -46,6 +48,93 @@ describe('BlogCrawlDiscoveryLinks', () => {
       'href',
       '/blog?page=36'
     );
+    expect(
+      screen.queryByRole('link', { name: 'Blog page 14' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('bounds deep 66-page archives to edge and milestone links', () => {
+    render(
+      <BlogCrawlDiscoveryLinks
+        buildHref={(page) => (page > 1 ? `/blog?page=${page}` : '/blog')}
+        label="Browse blog archive pages"
+        pageLabel="Blog page"
+        currentPage={1}
+        totalPages={66}
+      />
+    );
+
+    const links = screen.getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      'Blog page 1',
+      'Blog page 2',
+      'Blog page 10',
+      'Blog page 20',
+      'Blog page 30',
+      'Blog page 40',
+      'Blog page 50',
+      'Blog page 60',
+      'Blog page 65',
+      'Blog page 66',
+    ]);
+  });
+
+  it('includes a nearby window around the current page while staying within the 12-link cap', () => {
+    render(
+      <BlogCrawlDiscoveryLinks
+        buildHref={(page) => (page > 1 ? `/blog?page=${page}` : '/blog')}
+        label="Browse blog archive pages"
+        pageLabel="Blog page"
+        currentPage={33}
+        totalPages={66}
+      />
+    );
+
+    const links = screen.getAllByRole('link');
+    expect(links.length).toBeLessThanOrEqual(12);
+    for (const expectedPage of [1, 2, 32, 33, 34, 65, 66]) {
+      expect(
+        screen.getByRole('link', { name: `Blog page ${expectedPage}` })
+      ).toBeInTheDocument();
+    }
+  });
+
+  it('scales jump intervals across very deep archives without exceeding 12 links', () => {
+    render(
+      <BlogCrawlDiscoveryLinks
+        buildHref={(page) => (page > 1 ? `/blog?page=${page}` : '/blog')}
+        label="Browse blog archive pages"
+        pageLabel="Blog page"
+        currentPage={1}
+        totalPages={200}
+      />
+    );
+
+    const links = screen.getAllByRole('link');
+    expect(links.length).toBeLessThanOrEqual(12);
+    expect(
+      screen.getByRole('link', { name: 'Blog page 1' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Blog page 140' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Blog page 200' })
+    ).toBeInTheDocument();
+  });
+
+  it('renders all pages when totalPages is within the 12-page threshold', () => {
+    render(
+      <BlogCrawlDiscoveryLinks
+        buildHref={(page) => (page > 1 ? `/blog?page=${page}` : '/blog')}
+        label="Browse blog archive pages"
+        pageLabel="Blog page"
+        currentPage={1}
+        totalPages={8}
+      />
+    );
+
+    expect(screen.getAllByRole('link')).toHaveLength(8);
   });
 
   it('renders nothing for single-page archives', () => {

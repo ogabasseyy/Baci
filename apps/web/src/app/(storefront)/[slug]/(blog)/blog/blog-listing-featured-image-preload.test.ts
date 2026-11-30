@@ -27,7 +27,9 @@ vi.mock('next/image', () => ({
       sizes?: string;
       src: string;
     }) => {
-      const widths = [384, 640, 750, 828, 1080, 1200, 1440];
+      const widths = [
+        32, 256, 384, 640, 750, 828, 1080, 1200, 1440, 1920, 3840,
+      ];
       return {
         props: {
           sizes: props.sizes,
@@ -75,7 +77,10 @@ describe('preloadBlogListingFeaturedImage', () => {
       })
     );
     const options = vi.mocked(preload).mock.calls[0]?.[1];
+    expect(options?.imageSrcSet).toContain('384w');
     expect(options?.imageSrcSet).toContain('640w');
+    expect(options?.imageSrcSet).toContain('1440w');
+    expect(options?.imageSrcSet).not.toMatch(/\b(?:32|256|1920|3840)w\b/);
     expect(options?.imageSrcSet).toContain('format=avif');
     expect(options?.imageSrcSet).not.toContain('format=auto');
     expect(options?.imageSrcSet).not.toContain('format=jpeg');

@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BLOG_HERO_IMAGE_QUALITY,
-  BLOG_LISTING_FEATURED_IMAGE_SIZES,
   BLOG_POST_HERO_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/blog-media';
 
@@ -46,12 +45,26 @@ vi.mock('react-dom', async (importOriginal) => {
 });
 
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
+import { BlogFeaturedStory } from '@/components/storefront/ogabassey/pages/blog-featured-story';
+import type { BlogPostData } from '@/templates/registry';
 import { preloadOgabasseyBlogPostHeroResources } from './[postSlug]/blog-post-hero-resource-hints';
 import { preloadBlogListingFeaturedImage } from './blog-listing-featured-image-preload';
 import { BlogListingOgabasseyLcpHero } from './blog-listing-ogabassey-lcp-hero';
 
 const CDN_BLOG_IMAGE =
   'https://cdn.ogabassey.com/core-assets/blog/post/hero.jpg';
+
+const FEATURED_STORY_POST: BlogPostData = {
+  author_name: 'Ogabassey Team',
+  category: 'Tech News',
+  excerpt: 'Featured story summary.',
+  featured_image_url: CDN_BLOG_IMAGE,
+  id: 'post-1',
+  published_at: '2026-03-28T10:00:00.000Z',
+  reading_time_minutes: 4,
+  slug: 'featured-listing-post',
+  title: 'Featured listing post',
+};
 
 /** Case-insensitive extraction of the AVIF `<source>`'s srcset from markup. */
 function extractAvifSourceSrcSet(markup: string): string {
@@ -85,6 +98,16 @@ function expectNoPoisonableFormats(...srcSets: string[]): void {
   }
 }
 
+function expectBoundedHeroSrcSet(srcSet: string): void {
+  const widths = Array.from(srcSet.matchAll(/\s(\d+)w(?:,|$)/g), (match) =>
+    Number.parseInt(match[1], 10)
+  );
+  expect(widths.length).toBeGreaterThanOrEqual(4);
+  expect(Math.min(...widths)).toBeGreaterThanOrEqual(384);
+  expect(Math.max(...widths)).toBeLessThanOrEqual(1440);
+  expect(srcSet).not.toMatch(/\b(?:32|256|1920|2048|3840)w\b/);
+}
+
 describe('OgaBassey blog image preload-vs-render parity', () => {
   beforeEach(() => {
     preloadMock.mockClear();
@@ -93,12 +116,11 @@ describe('OgaBassey blog image preload-vs-render parity', () => {
   it('featured story renders and preloads a byte-identical AVIF srcSet', () => {
     // RENDER side: what the listing featured-story <picture> paints for AVIF.
     const markup = renderToStaticMarkup(
-      <CdnFormatImage
-        alt=""
-        fill
-        quality={BLOG_HERO_IMAGE_QUALITY}
-        sizes={BLOG_LISTING_FEATURED_IMAGE_SIZES}
-        src={CDN_BLOG_IMAGE}
+      <BlogFeaturedStory
+        basePath="https://ogabassey.com"
+        featuredPost={FEATURED_STORY_POST}
+        imageSrc={CDN_BLOG_IMAGE}
+        publishedDateLabel="Mar 28, 2026"
       />
     );
     const renderedAvifSrcSet = extractAvifSourceSrcSet(markup);
@@ -111,6 +133,7 @@ describe('OgaBassey blog image preload-vs-render parity', () => {
     expect(renderedAvifSrcSet).toContain('format=avif');
     expect(type).toBe('image/avif');
     expect(preloadedAvifSrcSet).toBe(renderedAvifSrcSet);
+    expectBoundedHeroSrcSet(renderedAvifSrcSet);
     expectNoPoisonableFormats(renderedAvifSrcSet, preloadedAvifSrcSet);
   });
 
@@ -149,6 +172,7 @@ describe('OgaBassey blog image preload-vs-render parity', () => {
     expect(renderedAvifSrcSet).toContain('format=avif');
     expect(type).toBe('image/avif');
     expect(preloadedAvifSrcSet).toBe(renderedAvifSrcSet);
+    expectBoundedHeroSrcSet(renderedAvifSrcSet);
     expectNoPoisonableFormats(renderedAvifSrcSet, preloadedAvifSrcSet);
   });
 });

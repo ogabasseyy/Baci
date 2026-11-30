@@ -118,6 +118,10 @@ describe('BlogListingOgabasseyLcpHero', () => {
     expect(source).not.toBeNull();
     expect(source?.getAttribute('srcset')).toContain('format=avif');
     expect(source?.getAttribute('srcset')).toContain('quality=50');
+    expect(source?.getAttribute('srcset')).toContain('384w');
+    expect(source?.getAttribute('srcset')).not.toMatch(
+      /\b(?:32|256|1920|2048|3840)w\b/
+    );
     expect(source).toHaveAttribute('sizes', BLOG_LISTING_FEATURED_IMAGE_SIZES);
 
     const image = container.querySelector(
@@ -130,6 +134,9 @@ describe('BlogListingOgabasseyLcpHero', () => {
     expect(image).toHaveAttribute('sizes', BLOG_LISTING_FEATURED_IMAGE_SIZES);
     expect(image?.getAttribute('src')).toContain('format=jpeg');
     expect(image?.getAttribute('srcset')).toContain('format=jpeg');
+    expect(image?.getAttribute('srcset')).not.toMatch(
+      /\b(?:32|256|1920|2048|3840)w\b/
+    );
     expect(BlogListingOgabasseyLcpHero.constructor.name).toBe('Function');
   });
 
@@ -146,8 +153,9 @@ describe('BlogListingOgabasseyLcpHero', () => {
     const image = container.querySelector('img');
     expect(image).not.toBeNull();
     expect(image?.getAttribute('src')).not.toBe(rawUrl);
-    expect(image?.getAttribute('src')).toContain(
-      '/image/width=3840,quality=50,format=jpeg/core-assets/blog/codex/hero/post-landscape_16x9.jpg'
+    expect(image?.getAttribute('src')).not.toContain('width=3840');
+    expect(image?.getAttribute('src')).toMatch(
+      /\/image\/width=(?:1200|1440),quality=50,format=jpeg\/core-assets\/blog\/codex\/hero\/post-landscape_16x9\.jpg$/
     );
   });
 

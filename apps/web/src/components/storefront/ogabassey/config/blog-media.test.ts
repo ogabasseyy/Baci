@@ -4,6 +4,8 @@ import {
   BLOG_LISTING_CARD_IMAGE_SIZES,
   BLOG_LISTING_CARD_MAX_SRCSET_WIDTH,
   BLOG_LISTING_CARD_MIN_SRCSET_WIDTH,
+  BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH,
+  BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_SIZES,
   BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH,
@@ -47,8 +49,21 @@ describe('blog media config', () => {
 
     // 390px viewport with 2rem (32px) horizontal padding = 358px slot * 3 DPR = 1074px -> 1080w
     expect(pickCandidateWidth((390 - 32) * 3)).toBe(1080);
-    // Desktop (>1440px) preserves 1400px container width (1440w at 1x, 3840w at 2x)
+    // Desktop (>1440px) preserves 1400px container width (1440w at 1x)
     expect(pickCandidateWidth(1400)).toBe(1440);
+  });
+
+  it('caps listing featured hero srcSet width bounds to 384-1440w', () => {
+    expect(BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH).toBe(384);
+    expect(BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH).toBe(1440);
+
+    const boundedHeroWidths = NEXT_DEVICE_SIZES.filter(
+      (width) =>
+        width >= BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH &&
+        width <= BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH
+    );
+    expect(boundedHeroWidths).toEqual([640, 750, 828, 1080, 1200, 1440]);
+    expect(pickCandidateWidth(1400, [384, ...boundedHeroWidths])).toBe(1440);
   });
 
   it('caps listing card sizes and srcSet width bounds to 384-750w', () => {

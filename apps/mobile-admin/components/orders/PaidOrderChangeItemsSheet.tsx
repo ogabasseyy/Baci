@@ -1,9 +1,10 @@
-import { formatOrderItemDisplayName, staffTopUpSchema } from '@baci/shared';
+import { formatOrderItemDisplayName } from '@baci/shared';
 import { useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { AppSheetModal } from '@/components/ui/AppSheetModal';
 import { SPACING } from '@/constants/theme';
 import type { usePaidOrderAmendment } from '@/hooks/orders/usePaidOrderAmendment';
+import { usePaidOrderAmendmentPayment } from '@/hooks/orders/usePaidOrderAmendmentPayment';
 import { useTheme } from '@/hooks/useTheme';
 import {
   type AmendmentPreview,
@@ -42,28 +43,15 @@ export function PaidOrderChangeItemsSheet({
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<AmendmentReplacement[] | null>(null);
   const [preview, setPreview] = useState<AmendmentPreview | null>(null);
-  const [evidenceId, setEvidenceId] = useState('');
-  const [staffMethod, setStaffMethod] = useState<'cash' | 'pos' | null>(null);
-  const [receiptReference, setReceiptReference] = useState('');
   const [reason, setReason] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const inFlight = useRef(false);
   const { pending, pendingUnreadable, pendingUnreadableReason } = amendment;
+  const payment = usePaidOrderAmendmentPayment(preview);
   const storageReadFailure = pendingUnreadableReason === 'storage-read';
   const storageCleanupFailure = pendingUnreadableReason === 'storage-cleanup';
-  const canRecordStaffTopUp = preview?.canRecordStaffTopUp === true;
-  const requiresPayment = (preview?.adjustmentMinor ?? 0) > 0;
-  const requiresEvidence =
-    preview !== null &&
-    preview.adjustmentMinor > 0 &&
-    (preview.bankEvidence !== undefined || !canRecordStaffTopUp);
-  const staffTopUp = staffTopUpSchema.safeParse(
-    staffMethod === 'pos'
-      ? { method: staffMethod, receiptReference }
-      : { method: staffMethod }
-  ).data;
 
   async function run(action: () => Promise<void>): Promise<boolean> {
     if (inFlight.current) return false;
@@ -105,9 +93,7 @@ export function PaidOrderChangeItemsSheet({
   function resetPreview() {
     setPreview(null);
     setAgreed(false);
-    setEvidenceId('');
-    setStaffMethod(null);
-    setReceiptReference('');
+    payment.reset();
   }
 
   const action = (
@@ -243,22 +229,14 @@ export function PaidOrderChangeItemsSheet({
                   busy={busy}
                   canRefund={amendment.canRefund}
                   evidence={{
-                    id: evidenceId,
-                    select: (id) => {
-                      setStaffMethod(null);
-                      setReceiptReference('');
-                      setEvidenceId(id);
-                    },
+                    id: payment.evidenceId,
+                    select: payment.selectEvidence,
                   }}
                   staffPayment={{
-                    method: staffMethod,
-                    selectMethod: (method) => {
-                      setEvidenceId('');
-                      setReceiptReference('');
-                      setStaffMethod(method);
-                    },
-                    receiptReference,
-                    setReceiptReference,
+                    method: payment.staffMethod,
+                    selectMethod: payment.selectStaffMethod,
+                    receiptReference: payment.receiptReference,
+                    setReceiptReference: payment.setReceiptReference,
                   }}
                   reason={reason}
                   setReason={setReason}
@@ -270,7 +248,7 @@ export function PaidOrderChangeItemsSheet({
                   agreed
                 )}
                 {action(
-                  canRecordStaffTopUp
+                  payment.canRecordStaffTopUp
                     ? 'Record payment and confirm change'
                     : 'Confirm change',
                   () => {
@@ -282,13 +260,7 @@ export function PaidOrderChangeItemsSheet({
                           idempotencyKey: generateUUID(),
                           reason: reason.trim(),
                           customerAgreed: agreed,
-                          ...(requiresPayment && requiresEvidence && evidenceId
-                            ? { bankEvidenceId: evidenceId }
-                            : requiresPayment &&
-                                canRecordStaffTopUp &&
-                                staffTopUp
-                              ? { staffTopUp }
-                              : {}),
+                          ...payment.paymentFields,
                         })
                       )
                     );
@@ -297,9 +269,7 @@ export function PaidOrderChangeItemsSheet({
                     !amendment.workspaceFresh ||
                     !agreed ||
                     !reason.trim() ||
-                    (requiresPayment &&
-                      !(requiresEvidence && evidenceId) &&
-                      !(canRecordStaffTopUp && staffTopUp)) ||
+                    !payment.paymentReady ||
                     (preview.adjustmentMinor < 0 && !amendment.canRefund)
                 )}
               </>

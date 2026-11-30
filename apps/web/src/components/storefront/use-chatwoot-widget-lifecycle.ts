@@ -1,54 +1,40 @@
 import { usePathname } from 'next/navigation';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { installChatwootMessageGuard } from './chatwoot-inbound-message-guard';
-import {
-  reconcileChatwootTenant,
-  sealChatwootWidget,
-} from './chatwoot-tenant-isolation';
 import {
   type ChatwootWidgetConfig,
   getChatwootWidgetConfigKey,
 } from './chatwoot-widget-config';
+import {
+  type ChatwootSdkInstance,
+  type ChatwootWidgetWindow,
+  clearChatwootRunOwnership,
+  clearPreviousChatwootTenant,
+  isCartOrCheckoutPath,
+  isMatchingChatwootWidget,
+  isReadyChatwootTenant,
+  runChatwootWidgetSdk,
+  safeHideChatwootBubble,
+} from './chatwoot-widget-window';
 import { containPreviousChatwootTenant } from './contain-chatwoot-previous-tenant';
-import { loadChatwootSdkScript } from './load-chatwoot-sdk-script';
+import {
+  CHATWOOT_SCRIPT_ID,
+  loadChatwootSdkScript,
+} from './load-chatwoot-sdk-script';
 import { reloadChatwootTenantDocument } from './reload-chatwoot-tenant-document';
+import {
+  bindChatwootOpenTriggers,
+  scheduleChatwootLoad,
+} from './schedule-chatwoot-load';
 
 export type { ChatwootWidgetConfig };
 export { getChatwootWidgetConfigKey };
 
-type ChatwootWidgetWindow = Window & {
-  chatwootSDK?: {
-    run: (options: { websiteToken: string; baseUrl: string }) => void;
-  };
-  $chatwoot?: {
-    baseUrl?: string;
-    hasLoaded?: boolean;
-    reset?: () => void;
-    toggleBubbleVisibility?: (visibility: 'show' | 'hide') => void;
-    websiteToken?: string;
-  };
-  chatwootSettings?: Record<string, unknown>;
-  __baciChatwootRunStarted?: boolean;
-  __baciChatwootConfigKey?: string;
-  __baciChatwootReadyKey?: string;
-  __baciChatwootContainedKey?: string;
-  __baciChatwootPendingContainKey?: string;
-};
-
-function isCartOrCheckoutPath(
-  pathname: string | null,
-  storeSlug: string | undefined
-): boolean {
-  const segments = pathname?.split('/').filter(Boolean);
-  if (!segments?.length) return false;
-  const routeIndex = segments[0] === storeSlug ? 1 : 0;
-  return segments[routeIndex] === 'cart' || segments[routeIndex] === 'checkout';
-}
-
 /**
- * Owns the Chatwoot widget lifecycle: SDK loading, readiness validation,
- * tenant resets, cart/checkout deferral and cleanup. Returns true once the
- * widget for the current tenant configuration is ready.
+ * Owns the Chatwoot widget lifecycle: deferred SDK loading, explicit open
+ * triggers, readiness validation, tenant resets, cart/checkout deferral and
+ * cleanup. Returns true once the widget for the current tenant configuration
+ * is ready.
  */
 export function useChatwootWidgetLifecycle(
   config: ChatwootWidgetConfig | null,
@@ -59,6 +45,7 @@ export function useChatwootWidgetLifecycle(
   const pathname = usePathname();
   const [activeWidgetKey, setActiveWidgetKey] = useState<string | null>(null);
   const [fallbackKey, setFallbackKey] = useState<string | null>(null);
+  const pendingOpenKeyRef = useRef<string | null>(null);
   const configKey = getChatwootWidgetConfigKey(config);
   const validConfig = Boolean(configKey);
   const platformOrigin = config?.platformOrigin;
@@ -85,41 +72,19 @@ export function useChatwootWidgetLifecycle(
   useEffect(() => {
     let active = true;
     const widgetWindow = window as ChatwootWidgetWindow;
-    const getCurrentWidget = () => widgetWindow.$chatwoot;
-    const safeHide = () => {
+    const safeHide = () => safeHideChatwootBubble(widgetWindow);
+    const openReadyWidget = (widget: ChatwootSdkInstance | undefined) => {
+      pendingOpenKeyRef.current = null;
       try {
-        widgetWindow.$chatwoot?.toggleBubbleVisibility?.('hide');
+        widget?.toggle?.('open');
       } catch {
-        // The SDK throws before its bubble holder exists.
+        // Ignore if the SDK cannot open before its iframe mounts.
       }
-    };
-    const clearPreviousTenant = (): boolean => {
-      const previousWidget = widgetWindow.$chatwoot;
-      if (!previousWidget?.reset) {
-        safeHide();
-        setActiveWidgetKey(null);
-        return false;
-      }
-      try {
-        // v4.19.1 reset() removes the cookies, then reloads its iframe.
-        previousWidget.reset();
-      } catch {
-        safeHide();
-        setActiveWidgetKey(null);
-        return false;
-      }
-      safeHide();
-      // Keep the reloading iframe from rewriting the old cookie.
-      sealChatwootWidget(widgetWindow);
-      widgetWindow.__baciChatwootRunStarted = false;
-      widgetWindow.__baciChatwootConfigKey = undefined;
-      widgetWindow.__baciChatwootReadyKey = undefined;
-      setActiveWidgetKey(null);
-      return true;
     };
 
     const activeTenantKey = widgetWindow.__baciChatwootConfigKey;
     if (activeTenantKey && configKey && activeTenantKey !== configKey) {
+      pendingOpenKeyRef.current = null;
       if (isCartOrCheckoutPath(pathname, storeSlug)) {
         // Keep shopper-entered cart/checkout state intact. The prior widget
         // stays hidden and tenant switching resumes on the next safe route.
@@ -128,7 +93,8 @@ export function useChatwootWidgetLifecycle(
         setFallbackKey(configKey);
         return;
       }
-      if (clearPreviousTenant()) {
+      setActiveWidgetKey(null);
+      if (clearPreviousChatwootTenant(widgetWindow)) {
         reloadChatwootTenantDocument();
       } else {
         setFallbackKey(configKey);
@@ -144,14 +110,20 @@ export function useChatwootWidgetLifecycle(
       !validConfig ||
       window.location.origin !== storefrontOrigin
     ) {
+      pendingOpenKeyRef.current = null;
       containPreviousChatwootTenant(widgetWindow);
       setActiveWidgetKey(null);
       setFallbackKey(configKey || null);
       return;
     }
 
+    if (pendingOpenKeyRef.current && pendingOpenKeyRef.current !== configKey) {
+      pendingOpenKeyRef.current = null;
+    }
+
     const markFallback = () => {
       if (!active) return;
+      pendingOpenKeyRef.current = null;
       setActiveWidgetKey(null);
       setFallbackKey(configKey);
     };
@@ -165,6 +137,7 @@ export function useChatwootWidgetLifecycle(
       widgetWindow.$chatwoot &&
       widgetWindow.__baciChatwootConfigKey !== configKey
     ) {
+      pendingOpenKeyRef.current = null;
       safeHide();
       markFallback();
       return;
@@ -173,15 +146,19 @@ export function useChatwootWidgetLifecycle(
     setFallbackKey(null);
 
     if (
-      widgetWindow.__baciChatwootRunStarted &&
-      widgetWindow.__baciChatwootConfigKey === configKey &&
-      widgetWindow.__baciChatwootReadyKey === configKey &&
-      widgetWindow.$chatwoot?.websiteToken === websiteToken &&
-      widgetWindow.$chatwoot?.baseUrl === platformOrigin
+      isReadyChatwootTenant(
+        widgetWindow,
+        configKey,
+        websiteToken,
+        platformOrigin
+      )
     ) {
       widgetWindow.__baciChatwootContainedKey = undefined;
-      widgetWindow.$chatwoot.toggleBubbleVisibility?.('show');
+      widgetWindow.$chatwoot?.toggleBubbleVisibility?.('show');
       setActiveWidgetKey(configKey);
+      if (pendingOpenKeyRef.current === configKey) {
+        openReadyWidget(widgetWindow.$chatwoot);
+      }
     }
 
     installChatwootMessageGuard(platformOrigin);
@@ -189,46 +166,13 @@ export function useChatwootWidgetLifecycle(
 
     const runOrFallback = () => {
       if (!active) return;
-      if (!widgetWindow.chatwootSDK) {
-        if (!widgetWindow.__baciChatwootRunStarted) {
-          markFallback();
-        }
-        return;
-      }
-      if (widgetWindow.__baciChatwootRunStarted) return;
-      const unownedWidget = getCurrentWidget();
-      if (unownedWidget) {
-        safeHide();
-        markFallback();
-        return;
-      }
-      reconcileChatwootTenant(configKey);
-      widgetWindow.__baciChatwootRunStarted = true;
-      widgetWindow.__baciChatwootConfigKey = configKey;
-      try {
-        widgetWindow.chatwootSDK.run({
-          websiteToken,
-          baseUrl: platformOrigin,
-        });
-        const initializedWidget = getCurrentWidget();
-        if (
-          initializedWidget &&
-          ((initializedWidget.websiteToken !== undefined &&
-            initializedWidget.websiteToken !== websiteToken) ||
-            (initializedWidget.baseUrl !== undefined &&
-              initializedWidget.baseUrl !== platformOrigin))
-        ) {
-          widgetWindow.__baciChatwootRunStarted = false;
-          widgetWindow.__baciChatwootConfigKey = undefined;
-          widgetWindow.__baciChatwootReadyKey = undefined;
-          initializedWidget.toggleBubbleVisibility?.('hide');
-          markFallback();
-        }
-      } catch {
-        widgetWindow.__baciChatwootRunStarted = false;
-        widgetWindow.__baciChatwootConfigKey = undefined;
-        markFallback();
-      }
+      const ok = runChatwootWidgetSdk({
+        widgetWindow,
+        configKey,
+        websiteToken,
+        platformOrigin,
+      });
+      if (!ok) markFallback();
     };
     const onReady = () => {
       if (
@@ -241,13 +185,10 @@ export function useChatwootWidgetLifecycle(
       const readyWidget = widgetWindow.$chatwoot;
       if (
         !readyWidget ||
-        readyWidget.websiteToken !== websiteToken ||
-        readyWidget.baseUrl !== platformOrigin
+        !isMatchingChatwootWidget(readyWidget, websiteToken, platformOrigin)
       ) {
         readyWidget?.toggleBubbleVisibility?.('hide');
-        widgetWindow.__baciChatwootRunStarted = false;
-        widgetWindow.__baciChatwootConfigKey = undefined;
-        widgetWindow.__baciChatwootReadyKey = undefined;
+        clearChatwootRunOwnership(widgetWindow);
         markFallback();
         return;
       }
@@ -257,21 +198,74 @@ export function useChatwootWidgetLifecycle(
       readyWidget.toggleBubbleVisibility?.('show');
       setFallbackKey(null);
       setActiveWidgetKey(configKey);
+      if (pendingOpenKeyRef.current === configKey) {
+        openReadyWidget(readyWidget);
+      }
     };
     window.addEventListener('chatwoot:ready', onReady);
 
-    const detachScript = loadChatwootSdkScript({
-      platformOrigin,
-      hasSdk: () => Boolean(widgetWindow.chatwootSDK),
-      hasRunStarted: () => Boolean(widgetWindow.__baciChatwootRunStarted),
-      onLoad: runOrFallback,
-      onError: markFallback,
-    });
+    let cancelScheduledLoad: (() => void) | null = null;
+    let detachScript: (() => void) | null = null;
+    let loadTriggered = false;
+
+    const handleScriptError = () => {
+      if (!active) return;
+      detachScript?.();
+      detachScript = null;
+      loadTriggered = false;
+      markFallback();
+    };
+
+    const startLoading = () => {
+      if (!active || loadTriggered) return;
+      loadTriggered = true;
+      cancelScheduledLoad?.();
+      cancelScheduledLoad = null;
+      detachScript = loadChatwootSdkScript({
+        platformOrigin,
+        hasSdk: () => Boolean(widgetWindow.chatwootSDK),
+        hasRunStarted: () => Boolean(widgetWindow.__baciChatwootRunStarted),
+        onLoad: runOrFallback,
+        onError: handleScriptError,
+      });
+    };
+
+    const handleExplicitOpen = () => {
+      if (!active) return;
+      if (
+        isReadyChatwootTenant(
+          widgetWindow,
+          configKey,
+          websiteToken,
+          platformOrigin
+        )
+      ) {
+        openReadyWidget(widgetWindow.$chatwoot);
+        return;
+      }
+      pendingOpenKeyRef.current = configKey;
+      startLoading();
+    };
+
+    const detachOpenTriggers = bindChatwootOpenTriggers(handleExplicitOpen);
+    const alreadyInjected =
+      Boolean(document.getElementById(CHATWOOT_SCRIPT_ID)) ||
+      Boolean(widgetWindow.__baciChatwootRunStarted);
+
+    if (alreadyInjected) {
+      startLoading();
+    } else {
+      cancelScheduledLoad = scheduleChatwootLoad(() => {
+        startLoading();
+      });
+    }
 
     return () => {
       active = false;
+      cancelScheduledLoad?.();
+      detachOpenTriggers();
       window.removeEventListener('chatwoot:ready', onReady);
-      detachScript();
+      detachScript?.();
       safeHide(); // The ready handler shows the bubble later.
       setActiveWidgetKey(null);
     };

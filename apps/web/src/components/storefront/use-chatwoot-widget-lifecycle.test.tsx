@@ -35,6 +35,9 @@ describe('useChatwootWidgetLifecycle', () => {
     };
 
     const { result } = renderHook(() => useChatwootWidgetLifecycle(config));
+    expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
+
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     expect(result.current).toBe(false);
 
@@ -74,6 +77,7 @@ describe('useChatwootWidgetLifecycle', () => {
     w.chatwootSDK = { run };
 
     const { result } = renderHook(() => useChatwootWidgetLifecycle(config));
+    fireEvent.pointerDown(window);
     w.$chatwoot = { toggleBubbleVisibility };
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
 
@@ -89,6 +93,7 @@ describe('useChatwootWidgetLifecycle', () => {
     renderHook(() =>
       useChatwootWidgetLifecycle(config, { onFallbackKeyChange })
     );
+    fireEvent.pointerDown(window);
     const script = document.getElementById('baci-chatwoot-sdk') as HTMLElement;
     expect(script).not.toBeNull();
     expect(onFallbackKeyChange).toHaveBeenLastCalledWith(null);
@@ -103,6 +108,7 @@ describe('useChatwootWidgetLifecycle', () => {
         onFallbackKeyChange: onLoadMissingSdk,
       })
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     expect(onLoadMissingSdk).toHaveBeenLastCalledWith(expectedKey);
   });
@@ -117,6 +123,7 @@ describe('useChatwootWidgetLifecycle', () => {
       }
     );
 
+    fireEvent.pointerDown(window);
     const script = document.getElementById('baci-chatwoot-sdk') as HTMLElement;
     expect(script).not.toBeNull();
 
@@ -125,6 +132,7 @@ describe('useChatwootWidgetLifecycle', () => {
     expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
 
     view.rerender({ nextConfig: config });
+    fireEvent.pointerDown(window);
     const retriedScript = document.getElementById(
       'baci-chatwoot-sdk'
     ) as HTMLElement;

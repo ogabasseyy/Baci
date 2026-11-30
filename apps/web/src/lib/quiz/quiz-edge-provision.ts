@@ -68,6 +68,7 @@ export interface QuizEdgeProvisionSupabase {
 export interface QuizEdgeLaunchConfig {
   endsAt: string;
   maxAttempts: number;
+  mode: 'test' | 'live';
   questionCount: number;
   rulesVersion: string;
   startsAt: string;
@@ -184,6 +185,7 @@ export async function provisionQuizEdgeRooms(args: {
       ? {
           p_ends_at: args.launchConfig.endsAt,
           p_max_attempts: args.launchConfig.maxAttempts,
+          p_mode: args.launchConfig.mode,
           p_question_count: args.launchConfig.questionCount,
           p_rules_version: args.launchConfig.rulesVersion,
           p_starts_at: args.launchConfig.startsAt,

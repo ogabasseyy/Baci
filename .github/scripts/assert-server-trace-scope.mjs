@@ -22,16 +22,12 @@ export const DEFAULT_MAX_MIB = 150;
 // Traces Vercel adds to every function next to the route's own trace.
 const SHARED_TRACES = ['server/instrumentation.js.nft.json', 'next-minimal-server.js.nft.json'];
 
-// App directories that never belong in a server function.
-const FORBIDDEN_DIRS = [
-  'builder-mcp-server',
-  'docs',
-  'mcp-server',
-  'orphaned_images_sample',
-  'scripts-tmp',
-  'tests',
-  'tools',
-];
+// The only apps/web directories a server function may carry (src/ is
+// further limited below). Every other app directory fails closed, so a
+// new or stray folder (samsung_deploy_stage/, docs/, tests/, ...) cannot
+// ride along. Files directly in apps/web (package.json, next.config.ts)
+// stay allowed unless they are tests.
+const RUNTIME_APP_DIRS = ['public', 'src'];
 
 // The remote cache handler is plain .mjs that Next loads from source at
 // runtime (next.config.ts `cacheHandlers`), so it is the only src/ code a
@@ -88,8 +84,8 @@ export function forbiddenReason(appPath, traceName = '') {
   if (isKnownLabReference(traceName, appPath)) return null;
   if (TEST_FILE.test(appPath)) return 'test file';
   if (appPath.startsWith('src/') && !ALLOWED_SRC.test(appPath)) return 'app source (src/)';
-  const top = appPath.split('/')[0];
-  if (FORBIDDEN_DIRS.includes(top)) return `non-runtime directory (${top}/)`;
+  const [top, rest] = appPath.split('/');
+  if (rest !== undefined && !RUNTIME_APP_DIRS.includes(top)) return `non-runtime directory (${top}/)`;
   return null;
 }
 

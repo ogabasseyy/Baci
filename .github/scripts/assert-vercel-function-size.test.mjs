@@ -81,7 +81,7 @@ test('measures an aliased function once, at its target', () => {
   );
 });
 
-test('counts files inside the .func and filePathMap sources, each destination once', () => {
+test('sums the .func folder and every filePathMap source, as the Vercel CLI does', () => {
   withFixture(
     {
       fn: {
@@ -92,9 +92,10 @@ test('counts files inside the .func and filePathMap sources, each destination on
     {},
     (root) => {
       const [fn] = analyzeVercelFunctions({ root }).functions;
-      // launcher + .vc-config.json + one copy of handler.mjs (not two)
-      assert.ok(fn.mib > 0.5 && fn.mib < 0.51, `got ${fn.mib}`);
-      assert.equal(fn.fileCount, 3);
+      // launcher + .vc-config.json + handler.mjs inside + handler.mjs mapped:
+      // Vercel adds the folder and the map with no de-duplication.
+      assert.ok(fn.mib > 0.75 && fn.mib < 0.76, `got ${fn.mib}`);
+      assert.equal(fn.fileCount, 4);
     }
   );
 });
@@ -164,5 +165,14 @@ test('fails on a .func entry that is not a directory instead of skipping it', ()
     const result = analyzeVercelFunctions({ root, maxMib: 1 });
     assert.deepEqual(result.dangling, ['stray.func']);
     assert.equal(formatReport(result).ok, false);
+  });
+});
+
+test('counts a symlink inside a .func at its target size, as the Vercel CLI does', () => {
+  withFixture({ fn: { inside: { 'real.bin': 0.5 * MIB } } }, {}, (root) => {
+    const funcDir = join(root, '.vercel/output/functions/fn.func');
+    symlinkSync(join(funcDir, 'real.bin'), join(funcDir, 'link.bin'));
+    const [fn] = analyzeVercelFunctions({ root }).functions;
+    assert.ok(fn.mib > 1 && fn.mib < 1.01, `got ${fn.mib}`);
   });
 });

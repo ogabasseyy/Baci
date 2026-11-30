@@ -28,6 +28,13 @@ afterEach(() => {
 describe('bugfix: instrumentation traced the whole app into every function', () => {
   // Source without comments and with whitespace collapsed, so formatting
   // changes neither break nor bypass the checks below.
+  //
+  // Blind spot, on purpose: this pin only sees `join(...)` calls (up to
+  // two nesting levels). A dynamic path built another way (resolve(cwd,
+  // name), a template literal, string concatenation, an aliased import)
+  // would pass it. A green pin is NOT proof that the file has no dynamic
+  // filesystem access; the real guard is the build-output check
+  // .github/scripts/assert-server-trace-scope.mjs in CI Build.
   const code = source
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\/\/.*$/gm, '')

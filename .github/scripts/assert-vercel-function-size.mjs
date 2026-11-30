@@ -6,26 +6,31 @@
 // refused at 251.5 MB, PR #4545). Vercel packs several routes into one
 // function, so only the packaged output shows the real size.
 //
-// How a function is measured, matching Vercel's own figures on that
-// release (e.g. /forgot-password 255.45, /llms.txt 218.02, /_middleware
-// 179.24): every regular file inside the .func directory plus every
-// source in .vc-config.json `filePathMap` (resolved from the project
-// root), each destination counted once, symlinks counted as zero.
-// Aliased functions (a .func symlink) are measured once, at their target.
+// How a function is measured: the same arithmetic as the Vercel CLI's own
+// size check (vercel 54.x, commands/build: getDirectorySizeInMB +
+// getTotalFileSizeInMB). That is every file inside the .func directory
+// (stat follows symlinks) PLUS every `filePathMap` source in
+// .vc-config.json (resolved from the project root), summed with no
+// de-duplication. filePathMap keys are relative bundle paths with no
+// leading slash (normalizePath in the CLI's filesWithoutFsRefs). Copying
+// Vercel's sum means this check can never pass a function Vercel refuses
+// or refuse one it accepts on size alone. Aliased functions (a .func
+// symlink) are measured once, at their target.
 //
 // Usage: node .github/scripts/assert-vercel-function-size.mjs [--root .] [--output .vercel/output] [--max-mib 220]
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_MAX_MIB = 220;
 
+/** Size of a regular file (following symlinks), or null when not one. */
 function fileSize(path) {
   try {
-    const stat = lstatSync(path);
-    return stat.isFile() ? stat.size : 0;
+    const stat = statSync(path);
+    return stat.isFile() ? stat.size : null;
   } catch {
-    return 0;
+    return null;
   }
 }
 
@@ -40,26 +45,22 @@ function listFunctionEntries(functionsDir, directory = functionsDir) {
   return entries;
 }
 
-function physicalFiles(directory, base = directory, files = new Map()) {
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) physicalFiles(path, base, files);
-    else files.set(relative(base, path).split(sep).join('/'), fileSize(path));
-  }
-  return files;
-}
-
 /** Uncompressed bytes Vercel counts for one real `.func` directory. */
 export function measureFunction(funcDir, root) {
-  const files = physicalFiles(funcDir);
+  let bytes = 0;
+  let fileCount = 0;
+  const add = (size) => {
+    if (size === null) return;
+    bytes += size;
+    fileCount += 1;
+  };
+  for (const entry of readdirSync(funcDir, { recursive: true })) add(fileSize(join(funcDir, String(entry))));
   const configPath = join(funcDir, '.vc-config.json');
   const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
-  for (const [destination, source] of Object.entries(config.filePathMap ?? {})) {
-    if (!files.has(destination)) files.set(destination, fileSize(resolve(root, source)));
+  for (const source of Object.values(config.filePathMap ?? {})) {
+    if (typeof source === 'string') add(fileSize(join(resolve(root), source)));
   }
-  let bytes = 0;
-  for (const size of files.values()) bytes += size;
-  return { bytes, fileCount: files.size };
+  return { bytes, fileCount };
 }
 
 /** Measures every distinct function under `<output>/functions`. */

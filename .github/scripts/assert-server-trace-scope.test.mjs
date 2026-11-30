@@ -233,3 +233,11 @@ test('warns when traced files or shared traces are missing, without failing', ()
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('fails closed on any app directory other than public/ and src/', () => {
+  assert.equal(forbiddenReason('samsung_deploy_stage/phone.png'), 'non-runtime directory (samsung_deploy_stage/)');
+  assert.equal(forbiddenReason('experience-runtime/build.mjs'), 'non-runtime directory (experience-runtime/)');
+  assert.equal(forbiddenReason('public/images/logo.png'), null);
+  assert.equal(forbiddenReason('package.json'), null);
+  assert.equal(forbiddenReason('next.config.ts'), null);
+});

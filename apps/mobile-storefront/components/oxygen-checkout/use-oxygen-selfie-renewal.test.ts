@@ -166,3 +166,39 @@ it('does not renew a different application if scope changes during the status re
   await act(async () => resolve({ confirmed: false }));
   expect(s.execute).not.toHaveBeenCalled();
 });
+
+it('skips duplicate refresh_kyc when snapshot already reflects confirmed selfie', async () => {
+  const s = setup(true);
+  jest.mocked(s.options.controller.getState).mockReturnValue({
+    busy: false,
+    error: null,
+    capabilities: null,
+    snapshot: {
+      workflowId: 'workflow',
+      stage: 'eligibility_required',
+      version: 2,
+      environment: 'staging',
+      executionEnabled: true,
+      approvalOtpReady: false,
+      activationEnabled: false,
+      settlementEnabled: false,
+      checkoutPhone: '',
+      checkoutAddress: {},
+      state: {
+        selfieUrl: url,
+        kyc: {
+          bvn_status: 'DONE',
+          nin_status: 'NOT_DONE',
+          bank_status: 'NOT_DONE',
+          phone_status: 'DONE',
+          selfie_status: 'DONE',
+          address_status: 'NOT_DONE',
+        },
+      },
+    },
+  });
+  renderHook(() => useOxygenSelfieRenewal(s.options));
+  await act(async () => {});
+  expect(s.selfieStatus).toHaveBeenCalledWith('workflow');
+  expect(s.execute).not.toHaveBeenCalled();
+});

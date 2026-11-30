@@ -108,6 +108,23 @@ describe('BACI_STOREFRONT_BUILD_READS=empty', () => {
     expect(response.status).toBe(406);
   });
 
+  // postgrest-js appends this parameter for `.stripNulls().single()`.
+  it('still sees a single-row read that also asks to strip nulls', async () => {
+    vi.stubEnv('BACI_STOREFRONT_BUILD_READS', 'empty');
+    forbidNetwork();
+
+    const response = await createStorefrontPublicReadFetch()(
+      `${REST_URL}/merchants?select=id`,
+      {
+        headers: {
+          accept: 'application/vnd.pgrst.object+json;nulls=stripped',
+        },
+      }
+    );
+
+    expect(response.status).toBe(406);
+  });
+
   it('fails an already aborted read, as the real fetch does', async () => {
     vi.stubEnv('BACI_STOREFRONT_BUILD_READS', 'empty');
     const read = createStorefrontPublicReadFetch();

@@ -40,7 +40,7 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Response {
     return Response.json([{ resolution_status: 'not_found' }]);
   }
   const headers = new Headers(init?.headers ?? request?.headers);
-  if (headers.get('accept') === SINGLE_ROW_ACCEPT) {
+  if (headers.get('accept')?.includes(SINGLE_ROW_ACCEPT)) {
     return Response.json(
       { code: 'PGRST116', message: 'The result contains 0 rows' },
       { status: 406 }

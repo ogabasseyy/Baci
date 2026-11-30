@@ -17,6 +17,7 @@ import {
 export interface LoadStoreLaunchReadinessInput {
   supabase: SupabaseClient<Database>;
   merchantId: string;
+  includeRecommended?: boolean;
 }
 
 /** Server-internal launch facts retained so the full loader does not re-query. */
@@ -35,6 +36,7 @@ function throwQueryError(source: string, error: { message: string }): never {
 export async function loadStoreLaunchReadiness({
   supabase,
   merchantId,
+  includeRecommended = true,
 }: LoadStoreLaunchReadinessInput): Promise<LoadedStoreLaunchReadiness> {
   const [
     merchantResult,
@@ -50,11 +52,13 @@ export async function loadStoreLaunchReadiness({
       )
       .eq('id', merchantId)
       .maybeSingle(),
-    supabase
-      .from('merchant_feature_settings')
-      .select('paystack_enabled, korapay_enabled, pay_on_delivery_enabled')
-      .eq('merchant_id', merchantId)
-      .maybeSingle(),
+    includeRecommended
+      ? supabase
+          .from('merchant_feature_settings')
+          .select('paystack_enabled, korapay_enabled, pay_on_delivery_enabled')
+          .eq('merchant_id', merchantId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
     supabase
       .from('products')
       .select('id', { count: 'exact', head: true })
@@ -64,7 +68,9 @@ export async function loadStoreLaunchReadiness({
       .from('products')
       .select('id', { count: 'exact', head: true })
       .eq('merchant_id', merchantId),
-    fetchMerchantPaystackConfigured(supabase, merchantId),
+    includeRecommended
+      ? fetchMerchantPaystackConfigured(supabase, merchantId)
+      : Promise.resolve(false),
   ]);
 
   if (merchantResult.error) {
@@ -75,7 +81,7 @@ export async function loadStoreLaunchReadiness({
       'Failed to load merchant launch settings: merchant not found'
     );
   }
-  if (featureSettingsResult.error) {
+  if (includeRecommended && featureSettingsResult.error) {
     throwQueryError('merchant payment settings', featureSettingsResult.error);
   }
   if (activeProductResult.error) {
@@ -91,9 +97,10 @@ export async function loadStoreLaunchReadiness({
     paystack_subaccount_configured: paystackConfigured,
   };
   const kycRequired = requiresNigerianKycForLaunch(merchant);
-  const hasVerifiedIdentity = kycRequired
-    ? await fetchMerchantIdentityVerified(supabase, merchantId)
-    : false;
+  const hasVerifiedIdentity =
+    includeRecommended && kycRequired
+      ? await fetchMerchantIdentityVerified(supabase, merchantId)
+      : false;
   const paymentRequirement = getReadinessLaunchPaymentRequirement(merchant);
 
   const facts: StoreLaunchFacts = {

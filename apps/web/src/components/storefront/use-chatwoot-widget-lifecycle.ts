@@ -1,22 +1,20 @@
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { installChatwootMessageGuard } from './chatwoot-inbound-message-guard';
-import { chatwootSdkUrl } from './chatwoot-sdk-url';
 import {
   reconcileChatwootTenant,
   sealChatwootWidget,
 } from './chatwoot-tenant-isolation';
+import {
+  type ChatwootWidgetConfig,
+  getChatwootWidgetConfigKey,
+} from './chatwoot-widget-config';
 import { containPreviousChatwootTenant } from './contain-chatwoot-previous-tenant';
+import { loadChatwootSdkScript } from './load-chatwoot-sdk-script';
 import { reloadChatwootTenantDocument } from './reload-chatwoot-tenant-document';
 
-export type ChatwootWidgetConfig = {
-  platformOrigin: string;
-  storefrontOrigin: string;
-  websiteToken: string;
-  storeSlug: string;
-  checkoutEnabled?: boolean;
-  oxygenHostedOrigins?: readonly string[];
-};
+export type { ChatwootWidgetConfig };
+export { getChatwootWidgetConfigKey };
 
 type ChatwootWidgetWindow = Window & {
   chatwootSDK?: {
@@ -37,23 +35,6 @@ type ChatwootWidgetWindow = Window & {
   __baciChatwootPendingContainKey?: string;
 };
 
-function isExactHttpsOrigin(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === 'https:' &&
-      url.origin === value &&
-      url.pathname === '/' &&
-      !url.search &&
-      !url.hash &&
-      !url.username &&
-      !url.password
-    );
-  } catch {
-    return false;
-  }
-}
-
 function isCartOrCheckoutPath(
   pathname: string | null,
   storeSlug: string | undefined
@@ -70,25 +51,28 @@ function isCartOrCheckoutPath(
  * widget for the current tenant configuration is ready.
  */
 export function useChatwootWidgetLifecycle(
-  config: ChatwootWidgetConfig | null
+  config: ChatwootWidgetConfig | null,
+  options?: {
+    onFallbackKeyChange?: (fallbackKey: string | null) => void;
+  }
 ): boolean {
   const pathname = usePathname();
   const [activeWidgetKey, setActiveWidgetKey] = useState<string | null>(null);
-  const validConfig =
-    config !== null &&
-    isExactHttpsOrigin(config.platformOrigin) &&
-    isExactHttpsOrigin(config.storefrontOrigin) &&
-    /^[A-Za-z0-9_-]{16,128}$/.test(config.websiteToken) &&
-    config.storeSlug.length > 0;
+  const [fallbackKey, setFallbackKey] = useState<string | null>(null);
+  const configKey = getChatwootWidgetConfigKey(config);
+  const validConfig = Boolean(configKey);
   const platformOrigin = config?.platformOrigin;
   const storefrontOrigin = config?.storefrontOrigin;
   const websiteToken = config?.websiteToken;
   const storeSlug = config?.storeSlug;
-  const configKey =
-    validConfig && platformOrigin && storefrontOrigin && websiteToken
-      ? `${platformOrigin}|${storefrontOrigin}|${websiteToken}`
-      : '';
   const widgetStarted = Boolean(configKey && activeWidgetKey === configKey);
+  const onFallbackKeyChange = options?.onFallbackKeyChange;
+
+  useLayoutEffect(() => {
+    onFallbackKeyChange?.(fallbackKey);
+  }, [fallbackKey, onFallbackKeyChange]);
+
+  useEffect(() => () => onFallbackKeyChange?.(null), [onFallbackKeyChange]);
 
   // Runs only when the whole storefront wrapper unmounts (for example a
   // navigation to an unpublished sibling store), where no replacement effect
@@ -141,9 +125,14 @@ export function useChatwootWidgetLifecycle(
         // stays hidden and tenant switching resumes on the next safe route.
         containPreviousChatwootTenant(widgetWindow);
         setActiveWidgetKey(null);
+        setFallbackKey(configKey);
         return;
       }
-      if (clearPreviousTenant()) reloadChatwootTenantDocument();
+      if (clearPreviousTenant()) {
+        reloadChatwootTenantDocument();
+      } else {
+        setFallbackKey(configKey);
+      }
       return;
     }
 
@@ -157,8 +146,15 @@ export function useChatwootWidgetLifecycle(
     ) {
       containPreviousChatwootTenant(widgetWindow);
       setActiveWidgetKey(null);
+      setFallbackKey(configKey || null);
       return;
     }
+
+    const markFallback = () => {
+      if (!active) return;
+      setActiveWidgetKey(null);
+      setFallbackKey(configKey);
+    };
 
     if (widgetWindow.__baciChatwootPendingContainKey === configKey) {
       widgetWindow.__baciChatwootPendingContainKey = undefined;
@@ -170,9 +166,11 @@ export function useChatwootWidgetLifecycle(
       widgetWindow.__baciChatwootConfigKey !== configKey
     ) {
       safeHide();
-      setActiveWidgetKey(null);
+      markFallback();
       return;
     }
+
+    setFallbackKey(null);
 
     if (
       widgetWindow.__baciChatwootRunStarted &&
@@ -188,20 +186,20 @@ export function useChatwootWidgetLifecycle(
 
     installChatwootMessageGuard(platformOrigin);
     widgetWindow.chatwootSettings ??= {};
-    const scriptId = 'baci-chatwoot-sdk';
-    const existingScript = document.getElementById(scriptId);
-    const run = () => {
-      if (
-        !active ||
-        !widgetWindow.chatwootSDK ||
-        widgetWindow.__baciChatwootRunStarted
-      ) {
+
+    const runOrFallback = () => {
+      if (!active) return;
+      if (!widgetWindow.chatwootSDK) {
+        if (!widgetWindow.__baciChatwootRunStarted) {
+          markFallback();
+        }
         return;
       }
+      if (widgetWindow.__baciChatwootRunStarted) return;
       const unownedWidget = getCurrentWidget();
       if (unownedWidget) {
         safeHide();
-        setActiveWidgetKey(null);
+        markFallback();
         return;
       }
       reconcileChatwootTenant(configKey);
@@ -223,13 +221,13 @@ export function useChatwootWidgetLifecycle(
           widgetWindow.__baciChatwootRunStarted = false;
           widgetWindow.__baciChatwootConfigKey = undefined;
           widgetWindow.__baciChatwootReadyKey = undefined;
-          initializedWidget?.toggleBubbleVisibility?.('hide');
-          setActiveWidgetKey(null);
+          initializedWidget.toggleBubbleVisibility?.('hide');
+          markFallback();
         }
       } catch {
         widgetWindow.__baciChatwootRunStarted = false;
         widgetWindow.__baciChatwootConfigKey = undefined;
-        setActiveWidgetKey(null);
+        markFallback();
       }
     };
     const onReady = () => {
@@ -250,42 +248,33 @@ export function useChatwootWidgetLifecycle(
         widgetWindow.__baciChatwootRunStarted = false;
         widgetWindow.__baciChatwootConfigKey = undefined;
         widgetWindow.__baciChatwootReadyKey = undefined;
-        setActiveWidgetKey(null);
+        markFallback();
         return;
       }
       widgetWindow.__baciChatwootReadyKey = configKey;
       // A navigation between run() and ready hid the bubble in cleanup and the
       // replacement effect could not restore it yet, so show it here.
       readyWidget.toggleBubbleVisibility?.('show');
+      setFallbackKey(null);
       setActiveWidgetKey(configKey);
     };
     window.addEventListener('chatwoot:ready', onReady);
-    const cleanup = () => {
+
+    const detachScript = loadChatwootSdkScript({
+      platformOrigin,
+      hasSdk: () => Boolean(widgetWindow.chatwootSDK),
+      hasRunStarted: () => Boolean(widgetWindow.__baciChatwootRunStarted),
+      onLoad: runOrFallback,
+      onError: markFallback,
+    });
+
+    return () => {
       active = false;
       window.removeEventListener('chatwoot:ready', onReady);
+      detachScript();
       safeHide(); // The ready handler shows the bubble later.
       setActiveWidgetKey(null);
     };
-
-    if (existingScript) {
-      existingScript.addEventListener('load', run, { once: true });
-      run();
-      return cleanup;
-    }
-
-    const script = document.createElement('script');
-    script.id = scriptId;
-    script.src = chatwootSdkUrl(platformOrigin);
-    script.async = true;
-    script.defer = true;
-    script.addEventListener('load', run, { once: true });
-    script.addEventListener(
-      'error',
-      () => script.isConnected && script.remove(),
-      { once: true }
-    );
-    document.head.appendChild(script);
-    return cleanup;
   }, [
     configKey,
     platformOrigin,

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-11-28T12:12:00+00:00",
-  "source_revision": "b189c8ba87fb803f0dc969c46fdcc683780a2e69",
-  "evidence_digest": "d86c12eba1a50265aac0f3d916c46efe0320eda11c4a0640e5bfc90cfaa7891b",
-  "claims_digest": "c7cfb492cdd1049ea74841ec9df11597f0c4b1b6f6fed488e965daa6fcd9d546",
-  "review_scope": "Source evidence only. Re-reviewed custom-domain BYOD onboarding, Cloudflare for SaaS multi-tenant lifecycle (restricted writer boundary, verification refresh, scheduled reconciler, inbound-only verifying_routing Edge Config sync, zone-grouped multi-tenant outbox purge, and multi-record connect-domain UI) alongside existing domain claims. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-11-30T08:05:00+00:00",
+  "source_revision": "2b6c21c58112fa90c53ec6f1c17b9f4d1f89d354",
+  "evidence_digest": "ddc549681de603ee7223194429ac7a94d48d46836f2996d3212a7aad300153ea",
+  "claims_digest": "a66928b42dfb6fd1beb69ad375616607129433cda17d2394469ab6eb8b72af4f",
+  "review_scope": "Source evidence only. Re-reviewed custom-domain BYOD onboarding, Cloudflare for SaaS multi-tenant lifecycle (restricted writer boundary, verification refresh, scheduled reconciler, inbound-only verifying_routing Edge Config sync, zone-grouped multi-tenant outbox purge, and multi-record connect-domain UI) alongside existing domain claims. Also re-reviewed the web order detail page after adding the Ogabassey-only staff card that requests a one-time bank account number for an unpaid order (no agent-facing capability, claim or access change). Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

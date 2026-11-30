@@ -84,6 +84,10 @@ it('presents a fetched categorized product using trusted resolution without same
   const setLink = vi.fn();
   const navigate = vi.fn();
   const resolveNavigation = vi.fn(async () => '/phones/related');
+  let currentNow = 1000;
+  const nowStep = () => {
+    currentNow += 1000;
+  };
   const nav = createNavigationPresentation({
     base: 'https://shop.test/qa1',
     routes: ['/products/[handle]', '/phones/current'],
@@ -94,7 +98,7 @@ it('presents a fetched categorized product using trusted resolution without same
       transition: false,
       active: true,
     }),
-    now: () => 1000,
+    now: () => currentNow,
   });
   const run = createFrameDispatcher({
     host: { resolveNavigation, navigate } as never,
@@ -114,5 +118,140 @@ it('presents a fetched categorized product using trusted resolution without same
   expect(setLink).toHaveBeenCalledWith(
     expect.objectContaining({ href: 'https://shop.test/qa1/phones/related' })
   );
+  nav.cancel();
+  nowStep();
+  await expect(
+    run({
+      method: 'navigation.open',
+      requestId: 'related-query',
+      args: { path: '/phones/related?variant=blue#specs' },
+    } as never)
+  ).resolves.toMatchObject({ status: 'ok' });
+  expect(resolveNavigation).toHaveBeenLastCalledWith('/phones/related');
+  expect(setLink).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      href: 'https://shop.test/qa1/phones/related?variant=blue#specs',
+    })
+  );
   expect(navigate).not.toHaveBeenCalled();
+});
+
+it('supports declared /cart and :param full-code routes for navigation.go and navigation.open in private preview while blocking /checkout', async () => {
+  const { createNavigationPresentation } = await import(
+    './experience-navigation-open'
+  );
+  let now = 1000;
+  const routes = createRouteCoordinator({
+    epoch: 1,
+    routeId: 'home',
+    canonicalPath: '/',
+    params: {},
+    publicDataRevision: 'r',
+  });
+  const launchRoutes = [
+    { path: '/', view: 'home' as const },
+    { path: '/cart', view: 'cart' as const },
+    { path: '/search', view: 'search' as const },
+    { path: '/:category/foo', view: 'collection' as const },
+    { path: '/bar/:productSlug', view: 'product' as const },
+    {
+      path: '/products/:category/:productSlug',
+      view: 'product' as const,
+    },
+  ];
+  const nav = createNavigationPresentation({
+    base: 'https://shop.example',
+    routes: launchRoutes.map((r) => r.path),
+    privatePreview: true,
+    state: () => ({
+      epoch: routes.current().epoch,
+      instanceId: 'preview-1',
+      shopperPartition: 'preview-1',
+      transition: routes.isTransitioning(),
+      active: true,
+    }),
+    now: () => now,
+  });
+  const setLink = vi.fn();
+  const run = createFrameDispatcher({
+    launch: {
+      canonicalBase: 'https://shop.example',
+      routes: launchRoutes,
+      bootstrap: {
+        catalog: { revision: 'r', products: [] },
+        capabilities: ['navigation'],
+      },
+    } as never,
+    nav,
+    setLink,
+    routes,
+  });
+
+  await expect(
+    run({
+      method: 'navigation.open',
+      requestId: 'open-cart',
+      args: { path: '/cart' },
+    } as never)
+  ).resolves.toMatchObject({ status: 'ok', value: { presented: true } });
+  expect(setLink).toHaveBeenLastCalledWith(
+    expect.objectContaining({ href: 'https://shop.example/cart' })
+  );
+
+  now += 1000;
+  await expect(
+    run({
+      method: 'navigation.go',
+      requestId: 'go-cart',
+      args: { path: '/cart' },
+    } as never)
+  ).resolves.toMatchObject({
+    status: 'ok',
+    value: {
+      epoch: 2,
+      routeId: 'cart',
+      canonicalPath: '/cart',
+      params: {},
+    },
+  });
+
+  await expect(
+    run({
+      method: 'navigation.go',
+      requestId: 'go-pdp',
+      args: { path: '/products/smartphones/iphone-16' },
+    } as never)
+  ).resolves.toMatchObject({
+    status: 'ok',
+    value: {
+      epoch: 3,
+      routeId: 'product',
+      canonicalPath: '/products/smartphones/iphone-16',
+      params: { category: 'smartphones', productSlug: 'iphone-16' },
+    },
+  });
+
+  await expect(
+    run({
+      method: 'navigation.go',
+      requestId: 'go-positional-tiebreak',
+      args: { path: '/bar/foo' },
+    } as never)
+  ).resolves.toMatchObject({
+    status: 'ok',
+    value: {
+      epoch: 4,
+      routeId: 'product',
+      canonicalPath: '/bar/foo',
+      params: { productSlug: 'foo' },
+    },
+  });
+
+  expect(() =>
+    run({
+      method: 'navigation.go',
+      requestId: 'go-checkout',
+      args: { path: '/checkout' },
+    } as never)
+  ).toThrow('INVALID_REQUEST');
 });

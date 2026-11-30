@@ -164,6 +164,7 @@ describe('web-onboarding-store-actions', () => {
       merchantId: 'merchant-42',
       businessName: 'Kicks Hub',
       merchantSlug: 'kicks-hub-2',
+      isNewlyCompleted: true,
     });
     const originalLocation = window.location;
     Object.defineProperty(window, 'location', {
@@ -188,6 +189,33 @@ describe('web-onboarding-store-actions', () => {
       expect(trackMerchantSignupCompleted).toHaveBeenCalledWith('merchant-42', {
         business_name: 'Kicks Hub',
       });
+      expect(window.location.href).toBe('/dashboard?welcome=1');
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
+
+  it('redirects without welcome=1 when onboarding returns an already-completed merchant', async () => {
+    vi.mocked(submitOnboarding).mockResolvedValueOnce({
+      success: true,
+      message: 'Welcome back! Redirecting to your dashboard...',
+      merchantId: 'merchant-42',
+      businessName: 'Kicks Hub',
+      merchantSlug: 'kicks-hub',
+      isNewlyCompleted: false,
+    });
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { href: '' },
+    });
+    try {
+      const ctx = makeCtx();
+      await runWebStoreLaunch(ctx);
+
       expect(window.location.href).toBe('/dashboard');
     } finally {
       Object.defineProperty(window, 'location', {

@@ -31,6 +31,8 @@ export interface ImeiLookupRow {
   id: string;
   imei_hash: string;
   merchant_id: string;
+  /** The provider a wallet-paid start priced (null for older lookups). */
+  provider?: 'sickw' | 'petrock' | null;
   status: ImeiLookupStatus;
   tier: ImeiServiceTierKey;
 }

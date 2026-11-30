@@ -19,7 +19,7 @@ export async function resolveBankCardOfferGatewayCompletion({
   actor: string;
   expectedBankOfferTerminalStatus?: BankCardOfferTerminalStatus;
   expectedOutstandingMinor?: number | null;
-  gateway: 'juicyway' | 'paystack' | 'korapay';
+  gateway: 'juicyway' | 'paystack' | 'korapay' | 'piggyvest';
   merchantId: string;
   orderId: string;
   reference: string;

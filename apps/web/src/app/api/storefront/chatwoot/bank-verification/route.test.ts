@@ -3,12 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   stagingEnabled: vi.fn(() => true),
+  merchantAvailable: vi.fn(async () => true),
   checkCsrf: vi.fn(async () => ({ valid: true })),
   authenticate: vi.fn<
-    () => Promise<{ user: { id: string } | null; error: string | null }>
+    () => Promise<{
+      user: { id: string } | null;
+      error: string | null;
+      supabase: { rpc: ReturnType<typeof vi.fn> } | null;
+    }>
   >(async () => ({
     user: { id: 'user-1' },
     error: null,
+    supabase: { rpc: vi.fn() },
   })),
   rateLimit: vi.fn(async () => ({ allowed: true })),
   loadContext: vi.fn(async () => ({
@@ -26,6 +32,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/config/oxygen-storefront-staging', () => ({
   isOxygenStorefrontStagingEnabled: mocks.stagingEnabled,
+}));
+vi.mock('@/lib/payments/oxygen/chat-availability', () => ({
+  isChatOxygenMerchantAvailable: mocks.merchantAvailable,
 }));
 vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: mocks.checkCsrf,
@@ -131,10 +140,11 @@ describe('POST /api/storefront/chatwoot/bank-verification', () => {
     expect(json.verificationReference).toMatch(/^[a-f0-9]{64}$/);
   });
 
-  it('rejects unauthenticated requests', async () => {
+  it('rejects unauthenticated requests with auth_required', async () => {
     mocks.authenticate.mockResolvedValueOnce({
       user: null,
       error: 'Unauthorized',
+      supabase: null,
     });
     const res = await POST(
       makeRequest({
@@ -144,5 +154,50 @@ describe('POST /api/storefront/chatwoot/bank-verification', () => {
       })
     );
     expect(res.status).toBe(401);
+    await expect(res.json()).resolves.toMatchObject({
+      error: 'Unauthorized',
+      code: 'auth_required',
+    });
+  });
+
+  it('enforces production runtime flag and merchant Oxygen admission outside staging', async () => {
+    mocks.stagingEnabled.mockReturnValue(false);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('OXYGEN_PRODUCTION_RUNTIME_ENABLED', 'false');
+
+    const offRes = await POST(
+      makeRequest({
+        action: 'banks',
+        conversationId: 42,
+        sessionToken: 'session-tok',
+      })
+    );
+    expect(offRes.status).toBe(404);
+
+    vi.stubEnv('OXYGEN_PRODUCTION_RUNTIME_ENABLED', 'true');
+    mocks.merchantAvailable.mockResolvedValueOnce(false);
+    const deniedRes = await POST(
+      makeRequest({
+        action: 'banks',
+        conversationId: 42,
+        sessionToken: 'session-tok',
+      })
+    );
+    expect(deniedRes.status).toBe(403);
+    expect(mocks.providerCall).not.toHaveBeenCalled();
+
+    mocks.merchantAvailable.mockResolvedValueOnce(true);
+    mocks.providerCall.mockResolvedValueOnce({
+      Status: '00',
+      Result: [{ Name: 'GTBank', SortCode: '058' }],
+    });
+    const allowedRes = await POST(
+      makeRequest({
+        action: 'banks',
+        conversationId: 42,
+        sessionToken: 'session-tok',
+      })
+    );
+    expect(allowedRes.status).toBe(200);
   });
 });

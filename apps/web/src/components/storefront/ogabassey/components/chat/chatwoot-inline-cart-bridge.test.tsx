@@ -1,28 +1,70 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   useChatwootInlineCartBridge: vi.fn(),
   stagingEnabled: vi.fn(() => false),
+  checkAvailability: vi.fn(async () => false),
+  cleanup: vi.fn().mockResolvedValue(undefined),
+  merchant: {
+    id: undefined as string | undefined,
+    slug: 'store-a',
+    feature_settings: undefined as { oxygen_enabled?: boolean } | undefined,
+  },
 }));
 vi.mock('@/config/oxygen-storefront-staging', () => ({
   isOxygenStorefrontStagingEnabled: mocks.stagingEnabled,
 }));
+
+vi.mock(
+  '@/components/storefront/ogabassey/pages/checkout/check-oxygen-storefront-availability',
+  () => ({
+    checkOxygenStorefrontAvailability: mocks.checkAvailability,
+  })
+);
 
 vi.mock('@/hooks/use-chatwoot-inline-cart-bridge', () => ({
   useChatwootInlineCartBridge: mocks.useChatwootInlineCartBridge,
 }));
 
 vi.mock('@/hooks/merchant', () => ({
-  useMerchantSafe: () => ({ merchant: { slug: 'store-a' }, basePath: '/store-a' }),
+  useMerchantSafe: () => ({ merchant: mocks.merchant, basePath: '/store-a' }),
 }));
 vi.mock('./chat-order-actions', () => ({
   ChatOrderActions: () => <button type="button">View my orders</button>,
 }));
 
+vi.mock('@/components/payments/oxygen/oxygen-checkout-cleanup', () => ({
+  cleanupOxygenCompletedCheckout: mocks.cleanup,
+}));
+
 vi.mock('@/components/payments/oxygen/OxygenApplicationDialog', () => ({
-  OxygenApplicationDialog: ({ embedded, orderId }: { embedded: boolean; orderId: string }) =>
-    embedded ? <p aria-label="Secure application order">{orderId}</p> : null,
+  OxygenApplicationDialog: ({
+    embedded,
+    orderId,
+    onCompleted,
+  }: {
+    embedded: boolean;
+    orderId: string;
+    onCompleted?: () => void;
+  }) =>
+    embedded ? (
+      <div>
+        <p aria-label="Secure application order">{orderId}</p>
+        {onCompleted && (
+          <button type="button" onClick={onCompleted}>
+            Finish Oxygen
+          </button>
+        )}
+      </div>
+    ) : null,
 }));
 
 vi.mock('@/components/storefront/checkout-code-signin', () => ({
@@ -39,7 +81,12 @@ describe('ChatwootInlineCartBridge', () => {
   afterEach(() => {
     vi.clearAllMocks();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     mocks.stagingEnabled.mockReturnValue(false);
+    mocks.checkAvailability.mockResolvedValue(false);
+    mocks.merchant.id = undefined;
+    mocks.merchant.slug = 'store-a';
+    mocks.merchant.feature_settings = undefined;
     document.body.innerHTML = '';
   });
 
@@ -55,7 +102,9 @@ describe('ChatwootInlineCartBridge', () => {
       'store-a',
       'https://chatwoot.example.com',
       false,
-      undefined
+      undefined,
+      undefined,
+      false
     );
     expect(view.container).toBeEmptyDOMElement();
 
@@ -76,7 +125,9 @@ describe('ChatwootInlineCartBridge', () => {
       'store-a',
       'https://chatwoot.example.com',
       true,
-      undefined
+      undefined,
+      expect.any(Function),
+      false
     );
   });
 
@@ -90,6 +141,7 @@ describe('ChatwootInlineCartBridge', () => {
           payment_method: 'oxygen',
           customer_name: 'Ada Obi',
           customer_email: 'ada@example.com',
+          net_payable: 90_000,
         },
       })
     );
@@ -212,5 +264,4 @@ describe('ChatwootInlineCartBridge', () => {
       within(holder).queryByRole('region', { name: 'Ekaette secure application' })
     ).toBeNull();
   });
-
 });

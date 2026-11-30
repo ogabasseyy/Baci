@@ -13,7 +13,7 @@ vi.mock('@/lib/marketing-consent', () => ({
   isMarketingAllowed: mockMarketingAllowed,
 }));
 
-import { sendTrackedEvent } from './send-tracked-event';
+import { resetTrackedEventState, sendTrackedEvent } from './send-tracked-event';
 
 const addToCart = {
   event_type: 'add_to_cart',
@@ -25,20 +25,29 @@ const addToCart = {
   currency: 'NGN',
 } as const;
 
-const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+const fetchMock = vi.fn(
+  async (_input: string, _init?: RequestInit) =>
+    new Response(null, { status: 200 })
+);
 
-function sentInit(): RequestInit {
-  const call = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-  return call[1];
+function sentInit(callIndex = 0): RequestInit {
+  const init = fetchMock.mock.calls[callIndex]?.[1];
+  if (!init) {
+    throw new Error(`Expected fetch call ${callIndex} to include RequestInit`);
+  }
+  return init;
 }
 
 describe('sendTrackedEvent', () => {
   beforeEach(() => {
+    resetTrackedEventState();
     fetchMock.mockClear();
     vi.stubGlobal('fetch', fetchMock);
   });
 
   afterEach(() => {
+    resetTrackedEventState();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -57,6 +66,73 @@ describe('sendTrackedEvent', () => {
     });
 
     expect(sentInit().keepalive).toBe(false);
+  });
+
+  it('disables keepalive on a concurrent post when in-flight keepalive bytes would exceed 60 KB', async () => {
+    let resolveFirst!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFirst = resolve;
+        })
+    );
+
+    const first = sendTrackedEvent({
+      event_type: 'search',
+      merchant_id: 'merchant-1',
+      search_term: 'a'.repeat(40_000),
+    });
+
+    const second = sendTrackedEvent({
+      ...addToCart,
+      product_name: 'b'.repeat(25_000),
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sentInit(0).keepalive).toBe(true);
+    expect(sentInit(1).keepalive).toBe(false);
+
+    resolveFirst(new Response(null, { status: 200 }));
+    await Promise.all([first, second]);
+
+    // Once the first request settles, the 40 KB reservation is released so
+    // resending the same 25 KB payload receives keepalive: true.
+    await sendTrackedEvent({
+      ...addToCart,
+      product_name: 'b'.repeat(25_000),
+    });
+    expect(sentInit(2).keepalive).toBe(true);
+  });
+
+  it('deduplicates rapid identical page_view and product_view events within 3 seconds', async () => {
+    vi.useFakeTimers();
+
+    await sendTrackedEvent({
+      event_type: 'page_view',
+      merchant_id: 'merchant-1',
+    });
+    await sendTrackedEvent({
+      event_type: 'page_view',
+      merchant_id: 'merchant-1',
+    });
+    await sendTrackedEvent({
+      ...addToCart,
+      event_type: 'product_view',
+    });
+    await sendTrackedEvent({
+      ...addToCart,
+      event_type: 'product_view',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // After 3 seconds, a new view is recorded again.
+    vi.advanceTimersByTime(3_000);
+    await sendTrackedEvent({
+      event_type: 'page_view',
+      merchant_id: 'merchant-1',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('keeps passing the current consent flags unchanged', async () => {
@@ -94,6 +170,7 @@ describe('sendTrackedEvent', () => {
       getItem.mockRestore();
     }
   });
+
   describe('bugfix: raw address overwrote the sanitized page_url', () => {
     it('never posts a token or email from the address or referrer', async () => {
       window.history.replaceState(

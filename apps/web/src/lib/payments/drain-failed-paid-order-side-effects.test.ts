@@ -151,7 +151,12 @@ describe('drainFailedPaidOrderSideEffects', () => {
     const firstQuery = vi.mocked(supabase.from).mock.results[0]?.value as {
       in: ReturnType<typeof vi.fn>;
       lt: ReturnType<typeof vi.fn>;
+      neq: ReturnType<typeof vi.fn>;
     };
+    expect(firstQuery.neq).toHaveBeenCalledWith(
+      'transactions.gateway',
+      'piggyvest'
+    );
     expect(firstQuery.in).toHaveBeenCalledWith('step', [
       'paid_email',
       'ad_tracking_conversion',
@@ -219,7 +224,7 @@ describe('drainFailedPaidOrderSideEffects', () => {
     ];
     const from = vi.fn(() => {
       const builder: Record<string, unknown> = {};
-      for (const method of ['select', 'eq', 'not', 'is', 'lt', 'in']) {
+      for (const method of ['select', 'eq', 'neq', 'not', 'is', 'lt', 'in']) {
         builder[method] = vi.fn().mockReturnValue(builder);
       }
       builder.limit = vi

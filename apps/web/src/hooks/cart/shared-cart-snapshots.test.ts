@@ -56,12 +56,12 @@ describe('useSharedCart polling', () => {
       expect(fetchSharedCartSnapshot).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(12_000);
+        await vi.advanceTimersByTimeAsync(47_000);
       });
       expect(fetchSharedCartSnapshot).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(7_000);
+        await vi.advanceTimersByTimeAsync(26_000);
       });
       expect(fetchSharedCartSnapshot).toHaveBeenCalledTimes(2);
     } finally {
@@ -89,12 +89,12 @@ describe('useSharedCart polling', () => {
       rerender({ realtime: true });
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(48_000);
+        await vi.advanceTimersByTimeAsync(143_000);
       });
       expect(fetchSharedCartSnapshot).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(74_000);
       });
       expect(fetchSharedCartSnapshot).toHaveBeenCalledTimes(2);
     } finally {
@@ -249,7 +249,7 @@ describe('useSharedCart polling', () => {
       // No realtime event arrives; the reconciliation poll still lands
       // the remote change within its window.
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(75_000);
+        await vi.advanceTimersByTimeAsync(220_000);
       });
       expect(result.current.version).toBe(5);
       expect(result.current.cart.map((line) => line.id)).toEqual([
@@ -303,7 +303,7 @@ describe('useSharedCart polling', () => {
       expect(result.current.version).toBe(3);
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(20_000);
+        await vi.advanceTimersByTimeAsync(75_000);
       });
       expect(result.current.version).toBe(5);
       expect(fetchSharedCartProducts).toHaveBeenCalledWith(
@@ -368,7 +368,7 @@ describe('useSharedCart polling', () => {
       expect(fetchSharedCartProducts).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(20_000);
+        await vi.advanceTimersByTimeAsync(75_000);
       });
       expect(result.current.version).toBe(5);
 

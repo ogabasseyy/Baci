@@ -2,6 +2,11 @@ import type {
   ExperienceManifest,
   PublicBootstrap,
 } from '@baci/shared/experience';
+export type ExperiencePreviewRouteView =
+  | ExperienceManifest['routes'][number]['view']
+  | 'search'
+  | 'cart';
+
 export interface ExperienceFrameLaunch {
   src: string;
   buildDigest: string;
@@ -9,7 +14,10 @@ export interface ExperienceFrameLaunch {
   nonce: string;
   expiresAt: number;
   bootstrap: PublicBootstrap;
-  routes: ExperienceManifest['routes'];
+  routes: Array<{
+    path: string;
+    view: ExperiencePreviewRouteView;
+  }>;
   canonicalBase: string;
 }
 

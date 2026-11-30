@@ -1,6 +1,6 @@
 import '@/app/(storefront)/storefront-core.css';
 import '@/app/(storefront)/storefront-content.css';
-import type { ReactNode } from 'react';
+import { type ReactNode, Suspense } from 'react';
 import { StorefrontFullStyleLoader } from '@/app/(storefront)/storefront-full-style-loader';
 
 export default function StorefrontContentCssLayout({
@@ -11,7 +11,7 @@ export default function StorefrontContentCssLayout({
   return (
     <>
       <StorefrontFullStyleLoader />
-      {children}
+      <Suspense fallback={null}>{children}</Suspense>
     </>
   );
 }

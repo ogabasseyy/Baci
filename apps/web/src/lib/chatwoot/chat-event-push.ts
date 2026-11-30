@@ -10,6 +10,7 @@ import {
   chatEventPushArgs,
   createChatEventPushStore,
 } from './chat-event-push-store';
+import { reminderCustomerName } from './chat-follow-up-reminder-name';
 
 export type ChatEventPushInput = {
   merchantId: string;
@@ -36,17 +37,24 @@ export type ChatEventPushResult =
   | { status: 'failed'; nothingSent: boolean };
 
 const HANDOVER_PUSH_BODY =
-  'The assistant handed this chat to your team. Open it to reply.';
-const FOLLOW_UP_PUSH_BODY =
-  'This chat is due for a follow-up. Open it to reply.';
+  'Your assistant passed this chat to you. Tap to reply.';
+const FOLLOW_UP_PUSH_BODY = 'This chat is due for a follow-up. Tap to reply.';
+const NAMELESS_MESSAGE_PUSH_BODY =
+  'A customer sent you a message. Tap to reply.';
 
-/** Fixed wording per kind; only the bounded customer name and preview vary. */
+/**
+ * Fixed wording per kind; only the bounded customer name and preview vary.
+ * Worded like a messaging app: a message is titled with the customer's name
+ * alone and its body is what they wrote. Anonymous visitor names such as
+ * "withered-sun-554" never become a title.
+ */
 function pushContent(input: ChatEventPushInput) {
+  const name = reminderCustomerName(input.customerName);
   if (input.kind === 'handover') {
     return {
-      title: input.customerName
-        ? `${input.customerName} needs a person`
-        : 'A customer needs a person',
+      title: name
+        ? `${name} is asking for you`
+        : 'A customer is asking for you',
       body: HANDOVER_PUSH_BODY,
       data: {
         type: 'customer_message',
@@ -58,9 +66,7 @@ function pushContent(input: ChatEventPushInput) {
   }
   if (input.kind === 'follow_up') {
     return {
-      title: input.customerName
-        ? `Follow up: ${input.customerName}`
-        : 'Time to follow up',
+      title: name ? `Check in with ${name}` : 'Time to follow up',
       body: FOLLOW_UP_PUSH_BODY,
       data: {
         type: 'customer_message',
@@ -71,10 +77,10 @@ function pushContent(input: ChatEventPushInput) {
     };
   }
   return {
-    title: input.customerName
-      ? `New message from ${input.customerName}`
-      : 'New customer message',
-    body: input.preview || 'A customer sent a message to your store.',
+    title: name || 'New message',
+    body:
+      input.preview ||
+      (name ? 'Sent you a message. Tap to reply.' : NAMELESS_MESSAGE_PUSH_BODY),
     data: {
       type: 'customer_message',
       conversation_id: input.conversationId,

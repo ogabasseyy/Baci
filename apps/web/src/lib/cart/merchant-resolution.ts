@@ -4,10 +4,8 @@ import {
 } from '@/lib/validation';
 
 import { storefrontAuthMerchantRpcRowSchema } from '@/schemas/storefront-auth-merchant';
-import {
-  hasRequiredCartEnrollment,
-  isMerchantEdgeStorefrontEnabled,
-} from './cart-feature-enrollment';
+import { hasRequiredCartEnrollment } from './cart-feature-enrollment';
+import { isMerchantEdgeStorefrontEnabled } from './edge-storefront-enabled';
 
 import {
   isHintPlatformHost,
@@ -21,12 +19,10 @@ import type {
   MerchantRpcClient,
   ResolveCartMerchantDeps,
 } from './merchant-resolution-types';
-import {
-  originMerchantHint,
-  previewOriginMerchantUuid,
-} from './origin-merchant-hint';
+import { originMerchantHint } from './origin-merchant-hint';
+import { previewOriginMerchantUuid } from './preview-origin-merchant-uuid';
 
-export { createAnonMerchantFeatureLookup } from './cart-feature-enrollment';
+export { createAnonMerchantFeatureLookup } from './anon-merchant-feature-lookup';
 export {
   isPrivateLanHost,
   normalizeHeader,

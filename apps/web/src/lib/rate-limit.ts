@@ -1,10 +1,7 @@
 import { Ratelimit } from '@upstash/ratelimit';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
-import {
-  checkCartClientRateLimit,
-  isCartClientRateLimitPath,
-} from './cart-client-rate-limit';
+import { checkCartClientRateLimit } from './cart-client-rate-limit';
 import { checkLegacyBridgeRateLimit } from './legacy-bridge-rate-limit';
 import {
   checkQuizPlayerRateLimit,
@@ -107,9 +104,10 @@ export function checkRateLimit(
     );
   }
 
-  if (isCartClientRateLimitPath(pathname)) {
+  if (pathname.startsWith('/api/storefront/cart')) {
     return checkCartClientRateLimit(
       request,
+      pathname,
       pattern,
       config,
       getTrustedClientIdentifier(request),

@@ -1,4 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   type MerchantFeatureSource,
   merchantHasFeature,
@@ -9,26 +8,6 @@ export type CartEnrollmentRequirement =
   | 'shared_cart'
   | 'shared_cart_accounts'
   | 'shared_cart_realtime';
-
-/**
- * Enrollment lookup backed by the public merchants read (the same
- * feature fields the storefront shell already receives client-side).
- */
-export function createAnonMerchantFeatureLookup(
-  client: SupabaseClient
-): (merchantId: string) => Promise<MerchantFeatureSource | null> {
-  return async (merchantId: string) => {
-    const { data, error } = await client
-      .from('merchants')
-      .select('premium_features, plan_tier, plan_expires_at')
-      .eq('id', merchantId)
-      .maybeSingle();
-    if (error) {
-      throw new Error('merchant feature lookup failed', { cause: error });
-    }
-    return (data as MerchantFeatureSource | null) ?? null;
-  };
-}
 
 export function hasRequiredCartEnrollment(
   features: MerchantFeatureSource | null | undefined,
@@ -54,12 +33,4 @@ export function hasRequiredCartEnrollment(
         merchantHasFeature(features, 'shared_cart_realtime')
       );
   }
-}
-
-export function isMerchantEdgeStorefrontEnabled(
-  features: MerchantFeatureSource | null | undefined
-): boolean {
-  return Boolean(
-    features && merchantHasFeature(features, 'edge_anonymous_cart')
-  );
 }

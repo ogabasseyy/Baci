@@ -32,18 +32,6 @@ function parseHttpsDefaultPortOriginHostname(request: Request): string | null {
   return parsed.hostname.replace(/\.+$/, '').toLowerCase();
 }
 
-export function previewOriginMerchantUuid(request: Request): string | null {
-  const hostname = parseHttpsDefaultPortOriginHostname(request);
-  if (!hostname || !matchesDomainOrSubdomain(hostname, EDGE_PREVIEW_DOMAIN)) {
-    return null;
-  }
-  const previewSub = extractSubdomain(hostname, EDGE_PREVIEW_DOMAIN);
-  if (!previewSub || RESERVED_SUBDOMAINS.has(previewSub)) {
-    return null;
-  }
-  return extractPreviewMerchantUuid(previewSub);
-}
-
 /**
  * Extracts a tenant selection hint from a cross-origin storefront `Origin`
  * header on programmatic API hosts (`api.usebaci.com`) when no explicit

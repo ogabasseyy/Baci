@@ -17,9 +17,9 @@ vi.mock('@/lib/cart/cart-runtime-env', () => ({
 vi.mock('@/lib/cart/scoped-client', () => ({
   createCartScopedClient: vi.fn(() => ({})),
 }));
-vi.mock('@/lib/cart/edge-cart-cors', async () => {
+vi.mock('@/lib/cart/verify-cart-cors-origin', async () => {
   const actual = await vi.importActual<Record<string, unknown>>(
-    '@/lib/cart/edge-cart-cors'
+    '@/lib/cart/verify-cart-cors-origin'
   );
   return {
     ...actual,

@@ -2,11 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { requestUsesSharedPlatformHost } from '@/lib/cart/body-proof-host';
 import { getCartProofEnvironment } from '@/lib/cart/cart-runtime-env';
-import {
-  finalizeCartCorsResponse,
-  handleCartCorsPreflight,
-  resolveVerifiedCartCorsOrigin,
-} from '@/lib/cart/edge-cart-cors';
+import { handleCartCorsPreflight } from '@/lib/cart/edge-cart-cors';
+import { finalizeCartCorsResponse } from '@/lib/cart/finalize-cart-cors-response';
 import {
   cartSessionCookieName,
   readCookieFromRequest,
@@ -34,6 +31,7 @@ import {
   issueCartSessionProof,
   verifyCartSessionProof,
 } from '@/lib/cart/session-proof';
+import { resolveVerifiedCartCorsOrigin } from '@/lib/cart/verify-cart-cors-origin';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createAnonClient } from '@/lib/supabase/anon';

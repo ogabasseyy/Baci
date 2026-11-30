@@ -1,11 +1,8 @@
 import type { NextRequest } from 'next/server';
 import { applyCartSnapshotCookies } from '@/lib/cart/apply-cart-snapshot-cookies';
 import { getCartProofEnvironment } from '@/lib/cart/cart-runtime-env';
-import {
-  finalizeCartCorsResponse,
-  handleCartCorsPreflight,
-  resolveVerifiedCartCorsOrigin,
-} from '@/lib/cart/edge-cart-cors';
+import { handleCartCorsPreflight } from '@/lib/cart/edge-cart-cors';
+import { finalizeCartCorsResponse } from '@/lib/cart/finalize-cart-cors-response';
 import {
   loadLiveGrantOperations,
   upgradeLegacySessionPrincipal,
@@ -29,6 +26,7 @@ import {
   issueCartSessionProof,
   verifyCartSessionProof,
 } from '@/lib/cart/session-proof';
+import { resolveVerifiedCartCorsOrigin } from '@/lib/cart/verify-cart-cors-origin';
 import {
   commandVoucherLines,
   voucherAttachmentsValid,

@@ -12,7 +12,6 @@ import {
   selectOrderBindingVariant,
 } from '@/lib/cart/order-binding';
 import { dispatchOrderCreation } from '@/lib/cart/order-creation-dispatch';
-import { resolveSharedCartOrderAuthority } from '@/lib/cart/order-route-binding';
 import { addStorefrontOrderLineOrdinals } from '@/lib/checkout/add-storefront-order-line-ordinals';
 import { buildTransactionDiscountAdTracking } from '@/lib/checkout/build-transaction-discount-ad-tracking';
 import {
@@ -74,7 +73,6 @@ import {
   toFiniteNumber,
 } from '@/lib/immediate-order-notification';
 import { logger } from '@/lib/logger';
-import { getMerchantServerCartAccess } from '@/lib/merchant-feature-gates';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
 import { recordPreGatewayRedemption } from '@/lib/payments/record-pre-gateway-redemption';
 import {
@@ -108,6 +106,7 @@ import { resolveOrderCreationMerchant } from './order-creation-merchant';
 import { authenticateOrderRequest } from './order-request-auth';
 import { prepareBankCardOfferOrder } from './prepare-bank-card-offer-order';
 import { replayAdmittedOxygenOrder } from './replay-admitted-oxygen-order';
+import { resolveOrderCartAuthority } from './resolve-order-cart-authority';
 
 function isPayOnDelivery(paymentMethod: string): boolean {
   return paymentMethod === 'pod' || paymentMethod === 'pay_on_delivery';
@@ -538,20 +537,15 @@ export async function POST(request: NextRequest) {
     // Do NOT trust user_id from body if user is unauthenticated (guest).
     const resolvedUserId = user?.id || null;
 
-    const cartAuthority = await resolveSharedCartOrderAuthority(
+    const cartAuthority = await resolveOrderCartAuthority({
+      merchantId: merchant_id,
+      paymentMethod: payment_method,
       request,
-      shared_cart,
-      merchant_id,
-      async () => {
-        const access = await getMerchantServerCartAccess(supabase, merchant_id);
-        return access.error ? true : access.allowed;
-      },
-      {
-        userId: resolvedUserId,
-        paymentMethod: payment_method,
-        requireRecoveryProof,
-      }
-    );
+      requireRecoveryProof,
+      sharedCart: shared_cart,
+      supabase,
+      userId: resolvedUserId,
+    });
     if (!cartAuthority.ok) return cartAuthority.response;
     const sharedCartPrincipalId = cartAuthority.principalId;
 

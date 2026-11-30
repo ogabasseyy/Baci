@@ -2,13 +2,11 @@ import { CART_FULL_SESSION_OPERATIONS } from '@baci/shared/cart';
 import type { NextRequest } from 'next/server';
 import { applyCartSnapshotCookies } from '@/lib/cart/apply-cart-snapshot-cookies';
 import { getCartProofEnvironment } from '@/lib/cart/cart-runtime-env';
-import {
-  finalizeCartCorsResponse,
-  handleCartCorsPreflight,
-  resolveVerifiedCartCorsOrigin,
-} from '@/lib/cart/edge-cart-cors';
+import { handleCartCorsPreflight } from '@/lib/cart/edge-cart-cors';
+import { finalizeCartCorsResponse } from '@/lib/cart/finalize-cart-cors-response';
 import { checkAnonymousCartQuota } from '@/lib/cart/quota-identity';
 import {
+  type CartRequestContextDeps,
   cachedCartMerchantLookups,
   checkCartQuota,
   readCartJsonBody,
@@ -23,16 +21,30 @@ import { createCart } from '@/lib/cart/service';
 import {
   cartSessionCookieMaxAge,
   issueCartSessionProof,
+  verifyCartSessionProof,
 } from '@/lib/cart/session-proof';
+import { resolveVerifiedCartCorsOrigin } from '@/lib/cart/verify-cart-cors-origin';
 import { voucherAttachmentsValid } from '@/lib/cart/voucher-attachments';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { createCartRequestSchema } from '@/schemas/cart';
-import {
-  buildCartRouteContextDeps,
-  readCartSnapshotResponse,
-} from './read-cart';
+import { readCartSnapshotResponse } from './read-cart';
+
+function buildPostContextDeps(): CartRequestContextDeps {
+  const cached = cachedCartMerchantLookups(createAnonClient());
+  return {
+    merchant: {
+      loadMerchantFeatures: cached.features,
+      resolveAlias: getCurrentSlugForAlias,
+      rpcClient: cached.rpcClient,
+    },
+    requireScope: 'bootstrap',
+    verify: (proof) =>
+      verifyCartSessionProof(proof, { environment: getCartProofEnvironment() }),
+    wrongScopeError: 'unauthorized',
+  };
+}
 
 export function OPTIONS(request: NextRequest) {
   const cached = cachedCartMerchantLookups(createAnonClient());
@@ -70,7 +82,7 @@ export async function POST(request: NextRequest) {
 
     const context = await resolveCartRequestContext(
       request,
-      buildCartRouteContextDeps(request, 'bootstrap', 'unauthorized')
+      buildPostContextDeps()
     );
     if (!context.ok) {
       if (context.merchant) {

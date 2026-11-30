@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { CartInputLine } from '@baci/shared/cart';
-import { isMerchantEdgeStorefrontEnabled } from '@/lib/cart/cart-feature-enrollment';
+import { isMerchantEdgeStorefrontEnabled } from '@/lib/cart/edge-storefront-enabled';
 import {
   LegacyBridgeError,
   openLegacyCanonicalCart,

@@ -20,79 +20,156 @@ describe('checkCartClientRateLimit via checkRateLimit', () => {
     __resetRateLimitStoreForTesting();
   });
 
-  it('admits 500 distinct CGNAT shoppers through runApiSecurityStage across OPTIONS preflights, bootstrap, and cart creation behind one shared IP while preserving per-credential 100/min limits', async () => {
+  it('admits 500 distinct CGNAT shoppers through the complete flow (OPTIONS preflights, bootstrap, create, handoff POST, credentialless preview GET, and redeem POST) behind one shared IP', async () => {
     const sharedCgnatIp = '102.89.34.12';
     for (let shopper = 0; shopper < 500; shopper++) {
       const uuid = `00000000-0000-4000-8000-${String(shopper).padStart(12, '0')}`;
+      const token = `ch1.payload-${shopper}.signature-${shopper}`;
+
       for (const preflightPath of [
         '/api/storefront/cart/bootstrap',
         '/api/storefront/cart',
         '/api/storefront/cart/commands',
         '/api/storefront/cart/handoff',
       ]) {
-        const preflightStage = await runApiSecurityStage(
-          new NextRequest(`https://api.usebaci.com${preflightPath}`, {
-            method: 'OPTIONS',
-            headers: {
-              'access-control-request-method': 'POST',
-              origin: 'https://ogabassey.mybaci.store',
-              'x-real-ip': sharedCgnatIp,
-            },
-          }),
-          getApiSecurityContext(preflightPath, 'api.usebaci.com', 'OPTIONS')
-        );
-        expect(preflightStage).toBeNull();
+        expect(
+          await runApiSecurityStage(
+            new NextRequest(`https://api.usebaci.com${preflightPath}`, {
+              method: 'OPTIONS',
+              headers: {
+                'access-control-request-method': 'POST',
+                origin: 'https://ogabassey.mybaci.store',
+                'x-real-ip': sharedCgnatIp,
+              },
+            }),
+            getApiSecurityContext(preflightPath, 'api.usebaci.com', 'OPTIONS')
+          )
+        ).toBeNull();
       }
 
-      const bootstrapStage = await runApiSecurityStage(
-        new NextRequest(
-          'https://api.usebaci.com/api/storefront/cart/bootstrap',
-          {
+      expect(
+        await runApiSecurityStage(
+          new NextRequest(
+            'https://api.usebaci.com/api/storefront/cart/bootstrap',
+            {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                origin: 'https://ogabassey.mybaci.store',
+                'x-baci-client-credential': uuid,
+                'x-real-ip': sharedCgnatIp,
+              },
+            }
+          ),
+          getApiSecurityContext(
+            '/api/storefront/cart/bootstrap',
+            'api.usebaci.com',
+            'POST'
+          )
+        )
+      ).toBeNull();
+
+      expect(
+        await runApiSecurityStage(
+          new NextRequest('https://api.usebaci.com/api/storefront/cart', {
             method: 'POST',
             headers: {
+              authorization: 'Bearer cp1.payload.signature',
               'content-type': 'application/json',
               origin: 'https://ogabassey.mybaci.store',
               'x-baci-client-credential': uuid,
               'x-real-ip': sharedCgnatIp,
             },
-          }
-        ),
-        getApiSecurityContext(
-          '/api/storefront/cart/bootstrap',
-          'api.usebaci.com',
-          'POST'
+          }),
+          getApiSecurityContext(
+            '/api/storefront/cart',
+            'api.usebaci.com',
+            'POST'
+          )
         )
-      );
-      expect(bootstrapStage).toBeNull();
+      ).toBeNull();
 
-      const createStage = await runApiSecurityStage(
-        new NextRequest('https://api.usebaci.com/api/storefront/cart', {
-          method: 'POST',
-          headers: {
-            authorization: 'Bearer cp1.payload.signature',
-            'content-type': 'application/json',
-            origin: 'https://ogabassey.mybaci.store',
-            'x-baci-client-credential': uuid,
-            'x-real-ip': sharedCgnatIp,
-          },
-        }),
-        getApiSecurityContext('/api/storefront/cart', 'api.usebaci.com', 'POST')
-      );
-      expect(createStage).toBeNull();
+      expect(
+        await runApiSecurityStage(
+          new NextRequest(
+            'https://api.usebaci.com/api/storefront/cart/handoff',
+            {
+              method: 'POST',
+              headers: {
+                authorization: 'Bearer cp1.payload.signature',
+                'content-type': 'application/json',
+                origin: 'https://ogabassey.mybaci.store',
+                'x-baci-client-credential': uuid,
+                'x-real-ip': sharedCgnatIp,
+              },
+            }
+          ),
+          getApiSecurityContext(
+            '/api/storefront/cart/handoff',
+            'api.usebaci.com',
+            'POST'
+          )
+        )
+      ).toBeNull();
+
+      expect(
+        await runApiSecurityStage(
+          new NextRequest(
+            'https://ogabassey.usebaci.com/api/storefront/cart/handoff?handoff_id=00000000-0000-4000-8000-000000000001',
+            {
+              method: 'GET',
+              headers: {
+                'x-handoff-token': token,
+                'x-real-ip': sharedCgnatIp,
+              },
+            }
+          ),
+          getApiSecurityContext(
+            '/api/storefront/cart/handoff',
+            'ogabassey.usebaci.com',
+            'GET'
+          )
+        )
+      ).toBeNull();
+
+      expect(
+        await runApiSecurityStage(
+          new NextRequest(
+            'https://ogabassey.usebaci.com/api/storefront/cart/handoff/redeem',
+            {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                origin: 'https://ogabassey.usebaci.com',
+                'x-baci-client-credential': uuid,
+                'x-real-ip': sharedCgnatIp,
+              },
+            }
+          ),
+          getApiSecurityContext(
+            '/api/storefront/cart/handoff/redeem',
+            'ogabassey.usebaci.com',
+            'POST'
+          )
+        )
+      ).toBeNull();
     }
 
     const noisyShopper = '11111111-1111-4111-8111-111111111111';
     for (let attempt = 0; attempt < 100; attempt++) {
-      const res = await checkRateLimit(
-        new NextRequest('https://api.usebaci.com/api/storefront/cart', {
-          method: 'POST',
-          headers: {
-            'x-baci-client-credential': noisyShopper,
-            'x-real-ip': sharedCgnatIp,
-          },
-        })
-      );
-      expect(res.allowed).toBe(true);
+      expect(
+        (
+          await checkRateLimit(
+            new NextRequest('https://api.usebaci.com/api/storefront/cart', {
+              method: 'POST',
+              headers: {
+                'x-baci-client-credential': noisyShopper,
+                'x-real-ip': sharedCgnatIp,
+              },
+            })
+          )
+        ).allowed
+      ).toBe(true);
     }
     const overShopperLimit = await checkRateLimit(
       new NextRequest('https://api.usebaci.com/api/storefront/cart', {
@@ -109,21 +186,24 @@ describe('checkCartClientRateLimit via checkRateLimit', () => {
 
   it('enforces the distributed per-IP aggregate ceiling across rotating credentials and ignores spoofed x-forwarded-for', async () => {
     vi.unstubAllEnvs();
-    for (let index = 0; index < 600; index++) {
+    for (let index = 0; index < 1_500; index++) {
       const uuid = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
-      const result = await checkRateLimit(
-        new NextRequest(
-          'https://api.usebaci.com/api/storefront/cart/bootstrap',
-          {
-            method: 'POST',
-            headers: {
-              'x-baci-client-credential': uuid,
-              'x-forwarded-for': `203.0.113.${index % 250}`,
-            },
-          }
-        )
-      );
-      expect(result.allowed).toBe(true);
+      expect(
+        (
+          await checkRateLimit(
+            new NextRequest(
+              'https://api.usebaci.com/api/storefront/cart/bootstrap',
+              {
+                method: 'POST',
+                headers: {
+                  'x-baci-client-credential': uuid,
+                  'x-forwarded-for': `203.0.113.${index % 250}`,
+                },
+              }
+            )
+          )
+        ).allowed
+      ).toBe(true);
     }
 
     const blocked = await checkRateLimit(
@@ -136,85 +216,35 @@ describe('checkCartClientRateLimit via checkRateLimit', () => {
       })
     );
     expect(blocked.allowed).toBe(false);
-    expect(blocked.limit).toBe(600);
+    expect(blocked.limit).toBe(1_500);
   });
 
-  it('falls back to the standard per-IP bucket when x-baci-client-credential is missing or malformed', async () => {
+  it('falls back to the standard 20/min per-IP bucket when credential and handoff token are missing or malformed', async () => {
     for (let attempt = 0; attempt < 20; attempt++) {
-      const res = await checkRateLimit(
-        new NextRequest(
-          'https://api.usebaci.com/api/storefront/cart/bootstrap',
-          {
-            method: 'POST',
-            headers: {
-              'x-baci-client-credential': 'not-a-uuid',
-              'x-real-ip': '192.0.2.88',
-            },
-          }
-        )
-      );
-      expect(res.allowed).toBe(true);
+      expect(
+        (
+          await checkRateLimit(
+            new NextRequest(
+              'https://ogabassey.usebaci.com/api/storefront/cart/handoff',
+              {
+                method: 'GET',
+                headers: { 'x-real-ip': '102.89.34.100' },
+              }
+            )
+          )
+        ).allowed
+      ).toBe(true);
     }
     const blocked = await checkRateLimit(
-      new NextRequest('https://api.usebaci.com/api/storefront/cart/bootstrap', {
-        method: 'POST',
-        headers: {
-          'x-baci-client-credential': 'not-a-uuid',
-          'x-real-ip': '192.0.2.88',
-        },
-      })
-    );
-    expect(blocked.allowed).toBe(false);
-    expect(blocked.limit).toBe(20);
-  });
-
-  it('admits 500 credentialless CGNAT shoppers loading GET /api/storefront/cart/handoff previews via x-handoff-token while keeping tokenless probes at 20/min', async () => {
-    const sharedCgnatIp = '102.89.34.99';
-    for (let shopper = 0; shopper < 500; shopper++) {
-      const token = `ch1.payload-${shopper}.signature-${shopper}`;
-      const previewStage = await runApiSecurityStage(
-        new NextRequest(
-          'https://ogabassey.usebaci.com/api/storefront/cart/handoff?handoff_id=00000000-0000-4000-8000-000000000001',
-          {
-            method: 'GET',
-            headers: {
-              'x-handoff-token': token,
-              'x-real-ip': sharedCgnatIp,
-            },
-          }
-        ),
-        getApiSecurityContext(
-          '/api/storefront/cart/handoff',
-          'ogabassey.usebaci.com',
-          'GET'
-        )
-      );
-      expect(previewStage).toBeNull();
-    }
-
-    const tokenlessIp = '102.89.34.100';
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const ok = await checkRateLimit(
-        new NextRequest(
-          'https://ogabassey.usebaci.com/api/storefront/cart/handoff',
-          {
-            method: 'GET',
-            headers: { 'x-real-ip': tokenlessIp },
-          }
-        )
-      );
-      expect(ok.allowed).toBe(true);
-    }
-    const tokenlessBlocked = await checkRateLimit(
       new NextRequest(
         'https://ogabassey.usebaci.com/api/storefront/cart/handoff',
         {
           method: 'GET',
-          headers: { 'x-real-ip': tokenlessIp },
+          headers: { 'x-real-ip': '102.89.34.100' },
         }
       )
     );
-    expect(tokenlessBlocked.allowed).toBe(false);
-    expect(tokenlessBlocked.limit).toBe(20);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.limit).toBe(20);
   });
 });

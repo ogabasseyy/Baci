@@ -1,11 +1,8 @@
 import type { NextRequest } from 'next/server';
 import { getCartProofEnvironment } from '@/lib/cart/cart-runtime-env';
-import {
-  finalizeCartCorsResponse,
-  handleCartCorsPreflight,
-  resolveVerifiedCartCorsOrigin,
-} from '@/lib/cart/edge-cart-cors';
+import { handleCartCorsPreflight } from '@/lib/cart/edge-cart-cors';
 import { classifyCartRequestOrigin } from '@/lib/cart/edge-cart-cors-origin';
+import { finalizeCartCorsResponse } from '@/lib/cart/finalize-cart-cors-response';
 import {
   HandoffConfigError,
   type IssueHandoffResult,
@@ -22,6 +19,7 @@ import {
 import { cartErrorResponse, cartJsonResponse } from '@/lib/cart/response';
 import { createCartScopedClient } from '@/lib/cart/scoped-client';
 import { verifyCartSessionProof } from '@/lib/cart/session-proof';
+import { resolveVerifiedCartCorsOrigin } from '@/lib/cart/verify-cart-cors-origin';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createAnonClient } from '@/lib/supabase/anon';

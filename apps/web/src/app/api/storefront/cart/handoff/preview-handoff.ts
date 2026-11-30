@@ -1,9 +1,6 @@
 import type { NextRequest } from 'next/server';
-import {
-  finalizeCartCorsResponse,
-  resolveVerifiedCartCorsOrigin,
-} from '@/lib/cart/edge-cart-cors';
 import { classifyCartRequestOrigin } from '@/lib/cart/edge-cart-cors-origin';
+import { finalizeCartCorsResponse } from '@/lib/cart/finalize-cart-cors-response';
 import { rpcHandoffMerchantId, rpcPreviewHandoff } from '@/lib/cart/handoff';
 import { isMcpWebsiteHandoff } from '@/lib/cart/mcp-handoff-preview';
 import {
@@ -17,6 +14,7 @@ import {
 import { createCartQuotaRequestContext } from '@/lib/cart/request-quota-context';
 import { cartErrorResponse, cartJsonResponse } from '@/lib/cart/response';
 import { createCartPreviewClient } from '@/lib/cart/scoped-client';
+import { resolveVerifiedCartCorsOrigin } from '@/lib/cart/verify-cart-cors-origin';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {

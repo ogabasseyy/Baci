@@ -9,10 +9,8 @@ import {
   RESERVED_SUBDOMAINS,
   ROOT_DOMAIN,
 } from '@/lib/proxy/host';
-import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { requestUsesSharedPlatformHost } from './body-proof-host';
 import { hasRequiredCartEnrollment } from './cart-feature-enrollment';
-import { isCartCorsOriginBoundToMerchant } from './edge-cart-cors-merchant-binding';
 import { classifyCartRequestOrigin } from './edge-cart-cors-origin';
 import { extractPreviewMerchantUuid } from './extract-preview-merchant-uuid';
 import { queryHint, resolvePublished } from './merchant-resolution';
@@ -40,20 +38,6 @@ export interface CartCorsPreflightDeps {
   >;
   resolveAlias: (slug: string) => Promise<string | null>;
   rpcClient: MerchantRpcClient;
-}
-
-function appendVaryOrigin(headers: Headers): void {
-  const existing = headers.get('Vary');
-  if (!existing) {
-    headers.set('Vary', 'Origin');
-  } else if (
-    !existing
-      .split(',')
-      .map((p) => p.trim().toLowerCase())
-      .includes('origin')
-  ) {
-    headers.set('Vary', `${existing}, Origin`);
-  }
 }
 
 function areRequestedHeadersAllowed(headerValue: string | null): boolean {
@@ -256,43 +240,4 @@ export async function handleCartCorsPreflight(
       Vary: PREFLIGHT_VARY_HEADER,
     },
   });
-}
-
-export async function resolveVerifiedCartCorsOrigin(
-  request: Request,
-  merchant: CartRouteMerchant,
-  options?: {
-    environment?: string;
-    matchedAliasSlug?: string | null;
-    resolveAlias?: (slug: string) => Promise<string | null>;
-  }
-): Promise<{ allowed: true; crossOrigin: string | null } | { allowed: false }> {
-  const originInfo = classifyCartRequestOrigin(request);
-  if (originInfo.kind === 'none' || originInfo.kind === 'same-origin') {
-    return { allowed: true, crossOrigin: null };
-  }
-  if (
-    originInfo.kind === 'invalid' ||
-    !requestUsesSharedPlatformHost(request, undefined, options?.environment) ||
-    !(await isCartCorsOriginBoundToMerchant(originInfo, merchant, {
-      ...options,
-      matchedAliasSlug: options?.matchedAliasSlug ?? merchant.matchedAliasSlug,
-      resolveAlias: options?.resolveAlias ?? getCurrentSlugForAlias,
-    }))
-  ) {
-    return { allowed: false };
-  }
-  return { allowed: true, crossOrigin: originInfo.origin };
-}
-
-export function finalizeCartCorsResponse<T extends Response>(
-  response: T,
-  verifiedCrossOrigin: string | null
-): T {
-  appendVaryOrigin(response.headers);
-  if (verifiedCrossOrigin) {
-    response.headers.set('Access-Control-Allow-Origin', verifiedCrossOrigin);
-    response.headers.delete('set-cookie');
-  }
-  return response;
 }

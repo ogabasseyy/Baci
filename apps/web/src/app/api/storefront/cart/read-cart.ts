@@ -1,10 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { applyCartSnapshotCookies } from '@/lib/cart/apply-cart-snapshot-cookies';
 import { getCartProofEnvironment } from '@/lib/cart/cart-runtime-env';
-import {
-  finalizeCartCorsResponse,
-  resolveVerifiedCartCorsOrigin,
-} from '@/lib/cart/edge-cart-cors';
+import { finalizeCartCorsResponse } from '@/lib/cart/finalize-cart-cors-response';
 import { upgradeLegacySessionPrincipal } from '@/lib/cart/grant-operations';
 import {
   type CartRequestContextDeps,
@@ -26,10 +23,11 @@ import {
   issueCartSessionProof,
   verifyCartSessionProof,
 } from '@/lib/cart/session-proof';
+import { resolveVerifiedCartCorsOrigin } from '@/lib/cart/verify-cart-cors-origin';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createAnonClient } from '@/lib/supabase/anon';
 
-export function buildCartRouteContextDeps(
+function buildCartRouteContextDeps(
   _request: Request,
   requireScope: CartRequestContextDeps['requireScope'],
   wrongScopeError: CartRequestContextDeps['wrongScopeError'],

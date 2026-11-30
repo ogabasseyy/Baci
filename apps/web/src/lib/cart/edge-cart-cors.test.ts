@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  finalizeCartCorsResponse,
-  handleCartCorsPreflight,
-  resolveVerifiedCartCorsOrigin,
-} from './edge-cart-cors';
+import { handleCartCorsPreflight } from './edge-cart-cors';
+import { finalizeCartCorsResponse } from './finalize-cart-cors-response';
+import { resolveVerifiedCartCorsOrigin } from './verify-cart-cors-origin';
 
 const MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
 

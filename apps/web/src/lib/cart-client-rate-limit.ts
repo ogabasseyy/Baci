@@ -14,15 +14,16 @@ type ApplyRateLimit = (
 
 /**
  * Shared-egress multiplier matching `NETWORK_BACKSTOP_MULTIPLIER` in
- * `cart/request-quota.ts`, with a 600/min floor so 500+ distinct CGNAT
- * shoppers sharing one mobile carrier IP can bootstrap, create carts, and
- * issue handoffs within a single minute without colliding at middleware.
+ * `cart/request-quota.ts`, with a 1,500/min floor per endpoint+method so 500+
+ * distinct CGNAT shoppers behind one mobile carrier IP can bootstrap, create
+ * carts, issue handoffs, preview handoffs, and redeem handoffs within the same
+ * minute without colliding at middleware.
  */
 const CART_CGNAT_MULTIPLIER = 25;
-const CART_CGNAT_MIN_CEILING_PER_MINUTE = 600;
+const CART_CGNAT_MIN_CEILING_PER_MINUTE = 1_500;
 const HANDOFF_PREVIEW_TOKEN_PATTERN = /^ch1\.\S{3,2044}$/;
 
-export function isCartClientRateLimitPath(pathname: string): boolean {
+function isCartClientRateLimitPath(pathname: string): boolean {
   return (
     pathname === '/api/storefront/cart' ||
     (pathname.startsWith('/api/storefront/cart/') &&
@@ -34,23 +35,23 @@ export function isCartClientRateLimitPath(pathname: string): boolean {
 /**
  * Pre-authentication CGNAT-safe rate limiting for storefront cart endpoints.
  *
- * When the caller presents a well-formed `x-baci-client-credential`, middleware
- * first enforces a distributed aggregate ceiling keyed by the non-spoofable
- * trusted client IP (bounding forged-credential rotation without allocating
- * per-credential keys past the ceiling), then enforces the endpoint's normal
- * budget (`20/min` on bootstrap/handoff, `100/min` on `/api/storefront`) per
- * hashed credential so shoppers behind carrier NAT do not starve each other.
- *
- * Callers without a valid credential return `null` and keep the standard
- * per-address bucket.
+ * Returns `null` when the pathname is not an eligible cart path or when the
+ * caller supplies neither a valid `x-baci-client-credential` nor (on `GET`
+ * handoff preview) a valid `ch1.*` `x-handoff-token`, letting `checkRateLimit`
+ * fall back to the standard per-IP bucket.
  */
 export async function checkCartClientRateLimit(
   request: NextRequest,
+  pathname: string,
   pattern: string,
   config: RateLimitConfig,
   trustedClientIdentifier: string,
   applyRateLimit: ApplyRateLimit
 ): Promise<RateLimitResult | null> {
+  if (!isCartClientRateLimitPath(pathname)) {
+    return null;
+  }
+
   const credential = request.headers.get(CART_CLIENT_CREDENTIAL_HEADER);
   let bucketSubject: string | null = null;
   if (isValidCartClientCredential(credential)) {
@@ -60,7 +61,7 @@ export async function checkCartClientRateLimit(
     bucketSubject = `cart-credential:${normalizedHash}`;
   } else if (
     request.method === 'GET' &&
-    pattern === '/api/storefront/cart/handoff'
+    pathname === '/api/storefront/cart/handoff'
   ) {
     const handoffToken = request.headers.get('x-handoff-token')?.trim() ?? '';
     if (HANDOFF_PREVIEW_TOKEN_PATTERN.test(handoffToken)) {
@@ -81,9 +82,12 @@ export async function checkCartClientRateLimit(
     ...(config.failClosedWithoutRedis ? { failClosedWithoutRedis: true } : {}),
   };
 
+  // Partition the CGNAT IP ceiling by normalized pathname + method so POST
+  // issuance, credentialless GET preview, and POST redeem on /handoff (or
+  // sibling endpoints under /api/storefront) never starve each other.
   const ipCeiling = await applyRateLimit(
     trustedClientIdentifier,
-    `${pattern}:cgnat-ip-ceiling`,
+    `${pathname}:${request.method}:cgnat-ip-ceiling`,
     ceilingConfig
   );
   if (!ipCeiling.allowed) {

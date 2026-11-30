@@ -15,6 +15,11 @@ BEGIN
     OR has_function_privilege('anon', 'public.confirm_paid_order_amendment(uuid,jsonb)', 'EXECUTE') THEN
     RAISE EXCEPTION 'amendment admission can be bypassed';
   END IF;
+  IF to_regclass('private.paid_order_offline_disbursements_order_idx') IS NULL
+    OR pg_get_indexdef(to_regclass('private.paid_order_offline_disbursements_order_idx'))
+      NOT LIKE '%(order_id)%' THEN
+    RAISE EXCEPTION 'offline disbursements are missing their order-leading index';
+  END IF;
 END
 $$;
 

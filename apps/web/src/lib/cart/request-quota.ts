@@ -65,7 +65,9 @@ export const NETWORK_BACKSTOP_MULTIPLIER = 25;
  * Hourly network backstop for anonymous cart creation behind shared carrier
  * egress (Nigerian mobile CGNAT), allowing 500+ distinct shoppers on one IP
  * per merchant when keyed by `x-baci-client-credential` while primary per-shopper
- * creation stays capped at 10/hr.
+ * creation stays capped at 10/hr. `create_network_backstop` remains fail-closed
+ * on Redis degradation; monitor `quota_exceeded` spikes on `/api/storefront/cart`
+ * and lower this constant if credential-rotation abuse is observed.
  */
 export const CART_CREATE_NETWORK_BACKSTOP_LIMIT = 600;
 

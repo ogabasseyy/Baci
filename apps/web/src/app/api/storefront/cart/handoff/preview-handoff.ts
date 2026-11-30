@@ -94,7 +94,7 @@ export async function previewCartHandoffResponse(request: NextRequest) {
       if (!resolvedMerchant.ok || resolvedMerchant.merchant.id !== merchantId) {
         return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
       }
-      const cors = resolveVerifiedCartCorsOrigin(
+      const cors = await resolveVerifiedCartCorsOrigin(
         request,
         resolvedMerchant.merchant
       );

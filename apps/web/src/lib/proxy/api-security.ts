@@ -166,9 +166,14 @@ export async function runApiSecurityStage(
 }
 
 function isOriginCheckExempt(request: NextRequest, pathname: string): boolean {
-  const isBearerAuth = request.headers
-    .get('Authorization')
-    ?.startsWith('Bearer ');
+  const authHeader = request.headers.get('Authorization');
+  // Device-held cart session proofs (`Bearer cp1.*`) are used by browser edge
+  // storefronts as well as native apps: cross-origin browser requests carrying
+  // an `Origin` header must still pass the route/origin allowlist below so
+  // non-CORS cart endpoints cannot be invoked cross-origin via `Bearer cp1.*`.
+  const isCartSessionProofBearer = /^\s*bearer\s+cp1\./i.test(authHeader ?? '');
+  const isBearerAuth =
+    Boolean(authHeader?.startsWith('Bearer ')) && !isCartSessionProofBearer;
   const isPaymentWebhook = /^\/api\/payments\/[^/]+\/webhook$/.test(pathname);
   const isWebhook = pathname.startsWith('/api/webhooks/') || isPaymentWebhook;
   const isAuthCallback = pathname.startsWith('/api/auth/');

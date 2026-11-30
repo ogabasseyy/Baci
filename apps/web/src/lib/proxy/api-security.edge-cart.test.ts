@@ -94,4 +94,43 @@ describe('API security stage for isolated edge cart origins', () => {
       '/api/storefront/cart/preflight'
     );
   });
+
+  it('does not exempt cross-origin Bearer cp1.* requests from the proxy origin gate on non-CORS cart endpoints', async () => {
+    for (const pathname of [
+      '/api/storefront/cart/handoff/redeem',
+      '/api/storefront/cart/checkout',
+      '/api/storefront/cart/account',
+      '/api/storefront/cart/realtime',
+    ]) {
+      const blocked = await runApiSecurityStage(
+        new NextRequest(`https://api.usebaci.com${pathname}`, {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer cp1.payload.signature',
+            'content-type': 'application/json',
+            origin: 'https://ogabassey.mybaci.store',
+          },
+        }),
+        getApiSecurityContext(pathname, 'api.usebaci.com', 'POST')
+      );
+      expect(blocked?.status).toBe(403);
+    }
+
+    const allowedCorsCommand = await runApiSecurityStage(
+      new NextRequest('https://api.usebaci.com/api/storefront/cart/commands', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer cp1.payload.signature',
+          'content-type': 'application/json',
+          origin: 'https://ogabassey.mybaci.store',
+        },
+      }),
+      getApiSecurityContext(
+        '/api/storefront/cart/commands',
+        'api.usebaci.com',
+        'POST'
+      )
+    );
+    expect(allowedCorsCommand).toBeNull();
+  });
 });

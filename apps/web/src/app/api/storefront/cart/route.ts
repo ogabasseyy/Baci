@@ -74,7 +74,10 @@ export async function POST(request: NextRequest) {
     );
     if (!context.ok) {
       if (context.merchant) {
-        const cors = resolveVerifiedCartCorsOrigin(request, context.merchant);
+        const cors = await resolveVerifiedCartCorsOrigin(
+          request,
+          context.merchant
+        );
         if (!cors.allowed) {
           return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
         }
@@ -86,7 +89,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const cors = resolveVerifiedCartCorsOrigin(request, context.merchant);
+    const cors = await resolveVerifiedCartCorsOrigin(request, context.merchant);
     if (!cors.allowed) {
       return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
     }

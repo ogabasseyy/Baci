@@ -9,12 +9,13 @@ import {
   RESERVED_SUBDOMAINS,
   ROOT_DOMAIN,
 } from '@/lib/proxy/host';
+import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { requestUsesSharedPlatformHost } from './body-proof-host';
 import { hasRequiredCartEnrollment } from './cart-feature-enrollment';
 import {
   classifyCartRequestOrigin,
   extractPreviewMerchantUuid,
-  isCartCorsOriginBoundToMerchant,
+  isCartCorsOriginBoundToMerchantWithAlias,
 } from './edge-cart-cors-origin';
 import { queryHint, resolvePublished } from './merchant-resolution';
 import type {
@@ -24,16 +25,12 @@ import type {
 } from './merchant-resolution-types';
 import { CART_PRIVATE_CACHE_CONTROL, cartErrorResponse } from './response';
 
-export const CART_CORS_ALLOWED_HEADERS = [
-  'authorization',
-  'content-type',
-  'x-baci-cart-probe',
-  'x-baci-client-credential',
-  'x-handoff-token',
-] as const;
-
 export const CART_CORS_ALLOW_HEADERS_VALUE =
   'Authorization, Content-Type, X-Baci-Cart-Probe, X-Baci-Client-Credential, X-Handoff-Token';
+
+export const CART_CORS_ALLOWED_HEADERS = CART_CORS_ALLOW_HEADERS_VALUE.split(
+  ', '
+).map((h) => h.toLowerCase());
 
 const PREFLIGHT_VARY_HEADER =
   'Origin, Access-Control-Request-Method, Access-Control-Request-Headers';
@@ -51,10 +48,12 @@ function appendVaryOrigin(headers: Headers): void {
   const existing = headers.get('Vary');
   if (!existing) {
     headers.set('Vary', 'Origin');
-    return;
-  }
-  const parts = existing.split(',').map((part) => part.trim().toLowerCase());
-  if (!parts.includes('origin')) {
+  } else if (
+    !existing
+      .split(',')
+      .map((p) => p.trim().toLowerCase())
+      .includes('origin')
+  ) {
     headers.set('Vary', `${existing}, Origin`);
   }
 }
@@ -193,15 +192,13 @@ async function doesUrlHintMatchPreflightMerchant(
     ?.trim()
     .toLowerCase()
     .replace(/^www\./, '');
-  if (
+  return (
     urlHint === slug ||
     urlHint === preflight.previewUuid ||
     urlHint === preflight.merchant.matchedAliasSlug?.toLowerCase() ||
-    (custom && urlHint.replace(/^www\./, '') === custom)
-  ) {
-    return true;
-  }
-  return (await resolveAlias(urlHint))?.toLowerCase() === slug;
+    Boolean(custom && urlHint.replace(/^www\./, '') === custom) ||
+    (await resolveAlias(urlHint))?.toLowerCase() === slug
+  );
 }
 
 function preflightError(
@@ -263,11 +260,15 @@ export async function handleCartCorsPreflight(
   });
 }
 
-export function resolveVerifiedCartCorsOrigin(
+export async function resolveVerifiedCartCorsOrigin(
   request: Request,
   merchant: CartRouteMerchant,
-  options?: { environment?: string; matchedAliasSlug?: string | null }
-): { allowed: true; crossOrigin: string | null } | { allowed: false } {
+  options?: {
+    environment?: string;
+    matchedAliasSlug?: string | null;
+    resolveAlias?: (slug: string) => Promise<string | null>;
+  }
+): Promise<{ allowed: true; crossOrigin: string | null } | { allowed: false }> {
   const originInfo = classifyCartRequestOrigin(request);
   if (originInfo.kind === 'none' || originInfo.kind === 'same-origin') {
     return { allowed: true, crossOrigin: null };
@@ -275,10 +276,11 @@ export function resolveVerifiedCartCorsOrigin(
   if (
     originInfo.kind === 'invalid' ||
     !requestUsesSharedPlatformHost(request, undefined, options?.environment) ||
-    !isCartCorsOriginBoundToMerchant(originInfo, merchant, {
+    !(await isCartCorsOriginBoundToMerchantWithAlias(originInfo, merchant, {
       ...options,
       matchedAliasSlug: options?.matchedAliasSlug ?? merchant.matchedAliasSlug,
-    })
+      resolveAlias: options?.resolveAlias ?? getCurrentSlugForAlias,
+    }))
   ) {
     return { allowed: false };
   }

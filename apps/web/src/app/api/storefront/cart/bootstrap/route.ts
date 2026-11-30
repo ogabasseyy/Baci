@@ -111,7 +111,10 @@ export async function POST(request: NextRequest) {
       return finalizeCartCorsResponse(cartErrorResponse(merchant.error), null);
     }
 
-    const cors = resolveVerifiedCartCorsOrigin(request, merchant.merchant);
+    const cors = await resolveVerifiedCartCorsOrigin(
+      request,
+      merchant.merchant
+    );
     if (!cors.allowed) {
       return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
     }

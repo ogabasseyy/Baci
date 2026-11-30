@@ -91,7 +91,10 @@ async function applyCommand(
     );
     if (!context.ok) {
       if (context.merchant) {
-        const cors = resolveVerifiedCartCorsOrigin(request, context.merchant);
+        const cors = await resolveVerifiedCartCorsOrigin(
+          request,
+          context.merchant
+        );
         if (!cors.allowed) {
           return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
         }
@@ -103,7 +106,7 @@ async function applyCommand(
       );
     }
 
-    const cors = resolveVerifiedCartCorsOrigin(request, context.merchant);
+    const cors = await resolveVerifiedCartCorsOrigin(request, context.merchant);
     if (!cors.allowed) {
       return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
     }

@@ -15,6 +15,7 @@ import {
   checkCartQuota,
   createAnonMerchantFeatureLookup,
   readCartJsonBody,
+  requestHost,
   resolveCartRequestContext,
 } from '@/lib/cart/request-context';
 import { cartErrorResponse, cartJsonResponse } from '@/lib/cart/response';
@@ -72,7 +73,10 @@ export async function POST(request: NextRequest) {
     } satisfies CartRequestContextDeps);
     if (!context.ok) {
       if (context.merchant) {
-        const cors = resolveVerifiedCartCorsOrigin(request, context.merchant);
+        const cors = await resolveVerifiedCartCorsOrigin(
+          request,
+          context.merchant
+        );
         if (!cors.allowed) {
           return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
         }
@@ -84,7 +88,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const cors = resolveVerifiedCartCorsOrigin(request, context.merchant);
+    const cors = await resolveVerifiedCartCorsOrigin(request, context.merchant);
     if (!cors.allowed) {
       return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
     }
@@ -117,6 +121,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const bareCustom = context.merchant.customDomain
+      ?.trim()
+      .toLowerCase()
+      .replace(/^www\./, '');
+    const isSameOriginCustomDomain =
+      !verifiedCrossOrigin &&
+      Boolean(bareCustom) &&
+      requestHost(request).replace(/^www\./, '') === bareCustom;
+
     let issued: IssueHandoffResult;
     try {
       issued = await issueCartHandoff(
@@ -126,7 +139,9 @@ export async function POST(request: NextRequest) {
           merchant: {
             customDomain: context.merchant.customDomain,
             forceTrustedPlatformHost: Boolean(
-              verifiedCrossOrigin || context.merchant.edgeStorefrontEnabled
+              verifiedCrossOrigin ||
+                (context.merchant.edgeStorefrontEnabled &&
+                  !isSameOriginCustomDomain)
             ),
             rootDomain: rootDomain(),
             slug: context.merchant.slug,

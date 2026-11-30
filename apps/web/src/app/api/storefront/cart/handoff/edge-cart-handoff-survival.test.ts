@@ -1,7 +1,10 @@
+import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __resetCartMerchantLookupCacheForTesting } from '@/lib/cart/merchant-lookup-cache';
 import { __resetCartQuotaStoreForTesting } from '@/lib/cart/request-context';
 import { verifyCartSessionProof } from '@/lib/cart/session-proof';
+import { getCustomDomainForSlug } from '@/lib/domain-cache-simple';
+import { runSubdomainRouting } from '@/lib/proxy/subdomain-routing';
 import {
   OPTIONS as optionsBootstrap,
   POST as postBootstrap,
@@ -24,6 +27,9 @@ import {
 import { POST as postRedeem } from './redeem/route';
 import { GET as getHandoffPreview, POST as postHandoffIssue } from './route';
 
+vi.mock('@/lib/domain-cache-simple', () => ({
+  getCustomDomainForSlug: vi.fn(async () => 'ogabassey.com'),
+}));
 vi.mock('@/lib/supabase/anon', () => ({
   createAnonClient: () => createStatefulSurvivalRpcClient(),
 }));
@@ -171,6 +177,18 @@ describe('End-to-end edge cart -> trusted usebaci.com /cart#handoff -> /checkout
     const continueParsed = new URL(handoffBody.continueUrl);
     expect(continueParsed.origin).toBe('https://ogabassey.usebaci.com');
     expect(continueParsed.pathname).toBe('/cart');
+    vi.mocked(getCustomDomainForSlug).mockResolvedValue('ogabassey.com');
+    for (const navPath of [continueParsed.pathname, '/checkout']) {
+      const navRoute = await runSubdomainRouting(
+        new NextRequest(`${continueParsed.origin}${navPath}`),
+        navPath,
+        continueParsed.hostname,
+        'Mozilla/5.0',
+        'ogabassey'
+      );
+      expect(navRoute?.status).not.toBe(301);
+      expect(navRoute?.headers.get('location')).toBeNull();
+    }
     const hashParams = new URLSearchParams(continueParsed.hash.slice(1));
     const handoffToken = hashParams.get('handoff') ?? '';
     const handoffId = hashParams.get('hid') ?? '';

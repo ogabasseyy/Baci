@@ -180,13 +180,13 @@ describe('handleCartCorsPreflight', () => {
 });
 
 describe('resolveVerifiedCartCorsOrigin & finalizeCartCorsResponse', () => {
-  it('strips Set-Cookie and attaches Access-Control-Allow-Origin only for verified cross-origin responses', () => {
+  it('strips Set-Cookie, resolves retired mybaci.store origin aliases independently of canonical merchantSlug, and attaches Access-Control-Allow-Origin only for verified cross-origin responses', async () => {
     const merchant = {
       customDomain: 'ogabassey.com',
       id: MERCHANT_ID,
       slug: 'ogabassey',
     };
-    const verified = resolveVerifiedCartCorsOrigin(
+    const verified = await resolveVerifiedCartCorsOrigin(
       new Request('https://api.usebaci.com/api/storefront/cart', {
         headers: {
           host: 'api.usebaci.com',
@@ -201,7 +201,29 @@ describe('resolveVerifiedCartCorsOrigin & finalizeCartCorsResponse', () => {
       crossOrigin: 'https://ogabassey.mybaci.store',
     });
 
-    const mismatched = resolveVerifiedCartCorsOrigin(
+    const retiredAliasOrigin = await resolveVerifiedCartCorsOrigin(
+      new Request(
+        'https://api.usebaci.com/api/storefront/cart/bootstrap?merchantSlug=ogabassey',
+        {
+          headers: {
+            host: 'api.usebaci.com',
+            origin: 'https://legacy-oga.mybaci.store',
+          },
+        }
+      ),
+      merchant,
+      {
+        environment: 'production',
+        resolveAlias: async (slug) =>
+          slug === 'legacy-oga' ? 'ogabassey' : null,
+      }
+    );
+    expect(retiredAliasOrigin).toEqual({
+      allowed: true,
+      crossOrigin: 'https://legacy-oga.mybaci.store',
+    });
+
+    const mismatched = await resolveVerifiedCartCorsOrigin(
       new Request('https://api.usebaci.com/api/storefront/cart', {
         headers: {
           host: 'api.usebaci.com',
@@ -209,7 +231,10 @@ describe('resolveVerifiedCartCorsOrigin & finalizeCartCorsResponse', () => {
         },
       }),
       merchant,
-      { environment: 'production' }
+      {
+        environment: 'production',
+        resolveAlias: async () => null,
+      }
     );
     expect(mismatched).toEqual({ allowed: false });
 

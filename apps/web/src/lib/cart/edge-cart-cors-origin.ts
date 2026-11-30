@@ -156,3 +156,36 @@ export function isCartCorsOriginBoundToMerchant(
   }
   return false;
 }
+
+export async function isCartCorsOriginBoundToMerchantWithAlias(
+  originInfo: Extract<
+    CartRequestOriginClassification,
+    { kind: 'cross-origin' }
+  >,
+  merchant: CartRouteMerchant,
+  options?: {
+    environment?: string;
+    matchedAliasSlug?: string | null;
+    resolveAlias?: (slug: string) => Promise<string | null>;
+  }
+): Promise<boolean> {
+  if (isCartCorsOriginBoundToMerchant(originInfo, merchant, options)) {
+    return true;
+  }
+  if (
+    !options?.resolveAlias ||
+    originInfo.protocol !== 'https:' ||
+    originInfo.port !== ''
+  ) {
+    return false;
+  }
+  const storeSub = extractSubdomain(
+    originInfo.hostname,
+    EDGE_STOREFRONT_DOMAIN
+  );
+  if (!storeSub || RESERVED_SUBDOMAINS.has(storeSub)) {
+    return false;
+  }
+  const aliased = await options.resolveAlias(storeSub);
+  return aliased?.toLowerCase() === merchant.slug.toLowerCase();
+}

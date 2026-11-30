@@ -17,6 +17,7 @@ const definitiveSettlementReplayConflicts = new Set([
   'scenario_disabled',
   'staff_pos_receipt_used',
   'tender_evidence_required',
+  'refund_evidence_required',
 ]);
 
 export async function clearSavedSettlementAction(

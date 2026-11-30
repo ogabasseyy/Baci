@@ -32,6 +32,7 @@ const definitiveReplayConflicts = new Set([
   'scenario_disabled',
   'staff_pos_receipt_used',
   'tender_evidence_required',
+  'verified_funding_refund_review_required',
 ]);
 
 export function usePaidOrderAmendment(

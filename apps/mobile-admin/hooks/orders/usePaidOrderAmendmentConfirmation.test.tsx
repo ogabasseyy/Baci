@@ -209,6 +209,7 @@ describe('usePaidOrderAmendment', () => {
     'scenario_disabled',
     'bank_evidence_required',
     'refund_claim_open',
+    'verified_funding_refund_review_required',
   ])('clears a recovered confirmation on a definitive %s conflict', async (code) => {
     persisted = JSON.stringify(confirmation);
     const { result } = await openHook();

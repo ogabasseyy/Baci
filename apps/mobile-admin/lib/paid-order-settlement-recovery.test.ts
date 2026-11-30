@@ -112,6 +112,11 @@ describe('paid-order settlement recovery utilities', () => {
       'refund_claim_open'
     );
     const busy = new PaidOrderAmendmentError('Busy', 409, 'amendment_busy');
+    const refundEvidenceRequired = new PaidOrderAmendmentError(
+      'Refund evidence is no longer available',
+      409,
+      'refund_evidence_required'
+    );
 
     expect(isDefinitiveSettlementRejection(staleEvidence, false)).toBe(true);
     expect(isDefinitiveSettlementRejection(staleEvidence, true)).toBe(true);
@@ -120,6 +125,9 @@ describe('paid-order settlement recovery utilities', () => {
     );
     expect(isDefinitiveSettlementRejection(transientConflict, true)).toBe(true);
     expect(isDefinitiveSettlementRejection(busy, true)).toBe(false);
+    expect(isDefinitiveSettlementRejection(refundEvidenceRequired, true)).toBe(
+      true
+    );
     expect(
       isDefinitiveSettlementRejection(
         new PaidOrderAmendmentError('Invalid action', 400, 'invalid_action'),

@@ -316,6 +316,25 @@ export async function provisionQuizEdgeRooms(args: {
       };
     }
 
+    // Re-affirm the winning attempt's backend_mode and expected_room_count in
+    // Postgres after Worker commit so an overlapping losing activation (which
+    // received 409 without rolling back) cannot leave a stale room count in DB.
+    const { error: confirmError } = await args.supabase.rpc(
+      'prepare_quiz_edge_rooms_v2',
+      rpcArgs
+    );
+    if (confirmError && confirmError.code !== 'QZ061') {
+      logger.error({
+        code: confirmError.code,
+        event: 'prepare_quiz_edge_rooms_v2_confirm_failed',
+        eventId: args.eventId,
+        merchantId: args.merchantId,
+        message:
+          'Failed to re-affirm winning expected_room_count after Worker commit',
+      });
+      return mapPrepareRpcError(confirmError.code);
+    }
+
     return { ok: true, roomCount: ack.data.roomCount };
   } catch (cause) {
     logger.error({

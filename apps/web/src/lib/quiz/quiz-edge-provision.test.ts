@@ -291,6 +291,88 @@ describe('provisionQuizEdgeRooms', () => {
     );
   });
 
+  it('restores the winning attempt expected_room_count when an overlapping activation prepared a different count and got 409', async () => {
+    process.env.QUIZ_EDGE_WORKER_URL = 'https://quiz-edge.example.com';
+    process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = 'coord-secret-xyz';
+
+    let dbExpectedRoomCount: number | null = null;
+    const rpc = vi
+      .fn()
+      .mockImplementation(
+        async (fn: string, rpcArgs?: Record<string, unknown>) => {
+          if (fn === 'prepare_quiz_edge_rooms_v2') {
+            const count = Number(rpcArgs?.p_expected_room_count ?? 2);
+            dbExpectedRoomCount = count;
+            return {
+              data: {
+                ...validPayload,
+                roomIds: Array.from(
+                  { length: count },
+                  (_, i) => `evt-1:room-${String(i).padStart(4, '0')}`
+                ),
+              },
+              error: null,
+            };
+          }
+          return { data: null, error: null };
+        }
+      );
+
+    let releaseA: () => void = () => {};
+    const gateA = new Promise<void>((resolve) => {
+      releaseA = resolve;
+    });
+    let signalAInFlight: () => void = () => {};
+    const aInFlight = new Promise<void>((resolve) => {
+      signalAInFlight = resolve;
+    });
+
+    const fetchA = vi.fn().mockImplementation(async () => {
+      signalAInFlight();
+      await gateA;
+      return new Response(JSON.stringify({ ok: true, roomCount: 4 }), {
+        status: 200,
+      });
+    });
+    const fetchB = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ code: 'QUIZ_PROVISIONING_IN_PROGRESS' }), {
+        status: 409,
+      })
+    );
+
+    // A prepares 4 rooms and enters Worker provisioning
+    const promiseA = provisionQuizEdgeRooms({
+      eventId: 'evt-1',
+      expectedRoomCount: 4,
+      fetchImpl: fetchA as unknown as typeof fetch,
+      merchantId: 'merch-1',
+      supabase: { rpc },
+    });
+    await aInFlight;
+    expect(dbExpectedRoomCount).toBe(4);
+
+    // B overlaps with 8 rooms: prepare_quiz_edge_rooms_v2 overwrites DB to 8,
+    // then Worker rejects B with 409 QUIZ_PROVISIONING_IN_PROGRESS.
+    const resB = await provisionQuizEdgeRooms({
+      eventId: 'evt-1',
+      expectedRoomCount: 8,
+      fetchImpl: fetchB as unknown as typeof fetch,
+      merchantId: 'merch-1',
+      supabase: { rpc },
+    });
+    expect(resB).toMatchObject({
+      code: 'QUIZ_EDGE_INIT_ROOMS_IN_PROGRESS',
+      ok: false,
+    });
+    expect(dbExpectedRoomCount).toBe(8);
+
+    // A finishes Worker provisioning with 4 rooms -> re-affirms 4 in DB
+    releaseA();
+    const resA = await promiseA;
+    expect(resA).toEqual({ ok: true, roomCount: 4 });
+    expect(dbExpectedRoomCount).toBe(4);
+  });
+
   it('maps QZ061, QZ003, and 22023 RPC errors to dedicated error codes', async () => {
     process.env.QUIZ_EDGE_WORKER_URL = 'https://quiz-edge.example.com';
     process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = 'coord-secret-xyz';

@@ -1166,10 +1166,20 @@ export default {
           }
         );
         if (!beginRes.ok) {
+          let beginErrorCode: string | undefined;
+          try {
+            const errBody = (await beginRes.json()) as { code?: unknown };
+            if (typeof errBody.code === 'string' && errBody.code.length > 0) {
+              beginErrorCode = errBody.code;
+            }
+          } catch {
+            // Fall back to status-derived error code when body is not JSON.
+          }
           throw new QuizRoomError(
-            beginRes.status === 409
-              ? 'QUIZ_PROVISIONING_CONFLICT'
-              : 'QUIZ_COORDINATOR_INIT_BEGIN_FAILED',
+            beginErrorCode ??
+              (beginRes.status === 409
+                ? 'QUIZ_PROVISIONING_CONFLICT'
+                : 'QUIZ_COORDINATOR_INIT_BEGIN_FAILED'),
             `Failed to begin room provisioning for ${config.eventId}`,
             beginRes.status
           );

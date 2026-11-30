@@ -502,8 +502,8 @@ export class QuizRoomEngine {
           409
         );
       }
+      const lastEpoch = this.readMetaSync<number>('init_epoch');
       if (provisioningEpoch !== undefined) {
-        const lastEpoch = this.readMetaSync<number>('init_epoch');
         if (lastEpoch !== null && provisioningEpoch < lastEpoch) {
           throw new QuizRoomError(
             'QUIZ_ROOM_STALE_INIT_EPOCH',
@@ -512,6 +512,12 @@ export class QuizRoomEngine {
           );
         }
         this.writeMetaSync('init_epoch', provisioningEpoch);
+      } else if (lastEpoch !== null) {
+        throw new QuizRoomError(
+          'QUIZ_ROOM_STALE_INIT_EPOCH',
+          `Room ${this.roomId} requires a provisioning epoch >= ${lastEpoch}`,
+          409
+        );
       }
       this.writeMetaSync('config', config);
       if (!existingAlarm) {

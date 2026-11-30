@@ -240,18 +240,33 @@ export async function provisionQuizEdgeRooms(args: {
     });
 
     if (!response.ok) {
+      let workerErrorCode: string | undefined;
+      if (response.status === 409) {
+        try {
+          const errBody = (await response.json()) as { code?: unknown };
+          if (typeof errBody.code === 'string') {
+            workerErrorCode = errBody.code;
+          }
+        } catch {
+          workerErrorCode = undefined;
+        }
+      }
       logger.error({
         event: 'quiz_edge_init_rooms_http_error',
         eventId: args.eventId,
         merchantId: args.merchantId,
         message: 'Cloudflare Worker init-rooms returned non-2xx status',
         status: response.status,
+        workerErrorCode,
       });
-      if (response.status === 409) {
+      if (
+        response.status === 409 &&
+        workerErrorCode === 'QUIZ_PROVISIONING_IN_PROGRESS'
+      ) {
         return {
-          code: 'QUIZ_EDGE_INIT_ROOMS_CONFLICT',
+          code: 'QUIZ_EDGE_INIT_ROOMS_IN_PROGRESS',
           message:
-            'Cloudflare Edge room provisioning is already in progress or frozen for this event; please retry once the active provisioning finishes.',
+            'Cloudflare Edge room provisioning is already in progress for this event; please wait for the active provisioning attempt to finish.',
           ok: false,
         };
       }

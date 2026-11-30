@@ -198,7 +198,7 @@ describe('provisionQuizEdgeRooms', () => {
     });
   });
 
-  it('does not roll back the shared draft when init-rooms returns HTTP 409 conflict', async () => {
+  it('does not roll back the shared draft when init-rooms returns HTTP 409 QUIZ_PROVISIONING_IN_PROGRESS', async () => {
     process.env.QUIZ_EDGE_WORKER_URL = 'https://quiz-edge.example.com';
     process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = 'coord-secret-xyz';
 
@@ -206,7 +206,7 @@ describe('provisionQuizEdgeRooms', () => {
       .fn()
       .mockResolvedValueOnce({ data: validPayload, error: null });
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ code: 'QUIZ_PROVISIONING_CONFLICT' }), {
+      new Response(JSON.stringify({ code: 'QUIZ_PROVISIONING_IN_PROGRESS' }), {
         status: 409,
       })
     );
@@ -220,7 +220,7 @@ describe('provisionQuizEdgeRooms', () => {
     });
 
     expect(result).toMatchObject({
-      code: 'QUIZ_EDGE_INIT_ROOMS_CONFLICT',
+      code: 'QUIZ_EDGE_INIT_ROOMS_IN_PROGRESS',
       ok: false,
     });
     expect(rpc).toHaveBeenCalledTimes(1);
@@ -228,6 +228,41 @@ describe('provisionQuizEdgeRooms', () => {
       'reset_quiz_edge_rooms_draft_v2',
       expect.anything()
     );
+  });
+
+  it('rolls back the draft when init-rooms returns HTTP 409 QUIZ_COORDINATOR_ALREADY_FROZEN', async () => {
+    process.env.QUIZ_EDGE_WORKER_URL = 'https://quiz-edge.example.com';
+    process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = 'coord-secret-xyz';
+
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: validPayload, error: null })
+      .mockResolvedValueOnce({ data: null, error: null });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ code: 'QUIZ_COORDINATOR_ALREADY_FROZEN' }),
+        {
+          status: 409,
+        }
+      )
+    );
+
+    const result = await provisionQuizEdgeRooms({
+      eventId: 'evt-1',
+      expectedRoomCount: 2,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      merchantId: 'merch-1',
+      supabase: { rpc },
+    });
+
+    expect(result).toMatchObject({
+      code: 'QUIZ_EDGE_INIT_ROOMS_FAILED',
+      ok: false,
+    });
+    expect(rpc).toHaveBeenNthCalledWith(2, 'reset_quiz_edge_rooms_draft_v2', {
+      p_event_id: 'evt-1',
+      p_merchant_id: 'merch-1',
+    });
   });
 
   it('maps QZ061, QZ003, and 22023 RPC errors to dedicated error codes', async () => {

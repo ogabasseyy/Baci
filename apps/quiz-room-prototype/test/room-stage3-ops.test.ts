@@ -645,6 +645,10 @@ describe('Stage 3 operational hardening', () => {
     const firstRoomGate = new Promise<void>((resolve) => {
       releaseFirstRoom = resolve;
     });
+    let signalFirstRoomEntered: () => void = () => {};
+    const firstRoomEntered = new Promise<void>((resolve) => {
+      signalFirstRoomEntered = resolve;
+    });
     let holdFirstRoom = true;
 
     const env = {
@@ -658,6 +662,7 @@ describe('Stage 3 operational hardening', () => {
             roomInits.push(id);
             if (holdFirstRoom) {
               holdFirstRoom = false;
+              signalFirstRoomEntered();
               await firstRoomGate;
             }
             return new Response(JSON.stringify({ ok: true, roomId: id }), {
@@ -706,9 +711,16 @@ describe('Stage 3 operational hardening', () => {
                 typeof err === 'object' && err !== null && 'status' in err
                   ? Number((err as { status: number }).status)
                   : 500;
-              return new Response(JSON.stringify({ error: String(err) }), {
-                status,
-              });
+              const code =
+                typeof err === 'object' && err !== null && 'code' in err
+                  ? String((err as { code: string }).code)
+                  : 'INTERNAL_ERROR';
+              return new Response(
+                JSON.stringify({ code, error: String(err) }),
+                {
+                  status,
+                }
+              );
             }
           },
         }),
@@ -729,11 +741,11 @@ describe('Stage 3 operational hardening', () => {
       env as never
     );
 
-    // Wait until the first request has acquired the lease and entered room init
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    // Deterministically wait until the first request has entered room init
+    await firstRoomEntered;
     expect(roomInits).toEqual(['evt-lost-ack:room-0000']);
 
-    // Overlapping conflicting request must fail fast with 409 without touching rooms
+    // Overlapping conflicting request must fail fast with 409 QUIZ_PROVISIONING_IN_PROGRESS
     const overlapRes = await worker.fetch(
       new Request('https://quiz.test/api/quiz/admin/init-rooms', {
         method: 'POST',
@@ -746,6 +758,8 @@ describe('Stage 3 operational hardening', () => {
       env as never
     );
     expect(overlapRes.status).toBe(409);
+    const overlapJson = (await overlapRes.json()) as { code?: string };
+    expect(overlapJson.code).toBe('QUIZ_PROVISIONING_IN_PROGRESS');
     expect(roomInits).toEqual(['evt-lost-ack:room-0000']);
 
     // Release first request so it commits cleanly
@@ -879,8 +893,11 @@ describe('Stage 3 operational hardening', () => {
       attemptId: 'att-2',
     });
 
-    // Delayed attempt 1 arrives with epoch 1: fenced out at room level without overwriting configV2
+    // Delayed attempt 1 arrives with epoch 1 (or headerless): fenced out at room level without overwriting configV2
     expect(() => room.initialize(configV1, 1)).toThrow(/stale provisioning/i);
+    expect(() => room.initialize(configV1)).toThrow(
+      /requires a provisioning epoch/i
+    );
     expect(room.getNextAlarmMs()).toBe(configV2.endsAtMs);
 
     // 3. Frozen idempotent replay after the 60s freshness window refreshes

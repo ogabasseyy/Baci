@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { PLATFORM_CONFIG } from '@/config/platform';
 import { PLATFORM_AVAILABILITY_NOTE } from '@/config/platform-features';
 
+const PRICING_ORIGIN = 'https://usebaci.com';
 const PRICING_TITLE = 'Pricing - Baci';
 const PRICING_DESCRIPTION =
   'Simple, transparent NGN pricing for your online store—start free and unlock custom domains, Jumia sync, ad CAPI, and multi-staff teams as you grow.';
@@ -19,12 +20,12 @@ export const metadata: Metadata = {
   title: PRICING_TITLE,
   description: PRICING_DESCRIPTION,
   alternates: {
-    canonical: `${PLATFORM_CONFIG.url}/pricing`,
+    canonical: `${PRICING_ORIGIN}/pricing`,
   },
   openGraph: {
     title: PRICING_TITLE,
     description: PRICING_DESCRIPTION,
-    url: `${PLATFORM_CONFIG.url}/pricing`,
+    url: `${PRICING_ORIGIN}/pricing`,
     siteName: PLATFORM_CONFIG.name,
     type: 'website',
     images: [
@@ -57,13 +58,13 @@ export default function PricingPage() {
                 '@type': 'ListItem',
                 position: 1,
                 name: 'Home',
-                item: PLATFORM_CONFIG.url,
+                item: PRICING_ORIGIN,
               },
               {
                 '@type': 'ListItem',
                 position: 2,
                 name: 'Pricing',
-                item: `${PLATFORM_CONFIG.url}/pricing`,
+                item: `${PRICING_ORIGIN}/pricing`,
               },
             ],
           }}

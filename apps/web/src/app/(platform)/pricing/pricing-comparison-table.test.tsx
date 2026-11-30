@@ -19,8 +19,8 @@ describe('PricingComparisonTable', () => {
 
     expect(screen.getByText('Up to 10')).toBeInTheDocument();
     expect(screen.getAllByText('Unlimited')).toHaveLength(2);
-    expect(screen.getAllByLabelText('Included').length).toBeGreaterThan(0);
-    expect(screen.getAllByLabelText('Not included').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Included').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Not included').length).toBeGreaterThan(0);
 
     for (const row of PRICING_COMPARISON_ROWS) {
       expect(screen.getByText(row.feature)).toBeInTheDocument();

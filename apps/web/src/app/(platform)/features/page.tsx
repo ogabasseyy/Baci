@@ -15,6 +15,7 @@ import {
   PLATFORM_SPOTLIGHT_FEATURES,
 } from '@/config/platform-features';
 
+const FEATURES_ORIGIN = 'https://usebaci.com';
 const FEATURES_TITLE = 'Features - Baci';
 const FEATURES_DESCRIPTION =
   'Explore every built-in Baci capability: AI store builder, price negotiations, discount codes, loyalty tiers, Paystack/BNPL/crypto payments, Mobile Admin, and agentic commerce.';
@@ -23,12 +24,12 @@ export const metadata: Metadata = {
   title: FEATURES_TITLE,
   description: FEATURES_DESCRIPTION,
   alternates: {
-    canonical: `${PLATFORM_CONFIG.url}/features`,
+    canonical: `${FEATURES_ORIGIN}/features`,
   },
   openGraph: {
     title: FEATURES_TITLE,
     description: FEATURES_DESCRIPTION,
-    url: `${PLATFORM_CONFIG.url}/features`,
+    url: `${FEATURES_ORIGIN}/features`,
     siteName: PLATFORM_CONFIG.name,
     type: 'website',
     images: [
@@ -66,13 +67,13 @@ export default function FeaturesPage() {
                 '@type': 'ListItem',
                 position: 1,
                 name: 'Home',
-                item: PLATFORM_CONFIG.url,
+                item: FEATURES_ORIGIN,
               },
               {
                 '@type': 'ListItem',
                 position: 2,
                 name: 'Features',
-                item: `${PLATFORM_CONFIG.url}/features`,
+                item: `${FEATURES_ORIGIN}/features`,
               },
             ],
           }}

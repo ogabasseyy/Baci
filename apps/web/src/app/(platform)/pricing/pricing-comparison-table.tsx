@@ -15,11 +15,13 @@ function PlanCell({ value }: { value: boolean | string }) {
   }
   return value ? (
     <span className="inline-flex size-6 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 items-center justify-center">
-      <Check className="size-4" aria-label="Included" />
+      <Check className="size-4" aria-hidden="true" />
+      <span className="sr-only">Included</span>
     </span>
   ) : (
     <span className="inline-flex size-6 items-center justify-center text-muted-foreground/50">
-      <Minus className="size-4" aria-label="Not included" />
+      <Minus className="size-4" aria-hidden="true" />
+      <span className="sr-only">Not included</span>
     </span>
   );
 }
@@ -47,16 +49,28 @@ export function PricingComparisonTable() {
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-border bg-slate-50/80 dark:bg-slate-900/60">
-              <th className="py-4 px-5 text-sm font-semibold text-primary dark:text-white">
+              <th
+                scope="col"
+                className="py-4 px-5 text-sm font-semibold text-primary dark:text-white"
+              >
                 Capability
               </th>
-              <th className="py-4 px-4 text-sm font-semibold text-center text-primary dark:text-white">
+              <th
+                scope="col"
+                className="py-4 px-4 text-sm font-semibold text-center text-primary dark:text-white"
+              >
                 Free
               </th>
-              <th className="py-4 px-4 text-sm font-semibold text-center text-primary dark:text-white">
+              <th
+                scope="col"
+                className="py-4 px-4 text-sm font-semibold text-center text-primary dark:text-white"
+              >
                 Pro
               </th>
-              <th className="py-4 px-4 text-sm font-semibold text-center text-primary dark:text-white">
+              <th
+                scope="col"
+                className="py-4 px-4 text-sm font-semibold text-center text-primary dark:text-white"
+              >
                 Premium
               </th>
             </tr>
@@ -64,9 +78,12 @@ export function PricingComparisonTable() {
           <tbody className="divide-y divide-border/70">
             {PRICING_COMPARISON_ROWS.map((row) => (
               <tr key={row.feature}>
-                <td className="py-3.5 px-5 text-sm text-foreground">
+                <th
+                  scope="row"
+                  className="py-3.5 px-5 text-sm font-normal text-foreground"
+                >
                   {row.feature}
-                </td>
+                </th>
                 <td className="py-3.5 px-4 text-center">
                   <PlanCell value={row.free} />
                 </td>

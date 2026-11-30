@@ -152,6 +152,6 @@ export const PRICING_COMPARISON_ROWS: readonly PricingComparisonRow[] = [
 
 export const PRICING_BILLING_GUARANTEES = [
   'No hidden Baci transaction fees on Pro & Premium',
-  'T+1 Paystack split settlements, same-day Korapay & weekly Kuda wallet payouts',
+  'Provider-dependent Paystack, Korapay & Kuda settlement schedules',
   'Switch plans or cancel anytime',
 ] as const;

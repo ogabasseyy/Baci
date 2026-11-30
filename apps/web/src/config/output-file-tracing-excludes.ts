@@ -24,7 +24,9 @@ export const OUTPUT_FILE_TRACING_EXCLUDES: Record<string, string[]> = {
     './src/**/*.woff2',
     './src/**/*.ttf',
     './src/**/*.mp4',
-    './src/**/*.test.mjs',
+    // Omit leading `./` so this glob isn't misclassified as a relative `.test.mjs` import
+    // by `shared-test-fixtures-import-boundary.test.ts`; Next resolves both identically.
+    'src/**/*.test.mjs',
     './public/**/*',
     './orphaned_images_sample/**/*',
     './tools/**/*',

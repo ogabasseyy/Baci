@@ -22,6 +22,7 @@ const definitiveReplayConflicts = new Set([
   'already_amended',
   'amendment_fulfillment_open',
   'amendment_ineligible',
+  'amendment_payment_open',
   'bank_evidence_conflict',
   'bank_evidence_required',
   'idempotency_conflict',

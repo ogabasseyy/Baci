@@ -20,6 +20,11 @@ BEGIN
       NOT LIKE '%(order_id)%' THEN
     RAISE EXCEPTION 'offline disbursements are missing their order-leading index';
   END IF;
+  IF to_regclass('public.paid_order_change_scalar_candidates_idx') IS NULL
+    OR to_regclass('public.paid_order_change_offer_candidates_idx') IS NULL
+    OR to_regclass('public.paid_order_change_variant_candidates_idx') IS NULL THEN
+    RAISE EXCEPTION 'paid order change candidate searches are missing supporting indexes';
+  END IF;
 END
 $$;
 

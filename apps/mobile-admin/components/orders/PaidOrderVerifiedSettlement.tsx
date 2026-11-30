@@ -108,6 +108,16 @@ export function PaidOrderVerifiedSettlement({
     setMessage('');
     const clear = () =>
       clearSavedSettlementAction(storageKey, unreadableKey, key, client);
+    const clearWithRecovery = async () => {
+      try {
+        await clear();
+      } catch (error) {
+        await markSettlementCleanupRecovery(unreadableKey, key, client, () =>
+          setUnreadableMessage(true)
+        );
+        throw error;
+      }
+    };
     try {
       await asyncStorage.setItem(storageKey, JSON.stringify(payload));
       client.setQueryData(key, payload);
@@ -122,17 +132,7 @@ export function PaidOrderVerifiedSettlement({
           wasPending
         );
         if (definitiveRejection) {
-          try {
-            await clear();
-          } catch (clearError) {
-            await markSettlementCleanupRecovery(
-              unreadableKey,
-              key,
-              client,
-              () => setUnreadableMessage(true)
-            );
-            throw clearError;
-          }
+          await clearWithRecovery();
           throw error;
         }
         setMessage(
@@ -142,7 +142,7 @@ export function PaidOrderVerifiedSettlement({
         );
         return;
       }
-      await clear();
+      await clearWithRecovery();
       setReason('');
       setOutgoingEvidence({ claimId: null, value: '' });
       setCancellation(null);

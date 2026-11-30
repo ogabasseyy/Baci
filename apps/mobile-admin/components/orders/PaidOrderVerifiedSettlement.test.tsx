@@ -176,6 +176,58 @@ it('keeps settlement actions blocked until a failed post-submit refresh recovers
   expect(refreshOrder).toHaveBeenCalledTimes(2);
 });
 
+it('requires cleanup recovery when a successful settlement cannot clear storage', async () => {
+  vi.clearAllMocks();
+  mocks.get.mockResolvedValue(null);
+  mocks.set.mockResolvedValue(undefined);
+  mocks.remove
+    .mockRejectedValueOnce(new Error('storage unavailable'))
+    .mockResolvedValue(undefined);
+  mocks.finance.mockResolvedValue({ amendmentId: id });
+  const refreshOrder = vi.fn().mockResolvedValue(true);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PaidOrderVerifiedSettlement
+        orderId={id}
+        amendmentId={id}
+        operatorId={id}
+        colors={testColors}
+        refreshOrder={refreshOrder}
+        verification={{
+          canStart: false,
+          canRefund: true,
+          summary: { amendmentId: id },
+          customer: null,
+          isVerifiedFunding: true,
+          verifiedCreditDirectRefund: true,
+          events: [],
+          bankEvidence: [],
+        }}
+      />
+    </QueryClientProvider>
+  );
+
+  const refund = screen.getByRole('button', {
+    name: 'Record verified Credit Direct refund',
+  });
+  await waitFor(() => expect(refund).toBeEnabled());
+  fireEvent.click(refund);
+  expect(
+    await screen.findByText(/saved settlement request needs recovery/i)
+  ).toBeVisible();
+  expect(mocks.finance).toHaveBeenCalledOnce();
+  expect(
+    screen.queryByRole('button', { name: 'Retry the same settlement request' })
+  ).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reload order status' }));
+  await waitFor(() => expect(refund).toBeEnabled());
+  expect(mocks.finance).toHaveBeenCalledOnce();
+  expect(mocks.remove).toHaveBeenCalledWith(
+    `verified-amendment-operation:${id}:${id}:${id}:unreadable`
+  );
+});
+
 it('offers an authoritative reload when saved-settlement storage cannot be read', async () => {
   vi.clearAllMocks();
   mocks.get.mockRejectedValueOnce(new Error('storage unavailable'));

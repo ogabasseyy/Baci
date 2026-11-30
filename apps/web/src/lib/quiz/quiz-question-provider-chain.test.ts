@@ -19,7 +19,6 @@ vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
-const OPENAI_LUNA = { name: 'openai:gpt-6-luna', model: 'openai-luna-model' };
 const CEREBRAS = { name: 'cerebras:gemma-4-31b', model: 'cerebras-model' };
 const GROQ = { name: 'groq:openai/gpt-oss-120b', model: 'groq-model' };
 
@@ -48,54 +47,6 @@ describe('quiz question provider chain', () => {
     vi.restoreAllMocks();
   });
 
-  it('runs openai:gpt-6-luna first when configured and passes Ogabassey provider options', async () => {
-    getOgabasseyPreferredProvidersMock.mockReturnValue([OPENAI_LUNA]);
-    generateTextMock.mockResolvedValueOnce({ text: '{"questions":[]}' });
-
-    const { runQuizQuestionProviderChain } = await import(
-      './quiz-question-provider-chain'
-    );
-    const { logger } = await import('@/lib/logger');
-    const content = await runQuizQuestionProviderChain(runOptions());
-
-    expect(content).toBe('{"questions":[]}');
-    expect(generateTextMock).toHaveBeenCalledTimes(1);
-    expect(generateTextMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        model: OPENAI_LUNA.model,
-        providerOptions: MOCK_PROVIDER_OPTIONS,
-      })
-    );
-    expect(logger.info).toHaveBeenCalledWith({
-      event: 'quiz_question_generation',
-      message: 'Quiz question provider succeeded',
-      provider: OPENAI_LUNA.name,
-    });
-  });
-
-  it('falls back from openai:gpt-6-luna to the platform chain on error', async () => {
-    getOgabasseyPreferredProvidersMock.mockReturnValue([OPENAI_LUNA]);
-    generateTextMock
-      .mockRejectedValueOnce(new Error('openai 503'))
-      .mockResolvedValueOnce({ text: '{"questions":[{}]}' });
-
-    const { runQuizQuestionProviderChain } = await import(
-      './quiz-question-provider-chain'
-    );
-    const content = await runQuizQuestionProviderChain(runOptions());
-
-    expect(content).toBe('{"questions":[{}]}');
-    expect(generateTextMock).toHaveBeenCalledTimes(2);
-    expect(generateTextMock).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ model: OPENAI_LUNA.model })
-    );
-    expect(generateTextMock).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ model: CEREBRAS.model })
-    );
-  });
-
   it('generates on Cerebras Gemma 4 first and does not call any fallback', async () => {
     generateTextMock.mockResolvedValueOnce({ text: '{"questions":[]}' });
 
@@ -114,6 +65,7 @@ describe('quiz question provider chain', () => {
         maxOutputTokens: 2400,
         maxRetries: 0,
         temperature: 0.35,
+        providerOptions: MOCK_PROVIDER_OPTIONS,
       })
     );
   });

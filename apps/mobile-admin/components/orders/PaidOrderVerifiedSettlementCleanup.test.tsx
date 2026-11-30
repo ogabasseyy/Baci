@@ -133,3 +133,58 @@ it('keeps settlement locked when removing the unreadable marker fails across rem
   );
   expect(persisted.has(unreadableKey)).toBe(false);
 });
+
+it('offers authoritative reload after repeated storage read failures', async () => {
+  vi.clearAllMocks();
+  const storageKey = `verified-amendment-operation:${id}:${id}:${id}`;
+  const unreadableKey = `${storageKey}:unreadable`;
+  mocks.get.mockImplementation(async (key: string) => {
+    if (key === unreadableKey) return null;
+    throw new Error('storage unavailable');
+  });
+  mocks.remove.mockResolvedValue(undefined);
+  mocks.set.mockResolvedValue(undefined);
+  const refreshOrder = vi.fn().mockResolvedValue(true);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PaidOrderVerifiedSettlement
+        orderId={id}
+        amendmentId={id}
+        operatorId={id}
+        colors={colors}
+        refreshOrder={refreshOrder}
+        verification={{
+          canStart: false,
+          canRefund: true,
+          summary: { amendmentId: id },
+          customer: null,
+          isVerifiedFunding: true,
+          canOpenVerifiedCancellation: true,
+          events: [],
+          bankEvidence: [],
+        }}
+      />
+    </QueryClientProvider>
+  );
+
+  expect(
+    await screen.findByText(/saved settlement request needs recovery/i)
+  ).toBeVisible();
+  expect(mocks.get).toHaveBeenCalledWith(unreadableKey);
+  expect(mocks.get).toHaveBeenCalledWith(storageKey);
+  expect(mocks.finance).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reload order status' }));
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', {
+        name: 'Put order on hold for cancellation',
+      })
+    ).toBeEnabled()
+  );
+  expect(refreshOrder).toHaveBeenCalledOnce();
+  expect(mocks.remove).toHaveBeenCalledTimes(2);
+  expect(mocks.remove).toHaveBeenNthCalledWith(1, storageKey);
+  expect(mocks.remove).toHaveBeenNthCalledWith(2, unreadableKey);
+  expect(mocks.finance).not.toHaveBeenCalled();
+});

@@ -111,6 +111,18 @@ BEGIN
   IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'true' THEN
     RAISE EXCEPTION 'Eligible Paystack card order was not advertised';
   END IF;
+  UPDATE public.order_items SET product_id = NULL WHERE id = v_line;
+  IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Order with a missing original product still advertises paid-order changes';
+  END IF;
+  BEGIN
+    PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
+      'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+    RAISE EXCEPTION 'Order with a missing original product preview was admitted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+  END;
+  UPDATE public.order_items SET product_id = v_original WHERE id = v_line;
   SELECT * INTO STRICT v_order_item FROM public.order_items WHERE id = v_line;
   FOREACH v_line_check IN ARRAY ARRAY['assurance_flag','assurance_fee','vat_rate','vat_amount',
       'line_extension','order_total'] LOOP

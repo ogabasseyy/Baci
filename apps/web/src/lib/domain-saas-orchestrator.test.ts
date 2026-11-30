@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/cache', () => ({
+  revalidateTag: vi.fn(),
+}));
+
 import type {
   DomainBindingRow,
   DomainLifecycleWriter,
@@ -223,6 +228,13 @@ describe('domain-saas-orchestrator', () => {
     });
     expect(sweep1.settled).toBe(false);
     expect(sweep1.binding.cloudflare_create_state).toBe('none');
+    expect(writer.recordProviderResult).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        provider: 'cloudflare',
+        state: 'failed',
+        nextReconcileSeconds: 120,
+      })
+    );
   });
 
   it('keeps hostname reserved when unresolved Cloudflare create has not appeared yet, then deletes on late appearance after 120s', async () => {

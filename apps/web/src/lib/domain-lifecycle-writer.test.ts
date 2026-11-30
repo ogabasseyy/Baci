@@ -13,10 +13,7 @@ vi.mock('pg', () => ({
   },
 }));
 
-import {
-  createDomainLifecycleWriter,
-  DomainLifecycleWriterError,
-} from './domain-lifecycle-writer';
+import { createDomainLifecycleWriter } from './domain-lifecycle-writer';
 
 const VALID_RUNTIME = {
   database: {
@@ -42,25 +39,35 @@ describe('domain-lifecycle-writer', () => {
     expect(createDomainLifecycleWriter(null)).toBeNull();
   });
 
-  it('rejects session when least-privilege or TLS verification fails', async () => {
-    mockQuery.mockResolvedValueOnce({
-      rows: [
-        {
-          database_name: 'postgres',
-          login_name: 'baci_domain_lifecycle_provisioner',
-          role_name: 'baci_domain_lifecycle_provisioner',
-          safe: false,
-          tls: true,
-        },
-      ],
-    });
+  it('rejects session when least-privilege or TLS verification fails and blocks the claim query', async () => {
+    for (const row of [
+      {
+        database_name: 'postgres',
+        login_name: 'baci_domain_lifecycle_provisioner',
+        role_name: 'baci_domain_lifecycle_provisioner',
+        safe: false,
+        tls: true,
+      },
+      {
+        database_name: 'postgres',
+        login_name: 'baci_domain_lifecycle_provisioner',
+        role_name: 'baci_domain_lifecycle_provisioner',
+        safe: true,
+        tls: false,
+      },
+    ]) {
+      vi.clearAllMocks();
+      mockQuery.mockResolvedValueOnce({ rows: [row] });
 
-    const writer = createDomainLifecycleWriter(VALID_RUNTIME);
-    expect(writer).not.toBeNull();
-    await expect(writer?.claimDueBindings()).rejects.toThrow(
-      DomainLifecycleWriterError
-    );
-    expect(mockEnd).toHaveBeenCalledTimes(1);
+      const writer = createDomainLifecycleWriter(VALID_RUNTIME);
+      expect(writer).not.toBeNull();
+      await expect(writer?.claimDueBindings()).rejects.toMatchObject({
+        name: 'DomainLifecycleWriterError',
+        code: 'INVALID_WRITER_SESSION',
+      });
+      expect(mockQuery).toHaveBeenCalledTimes(1);
+      expect(mockEnd).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('claims due bindings after passing session verification', async () => {

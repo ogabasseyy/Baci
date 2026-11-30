@@ -112,6 +112,9 @@ BEGIN
       false
     );
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM NOT LIKE '%cloudflare_saas_onboarding_disabled%' THEN
+      RAISE EXCEPTION 'expected cloudflare_saas_onboarding_disabled, got: %', SQLERRM;
+    END IF;
     v_rejected := true;
   END;
   IF NOT v_rejected THEN
@@ -139,6 +142,9 @@ BEGIN
       false
     );
   EXCEPTION WHEN SQLSTATE '42501' THEN
+    IF SQLERRM NOT LIKE '%custom_domain_entitlement_required%' THEN
+      RAISE EXCEPTION 'expected custom_domain_entitlement_required, got: %', SQLERRM;
+    END IF;
     v_rejected := true;
   END;
   IF NOT v_rejected THEN
@@ -159,6 +165,9 @@ BEGIN
       false
     );
   EXCEPTION WHEN SQLSTATE '42501' THEN
+    IF SQLERRM NOT LIKE '%forbidden_settings_edit%' THEN
+      RAISE EXCEPTION 'expected forbidden_settings_edit, got: %', SQLERRM;
+    END IF;
     v_rejected := true;
   END;
   IF NOT v_rejected THEN
@@ -191,6 +200,9 @@ BEGIN
   BEGIN
     UPDATE public.domains SET status = 'active' WHERE id = v_domain_id;
   EXCEPTION WHEN SQLSTATE '42501' THEN
+    IF SQLERRM NOT LIKE '%lifecycle%' THEN
+      RAISE EXCEPTION 'expected parent lifecycle guard rejection, got: %', SQLERRM;
+    END IF;
     v_parent_blocked := true;
   END;
   IF NOT v_parent_blocked THEN

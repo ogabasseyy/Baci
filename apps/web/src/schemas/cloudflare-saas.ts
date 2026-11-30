@@ -74,13 +74,19 @@ export const cloudflareSingleEnvelopeSchema = z.object({
     .optional(),
 });
 
-export const cloudflareListEnvelopeSchema = z.object({
-  success: z.boolean(),
-  result: z.array(cloudflareCustomHostnameSchema).optional(),
-  errors: z
-    .array(z.object({ code: z.number(), message: z.string() }))
-    .optional(),
-});
+export const cloudflareListEnvelopeSchema = z
+  .object({
+    success: z.boolean(),
+    result: z.array(cloudflareCustomHostnameSchema).optional(),
+    errors: z
+      .array(z.object({ code: z.number(), message: z.string() }))
+      .optional(),
+  })
+  .refine((data) => !data.success || Array.isArray(data.result), {
+    message:
+      'Cloudflare list response with success=true must include result array',
+    path: ['result'],
+  });
 
 export const cloudflareDeleteEnvelopeSchema = z.object({
   success: z.boolean(),

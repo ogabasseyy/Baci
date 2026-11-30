@@ -295,9 +295,10 @@ BEGIN
   SELECT (
     (
       jsonb_typeof(m.premium_features) = 'array'
-      AND (
-        m.premium_features ? 'custom_domain'
-        OR m.premium_features ? 'all_features'
+      AND EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements_text(m.premium_features) AS f(val)
+        WHERE pg_catalog.lower(pg_catalog.btrim(f.val)) IN ('custom_domain', 'all_features')
       )
     )
     OR (
@@ -346,14 +347,24 @@ BEGIN
     END IF;
 
     -- Lease expired: take over with a new operation_id while preserving
-    -- existing unresolved attempts in domain_provider_attempts.
+    -- existing unresolved attempts in domain_provider_attempts. Never renew a
+    -- verifying_routing probe lease from onboarding: demote expired probes to
+    -- pending_verification so the storefront resolver stops serving them.
     UPDATE public.domain_provider_bindings
-    SET current_operation_id = v_op_id,
-        in_flight_lease_until = v_lease_until,
-        next_reconcile_at = v_lease_until,
+    SET lifecycle_state = CASE
+          WHEN lifecycle_state = 'verifying_routing' THEN 'pending_verification'
+          ELSE lifecycle_state
+        END,
+        current_operation_id = v_op_id,
+        in_flight_lease_until = CASE
+          WHEN lifecycle_state = 'verifying_routing' THEN NULL
+          ELSE v_lease_until
+        END,
+        next_reconcile_at = GREATEST(coalesce(next_reconcile_at, v_lease_until), v_lease_until),
         requested_is_primary = coalesce(p_is_primary, requested_is_primary),
         updated_at = now()
-    WHERE id = v_existing.id;
+    WHERE id = v_existing.id
+    RETURNING * INTO v_existing;
 
     RETURN jsonb_build_object(
       'status', 'resumed',
@@ -504,6 +515,15 @@ BEGIN
     );
   END IF;
 
+  -- Stop publishing primary redirects immediately when provider deletion begins
+  -- while retaining the binding row until both providers are confirmed terminal.
+  PERFORM pg_catalog.set_config('app.domain_lifecycle_bypass', 'on', true);
+  UPDATE public.domains
+  SET is_primary = false,
+      updated_at = now()
+  WHERE id = v_domain_id
+    AND is_primary IS TRUE;
+
   UPDATE public.domain_provider_bindings
   SET lifecycle_state = 'deleting',
       current_operation_id = v_op_id,
@@ -562,9 +582,10 @@ BEGIN
     SELECT (
       (
         jsonb_typeof(m.premium_features) = 'array'
-        AND (
-          m.premium_features ? 'custom_domain'
-          OR m.premium_features ? 'all_features'
+        AND EXISTS (
+          SELECT 1
+          FROM jsonb_array_elements_text(m.premium_features) AS f(val)
+          WHERE pg_catalog.lower(pg_catalog.btrim(f.val)) IN ('custom_domain', 'all_features')
         )
       )
       OR (
@@ -712,7 +733,7 @@ BEGIN
 
   v_next_reconcile := CASE
     WHEN p_next_reconcile_seconds IS NOT NULL THEN now() + pg_catalog.make_interval(secs => GREATEST(10, p_next_reconcile_seconds))
-    WHEN p_state = 'in_flight' THEN coalesce(v_binding.in_flight_lease_until, now() + interval '30 seconds')
+    WHEN p_state = 'in_flight' THEN GREATEST(coalesce(v_binding.next_reconcile_at, now()), coalesce(v_binding.in_flight_lease_until, now() + interval '30 seconds'))
     WHEN p_state = 'indeterminate' THEN now() + interval '120 seconds'
     ELSE v_binding.next_reconcile_at
   END;
@@ -811,12 +832,20 @@ AS $fn$
 DECLARE
   v_binding public.domain_provider_bindings%ROWTYPE;
 BEGIN
+  -- Lock parent domain before binding (same lock order as deletion & finalization)
+  -- to prevent AB-BA deadlocks between concurrent activation and deletion.
+  PERFORM 1
+  FROM public.domains d
+  WHERE d.id = p_domain_id
+  FOR UPDATE;
+
   SELECT b.*
   INTO v_binding
   FROM public.domain_provider_bindings b
   WHERE b.domain_id = p_domain_id
     AND b.current_operation_id = p_operation_id
     AND b.lifecycle_state = 'verifying_routing'
+    AND (b.in_flight_lease_until IS NULL OR b.in_flight_lease_until > now())
   FOR UPDATE;
 
   IF NOT FOUND THEN
@@ -898,6 +927,13 @@ AS $fn$
 DECLARE
   v_binding public.domain_provider_bindings%ROWTYPE;
 BEGIN
+  -- Lock parent domain before binding (same lock order as deletion & activation)
+  -- to prevent AB-BA deadlocks.
+  PERFORM 1
+  FROM public.domains d
+  WHERE d.id = p_domain_id
+  FOR UPDATE;
+
   SELECT b.*
   INTO v_binding
   FROM public.domain_provider_bindings b

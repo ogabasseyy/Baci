@@ -38,20 +38,23 @@ function makeBinding(
   overrides: Partial<DomainBindingRow> = {}
 ): DomainBindingRow {
   return {
+    id: 'binding-1',
     domain_id: 'dom-1',
     merchant_id: 'merch-1',
     hostname: 'shop.example.com',
+    dns_routing_provider: 'cloudflare_saas',
+    requested_is_primary: false,
     lifecycle_state: 'deleting',
     current_operation_id: 'op-1',
+    in_flight_lease_until: null,
     cloudflare_zone_id: 'zone-1',
     cloudflare_hostname_id: 'cf-host-1',
     cloudflare_create_state: 'confirmed',
     vercel_create_state: 'confirmed',
     provider_verification_records: [],
-    last_reconciled_at: null,
     next_reconcile_at: null,
     ...overrides,
-  } as DomainBindingRow;
+  };
 }
 
 describe('reconcileDeletingBinding', () => {

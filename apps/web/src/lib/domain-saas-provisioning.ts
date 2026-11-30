@@ -162,21 +162,28 @@ export async function reconcileProvisioningBinding(
       // rate limiting) proves Cloudflare rejected the request without creating a
       // hostname, record `failed` (resetting to `none` with backoff) so a later
       // retry can still issue create.
-      const isDefinitiveClientError =
+      const isRateLimited =
+        error instanceof CloudflareSaasError && error.httpStatus === 429;
+      const isPermanentClientError =
         !isResumingUnresolved &&
         error instanceof CloudflareSaasError &&
         typeof error.httpStatus === 'number' &&
         error.httpStatus >= 400 &&
         error.httpStatus < 500 &&
-        error.httpStatus !== 408;
-      const canSafelyRetryCreate = !createAttempted || isDefinitiveClientError;
+        error.httpStatus !== 408 &&
+        error.httpStatus !== 429;
+      const canSafelyRetryCreate =
+        !createAttempted || isRateLimited || isPermanentClientError;
 
       binding = await writer.recordProviderResult({
         domainId: binding.domain_id,
         operationId,
         provider: 'cloudflare',
         state: canSafelyRetryCreate ? 'failed' : 'indeterminate',
-        nextReconcileSeconds: 120,
+        // Keep 429 rate limits on a 120s retry backoff, while pushing permanent
+        // 4xx rejections to a 24h backoff so scheduled sweeps do not hammer
+        // Cloudflare with the same rejected hostname.
+        nextReconcileSeconds: isPermanentClientError ? 86_400 : 120,
       });
     }
   }

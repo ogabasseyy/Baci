@@ -171,3 +171,51 @@ it('skips duplicate refresh_kyc when selfie_status is already DONE', () => {
   );
   expect(submit).not.toHaveBeenCalled();
 });
+
+it('does not lock out later refresh_kyc when initial confirmation arrives with selfie_status DONE', () => {
+  const submit = vi.fn();
+  const refresh = vi.fn();
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <OxygenSelfieConfirmedContext.Provider value={snapshot.workflowId}>
+      {children}
+    </OxygenSelfieConfirmedContext.Provider>
+  );
+  const doneSnapshot: OxygenRuntimeSnapshot = {
+    ...snapshot,
+    state: {
+      ...snapshot.state,
+      kyc: {
+        bvn_status: 'DONE',
+        nin_status: 'NOT_DONE',
+        bank_status: 'NOT_DONE',
+        phone_status: 'DONE',
+        selfie_status: 'DONE',
+        address_status: 'NOT_DONE',
+      },
+    },
+  };
+  const notDoneSnapshot: OxygenRuntimeSnapshot = {
+    ...snapshot,
+    state: {
+      ...snapshot.state,
+      kyc: {
+        bvn_status: 'DONE',
+        nin_status: 'NOT_DONE',
+        bank_status: 'NOT_DONE',
+        phone_status: 'DONE',
+        selfie_status: 'NOT_DONE',
+        address_status: 'NOT_DONE',
+      },
+    },
+  };
+  const view = renderHook(
+    ({ state }: { state: OxygenRuntimeSnapshot }) =>
+      useOxygenSelfieHandoff(state, true, false, submit, refresh),
+    { initialProps: { state: doneSnapshot }, wrapper }
+  );
+  expect(submit).not.toHaveBeenCalled();
+
+  view.rerender({ state: notDoneSnapshot });
+  expect(submit).toHaveBeenCalledWith({ action: 'refresh_kyc' });
+  expect(submit).toHaveBeenCalledOnce();
+});

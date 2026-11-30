@@ -38,9 +38,12 @@ export function useOxygenSelfieHandoff(
     if (!snapshot || !active || busy) return;
     const { state, workflowId } = snapshot;
     if (confirmed === workflowId) {
+      if (state.kyc?.selfie_status === 'DONE') {
+        if (synced.current === workflowId) synced.current = '';
+        return;
+      }
       if (synced.current === workflowId) return;
       synced.current = workflowId;
-      if (state.kyc?.selfie_status === 'DONE') return;
       // Preserve the existing uncertain command; status confirmation is not reconciliation.
       if (snapshot.pending || snapshot.stage === 'reconciliation_required')
         void refresh();

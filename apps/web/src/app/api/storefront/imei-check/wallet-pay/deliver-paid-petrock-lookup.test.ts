@@ -79,13 +79,27 @@ describe('deliverPaidPetrockLookup', () => {
     await expect(response.json()).resolves.toEqual({ status: 'complete' });
   });
 
-  it('still answers the result when recording it fails (the drain records it)', async () => {
+  it.each([
+    ['fails', vi.fn(async () => Promise.reject(new Error('lost')))],
+    ['answers a lost claim', vi.fn(async () => 'conflict')],
+  ])('answers delivering, not the result, when recording it %s (Muse)', async (_label, finish) => {
+    const d = deps(reply({ status: 'complete' }, 200), 'completed', finish);
+    const response = await deliverPaidPetrockLookup(
+      input,
+      d,
+      'tok-1',
+      prepared
+    );
+    expect(response.status).toBe(202);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    await expect(response.json()).resolves.toEqual({ status: 'delivering' });
+  });
+
+  it('answers the result when the delivery was already recorded', async () => {
     const d = deps(
       reply({ status: 'complete' }, 200),
       'completed',
-      vi.fn(async () => {
-        throw new Error('lost');
-      })
+      vi.fn(async () => 'duplicate')
     );
     const response = await deliverPaidPetrockLookup(
       input,
@@ -94,6 +108,19 @@ describe('deliverPaidPetrockLookup', () => {
       prepared
     );
     expect(response.status).toBe(200);
+  });
+
+  it('never shows a result whose save is not read back', async () => {
+    const d = deps(reply({ status: 'complete' }, 200), new Error('read'));
+    const response = await deliverPaidPetrockLookup(
+      input,
+      d,
+      'tok-1',
+      prepared
+    );
+    expect(response.status).toBe(202);
+    await expect(response.json()).resolves.toMatchObject({ status: 'pending' });
+    expect(d.finish).not.toHaveBeenCalled();
   });
 
   it.each([

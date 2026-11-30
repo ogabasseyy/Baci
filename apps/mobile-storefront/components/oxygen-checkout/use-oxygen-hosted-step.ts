@@ -115,8 +115,8 @@ export function useOxygenHostedStep({
   useEffect(() => {
     if (
       state.kyc?.selfie_status !== 'DONE' &&
-      syncedSelfieWorkflow.current &&
-      syncedSelfieWorkflow.current !== snapshot.workflowId
+      !selfieSyncInFlight.current &&
+      syncedSelfieWorkflow.current
     ) {
       syncedSelfieWorkflow.current = null;
     }

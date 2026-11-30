@@ -9,10 +9,10 @@ import {
   matchAliasApiPrefixShape,
 } from '@/lib/proxy/api-alias';
 import {
-  decorateEdgeCartRateLimitResponse,
   EDGE_CART_CORS_API_PATHS,
   isAllowedEdgeCartOriginShape,
 } from '@/lib/proxy/edge-cart-origin';
+import { decorateEdgeCartRateLimitResponse } from '@/lib/proxy/edge-cart-rate-limit-cors';
 import {
   getSlugForOriginCustomDomain,
   isLocalhost,

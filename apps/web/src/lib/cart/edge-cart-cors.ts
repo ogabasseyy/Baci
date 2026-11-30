@@ -12,11 +12,9 @@ import {
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { requestUsesSharedPlatformHost } from './body-proof-host';
 import { hasRequiredCartEnrollment } from './cart-feature-enrollment';
-import {
-  classifyCartRequestOrigin,
-  extractPreviewMerchantUuid,
-  isCartCorsOriginBoundToMerchantWithAlias,
-} from './edge-cart-cors-origin';
+import { isCartCorsOriginBoundToMerchant } from './edge-cart-cors-merchant-binding';
+import { classifyCartRequestOrigin } from './edge-cart-cors-origin';
+import { extractPreviewMerchantUuid } from './extract-preview-merchant-uuid';
 import { queryHint, resolvePublished } from './merchant-resolution';
 import type {
   CartRouteMerchant,
@@ -276,7 +274,7 @@ export async function resolveVerifiedCartCorsOrigin(
   if (
     originInfo.kind === 'invalid' ||
     !requestUsesSharedPlatformHost(request, undefined, options?.environment) ||
-    !(await isCartCorsOriginBoundToMerchantWithAlias(originInfo, merchant, {
+    !(await isCartCorsOriginBoundToMerchant(originInfo, merchant, {
       ...options,
       matchedAliasSlug: options?.matchedAliasSlug ?? merchant.matchedAliasSlug,
       resolveAlias: options?.resolveAlias ?? getCurrentSlugForAlias,

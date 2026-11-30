@@ -8,7 +8,7 @@ import {
   RESERVED_SUBDOMAINS,
   ROOT_DOMAIN,
 } from '@/lib/proxy/host';
-import { extractPreviewMerchantUuid } from './edge-cart-cors-origin';
+import { extractPreviewMerchantUuid } from './extract-preview-merchant-uuid';
 
 function matchesDomainOrSubdomain(hostname: string, domain: string): boolean {
   const lower = domain.toLowerCase();

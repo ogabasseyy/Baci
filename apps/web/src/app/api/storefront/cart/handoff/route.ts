@@ -5,6 +5,7 @@ import {
   handleCartCorsPreflight,
   resolveVerifiedCartCorsOrigin,
 } from '@/lib/cart/edge-cart-cors';
+import { classifyCartRequestOrigin } from '@/lib/cart/edge-cart-cors-origin';
 import {
   HandoffConfigError,
   type IssueHandoffResult,
@@ -125,8 +126,9 @@ export async function POST(request: NextRequest) {
       ?.trim()
       .toLowerCase()
       .replace(/^www\./, '');
-    const isSameOriginCustomDomain =
-      !verifiedCrossOrigin &&
+    const originInfo = classifyCartRequestOrigin(request);
+    const isSameOriginBrowserCustomDomain =
+      originInfo.kind === 'same-origin' &&
       Boolean(bareCustom) &&
       requestHost(request).replace(/^www\./, '') === bareCustom;
 
@@ -141,7 +143,7 @@ export async function POST(request: NextRequest) {
             forceTrustedPlatformHost: Boolean(
               verifiedCrossOrigin ||
                 (context.merchant.edgeStorefrontEnabled &&
-                  !isSameOriginCustomDomain)
+                  !isSameOriginBrowserCustomDomain)
             ),
             rootDomain: rootDomain(),
             slug: context.merchant.slug,

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "reviewed_at": "2026-11-30T08:05:00+00:00",
-  "source_revision": "3aa3ff2da87f1d285fc9aad85314d6567c6054e1",
-  "evidence_digest": "e411931a964c086f8ec106bb8d7ad918065b4bb290931e827f2b021f1a03c11d",
-  "claims_digest": "c943928caf4492e347a2d7a79066758e0f3c0ab63245aa9c374ffa39121a02bb",
+  "source_revision": "50224cd49ec534f83196a88f5bbf95e1c52c938f",
+  "evidence_digest": "baae4fa4c00584b1b24efe700bbc14e435bf3b4bf21f0a00dfda5c9f7d24123e",
+  "claims_digest": "80b29568c2943051e9328c23acb3dcd54d60fc296fe0f6dbe8ad74352c335810",
   "review_scope": "Source evidence only. Re-reviewed custom-domain BYOD onboarding, Cloudflare for SaaS multi-tenant lifecycle (restricted writer boundary, verification refresh, scheduled reconciler, inbound-only verifying_routing Edge Config sync, zone-grouped multi-tenant outbox purge, and multi-record connect-domain UI) alongside existing domain claims. Also re-reviewed the web order detail page after adding the Ogabassey-only staff card that requests a one-time bank account number for an unpaid order (no agent-facing capability, claim or access change). Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {

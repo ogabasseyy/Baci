@@ -114,6 +114,7 @@ describe('OrderDetailsScreenContent', () => {
 
   it.each([
     ['unpaid', 0, 'pending', true],
+    ['unpaid', '0', 'pending', true],
     ['pending', 0, 'pending', true],
     ['pending', 100, 'pending', false],
     ['paid', 100, 'pending', false],

@@ -3,6 +3,21 @@ import { AuthenticatedFetchPreflightError } from '@/hooks/orders/authenticated-f
 import { PaidOrderAmendmentError } from '@/lib/paid-order-amendment-api';
 import { asyncStorage } from '@/lib/storage';
 
+const definitiveSettlementReplayConflicts = new Set([
+  'already_amended',
+  'amendment_fulfillment_open',
+  'amendment_ineligible',
+  'amendment_payment_open',
+  'bank_evidence_conflict',
+  'bank_evidence_required',
+  'idempotency_conflict',
+  'preview_stale',
+  'replacement_unavailable',
+  'scenario_disabled',
+  'staff_pos_receipt_used',
+  'tender_evidence_required',
+]);
+
 export async function clearSavedSettlementAction(
   storageKey: string,
   unreadableKey: string,
@@ -18,13 +33,14 @@ export function isDefinitiveSettlementRejection(
   error: unknown,
   wasPending: boolean
 ) {
-  if (wasPending) {
+  if (error instanceof PaidOrderAmendmentError && error.status === 409) {
     return (
-      error instanceof PaidOrderAmendmentError &&
-      error.status === 409 &&
-      Boolean(error.code) &&
-      error.code !== 'amendment_busy'
+      error.code !== undefined &&
+      definitiveSettlementReplayConflicts.has(error.code)
     );
+  }
+  if (wasPending) {
+    return false;
   }
   return (
     error instanceof AuthenticatedFetchPreflightError ||

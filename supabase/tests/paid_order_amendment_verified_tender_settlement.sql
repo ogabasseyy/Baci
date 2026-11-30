@@ -163,17 +163,28 @@ BEGIN
       WHERE order_id = o AND transaction_type = 'payment' AND gateway = 'manual'
         AND amount = 20000 AND metadata->>'payment_method' = method;
       IF method IN ('cash','pos') THEN
+        rotation_account := gen_random_uuid();
+        UPDATE private.paid_order_amendment_config
+        SET bank_account_id = rotation_account,bank_evidence_cutover = now()
+        WHERE merchant_id = m;
+        IF (SELECT bank_account_id FROM private.paid_order_amendment_config WHERE merchant_id = m)
+          IS DISTINCT FROM rotation_account THEN
+          RAISE EXCEPTION 'Cash/POS top-up unnecessarily pinned the bank account';
+        END IF;
+      ELSIF method = 'bank_transfer' THEN
+        SELECT bank_account_id INTO STRICT bank_account
+        FROM private.paid_order_amendment_config WHERE merchant_id = m;
         BEGIN
           UPDATE private.paid_order_amendment_config
           SET bank_account_id = gen_random_uuid(),bank_evidence_cutover = now()
           WHERE merchant_id = m;
-          RAISE EXCEPTION 'Bank account rotated before an allocated top-up could be returned';
+          RAISE EXCEPTION 'Bank transfer top-up did not pin its source account';
         EXCEPTION WHEN raise_exception THEN
           IF SQLERRM <> 'bank_return_claim_open' THEN RAISE; END IF;
         END;
         IF (SELECT bank_account_id FROM private.paid_order_amendment_config WHERE merchant_id = m)
           IS DISTINCT FROM bank_account THEN
-          RAISE EXCEPTION 'Rejected allocated-top-up rotation changed the configured account';
+          RAISE EXCEPTION 'Rejected bank-transfer rotation changed the configured account';
         END IF;
       END IF;
     END IF;

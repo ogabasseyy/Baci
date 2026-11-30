@@ -1,5 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { revalidateTag } from 'next/cache';
 import { after, NextResponse } from 'next/server';
 import { revalidateMerchantFeed } from '@/lib/cache-revalidation';
 import { readCloudflareSaasConfig } from '@/lib/cloudflare-saas';
@@ -9,9 +8,6 @@ import {
 } from '@/lib/domain-lifecycle-writer';
 import { reconcileDeletingBinding } from '@/lib/domain-saas-orchestrator';
 import { triggerDomainEdgeConfigSync } from '@/lib/edge-config-sync';
-import { getStorefrontPublicationResponseCacheTag } from '@/lib/proxy/public-cache-policy';
-import { buildStorefrontMerchantLookupTags } from '@/lib/tenant-cache-tags';
-import { purgeVercelStorefrontPublicationCache } from '@/lib/vercel-storefront-publication-cache';
 
 export interface SaasDeletionHandlerInput {
   domainId: string;
@@ -123,23 +119,6 @@ export async function handleSaasDomainDeletion({
     },
     { cfConfig, writer }
   );
-
-  if (result.released) {
-    const lookupTags = buildStorefrontMerchantLookupTags(normalizedDomain);
-    const publicationTag = getStorefrontPublicationResponseCacheTag(
-      '/',
-      normalizedDomain
-    );
-    const purgeTags = publicationTag
-      ? [...lookupTags, publicationTag]
-      : lookupTags;
-    for (const tag of lookupTags) {
-      revalidateTag(tag, { expire: 0 });
-    }
-    await purgeVercelStorefrontPublicationCache(purgeTags, {
-      mode: 'delete',
-    }).catch(() => undefined);
-  }
 
   revalidateMerchantFeed(merchantId);
   after(() => triggerDomainEdgeConfigSync());

@@ -146,7 +146,10 @@ export async function GET(
       }
     }
 
-    if (verificationRecords.length === 0) {
+    const hasRoutingRecord = verificationRecords.some(
+      (record: { purpose?: string }) => record?.purpose === 'routing'
+    );
+    if (!hasRoutingRecord) {
       verificationRecords = [
         {
           name: bindingRow.hostname,
@@ -156,6 +159,7 @@ export async function GET(
           type: 'CNAME',
           value: CLOUDFLARE_SAAS_CNAME_TARGET,
         },
+        ...verificationRecords,
       ];
     }
 

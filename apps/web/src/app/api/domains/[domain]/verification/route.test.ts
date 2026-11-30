@@ -214,6 +214,15 @@ describe('GET /api/domains/[domain]/verification', () => {
     });
     const fallbackBody = await fallbackRes.json();
     expect(fallbackRes.status).toBe(200);
-    expect(fallbackBody.verificationRecords).toEqual(persisted);
+    expect(fallbackBody.verificationRecords).toEqual([
+      {
+        name: 'shop.example.com',
+        purpose: 'routing',
+        status: 'pending',
+        type: 'CNAME',
+        value: 'customers.usebaci.com',
+      },
+      ...persisted,
+    ]);
   });
 });

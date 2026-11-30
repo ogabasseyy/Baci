@@ -160,18 +160,9 @@ describe('handleSaasDomainDeletion', () => {
       supabase: makeSupabase({}),
     });
     expect(releasedRes?.status).toBe(200);
-    expect(mocks.revalidateTag).toHaveBeenCalledWith(
-      expect.stringContaining('shop.example.com'),
-      { expire: 0 }
-    );
-    expect(mocks.purgeVercelStorefrontPublicationCache).toHaveBeenCalledWith(
-      expect.arrayContaining([expect.stringContaining('shop.example.com')]),
-      { mode: 'delete' }
-    );
     expect(mocks.revalidateMerchantFeed).toHaveBeenCalledWith('merchant-1');
     expect(mocks.after).toHaveBeenCalledTimes(1);
 
-    mocks.revalidateTag.mockClear();
     mocks.reconcileDeletingBinding.mockResolvedValueOnce({
       binding: BINDING_ROW,
       released: false,

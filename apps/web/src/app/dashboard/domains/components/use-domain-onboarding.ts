@@ -1,8 +1,9 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
+import { fetchWithCsrf } from '@/lib/api-client';
 import type {
   DomainLifecycleState,
   DomainVerificationRecord,
@@ -56,6 +57,7 @@ export function useDomainOnboarding() {
   const [onboardingState, setOnboardingState] =
     useState<DomainOnboardingState | null>(null);
   const [isRefreshingRecords, setIsRefreshingRecords] = useState(false);
+  const operationIdRef = useRef(0);
 
   const copyToClipboard = async (text: string) => {
     try {
@@ -75,11 +77,15 @@ export function useDomainOnboarding() {
   };
 
   const refreshVerificationRecords = async (domain: string) => {
+    const opId = ++operationIdRef.current;
     setIsRefreshingRecords(true);
     try {
       const response = await fetch(
         `/api/domains/${encodeURIComponent(domain)}/verification`
       );
+      if (operationIdRef.current !== opId) {
+        return;
+      }
       if (!response.ok) {
         toast({
           title: 'Refresh failed',
@@ -89,12 +95,18 @@ export function useDomainOnboarding() {
         return;
       }
       const data = await response.json();
+      if (operationIdRef.current !== opId) {
+        return;
+      }
       setOnboardingState({
         domain: data.domain ?? domain,
         lifecycleState: data.lifecycleState ?? 'pending_verification',
         verificationRecords: normalizeRecordsFromResponse(domain, data),
       });
     } catch (error) {
+      if (operationIdRef.current !== opId) {
+        return;
+      }
       console.error('Error refreshing DNS records:', error);
       toast({
         title: 'Refresh failed',
@@ -102,15 +114,19 @@ export function useDomainOnboarding() {
         variant: 'destructive',
       });
     } finally {
-      setIsRefreshingRecords(false);
+      if (operationIdRef.current === opId) {
+        setIsRefreshingRecords(false);
+      }
     }
   };
 
   const submitDomain = async (domain: string): Promise<boolean> => {
+    operationIdRef.current += 1;
+    setIsRefreshingRecords(false);
     setOnboardingState(null);
 
     try {
-      const response = await fetch('/api/domains', {
+      const response = await fetchWithCsrf('/api/domains', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ domain }),

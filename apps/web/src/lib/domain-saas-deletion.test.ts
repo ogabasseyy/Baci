@@ -3,9 +3,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const cfMocks = vi.hoisted(() => ({
   deleteCloudflareCustomHostnameVerified: vi.fn(),
   findCloudflareCustomHostnameByName: vi.fn(),
+  revalidateTag: vi.fn(),
+  purgeVercelStorefrontPublicationCache: vi.fn(),
 }));
 
-vi.mock('@/lib/cloudflare-saas', () => cfMocks);
+vi.mock('next/cache', () => ({
+  revalidateTag: (...args: unknown[]) => cfMocks.revalidateTag(...args),
+}));
+vi.mock('@/lib/cloudflare-saas', () => ({
+  deleteCloudflareCustomHostnameVerified:
+    cfMocks.deleteCloudflareCustomHostnameVerified,
+  findCloudflareCustomHostnameByName:
+    cfMocks.findCloudflareCustomHostnameByName,
+}));
+vi.mock('@/lib/vercel-storefront-publication-cache', () => ({
+  purgeVercelStorefrontPublicationCache: (...args: unknown[]) =>
+    cfMocks.purgeVercelStorefrontPublicationCache(...args),
+}));
 vi.mock('@/lib/vercel', () => ({
   vercel: {
     addDomain: vi.fn(),
@@ -43,6 +57,10 @@ function makeBinding(
 describe('reconcileDeletingBinding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    cfMocks.purgeVercelStorefrontPublicationCache.mockResolvedValue({
+      ok: true,
+      reason: 'deleted',
+    });
   });
 
   it('returns released=false without calling providers when current_operation_id is null', async () => {
@@ -140,5 +158,36 @@ describe('reconcileDeletingBinding', () => {
         state: 'indeterminate',
       })
     );
+  });
+
+  it('defers finalizeDomainDeletion when storefront publication cache purge fails so cron retries', async () => {
+    const terminalBinding = makeBinding({
+      cloudflare_create_state: 'deleted',
+      vercel_create_state: 'deleted',
+    });
+    cfMocks.purgeVercelStorefrontPublicationCache.mockResolvedValueOnce({
+      ok: false,
+      reason: 'request_failed',
+    });
+    const writer = {
+      recordProviderResult: vi.fn(),
+      finalizeDomainDeletion: vi.fn(),
+    } as unknown as DomainLifecycleWriter;
+
+    const result = await reconcileDeletingBinding(terminalBinding, {
+      cfConfig: { apiToken: 'tok', zoneId: 'zone-1' },
+      writer,
+    });
+
+    expect(result.released).toBe(false);
+    expect(cfMocks.revalidateTag).toHaveBeenCalledWith(
+      expect.stringContaining('shop.example.com'),
+      { expire: 0 }
+    );
+    expect(cfMocks.purgeVercelStorefrontPublicationCache).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringContaining('shop.example.com')]),
+      { mode: 'delete' }
+    );
+    expect(writer.finalizeDomainDeletion).not.toHaveBeenCalled();
   });
 });

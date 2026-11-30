@@ -40,7 +40,14 @@ export async function GET(request: Request): Promise<NextResponse> {
   }
 
   const startedAt = Date.now();
-  const MAX_RUN_MS = 40_000;
+  // Reserve headroom within the 60s maxDuration for one worst-case deleting
+  // binding (Cloudflare lookup + delete, Vercel delete, publication cache
+  // purge, and fenced writer queries ≈ 35s) plus the final Edge Config sync
+  // (≈ 10s), stopping new claims once 15s have elapsed.
+  const MAX_BINDING_BUDGET_MS = 35_000;
+  const FINAL_SYNC_RESERVE_MS = 10_000;
+  const MAX_RUN_MS =
+    maxDuration * 1_000 - MAX_BINDING_BUDGET_MS - FINAL_SYNC_RESERVE_MS;
   let claimed = 0;
   let reconciled = 0;
   let released = 0;
@@ -105,22 +112,6 @@ export async function GET(request: Request): Promise<NextResponse> {
         });
         reconciled += 1;
         if (outcome.released) {
-          const lookupTags = buildStorefrontMerchantLookupTags(
-            binding.hostname
-          );
-          const publicationTag = getStorefrontPublicationResponseCacheTag(
-            '/',
-            binding.hostname
-          );
-          const purgeTags = publicationTag
-            ? [...lookupTags, publicationTag]
-            : lookupTags;
-          for (const tag of lookupTags) {
-            revalidateTag(tag, { expire: 0 });
-          }
-          await purgeVercelStorefrontPublicationCache(purgeTags, {
-            mode: 'delete',
-          }).catch(() => undefined);
           released += 1;
         }
       }

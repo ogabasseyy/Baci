@@ -133,7 +133,7 @@ describe('POST /api/merchant/auth/account-deletion', () => {
   });
 
   it('initiates SaaS domain cleanup and completes deletion when bindings release immediately, or returns 202 when cleanup is async', async () => {
-    (checkCsrfProtection as any).mockResolvedValue({ valid: true });
+    vi.mocked(checkCsrfProtection).mockResolvedValue({ valid: true });
     mockSupabase.auth.getUser.mockResolvedValue({
       data: { user: { id: 'user-123' } },
       error: null,

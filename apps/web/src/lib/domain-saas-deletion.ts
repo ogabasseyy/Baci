@@ -1,4 +1,5 @@
 import 'server-only';
+import { revalidateTag } from 'next/cache';
 import {
   type CloudflareSaasConfig,
   deleteCloudflareCustomHostnameVerified,
@@ -6,7 +7,10 @@ import {
 } from '@/lib/cloudflare-saas';
 import type { DomainBindingRow } from '@/lib/domain-lifecycle-writer';
 import type { DomainOrchestratorDeps } from '@/lib/domain-saas-provisioning';
+import { getStorefrontPublicationResponseCacheTag } from '@/lib/proxy/public-cache-policy';
+import { buildStorefrontMerchantLookupTags } from '@/lib/tenant-cache-tags';
 import { vercel } from '@/lib/vercel';
+import { purgeVercelStorefrontPublicationCache } from '@/lib/vercel-storefront-publication-cache';
 
 export interface ReconcileDeletionResult {
   released: boolean;
@@ -162,6 +166,36 @@ export async function reconcileDeletingBinding(
           nextReconcileSeconds: 120,
         });
       }
+    }
+  }
+
+  // 3. Purge storefront publication cache BEFORE finalizing deletion so a
+  // failed Vercel tag purge leaves the binding in `deleting_reconciling` and
+  // the cron reconciler retries the purge until it succeeds.
+  const cloudflareTerminal =
+    binding.cloudflare_create_state === 'deleted' ||
+    binding.cloudflare_create_state === 'none';
+  const vercelTerminal =
+    binding.vercel_create_state === 'deleted' ||
+    binding.vercel_create_state === 'none';
+
+  if (cloudflareTerminal && vercelTerminal) {
+    const lookupTags = buildStorefrontMerchantLookupTags(binding.hostname);
+    const publicationTag = getStorefrontPublicationResponseCacheTag(
+      '/',
+      binding.hostname
+    );
+    const purgeTags = publicationTag
+      ? [...lookupTags, publicationTag]
+      : lookupTags;
+    for (const tag of lookupTags) {
+      revalidateTag(tag, { expire: 0 });
+    }
+    const purgeResult = await purgeVercelStorefrontPublicationCache(purgeTags, {
+      mode: 'delete',
+    });
+    if (!purgeResult.ok) {
+      return { released: false, binding };
     }
   }
 

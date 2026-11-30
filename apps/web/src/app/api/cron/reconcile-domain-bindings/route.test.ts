@@ -171,14 +171,6 @@ describe('GET /api/cron/reconcile-domain-bindings', () => {
       failed: 0,
     });
     expect(mockReconcileDeletingBinding).toHaveBeenCalledTimes(1);
-    expect(mockRevalidateTag).toHaveBeenCalledWith(
-      expect.stringContaining('pilot.example.com'),
-      { expire: 0 }
-    );
-    expect(mockPurgeVercelStorefrontPublicationCache).toHaveBeenCalledWith(
-      expect.arrayContaining([expect.stringContaining('pilot.example.com')]),
-      { mode: 'delete' }
-    );
     expect(mockTriggerDomainEdgeConfigSync).toHaveBeenCalledTimes(1);
   });
 

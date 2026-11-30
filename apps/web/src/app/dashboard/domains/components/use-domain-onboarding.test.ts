@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  fetchWithCsrf: vi.fn(),
   refresh: vi.fn(),
   toast: vi.fn(),
 }));
@@ -13,6 +14,10 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: mocks.toast }),
+}));
+
+vi.mock('@/lib/api-client', () => ({
+  fetchWithCsrf: (...args: unknown[]) => mocks.fetchWithCsrf(...args),
 }));
 
 import { useDomainOnboarding } from './use-domain-onboarding';
@@ -29,8 +34,8 @@ describe('useDomainOnboarding', () => {
     vi.unstubAllGlobals();
   });
 
-  it('sets onboardingState with normalized records on HTTP 202 and refreshes router', async () => {
-    fetchMock.mockResolvedValueOnce({
+  it('sets onboardingState with normalized records on HTTP 202 and refreshes router using fetchWithCsrf', async () => {
+    mocks.fetchWithCsrf.mockResolvedValueOnce({
       ok: true,
       status: 202,
       json: async () => ({
@@ -47,6 +52,10 @@ describe('useDomainOnboarding', () => {
     });
 
     expect(succeeded).toBe(true);
+    expect(mocks.fetchWithCsrf).toHaveBeenCalledWith(
+      '/api/domains',
+      expect.objectContaining({ method: 'POST' })
+    );
     expect(result.current.onboardingState).toEqual({
       domain: 'shop.example.com',
       lifecycleState: 'provisioning',
@@ -64,7 +73,7 @@ describe('useDomainOnboarding', () => {
   });
 
   it('returns false and shows a destructive toast when submitDomain fails or throws', async () => {
-    fetchMock.mockResolvedValueOnce({
+    mocks.fetchWithCsrf.mockResolvedValueOnce({
       ok: false,
       status: 409,
       json: async () => ({ error: 'Domain already registered' }),
@@ -85,7 +94,7 @@ describe('useDomainOnboarding', () => {
       })
     );
 
-    fetchMock.mockRejectedValueOnce(new Error('network down'));
+    mocks.fetchWithCsrf.mockRejectedValueOnce(new Error('network down'));
     await act(async () => {
       succeeded = await result.current.submitDomain('shop.example.com');
     });
@@ -96,7 +105,7 @@ describe('useDomainOnboarding', () => {
   });
 
   it('preserves existing instructions and resets isRefreshingRecords when refresh fails or throws', async () => {
-    fetchMock.mockResolvedValueOnce({
+    mocks.fetchWithCsrf.mockResolvedValueOnce({
       ok: true,
       status: 201,
       json: async () => ({
@@ -139,5 +148,72 @@ describe('useDomainOnboarding', () => {
     });
     expect(result.current.isRefreshingRecords).toBe(false);
     expect(result.current.onboardingState).toEqual(initialState);
+  });
+
+  it('ignores stale refresh responses after a newer submitDomain starts', async () => {
+    let resolveStaleRefresh: ((value: unknown) => void) | undefined;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStaleRefresh = resolve;
+        })
+    );
+    mocks.fetchWithCsrf.mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        domain: { domain: 'new-shop.example.com' },
+        lifecycleState: 'pending_verification',
+        verificationRecords: [
+          {
+            name: 'new-shop.example.com',
+            purpose: 'routing',
+            status: 'pending',
+            type: 'CNAME',
+            value: 'customers.usebaci.com',
+          },
+        ],
+      }),
+    });
+
+    const { result } = renderHook(() => useDomainOnboarding());
+
+    let refreshPromise: Promise<void> | undefined;
+    act(() => {
+      refreshPromise = result.current.refreshVerificationRecords(
+        'old-shop.example.com'
+      );
+    });
+    expect(result.current.isRefreshingRecords).toBe(true);
+
+    await act(async () => {
+      await result.current.submitDomain('new-shop.example.com');
+    });
+    expect(result.current.isRefreshingRecords).toBe(false);
+    expect(result.current.onboardingState?.domain).toBe('new-shop.example.com');
+
+    await act(async () => {
+      resolveStaleRefresh?.({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          domain: 'old-shop.example.com',
+          lifecycleState: 'pending_verification',
+          verificationRecords: [
+            {
+              name: 'old-shop.example.com',
+              purpose: 'routing',
+              status: 'pending',
+              type: 'CNAME',
+              value: 'customers.usebaci.com',
+            },
+          ],
+        }),
+      });
+      await refreshPromise;
+    });
+
+    expect(result.current.onboardingState?.domain).toBe('new-shop.example.com');
+    expect(result.current.isRefreshingRecords).toBe(false);
   });
 });

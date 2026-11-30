@@ -13,6 +13,11 @@ vi.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: mockToast }),
 }));
 
+vi.mock('@/lib/api-client', () => ({
+  fetchWithCsrf: (url: string, init?: RequestInit) =>
+    globalThis.fetch(url, init),
+}));
+
 import { ConnectDomainForm } from './connect-domain-form';
 
 describe('ConnectDomainForm multi-record Cloudflare for SaaS onboarding', () => {

@@ -65,4 +65,20 @@ describe('durably invalidated PDP freshness', () => {
       })
     ).toBe(canUseLongCache ? 'cacheable' : 'cacheable-self-healing');
   });
+
+  it('routes metadata-blocking bots to metadata-blocking-bot when public and non-cacheable when private', () => {
+    expect(
+      selectStorefrontDocumentCacheKind({
+        ...publicPdp,
+        isMetadataBlockingBot: true,
+      })
+    ).toBe('metadata-blocking-bot');
+    expect(
+      selectStorefrontDocumentCacheKind({
+        ...publicPdp,
+        cacheable: false,
+        isMetadataBlockingBot: true,
+      })
+    ).toBe('non-cacheable');
+  });
 });

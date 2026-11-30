@@ -125,14 +125,19 @@ BEGIN
             WHERE evidence.bound_order_id = o.id AND evidence.direction = 'incoming'
               AND evidence.allocation IS NULL)
             <= CASE WHEN amount.delta > 0 THEN 1 ELSE 0 END
-          AND (NOT EXISTS (SELECT 1 FROM private.paid_order_bank_evidence evidence
-            WHERE evidence.merchant_id = o.merchant_id AND evidence.bound_order_id = o.id
-              AND evidence.direction = 'incoming' AND evidence.allocation IS NULL)
-            OR (amount.delta > 0 AND EXISTS (
+          AND (amount.delta <= 0 OR EXISTS (
               SELECT 1 FROM private.paid_order_bank_evidence evidence
               WHERE evidence.merchant_id = o.merchant_id AND evidence.bound_order_id = o.id
                 AND evidence.direction = 'incoming' AND evidence.allocation IS NULL
-                AND evidence.amount_minor = amount.delta
+                AND evidence.currency = 'NGN' AND evidence.amount_minor = amount.delta
+                AND ((evidence.collection_method = 'bank_transfer'
+                    AND evidence.account_id = config.bank_account_id)
+                  OR (evidence.collection_method IN ('cash','pos')
+                    AND config.verified_cash_pos_enabled))
+            ) OR (config.staff_tender_enabled AND NOT EXISTS (
+              SELECT 1 FROM private.paid_order_bank_evidence evidence
+              WHERE evidence.merchant_id = o.merchant_id AND evidence.bound_order_id = o.id
+                AND evidence.direction = 'incoming' AND evidence.allocation IS NULL
             )))
         ))
         AND (funding.order_id IS NOT NULL OR amount.delta = 0 OR NOT EXISTS (

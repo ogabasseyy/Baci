@@ -144,8 +144,10 @@ BEGIN
   IF method IS NULL THEN RAISE EXCEPTION 'refund_evidence_required'; END IF;
   SELECT * INTO e FROM private.paid_order_verified_refund_evidence WHERE payment_id = p.id AND purpose = p_purpose;
   IF FOUND THEN
-    IF ROW(e.reference,e.reconciliation_reference,e.amount_minor)
-      IS DISTINCT FROM ROW(p_reference,p_reconciliation_reference,p_amount_minor) THEN
+    IF ROW(CASE WHEN e.method = 'pos' THEN upper(e.reference) ELSE e.reference END,
+        e.reconciliation_reference,e.amount_minor)
+      IS DISTINCT FROM ROW(CASE WHEN e.method = 'pos' THEN upper(p_reference) ELSE p_reference END,
+        p_reconciliation_reference,p_amount_minor) THEN
       RAISE EXCEPTION 'refund_evidence_required';
     END IF;
     RETURN e.id;

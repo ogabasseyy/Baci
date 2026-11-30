@@ -14,7 +14,8 @@ DECLARE
   has_credit_direct_capture boolean := false;
   fee_bearing_paystack boolean := false;
   bound_unallocated_count bigint := 0;
-  bound_unallocated_amount bigint;
+  usable_bound_unallocated_count bigint := 0;
+  usable_bound_unallocated_amount bigint;
 BEGIN
   SELECT * INTO o FROM public.orders WHERE id = p_order_id;
   IF NOT FOUND THEN RETURN false; END IF;
@@ -25,7 +26,17 @@ BEGIN
   SELECT * INTO funding FROM private.paid_order_verified_funding WHERE order_id = o.id;
   verified_funding := FOUND;
   IF verified_funding THEN
-    SELECT count(*), min(amount_minor) INTO bound_unallocated_count, bound_unallocated_amount
+    SELECT count(*),
+      count(*) FILTER (WHERE currency = 'NGN' AND (
+        (collection_method = 'bank_transfer' AND account_id = config.bank_account_id)
+        OR (collection_method IN ('cash','pos') AND config.verified_cash_pos_enabled)
+      )),
+      min(amount_minor) FILTER (WHERE currency = 'NGN' AND (
+        (collection_method = 'bank_transfer' AND account_id = config.bank_account_id)
+        OR (collection_method IN ('cash','pos') AND config.verified_cash_pos_enabled)
+      ))
+    INTO bound_unallocated_count,
+      usable_bound_unallocated_count, usable_bound_unallocated_amount
     FROM private.paid_order_bank_evidence
     WHERE merchant_id = o.merchant_id AND bound_order_id = o.id
       AND direction = 'incoming' AND allocation IS NULL;
@@ -147,9 +158,10 @@ BEGIN
           AND has_credit_direct_capture))
       AND (NOT verified_funding OR bound_unallocated_count <=
         CASE WHEN candidate.price > item.price THEN 1 ELSE 0 END)
-      AND (NOT verified_funding OR bound_unallocated_count = 0 OR
-        (candidate.price > item.price AND
-          ((candidate.price - item.price) * item.quantity * 100)::bigint = bound_unallocated_amount))
+      AND (NOT verified_funding OR candidate.price <= item.price OR
+        (usable_bound_unallocated_count = 1 AND
+          ((candidate.price - item.price) * item.quantity * 100)::bigint = usable_bound_unallocated_amount)
+        OR (bound_unallocated_count = 0 AND config.staff_tender_enabled))
       AND (NOT fee_bearing_paystack OR candidate.price = item.price)
     LIMIT 1
   );

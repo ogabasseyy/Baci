@@ -78,6 +78,12 @@ BEGIN
       PERFORM set_config('request.jwt.claim.role','service_role',true);
       PERFORM public.register_paid_order_verified_refund(o,paid_leg,paid_reference,'cancellation',
         'TENDER-RETURN-REF-12345','FINANCE-TENDER-RETURN-' || o,2000000);
+      IF method = 'pos' AND public.register_paid_order_verified_refund(o,paid_leg,paid_reference,'cancellation',
+        lower('TENDER-RETURN-REF-12345'),'FINANCE-TENDER-RETURN-' || o,2000000)
+        IS DISTINCT FROM (SELECT id FROM private.paid_order_verified_refund_evidence
+          WHERE payment_id = paid_leg AND purpose = 'cancellation') THEN
+        RAISE EXCEPTION 'POS refund replay changed only by terminal-reference casing was not idempotent';
+      END IF;
     END IF;
     PERFORM set_config('request.jwt.claim.role','authenticated',true);
     PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);

@@ -80,7 +80,11 @@ export function buildStorefrontMerchantMetadata(
     metadataBase = undefined;
   }
 
-  const other = mergeStorefrontSmartAppBannerOther(slug);
+  const smartAppOther = mergeStorefrontSmartAppBannerOther(slug);
+  const other = {
+    ...(smartAppOther ?? {}),
+    'baci-merchant-slug': merchant.slug,
+  };
 
   return {
     metadataBase,

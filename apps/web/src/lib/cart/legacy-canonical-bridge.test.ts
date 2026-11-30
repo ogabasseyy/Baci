@@ -225,3 +225,31 @@ it('reads authoritative revision four after replaying a revision two mutation re
   expect(result.state?.version).toBe(4);
   expect(deps.read).toHaveBeenCalledTimes(2);
 });
+
+it('propagates forceTrustedPlatformHost when issuing handoffs for edge-enabled merchants', async () => {
+  const { deps } = setup();
+  const cart = await openLegacyCanonicalCart(
+    {
+      provider: 'mcp',
+      handle: 'a'.repeat(64),
+      merchant: {
+        ...merchant,
+        customDomain: 'edge.example.com',
+        edgeStorefrontEnabled: true,
+      },
+    },
+    deps as never
+  );
+  await operateLegacyCanonicalCart(cart, { handoff: true });
+  expect(deps.handoff).toHaveBeenCalledWith(
+    expect.objectContaining({
+      merchant: expect.objectContaining({
+        slug: merchant.slug,
+        customDomain: 'edge.example.com',
+        forceTrustedPlatformHost: true,
+      }),
+    }),
+    expect.anything(),
+    expect.anything()
+  );
+});

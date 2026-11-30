@@ -33,6 +33,8 @@ export interface LegacyBridgeOwner {
     slug: string;
     customDomain?: string | null;
     rootDomain?: string;
+    edgeStorefrontEnabled?: boolean;
+    forceTrustedPlatformHost?: boolean;
   };
 }
 export interface LegacyBridgeEdit {
@@ -256,6 +258,10 @@ export async function operateLegacyCanonicalCart(
   }
   let continueUrl: string | null = null;
   if (input.handoff) {
+    const forceTrustedPlatformHost = Boolean(
+      cart.owner.merchant.forceTrustedPlatformHost ||
+        cart.owner.merchant.edgeStorefrontEnabled
+    );
     const issued = await cart.deps.handoff(
       {
         client: cart.client,
@@ -264,6 +270,9 @@ export async function operateLegacyCanonicalCart(
           slug: cart.owner.merchant.slug,
           customDomain: cart.owner.merchant.customDomain ?? null,
           rootDomain: cart.owner.merchant.rootDomain ?? 'usebaci.com',
+          ...(forceTrustedPlatformHost
+            ? { forceTrustedPlatformHost: true }
+            : {}),
         },
       },
       cart.principal,

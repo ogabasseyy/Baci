@@ -342,3 +342,34 @@ it('returns expired canonical ownership as not found without leaking authority d
     body: { error: 'Cart not found' },
   });
 });
+
+it('propagates edgeStorefrontEnabled to the legacy bridge when UCP merchant is edge-enrolled', async () => {
+  const deps = fixture();
+  deps.enabled.mockResolvedValue({
+    enabled: true,
+    edgeStorefrontEnabled: true,
+  });
+  await handleCanonicalUcpCart(
+    {
+      ...input,
+      merchant: {
+        id: 'merchant',
+        slug: 'shop',
+        custom_domain: 'edge.example.com',
+      },
+      action: 'checkout',
+      operationId: 'edge-checkout',
+    },
+    deps as never
+  );
+  expect(deps.open).toHaveBeenCalledWith(
+    expect.objectContaining({
+      merchant: {
+        id: 'merchant',
+        slug: 'shop',
+        customDomain: 'edge.example.com',
+        edgeStorefrontEnabled: true,
+      },
+    })
+  );
+});

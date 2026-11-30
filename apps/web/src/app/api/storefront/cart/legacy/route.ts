@@ -41,6 +41,7 @@ export async function POST(request: NextRequest) {
       rpcClient: anon,
       resolveAlias: getCurrentSlugForAlias,
       loadMerchantFeatures: createAnonMerchantFeatureLookup(anon),
+      requiredFeature: 'shared_cart',
     });
     if (!merchant.ok) return cartErrorResponse(merchant.error);
     // Bridge traffic is server-to-server behind one egress identity:

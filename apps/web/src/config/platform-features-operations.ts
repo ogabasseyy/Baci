@@ -108,7 +108,7 @@ export const OPERATIONS_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] =
           description:
             'Generate and share branded PDF invoices, receipts, filtered order summaries, Executive Summaries, and Tax Ledger reports directly from your phone.',
           surfaces: ['Mobile Admin'],
-          availability: 'Premium',
+          availability: 'Pro+',
         },
         {
           id: 'forecasting-rfm',

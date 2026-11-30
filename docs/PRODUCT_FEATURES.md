@@ -22,8 +22,8 @@
 - **Tiered Loyalty Program** (`Web`, `Storefront`, `API`)
   - Bronze-to-Diamond tiers, earn rules (spend, signup, birthday, review, referral), redemption limits, and points-to-airtime option.
   - Code: `apps/web/src/app/dashboard/loyalty/page.tsx`, `apps/web/src/app/api/loyalty/`, `apps/web/src/components/storefront/loyalty/`
-- **Smart Cart, Gifting, Comparison & Live Repricing** (`Storefront`, `Mobile Storefront`)
-  - Live catalog price-drift checks, cart item gifting (`GiftModal`), 3-product side-by-side comparison, quick-view, sticky add-to-cart, recently viewed, and upsell toasts.
+- **Smart Cart, Comparison & Live Repricing** (`Storefront`, `Mobile Storefront`)
+  - Live catalog price-drift checks, 3-product side-by-side comparison, quick-view, sticky add-to-cart, recently viewed, and upsell toasts.
   - Code: `apps/web/src/app/api/cart/validate/route.ts`, `apps/mobile-storefront/services/cart-reprice.ts`, `apps/web/src/components/storefront/`
 - **Abandoned Checkout / Failed Payment Follow-Up Queue** (`Mobile Admin`)
   - Badged queue of failed, expired, unpaid, BNPL drop-off, and abandoned transfer orders with gateway error details and 1-tap WhatsApp/call outreach.
@@ -154,6 +154,7 @@ Do **not** market these on `usebaci.com` or `/features` as general merchant plat
 - **Manual Merchant Wallet Withdrawal** — intentionally disabled (`404`); weekly auto-payouts are live (`apps/web/src/app/api/wallet/withdraw/route.ts`).
 - **Google Merchant Center OAuth & Webhook** — XML product feed is live; OAuth/webhook routes are stubs (`apps/web/src/app/api/integrations/google-merchant-center/{auth,webhook}/route.ts`).
 - **Standalone Gift Card Issuing UI & Loyalty Custom Reward Creation** — `Add Reward` button in `apps/web/src/app/dashboard/loyalty/page.tsx` is currently unwired.
+- **Cart Gift Message Persistence (`GiftModal`)** — Declared without a live checkout consumer (`apps/web/src/components/storefront/ogabassey/components/GiftModal.tsx`).
 
 ---
 

@@ -37,9 +37,9 @@ export const COMMERCE_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] = [
       {
         id: 'smart-cart',
         icon: 'shopping-cart',
-        title: 'Smart Cart, Gifting & Live Repricing',
+        title: 'Smart Cart, Comparison & Live Repricing',
         description:
-          'Detect live catalog price changes before checkout, let shoppers gift cart items with custom messages, and compare up to 3 products side by side.',
+          'Detect live catalog price changes before checkout, validate variant stock in real time, and compare up to 3 products side by side.',
         surfaces: ['Storefront'],
       },
       {
@@ -135,7 +135,7 @@ export const COMMERCE_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] = [
         description:
           'Issue Paystack Virtual Terminals and dedicated payment accounts per branch or staff member with real-time payment alerts.',
         surfaces: ['Web', 'Mobile Admin'],
-        availability: 'Premium · Provider setup',
+        availability: 'Provider setup',
       },
       {
         id: 'vtu-commissions',

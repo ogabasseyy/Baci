@@ -20,7 +20,9 @@ import {
 } from './domain-card-actions';
 
 describe('domain-card-actions', () => {
-  const toast = vi.fn();
+  const toast = Object.assign(vi.fn(), {
+    promise: vi.fn(),
+  }) as unknown as Parameters<typeof runVerifyDomain>[0]['toast'];
   const router = { refresh: vi.fn() } as unknown as Parameters<
     typeof runVerifyDomain
   >[0]['router'];

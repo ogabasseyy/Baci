@@ -99,22 +99,39 @@ it('excludes disabled services and never emits credentials or provider identifie
   expect(JSON.stringify(keys)).not.toMatch(/private-|provider.example|716/);
 });
 
-describe('bugfix: the savings wallet was offered for checks only Petrock runs', () => {
-  // Walk 2026-11-15: SIM Lock routed to Petrock was offered for the PiggyVest
-  // wallet, which only pays Sickw checks; the server refused after the PIN.
-  it('lists only the available checks that run on Sickw', () => {
+describe('the savings wallet pays for the checks wallet pay can deliver', () => {
+  // Walk 2026-11-15: the wallet was offered for a Petrock check it could not
+  // deliver, refused after the PIN. Petrock checks are now delivered (the
+  // order is placed once the payment is confirmed), so both providers count.
+  it('lists every available check, on Sickw or Petrock', () => {
     const payable = getWalletPayableImeiTierKeys({
       ...asyncRequest,
       configuration,
     });
     expect(payable).toContain('basic');
-    expect(payable).not.toContain('simLock');
+    expect(payable).toContain('simLock');
     const available = getAvailableImeiTierKeys({
       ...asyncRequest,
       configuration,
     });
-    expect(available).toContain('simLock');
-    expect(payable.every((key) => available.includes(key))).toBe(true);
+    expect(payable).toEqual(available);
+  });
+
+  it('a Petrock-only check is payable only for a client that can wait for it', () => {
+    const petrockOnly = { ...configuration, getSickwApiKey: () => undefined };
+    expect(
+      getWalletPayableImeiTierKeys({
+        ...asyncRequest,
+        configuration: petrockOnly,
+      })
+    ).toEqual(['simLock']);
+    expect(
+      getWalletPayableImeiTierKeys({
+        configuration: petrockOnly,
+        device: 'smartphone',
+        clientCapabilities: [],
+      })
+    ).toEqual([]);
   });
 
   it('pays for SIM Lock from the wallet again while Petrock is off', () => {

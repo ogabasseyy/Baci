@@ -1,61 +1,23 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
-import type { ImeiAccessClient } from '@/lib/imei-access';
 import {
   cacheLookupResponse,
   cacheSuccessfulLookup,
 } from '../route-cache-helpers';
 import { errorBody, type ImeiLookupRow, json } from '../route-helpers';
+import type {
+  DeliverPaidImeiLookupDeps,
+  DeliverPaidImeiLookupInput,
+} from './deliver-paid-imei-lookup.types';
+import { deliverPaidPetrockLookup } from './deliver-paid-petrock-lookup';
 
-type ClaimAnswer =
-  | {
-      status: 'claimed' | 'reclaimed';
-      purpose: 'imei_check' | 'vtu';
-      purchaseRef: string;
-      amountKobo: number;
-      claimToken: string;
-    }
-  | {
-      status:
-        | 'not_found'
-        | 'not_confirmed'
-        | 'busy'
-        | 'fulfilled'
-        | 'refund_owed'
-        | 'refunded';
-    };
+export type {
+  DeliverPaidImeiLookupDeps,
+  DeliverPaidImeiLookupInput,
+  PreparedProvider,
+} from './deliver-paid-imei-lookup.types';
 
-// Only the fields of a prepared Sickw provider this step uses.
-interface PreparedProvider {
-  binding: { provider: string };
-  provider: { submit: (input: never) => Promise<unknown> };
-  serviceTier: { checksIncluded?: unknown; name?: unknown };
-}
-
-export interface DeliverPaidImeiLookupDeps {
-  claim: (operationId: string) => Promise<ClaimAnswer>;
-  // Only the current claimant (its token) may finish delivery.
-  finish: (
-    operationId: string,
-    outcome: 'fulfilled' | 'failed',
-    claimToken: string
-  ) => Promise<string>;
-  refund: (paymentId: string) => Promise<string>;
-  prepare: (
-    lookup: ImeiLookupRow
-  ) => Promise<PreparedProvider | { response: Response }>;
-  // The lookup's stored status, re-read to prove a result was persisted.
-  readStatus: (lookupId: string) => Promise<string | null>;
-}
-
-type Input = {
-  lookup: ImeiLookupRow;
-  operationId: string;
-  normalizedImei: string;
-  supabaseAdmin: ImeiAccessClient;
-  /** The payment the caller read for this operation (customer-scoped). */
-  payment: { purpose: string; purchaseRef: string; amountKobo: number };
-};
+type Input = DeliverPaidImeiLookupInput;
 type Outcome = {
   body: Record<string, unknown>;
   status: number;
@@ -240,7 +202,9 @@ export async function deliverPaidImeiLookup(
   // A previous delivery died mid-flight. Sickw has no lookup by reference,
   // so re-submitting could buy the check twice: refund instead, unless it
   // saved its result after this request read the lookup (Codex P1). Then
-  // record it delivered; the next poll answers the saved result.
+  // record it delivered; the next poll answers the saved result. A Petrock
+  // order it placed meanwhile left the lookup no longer pending: its poller
+  // decides, never a second order or a refund here.
   if (claim.status === 'reclaimed') {
     const now = await deps.readStatus(lookup.id);
     if (now === 'completed') {
@@ -254,7 +218,24 @@ export async function deliverPaidImeiLookup(
   }
 
   const prepared = await deps.prepare(lookup);
-  if ('response' in prepared || prepared.binding.provider !== 'sickw')
+  // The check runs on the provider the start priced, never another one after
+  // the charge (a client that could not wait never gets a Petrock order).
+  const moved =
+    !('response' in prepared) &&
+    lookup.provider != null &&
+    prepared.binding.provider !== lookup.provider;
+  if (
+    !moved &&
+    !('response' in prepared) &&
+    prepared.binding.provider === 'petrock'
+  )
+    return await deliverPaidPetrockLookup(
+      input,
+      deps,
+      claim.claimToken,
+      prepared
+    );
+  if (moved || 'response' in prepared || prepared.binding.provider !== 'sickw')
     return await failAndRefund(input, deps, claim.claimToken, {
       body: errorBody({
         code: 'IMEI_TIER_NOT_AVAILABLE',

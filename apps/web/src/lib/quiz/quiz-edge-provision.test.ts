@@ -269,6 +269,7 @@ describe('provisionQuizEdgeRooms', () => {
       launchConfig: {
         endsAt: '2026-11-22T10:05:00.000Z',
         maxAttempts: 3,
+        mode: 'test',
         questionCount: 1,
         rulesVersion: 'v2-test',
         startsAt: '2026-11-22T10:00:00.000Z',
@@ -286,6 +287,7 @@ describe('provisionQuizEdgeRooms', () => {
       p_expected_room_count: 2,
       p_max_attempts: 3,
       p_merchant_id: 'merch-1',
+      p_mode: 'test',
       p_question_count: 1,
       p_rules_version: 'v2-test',
       p_starts_at: '2026-11-22T10:00:00.000Z',

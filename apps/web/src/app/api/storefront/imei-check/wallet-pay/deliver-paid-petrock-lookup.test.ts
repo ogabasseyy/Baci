@@ -157,6 +157,29 @@ describe('deliverPaidPetrockLookup', () => {
     expect(d.finish).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['an unreadable status', new Error('read failed')],
+    ['a status that still reads in flight', 'provider_submitting'],
+  ] as const)('answers a failure with %s as still in flight, not a bare failure (Muse)', async (_label, saved) => {
+    const d = deps(
+      reply({ code: 'PETROCK_REJECTED', status: 'error', success: false }, 502),
+      saved
+    );
+    const response = await deliverPaidPetrockLookup(
+      input,
+      d,
+      'tok-1',
+      prepared
+    );
+    expect(response.status).toBe(202);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    await expect(response.json()).resolves.toMatchObject({
+      lookupId: LOOKUP,
+      status: 'pending',
+    });
+    expect(d.finish).not.toHaveBeenCalled();
+  });
+
   it('raises when the order could not be submitted (the claim stays)', async () => {
     const d = deps(reply({}, 202), 'pending');
     d.submitPetrock.mockRejectedValue(new Error('encryption unavailable'));

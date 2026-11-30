@@ -53,8 +53,8 @@ export function imeiWalletPayCovers(input: {
   )
     return false;
   if (input.refusedTiers?.includes(tier)) return false;
-  // A check the server routes to Petrock today is never offered (walk
-  // 2026-11-15, M1), even when its tier can also run on Sickw.
+  // A check the server does not list as wallet-payable (or any check while
+  // that list loads) is never offered (walk 2026-11-15, M1).
   if (input.payableTiers === 'loading') return false;
   if (input.payableTiers && !input.payableTiers.includes(tier)) return false;
   return piggyvestWalletCovers({

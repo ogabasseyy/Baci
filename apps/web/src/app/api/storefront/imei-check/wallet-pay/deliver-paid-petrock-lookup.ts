@@ -1,4 +1,5 @@
 import 'server-only';
+import { pendingPetrockResponse } from '../petrock-submission-flow';
 import type {
   DeliverPaidImeiLookupDeps,
   DeliverPaidImeiLookupInput,
@@ -38,6 +39,10 @@ async function asWalletRefund(response: Response) {
  * the drain never refunds it, and the poller saves the result or, on a
  * definite failure, opens the refund first. An immediate result is recorded
  * delivered here (best effort; the drain records a saved result otherwise).
+ * A failure answer whose refund could not be read back is answered as still
+ * in flight, so the app re-checks and reads the saved outcome, refund marker
+ * included, instead of a bare failure it cannot tell apart from an outage
+ * (Muse).
  */
 export async function deliverPaidPetrockLookup(
   input: DeliverPaidImeiLookupInput,
@@ -57,5 +62,6 @@ export async function deliverPaidPetrockLookup(
       .catch(() => 'conflict');
   if (now === 'refunded_error' || now === 'refunded_not_found')
     return noStore(await asWalletRefund(response));
+  if (!response.ok) return noStore(pendingPetrockResponse(input.lookup.id));
   return noStore(response);
 }

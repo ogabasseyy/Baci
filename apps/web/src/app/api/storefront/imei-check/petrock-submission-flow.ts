@@ -3,7 +3,6 @@ import type { ImeiCheckField, ImeiDeviceCategory } from '@baci/shared/imei';
 import { NextResponse } from 'next/server';
 import type { ImeiRpcClient } from '@/lib/imei-access';
 import { encryptImeiIdentifier } from '@/lib/imei-identifier-crypto';
-import { redeemImeiWalletAndBeginProviderSubmission } from '@/lib/imei-lookup-fulfillment';
 import { PETROCK_DEFAULT_POLL_AFTER_MS } from '@/lib/imei-providers/petrock/petrock.constants';
 import {
   finalizePetrockLookup,
@@ -73,7 +72,7 @@ export type PetrockSubmissionStart = {
 
 export async function submitPetrockLookup({
   amount,
-  begin = redeemImeiWalletAndBeginProviderSubmission,
+  begin,
   binding,
   checksIncluded,
   customerId,
@@ -90,11 +89,12 @@ export async function submitPetrockLookup({
 }: {
   amount: number;
   /**
-   * Takes the payment and records the submission before the order is placed.
-   * Default: the store-credit debit. A check paid from the PiggyVest wallet
-   * passes a step that records the submission with no debit.
+   * Takes the payment and records the submission before the order is placed:
+   * the store-credit debit, or, for a check paid from the PiggyVest wallet, a
+   * step that records the submission with no debit. Required, so no caller
+   * picks the store-credit debit by leaving it out (Muse).
    */
-  begin?: (start: PetrockSubmissionStart) => Promise<unknown>;
+  begin: (start: PetrockSubmissionStart) => Promise<unknown>;
   binding: ImeiProviderBinding;
   checksIncluded: readonly ImeiCheckField[];
   customerId: string;

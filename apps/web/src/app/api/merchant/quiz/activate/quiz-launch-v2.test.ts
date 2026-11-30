@@ -288,6 +288,11 @@ describe('launchMerchantQuizDraftV2', () => {
       message: 'Worker unreachable',
       ok: false,
     });
+    expect(mockProvisionQuizEdgeRooms).toHaveBeenCalledWith(
+      expect.objectContaining({
+        launchConfig: expect.objectContaining({ mode: 'live' }),
+      })
+    );
     expect(rpc).not.toHaveBeenCalled();
     expect(from).not.toHaveBeenCalled();
   });

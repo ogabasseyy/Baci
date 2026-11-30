@@ -7,6 +7,15 @@
 
 BEGIN;
 
+-- Replace the 10-arg signature atomically with an 11-arg signature that adds
+-- optional `p_mode text DEFAULT NULL` so callers launching a generator-default
+-- v1 draft (`mode = 'live'` by default) in test mode pass the requested mode,
+-- and live-mode preparation validates the 3-variant-per-slot requirement before
+-- flipping `backend_mode` or initializing Cloudflare Edge rooms.
+DROP FUNCTION IF EXISTS public.prepare_quiz_edge_rooms_v2(
+  uuid, uuid, integer, timestamptz, timestamptz, text, text, integer, integer, integer
+);
+
 CREATE OR REPLACE FUNCTION public.prepare_quiz_edge_rooms_v2(
   p_event_id uuid,
   p_merchant_id uuid,
@@ -17,7 +26,8 @@ CREATE OR REPLACE FUNCTION public.prepare_quiz_edge_rooms_v2(
   p_rules_version text DEFAULT NULL,
   p_question_count integer DEFAULT NULL,
   p_time_per_question_seconds integer DEFAULT NULL,
-  p_max_attempts integer DEFAULT NULL
+  p_max_attempts integer DEFAULT NULL,
+  p_mode text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -31,10 +41,12 @@ DECLARE
   v_starts_at timestamptz;
   v_ends_at timestamptz;
   v_target_status text;
+  v_mode text;
   v_rules_version text;
   v_question_count integer;
   v_time_per_question integer;
   v_max_attempts integer;
+  v_min_variants integer;
   v_room_ids jsonb;
   v_slots jsonb;
 BEGIN
@@ -77,6 +89,11 @@ BEGIN
   v_target_status := COALESCE(NULLIF(pg_catalog.btrim(p_target_status), ''), v_event.status);
   IF v_target_status NOT IN ('draft', 'scheduled', 'active') THEN
     RAISE EXCEPTION 'quiz_event_not_provisionable' USING ERRCODE = 'QZ061';
+  END IF;
+
+  v_mode := COALESCE(NULLIF(pg_catalog.btrim(p_mode), ''), v_event.mode);
+  IF v_mode NOT IN ('test', 'live') THEN
+    RAISE EXCEPTION 'quiz_edge_config_invalid' USING ERRCODE = '22023';
   END IF;
 
   v_starts_at := COALESCE(p_starts_at, v_event.starts_at);
@@ -122,15 +139,11 @@ BEGIN
     AND slot.active IS TRUE;
 
   -- Validate the question pool BEFORE mutating backend_mode so an incomplete
-  -- pool (zero slots or any active slot with zero qualifying variants) fails
-  -- cleanly without flipping backend_mode.
-  IF pg_catalog.jsonb_array_length(v_slots) = 0
-    OR EXISTS (
-      SELECT 1
-      FROM pg_catalog.jsonb_array_elements(v_slots) AS elem
-      WHERE pg_catalog.jsonb_array_length(elem->'variants') = 0
-    )
-  THEN
+  -- pool fails cleanly without flipping backend_mode or initializing rooms.
+  -- Live launches (`launch_quiz_event_v2`) require every active slot to have
+  -- at least 3 active variants and the active slot count to equal
+  -- `v_question_count`; test launches require at least 1 variant per slot.
+  IF pg_catalog.jsonb_array_length(v_slots) = 0 THEN
     RAISE EXCEPTION 'quiz_question_pool_incomplete' USING ERRCODE = 'QZ003';
   END IF;
 
@@ -155,6 +168,17 @@ BEGIN
     RAISE EXCEPTION 'quiz_edge_config_invalid' USING ERRCODE = '22023';
   END IF;
 
+  v_min_variants := CASE WHEN v_mode = 'live' THEN 3 ELSE 1 END;
+  IF (v_mode = 'live' AND pg_catalog.jsonb_array_length(v_slots) <> v_question_count)
+    OR EXISTS (
+      SELECT 1
+      FROM pg_catalog.jsonb_array_elements(v_slots) AS elem
+      WHERE pg_catalog.jsonb_array_length(elem->'variants') < v_min_variants
+    )
+  THEN
+    RAISE EXCEPTION 'quiz_question_pool_incomplete' USING ERRCODE = 'QZ003';
+  END IF;
+
   UPDATE public.quiz_events
   SET backend_mode = 'edge_rooms',
       expected_room_count = v_room_count,
@@ -174,7 +198,7 @@ BEGIN
     'config', pg_catalog.jsonb_build_object(
       'eventId', v_event.id,
       'merchantId', v_event.merchant_id,
-      'mode', v_event.mode,
+      'mode', v_mode,
       'contractVersion', 2,
       'rulesVersion', v_rules_version,
       'questionCount', v_question_count,
@@ -190,15 +214,15 @@ END;
 $$;
 
 ALTER FUNCTION public.prepare_quiz_edge_rooms_v2(
-  uuid, uuid, integer, timestamptz, timestamptz, text, text, integer, integer, integer
+  uuid, uuid, integer, timestamptz, timestamptz, text, text, integer, integer, integer, text
 )
   OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.prepare_quiz_edge_rooms_v2(
-  uuid, uuid, integer, timestamptz, timestamptz, text, text, integer, integer, integer
+  uuid, uuid, integer, timestamptz, timestamptz, text, text, integer, integer, integer, text
 )
   FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.prepare_quiz_edge_rooms_v2(
-  uuid, uuid, integer, timestamptz, timestamptz, text, text, integer, integer, integer
+  uuid, uuid, integer, timestamptz, timestamptz, text, text, integer, integer, integer, text
 )
   TO authenticated, service_role;
 

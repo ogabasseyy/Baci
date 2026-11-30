@@ -209,3 +209,27 @@ it('shows the reported statement review while eligibility is pending', () => {
     })
   ).toBeVisible();
 });
+
+it('does not dispatch a competing refresh_kyc while confirmed selfie handoff syncs', async () => {
+  const submit = vi.fn().mockResolvedValue(true);
+  render(
+    <OxygenSelfieConfirmedContext.Provider value={base.workflowId}>
+      <OxygenGuidedVerification
+        snapshot={{
+          ...base,
+          stage: 'kyc_required',
+          state: {
+            validated: true,
+            kyc,
+            selfieUrl: 'https://verify.example/selfie',
+          },
+        }}
+        busy={false}
+        error=""
+        submit={submit}
+      />
+    </OxygenSelfieConfirmedContext.Provider>
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(submit).not.toHaveBeenCalled();
+});

@@ -218,3 +218,31 @@ it('records a status-read failure without claiming selfie rejection', async () =
   );
   expect(execute).not.toHaveBeenCalled();
 });
+
+it('does not dispatch duplicate refresh_kyc across overlapping or repeated post-selfie checks', async () => {
+  const { options, selfieStatus, execute } = setup(true);
+  let resolveStatus!: (value: { confirmed: boolean }) => void;
+  selfieStatus.mockImplementationOnce(
+    () =>
+      new Promise<{ confirmed: boolean }>((resolve) => {
+        resolveStatus = resolve;
+      })
+  );
+  const { result } = renderHook(() => useOxygenHostedStep(options));
+
+  let first!: Promise<void>;
+  let second!: Promise<void>;
+  await act(async () => {
+    first = result.current.refresh();
+    second = result.current.refresh();
+  });
+  await act(async () => {
+    resolveStatus({ confirmed: true });
+    await Promise.all([first, second]);
+  });
+  await act(async () => result.current.refresh());
+
+  expect(selfieStatus).toHaveBeenCalledTimes(1);
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(execute).toHaveBeenCalledWith({ action: 'refresh_kyc' });
+});

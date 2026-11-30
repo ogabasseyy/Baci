@@ -85,6 +85,7 @@ export function OxygenGuidedVerification({
       snapshot.pending ||
       state.eligible === false ||
       eligibilityFailed ||
+      (selfieConfirmed && state.kyc?.selfie_status !== 'DONE') ||
       (ninRequired &&
         snapshot.ninAttemptStatus !== 'first_attempt' &&
         snapshot.ninAttemptStatus !== 'blocked')
@@ -163,6 +164,7 @@ export function OxygenGuidedVerification({
     submit,
     hostedRenewal,
     lastUsableSelfie,
+    selfieConfirmed,
   ]);
 
   if (!active || error) return null;

@@ -327,4 +327,21 @@ describe('saved native Oxygen checkout', () => {
       screen.getByTestId('oxygen-workflow-product-amount').props.children
     ).toBe('0');
   });
+
+  it('shows rate-limit recovery copy when a 429 error occurs', async () => {
+    jest.mocked(useOxygenWorkflow).mockReturnValue({
+      snapshot: null,
+      controller: null,
+      capabilities: null,
+      busy: false,
+      error: new OxygenClientError('http', 429, 'not_dispatched'),
+      refresh,
+      execute: undefined,
+      recover: undefined,
+    });
+    render(<OxygenCheckoutScreen orderId="order" />);
+
+    expect(await screen.findByText('Please wait a moment')).toBeTruthy();
+    expect(screen.getByText(/Wait a minute before checking/)).toBeTruthy();
+  });
 });

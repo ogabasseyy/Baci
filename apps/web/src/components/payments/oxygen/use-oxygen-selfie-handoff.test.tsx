@@ -136,3 +136,38 @@ it('refreshes KYC after confirmed selfie in an unblocked workflow, never NIN', (
   expect(submit).toHaveBeenCalledWith({ action: 'refresh_kyc' });
   expect(submit).toHaveBeenCalledOnce();
 });
+
+it('skips duplicate refresh_kyc when selfie_status is already DONE', () => {
+  const submit = vi.fn();
+  const refresh = vi.fn();
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <OxygenSelfieConfirmedContext.Provider value={snapshot.workflowId}>
+      {children}
+    </OxygenSelfieConfirmedContext.Provider>
+  );
+  renderHook(
+    () =>
+      useOxygenSelfieHandoff(
+        {
+          ...snapshot,
+          state: {
+            ...snapshot.state,
+            kyc: {
+              bvn_status: 'DONE',
+              nin_status: 'NOT_DONE',
+              bank_status: 'NOT_DONE',
+              phone_status: 'DONE',
+              selfie_status: 'DONE',
+              address_status: 'NOT_DONE',
+            },
+          },
+        },
+        true,
+        false,
+        submit,
+        refresh
+      ),
+    { wrapper }
+  );
+  expect(submit).not.toHaveBeenCalled();
+});

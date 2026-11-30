@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   getMerchantFeatureAccess,
-  getMerchantServerCartAccess,
   merchantFeatureUpgradeResponse,
   merchantHasFeature,
   requireMerchantFeatureAccess,
@@ -101,29 +100,6 @@ describe('getMerchantFeatureAccess', () => {
       'id, plan_tier, plan_expires_at, premium_features'
     );
     expect(eq).toHaveBeenCalledWith('id', 'merchant-1');
-  });
-
-  it('grants server-cart access to edge_anonymous_cart merchants', async () => {
-    const single = vi.fn().mockResolvedValue({
-      data: {
-        id: 'merchant-1',
-        plan_expires_at: null,
-        plan_tier: 'free',
-        premium_features: ['edge_anonymous_cart'],
-      },
-      error: null,
-    });
-    const supabase = {
-      from: vi.fn(() => ({
-        select: vi.fn(() => ({ eq: vi.fn(() => ({ single })) })),
-      })),
-    };
-
-    const result = await getMerchantServerCartAccess(
-      supabase as unknown as Parameters<typeof getMerchantServerCartAccess>[0],
-      'merchant-1'
-    );
-    expect(result).toEqual({ allowed: true, error: null });
   });
 });
 

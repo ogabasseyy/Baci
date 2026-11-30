@@ -21,28 +21,6 @@ const FEATURE_MESSAGES: Record<MerchantFeatureGate, string> = {
 export const MERCHANT_FEATURE_GATE_SELECT =
   'id, plan_tier, plan_expires_at, premium_features';
 
-export async function getMerchantServerCartAccess(
-  supabase: SupabaseClient,
-  merchantId: string
-) {
-  const { data: merchant, error } = await supabase
-    .from('merchants')
-    .select(MERCHANT_FEATURE_GATE_SELECT)
-    .eq('id', merchantId)
-    .single();
-
-  if (error || !merchant) {
-    return { allowed: false, error };
-  }
-
-  return {
-    allowed:
-      merchantHasFeature(merchant, 'shared_cart') ||
-      merchantHasFeature(merchant, 'edge_anonymous_cart'),
-    error: null,
-  };
-}
-
 export async function getMerchantFeatureAccess(
   supabase: SupabaseClient,
   merchantId: string,

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { NextRequest } from 'next/server';
 import { resolveSharedCartOrderAuthority } from '@/lib/cart/order-route-binding';
-import { getMerchantServerCartAccess } from '@/lib/merchant-feature-gates';
+import { getMerchantServerCartAccess } from '@/lib/merchant-server-cart-access';
 import type { OrderCreateInput } from '@/schemas/orders';
 
 export interface ResolveOrderCartAuthorityInput {

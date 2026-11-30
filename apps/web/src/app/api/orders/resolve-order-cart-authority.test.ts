@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   resolveAuthority: vi.fn(),
 }));
 
-vi.mock('@/lib/merchant-feature-gates', () => ({
+vi.mock('@/lib/merchant-server-cart-access', () => ({
   getMerchantServerCartAccess: mocks.access,
 }));
 

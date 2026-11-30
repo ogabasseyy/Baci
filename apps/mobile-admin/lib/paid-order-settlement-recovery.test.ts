@@ -117,6 +117,11 @@ describe('paid-order settlement recovery utilities', () => {
       409,
       'refund_evidence_required'
     );
+    const cancellationAlreadyHeld = new PaidOrderAmendmentError(
+      'Verified funding requires refund review',
+      409,
+      'verified_funding_refund_review_required'
+    );
 
     expect(isDefinitiveSettlementRejection(staleEvidence, false)).toBe(true);
     expect(isDefinitiveSettlementRejection(staleEvidence, true)).toBe(true);
@@ -128,6 +133,12 @@ describe('paid-order settlement recovery utilities', () => {
     expect(isDefinitiveSettlementRejection(refundEvidenceRequired, true)).toBe(
       true
     );
+    expect(isDefinitiveSettlementRejection(cancellationAlreadyHeld, true)).toBe(
+      true
+    );
+    expect(
+      isDefinitiveSettlementRejection(cancellationAlreadyHeld, false)
+    ).toBe(true);
     expect(
       isDefinitiveSettlementRejection(
         new PaidOrderAmendmentError('Invalid action', 400, 'invalid_action'),

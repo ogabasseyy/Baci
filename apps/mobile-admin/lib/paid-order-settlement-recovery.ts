@@ -13,6 +13,7 @@ const definitiveSettlementReplayConflicts = new Set([
   'idempotency_conflict',
   'preview_stale',
   'refund_claim_open',
+  'verified_funding_refund_review_required',
   'replacement_unavailable',
   'scenario_disabled',
   'staff_pos_receipt_used',

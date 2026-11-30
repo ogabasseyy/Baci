@@ -125,6 +125,34 @@ describe('BACI_STOREFRONT_BUILD_READS=empty', () => {
     expect(response.status).toBe(406);
   });
 
+  it('does not pretend a table write worked', async () => {
+    vi.stubEnv('BACI_STOREFRONT_BUILD_READS', 'empty');
+    const client = new PostgrestClient(REST_URL, {
+      fetch: createStorefrontPublicReadFetch(),
+    });
+
+    const { error, status } = await client
+      .from('categories')
+      .insert({ name: 'Phones' });
+
+    expect(status).toBe(503);
+    expect(error).not.toBeNull();
+  });
+
+  it('answers a single-row lookup with one object, not a list', async () => {
+    vi.stubEnv('BACI_STOREFRONT_BUILD_READS', 'empty');
+
+    const response = await createStorefrontPublicReadFetch()(
+      `${REST_URL}/rpc/get_storefront_pdp_core_v2`,
+      {
+        method: 'POST',
+        headers: { accept: 'application/vnd.pgrst.object+json' },
+      }
+    );
+
+    expect(await response.json()).toEqual({ resolution_status: 'not_found' });
+  });
+
   it('fails an already aborted read, as the real fetch does', async () => {
     vi.stubEnv('BACI_STOREFRONT_BUILD_READS', 'empty');
     const read = createStorefrontPublicReadFetch();

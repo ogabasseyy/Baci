@@ -55,6 +55,15 @@ export function ExperienceShell({
     })
   );
   useEffect(() => {
+    runtime.start?.();
+    return () => runtime.dispose?.();
+  }, [runtime]);
+  useEffect(() => {
+    if (state?.active && state.lease && pathname !== null) {
+      runtime.syncLocation?.(false);
+    }
+  }, [pathname, runtime, state?.active, state?.lease]);
+  useEffect(() => {
     if (
       !state ||
       !pathname ||
@@ -138,7 +147,10 @@ export function ExperienceShell({
   return (
     <ExperienceShellContext.Provider value={controller}>
       <Suspense fallback={null}>
-        <ExperiencePathnameSync onPathnameChange={setPathname} />
+        <ExperiencePathnameSync
+          onPathnameChange={setPathname}
+          onLocationChange={() => runtime.syncLocation?.()}
+        />
       </Suspense>
       {state?.active && !isCheckout && (
         <ExperienceFrame

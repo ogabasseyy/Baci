@@ -15,7 +15,9 @@ export type WalletPayDeliverer = (input: {
   purchaseRef: string;
   claimToken: string;
   reclaimed: boolean;
-}) => Promise<void>;
+  // 'pending': the claim was left open on purpose (a Petrock order still in
+  // flight); counted as pending, never as delivered.
+}) => Promise<'pending' | undefined>;
 
 type Worker = ReturnType<typeof createWalletPayPorts>['worker'];
 
@@ -170,14 +172,15 @@ export async function runWalletPayDrain(
       }
       const claim = await worker.claim(item.operationId);
       if (claim.status !== 'claimed' && claim.status !== 'reclaimed') return;
-      await deliver({
+      const outcome = await deliver({
         runtime,
         operationId: item.operationId,
         purchaseRef: claim.purchaseRef,
         claimToken: claim.claimToken,
         reclaimed: claim.status === 'reclaimed',
       });
-      summary.delivered += 1;
+      if (outcome === 'pending') summary.pending += 1;
+      else summary.delivered += 1;
     });
   }
   return summary;

@@ -1,3 +1,7 @@
+import {
+  PLATFORM_AVAILABILITY_NOTE,
+  PLATFORM_FEATURE_CATEGORIES,
+} from '@/config/platform-features';
 import { normalizeOrigin } from '@/lib/normalize-origin';
 
 export function buildPlatformHomeMarkdown(origin: string): string {
@@ -37,9 +41,12 @@ export function buildPlatformPricingMarkdown(origin: string): string {
     '> Pricing summary for the Baci platform.',
     '',
     '## Plans',
-    '- Free: NGN 0. Best for testing ideas and small hobby shops. Includes 1 store, up to 10 products, basic storefront, Baci subdomain, and standard support.',
-    '- Pro: NGN 5,000 per month. For growing businesses. Includes unlimited products, custom domain, advanced analytics, priority support, marketing tools, and no transaction fees.',
-    '- Premium: NGN 15,000 per month. For scaling enterprises. Includes everything in Pro, multiple staff accounts, advanced reports, and dedicated account management.',
+    '- Free: NGN 0. Best for testing ideas and small hobby shops. Includes 1 store, up to 10 products, AI storefront & visual builder, Paystack/Korapay/DVA/POD checkout, Paystack Virtual Terminals, discount codes, tiered loyalty rewards, verified reviews, multi-branch store locations, staff role invitations, Mobile Admin app, Baci subdomain, and standard support.',
+    '- Pro: NGN 5,000 per month. For growing businesses. Includes unlimited products, custom web & sender email domains, price negotiations, ad pixels & CAPI, Jumia sync, AI SEO tools, Executive & Tax Ledger PDF reports, priority support, and no Baci transaction fees.',
+    '- Premium: NGN 15,000 per month. For scaling enterprises. Includes everything in Pro, advanced analytics, bulk product import, agentic commerce readiness, and dedicated account management.',
+    '',
+    '## Notes',
+    `- ${PLATFORM_AVAILABILITY_NOTE}`,
     '',
     '## Related Routes',
     `- ${baseUrl}/onboarding`,
@@ -51,34 +58,31 @@ export function buildPlatformPricingMarkdown(origin: string): string {
 export function buildPlatformFeaturesMarkdown(origin: string): string {
   const baseUrl = normalizeOrigin(origin);
 
+  const capabilityLines = PLATFORM_FEATURE_CATEGORIES.flatMap((category) => [
+    `### ${category.label}`,
+    ...category.items.map((item) => {
+      const qualifier = item.availability ? ` (${item.availability})` : '';
+      return `- ${item.title}${qualifier}: ${item.description}`;
+    }),
+    '',
+  ]);
+
   return [
     '# Baci Features',
     '',
-    '> Feature summary for the Baci platform.',
+    '> Feature summary for the Baci platform, including AI-powered store generation, price negotiations, discount codes, local payments, mobile admin, and agent-ready commerce.',
+    '',
+    `> ${PLATFORM_AVAILABILITY_NOTE}`,
     '',
     '## Capabilities',
-    '- AI-powered store generation: generate structure, copy, and branding from business inputs.',
-    '- Smart theming: derive and apply brand colors from uploaded assets.',
-    '- Inventory management: manage products, variants, and stock alerts.',
-    '- Store analytics: review performance, sales and reporting with available data and plan access.',
-    '- Mobile-first storefronts: responsive experiences optimized for mobile shoppers.',
-    '- Domain purchase and management: search, register or connect domains; eligibility, payment and DNS setup apply. Android in-app purchasing is not enabled.',
-    '- Payments and checkout: configure supported Paystack, Korapay, Credit Direct and pay-on-delivery options; country, currency, provider and merchant configuration apply.',
-    '- Shipping and fulfillment: supported zones, rates, pickup, quotes, booking and tracking workflows; carrier coverage and configuration apply.',
-    '- Jumia sales channel: authorized marketplace product and order synchronization, subject to access and provider connection.',
-    '- Invoices and receipts: order documents, staff-entered orders and payment records with relevant permissions.',
-    '- Team permissions: roles, access and suspension, subject to subscription and permissions.',
-    '- Bulk catalog imports: supported CSV import, variants and inventory; format and validation rules apply.',
-    '- Mobile-admin: supported expense/profit reporting and failed or stale unpaid-order follow-ups; complete inputs and permissions required.',
-    '- Growth integrations: supported analytics, advertising and feeds; provider setup and consent apply, without guaranteed results.',
-    '- Agent-ready commerce: ACP and UCP discovery, structured catalog access, carts, checkout sessions and order reads. Capability readiness and signed authorization apply; not automatic ChatGPT or Google shopping admission.',
-    '',
+    ...capabilityLines,
     '## Agent Access Boundaries',
     '- This feature summary is not a list of callable MCP tools or protocol certification.',
     '- Buyer-facing shopping and merchant/admin tools have different identities, tenants and permissions. Discover actual tools from the relevant connector; do not infer tool availability from dashboard features.',
     '- Sensitive purchases and merchant writes require explicit authorization and supported approval flows. Product assistance is not unconstrained autonomous operation.',
     '',
     '## Related Routes',
+    `- ${baseUrl}/features`,
     `- ${baseUrl}/pricing`,
     `- ${baseUrl}/onboarding`,
     '',

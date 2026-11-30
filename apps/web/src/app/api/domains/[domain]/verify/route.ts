@@ -11,6 +11,7 @@ import {
 import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import { createClient } from '@/lib/supabase/server';
 import { vercel } from '@/lib/vercel';
+import { handleSaasDomainVerification } from './saas-verify-handler';
 
 /**
  * Parse Vercel verification challenges into user-friendly error messages
@@ -126,7 +127,34 @@ export async function POST(
       );
     }
 
-    // Call Vercel Verify API
+    // Check if this domain uses the Cloudflare for SaaS binding lifecycle
+    const { data: bindingRow, error: bindingError } = await supabase
+      .from('domain_provider_bindings')
+      .select(
+        'id, domain_id, hostname, cloudflare_zone_id, cloudflare_hostname_id, lifecycle_state, provider_verification_records'
+      )
+      .eq('domain_id', domainRecord.id)
+      .maybeSingle();
+
+    if (bindingError) {
+      console.error('Error querying domain provider binding:', bindingError);
+      return NextResponse.json(
+        { success: false, error: 'Failed to inspect domain lifecycle state' },
+        { status: 500 }
+      );
+    }
+
+    if (bindingRow) {
+      return await handleSaasDomainVerification({
+        bindingRow,
+        domainId: domainRecord.id,
+        getVerificationErrorMessage,
+        merchantId,
+        supabase,
+      });
+    }
+
+    // Call Vercel Verify API (legacy Vercel BYOD flow)
     let verifyResult: Awaited<ReturnType<typeof vercel.verifyDomain>>;
     try {
       verifyResult = await vercel.verifyDomain(domain);

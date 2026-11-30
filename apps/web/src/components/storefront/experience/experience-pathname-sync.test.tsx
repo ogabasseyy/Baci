@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const pathnameState = vi.hoisted(() => ({
   pending: null as Promise<never> | null,
   value: '/acme/collections/deals',
+  search: '',
 }));
 
 vi.mock('next/navigation', () => ({
@@ -14,6 +15,7 @@ vi.mock('next/navigation', () => ({
     }
     return pathnameState.value;
   },
+  useSearchParams: () => new URLSearchParams(pathnameState.search),
 }));
 
 import { ExperiencePathnameSync } from './experience-pathname-sync';
@@ -22,13 +24,31 @@ describe('ExperiencePathnameSync', () => {
   beforeEach(() => {
     pathnameState.pending = null;
     pathnameState.value = '/acme/collections/deals';
+    pathnameState.search = '';
   });
 
-  it('reports resolved pathname and isolates Suspense when usePathname suspends', () => {
+  it('reports resolved pathname, observes search-only changes, and isolates Suspense when usePathname suspends', () => {
     const onPathnameChange = vi.fn();
+    const onLocationChange = vi.fn();
 
-    render(<ExperiencePathnameSync onPathnameChange={onPathnameChange} />);
+    const { rerender } = render(
+      <ExperiencePathnameSync
+        onPathnameChange={onPathnameChange}
+        onLocationChange={onLocationChange}
+      />
+    );
     expect(onPathnameChange).toHaveBeenCalledWith('/acme/collections/deals');
+    expect(onLocationChange).toHaveBeenCalledTimes(1);
+
+    pathnameState.search = 'brand=Apple&sort=price';
+    rerender(
+      <ExperiencePathnameSync
+        onPathnameChange={onPathnameChange}
+        onLocationChange={onLocationChange}
+      />
+    );
+    expect(onLocationChange).toHaveBeenCalledTimes(2);
+    expect(onLocationChange).toHaveBeenLastCalledWith('brand=Apple&sort=price');
 
     pathnameState.pending = new Promise<never>(() => undefined);
     render(

@@ -1,0 +1,114 @@
+export function buildDeclaredRouteMatcherSnippet(): string {
+  return `
+const RM_DECODE_URI = decodeURIComponent;
+const RM_FN_CALL = Function.prototype.call;
+const RM_STR_INDEX_OF = RM_FN_CALL.bind(String.prototype.indexOf);
+const RM_STR_SLICE = RM_FN_CALL.bind(String.prototype.slice);
+const RM_OBJ_CREATE = Object.create;
+const RM_OBJ_FREEZE = Object.freeze;
+
+function rmStartsWith(str, prefix) {
+  return typeof str === 'string' && str.length >= prefix.length && RM_STR_SLICE(str, 0, prefix.length) === prefix;
+}
+
+function rmIsCanonicalPathname(pathname) {
+  if (typeof pathname !== 'string' || pathname.length === 0) return false;
+  if (!rmStartsWith(pathname, '/')) return false;
+  if (pathname === '/') return true;
+  if (RM_STR_SLICE(pathname, pathname.length - 1) === '/') return false;
+  return RM_STR_INDEX_OF(pathname, '//') === -1;
+}
+
+function rmSplitPathSegments(pathname) {
+  const box = RM_OBJ_CREATE(null);
+  if (pathname === '/') {
+    box.length = 0;
+    return box;
+  }
+  let count = 0;
+  let cursor = 1;
+  const len = pathname.length;
+  while (cursor <= len) {
+    const slash = RM_STR_INDEX_OF(pathname, '/', cursor);
+    const end = slash === -1 ? len : slash;
+    box[count] = RM_STR_SLICE(pathname, cursor, end);
+    count += 1;
+    if (slash === -1) break;
+    cursor = slash + 1;
+  }
+  box.length = count;
+  return box;
+}
+
+function safeDecodeSegment(raw) {
+  try { return RM_DECODE_URI(raw); } catch { return null; }
+}
+
+function isDynamicRouteSegment(seg) {
+  return (
+    rmStartsWith(seg, ':') ||
+    (rmStartsWith(seg, '[') && seg.length >= 2 && RM_STR_SLICE(seg, seg.length - 1) === ']')
+  );
+}
+
+const RANKED_DECLARED_ROUTES = RM_OBJ_FREEZE(
+  (Array.isArray(DECLARED_ROUTES) ? DECLARED_ROUTES : [])
+    .filter((route) => rmIsCanonicalPathname(route?.path))
+    .map((route, idx) => {
+      const parsedBox = rmSplitPathSegments(route.path);
+      const segs = [];
+      const dynFlags = [];
+      let staticCount = 0;
+      for (let i = 0; i < parsedBox.length; i++) {
+        const s = parsedBox[i];
+        const dyn = isDynamicRouteSegment(s);
+        segs[i] = s;
+        dynFlags[i] = dyn;
+        if (!dyn) staticCount += 1;
+      }
+      return RM_OBJ_FREEZE({
+        route: RM_OBJ_FREEZE({ path: route?.path, view: route?.view }),
+        idx,
+        segs: RM_OBJ_FREEZE(segs),
+        dynFlags: RM_OBJ_FREEZE(dynFlags),
+        staticCount,
+      });
+    })
+    .sort((a, b) => {
+      if (b.staticCount !== a.staticCount) return b.staticCount - a.staticCount;
+      const minLen = Math.min(a.dynFlags.length, b.dynFlags.length);
+      for (let i = 0; i < minLen; i++) {
+        if (a.dynFlags[i] !== b.dynFlags[i]) return a.dynFlags[i] ? 1 : -1;
+      }
+      return a.idx - b.idx;
+    })
+);
+
+function matchDeclaredRoute(pathname) {
+  if (!rmIsCanonicalPathname(pathname)) return null;
+  if (pathname === '/_baci' || rmStartsWith(pathname, '/_baci/')) return null;
+  const reqSegs = rmSplitPathSegments(pathname);
+  for (let eIdx = 0; eIdx < RANKED_DECLARED_ROUTES.length; eIdx++) {
+    const { route, segs, dynFlags } = RANKED_DECLARED_ROUTES[eIdx];
+    if (segs.length !== reqSegs.length) continue;
+    const params = RM_OBJ_CREATE(null);
+    let matched = true;
+    for (let i = 0; i < segs.length; i++) {
+      const pat = segs[i];
+      const seg = reqSegs[i];
+      if (dynFlags[i]) {
+        const decoded = safeDecodeSegment(seg);
+        if (decoded === null) return { view: 'bad_request', params: RM_OBJ_CREATE(null) };
+        const pName = rmStartsWith(pat, ':') ? RM_STR_SLICE(pat, 1) : RM_STR_SLICE(pat, 1, -1);
+        params[pName] = decoded;
+      } else if (pat !== seg) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return { view: route.view, params };
+  }
+  return null;
+}
+`;
+}

@@ -23,6 +23,7 @@ DECLARE
   funding private.paid_order_verified_funding%ROWTYPE;
   verified_funding boolean;
   has_credit_direct_capture boolean := false;
+  fee_bearing_paystack boolean := false;
   bound_unallocated_count bigint := 0;
 BEGIN
   SELECT * INTO o FROM public.orders WHERE id = p_order_id;
@@ -37,6 +38,14 @@ BEGIN
     SELECT count(*) INTO bound_unallocated_count FROM private.paid_order_bank_evidence
     WHERE bound_order_id = o.id AND direction = 'incoming' AND allocation IS NULL;
     has_credit_direct_capture := private.verified_credit_direct_capture(o.id) IS NOT NULL;
+  ELSE
+    SELECT EXISTS (
+      SELECT 1 FROM public.transactions t
+      WHERE t.order_id = o.id AND t.merchant_id = o.merchant_id
+        AND t.transaction_type = 'payment' AND t.status = 'completed'
+        AND t.gateway = 'paystack'
+        AND t.gateway_response ? 'baci_paystack_checkout_customer_fee_minor'
+    ) INTO fee_bearing_paystack;
   END IF;
 
   RETURN EXISTS (
@@ -140,6 +149,7 @@ BEGIN
           AND has_credit_direct_capture))
       AND (NOT verified_funding OR bound_unallocated_count <=
         CASE WHEN candidate.price > item.price THEN 1 ELSE 0 END)
+      AND (NOT fee_bearing_paystack OR candidate.price = item.price)
     LIMIT 1
   );
 END;

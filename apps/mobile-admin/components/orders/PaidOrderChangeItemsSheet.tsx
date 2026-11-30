@@ -53,9 +53,12 @@ export function PaidOrderChangeItemsSheet({
   const { pending, pendingUnreadable, pendingUnreadableReason } = amendment;
   const storageReadFailure = pendingUnreadableReason === 'storage-read';
   const storageCleanupFailure = pendingUnreadableReason === 'storage-cleanup';
-  const requiresEvidence =
-    preview?.bankEvidence !== undefined && preview.adjustmentMinor > 0;
   const canRecordStaffTopUp = preview?.canRecordStaffTopUp === true;
+  const requiresPayment = (preview?.adjustmentMinor ?? 0) > 0;
+  const requiresEvidence =
+    preview !== null &&
+    preview.adjustmentMinor > 0 &&
+    (preview.bankEvidence !== undefined || !canRecordStaffTopUp);
   const staffTopUp = staffTopUpSchema.safeParse(
     staffMethod === 'pos'
       ? { method: staffMethod, receiptReference }
@@ -239,10 +242,21 @@ export function PaidOrderChangeItemsSheet({
                   inputStyle={inputStyle}
                   busy={busy}
                   canRefund={amendment.canRefund}
-                  evidence={{ id: evidenceId, select: setEvidenceId }}
+                  evidence={{
+                    id: evidenceId,
+                    select: (id) => {
+                      setStaffMethod(null);
+                      setReceiptReference('');
+                      setEvidenceId(id);
+                    },
+                  }}
                   staffPayment={{
                     method: staffMethod,
-                    selectMethod: setStaffMethod,
+                    selectMethod: (method) => {
+                      setEvidenceId('');
+                      setReceiptReference('');
+                      setStaffMethod(method);
+                    },
                     receiptReference,
                     setReceiptReference,
                   }}
@@ -259,28 +273,33 @@ export function PaidOrderChangeItemsSheet({
                   canRecordStaffTopUp
                     ? 'Record payment and confirm change'
                     : 'Confirm change',
-                  () =>
+                  () => {
+                    if (!agreed) return;
                     void run(async () =>
                       showOutcome(
                         await amendment.confirm({
                           previewId: preview.previewId,
                           idempotencyKey: generateUUID(),
                           reason: reason.trim(),
-                          customerAgreed: true,
-                          ...(canRecordStaffTopUp && staffTopUp
-                            ? { staffTopUp }
-                            : requiresEvidence
-                              ? { bankEvidenceId: evidenceId }
+                          customerAgreed: agreed,
+                          ...(requiresPayment && requiresEvidence && evidenceId
+                            ? { bankEvidenceId: evidenceId }
+                            : requiresPayment &&
+                                canRecordStaffTopUp &&
+                                staffTopUp
+                              ? { staffTopUp }
                               : {}),
                         })
                       )
-                    ),
+                    );
+                  },
                   !amendment.canStart ||
+                    !amendment.workspaceFresh ||
                     !agreed ||
                     !reason.trim() ||
-                    (canRecordStaffTopUp
-                      ? !staffTopUp
-                      : requiresEvidence && !evidenceId) ||
+                    (requiresPayment &&
+                      !(requiresEvidence && evidenceId) &&
+                      !(canRecordStaffTopUp && staffTopUp)) ||
                     (preview.adjustmentMinor < 0 && !amendment.canRefund)
                 )}
               </>

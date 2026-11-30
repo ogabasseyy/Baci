@@ -58,6 +58,7 @@ const lineSchema = z.object({
   name: z.string(),
   variantName: z.string().nullish(),
   condition: z.string().nullish(),
+  unitPriceMinor: moneyMinor,
   quantity: z.number().int().positive(),
 });
 export const previewSchema = z.object({

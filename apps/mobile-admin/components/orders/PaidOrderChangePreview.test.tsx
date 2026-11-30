@@ -17,8 +17,16 @@ it('shows the quoted increase and keeps receipt entry tied to the POS choice', (
   const props: Parameters<typeof PaidOrderChangePreview>[0] = {
     preview: {
       previewId: 'preview',
-      beforeLine: { name: 'Tecno Pop 10', quantity: 1 },
-      afterLine: { name: 'Tecno Pop 20', quantity: 1 },
+      beforeLine: {
+        name: 'Tecno Pop 10',
+        unitPriceMinor: 100000,
+        quantity: 1,
+      },
+      afterLine: {
+        name: 'Tecno Pop 20',
+        unitPriceMinor: 120000,
+        quantity: 1,
+      },
       beforeTotalMinor: 12986750,
       afterTotalMinor: 14986750,
       adjustmentMinor: 2000000,
@@ -44,6 +52,12 @@ it('shows the quoted increase and keeps receipt entry tied to the POS choice', (
     setReason: vi.fn(),
   };
   const { rerender } = render(<PaidOrderChangePreview {...props} />);
+  expect(
+    screen.getByText('Original · Tecno Pop 10 × 1 · ₦1000.00')
+  ).toBeTruthy();
+  expect(
+    screen.getByText('Revised · Tecno Pop 20 × 1 · ₦1200.00')
+  ).toBeTruthy();
   expect(screen.getByText('Extra payment ₦20000.00')).toBeTruthy();
   expect(
     screen.queryByRole('textbox', { name: 'POS receipt reference' })

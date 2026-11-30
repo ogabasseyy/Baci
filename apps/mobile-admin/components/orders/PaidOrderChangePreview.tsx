@@ -48,9 +48,9 @@ export function PaidOrderChangePreview({
   const { colors } = useTheme();
   const money = (minor: number) => formatPrice(minor / 100);
   const canRecordStaffTopUp = preview.canRecordStaffTopUp === true;
-  const requiresEvidence = Boolean(
-    preview.bankEvidence && preview.adjustmentMinor > 0
-  );
+  const requiresEvidence =
+    preview.adjustmentMinor > 0 &&
+    (preview.bankEvidence !== undefined || !canRecordStaffTopUp);
   return (
     <>
       {[preview.beforeLine, preview.afterLine].map((line, index) => (
@@ -64,10 +64,7 @@ export function PaidOrderChangePreview({
             variantName: line.variantName,
             condition: line.condition,
           })}{' '}
-          × {line.quantity} ·{' '}
-          {money(
-            index === 0 ? preview.beforeTotalMinor : preview.afterTotalMinor
-          )}
+          × {line.quantity} · {money(line.unitPriceMinor)}
         </Text>
       ))}
       <Text style={{ color: colors.text }}>
@@ -114,25 +111,26 @@ export function PaidOrderChangePreview({
           )}
         </>
       )}
-      {requiresEvidence && !canRecordStaffTopUp && (
-        <>
-          <Text style={{ color: colors.text }}>
-            {preview.bankEvidence?.length
-              ? 'Select the verified top-up.'
-              : 'No matching payment has been verified. Finance must verify the incoming payment before this change can be confirmed.'}
-          </Text>
-          {preview.bankEvidence?.map((entry) => (
-            <View key={entry.id}>
-              {action(
-                `${entry.method === 'cash' ? 'Cash' : entry.method === 'pos' ? 'POS' : 'Bank transfer'} · ${money(entry.amountMinor)} · ${entry.id.slice(0, 8)}`,
-                () => evidence.select(entry.id),
-                false,
-                evidence.id === entry.id
-              )}
-            </View>
-          ))}
-        </>
-      )}
+      {requiresEvidence &&
+        (preview.bankEvidence?.length || !canRecordStaffTopUp) && (
+          <>
+            <Text style={{ color: colors.text }}>
+              {preview.bankEvidence?.length
+                ? 'Select the verified top-up.'
+                : 'No matching payment has been verified. Finance must verify the incoming payment before this change can be confirmed.'}
+            </Text>
+            {preview.bankEvidence?.map((entry) => (
+              <View key={entry.id}>
+                {action(
+                  `${entry.method === 'cash' ? 'Cash' : entry.method === 'pos' ? 'POS' : 'Bank transfer'} · ${money(entry.amountMinor)} · ${entry.id}`,
+                  () => evidence.select(entry.id),
+                  false,
+                  evidence.id === entry.id
+                )}
+              </View>
+            ))}
+          </>
+        )}
       {preview.adjustmentMinor < 0 && !canRefund && (
         <Text style={{ color: colors.textSecondary }}>
           A staff member with refund permission must confirm.

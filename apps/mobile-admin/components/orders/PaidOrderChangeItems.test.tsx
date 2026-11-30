@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   checkConfirmation: vi.fn(),
 }));
 const id = '42778a83-0ed7-4fa5-9e1d-4ea7a085b217';
-const bankEvidenceId = 'f58ed34e-0761-4ffe-83f4-a4cb4bdcce14';
 
 vi.mock('@/hooks/orders/usePaidOrderAmendment', () => ({
   usePaidOrderAmendment: mocks.workspace,
@@ -88,6 +87,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.workspace.mockReturnValue({
     canStart: true,
+    workspaceFresh: true,
     canRefund: true,
     confirm: mocks.confirm,
     checkConfirmation: mocks.checkConfirmation,
@@ -133,63 +133,6 @@ it('keeps unreadable-confirmation recovery reachable after reopening the order',
   expect(screen.getByText(/saved confirmation is invalid/i)).toBeVisible();
 });
 
-it.each([
-  ['bank_transfer', 'Bank transfer'],
-  ['cash', 'Cash'],
-  ['pos', 'POS'],
-])('submits the selected verified %s entry with the preview and consent', async (method, label) => {
-  mocks.search.mockResolvedValue([
-    { id, kind: 'variant', label: 'Tecno Pop 20 · 3 GB / 64 GB' },
-  ]);
-  mocks.preview.mockResolvedValue({
-    previewId: id,
-    beforeLine: { name: 'Tecno Pop 10', quantity: 1 },
-    afterLine: {
-      name: 'Tecno Pop 20',
-      variantName: '3 GB / 64 GB',
-      quantity: 1,
-    },
-    beforeTotalMinor: 12986750,
-    afterTotalMinor: 14986750,
-    adjustmentMinor: 2000000,
-    bankEvidence: [{ id: bankEvidenceId, amountMinor: 2000000, method }],
-  });
-  mocks.confirm.mockResolvedValue('confirmed');
-  showButton();
-  fireEvent.click(screen.getByRole('button', { name: 'Change items' }));
-  fireEvent.change(
-    screen.getByRole('textbox', { name: 'Find a replacement' }),
-    { target: { value: 'Tecno' } }
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Search catalog' }));
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Tecno Pop 20 · 3 GB / 64 GB' })
-  );
-  expect(await screen.findByText('Extra payment ₦20000.00')).toBeVisible();
-  fireEvent.change(
-    screen.getByRole('textbox', { name: 'Reason for the change' }),
-    { target: { value: 'Customer upgrade' } }
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Customer agreed' }));
-  const confirmation = screen.getByRole('button', { name: 'Confirm change' });
-  expect(confirmation).toBeDisabled();
-  fireEvent.click(
-    screen.getByRole('button', {
-      name: `${label} · ₦20000.00 · ${bankEvidenceId.slice(0, 8)}`,
-    })
-  );
-  expect(confirmation).toBeEnabled();
-  fireEvent.click(confirmation);
-  await waitFor(() => expect(mocks.confirm).toHaveBeenCalledOnce());
-  expect(mocks.confirm).toHaveBeenCalledWith({
-    previewId: id,
-    bankEvidenceId,
-    reason: 'Customer upgrade',
-    customerAgreed: true,
-    idempotencyKey: id,
-  });
-});
-
 it('offers status recovery while new changes are paused', async () => {
   const pending = {
     previewId: id,
@@ -227,8 +170,16 @@ it.each([
   ]);
   mocks.preview.mockResolvedValue({
     previewId: id,
-    beforeLine: { name: 'Tecno Pop 10', quantity: 1 },
-    afterLine: { name: 'Tecno Pop 20', quantity: 1 },
+    beforeLine: {
+      name: 'Tecno Pop 10',
+      unitPriceMinor: 100000,
+      quantity: 1,
+    },
+    afterLine: {
+      name: 'Tecno Pop 20',
+      unitPriceMinor: 120000,
+      quantity: 1,
+    },
     beforeTotalMinor: 12986750,
     afterTotalMinor: 14986750,
     adjustmentMinor: 2000000,

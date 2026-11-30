@@ -249,6 +249,7 @@ export function usePaidOrderAmendment(
     canStart: Boolean(
       !deferWorkspace &&
         workspace.isSuccess &&
+        !workspace.isFetching &&
         workspace.data.canStart &&
         pending.isSuccess &&
         !pendingUnreadable
@@ -260,7 +261,7 @@ export function usePaidOrderAmendment(
       workspace.data?.isVerifiedFunding && workspace.data.canRefund
         ? workspace.data
         : null,
-    workspaceFresh: workspace.isSuccess,
+    workspaceFresh: workspace.isSuccess && !workspace.isFetching,
     operatorId: user?.id,
     refreshOrder,
     pending: pendingPayload,

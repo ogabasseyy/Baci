@@ -292,7 +292,15 @@ describe('resolveCartRequestContext', () => {
       wrongScopeError: 'not_found',
     });
 
-    expect(result).toEqual({ error: 'not_found', ok: false });
+    expect(result).toEqual({
+      error: 'not_found',
+      merchant: {
+        customDomain: null,
+        id: '11111111-1111-4111-8111-111111111111',
+        slug: 'ogabassey',
+      },
+      ok: false,
+    });
   });
 
   it('accepts either scope when a route allows both', async () => {

@@ -50,6 +50,7 @@ export function executeMockSurvivalRpc(
 ) {
   switch (name) {
     case 'resolve_storefront_auth_merchant':
+    case 'resolve_storefront_cart_preview_merchant':
       return {
         data: [
           {

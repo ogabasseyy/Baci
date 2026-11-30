@@ -430,6 +430,78 @@ describe('resolveCartMerchant on the platform API host', () => {
       expect.objectContaining({ p_identifier: 'ogabassey' })
     );
   });
+
+  it('resolves UUID preview origins via resolve_storefront_cart_preview_merchant without a query/body slug and keeps unpublished slugs unavailable', async () => {
+    const rpc = vi.fn(async (fn: string, args: { p_identifier: string }) => ({
+      data:
+        fn === 'resolve_storefront_cart_preview_merchant' &&
+        args.p_identifier === MERCHANT_ID
+          ? [merchantRow()]
+          : [],
+      error: null,
+    }));
+
+    const previewResult = await resolveCartMerchant(
+      new Request('https://api.usebaci.com/api/storefront/cart/commands', {
+        headers: {
+          host: 'api.usebaci.com',
+          origin:
+            'https://p-11111111111141118111111111111111-build9.baci-preview.com',
+        },
+      }),
+      {
+        loadMerchantFeatures: async () => ({
+          premium_features: ['edge_anonymous_cart'],
+        }),
+        resolveAlias: async () => null,
+        rootDomain: 'usebaci.com',
+        rpcClient: { rpc },
+      }
+    );
+
+    expect(previewResult).toMatchObject({
+      merchant: { id: MERCHANT_ID, slug: 'ogabassey' },
+      ok: true,
+    });
+    expect(rpc).toHaveBeenCalledWith(
+      'resolve_storefront_cart_preview_merchant',
+      { p_identifier: MERCHANT_ID }
+    );
+
+    // Without a matching UUID preview origin, raw UUID query hints do not
+    // invoke the preview UUID resolver.
+    const rawUuidQuery = await resolveCartMerchant(
+      new Request(
+        `https://api.usebaci.com/api/storefront/cart?merchantSlug=${MERCHANT_ID}`,
+        { headers: { host: 'api.usebaci.com' } }
+      ),
+      {
+        resolveAlias: async () => null,
+        rootDomain: 'usebaci.com',
+        rpcClient: { rpc },
+      }
+    );
+    expect(rawUuidQuery).toEqual({ error: 'merchant_unresolved', ok: false });
+
+    // Slug-shaped baci-preview.com origins never unlock unpublished merchants.
+    const unpublishedPreview = await resolveCartMerchant(
+      new Request('https://api.usebaci.com/api/storefront/cart/bootstrap', {
+        headers: {
+          host: 'api.usebaci.com',
+          origin: 'https://ogabassey.baci-preview.com',
+        },
+      }),
+      {
+        resolveAlias: async () => null,
+        rootDomain: 'usebaci.com',
+        rpcClient: rpcClientReturning([merchantRow({ is_published: false })]),
+      }
+    );
+    expect(unpublishedPreview).toEqual({
+      error: 'merchant_unavailable',
+      ok: false,
+    });
+  });
 });
 
 it('uses the validated merchant hint on the staging API hosts', async () => {

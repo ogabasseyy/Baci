@@ -66,6 +66,25 @@ BEGIN
   IF position('edge_anonymous_cart' IN v_def) > 0 THEN
     RAISE EXCEPTION 'commerce_cart_receive_authorized must remain gated on shared_cart';
   END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.resolve_storefront_cart_preview_merchant(v_merchant) AS p
+    WHERE p.id = v_merchant AND p.slug = 'edge-anon-cart-check' AND p.is_published IS TRUE
+  ) THEN
+    RAISE EXCEPTION 'resolve_storefront_cart_preview_merchant must resolve published merchant by UUID';
+  END IF;
+
+  UPDATE public.merchants
+  SET is_published = false
+  WHERE id = v_merchant;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.resolve_storefront_cart_preview_merchant(v_merchant)
+  ) THEN
+    RAISE EXCEPTION 'resolve_storefront_cart_preview_merchant must never return unpublished merchants';
+  END IF;
 END $$;
 
 ROLLBACK;

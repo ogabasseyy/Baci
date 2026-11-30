@@ -248,8 +248,9 @@ describe('CSRF Protection', () => {
         {
           headers: {
             'Content-Type': 'application/json',
-            Cookie: 'ambient=1',
+            Cookie: 'csrf-token=ambient-token',
             Host: 'api.usebaci.com',
+            Origin: 'https://ogabassey.mybaci.store',
           },
           method: 'POST',
         }

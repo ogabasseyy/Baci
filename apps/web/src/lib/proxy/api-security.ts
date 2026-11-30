@@ -8,7 +8,10 @@ import {
   KLUMP_WEBHOOK_API_PATH,
   matchAliasApiPrefixShape,
 } from '@/lib/proxy/api-alias';
-import { isAllowedEdgeCartOriginShape } from '@/lib/proxy/edge-cart-origin';
+import {
+  EDGE_CART_CORS_API_PATHS,
+  isAllowedEdgeCartOriginShape,
+} from '@/lib/proxy/edge-cart-origin';
 import {
   getSlugForOriginCustomDomain,
   isLocalhost,
@@ -81,9 +84,14 @@ export async function runApiSecurityStage(
       !isAliasApiShaped &&
       apiRateLimitPathname.startsWith('/api/internal/') &&
       isAuthenticatedInternalRequest(request);
+    const rateLimitPathname =
+      request.method === 'OPTIONS' &&
+      EDGE_CART_CORS_API_PATHS.has(apiRateLimitPathname)
+        ? '/api/storefront/cart/preflight'
+        : apiRateLimitPathname;
     const rateLimitResult = isExemptInternalCall
       ? null
-      : await checkRateLimit(request, apiRateLimitPathname);
+      : await checkRateLimit(request, rateLimitPathname);
     if (rateLimitResult && !rateLimitResult.allowed) {
       return createRateLimitResponse(
         rateLimitResult.limit,

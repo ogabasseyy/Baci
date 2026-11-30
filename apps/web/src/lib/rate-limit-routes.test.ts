@@ -101,6 +101,10 @@ describe('rate-limit route matching', () => {
     expect(
       getRateLimitConfig('/api/storefront/cart/commands').config.maxRequests
     ).toBe(100);
+    expect(getRateLimitConfig('/api/storefront/cart/preflight')).toMatchObject({
+      pattern: '/api/storefront/cart/preflight',
+      config: { maxRequests: 600, windowMs: 60_000 },
+    });
   });
 
   it('bounds handoff issue, redeem and preview below the storefront bucket', () => {

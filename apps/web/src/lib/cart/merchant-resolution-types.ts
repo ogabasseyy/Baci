@@ -15,7 +15,9 @@ export type MerchantResolutionError =
 
 export interface MerchantRpcClient {
   rpc(
-    functionName: 'resolve_storefront_auth_merchant',
+    functionName:
+      | 'resolve_storefront_auth_merchant'
+      | 'resolve_storefront_cart_preview_merchant',
     args: { p_identifier: string }
   ): PromiseLike<{ data: unknown; error: unknown }>;
 }

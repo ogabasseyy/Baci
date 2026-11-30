@@ -3,10 +3,7 @@ import {
   finalizeCartCorsResponse,
   resolveVerifiedCartCorsOrigin,
 } from '@/lib/cart/edge-cart-cors';
-import {
-  classifyCartRequestOrigin,
-  isBaciPreviewOrigin,
-} from '@/lib/cart/edge-cart-cors-origin';
+import { classifyCartRequestOrigin } from '@/lib/cart/edge-cart-cors-origin';
 import { rpcHandoffMerchantId, rpcPreviewHandoff } from '@/lib/cart/handoff';
 import { isMcpWebsiteHandoff } from '@/lib/cart/mcp-handoff-preview';
 import {
@@ -62,6 +59,12 @@ export async function previewCartHandoffResponse(request: NextRequest) {
       );
     }
 
+    // The pairing secret travels in a dedicated header, never in the URL:
+    // application logging must never record request headers for this route
+    // (and proxy/APM pipelines must redact x-handoff-token like an
+    // Authorization header) so the secret stays out of telemetry.
+    // Non-browser requests with no Origin header remain token-gated solely
+    // by the handoff id/token pair via rpcHandoffMerchantId.
     const parsedToken = cartHandoffPairingTokenSchema.safeParse(
       request.headers.get('x-handoff-token')
     );
@@ -82,7 +85,6 @@ export async function previewCartHandoffResponse(request: NextRequest) {
 
     if (originInfo.kind === 'cross-origin') {
       const resolvedMerchant = await resolveCartMerchant(request, {
-        allowUnpublished: isBaciPreviewOrigin(request),
         loadMerchantFeatures: createAnonMerchantFeatureLookup(
           createAnonClient()
         ),

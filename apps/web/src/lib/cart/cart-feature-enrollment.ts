@@ -20,7 +20,7 @@ export function createAnonMerchantFeatureLookup(
   return async (merchantId: string) => {
     const { data, error } = await client
       .from('merchants')
-      .select('premium_features, plan_tier, plan_expires_at, feature_settings')
+      .select('premium_features, plan_tier, plan_expires_at')
       .eq('id', merchantId)
       .maybeSingle();
     if (error) {

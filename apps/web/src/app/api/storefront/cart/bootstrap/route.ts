@@ -7,7 +7,6 @@ import {
   handleCartCorsPreflight,
   resolveVerifiedCartCorsOrigin,
 } from '@/lib/cart/edge-cart-cors';
-import { isBaciPreviewOrigin } from '@/lib/cart/edge-cart-cors-origin';
 import {
   cartSessionCookieName,
   readCookieFromRequest,
@@ -103,7 +102,6 @@ export async function POST(request: NextRequest) {
     }
 
     const merchant = await resolveCartMerchant(request, {
-      allowUnpublished: isBaciPreviewOrigin(request),
       bodyHint: parsedBody.data.merchantSlug ?? null,
       resolveAlias: getCurrentSlugForAlias,
       rpcClient: createAnonClient(),

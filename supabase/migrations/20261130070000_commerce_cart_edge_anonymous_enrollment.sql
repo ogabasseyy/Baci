@@ -103,3 +103,48 @@ BEGIN
   EXECUTE pg_catalog.replace(v_def, v_lifecycle_needle, v_lifecycle_replacement);
 END
 $edge_anonymous_cart$;
+
+CREATE OR REPLACE FUNCTION public.resolve_storefront_cart_preview_merchant(
+  p_identifier uuid
+)
+RETURNS TABLE (
+  id uuid,
+  slug text,
+  business_name text,
+  is_published boolean,
+  custom_domain text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $$
+  SELECT
+    m.id,
+    m.slug::text AS slug,
+    COALESCE(m.business_name, '')::text AS business_name,
+    COALESCE(m.is_published, false) AS is_published,
+    primary_domain.domain::text AS custom_domain
+  FROM public.merchants AS m
+  LEFT JOIN LATERAL (
+    SELECT d.domain
+    FROM public.domains AS d
+    WHERE d.merchant_id = m.id
+      AND d.is_primary = true
+      AND d.status = 'active'
+    ORDER BY d.updated_at DESC NULLS LAST, d.created_at DESC NULLS LAST, d.id
+    LIMIT 1
+  ) AS primary_domain ON true
+  WHERE p_identifier IS NOT NULL
+    AND m.id = p_identifier
+    AND m.is_published IS TRUE
+  LIMIT 1;
+$$;
+
+COMMENT ON FUNCTION public.resolve_storefront_cart_preview_merchant(uuid) IS
+  'Resolves published merchant identity fields by UUID exclusively for p-<32hex>-<build>.baci-preview.com cart origin hints.';
+
+REVOKE ALL ON FUNCTION public.resolve_storefront_cart_preview_merchant(uuid)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.resolve_storefront_cart_preview_merchant(uuid)
+  TO anon, authenticated, service_role;

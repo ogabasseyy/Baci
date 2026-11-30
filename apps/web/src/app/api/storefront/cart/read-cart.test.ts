@@ -5,9 +5,10 @@ import { createCartServerTimer } from '@/lib/cart/server-timing';
 import { getCart } from '@/lib/cart/service';
 import { readCartSnapshotResponse } from './read-cart';
 
-vi.mock('@/lib/cart/request-context', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@/lib/cart/request-context')>();
+vi.mock('@/lib/cart/request-context', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>(
+    '@/lib/cart/request-context'
+  );
   return {
     ...actual,
     cachedCartMerchantLookups: vi.fn(() => ({
@@ -108,6 +109,33 @@ describe('readCartSnapshotResponse', () => {
     );
     await expect(response.json()).resolves.toMatchObject({
       code: 'expired_proof',
+    });
+  });
+
+  it('preserves verified CORS header on bootstrap wrong-scope not_found responses', async () => {
+    vi.mocked(resolveCartRequestContext).mockResolvedValueOnce({
+      error: 'not_found',
+      merchant: MERCHANT,
+      ok: false,
+    });
+
+    const response = await readCartSnapshotResponse(
+      new NextRequest('https://api.usebaci.com/api/storefront/cart', {
+        headers: {
+          authorization: 'Bearer cp1.bootstrap.sig',
+          host: 'api.usebaci.com',
+          origin: 'https://ogabassey.mybaci.store',
+        },
+      }),
+      createCartServerTimer()
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(
+      'https://ogabassey.mybaci.store'
+    );
+    await expect(response.json()).resolves.toMatchObject({
+      code: 'not_found',
     });
   });
 });

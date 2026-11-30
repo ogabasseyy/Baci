@@ -18,9 +18,10 @@ vi.mock('@/lib/cart/quota-identity', () => ({
     resetTime: Date.now() + 60_000,
   })),
 }));
-vi.mock('@/lib/cart/request-context', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@/lib/cart/request-context')>();
+vi.mock('@/lib/cart/request-context', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>(
+    '@/lib/cart/request-context'
+  );
   return {
     ...actual,
     createAnonMerchantFeatureLookup: vi.fn(() => async () => ({
@@ -71,5 +72,31 @@ describe('previewCartHandoffResponse', () => {
     expect(response.status).toBe(403);
     expect(response.headers.get('Access-Control-Allow-Origin')).toBeNull();
     expect(rpcPreviewHandoff).not.toHaveBeenCalled();
+  });
+
+  it('never logs x-handoff-token header values when an unexpected preview error occurs', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      vi.mocked(rpcHandoffMerchantId).mockRejectedValueOnce(
+        new Error('db timeout')
+      );
+
+      const response = await previewCartHandoffResponse(
+        new NextRequest(
+          `https://api.usebaci.com/api/storefront/cart/handoff?handoff_id=${HANDOFF_ID}`,
+          {
+            headers: {
+              host: 'api.usebaci.com',
+              'x-handoff-token': VALID_TOKEN,
+            },
+          }
+        )
+      );
+
+      expect(response.status).toBe(503);
+      expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(VALID_TOKEN);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

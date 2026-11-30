@@ -8,16 +8,23 @@ import {
 
 const MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
 
-function makeDeps(features: string[] = ['edge_anonymous_cart']) {
+function makeDeps(
+  features: string[] = ['edge_anonymous_cart'],
+  isPublished = true
+) {
   return {
     environment: 'production',
     loadMerchantFeatures: vi.fn(async () => ({ premium_features: features })),
     resolveAlias: vi.fn(async () => null),
     rpcClient: {
-      rpc: vi.fn(async (_fn: string, args: { p_identifier: string }) => {
+      rpc: vi.fn(async (fn: string, args: { p_identifier: string }) => {
         if (
-          args.p_identifier === 'ogabassey' ||
-          args.p_identifier === 'ogabassey.com'
+          (fn === 'resolve_storefront_auth_merchant' &&
+            (args.p_identifier === 'ogabassey' ||
+              args.p_identifier === 'ogabassey.com')) ||
+          (fn === 'resolve_storefront_cart_preview_merchant' &&
+            args.p_identifier === MERCHANT_ID &&
+            isPublished)
         ) {
           return {
             data: [
@@ -25,7 +32,7 @@ function makeDeps(features: string[] = ['edge_anonymous_cart']) {
                 business_name: 'Oga Store',
                 custom_domain: 'ogabassey.com',
                 id: MERCHANT_ID,
-                is_published: true,
+                is_published: isPublished,
                 slug: 'ogabassey',
               },
             ],
@@ -39,19 +46,19 @@ function makeDeps(features: string[] = ['edge_anonymous_cart']) {
 }
 
 describe('handleCartCorsPreflight', () => {
-  it('approves enrolled mybaci.store and custom-domain preflights on api.usebaci.com without credentials', async () => {
+  it('approves enrolled mybaci.store, UUID preview, and probe-header preflights on api.usebaci.com without credentials', async () => {
     const response = await handleCartCorsPreflight(
-      new Request('https://api.usebaci.com/api/storefront/cart/bootstrap', {
+      new Request('https://api.usebaci.com/api/storefront/cart', {
         headers: {
           'access-control-request-headers':
-            'authorization, content-type, x-baci-client-credential',
-          'access-control-request-method': 'POST',
+            'authorization, content-type, x-baci-cart-probe, x-baci-client-credential',
+          'access-control-request-method': 'GET',
           host: 'api.usebaci.com',
           origin: 'https://ogabassey.mybaci.store',
         },
         method: 'OPTIONS',
       }),
-      ['POST'],
+      ['GET', 'POST'],
       makeDeps(['edge_anonymous_cart'])
     );
 
@@ -61,9 +68,65 @@ describe('handleCartCorsPreflight', () => {
     );
     expect(response.headers.get('Access-Control-Allow-Credentials')).toBeNull();
     expect(response.headers.get('Access-Control-Allow-Headers')).toContain(
+      'X-Baci-Cart-Probe'
+    );
+    expect(response.headers.get('Access-Control-Allow-Headers')).toContain(
       'X-Baci-Client-Credential'
     );
     expect(response.headers.get('Vary')).toContain('Origin');
+
+    const uuidPreview = await handleCartCorsPreflight(
+      new Request(
+        `https://api.usebaci.com/api/storefront/cart?merchantSlug=${MERCHANT_ID}`,
+        {
+          headers: {
+            'access-control-request-headers':
+              'authorization, x-baci-cart-probe',
+            'access-control-request-method': 'GET',
+            host: 'api.usebaci.com',
+            origin:
+              'https://p-11111111111141118111111111111111-build7.baci-preview.com',
+          },
+          method: 'OPTIONS',
+        }
+      ),
+      ['GET', 'POST'],
+      makeDeps(['edge_anonymous_cart'])
+    );
+    expect(uuidPreview.status).toBe(204);
+  });
+
+  it('rejects unpublished preview origins and cross-tenant query hints on preflight', async () => {
+    const unpublishedPreview = await handleCartCorsPreflight(
+      new Request('https://api.usebaci.com/api/storefront/cart/bootstrap', {
+        headers: {
+          'access-control-request-method': 'POST',
+          host: 'api.usebaci.com',
+          origin: 'https://ogabassey.baci-preview.com',
+        },
+        method: 'OPTIONS',
+      }),
+      ['POST'],
+      makeDeps(['edge_anonymous_cart'], false)
+    );
+    expect(unpublishedPreview.status).toBe(403);
+
+    const mismatchedQueryHint = await handleCartCorsPreflight(
+      new Request(
+        'https://api.usebaci.com/api/storefront/cart?merchantSlug=other-store',
+        {
+          headers: {
+            'access-control-request-method': 'GET',
+            host: 'api.usebaci.com',
+            origin: 'https://www.ogabassey.com',
+          },
+          method: 'OPTIONS',
+        }
+      ),
+      ['GET', 'POST'],
+      makeDeps(['edge_anonymous_cart'])
+    );
+    expect(mismatchedQueryHint.status).toBe(403);
   });
 
   it('rejects preflight when merchant lacks cart enrollment, uses unexpected headers, or targets browsable *.usebaci.com host', async () => {

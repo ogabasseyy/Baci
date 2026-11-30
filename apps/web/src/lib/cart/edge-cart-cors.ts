@@ -16,7 +16,7 @@ import {
   extractPreviewMerchantUuid,
   isCartCorsOriginBoundToMerchant,
 } from './edge-cart-cors-origin';
-import { resolvePublished } from './merchant-resolution';
+import { queryHint, resolvePublished } from './merchant-resolution';
 import type {
   CartRouteMerchant,
   MerchantRpcClient,
@@ -27,12 +27,13 @@ import { CART_PRIVATE_CACHE_CONTROL, cartErrorResponse } from './response';
 export const CART_CORS_ALLOWED_HEADERS = [
   'authorization',
   'content-type',
+  'x-baci-cart-probe',
   'x-baci-client-credential',
   'x-handoff-token',
 ] as const;
 
 export const CART_CORS_ALLOW_HEADERS_VALUE =
-  'Authorization, Content-Type, X-Baci-Client-Credential, X-Handoff-Token';
+  'Authorization, Content-Type, X-Baci-Cart-Probe, X-Baci-Client-Credential, X-Handoff-Token';
 
 const PREFLIGHT_VARY_HEADER =
   'Origin, Access-Control-Request-Method, Access-Control-Request-Headers';
@@ -70,13 +71,28 @@ function areRequestedHeadersAllowed(headerValue: string | null): boolean {
   return true;
 }
 
-async function isPreflightOriginEnrolled(
+type PreflightEnrollmentResult =
+  | { enrolled: true; merchant: CartRouteMerchant | null; previewUuid?: string }
+  | { enrolled: false };
+
+async function enrollCandidateMerchant(
+  merchant: CartRouteMerchant,
+  deps: CartCorsPreflightDeps,
+  previewUuid?: string
+): Promise<PreflightEnrollmentResult> {
+  const features = await deps.loadMerchantFeatures(merchant.id);
+  return hasRequiredCartEnrollment(features, 'anonymous')
+    ? { enrolled: true, merchant, previewUuid }
+    : { enrolled: false };
+}
+
+async function resolveEnrolledPreflightMerchant(
   originInfo: Extract<
     ReturnType<typeof classifyCartRequestOrigin>,
     { kind: 'cross-origin' }
   >,
   deps: CartCorsPreflightDeps
-): Promise<boolean> {
+): Promise<PreflightEnrollmentResult> {
   const env = deps.environment ?? process.env.NODE_ENV;
   if (
     env !== 'production' &&
@@ -84,54 +100,59 @@ async function isPreflightOriginEnrolled(
       originInfo.hostname === '127.0.0.1' ||
       originInfo.hostname.endsWith('.localhost'))
   ) {
-    return true;
+    return { enrolled: true, merchant: null };
   }
   if (originInfo.protocol !== 'https:' || originInfo.port !== '') {
-    return false;
+    return { enrolled: false };
   }
 
   if (
     originInfo.hostname === EDGE_STOREFRONT_DOMAIN ||
     originInfo.hostname.endsWith(`.${EDGE_STOREFRONT_DOMAIN}`)
   ) {
-    const storeSub = extractSubdomain(
-      originInfo.hostname,
-      EDGE_STOREFRONT_DOMAIN
-    );
-    if (!storeSub || RESERVED_SUBDOMAINS.has(storeSub)) return false;
-    let resolved = await resolvePublished(deps.rpcClient, storeSub, false);
+    const sub = extractSubdomain(originInfo.hostname, EDGE_STOREFRONT_DOMAIN);
+    if (!sub || RESERVED_SUBDOMAINS.has(sub)) return { enrolled: false };
+    let resolved = await resolvePublished(deps.rpcClient, sub, false);
+    let matchedAliasSlug: string | undefined;
     if (!resolved.ok) {
-      const aliasTarget = await deps.resolveAlias(storeSub);
-      if (aliasTarget && aliasTarget !== storeSub) {
+      const aliasTarget = await deps.resolveAlias(sub);
+      if (aliasTarget && aliasTarget !== sub) {
         resolved = await resolvePublished(deps.rpcClient, aliasTarget, false);
+        matchedAliasSlug = sub;
       }
     }
-    if (!resolved.ok) return false;
-    const features = await deps.loadMerchantFeatures(resolved.merchant.id);
-    return hasRequiredCartEnrollment(features, 'anonymous');
+    if (!resolved.ok) return { enrolled: false };
+    return enrollCandidateMerchant(
+      matchedAliasSlug
+        ? { ...resolved.merchant, matchedAliasSlug }
+        : resolved.merchant,
+      deps
+    );
   }
 
   if (
     originInfo.hostname === EDGE_PREVIEW_DOMAIN ||
     originInfo.hostname.endsWith(`.${EDGE_PREVIEW_DOMAIN}`)
   ) {
-    const previewSub = extractSubdomain(
-      originInfo.hostname,
-      EDGE_PREVIEW_DOMAIN
-    );
-    if (!previewSub || RESERVED_SUBDOMAINS.has(previewSub)) return false;
-    const previewUuid = extractPreviewMerchantUuid(previewSub);
+    const sub = extractSubdomain(originInfo.hostname, EDGE_PREVIEW_DOMAIN);
+    if (!sub || RESERVED_SUBDOMAINS.has(sub)) return { enrolled: false };
+    const previewUuid = extractPreviewMerchantUuid(sub);
     if (previewUuid) {
-      const features = await deps.loadMerchantFeatures(previewUuid);
-      return hasRequiredCartEnrollment(features, 'anonymous');
+      const resolved = await resolvePublished(
+        deps.rpcClient,
+        previewUuid,
+        false,
+        'resolve_storefront_cart_preview_merchant'
+      );
+      return resolved.ok && resolved.merchant.id.toLowerCase() === previewUuid
+        ? enrollCandidateMerchant(resolved.merchant, deps, previewUuid)
+        : { enrolled: false };
     }
-    if (previewSub.startsWith('p-')) return false;
-    const resolved = await resolvePublished(deps.rpcClient, previewSub, true);
-    if (!resolved.ok || resolved.merchant.slug.toLowerCase() !== previewSub) {
-      return false;
-    }
-    const features = await deps.loadMerchantFeatures(resolved.merchant.id);
-    return hasRequiredCartEnrollment(features, 'anonymous');
+    if (sub.startsWith('p-')) return { enrolled: false };
+    const resolved = await resolvePublished(deps.rpcClient, sub, false);
+    return resolved.ok && resolved.merchant.slug.toLowerCase() === sub
+      ? enrollCandidateMerchant(resolved.merchant, deps)
+      : { enrolled: false };
   }
 
   const normalizedRoot = ROOT_DOMAIN.toLowerCase();
@@ -141,25 +162,54 @@ async function isPreflightOriginEnrolled(
     originInfo.hostname === 'usebaci.com' ||
     originInfo.hostname.endsWith('.usebaci.com')
   ) {
-    return false;
+    return { enrolled: false };
   }
 
   if (isValidCustomDomain(originInfo.hostname)) {
-    const bare = originInfo.hostname.startsWith('www.')
-      ? originInfo.hostname.slice('www.'.length)
-      : originInfo.hostname;
+    const bare = originInfo.hostname.replace(/^www\./, '');
     const resolved = await resolvePublished(deps.rpcClient, bare, false);
-    if (!resolved.ok) return false;
-    const merchantCustom = resolved.merchant.customDomain
-      ?.trim()
-      .toLowerCase()
-      .replace(/^www\./, '');
-    if (!merchantCustom || merchantCustom !== bare) return false;
-    const features = await deps.loadMerchantFeatures(resolved.merchant.id);
-    return hasRequiredCartEnrollment(features, 'anonymous');
+    const merchantCustom = resolved.ok
+      ? resolved.merchant.customDomain
+          ?.trim()
+          .toLowerCase()
+          .replace(/^www\./, '')
+      : null;
+    return resolved.ok && merchantCustom === bare
+      ? enrollCandidateMerchant(resolved.merchant, deps)
+      : { enrolled: false };
   }
 
-  return false;
+  return { enrolled: false };
+}
+
+async function doesUrlHintMatchPreflightMerchant(
+  urlHint: string | null,
+  preflight: Extract<PreflightEnrollmentResult, { enrolled: true }>,
+  resolveAlias: CartCorsPreflightDeps['resolveAlias']
+): Promise<boolean> {
+  if (!urlHint || !preflight.merchant) return true;
+  const slug = preflight.merchant.slug.toLowerCase();
+  const custom = preflight.merchant.customDomain
+    ?.trim()
+    .toLowerCase()
+    .replace(/^www\./, '');
+  if (
+    urlHint === slug ||
+    urlHint === preflight.previewUuid ||
+    urlHint === preflight.merchant.matchedAliasSlug?.toLowerCase() ||
+    (custom && urlHint.replace(/^www\./, '') === custom)
+  ) {
+    return true;
+  }
+  return (await resolveAlias(urlHint))?.toLowerCase() === slug;
+}
+
+function preflightError(
+  code: 'forbidden' | 'temporarily_unavailable'
+): NextResponse {
+  const response = cartErrorResponse(code);
+  response.headers.set('Vary', PREFLIGHT_VARY_HEADER);
+  return response;
 }
 
 export async function handleCartCorsPreflight(
@@ -172,33 +222,32 @@ export async function handleCartCorsPreflight(
     .get('access-control-request-method')
     ?.trim()
     .toUpperCase();
-  const requestedHeaders = request.headers.get(
-    'access-control-request-headers'
-  );
-
   if (
     !requestUsesSharedPlatformHost(request, undefined, deps.environment) ||
     originInfo.kind !== 'cross-origin' ||
     !requestedMethod ||
     !allowedMethods.includes(requestedMethod as 'GET' | 'POST') ||
-    !areRequestedHeadersAllowed(requestedHeaders)
+    !areRequestedHeadersAllowed(
+      request.headers.get('access-control-request-headers')
+    )
   ) {
-    const denied = cartErrorResponse('forbidden');
-    denied.headers.set('Vary', PREFLIGHT_VARY_HEADER);
-    return denied;
+    return preflightError('forbidden');
   }
 
   try {
-    const enrolled = await isPreflightOriginEnrolled(originInfo, deps);
-    if (!enrolled) {
-      const denied = cartErrorResponse('forbidden');
-      denied.headers.set('Vary', PREFLIGHT_VARY_HEADER);
-      return denied;
+    const preflight = await resolveEnrolledPreflightMerchant(originInfo, deps);
+    if (
+      !preflight.enrolled ||
+      !(await doesUrlHintMatchPreflightMerchant(
+        queryHint(request),
+        preflight,
+        deps.resolveAlias
+      ))
+    ) {
+      return preflightError('forbidden');
     }
   } catch {
-    const unavailable = cartErrorResponse('temporarily_unavailable');
-    unavailable.headers.set('Vary', PREFLIGHT_VARY_HEADER);
-    return unavailable;
+    return preflightError('temporarily_unavailable');
   }
 
   return new NextResponse(null, {
@@ -223,15 +272,9 @@ export function resolveVerifiedCartCorsOrigin(
   if (originInfo.kind === 'none' || originInfo.kind === 'same-origin') {
     return { allowed: true, crossOrigin: null };
   }
-  if (originInfo.kind === 'invalid') {
-    return { allowed: false };
-  }
   if (
-    !requestUsesSharedPlatformHost(request, undefined, options?.environment)
-  ) {
-    return { allowed: false };
-  }
-  if (
+    originInfo.kind === 'invalid' ||
+    !requestUsesSharedPlatformHost(request, undefined, options?.environment) ||
     !isCartCorsOriginBoundToMerchant(originInfo, merchant, {
       ...options,
       matchedAliasSlug: options?.matchedAliasSlug ?? merchant.matchedAliasSlug,

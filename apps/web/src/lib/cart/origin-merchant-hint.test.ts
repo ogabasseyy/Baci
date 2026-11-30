@@ -30,13 +30,25 @@ describe('originMerchantHint', () => {
     ).toBe('ogabassey.com');
   });
 
-  it('returns null for UUID-prefixed preview origins, non-https origins, reserved subdomains, or missing Origin', () => {
+  it('extracts canonical merchant UUID from p-<32hex>-<build>.baci-preview.com origins', () => {
     expect(
       originMerchantHint(
         new Request('https://api.usebaci.com/api/storefront/cart', {
           headers: {
             origin:
               'https://p-11111111111141118111111111111111-build1.baci-preview.com',
+          },
+        })
+      )
+    ).toBe('11111111-1111-4111-8111-111111111111');
+  });
+
+  it('returns null for malformed p- preview origins, non-https origins, reserved subdomains, or missing Origin', () => {
+    expect(
+      originMerchantHint(
+        new Request('https://api.usebaci.com/api/storefront/cart', {
+          headers: {
+            origin: 'https://p-not-a-valid-uuid-build1.baci-preview.com',
           },
         })
       )

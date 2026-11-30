@@ -5,7 +5,6 @@ import {
   finalizeCartCorsResponse,
   resolveVerifiedCartCorsOrigin,
 } from '@/lib/cart/edge-cart-cors';
-import { isBaciPreviewOrigin } from '@/lib/cart/edge-cart-cors-origin';
 import { upgradeLegacySessionPrincipal } from '@/lib/cart/grant-operations';
 import {
   type CartRequestContextDeps,
@@ -31,7 +30,7 @@ import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createAnonClient } from '@/lib/supabase/anon';
 
 export function buildCartRouteContextDeps(
-  request: Request,
+  _request: Request,
   requireScope: CartRequestContextDeps['requireScope'],
   wrongScopeError: CartRequestContextDeps['wrongScopeError'],
   timer?: CartServerTimer
@@ -39,7 +38,6 @@ export function buildCartRouteContextDeps(
   const cached = cachedCartMerchantLookups(createAnonClient());
   return {
     merchant: {
-      allowUnpublished: isBaciPreviewOrigin(request),
       resolveAlias: getCurrentSlugForAlias,
       rpcClient: cached.rpcClient,
       loadMerchantFeatures: timer

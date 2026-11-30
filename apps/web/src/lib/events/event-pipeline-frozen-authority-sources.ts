@@ -129,8 +129,12 @@ export const eventPipelineFrozenRoutes = {
   // Native Oxygen admission checks the authenticated order client and the
   // resolved merchant before replay. Bank-offer creation uses the existing
   // merchant-scoped signer and event recorder. Neither adds event authority.
+  // Re-pinned for edge_anonymous_cart server-cart checkout binding: uses
+  // getMerchantServerCartAccess (shared_cart or edge_anonymous_cart) on the
+  // existing caller RLS client. Adds no service-role, payment, notification,
+  // credential, or event-dispatch authority.
   'apps/web/src/app/api/orders/route.ts':
-    '1cc9c7e8a3f14666efbff0197f6a3dc5d8ecb171402fffece882f96c590143e1',
+    'f39f349b94cd2abefc5e4a67f0e67dd823842e19b0be189b6472260d5fa1c911',
   // Juicyway webhook settlement changed in the merchant-wallet feature. Bind
   // reviewed bytes to a content receipt so inherited-authority checks stay
   // squash-safe after merge.

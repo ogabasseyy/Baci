@@ -21,7 +21,10 @@ import type {
   MerchantRpcClient,
   ResolveCartMerchantDeps,
 } from './merchant-resolution-types';
-import { originMerchantHint } from './origin-merchant-hint';
+import {
+  originMerchantHint,
+  previewOriginMerchantUuid,
+} from './origin-merchant-hint';
 
 export { createAnonMerchantFeatureLookup } from './cart-feature-enrollment';
 export {
@@ -90,15 +93,17 @@ export function queryHint(request: Request): string | null {
 export async function resolvePublished(
   rpcClient: MerchantRpcClient,
   identifier: string,
-  allowUnpublished = false
+  allowUnpublished = false,
+  rpcName:
+    | 'resolve_storefront_auth_merchant'
+    | 'resolve_storefront_cart_preview_merchant' = 'resolve_storefront_auth_merchant'
 ): Promise<
   | { merchant: CartRouteMerchant; ok: true }
   | { error: 'merchant_unresolved' | 'merchant_unavailable'; ok: false }
 > {
-  const { data, error } = await rpcClient.rpc(
-    'resolve_storefront_auth_merchant',
-    { p_identifier: identifier }
-  );
+  const { data, error } = await rpcClient.rpc(rpcName, {
+    p_identifier: identifier,
+  });
   if (error) {
     throw new Error('merchant lookup failed', { cause: error });
   }
@@ -213,6 +218,7 @@ export async function resolveCartMerchant(
   const explicitHint =
     queryHint(request) ?? deps.bodyHint?.trim().toLowerCase() ?? null;
   const hintPlatform = isHintPlatformHost(host, rootDomain);
+  const previewUuid = hintPlatform ? previewOriginMerchantUuid(request) : null;
   const hintCandidate =
     explicitHint ?? (hintPlatform ? originMerchantHint(request) : null);
   let hintAllowed = hintPlatform;
@@ -257,6 +263,16 @@ export async function resolveCartMerchant(
         }
       }
       return await withEnrollment(direct);
+    }
+    if (sharedHost && previewUuid && hint === previewUuid) {
+      return await withEnrollment(
+        await resolvePublished(
+          deps.rpcClient,
+          previewUuid,
+          false,
+          'resolve_storefront_cart_preview_merchant'
+        )
+      );
     }
     if (!isValidMerchantIdentifier(hint)) {
       if (isSlugShapedIdentifier(hint)) {

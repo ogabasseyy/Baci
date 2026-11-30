@@ -6,7 +6,6 @@ import {
   handleCartCorsPreflight,
   resolveVerifiedCartCorsOrigin,
 } from '@/lib/cart/edge-cart-cors';
-import { isBaciPreviewOrigin } from '@/lib/cart/edge-cart-cors-origin';
 import {
   loadLiveGrantOperations,
   upgradeLegacySessionPrincipal,
@@ -77,7 +76,6 @@ async function applyCommand(
     const context = await timer.measure('auth', () =>
       resolveCartRequestContext(request, {
         merchant: {
-          allowUnpublished: isBaciPreviewOrigin(request),
           resolveAlias: getCurrentSlugForAlias,
           rpcClient: cached.rpcClient,
           loadMerchantFeatures: (id) =>

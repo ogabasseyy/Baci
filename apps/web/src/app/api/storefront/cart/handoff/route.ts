@@ -5,7 +5,6 @@ import {
   handleCartCorsPreflight,
   resolveVerifiedCartCorsOrigin,
 } from '@/lib/cart/edge-cart-cors';
-import { isBaciPreviewOrigin } from '@/lib/cart/edge-cart-cors-origin';
 import {
   HandoffConfigError,
   type IssueHandoffResult,
@@ -58,7 +57,6 @@ export async function POST(request: NextRequest) {
 
     const context = await resolveCartRequestContext(request, {
       merchant: {
-        allowUnpublished: isBaciPreviewOrigin(request),
         resolveAlias: getCurrentSlugForAlias,
         rpcClient: createAnonClient(),
         loadMerchantFeatures: createAnonMerchantFeatureLookup(

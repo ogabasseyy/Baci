@@ -802,6 +802,108 @@ describe('Stage 3 operational hardening', () => {
     expect(roomInits).toEqual([]);
   });
 
+  it('rejects legacy digestless freezes, refreshes control state on frozen replays past 60s, and fences stale epochs past lease TTL', async () => {
+    const coordStorage = new NodeSqliteAdapter(':memory:');
+    const coordinator = new EventCoordinatorEngine({
+      storage: coordStorage,
+      roomClient: {
+        sealRoom: async () => {
+          throw new Error('unexpected seal call');
+        },
+      },
+    });
+    const baseMs = Date.now();
+    const configV1 = await makeConfig('evt-fencing-1', baseMs);
+    const configV2 = { ...configV1, endsAtMs: configV1.endsAtMs + 60_000 };
+
+    // 1. Legacy digestless freeze (created via freezeExpectedRooms) must be
+    // rejected when beginInitProvisioning presents a configDigest.
+    coordinator.freezeExpectedRooms({
+      eventId: 'evt-legacy-freeze',
+      endsAtMs: configV1.endsAtMs,
+      expectedRoomIds: ['evt-legacy-freeze:room-0000'],
+    });
+    expect(() =>
+      coordinator.beginInitProvisioning({
+        eventId: 'evt-legacy-freeze',
+        endsAtMs: configV1.endsAtMs,
+        expectedRoomIds: ['evt-legacy-freeze:room-0000'],
+        configDigest: 'a'.repeat(64),
+        attemptId: 'att-legacy-1',
+        nowMs: baseMs,
+      })
+    ).toThrow(/already frozen/i);
+
+    // 2. Crossing the lease TTL: attempt 1 gets epoch 1, stalls past TTL;
+    // attempt 2 acquires epoch 2 and initializes the room; delayed attempt 1
+    // is fenced out with 409 when calling room.initialize with epoch 1.
+    const roomStorage = new NodeSqliteAdapter(':memory:');
+    const roomControlState = new QuizControlStateStore();
+    roomControlState.applySnapshot(createEmptyControlState(baseMs, 1));
+    const room = new QuizRoomEngine({
+      roomId: 'evt-fencing-1:room-0000',
+      storage: roomStorage,
+      controlState: roomControlState,
+    });
+
+    const attempt1 = coordinator.beginInitProvisioning({
+      eventId: 'evt-fencing-1',
+      endsAtMs: configV1.endsAtMs,
+      expectedRoomIds: ['evt-fencing-1:room-0000'],
+      configDigest: '1'.repeat(64),
+      attemptId: 'att-1',
+      nowMs: baseMs,
+      leaseTtlMs: 30_000,
+    });
+    expect(attempt1).toEqual({ status: 'reserved', provisioningEpoch: 1 });
+
+    // Lease expires at baseMs + 30_000; attempt 2 takes over at baseMs + 31_000
+    const attempt2 = coordinator.beginInitProvisioning({
+      eventId: 'evt-fencing-1',
+      endsAtMs: configV2.endsAtMs,
+      expectedRoomIds: ['evt-fencing-1:room-0000'],
+      configDigest: '2'.repeat(64),
+      attemptId: 'att-2',
+      nowMs: baseMs + 31_000,
+      leaseTtlMs: 30_000,
+    });
+    expect(attempt2).toEqual({ status: 'reserved', provisioningEpoch: 2 });
+
+    // Attempt 2 initializes room with epoch 2 and commits
+    room.initialize(configV2, 2);
+    coordinator.commitInitProvisioning({
+      eventId: 'evt-fencing-1',
+      endsAtMs: configV2.endsAtMs,
+      expectedRoomIds: ['evt-fencing-1:room-0000'],
+      configDigest: '2'.repeat(64),
+      attemptId: 'att-2',
+    });
+
+    // Delayed attempt 1 arrives with epoch 1: fenced out at room level without overwriting configV2
+    expect(() => room.initialize(configV1, 1)).toThrow(/stale provisioning/i);
+    expect(room.getNextAlarmMs()).toBe(configV2.endsAtMs);
+
+    // 3. Frozen idempotent replay after the 60s freshness window refreshes
+    // coordinator control-state freshness so assertFreshForNewStart succeeds.
+    const replayNowMs = baseMs + 120_000;
+    const replay = coordinator.beginInitProvisioning({
+      eventId: 'evt-fencing-1',
+      endsAtMs: configV2.endsAtMs,
+      expectedRoomIds: ['evt-fencing-1:room-0000'],
+      configDigest: '2'.repeat(64),
+      attemptId: 'att-3',
+      nowMs: replayNowMs,
+    });
+    expect(replay).toEqual({ status: 'already_frozen' });
+    const refreshedSnapshot = coordinator.getControlState('evt-fencing-1');
+    expect(refreshedSnapshot?.updatedAtMs).toBe(replayNowMs);
+    const freshStore = new QuizControlStateStore();
+    if (refreshedSnapshot) freshStore.applySnapshot(refreshedSnapshot);
+    expect(() =>
+      freshStore.assertFreshForNewStart(replayNowMs + 1_000)
+    ).not.toThrow();
+  });
+
   it('rejects malformed init-rooms payload before mutating coordinator or rooms', async () => {
     const calls: string[] = [];
     const env = {

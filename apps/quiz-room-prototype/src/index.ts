@@ -272,7 +272,20 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
       const url = new URL(request.url);
       if (request.method === 'POST' && url.pathname === '/internal/init') {
         const config = await readJsonBody<QuizEventConfig>(request);
-        this.engine.initialize(config);
+        const epochHeader = request.headers.get('X-Quiz-Provisioning-Epoch');
+        let provisioningEpoch: number | undefined;
+        if (epochHeader !== null) {
+          const parsedEpoch = Number(epochHeader);
+          if (!Number.isInteger(parsedEpoch) || parsedEpoch <= 0) {
+            throw new QuizRoomError(
+              'QUIZ_INVALID_INPUT',
+              'X-Quiz-Provisioning-Epoch must be a positive integer',
+              400
+            );
+          }
+          provisioningEpoch = parsedEpoch;
+        }
+        this.engine.initialize(config, provisioningEpoch);
         if (this.env.EVENT_COORDINATOR) {
           await this.refreshControlStateIfStale(config.eventId, Date.now());
         }
@@ -803,6 +816,21 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
       }
       if (
         request.method === 'POST' &&
+        url.pathname === '/internal/init-rooms/renew'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          attemptId: string;
+          nowMs?: number;
+        }>(request);
+        this.engine.renewInitProvisioning({
+          ...body,
+          nowMs: body.nowMs ?? Date.now(),
+        });
+        return jsonResponse({ ok: true });
+      }
+      if (
+        request.method === 'POST' &&
         url.pathname === '/internal/init-rooms/commit'
       ) {
         const body = await readJsonBody<{
@@ -1148,6 +1176,7 @@ export default {
         }
         const beginPayload = (await beginRes.json()) as {
           status?: 'reserved' | 'already_frozen';
+          provisioningEpoch?: number;
         };
         if (beginPayload.status === 'already_frozen') {
           return jsonResponse({
@@ -1156,9 +1185,32 @@ export default {
             roomCount: roomIds.length,
           });
         }
+        const provisioningEpoch = beginPayload.provisioningEpoch;
         try {
           const initBatchSize = 16;
           for (let i = 0; i < roomIds.length; i += initBatchSize) {
+            if (i > 0) {
+              const renewRes = await coordStub.fetch(
+                'https://coord.internal/internal/init-rooms/renew',
+                {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    eventId: config.eventId,
+                    attemptId,
+                    nowMs: Date.now(),
+                  }),
+                }
+              );
+              if (!renewRes.ok) {
+                throw new QuizRoomError(
+                  renewRes.status === 409
+                    ? 'QUIZ_PROVISIONING_LEASE_LOST'
+                    : 'QUIZ_COORDINATOR_RENEW_FAILED',
+                  `Failed to renew provisioning lease for ${config.eventId}`,
+                  renewRes.status
+                );
+              }
+            }
             const chunk = roomIds.slice(i, i + initBatchSize);
             await Promise.all(
               chunk.map(async (roomId) => {
@@ -1167,12 +1219,22 @@ export default {
                   'https://room.internal/internal/init',
                   {
                     method: 'POST',
+                    ...(provisioningEpoch !== undefined
+                      ? {
+                          headers: {
+                            'X-Quiz-Provisioning-Epoch':
+                              String(provisioningEpoch),
+                          },
+                        }
+                      : {}),
                     body: JSON.stringify(config),
                   }
                 );
                 if (!res.ok) {
                   throw new QuizRoomError(
-                    'QUIZ_ROOM_INIT_FAILED',
+                    res.status === 409
+                      ? 'QUIZ_ROOM_INIT_CONFLICT'
+                      : 'QUIZ_ROOM_INIT_FAILED',
                     `Failed to init room ${roomId}`,
                     res.status
                   );

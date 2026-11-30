@@ -198,6 +198,38 @@ describe('provisionQuizEdgeRooms', () => {
     });
   });
 
+  it('does not roll back the shared draft when init-rooms returns HTTP 409 conflict', async () => {
+    process.env.QUIZ_EDGE_WORKER_URL = 'https://quiz-edge.example.com';
+    process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = 'coord-secret-xyz';
+
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: validPayload, error: null });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ code: 'QUIZ_PROVISIONING_CONFLICT' }), {
+        status: 409,
+      })
+    );
+
+    const result = await provisionQuizEdgeRooms({
+      eventId: 'evt-1',
+      expectedRoomCount: 2,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      merchantId: 'merch-1',
+      supabase: { rpc },
+    });
+
+    expect(result).toMatchObject({
+      code: 'QUIZ_EDGE_INIT_ROOMS_CONFLICT',
+      ok: false,
+    });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).not.toHaveBeenCalledWith(
+      'reset_quiz_edge_rooms_draft_v2',
+      expect.anything()
+    );
+  });
+
   it('maps QZ061, QZ003, and 22023 RPC errors to dedicated error codes', async () => {
     process.env.QUIZ_EDGE_WORKER_URL = 'https://quiz-edge.example.com';
     process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = 'coord-secret-xyz';

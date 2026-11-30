@@ -247,6 +247,14 @@ export async function provisionQuizEdgeRooms(args: {
         message: 'Cloudflare Worker init-rooms returned non-2xx status',
         status: response.status,
       });
+      if (response.status === 409) {
+        return {
+          code: 'QUIZ_EDGE_INIT_ROOMS_CONFLICT',
+          message:
+            'Cloudflare Edge room provisioning is already in progress or frozen for this event; please retry once the active provisioning finishes.',
+          ok: false,
+        };
+      }
       const rolledBack = await rollbackQuizEdgeDraftBackendMode(args);
       return {
         code: 'QUIZ_EDGE_INIT_ROOMS_FAILED',

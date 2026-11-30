@@ -18,6 +18,7 @@ const VALID_STATUSES = new Set<string>([
   'cancelled',
 ]);
 const MAX_INIT_ROOMS = 256;
+const MAX_ID_LENGTH = 128;
 const MAX_SLOTS = 200;
 const MAX_VARIANTS_PER_SLOT = 50;
 const MAX_OPTIONS_PER_VARIANT = 20;
@@ -33,11 +34,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function requireNonEmptyString(value: unknown, field: string): string {
+function requireNonEmptyString(
+  value: unknown,
+  field: string,
+  maxLength?: number
+): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     invalid(`${field} must be a non-empty string`);
   }
-  return value.trim();
+  const trimmed = value.trim();
+  if (maxLength !== undefined && trimmed.length > maxLength) {
+    invalid(`${field} exceeds max length (${maxLength})`);
+  }
+  return trimmed;
 }
 
 function requirePositiveInt(value: unknown, field: string): number {
@@ -152,8 +161,16 @@ function parseSlot(raw: unknown, path: string): QuizQuestionSlot {
 
 function parseEventConfig(raw: unknown): QuizEventConfig {
   if (!isRecord(raw)) invalid('config must be an object');
-  const eventId = requireNonEmptyString(raw.eventId, 'config.eventId');
-  const merchantId = requireNonEmptyString(raw.merchantId, 'config.merchantId');
+  const eventId = requireNonEmptyString(
+    raw.eventId,
+    'config.eventId',
+    MAX_ID_LENGTH
+  );
+  const merchantId = requireNonEmptyString(
+    raw.merchantId,
+    'config.merchantId',
+    MAX_ID_LENGTH
+  );
   if (typeof raw.mode !== 'string' || !VALID_MODES.has(raw.mode)) {
     invalid('config.mode must be "test" or "live"');
   }
@@ -263,7 +280,11 @@ export function parseInitRoomsPayload(raw: unknown): ParsedInitRoomsPayload {
   const seen = new Set<string>();
   const roomIds: string[] = [];
   for (let i = 0; i < raw.roomIds.length; i++) {
-    const trimmed = requireNonEmptyString(raw.roomIds[i], `roomIds[${i}]`);
+    const trimmed = requireNonEmptyString(
+      raw.roomIds[i],
+      `roomIds[${i}]`,
+      MAX_ID_LENGTH
+    );
     if (!trimmed.startsWith(eventPrefix)) {
       invalid(
         `roomIds[${i}] must be scoped to config.eventId (${config.eventId}:...)`

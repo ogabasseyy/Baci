@@ -491,7 +491,7 @@ export class QuizRoomEngine {
     return updatedAlarm;
   }
 
-  initialize(config: QuizEventConfig): void {
+  initialize(config: QuizEventConfig, provisioningEpoch?: number): void {
     this.storage.transactionSync(() => {
       this.ensureSchemaSync();
       const existingAlarm = this.readMetaSync<RoomAlarmState>('alarm_state');
@@ -501,6 +501,17 @@ export class QuizRoomEngine {
           `Room ${this.roomId} is already sealed and cannot be re-initialized`,
           409
         );
+      }
+      if (provisioningEpoch !== undefined) {
+        const lastEpoch = this.readMetaSync<number>('init_epoch');
+        if (lastEpoch !== null && provisioningEpoch < lastEpoch) {
+          throw new QuizRoomError(
+            'QUIZ_ROOM_STALE_INIT_EPOCH',
+            `Room ${this.roomId} rejected stale provisioning epoch ${provisioningEpoch} (< ${lastEpoch})`,
+            409
+          );
+        }
+        this.writeMetaSync('init_epoch', provisioningEpoch);
       }
       this.writeMetaSync('config', config);
       if (!existingAlarm) {

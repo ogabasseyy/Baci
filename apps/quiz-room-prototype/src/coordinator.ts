@@ -112,6 +112,11 @@ export class EventCoordinatorEngine {
         config_digest TEXT NOT NULL,
         expires_at_ms INTEGER NOT NULL
       ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS coordinator_init_epochs (
+        event_id TEXT PRIMARY KEY,
+        epoch INTEGER NOT NULL
+      ) WITHOUT ROWID;
     `);
     this.schemaInitialized = true;
   }
@@ -209,8 +214,7 @@ export class EventCoordinatorEngine {
     ).rows[0]?.config_digest;
     const digestMatches =
       params.configDigest === undefined ||
-      existingDigest === undefined ||
-      existingDigest === params.configDigest;
+      (existingDigest !== undefined && existingDigest === params.configDigest);
     if (
       existing.ends_at_ms === params.endsAtMs &&
       existing.expected_rooms_json === expectedRoomsJson &&
@@ -225,6 +229,26 @@ export class EventCoordinatorEngine {
     );
   }
 
+  private refreshControlStateInsideTxSync(
+    eventId: string,
+    updatedAtMs: number
+  ): void {
+    const currentControlState = this.getControlState(eventId);
+    const nextControlState: QuizControlStateSnapshot = currentControlState
+      ? {
+          ...currentControlState,
+          updatedAtMs: Math.max(currentControlState.updatedAtMs, updatedAtMs),
+        }
+      : createEmptyControlState(updatedAtMs, 1);
+    this.storage.exec(
+      `INSERT INTO coordinator_control_state (event_id, snapshot_json)
+       VALUES (?, ?)
+       ON CONFLICT(event_id) DO UPDATE SET snapshot_json = excluded.snapshot_json`,
+      eventId,
+      JSON.stringify(nextControlState)
+    );
+  }
+
   beginInitProvisioning(params: {
     eventId: string;
     endsAtMs: number;
@@ -233,7 +257,9 @@ export class EventCoordinatorEngine {
     attemptId: string;
     nowMs: number;
     leaseTtlMs?: number;
-  }): { status: 'reserved' | 'already_frozen' } {
+  }):
+    | { status: 'reserved'; provisioningEpoch: number }
+    | { status: 'already_frozen' } {
     const leaseTtlMs = params.leaseTtlMs ?? 30_000;
     return this.storage.transactionSync(() => {
       const check = this.assertFreezeCompatible({
@@ -243,6 +269,9 @@ export class EventCoordinatorEngine {
         configDigest: params.configDigest,
       });
       if (check.frozen) {
+        // Refresh control-state freshness even on idempotent frozen replays so
+        // callers retrying after the 60s freshness window get fresh snapshots.
+        this.refreshControlStateInsideTxSync(params.eventId, params.nowMs);
         return { status: 'already_frozen' as const };
       }
 
@@ -265,6 +294,19 @@ export class EventCoordinatorEngine {
         );
       }
 
+      const prevEpochRow = this.storage.exec<{ epoch: number }>(
+        `SELECT epoch FROM coordinator_init_epochs WHERE event_id = ?`,
+        params.eventId
+      ).rows[0];
+      const nextEpoch = Number(prevEpochRow?.epoch ?? 0) + 1;
+      this.storage.exec(
+        `INSERT INTO coordinator_init_epochs (event_id, epoch)
+         VALUES (?, ?)
+         ON CONFLICT(event_id) DO UPDATE SET epoch = excluded.epoch`,
+        params.eventId,
+        nextEpoch
+      );
+
       const uniqueRooms = Array.from(new Set(params.expectedRoomIds)).sort();
       this.storage.exec(
         `INSERT INTO coordinator_init_leases (
@@ -284,27 +326,38 @@ export class EventCoordinatorEngine {
         params.nowMs + leaseTtlMs
       );
 
-      // Seed/refresh control-state snapshot inside the same atomic transaction
-      // so every QuizRoomDO /internal/init call can pull fresh control state.
-      const currentControlState = this.getControlState(params.eventId);
-      const nextControlState: QuizControlStateSnapshot = currentControlState
-        ? {
-            ...currentControlState,
-            updatedAtMs: Math.max(
-              currentControlState.updatedAtMs,
-              params.nowMs
-            ),
-          }
-        : createEmptyControlState(params.nowMs, 1);
-      this.storage.exec(
-        `INSERT INTO coordinator_control_state (event_id, snapshot_json)
-         VALUES (?, ?)
-         ON CONFLICT(event_id) DO UPDATE SET snapshot_json = excluded.snapshot_json`,
-        params.eventId,
-        JSON.stringify(nextControlState)
-      );
+      this.refreshControlStateInsideTxSync(params.eventId, params.nowMs);
 
-      return { status: 'reserved' as const };
+      return { status: 'reserved' as const, provisioningEpoch: nextEpoch };
+    });
+  }
+
+  renewInitProvisioning(params: {
+    eventId: string;
+    attemptId: string;
+    nowMs: number;
+    leaseTtlMs?: number;
+  }): void {
+    const leaseTtlMs = params.leaseTtlMs ?? 30_000;
+    this.storage.transactionSync(() => {
+      this.ensureSchemaSync();
+      const lease = this.storage.exec<{ attempt_id: string }>(
+        `SELECT attempt_id FROM coordinator_init_leases WHERE event_id = ?`,
+        params.eventId
+      ).rows[0];
+      if (!lease || lease.attempt_id !== params.attemptId) {
+        throw new QuizRoomError(
+          'QUIZ_PROVISIONING_LEASE_LOST',
+          `Provisioning lease for ${params.eventId} was lost during fan-out`,
+          409
+        );
+      }
+      this.storage.exec(
+        `UPDATE coordinator_init_leases SET expires_at_ms = ? WHERE event_id = ? AND attempt_id = ?`,
+        params.nowMs + leaseTtlMs,
+        params.eventId,
+        params.attemptId
+      );
     });
   }
 

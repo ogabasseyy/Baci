@@ -134,6 +134,7 @@ export async function launchMerchantQuizDraftV2(args: {
       launchConfig: {
         endsAt: timing.endsAt,
         maxAttempts: input.maxAttempts,
+        mode: input.mode,
         questionCount,
         rulesVersion: input.rulesVersion,
         startsAt: timing.startsAt,

@@ -533,7 +533,7 @@ describe('Stage 3 operational hardening', () => {
     ]);
   });
 
-  it('initializes EventCoordinatorDO freeze + control-state refresh before QuizRoomDO /internal/init', async () => {
+  it('seeds coordinator control-state before QuizRoomDO /internal/init and defers immutable freeze until rooms succeed', async () => {
     const order: string[] = [];
     const env = {
       QUIZ_TICKET_SECRET: 't-sec',
@@ -565,14 +565,99 @@ describe('Stage 3 operational hardening', () => {
       env as never
     );
     expect(res.status).toBe(200);
-    expect(order.slice(0, 2)).toEqual([
-      'coord:evt-order-1:/internal/freeze',
-      'coord:evt-order-1:/internal/control-state/refresh',
+    expect(order).toHaveLength(4);
+    expect(order[0]).toBe('coord:evt-order-1:/internal/control-state/refresh');
+    expect(new Set(order.slice(1, 3))).toEqual(
+      new Set([
+        'room:evt-order-1:room-0000:/internal/init',
+        'room:evt-order-1:room-0001:/internal/init',
+      ])
+    );
+    expect(order[3]).toBe('coord:evt-order-1:/internal/freeze');
+  });
+
+  it('does not freeze EventCoordinatorDO when a room /internal/init fails', async () => {
+    const coordCalls: string[] = [];
+    const env = {
+      QUIZ_TICKET_SECRET: 't-sec',
+      QUIZ_JWT_SECRET: 'j-sec',
+      QUIZ_INTERNAL_COORDINATOR_SECRET: COORD_SECRET,
+      QUIZ_ROOM: {
+        idFromName: (name: string) => name,
+        get: (id: string) => ({
+          fetch: async () =>
+            new Response(
+              JSON.stringify(
+                id.endsWith('room-0001')
+                  ? { error: 'boom' }
+                  : { ok: true, roomId: id }
+              ),
+              {
+                status: id.endsWith('room-0001') ? 503 : 200,
+                headers: { 'Content-Type': 'application/json' },
+              }
+            ),
+        }),
+      },
+      LIVE_RANK_INDEX: createStubNamespace(() => ({ ok: true })),
+      RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
+      EVENT_COORDINATOR: createStubNamespace((id, path) => {
+        coordCalls.push(`${id}:${path}`);
+        return { ok: true };
+      }),
+      DEMO_STATE: createStubNamespace(() => ({ ok: true })),
+    };
+
+    const config = await makeConfig('evt-order-fail', Date.now());
+    const res = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: ['evt-order-fail:room-0000', 'evt-order-fail:room-0001'],
+          config,
+        }),
+      }),
+      env as never
+    );
+    expect(res.status).toBe(503);
+    expect(coordCalls).toEqual([
+      'evt-order-fail:/internal/control-state/refresh',
     ]);
-    expect(order.slice(2)).toEqual([
-      'room:evt-order-1:room-0000:/internal/init',
-      'room:evt-order-1:room-0001:/internal/init',
-    ]);
+  });
+
+  it('rejects malformed init-rooms payload before mutating coordinator or rooms', async () => {
+    const calls: string[] = [];
+    const env = {
+      QUIZ_TICKET_SECRET: 't-sec',
+      QUIZ_JWT_SECRET: 'j-sec',
+      QUIZ_INTERNAL_COORDINATOR_SECRET: COORD_SECRET,
+      QUIZ_ROOM: createStubNamespace((id, path) => {
+        calls.push(`room:${id}:${path}`);
+        return { ok: true };
+      }),
+      LIVE_RANK_INDEX: createStubNamespace(() => ({ ok: true })),
+      RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
+      EVENT_COORDINATOR: createStubNamespace((id, path) => {
+        calls.push(`coord:${id}:${path}`);
+        return { ok: true };
+      }),
+      DEMO_STATE: createStubNamespace(() => ({ ok: true })),
+    };
+
+    const res = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: [],
+          config: { eventId: 'evt-bad', endsAtMs: Date.now() + 60_000 },
+        }),
+      }),
+      env as never
+    );
+    expect(res.status).toBe(400);
+    expect(calls).toEqual([]);
   });
 
   it('configures a dead-letter queue on the Stage 1/3 attempts queue consumer in wrangler.jsonc', () => {

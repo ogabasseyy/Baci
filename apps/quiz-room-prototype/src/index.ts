@@ -1065,40 +1065,44 @@ export default {
           env.QUIZ_INTERNAL_COORDINATOR_SECRET
         );
         const body = await readJsonBody<{
-          roomIds: readonly string[];
-          config: QuizEventConfig;
+          roomIds?: unknown;
+          config?: Partial<QuizEventConfig> | null;
         }>(request);
-        // Initialize EventCoordinatorDO and seed a fresh control-state snapshot
-        // BEFORE initializing rooms so each QuizRoomDO /internal/init call can
-        // immediately pull fresh control state without hitting 404 -> 503.
-        const coordStub = getWeurStub(
-          env.EVENT_COORDINATOR,
-          body.config.eventId
-        );
-        const freezeRes = await coordStub.fetch(
-          'https://coord.internal/internal/freeze',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              eventId: body.config.eventId,
-              endsAtMs: body.config.endsAtMs,
-              expectedRoomIds: body.roomIds,
-            }),
-          }
-        );
-        if (!freezeRes.ok) {
+        if (
+          !Array.isArray(body.roomIds) ||
+          body.roomIds.length === 0 ||
+          body.roomIds.some(
+            (id): id is unknown =>
+              typeof id !== 'string' || id.trim().length === 0
+          ) ||
+          typeof body.config !== 'object' ||
+          body.config === null ||
+          typeof body.config.eventId !== 'string' ||
+          body.config.eventId.trim().length === 0 ||
+          typeof body.config.endsAtMs !== 'number' ||
+          !Number.isFinite(body.config.endsAtMs)
+        ) {
           throw new QuizRoomError(
-            'QUIZ_COORDINATOR_FREEZE_FAILED',
-            `Failed to freeze coordinator for ${body.config.eventId}`,
-            freezeRes.status
+            'QUIZ_INVALID_INPUT',
+            'roomIds must be a non-empty string array and config must include eventId and finite endsAtMs',
+            400
           );
         }
+        const roomIds = body.roomIds as readonly string[];
+        const config = body.config as QuizEventConfig;
+        // Seed a fresh control-state snapshot on EventCoordinatorDO BEFORE
+        // initializing rooms so each QuizRoomDO /internal/init call can
+        // immediately pull fresh control state without hitting 404 -> 503.
+        // Defer the immutable /internal/freeze until after all rooms succeed
+        // so a failed/timed-out provisioning attempt does not lock stale
+        // roomIds/endsAtMs in EventCoordinatorDO before a draft retry.
+        const coordStub = getWeurStub(env.EVENT_COORDINATOR, config.eventId);
         const refreshRes = await coordStub.fetch(
           'https://coord.internal/internal/control-state/refresh',
           {
             method: 'POST',
             body: JSON.stringify({
-              eventId: body.config.eventId,
+              eventId: config.eventId,
               updatedAtMs: Date.now(),
             }),
           }
@@ -1106,18 +1110,18 @@ export default {
         if (!refreshRes.ok) {
           throw new QuizRoomError(
             'QUIZ_CONTROL_STATE_REFRESH_FAILED',
-            `Failed to refresh coordinator control state for ${body.config.eventId}`,
+            `Failed to refresh coordinator control state for ${config.eventId}`,
             refreshRes.status
           );
         }
         await Promise.all(
-          body.roomIds.map(async (roomId) => {
+          roomIds.map(async (roomId) => {
             const stub = getWeurStub(env.QUIZ_ROOM, roomId);
             const res = await stub.fetch(
               'https://room.internal/internal/init',
               {
                 method: 'POST',
-                body: JSON.stringify(body.config),
+                body: JSON.stringify(config),
               }
             );
             if (!res.ok) {
@@ -1129,10 +1133,28 @@ export default {
             }
           })
         );
+        const freezeRes = await coordStub.fetch(
+          'https://coord.internal/internal/freeze',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              eventId: config.eventId,
+              endsAtMs: config.endsAtMs,
+              expectedRoomIds: roomIds,
+            }),
+          }
+        );
+        if (!freezeRes.ok) {
+          throw new QuizRoomError(
+            'QUIZ_COORDINATOR_FREEZE_FAILED',
+            `Failed to freeze coordinator for ${config.eventId}`,
+            freezeRes.status
+          );
+        }
         return jsonResponse({
           ok: true,
-          eventId: body.config.eventId,
-          roomCount: body.roomIds.length,
+          eventId: config.eventId,
+          roomCount: roomIds.length,
         });
       }
 

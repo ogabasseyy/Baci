@@ -74,7 +74,7 @@ import {
   toFiniteNumber,
 } from '@/lib/immediate-order-notification';
 import { logger } from '@/lib/logger';
-import { getMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
+import { getMerchantServerCartAccess } from '@/lib/merchant-feature-gates';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
 import { recordPreGatewayRedemption } from '@/lib/payments/record-pre-gateway-redemption';
 import {
@@ -543,11 +543,7 @@ export async function POST(request: NextRequest) {
       shared_cart,
       merchant_id,
       async () => {
-        const access = await getMerchantFeatureAccess(
-          supabase,
-          merchant_id,
-          'shared_cart'
-        );
+        const access = await getMerchantServerCartAccess(supabase, merchant_id);
         return access.error ? true : access.allowed;
       },
       {

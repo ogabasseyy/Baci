@@ -1,12 +1,17 @@
+import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
+import { checkAnonymousCartQuota } from './quota-identity';
 import {
   __resetCartQuotaStoreForTesting,
   checkCartQuota,
   incrementMemoryCounter,
   MEMORY_COUNTER_MAX_ENTRIES,
 } from './request-context';
-import { incrementWindowCounter, memoryCounters } from './request-quota';
+import {
+  CART_CREATE_NETWORK_BACKSTOP_LIMIT,
+  CART_QUOTA_BUDGETS,
+  memoryCounters,
+} from './request-quota';
 
 const mockGetRedis = vi.hoisted(() => vi.fn(() => null as unknown));
 
@@ -93,6 +98,92 @@ describe('checkCartQuota', () => {
     expect(otherSubject.remaining).toBe(otherSubject.limit - 1);
     expect(otherOperation.remaining).toBe(otherOperation.limit - 1);
     __resetCartQuotaStoreForTesting();
+  });
+
+  it('supports 500 concurrent Nigerian CGNAT shoppers creating carts behind one shared IP up to 600/hr', async () => {
+    expect(CART_CREATE_NETWORK_BACKSTOP_LIMIT).toBe(600);
+    expect(CART_QUOTA_BUDGETS.create_network_backstop.limit).toBe(600);
+    expect(CART_QUOTA_BUDGETS.create.limit).toBe(10);
+
+    const sharedRedis = new Map<string, { count: number; resetTime: number }>();
+    mockGetRedis.mockImplementation(() => ({
+      createScript: () => ({
+        eval: async (keys: string[], args: (string | number)[]) => {
+          const key = keys[0] ?? '';
+          const windowMs = Number(args[0] ?? 3_600_000);
+          const current = sharedRedis.get(key) ?? {
+            count: 0,
+            resetTime: Date.now() + windowMs,
+          };
+          current.count += 1;
+          sharedRedis.set(key, current);
+          return [current.count, windowMs];
+        },
+      }),
+    }));
+
+    try {
+      for (let shopper = 0; shopper < 500; shopper++) {
+        const uuid = `00000000-0000-4000-8000-${String(shopper).padStart(12, '0')}`;
+        const req = new NextRequest(
+          'https://api.usebaci.com/api/storefront/cart',
+          {
+            headers: {
+              'x-baci-client-credential': uuid,
+              'x-real-ip': '102.89.34.12',
+            },
+            method: 'POST',
+          }
+        );
+        const quota = await checkAnonymousCartQuota(req, {
+          merchantId: MERCHANT_ID,
+          operation: 'create',
+        });
+        expect(quota.allowed).toBe(true);
+      }
+
+      for (let shopper = 500; shopper < 600; shopper++) {
+        const uuid = `00000000-0000-4000-8000-${String(shopper).padStart(12, '0')}`;
+        const req = new NextRequest(
+          'https://api.usebaci.com/api/storefront/cart',
+          {
+            headers: {
+              'x-baci-client-credential': uuid,
+              'x-real-ip': '102.89.34.12',
+            },
+            method: 'POST',
+          }
+        );
+        expect(
+          (
+            await checkAnonymousCartQuota(req, {
+              merchantId: MERCHANT_ID,
+              operation: 'create',
+            })
+          ).allowed
+        ).toBe(true);
+      }
+
+      const overBackstopReq = new NextRequest(
+        'https://api.usebaci.com/api/storefront/cart',
+        {
+          headers: {
+            'x-baci-client-credential': '00000000-0000-4000-8000-000000000601',
+            'x-real-ip': '102.89.34.12',
+          },
+          method: 'POST',
+        }
+      );
+      await expect(
+        checkAnonymousCartQuota(overBackstopReq, {
+          merchantId: MERCHANT_ID,
+          operation: 'create',
+        })
+      ).resolves.toMatchObject({ allowed: false, remaining: 0 });
+    } finally {
+      mockGetRedis.mockImplementation(() => null);
+      __resetCartQuotaStoreForTesting();
+    }
   });
 });
 

@@ -65,6 +65,7 @@ describe('merchantHasFeature', () => {
 });
 
 it.each([
+  'edge_anonymous_cart',
   'shared_cart',
   'shared_cart_accounts',
   'shared_cart_realtime',
@@ -93,6 +94,7 @@ describe('prerender-safe feature checks', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it.each([
+    'edge_anonymous_cart',
     'shared_cart',
     'shared_cart_accounts',
     'shared_cart_realtime',
@@ -157,6 +159,7 @@ describe('prerender-safe feature checks', () => {
 });
 
 it.each([
+  'edge_anonymous_cart',
   'shared_cart',
   'shared_cart_accounts',
   'shared_cart_realtime',

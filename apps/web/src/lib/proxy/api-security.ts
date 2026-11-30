@@ -8,6 +8,7 @@ import {
   KLUMP_WEBHOOK_API_PATH,
   matchAliasApiPrefixShape,
 } from '@/lib/proxy/api-alias';
+import { isAllowedEdgeCartOriginShape } from '@/lib/proxy/edge-cart-origin';
 import {
   getSlugForOriginCustomDomain,
   isLocalhost,
@@ -144,7 +145,8 @@ export async function runApiSecurityStage(
     originHostname === normalizedRoot ||
     originHostname.endsWith(`.${normalizedRoot}`) ||
     isLocalhost(originHostname) ||
-    isVercelPreview(originHostname);
+    isVercelPreview(originHostname) ||
+    isAllowedEdgeCartOriginShape(origin, apiSecurityPathname);
   if (isAllowed) return null;
   const customSlug = await getSlugForOriginCustomDomain(originHostname);
   return customSlug
@@ -195,7 +197,8 @@ function checkKnownBadOrigin(
     originHostname === normalizedRoot ||
     originHostname.endsWith(`.${normalizedRoot}`) ||
     isLocalhost(originHostname) ||
-    isVercelPreview(originHostname);
+    isVercelPreview(originHostname) ||
+    isAllowedEdgeCartOriginShape(origin, pathname);
   if (isAllowed) return null;
   return isRecentlyUnmappedCustomDomain(originHostname)
     ? NextResponse.json(

@@ -2,6 +2,12 @@ import type { NextRequest } from 'next/server';
 import { applyCartSnapshotCookies } from '@/lib/cart/apply-cart-snapshot-cookies';
 import { getCartProofEnvironment } from '@/lib/cart/cart-runtime-env';
 import {
+  finalizeCartCorsResponse,
+  handleCartCorsPreflight,
+  resolveVerifiedCartCorsOrigin,
+} from '@/lib/cart/edge-cart-cors';
+import { isBaciPreviewOrigin } from '@/lib/cart/edge-cart-cors-origin';
+import {
   loadLiveGrantOperations,
   upgradeLegacySessionPrincipal,
 } from '@/lib/cart/grant-operations';
@@ -33,6 +39,15 @@ import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { sharedCartMutationRequestSchema } from '@/schemas/cart';
 
+export function OPTIONS(request: NextRequest) {
+  const cached = cachedCartMerchantLookups(createAnonClient());
+  return handleCartCorsPreflight(request, ['POST'], {
+    loadMerchantFeatures: cached.features,
+    resolveAlias: getCurrentSlugForAlias,
+    rpcClient: cached.rpcClient,
+  });
+}
+
 /**
  * POST /api/storefront/cart/commands
  *
@@ -41,7 +56,6 @@ import { sharedCartMutationRequestSchema } from '@/schemas/cart';
  * instead of overwriting newer state; operation-id retries converge.
  */
 export async function POST(request: NextRequest) {
-  // Every outcome, including errors, reports its step timings.
   const timer = createCartServerTimer();
   return timer.apply(await applyCommand(request, timer));
 }
@@ -50,23 +64,22 @@ async function applyCommand(
   request: NextRequest,
   timer: CartServerTimer
 ): Promise<Response> {
+  let verifiedCrossOrigin: string | null = null;
   try {
     const csrf = await timer.measure('csrf', () =>
       checkCsrfProtection(request)
     );
     if (!csrf.valid) {
-      return cartErrorResponse('forbidden');
+      return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
     }
 
-    // Authenticate before reading the body: protected-route work and
-    // response selection must not be driven by unauthenticated payloads.
     const cached = cachedCartMerchantLookups(createAnonClient());
     const context = await timer.measure('auth', () =>
       resolveCartRequestContext(request, {
         merchant: {
+          allowUnpublished: isBaciPreviewOrigin(request),
           resolveAlias: getCurrentSlugForAlias,
           rpcClient: cached.rpcClient,
-          // `auth-features` runs inside `auth`: the two overlap, never sum them.
           loadMerchantFeatures: (id) =>
             timer.measure('auth-features', () => cached.features(id)),
         },
@@ -79,21 +92,46 @@ async function applyCommand(
       })
     );
     if (!context.ok) {
-      return cartErrorResponse(context.error);
+      if (context.merchant) {
+        const cors = resolveVerifiedCartCorsOrigin(request, context.merchant);
+        if (!cors.allowed) {
+          return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
+        }
+        verifiedCrossOrigin = cors.crossOrigin;
+      }
+      return finalizeCartCorsResponse(
+        cartErrorResponse(context.error),
+        verifiedCrossOrigin
+      );
     }
+
+    const cors = resolveVerifiedCartCorsOrigin(request, context.merchant);
+    if (!cors.allowed) {
+      return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
+    }
+    verifiedCrossOrigin = cors.crossOrigin;
 
     const rawBody = await readCartJsonBody(request);
     if (!rawBody.ok) {
-      return cartErrorResponse('invalid_request');
+      return finalizeCartCorsResponse(
+        cartErrorResponse('invalid_request'),
+        verifiedCrossOrigin
+      );
     }
     const parsedBody = sharedCartMutationRequestSchema.safeParse(rawBody.body);
     if (!parsedBody.success) {
-      return cartErrorResponse('invalid_request');
+      return finalizeCartCorsResponse(
+        cartErrorResponse('invalid_request'),
+        verifiedCrossOrigin
+      );
     }
     if (
       !voucherAttachmentsValid(commandVoucherLines(parsedBody.data.command))
     ) {
-      return cartErrorResponse('invalid_request');
+      return finalizeCartCorsResponse(
+        cartErrorResponse('invalid_request'),
+        verifiedCrossOrigin
+      );
     }
 
     const quota = await timer.measure('quota', () =>
@@ -104,18 +142,21 @@ async function applyCommand(
       })
     );
     if (!quota.allowed) {
-      return cartErrorResponse('quota_exceeded');
+      return finalizeCartCorsResponse(
+        cartErrorResponse('quota_exceeded'),
+        verifiedCrossOrigin
+      );
     }
 
-    // A proof minted before the operations claim carries no claimed
-    // authority: load the live grant's verified operations first, or
-    // every command would be rejected on an otherwise live cart.
     const client = createCartScopedClient(context.principal);
     const principal = await timer.measure('grant', () =>
       upgradeLegacySessionPrincipal(client, context.principal)
     );
     if (!principal) {
-      return cartErrorResponse('temporarily_unavailable');
+      return finalizeCartCorsResponse(
+        cartErrorResponse('temporarily_unavailable'),
+        verifiedCrossOrigin
+      );
     }
 
     const result = await timer.measure('cart', () =>
@@ -132,27 +173,18 @@ async function applyCommand(
       )
     );
     if (!result.ok) {
-      return cartErrorResponse(
-        result.code,
-        result.cart ? { cart: result.cart } : undefined
+      return finalizeCartCorsResponse(
+        cartErrorResponse(
+          result.code,
+          result.cart ? { cart: result.cart } : undefined
+        ),
+        verifiedCrossOrigin
       );
     }
-    // The mutation has already committed. A renewed proof must never
-    // outlive the grant: reload the (just-renewed) grant's authoritative
-    // expiry and cap the proof there; the cart expiry alone can exceed
-    // this grant when another linked session extended the cart. If the
-    // reload fails, no new proof is issued (the incoming proof's
-    // operations may be stale). If reissue crosses the grant
-    // expiry the committed cart is returned without a new proof instead
-    // of surfacing the committed change as a 503; the existing proof and
-    // cookie govern until they expire, and retries replay by
-    // operation id.
+
     const liveGrant = await timer.measure('renew', () =>
       loadLiveGrantOperations(client, principal).catch(() => null)
     );
-    // Fail closed: without the live grant the renewed proof would carry
-    // the incoming proof's possibly stale operations, so no new proof is
-    // issued and the existing proof and cookie govern until they expire.
     const proofGrantExpiry = liveGrant
       ? Date.parse(liveGrant.grantExpiresAt) < Date.parse(result.cart.expiresAt)
         ? liveGrant.grantExpiresAt
@@ -165,9 +197,6 @@ async function applyCommand(
       }
       proof = issueCartSessionProof(
         {
-          // Renew with the live grant's operations, not the incoming
-          // proof's: a grant narrowed (or widened) since issuance must
-          // be reflected in the renewed proof.
           allowedOperations: liveGrant.allowedOperations,
           cartId: principal.cartId,
           grantId: principal.grantId,
@@ -179,10 +208,6 @@ async function applyCommand(
         { environment: getCartProofEnvironment() }
       );
     } catch (error) {
-      // Never surface a committed mutation as a failure: the existing
-      // proof governs until it expires and retries replay by operation
-      // id. Log the failure so a provisioning gap stays visible instead
-      // of trapping the shopper in a repeating 503.
       console.error('Cart session proof reissue failed after commit', {
         message: error instanceof Error ? error.message : 'unknown',
       });
@@ -194,27 +219,27 @@ async function applyCommand(
       replayed: result.replayed,
       warnings: result.warnings,
     });
-    // The cookie must not outlive the proof it carries: cap its
-    // lifetime at the earlier of the grant expiry the proof was
-    // capped to and the cart expiry.
-    const cookieExpiry =
-      Date.parse(proofGrantExpiry) < Date.parse(result.cart.expiresAt)
-        ? proofGrantExpiry
-        : result.cart.expiresAt;
-    const maxAge = cartSessionCookieMaxAge(cookieExpiry);
-    // A non-positive lifetime would delete the cookie the body proof just
-    // renewed; omit the proof cookie instead and let the body proof govern.
-    applyCartSnapshotCookies(response, {
-      merchantId: context.merchant.id,
-      cart: result.cart,
-      proof,
-      cookieMaxAge: maxAge,
-    });
-    return response;
+    if (!verifiedCrossOrigin) {
+      const cookieExpiry =
+        Date.parse(proofGrantExpiry) < Date.parse(result.cart.expiresAt)
+          ? proofGrantExpiry
+          : result.cart.expiresAt;
+      const maxAge = cartSessionCookieMaxAge(cookieExpiry);
+      applyCartSnapshotCookies(response, {
+        merchantId: context.merchant.id,
+        cart: result.cart,
+        proof,
+        cookieMaxAge: maxAge,
+      });
+    }
+    return finalizeCartCorsResponse(response, verifiedCrossOrigin);
   } catch (error) {
     console.error('Unexpected error in POST /api/storefront/cart/commands:', {
       message: error instanceof Error ? error.message : 'unknown',
     });
-    return cartErrorResponse('temporarily_unavailable');
+    return finalizeCartCorsResponse(
+      cartErrorResponse('temporarily_unavailable'),
+      verifiedCrossOrigin
+    );
   }
 }

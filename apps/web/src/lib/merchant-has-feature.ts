@@ -1,5 +1,6 @@
 export type MerchantFeatureGate =
   | 'custom_domain'
+  | 'edge_anonymous_cart'
   | 'growth_integrations'
   | 'marketplace_sync'
   | 'shared_cart'
@@ -7,6 +8,11 @@ export type MerchantFeatureGate =
   | 'shared_cart_realtime';
 
 export type MerchantFeatureSource = {
+  edge_anonymous_cart_enabled?: boolean;
+  feature_settings?: {
+    [key: string]: unknown;
+    custom_storefront_edge_enabled?: unknown;
+  } | null;
   plan_expires_at?: string | null;
   plan_tier?: string | null;
   premium_features?: unknown;
@@ -21,6 +27,7 @@ export function merchantHasFeature(
   now?: Date
 ): boolean {
   if (
+    feature === 'edge_anonymous_cart' ||
     feature === 'shared_cart' ||
     feature === 'shared_cart_accounts' ||
     feature === 'shared_cart_realtime'
@@ -45,6 +52,7 @@ export function merchantHasFeature(
 
   const allowedTiers: Record<MerchantFeatureGate, ReadonlySet<string>> = {
     custom_domain: new Set(['starter', 'pro', 'business', 'enterprise']),
+    edge_anonymous_cart: new Set([]),
     growth_integrations: new Set(['pro', 'business', 'enterprise']),
     marketplace_sync: new Set(['pro', 'business', 'enterprise']),
     // Shared-cart enrollment stays disabled for every plan until the pilot

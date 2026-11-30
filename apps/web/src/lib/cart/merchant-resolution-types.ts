@@ -1,8 +1,11 @@
 import type { MerchantFeatureSource } from '@/lib/merchant-has-feature';
+import type { CartEnrollmentRequirement } from './cart-feature-enrollment';
 import type { CartMerchantContext } from './principal';
 
 export interface CartRouteMerchant extends CartMerchantContext {
   customDomain: string | null;
+  edgeStorefrontEnabled?: boolean;
+  matchedAliasSlug?: string;
 }
 
 export type MerchantResolutionError =
@@ -25,9 +28,11 @@ export interface ResolveCartMerchantDeps {
   allowUnpublished?: boolean;
   /** Pre-parsed merchantSlug hint from the JSON body, if any. */
   bodyHint?: string | null;
-  /** Enrollment lookup; when provided, resolution fails closed unless
-   * the merchant carries the shared_cart feature. */
+  /** Enrollment lookup; defaults to single-browser anonymous cart enrollment
+   * (`shared_cart` or `edge_anonymous_cart`) unless a paid shared-cart tier
+   * is explicitly required (`requiredFeature`). */
   loadMerchantFeatures?: (
     merchantId: string
   ) => Promise<MerchantFeatureSource | null>;
+  requiredFeature?: CartEnrollmentRequirement;
 }

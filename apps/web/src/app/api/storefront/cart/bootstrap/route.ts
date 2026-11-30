@@ -3,6 +3,12 @@ import type { NextRequest } from 'next/server';
 import { requestUsesSharedPlatformHost } from '@/lib/cart/body-proof-host';
 import { getCartProofEnvironment } from '@/lib/cart/cart-runtime-env';
 import {
+  finalizeCartCorsResponse,
+  handleCartCorsPreflight,
+  resolveVerifiedCartCorsOrigin,
+} from '@/lib/cart/edge-cart-cors';
+import { isBaciPreviewOrigin } from '@/lib/cart/edge-cart-cors-origin';
+import {
   cartSessionCookieName,
   readCookieFromRequest,
 } from '@/lib/cart/principal';
@@ -42,11 +48,21 @@ import { cartBootstrapRequestSchema } from '@/schemas/cart';
  * cart, no account and no auth session — the follow-up lazy create
  * consumes the proof exactly once per operation id.
  */
+export function OPTIONS(request: NextRequest) {
+  const anon = createAnonClient();
+  return handleCartCorsPreflight(request, ['POST'], {
+    loadMerchantFeatures: createAnonMerchantFeatureLookup(anon),
+    resolveAlias: getCurrentSlugForAlias,
+    rpcClient: anon,
+  });
+}
+
 export async function POST(request: NextRequest) {
+  let verifiedCrossOrigin: string | null = null;
   try {
     const csrf = await checkCsrfProtection(request);
     if (!csrf.valid) {
-      return cartErrorResponse('forbidden');
+      return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
     }
 
     // Cheap pre-resolution quota keyed only by the quota client
@@ -65,27 +81,43 @@ export async function POST(request: NextRequest) {
       quotaContext
     );
     if (!preQuota.allowed) {
-      return cartErrorResponse('quota_exceeded');
+      return finalizeCartCorsResponse(
+        cartErrorResponse('quota_exceeded'),
+        null
+      );
     }
 
     const rawBody = await readCartJsonBody(request);
     if (!rawBody.ok) {
-      return cartErrorResponse('invalid_request');
+      return finalizeCartCorsResponse(
+        cartErrorResponse('invalid_request'),
+        null
+      );
     }
     const parsedBody = cartBootstrapRequestSchema.safeParse(rawBody.body);
     if (!parsedBody.success) {
-      return cartErrorResponse('invalid_request');
+      return finalizeCartCorsResponse(
+        cartErrorResponse('invalid_request'),
+        null
+      );
     }
 
     const merchant = await resolveCartMerchant(request, {
+      allowUnpublished: isBaciPreviewOrigin(request),
       bodyHint: parsedBody.data.merchantSlug ?? null,
       resolveAlias: getCurrentSlugForAlias,
       rpcClient: createAnonClient(),
       loadMerchantFeatures: createAnonMerchantFeatureLookup(createAnonClient()),
     });
     if (!merchant.ok) {
-      return cartErrorResponse(merchant.error);
+      return finalizeCartCorsResponse(cartErrorResponse(merchant.error), null);
     }
+
+    const cors = resolveVerifiedCartCorsOrigin(request, merchant.merchant);
+    if (!cors.allowed) {
+      return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
+    }
+    verifiedCrossOrigin = cors.crossOrigin;
 
     const quota = await checkAnonymousCartQuota(
       request,
@@ -96,7 +128,10 @@ export async function POST(request: NextRequest) {
       quotaContext
     );
     if (!quota.allowed) {
-      return cartErrorResponse('quota_exceeded');
+      return finalizeCartCorsResponse(
+        cartErrorResponse('quota_exceeded'),
+        verifiedCrossOrigin
+      );
     }
 
     let proof: string;
@@ -113,7 +148,10 @@ export async function POST(request: NextRequest) {
       );
     } catch (error) {
       if (error instanceof CartSessionConfigError) {
-        return cartErrorResponse('temporarily_unavailable');
+        return finalizeCartCorsResponse(
+          cartErrorResponse('temporarily_unavailable'),
+          verifiedCrossOrigin
+        );
       }
       throw error;
     }
@@ -180,7 +218,7 @@ export async function POST(request: NextRequest) {
         }
       }
     }
-    if (!hasLiveSessionCookie) {
+    if (!hasLiveSessionCookie && !verifiedCrossOrigin) {
       setCartSessionCookie(
         response,
         merchant.merchant.id,
@@ -188,11 +226,14 @@ export async function POST(request: NextRequest) {
         CART_BOOTSTRAP_PROOF_TTL_SECONDS
       );
     }
-    return response;
+    return finalizeCartCorsResponse(response, verifiedCrossOrigin);
   } catch (error) {
     console.error('Unexpected error in POST /api/storefront/cart/bootstrap:', {
       message: error instanceof Error ? error.message : 'unknown',
     });
-    return cartErrorResponse('temporarily_unavailable');
+    return finalizeCartCorsResponse(
+      cartErrorResponse('temporarily_unavailable'),
+      verifiedCrossOrigin
+    );
   }
 }

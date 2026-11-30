@@ -67,15 +67,20 @@ export function StorefrontClientShell({
             merchantSlug={merchantSlug}
             sharedCartAccountsEnabled={
               merchant
-                ? merchantHasFeature(merchant, 'shared_cart_accounts')
+                ? merchantHasFeature(merchant, 'shared_cart') &&
+                  merchantHasFeature(merchant, 'shared_cart_accounts')
                 : false
             }
             sharedCartEnabled={
-              merchant ? merchantHasFeature(merchant, 'shared_cart') : false
+              merchant
+                ? merchantHasFeature(merchant, 'shared_cart') ||
+                  merchantHasFeature(merchant, 'edge_anonymous_cart')
+                : false
             }
             sharedCartRealtimeEnabled={
               merchant
-                ? merchantHasFeature(merchant, 'shared_cart_realtime')
+                ? merchantHasFeature(merchant, 'shared_cart') &&
+                  merchantHasFeature(merchant, 'shared_cart_realtime')
                 : false
             }
           >

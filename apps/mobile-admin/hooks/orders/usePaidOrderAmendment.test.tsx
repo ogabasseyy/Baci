@@ -179,4 +179,20 @@ describe('usePaidOrderAmendment', () => {
     await waitFor(() => expect(result.current.pendingUnreadable).toBe(false));
     expect(result.current.pending).toEqual(confirmation);
   });
+
+  it('clears an unreadable command after retry and authoritative refresh both succeed', async () => {
+    mocks.get.mockRejectedValue(new Error('Storage unavailable'));
+    const { result } = renderAmendmentHook(true);
+    await waitFor(() => expect(result.current.pendingUnreadable).toBe(true));
+
+    await act(async () => {
+      await result.current.recoverUnreadableConfirmation();
+    });
+
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+    expect(mocks.workspace).toHaveBeenCalledTimes(2);
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith(storageKey);
+    await waitFor(() => expect(result.current.pendingUnreadable).toBe(false));
+    expect(result.current.pending).toBeNull();
+  });
 });

@@ -140,11 +140,12 @@ export function usePaidOrderAmendment(
         result.isPaused ||
         result.data?.status === 'unreadable'
       ) {
-        throw new Error(
-          'The saved confirmation still cannot be read. Try again.'
-        );
+        // A transient storage read failure should not permanently lock the
+        // order. Refresh authoritative server state before removing the
+        // unreadable local entry, as with malformed saved commands.
+      } else {
+        return;
       }
-      return;
     }
     if (!(await refreshOrder())) {
       throw new Error('Order status could not be reloaded. Try again.');

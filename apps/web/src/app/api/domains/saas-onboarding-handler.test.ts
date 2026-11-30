@@ -3,8 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   merchantFeatureUpgradeResponse: vi.fn(),
+  purgeVercelStorefrontPublicationCache: vi.fn(),
   reconcileProvisioningBinding: vi.fn(),
   revalidateMerchantFeed: vi.fn(),
+  revalidateTag: vi.fn(),
+}));
+
+vi.mock('next/cache', () => ({
+  revalidateTag: (...args: unknown[]) => mocks.revalidateTag(...args),
 }));
 
 vi.mock('@/lib/cache-revalidation', () => ({
@@ -20,6 +26,11 @@ vi.mock('@/lib/domain-saas-orchestrator', () => ({
 vi.mock('@/lib/merchant-feature-gates', () => ({
   merchantFeatureUpgradeResponse: (...args: unknown[]) =>
     mocks.merchantFeatureUpgradeResponse(...args),
+}));
+
+vi.mock('@/lib/vercel-storefront-publication-cache', () => ({
+  purgeVercelStorefrontPublicationCache: (...args: unknown[]) =>
+    mocks.purgeVercelStorefrontPublicationCache(...args),
 }));
 
 import type { DomainLifecycleWriter } from '@/lib/domain-lifecycle-writer';
@@ -65,6 +76,10 @@ function makeSupabase(options: {
 describe('handleSaasDomainOnboarding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.purgeVercelStorefrontPublicationCache.mockResolvedValue({
+      ok: true,
+      reason: 'deleted',
+    });
   });
 
   it('rejects www-prefixed domains with 400 and maps RPC errors to 503/409/403', async () => {
@@ -182,5 +197,44 @@ describe('handleSaasDomainOnboarding', () => {
       writer: WRITER,
     });
     expect(pendingRes.status).toBe(202);
+  });
+
+  it('hard-expires hostname lookup and publication caches when onboarding withdraws an expired probe', async () => {
+    mocks.reconcileProvisioningBinding.mockResolvedValueOnce({
+      binding: { lifecycle_state: 'pending_verification' },
+      settled: true,
+      verificationRecords: [],
+    });
+
+    const res = await handleSaasDomainOnboarding({
+      cfConfig: CF_CONFIG,
+      domain: 'shop.example.com',
+      domainSelect: 'id, domain',
+      merchantId: 'merchant-1',
+      supabase: makeSupabase({
+        rpc: {
+          data: {
+            domain_id: 'dom-1',
+            lifecycle_state: 'pending_verification',
+            operation_id: 'op-2',
+            probe_withdrawn: true,
+            status: 'resumed',
+            verification_records: [],
+          },
+          error: null,
+        },
+      }),
+      writer: WRITER,
+    });
+
+    expect(res.status).toBe(201);
+    expect(mocks.revalidateTag).toHaveBeenCalledWith(
+      expect.stringContaining('shop.example.com'),
+      { expire: 0 }
+    );
+    expect(mocks.purgeVercelStorefrontPublicationCache).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringContaining('shop.example.com')]),
+      { mode: 'delete' }
+    );
   });
 });

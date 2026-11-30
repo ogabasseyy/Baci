@@ -270,6 +270,7 @@ DECLARE
   v_domain_id uuid;
   v_op_id uuid := gen_random_uuid();
   v_lease_until timestamptz := now() + interval '30 seconds';
+  v_probe_withdrawn boolean := false;
 BEGIN
   v_merchant_id := domain_lifecycle_private.resolve_authorized_merchant_for_domain_edit(p_merchant_id);
 
@@ -350,6 +351,8 @@ BEGIN
     -- existing unresolved attempts in domain_provider_attempts. Never renew a
     -- verifying_routing probe lease from onboarding: demote expired probes to
     -- pending_verification so the storefront resolver stops serving them.
+    v_probe_withdrawn := (v_existing.lifecycle_state = 'verifying_routing');
+
     UPDATE public.domain_provider_bindings
     SET lifecycle_state = CASE
           WHEN lifecycle_state = 'verifying_routing' THEN 'pending_verification'
@@ -372,6 +375,7 @@ BEGIN
       'binding_id', v_existing.id,
       'operation_id', v_op_id,
       'lifecycle_state', v_existing.lifecycle_state,
+      'probe_withdrawn', v_probe_withdrawn,
       'cloudflare_zone_id', v_existing.cloudflare_zone_id,
       'cloudflare_hostname_id', v_existing.cloudflare_hostname_id,
       'cloudflare_create_state', v_existing.cloudflare_create_state,

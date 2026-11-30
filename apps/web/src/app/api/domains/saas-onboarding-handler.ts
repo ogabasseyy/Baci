@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { revalidateMerchantFeed } from '@/lib/cache-revalidation';
 import {
@@ -11,6 +12,9 @@ import type {
 } from '@/lib/domain-lifecycle-writer';
 import { reconcileProvisioningBinding } from '@/lib/domain-saas-orchestrator';
 import { merchantFeatureUpgradeResponse } from '@/lib/merchant-feature-gates';
+import { getStorefrontPublicationResponseCacheTag } from '@/lib/proxy/public-cache-policy';
+import { buildStorefrontMerchantLookupTags } from '@/lib/tenant-cache-tags';
+import { purgeVercelStorefrontPublicationCache } from '@/lib/vercel-storefront-publication-cache';
 
 export interface SaasOnboardingHandlerInput {
   cfConfig: CloudflareSaasConfig;
@@ -94,12 +98,30 @@ export async function handleSaasDomainOnboarding({
     binding_id?: string;
     operation_id: string;
     lifecycle_state: DomainBindingRow['lifecycle_state'];
+    probe_withdrawn?: boolean;
     cloudflare_zone_id?: string | null;
     cloudflare_hostname_id?: string | null;
     cloudflare_create_state?: DomainBindingRow['cloudflare_create_state'];
     vercel_create_state?: DomainBindingRow['vercel_create_state'];
     verification_records?: DomainBindingRow['provider_verification_records'];
   };
+
+  if (reserved.probe_withdrawn) {
+    const lookupTags = buildStorefrontMerchantLookupTags(domain);
+    const publicationTag = getStorefrontPublicationResponseCacheTag(
+      '/',
+      domain
+    );
+    const purgeTags = publicationTag
+      ? [...lookupTags, publicationTag]
+      : lookupTags;
+    for (const tag of lookupTags) {
+      revalidateTag(tag, { expire: 0 });
+    }
+    await purgeVercelStorefrontPublicationCache(purgeTags, {
+      mode: 'delete',
+    }).catch(() => undefined);
+  }
 
   const { data: domainRow, error: domainLookupError } = await supabase
     .from('domains')

@@ -211,3 +211,25 @@ test('the CLI rejects an option given without a value', () => {
     assert.match(run.stderr, /needs a value/, args.join(' '));
   }
 });
+
+test('warns when traced files or shared traces are missing, without failing', () => {
+  const root = mkdtempSync(join(tmpdir(), 'trace-scope-missing-'));
+  try {
+    const nextDir = join(root, 'apps/web/.next');
+    mkdirSync(join(nextDir, 'server/app/a'), { recursive: true });
+    writeFileSync(join(nextDir, 'server/app/a/page.js'), 'x');
+    writeFileSync(
+      join(nextDir, 'server/app/a/page.js.nft.json'),
+      JSON.stringify({ version: 1, files: ['../../../../node_modules/gone/index.js'] })
+    );
+    const result = analyzeServerTraces({ nextDir });
+    assert.equal(result.missingFiles, 1);
+    assert.equal(result.missingShared.length, 2);
+    const report = formatReport(result);
+    assert.equal(report.ok, true);
+    assert.ok(report.lines.some((line) => /::warning::1 traced file\(s\) could not be read/.test(line)));
+    assert.ok(report.lines.some((line) => /::warning::Shared trace server\/instrumentation\.js\.nft\.json is missing/.test(line)));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

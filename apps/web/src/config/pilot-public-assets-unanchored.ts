@@ -53,6 +53,11 @@ export function unanchoredCandidatePublicDirs(): string[] {
   ) {
     candidates.push(join(cwd, 'public'));
   }
+  // The server-adjacent candidate is not rooted at the project, so
+  // Turbopack does not trace it: the failed release's build log had
+  // exactly one "Dynamic filesystem access" warning, at the old cwd join
+  // above, none here. Keep the argv value wrapped in dirname(resolve(…))
+  // with a literal 'public' (pinned by the trace-scope test).
   const entry = process.argv[1];
   if (entry) {
     const adjacent = join(dirname(resolve(entry)), 'public');

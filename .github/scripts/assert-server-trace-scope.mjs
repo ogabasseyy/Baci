@@ -112,14 +112,16 @@ function tracedFiles(tracePath) {
   return files.map((file) => resolve(dirname(tracePath), file));
 }
 
-function sizeOf(path, sizes) {
+// A traced file that cannot be read counts as zero bytes and is recorded
+// in `missing`, so the report can say the size estimate is low.
+function sizeOf(path, sizes, missing) {
   if (!sizes.has(path)) {
     let size = 0;
     try {
       const stat = statSync(path);
       size = stat.isFile() ? stat.size : 0;
     } catch {
-      size = 0;
+      missing.add(path);
     }
     sizes.set(path, size);
   }
@@ -135,9 +137,11 @@ export function analyzeServerTraces({ nextDir, maxMib = DEFAULT_MAX_MIB }) {
   const appDir = dirname(resolve(nextDir));
   const traces = listTraces(resolve(nextDir));
   const sizes = new Map();
-  const shared = SHARED_TRACES.map((trace) => join(resolve(nextDir), trace))
-    .filter((trace) => existsSync(trace))
-    .flatMap((trace) => tracedFiles(trace));
+  const missing = new Set();
+  const missingShared = SHARED_TRACES.filter((trace) => !existsSync(join(resolve(nextDir), trace)));
+  const shared = SHARED_TRACES.filter((trace) => !missingShared.includes(trace)).flatMap((trace) =>
+    tracedFiles(join(resolve(nextDir), trace))
+  );
   const violations = [];
   const functions = [];
   for (const trace of traces) {
@@ -152,12 +156,12 @@ export function analyzeServerTraces({ nextDir, maxMib = DEFAULT_MAX_MIB }) {
     if (bad.size > 0) violations.push({ trace: name, reasons: bad });
     const unique = new Set([...files, ...shared, trace.replace(/\.nft\.json$/, '')]);
     let bytes = 0;
-    for (const file of unique) bytes += sizeOf(file, sizes);
+    for (const file of unique) bytes += sizeOf(file, sizes, missing);
     functions.push({ trace: name, mib: bytes / 1024 / 1024 });
   }
   functions.sort((a, b) => b.mib - a.mib);
   const oversized = functions.filter((fn) => fn.mib > maxMib);
-  return { traceCount: traces.length, violations, functions, oversized, maxMib };
+  return { traceCount: traces.length, violations, functions, oversized, maxMib, missingFiles: missing.size, missingShared };
 }
 
 /** Human-readable report lines and whether the check passed. */
@@ -183,6 +187,12 @@ export function formatReport(result) {
     lines.push(
       '::error::Server functions would ship non-runtime app files. A computed path under process.cwd() (or similar dynamic fs access) usually causes this: look for the "Dynamic filesystem access causes tracing of the whole project" warning in the build log.'
     );
+  }
+  for (const trace of result.missingShared ?? []) {
+    lines.push(`::warning::Shared trace ${trace} is missing, so every size above is low by its files.`);
+  }
+  if (result.missingFiles > 0) {
+    lines.push(`::warning::${result.missingFiles} traced file(s) could not be read and count as 0 bytes; the sizes above are low by that much. The packaged-size check before upload measures the real output.`);
   }
   for (const fn of result.oversized.slice(0, 5)) {
     lines.push(`::error::${fn.trace} is about ${fn.mib.toFixed(1)} MiB, over the ${result.maxMib} MiB ceiling (Vercel refuses 250 MB).`);

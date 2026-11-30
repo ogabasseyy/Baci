@@ -26,21 +26,36 @@ afterEach(() => {
 });
 
 describe('bugfix: instrumentation traced the whole app into every function', () => {
-  it('joins only literal paths to the cwd, in the original check order', () => {
+  // Source without comments and with whitespace collapsed, so formatting
+  // changes neither break nor bypass the checks below.
+  const code = source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '')
+    .replace(/\s+/g, ' ');
+  const joinArgs = [
+    ...code.matchAll(
+      /\bjoin\(([^()]*(?:\([^()]*(?:\([^()]*\))?[^()]*\))?[^()]*)\)/g
+    ),
+  ].map((match) => match[1].split(',').map((part) => part.trim()));
+
+  it('joins only string literals to the cwd', () => {
     // Act
-    const cwdJoins = [...source.matchAll(/join\(cwd,([^)]*)\)/g)].map((match) =>
-      match[1].trim()
-    );
+    const cwdJoins = joinArgs.filter(([first]) => first === 'cwd');
 
     // Assert
-    expect(cwdJoins).toEqual([
-      "'public'",
-      "'next.config.ts'",
-      "'next.config.mjs'",
-      "'next.config.js'",
-      "'next.config.cjs'",
-      "'public'",
-    ]);
+    expect(cwdJoins.length).toBeGreaterThan(0);
+    for (const [, ...rest] of cwdJoins) {
+      expect(rest.length).toBeGreaterThan(0);
+      for (const part of rest) expect(part).toMatch(/^'[^']*'$/);
+    }
+  });
+
+  it('roots every other join at the server entry with a literal folder name', () => {
+    // Act
+    const otherJoins = joinArgs.filter(([first]) => first !== 'cwd');
+
+    // Assert
+    expect(otherJoins).toEqual([['dirname(resolve(entry))', "'public'"]]);
   });
 
   it.each([

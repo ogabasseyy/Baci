@@ -32,7 +32,6 @@ export const COMMERCE_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] = [
         description:
           'Reward purchases, signups, birthdays, reviews, and referrals with Bronze-to-Diamond tiers, points multipliers, and checkout redemption rules.',
         surfaces: ['Web', 'Storefront'],
-        availability: 'Pro+',
       },
       {
         id: 'smart-cart',
@@ -91,7 +90,7 @@ export const COMMERCE_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] = [
         description:
           'Offer instant installment checkout through CredPal, Credit Direct, and Klump with server-signed sessions and mobile WebView support.',
         surfaces: ['Storefront', 'Mobile Admin'],
-        availability: 'Pro+ · Provider setup',
+        availability: 'Provider setup',
       },
       {
         id: 'crypto-checkout',
@@ -100,7 +99,7 @@ export const COMMERCE_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] = [
         description:
           'Accept stablecoin checkout and wallet funding via Juicyway across TRX, ETH, MATIC, and AVAXC with live QR codes and verification polling.',
         surfaces: ['Storefront'],
-        availability: 'Pro+ · Provider setup',
+        availability: 'Provider setup',
       },
       {
         id: 'pay-for-me-invoices',

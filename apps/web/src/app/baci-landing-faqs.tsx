@@ -17,7 +17,7 @@ const LANDING_FAQS = [
   {
     question: 'Can customers negotiate prices or use discount codes?',
     answer:
-      'Yes! Every store can create percentage or fixed-amount discount codes and promo vouchers. On Pro and above, you can also enable built-in price negotiations (single-item and whole-cart offers with margin-protected counter-offers and real-time mobile approvals) and tiered loyalty rewards.',
+      'Yes! Every store can create percentage or fixed-amount discount codes, promo vouchers, and tiered loyalty rewards. On Pro and above, you can also enable built-in price negotiations (single-item and whole-cart offers with margin-protected counter-offers and real-time mobile approvals).',
   },
   {
     question: 'What payment methods can I accept?',

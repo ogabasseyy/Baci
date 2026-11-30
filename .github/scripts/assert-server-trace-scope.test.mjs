@@ -153,6 +153,11 @@ test('allows the known lab fixture references only in pilot-lab and instrumentat
   // The exact shape of the first real CI build (run 46330837779).
   assert.equal(forbiddenReason(labFile, 'server/instrumentation.js.nft.json'), null);
   assert.equal(forbiddenReason(labTest, 'server/instrumentation.js.nft.json'), null);
+  // Exact files only: anything else in the harness folder still fails.
+  assert.equal(
+    forbiddenReason('tests/checkout-browser/harness/public/huge-video.mp4', 'server/instrumentation.js.nft.json'),
+    'non-runtime directory (tests/)'
+  );
   assert.equal(
     forbiddenReason('tests/e2e/other.spec.ts', 'server/instrumentation.js.nft.json'),
     'test file'
@@ -202,6 +207,19 @@ test('checks traced files outside apps/web against repository rules', () => {
   assert.equal(forbiddenReason('../../../outside-the-repo/file.js'), null);
   // Tests, docs, migrations, CI files and other apps do not.
   assert.equal(forbiddenReason('../../packages/shared/src/money.test.ts'), 'test file');
+  // Only package.json and src/dist/lib of a package; never native code,
+  // docs or test fixtures.
+  assert.equal(forbiddenReason('../../packages/shared/package.json'), null);
+  assert.equal(forbiddenReason('../../packages/shared/dist/index.js'), null);
+  assert.equal(
+    forbiddenReason('../../packages/tiktok-business/ios/BaciTikTokBusinessModule.swift'),
+    'non-runtime package file (packages/tiktok-business/)'
+  );
+  assert.equal(
+    forbiddenReason('../../packages/shared/src/test-fixtures/builder-ai-edit.ts'),
+    'non-runtime package file (packages/shared/)'
+  );
+  assert.equal(forbiddenReason('../../packages/shared/README.md'), 'non-runtime package file (packages/shared/)');
   assert.equal(forbiddenReason('../../docs/partners/delivery-api.openapi.yaml'), 'repository directory outside the app (docs/)');
   assert.equal(forbiddenReason('../../supabase/migrations/1_init.sql'), 'repository directory outside the app (supabase/)');
   assert.equal(forbiddenReason('../../.github/scripts/x.mjs'), 'repository directory outside the app (.github/)');
@@ -220,7 +238,7 @@ test('the CLI rejects an option given without a value', () => {
   }
 });
 
-test('warns when traced files or shared traces are missing, without failing', () => {
+test('warns on unreadable traced files, and fails when the instrumentation trace is missing', () => {
   const root = mkdtempSync(join(tmpdir(), 'trace-scope-missing-'));
   try {
     const nextDir = join(root, 'apps/web/.next');
@@ -234,9 +252,15 @@ test('warns when traced files or shared traces are missing, without failing', ()
     assert.equal(result.missingFiles, 1);
     assert.equal(result.missingShared.length, 2);
     const report = formatReport(result);
-    assert.equal(report.ok, true);
+    assert.equal(report.ok, false);
     assert.ok(report.lines.some((line) => /::warning::1 traced file\(s\) could not be read/.test(line)));
-    assert.ok(report.lines.some((line) => /::warning::Shared trace server\/instrumentation\.js\.nft\.json is missing/.test(line)));
+    assert.ok(report.lines.some((line) => /::error::server\/instrumentation\.js\.nft\.json is missing/.test(line)));
+    assert.ok(report.lines.some((line) => /::warning::Shared trace next-minimal-server\.js\.nft\.json is missing/.test(line)));
+
+    // With the instrumentation trace present, unreadable files only warn.
+    writeFileSync(join(nextDir, 'server/instrumentation.js'), 'x');
+    writeFileSync(join(nextDir, 'server/instrumentation.js.nft.json'), JSON.stringify({ version: 1, files: [] }));
+    assert.equal(formatReport(analyzeServerTraces({ nextDir })).ok, true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

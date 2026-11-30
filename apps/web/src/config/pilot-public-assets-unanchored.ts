@@ -47,6 +47,9 @@ export function unanchoredCandidatePublicDirs(): string[] {
   // in the cwd still counts as whole-project to Turbopack (the CI build
   // warned at next.config.ts), and these are runtime existence checks
   // only, so they opt out of tracing with Turbopack's ignore comment.
+  // Checked with a minimal Next 16.4.5 Turbopack build: the comment inside
+  // join() silences the warning, also through the stats() wrapper, and
+  // the same join without it warns.
   if (
     stats(join(cwd, 'public'))?.isDirectory() ||
     stats(join(/* turbopackIgnore: true */ cwd, 'next.config.ts'))?.isFile() ||

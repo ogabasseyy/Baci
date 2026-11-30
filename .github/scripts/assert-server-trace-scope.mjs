@@ -20,7 +20,8 @@ import { pathToFileURL } from 'node:url';
 export const DEFAULT_MAX_MIB = 150;
 
 // Traces Vercel adds to every function next to the route's own trace.
-const SHARED_TRACES = ['server/instrumentation.js.nft.json', 'next-minimal-server.js.nft.json'];
+const INSTRUMENTATION_TRACE = 'server/instrumentation.js.nft.json';
+const SHARED_TRACES = [INSTRUMENTATION_TRACE, 'next-minimal-server.js.nft.json'];
 
 // The only apps/web directories a server function may carry (src/ is
 // further limited below). Every other app directory fails closed, so a
@@ -45,7 +46,8 @@ const LAB_TRACE_PREFIX = 'server/app/pilot-lab/';
 const LAB_IMPORTING_TRACES = ['server/instrumentation.js.nft.json'];
 const KNOWN_LAB_REFERENCES = [
   'src/lib/payments/payment-ingress-contract-generations-migration.test.ts',
-  'tests/checkout-browser/harness/public/',
+  'tests/checkout-browser/harness/public/fonts/inter-naira.61440e0f45d4.woff2',
+  'tests/checkout-browser/harness/public/phone.svg',
 ];
 
 function isKnownLabReference(traceName, appPath) {
@@ -60,18 +62,31 @@ function isKnownLabReference(traceName, appPath) {
 const TEST_FILE = /(?:^|\/)[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 // Where the web app sits in the repository. Outside it, a function may
-// carry only shared workspace packages (packages/*, runtime code) and
-// root-level files such as package.json; every other repository folder
-// fails closed, so a future dynamic read reaching the repo root is caught.
+// carry only root-level files such as package.json and the runtime parts
+// of workspace packages: packages/<name>/package.json and files under
+// packages/<name>/{src,dist,lib}/ that are not tests or test fixtures.
+// Everything else (native ios/android code, READMEs, docs, other repo
+// folders) fails closed, so a dynamic read reaching it is caught.
 const APP_DIR = 'apps/web';
-const REPO_ALLOWED_DIRS = ['packages'];
+const PACKAGE_RUNTIME_DIRS = ['src', 'dist', 'lib'];
+const TEST_FIXTURE_SEGMENT = /(?:^|\/)(?:test-fixtures|__fixtures__|__tests__|__mocks__)\//;
+
+function packageForbiddenReason(repoPath) {
+  const [, name, area, rest] = repoPath.split('/');
+  if (area === 'package.json' && rest === undefined) return null;
+  if (name && rest !== undefined && PACKAGE_RUNTIME_DIRS.includes(area) && !TEST_FIXTURE_SEGMENT.test(repoPath)) {
+    return null;
+  }
+  return `non-runtime package file (packages/${name}/)`;
+}
 
 /** Why repository path `repoPath` (outside apps/web) must not ship, or null. */
 function repoForbiddenReason(repoPath) {
   if (repoPath.startsWith('..')) return null; // outside the repository (e.g. a global store)
   if (TEST_FILE.test(repoPath)) return 'test file';
   const [top, second] = repoPath.split('/');
-  if (second === undefined || REPO_ALLOWED_DIRS.includes(top)) return null;
+  if (second === undefined) return null;
+  if (top === 'packages') return packageForbiddenReason(repoPath);
   if (top === 'apps') return `another app (apps/${second}/)`;
   return `repository directory outside the app (${top}/)`;
 }
@@ -166,7 +181,12 @@ export function analyzeServerTraces({ nextDir, maxMib = DEFAULT_MAX_MIB }) {
 /** Human-readable report lines and whether the check passed. */
 export function formatReport(result) {
   const lines = [];
-  const ok = result.traceCount > 0 && result.violations.length === 0 && result.oversized.length === 0;
+  const instrumentationMissing = (result.missingShared ?? []).includes(INSTRUMENTATION_TRACE);
+  const ok =
+    result.traceCount > 0 &&
+    result.violations.length === 0 &&
+    result.oversized.length === 0 &&
+    !instrumentationMissing;
   if (result.traceCount === 0) {
     lines.push('No .nft.json traces found: run this after `next build`.');
   }
@@ -188,7 +208,13 @@ export function formatReport(result) {
     );
   }
   for (const trace of result.missingShared ?? []) {
-    lines.push(`::warning::Shared trace ${trace} is missing, so every size above is low by its files.`);
+    if (trace === INSTRUMENTATION_TRACE) {
+      lines.push(
+        `::error::${trace} is missing. instrumentation.ts runs in every function and is where a whole-project trace shows up, so the build cannot pass unchecked.`
+      );
+    } else {
+      lines.push(`::warning::Shared trace ${trace} is missing, so every size above is low by its files.`);
+    }
   }
   if (result.missingFiles > 0) {
     lines.push(`::warning::${result.missingFiles} traced file(s) could not be read and count as 0 bytes; the sizes above are low by that much. The packaged-size check before upload measures the real output.`);

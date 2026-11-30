@@ -7,8 +7,11 @@
 // function, so only the packaged output shows the real size.
 //
 // How a function is measured: the same arithmetic as the Vercel CLI's own
-// size check (vercel 54.x, commands/build: getDirectorySizeInMB +
-// getTotalFileSizeInMB). That is every file inside the .func directory
+// size check (commands/build: getDirectorySizeInMB + getTotalFileSizeInMB),
+// read in the source of vercel 54.17.3 and of 57.0.0, the version
+// deploy.yml pins (VERCEL_CLI_VERSION); both compute
+// funcDirStats.size + fsRefStats.size with LAMBDA_SIZE_LIMIT_MB = 250.
+// Re-check this when that pin changes. That is every file inside the .func directory
 // (stat follows symlinks) PLUS every `filePathMap` source in
 // .vc-config.json (resolved from the project root), summed with no
 // de-duplication. filePathMap keys are relative bundle paths with no

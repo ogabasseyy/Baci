@@ -43,13 +43,16 @@ export function unanchoredCandidatePublicDirs(): string[] {
   // reachable from instrumentation.ts, and joining a variable file name
   // to the cwd makes Turbopack trace the WHOLE app directory
   // (src, public, tools, stray images) into every server function,
-  // which pushed a Vercel function past its 250 MB limit.
+  // which pushed a Vercel function past its 250 MB limit. A file directly
+  // in the cwd still counts as whole-project to Turbopack (the CI build
+  // warned at next.config.ts), and these are runtime existence checks
+  // only, so they opt out of tracing with Turbopack's ignore comment.
   if (
     stats(join(cwd, 'public'))?.isDirectory() ||
-    stats(join(cwd, 'next.config.ts'))?.isFile() ||
-    stats(join(cwd, 'next.config.mjs'))?.isFile() ||
-    stats(join(cwd, 'next.config.js'))?.isFile() ||
-    stats(join(cwd, 'next.config.cjs'))?.isFile()
+    stats(join(/* turbopackIgnore: true */ cwd, 'next.config.ts'))?.isFile() ||
+    stats(join(/* turbopackIgnore: true */ cwd, 'next.config.mjs'))?.isFile() ||
+    stats(join(/* turbopackIgnore: true */ cwd, 'next.config.js'))?.isFile() ||
+    stats(join(/* turbopackIgnore: true */ cwd, 'next.config.cjs'))?.isFile()
   ) {
     candidates.push(join(cwd, 'public'));
   }

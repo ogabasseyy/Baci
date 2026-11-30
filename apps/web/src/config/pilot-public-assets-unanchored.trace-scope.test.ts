@@ -57,6 +57,21 @@ describe('bugfix: instrumentation traced the whole app into every function', () 
     }
   });
 
+  it('opts every root-level config check out of Turbopack tracing', () => {
+    // Act: the raw source, since the check is about the comment itself.
+    const configJoins = [
+      ...source
+        .replace(/\s+/g, ' ')
+        .matchAll(/join\(([^)]*'next\.config\.[a-z]+')\)/g),
+    ].map((match) => match[1]);
+
+    // Assert
+    expect(configJoins).toHaveLength(4);
+    for (const args of configJoins) {
+      expect(args).toMatch(/^\/\* turbopackIgnore: true \*\/ cwd, /);
+    }
+  });
+
   it('roots every other join at the server entry with a literal folder name', () => {
     // Act
     const otherJoins = joinArgs.filter(([first]) => first !== 'cwd');

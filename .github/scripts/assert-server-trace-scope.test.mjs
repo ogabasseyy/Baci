@@ -146,9 +146,17 @@ test('fails when the build produced no traces at all', () => {
   }
 });
 
-test('allows the known lab fixture references only in pilot-lab traces', () => {
+test('allows the known lab fixture references only in pilot-lab and instrumentation traces', () => {
   const labFile = 'tests/checkout-browser/harness/public/phone.svg';
+  const labTest = 'src/lib/payments/payment-ingress-contract-generations-migration.test.ts';
   assert.equal(forbiddenReason(labFile, 'server/app/pilot-lab/page.js.nft.json'), null);
+  // The exact shape of the first real CI build (run 46330837779).
+  assert.equal(forbiddenReason(labFile, 'server/instrumentation.js.nft.json'), null);
+  assert.equal(forbiddenReason(labTest, 'server/instrumentation.js.nft.json'), null);
+  assert.equal(
+    forbiddenReason('tests/e2e/other.spec.ts', 'server/instrumentation.js.nft.json'),
+    'test file'
+  );
   assert.equal(
     forbiddenReason(labFile, 'server/app/api/orders/route.js.nft.json'),
     'non-runtime directory (tests/)'

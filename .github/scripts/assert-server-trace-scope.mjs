@@ -37,9 +37,12 @@ const ALLOWED_SRC = /^src\/lib\/cache\/[^/]+\.mjs$/;
 // Pre-existing references from the lab-only /pilot-lab pages (their
 // fixture readers build paths Turbopack cannot scope). They predate the
 // whole-project trace, are a few KB, and never run in production (the
-// lab gate). Allowed only in pilot-lab traces, so nothing else can hide
-// behind them.
+// lab gate). instrumentation.ts also imports the lab runtime (behind the
+// same gate), so the first real CI build (run 46330837779) showed them in
+// the instrumentation trace too. Allowed only in pilot-lab traces and that
+// one trace, so nothing else can hide behind them.
 const LAB_TRACE_PREFIX = 'server/app/pilot-lab/';
+const LAB_IMPORTING_TRACES = ['server/instrumentation.js.nft.json'];
 const KNOWN_LAB_REFERENCES = [
   'src/lib/payments/payment-ingress-contract-generations-migration.test.ts',
   'tests/checkout-browser/harness/public/',
@@ -47,7 +50,7 @@ const KNOWN_LAB_REFERENCES = [
 
 function isKnownLabReference(traceName, appPath) {
   return (
-    traceName.startsWith(LAB_TRACE_PREFIX) &&
+    (traceName.startsWith(LAB_TRACE_PREFIX) || LAB_IMPORTING_TRACES.includes(traceName)) &&
     KNOWN_LAB_REFERENCES.some((known) =>
       known.endsWith('/') ? appPath.startsWith(known) : appPath === known
     )

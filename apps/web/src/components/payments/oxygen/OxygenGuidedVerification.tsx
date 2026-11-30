@@ -85,7 +85,6 @@ export function OxygenGuidedVerification({
       snapshot.pending ||
       state.eligible === false ||
       eligibilityFailed ||
-      (selfieConfirmed && state.kyc?.selfie_status !== 'DONE') ||
       (ninRequired &&
         snapshot.ninAttemptStatus !== 'first_attempt' &&
         snapshot.ninAttemptStatus !== 'blocked')
@@ -110,6 +109,7 @@ export function OxygenGuidedVerification({
       : 'selfie_link:missing';
     if (!state.kyc) {
       action = 'refresh_kyc';
+      delay = selfieConfirmed ? 20_000 : 0;
     } else if (
       selfieRequired &&
       (!state.selfieUrl || (expiredSelfie && !hostedRenewal)) &&

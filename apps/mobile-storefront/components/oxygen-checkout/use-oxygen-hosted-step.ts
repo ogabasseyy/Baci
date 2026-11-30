@@ -193,7 +193,8 @@ export function useOxygenHostedStep({
         await controller.execute({ action: 'refresh_kyc' });
         const after = controller.getState?.();
         if (
-          after?.error &&
+          !after ||
+          after.error ||
           after.snapshot?.state.kyc?.selfie_status !== 'DONE'
         ) {
           syncedSelfieWorkflow.current = null;

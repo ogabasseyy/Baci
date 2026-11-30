@@ -221,6 +221,30 @@ it('records a status-read failure without claiming selfie rejection', async () =
 
 it('does not dispatch duplicate refresh_kyc across overlapping or repeated post-selfie checks', async () => {
   const { options, selfieStatus, execute } = setup(true);
+  let controllerSnapshot = options.snapshot;
+  options.controller.getState = () => ({
+    busy: false,
+    error: null,
+    capabilities: null,
+    snapshot: controllerSnapshot,
+  });
+  execute.mockImplementationOnce(async () => {
+    controllerSnapshot = {
+      ...options.snapshot,
+      version: 3,
+      state: {
+        ...options.snapshot.state,
+        kyc: {
+          selfie_status: 'DONE',
+          bvn_status: 'DONE',
+          phone_status: 'DONE',
+          address_status: 'NOT_DONE',
+          nin_status: 'NOT_DONE',
+          bank_status: 'NOT_DONE',
+        },
+      },
+    };
+  });
   let resolveStatus!: (value: { confirmed: boolean }) => void;
   selfieStatus.mockImplementationOnce(
     () =>
@@ -245,4 +269,40 @@ it('does not dispatch duplicate refresh_kyc across overlapping or repeated post-
   expect(selfieStatus).toHaveBeenCalledTimes(1);
   expect(execute).toHaveBeenCalledTimes(1);
   expect(execute).toHaveBeenCalledWith({ action: 'refresh_kyc' });
+});
+
+it('allows subsequent refresh_kyc retries if refresh_kyc succeeds while selfie_status is still PROCESSING', async () => {
+  const { options, execute } = setup(true);
+  let controllerSnapshot = options.snapshot;
+  options.controller.getState = () => ({
+    busy: false,
+    error: null,
+    capabilities: null,
+    snapshot: controllerSnapshot,
+  });
+  execute.mockImplementationOnce(async () => {
+    controllerSnapshot = {
+      ...options.snapshot,
+      version: 3,
+      state: {
+        ...options.snapshot.state,
+        kyc: {
+          selfie_status: 'PROCESSING',
+          bvn_status: 'DONE',
+          phone_status: 'DONE',
+          address_status: 'NOT_DONE',
+          nin_status: 'NOT_DONE',
+          bank_status: 'NOT_DONE',
+        },
+      },
+    };
+  });
+  const { result } = renderHook(() => useOxygenHostedStep(options));
+
+  await act(async () => result.current.refresh());
+  await act(async () => result.current.refresh());
+
+  expect(execute).toHaveBeenCalledTimes(2);
+  expect(execute).toHaveBeenNthCalledWith(1, { action: 'refresh_kyc' });
+  expect(execute).toHaveBeenNthCalledWith(2, { action: 'refresh_kyc' });
 });

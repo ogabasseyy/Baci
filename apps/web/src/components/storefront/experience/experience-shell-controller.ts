@@ -55,6 +55,28 @@ export function createExperienceShellController() {
         emit();
       }
     },
+    syncRouteSuffix(pathname: string, suffix: string, bumpEpoch = true) {
+      if (!state?.active) return null;
+      const curRoute = state.data.bootstrap.route;
+      const curBase = curRoute.canonicalPath.split(/[?#]/)[0] || '/';
+      if (curBase !== pathname) return null;
+      const nextCanonicalPath = `${pathname}${suffix}`;
+      if (curRoute.canonicalPath === nextCanonicalPath) return curRoute;
+      const nextRoute = {
+        ...curRoute,
+        epoch: bumpEpoch ? curRoute.epoch + 1 : curRoute.epoch,
+        canonicalPath: nextCanonicalPath,
+      };
+      state = {
+        ...state,
+        data: {
+          ...state.data,
+          bootstrap: { ...state.data.bootstrap, route: nextRoute },
+        },
+      };
+      emit();
+      return nextRoute;
+    },
     markReady(instanceId: string) {
       if (state?.active && state.data.launch.instanceId === instanceId) {
         state = { ...state, ready: true };

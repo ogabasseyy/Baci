@@ -46,11 +46,18 @@ BEGIN
     OR candidates IS DISTINCT FROM '[]'::jsonb THEN
     RAISE EXCEPTION 'A mismatched bound transfer left an unpayable replacement advertised';
   END IF;
+  quote := public.preview_paid_order_amendment(order_id,selection);
+  IF quote->'bankEvidence' IS DISTINCT FROM '[]'::jsonb
+    OR quote ? 'canRecordStaffTopUp' THEN
+    RAISE EXCEPTION 'A mismatched bound transfer was offered as a payment option';
+  END IF;
   BEGIN
-    PERFORM public.preview_paid_order_amendment(order_id,selection);
-    RAISE EXCEPTION 'A mismatched bound transfer was quoted';
+    PERFORM public.confirm_paid_order_amendment(order_id,jsonb_build_object(
+      'previewId',quote->>'previewId','customerAgreed',true,
+      'reason','Synthetic mismatch rejection','idempotencyKey','bound-evidence-mismatch'));
+    RAISE EXCEPTION 'A mismatched bound transfer was accepted without matching tender';
   EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'scenario_disabled' THEN RAISE; END IF;
+    IF SQLERRM <> 'bank_evidence_required' THEN RAISE; END IF;
   END;
 
   IF position('(bound_order_id, direction, allocation)' IN pg_get_indexdef(

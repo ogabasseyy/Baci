@@ -66,12 +66,16 @@ export function measureFunction(funcDir, root) {
 export function analyzeVercelFunctions({ root = '.', output = '.vercel/output', maxMib = DEFAULT_MAX_MIB }) {
   const functionsDir = resolve(root, output, 'functions');
   const byTarget = new Map();
+  const dangling = [];
   for (const entry of listFunctionEntries(functionsDir)) {
     let target;
     try {
       target = realpathSync(entry);
     } catch {
-      continue; // dangling alias: Vercel would reject it on its own
+      // An alias whose target is missing cannot be measured: fail loudly
+      // rather than pass a function nobody looked at.
+      dangling.push(relative(functionsDir, entry).split(sep).join('/'));
+      continue;
     }
     if (!lstatSync(target).isDirectory()) continue;
     const name = relative(functionsDir, entry).split(sep).join('/');
@@ -86,14 +90,18 @@ export function analyzeVercelFunctions({ root = '.', output = '.vercel/output', 
   const functions = [...byTarget.values()]
     .map((fn) => ({ ...fn, mib: fn.bytes / 1024 / 1024 }))
     .sort((a, b) => b.mib - a.mib);
-  return { functions, oversized: functions.filter((fn) => fn.mib > maxMib), maxMib };
+  return { functions, oversized: functions.filter((fn) => fn.mib > maxMib), dangling, maxMib };
 }
 
 /** Report lines and whether the check passed. */
 export function formatReport(result) {
   const lines = [];
-  const ok = result.functions.length > 0 && result.oversized.length === 0;
+  const dangling = result.dangling ?? [];
+  const ok = result.functions.length > 0 && result.oversized.length === 0 && dangling.length === 0;
   if (result.functions.length === 0) lines.push('::error::No packaged functions found: run this after `vercel build`.');
+  for (const name of dangling) {
+    lines.push(`::error::${name} is an alias whose target does not exist, so its size could not be measured.`);
+  }
   lines.push(`Measured ${result.functions.length} packaged functions (uncompressed MiB, routes sharing it):`);
   for (const fn of result.functions.slice(0, 5)) {
     lines.push(`  ${fn.mib.toFixed(2).padStart(8)}  ${fn.name} (${fn.aliases} routes)`);
@@ -109,9 +117,11 @@ export function formatReport(result) {
 function parseArgs(argv) {
   const options = { root: '.', output: '.vercel/output', maxMib: DEFAULT_MAX_MIB };
   for (let i = 0; i < argv.length; i += 2) {
-    if (argv[i] === '--root') options.root = argv[i + 1];
-    else if (argv[i] === '--output') options.output = argv[i + 1];
-    else if (argv[i] === '--max-mib') options.maxMib = Number(argv[i + 1]);
+    const value = argv[i + 1];
+    if (value === undefined || value.startsWith('--')) throw new Error(`${argv[i]} needs a value`);
+    if (argv[i] === '--root') options.root = value;
+    else if (argv[i] === '--output') options.output = value;
+    else if (argv[i] === '--max-mib') options.maxMib = Number(value);
     else throw new Error(`Unknown argument: ${argv[i]}`);
   }
   if (!Number.isFinite(options.maxMib) || options.maxMib <= 0) {

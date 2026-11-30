@@ -139,3 +139,21 @@ test('the CLI exits 1 on an oversized function and on a missing output', () => {
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /does not exist/);
 });
+
+test('fails on an alias whose target is missing instead of skipping it', () => {
+  withFixture({ real: { files: { 'real.bin': 1024 } } }, { 'ghost/page': 'missing' }, (root) => {
+    const result = analyzeVercelFunctions({ root, maxMib: 1 });
+    assert.deepEqual(result.dangling, ['ghost/page.func']);
+    const report = formatReport(result);
+    assert.equal(report.ok, false);
+    assert.ok(report.lines.some((line) => /::error::ghost\/page\.func is an alias whose target does not exist/.test(line)));
+  });
+});
+
+test('the CLI rejects an option given without a value', () => {
+  for (const args of [['--root'], ['--output', '--max-mib', '1'], ['--max-mib']]) {
+    const run = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    assert.notEqual(run.status, 0, args.join(' '));
+    assert.match(run.stderr, /needs a value/, args.join(' '));
+  }
+});

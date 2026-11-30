@@ -186,3 +186,24 @@ test('the CLI rejects a missing .next directory and bad arguments', () => {
   const bad = spawnSync(process.execPath, [script, '--max-mib', '0'], { encoding: 'utf8' });
   assert.notEqual(bad.status, 0);
 });
+
+test('checks traced files outside apps/web against repository rules', () => {
+  // Shared packages and anything outside the repository stay allowed.
+  assert.equal(forbiddenReason('../../packages/shared/src/index.ts'), null);
+  assert.equal(forbiddenReason('../../package.json'), null);
+  assert.equal(forbiddenReason('../../../outside-the-repo/file.js'), null);
+  // Tests, docs, migrations, CI files and other apps do not.
+  assert.equal(forbiddenReason('../../packages/shared/src/money.test.ts'), 'test file');
+  assert.equal(forbiddenReason('../../docs/partners/delivery-api.openapi.yaml'), 'non-runtime repository directory (docs/)');
+  assert.equal(forbiddenReason('../../supabase/migrations/1_init.sql'), 'non-runtime repository directory (supabase/)');
+  assert.equal(forbiddenReason('../../.github/scripts/x.mjs'), 'non-runtime repository directory (.github/)');
+  assert.equal(forbiddenReason('../mobile-admin/app/index.tsx'), 'another app (apps/mobile-admin/)');
+});
+
+test('the CLI rejects an option given without a value', () => {
+  for (const args of [['--next-dir'], ['--next-dir', '--max-mib', '100'], ['--max-mib']]) {
+    const run = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    assert.notEqual(run.status, 0, args.join(' '));
+    assert.match(run.stderr, /needs a value/, args.join(' '));
+  }
+});

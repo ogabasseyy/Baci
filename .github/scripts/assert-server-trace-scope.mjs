@@ -10,7 +10,7 @@
 //
 // Usage: node .github/scripts/assert-server-trace-scope.mjs [--next-dir apps/web/.next] [--max-mib 150]
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // The trace-based size below ran about 55 MiB under Vercel's own figure on
@@ -60,13 +60,30 @@ function isKnownLabReference(traceName, appPath) {
 
 const TEST_FILE = /(?:^|\/)[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
+// Where the web app sits in the repository, and the repository folders
+// outside it that never belong in a server function. Shared workspace
+// packages (packages/*) are runtime code and stay allowed, except tests.
+const APP_DIR = 'apps/web';
+const REPO_FORBIDDEN_DIRS = ['.github', 'docs', 'supabase'];
+
+/** Why repository path `repoPath` (outside apps/web) must not ship, or null. */
+function repoForbiddenReason(repoPath) {
+  if (repoPath.startsWith('..')) return null; // outside the repository (e.g. a global store)
+  if (TEST_FILE.test(repoPath)) return 'test file';
+  const [top, second] = repoPath.split('/');
+  if (REPO_FORBIDDEN_DIRS.includes(top)) return `non-runtime repository directory (${top}/)`;
+  if (top === 'apps' && second) return `another app (apps/${second}/)`;
+  return null;
+}
+
 /**
  * Why `appPath` (relative to apps/web, '/'-separated) must not ship in the
  * function traced by `traceName` (relative to .next), or null.
  */
 export function forbiddenReason(appPath, traceName = '') {
-  if (appPath.startsWith('..') || appPath.startsWith('.next/')) return null;
+  if (appPath.startsWith('.next/')) return null;
   if (appPath.split('/').includes('node_modules')) return null;
+  if (appPath.startsWith('..')) return repoForbiddenReason(posix.join(APP_DIR, appPath));
   if (isKnownLabReference(traceName, appPath)) return null;
   if (TEST_FILE.test(appPath)) return 'test file';
   if (appPath.startsWith('src/') && !ALLOWED_SRC.test(appPath)) return 'app source (src/)';
@@ -175,8 +192,10 @@ export function formatReport(result) {
 function parseArgs(argv) {
   const options = { nextDir: 'apps/web/.next', maxMib: DEFAULT_MAX_MIB };
   for (let i = 0; i < argv.length; i += 2) {
-    if (argv[i] === '--next-dir') options.nextDir = argv[i + 1];
-    else if (argv[i] === '--max-mib') options.maxMib = Number(argv[i + 1]);
+    const value = argv[i + 1];
+    if (value === undefined || value.startsWith('--')) throw new Error(`${argv[i]} needs a value`);
+    if (argv[i] === '--next-dir') options.nextDir = value;
+    else if (argv[i] === '--max-mib') options.maxMib = Number(value);
     else throw new Error(`Unknown argument: ${argv[i]}`);
   }
   if (!Number.isFinite(options.maxMib) || options.maxMib <= 0) {

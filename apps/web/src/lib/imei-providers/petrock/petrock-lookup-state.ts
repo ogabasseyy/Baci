@@ -59,9 +59,11 @@ export async function readPetrockProductSnapshot({
 /**
  * Records the submission metadata of a Petrock check paid from the PiggyVest
  * wallet, with no store-credit debit: the database accepts it only while the
- * lookup's payment is confirmed and its delivery claimed.
+ * lookup's payment is confirmed and its delivery claimed by this caller (its
+ * current claim token: a stale caller after a reclaim is refused).
  */
 export async function beginPiggyvestPetrockSubmission({
+  claimToken,
   costUsd,
   deviceCategory,
   feedbackTokenHash,
@@ -71,6 +73,7 @@ export async function beginPiggyvestPetrockSubmission({
   referenceId,
   supabaseAdmin,
 }: {
+  claimToken: string;
   costUsd: number;
   deviceCategory?: string;
   feedbackTokenHash: string;
@@ -84,6 +87,7 @@ export async function beginPiggyvestPetrockSubmission({
     supabaseAdmin,
     'begin_piggyvest_petrock_imei_submission',
     {
+      p_claim_token: claimToken,
       p_cost_usd: costUsd,
       p_device_category: deviceCategory ?? null,
       p_feedback_token_hash: feedbackTokenHash,

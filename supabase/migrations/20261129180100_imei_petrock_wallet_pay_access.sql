@@ -219,8 +219,10 @@ BEGIN
       -- A Petrock check paid from the PiggyVest wallet: the payment is
       -- confirmed and its delivery claimed ('delivering') by the caller, so
       -- this only records the submission metadata (as the store-credit
-      -- redeem does), with no debit. Replays of the same submission answer
-      -- true; anything else is refused.
+      -- redeem does), with no debit, and only for the caller holding the
+      -- payment's current delivery claim (a reclaimed claim refuses a stale
+      -- caller). Replays of a submission still in flight or delivered answer
+      -- true; a refunded one, or anything else, is refused.
       IF args->>'p_provider' IS DISTINCT FROM 'petrock' THEN
         RAISE EXCEPTION 'petrock_imei_provider_invalid' USING ERRCODE='22023';
       END IF;
@@ -232,7 +234,7 @@ BEGIN
       END IF;
       IF lookup_row.provider='petrock' AND lookup_row.reference_id IS NOT DISTINCT FROM args->>'p_reference_id'
         AND lookup_row.status IN ('provider_submitting','pending_provider','submission_unknown',
-          'completed','refunded_error','refunded_not_found') THEN
+          'completed') THEN
         RETURN 'true'::jsonb;
       END IF;
       IF lookup_row.status <> 'pending' THEN
@@ -247,6 +249,12 @@ BEGIN
       IF piggyvest_primary.imei_wallet_payment_state(lookup_id,customer_id,merchant_id,lookup_row.amount_ngn)
         IS DISTINCT FROM 'delivering' THEN
         RAISE EXCEPTION 'imei_access_petrock_wallet_pay_not_delivering' USING ERRCODE='42501';
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM piggyvest_primary.wallet_payments AS payment
+          WHERE payment.purpose='imei_check' AND payment.purchase_ref=lookup_id::text
+            AND payment.state='confirmed' AND payment.fulfilment='claimed'
+            AND payment.fulfilment_claim_token=(NULLIF(args->>'p_claim_token',''))::uuid) THEN
+        RAISE EXCEPTION 'imei_access_petrock_wallet_pay_claim_lost' USING ERRCODE='42501';
       END IF;
       UPDATE public.imei_lookups SET provider='petrock',reference_id=args->>'p_reference_id',
         feedback_token_hash=args->>'p_feedback_token_hash',identifier_ciphertext=args->>'p_identifier_ciphertext',

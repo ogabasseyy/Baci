@@ -37,6 +37,18 @@ BEGIN
 END $$;
 RESET ROLE;
 SELECT pg_temp.wp_assert(pg_temp.status(current_setting('test.cancel')) = 'refunded_error', 'the cancelled lookup is not refunded');
+-- REGRESSION (CodeRabbit major): a replayed begin of the refunded lookup's
+-- own submission is refused, so no order follows a refund.
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
+  IF NOT pg_temp.refused(pg_catalog.format('SELECT pg_temp.imei_call(%L, %L::jsonb)',
+      'begin_piggyvest_petrock_imei_submission', pg_temp.begin_args(current_setting('test.cancel'), 'ref-cancel')),
+    'imei_access_lookup_not_pending') THEN
+    RAISE EXCEPTION 'a replayed begin of a refunded lookup was accepted';
+  END IF;
+END $$;
+RESET ROLE;
 SELECT pg_temp.wp_assert(pg_temp.store_credit_rows(current_setting('test.cancel')) = 0, 'the cancellation refunded store credit');
 SELECT pg_temp.wp_assert(pg_temp.wp_refunds(current_setting('test.cancel_op')) = 1, 'the cancellation did not owe exactly one refund');
 
@@ -74,6 +86,8 @@ BEGIN
   PERFORM pg_temp.wp_assert(pg_temp.finalize(current_setting('test.sc_fail'), 'refunded_error'),
     'the store-credit failure was not saved');
   PERFORM pg_temp.wp_assert(pg_temp.status(current_setting('test.sc_fail')) = 'refunded_error', 'store-credit failure not refunded');
+  PERFORM pg_temp.wp_assert((SELECT cached_response ? 'refund' FROM public.imei_lookups
+    WHERE id = current_setting('test.sc_fail')::uuid) IS FALSE, 'a store-credit failure got the wallet refund marker');
   PERFORM pg_temp.wp_assert((SELECT available_balance FROM public.customer_wallets
     WHERE customer_id = 'f9a10000-0000-4000-8000-000000000003') = 4500, 'the store-credit failure was not refunded');
 END $$;

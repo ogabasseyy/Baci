@@ -91,17 +91,26 @@ export function createPayImeiWalletPaymentDeps(auth: {
               deviceCategory: row.device_category ?? undefined,
               requestedTier: row.tier,
             }) as never,
-          submitPetrock: async ({ lookup: row, prepared, normalizedImei }) => {
+          submitPetrock: async ({
+            claimToken,
+            lookup: row,
+            prepared,
+            normalizedImei,
+          }) => {
             const ready = prepared as unknown as PreparedPetrock;
             if (!ready.encryptionKey)
               throw new Error('IMEI identifier encryption is unavailable');
             return await submitPetrockLookup({
               amount: Number(row.amount_ngn),
               // No store-credit debit: the PiggyVest payment is confirmed
-              // and this delivery holds its claim. A lost answer is replayed
-              // (same reference) so a committed begin still places the order.
+              // and this delivery holds its claim (recorded under its token).
+              // A lost answer is replayed (same reference) so a committed
+              // begin still places the order.
               begin: (start) =>
-                beginPiggyvestPetrockSubmissionWithReplay(start),
+                beginPiggyvestPetrockSubmissionWithReplay({
+                  ...start,
+                  claimToken,
+                }),
               binding: ready.binding,
               checksIncluded: ready.serviceTier.checksIncluded,
               customerId: row.customer_id,

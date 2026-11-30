@@ -59,6 +59,7 @@ describe('deliverPaidPetrockLookup', () => {
     await deliverPaidPetrockLookup(input, d, 'tok-1', prepared);
     expect(d.submitPetrock).toHaveBeenCalledTimes(1);
     expect(d.submitPetrock).toHaveBeenCalledWith({
+      claimToken: 'tok-1',
       lookup,
       normalizedImei: '356938035643809',
       prepared,

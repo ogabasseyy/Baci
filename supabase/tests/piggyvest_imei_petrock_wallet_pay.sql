@@ -62,6 +62,13 @@ SET LOCAL ROLE authenticated;
 DO $$
 DECLARE v_args jsonb := pg_temp.begin_args(current_setting('test.ok'), 'ref-ok');
 BEGIN
+  -- REGRESSION (CodeRabbit major): a caller without the current delivery
+  -- claim (a stale request after the drain reclaimed it) places no order.
+  IF NOT pg_temp.refused(pg_catalog.format('SELECT pg_temp.imei_call(%L, %L::jsonb)',
+      'begin_piggyvest_petrock_imei_submission', v_args || jsonb_build_object('p_claim_token', gen_random_uuid())),
+    'imei_access_petrock_wallet_pay_claim_lost') THEN
+    RAISE EXCEPTION 'a Petrock order was recorded by a caller that lost the claim';
+  END IF;
   IF pg_temp.imei_call('begin_piggyvest_petrock_imei_submission', v_args) IS DISTINCT FROM 'true'::jsonb THEN
     RAISE EXCEPTION 'the wallet-paid Petrock order was not recorded';
   END IF;
@@ -154,6 +161,10 @@ BEGIN
   PERFORM pg_temp.wp_assert(pg_temp.finalize(current_setting('test.fail'), 'refunded_error', v_lease),
     'the failure was not saved once the refund was owed');
   PERFORM pg_temp.wp_assert(pg_temp.status(current_setting('test.fail')) = 'refunded_error', 'the lookup is not refunded');
+  -- REGRESSION (CodeRabbit major): the saved failure carries the refund
+  -- marker even though the save sent a body without it (a retried save).
+  PERFORM pg_temp.wp_assert((SELECT cached_response ->> 'refund' FROM public.imei_lookups
+    WHERE id = current_setting('test.fail')::uuid) = 'piggyvest_wallet', 'the wallet refund marker was not saved');
   PERFORM pg_temp.wp_assert(pg_temp.store_credit_rows(current_setting('test.fail')) = 0, 'store credit was refunded');
   PERFORM pg_temp.wp_assert(NOT pg_temp.in_flight(current_setting('test.fail_op')), 'a refunded check is in flight');
 END $$;

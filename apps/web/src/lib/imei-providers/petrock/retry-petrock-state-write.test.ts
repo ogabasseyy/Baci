@@ -49,4 +49,20 @@ describe('retryPetrockStateWrite', () => {
   ])('classifies a transient state-write error', (error) => {
     expect(isRetryablePetrockStateWriteError(error)).toBe(true);
   });
+
+  // The shape supabase-js 2.x resolves for a request that got no response.
+  it.each([
+    { code: '', details: '', hint: '', message: 'TypeError: fetch failed' },
+    { code: '', details: '', hint: '', message: 'AbortError: aborted' },
+  ])('classifies an SDK lost-request error as transient (CodeRabbit)', (error) => {
+    expect(isRetryablePetrockStateWriteError(error)).toBe(true);
+  });
+
+  it.each([
+    { code: '42501', message: 'TypeError: looks transient' },
+    { code: '', message: 'imei_access_lookup_not_pending' },
+    { message: 'TypeError: no code at all' },
+  ])('never retries a database refusal or an uncoded error', (error) => {
+    expect(isRetryablePetrockStateWriteError(error)).toBe(false);
+  });
 });

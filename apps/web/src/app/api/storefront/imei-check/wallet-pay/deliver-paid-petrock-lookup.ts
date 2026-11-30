@@ -52,6 +52,7 @@ export async function deliverPaidPetrockLookup(
   prepared: PreparedProvider
 ) {
   const response = await deps.submitPetrock({
+    claimToken,
     lookup: input.lookup,
     normalizedImei: input.normalizedImei,
     prepared,

@@ -46,15 +46,19 @@ CREATE FUNCTION pg_temp.begin_args(p_lookup text, p_reference text) RETURNS json
   SELECT jsonb_build_object('p_lookup_id', p_lookup, 'p_provider', 'petrock',
     'p_reference_id', p_reference, 'p_feedback_token_hash', repeat('f', 64),
     'p_identifier_ciphertext', 'ciphertext', 'p_cost_usd', 0.5,
-    'p_provider_attempt_started_at', clock_timestamp()::text, 'p_device_category', 'smartphone');
+    'p_provider_attempt_started_at', clock_timestamp()::text, 'p_device_category', 'smartphone',
+    'p_claim_token', current_setting('test.claim_' || replace(p_lookup, '-', '_'), true));
 $$;
 GRANT EXECUTE ON FUNCTION pg_temp.begin_args(text, text) TO PUBLIC;
 -- A wallet payment of the lookup's price (500 NGN), confirmed and claimed.
+-- The claim token is kept for begin_args (the delivery that holds it).
 CREATE FUNCTION pg_temp.delivering(p_lookup text, p_txn text) RETURNS text LANGUAGE plpgsql AS $$
 DECLARE v_op text := pg_temp.wp_dispatched(p_lookup, 50000);
 BEGIN
   PERFORM pg_temp.wp_settle(pg_temp.wp_pay_proof(v_op, p_txn, 50000));
   PERFORM pg_temp.wp_claim(v_op);
+  PERFORM set_config('test.claim_' || replace(p_lookup, '-', '_'),
+    (SELECT fulfilment_claim_token::text FROM piggyvest_primary.wallet_payments WHERE id = v_op::uuid), true);
   RETURN v_op;
 END $$;
 CREATE FUNCTION pg_temp.status(p_lookup text) RETURNS text LANGUAGE sql AS $$

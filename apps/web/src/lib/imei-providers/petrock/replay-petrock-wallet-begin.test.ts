@@ -7,6 +7,7 @@ import {
 vi.mock('server-only', () => ({}));
 
 const start = {
+  claimToken: '22222222-2222-4222-8222-222222222222',
   costUsd: 1.5,
   feedbackTokenHash: 'hash',
   identifierCiphertext: 'cipher',
@@ -53,6 +54,28 @@ describe('beginPiggyvestPetrockSubmissionWithReplay', () => {
     expect(rpc.mock.calls[1][0]).toBe(
       'begin_piggyvest_petrock_imei_submission'
     );
+  });
+
+  it('replays the lost answer supabase-js resolves (no thrown TypeError) (CodeRabbit)', async () => {
+    const lostAnswer = {
+      code: '',
+      details: '',
+      hint: '',
+      message: 'TypeError: fetch failed',
+    };
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, error: lostAnswer, status: 0 })
+      .mockResolvedValueOnce({ data: true, error: null });
+    await beginPiggyvestPetrockSubmissionWithReplay({
+      ...start,
+      supabaseAdmin: { rpc } as never,
+    });
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc.mock.calls[1][1]).toMatchObject({
+      p_claim_token: start.claimToken,
+      p_reference_id: 'ref-1',
+    });
   });
 
   it('never replays a definite refusal', async () => {

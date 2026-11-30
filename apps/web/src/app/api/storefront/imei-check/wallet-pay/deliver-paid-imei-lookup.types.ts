@@ -21,6 +21,8 @@ export type ClaimAnswer =
 
 /** What a Petrock (asynchronous) delivery needs to place the order. */
 export type PetrockDelivery = {
+  /** This delivery's claim on the payment: the order is recorded under it. */
+  claimToken: string;
   lookup: ImeiLookupRow;
   prepared: PreparedProvider;
   normalizedImei: string;

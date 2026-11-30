@@ -166,9 +166,14 @@ BEGIN
     );
   END IF;
 
+  -- A wallet-paid failure is saved with the PiggyVest refund marker the app
+  -- reads to stop re-checking, whatever body a retried save sends.
   UPDATE public.imei_lookups
   SET
-    cached_response = p_cached_response,
+    cached_response = CASE
+      WHEN v_wallet_state = 'refund_owed' AND pg_catalog.jsonb_typeof(p_cached_response) = 'object'
+        THEN p_cached_response || pg_catalog.jsonb_build_object('refund', 'piggyvest_wallet')
+      ELSE p_cached_response END,
     cached_status = p_cached_status,
     response_hash = p_response_hash,
     provider_status = p_provider_status,

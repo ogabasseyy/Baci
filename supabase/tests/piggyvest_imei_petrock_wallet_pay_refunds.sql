@@ -77,7 +77,9 @@ BEGIN
   FOREACH v_lookup IN ARRAY ARRAY[current_setting('test.sc_fail'), current_setting('test.sc_cancel')] LOOP
     PERFORM * FROM public.redeem_imei_wallet_and_begin_provider_submission(
       'f9a10000-0000-4000-8000-000000000003', 'f9a10000-0000-4000-8000-000000000002', 500,
-      v_lookup::uuid, 'petrock', 'ref-' || v_lookup, repeat('f', 64), 'ciphertext', 0.5, clock_timestamp());
+      -- One feedback token per in-flight lookup (the token hash is unique).
+      v_lookup::uuid, 'petrock', 'ref-' || v_lookup, md5(v_lookup) || md5('f' || v_lookup), 'ciphertext', 0.5,
+      clock_timestamp());
   END LOOP;
   PERFORM pg_temp.wp_assert((SELECT available_balance FROM public.customer_wallets
     WHERE customer_id = 'f9a10000-0000-4000-8000-000000000003') = 4000, 'store credit was not debited');

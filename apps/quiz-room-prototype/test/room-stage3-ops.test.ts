@@ -566,15 +566,16 @@ describe('Stage 3 operational hardening', () => {
       env as never
     );
     expect(res.status).toBe(200);
-    expect(order).toHaveLength(4);
-    expect(order[0]).toBe('coord:evt-order-1:/internal/control-state/refresh');
-    expect(new Set(order.slice(1, 3))).toEqual(
+    expect(order).toHaveLength(5);
+    expect(order[0]).toBe('coord:evt-order-1:/internal/freeze/check');
+    expect(order[1]).toBe('coord:evt-order-1:/internal/control-state/refresh');
+    expect(new Set(order.slice(2, 4))).toEqual(
       new Set([
         'room:evt-order-1:room-0000:/internal/init',
         'room:evt-order-1:room-0001:/internal/init',
       ])
     );
-    expect(order[3]).toBe('coord:evt-order-1:/internal/freeze');
+    expect(order[4]).toBe('coord:evt-order-1:/internal/freeze');
   });
 
   it('does not freeze EventCoordinatorDO when a room /internal/init fails', async () => {
@@ -623,8 +624,112 @@ describe('Stage 3 operational hardening', () => {
     );
     expect(res.status).toBe(503);
     expect(coordCalls).toEqual([
+      'evt-order-fail:/internal/freeze/check',
       'evt-order-fail:/internal/control-state/refresh',
     ]);
+  });
+
+  it('rejects lost-ack conflicting retry with 409 before mutating any rooms', async () => {
+    const coordStorage = new NodeSqliteAdapter(':memory:');
+    const coordinator = new EventCoordinatorEngine({
+      storage: coordStorage,
+      roomClient: {
+        sealRoom: async () => {
+          throw new Error('unexpected seal call');
+        },
+      },
+    });
+    const roomInits: string[] = [];
+    const env = {
+      QUIZ_TICKET_SECRET: 't-sec',
+      QUIZ_JWT_SECRET: 'j-sec',
+      QUIZ_INTERNAL_COORDINATOR_SECRET: COORD_SECRET,
+      QUIZ_ROOM: createStubNamespace((id) => {
+        roomInits.push(id);
+        return { ok: true, roomId: id };
+      }),
+      LIVE_RANK_INDEX: createStubNamespace(() => ({ ok: true })),
+      RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
+      EVENT_COORDINATOR: {
+        idFromName: (name: string) => name,
+        get: () => ({
+          fetch: async (input: string, init?: RequestInit) => {
+            const url = new URL(input);
+            const body = JSON.parse(String(init?.body ?? '{}'));
+            try {
+              if (url.pathname === '/internal/freeze/check') {
+                return new Response(
+                  JSON.stringify({
+                    ok: true,
+                    ...coordinator.assertFreezeCompatible(body),
+                  }),
+                  { status: 200 }
+                );
+              }
+              if (url.pathname === '/internal/control-state/refresh') {
+                return new Response(
+                  JSON.stringify(
+                    coordinator.refreshControlStateFreshness(
+                      body.eventId,
+                      body.updatedAtMs
+                    )
+                  ),
+                  { status: 200 }
+                );
+              }
+              if (url.pathname === '/internal/freeze') {
+                coordinator.freezeExpectedRooms(body);
+                return new Response(JSON.stringify({ ok: true }), {
+                  status: 200,
+                });
+              }
+              return new Response('{}', { status: 404 });
+            } catch (err) {
+              const status =
+                typeof err === 'object' && err !== null && 'status' in err
+                  ? Number((err as { status: number }).status)
+                  : 500;
+              return new Response(JSON.stringify({ error: String(err) }), {
+                status,
+              });
+            }
+          },
+        }),
+      },
+      DEMO_STATE: createStubNamespace(() => ({ ok: true })),
+    };
+
+    const configV1 = await makeConfig('evt-lost-ack', Date.now());
+    const firstRes = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: ['evt-lost-ack:room-0000'],
+          config: configV1,
+        }),
+      }),
+      env as never
+    );
+    expect(firstRes.status).toBe(200);
+    expect(roomInits).toEqual(['evt-lost-ack:room-0000']);
+
+    // Simulate a lost-ack retry with modified endsAtMs: must fail fast with 409
+    // before touching any QuizRoomDO.
+    roomInits.length = 0;
+    const conflictRes = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: ['evt-lost-ack:room-0000'],
+          config: { ...configV1, endsAtMs: configV1.endsAtMs + 30_000 },
+        }),
+      }),
+      env as never
+    );
+    expect(conflictRes.status).toBe(409);
+    expect(roomInits).toEqual([]);
   });
 
   it('rejects malformed init-rooms payload before mutating coordinator or rooms', async () => {
@@ -748,6 +853,12 @@ describe('Stage 3 operational hardening', () => {
     const earlierEndsAtMs = initialConfig.endsAtMs - 15_000;
     room.initialize({ ...initialConfig, endsAtMs: earlierEndsAtMs });
     expect(room.getNextAlarmMs()).toBe(earlierEndsAtMs);
+
+    // Once sealed, re-initializing the room must fail with 409 without mutating config.
+    await room.seal(earlierEndsAtMs, 'scheduled_ends_at');
+    expect(() =>
+      room.initialize({ ...initialConfig, endsAtMs: laterEndsAtMs })
+    ).toThrow(/already sealed/i);
   });
 
   it('rejects conflicting coordinator re-freeze with 409 while allowing idempotent replay', () => {
@@ -832,6 +943,20 @@ describe('Stage 3 operational hardening', () => {
       env as never
     );
     expect(tooManyRoomsRes.status).toBe(400);
+    expect(calls).toEqual([]);
+
+    const crossEventRes = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: ['other-event:room-0000'],
+          config: baseConfig,
+        }),
+      }),
+      env as never
+    );
+    expect(crossEventRes.status).toBe(400);
     expect(calls).toEqual([]);
 
     const draftRes = await worker.fetch(

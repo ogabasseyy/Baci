@@ -782,6 +782,18 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         this.engine.freezeExpectedRooms(body);
         return jsonResponse({ ok: true });
       }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/freeze/check'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          endsAtMs: number;
+          expectedRoomIds: readonly string[];
+        }>(request);
+        const result = this.engine.assertFreezeCompatible(body);
+        return jsonResponse({ ok: true, ...result });
+      }
       if (request.method === 'POST' && url.pathname === '/internal/sweep') {
         const body = await readJsonBody<{
           eventId: string;
@@ -1074,6 +1086,29 @@ export default {
         // so a failed/timed-out provisioning attempt does not lock stale
         // roomIds/endsAtMs in EventCoordinatorDO before a draft retry.
         const coordStub = getWeurStub(env.EVENT_COORDINATOR, config.eventId);
+        // Verify freeze compatibility BEFORE mutating control state or any
+        // room so a lost-ack retry with conflicting endsAtMs/roomIds fails
+        // fast with 409 instead of overwriting rooms against a frozen event.
+        const freezeCheckRes = await coordStub.fetch(
+          'https://coord.internal/internal/freeze/check',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              eventId: config.eventId,
+              endsAtMs: config.endsAtMs,
+              expectedRoomIds: roomIds,
+            }),
+          }
+        );
+        if (!freezeCheckRes.ok) {
+          throw new QuizRoomError(
+            freezeCheckRes.status === 409
+              ? 'QUIZ_COORDINATOR_ALREADY_FROZEN'
+              : 'QUIZ_COORDINATOR_FREEZE_CHECK_FAILED',
+            `Coordinator freeze check failed for ${config.eventId}`,
+            freezeCheckRes.status
+          );
+        }
         const refreshRes = await coordStub.fetch(
           'https://coord.internal/internal/control-state/refresh',
           {

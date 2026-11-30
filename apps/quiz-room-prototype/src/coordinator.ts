@@ -173,32 +173,43 @@ export class EventCoordinatorEngine {
     };
   }
 
+  assertFreezeCompatible(params: {
+    eventId: string;
+    endsAtMs: number;
+    expectedRoomIds: readonly string[];
+  }): { frozen: boolean } {
+    this.ensureSchemaSync();
+    const uniqueRooms = Array.from(new Set(params.expectedRoomIds)).sort();
+    const existing = this.storage.exec<CoordMetaRow>(
+      `SELECT * FROM coordinator_events WHERE event_id = ?`,
+      params.eventId
+    ).rows[0];
+    if (!existing) {
+      return { frozen: false };
+    }
+    const expectedRoomsJson = JSON.stringify(uniqueRooms);
+    if (
+      existing.ends_at_ms === params.endsAtMs &&
+      existing.expected_rooms_json === expectedRoomsJson
+    ) {
+      return { frozen: true };
+    }
+    throw new QuizRoomError(
+      'QUIZ_COORDINATOR_ALREADY_FROZEN',
+      `Coordinator for ${params.eventId} is already frozen with a different configuration`,
+      409
+    );
+  }
+
   freezeExpectedRooms(params: {
     eventId: string;
     endsAtMs: number;
     expectedRoomIds: readonly string[];
   }): void {
     this.storage.transactionSync(() => {
-      this.ensureSchemaSync();
+      const check = this.assertFreezeCompatible(params);
+      if (check.frozen) return;
       const uniqueRooms = Array.from(new Set(params.expectedRoomIds)).sort();
-      const existing = this.storage.exec<CoordMetaRow>(
-        `SELECT * FROM coordinator_events WHERE event_id = ?`,
-        params.eventId
-      ).rows[0];
-      if (existing) {
-        const expectedRoomsJson = JSON.stringify(uniqueRooms);
-        if (
-          existing.ends_at_ms === params.endsAtMs &&
-          existing.expected_rooms_json === expectedRoomsJson
-        ) {
-          return;
-        }
-        throw new QuizRoomError(
-          'QUIZ_COORDINATOR_ALREADY_FROZEN',
-          `Coordinator for ${params.eventId} is already frozen with a different configuration`,
-          409
-        );
-      }
 
       this.storage.exec(
         `INSERT INTO coordinator_events (

@@ -229,15 +229,21 @@ export function parseInitRoomsPayload(raw: unknown): ParsedInitRoomsPayload {
   ) {
     invalid(`roomIds must be an array of 1 to ${MAX_INIT_ROOMS} strings`);
   }
+  const config = parseEventConfig(raw.config);
+  const eventPrefix = `${config.eventId}:`;
   const seen = new Set<string>();
   const roomIds: string[] = [];
   for (let i = 0; i < raw.roomIds.length; i++) {
     const trimmed = requireNonEmptyString(raw.roomIds[i], `roomIds[${i}]`);
+    if (!trimmed.startsWith(eventPrefix)) {
+      invalid(
+        `roomIds[${i}] must be scoped to config.eventId (${config.eventId}:...)`
+      );
+    }
     if (!seen.has(trimmed)) {
       seen.add(trimmed);
       roomIds.push(trimmed);
     }
   }
-  const config = parseEventConfig(raw.config);
   return { roomIds, config };
 }

@@ -494,8 +494,15 @@ export class QuizRoomEngine {
   initialize(config: QuizEventConfig): void {
     this.storage.transactionSync(() => {
       this.ensureSchemaSync();
-      this.writeMetaSync('config', config);
       const existingAlarm = this.readMetaSync<RoomAlarmState>('alarm_state');
+      if (existingAlarm?.sealed) {
+        throw new QuizRoomError(
+          'QUIZ_ROOM_ALREADY_SEALED',
+          `Room ${this.roomId} is already sealed and cannot be re-initialized`,
+          409
+        );
+      }
+      this.writeMetaSync('config', config);
       if (!existingAlarm) {
         const initial: RoomAlarmState = {
           nextScoreboardTickMs: null,
@@ -509,7 +516,7 @@ export class QuizRoomEngine {
         };
         this.writeAlarmStateSync(initial);
         this.scheduleNextAlarmSync(config, initial);
-      } else if (!existingAlarm.sealed) {
+      } else {
         const updated: RoomAlarmState = {
           ...existingAlarm,
           eventStatus: config.status === 'cancelled' ? 'cancelled' : 'active',

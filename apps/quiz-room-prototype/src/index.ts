@@ -18,13 +18,13 @@ import {
   QuizControlStateStore,
 } from './control-state';
 import { EventCoordinatorEngine } from './coordinator';
-import { sha256Hex } from './crypto';
 import { handleDemoWorkerRoute } from './demo-routes';
 import {
   type DemoRoundState,
   DemoStateEngine,
   type DemoTelemetryInput,
 } from './demo-state';
+import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
 import {
@@ -1139,160 +1139,15 @@ export default {
         );
         const rawBody = await readJsonBody<unknown>(request);
         const { roomIds, config } = parseInitRoomsPayload(rawBody);
-        const configDigest = await sha256Hex(JSON.stringify(config));
-        const attemptId = crypto.randomUUID();
-        // Atomically check freeze compatibility, acquire a single-flight
-        // provisioning lease, and seed a fresh control-state snapshot in
-        // EventCoordinatorDO BEFORE initializing rooms so:
-        // 1. Overlapping/conflicting activations fail fast with 409 without
-        //    mutating any QuizRoomDO.
-        // 2. Each QuizRoomDO /internal/init call immediately pulls fresh
-        //    control state without hitting 404 -> 503.
-        // 3. Immutable freeze commits only after all rooms succeed; on room
-        //    failure the lease is released so a draft retry can proceed.
-        const coordStub = getWeurStub(env.EVENT_COORDINATOR, config.eventId);
-        const beginRes = await coordStub.fetch(
-          'https://coord.internal/internal/init-rooms/begin',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              eventId: config.eventId,
-              endsAtMs: config.endsAtMs,
-              expectedRoomIds: roomIds,
-              configDigest,
-              attemptId,
-              nowMs: Date.now(),
-            }),
-          }
+        return jsonResponse(
+          await orchestrateInitRooms({
+            roomIds,
+            config,
+            getCoordinatorStub: (eventId) =>
+              getWeurStub(env.EVENT_COORDINATOR, eventId),
+            getRoomStub: (roomId) => getWeurStub(env.QUIZ_ROOM, roomId),
+          })
         );
-        if (!beginRes.ok) {
-          let beginErrorCode: string | undefined;
-          try {
-            const errBody = (await beginRes.json()) as { code?: unknown };
-            if (typeof errBody.code === 'string' && errBody.code.length > 0) {
-              beginErrorCode = errBody.code;
-            }
-          } catch {
-            // Fall back to status-derived error code when body is not JSON.
-          }
-          throw new QuizRoomError(
-            beginErrorCode ??
-              (beginRes.status === 409
-                ? 'QUIZ_PROVISIONING_CONFLICT'
-                : 'QUIZ_COORDINATOR_INIT_BEGIN_FAILED'),
-            `Failed to begin room provisioning for ${config.eventId}`,
-            beginRes.status
-          );
-        }
-        const beginPayload = (await beginRes.json()) as {
-          status?: 'reserved' | 'already_frozen';
-          provisioningEpoch?: number;
-        };
-        if (beginPayload.status === 'already_frozen') {
-          return jsonResponse({
-            ok: true,
-            eventId: config.eventId,
-            roomCount: roomIds.length,
-          });
-        }
-        const provisioningEpoch = beginPayload.provisioningEpoch;
-        try {
-          const initBatchSize = 16;
-          for (let i = 0; i < roomIds.length; i += initBatchSize) {
-            if (i > 0) {
-              const renewRes = await coordStub.fetch(
-                'https://coord.internal/internal/init-rooms/renew',
-                {
-                  method: 'POST',
-                  body: JSON.stringify({
-                    eventId: config.eventId,
-                    attemptId,
-                    nowMs: Date.now(),
-                  }),
-                }
-              );
-              if (!renewRes.ok) {
-                throw new QuizRoomError(
-                  renewRes.status === 409
-                    ? 'QUIZ_PROVISIONING_LEASE_LOST'
-                    : 'QUIZ_COORDINATOR_RENEW_FAILED',
-                  `Failed to renew provisioning lease for ${config.eventId}`,
-                  renewRes.status
-                );
-              }
-            }
-            const chunk = roomIds.slice(i, i + initBatchSize);
-            await Promise.all(
-              chunk.map(async (roomId) => {
-                const stub = getWeurStub(env.QUIZ_ROOM, roomId);
-                const res = await stub.fetch(
-                  'https://room.internal/internal/init',
-                  {
-                    method: 'POST',
-                    ...(provisioningEpoch !== undefined
-                      ? {
-                          headers: {
-                            'X-Quiz-Provisioning-Epoch':
-                              String(provisioningEpoch),
-                          },
-                        }
-                      : {}),
-                    body: JSON.stringify(config),
-                  }
-                );
-                if (!res.ok) {
-                  throw new QuizRoomError(
-                    res.status === 409
-                      ? 'QUIZ_ROOM_INIT_CONFLICT'
-                      : 'QUIZ_ROOM_INIT_FAILED',
-                    `Failed to init room ${roomId}`,
-                    res.status
-                  );
-                }
-              })
-            );
-          }
-          const commitRes = await coordStub.fetch(
-            'https://coord.internal/internal/init-rooms/commit',
-            {
-              method: 'POST',
-              body: JSON.stringify({
-                eventId: config.eventId,
-                endsAtMs: config.endsAtMs,
-                expectedRoomIds: roomIds,
-                configDigest,
-                attemptId,
-              }),
-            }
-          );
-          if (!commitRes.ok) {
-            throw new QuizRoomError(
-              commitRes.status === 409
-                ? 'QUIZ_COORDINATOR_ALREADY_FROZEN'
-                : 'QUIZ_COORDINATOR_FREEZE_FAILED',
-              `Failed to freeze coordinator for ${config.eventId}`,
-              commitRes.status
-            );
-          }
-        } catch (err) {
-          await coordStub
-            .fetch('https://coord.internal/internal/init-rooms/release', {
-              method: 'POST',
-              body: JSON.stringify({
-                eventId: config.eventId,
-                attemptId,
-              }),
-            })
-            .catch(() => {
-              // Best-effort lease release; lease also expires automatically via TTL.
-            });
-          throw err;
-        }
-        return jsonResponse({
-          ok: true,
-          eventId: config.eventId,
-          roomCount: roomIds.length,
-        });
       }
 
       if (request.method === 'POST' && path === '/api/quiz/admin/seal-room') {

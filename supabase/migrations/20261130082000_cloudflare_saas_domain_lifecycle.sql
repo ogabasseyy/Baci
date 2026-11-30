@@ -1009,6 +1009,12 @@ DECLARE
   v_needle text := $needle$    WHERE lower(d.domain) = input.identifier
       AND d.status = 'active'$needle$;
   v_replacement text := $replacement$    WHERE lower(d.domain) = input.identifier
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.domain_provider_bindings AS b_del
+        WHERE b_del.domain_id = d.id
+          AND b_del.lifecycle_state IN ('deleting', 'deleting_reconciling')
+      )
       AND (
         d.status = 'active'
         OR EXISTS (

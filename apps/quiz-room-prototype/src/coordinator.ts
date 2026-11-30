@@ -98,6 +98,20 @@ export class EventCoordinatorEngine {
         event_id TEXT PRIMARY KEY,
         snapshot_json TEXT NOT NULL
       ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS coordinator_event_digests (
+        event_id TEXT PRIMARY KEY,
+        config_digest TEXT NOT NULL
+      ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS coordinator_init_leases (
+        event_id TEXT PRIMARY KEY,
+        attempt_id TEXT NOT NULL,
+        ends_at_ms INTEGER NOT NULL,
+        expected_rooms_json TEXT NOT NULL,
+        config_digest TEXT NOT NULL,
+        expires_at_ms INTEGER NOT NULL
+      ) WITHOUT ROWID;
     `);
     this.schemaInitialized = true;
   }
@@ -177,6 +191,7 @@ export class EventCoordinatorEngine {
     eventId: string;
     endsAtMs: number;
     expectedRoomIds: readonly string[];
+    configDigest?: string;
   }): { frozen: boolean } {
     this.ensureSchemaSync();
     const uniqueRooms = Array.from(new Set(params.expectedRoomIds)).sort();
@@ -188,9 +203,18 @@ export class EventCoordinatorEngine {
       return { frozen: false };
     }
     const expectedRoomsJson = JSON.stringify(uniqueRooms);
+    const existingDigest = this.storage.exec<{ config_digest: string }>(
+      `SELECT config_digest FROM coordinator_event_digests WHERE event_id = ?`,
+      params.eventId
+    ).rows[0]?.config_digest;
+    const digestMatches =
+      params.configDigest === undefined ||
+      existingDigest === undefined ||
+      existingDigest === params.configDigest;
     if (
       existing.ends_at_ms === params.endsAtMs &&
-      existing.expected_rooms_json === expectedRoomsJson
+      existing.expected_rooms_json === expectedRoomsJson &&
+      digestMatches
     ) {
       return { frozen: true };
     }
@@ -199,6 +223,172 @@ export class EventCoordinatorEngine {
       `Coordinator for ${params.eventId} is already frozen with a different configuration`,
       409
     );
+  }
+
+  beginInitProvisioning(params: {
+    eventId: string;
+    endsAtMs: number;
+    expectedRoomIds: readonly string[];
+    configDigest: string;
+    attemptId: string;
+    nowMs: number;
+    leaseTtlMs?: number;
+  }): { status: 'reserved' | 'already_frozen' } {
+    const leaseTtlMs = params.leaseTtlMs ?? 30_000;
+    return this.storage.transactionSync(() => {
+      const check = this.assertFreezeCompatible({
+        eventId: params.eventId,
+        endsAtMs: params.endsAtMs,
+        expectedRoomIds: params.expectedRoomIds,
+        configDigest: params.configDigest,
+      });
+      if (check.frozen) {
+        return { status: 'already_frozen' as const };
+      }
+
+      const activeLease = this.storage.exec<{
+        attempt_id: string;
+        expires_at_ms: number;
+      }>(
+        `SELECT attempt_id, expires_at_ms FROM coordinator_init_leases WHERE event_id = ?`,
+        params.eventId
+      ).rows[0];
+      if (
+        activeLease &&
+        activeLease.expires_at_ms > params.nowMs &&
+        activeLease.attempt_id !== params.attemptId
+      ) {
+        throw new QuizRoomError(
+          'QUIZ_PROVISIONING_IN_PROGRESS',
+          `Provisioning is already in progress for ${params.eventId}`,
+          409
+        );
+      }
+
+      const uniqueRooms = Array.from(new Set(params.expectedRoomIds)).sort();
+      this.storage.exec(
+        `INSERT INTO coordinator_init_leases (
+          event_id, attempt_id, ends_at_ms, expected_rooms_json, config_digest, expires_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(event_id) DO UPDATE SET
+          attempt_id = excluded.attempt_id,
+          ends_at_ms = excluded.ends_at_ms,
+          expected_rooms_json = excluded.expected_rooms_json,
+          config_digest = excluded.config_digest,
+          expires_at_ms = excluded.expires_at_ms`,
+        params.eventId,
+        params.attemptId,
+        params.endsAtMs,
+        JSON.stringify(uniqueRooms),
+        params.configDigest,
+        params.nowMs + leaseTtlMs
+      );
+
+      // Seed/refresh control-state snapshot inside the same atomic transaction
+      // so every QuizRoomDO /internal/init call can pull fresh control state.
+      const currentControlState = this.getControlState(params.eventId);
+      const nextControlState: QuizControlStateSnapshot = currentControlState
+        ? {
+            ...currentControlState,
+            updatedAtMs: Math.max(
+              currentControlState.updatedAtMs,
+              params.nowMs
+            ),
+          }
+        : createEmptyControlState(params.nowMs, 1);
+      this.storage.exec(
+        `INSERT INTO coordinator_control_state (event_id, snapshot_json)
+         VALUES (?, ?)
+         ON CONFLICT(event_id) DO UPDATE SET snapshot_json = excluded.snapshot_json`,
+        params.eventId,
+        JSON.stringify(nextControlState)
+      );
+
+      return { status: 'reserved' as const };
+    });
+  }
+
+  commitInitProvisioning(params: {
+    eventId: string;
+    endsAtMs: number;
+    expectedRoomIds: readonly string[];
+    configDigest: string;
+    attemptId: string;
+  }): void {
+    this.storage.transactionSync(() => {
+      const check = this.assertFreezeCompatible({
+        eventId: params.eventId,
+        endsAtMs: params.endsAtMs,
+        expectedRoomIds: params.expectedRoomIds,
+        configDigest: params.configDigest,
+      });
+      if (check.frozen) {
+        this.storage.exec(
+          `DELETE FROM coordinator_init_leases WHERE event_id = ? AND attempt_id = ?`,
+          params.eventId,
+          params.attemptId
+        );
+        return;
+      }
+
+      const lease = this.storage.exec<{ attempt_id: string }>(
+        `SELECT attempt_id FROM coordinator_init_leases WHERE event_id = ?`,
+        params.eventId
+      ).rows[0];
+      if (!lease || lease.attempt_id !== params.attemptId) {
+        throw new QuizRoomError(
+          'QUIZ_PROVISIONING_LEASE_LOST',
+          `Provisioning lease for ${params.eventId} was lost before commit`,
+          409
+        );
+      }
+
+      const uniqueRooms = Array.from(new Set(params.expectedRoomIds)).sort();
+      this.storage.exec(
+        `INSERT INTO coordinator_events (
+          event_id, ends_at_ms, persisted_close_at_ms, seal_mode,
+          expected_rooms_json, manifest_checksum_sha256
+        ) VALUES (?, ?, NULL, NULL, ?, NULL)`,
+        params.eventId,
+        params.endsAtMs,
+        JSON.stringify(uniqueRooms)
+      );
+      this.storage.exec(
+        `INSERT INTO coordinator_event_digests (event_id, config_digest)
+         VALUES (?, ?)
+         ON CONFLICT(event_id) DO UPDATE SET config_digest = excluded.config_digest`,
+        params.eventId,
+        params.configDigest
+      );
+      for (const roomId of uniqueRooms) {
+        this.storage.exec(
+          `INSERT INTO coordinator_room_seals (event_id, room_id, status, attempts)
+           VALUES (?, ?, 'pending', 0)
+           ON CONFLICT(event_id, room_id) DO NOTHING`,
+          params.eventId,
+          roomId
+        );
+      }
+      this.storage.exec(
+        `DELETE FROM coordinator_init_leases WHERE event_id = ? AND attempt_id = ?`,
+        params.eventId,
+        params.attemptId
+      );
+    });
+  }
+
+  releaseInitProvisioning(params: {
+    eventId: string;
+    attemptId: string;
+  }): void {
+    this.storage.transactionSync(() => {
+      this.ensureSchemaSync();
+      this.storage.exec(
+        `DELETE FROM coordinator_init_leases WHERE event_id = ? AND attempt_id = ?`,
+        params.eventId,
+        params.attemptId
+      );
+    });
   }
 
   freezeExpectedRooms(params: {

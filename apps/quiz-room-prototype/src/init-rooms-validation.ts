@@ -18,6 +18,11 @@ const VALID_STATUSES = new Set<string>([
   'cancelled',
 ]);
 const MAX_INIT_ROOMS = 256;
+const MAX_SLOTS = 200;
+const MAX_VARIANTS_PER_SLOT = 50;
+const MAX_OPTIONS_PER_VARIANT = 20;
+const MAX_PROMPT_LENGTH = 2_000;
+const MAX_LABEL_LENGTH = 500;
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 function invalid(message: string): never {
@@ -69,9 +74,13 @@ function optionalPositiveFiniteNumber(
 
 function parseOption(raw: unknown, path: string): QuizQuestionOption {
   if (!isRecord(raw)) invalid(`${path} must be an object`);
+  const label = requireNonEmptyString(raw.label, `${path}.label`);
+  if (label.length > MAX_LABEL_LENGTH) {
+    invalid(`${path}.label exceeds max length (${MAX_LABEL_LENGTH})`);
+  }
   return {
     id: requireNonEmptyString(raw.id, `${path}.id`),
-    label: requireNonEmptyString(raw.label, `${path}.label`),
+    label,
   };
 }
 
@@ -81,8 +90,14 @@ function parseVariant(
   expectedSlotId: string
 ): QuizQuestionVariant {
   if (!isRecord(raw)) invalid(`${path} must be an object`);
-  if (!Array.isArray(raw.options) || raw.options.length === 0) {
-    invalid(`${path}.options must be a non-empty array`);
+  if (
+    !Array.isArray(raw.options) ||
+    raw.options.length === 0 ||
+    raw.options.length > MAX_OPTIONS_PER_VARIANT
+  ) {
+    invalid(
+      `${path}.options must be an array of 1 to ${MAX_OPTIONS_PER_VARIANT} options`
+    );
   }
   if (typeof raw.active !== 'boolean') {
     invalid(`${path}.active must be a boolean`);
@@ -91,10 +106,14 @@ function parseVariant(
   if (slotId !== expectedSlotId) {
     invalid(`${path}.slotId must match parent slot.id`);
   }
+  const prompt = requireNonEmptyString(raw.prompt, `${path}.prompt`);
+  if (prompt.length > MAX_PROMPT_LENGTH) {
+    invalid(`${path}.prompt exceeds max length (${MAX_PROMPT_LENGTH})`);
+  }
   return {
     id: requireNonEmptyString(raw.id, `${path}.id`),
     slotId,
-    prompt: requireNonEmptyString(raw.prompt, `${path}.prompt`),
+    prompt,
     options: raw.options.map((opt, idx) =>
       parseOption(opt, `${path}.options[${idx}]`)
     ),
@@ -111,8 +130,14 @@ function parseSlot(raw: unknown, path: string): QuizQuestionSlot {
   if (typeof raw.active !== 'boolean') {
     invalid(`${path}.active must be a boolean`);
   }
-  if (!Array.isArray(raw.variants) || raw.variants.length === 0) {
-    invalid(`${path}.variants must be a non-empty array`);
+  if (
+    !Array.isArray(raw.variants) ||
+    raw.variants.length === 0 ||
+    raw.variants.length > MAX_VARIANTS_PER_SLOT
+  ) {
+    invalid(
+      `${path}.variants must be an array of 1 to ${MAX_VARIANTS_PER_SLOT} variants`
+    );
   }
   const id = requireNonEmptyString(raw.id, `${path}.id`);
   return {
@@ -156,8 +181,12 @@ function parseEventConfig(raw: unknown): QuizEventConfig {
   if (typeof raw.status !== 'string' || !VALID_STATUSES.has(raw.status)) {
     invalid('config.status must be a valid quiz event status');
   }
-  if (!Array.isArray(raw.slots) || raw.slots.length === 0) {
-    invalid('config.slots must be a non-empty array');
+  if (
+    !Array.isArray(raw.slots) ||
+    raw.slots.length === 0 ||
+    raw.slots.length > MAX_SLOTS
+  ) {
+    invalid(`config.slots must be an array of 1 to ${MAX_SLOTS} slots`);
   }
   const slots = raw.slots.map((slot, idx) =>
     parseSlot(slot, `config.slots[${idx}]`)

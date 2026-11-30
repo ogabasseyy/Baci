@@ -18,6 +18,7 @@ import {
   QuizControlStateStore,
 } from './control-state';
 import { EventCoordinatorEngine } from './coordinator';
+import { sha256Hex } from './crypto';
 import { handleDemoWorkerRoute } from './demo-routes';
 import {
   type DemoRoundState,
@@ -784,15 +785,46 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
       }
       if (
         request.method === 'POST' &&
-        url.pathname === '/internal/freeze/check'
+        url.pathname === '/internal/init-rooms/begin'
       ) {
         const body = await readJsonBody<{
           eventId: string;
           endsAtMs: number;
           expectedRoomIds: readonly string[];
+          configDigest: string;
+          attemptId: string;
+          nowMs?: number;
         }>(request);
-        const result = this.engine.assertFreezeCompatible(body);
+        const result = this.engine.beginInitProvisioning({
+          ...body,
+          nowMs: body.nowMs ?? Date.now(),
+        });
         return jsonResponse({ ok: true, ...result });
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/init-rooms/commit'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          endsAtMs: number;
+          expectedRoomIds: readonly string[];
+          configDigest: string;
+          attemptId: string;
+        }>(request);
+        this.engine.commitInitProvisioning(body);
+        return jsonResponse({ ok: true });
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/init-rooms/release'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          attemptId: string;
+        }>(request);
+        this.engine.releaseInitProvisioning(body);
+        return jsonResponse({ ok: true });
       }
       if (request.method === 'POST' && url.pathname === '/internal/sweep') {
         const body = await readJsonBody<{
@@ -1079,93 +1111,110 @@ export default {
         );
         const rawBody = await readJsonBody<unknown>(request);
         const { roomIds, config } = parseInitRoomsPayload(rawBody);
-        // Seed a fresh control-state snapshot on EventCoordinatorDO BEFORE
-        // initializing rooms so each QuizRoomDO /internal/init call can
-        // immediately pull fresh control state without hitting 404 -> 503.
-        // Defer the immutable /internal/freeze until after all rooms succeed
-        // so a failed/timed-out provisioning attempt does not lock stale
-        // roomIds/endsAtMs in EventCoordinatorDO before a draft retry.
+        const configDigest = await sha256Hex(JSON.stringify(config));
+        const attemptId = crypto.randomUUID();
+        // Atomically check freeze compatibility, acquire a single-flight
+        // provisioning lease, and seed a fresh control-state snapshot in
+        // EventCoordinatorDO BEFORE initializing rooms so:
+        // 1. Overlapping/conflicting activations fail fast with 409 without
+        //    mutating any QuizRoomDO.
+        // 2. Each QuizRoomDO /internal/init call immediately pulls fresh
+        //    control state without hitting 404 -> 503.
+        // 3. Immutable freeze commits only after all rooms succeed; on room
+        //    failure the lease is released so a draft retry can proceed.
         const coordStub = getWeurStub(env.EVENT_COORDINATOR, config.eventId);
-        // Verify freeze compatibility BEFORE mutating control state or any
-        // room so a lost-ack retry with conflicting endsAtMs/roomIds fails
-        // fast with 409 instead of overwriting rooms against a frozen event.
-        const freezeCheckRes = await coordStub.fetch(
-          'https://coord.internal/internal/freeze/check',
+        const beginRes = await coordStub.fetch(
+          'https://coord.internal/internal/init-rooms/begin',
           {
             method: 'POST',
             body: JSON.stringify({
               eventId: config.eventId,
               endsAtMs: config.endsAtMs,
               expectedRoomIds: roomIds,
+              configDigest,
+              attemptId,
+              nowMs: Date.now(),
             }),
           }
         );
-        if (!freezeCheckRes.ok) {
+        if (!beginRes.ok) {
           throw new QuizRoomError(
-            freezeCheckRes.status === 409
-              ? 'QUIZ_COORDINATOR_ALREADY_FROZEN'
-              : 'QUIZ_COORDINATOR_FREEZE_CHECK_FAILED',
-            `Coordinator freeze check failed for ${config.eventId}`,
-            freezeCheckRes.status
+            beginRes.status === 409
+              ? 'QUIZ_PROVISIONING_CONFLICT'
+              : 'QUIZ_COORDINATOR_INIT_BEGIN_FAILED',
+            `Failed to begin room provisioning for ${config.eventId}`,
+            beginRes.status
           );
         }
-        const refreshRes = await coordStub.fetch(
-          'https://coord.internal/internal/control-state/refresh',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              eventId: config.eventId,
-              updatedAtMs: Date.now(),
-            }),
-          }
-        );
-        if (!refreshRes.ok) {
-          throw new QuizRoomError(
-            'QUIZ_CONTROL_STATE_REFRESH_FAILED',
-            `Failed to refresh coordinator control state for ${config.eventId}`,
-            refreshRes.status
-          );
+        const beginPayload = (await beginRes.json()) as {
+          status?: 'reserved' | 'already_frozen';
+        };
+        if (beginPayload.status === 'already_frozen') {
+          return jsonResponse({
+            ok: true,
+            eventId: config.eventId,
+            roomCount: roomIds.length,
+          });
         }
-        const initBatchSize = 16;
-        for (let i = 0; i < roomIds.length; i += initBatchSize) {
-          const chunk = roomIds.slice(i, i + initBatchSize);
-          await Promise.all(
-            chunk.map(async (roomId) => {
-              const stub = getWeurStub(env.QUIZ_ROOM, roomId);
-              const res = await stub.fetch(
-                'https://room.internal/internal/init',
-                {
-                  method: 'POST',
-                  body: JSON.stringify(config),
-                }
-              );
-              if (!res.ok) {
-                throw new QuizRoomError(
-                  'QUIZ_ROOM_INIT_FAILED',
-                  `Failed to init room ${roomId}`,
-                  res.status
+        try {
+          const initBatchSize = 16;
+          for (let i = 0; i < roomIds.length; i += initBatchSize) {
+            const chunk = roomIds.slice(i, i + initBatchSize);
+            await Promise.all(
+              chunk.map(async (roomId) => {
+                const stub = getWeurStub(env.QUIZ_ROOM, roomId);
+                const res = await stub.fetch(
+                  'https://room.internal/internal/init',
+                  {
+                    method: 'POST',
+                    body: JSON.stringify(config),
+                  }
                 );
-              }
-            })
-          );
-        }
-        const freezeRes = await coordStub.fetch(
-          'https://coord.internal/internal/freeze',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              eventId: config.eventId,
-              endsAtMs: config.endsAtMs,
-              expectedRoomIds: roomIds,
-            }),
+                if (!res.ok) {
+                  throw new QuizRoomError(
+                    'QUIZ_ROOM_INIT_FAILED',
+                    `Failed to init room ${roomId}`,
+                    res.status
+                  );
+                }
+              })
+            );
           }
-        );
-        if (!freezeRes.ok) {
-          throw new QuizRoomError(
-            'QUIZ_COORDINATOR_FREEZE_FAILED',
-            `Failed to freeze coordinator for ${config.eventId}`,
-            freezeRes.status
+          const commitRes = await coordStub.fetch(
+            'https://coord.internal/internal/init-rooms/commit',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                eventId: config.eventId,
+                endsAtMs: config.endsAtMs,
+                expectedRoomIds: roomIds,
+                configDigest,
+                attemptId,
+              }),
+            }
           );
+          if (!commitRes.ok) {
+            throw new QuizRoomError(
+              commitRes.status === 409
+                ? 'QUIZ_COORDINATOR_ALREADY_FROZEN'
+                : 'QUIZ_COORDINATOR_FREEZE_FAILED',
+              `Failed to freeze coordinator for ${config.eventId}`,
+              commitRes.status
+            );
+          }
+        } catch (err) {
+          await coordStub
+            .fetch('https://coord.internal/internal/init-rooms/release', {
+              method: 'POST',
+              body: JSON.stringify({
+                eventId: config.eventId,
+                attemptId,
+              }),
+            })
+            .catch(() => {
+              // Best-effort lease release; lease also expires automatically via TTL.
+            });
+          throw err;
         }
         return jsonResponse({
           ok: true,

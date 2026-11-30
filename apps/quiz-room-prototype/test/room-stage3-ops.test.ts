@@ -566,19 +566,18 @@ describe('Stage 3 operational hardening', () => {
       env as never
     );
     expect(res.status).toBe(200);
-    expect(order).toHaveLength(5);
-    expect(order[0]).toBe('coord:evt-order-1:/internal/freeze/check');
-    expect(order[1]).toBe('coord:evt-order-1:/internal/control-state/refresh');
-    expect(new Set(order.slice(2, 4))).toEqual(
+    expect(order).toHaveLength(4);
+    expect(order[0]).toBe('coord:evt-order-1:/internal/init-rooms/begin');
+    expect(new Set(order.slice(1, 3))).toEqual(
       new Set([
         'room:evt-order-1:room-0000:/internal/init',
         'room:evt-order-1:room-0001:/internal/init',
       ])
     );
-    expect(order[4]).toBe('coord:evt-order-1:/internal/freeze');
+    expect(order[3]).toBe('coord:evt-order-1:/internal/init-rooms/commit');
   });
 
-  it('does not freeze EventCoordinatorDO when a room /internal/init fails', async () => {
+  it('releases provisioning lease and does not commit freeze when a room /internal/init fails', async () => {
     const coordCalls: string[] = [];
     const env = {
       QUIZ_TICKET_SECRET: 't-sec',
@@ -605,7 +604,9 @@ describe('Stage 3 operational hardening', () => {
       RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
       EVENT_COORDINATOR: createStubNamespace((id, path) => {
         coordCalls.push(`${id}:${path}`);
-        return { ok: true };
+        return path === '/internal/init-rooms/begin'
+          ? { ok: true, status: 'reserved' }
+          : { ok: true };
       }),
       DEMO_STATE: createStubNamespace(() => ({ ok: true })),
     };
@@ -624,12 +625,12 @@ describe('Stage 3 operational hardening', () => {
     );
     expect(res.status).toBe(503);
     expect(coordCalls).toEqual([
-      'evt-order-fail:/internal/freeze/check',
-      'evt-order-fail:/internal/control-state/refresh',
+      'evt-order-fail:/internal/init-rooms/begin',
+      'evt-order-fail:/internal/init-rooms/release',
     ]);
   });
 
-  it('rejects lost-ack conflicting retry with 409 before mutating any rooms', async () => {
+  it('serializes overlapping conflicting init-rooms requests and rejects post-freeze config drift with 409', async () => {
     const coordStorage = new NodeSqliteAdapter(':memory:');
     const coordinator = new EventCoordinatorEngine({
       storage: coordStorage,
@@ -640,14 +641,32 @@ describe('Stage 3 operational hardening', () => {
       },
     });
     const roomInits: string[] = [];
+    let releaseFirstRoom: () => void = () => {};
+    const firstRoomGate = new Promise<void>((resolve) => {
+      releaseFirstRoom = resolve;
+    });
+    let holdFirstRoom = true;
+
     const env = {
       QUIZ_TICKET_SECRET: 't-sec',
       QUIZ_JWT_SECRET: 'j-sec',
       QUIZ_INTERNAL_COORDINATOR_SECRET: COORD_SECRET,
-      QUIZ_ROOM: createStubNamespace((id) => {
-        roomInits.push(id);
-        return { ok: true, roomId: id };
-      }),
+      QUIZ_ROOM: {
+        idFromName: (name: string) => name,
+        get: (id: string) => ({
+          fetch: async () => {
+            roomInits.push(id);
+            if (holdFirstRoom) {
+              holdFirstRoom = false;
+              await firstRoomGate;
+            }
+            return new Response(JSON.stringify({ ok: true, roomId: id }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          },
+        }),
+      },
       LIVE_RANK_INDEX: createStubNamespace(() => ({ ok: true })),
       RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
       EVENT_COORDINATOR: {
@@ -657,28 +676,26 @@ describe('Stage 3 operational hardening', () => {
             const url = new URL(input);
             const body = JSON.parse(String(init?.body ?? '{}'));
             try {
-              if (url.pathname === '/internal/freeze/check') {
+              if (url.pathname === '/internal/init-rooms/begin') {
                 return new Response(
                   JSON.stringify({
                     ok: true,
-                    ...coordinator.assertFreezeCompatible(body),
+                    ...coordinator.beginInitProvisioning({
+                      ...body,
+                      nowMs: body.nowMs ?? Date.now(),
+                    }),
                   }),
                   { status: 200 }
                 );
               }
-              if (url.pathname === '/internal/control-state/refresh') {
-                return new Response(
-                  JSON.stringify(
-                    coordinator.refreshControlStateFreshness(
-                      body.eventId,
-                      body.updatedAtMs
-                    )
-                  ),
-                  { status: 200 }
-                );
+              if (url.pathname === '/internal/init-rooms/commit') {
+                coordinator.commitInitProvisioning(body);
+                return new Response(JSON.stringify({ ok: true }), {
+                  status: 200,
+                });
               }
-              if (url.pathname === '/internal/freeze') {
-                coordinator.freezeExpectedRooms(body);
+              if (url.pathname === '/internal/init-rooms/release') {
+                coordinator.releaseInitProvisioning(body);
                 return new Response(JSON.stringify({ ok: true }), {
                   status: 200,
                 });
@@ -700,7 +717,7 @@ describe('Stage 3 operational hardening', () => {
     };
 
     const configV1 = await makeConfig('evt-lost-ack', Date.now());
-    const firstRes = await worker.fetch(
+    const firstPromise = worker.fetch(
       new Request('https://quiz.test/api/quiz/admin/init-rooms', {
         method: 'POST',
         headers: { Authorization: `Bearer ${COORD_SECRET}` },
@@ -711,12 +728,50 @@ describe('Stage 3 operational hardening', () => {
       }),
       env as never
     );
-    expect(firstRes.status).toBe(200);
+
+    // Wait until the first request has acquired the lease and entered room init
+    await new Promise((resolve) => setTimeout(resolve, 10));
     expect(roomInits).toEqual(['evt-lost-ack:room-0000']);
 
-    // Simulate a lost-ack retry with modified endsAtMs: must fail fast with 409
-    // before touching any QuizRoomDO.
+    // Overlapping conflicting request must fail fast with 409 without touching rooms
+    const overlapRes = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: ['evt-lost-ack:room-0000'],
+          config: { ...configV1, endsAtMs: configV1.endsAtMs + 45_000 },
+        }),
+      }),
+      env as never
+    );
+    expect(overlapRes.status).toBe(409);
+    expect(roomInits).toEqual(['evt-lost-ack:room-0000']);
+
+    // Release first request so it commits cleanly
+    releaseFirstRoom();
+    const firstRes = await firstPromise;
+    expect(firstRes.status).toBe(200);
+    // Coordinator control-state was seeded atomically during beginInitProvisioning
+    expect(coordinator.getControlState('evt-lost-ack')).not.toBeNull();
+
+    // Post-freeze identical replay succeeds idempotently without re-mutating rooms
     roomInits.length = 0;
+    const replayRes = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: ['evt-lost-ack:room-0000'],
+          config: configV1,
+        }),
+      }),
+      env as never
+    );
+    expect(replayRes.status).toBe(200);
+    expect(roomInits).toEqual([]);
+
+    // Post-freeze retry with changed endsAtMs fails fast with 409 before touching rooms
     const conflictRes = await worker.fetch(
       new Request('https://quiz.test/api/quiz/admin/init-rooms', {
         method: 'POST',
@@ -729,6 +784,21 @@ describe('Stage 3 operational hardening', () => {
       env as never
     );
     expect(conflictRes.status).toBe(409);
+    expect(roomInits).toEqual([]);
+
+    // Post-freeze retry with same endsAtMs/roomIds but changed rulesVersion fails 409
+    const digestConflictRes = await worker.fetch(
+      new Request('https://quiz.test/api/quiz/admin/init-rooms', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify({
+          roomIds: ['evt-lost-ack:room-0000'],
+          config: { ...configV1, rulesVersion: 'live-v2' },
+        }),
+      }),
+      env as never
+    );
+    expect(digestConflictRes.status).toBe(409);
     expect(roomInits).toEqual([]);
   });
 
@@ -794,10 +864,12 @@ describe('Stage 3 operational hardening', () => {
       LIVE_RANK_INDEX: createStubNamespace(() => ({ ok: true })),
       RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
       EVENT_COORDINATOR: createStubNamespace((_id, path, body) => {
-        if (path === '/internal/freeze') {
+        if (path === '/internal/init-rooms/commit') {
           frozenRooms = (body as { expectedRoomIds: string[] }).expectedRoomIds;
         }
-        return { ok: true };
+        return path === '/internal/init-rooms/begin'
+          ? { ok: true, status: 'reserved' }
+          : { ok: true };
       }),
       DEMO_STATE: createStubNamespace(() => ({ ok: true })),
     };

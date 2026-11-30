@@ -117,7 +117,7 @@ export const COMMERCE_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] = [
         description:
           'Dispatch trusted orders before payment and automatically generate a dedicated virtual bank account so settlement reconciles when the customer pays.',
         surfaces: ['Mobile Admin'],
-        availability: 'Premium · Provider setup',
+        availability: 'Provider setup',
       },
       {
         id: 'save-to-buy',

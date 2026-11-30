@@ -63,7 +63,8 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     description: 'For high-volume sellers and multi-location operations.',
     features: [
       'Everything in Pro',
-      'Ship on Credit & Serialized Unit Tracking',
+      'Advanced Analytics & Cart Insights',
+      'Bulk Product Import & Catalog Scaling',
       'Agentic Commerce Readiness (UCP/ACP)',
       'Dedicated Account Manager',
       'No Baci Transaction Fees',

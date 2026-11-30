@@ -22,7 +22,7 @@ const LANDING_FAQS = [
   {
     question: 'What payment methods can I accept?',
     answer:
-      'Baci supports Paystack, Korapay, Dedicated Virtual Bank Accounts (DVA), Pay on Delivery, Pay-for-Me links, USDT/USDC crypto via Juicyway, and Buy Now Pay Later through CredPal, Credit Direct, and Klump—plus Ship on Credit and branch Virtual Terminals on eligible plans. Gateway availability depends on your plan, country, and provider setup.',
+      'Baci supports Paystack, Korapay, Dedicated Virtual Bank Accounts (DVA), Pay on Delivery, Pay-for-Me links, USDT/USDC crypto via Juicyway, and Buy Now Pay Later through CredPal, Credit Direct, and Klump—plus Ship on Credit and branch Virtual Terminals where configured. Gateway availability depends on your plan, country, and provider setup.',
   },
   {
     question: 'Can I buy or connect my own domain name and email?',

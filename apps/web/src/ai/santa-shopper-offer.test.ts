@@ -128,3 +128,15 @@ describe('bugfix: prefixed dollar signs are their own currency', () => {
     expect(shopperAmounts(withoutForeignAmounts('CA$50', 'USD'))).toEqual([]);
   });
 });
+
+describe('written scale words in offers', () => {
+  it.each([
+    ['I offer 2 million', 2_000_000],
+    ['My budget is 70 thousand', 70_000],
+    ['2 million is my offer', 2_000_000],
+    ['I fit do 700 thousand', 700_000],
+    ['I can pay 1.5 million', 1_500_000],
+  ])('reads the whole amount in "%s"', (message, amount) => {
+    expect(shopperAmounts(message)).toEqual([amount]);
+  });
+});

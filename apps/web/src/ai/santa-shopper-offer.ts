@@ -22,10 +22,10 @@ const CURRENCY_MARK = String.raw`(?:[₦₵$£€¥₹]|\b(?:NGN|USD|GBP|EUR|CAD
 const SHOPPER_AMOUNT = new RegExp(
   [
     String.raw`${CURRENCY_MARK}\s?(${NUMBER})(?![\d,])(?:\s?(${SUFFIXES})\b)?`,
-    String.raw`\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)(?![\d,])\s?(k\b)?(?!\s?(?:${UNITS}|m|mn|mil|bn|b|million|billion)\b)`,
-    String.raw`\b(\d{1,2}(?:\.\d+)?)\s?(k)\b`,
-    String.raw`\b(?:(?:can|could|will|would|do)\s(?:you|u)\s(?:do|take|accept)(?:\sit)?|pay|offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing)|have|got|for|at|only)[\s:,-]+(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}(\d{1,2}(?:\.\d+)?)\b(?![\w%]|[.,]\d)`,
-    String.raw`\b(\d{1,2}(?:\.\d+)?)\s+(?:is\s+)?my\s+(?:(?:final|last|best|max)\s+)?(?:offer|budget)\b`,
+    String.raw`\b((?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?)(?![\d,])\s?(k\b)?(?!\s?(?:${UNITS}|m|mn|mil|bn|b|thousand|million|billion)\b)`,
+    String.raw`\b(\d{1,2}(?:\.\d+)?)\s?(k)\b|\b(${NUMBER})\s?(thousand|million|billion|mil|mn|bn)\b`,
+    String.raw`\b(?:(?:can|could|will|would|do)\s(?:you|u)\s(?:do|take|accept)(?:\sit)?|pay|offer(?:s|ed|ing)?|budget|spend(?:ing)?|afford|giv(?:e|ing)|have|got|for|at|only)[\s:,-]+(?:(?:you|santa|me|is|of|be|only|just|up|to|about|around|like|under|max|maximum|at)\s+){0,4}(\d{1,2}(?:\.\d+)?)\b(?!(?:\s?(?:${SUFFIXES})\b)|[\w%]|[.,]\d)`,
+    String.raw`\b(\d{1,2}(?:\.\d+)?)(?:\s?(${SUFFIXES})\b)?\s+(?:is\s+)?my\s+(?:(?:final|last|best|max)\s+)?(?:offer|budget)\b`,
   ].join('|'),
   'gi'
 );
@@ -143,8 +143,22 @@ export function shopperAmounts(message: string, productName = ''): number[] {
   return Array.from(text.matchAll(SHOPPER_AMOUNT)).flatMap((match) => {
     // "Christmas 2026" is a year, not an offer.
     if (match[3] && !match[4] && /^(?:19|20)\d{2}$/.test(match[3])) return [];
-    const raw = match[1] ?? match[3] ?? match[5] ?? match[7] ?? match[8] ?? '';
-    const suffix = (match[2] ?? match[4] ?? match[6] ?? '').toLowerCase();
+    const raw =
+      match[1] ??
+      match[3] ??
+      match[5] ??
+      match[7] ??
+      match[9] ??
+      match[10] ??
+      '';
+    const suffix = (
+      match[2] ??
+      match[4] ??
+      match[6] ??
+      match[8] ??
+      match[11] ??
+      ''
+    ).toLowerCase();
     const value =
       Number.parseFloat(raw.replace(/,/g, '')) * (MULTIPLIERS[suffix] ?? 1);
     return Number.isFinite(value) ? [value] : [];

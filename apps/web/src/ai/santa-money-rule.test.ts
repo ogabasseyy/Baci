@@ -149,3 +149,27 @@ describe('bugfix: scale words that only count are not money', () => {
     expect(containsSantaMoneyTalk(text)).toBe(true);
   });
 });
+
+describe('model qualifiers and non-money percentages', () => {
+  it.each([
+    'Santa, I want the iPhone 15 PRO',
+    'I wish for a PS5 PRO',
+    'Santa, I wish my mum could feel 100% healthy again',
+    'I am 100 percent sure I want a bike',
+    'My phone battery dies when 5% remains. I wish for a new one',
+  ])('reads no money in "%s"', (message) => {
+    expect(containsSantaMoneyTalk(message)).toBe(false);
+  });
+
+  it.each([
+    'Santa, 10% off please',
+    'Can I get a 5 percent discount?',
+    'Remove 5% from the price',
+    '5% abeg',
+    'I will pay 50% now',
+    'It is 50 CHF',
+    'I have CNY 300',
+  ])('still reads money in "%s"', (message) => {
+    expect(containsSantaMoneyTalk(message)).toBe(true);
+  });
+});

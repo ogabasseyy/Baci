@@ -4,8 +4,15 @@
  */
 const CURRENCY =
   /[₦₵$£€¥₹]|\b(?:naira|kobo|NGN|USD|GBP|EUR|CAD|AUD|JPY|INR|BRL|ZAR|AED|KES|GHS|EGP|XAF|XOF|RWF|TZS|UGX|dollars?|pounds? sterling|euros?|cedis?|shillings?|rand|dirhams?|rupees?|yen)\b/i;
-/** Any three capital letters right by a number reads as a currency code. */
-const CODE_BY_NUMBER = /\d\s?[A-Z]{3}\b|\b[A-Z]{3}\s?\d/;
+/**
+ * Other currency codes right by a number ("50 CHF", "NGN50"). A listed set, so
+ * model names such as "15 PRO" or "PS5 PRO" are not money.
+ */
+const CODES =
+  'NGN|USD|GBP|EUR|CAD|AUD|JPY|INR|BRL|ZAR|AED|KES|GHS|EGP|XAF|XOF|RWF|TZS|UGX|CHF|CNY|RMB|SAR|QAR|KWD|SEK|NOK|DKK|NZD|HKD|SGD|MYR|IDR|THB|PHP|PKR|PLN|MXN|ZMW|MAD|ETB';
+const CODE_BY_NUMBER = new RegExp(
+  String.raw`\d\s?(?:${CODES})\b|\b(?:${CODES})\s?\d`
+);
 const COUNTS = String.raw`GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|px|kids?|children|years?|months?|days?|hours?|minutes?|people|friends?|wishes|gifts?|times|options?|choices?`;
 const SMALL_WORDS = 'two|three|four|five|six|seven|eight|nine';
 const LARGE_WORDS =
@@ -46,6 +53,21 @@ const SMALL_WORD_OFFER = new RegExp(
 /** "50k", "2m", "1.5bn", "3mn", "2 mil": money shorthands (not "5G", "M2"). */
 const SHORTHAND = /\b\d+(?:\.\d+)?\s?(?:k|m|mn|mil|bn|b)\b/i;
 const PERCENT = /\d\s?%|\b(?:per ?cent|percent)\b/i;
+/** A percentage is money only beside price words ("100% healthy" is not). */
+const PERCENT_CONTEXT =
+  /\b(?:off|discount|price|costs?|pay|sav(?:e|ing)s?|cheap(?:er)?|less|reduc(?:e|ed|tion)|remove|slash|knock|deal|deposit|upfront|down ?payment|interest|take|offer)\b/i;
+/** Or asked for on its own: "10% abeg", "5%?". */
+const BARE_PERCENT =
+  /^\W*\d+(?:\.\d+)?\s?(?:%|per ?cent\b)\s*(?:please|pls|abeg|for me)?\W*$/i;
+
+const isMoneyPercent = (text: string) =>
+  text
+    .split(/(?<=[!?\n])|(?<=\.)(?!\d)/)
+    .some(
+      (sentence) =>
+        PERCENT.test(sentence) &&
+        (PERCENT_CONTEXT.test(sentence) || BARE_PERCENT.test(sentence.trim()))
+    );
 /** Digits of 1,000 or more, unless they are a size, a capacity or a year. */
 const LARGE_NUMBER =
   /\b(?:\d{1,3}(?:,\d{3})+|\d{4,})(?:\.\d+)?\b(?!\s?(?:GB|TB|MB|mAh|Hz|W|mm|inch(?:es)?|px)\b)/gi;
@@ -63,7 +85,7 @@ export function containsSantaMoneyTalk(message: string): boolean {
     CURRENCY.test(text) ||
     SCALE_WORD.test(text) ||
     SHORTHAND.test(text) ||
-    PERCENT.test(text) ||
+    isMoneyPercent(text) ||
     CODE_BY_NUMBER.test(text) ||
     PRICE_CONTEXT_NUMBER.test(text)
   ) {

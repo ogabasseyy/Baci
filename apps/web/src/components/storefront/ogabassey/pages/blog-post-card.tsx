@@ -1,4 +1,4 @@
-import { ArrowRight, Calendar, User } from 'lucide-react';
+import { Calendar, User } from 'lucide-react';
 import Link from 'next/link';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import {
@@ -82,8 +82,11 @@ export function BlogPostCard({
               {post.author_name || 'Ogabassey Team'}
             </span>
           </div>
-          <span className="text-red-600 transition-transform group-hover:translate-x-1 group-hover:text-red-700">
-            <ArrowRight size={20} />
+          <span
+            aria-hidden="true"
+            className="text-xl leading-none text-red-600 transition-transform group-hover:translate-x-1 group-hover:text-red-700"
+          >
+            →
           </span>
         </div>
       </div>

@@ -292,6 +292,7 @@ describe('LiveRankIndexEngine (O(ranges * versions) & worst-case ties) and Resul
       eventId,
       callerUserId: verifiedUser.userId,
       callerMerchantId: 'merch-ogabassey',
+      nowMs: publishedAtMs + 1000,
     });
     expect(publishedBoard.status).toBe('published');
     expect(publishedBoard.entries).toHaveLength(1);

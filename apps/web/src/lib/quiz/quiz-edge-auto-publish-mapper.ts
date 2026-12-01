@@ -1,3 +1,33 @@
+export interface UntypedSelectBuilder {
+  eq(column: string, value: unknown): UntypedSelectBuilder;
+  in(column: string, values: readonly unknown[]): UntypedSelectBuilder;
+  gt(column: string, value: unknown): UntypedSelectBuilder;
+  gte(column: string, value: unknown): UntypedSelectBuilder;
+  order(column: string, options: { ascending: boolean }): UntypedSelectBuilder;
+  limit(count: number): Promise<{
+    data: unknown[] | null;
+    error: unknown;
+    count?: number | null;
+  }>;
+  range(
+    from: number,
+    to: number
+  ): Promise<{
+    data: unknown[] | null;
+    error: unknown;
+    count?: number | null;
+  }>;
+}
+
+export interface UntypedTableClient {
+  from(table: string): {
+    select(
+      columns: string,
+      options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean }
+    ): UntypedSelectBuilder;
+  };
+}
+
 export interface FinalizedEdgeEventRow {
   id: string;
   merchant_id: string;

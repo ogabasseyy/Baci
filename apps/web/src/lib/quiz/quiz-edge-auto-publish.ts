@@ -1,14 +1,15 @@
 import {
   CHUNK_SIZE,
   fetchFinalizedEdgeEventsPage,
+  fetchMaterializedResultsPage,
   getEdgeMaterializationStatus,
   loadEventAttemptSets,
   loadTop100ForResume,
   postEdgeShardBatch,
   type QuizFinalizationClient,
   RETENTION_MS,
+  refreshMaterializedEventPrivacy,
   resolveCustomerUserIds,
-  type UntypedTableClient,
 } from './quiz-edge-auto-publish-client';
 import {
   buildEdgeEventMeta,
@@ -17,6 +18,7 @@ import {
   type MaterializedResultRow,
   mapTop100Entries,
   type Top100Entry,
+  type UntypedTableClient,
 } from './quiz-edge-auto-publish-mapper';
 import {
   getQuizEdgeWorkerUrl,
@@ -61,49 +63,35 @@ async function publishEventResultsResumable(params: {
   let top100: Top100Entry[] = [];
   let participantCount = 0;
 
-  // When resuming past page 0, load the first 100 rows + exact count once so
-  // eventMeta stays authoritative for any newly touched shard.
   if (params.startOffset > 0) {
-    const resumedTop = await loadTop100ForResume(
+    const resumed = await loadTop100ForResume(
       client,
       untyped,
       event.id,
       suppressedAttemptIds
     );
-    if (!resumedTop.ok) return 'failed';
-    top100 = resumedTop.top100;
-    participantCount = resumedTop.participantCount;
+    if (!resumed.ok) return 'failed';
+    ({ top100, participantCount } = resumed);
   }
 
   let offset = params.startOffset;
   for (;;) {
-    const budget = remainingBudgetMs();
-    if (budget <= 0) return 'paused';
+    if (remainingBudgetMs() <= 0) return 'paused';
 
     const {
       data: rawPage,
       error: resultsError,
       count,
-    } = await untyped
-      .from('quiz_event_results_v2')
-      .select(
-        'attempt_id, customer_id, leaderboard_username, rank, score, attempt_status, submitted_at, total_time_seconds',
-        offset === 0 ? { count: 'exact' } : undefined
-      )
-      .eq('event_id', event.id)
-      .order('rank', { ascending: true })
-      .range(offset, offset + CHUNK_SIZE - 1);
+    } = await fetchMaterializedResultsPage(untyped, event.id, offset);
 
     if (resultsError || !rawPage) return 'failed';
     const pageRows = rawPage as MaterializedResultRow[];
-
     const customerMapRes = await resolveCustomerUserIds(
       client,
       pageRows.map((row) => row.customer_id)
     );
     if (!customerMapRes.ok) return 'failed';
-    const userByCustomer = customerMapRes.map;
-    const deletedCustomerIds = customerMapRes.deletedCustomerIds;
+    const { map: userByCustomer, deletedCustomerIds } = customerMapRes;
 
     if (offset === 0) {
       participantCount = typeof count === 'number' ? count : pageRows.length;
@@ -115,27 +103,6 @@ async function publishEventResultsResumable(params: {
       );
     }
 
-    const eventMeta = buildEdgeEventMeta({
-      event,
-      nowMs,
-      endsAtMs,
-      participantCount,
-      top100,
-      retentionExpiresAtMs,
-    });
-
-    const records = buildShardResultRecords({
-      event,
-      rows: pageRows,
-      userByCustomer,
-      deletedCustomerIds,
-      suppressedAttemptIds,
-      awardAttemptIds,
-      totalQuestions,
-      nowMs,
-      retentionExpiresAtMs,
-    });
-
     const isFinalPage = pageRows.length < CHUNK_SIZE;
     const nextOffset = offset + pageRows.length;
     const postBudget = remainingBudgetMs();
@@ -146,8 +113,25 @@ async function publishEventResultsResumable(params: {
       coordinatorSecret,
       eventId: event.id,
       payload: {
-        eventMeta,
-        records,
+        eventMeta: buildEdgeEventMeta({
+          event,
+          nowMs,
+          endsAtMs,
+          participantCount,
+          top100,
+          retentionExpiresAtMs,
+        }),
+        records: buildShardResultRecords({
+          event,
+          rows: pageRows,
+          userByCustomer,
+          deletedCustomerIds,
+          suppressedAttemptIds,
+          awardAttemptIds,
+          totalQuestions,
+          nowMs,
+          retentionExpiresAtMs,
+        }),
         initializeEmptyShards: isFinalPage,
         publishMetadata: isFinalPage,
         nextOffset,
@@ -191,13 +175,17 @@ export async function syncFinalizedEdgeQuizShards(
 
   let eventsPublished = 0;
   let eventsFailed = 0;
-  let cursorId = await loadDurableCursor({
+  const cursorLoad = await loadDurableCursor({
     workerUrl,
     coordinatorSecret,
     key: 'auto_publish',
     fetchImpl,
     timeoutMs: remainingBudgetMs(),
   });
+  if (!cursorLoad.ok) {
+    return { eventsPublished: 0, eventsFailed: 0 };
+  }
+  let cursorId = cursorLoad.cursor;
   let reachedEnd = false;
 
   while (remainingBudgetMs() > 0) {
@@ -222,25 +210,36 @@ export async function syncFinalizedEdgeQuizShards(
         paused = true;
         break;
       }
-      if (isTrackedPublishedEvent(event.id)) {
-        cursorId = event.id;
-        continue;
+      let alreadyMaterialized = isTrackedPublishedEvent(event.id);
+      let startOffset = 0;
+      if (!alreadyMaterialized) {
+        const edgeStatus = await getEdgeMaterializationStatus({
+          workerUrl,
+          coordinatorSecret,
+          eventId: event.id,
+          fetchImpl,
+          timeoutMs: remainingBudgetMs(),
+        });
+        if (!edgeStatus.ok) {
+          eventsFailed += 1;
+          cursorId = event.id;
+          continue;
+        }
+        alreadyMaterialized = edgeStatus.materialized;
+        startOffset = edgeStatus.nextOffset;
+        if (alreadyMaterialized) trackPublishedEvent(event.id);
       }
 
-      const edgeStatus = await getEdgeMaterializationStatus({
-        workerUrl,
-        coordinatorSecret,
-        eventId: event.id,
-        fetchImpl,
-        timeoutMs: remainingBudgetMs(),
-      });
-      if (!edgeStatus.ok) {
-        eventsFailed += 1;
-        cursorId = event.id;
-        continue;
-      }
-      if (edgeStatus.materialized) {
-        trackPublishedEvent(event.id);
+      if (alreadyMaterialized) {
+        await refreshMaterializedEventPrivacy({
+          client,
+          eventId: event.id,
+          merchantId: event.merchant_id,
+          workerUrl,
+          coordinatorSecret,
+          fetchImpl,
+          timeoutMs: remainingBudgetMs(),
+        });
         cursorId = event.id;
         continue;
       }
@@ -256,7 +255,7 @@ export async function syncFinalizedEdgeQuizShards(
         client,
         untyped,
         event,
-        startOffset: edgeStatus.nextOffset,
+        startOffset,
         awardAttemptIds: attemptSets.awardAttemptIds,
         suppressedAttemptIds: attemptSets.suppressedAttemptIds,
         workerUrl,
@@ -269,14 +268,13 @@ export async function syncFinalizedEdgeQuizShards(
       if (outcome === 'completed') {
         trackPublishedEvent(event.id);
         eventsPublished += 1;
-        cursorId = event.id;
       } else if (outcome === 'paused') {
         paused = true;
         break;
       } else {
         eventsFailed += 1;
-        cursorId = event.id;
       }
+      cursorId = event.id;
     }
 
     if (paused) break;

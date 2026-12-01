@@ -5,7 +5,9 @@ import {
   type MaterializedResultRow,
   mapTop100Entries,
   type Top100Entry,
+  type UntypedTableClient,
 } from './quiz-edge-auto-publish-mapper';
+import { pushEventPrivacyStateIfChanged } from './quiz-edge-sync-cursor';
 
 export type QuizFinalizationClient = SupabaseClient<Database>;
 
@@ -13,36 +15,6 @@ export const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 export const CHUNK_SIZE = 500;
 const PUBLISH_TIMEOUT_MS = 15_000;
 const STATUS_CHECK_TIMEOUT_MS = 5_000;
-
-export interface UntypedSelectBuilder {
-  eq(column: string, value: unknown): UntypedSelectBuilder;
-  in(column: string, values: readonly unknown[]): UntypedSelectBuilder;
-  gt(column: string, value: unknown): UntypedSelectBuilder;
-  gte(column: string, value: unknown): UntypedSelectBuilder;
-  order(column: string, options: { ascending: boolean }): UntypedSelectBuilder;
-  limit(count: number): Promise<{
-    data: unknown[] | null;
-    error: unknown;
-    count?: number | null;
-  }>;
-  range(
-    from: number,
-    to: number
-  ): Promise<{
-    data: unknown[] | null;
-    error: unknown;
-    count?: number | null;
-  }>;
-}
-
-export interface UntypedTableClient {
-  from(table: string): {
-    select(
-      columns: string,
-      options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean }
-    ): UntypedSelectBuilder;
-  };
-}
 
 export async function getEdgeMaterializationStatus(params: {
   workerUrl: string;
@@ -172,6 +144,22 @@ export async function resolveCustomerUserIds(
 
 const FINALIZED_STATES = ['awarded', 'no_winner', 'test_published'] as const;
 
+export function fetchMaterializedResultsPage(
+  untyped: UntypedTableClient,
+  eventId: string,
+  offset: number
+) {
+  return untyped
+    .from('quiz_event_results_v2')
+    .select(
+      'attempt_id, customer_id, leaderboard_username, rank, score, attempt_status, submitted_at, total_time_seconds',
+      offset === 0 ? { count: 'exact' } : undefined
+    )
+    .eq('event_id', eventId)
+    .order('rank', { ascending: true })
+    .range(offset, offset + CHUNK_SIZE - 1);
+}
+
 export function fetchFinalizedEdgeEventsPage(
   untyped: UntypedTableClient,
   cutoffIso: string,
@@ -228,6 +216,46 @@ export async function loadEventAttemptSets(
         .filter((id): id is string => Boolean(id))
     ),
   };
+}
+
+export async function refreshMaterializedEventPrivacy(params: {
+  client: QuizFinalizationClient;
+  eventId: string;
+  merchantId: string;
+  workerUrl: string;
+  coordinatorSecret: string;
+  fetchImpl: typeof fetch;
+  timeoutMs: number;
+}): Promise<void> {
+  const [
+    { data: suppressions, error: suppressionsError },
+    { data: deletedCustomers, error: deletedError },
+  ] = await Promise.all([
+    params.client
+      .from('quiz_leaderboard_identity_suppressions')
+      .select('attempt_id')
+      .eq('event_id', params.eventId),
+    params.client
+      .from('customers')
+      .select('id')
+      .eq('merchant_id', params.merchantId)
+      .not('deleted_at', 'is', null)
+      .limit(5_000),
+  ]);
+  if (suppressionsError || deletedError) return;
+  await pushEventPrivacyStateIfChanged({
+    workerUrl: params.workerUrl,
+    coordinatorSecret: params.coordinatorSecret,
+    eventId: params.eventId,
+    suppressedAttemptIds: (suppressions ?? [])
+      .map((row) => row.attempt_id)
+      .filter((id): id is string => Boolean(id)),
+    deletedCustomerIds: (deletedCustomers ?? [])
+      .map((row) => row.id)
+      .filter((id): id is string => Boolean(id)),
+    fetchImpl: params.fetchImpl,
+    timeoutMs: params.timeoutMs,
+  });
 }
 
 export async function loadTop100ForResume(

@@ -192,13 +192,17 @@ export async function syncActiveEdgeQuizEventSnapshots(
 
   const seenMerchants = new Set<string>();
   let merchantsSynced = 0;
-  let cursorId = await loadDurableCursor({
+  const cursorLoad = await loadDurableCursor({
     workerUrl,
     coordinatorSecret,
     key: 'events_snapshot',
     fetchImpl,
     timeoutMs: remainingBudgetMs(),
   });
+  if (!cursorLoad.ok) {
+    return { merchantsSynced: 0 };
+  }
+  let cursorId = cursorLoad.cursor;
   let reachedEnd = false;
 
   while (remainingBudgetMs() > 0) {

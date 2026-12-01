@@ -507,6 +507,7 @@ export class ResultShardEngine {
     callerUserId: string;
     callerCustomerId?: string;
     callerMerchantId?: string;
+    nowMs?: number;
   }): Promise<QuizLeaderboardApiResponse> {
     this.ensureSchemaSync();
     if (
@@ -544,6 +545,32 @@ export class ResultShardEngine {
     const eventMeta = JSON.parse(
       eventRow.metadata_json
     ) as PublishedShardEventMetadata;
+
+    const effectiveNowMs = params.nowMs ?? Date.now();
+    if (
+      typeof eventMeta.retentionExpiresAtMs === 'number' &&
+      Number.isFinite(eventMeta.retentionExpiresAtMs) &&
+      effectiveNowMs >= eventMeta.retentionExpiresAtMs
+    ) {
+      this.storage.exec(
+        `DELETE FROM shard_published_events WHERE event_id = ?`,
+        params.eventId
+      );
+      this.storage.exec(
+        `DELETE FROM shard_results WHERE event_id = ?`,
+        params.eventId
+      );
+      this.storage.exec(
+        `DELETE FROM shard_materialization_progress WHERE event_id = ?`,
+        params.eventId
+      );
+      return {
+        status: 'unavailable',
+        entries: [],
+        currentPlayer: null,
+        participantCount: null,
+      };
+    }
 
     if (
       params.callerMerchantId &&

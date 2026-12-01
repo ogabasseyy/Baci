@@ -33,14 +33,14 @@ describe('quiz-edge-sync-cursor', () => {
       ...baseParams,
       fetchImpl: fetchMock,
     });
-    expect(loaded).toBe('evt-050');
+    expect(loaded).toEqual({ ok: true, cursor: 'evt-050' });
 
     // Second read hits cache without another GET
     const cached = await loadDurableCursor({
       ...baseParams,
       fetchImpl: fetchMock,
     });
-    expect(cached).toBe('evt-050');
+    expect(cached).toEqual({ ok: true, cursor: 'evt-050' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     // Saving same cursor is deduplicated
@@ -63,13 +63,20 @@ describe('quiz-edge-sync-cursor', () => {
     ).toEqual({ cursor: null });
   });
 
-  it('handles non-OK responses, network failures, and expired timeout budgets gracefully', async () => {
-    const nonOkFetch = vi.fn<typeof fetch>(
-      async () => new Response('error', { status: 503 })
-    );
+  it('returns ok:false without caching null on non-OK responses, network failures, or expired budgets', async () => {
+    const nonOkFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('error', { status: 503 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ cursor: 'evt-099' }), { status: 200 })
+      );
     expect(
       await loadDurableCursor({ ...baseParams, fetchImpl: nonOkFetch })
-    ).toBeNull();
+    ).toEqual({ ok: false });
+    // Subsequent call retries durable GET rather than returning cached null
+    expect(
+      await loadDurableCursor({ ...baseParams, fetchImpl: nonOkFetch })
+    ).toEqual({ ok: true, cursor: 'evt-099' });
 
     resetPublishedEdgeEventsState();
     const throwingFetch = vi.fn<typeof fetch>(async () => {
@@ -77,7 +84,7 @@ describe('quiz-edge-sync-cursor', () => {
     });
     expect(
       await loadDurableCursor({ ...baseParams, fetchImpl: throwingFetch })
-    ).toBeNull();
+    ).toEqual({ ok: false });
     await expect(
       saveDurableCursor({
         ...baseParams,
@@ -94,7 +101,7 @@ describe('quiz-edge-sync-cursor', () => {
         timeoutMs: 0,
         fetchImpl: skippedFetch,
       })
-    ).toBeNull();
+    ).toEqual({ ok: false });
     expect(skippedFetch).not.toHaveBeenCalled();
   });
 

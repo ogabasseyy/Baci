@@ -108,6 +108,7 @@ describe('ResultShardEngine read offload', () => {
       callerMerchantId: meta.merchantId,
       callerCustomerId: record.customerId,
       callerUserId: record.userId,
+      nowMs: meta.publishedAtMs + 1000,
     });
     expect(publishedBoard.status).toBe('published');
     storage.close();
@@ -139,6 +140,67 @@ describe('ResultShardEngine read offload', () => {
       code: 'QUIZ_CUSTOMER_DELETED',
       status: 403,
     });
+    storage.close();
+  });
+
+  it('enforces retentionExpiresAtMs on published leaderboard reads and purges expired metadata', async () => {
+    const record = sampleRecord(1);
+    const meta: PublishedShardEventMetadata = {
+      ...sampleEventMeta(),
+      top100: [
+        {
+          attemptId: record.attemptId,
+          customerId: record.customerId,
+          userId: record.userId,
+          leaderboardUsername: record.leaderboardUsername,
+          rank: record.rank,
+          score: record.score,
+          status: record.attemptStatus,
+          submittedAtMs: record.submittedAtMs,
+          totalTimeSeconds: record.totalTimeSeconds,
+        },
+      ],
+    };
+    const storage = new NodeSqliteAdapter(':memory:');
+    const shard = new ResultShardEngine({
+      shardIndex: 0,
+      storage,
+      controlState: new QuizControlStateStore(
+        createEmptyControlState(meta.publishedAtMs, 1)
+      ),
+    });
+    shard.materializeResultsBatch(meta, [record], {
+      publishMetadata: true,
+    });
+
+    const beforeExpiry = await shard.getPublishedLeaderboard({
+      eventId: meta.eventId,
+      callerMerchantId: meta.merchantId,
+      callerUserId: record.userId,
+      nowMs: meta.retentionExpiresAtMs - 1,
+    });
+    expect(beforeExpiry.status).toBe('published');
+    expect(beforeExpiry.entries).toHaveLength(1);
+
+    const afterExpiry = await shard.getPublishedLeaderboard({
+      eventId: meta.eventId,
+      callerMerchantId: meta.merchantId,
+      callerUserId: record.userId,
+      nowMs: meta.retentionExpiresAtMs,
+    });
+    expect(afterExpiry).toEqual({
+      status: 'unavailable',
+      entries: [],
+      currentPlayer: null,
+      participantCount: null,
+    });
+    const afterPurge = await shard.getPublishedLeaderboard({
+      eventId: meta.eventId,
+      callerMerchantId: meta.merchantId,
+      callerUserId: record.userId,
+      nowMs: meta.retentionExpiresAtMs - 1,
+    });
+    expect(afterPurge.status).toBe('live_hidden');
     storage.close();
   });
 });

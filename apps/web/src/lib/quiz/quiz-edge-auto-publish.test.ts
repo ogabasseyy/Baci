@@ -54,6 +54,12 @@ function createMockSupabase(options: {
       if (table === 'customers') {
         const chain = {
           select: () => chain,
+          eq: () => chain,
+          not: () => chain,
+          limit: async () => ({
+            data: options.customers.filter((c) => Boolean(c.deleted_at)),
+            error: null,
+          }),
           in: async (_col: string, ids: string[]) => ({
             data: options.customers.filter((c) => ids.includes(c.id)),
             error: null,
@@ -309,5 +315,60 @@ describe('syncFinalizedEdgeQuizShards', () => {
         (rec: { leaderboardUsername: string }) => rec.leaderboardUsername
       )
     ).toEqual(['Player 1', 'Player 2', 'VisibleUser']);
+  });
+
+  it('pushes post-materialization privacy-state updates for already-materialized events', async () => {
+    const client = createMockSupabase({
+      events: [
+        {
+          id: 'evt-4',
+          merchant_id: 'merch-1',
+          mode: 'live',
+          status: 'completed',
+          ends_at: '2026-12-01T09:15:00.000Z',
+          question_count: 10,
+        },
+      ],
+      results: [],
+      customers: [
+        {
+          id: 'cust-deleted-later',
+          user_id: 'user-9',
+          deleted_at: '2026-12-01T09:20:00.000Z',
+        },
+      ],
+      awards: [],
+      suppressions: [{ attempt_id: 'att-suppressed-later' }],
+    });
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'GET' && url.includes('/sync-cursor')) {
+        return new Response(JSON.stringify({ cursor: null }), { status: 200 });
+      }
+      if (init?.method === 'GET' && url.includes('/materialize-shards')) {
+        return new Response(JSON.stringify({ materialized: true }), {
+          status: 200,
+        });
+      }
+      return new Response('{"ok":true}', { status: 200 });
+    });
+
+    const result = await syncFinalizedEdgeQuizShards(client, {
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      nowMs: Date.parse('2026-12-01T09:25:00.000Z'),
+    });
+
+    expect(result).toEqual({ eventsPublished: 0, eventsFailed: 0 });
+    const privacyCall = fetchMock.mock.calls.find(
+      ([url, init]) =>
+        String(url).includes('/api/quiz/admin/privacy-state') &&
+        (init as RequestInit | undefined)?.method === 'POST'
+    );
+    expect(privacyCall).toBeDefined();
+    expect(JSON.parse(String((privacyCall?.[1] as RequestInit).body))).toEqual({
+      eventId: 'evt-4',
+      suppressedAttemptIds: ['att-suppressed-later'],
+      deletedCustomerIds: ['cust-deleted-later'],
+    });
   });
 });

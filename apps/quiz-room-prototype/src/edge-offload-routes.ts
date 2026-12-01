@@ -1,7 +1,10 @@
-import { QuizRoomError } from './contracts';
+import { z } from 'zod';
+import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
+import { createEmptyControlState } from './control-state';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
 import {
   isEventsSnapshotFresh,
+  parseEventsListQuery,
   parseEventsSnapshotPayload,
   projectEventsSnapshotAtTime,
   type QuizEventsSnapshot,
@@ -12,15 +15,24 @@ import {
   verifyInternalCoordinatorAuth,
 } from './ticket';
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const attestationChallengeBodySchema = z.object({
+  eventId: z.string().trim().uuid(),
+});
+const privacyStateBodySchema = z.object({
+  eventId: z.string().trim().uuid(),
+  suppressedAttemptIds: z.array(z.string().min(1).max(128)).max(5_000),
+  deletedCustomerIds: z.array(z.string().min(1).max(128)).max(5_000),
+});
 const RAW_SNAPSHOT_CACHE_TTL_MS = 2_000;
 const MAX_CACHED_SNAPSHOTS = 200;
 const rawSnapshotCache = new Map<
   string,
   { fetchedAtMs: number; snapshot: QuizEventsSnapshot }
 >();
+
+export function resetRawSnapshotCacheForTests(): void {
+  rawSnapshotCache.clear();
+}
 
 function cacheRawSnapshot(
   key: string,
@@ -105,47 +117,11 @@ export async function handleEdgeOffloadRoute(
   }
 
   if (request.method === 'GET' && path === '/api/quiz/events') {
-    const merchantId = url.searchParams.get('merchantId')?.trim();
-    const merchantSlug = url.searchParams
-      .get('merchantSlug')
-      ?.trim()
-      .toLowerCase();
-    if (!merchantId && !merchantSlug) {
-      throw new QuizRoomError(
-        'QUIZ_INVALID_INPUT',
-        'merchantId or merchantSlug query parameter is required',
-        400
-      );
-    }
-    if (merchantId && !UUID_RE.test(merchantId)) {
-      throw new QuizRoomError(
-        'QUIZ_INVALID_INPUT',
-        'merchantId must be a valid UUID',
-        400
-      );
-    }
-    if (merchantSlug && !SLUG_RE.test(merchantSlug)) {
-      throw new QuizRoomError(
-        'QUIZ_INVALID_INPUT',
-        'merchantSlug must be a valid store slug',
-        400
-      );
-    }
-
-    const stubKey = merchantId
-      ? `events-snapshot:id:${merchantId}`
-      : `events-snapshot:slug:${merchantSlug}`;
-    const rawLimit = url.searchParams.get('limit');
-    const rawOffset = url.searchParams.get('offset');
-    const parsedLimit = rawLimit !== null ? Number.parseInt(rawLimit, 10) : 50;
-    const parsedOffset =
-      rawOffset !== null ? Number.parseInt(rawOffset, 10) : 0;
-    const normLimit = Number.isFinite(parsedLimit)
-      ? Math.min(100, Math.max(1, parsedLimit))
-      : 50;
-    const normOffset = Number.isFinite(parsedOffset)
-      ? Math.max(0, parsedOffset)
-      : 0;
+    const {
+      stubKey,
+      limit: normLimit,
+      offset: normOffset,
+    } = parseEventsListQuery(url);
 
     const nowMs = Date.now();
     const cached = rawSnapshotCache.get(stubKey);
@@ -241,6 +217,44 @@ export async function handleEdgeOffloadRoute(
     });
   }
 
+  if (request.method === 'POST' && path === '/api/quiz/admin/privacy-state') {
+    verifyInternalCoordinatorAuth(
+      request.headers.get('Authorization'),
+      deps.coordinatorSecret
+    );
+    const parsed = privacyStateBodySchema.safeParse(
+      await deps.readJsonBody(request)
+    );
+    if (!parsed.success) {
+      throw new QuizRoomError(
+        'QUIZ_INVALID_INPUT',
+        'Valid eventId, suppressedAttemptIds, and deletedCustomerIds are required',
+        400
+      );
+    }
+    const { eventId, suppressedAttemptIds, deletedCustomerIds } = parsed.data;
+    const coordStub = deps.getCoordinatorStub(eventId);
+    const existingRes = await coordStub.fetch(
+      `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`,
+      { method: 'GET' }
+    );
+    const nowMs = Date.now();
+    const existing = existingRes.ok
+      ? ((await existingRes.json()) as QuizControlStateSnapshot)
+      : createEmptyControlState(nowMs);
+    const nextSnapshot: QuizControlStateSnapshot = {
+      ...existing,
+      version: Math.max((existing.version ?? 0) + 1, nowMs),
+      updatedAtMs: nowMs,
+      suppressedAttemptIds,
+      deletedCustomerIds,
+    };
+    return coordStub.fetch('https://coord.internal/internal/control-state', {
+      method: 'POST',
+      body: JSON.stringify({ eventId, snapshot: nextSnapshot }),
+    });
+  }
+
   if (request.method === 'POST' && path === '/api/quiz/attestation/challenge') {
     const supabaseUrl = requireConfiguredSecret(
       deps.supabaseUrl,
@@ -254,13 +268,19 @@ export async function handleEdgeOffloadRoute(
       request.headers.get('Authorization'),
       { supabaseUrl }
     );
-    const body = await deps.readJsonBody<{ eventId?: string }>(request);
-    if (typeof body.eventId !== 'string' || body.eventId.trim().length === 0) {
-      throw new QuizRoomError('QUIZ_INVALID_INPUT', 'eventId is required', 400);
+    const parsed = attestationChallengeBodySchema.safeParse(
+      await deps.readJsonBody(request)
+    );
+    if (!parsed.success) {
+      throw new QuizRoomError(
+        'QUIZ_INVALID_INPUT',
+        'eventId must be a valid UUID',
+        400
+      );
     }
     const challenge = await issueEdgeAttestationChallenge({
       userId: caller.userId,
-      eventId: body.eventId.trim(),
+      eventId: parsed.data.eventId,
       secret: ticketSecret,
     });
     return deps.jsonResponse(challenge);

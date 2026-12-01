@@ -30,6 +30,23 @@ describe('readSavedItemsFromStorage', () => {
     );
   });
 
+  it('preserves valid saved entries without a description field', () => {
+    const minimalProduct = {
+      id: 'prod-2',
+      name: 'Tablet',
+      price: '₦200,000',
+      image: '/tablet.jpg',
+    };
+    localStorage.setItem(
+      'ogabassey_v2_saved',
+      JSON.stringify([minimalProduct])
+    );
+
+    expect(readSavedItemsFromStorage('ogabassey_v2_saved', vi.fn())).toEqual([
+      minimalProduct,
+    ]);
+  });
+
   it('delegates storage access errors without throwing', () => {
     const onError = vi.fn();
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {

@@ -74,11 +74,11 @@ export function useChatwootWidgetLifecycle(
     const widgetWindow = window as ChatwootWidgetWindow;
     const safeHide = () => safeHideChatwootBubble(widgetWindow);
     const openReadyWidget = (widget: ChatwootSdkInstance | undefined) => {
-      pendingOpenKeyRef.current = null;
       try {
         widget?.toggle?.('open');
+        pendingOpenKeyRef.current = null;
       } catch {
-        // Ignore if the SDK cannot open before its iframe mounts.
+        // Keep pending open queued if the SDK throws before its iframe mounts.
       }
     };
 
@@ -164,6 +164,18 @@ export function useChatwootWidgetLifecycle(
     installChatwootMessageGuard(platformOrigin);
     widgetWindow.chatwootSettings ??= {};
 
+    let cancelScheduledLoad: (() => void) | null = null;
+    let detachScript: (() => void) | null = null;
+    let loadTriggered = false;
+
+    const resetAttemptAndFallback = () => {
+      if (!active) return;
+      detachScript?.();
+      detachScript = null;
+      loadTriggered = false;
+      markFallback();
+    };
+
     const runOrFallback = () => {
       if (!active) return;
       const ok = runChatwootWidgetSdk({
@@ -172,7 +184,7 @@ export function useChatwootWidgetLifecycle(
         websiteToken,
         platformOrigin,
       });
-      if (!ok) markFallback();
+      if (!ok) resetAttemptAndFallback();
     };
     const onReady = () => {
       if (
@@ -189,7 +201,7 @@ export function useChatwootWidgetLifecycle(
       ) {
         readyWidget?.toggleBubbleVisibility?.('hide');
         clearChatwootRunOwnership(widgetWindow);
-        markFallback();
+        resetAttemptAndFallback();
         return;
       }
       widgetWindow.__baciChatwootReadyKey = configKey;
@@ -204,18 +216,6 @@ export function useChatwootWidgetLifecycle(
     };
     window.addEventListener('chatwoot:ready', onReady);
 
-    let cancelScheduledLoad: (() => void) | null = null;
-    let detachScript: (() => void) | null = null;
-    let loadTriggered = false;
-
-    const handleScriptError = () => {
-      if (!active) return;
-      detachScript?.();
-      detachScript = null;
-      loadTriggered = false;
-      markFallback();
-    };
-
     const startLoading = () => {
       if (!active || loadTriggered) return;
       loadTriggered = true;
@@ -226,7 +226,7 @@ export function useChatwootWidgetLifecycle(
         hasSdk: () => Boolean(widgetWindow.chatwootSDK),
         hasRunStarted: () => Boolean(widgetWindow.__baciChatwootRunStarted),
         onLoad: runOrFallback,
-        onError: handleScriptError,
+        onError: resetAttemptAndFallback,
       });
     };
 

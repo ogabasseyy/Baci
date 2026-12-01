@@ -30,6 +30,11 @@ prepare_react_native_project!
 target 'Ogabassey' do
   use_expo_modules!
 
+  # @generated begin baci-admob-mediation-pods
+  pod 'GoogleMobileAdsMediationFacebook', '6.21.1.0'
+  pod 'GoogleMobileAdsMediationPangle', '7.9.1.1.0'
+  pod 'GoogleMobileAdsMediationAppLovin', '13.6.2.0'
+  # @generated end baci-admob-mediation-pods
   if ENV['EXPO_USE_COMMUNITY_AUTOLINKING'] == '1'
     config_command = ['node', '-e', "process.argv=['', '', 'config'];require('@react-native-community/cli').run()"];
   else

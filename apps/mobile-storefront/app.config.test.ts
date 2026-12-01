@@ -222,7 +222,7 @@ describe('Expo app config (Facebook SDK and merchant domain)', () => {
     expect(xcodeCliPathIndex).toBeGreaterThan(posthogIndex);
   });
 
-  it('declares SKAdNetwork identifiers for TikTok and Facebook campaign attribution', () => {
+  it('declares SKAdNetwork identifiers for TikTok, Meta, AdMob, Pangle, and AppLovin attribution', () => {
     const appConfig = loadAppConfigWithEnv({
       EXPO_PUBLIC_POSTHOG_API_KEY: 'ph_test',
       STOREFRONT_FACEBOOK_APP_ID: '123456789',
@@ -231,18 +231,16 @@ describe('Expo app config (Facebook SDK and merchant domain)', () => {
     const config = renderConfig(appConfig);
 
     expect(config.ios?.infoPlist?.SKAdNetworkItems).toEqual([
-      {
-        SKAdNetworkIdentifier: 'ce2y4j37ch.skadnetwork',
-      },
-      {
-        SKAdNetworkIdentifier: '282ce24gcd.skadnetwork',
-      },
-      {
-        SKAdNetworkIdentifier: 'v9wttpbfk9.skadnetwork',
-      },
-      {
-        SKAdNetworkIdentifier: 'n38lu8286q.skadnetwork',
-      },
+      { SKAdNetworkIdentifier: 'ce2y4j37ch.skadnetwork' },
+      { SKAdNetworkIdentifier: '282ce24gcd.skadnetwork' },
+      { SKAdNetworkIdentifier: 'v9wttpbfk9.skadnetwork' },
+      { SKAdNetworkIdentifier: 'n38lu8286q.skadnetwork' },
+      { SKAdNetworkIdentifier: 'cstr6suwn9.skadnetwork' },
+      { SKAdNetworkIdentifier: '22mmun2rn5.skadnetwork' },
+      { SKAdNetworkIdentifier: '238da6jt44.skadnetwork' },
+      { SKAdNetworkIdentifier: 'uw77j35x4d.skadnetwork' },
+      { SKAdNetworkIdentifier: 'ludvb6z3bs.skadnetwork' },
+      { SKAdNetworkIdentifier: '4fzdc2evr5.skadnetwork' },
     ]);
   });
 

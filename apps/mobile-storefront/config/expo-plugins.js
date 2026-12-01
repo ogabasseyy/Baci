@@ -76,7 +76,7 @@ function createExpoPlugins({
           // AGP 9.1 enables this by default. Keep the same DEX compaction on
           // Expo's AGP 8.12 toolchain without forcing an unsupported upgrade.
           extraProguardRules:
-            '-repackageclasses\n-keep class com.google.android.gms.internal.consent_sdk.** { *; }',
+            '-repackageclasses\n-keep class com.google.android.gms.internal.consent_sdk.** { *; }\n-keep class com.google.ads.mediation.** { *; }',
         },
         ios: {
           deploymentTarget: '16.4',
@@ -90,7 +90,9 @@ function createExpoPlugins({
       },
     ],
     ...(tiktokBusinessPlugin ? [tiktokBusinessPlugin] : []),
-    ...(googleMobileAdsPlugin ? [googleMobileAdsPlugin] : []),
+    ...(googleMobileAdsPlugin
+      ? [googleMobileAdsPlugin, './config/withGoogleMobileAdsMediation.js']
+      : []),
     './config/withFirebaseModularHeaders.js',
     './config/withObjCLinkerFlag.js',
     './config/withAdaptiveAndroidManifest.js',

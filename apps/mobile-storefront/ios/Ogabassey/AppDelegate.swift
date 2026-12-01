@@ -1,3 +1,11 @@
+// @generated begin baci-admob-mediation-imports
+#if canImport(AppTrackingTransparency)
+import AppTrackingTransparency
+#endif
+#if canImport(FBAudienceNetwork)
+import FBAudienceNetwork
+#endif
+// @generated end baci-admob-mediation-imports
 internal import Expo
 import React
 import ReactAppDependencyProvider
@@ -22,6 +30,7 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
 
     // The window is created and React Native is started by `SceneDelegate` under the
     // scene-based life cycle (required by the iOS 27 SDK).
+    configureBaciAdMobMediationTracking()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 }
@@ -42,3 +51,27 @@ class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {
 #endif
   }
 }
+
+// @generated begin baci-admob-mediation
+private var didConfigureBaciAdMobMediationTracking = false
+
+private func configureBaciAdMobMediationTracking() {
+  guard !didConfigureBaciAdMobMediationTracking else { return }
+  didConfigureBaciAdMobMediationTracking = true
+  syncBaciMetaAudienceNetworkTracking()
+  NotificationCenter.default.addObserver(
+    forName: UIApplication.didBecomeActiveNotification,
+    object: nil,
+    queue: .main
+  ) { _ in
+    syncBaciMetaAudienceNetworkTracking()
+  }
+}
+
+private func syncBaciMetaAudienceNetworkTracking() {
+#if canImport(AppTrackingTransparency) && canImport(FBAudienceNetwork)
+  let isAuthorized = ATTrackingManager.trackingAuthorizationStatus == .authorized
+  FBAdSettings.setAdvertiserTrackingEnabled(isAuthorized)
+#endif
+}
+// @generated end baci-admob-mediation

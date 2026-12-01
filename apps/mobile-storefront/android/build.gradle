@@ -18,6 +18,14 @@ allprojects {
     maven { url "$rootDir/../../../node_modules/@react-native-async-storage/async-storage/android/local_repo" }
     google()
     mavenCentral()
+    // @generated begin baci-admob-mediation-maven
+    maven {
+      url 'https://artifact.bytedance.com/repository/pangle'
+      content {
+        includeGroup 'com.pangle.global'
+      }
+    }
+    // @generated end baci-admob-mediation-maven
     maven { url 'https://www.jitpack.io' }
   }
 }

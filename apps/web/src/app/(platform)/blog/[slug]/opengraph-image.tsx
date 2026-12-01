@@ -200,6 +200,7 @@ function renderPrimaryCard(data: PlatformBlogOgImageData) {
 }
 
 export async function generateImageMetadata({ params }: ImageProps) {
+  await connection();
   const { slug } = await params;
   const data = await getPlatformBlogOgMetadataData(slug);
   const alt = data.post?.title

@@ -228,7 +228,11 @@ BEGIN
     AND p.status = 'active'
     AND (p.is_parent IS TRUE OR p.parent_product_id IS NULL)
     AND (p_product_id IS NULL OR p.id = p_product_id)
-    AND (v_slug IS NULL OR pg_catalog.lower(p.slug) = v_slug)
+    AND (
+      v_slug IS NULL
+      OR (NULLIF(pg_catalog.btrim(p.slug), '') IS NOT NULL AND pg_catalog.lower(pg_catalog.btrim(p.slug)) = v_slug)
+      OR (NULLIF(pg_catalog.btrim(p.slug), '') IS NULL AND p.id::text = v_slug)
+    )
     AND (
       v_sku IS NULL
       OR p.sku = v_sku

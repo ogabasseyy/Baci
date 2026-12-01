@@ -44,15 +44,8 @@ CREATE POLICY disp_pub_categories ON public.categories FOR SELECT TO anon, authe
 CREATE TABLE public.products (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   merchant_id uuid NOT NULL REFERENCES public.merchants(id),
-  name text NOT NULL,
-  slug text,
-  sku text,
-  description text,
-  meta_description text,
-  price numeric(12,2) NOT NULL,
-  cost_price numeric(12,2),
-  brand text,
-  condition text DEFAULT 'new',
+  name text NOT NULL, slug text, sku text, description text, meta_description text,
+  price numeric(12,2) NOT NULL, cost_price numeric(12,2), brand text, condition text DEFAULT 'new',
   category text,
   category_id uuid REFERENCES public.categories(id),
   images jsonb DEFAULT '[]'::jsonb,
@@ -241,8 +234,9 @@ BEGIN
   IF v_s2 IS NULL OR v_a2 IS NULL OR NOT (v_s2 > v_s1) OR NOT (v_a2 > v_a1) THEN
     RAISE EXCEPTION 'Price update must bump structure and availability';
   END IF;
-  INSERT INTO public.products (id, merchant_id, name, slug, price, has_variants, manage_stock, status)
-  VALUES ('30000000-0000-4000-8000-000000000002', v_m, 'Unpopulated Parent', 'unpopulated-parent', 900000, true, false, 'active');
+  INSERT INTO public.products (id, merchant_id, name, slug, price, has_variants, manage_stock, status) VALUES
+    ('30000000-0000-4000-8000-000000000002', v_m, 'Unpopulated Parent', 'unpopulated-parent', 900000, true, false, 'active'),
+    ('30000000-0000-4000-8000-000000000003', v_m, 'Emoji Item', '   ', 45000, false, false, 'active');
 END $$;
 
 SET LOCAL ROLE anon;
@@ -273,6 +267,10 @@ BEGIN
   IF (v_pdp->'product'->>'requiresVariant')::boolean IS NOT TRUE
      OR (v_pdp->'product'->>'inStock')::boolean IS NOT FALSE THEN
     RAISE EXCEPTION 'Unpopulated variant parent must fail closed: %', v_pdp;
+  END IF;
+  v_pdp := public.get_edge_storefront_product(v_m, '30000000-0000-4000-8000-000000000003', NULL, NULL, NULL, NULL);
+  IF v_pdp->'product'->>'id' IS DISTINCT FROM '30000000-0000-4000-8000-000000000003' THEN
+    RAISE EXCEPTION 'Blank-slug product must resolve via projected UUID slug fallback: %', v_pdp;
   END IF;
 END $$;
 RESET ROLE;

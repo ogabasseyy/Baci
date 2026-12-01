@@ -189,7 +189,7 @@ export function matchStorefrontRoute(
           configurable: true,
           writable: true,
         });
-      } else if (pat !== rawSeg && pat !== decoded) {
+      } else if (pat !== rawSeg) {
         matched = false;
         break;
       }

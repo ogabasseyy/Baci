@@ -20,6 +20,17 @@ describe('matchStorefrontRoute', () => {
       view: 'collection',
       params: { category: 'phones' },
     });
+
+    // Percent-encoded static segment (/search vs /:category on /%73earch) matches compiler raw-segment semantics
+    expect(
+      matchStorefrontRoute('/%73earch', [
+        { path: '/search', view: 'search' },
+        { path: '/:category', view: 'collection' },
+      ])
+    ).toEqual({
+      view: 'collection',
+      params: { category: 'search' },
+    });
   });
 
   it('rejects malformed pathnames, encoded slashes, control chars, and /_baci paths', () => {

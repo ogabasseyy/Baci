@@ -15,22 +15,18 @@ export interface FreezeCompatibilityParams {
   configDigest?: string;
 }
 
-export interface BeginInitProvisioningParams {
-  eventId: string;
-  endsAtMs: number;
-  expectedRoomIds: readonly string[];
+export interface BeginInitProvisioningParams extends FreezeCompatibilityParams {
   configDigest: string;
   attemptId: string;
   nowMs: number;
   leaseTtlMs?: number;
 }
 
-export interface CommitInitProvisioningParams {
-  eventId: string;
-  endsAtMs: number;
-  expectedRoomIds: readonly string[];
+export interface CommitInitProvisioningParams
+  extends FreezeCompatibilityParams {
   configDigest: string;
   attemptId: string;
+  nowMs?: number;
 }
 
 export class CoordinatorProvisioningStore {
@@ -40,33 +36,29 @@ export class CoordinatorProvisioningStore {
     eventId: string
   ) => QuizControlStateSnapshot | null;
 
-  constructor(options: {
+  constructor(opts: {
     storage: RoomStorageBackend;
     ensureSchemaSync: () => void;
     getControlState: (eventId: string) => QuizControlStateSnapshot | null;
   }) {
-    this.storage = options.storage;
-    this.ensureSchemaSync = options.ensureSchemaSync;
-    this.getControlState = options.getControlState;
+    this.storage = opts.storage;
+    this.ensureSchemaSync = opts.ensureSchemaSync;
+    this.getControlState = opts.getControlState;
   }
 
   private refreshControlStateInsideTxSync(
     eventId: string,
-    updatedAtMs: number
+    nowMs: number
   ): void {
-    const currentControlState = this.getControlState(eventId);
-    const nextControlState: QuizControlStateSnapshot = currentControlState
-      ? {
-          ...currentControlState,
-          updatedAtMs: Math.max(currentControlState.updatedAtMs, updatedAtMs),
-        }
-      : createEmptyControlState(updatedAtMs, 1);
+    const cur = this.getControlState(eventId);
+    const next: QuizControlStateSnapshot = cur
+      ? { ...cur, updatedAtMs: Math.max(cur.updatedAtMs, nowMs) }
+      : createEmptyControlState(nowMs, 1);
     this.storage.exec(
-      `INSERT INTO coordinator_control_state (event_id, snapshot_json)
-       VALUES (?, ?)
+      `INSERT INTO coordinator_control_state (event_id, snapshot_json) VALUES (?, ?)
        ON CONFLICT(event_id) DO UPDATE SET snapshot_json = excluded.snapshot_json`,
       eventId,
-      JSON.stringify(nextControlState)
+      JSON.stringify(next)
     );
   }
 
@@ -182,29 +174,74 @@ export class CoordinatorProvisioningStore {
     });
   }
 
+  assertNoActiveLeaseInsideTxSync(eventId: string, nowMs: number): void {
+    const activeLease = this.storage.exec<{
+      attempt_id: string;
+      expires_at_ms: number;
+    }>(
+      `SELECT attempt_id, expires_at_ms FROM coordinator_init_leases WHERE event_id = ?`,
+      eventId
+    ).rows[0];
+    if (activeLease && activeLease.expires_at_ms > nowMs) {
+      throw new QuizRoomError(
+        'QUIZ_PROVISIONING_IN_PROGRESS',
+        `Provisioning is already in progress for ${eventId}`,
+        409
+      );
+    }
+  }
+
+  private assertOwnedActiveLeaseInsideTxSync(
+    eventId: string,
+    attemptId: string,
+    nowMs: number,
+    phase: string
+  ): void {
+    const lease = this.storage.exec<{
+      attempt_id: string;
+      expires_at_ms: number;
+    }>(
+      `SELECT attempt_id, expires_at_ms FROM coordinator_init_leases WHERE event_id = ?`,
+      eventId
+    ).rows[0];
+    if (
+      !lease ||
+      lease.attempt_id !== attemptId ||
+      lease.expires_at_ms <= nowMs
+    ) {
+      throw new QuizRoomError(
+        'QUIZ_PROVISIONING_LEASE_LOST',
+        `Provisioning lease for ${eventId} was lost or expired ${phase}`,
+        409
+      );
+    }
+  }
+
+  private deleteLeaseInsideTxSync(eventId: string, attemptId: string): void {
+    this.storage.exec(
+      `DELETE FROM coordinator_init_leases WHERE event_id = ? AND attempt_id = ?`,
+      eventId,
+      attemptId
+    );
+  }
+
   renewInitProvisioning(params: {
     eventId: string;
     attemptId: string;
     nowMs: number;
     leaseTtlMs?: number;
   }): void {
-    const leaseTtlMs = params.leaseTtlMs ?? 30_000;
     this.ensureSchemaSync();
     this.storage.transactionSync(() => {
-      const lease = this.storage.exec<{ attempt_id: string }>(
-        `SELECT attempt_id FROM coordinator_init_leases WHERE event_id = ?`,
-        params.eventId
-      ).rows[0];
-      if (!lease || lease.attempt_id !== params.attemptId) {
-        throw new QuizRoomError(
-          'QUIZ_PROVISIONING_LEASE_LOST',
-          `Provisioning lease for ${params.eventId} was lost during fan-out`,
-          409
-        );
-      }
+      this.assertOwnedActiveLeaseInsideTxSync(
+        params.eventId,
+        params.attemptId,
+        params.nowMs,
+        'during fan-out'
+      );
       this.storage.exec(
         `UPDATE coordinator_init_leases SET expires_at_ms = ? WHERE event_id = ? AND attempt_id = ?`,
-        params.nowMs + leaseTtlMs,
+        params.nowMs + (params.leaseTtlMs ?? 30_000),
         params.eventId,
         params.attemptId
       );
@@ -212,35 +249,19 @@ export class CoordinatorProvisioningStore {
   }
 
   commitInitProvisioning(params: CommitInitProvisioningParams): void {
+    const nowMs = params.nowMs ?? Date.now();
     this.ensureSchemaSync();
     this.storage.transactionSync(() => {
-      const check = this.assertFreezeCompatible({
-        eventId: params.eventId,
-        endsAtMs: params.endsAtMs,
-        expectedRoomIds: params.expectedRoomIds,
-        configDigest: params.configDigest,
-      });
-      if (check.frozen) {
-        this.storage.exec(
-          `DELETE FROM coordinator_init_leases WHERE event_id = ? AND attempt_id = ?`,
-          params.eventId,
-          params.attemptId
-        );
+      if (this.assertFreezeCompatible(params).frozen) {
+        this.deleteLeaseInsideTxSync(params.eventId, params.attemptId);
         return;
       }
-
-      const lease = this.storage.exec<{ attempt_id: string }>(
-        `SELECT attempt_id FROM coordinator_init_leases WHERE event_id = ?`,
-        params.eventId
-      ).rows[0];
-      if (!lease || lease.attempt_id !== params.attemptId) {
-        throw new QuizRoomError(
-          'QUIZ_PROVISIONING_LEASE_LOST',
-          `Provisioning lease for ${params.eventId} was lost before commit`,
-          409
-        );
-      }
-
+      this.assertOwnedActiveLeaseInsideTxSync(
+        params.eventId,
+        params.attemptId,
+        nowMs,
+        'before commit'
+      );
       const uniqueRooms = Array.from(new Set(params.expectedRoomIds)).sort();
       this.storage.exec(
         `INSERT INTO coordinator_events (
@@ -252,8 +273,7 @@ export class CoordinatorProvisioningStore {
         JSON.stringify(uniqueRooms)
       );
       this.storage.exec(
-        `INSERT INTO coordinator_event_digests (event_id, config_digest)
-         VALUES (?, ?)
+        `INSERT INTO coordinator_event_digests (event_id, config_digest) VALUES (?, ?)
          ON CONFLICT(event_id) DO UPDATE SET config_digest = excluded.config_digest`,
         params.eventId,
         params.configDigest
@@ -261,17 +281,12 @@ export class CoordinatorProvisioningStore {
       for (const roomId of uniqueRooms) {
         this.storage.exec(
           `INSERT INTO coordinator_room_seals (event_id, room_id, status, attempts)
-           VALUES (?, ?, 'pending', 0)
-           ON CONFLICT(event_id, room_id) DO NOTHING`,
+           VALUES (?, ?, 'pending', 0) ON CONFLICT(event_id, room_id) DO NOTHING`,
           params.eventId,
           roomId
         );
       }
-      this.storage.exec(
-        `DELETE FROM coordinator_init_leases WHERE event_id = ? AND attempt_id = ?`,
-        params.eventId,
-        params.attemptId
-      );
+      this.deleteLeaseInsideTxSync(params.eventId, params.attemptId);
     });
   }
 
@@ -281,11 +296,7 @@ export class CoordinatorProvisioningStore {
   }): void {
     this.ensureSchemaSync();
     this.storage.transactionSync(() => {
-      this.storage.exec(
-        `DELETE FROM coordinator_init_leases WHERE event_id = ? AND attempt_id = ?`,
-        params.eventId,
-        params.attemptId
-      );
+      this.deleteLeaseInsideTxSync(params.eventId, params.attemptId);
     });
   }
 }

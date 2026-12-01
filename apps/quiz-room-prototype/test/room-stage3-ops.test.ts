@@ -548,7 +548,9 @@ describe('Stage 3 operational hardening', () => {
       RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
       EVENT_COORDINATOR: createStubNamespace((id, path) => {
         order.push(`coord:${id}:${path}`);
-        return { ok: true };
+        return path === '/internal/init-rooms/begin'
+          ? { ok: true, status: 'reserved', provisioningEpoch: 1 }
+          : { ok: true };
       }),
       DEMO_STATE: createStubNamespace(() => ({ ok: true })),
     };
@@ -605,7 +607,7 @@ describe('Stage 3 operational hardening', () => {
       EVENT_COORDINATOR: createStubNamespace((id, path) => {
         coordCalls.push(`${id}:${path}`);
         return path === '/internal/init-rooms/begin'
-          ? { ok: true, status: 'reserved' }
+          ? { ok: true, status: 'reserved', provisioningEpoch: 1 }
           : { ok: true };
       }),
       DEMO_STATE: createStubNamespace(() => ({ ok: true })),
@@ -641,6 +643,7 @@ describe('Stage 3 operational hardening', () => {
       },
     });
     const roomInits: string[] = [];
+    let controlStateAvailableDuringRoomInit = false;
     let releaseFirstRoom: () => void = () => {};
     const firstRoomGate = new Promise<void>((resolve) => {
       releaseFirstRoom = resolve;
@@ -660,6 +663,15 @@ describe('Stage 3 operational hardening', () => {
         get: (id: string) => ({
           fetch: async () => {
             roomInits.push(id);
+            // Verify coordinator control-state is already seeded BEFORE commit
+            // (this is the exact lookup that previously 404 -> 503'd).
+            const snapshot = coordinator.getControlState('evt-lost-ack');
+            if (snapshot !== null) {
+              const store = new QuizControlStateStore();
+              store.applySnapshot(snapshot);
+              store.assertFreshForNewStart(Date.now());
+              controlStateAvailableDuringRoomInit = true;
+            }
             if (holdFirstRoom) {
               holdFirstRoom = false;
               signalFirstRoomEntered();
@@ -709,11 +721,11 @@ describe('Stage 3 operational hardening', () => {
             } catch (err) {
               const status =
                 typeof err === 'object' && err !== null && 'status' in err
-                  ? Number((err as { status: number }).status)
+                  ? Number(err.status)
                   : 500;
               const code =
                 typeof err === 'object' && err !== null && 'code' in err
-                  ? String((err as { code: string }).code)
+                  ? String(err.code)
                   : 'INTERNAL_ERROR';
               return new Response(
                 JSON.stringify({ code, error: String(err) }),
@@ -744,6 +756,7 @@ describe('Stage 3 operational hardening', () => {
     // Deterministically wait until the first request has entered room init
     await firstRoomEntered;
     expect(roomInits).toEqual(['evt-lost-ack:room-0000']);
+    expect(controlStateAvailableDuringRoomInit).toBe(true);
 
     // Overlapping conflicting request must fail fast with 409 QUIZ_PROVISIONING_IN_PROGRESS
     const overlapRes = await worker.fetch(
@@ -935,7 +948,9 @@ describe('Stage 3 operational hardening', () => {
       RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
       EVENT_COORDINATOR: createStubNamespace((id, path) => {
         calls.push(`coord:${id}:${path}`);
-        return { ok: true };
+        return path === '/internal/init-rooms/begin'
+          ? { ok: true, status: 'reserved', provisioningEpoch: 1 }
+          : { ok: true };
       }),
       DEMO_STATE: createStubNamespace(() => ({ ok: true })),
     };
@@ -987,7 +1002,7 @@ describe('Stage 3 operational hardening', () => {
           frozenRooms = (body as { expectedRoomIds: string[] }).expectedRoomIds;
         }
         return path === '/internal/init-rooms/begin'
-          ? { ok: true, status: 'reserved' }
+          ? { ok: true, status: 'reserved', provisioningEpoch: 1 }
           : { ok: true };
       }),
       DEMO_STATE: createStubNamespace(() => ({ ok: true })),
@@ -1102,7 +1117,9 @@ describe('Stage 3 operational hardening', () => {
       RESULT_SHARD: createStubNamespace(() => ({ ok: true })),
       EVENT_COORDINATOR: createStubNamespace((id, path) => {
         calls.push(`coord:${id}:${path}`);
-        return { ok: true };
+        return path === '/internal/init-rooms/begin'
+          ? { ok: true, status: 'reserved', provisioningEpoch: 1 }
+          : { ok: true };
       }),
       DEMO_STATE: createStubNamespace(() => ({ ok: true })),
     };

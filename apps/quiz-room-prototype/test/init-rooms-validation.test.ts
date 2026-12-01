@@ -53,11 +53,10 @@ function expectInvalid(payload: unknown, messagePattern: RegExp) {
     parseInitRoomsPayload(payload);
     throw new Error('Expected parseInitRoomsPayload to throw');
   } catch (error) {
-    expect(error).toBeInstanceOf(QuizRoomError);
-    const quizErr = error as QuizRoomError;
-    expect(quizErr.status).toBe(400);
-    expect(quizErr.code).toBe('QUIZ_INVALID_INPUT');
-    expect(quizErr.message).toMatch(messagePattern);
+    if (!(error instanceof QuizRoomError)) throw error;
+    expect(error.status).toBe(400);
+    expect(error.code).toBe('QUIZ_INVALID_INPUT');
+    expect(error.message).toMatch(messagePattern);
   }
 }
 
@@ -276,7 +275,7 @@ describe('parseInitRoomsPayload', () => {
           ],
         },
       }),
-      /64-hex answerKeyHash/i
+      /64-character lowercase hex digest/i
     );
   });
 });

@@ -24,14 +24,52 @@ const DEFAULT_INIT_BATCH_SIZE = 16;
 
 async function readErrorCode(res: Response): Promise<string | undefined> {
   try {
-    const errBody = (await res.json()) as { code?: unknown };
-    if (typeof errBody.code === 'string' && errBody.code.length > 0) {
+    const errBody: unknown = await res.json();
+    if (
+      typeof errBody === 'object' &&
+      errBody !== null &&
+      'code' in errBody &&
+      typeof errBody.code === 'string' &&
+      errBody.code.length > 0
+    ) {
       return errBody.code;
     }
   } catch {
     // Fall back to status-derived error code when body is not JSON.
   }
   return undefined;
+}
+
+type BeginInitResponse =
+  | { status: 'already_frozen' }
+  | { status: 'reserved'; provisioningEpoch: number };
+
+function parseBeginInitResponse(raw: unknown): BeginInitResponse {
+  if (typeof raw !== 'object' || raw === null) {
+    throw new QuizRoomError(
+      'QUIZ_COORDINATOR_INIT_BEGIN_FAILED',
+      'Invalid begin provisioning response from coordinator',
+      502
+    );
+  }
+  const status = 'status' in raw ? raw.status : undefined;
+  if (status === 'already_frozen') {
+    return { status: 'already_frozen' };
+  }
+  const epoch = 'provisioningEpoch' in raw ? raw.provisioningEpoch : undefined;
+  if (
+    status === 'reserved' &&
+    typeof epoch === 'number' &&
+    Number.isInteger(epoch) &&
+    epoch > 0
+  ) {
+    return { status: 'reserved', provisioningEpoch: epoch };
+  }
+  throw new QuizRoomError(
+    'QUIZ_COORDINATOR_INIT_BEGIN_FAILED',
+    'Coordinator begin response missing valid status or provisioningEpoch',
+    502
+  );
 }
 
 /**
@@ -79,10 +117,7 @@ export async function orchestrateInitRooms(
       beginRes.status
     );
   }
-  const beginPayload = (await beginRes.json()) as {
-    status?: 'reserved' | 'already_frozen';
-    provisioningEpoch?: number;
-  };
+  const beginPayload = parseBeginInitResponse(await beginRes.json());
   if (beginPayload.status === 'already_frozen') {
     return {
       ok: true,
@@ -122,13 +157,9 @@ export async function orchestrateInitRooms(
           const stub = params.getRoomStub(roomId);
           const res = await stub.fetch('https://room.internal/internal/init', {
             method: 'POST',
-            ...(provisioningEpoch !== undefined
-              ? {
-                  headers: {
-                    'X-Quiz-Provisioning-Epoch': String(provisioningEpoch),
-                  },
-                }
-              : {}),
+            headers: {
+              'X-Quiz-Provisioning-Epoch': String(provisioningEpoch),
+            },
             body: JSON.stringify(config),
           });
           if (!res.ok) {
@@ -154,6 +185,7 @@ export async function orchestrateInitRooms(
           expectedRoomIds: roomIds,
           configDigest,
           attemptId,
+          nowMs: now(),
         }),
       }
     );

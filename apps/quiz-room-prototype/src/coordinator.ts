@@ -242,11 +242,14 @@ export class EventCoordinatorEngine {
     eventId: string;
     endsAtMs: number;
     expectedRoomIds: readonly string[];
+    nowMs?: number;
   }): void {
+    const nowMs = params.nowMs ?? Date.now();
     this.ensureSchemaSync();
     this.storage.transactionSync(() => {
       const check = this.assertFreezeCompatible(params);
       if (check.frozen) return;
+      this.provisioning.assertNoActiveLeaseInsideTxSync(params.eventId, nowMs);
       const uniqueRooms = Array.from(new Set(params.expectedRoomIds)).sort();
 
       this.storage.exec(

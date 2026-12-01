@@ -839,8 +839,12 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           expectedRoomIds: readonly string[];
           configDigest: string;
           attemptId: string;
+          nowMs?: number;
         }>(request);
-        this.engine.commitInitProvisioning(body);
+        this.engine.commitInitProvisioning({
+          ...body,
+          nowMs: body.nowMs ?? Date.now(),
+        });
         return jsonResponse({ ok: true });
       }
       if (

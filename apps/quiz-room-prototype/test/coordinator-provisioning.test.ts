@@ -22,10 +22,9 @@ function expectQuizError(fn: () => void, status: number, code: string) {
     fn();
     throw new Error(`Expected QuizRoomError(${status}, ${code})`);
   } catch (error) {
-    expect(error).toBeInstanceOf(QuizRoomError);
-    const quizErr = error as QuizRoomError;
-    expect(quizErr.status).toBe(status);
-    expect(quizErr.code).toBe(code);
+    if (!(error instanceof QuizRoomError)) throw error;
+    expect(error.status).toBe(status);
+    expect(error.code).toBe(code);
   }
 }
 
@@ -146,6 +145,32 @@ describe('CoordinatorProvisioningStore', () => {
       'QUIZ_PROVISIONING_IN_PROGRESS'
     );
 
+    // At baseMs + 51_000, lease expired -> renewal and commit by att-1 fail even with no successor
+    expectQuizError(
+      () =>
+        engine.renewInitProvisioning({
+          eventId: 'evt-lease',
+          attemptId: 'att-1',
+          nowMs: baseMs + 51_000,
+          leaseTtlMs: 30_000,
+        }),
+      409,
+      'QUIZ_PROVISIONING_LEASE_LOST'
+    );
+    expectQuizError(
+      () =>
+        engine.commitInitProvisioning({
+          eventId: 'evt-lease',
+          endsAtMs,
+          expectedRoomIds: ['evt-lease:room-0000'],
+          configDigest: '1'.repeat(64),
+          attemptId: 'att-1',
+          nowMs: baseMs + 51_000,
+        }),
+      409,
+      'QUIZ_PROVISIONING_LEASE_LOST'
+    );
+
     // At baseMs + 51_000, lease expired -> att-2 takes over with epoch 2
     const r2 = engine.beginInitProvisioning({
       eventId: 'evt-lease',
@@ -157,6 +182,19 @@ describe('CoordinatorProvisioningStore', () => {
       leaseTtlMs: 30_000,
     });
     expect(r2).toEqual({ status: 'reserved', provisioningEpoch: 2 });
+
+    // Standalone freezeExpectedRooms is blocked while att-2's lease is active
+    expectQuizError(
+      () =>
+        engine.freezeExpectedRooms({
+          eventId: 'evt-lease',
+          endsAtMs,
+          expectedRoomIds: ['evt-lease:room-0000'],
+          nowMs: baseMs + 52_000,
+        }),
+      409,
+      'QUIZ_PROVISIONING_IN_PROGRESS'
+    );
 
     // Stale att-1 cannot commit after losing lease
     expectQuizError(
@@ -229,6 +267,7 @@ describe('CoordinatorProvisioningStore', () => {
       expectedRoomIds: ['evt-commit:room-0000'],
       configDigest: digest,
       attemptId: 'att-2',
+      nowMs: baseMs + 3_000,
     });
 
     // Idempotent replay after 120s returns already_frozen and refreshes control state

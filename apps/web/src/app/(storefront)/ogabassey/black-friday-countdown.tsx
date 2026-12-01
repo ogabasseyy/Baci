@@ -38,10 +38,10 @@ export function BlackFridayCountdown() {
     <div
       className={styles.countdown}
       role="timer"
-      aria-label="Countdown to Black Friday in Lagos"
+      aria-label="Countdown to festive deals in Lagos"
     >
       {remaining === 0 ? (
-        <p>Black Friday has started.</p>
+        <p>Festive deals are live.</p>
       ) : (
         units.map(({ label, seconds, modulus }) => {
           const value =

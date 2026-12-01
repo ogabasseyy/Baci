@@ -43,6 +43,9 @@ export function PaymentOptionsPanel({
   redvaultAvailable,
   redvaultStatus,
   redvaultSummary,
+  podEligible = true,
+  podLoading = false,
+  podReasonMessage = null,
 }: PaymentOptionsPanelProps) {
   const bankOfferModel = useContext(BankCardOfferOptionsContext);
   useEffect(() => {
@@ -137,20 +140,46 @@ export function PaymentOptionsPanel({
                   icon={<JuicywayLogo className="size-6" />}
                 />
               )}
-            {featureSettings?.pay_on_delivery_enabled === true && (
-              <PaymentOptionCard
-                method="pod"
-                paymentMethod={paymentMethod}
-                setPaymentMethod={setPaymentMethod}
-                title="Pay on Delivery"
-                description="Pay when you receive your items"
-                icon={
-                  <div className="size-8 bg-store-background-text/10 rounded-lg flex items-center justify-center">
-                    <Truck size={16} className="text-store-background-text/70" />
-                  </div>
-                }
-              />
-            )}
+            {featureSettings?.pay_on_delivery_enabled === true &&
+              !podLoading &&
+              podEligible && (
+                <PaymentOptionCard
+                  method="pod"
+                  paymentMethod={paymentMethod}
+                  setPaymentMethod={setPaymentMethod}
+                  title="Pay on Delivery"
+                  description="Pay when you receive your items"
+                  icon={
+                    <div className="size-8 bg-store-background-text/10 rounded-lg flex items-center justify-center">
+                      <Truck
+                        size={16}
+                        className="text-store-background-text/70"
+                      />
+                    </div>
+                  }
+                />
+              )}
+            {featureSettings?.pay_on_delivery_enabled === true &&
+              !podLoading &&
+              !podEligible &&
+              podReasonMessage && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2.5 rounded-xl border border-store-border bg-store-background-text/5 px-3.5 py-2.5 text-xs text-store-background-text/75"
+                >
+                  <Truck
+                    size={15}
+                    className="mt-0.5 shrink-0 text-store-background-text/50"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong className="font-semibold text-store-background-text">
+                      Pay on Delivery unavailable:
+                    </strong>{' '}
+                    {podReasonMessage}
+                  </span>
+                </div>
+              )}
           </div>
         </div>
       </PaymentScheduleCard>

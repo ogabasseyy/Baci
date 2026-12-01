@@ -19,6 +19,8 @@ import { useCheckoutFinancialSession } from './checkout/hooks/use-checkout-finan
 import { useCheckoutFormSession } from './checkout/hooks/use-checkout-form-session';
 import { useCheckoutNavigation } from './checkout/hooks/use-checkout-navigation';
 import { useCheckoutPaymentExecution } from './checkout/hooks/use-checkout-payment-execution';
+import { useCheckoutPodLifecycle } from './checkout/hooks/use-checkout-pod-lifecycle';
+import { useCheckoutPodGroup } from './checkout/hooks/use-checkout-pod-scope';
 import { useCheckoutScrollTop } from './checkout/hooks/use-checkout-scroll-top';
 import { useCheckoutUser } from './checkout/hooks/use-checkout-user';
 import type { OxygenCheckoutSlots } from './checkout/oxygen-checkout-slots';
@@ -43,19 +45,6 @@ export const CheckoutPage: React.FC<
   const merchantCountry = (merchant?.country?.trim() || 'NG').toUpperCase();
   const { formatCurrencyAuto, currencySymbol, currencyCode } = useCurrency();
   const hasPriceNegotiation = hasStorefrontPriceNegotiation(merchant);
-  const {
-    checkoutCart,
-    checkoutCartCatalogSubtotal,
-    checkoutCartTotal,
-    itemSubtotal,
-    quoteItemsFingerprint,
-    sharedCartRef: checkoutSharedCartRef,
-  } = deriveCheckoutCartModel(cart, hasPriceNegotiation, sharedCartRef);
-  const {
-    paystackCheckoutAvailable,
-    korapayCheckoutAvailable,
-    bankTransferCheckoutAvailable,
-  } = checkoutPaymentRails(merchant, currencyCode);
   const basePath = merchantContext?.basePath;
   const { searchParams, isHydrated, getHref, routerPush, pushSuccessRoute } =
     useCheckoutNavigation({
@@ -63,6 +52,33 @@ export const CheckoutPage: React.FC<
       isCartHydrated,
       merchantSlug: merchant?.slug,
     });
+  const podMasterEnabled =
+    merchant?.feature_settings?.pay_on_delivery_enabled === true;
+  const podScope = useCheckoutPodGroup({
+    cart,
+    groupParam: searchParams.get('group'),
+    merchantId: merchant?.id,
+    merchantSlug: merchant?.slug,
+    podMasterEnabled,
+    currencyCode,
+  });
+  const {
+    checkoutCart,
+    checkoutCartCatalogSubtotal,
+    checkoutCartTotal,
+    itemSubtotal,
+    quoteItemsFingerprint,
+    sharedCartRef: checkoutSharedCartRef,
+  } = deriveCheckoutCartModel(
+    podScope.groupedCart,
+    hasPriceNegotiation,
+    sharedCartRef
+  );
+  const {
+    paystackCheckoutAvailable,
+    korapayCheckoutAvailable,
+    bankTransferCheckoutAvailable,
+  } = checkoutPaymentRails(merchant, currencyCode);
   const user = useCheckoutUser();
   const checkoutFormSession = useCheckoutFormSession({ isHydrated, user });
   const {
@@ -180,6 +196,25 @@ export const CheckoutPage: React.FC<
   useCheckoutScrollTop();
 
   const {
+    activePodAvailability,
+    selectedSharedCartLineIds,
+    clearCartForCheckout,
+    trackSubsetBeforeSubmit,
+  } = useCheckoutPodLifecycle({
+    checkoutCart,
+    clearCart,
+    currencyCode,
+    discountAmount: paymentSession.checkoutValues.discountAmount,
+    merchantId: merchant?.id,
+    merchantSlug: merchant?.slug,
+    podMasterEnabled,
+    podScope,
+    refreshSharedCart,
+    removeFromCart,
+    sharedCartEnabled,
+  });
+
+  const {
     crypto,
     dva,
     handlePlaceOrder: placeOrder,
@@ -202,10 +237,11 @@ export const CheckoutPage: React.FC<
       cart,
       checkoutCart,
       checkoutCartTotal,
-      clearCart,
+      clearCart: clearCartForCheckout,
       removeFromCart,
       sharedCartRef: checkoutSharedCartRef,
       sharedCartEnabled,
+      selectedSharedCartLineIds,
       refreshSharedCart,
       sharedCartSyncStatus,
     },
@@ -235,13 +271,17 @@ export const CheckoutPage: React.FC<
   });
   const resumeFallback = getCheckoutPageResumeFallback({
     checkoutAttempt,
-    cartEmpty: checkoutCart.length === 0,
+    cartEmpty: checkoutCart.length === 0 && !podScope.awaitingGroupResolution,
     isHydrated,
     requestedOxygenId: searchParams.get('oxygenOrderId'),
     verifiedOxygenOrderId: oxygenSlots.verifiedOxygenOrderId,
     navigate: (path) => routerPush(getHref(path)),
   });
   if (resumeFallback) return resumeFallback;
+  const handlePlaceOrderWithSubsetTracking = async () => {
+    trackSubsetBeforeSubmit();
+    await bankCards.submit(placeOrder);
+  };
   const screenModel = deriveCheckoutScreenModel({
     sessions: {
       form: checkoutFormSession,
@@ -251,7 +291,7 @@ export const CheckoutPage: React.FC<
       execution: {
         crypto,
         dva,
-        handlePlaceOrder: async () => bankCards.submit(placeOrder),
+        handlePlaceOrder: handlePlaceOrderWithSubsetTracking,
         walletFundedTransfer,
       },
     },
@@ -261,6 +301,7 @@ export const CheckoutPage: React.FC<
       isHydrated,
       sharedCartEnabled,
       sharedCartRef: checkoutSharedCartRef,
+      checkoutGroupBanner: podScope.checkoutGroupBanner,
     },
     identity: {
       merchant,
@@ -276,6 +317,9 @@ export const CheckoutPage: React.FC<
     availability: {
       oxygenAllowed,
       redvaultAvailable,
+      podEligible: activePodAvailability.podEligible,
+      podLoading: activePodAvailability.podLoading,
+      podReasonMessage: activePodAvailability.podReasonMessage,
     },
   });
   return (

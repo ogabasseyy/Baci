@@ -23,8 +23,10 @@ import { CheckoutOrderDocuments } from './checkout-order-documents';
 import { CheckoutOrderNextSteps } from './checkout-order-next-steps';
 import { CheckoutOrderProgress } from './checkout-order-progress';
 import { CheckoutReconciliationView } from './checkout-reconciliation-view';
+import { CheckoutRemainingCartBanner } from './checkout-remaining-cart-banner';
 import { CheckoutSuccessLoading } from './checkout-success-loading';
 import { useCheckoutSuccessVerification } from './use-checkout-success-verification';
+import { useScopedCompletedCartClear } from './use-scoped-completed-cart-clear';
 
 /**
  * 2025 Best Practice: Order Confirmation Page
@@ -50,7 +52,19 @@ function CheckoutSuccessContent() {
   const orderId = searchParams.get('orderId');
   const paymentMethodParam = searchParams.get('paymentMethod');
   const trackingToken = searchParams.get('trackingToken');
-  const { clearCart } = useCart();
+  const {
+    cart = [],
+    clearCart,
+    removeFromCart,
+    sharedCartEnabled,
+    refreshSharedCart,
+  } = useCart();
+  const clearCompletedCart = useScopedCompletedCartClear({
+    clearCart,
+    removeFromCart,
+    sharedCartEnabled,
+    refreshSharedCart,
+  });
   const merchantContext = useMerchantSafe();
   const basePath = merchantContext?.basePath || '';
   const storeName = merchantContext?.merchant?.business_name || 'Store';
@@ -65,7 +79,7 @@ function CheckoutSuccessContent() {
       paymentMethodParam,
       reference,
       trackingToken,
-      clearCart,
+      clearCart: clearCompletedCart,
       router,
       basePath,
       isReady,
@@ -221,6 +235,13 @@ function CheckoutSuccessContent() {
             isConfirmed={isConfirmed}
             isInvoice={isInvoice}
           />
+
+          {isConfirmed && (
+            <CheckoutRemainingCartBanner
+              remainingCount={cart.length}
+              getHref={getHref}
+            />
+          )}
 
           <CheckoutOrderNextSteps isInvoice={isInvoice} />
 

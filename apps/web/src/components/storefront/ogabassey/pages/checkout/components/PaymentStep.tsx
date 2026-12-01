@@ -75,6 +75,9 @@ interface PaymentStepProps {
   redvaultStatus: RedvaultPaymentStatus;
   redvaultSummary: RedvaultQuoteSummary | null;
   redvaultOrderReady: boolean;
+  podEligible?: boolean;
+  podLoading?: boolean;
+  podReasonMessage?: string | null;
 }
 
 export function PaymentStep({
@@ -102,6 +105,9 @@ export function PaymentStep({
   redvaultStatus,
   redvaultSummary,
   redvaultOrderReady,
+  podEligible = true,
+  podLoading = false,
+  podReasonMessage = null,
 }: PaymentStepProps) {
   // Paystack (and its DVA-backed bank transfer) settle NGN only — the
   // initialize API rejects them for non-NGN orders with UNSUPPORTED_CURRENCY,
@@ -129,6 +135,8 @@ export function PaymentStep({
     currency,
     orderAmount,
     payableAmount: remainingAmount,
+    podEligible,
+    podLoading,
   });
   const oxygenEligible = isPaymentMethodAvailable({
     paymentMethod: 'oxygen',
@@ -216,6 +224,9 @@ export function PaymentStep({
         redvaultAvailable={redvaultCheckoutAvailable}
         redvaultStatus={redvaultStatus}
         redvaultSummary={redvaultSummary}
+        podEligible={podEligible}
+        podLoading={podLoading}
+        podReasonMessage={podReasonMessage}
       />
 
       {/* Mobile/Inline Place Order Button for Payment Step */}

@@ -1,0 +1,88 @@
+'use client';
+
+import type { CartItem } from '@/hooks/cart';
+import {
+  getSelectedSharedCartLineIds,
+  saveScopedCheckoutLineIds,
+} from '../pod-checkout-subset';
+import {
+  useActiveGroupPodEligibility,
+  type useCheckoutPodGroup,
+} from './use-checkout-pod-scope';
+
+type PodScope = ReturnType<typeof useCheckoutPodGroup>;
+
+/** Owns scoped POD eligibility, shared-cart subset line IDs, and partial completion cleanup. */
+export function useCheckoutPodLifecycle({
+  checkoutCart,
+  clearCart,
+  currencyCode,
+  discountAmount,
+  merchantId,
+  merchantSlug,
+  podMasterEnabled,
+  podScope,
+  refreshSharedCart,
+  removeFromCart,
+  sharedCartEnabled,
+}: {
+  checkoutCart: CartItem[];
+  clearCart: () => void;
+  currencyCode: string;
+  discountAmount: number;
+  merchantId?: string | null;
+  merchantSlug?: string | null;
+  podMasterEnabled: boolean;
+  podScope: PodScope;
+  refreshSharedCart?: () => Promise<void>;
+  removeFromCart?: (cartItemId: string) => void;
+  sharedCartEnabled?: boolean;
+}) {
+  const activePodAvailability = useActiveGroupPodEligibility({
+    checkoutGroup: podScope.checkoutGroup,
+    checkoutCart,
+    discountAmount,
+    merchantId,
+    merchantSlug,
+    podMasterEnabled,
+    currencyCode,
+    fullEligibility: podScope.fullEligibility,
+    fullLoading: podScope.fullLoading,
+    fullFailed: podScope.fullFailed,
+    hasEvaluableItems: podScope.hasEvaluableItems,
+  });
+
+  const selectedSharedCartLineIds = getSelectedSharedCartLineIds(
+    checkoutCart,
+    podScope.isPartialGroup
+  );
+
+  const clearCartForCheckout = () => {
+    saveScopedCheckoutLineIds([], false);
+    if (!podScope.isPartialGroup) {
+      clearCart();
+      return;
+    }
+    if (sharedCartEnabled) {
+      void refreshSharedCart?.();
+      return;
+    }
+    for (const item of checkoutCart) {
+      removeFromCart?.(item.cartItemId);
+    }
+  };
+
+  const trackSubsetBeforeSubmit = () => {
+    saveScopedCheckoutLineIds(
+      checkoutCart.map((item) => item.cartItemId),
+      podScope.isPartialGroup
+    );
+  };
+
+  return {
+    activePodAvailability,
+    selectedSharedCartLineIds,
+    clearCartForCheckout,
+    trackSubsetBeforeSubmit,
+  };
+}

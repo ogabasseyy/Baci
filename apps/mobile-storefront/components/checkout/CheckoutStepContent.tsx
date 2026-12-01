@@ -153,6 +153,7 @@ export function CheckoutStepContent({
         onSelectPaymentTab={paymentController.handleSelectPaymentTab}
         onWalletToggle={paymentController.setWalletSelection}
         paymentTab={paymentController.paymentTab}
+        podReasonMessage={paymentController.podReasonMessage}
         redvaultAvailable={paymentController.redvaultAvailable}
         savingsSelection={paymentController.savings.savingsSelection}
         selectedPayment={paymentController.selectedPayment}

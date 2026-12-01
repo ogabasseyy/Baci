@@ -3,12 +3,18 @@ import { useCartStore } from '@/stores/cart-store';
 import type { PaymentMethodType } from './PaymentMethodSelector';
 
 export function captureSubmittedCheckoutCart(
-  paymentMethod: PaymentMethodType | null
+  paymentMethod: PaymentMethodType | null,
+  scopedItemIds?: string[]
 ) {
   const { checkoutGeneration, cartWideNegotiationActive, items } =
     useCartStore.getState();
+  const scopedSet =
+    scopedItemIds && scopedItemIds.length > 0 ? new Set(scopedItemIds) : null;
+  const filteredItems = scopedSet
+    ? items.filter((item) => scopedSet.has(item.id))
+    : items;
   return {
-    itemsSnapshot: items.map((item) => ({
+    itemsSnapshot: filteredItems.map((item) => ({
       ...item,
       // Cart variant attributes are flat string values.
       ...(item.variant_attributes && {

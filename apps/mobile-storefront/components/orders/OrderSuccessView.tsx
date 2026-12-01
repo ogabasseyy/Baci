@@ -9,6 +9,7 @@ import { SuccessIcon } from '@/components/icons/SuccessIcon';
 import { PermissionModal } from '@/components/ui/PermissionModal';
 import Colors, { BRAND } from '@/constants/Colors';
 import { OrderSuccessNextSteps } from './OrderSuccessNextSteps';
+import { OrderSuccessRemainingCartSlot } from './OrderSuccessRemainingCartNotice';
 import type { OrderSuccessViewProps } from './OrderSuccessView.types';
 import { orderSuccessStyles as styles } from './order-success.styles';
 import {
@@ -22,6 +23,7 @@ export function OrderSuccessView({
   deliveryEstimate,
   isDark,
   onContinueShopping,
+  onCheckoutRemaining,
   onLeaveGoogleReview,
   onPermissionDeny,
   onPermissionGrant,
@@ -30,6 +32,7 @@ export function OrderSuccessView({
   orderNumber,
   paymentMethod,
   reference,
+  remainingCartCount = 0,
   isCommercialDocument = false,
   isDocumentLoading = false,
   isPaid = false,
@@ -155,6 +158,13 @@ export function OrderSuccessView({
                 : undefined
             }
           />
+          {!oxygenPlanConfirmed ? (
+            <OrderSuccessRemainingCartSlot
+              colors={colors}
+              remainingCartCount={remainingCartCount}
+              onCheckoutRemaining={onCheckoutRemaining}
+            />
+          ) : null}
           <View style={styles.actions}>
             {onViewDocument && successTone.documentLabel ? (
               <Pressable

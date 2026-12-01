@@ -32,11 +32,13 @@ import { styles } from './styles';
 interface CheckoutIdentityModalProps {
   isOpen: boolean;
   onClose: () => void;
+  checkoutGroup?: 'pod' | 'prepaid' | 'all';
 }
 
 export function CheckoutIdentityModal({
   isOpen,
   onClose,
+  checkoutGroup = 'all',
 }: CheckoutIdentityModalProps) {
   const insets = useSafeAreaInsets();
   const colorScheme = (useColorScheme() ?? 'light') as 'light' | 'dark';
@@ -74,7 +76,14 @@ export function CheckoutIdentityModal({
     triggerHaptic('light');
     setShowEmailSignIn(false);
     onClose();
-    router.push('/checkout');
+    if (checkoutGroup !== 'all') {
+      router.push({
+        pathname: '/checkout',
+        params: { group: checkoutGroup },
+      });
+    } else {
+      router.push('/checkout');
+    }
   };
 
   const handleShowEmailSignIn = () => {

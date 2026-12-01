@@ -18,7 +18,6 @@ import { AddressSuggestionsProvider } from '@/components/ui/address-suggestions-
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useAuthStatus } from '@/hooks/use-auth-guard';
-import { useCartCheckoutSnapshot } from '@/hooks/use-cart-checkout-snapshot';
 import { useMerchant } from '@/hooks/use-merchant';
 import { useWarmMerchantPaymentSettings } from '@/hooks/use-warm-merchant-payment-settings';
 import type { MobileCheckoutIdempotencyState } from '@/lib/checkout-order-idempotency';
@@ -38,8 +37,8 @@ import {
 import { useCheckoutAddressState } from './use-checkout-address-state';
 import { useCheckoutCryptoPayment } from './use-checkout-crypto-payment';
 import { useCheckoutCtaAnimation } from './use-checkout-cta-animation';
-import { useCheckoutDisplayCart } from './use-checkout-display-cart';
 import { useCheckoutNavigation } from './use-checkout-navigation';
+import { useCheckoutScopedCart } from './use-checkout-scoped-cart';
 import { useCheckoutScreenPayment } from './use-checkout-screen-payment';
 import { useCheckoutStepActions } from './use-checkout-step-actions';
 import { useRedvaultReview } from './use-redvault-review';
@@ -55,11 +54,6 @@ export function CheckoutScreenView({
   const colors = Colors[colorScheme ?? 'light'];
   const isDark = (colorScheme ?? 'light') === 'dark';
   const insets = useSafeAreaInsets();
-  const { clearCart, items, subtotal } =
-    useCheckoutDisplayCart(prizeSimulation);
-  // Canonical preparation/review for shared-cart devices; preparation
-  // never submits an order, and the submit path refuses stale reviews.
-  const cartReview = useCartCheckoutSnapshot();
   const { customer, isAuthenticated, user } = useAuthStatus();
   const { data: merchant } = useMerchant();
   const merchantPickupLocation = getMerchantPickupLocation(merchant);
@@ -67,6 +61,13 @@ export function CheckoutScreenView({
   const [isProcessing, setIsProcessing] = React.useState(false);
   const [appliedDiscount, setAppliedDiscount] =
     React.useState<AppliedDiscount | null>(null);
+  const { cartReview, clearCart, items, podScope, subtotal } =
+    useCheckoutScopedCart({
+      appliedDiscountAmount: appliedDiscount?.discountAmount ?? 0,
+      merchantId: merchant?.id,
+      merchantSlug: merchant?.slug,
+      prizeSimulation,
+    });
   const isOrderInFlight = useRef(false);
   const mobileCheckoutIdempotencyRef =
     useRef<MobileCheckoutIdempotencyState | null>(null);
@@ -128,6 +129,9 @@ export function CheckoutScreenView({
     isAuthenticated,
     items,
     merchantId: merchant?.id,
+    podEligible: podScope.podEligible,
+    podLoading: podScope.podLoading,
+    podReasonMessage: podScope.podReasonMessage,
     step,
     subtotal,
     userId: user?.id,
@@ -176,6 +180,7 @@ export function CheckoutScreenView({
     resetPaymentSelection,
     saveAsDefaultAddress: savedAddressState.saveAsDefaultAddress,
     saveDetails,
+    scopedItemIds: podScope.scopedItemIds,
     selectedPayment,
     selectedQuote,
     selectedSavedAddressId: savedAddressState.selectedSavedAddressId,
@@ -212,6 +217,7 @@ export function CheckoutScreenView({
         >
           <CheckoutTopNotices
             cartReview={cartReview}
+            checkoutGroupBanner={podScope.checkoutGroupBanner}
             items={items}
             simulation={Boolean(prizeSimulation)}
             textColor={colors.text}

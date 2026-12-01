@@ -1,0 +1,172 @@
+import { renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CartItem } from '@/hooks/cart';
+import {
+  useActiveGroupPodEligibility,
+  useCheckoutPodGroup,
+} from './use-checkout-pod-scope';
+
+const POD_ID = '11111111-1111-4111-8111-111111111111';
+const ONLINE_ID = '22222222-2222-4222-8222-222222222222';
+
+const MIXED_CART = [
+  { id: POD_ID, cartItemId: 'c1', name: 'Phone', price: 200000, quantity: 1 },
+  { id: ONLINE_ID, cartItemId: 'c2', name: 'TV', price: 500000, quantity: 1 },
+] as unknown as CartItem[];
+
+describe('useCheckoutPodGroup & useActiveGroupPodEligibility', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('scopes checkout to POD items when group=pod and reports banner counts', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      Response.json({
+        eligible: false,
+        reasonCode: 'POD_CART_ITEM_INELIGIBLE',
+        ineligibleProductIds: [ONLINE_ID],
+        itemEligibility: { [POD_ID]: true, [ONLINE_ID]: false },
+        podGroupSummary: {
+          eligible: true,
+          reasonCode: null,
+          subtotal: '200000.00',
+          minimumProductSubtotal: '10000.00',
+          maximumProductSubtotal: '500000.00',
+          currency: 'NGN',
+        },
+      })
+    );
+
+    const { result } = renderHook(() => {
+      const scope = useCheckoutPodGroup({
+        cart: MIXED_CART,
+        groupParam: 'pod',
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        currencyCode: 'NGN',
+      });
+      const pod = useActiveGroupPodEligibility({
+        checkoutGroup: scope.checkoutGroup,
+        checkoutCart: scope.groupedCart,
+        discountAmount: 0,
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        currencyCode: 'NGN',
+        fullEligibility: scope.fullEligibility,
+        fullLoading: scope.fullLoading,
+        fullFailed: scope.fullFailed,
+        hasEvaluableItems: scope.hasEvaluableItems,
+      });
+      return { scope, pod };
+    });
+
+    await waitFor(() => {
+      expect(result.current.scope.groupedCart).toHaveLength(1);
+    });
+
+    expect(result.current.scope.groupedCart[0]?.id).toBe(POD_ID);
+    expect(result.current.scope.isPartialGroup).toBe(true);
+    expect(result.current.scope.checkoutGroupBanner).toEqual({
+      group: 'pod',
+      activeCount: 1,
+      remainingCount: 1,
+    });
+    expect(result.current.pod.podEligible).toBe(true);
+    expect(result.current.pod.podReasonMessage).toBeNull();
+  });
+
+  it('disables POD and supplies a reason message when checking out mixed cart as group=all', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      Response.json({
+        eligible: false,
+        reasonCode: 'POD_CART_ITEM_INELIGIBLE',
+        ineligibleProductIds: [ONLINE_ID],
+        itemEligibility: { [POD_ID]: true, [ONLINE_ID]: false },
+        podGroupSummary: {
+          eligible: true,
+          reasonCode: null,
+          subtotal: '200000.00',
+          minimumProductSubtotal: null,
+          maximumProductSubtotal: null,
+          currency: 'NGN',
+        },
+      })
+    );
+
+    const { result } = renderHook(() => {
+      const scope = useCheckoutPodGroup({
+        cart: MIXED_CART,
+        groupParam: 'all',
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        currencyCode: 'NGN',
+      });
+      const pod = useActiveGroupPodEligibility({
+        checkoutGroup: scope.checkoutGroup,
+        checkoutCart: scope.groupedCart,
+        discountAmount: 0,
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        currencyCode: 'NGN',
+        fullEligibility: scope.fullEligibility,
+        fullLoading: scope.fullLoading,
+        fullFailed: scope.fullFailed,
+        hasEvaluableItems: scope.hasEvaluableItems,
+      });
+      return { scope, pod };
+    });
+
+    await waitFor(() => {
+      expect(result.current.pod.podLoading).toBe(false);
+      expect(result.current.pod.podReasonMessage).toBeTruthy();
+    });
+
+    expect(result.current.scope.groupedCart).toHaveLength(2);
+    expect(result.current.scope.isPartialGroup).toBe(false);
+    expect(result.current.pod.podEligible).toBe(false);
+  });
+
+  it('fails closed on POD when eligibility fetch fails', async () => {
+    vi.mocked(globalThis.fetch).mockRejectedValueOnce(new Error('network down'));
+
+    const { result } = renderHook(() => {
+      const scope = useCheckoutPodGroup({
+        cart: MIXED_CART,
+        groupParam: 'all',
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        currencyCode: 'NGN',
+      });
+      const pod = useActiveGroupPodEligibility({
+        checkoutGroup: scope.checkoutGroup,
+        checkoutCart: scope.groupedCart,
+        discountAmount: 0,
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        currencyCode: 'NGN',
+        fullEligibility: scope.fullEligibility,
+        fullLoading: scope.fullLoading,
+        fullFailed: scope.fullFailed,
+        hasEvaluableItems: scope.hasEvaluableItems,
+      });
+      return { scope, pod };
+    });
+
+    await waitFor(() => {
+      expect(result.current.scope.fullFailed).toBe(true);
+    });
+
+    expect(result.current.pod.podEligible).toBe(false);
+    expect(result.current.pod.podReasonMessage).toContain('could not be verified');
+  });
+});

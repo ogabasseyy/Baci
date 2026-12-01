@@ -42,6 +42,8 @@ export interface CheckoutOrderSubmissionContext {
     /** Authoritative cart identity for bound checkout; absent for legacy carts. */
     sharedCartEnabled?: boolean;
     sharedCartRef?: { cartId: string; version: number } | null;
+    /** Subset of shared-cart server line IDs when checking out a single POD/prepaid group. */
+    selectedSharedCartLineIds?: string[];
     /** Refetches the authoritative snapshot; absent for legacy carts. */
     refreshSharedCart?: () => Promise<void>;
     /** Sync state of the shared cart; bound submit requires 'synced'. */

@@ -54,6 +54,7 @@ export function useCheckoutSubmit({
   requiresShippingQuote,
   saveAsDefaultAddress,
   saveDetails,
+  scopedItemIds,
   selectedPayment,
   selectedQuote,
   selectedSavedAddressId,
@@ -67,7 +68,10 @@ export function useCheckoutSubmit({
   const merchantId = merchant?.id || CHECKOUT_MERCHANT_ID;
   const isMountedRef = useIsMountedRef();
   return async (address: ShippingAddressInput) => {
-    const submittedCart = captureSubmittedCheckoutCart(selectedPayment);
+    const submittedCart = captureSubmittedCheckoutCart(
+      selectedPayment,
+      scopedItemIds
+    );
     const { checkoutGenerationSnapshot, itemsSnapshot } = submittedCart;
     if (blockIfMixedPrizeCart(itemsSnapshot)) return;
     const isVoucherOnlyCart = cartHasVoucherLine(itemsSnapshot);

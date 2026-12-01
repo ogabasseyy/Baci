@@ -44,6 +44,9 @@ interface UseCheckoutPaymentControllerParams {
   items: CartItems;
   merchantId: string;
   merchantSlug: string;
+  podEligible?: boolean;
+  podLoading?: boolean;
+  podReasonMessage?: string | null;
   step: CheckoutStep;
   subtotal: number;
   userId?: string;
@@ -59,13 +62,22 @@ export function useCheckoutPaymentController({
   items,
   merchantId,
   merchantSlug,
+  podEligible = true,
+  podLoading = false,
+  podReasonMessage = null,
   step,
   subtotal,
   userId,
 }: UseCheckoutPaymentControllerParams) {
   const { data: paymentSettings } = useMerchantPaymentSettings();
   const oxygenAvailability = useOxygenCheckoutAvailability(items);
-  const enabledPaymentMethods = getEnabledPaymentMethods(paymentSettings);
+  const rawEnabledPaymentMethods = getEnabledPaymentMethods(paymentSettings);
+  const enabledPaymentMethods =
+    !podEligible || podLoading
+      ? rawEnabledPaymentMethods.filter(
+          (method) => method !== 'pay_on_delivery'
+        )
+      : rawEnabledPaymentMethods;
   const walletOrderAutoDebitEnabled = Boolean(
     paymentSettings?.paystack_enabled &&
       paymentSettings.wallet_paystack_dva_enabled &&
@@ -253,6 +265,12 @@ export function useCheckoutPaymentController({
     orderTotals,
     paymentSettings,
     paymentTab,
+    podReasonMessage:
+      paymentSettings?.pay_on_delivery_enabled === true &&
+      !podLoading &&
+      !podEligible
+        ? podReasonMessage
+        : null,
     redvaultAvailable,
     resetPaymentSelection,
     savings,

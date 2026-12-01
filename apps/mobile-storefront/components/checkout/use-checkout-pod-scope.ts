@@ -1,0 +1,176 @@
+import {
+  normalizePayOnDeliveryCheckoutGroup,
+  payOnDeliveryReasonCopy,
+  selectCheckoutGroupItems,
+} from '@baci/shared/contracts';
+import { useMerchantPaymentSettings } from '@/hooks/useMerchantPaymentSettings';
+import { usePayOnDeliveryEligibility } from '@/hooks/usePayOnDeliveryEligibility';
+import { getCartItemEffectivePrice } from '@/lib/cart-pricing';
+import type { CartItem } from '@/stores/cart-store';
+import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
+
+export interface MobileCheckoutGroupBanner {
+  group: 'pod' | 'prepaid';
+  activeCount: number;
+  remainingCount: number;
+}
+
+interface UseCheckoutPodScopeParams {
+  allItems: CartItem[];
+  allSubtotal: number;
+  groupParam?: string | null;
+  clearCart: () => void | Promise<void>;
+  removeItem?: (itemId: string) => void;
+  appliedDiscountAmount?: number;
+  merchantId?: string | null;
+  merchantSlug?: string | null;
+  isPrizeSimulation?: boolean;
+}
+
+export function useCheckoutPodScope({
+  allItems,
+  allSubtotal,
+  groupParam,
+  clearCart,
+  removeItem,
+  appliedDiscountAmount = 0,
+  merchantId,
+  merchantSlug,
+  isPrizeSimulation = false,
+}: UseCheckoutPodScopeParams) {
+  const { data: paymentSettings } = useMerchantPaymentSettings();
+  const podMasterEnabled =
+    !isPrizeSimulation && paymentSettings?.pay_on_delivery_enabled === true;
+  const checkoutGroup = normalizePayOnDeliveryCheckoutGroup(groupParam);
+
+  const fullPod = usePayOnDeliveryEligibility({
+    merchantId,
+    merchantSlug,
+    podMasterEnabled,
+    items: allItems,
+  });
+
+  const scopedItems: CartItem[] =
+    checkoutGroup === 'all' || !podMasterEnabled || !fullPod.eligibility
+      ? allItems
+      : selectCheckoutGroupItems(
+          allItems,
+          checkoutGroup,
+          fullPod.eligibility.itemEligibility,
+          podMasterEnabled
+        );
+
+  const isPartialGroup =
+    !isPrizeSimulation &&
+    checkoutGroup !== 'all' &&
+    scopedItems.length > 0 &&
+    scopedItems.length < allItems.length;
+
+  const subtotal = isPartialGroup
+    ? scopedItems.reduce(
+        (sum, item) =>
+          sum + getCartItemEffectivePrice(item) * (item.quantity ?? 1),
+        0
+      )
+    : allSubtotal;
+
+  const scopedItemIds = isPartialGroup
+    ? scopedItems.map((item) => item.id)
+    : undefined;
+
+  const needsDiscountReeval =
+    podMasterEnabled &&
+    checkoutGroup !== 'prepaid' &&
+    fullPod.hasEvaluableItems &&
+    appliedDiscountAmount > 0 &&
+    scopedItems.length > 0;
+
+  const discountedPod = usePayOnDeliveryEligibility({
+    merchantId,
+    merchantSlug,
+    podMasterEnabled: needsDiscountReeval,
+    discountAmount: appliedDiscountAmount,
+    items: needsDiscountReeval ? scopedItems : [],
+  });
+
+  let podEligible = true;
+  let podLoading = false;
+  let podReasonMessage: string | null = null;
+
+  if (!podMasterEnabled) {
+    podEligible = false;
+  } else if (checkoutGroup === 'prepaid') {
+    podEligible = false;
+    podReasonMessage =
+      'You selected online payment for these items. Return to cart to check out Pay on Delivery items separately.';
+  } else if (!fullPod.hasEvaluableItems) {
+    podEligible = true;
+  } else if (needsDiscountReeval) {
+    if (discountedPod.loading) {
+      podEligible = false;
+      podLoading = true;
+    } else if (discountedPod.failed || !discountedPod.eligibility) {
+      podEligible = false;
+      podReasonMessage =
+        'Pay on Delivery eligibility could not be verified right now.';
+    } else {
+      podEligible = discountedPod.eligibility.eligible;
+      const reasonCode = discountedPod.eligibility.reasonCode;
+      podReasonMessage =
+        !podEligible && reasonCode ? payOnDeliveryReasonCopy[reasonCode] : null;
+    }
+  } else if (fullPod.loading) {
+    podEligible = false;
+    podLoading = true;
+  } else if (fullPod.failed || !fullPod.eligibility) {
+    podEligible = false;
+    podReasonMessage =
+      'Pay on Delivery eligibility could not be verified right now.';
+  } else if (checkoutGroup === 'pod' && fullPod.eligibility.podGroupSummary) {
+    const summary = fullPod.eligibility.podGroupSummary;
+    podEligible = summary.eligible;
+    const reasonCode = summary.reasonCode ?? fullPod.eligibility.reasonCode;
+    podReasonMessage =
+      !podEligible && reasonCode ? payOnDeliveryReasonCopy[reasonCode] : null;
+  } else {
+    podEligible = fullPod.eligibility.eligible;
+    const reasonCode = fullPod.eligibility.reasonCode;
+    podReasonMessage =
+      !podEligible && reasonCode ? payOnDeliveryReasonCopy[reasonCode] : null;
+  }
+
+  const clearCartForCheckout = async (): Promise<void> => {
+    if (!isPartialGroup) {
+      await clearCart();
+      return;
+    }
+    const shared = useNativeSharedCartStore.getState();
+    if (shared.enabled) {
+      await shared.refresh?.();
+      return;
+    }
+    for (const item of scopedItems) {
+      removeItem?.(item.id);
+    }
+  };
+
+  const checkoutGroupBanner: MobileCheckoutGroupBanner | null =
+    isPartialGroup && (checkoutGroup === 'pod' || checkoutGroup === 'prepaid')
+      ? {
+          group: checkoutGroup,
+          activeCount: scopedItems.length,
+          remainingCount: Math.max(0, allItems.length - scopedItems.length),
+        }
+      : null;
+
+  return {
+    items: scopedItems,
+    subtotal,
+    scopedItemIds,
+    clearCartForCheckout,
+    checkoutGroupBanner,
+    podEligible,
+    podLoading,
+    podReasonMessage,
+  };
+}

@@ -165,7 +165,11 @@ export function useCheckoutOrderSubmission(
         return;
       }
       const review = await prepareSharedCartCheckout(
-        buildSharedCartPrepareInput(cart.sharedCartRef, paymentSession.method),
+        buildSharedCartPrepareInput(
+          cart.sharedCartRef,
+          paymentSession.method,
+          cart.selectedSharedCartLineIds
+        ),
         merchant?.slug
       );
       if (!review.ok) {

@@ -39,6 +39,7 @@ interface CheckoutPaymentStepViewProps {
   onWalletToggle: NonNullable<PaymentMethodSelectorProps['onWalletToggle']>;
   redvaultAvailable: boolean;
   paymentTab: PaymentMethodSelectorProps['selectedTab'];
+  podReasonMessage?: string | null;
   savingsSelection: PaymentMethodSelectorProps['savingsSelection'];
   selectedPayment: PaymentMethodSelectorProps['selectedMethod'];
   total: number;
@@ -70,6 +71,7 @@ export function CheckoutPaymentStepView({
   onWalletToggle,
   redvaultAvailable,
   paymentTab,
+  podReasonMessage = null,
   savingsSelection,
   selectedPayment,
   total,
@@ -171,6 +173,29 @@ export function CheckoutPaymentStepView({
         status="idle"
         onSelect={() => onSelectPayment('uba_redvault')}
       />
+      {podReasonMessage ? (
+        <View
+          style={{
+            marginTop: 12,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 12,
+              lineHeight: 17,
+              color: colors.textSecondary,
+            }}
+          >
+            Pay on Delivery unavailable: {podReasonMessage}
+          </Text>
+        </View>
+      ) : null}
     </ScrollView>
   );
 }

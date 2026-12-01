@@ -100,6 +100,7 @@ type SharedCartCheckoutInput = {
   expectedVersion: number;
   operationId: string;
   recoveryForRedvault?: boolean;
+  selectedLineIds?: string[];
 };
 
 export function reviewOf(value: unknown): SharedCartCheckoutReview | null {
@@ -165,6 +166,9 @@ async function requestSharedCartCheckout(
           expectedVersion: input.expectedVersion,
           operationId: input.operationId,
           ...(input.recoveryForRedvault ? { recoveryForRedvault: true } : {}),
+          ...(input.selectedLineIds && input.selectedLineIds.length > 0
+            ? { selectedLineIds: input.selectedLineIds }
+            : {}),
         }),
         headers: {
           'Content-Type': 'application/json',

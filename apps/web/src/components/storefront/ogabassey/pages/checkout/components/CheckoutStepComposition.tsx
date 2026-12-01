@@ -98,6 +98,9 @@ export interface CheckoutStepCompositionSession {
     currency: string;
     redvaultAvailable: boolean;
     redvaultOrderReady: boolean;
+    podEligible?: boolean;
+    podLoading?: boolean;
+    podReasonMessage?: string | null;
   };
 }
 
@@ -237,6 +240,9 @@ export function CheckoutStepComposition({
         redvaultStatus={paymentSession.redvault.status}
         redvaultSummary={paymentSession.redvault.summary}
         redvaultOrderReady={payment.redvaultOrderReady}
+        podEligible={payment.podEligible}
+        podLoading={payment.podLoading}
+        podReasonMessage={payment.podReasonMessage}
         completedSteps={flow.completedSteps}
         currentStep={flow.currentStep}
         focusOnActivate={flow.focusOnActivate}

@@ -12,22 +12,26 @@ import {
   isQuizVoucherCartItem,
   sanitizeCartItems,
 } from '@/lib/checkout/cart-entitlement-sanitizer';
-import { asRoute } from '@/lib/routes';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import { isProductNegotiable } from '@baci/shared/lib';
-import { CartInFeedAd } from './cart-in-feed-ad';
 import { CheckoutIdentityModal } from '../components/CheckoutIdentityModal';
 import {
   deriveCartLineNegotiationProps,
   NegotiationModal,
 } from '../components/NegotiationModal';
 import { runCartTotalNegotiation } from '../lib/cart-total-negotiation';
+import { CartInFeedAd } from './cart-in-feed-ad';
 import { CartPageEmptySection } from './cart-page-empty-section';
 import { CartPageHeader } from './cart-page-header';
 import { CartPageLineItem } from './cart-page-line-item';
 import { CartPageMobileCheckoutBar } from './cart-page-mobile-checkout-bar';
 import { CartPageNegotiationModeDialog } from './cart-page-negotiation-mode-dialog';
+import {
+  CartPagePodSplitView,
+  CartRemovedOnlineNotice,
+} from './cart-page-pod-split-view';
 import { CartPageSummaryPanel } from './cart-page-summary-panel';
+import { useCartPagePodSplit } from './use-cart-page-pod-split';
 
 interface NegotiationState {
   isOpen: boolean;
@@ -48,6 +52,7 @@ export const CartPage: React.FC<CartPageProps> = ({
 }) => {
   const {
     cart,
+    addToCart,
     removeFromCart,
     updateQuantity,
     applyNegotiatedPrice,
@@ -88,6 +93,20 @@ export const CartPage: React.FC<CartPageProps> = ({
     useState<NegotiationState | null>(null);
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
   const router = useRouter();
+  const podSplit = useCartPagePodSplit({
+    basePath,
+    currency: merchant?.payout_currency,
+    displayCart,
+    hasPriceNegotiation,
+    merchantId: merchant?.id,
+    merchantSlug: merchant?.slug ?? merchantSlug,
+    podMasterEnabled: settings?.pay_on_delivery_enabled === true,
+    addToCart,
+    removeFromCart,
+    onOpenIdentityModal: () => setIsIdentityModalOpen(true),
+    onNavigate: (route) => router.push(route),
+    isAuthenticated: Boolean(user),
+  });
 
   // Scroll to top on mount
   useEffect(() => {
@@ -185,43 +204,49 @@ export const CartPage: React.FC<CartPageProps> = ({
     });
   };
 
-  const handleCheckoutClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (user) {
-      // Logged in user - proceed directly
-      router.push(asRoute(`${basePath}/checkout`));
-    } else {
-      // Guest user - show identity choice
-      setIsIdentityModalOpen(true);
-    }
-  };
+  const handleCheckoutClick = (e: React.MouseEvent) =>
+    podSplit.startCheckout(e, 'all');
+
+  const renderCartLineItem = (item: CartItem, index: number) => (
+    <CartPageLineItem
+      key={item.cartItemId || `${item.id}-${index}`}
+      hasPriceNegotiation={hasPriceNegotiation}
+      item={item}
+      merchantSlug={merchantSlug ?? undefined}
+      onOpenItemNegotiation={openItemNegotiation}
+      onRemove={removeFromCart}
+      onToggleAssurance={toggleAssurance}
+      onUpdateQuantity={updateQuantity}
+      productHref={getStorefrontProductHref(item, basePath)}
+      shippingInsuranceEnabled={Boolean(settings?.shipping_insurance_enabled)}
+    />
+  );
 
   return (
     <div className="min-h-screen bg-gray-50 pb-24 md:pb-12 pt-4 md:pt-8 flex flex-col">
       <div className="max-w-[1400px] mx-auto px-3 sm:px-4 md:px-6 w-full flex-1 flex flex-col">
         <CartPageHeader cartCount={displayCart.length} />
 
+        <CartRemovedOnlineNotice
+          removedCount={podSplit.removedOnlineItems?.length ?? 0}
+          undoError={podSplit.undoError}
+          onUndo={podSplit.handleUndoRemoveOnlineItems}
+        />
+
         {displayCart.length === 0 ? (
           <CartPageEmptySection basePath={basePath || '/'} />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
             <div className="lg:col-span-8 space-y-4">
-              {displayCart.map((item, index) => (
-                <CartPageLineItem
-                  key={item.cartItemId || `${item.id}-${index}`}
-                  hasPriceNegotiation={hasPriceNegotiation}
-                  item={item}
-                  merchantSlug={merchantSlug ?? undefined}
-                  onOpenItemNegotiation={openItemNegotiation}
-                  onRemove={removeFromCart}
-                  onToggleAssurance={toggleAssurance}
-                  onUpdateQuantity={updateQuantity}
-                  productHref={getStorefrontProductHref(item, basePath)}
-                  shippingInsuranceEnabled={Boolean(
-                    settings?.shipping_insurance_enabled
-                  )}
+              {podSplit.isSplitPodCart ? (
+                <CartPagePodSplitView
+                  displayCartTotal={displayCartTotal}
+                  podSplit={podSplit}
+                  renderCartLineItem={renderCartLineItem}
                 />
-              ))}
+              ) : (
+                displayCart.map(renderCartLineItem)
+              )}
               <CartInFeedAd />
             </div>
 
@@ -229,6 +254,9 @@ export const CartPage: React.FC<CartPageProps> = ({
               displayCartTotal={displayCartTotal}
               hasNonNegotiableCartItem={hasNonNegotiableCartItem}
               hasPriceNegotiation={hasPriceNegotiation}
+              isSplitPodCart={podSplit.isSplitPodCart}
+              podGroupTotal={podSplit.podGroupTotal}
+              prepaidGroupTotal={podSplit.prepaidGroupTotal}
               onCheckoutClick={handleCheckoutClick}
               onOpenTotalNegotiation={openTotalNegotiation}
             />
@@ -258,7 +286,7 @@ export const CartPage: React.FC<CartPageProps> = ({
       <CheckoutIdentityModal
         isOpen={isIdentityModalOpen}
         onClose={() => setIsIdentityModalOpen(false)}
-        checkoutUrl={`${basePath}/checkout`}
+        checkoutUrl={podSplit.checkoutTargetUrl}
       />
 
       {displayCart.length > 0 && (
@@ -266,6 +294,7 @@ export const CartPage: React.FC<CartPageProps> = ({
           displayCartTotal={displayCartTotal}
           hasNonNegotiableCartItem={hasNonNegotiableCartItem}
           hasPriceNegotiation={hasPriceNegotiation}
+          isSplitPodCart={podSplit.isSplitPodCart}
           onCheckoutClick={handleCheckoutClick}
           onOpenTotalNegotiation={openTotalNegotiation}
         />

@@ -8,10 +8,11 @@ import type { CheckoutPrizeSimulation } from './checkout-prize-simulation.types'
 export function useCheckoutDisplayCart(
   prizeSimulation?: CheckoutPrizeSimulation
 ) {
-  const { cartItems, clearCart } = useCartStore(
+  const { cartItems, clearCart, removeItem } = useCartStore(
     useShallow((state) => ({
       cartItems: state.items,
       clearCart: state.clearCart,
+      removeItem: state.removeItem,
     }))
   );
 
@@ -48,6 +49,7 @@ export function useCheckoutDisplayCart(
   );
   return {
     clearCart,
+    removeItem,
     items: prizeSimulation ? [prizeSimulation.item] : sanitizedItems,
     subtotal: prizeSimulation ? 0 : reviewedSubtotal,
   };

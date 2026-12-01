@@ -12,11 +12,15 @@ import {
   isRebootstrapTrigger,
   mapServerCartErrorCode,
   normalizeEdgeApiOrigin,
-  type PendingCartMutation,
   staleCartError,
 } from './edge-cart-http';
 import {
+  type PendingCartMutation,
+  reconcilePendingCartMutation,
+} from './edge-cart-reconcile';
+import {
   clearEdgeCartSession,
+  generateEdgeUuid,
   normalizeMerchantSlug,
   readEdgeCartSession,
   type StorageLike,
@@ -127,7 +131,12 @@ export function createEdgeCartClient(
         return createFreshCartWithLine(input, operationId, false);
       }
       if (res.timedOut || res.status === 0 || res.status >= 500) {
-        pendingMutation = { kind: 'create', operationId, input };
+        pendingMutation = {
+          kind: 'create',
+          operationId,
+          bootstrapToken: current.token,
+          input,
+        };
         return { status: 'indeterminate', operationId };
       }
       if (pendingMutation?.operationId === operationId) pendingMutation = null;
@@ -180,12 +189,16 @@ export function createEdgeCartClient(
     replayOperationId?: string,
     replayExpectedVersion?: number
   ): Promise<CartBridgeResult> => {
-    const operationId = replayOperationId ?? crypto.randomUUID();
+    const operationId = replayOperationId ?? generateEdgeUuid();
     const clearPending = () => {
       if (pendingMutation?.operationId === operationId) pendingMutation = null;
     };
     const stored = readEdgeCartSession(merchantSlug, nowFn(), options.storage);
     if (stored?.scope !== 'session') {
+      if (replayOperationId) {
+        clearPending();
+        return staleCartError('Originating cart session is no longer active');
+      }
       if (fallbackAdd) {
         return createFreshCartWithLine(fallbackAdd, operationId, true);
       }
@@ -207,6 +220,10 @@ export function createEdgeCartClient(
         typeof res.data.code === 'string' ? res.data.code : undefined;
       if (!res.data.cart && isRebootstrapTrigger(res.status, code)) {
         clearEdgeCartSession(merchantSlug, options.storage);
+        if (replayOperationId) {
+          clearPending();
+          return staleCartError('Originating cart session expired');
+        }
         if (fallbackAdd) {
           return createFreshCartWithLine(fallbackAdd, operationId, false);
         }
@@ -228,9 +245,10 @@ export function createEdgeCartClient(
         pendingMutation = {
           kind: 'command',
           operationId,
+          cartId: stored.cartId,
+          sessionToken: stored.token,
           expectedVersion,
           command,
-          fallbackAdd,
         };
         return { status: 'indeterminate', operationId };
       }
@@ -261,19 +279,20 @@ export function createEdgeCartClient(
   return {
     readPublic: () => serialize(readPublicUnlocked),
     reconcile: (opId) =>
-      serialize(async () => {
-        if (pendingMutation?.operationId !== opId) {
-          return { status: 'indeterminate', operationId: opId };
-        }
-        return pendingMutation.kind === 'create'
-          ? await createFreshCartWithLine(pendingMutation.input, opId, false)
-          : await runSessionCommand(
-              pendingMutation.command,
-              pendingMutation.fallbackAdd,
-              opId,
-              pendingMutation.expectedVersion
-            );
-      }),
+      serialize(() =>
+        reconcilePendingCartMutation({
+          operationId: opId,
+          pending: pendingMutation,
+          stored: readEdgeCartSession(merchantSlug, nowFn(), options.storage),
+          clearPending: () => {
+            pendingMutation = null;
+          },
+          replayCreate: (input, id) =>
+            createFreshCartWithLine(input, id, false),
+          replayCommand: (cmd, id, ver) =>
+            runSessionCommand(cmd, undefined, id, ver),
+        })
+      ),
     add: (input) =>
       serialize(() =>
         runSessionCommand(

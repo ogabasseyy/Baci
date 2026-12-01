@@ -7,6 +7,7 @@ import {
 } from './edge-cart-http';
 import {
   clearEdgeCartSession,
+  generateEdgeUuid,
   readEdgeCartSession,
   type StorageLike,
 } from './edge-cart-storage';
@@ -111,7 +112,7 @@ export function createEdgeCheckoutActions(deps: EdgeCheckoutActionsDeps) {
     const operationId =
       pendingHandoffOp?.sessionToken === stored.token
         ? pendingHandoffOp.operationId
-        : crypto.randomUUID();
+        : generateEdgeUuid();
     pendingHandoffOp = { operationId, sessionToken: stored.token };
 
     const res = await deps.requestJson(

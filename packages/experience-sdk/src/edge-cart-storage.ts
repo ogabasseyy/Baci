@@ -110,12 +110,29 @@ export function isValidEdgeCartProofToken(token: unknown): token is string {
   );
 }
 
+export function generateEdgeUuid(): string {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID().toLowerCase();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(
+    ''
+  );
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export function getOrCreateEdgeClientCredential(storage?: StorageLike): string {
   const existing = readFromStorage(CREDENTIAL_STORAGE_KEY, storage)?.trim();
   if (existing && UUID_V4_RE.test(existing)) {
     return existing.toLowerCase();
   }
-  const fresh = crypto.randomUUID().toLowerCase();
+  const fresh = generateEdgeUuid();
   writeToStorage(CREDENTIAL_STORAGE_KEY, fresh, storage);
   return fresh;
 }

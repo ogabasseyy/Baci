@@ -23,3 +23,56 @@
 @source "../../components/blog/product-embed.tsx";
 @source "../../components/blog/table-of-contents.tsx";
 /* stylelint-enable scss/at-rule-no-unknown */
+
+/*
+  storefront-blog-post.css loads after storefront-blog.css and emits
+  @tailwindcss/typography's `.prose` utility, whose default light-mode `--tw-prose-*`
+  variables would otherwise clobber `.prose-baci`. Bind `.prose.prose-baci`
+  to the resolved theme tokens (including OgaBassey system dark mode) so prose
+  tables, captions, and body copy maintain >= 4.5:1 contrast without requiring
+  Tailwind's `.dark` class. Use raw CSS variables so this delta sheet never
+  re-emits storefront-blog.css utilities like `.bg-card`.
+*/
+.prose.prose-baci {
+  --tw-prose-body: hsl(var(--foreground));
+  --tw-prose-headings: hsl(var(--foreground));
+  --tw-prose-lead: hsl(var(--muted-foreground));
+  --tw-prose-links: hsl(var(--foreground));
+  --tw-prose-bold: hsl(var(--foreground));
+  --tw-prose-counters: hsl(var(--muted-foreground));
+  --tw-prose-bullets: hsl(var(--muted-foreground));
+  --tw-prose-hr: hsl(var(--border));
+  --tw-prose-quotes: hsl(var(--foreground));
+  --tw-prose-quote-borders: hsl(var(--border));
+  --tw-prose-captions: hsl(var(--muted-foreground));
+  --tw-prose-code: hsl(var(--foreground));
+  --tw-prose-th-borders: hsl(var(--border));
+  --tw-prose-td-borders: hsl(var(--border));
+  --tw-prose-invert-body: hsl(var(--foreground));
+  --tw-prose-invert-headings: hsl(var(--foreground));
+  --tw-prose-invert-lead: hsl(var(--muted-foreground));
+  --tw-prose-invert-links: hsl(var(--foreground));
+  --tw-prose-invert-bold: hsl(var(--foreground));
+  --tw-prose-invert-counters: hsl(var(--muted-foreground));
+  --tw-prose-invert-bullets: hsl(var(--muted-foreground));
+  --tw-prose-invert-hr: hsl(var(--border));
+  --tw-prose-invert-quotes: hsl(var(--foreground));
+  --tw-prose-invert-quote-borders: hsl(var(--border));
+  --tw-prose-invert-captions: hsl(var(--muted-foreground));
+  --tw-prose-invert-code: hsl(var(--foreground));
+  --tw-prose-invert-th-borders: hsl(var(--border));
+  --tw-prose-invert-td-borders: hsl(var(--border));
+  color: hsl(var(--foreground));
+
+  & th {
+    color: hsl(var(--foreground));
+  }
+
+  & td {
+    color: hsl(var(--foreground));
+  }
+
+  & figcaption {
+    color: hsl(var(--muted-foreground));
+  }
+}

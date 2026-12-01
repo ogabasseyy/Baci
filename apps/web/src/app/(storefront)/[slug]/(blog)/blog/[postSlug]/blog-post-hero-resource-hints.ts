@@ -5,6 +5,8 @@ import {
   BLOG_HERO_IMAGE_QUALITY,
   BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH,
   BLOG_POST_HERO_IMAGE_SIZES,
+  BLOG_POST_HERO_MAX_SRCSET_WIDTH,
+  BLOG_POST_HERO_MIN_SRCSET_WIDTH,
 } from '@/components/storefront/ogabassey/config/blog-media';
 import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
 import { isOgabasseyCdnImageUrl } from '@/lib/ogabassey-cdn-image-url';
@@ -40,6 +42,8 @@ export function preloadOgabasseyBlogPostHeroResources(
   preconnect(OGABASSEY_CDN_ORIGIN);
 
   emitOgabasseyImagePreload({
+    maxSrcSetWidth: BLOG_POST_HERO_MAX_SRCSET_WIDTH,
+    minSrcSetWidth: BLOG_POST_HERO_MIN_SRCSET_WIDTH,
     preloadWidth: BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH,
     quality: BLOG_HERO_IMAGE_QUALITY,
     sizes: BLOG_POST_HERO_IMAGE_SIZES,

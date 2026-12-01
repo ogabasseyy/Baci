@@ -5,7 +5,6 @@ import {
   type OnboardingChatMessage,
   type OnboardingChatStep,
   type QuickReplyOption,
-  slugifyBusinessName,
   type TransitionResult,
   transitionFromCountry,
   transitionFromQuickReply,
@@ -29,7 +28,10 @@ import {
   type WebChatStep,
 } from './web-onboarding-chat-helpers';
 import {
+  applyOnboardingEntryDefaults,
+  buildInitialOnboardingWelcomeText,
   buildOnboardingEntryQueryString,
+  buildStoreWelcomeText,
   clearStoredOnboardingEntry,
   EMPTY_ONBOARDING_ENTRY,
   resolveOnboardingEntryContext,
@@ -41,22 +43,6 @@ import {
   runWebNameSuggestion,
   runWebStoreLaunch,
 } from './web-onboarding-store-actions';
-
-function applyOnboardingEntryDefaults(
-  base: OnboardingChatData,
-  entry: ReturnType<typeof resolveOnboardingEntryContext>
-): OnboardingChatData {
-  return {
-    ...base,
-    ...(entry.category ? { businessType: entry.category } : {}),
-    ...(entry.businessName
-      ? {
-          businessName: entry.businessName,
-          slug: slugifyBusinessName(entry.businessName),
-        }
-      : {}),
-  };
-}
 
 export function useWebOnboardingChat() {
   const [entry, setEntry] = useState(() =>
@@ -74,11 +60,7 @@ export function useWebOnboardingChat() {
     {
       id: 'welcome',
       role: 'assistant',
-      text: entry.businessName
-        ? `Hi! I'm Baci. Your ${entry.businessName} storefront preview is ready — create your free account to claim it and launch in 2 minutes!`
-        : entry.categoryLabel
-          ? `Hi! I'm Baci. Let's get your ${entry.categoryLabel} store live in a couple of minutes. First, how would you like to create your account?`
-          : "Hi! I'm Baci. Let's get your online store live in a couple of minutes. First, how would you like to create your account?",
+      text: buildInitialOnboardingWelcomeText(entry),
     },
   ]);
   const [inputText, setInputText] = useState('');
@@ -110,15 +92,11 @@ export function useWebOnboardingChat() {
     ]);
   };
 
-  const applyStoreWelcomeState = (
-    nextUser: User,
-    options?: { applyEntryDefaults?: boolean }
-  ) => {
+  const applyStoreWelcomeState = (nextUser: User, withEntryDefaults = true) => {
     const baseData = buildInitialWebStoreData(nextUser);
-    const nextData =
-      options?.applyEntryDefaults === false
-        ? baseData
-        : applyOnboardingEntryDefaults(baseData, entry);
+    const nextData = withEntryDefaults
+      ? applyOnboardingEntryDefaults(baseData, entry)
+      : baseData;
     const needsName = !nextData.firstName || !nextData.lastName;
     draftOwnerIdRef.current = nextUser.id;
     setAuthDraft({ fullName: '', email: '', password: '' });
@@ -134,9 +112,7 @@ export function useWebOnboardingChat() {
       {
         id: 'store-welcome',
         role: 'assistant',
-        text: needsName
-          ? "Welcome to Baci! Let's set up your store together. First, what's your full name?"
-          : `Welcome to Baci, ${nextData.firstName}! Let's set up your store together. Where is your business based?`,
+        text: buildStoreWelcomeText(needsName, nextData.firstName),
       },
     ]);
   };
@@ -244,7 +220,7 @@ export function useWebOnboardingChat() {
     } else if (result.sideEffect?.type === 'restart' && user) {
       clearStoredOnboardingEntry();
       setEntry(EMPTY_ONBOARDING_ENTRY);
-      applyStoreWelcomeState(user, { applyEntryDefaults: false });
+      applyStoreWelcomeState(user, false);
     }
   };
 

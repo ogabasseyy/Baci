@@ -1,5 +1,5 @@
 const DISALLOWED_STORE_NAME_CHARS = /[<>`{}\\]/;
-const DISALLOWED_PROTOCOL_PATTERN = /(?:javascript|data|vbscript)\s*:/i;
+const DISALLOWED_PROTOCOL_PATTERN = /^(?:javascript|data|vbscript)\s*:/i;
 
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {

@@ -1,3 +1,7 @@
+import {
+  type OnboardingChatData,
+  slugifyBusinessName,
+} from '@baci/shared/onboarding-chat';
 import { sanitizeOnboardingStoreName } from '@/lib/sanitize-onboarding-store-name';
 import { WEB_BUSINESS_TYPES } from './web-onboarding-chat-helpers';
 
@@ -101,6 +105,43 @@ function readStoredEntry(): OnboardingEntryContext | null {
   } catch {
     return null;
   }
+}
+
+export function applyOnboardingEntryDefaults(
+  base: OnboardingChatData,
+  entry: OnboardingEntryContext
+): OnboardingChatData {
+  return {
+    ...base,
+    ...(entry.category ? { businessType: entry.category } : {}),
+    ...(entry.businessName
+      ? {
+          businessName: entry.businessName,
+          slug: slugifyBusinessName(entry.businessName),
+        }
+      : {}),
+  };
+}
+
+export function buildInitialOnboardingWelcomeText(
+  entry: OnboardingEntryContext
+): string {
+  if (entry.businessName) {
+    return `Hi! I'm Baci. Your ${entry.businessName} storefront preview is ready — create your free account to claim it and launch in 2 minutes!`;
+  }
+  if (entry.categoryLabel) {
+    return `Hi! I'm Baci. Let's get your ${entry.categoryLabel} store live in a couple of minutes. First, how would you like to create your account?`;
+  }
+  return "Hi! I'm Baci. Let's get your online store live in a couple of minutes. First, how would you like to create your account?";
+}
+
+export function buildStoreWelcomeText(
+  needsName: boolean,
+  firstName: string
+): string {
+  return needsName
+    ? "Welcome to Baci! Let's set up your store together. First, what's your full name?"
+    : `Welcome to Baci, ${firstName}! Let's set up your store together. Where is your business based?`;
 }
 
 export function clearStoredOnboardingEntry(): void {

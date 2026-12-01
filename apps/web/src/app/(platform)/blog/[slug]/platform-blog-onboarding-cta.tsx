@@ -75,6 +75,7 @@ export function PlatformBlogOnboardingCta({
             name="name"
             type="text"
             placeholder="e.g. Lagos Threads"
+            minLength={2}
             maxLength={60}
             autoComplete="organization"
             className="h-11 w-full rounded-xl border border-input bg-background px-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:flex-1"

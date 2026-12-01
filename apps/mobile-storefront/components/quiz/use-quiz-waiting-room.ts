@@ -51,11 +51,7 @@ export function useQuizWaitingRoom({
   onExit: () => void;
   onStart: (eventId: string, termsAccepted: true) => void;
   refresh: RefreshEvents;
-  /**
-   * While true (e.g. the rules modal covers the lobby) a pending
-   * interstitial load is abandoned instead of presenting a full-screen ad
-   * over the modal.
-   */
+  /** While true, a pending interstitial load is abandoned. */
   suspended?: boolean;
   /**
    * While true (rewarded video or end card open) a start boundary waits in
@@ -222,6 +218,7 @@ export function useQuizWaitingRoom({
 
   useQuizStartInterstitialRequest({
     appStateRef,
+    eventId: initialEvent.id,
     getRemainingSeconds: () =>
       getRemainingSeconds(eventRef.current, offsetRef.current),
     isFullscreenAdActiveRef,

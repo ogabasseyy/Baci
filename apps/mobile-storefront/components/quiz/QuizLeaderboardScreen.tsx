@@ -6,6 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { AdSlot } from '@/components/ads/AdSlot';
 import { fetchQuizEvents } from '@/services/quiz';
 import { fetchQuizLeaderboard } from '@/services/quiz-leaderboard';
 import type { QuizEvent, QuizLeaderboard } from '@/services/quiz-types';
@@ -188,6 +189,11 @@ export function QuizLeaderboardScreen() {
               <Text style={styles.state}>No standings are available yet.</Text>
             )
           }
+          ListFooterComponent={
+            loading || error ? undefined : (
+              <AdSlot clearance="wide" placement="FOOTER_ANCHOR" />
+            )
+          }
           renderItem={({ item }) => (
             <QuizLeaderboardRow entry={item} styles={styles} />
           )}
@@ -219,6 +225,11 @@ export function QuizLeaderboardScreen() {
             <ActivityIndicator accessibilityLabel="Loading past quiz leaderboards" />
           ) : error ? undefined : (
             <Text style={styles.state}>No previous quiz leaderboards yet.</Text>
+          )
+        }
+        ListFooterComponent={
+          loading || error || events.length === 0 ? undefined : (
+            <AdSlot clearance="wide" placement="FOOTER_ANCHOR" />
           )
         }
         renderItem={({ item }) => (

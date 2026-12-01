@@ -34,6 +34,7 @@ function setup(getRemainingSeconds = 60) {
 function setupWithoutClear(getRemainingSeconds = 60) {
   const refs = {
     appStateRef: ref<AppStateStatus>('active'),
+    eventId: 'event-1',
     getRemainingSeconds: jest.fn(() => getRemainingSeconds),
     isFullscreenAdActiveRef: ref(false),
     isStartBlockedRef: ref(false),
@@ -63,9 +64,10 @@ async function flushPromises(): Promise<void> {
 
 describe('useQuizStartInterstitialRequest', () => {
   it('requests the interstitial when more than 30 seconds remain', () => {
-    setup(60);
+    const { options } = setup(60);
 
     expect(mockMaybeShowQuizStartInterstitial).toHaveBeenCalledTimes(1);
+    expect(options()?.eventId).toBe('event-1');
   });
 
   it.each([

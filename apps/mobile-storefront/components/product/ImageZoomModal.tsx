@@ -1,6 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -12,6 +12,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BLURHASH_VARIANTS } from '@/components/storefront/ProductCard';
 import { SPACING } from '@/constants/Colors';
+import { useModalDismissed } from '@/hooks/use-modal-dismissed';
 import { getOptionalGestureHandlerRuntime } from '@/lib/optional-gesture-handler';
 import { createSafeBoundedImageSource } from '@/lib/safe-bounded-image-source';
 import { useImageZoom } from './hooks/useImageZoom';
@@ -23,16 +24,32 @@ interface ImageZoomModalProps {
   images: string[];
   initialIndex: number;
   onClose: () => void;
+  onDismiss?: () => void;
   onIndexChange?: (index: number) => void;
 }
 
 export function ImageZoomModal(props: ImageZoomModalProps) {
-  if (!props.visible) return null;
-  return <ActiveImageZoomModal {...props} />;
+  const { isModalActive, onModalDismiss } = useModalDismissed(props.visible);
+  if (!isModalActive) return null;
+  return (
+    <Modal
+      visible={props.visible}
+      animationType="fade"
+      transparent
+      onDismiss={() => {
+        onModalDismiss();
+        props.onDismiss?.();
+      }}
+      onRequestClose={props.onClose}
+      statusBarTranslucent
+      accessibilityViewIsModal
+    >
+      {props.visible ? <ActiveImageZoomModal {...props} /> : null}
+    </Modal>
+  );
 }
 
 function ActiveImageZoomModal({
-  visible,
   images,
   initialIndex,
   onClose,
@@ -75,16 +92,18 @@ function ActiveImageZoomModal({
     totalImages: images.length,
     gestureRuntime: { Gesture },
   });
+  const previousInitialIndexRef = useRef(initialIndex);
+
+  useEffect(() => {
+    if (previousInitialIndexRef.current === initialIndex) return;
+    previousInitialIndexRef.current = initialIndex;
+    setCurrentIndex(initialIndex);
+    resetTransformImmediate();
+  }, [initialIndex, resetTransformImmediate]);
   const zoomDecodeBounds = getImageZoomDecodeBounds({
     height: screenHeight * 0.7,
     width: screenWidth,
   });
-
-  // Reset transforms and restore initial index each time the modal is shown
-  const handleModalOpen = () => {
-    setCurrentIndex(initialIndex);
-    resetTransformImmediate();
-  };
 
   const zoomableImage = (
     <Animated.View style={styles.imageWrapper}>
@@ -107,152 +126,142 @@ function ActiveImageZoomModal({
   );
 
   return (
-    <Modal
-      visible={visible}
-      animationType="fade"
-      transparent
-      onRequestClose={onClose}
-      onShow={handleModalOpen}
-      statusBarTranslucent
-      accessibilityViewIsModal
-    >
-      <View style={styles.container}>
-        {/* Background */}
-        <Animated.View
-          entering={FadeIn.duration(200)}
-          exiting={FadeOut.duration(200)}
-          style={styles.backdrop}
-        />
+    <View style={styles.container}>
+      {/* Background */}
+      <Animated.View
+        entering={FadeIn.duration(200)}
+        exiting={FadeOut.duration(200)}
+        style={styles.backdrop}
+      />
 
-        {/* Header */}
-        <Animated.View
-          entering={FadeIn.duration(300).delay(100)}
-          style={[styles.header, { paddingTop: insets.top + SPACING.sm }]}
+      {/* Header */}
+      <Animated.View
+        entering={FadeIn.duration(300).delay(100)}
+        style={[styles.header, { paddingTop: insets.top + SPACING.sm }]}
+      >
+        <Pressable
+          onPress={onClose}
+          style={styles.closeButton}
+          hitSlop={12}
+          accessibilityLabel="Close image viewer"
+          accessibilityRole="button"
+          accessibilityHint="Double tap to close the full screen image viewer"
         >
-          <Pressable
-            onPress={onClose}
-            style={styles.closeButton}
-            hitSlop={12}
-            accessibilityLabel="Close image viewer"
-            accessibilityRole="button"
-            accessibilityHint="Double tap to close the full screen image viewer"
-          >
-            <Ionicons name="close" size={28} color="#FFF" />
-          </Pressable>
+          <Ionicons name="close" size={28} color="#FFF" />
+        </Pressable>
 
-          {images.length > 1 && (
-            <View style={styles.counter}>
-              <Text style={styles.counterText}>
-                {currentIndex + 1} / {images.length}
-              </Text>
-            </View>
-          )}
-        </Animated.View>
-
-        {/* Zoomable Image */}
-        {GestureDetector && composedGesture ? (
-          <GestureDetector gesture={composedGesture}>
-            {zoomableImage}
-          </GestureDetector>
-        ) : (
-          zoomableImage
-        )}
-
-        {/* Navigation Arrows */}
         {images.length > 1 && (
-          <>
-            {currentIndex > 0 && (
-              <Animated.View
-                entering={FadeIn.duration(200)}
-                style={[styles.navButton, styles.navLeft]}
-              >
-                <Pressable
-                  onPress={goToPrevious}
-                  style={styles.navButtonInner}
-                  hitSlop={16}
-                  accessibilityLabel="Previous image"
-                  accessibilityRole="button"
-                >
-                  <Ionicons name="chevron-back" size={32} color="#FFF" />
-                </Pressable>
-              </Animated.View>
-            )}
-            {currentIndex < images.length - 1 && (
-              <Animated.View
-                entering={FadeIn.duration(200)}
-                style={[styles.navButton, styles.navRight]}
-              >
-                <Pressable
-                  onPress={goToNext}
-                  style={styles.navButtonInner}
-                  hitSlop={16}
-                  accessibilityLabel="Next image"
-                  accessibilityRole="button"
-                >
-                  <Ionicons name="chevron-forward" size={32} color="#FFF" />
-                </Pressable>
-              </Animated.View>
-            )}
-          </>
+          <View style={styles.counter}>
+            <Text style={styles.counterText}>
+              {currentIndex + 1} / {images.length}
+            </Text>
+          </View>
         )}
+      </Animated.View>
 
-        {/* Thumbnail Strip */}
-        {images.length > 1 && (
-          <Animated.View
-            entering={FadeIn.duration(300).delay(200)}
-            style={[
-              styles.thumbnailStrip,
-              { paddingBottom: insets.bottom + SPACING.md },
-            ]}
-          >
-            <Animated.ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.thumbnailContainer}
+      {/* Zoomable Image */}
+      {GestureDetector && composedGesture ? (
+        <GestureDetector gesture={composedGesture}>
+          {zoomableImage}
+        </GestureDetector>
+      ) : (
+        zoomableImage
+      )}
+
+      {/* Navigation Arrows */}
+      {images.length > 1 && (
+        <>
+          {currentIndex > 0 && (
+            <Animated.View
+              entering={FadeIn.duration(200)}
+              style={[styles.navButton, styles.navLeft]}
             >
-              {images.map((img, idx) => (
-                <Pressable
-                  // biome-ignore lint/suspicious/noArrayIndexKey: image URLs have no stable ID
-                  key={idx}
-                  onPress={() => {
-                    resetTransform();
-                    handleIndexChange(idx);
-                  }}
-                  style={[
-                    styles.thumbnail,
-                    currentIndex === idx && styles.thumbnailActive,
-                  ]}
-                  accessibilityLabel={`Go to image ${idx + 1}`}
-                  accessibilityRole="button"
-                >
-                  <Image
-                    source={createSafeBoundedImageSource({
-                      fit: 'cover',
-                      height: 56,
-                      uri: img,
-                      width: 56,
-                    })}
-                    style={styles.thumbnailImage}
-                    contentFit="cover"
-                    autoplay={false}
-                    placeholder={{ blurhash: BLURHASH_VARIANTS.default }}
-                    transition={150}
-                    cachePolicy="memory-disk"
-                  />
-                </Pressable>
-              ))}
-            </Animated.ScrollView>
-          </Animated.View>
-        )}
+              <Pressable
+                onPress={goToPrevious}
+                style={styles.navButtonInner}
+                hitSlop={16}
+                accessibilityLabel="Previous image"
+                accessibilityRole="button"
+              >
+                <Ionicons name="chevron-back" size={32} color="#FFF" />
+              </Pressable>
+            </Animated.View>
+          )}
+          {currentIndex < images.length - 1 && (
+            <Animated.View
+              entering={FadeIn.duration(200)}
+              style={[styles.navButton, styles.navRight]}
+            >
+              <Pressable
+                onPress={goToNext}
+                style={styles.navButtonInner}
+                hitSlop={16}
+                accessibilityLabel="Next image"
+                accessibilityRole="button"
+              >
+                <Ionicons name="chevron-forward" size={32} color="#FFF" />
+              </Pressable>
+            </Animated.View>
+          )}
+        </>
+      )}
 
-        {/* Zoom Hint */}
+      {/* Thumbnail Strip */}
+      {images.length > 1 && (
         <Animated.View
-          entering={FadeIn.duration(300).delay(500)}
-          style={styles.hint}
+          entering={FadeIn.duration(300).delay(200)}
+          style={[
+            styles.thumbnailStrip,
+            { paddingBottom: insets.bottom + SPACING.md },
+          ]}
         >
-          <Text style={styles.hintText}>Pinch or double-tap to zoom</Text>
+          <Animated.ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.thumbnailContainer}
+          >
+            {images.map((img, idx) => (
+              <Pressable
+                // biome-ignore lint/suspicious/noArrayIndexKey: image URLs have no stable ID
+                key={idx}
+                onPress={() => {
+                  resetTransform();
+                  handleIndexChange(idx);
+                }}
+                style={[
+                  styles.thumbnail,
+                  currentIndex === idx && styles.thumbnailActive,
+                ]}
+                accessibilityLabel={`Go to image ${idx + 1}`}
+                accessibilityRole="button"
+              >
+                <Image
+                  source={createSafeBoundedImageSource({
+                    fit: 'cover',
+                    height: 56,
+                    uri: img,
+                    width: 56,
+                  })}
+                  style={styles.thumbnailImage}
+                  contentFit="cover"
+                  autoplay={false}
+                  placeholder={{ blurhash: BLURHASH_VARIANTS.default }}
+                  transition={150}
+                  cachePolicy="memory-disk"
+                />
+              </Pressable>
+            ))}
+          </Animated.ScrollView>
         </Animated.View>
-      </View>
-    </Modal>
+      )}
+
+      {/* Zoom Hint */}
+      <Animated.View
+        entering={FadeIn.duration(300).delay(500)}
+        style={styles.hint}
+      >
+        <Text style={styles.hintText}>Pinch or double-tap to zoom</Text>
+      </Animated.View>
+    </View>
   );
 }

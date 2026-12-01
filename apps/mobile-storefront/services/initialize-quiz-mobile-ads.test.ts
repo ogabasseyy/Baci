@@ -18,7 +18,7 @@ jest.mock('react-native-google-mobile-ads', () => ({
     loadAndShowConsentFormIfRequired: mockLoadForm,
     getConsentInfo: mockGetConsentInfo,
   },
-  MaxAdContentRating: { T: 'T' },
+  MaxAdContentRating: { MA: 'MA', T: 'T' },
   default: () => ({
     initialize: mockInitialize,
     setRequestConfiguration: mockSetRequestConfiguration,
@@ -53,7 +53,7 @@ describe('initializeQuizMobileAds', () => {
     expect(mockLoadForm).toHaveBeenCalledTimes(1);
     expect(mockGetConsentInfo).toHaveBeenCalledTimes(1);
     expect(mockSetRequestConfiguration).toHaveBeenCalledWith({
-      maxAdContentRating: 'T',
+      maxAdContentRating: 'MA',
       tagForChildDirectedTreatment: false,
       tagForUnderAgeOfConsent: false,
       testDeviceIdentifiers: ['EMULATOR'],
@@ -73,6 +73,7 @@ describe('initializeQuizMobileAds', () => {
 
     expect(mockSetRequestConfiguration).toHaveBeenCalledWith(
       expect.objectContaining({
+        maxAdContentRating: 'T',
         tagForChildDirectedTreatment: false,
         tagForUnderAgeOfConsent: true,
       })

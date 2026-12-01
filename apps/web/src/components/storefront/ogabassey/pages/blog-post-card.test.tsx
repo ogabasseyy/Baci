@@ -1,7 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { BLOG_LISTING_CARD_IMAGE_SIZES } from '@/components/storefront/ogabassey/config/blog-media';
+import {
+  BLOG_LISTING_CARD_IMAGE_HEIGHT,
+  BLOG_LISTING_CARD_IMAGE_SIZES,
+  BLOG_LISTING_CARD_IMAGE_WIDTH,
+} from '@/components/storefront/ogabassey/config/blog-media';
 import type { BlogPostData } from '@/templates/registry';
 import { BlogPostCard } from './blog-post-card';
 
@@ -69,6 +73,14 @@ describe('BlogPostCard', () => {
     );
     expect(avifSource).not.toBeNull();
     expect(avifSource).toHaveAttribute('sizes', BLOG_LISTING_CARD_IMAGE_SIZES);
+    expect(avifSource).toHaveAttribute(
+      'width',
+      String(BLOG_LISTING_CARD_IMAGE_WIDTH)
+    );
+    expect(avifSource).toHaveAttribute(
+      'height',
+      String(BLOG_LISTING_CARD_IMAGE_HEIGHT)
+    );
     const avifSrcSet = avifSource?.getAttribute('srcset') ?? '';
     expect(avifSrcSet).toContain('format=avif');
     expect(avifSrcSet).toContain('quality=50');
@@ -85,6 +97,16 @@ describe('BlogPostCard', () => {
     const image = screen.getByRole('img', { name: 'Regular Post' });
     expect(image).toHaveAttribute('loading', 'lazy');
     expect(image).toHaveAttribute('fetchpriority', 'low');
+    expect(image).toHaveAttribute(
+      'width',
+      String(BLOG_LISTING_CARD_IMAGE_WIDTH)
+    );
+    expect(image).toHaveAttribute(
+      'height',
+      String(BLOG_LISTING_CARD_IMAGE_HEIGHT)
+    );
+    expect(image).toHaveClass('h-full', 'w-full', 'object-cover');
+    expect(image.style.position).not.toBe('absolute');
     expect(image).toHaveAttribute('sizes', BLOG_LISTING_CARD_IMAGE_SIZES);
     expect(image.getAttribute('src')).toContain('width=750,quality=50,format=jpeg');
     expect(image.getAttribute('srcset')).toContain('format=jpeg');
@@ -116,6 +138,16 @@ describe('BlogPostCard', () => {
     const image = screen.getByRole('img', { name: 'Regular Post' });
     expect(image).toHaveAttribute('loading', 'lazy');
     expect(image).toHaveAttribute('fetchpriority', 'low');
+    expect(image).toHaveAttribute(
+      'width',
+      String(BLOG_LISTING_CARD_IMAGE_WIDTH)
+    );
+    expect(image).toHaveAttribute(
+      'height',
+      String(BLOG_LISTING_CARD_IMAGE_HEIGHT)
+    );
+    expect(image).toHaveClass('h-full', 'w-full', 'object-cover');
+    expect(image.style.position).not.toBe('absolute');
     expect(image).toHaveAttribute('sizes', BLOG_LISTING_CARD_IMAGE_SIZES);
     expect(image.getAttribute('src')).toBe(
       'https://cdn.example.com/regular.jpg?w=750&q=50'

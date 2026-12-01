@@ -262,6 +262,7 @@ body:has([data-blog-listing-filtered]) [data-blog-lcp-hero] {
 @source "./[slug]/(blog)";
 @source "../../components/storefront/ogabassey/pages/blog.tsx";
 @source "../../components/storefront/ogabassey/pages/blog-featured-story.tsx";
+@source "../../components/storefront/ogabassey/pages/blog-post-card.tsx";
 @source "../../components/storefront/ogabassey/pages/ad-config.ts";
 @source "../../components/storefront/ogabassey/seo/informational-cluster-index.tsx";
 @source "../../components/storefront/ogabassey/components/AdUnit.tsx";

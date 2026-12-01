@@ -1,7 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { BLOG_LISTING_CARD_IMAGE_SIZES } from '../config/blog-media';
+import {
+  BLOG_LISTING_CARD_IMAGE_HEIGHT,
+  BLOG_LISTING_CARD_IMAGE_SIZES,
+  BLOG_LISTING_CARD_IMAGE_WIDTH,
+} from '../config/blog-media';
 import { OgabasseyV2Blog, type BlogPost } from './blog';
 
 interface MockNextImageProps {
@@ -105,6 +109,8 @@ describe('OgabasseyV2Blog', () => {
     expect(gridImage).toHaveAttribute('loading', 'lazy');
     expect(gridImage).toHaveAttribute('fetchpriority', 'low');
     expect(gridImage).toHaveAttribute('sizes', BLOG_LISTING_CARD_IMAGE_SIZES);
+    expect(gridImage).toHaveAttribute('width', String(BLOG_LISTING_CARD_IMAGE_WIDTH));
+    expect(gridImage).toHaveAttribute('height', String(BLOG_LISTING_CARD_IMAGE_HEIGHT));
   });
 
   it('falls back before rendering Next Image when blog image URLs are malformed', () => {

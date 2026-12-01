@@ -3,6 +3,7 @@ import { applyCartSnapshotCookies } from '@/lib/cart/apply-cart-snapshot-cookies
 import { getCartProofEnvironment } from '@/lib/cart/cart-runtime-env';
 import { finalizeCartCorsResponse } from '@/lib/cart/finalize-cart-cors-response';
 import { upgradeLegacySessionPrincipal } from '@/lib/cart/grant-operations';
+import { resolvePreResolutionQuotaCorsOrigin } from '@/lib/cart/pre-resolution-quota-cors-origin';
 import {
   type CartRequestContextDeps,
   cachedCartMerchantLookups,
@@ -53,6 +54,10 @@ export async function readCartSnapshotResponse(
   request: NextRequest,
   timer: CartServerTimer
 ) {
+  const preCorsOrigin = resolvePreResolutionQuotaCorsOrigin(
+    request,
+    '/api/storefront/cart'
+  );
   let verifiedCrossOrigin: string | null = null;
   try {
     const deps = buildCartRouteContextDeps(
@@ -80,7 +85,8 @@ export async function readCartSnapshotResponse(
         request.headers.get('x-baci-cart-probe') === '1';
       return finalizeCartCorsResponse(
         probe ? emptyCartProbeResponse() : cartErrorResponse(context.error),
-        verifiedCrossOrigin
+        verifiedCrossOrigin ??
+          (context.error === 'temporarily_unavailable' ? preCorsOrigin : null)
       );
     }
 
@@ -169,7 +175,7 @@ export async function readCartSnapshotResponse(
     });
     return finalizeCartCorsResponse(
       cartErrorResponse('temporarily_unavailable'),
-      verifiedCrossOrigin
+      verifiedCrossOrigin ?? preCorsOrigin
     );
   }
 }

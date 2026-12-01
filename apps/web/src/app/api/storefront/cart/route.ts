@@ -4,6 +4,7 @@ import { applyCartSnapshotCookies } from '@/lib/cart/apply-cart-snapshot-cookies
 import { getCartProofEnvironment } from '@/lib/cart/cart-runtime-env';
 import { handleCartCorsPreflight } from '@/lib/cart/edge-cart-cors';
 import { finalizeCartCorsResponse } from '@/lib/cart/finalize-cart-cors-response';
+import { resolvePreResolutionQuotaCorsOrigin } from '@/lib/cart/pre-resolution-quota-cors-origin';
 import { checkAnonymousCartQuota } from '@/lib/cart/quota-identity';
 import {
   type CartRequestContextDeps,
@@ -73,6 +74,10 @@ export async function GET(request: NextRequest) {
  * session proof (body plus merchant-namespaced cookie on same-origin hosts).
  */
 export async function POST(request: NextRequest) {
+  const preCorsOrigin = resolvePreResolutionQuotaCorsOrigin(
+    request,
+    '/api/storefront/cart'
+  );
   let verifiedCrossOrigin: string | null = null;
   try {
     const csrf = await checkCsrfProtection(request);
@@ -97,7 +102,8 @@ export async function POST(request: NextRequest) {
       }
       return finalizeCartCorsResponse(
         cartErrorResponse(context.error),
-        verifiedCrossOrigin
+        verifiedCrossOrigin ??
+          (context.error === 'temporarily_unavailable' ? preCorsOrigin : null)
       );
     }
 
@@ -235,7 +241,7 @@ export async function POST(request: NextRequest) {
     });
     return finalizeCartCorsResponse(
       cartErrorResponse('temporarily_unavailable'),
-      verifiedCrossOrigin
+      verifiedCrossOrigin ?? preCorsOrigin
     );
   }
 }

@@ -8,6 +8,7 @@ import {
   type IssueHandoffResult,
   issueCartHandoff,
 } from '@/lib/cart/handoff';
+import { resolvePreResolutionQuotaCorsOrigin } from '@/lib/cart/pre-resolution-quota-cors-origin';
 import {
   type CartRequestContextDeps,
   checkCartQuota,
@@ -48,6 +49,10 @@ export function OPTIONS(request: NextRequest) {
  * so checkout handoff never loops back to an untrusted custom domain or worker.
  */
 export async function POST(request: NextRequest) {
+  const preCorsOrigin = resolvePreResolutionQuotaCorsOrigin(
+    request,
+    '/api/storefront/cart/handoff'
+  );
   let verifiedCrossOrigin: string | null = null;
   try {
     const csrf = await checkCsrfProtection(request);
@@ -83,7 +88,8 @@ export async function POST(request: NextRequest) {
       }
       return finalizeCartCorsResponse(
         cartErrorResponse(context.error),
-        verifiedCrossOrigin
+        verifiedCrossOrigin ??
+          (context.error === 'temporarily_unavailable' ? preCorsOrigin : null)
       );
     }
 
@@ -184,7 +190,7 @@ export async function POST(request: NextRequest) {
     console.error('Unexpected error in POST /api/storefront/cart/handoff');
     return finalizeCartCorsResponse(
       cartErrorResponse('temporarily_unavailable'),
-      verifiedCrossOrigin
+      verifiedCrossOrigin ?? preCorsOrigin
     );
   }
 }

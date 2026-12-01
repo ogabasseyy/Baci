@@ -7,6 +7,7 @@ import {
   loadLiveGrantOperations,
   upgradeLegacySessionPrincipal,
 } from '@/lib/cart/grant-operations';
+import { resolvePreResolutionQuotaCorsOrigin } from '@/lib/cart/pre-resolution-quota-cors-origin';
 import {
   cachedCartMerchantLookups,
   checkCartQuota,
@@ -61,6 +62,10 @@ async function applyCommand(
   request: NextRequest,
   timer: CartServerTimer
 ): Promise<Response> {
+  const preCorsOrigin = resolvePreResolutionQuotaCorsOrigin(
+    request,
+    '/api/storefront/cart/commands'
+  );
   let verifiedCrossOrigin: string | null = null;
   try {
     const csrf = await timer.measure('csrf', () =>
@@ -100,7 +105,8 @@ async function applyCommand(
       }
       return finalizeCartCorsResponse(
         cartErrorResponse(context.error),
-        verifiedCrossOrigin
+        verifiedCrossOrigin ??
+          (context.error === 'temporarily_unavailable' ? preCorsOrigin : null)
       );
     }
 
@@ -238,7 +244,7 @@ async function applyCommand(
     });
     return finalizeCartCorsResponse(
       cartErrorResponse('temporarily_unavailable'),
-      verifiedCrossOrigin
+      verifiedCrossOrigin ?? preCorsOrigin
     );
   }
 }

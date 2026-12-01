@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +12,12 @@ const CATEGORY_SHELL_DESCENDANT_ENTRYPOINTS = [
   'components/storefront/ogabassey/seo/category-hub-sections.tsx',
 ];
 
+const MERCHANT_HOOK_DEFINITIONS = new Set([
+  'hooks/use-merchant-client.tsx',
+  'hooks/merchant/use-merchant.ts',
+  'hooks/merchant/merchant-context.ts',
+]);
+
 const AUDITED_MERCHANT_READERS = new Set([
   'components/storefront/ogabassey/pages/category-page.tsx',
   'components/storefront/ogabassey/components/ProductCard.tsx',
@@ -20,6 +26,37 @@ const AUDITED_MERCHANT_READERS = new Set([
 
 const DROPPED_MERCHANT_FIELDS_PATTERN =
   /\b(?:is_published|template_id|brand_colors|feature_settings|custom_domain|navigationCategories|hero_slides|mobile_hero_slides|about_page|faq_items|published_config)\b/;
+
+const MERCHANT_HOOK_BINDING_PATTERN =
+  /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*useMerchant(?:Safe)?\b/g;
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function expectNoDisallowedMerchantReads(source: string) {
+  expect(source).not.toMatch(DROPPED_MERCHANT_FIELDS_PATTERN);
+  expect(source).not.toMatch(
+    /useMerchant(?:Safe)?\([^)]*\)\s*(?:\?\.|\.)\s*loading\b/
+  );
+  expect(source).not.toMatch(
+    /\{[^}]*\bloading\b[^}]*\}\s*=\s*useMerchant(?:Safe)?\b/
+  );
+
+  const boundVars = new Set(['merchant', 'merchantContext', 'ctx']);
+  for (const match of source.matchAll(MERCHANT_HOOK_BINDING_PATTERN)) {
+    if (match[1]) boundVars.add(match[1]);
+  }
+  const varsAlternation = [...boundVars].map(escapeRegex).join('|');
+  expect(source).not.toMatch(
+    new RegExp(`\\b(?:${varsAlternation})\\s*(?:\\?\\.|\\.)\\s*loading\\b`)
+  );
+  expect(source).not.toMatch(
+    new RegExp(
+      `\\{[^}]*\\bloading\\b[^}]*\\}\\s*=\\s*(?:${varsAlternation})\\b`
+    )
+  );
+}
 
 function resolveLocalImport(
   fromFile: string,
@@ -39,7 +76,11 @@ function resolveLocalImport(
     join(basePath, 'index.ts'),
     join(basePath, 'index.tsx'),
   ]) {
-    if (existsSync(candidate) && candidate.startsWith(WEB_SRC_ROOT)) {
+    if (
+      existsSync(candidate) &&
+      statSync(candidate).isFile() &&
+      candidate.startsWith(WEB_SRC_ROOT)
+    ) {
       return candidate;
     }
   }
@@ -51,7 +92,8 @@ function collectCategoryShellRuntimeFiles(): string[] {
   const queue = CATEGORY_SHELL_DESCENDANT_ENTRYPOINTS.map((relPath) =>
     join(WEB_SRC_ROOT, relPath)
   );
-  const importRegex = /from\s+['"]([^'"]+)['"]/g;
+  const importFromRegex =
+    /(?:^|\n)\s*(?:import|export)\s+(type\b)?[^;]*?\bfrom\s+['"]([^'"]+)['"]/g;
 
   while (queue.length > 0) {
     const file = queue.pop();
@@ -59,9 +101,10 @@ function collectCategoryShellRuntimeFiles(): string[] {
     visited.add(file);
 
     const source = readFileSync(file, 'utf8');
-    for (const match of source.matchAll(importRegex)) {
-      const specifier = match[1];
-      if (!specifier || specifier.startsWith('@/hooks/')) continue;
+    for (const match of source.matchAll(importFromRegex)) {
+      const isTypeOnly = Boolean(match[1]);
+      const specifier = match[2];
+      if (isTypeOnly || !specifier) continue;
       const target = resolveLocalImport(file, specifier);
       if (target && !visited.has(target)) {
         queue.push(target);
@@ -73,25 +116,56 @@ function collectCategoryShellRuntimeFiles(): string[] {
 }
 
 describe('CategoryPageMerchantShell descendant contract', () => {
-  it('ensures runtime descendants inside the shell read only basePath/slug without dropped fields', () => {
+  it('traces components and hooks inside the shell and forbids dropped-field or loading reads', () => {
     const runtimeFiles = collectCategoryShellRuntimeFiles();
-    expect(runtimeFiles.length).toBeGreaterThanOrEqual(15);
+    const relPaths = runtimeFiles.map((file) =>
+      file.slice(WEB_SRC_ROOT.length + 1).replace(/\\/g, '/')
+    );
+
+    expect(runtimeFiles.length).toBeGreaterThanOrEqual(20);
+    expect(relPaths).toContain('hooks/cart/cart-context.tsx');
+    expect(relPaths).toContain('hooks/use-merchant-client.tsx');
 
     const discoveredReaders = new Set<string>();
 
     for (const file of runtimeFiles) {
-      const relPath = file.slice(WEB_SRC_ROOT.length + 1);
+      const relPath = file.slice(WEB_SRC_ROOT.length + 1).replace(/\\/g, '/');
       const source = readFileSync(file, 'utf8');
 
-      if (/useMerchant(?:Safe)?\b/.test(source)) {
+      expect(source).not.toMatch(/\buseMerchantFeatures\b/);
+
+      if (
+        !MERCHANT_HOOK_DEFINITIONS.has(relPath) &&
+        /\b(?:useMerchant(?:Safe)?|useCurrency)\b/.test(source)
+      ) {
         discoveredReaders.add(relPath);
-        expect(source).not.toMatch(DROPPED_MERCHANT_FIELDS_PATTERN);
-        expect(source).not.toMatch(
-          /useMerchant(?:Safe)?\([^)]*\)\s*(?:\?\.)?\s*\.\s*loading\b/
-        );
+        expectNoDisallowedMerchantReads(source);
       }
     }
 
     expect(discoveredReaders).toEqual(AUDITED_MERCHANT_READERS);
+  });
+
+  it('rejects both dot and optional-chain loading reads plus destructured loading', () => {
+    for (const badSource of [
+      'const x = merchantContext.loading;',
+      'const x = merchantContext?.loading;',
+      'const x = merchant?.loading;',
+      'const x = useMerchantSafe()?.loading;',
+      'const x = useMerchant().loading;',
+      'const { loading } = useMerchantSafe() ?? {};',
+      'const m = useMerchantSafe(); const { loading } = m ?? {};',
+      'const m = useMerchantSafe(); const x = m?.loading;',
+      'const merchantContext = useMerchantSafe(); const { loading } = merchantContext ?? {};',
+      'const flag = merchant?.feature_settings?.blog_enabled;',
+    ]) {
+      expect(() => expectNoDisallowedMerchantReads(badSource)).toThrow();
+    }
+
+    expect(() =>
+      expectNoDisallowedMerchantReads(
+        'const basePath = useMerchantSafe()?.basePath ?? "";'
+      )
+    ).not.toThrow();
   });
 });

@@ -16,6 +16,7 @@ export interface QuizEdgeEventsSnapshotInput {
   merchantId: string;
   merchantSlug?: string;
   hasActiveTestEvents?: boolean;
+  sourceUpdatedAtMs?: number;
   events: readonly Record<string, unknown>[];
 }
 
@@ -53,6 +54,9 @@ export async function pushQuizEventsSnapshotToEdge(
           merchantId: input.merchantId,
           ...(input.merchantSlug ? { merchantSlug: input.merchantSlug } : {}),
           ...(input.hasActiveTestEvents ? { hasActiveTestEvents: true } : {}),
+          ...(input.sourceUpdatedAtMs !== undefined
+            ? { sourceUpdatedAtMs: input.sourceUpdatedAtMs }
+            : {}),
           events: input.events,
         }),
         signal: controller.signal,
@@ -156,6 +160,7 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
         ? { merchantSlug: merchant.slug }
         : {}),
       hasActiveTestEvents,
+      sourceUpdatedAtMs: nowMs,
       events: publicEvents,
     },
     options

@@ -198,7 +198,7 @@ export async function startQuizEdgeAttempt(
         `/api/quiz/events/${encodeURIComponent(eventId)}/start`,
         { ...startFields, appVersion, platform },
         quizV2AttemptResponseSchema,
-        extraHeaders ? 1 : 2,
+        2,
         extraHeaders
       )
   );

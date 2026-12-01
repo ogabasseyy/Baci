@@ -233,8 +233,8 @@ export async function syncFinalizedEdgeQuizShards(
           (Number.isFinite(parsedEnd) ? parsedEnd : nowMs) + RETENTION_MS;
         await refreshMaterializedEventPrivacy({
           client,
-          untyped,
           eventId: event.id,
+          merchantId: event.merchant_id,
           retentionExpiresAtMs: eventRetentionMs,
           publishedStatus: isFinalizedEventRegulatoryReady(event)
             ? 'completed'

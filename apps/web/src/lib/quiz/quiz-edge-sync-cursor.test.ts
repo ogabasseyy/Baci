@@ -63,7 +63,7 @@ describe('quiz-edge-sync-cursor', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(
       JSON.parse(String((fetchMock.mock.calls[2]?.[1] as RequestInit).body))
-    ).toEqual({ cursor: null });
+    ).toEqual({ cursor: null, expectedCursor: 'evt-075' });
   });
 
   it('returns ok:false without caching null on non-OK responses, network failures, or expired budgets', async () => {

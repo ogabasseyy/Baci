@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuizFinalizationClient } from './quiz-edge-auto-publish-client';
-import type { UntypedTableClient } from './quiz-edge-auto-publish-mapper';
 import { refreshMaterializedEventPrivacy } from './quiz-edge-privacy-refresh';
 import { resetPublishedEdgeEventsState } from './quiz-edge-sync-cursor';
 
@@ -9,7 +8,7 @@ describe('refreshMaterializedEventPrivacy', () => {
     resetPublishedEdgeEventsState();
   });
 
-  it('pushes suppressions immediately and resumes participant deleted-customer scans across sweeps', async () => {
+  it('pushes suppressions immediately and resumes merchant-wide deleted-customer scans across sweeps', async () => {
     let savedCursor: string | null = null;
     const pushedBodies: unknown[] = [];
 
@@ -32,8 +31,8 @@ describe('refreshMaterializedEventPrivacy', () => {
       return new Response('not found', { status: 404 });
     });
 
-    const participants = Array.from({ length: 600 }, (_, i) => ({
-      customer_id: `cust-${i}`,
+    const deletedCustomers = Array.from({ length: 502 }, (_, i) => ({
+      id: `cust-${String(i).padStart(4, '0')}`,
     }));
     const client = {
       from(table: string) {
@@ -52,70 +51,68 @@ describe('refreshMaterializedEventPrivacy', () => {
           };
         }
         if (table === 'customers') {
-          return {
-            select: () => ({
-              in: async (_col: string, ids: string[]) => ({
-                data: ids.map((id) => ({
-                  id,
-                  user_id: `u-${id}`,
-                  deleted_at: id === 'cust-550' ? '2026-12-01T09:20:00Z' : null,
-                })),
+          let gtId: string | null = null;
+          let limitCount = 500;
+          const chain = {
+            select: () => chain,
+            eq: () => chain,
+            not: () => chain,
+            order: () => chain,
+            limit: (n: number) => {
+              limitCount = n;
+              return chain;
+            },
+            gt: (_col: string, val: string) => {
+              gtId = val;
+              return chain;
+            },
+            // biome-ignore lint/suspicious/noThenProperty: Supabase query builder is thenable
+            then: (resolve: (val: unknown) => void) =>
+              resolve({
+                data: deletedCustomers
+                  .filter((c) => !gtId || c.id > gtId)
+                  .slice(0, limitCount),
                 error: null,
               }),
-            }),
           };
+          return chain;
         }
         throw new Error(`Unexpected table ${table}`);
       },
     } as unknown as QuizFinalizationClient;
 
-    const untyped = {
-      from: () => ({
-        select: () => ({
-          eq: () => ({
-            order: () => ({
-              range: async (from: number, to: number) => ({
-                data: participants.slice(from, to + 1),
-                error: null,
-              }),
-            }),
-          }),
-        }),
-      }),
-    } as unknown as UntypedTableClient;
-
-    // First sweep: allow suppressions + page 0 (500 rows), then exhaust budget before page 1
-    let pageChecks = 0;
+    // First sweep: allow suppressions + page 0 (500 deleted customers), then exhaust budget before page 1
+    let budgetCalls = 0;
     await refreshMaterializedEventPrivacy({
       client,
-      untyped,
       eventId: '11111111-1111-4111-8111-111111111111',
+      merchantId: 'merch-1',
+      retentionExpiresAtMs: 9_999_999,
       workerUrl: 'https://edge.test',
       coordinatorSecret: 'secret',
       fetchImpl: fetchMock,
       remainingBudgetMs: () => {
-        pageChecks += 1;
-        return pageChecks <= 3 ? 2_000 : -10;
+        budgetCalls += 1;
+        return budgetCalls <= 4 ? 2_000 : -10;
       },
     });
 
-    // Suppressions pushed immediately and cursor persisted at offset 500
-    expect(pushedBodies).toEqual([
-      {
-        eventId: '11111111-1111-4111-8111-111111111111',
-        suppressedAttemptIds: ['att-sup-1'],
-        deletedCustomerIds: [],
-        mode: 'append',
-      },
-    ]);
-    expect(savedCursor).toBe('500');
+    expect(savedCursor).toBe('cust-0499');
+    expect(pushedBodies[0]).toEqual({
+      eventId: '11111111-1111-4111-8111-111111111111',
+      suppressedAttemptIds: ['att-sup-1'],
+      deletedCustomerIds: [],
+      mode: 'append',
+      retentionExpiresAtMs: 9_999_999,
+    });
 
-    // Second sweep (after cold start): resumes at 500, finds cust-550, pushes append, resets cursor
+    // Second sweep resumes after cust-0499, finds cust-0500 & cust-0501 (including nonparticipants), resets cursor
     resetPublishedEdgeEventsState();
     await refreshMaterializedEventPrivacy({
       client,
-      untyped,
       eventId: '11111111-1111-4111-8111-111111111111',
+      merchantId: 'merch-1',
+      retentionExpiresAtMs: 9_999_999,
       workerUrl: 'https://edge.test',
       coordinatorSecret: 'secret',
       fetchImpl: fetchMock,
@@ -126,8 +123,9 @@ describe('refreshMaterializedEventPrivacy', () => {
     expect(pushedBodies).toContainEqual({
       eventId: '11111111-1111-4111-8111-111111111111',
       suppressedAttemptIds: [],
-      deletedCustomerIds: ['cust-550'],
+      deletedCustomerIds: ['cust-0500', 'cust-0501'],
       mode: 'append',
+      retentionExpiresAtMs: 9_999_999,
     });
   });
 });

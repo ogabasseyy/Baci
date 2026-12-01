@@ -1077,9 +1077,23 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           await readJsonBody(request),
           Date.now()
         );
+        const existing =
+          await this.ctx.storage.get<QuizEventsSnapshot>('events_snapshot');
+        const existingRev =
+          existing?.sourceUpdatedAtMs ?? existing?.updatedAtMs;
+        const incomingRev = snapshot.sourceUpdatedAtMs ?? snapshot.updatedAtMs;
+        if (existingRev !== undefined && incomingRev < existingRev) {
+          return jsonResponse({
+            ok: true,
+            applied: false,
+            merchantId: existing?.merchantId ?? snapshot.merchantId,
+            updatedAtMs: existing?.updatedAtMs ?? snapshot.updatedAtMs,
+          });
+        }
         await this.ctx.storage.put('events_snapshot', snapshot);
         return jsonResponse({
           ok: true,
+          applied: true,
           merchantId: snapshot.merchantId,
           eventCount: snapshot.events.length,
           updatedAtMs: snapshot.updatedAtMs,
@@ -1153,7 +1167,18 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         request.method === 'POST' &&
         url.pathname === '/internal/sync-cursor'
       ) {
-        const body = await readJsonBody<{ cursor?: string | null }>(request);
+        const body = await readJsonBody<{
+          cursor?: string | null;
+          expectedCursor?: string | null;
+        }>(request);
+        const current =
+          (await this.ctx.storage.get<string | null>('sync_cursor')) ?? null;
+        if (
+          body.expectedCursor !== undefined &&
+          current !== body.expectedCursor
+        ) {
+          return jsonResponse({ ok: true, applied: false, cursor: current });
+        }
         const cursor =
           typeof body.cursor === 'string' && body.cursor.trim().length > 0
             ? body.cursor.trim()
@@ -1163,7 +1188,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         } else {
           await this.ctx.storage.put('sync_cursor', cursor);
         }
-        return jsonResponse({ ok: true, cursor });
+        return jsonResponse({ ok: true, applied: true, cursor });
       }
       return jsonResponse({ error: 'Not found', code: 'NOT_FOUND' }, 404);
     } catch (error) {

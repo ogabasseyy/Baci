@@ -52,12 +52,20 @@ function createMockSupabase(options: {
         return chain;
       }
       if (table === 'customers') {
+        let gtId: string | null = null;
         const chain = {
           select: () => chain,
           eq: () => chain,
           not: () => chain,
-          limit: async () => ({
-            data: options.customers.filter((c) => Boolean(c.deleted_at)),
+          order: () => chain,
+          gt: (_col: string, val: string) => {
+            gtId = val;
+            return chain;
+          },
+          limit: async (count: number) => ({
+            data: options.customers
+              .filter((c) => Boolean(c.deleted_at) && (!gtId || c.id > gtId))
+              .slice(0, count),
             error: null,
           }),
           in: async (_col: string, ids: string[]) => ({

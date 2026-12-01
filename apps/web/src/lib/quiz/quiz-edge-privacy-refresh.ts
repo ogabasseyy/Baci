@@ -2,9 +2,7 @@ import {
   CHUNK_SIZE,
   fetchAllEventAttemptIds,
   type QuizFinalizationClient,
-  resolveCustomerUserIds,
 } from './quiz-edge-auto-publish-client';
-import type { UntypedTableClient } from './quiz-edge-auto-publish-mapper';
 import {
   loadDurableCursor,
   pushEventPrivacyStateIfChanged,
@@ -13,8 +11,8 @@ import {
 
 export async function refreshMaterializedEventPrivacy(params: {
   client: QuizFinalizationClient;
-  untyped: UntypedTableClient;
   eventId: string;
+  merchantId: string;
   retentionExpiresAtMs?: number;
   publishedStatus?: 'completed' | 'cancelled';
   workerUrl: string;
@@ -58,7 +56,9 @@ export async function refreshMaterializedEventPrivacy(params: {
     });
   }
 
-  const cursorKey = `priv_${params.eventId.replace(/[^a-z0-9]/gi, '').slice(0, 24)}`;
+  // Resumable keyset scan of merchant-wide soft-deleted customers so both
+  // deleted participants and deleted nonparticipants are revoked on edge shards.
+  const cursorKey = `del_${params.eventId.replace(/[^a-z0-9]/gi, '').slice(0, 24)}`;
   const cursorLoad = await loadDurableCursor({
     workerUrl: params.workerUrl,
     coordinatorSecret: params.coordinatorSecret,
@@ -68,44 +68,42 @@ export async function refreshMaterializedEventPrivacy(params: {
   });
   if (!cursorLoad.ok) return;
 
-  const parsedOffset = cursorLoad.cursor
-    ? Number.parseInt(cursorLoad.cursor, 10)
-    : 0;
-  let offset =
-    Number.isFinite(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
+  let lastId = cursorLoad.cursor;
   let reachedEnd = false;
 
   for (;;) {
     if (params.remainingBudgetMs() <= 0) break;
-    const { data: rawPage, error: pageError } = await params.untyped
-      .from('quiz_event_results_v2')
-      .select('customer_id')
-      .eq('event_id', params.eventId)
-      .order('rank', { ascending: true })
-      .range(offset, offset + CHUNK_SIZE - 1);
-    if (pageError || !rawPage) break;
-    const rows = rawPage as Array<{ customer_id: string }>;
-    const resolved = await resolveCustomerUserIds(
-      params.client,
-      rows.map((row) => row.customer_id)
-    );
-    if (!resolved.ok) break;
-    if (resolved.deletedCustomerIds.size > 0) {
+    let query = params.client
+      .from('customers')
+      .select('id')
+      .eq('merchant_id', params.merchantId)
+      .not('deleted_at', 'is', null)
+      .order('id', { ascending: true })
+      .limit(CHUNK_SIZE);
+    if (lastId) {
+      query = query.gt('id', lastId);
+    }
+    const { data: rows, error } = await query;
+    if (error || !rows) break;
+    const deletedIds = rows
+      .map((row) => row.id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    if (deletedIds.length > 0) {
       const ok = await pushEventPrivacyStateIfChanged({
         workerUrl: params.workerUrl,
         coordinatorSecret: params.coordinatorSecret,
         eventId: params.eventId,
         suppressedAttemptIds: [],
-        deletedCustomerIds: Array.from(resolved.deletedCustomerIds),
+        deletedCustomerIds: deletedIds,
         mode: 'append',
         retentionExpiresAtMs: params.retentionExpiresAtMs,
-        cacheKeySuffix: `deleted:${offset}`,
+        cacheKeySuffix: `deleted:${lastId ?? 'start'}`,
         fetchImpl: params.fetchImpl,
         timeoutMs: params.remainingBudgetMs(),
       });
       if (!ok) break;
+      lastId = deletedIds[deletedIds.length - 1] ?? lastId;
     }
-    offset += rows.length;
     if (rows.length < CHUNK_SIZE) {
       reachedEnd = true;
       break;
@@ -116,7 +114,7 @@ export async function refreshMaterializedEventPrivacy(params: {
     workerUrl: params.workerUrl,
     coordinatorSecret: params.coordinatorSecret,
     key: cursorKey,
-    cursor: reachedEnd ? null : String(offset),
+    cursor: reachedEnd ? null : lastId,
     fetchImpl: params.fetchImpl,
     timeoutMs: params.remainingBudgetMs(),
   });

@@ -60,12 +60,14 @@ export async function saveDurableCursor(params: {
   fetchImpl: typeof fetch;
   timeoutMs: number;
 }): Promise<void> {
-  const previous = cursorCache.get(params.key);
-  if (cursorCache.has(params.key) && params.cursor === previous) return;
-  // Reserve a small dedicated persistence budget even when the processing
-  // deadline has elapsed so cold invocations resume past processed items.
+  const hasPrevious = cursorCache.has(params.key);
+  const previous = cursorCache.get(params.key) ?? null;
+  if (hasPrevious && params.cursor === previous) return;
+  // Compare-and-set against the cursor value loaded by this sweep so an
+  // overlapping slower worker cannot rewind newer durable progress.
   const persisted = await writeDurableEdgeSyncCursor({
     ...params,
+    expectedCursor: hasPrevious ? previous : undefined,
     timeoutMs: Math.max(1_000, Math.min(2_000, params.timeoutMs)),
   });
   if (persisted) {
@@ -211,6 +213,7 @@ export async function writeDurableEdgeSyncCursor(params: {
   coordinatorSecret: string;
   key: string;
   cursor: string | null;
+  expectedCursor?: string | null;
   fetchImpl: typeof fetch;
   timeoutMs: number;
 }): Promise<boolean> {
@@ -228,7 +231,12 @@ export async function writeDurableEdgeSyncCursor(params: {
           Authorization: `Bearer ${params.coordinatorSecret}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ cursor: params.cursor }),
+        body: JSON.stringify({
+          cursor: params.cursor,
+          ...(params.expectedCursor !== undefined
+            ? { expectedCursor: params.expectedCursor }
+            : {}),
+        }),
         signal: controller.signal,
       }
     );

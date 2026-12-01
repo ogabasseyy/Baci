@@ -40,6 +40,7 @@ export interface QuizEventsSnapshot {
   hasActiveTestEvents?: boolean;
   events: CachedQuizEventRecord[];
   updatedAtMs: number;
+  sourceUpdatedAtMs?: number;
 }
 
 function sanitizePublicEventRecord(
@@ -122,6 +123,12 @@ export function parseEventsSnapshotPayload(
       ? obj.merchantSlug.trim().toLowerCase()
       : undefined;
   const hasActiveTestEvents = obj.hasActiveTestEvents === true;
+  const sourceUpdatedAtMs =
+    typeof obj.sourceUpdatedAtMs === 'number' &&
+    Number.isFinite(obj.sourceUpdatedAtMs) &&
+    obj.sourceUpdatedAtMs > 0
+      ? Math.trunc(obj.sourceUpdatedAtMs)
+      : nowMs;
 
   return {
     merchantId: obj.merchantId.trim(),
@@ -129,20 +136,19 @@ export function parseEventsSnapshotPayload(
     ...(hasActiveTestEvents ? { hasActiveTestEvents: true } : {}),
     events,
     updatedAtMs: nowMs,
+    sourceUpdatedAtMs,
   };
 }
 
 /**
  * Projects a cached merchant quiz events snapshot at the current edge clock:
  * - Promotes `scheduled` events to `active` the exact millisecond `startsAt`
- *   arrives (so 800k waiting-room phones transition immediately without
- *   hammering Vercel/Supabase).
+ *   arrives (so waiting-room phones transition immediately without hammering
+ *   Vercel/Supabase).
  * - Transitions `active` / `scheduled` events to `finalizing` immediately at
- *   `endsAt` so closed quizzes are never advertised as playable during the
- *   60s grace window.
- * - Filters out events whose `endsAt` has already passed by more than 60s.
- * - Honors `limit` and `offset` pagination.
- * - Injects a fresh `serverNow` timestamp.
+ *   `endsAt` and keeps them visible as `finalizing` for the snapshot freshness
+ *   window (matching `list_quiz_events_v2`).
+ * - Honors `limit` and `offset` pagination and injects a fresh `serverNow`.
  */
 export function projectEventsSnapshotAtTime(
   snapshot: QuizEventsSnapshot,

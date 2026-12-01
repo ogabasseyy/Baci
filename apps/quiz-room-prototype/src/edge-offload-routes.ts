@@ -27,6 +27,7 @@ const attestationChallengeBodySchema = z.object({
 });
 const syncCursorBodySchema = z.object({
   cursor: z.string().trim().min(1).max(128).nullable(),
+  expectedCursor: z.string().trim().min(1).max(128).nullable().optional(),
 });
 const privacyStateBodySchema = z.object({
   eventId: z.string().trim().uuid(),
@@ -211,7 +212,7 @@ export async function handleEdgeOffloadRoute(
     }
     return stub.fetch('https://coord.internal/internal/sync-cursor', {
       method: 'POST',
-      body: JSON.stringify({ cursor: parsedCursor.data.cursor }),
+      body: JSON.stringify(parsedCursor.data),
     });
   }
 

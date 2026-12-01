@@ -23,6 +23,11 @@ describe('blog initial styles', () => {
       </Layout>
     );
     expect(screen.getByRole('main')).toHaveTextContent('Blog content');
+    expect(
+      document.querySelector(
+        'style[href="storefront-blog-listing-lcp"], style[data-href~="storefront-blog-listing-lcp"]'
+      )
+    ).toBeNull();
   });
   it('preserves static-shell validation configuration', () => {
     expect(unstable_instant).toBe(false);

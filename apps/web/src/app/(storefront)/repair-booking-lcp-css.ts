@@ -1,5 +1,7 @@
+import { compactStorefrontLcpCss } from './compact-storefront-lcp-css';
+
 /** Inline critical CSS for the repair booking page's LCP elements. */
-export const REPAIR_BOOKING_LCP_CSS = `
+export const REPAIR_BOOKING_LCP_CSS = compactStorefrontLcpCss(`
 /* The repair booking title is followed by its form in the same viewport. */
 [data-repair-booking-lcp-fold] {
   min-height: 0;
@@ -21,4 +23,4 @@ export const REPAIR_BOOKING_LCP_CSS = `
     line-height: 2.5rem !important;
   }
 }
-`;
+`);

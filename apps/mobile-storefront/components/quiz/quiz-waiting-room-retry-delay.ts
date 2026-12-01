@@ -6,13 +6,6 @@ const WAITING_ROOM_RETRY_BASE_MS = 1_000;
 const WAITING_ROOM_RETRY_CAP_MS = 5_000;
 
 /**
- * Window over which phones spread their first status check once the
- * countdown reaches zero. Each player's quiz clock starts when their own
- * attempt starts, so a later check costs a short wait, never quiz time.
- */
-export const WAITING_ROOM_KICKOFF_SPREAD_MS = 3_000;
-
-/**
  * Waiting-room refresh retry: 1, 2, 4 then 5 s (with spread), and 5 to 7 s
  * once the server has said it is rate limiting or overloaded.
  */

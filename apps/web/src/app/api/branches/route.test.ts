@@ -5,6 +5,7 @@ const mockAuthenticateApiRequest = vi.fn();
 const mockCheckCsrfProtection = vi.fn();
 const mockGetMerchantForApiRequest = vi.fn();
 const mockHasPermission = vi.fn();
+const mockRequireMerchantFeatureAccess = vi.fn();
 const mockToUserAccess = vi.fn();
 
 const MERCHANT_ID = '123e4567-e89b-42d3-a456-426614174001';
@@ -87,6 +88,11 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
   toUserAccess: (...args: unknown[]) => mockToUserAccess(...args),
 }));
 
+vi.mock('@/lib/merchant-feature-gates', () => ({
+  requireMerchantFeatureAccess: (...args: unknown[]) =>
+    mockRequireMerchantFeatureAccess(...args),
+}));
+
 function createRequest(body?: unknown, headers: Record<string, string> = {}) {
   return new NextRequest('https://usebaci.com/api/branches', {
     method: body === undefined ? 'GET' : 'POST',
@@ -115,6 +121,8 @@ describe('/api/branches', () => {
     mockCheckCsrfProtection.mockReset();
     mockGetMerchantForApiRequest.mockReset();
     mockHasPermission.mockReset();
+    mockRequireMerchantFeatureAccess.mockReset();
+    mockRequireMerchantFeatureAccess.mockResolvedValue(null);
     mockToUserAccess.mockReset();
     mockFrom.mockClear();
     listQuery = createQuery(() => listResult);
@@ -440,5 +448,77 @@ describe('/api/branches', () => {
     await expect(response.json()).resolves.toEqual({
       error: 'Failed to create branch',
     });
+  });
+
+  it('does not gate creating the first active branch on Free plans', async () => {
+    const { POST } = await import('@/app/api/branches/route');
+    activeBranchCountResult.count = 0;
+
+    const response = await POST(createRequest({ name: 'Primary branch' }));
+
+    expect(response.status).toBe(201);
+    expect(mockRequireMerchantFeatureAccess).not.toHaveBeenCalled();
+  });
+
+  it('returns 402 when a Free merchant tries to create a second active branch', async () => {
+    const { NextResponse } = await import('next/server');
+    const { POST } = await import('@/app/api/branches/route');
+    activeBranchCountResult.count = 1;
+    mockRequireMerchantFeatureAccess.mockResolvedValueOnce(
+      NextResponse.json(
+        {
+          code: 'requires_upgrade',
+          error: 'Multi-branch support requires Baci Pro',
+        },
+        { status: 402 }
+      )
+    );
+
+    const response = await POST(createRequest({ name: 'Second branch' }));
+
+    expect(mockRequireMerchantFeatureAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ from: mockFrom }),
+      MERCHANT_ID,
+      'multi_branch'
+    );
+    expect(insert).not.toHaveBeenCalled();
+    expect(response.status).toBe(402);
+    await expect(response.json()).resolves.toEqual({
+      code: 'requires_upgrade',
+      error: 'Multi-branch support requires Baci Pro',
+    });
+  });
+
+  it('blocks a Free merchant concurrent first-branch conflict with 402 instead of creating a second branch', async () => {
+    const { NextResponse } = await import('next/server');
+    const { POST } = await import('@/app/api/branches/route');
+    activeBranchCountResult.count = 0;
+    insertSingle.mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: '23505',
+        constraint: 'idx_branches_one_active_default_per_merchant',
+        message: 'duplicate key value violates unique constraint',
+      },
+    });
+    mockRequireMerchantFeatureAccess.mockResolvedValueOnce(
+      NextResponse.json(
+        {
+          code: 'requires_upgrade',
+          error: 'Multi-branch support requires Baci Pro',
+        },
+        { status: 402 }
+      )
+    );
+
+    const response = await POST(createRequest({ name: 'Concurrent branch' }));
+
+    expect(mockRequireMerchantFeatureAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ from: mockFrom }),
+      MERCHANT_ID,
+      'multi_branch'
+    );
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(402);
   });
 });

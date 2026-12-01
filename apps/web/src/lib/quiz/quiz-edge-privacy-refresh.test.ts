@@ -33,6 +33,7 @@ describe('refreshMaterializedEventPrivacy', () => {
 
     const deletedCustomers = Array.from({ length: 502 }, (_, i) => ({
       id: `cust-${String(i).padStart(4, '0')}`,
+      deleted_at: `2026-12-01T09:00:${String(Math.floor(i / 60)).padStart(2, '0')}.${String(i % 60).padStart(3, '0')}Z`,
     }));
     const client = {
       from(table: string) {
@@ -51,29 +52,39 @@ describe('refreshMaterializedEventPrivacy', () => {
           };
         }
         if (table === 'customers') {
-          let gtId: string | null = null;
-          let limitCount = 500;
+          let cursorTs: string | null = null;
+          let cursorId: string | null = null;
           const chain = {
             select: () => chain,
             eq: () => chain,
             not: () => chain,
             order: () => chain,
-            limit: (n: number) => {
-              limitCount = n;
+            or: (expr: string) => {
+              const match =
+                /deleted_at\.gt\.([^,]+),and\(deleted_at\.eq\.[^,]+,id\.gt\.([^)]+)\)/.exec(
+                  expr
+                );
+              if (match) {
+                cursorTs = match[1] ?? null;
+                cursorId = match[2] ?? null;
+              }
               return chain;
             },
-            gt: (_col: string, val: string) => {
-              gtId = val;
-              return chain;
+            limit: async (n: number) => {
+              const sorted = [...deletedCustomers].sort((a, b) =>
+                a.deleted_at === b.deleted_at
+                  ? a.id.localeCompare(b.id)
+                  : a.deleted_at.localeCompare(b.deleted_at)
+              );
+              const filtered = sorted.filter(
+                (c) =>
+                  !cursorTs ||
+                  !cursorId ||
+                  c.deleted_at > cursorTs ||
+                  (c.deleted_at === cursorTs && c.id > cursorId)
+              );
+              return { data: filtered.slice(0, n), error: null };
             },
-            // biome-ignore lint/suspicious/noThenProperty: Supabase query builder is thenable
-            then: (resolve: (val: unknown) => void) =>
-              resolve({
-                data: deletedCustomers
-                  .filter((c) => !gtId || c.id > gtId)
-                  .slice(0, limitCount),
-                error: null,
-              }),
           };
           return chain;
         }
@@ -98,7 +109,7 @@ describe('refreshMaterializedEventPrivacy', () => {
     });
 
     expect(firstOk).toBe(false);
-    expect(savedCursor).toBe('cust-0499');
+    expect(savedCursor).toBe(`${deletedCustomers[499]?.deleted_at}|cust-0499`);
     expect(pushedBodies[0]).toEqual({
       eventId: '11111111-1111-4111-8111-111111111111',
       suppressedAttemptIds: ['att-sup-1'],
@@ -107,7 +118,13 @@ describe('refreshMaterializedEventPrivacy', () => {
       retentionExpiresAtMs: 9_999_999,
     });
 
-    // Second sweep resumes after cust-0499, finds cust-0500 & cust-0501 (including nonparticipants), resets cursor
+    // A lower-ID customer deleted AFTER the checkpoint must be picked up on resume
+    deletedCustomers.push({
+      id: 'cust-0000-new',
+      deleted_at: '2026-12-01T09:59:00.000Z',
+    });
+
+    // Second sweep resumes by (deleted_at, id), finds cust-0500, cust-0501, and newly deleted lower-ID cust-0000-new
     resetPublishedEdgeEventsState();
     const secondOk = await refreshMaterializedEventPrivacy({
       client,
@@ -125,7 +142,7 @@ describe('refreshMaterializedEventPrivacy', () => {
     expect(pushedBodies).toContainEqual({
       eventId: '11111111-1111-4111-8111-111111111111',
       suppressedAttemptIds: [],
-      deletedCustomerIds: ['cust-0500', 'cust-0501'],
+      deletedCustomerIds: ['cust-0000-new', 'cust-0500', 'cust-0501'],
       mode: 'append',
       retentionExpiresAtMs: 9_999_999,
     });
@@ -159,12 +176,14 @@ describe('refreshMaterializedEventPrivacy', () => {
           select: () => chain,
           eq: () => chain,
           not: () => chain,
+          or: () => chain,
           order: () => chain,
-          limit: () => chain,
-          gt: () => chain,
-          // biome-ignore lint/suspicious/noThenProperty: Supabase query builder is thenable
-          then: (resolve: (val: unknown) => void) =>
-            resolve({ data: [{ id: 'cust-del-1' }], error: null }),
+          limit: async () => ({
+            data: [
+              { id: 'cust-del-1', deleted_at: '2026-12-01T09:10:00.000Z' },
+            ],
+            error: null,
+          }),
         };
         return chain;
       },

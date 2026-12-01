@@ -11,21 +11,6 @@ const mockCheckCsrfProtection = vi.fn();
 const mockAuthenticateApiRequest = vi.fn();
 const mockGetUserAccess = vi.fn();
 const mockHasPermission = vi.fn();
-const mockAfter = vi.fn();
-const mockSyncMerchantSnapshot = vi.fn();
-
-vi.mock('next/server', async (importOriginal) => {
-  const actual = (await importOriginal()) as Record<string, unknown>;
-  return {
-    ...actual,
-    after: (...args: unknown[]) => mockAfter(...args),
-  };
-});
-
-vi.mock('@/lib/quiz/quiz-edge-events-snapshot', () => ({
-  syncMerchantQuizEventsSnapshotToEdge: (...args: unknown[]) =>
-    mockSyncMerchantSnapshot(...args),
-}));
 
 const mockMerchantMaybeSingle = vi.fn();
 // The answer-key review comparison + settings write now live in a SECURITY
@@ -131,10 +116,6 @@ describe('POST /api/merchant/quiz/activate', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCheckCsrfProtection.mockResolvedValue({ valid: true, response: null });
-    mockSyncMerchantSnapshot.mockResolvedValue({ pushed: true });
-    mockAfter.mockImplementation((cb: () => unknown) => {
-      void cb();
-    });
     mockAuthenticateApiRequest.mockResolvedValue({
       error: null,
       supabase: { from: mockFrom, rpc: mockRpc },
@@ -442,35 +423,5 @@ describe('POST /api/merchant/quiz/activate', () => {
     expect(response.status).toBe(401);
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockQuizEventUpdate).not.toHaveBeenCalled();
-  });
-
-  it('schedules best-effort edge snapshot sync after successful v2 activation and contains rejections', async () => {
-    const scheduled: Array<() => unknown> = [];
-    mockAfter.mockImplementation((cb: () => unknown) => {
-      scheduled.push(cb);
-    });
-    mockSyncMerchantSnapshot.mockRejectedValueOnce(new Error('edge timeout'));
-
-    const response = await POST(
-      createRequest({
-        eventId: EVENT_ID,
-        maxAttempts: 10,
-        mode: 'test',
-        rulesVersion: QUIZ_TEST_RULES_VERSION,
-        timePerQuestionSeconds: 10,
-        timeZone: 'Africa/Lagos',
-        timing: { kind: 'immediate', liveWindowSeconds: 300 },
-        variantsPerQuestion: 1,
-      })
-    );
-
-    expect(response.status).toBe(200);
-    expect(mockAfter).toHaveBeenCalledTimes(1);
-    await expect(Promise.resolve(scheduled[0]?.())).resolves.toBeUndefined();
-    expect(mockSyncMerchantSnapshot).toHaveBeenCalledWith(
-      expect.anything(),
-      'merchant-1',
-      { timeoutMs: 2000 }
-    );
   });
 });

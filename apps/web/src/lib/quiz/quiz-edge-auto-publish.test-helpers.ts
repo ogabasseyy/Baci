@@ -53,6 +53,7 @@ export function createMockQuizAutoPublishSupabase(options: {
           select: () => chain,
           eq: () => chain,
           not: () => chain,
+          or: () => chain,
           order: () => chain,
           gt: (_col: string, val: string) => {
             gtId = val;

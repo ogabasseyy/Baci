@@ -1,10 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PIXEL_IDLE_DELAY_MS } from '@/lib/analytics/schedule-marketing-pixel-load';
-import {
-  useConsentSnapshot,
-  useDeferredMarketingPixelLoad,
-} from './use-deferred-marketing-pixel-load';
+import { useDeferredMarketingPixelLoad } from './use-deferred-marketing-pixel-load';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -120,35 +117,5 @@ describe('useDeferredMarketingPixelLoad', () => {
 
     rerender({ enabled: true, pathname: '/checkout' });
     expect(result.current).toBe(true);
-  });
-});
-
-describe('useConsentSnapshot', () => {
-  it('re-reads snapshots on cookie-consent-updated and consent storage events', () => {
-    let allowed = false;
-    const { result } = renderHook(() => useConsentSnapshot(() => allowed));
-
-    expect(result.current).toBe(false);
-
-    act(() => {
-      allowed = true;
-      window.dispatchEvent(new Event('cookie-consent-updated'));
-    });
-    expect(result.current).toBe(true);
-
-    act(() => {
-      allowed = false;
-      window.dispatchEvent(
-        new StorageEvent('storage', { key: 'unrelated-key' })
-      );
-    });
-    expect(result.current).toBe(true);
-
-    act(() => {
-      window.dispatchEvent(
-        new StorageEvent('storage', { key: 'baci-cookie-consent' })
-      );
-    });
-    expect(result.current).toBe(false);
   });
 });

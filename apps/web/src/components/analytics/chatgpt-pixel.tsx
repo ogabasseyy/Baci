@@ -9,10 +9,8 @@ import {
   measureChatgptPage,
   setChatgptMeasurementConsent,
 } from '@/lib/chatgpt-ads/pixel-client';
-import {
-  useConsentSnapshot,
-  useDeferredMarketingPixelLoad,
-} from './use-deferred-marketing-pixel-load';
+import { useConsentSnapshot } from './use-consent-snapshot';
+import { useDeferredMarketingPixelLoad } from './use-deferred-marketing-pixel-load';
 
 export function ChatgptPixel({ pixelId }: { pixelId: string }) {
   const allowed = useConsentSnapshot(isAnalyticsAllowed);

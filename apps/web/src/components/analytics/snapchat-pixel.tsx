@@ -6,10 +6,8 @@ import { useLayoutEffect } from 'react';
 import { socialPixelContext } from '@/lib/analytics/social-pixel-context';
 import { getStoredConsent } from '@/lib/consent-mode';
 import { isMarketingAllowed } from '@/lib/marketing-consent';
-import {
-  useConsentSnapshot,
-  useDeferredMarketingPixelLoad,
-} from './use-deferred-marketing-pixel-load';
+import { useConsentSnapshot } from './use-consent-snapshot';
+import { useDeferredMarketingPixelLoad } from './use-deferred-marketing-pixel-load';
 
 interface SnapchatPixelProps {
   pixelId: string;

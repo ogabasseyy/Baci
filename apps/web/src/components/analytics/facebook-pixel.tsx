@@ -9,10 +9,8 @@ import {
   facebookPixelReady,
   validFacebookPixelId,
 } from '@/lib/analytics/facebook-pixel-client';
-import {
-  useConsentSnapshot,
-  useDeferredMarketingPixelLoad,
-} from './use-deferred-marketing-pixel-load';
+import { useConsentSnapshot } from './use-consent-snapshot';
+import { useDeferredMarketingPixelLoad } from './use-deferred-marketing-pixel-load';
 
 interface FacebookPixelProps {
   pixelId: string;

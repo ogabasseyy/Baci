@@ -10,10 +10,8 @@ import {
   resetXPixel,
 } from '@/lib/x-ads/pixel-client';
 import type { XEventIds } from '@/schemas/x-ads-settings';
-import {
-  useConsentSnapshot,
-  useDeferredMarketingPixelLoad,
-} from './use-deferred-marketing-pixel-load';
+import { useConsentSnapshot } from './use-consent-snapshot';
+import { useDeferredMarketingPixelLoad } from './use-deferred-marketing-pixel-load';
 
 const EMPTY_EVENTS: XEventIds = {};
 export function TwitterPixel({

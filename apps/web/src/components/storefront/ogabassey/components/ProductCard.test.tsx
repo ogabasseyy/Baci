@@ -14,7 +14,13 @@ vi.mock('next/image', () => ({
 // as a plain <img> so these tests keep asserting card behavior.
 vi.mock('@/components/storefront/cdn-format-image', () => ({
   CdnFormatImage: (props: Record<string, unknown>) => {
-    const { alt, fill: _fill, preload: _preload, ...imageProps } = props;
+    const {
+      alt,
+      fill: _fill,
+      maxSrcSetWidth: _maxSrcSetWidth,
+      preload: _preload,
+      ...imageProps
+    } = props;
 
     return <img {...imageProps} alt={String(alt ?? '')} />;
   },

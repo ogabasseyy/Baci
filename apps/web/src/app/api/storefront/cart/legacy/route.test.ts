@@ -64,6 +64,10 @@ it('answers a read-only probe without opening or migrating the cart', async () =
   const response = await POST(request('a'.repeat(64), { probe: true }));
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ exists: true });
+  expect(mocks.merchant).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ requiredFeature: 'shared_cart' })
+  );
   expect(mocks.probe).toHaveBeenCalledWith({
     provider: 'mcp',
     handle: 'a'.repeat(64),

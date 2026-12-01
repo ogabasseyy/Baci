@@ -77,6 +77,28 @@ describe('subdomain routing', () => {
     expect(getCustomDomainForSlug).toHaveBeenCalledExactlyOnceWith('shop');
   });
 
+  it.each([
+    '/cart',
+    '/checkout',
+    '/order-success/123',
+    '/track-order',
+  ])('keeps %s on the trusted platform subdomain instead of 301-redirecting back to the custom domain', async (pathname) => {
+    vi.mocked(getCustomDomainForSlug).mockResolvedValue('shop.example');
+    const response = await runSubdomainRouting(
+      new NextRequest(`https://shop.usebaci.com${pathname}`),
+      pathname,
+      'shop.usebaci.com',
+      'Mozilla',
+      'shop'
+    );
+    expect(response?.status).not.toBe(301);
+    expect(response?.headers.get('location')).toBeNull();
+    expect(response?.headers.get('x-middleware-rewrite')).toContain(
+      `https://shop.usebaci.com/shop.usebaci.com${pathname}`
+    );
+    expect(getCustomDomainForSlug).not.toHaveBeenCalled();
+  });
+
   it('preserves the terms alias redirect on the custom domain', async () => {
     vi.mocked(getCustomDomainForSlug).mockResolvedValue('shop.example');
     const response = await runSubdomainRouting(

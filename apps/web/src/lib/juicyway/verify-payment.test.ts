@@ -214,7 +214,34 @@ describe('verifyPayment', () => {
     }
   });
 
-  it('returns INVALID_RESPONSE instead of cross-sourcing status when nested payment lacks status', async () => {
+  it('falls back to complete outer session fields when nested payment is incomplete, without mixing objects', async () => {
+    const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+    mockJuicywayRequest.mockResolvedValueOnce({
+      success: true,
+      data: {
+        id: sessionId,
+        status: 'pending',
+        amount: 5000,
+        currency: 'USDT',
+        payment: { id: 'nested-incomplete' },
+      },
+    });
+
+    const result = await verifyPayment(sessionId);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.status).toBe('pending');
+      expect(result.data.payment).toEqual({
+        id: sessionId,
+        amount: 5000,
+        currency: 'USDT',
+        status: 'pending',
+      });
+    }
+  });
+
+  it('returns INVALID_RESPONSE when neither nested payment nor outer session is complete', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     mockJuicywayRequest.mockResolvedValueOnce({
       success: true,

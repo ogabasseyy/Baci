@@ -45,15 +45,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function toVerifiedPayment(
-  raw: unknown,
+function extractVerifiedPaymentFromRecord(
+  candidate: Record<string, unknown>,
   fallbackId: string
 ): JuicywayVerifiedPayment | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-
-  const candidate = isRecord(raw.payment) ? raw.payment : raw;
   const status = normalizeJuicywayPaymentStatus(candidate.status);
 
   if (!status) {
@@ -86,6 +81,26 @@ function toVerifiedPayment(
       ? { reference: candidate.reference }
       : {}),
   };
+}
+
+function toVerifiedPayment(
+  raw: unknown,
+  fallbackId: string
+): JuicywayVerifiedPayment | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+
+  // Prefer the nested payment object when complete; otherwise validate the
+  // outer session object as a single source without mixing fields across both.
+  if (isRecord(raw.payment)) {
+    const nested = extractVerifiedPaymentFromRecord(raw.payment, fallbackId);
+    if (nested) {
+      return nested;
+    }
+  }
+
+  return extractVerifiedPaymentFromRecord(raw, fallbackId);
 }
 
 /**
@@ -130,10 +145,11 @@ export async function verifyPayment(
     };
   }
 
+  // Fall back to GET /payments/{paymentId} only on 403/404 from the session
+  // endpoint, or when an optional distinct sessionId failed UUID validation.
   const canFallback =
     sessionResult.code === 'HTTP_404' ||
     sessionResult.code === 'HTTP_403' ||
-    sessionResult.code === 'HTTP_400' ||
     (hasDistinctSessionId && sessionResult.code === 'VALIDATION_ERROR');
 
   if (!canFallback) {

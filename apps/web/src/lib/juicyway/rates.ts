@@ -76,6 +76,14 @@ async function fetchJuicywayBuyRate(
     !Number.isSafeInteger(quote.rate) ||
     quote.rate <= 0
   ) {
+    logger.warn({
+      message: 'Rejected unexpected Juicyway quote payload shape',
+      expectedSymbol,
+      symbol: quote?.symbol,
+      type: quote?.type,
+      locked: quote?.locked,
+      rateType: typeof quote?.rate,
+    });
     throw new Error(`Invalid Juicyway quote for ${expectedSymbol}`);
   }
 

@@ -74,4 +74,42 @@ describe('useJuicywayVerification', () => {
     expect(onConfirmed).toHaveBeenCalledTimes(1);
     expect(onTerminalFailure).not.toHaveBeenCalled();
   });
+
+  it('forwards distinct session_id on both the initial check and subsequent polls', async () => {
+    fetchMock
+      .mockResolvedValueOnce(statusResponse({ is_confirmed: false }))
+      .mockResolvedValueOnce(statusResponse({ is_confirmed: true }));
+
+    const onConfirmed = vi.fn();
+    const onTerminalFailure = vi.fn();
+    const { result } = renderHook(() =>
+      useJuicywayVerification({
+        target: { paymentId: 'pay-distinct-1', sessionId: 'sess-distinct-1' },
+        onConfirmed,
+        onTerminalFailure,
+      })
+    );
+
+    await act(async () => {
+      await result.current.verify();
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/payments/status?gateway=juicyway&payment_id=pay-distinct-1&session_id=sess-distinct-1',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/payments/status?gateway=juicyway&payment_id=pay-distinct-1&session_id=sess-distinct-1',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+    expect(onConfirmed).toHaveBeenCalledTimes(1);
+    expect(onTerminalFailure).not.toHaveBeenCalled();
+  });
 });

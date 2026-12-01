@@ -29,6 +29,22 @@ export interface CommitInitProvisioningParams
   nowMs?: number;
 }
 
+export function assertValidEndsAtMs(
+  endsAtMs: unknown
+): asserts endsAtMs is number {
+  if (
+    typeof endsAtMs !== 'number' ||
+    !Number.isSafeInteger(endsAtMs) ||
+    endsAtMs <= 0
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_INVALID_INPUT',
+      'endsAtMs must be a positive safe integer timestamp',
+      400
+    );
+  }
+}
+
 export class CoordinatorProvisioningStore {
   private readonly storage: RoomStorageBackend;
   private readonly ensureSchemaSync: () => void;
@@ -110,6 +126,7 @@ export class CoordinatorProvisioningStore {
   ):
     | { status: 'reserved'; provisioningEpoch: number }
     | { status: 'already_frozen' } {
+    assertValidEndsAtMs(params.endsAtMs);
     const leaseTtlMs = params.leaseTtlMs ?? 30_000;
     this.ensureSchemaSync();
     return this.storage.transactionSync(() => {
@@ -224,11 +241,13 @@ export class CoordinatorProvisioningStore {
   }
 
   commitInitProvisioning(params: CommitInitProvisioningParams): void {
+    assertValidEndsAtMs(params.endsAtMs);
     const nowMs = params.nowMs ?? Date.now();
     this.ensureSchemaSync();
     this.storage.transactionSync(() => {
       if (this.assertFreezeCompatible(params).frozen) {
         this.deleteLeaseInsideTxSync(params.eventId, params.attemptId);
+        this.refreshControlStateInsideTxSync(params.eventId, nowMs);
         return;
       }
       this.assertOwnedActiveLeaseInsideTxSync(
@@ -262,6 +281,7 @@ export class CoordinatorProvisioningStore {
         );
       }
       this.deleteLeaseInsideTxSync(params.eventId, params.attemptId);
+      this.refreshControlStateInsideTxSync(params.eventId, nowMs);
     });
   }
 

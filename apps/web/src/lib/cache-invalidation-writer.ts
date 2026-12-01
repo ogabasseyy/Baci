@@ -32,6 +32,27 @@ export interface CacheInvalidationWriter {
   hasCacheInvalidationDeadLetters(): Promise<boolean>;
 }
 
+function normalizePgBigIntGeneration(value: unknown): unknown {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string' || !/^[0-9]+$/.test(value)) {
+    return value;
+  }
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : value;
+}
+
+function normalizeClaimRow(row: unknown): unknown {
+  if (typeof row !== 'object' || row === null || !('generation' in row)) {
+    return row;
+  }
+  return {
+    ...row,
+    generation: normalizePgBigIntGeneration(
+      (row as { generation: unknown }).generation
+    ),
+  };
+}
+
 export function createCacheInvalidationWriter(
   runtimeOverride?: CacheInvalidationWriterRuntime | null
 ): CacheInvalidationWriter | null {
@@ -48,7 +69,7 @@ export function createCacheInvalidationWriter(
           'SELECT * FROM public.claim_cache_invalidations($1::int, $2::text)',
           [batchSize, workerId]
         );
-        return res.rows;
+        return res.rows.map(normalizeClaimRow);
       });
     },
 

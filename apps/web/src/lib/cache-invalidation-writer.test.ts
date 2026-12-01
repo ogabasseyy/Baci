@@ -55,11 +55,33 @@ describe('cache-invalidation-writer', () => {
     const writer = createCacheInvalidationWriter(VALID_RUNTIME);
     expect(writer).not.toBeNull();
 
-    mockQuery
-      .mockResolvedValueOnce(VALID_SESSION)
-      .mockResolvedValueOnce({ rows: [{ target_id: 'ogabassey' }] });
+    mockQuery.mockResolvedValueOnce(VALID_SESSION).mockResolvedValueOnce({
+      rows: [
+        {
+          attempts: 1,
+          claim_token: '11111111-1111-4111-8111-111111111111',
+          generation: '1',
+          merchant_id: '22222222-2222-4222-8222-222222222222',
+          product_slugs: ['iphone-16'],
+          related_identifiers: ['ogabassey.com'],
+          target_id: 'ogabassey',
+          target_kind: 'storefront_slug',
+        },
+      ],
+    });
     const claims = await writer?.claimCacheInvalidations(5, 'next-cron-1');
-    expect(claims).toEqual([{ target_id: 'ogabassey' }]);
+    expect(claims).toEqual([
+      {
+        attempts: 1,
+        claim_token: '11111111-1111-4111-8111-111111111111',
+        generation: 1,
+        merchant_id: '22222222-2222-4222-8222-222222222222',
+        product_slugs: ['iphone-16'],
+        related_identifiers: ['ogabassey.com'],
+        target_id: 'ogabassey',
+        target_kind: 'storefront_slug',
+      },
+    ]);
 
     mockQuery
       .mockResolvedValueOnce(VALID_SESSION)
@@ -80,5 +102,20 @@ describe('cache-invalidation-writer', () => {
     const deadLetters = await writer?.hasCacheInvalidationDeadLetters();
     expect(deadLetters).toBe(false);
     expect(mockEnd).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not coerce unsafe or malformed bigint generation strings', async () => {
+    const writer = createCacheInvalidationWriter(VALID_RUNTIME);
+    mockQuery.mockResolvedValueOnce(VALID_SESSION).mockResolvedValueOnce({
+      rows: [
+        { generation: '9007199254740992', target_id: 'overflow' },
+        { generation: 'not-a-number', target_id: 'malformed' },
+      ],
+    });
+    const claims = await writer?.claimCacheInvalidations(5, 'next-cron-1');
+    expect(claims).toEqual([
+      { generation: '9007199254740992', target_id: 'overflow' },
+      { generation: 'not-a-number', target_id: 'malformed' },
+    ]);
   });
 });

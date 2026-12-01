@@ -162,6 +162,263 @@ describe('Scheduled room start and coordinator lifecycle alarm', () => {
       'evt-life-1:room-0001',
     ]);
     expect(after.nextAlarmAtMs).toBeNull();
+    expect(
+      coord.getPendingLifecycleTargetMs('evt-life-1', endsAtMs + 3_000)
+    ).toBeNull();
+    storage.close();
+  });
+
+  it('retries partial early cancellations before endsAtMs', async () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    let failSecondRoom = true;
+    const sealCalls: Array<{ roomId: string; mode: string }> = [];
+    const coord = new EventCoordinatorEngine({
+      storage,
+      roomClient: {
+        sealRoom: vi.fn(
+          async ({
+            eventId,
+            roomId,
+            persistedCloseAtMs,
+            mode,
+          }): Promise<QuizRoomSealManifest> => {
+            sealCalls.push({ roomId, mode });
+            if (roomId.endsWith('room-0001') && failSecondRoom) {
+              throw new Error('transient room failure');
+            }
+            return {
+              eventId,
+              roomId,
+              persistedCloseAtMs,
+              sealMode: mode,
+              eventStatus: 'cancelled',
+              attemptCount: 0,
+              answerCount: 0,
+              batchIds: [],
+              batchCount: 0,
+              roomChecksumSha256: 'c'.repeat(64),
+            };
+          }
+        ),
+      },
+    });
+
+    const t0 = 1_760_000_000_000;
+    const endsAtMs = t0 + 3_600_000; // 1 hour in the future
+    coord.freezeExpectedRooms({
+      eventId: 'evt-cancel-1',
+      endsAtMs,
+      expectedRoomIds: ['evt-cancel-1:room-0000', 'evt-cancel-1:room-0001'],
+      nowMs: t0,
+    });
+
+    // Operator initiates early cancellation; second room fails transiently
+    const firstSweep = await coord.sweepClose({
+      eventId: 'evt-cancel-1',
+      nowMs: t0 + 10_000,
+      mode: 'cancelled',
+    });
+    expect(firstSweep.allRoomsSealed).toBe(false);
+    expect(firstSweep.failedRooms['evt-cancel-1:room-0001']).toContain(
+      'transient room failure'
+    );
+
+    // Next lifecycle tick BEFORE endsAtMs must retry the cancellation sweep (not wait for endsAtMs)
+    const retry1 = await coord.tickLifecycle(t0 + 25_000);
+    expect(retry1.nextAlarmAtMs).toBe(t0 + 25_000 + 15_000);
+
+    // Second consecutive failure backs off to 30s
+    const retry2 = await coord.tickLifecycle(t0 + 40_000);
+    expect(retry2.nextAlarmAtMs).toBe(t0 + 40_000 + 30_000);
+
+    // Once room recovers, tick completes cancellation well before endsAtMs
+    failSecondRoom = false;
+    const retry3 = await coord.tickLifecycle(t0 + 70_000);
+    expect(retry3.nextAlarmAtMs).toBeNull();
+    expect((await coord.getSnapshot('evt-cancel-1')).allRoomsSealed).toBe(true);
+    expect(sealCalls.every((c) => c.mode === 'cancelled')).toBe(true);
+    storage.close();
+  });
+
+  it('bounds alarm sweeps per tick and coalesces alarms across multiple events', async () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    const sealedRooms: string[] = [];
+    const coord = new EventCoordinatorEngine({
+      storage,
+      roomClient: {
+        sealRoom: vi.fn(
+          async ({
+            eventId,
+            roomId,
+            persistedCloseAtMs,
+            mode,
+          }): Promise<QuizRoomSealManifest> => {
+            sealedRooms.push(roomId);
+            return {
+              eventId,
+              roomId,
+              persistedCloseAtMs,
+              sealMode: mode,
+              eventStatus: 'completed',
+              attemptCount: 0,
+              answerCount: 0,
+              batchIds: [],
+              batchCount: 0,
+              roomChecksumSha256: 'd'.repeat(64),
+            };
+          }
+        ),
+      },
+    });
+
+    const t0 = 1_760_000_000_000;
+    coord.freezeExpectedRooms({
+      eventId: 'evt-batch-1',
+      endsAtMs: t0 + 10_000,
+      expectedRoomIds: [
+        'evt-batch-1:room-0000',
+        'evt-batch-1:room-0001',
+        'evt-batch-1:room-0002',
+      ],
+      nowMs: t0,
+    });
+    coord.freezeExpectedRooms({
+      eventId: 'evt-soon-2',
+      endsAtMs: t0 + 20_000,
+      expectedRoomIds: ['evt-soon-2:room-0000'],
+      nowMs: t0,
+    });
+
+    // At t0 + 12_000: evt-batch-1 sweeps 2 rooms (bounded), schedules +1s continuation;
+    // evt-soon-2 is still active and schedules endsAtMs + 2s (t0 + 22_000).
+    // min() coalescing picks t0 + 13_000.
+    const tick1 = await coord.tickLifecycle(t0 + 12_000, {
+      maxRoomsPerSweep: 2,
+    });
+    expect(sealedRooms).toEqual([
+      'evt-batch-1:room-0000',
+      'evt-batch-1:room-0001',
+    ]);
+    expect(tick1.nextAlarmAtMs).toBe(t0 + 13_000);
+
+    // Next tick finishes evt-batch-1 and schedules evt-soon-2's close
+    const tick2 = await coord.tickLifecycle(t0 + 13_000, {
+      maxRoomsPerSweep: 2,
+    });
+    expect(sealedRooms).toEqual([
+      'evt-batch-1:room-0000',
+      'evt-batch-1:room-0001',
+      'evt-batch-1:room-0002',
+    ]);
+    expect(tick2.nextAlarmAtMs).toBe(t0 + 22_000);
+    storage.close();
+  });
+
+  it('refreshes control-state freshness on commitInitProvisioning and rejects invalid endsAtMs', () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    const coord = new EventCoordinatorEngine({
+      storage,
+      roomClient: {
+        sealRoom: vi.fn(),
+      },
+    });
+
+    const t0 = 1_760_000_000_000;
+    const endsAtMs = t0 + 600_000;
+
+    // Invalid endsAtMs rejected with 400
+    for (const badEndsAt of [Number.NaN, 0, -5, Number.POSITIVE_INFINITY]) {
+      expect(() =>
+        coord.freezeExpectedRooms({
+          eventId: 'evt-bad',
+          endsAtMs: badEndsAt,
+          expectedRoomIds: ['evt-bad:room-0000'],
+          nowMs: t0,
+        })
+      ).toThrowError(/endsAtMs must be a positive finite timestamp/);
+    }
+
+    // Begin provisioning at t0, renew at t0 + 25s and t0 + 50s, commit at t0 + 70s (>60s later)
+    const begin = coord.beginInitProvisioning({
+      eventId: 'evt-commit-fresh',
+      endsAtMs,
+      expectedRoomIds: ['evt-commit-fresh:room-0000'],
+      configDigest: 'digest-1',
+      attemptId: 'att-1',
+      nowMs: t0,
+    });
+    expect(begin.status).toBe('reserved');
+
+    coord.renewInitProvisioning({
+      eventId: 'evt-commit-fresh',
+      attemptId: 'att-1',
+      nowMs: t0 + 25_000,
+    });
+    coord.renewInitProvisioning({
+      eventId: 'evt-commit-fresh',
+      attemptId: 'att-1',
+      nowMs: t0 + 50_000,
+    });
+
+    coord.commitInitProvisioning({
+      eventId: 'evt-commit-fresh',
+      endsAtMs,
+      expectedRoomIds: ['evt-commit-fresh:room-0000'],
+      configDigest: 'digest-1',
+      attemptId: 'att-1',
+      nowMs: t0 + 70_000,
+    });
+
+    expect(coord.getControlState('evt-commit-fresh')?.updatedAtMs).toBe(
+      t0 + 70_000
+    );
+    expect(
+      coord.getPendingLifecycleTargetMs('evt-commit-fresh', t0 + 70_000)
+    ).toBe(t0 + 100_000);
+    storage.close();
+  });
+
+  it('logs and backs off when sweepClose throws unexpectedly and skips refreshing cancelled control state', async () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const coord = new EventCoordinatorEngine({
+      storage,
+      roomClient: {
+        sealRoom: vi.fn(),
+      },
+    });
+
+    const t0 = 1_760_000_000_000;
+    coord.freezeExpectedRooms({
+      eventId: 'evt-cancelled-cs',
+      endsAtMs: t0 + 120_000,
+      expectedRoomIds: ['evt-cancelled-cs:room-0000'],
+      nowMs: t0,
+    });
+    coord.setControlState('evt-cancelled-cs', {
+      ...createEmptyControlState(t0, 2),
+      cancelledEvents: { 'evt-cancelled-cs': { cancelledAtMs: t0 } },
+    });
+
+    await coord.tickLifecycle(t0 + 45_000);
+    expect(coord.getControlState('evt-cancelled-cs')?.updatedAtMs).toBe(t0);
+
+    // Simulate unexpected sweepClose failure
+    vi.spyOn(coord, 'sweepClose').mockRejectedValueOnce(
+      new Error('storage I/O failure')
+    );
+    const failedTick = await coord.tickLifecycle(t0 + 125_000);
+    expect(failedTick.nextAlarmAtMs).toBe(t0 + 125_000 + 15_000);
+    expect(errorSpy).toHaveBeenCalledWith(
+      '[EventCoordinator] tickLifecycle sweepClose failed',
+      expect.objectContaining({
+        eventId: 'evt-cancelled-cs',
+        retryDelayMs: 15_000,
+        error: 'storage I/O failure',
+      })
+    );
+
+    errorSpy.mockRestore();
     storage.close();
   });
 });

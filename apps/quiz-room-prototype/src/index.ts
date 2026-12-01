@@ -785,13 +785,28 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
   }
 
   private async scheduleLifecycleAlarm(targetMs: number): Promise<void> {
-    if (typeof this.ctx.storage.setAlarm !== 'function') return;
+    if (
+      !Number.isFinite(targetMs) ||
+      typeof this.ctx.storage.setAlarm !== 'function'
+    ) {
+      return;
+    }
     const existing =
       typeof this.ctx.storage.getAlarm === 'function'
         ? await this.ctx.storage.getAlarm()
         : null;
     if (existing === null || existing > targetMs) {
       await this.ctx.storage.setAlarm(targetMs);
+    }
+  }
+
+  private async ensureLifecycleAlarmForEvent(
+    eventId: string,
+    nowMs = Date.now()
+  ): Promise<void> {
+    const targetMs = this.engine.getPendingLifecycleTargetMs(eventId, nowMs);
+    if (targetMs !== null) {
+      await this.scheduleLifecycleAlarm(targetMs);
     }
   }
 
@@ -829,10 +844,14 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           attemptId: string;
           nowMs?: number;
         }>(request);
+        const nowMs = body.nowMs ?? Date.now();
         const result = this.engine.beginInitProvisioning({
           ...body,
-          nowMs: body.nowMs ?? Date.now(),
+          nowMs,
         });
+        if (result.status === 'already_frozen') {
+          await this.ensureLifecycleAlarmForEvent(body.eventId, nowMs);
+        }
         return jsonResponse({ ok: true, ...result });
       }
       if (
@@ -888,12 +907,14 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           mode?: QuizRoomSealMode;
           maxRoomsPerSweep?: number;
         }>(request);
-        return jsonResponse(
-          await this.engine.sweepClose({
-            ...body,
-            nowMs: Date.now(),
-          })
-        );
+        const snapshot = await this.engine.sweepClose({
+          ...body,
+          nowMs: Date.now(),
+        });
+        if (!snapshot.allRoomsSealed) {
+          await this.scheduleLifecycleAlarm(Date.now() + 15_000);
+        }
+        return jsonResponse(snapshot);
       }
       if (
         request.method === 'GET' &&
@@ -907,6 +928,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             400
           );
         }
+        await this.ensureLifecycleAlarmForEvent(eventId);
         const snapshot = this.engine.getControlState(eventId);
         if (!snapshot) {
           return jsonResponse(
@@ -936,6 +958,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           eventId: string;
           updatedAtMs?: number;
         }>(request);
+        await this.ensureLifecycleAlarmForEvent(body.eventId);
         return jsonResponse(
           this.engine.refreshControlStateFreshness(
             body.eventId,

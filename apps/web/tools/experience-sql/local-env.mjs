@@ -16,7 +16,8 @@ export function localExperienceSqlEnv() {
         .map((key) => [key, process.env[key]])
     ),
     BACI_BUILDER_LOCAL_PG: '1',
-    BACI_BUILDER_LOCAL_PG_MAJOR: '17',
+    BACI_BUILDER_LOCAL_PG_MAJOR:
+      process.env.BACI_BUILDER_LOCAL_PG_MAJOR || '17',
   };
   if (
     !env.BACI_BUILDER_LOCAL_PG_BIN &&

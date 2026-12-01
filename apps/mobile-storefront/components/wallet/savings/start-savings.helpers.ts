@@ -56,8 +56,20 @@ export function getSavingsReminderScheduledAt({
   );
 }
 
+const savingsDateFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: '2-digit',
+  month: '2-digit',
+  timeZone: 'Africa/Lagos',
+  year: 'numeric',
+});
+
 export function getTodayIsoDate() {
-  return formatLocalDate(new Date());
+  const parts = Object.fromEntries(
+    savingsDateFormatter
+      .formatToParts(new Date())
+      .map(({ type, value }) => [type, value])
+  );
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 function parseLocalDate(dateIso: string) {

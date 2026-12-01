@@ -97,6 +97,42 @@ BEGIN
 
   v_goal_id := v_result.goal_id;
 
+  -- A new customer submission cannot backdate the plan through the RPC.
+  PERFORM set_config('request.jwt.claim.sub', v_customer_id::text, true);
+  BEGIN
+    PERFORM public.create_customer_savings_goal(
+      v_customer_id,
+      v_merchant_id,
+      v_product_id,
+      NULL,
+      'Past start date test',
+      '{"name":"Past start date test","price":800000}'::jsonb,
+      800000,
+      0,
+      20000,
+      'daily',
+      '06:20'::time,
+      (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date - 1,
+      (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date + 30,
+      'manual',
+      NULL,
+      now(),
+      now(),
+      NULL,
+      NULL,
+      0,
+      '{}',
+      'savings-rpc:past-start-date'
+    );
+    RAISE EXCEPTION 'backdated savings goal was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'savings_start_date_in_past' THEN
+      RAISE;
+    END IF;
+  END;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+
+
   SELECT available_balance
   INTO v_wallet_balance
   FROM public.customer_wallets

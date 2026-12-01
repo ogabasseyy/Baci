@@ -49,7 +49,7 @@ export function useStartSavingsController() {
   const [frequency, setFrequency] = useState<SavingsFrequency>('daily');
   // A round default reminder time; the customer can change it.
   const [preferredDebitTime, setPreferredDebitTime] = useState('08:00');
-  const [startDate, setStartDate] = useState(getTodayIsoDate());
+  const [startDate, setStartDate] = useState(getTodayIsoDate);
   const [initialContributionEnabled, setInitialContributionEnabled] =
     useState(false);
   const [initialContributionAmount, setInitialContributionAmount] =

@@ -28,6 +28,7 @@ const DEFAULT_TIME_MINUTE = 20;
 type DateTimePickerFieldProps = {
   accessibilityLabel: string;
   datePresentation?: 'calendar';
+  getCalendarMinimumDate?: () => string;
   displayFormattedValue?: boolean;
   fieldStyle?: StyleProp<ViewStyle>;
   fallbackDisplay: string;
@@ -106,6 +107,7 @@ export function DateTimePickerField({
   displayFormattedValue = false,
   fallbackDisplay,
   fieldStyle,
+  getCalendarMinimumDate,
   label,
   labelStyle,
   mode,
@@ -195,6 +197,7 @@ export function DateTimePickerField({
           colors={colors}
           initialDate={pickerValue}
           label={label}
+          minimumDate={parseDateValue(getCalendarMinimumDate?.() ?? '')}
           onClose={() => setIsPickerVisible(false)}
           onSelect={(selected) => {
             if (selected !== value) onChangeText(selected);

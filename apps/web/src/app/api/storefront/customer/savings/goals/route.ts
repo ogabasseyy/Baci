@@ -6,6 +6,7 @@ import {
 } from '@/app/api/storefront/customer/savings/shared';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { getLagosParts } from '@/lib/customer-savings-auto-debit-schedule';
 import { asSavingsDeviceQueryClient } from '@/lib/customer-savings-device';
 import {
   customerSavingsCreateGoalSchema,
@@ -13,12 +14,12 @@ import {
 } from '@/schemas/customer-savings';
 import { prepareCreateSavingsGoalDevice } from './prepare-create-savings-goal-device';
 import {
+  createSavingsGoalRpcErrorResponse,
   formatSavingsGoal,
-  mapSavingsRpcErrorStatus,
+  pastSavingsStartDateResponse,
   resolveCreateGoalRpcRow,
   type SavingsGoalRow,
   toSavingsRouteNumber,
-  toSavingsRpcError,
 } from './route-helpers';
 import { tryReplaySavingsGoalCreation } from './route-replay';
 
@@ -197,6 +198,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    if (parsed.data.startDate < getLagosParts(new Date()).date) {
+      return pastSavingsStartDateResponse();
+    }
+
     const deviceResult = await prepareCreateSavingsGoalDevice({
       merchantId: resolved.merchant.id,
       productId: parsed.data.productId,
@@ -248,24 +253,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
 
     if (error) {
-      const rpcError = toSavingsRpcError(error);
-      const status = mapSavingsRpcErrorStatus(
-        rpcError?.message ?? '',
-        rpcError?.code
-      );
-      if (status === 500) {
-        console.error('Failed to create savings goal', error);
-      }
-      return NextResponse.json(
-        {
-          code: rpcError?.code ?? 'SAVINGS_CREATE_FAILED',
-          error:
-            status === 500
-              ? 'Failed to create savings goal'
-              : (rpcError?.message ?? 'Failed to create savings goal'),
-        },
-        { status }
-      );
+      return createSavingsGoalRpcErrorResponse(error);
     }
 
     const row = resolveCreateGoalRpcRow(data);

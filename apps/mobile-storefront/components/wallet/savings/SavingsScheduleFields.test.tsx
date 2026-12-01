@@ -1,4 +1,11 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import Colors from '@/constants/Colors';
 import { SavingsScheduleFields } from './SavingsScheduleFields';
@@ -16,6 +23,32 @@ function createController(): StartSavingsController {
 }
 
 describe('SavingsScheduleFields', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-09-20T23:30:00Z'));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('opens a stale date on today in Lagos and disables earlier dates', () => {
+    const controller = { ...createController(), startDate: '2026-08-31' };
+    render(
+      <SavingsScheduleFields colors={Colors.light} controller={controller} />
+    );
+
+    fireEvent.press(screen.getByRole('button', { name: 'Savings start date' }));
+    expect(
+      screen.getByRole('button', { name: 'Previous month' })
+    ).toBeDisabled();
+    const yesterday = screen.getByRole('button', { name: '20 September 2026' });
+    expect(yesterday).toBeDisabled();
+    fireEvent.press(yesterday);
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm start date' }));
+    expect(controller.setStartDate).toHaveBeenCalledWith('2026-09-21');
+  });
+
   it('displays savings schedule values in user-facing formats', () => {
     render(
       <SavingsScheduleFields

@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockAuthenticateApiRequest = vi.fn();
 const mockCheckCsrfProtection = vi.fn();
@@ -97,6 +97,7 @@ function simpleProductData() {
 
 describe('/api/storefront/customer/savings/goals', () => {
   beforeEach(() => {
+    vi.setSystemTime(new Date('2026-05-20T23:30:00Z'));
     vi.clearAllMocks();
     mockAuthenticateApiRequest.mockResolvedValue({
       error: null,
@@ -109,6 +110,41 @@ describe('/api/storefront/customer/savings/goals', () => {
       paystackEnabled: true,
       savingsEnabled: true,
     });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('rejects a new goal dated before today in Lagos without creating it', async () => {
+    const rpc = vi.fn();
+    mockResolveCustomerSavingsContext.mockResolvedValue({
+      customer: { id: 'customer-1' },
+      merchant: { id: 'merchant-1' },
+      supabase: { rpc },
+    });
+
+    const response = await POST(
+      postRequest({
+        contributionAmount: 20000,
+        contributionFrequency: 'daily',
+        maturityDate: '2026-06-30',
+        merchantSlug: 'ogabassey',
+        nonWithdrawableAccepted: true,
+        productId: '00000000-0000-4000-8000-000000000101',
+        sourceMode: 'manual',
+        startDate: '2026-05-20',
+        targetAmount: 800000,
+        termsAccepted: true,
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      code: 'SAVINGS_START_DATE_IN_PAST',
+      error: 'Choose a start date of today or later.',
+    });
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('returns 403 on POST when savings feature is disabled', async () => {
@@ -553,7 +589,8 @@ describe('/api/storefront/customer/savings/goals', () => {
     );
   });
 
-  it('replays a matching key before catalogue validation', async () => {
+  it('replays a matching key after the start date has passed', async () => {
+    vi.setSystemTime(new Date('2026-05-22T12:00:00Z'));
     const replayQuery = createProductQuery({
       data: {
         contribution_amount: '20000',

@@ -14,6 +14,7 @@ type Props = {
   colors: (typeof Colors)['light' | 'dark'];
   initialDate: Date;
   label: string;
+  minimumDate?: Date;
   onClose: () => void;
   onSelect: (value: string) => void;
 };
@@ -22,21 +23,36 @@ export function CalendarDateSheet({
   colors,
   initialDate,
   label,
+  minimumDate,
   onClose,
   onSelect,
 }: Props) {
+  const openingDate =
+    minimumDate && initialDate < minimumDate ? minimumDate : initialDate;
   const [visibleMonth, setVisibleMonth] = useState(
-    () => new Date(initialDate.getFullYear(), initialDate.getMonth(), 1)
+    () => new Date(openingDate.getFullYear(), openingDate.getMonth(), 1)
   );
   const [selection, setSelection] = useState(() =>
     calendarDateValue(
-      initialDate.getFullYear(),
-      initialDate.getMonth(),
-      initialDate.getDate()
+      openingDate.getFullYear(),
+      openingDate.getMonth(),
+      openingDate.getDate()
     )
   );
   const year = visibleMonth.getFullYear();
   const month = visibleMonth.getMonth();
+
+  const minimumDay = minimumDate
+    ? calendarDateValue(
+        minimumDate.getFullYear(),
+        minimumDate.getMonth(),
+        minimumDate.getDate()
+      )
+    : undefined;
+  const previousMonthDisabled = Boolean(
+    minimumDay && calendarDateValue(year, month, 1) <= minimumDay
+  );
+  const selectionDisabled = Boolean(minimumDay && selection < minimumDay);
 
   function moveMonth(direction: number) {
     setVisibleMonth(new Date(year, month + direction, 1));
@@ -67,7 +83,9 @@ export function CalendarDateSheet({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Previous month"
-              style={styles.arrow}
+              accessibilityState={{ disabled: previousMonthDisabled }}
+              disabled={previousMonthDisabled}
+              style={[styles.arrow, previousMonthDisabled && styles.disabled]}
               onPress={() => moveMonth(-1)}
             >
               <Ionicons name="chevron-back" size={22} color={colors.text} />
@@ -96,6 +114,7 @@ export function CalendarDateSheet({
             year={year}
             month={month}
             selection={selection}
+            minimumDate={minimumDay}
             onDay={setSelection}
           />
           <Text
@@ -119,8 +138,14 @@ export function CalendarDateSheet({
             </Pressable>
             <Pressable
               accessibilityRole="button"
+              accessibilityState={{ disabled: selectionDisabled }}
+              disabled={selectionDisabled}
               onPress={() => onSelect(selection)}
-              style={[styles.action, { backgroundColor: BRAND.primary }]}
+              style={[
+                styles.action,
+                { backgroundColor: BRAND.primary },
+                selectionDisabled && styles.disabled,
+              ]}
             >
               <Text style={[styles.actionText, { color: BRAND.onPrimary }]}>
                 Confirm {label.toLowerCase()}
@@ -160,5 +185,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  disabled: { opacity: 0.4 },
   actionText: { fontSize: 16, fontWeight: '600' },
 });

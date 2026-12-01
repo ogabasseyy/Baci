@@ -1,6 +1,13 @@
 // Server-off release-gate test: PiggyVest stays off server-side; the
 // component must render and behave exactly as in production.
-import { describe, expect, it, jest } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import Colors from '@/constants/Colors';
 import { SavingsScheduleFields } from './SavingsScheduleFields';
@@ -95,6 +102,15 @@ function createController(
 }
 
 describe('StartSavingsProductFields (server off)', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-05-22T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('searches and selects product suggestions', () => {
     const controller = createController();
     render(

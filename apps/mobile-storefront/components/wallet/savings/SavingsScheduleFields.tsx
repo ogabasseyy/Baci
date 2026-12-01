@@ -1,7 +1,11 @@
 import { Pressable, Text, View } from 'react-native';
 import { DateTimePickerField } from '@/components/ui/DateTimePickerField';
 import { BRAND, palette } from '@/constants/Colors';
-import { SAVINGS_FREQUENCIES, themedInputStyle } from './start-savings.helpers';
+import {
+  getTodayIsoDate,
+  SAVINGS_FREQUENCIES,
+  themedInputStyle,
+} from './start-savings.helpers';
 import { startSavingsStyles as styles } from './start-savings.styles';
 import type { StartSavingsColors } from './start-savings.types';
 import type { StartSavingsController } from './start-savings-controller.types';
@@ -79,6 +83,7 @@ function DateAndAmountInputs({
       <DateTimePickerField
         accessibilityLabel="Savings start date"
         datePresentation="calendar"
+        getCalendarMinimumDate={getTodayIsoDate}
         displayFormattedValue
         fallbackDisplay="YYYY-MM-DD"
         fieldStyle={[styles.pickerField, themedInputStyle(colors)]}

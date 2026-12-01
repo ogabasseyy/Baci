@@ -5,17 +5,7 @@ import {
   type ChatwootWidgetConfig,
   getChatwootWidgetConfigKey,
 } from './chatwoot-widget-config';
-import {
-  type ChatwootSdkInstance,
-  type ChatwootWidgetWindow,
-  clearChatwootRunOwnership,
-  clearPreviousChatwootTenant,
-  isCartOrCheckoutPath,
-  isMatchingChatwootWidget,
-  isReadyChatwootTenant,
-  runChatwootWidgetSdk,
-  safeHideChatwootBubble,
-} from './chatwoot-widget-window';
+import { clearPreviousChatwootTenant } from './clear-previous-chatwoot-tenant';
 import { containPreviousChatwootTenant } from './contain-chatwoot-previous-tenant';
 import {
   CHATWOOT_SCRIPT_ID,
@@ -23,12 +13,27 @@ import {
 } from './load-chatwoot-sdk-script';
 import { reloadChatwootTenantDocument } from './reload-chatwoot-tenant-document';
 import {
+  type ChatwootSdkInstance,
+  type ChatwootWidgetWindow,
+  runChatwootWidgetSdk,
+} from './run-chatwoot-widget-sdk';
+import {
   bindChatwootOpenTriggers,
   scheduleChatwootLoad,
 } from './schedule-chatwoot-load';
 
 export type { ChatwootWidgetConfig };
 export { getChatwootWidgetConfigKey };
+
+function isCartOrCheckoutPath(
+  pathname: string | null,
+  storeSlug: string | undefined
+): boolean {
+  const segments = pathname?.split('/').filter(Boolean);
+  if (!segments?.length) return false;
+  const route = segments[segments[0] === storeSlug ? 1 : 0];
+  return route === 'cart' || route === 'checkout';
+}
 
 /**
  * Owns the Chatwoot widget lifecycle: deferred SDK loading, explicit open
@@ -72,7 +77,13 @@ export function useChatwootWidgetLifecycle(
   useEffect(() => {
     let active = true;
     const widgetWindow = window as ChatwootWidgetWindow;
-    const safeHide = () => safeHideChatwootBubble(widgetWindow);
+    const safeHide = () => {
+      try {
+        widgetWindow.$chatwoot?.toggleBubbleVisibility?.('hide');
+      } catch {
+        // The SDK throws before its bubble holder exists.
+      }
+    };
     const openReadyWidget = (widget: ChatwootSdkInstance | undefined) => {
       try {
         widget?.toggle?.('open');
@@ -127,6 +138,14 @@ export function useChatwootWidgetLifecycle(
       setActiveWidgetKey(null);
       setFallbackKey(configKey);
     };
+    const isMatchingWidget = (widget: ChatwootSdkInstance | undefined) =>
+      widget?.websiteToken === websiteToken &&
+      widget?.baseUrl === platformOrigin;
+    const isReadyTenant = () =>
+      Boolean(widgetWindow.__baciChatwootRunStarted) &&
+      widgetWindow.__baciChatwootConfigKey === configKey &&
+      widgetWindow.__baciChatwootReadyKey === configKey &&
+      isMatchingWidget(widgetWindow.$chatwoot);
 
     if (widgetWindow.__baciChatwootPendingContainKey === configKey) {
       widgetWindow.__baciChatwootPendingContainKey = undefined;
@@ -145,14 +164,7 @@ export function useChatwootWidgetLifecycle(
 
     setFallbackKey(null);
 
-    if (
-      isReadyChatwootTenant(
-        widgetWindow,
-        configKey,
-        websiteToken,
-        platformOrigin
-      )
-    ) {
+    if (isReadyTenant()) {
       widgetWindow.__baciChatwootContainedKey = undefined;
       widgetWindow.$chatwoot?.toggleBubbleVisibility?.('show');
       setActiveWidgetKey(configKey);
@@ -175,7 +187,6 @@ export function useChatwootWidgetLifecycle(
       loadTriggered = false;
       markFallback();
     };
-
     const runOrFallback = () => {
       if (!active) return;
       const ok = runChatwootWidgetSdk({
@@ -195,12 +206,11 @@ export function useChatwootWidgetLifecycle(
         return;
       }
       const readyWidget = widgetWindow.$chatwoot;
-      if (
-        !readyWidget ||
-        !isMatchingChatwootWidget(readyWidget, websiteToken, platformOrigin)
-      ) {
+      if (!readyWidget || !isMatchingWidget(readyWidget)) {
         readyWidget?.toggleBubbleVisibility?.('hide');
-        clearChatwootRunOwnership(widgetWindow);
+        widgetWindow.__baciChatwootRunStarted = false;
+        widgetWindow.__baciChatwootConfigKey = undefined;
+        widgetWindow.__baciChatwootReadyKey = undefined;
         resetAttemptAndFallback();
         return;
       }
@@ -229,17 +239,9 @@ export function useChatwootWidgetLifecycle(
         onError: resetAttemptAndFallback,
       });
     };
-
     const handleExplicitOpen = () => {
       if (!active) return;
-      if (
-        isReadyChatwootTenant(
-          widgetWindow,
-          configKey,
-          websiteToken,
-          platformOrigin
-        )
-      ) {
+      if (isReadyTenant()) {
         openReadyWidget(widgetWindow.$chatwoot);
         return;
       }

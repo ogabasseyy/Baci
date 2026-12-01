@@ -3,6 +3,7 @@ import {
   CHUNK_SIZE,
   type FinalizedEdgeEventRow,
   getEdgeMaterializationStatus,
+  loadTop100ForResume,
   type MaterializedResultRow,
   mapTop100Entries,
   postEdgeShardBatch,
@@ -18,7 +19,6 @@ import {
 } from './quiz-edge-config';
 
 const EVENTS_PAGE_SIZE = 20;
-const MAX_EVENTS_PER_SWEEP = 200;
 const MAX_TRACKED_PUBLISHED_EVENTS = 200;
 const FINALIZED_STATES = ['awarded', 'no_winner', 'test_published'] as const;
 
@@ -29,9 +29,11 @@ const FINALIZED_STATES = ['awarded', 'no_winner', 'test_published'] as const;
  * already-published pages.
  */
 const publishedEventIds = new Set<string>();
+let eventScanCursorId: string | null = null;
 
 export function resetPublishedEdgeEventsForTests(): void {
   publishedEventIds.clear();
+  eventScanCursorId = null;
 }
 
 function trackPublishedEvent(eventId: string): void {
@@ -54,17 +56,8 @@ async function publishEventResultsResumable(params: {
   nowMs: number;
   remainingBudgetMs: () => number;
 }): Promise<'completed' | 'paused' | 'failed'> {
-  const {
-    client,
-    untyped,
-    event,
-    awardAttemptIds,
-    workerUrl,
-    coordinatorSecret,
-    fetchImpl,
-    nowMs,
-    remainingBudgetMs,
-  } = params;
+  const { client, untyped, event, awardAttemptIds, workerUrl } = params;
+  const { coordinatorSecret, fetchImpl, nowMs, remainingBudgetMs } = params;
   const parsedEndsAtMs = Date.parse(event.ends_at);
   const endsAtMs = Number.isFinite(parsedEndsAtMs) ? parsedEndsAtMs : nowMs;
   // Derive retention deterministically from the immutable event end timestamp
@@ -78,28 +71,10 @@ async function publishEventResultsResumable(params: {
   // When resuming past page 0, load the first 100 rows + exact count once so
   // eventMeta stays authoritative for any newly touched shard.
   if (params.startOffset > 0) {
-    const {
-      data: rawTop,
-      error: topError,
-      count,
-    } = await untyped
-      .from('quiz_event_results_v2')
-      .select(
-        'attempt_id, customer_id, leaderboard_username, rank, score, attempt_status, submitted_at, total_time_seconds',
-        { count: 'exact' }
-      )
-      .eq('event_id', event.id)
-      .order('rank', { ascending: true })
-      .range(0, 99);
-    if (topError || !rawTop) return 'failed';
-    const topRows = rawTop as MaterializedResultRow[];
-    const topUsers = await resolveCustomerUserIds(
-      client,
-      topRows.map((row) => row.customer_id)
-    );
-    if (!topUsers.ok) return 'failed';
-    top100 = mapTop100Entries(topRows, topUsers.map);
-    participantCount = typeof count === 'number' ? count : topRows.length;
+    const resumedTop = await loadTop100ForResume(client, untyped, event.id);
+    if (!resumedTop.ok) return 'failed';
+    top100 = resumedTop.top100;
+    participantCount = resumedTop.participantCount;
   }
 
   let offset = params.startOffset;
@@ -214,28 +189,42 @@ export async function syncFinalizedEdgeQuizShards(
 
   let eventsPublished = 0;
   let eventsFailed = 0;
+  let cursorId = eventScanCursorId;
+  let reachedEnd = false;
 
-  for (
-    let eventOffset = 0;
-    eventOffset < MAX_EVENTS_PER_SWEEP && remainingBudgetMs() > 0;
-    eventOffset += EVENTS_PAGE_SIZE
-  ) {
-    const { data: rawEvents, error: eventsError } = await untyped
+  while (remainingBudgetMs() > 0) {
+    let query = untyped
       .from('quiz_events')
       .select('id, merchant_id, mode, status, ends_at, question_count')
       .eq('backend_mode', 'edge_rooms')
       .eq('status', 'completed')
       .in('finalization_state', FINALIZED_STATES)
       .gte('ends_at', cutoffIso)
-      .order('ends_at', { ascending: false })
-      .range(eventOffset, eventOffset + EVENTS_PAGE_SIZE - 1);
+      .order('id', { ascending: true });
+    if (cursorId) {
+      query = query.gt('id', cursorId);
+    }
 
-    if (eventsError || !rawEvents || rawEvents.length === 0) break;
+    const { data: rawEvents, error: eventsError } =
+      await query.limit(EVENTS_PAGE_SIZE);
+
+    if (eventsError || !rawEvents) break;
+    if (rawEvents.length === 0) {
+      reachedEnd = true;
+      break;
+    }
     const events = rawEvents as FinalizedEdgeEventRow[];
 
+    let paused = false;
     for (const event of events) {
-      if (remainingBudgetMs() <= 0) break;
-      if (publishedEventIds.has(event.id)) continue;
+      if (remainingBudgetMs() <= 0) {
+        paused = true;
+        break;
+      }
+      if (publishedEventIds.has(event.id)) {
+        cursorId = event.id;
+        continue;
+      }
 
       const edgeStatus = await getEdgeMaterializationStatus({
         workerUrl,
@@ -246,10 +235,12 @@ export async function syncFinalizedEdgeQuizShards(
       });
       if (!edgeStatus.ok) {
         eventsFailed += 1;
+        cursorId = event.id;
         continue;
       }
       if (edgeStatus.materialized) {
         trackPublishedEvent(event.id);
+        cursorId = event.id;
         continue;
       }
 
@@ -259,6 +250,7 @@ export async function syncFinalizedEdgeQuizShards(
         .eq('event_id', event.id);
       if (awardsError) {
         eventsFailed += 1;
+        cursorId = event.id;
         continue;
       }
 
@@ -284,13 +276,23 @@ export async function syncFinalizedEdgeQuizShards(
       if (outcome === 'completed') {
         trackPublishedEvent(event.id);
         eventsPublished += 1;
-      } else if (outcome === 'failed') {
+        cursorId = event.id;
+      } else if (outcome === 'paused') {
+        paused = true;
+        break;
+      } else {
         eventsFailed += 1;
+        cursorId = event.id;
       }
     }
 
-    if (events.length < EVENTS_PAGE_SIZE) break;
+    if (paused) break;
+    if (events.length < EVENTS_PAGE_SIZE) {
+      reachedEnd = true;
+      break;
+    }
   }
 
+  eventScanCursorId = reachedEnd ? null : cursorId;
   return { eventsPublished, eventsFailed };
 }

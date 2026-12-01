@@ -4,7 +4,7 @@ import {
   quizV2AttemptResponseSchema,
 } from '@/schemas/quiz-schemas';
 import { getQuizAttestationHeaders } from './quiz-app-attestation';
-import { requestQuizEdgeAttestationNonce } from './quiz-edge-events';
+import { runWithEdgeAttestationRetry } from './quiz-edge-events';
 import {
   clearQuizEdgeSession,
   getQuizEdgeSession,
@@ -188,46 +188,20 @@ export async function startQuizEdgeAttempt(
   >
 ): Promise<QuizV2Attempt> {
   const { appVersion, platform } = getQuizAppMetadata();
-  const startPath = `/api/quiz/events/${encodeURIComponent(input.eventId)}/start`;
-  const startBody = {
-    acceptedRulesVersion: input.acceptedRulesVersion,
-    appVersion,
-    integrityTier: input.integrityTier,
-    platform,
-    startRequestId: input.startRequestId,
-    termsAccepted: input.termsAccepted,
-  };
-  let started: QuizV2Attempt;
-  try {
-    started = await fetchEdgeJson(
-      session,
-      startPath,
-      startBody,
-      quizV2AttemptResponseSchema,
-      2
-    );
-  } catch (error) {
-    if (
-      error instanceof QuizServiceError &&
-      error.code === 'QUIZ_ATTESTATION_REQUIRED'
-    ) {
-      const nonce = await requestQuizEdgeAttestationNonce(
-        session.edgeBaseUrl,
-        input.eventId
-      );
-      if (!nonce) throw error;
-      started = await fetchEdgeJson(
+  const { eventId, ...startFields } = input;
+  const started = await runWithEdgeAttestationRetry(
+    session.edgeBaseUrl,
+    eventId,
+    (extraHeaders) =>
+      fetchEdgeJson(
         session,
-        startPath,
-        startBody,
+        `/api/quiz/events/${encodeURIComponent(eventId)}/start`,
+        { ...startFields, appVersion, platform },
         quizV2AttemptResponseSchema,
-        1,
-        { 'X-Baci-Quiz-Attestation-Nonce': nonce }
-      );
-    } else {
-      throw error;
-    }
-  }
+        extraHeaders ? 1 : 2,
+        extraHeaders
+      )
+  );
   await saveQuizEdgeAttemptSession(started.attemptId, session);
   return started;
 }

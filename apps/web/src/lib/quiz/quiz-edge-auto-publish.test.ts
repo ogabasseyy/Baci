@@ -16,14 +16,21 @@ function createMockSupabase(options: {
   return {
     from(table: string) {
       if (table === 'quiz_events') {
+        let gtId: string | null = null;
         const chain = {
           select: () => chain,
           eq: () => chain,
           in: () => chain,
+          gt: (_col: string, val: string) => {
+            gtId = val;
+            return chain;
+          },
           gte: () => chain,
           order: () => chain,
-          range: async (from: number, to: number) => ({
-            data: options.events.slice(from, to + 1),
+          limit: async (count: number) => ({
+            data: options.events
+              .filter((e) => !gtId || String(e.id) > gtId)
+              .slice(0, count),
             error: null,
           }),
         };

@@ -114,8 +114,9 @@ export async function requestQuizEdgeAttestationNonce(
   eventId: string
 ): Promise<string | null> {
   if (!isSafeQuizEdgeBaseUrl(edgeBaseUrl)) return null;
-  const authHeaders = await getQuizAuthHeaders().catch(() => null);
-  if (!authHeaders?.Authorization) return null;
+  const authResult = await getQuizAuthHeaders().catch(() => null);
+  const authorization = authResult?.headers.Authorization;
+  if (!authorization) return null;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), QUIZ_REQUEST_TIMEOUT_MS);
@@ -127,7 +128,7 @@ export async function requestQuizEdgeAttestationNonce(
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
-          Authorization: authHeaders.Authorization,
+          Authorization: authorization,
         },
         body: JSON.stringify({ eventId }),
         signal: controller.signal,
@@ -144,5 +145,24 @@ export async function requestQuizEdgeAttestationNonce(
     return null;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+export async function runWithEdgeAttestationRetry<T>(
+  edgeBaseUrl: string,
+  eventId: string,
+  run: (extraHeaders?: Record<string, string>) => Promise<T>
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const code =
+      error && typeof error === 'object' && 'code' in error
+        ? (error as { code?: unknown }).code
+        : undefined;
+    if (code !== 'QUIZ_ATTESTATION_REQUIRED') throw error;
+    const nonce = await requestQuizEdgeAttestationNonce(edgeBaseUrl, eventId);
+    if (!nonce) throw error;
+    return run({ 'X-Baci-Quiz-Attestation-Nonce': nonce });
   }
 }

@@ -32,8 +32,14 @@ export interface MaterializedResultRow {
 export interface UntypedSelectBuilder {
   eq(column: string, value: unknown): UntypedSelectBuilder;
   in(column: string, values: readonly unknown[]): UntypedSelectBuilder;
+  gt(column: string, value: unknown): UntypedSelectBuilder;
   gte(column: string, value: unknown): UntypedSelectBuilder;
   order(column: string, options: { ascending: boolean }): UntypedSelectBuilder;
+  limit(count: number): Promise<{
+    data: unknown[] | null;
+    error: unknown;
+    count?: number | null;
+  }>;
   range(
     from: number,
     to: number
@@ -234,4 +240,34 @@ export function buildShardResultRecords(params: {
       };
     })
     .filter((rec): rec is NonNullable<typeof rec> => rec !== null);
+}
+
+export async function loadTop100ForResume(
+  client: QuizFinalizationClient,
+  untyped: UntypedTableClient,
+  eventId: string
+): Promise<
+  { ok: true; top100: Top100Entry[]; participantCount: number } | { ok: false }
+> {
+  const { data, error, count } = await untyped
+    .from('quiz_event_results_v2')
+    .select(
+      'attempt_id, customer_id, leaderboard_username, rank, score, attempt_status, submitted_at, total_time_seconds',
+      { count: 'exact' }
+    )
+    .eq('event_id', eventId)
+    .order('rank', { ascending: true })
+    .range(0, 99);
+  if (error || !data) return { ok: false };
+  const topRows = data as MaterializedResultRow[];
+  const topUsers = await resolveCustomerUserIds(
+    client,
+    topRows.map((row) => row.customer_id)
+  );
+  if (!topUsers.ok) return { ok: false };
+  return {
+    ok: true,
+    top100: mapTop100Entries(topRows, topUsers.map),
+    participantCount: typeof count === 'number' ? count : topRows.length,
+  };
 }

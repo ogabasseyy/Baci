@@ -5,15 +5,32 @@ export interface OnboardingEntryContext {
   categoryLabel: string | null;
   source: string | null;
   article: string | null;
+  storeName: string | null;
 }
 
 const SAFE_TOKEN_PATTERN = /^[a-z0-9_-]{1,80}$/i;
 const ENTRY_STORAGE_KEY = 'baci_onboarding_entry';
+const MAX_STORE_NAME_LENGTH = 60;
 
 function sanitizeQueryToken(value: string | null): string | null {
   const trimmed = value?.trim() ?? '';
   if (!trimmed || !SAFE_TOKEN_PATTERN.test(trimmed)) return null;
   return trimmed;
+}
+
+function sanitizeStoreName(value: string | null): string | null {
+  if (!value) return null;
+  const cleaned = Array.from(value)
+    .filter((char) => {
+      const code = char.charCodeAt(0);
+      return code >= 0x20 && code !== 0x7f && char !== '<' && char !== '>';
+    })
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_STORE_NAME_LENGTH)
+    .trim();
+  return cleaned.length >= 2 ? cleaned : null;
 }
 
 function parseFromSearch(search: string): OnboardingEntryContext {
@@ -36,6 +53,7 @@ function parseFromSearch(search: string): OnboardingEntryContext {
       params.get('source') || params.get('utm_source')
     ),
     article: sanitizeQueryToken(params.get('article')),
+    storeName: sanitizeStoreName(params.get('name')),
   };
 }
 
@@ -63,6 +81,9 @@ function readStoredEntry(): OnboardingEntryContext | null {
       article: sanitizeQueryToken(
         typeof record.article === 'string' ? record.article : null
       ),
+      storeName: sanitizeStoreName(
+        typeof record.storeName === 'string' ? record.storeName : null
+      ),
     };
   } catch {
     return null;
@@ -72,14 +93,17 @@ function readStoredEntry(): OnboardingEntryContext | null {
 /**
  * Resolves optional acquisition & vertical hints from `/onboarding?...` query
  * parameters and persists them in `sessionStorage` so Google OAuth, Magic Link,
- * and email-confirmation redirects retain the pre-selected vertical.
+ * and email-confirmation redirects retain the pre-selected vertical and name.
  */
 export function resolveOnboardingEntryContext(
   search: string
 ): OnboardingEntryContext {
   const fromQuery = parseFromSearch(search);
   const hasQueryValues = Boolean(
-    fromQuery.category || fromQuery.source || fromQuery.article
+    fromQuery.category ||
+      fromQuery.source ||
+      fromQuery.article ||
+      fromQuery.storeName
   );
   if (hasQueryValues) {
     if (typeof window !== 'undefined') {

@@ -139,6 +139,10 @@ export default async function PlatformComparisonLandingPage({
                 </tbody>
               </table>
             </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Comparison details last verified: {page.lastVerified}. Third-party
+              features and pricing may change over time.
+            </p>
           </section>
 
           <section className="container mx-auto mt-16 max-w-5xl px-4 md:px-6">

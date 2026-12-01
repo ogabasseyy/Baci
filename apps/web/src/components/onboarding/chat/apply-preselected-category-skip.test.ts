@@ -53,4 +53,44 @@ describe('applyPreselectedCategorySkip', () => {
       )
     ).toBe(original);
   });
+
+  it('skips both business_type and business_name when category and store name are preselected', () => {
+    const skipped = applyPreselectedCategorySkip(
+      {
+        nextStep: 'business_type',
+        messages: [
+          { role: 'assistant', text: 'What kind of products do you sell?' },
+        ],
+      },
+      BASE_DATA,
+      'Fashion & Apparel',
+      'Lagos Threads'
+    );
+
+    expect(skipped.nextStep).toBe('logo');
+    expect(skipped.nextData).toEqual({
+      businessName: 'Lagos Threads',
+      slug: 'lagos-threads',
+      slugIsCustom: false,
+    });
+    expect(skipped.messages?.at(-1)?.text).toContain('Lagos Threads');
+  });
+
+  it('does not skip business_name when editing an existing store name', () => {
+    const original = {
+      nextStep: 'business_name' as const,
+      messages: [
+        { role: 'assistant' as const, text: 'What is your new store name?' },
+      ],
+    };
+
+    expect(
+      applyPreselectedCategorySkip(
+        original,
+        { ...BASE_DATA, businessName: 'Lagos Threads' },
+        'Fashion & Apparel',
+        'Lagos Threads'
+      )
+    ).toBe(original);
+  });
 });

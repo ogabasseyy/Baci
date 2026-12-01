@@ -49,15 +49,22 @@ export function useWebOnboardingChat() {
     ...buildInitialWebStoreData(null),
     ...(entry.category ? { businessType: entry.category } : {}),
   }));
-  const [messages, setMessages] = useState<OnboardingChatMessage[]>(() => [
-    {
-      id: 'welcome',
-      role: 'assistant',
-      text: entry.categoryLabel
-        ? `Hi! I'm Baci. Let's get your ${entry.categoryLabel} store live in a couple of minutes. First, how would you like to create your account?`
-        : "Hi! I'm Baci. Let's get your online store live in a couple of minutes. First, how would you like to create your account?",
-    },
-  ]);
+  const [messages, setMessages] = useState<OnboardingChatMessage[]>(() => {
+    const storeDescriptor = entry.storeName
+      ? entry.categoryLabel
+        ? `${entry.storeName} (${entry.categoryLabel})`
+        : entry.storeName
+      : entry.categoryLabel
+        ? `your ${entry.categoryLabel} store`
+        : 'your online store';
+    return [
+      {
+        id: 'welcome',
+        role: 'assistant',
+        text: `Hi! I'm Baci. Let's get ${storeDescriptor} live in a couple of minutes. First, how would you like to create your account?`,
+      },
+    ];
+  });
   const [inputText, setInputText] = useState('');
   const [authDraft, setAuthDraft] = useState<AuthDraft>({
     fullName: '',
@@ -190,7 +197,8 @@ export function useWebOnboardingChat() {
     const result = applyPreselectedCategorySkip(
       rawResult,
       data,
-      entry.categoryLabel
+      entry.categoryLabel,
+      entry.storeName
     );
     if (result.nextData) setData((prev) => ({ ...prev, ...result.nextData }));
     if (result.clearAiArtifacts) {

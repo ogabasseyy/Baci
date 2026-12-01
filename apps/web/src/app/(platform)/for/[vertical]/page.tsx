@@ -174,7 +174,7 @@ export default async function PlatformVerticalLandingPage({
               <div className="mt-5">
                 <PlatformLandingStoreCta
                   source="landing"
-                  article={`for-${page.slug}-footer`}
+                  article={`for-${page.slug}`}
                   category={page.businessTypeId}
                   placeholder={`e.g. ${page.sampleStoreName}`}
                 />

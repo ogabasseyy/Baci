@@ -6,9 +6,25 @@ import { ProductCardImage } from './product-card-image';
 
 vi.mock('@/components/storefront/cdn-format-image', () => ({
   CdnFormatImage: (props: Record<string, unknown>) => {
-    const { alt, fill: _fill, preload: _preload, ...imageProps } = props;
+    const {
+      alt,
+      fill: _fill,
+      maxSrcSetWidth,
+      preload: _preload,
+      ...imageProps
+    } = props;
     // biome-ignore lint/performance/noImgElement: test mock
-    return <img {...imageProps} alt={String(alt ?? '')} />;
+    return (
+      <img
+        {...imageProps}
+        alt={String(alt ?? '')}
+        data-max-srcset-width={
+          typeof maxSrcSetWidth === 'number'
+            ? String(maxSrcSetWidth)
+            : undefined
+        }
+      />
+    );
   },
 }));
 
@@ -54,6 +70,10 @@ describe('ProductCardImage', () => {
     const img = screen.getByRole('img');
     expect(img).toHaveAttribute('loading', 'lazy');
     expect(img).toHaveAttribute('fetchpriority', 'auto');
+    expect(img).toHaveAttribute('width', '280');
+    expect(img).toHaveAttribute('height', '280');
+    expect(img).toHaveAttribute('data-max-srcset-width', '750');
+    expect(img).toHaveClass('h-full', 'w-full', 'object-cover');
   });
 
   it('falls back to PLACEHOLDER_IMAGE with empty alt when product image is blank', () => {

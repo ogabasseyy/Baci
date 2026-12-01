@@ -42,6 +42,7 @@ export function CategoryPageToolbar({
           <li>
             <Link
               href={asRoute(basePath || '/')}
+              prefetch={false}
               className="transition-colors hover:text-store-primary"
             >
               Home

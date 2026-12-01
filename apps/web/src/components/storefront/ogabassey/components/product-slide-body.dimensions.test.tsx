@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+// Restore real next/image getImageProps so CdnFormatImage computes real
+// <source> + <img> width, height, src, and srcSet attributes.
+vi.mock('next/image', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next/image')>();
+  return { ...actual };
+});
+
+import type { LaunchProductSlide } from './LaunchCarousel';
+import { ProductSlideBody } from './product-slide-body';
+
+const SLIDE: LaunchProductSlide = {
+  kind: 'product',
+  id: 'itel-a06',
+  name: 'Itel A06 32GB + 2GB',
+  priceLabel: '₦76,372',
+  href: '/ogabassey/smartphones/itel-a06-32gb-2gb',
+  imageUrl: 'https://cdn.ogabassey.com/core-assets/products/itel/itel-a06.jpg',
+  imageAlt: 'Itel A06 32GB + 2GB',
+  ctaLabel: 'Shop now',
+};
+
+describe('ProductSlideBody dimensions and srcSet cap', () => {
+  it('emits integer 560x256 dimensions, <=750w srcSet, and no same-origin /cdn-image/ preload mismatch', () => {
+    const markup = renderToStaticMarkup(
+      <ProductSlideBody priority slide={SLIDE} />
+    );
+
+    const doc = new DOMParser().parseFromString(markup, 'text/html');
+    const source = doc.querySelector('picture source[type="image/avif"]');
+    const img = doc.querySelector('picture img');
+
+    expect(markup).not.toContain('/cdn-image/');
+    expect(doc.querySelector('link[rel="preload"]')).toBeNull();
+
+    expect(source).not.toBeNull();
+    expect(source?.getAttribute('width')).toBe('560');
+    expect(source?.getAttribute('height')).toBe('256');
+    expect(source?.getAttribute('srcset')).toContain('640w');
+    expect(source?.getAttribute('srcset')).toContain('750w');
+    for (const oversized of ['828w', '1080w', '1200w', '1920w', '3840w']) {
+      expect(source?.getAttribute('srcset')).not.toContain(oversized);
+      expect(img?.getAttribute('srcset')).not.toContain(oversized);
+    }
+
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute('width')).toBe('560');
+    expect(img?.getAttribute('height')).toBe('256');
+    expect(img?.getAttribute('loading')).toBe('eager');
+    expect(img?.getAttribute('fetchpriority')).toBe('high');
+    expect(img?.getAttribute('src')).toContain('width=750');
+    expect(img?.getAttribute('src')).not.toContain('width=3840');
+    expect(img?.getAttribute('style') ?? '').not.toContain('position:absolute');
+  });
+});

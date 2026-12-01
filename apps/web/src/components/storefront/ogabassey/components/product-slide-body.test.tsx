@@ -3,8 +3,18 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/components/storefront/cdn-format-image', () => ({
   CdnFormatImage: (props: Record<string, unknown>) => {
-    const { fill: _fill, ...rest } = props;
-    return <img {...rest} alt={String(props.alt ?? '')} />;
+    const { fill: _fill, maxSrcSetWidth, preload: _preload, ...rest } = props;
+    return (
+      <img
+        {...rest}
+        alt={String(props.alt ?? '')}
+        data-max-srcset-width={
+          typeof maxSrcSetWidth === 'number'
+            ? String(maxSrcSetWidth)
+            : undefined
+        }
+      />
+    );
   },
 }));
 
@@ -37,6 +47,16 @@ describe('ProductSlideBody', () => {
     expect(image).toHaveAttribute('src', 'https://cdn.ogabassey.com/a27.avif');
     expect(image).toHaveAttribute('loading', 'lazy');
     expect(image).toHaveAttribute('fetchpriority', 'low');
+    expect(image).toHaveAttribute('width', '560');
+    expect(image).toHaveAttribute('height', '256');
+    expect(image).toHaveAttribute('data-max-srcset-width', '750');
+    expect(image).toHaveClass('h-full', 'w-full', 'object-contain', 'p-2');
+    expect(image.parentElement).toHaveClass(
+      'col-span-2',
+      'h-full',
+      'min-h-0',
+      'overflow-hidden'
+    );
     // Desktop slot is ~40% of the container, not a 320px cap.
     expect(image).toHaveAttribute('sizes', '(min-width: 1400px) 560px, 40vw');
   });

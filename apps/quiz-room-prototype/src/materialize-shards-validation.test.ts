@@ -51,7 +51,7 @@ describe('parseMaterializeShardsPayload', () => {
         records: [],
         publishMetadata: 'false',
       })
-    ).toThrow(/publishMetadata must be a boolean/);
+    ).toThrow(/publishMetadata/);
 
     expect(() =>
       parseMaterializeShardsPayload({
@@ -59,7 +59,7 @@ describe('parseMaterializeShardsPayload', () => {
         records: [],
         initializeEmptyShards: 0,
       })
-    ).toThrow(/initializeEmptyShards must be a boolean/);
+    ).toThrow(/initializeEmptyShards/);
   });
 
   it('rejects records whose eventId or merchantId does not match eventMeta', () => {
@@ -84,14 +84,14 @@ describe('parseMaterializeShardsPayload', () => {
         eventMeta: sampleEventMeta(),
         records: [{ ...sampleRecord(1), rank: 0 }],
       })
-    ).toThrow(/invalid field types/);
+    ).toThrow(/records\.0\.rank/);
 
     expect(() =>
       parseMaterializeShardsPayload({
         eventMeta: { ...sampleEventMeta(), mode: 'invalid' },
         records: [],
       })
-    ).toThrow(/eventMeta/);
+    ).toThrow(/eventMeta\.mode/);
 
     expect(() =>
       parseMaterializeShardsPayload({
@@ -101,6 +101,6 @@ describe('parseMaterializeShardsPayload', () => {
         },
         records: [],
       })
-    ).toThrow(/top100\[0\]/);
+    ).toThrow(/eventMeta\.top100\.0/);
   });
 });

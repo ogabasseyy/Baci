@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { type QuizPrivateResultRecord, QuizRoomError } from './contracts';
 import type { PublishedShardEventMetadata } from './result-shard';
 
@@ -11,192 +12,98 @@ export interface MaterializeShardsPayload {
 const MAX_RECORDS_PER_REQUEST = 2_000;
 const MAX_TOP100_ENTRIES = 100;
 
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
-}
+const nonEmptyString = z.string().refine((v) => v.trim().length > 0, {
+  message: 'Must be a non-empty string',
+});
+const positiveFiniteNumber = z.number().finite().positive();
+const nonNegativeFiniteNumber = z.number().finite().nonnegative();
+const positiveInteger = z.number().int().positive();
+const nonNegativeInteger = z.number().int().nonnegative();
 
-function isPositiveFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0;
-}
+const top100EntrySchema = z.object({
+  attemptId: nonEmptyString,
+  customerId: nonEmptyString,
+  userId: nonEmptyString,
+  leaderboardUsername: nonEmptyString,
+  rank: positiveInteger,
+  score: nonNegativeFiniteNumber,
+  status: nonEmptyString,
+  submittedAtMs: nonNegativeFiniteNumber.nullable(),
+  totalTimeSeconds: nonNegativeFiniteNumber.nullable(),
+});
 
-function isNonNegativeFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
-}
+const eventMetaSchema = z.object({
+  eventId: nonEmptyString,
+  merchantId: nonEmptyString,
+  mode: z.enum(['test', 'live']),
+  eventStatus: z.enum(['completed', 'cancelled']),
+  publishedAtMs: positiveFiniteNumber,
+  endsAtMs: positiveFiniteNumber,
+  participantCount: nonNegativeInteger,
+  top100: z.array(top100EntrySchema).max(MAX_TOP100_ENTRIES),
+  retentionExpiresAtMs: positiveFiniteNumber,
+});
 
-function isPositiveInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0;
-}
+const privateResultRecordSchema = z.object({
+  eventId: nonEmptyString,
+  merchantId: nonEmptyString,
+  attemptId: nonEmptyString,
+  userId: nonEmptyString,
+  customerId: nonEmptyString,
+  leaderboardUsername: nonEmptyString,
+  rank: positiveInteger,
+  score: nonNegativeFiniteNumber,
+  totalQuestions: positiveInteger,
+  attemptStatus: z.enum(['submitted', 'scored']),
+  submittedAtMs: nonNegativeFiniteNumber,
+  totalTimeSeconds: nonNegativeFiniteNumber,
+  hasAward: z.boolean(),
+  retentionExpiresAtMs: positiveFiniteNumber,
+});
 
-function isNonNegativeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
-}
-
-function validateTop100Entry(entry: unknown, index: number): void {
-  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      `eventMeta.top100[${index}] must be an object`,
-      400
-    );
-  }
-  const row = entry as Record<string, unknown>;
-  if (
-    !isNonEmptyString(row.attemptId) ||
-    !isNonEmptyString(row.customerId) ||
-    !isNonEmptyString(row.userId) ||
-    !isNonEmptyString(row.leaderboardUsername) ||
-    !isPositiveInteger(row.rank) ||
-    !isNonNegativeFiniteNumber(row.score) ||
-    !isNonEmptyString(row.status) ||
-    !(
-      row.submittedAtMs === null || isNonNegativeFiniteNumber(row.submittedAtMs)
-    ) ||
-    !(
-      row.totalTimeSeconds === null ||
-      isNonNegativeFiniteNumber(row.totalTimeSeconds)
-    )
-  ) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      `eventMeta.top100[${index}] has invalid field types`,
-      400
-    );
-  }
-}
-
-function validateEventMeta(raw: unknown): PublishedShardEventMetadata {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      'eventMeta must be a JSON object',
-      400
-    );
-  }
-  const meta = raw as Record<string, unknown>;
-  if (
-    !isNonEmptyString(meta.eventId) ||
-    !isNonEmptyString(meta.merchantId) ||
-    (meta.mode !== 'test' && meta.mode !== 'live') ||
-    (meta.eventStatus !== 'completed' && meta.eventStatus !== 'cancelled') ||
-    !isPositiveFiniteNumber(meta.publishedAtMs) ||
-    !isPositiveFiniteNumber(meta.endsAtMs) ||
-    !isNonNegativeInteger(meta.participantCount) ||
-    !isPositiveFiniteNumber(meta.retentionExpiresAtMs) ||
-    !Array.isArray(meta.top100) ||
-    meta.top100.length > MAX_TOP100_ENTRIES
-  ) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      'eventMeta is missing required fields or has invalid types',
-      400
-    );
-  }
-  for (let i = 0; i < meta.top100.length; i += 1) {
-    validateTop100Entry(meta.top100[i], i);
-  }
-  return raw as PublishedShardEventMetadata;
-}
-
-function validateRecord(
-  raw: unknown,
-  eventMeta: PublishedShardEventMetadata,
-  index: number
-): void {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      `records[${index}] must be an object`,
-      400
-    );
-  }
-  const record = raw as Record<string, unknown>;
-  if (
-    record.eventId !== eventMeta.eventId ||
-    record.merchantId !== eventMeta.merchantId
-  ) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      'Each record must include matching eventId and merchantId',
-      400
-    );
-  }
-  if (
-    !isNonEmptyString(record.attemptId) ||
-    !isNonEmptyString(record.userId) ||
-    !isNonEmptyString(record.customerId) ||
-    !isNonEmptyString(record.leaderboardUsername) ||
-    !isPositiveInteger(record.rank) ||
-    !isNonNegativeFiniteNumber(record.score) ||
-    !isPositiveInteger(record.totalQuestions) ||
-    (record.attemptStatus !== 'submitted' &&
-      record.attemptStatus !== 'scored') ||
-    !isNonNegativeFiniteNumber(record.submittedAtMs) ||
-    !isNonNegativeFiniteNumber(record.totalTimeSeconds) ||
-    typeof record.hasAward !== 'boolean' ||
-    !isPositiveFiniteNumber(record.retentionExpiresAtMs)
-  ) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      `records[${index}] has invalid field types`,
-      400
-    );
-  }
-}
+export const materializeShardsPayloadSchema = z
+  .object({
+    eventMeta: eventMetaSchema,
+    records: z.array(privateResultRecordSchema).max(MAX_RECORDS_PER_REQUEST),
+    initializeEmptyShards: z.boolean().optional(),
+    publishMetadata: z.boolean().optional(),
+  })
+  .superRefine((data, ctx) => {
+    for (let i = 0; i < data.records.length; i += 1) {
+      const record = data.records[i];
+      if (!record) continue;
+      if (
+        record.eventId !== data.eventMeta.eventId ||
+        record.merchantId !== data.eventMeta.merchantId
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['records', i],
+          message: 'Each record must include matching eventId and merchantId',
+        });
+      }
+    }
+  });
 
 export function parseMaterializeShardsPayload(
   raw: unknown
 ): MaterializeShardsPayload {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+  const parsed = materializeShardsPayloadSchema.safeParse(raw);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    const issuePath = firstIssue?.path.length
+      ? `${firstIssue.path.join('.')}: `
+      : '';
     throw new QuizRoomError(
       'QUIZ_INVALID_INPUT',
-      'Materialize shards payload must be a JSON object',
+      `${issuePath}${firstIssue?.message ?? 'Invalid materialize shards payload'}`,
       400
     );
   }
-  const obj = raw as Record<string, unknown>;
-  const eventMeta = validateEventMeta(obj.eventMeta);
-  if (!Array.isArray(obj.records)) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      'records must be an array',
-      400
-    );
-  }
-  if (obj.records.length > MAX_RECORDS_PER_REQUEST) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      `records exceeds maximum batch size of ${MAX_RECORDS_PER_REQUEST}`,
-      400
-    );
-  }
-  for (let i = 0; i < obj.records.length; i += 1) {
-    validateRecord(obj.records[i], eventMeta, i);
-  }
-  if (
-    obj.initializeEmptyShards !== undefined &&
-    typeof obj.initializeEmptyShards !== 'boolean'
-  ) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      'initializeEmptyShards must be a boolean when provided',
-      400
-    );
-  }
-  if (
-    obj.publishMetadata !== undefined &&
-    typeof obj.publishMetadata !== 'boolean'
-  ) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      'publishMetadata must be a boolean when provided',
-      400
-    );
-  }
-  const records = obj.records as QuizPrivateResultRecord[];
   return {
-    eventMeta,
-    records,
-    initializeEmptyShards: obj.initializeEmptyShards ?? true,
-    publishMetadata: obj.publishMetadata ?? true,
+    eventMeta: parsed.data.eventMeta,
+    records: parsed.data.records,
+    initializeEmptyShards: parsed.data.initializeEmptyShards ?? true,
+    publishMetadata: parsed.data.publishMetadata ?? true,
   };
 }

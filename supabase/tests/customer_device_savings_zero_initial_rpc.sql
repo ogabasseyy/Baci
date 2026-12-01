@@ -86,7 +86,9 @@ BEGIN
     NULL,
     0,
     '{"test":"manual-zero-initial"}'::jsonb,
-    'savings-rpc:create-zero-initial'
+    'savings-rpc:create-zero-initial',
+    'savings-rpc:manual-goal',
+    'manual-goal-fingerprint'
   );
 
   IF v_result.success IS DISTINCT FROM true
@@ -158,6 +160,32 @@ BEGIN
 
   IF v_historical_start_date IS DISTINCT FROM (v_today - 1) THEN
     RAISE EXCEPTION 'unchanged historical savings start date was not preserved';
+  END IF;
+  -- A concurrent RPC can reach INSERT after another request commits the
+  -- same key. Its conflict no-op must remain possible after Lagos midnight.
+  INSERT INTO public.customer_savings_goals (
+    merchant_id, customer_id, product_id, title, product_snapshot,
+    target_amount, current_amount, initial_contribution_amount, contribution_amount,
+    contribution_frequency, preferred_debit_time, start_date, maturity_date,
+    source_mode, status, break_fee_percent, terms_accepted_at,
+    non_withdrawable_accepted_at, metadata, goal_idempotency_key,
+    goal_request_fingerprint
+  )
+  SELECT
+    merchant_id, customer_id, product_id, title, product_snapshot,
+    target_amount, current_amount, initial_contribution_amount, contribution_amount,
+    contribution_frequency, preferred_debit_time, start_date, maturity_date,
+    source_mode, status, break_fee_percent, terms_accepted_at,
+    non_withdrawable_accepted_at, metadata, goal_idempotency_key,
+    goal_request_fingerprint
+  FROM public.customer_savings_goals
+  WHERE id = v_goal_id
+  ON CONFLICT (merchant_id, customer_id, goal_idempotency_key)
+    WHERE goal_idempotency_key IS NOT NULL
+  DO NOTHING;
+
+  IF FOUND THEN
+    RAISE EXCEPTION 'conflicting savings retry created a second goal';
   END IF;
   PERFORM set_config('request.jwt.claim.sub', '', true);
 

@@ -35,7 +35,7 @@ target 'Ogabassey' do
 
   # @generated begin baci-admob-mediation-pods
   pod 'GoogleMobileAdsMediationFacebook', '6.22.1.0'
-  pod 'GoogleMobileAdsMediationPangle', '7.9.1.1.0'
+  pod 'GoogleMobileAdsMediationPangle', '7.9.1.1.1'
   pod 'GoogleMobileAdsMediationAppLovin', '13.6.4.0'
   # @generated end baci-admob-mediation-pods
   if ENV['EXPO_USE_COMMUNITY_AUTOLINKING'] == '1'

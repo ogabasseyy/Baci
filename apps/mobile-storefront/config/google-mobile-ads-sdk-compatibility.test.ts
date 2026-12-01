@@ -48,7 +48,7 @@ describe('Google Mobile Ads Android build compatibility', () => {
     ]);
     expect(IOS_MEDIATION_PODS).toEqual([
       { name: 'GoogleMobileAdsMediationFacebook', version: '6.22.1.0' },
-      { name: 'GoogleMobileAdsMediationPangle', version: '7.9.1.1.0' },
+      { name: 'GoogleMobileAdsMediationPangle', version: '7.9.1.1.1' },
       { name: 'GoogleMobileAdsMediationAppLovin', version: '13.6.4.0' },
     ]);
   });

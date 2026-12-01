@@ -21,14 +21,19 @@ const ANDROID_MEDIATION_DEPENDENCIES = [
   'com.google.ads.mediation:applovin:13.6.1.0',
 ];
 
-// Pinned to Google-Mobile-Ads-SDK 13.3.0 via $RNGoogleMobileAdsSDKVersion so
-// Meta >= 6.21.1.1 (which forwards tagForUnderAgeOfConsent / ageRestrictedTreatment)
-// and AppLovin 13.6.4.0 resolve deterministically under static frameworks.
+// Pinned to Google-Mobile-Ads-SDK 13.3.0 via $RNGoogleMobileAdsSDKVersion
+// (the documented react-native-google-mobile-ads Podfile override) because
+// Google's iOS age-treatment compatibility table requires Meta >= 6.21.1.1 and
+// Pangle >= 7.9.1.1.1 to forward tagForUnderAgeOfConsent / ageRestrictedTreatment,
+// and all three iOS adapter podspecs declare Google-Mobile-Ads-SDK ~> 13.3.
+// Android adapters stay at <= play-services-ads 25.0.0 above because Android
+// already forwards TFUA on those releases while RN's Kotlin 2.1 toolchain
+// rejects play-services-ads >= 25.1.0 metadata.
 const IOS_GOOGLE_MOBILE_ADS_SDK_VERSION = '13.3.0';
 
 const IOS_MEDIATION_PODS = [
   { name: 'GoogleMobileAdsMediationFacebook', version: '6.22.1.0' },
-  { name: 'GoogleMobileAdsMediationPangle', version: '7.9.1.1.0' },
+  { name: 'GoogleMobileAdsMediationPangle', version: '7.9.1.1.1' },
   { name: 'GoogleMobileAdsMediationAppLovin', version: '13.6.4.0' },
 ];
 

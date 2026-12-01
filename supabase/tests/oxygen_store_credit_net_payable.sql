@@ -248,7 +248,10 @@ BEGIN
       contribution_frequency,start_date,maturity_date,source_mode,status,completed_at,
       terms_accepted_at,non_withdrawable_accepted_at
     ) VALUES
-      ('ec310000-0000-4000-8000-000000000034','ec310000-0000-4000-8000-000000000003','ec310000-0000-4000-8000-000000000004','ec310000-0000-4000-8000-000000000031','Goal Reversed',50000,50000,1000,'daily',current_date,current_date,'manual','completed',now(),now(),now());
+      ('ec310000-0000-4000-8000-000000000034','ec310000-0000-4000-8000-000000000003','ec310000-0000-4000-8000-000000000004','ec310000-0000-4000-8000-000000000031','Goal Reversed',50000,50000,1000,'daily',
+        (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date,
+        (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date,
+        'manual','completed',now(),now(),now());
 
     INSERT INTO public.customer_savings_redemptions(goal_id,merchant_id,customer_id,order_id,amount,idempotency_key,metadata)
     VALUES

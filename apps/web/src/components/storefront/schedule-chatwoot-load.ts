@@ -23,7 +23,7 @@ export interface ScheduleChatwootLoadOptions {
   idleDelayMs?: number;
   /**
    * Maximum wait (ms) passed to `requestIdleCallback` once `idleDelayMs`
-   * elapses.
+   * elapses (values below 0 clamp to 0).
    * @default 2000
    */
   idleTimeoutMs?: number;
@@ -72,11 +72,13 @@ export function bindChatwootOpenTriggers(onOpen: () => void): () => void {
   };
 
   window.addEventListener(CHATWOOT_OPEN_EVENT, handleOpenEvent);
-  document.addEventListener('click', handleDocumentClick);
+  document.addEventListener('click', handleDocumentClick, { capture: true });
 
   return () => {
     window.removeEventListener(CHATWOOT_OPEN_EVENT, handleOpenEvent);
-    document.removeEventListener('click', handleDocumentClick);
+    document.removeEventListener('click', handleDocumentClick, {
+      capture: true,
+    });
   };
 }
 
@@ -154,8 +156,9 @@ export function scheduleChatwootLoad(
   function scheduleIdle(): void {
     if (settled || idleCallbackId !== undefined) return;
     if (typeof window.requestIdleCallback === 'function') {
+      const timeout = idleTimeoutMs > 0 ? idleTimeoutMs : 0;
       idleCallbackId = window.requestIdleCallback(() => trigger('idle'), {
-        timeout: idleTimeoutMs > 0 ? idleTimeoutMs : 1000,
+        timeout,
       });
       return;
     }

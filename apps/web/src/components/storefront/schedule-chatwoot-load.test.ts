@@ -167,6 +167,21 @@ describe('scheduleChatwootLoad', () => {
     expect(onTrigger).not.toHaveBeenCalled();
   });
 
+  it('passes an explicit idleTimeoutMs=0 through to requestIdleCallback without clamping to 1000', () => {
+    vi.useFakeTimers();
+    const idle = stubRequestIdleCallback();
+    const onTrigger = vi.fn();
+
+    scheduleChatwootLoad(onTrigger, { idleDelayMs: 100, idleTimeoutMs: 0 });
+    vi.advanceTimersByTime(100);
+
+    expect(idle.request).toHaveBeenCalledWith(expect.any(Function), {
+      timeout: 0,
+    });
+    idle.run();
+    expect(onTrigger).toHaveBeenCalledWith('idle');
+  });
+
   it('does not arm while document.prerendering is true and arms on activation', () => {
     vi.useFakeTimers();
     setDocumentPrerendering(true);
@@ -201,6 +216,7 @@ describe('bindChatwootOpenTriggers', () => {
     otherBtn.click();
     expect(onOpen).not.toHaveBeenCalled();
 
+    nestedSpan.addEventListener('click', (event) => event.stopPropagation());
     nestedSpan.click();
     requestChatwootOpen();
     expect(onOpen).toHaveBeenCalledTimes(2);

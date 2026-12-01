@@ -538,7 +538,7 @@ index 0000000000000000000000000000000000000000..6a3c429767831478085e5536c611abf8
 +  }
 +}
 diff --git a/ios/LottieSplashPlayer.swift b/ios/LottieSplashPlayer.swift
-index 2c16d0814f1941b173e679a82df24de6ed137d86..a6c93351b70f865d3d1200dd084b67fa4ed6da02 100644
+index 2c16d0814f1941b173e679a82df24de6ed137d86..57a54de12475592d3db4f5f18d0e9692f4339948 100644
 --- a/ios/LottieSplashPlayer.swift
 +++ b/ios/LottieSplashPlayer.swift
 @@ -9,7 +9,8 @@ final class LottieSplashPlayer: SplashPlayer {
@@ -546,7 +546,7 @@ index 2c16d0814f1941b173e679a82df24de6ed137d86..a6c93351b70f865d3d1200dd084b67fa
  
    init?(data: Data, config: SplashMotionConfig) {
 -    guard let animation = try? JSONDecoder().decode(LottieAnimation.self, from: data) else {
-+    let resolvedData = Self.applySeasonalLayers(to: data)
++    let resolvedData = SeasonalSplashFilter.apply(to: data)
 +    guard let animation = try? JSONDecoder().decode(LottieAnimation.self, from: resolvedData) else {
        NSLog("[SplashMotion] Could not decode the Lottie animation.")
        return nil
@@ -581,27 +581,32 @@ index 2c16d0814f1941b173e679a82df24de6ed137d86..a6c93351b70f865d3d1200dd084b67fa
      }
    }
  
-@@ -60,4 +74,20 @@ final class LottieSplashPlayer: SplashPlayer {
-   func stop() {
-     animationView.stop()
-   }
+diff --git a/ios/SeasonalSplashFilter.swift b/ios/SeasonalSplashFilter.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c00964689a88d968741619cf8c22fa1a5c524ac
+--- /dev/null
++++ b/ios/SeasonalSplashFilter.swift
+@@ -0,0 +1,20 @@
++import Foundation
 +
-+  /// Strips the seasonal `festive-cap` layer outside Gregorian December
-+  /// (Jan–Nov) so one bundled Lottie file serves both the evergreen and
-+  /// December splash screens regardless of the device's calendar setting.
-+  static func applySeasonalLayers(to data: Data, date: Date = Date()) -> Data {
++/// Filters seasonal Lottie layers so a single bundled splash file serves both
++/// the evergreen (Jan–Nov) and December (Dec 1–31) splash screens.
++enum SeasonalSplashFilter {
++  static let festiveCapLayerName = "festive-cap"
++
++  static func apply(to data: Data, date: Date = Date()) -> Data {
 +    let gregorian = Calendar(identifier: .gregorian)
 +    guard gregorian.component(.month, from: date) != 12 else { return data }
 +    guard var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
 +          let layers = json["layers"] as? [[String: Any]] else {
 +      return data
 +    }
-+    let filtered = layers.filter { ($0["nm"] as? String) != "festive-cap" }
++    let filtered = layers.filter { ($0["nm"] as? String) != festiveCapLayerName }
 +    guard filtered.count != layers.count else { return data }
 +    json["layers"] = filtered
 +    return (try? JSONSerialization.data(withJSONObject: json)) ?? data
 +  }
- }
++}
 diff --git a/ios/SplashMotionConfig.swift b/ios/SplashMotionConfig.swift
 index 666fa232e0ac07b4090ec24fccb73a93895b260a..61480b2152ac88ae16005f30177d17aed9affc31 100644
 --- a/ios/SplashMotionConfig.swift

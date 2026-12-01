@@ -86,16 +86,50 @@ test('native splash watchdog releases the recovery screen within fifteen seconds
   assert.match(ios, /private func finishDismiss\(\)[\s\S]*?setVisible\(false\)/);
 });
 
-test('seasonal festive-cap layer is stripped outside December on both iOS and Android', () => {
+test('seasonal festive-cap filter retains cap in December, strips it in other months, and preserves unrelated layers and malformed input', { skip: swift.error ? 'Swift compiler unavailable' : false }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'splash-seasonal-test-'));
+  try {
+    const main = join(dir, 'main.swift');
+    const binary = join(dir, 'test');
+    writeFileSync(main, `import Foundation
+func makeDate(_ year: Int, _ month: Int, _ day: Int) -> Date {
+  var comps = DateComponents()
+  comps.year = year; comps.month = month; comps.day = day; comps.hour = 12
+  return Calendar(identifier: .gregorian).date(from: comps)!
+}
+func layerNames(_ data: Data) -> [String] {
+  let obj = try! JSONSerialization.jsonObject(with: data) as! [String: Any]
+  let layers = obj["layers"] as! [[String: Any]]
+  return layers.compactMap { $0["nm"] as? String }
+}
+let sample = #"{"v":"5.7.4","layers":[{"nm":"festive-cap"},{"nm":"logo-mark"},{"nm":"background"}]}"#.data(using: .utf8)!
+let decOut = SeasonalSplashFilter.apply(to: sample, date: makeDate(2026, 12, 15))
+precondition(layerNames(decOut) == ["festive-cap", "logo-mark", "background"], "December retains festive-cap")
+let janOut = SeasonalSplashFilter.apply(to: sample, date: makeDate(2026, 1, 15))
+precondition(layerNames(janOut) == ["logo-mark", "background"], "January strips festive-cap and preserves unrelated layers")
+let junOut = SeasonalSplashFilter.apply(to: sample, date: makeDate(2026, 6, 15))
+precondition(layerNames(junOut) == ["logo-mark", "background"], "June strips festive-cap and preserves unrelated layers")
+let malformed = "not-json{".data(using: .utf8)!
+precondition(SeasonalSplashFilter.apply(to: malformed, date: makeDate(2026, 1, 15)) == malformed, "Malformed JSON returns original bytes safely")
+`);
+    const source = new URL('../../../node_modules/react-native-splash-motion/ios/SeasonalSplashFilter.swift', import.meta.url).pathname;
+    const compile = spawnSync('swiftc', [source, main, '-o', binary], { encoding: 'utf8' });
+    assert.equal(compile.status, 0, compile.stderr);
+    const run = spawnSync(binary, [], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('both native players pass seasonally filtered animation data into their Lottie decoders', () => {
   const packageRoot = new URL('../../../node_modules/react-native-splash-motion/', import.meta.url);
   const iosPlayer = readFileSync(new URL('ios/LottieSplashPlayer.swift', packageRoot), 'utf8');
   const androidPlayer = readFileSync(
     new URL('android/src/main/java/com/margelo/nitro/splashmotion/players/LottieSplashPlayer.kt', packageRoot),
     'utf8'
   );
-  assert.match(iosPlayer, /let resolvedData = Self\.applySeasonalLayers\(to: data\)\s*guard let animation = try\? JSONDecoder\(\)\.decode\(LottieAnimation\.self, from: resolvedData\)/);
-  assert.match(iosPlayer, /Calendar\(identifier: \.gregorian\)[\s\S]*?\.component\(\.month, from: date\) != 12/);
-  assert.match(iosPlayer, /"festive-cap"/);
+  assert.match(iosPlayer, /let resolvedData = SeasonalSplashFilter\.apply\(to: data\)\s*guard let animation = try\? JSONDecoder\(\)\.decode\(LottieAnimation\.self, from: resolvedData\)/);
   assert.match(androidPlayer, /val resolvedBytes = applySeasonalLayers\(bytes\)\s*val result = LottieCompositionFactory\.fromJsonInputStreamSync\(ByteArrayInputStream\(resolvedBytes\), CACHE_KEY\)/);
   assert.match(androidPlayer, /GregorianCalendar\(\)\.get\(Calendar\.MONTH\)/);
   assert.match(androidPlayer, /month == Calendar\.DECEMBER/);

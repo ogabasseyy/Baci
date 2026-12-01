@@ -23,10 +23,11 @@ describe('blog initial styles', () => {
       </Layout>
     );
     expect(screen.getByRole('main')).toHaveTextContent('Blog content');
-    const style = document.querySelector(
-      'style[href="storefront-blog-listing-lcp"], style[data-href~="storefront-blog-listing-lcp"]'
-    );
-    expect(style?.textContent).toContain('.ogabassey-blog-lcp-hero__frame');
+    expect(
+      document.querySelector(
+        'style[href="storefront-blog-listing-lcp"], style[data-href~="storefront-blog-listing-lcp"]'
+      )
+    ).toBeNull();
   });
   it('preserves static-shell validation configuration', () => {
     expect(unstable_instant).toBe(false);

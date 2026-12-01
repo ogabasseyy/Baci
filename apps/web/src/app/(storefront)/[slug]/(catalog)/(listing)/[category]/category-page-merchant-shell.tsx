@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { StorefrontMerchantProvider } from '@/hooks/merchant/storefront-merchant-provider';
 import type { MerchantData } from '@/hooks/merchant/types';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { isDomainIdentifier } from '@/lib/validation';
+import { CategoryPageMerchantFallbackProvider } from './category-page-merchant-fallback-provider';
 
 interface CategoryPageMerchantShellProps {
   children: ReactNode;
@@ -10,6 +10,12 @@ interface CategoryPageMerchantShellProps {
   storeSlug: string;
 }
 
+/**
+ * 7-field SSR fallback contract: keeps only identity, routing, and currency
+ * fields (`id`, `user_id`, `business_name`, `business_type`, `slug`, `country`,
+ * `payout_currency`) across the Server -> Client boundary while outer shell
+ * hydration fills in full branding, feature flags, and navigation state.
+ */
 function toCategoryShellMerchantData(merchant: CachedMerchant): MerchantData {
   return {
     id: merchant.id,
@@ -25,7 +31,7 @@ function toCategoryShellMerchantData(merchant: CachedMerchant): MerchantData {
 /**
  * Seeds minimal server-resolved merchant and routing context around category
  * listings so SSR product cards and carousels preserve tenant path prefixes
- * without duplicating the full template merchant snapshot in Flight data.
+ * without duplicating or permanently shadowing the full template merchant snapshot.
  */
 export function CategoryPageMerchantShell({
   children,
@@ -33,12 +39,12 @@ export function CategoryPageMerchantShell({
   storeSlug,
 }: CategoryPageMerchantShellProps) {
   return (
-    <StorefrontMerchantProvider
-      initialMerchant={toCategoryShellMerchantData(merchant)}
-      initialRoutingMode={isDomainIdentifier(storeSlug) ? 'domain' : 'path'}
-      slug={merchant.slug || storeSlug}
+    <CategoryPageMerchantFallbackProvider
+      fallbackMerchant={toCategoryShellMerchantData(merchant)}
+      fallbackRoutingMode={isDomainIdentifier(storeSlug) ? 'domain' : 'path'}
+      fallbackSlug={merchant.slug || storeSlug}
     >
       {children}
-    </StorefrontMerchantProvider>
+    </CategoryPageMerchantFallbackProvider>
   );
 }

@@ -3,6 +3,7 @@ import type React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ProductCard } from '@/components/storefront/ogabassey/components/ProductCard';
 import { StorefrontMerchantProvider } from '@/hooks/merchant/storefront-merchant-provider';
+import { useCurrency } from '@/hooks/use-currency';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { CategoryPageMerchantShell } from './category-page-merchant-shell';
@@ -98,10 +99,16 @@ function MerchantRoutingProbe() {
 
 function MerchantSliceProbe() {
   const ctx = useMerchantSafe();
+  const { currencyCode, currencySymbol } = useCurrency();
   return (
-    <div data-testid="merchant-slice-probe">
-      {JSON.stringify(ctx?.merchant ?? null)}
-    </div>
+    <>
+      <div data-testid="merchant-slice-probe">
+        {JSON.stringify(ctx?.merchant ?? null)}
+      </div>
+      <div data-testid="merchant-currency-probe">
+        {currencyCode}:{currencySymbol}
+      </div>
+    </>
   );
 }
 
@@ -210,5 +217,40 @@ describe('CategoryPageMerchantShell', () => {
       country: 'NG',
       payout_currency: 'NGN',
     });
+    expect(screen.getByTestId('merchant-currency-probe')).toHaveTextContent(
+      'NGN:₦'
+    );
+  });
+
+  it('inherits the full outer merchant snapshot once hydrated instead of shadowing it', () => {
+    render(
+      <StorefrontMerchantProvider
+        loading={false}
+        shellSnapshot={{
+          merchant: {
+            ...sampleMerchant,
+            user_id: '',
+            feature_settings: { blog_enabled: true },
+          },
+          routingMode: 'path',
+          basePath: '/ogabassey',
+          navigationCategories: [],
+        }}
+        slug="ogabassey"
+      >
+        <CategoryPageMerchantShell
+          merchant={sampleMerchant}
+          storeSlug="ogabassey"
+        >
+          <MerchantSliceProbe />
+        </CategoryPageMerchantShell>
+      </StorefrontMerchantProvider>
+    );
+
+    const parsed = JSON.parse(
+      screen.getByTestId('merchant-slice-probe').textContent ?? 'null'
+    );
+    expect(parsed.feature_settings).toEqual({ blog_enabled: true });
+    expect(parsed.custom_domain).toBe('ogabassey.com');
   });
 });

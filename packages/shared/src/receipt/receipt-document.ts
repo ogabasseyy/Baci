@@ -1,3 +1,4 @@
+import { formatReceiptBilledToName } from './billing-company';
 import { escapeHtml } from './escape-html';
 import type { ReceiptStatusConfig } from './receipt-status';
 import { getReceiptStyles } from './receipt-styles';
@@ -105,7 +106,7 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
     <div class="info-grid">
       <div class="info-col">
         <div class="info-label">Billed To</div>
-        <div class="info-name">${escapeHtml(order.customer_name)}</div>
+        <div class="info-name">${escapeHtml(formatReceiptBilledToName(order.customer_name, order.billing_company_name))}</div>
         <div class="info-detail">
           ${addressParts.map((part) => `<div>${escapeHtml(part)}</div>`).join('')}
           ${order.customer_phone ? `<div>${escapeHtml(order.customer_phone)}</div>` : ''}

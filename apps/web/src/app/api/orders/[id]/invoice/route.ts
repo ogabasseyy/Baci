@@ -735,6 +735,7 @@ export async function GET(
       payment_status: order.payment_status || 'unpaid',
       payment_method: order.payment_method || null,
       is_credit_order: Boolean(order.is_credit_order),
+      billing_company_name: order.billing_company_name ?? null,
       customer_name: invoiceData.customer.name,
       customer_email: invoiceData.customer.email || '',
       customer_phone: invoiceData.customer.phone || null,

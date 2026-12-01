@@ -1,4 +1,8 @@
-import type { OrderSource, PaymentStatus } from '@baci/shared';
+import {
+  normalizeBillingCompanyName,
+  type OrderSource,
+  type PaymentStatus,
+} from '@baci/shared';
 import type { QueryClient } from '@tanstack/react-query';
 import type { MutableRefObject } from 'react';
 import { Alert } from 'react-native';
@@ -24,6 +28,7 @@ import {
 import { supabase } from '@/lib/supabase';
 
 interface SubmitNewOrderParams {
+  billingCompanyName?: string;
   customer: CustomerInfo;
   deliveryInfo: DeliveryInfo;
   discount: number;
@@ -51,6 +56,7 @@ interface SubmitNewOrderParams {
 }
 
 export async function submitNewOrder({
+  billingCompanyName,
   customer,
   deliveryInfo,
   discount,
@@ -207,6 +213,9 @@ export async function submitNewOrder({
                 ? total
                 : 0,
           branch_id: validatedBranchId,
+          billing_company_name: normalizeBillingCompanyName(
+            sanitizeText(billingCompanyName ?? '', 200)
+          ),
           currency: orderCurrency,
           customer_email: sanitizedCustomerEmail,
           customer_id: customer.id,

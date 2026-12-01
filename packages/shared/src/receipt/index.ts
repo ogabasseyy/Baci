@@ -1,5 +1,12 @@
 export { ASSURANCE_LINE_NAME } from './assurance-line-name';
 export { getBankNameFromCode, resolveMerchantBankName } from './bank-codes';
+export {
+  filterInvoiceBankSuggestions,
+  formatReceiptBilledToName,
+  INVOICE_BANK_SUGGESTIONS,
+  type InvoiceBankSuggestion,
+  normalizeBillingCompanyName,
+} from './billing-company';
 export { escapeHtml, escapeJsString } from './escape-html';
 export { generateReceiptHtml } from './generate-receipt-html';
 export {

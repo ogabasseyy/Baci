@@ -31,6 +31,7 @@ import {
   quizAnswerKeyHash,
   sha256Hex,
 } from './crypto';
+import { resolveRoomInitializeTransition } from './room-init-lifecycle';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
 interface SelectedQuestionPlan {
@@ -494,53 +495,19 @@ export class QuizRoomEngine {
   initialize(config: QuizEventConfig, provisioningEpoch?: number): void {
     this.storage.transactionSync(() => {
       this.ensureSchemaSync();
-      const existingAlarm = this.readMetaSync<RoomAlarmState>('alarm_state');
-      if (existingAlarm?.sealed) {
-        throw new QuizRoomError(
-          'QUIZ_ROOM_ALREADY_SEALED',
-          `Room ${this.roomId} is already sealed and cannot be re-initialized`,
-          409
-        );
-      }
-      const lastEpoch = this.readMetaSync<number>('init_epoch');
-      if (provisioningEpoch !== undefined) {
-        if (lastEpoch !== null && provisioningEpoch < lastEpoch) {
-          throw new QuizRoomError(
-            'QUIZ_ROOM_STALE_INIT_EPOCH',
-            `Room ${this.roomId} rejected stale provisioning epoch ${provisioningEpoch} (< ${lastEpoch})`,
-            409
-          );
-        }
-        this.writeMetaSync('init_epoch', provisioningEpoch);
-      } else if (lastEpoch !== null) {
-        throw new QuizRoomError(
-          'QUIZ_ROOM_STALE_INIT_EPOCH',
-          `Room ${this.roomId} requires a provisioning epoch >= ${lastEpoch}`,
-          409
-        );
+      const transition = resolveRoomInitializeTransition({
+        roomId: this.roomId,
+        config,
+        existingAlarm: this.readMetaSync<RoomAlarmState>('alarm_state'),
+        lastEpoch: this.readMetaSync<number>('init_epoch'),
+        provisioningEpoch,
+      });
+      if (transition.nextEpoch !== undefined) {
+        this.writeMetaSync('init_epoch', transition.nextEpoch);
       }
       this.writeMetaSync('config', config);
-      if (!existingAlarm) {
-        const initial: RoomAlarmState = {
-          nextScoreboardTickMs: null,
-          nextFlushTickMs: null,
-          sealed: false,
-          persistedCloseAtMs: null,
-          sealMode: null,
-          eventStatus: config.status === 'cancelled' ? 'cancelled' : 'active',
-          retentionExpiresAtMs: null,
-          nextBatchSeq: 1,
-        };
-        this.writeAlarmStateSync(initial);
-        this.scheduleNextAlarmSync(config, initial);
-      } else {
-        const updated: RoomAlarmState = {
-          ...existingAlarm,
-          eventStatus: config.status === 'cancelled' ? 'cancelled' : 'active',
-        };
-        this.writeAlarmStateSync(updated);
-        this.scheduleNextAlarmSync(config, updated);
-      }
+      this.writeAlarmStateSync(transition.nextAlarmState);
+      this.scheduleNextAlarmSync(config, transition.nextAlarmState);
       this.cachedConfig = config;
       this.rebuildVariantIndex(config);
     });

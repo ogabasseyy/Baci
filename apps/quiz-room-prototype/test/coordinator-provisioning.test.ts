@@ -31,28 +31,20 @@ function expectQuizError(fn: () => void, status: number, code: string) {
 describe('CoordinatorProvisioningStore', () => {
   it('initializes schema outside transaction rollback when upgrading a legacy frozen coordinator DB', () => {
     const storage = new NodeSqliteAdapter(':memory:');
-    // Simulate a pre-upgrade DO that only has the legacy coordinator_events table
-    storage.exec(`
-      CREATE TABLE coordinator_events (
-        event_id TEXT PRIMARY KEY,
-        ends_at_ms INTEGER NOT NULL,
-        persisted_close_at_ms INTEGER,
-        seal_mode TEXT,
-        expected_rooms_json TEXT NOT NULL,
-        manifest_checksum_sha256 TEXT
-      ) WITHOUT ROWID;
-    `);
+    storage.exec(
+      `CREATE TABLE coordinator_events (
+        event_id TEXT PRIMARY KEY, ends_at_ms INTEGER NOT NULL, persisted_close_at_ms INTEGER,
+        seal_mode TEXT, expected_rooms_json TEXT NOT NULL, manifest_checksum_sha256 TEXT
+      ) WITHOUT ROWID;`
+    );
     const endsAtMs = 1_700_000_060_000;
     storage.exec(
-      `INSERT INTO coordinator_events (
-        event_id, ends_at_ms, persisted_close_at_ms, seal_mode,
-        expected_rooms_json, manifest_checksum_sha256
-      ) VALUES (?, ?, NULL, NULL, ?, NULL)`,
+      `INSERT INTO coordinator_events (event_id, ends_at_ms, persisted_close_at_ms, seal_mode, expected_rooms_json, manifest_checksum_sha256)
+       VALUES (?, ?, NULL, NULL, ?, NULL)`,
       'evt-legacy',
       endsAtMs,
       JSON.stringify(['evt-legacy:room-0000'])
     );
-
     const { engine } = createEngine(storage);
     const params = {
       eventId: 'evt-legacy',
@@ -62,14 +54,11 @@ describe('CoordinatorProvisioningStore', () => {
       attemptId: 'att-1',
       nowMs: 1_700_000_000_000,
     };
-
-    // First call creates new tables outside the rollback scope, then throws 409
     expectQuizError(
       () => engine.beginInitProvisioning(params),
       409,
       'QUIZ_COORDINATOR_ALREADY_FROZEN'
     );
-    // Second call on the same engine must ALSO return 409 (not SQLite "no such table")
     expectQuizError(
       () => engine.beginInitProvisioning({ ...params, attemptId: 'att-2' }),
       409,

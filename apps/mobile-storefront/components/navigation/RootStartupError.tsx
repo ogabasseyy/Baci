@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { useColorScheme, View } from 'react-native';
-import SplashMotion from 'react-native-splash-motion';
 import { ErrorFallbackView } from '@/components/ErrorFallbackView';
 import {
   classifyError,
@@ -9,6 +8,7 @@ import {
 } from '@/components/error-boundary-content';
 import Colors from '@/constants/Colors';
 import { recordCrashBreadcrumb } from '@/lib/crash-diagnostics';
+import { getSplashMotion } from '@/lib/splash-motion';
 import { markStartupTiming } from '@/lib/startup-timing';
 
 interface RootStartupErrorProps {
@@ -20,9 +20,15 @@ export function RootStartupError({ error, retry }: RootStartupErrorProps) {
   // A crash fallback should be visible immediately; a fresh intro waiter here
   // would add another timeout after the root screen has already failed.
   useEffect(() => {
+    const splashMotion = getSplashMotion();
+    if (!splashMotion) {
+      markStartupTiming('splash_hide_completed');
+      return;
+    }
+
     const hide = (fade: number) =>
       Promise.resolve().then(() =>
-        SplashMotion.hide({ waitForLoop: false, minDuration: 0, fade })
+        splashMotion.hide({ waitForLoop: false, minDuration: 0, fade })
       );
 
     void hide(220)

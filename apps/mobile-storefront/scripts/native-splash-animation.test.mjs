@@ -57,5 +57,16 @@ test('native splash embeds all artwork and preserves independent motion layers',
     assert.ok(parentX + device.ks.p.k[0] - width / 2 >= 0, `${name} is on screen when fully visible`);
     assert.ok(endX + device.ks.p.k[0] - width / 2 >= animation.w, `${name} exits right`);
   }
+  const wordmark = find('logo-wordmark');
+  const wordmarkAsset = animation.assets.find((entry) => entry.id === wordmark.refId);
+  const wordmarkWidth = wordmarkAsset.w * wordmark.ks.s.k[0] / 100;
+  assert.ok(
+    wordmark.ks.p.k[0] + wordmarkWidth / 2 <= 380,
+    'wordmark keeps comfortable horizontal margin inside tall-phone cover crop'
+  );
+  assert.ok(
+    find('cloud-1').ks.p.k[0].s[1] >= 100,
+    'top cloud clears the iOS status bar / Dynamic Island region'
+  );
   assert.deepEqual(JSON.parse(readFileSync(new URL('../assets/splash-scene/native-splash.json', import.meta.url))), animation);
 });

@@ -1,3 +1,11 @@
+diff --git a/android/proguard-rules.pro b/android/proguard-rules.pro
+index b803c88e79cc67c4724defc13487df1dbda7eb8d..1ac03d00a461789cd298939adcd5db4fdc93f6ee 100644
+--- a/android/proguard-rules.pro
++++ b/android/proguard-rules.pro
+@@ -1 +1,3 @@
+ -keep class com.margelo.nitro.splashmotion.SplashMotionInitProvider { *; }
++-keep class com.margelo.nitro.splashmotion.HybridSplashMotion { *; }
++-keep class com.margelo.nitro.splashmotion.HybridSplashMotionModuleSpec { *; }
 diff --git a/android/src/main/java/com/margelo/nitro/splashmotion/HybridSplashMotion.kt b/android/src/main/java/com/margelo/nitro/splashmotion/HybridSplashMotion.kt
 index c071a5e16c7b63dc63d2f68385f790318fbed8bc..0e925a6106197351d024bcd6dbe5d631d0241d09 100644
 --- a/android/src/main/java/com/margelo/nitro/splashmotion/HybridSplashMotion.kt
@@ -62,10 +70,18 @@ index c1e41b506beb61a2882b0d8d0b2d580b6d148971..602ba200a77554b6b48ff2f44dc0fac7
      } catch (e: Exception) {
        null
 diff --git a/android/src/main/java/com/margelo/nitro/splashmotion/SplashMotionController.kt b/android/src/main/java/com/margelo/nitro/splashmotion/SplashMotionController.kt
-index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b018e14f4f 100644
+index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..0148a4978cab1ff1c9d8a8435566f0139195c460 100644
 --- a/android/src/main/java/com/margelo/nitro/splashmotion/SplashMotionController.kt
 +++ b/android/src/main/java/com/margelo/nitro/splashmotion/SplashMotionController.kt
-@@ -21,6 +21,8 @@ import com.margelo.nitro.splashmotion.players.LottieSplashPlayer
+@@ -4,6 +4,7 @@ import android.app.Activity
+ import android.content.Context
+ import android.graphics.drawable.ColorDrawable
+ import android.graphics.drawable.Drawable
++import android.os.Build
+ import android.os.Handler
+ import android.os.Looper
+ import android.os.SystemClock
+@@ -21,6 +22,8 @@ import com.margelo.nitro.splashmotion.players.LottieSplashPlayer
   */
  internal object SplashMotionController {
    private const val TAG = "SplashMotion"
@@ -74,7 +90,7 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
    private val main = Handler(Looper.getMainLooper())
  
    @Volatile private var visible = false
-@@ -29,6 +31,8 @@ internal object SplashMotionController {
+@@ -29,6 +32,8 @@ internal object SplashMotionController {
  
    // Main-thread state
    private var installed = false
@@ -83,7 +99,7 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
    private var overlay: SplashOverlay? = null
    private var player: SplashPlayer? = null
    private var window: Window? = null
-@@ -36,6 +40,17 @@ internal object SplashMotionController {
+@@ -36,6 +41,17 @@ internal object SplashMotionController {
    private var shownAt = 0L
    private var hiding = false
    private val pending = mutableListOf<() -> Unit>()
@@ -101,18 +117,29 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
  
    fun isVisible() = visible
  
-@@ -70,7 +85,21 @@ internal object SplashMotionController {
+@@ -70,7 +86,32 @@ internal object SplashMotionController {
      // splash screen to switch to its post-splash theme; skipping it crashes
      // AppCompat ("You need to use a Theme.AppCompat theme").
      val splash = activity.installSplashScreen()
 +    if (terminated) return
-+    // Every Activity gets its own system-splash exit callback. A recreated
++    // Every Activity gets its own system-splash hold condition. A recreated
 +    // Activity can replace the original before the original exit fires.
 +    splash.setKeepOnScreenCondition { !terminated && !overlayReady }
-+    splash.setOnExitAnimationListener {
-+      it.remove()
-+      splashGone = true
-+      if (!terminated) player?.play { finishIntro(it) }
++    // On Android 12+ (API 31+), registering setOnExitAnimationListener forces
++    // ActivityThread to transfer the system SplashScreenView surface leash
++    // into the app process. If the user backgrounds the app during startup and
++    // resumes, ActivityThread.syncTransferSplashscreenViewTransaction can throw
++    // NullPointerException on the already-released SurfaceControl. Let WM Shell
++    // dismiss the system splash natively on API 31+ and start playback once the
++    // overlay is ready.
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
++      splash.setOnExitAnimationListener {
++        if (!activity.isFinishing && !activity.isDestroyed) {
++          it.remove()
++        }
++        splashGone = true
++        if (!terminated) player?.play { finishIntro(it) }
++      }
 +    }
      if (installed) {
 +      if (window !== activity.window) {
@@ -123,7 +150,7 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
        // A later Activity in the same process: reopened after Back (React Native is
        // already running, so no animation) or recreated while the splash is up.
        main.post { moveOverlay(activity) }
-@@ -81,27 +110,23 @@ internal object SplashMotionController {
+@@ -81,27 +122,23 @@ internal object SplashMotionController {
      val config = preloadedConfig ?: SplashConfig.load(activity)
      if (config == null) {
        Log.w(TAG, "No config found. Run `npx splash-motion generate <file>` and rebuild.")
@@ -156,7 +183,7 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
      val bytes = preloadedBytes ?: readAnimation(activity, config) ?: return abort()
      preloadedConfig = null
      preloadedBytes = null
-@@ -116,7 +141,7 @@ internal object SplashMotionController {
+@@ -116,7 +153,7 @@ internal object SplashMotionController {
      activity.window.setBackgroundDrawable(ColorDrawable(background))
  
      val density = activity.resources.displayMetrics.density
@@ -165,7 +192,7 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
        setBackgroundColor(background)
        isClickable = true // swallow touches while visible
        isFocusable = true
-@@ -130,9 +155,15 @@ internal object SplashMotionController {
+@@ -130,9 +167,24 @@ internal object SplashMotionController {
  
      this.overlay = overlay
      this.player = player
@@ -178,13 +205,22 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
 +          abort()
 +        } else {
 +          overlayReady = true
-+          if (splashGone) player.play { finishIntro(it) }
++          if (splashGone) {
++            player.play { finishIntro(it) }
++          } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++            overlay.post {
++              if (!terminated && !splashGone) {
++                splashGone = true
++                player.play { finishIntro(it) }
++              }
++            }
++          }
 +        }
 +      }
      }
    }
  
-@@ -151,7 +182,9 @@ internal object SplashMotionController {
+@@ -151,7 +203,9 @@ internal object SplashMotionController {
  
    private fun abort() {
      overlayReady = true
@@ -195,7 +231,7 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
    }
  
    // endregion
-@@ -167,10 +200,14 @@ internal object SplashMotionController {
+@@ -167,10 +221,14 @@ internal object SplashMotionController {
    ) {
      main.post {
        if (overlay == null) {
@@ -210,7 +246,7 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
        pending += done
        if (hiding) return@post
        hiding = true
-@@ -184,8 +221,10 @@ internal object SplashMotionController {
+@@ -184,8 +242,10 @@ internal object SplashMotionController {
    }
  
    private fun runExit(fade: Long, waitForLoop: Boolean, outro: String?) {
@@ -221,7 +257,7 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
        val playing = outro != null && player.playOutro(outro) { dismiss(fade) }
        if (!playing) dismiss(fade)
      }
-@@ -198,17 +237,7 @@ internal object SplashMotionController {
+@@ -198,17 +258,7 @@ internal object SplashMotionController {
  
    private fun dismiss(fade: Long) {
      val overlay = this.overlay ?: return flush()
@@ -240,7 +276,7 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
      if (fade > 0) {
        overlay.animate().alpha(0f).setDuration(fade).withEndAction(finish).start()
      } else {
-@@ -216,6 +245,22 @@ internal object SplashMotionController {
+@@ -216,6 +266,22 @@ internal object SplashMotionController {
      }
    }
  
@@ -263,7 +299,7 @@ index 9ce48d6547f2ecc85c7ec94c62d4b1284a661f2a..cb8bd2e28c030703a20c31914ba674b0
    private fun flush() {
      val callbacks = pending.toList()
      pending.clear()
-@@ -237,13 +282,22 @@ internal class SplashOverlay(
+@@ -237,13 +303,22 @@ internal class SplashOverlay(
    context: Context,
    private val widthPx: Float,
    private val heightPx: Float,

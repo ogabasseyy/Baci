@@ -17,4 +17,6 @@
 -repackageclasses
 -keep class com.google.android.gms.internal.consent_sdk.** { *; }
 -keep class com.google.ads.mediation.** { *; }
+-keep class com.margelo.nitro.splashmotion.** { *; }
+-keep class * extends com.margelo.nitro.core.HybridObject { public <init>(...); }
 # @generated end expo-build-properties

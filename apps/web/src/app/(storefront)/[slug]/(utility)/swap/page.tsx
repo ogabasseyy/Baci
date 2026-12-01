@@ -16,7 +16,12 @@ import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
 } from '@/lib/validation';
+import { getOgabasseyStaticParams } from '../../ogabassey-static-params';
 import { UtilitySponsoredBreak } from '../UtilitySponsoredBreak';
+
+export function generateStaticParams(): Array<{ slug: string }> {
+  return getOgabasseyStaticParams();
+}
 
 export async function generateMetadata({
   params,

@@ -7,7 +7,9 @@ import {
   type QuizRoomSealMode,
 } from './contracts';
 import { createEmptyControlState } from './control-state';
+import { CoordinatorLifecycleDriver } from './coordinator-lifecycle';
 import {
+  assertValidEndsAtMs,
   type BeginInitProvisioningParams,
   type CommitInitProvisioningParams,
   CoordinatorProvisioningStore,
@@ -69,6 +71,7 @@ export class EventCoordinatorEngine {
   private readonly storage: RoomStorageBackend;
   private readonly roomClient: CoordinatorRoomClient;
   private readonly provisioning: CoordinatorProvisioningStore;
+  private readonly lifecycle: CoordinatorLifecycleDriver;
   private schemaInitialized = false;
 
   constructor(options: {
@@ -81,6 +84,14 @@ export class EventCoordinatorEngine {
       storage: options.storage,
       ensureSchemaSync: () => this.ensureSchemaSync(),
       getControlState: (eventId) => this.getControlState(eventId),
+    });
+    this.lifecycle = new CoordinatorLifecycleDriver({
+      storage: options.storage,
+      ensureSchemaSync: () => this.ensureSchemaSync(),
+      getControlState: (eventId) => this.getControlState(eventId),
+      refreshControlStateFreshness: (eventId, updatedAtMs) =>
+        this.refreshControlStateFreshness(eventId, updatedAtMs),
+      sweepClose: (params) => this.sweepClose(params),
     });
   }
 
@@ -195,6 +206,21 @@ export class EventCoordinatorEngine {
     });
   }
 
+  getPendingLifecycleTargetMs(eventId: string, nowMs: number): number | null {
+    return this.lifecycle.getPendingLifecycleTargetMs(eventId, nowMs);
+  }
+
+  isActiveUnsealedEvent(eventId: string, nowMs: number): boolean {
+    return this.lifecycle.isActiveUnsealedEvent(eventId, nowMs);
+  }
+
+  async tickLifecycle(
+    nowMs: number,
+    options?: { maxRoomsPerSweep?: number; clock?: () => number }
+  ): Promise<{ nextAlarmAtMs: number | null }> {
+    return await this.lifecycle.tickLifecycle(nowMs, options);
+  }
+
   getBillingCounters(): BillingCounters {
     const sql = this.storage.getBillingTotals();
     return {
@@ -244,6 +270,7 @@ export class EventCoordinatorEngine {
     expectedRoomIds: readonly string[];
     nowMs?: number;
   }): void {
+    assertValidEndsAtMs(params.endsAtMs);
     const nowMs = params.nowMs ?? Date.now();
     this.ensureSchemaSync();
     this.storage.transactionSync(() => {
@@ -273,6 +300,12 @@ export class EventCoordinatorEngine {
         );
       }
     });
+    if (nowMs < params.endsAtMs) {
+      const currentControlState = this.getControlState(params.eventId);
+      if (!currentControlState?.cancelledEvents[params.eventId]) {
+        this.refreshControlStateFreshness(params.eventId, nowMs);
+      }
+    }
   }
 
   /**

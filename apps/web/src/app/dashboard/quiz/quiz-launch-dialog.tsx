@@ -11,6 +11,11 @@ import type {
 } from './quiz-admin-actions';
 import { quizDatetimeLocalToIso } from './quiz-datetime-local';
 import { formatQuizDuration } from './quiz-format-duration';
+import {
+  normalizeQuizRetryMaxAttempts,
+  QUIZ_RETRY_DEFAULT_ATTEMPTS,
+  QuizLaunchRetrySection,
+} from './quiz-launch-retry-section';
 
 function formatPolicyInstant(value: string): string {
   // The offset-free field value is a policy-zone wall clock, not a
@@ -55,6 +60,10 @@ export function QuizLaunchDialog({
   const [edgeRoomCount, setEdgeRoomCount] = useState(
     configuration.mode === 'live' ? 16 : 4
   );
+  const [allowRetries, setAllowRetries] = useState(false);
+  const [retryMaxAttempts, setRetryMaxAttempts] = useState(
+    String(QUIZ_RETRY_DEFAULT_ATTEMPTS)
+  );
   const [regulatoryBasis, setRegulatoryBasis] = useState<
     NonNullable<QuizLaunchInput['regulatoryCompliance']>['basis']
   >('free_skill_competition');
@@ -65,14 +74,22 @@ export function QuizLaunchDialog({
   );
 
   const confirm = () => {
+    const clampedRetries = normalizeQuizRetryMaxAttempts(retryMaxAttempts);
+    const hasEdge = backendMode === 'edge_rooms';
+    const hasRetries = configuration.mode === 'test' && allowRetries;
     const edgeOptions: QuizEdgeLaunchOptions | undefined =
-      backendMode === 'edge_rooms'
+      hasEdge || hasRetries
         ? {
-            backendMode: 'edge_rooms',
-            edgeRoomCount: Math.min(
-              256,
-              Math.max(1, Math.round(edgeRoomCount))
-            ),
+            ...(hasEdge
+              ? {
+                  backendMode: 'edge_rooms' as const,
+                  edgeRoomCount: Math.min(
+                    256,
+                    Math.max(1, Math.round(edgeRoomCount))
+                  ),
+                }
+              : {}),
+            ...(hasRetries ? { maxAttempts: clampedRetries } : {}),
           }
         : undefined;
     if (configuration.mode === 'test') {
@@ -168,6 +185,13 @@ export function QuizLaunchDialog({
               />
             </label>
           ) : null}
+          <QuizLaunchRetrySection
+            allowRetries={allowRetries}
+            mode={configuration.mode}
+            onAllowRetriesChange={setAllowRetries}
+            onRetryMaxAttemptsChange={setRetryMaxAttempts}
+            retryMaxAttempts={retryMaxAttempts}
+          />
         </div>
         {configuration.mode === 'live' ? (
           <div className="mt-4 grid gap-4 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">

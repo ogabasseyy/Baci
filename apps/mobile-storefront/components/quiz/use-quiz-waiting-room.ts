@@ -63,7 +63,10 @@ export function useQuizWaitingRoom({
   const [event, setEvent] = useState(initialEvent);
   const [offsetMs, setOffsetMs] = useState(() =>
     initialEvent.serverNow
-      ? calculateQuizServerClockOffset(initialEvent.serverNow)
+      ? calculateQuizServerClockOffset(
+          initialEvent.serverNow,
+          initialEvent.serverNowReceivedAtMs
+        )
       : 0
   );
   const [remainingSeconds, setRemainingSeconds] = useState(() =>
@@ -112,7 +115,10 @@ export function useQuizWaitingRoom({
     eventRef.current = nextEvent;
     setEvent(nextEvent);
     if (nextEvent.serverNow) {
-      const nextOffset = calculateQuizServerClockOffset(nextEvent.serverNow);
+      const nextOffset = calculateQuizServerClockOffset(
+        nextEvent.serverNow,
+        nextEvent.serverNowReceivedAtMs
+      );
       offsetRef.current = nextOffset;
       setOffsetMs(nextOffset);
     }
@@ -234,6 +240,8 @@ export function useQuizWaitingRoom({
 
   useEffect(() => {
     let mounted = true;
+    const enteredAfterStart =
+      getRemainingSeconds(eventRef.current, offsetRef.current) === 0;
     const tick = () => {
       if (
         !mounted ||
@@ -255,8 +263,9 @@ export function useQuizWaitingRoom({
       }
       if (nextRemainingSeconds === 0) {
         const now = Date.now();
-        nextBoundaryRefreshAtRef.current ||=
-          now + randomDelay(WAITING_ROOM_KICKOFF_SPREAD_MS);
+        nextBoundaryRefreshAtRef.current ||= enteredAfterStart
+          ? now
+          : now + randomDelay(WAITING_ROOM_KICKOFF_SPREAD_MS);
         if (now >= nextBoundaryRefreshAtRef.current) {
           nextBoundaryRefreshAtRef.current =
             now + withSpread(BOUNDARY_REFRESH_INTERVAL_MS);

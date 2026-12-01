@@ -86,8 +86,9 @@ export interface GenerateQuizDraftInput {
 }
 
 export interface QuizEdgeLaunchOptions {
-  backendMode: 'postgres' | 'edge_rooms';
+  backendMode?: 'postgres' | 'edge_rooms';
   edgeRoomCount?: number;
+  maxAttempts?: number;
 }
 
 export interface QuizLaunchInput {

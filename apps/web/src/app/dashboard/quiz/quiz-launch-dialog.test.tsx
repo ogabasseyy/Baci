@@ -57,6 +57,36 @@ describe('QuizLaunchDialog', () => {
     expect(onConfirm).toHaveBeenCalledWith(review);
   });
 
+  it('allows enabling retries with a custom maxAttempts count in test mode', async () => {
+    const onConfirm = vi.fn();
+    const review = { questions: [{ correctOptionId: 'a', position: 1 }] };
+    const user = userEvent.setup();
+    render(
+      <QuizLaunchDialog
+        answerKeyReview={review}
+        configuration={configuration}
+        isLaunching={false}
+        onCancel={vi.fn()}
+        onConfirm={onConfirm}
+      />
+    );
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: /allow retries/i })
+    );
+    const attemptsInput = within(dialog).getByLabelText(
+      /max attempts per player/i
+    );
+    await user.clear(attemptsInput);
+    await user.type(attemptsInput, '5');
+    await user.click(
+      within(dialog).getByRole('button', { name: /launch quiz/i })
+    );
+    expect(onConfirm).toHaveBeenCalledWith(review, undefined, {
+      maxAttempts: 5,
+    });
+  });
+
   it('formats the scheduled window from Lagos-derived instants with the policy zone labeled', () => {
     // Regression: the offset-free field values are Lagos wall clocks, so a
     // browser-local parse would show an admin outside Africa/Lagos the

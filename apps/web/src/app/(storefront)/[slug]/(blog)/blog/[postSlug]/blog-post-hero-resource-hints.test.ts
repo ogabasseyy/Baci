@@ -78,6 +78,10 @@ describe('preloadOgabasseyBlogPostHeroResources', () => {
 
     const options = vi.mocked(preload).mock.calls[0]?.[1];
     expect(options?.imageSrcSet).toContain('format=avif');
+    expect(options?.imageSrcSet).toContain('384w');
+    expect(options?.imageSrcSet).toContain('1200w');
+    expect(options?.imageSrcSet).not.toContain('1440w');
+    expect(options?.imageSrcSet).not.toContain('256w');
     expect(options?.imageSrcSet).not.toContain('format=auto');
     expect(options?.imageSrcSet).not.toContain('format=jpeg');
   });

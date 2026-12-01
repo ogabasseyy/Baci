@@ -10,8 +10,17 @@ import {
   BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_SIZES,
+  BLOG_POST_HERO_IMAGE_HEIGHT,
   BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH,
   BLOG_POST_HERO_IMAGE_SIZES,
+  BLOG_POST_HERO_IMAGE_WIDTH,
+  BLOG_POST_HERO_MAX_SRCSET_WIDTH,
+  BLOG_POST_HERO_MIN_SRCSET_WIDTH,
+  BLOG_POST_RELATED_CARD_IMAGE_HEIGHT,
+  BLOG_POST_RELATED_CARD_IMAGE_SIZES,
+  BLOG_POST_RELATED_CARD_IMAGE_WIDTH,
+  BLOG_POST_RELATED_CARD_MAX_SRCSET_WIDTH,
+  BLOG_POST_RELATED_CARD_MIN_SRCSET_WIDTH,
 } from './blog-media';
 
 // The `qualities` allowlist next/image validates against at build time. Source of
@@ -37,10 +46,31 @@ describe('blog media config', () => {
     expect(NEXT_IMAGE_QUALITIES).toContain(BLOG_HERO_IMAGE_QUALITY);
   });
 
-  it('exposes responsive sizes for the blog post hero matching article padding', () => {
+  it('exposes responsive sizes, intrinsic 16:9 dimensions, and 384-1200w bounds for the blog post hero', () => {
     expect(BLOG_POST_HERO_IMAGE_SIZES).toContain('calc(100vw - 80px)');
     expect(BLOG_POST_HERO_IMAGE_SIZES).toContain('1056px');
     expect(BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH).toBe(1200);
+    expect(BLOG_POST_HERO_MIN_SRCSET_WIDTH).toBe(384);
+    expect(BLOG_POST_HERO_MAX_SRCSET_WIDTH).toBe(1200);
+    expect(BLOG_POST_HERO_IMAGE_WIDTH).toBe(1200);
+    expect(BLOG_POST_HERO_IMAGE_HEIGHT).toBe(675);
+
+    const boundedPostHeroWidths = NEXT_DEVICE_SIZES.filter(
+      (width) =>
+        width >= BLOG_POST_HERO_MIN_SRCSET_WIDTH &&
+        width <= BLOG_POST_HERO_MAX_SRCSET_WIDTH
+    );
+    expect(boundedPostHeroWidths).toEqual([640, 750, 828, 1080, 1200]);
+  });
+
+  it('caps blog post related-article cards to 384-750w with 16:9 dimensions', () => {
+    expect(BLOG_POST_RELATED_CARD_IMAGE_SIZES).toBe(
+      '(max-width: 768px) 100vw, 33vw'
+    );
+    expect(BLOG_POST_RELATED_CARD_MIN_SRCSET_WIDTH).toBe(384);
+    expect(BLOG_POST_RELATED_CARD_MAX_SRCSET_WIDTH).toBe(750);
+    expect(BLOG_POST_RELATED_CARD_IMAGE_WIDTH).toBe(750);
+    expect(BLOG_POST_RELATED_CARD_IMAGE_HEIGHT).toBe(422);
   });
 
   it('keeps listing hero mobile sizes at 1080w on 390px DPR 3 without capping desktop sharpness', () => {

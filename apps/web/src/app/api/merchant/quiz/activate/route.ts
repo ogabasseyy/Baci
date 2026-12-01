@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { syncMerchantQuizEventsSnapshotToEdge } from '@/lib/quiz/quiz-edge-events-snapshot';
 import {
   merchantQuizActivationRequestSchema,
   merchantQuizActivationV2RequestSchema,
@@ -69,6 +70,10 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    await syncMerchantQuizEventsSnapshotToEdge(
+      context.supabase,
+      context.merchantId
+    ).catch(() => undefined);
     return NextResponse.json({ event: launched.event }, { status: 200 });
   }
 

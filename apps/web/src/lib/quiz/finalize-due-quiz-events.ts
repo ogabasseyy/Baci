@@ -8,6 +8,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/types/supabase';
 import { isQuizDeadlineClockHealthy } from './is-quiz-deadline-clock-healthy';
 import { syncFinalizedEdgeQuizShards } from './quiz-edge-auto-publish';
+import { syncActiveEdgeQuizEventSnapshots } from './quiz-edge-events-snapshot';
 import {
   addStepPayload,
   emptySummary,
@@ -257,6 +258,7 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
   }
 
   await syncFinalizedEdgeQuizShards(client).catch(() => undefined);
+  await syncActiveEdgeQuizEventSnapshots(client).catch(() => undefined);
 
   if (summary.failed > 0) {
     return {

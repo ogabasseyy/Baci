@@ -181,6 +181,30 @@ export class ResultShardEngine {
     this.originCalls = 0;
   }
 
+  isEventMaterialized(eventId: string): {
+    materialized: boolean;
+    publishedAtMs: number | null;
+  } {
+    this.ensureSchemaSync();
+    const row = this.storage.exec<{ metadata_json: string }>(
+      'SELECT metadata_json FROM shard_published_events WHERE event_id = ?',
+      eventId
+    ).rows[0];
+    if (!row) {
+      return { materialized: false, publishedAtMs: null };
+    }
+    try {
+      const meta = JSON.parse(row.metadata_json) as PublishedShardEventMetadata;
+      return {
+        materialized: true,
+        publishedAtMs:
+          typeof meta.publishedAtMs === 'number' ? meta.publishedAtMs : null,
+      };
+    } catch {
+      return { materialized: true, publishedAtMs: null };
+    }
+  }
+
   materializeResultsBatch(
     eventMeta: PublishedShardEventMetadata,
     records: readonly QuizPrivateResultRecord[],

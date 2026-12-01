@@ -57,9 +57,58 @@ describe('fetchQuizEventsFromEdge', () => {
     expect(result).toBeNull();
   });
 
-  it('returns stamped events from Cloudflare when snapshot is available', async () => {
+  it('returns stamped events from Cloudflare across paginated pages', async () => {
+    const secondEvent = {
+      ...VALID_EVENT,
+      id: '33333333-3333-4333-8333-333333333333',
+      title: 'Evening Quiz',
+    };
+    const fetchMock = jest
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers(),
+        json: async () => ({
+          contractVersion: 2,
+          entryMode: 'free-v1',
+          events: [VALID_EVENT],
+          pagination: { hasMore: true, limit: 50, nextOffset: 50, offset: 0 },
+          serverNow: '2026-12-01T09:00:05.000Z',
+        }),
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers(),
+        json: async () => ({
+          contractVersion: 2,
+          entryMode: 'free-v1',
+          events: [secondEvent],
+          pagination: {
+            hasMore: false,
+            limit: 50,
+            nextOffset: null,
+            offset: 50,
+          },
+          serverNow: '2026-12-01T09:00:05.000Z',
+        }),
+      } as unknown as Response);
+    global.fetch = fetchMock;
+
+    const events = await fetchQuizEventsFromEdge(
+      '/api/quiz/events?merchantId=m1'
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(events).toHaveLength(2);
+    expect(events?.[0]?.status).toBe('active');
+    expect(events?.[1]?.id).toBe(secondEvent.id);
+    expect(events?.[0]?.serverNow).toBe('2026-12-01T09:00:05.000Z');
+    expect(typeof events?.[0]?.serverNowReceivedAtMs).toBe('number');
+  });
+
+  it('returns null when merchant has active invite-gated test events so origin fallback preserves them', async () => {
     global.fetch = jest.fn(async () => ({
       ok: true,
+      headers: new Headers({ 'X-Baci-Quiz-Has-Test-Events': '1' }),
       json: async () => ({
         contractVersion: 2,
         entryMode: 'free-v1',
@@ -69,19 +118,16 @@ describe('fetchQuizEventsFromEdge', () => {
       }),
     })) as unknown as typeof fetch;
 
-    const events = await fetchQuizEventsFromEdge(
-      '/api/quiz/events?merchantId=m1'
-    );
-    expect(events).toHaveLength(1);
-    expect(events?.[0]?.status).toBe('active');
-    expect(events?.[0]?.serverNow).toBe('2026-12-01T09:00:05.000Z');
-    expect(typeof events?.[0]?.serverNowReceivedAtMs).toBe('number');
+    await expect(
+      fetchQuizEventsFromEdge('/api/quiz/events?merchantId=m1')
+    ).resolves.toBeNull();
   });
 
   it('returns null on 404 or empty snapshot so origin fallback handles private invites', async () => {
     global.fetch = jest.fn(async () => ({
       ok: false,
       status: 404,
+      headers: new Headers(),
       json: async () => ({ code: 'QUIZ_SNAPSHOT_NOT_FOUND' }),
     })) as unknown as typeof fetch;
 

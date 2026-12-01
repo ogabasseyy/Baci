@@ -8,8 +8,10 @@ import {
 
 function createMockSupabase(options: {
   events: Record<string, unknown>[];
-  attempts: Record<string, unknown>[];
+  results: Record<string, unknown>[];
+  customers: { id: string; user_id: string }[];
   awards: Record<string, unknown>[];
+  awardsError?: { message: string } | null;
 }) {
   return {
     from(table: string) {
@@ -17,25 +19,46 @@ function createMockSupabase(options: {
         const chain = {
           select: () => chain,
           eq: () => chain,
+          in: () => chain,
           gte: () => chain,
           order: () => chain,
-          limit: async () => ({ data: options.events, error: null }),
+          range: async (from: number, to: number) => ({
+            data: options.events.slice(from, to + 1),
+            error: null,
+          }),
         };
         return chain;
       }
-      if (table === 'quiz_attempts') {
+      if (table === 'quiz_event_results_v2') {
         const chain = {
           select: () => chain,
           eq: () => chain,
-          not: () => chain,
-          order: async () => ({ data: options.attempts, error: null }),
+          order: () => chain,
+          range: async (from: number, to: number) => ({
+            data: options.results.slice(from, to + 1),
+            error: null,
+            count: options.results.length,
+          }),
         };
         return chain;
       }
-      if (table === 'quiz_prize_awards') {
+      if (table === 'customers') {
         const chain = {
           select: () => chain,
-          eq: async () => ({ data: options.awards, error: null }),
+          in: async (_col: string, ids: string[]) => ({
+            data: options.customers.filter((c) => ids.includes(c.id)),
+            error: null,
+          }),
+        };
+        return chain;
+      }
+      if (table === 'quiz_awards') {
+        const chain = {
+          select: () => chain,
+          eq: async () => ({
+            data: options.awardsError ? null : options.awards,
+            error: options.awardsError ?? null,
+          }),
         };
         return chain;
       }
@@ -59,7 +82,7 @@ describe('syncFinalizedEdgeQuizShards', () => {
     process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = originalSecret;
   });
 
-  it('publishes finalized edge_rooms events once and flags award winners', async () => {
+  it('publishes finalized edge_rooms events from quiz_event_results_v2, flags winners, and honors persisted edge status', async () => {
     const client = createMockSupabase({
       events: [
         {
@@ -71,41 +94,51 @@ describe('syncFinalizedEdgeQuizShards', () => {
           question_count: 10,
         },
       ],
-      attempts: [
+      results: [
         {
-          id: 'att-1',
+          attempt_id: 'att-1',
           customer_id: 'cust-1',
-          user_id: 'user-1',
           leaderboard_username: 'Ada',
-          final_rank: 1,
+          rank: 1,
           score: 10,
-          status: 'scored',
+          attempt_status: 'scored',
           submitted_at: '2026-12-01T09:05:00.000Z',
           total_time_seconds: 22.5,
         },
         {
-          id: 'att-2',
+          attempt_id: 'att-2',
           customer_id: 'cust-2',
-          user_id: 'user-2',
           leaderboard_username: 'Bola',
-          final_rank: 2,
+          rank: 2,
           score: 9,
-          status: 'scored',
+          attempt_status: 'scored',
           submitted_at: '2026-12-01T09:06:00.000Z',
           total_time_seconds: 31,
         },
       ],
+      customers: [
+        { id: 'cust-1', user_id: 'user-1' },
+        { id: 'cust-2', user_id: 'user-2' },
+      ],
       awards: [{ attempt_id: 'att-1' }],
     });
 
-    const fetchMock = vi.fn(
-      async () => new Response('{"ok":true}', { status: 200 })
-    );
+    let materialized = false;
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'GET') {
+        return new Response(JSON.stringify({ materialized }), { status: 200 });
+      }
+      materialized = true;
+      return new Response('{"ok":true}', { status: 200 });
+    });
 
     const first = await syncFinalizedEdgeQuizShards(client, {
       fetchImpl: fetchMock as unknown as typeof fetch,
       nowMs: Date.parse('2026-12-01T09:16:00.000Z'),
     });
+
+    // Simulate a serverless cold start clearing process-local cache:
+    resetPublishedEdgeEventsForTests();
     const second = await syncFinalizedEdgeQuizShards(client, {
       fetchImpl: fetchMock as unknown as typeof fetch,
       nowMs: Date.parse('2026-12-01T09:17:00.000Z'),
@@ -113,13 +146,55 @@ describe('syncFinalizedEdgeQuizShards', () => {
 
     expect(first).toEqual({ eventsPublished: 1, eventsFailed: 0 });
     expect(second).toEqual({ eventsPublished: 0, eventsFailed: 0 });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    const body = JSON.parse(
-      String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)
+    const postCalls = fetchMock.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST'
     );
+    expect(postCalls).toHaveLength(1);
+
+    const body = JSON.parse(String((postCalls[0]?.[1] as RequestInit).body));
     expect(body.records[0].hasAward).toBe(true);
+    expect(body.records[0].userId).toBe('user-1');
     expect(body.records[1].hasAward).toBe(false);
     expect(body.eventMeta.participantCount).toBe(2);
+  });
+
+  it('fails publication instead of publishing false hasAward flags when quiz_awards lookup fails', async () => {
+    const client = createMockSupabase({
+      events: [
+        {
+          id: 'evt-2',
+          merchant_id: 'merch-1',
+          mode: 'live',
+          status: 'completed',
+          ends_at: '2026-12-01T09:15:00.000Z',
+          question_count: 10,
+        },
+      ],
+      results: [],
+      customers: [],
+      awards: [],
+      awardsError: { message: 'transient db error' },
+    });
+
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'GET') {
+        return new Response(JSON.stringify({ materialized: false }), {
+          status: 200,
+        });
+      }
+      return new Response('{"ok":true}', { status: 200 });
+    });
+
+    const result = await syncFinalizedEdgeQuizShards(client, {
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      nowMs: Date.parse('2026-12-01T09:16:00.000Z'),
+    });
+
+    expect(result).toEqual({ eventsPublished: 0, eventsFailed: 1 });
+    const postCalls = fetchMock.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST'
+    );
+    expect(postCalls).toHaveLength(0);
   });
 });

@@ -2,6 +2,9 @@ import { quizEventsResponseSchema } from '@/schemas/quiz-schemas';
 import { QUIZ_REQUEST_TIMEOUT_MS } from '@/services/quiz-request';
 import type { QuizEvent } from '@/services/quiz-types';
 
+const EDGE_EVENTS_PAGE_LIMIT = 50;
+const MAX_EDGE_PAGES = 20;
+
 function getConfiguredQuizEdgeBaseUrl(): string | null {
   const raw = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL?.trim();
   if (!raw) return null;
@@ -16,43 +19,85 @@ function getConfiguredQuizEdgeBaseUrl(): string | null {
   }
 }
 
+function buildEdgePagePath(
+  pathOrBuilder:
+    | string
+    | ((pagination: { limit: number; offset: number }) => string),
+  offset: number
+): string {
+  if (typeof pathOrBuilder === 'function') {
+    return pathOrBuilder({ limit: EDGE_EVENTS_PAGE_LIMIT, offset });
+  }
+  const url = new URL(pathOrBuilder, 'https://edge.local');
+  url.searchParams.set('limit', String(EDGE_EVENTS_PAGE_LIMIT));
+  url.searchParams.set('offset', String(offset));
+  return `${url.pathname}${url.search}`;
+}
+
 /**
  * Attempts to read the merchant's current quiz events snapshot from Cloudflare
  * Edge (`GET /api/quiz/events?...`) to avoid Vercel + Supabase spikes during
  * the waiting-room `startsAt` transition. Returns `null` when unconfigured,
- * unavailable, or empty (so invite-only test quizzes still fall back cleanly
- * to origin).
+ * unavailable, empty, or when the merchant currently has active invite-gated
+ * test quizzes (`X-Baci-Quiz-Has-Test-Events: 1`), so origin fallback handles
+ * personalized invite-only test events cleanly.
  */
 export async function fetchQuizEventsFromEdge(
-  eventsPath: string
+  pathOrBuilder:
+    | string
+    | ((pagination: { limit: number; offset: number }) => string)
 ): Promise<QuizEvent[] | null> {
   const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl();
   if (!edgeBaseUrl) return null;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), QUIZ_REQUEST_TIMEOUT_MS);
-  try {
-    const response = await fetch(`${edgeBaseUrl}${eventsPath}`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        'X-Baci-Quiz-Contract': '2',
-      },
-      signal: controller.signal,
-    });
-    if (!response.ok) return null;
-    const payload = await response.json().catch(() => null);
-    const parsed = quizEventsResponseSchema.safeParse(payload);
-    if (!parsed.success || parsed.data.events.length === 0) return null;
-    const receivedAtMs = Date.now();
-    return parsed.data.events.map((event) => ({
-      ...event,
-      serverNow: parsed.data.serverNow,
-      serverNowReceivedAtMs: receivedAtMs,
-    }));
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  const events: QuizEvent[] = [];
+  let offset = 0;
+
+  for (let page = 0; page < MAX_EDGE_PAGES; page += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), QUIZ_REQUEST_TIMEOUT_MS);
+    try {
+      const pagePath = buildEdgePagePath(pathOrBuilder, offset);
+      const response = await fetch(`${edgeBaseUrl}${pagePath}`, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          'X-Baci-Quiz-Contract': '2',
+        },
+        signal: controller.signal,
+      });
+      if (!response.ok) return null;
+      if (response.headers?.get?.('X-Baci-Quiz-Has-Test-Events') === '1') {
+        return null;
+      }
+      const payload = await response.json().catch(() => null);
+      const parsed = quizEventsResponseSchema.safeParse(payload);
+      if (!parsed.success) return null;
+      const receivedAtMs = Date.now();
+      events.push(
+        ...parsed.data.events.map((event) => ({
+          ...event,
+          serverNow: parsed.data.serverNow,
+          serverNowReceivedAtMs: receivedAtMs,
+        }))
+      );
+
+      if (
+        !parsed.data.pagination?.hasMore ||
+        parsed.data.pagination.nextOffset === null
+      ) {
+        return events.length > 0 ? events : null;
+      }
+      if (parsed.data.pagination.nextOffset <= offset) {
+        return null;
+      }
+      offset = parsed.data.pagination.nextOffset;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+
+  return null;
 }

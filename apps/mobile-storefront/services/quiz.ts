@@ -81,8 +81,8 @@ export async function fetchQuizEvents(
   options: QuizServiceOptions = {}
 ): Promise<QuizEvent[]> {
   if (!options.baseUrl) {
-    const edgeEvents = await fetchQuizEventsFromEdge(
-      getQuizEventsPath({ limit: QUIZ_EVENTS_PAGE_LIMIT, offset: 0 })
+    const edgeEvents = await fetchQuizEventsFromEdge((pagination) =>
+      getQuizEventsPath(pagination)
     );
     if (edgeEvents) return edgeEvents;
   }

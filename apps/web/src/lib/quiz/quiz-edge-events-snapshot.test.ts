@@ -1,5 +1,10 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pushQuizEventsSnapshotToEdge } from './quiz-edge-events-snapshot';
+import type { Database } from '@/types/supabase';
+import {
+  pushQuizEventsSnapshotToEdge,
+  syncMerchantQuizEventsSnapshotToEdge,
+} from './quiz-edge-events-snapshot';
 
 describe('pushQuizEventsSnapshotToEdge', () => {
   const originalUrl = process.env.QUIZ_EDGE_WORKER_URL;
@@ -47,5 +52,101 @@ describe('pushQuizEventsSnapshotToEdge', () => {
       reason: 'edge_worker_not_configured',
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('syncMerchantQuizEventsSnapshotToEdge projects live events and flags active test events', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response('{"ok":true}', { status: 200 })
+    );
+    const mockClient = {
+      from(table: string) {
+        if (table === 'merchants') {
+          const chain = {
+            select: () => chain,
+            eq: () => chain,
+            maybeSingle: async () => ({
+              data: { slug: 'ogabassey' },
+              error: null,
+            }),
+          };
+          return chain;
+        }
+        if (table === 'quiz_events') {
+          const chain = {
+            select: () => chain,
+            eq: () => chain,
+            in: () => chain,
+            order: () => chain,
+            limit: async () => ({
+              data: [
+                {
+                  id: 'evt-live',
+                  title: 'Friday Live Quiz',
+                  mode: 'live',
+                  status: 'scheduled',
+                  backend_mode: 'edge_rooms',
+                  starts_at: '2026-12-01T10:00:00.000Z',
+                  ends_at: '2026-12-01T10:04:00.000Z',
+                  live_window_seconds: 240,
+                  max_attempts: 1,
+                  maximum_play_seconds: 150,
+                  question_count: 10,
+                  results_published_at: null,
+                  rules_version: 'v2',
+                  time_per_question_seconds: 15,
+                  time_zone: 'Africa/Lagos',
+                  settings: {
+                    prize_name: 'iPhone 17',
+                    prize_product_id: '11111111-1111-4111-8111-111111111111',
+                    prize_product_name: 'iPhone 17',
+                    prize_product_condition: 'new',
+                    prize_product_image_url: 'https://cdn.example.com/p.png',
+                    prize_variant_id: null,
+                  },
+                },
+                {
+                  id: 'evt-test',
+                  title: 'Internal Test',
+                  mode: 'test',
+                  status: 'active',
+                  starts_at: '2026-12-01T09:00:00.000Z',
+                  ends_at: '2026-12-01T09:30:00.000Z',
+                  live_window_seconds: 1800,
+                  max_attempts: 5,
+                  maximum_play_seconds: 150,
+                  question_count: 10,
+                  results_published_at: null,
+                  rules_version: 'v2',
+                  time_per_question_seconds: 15,
+                  time_zone: 'Africa/Lagos',
+                  settings: {},
+                },
+              ],
+              error: null,
+            }),
+          };
+          return chain;
+        }
+        throw new Error(`Unexpected table ${table}`);
+      },
+    } as unknown as SupabaseClient<Database>;
+
+    const result = await syncMerchantQuizEventsSnapshotToEdge(
+      mockClient,
+      'merchant-1',
+      {
+        fetchImpl: fetchMock as unknown as typeof fetch,
+        nowMs: Date.parse('2026-12-01T09:50:00.000Z'),
+      }
+    );
+
+    expect(result).toEqual({ pushed: true });
+    const body = JSON.parse(
+      String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)
+    );
+    expect(body.merchantSlug).toBe('ogabassey');
+    expect(body.hasActiveTestEvents).toBe(true);
+    expect(body.events).toHaveLength(1);
+    expect(body.events[0].id).toBe('evt-live');
   });
 });

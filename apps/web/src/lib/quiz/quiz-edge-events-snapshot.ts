@@ -3,6 +3,10 @@ import type { QuizSupabaseClient } from '@/app/api/merchant/quiz/generate/quiz-g
 import { logger } from '@/lib/logger';
 import type { Database } from '@/types/supabase';
 import {
+  formatFinalizedEventCursor,
+  parseFinalizedEventCursor,
+} from './quiz-edge-auto-publish-mapper';
+import {
   getQuizEdgeWorkerUrl,
   getQuizInternalCoordinatorSecret,
 } from './quiz-edge-config';
@@ -213,17 +217,22 @@ export async function syncActiveEdgeQuizEventSnapshots(
   while (remainingBudgetMs() > 0) {
     let query = client
       .from('quiz_events')
-      .select('id, merchant_id')
+      .select('id, merchant_id, updated_at, ends_at')
       .eq('contract_version', 2)
       .in('status', ['scheduled', 'active', 'completed', 'cancelled'])
       .gte('ends_at', recentCutoffIso)
-      .order('id', { ascending: true })
-      .limit(SNAPSHOT_SWEEP_PAGE_SIZE);
-    if (cursorId) {
-      query = query.gt('id', cursorId);
+      .order('updated_at', { ascending: true })
+      .order('id', { ascending: true });
+    const parsedCursor = parseFinalizedEventCursor(cursorId);
+    if (parsedCursor) {
+      query = query.or(
+        `updated_at.gt.${parsedCursor.updatedAt},and(updated_at.eq.${parsedCursor.updatedAt},id.gt.${parsedCursor.id})`
+      );
     }
 
-    const { data: rawEvents, error } = await query;
+    const { data: rawEvents, error } = await query.limit(
+      SNAPSHOT_SWEEP_PAGE_SIZE
+    );
     if (error || !rawEvents) break;
     if (rawEvents.length === 0) {
       reachedEnd = true;
@@ -259,7 +268,7 @@ export async function syncActiveEdgeQuizEventSnapshots(
           break;
         }
       }
-      cursorId = row.id;
+      cursorId = formatFinalizedEventCursor(row);
     }
 
     if (budgetExhausted) break;

@@ -182,4 +182,58 @@ describe('pushQuizEventsSnapshotToEdge', () => {
     expect(body.events).toHaveLength(1);
     expect(body.events[0].id).toBe('evt-live');
   });
+
+  it('cursors active snapshot sweeps by updated_at and id so newly transitioned events are not skipped', async () => {
+    const calls: string[] = [];
+    const sweepBuilder = {
+      eq(col: string, val: unknown) {
+        calls.push(`eq:${col}=${String(val)}`);
+        return sweepBuilder;
+      },
+      in(col: string, vals: readonly unknown[]) {
+        calls.push(`in:${col}=${vals.join(',')}`);
+        return sweepBuilder;
+      },
+      gte(col: string, val: unknown) {
+        calls.push(`gte:${col}=${String(val)}`);
+        return sweepBuilder;
+      },
+      or(expr: string) {
+        calls.push(`or:${expr}`);
+        return sweepBuilder;
+      },
+      order(col: string, opts: { ascending: boolean }) {
+        calls.push(`order:${col}:${opts.ascending ? 'asc' : 'desc'}`);
+        return sweepBuilder;
+      },
+      limit: vi.fn(async () => ({ data: [], error: null })),
+    };
+    const client = {
+      from: () => ({ select: () => sweepBuilder }),
+    } as unknown as SupabaseClient<Database>;
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'GET' && url.includes('/sync-cursor')) {
+        return new Response(
+          JSON.stringify({ cursor: '2026-12-01T09:15:00.000Z|evt-9' }),
+          { status: 200 }
+        );
+      }
+      return new Response('{"ok":true}', { status: 200 });
+    });
+
+    const { syncActiveEdgeQuizEventSnapshots } = await import(
+      './quiz-edge-events-snapshot'
+    );
+    await syncActiveEdgeQuizEventSnapshots(client, {
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      nowMs: Date.parse('2026-12-01T09:50:00.000Z'),
+    });
+
+    expect(calls).toContain('order:updated_at:asc');
+    expect(calls).toContain('order:id:asc');
+    expect(calls).toContain(
+      'or:updated_at.gt.2026-12-01T09:15:00.000Z,and(updated_at.eq.2026-12-01T09:15:00.000Z,id.gt.evt-9)'
+    );
+  });
 });

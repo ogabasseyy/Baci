@@ -75,4 +75,21 @@ describe('ImeiCheckerIdentifierInput', () => {
       '490154203237518'
     );
   });
+
+  it('wires explicit id, name, and htmlFor label association on the identifier input', () => {
+    const { container } = render(
+      <ImeiCheckerIdentifierInput
+        identifier="imei"
+        onChange={vi.fn()}
+        value=""
+      />
+    );
+
+    const input = screen.getByLabelText('IMEI number');
+    expect(input).toHaveAttribute('id');
+    expect(input.getAttribute('id')).toBeTruthy();
+    expect(input).toHaveAttribute('name', 'imei');
+    const label = container.querySelector(`label[for="${input.id}"]`);
+    expect(label).toHaveTextContent('IMEI number');
+  });
 });

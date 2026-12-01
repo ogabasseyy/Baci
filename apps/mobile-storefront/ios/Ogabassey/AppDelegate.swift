@@ -5,6 +5,12 @@ import AppTrackingTransparency
 #if canImport(FBAudienceNetwork)
 import FBAudienceNetwork
 #endif
+#if canImport(AppLovinSDK)
+import AppLovinSDK
+#endif
+#if canImport(PangleAdapter)
+import PangleAdapter
+#endif
 // @generated end baci-admob-mediation-imports
 internal import Expo
 import React
@@ -53,25 +59,155 @@ class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {
 }
 
 // @generated begin baci-admob-mediation
+private let baciGppBase64Url = Array(
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+)
 private var didConfigureBaciAdMobMediationTracking = false
+private var lastBaciUsPrivacyOptOut: Bool?
 
 private func configureBaciAdMobMediationTracking() {
   guard !didConfigureBaciAdMobMediationTracking else { return }
   didConfigureBaciAdMobMediationTracking = true
   syncBaciMetaAudienceNetworkTracking()
+  syncBaciUsPrivacyMediationSettings()
   NotificationCenter.default.addObserver(
     forName: UIApplication.didBecomeActiveNotification,
     object: nil,
     queue: .main
   ) { _ in
     syncBaciMetaAudienceNetworkTracking()
+    syncBaciUsPrivacyMediationSettings()
+  }
+  NotificationCenter.default.addObserver(
+    forName: UserDefaults.didChangeNotification,
+    object: UserDefaults.standard,
+    queue: .main
+  ) { _ in
+    syncBaciUsPrivacyMediationSettings()
   }
 }
 
 private func syncBaciMetaAudienceNetworkTracking() {
 #if canImport(AppTrackingTransparency) && canImport(FBAudienceNetwork)
-  let isAuthorized = ATTrackingManager.trackingAuthorizationStatus == .authorized
-  FBAdSettings.setAdvertiserTrackingEnabled(isAuthorized)
+  if #unavailable(iOS 17.0) {
+    let isAuthorized = ATTrackingManager.trackingAuthorizationStatus == .authorized
+    FBAdSettings.setAdvertiserTrackingEnabled(isAuthorized)
+  }
 #endif
+}
+
+private func syncBaciUsPrivacyMediationSettings() {
+  guard let optedOut = resolveBaciUsPrivacyOptOut(defaults: .standard) else {
+    return
+  }
+  guard lastBaciUsPrivacyOptOut != optedOut else { return }
+  lastBaciUsPrivacyOptOut = optedOut
+#if canImport(AppLovinSDK)
+  ALPrivacySettings.setDoNotSell(optedOut)
+#endif
+#if canImport(PangleAdapter)
+  GADMediationAdapterPangle.setPAConsent(optedOut ? 0 : 1)
+#endif
+}
+
+private func resolveBaciUsPrivacyOptOut(defaults: UserDefaults) -> Bool? {
+  var explicitRdpDisabled = false
+  if let rdpObj = defaults.object(forKey: "gad_rdp") {
+    if let flag = rdpObj as? Bool {
+      if flag { return true }
+      explicitRdpDisabled = true
+    } else if let num = rdpObj as? NSNumber {
+      if num.intValue == 1 { return true }
+      if num.intValue == 0 { explicitRdpDisabled = true }
+    } else if let str = rdpObj as? String {
+      if str == "1" || str.lowercased() == "true" { return true }
+      if str == "0" || str.lowercased() == "false" { explicitRdpDisabled = true }
+    }
+  }
+
+  if let usPrivacy = defaults.string(forKey: "IABUSPrivacy_String"),
+     usPrivacy.count >= 3 {
+    let flag = usPrivacy[usPrivacy.index(usPrivacy.startIndex, offsetBy: 2)]
+    if flag == "Y" || flag == "y" { return true }
+    if flag == "N" || flag == "n" { return false }
+  }
+
+  guard let gppSid = defaults.string(forKey: "IABGPP_GppSID") else {
+    return explicitRdpDisabled ? false : nil
+  }
+  let sids = gppSid
+    .split(separator: "_")
+    .compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+  guard sids.contains(where: { (7...27).contains($0) }) else {
+    return explicitRdpDisabled ? false : nil
+  }
+
+  let adPersonalization = (defaults.object(
+    forKey: "UMP_CoMoAdPersonalizationPurposeConsentStatus"
+  ) as? NSNumber)?.intValue
+  let adUserData = (defaults.object(
+    forKey: "UMP_CoMoAdUserDataPurposeConsentStatus"
+  ) as? NSNumber)?.intValue
+  if adPersonalization == 2 || adUserData == 2 {
+    return true
+  }
+  let gppString = defaults.string(forKey: "IABGPP_HDR_GppString")
+  if adPersonalization == 1 && (adUserData == nil || adUserData == 1) {
+    return decodeBaciUsGppOptOut(gppString: gppString, sids: sids) ?? false
+  }
+  return decodeBaciUsGppOptOut(gppString: gppString, sids: sids)
+    ?? (explicitRdpDisabled ? false : nil)
+}
+
+private func decodeBaciUsGppOptOut(gppString: String?, sids: [Int]) -> Bool? {
+  guard let gppString, !gppString.isEmpty else { return nil }
+  let sections = gppString.split(separator: "~", omittingEmptySubsequences: false)
+  guard sections.count > 1 else { return nil }
+  var sawExplicitConsent = false
+
+  for (idx, sid) in sids.enumerated() {
+    guard idx + 1 < sections.count else { continue }
+    let rawSection = sections[idx + 1]
+    let payload = Array(rawSection.split(separator: ".").first ?? "")
+    let bitOffsets: [Int]
+    switch sid {
+    case 7:
+      bitOffsets = readBaciGppBits(payload, 0, 6) == 1 ? [16, 18, 20] : [18, 20, 22]
+    case 8, 9, 10, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23:
+      bitOffsets = [12, 14]
+    case 11, 18:
+      bitOffsets = [14, 16]
+    case 24, 25, 26, 27:
+      bitOffsets = [16, 18]
+    default:
+      bitOffsets = []
+    }
+    for offset in bitOffsets {
+      switch readBaciGppBits(payload, offset, 2) {
+      case 1:
+        return true
+      case 2:
+        sawExplicitConsent = true
+      default:
+        break
+      }
+    }
+  }
+  return sawExplicitConsent ? false : nil
+}
+
+private func readBaciGppBits(_ payload: [Character], _ bitOffset: Int, _ bitCount: Int) -> Int {
+  var value = 0
+  for i in 0..<bitCount {
+    let bitIndex = bitOffset + i
+    let charIndex = bitIndex / 6
+    guard charIndex < payload.count,
+          let sextet = baciGppBase64Url.firstIndex(of: payload[charIndex]) else {
+      return -1
+    }
+    let bit = (sextet >> (5 - (bitIndex % 6))) & 1
+    value = (value << 1) | bit
+  }
+  return value
 }
 // @generated end baci-admob-mediation

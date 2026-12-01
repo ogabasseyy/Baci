@@ -90,9 +90,10 @@ function createExpoPlugins({
       },
     ],
     ...(tiktokBusinessPlugin ? [tiktokBusinessPlugin] : []),
-    ...(googleMobileAdsPlugin
-      ? [googleMobileAdsPlugin, './config/withGoogleMobileAdsMediation.js']
-      : []),
+    // Google Mobile Ads and its native mediation adapters are always linked in
+    // native builds (using Google sample IDs outside production).
+    googleMobileAdsPlugin,
+    './config/withGoogleMobileAdsMediation.js',
     './config/withFirebaseModularHeaders.js',
     './config/withObjCLinkerFlag.js',
     './config/withAdaptiveAndroidManifest.js',

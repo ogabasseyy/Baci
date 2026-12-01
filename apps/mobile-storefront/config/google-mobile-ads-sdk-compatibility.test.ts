@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   ANDROID_MEDIATION_DEPENDENCIES,
+  IOS_GOOGLE_MOBILE_ADS_SDK_VERSION,
   IOS_MEDIATION_PODS,
 } from './withGoogleMobileAdsMediation';
 
@@ -39,15 +40,16 @@ describe('Google Mobile Ads Android build compatibility', () => {
       '25.0.0'
     );
     expect(installedManifest.sdkVersions?.ios?.googleMobileAds).toBe('13.1.0');
+    expect(IOS_GOOGLE_MOBILE_ADS_SDK_VERSION).toBe('13.3.0');
     expect(ANDROID_MEDIATION_DEPENDENCIES).toEqual([
       'com.google.ads.mediation:facebook:6.21.0.1',
       'com.google.ads.mediation:pangle:7.9.1.1.0',
       'com.google.ads.mediation:applovin:13.6.1.0',
     ]);
     expect(IOS_MEDIATION_PODS).toEqual([
-      { name: 'GoogleMobileAdsMediationFacebook', version: '6.21.1.0' },
+      { name: 'GoogleMobileAdsMediationFacebook', version: '6.22.1.0' },
       { name: 'GoogleMobileAdsMediationPangle', version: '7.9.1.1.0' },
-      { name: 'GoogleMobileAdsMediationAppLovin', version: '13.6.2.0' },
+      { name: 'GoogleMobileAdsMediationAppLovin', version: '13.6.4.0' },
     ]);
   });
 });

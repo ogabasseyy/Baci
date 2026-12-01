@@ -23,6 +23,9 @@ ENV['RCT_HERMES_V1_ENABLED'] ||= '0' if podfile_properties['expo.useHermesV1'] =
 ENV['EXPO_USE_PRECOMPILED_MODULES'] = '0' if podfile_properties['EXPO_USE_PRECOMPILED_MODULES'] == 'false'
 ENV['EXPO_USE_PRECOMPILED_MODULES'] ||= '1'
 use_modular_headers!
+# @generated begin baci-admob-sdk-version
+$RNGoogleMobileAdsSDKVersion = '13.3.0'
+# @generated end baci-admob-sdk-version
 platform :ios, podfile_properties['ios.deploymentTarget'] || '16.4'
 
 prepare_react_native_project!
@@ -31,9 +34,9 @@ target 'Ogabassey' do
   use_expo_modules!
 
   # @generated begin baci-admob-mediation-pods
-  pod 'GoogleMobileAdsMediationFacebook', '6.21.1.0'
+  pod 'GoogleMobileAdsMediationFacebook', '6.22.1.0'
   pod 'GoogleMobileAdsMediationPangle', '7.9.1.1.0'
-  pod 'GoogleMobileAdsMediationAppLovin', '13.6.2.0'
+  pod 'GoogleMobileAdsMediationAppLovin', '13.6.4.0'
   # @generated end baci-admob-mediation-pods
   if ENV['EXPO_USE_COMMUNITY_AUTOLINKING'] == '1'
     config_command = ['node', '-e', "process.argv=['', '', 'config'];require('@react-native-community/cli').run()"];

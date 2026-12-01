@@ -2,6 +2,8 @@ const {
   withAppBuildGradle,
   withAppDelegate,
   withDangerousMod,
+  withMainApplication,
+  withPodfile,
   withProjectBuildGradle,
 } = require('@expo/config-plugins');
 const fs = require('node:fs');
@@ -19,25 +21,36 @@ const ANDROID_MEDIATION_DEPENDENCIES = [
   'com.google.ads.mediation:applovin:13.6.1.0',
 ];
 
-// Pinned to adapter releases declaring Google-Mobile-Ads-SDK ~> 13.0 so
-// CocoaPods resolves cleanly against react-native-google-mobile-ads@16.3.4's
-// Google-Mobile-Ads-SDK 13.1.0 static framework.
+// Pinned to Google-Mobile-Ads-SDK 13.3.0 via $RNGoogleMobileAdsSDKVersion so
+// Meta >= 6.21.1.1 (which forwards tagForUnderAgeOfConsent / ageRestrictedTreatment)
+// and AppLovin 13.6.4.0 resolve deterministically under static frameworks.
+const IOS_GOOGLE_MOBILE_ADS_SDK_VERSION = '13.3.0';
+
 const IOS_MEDIATION_PODS = [
-  { name: 'GoogleMobileAdsMediationFacebook', version: '6.21.1.0' },
+  { name: 'GoogleMobileAdsMediationFacebook', version: '6.22.1.0' },
   { name: 'GoogleMobileAdsMediationPangle', version: '7.9.1.1.0' },
-  { name: 'GoogleMobileAdsMediationAppLovin', version: '13.6.2.0' },
+  { name: 'GoogleMobileAdsMediationAppLovin', version: '13.6.4.0' },
 ];
+
+const PANGLE_KEEP_XML = `<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@layout/tt_*,@drawable/tt_*,@mipmap/tt_*,@string/tt_*,@color/tt_*,@dimen/tt_*,@style/tt_*,@id/tt_*,@anim/tt_*,@raw/tt_*" />
+`;
 
 const MAVEN_BEGIN = '// @generated begin baci-admob-mediation-maven';
 const MAVEN_END = '// @generated end baci-admob-mediation-maven';
 const DEPS_BEGIN = '// @generated begin baci-admob-mediation-deps';
 const DEPS_END = '// @generated end baci-admob-mediation-deps';
+const PODS_SDK_BEGIN = '# @generated begin baci-admob-sdk-version';
+const PODS_SDK_END = '# @generated end baci-admob-sdk-version';
 const PODS_BEGIN = '# @generated begin baci-admob-mediation-pods';
 const PODS_END = '# @generated end baci-admob-mediation-pods';
 const SWIFT_IMPORTS_BEGIN = '// @generated begin baci-admob-mediation-imports';
 const SWIFT_IMPORTS_END = '// @generated end baci-admob-mediation-imports';
 const SWIFT_HELPER_BEGIN = '// @generated begin baci-admob-mediation';
 const SWIFT_HELPER_END = '// @generated end baci-admob-mediation';
+const KT_HELPER_BEGIN = '// @generated begin baci-admob-mediation-kt';
+const KT_HELPER_END = '// @generated end baci-admob-mediation-kt';
 
 function safePathJoin(projectRoot, ...segments) {
   const resolvedRoot = path.resolve(projectRoot);
@@ -57,10 +70,10 @@ function stripGeneratedBlock(contents, beginMarker, endMarker) {
   const escapedBegin = beginMarker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const escapedEnd = endMarker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(
-    `\\n?[ \\t]*${escapedBegin}[\\s\\S]*?${escapedEnd}\\n?`,
+    `(^|\\n)[ \\t]*${escapedBegin}[\\s\\S]*?${escapedEnd}\\n?`,
     'g'
   );
-  return contents.replace(pattern, '\n');
+  return contents.replace(pattern, '$1');
 }
 
 function configureProjectBuildGradle(contents) {
@@ -105,8 +118,46 @@ function configureAppBuildGradle(contents) {
   return cleaned.replace(anchor, `$1${lines}\n`);
 }
 
+function configureMainApplication(contents) {
+  let result = stripGeneratedBlock(contents, KT_HELPER_BEGIN, KT_HELPER_END);
+  result = result.replace(
+    /\n[ \t]*configureBaciAdMobMediationPrivacy\(this\)/g,
+    ''
+  );
+
+  const onCreateAnchor = /^([ \t]*)(loadReactNative\(this\))/m;
+  if (!onCreateAnchor.test(result)) {
+    throw new Error(
+      'Could not find loadReactNative(this) in MainApplication.kt'
+    );
+  }
+  result = result.replace(
+    onCreateAnchor,
+    '$1configureBaciAdMobMediationPrivacy(this)\n$1$2'
+  );
+
+  const helperSource = fs
+    .readFileSync(path.join(__dirname, 'baci-admob-mediation.kt'), 'utf8')
+    .trim();
+  return `${result.trimEnd()}\n\n${KT_HELPER_BEGIN}\n${helperSource}\n${KT_HELPER_END}\n`;
+}
+
 function configurePodfile(contents) {
-  const cleaned = stripGeneratedBlock(contents, PODS_BEGIN, PODS_END);
+  let cleaned = stripGeneratedBlock(contents, PODS_SDK_BEGIN, PODS_SDK_END);
+  cleaned = stripGeneratedBlock(cleaned, PODS_BEGIN, PODS_END);
+
+  const sdkPinBlock = [
+    PODS_SDK_BEGIN,
+    `$RNGoogleMobileAdsSDKVersion = '${IOS_GOOGLE_MOBILE_ADS_SDK_VERSION}'`,
+    PODS_SDK_END,
+  ].join('\n');
+
+  const platformAnchor = /(platform :ios[^\n]*\n)/;
+  if (!platformAnchor.test(cleaned)) {
+    throw new Error('Could not find platform :ios in ios/Podfile');
+  }
+  cleaned = cleaned.replace(platformAnchor, `${sdkPinBlock}\n$1`);
+
   const lines = [
     `  ${PODS_BEGIN}`,
     ...IOS_MEDIATION_PODS.map(
@@ -142,6 +193,12 @@ function configureAppDelegate(contents) {
     '#if canImport(FBAudienceNetwork)',
     'import FBAudienceNetwork',
     '#endif',
+    '#if canImport(AppLovinSDK)',
+    'import AppLovinSDK',
+    '#endif',
+    '#if canImport(PangleAdapter)',
+    'import PangleAdapter',
+    '#endif',
     SWIFT_IMPORTS_END,
   ].join('\n');
 
@@ -159,33 +216,10 @@ function configureAppDelegate(contents) {
     '$1configureBaciAdMobMediationTracking()\n$1$2'
   );
 
-  const helperBlock = [
-    SWIFT_HELPER_BEGIN,
-    'private var didConfigureBaciAdMobMediationTracking = false',
-    '',
-    'private func configureBaciAdMobMediationTracking() {',
-    '  guard !didConfigureBaciAdMobMediationTracking else { return }',
-    '  didConfigureBaciAdMobMediationTracking = true',
-    '  syncBaciMetaAudienceNetworkTracking()',
-    '  NotificationCenter.default.addObserver(',
-    '    forName: UIApplication.didBecomeActiveNotification,',
-    '    object: nil,',
-    '    queue: .main',
-    '  ) { _ in',
-    '    syncBaciMetaAudienceNetworkTracking()',
-    '  }',
-    '}',
-    '',
-    'private func syncBaciMetaAudienceNetworkTracking() {',
-    '#if canImport(AppTrackingTransparency) && canImport(FBAudienceNetwork)',
-    '  let isAuthorized = ATTrackingManager.trackingAuthorizationStatus == .authorized',
-    '  FBAdSettings.setAdvertiserTrackingEnabled(isAuthorized)',
-    '#endif',
-    '}',
-    SWIFT_HELPER_END,
-  ].join('\n');
-
-  return `${result.trimEnd()}\n\n${helperBlock}\n`;
+  const helperSource = fs
+    .readFileSync(path.join(__dirname, 'baci-admob-mediation.swift'), 'utf8')
+    .trim();
+  return `${result.trimEnd()}\n\n${SWIFT_HELPER_BEGIN}\n${helperSource}\n${SWIFT_HELPER_END}\n`;
 }
 
 function withGoogleMobileAdsMediation(config) {
@@ -203,20 +237,37 @@ function withGoogleMobileAdsMediation(config) {
     return inner;
   });
 
+  nextConfig = withMainApplication(nextConfig, (inner) => {
+    inner.modResults.contents = configureMainApplication(
+      inner.modResults.contents
+    );
+    return inner;
+  });
+
   nextConfig = withDangerousMod(nextConfig, [
-    'ios',
+    'android',
     (inner) => {
       // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal
-      const podfilePath = safePathJoin(
+      const keepPath = safePathJoin(
         inner.modRequest.projectRoot,
-        'ios',
-        'Podfile'
+        'android',
+        'app',
+        'src',
+        'main',
+        'res',
+        'raw',
+        'keep_pangle.xml'
       );
-      const current = fs.readFileSync(podfilePath, 'utf8');
-      fs.writeFileSync(podfilePath, configurePodfile(current));
+      fs.mkdirSync(path.dirname(keepPath), { recursive: true });
+      fs.writeFileSync(keepPath, PANGLE_KEEP_XML);
       return inner;
     },
   ]);
+
+  nextConfig = withPodfile(nextConfig, (inner) => {
+    inner.modResults.contents = configurePodfile(inner.modResults.contents);
+    return inner;
+  });
 
   nextConfig = withAppDelegate(nextConfig, (inner) => {
     if (inner.modResults.language !== 'swift') {
@@ -233,9 +284,13 @@ function withGoogleMobileAdsMediation(config) {
 
 module.exports = withGoogleMobileAdsMediation;
 module.exports.ANDROID_MEDIATION_DEPENDENCIES = ANDROID_MEDIATION_DEPENDENCIES;
+module.exports.IOS_GOOGLE_MOBILE_ADS_SDK_VERSION =
+  IOS_GOOGLE_MOBILE_ADS_SDK_VERSION;
 module.exports.IOS_MEDIATION_PODS = IOS_MEDIATION_PODS;
+module.exports.PANGLE_KEEP_XML = PANGLE_KEEP_XML;
 module.exports.PANGLE_MAVEN_REPO_URL = PANGLE_MAVEN_REPO_URL;
 module.exports.configureAppBuildGradle = configureAppBuildGradle;
 module.exports.configureAppDelegate = configureAppDelegate;
+module.exports.configureMainApplication = configureMainApplication;
 module.exports.configurePodfile = configurePodfile;
 module.exports.configureProjectBuildGradle = configureProjectBuildGradle;

@@ -238,9 +238,7 @@ describe('Expo app config (Facebook SDK and merchant domain)', () => {
       { SKAdNetworkIdentifier: 'cstr6suwn9.skadnetwork' },
       { SKAdNetworkIdentifier: '22mmun2rn5.skadnetwork' },
       { SKAdNetworkIdentifier: '238da6jt44.skadnetwork' },
-      { SKAdNetworkIdentifier: 'uw77j35x4d.skadnetwork' },
       { SKAdNetworkIdentifier: 'ludvb6z3bs.skadnetwork' },
-      { SKAdNetworkIdentifier: '4fzdc2evr5.skadnetwork' },
     ]);
   });
 

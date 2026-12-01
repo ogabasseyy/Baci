@@ -4,6 +4,7 @@ import {
   quizV2AttemptResponseSchema,
 } from '@/schemas/quiz-schemas';
 import { getQuizAttestationHeaders } from './quiz-app-attestation';
+import { requestQuizEdgeAttestationNonce } from './quiz-edge-events';
 import {
   clearQuizEdgeSession,
   getQuizEdgeSession,
@@ -101,7 +102,8 @@ async function fetchEdgeJson<T>(
   path: string,
   body: Record<string, unknown>,
   schema: z.ZodType<T>,
-  maxAttempts: number
+  maxAttempts: number,
+  extraHeaders?: Record<string, string>
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -120,6 +122,7 @@ async function fetchEdgeJson<T>(
           'Content-Type': 'application/json',
           [QUIZ_CONTRACT_HEADER]: QUIZ_CONTRACT_VERSION,
           [QUIZ_TICKET_HEADER]: session.ticket,
+          ...extraHeaders,
         },
         body: JSON.stringify(body),
         signal: controller.signal,
@@ -185,20 +188,46 @@ export async function startQuizEdgeAttempt(
   >
 ): Promise<QuizV2Attempt> {
   const { appVersion, platform } = getQuizAppMetadata();
-  const started = await fetchEdgeJson(
-    session,
-    `/api/quiz/events/${encodeURIComponent(input.eventId)}/start`,
-    {
-      acceptedRulesVersion: input.acceptedRulesVersion,
-      appVersion,
-      integrityTier: input.integrityTier,
-      platform,
-      startRequestId: input.startRequestId,
-      termsAccepted: input.termsAccepted,
-    },
-    quizV2AttemptResponseSchema,
-    2
-  );
+  const startPath = `/api/quiz/events/${encodeURIComponent(input.eventId)}/start`;
+  const startBody = {
+    acceptedRulesVersion: input.acceptedRulesVersion,
+    appVersion,
+    integrityTier: input.integrityTier,
+    platform,
+    startRequestId: input.startRequestId,
+    termsAccepted: input.termsAccepted,
+  };
+  let started: QuizV2Attempt;
+  try {
+    started = await fetchEdgeJson(
+      session,
+      startPath,
+      startBody,
+      quizV2AttemptResponseSchema,
+      2
+    );
+  } catch (error) {
+    if (
+      error instanceof QuizServiceError &&
+      error.code === 'QUIZ_ATTESTATION_REQUIRED'
+    ) {
+      const nonce = await requestQuizEdgeAttestationNonce(
+        session.edgeBaseUrl,
+        input.eventId
+      );
+      if (!nonce) throw error;
+      started = await fetchEdgeJson(
+        session,
+        startPath,
+        startBody,
+        quizV2AttemptResponseSchema,
+        1,
+        { 'X-Baci-Quiz-Attestation-Nonce': nonce }
+      );
+    } else {
+      throw error;
+    }
+  }
   await saveQuizEdgeAttemptSession(started.attemptId, session);
   return started;
 }

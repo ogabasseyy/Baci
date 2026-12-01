@@ -65,8 +65,11 @@ async function publishEventResultsResumable(params: {
     nowMs,
     remainingBudgetMs,
   } = params;
-  const endsAtMs = Date.parse(event.ends_at);
-  const retentionExpiresAtMs = nowMs + RETENTION_MS;
+  const parsedEndsAtMs = Date.parse(event.ends_at);
+  const endsAtMs = Number.isFinite(parsedEndsAtMs) ? parsedEndsAtMs : nowMs;
+  // Derive retention deterministically from the immutable event end timestamp
+  // so resumed multi-sweep pages and final metadata share one exact deadline.
+  const retentionExpiresAtMs = endsAtMs + RETENTION_MS;
   const totalQuestions = event.question_count ?? 10;
 
   let top100: Top100Entry[] = [];

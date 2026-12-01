@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { quizEventsResponseSchema } from '@/schemas/quiz-schemas';
+import { getQuizAuthHeaders } from '@/services/quiz-auth-headers';
 import {
   isSafeQuizEdgeBaseUrl,
   QUIZ_REQUEST_TIMEOUT_MS,
@@ -101,4 +102,47 @@ export async function fetchQuizEventsFromEdge(
   }
 
   return events.length > 0 ? events : null;
+}
+
+/**
+ * Requests a stateless HMAC attestation challenge directly from Cloudflare Edge
+ * (`POST /api/quiz/attestation/challenge`) using the caller's Supabase bearer
+ * JWT (verified locally via cached JWKS on Cloudflare).
+ */
+export async function requestQuizEdgeAttestationNonce(
+  edgeBaseUrl: string,
+  eventId: string
+): Promise<string | null> {
+  if (!isSafeQuizEdgeBaseUrl(edgeBaseUrl)) return null;
+  const authHeaders = await getQuizAuthHeaders().catch(() => null);
+  if (!authHeaders?.Authorization) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), QUIZ_REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(
+      `${edgeBaseUrl.replace(/\/+$/, '')}/api/quiz/attestation/challenge`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: authHeaders.Authorization,
+        },
+        body: JSON.stringify({ eventId }),
+        signal: controller.signal,
+      }
+    );
+    if (!response.ok) return null;
+    const payload = (await response.json().catch(() => null)) as {
+      nonce?: unknown;
+    } | null;
+    return typeof payload?.nonce === 'string' && payload.nonce.trim().length > 0
+      ? payload.nonce.trim()
+      : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }

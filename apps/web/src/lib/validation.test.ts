@@ -70,6 +70,13 @@ describe('isReservedMerchantSlug', () => {
     expect(isReservedMerchantSlug('livechat')).toBe(false);
   });
 
+  it('reserves the platform SEO landing prefixes for and compare', () => {
+    expect(isReservedMerchantSlug('for')).toBe(true);
+    expect(isReservedMerchantSlug('compare')).toBe(true);
+    expect(isValidMerchantSlug('for')).toBe(false);
+    expect(isValidMerchantSlug('compare')).toBe(false);
+  });
+
   it('accepts a normal store slug', () => {
     expect(isReservedMerchantSlug('acme-store')).toBe(false);
   });

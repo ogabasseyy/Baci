@@ -74,14 +74,19 @@ function parseFromSearch(search: string): {
   };
 }
 
-function readStoredEntry(): OnboardingEntryContext | null {
-  if (typeof window === 'undefined') return null;
+const ENTRY_TTL_MS = 60 * 60 * 1000;
+
+function parseStoredEntryJson(
+  raw: string | null
+): OnboardingEntryContext | null {
+  if (!raw) return null;
   try {
-    const raw = window.sessionStorage.getItem(ENTRY_STORAGE_KEY);
-    if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return null;
     const record = parsed as Record<string, unknown>;
+    if (typeof record.expiresAt === 'number' && record.expiresAt < Date.now()) {
+      return null;
+    }
     const rawCategory =
       typeof record.category === 'string' ? record.category.toLowerCase() : '';
     const matchedType = rawCategory
@@ -105,6 +110,19 @@ function readStoredEntry(): OnboardingEntryContext | null {
   } catch {
     return null;
   }
+}
+
+function readStoredEntry(): OnboardingEntryContext | null {
+  if (typeof window === 'undefined') return null;
+  for (const storage of [window.sessionStorage, window.localStorage]) {
+    try {
+      const entry = parseStoredEntryJson(storage.getItem(ENTRY_STORAGE_KEY));
+      if (entry) return entry;
+    } catch {
+      // Ignore storage access errors in private browsing.
+    }
+  }
+  return null;
 }
 
 export function applyOnboardingEntryDefaults(
@@ -146,10 +164,12 @@ export function buildStoreWelcomeText(
 
 export function clearStoredOnboardingEntry(): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.sessionStorage.removeItem(ENTRY_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors in private browsing.
+  for (const storage of [window.sessionStorage, window.localStorage]) {
+    try {
+      storage.removeItem(ENTRY_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors in private browsing.
+    }
   }
 }
 
@@ -190,13 +210,16 @@ export function resolveOnboardingEntryContext(
   );
   if (hasQueryValues) {
     if (typeof window !== 'undefined') {
-      try {
-        window.sessionStorage.setItem(
-          ENTRY_STORAGE_KEY,
-          JSON.stringify(fromQuery)
-        );
-      } catch {
-        // Ignore storage quota / private browsing errors.
+      const serialized = JSON.stringify({
+        ...fromQuery,
+        expiresAt: Date.now() + ENTRY_TTL_MS,
+      });
+      for (const storage of [window.sessionStorage, window.localStorage]) {
+        try {
+          storage.setItem(ENTRY_STORAGE_KEY, serialized);
+        } catch {
+          // Ignore storage quota / private browsing errors.
+        }
       }
     }
     return fromQuery;

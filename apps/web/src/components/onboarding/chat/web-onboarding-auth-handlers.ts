@@ -6,6 +6,7 @@ import {
 } from '@baci/shared/onboarding-chat';
 import type { User } from '@supabase/supabase-js';
 import { sendMagicLink } from '@/app/(platform)/onboarding/actions';
+import { buildOnboardingAuthCallbackUrl } from '@/lib/sanitize-onboarding-store-name';
 import { createClient } from '@/lib/supabase/client';
 import {
   checkPasswordStrength,
@@ -63,13 +64,13 @@ export async function runWebAuthQuickReply(
   if (option.id === 'auth:google') {
     setIsBusy(true);
     const supabase = createClient();
-    const nextParam = ctx.entryQuery
-      ? encodeURIComponent(`/onboarding?${ctx.entryQuery}`)
-      : '/onboarding';
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${nextParam}`,
+        redirectTo: buildOnboardingAuthCallbackUrl(
+          window.location.origin,
+          ctx.entryQuery
+        ),
       },
     });
     if (error) {
@@ -82,31 +83,23 @@ export async function runWebAuthQuickReply(
     return;
   }
   if (option.id === 'auth:email') {
-    appendMessages(
-      { role: 'user', text: option.label },
-      { role: 'assistant', text: "Great! What's your full name?" }
-    );
+    pushExchange(ctx, option.label, "Great! What's your full name?");
     setStep('auth_name');
     return;
   }
   if (option.id === 'auth:magic_link') {
     setAuthDraft((prev) => ({ ...prev, fullName: '', password: '' }));
-    appendMessages(
-      { role: 'user', text: option.label },
-      {
-        role: 'assistant',
-        text: "Enter your email address and I'll send you a one-click sign-in link:",
-      }
+    pushExchange(
+      ctx,
+      option.label,
+      "Enter your email address and I'll send you a one-click sign-in link:"
     );
     setStep('auth_magic_email');
     return;
   }
   if (option.id === 'auth:edit_password') {
     setAuthDraft((prev) => ({ ...prev, password: '' }));
-    appendMessages(
-      { role: 'user', text: option.label },
-      { role: 'assistant', text: 'Enter a new password (8+ characters):' }
-    );
+    pushExchange(ctx, option.label, 'Enter a new password (8+ characters):');
     setStep('auth_password');
     return;
   }
@@ -115,17 +108,27 @@ export async function runWebAuthQuickReply(
       ctx.step === 'auth_check_email' &&
       !ctx.authDraft.fullName &&
       !ctx.authDraft.password;
-    appendMessages(
-      { role: 'user', text: option.label },
-      {
-        role: 'assistant',
-        text: isMagicLinkFlow
-          ? "Enter your email address and I'll send you a one-click sign-in link:"
-          : "What's your email address?",
-      }
+    pushExchange(
+      ctx,
+      option.label,
+      isMagicLinkFlow
+        ? "Enter your email address and I'll send you a one-click sign-in link:"
+        : "What's your email address?"
     );
     setStep(isMagicLinkFlow ? 'auth_magic_email' : 'auth_email');
   }
+}
+
+function pushExchange(
+  ctx: AuthStepHandlersContext,
+  userText: string,
+  replyText: string,
+  role: 'assistant' | 'system' = 'assistant'
+) {
+  ctx.appendMessages(
+    { role: 'user', text: userText },
+    { role, text: replyText }
+  );
 }
 
 export async function runWebAuthTextInput(
@@ -146,19 +149,14 @@ export async function runWebAuthTextInput(
   if (step === 'auth_choice') {
     if (EMAIL_PATTERN.test(trimmed)) {
       setAuthDraft((prev) => ({ ...prev, email: trimmed.toLowerCase() }));
-      appendMessages(
-        { role: 'user', text: trimmed },
-        { role: 'assistant', text: "Nice! What's your full name?" }
-      );
+      pushExchange(ctx, trimmed, "Nice! What's your full name?");
       setStep('auth_name');
       return;
     }
-    appendMessages(
-      { role: 'user', text: trimmed },
-      {
-        role: 'assistant',
-        text: 'Choose Google, Create account with email, or Magic link above — or type your email address.',
-      }
+    pushExchange(
+      ctx,
+      trimmed,
+      'Choose Google, Create account with email, or Magic link above — or type your email address.'
     );
     return;
   }
@@ -167,24 +165,20 @@ export async function runWebAuthTextInput(
     const normalized = normalizePersonName(trimmed);
     const parsed = parseFullNameInput(normalized);
     if (!parsed) {
-      appendMessages(
-        { role: 'user', text: trimmed },
-        {
-          role: 'assistant',
-          text: 'Please include both your first and last name (for example, "Ada Okafor").',
-        }
+      pushExchange(
+        ctx,
+        trimmed,
+        'Please include both your first and last name (for example, "Ada Okafor").'
       );
       return;
     }
     setAuthDraft((prev) => ({ ...prev, fullName: normalized }));
-    appendMessages(
-      { role: 'user', text: normalized },
-      {
-        role: 'assistant',
-        text: authDraft.email
-          ? `Great to meet you, ${parsed.firstName}! Now create a strong password (8+ characters):`
-          : `Great to meet you, ${parsed.firstName}! What's your email address?`,
-      }
+    pushExchange(
+      ctx,
+      normalized,
+      authDraft.email
+        ? `Great to meet you, ${parsed.firstName}! Now create a strong password (8+ characters):`
+        : `Great to meet you, ${parsed.firstName}! What's your email address?`
     );
     setStep(authDraft.email ? 'auth_password' : 'auth_email');
     return;
@@ -193,32 +187,27 @@ export async function runWebAuthTextInput(
   if (step === 'auth_email' || step === 'auth_magic_email') {
     const email = trimmed.toLowerCase();
     if (!EMAIL_PATTERN.test(email)) {
-      appendMessages(
-        { role: 'user', text: trimmed },
-        { role: 'assistant', text: 'Please enter a valid email address.' }
-      );
+      pushExchange(ctx, trimmed, 'Please enter a valid email address.');
       return;
     }
     if (step === 'auth_magic_email') {
       setIsBusy(true);
-      const result = ctx.entryQuery
-        ? await sendMagicLink(email, ctx.entryQuery)
-        : await sendMagicLink(email);
+      const result = await sendMagicLink(email);
       setIsBusy(false);
-      appendMessages(
-        { role: 'user', text: email },
-        { role: result.success ? 'assistant' : 'system', text: result.message }
+      pushExchange(
+        ctx,
+        email,
+        result.message,
+        result.success ? 'assistant' : 'system'
       );
       if (result.success) setStep('auth_check_email');
       return;
     }
     setAuthDraft((prev) => ({ ...prev, email }));
-    appendMessages(
-      { role: 'user', text: email },
-      {
-        role: 'assistant',
-        text: 'Now create a strong password (8+ characters, mix of letters and numbers):',
-      }
+    pushExchange(
+      ctx,
+      email,
+      'Now create a strong password (8+ characters, mix of letters and numbers):'
     );
     setStep('auth_password');
     return;

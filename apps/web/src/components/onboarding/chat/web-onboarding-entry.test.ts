@@ -7,10 +7,10 @@ import {
 
 describe('resolveOnboardingEntryContext', () => {
   beforeEach(() => {
-    window.sessionStorage.clear();
+    clearStoredOnboardingEntry();
   });
 
-  it('extracts valid category, source, article, and store name tokens and persists them across redirects', () => {
+  it('extracts valid category, source, article, and store name tokens and persists them across cross-tab redirects', () => {
     const initial = resolveOnboardingEntryContext(
       '?source=blog&article=how-to-start-fashion-store&category=fashion&name=Lagos%20Threads'
     );
@@ -22,8 +22,14 @@ describe('resolveOnboardingEntryContext', () => {
       businessName: 'Lagos Threads',
     });
 
-    // After OAuth / magic-link callback returns to plain `/onboarding`:
+    // After OAuth callback returns to plain `/onboarding`:
     expect(resolveOnboardingEntryContext('')).toEqual(initial);
+
+    // After magic-link opens `/onboarding?fromMagicLink=true` in a new tab (empty sessionStorage):
+    window.sessionStorage.clear();
+    expect(resolveOnboardingEntryContext('?fromMagicLink=true')).toEqual(
+      initial
+    );
   });
 
   it('supports the ?store= alias and rejects unsafe angle brackets in store name', () => {
@@ -37,7 +43,7 @@ describe('resolveOnboardingEntryContext', () => {
       businessName: "Ada's Boutique",
     });
 
-    window.sessionStorage.clear();
+    clearStoredOnboardingEntry();
     expect(
       resolveOnboardingEntryContext('?store=Ada%27s%20%3Cb%3EBoutique%3C/b%3E')
     ).toEqual({

@@ -34,3 +34,17 @@ export function sanitizeOnboardingStoreName(
   }
   return cleaned;
 }
+
+/**
+ * Builds the `/auth/callback?next=...` redirect URL while preserving sanitized
+ * onboarding entry parameters across OAuth and email-confirmation tabs.
+ */
+export function buildOnboardingAuthCallbackUrl(
+  origin: string,
+  entryQuery?: string
+): string {
+  const nextParam = entryQuery
+    ? encodeURIComponent(`/onboarding?${entryQuery}`)
+    : '/onboarding';
+  return `${origin}/auth/callback?next=${nextParam}`;
+}

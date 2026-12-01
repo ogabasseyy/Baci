@@ -100,6 +100,20 @@ BEGIN
   THEN RAISE EXCEPTION 'reviewed withdrawal was not served for the same identity'; END IF;
 END $$;
 RESET ROLE;
+-- Only source-on-demand pilots hold a withdrawal over counted stock.
+SAVEPOINT counted_again;
+UPDATE public.products SET manage_stock = true WHERE slug = 'fixture-phone';
+DO $$
+DECLARE counted jsonb;
+BEGIN
+  SELECT item->'inventory' INTO counted FROM private.brilstash_source_rows(
+    '30000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001'
+  ) item WHERE item->>'externalId' = 'fixture-one';
+  IF counted->>'kind' IS DISTINCT FROM 'quantity'
+  THEN RAISE EXCEPTION 'counted stock no longer returns outside the on-demand pilot: %', counted; END IF;
+END $$;
+ROLLBACK TO SAVEPOINT counted_again;
+RELEASE SAVEPOINT counted_again;
 UPDATE public.products SET status = 'draft' WHERE slug = 'fixture-phone';
 SET LOCAL ROLE anon;
 DO $$

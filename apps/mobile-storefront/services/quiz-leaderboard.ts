@@ -71,9 +71,9 @@ async function fetchQuizLeaderboardFromEdge(
       console.warn('[quiz-edge] leaderboard read invalid payload', { eventId });
       return null;
     }
-    // ResultShardDO returns HTTP 200 with status 'live_hidden' when event
-    // metadata has not been materialized yet. Fall back to origin.
-    if (parsed.data.status === 'live_hidden') {
+    // Only treat published edge leaderboards as a hit; unmaterialized or
+    // placeholder shard responses fall back to the authoritative origin.
+    if (parsed.data.status !== 'published') {
       return null;
     }
     return parsed.data;

@@ -4,6 +4,10 @@ import {
   getQuizEdgeWorkerUrl,
   getQuizInternalCoordinatorSecret,
 } from '@/lib/quiz/quiz-edge-config';
+import {
+  formatRollbackSuffix,
+  handleInitRoomsWorkerResponse,
+} from '@/lib/quiz/quiz-edge-provision-response';
 
 const edgeVariantSchema = z.object({
   id: z.string().min(1),
@@ -48,11 +52,6 @@ const edgeProvisionPayloadSchema = z.object({
       )
       .min(1),
   }),
-});
-
-const edgeInitRoomsResponseSchema = z.object({
-  ok: z.literal(true),
-  roomCount: z.number().int().positive(),
 });
 
 export interface QuizEdgeProvisionSupabase {
@@ -154,10 +153,6 @@ function mapPrepareRpcError(code?: string): QuizEdgeProvisionResult {
   };
 }
 
-function formatRollbackSuffix(rolledBack: boolean): string {
-  return rolledBack ? '' : ' (automatic draft reset also failed)';
-}
-
 export async function provisionQuizEdgeRooms(args: {
   eventId: string;
   expectedRoomCount: number;
@@ -239,48 +234,16 @@ export async function provisionQuizEdgeRooms(args: {
       signal: AbortSignal.timeout(PROVISION_TIMEOUT_MS),
     });
 
-    if (!response.ok) {
-      logger.error({
-        event: 'quiz_edge_init_rooms_http_error',
-        eventId: args.eventId,
-        merchantId: args.merchantId,
-        message: 'Cloudflare Worker init-rooms returned non-2xx status',
-        status: response.status,
-      });
-      const rolledBack = await rollbackQuizEdgeDraftBackendMode(args);
-      return {
-        code: 'QUIZ_EDGE_INIT_ROOMS_FAILED',
-        message: `Cloudflare Edge Worker rejected room provisioning (HTTP ${response.status})${formatRollbackSuffix(rolledBack)}.`,
-        ok: false,
-      };
-    }
-
-    let ackJson: unknown;
-    try {
-      ackJson = await response.json();
-    } catch {
-      ackJson = null;
-    }
-    const ack = edgeInitRoomsResponseSchema.safeParse(ackJson);
-    if (!ack.success || ack.data.roomCount !== parsed.data.roomIds.length) {
-      logger.error({
-        actualRoomCount: ack.success ? ack.data.roomCount : null,
-        event: 'quiz_edge_init_rooms_invalid_response',
-        eventId: args.eventId,
-        expectedRoomCount: parsed.data.roomIds.length,
-        merchantId: args.merchantId,
-        message:
-          'Cloudflare Worker init-rooms returned an invalid or partial acknowledgement',
-      });
-      const rolledBack = await rollbackQuizEdgeDraftBackendMode(args);
-      return {
-        code: 'QUIZ_EDGE_INIT_ROOMS_FAILED',
-        message: `Cloudflare Edge Worker did not confirm all quiz rooms were initialized${formatRollbackSuffix(rolledBack)}.`,
-        ok: false,
-      };
-    }
-
-    return { ok: true, roomCount: ack.data.roomCount };
+    return await handleInitRoomsWorkerResponse({
+      eventId: args.eventId,
+      expectedRoomCount: parsed.data.roomIds.length,
+      mapPrepareRpcError,
+      merchantId: args.merchantId,
+      response,
+      rollbackDraft: () => rollbackQuizEdgeDraftBackendMode(args),
+      rpcArgs,
+      supabase: args.supabase,
+    });
   } catch (cause) {
     logger.error({
       cause: cause instanceof Error ? cause.message : String(cause),

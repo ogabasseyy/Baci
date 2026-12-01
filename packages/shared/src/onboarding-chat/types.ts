@@ -118,6 +118,8 @@ const RESERVED_ONBOARDING_SLUGS = new Set([
   'product',
   'staff',
   'signup',
+  'for',
+  'compare',
   'forgot-password',
   'update-password',
   'verify',

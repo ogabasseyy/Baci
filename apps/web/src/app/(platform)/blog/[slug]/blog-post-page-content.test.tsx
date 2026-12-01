@@ -27,6 +27,7 @@ vi.mock('next/link', () => ({
 
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(),
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 vi.mock('@/components/app-body', () => ({
@@ -109,7 +110,13 @@ describe('BlogPostPageContent', () => {
       })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: /preview your store/i })
+      screen.getByRole('button', { name: /preview store now/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /preview your store/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /preview store/i })
     ).toHaveAttribute(
       'href',
       '/onboarding?source=blog&article=how-to-start-an-online-fashion-store-nigeria&category=fashion'

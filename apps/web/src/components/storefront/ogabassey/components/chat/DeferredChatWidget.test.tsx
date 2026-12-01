@@ -130,6 +130,8 @@ describe('DeferredChatWidget', () => {
     expect(
       screen.queryByRole('button', { name: 'Open AI chat assistant' })
     ).not.toBeInTheDocument();
+    expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
+    fireEvent.pointerDown(window);
     const script = document.getElementById('baci-chatwoot-sdk');
     expect(script).not.toBeNull();
 
@@ -225,6 +227,7 @@ describe('DeferredChatWidget', () => {
       </ChatwootWidget>
     );
 
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 

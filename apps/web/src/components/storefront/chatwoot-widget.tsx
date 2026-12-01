@@ -18,6 +18,10 @@ import {
   useChatwootWidgetLifecycle,
 } from './use-chatwoot-widget-lifecycle';
 
+export {
+  CHATWOOT_OPEN_EVENT,
+  requestChatwootOpen,
+} from './request-chatwoot-open';
 export type { ChatwootWidgetConfig };
 
 const ChatwootSupportActiveContext = createContext(false);

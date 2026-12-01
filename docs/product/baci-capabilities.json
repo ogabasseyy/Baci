@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-01T06:24:00+00:00",
-  "source_revision": "c1689b01a8e51211c25e5c650854953ec17649ef",
-  "evidence_digest": "f5176ede77c193d6cb444e26bcf551f0718bca85639e6a971ef79776af5e35a3",
-  "claims_digest": "262cade06c6c04e645edf84d4f6ca649ddb5fb57eb2d3b82e4a9bc92e7a233e2",
-  "review_scope": "Source evidence only. Re-reviewed invoice and receipt generation (apps/web/src/lib/receipt-pdf-generator.ts, apps/mobile-admin/hooks/createOrderDetailsReceiptActions.ts) after syncing the shared HTML-to-PDF invoice/receipt template branch with main; invoice previews and PDFs share the merchant template, dispatch rechecks displayed bank accounts and seller registration, and Chromium archives have a Turbopack trace regression test. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-01T08:01:00+00:00",
+  "source_revision": "f103a696decd2f57346679004b5401e790c08eca",
+  "evidence_digest": "6dd6dcfb02f2aacc596c0ba0b7470f92a1b8a6b2007ccdfdb8f189bb8472715b",
+  "claims_digest": "2e5f8a6b6350135ce8315290f65271343121d4387355013a64c3dba25012aeb6",
+  "review_scope": "Source evidence only. Re-reviewed llms-markdown-platform.ts and pricing-data.ts after gating Multi-Branch (2nd+ active branch) to Pro+, Ads OAuth & ROAS analytics to Pro+, and enforcing the 10-product Free limit server-side. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

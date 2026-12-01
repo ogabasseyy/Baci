@@ -81,7 +81,13 @@ export async function GET(request: NextRequest) {
     userId: auth.user.id,
   });
   if (merchant.response || !merchant.access)
-    return redirect('error', 'merchant_mismatch', callbackMerchantId);
+    return redirect(
+      'error',
+      merchant.response?.status === 402
+        ? 'requires_upgrade'
+        : 'merchant_mismatch',
+      callbackMerchantId
+    );
   const access = merchant.access;
   if (!hasPermission(access, 'integrations', 'manage'))
     return redirect('error', 'forbidden', callbackMerchantId);

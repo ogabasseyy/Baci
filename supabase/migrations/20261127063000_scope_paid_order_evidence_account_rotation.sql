@@ -99,7 +99,7 @@ $$;
 CREATE UNIQUE INDEX IF NOT EXISTS paid_order_verified_refund_evidence_merchant_method_reference_uidx
   ON private.paid_order_verified_refund_evidence (merchant_id, method, reference);
 
-CREATE FUNCTION private.bind_paid_order_verified_refund_evidence_merchant()
+CREATE OR REPLACE FUNCTION private.bind_paid_order_verified_refund_evidence_merchant()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   expected_merchant_id uuid;

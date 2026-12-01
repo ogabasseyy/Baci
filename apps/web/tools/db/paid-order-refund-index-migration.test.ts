@@ -31,5 +31,8 @@ describe('paid-order refund evidence index migration', () => {
     expect(migration).toMatch(
       /DROP TRIGGER IF EXISTS paid_order_verified_refund_evidence_merchant_guard/
     );
+    expect(migration).toMatch(
+      /CREATE OR REPLACE FUNCTION private\.bind_paid_order_verified_refund_evidence_merchant\(\)/
+    );
   });
 });

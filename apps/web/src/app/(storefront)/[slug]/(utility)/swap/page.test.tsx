@@ -25,12 +25,23 @@ vi.mock('next/navigation', () => ({
   notFound: () => notFound(),
 }));
 
-const { default: SwapPage, generateMetadata } = await import('./page');
+const {
+  default: SwapPage,
+  generateMetadata,
+  generateStaticParams,
+} = await import('./page');
 
 describe('SwapPage', () => {
   beforeEach(() => {
     vi.mocked(getCachedMerchant).mockReset();
     notFound.mockClear();
+  });
+
+  it('generates static params for OgaBassey static tenants so metadata prerenders into <head>', () => {
+    expect(generateStaticParams()).toEqual([
+      { slug: 'ogabassey.com' },
+      { slug: 'ogabassey' },
+    ]);
   });
 
   it('renders swap UI with crawler-visible preparation guidance', async () => {

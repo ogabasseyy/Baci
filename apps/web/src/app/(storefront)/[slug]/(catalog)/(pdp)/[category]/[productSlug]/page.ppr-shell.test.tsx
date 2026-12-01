@@ -1,6 +1,6 @@
 import './page.ppr-shell.test-support';
 import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   baseMerchant,
   categorizedDetailedProduct,
@@ -9,6 +9,7 @@ import {
 } from './page.ppr-shell.test-fixtures';
 import {
   CategoryProductPage,
+  generateMetadata,
   mockGetCachedProductLcpHint,
   mockGetCachedProductWithDetails,
   mockGetRequestScopedMerchant,
@@ -62,6 +63,38 @@ describe('[category]/[productSlug] PPR shell and query synchronization', () => {
     ).toBeInTheDocument();
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
       src: earlyProductImage,
+    });
+  });
+
+  it('resolves OgaBassey static-tenant PDP metadata without awaiting searchParams so <meta name="description"> prerenders into <head>', async () => {
+    mockGetRequestScopedMerchant.mockResolvedValueOnce({
+      ...baseMerchant,
+      slug: 'ogabassey',
+      custom_domain: 'ogabassey.com',
+    });
+    mockGetCachedProductLcpHint.mockResolvedValueOnce(
+      toLegacyCachedProduct(categorizedDetailedProduct)
+    );
+    const pendingSearchParams = new Promise<
+      Record<string, string | string[] | undefined>
+    >(() => {
+      // Intentionally unresolved to assert static-tenant metadata never blocks on searchParams.
+    });
+    const searchParamsThenSpy = vi.spyOn(pendingSearchParams, 'then');
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({
+        slug: 'ogabassey.com',
+        category: 'laptops',
+        productSlug: 'hp-laptop-14-ep0063nia',
+      }),
+      searchParams: pendingSearchParams,
+    });
+
+    expect(searchParamsThenSpy).not.toHaveBeenCalled();
+    expect(metadata.description).toBeTruthy();
+    expect(metadata.alternates).toEqual({
+      canonical: 'https://ogabassey.com/laptops/hp-laptop-14-ep0063nia',
     });
   });
 

@@ -5,6 +5,7 @@ import '@/app/(storefront)/storefront-pdp-semantic.css';
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { type ReactNode, Suspense } from 'react';
+import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import { StorefrontRouteNotFoundContent } from '@/app/(storefront)/[slug]/storefront-route-not-found-content';
 import { getStorefrontShellSnapshotBase } from '@/app/(storefront)/[slug]/storefront-shell-snapshot';
 import { OgabasseyPdpProductLcpSkeleton } from '@/app/(storefront)/ogabassey/ogabassey-pdp-product-lcp-skeleton';
@@ -355,7 +356,15 @@ export async function generateMetadata({
     return CANONICAL_PRODUCT_REDIRECT_METADATA;
   }
 
-  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  // Cache Components invariant: keep generateMetadata request-searchParams-free
+  // for static OgaBassey tenants so Next.js prerenders <title>, <meta
+  // name="description">, and canonical into <head> of the static PPR shell
+  // instead of streaming metadata into <body>. Non-static tenants render
+  // dynamically and keep query-specific variant/offer noindex metadata.
+  const resolvedSearchParams =
+    !isOgabasseyStaticTenant(slug) && searchParams
+      ? await searchParams
+      : undefined;
 
   if (
     resolvedSearchParams &&

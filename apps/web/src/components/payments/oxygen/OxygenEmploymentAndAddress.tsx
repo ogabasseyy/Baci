@@ -1,57 +1,26 @@
 'use client';
-import { useState } from 'react';
 import type { OxygenFormDraft } from '@/schemas/oxygen-form-draft';
+import { OxygenChatQuestion, oxygenIncomeTurns } from './OxygenChatQuestion';
 import { OxygenEmploymentFields } from './OxygenEmploymentFields';
-import { OxygenResidentialFields } from './OxygenResidentialFields';
-import { isOxygenEmploymentReady } from './oxygen-employment-ready';
-import {
-  residentialAddress,
-  residentialKeys,
-} from './oxygen-residential-address';
+
 export function OxygenEmploymentAndAddress({
   defaults,
-  collectAddress,
-  checkoutAddress,
-  file,
-  onFile,
-  onAddressChange,
+  conversationTurn,
 }: {
   defaults: OxygenFormDraft['fields'];
-  collectAddress: boolean;
-  checkoutAddress: Record<string, string>;
-  file: File | null;
-  onFile: (file: File | null) => void;
-  onAddressChange: () => void;
+  conversationTurn?: number;
 }) {
-  const [revealed, setRevealed] = useState(
-    isOxygenEmploymentReady(
-      defaults.salary_amount ?? '',
-      defaults.salary_date ?? ''
-    )
-  );
   return (
-    <>
+    <div className="space-y-4">
       <OxygenEmploymentFields
         defaults={defaults}
-        onReady={() => setRevealed(true)}
+        conversationTurn={conversationTurn}
       />
-      <div hidden={!revealed} className="space-y-4">
-        {collectAddress && (
-          <OxygenResidentialFields
-            initial={residentialAddress(
-              Object.fromEntries(
-                residentialKeys.map((key) => [
-                  key,
-                  defaults[`home_${key}`] ?? checkoutAddress[key] ?? '',
-                ])
-              )
-            )}
-            checkout={Boolean(checkoutAddress.street)}
-            file={file}
-            onFile={onFile}
-            onChange={onAddressChange}
-          />
-        )}
+      <OxygenChatQuestion
+        current={conversationTurn}
+        turn={oxygenIncomeTurns.consent}
+        prompt="May I share these details with our finance partner to check your application?"
+      >
         <label className="flex items-start gap-3 rounded-xl border border-store-border bg-store-background p-4 text-sm text-store-background-text">
           <input
             name="consent"
@@ -73,7 +42,7 @@ export function OxygenEmploymentAndAddress({
             .
           </span>
         </label>
-      </div>
-    </>
+      </OxygenChatQuestion>
+    </div>
   );
 }

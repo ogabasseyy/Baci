@@ -5,6 +5,7 @@ import {
   applyStoredConsent,
   getStoredConsent,
   initializeConsentMode,
+  updateConsentMode,
 } from './consent-mode';
 
 const preferences = {
@@ -37,6 +38,9 @@ describe('stored Google consent', () => {
     expect(defaults[2]).toMatchObject({
       analytics_storage: 'denied',
       ad_storage: 'denied',
+      functionality_storage: 'denied',
+      personalization_storage: 'denied',
+      security_storage: 'granted',
     });
     const gtag = vi.spyOn(window, 'gtag');
     applyStoredConsent();
@@ -86,5 +90,33 @@ describe('stored Google consent', () => {
     applyStoredConsent();
     expect(gtag).not.toHaveBeenCalled();
     expect(getStoredConsent()).toBeNull();
+  });
+
+  it('initializes dataLayer defaults instead of dropping consent when updateConsentMode runs before GA4 mounts', () => {
+    Reflect.deleteProperty(window, 'gtag');
+    updateConsentMode({
+      analytics: true,
+      functional: true,
+      marketing: true,
+    });
+
+    const entries = window.dataLayer.map((entry) =>
+      Array.from(entry as ArrayLike<unknown>)
+    );
+    expect(entries).toHaveLength(3);
+    expect(entries[0]?.slice(0, 2)).toEqual(['consent', 'default']);
+    expect(entries[2]).toEqual([
+      'consent',
+      'update',
+      expect.objectContaining({
+        ad_personalization: 'granted',
+        ad_storage: 'granted',
+        ad_user_data: 'granted',
+      }),
+    ]);
+
+    // Subsequent initializeConsentMode calls (e.g. from GPT or GA4) are no-ops.
+    initializeConsentMode();
+    expect(window.dataLayer).toHaveLength(3);
   });
 });

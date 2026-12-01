@@ -1,6 +1,6 @@
 'use client';
 
-import type { Product as CartProduct } from '@/lib/products';
+import type { CriticalCartVariantInput } from './critical-cart-product';
 import {
   formatVariantAxisLabel,
   formatVariantOptionLabel,
@@ -12,7 +12,7 @@ interface OgabasseyPdpCriticalVariantSelectorsProps {
   renderableVariantAxes: string[];
   selectedAttributes: Record<string, string>;
   variantAxisOptions?: Record<string, string[]>;
-  variants: CartProduct['variants'];
+  variants: CriticalCartVariantInput[] | undefined;
 }
 
 export function OgabasseyPdpCriticalVariantSelectors({
@@ -42,7 +42,11 @@ export function OgabasseyPdpCriticalVariantSelectors({
               : `Select ${label.toLowerCase()}`;
 
             return (
-              <div data-ogabassey-pdp-commerce-variant-axis key={axis}>
+              <div
+                data-axis={axis}
+                data-ogabassey-pdp-commerce-variant-axis
+                key={axis}
+              >
                 <p data-ogabassey-pdp-commerce-variant-label>
                   {label}:{' '}
                   <strong>{selectedOptionLabel}</strong>

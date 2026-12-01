@@ -67,10 +67,14 @@ test('the Quality Gate generates route types and reaches the tools, worker, and 
     'node', 'vitest/globals', '@testing-library/jest-dom', 'google.maps',
   ]);
   assert.deepEqual(toolsTsconfig.include, [
+    'src/scripts/build-brilstash-catalogue.ts',
+    'src/scripts/manage-brilstash-catalogue.ts',
+    'src/scripts/verify-brilstash-feed.ts',
     '../../tools/staging/prefunded-card/treasury-snapshot-cli.ts',
     '../../tools/staging/prefunded-card/treasury-snapshot-cli.test.ts',
     'tools/events/**/*.ts',
     'tools/db/**/*.ts',
+    'tools/piggyvest-capture-replay/**/*.ts',
     'tools/cost/**/*.ts',
     'tools/messaging/**/*.ts',
     'src/scripts/process-domain-events.ts',

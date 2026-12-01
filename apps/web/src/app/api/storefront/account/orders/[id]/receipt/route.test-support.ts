@@ -86,11 +86,19 @@ function createRequest(path: string) {
 export function requestReceipt(input?: {
   id?: string;
   merchantSlug?: string | null;
+  revision?: string;
 }) {
   const id = input?.id ?? ORDER_ID;
   const merchantSlug =
     input && 'merchantSlug' in input ? input.merchantSlug : MERCHANT_SLUG;
-  const query = merchantSlug ? `?merchantSlug=${merchantSlug}` : '';
+  const searchParams = new URLSearchParams();
+  if (merchantSlug) {
+    searchParams.set('merchantSlug', merchantSlug);
+  }
+  if (input?.revision) {
+    searchParams.set('revision', input.revision);
+  }
+  const query = searchParams.size > 0 ? `?${searchParams.toString()}` : '';
 
   return GET(
     createRequest(`/api/storefront/account/orders/${id}/receipt${query}`),

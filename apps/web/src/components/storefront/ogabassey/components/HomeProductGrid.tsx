@@ -106,12 +106,14 @@ export function HomeProductGrid({
     gridRef,
     Boolean(InteractionBindings && InteractiveCard)
   );
-  // Scope activation to the grid itself so pointer/keyboard activity elsewhere
-  // on the page (hero, nav, search) never downloads the interactive-card graph.
+  // Scope activation to fine-pointer/keyboard activity inside the grid itself
+  // so touch scrolling or tapping a card on mobile web keeps the clean card
+  // without swapping in desktop overlay buttons mid-tap.
   const interactionsActivated = useDeferredActivation({
     timeoutMs: 0,
     activateOnIdle: false,
     deferInteractionActivationUntilNextPaint: true,
+    ignoreTouchInteraction: true,
     interactionTargetRef: gridRef,
   });
   useEffect(() => {
@@ -237,10 +239,13 @@ export function HomeProductGrid({
               )}
 
               {inlineAdBreakpoints.includes(index + 1) && (
-                <div className="col-span-2 lg:col-span-4 flex items-center justify-center my-2 md:my-4">
+                <div className="col-span-2 -mx-3 my-2 hidden items-center justify-center min-[300px]:flex sm:mx-0 md:my-4 lg:col-span-4">
                   <DeferredAdUnit
+                    activateOnInteraction
+                    activateOnScroll
                     placementKey="PRODUCT_GRID_MPU"
-                    timeoutMs={1}
+                    slotInstance={`home-${index + 1}`}
+                    timeoutMs={0}
                   />
                 </div>
               )}

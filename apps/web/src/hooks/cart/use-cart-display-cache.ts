@@ -11,7 +11,8 @@ import { unimportedTerminalLines } from './terminal-cart-cache';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
 /** Persist only confirmed display data after legacy import completes. */
 export function useCartDisplayCache(context: SharedCartRuntime) {
-  const { enabled, state, sessionGeneration, merchantSlug } = context;
+  const { bindingPending, enabled, state, sessionGeneration, merchantSlug } =
+    context;
   // The display cache mirrors confirmed state only once the legacy
   // import resolves: persisting earlier would overwrite the import
   // source before its receipt exists.
@@ -21,6 +22,7 @@ export function useCartDisplayCache(context: SharedCartRuntime) {
     // next one, so persisting here would file A's lines under B's key.
     if (
       !enabled ||
+      bindingPending ||
       state.generation !== sessionGeneration ||
       (state.importStatus !== 'done' && state.importStatus !== 'skipped')
     )
@@ -46,6 +48,7 @@ export function useCartDisplayCache(context: SharedCartRuntime) {
       merchantSlug
     );
   }, [
+    bindingPending,
     enabled,
     merchantSlug,
     sessionGeneration,

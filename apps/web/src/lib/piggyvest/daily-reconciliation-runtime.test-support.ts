@@ -38,8 +38,61 @@ export function snapshot(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** An empty credit-gap ledger read (no mapped plan wallets). */
+export function ledger(overrides: Record<string, unknown> = {}) {
+  return {
+    generatedAt: GENERATED_AT,
+    windowStart: '2026-10-31T00:29:30.079678+00:00',
+    businessId: 'synthetic-business',
+    wallets: [],
+    walletsTotal: 0,
+    walletsDeferred: 0,
+    ...overrides,
+  };
+}
+
+/** The moved-legacy-wallet read with no wallet holding money again. */
+export const NO_MIGRATED_LEGACY_WALLETS = {
+  count: 0,
+  totalBalance: '0.00',
+  wallets: [],
+};
+
+/** Wallet pay part of the report with nothing outstanding. */
+export const NO_WALLET_PAY_WORK = {
+  stuckPayments: [],
+  undelivered: [],
+  unrefunded: [],
+  needsReview: [],
+};
+
+/**
+ * Answers each statement with its own result: the snapshot, the ledger, or
+ * the wallet pay report (nothing outstanding unless given).
+ */
+export function executeWith(
+  snapshotResult: unknown = snapshot(),
+  ledgerResult: unknown = ledger(),
+  walletPayResult: unknown = NO_WALLET_PAY_WORK,
+  migratedResult: unknown = NO_MIGRATED_LEGACY_WALLETS
+) {
+  return vi.fn(async (statement?: string) => ({
+    rows: [
+      {
+        result: statement?.includes('read_credit_gap_ledger')
+          ? ledgerResult
+          : statement?.includes('read_wallet_pay_reconciliation')
+            ? walletPayResult
+            : statement?.includes('read_migrated_legacy_wallet_balances')
+              ? migratedResult
+              : snapshotResult,
+      },
+    ],
+  }));
+}
+
 export function makeDeps(overrides: Partial<DailyReconciliationDeps> = {}) {
-  const execute = vi.fn(async () => ({ rows: [{ result: snapshot() }] }));
+  const execute = executeWith();
   const deps: DailyReconciliationDeps = {
     readRuntime: vi.fn(() => runtime) as never,
     createExecutor: vi.fn(() => execute) as never,
@@ -51,6 +104,19 @@ export function makeDeps(overrides: Partial<DailyReconciliationDeps> = {}) {
       business_id: 'synthetic-business',
       balance: 0,
     })) as never,
+    createWalletPageReader: vi.fn(() =>
+      vi.fn(async () => ({
+        status: true,
+        data: {
+          edges: [],
+          pageInfo: {
+            hasNextPage: false,
+            endCursor: null,
+            previousCursor: null,
+          },
+        },
+      }))
+    ),
     sendEmail: vi.fn(async () => ({ success: true })),
     emitAlert: vi.fn(),
     now: () => '2026-11-03T00:30:00.000Z',

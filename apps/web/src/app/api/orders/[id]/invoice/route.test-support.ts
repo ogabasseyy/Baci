@@ -166,12 +166,14 @@ function createQuery<T>(result: T) {
 }
 
 function createSupabaseMock({
+  canViewOrders = false,
   items = orderItemsResult,
   order = orderResult,
   paymentAccounts = paymentAccountsResult,
   taxSubtotals = taxSubtotalsResult,
   user = { id: 'user-1' },
 }: {
+  canViewOrders?: boolean;
   items?: QueryResult;
   order?: QueryResult;
   paymentAccounts?: QueryResult;
@@ -197,6 +199,7 @@ function createSupabaseMock({
       }),
     },
     from,
+    rpc: vi.fn().mockResolvedValue({ data: canViewOrders, error: null }),
     queries: {
       paymentAccountsQuery,
     },

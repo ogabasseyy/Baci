@@ -1,12 +1,27 @@
 'use client';
 
+import { applyStoredConsent, initializeConsentMode } from '@/lib/consent-mode';
 import { waitForLcpWindowEnd } from '@/lib/posthog/wait-for-lcp';
+import { deriveGptPageContext } from './derive-gpt-page-context';
 
 const GPT_SCRIPT_SRC = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
 
 let googleAdManagerBootPromise: Promise<void> | null = null;
 let servicesConfigured = false;
+let consentListenerRegistered = false;
 let targetedPath = '/';
+
+function ensureAdConsentModeSynced() {
+  initializeConsentMode();
+  applyStoredConsent();
+
+  if (!consentListenerRegistered) {
+    const syncConsent = () => applyStoredConsent();
+    window.addEventListener('cookie-consent-updated', syncConsent);
+    window.addEventListener('storage', syncConsent);
+    consentListenerRegistered = true;
+  }
+}
 
 export function ensureGoogleTag() {
   window.googletag =
@@ -38,16 +53,29 @@ function setPagePathTargeting(
   googletag: typeof window.googletag,
   pubAdsService: googletag.PubAdsService
 ) {
+  const { iabContentIds, targeting } = deriveGptPageContext(targetedPath);
+
   if (typeof googletag.setConfig === 'function') {
     googletag.setConfig({
-      targeting: {
-        path: targetedPath,
+      pps: {
+        taxonomies: {
+          IAB_CONTENT_2_2: {
+            values: iabContentIds,
+          },
+        },
       },
+      targeting,
     });
     return;
   }
 
-  pubAdsService.setTargeting('path', targetedPath);
+  for (const [key, value] of Object.entries(targeting)) {
+    if (value !== null) {
+      pubAdsService.setTargeting(key, value);
+    } else {
+      pubAdsService.clearTargeting?.(key);
+    }
+  }
 }
 
 function configureGoogleTagServices(resolve: () => void) {
@@ -71,6 +99,8 @@ export function ensureGoogleAdManagerBoot() {
   if (typeof window === 'undefined') {
     return Promise.resolve();
   }
+
+  ensureAdConsentModeSynced();
 
   const googletag = ensureGoogleTag();
 

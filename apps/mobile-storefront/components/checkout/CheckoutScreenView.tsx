@@ -6,6 +6,7 @@ import {
 } from 'react-native-safe-area-context';
 import { CheckoutBottomAction } from '@/components/checkout/CheckoutBottomAction';
 import { CheckoutHeader } from '@/components/checkout/CheckoutHeader';
+import { CheckoutPaymentReplay } from '@/components/checkout/CheckoutPaymentReplay';
 import { CheckoutStepContent } from '@/components/checkout/CheckoutStepContent';
 import {
   type CheckoutStep,
@@ -21,10 +22,10 @@ import { useCartCheckoutSnapshot } from '@/hooks/use-cart-checkout-snapshot';
 import { useMerchant } from '@/hooks/use-merchant';
 import { useWarmMerchantPaymentSettings } from '@/hooks/use-warm-merchant-payment-settings';
 import type { MobileCheckoutIdempotencyState } from '@/lib/checkout-order-idempotency';
-import { CartCheckoutReviewNotice } from './CartCheckoutReviewNotice';
 import { CheckoutOverlays } from './CheckoutOverlays';
 import { checkoutScreenViewStyles as styles } from './CheckoutScreenView.styles';
-import { CheckoutSimulationBanner } from './CheckoutSimulationBanner';
+import { CheckoutTopNotices } from './CheckoutTopNotices';
+import { isPrizeOnlyCheckout } from './checkout-prize-display';
 import type { CheckoutScreenViewProps } from './checkout-prize-simulation.types';
 import type { AppliedDiscount } from './DiscountCodeInput';
 import { isCheckoutContinueReady } from './is-checkout-address-continue-ready';
@@ -42,6 +43,7 @@ import { useCheckoutNavigation } from './use-checkout-navigation';
 import { useCheckoutScreenPayment } from './use-checkout-screen-payment';
 import { useCheckoutStepActions } from './use-checkout-step-actions';
 import { useRedvaultReview } from './use-redvault-review';
+import { walletFundedTransferSubmitParams } from './wallet-funded-transfer-submit-params';
 
 export function CheckoutScreenView({
   prizeSimulation,
@@ -98,13 +100,6 @@ export function CheckoutScreenView({
     requiresShippingQuote,
     selectedQuote,
   } = shipping;
-  const formContentPaddingBottom = 116 + insets.bottom;
-  const {
-    saveAsDefaultAddress,
-    selectedSavedAddressId,
-    setIsContactCollapsed,
-    setIsDeliveryCollapsed,
-  } = savedAddressState;
   const { handleBack } = useCheckoutNavigation({
     isOrderInFlight,
     isPrizeSimulation: Boolean(prizeSimulation),
@@ -126,6 +121,7 @@ export function CheckoutScreenView({
     walletBalance,
     walletSelection,
   } = useCheckoutScreenPayment({
+    appliedDiscountCode: appliedDiscount?.code ?? null,
     customerId: customer?.id,
     customerPhone: customer?.phone,
     deliveryFee,
@@ -147,13 +143,13 @@ export function CheckoutScreenView({
     setIsProcessing,
     total,
   });
-  const { setPendingOrder, setShowCryptoSelection } = crypto;
   const compatibleDiscount = getRedvaultCompatibleDiscount(
     selectedPayment,
     appliedDiscount
   );
   const { handleContinue, handlePlaceOrder } = useCheckoutStepActions({
     onRedvaultOrder: openRedvaultReview,
+    invalidateShippingQuote: shipping.invalidateShippingQuote,
     accountPassword,
     appliedDiscountCode: compatibleDiscount?.code ?? null,
     availablePaymentMethods,
@@ -178,28 +174,33 @@ export function CheckoutScreenView({
     resolvedShippingQuoteContextKey,
     requiresShippingQuote,
     resetPaymentSelection,
-    saveAsDefaultAddress,
+    saveAsDefaultAddress: savedAddressState.saveAsDefaultAddress,
     saveDetails,
     selectedPayment,
     selectedQuote,
-    selectedSavedAddressId,
+    selectedSavedAddressId: savedAddressState.selectedSavedAddressId,
     setIsProcessing,
-    setPendingOrder,
-    setShowCryptoSelection,
+    setPendingOrder: crypto.setPendingOrder,
+    setShowCryptoSelection: crypto.setShowCryptoSelection,
     setStep,
     user,
     walletBalance,
-    walletFundedBankTransferOptionEnabled:
-      paymentController.walletFundedBankTransferOptionEnabled,
+    ...walletFundedTransferSubmitParams(paymentController),
     walletSelection,
     handleSubmit,
-    setIsContactCollapsed,
-    setIsDeliveryCollapsed,
+    setIsContactCollapsed: savedAddressState.setIsContactCollapsed,
+    setIsDeliveryCollapsed: savedAddressState.setIsDeliveryCollapsed,
     setValue,
     step,
   });
   return (
     <AddressSuggestionsProvider>
+      {process.env.EXPO_PUBLIC_CHECKOUT_REPLAY_ENABLED === 'true' &&
+        merchant?.slug === 'ogabassey' &&
+        !prizeSimulation &&
+        !isProcessing &&
+        step === 'payment' &&
+        paymentTab === 'installments' && <CheckoutPaymentReplay />}
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         <PatternedBackground
           backgroundColor={colors.background}
@@ -209,13 +210,10 @@ export function CheckoutScreenView({
         <AppKeyboardContainer
           style={[styles.contentShell, { backgroundColor: 'transparent' }]}
         >
-          {prizeSimulation ? (
-            <CheckoutSimulationBanner colors={colors} />
-          ) : null}
-          <CartCheckoutReviewNotice
-            status={cartReview.status}
-            review={cartReview.review}
-            onRetry={cartReview.retry}
+          <CheckoutTopNotices
+            cartReview={cartReview}
+            items={items}
+            simulation={Boolean(prizeSimulation)}
             textColor={colors.text}
           />
           <CheckoutStepper
@@ -230,7 +228,7 @@ export function CheckoutScreenView({
             addressState={addressState}
             assuranceFee={assuranceFee}
             colors={colors}
-            formContentPaddingBottom={formContentPaddingBottom}
+            formContentPaddingBottom={116 + insets.bottom}
             isAuthenticated={isAuthenticated}
             isDark={isDark}
             items={items}
@@ -276,6 +274,7 @@ export function CheckoutScreenView({
             onContinue={handleContinue}
             onPlaceOrder={handlePlaceOrder}
             selectedPayment={selectedPayment}
+            prizeCheckout={!prizeSimulation && isPrizeOnlyCheckout(items)}
             prizeSimulation={Boolean(prizeSimulation)}
             step={step}
             total={discountedCheckoutTotal(total, compatibleDiscount)}

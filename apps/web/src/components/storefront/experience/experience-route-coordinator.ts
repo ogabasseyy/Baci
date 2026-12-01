@@ -15,11 +15,16 @@ export function createRouteCoordinator(initial: RouteState) {
       params: Record<string, string> = {}
     ) {
       if (destroyed) throw Error('LAUNCH_EXPIRED');
+      const cut = path.search(/[?#]/);
+      const pathname = cut === -1 ? path : path.slice(0, cut);
       if (
         !path.startsWith('/') ||
         path.startsWith('//') ||
-        /[\\%]/.test(path) ||
-        [...path].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)
+        path.includes('\\') ||
+        !pathname ||
+        pathname.includes('%') ||
+        (cut !== -1 && /%(?![0-9a-fA-F]{2})/.test(path.slice(cut))) ||
+        [...path].some((c) => c.charCodeAt(0) <= 32 || c.charCodeAt(0) === 127)
       )
         throw Error('INVALID_REQUEST');
       const own = ++generation;

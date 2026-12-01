@@ -20,6 +20,7 @@ import { NavbarSearch } from './navbar-search';
 import { NavbarSecondaryNav } from './navbar-secondary-nav';
 
 interface NavbarProps {
+  merchantId?: string;
   storeSlug?: string;
 }
 
@@ -40,11 +41,12 @@ function NavbarSearchPlaceholder() {
 }
 
 export const OgabasseyNavbar: React.FC<NavbarProps> = ({
+  merchantId: propMerchantId,
   storeSlug,
 }) => {
   const { totalItems, isHydrated, setIsCartOpen } = useCart();
   const merchantContext = useMerchantSafe();
-  const merchantId = merchantContext?.merchant?.id;
+  const merchantId = propMerchantId ?? merchantContext?.merchant?.id;
   const pathname = usePathname();
   const isBlogPage = pathname?.includes('/blog');
   const basePath = storeSlug
@@ -123,6 +125,18 @@ export const OgabasseyNavbar: React.FC<NavbarProps> = ({
                   href={`${basePath}/cart` as `/${string}`}
                   prefetch={false}
                   onClick={(e) => {
+                    if (
+                      e.button !== 0 ||
+                      e.metaKey ||
+                      e.ctrlKey ||
+                      e.shiftKey ||
+                      e.altKey ||
+                      (typeof window !== 'undefined' &&
+                        typeof window.matchMedia === 'function' &&
+                        window.matchMedia('(max-width: 767px)').matches)
+                    ) {
+                      return;
+                    }
                     e.preventDefault();
                     setIsCartOpen(true);
                   }}

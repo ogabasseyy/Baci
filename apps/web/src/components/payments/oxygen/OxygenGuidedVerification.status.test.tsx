@@ -105,12 +105,41 @@ it('shows a recoverable service error and retries only eligibility once on click
   ).toBeVisible();
   expect(screen.queryByText(/under review/i)).toBeNull();
   expect(screen.queryByText(/No installment plan/)).toBeNull();
+  expect(screen.getByText(/Oxygen couldn’t complete the check/i)).toBeVisible();
+  expect(screen.getByText(/contact support for help/i)).toBeVisible();
   expect(submit).not.toHaveBeenCalled();
   const retry = screen.getByRole('button', { name: 'Try again' });
   retry.click();
   retry.click();
   await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
   expect(submit).toHaveBeenCalledWith({ action: 'refresh_eligibility' });
+});
+
+it('explains the financial-details mismatch and asks the customer to check with their bank', () => {
+  const submit = vi.fn();
+  render(
+    <OxygenGuidedVerification
+      snapshot={{
+        ...base,
+        state: {
+          validated: true,
+          kyc: { ...kyc, selfie_status: 'DONE' },
+          eligibilityStatus: 'failed',
+          eligibilityFailureReason: 'financial_details_mismatch',
+        },
+      }}
+      busy={false}
+      error=""
+      submit={submit}
+    />
+  );
+  expect(
+    screen.getByText(/Oxygen says your financial details do not match/i)
+  ).toBeVisible();
+  expect(screen.getByText(/contact your bank/i)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+  expect(screen.queryByText(/taking longer than expected/i)).toBeNull();
+  expect(submit).not.toHaveBeenCalled();
 });
 
 it('shows identity loading after phone verification without claiming payment options are ready', () => {
@@ -155,4 +184,82 @@ it('keeps a confirmed selfie return in loading while the saved KYC snapshot catc
   ).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
   expect(submit).not.toHaveBeenCalled();
+});
+
+it('shows the reported statement review while eligibility is pending', () => {
+  render(
+    <OxygenGuidedVerification
+      snapshot={{
+        ...base,
+        state: {
+          ...base.state,
+          kyc: { ...kyc, selfie_status: 'DONE' },
+          eligibilityStatus: 'pending',
+          eligibilityProgress: 'bank_statement',
+        },
+      }}
+      busy
+      error=""
+      submit={vi.fn()}
+    />
+  );
+  expect(
+    screen.getByRole('heading', {
+      name: 'Oxygen is checking your bank statement',
+    })
+  ).toBeVisible();
+});
+
+it('defers competing refresh_kyc on mount and still polls after 20s if selfie_status remains PROCESSING', async () => {
+  vi.useFakeTimers();
+  try {
+    const submit = vi.fn().mockResolvedValue(true);
+    render(
+      <OxygenSelfieConfirmedContext.Provider value={base.workflowId}>
+        <OxygenGuidedVerification
+          snapshot={{
+            ...base,
+            stage: 'kyc_required',
+            state: {
+              validated: true,
+              kyc: { ...kyc, selfie_status: 'PROCESSING' },
+              selfieUrl: 'https://verify.example/selfie',
+            },
+          }}
+          busy={false}
+          error=""
+          submit={submit}
+        />
+      </OxygenSelfieConfirmedContext.Provider>
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(submit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(submit).toHaveBeenCalledExactlyOnceWith({ action: 'refresh_kyc' });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('defers initial refresh_kyc by 20s when selfie is confirmed before kyc snapshot arrives', async () => {
+  vi.useFakeTimers();
+  try {
+    const submit = vi.fn().mockResolvedValue(true);
+    render(
+      <OxygenSelfieConfirmedContext.Provider value={base.workflowId}>
+        <OxygenGuidedVerification
+          snapshot={base}
+          busy={false}
+          error=""
+          submit={submit}
+        />
+      </OxygenSelfieConfirmedContext.Provider>
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(submit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(submit).toHaveBeenCalledExactlyOnceWith({ action: 'refresh_kyc' });
+  } finally {
+    vi.useRealTimers();
+  }
 });

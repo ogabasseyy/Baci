@@ -32,6 +32,7 @@ import { isValidMerchantIdentifier } from './product-schema-identifier';
 import { buildVariantSchemaName } from './product-schema-name';
 import { buildMerchantReturnPolicyFromTrustProfile } from './product-schema-returns';
 import { buildSharedOfferPolicies } from './product-schema-shared-offer-policies';
+import { buildSharedVariantOfferSeller } from './product-schema-shared-variant-seller';
 import { buildOfferShippingDetails } from './product-schema-shipping';
 import { getVariantSchemaSize } from './product-schema-size';
 import { getProductSchemaSpecKeyForPropertyId } from './product-schema-spec-vocabulary';
@@ -46,7 +47,7 @@ import type {
 import { resolveVariantSeoImages } from './resolve-variant-seo-images';
 // Import from sanitize-core to avoid loading jsdom on server components
 import { escapeHtml, stripHtmlTags } from './sanitize-core';
-import { sanitizeSchemaMarkup, sanitizeSchemaUrl } from './sanitize-json-ld';
+import { sanitizeSchemaMarkup } from './sanitize-json-ld';
 import { normalizeSocialUrl } from './social';
 import {
   applyOfferSellerEntity,
@@ -810,17 +811,26 @@ export function generateProductSchema(
     if (variesBy.length > 0) schema.variesBy = variesBy;
     else delete schema.variesBy;
 
-    // Shared shipping + return policy for all variant Offers, defined once and
-    // referenced by @id (2026 best practice)
+    // Shared seller + payment methods + shipping/return policy for all variant
+    // Offers, defined once and referenced by @id.
     const variantOfferPolicies = buildSharedOfferPolicies(
       structuredDataProductUrl,
       String(schema.productGroupID),
       shippingDetails,
       hasMerchantReturnPolicy
     );
+    const variantOfferSeller = buildSharedVariantOfferSeller(
+      structuredDataProductUrl,
+      String(schema.productGroupID),
+      product.variants.length,
+      seller,
+      acceptedPaymentMethod
+    );
+    const variantFallbackImages = finalImages?.slice(0, 1);
 
-    // Build hasVariant array — each variant becomes a @type Product
-    // Include variant descriptions alongside the shared ProductGroup description.
+    // Build hasVariant array — each variant becomes a @type Product.
+    // Description and brand live on the parent ProductGroup to avoid
+    // duplicating ~500 chars per variant across HTML and RSC payloads.
     schema.hasVariant = product.variants.map((variant, variantIndex) => {
       const identifiers = resolveVariantProductIdentifiers(variant.attributes);
       const variantPrice = variant.price_override ?? product.price;
@@ -835,14 +845,14 @@ export function generateProductSchema(
       const variantSize = getVariantSchemaSize(variant.attributes);
       const variantName = buildVariantSchemaName(safeName, variant.attributes);
 
-      const variantImages = resolveVariantSeoImages(variant, finalImages);
+      const variantImages = resolveVariantSeoImages(
+        variant,
+        variantFallbackImages
+      );
 
       return {
         '@type': 'Product',
         name: variantName,
-        description: [variantColor, variantSize, safeDescription]
-          .filter(Boolean)
-          .join(' - '),
         ...(variantUrl && { url: variantUrl }),
         ...(variantImages && { image: variantImages }),
         inProductGroupWithID: schema.productGroupID,
@@ -865,8 +875,7 @@ export function generateProductSchema(
             stock_quantity: variant.stock_quantity,
           }),
           itemCondition: variantCondition,
-          seller,
-          ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
+          seller: variantOfferSeller(variantIndex),
           ...variantOfferPolicies(variantIndex),
         },
       };
@@ -1519,206 +1528,7 @@ export function constructCanonicalUrl(
   return queryString ? `${baseUrl}?${queryString}` : baseUrl;
 }
 
-/**
- * Blog Post Schema Data
- */
-interface BlogPostSchemaData {
-  title: string;
-  description: string;
-  url: string;
-  image?: string;
-  imageUrls?: string[];
-  imageObjects?: Array<{
-    '@type'?: 'ImageObject';
-    url: string;
-    width?: number;
-    height?: number;
-  }>;
-  datePublished: string;
-  dateModified?: string;
-  author: {
-    name: string;
-    id?: string;
-    url?: string;
-    jobTitle?: string;
-    description?: string;
-    sameAs?: readonly unknown[];
-    image?: string;
-  };
-  publisher: {
-    id?: string;
-    name: string;
-    logo: string;
-    url: string;
-    sameAs?: readonly unknown[];
-  };
-  wordCount?: number;
-  keywords?: string[];
-  category?: string;
-  readingTime?: number;
-  blogId?: string;
-}
-
-function sanitizeSchemaEntityId(id: string): string {
-  const trimmed = id.trim();
-  const sanitized = sanitizeSchemaUrl(trimmed);
-  if (!sanitized) {
-    return '';
-  }
-
-  return trimmed.includes('/#')
-    ? sanitized
-    : sanitized.replace(/\/(#.+)$/, '$1');
-}
-
-function normalizeBlogAuthorSameAs(
-  sameAs: readonly unknown[] | undefined
-): string[] {
-  if (!sameAs) {
-    return [];
-  }
-
-  return [
-    ...new Set(
-      sameAs
-        .filter((url): url is string => typeof url === 'string')
-        .map((url) => sanitizeSchemaUrl(url.trim()))
-        .filter((url) => url.length > 0)
-    ),
-  ];
-}
-
-/**
- * Generate Blog Post Schema (Article)
- */
-export function generateBlogPostSchema(
-  data: BlogPostSchemaData
-): JsonLdStructuredData {
-  // SECURITY FIX: Sanitize all inputs to prevent XSS (consistent with other schema functions)
-  const authorSameAs = normalizeBlogAuthorSameAs(data.author.sameAs);
-  const publisherSameAs = normalizeBlogAuthorSameAs(data.publisher.sameAs);
-  const authorId = data.author.id
-    ? sanitizeSchemaEntityId(data.author.id)
-    : data.author.url
-      ? sanitizeSchemaEntityId(
-          `${data.author.url}#author-${generateStorefrontSlug(data.author.name)}`
-        )
-      : '';
-  const publisherId = data.publisher.id
-    ? sanitizeSchemaEntityId(data.publisher.id)
-    : '';
-  const blogId = data.blogId ? sanitizeSchemaEntityId(data.blogId) : '';
-  const authorImage = data.author.image
-    ? sanitizeSchemaUrl(data.author.image.trim())
-    : '';
-  const schema: JsonLdStructuredData = {
-    '@context': 'https://schema.org',
-    '@type': 'BlogPosting',
-    headline: escapeHtml(data.title),
-    description: escapeHtml(data.description),
-    url: escapeHtml(data.url),
-    datePublished: data.datePublished,
-    dateModified: data.dateModified || data.datePublished,
-    author: {
-      '@type': 'Person',
-      ...(authorId && {
-        '@id': escapeHtml(authorId),
-      }),
-      name: escapeHtml(data.author.name),
-      ...(data.author.url && { url: escapeHtml(data.author.url) }),
-      ...(data.author.jobTitle && {
-        jobTitle: escapeHtml(data.author.jobTitle),
-      }),
-      ...(data.author.description && {
-        description: escapeHtml(data.author.description),
-      }),
-      ...(authorSameAs.length > 0 && {
-        sameAs: authorSameAs,
-      }),
-      ...(authorImage && { image: escapeHtml(authorImage) }),
-    },
-    publisher: {
-      '@type': 'Organization',
-      ...(publisherId && { '@id': escapeHtml(publisherId) }),
-      name: escapeHtml(data.publisher.name),
-      url: escapeHtml(data.publisher.url),
-      logo: {
-        '@type': 'ImageObject',
-        url: escapeHtml(data.publisher.logo),
-      },
-      ...(publisherSameAs.length > 0 && {
-        sameAs: publisherSameAs,
-      }),
-    },
-    mainEntityOfPage: {
-      '@type': 'WebPage',
-      '@id': escapeHtml(data.url),
-    },
-    ...(blogId && {
-      isPartOf: {
-        '@type': 'Blog',
-        '@id': escapeHtml(blogId),
-      },
-    }),
-  };
-
-  const imageUrls = Array.isArray(data.imageUrls)
-    ? data.imageUrls.map((url) => url.trim()).filter((url) => url.length > 0)
-    : [];
-  const imageObjects: Record<string, unknown>[] = Array.isArray(
-    data.imageObjects
-  )
-    ? data.imageObjects.flatMap((image) => {
-        const url = sanitizeSchemaUrl(image.url.trim());
-        if (!url) {
-          return [];
-        }
-
-        const width = image.width;
-        const height = image.height;
-
-        return [
-          {
-            '@type': 'ImageObject',
-            url,
-            ...(typeof width === 'number' &&
-              Number.isInteger(width) &&
-              width > 0 && { width }),
-            ...(typeof height === 'number' &&
-              Number.isInteger(height) &&
-              height > 0 && { height }),
-          },
-        ];
-      })
-    : [];
-
-  if (imageObjects.length > 0) {
-    schema.image = imageObjects;
-  } else if (imageUrls.length > 0) {
-    schema.image = imageUrls.map((url) => escapeHtml(url));
-  } else if (data.image) {
-    schema.image = {
-      '@type': 'ImageObject',
-      url: escapeHtml(data.image),
-    };
-  }
-
-  if (data.wordCount) {
-    schema.wordCount = data.wordCount;
-  }
-
-  if (data.keywords && data.keywords.length > 0) {
-    // Sanitize each keyword
-    schema.keywords = data.keywords.map((k) => escapeHtml(k)).join(', ');
-  }
-
-  if (data.category) {
-    schema.articleSection = escapeHtml(data.category);
-  }
-
-  if (data.readingTime) {
-    schema.timeRequired = `PT${data.readingTime}M`;
-  }
-
-  return schema;
-}
+export {
+  type BlogPostSchemaData,
+  generateBlogPostSchema,
+} from '@/lib/blog-post-schema';

@@ -5,7 +5,7 @@ on:
   pull_request:
     # opened: a PR created with transformer changes must run change
     # detection immediately, not only on a later synchronize/reopen.
-    types: [labeled, opened, synchronize, reopened]
+    types: [labeled, opened, synchronize, reopened, ready_for_review]
     # No paths filter: a workflow-level paths list rejects the
     # pull_request:labeled event before job conditions evaluate, so the
     # pilot-codec-check opt-in label could never request the suite on a
@@ -40,21 +40,24 @@ jobs:
     # while the opt-in label is still present. Fail closed like the
     # transformer gate below: a broken detection run runs the suite.
     if: >-
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+      (
       always() &&
       (github.event_name == 'workflow_dispatch' ||
       contains(github.event.pull_request.labels.*.name, 'pilot-codec-check') ||
       needs.changes.outputs.pilot == 'true' ||
       needs.changes.result != 'success')
+      )
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           run_install: false
       - name: Install isolated pinned fixture runtime
@@ -74,7 +77,7 @@ jobs:
         run: node apps/web/tools/perf/merchant-image-pilot-codec-smoke.mjs
       - name: Retain synthetic fixture evidence
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pilot-codec-fixture-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/pilot-codec-evidence
@@ -90,6 +93,7 @@ jobs:
   # paths filter cannot do this job because it rejects the labeled
   # event itself.
   changes:
+    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -162,7 +166,7 @@ jobs:
               else
                 echo 'transformer=false' >> "$GITHUB_OUTPUT"
               fi
-              if printf '%s\n' "$names" | grep -qE '^apps/web/tools/perf/merchant-image-pilot-|^apps/web/src/lib/merchant-image-variant-pilot/|^apps/web/src/app/pilot-lab/|^apps/web/src/config/pilot-|^apps/web/src/schemas/merchant-image-variant-pilot|^apps/web/src/instrumentation|^apps/web/next\.config(\.pilot-assets)?(\.test)?\.ts$|^apps/web/src/components/storefront/product-card(\.test)?\.tsx$|^apps/web/src/lib/storefront-product-href(\.test)?\.ts$|^apps/web/package\.json$|^infra/cdn-transformer/|^.github/fixtures/pilot-codec/|^.github/workflows/pilot-codec-compatibility.yml$|^.github/scripts/pilot-|^apps/web/public/__pilot/|^apps/web/tools/perf/server-only-empty\.ts$|^apps/web/tools/perf/merchant-image-pilot-stage\.tsconfig\.json$|^apps/web/src/app/\(storefront\)/storefront-eager-full-css-layout(\.test)?\.tsx$|^apps/web/src/app/\(storefront\)/storefront-(core|full|foundation|globals|header-loading|ogabassey-dark-mode[^/]*|theme-tokens)\.css$|^apps/web/src/app/inter-naira-font\.css$|^apps/web/src/components/(logo(\.test)?\.tsx|optimized-image(\.test)?\.tsx)$|^apps/web/src/components/storefront/blocks/header-logo(\.test)?\.tsx$|^apps/web/src/components/storefront/ogabassey/components/(carousel-play-toggle(\.test)?\.tsx|carousel-progress-fill(\.test)?\.tsx|hero-mobile-carousel(\.test)?\.tsx|hero-mobile-controls-skeleton(\.test)?\.tsx|hero-mobile-geometry(\.test)?\.ts|hero-mobile-image-config(\.test)?\.ts|mobile-lcp-hero-image(\.test)?\.tsx|use-hero-swipe(\.test)?\.ts)$|^apps/web/src/components/themed/(index(\.test)?\.ts|themed-badge(\.test)?\.tsx|themed-button(\.test)?\.tsx|themed-card(\.test)?\.tsx|themed-input(\.test)?\.tsx|themed-link(\.test)?\.tsx|themed-sheet(\.test)?\.tsx)$|^apps/web/src/components/ui/(card(\.test)?\.tsx|input(\.test)?\.tsx)$|^apps/web/src/config/(cdn|product-schema)(\.test)?\.ts$|^apps/web/src/hooks/(use-currency(\.test)?\.ts|use-merchant-client(\.test)?\.tsx)$|^apps/web/src/lib/(brand-matched-social-profiles(\.test)?\.ts|build-storefront-product-path(\.test)?\.ts|collect-product-schema-spec-properties(\.test)?\.ts|collection-page-schema(\.test)?\.ts|currency(\.test)?\.ts|generate-storefront-slug(\.test)?\.ts|generate-storefront-product-schema(\.test)?\.ts|get-product-schema-description(\.test)?\.ts|classify-durable-product-seo-(denomination|non-retail|price|retail-relation)(\.test)?\.ts|get-durable-product-seo-text(\.context\.test|\.gift-card\.test|\.amount-ranges\.test|\.test)?\.ts|get-product-seo-money-candidates(\.test)?\.ts|get-storefront-product-path(\.test)?\.ts|image-loader(\.test)?\.ts|image-utils(\.test)?\.ts|meta-description(\.test)?\.ts|ogabassey-cdn-image-url(\.test)?\.ts|ogabassey-image-fallback-loader(\.test)?\.ts|ogabassey-same-origin-hero-url(\.test)?\.ts|product-schema-(shared-offer-policies|identifier|attribute|color|size|varies-by|name|shipping|returns)(\.test)?\.ts|product-schema-spec-vocabulary(\.test)?\.ts|product-schema-specs(\.test)?\.ts|product-url(\.test)?\.ts|products(\.test)?\.ts|resolve-merchant-currency(\.test)?\.ts|resolve-variant-seo-images(\.test)?\.ts|routes(\.test)?\.ts|sanitize-core(\.test)?\.ts|sanitize-json-ld(\.test)?\.ts|seo-meta-title-platform-compaction(\.test)?\.ts|seo-utils(\.product-schema-content\.test|\.offer-policy\.test|\.test)?\.ts|storefront-entity-id(\.test)?\.ts|storefront-filter-metadata-policy(\.test)?\.ts|social(\.test)?\.ts|storefront-product-category-name(\.test)?\.ts|storefront-product-url-serialization(\.test)?\.ts|truncate-meta-title(\.test)?\.ts|utils(\.test)?\.ts|variant-product-identifiers(\.test)?\.ts)$|^apps/web/src/lib/checkout/payment-gateway-availability(\.test)?\.ts$|^apps/web/src/lib/storefront-specs/is-unsupported-spec-value(\.test)?\.ts$|^apps/web/src/lib/storefront-trust/(build-seo-offer-policy-schema|build-offer-shipping-details-schema|merchant-trust-profile-types)(\.test)?\.ts$'; then
+              if printf '%s\n' "$names" | grep -qE '^apps/web/tools/perf/merchant-image-pilot-|^apps/web/src/lib/merchant-image-variant-pilot/|^apps/web/src/app/pilot-lab/|^apps/web/src/config/pilot-|^apps/web/src/schemas/merchant-image-variant-pilot|^apps/web/src/instrumentation|^apps/web/next\.config(\.pilot-assets)?(\.test)?\.ts$|^apps/web/src/components/storefront/product-card(\.test)?\.tsx$|^apps/web/src/lib/storefront-product-href(\.test)?\.ts$|^apps/web/package\.json$|^infra/cdn-transformer/|^.github/fixtures/pilot-codec/|^.github/workflows/pilot-codec-compatibility.yml$|^.github/scripts/pilot-|^apps/web/public/__pilot/|^apps/web/tools/perf/server-only-empty\.ts$|^apps/web/tools/perf/merchant-image-pilot-stage\.tsconfig\.json$|^apps/web/src/app/\(storefront\)/storefront-eager-full-css-layout(\.test)?\.tsx$|^apps/web/src/app/\(storefront\)/storefront-(core|full|foundation|globals|header-loading|ogabassey-dark-mode[^/]*|theme-tokens)\.css$|^apps/web/src/app/inter-naira-font\.css$|^apps/web/src/components/(logo(\.test)?\.tsx|optimized-image(\.test)?\.tsx)$|^apps/web/src/components/storefront/blocks/header-logo(\.test)?\.tsx$|^apps/web/src/components/storefront/ogabassey/components/(carousel-play-toggle(\.test)?\.tsx|carousel-progress-fill(\.test)?\.tsx|hero-mobile-carousel(\.test)?\.tsx|hero-mobile-controls-skeleton(\.test)?\.tsx|hero-mobile-geometry(\.test)?\.ts|hero-mobile-image-config(\.test)?\.ts|mobile-lcp-hero-image(\.test)?\.tsx|use-hero-swipe(\.test)?\.ts)$|^apps/web/src/components/themed/(index(\.test)?\.ts|themed-badge(\.test)?\.tsx|themed-button(\.test)?\.tsx|themed-card(\.test)?\.tsx|themed-input(\.test)?\.tsx|themed-link(\.test)?\.tsx|themed-sheet(\.test)?\.tsx)$|^apps/web/src/components/ui/(card(\.test)?\.tsx|input(\.test)?\.tsx)$|^apps/web/src/config/(cdn|product-schema)(\.test)?\.ts$|^apps/web/src/hooks/(use-currency(\.test)?\.ts|use-merchant-client(\.test)?\.tsx)$|^apps/web/src/lib/(blog-post-schema(\.test)?\.ts|brand-matched-social-profiles(\.test)?\.ts|build-storefront-product-path(\.test)?\.ts|collect-product-schema-spec-properties(\.test)?\.ts|collection-page-schema(\.test)?\.ts|currency(\.test)?\.ts|generate-storefront-slug(\.test)?\.ts|generate-storefront-product-schema(\.test)?\.ts|get-product-schema-description(\.test)?\.ts|classify-durable-product-seo-(denomination|non-retail|price|retail-relation)(\.test)?\.ts|get-durable-product-seo-text(\.context\.test|\.gift-card\.test|\.amount-ranges\.test|\.test)?\.ts|get-product-seo-money-candidates(\.test)?\.ts|get-storefront-product-path(\.test)?\.ts|image-loader(\.test)?\.ts|image-utils(\.test)?\.ts|meta-description(\.test)?\.ts|ogabassey-cdn-image-url(\.test)?\.ts|ogabassey-image-fallback-loader(\.test)?\.ts|ogabassey-same-origin-hero-url(\.test)?\.ts|product-schema-(shared-offer-policies|shared-variant-seller|scoped-id-prefix|identifier|attribute|color|size|varies-by|name|shipping|returns)(\.test)?\.ts|product-schema-spec-vocabulary(\.test)?\.ts|product-schema-specs(\.test)?\.ts|product-url(\.test)?\.ts|products(\.test)?\.ts|resolve-merchant-currency(\.test)?\.ts|resolve-variant-seo-images(\.test)?\.ts|routes(\.test)?\.ts|sanitize-core(\.test)?\.ts|sanitize-json-ld(\.test)?\.ts|seo-meta-title-platform-compaction(\.test)?\.ts|seo-utils(\.product-schema-content\.test|\.offer-policy\.test|\.test)?\.ts|storefront-entity-id(\.test)?\.ts|storefront-filter-metadata-policy(\.test)?\.ts|social(\.test)?\.ts|storefront-product-category-name(\.test)?\.ts|storefront-product-url-serialization(\.test)?\.ts|truncate-meta-title(\.test)?\.ts|utils(\.test)?\.ts|variant-product-identifiers(\.test)?\.ts)$|^apps/web/src/lib/checkout/payment-gateway-availability(\.test)?\.ts$|^apps/web/src/lib/storefront-specs/is-unsupported-spec-value(\.test)?\.ts$|^apps/web/src/lib/storefront-trust/(build-seo-offer-policy-schema|build-offer-shipping-details-schema|merchant-trust-profile-types)(\.test)?\.ts$'; then
                 echo 'pilot=true' >> "$GITHUB_OUTPUT"
               else
                 echo 'pilot=false' >> "$GITHUB_OUTPUT"
@@ -182,21 +186,24 @@ jobs:
     # job above: gating on the added label alone would let an unrelated
     # label skip the suite while the opt-in label is still present.
     if: >-
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+      (
       always() &&
       (github.event_name == 'workflow_dispatch' ||
       contains(github.event.pull_request.labels.*.name, 'pilot-codec-check') ||
       needs.changes.outputs.transformer == 'true' ||
       needs.changes.result != 'success')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           run_install: false
       - name: Install transformer dependencies

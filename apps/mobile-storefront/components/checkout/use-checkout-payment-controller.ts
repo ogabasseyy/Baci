@@ -6,6 +6,8 @@ import type {
   PaymentTab,
 } from '@/components/checkout/PaymentMethodSelector';
 import { useCheckoutSavings } from '@/hooks/use-checkout-savings';
+import { usePiggyvestCapabilityNow } from '@/hooks/use-piggyvest-capability-now';
+import { usePiggyvestPossible } from '@/hooks/use-piggyvest-possible';
 import { useWallet } from '@/hooks/use-wallet';
 import {
   getEnabledPaymentMethods,
@@ -13,19 +15,27 @@ import {
   useMerchantPaymentSettings,
 } from '@/hooks/useMerchantPaymentSettings';
 import { calculateCommerce } from '@/lib/commerce-brain';
+import { hasMalformedPrimaryBalance } from '@/lib/has-malformed-primary-balance';
+import { isStoreCreditPurchaseCopy } from '@/lib/is-store-credit-purchase-copy';
+import { isWalletPrimaryUnknown } from '@/lib/is-wallet-primary-unknown';
 import {
   getKlumpDisabledReason,
   shouldHideKlumpPaymentMethod,
 } from '@/lib/klump-checkout';
-import { isStoreCreditCompatiblePayment } from '@/lib/store-credit-compatible-payment';
 import type { WalletSelection } from '@/lib/wallet-payment-helpers';
 import type { useCartStore } from '@/stores/cart-store';
 import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
+import { computeCheckoutDisplayAndKlumpGateTotals } from './checkout-store-credit';
+import { isEligibleForWalletFundedBankTransfer } from './is-eligible-for-wallet-funded-bank-transfer';
+import { submitWalletTransferChecks } from './is-submit-wallet-transfer-held';
+import { useOxygenCheckoutAvailability } from './use-oxygen-checkout-availability';
 import { useRedvaultAvailability } from './use-redvault-availability';
+import { useTransferModeAtSelection } from './use-transfer-mode-at-selection';
 
 type CartItems = ReturnType<typeof useCartStore.getState>['items'];
 
 interface UseCheckoutPaymentControllerParams {
+  appliedDiscountCode?: string | null;
   assuranceFee: number;
   customerId?: string;
   customerPhone?: string | null;
@@ -40,6 +50,7 @@ interface UseCheckoutPaymentControllerParams {
 }
 
 export function useCheckoutPaymentController({
+  appliedDiscountCode,
   assuranceFee,
   customerId,
   customerPhone,
@@ -53,6 +64,7 @@ export function useCheckoutPaymentController({
   userId,
 }: UseCheckoutPaymentControllerParams) {
   const { data: paymentSettings } = useMerchantPaymentSettings();
+  const oxygenAvailability = useOxygenCheckoutAvailability(items);
   const enabledPaymentMethods = getEnabledPaymentMethods(paymentSettings);
   const walletOrderAutoDebitEnabled = Boolean(
     paymentSettings?.paystack_enabled &&
@@ -68,13 +80,12 @@ export function useCheckoutPaymentController({
     merchantId,
     userId,
   });
-  // Bound shared-cart orders have no REDVAULT path; offering it only
-  // defers a deterministic server rejection to submit time.
   const sharedCartEnabled = useNativeSharedCartStore((state) => state.enabled);
   const redvaultAvailable = redvaultAvailability && !sharedCartEnabled;
   const availablePaymentMethods: PaymentMethodType[] = Array.from(
     new Set<PaymentMethodType>([
       ...enabledPaymentMethods,
+      ...(oxygenAvailability.visible ? ['oxygen' as const] : []),
       ...(redvaultAvailable ? ['uba_redvault' as const] : []),
       'invoice',
       'payforme',
@@ -99,39 +110,44 @@ export function useCheckoutPaymentController({
   });
   const walletQuery = useWallet();
   const walletBalance = walletQuery.data?.wallet?.balance ?? 0;
+  const piggyvestPossible = usePiggyvestPossible(merchantId);
+  const verdictNow = usePiggyvestCapabilityNow(merchantId);
+  const walletIsStoreCredit =
+    verdictNow !== false && isStoreCreditPurchaseCopy(walletQuery.data?.wallet);
 
   const handleSelectPaymentTab = (tab: PaymentTab) => {
     setPaymentTab(tab);
     if (selectedPayment && getPaymentTabForMethod(selectedPayment) !== tab) {
-      setSelectedPaymentState(null);
+      transferMode.clearSelection();
     }
   };
 
+  const transferMode = useTransferModeAtSelection(setSelectedPaymentState);
   const handleSelectPaymentMethod = (method: PaymentMethodType) => {
+    transferMode.capture(method, walletFundedBankTransferOptionEnabled);
     setSelectedPaymentState(method);
     setPaymentTab(getPaymentTabForMethod(method));
   };
 
   const resetPaymentSelection = () => {
-    setSelectedPaymentState(null);
+    transferMode.clearSelection();
     setPaymentTab(null);
   };
 
-  // Render-phase adjustment (react.dev "adjusting state when a prop
-  // changes"): every branch converges, so React settles on a valid
-  // payment selection before commit instead of flashing a stale frame
-  // through an effect.
+  // Render-phase adjustment (react.dev): every branch converges, so React
+  // settles on a valid payment selection before commit.
   const currentTabMethods = availablePaymentMethods.filter(
     (method) => paymentTab && getPaymentTabForMethod(method) === paymentTab
   );
   if (
     selectedPayment &&
     selectedPayment !== 'uba_redvault' &&
-    !availablePaymentMethods.includes(selectedPayment)
+    (!availablePaymentMethods.includes(selectedPayment) ||
+      (selectedPayment === 'oxygen' && oxygenAvailability.disabledReason))
   ) {
-    setSelectedPaymentState(null);
+    transferMode.clearSelection();
   } else if (selectedPayment === 'uba_redvault' && !redvaultAvailable) {
-    setSelectedPaymentState(null);
+    transferMode.clearSelection();
   } else if (
     selectedPayment &&
     paymentTab !== getPaymentTabForMethod(selectedPayment)
@@ -179,61 +195,61 @@ export function useCheckoutPaymentController({
       isAuthenticated,
       residualAfterSavings: walletFundedBankTransferResidual,
       walletBalance,
+      walletIsStoreCredit,
       walletOrderAutoDebitEnabled,
+      // Unknown/positive verdict or unsettled wallet holds; ruled out = today.
+      walletPrimaryUnknown:
+        (verdictNow !== false &&
+          isWalletPrimaryUnknown(walletQuery.data?.wallet)) ||
+        verdictNow === null ||
+        hasMalformedPrimaryBalance(walletQuery.data?.wallet) ||
+        (verdictNow === true && !walletIsStoreCredit) ||
+        (verdictNow !== false &&
+          piggyvestPossible &&
+          (!walletQuery.data?.wallet ||
+            walletQuery.data.wallet.owner_unresolved === true ||
+            walletQuery.isRefetching ||
+            walletQuery.isError)),
     });
-  const storeCreditCompatible = isStoreCreditCompatiblePayment({
-    paymentTab,
-    selectedPayment,
-  });
-  const liveSavingsSelectionForKlumpGate = savings.getLiveSavingsSelection({
-    isStoreCreditCompatible: storeCreditCompatible,
+  const {
+    liveSavingsSelectionForKlumpGate,
+    liveWalletSelectionForKlumpGate,
+    netPayableForKlumpGate,
+    stepDisplayTotal,
+  } = computeCheckoutDisplayAndKlumpGateTotals({
+    appliedDiscountCode,
+    assuranceFee,
+    checkoutSavingsBalance: savings.checkoutSavingsBalance,
+    deliveryFee,
+    getLiveSavingsSelection: savings.getLiveSavingsSelection,
     items,
-    orderTotal: total,
+    paymentTab,
+    savingsSelectionUse: savings.savingsSelection?.use === true,
+    selectedPayment,
+    step,
+    subtotal,
+    total,
+    walletBalance,
+    walletSelection,
   });
-  const walletResidualForKlumpGate = Math.max(
-    total - (liveSavingsSelectionForKlumpGate?.amount ?? 0),
-    0
-  );
-  const liveWalletSelectionForKlumpGate: WalletSelection | undefined =
-    walletSelection?.use === true && storeCreditCompatible
-      ? {
-          use: true,
-          amount: Math.max(
-            0,
-            Math.min(walletBalance, walletResidualForKlumpGate)
-          ),
-        }
-      : undefined;
-
-  const baseTotal =
-    step === 'review' ? total : subtotal + deliveryFee + assuranceFee;
-  const activeSavings =
-    storeCreditCompatible && savings.savingsSelection?.use === true
-      ? Math.min(savings.checkoutSavingsBalance, baseTotal)
-      : 0;
-  const baseResidualAfterSavings = Math.max(baseTotal - activeSavings, 0);
-  const activeWallet =
-    storeCreditCompatible && walletSelection?.use === true
-      ? Math.min(walletBalance, baseResidualAfterSavings)
-      : 0;
-  const stepDisplayTotal = Math.max(
-    baseTotal - activeSavings - activeWallet,
-    0
-  );
 
   return {
     availablePaymentMethods,
     displayTotal: stepDisplayTotal,
     handleSelectPaymentTab,
-    hiddenPaymentMethods: shouldHideKlumpPaymentMethod(paymentSettings, total)
+    hiddenPaymentMethods: shouldHideKlumpPaymentMethod(
+      paymentSettings,
+      netPayableForKlumpGate
+    )
       ? (['klump'] satisfies PaymentMethodType[])
       : [],
     klumpDisabledReason: getKlumpDisabledReason(
       paymentSettings,
-      total,
+      netPayableForKlumpGate,
       liveWalletSelectionForKlumpGate,
       liveSavingsSelectionForKlumpGate
     ),
+    oxygenDisabledReason: oxygenAvailability.disabledReason,
     orderTotals,
     paymentSettings,
     paymentTab,
@@ -245,7 +261,18 @@ export function useCheckoutPaymentController({
     setWalletSelection,
     total,
     walletBalance,
-    walletFundedBankTransferOptionEnabled,
+    walletFundedBankTransferOptionEnabled: transferMode.effective(
+      walletFundedBankTransferOptionEnabled
+    ),
+    // Unknown verdict (Ogabassey pilot only): show "Checking…", not a gap.
+    walletFundedBankTransferChecking: verdictNow === null,
+    // Live re-check at submit: verdict and wallet read now, not at render.
+    ...submitWalletTransferChecks({
+      getWalletVerdict: walletQuery.getWalletVerdict,
+      merchantId,
+      optionEnabled: walletFundedBankTransferOptionEnabled,
+    }),
+    walletIsStoreCredit,
     walletSelection,
   };
 }
@@ -253,28 +280,3 @@ export function useCheckoutPaymentController({
 export type CheckoutPaymentController = ReturnType<
   typeof useCheckoutPaymentController
 >;
-
-function isEligibleForWalletFundedBankTransfer({
-  customerId,
-  customerPhone,
-  isAuthenticated,
-  residualAfterSavings,
-  walletBalance,
-  walletOrderAutoDebitEnabled,
-}: {
-  customerId?: string | null;
-  customerPhone?: string | null;
-  isAuthenticated: boolean;
-  residualAfterSavings: number;
-  walletBalance: number;
-  walletOrderAutoDebitEnabled: boolean;
-}) {
-  return (
-    walletOrderAutoDebitEnabled &&
-    isAuthenticated &&
-    Boolean(customerId) &&
-    Boolean(customerPhone) &&
-    residualAfterSavings > 0 &&
-    walletBalance < residualAfterSavings
-  );
-}

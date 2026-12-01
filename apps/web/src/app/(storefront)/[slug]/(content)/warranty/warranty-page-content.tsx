@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/components/seo/json-ld';
 import { TrustPolicyPageClient } from '@/components/storefront/trust/trust-policy-page-client';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { hasPublishableWarrantyPolicy } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { getContactHref, getTrustRouteContext } from '../trust-route-context';
 
@@ -10,10 +11,14 @@ interface PageProps {
 
 export async function WarrantyPageContent({ params }: PageProps) {
   const { slug } = await params;
-  const context = await getTrustRouteContext(slug, { requestScopedUrl: true });
+  const context = await getTrustRouteContext(slug);
 
   if (!context) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(context.merchant)) {
+    return null;
   }
 
   if (!hasPublishableWarrantyPolicy(context.trustProfile)) {
@@ -57,6 +62,7 @@ export async function WarrantyPageContent({ params }: PageProps) {
       <JsonLd data={jsonLd} />
       <TrustPolicyPageClient
         kind="warranty"
+        ogabasseyCare={context.merchant.slug === 'ogabassey'}
         merchantName={context.merchant.business_name}
         contactHref={getContactHref(context.merchant, context.baseUrl)}
         trustProfile={context.trustProfile}

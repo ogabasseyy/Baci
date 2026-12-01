@@ -7,6 +7,10 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { checkLegacyBridgeRateLimit } from './legacy-bridge-rate-limit';
 import {
+  checkQuizPlayerRateLimit,
+  isQuizPlayerPath,
+} from './quiz-player-rate-limit';
+import {
   getClientIdentifier,
   getRateLimitBucketKey,
   getTrustedClientIdentifier,
@@ -34,6 +38,12 @@ export interface RateLimitConfig {
   maxRequests: number;
   windowMs: number;
   failClosedWithoutRedis?: boolean;
+  /**
+   * Count with a fixed window instead of the sliding window. Half the Redis
+   * commands per request, at the price of allowing a short burst across a
+   * window boundary. For high-volume buckets where that burst is harmless.
+   */
+  fixedWindow?: boolean;
 }
 
 export interface RateLimitResult {
@@ -41,6 +51,9 @@ export interface RateLimitResult {
   limit: number;
   remaining: number;
   resetTime: number;
+  failureReason?:
+    | 'distributed_limiter_unavailable'
+    | 'trusted_client_ip_missing';
 }
 
 export type { RateLimitDiagnostic } from './rate-limit-diagnostics';
@@ -62,13 +75,15 @@ function getUpstashLimiter(config: RateLimitConfig): Ratelimit | null {
   if (!redis) return null;
 
   const windowSeconds = `${Math.ceil(config.windowMs / 1000)} s` as const;
-  const key = `${config.maxRequests}:${windowSeconds}`;
+  const key = `${config.fixedWindow ? 'fixed' : 'sliding'}:${config.maxRequests}:${windowSeconds}`;
 
   let limiter = upstashLimiters.get(key);
   if (!limiter) {
     limiter = new Ratelimit({
       redis,
-      limiter: Ratelimit.slidingWindow(config.maxRequests, windowSeconds),
+      limiter: config.fixedWindow
+        ? Ratelimit.fixedWindow(config.maxRequests, windowSeconds)
+        : Ratelimit.slidingWindow(config.maxRequests, windowSeconds),
       prefix: 'baci:ratelimit',
       ephemeralCache: new Map(),
     });
@@ -104,21 +119,40 @@ export function checkRateLimit(
     );
   }
 
+  if (isQuizPlayerPath(pathname)) {
+    // Quiz app requests are charged per signed-in player, not per shared
+    // carrier address. Browser sessions (no access token) fall through.
+    return checkQuizPlayerRateLimit(
+      request,
+      pattern,
+      config,
+      clientIdentifier,
+      applyRateLimit
+    ).then(
+      (playerResult) =>
+        playerResult ?? applyRateLimit(clientIdentifier, pattern, config)
+    );
+  }
+
   return applyRateLimit(clientIdentifier, pattern, config);
 }
 
 function denyWithoutDistributedBackend(
-  config: RateLimitConfig
+  config: RateLimitConfig,
+  failureReason: NonNullable<
+    RateLimitResult['failureReason']
+  > = 'distributed_limiter_unavailable'
 ): RateLimitResult {
   return {
     allowed: false,
     limit: config.maxRequests,
     remaining: 0,
     resetTime: Date.now() + config.windowMs,
+    failureReason,
   };
 }
 
-async function applyRateLimit(
+export async function applyRateLimit(
   identifier: string,
   pattern: string,
   config: RateLimitConfig
@@ -166,6 +200,21 @@ async function applyRateLimit(
 
   // Fallback to in-memory
   return checkMemoryRateLimit(identifier, pattern, config);
+}
+
+export function checkTrustedDistributedRateLimit(
+  request: NextRequest,
+  pattern: string,
+  limits: Pick<RateLimitConfig, 'maxRequests' | 'windowMs'>
+): Promise<RateLimitResult> {
+  const client = getTrustedClientIdentifier(request);
+  const config = { ...limits, failClosedWithoutRedis: true };
+  if (client === 'unknown') {
+    return Promise.resolve(
+      denyWithoutDistributedBackend(config, 'trusted_client_ip_missing')
+    );
+  }
+  return applyRateLimit(client, pattern, config);
 }
 
 export function checkImeiPollRateLimit(

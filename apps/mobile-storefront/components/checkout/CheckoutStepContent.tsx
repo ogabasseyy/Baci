@@ -5,6 +5,7 @@ import type { CheckoutStep } from '@/components/checkout/CheckoutStepper';
 import type Colors from '@/constants/Colors';
 import { getMerchantTaxRate } from '@/hooks/useMerchantPaymentSettings';
 import type { CartItem } from '@/stores/cart-store';
+import { isPrizeOnlyCheckout } from './checkout-prize-display';
 import type { MerchantPickupLocation } from './merchant-pickup-location';
 import type { CheckoutAddressState } from './use-checkout-address-state';
 import type { CheckoutPaymentController } from './use-checkout-payment-controller';
@@ -141,6 +142,11 @@ export function CheckoutStepContent({
           paymentController.savings.isLoadingCheckoutSavings
         }
         klumpDisabledReason={paymentController.klumpDisabledReason}
+        klumpLimits={{
+          maxAmount: paymentController.paymentSettings?.klump_max_amount,
+          minAmount: paymentController.paymentSettings?.klump_min_amount,
+        }}
+        oxygenDisabledReason={paymentController.oxygenDisabledReason}
         onRetrySavings={paymentController.savings.reloadCheckoutSavings}
         onSavingsToggle={paymentController.savings.setSavingsSelection}
         onSelectPayment={paymentController.setSelectedPayment}
@@ -155,6 +161,10 @@ export function CheckoutStepContent({
         walletFundedBankTransferOptionEnabled={
           paymentController.walletFundedBankTransferOptionEnabled
         }
+        walletFundedBankTransferChecking={
+          paymentController.walletFundedBankTransferChecking
+        }
+        walletIsStoreCredit={paymentController.walletIsStoreCredit}
         walletSelection={paymentController.walletSelection}
       />
     );
@@ -173,6 +183,7 @@ export function CheckoutStepContent({
       merchantPickupLocation={merchantPickupLocation}
       onEditAddress={() => setStep('address')}
       onEditPayment={() => setStep('payment')}
+      prizeCheckout={!prizeSimulation && isPrizeOnlyCheckout(items)}
       prizeSimulation={prizeSimulation}
       selectedPayment={paymentController.selectedPayment}
       selectedQuote={addressState.shipping.selectedQuote}

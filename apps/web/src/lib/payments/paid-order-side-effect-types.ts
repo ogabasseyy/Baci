@@ -68,7 +68,7 @@ export interface RunPaidOrderSideEffectsArgs {
   gatewayResponse: Record<string, unknown>;
   order: RichPaidOrder;
   scheduleAfter: ScheduleAfter;
-  settlementGateway: 'juicyway' | 'korapay' | 'paystack';
+  settlementGateway: 'juicyway' | 'korapay' | 'paystack' | 'piggyvest';
   // Aborts the paid-email send when the caller runs under a pass
   // deadline; the DB-local executors ignore it.
   signal?: AbortSignal;

@@ -9,18 +9,10 @@ import {
   getCachedProductRatingStats,
   getCachedProductReviews,
 } from '@/lib/cached-data';
-import { generateStorefrontProductSchema } from '@/lib/generate-storefront-product-schema';
-import { isKorapayConfigured } from '@/lib/korapay';
-import { isPaystackConfigured } from '@/lib/paystack';
+import { toTemplateMerchantData } from '@/lib/merchant-template-data';
 import { getProductUrl } from '@/lib/product-url';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
-import {
-  buildStorefrontAcceptedPaymentMethods,
-  generateBreadcrumbSchema,
-  generateFAQSchema,
-  generateSlug,
-  getValidatedProductUrl,
-} from '@/lib/seo-utils';
+import { generateSlug, getValidatedProductUrl } from '@/lib/seo-utils';
 import { buildRequestScopedStoreUrl } from '@/lib/store-url';
 import type { SupportedClusterCategory } from '@/lib/storefront-content/content-cluster-types';
 import { loadPublishedClusterPostsSafely } from '@/lib/storefront-content/load-published-cluster-posts-safely';
@@ -37,8 +29,10 @@ import { resolveStorefrontProductCategoryName } from '@/lib/storefront-product-c
 import { buildProductPriceSeoCopy } from '@/lib/storefront-product-price-seo';
 import { isUnsupportedSpecValue } from '@/lib/storefront-specs/is-unsupported-spec-value';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import { isDomainIdentifier } from '@/lib/validation';
 import type { FAQItem } from '@/types/faq';
 import ProductDetailClient from './product-detail-client';
+import { buildProductPageSchemas } from './product-page-schemas';
 import type { ProductPageRuntimeProps } from './product-page-types';
 import { buildProductReviewEnhancementSchema } from './product-review-enhancement-schema';
 
@@ -68,40 +62,19 @@ export async function ProductPageRuntime({
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const productUrl = getValidatedProductUrl(product, baseUrl, merchant.slug);
 
-  // Built from `product` alone: carries offers (price/availability) and product
-  // identity for crawlers on the critical path. Live review signals
-  // (aggregateRating + review) are NOT inlined here — they stream below as a
-  // url-matched enhancement so this block never awaits the reviews query.
-  const productSchema = generateStorefrontProductSchema(
-    product,
-    merchant.business_name || 'Baci Store',
-    currency,
-    merchant.country || 'NG',
-    merchant.logo_url,
-    trustProfile,
-    {
-      acceptedPaymentMethods: buildStorefrontAcceptedPaymentMethods(merchant, {
-        korapayConfigured: isKorapayConfigured(),
-        paystackConfigured: isPaystackConfigured(),
-        currency,
-      }),
-      merchantBaseUrl: baseUrl,
-      productUrl,
-    }
-  );
-
-  const categoryUrl = `${baseUrl}/${categorySlug}`;
-  const breadcrumbItems = [
-    { name: merchant.business_name || 'Home', url: baseUrl },
-    { name: categoryName, url: categoryUrl },
-    { name: product.name, url: productUrl },
-  ];
-  const breadcrumbSchema = generateBreadcrumbSchema(breadcrumbItems);
   const productFaqs = (product as unknown as { faqs?: FAQItem[] }).faqs;
-  const faqSchema =
-    productFaqs && productFaqs.length > 0
-      ? generateFAQSchema(productFaqs)
-      : null;
+  const { breadcrumbSchema, faqSchema, productSchema } =
+    buildProductPageSchemas({
+      baseUrl,
+      categoryName,
+      categorySlug,
+      currency,
+      merchant,
+      product,
+      productFaqs,
+      productUrl,
+      trustProfile,
+    });
 
   return (
     <ExperienceServerBoundary
@@ -112,7 +85,12 @@ export async function ProductPageRuntime({
           <JsonLd data={productSchema} />
           <JsonLd data={breadcrumbSchema} />
           {faqSchema && <JsonLd data={faqSchema} />}
-          <ProductDetailClient product={product} faqs={productFaqs} />
+          <ProductDetailClient
+            product={product}
+            faqs={productFaqs}
+            initialMerchant={toTemplateMerchantData(merchant)}
+            initialRoutingMode={isDomainIdentifier(slug) ? 'domain' : 'path'}
+          />
           {/* Stream SEO enrichment and the repairs link below the visible PDP
               shell so late content never hides or shifts it. */}
           <Suspense fallback={null}>

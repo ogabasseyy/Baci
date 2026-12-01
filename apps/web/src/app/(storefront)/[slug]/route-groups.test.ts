@@ -10,13 +10,12 @@ const slugDirectory = dirname(fileURLToPath(import.meta.url));
 
 const runtimeRouteManifest = [
   '(home)/page.tsx',
-  '(home)/loading.tsx',
-  '(catalog)/loading.tsx',
   '(catalog)/(listing)/compare/page.tsx',
   '(catalog)/(listing)/compare/loading.tsx',
   '(catalog)/(listing)/products/page.tsx',
   '(catalog)/(listing)/search/page.tsx',
   '(catalog)/(listing)/[category]/page.tsx',
+  '(catalog)/(listing)/[category]/compare/page.tsx',
   '(catalog)/(listing)/[category]/compare/[comparisonSlug]/page.tsx',
   '(catalog)/(listing)/[category]/compare/[comparisonSlug]/loading.tsx',
   '(catalog)/(listing)/[category]/best-under/[priceBandSlug]/page.tsx',
@@ -28,11 +27,8 @@ const runtimeRouteManifest = [
   '(catalog)/(pdp)/product/[productSlug]/page.tsx',
   '(catalog)/(pdp)/product/[productSlug]/loading.tsx',
   '(catalog)/(pdp)/[category]/[productSlug]/page.tsx',
-  '(catalog)/(pdp)/[category]/[productSlug]/loading.tsx',
   '(blog)/blog/page.tsx',
-  '(blog)/blog/loading.tsx',
   '(blog)/blog/[postSlug]/page.tsx',
-  '(blog)/blog/[postSlug]/loading.tsx',
   '(content)/loading.tsx',
   '(content)/about/page.tsx',
   '(content)/contact/page.tsx',
@@ -140,27 +136,6 @@ const legacyRouteManifest = [
 // page graphs.
 const firstPaintOwnershipManifest = [
   {
-    routePath: '/blog/post-slug',
-    pagePath: '(blog)/blog/[postSlug]/page.tsx',
-    loadingPath: '(blog)/blog/[postSlug]/loading.tsx',
-    label: 'Loading blog post',
-    renderStrategy: 'lazy-module',
-  },
-  {
-    routePath: '/products',
-    pagePath: '(catalog)/(listing)/products/page.tsx',
-    loadingPath: '(catalog)/loading.tsx',
-    label: 'Loading product listing',
-    renderStrategy: 'lazy-module',
-  },
-  {
-    routePath: '/phones',
-    pagePath: '(catalog)/(listing)/[category]/page.tsx',
-    loadingPath: '(catalog)/loading.tsx',
-    label: 'Loading product listing',
-    renderStrategy: 'lazy-module',
-  },
-  {
     routePath: '/products/iphone-16-pro',
     pagePath: '(catalog)/(pdp)/products/[productSlug]/page.tsx',
     loadingPath: '(catalog)/(pdp)/products/[productSlug]/loading.tsx',
@@ -171,13 +146,6 @@ const firstPaintOwnershipManifest = [
     routePath: '/product/iphone-16-pro',
     pagePath: '(catalog)/(pdp)/product/[productSlug]/page.tsx',
     loadingPath: '(catalog)/(pdp)/product/[productSlug]/loading.tsx',
-    label: 'Loading product page',
-    renderStrategy: 'lazy-module',
-  },
-  {
-    routePath: '/phones/iphone-16-pro',
-    pagePath: '(catalog)/(pdp)/[category]/[productSlug]/page.tsx',
-    loadingPath: '(catalog)/(pdp)/[category]/[productSlug]/loading.tsx',
     label: 'Loading product page',
     renderStrategy: 'lazy-module',
   },
@@ -243,14 +211,14 @@ describe('storefront route groups', () => {
   });
 
   it('keeps root blog listing outside a route-family loading boundary', () => {
-    // A group-level (blog)/loading.tsx would replace crawlable listing HTML
-    // with a family skeleton. The leaf (blog)/blog/loading.tsx owns first
-    // paint for /blog the same way compare/IMEI leaf loading files do.
+    // Neither (blog)/loading.tsx nor (blog)/blog/loading.tsx should wrap
+    // <BlogListingCommittedLcpHero /> in an outer Suspense fallback; page.tsx
+    // owns its inner <Suspense fallback={<BlogListingFallback />}> boundary.
     expect(existsSync(resolve(slugDirectory, '(blog)/loading.tsx'))).toBe(
       false
     );
     expect(existsSync(resolve(slugDirectory, '(blog)/blog/loading.tsx'))).toBe(
-      true
+      false
     );
   });
 
@@ -279,6 +247,29 @@ describe('storefront route groups', () => {
           '(catalog)/(listing)/[category]/[productSlug]/page.tsx'
         )
       )
+    ).toBe(false);
+  });
+
+  it('removes stacked and blocking route-level loading boundaries from hoisted-hero routes', () => {
+    expect(existsSync(resolve(slugDirectory, '(catalog)/loading.tsx'))).toBe(
+      false
+    );
+    expect(
+      existsSync(resolve(slugDirectory, '(catalog)/(listing)/loading.tsx'))
+    ).toBe(false);
+    expect(
+      existsSync(
+        resolve(
+          slugDirectory,
+          '(catalog)/(pdp)/[category]/[productSlug]/loading.tsx'
+        )
+      )
+    ).toBe(false);
+    expect(existsSync(resolve(slugDirectory, '(home)/loading.tsx'))).toBe(
+      false
+    );
+    expect(
+      existsSync(resolve(slugDirectory, '(blog)/blog/[postSlug]/loading.tsx'))
     ).toBe(false);
   });
 

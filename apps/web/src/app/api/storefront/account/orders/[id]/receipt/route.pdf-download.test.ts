@@ -53,6 +53,51 @@ describe('storefront receipt PDF downloads', () => {
     );
   });
 
+  it.each([
+    undefined,
+    'current',
+  ])('renders the current fulfilled receipt with revised details and its version number (%s)', async (revision) => {
+    vi.mocked(authenticateApiRequest).mockResolvedValue(
+      createAuthenticatedAuthResult()
+    );
+    const document = createDocumentData({});
+    document.receiptOrder.order_number = 'ORD-1001-R2';
+    vi.mocked(getStorefrontAccountDocumentData).mockResolvedValue(document);
+    vi.mocked(generateReceiptBlob).mockResolvedValue(new Blob(['receipt']));
+
+    const response = await requestReceipt({ revision });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-disposition')).toContain(
+      'receipt-ORD-1001-R2.pdf'
+    );
+    expect(getStorefrontAccountDocumentData).toHaveBeenCalledWith(
+      expect.objectContaining({ view: 'fulfilled_receipt' })
+    );
+    expect(generateReceiptBlob).toHaveBeenCalledWith(
+      expect.objectContaining({ order_number: 'ORD-1001-R2' }),
+      expect.anything(),
+      expect.objectContaining({ documentKind: 'receipt' })
+    );
+  });
+
+  it('uses the archived snapshot for an explicit original receipt request', async () => {
+    vi.mocked(authenticateApiRequest).mockResolvedValue(
+      createAuthenticatedAuthResult()
+    );
+    vi.mocked(getStorefrontAccountDocumentData).mockResolvedValue(
+      createDocumentData({})
+    );
+    vi.mocked(generateReceiptBlob).mockResolvedValue(new Blob(['receipt']));
+
+    const response = await requestReceipt({ revision: 'original' });
+
+    expect(response.status).toBe(200);
+    expect(getStorefrontAccountDocumentData).toHaveBeenCalledWith(
+      expect.objectContaining({ version: 'original' })
+    );
+  });
+
   it('downloads the receipt when optional logo resolution rejects', async () => {
     vi.mocked(authenticateApiRequest).mockResolvedValue(
       createAuthenticatedAuthResult()

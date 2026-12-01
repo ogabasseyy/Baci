@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
-import React from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewOrderQuickAddDialog } from './NewOrderQuickAddDialog';
 import {
@@ -17,6 +17,18 @@ vi.mock('react-native', async () => {
 
   return {
     Keyboard: { dismiss: keyboardState.dismiss },
+    KeyboardAvoidingView: ({ children }: { children?: React.ReactNode }) => (
+      <div>{children}</div>
+    ),
+    Modal: ({
+      children,
+      visible,
+    }: React.PropsWithChildren<{ visible?: boolean }>) =>
+      visible ? <div>{children}</div> : null,
+    Platform: { OS: 'android' },
+    ScrollView: ({ children }: { children?: React.ReactNode }) => (
+      <section aria-label="Scrollable dialog content">{children}</section>
+    ),
     StatusBar: () => null,
     Pressable: ({
       accessibilityLabel,
@@ -86,14 +98,12 @@ vi.mock('react-native', async () => {
   };
 });
 
-vi.mock('@/components/ui/AppDialogModal', () => ({
-  AppDialogModal: ({
-    children,
-    visible,
-  }: {
-    children?: React.ReactNode;
-    visible?: boolean;
-  }) => (visible ? React.createElement('div', null, children) : null),
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ bottom: 0 }),
+}));
+
+vi.mock('@/hooks/useTheme', () => ({
+  useTheme: () => ({ colors: {} }),
 }));
 
 vi.mock('./new-order.styles', () => ({ styles: {} }));
@@ -101,6 +111,15 @@ vi.mock('./new-order.shared', () => ({
   formatPriceInput: (value: string | undefined) => value ?? '',
   parseDecimalInput: (text: string) => text.replace(/[^0-9.]/g, ''),
 }));
+
+function renderDialog(controller: ReturnType<typeof makeController>) {
+  type Controller = React.ComponentProps<
+    typeof NewOrderQuickAddDialog
+  >['controller'];
+  render(
+    <NewOrderQuickAddDialog controller={controller as unknown as Controller} />
+  );
+}
 
 describe('NewOrderQuickAddDialog', () => {
   beforeEach(() => {
@@ -110,15 +129,7 @@ describe('NewOrderQuickAddDialog', () => {
   it('renders the dialog with title and inputs when visible', () => {
     const controller = makeController();
 
-    render(
-      <NewOrderQuickAddDialog
-        controller={
-          controller as unknown as React.ComponentProps<
-            typeof NewOrderQuickAddDialog
-          >['controller']
-        }
-      />
-    );
+    renderDialog(controller);
 
     expect(screen.getByText('Quick Add Item')).toBeInTheDocument();
     expect(
@@ -133,15 +144,7 @@ describe('NewOrderQuickAddDialog', () => {
       merchant: { payout_currency: ' usd ' },
     });
 
-    render(
-      <NewOrderQuickAddDialog
-        controller={
-          controller as unknown as React.ComponentProps<
-            typeof NewOrderQuickAddDialog
-          >['controller']
-        }
-      />
-    );
+    renderDialog(controller);
 
     const nameInput = screen.getByPlaceholderText(
       'Item Name (e.g. Red Cake, Delivery)'
@@ -154,15 +157,7 @@ describe('NewOrderQuickAddDialog', () => {
   it('moves focus from item name to amount and dismisses from the final input', () => {
     const controller = makeController();
 
-    render(
-      <NewOrderQuickAddDialog
-        controller={
-          controller as unknown as React.ComponentProps<
-            typeof NewOrderQuickAddDialog
-          >['controller']
-        }
-      />
-    );
+    renderDialog(controller);
 
     const nameInput = screen.getByPlaceholderText(
       'Item Name (e.g. Red Cake, Delivery)'
@@ -184,15 +179,7 @@ describe('NewOrderQuickAddDialog', () => {
   it('does not render when showCustomItemModal is false', () => {
     const controller = makeController({ showCustomItemModal: false });
 
-    render(
-      <NewOrderQuickAddDialog
-        controller={
-          controller as unknown as React.ComponentProps<
-            typeof NewOrderQuickAddDialog
-          >['controller']
-        }
-      />
-    );
+    renderDialog(controller);
 
     expect(screen.queryByText('Quick Add Item')).not.toBeInTheDocument();
   });
@@ -200,15 +187,7 @@ describe('NewOrderQuickAddDialog', () => {
   it('rejects non-numeric characters in the price input', () => {
     const controller = makeController();
 
-    render(
-      <NewOrderQuickAddDialog
-        controller={
-          controller as unknown as React.ComponentProps<
-            typeof NewOrderQuickAddDialog
-          >['controller']
-        }
-      />
-    );
+    renderDialog(controller);
 
     const priceInput = screen.getByPlaceholderText('Amount (0.00)');
     fireEvent.change(priceInput, { target: { value: 'abc' } });
@@ -227,15 +206,7 @@ describe('NewOrderQuickAddDialog', () => {
       customItem: { name: 'Delivery', price: '500' },
     });
 
-    render(
-      <NewOrderQuickAddDialog
-        controller={
-          controller as unknown as React.ComponentProps<
-            typeof NewOrderQuickAddDialog
-          >['controller']
-        }
-      />
-    );
+    renderDialog(controller);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add to Cart' }));
 
@@ -248,15 +219,7 @@ describe('NewOrderQuickAddDialog', () => {
       quickAddProductMatches: [quickAddProductMatch],
     });
 
-    render(
-      <NewOrderQuickAddDialog
-        controller={
-          controller as unknown as React.ComponentProps<
-            typeof NewOrderQuickAddDialog
-          >['controller']
-        }
-      />
-    );
+    renderDialog(controller);
 
     expect(screen.getByText('This item may already exist')).toBeInTheDocument();
     expect(
@@ -284,16 +247,34 @@ describe('NewOrderQuickAddDialog', () => {
       isLoadingQuickAddProductMatches: true,
     });
 
-    render(
-      <NewOrderQuickAddDialog
-        controller={
-          controller as unknown as React.ComponentProps<
-            typeof NewOrderQuickAddDialog
-          >['controller']
-        }
-      />
-    );
+    renderDialog(controller);
 
     expect(screen.getByText('Checking product catalog…')).toBeInTheDocument();
+  });
+
+  it('puts the custom add action in the scrollable dialog after a long match list', () => {
+    const controller = makeController({
+      quickAddProductMatches: [
+        quickAddProductMatch,
+        ...Array.from({ length: 4 }, (_, index) => ({
+          ...quickAddProductMatch,
+          id: `match-${index}`,
+          name: `HP EliteBook 840 G7 / 16GB RAM / 512GB SSD / Intel i7 / 14-inch Touchscreen ${index}`,
+        })),
+      ],
+    });
+
+    renderDialog(controller);
+
+    const content = within(
+      screen.getByRole('region', { name: 'Scrollable dialog content' })
+    );
+    expect(
+      content.getAllByRole('button', { name: /use existing product/i })
+    ).toHaveLength(5);
+    fireEvent.click(
+      content.getByRole('button', { name: 'Continue as Custom' })
+    );
+    expect(controller.handleContinueAsCustomItem).toHaveBeenCalledTimes(1);
   });
 });

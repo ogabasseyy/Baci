@@ -15,7 +15,7 @@ import {
 import { asRoute } from '@/lib/routes';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import { isProductNegotiable } from '@baci/shared/lib';
-import { AdUnit } from '../components/AdUnit';
+import { CartInFeedAd } from './cart-in-feed-ad';
 import { CheckoutIdentityModal } from '../components/CheckoutIdentityModal';
 import {
   deriveCartLineNegotiationProps,
@@ -198,7 +198,7 @@ export const CartPage: React.FC<CartPageProps> = ({
 
   return (
     <div className="min-h-screen bg-gray-50 pb-24 md:pb-12 pt-4 md:pt-8 flex flex-col">
-      <div className="max-w-[1400px] mx-auto px-4 md:px-6 w-full flex-1 flex flex-col">
+      <div className="max-w-[1400px] mx-auto px-3 sm:px-4 md:px-6 w-full flex-1 flex flex-col">
         <CartPageHeader cartCount={displayCart.length} />
 
         {displayCart.length === 0 ? (
@@ -222,7 +222,7 @@ export const CartPage: React.FC<CartPageProps> = ({
                   )}
                 />
               ))}
-              <AdUnit placementKey="PRODUCT_GRID_IN_FEED" />
+              <CartInFeedAd />
             </div>
 
             <CartPageSummaryPanel

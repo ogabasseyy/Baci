@@ -12,7 +12,8 @@ DECLARE
     'allocate_plan_transfer', 'apply_staging_restriction', 'resolve_staging_owner',
     'inbox_insert', 'inbox_read', 'quarantine_insert', 'inflow_credit_insert',
     'inflow_credit_read', 'interest_payout_insert', 'interest_payout_read',
-    'plan_wallet_read', 'plan_wallet_set_status', 'outbox_apply_terminal'];
+    'plan_wallet_read', 'plan_wallet_set_status', 'outbox_apply_terminal',
+    'order_account_attach', 'order_account_claim_inflow'];
   fn record;
   t text;
   seen integer := 0;
@@ -163,14 +164,14 @@ BEGIN
   END IF;
 
   inserted := piggyvest_webhook_intake.inflow_credit_insert(jsonb_build_object(
-    'provider_transaction_id', 'gld-txn', 'event_data_id', 'gld-data', 'event_id', 'gld-evt-1',
+    'pvb_reference', 'PVB01GLD1', 'provider_transaction_id', 'gld-txn', 'event_data_id', 'gld-data', 'event_id', 'gld-evt-1',
     'customer_id', 'gld-cust', 'wallet_id', 'gld-wallet', 'amount_kobo', 1000, 'fee_kobo', 0,
     'reference', 'gld-ref', 'session_id', NULL, 'credited_at', '2026-11-04T10:00:00.000Z'));
   IF jsonb_array_length(inserted) <> 1 THEN
     RAISE EXCEPTION 'inflow credit insert must report one row';
   END IF;
   IF piggyvest_webhook_intake.inflow_credit_insert(jsonb_build_object(
-      'provider_transaction_id', 'gld-txn', 'event_data_id', 'other', 'event_id', 'e2',
+      'pvb_reference', 'PVB01GLD2', 'provider_transaction_id', 'gld-txn', 'event_data_id', 'other', 'event_id', 'e2',
       'customer_id', 'c', 'wallet_id', 'w', 'amount_kobo', 5, 'fee_kobo', 0, 'reference', 'r',
       'credited_at', '2026-11-04T10:00:00.000Z')) <> '[]'::jsonb THEN
     RAISE EXCEPTION 'first writer must win a duplicate transaction id';
@@ -181,7 +182,7 @@ BEGIN
   END IF;
 
   inserted := piggyvest_webhook_intake.interest_payout_insert(jsonb_build_object(
-    'provider_payout_id', 'gld-payout', 'event_id', 'gld-evt-2', 'customer_id', 'gld-cust',
+    'pvb_reference', 'PVB01GLD3', 'provider_payout_id', 'gld-payout', 'event_id', 'gld-evt-2', 'customer_id', 'gld-cust',
     'wallet_id', 'gld-wallet', 'amount_kobo', 90, 'gross_kobo', 100, 'withholding_tax_kobo', 10,
     'net_kobo', 90, 'reference', 'gld-ref', 'batch_id', 'gld-batch',
     'paid_at', '2026-11-04T10:00:00.000Z'));

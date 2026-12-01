@@ -1,6 +1,13 @@
 import 'server-only';
 import { piggyvestDailyReconciliationSchemas as schemas } from '@/schemas/piggyvest-daily-reconciliation';
 import {
+  createWalletPageReader,
+  type ListWalletPage,
+} from './credit-gap-provider-reader';
+import { runCreditGapCheck } from './credit-gap-reconciliation';
+import { withCreditGap } from './credit-gap-report';
+import { buildCreditGapPorts } from './credit-gap-runtime';
+import {
   type ReconciliationReport,
   runDailyReconciliation,
 } from './daily-reconciliation';
@@ -9,6 +16,14 @@ import {
   pageReasonOf,
   renderReconciliationEmail,
 } from './daily-reconciliation-report';
+import {
+  deliverReconciliationEmail,
+  withEmailLines,
+} from './daily-reconciliation-send';
+import {
+  readSideChecks,
+  type SideChecks,
+} from './daily-reconciliation-side-checks';
 import { isPiggyvestFeatureFlagSet } from './piggyvest-feature-on';
 import { createPrimaryWalletEvidenceExecutor } from './primary-wallet-evidence-executor';
 import { getPrimaryWalletProviderOrigin } from './primary-wallet-provider-origin';
@@ -61,6 +76,12 @@ export interface DailyReconciliationDeps {
   createExecutor: typeof createPrimaryWalletEvidenceExecutor;
   readProviderTransfer: typeof readProviderTransfer;
   retrieveWallet: typeof retrievePiggyvestWallet;
+  /** Builds the reader for PiggyVest's transaction list (credit-gap check). */
+  createWalletPageReader: (transport: {
+    environment: 'staging' | 'production';
+    token: string;
+    fetchImplementation: typeof fetch;
+  }) => ListWalletPage;
   sendEmail: (message: {
     to: string;
     subject: string;
@@ -81,6 +102,7 @@ function defaultDeps(): DailyReconciliationDeps {
     createExecutor: createPrimaryWalletEvidenceExecutor,
     readProviderTransfer,
     retrieveWallet: retrievePiggyvestWallet,
+    createWalletPageReader,
     sendEmail: sendReconciliationEmail,
     emitAlert: emitPiggyvestWebhookAlert,
     now: () => new Date().toISOString(),
@@ -102,7 +124,24 @@ function buildPorts(runtime: Runtime, deps: DailyReconciliationDeps) {
   const token = runtime.providerToken;
   const baseUrl = getPrimaryWalletProviderOrigin(environment);
   const execute = deps.createExecutor(runtime.reconciliationConfiguration);
+  const listPage = deps.createWalletPageReader({
+    environment,
+    token,
+    fetchImplementation: fetch,
+  });
+  const creditGap = (expired: () => boolean) =>
+    buildCreditGapPorts({
+      execute,
+      integrationId,
+      environment,
+      businessId: runtime.businessId,
+      rotationSlot: rotationSlotOf(deps.nowMs()),
+      listPage,
+      expired,
+    });
   return {
+    execute,
+    creditGap,
     loadSnapshot: async () => {
       const { rows } = await execute(SNAPSHOT_STATEMENT, [
         integrationId,
@@ -171,6 +210,9 @@ export async function runPiggyvestDailyReconciliation(
   const deps = { ...defaultDeps(), ...options.deps };
   let report: ReconciliationReport;
   let runtime: NullableRuntime = null;
+  // undefined: not run (no runtime). Each side check reports its own
+  // unreadable state, so a failed read is never clear.
+  let sideChecks: SideChecks | undefined;
   try {
     runtime = deps.readRuntime(env);
   } catch {
@@ -198,12 +240,24 @@ export async function runPiggyvestDailyReconciliation(
       };
     } else {
       try {
+        const deadlineMs = deps.nowMs() + RECONCILIATION_READ_BUDGET_MS;
         report = await runDailyReconciliation({
           ...ports,
           now: deps.now,
           nowMs: deps.nowMs,
-          deadlineMs: deps.nowMs() + RECONCILIATION_READ_BUDGET_MS,
+          deadlineMs,
         });
+        // Credits PiggyVest made that our ledgers never recorded: only reads.
+        if (report.status !== 'failed') {
+          const completed = report;
+          const gap = await runCreditGapCheck(
+            ports.creditGap(() => deps.nowMs() >= deadlineMs)
+          ).catch(() => ({
+            status: 'failed' as const,
+            reason: 'snapshot_unavailable' as const,
+          }));
+          report = withCreditGap(completed, gap);
+        }
       } catch {
         // The configuration was fine; the run itself threw.
         report = {
@@ -212,31 +266,27 @@ export async function runPiggyvestDailyReconciliation(
           generatedAt: deps.now(),
         };
       }
+      // Read on their own: a failed main report must not hide them.
+      sideChecks = await readSideChecks({
+        execute: ports.execute,
+        ...runtime.configuration,
+      });
     }
   }
-  const address = schemas.reportEmail.safeParse(
-    env.PIGGYVEST_RECONCILIATION_REPORT_EMAIL
-  );
-  let emailed = false;
-  if (address.success) {
-    const email = renderReconciliationEmail(report);
-    try {
-      emailed =
-        (
-          await deps.sendEmail({
-            to: address.data,
-            subject: email.subject,
-            textContent: email.text,
-            htmlContent: email.html,
-          })
-        ).success === true;
-    } catch {
-      emailed = false;
-    }
-  }
+  const emailed = await deliverReconciliationEmail({
+    address: env.PIGGYVEST_RECONCILIATION_REPORT_EMAIL,
+    email: withEmailLines(
+      renderReconciliationEmail(report),
+      sideChecks?.lines ?? [],
+      sideChecks?.attention === true
+    ),
+    sendEmail: deps.sendEmail,
+  });
+  // Reasons are clipped at 120 characters: short high-risk markers go first.
   const reasons = [
-    pageReasonOf(report),
     emailed ? null : 'report_email_failed',
+    ...(sideChecks?.reasons ?? []),
+    pageReasonOf(report),
   ];
   const reason = reasons.filter(Boolean).join(' ');
   if (reason) deps.emitAlert('PIGGYVEST_RECONCILIATION_MISMATCH', { reason });

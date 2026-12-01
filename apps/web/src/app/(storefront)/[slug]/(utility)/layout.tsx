@@ -1,6 +1,6 @@
 import '@/app/(storefront)/storefront-core.css';
 import '@/app/(storefront)/storefront-utility.css';
-import type { ReactNode } from 'react';
+import { type ReactNode, Suspense } from 'react';
 import { StorefrontFullStyleLoader } from '@/app/(storefront)/storefront-full-style-loader';
 
 // The shared [slug] layout resolves custom-domain routing with request headers
@@ -22,7 +22,7 @@ export default function StorefrontFullCssLayout({
   return (
     <>
       <StorefrontFullStyleLoader />
-      {children}
+      <Suspense fallback={null}>{children}</Suspense>
     </>
   );
 }

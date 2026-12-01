@@ -107,6 +107,7 @@ beforeEach(() => {
       id: uuid(1),
       processingState: 'pending',
     }),
+    order_account_claim_inflow: () => ({ outcome: 'none' }),
     inbox_insert: () => [{ event_id: inflowEvent.eventId }],
     claim_event: () => ({ outcome: 'claimed', claim_token: uuid(2) }),
     plan_wallet_read: () => ({
@@ -117,7 +118,10 @@ beforeEach(() => {
       status: 'ready',
     }),
     inflow_credit_insert: () => [
-      { provider_transaction_id: inflowEvent.eventData.transaction_id },
+      {
+        pvb_reference: inflowEvent.pvb_reference,
+        provider_transaction_id: inflowEvent.eventData.transaction_id,
+      },
     ],
     allocate_plan_transfer: () => [],
     resolve_event: () => true,
@@ -140,6 +144,7 @@ describe('PiggyVest webhook least privilege', () => {
     expect(await response.json()).toEqual({ received: true, duplicate: false });
     expect(mocks.calls.map((call) => call.fn)).toEqual([
       'capture_delivery',
+      'order_account_claim_inflow',
       'inbox_insert',
       'claim_event',
       'plan_wallet_read',

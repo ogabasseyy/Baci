@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { OrderGiglShippingState } from '@/hooks/orders/useOrderGiglShipping';
 import { useTheme } from '@/hooks/useTheme';
 import { formatMerchantPrice } from '@/lib/format-merchant-currency';
@@ -10,7 +10,9 @@ import type {
   OrderGiglReceiver,
   OrderGiglSelectedPlace,
 } from '@/lib/order-gigl-shipping';
-import { CheckoutRecoveryAddressInput } from './CheckoutRecoveryAddressInput';
+import { getGiglWalletDetails } from './getGiglWalletDetails';
+import { ShipmentFlowActionButton } from './ShipmentFlowActionButton';
+import { ShipmentFlowGiglAddress } from './ShipmentFlowGiglAddress';
 import {
   ShipmentOptionCard,
   type ShipmentOptionDetail,
@@ -18,19 +20,6 @@ import {
 
 const formatPrice = (amount: number) =>
   formatMerchantPrice(amount, { payout_currency: 'NGN' });
-
-// The balance only matters when it cannot cover the delivery.
-function getWalletDetails(wallet: Props['wallet']): ShipmentOptionDetail[] {
-  if (!wallet) return [];
-  if (wallet.canBook) return [{ text: 'From your wallet' }];
-  return [
-    { text: `Wallet balance: ${formatPrice(wallet.availableBalance)}` },
-    {
-      text: `Top up ${formatPrice(wallet.shortfall)} to book`,
-      tone: 'warning',
-    },
-  ];
-}
 
 // One line: "GoStandard · 2 days · Abakaliki" (the state when no city).
 function getQuoteSummary(
@@ -56,53 +45,24 @@ interface Props {
   fundingAccount: MerchantWalletFundingAccount | null;
   missingFields: OrderGiglMissingField[];
   onAddressFieldChange: (field: OrderGiglMissingField, value: string) => void;
+  onEditAddress?: () => void;
   onFundWallet: () => void;
   onPlaceSelect: (place: OrderGiglSelectedPlace) => void;
   onRefreshFundingAccount: () => void;
   onModeChange: () => void;
   onRetryQuote: () => void;
   onTransferred: () => void;
+  /** Merchant-facing provider name, e.g. "GIG" — shown as "Ship with …". */
+  providerName: string;
   quote: OrderGiglQuote | null;
   selected: boolean;
   state: OrderGiglShippingState;
   wallet: {
     availableBalance: number;
     canBook: boolean;
+    paidByBaci?: boolean;
     shortfall: number;
   } | null;
-}
-
-const FIELD_LABELS: Record<OrderGiglMissingField, string> = {
-  address: 'Shipping address',
-  city: 'Shipping city',
-  state: 'Shipping state',
-  phone: 'Shipping phone',
-};
-
-function ActionButton({
-  disabled = false,
-  label,
-  onPress,
-}: {
-  disabled?: boolean;
-  label: string;
-  onPress: () => void;
-}) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[panelStyles.button, { backgroundColor: colors.primary }]}
-    >
-      <Text style={{ color: colors.textOnPrimary, fontWeight: '700' }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
 }
 
 export function ShipmentFlowGiglPanel({
@@ -111,12 +71,14 @@ export function ShipmentFlowGiglPanel({
   fundingAccount,
   missingFields,
   onAddressFieldChange,
+  onEditAddress,
   onFundWallet,
   onPlaceSelect,
   onRefreshFundingAccount,
   onModeChange,
   onRetryQuote,
   onTransferred,
+  providerName,
   quote,
   selected,
   state,
@@ -128,14 +90,14 @@ export function ShipmentFlowGiglPanel({
     ? getQuoteSummary(quote, addressDraft)
     : loading
       ? 'Getting a delivery price…'
-      : 'Get a GIG delivery price for this order.';
+      : `Get a ${providerName} delivery price for this order.`;
   const price = quote
     ? formatPrice(quote.price)
     : loading
       ? LOADING_PRICE
       : undefined;
   const details = quote
-    ? getWalletDetails(wallet)
+    ? getGiglWalletDetails(wallet)
     : loading
       ? LOADING_DETAILS
       : [];
@@ -143,7 +105,7 @@ export function ShipmentFlowGiglPanel({
   return (
     <View>
       <ShipmentOptionCard
-        badge="GIG"
+        badge={providerName}
         colors={colors}
         description={description}
         details={details}
@@ -152,74 +114,48 @@ export function ShipmentFlowGiglPanel({
         onPress={onModeChange}
         price={price}
         selected={selected}
-        title="Ship with GIG"
+        title={`Ship with ${providerName}`}
       />
 
-      {missingFields.includes('address') ? (
-        <CheckoutRecoveryAddressInput
-          accessibilityLabel="Search shipping address"
-          address={addressDraft.address ?? ''}
-          disabled={loading}
-          onSearchChange={(text) => onAddressFieldChange('address', text)}
-          onSelect={(place) => {
-            const latitude = Number.parseFloat(place.latitude);
-            const longitude = Number.parseFloat(place.longitude);
-            const hasPin =
-              Number.isFinite(latitude) && Number.isFinite(longitude);
-            onPlaceSelect({
-              address: place.address,
-              city: place.city,
-              state: place.state,
-              latitude: hasPin ? latitude : undefined,
-              longitude: hasPin ? longitude : undefined,
-            });
-          }}
-          placeholder="Search delivery address"
-        />
-      ) : null}
-      {missingFields.map((field) => (
-        <View key={field} style={panelStyles.field}>
-          <Text style={{ color: colors.text }}>{FIELD_LABELS[field]}</Text>
-          <TextInput
-            accessibilityLabel={FIELD_LABELS[field]}
-            onChangeText={(value) => onAddressFieldChange(field, value)}
-            style={[
-              panelStyles.input,
-              { borderColor: colors.border, color: colors.text },
-            ]}
-            value={addressDraft[field] ?? ''}
-          />
-        </View>
-      ))}
-      {missingFields.length > 0 ? (
-        <ActionButton label="Retry quote" onPress={onRetryQuote} />
-      ) : null}
+      <ShipmentFlowGiglAddress
+        addressDraft={addressDraft}
+        loading={loading}
+        missingFields={missingFields}
+        onAddressFieldChange={onAddressFieldChange}
+        onEditAddress={onEditAddress}
+        onPlaceSelect={onPlaceSelect}
+        onRetryQuote={onRetryQuote}
+        selected={selected}
+      />
 
       {selected &&
       quote &&
       wallet &&
+      !wallet.paidByBaci &&
       !wallet.canBook &&
       !fundingAccount &&
       state !== 'funding_pending' ? (
-        <ActionButton
+        <ShipmentFlowActionButton
           disabled={state === 'funding'}
           label="Fund wallet"
           onPress={onFundWallet}
         />
       ) : null}
-      {state === 'funding_pending' && !fundingAccount ? (
+      {state === 'funding_pending' && !fundingAccount && !wallet?.paidByBaci ? (
         <View>
           <Text style={{ color: colors.textSecondary }}>
             Your bank transfer account is being prepared. Check again shortly.
           </Text>
-          <ActionButton
+          <ShipmentFlowActionButton
             label="Check funding status"
             onPress={onRefreshFundingAccount}
           />
         </View>
       ) : null}
 
-      {selected && fundingAccount?.status === 'active' ? (
+      {selected &&
+      !wallet?.paidByBaci &&
+      fundingAccount?.status === 'active' ? (
         <View
           style={[
             panelStyles.account,
@@ -239,13 +175,13 @@ export function ShipmentFlowGiglPanel({
             {fundingAccount.accountName ?? 'Merchant wallet'}
           </Text>
           <View style={panelStyles.copyRow}>
-            <ActionButton
+            <ShipmentFlowActionButton
               label="Copy account number"
               onPress={() =>
                 void Clipboard.setStringAsync(fundingAccount.accountNumber)
               }
             />
-            <ActionButton
+            <ShipmentFlowActionButton
               label="Copy account name"
               onPress={() =>
                 void Clipboard.setStringAsync(
@@ -254,11 +190,14 @@ export function ShipmentFlowGiglPanel({
               }
             />
           </View>
-          <ActionButton label="I've transferred" onPress={onTransferred} />
+          <ShipmentFlowActionButton
+            label="I've transferred"
+            onPress={onTransferred}
+          />
         </View>
       ) : null}
 
-      {state === 'polling' ? (
+      {state === 'polling' && !wallet?.paidByBaci ? (
         <Text style={{ color: colors.textSecondary }}>
           Checking your wallet balance…
         </Text>
@@ -277,18 +216,5 @@ const panelStyles = StyleSheet.create({
     padding: 12,
   },
   accountNumber: { fontSize: 20, fontWeight: '700', letterSpacing: 1 },
-  button: {
-    alignItems: 'center',
-    borderRadius: 20,
-    marginBottom: 10,
-    padding: 10,
-  },
   copyRow: { flexDirection: 'row', gap: 8 },
-  field: { gap: 6, marginBottom: 10 },
-  input: {
-    borderRadius: 10,
-    borderWidth: 1,
-    minHeight: 44,
-    paddingHorizontal: 12,
-  },
 });

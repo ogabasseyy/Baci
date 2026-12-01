@@ -3,8 +3,15 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthResult } from '@/lib/api-auth';
 
+const loadOxygenNetPayableMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<number | null> => null)
+);
+
 vi.mock('@/lib/api-auth', () => ({
   authenticateApiRequest: vi.fn(),
+}));
+vi.mock('@/lib/payments/oxygen/load-oxygen-order-net-payable', () => ({
+  loadOxygenOrderNetPayable: loadOxygenNetPayableMock,
 }));
 
 vi.mock('@/lib/storefront-account-document-data', async () => {
@@ -240,5 +247,42 @@ describe('GET /api/storefront/account/orders/[id]', () => {
     );
 
     consoleErrorSpy.mockRestore();
+  });
+
+  it('attaches net_payable for Oxygen orders', async () => {
+    vi.mocked(authenticateApiRequest).mockResolvedValue(
+      createAuthenticatedAuthResult()
+    );
+    vi.mocked(getStorefrontAccountDocumentData).mockResolvedValue(
+      createDocumentData({
+        order: {
+          ...createDocumentData().order,
+          payment_method: 'oxygen',
+          payment_status: 'partially_paid',
+          total: 100_000,
+        },
+      })
+    );
+    loadOxygenNetPayableMock.mockResolvedValueOnce(75_000);
+
+    const response = await GET(
+      new NextRequest(
+        'http://localhost/api/storefront/account/orders/cfa945fc-9bf4-4485-857c-4d4374adf31f?merchantSlug=ogabassey'
+      ),
+      {
+        params: Promise.resolve({
+          id: 'cfa945fc-9bf4-4485-857c-4d4374adf31f',
+        }),
+      }
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      order: {
+        payment_method: 'oxygen',
+        total: 100_000,
+        net_payable: 75_000,
+      },
+    });
   });
 });

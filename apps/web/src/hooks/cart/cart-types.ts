@@ -14,6 +14,8 @@ export interface SharedCartLineMarkers {
   pendingTempId?: string | null;
   /** True when the line is confirmed but its catalog details failed to load. */
   hydrationFailed?: boolean;
+  /** Persisted catalog status for confirmed lines. Older cache entries omit it. */
+  catalogPlaceholder?: boolean;
 }
 
 export type SharedCartDisplayItem = CartItem & SharedCartLineMarkers;
@@ -119,6 +121,8 @@ export interface CartContextType {
   dismissUpsell: () => void;
   hasSmartCartPro: boolean;
   isHydrated: boolean;
+  /** True while the storefront shell is still binding tenant mutations. */
+  awaitingTenantBinding?: boolean;
   /** Present only when the provider delegates to the shared server cart. */
   sharedCartEnabled?: boolean;
   /** Account linking additionally requires the accounts enrollment. */
@@ -130,6 +134,10 @@ export interface CartContextType {
   sharedCartRef?: { cartId: string; version: number } | null;
   /** Refetches the authoritative snapshot; absent in legacy mode. */
   refreshSharedCart?: () => Promise<void>;
+  /** Ensures a delegated cart session exists for trusted host integrations. */
+  ensureSharedCartSession?: () => Promise<
+    import('./shared-cart-hook-support').EnsureCartResult
+  >;
   /** Last-confirmed-plus-pending sync state; absent in legacy mode. */
   syncStatus?: SharedCartSyncStatus;
   /** Last sync failure code, cleared on the next success. */
@@ -151,6 +159,11 @@ export interface CartContextType {
 }
 
 export interface StorefrontCartProviderProps {
+  /**
+   * True while the layout shell is still resolving the storefront tenant.
+   * Defers storage hydration and blocks mutations until a tenant slug binds.
+   */
+  awaitingTenantBinding?: boolean;
   children: ReactNode;
   enableSmartCartPro?: boolean;
   merchantSlug?: string | null;

@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
-import { useTheme } from '@/hooks/useTheme';
 import { createLogger } from '@/lib/logger';
 import { prepareQuizMobileAds } from '@/services/prepare-quiz-mobile-ads';
 import { fetchQuizEvents, submitQuizAnswer } from '@/services/quiz';
@@ -27,6 +26,7 @@ import {
 import { QuizScreenFeedback } from './QuizScreenFeedback';
 import { QuizScreenModals } from './QuizScreenModals';
 import { createQuizAnswerHandlers } from './quiz-answer-handlers';
+import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
 import { useQuizMusicState } from './use-quiz-music-state';
 import { useQuizQuestionTimer } from './use-quiz-question-timer';
 import { useQuizResultPolling } from './use-quiz-result-polling';
@@ -43,7 +43,7 @@ export function QuizScreen({
   locale,
   onSignIn,
 }: QuizScreenProps = {}) {
-  const { colors } = useTheme();
+  const colors = QUIZ_STAGE_COLORS;
   const styles = createQuizStyles(colors);
   const lobbyStyles = createQuizLobbyStyles(colors);
   const {
@@ -118,10 +118,16 @@ export function QuizScreen({
     dismissRecovery,
     userId: authUserId,
   });
+  const pollingEventId = terminalContext?.eventId ?? v2Attempt?.eventId ?? null;
+  const pollingBackendMode =
+    events.find((e) => e.id === pollingEventId)?.backendMode ??
+    v2Attempt?.backendMode ??
+    'postgres';
   useQuizResultPolling({
     attemptId: terminalContext?.attemptId ?? null,
+    backendMode: pollingBackendMode,
     enabled: status === 'result' && v2LifecycleStatus === 'pending_results',
-    eventId: terminalContext?.eventId ?? v2Attempt?.eventId ?? null,
+    eventId: pollingEventId,
     expectedUserId: authUserId,
     getCurrentUserId: () => useAuthStore.getState().user?.id ?? null,
     onResult: setV2Result,
@@ -138,9 +144,7 @@ export function QuizScreen({
       const loadPublicLobby = authUserId ? fetchQuizEvents : async () => [];
       loadEvents(loadPublicLobby).catch((error) => {
         log.warn('Failed to load quiz events', error);
-        if (mounted) {
-          setError(getQuizErrorMessage(error, 'Quiz action failed'));
-        }
+        if (mounted) setError(getQuizErrorMessage(error, 'Quiz action failed'));
       });
     }
     return () => {
@@ -184,6 +188,7 @@ export function QuizScreen({
     });
   const lifecycleHandlers = createQuizV2LifecycleHandlers({
     attempt: v2Attempt,
+    backendMode: events.find((e) => e.id === v2Attempt?.eventId)?.backendMode,
     expire: expireActiveEvent,
     lockedOptionId,
     retry: retryLockedAnswer,
@@ -212,9 +217,7 @@ export function QuizScreen({
         status={status}
         error={error}
         isDobGateVisible={dobGate.isGateVisible}
-        onRetry={() => {
-          void refreshEvents().then(retryRecovery);
-        }}
+        onRetry={() => void refreshEvents().then(retryRecovery)}
         primaryColor={colors.primary}
         styles={styles}
       />
@@ -237,15 +240,13 @@ export function QuizScreen({
         />
       ) : null}
       {(status === 'question' || status === 'submitting') && attempt ? (
-        <QuizGameplayScrollView styles={styles}>
+        <QuizGameplayScrollView topKey={attempt.question.id} styles={styles}>
           <QuizMusicPlayer />
           <QuizQuestionCard
             attempt={attempt}
             isSubmitting={status === 'submitting'}
             onSelectAnswer={selectAnswer}
-            onSubmit={() => {
-              void handleSubmit();
-            }}
+            onSubmit={() => void handleSubmit()}
             remainingSeconds={remainingSeconds}
             selectedOptionId={selectedOptionId}
             styles={styles}
@@ -258,7 +259,7 @@ export function QuizScreen({
         </View>
       ) : null}
       {(status === 'question' || status === 'submitting') && v2Attempt ? (
-        <QuizGameplayScrollView styles={styles}>
+        <QuizGameplayScrollView topKey={v2Attempt.question?.id} styles={styles}>
           <QuizLiveQuestionCard
             attempt={v2Attempt}
             isSubmitting={status === 'submitting'}
@@ -274,6 +275,7 @@ export function QuizScreen({
       ) : null}
       {status === 'result' ? (
         <QuizResultRoute
+          adsPrewarmFailed={adsPrewarmFailed}
           backHandlerRef={backHandlerRef}
           dismissRecovery={dismissRecovery}
           events={events}

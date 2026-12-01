@@ -18,7 +18,7 @@ describe('durably invalidated PDP freshness', () => {
       'max-age=1800, stale-while-revalidate=86400, stale-if-error=86400'
     );
     expect(headers.vercelCdnCacheControl).toBe(
-      'max-age=300, stale-while-revalidate=86400'
+      'max-age=1800, stale-while-revalidate=86400'
     );
     expect(headers.cacheControl).toBe('public, max-age=0, must-revalidate');
   });
@@ -64,5 +64,21 @@ describe('durably invalidated PDP freshness', () => {
         canUseLongCache,
       })
     ).toBe(canUseLongCache ? 'cacheable' : 'cacheable-self-healing');
+  });
+
+  it('routes metadata-blocking bots to metadata-blocking-bot when public and non-cacheable when private', () => {
+    expect(
+      selectStorefrontDocumentCacheKind({
+        ...publicPdp,
+        isMetadataBlockingBot: true,
+      })
+    ).toBe('metadata-blocking-bot');
+    expect(
+      selectStorefrontDocumentCacheKind({
+        ...publicPdp,
+        cacheable: false,
+        isMetadataBlockingBot: true,
+      })
+    ).toBe('non-cacheable');
   });
 });

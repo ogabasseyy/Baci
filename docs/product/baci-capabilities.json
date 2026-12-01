@@ -1,17 +1,17 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-11-11T08:44:52+00:00",
-  "source_revision": "3a6c47bf695ed9723b24381267989e2c5a34955d",
-  "evidence_digest": "ba52b4ac58fba00c94916357274051f14fc3eed2c6bb0ced2eba02f3ec14a975",
-  "claims_digest": "3cd8636fe17fbca200f3f30ff69b31ad778479efa8f634542da865f8771f7dbe",
-  "review_scope": "Source evidence only. Preserves current main’s OAuth, cart retention and notices, payment reconciliation, merchant protocols and Oxygen pilot boundaries. Full-code storefront MCP remains disabled by default. Owner approval, evidence and public-verification schemas retain their existing validation. Direct local admission, source adoption, rollback and simulated commerce tests cover authority boundaries. Hosted qualification and activation remain separate. Invoice previews and PDFs share the merchant template. Dispatch rechecks both displayed bank accounts and seller registration. Chromium archives have a Turbopack trace regression test.",
+  "reviewed_at": "2026-11-30T12:42:00+00:00",
+  "source_revision": "d3dbf33eb0a7e825e854689fc1136621b40db5a7",
+  "evidence_digest": "a27de2d9f1c58e9039c00811cb71c8fbd1031128163d153a797d932d4d10dcbd",
+  "claims_digest": "4d9e8e02ee3a4dd336b867414d46c4ec260f98925ebd38a23d38805877b4dba5",
+  "review_scope": "Source evidence only. Re-reviewed public platform pricing page (apps/web/src/app/(platform)/pricing/page.tsx) and llms-markdown-platform.ts after upgrading the usebaci.com feature catalog, interactive preview, and pricing matrix; confirmed no unverified capabilities (offline POS, general merchant API access, wholesale commerce, digital fulfillment) were promoted. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
       "title": "Checkout payment configuration",
       "status": "code_evidenced",
       "claim": "Baci implements merchant-configured payment methods, including Paystack, Korapay, Credit Direct and pay on delivery, with country and provider eligibility checks.",
-      "limitations": "Not every gateway is enabled by default or available to every merchant. Country, currency, subaccount and provider configuration apply. Oxygen checkout supports local staging and a policy-controlled production rollout when its runtime and merchant binding are enabled; pilot admission does not establish production transaction readiness. Do not promise settlement timing or successful activation without live evidence.",
+      "limitations": "Not every gateway is enabled by default or available to every merchant. Country, currency, subaccount and provider configuration apply. Oxygen defaults disabled per merchant until enabled in admin payment settings (backfilled true only for enabled production bindings; staging-only bindings stay disabled until toggled). Production storefronts and mobile staging enforce oxygen_enabled, while localhost-only web staging checkout UI remains gated separately until the checkout follow-up (DB workflow start fails closed with 42501). Supports local staging plus a policy-controlled production rollout when runtime and merchant binding are enabled; pilot admission does not establish production readiness. Do not promise settlement timing or activation without live evidence.",
       "source_refs": [
         "apps/web/src/lib/checkout/payment-gateway-availability.ts",
         "apps/web/src/app/dashboard/settings/payments/payment-settings.ts",
@@ -20,7 +20,9 @@
         "apps/web/src/app/api/payments/credit-direct/sign/route.ts",
         "apps/web/src/config/oxygen-storefront-staging.ts",
         "apps/web/src/app/api/payments/oxygen/storefront-availability/route.ts",
-        "supabase/migrations/20261106210000_oxygen_storefront_pilot_availability.sql"
+        "supabase/migrations/20261106210000_oxygen_storefront_pilot_availability.sql",
+        "supabase/migrations/20261125120000_open_oxygen_production_admission.sql",
+        "supabase/migrations/20261125153000_add_oxygen_enabled_feature_setting.sql"
       ]
     },
     {
@@ -98,11 +100,7 @@
       "source_refs": [
         "apps/web/src/lib/invoice-generator.ts",
         "apps/web/src/lib/receipt-pdf-generator.ts",
-        "apps/mobile-admin/hooks/createOrderDetailsReceiptActions.ts",
-        "packages/shared/src/receipt/generate-receipt-html.ts",
-        "packages/shared/src/receipt/receipt-payment-instructions.ts",
-        "apps/web/src/lib/receipt-html-to-pdf.ts",
-        "supabase/migrations/20261110150000_recheck_both_invoice_payment_cards.sql"
+        "apps/mobile-admin/hooks/createOrderDetailsReceiptActions.ts"
       ]
     },
     {
@@ -152,12 +150,29 @@
       "id": "followups",
       "title": "Customer follow-up workflows",
       "status": "code_evidenced",
-      "claim": "Baci mobile-admin implements a customer follow-up queue for failed and stale unpaid checkouts and related order follow-up actions.",
-      "limitations": "This is an operational queue, not evidence of customer groups, full CRM segmentation or guaranteed recovery. Query bounds and contact permissions apply.",
+      "claim": "Baci mobile-admin implements a customer follow-up queue for failed and stale unpaid checkouts, including categorized Oxygen applications. Staff with customer-view permission can see the shared records, and staff with customer-edit permission can also claim and update open work. The app reserves claim and update controls for staff with write access. Removing either permission from a staff member or their role releases open claims. Closed records are read-only. Retained follow-ups show when an order is BNPL approved, paid, refunded, or cancelled. Follow-up rows name known lenders and checkout payment methods. The Customers badge counts confirmed open work, including staff follow-ups that left the checkout feed, and signals when a checkout or staff feed fails to load.",
+      "limitations": "This is an operational queue, not automatic customer outreach or evidence of full CRM segmentation or guaranteed recovery. The app offers claims on queue entries. The RPC accepts an authorized staff claim for an order in the same store even if it has left the checkout feed. Query bounds and contact permissions apply; Oxygen rollout is separately controlled.",
       "source_refs": [
         "apps/mobile-admin/components/customers/FollowUpQueueList.tsx",
         "apps/mobile-admin/hooks/useFollowUpQueue.ts",
-        "apps/mobile-admin/hooks/useFailedOrders.ts"
+        "apps/mobile-admin/hooks/useStaffOrderFollowUps.ts",
+        "supabase/migrations/20261119210000_staff_order_follow_ups.sql",
+        "apps/mobile-admin/hooks/useFailedOrders.ts",
+        "apps/mobile-admin/hooks/useOxygenFollowUps.ts",
+        "apps/mobile-admin/hooks/fetchOxygenFollowUps.ts",
+        "apps/mobile-admin/components/customers/FollowUpOrderCard.tsx",
+        "apps/mobile-admin/lib/follow-up-status.ts",
+        "apps/mobile-admin/app/(admin)/(tabs)/customers.tsx",
+        "supabase/migrations/20261117190000_oxygen_follow_up.sql",
+        "supabase/migrations/20261120081000_release_follow_ups_after_role_changes.sql",
+        "supabase/migrations/20261120071000_staff_follow_up_terminal_and_downgrade.sql",
+        "supabase/migrations/20261120050000_staff_follow_up_permissions.sql",
+        "supabase/migrations/20261117190500_oxygen_follow_up_terminal_outcomes.sql",
+        "supabase/migrations/20261118141000_oxygen_follow_up_failed_orphans.sql",
+        "supabase/migrations/20261118154500_oxygen_follow_up_eligibility_capacity.sql",
+        "apps/mobile-admin/schemas/oxygen-follow-up.ts",
+        "apps/mobile-admin/lib/customers-failed-orders.ts",
+        "apps/mobile-admin/app/(admin)/(tabs)/_layout.tsx"
       ]
     },
     {

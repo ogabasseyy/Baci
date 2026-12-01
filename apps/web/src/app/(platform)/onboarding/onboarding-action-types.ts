@@ -3,8 +3,11 @@ import type { BrandColors } from '@/types';
 export type ServerActionState = {
   message: string;
   success: boolean;
+  code?: string;
   businessName?: string;
   merchantId?: string;
+  merchantSlug?: string;
+  isNewlyCompleted?: boolean;
   errors?: { fieldErrors: Record<string, string[] | undefined> };
 };
 

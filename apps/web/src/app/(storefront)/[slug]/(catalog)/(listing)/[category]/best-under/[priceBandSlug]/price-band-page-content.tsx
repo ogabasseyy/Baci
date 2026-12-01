@@ -6,6 +6,7 @@ import { formatDisplayCurrency } from '@/lib/format-display-currency';
 import type { NormalizedProduct } from '@/lib/normalize-product';
 import { buildPriceBandPageSchemas } from '@/lib/storefront-compare/compare-schema';
 import { loadPriceBandPage } from '@/lib/storefront-compare/load-price-band-page';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 
 type LoadedPriceBandPage = NonNullable<
   Awaited<ReturnType<typeof loadPriceBandPage>>
@@ -64,6 +65,10 @@ export async function PriceBandPageContent({
 
   if (!page?.isIndexable) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(page.merchant)) {
+    return null;
   }
 
   const formatProductPrice = (amount: number) =>

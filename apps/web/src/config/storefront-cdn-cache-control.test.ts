@@ -12,9 +12,9 @@ describe('buildStorefrontDocumentCacheHeaders', () => {
       expect(headers.cacheControl).not.toContain('no-store');
     });
 
-    it("caches short on Vercel's CDN with a long stale-while-revalidate", () => {
+    it("caches on Vercel's CDN with a 1-hour fresh window and long stale-while-revalidate", () => {
       expect(headers.vercelCdnCacheControl).toBe(
-        'max-age=300, stale-while-revalidate=86400'
+        'max-age=3600, stale-while-revalidate=86400'
       );
     });
 
@@ -50,6 +50,23 @@ describe('buildStorefrontDocumentCacheHeaders', () => {
       'max-age=300, stale-while-revalidate=86400'
     );
     expect(headers.cdnCacheControl).toBeNull();
+  });
+
+  describe('metadata-blocking bot document (Cloudflare cache-poisoning guard)', () => {
+    const headers = buildStorefrontDocumentCacheHeaders(
+      'metadata-blocking-bot'
+    );
+
+    it('emits private, no-store on CDN-Cache-Control so Cloudflare never caches BYPASS responses', () => {
+      expect(headers.cdnCacheControl).toBe('private, no-store');
+    });
+
+    it('keeps Vercel CDN and browser headers non-cacheable', () => {
+      expect(headers.vercelCdnCacheControl).toBeNull();
+      expect(headers.cacheControl).toBe(
+        'private, no-store, max-age=0, must-revalidate'
+      );
+    });
   });
 
   describe('non-cacheable storefront document (never-cache exclusions)', () => {

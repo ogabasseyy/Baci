@@ -88,4 +88,65 @@ describe('admin notification navigation edge cases', () => {
       getAdminNotificationNavigationTarget({ type: 'jumia_order' })
     ).toEqual({ screen: 'orders' });
   });
+
+  it('opens the order for a single unconfirmed BNPL payment alert', () => {
+    expect(
+      getAdminNotificationNavigationTarget({
+        type: 'stuck_bnpl_alert',
+        order_id: 'order-7',
+      })
+    ).toEqual({ screen: 'order', params: { id: 'order-7' } });
+  });
+
+  it('opens the orders list when the BNPL alert covers several orders', () => {
+    expect(
+      getAdminNotificationNavigationTarget({
+        type: 'stuck_bnpl_alert',
+        stuck_order_count: 3,
+      })
+    ).toEqual({ screen: 'orders' });
+  });
+});
+
+describe('customer message notification navigation', () => {
+  it('routes a numeric conversation id to that conversation', () => {
+    expect(
+      getAdminNotificationNavigationTarget({
+        type: 'customer_message',
+        conversation_id: 4821,
+      })
+    ).toEqual({ screen: 'message', params: { id: '4821' } });
+  });
+
+  it('ignores extra keys such as the follow-up and handover markers', () => {
+    expect(
+      getAdminNotificationNavigationTarget({
+        type: 'customer_message',
+        conversation_id: 4821,
+        follow_up: true,
+        handover: true,
+      })
+    ).toEqual({ screen: 'message', params: { id: '4821' } });
+  });
+
+  it('accepts a numeric string id', () => {
+    expect(
+      getAdminNotificationNavigationTarget({
+        type: 'customer_message',
+        conversationId: '77',
+      })
+    ).toEqual({ screen: 'message', params: { id: '77' } });
+  });
+
+  it('falls back to the messages list for a missing or malformed id', () => {
+    expect(
+      getAdminNotificationNavigationTarget({ type: 'customer_message' })
+    ).toEqual({ screen: 'messages' });
+    expect(
+      getAdminNotificationNavigationTarget({
+        type: 'customer_message',
+        conversation_id: '../orders',
+      })
+    ).toEqual({ screen: 'messages' });
+  });
 });

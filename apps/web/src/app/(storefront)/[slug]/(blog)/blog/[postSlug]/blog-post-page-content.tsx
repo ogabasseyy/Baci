@@ -8,6 +8,7 @@ import { InformationalClusterPanel } from '@/components/storefront/ogabassey/seo
 import { Button } from '@/components/ui/button';
 import { hasBlogAuthorPage } from '@/lib/blog-authors';
 import { getBlogPostRedirect } from '@/lib/blog-post-redirects';
+import { isTecnoSponsoredBlogUrl } from '@/lib/posthog/is-tecno-sponsored-blog-url';
 import { getRequestLocale } from '@/lib/request-locale';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
@@ -15,6 +16,7 @@ import { generateSlug } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildInformationalClusterModel } from '@/lib/storefront-content/build-informational-cluster-model';
 import { loadClassifiedClusterPosts } from '@/lib/storefront-content/load-classified-cluster-posts';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { isDomainIdentifier } from '@/lib/validation';
 import { StorefrontRouteNotFoundContent } from '../../../storefront-route-not-found-content';
@@ -23,8 +25,12 @@ import { BlogPostBody } from './BlogPostBody';
 import { BlogPostBodyFallback } from './BlogPostBodyFallback';
 import { buildCanonicalBlogPostUrl } from './blog-post-content';
 import { BlogPostShell } from './blog-post-shell';
-import { buildBlogPostStructuredData } from './blog-post-structured-data';
+import {
+  buildBlogPostStructuredData,
+  isOrganizationBlogAuthor,
+} from './blog-post-structured-data';
 import { getResolvedBlogPost } from './get-resolved-blog-post';
+import { TecnoBlogClickTracker } from './tecno-blog-click-tracker';
 import { ViewCounter } from './view-counter';
 
 interface BlogPostPageContentProps {
@@ -92,6 +98,9 @@ async function renderBlogPostContent({
   }
 
   const { merchant, post, relatedPosts, relatedProducts } = data;
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const content = post.content || '';
   const baseUrl = buildStoreUrl(merchant);
   const blogIndexUrl = `${baseUrl}/blog`;
@@ -107,6 +116,12 @@ async function renderBlogPostContent({
   const hasAuthorHub = Boolean(
     post.author_name && hasBlogAuthorPage(post.author_name, merchant.slug)
   );
+  const isOrganizationAuthor = isOrganizationBlogAuthor({
+    authorName,
+    hasAuthorHub,
+    merchantBusinessName: merchant.business_name,
+    postAuthorName: post.author_name,
+  });
   const authorSlug =
     hasAuthorHub && post.author_name ? generateSlug(post.author_name) : null;
   const authorHref = authorSlug
@@ -119,6 +134,7 @@ async function renderBlogPostContent({
   const structuredData = buildBlogPostStructuredData({
     catalogPrices: { products: relatedProducts, currencySource: merchant },
     author: {
+      type: isOrganizationAuthor ? 'Organization' : 'Person',
       id: authorId,
       image: post.author_image_url ?? undefined,
       name: authorName,
@@ -187,6 +203,10 @@ async function renderBlogPostContent({
 
   const body = (
     <>
+      {/* Intentional canonical custom-domain gate so draft previews and usebaci.com subdomain visits do not fire campaign click events. */}
+      {!isDraftMode && isTecnoSponsoredBlogUrl(postUrl) && (
+        <TecnoBlogClickTracker />
+      )}
       <Suspense fallback={<BlogPostBodyFallback />}>
         <BlogPostBody
           basePath={basePath}

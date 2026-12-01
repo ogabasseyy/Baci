@@ -35,9 +35,10 @@ function getSyncOrigin(): string | null {
 
 /**
  * Best-effort trigger to refresh Vercel Edge Config domain mappings.
- * Failures are logged but never thrown to avoid breaking user flows.
+ * Failures are logged and return `false` (never thrown) so callers that require
+ * confirmed publication can retry explicitly.
  */
-export async function triggerDomainEdgeConfigSync(): Promise<void> {
+export async function triggerDomainEdgeConfigSync(): Promise<boolean> {
   const authToken = process.env.EDGE_CONFIG_SYNC_SECRET?.trim().replace(
     /[\r\n]/g,
     ''
@@ -48,12 +49,12 @@ export async function triggerDomainEdgeConfigSync(): Promise<void> {
         '[Edge Config Sync Trigger] EDGE_CONFIG_SYNC_SECRET is missing; VERCEL_API_TOKEN fallback is no longer used.'
       );
     }
-    return;
+    return false;
   }
 
   try {
     const origin = getSyncOrigin();
-    if (!origin) return;
+    if (!origin) return true;
 
     const syncUrl = `${origin}${EDGE_CONFIG_SYNC_PATH}`;
 
@@ -71,10 +72,14 @@ export async function triggerDomainEdgeConfigSync(): Promise<void> {
         status: response.status,
         statusText: response.statusText,
       });
+      return false;
     }
+
+    return true;
   } catch (error) {
     console.error('[Edge Config Sync Trigger] Sync request failed', {
       error,
     });
+    return false;
   }
 }

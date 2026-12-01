@@ -9,10 +9,21 @@ import {
 } from 'react';
 import type { CurrencyConfig } from '@/lib/currency';
 import type { Product as CartProduct } from '@/lib/products';
+import type { CriticalAddToCartBlocker } from './critical-add-to-cart-blocker';
+import type {
+  CriticalCartProduct,
+  CriticalCartProductInput,
+} from './critical-cart-product';
 import type { InitialCriticalVariantSelection } from './critical-commerce-selection';
 
 export interface OgabasseyPdpCriticalCommerceProviderProps {
-  cartProduct: CartProduct;
+  /**
+   * True while a sibling Suspense query synchronizer streams URL ?offer_id
+   * or ?variant_id params after the static critical shell mounts. Purchase
+   * actions stay gated until query sync delivers its initial state.
+   */
+  awaitingQuerySelectionSync?: boolean;
+  cartProduct: CriticalCartProductInput;
   children: ReactNode;
   currency?: CurrencyConfig;
   initialVariantSelection?: InitialCriticalVariantSelection;
@@ -33,12 +44,21 @@ export interface OgabasseyPdpCriticalCommerceProviderProps {
 }
 
 export interface OgabasseyPdpCriticalCommerceState {
+  /** True once the shopper tapped Add to cart while it was blocked. */
+  /** Blocked Add to cart taps since the last option choice. */
+  addToCartBlockedAttempt: number;
+  /** Why Add to cart is blocked; null when the selection is buyable. */
+  addToCartBlocker: CriticalAddToCartBlocker | null;
   canAddToCart: boolean;
   currency: CurrencyConfig;
   explicitSelectedAxes: string[];
-  handleAddToCart: () => void;
+  handleAddToCart: (event?: { currentTarget: Element }) => void;
   handleAttributeSelection: (axis: string, value: string) => void;
+  handleDecrementCartQuantity: () => void;
+  handleIncrementCartQuantity: () => void;
   isAtMaxQuantity: boolean;
+  isAtMinCartQuantity: boolean;
+  isQuerySelectionPending?: boolean;
   maxQuantity: number | null;
   productForCart: CartProduct;
   quantity: number;
@@ -55,8 +75,21 @@ export interface OgabasseyPdpCriticalCommerceState {
   setQuantity: Dispatch<SetStateAction<number>>;
   variantAxisOptions: Record<string, string[]>;
   variantCount: number;
-  variants: CartProduct['variants'];
+  variants: CriticalCartProduct['variants'];
 }
+
+export interface OgabasseyPdpCriticalQuerySelectionSync {
+  canonicalReset?: boolean;
+  initialVariantSelection?: InitialCriticalVariantSelection;
+  initialOfferId?: string | null;
+  /** Marks query selection synchronization as pending while the next route streams. */
+  pending?: boolean;
+  routeOfferMissing?: boolean;
+}
+
+export const OgabasseyPdpCriticalQuerySyncContext = createContext<
+  ((selection: OgabasseyPdpCriticalQuerySelectionSync) => void) | null
+>(null);
 
 export const OgabasseyPdpCriticalCommerceContext =
   createContext<OgabasseyPdpCriticalCommerceState | null>(null);

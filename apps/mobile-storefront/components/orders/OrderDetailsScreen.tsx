@@ -18,6 +18,7 @@ import {
   OrderDetailsSummaryCard,
 } from '@/components/orders/OrderDetailsSummaryCard';
 import { OrderDetailsTimelineCard } from '@/components/orders/OrderDetailsTimelineCard';
+import { OxygenOrderPlanCard } from '@/components/orders/OxygenOrderPlanCard';
 import { useOrderDetailsController } from '@/components/orders/use-order-details-controller';
 import { ReceiptPreviewModal } from '@/components/receipts/ReceiptPreviewModal';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -40,6 +41,7 @@ import {
 } from '@/lib/post-purchase-actions';
 import { createInsuranceFlowActions } from './insurance-flow-actions';
 import { orderDetailsScreenStyles as styles } from './OrderDetailsScreen.styles';
+import { OxygenOrderResume } from './OxygenOrderResume';
 import { formatOrderDetailsDate } from './order-details.helpers';
 
 export function OrderDetailsScreen() {
@@ -63,6 +65,7 @@ export function OrderDetailsScreen() {
     merchantInfo,
     order,
     receiptPreview,
+    userId,
   } = useOrderDetailsController();
 
   if (isLoading) {
@@ -168,6 +171,8 @@ export function OrderDetailsScreen() {
             />
           )}
 
+          <OxygenOrderResume order={order} />
+
           <OrderDetailsItemsCard
             colors={colors}
             items={order.items}
@@ -202,6 +207,14 @@ export function OrderDetailsScreen() {
             paymentStatus={order.payment_status}
             summaryBreakdown={summaryBreakdown}
           />
+
+          {userId && order.payment_method === 'oxygen' && (
+            <OxygenOrderPlanCard
+              colors={colors}
+              orderId={order.id}
+              userId={userId}
+            />
+          )}
 
           <OrderDetailsActionsCard
             canCancel={canCancel}

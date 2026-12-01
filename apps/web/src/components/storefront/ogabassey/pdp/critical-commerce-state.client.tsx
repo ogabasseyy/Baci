@@ -1,32 +1,30 @@
 'use client';
 
-import { normalizeCanonicalProductCondition } from '@baci/shared/lib/product-condition';
+import { SHARED_CART_MAX_QUANTITY_PER_LINE } from '@baci/shared/cart';
 import {
-  resolveDefaultVariantSelection,
-  resolveLowestPricedVariantSelection,
   resolveVariantDisplaySelection,
   resolveVariantSelection,
 } from '@baci/shared/lib/product-default-variant';
 import { useEffect, useState } from 'react';
-import { filterDefaultAdvertisedVariants } from '@/lib/default-advertised-variants';
-import {
-  canonicalizeVariantAxis,
-} from '@/components/storefront/ogabassey/variant-attributes';
+import { canonicalizeVariantAxis } from '@/components/storefront/ogabassey/variant-attributes';
+import { useCart } from '@/hooks/cart';
+import { completeCriticalSelectionChange } from './complete-critical-selection-change';
+import { useCriticalAddToCartBlocker } from './critical-add-to-cart-blocker.client';
 import { useCriticalCommerceCartActions } from './critical-commerce-cart-actions.client';
+import { useCriticalRouteOfferState } from './critical-commerce-route-offer';
 import {
   DEFAULT_CRITICAL_PRICE_CURRENCY,
   getVariantAxesWithMultipleOptions,
   normalizeCriticalVariantProduct,
-  pickInitialSelectedAttributes,
 } from './critical-commerce-selection';
-import { buildCriticalInitialVariantIntent } from './critical-commerce-initial-intent';
-import { completeCriticalSelectionChange } from './complete-critical-selection-change';
-import { useCriticalRouteOfferState } from './critical-commerce-route-offer';
 import {
   OgabasseyPdpCriticalCommerceContext,
   type OgabasseyPdpCriticalCommerceProviderProps,
+  OgabasseyPdpCriticalQuerySyncContext,
 } from './critical-commerce-state-context.client';
+import { resolveMissingCriticalVariantAxes } from './critical-missing-variant-axes';
 import { getRenderableCriticalVariantAxes } from './critical-variant-selector-options';
+import { useCriticalCommerceQuerySync } from './use-critical-commerce-query-sync.client';
 
 export {
   useOgabasseyPdpCriticalCommerce,
@@ -34,6 +32,7 @@ export {
 } from './critical-commerce-state-context.client';
 
 export function OgabasseyPdpCriticalCommerceProvider({
+  awaitingQuerySelectionSync = false,
   cartProduct,
   children,
   currency = DEFAULT_CRITICAL_PRICE_CURRENCY,
@@ -49,69 +48,37 @@ export function OgabasseyPdpCriticalCommerceProvider({
     variantAxisOptions
   );
   const variants = selectionCartProduct.variants || [];
-  const firstViewportVariantAxes = getRenderableCriticalVariantAxes(
+  const renderableVariantAxes = getRenderableCriticalVariantAxes(
     variantAxes,
     variants,
     variantAxisOptions
   );
   const requiredVariantAxes = getVariantAxesWithMultipleOptions(variants);
-  const renderableVariantAxes = firstViewportVariantAxes;
   const hiddenRequiredVariantAxes = requiredVariantAxes.filter(
     (axis) => !renderableVariantAxes.includes(axis)
   );
-  const initialVariantIntent = buildCriticalInitialVariantIntent({
-    attributes: initialVariantSelection?.attributes,
-    condition: initialVariantSelection?.condition,
-    requiredAxes: [...requiredVariantAxes, ...renderableVariantAxes],
+  const {
+    applyUserAttributeSelection,
+    defaultVariantSelection,
+    effectiveOfferId,
+    effectiveRouteOfferMissing,
+    explicitSelectedAxes,
+    handleQuerySelectionSync,
+    isQuerySelectionPending,
+    selectedAttributes,
+    selectedVariantId,
+  } = useCriticalCommerceQuerySync({
+    awaitingQuerySelectionSync,
+    initialOfferId,
+    initialVariantSelection,
+    renderableVariantAxes,
+    requiredVariantAxes,
+    routeOfferMissing,
+    selectionCartProduct,
+    variantAxisOptions,
+    variants,
   });
-  const explicitVariantCondition = initialVariantIntent.explicitCondition;
-  // PDP opens on the cheapest buyable variant unless the route supplied an
-  // explicit condition. Preserve URL intent first, then fall back to the
-  // PDP-only price-first default; feeds/cart keep the shared condition-first
-  // resolver.
-  const defaultSelectionProduct = {
-    ...selectionCartProduct,
-    variants: filterDefaultAdvertisedVariants(variants, selectionCartProduct),
-  };
-  const conditionDefaultVariantSelection =
-    selectionCartProduct.has_variants && explicitVariantCondition
-      ? resolveDefaultVariantSelection(defaultSelectionProduct, {
-          condition: explicitVariantCondition,
-        })
-      : null;
-  const priceDefaultVariantSelection = selectionCartProduct.has_variants
-    ? resolveLowestPricedVariantSelection(defaultSelectionProduct)
-    : null;
-  const defaultVariantSelection = selectionCartProduct.has_variants
-    ? (conditionDefaultVariantSelection ??
-      priceDefaultVariantSelection ??
-      resolveDefaultVariantSelection(defaultSelectionProduct, {
-        condition: explicitVariantCondition,
-      }))
-    : null;
-  const initialDisplayVariantSelection = selectionCartProduct.has_variants
-    ? (resolveVariantDisplaySelection(selectionCartProduct, {
-        attributes: initialVariantIntent.resolverAttributes,
-        condition: explicitVariantCondition,
-        variantId: initialVariantSelection?.variantId,
-      }) ?? defaultVariantSelection)
-    : null;
-  const [selectedAttributes, setSelectedAttributes] = useState<
-    Record<string, string>
-  >(() =>
-    pickInitialSelectedAttributes({
-      explicitAttributes: initialVariantIntent.selectedAttributes,
-      fallbackAxisOptions: variantAxisOptions,
-      renderableVariantAxes,
-      selection: initialDisplayVariantSelection,
-    })
-  );
-  const [selectedVariantId, setSelectedVariantId] = useState<
-    string | undefined
-  >(initialVariantSelection?.variantId);
-  const [explicitSelectedAxes, setExplicitSelectedAxes] = useState<string[]>(
-    () => initialVariantIntent.explicitSelectedAxes
-  );
+
   const selectedVariantCondition = selectedAttributes.condition;
   const resolverSelectedAttributes = Object.fromEntries(
     Object.entries(selectedAttributes).filter(([axis]) => axis !== 'condition')
@@ -143,8 +110,8 @@ export function OgabasseyPdpCriticalCommerceProvider({
     productForCart,
     routeOfferMissingActive,
   } = useCriticalRouteOfferState({
-    routeOfferMissing,
-    initialOfferId,
+    routeOfferMissing: effectiveRouteOfferMissing,
+    initialOfferId: effectiveOfferId,
     selectionCartProduct,
     selectedVariantSelection,
     hasPurchasableVariantSelection: Boolean(
@@ -152,20 +119,16 @@ export function OgabasseyPdpCriticalCommerceProvider({
     ),
     selectedCondition: selectedVariantCondition,
   });
-  const hasRequiredVariantSelection =
-    renderableVariantAxes.length === 0 ||
-    renderableVariantAxes.every((axis) => selectedAttributes[axis]);
-  function getSelectedAxisValue(axis: string) {
-    if (axis === 'condition') {
-      return selectedAttributes.condition;
-    }
-
-    return selectedAttributes[axis];
-  }
-
-  const missingHiddenRequiredVariantAxes = hiddenRequiredVariantAxes.filter(
-    (axis) => !(explicitSelectedAxes.includes(axis) && getSelectedAxisValue(axis))
-  );
+  const { missingHiddenRequiredVariantAxes, missingRenderableVariantAxes } =
+    resolveMissingCriticalVariantAxes({
+      explicitSelectedAxes,
+      hiddenRequiredVariantAxes,
+      renderableVariantAxes,
+      resolvedVariant: purchasableVariantSelection?.variant,
+      selectedAttributes,
+      variants,
+    });
+  const hasRequiredVariantSelection = missingRenderableVariantAxes.length === 0;
   const hasRequiredHiddenVariantSelection =
     missingHiddenRequiredVariantAxes.length === 0;
   const missingHiddenRequiredVariantAxisKey =
@@ -173,12 +136,23 @@ export function OgabasseyPdpCriticalCommerceProvider({
   const hasPurchasableVariantSelection =
     !selectionCartProduct.has_variants ||
     Boolean(effectivePurchasableVariantSelection);
-  const maxQuantity = productForCart.manage_stock
+  const hasExactVariantSelection =
+    hasRequiredVariantSelection &&
+    hasRequiredHiddenVariantSelection &&
+    hasPurchasableVariantSelection;
+  const { awaitingTenantBinding = false, sharedCartEnabled = false } =
+    useCart();
+  const stockLimit = productForCart.manage_stock
     ? Math.max(
         0,
         typeof productForCart.stock === 'number' ? productForCart.stock : 0
       )
     : null;
+  const maxQuantity = sharedCartEnabled
+    ? stockLimit === null
+      ? SHARED_CART_MAX_QUANTITY_PER_LINE
+      : Math.min(stockLimit, SHARED_CART_MAX_QUANTITY_PER_LINE)
+    : stockLimit;
   const [quantity, setQuantity] = useState(maxQuantity === 0 ? 0 : 1);
   const [previousMaxQuantity, setPreviousMaxQuantity] = useState(maxQuantity);
 
@@ -214,14 +188,47 @@ export function OgabasseyPdpCriticalCommerceProvider({
     });
   }
 
-  const isAtMaxQuantity = maxQuantity !== null && quantity >= maxQuantity;
   const canAddToCart =
+    !isQuerySelectionPending &&
+    !awaitingTenantBinding &&
     hasRequiredVariantSelection &&
     hasRequiredHiddenVariantSelection &&
     hasPurchasableVariantSelection &&
     !routeOfferMissingActive &&
     quantity >= 1 &&
     (maxQuantity === null || (maxQuantity > 0 && quantity <= maxQuantity));
+
+  const {
+    handleAddToCart: submitAddToCart,
+    handleDecrementCartQuantity,
+    handleIncrementCartQuantity,
+    isAtMinCartQuantity,
+    quantityInCart,
+  } = useCriticalCommerceCartActions({
+    activeRouteOffer,
+    canAddToCart,
+    effectivePurchasableVariantSelection,
+    hasExactVariantSelection,
+    isQuerySelectionPending,
+    maxQuantity,
+    productForCart,
+    quantity,
+  });
+  const activeQuantity = quantityInCart > 0 ? quantityInCart : quantity;
+  const isAtMaxQuantity =
+    maxQuantity !== null && activeQuantity >= maxQuantity;
+  const { clearAddToCartBlockedAttempt, ...addToCartControls } =
+    useCriticalAddToCartBlocker({
+      canAddToCart,
+      maxQuantity,
+      missingAxes: missingRenderableVariantAxes,
+      missingHiddenAxes: missingHiddenRequiredVariantAxes,
+      querySelectionPending: isQuerySelectionPending,
+      routeOfferMissingActive,
+      submitAddToCart,
+      tenantBindingPending: awaitingTenantBinding,
+      visibleAxes: renderableVariantAxes,
+    });
 
   function handleAttributeSelection(axis: string, value: string) {
     const normalizedAxis = canonicalizeVariantAxis(axis);
@@ -241,51 +248,46 @@ export function OgabasseyPdpCriticalCommerceProvider({
       variantAxisOptions
     );
 
-    setSelectedVariantId(undefined);
-    setExplicitSelectedAxes((current) => {
-      const nextAxes = new Set(current);
-      nextAxes.add(normalizedAxis);
-      for (const hiddenAxis of hiddenRequiredVariantAxes) {
-        if (nextSelection[hiddenAxis]?.trim()) {
-          nextAxes.add(hiddenAxis);
-        }
-      }
-      return [...nextAxes];
-    });
-    setSelectedAttributes(nextSelection);
+    clearAddToCartBlockedAttempt();
+    applyUserAttributeSelection(nextSelection, [
+      normalizedAxis,
+      ...hiddenRequiredVariantAxes.filter((hiddenAxis) =>
+        Boolean(nextSelection[hiddenAxis]?.trim())
+      ),
+    ]);
   }
 
-  const { handleAddToCart, quantityInCart } = useCriticalCommerceCartActions({
-    activeRouteOffer,
-    canAddToCart,
-    effectivePurchasableVariantSelection,
-    productForCart,
-    quantity,
-  });
-
   return (
-    <OgabasseyPdpCriticalCommerceContext.Provider
-      value={{
-        canAddToCart,
-        currency,
-        explicitSelectedAxes,
-        handleAddToCart,
-        handleAttributeSelection,
-        isAtMaxQuantity,
-        maxQuantity,
-        productForCart,
-        quantity,
-        quantityInCart,
-        renderableVariantAxes,
-        routeOfferMissingActive,
-        selectedAttributes,
-        setQuantity,
-        variantAxisOptions,
-        variantCount,
-        variants,
-      }}
+    <OgabasseyPdpCriticalQuerySyncContext.Provider
+      value={handleQuerySelectionSync}
     >
-      {children}
-    </OgabasseyPdpCriticalCommerceContext.Provider>
+      <OgabasseyPdpCriticalCommerceContext.Provider
+        value={{
+          ...addToCartControls,
+          canAddToCart,
+          currency,
+          explicitSelectedAxes,
+          handleAttributeSelection,
+          handleDecrementCartQuantity,
+          handleIncrementCartQuantity,
+          isAtMaxQuantity,
+          isAtMinCartQuantity,
+          isQuerySelectionPending,
+          maxQuantity,
+          productForCart,
+          quantity,
+          quantityInCart,
+          renderableVariantAxes,
+          routeOfferMissingActive,
+          selectedAttributes,
+          setQuantity,
+          variantAxisOptions,
+          variantCount,
+          variants,
+        }}
+      >
+        {children}
+      </OgabasseyPdpCriticalCommerceContext.Provider>
+    </OgabasseyPdpCriticalQuerySyncContext.Provider>
   );
 }

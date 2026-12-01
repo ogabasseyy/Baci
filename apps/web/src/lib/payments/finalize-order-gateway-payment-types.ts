@@ -1,14 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { BankCardOfferTerminalStatus } from '@/schemas/bank-card-offer-terminal-status';
 import type { BlockedOrderPaymentOutcome } from './file-blocked-order-payment-review';
 
 export interface FinalizeOrderGatewayPaymentArgs {
   supabase: SupabaseClient;
   transaction: FinalizeOrderGatewayPaymentTransaction;
   orderId: string;
-  gateway: 'juicyway' | 'paystack' | 'korapay';
+  gateway: 'juicyway' | 'paystack' | 'korapay' | 'piggyvest';
   reference: string;
-  gatewayResponse: Record<string, unknown>;
-  wonTransactionFlip: boolean;
+  gatewayResponse?: Record<string, unknown>;
+  wonTransactionFlip?: boolean;
   actor: string;
   scheduleAfter: (task: () => Promise<void>) => void;
   // Aborts the awaited network leg (the paid-email send) when the caller
@@ -27,11 +28,19 @@ export interface FinalizeOrderGatewayPaymentArgs {
    * promoting. Unset preserves the legacy behavior.
    */
   expectedOutstandingMinor?: number | null;
+  /** This sweep pass can record only the corroborated terminal status. */
+  expectedBankOfferTerminalStatus?: BankCardOfferTerminalStatus;
 }
 
 export type FinalizeOrderGatewayPaymentOutcome =
   | { kind: 'captured_held'; duplicate: boolean; reason: string }
   | { kind: 'capture_evidence_review'; duplicate: boolean; reason: string }
+  | { kind: 'bank_offer_capture_review'; temporaryHold?: true }
+  | { kind: 'bank_offer_verification_wait'; providerUnavailable: boolean }
+  | {
+      kind: 'bank_offer_terminal';
+      status: BankCardOfferTerminalStatus;
+    }
   | { kind: 'capture_hold_failed'; error: unknown }
   | { kind: 'completion_failed'; error: unknown }
   | BlockedOrderPaymentOutcome
@@ -52,6 +61,11 @@ export type FinalizeOrderGatewayPaymentOutcome =
       // snapshot (cron sweeps) use this — not the snapshot — to decide
       // whether the capture is a possible duplicate charge.
       capturedOnPaidOrder?: boolean;
+      // True only when a paid-order side effect (email, settlement, ...)
+      // failed or was deferred on this pass and is still owed. Absent
+      // otherwise. Callers whose gateway the generic side-effect drain does
+      // not heal use it to keep their own retry going.
+      sideEffectsIncomplete?: true;
     };
 
 export interface FinalizeOrderGatewayPaymentTransaction {

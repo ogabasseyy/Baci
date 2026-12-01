@@ -85,6 +85,7 @@ Some cron work intentionally remains in the web app because it needs web-only ru
   `docs/deploy/shared-cart-rollout.md`. Log:
   `/home/bassey/baci-workers/logs/cart-notice-health.log`.
 - `/api/cron/reconcile-gateway-paid-orders`, scheduled hourly at :20. Re-verifies Paystack payment attempts older than 12 hours on paid or partially paid orders with a separate completed payment, and clears only references currently reported abandoned or failed by Paystack. A DVA placeholder may also be cleared after Paystack returns 404 when the placeholder itself carries the DVA marker. Older unmarked 404s stay open for manual verification. Pending, successful, and unverifiable attempts remain open. The sweep rotates unresolved rows so old attempts cannot starve later ones. It also heals "wedged" gateway orders (completed transaction, order never flipped to paid) after re-verifying with the gateway, then drains failed paid-order side effects (settlement / receipt email / ad tracking). Log: `/home/bassey/baci-workers/logs/reconcile-gateway-paid-orders.log`.
+- `/api/cron/piggyvest-invoice-confirm`, scheduled every minute. Finishes Ogabassey invoice payments whose exact PiggyVest transfer the webhook already claimed (creates the piggyvest transaction, finalizes the order, books a direct-to-merchant settlement). Counts only in the response; any failed item returns 500. Log: `/home/bassey/baci-workers/logs/piggyvest-invoice-confirm.log`.
 - `/api/cron/wallet-payouts`, scheduled daily at 06:00.
 - `/api/cron/vtu-cashback-summaries`, scheduled monthly on the 1st at 08:30.
 - `/api/cron/publish-scheduled-posts`, scheduled every 15 minutes.
@@ -106,13 +107,19 @@ the signed trigger service, with cron only as the 10-minute fallback sweep.
 
 These entries require `BACI_WEB_BASE_URL` and `CRON_SECRET` in `/home/bassey/baci-workers/.env`. `BACI_WEB_BASE_URL` must be an `https://` TLS-terminated production web origin, for example `https://ogabassey.com`; do not use `http://` for production web cron calls because `CRON_SECRET` is sent on each request. `CRON_SECRET` must exist in both the VPS worker environment and the web deployment environment with the same value; rotate both copies together through the normal secret-management process.
 
-## Direct Petrock and Quiz Minute Workers
+## Direct Petrock and Quiz Workers
 
-Petrock reconciliation and quiz finalization run directly from the VPS every
-minute through `bin/process-petrock-reconciliation.sh` and
-`bin/process-quiz-finalization.sh`. This is the normal production path; the
-existing `CRON_SECRET`-authenticated `/api/cron/petrock-reconcile` and
-`/api/quiz/finalize` routes remain manual fallbacks only.
+Petrock reconciliation runs every minute through
+`bin/process-petrock-reconciliation.sh`. Supabase's quiz deadline clock owns
+scheduled quiz deadlines. The continuous VPS quiz worker refreshes the
+approval gate, expires unclaimed awards, closes legacy events, and invalidates
+product caches. If `quiz_deadline_clock_health_v2` has not reported for 60
+seconds, reports a failing run, or cannot be read, that worker processes the
+deadlines itself until the clock is healthy again, and logs a warning each time.
+A one-shot VPS quiz run can also process deadlines, but the minute crontab entry
+shares the continuous worker's lock and runs only while that service is down.
+The `CRON_SECRET`-authenticated `/api/cron/petrock-reconcile` and
+`/api/quiz/finalize` routes remain manual fallbacks.
 
 The direct workers load the full Baci checkout environment and use server-side
 Supabase/admin access. They do not call Vercel or send `CRON_SECRET`. Petrock

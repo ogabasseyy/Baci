@@ -9,6 +9,11 @@ import {
 import { getRepairDevicesForMerchant } from '@/lib/repairs/repairs-catalog-data';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import {
+  getStorefrontOpenGraphImages,
+  getStorefrontTwitterImages,
+} from '@/lib/storefront-social-images';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -54,15 +59,32 @@ export async function generateMetadata({
   }
 
   const baseUrl = buildStoreUrl(merchant);
+  const canonicalUrl = `${baseUrl}/repairs`;
+  const { metadataTitle, title } = buildStorefrontMetadataTitle({
+    title: `Device Repairs - ${merchant.business_name}`,
+    fallback: 'Device Repairs',
+  });
+  const description = `Explore phone, laptop, and gadget repair services from ${merchant.business_name} with expert technicians and genuine parts.`;
 
   return {
-    title: buildStorefrontMetadataTitle({
-      title: `Device Repairs - ${merchant.business_name}`,
-      fallback: 'Device Repairs',
-    }).metadataTitle,
-    description: `Explore phone, laptop, and gadget repair services from ${merchant.business_name} with expert technicians and genuine parts.`,
+    title: metadataTitle,
+    description,
     alternates: {
-      canonical: `${baseUrl}/repairs`,
+      canonical: canonicalUrl,
+    },
+    openGraph: {
+      title,
+      description,
+      url: canonicalUrl,
+      type: 'website',
+      siteName: merchant.business_name,
+      images: getStorefrontOpenGraphImages(baseUrl, title, merchant.logo_url),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: getStorefrontTwitterImages(baseUrl, merchant.logo_url),
     },
   };
 }
@@ -70,6 +92,10 @@ export async function generateMetadata({
 async function RepairsPageResolved(props: RepairsPageRouteProps) {
   const { slug } = await props.params;
   const merchant = await getRepairsMerchant(slug);
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
 
   if (!merchant || !shouldRenderRepairsPage(merchant)) {
     notFound();

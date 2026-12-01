@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-01T06:51:00+00:00",
-  "source_revision": "3bfbd51f1d1ead9ab8e4b224157ce50c7c940f45",
-  "evidence_digest": "d0b4b1dfbda325187ef55e37a17ed6742ff78d456ad8a5ced848cddc46060574",
-  "claims_digest": "0843fe7b0419828746bbf8dd1c1b0e57e2bd5dd87515dd3863fa5f3e262de682",
+  "reviewed_at": "2026-12-01T07:21:00+00:00",
+  "source_revision": "f5b64aeae811efea16841d7705e838d8ea3033dc",
+  "evidence_digest": "287e956eb450356cca6e39e1e26027a828084d4d4309852ca7fc560f090dffdd",
+  "claims_digest": "c81fb38efa75059e4ab3b1ea1d935262293500cf9b8c94fcaadee34ffb2daefd",
   "review_scope": "Source evidence only. Re-reviewed llms-markdown-platform.ts and pricing-data.ts after gating Multi-Branch (2nd+ active branch) to Pro+, Ads OAuth & ROAS analytics to Pro+, and enforcing the 10-product Free limit server-side. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {

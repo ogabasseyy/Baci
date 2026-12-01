@@ -34,6 +34,70 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function stripJsComments(source: string): string {
+  return source.replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|("(?:\\.|[^"])*"|'(?:\\.|[^'])*'|`(?:\\.|[^`])*`)/g,
+    (_match, quoted: string | undefined) => quoted ?? ''
+  );
+}
+
+function isOnlyInlineTypeSpecifiers(clause: string): boolean {
+  const trimmed = clause.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return false;
+  const specifiers = trimmed
+    .slice(1, -1)
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return (
+    specifiers.length > 0 && specifiers.every((part) => /^type\b/.test(part))
+  );
+}
+
+function extractRuntimeModuleSpecifiers(source: string): string[] {
+  const clean = stripJsComments(source);
+  const specifiers: string[] = [];
+
+  for (const match of clean.matchAll(
+    /(?:^|[;\n}])\s*import\s+['"]([^'"]+)['"]/g
+  )) {
+    if (match[1]) specifiers.push(match[1]);
+  }
+
+  for (const match of clean.matchAll(
+    /(?:^|[;\n}])\s*(?:import|export)\s+(type\b)?([^;]*?)\bfrom\s*['"]([^'"]+)['"]/g
+  )) {
+    const isTypeKeyword = Boolean(match[1]);
+    const clause = match[2] ?? '';
+    const target = match[3];
+    if (isTypeKeyword || isOnlyInlineTypeSpecifiers(clause) || !target) {
+      continue;
+    }
+    specifiers.push(target);
+  }
+
+  for (const match of clean.matchAll(
+    /(?:(?<![.\w$])import|(?<![.\w$])require)\s*\(\s*['"]([^'"]+)['"]\s*\)/g
+  )) {
+    const target = match[1];
+    const start = match.index ?? 0;
+    const after = clean.slice(start + match[0].length);
+    const stmtStart = Math.max(
+      clean.lastIndexOf('\n', start),
+      clean.lastIndexOf(';', start),
+      clean.lastIndexOf('{', start)
+    );
+    const stmtPrefix = clean.slice(stmtStart + 1, start);
+    const isImportTypeRef =
+      match[0].startsWith('import') &&
+      (/^\s*\.\s*(?!(?:then|catch|finally)\s*\()[A-Za-z_$]/.test(after) ||
+        /\btype\s+[A-Za-z_$][\w$]*(?:\s*<[^>=]*>)?\s*=\s*$/.test(stmtPrefix));
+    if (target && !isImportTypeRef) specifiers.push(target);
+  }
+
+  return specifiers;
+}
+
 function expectNoDisallowedMerchantReads(source: string) {
   expect(source).not.toMatch(DROPPED_MERCHANT_FIELDS_PATTERN);
   expect(source).not.toMatch(
@@ -92,8 +156,6 @@ function collectCategoryShellRuntimeFiles(): string[] {
   const queue = CATEGORY_SHELL_DESCENDANT_ENTRYPOINTS.map((relPath) =>
     join(WEB_SRC_ROOT, relPath)
   );
-  const importFromRegex =
-    /(?:^|\n)\s*(?:import|export)\s+(type\b)?[^;]*?\bfrom\s+['"]([^'"]+)['"]/g;
 
   while (queue.length > 0) {
     const file = queue.pop();
@@ -101,10 +163,7 @@ function collectCategoryShellRuntimeFiles(): string[] {
     visited.add(file);
 
     const source = readFileSync(file, 'utf8');
-    for (const match of source.matchAll(importFromRegex)) {
-      const isTypeOnly = Boolean(match[1]);
-      const specifier = match[2];
-      if (isTypeOnly || !specifier) continue;
+    for (const specifier of extractRuntimeModuleSpecifiers(source)) {
       const target = resolveLocalImport(file, specifier);
       if (target && !visited.has(target)) {
         queue.push(target);
@@ -144,6 +203,33 @@ describe('CategoryPageMerchantShell descendant contract', () => {
     }
 
     expect(discoveredReaders).toEqual(AUDITED_MERCHANT_READERS);
+  });
+
+  it('extracts side-effect, export-all, dynamic import, and require edges while skipping type-only edges', () => {
+    const specifiers = extractRuntimeModuleSpecifiers(
+      [
+        "import './side-effect';",
+        "export * from './export-all';",
+        "export { value } from './named-reexport';",
+        "import type { Foo } from './type-only-import';",
+        "import { type Bar } from './inline-type-only-import';",
+        "export type { Baz } from './type-only-export';",
+        "type Product = import('../types').Product;",
+        "const typedArg = (x: import('../types').Meta) => x;",
+        "const lazy = import('./dynamic-mod');",
+        "const lazyTypes = import('../types');",
+        "const cjs = require('./cjs-mod');",
+      ].join('\n')
+    );
+
+    expect(specifiers).toEqual([
+      './side-effect',
+      './export-all',
+      './named-reexport',
+      './dynamic-mod',
+      '../types',
+      './cjs-mod',
+    ]);
   });
 
   it('rejects both dot and optional-chain loading reads plus destructured loading', () => {

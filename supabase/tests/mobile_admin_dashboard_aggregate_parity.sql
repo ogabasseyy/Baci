@@ -34,12 +34,12 @@ BEGIN
       'authenticated', 'authenticated', 'dashboard-other@example.com',
       'test', now(), now(), now(), '{}'::jsonb, '{}'::jsonb);
 
-  INSERT INTO public.merchants (id, user_id, email, business_name, slug)
+  INSERT INTO public.merchants (id, user_id, email, business_name, slug, plan_tier)
   VALUES
     (v_merchant, v_owner, 'dashboard-owner@example.com',
-      'Dashboard Fixture', 'dashboard-fixture'),
+      'Dashboard Fixture', 'dashboard-fixture', 'pro'),
     (v_other_merchant, v_other_owner, 'dashboard-other@example.com',
-      'Other Dashboard Fixture', 'other-dashboard-fixture');
+      'Other Dashboard Fixture', 'other-dashboard-fixture', 'pro');
 
   INSERT INTO public.staff_members (
     merchant_id, user_id, email, name, role, permissions, status

@@ -356,4 +356,30 @@ describe('POST /api/products/bulk-import', () => {
     expect(json.failed).toBe(2);
     expect(json.errors[0]).toContain('2 remaining rows skipped');
   });
+
+  it('excludes invalid-stock rows and counts archived-status rows in the product-limit preflight', async () => {
+    const { POST } = await import('./route');
+    mockRequireProductCreationAccess.mockClear();
+
+    // Row 1: valid active (counted)
+    // Row 2: negative stock (excluded from preflight)
+    // Row 3: non-numeric stock (excluded from preflight)
+    // Row 4: status=archived (counted because insert normalizes non-draft to active)
+    const csv = [
+      'name,price,stock_quantity,status',
+      'Valid Active,100,5,active',
+      'Negative Stock,100,-3,active',
+      'NonNumeric Stock,100,abc,active',
+      'Archived Normalized,200,2,archived',
+    ].join('\n');
+
+    const res = await POST(makeImportRequest(csv));
+
+    expect(res.status).toBe(200);
+    expect(mockRequireProductCreationAccess).toHaveBeenCalledWith(
+      expect.anything(),
+      MERCHANT_ID,
+      2
+    );
+  });
 });

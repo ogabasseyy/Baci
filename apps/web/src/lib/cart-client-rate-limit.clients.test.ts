@@ -201,5 +201,16 @@ describe('shipped cart clients send CGNAT credentials across all eligible paths'
         )
       ).resolves.toBe(true);
     }
+
+    // Reusing one credential past the 20/min bootstrap budget surfaces quota_exceeded on the 21st call.
+    window.localStorage.clear();
+    for (let attempt = 0; attempt < 20; attempt++) {
+      expect((await bootstrapSharedCart('ogabassey')).ok).toBe(true);
+    }
+    await expect(bootstrapSharedCart('ogabassey')).resolves.toMatchObject({
+      code: 'rate_limited',
+      ok: false,
+      retryable: true,
+    });
   });
 });

@@ -101,6 +101,7 @@ export function createNativeCartClient(
         route !== '/account'
           ? await cartClientCredentialHeaders(config.merchantSlug)
           : {};
+      assertCurrent();
       const response = await fetcher(url(route), {
         method,
         credentials: 'omit',

@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { BRILSTASH_FEED_PATH, BRILSTASH_FULL_FEED_QUERY } from '../config/brilstash-feed';
+import {
+  BRILSTASH_FEED_PATH,
+  BRILSTASH_FULL_FEED_QUERY,
+  BRILSTASH_PARTNER_PRICE_FLOOR,
+} from '../config/brilstash-feed';
 import { createBrilStashToolClient } from '../lib/brilstash/cli-client';
 import { readBrilStashCliInput } from '../lib/brilstash/cli-input';
 import { resolveBrilStashProbeMinPrice } from '../lib/brilstash/resolve-probe-min-price';
@@ -22,9 +26,9 @@ async function main() {
 
   const { installationId, expectedGenerationId, expectedPayloadDigest } = parsed.data;
   const client = await createBrilStashToolClient();
-  const { page, limit, min_price } = BRILSTASH_FULL_FEED_QUERY;
-  let minimum = parsed.data.minPrice ?? min_price;
-  if (apply) {
+  const { page, limit } = BRILSTASH_FULL_FEED_QUERY;
+  let minimum = parsed.data.minPrice;
+  if (apply || minimum === undefined) {
     const { data, error } = await client.rpc('inspect_brilstash_installation', {
       p_installation_id: installationId,
     });
@@ -68,9 +72,13 @@ async function main() {
   process.stdout.write(`${JSON.stringify(receipt)}\n`);
 }
 
+const handoffPriceError = new RegExp(
+  `^BrilStash handoff (?:price unavailable|requires minPrice=(?:0|${BRILSTASH_PARTNER_PRICE_FLOOR}))$`
+);
+
 main().catch((error: unknown) => {
   const message = error instanceof Error &&
-    /^BrilStash handoff (?:price unavailable|requires minPrice=(?:0|250000))$/.test(error.message)
+    handoffPriceError.test(error.message)
     ? error.message
     : 'BrilStash feed verification failed';
   process.stderr.write(`${message}\n`);

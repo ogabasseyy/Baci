@@ -42,3 +42,18 @@ it('emits branded purchase controls and extracted product typography in the stan
     'background-color:var(--store-background'
   );
 });
+
+it('emits 24x24px footer touch-target utilities in the Ogabassey deferred PDP sheet', async () => {
+  const from = fileURLToPath(
+    new URL('./storefront-ogabassey-pdp-deferred.css', import.meta.url)
+  );
+  const { css } = await postcss([tailwind({ optimize: true })]).process(
+    await readFile(from, 'utf8'),
+    { from, map: false }
+  );
+  const normalized = css.replace(/\s+/g, '');
+  expect(normalized).toContain('--spacing:.25rem');
+  expect(normalized).toContain('.min-h-6{min-height:calc(var(--spacing)*6)}');
+  expect(normalized).toContain('.min-w-6{min-width:calc(var(--spacing)*6)}');
+  expect(normalized).toContain('line-height:calc(var(--spacing)*6)');
+});

@@ -5,6 +5,8 @@ import { DEFAULT_PIXEL_IDLE_DELAY_MS } from '@/lib/analytics/schedule-marketing-
 import { initializeConsentMode } from '@/lib/consent-mode';
 import { GoogleAnalytics } from './google-analytics';
 
+const mocks = vi.hoisted(() => ({ pathname: '/' }));
+vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
 vi.mock('next/script', () => ({
   default: ({
     id,
@@ -29,6 +31,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
   Reflect.deleteProperty(window, 'dataLayer');
+  mocks.pathname = '/';
   window.history.replaceState(null, '', '/');
   vi.restoreAllMocks();
 });
@@ -126,13 +129,33 @@ describe('GoogleAnalytics post-load deferral', () => {
     expect(container.querySelector('script#google-analytics')).not.toBeNull();
   });
 
-  it('loads gtag.js immediately on conversion routes without waiting', async () => {
-    window.history.replaceState(null, '', '/checkout');
+  it('loads gtag.js immediately on conversion routes and stays mounted across SPA navigation', async () => {
+    mocks.pathname = '/checkout';
 
-    const { container } = render(<GoogleAnalytics measurementId="G-TEST123" />);
+    const { container, rerender } = render(
+      <GoogleAnalytics measurementId="G-TEST123" />
+    );
     await waitFor(() =>
       expect(container.querySelector('script#google-analytics')).not.toBeNull()
     );
+
+    mocks.pathname = '/';
+    rerender(<GoogleAnalytics measurementId="G-TEST123" />);
+    expect(container.querySelector('script#google-analytics')).not.toBeNull();
+  });
+
+  it('loads immediately on SPA navigation from browsing to checkout without interaction', async () => {
+    mocks.pathname = '/blog/review';
+
+    const { container, rerender } = render(
+      <GoogleAnalytics measurementId="G-TEST123" />
+    );
+    await act(async () => {});
+    expect(container.querySelector('script#google-analytics')).toBeNull();
+
+    mocks.pathname = '/checkout';
+    rerender(<GoogleAnalytics measurementId="G-TEST123" />);
+    expect(container.querySelector('script#google-analytics')).not.toBeNull();
   });
 });
 

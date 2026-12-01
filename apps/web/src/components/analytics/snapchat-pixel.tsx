@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import Script from 'next/script';
 import { useLayoutEffect } from 'react';
 import { socialPixelContext } from '@/lib/analytics/social-pixel-context';
@@ -24,6 +25,7 @@ function getMarketingConsentSnapshot(): boolean {
  * @see https://businesshelp.snapchat.com/s/article/snap-pixel-about
  */
 export function SnapchatPixel({ pixelId }: SnapchatPixelProps) {
+  const pathname = usePathname();
   const validPixelId =
     /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
       pixelId
@@ -31,6 +33,7 @@ export function SnapchatPixel({ pixelId }: SnapchatPixelProps) {
   const isAllowed = useConsentSnapshot(getMarketingConsentSnapshot);
   const shouldLoadScript = useDeferredMarketingPixelLoad({
     enabled: validPixelId && isAllowed,
+    pathname,
   });
 
   useLayoutEffect(() => {

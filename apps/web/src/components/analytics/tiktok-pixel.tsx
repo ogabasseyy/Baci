@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import Script from 'next/script';
 import { useLayoutEffect } from 'react';
 import { socialPixelContext } from '@/lib/analytics/social-pixel-context';
@@ -24,10 +25,12 @@ function getMarketingConsentSnapshot(): boolean {
  * @see https://business-api.tiktok.com/portal/docs?id=1739585696931842
  */
 export function TikTokPixel({ pixelId }: TikTokPixelProps) {
+  const pathname = usePathname();
   const validPixelId = /^[A-Za-z0-9]{1,64}$/.test(pixelId);
   const isAllowed = useConsentSnapshot(getMarketingConsentSnapshot);
   const shouldLoadScript = useDeferredMarketingPixelLoad({
     enabled: validPixelId && isAllowed,
+    pathname,
   });
 
   useLayoutEffect(() => {

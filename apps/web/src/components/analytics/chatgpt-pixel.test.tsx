@@ -174,4 +174,27 @@ describe('ChatGPT Pixel navigation and consent', () => {
       'https://bzrcdn.openai.com/sdk/oaiq.min.js'
     );
   });
+
+  it.each([
+    '',
+    'bad id!',
+    '</script><script>alert(1)</script>',
+  ])('does not initialize or inject oaiq.min.js for invalid pixel id %j', (invalidId) => {
+    localStorage.setItem(
+      'baci-cookie-consent',
+      JSON.stringify({
+        necessary: true,
+        analytics: true,
+        marketing: false,
+        functional: false,
+      })
+    );
+    routing.pathname = '/checkout';
+
+    render(<ChatgptPixel pixelId={invalidId} />);
+    expect(
+      screen.queryByTestId('chatgpt-measurement-sdk')
+    ).not.toBeInTheDocument();
+    expect((window as PixelWindow).oaiq).toBeUndefined();
+  });
 });

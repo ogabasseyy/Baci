@@ -9,7 +9,6 @@ import {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  window.history.replaceState(null, '', '/');
 });
 
 describe('useDeferredMarketingPixelLoad', () => {
@@ -73,7 +72,25 @@ describe('useDeferredMarketingPixelLoad', () => {
     expect(successResult.current).toBe(true);
   });
 
-  it('flips immediately when navigating to checkout before the idle trigger fires', () => {
+  it('latches immediately on conversion routes and stays loaded when navigating to browsing routes', async () => {
+    const { result, rerender } = renderHook(
+      ({ enabled, pathname }: { enabled: boolean; pathname: string }) =>
+        useDeferredMarketingPixelLoad({ enabled, pathname }),
+      { initialProps: { enabled: true, pathname: '/checkout' } }
+    );
+
+    expect(result.current).toBe(true);
+    await act(async () => {});
+
+    rerender({ enabled: true, pathname: '/blog/review' });
+    expect(result.current).toBe(true);
+
+    // Revoking consent must still unmount the pixel immediately.
+    rerender({ enabled: false, pathname: '/blog/review' });
+    expect(result.current).toBe(false);
+  });
+
+  it('flips immediately when navigating from browsing to checkout before the idle trigger fires', () => {
     const { result, rerender } = renderHook(
       ({ pathname }: { pathname: string }) =>
         useDeferredMarketingPixelLoad({ enabled: true, pathname }),
@@ -86,40 +103,22 @@ describe('useDeferredMarketingPixelLoad', () => {
     expect(result.current).toBe(true);
   });
 
-  it('falls back to window.location.pathname and reacts to SPA pathname events when pathname prop is omitted', () => {
-    window.history.replaceState(null, '', '/blog/review');
-
-    const { result } = renderHook(() =>
-      useDeferredMarketingPixelLoad({ enabled: true })
-    );
-
-    expect(result.current).toBe(false);
-
-    act(() => {
-      window.history.pushState(null, '', '/checkout');
-      window.dispatchEvent(
-        new CustomEvent('baci:pathname-change', { detail: '/checkout' })
-      );
-    });
-
-    expect(result.current).toBe(true);
-  });
-
-  it('stays disabled when consent or pixel validation is false', () => {
+  it('does not latch on conversion routes while disabled and stays gated on consent', async () => {
     const { result, rerender } = renderHook(
-      ({ enabled }: { enabled: boolean }) =>
-        useDeferredMarketingPixelLoad({ enabled, pathname: '/checkout' }),
-      { initialProps: { enabled: false } }
+      ({ enabled, pathname }: { enabled: boolean; pathname: string }) =>
+        useDeferredMarketingPixelLoad({ enabled, pathname }),
+      { initialProps: { enabled: false, pathname: '/checkout' } }
     );
 
     expect(result.current).toBe(false);
+    await act(async () => {});
 
-    act(() => {
-      window.dispatchEvent(new Event('pointerdown'));
-    });
+    // Visiting checkout while consent is denied must not latch once moving back to /.
+    rerender({ enabled: false, pathname: '/' });
+    rerender({ enabled: true, pathname: '/' });
     expect(result.current).toBe(false);
 
-    rerender({ enabled: true });
+    rerender({ enabled: true, pathname: '/checkout' });
     expect(result.current).toBe(true);
   });
 });

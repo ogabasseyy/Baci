@@ -6,6 +6,8 @@ import type { Product } from '@/lib/products';
 import { SnapchatPixel } from './snapchat-pixel';
 import { TikTokPixel } from './tiktok-pixel';
 
+vi.mock('next/navigation', () => ({ usePathname: () => '/products/phone' }));
+
 vi.mock('next/script', () => ({
   default: ({
     onReady,

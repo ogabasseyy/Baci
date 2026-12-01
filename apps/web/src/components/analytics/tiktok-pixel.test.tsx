@@ -5,10 +5,13 @@ import { DEFAULT_PIXEL_IDLE_DELAY_MS } from '@/lib/analytics/schedule-marketing-
 import { TikTokPixel } from './tiktok-pixel';
 
 const mocks = vi.hoisted(() => ({
+  pathname: '/products/phone',
   getStoredConsent: vi.fn(
     () => ({ marketing: true }) as { marketing: boolean }
   ),
 }));
+
+vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
 
 vi.mock('@/lib/consent-mode', () => ({
   getStoredConsent: mocks.getStoredConsent,
@@ -34,7 +37,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
   vi.restoreAllMocks();
-  window.history.replaceState(null, '', '/');
+  mocks.pathname = '/products/phone';
   mocks.getStoredConsent.mockReturnValue({ marketing: true });
 });
 
@@ -42,7 +45,7 @@ describe('TikTokPixel', () => {
   it('defers script injection on browsing routes until interaction or post-load idle', () => {
     vi.useFakeTimers();
     vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
-    window.history.replaceState(null, '', '/blog/iphone-17-review');
+    mocks.pathname = '/blog/iphone-17-review';
 
     render(<TikTokPixel pixelId="CT123456" />);
 
@@ -86,16 +89,33 @@ describe('TikTokPixel', () => {
     '/order-success',
     '/ogabassey/checkout',
     '/ogabassey/order-success',
-  ])('injects immediately on conversion route %s', (pathname) => {
-    window.history.replaceState(null, '', pathname);
-    render(<TikTokPixel pixelId="CT123456" />);
+  ])('injects immediately on conversion route %s and stays mounted across SPA navigation', async (pathname) => {
+    mocks.pathname = pathname;
+    const { rerender } = render(<TikTokPixel pixelId="CT123456" />);
 
     const script = screen.getByTestId('tiktok-pixel-CT123456');
     expect(script).toHaveAttribute('data-strategy', 'afterInteractive');
+
+    await act(async () => {});
+    mocks.pathname = '/';
+    rerender(<TikTokPixel pixelId="CT123456" />);
+    expect(screen.getByTestId('tiktok-pixel-CT123456')).toBeInTheDocument();
+  });
+
+  it('loads immediately on SPA navigation to checkout without interaction', () => {
+    mocks.pathname = '/blog/review';
+    const { rerender } = render(<TikTokPixel pixelId="CT123456" />);
+    expect(
+      screen.queryByTestId('tiktok-pixel-CT123456')
+    ).not.toBeInTheDocument();
+
+    mocks.pathname = '/checkout';
+    rerender(<TikTokPixel pixelId="CT123456" />);
+    expect(screen.getByTestId('tiktok-pixel-CT123456')).toBeInTheDocument();
   });
 
   it('renders nothing when marketing consent is not granted or pixel id is invalid', () => {
-    window.history.replaceState(null, '', '/checkout');
+    mocks.pathname = '/checkout';
     mocks.getStoredConsent.mockReturnValue({ marketing: false });
 
     const { rerender } = render(<TikTokPixel pixelId="CT123456" />);

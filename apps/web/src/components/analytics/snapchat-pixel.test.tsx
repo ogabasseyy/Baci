@@ -5,10 +5,13 @@ import { DEFAULT_PIXEL_IDLE_DELAY_MS } from '@/lib/analytics/schedule-marketing-
 import { SnapchatPixel } from './snapchat-pixel';
 
 const mocks = vi.hoisted(() => ({
+  pathname: '/products/phone',
   getStoredConsent: vi.fn(
     () => ({ marketing: true }) as { marketing: boolean }
   ),
 }));
+
+vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
 
 vi.mock('@/lib/consent-mode', () => ({
   getStoredConsent: mocks.getStoredConsent,
@@ -34,7 +37,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
   vi.restoreAllMocks();
-  window.history.replaceState(null, '', '/');
+  mocks.pathname = '/products/phone';
   mocks.getStoredConsent.mockReturnValue({ marketing: true });
 });
 
@@ -42,7 +45,7 @@ describe('SnapchatPixel', () => {
   it('defers pixel script injection on browsing routes until interaction or post-load idle', () => {
     vi.useFakeTimers();
     vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
-    window.history.replaceState(null, '', '/blog/iphone-17-review');
+    mocks.pathname = '/blog/iphone-17-review';
 
     render(<SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />);
 
@@ -97,9 +100,11 @@ describe('SnapchatPixel', () => {
   it.each([
     '/checkout',
     '/order-success',
-  ])('loads the pixel immediately on conversion route %s', (pathname) => {
-    window.history.replaceState(null, '', pathname);
-    render(<SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />);
+  ])('loads immediately on conversion route %s and stays mounted across SPA navigation', async (pathname) => {
+    mocks.pathname = pathname;
+    const { rerender } = render(
+      <SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />
+    );
 
     const script = screen.getByTestId(
       'snapchat-pixel-11111111-1111-4111-8111-111111111111'
@@ -108,10 +113,17 @@ describe('SnapchatPixel', () => {
     expect(script.textContent).toContain(
       "snaptr('init', '11111111-1111-4111-8111-111111111111'"
     );
+
+    await act(async () => {});
+    mocks.pathname = '/';
+    rerender(<SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />);
+    expect(
+      screen.getByTestId('snapchat-pixel-11111111-1111-4111-8111-111111111111')
+    ).toBeInTheDocument();
   });
 
   it('renders nothing when marketing consent is not granted', () => {
-    window.history.replaceState(null, '', '/checkout');
+    mocks.pathname = '/checkout';
     mocks.getStoredConsent.mockReturnValue({ marketing: false });
 
     render(<SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />);
@@ -124,7 +136,7 @@ describe('SnapchatPixel', () => {
   });
 
   it('renders nothing when the pixel id is empty', () => {
-    window.history.replaceState(null, '', '/checkout');
+    mocks.pathname = '/checkout';
     render(<SnapchatPixel pixelId="" />);
 
     expect(

@@ -7,7 +7,6 @@ import {
 } from '@/lib/analytics/schedule-marketing-pixel-load';
 
 const CONSENT_STORAGE_KEY = 'baci-cookie-consent';
-const PATHNAME_CHANGE_EVENT = 'baci:pathname-change';
 const getDeniedConsentSnapshot = () => false;
 
 function subscribeToConsentUpdates(onChange: () => void): () => void {
@@ -40,26 +39,9 @@ export function useConsentSnapshot(getSnapshot: () => boolean): boolean {
   );
 }
 
-function subscribeToWindowPathname(onChange: () => void): () => void {
-  window.addEventListener('popstate', onChange);
-  window.addEventListener(PATHNAME_CHANGE_EVENT, onChange);
-  return () => {
-    window.removeEventListener('popstate', onChange);
-    window.removeEventListener(PATHNAME_CHANGE_EVENT, onChange);
-  };
-}
-
-function getWindowPathnameSnapshot(): string | null {
-  return typeof window !== 'undefined' ? window.location.pathname : null;
-}
-
-function getWindowPathnameServerSnapshot(): string | null {
-  return null;
-}
-
 export interface UseDeferredMarketingPixelLoadOptions {
   enabled: boolean;
-  pathname?: string | null;
+  pathname: string | null;
   idleDelayMs?: number;
   idleTimeoutMs?: number;
 }
@@ -67,7 +49,7 @@ export interface UseDeferredMarketingPixelLoadOptions {
 /**
  * Defers heavy third-party pixel script injection until user interaction or
  * post-load idle on browsing routes while loading immediately on checkout and
- * order-success conversion pages.
+ * order-success conversion pages and latching once triggered.
  */
 export function useDeferredMarketingPixelLoad({
   enabled,
@@ -76,13 +58,13 @@ export function useDeferredMarketingPixelLoad({
   idleTimeoutMs,
 }: UseDeferredMarketingPixelLoadOptions): boolean {
   const [triggered, setTriggered] = useState(false);
-  const windowPathname = useSyncExternalStore(
-    subscribeToWindowPathname,
-    getWindowPathnameSnapshot,
-    getWindowPathnameServerSnapshot
-  );
-  const resolvedPathname = pathname ?? windowPathname;
-  const immediate = isConversionRoutePathname(resolvedPathname);
+  const immediate = isConversionRoutePathname(pathname);
+
+  // Latch immediate conversion-route loads during render so subsequent SPA
+  // navigations back to browsing routes keep the already-mounted <Script>.
+  if (enabled && immediate && !triggered) {
+    setTriggered(true);
+  }
 
   useEffect(() => {
     if (!enabled || immediate || triggered) {

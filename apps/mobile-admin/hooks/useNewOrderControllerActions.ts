@@ -21,6 +21,7 @@ type NewOrderUiState = ReturnType<typeof useNewOrderUiState>;
 interface ResetOrderDraftArgs {
   defaultBranchId: string | null;
   isVatRegistered: boolean;
+  setBillingCompanyName: Setter<string>;
   setCustomer: Setter<CustomerInfo>;
   setDate: Setter<Date>;
   setDeliveryInfo: Setter<DeliveryInfo>;
@@ -43,6 +44,7 @@ interface ResetOrderDraftArgs {
 export function createResetOrderDraft({
   defaultBranchId,
   isVatRegistered,
+  setBillingCompanyName,
   setCustomer,
   setDate,
   setDeliveryInfo,
@@ -66,6 +68,7 @@ export function createResetOrderDraft({
     setSelectedChannel('physical');
     setSelectedBranchId(defaultBranchId);
     setPaymentStatus('unpaid');
+    setBillingCompanyName('');
     setCustomer(createEmptyCustomerInfo());
     setOrderItems([]);
     setNotes('');

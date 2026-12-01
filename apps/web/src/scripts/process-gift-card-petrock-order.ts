@@ -7,9 +7,8 @@ import {
 } from '../lib/gift-cards/petrock-worker';
 import { readPilotPetrockOffer } from '../lib/gift-cards/pilot-petrock-offer';
 import {
-  PILOT_APPROVED_KOBO,
   PILOT_PRODUCT_ID,
-  PILOT_SUPPLIER_USD,
+  PILOT_SUPPLIER_USD_CENTS,
 } from '../lib/gift-cards/pilot-wallet-config';
 import { createPetrockClient } from '../lib/imei-providers/petrock/petrock-client';
 
@@ -53,8 +52,12 @@ async function main() {
           select id, product_id, amount_kobo, status, provider_order_id
           from public.read_gift_card_worker_order(${id}::uuid)
         `;
-        if (!row || row.product_id !== PILOT_PRODUCT_ID || Number(row.amount_kobo) !== PILOT_APPROVED_KOBO) return null;
-        return { id: row.id, productId: row.product_id, amountKobo: Number(row.amount_kobo), status: row.status, providerOrderId: row.provider_order_id ?? undefined };
+        if (!row || row.product_id !== PILOT_PRODUCT_ID) return null;
+        // The read RPC verifies exact equality with the Vault-bound amount.
+        // The claim RPC rechecks it against this same row under lock.
+        const amountKobo = Number(row.amount_kobo);
+        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) return null;
+        return { id: row.id, productId: row.product_id, amountKobo, status: row.status, providerOrderId: row.provider_order_id ?? undefined };
       },
       async claim(order: GiftCardWorkerOrder) {
         const [row] = await sql<{ ok: boolean }[]>`
@@ -76,7 +79,7 @@ async function main() {
       },
       async verifySupplierPrice(order) {
         if (order.productId !== PILOT_PRODUCT_ID) return false;
-        return readPilotPetrockOffer(PILOT_SUPPLIER_USD, petrockUrl, options.petrockToken);
+        return readPilotPetrockOffer(PILOT_SUPPLIER_USD_CENTS, petrockUrl, options.petrockToken);
       },
       submit: (order) => provider.submitGiftCardOrder({
         productId: order.productId,

@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { confirmGiftCardPilot, issueGiftCardPilotQuote } from './pilot-wallet';
 
-import { PILOT_APPROVED_KOBO, PILOT_PRODUCT_ID } from './pilot-wallet-config';
+import { PILOT_PRODUCT_ID } from './pilot-wallet-config';
 
-const approved = 1673573;
+const approved = 1655000;
 const userId = '10000000-0000-4000-8000-000000000001';
 const orderId = '50000000-0000-4000-8000-000000000001';
 
@@ -32,7 +32,12 @@ function setup() {
   };
   return {
     deps,
-    config: { userId, orderId, presentationKey: 't'.repeat(48) },
+    config: {
+      userId,
+      orderId,
+      approvedKobo: approved,
+      presentationKey: 't'.repeat(48),
+    },
     proof,
   };
 }
@@ -83,17 +88,15 @@ it('refuses a fresh quote that is already expired even when the displayed quote 
   expect(deps.confirm).not.toHaveBeenCalled();
 });
 
-it('keeps the worker SQL allowlist bound to the checkout pilot economics', () => {
-  const sql = readFileSync(
-    new URL(
-      '../../../../../supabase/migrations/20261121210000_scope_gift_card_worker_to_pilot.sql',
-      import.meta.url
-    ),
-    'utf8'
-  );
-  expect(sql).toContain(
-    `p_product_id = '${PILOT_PRODUCT_ID}' AND p_amount_kobo = ${PILOT_APPROVED_KOBO}`
-  );
+it('invalidates a shown price if the configured approval changes', async () => {
+  const { deps, config } = setup();
+  const shown = await issueGiftCardPilotQuote(config, deps);
+  deps.issue.mockClear();
+  await expect(
+    confirmGiftCardPilot(shown, { ...config, approvedKobo: approved + 1 }, deps)
+  ).rejects.toThrow('Please request a fresh price');
+  expect(deps.issue).not.toHaveBeenCalled();
+  expect(deps.confirm).not.toHaveBeenCalled();
 });
 
 it('requests a fresh price if confirmation fields are malformed', async () => {
@@ -103,4 +106,22 @@ it('requests a fresh price if confirmation fields are malformed', async () => {
   ).rejects.toThrow('Please request a fresh price before confirming.');
   expect(deps.readPetrockOffer).not.toHaveBeenCalled();
   expect(deps.confirm).not.toHaveBeenCalled();
+});
+
+it('uses the same product and approved amount in the checkout and worker SQL contract', () => {
+  const migration = readFileSync(
+    new URL(
+      '../../../../../supabase/migrations/20261201104800_retire_legacy_gift_card_pilot_binding.sql',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  const workerSuite = readFileSync(
+    new URL('./petrock-worker.integration.sql', import.meta.url),
+    'utf8'
+  );
+  expect(migration).toContain(`p_product_id = '${PILOT_PRODUCT_ID}'`);
+  expect(migration).toContain("p_order_id::text || ':' || p_amount_kobo::text");
+  expect(workerSuite).toContain(`'${orderId}:${approved}'`);
+  expect(workerSuite).toContain(`v_order_id,'${PILOT_PRODUCT_ID}',${approved}`);
 });

@@ -618,12 +618,13 @@ export default async function CategoryProductPage({
   }
 
   if (!('product' in productResult)) {
-    const resolvedSearchParams = await searchParams;
+    // Emit a real HTTP 308 before any Suspense shell streams, without awaiting
+    // request-time searchParams outside Suspense (which throws under Next.js 16
+    // cacheComponents prerendering).
     permanentRedirect(
       getCategoryProductRedirectTargetPath(
         slug,
-        productResult.legacyRedirectTarget,
-        resolvedSearchParams
+        productResult.legacyRedirectTarget
       )
     );
   }
@@ -632,10 +633,7 @@ export default async function CategoryProductPage({
     productResult;
 
   if (categoryMismatch || needsValuesRedirect) {
-    const resolvedSearchParams = await searchParams;
-    permanentRedirect(
-      getCategoryProductRedirectTargetPath(slug, product, resolvedSearchParams)
-    );
+    permanentRedirect(getCategoryProductRedirectTargetPath(slug, product));
   }
 
   const experience = getExperienceStorefrontRuntime()

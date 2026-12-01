@@ -318,3 +318,14 @@ it('allows the configured autocomplete worker origin only in storefront connect-
     vi.unstubAllEnvs();
   }
 });
+
+it('allows Snapchat pixel framing only in storefront frame-src', () => {
+  expect(directive(generateCSP('storefront', false), 'frame-src')).toContain(
+    'https://tr.snapchat.com'
+  );
+  for (const routeType of ['admin', 'auth', 'api'] as const) {
+    expect(generateCSP(routeType, false)).not.toContain(
+      'https://tr.snapchat.com'
+    );
+  }
+});

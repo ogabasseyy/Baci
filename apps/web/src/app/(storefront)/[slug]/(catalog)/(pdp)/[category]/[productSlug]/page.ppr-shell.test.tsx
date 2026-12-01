@@ -268,4 +268,31 @@ describe('[category]/[productSlug] PPR shell and query synchronization', () => {
 
     expect(unpublishedResult).toBeNull();
   });
+
+  it('issues canonical category permanentRedirect without awaiting unresolved searchParams so prerendering does not fail', async () => {
+    mockGetCachedProductLcpHint.mockResolvedValueOnce(
+      toLegacyCachedProduct(categorizedDetailedProduct)
+    );
+    const pendingSearchParams = new Promise<
+      Record<string, string | string[] | undefined>
+    >(() => {
+      // Intentionally unresolved to prove CategoryProductPage issues a real
+      // pre-stream permanentRedirect without awaiting searchParams.
+    });
+
+    await expect(
+      CategoryProductPage({
+        params: Promise.resolve({
+          slug: 'teststore',
+          category: 'wrong-category',
+          productSlug: 'hp-laptop-14-ep0063nia',
+        }),
+        searchParams: pendingSearchParams,
+      })
+    ).rejects.toThrow('NEXT_REDIRECT');
+
+    expect(mockPermanentRedirect).toHaveBeenCalledWith(
+      '/teststore/laptops/hp-laptop-14-ep0063nia'
+    );
+  });
 });

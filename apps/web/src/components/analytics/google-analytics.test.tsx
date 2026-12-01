@@ -1,8 +1,12 @@
 import { act, render, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PIXEL_IDLE_DELAY_MS } from '@/lib/analytics/schedule-marketing-pixel-load';
+import { initializeConsentMode } from '@/lib/consent-mode';
 import { GoogleAnalytics } from './google-analytics';
 
+const mocks = vi.hoisted(() => ({ pathname: '/' }));
+vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
 vi.mock('next/script', () => ({
   default: ({
     id,
@@ -24,7 +28,10 @@ vi.mock('@/lib/consent-mode', () => ({
 }));
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
   Reflect.deleteProperty(window, 'dataLayer');
+  mocks.pathname = '/';
   window.history.replaceState(null, '', '/');
   vi.restoreAllMocks();
 });
@@ -40,6 +47,10 @@ function isArrayLike(value: unknown): value is ArrayLike<unknown> {
 
 async function runInlineConfigScript(): Promise<Record<string, unknown>> {
   const { container } = render(<GoogleAnalytics measurementId="G-TEST123" />);
+  await act(async () => {});
+  act(() => {
+    window.dispatchEvent(new Event('pointerdown'));
+  });
   await waitFor(() =>
     expect(container.querySelector('script#google-analytics')).not.toBeNull()
   );
@@ -95,6 +106,59 @@ describe('GoogleAnalytics inline config', () => {
   });
 });
 
+describe('GoogleAnalytics post-load deferral', () => {
+  it('initializes consent mode immediately while deferring gtag.js until post-load idle on /', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+
+    const { container } = render(<GoogleAnalytics measurementId="G-TEST123" />);
+    await act(async () => {});
+
+    expect(initializeConsentMode).toHaveBeenCalledOnce();
+    expect(container.querySelector('script#google-analytics')).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new Event('load'));
+      vi.advanceTimersByTime(DEFAULT_PIXEL_IDLE_DELAY_MS - 1);
+    });
+    expect(container.querySelector('script#google-analytics')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(container.querySelector('script#google-analytics')).not.toBeNull();
+  });
+
+  it('loads gtag.js immediately on conversion routes and stays mounted across SPA navigation', async () => {
+    mocks.pathname = '/checkout';
+
+    const { container, rerender } = render(
+      <GoogleAnalytics measurementId="G-TEST123" />
+    );
+    await waitFor(() =>
+      expect(container.querySelector('script#google-analytics')).not.toBeNull()
+    );
+
+    mocks.pathname = '/';
+    rerender(<GoogleAnalytics measurementId="G-TEST123" />);
+    expect(container.querySelector('script#google-analytics')).not.toBeNull();
+  });
+
+  it('loads immediately on SPA navigation from browsing to checkout without interaction', async () => {
+    mocks.pathname = '/blog/review';
+
+    const { container, rerender } = render(
+      <GoogleAnalytics measurementId="G-TEST123" />
+    );
+    await act(async () => {});
+    expect(container.querySelector('script#google-analytics')).toBeNull();
+
+    mocks.pathname = '/checkout';
+    rerender(<GoogleAnalytics measurementId="G-TEST123" />);
+    expect(container.querySelector('script#google-analytics')).not.toBeNull();
+  });
+});
+
 describe('bugfix: measurement id was interpolated into the inline script unchecked', () => {
   it.each([
     "G-ABC123');alert(1);//",
@@ -128,6 +192,10 @@ describe('bugfix: measurement id was interpolated into the inline script uncheck
     'G-ABC-123',
   ])('renders the scripts for the Google tag id %s', async (id) => {
     const { container } = render(<GoogleAnalytics measurementId={id} />);
+    await act(async () => {});
+    act(() => {
+      window.dispatchEvent(new Event('pointerdown'));
+    });
 
     await waitFor(() =>
       expect(container.querySelector('script#google-analytics')).not.toBeNull()

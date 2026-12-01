@@ -1,14 +1,12 @@
-import { config as configureZod } from 'zod';
+// Must remain the first import so Zod jitless mode is configured before any
+// sibling or transitive static import can construct a schema and trigger
+// Zod's sticky `allowsEval` probe.
+import './lib/zod-jitless';
+
 import { initializeChunkLoadRecovery } from '@/lib/chunk-load-recovery';
 import { logger } from '@/lib/logger';
 import { getPostHogBrowserEnv } from '@/lib/posthog/config';
 import { isPublicBlogPathname } from '@/lib/posthog/public-blog-path';
-
-// Disable Zod v4's JIT fastpass before any client schema is constructed so
-// `allowsEval` never probes `new Function("")` under our strict CSP
-// (`script-src` without `unsafe-eval`), which Chrome otherwise reports as a
-// `kEvalViolation` inspector issue.
-configureZod({ jitless: true });
 
 const postHogBrowserEnv = getPostHogBrowserEnv();
 

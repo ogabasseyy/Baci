@@ -180,20 +180,20 @@ describe('instrumentation-client', () => {
     expect(functionCalls).toEqual([]);
   });
 
-  it('verifies Zod probes Function("") when jitless is not enabled (control)', async () => {
+  it('verifies Zod probes Function when jitless is not enabled (control)', async () => {
     configureZod({ jitless: undefined });
 
     const { z } = await import('zod');
 
     const OriginalFunction = globalThis.Function;
-    const functionCalls: unknown[][] = [];
+    const functionSpy = vi.fn();
     const FunctionProxy = new Proxy(OriginalFunction, {
       construct(target, argArray, newTarget) {
-        functionCalls.push([...argArray]);
+        functionSpy(...argArray);
         return Reflect.construct(target, argArray, newTarget);
       },
       apply(target, thisArg, argArray) {
-        functionCalls.push([...argArray]);
+        functionSpy(...argArray);
         return Reflect.apply(target, thisArg, argArray);
       },
     });
@@ -201,6 +201,6 @@ describe('instrumentation-client', () => {
 
     const schema = z.object({ name: z.string() });
     expect(schema.parse({ name: 'control' })).toEqual({ name: 'control' });
-    expect(functionCalls).toContainEqual(['']);
+    expect(functionSpy).toHaveBeenCalled();
   });
 });

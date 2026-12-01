@@ -109,10 +109,10 @@ describe('evaluate-storefront-cwv-guards', () => {
     expect(evaluations.brandHub.passed).toBe(true);
     expect(evaluations.brandHub.stylesheetCount).toBe(2);
     expect(evaluations.pdp.passed).toBe(true);
-    expect(evaluations.pdp.stylesheetCount).toBe(4);
+    expect(evaluations.pdp.stylesheetCount).toBe(5);
     expect(evaluations.blogPost.passed).toBe(true);
     expect(evaluations.blogPost.stylesheetCount).toBe(3);
-    expect(countStorefrontRouteCssImports('pdp', WEB_SRC_DIR)).toBe(4);
+    expect(countStorefrontRouteCssImports('pdp', WEB_SRC_DIR)).toBe(5);
   });
 
   it('rejects untrusted or cross-origin <source srcset> inside <picture> when only same-origin ogabassey.com is allowed', () => {

@@ -1,0 +1,1 @@
+supabase/migrations/tests/reserve_for_compare_merchant_slugs.sql

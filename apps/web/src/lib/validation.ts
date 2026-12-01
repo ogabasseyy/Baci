@@ -59,6 +59,8 @@ export const RESERVED_PATHS = new Set([
   'forgot-password',
   'update-password',
   'verify',
+  'for',
+  'compare',
 ]);
 
 /**

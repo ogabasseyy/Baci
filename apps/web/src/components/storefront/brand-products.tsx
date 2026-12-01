@@ -15,6 +15,7 @@ import { getEffectiveStock } from '@/lib/product-stock';
 import type { Product } from '@/lib/products';
 import { generateSlug, getProductUrl } from '@/lib/seo-utils';
 import { cn } from '@/lib/utils';
+import { ProductRailPrice } from './product-rail-price';
 import { useViewportActivation } from './use-viewport-activation';
 
 interface BrandProductsProps {
@@ -295,16 +296,11 @@ export function BrandProducts({
                       </h3>
                     </Link>
                     <div className="flex items-center justify-between mt-2">
-                      <div>
-                        <p className="font-bold text-sm text-store-primary">
-                          {formatCurrency(p.price)}
-                        </p>
-                        {p.compare_at_price && p.compare_at_price > p.price && (
-                          <p className="text-xs text-muted-foreground line-through">
-                            {formatCurrency(p.compare_at_price)}
-                          </p>
-                        )}
-                      </div>
+                      <ProductRailPrice
+                        compareAtPrice={p.compare_at_price}
+                        formatPrice={formatCurrency}
+                        price={p.price}
+                      />
                       <ThemedButton
                         colorRole="primary"
                         size="sm"

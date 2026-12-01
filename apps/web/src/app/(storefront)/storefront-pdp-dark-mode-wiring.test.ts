@@ -130,12 +130,15 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
     );
   });
 
-  it('uses text-store-primary utility instead of inline --store-primary color on PDP related-product rails and remaps it under the OgaBassey shell', () => {
+  it('uses ProductRailPrice with text-store-primary utility instead of inline --store-primary color on PDP related-product rails and remaps it under the OgaBassey shell', () => {
     const brandProducts = readStorefrontFile(
       '../../components/storefront/brand-products.tsx'
     );
     const priceRangeProducts = readStorefrontFile(
       '../../components/storefront/price-range-products.tsx'
+    );
+    const productRailPrice = readStorefrontFile(
+      '../../components/storefront/product-rail-price.tsx'
     );
     const darkUtilitiesCss = readStorefrontFile(
       'storefront-ogabassey-dark-mode-utilities.css'
@@ -144,11 +147,12 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
     expect(brandProducts).not.toContain(
       "style={{ color: 'var(--store-primary)' }}"
     );
-    expect(brandProducts).toContain('text-store-primary');
+    expect(brandProducts).toContain('ProductRailPrice');
     expect(priceRangeProducts).not.toContain(
       "style={{ color: 'var(--store-primary)' }}"
     );
-    expect(priceRangeProducts).toContain('text-store-primary');
+    expect(priceRangeProducts).toContain('ProductRailPrice');
+    expect(productRailPrice).toContain('text-store-primary');
     expect(darkUtilitiesCss).toMatch(
       /\.storefront-variant-ogabassey\.storefront-mode-system\s+\.ogabassey-storefront-shell\s+:is\([\s\S]*?\.text-store-primary[\s\S]*?\)\s*\{\s*color:\s*var\(--storefront-dark-accent\);/
     );

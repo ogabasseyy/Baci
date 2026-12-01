@@ -1,9 +1,8 @@
 'use client';
 
-import Script from 'next/script';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { applyStoredConsent, initializeConsentMode } from '@/lib/consent-mode';
-import { TRACKING_URL_INLINE_SANITIZER } from '@/lib/privacy/tracking-url-inline-sanitizer';
+import { GoogleAnalyticsScripts } from './google-analytics-scripts';
 
 // Google tag ids gtag.js accepts: G- (GA4), GT- (Google tag), AW- (Google Ads)
 // and DC- (Floodlight), then letters, digits and hyphens only. The settings
@@ -71,41 +70,16 @@ export function GoogleAnalytics({ measurementId }: GoogleAnalyticsProps) {
     }
   }, [measurementId, isValidId]);
 
-  // Don't render scripts until consent mode is initialized
+  // Don't render scripts until consent mode is initialized and post-load trigger fires
   if (!isValidId || !isInitialized) {
     return null;
   }
 
+  // Isolate usePathname inside Suspense so mounting above dynamic shells stays PPR-safe.
   return (
-    <>
-      {/* Load gtag.js AFTER consent mode is initialized */}
-      <Script
-        src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`}
-        strategy="lazyOnload"
-      />
-      <Script id="google-analytics" strategy="lazyOnload">
-        {`
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          ${TRACKING_URL_INLINE_SANITIZER}
-          gtag('js', new Date());
-
-          // Configure GA4 with enhanced measurement. The page address and
-          // referrer are sent without order tokens or shopper details.
-          gtag('config', ${JSON.stringify(measurementId)}, {
-            page_location: baciSanitizeUrl(window.location.href),
-            page_referrer: baciSanitizeUrl(document.referrer) || undefined,
-            page_title: document.title,
-            // Enable URL passthrough for better attribution without cookies
-            url_passthrough: true,
-            // Enable ads data redaction when consent is denied
-            ads_data_redaction: true,
-            // Send page views automatically
-            send_page_view: true
-          });
-        `}
-      </Script>
-    </>
+    <Suspense fallback={null}>
+      <GoogleAnalyticsScripts measurementId={measurementId} />
+    </Suspense>
   );
 }
 

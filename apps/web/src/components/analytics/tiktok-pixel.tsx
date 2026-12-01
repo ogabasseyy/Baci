@@ -1,35 +1,20 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import Script from 'next/script';
-import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { useLayoutEffect } from 'react';
 import { socialPixelContext } from '@/lib/analytics/social-pixel-context';
 import { getStoredConsent } from '@/lib/consent-mode';
 import { isMarketingAllowed } from '@/lib/marketing-consent';
+import { useConsentSnapshot } from './use-consent-snapshot';
+import { useDeferredMarketingPixelLoad } from './use-deferred-marketing-pixel-load';
 
 interface TikTokPixelProps {
   pixelId: string;
 }
 
-/**
- * Subscribe to marketing-consent changes from the external consent store
- * (localStorage + custom events) so the pixel can sync without a
- * setState-in-effect, keeping React Compiler memoization enabled.
- */
-function subscribeToConsent(onChange: () => void): () => void {
-  window.addEventListener('storage', onChange);
-  window.addEventListener('cookie-consent-updated', onChange);
-  return () => {
-    window.removeEventListener('storage', onChange);
-    window.removeEventListener('cookie-consent-updated', onChange);
-  };
-}
-
 function getMarketingConsentSnapshot(): boolean {
   return getStoredConsent()?.marketing === true;
-}
-
-function getMarketingConsentServerSnapshot(): boolean {
-  return false;
 }
 
 /**
@@ -38,12 +23,13 @@ function getMarketingConsentServerSnapshot(): boolean {
  * @see https://business-api.tiktok.com/portal/docs?id=1739585696931842
  */
 export function TikTokPixel({ pixelId }: TikTokPixelProps) {
+  const pathname = usePathname();
   const validPixelId = /^[A-Za-z0-9]{1,64}$/.test(pixelId);
-  const isAllowed = useSyncExternalStore(
-    subscribeToConsent,
-    getMarketingConsentSnapshot,
-    getMarketingConsentServerSnapshot
-  );
+  const isAllowed = useConsentSnapshot(getMarketingConsentSnapshot);
+  const shouldLoadScript = useDeferredMarketingPixelLoad({
+    enabled: validPixelId && isAllowed,
+    pathname,
+  });
 
   useLayoutEffect(() => {
     if (!validPixelId || !isAllowed) return;
@@ -65,7 +51,7 @@ export function TikTokPixel({ pixelId }: TikTokPixelProps) {
     window.dispatchEvent(new Event('baci-tiktok-ready'));
   }
 
-  if (!validPixelId || !isAllowed) {
+  if (!validPixelId || !isAllowed || !shouldLoadScript) {
     return null;
   }
 

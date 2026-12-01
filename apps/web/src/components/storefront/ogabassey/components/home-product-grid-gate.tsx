@@ -12,8 +12,10 @@ interface HomeProductGridModule {
 
 export interface HomeProductGridGateGridProps {
   basePath?: string;
+  merchantId?: string;
   storeSlug?: string;
   products?: Product[];
+  totalProductCount?: number;
   title?: string;
   showViewAll?: boolean;
   initialDisplayCount?: number;

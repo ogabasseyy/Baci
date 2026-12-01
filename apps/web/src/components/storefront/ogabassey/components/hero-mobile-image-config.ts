@@ -14,6 +14,16 @@ export const MOBILE_HERO_LCP_MAX_BYTES = 20_000;
 export const MOBILE_HERO_QUALITY_STEPS = [70, 60, 50] as const;
 export const MOBILE_HERO_MIN_SRCSET_WIDTH = 384;
 export const MOBILE_HERO_MAX_SRCSET_WIDTH = 750;
+export const MOBILE_HERO_SECONDARY_IMAGE_PROPS = {
+  fetchPriority: 'low',
+  height: MOBILE_HERO_IMAGE_HEIGHT,
+  loading: 'lazy',
+  maxSrcSetWidth: MOBILE_HERO_MAX_SRCSET_WIDTH,
+  minSrcSetWidth: MOBILE_HERO_MIN_SRCSET_WIDTH,
+  quality: MOBILE_HERO_IMAGE_QUALITY,
+  sizes: MOBILE_HERO_IMAGE_SIZES,
+  width: MOBILE_HERO_IMAGE_WIDTH,
+} as const;
 export const DESKTOP_HERO_BIG_MIN_SRCSET_WIDTH = 640;
 export const DESKTOP_HERO_BIG_MAX_SRCSET_WIDTH = 1080;
 export const DESKTOP_HERO_SIDE_MAX_SRCSET_WIDTH = 384;

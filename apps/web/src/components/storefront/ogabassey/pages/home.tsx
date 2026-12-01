@@ -1,8 +1,10 @@
 // Template preview
 import { LAUNCH_CAROUSEL_LIMIT } from '@baci/shared/storefront/launch-carousel';
+import { prioritizeSmartphoneProducts } from '@baci/shared/storefront/prioritize-smartphone-products';
 import type React from 'react';
 import { Suspense } from 'react';
 import { normalizeRouteBasePath } from '@/lib/routes';
+import { OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT } from '../config/products';
 import type { Product } from '../types';
 import { buildLaunchSlides } from '../components/build-launch-slides';
 import { DeferredAdUnit } from '../components/deferred-ad-unit';
@@ -15,8 +17,10 @@ import { HOMEPAGE_STRIP_AD_BOOT_DELAY_MS } from '../config/ads';
 // Define the expected props
 interface HomePageProps {
   basePath?: string;
+  merchantId?: string;
   storeSlug?: string;
   products?: Product[];
+  totalProductCount?: number;
   /** Newly-released / pinned launch devices, newest-first, pre-selected upstream. */
   launchProducts?: Product[];
   categories?: { name: string; slug: string }[];
@@ -25,8 +29,10 @@ interface HomePageProps {
 
 export const OgabasseyHomePage: React.FC<HomePageProps> = ({
   basePath,
+  merchantId,
   storeSlug,
   products,
+  totalProductCount,
   launchProducts,
   renderHero = true,
 }) => {
@@ -43,6 +49,18 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
         routeBasePath
       ).slice(0, LAUNCH_CAROUSEL_LIMIT)
     : [];
+  const canFetchRemoteFeed = Boolean(merchantId || storeSlug);
+  const prioritizedProducts = products
+    ? prioritizeSmartphoneProducts(products)
+    : undefined;
+  const initialProducts = canFetchRemoteFeed
+    ? prioritizedProducts?.slice(0, OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT)
+    : prioritizedProducts;
+  const resolvedTotalCount = canFetchRemoteFeed
+    ? typeof totalProductCount === 'number'
+      ? Math.max(totalProductCount, prioritizedProducts?.length ?? 0)
+      : prioritizedProducts?.length
+    : prioritizedProducts?.length;
 
   return (
     <>
@@ -89,15 +107,18 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
       >
         <HomeProductGridGate
           basePath={routeBasePath}
+          merchantId={merchantId}
           storeSlug={storeSlug}
-          products={products}
-          initialDisplayCount={8}
+          products={initialProducts}
+          totalProductCount={resolvedTotalCount}
+          initialDisplayCount={OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT}
           inlineAdBreakpoints={[8, 16, 24]}
           fallback={
             <HomeProductGridStaticFallback
               basePath={routeBasePath}
-              products={products}
-              initialDisplayCount={8}
+              products={initialProducts}
+              totalProductCount={resolvedTotalCount}
+              initialDisplayCount={OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT}
               inlineAdBreakpoints={[8, 16, 24]}
             />
           }

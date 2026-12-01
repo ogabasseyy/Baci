@@ -188,19 +188,19 @@ BEGIN
   -- 3. Concurrency safety: verify FOR UPDATE merchant row lock in all 3 guard functions
   SELECT pg_get_functiondef('private.enforce_mobile_admin_product_limit(uuid, uuid)'::regprocedure) INTO v_fn_def;
   PERFORM pg_temp.assert_plan_gate(
-    v_fn_def ~* 'FROM\s+public\.merchants\s+m[\s\S]*FOR\s+UPDATE',
+    v_fn_def ~* '(?s)FROM[[:space:]]+public\.merchants[[:space:]]+m.*FOR[[:space:]]+UPDATE',
     'enforce_mobile_admin_product_limit must lock merchant row FOR UPDATE'
   );
 
   SELECT pg_get_functiondef('private.enforce_mobile_admin_product_relist_limit()'::regprocedure) INTO v_fn_def;
   PERFORM pg_temp.assert_plan_gate(
-    v_fn_def ~* 'FROM\s+public\.merchants\s+m[\s\S]*FOR\s+UPDATE',
+    v_fn_def ~* '(?s)FROM[[:space:]]+public\.merchants[[:space:]]+m.*FOR[[:space:]]+UPDATE',
     'enforce_mobile_admin_product_relist_limit must lock merchant row FOR UPDATE'
   );
 
   SELECT pg_get_functiondef('private.enforce_multi_branch_plan_limit()'::regprocedure) INTO v_fn_def;
   PERFORM pg_temp.assert_plan_gate(
-    v_fn_def ~* 'FROM\s+public\.merchants\s+m[\s\S]*FOR\s+UPDATE',
+    v_fn_def ~* '(?s)FROM[[:space:]]+public\.merchants[[:space:]]+m.*FOR[[:space:]]+UPDATE',
     'enforce_multi_branch_plan_limit must lock merchant row FOR UPDATE'
   );
 END $$;

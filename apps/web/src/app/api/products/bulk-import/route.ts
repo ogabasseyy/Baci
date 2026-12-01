@@ -91,6 +91,10 @@ export async function POST(request: NextRequest) {
       if (!row.name || !row.price) return false;
       const parsedPrice = Number.parseFloat(row.price);
       if (Number.isNaN(parsedPrice) || parsedPrice < 0) return false;
+      const parsedStock = row.stock_quantity
+        ? Number.parseInt(row.stock_quantity, 10)
+        : 0;
+      if (Number.isNaN(parsedStock) || parsedStock < 0) return false;
       return row.status !== 'archived';
     }).length;
     if (importableActiveRowCount > 0) {

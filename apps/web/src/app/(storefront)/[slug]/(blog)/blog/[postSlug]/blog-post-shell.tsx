@@ -4,7 +4,11 @@ import type { ReactNode } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import {
   BLOG_HERO_IMAGE_QUALITY,
+  BLOG_POST_HERO_IMAGE_HEIGHT,
   BLOG_POST_HERO_IMAGE_SIZES,
+  BLOG_POST_HERO_IMAGE_WIDTH,
+  BLOG_POST_HERO_MAX_SRCSET_WIDTH,
+  BLOG_POST_HERO_MIN_SRCSET_WIDTH,
 } from '@/components/storefront/ogabassey/config/blog-media';
 import { Button } from '@/components/ui/button';
 import { asRoute } from '@/lib/routes';
@@ -50,6 +54,7 @@ export function BlogPostShell({
           <div className="container mx-auto px-4 py-4">
             <Link
               href={asRoute(blogHref)}
+              prefetch={false}
               className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
             >
               <ArrowLeft className="size-4" />
@@ -74,10 +79,13 @@ export function BlogPostShell({
                 <CdnFormatImage
                   src={hero.src}
                   alt={hero.alt}
-                  fill
-                  className="object-cover"
+                  width={BLOG_POST_HERO_IMAGE_WIDTH}
+                  height={BLOG_POST_HERO_IMAGE_HEIGHT}
+                  className="h-full w-full object-cover"
                   preload
                   sizes={BLOG_POST_HERO_IMAGE_SIZES}
+                  minSrcSetWidth={BLOG_POST_HERO_MIN_SRCSET_WIDTH}
+                  maxSrcSetWidth={BLOG_POST_HERO_MAX_SRCSET_WIDTH}
                   quality={BLOG_HERO_IMAGE_QUALITY}
                 />
               </div>
@@ -91,7 +99,7 @@ export function BlogPostShell({
 
         <footer className="border-t py-8">
           <div className="container mx-auto px-4 text-center">
-            <Link href={asRoute(blogHref)}>
+            <Link href={asRoute(blogHref)} prefetch={false}>
               <Button variant="outline">
                 <ArrowLeft className="size-4 mr-2" />
                 Back to all articles

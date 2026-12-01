@@ -43,4 +43,16 @@ describe('ImeiCheckerHero', () => {
     );
     expect(document.querySelector('[data-imei-lcp-hero]')).toBeInTheDocument();
   });
+
+  it('uses the dark-mode-overridden text-store-primary utility on primary accent copy', () => {
+    render(<ImeiCheckerHero />);
+
+    const trustPill = screen.getByText('Trusted by 10,000+ Buyers');
+    const subheadline = screen.getByText('Verify First.');
+
+    expect(trustPill).toHaveClass('text-store-primary');
+    expect(trustPill).not.toHaveClass('text-[var(--store-primary)]');
+    expect(subheadline).toHaveClass('text-store-primary');
+    expect(subheadline).not.toHaveClass('text-[var(--store-primary)]');
+  });
 });

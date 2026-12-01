@@ -55,6 +55,30 @@ describe('CrossRem catalog configuration', () => {
     );
   });
 
+  it('preserves the imported IDs for the verified New PlayStation listings', () => {
+    const { bindings } = crossRemCatalogConfig;
+    expect(
+      bindings.find(
+        (row) => row.listingId === '08dc7fab-4f1a-4a1e-b1b0-0d3f9b0d63cb'
+      )
+    ).toStrictEqual({
+      listingId: '08dc7fab-4f1a-4a1e-b1b0-0d3f9b0d63cb',
+      productId: '08dc7fab-4f1a-4a1e-b1b0-0d3f9b0d63cb',
+      condition: 'new',
+      assumeNewWhenMissing: true,
+    });
+    expect(
+      bindings.find(
+        (row) => row.listingId === 'cade00a4-b975-499d-8c73-49c5ed063da2'
+      )
+    ).toStrictEqual({
+      listingId: 'cade00a4-b975-499d-8c73-49c5ed063da2',
+      productId: 'cade00a4-b975-499d-8c73-49c5ed063da2',
+      condition: 'new',
+      variantId: '3943ec8e-2470-59df-94d1-8bd1f028cdd0',
+    });
+  });
+
   it('uses an empty baseline if validation fails so the route can return 503', async () => {
     vi.doMock('./ogabassey-listing-bindings.json', () => ({
       default: [{ listingId: 'invalid' }],

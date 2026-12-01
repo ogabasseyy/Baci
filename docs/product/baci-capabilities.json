@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-01T18:19:00+00:00",
-  "source_revision": "7bfa391efe69a6259f189fa7e2cea79dec02bbef",
-  "evidence_digest": "e3dc24eee43abf33203eef1a788e235c5db181e35d47559d93342f0153906f82",
-  "claims_digest": "3b35238c2f55411889f27e1526b37bd181ab3aabeb483e384eb92d691bd40078",
+  "reviewed_at": "2026-12-01T18:35:30+00:00",
+  "source_revision": "7180488cc141d7d32ac595ac5d424a3af0fc322a",
+  "evidence_digest": "1120680ac9a4cf161d4f1cdf28755e14d44517ce80306024553581e80de8ff52",
+  "claims_digest": "217e7d4101c08ad7cf44485c53aac09670aa3136a3cfa9f94ff8c4e8c235051a",
   "review_scope": "Source evidence only. Re-reviewed Juicyway crypto payment initialization and verification paths after extracting resolveJuicywaySessionAmount, switching conversion to Juicyway buy rates with CoinGecko fallback, and verifying via /payment-sessions/{id}. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {

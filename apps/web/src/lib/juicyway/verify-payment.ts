@@ -105,6 +105,7 @@ export async function verifyPayment(
     payment: JuicywayVerifiedPayment;
   }>
 > {
+  const hasDistinctSessionId = Boolean(sessionId && sessionId !== paymentId);
   const sessionLookupId = sessionId || paymentId;
   const sessionResult = await getPaymentSession(sessionLookupId);
 
@@ -128,7 +129,12 @@ export async function verifyPayment(
     };
   }
 
-  if (sessionResult.code !== 'HTTP_404' && sessionResult.code !== 'HTTP_403') {
+  const canFallback =
+    sessionResult.code === 'HTTP_404' ||
+    sessionResult.code === 'HTTP_403' ||
+    (hasDistinctSessionId && sessionResult.code === 'VALIDATION_ERROR');
+
+  if (!canFallback) {
     return sessionResult;
   }
 

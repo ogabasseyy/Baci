@@ -25,7 +25,12 @@ async function parseJuicywayResponseBody(response: Response): Promise<{
   rawText: string;
 }> {
   if (typeof response.text === 'function') {
-    const rawText = await response.text();
+    let rawText = '';
+    try {
+      rawText = await response.text();
+    } catch {
+      return { data: null, rawText: '' };
+    }
     if (!rawText) {
       return { data: null, rawText: '' };
     }
@@ -57,24 +62,55 @@ async function parseJuicywayResponseBody(response: Response): Promise<{
   }
 }
 
+function extractFirstString(value: unknown): string | null {
+  if (typeof value === 'string' && value.trim()) {
+    return value.trim();
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item === 'string' && item.trim()) {
+        return item.trim();
+      }
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        const msg = (item as Record<string, unknown>).message;
+        if (typeof msg === 'string' && msg.trim()) {
+          return msg.trim();
+        }
+      }
+    }
+  }
+  return null;
+}
+
 function extractJuicywayErrorMessage(
   data: Record<string, unknown> | null,
   rawText: string,
   status: number
 ): string {
   if (data) {
-    if (typeof data.message === 'string' && data.message.trim()) {
-      return data.message.trim();
+    const topMessage = extractFirstString(data.message);
+    if (topMessage) {
+      return topMessage;
+    }
+    const directError = extractFirstString(data.error);
+    if (directError) {
+      return directError;
     }
     if (
       data.error &&
       typeof data.error === 'object' &&
       !Array.isArray(data.error)
     ) {
-      const nestedMessage = (data.error as Record<string, unknown>).message;
-      if (typeof nestedMessage === 'string' && nestedMessage.trim()) {
-        return nestedMessage.trim();
+      const nestedMessage = extractFirstString(
+        (data.error as Record<string, unknown>).message
+      );
+      if (nestedMessage) {
+        return nestedMessage;
       }
+    }
+    const errorsMessage = extractFirstString(data.errors);
+    if (errorsMessage) {
+      return errorsMessage;
     }
     return `API request failed: ${status}`;
   }

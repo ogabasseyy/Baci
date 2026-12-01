@@ -28,7 +28,7 @@ describe('EventCoordinatorEngine privacy state', () => {
       10_000,
       'completed'
     );
-    expect(first.version).toBe(6);
+    expect(first.version).toBe(5);
     expect(first.suppressedAttemptIds).toEqual(['att-1']);
     expect(first.deletedCustomerIds).toEqual(['cust-1']);
     expect(first.cancelledEvents).toEqual({
@@ -47,10 +47,25 @@ describe('EventCoordinatorEngine privacy state', () => {
       'append',
       10_000
     );
-    expect(appended.version).toBe(7);
+    expect(appended.version).toBe(5);
     expect(appended.suppressedAttemptIds).toEqual(['att-1', 'att-2']);
     expect(appended.deletedCustomerIds).toEqual(['cust-1', 'cust-2']);
     expect(appended.publishedEvents[EVENT_ID]).toEqual({
+      publishedAtMs: 2_000,
+      eventStatus: 'completed',
+    });
+
+    // Authoritative control-state version 6 is NOT rejected by prior edge
+    // privacy merges and does NOT erase merged edge privacy/publish state.
+    const authRes = engine.setControlState(EVENT_ID, {
+      ...createEmptyControlState(3_500, 6),
+      cancelledEvents: { 'evt-auth-cancelled': { cancelledAtMs: 3_500 } },
+    });
+    expect(authRes.applied).toBe(true);
+    expect(authRes.snapshot.version).toBe(6);
+    expect(authRes.snapshot.suppressedAttemptIds).toEqual(['att-1', 'att-2']);
+    expect(authRes.snapshot.deletedCustomerIds).toEqual(['cust-1', 'cust-2']);
+    expect(authRes.snapshot.publishedEvents[EVENT_ID]).toEqual({
       publishedAtMs: 2_000,
       eventStatus: 'completed',
     });
@@ -64,7 +79,7 @@ describe('EventCoordinatorEngine privacy state', () => {
       10_000,
       'cancelled'
     );
-    expect(replaced.version).toBe(8);
+    expect(replaced.version).toBe(6);
     expect(replaced.suppressedAttemptIds).toEqual(['att-3']);
     expect(replaced.deletedCustomerIds).toEqual([]);
     expect(replaced.publishedEvents[EVENT_ID]).toEqual({

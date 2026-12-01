@@ -128,7 +128,7 @@ export async function syncFinalizedEdgeQuizShards(
         const parsedEnd = Date.parse(event.ends_at);
         const eventRetentionMs =
           (Number.isFinite(parsedEnd) ? parsedEnd : nowMs) + RETENTION_MS;
-        await refreshMaterializedEventPrivacy({
+        const refreshed = await refreshMaterializedEventPrivacy({
           client,
           eventId: event.id,
           merchantId: event.merchant_id,
@@ -143,6 +143,11 @@ export async function syncFinalizedEdgeQuizShards(
           fetchImpl,
           remainingBudgetMs,
         });
+        if (!refreshed) {
+          eventsFailed += 1;
+          paused = true;
+          break;
+        }
         cursorId = nextCursor;
         continue;
       }

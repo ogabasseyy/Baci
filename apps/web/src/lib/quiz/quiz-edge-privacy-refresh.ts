@@ -19,9 +19,9 @@ export async function refreshMaterializedEventPrivacy(params: {
   coordinatorSecret: string;
   fetchImpl: typeof fetch;
   remainingBudgetMs: () => number;
-}): Promise<void> {
+}): Promise<boolean> {
   if (params.publishedStatus) {
-    await pushEventPrivacyStateIfChanged({
+    const ok = await pushEventPrivacyStateIfChanged({
       workerUrl: params.workerUrl,
       coordinatorSecret: params.coordinatorSecret,
       eventId: params.eventId,
@@ -34,6 +34,7 @@ export async function refreshMaterializedEventPrivacy(params: {
       fetchImpl: params.fetchImpl,
       timeoutMs: params.remainingBudgetMs(),
     });
+    if (!ok) return false;
   }
 
   const suppressionsRes = await fetchAllEventAttemptIds(
@@ -66,7 +67,7 @@ export async function refreshMaterializedEventPrivacy(params: {
     fetchImpl: params.fetchImpl,
     timeoutMs: params.remainingBudgetMs(),
   });
-  if (!cursorLoad.ok) return;
+  if (!cursorLoad.ok) return true;
 
   let lastId = cursorLoad.cursor;
   let reachedEnd = false;
@@ -118,4 +119,5 @@ export async function refreshMaterializedEventPrivacy(params: {
     fetchImpl: params.fetchImpl,
     timeoutMs: params.remainingBudgetMs(),
   });
+  return true;
 }

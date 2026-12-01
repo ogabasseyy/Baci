@@ -15,7 +15,7 @@ const mockAfter = vi.fn();
 const mockSyncMerchantSnapshot = vi.fn();
 
 vi.mock('next/server', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('next/server')>();
+  const actual = (await importOriginal()) as Record<string, unknown>;
   return {
     ...actual,
     after: (...args: unknown[]) => mockAfter(...args),

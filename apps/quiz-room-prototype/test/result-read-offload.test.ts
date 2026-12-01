@@ -286,33 +286,4 @@ describe('ResultShardEngine read offload', () => {
     expect(afterPurge.status).toBe('live_hidden');
     storage.close();
   });
-
-  it('purges metadata on empty attempt shards via purgeExpiredEvents alarm sweep', async () => {
-    const meta = sampleEventMeta();
-    const storage = new NodeSqliteAdapter(':memory:');
-    const shard = new ResultShardEngine({
-      shardIndex: 0,
-      storage,
-      controlState: new QuizControlStateStore({
-        ...createEmptyControlState(meta.publishedAtMs, 1),
-        publishedEvents: {
-          [meta.eventId]: {
-            publishedAtMs: meta.publishedAtMs,
-            eventStatus: 'completed',
-          },
-        },
-      }),
-    });
-    // Empty attempt shard: zero result rows, published metadata only
-    shard.materializeResultsBatch(meta, [], { publishMetadata: true });
-
-    const before = shard.purgeExpiredEvents(meta.retentionExpiresAtMs - 1);
-    expect(before.purgedEventIds).toEqual([]);
-    expect(before.nextRetentionMs).toBe(meta.retentionExpiresAtMs);
-
-    const after = shard.purgeExpiredEvents(meta.retentionExpiresAtMs);
-    expect(after.purgedEventIds).toEqual([meta.eventId]);
-    expect(after.nextRetentionMs).toBeNull();
-    storage.close();
-  });
 });

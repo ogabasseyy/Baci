@@ -21,6 +21,7 @@ import {
   CoordinatorAlarmController,
   type CoordinatorAlarmStorageLike,
 } from './coordinator-alarm-controller';
+import { handleCoordinatorEdgeInternalRoute } from './coordinator-edge-internal';
 import { handleDemoWorkerRoute } from './demo-routes';
 import {
   type DemoRoundState,
@@ -29,12 +30,6 @@ import {
 } from './demo-state';
 import { verifyEdgeAttestationChallenge } from './edge-attestation';
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
-import {
-  isEventsSnapshotFresh,
-  parseEventsSnapshotPayload,
-  projectEventsSnapshotAtTime,
-  type QuizEventsSnapshot,
-} from './events-edge-cache';
 import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
@@ -1021,40 +1016,6 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
       }
       if (
         request.method === 'POST' &&
-        url.pathname === '/internal/privacy-state'
-      ) {
-        const body = await readJsonBody<{
-          eventId: string;
-          suppressedAttemptIds: string[];
-          deletedCustomerIds: string[];
-          mode?: 'append' | 'replace';
-          retentionExpiresAtMs?: number;
-          publishedStatus?: 'completed' | 'cancelled';
-        }>(request);
-        const nowMs = Date.now();
-        const retentionExpiresAtMs =
-          typeof body.retentionExpiresAtMs === 'number' &&
-          Number.isFinite(body.retentionExpiresAtMs)
-            ? body.retentionExpiresAtMs
-            : nowMs + 7 * 24 * 60 * 60 * 1000;
-        const snapshot = this.engine.mergePrivacyState(
-          body.eventId,
-          body.suppressedAttemptIds,
-          body.deletedCustomerIds,
-          nowMs,
-          body.mode ?? 'append',
-          retentionExpiresAtMs,
-          body.publishedStatus
-        );
-        await this.alarmController.ensureForEvent(body.eventId);
-        const currentAlarm = await this.ctx.storage.getAlarm();
-        if (currentAlarm === null || retentionExpiresAtMs < currentAlarm) {
-          await this.ctx.storage.setAlarm(retentionExpiresAtMs);
-        }
-        return jsonResponse({ applied: true, snapshot });
-      }
-      if (
-        request.method === 'POST' &&
         url.pathname === '/internal/control-state/refresh'
       ) {
         const body = await readJsonBody<{
@@ -1069,127 +1030,19 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           )
         );
       }
-      if (
-        request.method === 'POST' &&
-        url.pathname === '/internal/events-snapshot'
-      ) {
-        const snapshot = parseEventsSnapshotPayload(
-          await readJsonBody(request),
-          Date.now()
-        );
-        const existing =
-          await this.ctx.storage.get<QuizEventsSnapshot>('events_snapshot');
-        const existingRev =
-          existing?.sourceUpdatedAtMs ?? existing?.updatedAtMs;
-        const incomingRev = snapshot.sourceUpdatedAtMs ?? snapshot.updatedAtMs;
-        if (existingRev !== undefined && incomingRev < existingRev) {
-          return jsonResponse({
-            ok: true,
-            applied: false,
-            merchantId: existing?.merchantId ?? snapshot.merchantId,
-            updatedAtMs: existing?.updatedAtMs ?? snapshot.updatedAtMs,
-          });
+      const edgeInternalRes = await handleCoordinatorEdgeInternalRoute(
+        request,
+        url,
+        {
+          storage: this.ctx.storage,
+          engine: this.engine,
+          ensureAlarmForEvent: (eventId) =>
+            this.alarmController.ensureForEvent(eventId),
+          readJsonBody,
+          jsonResponse,
         }
-        await this.ctx.storage.put('events_snapshot', snapshot);
-        return jsonResponse({
-          ok: true,
-          applied: true,
-          merchantId: snapshot.merchantId,
-          eventCount: snapshot.events.length,
-          updatedAtMs: snapshot.updatedAtMs,
-        });
-      }
-      if (
-        request.method === 'GET' &&
-        url.pathname === '/internal/events-snapshot-raw'
-      ) {
-        const nowMs = Date.now();
-        const snapshot =
-          await this.ctx.storage.get<QuizEventsSnapshot>('events_snapshot');
-        if (!isEventsSnapshotFresh(snapshot, nowMs)) {
-          return jsonResponse(
-            {
-              error: 'No fresh cached quiz events snapshot',
-              code: snapshot
-                ? 'QUIZ_SNAPSHOT_STALE'
-                : 'QUIZ_SNAPSHOT_NOT_FOUND',
-            },
-            404
-          );
-        }
-        return jsonResponse(snapshot, 200, { 'Cache-Control': 'no-store' });
-      }
-      if (
-        request.method === 'GET' &&
-        url.pathname === '/internal/events-snapshot'
-      ) {
-        const nowMs = Date.now();
-        const snapshot =
-          await this.ctx.storage.get<QuizEventsSnapshot>('events_snapshot');
-        if (!isEventsSnapshotFresh(snapshot, nowMs)) {
-          return jsonResponse(
-            {
-              error: 'No fresh cached quiz events snapshot',
-              code: snapshot
-                ? 'QUIZ_SNAPSHOT_STALE'
-                : 'QUIZ_SNAPSHOT_NOT_FOUND',
-            },
-            404
-          );
-        }
-        const limitParam = url.searchParams.get('limit');
-        const offsetParam = url.searchParams.get('offset');
-        const limit =
-          limitParam !== null ? Number.parseInt(limitParam, 10) : undefined;
-        const offset =
-          offsetParam !== null ? Number.parseInt(offsetParam, 10) : undefined;
-        const headers: Record<string, string> = {
-          'Cache-Control': 'no-store',
-        };
-        if (snapshot.hasActiveTestEvents) {
-          headers['X-Baci-Quiz-Has-Test-Events'] = '1';
-        }
-        return jsonResponse(
-          projectEventsSnapshotAtTime(snapshot, nowMs, { limit, offset }),
-          200,
-          headers
-        );
-      }
-      if (
-        request.method === 'GET' &&
-        url.pathname === '/internal/sync-cursor'
-      ) {
-        const cursor =
-          (await this.ctx.storage.get<string | null>('sync_cursor')) ?? null;
-        return jsonResponse({ cursor });
-      }
-      if (
-        request.method === 'POST' &&
-        url.pathname === '/internal/sync-cursor'
-      ) {
-        const body = await readJsonBody<{
-          cursor?: string | null;
-          expectedCursor?: string | null;
-        }>(request);
-        const current =
-          (await this.ctx.storage.get<string | null>('sync_cursor')) ?? null;
-        if (
-          body.expectedCursor !== undefined &&
-          current !== body.expectedCursor
-        ) {
-          return jsonResponse({ ok: true, applied: false, cursor: current });
-        }
-        const cursor =
-          typeof body.cursor === 'string' && body.cursor.trim().length > 0
-            ? body.cursor.trim()
-            : null;
-        if (cursor === null) {
-          await this.ctx.storage.delete('sync_cursor');
-        } else {
-          await this.ctx.storage.put('sync_cursor', cursor);
-        }
-        return jsonResponse({ ok: true, applied: true, cursor });
-      }
+      );
+      if (edgeInternalRes) return edgeInternalRes;
       return jsonResponse({ error: 'Not found', code: 'NOT_FOUND' }, 404);
     } catch (error) {
       return errorResponse(error);

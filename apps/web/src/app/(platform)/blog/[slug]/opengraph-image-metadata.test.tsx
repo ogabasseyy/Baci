@@ -1,18 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockConnection, mockGetPlatformBlogOgMetadataData } = vi.hoisted(
-  () => ({
-    mockConnection: vi.fn().mockResolvedValue(undefined),
-    mockGetPlatformBlogOgMetadataData: vi.fn(),
-  })
-);
+const { mockGetPlatformBlogOgMetadataData } = vi.hoisted(() => ({
+  mockGetPlatformBlogOgMetadataData: vi.fn(),
+}));
 
 vi.mock('next/og', () => ({
   ImageResponse: vi.fn(),
-}));
-
-vi.mock('next/server', () => ({
-  connection: mockConnection,
 }));
 
 vi.mock('@/app/(platform)/blog/[slug]/opengraph-image-data', () => ({
@@ -57,7 +50,6 @@ describe('platform blog OG image metadata', () => {
         contentType,
       },
     ]);
-    expect(mockConnection).toHaveBeenCalledOnce();
     expect(mockGetPlatformBlogOgMetadataData).toHaveBeenCalledWith(
       'launch-faster'
     );

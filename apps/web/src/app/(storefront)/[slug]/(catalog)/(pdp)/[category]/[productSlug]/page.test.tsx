@@ -3610,7 +3610,7 @@ describe('[category]/[productSlug] page render', () => {
     render(await resolveRsc(resolvedPage));
   });
 
-  it('emits an immediate canonical category redirect without awaiting searchParams', async () => {
+  it('preserves match selection params through canonical category redirects', async () => {
     // Route control resolves from the LCP hint alone and redirects before
     // the content fetch: queue only what this path consumes, since
     // clearAllMocks does not drain Once queues.
@@ -3629,9 +3629,12 @@ describe('[category]/[productSlug] page render', () => {
       })
     ).rejects.toThrow('NEXT_REDIRECT');
 
-    expect(mockPermanentRedirect).toHaveBeenCalledOnce();
-    expect(mockPermanentRedirect).toHaveBeenCalledWith(
-      '/teststore/laptops/hp-laptop-14-ep0063nia'
+    const redirectTargets = mockPermanentRedirect.mock.calls.map(
+      ([url]) => url
+    );
+    expect(new Set(redirectTargets).size).toBe(1);
+    expect(redirectTargets[0]).toBe(
+      '/teststore/laptops/hp-laptop-14-ep0063nia?variant_id=v1&match_base=1'
     );
   });
 

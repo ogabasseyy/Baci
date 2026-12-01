@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-01T08:49:00+00:00",
-  "source_revision": "85cf31ff0bf56c2ad6ba90a89c1cfe83761e3554",
-  "evidence_digest": "30333c14a79f8c2278ba2236e5a2bb43ada60f574e6160139189ddd3251605b1",
-  "claims_digest": "93b27a61ebbf40b275c17b217b4db671b625d5b975b3c809a8ac9000753e3d13",
-  "review_scope": "Source evidence only. Re-reviewed invoice and receipt generation (apps/web/src/lib/receipt-pdf-generator.ts, apps/mobile-admin/hooks/createOrderDetailsReceiptActions.ts) after syncing the shared HTML-to-PDF invoice/receipt template branch with main; invoice previews and PDFs share the merchant template, dispatch rechecks displayed bank accounts and seller registration, and Chromium archives have a Turbopack trace regression test. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-01T18:10:00+00:00",
+  "source_revision": "e36df7dbe555ef0cc49e38ffeff7bd1237d2529f",
+  "evidence_digest": "79ccb1095692d2773e3e6d03c82726ec421d8ed53d1525a4f80d4c8b57eababb",
+  "claims_digest": "12100ce5a86b380a87433b15e9db613246c9b9f15bdf8f3849e3454cc172f96f",
+  "review_scope": "Source evidence only. Re-reviewed Juicyway crypto payment initialization and verification paths after extracting resolveJuicywaySessionAmount, switching conversion to Juicyway buy rates with CoinGecko fallback, and verifying via /payment-sessions/{id}. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

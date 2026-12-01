@@ -11,6 +11,7 @@ import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { useDeferredActivation } from './deferred-shell-feature';
 import type { ProductGridInteractionBindingsValue } from './ProductGridInteractionBindings';
 import { DeferredAdUnit } from './deferred-ad-unit';
+import type { HomeGridProductSort } from './build-home-grid-products-endpoint';
 import type { fetchHomeGridProducts } from './fetch-home-grid-products';
 import { FALLBACK_RENDERED_IMAGE_COUNT } from './home-product-grid-constants';
 import {
@@ -40,6 +41,8 @@ interface HomeProductGridProps {
   currency?: CurrencyConfig;
   products?: Product[];
   totalProductCount?: number;
+  remainingProductIds?: readonly string[];
+  homeSort?: HomeGridProductSort;
   title?: string;
   showViewAll?: boolean;
   initialDisplayCount?: number;
@@ -65,6 +68,8 @@ export function HomeProductGrid({
   currency,
   products,
   totalProductCount,
+  remainingProductIds,
+  homeSort,
   title = 'Featured Products',
   showViewAll = true,
   initialDisplayCount = 8,
@@ -103,6 +108,8 @@ export function HomeProductGrid({
     products,
     previewCatalog,
     totalProductCount,
+    remainingProductIds,
+    homeSort,
     merchantId: resolvedMerchantId,
     storeSlug: storeSlug ?? merchantContext?.merchant?.slug,
     currency: resolvedCurrency,

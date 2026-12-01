@@ -2,21 +2,22 @@ import { prioritizeSmartphoneProducts } from '@baci/shared/storefront/prioritize
 import { useEffect, useRef, useState } from 'react';
 import type { CurrencyConfig } from '@/lib/currency';
 import type { Product } from '../types';
-import {
-  fetchHomeGridProducts,
-  mergeHomeGridProducts,
-} from './fetch-home-grid-products';
+import type { HomeGridProductSort } from './build-home-grid-products-endpoint';
+import { fetchHomeGridProducts } from './fetch-home-grid-products';
 import {
   FALLBACK_RENDERED_IMAGE_COUNT,
   PRODUCTS_PER_PAGE,
 } from './home-product-grid-constants';
 import { useFallbackSwapPage } from './home-product-grid-fallback-swap';
+import { loadRemoteHomeProducts } from './load-remote-home-products';
 import { hasRealProducts } from './useHomePreviewCatalog';
 
 interface UseHomeProductGridPaginationOptions {
   products?: Product[];
   previewCatalog: Product[] | null;
   totalProductCount?: number;
+  remainingProductIds?: readonly string[];
+  homeSort?: HomeGridProductSort;
   merchantId?: string;
   storeSlug?: string;
   currency?: CurrencyConfig;
@@ -26,64 +27,15 @@ interface UseHomeProductGridPaginationOptions {
   fetchMoreProducts?: typeof fetchHomeGridProducts;
 }
 
-const MAX_REMOTE_HOME_FETCH_LIMIT = 50;
 const LOAD_MORE_ERROR_MESSAGE =
   'Unable to load more products. Please try again.';
-
-// Module-scope helper so try/catch/finally lives outside the hook body
-// (React Compiler cannot lower try statements with finalizers inside hooks).
-async function loadRemoteHomeProducts(params: {
-  baseProducts: readonly Product[];
-  configuredTotal: number;
-  currency?: CurrencyConfig;
-  fetchMore: typeof fetchHomeGridProducts;
-  isCancelled: () => boolean;
-  merchantId?: string;
-  nextCount: number;
-  signal: AbortSignal;
-  storeSlug?: string;
-  onSettled: (result: {
-    exhausted: boolean;
-    merged: Product[] | null;
-    nextDisplayCount?: number;
-  }) => void;
-}) {
-  try {
-    const fetchLimit = Math.min(
-      MAX_REMOTE_HOME_FETCH_LIMIT,
-      Math.max(params.configuredTotal, params.nextCount) +
-        params.baseProducts.length
-    );
-    const fetched = await params.fetchMore({
-      currency: params.currency,
-      limit: fetchLimit,
-      merchantId: params.merchantId,
-      signal: params.signal,
-      storeSlug: params.storeSlug,
-    });
-    if (params.isCancelled()) return;
-    const merged = mergeHomeGridProducts(
-      params.baseProducts,
-      fetched,
-      params.configuredTotal
-    );
-    const exhausted =
-      merged.length <= params.baseProducts.length ||
-      merged.length < params.configuredTotal;
-    params.onSettled({ exhausted, merged, nextDisplayCount: params.nextCount });
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') return;
-    if (!params.isCancelled()) {
-      console.error('[HomeProductGrid] Failed to load more products', error);
-      params.onSettled({ exhausted: false, merged: null });
-    }
-  }
-}
 
 export function useHomeProductGridPagination({
   products,
   previewCatalog,
   totalProductCount,
+  remainingProductIds,
+  homeSort,
   merchantId,
   storeSlug,
   currency,
@@ -106,6 +58,7 @@ export function useHomeProductGridPagination({
   const [loadError, setLoadError] = useState<string | null>(null);
   const inFlightRef = useRef(false);
   const isMountedRef = useRef(true);
+  const requestGenerationRef = useRef(0);
   const clickAbortControllerRef = useRef<AbortController | null>(null);
 
   const [prevProducts, setPrevProducts] = useState(products);
@@ -135,11 +88,24 @@ export function useHomeProductGridPagination({
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      requestGenerationRef.current += 1;
       clickAbortControllerRef.current?.abort();
       clickAbortControllerRef.current = null;
       inFlightRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    void products;
+    void merchantId;
+    void storeSlug;
+    return () => {
+      requestGenerationRef.current += 1;
+      clickAbortControllerRef.current?.abort();
+      clickAbortControllerRef.current = null;
+      inFlightRef.current = false;
+    };
+  }, [products, merchantId, storeSlug]);
 
   const currencyCode = currency?.code;
   const currencyLocale = currency?.locale;
@@ -171,7 +137,8 @@ export function useHomeProductGridPagination({
       !replayLoadMore ||
       !needsRemoteFetch ||
       displayCount <= prioritizedBaseProducts.length ||
-      inFlightRef.current
+      inFlightRef.current ||
+      loadError !== null
     ) {
       return;
     }
@@ -181,21 +148,33 @@ export function useHomeProductGridPagination({
         ? { code: currencyCode, locale: currencyLocale, symbol: currencySymbol }
         : undefined;
     const controller = new AbortController();
+    const generation = requestGenerationRef.current;
     inFlightRef.current = true;
     setIsLoadingMore(true);
-    setLoadError(null);
 
     void loadRemoteHomeProducts({
       baseProducts: prioritizedBaseProducts,
       configuredTotal,
       currency: resolvedCurrency,
       fetchMore: fetchMoreProducts,
-      isCancelled: () => controller.signal.aborted || !isMountedRef.current,
+      homeSort,
+      isCancelled: () =>
+        controller.signal.aborted ||
+        !isMountedRef.current ||
+        requestGenerationRef.current !== generation,
       merchantId,
       nextCount: displayCount,
+      remainingProductIds,
       signal: controller.signal,
       storeSlug,
       onSettled: ({ exhausted, merged }) => {
+        if (
+          controller.signal.aborted ||
+          !isMountedRef.current ||
+          requestGenerationRef.current !== generation
+        ) {
+          return;
+        }
         inFlightRef.current = false;
         setIsLoadingMore(false);
         if (merged) {
@@ -203,7 +182,6 @@ export function useHomeProductGridPagination({
           setLoadError(null);
           if (exhausted) setHasExhaustedRemote(true);
         } else {
-          setDisplayCount(Math.max(1, initialDisplayCount));
           setLoadError(LOAD_MORE_ERROR_MESSAGE);
         }
       },
@@ -220,17 +198,21 @@ export function useHomeProductGridPagination({
     currencySymbol,
     displayCount,
     fetchMoreProducts,
-    initialDisplayCount,
+    homeSort,
+    loadError,
     merchantId,
     needsRemoteFetch,
     prioritizedBaseProducts,
+    remainingProductIds,
     replayLoadMore,
-    setDisplayCount,
     storeSlug,
   ]);
 
   const handleLoadMore = () => {
-    const nextCount = displayCount + PRODUCTS_PER_PAGE;
+    const nextCount =
+      loadedProducts === null && displayCount > prioritizedBaseProducts.length
+        ? displayCount
+        : displayCount + PRODUCTS_PER_PAGE;
     if (!needsRemoteFetch) {
       setLoadError(null);
       setDisplayCount(nextCount);
@@ -240,6 +222,7 @@ export function useHomeProductGridPagination({
 
     clickAbortControllerRef.current?.abort();
     const controller = new AbortController();
+    const generation = requestGenerationRef.current;
     clickAbortControllerRef.current = controller;
     inFlightRef.current = true;
     setIsLoadingMore(true);
@@ -250,12 +233,24 @@ export function useHomeProductGridPagination({
       configuredTotal,
       currency,
       fetchMore: fetchMoreProducts,
-      isCancelled: () => controller.signal.aborted || !isMountedRef.current,
+      homeSort,
+      isCancelled: () =>
+        controller.signal.aborted ||
+        !isMountedRef.current ||
+        requestGenerationRef.current !== generation,
       merchantId,
       nextCount,
+      remainingProductIds,
       signal: controller.signal,
       storeSlug,
       onSettled: ({ exhausted, merged, nextDisplayCount }) => {
+        if (
+          controller.signal.aborted ||
+          !isMountedRef.current ||
+          requestGenerationRef.current !== generation
+        ) {
+          return;
+        }
         if (clickAbortControllerRef.current === controller) {
           clickAbortControllerRef.current = null;
         }

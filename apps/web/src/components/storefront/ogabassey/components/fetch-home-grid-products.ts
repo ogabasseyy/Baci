@@ -1,4 +1,3 @@
-import { prioritizeSmartphoneProducts } from '@baci/shared/storefront/prioritize-smartphone-products';
 import type { CurrencyConfig } from '@/lib/currency';
 import {
   DEFAULT_HOME_FEED_CURRENCY,
@@ -6,16 +5,19 @@ import {
   mapHomeProductCards,
 } from '../map-home-product-card';
 import type { Product } from '../types';
-
-const VALID_UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const MAX_STOREFRONT_PRODUCTS_LIMIT = 50;
+import {
+  buildHomeGridProductsEndpoint,
+  type HomeGridProductSort,
+  MAX_STOREFRONT_PRODUCTS_LIMIT,
+} from './build-home-grid-products-endpoint';
 
 export interface FetchHomeGridProductsParams {
   currency?: CurrencyConfig;
+  ids?: readonly string[];
   limit: number;
   merchantId?: string;
   signal?: AbortSignal;
+  sort?: HomeGridProductSort;
   storeSlug?: string;
 }
 
@@ -60,52 +62,10 @@ function normalizeHomeProductSource(
   };
 }
 
-export function buildHomeGridProductsEndpoint({
-  limit,
-  merchantId,
-  storeSlug,
-}: Pick<FetchHomeGridProductsParams, 'limit' | 'merchantId' | 'storeSlug'>):
-  | string
-  | null {
-  const boundedLimit = Math.min(
-    MAX_STOREFRONT_PRODUCTS_LIMIT,
-    Math.max(1, Math.round(limit))
-  );
-  const params = new URLSearchParams({
-    limit: String(boundedLimit),
-    compact: 'true',
-    has_images: 'true',
-  });
-
-  if (merchantId && VALID_UUID_PATTERN.test(merchantId.trim())) {
-    params.set('merchant_id', merchantId.trim());
-    return `/api/storefront/products?${params.toString()}`;
-  }
-
-  const trimmedSlug = storeSlug?.trim();
-  if (trimmedSlug) {
-    return `/api/storefront/${encodeURIComponent(trimmedSlug)}/products?${params.toString()}`;
-  }
-
-  return null;
-}
-
-export async function fetchHomeGridProducts({
-  currency = DEFAULT_HOME_FEED_CURRENCY,
-  limit,
-  merchantId,
-  signal,
-  storeSlug,
-}: FetchHomeGridProductsParams): Promise<Product[]> {
-  const endpoint = buildHomeGridProductsEndpoint({
-    limit,
-    merchantId,
-    storeSlug,
-  });
-  if (!endpoint) {
-    return [];
-  }
-
+async function fetchEndpointSources(
+  endpoint: string,
+  signal?: AbortSignal
+): Promise<HomeProductCardSource[]> {
   const response = await fetch(endpoint, { signal });
   if (!response.ok) {
     throw new Error(`Failed to fetch home products (${response.status})`);
@@ -123,38 +83,78 @@ export async function fetchHomeGridProducts({
     throw new Error('Malformed storefront product items in response');
   }
 
-  return mapHomeProductCards(sources, currency, {
-    includeGalleryImages: false,
-  });
+  return sources;
 }
 
 /**
- * Keep the server-rendered initial slice pinned in its exact indices so
- * fallback-cached images and above-fold card positions stay stable, while
- * appending deduplicated fetched items (smartphones prioritized within the
- * appended tail).
+ * Fetches storefront home-grid continuation products and formats them using
+ * the merchant's currency into omitted-description card props.
  */
-export function mergeHomeGridProducts(
-  initialProducts: readonly Product[],
-  fetchedProducts: readonly Product[],
-  maxTotalCount?: number
-): Product[] {
-  const seenIds = new Set(initialProducts.map((product) => String(product.id)));
-  const remaining = fetchedProducts.filter((product) => {
-    const key = String(product.id);
-    if (seenIds.has(key)) {
-      return false;
+export async function fetchHomeGridProducts({
+  currency = DEFAULT_HOME_FEED_CURRENCY,
+  ids,
+  limit,
+  merchantId,
+  signal,
+  sort,
+  storeSlug,
+}: FetchHomeGridProductsParams): Promise<Product[]> {
+  const cleanIds = ids?.map((id) => id.trim()).filter(Boolean) ?? [];
+  if (cleanIds.length > MAX_STOREFRONT_PRODUCTS_LIMIT) {
+    const firstChunkEndpoint = buildHomeGridProductsEndpoint({
+      ids: cleanIds.slice(0, MAX_STOREFRONT_PRODUCTS_LIMIT),
+      limit,
+      merchantId,
+      sort,
+      storeSlug,
+    });
+    if (!firstChunkEndpoint) {
+      return [];
     }
-    seenIds.add(key);
-    return true;
-  });
+    if (!firstChunkEndpoint.includes('ids=')) {
+      const sources = await fetchEndpointSources(firstChunkEndpoint, signal);
+      return mapHomeProductCards(sources, currency, {
+        includeGalleryImages: false,
+      });
+    }
 
-  const merged = [...initialProducts, ...prioritizeSmartphoneProducts(remaining)];
-  if (
-    typeof maxTotalCount === 'number' &&
-    maxTotalCount > initialProducts.length
-  ) {
-    return merged.slice(0, maxTotalCount);
+    const allSources: HomeProductCardSource[] = [];
+    for (
+      let offset = 0;
+      offset < cleanIds.length;
+      offset += MAX_STOREFRONT_PRODUCTS_LIMIT
+    ) {
+      const endpoint = buildHomeGridProductsEndpoint({
+        ids: cleanIds.slice(offset, offset + MAX_STOREFRONT_PRODUCTS_LIMIT),
+        limit,
+        merchantId,
+        sort,
+        storeSlug,
+      });
+      if (!endpoint) {
+        break;
+      }
+      const chunkSources = await fetchEndpointSources(endpoint, signal);
+      allSources.push(...chunkSources);
+    }
+    return mapHomeProductCards(allSources, currency, {
+      includeGalleryImages: false,
+    });
   }
-  return merged;
+
+  const endpoint = buildHomeGridProductsEndpoint({
+    ids: cleanIds,
+    limit,
+    merchantId,
+    sort,
+    storeSlug,
+  });
+  if (!endpoint) {
+    return [];
+  }
+
+  const sources = await fetchEndpointSources(endpoint, signal);
+  return mapHomeProductCards(sources, currency, {
+    includeGalleryImages: false,
+  });
 }

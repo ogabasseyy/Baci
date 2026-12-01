@@ -463,6 +463,7 @@ export async function StorefrontContent({
             <OgabasseyHome
               basePath={pathPrefix}
               currency={merchantCurrency}
+              homeSort={usesOgabasseyRecentHomeSort ? 'newest' : 'price-desc'}
               merchantId={merchant.id}
               storeSlug={merchant.slug}
               products={ogabasseyHomeProducts}

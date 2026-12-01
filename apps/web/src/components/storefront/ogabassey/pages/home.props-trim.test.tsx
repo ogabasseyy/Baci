@@ -6,8 +6,10 @@ const mockHomeProductGrid = vi.hoisted(() =>
   vi.fn(
     (props: {
       currency?: { code: string; locale: string; symbol: string };
+      homeSort?: string;
       merchantId?: string;
       products?: Product[];
+      remainingProductIds?: string[];
       storeSlug?: string;
       totalProductCount?: number;
     }) => (
@@ -57,6 +59,7 @@ describe('OgabasseyHomePage props trim', () => {
       <OgabasseyHomePage
         basePath="/ogabassey"
         currency={currency}
+        homeSort="price-desc"
         merchantId="11111111-1111-4111-8111-111111111111"
         storeSlug="ogabassey"
         products={twentyFourProducts}
@@ -77,6 +80,9 @@ describe('OgabasseyHomePage props trim', () => {
     expect(passedProps?.products).toHaveLength(8);
     expect(passedProps?.totalProductCount).toBe(24);
     expect(passedProps?.currency).toEqual(currency);
+    expect(passedProps?.homeSort).toBe('price-desc');
+    expect(passedProps?.remainingProductIds).toHaveLength(16);
+    expect(passedProps?.remainingProductIds?.[0]).toBe('prod-9');
     expect(passedProps?.merchantId).toBe(
       '11111111-1111-4111-8111-111111111111'
     );

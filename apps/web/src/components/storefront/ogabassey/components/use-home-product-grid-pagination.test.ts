@@ -245,4 +245,65 @@ describe('useHomeProductGridPagination', () => {
     unmount();
     expect(capturedSignal?.aborted).toBe(true);
   });
+
+  it('aborts and ignores in-flight Load More when products or merchant source changes', async () => {
+    const merchantAInitial8 = makeProducts(8, 1);
+    const merchantBInitial8 = makeProducts(8, 101);
+    let resolveStale!: (value: Product[]) => void;
+    let firstSignal: AbortSignal | undefined;
+    const fetchMoreProducts = vi
+      .fn()
+      .mockImplementationOnce(({ signal }: { signal?: AbortSignal }) => {
+        firstSignal = signal;
+        return new Promise<Product[]>((resolve) => {
+          resolveStale = resolve;
+        });
+      })
+      .mockResolvedValueOnce(makeProducts(12, 101));
+
+    const { result, rerender } = renderHook(
+      ({ products, merchantId }) =>
+        useHomeProductGridPagination({
+          products,
+          previewCatalog: null,
+          totalProductCount: 12,
+          merchantId,
+          storeSlug: 'ogabassey',
+          initialDisplayCount: 8,
+          replayLoadMore: false,
+          matchFallbackImageTier: false,
+          fetchMoreProducts,
+        }),
+      {
+        initialProps: {
+          products: merchantAInitial8,
+          merchantId: 'merchant-a',
+        },
+      }
+    );
+
+    act(() => {
+      result.current.handleLoadMore();
+    });
+    expect(firstSignal?.aborted).toBe(false);
+
+    rerender({ products: merchantBInitial8, merchantId: 'merchant-b' });
+    expect(firstSignal?.aborted).toBe(true);
+
+    // Even if the stale promise resolves after cancellation, it must not install Merchant A products
+    await act(async () => {
+      resolveStale(makeProducts(12, 1));
+      await Promise.resolve();
+    });
+    expect(result.current.visibleProducts[0]?.id).toBe('prod-101');
+    expect(result.current.visibleProducts).toHaveLength(8);
+
+    // New storefront must be able to trigger Load More cleanly
+    await act(async () => {
+      result.current.handleLoadMore();
+      await Promise.resolve();
+    });
+    expect(result.current.visibleProducts).toHaveLength(12);
+    expect(result.current.visibleProducts[0]?.id).toBe('prod-101');
+  });
 });

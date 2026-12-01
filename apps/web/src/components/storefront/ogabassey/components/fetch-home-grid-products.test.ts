@@ -1,75 +1,51 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Product } from '../types';
-import {
-  buildHomeGridProductsEndpoint,
-  fetchHomeGridProducts,
-  mergeHomeGridProducts,
-} from './fetch-home-grid-products';
-
-describe('buildHomeGridProductsEndpoint', () => {
-  it('uses /api/storefront/products with merchant_id when merchantId is a valid UUID', () => {
-    const url = buildHomeGridProductsEndpoint({
-      limit: 32,
-      merchantId: '11111111-1111-4111-8111-111111111111',
-      storeSlug: 'ogabassey',
-    });
-
-    expect(url).toBe(
-      '/api/storefront/products?limit=32&compact=true&has_images=true&merchant_id=11111111-1111-4111-8111-111111111111'
-    );
-  });
-
-  it('falls back to /api/storefront/[slug]/products when merchantId is missing or non-UUID', () => {
-    const url = buildHomeGridProductsEndpoint({
-      limit: 80,
-      merchantId: 'ogabassey-preview',
-      storeSlug: 'ogabassey',
-    });
-
-    expect(url).toBe(
-      '/api/storefront/ogabassey/products?limit=50&compact=true&has_images=true'
-    );
-  });
-
-  it('returns null when neither merchantId nor storeSlug is provided', () => {
-    expect(buildHomeGridProductsEndpoint({ limit: 24 })).toBeNull();
-  });
-});
+import { fetchHomeGridProducts } from './fetch-home-grid-products';
 
 describe('fetchHomeGridProducts', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('fetches and maps API products without description', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          products: [
-            {
-              id: 'prod-9',
-              name: 'iPhone 16 Pro',
-              slug: 'iphone-16-pro',
-              price: 1_500_000,
-              description: 'Ignored on home cards',
-              images: [{ url: '/p9.jpg', alt: 'iPhone 16 Pro', order: 0 }],
-              category: 'Smartphones',
-              category_slug: 'smartphones',
-              condition: 'new',
-            },
-          ],
-        }),
-      })
-    );
+  it('fetches and maps API products without description, preserving imageless items', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        products: [
+          {
+            id: 'prod-9',
+            name: 'iPhone 16 Pro',
+            slug: 'iphone-16-pro',
+            price: 1_500_000,
+            description: 'Ignored on home cards',
+            images: [{ url: '/p9.jpg', alt: 'iPhone 16 Pro', order: 0 }],
+            category: 'Smartphones',
+            category_slug: 'smartphones',
+            condition: 'new',
+          },
+          {
+            id: 'prod-10',
+            name: 'Imageless Accessory',
+            slug: 'imageless-accessory',
+            price: 5_000,
+            images: [],
+            category: 'Accessories',
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
 
     const result = await fetchHomeGridProducts({
+      ids: ['prod-9', 'prod-10'],
       limit: 24,
       merchantId: '11111111-1111-4111-8111-111111111111',
     });
 
-    expect(result).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/storefront/products?compact=true&merchant_id=11111111-1111-4111-8111-111111111111&ids=prod-9%2Cprod-10',
+      expect.any(Object)
+    );
+    expect(result).toHaveLength(2);
     expect(result[0]).toMatchObject({
       id: 'prod-9',
       name: 'iPhone 16 Pro',
@@ -78,6 +54,47 @@ describe('fetchHomeGridProducts', () => {
       image_alt: 'iPhone 16 Pro',
     });
     expect(result[0]).not.toHaveProperty('description');
+    expect(result[1]).toMatchObject({
+      id: 'prod-10',
+      name: 'Imageless Accessory',
+      image: '',
+    });
+  });
+
+  it('chunks requests by 50 when more than 50 remaining IDs are provided', async () => {
+    const ids = Array.from({ length: 55 }, (_, i) => `prod-${i + 1}`);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          products: ids.slice(0, 50).map((id) => ({
+            id,
+            name: `Name ${id}`,
+            price: 1000,
+          })),
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          products: ids.slice(50).map((id) => ({
+            id,
+            name: `Name ${id}`,
+            price: 1000,
+          })),
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await fetchHomeGridProducts({
+      ids,
+      limit: 55,
+      merchantId: '11111111-1111-4111-8111-111111111111',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result).toHaveLength(55);
   });
 
   it('throws when the API response is not ok', async () => {
@@ -135,31 +152,5 @@ describe('fetchHomeGridProducts', () => {
     });
     expect(coerced).toHaveLength(1);
     expect(coerced[0]?.rawPrice).toBe(1_250_000);
-  });
-});
-
-describe('mergeHomeGridProducts', () => {
-  const makeCard = (
-    id: string,
-    category = 'Accessories'
-  ): Product => ({
-    id,
-    name: `Item ${id}`,
-    price: '₦10,000',
-    image: `/${id}.jpg`,
-    category,
-  });
-
-  it('keeps initial products pinned first, deduplicates, and prioritizes smartphones in the tail', () => {
-    const initial = [makeCard('1', 'Smartphones'), makeCard('2', 'Laptops')];
-    const fetched = [
-      makeCard('2', 'Laptops'),
-      makeCard('3', 'Accessories'),
-      makeCard('4', 'Smartphones'),
-    ];
-
-    const merged = mergeHomeGridProducts(initial, fetched, 4);
-
-    expect(merged.map((product) => product.id)).toEqual(['1', '2', '4', '3']);
   });
 });

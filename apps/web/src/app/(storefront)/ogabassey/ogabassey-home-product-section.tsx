@@ -53,6 +53,7 @@ export async function OgabasseyHomeProductSection({
     <OgabasseyHomePage
       basePath={pathPrefix}
       currency={merchantCurrency}
+      homeSort="newest"
       merchantId={merchant.id}
       products={createOgabasseyHomeProductFeed(
         merchantProducts,

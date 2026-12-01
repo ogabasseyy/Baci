@@ -7,6 +7,7 @@ import type { CurrencyConfig } from '@/lib/currency';
 import { normalizeRouteBasePath } from '@/lib/routes';
 import { OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT } from '../config/products';
 import type { Product } from '../types';
+import type { HomeGridProductSort } from '../components/build-home-grid-products-endpoint';
 import { buildLaunchSlides } from '../components/build-launch-slides';
 import { DeferredAdUnit } from '../components/deferred-ad-unit';
 import { HomeProductGridGate } from '../components/home-product-grid-gate';
@@ -21,6 +22,7 @@ interface HomePageProps {
   merchantId?: string;
   storeSlug?: string;
   currency?: CurrencyConfig;
+  homeSort?: HomeGridProductSort;
   products?: Product[];
   totalProductCount?: number;
   /** Newly-released / pinned launch devices, newest-first, pre-selected upstream. */
@@ -34,6 +36,7 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
   merchantId,
   storeSlug,
   currency,
+  homeSort,
   products,
   totalProductCount,
   launchProducts,
@@ -64,6 +67,15 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
       ? Math.max(totalProductCount, prioritizedProducts?.length ?? 0)
       : prioritizedProducts?.length
     : prioritizedProducts?.length;
+  const remainingProductIds =
+    canFetchRemoteFeed &&
+    merchantId &&
+    prioritizedProducts &&
+    prioritizedProducts.length > OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT
+      ? prioritizedProducts
+          .slice(OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT)
+          .map((product) => String(product.id))
+      : undefined;
 
   return (
     <>
@@ -111,7 +123,9 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
         <HomeProductGridGate
           basePath={routeBasePath}
           currency={currency}
+          homeSort={homeSort}
           merchantId={merchantId}
+          remainingProductIds={remainingProductIds}
           storeSlug={storeSlug}
           products={initialProducts}
           totalProductCount={resolvedTotalCount}

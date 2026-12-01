@@ -6,7 +6,6 @@ import { AppDatePickerField } from '@/components/ui/AppDatePickerField';
 import type { useNewOrderController } from '@/hooks/useNewOrderController';
 import { getTranslucentColor } from '@/lib/colors/sanitize-css-color';
 import { NewOrderAddressInput } from './NewOrderAddressInput';
-import { NewOrderBillingCompanyField } from './NewOrderBillingCompanyField';
 import { NewOrderBranchSelector } from './NewOrderBranchSelector';
 import { NewOrderCustomerDeliveryAddress } from './NewOrderCustomerDeliveryAddress';
 import { styles } from './new-order.styles';
@@ -26,7 +25,6 @@ export function NewOrderDetailsSection({
   allowOrderAddressEdit = false,
 }: NewOrderDetailsSectionProps) {
   const {
-    billingCompanyName,
     colors,
     branches,
     customer,
@@ -34,7 +32,6 @@ export function NewOrderDetailsSection({
     deliveryInfo,
     sameAsCustomer,
     selectedBranchId,
-    setBillingCompanyName,
     setDate,
     setDeliveryInfo,
     setSelectedBranchId,
@@ -180,15 +177,6 @@ export function NewOrderDetailsSection({
             />
           </View>
         </Pressable>
-
-        {setBillingCompanyName ? (
-          <NewOrderBillingCompanyField
-            colors={colors}
-            customerName={customer.name}
-            onChange={setBillingCompanyName}
-            value={billingCompanyName ?? ''}
-          />
-        ) : null}
 
         <NewOrderBranchSelector
           branches={branches}

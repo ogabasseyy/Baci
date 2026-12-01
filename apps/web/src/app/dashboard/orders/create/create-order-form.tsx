@@ -15,7 +15,6 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { FormProvider, useFieldArray, useForm } from 'react-hook-form';
 import z from 'zod';
-import { BillingCompanyInput } from '@/components/orders/billing-company-input';
 import { BagLoader } from '@/components/ui/bag-loader';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -91,7 +90,6 @@ const orderItemSchema = z.object({
 });
 
 const createOrderSchema = z.object({
-  billingCompanyName: z.string().max(200).optional(),
   customerName: z.string().min(2, { message: 'Customer name is required.' }),
   customerEmail: z.email({ error: 'A valid email is required.' }),
   orderDate: z.date(),
@@ -123,7 +121,6 @@ export function CreateOrderForm() {
   const form = useForm<CreateOrderFormInput, unknown, CreateOrderFormValues>({
     resolver: zodResolver(createOrderSchema),
     defaultValues: {
-      billingCompanyName: '',
       customerName: '',
       customerEmail: '',
       orderDate: new Date(),
@@ -254,23 +251,6 @@ export function CreateOrderForm() {
                           </Command>
                         </PopoverContent>
                       </Popover>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="billingCompanyName"
-                  render={({ field }) => (
-                    <FormItem className="md:col-span-2">
-                      <FormLabel>Bill To Company / Bank (Optional)</FormLabel>
-                      <FormControl>
-                        <BillingCompanyInput
-                          customerName={form.watch('customerName')}
-                          onChange={field.onChange}
-                          value={field.value ?? ''}
-                        />
-                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}

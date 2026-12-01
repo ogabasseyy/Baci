@@ -1,8 +1,10 @@
--- Verifies public.orders.billing_company_name exists and enforces the length/non-blank check.
+-- Verifies public.orders.billing_company_name exists, enforces the length/non-blank check,
+-- grants SELECT to authenticated and anon, and is projected by get_manual_order_document_snapshot.
 DO $$
 DECLARE
   v_col_type text;
   v_has_check boolean;
+  v_fn_def text;
 BEGIN
   SELECT data_type
   INTO v_col_type
@@ -25,6 +27,21 @@ BEGIN
 
   IF NOT v_has_check THEN
     RAISE EXCEPTION 'Expected orders_billing_company_name_length_check constraint on public.orders';
+  END IF;
+
+  IF NOT has_column_privilege('authenticated', 'public.orders', 'billing_company_name', 'SELECT') THEN
+    RAISE EXCEPTION 'Expected authenticated role to have SELECT privilege on public.orders.billing_company_name';
+  END IF;
+
+  IF NOT has_column_privilege('anon', 'public.orders', 'billing_company_name', 'SELECT') THEN
+    RAISE EXCEPTION 'Expected anon role to have SELECT privilege on public.orders.billing_company_name';
+  END IF;
+
+  SELECT pg_get_functiondef('public.get_manual_order_document_snapshot(uuid, text)'::regprocedure)
+  INTO v_fn_def;
+
+  IF position('billing_company_name' IN v_fn_def) = 0 THEN
+    RAISE EXCEPTION 'Expected get_manual_order_document_snapshot to project billing_company_name';
   END IF;
 END
 $$;

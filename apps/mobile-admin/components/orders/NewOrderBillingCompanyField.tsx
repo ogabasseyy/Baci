@@ -28,12 +28,7 @@ export function NewOrderBillingCompanyField({
     : '';
 
   return (
-    <View
-      style={[
-        localStyles.container,
-        { borderTopColor: colors.border, borderTopWidth: 1 },
-      ]}
-    >
+    <View style={localStyles.container}>
       <View style={localStyles.headerRow}>
         <View
           style={[

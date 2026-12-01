@@ -98,7 +98,12 @@ export const manualDocumentOrderSchema = z.object({
   // Nullable: staff-recorded orders may omit the name, and the enqueue
   // trigger never requires it. The sender falls back to a display name so a
   // missing name sends instead of throwing through every retry.
-  billing_company_name: z.string().nullish(),
+  billing_company_name: z
+    .string()
+    .refine((value) => value.trim().length <= 200, {
+      message: 'Billing company name must be at most 200 characters',
+    })
+    .nullish(),
   customer_name: nullableText,
   customer_email: nullableText,
   customer_phone: nullableText,

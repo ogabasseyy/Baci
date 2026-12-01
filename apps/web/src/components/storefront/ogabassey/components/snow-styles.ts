@@ -37,8 +37,8 @@ function layerCss(
 
 export const SNOW_CSS = `
 .oga-snow{--oga-snow-color:${LIGHT_FLAKE_COLOR};position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:45}
-.dark .oga-snow,.storefront-dark .oga-snow{--oga-snow-color:${DARK_FLAKE_COLOR}}
-@media (prefers-color-scheme: dark){:root:not(.light) .storefront-mode-system .oga-snow,:root:not(.light) .oga-snow:not(.storefront-light *){--oga-snow-color:${DARK_FLAKE_COLOR}}}
+.dark .oga-snow{--oga-snow-color:${DARK_FLAKE_COLOR}}
+@media (prefers-color-scheme: dark){.storefront-mode-system .oga-snow{--oga-snow-color:${DARK_FLAKE_COLOR}}}
 .light .oga-snow,.storefront-light .oga-snow{--oga-snow-color:${LIGHT_FLAKE_COLOR}}
 .oga-snow-layer{position:absolute;left:-20px;right:-20px;bottom:0;will-change:transform}
 .oga-snow-lights{position:absolute;top:0;left:0;right:0;height:4px;filter:blur(4px);background:linear-gradient(to right,var(--store-primary),var(--store-accent),var(--store-primary));opacity:0.25}

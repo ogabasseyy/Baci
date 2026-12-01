@@ -89,15 +89,14 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
         />
       ))}
 
-      {!snowStopped && (
-        <button
-          type="button"
-          onClick={() => setSnowStopped(true)}
-          className="absolute bottom-4 left-4 z-20 rounded-full border border-white/40 bg-black/25 px-3 py-1 text-xs text-white backdrop-blur-xs hover:bg-black/40"
-        >
-          Stop snow
-        </button>
-      )}
+      <button
+        type="button"
+        aria-pressed={snowStopped}
+        onClick={() => setSnowStopped((prev) => !prev)}
+        className="absolute bottom-4 left-4 z-20 rounded-full border border-white/40 bg-black/25 px-3 py-1 text-xs text-white backdrop-blur-xs hover:bg-black/40"
+      >
+        {snowStopped ? 'Start snow' : 'Stop snow'}
+      </button>
 
       {/* Content */}
       <div className="relative z-20 flex flex-col items-center">

@@ -91,6 +91,7 @@ export function createOrderDetailsReceiptActions({
       const receiptOrder: ReceiptOrder = {
         amount_paid: Number(order.amount_paid) || 0,
         balance: Number(order.balance) || 0,
+        billing_company_name: order.billing_company_name ?? null,
         created_at: order.created_at,
         transaction_date: order.transaction_date ?? null,
         invoice_issue_date: order.invoice_issue_date ?? null,

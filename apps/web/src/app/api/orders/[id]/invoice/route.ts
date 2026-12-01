@@ -3,7 +3,6 @@ import {
   isDeviceReceiptItemName,
   normalizeReceiptFulfillmentDetails,
   type ReceiptMerchant,
-  type ReceiptOrder,
   resolveReceiptItemFulfillmentAttachment,
 } from '@baci/shared';
 import { formatOrderItemDisplayName } from '@baci/shared/lib';
@@ -32,6 +31,7 @@ import { createClient } from '@/lib/supabase/server';
 import { unamendedOrderSummarySchema } from '@/schemas/order-amendment';
 import { paidOrderDocumentVersionSchema } from '@/schemas/order-amendment-document';
 import { buildInvoicePdfResponse } from './build-invoice-pdf-response';
+import { buildInvoiceReceiptOrder } from './build-invoice-receipt-order';
 
 const paramsSchema = z.object({
   id: z.string().uuid(),
@@ -720,65 +720,16 @@ export async function GET(
       firs_qr_code: order.firs_qr_code || undefined,
     };
 
-    const receiptOrder: ReceiptOrder = {
-      invoice_issue_date: order.invoice_issue_date,
-      order_number: invoiceData.invoice_number,
-      created_at: String(order.created_at),
-      currency: invoiceData.currency,
-      total: invoiceData.total,
-      subtotal: invoiceData.subtotal,
-      shipping_fee: invoiceData.shipping_fee,
-      tax_amount: invoiceData.tax_amount,
-      discount_amount: invoiceData.discount_amount,
-      amount_paid: amountPaid,
-      balance: Math.max(invoiceData.total - amountPaid, 0),
-      payment_status: order.payment_status || 'unpaid',
-      payment_method: order.payment_method || null,
-      is_credit_order: Boolean(order.is_credit_order),
-      customer_name: invoiceData.customer.name,
-      customer_email: invoiceData.customer.email || '',
-      customer_phone: invoiceData.customer.phone || null,
-      shipping_address: shippingAddr
-        ? {
-            address_line1: shippingAddr.address || shippingAddr.street,
-            city: shippingAddr.city,
-            state: shippingAddr.state,
-            postal_code: shippingAddr.postal_code,
-            country: shippingAddr.country || 'NG',
-          }
-        : null,
-      virtual_account: paymentAccount
-        ? {
-            account_number: paymentAccount.account_number,
-            bank_name: paymentAccount.bank_name || '',
-            account_name: paymentAccount.account_name || '',
-          }
-        : null,
-      fulfillment_details: orderFulfillment,
-      // `items` is built one-for-one from `typedOrderItems` above. Receipt
-      // metadata must use that same positional relationship so generated
-      // invoice line ids cannot collide with nullable source line ids.
-      items: items.map((item, index) => {
-        const sourceItem = typedOrderItems[index];
-
-        return {
-          id: sourceItem?.id,
-          line_id: sourceItem?.line_id ?? item.line_id ?? undefined,
-          product_id: sourceItem?.product_id ?? undefined,
-          product_name: item.name || 'Item',
-          description: item.description,
-          line_extension_amount: item.line_extension_amount,
-          quantity: item.quantity,
-          price: Number(item.price),
-          sellers_item_id: item.sellers_item_id,
-          unit_code: item.unit_code,
-          vat_amount: item.vat_amount,
-          vat_category_code: item.vat_category_code,
-          vat_rate: item.vat_rate,
-        };
-      }),
-      transactions: [],
-    };
+    const receiptOrder = buildInvoiceReceiptOrder({
+      order,
+      invoiceData,
+      amountPaid,
+      shippingAddress: shippingAddr,
+      paymentAccount,
+      fulfillmentDetails: orderFulfillment,
+      items,
+      sourceItems: typedOrderItems,
+    });
     const receiptMerchant: ReceiptMerchant = {
       business_name: merchant.business_name,
       logo_url: merchant.logo_url,

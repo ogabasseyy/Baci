@@ -211,7 +211,8 @@ export class EventCoordinatorEngine {
     suppressedAttemptIds: readonly string[],
     deletedCustomerIds: readonly string[],
     updatedAtMs: number,
-    mode: 'append' | 'replace' = 'append'
+    mode: 'append' | 'replace' = 'append',
+    retentionExpiresAtMs = updatedAtMs + 7 * 24 * 60 * 60 * 1000
   ): QuizControlStateSnapshot {
     return this.storage.transactionSync(() => {
       const current = this.getControlState(eventId);
@@ -242,8 +243,55 @@ export class EventCoordinatorEngine {
         eventId,
         JSON.stringify(next)
       );
+      this.storage.exec(
+        `CREATE TABLE IF NOT EXISTS coordinator_privacy_retention (
+          event_id TEXT PRIMARY KEY,
+          expires_at_ms INTEGER NOT NULL
+        )`
+      );
+      this.storage.exec(
+        `INSERT INTO coordinator_privacy_retention (event_id, expires_at_ms)
+         VALUES (?, ?)
+         ON CONFLICT(event_id) DO UPDATE SET expires_at_ms = MAX(expires_at_ms, excluded.expires_at_ms)`,
+        eventId,
+        retentionExpiresAtMs
+      );
       return next;
     });
+  }
+
+  purgeExpiredPrivacyState(nowMs = Date.now()): {
+    purgedEventIds: string[];
+    nextExpiryMs: number | null;
+  } {
+    this.ensureSchemaSync();
+    this.storage.exec(
+      `CREATE TABLE IF NOT EXISTS coordinator_privacy_retention (
+        event_id TEXT PRIMARY KEY,
+        expires_at_ms INTEGER NOT NULL
+      )`
+    );
+    const rows = this.storage.exec<{
+      event_id: string;
+      expires_at_ms: number;
+    }>(
+      `SELECT event_id, expires_at_ms FROM coordinator_privacy_retention`
+    ).rows;
+    const purgedEventIds: string[] = [];
+    let nextExpiryMs: number | null = null;
+    for (const row of rows) {
+      if (nowMs >= row.expires_at_ms) {
+        this.mergePrivacyState(row.event_id, [], [], nowMs, 'replace');
+        this.storage.exec(
+          `DELETE FROM coordinator_privacy_retention WHERE event_id = ?`,
+          row.event_id
+        );
+        purgedEventIds.push(row.event_id);
+      } else if (nextExpiryMs === null || row.expires_at_ms < nextExpiryMs) {
+        nextExpiryMs = row.expires_at_ms;
+      }
+    }
+    return { purgedEventIds, nextExpiryMs };
   }
 
   getPendingLifecycleTargetMs(eventId: string, nowMs: number): number | null {

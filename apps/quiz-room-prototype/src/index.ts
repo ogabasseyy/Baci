@@ -882,6 +882,13 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
 
   async alarm(): Promise<void> {
     await this.alarmController.runAlarm();
+    const { nextExpiryMs } = this.engine.purgeExpiredPrivacyState(Date.now());
+    if (nextExpiryMs !== null) {
+      const currentAlarm = await this.ctx.storage.getAlarm();
+      if (currentAlarm === null || nextExpiryMs < currentAlarm) {
+        await this.ctx.storage.setAlarm(nextExpiryMs);
+      }
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -1022,14 +1029,21 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           deletedCustomerIds: string[];
           mode?: 'append' | 'replace';
         }>(request);
+        const nowMs = Date.now();
+        const retentionExpiresAtMs = nowMs + 7 * 24 * 60 * 60 * 1000;
         const snapshot = this.engine.mergePrivacyState(
           body.eventId,
           body.suppressedAttemptIds,
           body.deletedCustomerIds,
-          Date.now(),
-          body.mode ?? 'append'
+          nowMs,
+          body.mode ?? 'append',
+          retentionExpiresAtMs
         );
         await this.alarmController.ensureForEvent(body.eventId);
+        const currentAlarm = await this.ctx.storage.getAlarm();
+        if (currentAlarm === null || retentionExpiresAtMs < currentAlarm) {
+          await this.ctx.storage.setAlarm(retentionExpiresAtMs);
+        }
         return jsonResponse({ applied: true, snapshot });
       }
       if (

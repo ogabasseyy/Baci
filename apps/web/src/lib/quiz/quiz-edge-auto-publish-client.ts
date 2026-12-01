@@ -1,12 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import type { Database } from '@/types/supabase';
-import {
-  type MaterializedResultRow,
-  mapTop100Entries,
-  type Top100Entry,
-  type UntypedTableClient,
-} from './quiz-edge-auto-publish-mapper';
+import type { UntypedTableClient } from './quiz-edge-auto-publish-mapper';
 
 export type QuizFinalizationClient = SupabaseClient<Database>;
 
@@ -65,6 +60,58 @@ export async function getEdgeMaterializationStatus(params: {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function stageAndCommitShardPage(params: {
+  workerUrl: string;
+  coordinatorSecret: string;
+  eventId: string;
+  eventMeta: Record<string, unknown>;
+  records: unknown[];
+  isFinalPage: boolean;
+  nextOffset: number;
+  fetchImpl: typeof fetch;
+  remainingBudgetMs: () => number;
+}): Promise<'completed' | 'continued' | 'paused' | 'failed'> {
+  if (params.records.length > 0 || !params.isFinalPage) {
+    const budget = params.remainingBudgetMs();
+    if (budget <= 0) return 'paused';
+    const staged = await postEdgeShardBatch({
+      workerUrl: params.workerUrl,
+      coordinatorSecret: params.coordinatorSecret,
+      eventId: params.eventId,
+      payload: {
+        eventMeta: params.eventMeta,
+        records: params.records,
+        initializeEmptyShards: false,
+        publishMetadata: false,
+        nextOffset: params.nextOffset,
+        markComplete: false,
+      },
+      fetchImpl: params.fetchImpl,
+      timeoutMs: budget,
+    });
+    if (!staged) return 'failed';
+  }
+  if (!params.isFinalPage) return 'continued';
+  const commitBudget = params.remainingBudgetMs();
+  if (commitBudget <= 0) return 'paused';
+  const committed = await postEdgeShardBatch({
+    workerUrl: params.workerUrl,
+    coordinatorSecret: params.coordinatorSecret,
+    eventId: params.eventId,
+    payload: {
+      eventMeta: params.eventMeta,
+      records: [],
+      initializeEmptyShards: true,
+      publishMetadata: true,
+      nextOffset: params.nextOffset,
+      markComplete: true,
+    },
+    fetchImpl: params.fetchImpl,
+    timeoutMs: commitBudget,
+  });
+  return committed ? 'completed' : 'failed';
 }
 
 export async function postEdgeShardBatch(params: {
@@ -227,41 +274,5 @@ export async function loadEventAttemptSets(
     ok: true,
     awardAttemptIds: awards.ids,
     suppressedAttemptIds: suppressions.ids,
-  };
-}
-
-export async function loadTop100ForResume(
-  client: QuizFinalizationClient,
-  untyped: UntypedTableClient,
-  eventId: string,
-  suppressedAttemptIds: Set<string>
-): Promise<
-  { ok: true; top100: Top100Entry[]; participantCount: number } | { ok: false }
-> {
-  const { data, error, count } = await untyped
-    .from('quiz_event_results_v2')
-    .select(
-      'attempt_id, customer_id, leaderboard_username, rank, score, attempt_status, submitted_at, total_time_seconds',
-      { count: 'exact' }
-    )
-    .eq('event_id', eventId)
-    .order('rank', { ascending: true })
-    .range(0, 99);
-  if (error || !data) return { ok: false };
-  const topRows = data as MaterializedResultRow[];
-  const topUsers = await resolveCustomerUserIds(
-    client,
-    topRows.map((row) => row.customer_id)
-  );
-  if (!topUsers.ok) return { ok: false };
-  return {
-    ok: true,
-    top100: mapTop100Entries(
-      topRows,
-      topUsers.map,
-      topUsers.deletedCustomerIds,
-      suppressedAttemptIds
-    ),
-    participantCount: typeof count === 'number' ? count : topRows.length,
   };
 }

@@ -4,16 +4,16 @@ import {
   fetchMaterializedResultsPage,
   getEdgeMaterializationStatus,
   loadEventAttemptSets,
-  loadTop100ForResume,
-  postEdgeShardBatch,
   type QuizFinalizationClient,
   RETENTION_MS,
   resolveCustomerUserIds,
+  stageAndCommitShardPage,
 } from './quiz-edge-auto-publish-client';
 import {
   buildEdgeEventMeta,
   buildShardResultRecords,
   type FinalizedEdgeEventRow,
+  loadTop100ForResume,
   type MaterializedResultRow,
   mapTop100Entries,
   type Top100Entry,
@@ -65,10 +65,10 @@ async function publishEventResultsResumable(params: {
 
   if (params.startOffset > 0) {
     const resumed = await loadTop100ForResume(
-      client,
       untyped,
       event.id,
-      suppressedAttemptIds
+      suppressedAttemptIds,
+      (ids) => resolveCustomerUserIds(client, ids)
     );
     if (!resumed.ok) return 'failed';
     ({ top100, participantCount } = resumed);
@@ -105,43 +105,35 @@ async function publishEventResultsResumable(params: {
 
     const isFinalPage = pageRows.length < CHUNK_SIZE;
     const nextOffset = offset + pageRows.length;
-    const postBudget = remainingBudgetMs();
-    if (postBudget <= 0) return 'paused';
-
-    const ok = await postEdgeShardBatch({
+    const step = await stageAndCommitShardPage({
       workerUrl,
       coordinatorSecret,
       eventId: event.id,
-      payload: {
-        eventMeta: buildEdgeEventMeta({
-          event,
-          nowMs,
-          endsAtMs,
-          participantCount,
-          top100,
-          retentionExpiresAtMs,
-        }),
-        records: buildShardResultRecords({
-          event,
-          rows: pageRows,
-          userByCustomer,
-          deletedCustomerIds,
-          suppressedAttemptIds,
-          awardAttemptIds,
-          totalQuestions,
-          nowMs,
-          retentionExpiresAtMs,
-        }),
-        initializeEmptyShards: isFinalPage,
-        publishMetadata: isFinalPage,
-        nextOffset,
-        markComplete: isFinalPage,
-      },
+      eventMeta: buildEdgeEventMeta({
+        event,
+        nowMs,
+        endsAtMs,
+        participantCount,
+        top100,
+        retentionExpiresAtMs,
+      }),
+      records: buildShardResultRecords({
+        event,
+        rows: pageRows,
+        userByCustomer,
+        deletedCustomerIds,
+        suppressedAttemptIds,
+        awardAttemptIds,
+        totalQuestions,
+        nowMs,
+        retentionExpiresAtMs,
+      }),
+      isFinalPage,
+      nextOffset,
       fetchImpl,
-      timeoutMs: postBudget,
+      remainingBudgetMs,
     });
-    if (!ok) return 'failed';
-    if (isFinalPage) return 'completed';
+    if (step !== 'continued') return step;
     offset = nextOffset;
   }
 }

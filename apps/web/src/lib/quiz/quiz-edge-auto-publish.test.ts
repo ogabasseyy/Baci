@@ -181,16 +181,27 @@ describe('syncFinalizedEdgeQuizShards', () => {
     expect(second).toEqual({ eventsPublished: 0, eventsFailed: 0 });
 
     const postCalls = fetchMock.mock.calls.filter(
-      ([, init]) => (init as RequestInit | undefined)?.method === 'POST'
+      ([url, init]) =>
+        String(url).includes('/materialize-shards') &&
+        (init as RequestInit | undefined)?.method === 'POST'
     );
-    expect(postCalls).toHaveLength(1);
+    expect(postCalls).toHaveLength(2);
 
-    const body = JSON.parse(String((postCalls[0]?.[1] as RequestInit).body));
-    expect(body.markComplete).toBe(true);
-    expect(body.records[0].hasAward).toBe(true);
-    expect(body.records[0].userId).toBe('user-1');
-    expect(body.records[1].hasAward).toBe(false);
-    expect(body.eventMeta.participantCount).toBe(2);
+    const stagedBody = JSON.parse(
+      String((postCalls[0]?.[1] as RequestInit).body)
+    );
+    const commitBody = JSON.parse(
+      String((postCalls[1]?.[1] as RequestInit).body)
+    );
+    expect(stagedBody.publishMetadata).toBe(false);
+    expect(stagedBody.markComplete).toBe(false);
+    expect(stagedBody.records[0].hasAward).toBe(true);
+    expect(stagedBody.records[0].userId).toBe('user-1');
+    expect(stagedBody.records[1].hasAward).toBe(false);
+    expect(commitBody.publishMetadata).toBe(true);
+    expect(commitBody.markComplete).toBe(true);
+    expect(commitBody.records).toEqual([]);
+    expect(commitBody.eventMeta.participantCount).toBe(2);
   });
 
   it('fails publication instead of publishing false hasAward flags when quiz_awards lookup fails', async () => {
@@ -320,7 +331,7 @@ describe('syncFinalizedEdgeQuizShards', () => {
         String(url).includes('/materialize-shards') &&
         (init as RequestInit | undefined)?.method === 'POST'
     );
-    expect(postCalls).toHaveLength(1);
+    expect(postCalls).toHaveLength(2);
     const body = JSON.parse(String((postCalls[0]?.[1] as RequestInit).body));
     expect(
       body.eventMeta.top100.map(

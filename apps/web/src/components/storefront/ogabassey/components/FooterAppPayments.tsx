@@ -20,7 +20,7 @@ export function FooterAppPayments() {
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Download on the App Store"
-            className="inline-flex transition-opacity hover:opacity-90"
+            className="inline-flex min-h-6 min-w-6 items-center justify-center transition-opacity hover:opacity-90"
           >
             <Image
               src={APP_STORE_BADGE_SRC}
@@ -36,7 +36,7 @@ export function FooterAppPayments() {
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Get it on Google Play"
-          className="inline-flex transition-opacity hover:opacity-90"
+          className="inline-flex min-h-6 min-w-6 items-center justify-center transition-opacity hover:opacity-90"
         >
           <Image
             src={GOOGLE_PLAY_BADGE_SRC}

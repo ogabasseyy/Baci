@@ -1,3 +1,4 @@
+import type { QuizControlStateSnapshot } from './contracts';
 import type { EventCoordinatorEngine } from './coordinator';
 import {
   isEventsSnapshotFresh,
@@ -18,6 +19,10 @@ export interface CoordinatorEdgeInternalDeps {
   storage: CoordinatorEdgeStorageLike;
   engine: EventCoordinatorEngine;
   ensureAlarmForEvent(eventId: string): Promise<void>;
+  onPrivacyStateUpdated?: (
+    eventId: string,
+    snapshot: QuizControlStateSnapshot
+  ) => Promise<void>;
   readJsonBody<T>(request: Request): Promise<T>;
   jsonResponse(
     data: unknown,
@@ -68,6 +73,9 @@ export async function handleCoordinatorEdgeInternalRoute(
     const currentAlarm = await deps.storage.getAlarm();
     if (currentAlarm === null || retentionExpiresAtMs < currentAlarm) {
       await deps.storage.setAlarm(retentionExpiresAtMs);
+    }
+    if (deps.onPrivacyStateUpdated) {
+      await deps.onPrivacyStateUpdated(body.eventId, snapshot);
     }
     return deps.jsonResponse({ applied: true, snapshot });
   }

@@ -53,9 +53,9 @@ export function saveQuizEdgeSession(
 const QUIZ_EDGE_TICKET_END_GRACE_MS = 60_000;
 
 function readTicketExpiresAtMs(ticket: string): number | null {
+  const parts = ticket.split('.');
+  if (parts.length < 3 || !parts[1]) return null;
   try {
-    const parts = ticket.split('.');
-    if (parts.length < 3 || !parts[1]) return null;
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
     const decoded =
@@ -93,17 +93,11 @@ function isUsableEdgeTicketSession(
   return true;
 }
 
-/**
- * Returns the most recently cached unexpired merchant-scoped edge admission
- * ticket (retained through the 60s end-of-quiz grace window) so waiting-room
- * and end-transition event polls read from Cloudflare Edge directly.
- */
 export function getActiveQuizEdgeTicket(
   nowMs = Date.now(),
   merchantId?: string
 ): string | null {
-  const sessions = Array.from(activeEdgeSessions.values()).reverse();
-  for (const session of sessions) {
+  for (const session of Array.from(activeEdgeSessions.values()).reverse()) {
     if (isUsableEdgeTicketSession(session, nowMs, merchantId)) {
       return session.ticket;
     }
@@ -111,10 +105,6 @@ export function getActiveQuizEdgeTicket(
   return null;
 }
 
-/**
- * Resolves a merchant-scoped edge admission ticket from memory or hydrates the
- * last persisted session for that merchant from AsyncStorage after a cold start.
- */
 export async function resolveActiveQuizEdgeTicket(
   merchantId?: string,
   nowMs = Date.now()
@@ -260,9 +250,35 @@ export function clearQuizEdgeSession(
     () => undefined
   );
   if (existing) {
-    AsyncStorage.removeItem(
-      `${EDGE_MERCHANT_LATEST_PREFIX}${existing.merchantId}`
-    ).catch(() => undefined);
+    const merchantKey = `${EDGE_MERCHANT_LATEST_PREFIX}${existing.merchantId}`;
+    const replacement = Array.from(activeEdgeSessions.values())
+      .reverse()
+      .find((s) =>
+        isUsableEdgeTicketSession(s, Date.now(), existing.merchantId)
+      );
+    if (replacement) {
+      AsyncStorage.setItem(merchantKey, JSON.stringify(replacement)).catch(
+        () => undefined
+      );
+    } else {
+      AsyncStorage.getItem(merchantKey)
+        .then((raw) => {
+          if (!raw) return;
+          const stored = JSON.parse(raw) as {
+            eventId?: string;
+            expectedUserId?: string;
+          };
+          if (
+            stored.eventId === eventId &&
+            (!expectedUserId ||
+              !stored.expectedUserId ||
+              stored.expectedUserId === expectedUserId)
+          ) {
+            return AsyncStorage.removeItem(merchantKey);
+          }
+        })
+        .catch(() => undefined);
+    }
   }
   const matchesSession = (session: QuizEdgeCheckInSession): boolean =>
     session === existing ||

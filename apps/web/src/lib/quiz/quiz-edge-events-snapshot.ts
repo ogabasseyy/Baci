@@ -71,7 +71,6 @@ export async function pushQuizEventsSnapshotToEdge(
       logger.error({
         event: 'quiz_edge_events_snapshot_failed',
         merchantId: input.merchantId,
-        message: 'Cloudflare events snapshot push returned non-OK',
         status: response.status,
       });
       return { pushed: false, reason: `http_${response.status}` };
@@ -82,7 +81,6 @@ export async function pushQuizEventsSnapshotToEdge(
       error: error instanceof Error ? error.message : 'unknown',
       event: 'quiz_edge_events_snapshot_error',
       merchantId: input.merchantId,
-      message: 'Cloudflare events snapshot push failed',
     });
     return { pushed: false, reason: 'network_error' };
   } finally {
@@ -93,10 +91,7 @@ export async function pushQuizEventsSnapshotToEdge(
 interface UntypedSnapshotQueryBuilder {
   eq(column: string, value: unknown): UntypedSnapshotQueryBuilder;
   in(column: string, values: readonly unknown[]): UntypedSnapshotQueryBuilder;
-  order(
-    column: string,
-    options: { ascending: boolean }
-  ): UntypedSnapshotQueryBuilder;
+  order(col: string, opts: { ascending: boolean }): UntypedSnapshotQueryBuilder;
   limit(count: number): Promise<{ data: unknown[] | null; error: unknown }>;
   maybeSingle(): Promise<{ data: unknown; error: unknown }>;
 }
@@ -150,7 +145,12 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
   const isTruncated = allRows.length > MAX_SNAPSHOT_EVENTS;
   const rows = isTruncated ? allRows.slice(0, MAX_SNAPSHOT_EVENTS) : allRows;
   const hasActiveTestEvents =
-    isTruncated || rows.some((row) => row.mode === 'test');
+    isTruncated ||
+    rows.some(
+      (row) =>
+        row.mode === 'test' &&
+        (row.status === 'scheduled' || row.status === 'active')
+    );
   const publicEvents = rows
     .map((row) => projectRowToPublicV2Event(row, nowMs))
     .filter((evt): evt is Record<string, unknown> => evt !== null);

@@ -20,7 +20,7 @@ import {
 
 export { RETENTION_MS } from './quiz-edge-auto-publish-queries';
 
-import { refreshMaterializedEventPrivacy } from './quiz-edge-privacy-refresh';
+import { revalidateAndRefreshBeforeActivation } from './quiz-edge-privacy-refresh';
 import { pushEventPrivacyStateIfChanged } from './quiz-edge-sync-cursor';
 
 const STATUS_CHECK_TIMEOUT_MS = 5_000;
@@ -240,6 +240,10 @@ export async function publishEventResultsResumable(params: {
 
     const isFinalPage = pageRows.length < CHUNK_SIZE;
     const nextOffset = offset + pageRows.length;
+    const targetPublishedStatus =
+      event.status === 'completed' && isFinalizedEventRegulatoryReady(event)
+        ? 'completed'
+        : 'cancelled';
     const step = await stageAndCommitShardPage({
       workerUrl,
       coordinatorSecret,
@@ -266,18 +270,16 @@ export async function publishEventResultsResumable(params: {
       isFinalPage,
       nextOffset,
       retentionExpiresAtMs,
-      publishedStatus:
-        event.status === 'completed' && isFinalizedEventRegulatoryReady(event)
-          ? 'completed'
-          : 'cancelled',
+      publishedStatus: targetPublishedStatus,
       suppressedAttemptIds: Array.from(suppressedAttemptIds),
       deletedCustomerIds: Array.from(deletedCustomerIds),
       beforeActivate: () =>
-        refreshMaterializedEventPrivacy({
+        revalidateAndRefreshBeforeActivation({
           client,
           eventId: event.id,
           merchantId: event.merchant_id,
           retentionExpiresAtMs,
+          targetPublishedStatus,
           workerUrl,
           coordinatorSecret,
           fetchImpl,

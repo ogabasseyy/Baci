@@ -3,6 +3,7 @@ import {
   CHUNK_SIZE,
   fetchAllEventAttemptIds,
   type QuizFinalizationClient,
+  revalidateEventForEdgeActivation,
 } from './quiz-edge-auto-publish-queries';
 import {
   loadDurableCursor,
@@ -165,4 +166,31 @@ export async function refreshMaterializedEventPrivacy(params: {
     });
   }
   return true;
+}
+
+export async function revalidateAndRefreshBeforeActivation(params: {
+  client: QuizFinalizationClient;
+  eventId: string;
+  merchantId: string;
+  retentionExpiresAtMs: number;
+  targetPublishedStatus: 'completed' | 'cancelled';
+  workerUrl: string;
+  coordinatorSecret: string;
+  fetchImpl: typeof fetch;
+  remainingBudgetMs: () => number;
+}): Promise<boolean> {
+  if (params.targetPublishedStatus === 'completed') {
+    const fresh = await revalidateEventForEdgeActivation(
+      params.client,
+      params.eventId
+    );
+    if (fresh !== 'completed') {
+      await refreshMaterializedEventPrivacy({
+        ...params,
+        publishedStatus: 'cancelled',
+      });
+      return false;
+    }
+  }
+  return refreshMaterializedEventPrivacy(params);
 }

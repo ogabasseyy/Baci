@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import type { Database } from '@/types/supabase';
 import {
+  type FinalizedEdgeEventRow,
+  isFinalizedEventRegulatoryReady,
   parseFinalizedEventCursor,
   type UntypedTableClient,
 } from './quiz-edge-auto-publish-mapper';
@@ -181,4 +183,22 @@ export async function loadEventAttemptSets(
     awardAttemptIds: awards.ids,
     suppressedAttemptIds: suppressions.ids,
   };
+}
+
+export async function revalidateEventForEdgeActivation(
+  client: QuizFinalizationClient,
+  eventId: string
+): Promise<'completed' | 'cancelled' | 'blocked'> {
+  const { data, error } = await client
+    .from('quiz_events')
+    .select(
+      'id, merchant_id, mode, status, ends_at, updated_at, question_count, results_published_at, finalization_state, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, rules_version'
+    )
+    .eq('id', eventId)
+    .limit(1);
+  if (error || !data || data.length === 0) return 'blocked';
+  const row = data[0] as unknown as FinalizedEdgeEventRow;
+  if (row.status === 'cancelled') return 'cancelled';
+  if (row.status !== 'completed') return 'blocked';
+  return isFinalizedEventRegulatoryReady(row) ? 'completed' : 'blocked';
 }

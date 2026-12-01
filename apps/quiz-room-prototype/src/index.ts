@@ -618,9 +618,11 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     }
   }
 
+  private readonly lastMissingCommitRefreshMs = new Map<string, number>();
+
   private async refreshControlStateIfStale(
     eventId: string,
-    _nowMs: number
+    nowMs: number
   ): Promise<{
     controlState: QuizControlStateStore;
     engine: ResultShardEngine;
@@ -628,6 +630,15 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     const shard = this.getEventShard(eventId);
     if (!this.env.EVENT_COORDINATOR) {
       return shard;
+    }
+    const missingCommitMarker =
+      !shard.controlState.getPublishedEvent(eventId) &&
+      nowMs - (this.lastMissingCommitRefreshMs.get(eventId) ?? 0) >= 2_000;
+    if (shard.controlState.isFresh(nowMs) && !missingCommitMarker) {
+      return shard;
+    }
+    if (missingCommitMarker) {
+      this.lastMissingCommitRefreshMs.set(eventId, nowMs);
     }
     const coordStub = getWeurStub(this.env.EVENT_COORDINATOR, eventId);
     const csRes = await coordStub.fetch(
@@ -1038,6 +1049,23 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           engine: this.engine,
           ensureAlarmForEvent: (eventId) =>
             this.alarmController.ensureForEvent(eventId),
+          onPrivacyStateUpdated: async (eventId, snapshot) => {
+            if (!this.env.RESULT_SHARD) return;
+            const shardCount = getShardCount(this.env);
+            const body = JSON.stringify({ ...snapshot, eventId });
+            await Promise.allSettled(
+              Array.from({ length: shardCount }, (_, idx) =>
+                getWeurStub(
+                  this.env.RESULT_SHARD,
+                  `${eventId}:shard:${idx}`
+                ).fetch('https://shard.internal/internal/control-state', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body,
+                })
+              )
+            );
+          },
           readJsonBody,
           jsonResponse,
         }

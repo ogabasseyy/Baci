@@ -99,6 +99,7 @@ describe('withGoogleMobileAdsMediation', () => {
     const twice = configureMainApplication(once);
 
     expect(twice).toBe(once);
+    expect(once).toContain('AdSettings.setDataProcessingOptions');
     expect(once).toContain('AppLovinPrivacySettings.setDoNotSell');
     expect(once).toContain('PangleMediationAdapter.setPAConsent');
     expect(once).toContain('IABUSPrivacy_String');
@@ -130,6 +131,9 @@ describe('withGoogleMobileAdsMediation', () => {
     expect(once).toContain('if #unavailable(iOS 17.0)');
     expect(once).toContain(
       'FBAdSettings.setAdvertiserTrackingEnabled(isAuthorized)'
+    );
+    expect(once).toContain(
+      'FBAdSettings.setDataProcessingOptions(["LDU"], country: 0, state: 0)'
     );
     expect(once).toContain('ALPrivacySettings.setDoNotSell(optedOut)');
     expect(once).toContain(

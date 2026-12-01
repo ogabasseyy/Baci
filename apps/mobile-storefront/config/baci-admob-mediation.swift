@@ -35,12 +35,26 @@ private func syncBaciMetaAudienceNetworkTracking() {
 #endif
 }
 
+private enum BaciGppDecodeState {
+  case optedOut
+  case consented
+  case notApplicable
+  case corrupt
+}
+
 private func syncBaciUsPrivacyMediationSettings() {
   guard let optedOut = resolveBaciUsPrivacyOptOut(defaults: .standard) else {
     return
   }
   guard lastBaciUsPrivacyOptOut != optedOut else { return }
   lastBaciUsPrivacyOptOut = optedOut
+#if canImport(FBAudienceNetwork)
+  if optedOut {
+    FBAdSettings.setDataProcessingOptions(["LDU"], country: 0, state: 0)
+  } else {
+    FBAdSettings.setDataProcessingOptions([])
+  }
+#endif
 #if canImport(AppLovinSDK)
   ALPrivacySettings.setDoNotSell(optedOut)
 #endif
@@ -90,28 +104,38 @@ private func resolveBaciUsPrivacyOptOut(defaults: UserDefaults) -> Bool? {
   if adPersonalization == 2 || adUserData == 2 {
     return true
   }
-  let gppString = defaults.string(forKey: "IABGPP_HDR_GppString")
-  if adPersonalization == 1 && (adUserData == nil || adUserData == 1) {
-    return decodeBaciUsGppOptOut(gppString: gppString, sids: sids) ?? false
+
+  let gppState = decodeBaciUsGppOptOut(
+    gppString: defaults.string(forKey: "IABGPP_HDR_GppString"),
+    sids: sids
+  )
+  switch gppState {
+  case .optedOut:
+    return true
+  case .consented:
+    return false
+  case .corrupt:
+    return nil
+  case .notApplicable:
+    if adPersonalization == 1 && (adUserData == nil || adUserData == 1) {
+      return false
+    }
+    return explicitRdpDisabled ? false : nil
   }
-  return decodeBaciUsGppOptOut(gppString: gppString, sids: sids)
-    ?? (explicitRdpDisabled ? false : nil)
 }
 
-private func decodeBaciUsGppOptOut(gppString: String?, sids: [Int]) -> Bool? {
-  guard let gppString, !gppString.isEmpty else { return nil }
+private func decodeBaciUsGppOptOut(gppString: String?, sids: [Int]) -> BaciGppDecodeState {
+  guard let gppString, !gppString.isEmpty else { return .notApplicable }
   let sections = gppString.split(separator: "~", omittingEmptySubsequences: false)
-  guard sections.count > 1 else { return nil }
+  guard sections.count > 1 else { return .corrupt }
   var sawExplicitConsent = false
+  var sawCorruptPayload = false
 
   for (idx, sid) in sids.enumerated() {
-    guard idx + 1 < sections.count else { continue }
-    let rawSection = sections[idx + 1]
-    let payload = Array(rawSection.split(separator: ".").first ?? "")
     let bitOffsets: [Int]
     switch sid {
     case 7:
-      bitOffsets = readBaciGppBits(payload, 0, 6) == 1 ? [16, 18, 20] : [18, 20, 22]
+      bitOffsets = [18, 20, 22]
     case 8, 9, 10, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23:
       bitOffsets = [12, 14]
     case 11, 18:
@@ -121,18 +145,32 @@ private func decodeBaciUsGppOptOut(gppString: String?, sids: [Int]) -> Bool? {
     default:
       bitOffsets = []
     }
+    guard !bitOffsets.isEmpty else { continue }
+    guard idx + 1 < sections.count else {
+      sawCorruptPayload = true
+      continue
+    }
+    let rawSection = sections[idx + 1]
+    let payload = Array(rawSection.split(separator: ".").first ?? "")
+    if payload.isEmpty {
+      sawCorruptPayload = true
+      continue
+    }
     for offset in bitOffsets {
       switch readBaciGppBits(payload, offset, 2) {
       case 1:
-        return true
+        return .optedOut
       case 2:
         sawExplicitConsent = true
-      default:
+      case 0:
         break
+      default:
+        sawCorruptPayload = true
       }
     }
   }
-  return sawExplicitConsent ? false : nil
+  if sawCorruptPayload { return .corrupt }
+  return sawExplicitConsent ? .consented : .notApplicable
 }
 
 private func readBaciGppBits(_ payload: [Character], _ bitOffset: Int, _ bitCount: Int) -> Int {

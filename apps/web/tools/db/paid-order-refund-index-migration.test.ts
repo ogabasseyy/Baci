@@ -16,4 +16,20 @@ describe('paid-order refund evidence index migration', () => {
       /CREATE UNIQUE INDEX IF NOT EXISTS\s+paid_order_verified_refund_evidence_merchant_method_reference_uidx/
     );
   });
+
+  it('replays the merchant-scope column and constraints safely', () => {
+    expect(migration).toMatch(/ADD COLUMN IF NOT EXISTS merchant_id uuid/);
+    expect(migration).toMatch(
+      /DROP CONSTRAINT IF EXISTS paid_order_verified_refund_evidence_method_reference_key/
+    );
+    expect(migration).toMatch(
+      /ADD CONSTRAINT paid_order_verified_refund_evidence_merchant_id_fkey\s+FOREIGN KEY \(merchant_id\) REFERENCES public\.merchants\(id\)/
+    );
+    expect(migration).toMatch(
+      /paid_order_verified_refund_evidence_merchant_id_fkey has an unexpected definition/
+    );
+    expect(migration).toMatch(
+      /DROP TRIGGER IF EXISTS paid_order_verified_refund_evidence_merchant_guard/
+    );
+  });
 });

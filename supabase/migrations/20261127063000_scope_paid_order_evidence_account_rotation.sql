@@ -51,7 +51,7 @@ $$;
 
 
 ALTER TABLE private.paid_order_verified_refund_evidence
-  ADD COLUMN merchant_id uuid;
+  ADD COLUMN IF NOT EXISTS merchant_id uuid;
 
 UPDATE private.paid_order_verified_refund_evidence evidence
 SET merchant_id = orders.merchant_id
@@ -60,9 +60,41 @@ WHERE orders.id = evidence.order_id;
 
 ALTER TABLE private.paid_order_verified_refund_evidence
   ALTER COLUMN merchant_id SET NOT NULL,
-  ADD CONSTRAINT paid_order_verified_refund_evidence_merchant_id_fkey
-    FOREIGN KEY (merchant_id) REFERENCES public.merchants(id),
-  DROP CONSTRAINT paid_order_verified_refund_evidence_method_reference_key;
+  DROP CONSTRAINT IF EXISTS paid_order_verified_refund_evidence_method_reference_key;
+
+DO $$
+DECLARE
+  merchant_attnum smallint;
+  id_attnum smallint;
+  existing_constraint record;
+BEGIN
+  SELECT attnum INTO merchant_attnum
+  FROM pg_attribute
+  WHERE attrelid = 'private.paid_order_verified_refund_evidence'::regclass
+    AND attname = 'merchant_id' AND NOT attisdropped;
+  SELECT attnum INTO id_attnum
+  FROM pg_attribute
+  WHERE attrelid = 'public.merchants'::regclass
+    AND attname = 'id' AND NOT attisdropped;
+  SELECT contype, conkey, confrelid, confkey, convalidated
+  INTO existing_constraint
+  FROM pg_constraint
+  WHERE conrelid = 'private.paid_order_verified_refund_evidence'::regclass
+    AND conname = 'paid_order_verified_refund_evidence_merchant_id_fkey';
+
+  IF NOT FOUND THEN
+    ALTER TABLE private.paid_order_verified_refund_evidence
+      ADD CONSTRAINT paid_order_verified_refund_evidence_merchant_id_fkey
+      FOREIGN KEY (merchant_id) REFERENCES public.merchants(id);
+  ELSIF existing_constraint.contype <> 'f'
+    OR existing_constraint.conkey <> ARRAY[merchant_attnum]::smallint[]
+    OR existing_constraint.confrelid <> 'public.merchants'::regclass
+    OR existing_constraint.confkey <> ARRAY[id_attnum]::smallint[]
+    OR NOT existing_constraint.convalidated THEN
+    RAISE EXCEPTION 'paid_order_verified_refund_evidence_merchant_id_fkey has an unexpected definition';
+  END IF;
+END;
+$$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS paid_order_verified_refund_evidence_merchant_method_reference_uidx
   ON private.paid_order_verified_refund_evidence (merchant_id, method, reference);
@@ -83,6 +115,8 @@ END;
 $$;
 REVOKE ALL ON FUNCTION private.bind_paid_order_verified_refund_evidence_merchant()
   FROM PUBLIC, anon, authenticated, service_role;
+DROP TRIGGER IF EXISTS paid_order_verified_refund_evidence_merchant_guard
+  ON private.paid_order_verified_refund_evidence;
 CREATE TRIGGER paid_order_verified_refund_evidence_merchant_guard
 BEFORE INSERT OR UPDATE ON private.paid_order_verified_refund_evidence
 FOR EACH ROW EXECUTE FUNCTION private.bind_paid_order_verified_refund_evidence_merchant();

@@ -1053,18 +1053,30 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             if (!this.env.RESULT_SHARD) return;
             const shardCount = getShardCount(this.env);
             const body = JSON.stringify({ ...snapshot, eventId });
-            await Promise.allSettled(
-              Array.from({ length: shardCount }, (_, idx) =>
-                getWeurStub(
-                  this.env.RESULT_SHARD,
-                  `${eventId}:shard:${idx}`
-                ).fetch('https://shard.internal/internal/control-state', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body,
-                })
+            const shardNames = Array.from({ length: shardCount }, (_, idx) => [
+              `${eventId}:shard:${idx}`,
+              `attempt-shard:${idx}`,
+            ]).flat();
+            const responses = await Promise.all(
+              shardNames.map((name) =>
+                getWeurStub(this.env.RESULT_SHARD, name).fetch(
+                  'https://shard.internal/internal/control-state',
+                  {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body,
+                  }
+                )
               )
             );
+            const failed = responses.find((res) => !res.ok);
+            if (failed) {
+              throw new QuizRoomError(
+                'QUIZ_SHARD_INVALIDATION_FAILED',
+                `Failed to propagate privacy update to result shards (${failed.status})`,
+                503
+              );
+            }
           },
           readJsonBody,
           jsonResponse,

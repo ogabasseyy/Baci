@@ -71,6 +71,7 @@ export async function pushQuizEventsSnapshotToEdge(
       logger.error({
         event: 'quiz_edge_events_snapshot_failed',
         merchantId: input.merchantId,
+        message: 'Cloudflare events snapshot push returned non-OK',
         status: response.status,
       });
       return { pushed: false, reason: `http_${response.status}` };
@@ -81,6 +82,7 @@ export async function pushQuizEventsSnapshotToEdge(
       error: error instanceof Error ? error.message : 'unknown',
       event: 'quiz_edge_events_snapshot_error',
       merchantId: input.merchantId,
+      message: 'Cloudflare events snapshot push failed',
     });
     return { pushed: false, reason: 'network_error' };
   } finally {
@@ -130,13 +132,9 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
       .limit(MAX_SNAPSHOT_EVENTS + 1),
   ]);
 
-  if (merchantError) {
-    return { pushed: false, reason: 'merchant_query_failed' };
-  }
-  if (eventsError || !rawEvents) {
+  if (merchantError) return { pushed: false, reason: 'merchant_query_failed' };
+  if (eventsError || !rawEvents)
     return { pushed: false, reason: 'events_query_failed' };
-  }
-
   const merchant =
     merchantRaw && typeof merchantRaw === 'object'
       ? (merchantRaw as { slug?: unknown })

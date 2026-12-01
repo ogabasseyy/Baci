@@ -94,8 +94,6 @@ export async function stageAndCommitShardPage(params: {
   remainingBudgetMs: () => number;
 }): Promise<'completed' | 'continued' | 'paused' | 'failed'> {
   if (!params.isFinalPage && params.deletedCustomerIds.length > 0) {
-    const budget = params.remainingBudgetMs();
-    if (budget <= 0) return 'paused';
     const ok = await pushEventPrivacyStateIfChanged({
       workerUrl: params.workerUrl,
       coordinatorSecret: params.coordinatorSecret,
@@ -106,13 +104,11 @@ export async function stageAndCommitShardPage(params: {
       retentionExpiresAtMs: params.retentionExpiresAtMs,
       cacheKeySuffix: `stage_del:${params.nextOffset}`,
       fetchImpl: params.fetchImpl,
-      timeoutMs: Math.max(1_000, budget),
+      timeoutMs: Math.max(1_000, params.remainingBudgetMs()),
     });
     if (!ok) return 'failed';
   }
   if (params.records.length > 0 || !params.isFinalPage) {
-    const budget = params.remainingBudgetMs();
-    if (budget <= 0) return 'paused';
     const staged = await postEdgeShardBatch({
       workerUrl: params.workerUrl,
       coordinatorSecret: params.coordinatorSecret,
@@ -126,11 +122,13 @@ export async function stageAndCommitShardPage(params: {
         markComplete: false,
       },
       fetchImpl: params.fetchImpl,
-      timeoutMs: budget,
+      timeoutMs: Math.max(1_500, params.remainingBudgetMs()),
     });
     if (!staged) return 'failed';
   }
-  if (!params.isFinalPage) return 'continued';
+  if (!params.isFinalPage) {
+    return params.remainingBudgetMs() <= 0 ? 'paused' : 'continued';
+  }
   const commitBudget = params.remainingBudgetMs();
   if (commitBudget <= 0) return 'paused';
   const committed = await postEdgeShardBatch({

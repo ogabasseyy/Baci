@@ -99,5 +99,5 @@ export async function fetchQuizEventsFromEdge(
     }
   }
 
-  return null;
+  return events.length > 0 ? events : null;
 }

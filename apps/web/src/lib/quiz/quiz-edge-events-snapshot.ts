@@ -26,7 +26,7 @@ const MAX_SNAPSHOT_EVENTS = 100;
  */
 export async function pushQuizEventsSnapshotToEdge(
   input: QuizEdgeEventsSnapshotInput,
-  options: { fetchImpl?: typeof fetch } = {}
+  options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}
 ): Promise<{ pushed: boolean; reason?: string }> {
   const workerUrl = getQuizEdgeWorkerUrl();
   const coordinatorSecret = getQuizInternalCoordinatorSecret();
@@ -35,8 +35,12 @@ export async function pushQuizEventsSnapshotToEdge(
   }
 
   const fetchImpl = options.fetchImpl ?? fetch;
+  const effectiveTimeout = Math.max(
+    1,
+    Math.min(SNAPSHOT_TIMEOUT_MS, options.timeoutMs ?? SNAPSHOT_TIMEOUT_MS)
+  );
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SNAPSHOT_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), effectiveTimeout);
   try {
     const response = await fetchImpl(
       `${workerUrl}/api/quiz/admin/events-snapshot`,
@@ -172,7 +176,7 @@ interface UntypedSnapshotClient {
 export async function syncMerchantQuizEventsSnapshotToEdge(
   client: SupabaseClient<Database> | QuizSupabaseClient,
   merchantId: string,
-  options: { fetchImpl?: typeof fetch; nowMs?: number } = {}
+  options: { fetchImpl?: typeof fetch; nowMs?: number; timeoutMs?: number } = {}
 ): Promise<{ pushed: boolean; reason?: string }> {
   if (!getQuizEdgeWorkerUrl() || !getQuizInternalCoordinatorSecret()) {
     return { pushed: false, reason: 'edge_worker_not_configured' };
@@ -232,14 +236,23 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
   );
 }
 
+const SNAPSHOT_SWEEP_PAGE_SIZE = 100;
+let snapshotRefreshCursorOffset = 0;
+
 /**
- * Periodically refreshes edge event snapshots for merchants with scheduled or
- * active `edge_rooms` quiz events so the edge freshness window stays warm
- * through the waiting room and transitions cleanly after completion.
+ * Periodically refreshes edge event snapshots for merchants with scheduled,
+ * active, or recently completed v2 quiz events so the edge freshness window
+ * stays warm through the waiting room and transitions cleanly after completion.
+ * Paginates across all qualifying events with a resumable offset cursor and
+ * honors an optional wall-clock `deadlineMs` so it never blocks the caller loop.
  */
 export async function syncActiveEdgeQuizEventSnapshots(
   client: SupabaseClient<Database>,
-  options: { fetchImpl?: typeof fetch; nowMs?: number } = {}
+  options: {
+    fetchImpl?: typeof fetch;
+    nowMs?: number;
+    deadlineMs?: number;
+  } = {}
 ): Promise<{ merchantsSynced: number }> {
   if (!getQuizEdgeWorkerUrl() || !getQuizInternalCoordinatorSecret()) {
     return { merchantsSynced: 0 };
@@ -247,34 +260,68 @@ export async function syncActiveEdgeQuizEventSnapshots(
 
   const nowMs = options.nowMs ?? Date.now();
   const recentCutoffIso = new Date(nowMs - 15 * 60 * 1000).toISOString();
-  const { data: rawEvents, error } = await client
-    .from('quiz_events')
-    .select('merchant_id')
-    .eq('contract_version', 2)
-    .in('status', ['scheduled', 'active', 'completed'])
-    .gte('ends_at', recentCutoffIso)
-    .limit(50);
+  const remainingBudgetMs = () =>
+    options.deadlineMs !== undefined
+      ? options.deadlineMs - Date.now()
+      : Number.POSITIVE_INFINITY;
 
-  if (error || !rawEvents || rawEvents.length === 0) {
-    return { merchantsSynced: 0 };
-  }
-
-  const merchantIds = Array.from(
-    new Set(
-      rawEvents
-        .map((row) => row.merchant_id)
-        .filter((id): id is string => typeof id === 'string' && id.length > 0)
-    )
-  );
-
+  const seenMerchants = new Set<string>();
   let merchantsSynced = 0;
-  for (const merchantId of merchantIds) {
-    const res = await syncMerchantQuizEventsSnapshotToEdge(
-      client,
-      merchantId,
-      options
+  let offset = snapshotRefreshCursorOffset;
+  let reachedEnd = false;
+
+  while (remainingBudgetMs() > 0) {
+    const { data: rawEvents, error } = await client
+      .from('quiz_events')
+      .select('merchant_id')
+      .eq('contract_version', 2)
+      .in('status', ['scheduled', 'active', 'completed'])
+      .gte('ends_at', recentCutoffIso)
+      .order('id', { ascending: true })
+      .range(offset, offset + SNAPSHOT_SWEEP_PAGE_SIZE - 1);
+
+    if (error || !rawEvents) {
+      break;
+    }
+    if (rawEvents.length === 0) {
+      reachedEnd = true;
+      break;
+    }
+
+    const pageMerchants = Array.from(
+      new Set(
+        rawEvents
+          .map((row) => row.merchant_id)
+          .filter(
+            (id): id is string =>
+              typeof id === 'string' && id.length > 0 && !seenMerchants.has(id)
+          )
+      )
     );
-    if (res.pushed) merchantsSynced += 1;
+
+    for (const merchantId of pageMerchants) {
+      const budget = remainingBudgetMs();
+      if (budget <= 0) break;
+      seenMerchants.add(merchantId);
+      const res = await syncMerchantQuizEventsSnapshotToEdge(
+        client,
+        merchantId,
+        {
+          fetchImpl: options.fetchImpl,
+          nowMs,
+          timeoutMs: budget,
+        }
+      );
+      if (res.pushed) merchantsSynced += 1;
+    }
+
+    if (rawEvents.length < SNAPSHOT_SWEEP_PAGE_SIZE) {
+      reachedEnd = true;
+      break;
+    }
+    offset += SNAPSHOT_SWEEP_PAGE_SIZE;
   }
+
+  snapshotRefreshCursorOffset = reachedEnd ? 0 : offset;
   return { merchantsSynced };
 }

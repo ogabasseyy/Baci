@@ -136,6 +136,11 @@ export class ResultShardEngine {
         metadata_json TEXT NOT NULL
       ) WITHOUT ROWID;
 
+      CREATE TABLE IF NOT EXISTS shard_materialization_complete (
+        event_id TEXT PRIMARY KEY,
+        completed_at_ms INTEGER NOT NULL
+      ) WITHOUT ROWID;
+
       CREATE TABLE IF NOT EXISTS shard_results (
         event_id TEXT NOT NULL,
         attempt_id TEXT NOT NULL,
@@ -181,28 +186,34 @@ export class ResultShardEngine {
     this.originCalls = 0;
   }
 
+  markEventMaterialized(eventId: string, completedAtMs = Date.now()): void {
+    this.ensureSchemaSync();
+    this.storage.exec(
+      `INSERT INTO shard_materialization_complete (event_id, completed_at_ms)
+       VALUES (?, ?)
+       ON CONFLICT(event_id) DO UPDATE SET completed_at_ms = excluded.completed_at_ms`,
+      eventId,
+      completedAtMs
+    );
+  }
+
   isEventMaterialized(eventId: string): {
     materialized: boolean;
     publishedAtMs: number | null;
   } {
     this.ensureSchemaSync();
-    const row = this.storage.exec<{ metadata_json: string }>(
-      'SELECT metadata_json FROM shard_published_events WHERE event_id = ?',
+    const row = this.storage.exec<{ completed_at_ms: number }>(
+      'SELECT completed_at_ms FROM shard_materialization_complete WHERE event_id = ?',
       eventId
     ).rows[0];
     if (!row) {
       return { materialized: false, publishedAtMs: null };
     }
-    try {
-      const meta = JSON.parse(row.metadata_json) as PublishedShardEventMetadata;
-      return {
-        materialized: true,
-        publishedAtMs:
-          typeof meta.publishedAtMs === 'number' ? meta.publishedAtMs : null,
-      };
-    } catch {
-      return { materialized: true, publishedAtMs: null };
-    }
+    return {
+      materialized: true,
+      publishedAtMs:
+        typeof row.completed_at_ms === 'number' ? row.completed_at_ms : null,
+    };
   }
 
   materializeResultsBatch(

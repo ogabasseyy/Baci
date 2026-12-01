@@ -153,6 +153,7 @@ describe('syncFinalizedEdgeQuizShards', () => {
     expect(postCalls).toHaveLength(1);
 
     const body = JSON.parse(String((postCalls[0]?.[1] as RequestInit).body));
+    expect(body.markComplete).toBe(true);
     expect(body.records[0].hasAward).toBe(true);
     expect(body.records[0].userId).toBe('user-1');
     expect(body.records[1].hasAward).toBe(false);

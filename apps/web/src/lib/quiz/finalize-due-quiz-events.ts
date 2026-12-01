@@ -257,8 +257,15 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     });
   }
 
-  await syncFinalizedEdgeQuizShards(client).catch(() => undefined);
-  await syncActiveEdgeQuizEventSnapshots(client).catch(() => undefined);
+  // Best-effort edge syncs run concurrently under a strict 2.5s budget so a
+  // slow/unreachable Cloudflare edge can never stall the 1s deadline loop.
+  const edgeSyncDeadlineMs = Date.now() + 2_500;
+  await Promise.allSettled([
+    syncFinalizedEdgeQuizShards(client, { deadlineMs: edgeSyncDeadlineMs }),
+    syncActiveEdgeQuizEventSnapshots(client, {
+      deadlineMs: edgeSyncDeadlineMs,
+    }),
+  ]);
 
   if (summary.failed > 0) {
     return {

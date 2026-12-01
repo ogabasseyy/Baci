@@ -85,9 +85,17 @@ async function isAlreadyMaterializedOnEdge(params: {
   coordinatorSecret: string;
   eventId: string;
   fetchImpl: typeof fetch;
+  timeoutMs?: number;
 }): Promise<{ ok: true; materialized: boolean } | { ok: false }> {
+  const effectiveTimeout = Math.max(
+    1,
+    Math.min(
+      STATUS_CHECK_TIMEOUT_MS,
+      params.timeoutMs ?? STATUS_CHECK_TIMEOUT_MS
+    )
+  );
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), STATUS_CHECK_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), effectiveTimeout);
   try {
     const res = await params.fetchImpl(
       `${params.workerUrl}/api/quiz/admin/materialize-shards?eventId=${encodeURIComponent(params.eventId)}`,
@@ -143,7 +151,11 @@ async function resolveCustomerUserIds(
  */
 export async function syncFinalizedEdgeQuizShards(
   client: QuizFinalizationClient,
-  options: { fetchImpl?: typeof fetch; nowMs?: number } = {}
+  options: {
+    fetchImpl?: typeof fetch;
+    nowMs?: number;
+    deadlineMs?: number;
+  } = {}
 ): Promise<{ eventsPublished: number; eventsFailed: number }> {
   const workerUrl = getQuizEdgeWorkerUrl();
   const coordinatorSecret = getQuizInternalCoordinatorSecret();
@@ -155,13 +167,17 @@ export async function syncFinalizedEdgeQuizShards(
   const cutoffIso = new Date(nowMs - RETENTION_MS).toISOString();
   const fetchImpl = options.fetchImpl ?? fetch;
   const untyped = client as unknown as UntypedTableClient;
+  const remainingBudgetMs = () =>
+    options.deadlineMs !== undefined
+      ? options.deadlineMs - Date.now()
+      : Number.POSITIVE_INFINITY;
 
   let eventsPublished = 0;
   let eventsFailed = 0;
 
   for (
     let eventOffset = 0;
-    eventOffset < MAX_EVENTS_PER_SWEEP;
+    eventOffset < MAX_EVENTS_PER_SWEEP && remainingBudgetMs() > 0;
     eventOffset += EVENTS_PAGE_SIZE
   ) {
     const { data: rawEvents, error: eventsError } = await untyped
@@ -181,6 +197,7 @@ export async function syncFinalizedEdgeQuizShards(
     const events = rawEvents as FinalizedEdgeEventRow[];
 
     for (const event of events) {
+      if (remainingBudgetMs() <= 0) break;
       if (publishedEventIds.has(event.id)) continue;
 
       const edgeStatus = await isAlreadyMaterializedOnEdge({
@@ -188,6 +205,7 @@ export async function syncFinalizedEdgeQuizShards(
         coordinatorSecret,
         eventId: event.id,
         fetchImpl,
+        timeoutMs: remainingBudgetMs(),
       });
       if (!edgeStatus.ok) {
         eventsFailed += 1;
@@ -325,8 +343,17 @@ export async function syncFinalizedEdgeQuizShards(
           })
           .filter((rec): rec is NonNullable<typeof rec> => rec !== null);
 
+        const isFinalPage = pageRows.length < CHUNK_SIZE;
+        const budget = remainingBudgetMs();
+        if (budget <= 0) {
+          failed = true;
+          break;
+        }
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), PUBLISH_TIMEOUT_MS);
+        const timer = setTimeout(
+          () => controller.abort(),
+          Math.max(1, Math.min(PUBLISH_TIMEOUT_MS, budget))
+        );
         try {
           const res = await fetchImpl(
             `${workerUrl}/api/quiz/admin/materialize-shards`,
@@ -340,6 +367,7 @@ export async function syncFinalizedEdgeQuizShards(
                 eventMeta,
                 records,
                 initializeEmptyShards: pageIndex === 0,
+                markComplete: isFinalPage,
               }),
               signal: controller.signal,
             }
@@ -361,7 +389,7 @@ export async function syncFinalizedEdgeQuizShards(
           clearTimeout(timer);
         }
 
-        if (pageRows.length < CHUNK_SIZE) {
+        if (isFinalPage) {
           break;
         }
         pageIndex += 1;

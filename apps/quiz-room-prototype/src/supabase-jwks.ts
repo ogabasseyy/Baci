@@ -161,6 +161,11 @@ export function clearSupabaseJwksCacheForTests(): void {
  * Verifies a Supabase user access token locally on Cloudflare using Supabase's
  * cached public JWKS (RS256 / ES256), eliminating per-request calls to
  * `supabase.auth.getUser()`.
+ *
+ * Deployment precondition: the Supabase project must use asymmetric JWT
+ * signing keys (RS256 or ES256) published at `/auth/v1/.well-known/jwks.json`.
+ * Symmetric HS256 tokens are intentionally rejected here (use `verifyBearerJwt`
+ * with `QUIZ_JWT_SECRET` for legacy symmetric verification).
  */
 export async function verifySupabaseAccessTokenWithJwks(
   authorizationHeader: string | null | undefined,

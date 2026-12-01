@@ -676,6 +676,32 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
       }
       if (
         request.method === 'POST' &&
+        url.pathname === '/internal/mark-materialized'
+      ) {
+        const body = await readJsonBody<{
+          eventId?: string;
+          completedAtMs?: number;
+        }>(request);
+        if (
+          typeof body.eventId !== 'string' ||
+          body.eventId.trim().length === 0
+        ) {
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'eventId is required',
+            400
+          );
+        }
+        this.defaultEngine.markEventMaterialized(
+          body.eventId.trim(),
+          typeof body.completedAtMs === 'number'
+            ? body.completedAtMs
+            : Date.now()
+        );
+        return jsonResponse({ ok: true });
+      }
+      if (
+        request.method === 'POST' &&
         url.pathname === '/internal/materialize'
       ) {
         const rawBody = await readJsonBody<unknown>(request);
@@ -1451,6 +1477,23 @@ export default {
             400
           );
         }
+        const UUID_RE =
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+        if (merchantId && !UUID_RE.test(merchantId)) {
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'merchantId must be a valid UUID',
+            400
+          );
+        }
+        if (merchantSlug && !SLUG_RE.test(merchantSlug)) {
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'merchantSlug must be a valid store slug',
+            400
+          );
+        }
         const stubKey = merchantId
           ? `events-snapshot:id:${merchantId}`
           : `events-snapshot:slug:${merchantSlug}`;
@@ -1502,6 +1545,7 @@ export default {
           eventMeta?: PublishedShardEventMetadata;
           records?: QuizPrivateResultRecord[];
           initializeEmptyShards?: boolean;
+          markComplete?: boolean;
         }>(request);
         if (
           !body.eventMeta ||
@@ -1571,6 +1615,29 @@ export default {
             `Failed to materialize shard ${failed.shardName}`,
             failed.status
           );
+        }
+        if (body.markComplete) {
+          const shard0 = getWeurStub(
+            env.RESULT_SHARD,
+            `${eventMeta.eventId}:shard:0`
+          );
+          const completeRes = await shard0.fetch(
+            'https://shard.internal/internal/mark-materialized',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                eventId: eventMeta.eventId,
+                completedAtMs: eventMeta.publishedAtMs ?? Date.now(),
+              }),
+            }
+          );
+          if (!completeRes.ok) {
+            throw new QuizRoomError(
+              'QUIZ_SHARD_MATERIALIZE_FAILED',
+              'Failed to mark shard materialization complete',
+              completeRes.status
+            );
+          }
         }
         return jsonResponse({
           ok: true,

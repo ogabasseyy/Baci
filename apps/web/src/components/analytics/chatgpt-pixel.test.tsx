@@ -1,16 +1,29 @@
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PIXEL_IDLE_DELAY_MS } from '@/lib/analytics/schedule-marketing-pixel-load';
 
 const routing = vi.hoisted(() => ({ pathname: '/one' }));
 vi.mock('next/navigation', () => ({ usePathname: () => routing.pathname }));
-vi.mock('next/script', () => ({ default: () => null }));
+vi.mock('next/script', () => ({
+  default: ({
+    id,
+    src,
+    strategy,
+  }: {
+    id?: string;
+    src?: string;
+    strategy?: string;
+  }) => <span data-src={src} data-strategy={strategy} data-testid={id} />,
+}));
 
 import { ChatgptPixel } from './chatgpt-pixel';
 
 type PixelWindow = Window & { oaiq?: { q?: unknown[][] } };
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   delete (window as PixelWindow).oaiq;
   localStorage.clear();
   routing.pathname = '/one';
@@ -96,5 +109,69 @@ describe('ChatGPT Pixel navigation and consent', () => {
       window.dispatchEvent(new Event('cookie-consent-updated'));
     });
     expect((window as PixelWindow).oaiq?.q?.at(-1)).toEqual(['consent', false]);
+  });
+
+  it('defers oaiq.min.js script injection on browsing routes until interaction or post-load idle', () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+    localStorage.setItem(
+      'baci-cookie-consent',
+      JSON.stringify({
+        necessary: true,
+        analytics: true,
+        marketing: false,
+        functional: false,
+      })
+    );
+    routing.pathname = '/blog/pixel-review';
+
+    render(<ChatgptPixel pixelId="pixel-a" />);
+    expect(
+      screen.queryByTestId('chatgpt-measurement-sdk')
+    ).not.toBeInTheDocument();
+    expect((window as PixelWindow).oaiq?.q).toContainEqual([
+      'measureSingle',
+      'pixel-a',
+      'page_viewed',
+      { type: 'contents' },
+    ]);
+
+    act(() => {
+      window.dispatchEvent(new Event('load'));
+      vi.advanceTimersByTime(DEFAULT_PIXEL_IDLE_DELAY_MS - 1);
+    });
+    expect(
+      screen.queryByTestId('chatgpt-measurement-sdk')
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.getByTestId('chatgpt-measurement-sdk')).toHaveAttribute(
+      'data-src',
+      'https://bzrcdn.openai.com/sdk/oaiq.min.js'
+    );
+  });
+
+  it.each([
+    '/checkout',
+    '/order-success',
+  ])('injects oaiq.min.js immediately on conversion route %s', (pathname) => {
+    localStorage.setItem(
+      'baci-cookie-consent',
+      JSON.stringify({
+        necessary: true,
+        analytics: true,
+        marketing: false,
+        functional: false,
+      })
+    );
+    routing.pathname = pathname;
+
+    render(<ChatgptPixel pixelId="pixel-a" />);
+    expect(screen.getByTestId('chatgpt-measurement-sdk')).toHaveAttribute(
+      'data-src',
+      'https://bzrcdn.openai.com/sdk/oaiq.min.js'
+    );
   });
 });

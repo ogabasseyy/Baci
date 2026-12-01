@@ -1,34 +1,21 @@
 'use client';
 
 import Script from 'next/script';
-import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { useLayoutEffect } from 'react';
 import { socialPixelContext } from '@/lib/analytics/social-pixel-context';
 import { getStoredConsent } from '@/lib/consent-mode';
 import { isMarketingAllowed } from '@/lib/marketing-consent';
+import {
+  useConsentSnapshot,
+  useDeferredMarketingPixelLoad,
+} from './use-deferred-marketing-pixel-load';
 
 interface SnapchatPixelProps {
   pixelId: string;
 }
 
-// Subscribe to consent changes via the storage + custom consent events.
-// Using useSyncExternalStore (instead of useEffect + setState) lets React
-// Compiler memoize the component and keeps the read free of a synchronous
-// setState inside an effect.
-function subscribeMarketingConsent(onChange: () => void): () => void {
-  window.addEventListener('storage', onChange);
-  window.addEventListener('cookie-consent-updated', onChange);
-  return () => {
-    window.removeEventListener('storage', onChange);
-    window.removeEventListener('cookie-consent-updated', onChange);
-  };
-}
-
 function getMarketingConsentSnapshot(): boolean {
   return getStoredConsent()?.marketing === true;
-}
-
-function getMarketingConsentServerSnapshot(): boolean {
-  return false;
 }
 
 /**
@@ -41,11 +28,10 @@ export function SnapchatPixel({ pixelId }: SnapchatPixelProps) {
     /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
       pixelId
     );
-  const isAllowed = useSyncExternalStore(
-    subscribeMarketingConsent,
-    getMarketingConsentSnapshot,
-    getMarketingConsentServerSnapshot
-  );
+  const isAllowed = useConsentSnapshot(getMarketingConsentSnapshot);
+  const shouldLoadScript = useDeferredMarketingPixelLoad({
+    enabled: validPixelId && isAllowed,
+  });
 
   useLayoutEffect(() => {
     if (!validPixelId || !isAllowed) return;
@@ -62,7 +48,7 @@ export function SnapchatPixel({ pixelId }: SnapchatPixelProps) {
     window.dispatchEvent(new Event('baci-snapchat-ready'));
   }
 
-  if (!validPixelId || !isAllowed) {
+  if (!validPixelId || !isAllowed || !shouldLoadScript) {
     return null;
   }
 

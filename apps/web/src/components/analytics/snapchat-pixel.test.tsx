@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PIXEL_IDLE_DELAY_MS } from '@/lib/analytics/schedule-marketing-pixel-load';
 import { SnapchatPixel } from './snapchat-pixel';
 
 const mocks = vi.hoisted(() => ({
@@ -30,18 +31,41 @@ vi.mock('next/script', () => ({
 }));
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
   mocks.getStoredConsent.mockReturnValue({ marketing: true });
 });
 
 describe('SnapchatPixel', () => {
-  it('loads the pixel with the afterInteractive strategy when marketing consent is granted', () => {
+  it('defers pixel script injection on browsing routes until interaction or post-load idle', () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+    window.history.replaceState(null, '', '/blog/iphone-17-review');
+
     render(<SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />);
 
-    // afterInteractive (not lazyOnload): the inline bootstrap defines the
-    // window.snaptr event-queue stub, so it must run right after hydration —
-    // lazyOnload defers queue creation to window load and drops early
-    // conversion events fired before then.
+    expect(
+      screen.queryByTestId(
+        'snapchat-pixel-11111111-1111-4111-8111-111111111111'
+      )
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new Event('load'));
+      vi.advanceTimersByTime(DEFAULT_PIXEL_IDLE_DELAY_MS - 1);
+    });
+    expect(
+      screen.queryByTestId(
+        'snapchat-pixel-11111111-1111-4111-8111-111111111111'
+      )
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+
     const script = screen.getByTestId(
       'snapchat-pixel-11111111-1111-4111-8111-111111111111'
     );
@@ -53,7 +77,41 @@ describe('SnapchatPixel', () => {
     expect(script.textContent).not.toContain('user_email');
   });
 
+  it('loads the pixel immediately on user interaction', () => {
+    render(<SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />);
+    expect(
+      screen.queryByTestId(
+        'snapchat-pixel-11111111-1111-4111-8111-111111111111'
+      )
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new Event('pointerdown'));
+    });
+
+    expect(
+      screen.getByTestId('snapchat-pixel-11111111-1111-4111-8111-111111111111')
+    ).toHaveAttribute('data-strategy', 'afterInteractive');
+  });
+
+  it.each([
+    '/checkout',
+    '/order-success',
+  ])('loads the pixel immediately on conversion route %s', (pathname) => {
+    window.history.replaceState(null, '', pathname);
+    render(<SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />);
+
+    const script = screen.getByTestId(
+      'snapchat-pixel-11111111-1111-4111-8111-111111111111'
+    );
+    expect(script).toHaveAttribute('data-strategy', 'afterInteractive');
+    expect(script.textContent).toContain(
+      "snaptr('init', '11111111-1111-4111-8111-111111111111'"
+    );
+  });
+
   it('renders nothing when marketing consent is not granted', () => {
+    window.history.replaceState(null, '', '/checkout');
     mocks.getStoredConsent.mockReturnValue({ marketing: false });
 
     render(<SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />);
@@ -66,6 +124,7 @@ describe('SnapchatPixel', () => {
   });
 
   it('renders nothing when the pixel id is empty', () => {
+    window.history.replaceState(null, '', '/checkout');
     render(<SnapchatPixel pixelId="" />);
 
     expect(

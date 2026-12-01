@@ -16,12 +16,14 @@ import { FAQPageClient } from './(content)/pages/faq/faq-page-client';
 import { PrivacyPageClient } from './(content)/pages/privacy/privacy-page-client';
 import { TermsPageClient } from './(content)/pages/terms/terms-page-client';
 import {
+  expectConfiguredPixelsPresent,
   expectMetaEventsBlocked,
   expectMetaPixelConfigured,
   expectNoPixels,
   merchant,
   revealPrompt,
   shell,
+  triggerDeferredPixels,
   withdrawOptionalConsent,
 } from './storefront-consent-fixtures.test-support';
 import { consentScriptMocks as sdkMocks } from './storefront-consent-script.test-support';
@@ -121,6 +123,7 @@ describe('storefront consent wiring', () => {
     render(shell(<main>Product</main>));
     revealPrompt();
     fireEvent.click(screen.getByRole('button', { name: 'Accept All' }));
+    triggerDeferredPixels();
     const fbq = window.fbq as unknown as { queue: unknown[][] };
     expect(screen.getByTestId('facebook-pixel-sdk')).toBeInTheDocument();
     act(() => sdkMocks.onReady.get('facebook-pixel-sdk')?.());
@@ -160,6 +163,7 @@ describe('storefront consent wiring', () => {
     const view = render(shell(<main>Product</main>));
     revealPrompt();
     fireEvent.click(screen.getByRole('button', { name: 'Accept All' }));
+    triggerDeferredPixels();
     const metaSdk = screen.getByTestId('facebook-pixel-sdk');
     expect(metaSdk).toHaveAttribute(
       'data-src',
@@ -188,18 +192,14 @@ describe('storefront consent wiring', () => {
     act(() => vi.advanceTimersByTime(200));
     view.rerender(shell(<main>Checkout</main>));
     expect(screen.getByText('Checkout')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('dialog', { name: 'Cookie consent' })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Cookie consent' })).toBeNull();
     view.unmount();
     render(shell(<main>Checkout revisited</main>));
     revealPrompt();
-    expect(
-      screen.queryByRole('dialog', { name: 'Cookie consent' })
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId('facebook-pixel-sdk')).toBeInTheDocument();
-    expect(screen.getByTestId('tiktok-pixel-CT123456789')).toBeInTheDocument();
-    expect(screen.getByTestId('chatgpt-measurement-sdk')).toBeInTheDocument();
+    expectNoPixels();
+    triggerDeferredPixels();
+    expect(screen.queryByRole('dialog', { name: 'Cookie consent' })).toBeNull();
+    expectConfiguredPixelsPresent();
   });
 
   it('keeps advertising denied after Necessary Only and a page reload', () => {
@@ -261,15 +261,13 @@ describe('storefront consent wiring', () => {
       expect(consentEvents).not.toHaveBeenCalled();
       writeConsent.mockRestore();
       fireEvent.click(screen.getByRole('button', { name: 'Accept All' }));
+      triggerDeferredPixels();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(getStoredConsent()).toMatchObject({
         analytics: true,
         marketing: true,
       });
-      expect(screen.getByTestId('facebook-pixel-sdk')).toBeInTheDocument();
-      expect(
-        screen.getByTestId('tiktok-pixel-CT123456789')
-      ).toBeInTheDocument();
+      expectConfiguredPixelsPresent();
     } finally {
       window.removeEventListener('cookie-consent-updated', consentEvents);
     }

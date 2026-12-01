@@ -1,7 +1,7 @@
 'use client';
 import { usePathname } from 'next/navigation';
 import Script from 'next/script';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isMarketingAllowed } from '@/lib/marketing-consent';
 import {
   initializeXPixel,
@@ -10,17 +10,11 @@ import {
   resetXPixel,
 } from '@/lib/x-ads/pixel-client';
 import type { XEventIds } from '@/schemas/x-ads-settings';
+import {
+  useConsentSnapshot,
+  useDeferredMarketingPixelLoad,
+} from './use-deferred-marketing-pixel-load';
 
-function subscribe(onChange: () => void) {
-  window.addEventListener('storage', onChange);
-  window.addEventListener('cookie-consent-updated', onChange);
-  return () => {
-    window.removeEventListener('storage', onChange);
-    window.removeEventListener('cookie-consent-updated', onChange);
-  };
-}
-const marketingAllowed = isMarketingAllowed;
-const denied = () => false;
 const EMPTY_EVENTS: XEventIds = {};
 export function TwitterPixel({
   pixelId,
@@ -29,8 +23,13 @@ export function TwitterPixel({
   pixelId: string;
   eventIds?: XEventIds;
 }) {
-  const allowed = useSyncExternalStore(subscribe, marketingAllowed, denied);
+  const allowed = useConsentSnapshot(isMarketingAllowed);
   const pathname = usePathname();
+  const validPixelId = /^[A-Za-z0-9]{1,64}$/.test(pixelId);
+  const shouldLoadScript = useDeferredMarketingPixelLoad({
+    enabled: allowed && validPixelId,
+    pathname,
+  });
   const serializedEvents = JSON.stringify(
     Object.fromEntries(
       Object.entries(eventIds).sort(([left], [right]) =>
@@ -70,7 +69,7 @@ export function TwitterPixel({
     )
       markXPixelReady(activation.current.token);
   }, [sdkReady, allowed, pixelId, serializedEvents]);
-  return allowed && /^[A-Za-z0-9]{1,64}$/.test(pixelId) ? (
+  return allowed && validPixelId && shouldLoadScript ? (
     <Script
       id="twitter-pixel"
       src="https://static.ads-twitter.com/uwt.js"

@@ -16,7 +16,10 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
-import { StorefrontPathnameSync } from './storefront-pathname-sync';
+import {
+  STOREFRONT_PATHNAME_CHANGE_EVENT,
+  StorefrontPathnameSync,
+} from './storefront-pathname-sync';
 
 describe('StorefrontPathnameSync', () => {
   beforeEach(() => {
@@ -26,19 +29,32 @@ describe('StorefrontPathnameSync', () => {
 
   it('notifies the listener when pathname resolves and isolates Suspense when pending', () => {
     const onPathnameChange = vi.fn();
+    const eventListener = vi.fn();
+    window.addEventListener(STOREFRONT_PATHNAME_CHANGE_EVENT, eventListener);
 
-    render(<StorefrontPathnameSync onPathnameChange={onPathnameChange} />);
-    expect(onPathnameChange).toHaveBeenCalledWith('/acme/products');
+    try {
+      render(<StorefrontPathnameSync onPathnameChange={onPathnameChange} />);
+      expect(onPathnameChange).toHaveBeenCalledWith('/acme/products');
+      expect(eventListener).toHaveBeenCalledTimes(1);
+      expect((eventListener.mock.calls[0]?.[0] as CustomEvent).detail).toBe(
+        '/acme/products'
+      );
 
-    pathnameState.pending = new Promise<never>(() => undefined);
-    render(
-      <div>
-        <span>Static sibling</span>
-        <Suspense fallback={null}>
-          <StorefrontPathnameSync onPathnameChange={vi.fn()} />
-        </Suspense>
-      </div>
-    );
-    expect(screen.getByText('Static sibling')).toBeInTheDocument();
+      pathnameState.pending = new Promise<never>(() => undefined);
+      render(
+        <div>
+          <span>Static sibling</span>
+          <Suspense fallback={null}>
+            <StorefrontPathnameSync onPathnameChange={vi.fn()} />
+          </Suspense>
+        </div>
+      );
+      expect(screen.getByText('Static sibling')).toBeInTheDocument();
+    } finally {
+      window.removeEventListener(
+        STOREFRONT_PATHNAME_CHANGE_EVENT,
+        eventListener
+      );
+    }
   });
 });

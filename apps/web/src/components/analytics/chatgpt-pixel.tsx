@@ -1,26 +1,25 @@
 'use client';
 import { usePathname } from 'next/navigation';
 import Script from 'next/script';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect } from 'react';
 import { isAnalyticsAllowed } from '@/lib/analytics-consent';
 import {
   initializeChatgptPixel,
   measureChatgptPage,
   setChatgptMeasurementConsent,
 } from '@/lib/chatgpt-ads/pixel-client';
+import {
+  useConsentSnapshot,
+  useDeferredMarketingPixelLoad,
+} from './use-deferred-marketing-pixel-load';
 
-function subscribe(onChange: () => void) {
-  window.addEventListener('storage', onChange);
-  window.addEventListener('cookie-consent-updated', onChange);
-  return () => {
-    window.removeEventListener('storage', onChange);
-    window.removeEventListener('cookie-consent-updated', onChange);
-  };
-}
-const denied = () => false;
 export function ChatgptPixel({ pixelId }: { pixelId: string }) {
-  const allowed = useSyncExternalStore(subscribe, isAnalyticsAllowed, denied);
+  const allowed = useConsentSnapshot(isAnalyticsAllowed);
   const pathname = usePathname();
+  const shouldLoadScript = useDeferredMarketingPixelLoad({
+    enabled: allowed,
+    pathname,
+  });
   useEffect(() => {
     initializeChatgptPixel(pixelId, isAnalyticsAllowed());
   }, [pixelId]);
@@ -34,7 +33,7 @@ export function ChatgptPixel({ pixelId }: { pixelId: string }) {
   useEffect(() => {
     if (allowed && pathname) measureChatgptPage(pixelId);
   }, [pixelId, allowed, pathname]);
-  return allowed ? (
+  return allowed && shouldLoadScript ? (
     <Script
       id="chatgpt-measurement-sdk"
       src="https://bzrcdn.openai.com/sdk/oaiq.min.js"

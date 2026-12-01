@@ -4,6 +4,7 @@ import Script from 'next/script';
 import { useEffect, useState } from 'react';
 import { applyStoredConsent, initializeConsentMode } from '@/lib/consent-mode';
 import { TRACKING_URL_INLINE_SANITIZER } from '@/lib/privacy/tracking-url-inline-sanitizer';
+import { useDeferredMarketingPixelLoad } from './use-deferred-marketing-pixel-load';
 
 // Google tag ids gtag.js accepts: G- (GA4), GT- (Google tag), AW- (Google Ads)
 // and DC- (Floodlight), then letters, digits and hyphens only. The settings
@@ -62,6 +63,9 @@ export function GoogleAnalytics({ measurementId }: GoogleAnalyticsProps) {
   }, []);
 
   const isValidId = GOOGLE_TAG_ID_PATTERN.test(measurementId);
+  const shouldLoadScripts = useDeferredMarketingPixelLoad({
+    enabled: isValidId && isInitialized,
+  });
   useEffect(() => {
     // Silent for an unset id; a set but malformed id is a misconfiguration.
     if (measurementId && !isValidId) {
@@ -71,8 +75,8 @@ export function GoogleAnalytics({ measurementId }: GoogleAnalyticsProps) {
     }
   }, [measurementId, isValidId]);
 
-  // Don't render scripts until consent mode is initialized
-  if (!isValidId || !isInitialized) {
+  // Don't render scripts until consent mode is initialized and post-load trigger fires
+  if (!isValidId || !isInitialized || !shouldLoadScripts) {
     return null;
   }
 
@@ -81,9 +85,9 @@ export function GoogleAnalytics({ measurementId }: GoogleAnalyticsProps) {
       {/* Load gtag.js AFTER consent mode is initialized */}
       <Script
         src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`}
-        strategy="lazyOnload"
+        strategy="afterInteractive"
       />
-      <Script id="google-analytics" strategy="lazyOnload">
+      <Script id="google-analytics" strategy="afterInteractive">
         {`
           window.dataLayer = window.dataLayer || [];
           function gtag(){dataLayer.push(arguments);}

@@ -12,6 +12,7 @@ import { swapScreenStyles as styles } from '@/components/swap/swap-screen.styles
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { SUPPORT_WHATSAPP_PHONE } from '@/constants/Support';
+import { useModalDismissed } from '@/hooks/use-modal-dismissed';
 import { fetchWithTimeout, LONG_TIMEOUT } from '@/lib/fetch-with-timeout';
 import { createLogger } from '@/lib/logger';
 import { buildSwapWhatsappUrl } from '@/lib/swap-utils';
@@ -109,6 +110,7 @@ export default function SwapScreen() {
   const colors = Colors[colorScheme ?? 'light'];
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const { isModalActive, onModalDismiss } = useModalDismissed(isModalOpen);
   const [step, setStep] = useState<SwapModalStep>('upload');
   const [videoUri, setVideoUri] = useState<string | null>(null);
   const [result, setResult] = useState<AIAnalysisResult | null>(null);
@@ -249,7 +251,7 @@ export default function SwapScreen() {
         <SwapOverviewContent
           colors={colors}
           onStartTradeIn={() => setIsModalOpen(true)}
-          suppressAds={isModalOpen}
+          suppressAds={isModalActive}
         />
       </ScrollView>
 
@@ -264,6 +266,7 @@ export default function SwapScreen() {
         onAcceptOffer={handleAcceptOffer}
         onClearVideo={() => setVideoUri(null)}
         onClose={closeModal}
+        onDismiss={onModalDismiss}
         onPickVideo={pickVideo}
         onRecordVideo={recordVideo}
         onReset={resetModal}

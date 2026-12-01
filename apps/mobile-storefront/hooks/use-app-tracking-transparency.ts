@@ -32,14 +32,8 @@ export const TRACKING_EXPLAINER_DELAY_MS = 1000;
 // Safety net if a platform/test harness does not emit Modal.onDismiss.
 export const MODAL_DISMISS_FALLBACK_MS = 500;
 
-// iOS silently completes an ATT request with 'denied' WITHOUT recording a
-// decision when the request lands outside a fully-active UIKit state (e.g.
-// during the launch transition) — the dialog never displays, the status stays
-// 'undetermined', and every later launch repeats the silent denial. Prod
-// telemetry for 2.1.512-517 shows exactly this on Apple's review devices:
-// 'undetermined' → request → 'denied' within 1ms, never recorded. The
-// recovery below retries on a later tick; it is bounded because a missing
-// native module produces the same signature indefinitely.
+// iOS silently completes an ATT request with 'denied' without recording a
+// decision when requested during launch transitions; retry bounded times.
 const MAX_UNRECORDED_DENIAL_RETRIES = 3;
 const UNRECORDED_DENIAL_RETRY_BASE_DELAY_MS = 800;
 
@@ -48,11 +42,24 @@ export function useAppTrackingTransparency({
   explainFirst = false,
 }: UseAppTrackingTransparencyOptions): UseAppTrackingTransparencyResult {
   const [isTrackingAuthorizationSettled, setIsTrackingAuthorizationSettled] =
-    useState(() => !canRequestTrackingTransparency());
+    useState(() => {
+      const canRequest = canRequestTrackingTransparency();
+      if (canRequest) attAuthorizationGate.setPending(true);
+      return !canRequest;
+    });
   const [explainerVisible, setExplainerVisible] = useState(false);
   const continueRef = useRef<(() => void) | null>(null);
   const dismissRef = useRef<(() => void) | null>(null);
   const hasStartedRef = useRef(false);
+
+  useEffect(() => {
+    if (isTrackingAuthorizationSettled) {
+      attAuthorizationGate.setPending(false);
+      return undefined;
+    }
+    attAuthorizationGate.setPending(true);
+    return () => attAuthorizationGate.setPending(false);
+  }, [isTrackingAuthorizationSettled]);
 
   useEffect(() => {
     if (
@@ -265,7 +272,6 @@ export function useAppTrackingTransparency({
     return () => {
       cancelled = true;
       hasStartedRef.current = false;
-      attAuthorizationGate.setPending(false);
       appStateSubscription?.remove();
       if (unrecordedDenialRetryTimeout) {
         clearTimeout(unrecordedDenialRetryTimeout);

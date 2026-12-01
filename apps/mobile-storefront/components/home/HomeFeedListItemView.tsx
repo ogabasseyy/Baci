@@ -36,6 +36,17 @@ export function HomeFeedListItemView({
   }
 
   if (item.kind === 'in-feed-ad') {
+    if (target !== 'Cell') {
+      return (
+        <View
+          style={[
+            homeFeedStyles.inFeedAdCell,
+            homeFeedStyles.inFeedAdMeasurementPlaceholder,
+          ]}
+          testID="home-feed-ad-measurement-placeholder"
+        />
+      );
+    }
     return (
       <View style={homeFeedStyles.inFeedAdCell}>
         <AdSlot placement="PRODUCT_GRID_IN_FEED" />

@@ -109,16 +109,34 @@ describe('HomeFeedListItemView', () => {
     expect(onProductDataEndReached).not.toHaveBeenCalled();
   });
 
-  it('renders an inline full-width ad slot item', () => {
+  it('renders an inline full-width ad slot item for visible cells', () => {
     render(
       <HomeFeedListItemView
         item={{ kind: 'in-feed-ad', id: 'ad-1' }}
         index={6}
+        target="Cell"
         currentVariant="grid"
         onProductDataEndReached={() => {}}
       />
     );
 
     expect(screen.getByTestId('ad-slot-PRODUCT_GRID_IN_FEED')).toBeTruthy();
+  });
+
+  it('renders a measurement placeholder instead of mounting AdSlot outside real cells', () => {
+    render(
+      <HomeFeedListItemView
+        item={{ kind: 'in-feed-ad', id: 'ad-1' }}
+        index={6}
+        target="Measurement"
+        currentVariant="grid"
+        onProductDataEndReached={() => {}}
+      />
+    );
+
+    expect(screen.queryByTestId('ad-slot-PRODUCT_GRID_IN_FEED')).toBeNull();
+    expect(
+      screen.getByTestId('home-feed-ad-measurement-placeholder')
+    ).toBeTruthy();
   });
 });

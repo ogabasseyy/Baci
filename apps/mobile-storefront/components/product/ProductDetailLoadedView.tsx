@@ -22,6 +22,7 @@ import {
   MIN_STICKY_BOTTOM_PADDING,
   PRODUCT_SCROLL_BOTTOM_PADDING,
 } from '@/constants/product-layout';
+import { useModalDismissed } from '@/hooks/use-modal-dismissed';
 import type { Product } from '@/types/product';
 import { productDetailScreenStyles as styles } from './ProductDetailScreen.styles';
 
@@ -62,6 +63,11 @@ export function ProductDetailLoadedView({
   showAddedToast,
   stickyProps,
 }: ProductDetailLoadedViewProps) {
+  const {
+    isModalActive: isImageZoomActive,
+    onModalDismiss: onImageZoomDismiss,
+  } = useModalDismissed(galleryProps.showImageZoom);
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -125,11 +131,11 @@ export function ProductDetailLoadedView({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <ProductImageGallery {...galleryProps} />
-        <ProductDetailsBody
-          {...bodyProps}
-          suppressAds={galleryProps.showImageZoom}
+        <ProductImageGallery
+          {...galleryProps}
+          onImageZoomDismiss={onImageZoomDismiss}
         />
+        <ProductDetailsBody {...bodyProps} suppressAds={isImageZoomActive} />
       </Animated.ScrollView>
 
       <StickyBottomActions

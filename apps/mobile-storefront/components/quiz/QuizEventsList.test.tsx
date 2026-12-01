@@ -10,6 +10,24 @@ jest.mock('@react-native-vector-icons/ionicons', () => 'Ionicons');
 jest.mock('../storefront/GadgetPatternBackground', () => ({
   GadgetPatternBackground: () => null,
 }));
+jest.mock('@/components/ads/AdSlot', () => {
+  const React = jest.requireActual('react') as typeof import('react');
+  const { View } = jest.requireActual(
+    'react-native'
+  ) as typeof import('react-native');
+  return {
+    AdSlot: ({
+      clearance,
+      placement,
+    }: {
+      clearance?: string;
+      placement: string;
+    }) =>
+      React.createElement(View, {
+        testID: `ad-slot-${placement}-${clearance ?? 'default'}`,
+      }),
+  };
+});
 
 const themeColors: QuizThemeColors = {
   background: '#fff',
@@ -225,5 +243,41 @@ describe('QuizEventsList', () => {
       fireEvent.press(button);
       expect(onSignIn).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('keeps the list footer ad suppressed until the rules modal finishes dismissing', () => {
+    const { Modal } = jest.requireActual(
+      'react-native'
+    ) as typeof import('react-native');
+    const { UNSAFE_getByType } = render(
+      <QuizEventsList
+        events={[
+          {
+            id: 'event-1',
+            title: 'Open Quiz',
+            prizeName: 'Smartphone',
+            startsAt: null,
+            endsAt: null,
+            status: 'active',
+            questionCount: 10,
+          },
+        ]}
+        isStarting={false}
+        onStart={jest.fn()}
+        styles={createQuizLobbyStyles(themeColors)}
+      />
+    );
+
+    expect(screen.getByTestId('ad-slot-FOOTER_ANCHOR-wide')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText(/Play for free Open Quiz/i));
+    expect(screen.queryByTestId('ad-slot-FOOTER_ANCHOR-wide')).toBeNull();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Close quiz rules' }));
+    // Still suppressed while native slide-dismissal completes:
+    expect(screen.queryByTestId('ad-slot-FOOTER_ANCHOR-wide')).toBeNull();
+
+    fireEvent(UNSAFE_getByType(Modal), 'dismiss');
+    expect(screen.getByTestId('ad-slot-FOOTER_ANCHOR-wide')).toBeTruthy();
   });
 });

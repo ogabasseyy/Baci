@@ -35,10 +35,12 @@ const INLINE_ADAPTIVE_PLACEMENTS = new Set<MobileAdBannerPlacementKey>([
   'PRODUCT_GRID_MPU',
 ]);
 
+// Fail closed when a partial mock or non-router harness omits `useIsFocused`
+// so an unverified navigation context cannot mount a hidden native banner.
 const useOptionalIsFocused =
   typeof expoRouter.useIsFocused === 'function'
     ? expoRouter.useIsFocused
-    : () => true;
+    : () => false;
 
 function getAdErrorCode(error: Error): string {
   if ('code' in error && typeof error.code === 'string') return error.code;

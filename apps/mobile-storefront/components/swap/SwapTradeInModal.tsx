@@ -21,6 +21,7 @@ export function SwapTradeInModal({
   visible,
   onAcceptOffer,
   onClose,
+  onDismiss,
   onClearVideo,
   onPickVideo,
   onRecordVideo,
@@ -32,6 +33,7 @@ export function SwapTradeInModal({
       visible={visible}
       animationType="slide"
       transparent
+      onDismiss={onDismiss}
       onRequestClose={onClose}
     >
       <View style={styles.modalOverlay}>

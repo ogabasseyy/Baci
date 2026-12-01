@@ -24,6 +24,9 @@ export const homeFeedStyles = StyleSheet.create({
     paddingHorizontal: 16,
     width: '100%',
   },
+  inFeedAdMeasurementPlaceholder: {
+    minHeight: 82,
+  },
   productEndSentinel: {
     height: 1,
     width: '100%',

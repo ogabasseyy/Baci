@@ -93,4 +93,33 @@ describe('CategoryScreen ad slots', () => {
       | undefined;
     expect(Footer?.() ?? null).toBeNull();
   });
+
+  it('renders a measurement placeholder instead of mounting AdSlot for FlashList Measurement renders', () => {
+    render(<CategoryScreen />);
+    const renderItem = getLatestFlashListProps()?.renderItem as
+      | ((info: {
+          item: { kind: 'category-mpu'; id: string };
+          index: number;
+          target: string;
+        }) => React.ReactElement)
+      | undefined;
+
+    expect(renderItem).toBeDefined();
+    if (!renderItem) return;
+
+    const measurementView = render(
+      renderItem({
+        item: { kind: 'category-mpu', id: 'category-mpu-phones' },
+        index: 6,
+        target: 'Measurement',
+      })
+    );
+
+    expect(
+      measurementView.queryByTestId('ad-slot-PRODUCT_GRID_MPU')
+    ).toBeNull();
+    expect(
+      measurementView.getByTestId('category-ad-measurement-placeholder')
+    ).toBeTruthy();
+  });
 });

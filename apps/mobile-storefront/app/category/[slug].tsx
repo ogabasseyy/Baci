@@ -13,6 +13,8 @@ import { AdSlot } from '@/components/ads/AdSlot';
 import {
   buildCategoryFeedItems,
   type CategoryFeedListItem,
+  getCategoryTitle,
+  PHONE_CATEGORY_SLUGS,
 } from '@/components/category/build-category-feed-items';
 import { ProductCard } from '@/components/storefront/ProductCard';
 import { StorefrontScreenShell } from '@/components/storefront/StorefrontScreenShell';
@@ -25,30 +27,6 @@ import type { Product } from '@/types/product';
 const handleProductPress = (product: Product): void => {
   router.push(`/product/${product.slug}`);
 };
-
-const CATEGORY_TITLES: Record<string, string> = {
-  all: 'All Products',
-  iphones: 'iPhones',
-  samsung: 'Samsung',
-  laptops: 'Laptops',
-  accessories: 'Accessories',
-  tablets: 'Tablets',
-  smartwatches: 'Smart Watches',
-};
-
-const getCategoryTitle = (slug: string): string => {
-  if (!slug || typeof slug !== 'string' || slug.trim().length === 0) {
-    return 'Category';
-  }
-  const sanitized = slug.replace(/[^a-zA-Z0-9-]/g, '').toLowerCase();
-  return (
-    CATEGORY_TITLES[sanitized] ||
-    sanitized.charAt(0).toUpperCase() + sanitized.slice(1).replace(/-/g, ' ') ||
-    'Category'
-  );
-};
-
-const PHONE_CATEGORY_SLUGS = ['phones', 'smartphones', 'mobile-phones'];
 
 export default function CategoryScreen() {
   const { slug: slugParam, sort } = useLocalSearchParams<{
@@ -121,8 +99,22 @@ export default function CategoryScreen() {
 
   const feedItems = buildCategoryFeedItems(products, canShowCategoryMpu, slug);
 
-  const renderFeedItem = ({ item }: { item: CategoryFeedListItem }) => {
+  const renderFeedItem = ({
+    item,
+    target,
+  }: {
+    item: CategoryFeedListItem;
+    target?: string;
+  }) => {
     if (item.kind === 'category-mpu') {
+      if (target !== 'Cell') {
+        return (
+          <View
+            style={[styles.adRow, styles.adMeasurementPlaceholder]}
+            testID="category-ad-measurement-placeholder"
+          />
+        );
+      }
       return (
         <View style={styles.adRow}>
           <AdSlot placement="PRODUCT_GRID_MPU" />
@@ -275,6 +267,9 @@ const styles = StyleSheet.create({
   },
   adRow: {
     width: '100%',
+  },
+  adMeasurementPlaceholder: {
+    minHeight: 82,
   },
   footer: {
     paddingVertical: 20,

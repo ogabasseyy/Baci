@@ -94,16 +94,30 @@ describe('withGoogleMobileAdsMediation', () => {
     expect(committedKeepXml).toContain('tools:keep="@layout/tt_*');
   });
 
-  it('configures Android MainApplication US-state privacy sync idempotently', () => {
+  it('wires MainApplication and standalone Android privacy modules cleanly', () => {
     const once = configureMainApplication(SAMPLE_MAIN_APPLICATION);
     const twice = configureMainApplication(once);
+    const ktPrivacy = fs.readFileSync(
+      path.resolve(
+        __dirname,
+        '../android/app/src/main/java/com/ogabassey/store/BaciAdMobMediationPrivacy.kt'
+      ),
+      'utf8'
+    );
+    const ktDecoder = fs.readFileSync(
+      path.resolve(
+        __dirname,
+        '../android/app/src/main/java/com/ogabassey/store/BaciAdMobGppDecoder.kt'
+      ),
+      'utf8'
+    );
 
     expect(twice).toBe(once);
-    expect(once).toContain('AdSettings.setDataProcessingOptions');
-    expect(once).toContain('AppLovinPrivacySettings.setDoNotSell');
-    expect(once).toContain('PangleMediationAdapter.setPAConsent');
-    expect(once).toContain('IABUSPrivacy_String');
-    expect(once).toContain('IABGPP_GppSID');
+    expect(once).toContain('configureBaciAdMobMediationPrivacy(this)');
+    expect(ktPrivacy).toContain('AdSettings.setDataProcessingOptions');
+    expect(ktPrivacy).toContain('AppLovinPrivacySettings.setDoNotSell');
+    expect(ktPrivacy).toContain('PangleMediationAdapter.setPAConsent');
+    expect(ktDecoder).toContain('IABGPP_GppSID');
   });
 
   it('injects GMA 13.3.0 and iOS mediation CocoaPods idempotently', () => {
@@ -119,29 +133,41 @@ describe('withGoogleMobileAdsMediation', () => {
     }
   });
 
-  it('configures AppDelegate ATT and US-state privacy sync idempotently alongside Sentry', () => {
+  it('wires AppDelegate and standalone iOS privacy modules alongside Sentry', () => {
     const withSentry = configureSentryAppDelegate(SAMPLE_APP_DELEGATE);
     const once = configureAppDelegate(withSentry);
     const twice = configureAppDelegate(once);
+    const swiftPrivacy = fs.readFileSync(
+      path.resolve(
+        __dirname,
+        '../ios/Ogabassey/BaciAdMobMediationPrivacy.swift'
+      ),
+      'utf8'
+    );
+    const pbxproj = fs.readFileSync(
+      path.resolve(__dirname, '../ios/Ogabassey.xcodeproj/project.pbxproj'),
+      'utf8'
+    );
 
     expect(twice).toBe(once);
     expect(once.match(/configureBaciAdMobMediationTracking\(\)/g)).toHaveLength(
-      2
+      1
     );
-    expect(once).toContain('if #unavailable(iOS 17.0)');
-    expect(once).toContain(
-      'FBAdSettings.setAdvertiserTrackingEnabled(isAuthorized)'
-    );
-    expect(once).toContain(
-      'FBAdSettings.setDataProcessingOptions(["LDU"], country: 0, state: 0)'
-    );
-    expect(once).toContain('ALPrivacySettings.setDoNotSell(optedOut)');
-    expect(once).toContain(
-      'GADMediationAdapterPangle.setPAConsent(optedOut ? 0 : 1)'
-    );
-    expect(once).toContain('UserDefaults.didChangeNotification');
     expect(once).toContain(
       'RNSentrySDK.start(configureOptions: configureBaciSentryDiagnostics)'
     );
+    expect(swiftPrivacy).toContain('if #unavailable(iOS 17.0)');
+    expect(swiftPrivacy).toContain(
+      'FBAdSettings.setAdvertiserTrackingEnabled(isAuthorized)'
+    );
+    expect(swiftPrivacy).toContain(
+      'FBAdSettings.setDataProcessingOptions(["LDU"], country: 0, state: 0)'
+    );
+    expect(swiftPrivacy).toContain('ALPrivacySettings.setDoNotSell(optedOut)');
+    expect(swiftPrivacy).toContain(
+      'GADMediationAdapterPangle.setPAConsent(optedOut ? 0 : 1)'
+    );
+    expect(pbxproj).toContain('BaciAdMobMediationPrivacy.swift in Sources');
+    expect(pbxproj).toContain('BaciAdMobGppDecoder.swift in Sources');
   });
 });

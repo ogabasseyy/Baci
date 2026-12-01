@@ -1,10 +1,12 @@
 const {
+  IOSConfig,
   withAppBuildGradle,
   withAppDelegate,
   withDangerousMod,
   withMainApplication,
   withPodfile,
   withProjectBuildGradle,
+  withXcodeProject,
 } = require('@expo/config-plugins');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,29 +14,31 @@ const path = require('node:path');
 const PANGLE_MAVEN_REPO_URL =
   'https://artifact.bytedance.com/repository/pangle';
 
-// Pinned to adapter releases whose play-services-ads dependency is <= 25.0.0
-// so Android builds stay compatible with react-native-google-mobile-ads@16.3.4
-// and React Native's Kotlin 2.1 toolchain.
+// Pinned <= play-services-ads 25.0.0 for RN Kotlin 2.1 compatibility.
 const ANDROID_MEDIATION_DEPENDENCIES = [
   'com.google.ads.mediation:facebook:6.21.0.1',
   'com.google.ads.mediation:pangle:7.9.1.1.0',
   'com.google.ads.mediation:applovin:13.6.1.0',
 ];
 
-// Pinned to Google-Mobile-Ads-SDK 13.3.0 via $RNGoogleMobileAdsSDKVersion
-// (the documented react-native-google-mobile-ads Podfile override) because
-// Google's iOS age-treatment compatibility table requires Meta >= 6.21.1.1 and
-// Pangle >= 7.9.1.1.1 to forward tagForUnderAgeOfConsent / ageRestrictedTreatment,
-// and all three iOS adapter podspecs declare Google-Mobile-Ads-SDK ~> 13.3.
-// Android adapters stay at <= play-services-ads 25.0.0 above because Android
-// already forwards TFUA on those releases while RN's Kotlin 2.1 toolchain
-// rejects play-services-ads >= 25.1.0 metadata.
+// Overridden via $RNGoogleMobileAdsSDKVersion because Meta >= 6.21.1.1 and
+// Pangle >= 7.9.1.1.1 (required to forward tagForUnderAgeOfConsent on iOS)
+// declare Google-Mobile-Ads-SDK ~> 13.3, while Android forwards TFUA on 25.0.0.
 const IOS_GOOGLE_MOBILE_ADS_SDK_VERSION = '13.3.0';
 
 const IOS_MEDIATION_PODS = [
   { name: 'GoogleMobileAdsMediationFacebook', version: '6.22.1.0' },
   { name: 'GoogleMobileAdsMediationPangle', version: '7.9.1.1.1' },
   { name: 'GoogleMobileAdsMediationAppLovin', version: '13.6.4.0' },
+];
+
+const ANDROID_NATIVE_FILES = [
+  'BaciAdMobMediationPrivacy.kt',
+  'BaciAdMobGppDecoder.kt',
+];
+const IOS_NATIVE_FILES = [
+  'BaciAdMobMediationPrivacy.swift',
+  'BaciAdMobGppDecoder.swift',
 ];
 
 const PANGLE_KEEP_XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -50,12 +54,6 @@ const PODS_SDK_BEGIN = '# @generated begin baci-admob-sdk-version';
 const PODS_SDK_END = '# @generated end baci-admob-sdk-version';
 const PODS_BEGIN = '# @generated begin baci-admob-mediation-pods';
 const PODS_END = '# @generated end baci-admob-mediation-pods';
-const SWIFT_IMPORTS_BEGIN = '// @generated begin baci-admob-mediation-imports';
-const SWIFT_IMPORTS_END = '// @generated end baci-admob-mediation-imports';
-const SWIFT_HELPER_BEGIN = '// @generated begin baci-admob-mediation';
-const SWIFT_HELPER_END = '// @generated end baci-admob-mediation';
-const KT_HELPER_BEGIN = '// @generated begin baci-admob-mediation-kt';
-const KT_HELPER_END = '// @generated end baci-admob-mediation-kt';
 
 function safePathJoin(projectRoot, ...segments) {
   const resolvedRoot = path.resolve(projectRoot);
@@ -124,39 +122,25 @@ function configureAppBuildGradle(contents) {
 }
 
 function configureMainApplication(contents) {
-  let result = stripGeneratedBlock(contents, KT_HELPER_BEGIN, KT_HELPER_END);
-  result = result.replace(
+  const result = contents.replace(
     /\n[ \t]*configureBaciAdMobMediationPrivacy\(this\)/g,
     ''
   );
-
   const onCreateAnchor = /^([ \t]*)(loadReactNative\(this\))/m;
   if (!onCreateAnchor.test(result)) {
     throw new Error(
       'Could not find loadReactNative(this) in MainApplication.kt'
     );
   }
-  result = result.replace(
-    onCreateAnchor,
-    '$1configureBaciAdMobMediationPrivacy(this)\n$1$2'
-  );
-
-  const helperSource = fs
-    .readFileSync(path.join(__dirname, 'baci-admob-mediation.kt'), 'utf8')
-    .trim();
-  return `${result.trimEnd()}\n\n${KT_HELPER_BEGIN}\n${helperSource}\n${KT_HELPER_END}\n`;
+  return `${result
+    .replace(onCreateAnchor, '$1configureBaciAdMobMediationPrivacy(this)\n$1$2')
+    .trimEnd()}\n`;
 }
 
 function configurePodfile(contents) {
   let cleaned = stripGeneratedBlock(contents, PODS_SDK_BEGIN, PODS_SDK_END);
   cleaned = stripGeneratedBlock(cleaned, PODS_BEGIN, PODS_END);
-
-  const sdkPinBlock = [
-    PODS_SDK_BEGIN,
-    `$RNGoogleMobileAdsSDKVersion = '${IOS_GOOGLE_MOBILE_ADS_SDK_VERSION}'`,
-    PODS_SDK_END,
-  ].join('\n');
-
+  const sdkPinBlock = `${PODS_SDK_BEGIN}\n$RNGoogleMobileAdsSDKVersion = '${IOS_GOOGLE_MOBILE_ADS_SDK_VERSION}'\n${PODS_SDK_END}`;
   const platformAnchor = /(platform :ios[^\n]*\n)/;
   if (!platformAnchor.test(cleaned)) {
     throw new Error('Could not find platform :ios in ios/Podfile');
@@ -170,7 +154,6 @@ function configurePodfile(contents) {
     ),
     `  ${PODS_END}`,
   ].join('\n');
-
   const anchor = /(use_expo_modules!\s*\n)/;
   if (!anchor.test(cleaned)) {
     throw new Error('Could not find use_expo_modules! in ios/Podfile');
@@ -179,34 +162,10 @@ function configurePodfile(contents) {
 }
 
 function configureAppDelegate(contents) {
-  let result = stripGeneratedBlock(
-    contents,
-    SWIFT_IMPORTS_BEGIN,
-    SWIFT_IMPORTS_END
-  );
-  result = stripGeneratedBlock(result, SWIFT_HELPER_BEGIN, SWIFT_HELPER_END);
-  result = result.replace(
+  const result = contents.replace(
     /\n[ \t]*configureBaciAdMobMediationTracking\(\)/g,
     ''
   );
-
-  const importsBlock = [
-    SWIFT_IMPORTS_BEGIN,
-    '#if canImport(AppTrackingTransparency)',
-    'import AppTrackingTransparency',
-    '#endif',
-    '#if canImport(FBAudienceNetwork)',
-    'import FBAudienceNetwork',
-    '#endif',
-    '#if canImport(AppLovinSDK)',
-    'import AppLovinSDK',
-    '#endif',
-    '#if canImport(PangleAdapter)',
-    'import PangleAdapter',
-    '#endif',
-    SWIFT_IMPORTS_END,
-  ].join('\n');
-
   const launchAnchor =
     /^([ \t]*)(return super\.application\(application, didFinishLaunchingWithOptions: launchOptions\))/m;
   if (!launchAnchor.test(result)) {
@@ -214,17 +173,20 @@ function configureAppDelegate(contents) {
       'Could not find super.application(application, didFinishLaunchingWithOptions:) in AppDelegate.swift'
     );
   }
+  return `${result
+    .replace(launchAnchor, '$1configureBaciAdMobMediationTracking()\n$1$2')
+    .trimStart()
+    .trimEnd()}\n`;
+}
 
-  result = `${importsBlock}\n${result.trimStart()}`;
-  result = result.replace(
-    launchAnchor,
-    '$1configureBaciAdMobMediationTracking()\n$1$2'
-  );
-
-  const helperSource = fs
-    .readFileSync(path.join(__dirname, 'baci-admob-mediation.swift'), 'utf8')
-    .trim();
-  return `${result.trimEnd()}\n\n${SWIFT_HELPER_BEGIN}\n${helperSource}\n${SWIFT_HELPER_END}\n`;
+function copyTemplateFiles(templateNames, targetDir) {
+  fs.mkdirSync(targetDir, { recursive: true });
+  const templateDir = path.join(__dirname, 'admob-mediation');
+  for (const name of templateNames) {
+    const src = path.join(templateDir, name);
+    const dst = path.join(targetDir, name);
+    fs.writeFileSync(dst, fs.readFileSync(src, 'utf8'));
+  }
 }
 
 function withGoogleMobileAdsMediation(config) {
@@ -265,6 +227,19 @@ function withGoogleMobileAdsMediation(config) {
       );
       fs.mkdirSync(path.dirname(keepPath), { recursive: true });
       fs.writeFileSync(keepPath, PANGLE_KEEP_XML);
+
+      const packageName = inner.android?.package ?? 'com.ogabassey.store';
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal
+      const kotlinDir = safePathJoin(
+        inner.modRequest.projectRoot,
+        'android',
+        'app',
+        'src',
+        'main',
+        'java',
+        ...packageName.split('.')
+      );
+      copyTemplateFiles(ANDROID_NATIVE_FILES, kotlinDir);
       return inner;
     },
   ]);
@@ -281,6 +256,27 @@ function withGoogleMobileAdsMediation(config) {
       );
     }
     inner.modResults.contents = configureAppDelegate(inner.modResults.contents);
+    return inner;
+  });
+
+  nextConfig = withXcodeProject(nextConfig, (inner) => {
+    const projectName = IOSConfig.XcodeUtils.getProjectName(
+      inner.modRequest.projectRoot
+    );
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal
+    const iosTargetDir = safePathJoin(
+      inner.modRequest.projectRoot,
+      'ios',
+      projectName
+    );
+    copyTemplateFiles(IOS_NATIVE_FILES, iosTargetDir);
+    for (const fileName of IOS_NATIVE_FILES) {
+      IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
+        filepath: `${projectName}/${fileName}`,
+        groupName: projectName,
+        project: inner.modResults,
+      });
+    }
     return inner;
   });
 

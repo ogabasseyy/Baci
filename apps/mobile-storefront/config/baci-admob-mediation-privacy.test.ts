@@ -2,83 +2,16 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 import {
+  encodeFields,
+  encodeGpcSubsection,
+  encodeGppHeader,
+  encodeSectionHeader,
   executeKotlinDecoderVectors,
   executeSwiftDecoderVectors,
   findGradleKotlinJars,
   hasCommand,
   type PrivacyVector,
 } from './baci-admob-mediation-privacy-test-harness';
-
-const BASE64URL =
-  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-
-function encodeBitString(bits: string): string {
-  let padded = bits;
-  while (padded.length % 6 !== 0) padded += '0';
-  let encoded = '';
-  for (let i = 0; i < padded.length; i += 6) {
-    encoded += BASE64URL[Number.parseInt(padded.slice(i, i + 6), 2)];
-  }
-  return encoded;
-}
-
-function encodeFields(fields: [value: number, width: number][]): string {
-  return encodeBitString(
-    fields.map(([val, width]) => val.toString(2).padStart(width, '0')).join('')
-  );
-}
-
-function encodeFibonacciInt(n: number): string {
-  if (n === 1) return '11';
-  const fibs = [1, 2];
-  while ((fibs[fibs.length - 1] ?? 0) + (fibs[fibs.length - 2] ?? 0) <= n) {
-    fibs.push((fibs[fibs.length - 1] ?? 0) + (fibs[fibs.length - 2] ?? 0));
-  }
-  let rem = n;
-  const bits = new Array<string>(fibs.length).fill('0');
-  for (let i = fibs.length - 1; i >= 0; i -= 1) {
-    const f = fibs[i] ?? 0;
-    if (f <= rem) {
-      bits[i] = '1';
-      rem -= f;
-    }
-  }
-  return `${bits.join('')}1`;
-}
-
-function encodeFibonacciRange(ids: number[]): string {
-  const sorted = [...new Set(ids)].sort((a, b) => a - b);
-  let bits = sorted.length.toString(2).padStart(12, '0');
-  let offset = 0;
-  for (const id of sorted) {
-    bits += `0${encodeFibonacciInt(id - offset)}`;
-    offset = id;
-  }
-  return bits;
-}
-
-function encodeGppHeader(sectionIds: number[]): string {
-  return encodeBitString(`000011000001${encodeFibonacciRange(sectionIds)}`);
-}
-
-function encodeSectionHeader(
-  sectionId: number,
-  version: number,
-  subSectionIds: number[]
-): string {
-  return encodeBitString(
-    `${sectionId.toString(2).padStart(6, '0')}${version
-      .toString(2)
-      .padStart(6, '0')}${encodeFibonacciRange(subSectionIds)}`
-  );
-}
-
-function encodeGpcSubsection(gpcEnabled: boolean): string {
-  return encodeFields([
-    [1, 2],
-    [gpcEnabled ? 1 : 0, 1],
-  ]);
-}
 
 const USNAT_V1_CONSENTED = encodeFields([
   [1, 6],
@@ -111,8 +44,8 @@ const USCA_CONSENTED = encodeFields([
   [1, 2],
   [1, 2],
   [1, 2],
-  [2, 2], // SaleOptOut = 2 at bits 12..13
-  [2, 2], // SharingOptOut = 2 at bits 14..15
+  [2, 2],
+  [2, 2],
 ]);
 
 const USVA_OPT_OUT = encodeFields([
@@ -276,19 +209,23 @@ const PRIVACY_VECTORS: PrivacyVector[] = [
 ];
 
 describe('Baci AdMob mediation native US-state privacy decoders', () => {
-  it('uses PreferenceManager.getDefaultSharedPreferences on Android', () => {
+  it('reads Android UMP default SharedPreferences without deprecated PreferenceManager', () => {
     const ktSource = readFileSync(
-      path.resolve(__dirname, 'baci-admob-mediation.kt'),
+      path.resolve(__dirname, 'admob-mediation/BaciAdMobMediationPrivacy.kt'),
       'utf8'
     );
-    expect(ktSource).toContain(
-      'android.preference.PreferenceManager.getDefaultSharedPreferences(app)'
-    );
+    const expectedPrefExpr = [
+      'app.getSharedPreferences("',
+      '$',
+      '{app.packageName}_preferences", Context.MODE_PRIVATE)',
+    ].join('');
+    expect(ktSource).toContain(expectedPrefExpr);
+    expect(ktSource).not.toContain('android.preference.PreferenceManager');
   });
 
   const canRunSwift = hasCommand('swiftc');
   (canRunSwift ? it : it.skip)(
-    'compiles and executes baci-admob-mediation.swift against all vectors',
+    'compiles and executes BaciAdMobGppDecoder.swift against all vectors',
     () => {
       const actual = executeSwiftDecoderVectors(PRIVACY_VECTORS);
       for (const c of PRIVACY_VECTORS) {
@@ -302,7 +239,7 @@ describe('Baci AdMob mediation native US-state privacy decoders', () => {
   const canRunKotlin =
     hasCommand('java') && (hasKotlinc || gradleJars !== null);
   (canRunKotlin ? it : it.skip)(
-    'compiles and executes baci-admob-mediation.kt against all vectors on the JVM',
+    'compiles and executes BaciAdMobGppDecoder.kt against all vectors on the JVM',
     () => {
       const actual = executeKotlinDecoderVectors(
         PRIVACY_VECTORS,

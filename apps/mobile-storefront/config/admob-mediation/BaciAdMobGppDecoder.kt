@@ -1,3 +1,5 @@
+package com.ogabassey.store
+
 private const val BACI_GPP_BASE64URL =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
@@ -8,49 +10,7 @@ private enum class BaciGppDecodeState {
   CORRUPT,
 }
 
-private var baciMediationPrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
-private var lastBaciUsPrivacyOptOut: Boolean? = null
-
-private fun configureBaciAdMobMediationPrivacy(app: android.app.Application) {
-  if (baciMediationPrefsListener != null) return
-  @Suppress("DEPRECATION")
-  val prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(app)
-  syncBaciAdMobMediationPrivacy(app, prefs)
-  val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
-    if (
-      key != null &&
-      (key == "gad_rdp" || key.startsWith("IAB") || key.startsWith("UMP_CoMo"))
-    ) {
-      syncBaciAdMobMediationPrivacy(app, sharedPrefs)
-    }
-  }
-  baciMediationPrefsListener = listener
-  prefs.registerOnSharedPreferenceChangeListener(listener)
-}
-
-private fun syncBaciAdMobMediationPrivacy(
-  context: android.content.Context,
-  prefs: android.content.SharedPreferences
-) {
-  val optedOut = resolveBaciUsPrivacyOptOut(prefs.all) ?: return
-  if (lastBaciUsPrivacyOptOut == optedOut) return
-  lastBaciUsPrivacyOptOut = optedOut
-  if (optedOut) {
-    com.facebook.ads.AdSettings.setDataProcessingOptions(arrayOf("LDU"), 0, 0)
-  } else {
-    com.facebook.ads.AdSettings.setDataProcessingOptions(emptyArray())
-  }
-  com.applovin.sdk.AppLovinPrivacySettings.setDoNotSell(optedOut, context)
-  com.google.ads.mediation.pangle.PangleMediationAdapter.setPAConsent(
-    if (optedOut) {
-      com.bytedance.sdk.openadsdk.api.PAGConstant.PAGPAConsentType.PAG_PA_CONSENT_TYPE_NO_CONSENT
-    } else {
-      com.bytedance.sdk.openadsdk.api.PAGConstant.PAGPAConsentType.PAG_PA_CONSENT_TYPE_CONSENT
-    }
-  )
-}
-
-private fun resolveBaciUsPrivacyOptOut(entries: Map<String, *>): Boolean? {
+internal fun resolveBaciUsPrivacyOptOut(entries: Map<String, *>): Boolean? {
   var explicitRdpDisabled = false
   when (val rdp = entries["gad_rdp"]) {
     is Boolean -> if (rdp) return true else explicitRdpDisabled = true

@@ -16,6 +16,77 @@ export interface PrivacyVector {
   expected: 'true' | 'false' | 'null';
 }
 
+const BASE64URL =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+export function encodeBitString(bits: string): string {
+  let padded = bits;
+  while (padded.length % 6 !== 0) padded += '0';
+  let encoded = '';
+  for (let i = 0; i < padded.length; i += 6) {
+    encoded += BASE64URL[Number.parseInt(padded.slice(i, i + 6), 2)];
+  }
+  return encoded;
+}
+
+export function encodeFields(fields: [value: number, width: number][]): string {
+  return encodeBitString(
+    fields.map(([val, width]) => val.toString(2).padStart(width, '0')).join('')
+  );
+}
+
+function encodeFibonacciInt(n: number): string {
+  if (n === 1) return '11';
+  const fibs = [1, 2];
+  while ((fibs[fibs.length - 1] ?? 0) + (fibs[fibs.length - 2] ?? 0) <= n) {
+    fibs.push((fibs[fibs.length - 1] ?? 0) + (fibs[fibs.length - 2] ?? 0));
+  }
+  let rem = n;
+  const bits = new Array<string>(fibs.length).fill('0');
+  for (let i = fibs.length - 1; i >= 0; i -= 1) {
+    const f = fibs[i] ?? 0;
+    if (f <= rem) {
+      bits[i] = '1';
+      rem -= f;
+    }
+  }
+  return `${bits.join('')}1`;
+}
+
+function encodeFibonacciRange(ids: number[]): string {
+  const sorted = [...new Set(ids)].sort((a, b) => a - b);
+  let bits = sorted.length.toString(2).padStart(12, '0');
+  let offset = 0;
+  for (const id of sorted) {
+    bits += `0${encodeFibonacciInt(id - offset)}`;
+    offset = id;
+  }
+  return bits;
+}
+
+export function encodeGppHeader(sectionIds: number[]): string {
+  return encodeBitString(`000011000001${encodeFibonacciRange(sectionIds)}`);
+}
+
+export function encodeSectionHeader(
+  sectionId: number,
+  version: number,
+  subSectionIds: number[]
+): string {
+  return encodeBitString(
+    `${sectionId.toString(2).padStart(6, '0')}${version
+      .toString(2)
+      .padStart(6, '0')}${encodeFibonacciRange(subSectionIds)}`
+  );
+}
+
+export function encodeGpcSubsection(gpcEnabled: boolean): string {
+  return encodeFields([
+    [1, 2],
+    [gpcEnabled ? 1 : 0, 1],
+  ]);
+}
+
 export function hasCommand(cmd: string): boolean {
   try {
     execFileSync('which', [cmd], { stdio: 'ignore' });
@@ -109,15 +180,10 @@ export function executeSwiftDecoderVectors(
   vectors: PrivacyVector[]
 ): Record<string, string> {
   const swiftDecoder = readFileSync(
-    path.resolve(__dirname, 'baci-admob-mediation.swift'),
+    path.resolve(__dirname, 'admob-mediation/BaciAdMobGppDecoder.swift'),
     'utf8'
-  ).replace(
-    /private func configureBaciAdMobMediationTracking\(\)[\s\S]*?private func resolveBaciUsPrivacyOptOut/,
-    'private enum BaciGppDecodeState { case optedOut, consented, notApplicable, corrupt }\nprivate func resolveBaciUsPrivacyOptOut'
   );
-
-  const harness = `import Foundation
-${swiftDecoder}
+  const harness = `${swiftDecoder}
 struct CaseItem: Decodable { let name: String; let entries: [String: Val] }
 struct Val: Decodable {
   let raw: Any
@@ -141,7 +207,6 @@ for item in items {
 }
 print(String(data: try JSONSerialization.data(withJSONObject: out), encoding: .utf8)!)
 `;
-
   const tempDir = mkdtempSync(path.join(os.tmpdir(), 'baci-gpp-swift-'));
   try {
     const src = path.join(tempDir, 'main.swift');
@@ -164,13 +229,9 @@ export function executeKotlinDecoderVectors(
   gradleJars: { classpath: string; stdlib: string } | null
 ): Record<string, string> {
   const ktDecoder = readFileSync(
-    path.resolve(__dirname, 'baci-admob-mediation.kt'),
+    path.resolve(__dirname, 'admob-mediation/BaciAdMobGppDecoder.kt'),
     'utf8'
-  ).replace(
-    /private var baciMediationPrefsListener[\s\S]*?private fun resolveBaciUsPrivacyOptOut/,
-    'private fun resolveBaciUsPrivacyOptOut'
   );
-
   const caseLines = vectors
     .map((c, idx) => {
       const pairs = Object.entries(c.entries)
@@ -214,7 +275,7 @@ export function executeKotlinDecoderVectors(
       );
       stdout = execFileSync(
         'java',
-        ['-cp', `${jar}:${gradleJars.stdlib}`, 'MainKt'],
+        ['-cp', `${jar}:${gradleJars.stdlib}`, 'com.ogabassey.store.MainKt'],
         { encoding: 'utf8' }
       );
     }

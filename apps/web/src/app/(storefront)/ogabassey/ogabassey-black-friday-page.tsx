@@ -161,8 +161,8 @@ export async function BlackFridayOffers({
     <div className={styles.emptyOffers}>
       <p>
         {loadedProducts === null
-          ? 'Black Friday offers couldn’t load. Please try again later.'
-          : 'Our Black Friday lineup will appear here when it’s ready.'}
+          ? 'Festive offers couldn’t load. Please try again later.'
+          : 'Our festive lineup will appear here when it’s ready.'}
       </p>
       <Link
         className="mt-3 inline-block font-semibold underline"

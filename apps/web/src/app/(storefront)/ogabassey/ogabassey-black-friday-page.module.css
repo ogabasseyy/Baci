@@ -293,12 +293,6 @@
   }
 }
 
-.campaignDate {
-  display: block;
-  margin-top: 1rem;
-  font-weight: 600;
-}
-
 .countdown {
   display: flex;
   flex-wrap: wrap;

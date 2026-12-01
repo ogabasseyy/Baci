@@ -1,10 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import {
-  isConversionRoutePathname,
-  scheduleMarketingPixelLoad,
-} from '@/lib/analytics/schedule-marketing-pixel-load';
+import { isConversionRoutePathname } from '@/lib/analytics/is-conversion-route-pathname';
+import { scheduleMarketingPixelLoad } from '@/lib/analytics/schedule-marketing-pixel-load';
 
 export interface UseDeferredMarketingPixelLoadOptions {
   enabled: boolean;

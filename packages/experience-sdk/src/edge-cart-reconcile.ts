@@ -1,6 +1,34 @@
-import type { CartBridgeResult } from '@baci/shared/experience';
+import type {
+  BridgeResult,
+  CartBridgeResult,
+  PublicCart,
+} from '@baci/shared/experience';
 import { type EdgeAddInput, staleCartError } from './edge-cart-http';
-import type { StoredEdgeCartSession } from './edge-cart-storage';
+import type { StorageLike, StoredEdgeCartSession } from './edge-cart-storage';
+
+export interface EdgeCartClientOptions {
+  merchantSlug: string;
+  apiOrigin?: string;
+  rootDomain?: string;
+  defaultCurrency?: string;
+  timeoutMs?: number;
+  storage?: StorageLike;
+  fetchImpl?: typeof fetch;
+  now?: () => number;
+  navigate?: (trustedHandoffUrl: string) => void;
+}
+
+export interface EdgeCartClient {
+  readPublic(): Promise<BridgeResult<PublicCart>>;
+  reconcile(operationId: string): Promise<CartBridgeResult>;
+  add(input: EdgeAddInput): Promise<CartBridgeResult>;
+  remove(lineId: string): Promise<CartBridgeResult>;
+  setQuantity(lineId: string, quantity: number): Promise<CartBridgeResult>;
+  prepareCheckout(): Promise<BridgeResult<{ ready: boolean }>>;
+  openCheckout(): Promise<
+    BridgeResult<{ presented: boolean; continueUrl: string; handoffId: string }>
+  >;
+}
 
 export type PendingCartMutation =
   | {

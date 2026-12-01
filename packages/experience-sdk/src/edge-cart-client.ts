@@ -15,6 +15,8 @@ import {
   staleCartError,
 } from './edge-cart-http';
 import {
+  type EdgeCartClient,
+  type EdgeCartClientOptions,
   type PendingCartMutation,
   reconcilePendingCartMutation,
 } from './edge-cart-reconcile';
@@ -23,32 +25,9 @@ import {
   generateEdgeUuid,
   normalizeMerchantSlug,
   readEdgeCartSession,
-  type StorageLike,
 } from './edge-cart-storage';
 
-export interface EdgeCartClientOptions {
-  merchantSlug: string;
-  apiOrigin?: string;
-  rootDomain?: string;
-  defaultCurrency?: string;
-  timeoutMs?: number;
-  storage?: StorageLike;
-  fetchImpl?: typeof fetch;
-  now?: () => number;
-  navigate?: (trustedHandoffUrl: string) => void;
-}
-
-export interface EdgeCartClient {
-  readPublic(): Promise<BridgeResult<PublicCart>>;
-  reconcile(operationId: string): Promise<CartBridgeResult>;
-  add(input: EdgeAddInput): Promise<CartBridgeResult>;
-  remove(lineId: string): Promise<CartBridgeResult>;
-  setQuantity(lineId: string, quantity: number): Promise<CartBridgeResult>;
-  prepareCheckout(): Promise<BridgeResult<{ ready: boolean }>>;
-  openCheckout(): Promise<
-    BridgeResult<{ presented: boolean; continueUrl: string; handoffId: string }>
-  >;
-}
+export type { EdgeCartClient, EdgeCartClientOptions };
 
 /**
  * Cookieless (`credentials: 'omit'`) Bearer `cp1` cart client for custom edge

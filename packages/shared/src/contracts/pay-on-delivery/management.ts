@@ -1,0 +1,147 @@
+import { z } from 'zod';
+import {
+  PAY_ON_DELIVERY_CURRENCY_PATTERN,
+  PAY_ON_DELIVERY_DECIMAL_PATTERN,
+  payOnDeliveryRuleEffects,
+  payOnDeliveryRuleSchema,
+  payOnDeliverySettingsSchema,
+  payOnDeliveryTargetTypes,
+  validateSubtotalBounds,
+} from './policy';
+
+const normalizedUuid = z.uuid().transform((value) => value.toLowerCase());
+const nullableUuid = normalizedUuid.nullable();
+const decimal = z.string().regex(PAY_ON_DELIVERY_DECIMAL_PATTERN);
+const nullableDecimal = decimal.nullable();
+const currency = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(PAY_ON_DELIVERY_CURRENCY_PATTERN);
+
+export const payOnDeliverySettingsPatchSchema = z
+  .strictObject({
+    merchantId: normalizedUuid.optional(),
+    expectedSettingsVersion: z.number().int().positive(),
+    enabled: z.boolean(),
+    minimumProductSubtotal: nullableDecimal,
+    maximumProductSubtotal: nullableDecimal,
+    currency: currency.optional(),
+  })
+  .superRefine((value, context) => {
+    validateSubtotalBounds(
+      value.minimumProductSubtotal,
+      value.maximumProductSubtotal,
+      context
+    );
+  });
+
+export type PayOnDeliverySettingsPatch = z.infer<
+  typeof payOnDeliverySettingsPatchSchema
+>;
+
+export const payOnDeliveryRuleUpsertSchema = z
+  .strictObject({
+    merchantId: normalizedUuid.optional(),
+    expectedSettingsVersion: z.number().int().positive(),
+    ruleId: nullableUuid.default(null),
+    expectedRowVersion: z.number().int().nonnegative().default(0),
+    targetType: z.enum(payOnDeliveryTargetTypes),
+    targetId: nullableUuid.default(null),
+    effect: z.enum(payOnDeliveryRuleEffects),
+    minimumProductSubtotal: nullableDecimal.default(null),
+    maximumProductSubtotal: nullableDecimal.default(null),
+    active: z.boolean().default(true),
+  })
+  .superRefine((value, context) => {
+    if (value.targetType === 'all' && value.targetId !== null) {
+      context.addIssue({
+        code: 'custom',
+        path: ['targetId'],
+        message: 'All-products rules cannot specify a target ID.',
+      });
+    }
+    if (value.targetType !== 'all' && value.active && value.targetId === null) {
+      context.addIssue({
+        code: 'custom',
+        path: ['targetId'],
+        message: 'Active target rules require a target ID.',
+      });
+    }
+    if (
+      value.effect === 'deny' &&
+      (value.minimumProductSubtotal !== null ||
+        value.maximumProductSubtotal !== null)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['effect'],
+        message: 'Deny rules cannot specify subtotal bounds.',
+      });
+    }
+    validateSubtotalBounds(
+      value.minimumProductSubtotal,
+      value.maximumProductSubtotal,
+      context
+    );
+  });
+
+export type PayOnDeliveryRuleUpsert = z.infer<
+  typeof payOnDeliveryRuleUpsertSchema
+>;
+
+export const payOnDeliveryRuleDeleteSchema = z.strictObject({
+  merchantId: normalizedUuid.optional(),
+  ruleId: normalizedUuid,
+  expectedSettingsVersion: z.number().int().positive(),
+  expectedRowVersion: z.number().int().positive(),
+});
+
+export type PayOnDeliveryRuleDelete = z.infer<
+  typeof payOnDeliveryRuleDeleteSchema
+>;
+
+export const payOnDeliverySelectorQuerySchema = z.strictObject({
+  merchantId: normalizedUuid.optional(),
+  targetType: z.enum(['product', 'brand', 'category']),
+  search: z.string().trim().max(100).default(''),
+  limit: z.coerce.number().int().min(1).max(50).default(25),
+});
+
+export type PayOnDeliverySelectorQuery = z.infer<
+  typeof payOnDeliverySelectorQuerySchema
+>;
+
+export const payOnDeliverySelectorItemSchema = z.strictObject({
+  id: normalizedUuid,
+  label: z.string(),
+  subtitle: z.string().nullable(),
+  isActive: z.boolean(),
+});
+
+export type PayOnDeliverySelectorItem = z.infer<
+  typeof payOnDeliverySelectorItemSchema
+>;
+
+export const payOnDeliverySelectorResponseSchema = z.strictObject({
+  items: z.array(payOnDeliverySelectorItemSchema),
+});
+
+export const payOnDeliveryManagementStateSchema = z.strictObject({
+  settings: payOnDeliverySettingsSchema,
+  rules: z.array(payOnDeliveryRuleSchema),
+});
+
+export type PayOnDeliveryManagementState = z.infer<
+  typeof payOnDeliveryManagementStateSchema
+>;
+
+export const payOnDeliveryManagement = {
+  settingsPatchSchema: payOnDeliverySettingsPatchSchema,
+  ruleUpsertSchema: payOnDeliveryRuleUpsertSchema,
+  ruleDeleteSchema: payOnDeliveryRuleDeleteSchema,
+  selectorQuerySchema: payOnDeliverySelectorQuerySchema,
+  selectorItemSchema: payOnDeliverySelectorItemSchema,
+  selectorResponseSchema: payOnDeliverySelectorResponseSchema,
+  stateResponseSchema: payOnDeliveryManagementStateSchema,
+} as const;

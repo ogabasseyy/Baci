@@ -16,8 +16,13 @@ test('retries a failed PostgreSQL key download before installing the key', () =>
     new URL('../.github/scripts/install-supabase-replay-toolchain.sh', import.meta.url),
     'utf8'
   );
-  const download = script.split('sudo apt-get update')[0];
+  assert.match(script, /bash \.github\/scripts\/install-postgresql-hosted\.sh/);
+  const pgInstaller = readFileSync(
+    new URL('../.github/scripts/install-postgresql-hosted.sh', import.meta.url),
+    'utf8'
+  );
+  const download = pgInstaller.split('if ! apt_get')[0];
   assert.match(download, /--retry 3 --retry-all-errors/);
-  assert.match(download, /--output "\${PGDG_KEY}"/);
-  assert.match(download, /sudo install -m 0644 "\${PGDG_KEY}"/);
+  assert.match(download, /--output "\$work\/pgdg\.asc"/);
+  assert.match(download, /sudo install -m 0644 "\$work\/pgdg\.asc" "\$PGDG_KEYRING"/);
 });

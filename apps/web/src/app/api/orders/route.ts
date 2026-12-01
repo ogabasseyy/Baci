@@ -74,6 +74,7 @@ import {
 } from '@/lib/immediate-order-notification';
 import { logger } from '@/lib/logger';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
+import { createPayOnDeliveryOrderErrorResponse } from '@/lib/pay-on-delivery/pay-on-delivery-errors';
 import { recordPreGatewayRedemption } from '@/lib/payments/record-pre-gateway-redemption';
 import {
   enforcePrizeProductionGuard,
@@ -2595,6 +2596,12 @@ export async function POST(request: NextRequest) {
         'order_total_mismatch',
         '22P02', // PostgreSQL: Invalid text representation (e.g. invalid UUID format)
       ];
+      const podErrorResponse =
+        createPayOnDeliveryOrderErrorResponse(orderError);
+      if (podErrorResponse) {
+        return podErrorResponse;
+      }
+
       // create_storefront_order should return { message, code } for client errors.
       const isClientError =
         (code ? clientErrorCodes.includes(code) : false) ||

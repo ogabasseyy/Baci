@@ -110,6 +110,7 @@ export const sharedCartPrepareRequestSchema = z.strictObject({
   operationId: operationIdSchema,
   recoveryForRedvault: z.boolean().optional(),
   recoveryForBankTransfer: z.boolean().optional(),
+  selectedLineIds: z.array(z.uuid()).min(1).max(50).optional(),
 });
 
 export const createCartRequestSchema = z.strictObject({

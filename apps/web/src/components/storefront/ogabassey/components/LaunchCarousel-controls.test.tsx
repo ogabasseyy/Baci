@@ -9,7 +9,12 @@ vi.mock('next/image', () => ({
 }));
 vi.mock('@/components/storefront/cdn-format-image', () => ({
   CdnFormatImage: (props: Record<string, unknown>) => {
-    const { fill: _fill, preload: _preload, ...rest } = props;
+    const {
+      fill: _fill,
+      maxSrcSetWidth: _maxSrcSetWidth,
+      preload: _preload,
+      ...rest
+    } = props;
     return <img {...rest} alt={String(props.alt ?? '')} />;
   },
 }));

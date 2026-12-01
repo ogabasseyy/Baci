@@ -270,17 +270,14 @@ describe('StorefrontPagination', () => {
       />
     );
 
-    expect(screen.getByText('Browse product index pages')).toBeInTheDocument();
+    const discoveryHeading = screen.getByText('Browse product index pages');
+    expect(discoveryHeading).toBeInTheDocument();
+    expect(discoveryHeading).toHaveClass('text-store-background-text/65');
     const page64Link = screen.getByRole('link', { name: 'Products page 64' });
     expect(page64Link).toHaveAttribute('href', '/store/products?page=64');
     expect(page64Link).toHaveAttribute('data-prefetch', 'false');
-    expect(screen.getByRole('link', { name: '2' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    );
-    expect(
-      screen.getByRole('link', { name: 'Products page 2' })
-    ).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: '2' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Products page 2' })).not.toHaveAttribute('aria-current');
   });
 
   it('does not render crawl discovery links without a discovery label', () => {

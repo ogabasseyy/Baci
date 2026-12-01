@@ -421,4 +421,75 @@ describe('Scheduled room start and coordinator lifecycle alarm', () => {
     errorSpy.mockRestore();
     storage.close();
   });
+
+  it('continues untouched rooms at +1s before backing off earlier failed rooms', async () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    let failRoom0 = true;
+    const coord = new EventCoordinatorEngine({
+      storage,
+      roomClient: {
+        sealRoom: vi.fn(
+          async ({
+            eventId,
+            roomId,
+            persistedCloseAtMs,
+            mode,
+          }): Promise<QuizRoomSealManifest> => {
+            if (roomId.endsWith('room-0000') && failRoom0) {
+              throw new Error('room-0000 transient error');
+            }
+            return {
+              eventId,
+              roomId,
+              persistedCloseAtMs,
+              sealMode: mode,
+              eventStatus: 'completed',
+              attemptCount: 0,
+              answerCount: 0,
+              batchIds: [],
+              batchCount: 0,
+              roomChecksumSha256: 'e'.repeat(64),
+            };
+          }
+        ),
+      },
+    });
+
+    const t0 = 1_760_000_000_000;
+    coord.freezeExpectedRooms({
+      eventId: 'evt-untouched-1',
+      endsAtMs: t0 + 10_000,
+      expectedRoomIds: [
+        'evt-untouched-1:room-0000',
+        'evt-untouched-1:room-0001',
+        'evt-untouched-1:room-0002',
+        'evt-untouched-1:room-0003',
+      ],
+      nowMs: t0,
+    });
+
+    // Batch 1 (maxRoomsPerSweep: 2): room-0000 fails, room-0001 succeeds;
+    // room-0002 and room-0003 are still untouched -> must reschedule promptly (+1s), not backoff.
+    const tick1 = await coord.tickLifecycle(t0 + 12_000, {
+      maxRoomsPerSweep: 2,
+    });
+    expect(tick1.nextAlarmAtMs).toBe(t0 + 13_000);
+
+    // Batch 2: room-0002 and room-0003 succeed; now ONLY failed room-0000 remains -> backs off 15s.
+    const tick2 = await coord.tickLifecycle(t0 + 13_000, {
+      maxRoomsPerSweep: 2,
+    });
+    expect(tick2.nextAlarmAtMs).toBe(t0 + 13_000 + 15_000);
+
+    // Batch 3: room-0000 recovers -> fully sealed, no more alarms.
+    failRoom0 = false;
+    const tick3 = await coord.tickLifecycle(t0 + 28_000, {
+      maxRoomsPerSweep: 2,
+    });
+    expect(tick3.nextAlarmAtMs).toBeNull();
+    expect((await coord.getSnapshot('evt-untouched-1')).allRoomsSealed).toBe(
+      true
+    );
+    storage.close();
+  });
 });

@@ -247,7 +247,9 @@ export class EventCoordinatorEngine {
    * - Runs bounded `sweepClose` batches (`maxRoomsPerSweep`) once
    *   `nowMs >= endsAtMs` or an early cancellation/close has started
    *   (`persisted_close_at_ms IS NOT NULL` or `seal_mode = 'cancelled'`).
-   * - Logs sweep failures and backs off exponentially (15s -> 300s cap).
+   * - Logs sweep failures and backs off exponentially (15s -> 300s cap;
+   *   in-memory counter resets to 15s on DO restart) once all untouched rooms
+   *   have been attempted.
    * - Returns `nextAlarmAtMs: null` once all events are sealed (zero idle cost).
    */
   async tickLifecycle(
@@ -316,9 +318,12 @@ export class EventCoordinatorEngine {
           mode: sealMode,
           maxRoomsPerSweep: batchLimit,
         });
+        const hasUntouchedPending = result.pendingRoomIds.some(
+          (roomId) => !(roomId in result.failedRooms)
+        );
         if (result.allRoomsSealed) {
           this.lifecycleSweepFailures.delete(row.event_id);
-        } else if (Object.keys(result.failedRooms).length === 0) {
+        } else if (hasUntouchedPending) {
           this.lifecycleSweepFailures.delete(row.event_id);
           schedule(nowMs + LIFECYCLE_BATCH_CONTINUE_DELAY_MS);
         } else {

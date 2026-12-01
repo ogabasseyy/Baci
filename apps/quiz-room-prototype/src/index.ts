@@ -811,9 +811,16 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
   }
 
   async alarm(): Promise<void> {
-    const { nextAlarmAtMs } = await this.engine.tickLifecycle(Date.now());
-    if (nextAlarmAtMs !== null) {
-      await this.scheduleLifecycleAlarm(nextAlarmAtMs);
+    try {
+      const { nextAlarmAtMs } = await this.engine.tickLifecycle(Date.now());
+      if (nextAlarmAtMs !== null) {
+        await this.scheduleLifecycleAlarm(nextAlarmAtMs);
+      }
+    } catch (error) {
+      console.error('[EventCoordinatorDO] alarm tick failed', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      await this.scheduleLifecycleAlarm(Date.now() + 15_000);
     }
   }
 

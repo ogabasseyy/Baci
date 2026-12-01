@@ -1,0 +1,55 @@
+/* PDP critical summary dark-mode contrast overrides.
+   Loaded immediately after storefront-pdp-critical-summary.css. */
+@layer components {
+  @media (prefers-color-scheme: dark) {
+    .storefront-variant-ogabassey.storefront-mode-system
+      :is(
+        [data-ogabassey-pdp-commerce-eyebrow],
+        [data-ogabassey-pdp-commerce-variant-label] strong,
+        [data-ogabassey-pdp-commerce-quantity] button:not(:disabled),
+        [data-ogabassey-pdp-commerce-blocker][data-attention="true"]
+      ) {
+      color: var(--storefront-dark-accent, var(--store-primary, #d62027));
+    }
+
+    .storefront-variant-ogabassey.storefront-mode-system
+      :is(
+        [data-ogabassey-pdp-commerce-variant-option][data-selected="true"],
+        [data-ogabassey-pdp-commerce-secondary-action]
+      ) {
+      border-color: var(
+        --storefront-dark-accent,
+        var(--store-primary, #d62027)
+      );
+      color: var(--storefront-dark-accent, var(--store-primary, #d62027));
+    }
+
+    .storefront-variant-ogabassey.storefront-mode-system
+      [data-ogabassey-pdp-commerce-variant-option]:focus-visible {
+      border-color: var(
+        --storefront-dark-accent,
+        var(--store-primary, #d62027)
+      );
+      box-shadow:
+        0 0 0 2px var(--store-background, #0a0a0a),
+        0 0 0 4px var(--storefront-dark-accent, var(--store-primary, #d62027));
+    }
+
+    .storefront-variant-ogabassey.storefront-mode-system
+      [data-ogabassey-pdp-commerce-quantity] {
+      border-color: var(
+        --storefront-dark-accent,
+        var(--store-primary, #d62027)
+      );
+    }
+
+    .storefront-variant-ogabassey.storefront-mode-system
+      [data-ogabassey-pdp-commerce-quantity]
+      button:focus-visible {
+      outline-color: var(
+        --storefront-dark-accent,
+        var(--store-primary, #d62027)
+      );
+    }
+  }
+}

@@ -36,6 +36,7 @@
 @source "../../components/storefront/breadcrumbs.tsx";
 @source "../../components/storefront/deferred-sticky-add-to-cart.tsx";
 @source "../../components/storefront/price-range-products.tsx";
+@source "../../components/storefront/product-rail-price.tsx";
 @source "../../components/themed/**/*.tsx";
 @source "../../components/ui/alert.tsx";
 @source "../../components/ui/badge.tsx";

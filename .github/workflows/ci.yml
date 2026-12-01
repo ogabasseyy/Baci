@@ -669,6 +669,20 @@ jobs:
           done
           node --test .github/scripts/x-pixel-token-authentication.sql.test.mjs
 
+      - name: Run non-skipping BACI_BUILDER_LOCAL_PG edge catalog containment SQL suite
+        env:
+          PGHOST: localhost
+          PGPORT: ${{ job.services.postgres.ports['5432'] }}
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PG_BIN: /usr/lib/postgresql/18/bin
+          BACI_BUILDER_LOCAL_PG: '1'
+        run: |
+          set -euo pipefail
+          test "$BACI_BUILDER_LOCAL_PG" = '1'
+          /usr/lib/postgresql/18/bin/psql -X --dbname postgres -v ON_ERROR_STOP=1 \
+            -f supabase/tests/run_disposable_edge_catalog_containment.sql
+
       - name: Test PiggyVest stuck-funds runbook SQL
         env:
           PG_BIN: /usr/lib/postgresql/18/bin

@@ -111,4 +111,22 @@ describe('GoogleAdManager', () => {
 
     expect(mockMountEditorialOutOfPageAds).not.toHaveBeenCalled();
   });
+
+  it('does not mount editorial out-of-page ads on idle without user interaction or scroll', () => {
+    mockUseCookieConsent.mockReturnValue({
+      analytics: true,
+      functional: true,
+      marketing: true,
+      necessary: true,
+    });
+
+    render(<GoogleAdManager merchantSlug="ogabassey" />);
+
+    act(() => {
+      window.dispatchEvent(new Event('load'));
+      vi.advanceTimersByTime(15_000);
+    });
+
+    expect(mockMountEditorialOutOfPageAds).not.toHaveBeenCalled();
+  });
 });

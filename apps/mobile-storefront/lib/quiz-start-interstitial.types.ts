@@ -1,5 +1,11 @@
 export interface QuizStartInterstitialOptions {
   /**
+   * Optional quiz event identifier. Allows repeat daily quiz players to see a
+   * pre-quiz interstitial on later distinct events once the cooldown elapses,
+   * while never repeating within the same quiz event.
+   */
+  eventId?: string;
+  /**
    * Runs after a loaded interstitial passes the cancellation check and
    * before it is claimed or presented. Hosts cover their interactive screen
    * with a short "ad break" notice here, so the ad never appears under a

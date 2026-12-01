@@ -15,6 +15,10 @@ jest.mock('@/components/quiz/is-quiz-mobile-ads-available', () => ({
   isQuizMobileAdsAvailable: jest.fn(() => true),
 }));
 
+jest.mock('./is-current-customer-age-verified', () => ({
+  isCurrentCustomerAgeVerified: jest.fn(() => true),
+}));
+
 jest.mock('@/services/initialize-quiz-mobile-ads', () => ({
   initializeQuizMobileAds: jest.fn(async () => ({ canRequestAds: true })),
 }));

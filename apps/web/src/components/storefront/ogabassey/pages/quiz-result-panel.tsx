@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { asRoute } from '@/lib/routes';
 import type { QuizResultResponse } from '@/schemas/quiz';
+import { DeferredAdUnit } from '../components/deferred-ad-unit';
 import { QuizLeaderboardPanel } from './quiz-leaderboard-panel';
 import { quizPanel, quizPrimaryButton, quizSecondaryButton } from './quiz-styles';
 import { useQuizLeaderboard } from './use-quiz-leaderboard';
@@ -55,6 +56,16 @@ export function QuizResultPanel({
           Back to quizzes
         </button>
       </section>
+
+      {result.prizeClaim ? null : (
+        <DeferredAdUnit
+          activateOnInteraction
+          activateOnScroll
+          className="flex justify-center"
+          placementKey="CONTENT_BREAK"
+          timeoutMs={0}
+        />
+      )}
 
       <QuizLeaderboardPanel
         entries={entries}

@@ -4,7 +4,8 @@ import type { Block } from '@/types/blocks';
 import type { Product } from '@/types/product';
 
 export type HomeFeedListItem =
-  | { kind: 'product'; product: Product }
+  | { kind: 'product'; product: Product; columnIndex?: number }
+  | { kind: 'in-feed-ad'; id: string }
   | { kind: 'product-list-end'; id: string };
 
 export interface HomeFeedListProps {

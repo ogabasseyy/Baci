@@ -41,13 +41,15 @@ function initialize(
 
       const ads = mobileAds();
       const underAgeOfConsent = options.ageVerified !== true;
+      const maxAdContentRating = underAgeOfConsent
+        ? MaxAdContentRating.T
+        : (MaxAdContentRating.MA ?? MaxAdContentRating.T);
       if (configuredUnderAgeOfConsent !== underAgeOfConsent) {
         await ads.setRequestConfiguration({
-          maxAdContentRating: MaxAdContentRating.T,
+          maxAdContentRating,
           tagForChildDirectedTreatment: false,
-          // Unknown or under-age shoppers stay in the protective configuration.
-          // The quiz API remains the authority for participation; this only
-          // prevents an unverified client from configuring the SDK as an adult.
+          // Unknown or under-age shoppers stay in the protective configuration;
+          // verified 18+ adults unlock Mature Audience & personalized bidding.
           tagForUnderAgeOfConsent: underAgeOfConsent,
           testDeviceIdentifiers: __DEV__ ? ['EMULATOR'] : [],
         });

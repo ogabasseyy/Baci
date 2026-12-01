@@ -33,6 +33,7 @@ export const QUIZ_AD_BREAK_NOTICE_MS = 1_500;
  */
 export function useQuizStartInterstitialRequest({
   appStateRef,
+  eventId,
   getRemainingSeconds,
   isFullscreenAdActiveRef,
   isStartBlockedRef,
@@ -45,6 +46,7 @@ export function useQuizStartInterstitialRequest({
   suspendedRef,
 }: {
   appStateRef: MutableRefObject<typeof AppState.currentState>;
+  eventId?: string;
   getRemainingSeconds: () => number;
   isFullscreenAdActiveRef: MutableRefObject<boolean>;
   isStartBlockedRef: MutableRefObject<boolean>;
@@ -77,6 +79,7 @@ export function useQuizStartInterstitialRequest({
     };
     if (getRemainingSeconds() > QUIZ_START_INTERSTITIAL_MIN_REMAINING_SECONDS) {
       void maybeShowQuizStartInterstitial({
+        eventId,
         beforePresent: () =>
           new Promise<void>((resolve) => {
             if (!mounted) {

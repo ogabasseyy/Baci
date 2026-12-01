@@ -6,6 +6,7 @@ import Link from 'next/link';
 import type React from 'react';
 import { Fragment, startTransition, useEffect, useRef, useState } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import type { CurrencyConfig } from '@/lib/currency';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { useDeferredActivation } from './deferred-shell-feature';
 import type { ProductGridInteractionBindingsValue } from './ProductGridInteractionBindings';
@@ -15,11 +16,9 @@ import { FALLBACK_RENDERED_IMAGE_COUNT } from './home-product-grid-constants';
 import {
   loadDefaultInteractionBindingsModule,
   loadDefaultInteractiveCardModule,
-} from './home-product-grid-interaction-loaders';
-import type {
-  PreviewCatalogModule,
-  ProductGridInteractionBindingsModule,
-  ProductGridItemModule,
+  type PreviewCatalogModule,
+  type ProductGridInteractionBindingsModule,
+  type ProductGridItemModule,
 } from './home-product-grid-interaction-loaders';
 import { STATIC_BINDINGS } from './home-product-grid-static-bindings';
 import { useHomeProductGridPagination } from './use-home-product-grid-pagination';
@@ -38,6 +37,7 @@ interface HomeProductGridProps {
   basePath?: string;
   merchantId?: string;
   storeSlug?: string;
+  currency?: CurrencyConfig;
   products?: Product[];
   totalProductCount?: number;
   title?: string;
@@ -62,6 +62,7 @@ export function HomeProductGrid({
   basePath: explicitBasePath,
   merchantId,
   storeSlug,
+  currency,
   products,
   totalProductCount,
   title = 'Featured Products',
@@ -77,19 +78,18 @@ export function HomeProductGrid({
 }: HomeProductGridProps) {
   const merchantContext = useMerchantSafe();
   const resolvedMerchantId = merchantId ?? merchantContext?.merchant?.id;
-  const resolvedCurrency = merchantContext?.merchant
-    ? resolveMerchantCurrencyConfig(merchantContext.merchant)
-    : undefined;
+  const resolvedCurrency =
+    currency ??
+    (merchantContext?.merchant
+      ? resolveMerchantCurrencyConfig(merchantContext.merchant)
+      : undefined);
   const [InteractionBindings, setInteractionBindings] = useState<
     ProductGridInteractionBindingsModule['ProductGridInteractionBindings'] | null
   >(null);
   const [InteractiveCard, setInteractiveCard] = useState<
     ProductGridItemModule['ProductGridItem'] | null
   >(null);
-  const previewCatalog = useHomePreviewCatalog({
-    products,
-    loadPreviewCatalog,
-  });
+  const previewCatalog = useHomePreviewCatalog({ products, loadPreviewCatalog });
   const {
     effectiveTotalCount,
     featuredProducts,
@@ -97,6 +97,7 @@ export function HomeProductGrid({
     hasMoreProducts,
     isFallbackTierIndex,
     isLoadingMore,
+    loadError,
     visibleProducts,
   } = useHomeProductGridPagination({
     products,
@@ -134,30 +135,22 @@ export function HomeProductGrid({
 
     let cancelled = false;
     const resolveBindingsModule = InteractionBindings
-      ? Promise.resolve({
-          ProductGridInteractionBindings: InteractionBindings,
-        })
+      ? Promise.resolve({ ProductGridInteractionBindings: InteractionBindings })
       : (loadInteractionBindings ?? loadDefaultInteractionBindingsModule)();
     const resolveInteractiveCardModule = InteractiveCard
-      ? Promise.resolve({
-          ProductGridItem: InteractiveCard,
-        })
+      ? Promise.resolve({ ProductGridItem: InteractiveCard })
       : (loadInteractiveCard ?? loadDefaultInteractiveCardModule)();
 
-    void Promise.all([
-      resolveBindingsModule,
-      resolveInteractiveCardModule,
-    ]).then(([bindingsModule, interactiveCardModule]) => {
-      if (cancelled) {
-        return;
+    void Promise.all([resolveBindingsModule, resolveInteractiveCardModule]).then(
+      ([bindingsModule, interactiveCardModule]) => {
+        if (cancelled) return;
+        captureFocusBeforeSwap();
+        startTransition(() => {
+          setInteractionBindings(() => bindingsModule.ProductGridInteractionBindings);
+          setInteractiveCard(() => interactiveCardModule.ProductGridItem);
+        });
       }
-
-      captureFocusBeforeSwap();
-      startTransition(() => {
-        setInteractionBindings(() => bindingsModule.ProductGridInteractionBindings);
-        setInteractiveCard(() => interactiveCardModule.ProductGridItem);
-      });
-    });
+    );
 
     return () => {
       cancelled = true;
@@ -170,8 +163,7 @@ export function HomeProductGrid({
     loadInteractiveCard,
   ]);
 
-  const rawBasePath =
-    explicitBasePath ?? (storeSlug ? `/${storeSlug}` : '');
+  const rawBasePath = explicitBasePath ?? (storeSlug ? `/${storeSlug}` : '');
   const basePath = normalizeRouteBasePath(rawBasePath);
   const allProductsHref = joinRouteBasePath(basePath, '/products');
 
@@ -183,13 +175,9 @@ export function HomeProductGrid({
       <div className="ogabassey-home-products__header">
         <div>
           {title === 'Featured Products' && (
-            <span className="ogabassey-home-products__eyebrow">
-              Best Sellers
-            </span>
+            <span className="ogabassey-home-products__eyebrow">Best Sellers</span>
           )}
-          <h2 className="ogabassey-home-products__title">
-            {title}
-          </h2>
+          <h2 className="ogabassey-home-products__title">{title}</h2>
         </div>
         {showViewAll && (
           <Link
@@ -214,9 +202,7 @@ export function HomeProductGrid({
                 <HomeProductGridCard
                   basePath={basePath}
                   product={product}
-                  deferImageLoading={
-                    index >= FALLBACK_RENDERED_IMAGE_COUNT
-                  }
+                  deferImageLoading={index >= FALLBACK_RENDERED_IMAGE_COUNT}
                   disableAvifTier={isFallbackTierIndex(index)}
                 />
               ) : (
@@ -236,9 +222,7 @@ export function HomeProductGrid({
                   deferInteractiveChrome={deferInteractiveChrome}
                   interactiveChromeTimeoutMs={deferInteractiveChrome ? 0 : undefined}
                   interactiveChromeActivateOnIdle={!deferInteractiveChrome}
-                  deferImageLoading={
-                    index >= FALLBACK_RENDERED_IMAGE_COUNT
-                  }
+                  deferImageLoading={index >= FALLBACK_RENDERED_IMAGE_COUNT}
                   disableAvifTier={isFallbackTierIndex(index)}
                 />
               )}
@@ -271,9 +255,16 @@ export function HomeProductGrid({
             {isLoadingMore ? 'Loading More Products...' : 'Load More Products'}
           </button>
           <span className="ogabassey-home-products__count">
-            Showing {visibleProducts.length} of {effectiveTotalCount}{' '}
-            products
+            Showing {visibleProducts.length} of {effectiveTotalCount} products
           </span>
+          {loadError && (
+            <p
+              role="status"
+              className="text-xs font-medium text-red-700 dark:text-red-300 text-center"
+            >
+              {loadError}
+            </p>
+          )}
         </div>
       )}
 

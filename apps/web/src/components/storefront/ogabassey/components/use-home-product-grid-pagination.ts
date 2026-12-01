@@ -27,6 +27,8 @@ interface UseHomeProductGridPaginationOptions {
 }
 
 const MAX_REMOTE_HOME_FETCH_LIMIT = 50;
+const LOAD_MORE_ERROR_MESSAGE =
+  'Unable to load more products. Please try again.';
 
 // Module-scope helper so try/catch/finally lives outside the hook body
 // (React Compiler cannot lower try statements with finalizers inside hooks).
@@ -59,9 +61,7 @@ async function loadRemoteHomeProducts(params: {
       signal: params.signal,
       storeSlug: params.storeSlug,
     });
-    if (params.isCancelled()) {
-      return;
-    }
+    if (params.isCancelled()) return;
     const merged = mergeHomeGridProducts(
       params.baseProducts,
       fetched,
@@ -70,15 +70,9 @@ async function loadRemoteHomeProducts(params: {
     const exhausted =
       merged.length <= params.baseProducts.length ||
       merged.length < params.configuredTotal;
-    params.onSettled({
-      exhausted,
-      merged,
-      nextDisplayCount: params.nextCount,
-    });
+    params.onSettled({ exhausted, merged, nextDisplayCount: params.nextCount });
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      return;
-    }
+    if (error instanceof Error && error.name === 'AbortError') return;
     if (!params.isCancelled()) {
       console.error('[HomeProductGrid] Failed to load more products', error);
       params.onSettled({ exhausted: false, merged: null });
@@ -109,6 +103,7 @@ export function useHomeProductGridPagination({
   const [loadedProducts, setLoadedProducts] = useState<Product[] | null>(null);
   const [hasExhaustedRemote, setHasExhaustedRemote] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const inFlightRef = useRef(false);
   const isMountedRef = useRef(true);
   const clickAbortControllerRef = useRef<AbortController | null>(null);
@@ -132,6 +127,7 @@ export function useHomeProductGridPagination({
       setLoadedProducts(null);
       setHasExhaustedRemote(false);
       setIsLoadingMore(false);
+      setLoadError(null);
     }
   }
 
@@ -182,15 +178,12 @@ export function useHomeProductGridPagination({
 
     const resolvedCurrency =
       currencyCode && currencySymbol && currencyLocale
-        ? {
-            code: currencyCode,
-            locale: currencyLocale,
-            symbol: currencySymbol,
-          }
+        ? { code: currencyCode, locale: currencyLocale, symbol: currencySymbol }
         : undefined;
     const controller = new AbortController();
     inFlightRef.current = true;
     setIsLoadingMore(true);
+    setLoadError(null);
 
     void loadRemoteHomeProducts({
       baseProducts: prioritizedBaseProducts,
@@ -207,11 +200,11 @@ export function useHomeProductGridPagination({
         setIsLoadingMore(false);
         if (merged) {
           setLoadedProducts(merged);
-          if (exhausted) {
-            setHasExhaustedRemote(true);
-          }
+          setLoadError(null);
+          if (exhausted) setHasExhaustedRemote(true);
         } else {
           setDisplayCount(Math.max(1, initialDisplayCount));
+          setLoadError(LOAD_MORE_ERROR_MESSAGE);
         }
       },
     });
@@ -239,19 +232,18 @@ export function useHomeProductGridPagination({
   const handleLoadMore = () => {
     const nextCount = displayCount + PRODUCTS_PER_PAGE;
     if (!needsRemoteFetch) {
+      setLoadError(null);
       setDisplayCount(nextCount);
       return;
     }
-
-    if (inFlightRef.current) {
-      return;
-    }
+    if (inFlightRef.current) return;
 
     clickAbortControllerRef.current?.abort();
     const controller = new AbortController();
     clickAbortControllerRef.current = controller;
     inFlightRef.current = true;
     setIsLoadingMore(true);
+    setLoadError(null);
 
     void loadRemoteHomeProducts({
       baseProducts: prioritizedBaseProducts,
@@ -271,12 +263,11 @@ export function useHomeProductGridPagination({
         setIsLoadingMore(false);
         if (merged) {
           setLoadedProducts(merged);
-          if (exhausted) {
-            setHasExhaustedRemote(true);
-          }
-          if (nextDisplayCount !== undefined) {
-            setDisplayCount(nextDisplayCount);
-          }
+          setLoadError(null);
+          if (exhausted) setHasExhaustedRemote(true);
+          if (nextDisplayCount !== undefined) setDisplayCount(nextDisplayCount);
+        } else {
+          setLoadError(LOAD_MORE_ERROR_MESSAGE);
         }
       },
     });
@@ -289,6 +280,7 @@ export function useHomeProductGridPagination({
     hasMoreProducts,
     isFallbackTierIndex,
     isLoadingMore,
+    loadError,
     visibleProducts,
   } as const;
 }

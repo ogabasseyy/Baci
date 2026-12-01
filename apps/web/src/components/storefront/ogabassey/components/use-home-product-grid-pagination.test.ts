@@ -144,6 +144,9 @@ describe('useHomeProductGridPagination', () => {
 
     expect(result.current.visibleProducts).toHaveLength(8);
     expect(result.current.hasMoreProducts).toBe(true);
+    expect(result.current.loadError).toBe(
+      'Unable to load more products. Please try again.'
+    );
 
     await act(async () => {
       result.current.handleLoadMore();
@@ -152,6 +155,48 @@ describe('useHomeProductGridPagination', () => {
 
     expect(result.current.visibleProducts).toHaveLength(12);
     expect(result.current.hasMoreProducts).toBe(false);
+    expect(result.current.loadError).toBeNull();
+    consoleSpy.mockRestore();
+  });
+
+  it('surfaces loadError and allows retrying after a failed replayLoadMore mount fetch', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const initial8 = makeProducts(8, 1);
+    const fetchMoreProducts = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('replay failed'))
+      .mockResolvedValueOnce(makeProducts(12, 1));
+
+    const { result } = renderHook(() =>
+      useHomeProductGridPagination({
+        products: initial8,
+        previewCatalog: null,
+        totalProductCount: 12,
+        storeSlug: 'ogabassey',
+        initialDisplayCount: 8,
+        replayLoadMore: true,
+        matchFallbackImageTier: true,
+        fetchMoreProducts,
+      })
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(result.current.visibleProducts).toHaveLength(8);
+    expect(result.current.hasMoreProducts).toBe(true);
+    expect(result.current.loadError).toBe(
+      'Unable to load more products. Please try again.'
+    );
+
+    await act(async () => {
+      result.current.handleLoadMore();
+      await Promise.resolve();
+    });
+
+    expect(result.current.visibleProducts).toHaveLength(12);
+    expect(result.current.loadError).toBeNull();
     consoleSpy.mockRestore();
   });
 

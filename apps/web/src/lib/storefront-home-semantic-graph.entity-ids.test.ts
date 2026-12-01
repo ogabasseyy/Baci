@@ -244,5 +244,25 @@ describe('buildStorefrontHomeSemanticGraph entity IDs', () => {
       ([, count]) => count > 1
     );
     expect(duplicates).toEqual([]);
+
+    const definedIds = new Set(definitionCounts.keys());
+    const danglingRefs: string[] = [];
+    const checkRefs = (value: unknown) => {
+      if (Array.isArray(value)) {
+        for (const item of value) checkRefs(item);
+        return;
+      }
+      if (!value || typeof value !== 'object') return;
+      const record = value as Record<string, unknown>;
+      const id = record['@id'];
+      const keys = Object.keys(record);
+      if (typeof id === 'string' && keys.length === 1 && !definedIds.has(id)) {
+        danglingRefs.push(id);
+      }
+      for (const child of Object.values(record)) checkRefs(child);
+    };
+    checkRefs(ogabasseyStaticHomepageSchema);
+    checkRefs(schema);
+    expect(danglingRefs).toEqual([]);
   });
 });

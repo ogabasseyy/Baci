@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { useViewportActivation } from '@/components/storefront/use-viewport-activation';
+import type { CurrencyConfig } from '@/lib/currency';
 import type { Product } from '../types';
 import { useActivationFocusRestore } from './use-activation-focus-restore';
 
@@ -14,6 +15,7 @@ export interface HomeProductGridGateGridProps {
   basePath?: string;
   merchantId?: string;
   storeSlug?: string;
+  currency?: CurrencyConfig;
   products?: Product[];
   totalProductCount?: number;
   title?: string;

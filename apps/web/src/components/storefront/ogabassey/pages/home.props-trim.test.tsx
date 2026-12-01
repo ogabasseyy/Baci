@@ -5,6 +5,7 @@ import type { Product } from '../types';
 const mockHomeProductGrid = vi.hoisted(() =>
   vi.fn(
     (props: {
+      currency?: { code: string; locale: string; symbol: string };
       merchantId?: string;
       products?: Product[];
       storeSlug?: string;
@@ -50,10 +51,12 @@ describe('OgabasseyHomePage props trim', () => {
 
   it('serializes only the initial 8 products to HomeProductGridGate while preserving totalProductCount', async () => {
     const twentyFourProducts = makeProducts(24);
+    const currency = { code: 'GHS', symbol: '₵', locale: 'en-GH' };
 
     render(
       <OgabasseyHomePage
         basePath="/ogabassey"
+        currency={currency}
         merchantId="11111111-1111-4111-8111-111111111111"
         storeSlug="ogabassey"
         products={twentyFourProducts}
@@ -73,6 +76,7 @@ describe('OgabasseyHomePage props trim', () => {
     const passedProps = mockHomeProductGrid.mock.calls[0]?.[0];
     expect(passedProps?.products).toHaveLength(8);
     expect(passedProps?.totalProductCount).toBe(24);
+    expect(passedProps?.currency).toEqual(currency);
     expect(passedProps?.merchantId).toBe(
       '11111111-1111-4111-8111-111111111111'
     );

@@ -3,6 +3,7 @@ import { LAUNCH_CAROUSEL_LIMIT } from '@baci/shared/storefront/launch-carousel';
 import { prioritizeSmartphoneProducts } from '@baci/shared/storefront/prioritize-smartphone-products';
 import type React from 'react';
 import { Suspense } from 'react';
+import type { CurrencyConfig } from '@/lib/currency';
 import { normalizeRouteBasePath } from '@/lib/routes';
 import { OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT } from '../config/products';
 import type { Product } from '../types';
@@ -19,6 +20,7 @@ interface HomePageProps {
   basePath?: string;
   merchantId?: string;
   storeSlug?: string;
+  currency?: CurrencyConfig;
   products?: Product[];
   totalProductCount?: number;
   /** Newly-released / pinned launch devices, newest-first, pre-selected upstream. */
@@ -31,6 +33,7 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
   basePath,
   merchantId,
   storeSlug,
+  currency,
   products,
   totalProductCount,
   launchProducts,
@@ -107,6 +110,7 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
       >
         <HomeProductGridGate
           basePath={routeBasePath}
+          currency={currency}
           merchantId={merchantId}
           storeSlug={storeSlug}
           products={initialProducts}

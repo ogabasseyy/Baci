@@ -88,4 +88,56 @@ describe('HomeProductGrid remote Load More pagination', () => {
       screen.queryByRole('button', { name: /load more/i })
     ).not.toBeInTheDocument();
   });
+
+  it('surfaces a user-visible role=status error and forwards explicit currency across retries', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const initial8 = Array.from({ length: 8 }, (_, index) =>
+      createTestProduct(index + 1)
+    );
+    const full12 = Array.from({ length: 12 }, (_, index) =>
+      createTestProduct(index + 1)
+    );
+    const currency = { code: 'USD', symbol: '$', locale: 'en-US' };
+    const fetchMoreProducts = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('network timeout'))
+      .mockResolvedValueOnce(full12);
+
+    render(
+      <HomeProductGrid
+        currency={currency}
+        merchantId="11111111-1111-4111-8111-111111111111"
+        storeSlug="ogabassey"
+        products={initial8}
+        totalProductCount={12}
+        fetchMoreProducts={fetchMoreProducts}
+      />
+    );
+
+    const loadMoreBtn = screen.getByRole('button', {
+      name: /load more products/i,
+    });
+    await act(async () => {
+      fireEvent.click(loadMoreBtn);
+      await Promise.resolve();
+    });
+
+    expect(fetchMoreProducts).toHaveBeenCalledWith(
+      expect.objectContaining({ currency })
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Unable to load more products. Please try again.'
+    );
+    expect(loadMoreBtn).toBeEnabled();
+    expect(screen.getByText('Showing 8 of 12 products')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(loadMoreBtn);
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(12);
+    consoleSpy.mockRestore();
+  });
 });

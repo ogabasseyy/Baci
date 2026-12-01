@@ -462,6 +462,7 @@ export async function StorefrontContent({
             <AnalyticsProvider />
             <OgabasseyHome
               basePath={pathPrefix}
+              currency={merchantCurrency}
               merchantId={merchant.id}
               storeSlug={merchant.slug}
               products={ogabasseyHomeProducts}

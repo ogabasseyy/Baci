@@ -1,12 +1,7 @@
-'use client';
-
 import { ArrowRight, Sparkles } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { type FormEvent, useId, useState } from 'react';
-import { asRoute } from '@/lib/routes';
 import {
   type BlogOnboardingPostInput,
-  buildBlogOnboardingHref,
+  inferOnboardingCategoryFromPost,
 } from './build-blog-onboarding-href';
 
 interface PlatformBlogOnboardingCtaProps {
@@ -18,22 +13,14 @@ export function PlatformBlogOnboardingCta({
   post,
   variant = 'default',
 }: PlatformBlogOnboardingCtaProps) {
-  const router = useRouter();
-  const inputId = useId();
-  const [storeName, setStoreName] = useState('');
   const isCompact = variant === 'compact';
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const href = buildBlogOnboardingHref(post, storeName);
-    router.push(asRoute(href));
-  };
+  const category = inferOnboardingCategoryFromPost(post);
+  const inputId = `blog-store-name-${variant}`;
+  const headingId = `blog-cta-heading-${variant}`;
 
   return (
     <aside
-      aria-label={
-        isCompact ? 'Quick store name preview' : 'Start your Baci store'
-      }
+      aria-labelledby={headingId}
       className={
         isCompact
           ? 'mb-8 rounded-2xl border border-primary/20 bg-primary/5 p-5'
@@ -47,11 +34,17 @@ export function PlatformBlogOnboardingCta({
             AI Store Builder
           </p>
           {isCompact ? (
-            <h2 className="text-lg font-bold tracking-tight text-foreground">
+            <h2
+              id={headingId}
+              className="text-lg font-bold tracking-tight text-foreground"
+            >
               See your store live in 60 seconds
             </h2>
           ) : (
-            <h2 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            <h2
+              id={headingId}
+              className="text-xl font-bold tracking-tight text-foreground sm:text-2xl"
+            >
               Launch your online store in 2 minutes
             </h2>
           )}
@@ -63,18 +56,24 @@ export function PlatformBlogOnboardingCta({
         </div>
 
         <form
-          onSubmit={handleSubmit}
+          method="get"
+          action="/onboarding"
           className="flex flex-col gap-3 sm:flex-row sm:items-center"
         >
+          <input type="hidden" name="source" value="blog" />
+          <input type="hidden" name="article" value={post.slug} />
+          {category ? (
+            <input type="hidden" name="category" value={category} />
+          ) : null}
           <label htmlFor={inputId} className="sr-only">
-            Your store name
+            {isCompact
+              ? 'Your store name for quick preview'
+              : 'Your store name'}
           </label>
           <input
             id={inputId}
-            name="storeName"
+            name="name"
             type="text"
-            value={storeName}
-            onChange={(event) => setStoreName(event.target.value)}
             placeholder="e.g. Lagos Threads"
             maxLength={60}
             autoComplete="organization"
@@ -82,9 +81,10 @@ export function PlatformBlogOnboardingCta({
           />
           <button
             type="submit"
+            aria-describedby={headingId}
             className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90"
           >
-            Preview your store
+            {isCompact ? 'Preview store now' : 'Preview your store'}
             <ArrowRight className="size-4" aria-hidden="true" />
           </button>
         </form>

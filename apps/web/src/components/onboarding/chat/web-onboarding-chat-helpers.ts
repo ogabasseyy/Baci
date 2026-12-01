@@ -232,9 +232,13 @@ export async function submitWebEmailPasswordAuth(input: {
   email: string;
   password: string;
   fullName: string;
+  entryQuery?: string;
 }): Promise<WebEmailPasswordAuthOutcome> {
   const parsedName = parseFullNameInput(input.fullName);
   const supabase = createClient();
+  const nextParam = input.entryQuery
+    ? encodeURIComponent(`/onboarding?${input.entryQuery}`)
+    : '/onboarding';
   const { data: signUpData, error } = await supabase.auth.signUp({
     email: input.email,
     password: input.password,
@@ -244,7 +248,7 @@ export async function submitWebEmailPasswordAuth(input: {
         first_name: parsedName?.firstName ?? '',
         last_name: parsedName?.lastName ?? '',
       },
-      emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
+      emailRedirectTo: `${window.location.origin}/auth/callback?next=${nextParam}`,
     },
   });
   const isExistingAccount =

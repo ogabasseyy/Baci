@@ -17,6 +17,7 @@ import {
   generateBreadcrumbSchema,
 } from '@/lib/seo-utils';
 import { BlogPostViewTracker } from './blog-post-view-tracker';
+import { buildBlogOnboardingHref } from './build-blog-onboarding-href';
 import { PlatformBlogOnboardingCta } from './platform-blog-onboarding-cta';
 import { PlatformBlogStickyCta } from './platform-blog-sticky-cta';
 
@@ -45,6 +46,7 @@ export async function BlogPostPageContent({ params }: PageProps) {
   }
 
   const postUrl = getPlatformBlogPostUrl(post.slug);
+  const stickyOnboardingHref = buildBlogOnboardingHref(post);
   const blogSchema = generateBlogPostSchema({
     title: post.seo_title || post.title,
     description: post.seo_description || post.excerpt || post.title,
@@ -148,7 +150,7 @@ export async function BlogPostPageContent({ params }: PageProps) {
             <PlatformBlogOnboardingCta post={post} />
           </article>
         </main>
-        <PlatformBlogStickyCta post={post} />
+        <PlatformBlogStickyCta href={stickyOnboardingHref} />
         <PlatformFooter />
       </div>
     </AppBody>

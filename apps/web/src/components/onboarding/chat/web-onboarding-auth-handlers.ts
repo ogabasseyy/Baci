@@ -28,6 +28,7 @@ export interface AuthDraft {
 export interface AuthStepHandlersContext {
   step: WebChatStep;
   authDraft: AuthDraft;
+  entryQuery?: string;
   setAuthDraft: React.Dispatch<React.SetStateAction<AuthDraft>>;
   setStep: (step: WebChatStep) => void;
   setIsBusy: (busy: boolean) => void;
@@ -62,10 +63,13 @@ export async function runWebAuthQuickReply(
   if (option.id === 'auth:google') {
     setIsBusy(true);
     const supabase = createClient();
+    const nextParam = ctx.entryQuery
+      ? encodeURIComponent(`/onboarding?${ctx.entryQuery}`)
+      : '/onboarding';
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
+        redirectTo: `${window.location.origin}/auth/callback?next=${nextParam}`,
       },
     });
     if (error) {
@@ -197,7 +201,9 @@ export async function runWebAuthTextInput(
     }
     if (step === 'auth_magic_email') {
       setIsBusy(true);
-      const result = await sendMagicLink(email);
+      const result = ctx.entryQuery
+        ? await sendMagicLink(email, ctx.entryQuery)
+        : await sendMagicLink(email);
       setIsBusy(false);
       appendMessages(
         { role: 'user', text: email },
@@ -261,6 +267,7 @@ export async function runWebAuthTextInput(
         email: authDraft.email,
         password: rawText,
         fullName: authDraft.fullName,
+        entryQuery: ctx.entryQuery,
       });
       if (outcome.status === 'authenticated') {
         await enterStoreSetup(outcome.user);

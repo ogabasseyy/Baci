@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resolveOnboardingEntryContext } from './web-onboarding-entry';
+import {
+  buildOnboardingEntryQueryString,
+  clearStoredOnboardingEntry,
+  resolveOnboardingEntryContext,
+} from './web-onboarding-entry';
 
 describe('resolveOnboardingEntryContext', () => {
   beforeEach(() => {
@@ -45,12 +49,49 @@ describe('resolveOnboardingEntryContext', () => {
     });
   });
 
-  it('ignores invalid categories and unsafe query tokens', () => {
+  it('ignores invalid categories and unsafe query tokens and clears stale storage on explicit invalid params', () => {
+    resolveOnboardingEntryContext('?name=Lagos%20Threads&category=fashion');
+
     expect(
       resolveOnboardingEntryContext(
         '?category=not-real&source=<script>&article=../../etc/passwd&name=A'
       )
     ).toEqual({
+      category: null,
+      categoryLabel: null,
+      source: null,
+      article: null,
+      businessName: null,
+    });
+
+    // Stale storage was cleared when explicit invalid params were supplied:
+    expect(resolveOnboardingEntryContext('')).toEqual({
+      category: null,
+      categoryLabel: null,
+      source: null,
+      article: null,
+      businessName: null,
+    });
+  });
+
+  it('rejects protocol-like store names and serializes sanitized entry context for cross-tab redirects', () => {
+    expect(resolveOnboardingEntryContext('?name=javascript:alert(1)')).toEqual({
+      category: null,
+      categoryLabel: null,
+      source: null,
+      article: null,
+      businessName: null,
+    });
+
+    const entry = resolveOnboardingEntryContext(
+      '?source=blog&article=fashion-guide&category=fashion&name=Lagos%20Threads'
+    );
+    expect(buildOnboardingEntryQueryString(entry)).toBe(
+      'source=blog&article=fashion-guide&category=fashion&name=Lagos+Threads'
+    );
+
+    clearStoredOnboardingEntry();
+    expect(resolveOnboardingEntryContext('')).toEqual({
       category: null,
       categoryLabel: null,
       source: null,

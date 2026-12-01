@@ -110,8 +110,11 @@ describe('BlogPostPageContent', () => {
       })
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole('button', { name: /preview your store/i })
-    ).toHaveLength(2);
+      screen.getByRole('button', { name: /preview store now/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /preview your store/i })
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /preview store/i })
     ).toHaveAttribute(

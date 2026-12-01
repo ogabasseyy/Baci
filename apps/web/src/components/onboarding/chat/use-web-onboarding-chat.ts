@@ -28,7 +28,12 @@ import {
   WEB_COUNTRIES,
   type WebChatStep,
 } from './web-onboarding-chat-helpers';
-import { resolveOnboardingEntryContext } from './web-onboarding-entry';
+import {
+  buildOnboardingEntryQueryString,
+  clearStoredOnboardingEntry,
+  EMPTY_ONBOARDING_ENTRY,
+  resolveOnboardingEntryContext,
+} from './web-onboarding-entry';
 import {
   type LogoDraft,
   runWebLogoFileUpload,
@@ -54,7 +59,7 @@ function applyOnboardingEntryDefaults(
 }
 
 export function useWebOnboardingChat() {
-  const [entry] = useState(() =>
+  const [entry, setEntry] = useState(() =>
     resolveOnboardingEntryContext(
       typeof window !== 'undefined' ? window.location.search : ''
     )
@@ -105,11 +110,15 @@ export function useWebOnboardingChat() {
     ]);
   };
 
-  const applyStoreWelcomeState = (nextUser: User) => {
-    const nextData = applyOnboardingEntryDefaults(
-      buildInitialWebStoreData(nextUser),
-      entry
-    );
+  const applyStoreWelcomeState = (
+    nextUser: User,
+    options?: { applyEntryDefaults?: boolean }
+  ) => {
+    const baseData = buildInitialWebStoreData(nextUser);
+    const nextData =
+      options?.applyEntryDefaults === false
+        ? baseData
+        : applyOnboardingEntryDefaults(baseData, entry);
     const needsName = !nextData.firstName || !nextData.lastName;
     draftOwnerIdRef.current = nextUser.id;
     setAuthDraft({ fullName: '', email: '', password: '' });
@@ -233,13 +242,16 @@ export function useWebOnboardingChat() {
     } else if (result.sideEffect?.type === 'launch_store') {
       void runWebStoreLaunch(storeCtx);
     } else if (result.sideEffect?.type === 'restart' && user) {
-      applyStoreWelcomeState(user);
+      clearStoredOnboardingEntry();
+      setEntry(EMPTY_ONBOARDING_ENTRY);
+      applyStoreWelcomeState(user, { applyEntryDefaults: false });
     }
   };
 
   const authCtx = {
     step,
     authDraft,
+    entryQuery: buildOnboardingEntryQueryString(entry),
     setAuthDraft,
     setStep,
     setIsBusy,

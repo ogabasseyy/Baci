@@ -80,5 +80,31 @@ describe('buildBlogOnboardingHref', () => {
         'A'
       )
     ).toBe('/onboarding?source=blog&article=baci-vs-shopify-nigeria');
+
+    expect(
+      buildBlogOnboardingHref(
+        {
+          slug: 'baci-vs-shopify-nigeria',
+          title: 'Baci vs Shopify',
+          category: 'Comparisons',
+          tags: [],
+          keywords: [],
+        },
+        '<b>Boutique</b>'
+      )
+    ).toBe('/onboarding?source=blog&article=baci-vs-shopify-nigeria');
+
+    expect(
+      buildBlogOnboardingHref(
+        {
+          slug: 'baci-vs-shopify-nigeria',
+          title: 'Baci vs Shopify',
+          category: 'Comparisons',
+          tags: [],
+          keywords: [],
+        },
+        'javascript:alert(1)'
+      )
+    ).toBe('/onboarding?source=blog&article=baci-vs-shopify-nigeria');
   });
 });

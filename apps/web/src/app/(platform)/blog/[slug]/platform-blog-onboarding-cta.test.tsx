@@ -1,14 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { PlatformBlogOnboardingCta } from './platform-blog-onboarding-cta';
-
-const mockPush = vi.fn();
-
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({
-    push: mockPush,
-  }),
-}));
 
 const SAMPLE_POST = {
   slug: 'whatsapp-sellers-online-store',
@@ -18,35 +10,52 @@ const SAMPLE_POST = {
   keywords: ['online store'],
 };
 
+const FASHION_POST = {
+  slug: 'how-to-start-an-online-fashion-store-nigeria',
+  title: 'How to Start an Online Fashion Store in Nigeria',
+  category: 'Playbooks',
+  tags: ['fashion'],
+  keywords: ['online boutique'],
+};
+
 describe('PlatformBlogOnboardingCta', () => {
-  beforeEach(() => {
-    mockPush.mockReset();
+  it('renders a native GET form to /onboarding with blog attribution and store name input', () => {
+    const { container } = render(
+      <PlatformBlogOnboardingCta post={SAMPLE_POST} />
+    );
+
+    const form = container.querySelector('form');
+    expect(form).toHaveAttribute('method', 'get');
+    expect(form).toHaveAttribute('action', '/onboarding');
+    expect(
+      container.querySelector('input[name="source"][value="blog"]')
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector(
+        'input[name="article"][value="whatsapp-sellers-online-store"]'
+      )
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector('input[name="category"]')
+    ).not.toBeInTheDocument();
+
+    const input = screen.getByLabelText(/your store name/i);
+    expect(input).toHaveAttribute('name', 'name');
+    expect(
+      screen.getByRole('button', { name: /preview your store/i })
+    ).toHaveAttribute('type', 'submit');
   });
 
-  it('submits the entered store name to /onboarding with blog attribution', () => {
-    render(<PlatformBlogOnboardingCta post={SAMPLE_POST} />);
-
-    fireEvent.change(screen.getByLabelText(/your store name/i), {
-      target: { value: 'Lagos Threads' },
-    });
-    fireEvent.click(
-      screen.getByRole('button', { name: /preview your store/i })
+  it('includes inferred category hidden input and distinct accessible label in compact variant', () => {
+    const { container } = render(
+      <PlatformBlogOnboardingCta post={FASHION_POST} variant="compact" />
     );
 
-    expect(mockPush).toHaveBeenCalledWith(
-      '/onboarding?source=blog&article=whatsapp-sellers-online-store&name=Lagos+Threads'
-    );
-  });
-
-  it('navigates cleanly to /onboarding even when submitted without a store name', () => {
-    render(<PlatformBlogOnboardingCta post={SAMPLE_POST} variant="compact" />);
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /preview your store/i })
-    );
-
-    expect(mockPush).toHaveBeenCalledWith(
-      '/onboarding?source=blog&article=whatsapp-sellers-online-store'
-    );
+    expect(
+      container.querySelector('input[name="category"][value="fashion"]')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /preview store now/i })
+    ).toHaveAttribute('type', 'submit');
   });
 });

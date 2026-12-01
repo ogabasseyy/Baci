@@ -18,18 +18,15 @@ vi.mock('next/link', () => ({
 }));
 
 describe('PlatformBlogStickyCta', () => {
-  it('renders a mobile sticky CTA link to /onboarding and can be dismissed', () => {
+  it('renders a mobile sticky CTA link with bottom safe-area padding and can be dismissed', () => {
     render(
-      <PlatformBlogStickyCta
-        post={{
-          slug: 'how-to-start-an-online-fashion-store-nigeria',
-          title: 'How to Start an Online Fashion Store in Nigeria',
-          category: 'Playbooks',
-          tags: ['fashion'],
-          keywords: ['online boutique'],
-        }}
-      />
+      <PlatformBlogStickyCta href="/onboarding?source=blog&article=how-to-start-an-online-fashion-store-nigeria&category=fashion" />
     );
+
+    const bar = screen.getByRole('complementary', {
+      name: /mobile store builder bar/i,
+    });
+    expect(bar.className).toContain('env(safe-area-inset-bottom,0px)');
 
     const link = screen.getByRole('link', { name: /preview store/i });
     expect(link).toHaveAttribute(

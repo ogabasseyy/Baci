@@ -1,3 +1,4 @@
+import { sanitizeOnboardingStoreName } from '@/lib/sanitize-onboarding-store-name';
 import { WEB_BUSINESS_TYPES } from './web-onboarding-chat-helpers';
 
 export interface OnboardingEntryContext {
@@ -8,8 +9,25 @@ export interface OnboardingEntryContext {
   article: string | null;
 }
 
+export const EMPTY_ONBOARDING_ENTRY: OnboardingEntryContext = {
+  businessName: null,
+  category: null,
+  categoryLabel: null,
+  source: null,
+  article: null,
+};
+
 const SAFE_TOKEN_PATTERN = /^[a-z0-9_-]{1,80}$/i;
 const ENTRY_STORAGE_KEY = 'baci_onboarding_entry';
+const EXPLICIT_ENTRY_PARAM_KEYS = [
+  'name',
+  'store',
+  'category',
+  'businessType',
+  'source',
+  'utm_source',
+  'article',
+] as const;
 
 function sanitizeQueryToken(value: string | null): string | null {
   const trimmed = value?.trim() ?? '';
@@ -17,15 +35,14 @@ function sanitizeQueryToken(value: string | null): string | null {
   return trimmed;
 }
 
-function sanitizeBusinessName(value: string | null): string | null {
-  const cleaned = (value ?? '').replace(/\s+/g, ' ').trim();
-  if (cleaned.length < 2 || cleaned.length > 60) return null;
-  if (/[<>]/.test(cleaned)) return null;
-  return cleaned;
-}
-
-function parseFromSearch(search: string): OnboardingEntryContext {
+function parseFromSearch(search: string): {
+  entry: OnboardingEntryContext;
+  hasExplicitParams: boolean;
+} {
   const params = new URLSearchParams(search);
+  const hasExplicitParams = EXPLICIT_ENTRY_PARAM_KEYS.some((key) =>
+    params.has(key)
+  );
   const rawCategory = (
     params.get('category') ||
     params.get('businessType') ||
@@ -38,15 +55,18 @@ function parseFromSearch(search: string): OnboardingEntryContext {
   );
 
   return {
-    businessName: sanitizeBusinessName(
-      params.get('name') || params.get('store')
-    ),
-    category: matchedType?.id ?? null,
-    categoryLabel: matchedType?.label ?? null,
-    source: sanitizeQueryToken(
-      params.get('source') || params.get('utm_source')
-    ),
-    article: sanitizeQueryToken(params.get('article')),
+    hasExplicitParams,
+    entry: {
+      businessName: sanitizeOnboardingStoreName(
+        params.get('name') || params.get('store')
+      ),
+      category: matchedType?.id ?? null,
+      categoryLabel: matchedType?.label ?? null,
+      source: sanitizeQueryToken(
+        params.get('source') || params.get('utm_source')
+      ),
+      article: sanitizeQueryToken(params.get('article')),
+    },
   };
 }
 
@@ -66,7 +86,7 @@ function readStoredEntry(): OnboardingEntryContext | null {
         )
       : undefined;
     return {
-      businessName: sanitizeBusinessName(
+      businessName: sanitizeOnboardingStoreName(
         typeof record.businessName === 'string' ? record.businessName : null
       ),
       category: matchedType?.id ?? null,
@@ -83,6 +103,35 @@ function readStoredEntry(): OnboardingEntryContext | null {
   }
 }
 
+export function clearStoredOnboardingEntry(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(ENTRY_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors in private browsing.
+  }
+}
+
+/**
+ * Serializes sanitized onboarding entry parameters for inclusion in OAuth,
+ * email-confirmation, and magic-link redirect URLs so cross-tab redirects
+ * preserve store name and category attribution.
+ */
+export function buildOnboardingEntryQueryString(
+  entry: OnboardingEntryContext
+): string {
+  const params = new URLSearchParams();
+  const source = sanitizeQueryToken(entry.source);
+  const article = sanitizeQueryToken(entry.article);
+  const category = sanitizeQueryToken(entry.category);
+  const businessName = sanitizeOnboardingStoreName(entry.businessName);
+  if (source) params.set('source', source);
+  if (article) params.set('article', article);
+  if (category) params.set('category', category);
+  if (businessName) params.set('name', businessName);
+  return params.toString();
+}
+
 /**
  * Resolves optional acquisition, vertical, and store-name hints from
  * `/onboarding?...` query parameters and persists them in `sessionStorage` so
@@ -91,7 +140,7 @@ function readStoredEntry(): OnboardingEntryContext | null {
 export function resolveOnboardingEntryContext(
   search: string
 ): OnboardingEntryContext {
-  const fromQuery = parseFromSearch(search);
+  const { entry: fromQuery, hasExplicitParams } = parseFromSearch(search);
   const hasQueryValues = Boolean(
     fromQuery.businessName ||
       fromQuery.category ||
@@ -109,6 +158,10 @@ export function resolveOnboardingEntryContext(
         // Ignore storage quota / private browsing errors.
       }
     }
+    return fromQuery;
+  }
+  if (hasExplicitParams) {
+    clearStoredOnboardingEntry();
     return fromQuery;
   }
   return readStoredEntry() ?? fromQuery;

@@ -4,28 +4,18 @@ import { ArrowRight, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { asRoute } from '@/lib/routes';
-import {
-  type BlogOnboardingPostInput,
-  buildBlogOnboardingHref,
-} from './build-blog-onboarding-href';
 
-export function PlatformBlogStickyCta({
-  post,
-}: {
-  post: BlogOnboardingPostInput;
-}) {
+export function PlatformBlogStickyCta({ href }: { href: string }) {
   const [dismissed, setDismissed] = useState(false);
 
   if (dismissed) {
     return null;
   }
 
-  const href = buildBlogOnboardingHref(post);
-
   return (
     <aside
       aria-label="Mobile store builder bar"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 py-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80 md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80 md:hidden"
     >
       <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
         <div className="min-w-0">

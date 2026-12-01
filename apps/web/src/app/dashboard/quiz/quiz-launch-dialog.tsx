@@ -11,10 +11,8 @@ import type {
 } from './quiz-admin-actions';
 import { quizDatetimeLocalToIso } from './quiz-datetime-local';
 import { formatQuizDuration } from './quiz-format-duration';
-import {
-  parseQuizRetryMaxAttempts,
-  QUIZ_RETRY_DEFAULT_ATTEMPTS,
-} from './quiz-launch-retry';
+import { parseQuizRetryMaxAttempts } from './quiz-launch-retry';
+import { QUIZ_RETRY_DEFAULT_ATTEMPTS } from './quiz-launch-retry-constants';
 import { QuizLaunchRetrySection } from './quiz-launch-retry-section';
 
 function formatPolicyInstant(value: string): string {

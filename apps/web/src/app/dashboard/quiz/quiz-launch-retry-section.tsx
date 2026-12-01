@@ -1,10 +1,10 @@
 'use client';
 
+import { parseQuizRetryMaxAttempts } from './quiz-launch-retry';
 import {
-  parseQuizRetryMaxAttempts,
   QUIZ_RETRY_MAX_ATTEMPTS,
   QUIZ_RETRY_MIN_ATTEMPTS,
-} from './quiz-launch-retry';
+} from './quiz-launch-retry-constants';
 
 export function QuizLaunchRetrySection({
   allowRetries,

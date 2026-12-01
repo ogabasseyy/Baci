@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { parseQuizRetryMaxAttempts } from './quiz-launch-retry';
 import {
-  parseQuizRetryMaxAttempts,
   QUIZ_RETRY_DEFAULT_ATTEMPTS,
   QUIZ_RETRY_MAX_ATTEMPTS,
   QUIZ_RETRY_MIN_ATTEMPTS,
-} from './quiz-launch-retry';
+} from './quiz-launch-retry-constants';
 
 describe('parseQuizRetryMaxAttempts', () => {
   it('accepts integers within the shared test retry bounds', () => {

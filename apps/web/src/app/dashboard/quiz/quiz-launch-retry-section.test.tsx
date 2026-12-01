@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   QUIZ_RETRY_MAX_ATTEMPTS,
   QUIZ_RETRY_MIN_ATTEMPTS,
-} from './quiz-launch-retry';
+} from './quiz-launch-retry-constants';
 import { QuizLaunchRetrySection } from './quiz-launch-retry-section';
 
 describe('QuizLaunchRetrySection', () => {

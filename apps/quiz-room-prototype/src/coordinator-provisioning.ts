@@ -96,34 +96,28 @@ export class CoordinatorProvisioningStore {
     );
   }
 
+  private readLeaseInsideTxSync(
+    eventId: string
+  ): { attempt_id: string; expires_at_ms: number } | undefined {
+    return this.storage.exec<{ attempt_id: string; expires_at_ms: number }>(
+      `SELECT attempt_id, expires_at_ms FROM coordinator_init_leases WHERE event_id = ?`,
+      eventId
+    ).rows[0];
+  }
+
   beginInitProvisioning(
     params: BeginInitProvisioningParams
   ):
     | { status: 'reserved'; provisioningEpoch: number }
     | { status: 'already_frozen' } {
     const leaseTtlMs = params.leaseTtlMs ?? 30_000;
-    // Ensure schema outside the rollback scope so a 409 inside the transaction
-    // never rolls back newly added tables while leaving schemaInitialized=true.
     this.ensureSchemaSync();
     return this.storage.transactionSync(() => {
-      const check = this.assertFreezeCompatible({
-        eventId: params.eventId,
-        endsAtMs: params.endsAtMs,
-        expectedRoomIds: params.expectedRoomIds,
-        configDigest: params.configDigest,
-      });
-      if (check.frozen) {
+      if (this.assertFreezeCompatible(params).frozen) {
         this.refreshControlStateInsideTxSync(params.eventId, params.nowMs);
         return { status: 'already_frozen' as const };
       }
-
-      const activeLease = this.storage.exec<{
-        attempt_id: string;
-        expires_at_ms: number;
-      }>(
-        `SELECT attempt_id, expires_at_ms FROM coordinator_init_leases WHERE event_id = ?`,
-        params.eventId
-      ).rows[0];
+      const activeLease = this.readLeaseInsideTxSync(params.eventId);
       if (
         activeLease &&
         activeLease.expires_at_ms > params.nowMs &&
@@ -135,31 +129,26 @@ export class CoordinatorProvisioningStore {
           409
         );
       }
-
       const prevEpochRow = this.storage.exec<{ epoch: number }>(
         `SELECT epoch FROM coordinator_init_epochs WHERE event_id = ?`,
         params.eventId
       ).rows[0];
       const nextEpoch = Number(prevEpochRow?.epoch ?? 0) + 1;
       this.storage.exec(
-        `INSERT INTO coordinator_init_epochs (event_id, epoch)
-         VALUES (?, ?)
+        `INSERT INTO coordinator_init_epochs (event_id, epoch) VALUES (?, ?)
          ON CONFLICT(event_id) DO UPDATE SET epoch = excluded.epoch`,
         params.eventId,
         nextEpoch
       );
-
       const uniqueRooms = Array.from(new Set(params.expectedRoomIds)).sort();
       this.storage.exec(
         `INSERT INTO coordinator_init_leases (
           event_id, attempt_id, ends_at_ms, expected_rooms_json, config_digest, expires_at_ms
         ) VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(event_id) DO UPDATE SET
-          attempt_id = excluded.attempt_id,
-          ends_at_ms = excluded.ends_at_ms,
+          attempt_id = excluded.attempt_id, ends_at_ms = excluded.ends_at_ms,
           expected_rooms_json = excluded.expected_rooms_json,
-          config_digest = excluded.config_digest,
-          expires_at_ms = excluded.expires_at_ms`,
+          config_digest = excluded.config_digest, expires_at_ms = excluded.expires_at_ms`,
         params.eventId,
         params.attemptId,
         params.endsAtMs,
@@ -167,21 +156,13 @@ export class CoordinatorProvisioningStore {
         params.configDigest,
         params.nowMs + leaseTtlMs
       );
-
       this.refreshControlStateInsideTxSync(params.eventId, params.nowMs);
-
       return { status: 'reserved' as const, provisioningEpoch: nextEpoch };
     });
   }
 
   assertNoActiveLeaseInsideTxSync(eventId: string, nowMs: number): void {
-    const activeLease = this.storage.exec<{
-      attempt_id: string;
-      expires_at_ms: number;
-    }>(
-      `SELECT attempt_id, expires_at_ms FROM coordinator_init_leases WHERE event_id = ?`,
-      eventId
-    ).rows[0];
+    const activeLease = this.readLeaseInsideTxSync(eventId);
     if (activeLease && activeLease.expires_at_ms > nowMs) {
       throw new QuizRoomError(
         'QUIZ_PROVISIONING_IN_PROGRESS',
@@ -197,13 +178,7 @@ export class CoordinatorProvisioningStore {
     nowMs: number,
     phase: string
   ): void {
-    const lease = this.storage.exec<{
-      attempt_id: string;
-      expires_at_ms: number;
-    }>(
-      `SELECT attempt_id, expires_at_ms FROM coordinator_init_leases WHERE event_id = ?`,
-      eventId
-    ).rows[0];
+    const lease = this.readLeaseInsideTxSync(eventId);
     if (
       !lease ||
       lease.attempt_id !== attemptId ||

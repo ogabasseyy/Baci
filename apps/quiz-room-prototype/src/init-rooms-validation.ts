@@ -85,15 +85,23 @@ function optionalPositiveFiniteNumber(
   return value;
 }
 
+function requireBoundedArray(
+  value: unknown,
+  field: string,
+  max: number,
+  noun: string
+): readonly unknown[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > max) {
+    invalid(`${field} must be an array of 1 to ${max} ${noun}`);
+  }
+  return value;
+}
+
 function parseOption(raw: unknown, path: string): QuizQuestionOption {
   if (!isRecord(raw)) invalid(`${path} must be an object`);
-  const label = requireNonEmptyString(raw.label, `${path}.label`);
-  if (label.length > MAX_LABEL_LENGTH) {
-    invalid(`${path}.label exceeds max length (${MAX_LABEL_LENGTH})`);
-  }
   return {
     id: requireNonEmptyString(raw.id, `${path}.id`),
-    label,
+    label: requireNonEmptyString(raw.label, `${path}.label`, MAX_LABEL_LENGTH),
   };
 }
 
@@ -103,26 +111,17 @@ function parseVariant(
   expectedSlotId: string
 ): QuizQuestionVariant {
   if (!isRecord(raw)) invalid(`${path} must be an object`);
-  if (
-    !Array.isArray(raw.options) ||
-    raw.options.length === 0 ||
-    raw.options.length > MAX_OPTIONS_PER_VARIANT
-  ) {
-    invalid(
-      `${path}.options must be an array of 1 to ${MAX_OPTIONS_PER_VARIANT} options`
-    );
-  }
-  if (typeof raw.active !== 'boolean') {
+  const options = requireBoundedArray(
+    raw.options,
+    `${path}.options`,
+    MAX_OPTIONS_PER_VARIANT,
+    'options'
+  );
+  if (typeof raw.active !== 'boolean')
     invalid(`${path}.active must be a boolean`);
-  }
   const slotId = requireNonEmptyString(raw.slotId, `${path}.slotId`);
-  if (slotId !== expectedSlotId) {
+  if (slotId !== expectedSlotId)
     invalid(`${path}.slotId must match parent slot.id`);
-  }
-  const prompt = requireNonEmptyString(raw.prompt, `${path}.prompt`);
-  if (prompt.length > MAX_PROMPT_LENGTH) {
-    invalid(`${path}.prompt exceeds max length (${MAX_PROMPT_LENGTH})`);
-  }
   const answerKeyHash = requireNonEmptyString(
     raw.answerKeyHash,
     `${path}.answerKeyHash`
@@ -135,8 +134,12 @@ function parseVariant(
   return {
     id: requireNonEmptyString(raw.id, `${path}.id`),
     slotId,
-    prompt,
-    options: raw.options.map((opt, idx) =>
+    prompt: requireNonEmptyString(
+      raw.prompt,
+      `${path}.prompt`,
+      MAX_PROMPT_LENGTH
+    ),
+    options: options.map((opt, idx) =>
       parseOption(opt, `${path}.options[${idx}]`)
     ),
     answerKeyHash,
@@ -146,25 +149,21 @@ function parseVariant(
 
 function parseSlot(raw: unknown, path: string): QuizQuestionSlot {
   if (!isRecord(raw)) invalid(`${path} must be an object`);
-  if (typeof raw.active !== 'boolean') {
+  if (typeof raw.active !== 'boolean')
     invalid(`${path}.active must be a boolean`);
-  }
-  if (
-    !Array.isArray(raw.variants) ||
-    raw.variants.length === 0 ||
-    raw.variants.length > MAX_VARIANTS_PER_SLOT
-  ) {
-    invalid(
-      `${path}.variants must be an array of 1 to ${MAX_VARIANTS_PER_SLOT} variants`
-    );
-  }
+  const variants = requireBoundedArray(
+    raw.variants,
+    `${path}.variants`,
+    MAX_VARIANTS_PER_SLOT,
+    'variants'
+  );
   const id = requireNonEmptyString(raw.id, `${path}.id`);
   return {
     id,
     slotIndex: requireInt(raw.slotIndex, `${path}.slotIndex`, 0),
     active: raw.active,
-    variants: raw.variants.map((variant, idx) =>
-      parseVariant(variant, `${path}.variants[${idx}]`, id)
+    variants: variants.map((v, idx) =>
+      parseVariant(v, `${path}.variants[${idx}]`, id)
     ),
   };
 }
@@ -204,14 +203,13 @@ function parseEventConfig(raw: unknown): QuizEventConfig {
     invalid('config.endsAtMs must be greater than config.startsAtMs');
   if (!isQuizEventStatus(raw.status))
     invalid('config.status must be a valid quiz event status');
-  if (
-    !Array.isArray(raw.slots) ||
-    raw.slots.length === 0 ||
-    raw.slots.length > MAX_SLOTS
-  ) {
-    invalid(`config.slots must be an array of 1 to ${MAX_SLOTS} slots`);
-  }
-  const slots = raw.slots.map((slot, idx) =>
+  const rawSlots = requireBoundedArray(
+    raw.slots,
+    'config.slots',
+    MAX_SLOTS,
+    'slots'
+  );
+  const slots = rawSlots.map((slot, idx) =>
     parseSlot(slot, `config.slots[${idx}]`)
   );
   const activeSlots = [...slots]
@@ -273,23 +271,20 @@ export interface ParsedInitRoomsPayload {
 }
 
 export function parseInitRoomsPayload(raw: unknown): ParsedInitRoomsPayload {
-  if (!isRecord(raw)) {
-    invalid('init-rooms payload must be an object');
-  }
-  if (
-    !Array.isArray(raw.roomIds) ||
-    raw.roomIds.length === 0 ||
-    raw.roomIds.length > MAX_INIT_ROOMS
-  ) {
-    invalid(`roomIds must be an array of 1 to ${MAX_INIT_ROOMS} strings`);
-  }
+  if (!isRecord(raw)) invalid('init-rooms payload must be an object');
+  const rawRoomIds = requireBoundedArray(
+    raw.roomIds,
+    'roomIds',
+    MAX_INIT_ROOMS,
+    'strings'
+  );
   const config = parseEventConfig(raw.config);
   const eventPrefix = `${config.eventId}:`;
   const seen = new Set<string>();
   const roomIds: string[] = [];
-  for (let i = 0; i < raw.roomIds.length; i++) {
+  for (let i = 0; i < rawRoomIds.length; i++) {
     const trimmed = requireNonEmptyString(
-      raw.roomIds[i],
+      rawRoomIds[i],
       `roomIds[${i}]`,
       MAX_ID_LENGTH
     );

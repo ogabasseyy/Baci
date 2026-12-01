@@ -39,9 +39,9 @@ export async function authenticateResultShardReader(
     );
     const ticket = await verifyAdmissionTicket(ticketHeader, {
       secret: ticketSecret,
-      // Shift nowMs back by the read grace window so tickets stay valid for
-      // post-quiz result/leaderboard reads throughout the 7-day shard retention.
-      nowMs: nowMs - RESULT_READ_TICKET_GRACE_MS,
+      // Allow post-quiz result/leaderboard reads throughout the 7-day shard retention.
+      nowMs,
+      expiryGraceMs: RESULT_READ_TICKET_GRACE_MS,
       expectedEventId: options.expectedEventId,
     });
     return {

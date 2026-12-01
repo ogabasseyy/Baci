@@ -8,6 +8,7 @@ export interface MaterializeShardsPayload {
   eventMeta: PublishedShardEventMetadata;
   records: QuizPrivateResultRecord[];
   initializeEmptyShards?: boolean;
+  publishMetadata?: boolean;
 }
 
 export interface MaterializeShardsResult {
@@ -24,11 +25,13 @@ export interface MaterializeShardsDeps {
   materializeShard: (
     shardName: string,
     eventMeta: PublishedShardEventMetadata,
-    records: QuizPrivateResultRecord[]
+    records: QuizPrivateResultRecord[],
+    publishMetadata: boolean
   ) => Promise<void>;
 }
 
 const MAX_RECORDS_PER_REQUEST = 2_000;
+const MAX_RECORDS_PER_SHARD_CALL = 250;
 const MAX_TOP100_ENTRIES = 100;
 const SHARD_FANOUT_CONCURRENCY = 8;
 
@@ -201,6 +204,8 @@ export function parseMaterializeShardsPayload(
       typeof obj.initializeEmptyShards === 'boolean'
         ? obj.initializeEmptyShards
         : true,
+    publishMetadata:
+      typeof obj.publishMetadata === 'boolean' ? obj.publishMetadata : true,
   };
 }
 
@@ -208,7 +213,12 @@ export async function orchestrateMaterializeShards(
   payload: MaterializeShardsPayload,
   deps: MaterializeShardsDeps
 ): Promise<MaterializeShardsResult> {
-  const { eventMeta, records, initializeEmptyShards = true } = payload;
+  const {
+    eventMeta,
+    records,
+    initializeEmptyShards = true,
+    publishMetadata = true,
+  } = payload;
   const { shardCount, materializeShard } = deps;
   const attemptShards = new Map<string, QuizPrivateResultRecord[]>();
   const eventShards = new Map<string, QuizPrivateResultRecord[]>();
@@ -235,7 +245,7 @@ export async function orchestrateMaterializeShards(
     push(eventShards, `${eventMeta.eventId}:shard:${eventIdx}`, record);
   }
 
-  if (initializeEmptyShards) {
+  if (publishMetadata && initializeEmptyShards) {
     for (let s = 0; s < shardCount; s += 1) {
       const shardName = `${eventMeta.eventId}:shard:${s}`;
       if (!eventShards.has(shardName)) {
@@ -252,9 +262,35 @@ export async function orchestrateMaterializeShards(
   for (let i = 0; i < tasks.length; i += SHARD_FANOUT_CONCURRENCY) {
     const slice = tasks.slice(i, i + SHARD_FANOUT_CONCURRENCY);
     await Promise.all(
-      slice.map(([shardName, shardRecords]) =>
-        materializeShard(shardName, eventMeta, shardRecords)
-      )
+      slice.map(async ([shardName, shardRecords]) => {
+        if (shardRecords.length <= MAX_RECORDS_PER_SHARD_CALL) {
+          await materializeShard(
+            shardName,
+            eventMeta,
+            shardRecords,
+            publishMetadata
+          );
+          return;
+        }
+        for (
+          let offset = 0;
+          offset < shardRecords.length;
+          offset += MAX_RECORDS_PER_SHARD_CALL
+        ) {
+          const batch = shardRecords.slice(
+            offset,
+            offset + MAX_RECORDS_PER_SHARD_CALL
+          );
+          const isFinalBatch =
+            offset + MAX_RECORDS_PER_SHARD_CALL >= shardRecords.length;
+          await materializeShard(
+            shardName,
+            eventMeta,
+            batch,
+            publishMetadata && isFinalBatch
+          );
+        }
+      })
     );
   }
 

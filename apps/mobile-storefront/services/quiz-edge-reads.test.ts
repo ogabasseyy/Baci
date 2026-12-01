@@ -280,4 +280,26 @@ describe('Edge shard result and leaderboard reads', () => {
     expect(board.status).toBe('published');
     expect(requestQuizV2).toHaveBeenCalledTimes(1);
   });
+
+  it('skips edge read when edgeBaseUrl uses non-HTTPS non-loopback scheme', async () => {
+    const insecureSession = {
+      ...EDGE_SESSION,
+      edgeBaseUrl: 'http://evil.example.com',
+    };
+    jest
+      .mocked(resolveQuizEdgeSessionForAttempt)
+      .mockResolvedValueOnce(insecureSession);
+    const fetchSpy = jest.fn();
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_RESULT);
+
+    const result = await fetchQuizResult({
+      attemptId: VALID_RESULT.attemptId,
+      expectedUserId: 'user-1',
+    });
+
+    expect(result.rank).toBe(3);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(requestQuizV2).toHaveBeenCalledTimes(1);
+  });
 });

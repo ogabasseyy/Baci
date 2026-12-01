@@ -2,7 +2,10 @@ import { supabase } from '@/lib/supabase';
 import { quizLeaderboardResponseSchema } from '@/schemas/quiz-schemas';
 import { requestQuizV2 } from './quiz';
 import { resolveQuizEdgeSessionForEvent } from './quiz-edge-session';
-import { QUIZ_EDGE_READ_TIMEOUT_MS } from './quiz-request';
+import {
+  isSafeQuizEdgeBaseUrl,
+  QUIZ_EDGE_READ_TIMEOUT_MS,
+} from './quiz-request';
 import type { QuizLeaderboard, QuizServiceOptions } from './quiz-types';
 
 export interface FetchQuizLeaderboardInput extends QuizServiceOptions {
@@ -18,7 +21,11 @@ async function fetchQuizLeaderboardFromEdge(
     eventId,
     expectedUserId
   );
-  if (!edgeSession || edgeSession.expectedUserId !== expectedUserId) {
+  if (
+    !edgeSession ||
+    edgeSession.expectedUserId !== expectedUserId ||
+    !isSafeQuizEdgeBaseUrl(edgeSession.edgeBaseUrl)
+  ) {
     return null;
   }
 

@@ -656,7 +656,8 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         const validated = parseMaterializeShardsPayload(rawBody);
         this.defaultEngine.materializeResultsBatch(
           validated.eventMeta,
-          validated.records
+          validated.records,
+          { publishMetadata: validated.publishMetadata }
         );
         return jsonResponse({ ok: true });
       }
@@ -1190,13 +1191,18 @@ export default {
         const shardCount = getShardCount(env);
         const result = await orchestrateMaterializeShards(body, {
           shardCount,
-          materializeShard: async (shardName, eventMeta, records) => {
+          materializeShard: async (
+            shardName,
+            eventMeta,
+            records,
+            publishMetadata
+          ) => {
             const stub = getWeurStub(env.RESULT_SHARD, shardName);
             const res = await stub.fetch(
               'https://shard.internal/internal/materialize',
               {
                 method: 'POST',
-                body: JSON.stringify({ eventMeta, records }),
+                body: JSON.stringify({ eventMeta, records, publishMetadata }),
               }
             );
             if (!res.ok) {

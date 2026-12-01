@@ -223,7 +223,7 @@ describe('ResultShardEngine ticket event scoping', () => {
         nowMs: meta.publishedAtMs + 1_000,
       })
     ).rejects.toMatchObject({
-      code: 'QUIZ_TICKET_EVENT_MISMATCH',
+      code: 'QUIZ_EVENT_MISMATCH',
       status: 403,
     });
 
@@ -234,6 +234,39 @@ describe('ResultShardEngine ticket event scoping', () => {
       nowMs: meta.publishedAtMs + 1_000,
     });
     expect(okResult.availability).toBe('final');
+    storage.close();
+  });
+
+  it('stages records without publishing event metadata when publishMetadata is false', async () => {
+    const meta = sampleEventMeta();
+    const record = sampleRecord(2);
+    const controlState = new QuizControlStateStore(
+      createEmptyControlState(meta.publishedAtMs, 1)
+    );
+    const storage = new NodeSqliteAdapter(':memory:');
+    const shard = new ResultShardEngine({
+      shardIndex: 0,
+      storage,
+      controlState,
+    });
+
+    shard.materializeResultsBatch(meta, [record], { publishMetadata: false });
+    const stagedBoard = await shard.getPublishedLeaderboard({
+      eventId: meta.eventId,
+      callerMerchantId: meta.merchantId,
+      callerCustomerId: record.customerId,
+      callerUserId: record.userId,
+    });
+    expect(stagedBoard.status).toBe('live_hidden');
+
+    shard.materializeResultsBatch(meta, [], { publishMetadata: true });
+    const publishedBoard = await shard.getPublishedLeaderboard({
+      eventId: meta.eventId,
+      callerMerchantId: meta.merchantId,
+      callerCustomerId: record.customerId,
+      callerUserId: record.userId,
+    });
+    expect(publishedBoard.status).toBe('published');
     storage.close();
   });
 });

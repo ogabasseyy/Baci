@@ -99,6 +99,7 @@ export async function publishQuizResultShardsToEdge(
   let totalMaterialized = 0;
   for (let idx = 0; idx < chunks.length; idx += 1) {
     const chunk = chunks[idx] ?? [];
+    const isLastChunk = idx === chunks.length - 1;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), PUBLISH_TIMEOUT_MS);
     try {
@@ -113,7 +114,11 @@ export async function publishQuizResultShardsToEdge(
           body: JSON.stringify({
             eventMeta: input.eventMeta,
             records: chunk,
-            initializeEmptyShards: idx === 0,
+            // Stage rows first and only publish eventMeta / seed empty shards on
+            // the final chunk so a mid-publish failure never exposes partial
+            // leaderboard coverage to mobile readers.
+            initializeEmptyShards: isLastChunk,
+            publishMetadata: isLastChunk,
           }),
           signal: controller.signal,
         }

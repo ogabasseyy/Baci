@@ -17,6 +17,21 @@ export const QUIZ_EDGE_READ_TIMEOUT_MS = 4_000;
 export const QUIZ_CONTRACT_HEADER = 'X-Baci-Quiz-Contract';
 export const QUIZ_CONTRACT_VERSION = '2';
 
+export function isSafeQuizEdgeBaseUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'https:') return true;
+    return (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' ||
+        parsed.hostname === '127.0.0.1' ||
+        parsed.hostname === '[::1]')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function getQuizApiBaseUrl(configuredUrl?: string): string {
   const extra = getExpoExtraConfig(Constants.expoConfig?.extra);
   return resolveApiBaseUrl(configuredUrl ?? extra?.apiBaseUrl ?? extra?.apiUrl);

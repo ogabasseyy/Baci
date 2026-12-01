@@ -2,7 +2,10 @@ import { supabase } from '@/lib/supabase';
 import { quizV2ResultResponseSchema } from '@/schemas/quiz-schemas';
 import { requestQuizV2 } from './quiz';
 import { resolveQuizEdgeSessionForAttempt } from './quiz-edge-session';
-import { QUIZ_EDGE_READ_TIMEOUT_MS } from './quiz-request';
+import {
+  isSafeQuizEdgeBaseUrl,
+  QUIZ_EDGE_READ_TIMEOUT_MS,
+} from './quiz-request';
 import type { QuizServiceOptions, QuizV2Result } from './quiz-types';
 
 export interface FetchQuizResultInput extends QuizServiceOptions {
@@ -18,7 +21,11 @@ async function fetchQuizResultFromEdge(
     attemptId,
     expectedUserId
   );
-  if (!edgeSession || edgeSession.expectedUserId !== expectedUserId) {
+  if (
+    !edgeSession ||
+    edgeSession.expectedUserId !== expectedUserId ||
+    !isSafeQuizEdgeBaseUrl(edgeSession.edgeBaseUrl)
+  ) {
     return null;
   }
 

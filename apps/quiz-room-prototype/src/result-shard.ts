@@ -183,17 +183,21 @@ export class ResultShardEngine {
 
   materializeResultsBatch(
     eventMeta: PublishedShardEventMetadata,
-    records: readonly QuizPrivateResultRecord[]
+    records: readonly QuizPrivateResultRecord[],
+    options: { publishMetadata?: boolean } = {}
   ): void {
+    const publishMetadata = options.publishMetadata ?? true;
     this.storage.transactionSync(() => {
       this.ensureSchemaSync();
-      this.storage.exec(
-        `INSERT INTO shard_published_events (event_id, metadata_json)
-         VALUES (?, ?)
-         ON CONFLICT(event_id) DO UPDATE SET metadata_json = excluded.metadata_json`,
-        eventMeta.eventId,
-        JSON.stringify(eventMeta)
-      );
+      if (publishMetadata) {
+        this.storage.exec(
+          `INSERT INTO shard_published_events (event_id, metadata_json)
+           VALUES (?, ?)
+           ON CONFLICT(event_id) DO UPDATE SET metadata_json = excluded.metadata_json`,
+          eventMeta.eventId,
+          JSON.stringify(eventMeta)
+        );
+      }
 
       for (const r of records) {
         this.storage.exec(
@@ -285,8 +289,8 @@ export class ResultShardEngine {
 
     if (params.expectedEventId && row.event_id !== params.expectedEventId) {
       throw new QuizRoomError(
-        'QUIZ_TICKET_EVENT_MISMATCH',
-        'Admission ticket event does not match attempt event',
+        'QUIZ_EVENT_MISMATCH',
+        'Caller credentials are not scoped to this attempt event',
         403
       );
     }

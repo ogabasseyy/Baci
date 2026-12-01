@@ -50,7 +50,7 @@ describe('publishQuizResultShardsToEdge', () => {
     process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = originalSecret;
   });
 
-  it('publishes records in bounded chunks and only initializes empty shards on chunk 0', async () => {
+  it('stages earlier chunks without publishing metadata and only commits on the final chunk', async () => {
     const fetchMock = vi.fn(
       async () => new Response('{"ok":true}', { status: 200 })
     );
@@ -75,9 +75,11 @@ describe('publishQuizResultShardsToEdge', () => {
     const secondBody = JSON.parse(
       String((fetchMock.mock.calls[1]?.[1] as RequestInit).body)
     );
-    expect(firstBody.initializeEmptyShards).toBe(true);
+    expect(firstBody.initializeEmptyShards).toBe(false);
+    expect(firstBody.publishMetadata).toBe(false);
     expect(firstBody.records).toHaveLength(2);
-    expect(secondBody.initializeEmptyShards).toBe(false);
+    expect(secondBody.initializeEmptyShards).toBe(true);
+    expect(secondBody.publishMetadata).toBe(true);
     expect(secondBody.records).toHaveLength(1);
   });
 

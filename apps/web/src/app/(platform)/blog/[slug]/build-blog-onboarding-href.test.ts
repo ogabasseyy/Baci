@@ -51,4 +51,60 @@ describe('buildBlogOnboardingHref', () => {
       '/onboarding?source=blog&article=how-to-start-an-online-store-from-home'
     );
   });
+
+  it('appends a trimmed store name when at least 2 characters are provided', () => {
+    expect(
+      buildBlogOnboardingHref(
+        {
+          slug: 'how-to-start-an-online-fashion-store-nigeria',
+          title: 'How to Start an Online Fashion Store in Nigeria',
+          category: 'Playbooks',
+          tags: ['fashion'],
+          keywords: [],
+        },
+        '  Lagos Threads  '
+      )
+    ).toBe(
+      '/onboarding?source=blog&article=how-to-start-an-online-fashion-store-nigeria&category=fashion&name=Lagos+Threads'
+    );
+
+    expect(
+      buildBlogOnboardingHref(
+        {
+          slug: 'baci-vs-shopify-nigeria',
+          title: 'Baci vs Shopify',
+          category: 'Comparisons',
+          tags: [],
+          keywords: [],
+        },
+        'A'
+      )
+    ).toBe('/onboarding?source=blog&article=baci-vs-shopify-nigeria');
+
+    expect(
+      buildBlogOnboardingHref(
+        {
+          slug: 'baci-vs-shopify-nigeria',
+          title: 'Baci vs Shopify',
+          category: 'Comparisons',
+          tags: [],
+          keywords: [],
+        },
+        '<b>Boutique</b>'
+      )
+    ).toBe('/onboarding?source=blog&article=baci-vs-shopify-nigeria');
+
+    expect(
+      buildBlogOnboardingHref(
+        {
+          slug: 'baci-vs-shopify-nigeria',
+          title: 'Baci vs Shopify',
+          category: 'Comparisons',
+          tags: [],
+          keywords: [],
+        },
+        'javascript:alert(1)'
+      )
+    ).toBe('/onboarding?source=blog&article=baci-vs-shopify-nigeria');
+  });
 });

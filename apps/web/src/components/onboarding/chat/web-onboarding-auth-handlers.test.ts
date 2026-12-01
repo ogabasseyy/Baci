@@ -239,4 +239,51 @@ describe('web-onboarding-auth-handlers', () => {
     });
     expect(ctx.setStep).not.toHaveBeenCalledWith('auth_choice');
   });
+
+  it('forwards entryQuery into Google OAuth and email confirmation redirects', async () => {
+    const entryQuery = 'source=blog&category=fashion&name=Lagos+Threads';
+    const expectedNext = encodeURIComponent(`/onboarding?${entryQuery}`);
+
+    await runWebAuthQuickReply(
+      { id: 'auth:google', label: 'Continue with Google' },
+      makeCtx({ entryQuery })
+    );
+    expect(mockSignInWithOAuth).toHaveBeenCalledWith({
+      provider: 'google',
+      options: {
+        redirectTo: expect.stringContaining(
+          `/auth/callback?next=${expectedNext}`
+        ),
+      },
+    });
+
+    mockSignUp.mockResolvedValueOnce({
+      data: {
+        user: { id: 'u-3', identities: [{ id: 'id-1' }] },
+        session: null,
+      },
+      error: null,
+    });
+    await runWebAuthTextInput(
+      'StrongPassword!2026',
+      makeCtx({
+        step: 'auth_confirm',
+        entryQuery,
+        authDraft: {
+          fullName: 'Ada Okafor',
+          email: 'ada@example.com',
+          password: 'StrongPassword!2026',
+        },
+      })
+    );
+    expect(mockSignUp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          emailRedirectTo: expect.stringContaining(
+            `/auth/callback?next=${expectedNext}`
+          ),
+        }),
+      })
+    );
+  });
 });

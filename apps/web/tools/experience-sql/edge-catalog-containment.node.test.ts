@@ -54,6 +54,7 @@ test('edge-catalog-containment enforces anon cost_price denial, split generation
         manage_stock boolean DEFAULT true, has_variants boolean DEFAULT false, stock integer DEFAULT 0,
         stock_quantity integer DEFAULT 0, inventory_tracking_policy text NOT NULL DEFAULT 'off',
         parent_product_id uuid, is_parent boolean DEFAULT false, status text DEFAULT 'draft',
+        search_name_norm text GENERATED ALWAYS AS (lower(name)) STORED,
         created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now()
       );
       ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;

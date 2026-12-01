@@ -14,20 +14,10 @@ CREATE TABLE auth.users (id uuid PRIMARY KEY, email text);
 CREATE SCHEMA IF NOT EXISTS experience_authorization;
 
 CREATE TABLE public.merchants (
-  id uuid PRIMARY KEY,
-  user_id uuid,
-  email text,
-  business_name text,
-  slug text,
-  payout_currency text DEFAULT 'NGN',
-  currency text DEFAULT 'NGN',
-  is_published boolean DEFAULT false,
-  premium_features jsonb,
-  shared_cart_enabled boolean,
-  shared_cart_accounts_enabled boolean,
-  feature_settings jsonb,
-  plan_tier text,
-  plan_expires_at timestamptz
+  id uuid PRIMARY KEY, user_id uuid, email text, business_name text, slug text,
+  payout_currency text DEFAULT 'NGN', currency text DEFAULT 'NGN', is_published boolean DEFAULT false,
+  premium_features jsonb, shared_cart_enabled boolean, shared_cart_accounts_enabled boolean,
+  feature_settings jsonb, plan_tier text, plan_expires_at timestamptz
 );
 ALTER TABLE public.merchants ENABLE ROW LEVEL SECURITY;
 GRANT SELECT (id, slug, business_name, payout_currency, is_published) ON public.merchants TO anon, authenticated;
@@ -74,6 +64,7 @@ CREATE TABLE public.products (
   parent_product_id uuid,
   is_parent boolean DEFAULT false,
   status text DEFAULT 'draft',
+  search_name_norm text GENERATED ALWAYS AS (lower(name)) STORED,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );
@@ -228,6 +219,17 @@ BEGIN
   VALUES (v_v, v_p, v_m, 'S26U-512-TI', '{"storage":"512GB","color":"Titanium"}'::jsonb, 'new', 2250000, 1820000, 2);
 
   SELECT catalog_structure_generation, availability_generation INTO STRICT v_s0, v_a0 FROM public.experience_catalog_generations WHERE merchant_id = v_m;
+  UPDATE public.products SET cost_price = 1760000 WHERE id = v_p;
+  SELECT catalog_structure_generation, availability_generation INTO STRICT v_s1, v_a1 FROM public.experience_catalog_generations WHERE merchant_id = v_m;
+  IF v_s1 IS DISTINCT FROM v_s0 OR v_a1 IS DISTINCT FROM v_a0 THEN
+    RAISE EXCEPTION 'Internal cost_price update bumped generations despite STORED generated columns (%->%, %->%)', v_s0, v_s1, v_a0, v_a1;
+  END IF;
+  UPDATE public.products SET stock_quantity = 9 WHERE id = v_p;
+  SELECT catalog_structure_generation, availability_generation INTO STRICT v_s1, v_a1 FROM public.experience_catalog_generations WHERE merchant_id = v_m;
+  IF v_s1 IS DISTINCT FROM v_s0 OR NOT (v_a1 > v_a0) THEN
+    RAISE EXCEPTION 'Product stock_quantity update must bump availability only (%->%, %->%)', v_s0, v_s1, v_a0, v_a1;
+  END IF;
+  v_a0 := v_a1;
   INSERT INTO public.variant_inventory (variant_id, merchant_id, status) VALUES (v_v, v_m, 'available');
   SELECT catalog_structure_generation, availability_generation INTO STRICT v_s1, v_a1 FROM public.experience_catalog_generations WHERE merchant_id = v_m;
   IF v_s0 IS NULL OR v_a0 IS NULL OR v_s1 IS DISTINCT FROM v_s0 OR NOT (v_a1 > v_a0) THEN

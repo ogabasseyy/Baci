@@ -80,7 +80,21 @@ DECLARE
   old_merchant uuid;
   new_merchant uuid;
   availability_only boolean := false;
+  v_generated_cols text[] := ARRAY[]::text[];
+  v_ignored_cols text[];
 BEGIN
+  IF TG_OP = 'UPDATE' AND TG_TABLE_NAME IN ('products', 'product_variants') THEN
+    -- In BEFORE UPDATE triggers, PostgreSQL has not yet computed NEW values for
+    -- GENERATED ALWAYS AS (...) STORED columns (e.g. search_name_norm, search_doc_vector).
+    SELECT COALESCE(pg_catalog.array_agg(a.attname::text), ARRAY[]::text[])
+    INTO v_generated_cols
+    FROM pg_catalog.pg_attribute a
+    WHERE a.attrelid = TG_RELID
+      AND a.attnum > 0
+      AND NOT a.attisdropped
+      AND a.attgenerated <> '';
+  END IF;
+
   IF TG_TABLE_NAME = 'merchants' THEN
     IF TG_OP = 'UPDATE' AND
       (to_jsonb(OLD)->'payout_currency',to_jsonb(OLD)->'currency',to_jsonb(OLD)->'is_published',to_jsonb(OLD)->'premium_features',to_jsonb(OLD)->'shared_cart_enabled',to_jsonb(OLD)->'shared_cart_accounts_enabled',to_jsonb(OLD)->'feature_settings',to_jsonb(OLD)->'plan_tier',to_jsonb(OLD)->'plan_expires_at')
@@ -94,17 +108,16 @@ BEGIN
     IF TG_OP <> 'INSERT' THEN old_merchant := OLD.merchant_id; END IF;
     IF TG_OP <> 'DELETE' THEN new_merchant := NEW.merchant_id; END IF;
     IF TG_OP = 'UPDATE' AND OLD.merchant_id IS NOT DISTINCT FROM NEW.merchant_id THEN
-      -- Compare all columns except internal/telemetry fields (cost_price, updated_at,
-      -- view_count, search_vector) so every anon-readable structural column invalidates caches.
-      IF (to_jsonb(OLD) - ARRAY['cost_price', 'updated_at', 'view_count', 'search_vector'])
+      v_ignored_cols := ARRAY['cost_price', 'updated_at', 'view_count'] || v_generated_cols;
+      IF (to_jsonb(OLD) - v_ignored_cols)
          IS NOT DISTINCT FROM
-         (to_jsonb(NEW) - ARRAY['cost_price', 'updated_at', 'view_count', 'search_vector'])
+         (to_jsonb(NEW) - v_ignored_cols)
       THEN
         RETURN NEW;
       END IF;
-      IF (to_jsonb(OLD) - ARRAY['cost_price', 'updated_at', 'view_count', 'search_vector', 'stock', 'stock_quantity'])
+      IF (to_jsonb(OLD) - (v_ignored_cols || ARRAY['stock', 'stock_quantity']))
          IS NOT DISTINCT FROM
-         (to_jsonb(NEW) - ARRAY['cost_price', 'updated_at', 'view_count', 'search_vector', 'stock', 'stock_quantity'])
+         (to_jsonb(NEW) - (v_ignored_cols || ARRAY['stock', 'stock_quantity']))
       THEN
         availability_only := true;
       END IF;
@@ -141,15 +154,16 @@ BEGIN
       AND OLD.product_id IS NOT DISTINCT FROM NEW.product_id
       AND OLD.merchant_id IS NOT DISTINCT FROM NEW.merchant_id
     THEN
-      IF (to_jsonb(OLD) - ARRAY['cost_price', 'updated_at'])
+      v_ignored_cols := ARRAY['cost_price', 'updated_at'] || v_generated_cols;
+      IF (to_jsonb(OLD) - v_ignored_cols)
          IS NOT DISTINCT FROM
-         (to_jsonb(NEW) - ARRAY['cost_price', 'updated_at'])
+         (to_jsonb(NEW) - v_ignored_cols)
       THEN
         RETURN NEW;
       END IF;
-      IF (to_jsonb(OLD) - ARRAY['cost_price', 'updated_at', 'stock_quantity'])
+      IF (to_jsonb(OLD) - (v_ignored_cols || ARRAY['stock_quantity']))
          IS NOT DISTINCT FROM
-         (to_jsonb(NEW) - ARRAY['cost_price', 'updated_at', 'stock_quantity'])
+         (to_jsonb(NEW) - (v_ignored_cols || ARRAY['stock_quantity']))
       THEN
         availability_only := true;
       END IF;

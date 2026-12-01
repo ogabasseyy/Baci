@@ -20,6 +20,21 @@ it('does not call PostgREST without the ingress key', async () => {
   expect(rpc).not.toHaveBeenCalled();
 });
 
+it('maps a database price conversion error to an unavailable feed', async () => {
+  rpc.mockReturnValue({
+    setHeader: () => ({
+      abortSignal: vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: '22P02', message: 'invalid numeric value' },
+      }),
+    }),
+  });
+
+  await expect(
+    readBrilStashPage('X'.repeat(43), { page: 1, limit: 100, min_price: 0 })
+  ).resolves.toEqual({ status: 'unavailable' });
+});
+
 it('fails closed when the database totals disagree with the returned page', async () => {
   const abortSignal = vi.fn().mockResolvedValue({
     data: {

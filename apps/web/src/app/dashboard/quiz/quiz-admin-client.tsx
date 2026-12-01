@@ -152,7 +152,10 @@ export function QuizAdminClient({
               : {}),
           }
         : {}),
-      maxAttempts: launchPolicy.maxAttempts,
+      maxAttempts:
+        configuration.mode === 'live'
+          ? launchPolicy.maxAttempts
+          : (edgeOptions?.maxAttempts ?? 1),
       mode: configuration.mode,
       ...(regulatoryCompliance ? { regulatoryCompliance } : {}),
       rulesVersion: launchPolicy.rulesVersion,

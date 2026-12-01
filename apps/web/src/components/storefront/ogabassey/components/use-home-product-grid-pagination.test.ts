@@ -170,4 +170,34 @@ describe('useHomeProductGridPagination', () => {
     expect(result.current.effectiveTotalCount).toBe(8);
     expect(result.current.hasMoreProducts).toBe(false);
   });
+
+  it('aborts an in-flight click Load More request when unmounted', () => {
+    const initial8 = makeProducts(8, 1);
+    let capturedSignal: AbortSignal | undefined;
+    const fetchMoreProducts = vi.fn(({ signal }: { signal?: AbortSignal }) => {
+      capturedSignal = signal;
+      return new Promise<Product[]>(() => undefined);
+    });
+
+    const { result, unmount } = renderHook(() =>
+      useHomeProductGridPagination({
+        products: initial8,
+        previewCatalog: null,
+        totalProductCount: 16,
+        storeSlug: 'ogabassey',
+        initialDisplayCount: 8,
+        replayLoadMore: false,
+        matchFallbackImageTier: false,
+        fetchMoreProducts,
+      })
+    );
+
+    act(() => {
+      result.current.handleLoadMore();
+    });
+
+    expect(capturedSignal?.aborted).toBe(false);
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
+  });
 });

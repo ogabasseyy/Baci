@@ -111,6 +111,7 @@ export function useHomeProductGridPagination({
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const inFlightRef = useRef(false);
   const isMountedRef = useRef(true);
+  const clickAbortControllerRef = useRef<AbortController | null>(null);
 
   const [prevProducts, setPrevProducts] = useState(products);
   const [prevPreviewCatalog, setPrevPreviewCatalog] = useState(previewCatalog);
@@ -138,6 +139,9 @@ export function useHomeProductGridPagination({
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      clickAbortControllerRef.current?.abort();
+      clickAbortControllerRef.current = null;
+      inFlightRef.current = false;
     };
   }, []);
 
@@ -243,7 +247,9 @@ export function useHomeProductGridPagination({
       return;
     }
 
+    clickAbortControllerRef.current?.abort();
     const controller = new AbortController();
+    clickAbortControllerRef.current = controller;
     inFlightRef.current = true;
     setIsLoadingMore(true);
 
@@ -258,6 +264,9 @@ export function useHomeProductGridPagination({
       signal: controller.signal,
       storeSlug,
       onSettled: ({ exhausted, merged, nextDisplayCount }) => {
+        if (clickAbortControllerRef.current === controller) {
+          clickAbortControllerRef.current = null;
+        }
         inFlightRef.current = false;
         setIsLoadingMore(false);
         if (merged) {

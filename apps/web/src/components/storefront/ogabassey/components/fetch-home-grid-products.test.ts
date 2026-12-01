@@ -93,6 +93,49 @@ describe('fetchHomeGridProducts', () => {
       fetchHomeGridProducts({ limit: 24, storeSlug: 'ogabassey' })
     ).rejects.toThrow('Failed to fetch home products (500)');
   });
+
+  it('throws on malformed payload shape and coerces numeric string prices', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ products: 'invalid' }),
+      })
+    );
+
+    await expect(
+      fetchHomeGridProducts({ limit: 24, storeSlug: 'ogabassey' })
+    ).rejects.toThrow('Unexpected storefront products response shape');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ products: [{ bad: true }] }),
+      })
+    );
+
+    await expect(
+      fetchHomeGridProducts({ limit: 24, storeSlug: 'ogabassey' })
+    ).rejects.toThrow('Malformed storefront product items in response');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          products: [{ id: 'prod-10', name: 'Pixel 10', price: '1250000' }],
+        }),
+      })
+    );
+
+    const coerced = await fetchHomeGridProducts({
+      limit: 24,
+      storeSlug: 'ogabassey',
+    });
+    expect(coerced).toHaveLength(1);
+    expect(coerced[0]?.rawPrice).toBe(1_250_000);
+  });
 });
 
 describe('mergeHomeGridProducts', () => {

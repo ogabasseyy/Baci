@@ -23,19 +23,41 @@ interface StorefrontProductsApiResponse {
   products?: unknown;
 }
 
-function isValidHomeProductSource(
+function parseFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return null;
+    }
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function normalizeHomeProductSource(
   value: unknown
-): value is HomeProductCardSource {
+): HomeProductCardSource | null {
   if (!value || typeof value !== 'object') {
-    return false;
+    return null;
   }
   const candidate = value as Record<string, unknown>;
-  return (
-    (typeof candidate.id === 'string' || typeof candidate.id === 'number') &&
-    typeof candidate.name === 'string' &&
-    typeof candidate.price === 'number' &&
-    Number.isFinite(candidate.price)
-  );
+  const price = parseFiniteNumber(candidate.price);
+  if (
+    (typeof candidate.id !== 'string' && typeof candidate.id !== 'number') ||
+    typeof candidate.name !== 'string' ||
+    price === null
+  ) {
+    return null;
+  }
+
+  return {
+    ...(candidate as unknown as HomeProductCardSource),
+    price,
+  };
 }
 
 export function buildHomeGridProductsEndpoint({
@@ -90,11 +112,17 @@ export async function fetchHomeGridProducts({
   }
 
   const data = (await response.json()) as StorefrontProductsApiResponse;
-  if (!Array.isArray(data.products)) {
-    return [];
+  if (!data || !Array.isArray(data.products)) {
+    throw new Error('Unexpected storefront products response shape');
   }
 
-  const sources = data.products.filter(isValidHomeProductSource);
+  const sources = data.products
+    .map(normalizeHomeProductSource)
+    .filter((entry): entry is HomeProductCardSource => entry !== null);
+  if (data.products.length > 0 && sources.length === 0) {
+    throw new Error('Malformed storefront product items in response');
+  }
+
   return mapHomeProductCards(sources, currency, {
     includeGalleryImages: false,
   });

@@ -272,4 +272,10 @@ body:has([data-compare-hub-intro-resolved]) [data-compare-hub-intro-pending] {
  * Full combined LCP copy CSS contract (shared + route-scoped slices) preserved
  * for repository CSS guard and partition test suites.
  */
-export const STOREFRONT_LCP_COPY_CSS = `${STOREFRONT_SHARED_LCP_COPY_CSS}${REPAIR_BOOKING_LCP_CSS}${AUTHORITY_HUB_LCP_CSS}${BLOG_LISTING_LCP_CSS}${BLOG_POST_LCP_CSS}`;
+export const STOREFRONT_LCP_COPY_CSS = [
+  STOREFRONT_SHARED_LCP_COPY_CSS,
+  REPAIR_BOOKING_LCP_CSS,
+  AUTHORITY_HUB_LCP_CSS,
+  BLOG_LISTING_LCP_CSS,
+  BLOG_POST_LCP_CSS,
+].join('\n');

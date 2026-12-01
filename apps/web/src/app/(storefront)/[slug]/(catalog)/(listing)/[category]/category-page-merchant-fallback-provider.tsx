@@ -41,7 +41,10 @@ export function CategoryPageMerchantFallbackProvider({
     <StorefrontMerchantProvider
       initialMerchant={fallbackMerchant}
       initialRoutingMode={fallbackRoutingMode}
-      loading={outerContext?.loading ?? true}
+      // Preserve StorefrontMerchantProvider's loading=false default when no outer
+      // bridge exists (SSR merchant is already resolved), while mirroring the
+      // outer layout bridge's loading signal when mounted.
+      loading={outerContext?.loading ?? false}
       navigationCategories={outerContext?.navigationCategories ?? []}
       shellSnapshot={outerSnapshot}
       slug={fallbackSlug}

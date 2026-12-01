@@ -255,4 +255,27 @@ describe('CategoryPageMerchantShell', () => {
     expect(parsed.feature_settings).toEqual({ blog_enabled: true });
     expect(parsed.custom_domain).toBe('ogabassey.com');
   });
+
+  it('renders product links and currency immediately without an outer bridge', () => {
+    render(
+      <CategoryPageMerchantShell
+        merchant={sampleMerchant}
+        storeSlug="ogabassey"
+      >
+        <MerchantSliceProbe />
+        <ProductCard
+          isAdded={false}
+          onAddToCart={vi.fn()}
+          product={sampleProduct}
+        />
+      </CategoryPageMerchantShell>
+    );
+
+    expect(screen.getByTestId('merchant-currency-probe')).toHaveTextContent(
+      'NGN:₦'
+    );
+    expect(
+      screen.getByRole('link', { name: /Buy iPhone 15 Pro/i })
+    ).toHaveAttribute('href', '/ogabassey/phones/iphone-15-pro');
+  });
 });

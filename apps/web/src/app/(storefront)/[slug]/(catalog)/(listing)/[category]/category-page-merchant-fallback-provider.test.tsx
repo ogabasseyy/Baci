@@ -123,7 +123,7 @@ describe('CategoryPageMerchantFallbackProvider', () => {
     });
   });
 
-  it('defaults loading to true when rendered outside an outer StorefrontMerchantProvider', () => {
+  it('defaults loading to false when rendered outside an outer StorefrontMerchantProvider', () => {
     render(
       <CategoryPageMerchantFallbackProvider
         fallbackMerchant={FALLBACK_MERCHANT}
@@ -138,7 +138,7 @@ describe('CategoryPageMerchantFallbackProvider', () => {
       screen.getByTestId('context-probe').textContent ?? '{}'
     );
     expect(parsed).toEqual({
-      loading: true,
+      loading: false,
       basePath: '/ogabassey',
       routingMode: 'path',
       navCount: 0,

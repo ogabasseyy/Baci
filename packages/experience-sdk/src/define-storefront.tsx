@@ -1,0 +1,199 @@
+import { type ComponentType, Fragment, type ReactElement } from 'react';
+import {
+  defineCspAllowlist,
+  type ExperienceCspAllowlistInput,
+} from './csp-allowlist';
+import type { AnyDefinedStorefrontSection } from './define-section';
+import {
+  matchStorefrontRoute,
+  type StorefrontDeclaredView,
+  type StorefrontFacetBucket,
+  type StorefrontFacets,
+  type StorefrontProduct,
+  type StorefrontProductVariant,
+  type StorefrontRenderProps,
+  type StorefrontRouteDeclaration,
+  type StorefrontViewKind,
+  type StorefrontViewProps,
+  VALID_STOREFRONT_VIEWS,
+} from './storefront-router';
+
+export {
+  matchStorefrontRoute,
+  type StorefrontDeclaredView,
+  type StorefrontFacetBucket,
+  type StorefrontFacets,
+  type StorefrontProduct,
+  type StorefrontProductVariant,
+  type StorefrontRenderProps,
+  type StorefrontRouteDeclaration,
+  type StorefrontViewKind,
+  type StorefrontViewProps,
+};
+
+export interface StorefrontSectionInstance {
+  id: string;
+  type: string;
+  settings?: Record<string, unknown>;
+}
+
+export interface DefineStorefrontConfig {
+  routes: readonly StorefrontRouteDeclaration[];
+  views?: Partial<
+    Record<
+      StorefrontDeclaredView | 'notFound',
+      ComponentType<StorefrontViewProps>
+    >
+  >;
+  sections?: readonly AnyDefinedStorefrontSection[];
+  defaultHomeLayout?: readonly StorefrontSectionInstance[];
+  Shell?: ComponentType<{
+    props: StorefrontViewProps;
+    isNotFound: boolean;
+    children: ReactElement;
+  }>;
+  cspAllowlist?: ExperienceCspAllowlistInput;
+}
+
+export interface ReadonlyExperienceCspAllowlist {
+  readonly scriptOrigins: readonly string[];
+  readonly connectOrigins: readonly string[];
+  readonly imgOrigins: readonly string[];
+}
+
+export interface DefinedStorefrontMetadata {
+  readonly routes: readonly Readonly<StorefrontRouteDeclaration>[];
+  readonly cspAllowlist: ReadonlyExperienceCspAllowlist;
+  readonly sectionTypes: readonly string[];
+}
+
+export type DefinedStorefrontComponent =
+  ComponentType<StorefrontRenderProps> & {
+    readonly storefrontManifest: DefinedStorefrontMetadata;
+  };
+
+function DefaultNotFoundView({ pathname }: StorefrontViewProps): ReactElement {
+  return (
+    <main data-baci-status="404">
+      <h1>Page Not Found</h1>
+      <p>No storefront page exists at {pathname}.</p>
+    </main>
+  );
+}
+
+/**
+ * Creates a storefront root component enforcing the True-404 routing contract:
+ * unknown routes, missing categories (`view === 'not_found'`), and missing PDPs
+ * (`view === 'product' && !productDetail`) always render the 404 boundary.
+ */
+export function defineStorefront(
+  config: DefineStorefrontConfig
+): DefinedStorefrontComponent {
+  if (!Array.isArray(config.routes) || config.routes.length === 0) {
+    throw new Error('defineStorefront requires at least one route declaration');
+  }
+  for (const route of config.routes) {
+    if (
+      typeof route.path !== 'string' ||
+      !route.path.startsWith('/') ||
+      route.path.includes('//') ||
+      (route.path !== '/' && route.path.endsWith('/')) ||
+      route.path === '/_baci' ||
+      route.path.startsWith('/_baci/') ||
+      !VALID_STOREFRONT_VIEWS.has(route.view)
+    ) {
+      throw new Error(`Invalid storefront route declaration: "${route.path}"`);
+    }
+  }
+
+  const cspAllowlist = defineCspAllowlist(config.cspAllowlist);
+  const sectionMap = new Map<string, AnyDefinedStorefrontSection>();
+  for (const sec of config.sections ?? []) {
+    if (sectionMap.has(sec.type)) {
+      throw new Error(`Duplicate storefront section type: "${sec.type}"`);
+    }
+    sectionMap.set(sec.type, sec);
+  }
+  const frozenRoutes = Object.freeze(
+    config.routes.map((r) => Object.freeze({ path: r.path, view: r.view }))
+  );
+  const NotFoundComponent = config.views?.notFound ?? DefaultNotFoundView;
+
+  function StorefrontRoot(renderProps: StorefrontRenderProps): ReactElement {
+    const matched = matchStorefrontRoute(renderProps.pathname, frozenRoutes);
+    const isUpstreamNotFound =
+      renderProps.view === 'not_found' ||
+      (renderProps.view === 'product' && renderProps.productDetail === null);
+    const candidateView: StorefrontViewKind =
+      isUpstreamNotFound || !matched ? 'not_found' : matched.view;
+    const hasHomeSectionFallback =
+      candidateView === 'home' &&
+      Boolean(config.defaultHomeLayout && config.defaultHomeLayout.length > 0);
+    const hasViewRenderer =
+      candidateView !== 'not_found' &&
+      (Boolean(config.views?.[candidateView]) || hasHomeSectionFallback);
+    const effectiveView: StorefrontViewKind = hasViewRenderer
+      ? candidateView
+      : 'not_found';
+    const viewProps: StorefrontViewProps = {
+      ...renderProps,
+      view: effectiveView,
+      params: matched?.params ?? {},
+    };
+
+    let content: ReactElement;
+    if (effectiveView === 'not_found') {
+      content = <NotFoundComponent {...viewProps} />;
+    } else {
+      const ViewComponent = config.views?.[effectiveView];
+      if (ViewComponent) {
+        content = <ViewComponent {...viewProps} />;
+      } else {
+        content = (
+          <main data-baci-view="home">
+            {(config.defaultHomeLayout ?? []).map((instance) => {
+              const sectionDef = sectionMap.get(instance.type);
+              if (!sectionDef) return null;
+              return (
+                <Fragment key={instance.id}>
+                  {sectionDef.render(
+                    instance.settings,
+                    renderProps.merchantSlug,
+                    renderProps.pathname
+                  )}
+                </Fragment>
+              );
+            })}
+          </main>
+        );
+      }
+    }
+
+    if (config.Shell) {
+      const ShellComponent = config.Shell;
+      return (
+        <ShellComponent
+          isNotFound={effectiveView === 'not_found'}
+          props={viewProps}
+        >
+          {content}
+        </ShellComponent>
+      );
+    }
+    return content;
+  }
+
+  const metadata: DefinedStorefrontMetadata = Object.freeze({
+    routes: frozenRoutes,
+    cspAllowlist: Object.freeze({
+      scriptOrigins: Object.freeze([...cspAllowlist.scriptOrigins]),
+      connectOrigins: Object.freeze([...cspAllowlist.connectOrigins]),
+      imgOrigins: Object.freeze([...cspAllowlist.imgOrigins]),
+    }),
+    sectionTypes: Object.freeze(Array.from(sectionMap.keys())),
+  });
+
+  return Object.assign(StorefrontRoot, {
+    storefrontManifest: metadata,
+  });
+}

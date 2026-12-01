@@ -1,6 +1,7 @@
 import '@/app/(storefront)/storefront-core.css';
 import '@/app/(storefront)/storefront-blog.css';
 import type { ReactNode } from 'react';
+import { BLOG_LISTING_LCP_CSS } from '@/app/(storefront)/blog-listing-lcp-css';
 
 // Match utility routes: the parent [slug] request boundary otherwise hides
 // leaf loading.tsx during instant static-shell validation, so /blog paints
@@ -16,5 +17,12 @@ export default function StorefrontBlogCssLayout({
 }: {
   children: ReactNode;
 }) {
-  return children;
+  return (
+    <>
+      <style href="storefront-blog-listing-lcp" precedence="high">
+        {BLOG_LISTING_LCP_CSS}
+      </style>
+      {children}
+    </>
+  );
 }

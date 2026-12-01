@@ -141,4 +141,26 @@ describe('blog sheets compiled in layout order', () => {
       ).toBe(true);
     }
   });
+
+  it('emits utilities for blog shell overlays, autocomplete popup, loading boundary, and post additive sources', async () => {
+    const blogCssText = compiled.toString();
+    expect(blogCssText).toContain('.max-h-\\[400px\\]');
+    expect(blogCssText).toContain('.-translate-y-1\\/2');
+    expect(blogCssText).toContain('.max-h-\\[90dvh\\]');
+    expect(blogCssText).toContain('.tracking-\\[0\\.12em\\]');
+    expect(blogCssText).toContain('.max-w-\\[70\\%\\]');
+    expect(blogCssText).toContain('.w-screen');
+    expect(blogCssText).toContain('.z-70');
+    expect(blogCssText).toContain('.max-w-\\[calc\\(100\\%-2rem\\)\\]');
+    expect(blogCssText).toContain('.min-h-\\[900px\\]');
+
+    const postFrom = join(directory, 'storefront-blog-post.css');
+    const postResult = await postcss([tailwind({ optimize: true })]).process(
+      await readFile(postFrom, 'utf8'),
+      { from: postFrom, map: false }
+    );
+    expect(postResult.css).toContain('.min-h-\\[40vh\\]');
+    expect(postResult.css).toContain('.rounded-3xl');
+    expect(postResult.css).toContain('.border-store-background-text\\/10');
+  }, 30_000);
 });

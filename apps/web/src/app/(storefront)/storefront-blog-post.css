@@ -18,8 +18,12 @@
 @source not inline("bg-card text-card-foreground");
 @source not "./**/*.test.ts";
 @source not "./**/*.test.tsx";
+@source not "../../**/*.test.ts";
+@source not "../../**/*.test.tsx";
 @source "./[slug]/(blog)/blog/[postSlug]";
+@source "./[slug]/storefront-route-not-found-content.tsx";
 @source "../../components/blog/renderer";
 @source "../../components/blog/product-embed.tsx";
 @source "../../components/blog/table-of-contents.tsx";
+@source "../../components/storefront/ogabassey/seo/informational-cluster-panel.tsx";
 /* stylelint-enable scss/at-rule-no-unknown */

@@ -1,15 +1,17 @@
 import { AUTHORITY_HUB_LCP_CSS } from './authority-hub-lcp-css';
 import { BLOG_LISTING_LCP_CSS } from './blog-listing-lcp-css';
 import { BLOG_POST_LCP_CSS } from './blog-post-lcp-css';
+import { compactStorefrontLcpCss } from './compact-storefront-lcp-css';
 import { OGABASSEY_DARK_MODE_LCP_CSS } from './ogabassey-dark-mode-lcp-css';
 import { REPAIR_BOOKING_LCP_CSS } from './repair-booking-lcp-css';
 
 /**
- * Committed LCP copy CSS. Keep this a TS string so Next does not emit a
- * render-blocking stylesheet request on Slow-4G (the former .css import
- * cost ~300ms wasted). Inject via StorefrontLcpCopyStyle.
+ * Shared first-paint LCP copy CSS injected via StorefrontLcpCopyStyle. Keep
+ * this a TS string so Next does not emit a render-blocking stylesheet request
+ * on Slow-4G (the former .css import cost ~300ms wasted). Route-only slices
+ * live in their respective route layouts.
  */
-export const STOREFRONT_LCP_COPY_CSS = `
+export const STOREFRONT_SHARED_LCP_COPY_CSS = compactStorefrontLcpCss(`
 /*
   Lock committed LCP copy to the Inter fallback face so Slow-4G LCP does not
   wait on the 48KB latin Inter file (font-display:swap still made the webfont
@@ -72,8 +74,6 @@ html:has([data-storefront-shell]) *::after {
   margin: 0 !important;
 }
 
-${REPAIR_BOOKING_LCP_CSS}${AUTHORITY_HUB_LCP_CSS}
-
 [data-cwv-lcp-copy="imei"] {
   color: var(--store-background-text, #111827) !important;
   font-size: 1.875rem !important;
@@ -122,10 +122,6 @@ ${REPAIR_BOOKING_LCP_CSS}${AUTHORITY_HUB_LCP_CSS}
   line-height: 1.5 !important;
   max-width: 36rem;
 }
-
-${BLOG_LISTING_LCP_CSS}
-
-${BLOG_POST_LCP_CSS}
 
 ${OGABASSEY_DARK_MODE_LCP_CSS}
 
@@ -270,4 +266,10 @@ body:has([data-compare-hub-intro-resolved]) [data-compare-hub-intro-pending] {
     display: none;
   }
 }
-`;
+`);
+
+/**
+ * Full combined LCP copy CSS contract (shared + route-scoped slices) preserved
+ * for repository CSS guard and partition test suites.
+ */
+export const STOREFRONT_LCP_COPY_CSS = `${STOREFRONT_SHARED_LCP_COPY_CSS}${REPAIR_BOOKING_LCP_CSS}${AUTHORITY_HUB_LCP_CSS}${BLOG_LISTING_LCP_CSS}${BLOG_POST_LCP_CSS}`;

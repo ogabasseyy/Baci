@@ -9,18 +9,26 @@ import {
   RESERVED_SUBDOMAINS,
   ROOT_DOMAIN,
 } from '@/lib/proxy/host';
+import { isSlugShapedIdentifier } from '@/lib/validation';
+import { cartPreflightMerchantHintSchema } from '@/schemas/cart';
 import { requestUsesSharedPlatformHost } from './body-proof-host';
 import { hasRequiredCartEnrollment } from './cart-feature-enrollment';
 import { classifyCartRequestOrigin } from './edge-cart-cors-origin';
 import { extractPreviewMerchantUuid } from './extract-preview-merchant-uuid';
-import { queryHint, resolvePublished } from './merchant-resolution';
+import {
+  MERCHANT_HINT_QUERY_PARAMS,
+  resolvePublished,
+} from './merchant-resolution';
 import type {
   CartRouteMerchant,
   MerchantRpcClient,
   ResolveCartMerchantDeps,
 } from './merchant-resolution-types';
+import { recordVerifiedCartCorsCustomDomain } from './record-verified-cart-cors-custom-domain';
 import { CART_PRIVATE_CACHE_CONTROL, cartErrorResponse } from './response';
-import { warmCartCorsCustomDomains } from './warm-cart-cors-custom-domains';
+
+const PREFLIGHT_UUID_HINT_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const CART_CORS_ALLOW_HEADERS_VALUE =
   'Authorization, Content-Type, X-Baci-Cart-Probe, X-Baci-Client-Credential, X-Handoff-Token';
@@ -159,7 +167,7 @@ async function resolveEnrolledPreflightMerchant(
     if (resolved.ok && merchantCustom === bare) {
       const enrollment = await enrollCandidateMerchant(resolved.merchant, deps);
       if (enrollment.enrolled) {
-        warmCartCorsCustomDomains.setPositive(
+        recordVerifiedCartCorsCustomDomain(
           bare,
           resolved.merchant.slug.toLowerCase()
         );
@@ -170,6 +178,25 @@ async function resolveEnrolledPreflightMerchant(
   }
 
   return { enrolled: false };
+}
+
+function parsePreflightUrlHint(
+  request: Request
+): { hint: string | null; ok: true } | { ok: false } {
+  const url = new URL(request.url);
+  let resolvedHint: string | null = null;
+  for (const param of MERCHANT_HINT_QUERY_PARAMS) {
+    const raw = url.searchParams.get(param);
+    if (raw === null || !raw.trim()) continue;
+    const parsed = cartPreflightMerchantHintSchema.safeParse(raw);
+    if (!parsed.success) return { ok: false };
+    if (resolvedHint === null) {
+      resolvedHint = parsed.data;
+    } else if (resolvedHint !== parsed.data) {
+      return { ok: false };
+    }
+  }
+  return { hint: resolvedHint, ok: true };
 }
 
 async function doesUrlHintMatchPreflightMerchant(
@@ -183,13 +210,22 @@ async function doesUrlHintMatchPreflightMerchant(
     ?.trim()
     .toLowerCase()
     .replace(/^www\./, '');
-  return (
+  if (
     urlHint === slug ||
     urlHint === preflight.previewUuid ||
     urlHint === preflight.merchant.matchedAliasSlug?.toLowerCase() ||
-    Boolean(custom && urlHint.replace(/^www\./, '') === custom) ||
-    (await resolveAlias(urlHint))?.toLowerCase() === slug
-  );
+    (custom && urlHint.replace(/^www\./, '') === custom)
+  ) {
+    return true;
+  }
+  if (
+    !isSlugShapedIdentifier(urlHint) ||
+    urlHint.length > 63 ||
+    PREFLIGHT_UUID_HINT_REGEX.test(urlHint)
+  ) {
+    return false;
+  }
+  return (await resolveAlias(urlHint))?.toLowerCase() === slug;
 }
 
 function preflightError(
@@ -210,7 +246,9 @@ export async function handleCartCorsPreflight(
     .get('access-control-request-method')
     ?.trim()
     .toUpperCase();
+  const parsedHint = parsePreflightUrlHint(request);
   if (
+    !parsedHint.ok ||
     !requestUsesSharedPlatformHost(request, undefined, deps.environment) ||
     originInfo.kind !== 'cross-origin' ||
     !requestedMethod ||
@@ -227,7 +265,7 @@ export async function handleCartCorsPreflight(
     if (
       !preflight.enrolled ||
       !(await doesUrlHintMatchPreflightMerchant(
-        queryHint(request),
+        parsedHint.hint,
         preflight,
         deps.resolveAlias
       ))

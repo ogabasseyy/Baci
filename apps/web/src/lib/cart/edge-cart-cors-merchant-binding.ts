@@ -11,7 +11,7 @@ import {
 import type { CartRequestOriginClassification } from './edge-cart-cors-origin';
 import { extractPreviewMerchantUuid } from './extract-preview-merchant-uuid';
 import type { CartRouteMerchant } from './merchant-resolution-types';
-import { warmCartCorsCustomDomains } from './warm-cart-cors-custom-domains';
+import { recordVerifiedCartCorsCustomDomain } from './record-verified-cart-cors-custom-domain';
 
 function stripLeadingWww(hostname: string): string {
   return hostname.startsWith('www.') ? hostname.slice('www.'.length) : hostname;
@@ -76,7 +76,7 @@ function matchesMerchantDirectly(
     if (customDomain) {
       const bareCustomDomain = stripLeadingWww(customDomain);
       if (stripLeadingWww(originInfo.hostname) === bareCustomDomain) {
-        warmCartCorsCustomDomains.setPositive(bareCustomDomain, slug);
+        recordVerifiedCartCorsCustomDomain(bareCustomDomain, slug);
         return true;
       }
     }
@@ -131,7 +131,7 @@ export async function isCartCorsOriginBoundToMerchant(
     const resolvedMerchantId =
       await options.resolveCustomDomainMerchantId(bare);
     if (resolvedMerchantId?.toLowerCase() === merchant.id.toLowerCase()) {
-      warmCartCorsCustomDomains.setPositive(bare, merchant.slug.toLowerCase());
+      recordVerifiedCartCorsCustomDomain(bare, merchant.slug.toLowerCase());
       return true;
     }
   }

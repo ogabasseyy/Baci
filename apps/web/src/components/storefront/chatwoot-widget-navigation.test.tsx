@@ -86,6 +86,7 @@ describe('ChatwootWidget navigation during initialisation', () => {
       </ChatwootWidget>
     );
     const { rerender } = render(tree());
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     expect(w.__baciChatwootReadyKey).toBeUndefined();
 
@@ -121,6 +122,7 @@ describe('ChatwootWidget navigation during initialisation', () => {
       </ChatwootWidget>
     );
     const { rerender } = render(tree());
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
 
     mocks.pathname = '/shop/products';

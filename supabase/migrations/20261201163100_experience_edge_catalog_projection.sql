@@ -66,8 +66,8 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
         'currency', mc.currency,
         'inStock', avail.in_stock,
         'available', avail.in_stock,
-        'has_variants', jsonb_array_length(vproj.variants_json) > 0,
-        'requiresVariant', jsonb_array_length(vproj.variants_json) > 0,
+        'has_variants', COALESCE(tp.has_variants, false) OR jsonb_array_length(vproj.variants_json) > 0,
+        'requiresVariant', COALESCE(tp.has_variants, false) OR jsonb_array_length(vproj.variants_json) > 0,
         'imageUrl', img_choice.image_url,
         'imageAlt', tp.name,
         'shortSpecs', pg_catalog.left(
@@ -172,6 +172,7 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
   CROSS JOIN LATERAL (
     SELECT CASE
       WHEN COALESCE(vproj.variant_count, 0) > 0 THEN vproj.any_variant_in_stock
+      WHEN COALESCE(tp.has_variants, false) IS TRUE THEN false
       WHEN tp.inventory_tracking_policy = 'serialized_strict' THEN COALESCE(sb.public_available_units, 0) > 0
       WHEN tp.inventory_tracking_policy = 'serialized_then_unlimited' THEN true
       WHEN tp.manage_stock IS FALSE THEN true

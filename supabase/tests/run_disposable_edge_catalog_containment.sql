@@ -220,6 +220,8 @@ BEGIN
   IF v_s2 IS NULL OR v_a2 IS NULL OR NOT (v_s2 > v_s1) OR NOT (v_a2 > v_a1) THEN
     RAISE EXCEPTION 'Price update must bump structure and availability';
   END IF;
+  INSERT INTO public.products (id, merchant_id, name, slug, price, has_variants, manage_stock, status)
+  VALUES ('30000000-0000-4000-8000-000000000002', v_m, 'Unpopulated Parent', 'unpopulated-parent', 900000, true, false, 'active');
 END $$;
 
 SET LOCAL ROLE anon;
@@ -245,6 +247,11 @@ BEGIN
   v_pdp := public.get_edge_storefront_product(v_m, 'galaxy-s26-ultra', NULL, 'S26U-512-TI', 'phones', NULL);
   IF v_pdp IS NULL OR v_pdp->'product' IS NULL OR (v_pdp->'product'->'variants'->0->>'inStock')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Serialized PDP availability mismatch: %', v_pdp;
+  END IF;
+  v_pdp := public.get_edge_storefront_product(v_m, 'unpopulated-parent', NULL, NULL, NULL, NULL);
+  IF (v_pdp->'product'->>'requiresVariant')::boolean IS NOT TRUE
+     OR (v_pdp->'product'->>'inStock')::boolean IS NOT FALSE THEN
+    RAISE EXCEPTION 'Unpopulated variant parent must fail closed: %', v_pdp;
   END IF;
 END $$;
 RESET ROLE;

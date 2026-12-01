@@ -13,6 +13,16 @@ export type EdgeAddInput = Omit<
   'kind'
 >;
 
+export type PendingCartMutation =
+  | { kind: 'create'; operationId: string; input: EdgeAddInput }
+  | {
+      kind: 'command';
+      operationId: string;
+      expectedVersion: number;
+      command: Record<string, unknown>;
+      fallbackAdd?: EdgeAddInput;
+    };
+
 export function buildCartLineItem(input: EdgeAddInput) {
   return {
     productId: input.productId,

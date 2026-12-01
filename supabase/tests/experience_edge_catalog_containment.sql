@@ -127,8 +127,8 @@ BEGIN
       v_s0, v_s1, v_a0, v_a1;
   END IF;
 
-  -- Structural price update bumps BOTH generations.
-  UPDATE public.products SET price = 1860000 WHERE id = v_prod;
+  -- Structural update on specifications (public non-core column) bumps BOTH generations.
+  UPDATE public.products SET specifications = '{"chip":"A18 Pro"}'::jsonb WHERE id = v_prod;
 
   SELECT catalog_structure_generation, availability_generation
   INTO STRICT v_s2, v_a2
@@ -136,9 +136,17 @@ BEGIN
   WHERE merchant_id = v_pub_merchant;
 
   IF v_s2 IS NULL OR v_a2 IS NULL OR NOT (v_s2 > v_s1) OR NOT (v_a2 > v_a1) THEN
-    RAISE EXCEPTION 'Expected price update to bump both structure_gen (% -> %) and avail_gen (% -> %)',
+    RAISE EXCEPTION 'Expected specifications update to bump both structure_gen (% -> %) and avail_gen (% -> %)',
       v_s1, v_s2, v_a1, v_a2;
   END IF;
+
+  -- Parent product with has_variants=true and zero public variants must preserve requiresVariant=true and fail closed on stock.
+  INSERT INTO public.products (
+    id, merchant_id, name, slug, price, has_variants, manage_stock, status
+  ) VALUES (
+    '00000000-0000-4000-8000-0000000ec309', v_pub_merchant, 'Empty Variant Parent',
+    'empty-variant-parent', 500000, true, false, 'active'
+  );
 END $$;
 
 -- 4. Execute PostgREST-equivalent direct SELECTs and RPCs under SET LOCAL ROLE anon.
@@ -209,10 +217,21 @@ BEGIN
     RAISE EXCEPTION 'PDP RPC leaked cost_price data: %', v_pdp;
   END IF;
 
-  v_avail := public.get_edge_storefront_availability(v_pub_merchant, ARRAY[v_prod]);
-  IF jsonb_array_length(v_avail->'products') <> 1
-     OR (v_avail->'products'->0->>'inStock')::boolean IS NOT TRUE THEN
+  v_avail := public.get_edge_storefront_availability(
+    v_pub_merchant,
+    ARRAY[v_prod, '00000000-0000-4000-8000-0000000ec309'::uuid]
+  );
+  IF jsonb_array_length(v_avail->'products') <> 2
+     OR (v_avail->'products'->0->>'inStock')::boolean IS NOT TRUE
+     OR (v_avail->'products'->1->>'requiresVariant')::boolean IS NOT TRUE
+     OR (v_avail->'products'->1->>'inStock')::boolean IS NOT FALSE THEN
     RAISE EXCEPTION 'Unexpected get_edge_storefront_availability payload: %', v_avail;
+  END IF;
+
+  v_pdp := public.get_edge_storefront_product(v_pub_merchant, 'empty-variant-parent', NULL, NULL, NULL, NULL);
+  IF (v_pdp->'product'->>'requiresVariant')::boolean IS NOT TRUE
+     OR (v_pdp->'product'->>'inStock')::boolean IS NOT FALSE THEN
+    RAISE EXCEPTION 'Empty variant parent must preserve requiresVariant=true and inStock=false: %', v_pdp;
   END IF;
 
   -- Unpublished merchant must never leak products to anon.

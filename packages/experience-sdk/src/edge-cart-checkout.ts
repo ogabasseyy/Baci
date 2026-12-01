@@ -146,16 +146,24 @@ export function createEdgeCheckoutActions(deps: EdgeCheckoutActionsDeps) {
             : 'Untrusted checkout handoff URL',
       };
     }
+    const issuedAt = deps.nowFn();
     const parsedExpiry =
       typeof res.data.expiresAt === 'string'
         ? Date.parse(res.data.expiresAt)
         : Number.NaN;
+    if (Number.isFinite(parsedExpiry) && parsedExpiry <= issuedAt) {
+      return {
+        status: 'error',
+        code: 'SNAPSHOT_STALE',
+        message: 'Checkout handoff token already expired',
+      };
+    }
     pendingHandoff = {
       url: validated.url,
       handoffId: validated.handoffId,
       expiresAt: Number.isFinite(parsedExpiry)
         ? parsedExpiry
-        : deps.nowFn() + DEFAULT_PENDING_HANDOFF_TTL_MS,
+        : issuedAt + DEFAULT_PENDING_HANDOFF_TTL_MS,
       sessionToken: stored.token,
     };
     return completeHandoffNavigation(pendingHandoff);

@@ -94,31 +94,18 @@ BEGIN
     IF TG_OP <> 'INSERT' THEN old_merchant := OLD.merchant_id; END IF;
     IF TG_OP <> 'DELETE' THEN new_merchant := NEW.merchant_id; END IF;
     IF TG_OP = 'UPDATE' AND OLD.merchant_id IS NOT DISTINCT FROM NEW.merchant_id THEN
-      IF (
-        to_jsonb(OLD)->'name', to_jsonb(OLD)->'slug', to_jsonb(OLD)->'sku',
-        to_jsonb(OLD)->'description', to_jsonb(OLD)->'meta_description',
-        to_jsonb(OLD)->'price', to_jsonb(OLD)->'compare_at_price',
-        to_jsonb(OLD)->'brand', to_jsonb(OLD)->'condition',
-        to_jsonb(OLD)->'category', to_jsonb(OLD)->'category_id',
-        to_jsonb(OLD)->'images', to_jsonb(OLD)->'manage_stock',
-        to_jsonb(OLD)->'has_variants', to_jsonb(OLD)->'inventory_tracking_policy',
-        to_jsonb(OLD)->'status', to_jsonb(OLD)->'is_parent', to_jsonb(OLD)->'parent_product_id'
-      ) IS NOT DISTINCT FROM (
-        to_jsonb(NEW)->'name', to_jsonb(NEW)->'slug', to_jsonb(NEW)->'sku',
-        to_jsonb(NEW)->'description', to_jsonb(NEW)->'meta_description',
-        to_jsonb(NEW)->'price', to_jsonb(NEW)->'compare_at_price',
-        to_jsonb(NEW)->'brand', to_jsonb(NEW)->'condition',
-        to_jsonb(NEW)->'category', to_jsonb(NEW)->'category_id',
-        to_jsonb(NEW)->'images', to_jsonb(NEW)->'manage_stock',
-        to_jsonb(NEW)->'has_variants', to_jsonb(NEW)->'inventory_tracking_policy',
-        to_jsonb(NEW)->'status', to_jsonb(NEW)->'is_parent', to_jsonb(NEW)->'parent_product_id'
-      ) THEN
-        IF (to_jsonb(OLD)->'stock', to_jsonb(OLD)->'stock_quantity')
-           IS NOT DISTINCT FROM
-           (to_jsonb(NEW)->'stock', to_jsonb(NEW)->'stock_quantity')
-        THEN
-          RETURN NEW;
-        END IF;
+      -- Compare all columns except internal/telemetry fields (cost_price, updated_at,
+      -- view_count, search_vector) so every anon-readable structural column invalidates caches.
+      IF (to_jsonb(OLD) - ARRAY['cost_price', 'updated_at', 'view_count', 'search_vector'])
+         IS NOT DISTINCT FROM
+         (to_jsonb(NEW) - ARRAY['cost_price', 'updated_at', 'view_count', 'search_vector'])
+      THEN
+        RETURN NEW;
+      END IF;
+      IF (to_jsonb(OLD) - ARRAY['cost_price', 'updated_at', 'view_count', 'search_vector', 'stock', 'stock_quantity'])
+         IS NOT DISTINCT FROM
+         (to_jsonb(NEW) - ARRAY['cost_price', 'updated_at', 'view_count', 'search_vector', 'stock', 'stock_quantity'])
+      THEN
         availability_only := true;
       END IF;
     END IF;
@@ -150,18 +137,16 @@ BEGIN
       AND TG_OP = 'UPDATE'
       AND OLD.product_id IS NOT DISTINCT FROM NEW.product_id
     THEN
-      IF (
-        to_jsonb(OLD)->'sku', to_jsonb(OLD)->'attributes', to_jsonb(OLD)->'condition',
-        to_jsonb(OLD)->'price_override', to_jsonb(OLD)->'images', to_jsonb(OLD)->'primary_image',
-        to_jsonb(OLD)->'inventory_tracking_policy', to_jsonb(OLD)->'is_inventory_anchor'
-      ) IS NOT DISTINCT FROM (
-        to_jsonb(NEW)->'sku', to_jsonb(NEW)->'attributes', to_jsonb(NEW)->'condition',
-        to_jsonb(NEW)->'price_override', to_jsonb(NEW)->'images', to_jsonb(NEW)->'primary_image',
-        to_jsonb(NEW)->'inventory_tracking_policy', to_jsonb(NEW)->'is_inventory_anchor'
-      ) THEN
-        IF (to_jsonb(OLD)->'stock_quantity') IS NOT DISTINCT FROM (to_jsonb(NEW)->'stock_quantity') THEN
-          RETURN NEW;
-        END IF;
+      IF (to_jsonb(OLD) - ARRAY['cost_price', 'updated_at'])
+         IS NOT DISTINCT FROM
+         (to_jsonb(NEW) - ARRAY['cost_price', 'updated_at'])
+      THEN
+        RETURN NEW;
+      END IF;
+      IF (to_jsonb(OLD) - ARRAY['cost_price', 'updated_at', 'stock_quantity'])
+         IS NOT DISTINCT FROM
+         (to_jsonb(NEW) - ARRAY['cost_price', 'updated_at', 'stock_quantity'])
+      THEN
         availability_only := true;
       END IF;
     END IF;

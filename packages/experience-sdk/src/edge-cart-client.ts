@@ -11,6 +11,7 @@ import {
   emptyPublicCart,
   isRebootstrapTrigger,
   normalizeEdgeApiOrigin,
+  type PendingCartMutation,
   staleCartError,
 } from './edge-cart-http';
 import {
@@ -79,7 +80,7 @@ export function createEdgeCartClient(
     });
 
   let queue: Promise<unknown> = Promise.resolve();
-  let pendingCreate: { operationId: string; input: EdgeAddInput } | null = null;
+  let pendingMutation: PendingCartMutation | null = null;
 
   const serialize = <T>(task: () => Promise<T>): Promise<T> => {
     const next = queue.then(task, task);
@@ -122,12 +123,13 @@ export function createEdgeCartClient(
         isRebootstrapTrigger(res.status, code)
       ) {
         clearEdgeCartSession(merchantSlug, options.storage);
-        return createFreshCartWithLine(input, crypto.randomUUID(), false);
+        return createFreshCartWithLine(input, operationId, false);
       }
       if (res.timedOut || res.status === 0 || res.status >= 500) {
-        pendingCreate = { operationId, input };
+        pendingMutation = { kind: 'create', operationId, input };
         return { status: 'indeterminate', operationId };
       }
+      if (pendingMutation?.operationId === operationId) pendingMutation = null;
       return {
         status: 'error',
         code: res.status === 429 ? 'QUOTA_EXCEEDED' : 'INVALID_REQUEST',
@@ -139,7 +141,7 @@ export function createEdgeCartClient(
     }
     const mapped = persistServerCart(current.token, res.data);
     if (!mapped) return staleCartError('Malformed cart create response');
-    pendingCreate = null;
+    pendingMutation = null;
     return { status: 'ok', value: mapped };
   };
 
@@ -173,25 +175,30 @@ export function createEdgeCartClient(
 
   const runSessionCommand = async (
     command: Record<string, unknown>,
-    fallbackAdd?: EdgeAddInput
+    fallbackAdd?: EdgeAddInput,
+    replayOperationId?: string,
+    replayExpectedVersion?: number
   ): Promise<CartBridgeResult> => {
-    const operationId = crypto.randomUUID();
+    const operationId = replayOperationId ?? crypto.randomUUID();
+    const clearPending = () => {
+      if (pendingMutation?.operationId === operationId) pendingMutation = null;
+    };
     const stored = readEdgeCartSession(merchantSlug, nowFn(), options.storage);
     if (stored?.scope !== 'session') {
-      return fallbackAdd
-        ? createFreshCartWithLine(fallbackAdd, operationId, true)
-        : { status: 'ok', value: emptyPublicCart(defaultCurrency) };
+      if (fallbackAdd) {
+        return createFreshCartWithLine(fallbackAdd, operationId, true);
+      }
+      clearPending();
+      return { status: 'ok', value: emptyPublicCart(defaultCurrency) };
     }
+    const expectedVersion =
+      replayExpectedVersion ?? Math.max(1, stored.version);
     const res = await requestJson(
       `/api/storefront/cart/commands?merchantSlug=${encodeURIComponent(merchantSlug)}`,
       {
         method: 'POST',
         token: stored.token,
-        body: {
-          command,
-          expectedVersion: Math.max(1, stored.version),
-          operationId,
-        },
+        body: { command, expectedVersion, operationId },
       }
     );
     if (!res.ok) {
@@ -200,29 +207,33 @@ export function createEdgeCartClient(
       if (!res.data.cart && isRebootstrapTrigger(res.status, code)) {
         clearEdgeCartSession(merchantSlug, options.storage);
         if (fallbackAdd) {
-          return createFreshCartWithLine(
-            fallbackAdd,
-            crypto.randomUUID(),
-            false
-          );
+          return createFreshCartWithLine(fallbackAdd, operationId, false);
         }
+        clearPending();
         await bootstrapSession();
         return { status: 'ok', value: emptyPublicCart(defaultCurrency) };
       }
-      if (res.data.cart) {
-        const syncedCart = persistServerCart(stored.token, res.data);
-        if (res.status === 409 || code === 'version_conflict') {
-          return {
-            status: 'conflict',
-            currentVersion: syncedCart?.version ?? stored.version + 1,
-          };
-        }
-      } else if (res.status === 409 || code === 'version_conflict') {
-        return { status: 'conflict', currentVersion: stored.version + 1 };
+      const syncedCart = res.data.cart
+        ? persistServerCart(stored.token, res.data)
+        : null;
+      if (res.status === 409 || code === 'version_conflict') {
+        clearPending();
+        return {
+          status: 'conflict',
+          currentVersion: syncedCart?.version ?? stored.version + 1,
+        };
       }
       if (res.timedOut || res.status === 0 || res.status >= 500) {
+        pendingMutation = {
+          kind: 'command',
+          operationId,
+          expectedVersion,
+          command,
+          fallbackAdd,
+        };
         return { status: 'indeterminate', operationId };
       }
+      clearPending();
       return {
         status: 'error',
         code: res.status === 429 ? 'QUOTA_EXCEEDED' : 'INVALID_REQUEST',
@@ -231,7 +242,7 @@ export function createEdgeCartClient(
     }
     const mapped = persistServerCart(stored.token, res.data);
     if (!mapped) return staleCartError('Malformed cart command response');
-    pendingCreate = null;
+    pendingMutation = null;
     return { status: 'ok', value: mapped };
   };
 
@@ -250,20 +261,17 @@ export function createEdgeCartClient(
     readPublic: () => serialize(readPublicUnlocked),
     reconcile: (opId) =>
       serialize(async () => {
-        const stored = readEdgeCartSession(
-          merchantSlug,
-          nowFn(),
-          options.storage
-        );
-        if (stored?.scope === 'session') {
-          const cur = await readPublicUnlocked();
-          return cur.status === 'ok'
-            ? cur
-            : { status: 'indeterminate', operationId: opId };
+        if (pendingMutation?.operationId !== opId) {
+          return { status: 'indeterminate', operationId: opId };
         }
-        return pendingCreate?.operationId === opId
-          ? createFreshCartWithLine(pendingCreate.input, opId, false)
-          : { status: 'indeterminate', operationId: opId };
+        return pendingMutation.kind === 'create'
+          ? await createFreshCartWithLine(pendingMutation.input, opId, false)
+          : await runSessionCommand(
+              pendingMutation.command,
+              pendingMutation.fallbackAdd,
+              opId,
+              pendingMutation.expectedVersion
+            );
       }),
     add: (input) =>
       serialize(() =>

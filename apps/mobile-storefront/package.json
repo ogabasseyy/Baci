@@ -22,7 +22,7 @@
     "lint": "biome check .",
     "typecheck": "NODE_OPTIONS='--max-old-space-size=4096' tsc --noEmit",
     "typecheck:ci": "pnpm run typecheck",
-    "test": "pnpm exec jest && pnpm exec node --test ios/podfile-precompiled-modules-precedence.test.mjs android/settings-gradle-include-build.test.mjs config/*.test.mjs scripts/*.test.mjs"
+    "test": "pnpm exec jest && pnpm exec node --test ios/podfile-precompiled-modules-precedence.test.mjs android/settings-gradle-include-build.test.mjs config/*.test.mjs scripts/*.test.mjs scripts/splash-animation/*.test.mjs"
   },
   "dependencies": {
     "@baci/shared": "workspace:*",

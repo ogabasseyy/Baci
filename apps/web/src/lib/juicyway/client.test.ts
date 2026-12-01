@@ -234,4 +234,69 @@ describe('juicywayRequest', () => {
       expect(result.error).toBe('Invalid JSON response from Juicyway');
     }
   });
+
+  it('extracts nested error.message from Juicyway JSON error envelopes', async () => {
+    const { juicywayRequest } = await loadClient();
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      text: () =>
+        Promise.resolve(
+          JSON.stringify({
+            status: 'error',
+            error: {
+              message: 'Invalid crypto chain',
+              code: 'INVALID_CHAIN',
+            },
+          })
+        ),
+    });
+
+    const result = await juicywayRequest('/payment-sessions', {
+      method: 'POST',
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.code).toBe('HTTP_400');
+      expect(result.error).toBe('Invalid crypto chain');
+    }
+  });
+
+  it('does not leak raw JSON when an error object has no message', async () => {
+    const { juicywayRequest } = await loadClient();
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: () => Promise.resolve(JSON.stringify({ internal: 'debug-blob' })),
+    });
+
+    const result = await juicywayRequest('/payment-sessions');
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.code).toBe('HTTP_500');
+      expect(result.error).toBe('API request failed: 500');
+    }
+  });
+
+  it('returns INVALID_RESPONSE instead of NETWORK_ERROR when fallback response.json() throws', async () => {
+    const { juicywayRequest } = await loadClient();
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(new SyntaxError('Unexpected token')),
+    });
+
+    const result = await juicywayRequest('/payment-sessions');
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.code).toBe('INVALID_RESPONSE');
+      expect(result.error).toBe('Invalid JSON response from Juicyway');
+    }
+  });
 });

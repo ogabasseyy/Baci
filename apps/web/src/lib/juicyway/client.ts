@@ -43,14 +43,43 @@ async function parseJuicywayResponseBody(response: Response): Promise<{
     }
   }
 
-  const parsed: unknown = await response.json();
-  return {
-    data:
-      parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : null,
-    rawText: '',
-  };
+  try {
+    const parsed: unknown = await response.json();
+    return {
+      data:
+        parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : null,
+      rawText: '',
+    };
+  } catch {
+    return { data: null, rawText: '' };
+  }
+}
+
+function extractJuicywayErrorMessage(
+  data: Record<string, unknown> | null,
+  rawText: string,
+  status: number
+): string {
+  if (data) {
+    if (typeof data.message === 'string' && data.message.trim()) {
+      return data.message.trim();
+    }
+    if (
+      data.error &&
+      typeof data.error === 'object' &&
+      !Array.isArray(data.error)
+    ) {
+      const nestedMessage = (data.error as Record<string, unknown>).message;
+      if (typeof nestedMessage === 'string' && nestedMessage.trim()) {
+        return nestedMessage.trim();
+      }
+    }
+    return `API request failed: ${status}`;
+  }
+
+  return rawText.trim() || `API request failed: ${status}`;
 }
 
 export async function juicywayRequest<T>(
@@ -88,10 +117,11 @@ export async function juicywayRequest<T>(
     });
 
     if (!response.ok) {
-      const apiMessage =
-        (typeof data?.message === 'string' && data.message.trim()) ||
-        rawText.trim() ||
-        `API request failed: ${response.status}`;
+      const apiMessage = extractJuicywayErrorMessage(
+        data,
+        rawText,
+        response.status
+      );
 
       logger.error({
         message: 'Juicyway API Error',

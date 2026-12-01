@@ -22,13 +22,23 @@ export interface JuicywayVerifiedPayment {
   reference?: string;
 }
 
-function isJuicywayPaymentStatus(
+function normalizeJuicywayPaymentStatus(
   value: unknown
-): value is JuicywayPaymentStatus {
-  return (
-    typeof value === 'string' &&
-    (JUICYWAY_STATUSES as readonly string[]).includes(value)
-  );
+): JuicywayPaymentStatus | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const normalized = value.trim().toLowerCase();
+  // Juicyway's stablecoin capture docs return "captured" as a non-terminal
+  // state while awaiting on-chain settlement.
+  if (normalized === 'captured') {
+    return 'processing';
+  }
+
+  return (JUICYWAY_STATUSES as readonly string[]).includes(normalized)
+    ? (normalized as JuicywayPaymentStatus)
+    : null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -43,15 +53,23 @@ function toVerifiedPayment(
     return null;
   }
 
-  const nestedPayment = isRecord(raw.payment) ? raw.payment : null;
-  const candidate = nestedPayment ?? raw;
-  const status = isJuicywayPaymentStatus(candidate.status)
-    ? candidate.status
-    : isJuicywayPaymentStatus(raw.status)
-      ? raw.status
-      : null;
+  const candidate = isRecord(raw.payment) ? raw.payment : raw;
+  const status = normalizeJuicywayPaymentStatus(candidate.status);
 
   if (!status) {
+    return null;
+  }
+
+  if (
+    typeof candidate.amount !== 'number' ||
+    !Number.isFinite(candidate.amount)
+  ) {
+    return null;
+  }
+
+  const currency =
+    typeof candidate.currency === 'string' ? candidate.currency.trim() : '';
+  if (!currency) {
     return null;
   }
 
@@ -60,31 +78,35 @@ function toVerifiedPayment(
       typeof candidate.id === 'string' && candidate.id.length > 0
         ? candidate.id
         : fallbackId,
-    amount:
-      typeof candidate.amount === 'number' && Number.isFinite(candidate.amount)
-        ? candidate.amount
-        : 0,
-    currency: typeof candidate.currency === 'string' ? candidate.currency : '',
+    amount: candidate.amount,
+    currency,
     status,
-    ...(typeof candidate.reference === 'string'
+    ...(typeof candidate.reference === 'string' &&
+    candidate.reference.length > 0
       ? { reference: candidate.reference }
-      : typeof raw.reference === 'string'
-        ? { reference: raw.reference }
-        : {}),
+      : {}),
   };
 }
 
 /**
- * Verify a payment status
+ * Verify a payment status.
+ *
+ * When a distinct `sessionId` is provided, the session endpoint is queried
+ * with `sessionId` first and `paymentId` is reserved for the `/payments/{id}`
+ * fallback.
  */
-export async function verifyPayment(paymentId: string): Promise<
+export async function verifyPayment(
+  paymentId: string,
+  sessionId?: string
+): Promise<
   JuicywayResult<{
     success: boolean;
     status: JuicywayPaymentStatus;
     payment: JuicywayVerifiedPayment;
   }>
 > {
-  const sessionResult = await getPaymentSession(paymentId);
+  const sessionLookupId = sessionId || paymentId;
+  const sessionResult = await getPaymentSession(sessionLookupId);
 
   if (sessionResult.success) {
     const payment = toVerifiedPayment(sessionResult.data, paymentId);

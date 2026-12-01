@@ -23,7 +23,12 @@ describe('verifyPayment', () => {
     const paymentId = '550e8400-e29b-41d4-a716-446655440000';
     mockJuicywayRequest.mockResolvedValue({
       success: true,
-      data: { id: paymentId, status: 'succeeded', amount: 5000 },
+      data: {
+        id: paymentId,
+        status: 'succeeded',
+        amount: 5000,
+        currency: 'USDT',
+      },
     });
 
     const result = await verifyPayment(paymentId);
@@ -35,7 +40,7 @@ describe('verifyPayment', () => {
       expect(result.data.payment).toEqual({
         id: paymentId,
         amount: 5000,
-        currency: '',
+        currency: 'USDT',
         status: 'succeeded',
       });
     }
@@ -45,7 +50,7 @@ describe('verifyPayment', () => {
     const paymentId = '550e8400-e29b-41d4-a716-446655440000';
     mockJuicywayRequest.mockResolvedValue({
       success: true,
-      data: { id: paymentId, status: 'failed', amount: 5000 },
+      data: { id: paymentId, status: 'failed', amount: 5000, currency: 'USDT' },
     });
 
     const result = await verifyPayment(paymentId);
@@ -67,15 +72,16 @@ describe('verifyPayment', () => {
     expect(mockJuicywayRequest).not.toHaveBeenCalled();
   });
 
-  it('verifies via /payment-sessions/{id} and unwraps nested payment without calling /payments/{id}', async () => {
-    const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+  it('queries /payment-sessions/{sessionId} first when a distinct sessionId is provided', async () => {
+    const paymentId = '550e8400-e29b-41d4-a716-446655440000';
+    const sessionId = '660e8400-e29b-41d4-a716-446655440111';
     mockJuicywayRequest.mockResolvedValueOnce({
       success: true,
       data: {
         data: {
           status: 'pending',
           payment: {
-            id: sessionId,
+            id: paymentId,
             status: 'succeeded',
             amount: 18827,
             currency: 'USDT',
@@ -85,14 +91,14 @@ describe('verifyPayment', () => {
       },
     });
 
-    const result = await verifyPayment(sessionId);
+    const result = await verifyPayment(paymentId, sessionId);
 
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.success).toBe(true);
       expect(result.data.status).toBe('succeeded');
       expect(result.data.payment).toEqual({
-        id: sessionId,
+        id: paymentId,
         amount: 18827,
         currency: 'USDT',
         status: 'succeeded',
@@ -106,8 +112,37 @@ describe('verifyPayment', () => {
     );
   });
 
-  it('falls back to /payments/{id} when /payment-sessions/{id} returns HTTP_404', async () => {
+  it('normalizes post-capture "captured" status to non-terminal "processing"', async () => {
+    const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+    mockJuicywayRequest.mockResolvedValueOnce({
+      success: true,
+      data: {
+        data: {
+          status: 'captured',
+          payment: {
+            id: sessionId,
+            status: 'captured',
+            amount: 18827,
+            currency: 'USDT',
+            reference: 'baci_captured_1',
+          },
+        },
+      },
+    });
+
+    const result = await verifyPayment(sessionId);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.success).toBe(false);
+      expect(result.data.status).toBe('processing');
+      expect(result.data.payment.status).toBe('processing');
+    }
+  });
+
+  it('falls back to /payments/{paymentId} when /payment-sessions/{sessionId} returns HTTP_404', async () => {
     const paymentId = '550e8400-e29b-41d4-a716-446655440000';
+    const sessionId = '660e8400-e29b-41d4-a716-446655440111';
     mockJuicywayRequest
       .mockResolvedValueOnce({
         success: false,
@@ -125,7 +160,7 @@ describe('verifyPayment', () => {
         },
       });
 
-    const result = await verifyPayment(paymentId);
+    const result = await verifyPayment(paymentId, sessionId);
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -134,6 +169,11 @@ describe('verifyPayment', () => {
       expect(result.data.payment.reference).toBe('ref_fallback');
     }
     expect(mockJuicywayRequest).toHaveBeenCalledTimes(2);
+    expect(mockJuicywayRequest).toHaveBeenNthCalledWith(
+      1,
+      `/payment-sessions/${sessionId}`,
+      { method: 'GET', signal: undefined }
+    );
     expect(mockJuicywayRequest).toHaveBeenNthCalledWith(
       2,
       `/payments/${paymentId}`,
@@ -159,11 +199,29 @@ describe('verifyPayment', () => {
     expect(mockJuicywayRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('returns INVALID_RESPONSE when session response has no valid status', async () => {
+  it('returns INVALID_RESPONSE when amount or currency is missing', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     mockJuicywayRequest.mockResolvedValueOnce({
       success: true,
-      data: { id: sessionId, status: 'unexpected_status' },
+      data: { id: sessionId, status: 'succeeded' },
+    });
+
+    const result = await verifyPayment(sessionId);
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.code).toBe('INVALID_RESPONSE');
+    }
+  });
+
+  it('returns INVALID_RESPONSE instead of cross-sourcing status when nested payment lacks status', async () => {
+    const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+    mockJuicywayRequest.mockResolvedValueOnce({
+      success: true,
+      data: {
+        status: 'pending',
+        payment: { id: sessionId, amount: 5000, currency: 'USDT' },
+      },
     });
 
     const result = await verifyPayment(sessionId);

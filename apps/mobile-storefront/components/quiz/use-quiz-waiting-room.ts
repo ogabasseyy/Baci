@@ -6,6 +6,8 @@ import { randomDelay } from './quiz-random-delay';
 import {
   WAITING_ROOM_KICKOFF_SPREAD_MS,
   WAITING_ROOM_LATE_JOIN_SPREAD_MS,
+} from './quiz-waiting-room-constants';
+import {
   waitingRoomPendingDelay,
   waitingRoomRetryDelay,
 } from './quiz-waiting-room-retry-delay';

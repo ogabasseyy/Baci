@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetPlatformBlogOgImageData, mockImageResponse } = vi.hoisted(
-  () => ({
+const { mockConnection, mockGetPlatformBlogOgImageData, mockImageResponse } =
+  vi.hoisted(() => ({
+    mockConnection: vi.fn().mockResolvedValue(undefined),
     mockGetPlatformBlogOgImageData: vi.fn(),
     mockImageResponse: vi.fn(function ImageResponse(
       element: unknown,
@@ -9,11 +10,14 @@ const { mockGetPlatformBlogOgImageData, mockImageResponse } = vi.hoisted(
     ) {
       return { element, options };
     }),
-  })
-);
+  }));
 
 vi.mock('next/og', () => ({
   ImageResponse: mockImageResponse,
+}));
+
+vi.mock('next/server', () => ({
+  connection: mockConnection,
 }));
 
 vi.mock('@/app/(platform)/blog/[slug]/opengraph-image-data', () => ({
@@ -119,6 +123,8 @@ describe('platform blog post OG image route', () => {
         slug: 'missing-post',
       }),
     });
+
+    expect(mockConnection).toHaveBeenCalledOnce();
 
     const { element, options } = getLastImageResponseCall();
     expect(collectText(element)).toContain('Post Not Found');

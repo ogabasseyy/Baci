@@ -115,9 +115,9 @@ function expectBoundedSrcSet(
   expect(Math.min(...widths)).toBeGreaterThanOrEqual(minWidth);
   expect(Math.max(...widths)).toBeLessThanOrEqual(maxWidth);
   expect(srcSet).toContain(`${maxWidth}w`);
-  expect(srcSet).not.toMatch(/\b(?:32|256|2048|3840)w\b/);
-  if (maxWidth < 1440) {
-    expect(srcSet).not.toMatch(/\b(?:1440|1920)w\b/);
+  expect(srcSet).not.toMatch(/\b(?:32|256|3840)w\b/);
+  if (maxWidth < 2048) {
+    expect(srcSet).not.toContain('2048w');
   }
 }
 

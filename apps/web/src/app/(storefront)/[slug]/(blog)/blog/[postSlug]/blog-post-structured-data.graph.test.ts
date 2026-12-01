@@ -147,4 +147,43 @@ describe('buildBlogPostSchemaGraph', () => {
       url: 'https://ogabassey.com/logo.png',
     });
   });
+
+  it('does not transplant organization author image onto the canonical org node', () => {
+    const structuredData = buildBlogPostStructuredData({
+      author: {
+        image: 'https://cdn.ogabassey.com/authors/editorial-team.jpg',
+        name: 'Ogabassey',
+        type: 'Organization',
+        url: 'https://ogabassey.com/editorial',
+      },
+      baseUrl: 'https://ogabassey.com',
+      blogIndexUrl: 'https://ogabassey.com/blog',
+      content: '<p>Editorial.</p>',
+      merchant: {
+        business_name: 'Ogabassey',
+        logo_url: null,
+        slug: 'ogabassey',
+        social_media: null,
+      },
+      post: {
+        author_name: null,
+        published_at: '2026-06-25T08:00:00.000Z',
+        title: 'Editorial',
+      },
+      postUrl: 'https://ogabassey.com/blog/editorial',
+    });
+
+    const graph = buildBlogPostSchemaGraph(structuredData);
+    const orgNode = graph['@graph'][0] as Record<string, unknown>;
+    const postNode = graph['@graph'][1] as Record<string, unknown>;
+    expect(orgNode.image).toBeUndefined();
+    expect(orgNode.url).toBe('https://ogabassey.com');
+    expect(orgNode.logo).toEqual({
+      '@type': 'ImageObject',
+      url: 'https://ogabassey.com/logo.png',
+    });
+    expect(postNode.author).toEqual({
+      '@id': 'https://ogabassey.com#organization',
+    });
+  });
 });

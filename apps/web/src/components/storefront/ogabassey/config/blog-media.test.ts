@@ -46,12 +46,12 @@ describe('blog media config', () => {
     expect(NEXT_IMAGE_QUALITIES).toContain(BLOG_HERO_IMAGE_QUALITY);
   });
 
-  it('exposes responsive sizes, intrinsic 16:9 dimensions, and 384-1200w bounds for the blog post hero', () => {
+  it('exposes responsive sizes, intrinsic 16:9 dimensions, and 384-2048w bounds for the blog post hero', () => {
     expect(BLOG_POST_HERO_IMAGE_SIZES).toContain('calc(100vw - 80px)');
     expect(BLOG_POST_HERO_IMAGE_SIZES).toContain('1056px');
     expect(BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH).toBe(1200);
     expect(BLOG_POST_HERO_MIN_SRCSET_WIDTH).toBe(384);
-    expect(BLOG_POST_HERO_MAX_SRCSET_WIDTH).toBe(1200);
+    expect(BLOG_POST_HERO_MAX_SRCSET_WIDTH).toBe(2048);
     expect(BLOG_POST_HERO_IMAGE_WIDTH).toBe(1200);
     expect(BLOG_POST_HERO_IMAGE_HEIGHT).toBe(675);
 
@@ -60,7 +60,12 @@ describe('blog media config', () => {
         width >= BLOG_POST_HERO_MIN_SRCSET_WIDTH &&
         width <= BLOG_POST_HERO_MAX_SRCSET_WIDTH
     );
-    expect(boundedPostHeroWidths).toEqual([640, 750, 828, 1080, 1200]);
+    expect(boundedPostHeroWidths).toEqual([
+      640, 750, 828, 1080, 1200, 1440, 1920, 2048,
+    ]);
+    expect(pickCandidateWidth(1056 * 2, [384, ...boundedPostHeroWidths])).toBe(
+      2048
+    );
   });
 
   it('caps blog post related-article cards to 384-750w with 16:9 dimensions', () => {

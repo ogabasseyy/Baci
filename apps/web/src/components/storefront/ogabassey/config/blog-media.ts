@@ -37,11 +37,12 @@ export const BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH = 1200;
 /**
  * Width bounds and intrinsic `16:9` dimensions for the blog post hero.
  *
- * Matches the `1056px` desktop cap in `BLOG_POST_HERO_IMAGE_SIZES` and cuts
- * unused `<384w` thumbnail rungs as well as oversized `1440w–3840w` candidates.
+ * Lower bound `384` trims unused sub-384w thumbnail rungs, while upper bound
+ * `2048` retains `1440–2048w` candidates for Retina/2x DPR displays on the
+ * `1056px` desktop slot (`~2112px`) and drops oversized `3840w` candidates.
  */
 export const BLOG_POST_HERO_MIN_SRCSET_WIDTH = 384;
-export const BLOG_POST_HERO_MAX_SRCSET_WIDTH = 1200;
+export const BLOG_POST_HERO_MAX_SRCSET_WIDTH = 2048;
 export const BLOG_POST_HERO_IMAGE_WIDTH = 1200;
 export const BLOG_POST_HERO_IMAGE_HEIGHT = 675;
 

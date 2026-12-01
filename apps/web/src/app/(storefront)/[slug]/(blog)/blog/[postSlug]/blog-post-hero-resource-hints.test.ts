@@ -26,7 +26,7 @@ vi.mock('next/image', () => ({
       sizes?: string;
       src: string;
     }) => {
-      const widths = [384, 640, 750, 828, 1080, 1200, 1440];
+      const widths = [384, 640, 750, 828, 1080, 1200, 1440, 1920, 2048, 3840];
       return {
         props: {
           sizes: props.sizes,
@@ -80,7 +80,8 @@ describe('preloadOgabasseyBlogPostHeroResources', () => {
     expect(options?.imageSrcSet).toContain('format=avif');
     expect(options?.imageSrcSet).toContain('384w');
     expect(options?.imageSrcSet).toContain('1200w');
-    expect(options?.imageSrcSet).not.toContain('1440w');
+    expect(options?.imageSrcSet).toContain('2048w');
+    expect(options?.imageSrcSet).not.toContain('3840w');
     expect(options?.imageSrcSet).not.toContain('256w');
     expect(options?.imageSrcSet).not.toContain('format=auto');
     expect(options?.imageSrcSet).not.toContain('format=jpeg');

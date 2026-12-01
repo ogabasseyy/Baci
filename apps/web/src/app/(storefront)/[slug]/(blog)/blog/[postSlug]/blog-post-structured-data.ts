@@ -215,10 +215,12 @@ function stripSchemaContext(
   return rest;
 }
 
+const PUBLISHER_FALLBACK_KEYS = ['logo', 'name', 'url', 'sameAs'] as const;
+
 function collapseOrganizationRef(
   value: unknown,
   organizationId: string,
-  targetOrgNode: Record<string, unknown>
+  targetOrgNode?: Record<string, unknown>
 ): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return value;
@@ -227,19 +229,13 @@ function collapseOrganizationRef(
   if (record['@id'] !== organizationId) {
     return value;
   }
-
-  for (const [key, propValue] of Object.entries(record)) {
-    if (
-      key !== '@type' &&
-      key !== '@id' &&
-      key !== '@context' &&
-      targetOrgNode[key] === undefined &&
-      propValue !== undefined
-    ) {
-      targetOrgNode[key] = propValue;
+  if (targetOrgNode) {
+    for (const key of PUBLISHER_FALLBACK_KEYS) {
+      if (targetOrgNode[key] === undefined && record[key] !== undefined) {
+        targetOrgNode[key] = record[key];
+      }
     }
   }
-
   return { '@id': organizationId };
 }
 
@@ -283,8 +279,7 @@ export function buildBlogPostSchemaGraph(
     if ('author' in blogNode) {
       blogNode.author = collapseOrganizationRef(
         blogNode.author,
-        organizationId,
-        orgNode
+        organizationId
       );
     }
   }

@@ -27,7 +27,15 @@ import {
   WEB_COUNTRIES,
   type WebChatStep,
 } from './web-onboarding-chat-helpers';
-import { resolveOnboardingEntryContext } from './web-onboarding-entry';
+import {
+  applyOnboardingEntryDefaults,
+  buildInitialOnboardingWelcomeText,
+  buildOnboardingEntryQueryString,
+  buildStoreWelcomeText,
+  clearStoredOnboardingEntry,
+  EMPTY_ONBOARDING_ENTRY,
+  resolveOnboardingEntryContext,
+} from './web-onboarding-entry';
 import {
   type LogoDraft,
   runWebLogoFileUpload,
@@ -37,7 +45,7 @@ import {
 } from './web-onboarding-store-actions';
 
 export function useWebOnboardingChat() {
-  const [entry] = useState(() =>
+  const [entry, setEntry] = useState(() =>
     resolveOnboardingEntryContext(
       typeof window !== 'undefined' ? window.location.search : ''
     )
@@ -45,26 +53,16 @@ export function useWebOnboardingChat() {
   const [user, setUser] = useState<User | null>(null);
   const [isHydrating, setIsHydrating] = useState(true);
   const [step, setStep] = useState<WebChatStep>('auth_choice');
-  const [data, setData] = useState<OnboardingChatData>(() => ({
-    ...buildInitialWebStoreData(null),
-    ...(entry.category ? { businessType: entry.category } : {}),
-  }));
-  const [messages, setMessages] = useState<OnboardingChatMessage[]>(() => {
-    const storeDescriptor = entry.storeName
-      ? entry.categoryLabel
-        ? `${entry.storeName} (${entry.categoryLabel})`
-        : entry.storeName
-      : entry.categoryLabel
-        ? `your ${entry.categoryLabel} store`
-        : 'your online store';
-    return [
-      {
-        id: 'welcome',
-        role: 'assistant',
-        text: `Hi! I'm Baci. Let's get ${storeDescriptor} live in a couple of minutes. First, how would you like to create your account?`,
-      },
-    ];
-  });
+  const [data, setData] = useState<OnboardingChatData>(() =>
+    applyOnboardingEntryDefaults(buildInitialWebStoreData(null), entry)
+  );
+  const [messages, setMessages] = useState<OnboardingChatMessage[]>(() => [
+    {
+      id: 'welcome',
+      role: 'assistant',
+      text: buildInitialOnboardingWelcomeText(entry),
+    },
+  ]);
   const [inputText, setInputText] = useState('');
   const [authDraft, setAuthDraft] = useState<AuthDraft>({
     fullName: '',
@@ -94,11 +92,11 @@ export function useWebOnboardingChat() {
     ]);
   };
 
-  const applyStoreWelcomeState = (nextUser: User) => {
-    const nextData = {
-      ...buildInitialWebStoreData(nextUser),
-      ...(entry.category ? { businessType: entry.category } : {}),
-    };
+  const applyStoreWelcomeState = (nextUser: User, withEntryDefaults = true) => {
+    const baseData = buildInitialWebStoreData(nextUser);
+    const nextData = withEntryDefaults
+      ? applyOnboardingEntryDefaults(baseData, entry)
+      : baseData;
     const needsName = !nextData.firstName || !nextData.lastName;
     draftOwnerIdRef.current = nextUser.id;
     setAuthDraft({ fullName: '', email: '', password: '' });
@@ -114,9 +112,7 @@ export function useWebOnboardingChat() {
       {
         id: 'store-welcome',
         role: 'assistant',
-        text: needsName
-          ? "Welcome to Baci! Let's set up your store together. First, what's your full name?"
-          : `Welcome to Baci, ${nextData.firstName}! Let's set up your store together. Where is your business based?`,
+        text: buildStoreWelcomeText(needsName, nextData.firstName),
       },
     ]);
   };
@@ -124,8 +120,9 @@ export function useWebOnboardingChat() {
   const enterStoreSetup = async (nextUser: User): Promise<void> => {
     const supabase = createClient();
     const hasPreservableDraft =
-      Boolean(data.businessName) &&
-      (!draftOwnerIdRef.current || draftOwnerIdRef.current === nextUser.id);
+      Boolean(draftOwnerIdRef.current) &&
+      draftOwnerIdRef.current === nextUser.id &&
+      Boolean(data.businessName);
     if (await hasCompletedMerchant(supabase, nextUser.id)) {
       window.location.href = '/dashboard';
       return;
@@ -197,8 +194,7 @@ export function useWebOnboardingChat() {
     const result = applyPreselectedCategorySkip(
       rawResult,
       data,
-      entry.categoryLabel,
-      entry.storeName
+      entry.categoryLabel
     );
     if (result.nextData) setData((prev) => ({ ...prev, ...result.nextData }));
     if (result.clearAiArtifacts) {
@@ -222,13 +218,16 @@ export function useWebOnboardingChat() {
     } else if (result.sideEffect?.type === 'launch_store') {
       void runWebStoreLaunch(storeCtx);
     } else if (result.sideEffect?.type === 'restart' && user) {
-      applyStoreWelcomeState(user);
+      clearStoredOnboardingEntry();
+      setEntry(EMPTY_ONBOARDING_ENTRY);
+      applyStoreWelcomeState(user, false);
     }
   };
 
   const authCtx = {
     step,
     authDraft,
+    entryQuery: buildOnboardingEntryQueryString(entry),
     setAuthDraft,
     setStep,
     setIsBusy,

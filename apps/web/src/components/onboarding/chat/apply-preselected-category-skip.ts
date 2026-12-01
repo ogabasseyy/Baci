@@ -1,67 +1,63 @@
-import {
-  type OnboardingChatData,
-  slugifyBusinessName,
-  type TransitionResult,
+import type {
+  OnboardingChatData,
+  TransitionResult,
 } from '@baci/shared/onboarding-chat';
 
 /**
- * Skips the `business_type` prompt when a valid category was pre-selected via
- * `/onboarding?category=...`, and skips `business_name` when a store name was
- * pre-entered via `/onboarding?name=...` (only before a name is set on the draft).
+ * Skips redundant onboarding prompts when category and/or store name were
+ * already prefilled via `/onboarding?...` entry parameters.
  */
 export function applyPreselectedCategorySkip(
   result: TransitionResult,
   data: OnboardingChatData,
-  categoryLabel: string | null,
-  preselectedStoreName?: string | null
+  categoryLabel: string | null
 ): TransitionResult {
-  let current = result;
+  const trimmedName = data.businessName.trim();
+  const hasPrefilledName = trimmedName.length >= 2;
 
   if (
-    current.nextStep === 'business_type' &&
+    result.nextStep === 'business_type' &&
     data.businessType &&
     categoryLabel
   ) {
-    const messages = current.messages ? [...current.messages] : [];
+    const messages = result.messages ? [...result.messages] : [];
     if (messages.length > 0 && messages.at(-1)?.role === 'assistant') {
       messages[messages.length - 1] = {
         ...messages[messages.length - 1],
-        text: `Great! What would you like to name your ${categoryLabel} store?`,
+        text: hasPrefilledName
+          ? `Great! I've set up your ${categoryLabel} store preview for ${trimmedName}. Would you like to add a logo or generate one with AI?`
+          : `Great! What would you like to name your ${categoryLabel} store?`,
       };
     }
-    current = {
-      ...current,
-      nextStep: 'business_name',
+    return {
+      ...result,
+      nextStep: hasPrefilledName ? 'logo' : 'business_name',
       messages,
     };
   }
 
+  const selectedCategoryInTransition = Boolean(
+    result.nextData?.businessType || result.nextData?.otherBusinessType
+  );
   if (
-    current.nextStep === 'business_name' &&
-    preselectedStoreName &&
-    !data.businessName
+    result.nextStep === 'business_name' &&
+    !result.returnToSummary &&
+    hasPrefilledName &&
+    selectedCategoryInTransition
   ) {
-    const generatedSlug =
-      slugifyBusinessName(preselectedStoreName) || 'my-store';
-    const messages = current.messages ? [...current.messages] : [];
+    const messages = result.messages ? [...result.messages] : [];
     if (messages.length > 0 && messages.at(-1)?.role === 'assistant') {
       messages[messages.length - 1] = {
         ...messages[messages.length - 1],
-        text: `Great! We'll use "${preselectedStoreName}" for your store name. Do you have a logo for your store? You can upload one now.`,
+        text: `Great! I've set up your store preview for ${trimmedName}. Would you like to add a logo or generate one with AI?`,
       };
     }
     return {
-      ...current,
-      nextData: {
-        ...current.nextData,
-        businessName: preselectedStoreName,
-        slug: generatedSlug,
-        slugIsCustom: false,
-      },
+      ...result,
       nextStep: 'logo',
       messages,
     };
   }
 
-  return current;
+  return result;
 }

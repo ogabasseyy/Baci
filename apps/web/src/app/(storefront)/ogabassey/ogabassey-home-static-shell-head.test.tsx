@@ -24,7 +24,10 @@ describe('OgabasseyHomeStaticShellHead', () => {
     expect(mockJsonLd).toHaveBeenCalledWith(
       expect.objectContaining({
         '@context': 'https://schema.org',
+        '@id': 'https://ogabassey.com/#webpage',
         '@type': 'WebPage',
+        isPartOf: { '@id': 'https://ogabassey.com/#website' },
+        mainEntity: { '@id': 'https://ogabassey.com/#homepage' },
       })
     );
   });

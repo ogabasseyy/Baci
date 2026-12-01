@@ -80,7 +80,7 @@ export interface Product {
   image_alt?: string | null;
   image_payloads?: readonly ProductImageAltPayload[] | null;
   seo_alt_text?: string | null;
-  description: string;
+  description?: string;
   rating?: number;
   category?: string; // Backward compatibility (TEXT column - deprecated)
   category_id?: string; // FK to categories table

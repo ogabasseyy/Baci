@@ -103,7 +103,12 @@ function normalizeCategoryLinks(categories: CategoryNavItem[]) {
     const slug = category.slug.trim().replace(/^\/+|\/+$/g, '');
     const name = category.name.trim();
 
-    if (!slug || !name || seenSlugs.has(slug)) {
+    if (
+      !slug ||
+      slug.toLowerCase() === 'products' ||
+      !name ||
+      seenSlugs.has(slug)
+    ) {
       continue;
     }
 
@@ -176,18 +181,13 @@ function buildNavigationNode(
       url: storeUrl(input.baseUrl, 'products'),
     },
     ...categories.map((category) => ({
-      '@type': 'CollectionPage',
       '@id': `${storeUrl(input.baseUrl, category.slug)}#collection`,
-      name: category.name,
-      url: storeUrl(input.baseUrl, category.slug),
     })),
   ];
 
   if (input.blogEnabled) {
     navigationEntries.push({
       '@id': `${storeUrl(input.baseUrl, 'blog')}#blog`,
-      name: `${input.merchantName} blog`,
-      url: storeUrl(input.baseUrl, 'blog'),
     });
   }
 

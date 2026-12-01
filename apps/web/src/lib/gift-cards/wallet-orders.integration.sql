@@ -2,7 +2,8 @@
 BEGIN;
 
 INSERT INTO vault.decrypted_secrets VALUES
-  ('gift_card_wallet_quote_hmac', repeat('t', 48));
+  ('gift_card_wallet_quote_hmac', repeat('t', 48)),
+  ('gift_card_petrock_pilot_order_id', '50000000-0000-4000-8000-000000000001:1673573');
 INSERT INTO public.merchants VALUES ('20000000-0000-4000-8000-000000000001', 'ogabassey');
 INSERT INTO public.customers VALUES
   ('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001');
@@ -24,7 +25,7 @@ BEGIN
     'id','50000000-0000-4000-8000-000000000001',
     'userId','10000000-0000-4000-8000-000000000001',
     'merchantId','20000000-0000-4000-8000-000000000001',
-    'cardId','3007','totalKobo',1025634,'expiresAt',now_ms + 59000
+    'cardId','2844','totalKobo',1655000,'expiresAt',now_ms + 59000
   );
   proof := encode(extensions.hmac('baci:gift-card-wallet:v1' || chr(10) || payload::text, repeat('t',48),'sha256'),'hex');
   PERFORM set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
@@ -41,6 +42,22 @@ BEGIN
   EXCEPTION WHEN invalid_parameter_value THEN NULL;
   END;
 
+  BEGIN
+    SET LOCAL ROLE authenticated;
+    PERFORM public.confirm_gift_card_wallet_quote(payload::text,proof);
+    RAISE EXCEPTION 'A signed quote with mismatched Vault economics was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'invalid_gift_card_quote' THEN RAISE; END IF;
+  END;
+  IF (SELECT available_balance FROM public.customer_wallets) <> 20000
+     OR EXISTS (SELECT FROM public.customer_wallet_transactions)
+     OR EXISTS (SELECT FROM public.gift_card_wallet_orders) THEN
+    RAISE EXCEPTION 'A mismatched binding changed the wallet or ledger';
+  END IF;
+  UPDATE vault.decrypted_secrets
+  SET decrypted_secret = '50000000-0000-4000-8000-000000000001:1655000'
+  WHERE name = 'gift_card_petrock_pilot_order_id';
+
   SET LOCAL ROLE authenticated;
   SELECT * INTO confirmation FROM public.confirm_gift_card_wallet_quote(payload::text,proof);
   IF confirmation.order_status IS DISTINCT FROM 'paid' THEN
@@ -49,6 +66,13 @@ BEGIN
   SELECT * INTO confirmation FROM public.confirm_gift_card_wallet_quote(payload::text,proof);
   IF confirmation.order_id IS DISTINCT FROM (payload->>'id')::uuid THEN
     RAISE EXCEPTION 'Replay did not return the same order';
+  END IF;
+  SET LOCAL ROLE gift_card_petrock_worker;
+  IF NOT EXISTS (
+    SELECT FROM public.read_gift_card_worker_order(confirmation.order_id)
+    WHERE amount_kobo = 1655000 AND product_id = '2844'
+  ) THEN
+    RAISE EXCEPTION 'Worker cannot read the newly debited pilot order';
   END IF;
   RESET ROLE;
 
@@ -68,7 +92,7 @@ BEGIN
     IF SQLERRM <> 'insufficient_wallet_balance' THEN RAISE; END IF;
   END;
 
-  IF (SELECT available_balance FROM public.customer_wallets) <> 9743.66
+  IF (SELECT available_balance FROM public.customer_wallets) <> 3450.00
      OR (SELECT count(*) FROM public.customer_wallet_transactions) <> 1
      OR (SELECT count(*) FROM public.gift_card_wallet_orders) <> 1 THEN
     RAISE EXCEPTION 'Expected exactly one durable debit and order';

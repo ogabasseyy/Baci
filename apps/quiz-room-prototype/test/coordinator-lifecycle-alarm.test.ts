@@ -390,13 +390,35 @@ describe('Scheduled room start and coordinator lifecycle alarm', () => {
     storage.close();
   });
 
-  it('logs and backs off when sweepClose throws unexpectedly and skips refreshing cancelled control state', async () => {
+  it('logs and backs off when sweepClose throws unexpectedly and sweeps control-state-cancelled events early', async () => {
     const storage = new NodeSqliteAdapter(':memory:');
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sealedModes: string[] = [];
     const coord = new EventCoordinatorEngine({
       storage,
       roomClient: {
-        sealRoom: vi.fn(),
+        sealRoom: vi.fn(
+          async ({
+            eventId,
+            roomId,
+            persistedCloseAtMs,
+            mode,
+          }): Promise<QuizRoomSealManifest> => {
+            sealedModes.push(mode);
+            return {
+              eventId,
+              roomId,
+              persistedCloseAtMs,
+              sealMode: mode,
+              eventStatus: 'cancelled',
+              attemptCount: 0,
+              answerCount: 0,
+              batchIds: [],
+              batchCount: 0,
+              roomChecksumSha256: 'f'.repeat(64),
+            };
+          }
+        ),
       },
     });
 
@@ -412,15 +434,13 @@ describe('Scheduled room start and coordinator lifecycle alarm', () => {
       cancelledEvents: { 'evt-cancelled-cs': { cancelledAtMs: t0 } },
     });
 
-    await coord.tickLifecycle(t0 + 45_000);
-    expect(coord.getControlState('evt-cancelled-cs')?.updatedAtMs).toBe(t0);
-
-    // Simulate unexpected sweepClose failure
+    // Simulate unexpected sweepClose failure on first tick
     vi.spyOn(coord, 'sweepClose').mockRejectedValueOnce(
       new Error('storage I/O failure')
     );
-    const failedTick = await coord.tickLifecycle(t0 + 125_000);
-    expect(failedTick.nextAlarmAtMs).toBe(t0 + 125_000 + 15_000);
+    const failedTick = await coord.tickLifecycle(t0 + 45_000);
+    expect(coord.getControlState('evt-cancelled-cs')?.updatedAtMs).toBe(t0);
+    expect(failedTick.nextAlarmAtMs).toBe(t0 + 45_000 + 15_000);
     expect(errorSpy).toHaveBeenCalledWith(
       '[EventCoordinator] tickLifecycle sweepClose failed',
       expect.objectContaining({
@@ -428,6 +448,14 @@ describe('Scheduled room start and coordinator lifecycle alarm', () => {
         retryDelayMs: 15_000,
         error: 'storage I/O failure',
       })
+    );
+
+    // Next tick (still before endsAtMs) completes early cancellation sweep with mode 'cancelled'
+    const cancelTick = await coord.tickLifecycle(t0 + 60_000);
+    expect(cancelTick.nextAlarmAtMs).toBeNull();
+    expect(sealedModes).toEqual(['cancelled']);
+    expect((await coord.getSnapshot('evt-cancelled-cs')).sealMode).toBe(
+      'cancelled'
     );
 
     errorSpy.mockRestore();

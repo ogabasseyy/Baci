@@ -7,6 +7,7 @@ import {
   type QuizRoomSealMode,
 } from './contracts';
 import { createEmptyControlState } from './control-state';
+import { CoordinatorLifecycleDriver } from './coordinator-lifecycle';
 import {
   assertValidEndsAtMs,
   type BeginInitProvisioningParams,
@@ -61,13 +62,6 @@ interface CoordRoomSealRow extends SqlRow {
   attempts: number;
 }
 
-const LIFECYCLE_REFRESH_INTERVAL_MS = 30_000;
-const LIFECYCLE_POST_CLOSE_GRACE_MS = 2_000;
-const LIFECYCLE_BATCH_CONTINUE_DELAY_MS = 1_000;
-const LIFECYCLE_RETRY_BASE_MS = 15_000;
-const LIFECYCLE_RETRY_MAX_MS = 300_000;
-const LIFECYCLE_MAX_ROOMS_PER_SWEEP = 32;
-
 /**
  * Retryable, SQLite-backed post-close coordinator sweeping EVERY expected room
  * (including never-opened rooms) with one persisted close timestamp and enforcing
@@ -77,7 +71,7 @@ export class EventCoordinatorEngine {
   private readonly storage: RoomStorageBackend;
   private readonly roomClient: CoordinatorRoomClient;
   private readonly provisioning: CoordinatorProvisioningStore;
-  private readonly lifecycleSweepFailures = new Map<string, number>();
+  private readonly lifecycle: CoordinatorLifecycleDriver;
   private schemaInitialized = false;
 
   constructor(options: {
@@ -90,6 +84,14 @@ export class EventCoordinatorEngine {
       storage: options.storage,
       ensureSchemaSync: () => this.ensureSchemaSync(),
       getControlState: (eventId) => this.getControlState(eventId),
+    });
+    this.lifecycle = new CoordinatorLifecycleDriver({
+      storage: options.storage,
+      ensureSchemaSync: () => this.ensureSchemaSync(),
+      getControlState: (eventId) => this.getControlState(eventId),
+      refreshControlStateFreshness: (eventId, updatedAtMs) =>
+        this.refreshControlStateFreshness(eventId, updatedAtMs),
+      sweepClose: (params) => this.sweepClose(params),
     });
   }
 
@@ -204,173 +206,19 @@ export class EventCoordinatorEngine {
     });
   }
 
-  /**
-   * Returns the next lifecycle alarm timestamp for an unsealed event, or null
-   * if the event is not frozen or is already fully sealed. Used to self-heal
-   * alarms for already-frozen coordinators on retry or control-state reads.
-   */
   getPendingLifecycleTargetMs(eventId: string, nowMs: number): number | null {
-    this.ensureSchemaSync();
-    const row = this.storage.exec<{
-      ends_at_ms: number;
-      persisted_close_at_ms: number | null;
-      seal_mode: string | null;
-    }>(
-      `SELECT ends_at_ms, persisted_close_at_ms, seal_mode
-       FROM coordinator_events
-       WHERE event_id = ? AND manifest_checksum_sha256 IS NULL`,
-      eventId
-    ).rows[0];
-    if (!row) return null;
-    const endsAtMs = Number(row.ends_at_ms);
-    if (!Number.isFinite(endsAtMs)) return null;
-    const isClosing =
-      row.persisted_close_at_ms !== null || row.seal_mode === 'cancelled';
-    if (isClosing || nowMs >= endsAtMs) {
-      return nowMs + LIFECYCLE_BATCH_CONTINUE_DELAY_MS;
-    }
-    return Math.min(
-      nowMs + LIFECYCLE_REFRESH_INTERVAL_MS,
-      endsAtMs + LIFECYCLE_POST_CLOSE_GRACE_MS
-    );
+    return this.lifecycle.getPendingLifecycleTargetMs(eventId, nowMs);
   }
 
-  /**
-   * Returns true when `eventId` is frozen, unsealed, not closing/cancelled, and
-   * still before `endsAtMs`. Used to synchronously refresh freshness when
-   * self-healing a missing alarm on a migrated coordinator.
-   */
   isActiveUnsealedEvent(eventId: string, nowMs: number): boolean {
-    this.ensureSchemaSync();
-    const row = this.storage.exec<{
-      ends_at_ms: number;
-      persisted_close_at_ms: number | null;
-      seal_mode: string | null;
-    }>(
-      `SELECT ends_at_ms, persisted_close_at_ms, seal_mode
-       FROM coordinator_events
-       WHERE event_id = ? AND manifest_checksum_sha256 IS NULL`,
-      eventId
-    ).rows[0];
-    if (!row) return false;
-    const endsAtMs = Number(row.ends_at_ms);
-    if (!Number.isFinite(endsAtMs)) return false;
-    if (
-      row.persisted_close_at_ms !== null ||
-      row.seal_mode === 'cancelled' ||
-      nowMs >= endsAtMs
-    ) {
-      return false;
-    }
-    const controlState = this.getControlState(eventId);
-    return !controlState?.cancelledEvents[eventId];
+    return this.lifecycle.isActiveUnsealedEvent(eventId, nowMs);
   }
 
-  /**
-   * Periodic Durable Object alarm driver:
-   * - `EventCoordinatorDO` is the edge control-state authority (mutations are
-   *   pushed via `/api/quiz/admin/control-state`; rooms pull from it and fail
-   *   closed on unreachable/stale snapshots). While an uncancelled event is
-   *   before `endsAtMs`, this refreshes `updatedAtMs` every 30s from freeze time
-   *   so rooms stay within the <60s freshness bound across multi-minute/hour
-   *   windows. (Tradeoff: far-future events wake every 30s from freeze until
-   *   `endsAtMs`, then stop completely once sealed.)
-   * - Runs bounded `sweepClose` batches (`maxRoomsPerSweep`) once
-   *   `nowMs >= endsAtMs` or an early cancellation/close has started
-   *   (`persisted_close_at_ms IS NOT NULL` or `seal_mode = 'cancelled'`).
-   * - Logs sweep failures and backs off exponentially (15s -> 300s cap;
-   *   in-memory counter resets to 15s on DO restart) once all untouched rooms
-   *   have been attempted.
-   * - Returns `nextAlarmAtMs: null` once all events are sealed (zero idle cost).
-   */
   async tickLifecycle(
     nowMs: number,
     options?: { maxRoomsPerSweep?: number }
   ): Promise<{ nextAlarmAtMs: number | null }> {
-    this.ensureSchemaSync();
-    const pending = this.storage.exec<{
-      event_id: string;
-      ends_at_ms: number;
-      persisted_close_at_ms: number | null;
-      seal_mode: string | null;
-    }>(
-      `SELECT event_id, ends_at_ms, persisted_close_at_ms, seal_mode
-       FROM coordinator_events
-       WHERE manifest_checksum_sha256 IS NULL`
-    ).rows;
-
-    let nextAlarmAtMs: number | null = null;
-    const schedule = (atMs: number) => {
-      if (!Number.isFinite(atMs)) return;
-      nextAlarmAtMs =
-        nextAlarmAtMs === null ? atMs : Math.min(nextAlarmAtMs, atMs);
-    };
-    const scheduleFailureBackoff = (eventId: string): number => {
-      const failures = (this.lifecycleSweepFailures.get(eventId) ?? 0) + 1;
-      this.lifecycleSweepFailures.set(eventId, failures);
-      const delayMs = Math.min(
-        LIFECYCLE_RETRY_BASE_MS * 2 ** (failures - 1),
-        LIFECYCLE_RETRY_MAX_MS
-      );
-      schedule(nowMs + delayMs);
-      return delayMs;
-    };
-
-    const batchLimit =
-      options?.maxRoomsPerSweep ?? LIFECYCLE_MAX_ROOMS_PER_SWEEP;
-
-    for (const row of pending) {
-      const endsAtMs = Number(row.ends_at_ms);
-      if (!Number.isFinite(endsAtMs)) continue;
-
-      const isClosing =
-        row.persisted_close_at_ms !== null || row.seal_mode === 'cancelled';
-
-      if (!isClosing && nowMs < endsAtMs) {
-        const currentControlState = this.getControlState(row.event_id);
-        if (!currentControlState?.cancelledEvents[row.event_id]) {
-          this.refreshControlStateFreshness(row.event_id, nowMs);
-        }
-        schedule(
-          Math.min(
-            nowMs + LIFECYCLE_REFRESH_INTERVAL_MS,
-            endsAtMs + LIFECYCLE_POST_CLOSE_GRACE_MS
-          )
-        );
-        continue;
-      }
-
-      const sealMode: QuizRoomSealMode =
-        (row.seal_mode as QuizRoomSealMode | null) ?? 'scheduled_ends_at';
-      try {
-        const result = await this.sweepClose({
-          eventId: row.event_id,
-          nowMs,
-          mode: sealMode,
-          maxRoomsPerSweep: batchLimit,
-        });
-        const hasUntouchedPending = result.pendingRoomIds.some(
-          (roomId) => !(roomId in result.failedRooms)
-        );
-        if (result.allRoomsSealed) {
-          this.lifecycleSweepFailures.delete(row.event_id);
-        } else if (hasUntouchedPending) {
-          this.lifecycleSweepFailures.delete(row.event_id);
-          schedule(nowMs + LIFECYCLE_BATCH_CONTINUE_DELAY_MS);
-        } else {
-          scheduleFailureBackoff(row.event_id);
-        }
-      } catch (error) {
-        const retryDelayMs = scheduleFailureBackoff(row.event_id);
-        console.error('[EventCoordinator] tickLifecycle sweepClose failed', {
-          eventId: row.event_id,
-          retryDelayMs,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-
-    return { nextAlarmAtMs };
+    return await this.lifecycle.tickLifecycle(nowMs, options);
   }
 
   getBillingCounters(): BillingCounters {

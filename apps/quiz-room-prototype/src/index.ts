@@ -961,9 +961,9 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           eventId: string;
           snapshot: QuizControlStateSnapshot;
         }>(request);
-        return jsonResponse(
-          this.engine.setControlState(body.eventId, body.snapshot)
-        );
+        const result = this.engine.setControlState(body.eventId, body.snapshot);
+        await this.ensureLifecycleAlarmForEvent(body.eventId);
+        return jsonResponse(result);
       }
       if (
         request.method === 'POST' &&

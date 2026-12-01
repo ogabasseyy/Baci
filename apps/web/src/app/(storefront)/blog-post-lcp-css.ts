@@ -1,11 +1,13 @@
+import { compactStorefrontLcpCss } from './compact-storefront-lcp-css';
+
 /**
  * Inline critical CSS for individual blog post LCP elements.
  * storefront-blog-post.css is loaded additively, so aspect-ratio, geometry,
- * border-radius, and title typography must live on the shared render-blocking
- * sheet to reserve the 16:9 hero space and lock first-paint typography before
+ * border-radius, and title typography must live in the first-paint sheet
+ * to reserve the 16:9 hero space and lock first-paint typography before
  * external CSS arrives.
  */
-export const BLOG_POST_LCP_CSS = `
+export const BLOG_POST_LCP_CSS = compactStorefrontLcpCss(`
 [data-cwv-lcp-copy="blog-post"] {
   font-family: "Inter Fallback", Arial, Helvetica, sans-serif !important;
   font-size: 1.875rem !important;
@@ -35,4 +37,4 @@ export const BLOG_POST_LCP_CSS = `
   object-fit: cover;
   width: 100%;
 }
-`;
+`);

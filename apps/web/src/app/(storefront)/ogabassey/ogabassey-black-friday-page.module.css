@@ -8,11 +8,20 @@
   display: grid;
   overflow: hidden;
   isolation: isolate;
-  border: 1px solid #991b1b;
+  border: 1px solid var(--festive-border);
   border-radius: 1.5rem;
   background:
-    radial-gradient(circle at 85% 25%, rgb(253 224 71 / 0.2), transparent 45%),
-    linear-gradient(130deg, #450a0a 0%, #991b1b 55%, #14532d 100%);
+    radial-gradient(
+      circle at 85% 25%,
+      var(--festive-glow-gold),
+      transparent 45%
+    ),
+    linear-gradient(
+      130deg,
+      var(--festive-bg-start) 0%,
+      var(--festive-bg-mid) 55%,
+      var(--festive-bg-end) 100%
+    );
   color: #fff;
 }
 
@@ -38,7 +47,7 @@
 
 .accent {
   display: block;
-  color: #fde047;
+  color: var(--festive-accent);
 }
 
 .heroDetails {

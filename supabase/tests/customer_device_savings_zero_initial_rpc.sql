@@ -19,6 +19,8 @@ DECLARE
   v_product_id uuid := '8f0ed783-0000-4000-8000-000000000703';
   v_wallet_id uuid := '8f0ed783-0000-4000-8000-000000000704';
   v_saved_payment_method_id uuid := '8f0ed783-0000-4000-8000-000000000705';
+  v_today date := (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date;
+  v_historical_start_date date;
   v_goal_id uuid;
   v_auto_goal_id uuid;
   v_result record;
@@ -58,6 +60,8 @@ BEGIN
   )
   VALUES (v_wallet_id, v_customer_id, v_merchant_id, 100000, 100000, 0);
 
+  -- Keep privileged fixture access while exercising the customer-date guard.
+  PERFORM set_config('request.jwt.claim.sub', v_customer_id::text, true);
   SELECT *
   INTO v_result
   FROM public.create_customer_savings_goal(
@@ -72,8 +76,8 @@ BEGIN
     20000,
     'daily',
     '06:20'::time,
-    current_date,
-    current_date + 30,
+    v_today,
+    v_today + 30,
     'manual',
     NULL,
     now(),
@@ -98,7 +102,6 @@ BEGIN
   v_goal_id := v_result.goal_id;
 
   -- A new customer submission cannot backdate the plan through the RPC.
-  PERFORM set_config('request.jwt.claim.sub', v_customer_id::text, true);
   BEGIN
     PERFORM public.create_customer_savings_goal(
       v_customer_id,
@@ -112,8 +115,8 @@ BEGIN
       20000,
       'daily',
       '06:20'::time,
-      (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date - 1,
-      (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date + 30,
+      v_today - 1,
+      v_today + 30,
       'manual',
       NULL,
       now(),
@@ -132,7 +135,7 @@ BEGIN
   END;
   BEGIN
     UPDATE public.customer_savings_goals
-    SET start_date = (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date - 1
+    SET start_date = v_today - 1
     WHERE id = v_goal_id;
     RAISE EXCEPTION 'backdated savings goal update was accepted';
   EXCEPTION WHEN invalid_parameter_value THEN
@@ -142,6 +145,21 @@ BEGIN
   END;
   PERFORM set_config('request.jwt.claim.sub', '', true);
 
+  -- Simulate a historical plan and prove an unchanged start date is accepted.
+  UPDATE public.customer_savings_goals
+  SET start_date = v_today - 1
+  WHERE id = v_goal_id;
+
+  PERFORM set_config('request.jwt.claim.sub', v_customer_id::text, true);
+  UPDATE public.customer_savings_goals
+  SET start_date = start_date
+  WHERE id = v_goal_id
+  RETURNING start_date INTO v_historical_start_date;
+
+  IF v_historical_start_date IS DISTINCT FROM (v_today - 1) THEN
+    RAISE EXCEPTION 'unchanged historical savings start date was not preserved';
+  END IF;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
 
   SELECT available_balance
   INTO v_wallet_balance
@@ -204,6 +222,7 @@ BEGIN
     true
   );
 
+  PERFORM set_config('request.jwt.claim.sub', v_customer_id::text, true);
   SELECT *
   INTO v_auto_result
   FROM public.create_customer_savings_goal(
@@ -218,8 +237,8 @@ BEGIN
     20000,
     'daily',
     '06:20'::time,
-    current_date,
-    current_date + 30,
+    v_today + 1,
+    v_today + 31,
     'auto_debit',
     v_saved_payment_method_id,
     now(),
@@ -241,6 +260,7 @@ BEGIN
       row_to_json(v_auto_result);
   END IF;
 
+  PERFORM set_config('request.jwt.claim.sub', '', true);
   v_auto_goal_id := v_auto_result.goal_id;
 
   SELECT count(*)::integer

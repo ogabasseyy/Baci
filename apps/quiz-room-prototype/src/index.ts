@@ -9,7 +9,6 @@ import type {
   QuizLiveRankSubmission,
   QuizPackedQueueMessage,
   QuizPlatform,
-  QuizPrivateResultRecord,
   QuizRoomSealMode,
 } from './contracts';
 import { QuizRoomError } from './contracts';
@@ -32,13 +31,17 @@ import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
 import {
+  orchestrateMaterializeShards,
+  parseMaterializeShardsPayload,
+} from './materialize-shards-orchestrator';
+import {
   handleQuizQueueBatch,
   type QuizQueueBatchLike,
 } from './queue-consumer';
+import { authenticateResultShardReader } from './result-read-auth';
 import {
   computeResultShardIndex,
   type OriginWinnerAwardPayload,
-  type PublishedShardEventMetadata,
   ResultShardEngine,
 } from './result-shard';
 import { QuizRoomEngine } from './room-do';
@@ -649,13 +652,12 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         request.method === 'POST' &&
         url.pathname === '/internal/materialize'
       ) {
-        const body = await readJsonBody<{
-          eventMeta: PublishedShardEventMetadata;
-          records: readonly QuizPrivateResultRecord[];
-        }>(request);
+        const rawBody = await readJsonBody<unknown>(request);
+        const validated = parseMaterializeShardsPayload(rawBody);
         this.defaultEngine.materializeResultsBatch(
-          body.eventMeta,
-          body.records
+          validated.eventMeta,
+          validated.records,
+          { publishMetadata: validated.publishMetadata }
         );
         return jsonResponse({ ok: true });
       }
@@ -663,6 +665,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         const body = await readJsonBody<{
           attemptId: string;
           callerUserId: string;
+          expectedEventId?: string;
           authorizationHeader?: string;
         }>(request);
         const eventId = this.defaultEngine.getEventIdForAttempt(body.attemptId);
@@ -1176,6 +1179,44 @@ export default {
         );
       }
 
+      if (
+        request.method === 'POST' &&
+        path === '/api/quiz/admin/materialize-shards'
+      ) {
+        verifyInternalCoordinatorAuth(
+          request.headers.get('Authorization'),
+          env.QUIZ_INTERNAL_COORDINATOR_SECRET
+        );
+        const body = parseMaterializeShardsPayload(await readJsonBody(request));
+        const shardCount = getShardCount(env);
+        const result = await orchestrateMaterializeShards(body, {
+          shardCount,
+          materializeShard: async (
+            shardName,
+            eventMeta,
+            records,
+            publishMetadata
+          ) => {
+            const stub = getWeurStub(env.RESULT_SHARD, shardName);
+            const res = await stub.fetch(
+              'https://shard.internal/internal/materialize',
+              {
+                method: 'POST',
+                body: JSON.stringify({ eventMeta, records, publishMetadata }),
+              }
+            );
+            if (!res.ok) {
+              throw new QuizRoomError(
+                'QUIZ_SHARD_MATERIALIZE_FAILED',
+                `Failed to materialize shard ${shardName}`,
+                res.status
+              );
+            }
+          },
+        });
+        return jsonResponse(result);
+      }
+
       if (request.method === 'POST' && path === '/api/quiz/admin/seal-room') {
         verifyInternalCoordinatorAuth(
           request.headers.get('Authorization'),
@@ -1601,14 +1642,7 @@ export default {
       const resultMatch = /^\/api\/quiz\/attempts\/([^/]+)\/result$/.exec(path);
       if (request.method === 'GET' && resultMatch?.[1]) {
         const attemptId = resultMatch[1];
-        const jwtSecret = requireConfiguredSecret(
-          env.QUIZ_JWT_SECRET,
-          'QUIZ_JWT_SECRET'
-        );
-        const user = await verifyBearerJwt(
-          request.headers.get('Authorization'),
-          { secret: jwtSecret, nowMs: Date.now() }
-        );
+        const user = await authenticateResultShardReader(request, env);
         const shardIdx = await computeResultShardIndex(
           attemptId,
           user.userId,
@@ -1623,6 +1657,7 @@ export default {
           body: JSON.stringify({
             attemptId,
             callerUserId: user.userId,
+            expectedEventId: user.eventId,
             authorizationHeader:
               request.headers.get('Authorization') ?? undefined,
           }),
@@ -1638,18 +1673,13 @@ export default {
             400
           );
         }
-        const jwtSecret = requireConfiguredSecret(
-          env.QUIZ_JWT_SECRET,
-          'QUIZ_JWT_SECRET'
-        );
-        const user = await verifyBearerJwt(
-          request.headers.get('Authorization'),
-          { secret: jwtSecret, nowMs: Date.now() }
-        );
+        const user = await authenticateResultShardReader(request, env, {
+          expectedEventId: eventId,
+        });
         if (!user.merchantId || !user.customerId) {
           throw new QuizRoomError(
             'QUIZ_JWT_CLAIMS_MISSING',
-            'Bearer JWT missing required merchantId or customerId claims',
+            'Caller credentials missing required merchantId or customerId claims',
             403
           );
         }

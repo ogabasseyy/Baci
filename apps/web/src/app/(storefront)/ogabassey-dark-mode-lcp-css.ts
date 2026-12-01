@@ -1,4 +1,5 @@
 import { OGABASSEY_DARK_TOKENS } from '@/components/storefront/ogabassey/dark-mode-tokens';
+import { compactStorefrontLcpCss } from './compact-storefront-lcp-css';
 
 const DARK_BG = OGABASSEY_DARK_TOKENS.background.toLowerCase();
 const DARK_FG = OGABASSEY_DARK_TOKENS.foreground.toLowerCase();
@@ -30,7 +31,7 @@ const DARK_ERROR = OGABASSEY_DARK_TOKENS.error.toLowerCase();
  * `var(--store-secondary, #f3f4f6)` flash white/light-gray on initial paint
  * before flipping to dark mode after hydration.
  */
-export const OGABASSEY_DARK_MODE_LCP_CSS = `
+export const OGABASSEY_DARK_MODE_LCP_CSS = compactStorefrontLcpCss(`
 .storefront-variant-ogabassey {
   --storefront-dark-background: ${DARK_BG};
   --storefront-dark-foreground: ${DARK_FG};
@@ -164,4 +165,4 @@ export const OGABASSEY_DARK_MODE_LCP_CSS = `
     color: var(--storefront-dark-foreground);
   }
 }
-`;
+`);

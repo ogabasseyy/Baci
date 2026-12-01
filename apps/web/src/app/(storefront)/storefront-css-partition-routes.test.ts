@@ -247,4 +247,50 @@ describe('storefront CSS partitioning (route sheets)', () => {
     expect(homeCss).toMatch(/@source\s+["'][^"']*HomeProductGridCard\.tsx/);
     expect(homeCss).toMatch(/@source\s+["'][^"']*ProductRatingRow\.tsx/);
   });
+
+  it('tracks wildcard autocomplete sources and overlay/panel sources across storefront sheets', () => {
+    const homeCss = readStorefrontFile('storefront-home.css');
+    const listingCss = readStorefrontFile('storefront-listing.css');
+    const blogCss = readStorefrontFile('storefront-blog.css');
+    const blogPostCss = readStorefrontFile('storefront-blog-post.css');
+
+    for (const sheet of [homeCss, listingCss, blogCss]) {
+      expect(sheet).toContain(
+        '@source "../../components/storefront/search-autocomplete*.tsx";'
+      );
+      expect(sheet).toContain(
+        '@source "../../components/storefront/ogabassey/components/CheckoutIdentityModal.tsx";'
+      );
+      expect(sheet).toContain(
+        '@source "../../components/storefront/ogabassey/pages/cart-assurance-row.tsx";'
+      );
+      expect(sheet).toContain('@source not "../../**/*.test.tsx";');
+    }
+
+    expect(homeCss).toContain(
+      '@source "../../components/storefront/ogabassey/components/ogabassey-empty-mobile-hero.tsx";'
+    );
+    expect(blogCss).toContain('@source "./[slug]/storefront-loading-ui.tsx";');
+    expect(blogCss).toContain(
+      '@source "../../components/storefront/ogabassey/layout";'
+    );
+    expect(blogCss).toContain(
+      '@source "../../components/storefront/ogabassey/storefront-loading-ui.tsx";'
+    );
+    expect(blogCss).toContain(
+      '@source "../../components/storefront/ogabassey/components/CartSidebar.tsx";'
+    );
+    expect(blogCss).toContain(
+      '@source "../../components/storefront/ogabassey/components/OfflineNotice.tsx";'
+    );
+    expect(blogCss).toContain(
+      '@source "../../components/storefront/ogabassey/components/PopupSystem.tsx";'
+    );
+    expect(blogPostCss).toContain(
+      '@source "./[slug]/storefront-route-not-found-content.tsx";'
+    );
+    expect(blogPostCss).toContain(
+      '@source "../../components/storefront/ogabassey/seo/informational-cluster-panel.tsx";'
+    );
+  });
 });

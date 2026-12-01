@@ -102,10 +102,14 @@ describe('quiz-edge-auto-publish-client', () => {
     const client = {
       from: (table: string) => ({
         select: () => ({
-          eq: async () =>
-            table === 'quiz_awards'
-              ? { data: [{ attempt_id: 'a-1' }], error: null }
-              : { data: null, error: { message: 'boom' } },
+          eq: () => ({
+            order: () => ({
+              range: async () =>
+                table === 'quiz_awards'
+                  ? { data: [{ attempt_id: 'a-1' }], error: null }
+                  : { data: null, error: { message: 'boom' } },
+            }),
+          }),
         }),
       }),
     } as unknown as QuizFinalizationClient;

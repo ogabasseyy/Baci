@@ -179,6 +179,30 @@ export function fetchFinalizedEdgeEventsPage(
   return query.limit(pageSize);
 }
 
+export async function fetchAllEventAttemptIds(
+  client: QuizFinalizationClient,
+  table: 'quiz_awards' | 'quiz_leaderboard_identity_suppressions',
+  eventId: string
+): Promise<{ ok: true; ids: Set<string> } | { ok: false }> {
+  const ids = new Set<string>();
+  let offset = 0;
+  for (;;) {
+    const { data, error } = await client
+      .from(table)
+      .select('attempt_id')
+      .eq('event_id', eventId)
+      .order('attempt_id', { ascending: true })
+      .range(offset, offset + CHUNK_SIZE - 1);
+    if (error || !data) return { ok: false };
+    for (const row of data) {
+      if (row.attempt_id) ids.add(row.attempt_id);
+    }
+    if (data.length < CHUNK_SIZE) break;
+    offset += data.length;
+  }
+  return { ok: true, ids };
+}
+
 export async function loadEventAttemptSets(
   client: QuizFinalizationClient,
   eventId: string
@@ -190,25 +214,19 @@ export async function loadEventAttemptSets(
     }
   | { ok: false }
 > {
-  const [
-    { data: awards, error: awardsError },
-    { data: suppressions, error: suppressionsError },
-  ] = await Promise.all([
-    client.from('quiz_awards').select('attempt_id').eq('event_id', eventId),
-    client
-      .from('quiz_leaderboard_identity_suppressions')
-      .select('attempt_id')
-      .eq('event_id', eventId),
+  const [awards, suppressions] = await Promise.all([
+    fetchAllEventAttemptIds(client, 'quiz_awards', eventId),
+    fetchAllEventAttemptIds(
+      client,
+      'quiz_leaderboard_identity_suppressions',
+      eventId
+    ),
   ]);
-  if (awardsError || suppressionsError) return { ok: false };
-  const toSet = (rows: Array<{ attempt_id: string | null }> | null) =>
-    new Set(
-      (rows ?? []).map((r) => r.attempt_id).filter((id): id is string => !!id)
-    );
+  if (!awards.ok || !suppressions.ok) return { ok: false };
   return {
     ok: true,
-    awardAttemptIds: toSet(awards),
-    suppressedAttemptIds: toSet(suppressions),
+    awardAttemptIds: awards.ids,
+    suppressedAttemptIds: suppressions.ids,
   };
 }
 

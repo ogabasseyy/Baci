@@ -604,6 +604,25 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     return entry;
   }
 
+  private async scheduleRetentionAlarm(
+    retentionExpiresAtMs: number
+  ): Promise<void> {
+    if (!Number.isFinite(retentionExpiresAtMs)) return;
+    const currentAlarm = await this.ctx.storage.getAlarm();
+    if (currentAlarm === null || retentionExpiresAtMs < currentAlarm) {
+      await this.ctx.storage.setAlarm(retentionExpiresAtMs);
+    }
+  }
+
+  async alarm(): Promise<void> {
+    const { nextRetentionMs } = this.defaultEngine.purgeExpiredEvents(
+      Date.now()
+    );
+    if (nextRetentionMs !== null) {
+      await this.ctx.storage.setAlarm(nextRetentionMs);
+    }
+  }
+
   private async refreshControlStateIfStale(
     eventId: string,
     nowMs: number
@@ -711,6 +730,9 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
           validated.eventMeta,
           validated.records,
           { publishMetadata: validated.publishMetadata }
+        );
+        await this.scheduleRetentionAlarm(
+          validated.eventMeta.retentionExpiresAtMs
         );
         return jsonResponse({ ok: true });
       }

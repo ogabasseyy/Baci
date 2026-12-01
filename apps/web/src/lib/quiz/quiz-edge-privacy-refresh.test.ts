@@ -40,9 +40,13 @@ describe('refreshMaterializedEventPrivacy', () => {
         if (table === 'quiz_leaderboard_identity_suppressions') {
           return {
             select: () => ({
-              eq: async () => ({
-                data: [{ attempt_id: 'att-sup-1' }],
-                error: null,
+              eq: () => ({
+                order: () => ({
+                  range: async (from: number, to: number) => ({
+                    data: [{ attempt_id: 'att-sup-1' }].slice(from, to + 1),
+                    error: null,
+                  }),
+                }),
               }),
             }),
           };

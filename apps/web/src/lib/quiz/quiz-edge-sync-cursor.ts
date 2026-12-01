@@ -63,13 +63,15 @@ export async function saveDurableCursor(params: {
 }): Promise<void> {
   const previous = cursorCache.get(params.key);
   if (cursorCache.has(params.key) && params.cursor === previous) return;
-  cursorCache.set(params.key, params.cursor);
   // Reserve a small dedicated persistence budget even when the processing
   // deadline has elapsed so cold invocations resume past processed items.
-  await writeDurableEdgeSyncCursor({
+  const persisted = await writeDurableEdgeSyncCursor({
     ...params,
     timeoutMs: Math.max(1_000, Math.min(2_000, params.timeoutMs)),
   });
+  if (persisted) {
+    cursorCache.set(params.key, params.cursor);
+  }
 }
 
 export async function readDurableEdgeSyncCursor(params: {
@@ -203,14 +205,14 @@ export async function writeDurableEdgeSyncCursor(params: {
   cursor: string | null;
   fetchImpl: typeof fetch;
   timeoutMs: number;
-}): Promise<void> {
+}): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
     Math.max(1, Math.min(2_000, params.timeoutMs))
   );
   try {
-    await params.fetchImpl(
+    const res = await params.fetchImpl(
       `${params.workerUrl}/api/quiz/admin/sync-cursor?key=${encodeURIComponent(params.key)}`,
       {
         method: 'POST',
@@ -222,8 +224,9 @@ export async function writeDurableEdgeSyncCursor(params: {
         signal: controller.signal,
       }
     );
+    return res.ok;
   } catch {
-    // Best-effort durable cursor save; process-local fallback still holds value.
+    return false;
   } finally {
     clearTimeout(timer);
   }

@@ -663,6 +663,53 @@ export class ResultShardEngine {
   }
 
   /**
+   * Purges all expired event metadata and result rows across this shard
+   * (including empty attempt shards with published metadata only) and returns
+   * the earliest remaining retention deadline for alarm re-arming.
+   */
+  purgeExpiredEvents(nowMs = Date.now()): {
+    purgedEventIds: string[];
+    nextRetentionMs: number | null;
+  } {
+    this.ensureSchemaSync();
+    const expiredIds = new Set<string>();
+    let nextRetentionMs: number | null = null;
+
+    const track = (eventId: string, retentionMs: number) => {
+      if (!Number.isFinite(retentionMs)) return;
+      if (nowMs >= retentionMs) {
+        expiredIds.add(eventId);
+      } else if (nextRetentionMs === null || retentionMs < nextRetentionMs) {
+        nextRetentionMs = retentionMs;
+      }
+    };
+
+    const eventRows = this.storage.exec<ShardEventRow>(
+      `SELECT event_id, metadata_json FROM shard_published_events`
+    ).rows;
+    for (const row of eventRows) {
+      const meta = JSON.parse(row.metadata_json) as PublishedShardEventMetadata;
+      track(row.event_id, meta.retentionExpiresAtMs);
+    }
+
+    const resultRows = this.storage.exec<{
+      event_id: string;
+      max_ret: number;
+    }>(
+      `SELECT event_id, MAX(retention_expires_at_ms) AS max_ret FROM shard_results GROUP BY event_id`
+    ).rows;
+    for (const row of resultRows) {
+      track(row.event_id, row.max_ret);
+    }
+
+    const purgedEventIds = Array.from(expiredIds);
+    for (const eventId of purgedEventIds) {
+      this.purgeEventData(eventId);
+    }
+    return { purgedEventIds, nextRetentionMs };
+  }
+
+  /**
    * Guarded cleanup: refuses to wipe shard data until all events on this shard
    * have passed `retention_expires_at_ms`.
    */

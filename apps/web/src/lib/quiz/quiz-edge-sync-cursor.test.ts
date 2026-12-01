@@ -123,6 +123,25 @@ describe('quiz-edge-sync-cursor', () => {
     ).toEqual({ cursor: 'evt-099' });
   });
 
+  it('does not cache cursor on non-OK write so subsequent save retries', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('err', { status: 503 }))
+      .mockResolvedValueOnce(new Response('{"ok":true}', { status: 200 }));
+
+    await saveDurableCursor({
+      ...baseParams,
+      cursor: 'evt-retry',
+      fetchImpl: fetchMock,
+    });
+    await saveDurableCursor({
+      ...baseParams,
+      cursor: 'evt-retry',
+      fetchImpl: fetchMock,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('tracks published event IDs and clears them on reset', () => {
     expect(isTrackedPublishedEvent('evt-1')).toBe(false);
     trackPublishedEvent('evt-1');

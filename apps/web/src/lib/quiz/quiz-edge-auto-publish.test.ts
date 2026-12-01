@@ -70,8 +70,12 @@ function createMockSupabase(options: {
       if (table === 'quiz_awards') {
         const chain = {
           select: () => chain,
-          eq: async () => ({
-            data: options.awardsError ? null : options.awards,
+          eq: () => chain,
+          order: () => chain,
+          range: async (from: number, to: number) => ({
+            data: options.awardsError
+              ? null
+              : options.awards.slice(from, to + 1),
             error: options.awardsError ?? null,
           }),
         };
@@ -80,10 +84,12 @@ function createMockSupabase(options: {
       if (table === 'quiz_leaderboard_identity_suppressions') {
         const chain = {
           select: () => chain,
-          eq: async () => ({
+          eq: () => chain,
+          order: () => chain,
+          range: async (from: number, to: number) => ({
             data: options.suppressionsError
               ? null
-              : (options.suppressions ?? []),
+              : (options.suppressions ?? []).slice(from, to + 1),
             error: options.suppressionsError ?? null,
           }),
         };

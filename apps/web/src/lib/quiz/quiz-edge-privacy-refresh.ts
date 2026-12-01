@@ -1,5 +1,6 @@
 import {
   CHUNK_SIZE,
+  fetchAllEventAttemptIds,
   type QuizFinalizationClient,
   resolveCustomerUserIds,
 } from './quiz-edge-auto-publish-client';
@@ -19,18 +20,17 @@ export async function refreshMaterializedEventPrivacy(params: {
   fetchImpl: typeof fetch;
   remainingBudgetMs: () => number;
 }): Promise<void> {
-  const { data: suppressions, error: suppressionsError } = await params.client
-    .from('quiz_leaderboard_identity_suppressions')
-    .select('attempt_id')
-    .eq('event_id', params.eventId);
-  if (!suppressionsError && suppressions && suppressions.length > 0) {
+  const suppressionsRes = await fetchAllEventAttemptIds(
+    params.client,
+    'quiz_leaderboard_identity_suppressions',
+    params.eventId
+  );
+  if (suppressionsRes.ok && suppressionsRes.ids.size > 0) {
     await pushEventPrivacyStateIfChanged({
       workerUrl: params.workerUrl,
       coordinatorSecret: params.coordinatorSecret,
       eventId: params.eventId,
-      suppressedAttemptIds: suppressions
-        .map((row) => row.attempt_id)
-        .filter((id): id is string => Boolean(id)),
+      suppressedAttemptIds: Array.from(suppressionsRes.ids),
       deletedCustomerIds: [],
       mode: 'append',
       cacheKeySuffix: 'suppressions',

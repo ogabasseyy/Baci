@@ -6,7 +6,17 @@ import {
   it,
   jest,
 } from '@jest/globals';
-import { fetchQuizEventsFromEdge } from './quiz-edge-events';
+import {
+  fetchQuizEventsFromEdge,
+  requestQuizEdgeAttestationNonce,
+  runWithEdgeAttestationRetry,
+} from './quiz-edge-events';
+
+jest.mock('@/services/quiz-auth-headers', () => ({
+  getQuizAuthHeaders: jest.fn(async () => ({
+    headers: { Authorization: 'Bearer test-jwt' },
+  })),
+}));
 
 const VALID_EVENT = {
   backendMode: 'edge_rooms',
@@ -134,5 +144,79 @@ describe('fetchQuizEventsFromEdge', () => {
     await expect(
       fetchQuizEventsFromEdge('/api/quiz/events?merchantId=m1')
     ).resolves.toBeNull();
+  });
+
+  it('requests an attestation nonce and retries once on QUIZ_ATTESTATION_REQUIRED 401', async () => {
+    const fetchMock = jest.fn<typeof fetch>().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ nonce: 'bqc1.payload.sig', expiresAtMs: 999999 }),
+    } as unknown as Response);
+    global.fetch = fetchMock;
+
+    const nonce = await requestQuizEdgeAttestationNonce(
+      'https://quiz-edge.example.workers.dev',
+      VALID_EVENT.id
+    );
+    expect(nonce).toBe('bqc1.payload.sig');
+
+    const run = jest
+      .fn<(headers?: Record<string, string>) => Promise<string>>()
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Attestation required'), {
+          status: 401,
+          code: 'QUIZ_ATTESTATION_REQUIRED',
+        })
+      )
+      .mockResolvedValueOnce('started-ok');
+
+    const result = await runWithEdgeAttestationRetry(
+      'https://quiz-edge.example.workers.dev',
+      VALID_EVENT.id,
+      run
+    );
+    expect(result).toBe('started-ok');
+    expect(run).toHaveBeenNthCalledWith(1);
+    expect(run).toHaveBeenNthCalledWith(2, {
+      'X-Baci-Quiz-Attestation-Nonce': 'bqc1.payload.sig',
+    });
+  });
+
+  it('rethrows original error when attestation challenge fails or error is unrelated', async () => {
+    global.fetch = jest.fn<typeof fetch>().mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => ({}),
+    } as unknown as Response);
+
+    const attestationErr = Object.assign(new Error('Attestation required'), {
+      status: 401,
+      code: 'QUIZ_ATTESTATION_REQUIRED',
+    });
+    await expect(
+      runWithEdgeAttestationRetry(
+        'https://quiz-edge.example.workers.dev',
+        VALID_EVENT.id,
+        async () => {
+          throw attestationErr;
+        }
+      )
+    ).rejects.toBe(attestationErr);
+
+    const otherErr = Object.assign(new Error('Forbidden'), {
+      status: 403,
+      code: 'QUIZ_FORBIDDEN',
+    });
+    const runOther = jest
+      .fn<() => Promise<string>>()
+      .mockRejectedValue(otherErr);
+    await expect(
+      runWithEdgeAttestationRetry(
+        'https://quiz-edge.example.workers.dev',
+        VALID_EVENT.id,
+        runOther
+      )
+    ).rejects.toBe(otherErr);
+    expect(runOther).toHaveBeenCalledTimes(1);
   });
 });

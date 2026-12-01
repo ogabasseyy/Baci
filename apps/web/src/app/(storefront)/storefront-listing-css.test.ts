@@ -33,6 +33,11 @@ describe('storefront route-scoped listing, content, utility, and blog-post CSS',
     // Deferred shell chrome (CartSidebar / PopupSystem / NegotiationModal) must
     // remain styled on listing routes without StorefrontFullStyleLoader.
     expect(result.css).toContain('.w-screen');
+    expect(result.css).toContain('.h-full');
+    expect(result.css).toContain('.w-full');
+    expect(result.css).toContain('.min-h-6');
+    expect(result.css).toContain('.min-w-6');
+    expect(result.css).toContain('.text-store-background-text\\/65');
     expect(result.css).toContain('.z-60');
     expect(result.css).toContain('.z-70');
     expect(result.css).toContain('.space-y-0\\.5');

@@ -5,6 +5,7 @@ export type QuizPlatform = 'android' | 'ios' | 'web';
 export type QuizIntegrityTier = 'basic' | 'device' | 'strong';
 
 export type QuizEventStatus =
+  | 'draft'
   | 'scheduled'
   | 'active'
   | 'finalizing'

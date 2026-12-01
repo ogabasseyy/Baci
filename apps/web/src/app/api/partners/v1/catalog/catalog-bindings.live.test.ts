@@ -10,6 +10,25 @@ type GoogleListing = {
   'g:link': string;
 };
 
+function findGoogleListing(
+  byId: ReadonlyMap<string, GoogleListing>,
+  listingId: string,
+  variantId?: string
+) {
+  return (variantId ? byId.get(variantId) : undefined) ?? byId.get(listingId);
+}
+
+it('finds the original family listing when Google does not emit the SKU ID', () => {
+  const item = {
+    'g:id': 'portal',
+    'g:condition': 'new',
+    'g:link': 'https://example.test/portal?variantId=new-portal',
+  };
+  expect(
+    findGoogleListing(new Map([[item['g:id'], item]]), 'portal', 'new-portal')
+  ).toBe(item);
+});
+
 it.runIf(process.env.VERIFY_CROSSREM_LIVE_FEED === '1')(
   'checks all pinned active IDs and sellable identities against live expanded Google listings',
   async () => {
@@ -37,7 +56,11 @@ it.runIf(process.env.VERIFY_CROSSREM_LIVE_FEED === '1')(
     for (const binding of crossRemCatalogConfig.bindings) {
       if (binding.retired) continue;
       // A product may acquire a SKU while CrossRem retains its original ID.
-      const item = byId.get(binding.variantId ?? binding.listingId);
+      const item = findGoogleListing(
+        byId,
+        binding.listingId,
+        binding.variantId
+      );
       const variantId =
         item && new URL(item['g:link']).searchParams.get('variantId');
       if (

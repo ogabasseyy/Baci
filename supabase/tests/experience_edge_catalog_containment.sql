@@ -44,6 +44,7 @@ END $$;
 DO $$
 DECLARE
   v_actor uuid := '00000000-0000-4000-8000-0000000ec301';
+  v_priv_actor uuid := '00000000-0000-4000-8000-0000000ec308';
   v_pub_merchant uuid := '00000000-0000-4000-8000-0000000ec302';
   v_priv_merchant uuid := '00000000-0000-4000-8000-0000000ec303';
   v_cat uuid := '00000000-0000-4000-8000-0000000ec304';
@@ -58,13 +59,15 @@ DECLARE
   v_a2 bigint;
 BEGIN
   PERFORM pg_catalog.set_config('app.audit_actor_user_id', v_actor::text, true);
-  INSERT INTO auth.users (id, email) VALUES (v_actor, 'edge-cat-actor@example.com')
+  INSERT INTO auth.users (id, email) VALUES
+    (v_actor, 'edge-cat-actor@example.com'),
+    (v_priv_actor, 'edge-cat-priv-actor@example.com')
   ON CONFLICT (id) DO NOTHING;
 
   INSERT INTO public.merchants (id, user_id, email, business_name, slug, payout_currency, is_published)
   VALUES
     (v_pub_merchant, v_actor, 'edge-pub@example.com', 'Edge Pub Store', 'edge-pub-store', 'NGN', true),
-    (v_priv_merchant, v_actor, 'edge-priv@example.com', 'Edge Priv Store', 'edge-priv-store', 'NGN', false);
+    (v_priv_merchant, v_priv_actor, 'edge-priv@example.com', 'Edge Priv Store', 'edge-priv-store', 'NGN', false);
 
   INSERT INTO public.categories (id, merchant_id, name, slug, is_active)
   VALUES (v_cat, v_pub_merchant, 'Smartphones', 'smartphones', true);

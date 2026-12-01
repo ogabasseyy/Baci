@@ -681,7 +681,12 @@ jobs:
           set -euo pipefail
           test "$BACI_BUILDER_LOCAL_PG" = '1'
           /usr/lib/postgresql/18/bin/psql -X --dbname postgres -v ON_ERROR_STOP=1 \
+            -c 'DROP DATABASE IF EXISTS suite_edge_catalog_containment;' \
+            -c 'CREATE DATABASE suite_edge_catalog_containment;'
+          /usr/lib/postgresql/18/bin/psql -X --dbname suite_edge_catalog_containment -v ON_ERROR_STOP=1 \
             -f supabase/tests/run_disposable_edge_catalog_containment.sql
+          /usr/lib/postgresql/18/bin/psql -X --dbname postgres -v ON_ERROR_STOP=1 \
+            -c 'DROP DATABASE IF EXISTS suite_edge_catalog_containment;'
 
       - name: Test PiggyVest stuck-funds runbook SQL
         env:

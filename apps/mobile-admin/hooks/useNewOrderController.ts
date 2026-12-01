@@ -52,6 +52,7 @@ export function useNewOrderController({
   );
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('unpaid');
+  const [billingCompanyName, setBillingCompanyName] = useState('');
   const [customer, setCustomer] = useState<CustomerInfo>(
     createEmptyCustomerInfo
   );
@@ -157,6 +158,7 @@ export function useNewOrderController({
   });
   const handleSubmit = () =>
     submitNewOrder({
+      billingCompanyName,
       customer,
       deliveryInfo,
       discount,
@@ -185,6 +187,7 @@ export function useNewOrderController({
   const resetOrderDraft = createResetOrderDraft({
     defaultBranchId,
     isVatRegistered,
+    setBillingCompanyName,
     setCustomer,
     setDate,
     setDeliveryInfo,
@@ -212,6 +215,7 @@ export function useNewOrderController({
 
   return {
     ...customerDraft,
+    billingCompanyName,
     colors,
     createCustomerMutation,
     customer,
@@ -251,6 +255,7 @@ export function useNewOrderController({
     selectedParentProduct,
     selectedParentProductError,
     ...uiState,
+    setBillingCompanyName,
     setCustomer,
     setCustomItem,
     setDate,

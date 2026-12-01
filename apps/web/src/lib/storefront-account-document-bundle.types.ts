@@ -56,6 +56,7 @@ export interface StorefrontAccountDocumentOrderRow {
   discount_amount: MoneyValue;
   amount_paid: MoneyValue;
   shipping_address: AddressValue;
+  billing_company_name?: string | null;
   customer_name: string | null;
   customer_email: string | null;
   customer_phone: string | null;

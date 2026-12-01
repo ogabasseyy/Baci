@@ -9,7 +9,10 @@ import {
   confirmGiftCardPilot,
   issueGiftCardPilotQuote,
 } from '@/lib/gift-cards/pilot-wallet';
-import { getGiftCardPilotConfig } from '@/lib/gift-cards/pilot-wallet-config';
+import {
+  getGiftCardPilotConfig,
+  PILOT_SUPPLIER_USD_CENTS,
+} from '@/lib/gift-cards/pilot-wallet-config';
 import { createClient } from '@/lib/supabase/server';
 
 type PilotWalletState =
@@ -46,7 +49,7 @@ export async function runPilotWalletAction(
       const { data, error } = await supabase.auth.getUser();
       return error ? undefined : data.user?.id;
     },
-    readPetrockOffer: () => readPilotPetrockOffer(config.supplierUsdCents),
+    readPetrockOffer: () => readPilotPetrockOffer(PILOT_SUPPLIER_USD_CENTS),
     issue: issueAuthenticatedGiftCardQuote,
     confirm: confirmAuthenticatedGiftCardQuote,
   };

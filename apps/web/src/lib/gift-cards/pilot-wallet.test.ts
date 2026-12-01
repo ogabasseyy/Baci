@@ -111,7 +111,7 @@ it('requests a fresh price if confirmation fields are malformed', async () => {
 it('uses the same product and approved amount in the checkout and worker SQL contract', () => {
   const migration = readFileSync(
     new URL(
-      '../../../../../supabase/migrations/20261201101500_configure_gift_card_pilot_amount.sql',
+      '../../../../../supabase/migrations/20261201104800_retire_legacy_gift_card_pilot_binding.sql',
       import.meta.url
     ),
     'utf8'

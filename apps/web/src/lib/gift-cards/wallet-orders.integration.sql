@@ -3,7 +3,7 @@ BEGIN;
 
 INSERT INTO vault.decrypted_secrets VALUES
   ('gift_card_wallet_quote_hmac', repeat('t', 48)),
-  ('gift_card_petrock_pilot_order_id', '50000000-0000-4000-8000-000000000001:1673573');
+  ('gift_card_petrock_pilot_order_id', '50000000-0000-4000-8000-000000000001');
 INSERT INTO public.merchants VALUES ('20000000-0000-4000-8000-000000000001', 'ogabassey');
 INSERT INTO public.customers VALUES
   ('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001');
@@ -54,6 +54,22 @@ BEGIN
      OR EXISTS (SELECT FROM public.gift_card_wallet_orders) THEN
     RAISE EXCEPTION 'A mismatched binding changed the wallet or ledger';
   END IF;
+  BEGIN
+    payload := jsonb_set(payload, '{totalKobo}', '1673573');
+    proof := encode(extensions.hmac('baci:gift-card-wallet:v1' || chr(10) || payload::text, repeat('t',48),'sha256'),'hex');
+    SET LOCAL ROLE authenticated;
+    PERFORM public.confirm_gift_card_wallet_quote(payload::text,proof);
+    RAISE EXCEPTION 'The retired bare-UUID binding was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'invalid_gift_card_quote' THEN RAISE; END IF;
+  END;
+  IF (SELECT available_balance FROM public.customer_wallets) <> 20000
+     OR EXISTS (SELECT FROM public.customer_wallet_transactions)
+     OR EXISTS (SELECT FROM public.gift_card_wallet_orders) THEN
+    RAISE EXCEPTION 'The retired binding changed the wallet or ledger';
+  END IF;
+  payload := jsonb_set(payload, '{totalKobo}', '1655000');
+  proof := encode(extensions.hmac('baci:gift-card-wallet:v1' || chr(10) || payload::text, repeat('t',48),'sha256'),'hex');
   UPDATE vault.decrypted_secrets
   SET decrypted_secret = '50000000-0000-4000-8000-000000000001:1655000'
   WHERE name = 'gift_card_petrock_pilot_order_id';

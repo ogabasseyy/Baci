@@ -7,8 +7,8 @@ import {
 } from '../lib/gift-cards/petrock-worker';
 import { readPilotPetrockOffer } from '../lib/gift-cards/pilot-petrock-offer';
 import {
-  getGiftCardPilotEconomics,
   PILOT_PRODUCT_ID,
+  PILOT_SUPPLIER_USD_CENTS,
 } from '../lib/gift-cards/pilot-wallet-config';
 import { createPetrockClient } from '../lib/imei-providers/petrock/petrock-client';
 
@@ -32,8 +32,6 @@ async function main() {
     feedbackUrl: process.env.GIFT_CARD_PETROCK_FEEDBACK_URL,
     evidenceKey: process.env.GIFT_CARD_EVIDENCE_KEY_HEX,
   });
-  const economics = getGiftCardPilotEconomics();
-  if (!economics) throw new Error('Invalid pilot pricing configuration');
   const petrockUrl = options.petrockUrl.replace(/\/+$/, '');
   const provider = createPetrockClient({ baseUrl: petrockUrl, token: options.petrockToken });
   const sql = postgres(options.databaseUrl, {
@@ -54,7 +52,7 @@ async function main() {
           select id, product_id, amount_kobo, status, provider_order_id
           from public.read_gift_card_worker_order(${id}::uuid)
         `;
-        if (!row || row.product_id !== PILOT_PRODUCT_ID || Number(row.amount_kobo) !== economics.approvedKobo) return null;
+        if (!row || row.product_id !== PILOT_PRODUCT_ID) return null;
         return { id: row.id, productId: row.product_id, amountKobo: Number(row.amount_kobo), status: row.status, providerOrderId: row.provider_order_id ?? undefined };
       },
       async claim(order: GiftCardWorkerOrder) {
@@ -77,7 +75,7 @@ async function main() {
       },
       async verifySupplierPrice(order) {
         if (order.productId !== PILOT_PRODUCT_ID) return false;
-        return readPilotPetrockOffer(economics.supplierUsdCents, petrockUrl, options.petrockToken);
+        return readPilotPetrockOffer(PILOT_SUPPLIER_USD_CENTS, petrockUrl, options.petrockToken);
       },
       submit: (order) => provider.submitGiftCardOrder({
         productId: order.productId,

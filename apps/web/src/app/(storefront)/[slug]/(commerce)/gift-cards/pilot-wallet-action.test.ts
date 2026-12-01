@@ -11,10 +11,10 @@ vi.mock('@/lib/gift-cards/pilot-wallet-config', () => ({
     userId: 'fixture-user',
     orderId: 'fixture-order',
     approvedKobo: 1655000,
-    supplierUsdCents: 1027,
     presentationKey: 'fixture-key',
   }),
   PILOT_PRODUCT_ID: '2844',
+  PILOT_SUPPLIER_USD_CENTS: 1027,
 }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
 

@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS private.paid_order_verified_funding (
 ALTER TABLE private.paid_order_verified_funding ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON private.paid_order_verified_funding FROM PUBLIC, anon, authenticated, service_role;
 
-CREATE FUNCTION private.paid_order_verified_capture_digest(
+CREATE OR REPLACE FUNCTION private.paid_order_verified_capture_digest(
   p_order_id uuid, p_merchant_id uuid, p_capture_ids uuid[], p_amount numeric
 ) RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT CASE

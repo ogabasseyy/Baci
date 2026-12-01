@@ -31,6 +31,12 @@ describe('paid-order amendment migration recovery guards', () => {
     );
   });
 
+  it('replaces the capture-digest function when it exists after a partial repair', () => {
+    expect(verifiedFundingMigration).toMatch(
+      /CREATE OR REPLACE FUNCTION private\.paid_order_verified_capture_digest\s*\(/
+    );
+  });
+
   it('adds missing tender configuration columns and rejects incompatible existing definitions', () => {
     expect(verifiedSettlementMigration).toMatch(
       /ADD COLUMN IF NOT EXISTS verified_cash_pos_enabled boolean NOT NULL DEFAULT false/

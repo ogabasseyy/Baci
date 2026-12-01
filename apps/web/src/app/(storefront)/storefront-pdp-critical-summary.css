@@ -318,5 +318,22 @@
       );
       color: var(--storefront-dark-accent, var(--store-primary, #d62027));
     }
+
+    .storefront-variant-ogabassey.storefront-mode-system
+      [data-ogabassey-pdp-commerce-quantity] {
+      border-color: var(
+        --storefront-dark-accent,
+        var(--store-primary, #d62027)
+      );
+    }
+
+    .storefront-variant-ogabassey.storefront-mode-system
+      [data-ogabassey-pdp-commerce-quantity]
+      button:focus-visible {
+      outline-color: var(
+        --storefront-dark-accent,
+        var(--store-primary, #d62027)
+      );
+    }
   }
 }

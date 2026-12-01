@@ -291,59 +291,6 @@
     var(--store-background-text, #111827) 12%,
     transparent
   );
-  --tw-prose-invert-body: color-mix(
-    in srgb,
-    var(--store-background-text, #111827) 82%,
-    transparent
-  );
-  --tw-prose-invert-headings: var(--store-background-text, #111827);
-  --tw-prose-invert-lead: color-mix(
-    in srgb,
-    var(--store-background-text, #111827) 82%,
-    transparent
-  );
-  --tw-prose-invert-links: var(
-    --storefront-dark-accent,
-    var(--store-primary, #d62027)
-  );
-  --tw-prose-invert-bold: var(--store-background-text, #111827);
-  --tw-prose-invert-counters: color-mix(
-    in srgb,
-    var(--store-background-text, #111827) 76%,
-    transparent
-  );
-  --tw-prose-invert-bullets: color-mix(
-    in srgb,
-    var(--store-background-text, #111827) 72%,
-    transparent
-  );
-  --tw-prose-invert-hr: color-mix(
-    in srgb,
-    var(--store-background-text, #111827) 16%,
-    transparent
-  );
-  --tw-prose-invert-quotes: var(--store-background-text, #111827);
-  --tw-prose-invert-quote-borders: color-mix(
-    in srgb,
-    var(--store-background-text, #111827) 24%,
-    transparent
-  );
-  --tw-prose-invert-captions: color-mix(
-    in srgb,
-    var(--store-background-text, #111827) 76%,
-    transparent
-  );
-  --tw-prose-invert-code: var(--store-background-text, #111827);
-  --tw-prose-invert-th-borders: color-mix(
-    in srgb,
-    var(--store-background-text, #111827) 20%,
-    transparent
-  );
-  --tw-prose-invert-td-borders: color-mix(
-    in srgb,
-    var(--store-background-text, #111827) 12%,
-    transparent
-  );
   color: var(--tw-prose-body);
 }
 

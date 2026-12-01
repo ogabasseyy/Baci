@@ -139,6 +139,7 @@ describe('OgaBassey PDP dark-mode WCAG AA contrast', () => {
     expect(richTextProseDecls).toContain('--tw-prose-headings:');
     expect(richTextProseDecls).toContain('--tw-prose-bold:');
     expect(richTextProseDecls).toContain('color:var(--tw-prose-body)');
+    expect(richTextProseDecls).not.toContain('--tw-prose-invert-');
     expect(foundDarkRichTextLinks).toBe(true);
   });
 
@@ -159,6 +160,12 @@ describe('OgaBassey PDP dark-mode WCAG AA contrast', () => {
     expect(summaryCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-commerce-variant-option\]\[data-selected="true"\][\s\S]*\[data-ogabassey-pdp-commerce-secondary-action\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );
+    expect(summaryCss).toMatch(
+      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-quantity\]\s*\{\s*border-color:\s*var\(\s*--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\s*\);/
+    );
+    expect(summaryCss).toMatch(
+      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-quantity\]\s+button:focus-visible\s*\{\s*outline-color:\s*var\(\s*--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\s*\);/
+    );
     expect(semanticCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-server-details-eyebrow\][\s\S]*\.ogabassey-pdp-semantic-card__link[\s\S]*\.ogabassey-pdp-semantic-card-grid__eyebrow[\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );
@@ -175,12 +182,15 @@ describe('OgaBassey PDP dark-mode WCAG AA contrast', () => {
     );
   });
 
-  it('uses text-store-primary utility instead of inline --store-primary color on PDP related-product rails', () => {
+  it('uses text-store-primary utility instead of inline --store-primary color on PDP related-product rails and remaps it under the OgaBassey shell', () => {
     const brandProducts = readStorefrontFile(
       '../../components/storefront/brand-products.tsx'
     );
     const priceRangeProducts = readStorefrontFile(
       '../../components/storefront/price-range-products.tsx'
+    );
+    const darkUtilitiesCss = readStorefrontFile(
+      'storefront-ogabassey-dark-mode-utilities.css'
     );
 
     expect(brandProducts).not.toContain(
@@ -191,5 +201,8 @@ describe('OgaBassey PDP dark-mode WCAG AA contrast', () => {
       "style={{ color: 'var(--store-primary)' }}"
     );
     expect(priceRangeProducts).toContain('text-store-primary');
+    expect(darkUtilitiesCss).toMatch(
+      /\.storefront-variant-ogabassey\.storefront-mode-system\s+\.ogabassey-storefront-shell\s+:is\([\s\S]*?\.text-store-primary[\s\S]*?\)\s*\{\s*color:\s*var\(--storefront-dark-accent\);/
+    );
   });
 });

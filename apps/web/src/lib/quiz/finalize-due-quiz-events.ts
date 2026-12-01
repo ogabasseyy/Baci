@@ -272,11 +272,12 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
         deadlineMs: edgeSyncDeadlineMs,
       }),
     ]).then(() => undefined);
-    activeEdgeSyncPromise = syncRun.finally(() => {
-      if (activeEdgeSyncPromise === syncRun) {
+    const trackedSync = syncRun.finally(() => {
+      if (activeEdgeSyncPromise === trackedSync) {
         activeEdgeSyncPromise = null;
       }
     });
+    activeEdgeSyncPromise = trackedSync;
     let edgeSyncTimer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
       activeEdgeSyncPromise,

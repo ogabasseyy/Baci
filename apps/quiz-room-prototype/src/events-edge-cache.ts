@@ -60,7 +60,8 @@ export function isEventsSnapshotFresh(
 ): snapshot is QuizEventsSnapshot {
   if (!snapshot) return false;
   if (!Number.isFinite(snapshot.updatedAtMs)) return false;
-  return nowMs - snapshot.updatedAtMs <= EVENTS_SNAPSHOT_MAX_AGE_MS;
+  const ageMs = nowMs - snapshot.updatedAtMs;
+  return ageMs >= -5_000 && ageMs <= EVENTS_SNAPSHOT_MAX_AGE_MS;
 }
 
 export function parseEventsSnapshotPayload(

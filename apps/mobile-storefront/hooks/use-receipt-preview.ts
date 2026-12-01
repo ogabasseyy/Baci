@@ -276,17 +276,9 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
     documentKind = isPaid ? 'receipt' : (derivedDocumentKind ?? 'invoice');
   }
 
-  const openPreview = (item: ReceiptListItem) => {
-    setSelectedOrderId(item.id);
-  };
-
-  const openPreviewByOrderId = (orderId: string) => {
-    setSelectedOrderId(orderId);
-  };
-
-  const closePreview = () => {
-    setSelectedOrderId(null);
-  };
+  const openPreview = (item: ReceiptListItem) => setSelectedOrderId(item.id);
+  const openPreviewByOrderId = (orderId: string) => setSelectedOrderId(orderId);
+  const closePreview = () => setSelectedOrderId(null);
 
   return {
     isLoading: selectedOrderId !== null && !isOpen && !detailFailedClosed,

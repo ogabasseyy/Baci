@@ -96,7 +96,7 @@ export function NewOrderScreenContent({
           >
             <NewOrderBillingCompanyField
               colors={colors}
-              customerName={controller.customer.name}
+              customerName={controller.customer?.name ?? ''}
               onChange={controller.setBillingCompanyName}
               value={controller.billingCompanyName}
             />

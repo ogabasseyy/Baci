@@ -43,6 +43,12 @@ describe('storefront route-scoped listing, content, utility, and blog-post CSS',
     expect(result.css).toContain('.space-y-0\\.5');
     expect(result.css).toContain('.slide-in-from-bottom-2');
     expect(result.css).toContain('.file\\:mr-4');
+    // Search autocomplete popup/clear, checkout identity modal, and cart assurance sources.
+    expect(result.css).toContain('.max-h-\\[400px\\]');
+    expect(result.css).toContain('.-translate-y-1\\/2');
+    expect(result.css).toContain('.max-h-\\[90dvh\\]');
+    expect(result.css).toContain('.tracking-\\[0\\.12em\\]');
+    expect(result.css).toContain('.max-w-\\[70\\%\\]');
     expect(result.css).not.toContain(`.${['border', '14'].join('-')}`);
   }, 20_000);
 

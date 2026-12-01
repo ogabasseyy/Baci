@@ -32,6 +32,7 @@ describe('buildDispatchRpcParams', () => {
     expect(Object.keys(params).sort()).toEqual(
       [
         'p_amount_paid',
+        'p_billing_company_name',
         'p_buyer_reference',
         'p_claim_domain',
         'p_claim_owner',

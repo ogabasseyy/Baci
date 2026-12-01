@@ -37,6 +37,7 @@ describe('markManualDocumentDispatchStarted', () => {
         p_customer_email: 'ada@example.com',
         p_customer_name: 'Ada',
         p_customer_phone: null,
+        p_billing_company_name: null,
         p_recorded_by_user_id: 'staff-1',
         p_import_job_id: null,
         p_external_source: null,

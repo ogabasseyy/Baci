@@ -183,17 +183,21 @@ export class ResultShardEngine {
 
   materializeResultsBatch(
     eventMeta: PublishedShardEventMetadata,
-    records: readonly QuizPrivateResultRecord[]
+    records: readonly QuizPrivateResultRecord[],
+    options: { publishMetadata?: boolean } = {}
   ): void {
+    const publishMetadata = options.publishMetadata ?? true;
     this.storage.transactionSync(() => {
       this.ensureSchemaSync();
-      this.storage.exec(
-        `INSERT INTO shard_published_events (event_id, metadata_json)
-         VALUES (?, ?)
-         ON CONFLICT(event_id) DO UPDATE SET metadata_json = excluded.metadata_json`,
-        eventMeta.eventId,
-        JSON.stringify(eventMeta)
-      );
+      if (publishMetadata) {
+        this.storage.exec(
+          `INSERT INTO shard_published_events (event_id, metadata_json)
+           VALUES (?, ?)
+           ON CONFLICT(event_id) DO UPDATE SET metadata_json = excluded.metadata_json`,
+          eventMeta.eventId,
+          JSON.stringify(eventMeta)
+        );
+      }
 
       for (const r of records) {
         this.storage.exec(
@@ -244,6 +248,7 @@ export class ResultShardEngine {
   async getAttemptResult(params: {
     attemptId: string;
     callerUserId: string;
+    expectedEventId?: string;
     nowMs?: number;
     authorizationHeader?: string;
     pendingEventEndsAtMs?: number | null;
@@ -280,6 +285,14 @@ export class ResultShardEngine {
         availability: 'unavailable',
         reason: 'not_found',
       };
+    }
+
+    if (params.expectedEventId && row.event_id !== params.expectedEventId) {
+      throw new QuizRoomError(
+        'QUIZ_EVENT_MISMATCH',
+        'Caller credentials are not scoped to this attempt event',
+        403
+      );
     }
 
     if (
@@ -406,6 +419,16 @@ export class ResultShardEngine {
     callerMerchantId?: string;
   }): Promise<QuizLeaderboardApiResponse> {
     this.ensureSchemaSync();
+    if (
+      params.callerCustomerId &&
+      this.controlState.isCustomerDeleted(params.callerCustomerId)
+    ) {
+      throw new QuizRoomError(
+        'QUIZ_CUSTOMER_DELETED',
+        'Customer account is no longer active',
+        403
+      );
+    }
     if (this.controlState.isEventCancelled(params.eventId)) {
       return {
         status: 'unavailable',

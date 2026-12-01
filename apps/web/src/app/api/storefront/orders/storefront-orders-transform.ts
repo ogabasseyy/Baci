@@ -64,6 +64,7 @@ export interface StorefrontOrderListRowInput {
   firs_irn?: string | null;
   firs_csid?: string | null;
   fulfillment_details?: unknown;
+  billing_company_name?: string | null;
   customer_name?: string | null;
   customer_email?: string | null;
   customer_phone?: string | null;
@@ -235,6 +236,7 @@ export function transformStorefrontOrdersForDisplay(
       firs_irn: order.firs_irn,
       firs_csid: order.firs_csid,
       fulfillment_details: order.fulfillment_details,
+      billing_company_name: order.billing_company_name ?? null,
       customer_name: order.customer_name,
       customer_email: order.customer_email,
       customer_phone: order.customer_phone,

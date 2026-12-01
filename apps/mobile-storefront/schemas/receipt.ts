@@ -154,6 +154,7 @@ export const ReceiptDetailSchema = z.object({
   // Sender-permitted null (staff-recorded orders omit it): the preview
   // falls back to email like the emailed document, so rejecting here
   // would blank a card whose documents are valid.
+  billing_company_name: z.string().nullable().optional(),
   customer_name: z.string().nullable(),
   // The orders column permits NULL (import payloads, email-less
   // accounts): a missing snapshotted email must not fail the preview

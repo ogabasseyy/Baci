@@ -8,9 +8,20 @@
   display: grid;
   overflow: hidden;
   isolation: isolate;
-  border: 1px solid #393034;
+  border: 1px solid var(--festive-border);
   border-radius: 1.5rem;
-  background: radial-gradient(ellipse at 80% 85%, #37090d, #09090b 72%);
+  background:
+    radial-gradient(
+      circle at 85% 25%,
+      var(--festive-glow-gold),
+      transparent 45%
+    ),
+    linear-gradient(
+      130deg,
+      var(--festive-bg-start) 0%,
+      var(--festive-bg-mid) 55%,
+      var(--festive-bg-end) 100%
+    );
   color: #fff;
 }
 
@@ -36,7 +47,7 @@
 
 .accent {
   display: block;
-  color: #ff626a;
+  color: var(--festive-accent);
 }
 
 .heroDetails {
@@ -73,12 +84,12 @@
 }
 
 .heroArt {
-  width: 100%;
+  justify-self: center;
+  align-self: center;
+  width: clamp(10rem, 26vw, 17.5rem);
   height: auto;
-  aspect-ratio: 2 / 1;
-  object-fit: contain;
-  object-position: center 50%;
-  mask-image: linear-gradient(to bottom, transparent, #000 6%);
+  padding: 1.5rem;
+  filter: drop-shadow(0 12px 24px rgb(0 0 0 / 0.35));
 }
 
 .products {
@@ -141,16 +152,6 @@
 @media (min-width: 28rem) {
   .hero {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .heroArt {
-    align-self: stretch;
-    height: 100%;
-    min-height: 0;
-    max-height: 35rem;
-    aspect-ratio: 1;
-    object-position: center;
-    mask-image: linear-gradient(to right, transparent, #000 8%);
   }
 }
 
@@ -289,12 +290,6 @@
     min-height: 18rem;
     margin-bottom: 0;
   }
-}
-
-.campaignDate {
-  display: block;
-  margin-top: 1rem;
-  font-weight: 600;
 }
 
 .countdown {

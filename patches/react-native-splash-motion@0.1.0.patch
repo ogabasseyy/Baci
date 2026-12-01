@@ -343,10 +343,10 @@ index bf4aea75458eb06aa43e7332dd13809b0d7d0bdd..b6370d7758518588ce883e84172682c0
    fun remainingLoopMs(): Long
    /** Plays the outro marker. Returns `false` if this animation has no such marker. */
 diff --git a/android/src/main/java/com/margelo/nitro/splashmotion/players/LottieSplashPlayer.kt b/android/src/main/java/com/margelo/nitro/splashmotion/players/LottieSplashPlayer.kt
-index bc9a02fd8c4ac4505af1f1db7ca9d487f4252e84..de0de21ddab0a9822dba6b248dd6adfaa58c700c 100644
+index bc9a02fd8c4ac4505af1f1db7ca9d487f4252e84..f2dcbf61e72908b044b4e52242b03cf41c2b9b1c 100644
 --- a/android/src/main/java/com/margelo/nitro/splashmotion/players/LottieSplashPlayer.kt
 +++ b/android/src/main/java/com/margelo/nitro/splashmotion/players/LottieSplashPlayer.kt
-@@ -11,7 +11,10 @@ import com.airbnb.lottie.LottieCompositionFactory
+@@ -11,7 +11,11 @@ import com.airbnb.lottie.LottieCompositionFactory
  import com.airbnb.lottie.LottieDrawable
  import com.margelo.nitro.splashmotion.SplashConfig
  import com.margelo.nitro.splashmotion.SplashPlayer
@@ -354,10 +354,11 @@ index bc9a02fd8c4ac4505af1f1db7ca9d487f4252e84..de0de21ddab0a9822dba6b248dd6adfa
 +import org.json.JSONObject
  import java.io.ByteArrayInputStream
 +import java.util.Calendar
++import java.util.GregorianCalendar
  import kotlin.math.abs
  
  internal class LottieSplashPlayer(context: Context) : SplashPlayer {
-@@ -21,30 +24,50 @@ internal class LottieSplashPlayer(context: Context) : SplashPlayer {
+@@ -21,30 +25,50 @@ internal class LottieSplashPlayer(context: Context) : SplashPlayer {
      asyncUpdates = AsyncUpdates.DISABLED
    }
  
@@ -414,19 +415,21 @@ index bc9a02fd8c4ac4505af1f1db7ca9d487f4252e84..de0de21ddab0a9822dba6b248dd6adfa
    }
  
    override fun remainingLoopMs(): Long {
-@@ -82,10 +105,42 @@ internal class LottieSplashPlayer(context: Context) : SplashPlayer {
+@@ -82,10 +106,44 @@ internal class LottieSplashPlayer(context: Context) : SplashPlayer {
  
    companion object {
      private const val CACHE_KEY = "splashmotion"
 +    private const val FESTIVE_CAP_LAYER = "festive-cap"
 +
 +    /**
-+     * Strips the seasonal `festive-cap` layer outside December (Jan–Nov) so one
-+     * bundled Lottie file serves both the evergreen and December splash screens.
++     * Strips the seasonal `festive-cap` layer outside Gregorian December
++     * (Jan–Nov) so one bundled Lottie file serves both the evergreen and
++     * December splash screens regardless of the device's calendar setting.
++     * Falls back to returning the original bytes if JSON filtering fails.
 +     */
 +    internal fun applySeasonalLayers(
 +      bytes: ByteArray,
-+      month: Int = Calendar.getInstance().get(Calendar.MONTH),
++      month: Int = GregorianCalendar().get(Calendar.MONTH),
 +    ): ByteArray {
 +      if (month == Calendar.DECEMBER) return bytes
 +      return try {
@@ -535,7 +538,7 @@ index 0000000000000000000000000000000000000000..6a3c429767831478085e5536c611abf8
 +  }
 +}
 diff --git a/ios/LottieSplashPlayer.swift b/ios/LottieSplashPlayer.swift
-index 2c16d0814f1941b173e679a82df24de6ed137d86..4ddf4efcb570e084d2511b3ae9c3fbf8dad26dc9 100644
+index 2c16d0814f1941b173e679a82df24de6ed137d86..a6c93351b70f865d3d1200dd084b67fa4ed6da02 100644
 --- a/ios/LottieSplashPlayer.swift
 +++ b/ios/LottieSplashPlayer.swift
 @@ -9,7 +9,8 @@ final class LottieSplashPlayer: SplashPlayer {
@@ -578,15 +581,17 @@ index 2c16d0814f1941b173e679a82df24de6ed137d86..4ddf4efcb570e084d2511b3ae9c3fbf8
      }
    }
  
-@@ -60,4 +74,18 @@ final class LottieSplashPlayer: SplashPlayer {
+@@ -60,4 +74,20 @@ final class LottieSplashPlayer: SplashPlayer {
    func stop() {
      animationView.stop()
    }
 +
-+  /// Strips the seasonal `festive-cap` layer outside December (Jan–Nov) so one
-+  /// bundled Lottie file serves both the evergreen and December splash screens.
++  /// Strips the seasonal `festive-cap` layer outside Gregorian December
++  /// (Jan–Nov) so one bundled Lottie file serves both the evergreen and
++  /// December splash screens regardless of the device's calendar setting.
 +  static func applySeasonalLayers(to data: Data, date: Date = Date()) -> Data {
-+    guard Calendar.current.component(.month, from: date) != 12 else { return data }
++    let gregorian = Calendar(identifier: .gregorian)
++    guard gregorian.component(.month, from: date) != 12 else { return data }
 +    guard var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
 +          let layers = json["layers"] as? [[String: Any]] else {
 +      return data

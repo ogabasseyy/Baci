@@ -94,9 +94,10 @@ test('seasonal festive-cap layer is stripped outside December on both iOS and An
     'utf8'
   );
   assert.match(iosPlayer, /let resolvedData = Self\.applySeasonalLayers\(to: data\)\s*guard let animation = try\? JSONDecoder\(\)\.decode\(LottieAnimation\.self, from: resolvedData\)/);
-  assert.match(iosPlayer, /Calendar\.current\.component\(\.month, from: date\) != 12/);
+  assert.match(iosPlayer, /Calendar\(identifier: \.gregorian\)[\s\S]*?\.component\(\.month, from: date\) != 12/);
   assert.match(iosPlayer, /"festive-cap"/);
   assert.match(androidPlayer, /val resolvedBytes = applySeasonalLayers\(bytes\)\s*val result = LottieCompositionFactory\.fromJsonInputStreamSync\(ByteArrayInputStream\(resolvedBytes\), CACHE_KEY\)/);
+  assert.match(androidPlayer, /GregorianCalendar\(\)\.get\(Calendar\.MONTH\)/);
   assert.match(androidPlayer, /month == Calendar\.DECEMBER/);
   assert.match(androidPlayer, /FESTIVE_CAP_LAYER = "festive-cap"/);
   assert.match(androidPlayer, /fun preload\(bytes: ByteArray\) \{\s*val resolvedBytes = applySeasonalLayers\(bytes\)\s*LottieCompositionFactory\.fromJsonInputStream\(ByteArrayInputStream\(resolvedBytes\), CACHE_KEY\)/);

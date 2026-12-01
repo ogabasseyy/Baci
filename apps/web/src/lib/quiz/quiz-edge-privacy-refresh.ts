@@ -2,7 +2,7 @@ import {
   CHUNK_SIZE,
   fetchAllEventAttemptIds,
   type QuizFinalizationClient,
-} from './quiz-edge-auto-publish-client';
+} from './quiz-edge-auto-publish-queries';
 import {
   loadDurableCursor,
   pushEventPrivacyStateIfChanged,

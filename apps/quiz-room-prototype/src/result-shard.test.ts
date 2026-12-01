@@ -99,6 +99,64 @@ describe('ResultShardEngine', () => {
     storage.close();
   });
 
+  it('gates getAttemptResult on coordinator commit marker and cancellation status', async () => {
+    const record = sampleRecord(2);
+    const meta = sampleEventMeta(record, 'live');
+    const storage = new NodeSqliteAdapter(':memory:');
+    const controlState = new QuizControlStateStore(
+      createEmptyControlState(meta.publishedAtMs, 1)
+    );
+    const shard = new ResultShardEngine({
+      shardIndex: 0,
+      storage,
+      controlState,
+    });
+    shard.materializeResultsBatch(meta, [record], { publishMetadata: true });
+
+    const pending = await shard.getAttemptResult({
+      attemptId: record.attemptId,
+      callerUserId: record.userId,
+      nowMs: meta.publishedAtMs + 1_000,
+    });
+    expect(pending.availability).toBe('pending');
+
+    controlState.applySnapshot({
+      ...createEmptyControlState(meta.publishedAtMs, 2),
+      publishedEvents: {
+        [meta.eventId]: {
+          publishedAtMs: meta.publishedAtMs,
+          eventStatus: 'completed',
+        },
+      },
+    });
+    const finalRes = await shard.getAttemptResult({
+      attemptId: record.attemptId,
+      callerUserId: record.userId,
+      nowMs: meta.publishedAtMs + 1_000,
+    });
+    expect(finalRes.availability).toBe('final');
+
+    controlState.applySnapshot({
+      ...createEmptyControlState(meta.publishedAtMs, 3),
+      publishedEvents: {
+        [meta.eventId]: {
+          publishedAtMs: meta.publishedAtMs,
+          eventStatus: 'cancelled',
+        },
+      },
+    });
+    const cancelled = await shard.getAttemptResult({
+      attemptId: record.attemptId,
+      callerUserId: record.userId,
+      nowMs: meta.publishedAtMs + 1_000,
+    });
+    expect(cancelled).toMatchObject({
+      availability: 'unavailable',
+      reason: 'event_cancelled',
+    });
+    storage.close();
+  });
+
   it('expires published metadata on leaderboard reads, attempt reads, and empty-shard alarm sweeps', async () => {
     const record = sampleRecord(1);
     const meta = sampleEventMeta(record, 'live');

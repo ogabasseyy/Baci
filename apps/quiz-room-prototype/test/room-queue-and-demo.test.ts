@@ -946,6 +946,15 @@ describe('Queue consumer and Demo UI / Telemetry routes', () => {
     const shardResults = Array.from(shards.values());
     expect(shardResults.length).toBeGreaterThanOrEqual(1);
     let foundP2Rank = 0;
+    controlState.applySnapshot({
+      ...createEmptyControlState(Date.now(), controlState.getVersion() + 1),
+      publishedEvents: {
+        'evt-solo-1': {
+          publishedAtMs: Date.now(),
+          eventStatus: 'completed',
+        },
+      },
+    });
     for (const s of shardResults) {
       const r = await s.engine.getAttemptResult({
         attemptId: p2.attemptId,

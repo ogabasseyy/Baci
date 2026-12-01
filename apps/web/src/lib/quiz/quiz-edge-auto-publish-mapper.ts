@@ -5,6 +5,7 @@ export interface UntypedSelectBuilder {
   in(column: string, values: readonly unknown[]): UntypedSelectBuilder;
   gt(column: string, value: unknown): UntypedSelectBuilder;
   gte(column: string, value: unknown): UntypedSelectBuilder;
+  or(filters: string): UntypedSelectBuilder;
   order(column: string, options: { ascending: boolean }): UntypedSelectBuilder;
   limit(count: number): Promise<{
     data: unknown[] | null;
@@ -35,7 +36,10 @@ export interface FinalizedEdgeEventRow {
   merchant_id: string;
   mode: string;
   status: string;
+  finalization_state?: string | null;
   ends_at: string;
+  updated_at?: string | null;
+  results_published_at?: string | null;
   question_count: number | null;
   compliance_verified?: boolean | null;
   regulatory_basis?: string | null;
@@ -185,6 +189,22 @@ export function mapTop100Entries(
   }));
 }
 
+export function formatFinalizedEventCursor(
+  event: Pick<FinalizedEdgeEventRow, 'id' | 'updated_at' | 'ends_at'>
+): string {
+  const ts = event.updated_at?.trim() || event.ends_at;
+  return `${ts}|${event.id}`;
+}
+
+export function parseFinalizedEventCursor(
+  cursor: string | null
+): { updatedAt: string; id: string } | null {
+  if (!cursor) return null;
+  const sep = cursor.lastIndexOf('|');
+  if (sep <= 0 || sep >= cursor.length - 1) return null;
+  return { updatedAt: cursor.slice(0, sep), id: cursor.slice(sep + 1) };
+}
+
 export function buildEdgeEventMeta(params: {
   event: FinalizedEdgeEventRow;
   nowMs: number;
@@ -193,12 +213,18 @@ export function buildEdgeEventMeta(params: {
   top100: Top100Entry[];
   retentionExpiresAtMs: number;
 }) {
+  const parsedPublishedAt = params.event.results_published_at
+    ? Date.parse(params.event.results_published_at)
+    : Number.NaN;
+  const publishedAtMs = Number.isFinite(parsedPublishedAt)
+    ? parsedPublishedAt
+    : params.nowMs;
   return {
     eventId: params.event.id,
     merchantId: params.event.merchant_id,
     mode: params.event.mode === 'live' ? 'live' : 'test',
     eventStatus: 'completed' as const,
-    publishedAtMs: params.nowMs,
+    publishedAtMs,
     endsAtMs: Number.isFinite(params.endsAtMs) ? params.endsAtMs : params.nowMs,
     participantCount: params.participantCount,
     top100: params.top100,

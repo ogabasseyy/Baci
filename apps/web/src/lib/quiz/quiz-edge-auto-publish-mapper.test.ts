@@ -121,7 +121,10 @@ describe('quiz-edge-auto-publish-mapper', () => {
     ]);
 
     const meta = buildEdgeEventMeta({
-      event: SAMPLE_EVENT,
+      event: {
+        ...SAMPLE_EVENT,
+        results_published_at: '2026-12-01T09:16:00.000Z',
+      },
       nowMs: 1_000,
       endsAtMs: 900,
       participantCount: 3,
@@ -129,6 +132,7 @@ describe('quiz-edge-auto-publish-mapper', () => {
       retentionExpiresAtMs: 9_000,
     });
     expect(meta.mode).toBe('live');
+    expect(meta.publishedAtMs).toBe(Date.parse('2026-12-01T09:16:00.000Z'));
     expect(meta.retentionExpiresAtMs).toBe(9_000);
 
     const records = buildShardResultRecords({

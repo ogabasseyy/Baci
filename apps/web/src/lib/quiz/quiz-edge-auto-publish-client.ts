@@ -1,15 +1,27 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { logger } from '@/lib/logger';
-import type { Database } from '@/types/supabase';
-import type { UntypedTableClient } from './quiz-edge-auto-publish-mapper';
+import {
+  buildEdgeEventMeta,
+  buildShardResultRecords,
+  type FinalizedEdgeEventRow,
+  isFinalizedEventRegulatoryReady,
+  loadTop100ForResume,
+  type MaterializedResultRow,
+  mapTop100Entries,
+  type Top100Entry,
+  type UntypedTableClient,
+} from './quiz-edge-auto-publish-mapper';
+import {
+  CHUNK_SIZE,
+  fetchMaterializedResultsPage,
+  postEdgeShardBatch,
+  type QuizFinalizationClient,
+  RETENTION_MS,
+  resolveCustomerUserIds,
+} from './quiz-edge-auto-publish-queries';
+
+export { RETENTION_MS } from './quiz-edge-auto-publish-queries';
 
 import { pushEventPrivacyStateIfChanged } from './quiz-edge-sync-cursor';
 
-export type QuizFinalizationClient = SupabaseClient<Database>;
-
-export const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-export const CHUNK_SIZE = 500;
-const PUBLISH_TIMEOUT_MS = 15_000;
 const STATUS_CHECK_TIMEOUT_MS = 5_000;
 
 export async function getEdgeMaterializationStatus(params: {
@@ -74,6 +86,7 @@ export async function stageAndCommitShardPage(params: {
   nextOffset: number;
   retentionExpiresAtMs: number;
   publishedStatus: 'completed' | 'cancelled';
+  deletedCustomerIds: readonly string[];
   fetchImpl: typeof fetch;
   remainingBudgetMs: () => number;
 }): Promise<'completed' | 'continued' | 'paused' | 'failed'> {
@@ -97,7 +110,24 @@ export async function stageAndCommitShardPage(params: {
     });
     if (!staged) return 'failed';
   }
-  if (!params.isFinalPage) return 'continued';
+  if (!params.isFinalPage) {
+    if (params.deletedCustomerIds.length > 0) {
+      const ok = await pushEventPrivacyStateIfChanged({
+        workerUrl: params.workerUrl,
+        coordinatorSecret: params.coordinatorSecret,
+        eventId: params.eventId,
+        suppressedAttemptIds: [],
+        deletedCustomerIds: params.deletedCustomerIds,
+        mode: 'append',
+        retentionExpiresAtMs: params.retentionExpiresAtMs,
+        cacheKeySuffix: `stage_del:${params.nextOffset}`,
+        fetchImpl: params.fetchImpl,
+        timeoutMs: Math.max(1_000, params.remainingBudgetMs()),
+      });
+      if (!ok) return 'failed';
+    }
+    return 'continued';
+  }
   const commitBudget = params.remainingBudgetMs();
   if (commitBudget <= 0) return 'paused';
   const committed = await postEdgeShardBatch({
@@ -122,7 +152,7 @@ export async function stageAndCommitShardPage(params: {
     coordinatorSecret: params.coordinatorSecret,
     eventId: params.eventId,
     suppressedAttemptIds: [],
-    deletedCustomerIds: [],
+    deletedCustomerIds: params.deletedCustomerIds,
     mode: 'append',
     retentionExpiresAtMs: params.retentionExpiresAtMs,
     publishedStatus: params.publishedStatus,
@@ -133,167 +163,107 @@ export async function stageAndCommitShardPage(params: {
   return activated ? 'completed' : 'failed';
 }
 
-export async function postEdgeShardBatch(params: {
+export async function publishEventResultsResumable(params: {
+  client: QuizFinalizationClient;
+  untyped: UntypedTableClient;
+  event: FinalizedEdgeEventRow;
+  startOffset: number;
+  awardAttemptIds: Set<string>;
+  suppressedAttemptIds: Set<string>;
   workerUrl: string;
   coordinatorSecret: string;
-  eventId: string;
-  payload: Record<string, unknown>;
   fetchImpl: typeof fetch;
-  timeoutMs: number;
-}): Promise<boolean> {
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    Math.max(1, Math.min(PUBLISH_TIMEOUT_MS, params.timeoutMs))
-  );
-  try {
-    const res = await params.fetchImpl(
-      `${params.workerUrl}/api/quiz/admin/materialize-shards`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${params.coordinatorSecret}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(params.payload),
-        signal: controller.signal,
-      }
+  nowMs: number;
+  remainingBudgetMs: () => number;
+}): Promise<'completed' | 'paused' | 'failed'> {
+  const { client, untyped, event, awardAttemptIds, suppressedAttemptIds } =
+    params;
+  const { workerUrl, coordinatorSecret, fetchImpl, nowMs, remainingBudgetMs } =
+    params;
+  const parsedEndsAtMs = Date.parse(event.ends_at);
+  const endsAtMs = Number.isFinite(parsedEndsAtMs) ? parsedEndsAtMs : nowMs;
+  const retentionExpiresAtMs = endsAtMs + RETENTION_MS;
+  const totalQuestions = event.question_count ?? 10;
+
+  let top100: Top100Entry[] = [];
+  let participantCount = 0;
+
+  if (params.startOffset > 0) {
+    const resumed = await loadTop100ForResume(
+      untyped,
+      event.id,
+      suppressedAttemptIds,
+      (ids) => resolveCustomerUserIds(client, ids)
     );
-    return res.ok;
-  } catch (error) {
-    logger.error({
-      error: error instanceof Error ? error.message : 'unknown',
-      event: 'quiz_edge_auto_publish_error',
-      eventId: params.eventId,
-      message: 'Auto-publishing finalized edge quiz shards failed',
-    });
-    return false;
-  } finally {
-    clearTimeout(timer);
+    if (!resumed.ok) return 'failed';
+    ({ top100, participantCount } = resumed);
   }
-}
 
-const CUSTOMER_IN_CHUNK_SIZE = 100;
-
-export async function resolveCustomerUserIds(
-  client: QuizFinalizationClient,
-  customerIds: readonly string[]
-): Promise<
-  | { ok: true; map: Map<string, string>; deletedCustomerIds: Set<string> }
-  | { ok: false }
-> {
-  const uniqueIds = Array.from(new Set(customerIds));
-  const map = new Map<string, string>();
-  const deletedCustomerIds = new Set<string>();
-  if (uniqueIds.length === 0) return { ok: true, map, deletedCustomerIds };
-
-  for (let i = 0; i < uniqueIds.length; i += CUSTOMER_IN_CHUNK_SIZE) {
-    const chunk = uniqueIds.slice(i, i + CUSTOMER_IN_CHUNK_SIZE);
-    const { data, error } = await client
-      .from('customers')
-      .select('id, user_id, deleted_at')
-      .in('id', chunk);
-    if (error || !data) return { ok: false };
-
-    for (const row of data) {
-      if (typeof row.id === 'string' && typeof row.user_id === 'string') {
-        map.set(row.id, row.user_id);
-      }
-      if (typeof row.id === 'string' && row.deleted_at) {
-        deletedCustomerIds.add(row.id);
-      }
-    }
-  }
-  return { ok: true, map, deletedCustomerIds };
-}
-
-const FINALIZED_STATES = ['awarded', 'no_winner', 'test_published'] as const;
-
-export function fetchMaterializedResultsPage(
-  untyped: UntypedTableClient,
-  eventId: string,
-  offset: number
-) {
-  return untyped
-    .from('quiz_event_results_v2')
-    .select(
-      'attempt_id, customer_id, leaderboard_username, rank, score, attempt_status, submitted_at, total_time_seconds',
-      offset === 0 ? { count: 'exact' } : undefined
-    )
-    .eq('event_id', eventId)
-    .order('rank', { ascending: true })
-    .range(offset, offset + CHUNK_SIZE - 1);
-}
-
-export function fetchFinalizedEdgeEventsPage(
-  untyped: UntypedTableClient,
-  cutoffIso: string,
-  cursorId: string | null,
-  pageSize: number
-): Promise<{ data: unknown[] | null; error: unknown }> {
-  let query = untyped
-    .from('quiz_events')
-    .select(
-      'id, merchant_id, mode, status, ends_at, question_count, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, rules_version'
-    )
-    .eq('backend_mode', 'edge_rooms')
-    .eq('status', 'completed')
-    .in('finalization_state', FINALIZED_STATES)
-    .gte('ends_at', cutoffIso)
-    .order('id', { ascending: true });
-  if (cursorId) {
-    query = query.gt('id', cursorId);
-  }
-  return query.limit(pageSize);
-}
-
-export async function fetchAllEventAttemptIds(
-  client: QuizFinalizationClient,
-  table: 'quiz_awards' | 'quiz_leaderboard_identity_suppressions',
-  eventId: string
-): Promise<{ ok: true; ids: Set<string> } | { ok: false }> {
-  const ids = new Set<string>();
-  let offset = 0;
+  let offset = params.startOffset;
   for (;;) {
-    const { data, error } = await client
-      .from(table)
-      .select('attempt_id')
-      .eq('event_id', eventId)
-      .order('attempt_id', { ascending: true })
-      .range(offset, offset + CHUNK_SIZE - 1);
-    if (error || !data) return { ok: false };
-    for (const row of data) {
-      if (row.attempt_id) ids.add(row.attempt_id);
-    }
-    if (data.length < CHUNK_SIZE) break;
-    offset += data.length;
-  }
-  return { ok: true, ids };
-}
-
-export async function loadEventAttemptSets(
-  client: QuizFinalizationClient,
-  eventId: string
-): Promise<
-  | {
-      ok: true;
-      awardAttemptIds: Set<string>;
-      suppressedAttemptIds: Set<string>;
-    }
-  | { ok: false }
-> {
-  const [awards, suppressions] = await Promise.all([
-    fetchAllEventAttemptIds(client, 'quiz_awards', eventId),
-    fetchAllEventAttemptIds(
+    if (remainingBudgetMs() <= 0) return 'paused';
+    const {
+      data: rawPage,
+      error: resultsError,
+      count,
+    } = await fetchMaterializedResultsPage(untyped, event.id, offset);
+    if (resultsError || !rawPage) return 'failed';
+    const pageRows = rawPage as MaterializedResultRow[];
+    const customerMapRes = await resolveCustomerUserIds(
       client,
-      'quiz_leaderboard_identity_suppressions',
-      eventId
-    ),
-  ]);
-  if (!awards.ok || !suppressions.ok) return { ok: false };
-  return {
-    ok: true,
-    awardAttemptIds: awards.ids,
-    suppressedAttemptIds: suppressions.ids,
-  };
+      pageRows.map((row) => row.customer_id)
+    );
+    if (!customerMapRes.ok) return 'failed';
+    const { map: userByCustomer, deletedCustomerIds } = customerMapRes;
+
+    if (offset === 0) {
+      participantCount = typeof count === 'number' ? count : pageRows.length;
+      top100 = mapTop100Entries(
+        event.id,
+        pageRows,
+        userByCustomer,
+        deletedCustomerIds,
+        suppressedAttemptIds
+      );
+    }
+
+    const isFinalPage = pageRows.length < CHUNK_SIZE;
+    const nextOffset = offset + pageRows.length;
+    const step = await stageAndCommitShardPage({
+      workerUrl,
+      coordinatorSecret,
+      eventId: event.id,
+      eventMeta: buildEdgeEventMeta({
+        event,
+        nowMs,
+        endsAtMs,
+        participantCount,
+        top100,
+        retentionExpiresAtMs,
+      }),
+      records: buildShardResultRecords({
+        event,
+        rows: pageRows,
+        userByCustomer,
+        deletedCustomerIds,
+        suppressedAttemptIds,
+        awardAttemptIds,
+        totalQuestions,
+        nowMs,
+        retentionExpiresAtMs,
+      }),
+      isFinalPage,
+      nextOffset,
+      retentionExpiresAtMs,
+      publishedStatus:
+        event.status === 'completed' && isFinalizedEventRegulatoryReady(event)
+          ? 'completed'
+          : 'cancelled',
+      deletedCustomerIds: Array.from(deletedCustomerIds),
+      fetchImpl,
+      remainingBudgetMs,
+    });
+    if (step !== 'continued') return step;
+    offset = nextOffset;
+  }
 }

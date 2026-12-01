@@ -357,6 +357,19 @@ describe('syncFinalizedEdgeQuizShards', () => {
         (rec: { leaderboardUsername: string }) => rec.leaderboardUsername
       )
     ).toEqual(expectedAliases);
+    const privacyPosts = fetchMock.mock.calls
+      .filter(
+        ([url, init]) =>
+          String(url).includes('/api/quiz/admin/privacy-state') &&
+          (init as RequestInit | undefined)?.method === 'POST'
+      )
+      .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+    expect(privacyPosts).toContainEqual(
+      expect.objectContaining({
+        eventId: 'evt-3',
+        deletedCustomerIds: ['cust-2'],
+      })
+    );
   });
 
   it('pushes post-materialization privacy-state updates for already-materialized events', async () => {
@@ -435,5 +448,69 @@ describe('syncFinalizedEdgeQuizShards', () => {
         mode: 'append',
       })
     );
+  });
+
+  it('propagates post-publication cancellation to already-materialized events and skips unmaterialized cancelled events', async () => {
+    const client = createMockSupabase({
+      events: [
+        {
+          id: 'evt-cancelled-published',
+          merchant_id: 'merch-1',
+          mode: 'live',
+          status: 'cancelled',
+          ends_at: '2026-12-01T09:15:00.000Z',
+          updated_at: '2026-12-01T09:20:00.000Z',
+          question_count: 10,
+        },
+        {
+          id: 'evt-cancelled-never-published',
+          merchant_id: 'merch-1',
+          mode: 'live',
+          status: 'cancelled',
+          ends_at: '2026-12-01T09:15:00.000Z',
+          updated_at: '2026-12-01T09:21:00.000Z',
+          question_count: 10,
+        },
+      ],
+      results: [],
+      customers: [],
+      awards: [],
+    });
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'GET' && url.includes('/sync-cursor')) {
+        return new Response(JSON.stringify({ cursor: null }), { status: 200 });
+      }
+      if (init?.method === 'GET' && url.includes('/materialize-shards')) {
+        const isPublished = url.includes('evt-cancelled-published');
+        return new Response(JSON.stringify({ materialized: isPublished }), {
+          status: 200,
+        });
+      }
+      return new Response('{"ok":true}', { status: 200 });
+    });
+
+    const result = await syncFinalizedEdgeQuizShards(client, {
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      nowMs: Date.parse('2026-12-01T09:25:00.000Z'),
+    });
+
+    expect(result).toEqual({ eventsPublished: 0, eventsFailed: 0 });
+    const privacyBodies = fetchMock.mock.calls
+      .filter(
+        ([url, init]) =>
+          String(url).includes('/api/quiz/admin/privacy-state') &&
+          (init as RequestInit | undefined)?.method === 'POST'
+      )
+      .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+    expect(privacyBodies).toContainEqual(
+      expect.objectContaining({
+        eventId: 'evt-cancelled-published',
+        publishedStatus: 'cancelled',
+      })
+    );
+    expect(
+      privacyBodies.some((b) => b.eventId === 'evt-cancelled-never-published')
+    ).toBe(false);
   });
 });

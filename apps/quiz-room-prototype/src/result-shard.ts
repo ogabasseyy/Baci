@@ -437,7 +437,16 @@ export class ResultShardEngine {
       };
     }
 
-    if (!eventMeta) {
+    const committed = this.controlState.getPublishedEvent(row.event_id);
+    if (committed && committed.eventStatus !== 'completed') {
+      return {
+        attemptId: row.attempt_id,
+        availability: 'unavailable',
+        reason: 'event_cancelled',
+      };
+    }
+
+    if (!eventMeta || !committed) {
       return {
         attemptId: row.attempt_id,
         availability: 'pending',

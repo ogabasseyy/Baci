@@ -195,6 +195,58 @@ export class EventCoordinatorEngine {
     });
   }
 
+  /**
+   * Periodic Durable Object alarm driver:
+   * - Keeps control-state freshness < 60s (30s cadence) for scheduled/live
+   *   events so players can start attempts across multi-minute/hour windows.
+   * - Automatically runs `sweepClose` once `nowMs >= endsAtMs` so rooms seal
+   *   and persist manifests to Supabase without manual intervention.
+   * - Returns `nextAlarmAtMs: null` once all events are sealed (zero idle cost).
+   */
+  async tickLifecycle(
+    nowMs: number
+  ): Promise<{ nextAlarmAtMs: number | null }> {
+    this.ensureSchemaSync();
+    const pending = this.storage.exec<{
+      event_id: string;
+      ends_at_ms: number;
+    }>(
+      `SELECT event_id, ends_at_ms
+       FROM coordinator_events
+       WHERE manifest_checksum_sha256 IS NULL`
+    ).rows;
+
+    let nextAlarmAtMs: number | null = null;
+    const schedule = (atMs: number) => {
+      nextAlarmAtMs =
+        nextAlarmAtMs === null ? atMs : Math.min(nextAlarmAtMs, atMs);
+    };
+
+    for (const row of pending) {
+      const endsAtMs = Number(row.ends_at_ms);
+      if (nowMs < endsAtMs) {
+        this.refreshControlStateFreshness(row.event_id, nowMs);
+        schedule(Math.min(nowMs + 30_000, endsAtMs + 2_000));
+        continue;
+      }
+
+      try {
+        const result = await this.sweepClose({
+          eventId: row.event_id,
+          nowMs,
+          mode: 'persisted_close',
+        });
+        if (!result.allRoomsSealed) {
+          schedule(nowMs + 15_000);
+        }
+      } catch {
+        schedule(nowMs + 15_000);
+      }
+    }
+
+    return { nextAlarmAtMs };
+  }
+
   getBillingCounters(): BillingCounters {
     const sql = this.storage.getBillingTotals();
     return {

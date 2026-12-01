@@ -784,6 +784,24 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
     });
   }
 
+  private async scheduleLifecycleAlarm(targetMs: number): Promise<void> {
+    if (typeof this.ctx.storage.setAlarm !== 'function') return;
+    const existing =
+      typeof this.ctx.storage.getAlarm === 'function'
+        ? await this.ctx.storage.getAlarm()
+        : null;
+    if (existing === null || existing > targetMs) {
+      await this.ctx.storage.setAlarm(targetMs);
+    }
+  }
+
+  async alarm(): Promise<void> {
+    const { nextAlarmAtMs } = await this.engine.tickLifecycle(Date.now());
+    if (nextAlarmAtMs !== null) {
+      await this.scheduleLifecycleAlarm(nextAlarmAtMs);
+    }
+  }
+
   async fetch(request: Request): Promise<Response> {
     try {
       const url = new URL(request.url);
@@ -794,6 +812,9 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           expectedRoomIds: readonly string[];
         }>(request);
         this.engine.freezeExpectedRooms(body);
+        await this.scheduleLifecycleAlarm(
+          Math.min(Date.now() + 30_000, body.endsAtMs + 2_000)
+        );
         return jsonResponse({ ok: true });
       }
       if (
@@ -845,6 +866,9 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           ...body,
           nowMs: body.nowMs ?? Date.now(),
         });
+        await this.scheduleLifecycleAlarm(
+          Math.min(Date.now() + 30_000, body.endsAtMs + 2_000)
+        );
         return jsonResponse({ ok: true });
       }
       if (

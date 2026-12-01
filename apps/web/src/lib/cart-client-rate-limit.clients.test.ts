@@ -39,8 +39,8 @@ const mockRatelimit = vi.hoisted(() => {
 
 vi.mock('@upstash/ratelimit', () => ({ Ratelimit: mockRatelimit }));
 vi.mock('@/lib/redis', () => ({ getRedis: mockGetRedis }));
-vi.mock('@/lib/csrf', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/csrf')>();
+vi.mock('@/lib/csrf', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('@/lib/csrf');
   return {
     ...actual,
     getClientCsrfToken: () => 'csrf-test-token',

@@ -2,7 +2,12 @@ import {
   EDGE_PREVIEW_DOMAIN,
   EDGE_STOREFRONT_DOMAIN,
 } from '@/lib/proxy/edge-cart-origin';
-import { extractSubdomain, RESERVED_SUBDOMAINS } from '@/lib/proxy/host';
+import {
+  extractSubdomain,
+  isValidCustomDomain,
+  RESERVED_SUBDOMAINS,
+  ROOT_DOMAIN,
+} from '@/lib/proxy/host';
 import type { CartRequestOriginClassification } from './edge-cart-cors-origin';
 import { extractPreviewMerchantUuid } from './extract-preview-merchant-uuid';
 import type { CartRouteMerchant } from './merchant-resolution-types';
@@ -10,6 +15,20 @@ import { warmCartCorsCustomDomains } from './warm-cart-cors-custom-domains';
 
 function stripLeadingWww(hostname: string): string {
   return hostname.startsWith('www.') ? hostname.slice('www.'.length) : hostname;
+}
+
+function isPlatformOriginHostname(hostname: string): boolean {
+  const normalizedRoot = ROOT_DOMAIN.toLowerCase();
+  return (
+    hostname === normalizedRoot ||
+    hostname.endsWith(`.${normalizedRoot}`) ||
+    hostname === 'usebaci.com' ||
+    hostname.endsWith('.usebaci.com') ||
+    hostname === EDGE_STOREFRONT_DOMAIN ||
+    hostname.endsWith(`.${EDGE_STOREFRONT_DOMAIN}`) ||
+    hostname === EDGE_PREVIEW_DOMAIN ||
+    hostname.endsWith(`.${EDGE_PREVIEW_DOMAIN}`)
+  );
 }
 
 function matchesMerchantDirectly(
@@ -60,7 +79,6 @@ function matchesMerchantDirectly(
         warmCartCorsCustomDomains.setPositive(bareCustomDomain, slug);
         return true;
       }
-      return false;
     }
   }
 
@@ -84,25 +102,38 @@ export async function isCartCorsOriginBoundToMerchant(
     environment?: string;
     matchedAliasSlug?: string | null;
     resolveAlias?: (slug: string) => Promise<string | null>;
+    resolveCustomDomainMerchantId?: (
+      bareDomain: string
+    ) => Promise<string | null>;
   }
 ): Promise<boolean> {
   if (matchesMerchantDirectly(originInfo, merchant, options)) {
     return true;
   }
-  if (
-    !options?.resolveAlias ||
-    originInfo.protocol !== 'https:' ||
-    originInfo.port !== ''
-  ) {
+  if (originInfo.protocol !== 'https:' || originInfo.port !== '') {
     return false;
   }
   const storeSub = extractSubdomain(
     originInfo.hostname,
     EDGE_STOREFRONT_DOMAIN
   );
-  if (!storeSub || RESERVED_SUBDOMAINS.has(storeSub)) {
-    return false;
+  if (storeSub && !RESERVED_SUBDOMAINS.has(storeSub)) {
+    if (!options?.resolveAlias) return false;
+    const aliased = await options.resolveAlias(storeSub);
+    return aliased?.toLowerCase() === merchant.slug.toLowerCase();
   }
-  const aliased = await options.resolveAlias(storeSub);
-  return aliased?.toLowerCase() === merchant.slug.toLowerCase();
+  if (
+    options?.resolveCustomDomainMerchantId &&
+    !isPlatformOriginHostname(originInfo.hostname) &&
+    isValidCustomDomain(originInfo.hostname)
+  ) {
+    const bare = stripLeadingWww(originInfo.hostname);
+    const resolvedMerchantId =
+      await options.resolveCustomDomainMerchantId(bare);
+    if (resolvedMerchantId?.toLowerCase() === merchant.id.toLowerCase()) {
+      warmCartCorsCustomDomains.setPositive(bare, merchant.slug.toLowerCase());
+      return true;
+    }
+  }
+  return false;
 }

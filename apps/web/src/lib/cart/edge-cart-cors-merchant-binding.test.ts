@@ -82,6 +82,28 @@ describe('isCartCorsOriginBoundToMerchant', () => {
     ).resolves.toBe(false);
     await expect(
       isCartCorsOriginBoundToMerchant(
+        cross('https://www.ogabassey.ng'),
+        MERCHANT,
+        {
+          environment: 'production',
+          resolveCustomDomainMerchantId: async (bare) =>
+            bare === 'ogabassey.ng' ? MERCHANT.id : null,
+        }
+      )
+    ).resolves.toBe(true);
+    await expect(
+      isCartCorsOriginBoundToMerchant(
+        cross('https://other-merchant.ng'),
+        MERCHANT,
+        {
+          environment: 'production',
+          resolveCustomDomainMerchantId: async () =>
+            '22222222-2222-4222-8222-222222222222',
+        }
+      )
+    ).resolves.toBe(false);
+    await expect(
+      isCartCorsOriginBoundToMerchant(
         cross('http://ogabassey.mybaci.store'),
         MERCHANT,
         { environment: 'production' }

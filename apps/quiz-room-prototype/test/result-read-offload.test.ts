@@ -203,4 +203,50 @@ describe('ResultShardEngine read offload', () => {
     expect(afterPurge.status).toBe('live_hidden');
     storage.close();
   });
+
+  it('purges published event metadata from attempt shards when getAttemptResult hits retention expiry', async () => {
+    const record = sampleRecord(1);
+    const meta: PublishedShardEventMetadata = {
+      ...sampleEventMeta(),
+      top100: [
+        {
+          attemptId: record.attemptId,
+          customerId: record.customerId,
+          userId: record.userId,
+          leaderboardUsername: record.leaderboardUsername,
+          rank: record.rank,
+          score: record.score,
+          status: record.attemptStatus,
+          submittedAtMs: record.submittedAtMs,
+          totalTimeSeconds: record.totalTimeSeconds,
+        },
+      ],
+    };
+    const storage = new NodeSqliteAdapter(':memory:');
+    const shard = new ResultShardEngine({
+      shardIndex: 0,
+      storage,
+      controlState: new QuizControlStateStore(
+        createEmptyControlState(meta.publishedAtMs, 1)
+      ),
+    });
+    shard.materializeResultsBatch(meta, [record], { publishMetadata: true });
+
+    await expect(
+      shard.getAttemptResult({
+        attemptId: record.attemptId,
+        callerUserId: record.userId,
+        nowMs: meta.retentionExpiresAtMs,
+      })
+    ).rejects.toMatchObject({ code: 'QZ004', status: 404 });
+
+    const afterPurge = await shard.getPublishedLeaderboard({
+      eventId: meta.eventId,
+      callerMerchantId: meta.merchantId,
+      callerUserId: record.userId,
+      nowMs: meta.retentionExpiresAtMs - 1,
+    });
+    expect(afterPurge.status).toBe('live_hidden');
+    storage.close();
+  });
 });

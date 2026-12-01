@@ -210,17 +210,30 @@ export class EventCoordinatorEngine {
     eventId: string,
     suppressedAttemptIds: readonly string[],
     deletedCustomerIds: readonly string[],
-    updatedAtMs: number
+    updatedAtMs: number,
+    mode: 'append' | 'replace' = 'append'
   ): QuizControlStateSnapshot {
     return this.storage.transactionSync(() => {
       const current = this.getControlState(eventId);
       const base = current ?? createEmptyControlState(updatedAtMs, 0);
+      const nextSuppressed =
+        mode === 'replace'
+          ? Array.from(new Set(suppressedAttemptIds))
+          : Array.from(
+              new Set([...base.suppressedAttemptIds, ...suppressedAttemptIds])
+            );
+      const nextDeleted =
+        mode === 'replace'
+          ? Array.from(new Set(deletedCustomerIds))
+          : Array.from(
+              new Set([...base.deletedCustomerIds, ...deletedCustomerIds])
+            );
       const next: QuizControlStateSnapshot = {
         ...base,
         version: base.version + 1,
         updatedAtMs: Math.max(base.updatedAtMs, updatedAtMs),
-        suppressedAttemptIds: Array.from(new Set(suppressedAttemptIds)),
-        deletedCustomerIds: Array.from(new Set(deletedCustomerIds)),
+        suppressedAttemptIds: nextSuppressed,
+        deletedCustomerIds: nextDeleted,
       };
       this.storage.exec(
         `INSERT INTO coordinator_control_state (event_id, snapshot_json)

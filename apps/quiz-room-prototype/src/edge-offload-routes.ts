@@ -21,6 +21,7 @@ const privacyStateBodySchema = z.object({
   eventId: z.string().trim().uuid(),
   suppressedAttemptIds: z.array(z.string().min(1).max(128)).max(5_000),
   deletedCustomerIds: z.array(z.string().min(1).max(128)).max(5_000),
+  mode: z.enum(['append', 'replace']).optional(),
 });
 const RAW_SNAPSHOT_CACHE_TTL_MS = 2_000;
 const MAX_CACHED_SNAPSHOTS = 200;
@@ -235,7 +236,8 @@ export async function handleEdgeOffloadRoute(
         400
       );
     }
-    const { eventId, suppressedAttemptIds, deletedCustomerIds } = parsed.data;
+    const { eventId, suppressedAttemptIds, deletedCustomerIds, mode } =
+      parsed.data;
     const coordStub = deps.getCoordinatorStub(eventId);
     return coordStub.fetch('https://coord.internal/internal/privacy-state', {
       method: 'POST',
@@ -243,6 +245,7 @@ export async function handleEdgeOffloadRoute(
         eventId,
         suppressedAttemptIds,
         deletedCustomerIds,
+        mode: mode ?? 'append',
       }),
     });
   }

@@ -210,7 +210,7 @@ export async function syncActiveEdgeQuizEventSnapshots(
       .from('quiz_events')
       .select('id, merchant_id')
       .eq('contract_version', 2)
-      .in('status', ['scheduled', 'active', 'completed'])
+      .in('status', ['scheduled', 'active', 'completed', 'cancelled'])
       .gte('ends_at', recentCutoffIso)
       .order('id', { ascending: true })
       .limit(SNAPSHOT_SWEEP_PAGE_SIZE);

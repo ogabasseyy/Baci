@@ -115,61 +115,85 @@ export async function readDurableEdgeSyncCursor(params: {
   }
 }
 
+const PRIVACY_BATCH_CHUNK_SIZE = 1_000;
+
 export async function pushEventPrivacyStateIfChanged(params: {
   workerUrl: string;
   coordinatorSecret: string;
   eventId: string;
   suppressedAttemptIds: readonly string[];
   deletedCustomerIds: readonly string[];
+  mode?: 'append' | 'replace';
+  cacheKeySuffix?: string;
   fetchImpl: typeof fetch;
   timeoutMs: number;
 }): Promise<boolean> {
   const sortedSuppressed = [...params.suppressedAttemptIds].sort();
   const sortedDeleted = [...params.deletedCustomerIds].sort();
-  const signature = `${sortedSuppressed.join(',')}|${sortedDeleted.join(',')}`;
-  const cached = getCachedPrivacySignature(params.eventId);
+  const mode = params.mode ?? 'append';
+  const cacheKey = params.cacheKeySuffix
+    ? `${params.eventId}:${params.cacheKeySuffix}`
+    : params.eventId;
+  const signature = `${mode}|${sortedSuppressed.join(',')}|${sortedDeleted.join(',')}`;
+  const cached = getCachedPrivacySignature(cacheKey);
   if (cached === signature) return true;
-  // On a cold start with zero suppressions and zero deleted customers, record
-  // the empty signature without an unnecessary network write.
   if (
     cached === undefined &&
     sortedSuppressed.length === 0 &&
     sortedDeleted.length === 0
   ) {
-    setCachedPrivacySignature(params.eventId, signature);
+    setCachedPrivacySignature(cacheKey, signature);
     return true;
   }
   if (params.timeoutMs <= 0) return false;
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    Math.max(1, Math.min(2_000, params.timeoutMs))
+
+  const totalChunks = Math.max(
+    1,
+    Math.ceil(sortedSuppressed.length / PRIVACY_BATCH_CHUNK_SIZE),
+    Math.ceil(sortedDeleted.length / PRIVACY_BATCH_CHUNK_SIZE)
   );
-  try {
-    const res = await params.fetchImpl(
-      `${params.workerUrl}/api/quiz/admin/privacy-state`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${params.coordinatorSecret}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          eventId: params.eventId,
-          suppressedAttemptIds: sortedSuppressed,
-          deletedCustomerIds: sortedDeleted,
-        }),
-        signal: controller.signal,
-      }
+  for (let i = 0; i < totalChunks; i += 1) {
+    const start = i * PRIVACY_BATCH_CHUNK_SIZE;
+    const suppressedChunk = sortedSuppressed.slice(
+      start,
+      start + PRIVACY_BATCH_CHUNK_SIZE
     );
-    if (!res.ok) return false;
-    setCachedPrivacySignature(params.eventId, signature);
-    return true;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
+    const deletedChunk = sortedDeleted.slice(
+      start,
+      start + PRIVACY_BATCH_CHUNK_SIZE
+    );
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      Math.max(1, Math.min(2_000, params.timeoutMs))
+    );
+    try {
+      const res = await params.fetchImpl(
+        `${params.workerUrl}/api/quiz/admin/privacy-state`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${params.coordinatorSecret}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            eventId: params.eventId,
+            suppressedAttemptIds: suppressedChunk,
+            deletedCustomerIds: deletedChunk,
+            mode: i === 0 ? mode : 'append',
+          }),
+          signal: controller.signal,
+        }
+      );
+      if (!res.ok) return false;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  setCachedPrivacySignature(cacheKey, signature);
+  return true;
 }
 
 export async function writeDurableEdgeSyncCursor(params: {

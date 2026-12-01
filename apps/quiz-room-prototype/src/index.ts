@@ -989,12 +989,14 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           eventId: string;
           suppressedAttemptIds: string[];
           deletedCustomerIds: string[];
+          mode?: 'append' | 'replace';
         }>(request);
         const snapshot = this.engine.mergePrivacyState(
           body.eventId,
           body.suppressedAttemptIds,
           body.deletedCustomerIds,
-          Date.now()
+          Date.now(),
+          body.mode ?? 'append'
         );
         await this.alarmController.ensureForEvent(body.eventId);
         return jsonResponse({ applied: true, snapshot });

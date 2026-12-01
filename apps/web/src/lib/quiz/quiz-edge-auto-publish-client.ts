@@ -7,7 +7,6 @@ import {
   type Top100Entry,
   type UntypedTableClient,
 } from './quiz-edge-auto-publish-mapper';
-import { pushEventPrivacyStateIfChanged } from './quiz-edge-sync-cursor';
 
 export type QuizFinalizationClient = SupabaseClient<Database>;
 
@@ -211,56 +210,6 @@ export async function loadEventAttemptSets(
     awardAttemptIds: toSet(awards),
     suppressedAttemptIds: toSet(suppressions),
   };
-}
-
-export async function refreshMaterializedEventPrivacy(params: {
-  client: QuizFinalizationClient;
-  untyped: UntypedTableClient;
-  eventId: string;
-  workerUrl: string;
-  coordinatorSecret: string;
-  fetchImpl: typeof fetch;
-  remainingBudgetMs: () => number;
-}): Promise<void> {
-  const { data: suppressions, error: suppressionsError } = await params.client
-    .from('quiz_leaderboard_identity_suppressions')
-    .select('attempt_id')
-    .eq('event_id', params.eventId);
-  if (suppressionsError) return;
-
-  const deletedCustomerIds = new Set<string>();
-  let offset = 0;
-  for (;;) {
-    if (params.remainingBudgetMs() <= 0) return;
-    const { data: rawPage, error: pageError } = await params.untyped
-      .from('quiz_event_results_v2')
-      .select('customer_id')
-      .eq('event_id', params.eventId)
-      .order('rank', { ascending: true })
-      .range(offset, offset + CHUNK_SIZE - 1);
-    if (pageError || !rawPage) return;
-    const rows = rawPage as Array<{ customer_id: string }>;
-    const resolved = await resolveCustomerUserIds(
-      params.client,
-      rows.map((row) => row.customer_id)
-    );
-    if (!resolved.ok) return;
-    for (const id of resolved.deletedCustomerIds) deletedCustomerIds.add(id);
-    if (rows.length < CHUNK_SIZE) break;
-    offset += rows.length;
-  }
-
-  await pushEventPrivacyStateIfChanged({
-    workerUrl: params.workerUrl,
-    coordinatorSecret: params.coordinatorSecret,
-    eventId: params.eventId,
-    suppressedAttemptIds: (suppressions ?? [])
-      .map((row) => row.attempt_id)
-      .filter((id): id is string => Boolean(id)),
-    deletedCustomerIds: Array.from(deletedCustomerIds),
-    fetchImpl: params.fetchImpl,
-    timeoutMs: params.remainingBudgetMs(),
-  });
 }
 
 export async function loadTop100ForResume(

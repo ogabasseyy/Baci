@@ -3,6 +3,7 @@ import { quizEventsResponseSchema } from '@/schemas/quiz-schemas';
 import { getQuizAuthHeaders } from '@/services/quiz-auth-headers';
 import {
   isSafeQuizEdgeBaseUrl,
+  QUIZ_EDGE_READ_TIMEOUT_MS,
   QUIZ_REQUEST_TIMEOUT_MS,
 } from '@/services/quiz-request';
 import type { QuizEvent } from '@/services/quiz-types';
@@ -57,7 +58,10 @@ export async function fetchQuizEventsFromEdge(
 
   for (let page = 0; page < MAX_EDGE_PAGES; page += 1) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), QUIZ_REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(
+      () => controller.abort(),
+      QUIZ_EDGE_READ_TIMEOUT_MS
+    );
     try {
       const pagePath = buildEdgePagePath(pathOrBuilder, offset);
       const response = await fetch(`${edgeBaseUrl}${pagePath}`, {

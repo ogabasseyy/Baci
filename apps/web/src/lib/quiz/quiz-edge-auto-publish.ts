@@ -8,7 +8,6 @@ import {
   postEdgeShardBatch,
   type QuizFinalizationClient,
   RETENTION_MS,
-  refreshMaterializedEventPrivacy,
   resolveCustomerUserIds,
 } from './quiz-edge-auto-publish-client';
 import {
@@ -24,6 +23,7 @@ import {
   getQuizEdgeWorkerUrl,
   getQuizInternalCoordinatorSecret,
 } from './quiz-edge-config';
+import { refreshMaterializedEventPrivacy } from './quiz-edge-privacy-refresh';
 import {
   isTrackedPublishedEvent,
   loadDurableCursor,

@@ -381,16 +381,26 @@ describe('syncFinalizedEdgeQuizShards', () => {
     });
 
     expect(result).toEqual({ eventsPublished: 0, eventsFailed: 0 });
-    const privacyCall = fetchMock.mock.calls.find(
-      ([url, init]) =>
-        String(url).includes('/api/quiz/admin/privacy-state') &&
-        (init as RequestInit | undefined)?.method === 'POST'
-    );
-    expect(privacyCall).toBeDefined();
-    expect(JSON.parse(String((privacyCall?.[1] as RequestInit).body))).toEqual({
-      eventId: 'evt-4',
-      suppressedAttemptIds: ['att-suppressed-later'],
-      deletedCustomerIds: ['cust-deleted-later'],
-    });
+    const privacyBodies = fetchMock.mock.calls
+      .filter(
+        ([url, init]) =>
+          String(url).includes('/api/quiz/admin/privacy-state') &&
+          (init as RequestInit | undefined)?.method === 'POST'
+      )
+      .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+    expect(privacyBodies).toEqual([
+      {
+        eventId: 'evt-4',
+        suppressedAttemptIds: ['att-suppressed-later'],
+        deletedCustomerIds: [],
+        mode: 'append',
+      },
+      {
+        eventId: 'evt-4',
+        suppressedAttemptIds: [],
+        deletedCustomerIds: ['cust-deleted-later'],
+        mode: 'append',
+      },
+    ]);
   });
 });

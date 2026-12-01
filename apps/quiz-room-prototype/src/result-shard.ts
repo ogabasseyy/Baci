@@ -449,11 +449,13 @@ export class ResultShardEngine {
       };
     }
 
-    if (nowMs >= row.retention_expires_at_ms) {
-      this.storage.exec(
-        `DELETE FROM shard_results WHERE attempt_id = ?`,
-        row.attempt_id
-      );
+    if (
+      nowMs >= row.retention_expires_at_ms ||
+      (typeof eventMeta.retentionExpiresAtMs === 'number' &&
+        Number.isFinite(eventMeta.retentionExpiresAtMs) &&
+        nowMs >= eventMeta.retentionExpiresAtMs)
+    ) {
+      this.purgeEventData(row.event_id);
       if (this.hooks.recoverExpiredResultFromOrigin) {
         this.originCalls += 1;
         return this.hooks.recoverExpiredResultFromOrigin({
@@ -552,18 +554,7 @@ export class ResultShardEngine {
       Number.isFinite(eventMeta.retentionExpiresAtMs) &&
       effectiveNowMs >= eventMeta.retentionExpiresAtMs
     ) {
-      this.storage.exec(
-        `DELETE FROM shard_published_events WHERE event_id = ?`,
-        params.eventId
-      );
-      this.storage.exec(
-        `DELETE FROM shard_results WHERE event_id = ?`,
-        params.eventId
-      );
-      this.storage.exec(
-        `DELETE FROM shard_materialization_progress WHERE event_id = ?`,
-        params.eventId
-      );
+      this.purgeEventData(params.eventId);
       return {
         status: 'unavailable',
         entries: [],
@@ -657,6 +648,18 @@ export class ResultShardEngine {
       currentPlayer,
       participantCount: eventMeta.participantCount,
     };
+  }
+
+  private purgeEventData(eventId: string): void {
+    this.storage.exec(
+      `DELETE FROM shard_published_events WHERE event_id = ?`,
+      eventId
+    );
+    this.storage.exec(`DELETE FROM shard_results WHERE event_id = ?`, eventId);
+    this.storage.exec(
+      `DELETE FROM shard_materialization_progress WHERE event_id = ?`,
+      eventId
+    );
   }
 
   /**

@@ -27,7 +27,8 @@ const VERIFY_REQUEST_TIMEOUT_MS = 10_000;
 // Module scope: the try/catch statements below would otherwise block React
 // Compiler memoization of the hook.
 async function checkJuicywayPaymentStatus(
-  verificationId: string
+  verificationId: string,
+  sessionId?: string | null
 ): Promise<VerificationOutcome> {
   // Abort each status request on its own deadline so a hung fetch can
   // neither hold the initial check (no interval exists yet to bound it)
@@ -39,11 +40,16 @@ async function checkJuicywayPaymentStatus(
     VERIFY_REQUEST_TIMEOUT_MS
   );
   try {
-    // Use payment_id parameter for GET /payments/{id} endpoint
-    const response = await fetch(
-      `/api/payments/status?gateway=juicyway&payment_id=${verificationId}`,
-      { signal: controller.signal }
-    );
+    const query = new URLSearchParams({
+      gateway: 'juicyway',
+      payment_id: verificationId,
+    });
+    if (sessionId) {
+      query.set('session_id', sessionId);
+    }
+    const response = await fetch(`/api/payments/status?${query.toString()}`, {
+      signal: controller.signal,
+    });
 
     if (!response.ok) {
       // Try to parse error, but handle JSON parse failures gracefully
@@ -149,7 +155,10 @@ export function useJuicywayVerification({
     pollingRef.current.attempts = 0;
 
     // Initial check
-    const initialStatus = await checkJuicywayPaymentStatus(verificationId);
+    const initialStatus = await checkJuicywayPaymentStatus(
+      verificationId,
+      target?.sessionId
+    );
     if (epoch !== pollingRef.current.epoch) {
       return;
     }
@@ -202,7 +211,8 @@ export function useJuicywayVerification({
       // a retried attempt's guard.
       pollingRef.current.checkInFlightEpoch = epoch;
       const pollStatus = await checkJuicywayPaymentStatus(
-        verificationId
+        verificationId,
+        target?.sessionId
       ).finally(() => {
         if (pollingRef.current.checkInFlightEpoch === epoch) {
           pollingRef.current.checkInFlightEpoch = null;

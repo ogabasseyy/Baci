@@ -14,10 +14,13 @@ const MOCK_RATE = 1535.05; // 1 USDT = ₦1,535.05
 beforeEach(() => {
   clearRateCache();
   vi.restoreAllMocks();
+  vi.stubEnv('JUICYWAY_EXCHANGE_RATE_READ_KEY', '');
+  vi.stubEnv('JUICYWAY_BASE_URL', '');
 });
 
 afterEach(() => {
   clearRateCache();
+  vi.unstubAllEnvs();
 });
 
 describe('getNgnPerUsdt', () => {
@@ -109,6 +112,94 @@ describe('getNgnPerUsdt', () => {
     await expect(getNgnPerUsdt()).rejects.toThrow(
       'Unable to fetch NGN/USDT exchange rate'
     );
+  });
+
+  it('prefers Juicyway USDT->NGN buy rate when JUICYWAY_EXCHANGE_RATE_READ_KEY is set', async () => {
+    vi.stubEnv('JUICYWAY_EXCHANGE_RATE_READ_KEY', 'sk_rate_reader');
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          symbol: 'USDT-NGN',
+          type: 'buy',
+          locked: false,
+          rate: 135318,
+        },
+      }),
+    });
+
+    const rate = await getNgnPerUsdt('USDT');
+
+    expect(rate).toBe(1353.18);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(
+      'https://api.spendjuice.com/exchange/quote?source_currency=USDT&target_currency=NGN&lock=false',
+      expect.objectContaining({
+        method: 'GET',
+        headers: {
+          Authorization: 'sk_rate_reader',
+          Accept: 'application/json',
+        },
+      })
+    );
+  });
+
+  it('fetches and caches Juicyway USDC->NGN buy rate separately from USDT', async () => {
+    vi.stubEnv('JUICYWAY_EXCHANGE_RATE_READ_KEY', 'sk_rate_reader');
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: {
+            symbol: 'USDT-NGN',
+            type: 'buy',
+            locked: false,
+            rate: 135318,
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: {
+            symbol: 'USDC-NGN',
+            type: 'buy',
+            locked: false,
+            rate: 135428,
+          },
+        }),
+      });
+
+    expect(await getNgnPerUsdt('USDT')).toBe(1353.18);
+    expect(await getNgnPerUsdt('USDC')).toBe(1354.28);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to CoinGecko when Juicyway returns a sell quote or non-ok status', async () => {
+    vi.stubEnv('JUICYWAY_EXCHANGE_RATE_READ_KEY', 'sk_rate_reader');
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: {
+            symbol: 'USDT-NGN',
+            type: 'sell',
+            locked: false,
+            rate: 145207,
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ tether: { ngn: MOCK_RATE } }),
+      });
+
+    const rate = await getNgnPerUsdt('USDT');
+
+    expect(rate).toBe(MOCK_RATE);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
 

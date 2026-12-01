@@ -95,11 +95,10 @@ export function createNativeCartClient(
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 15000);
     try {
-      // Cart creation carries an anonymous per-client budget on top of
-      // the per-principal one; send the quota credential so it keys on
-      // this install instead of the shared network address.
+      // Eligible anonymous/session cart endpoints enforce CGNAT-safe budgets
+      // per client credential; attach it on every route except `/account`.
       const credentialHeaders =
-        route === '' && method === 'POST'
+        route !== '/account'
           ? await cartClientCredentialHeaders(config.merchantSlug)
           : {};
       const response = await fetcher(url(route), {

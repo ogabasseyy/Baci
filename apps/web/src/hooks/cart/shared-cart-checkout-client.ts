@@ -5,6 +5,7 @@ import type { CartCheckoutLine } from '@/lib/cart/checkout-snapshot';
 import { parseSnapshot } from '@/lib/cart/checkout-snapshot';
 import { runBoundedCartSessionWrite } from './cart-session-write-fence';
 import type { CartItem } from './cart-types';
+import { cartClientCredentialHeaders } from './client-credential';
 import { cartRoute, failureOf, readBody } from './shared-cart-client';
 import {
   ensureCartDeviceRevocationCleared,
@@ -165,7 +166,10 @@ async function requestSharedCartCheckout(
           operationId: input.operationId,
           ...(input.recoveryForRedvault ? { recoveryForRedvault: true } : {}),
         }),
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...cartClientCredentialHeaders(merchantSlug),
+        },
         method: 'POST',
         signal,
       }

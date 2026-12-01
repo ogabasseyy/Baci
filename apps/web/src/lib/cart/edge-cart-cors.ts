@@ -20,6 +20,7 @@ import type {
   ResolveCartMerchantDeps,
 } from './merchant-resolution-types';
 import { CART_PRIVATE_CACHE_CONTROL, cartErrorResponse } from './response';
+import { warmCartCorsCustomDomains } from './warm-cart-cors-custom-domains';
 
 export const CART_CORS_ALLOW_HEADERS_VALUE =
   'Authorization, Content-Type, X-Baci-Cart-Probe, X-Baci-Client-Credential, X-Handoff-Token';
@@ -155,9 +156,17 @@ async function resolveEnrolledPreflightMerchant(
           .toLowerCase()
           .replace(/^www\./, '')
       : null;
-    return resolved.ok && merchantCustom === bare
-      ? enrollCandidateMerchant(resolved.merchant, deps)
-      : { enrolled: false };
+    if (resolved.ok && merchantCustom === bare) {
+      const enrollment = await enrollCandidateMerchant(resolved.merchant, deps);
+      if (enrollment.enrolled) {
+        warmCartCorsCustomDomains.setPositive(
+          bare,
+          resolved.merchant.slug.toLowerCase()
+        );
+      }
+      return enrollment;
+    }
+    return { enrolled: false };
   }
 
   return { enrolled: false };

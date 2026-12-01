@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
 import { handleCartCorsPreflight } from './edge-cart-cors';
 import { finalizeCartCorsResponse } from './finalize-cart-cors-response';
+import { resolvePreResolutionQuotaCorsOrigin } from './pre-resolution-quota-cors-origin';
 import { resolveVerifiedCartCorsOrigin } from './verify-cart-cors-origin';
+import { warmCartCorsCustomDomains } from './warm-cart-cors-custom-domains';
 
 const MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -244,5 +246,37 @@ describe('resolveVerifiedCartCorsOrigin & finalizeCartCorsResponse', () => {
     );
     expect(response.headers.get('set-cookie')).toBeNull();
     expect(response.headers.get('Vary')).toContain('Origin');
+  });
+
+  it('warms verified custom domains during OPTIONS preflight so immediate pre-resolution rejections carry Access-Control-Allow-Origin', async () => {
+    warmCartCorsCustomDomains.clear();
+    const preflight = await handleCartCorsPreflight(
+      new Request('https://api.usebaci.com/api/storefront/cart/bootstrap', {
+        headers: {
+          'access-control-request-headers':
+            'content-type, x-baci-client-credential',
+          'access-control-request-method': 'POST',
+          host: 'api.usebaci.com',
+          origin: 'https://www.ogabassey.com',
+        },
+        method: 'OPTIONS',
+      }),
+      ['POST'],
+      makeDeps(['edge_anonymous_cart'])
+    );
+    expect(preflight.status).toBe(204);
+    expect(
+      resolvePreResolutionQuotaCorsOrigin(
+        new Request('https://api.usebaci.com/api/storefront/cart/bootstrap', {
+          headers: {
+            host: 'api.usebaci.com',
+            origin: 'https://www.ogabassey.com',
+          },
+        }),
+        '/api/storefront/cart/bootstrap',
+        'production'
+      )
+    ).toBe('https://www.ogabassey.com');
+    warmCartCorsCustomDomains.clear();
   });
 });

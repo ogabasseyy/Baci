@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { getGiftCardPilotConfig } from './pilot-wallet-config';
+import {
+  getGiftCardPilotConfig,
+  getGiftCardPilotEconomics,
+} from './pilot-wallet-config';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -17,4 +20,16 @@ it('requires explicit opt-in and derives a separate presentation key', () => {
   expect(config?.orderId).toBe(orderId);
   expect(config?.presentationKey).toMatch(/^[a-f0-9]{64}$/);
   expect(config?.presentationKey).not.toBe(quoteKey);
+});
+
+it('uses explicit pilot economics and rejects malformed settings', () => {
+  vi.stubEnv('GIFT_CARD_PILOT_APPROVED_KOBO', '1655000');
+  vi.stubEnv('GIFT_CARD_PILOT_SUPPLIER_USD_CENTS', '1027');
+  expect(getGiftCardPilotEconomics()).toEqual({
+    approvedKobo: 1655000,
+    supplierUsd: 10.27,
+  });
+
+  vi.stubEnv('GIFT_CARD_PILOT_APPROVED_KOBO', '1655000.5');
+  expect(getGiftCardPilotEconomics()).toBeNull();
 });

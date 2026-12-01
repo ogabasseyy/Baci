@@ -28,4 +28,11 @@ export const BLOG_POST_LCP_CSS = `
   overflow: hidden;
   position: relative;
 }
+
+.ogabassey-blog-post-hero-frame img {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
 `;

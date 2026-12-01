@@ -239,7 +239,9 @@ BEGIN
     terms_accepted_at, non_withdrawable_accepted_at)
   VALUES ('f9a10000-0000-4000-8000-0000000000f9', c_merchant, c_neighbour,
     'f9a10000-0000-4000-8000-0000000000a4', 'Held add goal',
-    10000, 0, 1000, 'daily', current_date, current_date + 30, 'manual', now(), now());
+    10000, 0, 1000, 'daily',
+    (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date,
+    (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date + 30, 'manual', now(), now());
   INSERT INTO piggyvest_primary.savings_operations (
     id, integration_id, intent_id, goal_id, amount_kobo, source_wallet_id,
     destination_wallet_id, reference, state, created_at)

@@ -162,6 +162,10 @@ export default function AdminLayout() {
           name="shipping"
           options={{ title: 'Shipping Settings' }}
         />
+        <Stack.Screen
+          name="pay-on-delivery"
+          options={{ title: 'Pay on Delivery Rules' }}
+        />
         <Stack.Screen name="staff" options={{ title: 'Staff Management' }} />
         <Stack.Screen
           name="staff-accounts"

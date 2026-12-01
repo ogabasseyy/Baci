@@ -1,4 +1,5 @@
-import { CreditCard, Truck } from 'lucide-react';
+import { CreditCard, SlidersHorizontal, Truck } from 'lucide-react';
+import Link from 'next/link';
 import {
   Card,
   CardContent,
@@ -126,6 +127,18 @@ export function PaymentGatewayCards({
                   <span className="text-xs bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300 px-2 py-0.5 rounded-full">
                     Manual Confirmation
                   </span>
+                </div>
+                <div className="mt-3">
+                  <Link
+                    href="/dashboard/settings/payments/pay-on-delivery"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+                  >
+                    <SlidersHorizontal
+                      className="size-3.5"
+                      aria-hidden="true"
+                    />
+                    Configure product, brand &amp; category rules
+                  </Link>
                 </div>
               </div>
             </div>

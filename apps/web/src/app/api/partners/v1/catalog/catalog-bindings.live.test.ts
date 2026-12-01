@@ -29,8 +29,26 @@ it('finds the original family listing when Google does not emit the SKU ID', () 
   ).toBe(item);
 });
 
+it('prefers the exact SKU when the original family ID is also present', () => {
+  const sku = {
+    'g:id': 'new-portal',
+    'g:condition': 'new',
+    'g:link': 'https://example.test/portal?variantId=new-portal',
+  };
+  const family = {
+    'g:id': 'portal',
+    'g:condition': 'refurbished',
+    'g:link': 'https://example.test/portal?variantId=open-box-portal',
+  };
+  const byId = new Map([
+    [family['g:id'], family],
+    [sku['g:id'], sku],
+  ]);
+  expect(findGoogleListing(byId, family['g:id'], sku['g:id'])).toBe(sku);
+});
+
 it.runIf(process.env.VERIFY_CROSSREM_LIVE_FEED === '1')(
-  'checks all pinned active IDs and sellable identities against live expanded Google listings',
+  'checks all pinned active IDs and sellable identities against the live Google feed',
   async () => {
     const response = await fetch(
       'https://ogabassey.com/feeds/google-merchant.xml',
@@ -50,7 +68,9 @@ it.runIf(process.env.VERIFY_CROSSREM_LIVE_FEED === '1')(
     const items: GoogleListing[] = parser.parse(await response.text()).rss
       .channel.item;
     const byId = new Map(items.map((item) => [item['g:id'], item]));
-    expect(byId.size).toBe(items.length);
+    expect(byId.size, 'Duplicate Google IDs make the source ambiguous').toBe(
+      items.length
+    );
 
     const mismatches: string[] = [];
     for (const binding of crossRemCatalogConfig.bindings) {

@@ -46,9 +46,9 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     ? []
     : await getBlackFridayProducts().catch(() => []);
   const canonical = `${buildRequestScopedStoreUrl(merchant, await headers())}/black-friday`;
-  const title = 'Black Friday 2026 | Ogabassey';
+  const title = 'Santa is Coming | Ogabassey';
   const description =
-    'Explore Ogabassey’s curated Black Friday device lineup for 27 November 2026.';
+    'Explore Ogabassey’s curated Santa is Coming festive device lineup.';
   return {
     title,
     description,

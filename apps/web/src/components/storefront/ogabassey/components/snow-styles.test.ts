@@ -62,8 +62,6 @@ describe('snow styles', () => {
     expect(SNOW_CSS).toContain(
       '@media (prefers-color-scheme: dark){.storefront-mode-system .oga-snow{--oga-snow-color:rgb(255 255 255 / 0.85)}}'
     );
-    expect(SNOW_CSS).toContain(
-      '.light .oga-snow,.storefront-light .oga-snow{--oga-snow-color:rgb(148 190 232 / 0.9)}'
-    );
+    expect(SNOW_CSS).not.toContain('.storefront-light .oga-snow');
   });
 });

@@ -1,15 +1,11 @@
-import { OGABASSEY_BLACK_FRIDAY_DATE_LABEL } from '@baci/shared';
 import Link from 'next/link';
 import { Suspense } from 'react';
-import heroSmall from '@/assets/campaigns/black-friday-2026-hero-384.webp';
-import heroLarge from '@/assets/campaigns/black-friday-2026-hero-768.webp';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { IS_BLACK_FRIDAY_PREVIEW } from '@/config/ogabassey-black-friday';
 import { getBlackFridayProducts } from '@/lib/ogabassey-black-friday';
 import { asRoute } from '@/lib/routes';
 import { BlackFridayCountdown } from './black-friday-countdown';
 import { BlackFridayFilters } from './black-friday-filters';
-import { BLACK_FRIDAY_LAUNCH } from './black-friday-launch';
 import { getBlackFridayLineupView } from './black-friday-lineup-view';
 import styles from './ogabassey-black-friday-page.module.css';
 
@@ -30,11 +26,8 @@ export function OgabasseyBlackFridayPage(props: BlackFridayPageProps) {
             <p className={styles.preview}>Sample lineup</p>
           ) : null}
           <h1 className={styles.title}>
-            Black <span className={styles.accent}>Friday</span>
+            Santa is <span className={styles.accent}>Coming</span>
           </h1>
-          <time dateTime={BLACK_FRIDAY_LAUNCH} className={styles.campaignDate}>
-            {OGABASSEY_BLACK_FRIDAY_DATE_LABEL}
-          </time>
           <BlackFridayCountdown />
           <div className={styles.heroDetails}>
             <Suspense fallback={null}>
@@ -42,19 +35,17 @@ export function OgabasseyBlackFridayPage(props: BlackFridayPageProps) {
             </Suspense>
           </div>
         </div>
-        {/* biome-ignore lint/performance/noImgElement: Local WebP sizes are encoded ahead of time. */}
+        {/* biome-ignore lint/performance/noImgElement: Local Santa SVG asset */}
         <img
           alt=""
           className={styles.heroArt}
-          width={heroLarge.width}
-          height={heroLarge.height}
-          src={heroLarge.src}
-          srcSet={`${heroSmall.src} ${heroSmall.width}w, ${heroLarge.src} ${heroLarge.width}w`}
-          sizes="(min-width: 80rem) 616px, (min-width: 28rem) 50vw, calc(100vw - 2rem)"
+          width={280}
+          height={280}
+          src="/african-santa-head.svg"
           fetchPriority="high"
         />
       </header>
-      <section aria-label="Black Friday offers" className={styles.offers}>
+      <section aria-label="Festive offers" className={styles.offers}>
         <div
           id="black-friday-offers"
           className={styles.offersAnchor}
@@ -75,7 +66,7 @@ export async function BlackFridayHeroDetails({ lineup }: { lineup: Lineup }) {
   return (
     <>
       <p className={styles.description}>
-        Find your next upgrade in our Black Friday lineup.
+        Find your next upgrade in our festive Santa lineup.
       </p>
       <a className={styles.heroLink} href="#black-friday-offers">
         Shop the lineup <span aria-hidden="true">↓</span>
@@ -90,7 +81,7 @@ function BlackFridayOffersLoading() {
       <div
         className={styles.filtersPlaceholder}
         role="status"
-        aria-label="Loading Black Friday offers"
+        aria-label="Loading festive offers"
       />
       <div className={styles.products} aria-hidden="true">
         {[1, 2, 3, 4].map((card) => (

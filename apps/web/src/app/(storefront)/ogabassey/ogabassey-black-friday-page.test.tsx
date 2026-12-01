@@ -72,22 +72,20 @@ describe('Black Friday storefront page', () => {
     ).not.toBeInTheDocument();
     expect(getBlackFridayProducts).toHaveBeenCalledOnce();
     expect(
-      screen.getByRole('region', { name: 'Black Friday offers' })
+      screen.getByRole('region', { name: 'Festive offers' })
     ).toContainElement(document.getElementById('black-friday-offers'));
-    expect(screen.getByRole('heading', { name: 'Black Friday' })).toBeVisible();
-    expect(screen.getByText('Friday, 27 November 2026')).toHaveAttribute(
-      'datetime',
-      '2026-11-27T00:00:00+01:00'
-    );
+    expect(
+      screen.getByRole('heading', { name: 'Santa is Coming' })
+    ).toBeVisible();
     expect(screen.getByRole('timer')).toHaveTextContent('01Hours');
     expect(document.querySelector('header img')).toHaveAttribute(
       'src',
-      '/_next/static/media/black-friday-2026-hero-768.test.webp'
+      '/african-santa-head.svg'
     );
     expect(
-      screen.getByRole('region', { name: 'Black Friday offers' })
+      screen.getByRole('region', { name: 'Festive offers' })
     ).toContainElement(
-      screen.getByRole('status', { name: 'Loading Black Friday offers' })
+      screen.getByRole('status', { name: 'Loading festive offers' })
     );
   });
 
@@ -101,7 +99,7 @@ describe('Black Friday storefront page', () => {
       vi.advanceTimersByTime(1_000);
     });
     expect(screen.getByRole('timer')).toHaveTextContent(
-      'Black Friday has started.'
+      'Festive deals are live.'
     );
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -320,7 +318,7 @@ describe('Black Friday storefront page', () => {
   it('renders the homepage banner and its campaign link without loading the lineup', () => {
     render(<OgabasseyBlackFridayHomeLink pathPrefix="/ogabassey" />);
     expect(
-      screen.getByRole('link', { name: 'Shop Black Friday' })
+      screen.getByRole('link', { name: 'Santa is Coming — Shop festive deals' })
     ).toHaveAttribute('href', '/ogabassey/black-friday');
     expect(getBlackFridayProducts).not.toHaveBeenCalled();
   });

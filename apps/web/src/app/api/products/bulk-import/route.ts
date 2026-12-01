@@ -87,6 +87,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Every valid CSV row is inserted as either 'draft' or 'active' (never
+    // 'archived'), so every valid row consumes an active-product slot.
     const importableActiveRowCount = rows.filter((row) => {
       if (!row.name || !row.price) return false;
       const parsedPrice = Number.parseFloat(row.price);
@@ -94,8 +96,7 @@ export async function POST(request: NextRequest) {
       const parsedStock = row.stock_quantity
         ? Number.parseInt(row.stock_quantity, 10)
         : 0;
-      if (Number.isNaN(parsedStock) || parsedStock < 0) return false;
-      return row.status !== 'archived';
+      return !Number.isNaN(parsedStock) && parsedStock >= 0;
     }).length;
     if (importableActiveRowCount > 0) {
       const limitResponse = await requireProductCreationAccess(

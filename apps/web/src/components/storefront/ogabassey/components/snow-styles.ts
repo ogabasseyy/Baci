@@ -13,9 +13,10 @@
 
 import { SNOW_LAYERS, type SnowLayer } from './snow-layers';
 
-// Seasonal artwork, not branding: snow keeps its own colour on every theme.
-// Ice blue rather than pure white, so flakes show on white page areas too.
-const FLAKE_COLOR = 'rgb(148 190 232 / 0.9)';
+// Seasonal artwork, not branding: ice blue in light mode so flakes show on
+// white page areas, and white in dark mode so snow doesn't look blue on dark UI.
+const LIGHT_FLAKE_COLOR = 'rgb(148 190 232 / 0.9)';
+const DARK_FLAKE_COLOR = 'rgb(255 255 255 / 0.85)';
 
 function layerCss(
   { tile, speed, sway, flakes }: SnowLayer,
@@ -24,7 +25,7 @@ function layerCss(
   const images = flakes
     .map(
       ([x, y, r]) =>
-        `radial-gradient(circle at ${x}px ${y}px, ${FLAKE_COLOR} ${r}px, transparent ${r + 1}px)`
+        `radial-gradient(circle at ${x}px ${y}px, var(--oga-snow-color, ${LIGHT_FLAKE_COLOR}) ${r}px, transparent ${r + 1}px)`
     )
     .join(',');
   const duration = (tile / speed).toFixed(2);
@@ -35,7 +36,10 @@ function layerCss(
 }
 
 export const SNOW_CSS = `
-.oga-snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:45}
+.oga-snow{--oga-snow-color:${LIGHT_FLAKE_COLOR};position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:45}
+.dark .oga-snow{--oga-snow-color:${DARK_FLAKE_COLOR}}
+@media (prefers-color-scheme: dark){.storefront-mode-system .oga-snow{--oga-snow-color:${DARK_FLAKE_COLOR}}}
+.light .oga-snow,.storefront-light .oga-snow{--oga-snow-color:${LIGHT_FLAKE_COLOR}}
 .oga-snow-layer{position:absolute;left:-20px;right:-20px;bottom:0;will-change:transform}
 .oga-snow-lights{position:absolute;top:0;left:0;right:0;height:4px;filter:blur(4px);background:linear-gradient(to right,var(--store-primary),var(--store-accent),var(--store-primary));opacity:0.25}
 .oga-snow-stop{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom, 0px) + 168px);z-index:46;min-height:32px;padding:6px 12px;border:1px solid var(--store-primary-text);border-radius:999px;background:var(--store-primary);color:var(--store-primary-text);font-size:12px;line-height:1;cursor:pointer}

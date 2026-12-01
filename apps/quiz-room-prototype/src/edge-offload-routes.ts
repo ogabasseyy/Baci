@@ -216,6 +216,31 @@ export async function handleEdgeOffloadRoute(
       );
   }
 
+  if (
+    (request.method === 'GET' || request.method === 'POST') &&
+    path === '/api/quiz/admin/sync-cursor'
+  ) {
+    verifyInternalCoordinatorAuth(
+      request.headers.get('Authorization'),
+      deps.coordinatorSecret
+    );
+    const key = url.searchParams.get('key')?.trim() ?? 'auto_publish';
+    if (!/^[a-z0-9_-]{1,32}$/i.test(key)) {
+      throw new QuizRoomError('QUIZ_INVALID_INPUT', 'Invalid cursor key', 400);
+    }
+    const stub = deps.getCoordinatorStub(`sync-cursor:${key}`);
+    if (request.method === 'GET') {
+      return stub.fetch('https://coord.internal/internal/sync-cursor', {
+        method: 'GET',
+      });
+    }
+    const body = await deps.readJsonBody<{ cursor?: string | null }>(request);
+    return stub.fetch('https://coord.internal/internal/sync-cursor', {
+      method: 'POST',
+      body: JSON.stringify({ cursor: body.cursor ?? null }),
+    });
+  }
+
   if (request.method === 'POST' && path === '/api/quiz/attestation/challenge') {
     const supabaseUrl = requireConfiguredSecret(
       deps.supabaseUrl,

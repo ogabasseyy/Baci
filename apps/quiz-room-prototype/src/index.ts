@@ -1069,6 +1069,30 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           headers
         );
       }
+      if (
+        request.method === 'GET' &&
+        url.pathname === '/internal/sync-cursor'
+      ) {
+        const cursor =
+          (await this.ctx.storage.get<string | null>('sync_cursor')) ?? null;
+        return jsonResponse({ cursor });
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/sync-cursor'
+      ) {
+        const body = await readJsonBody<{ cursor?: string | null }>(request);
+        const cursor =
+          typeof body.cursor === 'string' && body.cursor.trim().length > 0
+            ? body.cursor.trim()
+            : null;
+        if (cursor === null) {
+          await this.ctx.storage.delete('sync_cursor');
+        } else {
+          await this.ctx.storage.put('sync_cursor', cursor);
+        }
+        return jsonResponse({ ok: true, cursor });
+      }
       return jsonResponse({ error: 'Not found', code: 'NOT_FOUND' }, 404);
     } catch (error) {
       return errorResponse(error);

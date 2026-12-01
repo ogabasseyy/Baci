@@ -17,31 +17,19 @@ import {
   getQuizEdgeWorkerUrl,
   getQuizInternalCoordinatorSecret,
 } from './quiz-edge-config';
+import {
+  isTrackedPublishedEvent,
+  loadAutoPublishCursor,
+  resetPublishedEdgeEventsState,
+  saveAutoPublishCursor,
+  trackPublishedEvent,
+} from './quiz-edge-sync-cursor';
 
 const EVENTS_PAGE_SIZE = 20;
-const MAX_TRACKED_PUBLISHED_EVENTS = 200;
 const FINALIZED_STATES = ['awarded', 'no_winner', 'test_published'] as const;
 
-/**
- * L1 fast-path cache only. Authoritative progress and completion are persisted
- * in Cloudflare ResultShardDO (`GET /api/quiz/admin/materialize-shards?eventId=`)
- * so serverless cold starts and budgeted sweeps resume cleanly without repeating
- * already-published pages.
- */
-const publishedEventIds = new Set<string>();
-let eventScanCursorId: string | null = null;
-
 export function resetPublishedEdgeEventsForTests(): void {
-  publishedEventIds.clear();
-  eventScanCursorId = null;
-}
-
-function trackPublishedEvent(eventId: string): void {
-  if (publishedEventIds.size >= MAX_TRACKED_PUBLISHED_EVENTS) {
-    const oldest = publishedEventIds.values().next().value;
-    if (oldest) publishedEventIds.delete(oldest);
-  }
-  publishedEventIds.add(eventId);
+  resetPublishedEdgeEventsState();
 }
 
 async function publishEventResultsResumable(params: {
@@ -189,7 +177,12 @@ export async function syncFinalizedEdgeQuizShards(
 
   let eventsPublished = 0;
   let eventsFailed = 0;
-  let cursorId = eventScanCursorId;
+  let cursorId = await loadAutoPublishCursor({
+    workerUrl,
+    coordinatorSecret,
+    fetchImpl,
+    timeoutMs: remainingBudgetMs(),
+  });
   let reachedEnd = false;
 
   while (remainingBudgetMs() > 0) {
@@ -221,7 +214,7 @@ export async function syncFinalizedEdgeQuizShards(
         paused = true;
         break;
       }
-      if (publishedEventIds.has(event.id)) {
+      if (isTrackedPublishedEvent(event.id)) {
         cursorId = event.id;
         continue;
       }
@@ -293,6 +286,12 @@ export async function syncFinalizedEdgeQuizShards(
     }
   }
 
-  eventScanCursorId = reachedEnd ? null : cursorId;
+  await saveAutoPublishCursor({
+    workerUrl,
+    coordinatorSecret,
+    cursor: reachedEnd ? null : cursorId,
+    fetchImpl,
+    timeoutMs: remainingBudgetMs(),
+  });
   return { eventsPublished, eventsFailed };
 }

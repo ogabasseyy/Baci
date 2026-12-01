@@ -257,15 +257,25 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     });
   }
 
-  // Best-effort edge syncs run concurrently under a strict 2.5s budget so a
-  // slow/unreachable Cloudflare edge can never stall the 1s deadline loop.
-  const edgeSyncDeadlineMs = Date.now() + 2_500;
-  await Promise.allSettled([
-    syncFinalizedEdgeQuizShards(client, { deadlineMs: edgeSyncDeadlineMs }),
-    syncActiveEdgeQuizEventSnapshots(client, {
-      deadlineMs: edgeSyncDeadlineMs,
+  // Best-effort edge syncs run concurrently under a strict 2.5s wall-clock cap
+  // (covering both Supabase queries and Cloudflare fetches) so the 1s deadline
+  // loop can never be blocked by a slow dependency.
+  const edgeSyncBudgetMs = 2_500;
+  const edgeSyncDeadlineMs = Date.now() + edgeSyncBudgetMs;
+  let edgeSyncTimer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.allSettled([
+      syncFinalizedEdgeQuizShards(client, { deadlineMs: edgeSyncDeadlineMs }),
+      syncActiveEdgeQuizEventSnapshots(client, {
+        deadlineMs: edgeSyncDeadlineMs,
+      }),
+    ]),
+    new Promise<void>((resolve) => {
+      edgeSyncTimer = setTimeout(resolve, edgeSyncBudgetMs);
     }),
-  ]);
+  ]).finally(() => {
+    if (edgeSyncTimer !== undefined) clearTimeout(edgeSyncTimer);
+  });
 
   if (summary.failed > 0) {
     return {

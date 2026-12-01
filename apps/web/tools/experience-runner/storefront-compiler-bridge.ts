@@ -63,7 +63,12 @@ function buildBridgeEntryAdapterSource(entryPath: string): string {
   const normalizedImport = `./${entryPath}`;
   return `import Entry from ${JSON.stringify(normalizedImport)};
 function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
-  const products = Array.isArray(props.products) ? props.products : [];
+  const products =
+    Array.isArray(props.products) && props.products.length > 0
+      ? props.products
+      : props.productDetail && typeof props.productDetail === 'object'
+        ? [props.productDetail]
+        : [];
   const rev = typeof props.publicDataRevision === 'string' ? props.publicDataRevision : '0';
   const route = props.route ?? {
     epoch: 1,

@@ -126,6 +126,11 @@ describe('closed-graph-plugin', () => {
         JSON.stringify({ name: '@baci/experience-sdk' })
       );
       mkdirSync(nestedWorkerDir, { recursive: true });
+      // Without sandbox marker (bounded-input.mjs or @baci/web), unpinned ancestor is rejected
+      expect(() => resolveCompilerPackageRoot(nestedWorkerDir)).toThrow(
+        /Unable to locate @baci\/storefront-compiler/
+      );
+      writeFileSync(path.join(sandboxRoot, 'bounded-input.mjs'), 'export {};');
       expect(resolveCompilerPackageRoot(nestedWorkerDir)).toBe(sandboxRoot);
       expect(() => resolveCompilerPackageRoot(emptyRoot)).toThrow(
         /Unable to locate @baci\/storefront-compiler/

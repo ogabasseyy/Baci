@@ -142,12 +142,11 @@ export async function recoverFinalizedBuild(
         }
         const recoveredWorker =
           workerMissing && workerCompiler
-            ? await compileVerifiedWorkerCandidate(execute, manifest, {
-                ...workerCompiler,
-                hostOrigin: workerCompiler.hostOrigin ?? deps.hostOrigin,
-                previewOrigin:
-                  workerCompiler.previewOrigin ?? deps.previewOrigin,
-              })
+            ? await compileVerifiedWorkerCandidate(
+                execute,
+                manifest,
+                workerCompiler
+              )
             : undefined;
         await requireExperienceOwner(ctx);
         const current = await createExperienceRepository(ctx).loadOwnedJob(

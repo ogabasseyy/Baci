@@ -40,8 +40,8 @@ export async function startWorkerPreviewHarness(
   options: WorkerPreviewHarnessOptions
 ) {
   const release = verifyCompiledWorkerRelease(options.release);
-  if (!options.previewToken || options.previewToken.length < 16) {
-    throw new Error('Preview token must be at least 16 characters');
+  if (!/^[A-Za-z0-9_.-]{16,256}$/.test(options.previewToken)) {
+    throw new Error('Preview token must be 16-256 safe URL/cookie characters');
   }
 
   const mf = new Miniflare({

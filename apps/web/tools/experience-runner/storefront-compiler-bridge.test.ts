@@ -139,14 +139,17 @@ describe('storefront-compiler-bridge', () => {
         {
           path: 'src/App.tsx',
           content: `
-            export default function LegacyBridge({ route, catalog }: { route: { routeId: string }; catalog: { products: unknown[] } }) {
-              return <main><h1>Legacy:{route.routeId}:{catalog.products.length}</h1></main>;
+            export default function LegacyBridge({ route, catalog }: { route: { routeId: string }; catalog: { products: Array<{ name?: string }> } }) {
+              return <main><h1>Legacy:{route.routeId}:{catalog.products[0]?.name ?? 'none'}:{catalog.products.length}</h1></main>;
             }
           `,
         },
       ],
       packages: [{ name: 'react', versionRef: 'platform-pinned' }],
-      routes: [{ path: '/', view: 'home' }],
+      routes: [
+        { path: '/', view: 'home' },
+        { path: '/products/[productSlug]', view: 'product' },
+      ],
       assets: [],
       capabilities: ['catalog.read'],
     };
@@ -162,5 +165,50 @@ describe('storefront-compiler-bridge', () => {
       hostOrigin: 'https://orbit-gadgets.mybaci.store',
     });
     expect(release.workerCode).toContain('Legacy:');
+
+    const { startWorkerPreviewHarness } = await import(
+      './worker-preview-harness'
+    );
+    const harness = await startWorkerPreviewHarness({
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      merchantSlug: 'orbit-gadgets',
+      ownerUserId: 'owner-a',
+      previewToken: 'prv_legacy_bridge_pdp_123456',
+      release,
+      anonClient: {
+        rpc: async () => ({
+          data: {
+            merchantId: '11111111-1111-4111-8111-111111111111',
+            generation: 1,
+            availabilityGeneration: 1,
+            product: {
+              id: 'p-1',
+              slug: 'orbit-pro',
+              name: 'Orbit Pro PDP',
+              price: 1000,
+              priceNgn: 1000,
+              currency: 'NGN',
+              inStock: true,
+              available: true,
+              variants: [],
+            },
+          },
+          error: null,
+        }),
+      } as never,
+    });
+    try {
+      const pdpRes = await harness.fetch(
+        new Request(
+          'https://orbit-gadgets.mybaci.store/products/orbit-pro?preview_token=prv_legacy_bridge_pdp_123456'
+        )
+      );
+      expect(pdpRes.status).toBe(200);
+      expect((await pdpRes.text()).replaceAll('<!-- -->', '')).toContain(
+        'Legacy:product:Orbit Pro PDP:1'
+      );
+    } finally {
+      await harness.close();
+    }
   });
 });

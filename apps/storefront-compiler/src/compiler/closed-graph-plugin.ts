@@ -7,37 +7,43 @@ import {
   isProhibitedImportSpecifier,
 } from './banned-specifiers';
 
-export function resolveCompilerPackageRoot(startDir: string): string {
-  let currentDir = path.resolve(startDir);
-  while (currentDir !== path.dirname(currentDir)) {
-    try {
-      const parsed = JSON.parse(
-        readFileSync(path.join(currentDir, 'package.json'), 'utf8')
-      ) as { name?: unknown };
-      if (parsed.name === '@baci/storefront-compiler') {
-        return currentDir;
+function readPkgName(dir: string): unknown {
+  try {
+    return (
+      JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as {
+        name?: unknown;
       }
-    } catch {
-      // Keep walking parent directories until @baci/storefront-compiler/package.json is located.
-    }
-    currentDir = path.dirname(currentDir);
+    ).name;
+  } catch {
+    return undefined;
   }
-  currentDir = path.resolve(startDir);
-  while (currentDir !== path.dirname(currentDir)) {
+}
+
+export function resolveCompilerPackageRoot(startDir: string): string {
+  for (
+    let dir = path.resolve(startDir);
+    dir !== path.dirname(dir);
+    dir = path.dirname(dir)
+  ) {
+    if (readPkgName(dir) === '@baci/storefront-compiler') return dir;
+  }
+  for (
+    let dir = path.resolve(startDir);
+    dir !== path.dirname(dir);
+    dir = path.dirname(dir)
+  ) {
+    const pinned =
+      dir === '/opt/experience' ||
+      readPkgName(dir) === '@baci/web' ||
+      existsSync(path.join(dir, 'bounded-input.mjs'));
     if (
+      pinned &&
       existsSync(
-        path.join(
-          currentDir,
-          'node_modules',
-          '@baci',
-          'experience-sdk',
-          'package.json'
-        )
+        path.join(dir, 'node_modules/@baci/experience-sdk/package.json')
       )
     ) {
-      return currentDir;
+      return dir;
     }
-    currentDir = path.dirname(currentDir);
   }
   throw new Error(
     '[GRAPH_ESCAPE_BLOCKED] Unable to locate @baci/storefront-compiler or sandbox rootfs'

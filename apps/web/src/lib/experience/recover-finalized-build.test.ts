@@ -162,6 +162,9 @@ it('recovers a missing or evicted Worker release for a finalized build via deter
     'storefront-worker-build',
     expect.objectContaining({ merchantSlug: 'orbit-gadgets' })
   );
+  expect(
+    (execute.mock.calls[0] as unknown as [string, Record<string, unknown>])[1]
+  ).not.toHaveProperty('hostOrigin');
   const retained = workerArtifacts.read({
     merchantId: 'merchant',
     buildId: 'build',

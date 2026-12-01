@@ -9,6 +9,8 @@ import { createBuilderTransportVerifier } from './token-verifier';
 export function createBuilderMcpNodeServer(
   options: { experience?: BuilderMcpDependencies['experience'] | false } = {}
 ) {
+  // Milestone 1 enables experience tools on the stateless MCP forwarder by default;
+  // backend execution remains gated by BUILDER_ACCOUNT_LINKING_ENABLED + BUILDER_PRIVATE_STORAGE_ENABLED.
   const defaultExperience =
     process.env.BUILDER_MCP_EXPERIENCE_ENABLED === 'false'
       ? undefined

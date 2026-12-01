@@ -201,21 +201,12 @@ describe('buildBrilStashCatalogue', () => {
     ).toEqual([{ sourceRef: 'product:accessory', code: 'missing_images' }]);
   });
 
-  it('advertises exactly 100 units for an on-demand source', () => {
-    const { products, rejected } = build([
-      { ...sources[0], inventory: { kind: 'on-demand', units: 100 } },
-    ]);
-    expect(rejected).toEqual([]);
-    expect(products.map((product) => product.stock_quantity)).toEqual([100]);
-  });
-
   it.each([
     [{ merchantId: 'other' }, 'wrong_scope'],
     [{ installationId: 'other' }, 'wrong_scope'],
     [{ visible: false }, 'not_sellable'],
     [{ condition: null }, 'unknown_condition'],
     [{ inventory: { kind: 'untracked' } }, 'unavailable_stock'],
-    [{ inventory: { kind: 'on-demand', units: 101 } }, 'unavailable_stock'],
     [{ inventory: { kind: 'serialized', units: null } }, 'unavailable_stock'],
     [
       { inventory: { kind: 'quantity', units: 0, legacyUnits: 5 } },

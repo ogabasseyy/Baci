@@ -7,6 +7,29 @@ const candidate = { ...installation, p_candidate_id: id };
 const digest = 'a'.repeat(64);
 const date = '2026-11-19';
 
+describe('BrilStash on-demand installation binding', () => {
+  const command = commands['bind-source-on-demand'];
+  const args = { p_merchant_id: id, p_partner_identity: 'partner-one' };
+
+  it('maps the validated merchant and partner identity to the binding RPC', () => {
+    expect(command.rpc).toBe('bind_brilstash_on_demand_installation');
+    expect(command.writes).toBe(true);
+    expect(command.args.parse(args)).toEqual(args);
+  });
+
+  it.each([
+    { p_merchant_id: 'invalid' },
+    { p_partner_identity: undefined },
+    { p_partner_identity: '   ' },
+    { p_partner_identity: 'x'.repeat(257) },
+    { p_single_page_only: false },
+  ])('rejects invalid or unsupported arguments %j', (override) => {
+    expect(command.args.safeParse({ ...args, ...override }).success).toBe(
+      false
+    );
+  });
+});
+
 describe('BrilStash activation and recovery schemas', () => {
   it('requires a real activation date and UUID-bound evidence and approval', () => {
     const args = {

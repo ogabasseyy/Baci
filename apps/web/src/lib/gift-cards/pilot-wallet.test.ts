@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { confirmGiftCardPilot, issueGiftCardPilotQuote } from './pilot-wallet';
+
+import { PILOT_PRODUCT_ID } from './pilot-wallet-config';
 
 const approved = 1655000;
 const userId = '10000000-0000-4000-8000-000000000001';
@@ -103,4 +106,22 @@ it('requests a fresh price if confirmation fields are malformed', async () => {
   ).rejects.toThrow('Please request a fresh price before confirming.');
   expect(deps.readPetrockOffer).not.toHaveBeenCalled();
   expect(deps.confirm).not.toHaveBeenCalled();
+});
+
+it('uses the same product and approved amount in the checkout and worker SQL contract', () => {
+  const migration = readFileSync(
+    new URL(
+      '../../../../../supabase/migrations/20261201101500_configure_gift_card_pilot_amount.sql',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  const workerSuite = readFileSync(
+    new URL('./petrock-worker.integration.sql', import.meta.url),
+    'utf8'
+  );
+  expect(migration).toContain(`p_product_id = '${PILOT_PRODUCT_ID}'`);
+  expect(migration).toContain("p_order_id::text || ':' || p_amount_kobo::text");
+  expect(workerSuite).toContain(`'${orderId}:${approved}'`);
+  expect(workerSuite).toContain(`v_order_id,'${PILOT_PRODUCT_ID}',${approved}`);
 });

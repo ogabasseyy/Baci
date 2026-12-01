@@ -77,7 +77,7 @@ async function main() {
       },
       async verifySupplierPrice(order) {
         if (order.productId !== PILOT_PRODUCT_ID) return false;
-        return readPilotPetrockOffer(economics.supplierUsd, petrockUrl, options.petrockToken);
+        return readPilotPetrockOffer(economics.supplierUsdCents, petrockUrl, options.petrockToken);
       },
       submit: (order) => provider.submitGiftCardOrder({
         productId: order.productId,

@@ -46,7 +46,7 @@ export async function runPilotWalletAction(
       const { data, error } = await supabase.auth.getUser();
       return error ? undefined : data.user?.id;
     },
-    readPetrockOffer: () => readPilotPetrockOffer(config.supplierUsd),
+    readPetrockOffer: () => readPilotPetrockOffer(config.supplierUsdCents),
     issue: issueAuthenticatedGiftCardQuote,
     confirm: confirmAuthenticatedGiftCardQuote,
   };

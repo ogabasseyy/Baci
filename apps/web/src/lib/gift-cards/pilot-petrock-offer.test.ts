@@ -16,6 +16,8 @@ it.each([
   ['10.28000', 20, true, []],
   ['10.28001', 20, false, []],
   ['10.28', 10, false, []],
+  ['10.28', 10.27999, false, []],
+  ['10.28', 10.28001, true, []],
   ['10.28', 20, false, [{ name: 'Email', type: 'text', required: true }]],
 ])('checks price %s and balance %s before placement', async (price, balance, allowed, otherFields) => {
   getAccount.mockResolvedValue({
@@ -41,6 +43,6 @@ it.each([
     )
   );
   await expect(
-    readPilotPetrockOffer(10.28, 'https://api.petrock.biz', 'test-token')
+    readPilotPetrockOffer(1028, 'https://api.petrock.biz', 'test-token')
   ).resolves.toBe(allowed);
 });

@@ -17,14 +17,13 @@ export function getGiftCardPilotEconomics() {
       supplierUsdCents: z.string().regex(/^[1-9][0-9]{0,6}$/),
     })
     .safeParse({
-      approvedKobo: process.env.GIFT_CARD_PILOT_APPROVED_KOBO ?? '1673573',
-      supplierUsdCents:
-        process.env.GIFT_CARD_PILOT_SUPPLIER_USD_CENTS ?? '1028',
+      approvedKobo: process.env.GIFT_CARD_PILOT_APPROVED_KOBO,
+      supplierUsdCents: process.env.GIFT_CARD_PILOT_SUPPLIER_USD_CENTS,
     });
   if (!result.success) return null;
   return {
     approvedKobo: Number(result.data.approvedKobo),
-    supplierUsd: Number(result.data.supplierUsdCents) / 100,
+    supplierUsdCents: Number(result.data.supplierUsdCents),
   };
 }
 

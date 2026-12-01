@@ -11,7 +11,7 @@ vi.mock('@/lib/gift-cards/pilot-wallet-config', () => ({
     userId: 'fixture-user',
     orderId: 'fixture-order',
     approvedKobo: 1655000,
-    supplierUsd: 10.27,
+    supplierUsdCents: 1027,
     presentationKey: 'fixture-key',
   }),
   PILOT_PRODUCT_ID: '2844',

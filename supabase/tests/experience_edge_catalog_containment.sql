@@ -147,6 +147,20 @@ BEGIN
     '00000000-0000-4000-8000-0000000ec309', v_pub_merchant, 'Empty Variant Parent',
     'empty-variant-parent', 500000, true, false, 'active'
   );
+
+  -- Simple product with inventory_tracking_policy='off', stock=0, and an inventory anchor overriding to serialized_then_unlimited must be inStock=true.
+  INSERT INTO public.products (
+    id, merchant_id, name, slug, price, has_variants, manage_stock, stock, stock_quantity, inventory_tracking_policy, status
+  ) VALUES (
+    '00000000-0000-4000-8000-0000000ec310', v_pub_merchant, 'Anchor Unlimited Cable',
+    'anchor-unlimited-cable', 15000, false, true, 0, 0, 'off', 'active'
+  );
+  INSERT INTO public.product_variants (
+    id, product_id, merchant_id, sku, attributes, stock_quantity, inventory_tracking_policy, is_inventory_anchor
+  ) VALUES (
+    '00000000-0000-4000-8000-0000000ec311', '00000000-0000-4000-8000-0000000ec310', v_pub_merchant,
+    'ANCHOR-CABLE', '{}'::jsonb, 0, 'serialized_then_unlimited', true
+  );
 END $$;
 
 -- 4. Execute PostgREST-equivalent direct SELECTs and RPCs under SET LOCAL ROLE anon.
@@ -219,13 +233,19 @@ BEGIN
 
   v_avail := public.get_edge_storefront_availability(
     v_pub_merchant,
-    ARRAY[v_prod, '00000000-0000-4000-8000-0000000ec309'::uuid]
+    ARRAY[v_prod, '00000000-0000-4000-8000-0000000ec309'::uuid, '00000000-0000-4000-8000-0000000ec310'::uuid]
   );
-  IF jsonb_array_length(v_avail->'products') <> 2
+  IF jsonb_array_length(v_avail->'products') <> 3
      OR (v_avail->'products'->0->>'inStock')::boolean IS NOT TRUE
      OR (v_avail->'products'->1->>'requiresVariant')::boolean IS NOT TRUE
-     OR (v_avail->'products'->1->>'inStock')::boolean IS NOT FALSE THEN
+     OR (v_avail->'products'->1->>'inStock')::boolean IS NOT FALSE
+     OR (v_avail->'products'->2->>'inStock')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Unexpected get_edge_storefront_availability payload: %', v_avail;
+  END IF;
+
+  v_pdp := public.get_edge_storefront_product(v_pub_merchant, 'anchor-unlimited-cable', NULL, NULL, NULL, NULL);
+  IF (v_pdp->'product'->>'inStock')::boolean IS NOT TRUE THEN
+    RAISE EXCEPTION 'Anchor override serialized_then_unlimited must report inStock=true: %', v_pdp;
   END IF;
 
   v_pdp := public.get_edge_storefront_product(v_pub_merchant, 'empty-variant-parent', NULL, NULL, NULL, NULL);

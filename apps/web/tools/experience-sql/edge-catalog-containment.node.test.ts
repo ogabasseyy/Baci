@@ -110,6 +110,22 @@ test('edge-catalog-containment enforces anon cost_price denial, split generation
       END;
       $$;
       GRANT EXECUTE ON FUNCTION public.get_public_serialized_variant_availability_counts(uuid, uuid[], uuid) TO anon, authenticated;
+
+      CREATE FUNCTION public.get_storefront_product_base_inventory(p_product_ids uuid[])
+      RETURNS TABLE(product_id uuid, effective_policy text, available_units integer)
+      LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+        SELECT p.id,
+               COALESCE(
+                 (SELECT CASE WHEN av.inventory_tracking_policy IN ('off','serialized_strict','serialized_then_unlimited') THEN av.inventory_tracking_policy END
+                  FROM public.product_variants av WHERE av.product_id = p.id AND av.merchant_id = p.merchant_id AND av.is_inventory_anchor IS TRUE ORDER BY av.id LIMIT 1),
+                 p.inventory_tracking_policy, 'legacy'
+               ),
+               (SELECT count(*)::integer FROM public.product_variants av JOIN public.variant_inventory vi ON vi.variant_id = av.id
+                WHERE av.product_id = p.id AND av.merchant_id = p.merchant_id AND av.is_inventory_anchor IS TRUE AND vi.status = 'available' AND vi.order_id IS NULL AND vi.order_item_id IS NULL AND vi.sold_at IS NULL)
+        FROM public.products p JOIN public.merchants m ON m.id = p.merchant_id
+        WHERE COALESCE(pg_catalog.cardinality(p_product_ids), 0) BETWEEN 1 AND 500 AND p.id = ANY(p_product_ids) AND p.status = 'active' AND m.is_published IS TRUE;
+      $$;
+      GRANT EXECUTE ON FUNCTION public.get_storefront_product_base_inventory(uuid[]) TO anon, authenticated;
     `);
     for (const file of [
       '20261024120000_experience_catalog_generations.sql',

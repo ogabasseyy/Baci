@@ -126,16 +126,20 @@ BEGIN
       JOIN public.products p ON p.id = v.product_id
       WHERE v.id = NEW.variant_id;
     END IF;
-  ELSE
+  ELSIF TG_TABLE_NAME = 'product_variants' THEN
     IF TG_OP <> 'INSERT' THEN
-      SELECT merchant_id INTO old_merchant FROM public.products WHERE id = OLD.product_id;
+      SELECT COALESCE(p.merchant_id, OLD.merchant_id) INTO old_merchant
+      FROM (SELECT 1) s
+      LEFT JOIN public.products p ON p.id = OLD.product_id;
     END IF;
     IF TG_OP <> 'DELETE' THEN
-      SELECT merchant_id INTO new_merchant FROM public.products WHERE id = NEW.product_id;
+      SELECT COALESCE(p.merchant_id, NEW.merchant_id) INTO new_merchant
+      FROM (SELECT 1) s
+      LEFT JOIN public.products p ON p.id = NEW.product_id;
     END IF;
-    IF TG_TABLE_NAME = 'product_variants'
-      AND TG_OP = 'UPDATE'
+    IF TG_OP = 'UPDATE'
       AND OLD.product_id IS NOT DISTINCT FROM NEW.product_id
+      AND OLD.merchant_id IS NOT DISTINCT FROM NEW.merchant_id
     THEN
       IF (to_jsonb(OLD) - ARRAY['cost_price', 'updated_at'])
          IS NOT DISTINCT FROM
@@ -149,6 +153,13 @@ BEGIN
       THEN
         availability_only := true;
       END IF;
+    END IF;
+  ELSE
+    IF TG_OP <> 'INSERT' THEN
+      SELECT merchant_id INTO old_merchant FROM public.products WHERE id = OLD.product_id;
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+      SELECT merchant_id INTO new_merchant FROM public.products WHERE id = NEW.product_id;
     END IF;
   END IF;
 

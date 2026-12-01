@@ -10,6 +10,7 @@ import {
   type EdgeAddInput,
   emptyPublicCart,
   isRebootstrapTrigger,
+  mapServerCartErrorCode,
   normalizeEdgeApiOrigin,
   type PendingCartMutation,
   staleCartError,
@@ -216,7 +217,7 @@ export function createEdgeCartClient(
       const syncedCart = res.data.cart
         ? persistServerCart(stored.token, res.data)
         : null;
-      if (res.status === 409 || code === 'version_conflict') {
+      if (code === 'version_conflict') {
         clearPending();
         return {
           status: 'conflict',
@@ -236,7 +237,7 @@ export function createEdgeCartClient(
       clearPending();
       return {
         status: 'error',
-        code: res.status === 429 ? 'QUOTA_EXCEEDED' : 'INVALID_REQUEST',
+        code: mapServerCartErrorCode(res.status, code, 'INVALID_REQUEST'),
         message: 'Cart command rejected',
       };
     }

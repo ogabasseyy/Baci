@@ -3,6 +3,7 @@ import { validateTrustedHandoffUrl } from './edge-cart-handoff-url';
 import {
   type EdgeCartJsonResponse,
   isRebootstrapTrigger,
+  mapServerCartErrorCode,
 } from './edge-cart-http';
 import {
   clearEdgeCartSession,
@@ -30,6 +31,10 @@ export function createEdgeCheckoutActions(deps: EdgeCheckoutActionsDeps) {
     url: string;
     handoffId: string;
     expiresAt: number;
+    sessionToken: string;
+  } | null = null;
+  let pendingHandoffOp: {
+    operationId: string;
     sessionToken: string;
   } | null = null;
 
@@ -68,6 +73,7 @@ export function createEdgeCheckoutActions(deps: EdgeCheckoutActionsDeps) {
       };
     }
     pendingHandoff = null;
+    pendingHandoffOp = null;
     clearEdgeCartSession(deps.merchantSlug, deps.storage);
     return {
       status: 'ok',
@@ -95,12 +101,19 @@ export function createEdgeCheckoutActions(deps: EdgeCheckoutActionsDeps) {
       pendingHandoff = null;
     }
     if (stored?.scope !== 'session') {
+      pendingHandoffOp = null;
       return {
         status: 'error',
         code: 'CART_ENROLLMENT_REQUIRED',
         message: 'Active cart session required before checkout handoff',
       };
     }
+    const operationId =
+      pendingHandoffOp?.sessionToken === stored.token
+        ? pendingHandoffOp.operationId
+        : crypto.randomUUID();
+    pendingHandoffOp = { operationId, sessionToken: stored.token };
+
     const res = await deps.requestJson(
       `/api/storefront/cart/handoff?merchantSlug=${encodeURIComponent(deps.merchantSlug)}`,
       {
@@ -108,11 +121,19 @@ export function createEdgeCheckoutActions(deps: EdgeCheckoutActionsDeps) {
         token: stored.token,
         body: {
           destination: { type: 'web', app: 'storefront' },
-          operationId: crypto.randomUUID(),
+          operationId,
         },
       }
     );
     if (!res.ok || typeof res.data.continueUrl !== 'string') {
+      if (!res.ok && (res.timedOut || res.status === 0 || res.status >= 500)) {
+        return {
+          status: 'error',
+          code: 'SNAPSHOT_STALE',
+          message: 'Checkout handoff timed out; retry checkout to continue',
+        };
+      }
+      pendingHandoffOp = null;
       const code =
         typeof res.data.code === 'string' ? res.data.code : undefined;
       if (!res.data.cart && isRebootstrapTrigger(res.status, code)) {
@@ -125,10 +146,11 @@ export function createEdgeCheckoutActions(deps: EdgeCheckoutActionsDeps) {
       }
       return {
         status: 'error',
-        code: res.status === 429 ? 'QUOTA_EXCEEDED' : 'INVALID_REQUEST',
+        code: mapServerCartErrorCode(res.status, code, 'INVALID_REQUEST'),
         message: 'Could not issue checkout handoff',
       };
     }
+    pendingHandoffOp = null;
     let validated: ReturnType<typeof validateTrustedHandoffUrl>;
     try {
       validated = validateTrustedHandoffUrl(

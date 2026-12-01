@@ -183,4 +183,47 @@ describe('createEdgeCartClient session command reconciliation & handoff expiry',
     expect(createOperationIds).toHaveLength(2);
     expect(createOperationIds[0]).toBe(createOperationIds[1]);
   });
+
+  it('returns conflict only for version_conflict and maps other 409 codes (idempotency_conflict, cart_locked) to definitive errors', async () => {
+    const storage = createMapStorage();
+    writeEdgeCartSession(
+      'ogabassey',
+      {
+        token: 'cp1.session.409',
+        scope: 'session',
+        cartId: CART_ID,
+        version: 4,
+        currency: 'NGN',
+      },
+      Date.now(),
+      storage
+    );
+
+    const codes = ['idempotency_conflict', 'cart_locked', 'version_conflict'];
+    let i = 0;
+    const client = createEdgeCartClient({
+      merchantSlug: 'ogabassey',
+      storage,
+      fetchImpl: vi.fn(async () => {
+        const code = codes[i] ?? 'version_conflict';
+        i += 1;
+        return new Response(JSON.stringify({ code }), { status: 409 });
+      }) as unknown as typeof fetch,
+    });
+
+    expect(await client.remove('line-1')).toEqual({
+      status: 'error',
+      code: 'IDEMPOTENCY_CONFLICT',
+      message: 'Cart command rejected',
+    });
+    expect(await client.remove('line-1')).toEqual({
+      status: 'error',
+      code: 'SNAPSHOT_STALE',
+      message: 'Cart command rejected',
+    });
+    expect(await client.remove('line-1')).toEqual({
+      status: 'conflict',
+      currentVersion: 5,
+    });
+  });
 });

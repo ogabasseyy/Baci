@@ -29,26 +29,14 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
       ARRAY(SELECT tp.id FROM target_products tp)
     ) v
   ),
-  serialized_ids AS MATERIALIZED (
-    SELECT ids
-    FROM (
-      SELECT ARRAY(
+  base_inventory AS (
+    SELECT bi.product_id, bi.effective_policy, bi.available_units
+    FROM public.get_storefront_product_base_inventory(
+      ARRAY(
         SELECT tp.id FROM target_products tp
         WHERE COALESCE(tp.has_variants, false) IS FALSE
-          AND tp.inventory_tracking_policy IN ('serialized_strict', 'serialized_then_unlimited')
-      ) AS ids
-    ) raw_ids
-    WHERE COALESCE(pg_catalog.cardinality(raw_ids.ids), 0) > 0
-  ),
-  serialized_base AS (
-    SELECT s.product_id, s.public_available_units
-    FROM serialized_ids si
-    CROSS JOIN LATERAL public.get_public_serialized_variant_availability_counts(
-      p_merchant_id,
-      si.ids,
-      NULL
-    ) s
-    WHERE s.variant_id IS NULL
+      )
+    ) bi
   )
   SELECT
     tp.id AS product_id,
@@ -168,13 +156,13 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
     ) v_in_stock
     WHERE vr.product_id = tp.id
   ) vproj ON true
-  LEFT JOIN serialized_base sb ON sb.product_id = tp.id
+  LEFT JOIN base_inventory bi ON bi.product_id = tp.id
   CROSS JOIN LATERAL (
     SELECT CASE
       WHEN COALESCE(vproj.variant_count, 0) > 0 THEN vproj.any_variant_in_stock
       WHEN COALESCE(tp.has_variants, false) IS TRUE THEN false
-      WHEN tp.inventory_tracking_policy = 'serialized_strict' THEN COALESCE(sb.public_available_units, 0) > 0
-      WHEN tp.inventory_tracking_policy = 'serialized_then_unlimited' THEN true
+      WHEN COALESCE(bi.effective_policy, tp.inventory_tracking_policy) = 'serialized_strict' THEN COALESCE(bi.available_units, 0) > 0
+      WHEN COALESCE(bi.effective_policy, tp.inventory_tracking_policy) = 'serialized_then_unlimited' THEN true
       WHEN tp.manage_stock IS FALSE THEN true
       ELSE GREATEST(COALESCE(tp.stock_quantity, 0), COALESCE(tp.stock, 0)) > 0
     END AS in_stock

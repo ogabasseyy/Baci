@@ -263,7 +263,7 @@ describe('createEdgeCartClient', () => {
     const res = await client.remove('missing-line-id');
     expect(res).toEqual({
       status: 'error',
-      code: 'INVALID_REQUEST',
+      code: 'NOT_FOUND',
       message: 'Cart command rejected',
     });
     expect(readEdgeCartSession('ogabassey', Date.now(), storage)?.token).toBe(

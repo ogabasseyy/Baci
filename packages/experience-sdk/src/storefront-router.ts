@@ -93,6 +93,17 @@ function hasControlOrBackslash(value: string): boolean {
   return false;
 }
 
+function isCanonicalRoutePattern(path: string): boolean {
+  if (
+    typeof path !== 'string' ||
+    !path.startsWith('/') ||
+    path.includes('//')
+  ) {
+    return false;
+  }
+  return path === '/' || !path.endsWith('/');
+}
+
 function parseDynamicParamName(segment: string): string | null {
   if (segment.startsWith(':')) return segment.slice(1) || null;
   if (segment.startsWith('[') && segment.endsWith(']')) {
@@ -118,7 +129,8 @@ export function matchStorefrontRoute(
     pathname.length > 1 && pathname.endsWith('/')
       ? pathname.slice(0, -1)
       : pathname;
-  const actualSegments = trimmedPath.split('/').filter(Boolean);
+  const actualSegments =
+    trimmedPath === '/' ? [] : trimmedPath.slice(1).split('/');
   const decodedSegments: string[] = [];
   for (const rawSeg of actualSegments) {
     try {
@@ -135,41 +147,55 @@ export function matchStorefrontRoute(
     return null;
   }
 
-  let bestMatch: {
-    score: number;
-    view: StorefrontDeclaredView;
-    params: Record<string, string>;
-  } | null = null;
+  // Rank routes identically to @baci/storefront-compiler route-matcher-snippet:
+  // 1. Higher static segment count wins
+  // 2. Earlier static segment position wins
+  // 3. Earlier declaration index wins
+  const rankedRoutes = routes
+    .filter(
+      (route) =>
+        isCanonicalRoutePattern(route.path) &&
+        VALID_STOREFRONT_VIEWS.has(route.view)
+    )
+    .map((route, idx) => {
+      const segs = route.path === '/' ? [] : route.path.slice(1).split('/');
+      const dynParams = segs.map(parseDynamicParamName);
+      const dynFlags = dynParams.map((p) => p !== null);
+      const staticCount = dynFlags.filter((dyn) => !dyn).length;
+      return { view: route.view, idx, segs, dynParams, dynFlags, staticCount };
+    })
+    .sort((a, b) => {
+      if (b.staticCount !== a.staticCount) return b.staticCount - a.staticCount;
+      const minLen = Math.min(a.dynFlags.length, b.dynFlags.length);
+      for (let i = 0; i < minLen; i += 1) {
+        if (a.dynFlags[i] !== b.dynFlags[i]) return a.dynFlags[i] ? 1 : -1;
+      }
+      return a.idx - b.idx;
+    });
 
-  for (const route of routes) {
-    const patternSegments = route.path.split('/').filter(Boolean);
-    if (patternSegments.length !== decodedSegments.length) continue;
+  for (const entry of rankedRoutes) {
+    if (entry.segs.length !== decodedSegments.length) continue;
     const params = Object.create(null) as Record<string, string>;
-    let score = 0;
     let matched = true;
-    for (let i = 0; i < patternSegments.length; i += 1) {
-      const pat = patternSegments[i] ?? '';
-      const val = decodedSegments[i] ?? '';
-      const paramName = parseDynamicParamName(pat);
+    for (let i = 0; i < entry.segs.length; i += 1) {
+      const pat = entry.segs[i] ?? '';
+      const rawSeg = actualSegments[i] ?? '';
+      const decoded = decodedSegments[i] ?? '';
+      const paramName = entry.dynParams[i];
       if (paramName) {
         Object.defineProperty(params, paramName, {
-          value: val,
+          value: decoded,
           enumerable: true,
           configurable: true,
           writable: true,
         });
-        score += 1;
-      } else if (pat === val) {
-        score += 4;
-      } else {
+      } else if (pat !== rawSeg && pat !== decoded) {
         matched = false;
         break;
       }
     }
-    if (matched && (!bestMatch || score > bestMatch.score)) {
-      bestMatch = { score, view: route.view, params };
-    }
+    if (matched) return { view: entry.view, params };
   }
 
-  return bestMatch ? { view: bestMatch.view, params: bestMatch.params } : null;
+  return null;
 }

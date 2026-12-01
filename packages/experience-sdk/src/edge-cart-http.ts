@@ -1,4 +1,8 @@
-import type { PublicCart, PublicCartCommand } from '@baci/shared/experience';
+import type {
+  ExperienceErrorCode,
+  PublicCart,
+  PublicCartCommand,
+} from '@baci/shared/experience';
 import {
   EDGE_CART_CREDENTIAL_HEADER,
   getOrCreateEdgeClientCredential,
@@ -32,12 +36,26 @@ export function buildCartLineItem(input: EdgeAddInput) {
   };
 }
 
-export function staleCartError(message: string): {
-  status: 'error';
-  code: 'SNAPSHOT_STALE';
-  message: string;
-} {
-  return { status: 'error', code: 'SNAPSHOT_STALE', message };
+export function staleCartError(message: string) {
+  return { status: 'error' as const, code: 'SNAPSHOT_STALE' as const, message };
+}
+
+const SERVER_CODE_MAP: Record<string, ExperienceErrorCode> = {
+  quota_exceeded: 'QUOTA_EXCEEDED',
+  idempotency_conflict: 'IDEMPOTENCY_CONFLICT',
+  not_found: 'NOT_FOUND',
+  refresh_required: 'SNAPSHOT_STALE',
+  cart_locked: 'SNAPSHOT_STALE',
+  account_cart_requires_trusted_flow: 'ACCOUNT_CART_REQUIRES_TRUSTED_FLOW',
+};
+
+export function mapServerCartErrorCode(
+  status: number,
+  code: string | undefined,
+  fallback: ExperienceErrorCode
+): ExperienceErrorCode {
+  if (status === 429) return 'QUOTA_EXCEEDED';
+  return (code ? SERVER_CODE_MAP[code] : undefined) ?? fallback;
 }
 
 export interface RawServerCartLine {
@@ -66,14 +84,9 @@ export type EdgeCartJsonResponse =
     };
 
 const TIMEOUT_REASON = Symbol('edge-cart-timeout');
-
-const REBOOTSTRAP_CODES: ReadonlySet<string> = new Set([
-  'expired',
-  'not_found',
-  'unauthorized',
-  'missing_proof',
-  'invalid_proof',
-]);
+const REBOOTSTRAP_CODES = new Set(
+  'expired,not_found,unauthorized,missing_proof,invalid_proof'.split(',')
+);
 
 export function normalizeEdgeApiOrigin(rawOrigin: string): string {
   const parsed = new URL(rawOrigin);
@@ -93,42 +106,40 @@ export function normalizeEdgeApiOrigin(rawOrigin: string): string {
   return parsed.origin;
 }
 
-function isValidRawCartLine(value: unknown): value is RawServerCartLine {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const line = value as Partial<RawServerCartLine>;
-  const item = line.item as Partial<RawServerCartLine['item']> | undefined;
+function isPlainObj(v: unknown): v is Record<string, unknown> {
+  return Boolean(v && typeof v === 'object' && !Array.isArray(v));
+}
+
+function isNonEmptyStr(v: unknown): v is string {
+  return typeof v === 'string' && v.length > 0;
+}
+
+function isValidRawCartLine(v: unknown): v is RawServerCartLine {
+  if (!isPlainObj(v) || !isPlainObj(v.item)) return false;
   return (
-    typeof line.id === 'string' &&
-    line.id.length > 0 &&
-    Boolean(item && typeof item === 'object' && !Array.isArray(item)) &&
-    typeof item?.productId === 'string' &&
-    item.productId.length > 0 &&
-    (item.variantId === undefined || typeof item.variantId === 'string') &&
-    typeof line.quantity === 'number' &&
-    Number.isFinite(line.quantity) &&
-    typeof line.unitPriceMinor === 'number' &&
-    Number.isFinite(line.unitPriceMinor)
+    isNonEmptyStr(v.id) &&
+    isNonEmptyStr(v.item.productId) &&
+    (v.item.variantId === undefined || typeof v.item.variantId === 'string') &&
+    typeof v.quantity === 'number' &&
+    Number.isFinite(v.quantity) &&
+    typeof v.unitPriceMinor === 'number' &&
+    Number.isFinite(v.unitPriceMinor)
   );
 }
 
-function isValidRawCartSnapshot(
-  value: unknown
-): value is RawServerCartSnapshot {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const cart = value as Partial<RawServerCartSnapshot>;
+function isValidRawCartSnapshot(v: unknown): v is RawServerCartSnapshot {
   return (
-    typeof cart.cartId === 'string' &&
-    cart.cartId.length > 0 &&
-    typeof cart.version === 'number' &&
-    Number.isSafeInteger(cart.version) &&
-    cart.version >= 0 &&
-    typeof cart.currency === 'string' &&
-    cart.currency.length > 0 &&
-    typeof cart.totalMinor === 'number' &&
-    Number.isFinite(cart.totalMinor) &&
-    (cart.expiresAt === undefined || typeof cart.expiresAt === 'string') &&
-    Array.isArray(cart.lines) &&
-    cart.lines.every(isValidRawCartLine)
+    isPlainObj(v) &&
+    isNonEmptyStr(v.cartId) &&
+    typeof v.version === 'number' &&
+    Number.isSafeInteger(v.version) &&
+    v.version >= 0 &&
+    isNonEmptyStr(v.currency) &&
+    typeof v.totalMinor === 'number' &&
+    Number.isFinite(v.totalMinor) &&
+    (v.expiresAt === undefined || typeof v.expiresAt === 'string') &&
+    Array.isArray(v.lines) &&
+    v.lines.every(isValidRawCartLine)
   );
 }
 
@@ -200,9 +211,7 @@ export function createEdgeCartHttpTransport(deps: {
       if (rawText.trim() !== '') {
         try {
           const parsed: unknown = JSON.parse(rawText);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            parsedData = parsed as Record<string, unknown>;
-          }
+          if (isPlainObj(parsed)) parsedData = parsed;
         } catch {
           parsedData = null;
         }
@@ -258,20 +267,15 @@ export function createEdgeCartHttpTransport(deps: {
     fallbackToken: string,
     payload: Record<string, unknown>
   ): PublicCart | null => {
-    if (!isValidRawCartSnapshot(payload.cart)) {
-      return null;
-    }
     if (
-      payload.proof !== undefined &&
-      !isValidEdgeCartProofToken(payload.proof)
+      !isValidRawCartSnapshot(payload.cart) ||
+      (payload.proof !== undefined && !isValidEdgeCartProofToken(payload.proof))
     ) {
       return null;
     }
     const nextToken =
       typeof payload.proof === 'string' ? payload.proof : fallbackToken;
-    if (!isValidEdgeCartProofToken(nextToken)) {
-      return null;
-    }
+    if (!isValidEdgeCartProofToken(nextToken)) return null;
     const cart = payload.cart;
     const publicCart = toPublicCart(cart);
     writeEdgeCartSession(

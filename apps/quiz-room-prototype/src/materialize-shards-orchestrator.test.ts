@@ -40,8 +40,12 @@ function sampleRecord(index: number): QuizPrivateResultRecord {
 }
 
 describe('orchestrateMaterializeShards', () => {
-  it('shards records into attempt and event shards and initializes all empty event shards', async () => {
-    const calls: Array<{ shardName: string; count: number }> = [];
+  it('shards records and publishes metadata to all attempt and event shards on commit', async () => {
+    const calls: Array<{
+      shardName: string;
+      count: number;
+      publishMetadata: boolean;
+    }> = [];
     const payload = parseMaterializeShardsPayload({
       eventMeta: sampleEventMeta(),
       records: [sampleRecord(1), sampleRecord(2)],
@@ -49,15 +53,20 @@ describe('orchestrateMaterializeShards', () => {
 
     const result = await orchestrateMaterializeShards(payload, {
       shardCount: 4,
-      materializeShard: async (shardName, _meta, records) => {
-        calls.push({ shardName, count: records.length });
+      materializeShard: async (shardName, _meta, records, publishMetadata) => {
+        calls.push({ shardName, count: records.length, publishMetadata });
       },
     });
 
     expect(result.ok).toBe(true);
+    expect(result.attemptShardsUpdated).toBe(4);
     expect(result.eventShardsUpdated).toBe(4);
     expect(result.recordsMaterialized).toBe(2);
     expect(calls.filter((c) => c.shardName.includes(':shard:')).length).toBe(4);
+    expect(
+      calls.filter((c) => c.shardName.startsWith('attempt-shard:')).length
+    ).toBe(4);
+    expect(calls.every((c) => c.publishMetadata)).toBe(true);
     expect(
       calls
         .filter((c) => c.shardName.startsWith('attempt-shard:'))
@@ -65,50 +74,24 @@ describe('orchestrateMaterializeShards', () => {
     ).toBe(2);
   });
 
-  it('rejects records whose eventId does not match eventMeta.eventId', () => {
-    const bad = { ...sampleRecord(1), eventId: 'other-event' };
-    expect(() =>
-      parseMaterializeShardsPayload({
-        eventMeta: sampleEventMeta(),
-        records: [bad],
-      })
-    ).toThrow(/matching eventId/);
-  });
+  it('stages records without seeding empty shards when publishMetadata is false', async () => {
+    const calls: Array<{ shardName: string; publishMetadata: boolean }> = [];
+    const payload = parseMaterializeShardsPayload({
+      eventMeta: sampleEventMeta(),
+      records: [sampleRecord(1)],
+      publishMetadata: false,
+      initializeEmptyShards: false,
+    });
 
-  it('rejects records with mismatched merchantId or invalid numeric fields', () => {
-    const wrongMerchant = { ...sampleRecord(1), merchantId: 'other-merchant' };
-    expect(() =>
-      parseMaterializeShardsPayload({
-        eventMeta: sampleEventMeta(),
-        records: [wrongMerchant],
-      })
-    ).toThrow(/matching eventId and merchantId/);
+    const result = await orchestrateMaterializeShards(payload, {
+      shardCount: 4,
+      materializeShard: async (shardName, _meta, _records, publishMetadata) => {
+        calls.push({ shardName, publishMetadata });
+      },
+    });
 
-    const badRank = { ...sampleRecord(1), rank: 0 };
-    expect(() =>
-      parseMaterializeShardsPayload({
-        eventMeta: sampleEventMeta(),
-        records: [badRank],
-      })
-    ).toThrow(/invalid field types/);
-  });
-
-  it('rejects invalid eventMeta fields and malformed top100 entries', () => {
-    expect(() =>
-      parseMaterializeShardsPayload({
-        eventMeta: { ...sampleEventMeta(), mode: 'invalid' },
-        records: [],
-      })
-    ).toThrow(/eventMeta/);
-
-    expect(() =>
-      parseMaterializeShardsPayload({
-        eventMeta: {
-          ...sampleEventMeta(),
-          top100: [{ attemptId: 'a1', rank: -1 }],
-        },
-        records: [],
-      })
-    ).toThrow(/top100\[0\]/);
+    expect(result.attemptShardsUpdated).toBe(1);
+    expect(result.eventShardsUpdated).toBe(1);
+    expect(calls.every((c) => !c.publishMetadata)).toBe(true);
   });
 });

@@ -70,9 +70,13 @@ export async function orchestrateMaterializeShards(
 
   if (publishMetadata && initializeEmptyShards) {
     for (let s = 0; s < shardCount; s += 1) {
-      const shardName = `${eventMeta.eventId}:shard:${s}`;
-      if (!eventShards.has(shardName)) {
-        eventShards.set(shardName, []);
+      const attemptShardName = `attempt-shard:${s}`;
+      if (!attemptShards.has(attemptShardName)) {
+        attemptShards.set(attemptShardName, []);
+      }
+      const eventShardName = `${eventMeta.eventId}:shard:${s}`;
+      if (!eventShards.has(eventShardName)) {
+        eventShards.set(eventShardName, []);
       }
     }
   }

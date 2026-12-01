@@ -172,15 +172,31 @@ export function parseMaterializeShardsPayload(
   for (let i = 0; i < obj.records.length; i += 1) {
     validateRecord(obj.records[i], eventMeta, i);
   }
+  if (
+    obj.initializeEmptyShards !== undefined &&
+    typeof obj.initializeEmptyShards !== 'boolean'
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_INVALID_INPUT',
+      'initializeEmptyShards must be a boolean when provided',
+      400
+    );
+  }
+  if (
+    obj.publishMetadata !== undefined &&
+    typeof obj.publishMetadata !== 'boolean'
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_INVALID_INPUT',
+      'publishMetadata must be a boolean when provided',
+      400
+    );
+  }
   const records = obj.records as QuizPrivateResultRecord[];
   return {
     eventMeta,
     records,
-    initializeEmptyShards:
-      typeof obj.initializeEmptyShards === 'boolean'
-        ? obj.initializeEmptyShards
-        : true,
-    publishMetadata:
-      typeof obj.publishMetadata === 'boolean' ? obj.publishMetadata : true,
+    initializeEmptyShards: obj.initializeEmptyShards ?? true,
+    publishMetadata: obj.publishMetadata ?? true,
   };
 }

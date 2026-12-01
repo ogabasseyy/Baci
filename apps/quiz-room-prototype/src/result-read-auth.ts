@@ -49,7 +49,7 @@ export async function authenticateResultShardReader(
       customerId: ticket.customerId,
       merchantId: ticket.merchantId,
       eventId: ticket.eventId,
-      expiresAtMs: ticket.expiresAtMs + RESULT_READ_TICKET_GRACE_MS,
+      expiresAtMs: ticket.expiresAtMs,
     };
   }
 

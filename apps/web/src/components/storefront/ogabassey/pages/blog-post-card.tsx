@@ -3,7 +3,9 @@ import Link from 'next/link';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import {
   BLOG_HERO_IMAGE_QUALITY,
+  BLOG_LISTING_CARD_IMAGE_HEIGHT,
   BLOG_LISTING_CARD_IMAGE_SIZES,
+  BLOG_LISTING_CARD_IMAGE_WIDTH,
   BLOG_LISTING_CARD_MAX_SRCSET_WIDTH,
   BLOG_LISTING_CARD_MIN_SRCSET_WIDTH,
 } from '@/components/storefront/ogabassey/config/blog-media';
@@ -33,12 +35,13 @@ export function BlogPostCard({
 }: BlogPostCardProps) {
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition-all duration-300 focus-within:ring-2 focus-within:ring-red-600 hover:-translate-y-1 hover:shadow-xl">
-      <div className="relative h-64 overflow-hidden">
+      <div className="relative h-64 shrink-0 overflow-hidden">
         <CdnFormatImage
           src={imageSrc}
           alt={post.title}
-          className="object-cover transition-transform duration-700 group-hover:scale-110"
-          fill
+          width={BLOG_LISTING_CARD_IMAGE_WIDTH}
+          height={BLOG_LISTING_CARD_IMAGE_HEIGHT}
+          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
           sizes={BLOG_LISTING_CARD_IMAGE_SIZES}
           minSrcSetWidth={BLOG_LISTING_CARD_MIN_SRCSET_WIDTH}
           maxSrcSetWidth={BLOG_LISTING_CARD_MAX_SRCSET_WIDTH}

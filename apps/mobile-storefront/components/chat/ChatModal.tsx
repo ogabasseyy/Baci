@@ -1,5 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import { Image } from 'expo-image';
 import type { RefObject } from 'react';
 import type { TextInputInstance } from 'react-native';
 import {
@@ -121,9 +122,16 @@ function ChatModalContent({
               },
             ]}
           >
-            <Text style={styles.headerAvatarEmoji}>
-              {santaMode ? '🎅' : '✨'}
-            </Text>
+            {santaMode ? (
+              <Image
+                testID="santa-head-header"
+                source={require('../../assets/images/santa-head.png')}
+                style={styles.headerSantaImage}
+                contentFit="contain"
+              />
+            ) : (
+              <Text style={styles.headerAvatarEmoji}>✨</Text>
+            )}
           </View>
           <View>
             <Text

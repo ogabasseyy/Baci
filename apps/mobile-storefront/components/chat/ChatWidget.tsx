@@ -1,5 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
@@ -120,7 +121,12 @@ export function ChatWidget({
   const fabContent = (
     <>
       {santaMode ? (
-        <Text style={styles.fabEmoji}>🎅</Text>
+        <Image
+          testID="santa-head-fab"
+          source={require('../../assets/images/santa-head.png')}
+          style={styles.fabSantaImage}
+          contentFit="contain"
+        />
       ) : (
         <Ionicons name="sparkles" size={28} color={BRAND.primary} />
       )}

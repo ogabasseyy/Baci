@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { Fragment } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { BRAND } from '@/constants/Colors';
@@ -99,7 +100,16 @@ export function ChatMessageRow({
             { backgroundColor: santaMode ? BRAND.primary : colors.muted },
           ]}
         >
-          <Text style={styles.avatarEmoji}>{santaMode ? '🎅' : '✨'}</Text>
+          {santaMode ? (
+            <Image
+              testID="santa-head-avatar"
+              source={require('../../assets/images/santa-head.png')}
+              style={styles.avatarSantaImage}
+              contentFit="contain"
+            />
+          ) : (
+            <Text style={styles.avatarEmoji}>✨</Text>
+          )}
         </View>
       )}
       <View

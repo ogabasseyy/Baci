@@ -18,6 +18,10 @@ export const styles = StyleSheet.create({
   fabEmoji: {
     fontSize: 32,
   },
+  fabSantaImage: {
+    width: 38,
+    height: 38,
+  },
   aiBadge: {
     position: 'absolute',
     top: -2,
@@ -145,6 +149,10 @@ export const styles = StyleSheet.create({
   headerAvatarEmoji: {
     fontSize: 24,
   },
+  headerSantaImage: {
+    width: 28,
+    height: 28,
+  },
   headerTitle: {
     fontSize: 16,
     fontWeight: '600',
@@ -187,6 +195,10 @@ export const styles = StyleSheet.create({
   },
   avatarEmoji: {
     fontSize: 16,
+  },
+  avatarSantaImage: {
+    width: 22,
+    height: 22,
   },
   messageBubble: {
     maxWidth: '80%',

@@ -7,6 +7,7 @@ import {
   quizResultSchema,
 } from '@/schemas/quiz-schemas';
 import { fetchQuizEventsFromEdge } from '@/services/quiz-edge-events';
+import { getActiveQuizEdgeTicket } from '@/services/quiz-edge-session';
 import { requestQuiz, requestQuizV2 } from '@/services/quiz-request';
 import { getOptionalString } from '@/services/quiz-service-utils';
 import type {
@@ -81,10 +82,14 @@ export async function fetchQuizEvents(
   options: QuizServiceOptions = {}
 ): Promise<QuizEvent[]> {
   if (!options.baseUrl) {
-    const edgeEvents = await fetchQuizEventsFromEdge((pagination) =>
-      getQuizEventsPath(pagination)
-    );
-    if (edgeEvents) return edgeEvents;
+    const admissionTicket = getActiveQuizEdgeTicket();
+    if (admissionTicket) {
+      const edgeEvents = await fetchQuizEventsFromEdge(
+        (pagination) => getQuizEventsPath(pagination),
+        { admissionTicket }
+      );
+      if (edgeEvents) return edgeEvents;
+    }
   }
 
   const events: QuizEvent[] = [];

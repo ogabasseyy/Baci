@@ -45,6 +45,21 @@ export function saveQuizEdgeSession(
   ).catch(() => undefined);
 }
 
+/**
+ * Returns the most recently cached unexpired merchant-scoped edge admission
+ * ticket so waiting-room event polls can read from Cloudflare Edge directly.
+ */
+export function getActiveQuizEdgeTicket(nowMs = Date.now()): string | null {
+  const sessions = Array.from(activeEdgeSessions.values()).reverse();
+  for (const session of sessions) {
+    const endsAtMs = Date.parse(session.endsAt);
+    if (Number.isFinite(endsAtMs) && endsAtMs > nowMs && session.ticket) {
+      return session.ticket;
+    }
+  }
+  return null;
+}
+
 export async function resolveQuizEdgeSessionForEvent(
   eventId: string,
   expectedUserId?: string

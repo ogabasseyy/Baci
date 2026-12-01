@@ -7,6 +7,11 @@ import {
   jest,
 } from '@jest/globals';
 import { fetchQuizEventsFromEdge } from './quiz-edge-events';
+import {
+  clearQuizEdgeSession,
+  getActiveQuizEdgeTicket,
+  saveQuizEdgeSession,
+} from './quiz-edge-session';
 
 jest.mock('@/services/quiz-auth-headers', () => ({
   getQuizAuthHeaders: jest.fn(async () => ({
@@ -231,5 +236,39 @@ describe('fetchQuizEventsFromEdge', () => {
         admissionTicket: 'signed-ticket',
       })
     ).resolves.toBeNull();
+  });
+
+  it('returns the most recent unexpired admission ticket from active edge sessions', () => {
+    const eventId = VALID_EVENT.id;
+    clearQuizEdgeSession(eventId, 'user-1');
+    expect(
+      getActiveQuizEdgeTicket(Date.parse('2026-12-01T09:05:00.000Z'))
+    ).toBeNull();
+
+    saveQuizEdgeSession(eventId, {
+      admissionId: '44444444-4444-4444-8444-444444444444',
+      eventId,
+      merchantId: VALID_EVENT.merchantId,
+      roomId: 'room-1',
+      roomIndex: 0,
+      leaderboardUsername: 'Ada',
+      maxAttempts: 1,
+      startsAt: '2026-12-01T09:00:00.000Z',
+      endsAt: '2026-12-01T09:15:00.000Z',
+      rulesVersion: 'live-v1',
+      reused: false,
+      backendMode: 'edge_rooms',
+      edgeBaseUrl: 'https://quiz-edge.example.workers.dev',
+      ticket: 'bqt1.valid.sig',
+      expectedUserId: 'user-1',
+    });
+
+    expect(
+      getActiveQuizEdgeTicket(Date.parse('2026-12-01T09:05:00.000Z'))
+    ).toBe('bqt1.valid.sig');
+    expect(
+      getActiveQuizEdgeTicket(Date.parse('2026-12-01T09:20:00.000Z'))
+    ).toBeNull();
+    clearQuizEdgeSession(eventId, 'user-1');
   });
 });

@@ -124,9 +124,18 @@ function loadJwks(
   }
 
   const promise = (async () => {
-    const res = await fetchImpl(`${base}/auth/v1/.well-known/jwks.json`, {
-      headers: { Accept: 'application/json' },
-    });
+    let res: Response;
+    try {
+      res = await fetchImpl(`${base}/auth/v1/.well-known/jwks.json`, {
+        headers: { Accept: 'application/json' },
+      });
+    } catch {
+      throw new QuizRoomError(
+        'QUIZ_JWKS_UNAVAILABLE',
+        'Supabase JWKS network fetch failed',
+        503
+      );
+    }
     if (!res.ok) {
       throw new QuizRoomError(
         'QUIZ_JWKS_UNAVAILABLE',
@@ -134,7 +143,16 @@ function loadJwks(
         503
       );
     }
-    const body = (await res.json()) as { keys?: JwkKey[] };
+    let body: { keys?: JwkKey[] };
+    try {
+      body = (await res.json()) as { keys?: JwkKey[] };
+    } catch {
+      throw new QuizRoomError(
+        'QUIZ_JWKS_UNAVAILABLE',
+        'Supabase JWKS response was not valid JSON',
+        503
+      );
+    }
     const keyMap = new Map<string, CryptoKey>();
     for (const jwk of body.keys ?? []) {
       if (!jwk.kid) continue;

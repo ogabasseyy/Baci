@@ -680,6 +680,8 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
       ) {
         const body = await readJsonBody<{
           eventId?: string;
+          nextOffset?: number;
+          completed?: boolean;
           completedAtMs?: number;
         }>(request);
         if (
@@ -692,8 +694,10 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
             400
           );
         }
-        this.defaultEngine.markEventMaterialized(
+        this.defaultEngine.recordMaterializationProgress(
           body.eventId.trim(),
+          typeof body.nextOffset === 'number' ? body.nextOffset : 0,
+          body.completed !== false,
           typeof body.completedAtMs === 'number'
             ? body.completedAtMs
             : Date.now()
@@ -1497,17 +1501,36 @@ export default {
         const stubKey = merchantId
           ? `events-snapshot:id:${merchantId}`
           : `events-snapshot:slug:${merchantSlug}`;
-        const coordStub = getWeurStub(env.EVENT_COORDINATOR, stubKey);
         const forwardParams = new URLSearchParams();
         const limit = url.searchParams.get('limit');
         const offset = url.searchParams.get('offset');
         if (limit !== null) forwardParams.set('limit', limit);
         if (offset !== null) forwardParams.set('offset', offset);
         const qs = forwardParams.toString();
-        return coordStub.fetch(
+
+        const edgeCache =
+          typeof caches !== 'undefined' && 'default' in caches
+            ? (caches as unknown as { default: Cache }).default
+            : null;
+        const cacheKey = new Request(url.toString(), { method: 'GET' });
+        if (edgeCache) {
+          const cached = await edgeCache.match(cacheKey);
+          if (cached) return cached;
+        }
+
+        const coordStub = getWeurStub(env.EVENT_COORDINATOR, stubKey);
+        const res = await coordStub.fetch(
           `https://coord.internal/internal/events-snapshot${qs ? `?${qs}` : ''}`,
           { method: 'GET' }
         );
+        if (
+          edgeCache &&
+          res.ok &&
+          res.headers.get('X-Baci-Quiz-Has-Test-Events') !== '1'
+        ) {
+          await edgeCache.put(cacheKey, res.clone()).catch(() => undefined);
+        }
+        return res;
       }
 
       if (
@@ -1545,6 +1568,7 @@ export default {
           eventMeta?: PublishedShardEventMetadata;
           records?: QuizPrivateResultRecord[];
           initializeEmptyShards?: boolean;
+          nextOffset?: number;
           markComplete?: boolean;
         }>(request);
         if (
@@ -1616,7 +1640,7 @@ export default {
             failed.status
           );
         }
-        if (body.markComplete) {
+        if (body.markComplete || typeof body.nextOffset === 'number') {
           const shard0 = getWeurStub(
             env.RESULT_SHARD,
             `${eventMeta.eventId}:shard:0`
@@ -1627,6 +1651,9 @@ export default {
               method: 'POST',
               body: JSON.stringify({
                 eventId: eventMeta.eventId,
+                nextOffset:
+                  typeof body.nextOffset === 'number' ? body.nextOffset : 0,
+                completed: body.markComplete === true,
                 completedAtMs: eventMeta.publishedAtMs ?? Date.now(),
               }),
             }
@@ -1634,7 +1661,7 @@ export default {
           if (!completeRes.ok) {
             throw new QuizRoomError(
               'QUIZ_SHARD_MATERIALIZE_FAILED',
-              'Failed to mark shard materialization complete',
+              'Failed to persist shard materialization progress',
               completeRes.status
             );
           }

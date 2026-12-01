@@ -141,6 +141,13 @@ export class ResultShardEngine {
         completed_at_ms INTEGER NOT NULL
       ) WITHOUT ROWID;
 
+      CREATE TABLE IF NOT EXISTS shard_materialization_progress (
+        event_id TEXT PRIMARY KEY,
+        next_offset INTEGER NOT NULL,
+        completed INTEGER NOT NULL DEFAULT 0,
+        updated_at_ms INTEGER NOT NULL
+      ) WITHOUT ROWID;
+
       CREATE TABLE IF NOT EXISTS shard_results (
         event_id TEXT NOT NULL,
         attempt_id TEXT NOT NULL,
@@ -186,6 +193,37 @@ export class ResultShardEngine {
     this.originCalls = 0;
   }
 
+  recordMaterializationProgress(
+    eventId: string,
+    nextOffset: number,
+    completed: boolean,
+    updatedAtMs = Date.now()
+  ): void {
+    this.ensureSchemaSync();
+    this.storage.exec(
+      `INSERT INTO shard_materialization_progress (event_id, next_offset, completed, updated_at_ms)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(event_id) DO UPDATE SET
+         next_offset = CASE
+           WHEN excluded.next_offset > shard_materialization_progress.next_offset
+             THEN excluded.next_offset
+           ELSE shard_materialization_progress.next_offset
+         END,
+         completed = CASE
+           WHEN shard_materialization_progress.completed = 1 OR excluded.completed = 1 THEN 1
+           ELSE 0
+         END,
+         updated_at_ms = excluded.updated_at_ms`,
+      eventId,
+      Math.max(0, Math.trunc(nextOffset)),
+      completed ? 1 : 0,
+      updatedAtMs
+    );
+    if (completed) {
+      this.markEventMaterialized(eventId, updatedAtMs);
+    }
+  }
+
   markEventMaterialized(eventId: string, completedAtMs = Date.now()): void {
     this.ensureSchemaSync();
     this.storage.exec(
@@ -199,18 +237,35 @@ export class ResultShardEngine {
 
   isEventMaterialized(eventId: string): {
     materialized: boolean;
+    nextOffset: number;
     publishedAtMs: number | null;
   } {
     this.ensureSchemaSync();
+    const progress = this.storage.exec<{
+      next_offset: number;
+      completed: number;
+      updated_at_ms: number;
+    }>(
+      'SELECT next_offset, completed, updated_at_ms FROM shard_materialization_progress WHERE event_id = ?',
+      eventId
+    ).rows[0];
+    if (progress) {
+      return {
+        materialized: progress.completed === 1,
+        nextOffset: progress.next_offset,
+        publishedAtMs: progress.completed === 1 ? progress.updated_at_ms : null,
+      };
+    }
     const row = this.storage.exec<{ completed_at_ms: number }>(
       'SELECT completed_at_ms FROM shard_materialization_complete WHERE event_id = ?',
       eventId
     ).rows[0];
     if (!row) {
-      return { materialized: false, publishedAtMs: null };
+      return { materialized: false, nextOffset: 0, publishedAtMs: null };
     }
     return {
       materialized: true,
+      nextOffset: 0,
       publishedAtMs:
         typeof row.completed_at_ms === 'number' ? row.completed_at_ms : null,
     };

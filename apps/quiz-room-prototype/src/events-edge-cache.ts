@@ -177,7 +177,14 @@ export function projectEventsSnapshotAtTime(
   for (const event of snapshot.events) {
     const startsAtMs = event.startsAt ? Date.parse(event.startsAt) : Number.NaN;
     const endsAtMs = event.endsAt ? Date.parse(event.endsAt) : Number.NaN;
-    if (Number.isFinite(endsAtMs) && nowMs > endsAtMs + 60_000) {
+    // Keep completed events so leaderboard history screens never lose past
+    // published quizzes. Only drop non-completed events after the 60s grace
+    // window if a snapshot hasn't transitioned them to completed yet.
+    if (
+      event.status !== 'completed' &&
+      Number.isFinite(endsAtMs) &&
+      nowMs > endsAtMs + 60_000
+    ) {
       continue;
     }
     let effectiveStatus = event.status;

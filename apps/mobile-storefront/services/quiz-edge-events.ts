@@ -89,7 +89,7 @@ export async function fetchQuizEventsFromEdge(
         return events.length > 0 ? events : null;
       }
       if (parsed.data.pagination.nextOffset <= offset) {
-        return null;
+        return events.length > 0 ? events : null;
       }
       offset = parsed.data.pagination.nextOffset;
     } catch {

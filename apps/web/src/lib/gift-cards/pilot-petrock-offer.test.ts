@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { readPilotPetrockOffer } from './pilot-petrock-offer';
+import { PILOT_SUPPLIER_USD_CENTS } from './pilot-wallet-config';
 
 const getAccount = vi.hoisted(() => vi.fn());
 vi.mock('../imei-providers/petrock/petrock-client', () => ({
@@ -12,11 +13,14 @@ afterEach(() => {
 });
 
 it.each([
-  [10.28, 20, true, []],
-  ['10.28000', 20, true, []],
-  ['10.28001', 20, false, []],
-  ['10.28', 10, false, []],
-  ['10.28', 20, false, [{ name: 'Email', type: 'text', required: true }]],
+  [10.27, 20, true, []],
+  [10.28, 20, false, []],
+  ['10.27000', 20, true, []],
+  ['10.27001', 20, false, []],
+  ['10.27', 10, false, []],
+  ['10.27', 10.26999, false, []],
+  ['10.27', 10.27001, true, []],
+  ['10.27', 20, false, [{ name: 'Email', type: 'text', required: true }]],
 ])('checks price %s and balance %s before placement', async (price, balance, allowed, otherFields) => {
   getAccount.mockResolvedValue({
     ok: true,
@@ -41,6 +45,10 @@ it.each([
     )
   );
   await expect(
-    readPilotPetrockOffer(10.28, 'https://api.petrock.biz', 'test-token')
+    readPilotPetrockOffer(
+      PILOT_SUPPLIER_USD_CENTS,
+      'https://api.petrock.biz',
+      'test-token'
+    )
   ).resolves.toBe(allowed);
 });

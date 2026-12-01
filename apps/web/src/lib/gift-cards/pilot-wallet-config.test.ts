@@ -10,11 +10,31 @@ it('requires explicit opt-in and derives a separate presentation key', () => {
   vi.stubEnv('GIFT_CARD_PILOT_USER_ID', '10000000-0000-4000-8000-000000000001');
   vi.stubEnv('GIFT_CARD_PILOT_ORDER_ID', orderId);
   vi.stubEnv('GIFT_CARD_WALLET_QUOTE_HMAC', quoteKey);
+  vi.stubEnv('GIFT_CARD_PILOT_APPROVED_KOBO', '1655000');
   expect(getGiftCardPilotConfig()).toBeNull();
 
   vi.stubEnv('OGABASSEY_GIFT_CARD_PILOT', 'true');
   const config = getGiftCardPilotConfig();
   expect(config?.orderId).toBe(orderId);
+  expect(config?.approvedKobo).toBe(1655000);
   expect(config?.presentationKey).toMatch(/^[a-f0-9]{64}$/);
   expect(config?.presentationKey).not.toBe(quoteKey);
+});
+
+it.each([
+  undefined,
+  '1655000.5',
+  '999999',
+  '3000001',
+  '16550000',
+])('fails closed for invalid pilot amount %s', (amount) => {
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PILOT', 'true');
+  vi.stubEnv('GIFT_CARD_PILOT_USER_ID', '10000000-0000-4000-8000-000000000001');
+  vi.stubEnv(
+    'GIFT_CARD_PILOT_ORDER_ID',
+    '50000000-0000-4000-8000-000000000001'
+  );
+  vi.stubEnv('GIFT_CARD_WALLET_QUOTE_HMAC', 'fixture'.repeat(6));
+  vi.stubEnv('GIFT_CARD_PILOT_APPROVED_KOBO', amount);
+  expect(getGiftCardPilotConfig()).toBeNull();
 });

@@ -86,6 +86,18 @@ atomic_migration_group_next_base() {
     20261015145945_customer_checkout_shipping_recovery_committed_retry)
       printf '%s\n' '20261015215000_customer_checkout_shipping_recovery_activation_gate'
       ;;
+    20261201101500_configure_gift_card_pilot_amount)
+      printf '%s\n' '20261201104500_guard_gift_card_pilot_wallet_debit'
+      ;;
+    20261201104500_guard_gift_card_pilot_wallet_debit)
+      printf '%s\n' '20261201104800_retire_legacy_gift_card_pilot_binding'
+      ;;
+    20261201104800_retire_legacy_gift_card_pilot_binding)
+      printf '%s\n' '20261201124700_scope_gift_card_wallet_guard_to_playstation_pilot'
+      ;;
+    20261201124700_scope_gift_card_wallet_guard_to_playstation_pilot)
+      printf '%s\n' '20261201130000_require_settled_gift_card_pilot_cutover'
+      ;;
     *)
       return 1
       ;;
@@ -131,6 +143,35 @@ verify_checkout_recovery_migration_history() {
   fi
   if [ "$present" -gt 0 ] && [ "$present" -ne "$total" ]; then
     echo "::error::incomplete recovery migration files ($present/$total); refusing RPC publication" >&2
+    return 1
+  fi
+}
+
+
+# The generic grouping code falls back to individual migrations when a group
+# member is missing or already recorded. Reject either split for this pilot.
+verify_gift_card_pilot_migration_history() {
+  local history="$1" directory="$2" require_files="$3"
+  local cursor='20261201101500_configure_gift_card_pilot_amount'
+  local next recorded applied=0 present=0 total=0
+  while :; do
+    total=$((total + 1))
+    if [ -f "$directory/$cursor.sql" ]; then present=$((present + 1)); fi
+    recorded="$(awk -F '\t' -v version="${cursor%%_*}" '$1 == version { print "recorded:" $2; exit }' <<<"$history")"
+    if [ -n "$recorded" ]; then
+      if [ "$recorded" != "recorded:${cursor#*_}" ]; then
+        echo "::error::gift-card pilot migration identity mismatch: ${cursor%%_*}" >&2
+        return 1
+      fi
+      applied=$((applied + 1))
+    fi
+    if ! next="$(atomic_migration_group_next_base "$cursor")"; then break; fi
+    cursor="$next"
+  done
+  if { [ "$present" -ne "$total" ] &&
+       { [ "$require_files" = 1 ] || [ "$present" -gt 0 ] || [ "$applied" -gt 0 ]; }; } ||
+     { [ "$applied" -gt 0 ] && [ "$applied" -ne "$total" ]; }; then
+    echo "::error::incomplete gift-card pilot migration group ($present/$total files; $applied/$total recorded)" >&2
     return 1
   fi
 }

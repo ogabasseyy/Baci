@@ -75,6 +75,7 @@ node --test "$script_dir/shipping-policy-audit-repair.test.mjs" "$script_dir/shi
 node --test "$script_dir/checkout-reuse-ambiguous-id.sql.test.mjs"
 python3 "$repo_root/supabase/tests/run_commerce_cart_checkout_add_identity.py"
 bash "$script_dir/deferred-production-migrations.test.sh"
+node --test "$script_dir/gift-card-pilot-atomic-release.test.mjs"
 bash "$script_dir/apply-pending-migrations-version-collision.test.sh"
 bash "$script_dir/historical-migration-repair-spec.test.sh"
 bash "$script_dir/historical-migration-repair-backfill.test.sh"

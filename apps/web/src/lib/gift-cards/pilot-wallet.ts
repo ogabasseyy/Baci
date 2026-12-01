@@ -6,9 +6,14 @@ import type {
   confirmAuthenticatedGiftCardQuote,
   issueAuthenticatedGiftCardQuote,
 } from './authenticated-wallet';
-import { PILOT_APPROVED_KOBO, PILOT_PRODUCT_ID } from './pilot-wallet-config';
+import { PILOT_PRODUCT_ID } from './pilot-wallet-config';
 
-type PilotConfig = { userId: string; orderId: string; presentationKey: string };
+type PilotConfig = {
+  userId: string;
+  orderId: string;
+  approvedKobo: number;
+  presentationKey: string;
+};
 interface PilotDependencies {
   getUserId(): Promise<string | undefined>;
   readPetrockOffer(): Promise<boolean>;
@@ -20,9 +25,10 @@ function signPresentation(config: PilotConfig, expiry: number) {
   return createHmac('sha256', config.presentationKey)
     .update(
       JSON.stringify([
-        'gift-card-pilot-presentation-v1',
+        'gift-card-pilot-presentation-v2',
         config.userId,
         config.orderId,
+        config.approvedKobo,
         expiry,
       ])
     )
@@ -49,7 +55,7 @@ async function freshPilotQuote(config: PilotConfig, deps: PilotDependencies) {
       }
       throw new Error('Gift card pricing is temporarily unavailable');
     });
-  if (quote.totalKobo !== PILOT_APPROVED_KOBO) {
+  if (quote.totalKobo !== config.approvedKobo) {
     throw new Error('Price changed. No wallet debit was made.');
   }
   return quote;

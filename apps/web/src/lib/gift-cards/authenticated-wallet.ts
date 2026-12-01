@@ -4,6 +4,10 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { createClient } from '@/lib/supabase/server';
+import {
+  PILOT_PRODUCT_ID,
+  PILOT_SUPPLIER_USD_CENTS,
+} from './pilot-wallet-config';
 import { getGiftCardPreviewCatalog } from './preview-catalog';
 import { getGiftCardQuote } from './quote';
 
@@ -37,6 +41,9 @@ export async function issueAuthenticatedGiftCardQuote(
   if (
     merchant?.slug !== 'ogabassey' ||
     !card ||
+    (orderId !== undefined &&
+      (cardId !== PILOT_PRODUCT_ID ||
+        card.usdCents !== PILOT_SUPPLIER_USD_CENTS)) ||
     !signingKey ||
     signingKey.length < 32 ||
     !rateKey ||

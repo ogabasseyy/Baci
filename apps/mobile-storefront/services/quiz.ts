@@ -82,7 +82,10 @@ export async function fetchQuizEvents(
   options: QuizServiceOptions = {}
 ): Promise<QuizEvent[]> {
   if (!options.baseUrl) {
-    const admissionTicket = getActiveQuizEdgeTicket();
+    const admissionTicket = getActiveQuizEdgeTicket(
+      Date.now(),
+      getOptionalString(CONFIG.merchantId)
+    );
     if (admissionTicket) {
       const edgeEvents = await fetchQuizEventsFromEdge(
         (pagination) => getQuizEventsPath(pagination),

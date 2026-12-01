@@ -163,6 +163,10 @@ export async function stageAndCommitShardPage(params: {
     mode: 'append',
     retentionExpiresAtMs: params.retentionExpiresAtMs,
     publishedStatus: params.publishedStatus,
+    publishedAtMs:
+      typeof params.eventMeta.publishedAtMs === 'number'
+        ? params.eventMeta.publishedAtMs
+        : undefined,
     cacheKeySuffix: 'publish_gate',
     fetchImpl: params.fetchImpl,
     timeoutMs: Math.max(1_000, params.remainingBudgetMs()),

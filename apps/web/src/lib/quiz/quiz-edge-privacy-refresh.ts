@@ -16,12 +16,15 @@ export async function refreshMaterializedEventPrivacy(params: {
   merchantId: string;
   retentionExpiresAtMs?: number;
   publishedStatus?: 'completed' | 'cancelled';
+  publishedAtMs?: number;
   workerUrl: string;
   coordinatorSecret: string;
   fetchImpl: typeof fetch;
   remainingBudgetMs: () => number;
 }): Promise<boolean> {
-  if (params.publishedStatus) {
+  // Revocations (cancelled) apply immediately; reopening (completed) waits
+  // until all suppressions and deleted-customer revocations have persisted.
+  if (params.publishedStatus === 'cancelled') {
     const ok = await pushEventPrivacyStateIfChanged({
       workerUrl: params.workerUrl,
       coordinatorSecret: params.coordinatorSecret,
@@ -30,7 +33,8 @@ export async function refreshMaterializedEventPrivacy(params: {
       deletedCustomerIds: [],
       mode: 'append',
       retentionExpiresAtMs: params.retentionExpiresAtMs,
-      publishedStatus: params.publishedStatus,
+      publishedStatus: 'cancelled',
+      publishedAtMs: params.publishedAtMs,
       cacheKeySuffix: 'publish_gate',
       fetchImpl: params.fetchImpl,
       timeoutMs: params.remainingBudgetMs(),
@@ -143,5 +147,22 @@ export async function refreshMaterializedEventPrivacy(params: {
     fetchImpl: params.fetchImpl,
     timeoutMs: params.remainingBudgetMs(),
   });
-  return !incomplete;
+  if (incomplete) return false;
+  if (params.publishedStatus === 'completed') {
+    return pushEventPrivacyStateIfChanged({
+      workerUrl: params.workerUrl,
+      coordinatorSecret: params.coordinatorSecret,
+      eventId: params.eventId,
+      suppressedAttemptIds: [],
+      deletedCustomerIds: [],
+      mode: 'append',
+      retentionExpiresAtMs: params.retentionExpiresAtMs,
+      publishedStatus: 'completed',
+      publishedAtMs: params.publishedAtMs,
+      cacheKeySuffix: 'publish_gate',
+      fetchImpl: params.fetchImpl,
+      timeoutMs: params.remainingBudgetMs(),
+    });
+  }
+  return true;
 }

@@ -618,6 +618,8 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     }
   }
 
+  private readonly lastMissingCommitRefreshMs = new Map<string, number>();
+
   private async refreshControlStateIfStale(
     eventId: string,
     nowMs: number
@@ -626,8 +628,17 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     engine: ResultShardEngine;
   }> {
     const shard = this.getEventShard(eventId);
-    if (shard.controlState.isFresh(nowMs) || !this.env.EVENT_COORDINATOR) {
+    if (!this.env.EVENT_COORDINATOR) {
       return shard;
+    }
+    const missingCommitMarker =
+      !shard.controlState.getPublishedEvent(eventId) &&
+      nowMs - (this.lastMissingCommitRefreshMs.get(eventId) ?? 0) >= 2_000;
+    if (shard.controlState.isFresh(nowMs) && !missingCommitMarker) {
+      return shard;
+    }
+    if (missingCommitMarker) {
+      this.lastMissingCommitRefreshMs.set(eventId, nowMs);
     }
     const coordStub = getWeurStub(this.env.EVENT_COORDINATOR, eventId);
     const csRes = await coordStub.fetch(

@@ -128,6 +128,9 @@ export async function syncFinalizedEdgeQuizShards(
         const parsedEnd = Date.parse(event.ends_at);
         const eventRetentionMs =
           (Number.isFinite(parsedEnd) ? parsedEnd : nowMs) + RETENTION_MS;
+        const parsedPublished = event.results_published_at
+          ? Date.parse(event.results_published_at)
+          : Number.NaN;
         const refreshed = await refreshMaterializedEventPrivacy({
           client,
           eventId: event.id,
@@ -138,6 +141,9 @@ export async function syncFinalizedEdgeQuizShards(
             isFinalizedEventRegulatoryReady(event)
               ? 'completed'
               : 'cancelled',
+          publishedAtMs: Number.isFinite(parsedPublished)
+            ? parsedPublished
+            : undefined,
           workerUrl,
           coordinatorSecret,
           fetchImpl,

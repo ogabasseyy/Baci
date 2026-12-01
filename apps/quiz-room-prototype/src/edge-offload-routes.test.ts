@@ -104,8 +104,10 @@ describe('handleEdgeOffloadRoute', () => {
   it('propagates non-OK DO responses on snapshot write and events fetch', async () => {
     const { deps } = createDeps({
       getCoordinatorStub: () => ({
-        fetch: vi.fn(
-          async () => new Response('do error', { status: 503 })
+        fetch: vi.fn(async (input: RequestInfo | URL) =>
+          String(input).includes('/internal/control-state')
+            ? new Response('not found', { status: 404 })
+            : new Response('do error', { status: 503 })
         ) as unknown as typeof fetch,
       }),
     });
@@ -139,21 +141,25 @@ describe('handleEdgeOffloadRoute', () => {
 
   it('validates merchant query params, caches raw snapshot, normalizes pagination, and flags test events', async () => {
     const nowMs = Date.now();
-    const coordFetch = vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify({
-            merchantId: MERCHANT_ID,
-            updatedAtMs: nowMs,
-            hasActiveTestEvents: true,
-            events: [
-              { id: 'e1', status: 'active' },
-              { id: 'e2', status: 'completed' },
-            ],
-          }),
-          { status: 200 }
-        )
-    );
+    const coordFetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/internal/control-state')) {
+        return new Response(JSON.stringify({ deletedCustomerIds: [] }), {
+          status: 200,
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          merchantId: MERCHANT_ID,
+          updatedAtMs: nowMs,
+          hasActiveTestEvents: true,
+          events: [
+            { id: 'e1', status: 'active' },
+            { id: 'e2', status: 'completed' },
+          ],
+        }),
+        { status: 200 }
+      );
+    });
     const { deps } = createDeps({
       getCoordinatorStub: () => ({
         fetch: coordFetch as unknown as typeof fetch,
@@ -258,13 +264,13 @@ describe('handleEdgeOffloadRoute', () => {
       hasMore: true,
     });
 
-    // Second request within 2s hits isolate raw snapshot cache
+    // Second request within 2s hits isolate control-state + raw snapshot caches
     const req2 = new Request(
       `https://edge.test/api/quiz/events?merchantId=${MERCHANT_ID}&limit=500&offset=1`,
       { headers: authHeaders }
     );
     const res2 = await handleEdgeOffloadRoute(req2, new URL(req2.url), deps);
     expect(res2?.status).toBe(200);
-    expect(coordFetch).toHaveBeenCalledTimes(1);
+    expect(coordFetch).toHaveBeenCalledTimes(2);
   });
 });

@@ -99,6 +99,8 @@ describe('refreshMaterializedEventPrivacy', () => {
       eventId: '11111111-1111-4111-8111-111111111111',
       merchantId: 'merch-1',
       retentionExpiresAtMs: 9_999_999,
+      publishedStatus: 'completed',
+      publishedAtMs: 1_760_000_000_000,
       workerUrl: 'https://edge.test',
       coordinatorSecret: 'secret',
       fetchImpl: fetchMock,
@@ -110,6 +112,12 @@ describe('refreshMaterializedEventPrivacy', () => {
 
     expect(firstOk).toBe(false);
     expect(savedCursor).toBe(`${deletedCustomers[499]?.deleted_at}|cust-0499`);
+    // Must NOT publish commit marker while deleted-customer scan is incomplete
+    expect(
+      pushedBodies.some(
+        (b) => (b as { publishedStatus?: string }).publishedStatus
+      )
+    ).toBe(false);
     expect(pushedBodies[0]).toEqual({
       eventId: '11111111-1111-4111-8111-111111111111',
       suppressedAttemptIds: ['att-sup-1'],
@@ -131,6 +139,8 @@ describe('refreshMaterializedEventPrivacy', () => {
       eventId: '11111111-1111-4111-8111-111111111111',
       merchantId: 'merch-1',
       retentionExpiresAtMs: 9_999_999,
+      publishedStatus: 'completed',
+      publishedAtMs: 1_760_000_000_000,
       workerUrl: 'https://edge.test',
       coordinatorSecret: 'secret',
       fetchImpl: fetchMock,
@@ -145,6 +155,15 @@ describe('refreshMaterializedEventPrivacy', () => {
       deletedCustomerIds: ['cust-0000-new', 'cust-0500', 'cust-0501'],
       mode: 'append',
       retentionExpiresAtMs: 9_999_999,
+    });
+    expect(pushedBodies.at(-1)).toEqual({
+      eventId: '11111111-1111-4111-8111-111111111111',
+      suppressedAttemptIds: [],
+      deletedCustomerIds: [],
+      mode: 'append',
+      retentionExpiresAtMs: 9_999_999,
+      publishedStatus: 'completed',
+      publishedAtMs: 1_760_000_000_000,
     });
   });
 

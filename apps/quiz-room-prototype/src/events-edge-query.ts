@@ -15,9 +15,14 @@ const rawSnapshotCache = new Map<
   string,
   { fetchedAtMs: number; snapshot: QuizEventsSnapshot }
 >();
+const deletedCustomersCache = new Map<
+  string,
+  { fetchedAtMs: number; deletedIds: Set<string> }
+>();
 
 export const resetRawSnapshotCacheForTests = (): void => {
   rawSnapshotCache.clear();
+  deletedCustomersCache.clear();
 };
 
 export const deleteCachedRawSnapshot = (key: string): void => {
@@ -114,7 +119,12 @@ export async function authenticateEventsReader(
   request: Request,
   ticketSecret: string | undefined,
   nowMs: number
-): Promise<{ merchantId: string; customerId: string; userId: string }> {
+): Promise<{
+  eventId: string;
+  merchantId: string;
+  customerId: string;
+  userId: string;
+}> {
   const ticketHeader = request.headers.get('X-Baci-Quiz-Ticket')?.trim();
   if (!ticketHeader) {
     throw new QuizRoomError(
@@ -126,10 +136,56 @@ export async function authenticateEventsReader(
   const secret = requireConfiguredSecret(ticketSecret, 'QUIZ_TICKET_SECRET');
   const ticket = await verifyAdmissionTicket(ticketHeader, { secret, nowMs });
   return {
+    eventId: ticket.eventId,
     merchantId: ticket.merchantId,
     customerId: ticket.customerId,
     userId: ticket.userId,
   };
+}
+
+async function assertEventsCustomerNotDeleted(
+  eventId: string,
+  customerId: string,
+  nowMs: number,
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch }
+): Promise<void> {
+  const cached = deletedCustomersCache.get(eventId);
+  let deletedIds =
+    cached && nowMs - cached.fetchedAtMs < RAW_SNAPSHOT_CACHE_TTL_MS
+      ? cached.deletedIds
+      : undefined;
+  if (!deletedIds) {
+    const csRes = await getCoordinatorStub(eventId).fetch(
+      `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`,
+      { method: 'GET' }
+    );
+    if (csRes.status === 404) {
+      deletedIds = new Set();
+    } else if (!csRes.ok) {
+      throw new QuizRoomError(
+        'QUIZ_CONTROL_STATE_UNAVAILABLE',
+        'Unable to verify customer revocation state',
+        503
+      );
+    } else {
+      const snap = (await csRes.json()) as { deletedCustomerIds?: string[] };
+      deletedIds = new Set(
+        Array.isArray(snap.deletedCustomerIds) ? snap.deletedCustomerIds : []
+      );
+    }
+    if (deletedCustomersCache.size >= MAX_CACHED_SNAPSHOTS) {
+      const oldest = deletedCustomersCache.keys().next().value;
+      if (oldest !== undefined) deletedCustomersCache.delete(oldest);
+    }
+    deletedCustomersCache.set(eventId, { fetchedAtMs: nowMs, deletedIds });
+  }
+  if (deletedIds.has(customerId)) {
+    throw new QuizRoomError(
+      'QUIZ_CUSTOMER_DELETED',
+      'Customer account is no longer active',
+      403
+    );
+  }
 }
 
 export async function handleEdgeEventsGet(
@@ -156,6 +212,12 @@ export async function handleEdgeEventsGet(
     limit: normLimit,
     offset: normOffset,
   } = parseEventsListQuery(url);
+  await assertEventsCustomerNotDeleted(
+    caller.eventId,
+    caller.customerId,
+    nowMs,
+    deps.getCoordinatorStub
+  );
   let snapshot = getCachedRawSnapshot(stubKey, nowMs);
   if (!snapshot) {
     const res = await deps

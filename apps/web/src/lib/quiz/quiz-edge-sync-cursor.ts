@@ -129,6 +129,7 @@ export async function pushEventPrivacyStateIfChanged(params: {
   mode?: 'append' | 'replace';
   retentionExpiresAtMs?: number;
   publishedStatus?: 'completed' | 'cancelled';
+  publishedAtMs?: number;
   cacheKeySuffix?: string;
   fetchImpl: typeof fetch;
   timeoutMs: number;
@@ -139,7 +140,7 @@ export async function pushEventPrivacyStateIfChanged(params: {
   const cacheKey = params.cacheKeySuffix
     ? `${params.eventId}:${params.cacheKeySuffix}`
     : params.eventId;
-  const signature = `${mode}|${params.publishedStatus ?? ''}|${sortedSuppressed.join(',')}|${sortedDeleted.join(',')}`;
+  const signature = `${mode}|${params.publishedStatus ?? ''}|${params.publishedAtMs ?? ''}|${sortedSuppressed.join(',')}|${sortedDeleted.join(',')}`;
   const cached = getCachedPrivacySignature(cacheKey);
   if (cached === signature) return true;
   if (
@@ -191,7 +192,12 @@ export async function pushEventPrivacyStateIfChanged(params: {
               ? { retentionExpiresAtMs: params.retentionExpiresAtMs }
               : {}),
             ...(i === 0 && params.publishedStatus
-              ? { publishedStatus: params.publishedStatus }
+              ? {
+                  publishedStatus: params.publishedStatus,
+                  ...(params.publishedAtMs !== undefined
+                    ? { publishedAtMs: params.publishedAtMs }
+                    : {}),
+                }
               : {}),
           }),
           signal: controller.signal,

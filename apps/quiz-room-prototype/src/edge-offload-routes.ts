@@ -30,6 +30,7 @@ const privacyStateBodySchema = z.object({
   mode: z.enum(['append', 'replace']).optional(),
   retentionExpiresAtMs: z.number().int().positive().optional(),
   publishedStatus: z.enum(['completed', 'cancelled']).optional(),
+  publishedAtMs: z.number().finite().positive().optional(),
 });
 export interface EdgeOffloadRouteDeps {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };

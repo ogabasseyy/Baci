@@ -4,6 +4,7 @@ import {
   OGABASSEY_STOREFRONT_APP_STORE_URL,
   OGABASSEY_STOREFRONT_PLAY_STORE_URL,
 } from '@/config/platform';
+import { DeferredAdUnit } from '../components/deferred-ad-unit';
 import { formatQuizDateRange } from './format-quiz-date-range';
 import type { AppQuizEventsStatus } from './use-app-quiz-events';
 import {
@@ -111,6 +112,14 @@ export function QuizPlayInAppPanel({
           Download on the App Store
         </a>
       </div>
+
+      <DeferredAdUnit
+        activateOnInteraction
+        activateOnScroll
+        className="mt-6 flex justify-center"
+        placementKey="CONTENT_BREAK"
+        timeoutMs={0}
+      />
     </section>
   );
 }

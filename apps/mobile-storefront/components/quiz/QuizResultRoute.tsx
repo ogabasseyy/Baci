@@ -76,11 +76,25 @@ export function QuizResultRoute({
     onRetryRecovery();
   };
   useQuizBackHandler(backHandlerRef, returnToLobby);
+  const simulatedPrize =
+    event?.mode === 'test' &&
+    v2Result?.availability === 'final' &&
+    v2Result.rank === 1
+      ? (event.prizeProduct ?? null)
+      : null;
+  const hasPrizeOffer = Boolean(
+    (v2Result?.availability === 'final' && v2Result.prizeClaim) ||
+      simulatedPrize
+  );
+  const showResultsAd =
+    (lifecycle === 'pending_results' || lifecycle === 'final') &&
+    v2Result?.availability !== 'unavailable' &&
+    !hasPrizeOffer;
   return (
     <QuizResultsPanel
       adSlot={
         <QuizGameplayAdFooter
-          active={lifecycle === 'pending_results'}
+          active={showResultsAd}
           layout="inline"
           prewarmFailed={adsPrewarmFailed}
         />
@@ -95,13 +109,7 @@ export function QuizResultRoute({
       onReturnToQuizList={returnToLobby}
       serverNow={terminalContext?.serverNow}
       submittedAt={terminalContext?.submittedAt}
-      simulatedPrize={
-        event?.mode === 'test' &&
-        v2Result?.availability === 'final' &&
-        v2Result.rank === 1
-          ? (event.prizeProduct ?? null)
-          : null
-      }
+      simulatedPrize={simulatedPrize}
       styles={styles}
       v2Result={v2Result}
     />

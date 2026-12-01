@@ -93,6 +93,22 @@ export class QuizControlStateStore {
       ) {
         return false;
       }
+      if (
+        nextPrivacyRev > curPrivacyRev &&
+        next.updatedAtMs < this.snapshot.updatedAtMs
+      ) {
+        // Preserve fresher same-version authoritative fields while adopting newer privacy overlay.
+        this.snapshot = {
+          ...this.snapshot,
+          privacyRevision: nextPrivacyRev,
+          suppressedAttemptIds: next.suppressedAttemptIds,
+          deletedCustomerIds: next.deletedCustomerIds,
+          publishedEvents: next.publishedEvents,
+        };
+        this.suppressedAttempts = new Set(next.suppressedAttemptIds);
+        this.deletedCustomers = new Set(next.deletedCustomerIds);
+        return true;
+      }
     }
     this.snapshot = next;
     this.blockedAttempts = new Set(next.blockedAttemptIds);

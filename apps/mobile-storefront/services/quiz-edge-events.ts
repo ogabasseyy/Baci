@@ -48,10 +48,12 @@ function buildEdgePagePath(
 export async function fetchQuizEventsFromEdge(
   pathOrBuilder:
     | string
-    | ((pagination: { limit: number; offset: number }) => string)
+    | ((pagination: { limit: number; offset: number }) => string),
+  options?: { admissionTicket?: string | null }
 ): Promise<QuizEvent[] | null> {
   const edgeBaseUrl = getConfiguredQuizEdgeBaseUrl();
-  if (!edgeBaseUrl) return null;
+  const ticket = options?.admissionTicket?.trim();
+  if (!edgeBaseUrl || !ticket) return null;
 
   const events: QuizEvent[] = [];
   const seenIds = new Set<string>();
@@ -70,6 +72,7 @@ export async function fetchQuizEventsFromEdge(
         method: 'GET',
         headers: {
           Accept: 'application/json',
+          'X-Baci-Quiz-Ticket': ticket,
         },
         signal: controller.signal,
       });

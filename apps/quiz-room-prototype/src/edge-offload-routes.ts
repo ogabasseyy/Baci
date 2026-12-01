@@ -1,17 +1,11 @@
 import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
+import { parseEventsSnapshotPayload } from './events-edge-cache';
 import {
-  isEventsSnapshotFresh,
-  parseEventsSnapshotPayload,
-  projectEventsSnapshotAtTime,
-  type QuizEventsSnapshot,
-} from './events-edge-cache';
-import {
-  cacheRawSnapshot,
   deleteCachedRawSnapshot,
-  getCachedRawSnapshot,
-  parseEventsListQuery,
+  eventsPreflightResponse,
+  handleEdgeEventsGet,
   resetRawSnapshotCacheForTests,
 } from './events-edge-query';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
@@ -107,55 +101,11 @@ export async function handleEdgeOffloadRoute(
     });
   }
 
+  if (request.method === 'OPTIONS' && path === '/api/quiz/events') {
+    return eventsPreflightResponse();
+  }
   if (request.method === 'GET' && path === '/api/quiz/events') {
-    const {
-      stubKey,
-      limit: normLimit,
-      offset: normOffset,
-    } = parseEventsListQuery(url);
-
-    const nowMs = Date.now();
-    let snapshot = getCachedRawSnapshot(stubKey, nowMs);
-    if (!snapshot) {
-      const res = await deps
-        .getCoordinatorStub(stubKey)
-        .fetch('https://coord.internal/internal/events-snapshot-raw', {
-          method: 'GET',
-        });
-      if (!res.ok) return res;
-      snapshot = (await res.json()) as QuizEventsSnapshot;
-      if (!isEventsSnapshotFresh(snapshot, nowMs)) {
-        return deps.jsonResponse(
-          {
-            error: 'No fresh cached quiz events snapshot',
-            code: 'QUIZ_SNAPSHOT_STALE',
-          },
-          404
-        );
-      }
-      cacheRawSnapshot(stubKey, snapshot, nowMs);
-    }
-
-    // Project fresh at the exact request clock so serverNow and startsAt/endsAt
-    // transitions are never stale across the 2s raw snapshot cache window.
-    const headers: Record<string, string> = {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Expose-Headers':
-        'X-Baci-Quiz-Has-Test-Events, X-Baci-Quiz-Snapshot-Version',
-      'Cache-Control': 'no-store',
-      'X-Baci-Quiz-Snapshot-Version': String(snapshot.updatedAtMs),
-    };
-    if (snapshot.hasActiveTestEvents) {
-      headers['X-Baci-Quiz-Has-Test-Events'] = '1';
-    }
-    return deps.jsonResponse(
-      projectEventsSnapshotAtTime(snapshot, nowMs, {
-        limit: normLimit,
-        offset: normOffset,
-      }),
-      200,
-      headers
-    );
+    return handleEdgeEventsGet(request, url, deps);
   }
 
   if (

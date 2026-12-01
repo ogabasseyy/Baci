@@ -5,6 +5,7 @@ import {
   handleEdgeOffloadRoute,
   resetRawSnapshotCacheForTests,
 } from './edge-offload-routes';
+import { signAdmissionTicket } from './ticket';
 
 vi.mock('./supabase-jwks', () => ({
   verifySupabaseAccessTokenWithJwks: vi.fn(
@@ -109,8 +110,24 @@ describe('handleEdgeOffloadRoute', () => {
       }),
     });
 
+    const ticket = await signAdmissionTicket(
+      {
+        admissionId: 'adm-0',
+        eventId: EVENT_ID,
+        merchantId: MERCHANT_ID,
+        roomId: 'room-1',
+        userId: 'u-1',
+        customerId: 'c-1',
+        deviceHash: 'dev-1',
+        leaderboardUsername: 'Ada',
+        issuedAtMs: Date.now() - 1_000,
+        expiresAtMs: Date.now() + 60_000,
+      },
+      'ticket-secret-123456'
+    );
     const getReq = new Request(
-      `https://edge.test/api/quiz/events?merchantId=${MERCHANT_ID}`
+      `https://edge.test/api/quiz/events?merchantId=${MERCHANT_ID}`,
+      { headers: { 'X-Baci-Quiz-Ticket': ticket } }
     );
     const getRes = await handleEdgeOffloadRoute(
       getReq,
@@ -143,20 +160,81 @@ describe('handleEdgeOffloadRoute', () => {
       }),
     });
 
-    const missingReq = new Request('https://edge.test/api/quiz/events');
+    const ticket = await signAdmissionTicket(
+      {
+        admissionId: 'adm-1',
+        eventId: EVENT_ID,
+        merchantId: MERCHANT_ID,
+        roomId: 'room-1',
+        userId: 'u-1',
+        customerId: 'c-1',
+        deviceHash: 'dev-1',
+        leaderboardUsername: 'Ada',
+        issuedAtMs: nowMs - 1_000,
+        expiresAtMs: nowMs + 60_000,
+      },
+      'ticket-secret-123456'
+    );
+    const otherMerchantTicket = await signAdmissionTicket(
+      {
+        admissionId: 'adm-2',
+        eventId: EVENT_ID,
+        merchantId: '99999999-9999-4999-8999-999999999999',
+        roomId: 'room-1',
+        userId: 'u-2',
+        customerId: 'c-2',
+        deviceHash: 'dev-2',
+        leaderboardUsername: 'Bola',
+        issuedAtMs: nowMs - 1_000,
+        expiresAtMs: nowMs + 60_000,
+      },
+      'ticket-secret-123456'
+    );
+    const authHeaders = { 'X-Baci-Quiz-Ticket': ticket };
+
+    // Unauthenticated reads are rejected with 401
+    await expect(
+      handleEdgeOffloadRoute(
+        new Request(
+          `https://edge.test/api/quiz/events?merchantId=${MERCHANT_ID}`
+        ),
+        new URL(`https://edge.test/api/quiz/events?merchantId=${MERCHANT_ID}`),
+        deps
+      )
+    ).rejects.toMatchObject({ status: 401 });
+
+    // Cross-merchant ticket is rejected with 403
+    await expect(
+      handleEdgeOffloadRoute(
+        new Request(
+          `https://edge.test/api/quiz/events?merchantId=${MERCHANT_ID}`,
+          {
+            headers: { 'X-Baci-Quiz-Ticket': otherMerchantTicket },
+          }
+        ),
+        new URL(`https://edge.test/api/quiz/events?merchantId=${MERCHANT_ID}`),
+        deps
+      )
+    ).rejects.toMatchObject({ status: 403 });
+
+    const missingReq = new Request('https://edge.test/api/quiz/events', {
+      headers: authHeaders,
+    });
     await expect(
       handleEdgeOffloadRoute(missingReq, new URL(missingReq.url), deps)
     ).rejects.toMatchObject({ status: 400 });
 
     const invalidUuidReq = new Request(
-      'https://edge.test/api/quiz/events?merchantId=not-a-uuid'
+      'https://edge.test/api/quiz/events?merchantId=not-a-uuid',
+      { headers: authHeaders }
     );
     await expect(
       handleEdgeOffloadRoute(invalidUuidReq, new URL(invalidUuidReq.url), deps)
     ).rejects.toMatchObject({ status: 400 });
 
     const req1 = new Request(
-      `https://edge.test/api/quiz/events?merchantId=${MERCHANT_ID}&limit=1&offset=-5`
+      `https://edge.test/api/quiz/events?merchantId=${MERCHANT_ID}&limit=1&offset=-5`,
+      { headers: authHeaders }
     );
     const res1 = await handleEdgeOffloadRoute(req1, new URL(req1.url), deps);
     expect(res1?.status).toBe(200);
@@ -182,7 +260,8 @@ describe('handleEdgeOffloadRoute', () => {
 
     // Second request within 2s hits isolate raw snapshot cache
     const req2 = new Request(
-      `https://edge.test/api/quiz/events?merchantId=${MERCHANT_ID}&limit=500&offset=1`
+      `https://edge.test/api/quiz/events?merchantId=${MERCHANT_ID}&limit=500&offset=1`,
+      { headers: authHeaders }
     );
     const res2 = await handleEdgeOffloadRoute(req2, new URL(req2.url), deps);
     expect(res2?.status).toBe(200);

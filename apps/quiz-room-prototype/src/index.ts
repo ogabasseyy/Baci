@@ -1252,7 +1252,7 @@ export default {
         },
         publishEventCommitMarker: async (eventId) => {
           const coordStub = getWeurStub(env.EVENT_COORDINATOR, eventId);
-          await coordStub.fetch(
+          const res = await coordStub.fetch(
             'https://coord.internal/internal/privacy-state',
             {
               method: 'POST',
@@ -1265,6 +1265,13 @@ export default {
               }),
             }
           );
+          if (!res.ok) {
+            throw new QuizRoomError(
+              'QUIZ_DEMO_COMMIT_FAILED',
+              `Failed to publish demo commit marker for ${eventId}`,
+              res.status
+            );
+          }
         },
         markRoundReconciled: async (eventId, publishedAtMs) => {
           const stub = getWeurStub(env.DEMO_STATE, DEMO_STATE_DO_NAME);

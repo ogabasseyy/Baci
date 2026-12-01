@@ -97,7 +97,17 @@ export async function previewCartHandoffResponse(request: NextRequest) {
         resolveAlias: getCurrentSlugForAlias,
         rpcClient: createAnonClient(),
       });
-      if (!resolvedMerchant.ok || resolvedMerchant.merchant.id !== merchantId) {
+      if (!resolvedMerchant.ok) {
+        const isUnavailable =
+          resolvedMerchant.error === 'temporarily_unavailable';
+        return finalizeCartCorsResponse(
+          cartErrorResponse(
+            isUnavailable ? 'temporarily_unavailable' : 'forbidden'
+          ),
+          isUnavailable ? preCorsOrigin : null
+        );
+      }
+      if (resolvedMerchant.merchant.id !== merchantId) {
         return finalizeCartCorsResponse(cartErrorResponse('forbidden'), null);
       }
       const cors = await resolveVerifiedCartCorsOrigin(
@@ -152,7 +162,7 @@ export async function previewCartHandoffResponse(request: NextRequest) {
     console.error('Unexpected error in GET /api/storefront/cart/handoff');
     return finalizeCartCorsResponse(
       cartErrorResponse('temporarily_unavailable'),
-      verifiedCrossOrigin
+      verifiedCrossOrigin ?? preCorsOrigin
     );
   }
 }

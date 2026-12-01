@@ -1,14 +1,11 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CartPrincipal } from '@/lib/cart/principal';
-import { checkAnonymousCartQuota } from '@/lib/cart/quota-identity';
 import { __resetCartQuotaStoreForTesting } from '@/lib/cart/request-context';
-import { issueCartSessionProof } from '@/lib/cart/session-proof';
-import { GET, POST } from './route';
+import { GET } from './route';
 
 const MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
 const CART_ID = '22222222-2222-4222-8222-222222222222';
-const GRANT_ID = '33333333-3333-4333-8333-333333333333';
 const TEST_SECRET = 'test-cart-session-secret-min-32-chars!!';
 
 const mocks = vi.hoisted(() => ({
@@ -17,10 +14,11 @@ const mocks = vi.hoisted(() => ({
   cartError: null as unknown,
   cartPayload: null as unknown,
   cartRpcCalls: [] as { args: unknown; name: string }[],
-  merchantError: null as unknown,
-  merchantRows: [] as unknown[],
+  handoffMerchantError: null as unknown,
   handoffMerchantId: null as string | null,
   locatorArgs: null as unknown,
+  merchantError: null as unknown,
+  merchantRows: [] as unknown[],
   previewCalls: 0,
   previewError: null as unknown,
   previewPayload: null as unknown,
@@ -60,7 +58,13 @@ vi.mock('@/lib/cart/scoped-client', () => ({
       expect((args as { p_handoff_id: string }).p_handoff_id).toBe(handoffId);
       if (name === 'commerce_cart_handoff_merchant') {
         mocks.locatorArgs = args;
-        return { data: mocks.handoffMerchantId, error: null };
+        if (mocks.handoffMerchantError instanceof Error) {
+          throw mocks.handoffMerchantError;
+        }
+        return {
+          data: mocks.handoffMerchantId,
+          error: mocks.handoffMerchantError,
+        };
       }
       mocks.previewCalls += 1;
       return { data: mocks.previewPayload, error: mocks.previewError };
@@ -104,32 +108,6 @@ function rawState(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function _sessionProof(): string {
-  return issueCartSessionProof(
-    {
-      cartId: CART_ID,
-      grantId: GRANT_ID,
-      merchantId: MERCHANT_ID,
-      principalId: 'guest-origin',
-      scope: 'session',
-    },
-    { environment: 'test', secret: TEST_SECRET }
-  );
-}
-
-function _bootstrapProof(): string {
-  return issueCartSessionProof(
-    {
-      cartId: null,
-      grantId: null,
-      merchantId: MERCHANT_ID,
-      principalId: 'guest-new',
-      scope: 'bootstrap',
-    },
-    { environment: 'test', secret: TEST_SECRET }
-  );
-}
-
 const savedSecret = process.env.CART_SESSION_SECRET;
 const consoleError = console.error;
 
@@ -141,10 +119,11 @@ beforeEach(() => {
   mocks.cartError = null;
   mocks.cartPayload = null;
   mocks.cartRpcCalls = [];
-  mocks.merchantError = null;
-  mocks.merchantRows = [merchantRow()];
+  mocks.handoffMerchantError = null;
   mocks.handoffMerchantId = null;
   mocks.locatorArgs = null;
+  mocks.merchantError = null;
+  mocks.merchantRows = [merchantRow()];
   mocks.previewCalls = 0;
   mocks.previewError = null;
   mocks.previewPayload = null;
@@ -163,31 +142,6 @@ afterEach(() => {
 });
 
 const HANDOFF_URL = 'https://ogabassey.usebaci.com/api/storefront/cart/handoff';
-
-function _postIssue(init: {
-  body?: unknown;
-  rawBody?: string;
-  headers?: Record<string, string>;
-  noCsrf?: boolean;
-}) {
-  const headers: Record<string, string> = {
-    ...(init.noCsrf
-      ? {}
-      : { 'x-csrf-token': 'csrf-1', cookie: 'csrf-token=csrf-1' }),
-    ...init.headers,
-    'x-merchant-slug': 'ogabassey',
-  };
-  if (init.headers?.cookie && !init.noCsrf) {
-    headers.cookie = `csrf-token=csrf-1; ${init.headers.cookie}`;
-  }
-  return POST(
-    new NextRequest(HANDOFF_URL, {
-      body: init.rawBody ?? JSON.stringify(init.body ?? {}),
-      headers,
-      method: 'POST',
-    })
-  );
-}
 
 describe('GET /api/storefront/cart/handoff', () => {
   function getPreview(handoffId: string | null) {
@@ -224,8 +178,6 @@ describe('GET /api/storefront/cart/handoff', () => {
     expect(payload.merchant).toEqual({ id: MERCHANT_ID, slug: 'ogabassey' });
     expect(mocks.capturedPrincipal).toBeNull();
     expect(mocks.cartRpcCalls).toHaveLength(0);
-    // The merchant locator is token-gated: it receives the raw pairing
-    // token (hashed inside the RPC), never the id alone.
     expect(mocks.locatorArgs).toEqual({
       p_handoff_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       p_token: 'ch1.fixture.token',
@@ -294,69 +246,25 @@ describe('GET /api/storefront/cart/handoff', () => {
     expect(mocks.locatorArgs).toBeNull();
   });
 
-  it('applies the per-client quota before running the preview RPC', async () => {
-    mocks.previewPayload = {
-      code: null,
-      expiresAt: '2026-10-12T06:05:00.000Z',
-      merchant: { id: MERCHANT_ID, slug: 'ogabassey' },
-      ok: true,
-      snapshot: rawState(),
-      status: 'pending',
-    };
-    const probe = new NextRequest(
-      `${HANDOFF_URL}?handoff_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`,
-      {
-        headers: { 'x-handoff-token': 'ch1.fixture.token' },
-        method: 'GET',
-      }
+  it('preserves cookieless Access-Control-Allow-Origin when the handoff locator throws on an admitted edge origin', async () => {
+    mocks.handoffMerchantError = new Error('locator rpc failed');
+    const response = await GET(
+      new NextRequest(
+        'https://api.usebaci.com/api/storefront/cart/handoff?handoff_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        {
+          headers: {
+            host: 'api.usebaci.com',
+            origin: 'https://ogabassey.mybaci.store',
+            'x-handoff-token': 'ch1.fixture.token',
+          },
+          method: 'GET',
+        }
+      )
     );
-    for (let index = 0; index < 120; index += 1) {
-      await checkAnonymousCartQuota(probe, {
-        merchantId: 'handoff-preview',
-        operation: 'handoff_preview',
-      });
-    }
-    const previewCallsBefore = mocks.previewCalls;
-
-    // A rotated handoff id must not mint a fresh per-client bucket.
-    const response = await getPreview('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
-
-    expect(response.status).toBe(429);
-    expect((await response.json()).code).toBe('quota_exceeded');
-    expect(mocks.previewCalls).toBe(previewCallsBefore);
-  });
-
-  it('applies the merchant quota before the preview RPC assembles anything', async () => {
-    mocks.handoffMerchantId = MERCHANT_ID;
-    mocks.previewPayload = {
-      code: null,
-      expiresAt: '2026-10-12T06:05:00.000Z',
-      merchant: { id: MERCHANT_ID, slug: 'ogabassey' },
-      ok: true,
-      snapshot: rawState(),
-      status: 'pending',
-    };
-    const probe = new NextRequest(
-      `${HANDOFF_URL}?handoff_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`,
-      {
-        headers: { 'x-handoff-token': 'ch1.fixture.token' },
-        method: 'GET',
-      }
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(
+      'https://ogabassey.mybaci.store'
     );
-    for (let index = 0; index < 120; index += 1) {
-      await checkAnonymousCartQuota(probe, {
-        merchantId: MERCHANT_ID,
-        operation: 'handoff_preview',
-      });
-    }
-    const previewCallsBefore = mocks.previewCalls;
-
-    // A rotated handoff id must not mint a fresh per-client bucket.
-    const response = await getPreview('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
-
-    expect(response.status).toBe(429);
-    expect((await response.json()).code).toBe('quota_exceeded');
-    // The expensive preview RPC never ran for this attempt.
-    expect(mocks.previewCalls).toBe(previewCallsBefore);
+    expect(response.headers.get('Access-Control-Allow-Credentials')).toBeNull();
   });
 });

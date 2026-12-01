@@ -111,7 +111,10 @@ export async function POST(request: NextRequest) {
       loadMerchantFeatures: createAnonMerchantFeatureLookup(createAnonClient()),
     });
     if (!merchant.ok) {
-      return finalizeCartCorsResponse(cartErrorResponse(merchant.error), null);
+      return finalizeCartCorsResponse(
+        cartErrorResponse(merchant.error),
+        merchant.error === 'temporarily_unavailable' ? preCorsOrigin : null
+      );
     }
 
     const cors = await resolveVerifiedCartCorsOrigin(
@@ -237,7 +240,7 @@ export async function POST(request: NextRequest) {
     });
     return finalizeCartCorsResponse(
       cartErrorResponse('temporarily_unavailable'),
-      verifiedCrossOrigin
+      verifiedCrossOrigin ?? preCorsOrigin
     );
   }
 }

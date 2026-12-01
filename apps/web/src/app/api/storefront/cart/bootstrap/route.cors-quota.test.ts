@@ -109,4 +109,45 @@ describe('POST /api/storefront/cart/bootstrap pre-resolution quota CORS', () => 
       'https://ogabassey.baci-preview.com'
     );
   });
+
+  it('preserves cookieless Access-Control-Allow-Origin when merchant resolution fails with temporarily_unavailable or throws', async () => {
+    mocks.checkQuota.mockResolvedValue({ allowed: true });
+    mocks.resolveMerchant.mockResolvedValueOnce({
+      error: 'temporarily_unavailable',
+      ok: false,
+    });
+
+    const unavailable = await POST(
+      new NextRequest('https://api.usebaci.com/api/storefront/cart/bootstrap', {
+        body: JSON.stringify({ merchantSlug: 'ogabassey' }),
+        headers: {
+          'content-type': 'application/json',
+          host: 'api.usebaci.com',
+          origin: 'https://ogabassey.mybaci.store',
+        },
+        method: 'POST',
+      })
+    );
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.headers.get('Access-Control-Allow-Origin')).toBe(
+      'https://ogabassey.mybaci.store'
+    );
+
+    mocks.resolveMerchant.mockRejectedValueOnce(new Error('rpc crashed'));
+    const thrown = await POST(
+      new NextRequest('https://api.usebaci.com/api/storefront/cart/bootstrap', {
+        body: JSON.stringify({ merchantSlug: 'ogabassey' }),
+        headers: {
+          'content-type': 'application/json',
+          host: 'api.usebaci.com',
+          origin: 'https://ogabassey.mybaci.store',
+        },
+        method: 'POST',
+      })
+    );
+    expect(thrown.status).toBe(503);
+    expect(thrown.headers.get('Access-Control-Allow-Origin')).toBe(
+      'https://ogabassey.mybaci.store'
+    );
+  });
 });

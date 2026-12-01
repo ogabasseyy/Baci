@@ -1,12 +1,9 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CartPrincipal } from '@/lib/cart/principal';
-import {
-  __resetCartQuotaStoreForTesting,
-  checkCartQuota,
-} from '@/lib/cart/request-context';
+import { checkAnonymousCartQuota } from '@/lib/cart/quota-identity';
+import { __resetCartQuotaStoreForTesting } from '@/lib/cart/request-context';
 import { issueCartSessionProof } from '@/lib/cart/session-proof';
-import { getTrustedClientIdentifier } from '@/lib/rate-limit';
 import { GET, POST } from './route';
 
 const MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
@@ -308,14 +305,15 @@ describe('GET /api/storefront/cart/handoff', () => {
     };
     const probe = new NextRequest(
       `${HANDOFF_URL}?handoff_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`,
-      { method: 'GET' }
+      {
+        headers: { 'x-handoff-token': 'ch1.fixture.token' },
+        method: 'GET',
+      }
     );
-    const subject = getTrustedClientIdentifier(probe);
     for (let index = 0; index < 120; index += 1) {
-      await checkCartQuota({
+      await checkAnonymousCartQuota(probe, {
         merchantId: 'handoff-preview',
         operation: 'handoff_preview',
-        subject,
       });
     }
     const previewCallsBefore = mocks.previewCalls;
@@ -340,14 +338,15 @@ describe('GET /api/storefront/cart/handoff', () => {
     };
     const probe = new NextRequest(
       `${HANDOFF_URL}?handoff_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`,
-      { method: 'GET' }
+      {
+        headers: { 'x-handoff-token': 'ch1.fixture.token' },
+        method: 'GET',
+      }
     );
-    const subject = getTrustedClientIdentifier(probe);
     for (let index = 0; index < 120; index += 1) {
-      await checkCartQuota({
+      await checkAnonymousCartQuota(probe, {
         merchantId: MERCHANT_ID,
         operation: 'handoff_preview',
-        subject,
       });
     }
     const previewCallsBefore = mocks.previewCalls;

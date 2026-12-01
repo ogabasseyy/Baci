@@ -210,6 +210,8 @@ SELECT * FROM (VALUES
    'public storefront/feed read; anon-safe projection'),
   ('public.resolve_storefront_auth_merchant(text)',
    'public storefront/feed read; anon-safe projection'),
+  ('public.resolve_storefront_cart_preview_merchant(uuid)',
+   'public storefront/feed read; published-only anon-safe projection for UUID preview cart origins'),
   ('public.resolve_storefront_custom_domain(text)',
    'public storefront/feed read; anon-safe projection'),
   ('public.resolve_storefront_domain_slug(text)',

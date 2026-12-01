@@ -130,6 +130,13 @@
   [data-ogabassey-pdp-price-live]:empty {
     display: none;
   }
+
+  @media (prefers-color-scheme: dark) {
+    .storefront-variant-ogabassey.storefront-mode-system
+      :is([data-ogabassey-pdp-brand], [data-ogabassey-pdp-price]) {
+      color: var(--storefront-dark-accent, var(--store-primary, #d62027));
+    }
+  }
 }
 
 @supports selector(:has(*)) {

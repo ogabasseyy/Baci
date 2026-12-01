@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-01T11:29:00+00:00",
-  "source_revision": "033974fb8cfd84bc908c132e78bb8e8c5cf896f5",
-  "evidence_digest": "e657afd2d90b5e85b3aa3ec7d3eca73fe9731d619127907d8a27a60bab834089",
-  "claims_digest": "39ba3605784178dabe9034de27e07679eb8e0bbdf2742b505ce427480f9a72bd",
-  "review_scope": "Source evidence only. Re-reviewed mobile-admin invoice and order creation paths (apps/mobile-admin/hooks/createOrderDetailsReceiptActions.ts, apps/mobile-admin/hooks/useNewOrderController.ts) after adding optional billing_company_name ('Company for Customer') billing display and Nigerian bank suggestions; no unverified capability was promoted and no agent-facing access changed.",
+  "reviewed_at": "2026-12-01T18:35:30+00:00",
+  "source_revision": "7180488cc141d7d32ac595ac5d424a3af0fc322a",
+  "evidence_digest": "1120680ac9a4cf161d4f1cdf28755e14d44517ce80306024553581e80de8ff52",
+  "claims_digest": "217e7d4101c08ad7cf44485c53aac09670aa3136a3cfa9f94ff8c4e8c235051a",
+  "review_scope": "Source evidence only. Re-reviewed Juicyway crypto payment initialization and verification paths after extracting resolveJuicywaySessionAmount, switching conversion to Juicyway buy rates with CoinGecko fallback, and verifying via /payment-sessions/{id}. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

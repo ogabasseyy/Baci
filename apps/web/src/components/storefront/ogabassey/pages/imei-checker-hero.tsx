@@ -22,11 +22,11 @@ export function ImeiCheckerHero() {
         </h1>
       </div>
       <div className="mx-auto mb-8 max-w-3xl text-center">
-        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--store-primary)]/10 bg-[var(--store-primary)]/5 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-[var(--store-primary)]">
+        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--store-primary)]/10 bg-[var(--store-primary)]/5 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-store-primary">
           <ShieldCheck size={14} />
           Trusted by 10,000+ Buyers
         </div>
-        <p className="mb-4 font-extrabold text-[var(--store-primary)]">
+        <p className="mb-4 font-extrabold text-store-primary">
           Verify First.
         </p>
         <p className="mx-auto mb-8" data-cwv-lcp-support="">

@@ -56,7 +56,7 @@ export function ImeiCheckerIdentifierInput({
         className="w-full rounded-2xl border border-transparent bg-gray-50 py-4 pl-12 pr-4 font-mono text-lg tracking-widest text-gray-900 outline-none transition-all placeholder:font-sans placeholder:tracking-normal hover:bg-white focus:border-[var(--store-primary)]/10 focus:bg-white focus:ring-4 focus:ring-[var(--store-primary)]/10"
         id={inputId}
         inputMode={identifier === 'imei' ? 'numeric' : 'text'}
-        name="imei"
+        name={identifier === 'both' ? 'deviceIdentifier' : identifier}
         onChange={(event) => onChange(event.target.value)}
         placeholder={PLACEHOLDER_BY_IDENTIFIER[identifier]}
         type="text"

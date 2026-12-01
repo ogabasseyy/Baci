@@ -76,20 +76,33 @@ describe('ImeiCheckerIdentifierInput', () => {
     );
   });
 
-  it('wires explicit id, name, and htmlFor label association on the identifier input', () => {
-    const { container } = render(
-      <ImeiCheckerIdentifierInput
-        identifier="imei"
-        onChange={vi.fn()}
-        value=""
-      />
-    );
+  it('wires explicit id, name, and htmlFor label association across all identifier modes', () => {
+    const cases = [
+      { identifier: 'imei', label: 'IMEI number', expectedName: 'imei' },
+      { identifier: 'serial', label: 'Serial number', expectedName: 'serial' },
+      {
+        identifier: 'both',
+        label: 'IMEI or serial number',
+        expectedName: 'deviceIdentifier',
+      },
+    ] as const;
 
-    const input = screen.getByLabelText('IMEI number');
-    expect(input).toHaveAttribute('id');
-    expect(input.getAttribute('id')).toBeTruthy();
-    expect(input).toHaveAttribute('name', 'imei');
-    const label = container.querySelector(`label[for="${input.id}"]`);
-    expect(label).toHaveTextContent('IMEI number');
+    for (const { identifier, label, expectedName } of cases) {
+      const { container, unmount } = render(
+        <ImeiCheckerIdentifierInput
+          identifier={identifier}
+          onChange={vi.fn()}
+          value=""
+        />
+      );
+
+      const input = screen.getByLabelText(label);
+      expect(input).toHaveAttribute('id');
+      expect(input.getAttribute('id')).toBeTruthy();
+      expect(input).toHaveAttribute('name', expectedName);
+      const labelEl = container.querySelector(`label[for="${input.id}"]`);
+      expect(labelEl).toHaveTextContent(label);
+      unmount();
+    }
   });
 });

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-01T11:12:00+00:00",
-  "source_revision": "6aad25e658e23ad0e189ab48edfc86fd1474e733",
-  "evidence_digest": "10e380be4bfd30c76906f9c1915c2c6eb1ca8aedf0647dadf205b3936b71839f",
-  "claims_digest": "33a1360f0c8b8cf65edd7c6a419657d25f49a1d0a0ff5c3d78fa5b434a4eaf26",
-  "review_scope": "Source evidence only. Re-reviewed invoice and order creation paths (apps/mobile-admin/hooks/createOrderDetailsReceiptActions.ts, apps/mobile-admin/hooks/useNewOrderController.ts, apps/web/src/app/dashboard/orders/create/create-order-form.tsx) after adding optional billing_company_name ('Company for Customer') billing display and Nigerian bank suggestions; no unverified capability was promoted and no agent-facing access changed.",
+  "reviewed_at": "2026-12-01T11:29:00+00:00",
+  "source_revision": "033974fb8cfd84bc908c132e78bb8e8c5cf896f5",
+  "evidence_digest": "e657afd2d90b5e85b3aa3ec7d3eca73fe9731d619127907d8a27a60bab834089",
+  "claims_digest": "39ba3605784178dabe9034de27e07679eb8e0bbdf2742b505ce427480f9a72bd",
+  "review_scope": "Source evidence only. Re-reviewed mobile-admin invoice and order creation paths (apps/mobile-admin/hooks/createOrderDetailsReceiptActions.ts, apps/mobile-admin/hooks/useNewOrderController.ts) after adding optional billing_company_name ('Company for Customer') billing display and Nigerian bank suggestions; no unverified capability was promoted and no agent-facing access changed.",
   "capabilities": [
     {
       "id": "payments",

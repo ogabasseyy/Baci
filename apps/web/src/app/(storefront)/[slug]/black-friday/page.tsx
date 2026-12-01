@@ -3,7 +3,6 @@ import { headers } from 'next/headers';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { OgabasseyBlackFridayPage } from '@/app/(storefront)/ogabassey/ogabassey-black-friday-page';
-import heroLarge from '@/assets/campaigns/black-friday-2026-hero-768.webp';
 import { IS_BLACK_FRIDAY_PREVIEW } from '@/config/ogabassey-black-friday';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import {
@@ -46,9 +45,9 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     ? []
     : await getBlackFridayProducts().catch(() => []);
   const canonical = `${buildRequestScopedStoreUrl(merchant, await headers())}/black-friday`;
-  const title = 'Black Friday 2026 | Ogabassey';
+  const title = 'Santa is Coming | Ogabassey';
   const description =
-    'Explore Ogabassey’s curated Black Friday device lineup for 27 November 2026.';
+    'Explore Ogabassey’s curated Santa is Coming festive device lineup.';
   return {
     title,
     description,
@@ -59,7 +58,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       description,
       url: canonical,
       type: 'website',
-      images: [heroLarge.src],
+      images: ['/santa-head.png'],
     },
   };
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   BLOG_HERO_IMAGE_QUALITY,
+  BLOG_LISTING_CARD_IMAGE_HEIGHT,
   BLOG_LISTING_CARD_IMAGE_SIZES,
+  BLOG_LISTING_CARD_IMAGE_WIDTH,
   BLOG_LISTING_CARD_MAX_SRCSET_WIDTH,
   BLOG_LISTING_CARD_MIN_SRCSET_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH,
@@ -73,6 +75,8 @@ describe('blog media config', () => {
     );
     expect(BLOG_LISTING_CARD_MIN_SRCSET_WIDTH).toBe(384);
     expect(BLOG_LISTING_CARD_MAX_SRCSET_WIDTH).toBe(750);
+    expect(BLOG_LISTING_CARD_IMAGE_WIDTH).toBe(750);
+    expect(BLOG_LISTING_CARD_IMAGE_HEIGHT).toBe(469);
 
     const cardWidths = [384, 640, 750];
     expect(pickCandidateWidth((390 - 32) * 3, cardWidths)).toBe(750);

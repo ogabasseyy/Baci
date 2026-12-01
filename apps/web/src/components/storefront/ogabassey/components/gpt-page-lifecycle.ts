@@ -7,6 +7,41 @@ const INTERACTION_EVENTS = [
   'scroll',
 ] as const;
 
+type NavigationTimingWithPrerender = PerformanceNavigationTiming & {
+  activationStart?: number;
+};
+
+function inferDocumentLoadTimestampMs(): number {
+  if (
+    typeof performance !== 'undefined' &&
+    typeof performance.getEntriesByType === 'function' &&
+    typeof performance.now === 'function'
+  ) {
+    const navEntry = performance.getEntriesByType('navigation')[0] as
+      | NavigationTimingWithPrerender
+      | undefined;
+    if (
+      navEntry &&
+      typeof navEntry.loadEventEnd === 'number' &&
+      navEntry.loadEventEnd > 0
+    ) {
+      const effectiveLoadMs = Math.max(
+        navEntry.loadEventEnd,
+        typeof navEntry.activationStart === 'number' &&
+          navEntry.activationStart > 0
+          ? navEntry.activationStart
+          : 0
+      );
+      const elapsedSinceLoadMs = Math.max(
+        0,
+        performance.now() - effectiveLoadMs
+      );
+      return Date.now() - elapsedSinceLoadMs;
+    }
+  }
+  return Date.now();
+}
+
 let activeObserverCount = 0;
 let hasPageInteracted = false;
 let pageLoadedAtMs: number | null = null;
@@ -60,7 +95,7 @@ function startObserving(): void {
     }
 
     if (document.readyState === 'complete') {
-      pageLoadedAtMs ??= Date.now();
+      pageLoadedAtMs ??= inferDocumentLoadTimestampMs();
     } else {
       loadListenerAttached = true;
       window.addEventListener('load', handleLoad, { once: true });

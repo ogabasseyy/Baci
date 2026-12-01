@@ -82,11 +82,10 @@ function createBootAttempt(googletag: typeof window.googletag): BootAttempt {
     };
   });
 
-  attempt.promise = rawPromise.catch((error) => {
+  attempt.promise = rawPromise.finally(() => {
     if (activeAttempt === attempt) {
       activeAttempt = null;
     }
-    throw error;
   });
   // Keep unused internal rejections quiet when every signalled waiter aborts.
   attempt.promise.catch(() => undefined);
@@ -179,19 +178,22 @@ function awaitBootAttempt(
   signal?: AbortSignal
 ): Promise<void> {
   if (!signal) {
-    return attempt.promise;
+    return attempt.promise.finally(() => {
+      attempt.waiters = Math.max(0, attempt.waiters - 1);
+    });
   }
 
   return new Promise<void>((resolve, reject) => {
     let finished = false;
-    const cleanup = () => {
+    const finish = () => {
+      if (finished) return false;
+      finished = true;
       signal.removeEventListener('abort', onAbort);
+      attempt.waiters = Math.max(0, attempt.waiters - 1);
+      return true;
     };
     const onAbort = () => {
-      if (finished) return;
-      finished = true;
-      cleanup();
-      attempt.waiters = Math.max(0, attempt.waiters - 1);
+      if (!finish()) return;
       if (attempt.waiters === 0 && !attempt.scriptStarted) {
         attempt.abort();
       }
@@ -203,15 +205,11 @@ function awaitBootAttempt(
     void (async () => {
       try {
         await attempt.promise;
-        if (!finished) {
-          finished = true;
-          cleanup();
+        if (finish()) {
           resolve();
         }
       } catch (error) {
-        if (!finished) {
-          finished = true;
-          cleanup();
+        if (finish()) {
           reject(error);
         }
       }

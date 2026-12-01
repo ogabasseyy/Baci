@@ -97,4 +97,29 @@ describe('gpt-page-lifecycle', () => {
     expect(hasGptPageInteracted()).toBe(true);
     stop();
   });
+
+  it('uses navigation loadEventEnd when mounting after window.load and clamps by activationStart', () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete');
+    vi.spyOn(performance, 'now').mockReturnValue(5_000);
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      { loadEventEnd: 2_500 } as PerformanceNavigationTiming,
+    ]);
+
+    const stopLate = observeGptPageLifecycle();
+    expect(resolveGptIdleDelayMs(4_000)).toBe(1_500);
+    stopLate();
+
+    vi.spyOn(performance, 'now').mockReturnValue(10_500);
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      {
+        activationStart: 10_000,
+        loadEventEnd: 1_500,
+      } as unknown as PerformanceNavigationTiming,
+    ]);
+
+    const stopPrerendered = observeGptPageLifecycle();
+    expect(resolveGptIdleDelayMs(4_000)).toBe(3_500);
+    stopPrerendered();
+  });
 });

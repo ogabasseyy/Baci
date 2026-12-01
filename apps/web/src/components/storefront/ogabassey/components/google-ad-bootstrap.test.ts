@@ -227,6 +227,29 @@ describe('google-ad-bootstrap', () => {
     ).toBeNull();
   });
 
+  it('clears the resolved boot attempt so subsequent checks do not retain a stale attempt', async () => {
+    setupMockGptRuntime();
+    const { ensureGoogleAdManagerBoot } = await loadBootstrap();
+
+    const firstBoot = ensureGoogleAdManagerBoot();
+    window.dispatchEvent(new Event('pointerdown'));
+    const script = document.head.querySelector<HTMLScriptElement>(
+      `script[src="${GPT_SCRIPT_SRC}"]`
+    );
+    script?.dispatchEvent(new Event('load'));
+    await expect(firstBoot).resolves.toBeUndefined();
+
+    // Remove the script and googletag.pubads to verify activeAttempt was cleared
+    // on resolution rather than returning the cached resolved promise.
+    script?.remove();
+    delete (window.googletag as { pubads?: unknown }).pubads;
+
+    const controller = new AbortController();
+    const nextBoot = ensureGoogleAdManagerBoot({ signal: controller.signal });
+    controller.abort();
+    await expect(nextBoot).rejects.toThrow('Aborted');
+  });
+
   it('returns resolved promise in SSR without window or document', async () => {
     vi.stubGlobal('window', undefined);
     const { ensureGoogleAdManagerBoot } = await loadBootstrap();

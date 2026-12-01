@@ -177,6 +177,7 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
       firs_irn: receiptDetail.firs_irn,
       firs_csid: receiptDetail.firs_csid,
       is_credit_order: receiptDetail.is_credit_order,
+      billing_company_name: receiptDetail.billing_company_name ?? null,
       // Null names are sender-permitted (email fallback there): the
       // generator renders the name unconditionally, so fall back here too
       // instead of crashing on the schema-nullable field.
@@ -275,17 +276,9 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
     documentKind = isPaid ? 'receipt' : (derivedDocumentKind ?? 'invoice');
   }
 
-  const openPreview = (item: ReceiptListItem) => {
-    setSelectedOrderId(item.id);
-  };
-
-  const openPreviewByOrderId = (orderId: string) => {
-    setSelectedOrderId(orderId);
-  };
-
-  const closePreview = () => {
-    setSelectedOrderId(null);
-  };
+  const openPreview = (item: ReceiptListItem) => setSelectedOrderId(item.id);
+  const openPreviewByOrderId = (orderId: string) => setSelectedOrderId(orderId);
+  const closePreview = () => setSelectedOrderId(null);
 
   return {
     isLoading: selectedOrderId !== null && !isOpen && !detailFailedClosed,

@@ -694,7 +694,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         this.defaultEngine.recordMaterializationProgress(
           body.eventId.trim(),
           typeof body.nextOffset === 'number' ? body.nextOffset : 0,
-          body.completed !== false,
+          body.completed === true,
           typeof body.completedAtMs === 'number'
             ? body.completedAtMs
             : Date.now()

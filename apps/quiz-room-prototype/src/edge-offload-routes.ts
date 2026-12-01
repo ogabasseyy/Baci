@@ -108,18 +108,38 @@ export async function handleEdgeOffloadRoute(
     const stubKey = merchantId
       ? `events-snapshot:id:${merchantId}`
       : `events-snapshot:slug:${merchantSlug}`;
-    const forwardParams = new URLSearchParams();
-    const limit = url.searchParams.get('limit');
-    const offset = url.searchParams.get('offset');
-    if (limit !== null) forwardParams.set('limit', limit);
-    if (offset !== null) forwardParams.set('offset', offset);
+    const rawLimit = url.searchParams.get('limit');
+    const rawOffset = url.searchParams.get('offset');
+    const parsedLimit = rawLimit !== null ? Number.parseInt(rawLimit, 10) : 50;
+    const parsedOffset =
+      rawOffset !== null ? Number.parseInt(rawOffset, 10) : 0;
+    const normLimit = Number.isFinite(parsedLimit)
+      ? Math.min(100, Math.max(1, parsedLimit))
+      : 50;
+    const normOffset = Number.isFinite(parsedOffset)
+      ? Math.max(0, parsedOffset)
+      : 0;
+    const forwardParams = new URLSearchParams({
+      limit: String(normLimit),
+      offset: String(normOffset),
+    });
     const qs = forwardParams.toString();
+
+    const canonicalCacheUrl = new URL(url.origin + url.pathname);
+    if (merchantId)
+      canonicalCacheUrl.searchParams.set('merchantId', merchantId);
+    else if (merchantSlug)
+      canonicalCacheUrl.searchParams.set('merchantSlug', merchantSlug);
+    canonicalCacheUrl.searchParams.set('limit', String(normLimit));
+    canonicalCacheUrl.searchParams.set('offset', String(normOffset));
 
     const edgeCache =
       typeof caches !== 'undefined' && 'default' in caches
         ? (caches as unknown as { default: Cache }).default
         : null;
-    const cacheKey = new Request(url.toString(), { method: 'GET' });
+    const cacheKey = new Request(canonicalCacheUrl.toString(), {
+      method: 'GET',
+    });
     if (edgeCache) {
       const cached = await edgeCache.match(cacheKey);
       if (cached) return cached;

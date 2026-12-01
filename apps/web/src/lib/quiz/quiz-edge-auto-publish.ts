@@ -167,7 +167,7 @@ async function publishEventResultsResumable(params: {
       payload: {
         eventMeta,
         records,
-        initializeEmptyShards: offset === 0,
+        initializeEmptyShards: isFinalPage,
         publishMetadata: isFinalPage,
         nextOffset,
         markComplete: isFinalPage,

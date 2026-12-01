@@ -110,25 +110,26 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
 
   const nowMs = options.nowMs ?? Date.now();
   const untyped = client as unknown as UntypedSnapshotClient;
-  const [{ data: merchantRaw }, { data: rawEvents, error: eventsError }] =
-    await Promise.all([
-      untyped
-        .from('merchants')
-        .select('slug')
-        .eq('id', merchantId)
-        .maybeSingle(),
-      untyped
-        .from('quiz_events')
-        .select(
-          'id, title, mode, status, backend_mode, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, starts_at, ends_at, live_window_seconds, max_attempts, maximum_play_seconds, question_count, results_published_at, rules_version, time_per_question_seconds, time_zone, settings'
-        )
-        .eq('merchant_id', merchantId)
-        .eq('contract_version', 2)
-        .in('status', ['scheduled', 'active', 'completed'])
-        .order('starts_at', { ascending: false })
-        .limit(MAX_SNAPSHOT_EVENTS + 1),
-    ]);
+  const [
+    { data: merchantRaw, error: merchantError },
+    { data: rawEvents, error: eventsError },
+  ] = await Promise.all([
+    untyped.from('merchants').select('slug').eq('id', merchantId).maybeSingle(),
+    untyped
+      .from('quiz_events')
+      .select(
+        'id, title, mode, status, backend_mode, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, starts_at, ends_at, live_window_seconds, max_attempts, maximum_play_seconds, question_count, results_published_at, rules_version, time_per_question_seconds, time_zone, settings'
+      )
+      .eq('merchant_id', merchantId)
+      .eq('contract_version', 2)
+      .in('status', ['scheduled', 'active', 'completed'])
+      .order('starts_at', { ascending: false })
+      .limit(MAX_SNAPSHOT_EVENTS + 1),
+  ]);
 
+  if (merchantError) {
+    return { pushed: false, reason: 'merchant_query_failed' };
+  }
   if (eventsError || !rawEvents) {
     return { pushed: false, reason: 'events_query_failed' };
   }
@@ -239,7 +240,12 @@ export async function syncActiveEdgeQuizEventSnapshots(
             timeoutMs: remainingBudgetMs(),
           }
         );
-        if (res.pushed) merchantsSynced += 1;
+        if (res.pushed) {
+          merchantsSynced += 1;
+        } else {
+          budgetExhausted = true;
+          break;
+        }
       }
       cursorId = row.id;
     }

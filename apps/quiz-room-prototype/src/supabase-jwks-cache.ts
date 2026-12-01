@@ -13,6 +13,7 @@ interface CachedJwks {
 const JWKS_CACHE_TTL_MS = 10 * 60 * 1000;
 const JWKS_FORCED_REFRESH_COOLDOWN_MS = 30 * 1000;
 const JWKS_UNKNOWN_KID_TTL_MS = 30 * 1000;
+const JWKS_FETCH_TIMEOUT_MS = 5_000;
 const MAX_UNKNOWN_KID_ENTRIES = 500;
 
 const jwksCache = new Map<string, CachedJwks>();
@@ -102,9 +103,12 @@ export function loadSupabaseJwks(
 
   const promise = (async () => {
     let res: Response;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), JWKS_FETCH_TIMEOUT_MS);
     try {
       res = await fetchImpl(`${base}/auth/v1/.well-known/jwks.json`, {
         headers: { Accept: 'application/json' },
+        signal: controller.signal,
       });
     } catch {
       throw new QuizRoomError(
@@ -112,6 +116,8 @@ export function loadSupabaseJwks(
         'Supabase JWKS network fetch failed',
         503
       );
+    } finally {
+      clearTimeout(timer);
     }
     if (!res.ok) {
       throw new QuizRoomError(

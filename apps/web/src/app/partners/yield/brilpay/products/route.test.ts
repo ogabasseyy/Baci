@@ -172,16 +172,24 @@ describe('BrilStash feed GET', () => {
     ['?page=2', 400],
     ['?min_price=1', 400],
     ['?page=1&limit=100&min_price=250000', 200],
+    ['?page=1&limit=100&min_price=250000', 400, true],
     ['?page=1&limit=100&min_price=250001', 400],
-  ])('enforces the live single-page contract for %s', async (query, status) => {
+  ])('handles live query %s with status %d', async (query, status, priceMismatch = false) => {
     vi.stubEnv('BRILSTASH_FEED_ENV', 'live');
     vi.stubEnv('VERCEL_ENV', 'production');
     dependencies.abortSignal.mockResolvedValue({
-      data: { ...result, totalCount: 1, totalPages: 1 },
+      data: priceMismatch
+        ? { status: 'invalid_query' }
+        : { ...result, totalCount: 1, totalPages: 1 },
       error: null,
     });
-    expect((await GET(request(query))).status).toBe(status);
-    expect(dependencies.rpc).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    const response = await GET(request(query));
+    expect(response.status).toBe(status);
+    expect(dependencies.rpc).toHaveBeenCalledTimes(
+      status === 200 || priceMismatch ? 1 : 0
+    );
+    if (status === 400)
+      expect(response.headers.has('x-baci-catalogue-correlation')).toBe(false);
   });
 
   it('rejects an empty live result even with internally consistent totals', async () => {

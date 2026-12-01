@@ -87,6 +87,41 @@ describe('QuizLaunchDialog', () => {
     });
   });
 
+  it('disables launch and shows an alert when retries are enabled with an empty or out-of-range count', async () => {
+    const onConfirm = vi.fn();
+    const review = { questions: [{ correctOptionId: 'a', position: 1 }] };
+    const user = userEvent.setup();
+    render(
+      <QuizLaunchDialog
+        answerKeyReview={review}
+        configuration={configuration}
+        isLaunching={false}
+        onCancel={vi.fn()}
+        onConfirm={onConfirm}
+      />
+    );
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: /allow retries/i })
+    );
+    const attemptsInput = within(dialog).getByLabelText(
+      /max attempts per player/i
+    );
+    const launchButton = within(dialog).getByRole('button', {
+      name: /launch quiz/i,
+    });
+
+    await user.clear(attemptsInput);
+    expect(launchButton).toBeDisabled();
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      /enter a whole number between 2 and 50/i
+    );
+
+    await user.type(attemptsInput, '51');
+    expect(launchButton).toBeDisabled();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it('formats the scheduled window from Lagos-derived instants with the policy zone labeled', () => {
     // Regression: the offset-free field values are Lagos wall clocks, so a
     // browser-local parse would show an admin outside Africa/Lagos the

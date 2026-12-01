@@ -12,10 +12,10 @@ import type {
 import { quizDatetimeLocalToIso } from './quiz-datetime-local';
 import { formatQuizDuration } from './quiz-format-duration';
 import {
-  normalizeQuizRetryMaxAttempts,
+  parseQuizRetryMaxAttempts,
   QUIZ_RETRY_DEFAULT_ATTEMPTS,
-  QuizLaunchRetrySection,
-} from './quiz-launch-retry-section';
+} from './quiz-launch-retry';
+import { QuizLaunchRetrySection } from './quiz-launch-retry-section';
 
 function formatPolicyInstant(value: string): string {
   // The offset-free field value is a policy-zone wall clock, not a
@@ -72,25 +72,27 @@ export function QuizLaunchDialog({
   const liveEvidenceComplete = Boolean(
     jurisdiction.trim().length >= 2 && evidenceReference.trim().length >= 3
   );
+  const parsedRetryMaxAttempts = parseQuizRetryMaxAttempts(retryMaxAttempts);
+  const hasRetries = configuration.mode === 'test' && allowRetries;
+  const retryInputInvalid = hasRetries && parsedRetryMaxAttempts === null;
 
   const confirm = () => {
-    const clampedRetries = normalizeQuizRetryMaxAttempts(retryMaxAttempts);
+    if (retryInputInvalid) return;
     const hasEdge = backendMode === 'edge_rooms';
-    const hasRetries = configuration.mode === 'test' && allowRetries;
-    const edgeOptions: QuizEdgeLaunchOptions | undefined =
-      hasEdge || hasRetries
-        ? {
-            ...(hasEdge
-              ? {
-                  backendMode: 'edge_rooms' as const,
-                  edgeRoomCount: Math.min(
-                    256,
-                    Math.max(1, Math.round(edgeRoomCount))
-                  ),
-                }
-              : {}),
-            ...(hasRetries ? { maxAttempts: clampedRetries } : {}),
-          }
+    const clampedEdgeRoomCount = Math.min(
+      256,
+      Math.max(1, Math.round(edgeRoomCount))
+    );
+    const edgeOptions: QuizEdgeLaunchOptions | undefined = hasEdge
+      ? {
+          backendMode: 'edge_rooms',
+          edgeRoomCount: clampedEdgeRoomCount,
+          ...(hasRetries && parsedRetryMaxAttempts !== null
+            ? { maxAttempts: parsedRetryMaxAttempts }
+            : {}),
+        }
+      : hasRetries && parsedRetryMaxAttempts !== null
+        ? { maxAttempts: parsedRetryMaxAttempts }
         : undefined;
     if (configuration.mode === 'test') {
       if (edgeOptions) {
@@ -273,6 +275,7 @@ export function QuizLaunchDialog({
             className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60"
             disabled={
               isLaunching ||
+              retryInputInvalid ||
               (configuration.mode === 'live' && !liveEvidenceComplete)
             }
             onClick={confirm}

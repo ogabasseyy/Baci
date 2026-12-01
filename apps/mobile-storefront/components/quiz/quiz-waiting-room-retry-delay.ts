@@ -13,6 +13,13 @@ const WAITING_ROOM_RETRY_CAP_MS = 5_000;
 export const WAITING_ROOM_KICKOFF_SPREAD_MS = 3_000;
 
 /**
+ * Smaller jitter window for clients that enter the waiting room after the
+ * universal start time: avoids a synchronized burst without making late
+ * joiners wait through the full kickoff spread.
+ */
+export const WAITING_ROOM_LATE_JOIN_SPREAD_MS = 500;
+
+/**
  * Waiting-room refresh retry: 1, 2, 4 then 5 s (with spread), and 5 to 7 s
  * once the server has said it is rate limiting or overloaded.
  */

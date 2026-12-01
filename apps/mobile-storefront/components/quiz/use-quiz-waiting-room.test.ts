@@ -97,7 +97,11 @@ describe('useQuizWaitingRoom', () => {
       );
 
       expect(result.current.remainingSeconds).toBe(0);
+      // Bounded late-join jitter (<= 500ms) avoids a 0ms thundering herd while
+      // still refreshing well before the 3s kickoff spread.
+      expect(refresh).not.toHaveBeenCalled();
       await act(async () => {
+        jest.advanceTimersByTime(500);
         await Promise.resolve();
       });
       expect(refresh).toHaveBeenCalledTimes(1);

@@ -1,17 +1,10 @@
 'use client';
 
-export const QUIZ_RETRY_MIN_ATTEMPTS = 2;
-export const QUIZ_RETRY_MAX_ATTEMPTS = 10;
-export const QUIZ_RETRY_DEFAULT_ATTEMPTS = 3;
-
-export function normalizeQuizRetryMaxAttempts(raw: string): number {
-  const parsed = Number.parseInt(raw, 10);
-  if (!Number.isFinite(parsed)) return QUIZ_RETRY_DEFAULT_ATTEMPTS;
-  return Math.min(
-    QUIZ_RETRY_MAX_ATTEMPTS,
-    Math.max(QUIZ_RETRY_MIN_ATTEMPTS, parsed)
-  );
-}
+import {
+  parseQuizRetryMaxAttempts,
+  QUIZ_RETRY_MAX_ATTEMPTS,
+  QUIZ_RETRY_MIN_ATTEMPTS,
+} from './quiz-launch-retry';
 
 export function QuizLaunchRetrySection({
   allowRetries,
@@ -34,6 +27,9 @@ export function QuizLaunchRetrySection({
     );
   }
 
+  const isRetryCountInvalid =
+    allowRetries && parseQuizRetryMaxAttempts(retryMaxAttempts) === null;
+
   return (
     <div className="grid gap-2 border-t pt-2">
       <label className="flex items-center gap-2 font-medium">
@@ -46,18 +42,27 @@ export function QuizLaunchRetrySection({
         Allow retries
       </label>
       {allowRetries ? (
-        <label className="grid gap-1.5 font-medium">
-          Max attempts per player ({QUIZ_RETRY_MIN_ATTEMPTS}–
-          {QUIZ_RETRY_MAX_ATTEMPTS})
-          <input
-            className="h-10 min-w-0 rounded-md border bg-background px-3 text-base md:text-sm"
-            max={QUIZ_RETRY_MAX_ATTEMPTS}
-            min={QUIZ_RETRY_MIN_ATTEMPTS}
-            onChange={(event) => onRetryMaxAttemptsChange(event.target.value)}
-            type="number"
-            value={retryMaxAttempts}
-          />
-        </label>
+        <div className="grid gap-1.5">
+          <label className="grid gap-1.5 font-medium">
+            Max attempts per player ({QUIZ_RETRY_MIN_ATTEMPTS}–
+            {QUIZ_RETRY_MAX_ATTEMPTS})
+            <input
+              aria-invalid={isRetryCountInvalid}
+              className="h-10 min-w-0 rounded-md border bg-background px-3 text-base md:text-sm"
+              max={QUIZ_RETRY_MAX_ATTEMPTS}
+              min={QUIZ_RETRY_MIN_ATTEMPTS}
+              onChange={(event) => onRetryMaxAttemptsChange(event.target.value)}
+              type="number"
+              value={retryMaxAttempts}
+            />
+          </label>
+          {isRetryCountInvalid ? (
+            <p className="text-xs text-destructive" role="alert">
+              Enter a whole number between {QUIZ_RETRY_MIN_ATTEMPTS} and{' '}
+              {QUIZ_RETRY_MAX_ATTEMPTS}.
+            </p>
+          ) : null}
+        </div>
       ) : (
         <p className="text-xs text-muted-foreground">
           Retries off: each player gets 1 attempt.

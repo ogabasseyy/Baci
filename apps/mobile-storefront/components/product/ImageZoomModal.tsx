@@ -1,6 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -79,7 +79,12 @@ function ActiveImageZoomModal({
     }
   };
 
-  const { composedGesture, animatedImageStyle, resetTransform } = useImageZoom({
+  const {
+    composedGesture,
+    animatedImageStyle,
+    resetTransform,
+    resetTransformImmediate,
+  } = useImageZoom({
     onClose,
     goToPrevious,
     goToNext,
@@ -87,6 +92,14 @@ function ActiveImageZoomModal({
     totalImages: images.length,
     gestureRuntime: { Gesture },
   });
+  const previousInitialIndexRef = useRef(initialIndex);
+
+  useEffect(() => {
+    if (previousInitialIndexRef.current === initialIndex) return;
+    previousInitialIndexRef.current = initialIndex;
+    setCurrentIndex(initialIndex);
+    resetTransformImmediate();
+  }, [initialIndex, resetTransformImmediate]);
   const zoomDecodeBounds = getImageZoomDecodeBounds({
     height: screenHeight * 0.7,
     width: screenWidth,

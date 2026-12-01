@@ -26,6 +26,15 @@ describe('buildCategoryFeedItems', () => {
     ]);
   });
 
+  it('appends the category MPU after the last product when a category has fewer than 6 products', () => {
+    const products = [makeProduct(1), makeProduct(2)];
+    expect(buildCategoryFeedItems(products, true, 'tablets')).toEqual([
+      { kind: 'product', id: 'prod-1', product: products[0], columnIndex: 0 },
+      { kind: 'product', id: 'prod-2', product: products[1], columnIndex: 1 },
+      { kind: 'category-mpu', id: 'category-mpu-tablets' },
+    ]);
+  });
+
   it('inserts the category MPU after 6 products and preserves column indices', () => {
     const products = Array.from({ length: 8 }, (_, idx) =>
       makeProduct(idx + 1)

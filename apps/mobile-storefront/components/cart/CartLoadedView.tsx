@@ -25,7 +25,6 @@ interface CartLoadedViewProps {
   hasNonNegotiableCartItem: boolean;
   insetsTop: number;
   isIdentityModalOpen: boolean;
-  isPriceChangeModalOpen: boolean;
   itemCount: number;
   items: CartItem[];
   onCloseIdentityModal: () => void;

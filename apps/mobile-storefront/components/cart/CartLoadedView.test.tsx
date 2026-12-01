@@ -105,7 +105,6 @@ function renderView(
     hasNonNegotiableCartItem: false,
     insetsTop: 16,
     isIdentityModalOpen: false,
-    isPriceChangeModalOpen: false,
     itemCount: 1,
     items: [item],
     onBulkNegotiate: jest.fn(),

@@ -28,7 +28,11 @@ export function getCategoryTitle(slug: string): string {
   );
 }
 
-/** Place the category inline MPU after 3 two-column rows (6 products). */
+/**
+ * Place the category inline MPU after 3 two-column rows (6 products), or after
+ * the final product when a resolved category has fewer than 6 products so thin
+ * categories still render their single inline MPU.
+ */
 const CATEGORY_MPU_BREAK_COUNT = 6;
 
 export function buildCategoryFeedItems(

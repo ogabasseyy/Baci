@@ -224,6 +224,8 @@ export function useQuizWaitingRoom({
   useEffect(() => {
     let mounted = true;
     const enteredAfterStart =
+      eventRef.current.startsAt != null &&
+      Number.isFinite(Date.parse(eventRef.current.startsAt)) &&
       getRemainingSeconds(eventRef.current, offsetRef.current) === 0;
     const tick = () => {
       if (

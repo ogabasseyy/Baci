@@ -12,6 +12,9 @@ describe('ImeiCheckerFindImei', () => {
     expect(screen.getByText('Paste above & verify')).toBeInTheDocument();
     expect(screen.getByText('1')).toHaveClass(
       'bg-[var(--store-primary)]/10',
+      'text-store-primary'
+    );
+    expect(screen.getByText('1')).not.toHaveClass(
       'text-[var(--store-primary)]'
     );
   });

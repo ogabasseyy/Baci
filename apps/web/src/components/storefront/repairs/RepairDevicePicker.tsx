@@ -6,7 +6,7 @@ import type {
 } from '@baci/shared/repairs';
 import { Search } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { asRoute, normalizeRouteBasePath } from '@/lib/routes';
 import { RepairDeviceCard } from './RepairDeviceCard';
 
@@ -43,6 +43,7 @@ export function RepairDevicePicker({
   groups,
   notListedHref,
 }: RepairDevicePickerProps) {
+  const searchInputId = useId();
   const [selectedBrand, setSelectedBrand] = useState<string>(ALL_BRANDS);
   const [search, setSearch] = useState('');
 
@@ -68,13 +69,18 @@ export function RepairDevicePicker({
   return (
     <div className="space-y-5">
       <div className="relative">
+        <label className="sr-only" htmlFor={searchInputId}>
+          Search devices
+        </label>
         <Search
           aria-hidden="true"
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-store-background-text/40"
         />
         <input
-          aria-label="Search devices"
+          autoComplete="off"
           className="w-full rounded-xl border border-store-border bg-store-background py-2.5 pr-3 pl-9 text-sm text-store-background-text outline-none focus:border-store-primary"
+          id={searchInputId}
+          name="deviceSearch"
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search your device (e.g. iPhone 13)"
           type="search"

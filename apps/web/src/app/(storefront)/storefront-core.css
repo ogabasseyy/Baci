@@ -177,9 +177,13 @@
   }
 
   .ogabassey-category-hub-card__link {
+    align-items: center;
     color: var(--store-primary, #d62027);
+    display: inline-flex;
     font-size: 0.9375rem;
     font-weight: 700;
+    min-height: 1.5rem;
+    min-width: 1.5rem;
     text-decoration: none;
     text-underline-offset: 4px;
   }

@@ -1,5 +1,11 @@
-import type { LaunchProductSlide } from './LaunchCarousel';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
+import type { LaunchProductSlide } from './LaunchCarousel';
+import {
+  CATEGORY_CAROUSEL_IMAGE_HEIGHT,
+  CATEGORY_CAROUSEL_IMAGE_SIZES,
+  CATEGORY_CAROUSEL_IMAGE_WIDTH,
+  CATEGORY_CAROUSEL_MAX_SRCSET_WIDTH,
+} from './product-grid-image-sizes';
 
 /** Split-panel body for a product slide: themed text panel + contained image.
  *  `priority` eager/high-priorities the image when this slide is the topmost
@@ -27,15 +33,17 @@ export function ProductSlideBody({
           {slide.ctaLabel}
         </span>
       </div>
-      <div className="relative col-span-2 bg-store-background">
+      <div className="relative col-span-2 h-full min-h-0 overflow-hidden bg-store-background">
         <CdnFormatImage
           src={slide.imageUrl}
           alt={slide.imageAlt}
-          fill
+          width={CATEGORY_CAROUSEL_IMAGE_WIDTH}
+          height={CATEGORY_CAROUSEL_IMAGE_HEIGHT}
           // The image occupies the col-span-2 of 5 (~40%) of the carousel,
           // which is up to the 1400px max-width container → ~560px on desktop.
-          sizes="(min-width: 1400px) 560px, 40vw"
-          className="object-contain p-2"
+          sizes={CATEGORY_CAROUSEL_IMAGE_SIZES}
+          maxSrcSetWidth={CATEGORY_CAROUSEL_MAX_SRCSET_WIDTH}
+          className="h-full w-full object-contain p-2"
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : 'low'}
         />

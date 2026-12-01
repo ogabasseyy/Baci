@@ -7,6 +7,8 @@ export interface MaterializeShardsPayload {
   records: QuizPrivateResultRecord[];
   initializeEmptyShards?: boolean;
   publishMetadata?: boolean;
+  nextOffset?: number;
+  markComplete?: boolean;
 }
 
 const MAX_RECORDS_PER_REQUEST = 2_000;
@@ -67,6 +69,8 @@ export const materializeShardsPayloadSchema = z
     records: z.array(privateResultRecordSchema).max(MAX_RECORDS_PER_REQUEST),
     initializeEmptyShards: z.boolean().optional(),
     publishMetadata: z.boolean().optional(),
+    nextOffset: nonNegativeInteger.optional(),
+    markComplete: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     for (let i = 0; i < data.records.length; i += 1) {
@@ -105,5 +109,11 @@ export function parseMaterializeShardsPayload(
     records: parsed.data.records,
     initializeEmptyShards: parsed.data.initializeEmptyShards ?? true,
     publishMetadata: parsed.data.publishMetadata ?? true,
+    ...(parsed.data.nextOffset !== undefined
+      ? { nextOffset: parsed.data.nextOffset }
+      : {}),
+    ...(parsed.data.markComplete !== undefined
+      ? { markComplete: parsed.data.markComplete }
+      : {}),
   };
 }

@@ -1,22 +1,23 @@
+import Constants from 'expo-constants';
 import { quizEventsResponseSchema } from '@/schemas/quiz-schemas';
-import { QUIZ_REQUEST_TIMEOUT_MS } from '@/services/quiz-request';
+import {
+  isSafeQuizEdgeBaseUrl,
+  QUIZ_REQUEST_TIMEOUT_MS,
+} from '@/services/quiz-request';
 import type { QuizEvent } from '@/services/quiz-types';
 
 const EDGE_EVENTS_PAGE_LIMIT = 50;
 const MAX_EDGE_PAGES = 20;
 
 function getConfiguredQuizEdgeBaseUrl(): string | null {
-  const raw = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL?.trim();
-  if (!raw) return null;
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost') {
-      return null;
-    }
-    return raw.replace(/\/+$/, '');
-  } catch {
-    return null;
-  }
+  const extra = Constants.expoConfig?.extra as
+    | Record<string, unknown>
+    | undefined;
+  const extraUrl =
+    typeof extra?.quizEdgeUrl === 'string' ? extra.quizEdgeUrl.trim() : '';
+  const raw = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL?.trim() || extraUrl;
+  if (!raw || !isSafeQuizEdgeBaseUrl(raw)) return null;
+  return raw.replace(/\/+$/, '');
 }
 
 function buildEdgePagePath(
@@ -89,7 +90,7 @@ export async function fetchQuizEventsFromEdge(
         return events.length > 0 ? events : null;
       }
       if (parsed.data.pagination.nextOffset <= offset) {
-        return events.length > 0 ? events : null;
+        return null;
       }
       offset = parsed.data.pagination.nextOffset;
     } catch {

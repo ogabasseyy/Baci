@@ -1,5 +1,13 @@
 import { QuizRoomError } from './contracts';
 import { base64UrlDecodeString } from './crypto';
+import {
+  clearSupabaseJwksCacheForTests,
+  isKnownUnknownKid,
+  loadSupabaseJwks,
+  rememberUnknownKid,
+} from './supabase-jwks-cache';
+
+export { clearSupabaseJwksCacheForTests };
 
 export interface VerifiedSupabaseJwt {
   userId: string;
@@ -8,26 +16,8 @@ export interface VerifiedSupabaseJwt {
   expiresAtMs: number;
 }
 
-interface JwkKey extends JsonWebKey {
-  kid?: string;
-  alg?: string;
-}
-
-interface CachedJwks {
-  fetchedAtMs: number;
-  keys: Map<string, CryptoKey>;
-}
-
-const JWKS_CACHE_TTL_MS = 10 * 60 * 1000;
-const JWKS_FORCED_REFRESH_COOLDOWN_MS = 30 * 1000;
-const JWKS_UNKNOWN_KID_TTL_MS = 30 * 1000;
-const MAX_UNKNOWN_KID_ENTRIES = 500;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-const jwksCache = new Map<string, CachedJwks>();
-const inFlightJwks = new Map<string, Promise<Map<string, CryptoKey>>>();
-const unknownKidCache = new Map<string, number>();
 
 function base64UrlToBytes(segment: string): Uint8Array {
   try {
@@ -48,131 +38,6 @@ function base64UrlToBytes(segment: string): Uint8Array {
       401
     );
   }
-}
-
-function isKnownUnknownKid(base: string, kid: string, nowMs: number): boolean {
-  const key = `${base}:${kid}`;
-  const expiresAtMs = unknownKidCache.get(key);
-  if (expiresAtMs === undefined) return false;
-  if (nowMs >= expiresAtMs) {
-    unknownKidCache.delete(key);
-    return false;
-  }
-  return true;
-}
-
-function rememberUnknownKid(base: string, kid: string, nowMs: number): void {
-  if (unknownKidCache.size >= MAX_UNKNOWN_KID_ENTRIES) {
-    const oldest = unknownKidCache.keys().next().value;
-    if (oldest !== undefined) unknownKidCache.delete(oldest);
-  }
-  unknownKidCache.set(`${base}:${kid}`, nowMs + JWKS_UNKNOWN_KID_TTL_MS);
-}
-
-async function importJwkKey(jwk: JwkKey): Promise<CryptoKey | null> {
-  try {
-    if (jwk.kty === 'RSA') {
-      return await crypto.subtle.importKey(
-        'jwk',
-        jwk,
-        { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-        false,
-        ['verify']
-      );
-    }
-    if (jwk.kty === 'EC' && jwk.crv === 'P-256') {
-      return await crypto.subtle.importKey(
-        'jwk',
-        jwk,
-        { name: 'ECDSA', namedCurve: 'P-256' },
-        false,
-        ['verify']
-      );
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function loadJwks(
-  supabaseUrl: string,
-  fetchImpl: typeof fetch,
-  nowMs: number,
-  forceRefresh = false
-): Promise<Map<string, CryptoKey>> {
-  const base = supabaseUrl.replace(/\/+$/, '');
-  const cached = jwksCache.get(base);
-  if (
-    !forceRefresh &&
-    cached &&
-    nowMs - cached.fetchedAtMs < JWKS_CACHE_TTL_MS
-  ) {
-    return Promise.resolve(cached.keys);
-  }
-  // Always coalesce concurrent JWKS refreshes (including forced unknown-kid refreshes).
-  const existing = inFlightJwks.get(base);
-  if (existing) return existing;
-
-  // Rate-limit forced refreshes so unknown-kid floods cannot amplify upstream calls.
-  if (
-    forceRefresh &&
-    cached &&
-    nowMs - cached.fetchedAtMs < JWKS_FORCED_REFRESH_COOLDOWN_MS
-  ) {
-    return Promise.resolve(cached.keys);
-  }
-
-  const promise = (async () => {
-    let res: Response;
-    try {
-      res = await fetchImpl(`${base}/auth/v1/.well-known/jwks.json`, {
-        headers: { Accept: 'application/json' },
-      });
-    } catch {
-      throw new QuizRoomError(
-        'QUIZ_JWKS_UNAVAILABLE',
-        'Supabase JWKS network fetch failed',
-        503
-      );
-    }
-    if (!res.ok) {
-      throw new QuizRoomError(
-        'QUIZ_JWKS_UNAVAILABLE',
-        `Supabase JWKS fetch failed (${res.status})`,
-        503
-      );
-    }
-    let body: { keys?: JwkKey[] };
-    try {
-      body = (await res.json()) as { keys?: JwkKey[] };
-    } catch {
-      throw new QuizRoomError(
-        'QUIZ_JWKS_UNAVAILABLE',
-        'Supabase JWKS response was not valid JSON',
-        503
-      );
-    }
-    const keyMap = new Map<string, CryptoKey>();
-    for (const jwk of body.keys ?? []) {
-      if (!jwk.kid) continue;
-      const imported = await importJwkKey(jwk);
-      if (imported) keyMap.set(jwk.kid, imported);
-    }
-    jwksCache.set(base, { fetchedAtMs: nowMs, keys: keyMap });
-    return keyMap;
-  })().finally(() => {
-    inFlightJwks.delete(base);
-  });
-
-  inFlightJwks.set(base, promise);
-  return promise;
-}
-
-export function clearSupabaseJwksCacheForTests(): void {
-  jwksCache.clear();
-  inFlightJwks.clear();
-  unknownKidCache.clear();
 }
 
 /**
@@ -252,10 +117,10 @@ export async function verifySupabaseAccessTokenWithJwks(
     throw new QuizRoomError('QUIZ_JWT_UNKNOWN_KEY', 'Unknown JWT kid', 401);
   }
 
-  let keys = await loadJwks(base, fetchImpl, nowMs, false);
+  let keys = await loadSupabaseJwks(base, fetchImpl, nowMs, false);
   let key = keys.get(header.kid);
   if (!key) {
-    keys = await loadJwks(base, fetchImpl, nowMs, true);
+    keys = await loadSupabaseJwks(base, fetchImpl, nowMs, true);
     key = keys.get(header.kid);
   }
   if (!key) {

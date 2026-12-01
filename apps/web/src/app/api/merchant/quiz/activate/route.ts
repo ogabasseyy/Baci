@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from 'next/server';
+import { after, type NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
 import { syncMerchantQuizEventsSnapshotToEdge } from '@/lib/quiz/quiz-edge-events-snapshot';
 import {
@@ -71,17 +71,24 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    await syncMerchantQuizEventsSnapshotToEdge(
-      context.supabase,
-      context.merchantId
-    ).catch((error) => {
-      logger.warn({
-        error: error instanceof Error ? error.message : 'unknown',
-        event: 'quiz_edge_events_snapshot_activate_error',
-        merchantId: context.merchantId,
-        message: 'Best-effort edge events snapshot sync failed on activation',
+    const syncEdgeSnapshot = () =>
+      syncMerchantQuizEventsSnapshotToEdge(
+        context.supabase,
+        context.merchantId,
+        { timeoutMs: 2_000 }
+      ).catch((error) => {
+        logger.warn({
+          error: error instanceof Error ? error.message : 'unknown',
+          event: 'quiz_edge_events_snapshot_activate_error',
+          merchantId: context.merchantId,
+          message: 'Best-effort edge events snapshot sync failed on activation',
+        });
       });
-    });
+    try {
+      after(syncEdgeSnapshot);
+    } catch {
+      void syncEdgeSnapshot();
+    }
     return NextResponse.json({ event: launched.event }, { status: 200 });
   }
 

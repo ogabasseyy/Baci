@@ -27,10 +27,8 @@ import {
   DemoStateEngine,
   type DemoTelemetryInput,
 } from './demo-state';
-import {
-  issueEdgeAttestationChallenge,
-  verifyEdgeAttestationChallenge,
-} from './edge-attestation';
+import { verifyEdgeAttestationChallenge } from './edge-attestation';
+import { handleEdgeOffloadRoute } from './edge-offload-routes';
 import {
   isEventsSnapshotFresh,
   parseEventsSnapshotPayload,
@@ -59,7 +57,6 @@ import {
   type CloudflareDoStorageLike,
   CloudflareSqlStorageAdapter,
 } from './sqlite-adapter';
-import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import {
   requireConfiguredSecret,
   verifyAdmissionTicket,
@@ -1041,7 +1038,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         const offset =
           offsetParam !== null ? Number.parseInt(offsetParam, 10) : undefined;
         const headers: Record<string, string> = {
-          'Cache-Control': 'public, max-age=2',
+          'Cache-Control': 'public, max-age=2, s-maxage=2',
         };
         if (snapshot.hasActiveTestEvents) {
           headers['X-Baci-Quiz-Has-Test-Events'] = '1';
@@ -1322,6 +1319,32 @@ export default {
             }
           },
         });
+        if (body.markComplete || typeof body.nextOffset === 'number') {
+          const shard0 = getWeurStub(
+            env.RESULT_SHARD,
+            `${body.eventMeta.eventId}:shard:0`
+          );
+          const completeRes = await shard0.fetch(
+            'https://shard.internal/internal/mark-materialized',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                eventId: body.eventMeta.eventId,
+                nextOffset:
+                  typeof body.nextOffset === 'number' ? body.nextOffset : 0,
+                completed: body.markComplete === true,
+                completedAtMs: body.eventMeta.publishedAtMs ?? Date.now(),
+              }),
+            }
+          );
+          if (!completeRes.ok) {
+            throw new QuizRoomError(
+              'QUIZ_SHARD_MATERIALIZE_FAILED',
+              'Failed to persist shard materialization progress',
+              completeRes.status
+            );
+          }
+        }
         return jsonResponse(result);
       }
 
@@ -1423,291 +1446,16 @@ export default {
         });
       }
 
-      if (
-        request.method === 'POST' &&
-        path === '/api/quiz/admin/events-snapshot'
-      ) {
-        verifyInternalCoordinatorAuth(
-          request.headers.get('Authorization'),
-          env.QUIZ_INTERNAL_COORDINATOR_SECRET
-        );
-        const snapshot = parseEventsSnapshotPayload(
-          await readJsonBody(request),
-          Date.now()
-        );
-        const writes: Promise<Response>[] = [
-          getWeurStub(
-            env.EVENT_COORDINATOR,
-            `events-snapshot:id:${snapshot.merchantId}`
-          ).fetch('https://coord.internal/internal/events-snapshot', {
-            method: 'POST',
-            body: JSON.stringify(snapshot),
-          }),
-        ];
-        if (snapshot.merchantSlug) {
-          writes.push(
-            getWeurStub(
-              env.EVENT_COORDINATOR,
-              `events-snapshot:slug:${snapshot.merchantSlug}`
-            ).fetch('https://coord.internal/internal/events-snapshot', {
-              method: 'POST',
-              body: JSON.stringify(snapshot),
-            })
-          );
-        }
-        const results = await Promise.all(writes);
-        const failed = results.find((res) => !res.ok);
-        if (failed) {
-          return failed;
-        }
-        return jsonResponse({
-          ok: true,
-          merchantId: snapshot.merchantId,
-          eventCount: snapshot.events.length,
-          updatedAtMs: snapshot.updatedAtMs,
-        });
-      }
-
-      if (request.method === 'GET' && path === '/api/quiz/events') {
-        const merchantId = url.searchParams.get('merchantId')?.trim();
-        const merchantSlug = url.searchParams
-          .get('merchantSlug')
-          ?.trim()
-          .toLowerCase();
-        if (!merchantId && !merchantSlug) {
-          throw new QuizRoomError(
-            'QUIZ_INVALID_INPUT',
-            'merchantId or merchantSlug query parameter is required',
-            400
-          );
-        }
-        const UUID_RE =
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-        const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-        if (merchantId && !UUID_RE.test(merchantId)) {
-          throw new QuizRoomError(
-            'QUIZ_INVALID_INPUT',
-            'merchantId must be a valid UUID',
-            400
-          );
-        }
-        if (merchantSlug && !SLUG_RE.test(merchantSlug)) {
-          throw new QuizRoomError(
-            'QUIZ_INVALID_INPUT',
-            'merchantSlug must be a valid store slug',
-            400
-          );
-        }
-        const stubKey = merchantId
-          ? `events-snapshot:id:${merchantId}`
-          : `events-snapshot:slug:${merchantSlug}`;
-        const forwardParams = new URLSearchParams();
-        const limit = url.searchParams.get('limit');
-        const offset = url.searchParams.get('offset');
-        if (limit !== null) forwardParams.set('limit', limit);
-        if (offset !== null) forwardParams.set('offset', offset);
-        const qs = forwardParams.toString();
-
-        const edgeCache =
-          typeof caches !== 'undefined' && 'default' in caches
-            ? (caches as unknown as { default: Cache }).default
-            : null;
-        const cacheKey = new Request(url.toString(), { method: 'GET' });
-        if (edgeCache) {
-          const cached = await edgeCache.match(cacheKey);
-          if (cached) return cached;
-        }
-
-        const coordStub = getWeurStub(env.EVENT_COORDINATOR, stubKey);
-        const res = await coordStub.fetch(
-          `https://coord.internal/internal/events-snapshot${qs ? `?${qs}` : ''}`,
-          { method: 'GET' }
-        );
-        if (
-          edgeCache &&
-          res.ok &&
-          res.headers.get('X-Baci-Quiz-Has-Test-Events') !== '1'
-        ) {
-          await edgeCache.put(cacheKey, res.clone()).catch(() => undefined);
-        }
-        return res;
-      }
-
-      if (
-        request.method === 'GET' &&
-        path === '/api/quiz/admin/materialize-shards'
-      ) {
-        verifyInternalCoordinatorAuth(
-          request.headers.get('Authorization'),
-          env.QUIZ_INTERNAL_COORDINATOR_SECRET
-        );
-        const eventId = url.searchParams.get('eventId')?.trim() ?? '';
-        if (!eventId) {
-          throw new QuizRoomError(
-            'QUIZ_INVALID_INPUT',
-            'eventId query parameter is required',
-            400
-          );
-        }
-        const shard0 = getWeurStub(env.RESULT_SHARD, `${eventId}:shard:0`);
-        return shard0.fetch(
-          `https://shard.internal/internal/is-materialized?eventId=${encodeURIComponent(eventId)}`,
-          { method: 'GET' }
-        );
-      }
-
-      if (
-        request.method === 'POST' &&
-        path === '/api/quiz/admin/materialize-shards'
-      ) {
-        verifyInternalCoordinatorAuth(
-          request.headers.get('Authorization'),
-          env.QUIZ_INTERNAL_COORDINATOR_SECRET
-        );
-        const body = await readJsonBody<{
-          eventMeta?: PublishedShardEventMetadata;
-          records?: QuizPrivateResultRecord[];
-          initializeEmptyShards?: boolean;
-          nextOffset?: number;
-          markComplete?: boolean;
-        }>(request);
-        if (
-          !body.eventMeta ||
-          typeof body.eventMeta !== 'object' ||
-          typeof body.eventMeta.eventId !== 'string' ||
-          body.eventMeta.eventId.trim().length === 0 ||
-          !Array.isArray(body.records)
-        ) {
-          throw new QuizRoomError(
-            'QUIZ_INVALID_INPUT',
-            'eventMeta with eventId and records array are required',
-            400
-          );
-        }
-        const eventMeta = body.eventMeta;
-        const shardCount = getShardCount(env);
-        const recordsByShard = new Map<string, QuizPrivateResultRecord[]>();
-        const pushToShard = (
-          shardName: string,
-          rec: QuizPrivateResultRecord
-        ) => {
-          let list = recordsByShard.get(shardName);
-          if (!list) {
-            list = [];
-            recordsByShard.set(shardName, list);
-          }
-          list.push(rec);
-        };
-
-        for (const rec of body.records) {
-          const [attemptShard, eventShard] = await Promise.all([
-            computeResultShardIndex(rec.attemptId, rec.userId, shardCount),
-            computeResultShardIndex(eventMeta.eventId, rec.userId, shardCount),
-          ]);
-          pushToShard(`attempt-shard:${attemptShard}`, rec);
-          pushToShard(`${eventMeta.eventId}:shard:${eventShard}`, rec);
-        }
-
-        if (body.initializeEmptyShards) {
-          for (let s = 0; s < shardCount; s += 1) {
-            const eventShardName = `${eventMeta.eventId}:shard:${s}`;
-            if (!recordsByShard.has(eventShardName)) {
-              recordsByShard.set(eventShardName, []);
-            }
-          }
-        }
-
-        const results = await Promise.all(
-          Array.from(recordsByShard.entries()).map(
-            async ([shardName, shardRecords]) => {
-              const stub = getWeurStub(env.RESULT_SHARD, shardName);
-              const res = await stub.fetch(
-                'https://shard.internal/internal/materialize',
-                {
-                  method: 'POST',
-                  body: JSON.stringify({ eventMeta, records: shardRecords }),
-                }
-              );
-              return { ok: res.ok, shardName, status: res.status };
-            }
-          )
-        );
-        const failed = results.find((r) => !r.ok);
-        if (failed) {
-          throw new QuizRoomError(
-            'QUIZ_SHARD_MATERIALIZE_FAILED',
-            `Failed to materialize shard ${failed.shardName}`,
-            failed.status
-          );
-        }
-        if (body.markComplete || typeof body.nextOffset === 'number') {
-          const shard0 = getWeurStub(
-            env.RESULT_SHARD,
-            `${eventMeta.eventId}:shard:0`
-          );
-          const completeRes = await shard0.fetch(
-            'https://shard.internal/internal/mark-materialized',
-            {
-              method: 'POST',
-              body: JSON.stringify({
-                eventId: eventMeta.eventId,
-                nextOffset:
-                  typeof body.nextOffset === 'number' ? body.nextOffset : 0,
-                completed: body.markComplete === true,
-                completedAtMs: eventMeta.publishedAtMs ?? Date.now(),
-              }),
-            }
-          );
-          if (!completeRes.ok) {
-            throw new QuizRoomError(
-              'QUIZ_SHARD_MATERIALIZE_FAILED',
-              'Failed to persist shard materialization progress',
-              completeRes.status
-            );
-          }
-        }
-        return jsonResponse({
-          ok: true,
-          eventId: eventMeta.eventId,
-          shardsUpdated: recordsByShard.size,
-          recordsWritten: body.records.length,
-        });
-      }
-
-      if (
-        request.method === 'POST' &&
-        path === '/api/quiz/attestation/challenge'
-      ) {
-        const supabaseUrl = requireConfiguredSecret(
-          env.SUPABASE_URL,
-          'SUPABASE_URL'
-        );
-        const ticketSecret = requireConfiguredSecret(
-          env.QUIZ_TICKET_SECRET,
-          'QUIZ_TICKET_SECRET'
-        );
-        const caller = await verifySupabaseAccessTokenWithJwks(
-          request.headers.get('Authorization'),
-          { supabaseUrl }
-        );
-        const body = await readJsonBody<{ eventId?: string }>(request);
-        if (
-          typeof body.eventId !== 'string' ||
-          body.eventId.trim().length === 0
-        ) {
-          throw new QuizRoomError(
-            'QUIZ_INVALID_INPUT',
-            'eventId is required',
-            400
-          );
-        }
-        const challenge = await issueEdgeAttestationChallenge({
-          userId: caller.userId,
-          eventId: body.eventId.trim(),
-          secret: ticketSecret,
-        });
-        return jsonResponse(challenge);
-      }
+      const offloadRes = await handleEdgeOffloadRoute(request, url, {
+        getCoordinatorStub: (name) => getWeurStub(env.EVENT_COORDINATOR, name),
+        getResultShardStub: (name) => getWeurStub(env.RESULT_SHARD, name),
+        readJsonBody,
+        jsonResponse,
+        coordinatorSecret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+        supabaseUrl: env.SUPABASE_URL,
+        ticketSecret: env.QUIZ_TICKET_SECRET,
+      });
+      if (offloadRes) return offloadRes;
 
       if (
         request.method === 'POST' &&

@@ -120,7 +120,6 @@ async function publishEventResultsResumable(params: {
 
     if (resultsError || !rawPage) return 'failed';
     const pageRows = rawPage as MaterializedResultRow[];
-    if (offset > 0 && pageRows.length === 0) return 'completed';
 
     const customerMapRes = await resolveCustomerUserIds(
       client,
@@ -169,6 +168,7 @@ async function publishEventResultsResumable(params: {
         eventMeta,
         records,
         initializeEmptyShards: offset === 0,
+        publishMetadata: isFinalPage,
         nextOffset,
         markComplete: isFinalPage,
       },

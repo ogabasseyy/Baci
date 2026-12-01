@@ -19,7 +19,7 @@ export interface QuizEdgeEventsSnapshotInput {
 }
 
 const SNAPSHOT_TIMEOUT_MS = 10_000;
-const MAX_SNAPSHOT_EVENTS = 100;
+const MAX_SNAPSHOT_EVENTS = 200;
 const SNAPSHOT_SWEEP_PAGE_SIZE = 100;
 
 let snapshotRefreshLastEventId: string | null = null;
@@ -126,7 +126,7 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
         .eq('contract_version', 2)
         .in('status', ['scheduled', 'active', 'completed'])
         .order('starts_at', { ascending: false })
-        .limit(MAX_SNAPSHOT_EVENTS),
+        .limit(MAX_SNAPSHOT_EVENTS + 1),
     ]);
 
   if (eventsError || !rawEvents) {
@@ -137,12 +137,19 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
     merchantRaw && typeof merchantRaw === 'object'
       ? (merchantRaw as { slug?: unknown })
       : null;
-  const rows = rawEvents as unknown as SnapshotQuizEventRow[];
-  const hasActiveTestEvents = rows.some(
-    (row) =>
-      row.mode === 'test' &&
-      (row.status === 'scheduled' || row.status === 'active')
-  );
+  const allRows = rawEvents as unknown as SnapshotQuizEventRow[];
+  const isTruncated = allRows.length > MAX_SNAPSHOT_EVENTS;
+  const rows = isTruncated ? allRows.slice(0, MAX_SNAPSHOT_EVENTS) : allRows;
+  // Signal origin fallback when the merchant has active invite-gated test
+  // quizzes OR more than MAX_SNAPSHOT_EVENTS total events (so past history
+  // beyond the snapshot cap is never silently truncated).
+  const hasActiveTestEvents =
+    isTruncated ||
+    rows.some(
+      (row) =>
+        row.mode === 'test' &&
+        (row.status === 'scheduled' || row.status === 'active')
+    );
   const publicEvents = rows
     .map((row) => projectRowToPublicV2Event(row, nowMs))
     .filter((evt): evt is Record<string, unknown> => evt !== null);

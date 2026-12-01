@@ -53,7 +53,11 @@ async function main() {
           from public.read_gift_card_worker_order(${id}::uuid)
         `;
         if (!row || row.product_id !== PILOT_PRODUCT_ID) return null;
-        return { id: row.id, productId: row.product_id, amountKobo: Number(row.amount_kobo), status: row.status, providerOrderId: row.provider_order_id ?? undefined };
+        // The read RPC verifies exact equality with the Vault-bound amount.
+        // The claim RPC rechecks it against this same row under lock.
+        const amountKobo = Number(row.amount_kobo);
+        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) return null;
+        return { id: row.id, productId: row.product_id, amountKobo, status: row.status, providerOrderId: row.provider_order_id ?? undefined };
       },
       async claim(order: GiftCardWorkerOrder) {
         const [row] = await sql<{ ok: boolean }[]>`

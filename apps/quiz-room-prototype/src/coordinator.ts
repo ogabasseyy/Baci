@@ -7,6 +7,12 @@ import {
   type QuizRoomSealMode,
 } from './contracts';
 import { createEmptyControlState } from './control-state';
+import {
+  type BeginInitProvisioningParams,
+  type CommitInitProvisioningParams,
+  CoordinatorProvisioningStore,
+  type FreezeCompatibilityParams,
+} from './coordinator-provisioning';
 import { sha256Hex } from './crypto';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
@@ -62,6 +68,7 @@ interface CoordRoomSealRow extends SqlRow {
 export class EventCoordinatorEngine {
   private readonly storage: RoomStorageBackend;
   private readonly roomClient: CoordinatorRoomClient;
+  private readonly provisioning: CoordinatorProvisioningStore;
   private schemaInitialized = false;
 
   constructor(options: {
@@ -70,6 +77,11 @@ export class EventCoordinatorEngine {
   }) {
     this.storage = options.storage;
     this.roomClient = options.roomClient;
+    this.provisioning = new CoordinatorProvisioningStore({
+      storage: options.storage,
+      ensureSchemaSync: () => this.ensureSchemaSync(),
+      getControlState: (eventId) => this.getControlState(eventId),
+    });
   }
 
   private ensureSchemaSync(): void {
@@ -97,6 +109,25 @@ export class EventCoordinatorEngine {
       CREATE TABLE IF NOT EXISTS coordinator_control_state (
         event_id TEXT PRIMARY KEY,
         snapshot_json TEXT NOT NULL
+      ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS coordinator_event_digests (
+        event_id TEXT PRIMARY KEY,
+        config_digest TEXT NOT NULL
+      ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS coordinator_init_leases (
+        event_id TEXT PRIMARY KEY,
+        attempt_id TEXT NOT NULL,
+        ends_at_ms INTEGER NOT NULL,
+        expected_rooms_json TEXT NOT NULL,
+        config_digest TEXT NOT NULL,
+        expires_at_ms INTEGER NOT NULL
+      ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS coordinator_init_epochs (
+        event_id TEXT PRIMARY KEY,
+        epoch INTEGER NOT NULL
       ) WITHOUT ROWID;
     `);
     this.schemaInitialized = true;
@@ -173,19 +204,53 @@ export class EventCoordinatorEngine {
     };
   }
 
+  assertFreezeCompatible(params: FreezeCompatibilityParams): {
+    frozen: boolean;
+  } {
+    return this.provisioning.assertFreezeCompatible(params);
+  }
+
+  beginInitProvisioning(
+    params: BeginInitProvisioningParams
+  ):
+    | { status: 'reserved'; provisioningEpoch: number }
+    | { status: 'already_frozen' } {
+    return this.provisioning.beginInitProvisioning(params);
+  }
+
+  renewInitProvisioning(params: {
+    eventId: string;
+    attemptId: string;
+    nowMs: number;
+    leaseTtlMs?: number;
+  }): void {
+    this.provisioning.renewInitProvisioning(params);
+  }
+
+  commitInitProvisioning(params: CommitInitProvisioningParams): void {
+    this.provisioning.commitInitProvisioning(params);
+  }
+
+  releaseInitProvisioning(params: {
+    eventId: string;
+    attemptId: string;
+  }): void {
+    this.provisioning.releaseInitProvisioning(params);
+  }
+
   freezeExpectedRooms(params: {
     eventId: string;
     endsAtMs: number;
     expectedRoomIds: readonly string[];
+    nowMs?: number;
   }): void {
+    const nowMs = params.nowMs ?? Date.now();
+    this.ensureSchemaSync();
     this.storage.transactionSync(() => {
-      this.ensureSchemaSync();
+      const check = this.assertFreezeCompatible(params);
+      if (check.frozen) return;
+      this.provisioning.assertNoActiveLeaseInsideTxSync(params.eventId, nowMs);
       const uniqueRooms = Array.from(new Set(params.expectedRoomIds)).sort();
-      const existing = this.storage.exec<CoordMetaRow>(
-        `SELECT * FROM coordinator_events WHERE event_id = ?`,
-        params.eventId
-      ).rows[0];
-      if (existing) return;
 
       this.storage.exec(
         `INSERT INTO coordinator_events (

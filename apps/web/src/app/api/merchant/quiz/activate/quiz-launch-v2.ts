@@ -216,6 +216,12 @@ export async function launchMerchantQuizDraftV2(args: {
   const { data, error } = await supabase
     .from('quiz_events')
     .update({
+      ...(wantsEdgeRooms
+        ? {
+            backend_mode: 'edge_rooms',
+            expected_room_count: expectedRoomCount,
+          }
+        : {}),
       contract_version: 2,
       ends_at: timing.endsAt,
       live_window_seconds: Math.floor(

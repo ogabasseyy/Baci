@@ -92,7 +92,7 @@ export async function handleCoordinatorEdgeInternalRoute(
       await deps.storage.get<QuizEventsSnapshot>('events_snapshot');
     const existingRev = existing?.sourceUpdatedAtMs ?? existing?.updatedAtMs;
     const incomingRev = snapshot.sourceUpdatedAtMs ?? snapshot.updatedAtMs;
-    if (existingRev !== undefined && incomingRev < existingRev) {
+    if (existingRev !== undefined && incomingRev <= existingRev) {
       return deps.jsonResponse({
         ok: true,
         applied: false,

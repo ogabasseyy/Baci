@@ -34,19 +34,37 @@ function sessionKey(eventId: string, expectedUserId?: string): string {
   return `${eventId}:${expectedUserId ?? 'anon'}`;
 }
 
+function pickLongestLivedMerchantSession(
+  merchantId: string
+): QuizEdgeCheckInSession | undefined {
+  let best: QuizEdgeCheckInSession | undefined;
+  let bestEndMs = Number.NEGATIVE_INFINITY;
+  for (const s of activeEdgeSessions.values()) {
+    if (s.merchantId !== merchantId) continue;
+    const endMs = Date.parse(s.endsAt);
+    if (Number.isFinite(endMs) && endMs >= bestEndMs) {
+      bestEndMs = endMs;
+      best = s;
+    }
+  }
+  return best;
+}
+
 export function saveQuizEdgeSession(
   eventId: string,
   session: QuizEdgeCheckInSession
 ): void {
   const key = sessionKey(eventId, session.expectedUserId);
   activeEdgeSessions.set(key, session);
-  const serialized = JSON.stringify(session);
-  AsyncStorage.setItem(`${EDGE_EVENT_STORAGE_PREFIX}${key}`, serialized).catch(
-    () => undefined
-  );
+  AsyncStorage.setItem(
+    `${EDGE_EVENT_STORAGE_PREFIX}${key}`,
+    JSON.stringify(session)
+  ).catch(() => undefined);
+  const longest =
+    pickLongestLivedMerchantSession(session.merchantId) ?? session;
   AsyncStorage.setItem(
     `${EDGE_MERCHANT_LATEST_PREFIX}${session.merchantId}`,
-    serialized
+    JSON.stringify(longest)
   ).catch(() => undefined);
 }
 
@@ -105,6 +123,22 @@ export function getActiveQuizEdgeTicket(
   return null;
 }
 
+function parseStoredEdgeSession(
+  raw: string
+): QuizEdgeCheckInSession | undefined {
+  const rawJson = JSON.parse(raw) as Record<string, unknown>;
+  const parsed = quizEdgeCheckInResponseSchema.safeParse(rawJson);
+  if (!parsed.success) return undefined;
+  return {
+    ...parsed.data,
+    edgeBaseUrl: parsed.data.edgeBaseUrl.replace(/\/$/, ''),
+    expectedUserId:
+      typeof rawJson.expectedUserId === 'string'
+        ? rawJson.expectedUserId
+        : undefined,
+  };
+}
+
 export async function resolveActiveQuizEdgeTicket(
   merchantId?: string,
   nowMs = Date.now()
@@ -115,18 +149,8 @@ export async function resolveActiveQuizEdgeTicket(
     const raw = await AsyncStorage.getItem(
       `${EDGE_MERCHANT_LATEST_PREFIX}${merchantId}`
     );
-    if (!raw) return null;
-    const rawJson = JSON.parse(raw) as Record<string, unknown>;
-    const parsed = quizEdgeCheckInResponseSchema.safeParse(rawJson);
-    if (!parsed.success) return null;
-    const session: QuizEdgeCheckInSession = {
-      ...parsed.data,
-      edgeBaseUrl: parsed.data.edgeBaseUrl.replace(/\/$/, ''),
-      expectedUserId:
-        typeof rawJson.expectedUserId === 'string'
-          ? rawJson.expectedUserId
-          : undefined,
-    };
+    const session = raw ? parseStoredEdgeSession(raw) : undefined;
+    if (!session) return null;
     activeEdgeSessions.set(
       sessionKey(session.eventId, session.expectedUserId),
       session
@@ -150,26 +174,15 @@ export async function resolveQuizEdgeSessionForEvent(
     const raw = await AsyncStorage.getItem(
       `${EDGE_EVENT_STORAGE_PREFIX}${key}`
     );
-    if (!raw) return undefined;
-    const rawJson = JSON.parse(raw) as Record<string, unknown>;
-    const parsed = quizEdgeCheckInResponseSchema.safeParse(rawJson);
-    if (!parsed.success) return undefined;
-    const storedExpectedUserId =
-      typeof rawJson.expectedUserId === 'string'
-        ? rawJson.expectedUserId
-        : undefined;
+    const session = raw ? parseStoredEdgeSession(raw) : undefined;
     if (
-      expectedUserId &&
-      storedExpectedUserId &&
-      storedExpectedUserId !== expectedUserId
+      !session ||
+      (expectedUserId &&
+        session.expectedUserId &&
+        session.expectedUserId !== expectedUserId)
     ) {
       return undefined;
     }
-    const session: QuizEdgeCheckInSession = {
-      ...parsed.data,
-      edgeBaseUrl: parsed.data.edgeBaseUrl.replace(/\/$/, ''),
-      expectedUserId: storedExpectedUserId,
-    };
     activeEdgeSessions.set(key, session);
     return session;
   } catch {
@@ -218,20 +231,8 @@ export async function resolveQuizEdgeSessionForAttempt(
     const raw = await AsyncStorage.getItem(
       `${EDGE_ATTEMPT_STORAGE_PREFIX}${attemptId}`
     );
-    if (!raw) return undefined;
-    const rawJson = JSON.parse(raw) as Record<string, unknown>;
-    const parsed = quizEdgeCheckInResponseSchema.safeParse(rawJson);
-    if (!parsed.success) return undefined;
-    const storedExpectedUserId =
-      typeof rawJson.expectedUserId === 'string'
-        ? rawJson.expectedUserId
-        : undefined;
-    const session: QuizEdgeCheckInSession = {
-      ...parsed.data,
-      edgeBaseUrl: parsed.data.edgeBaseUrl.replace(/\/$/, ''),
-      expectedUserId: storedExpectedUserId,
-    };
-    if (!matchesUser(session)) return undefined;
+    const session = raw ? parseStoredEdgeSession(raw) : undefined;
+    if (!session || !matchesUser(session)) return undefined;
     activeAttemptSessions.set(attemptId, session);
     return session;
   } catch {
@@ -251,11 +252,12 @@ export function clearQuizEdgeSession(
   );
   if (existing) {
     const merchantKey = `${EDGE_MERCHANT_LATEST_PREFIX}${existing.merchantId}`;
-    const replacement = Array.from(activeEdgeSessions.values())
-      .reverse()
-      .find((s) =>
-        isUsableEdgeTicketSession(s, Date.now(), existing.merchantId)
-      );
+    const candidate = pickLongestLivedMerchantSession(existing.merchantId);
+    const replacement =
+      candidate &&
+      isUsableEdgeTicketSession(candidate, Date.now(), existing.merchantId)
+        ? candidate
+        : undefined;
     if (replacement) {
       AsyncStorage.setItem(merchantKey, JSON.stringify(replacement)).catch(
         () => undefined

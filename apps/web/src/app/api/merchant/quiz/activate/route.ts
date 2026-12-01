@@ -37,6 +37,27 @@ export async function POST(request: NextRequest) {
 
   const parsedV2 = merchantQuizActivationV2RequestSchema.safeParse(body);
   if (parsedV2.success) {
+    const scheduleEdgeSnapshotSync = () => {
+      const syncEdgeSnapshot = () =>
+        syncMerchantQuizEventsSnapshotToEdge(
+          context.supabase,
+          context.merchantId,
+          { timeoutMs: 2_000 }
+        ).catch((error) => {
+          logger.warn({
+            error: error instanceof Error ? error.message : 'unknown',
+            event: 'quiz_edge_events_snapshot_activate_error',
+            merchantId: context.merchantId,
+            message:
+              'Best-effort edge events snapshot sync failed on activation',
+          });
+        });
+      try {
+        after(syncEdgeSnapshot);
+      } catch {
+        void syncEdgeSnapshot();
+      }
+    };
     const reviewRecorded = await recordMerchantQuizAnswerKeyReview(
       context.supabase,
       parsedV2.data.eventId,
@@ -50,6 +71,7 @@ export async function POST(request: NextRequest) {
         supabase: context.supabase,
       });
       if (alreadyLaunched) {
+        scheduleEdgeSnapshotSync();
         return NextResponse.json({ event: alreadyLaunched }, { status: 200 });
       }
       return NextResponse.json(
@@ -71,24 +93,7 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    const syncEdgeSnapshot = () =>
-      syncMerchantQuizEventsSnapshotToEdge(
-        context.supabase,
-        context.merchantId,
-        { timeoutMs: 2_000 }
-      ).catch((error) => {
-        logger.warn({
-          error: error instanceof Error ? error.message : 'unknown',
-          event: 'quiz_edge_events_snapshot_activate_error',
-          merchantId: context.merchantId,
-          message: 'Best-effort edge events snapshot sync failed on activation',
-        });
-      });
-    try {
-      after(syncEdgeSnapshot);
-    } catch {
-      void syncEdgeSnapshot();
-    }
+    scheduleEdgeSnapshotSync();
     return NextResponse.json({ event: launched.event }, { status: 200 });
   }
 

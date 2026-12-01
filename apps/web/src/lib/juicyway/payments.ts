@@ -12,11 +12,15 @@ import {
   type JuicywayCryptoPaymentResponse,
   type JuicywayPaymentInitRequest,
   type JuicywayPaymentSession,
-  type JuicywayPaymentStatus,
   type JuicywayResult,
   type JuicywayStablecoin,
   PaymentSessionResponseSchema,
 } from './types';
+
+export {
+  type JuicywayVerifiedPayment,
+  verifyPayment,
+} from './verify-payment';
 
 // UUID validation regex (reused across functions)
 const UUID_REGEX =
@@ -143,32 +147,6 @@ export async function getPayment(
   return {
     success: true,
     data: paymentData as unknown as JuicywayPaymentSession,
-  };
-}
-
-/**
- * Verify a payment status
- */
-export async function verifyPayment(paymentId: string): Promise<
-  JuicywayResult<{
-    success: boolean;
-    status: JuicywayPaymentStatus;
-    payment: JuicywayPaymentSession;
-  }>
-> {
-  const result = await getPayment(paymentId);
-
-  if (!result.success) {
-    return result;
-  }
-
-  return {
-    success: true,
-    data: {
-      success: result.data.status === 'succeeded',
-      status: result.data.status,
-      payment: result.data,
-    },
   };
 }
 

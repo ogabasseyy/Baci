@@ -1,6 +1,6 @@
 import { chatwootSdkUrl } from './chatwoot-sdk-url';
 
-const CHATWOOT_SCRIPT_ID = 'baci-chatwoot-sdk';
+export const CHATWOOT_SCRIPT_ID = 'baci-chatwoot-sdk';
 const noop = () => undefined;
 
 function ensureScriptBookkeeping(script: HTMLScriptElement) {

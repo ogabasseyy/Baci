@@ -60,6 +60,7 @@ describe('ChatwootWidget disablement', () => {
         <span>storefront</span>
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     const loadedChatwoot = (window as Window & { $chatwoot?: object })
       .$chatwoot;

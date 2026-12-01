@@ -115,6 +115,8 @@ describe('ChatwootWidget', () => {
       </ChatwootWidget>
     );
 
+    expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
+    fireEvent.pointerDown(window);
     const script = document.getElementById(
       'baci-chatwoot-sdk'
     ) as HTMLScriptElement;
@@ -155,6 +157,7 @@ describe('ChatwootWidget', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
 
     expect(run).toHaveBeenCalledOnce();
@@ -196,6 +199,7 @@ describe('ChatwootWidget', () => {
         <span>storefront</span>
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 
@@ -274,6 +278,7 @@ describe('ChatwootWidget', () => {
       toggleBubbleVisibility: vi.fn(),
     };
 
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 

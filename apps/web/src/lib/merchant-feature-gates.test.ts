@@ -140,7 +140,7 @@ describe('merchantFeatureUpgradeResponse', () => {
     await expect(productResponse.json()).resolves.toEqual({
       code: 'requires_upgrade',
       error:
-        'Free plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.',
+        'Your current plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.',
     });
   });
 });
@@ -292,8 +292,28 @@ describe('requireProductCreationAccess', () => {
     await expect(response?.json()).resolves.toEqual({
       code: 'requires_upgrade',
       error:
-        'Free plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.',
+        'Your current plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.',
     });
+  });
+
+  it('blocks bulk imports that would exceed the 10-product limit', async () => {
+    const mock = createSupabaseMock({
+      merchant: {
+        id: 'merchant-1',
+        plan_expires_at: null,
+        plan_tier: 'starter',
+        premium_features: [],
+      },
+      productCount: 8,
+    });
+
+    const response = await requireProductCreationAccess(
+      mock as unknown as Parameters<typeof requireProductCreationAccess>[0],
+      'merchant-1',
+      3
+    );
+
+    expect(response?.status).toBe(402);
   });
 
   it('returns 500 when product count query fails', async () => {

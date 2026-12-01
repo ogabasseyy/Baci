@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   scheduleAfter: vi.fn(),
 }));
 
+vi.mock('@/lib/merchant-feature-gates', () => ({
+  requireProductCreationAccess: vi.fn().mockResolvedValue(null),
+}));
 vi.mock('@/lib/api-auth', () => ({
   hasPermission: vi.fn(() => true),
 }));

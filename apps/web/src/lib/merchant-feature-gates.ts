@@ -20,7 +20,7 @@ const FEATURE_MESSAGES: Record<MerchantFeatureGate, string> = {
   shared_cart_realtime:
     'Shared cart live updates are not enabled for this store',
   unlimited_products:
-    'Free plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.',
+    'Your current plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.',
 };
 export const MERCHANT_FEATURE_GATE_SELECT =
   'id, plan_tier, plan_expires_at, premium_features';
@@ -88,7 +88,8 @@ export function merchantFeatureUpgradeResponse(feature: MerchantFeatureGate) {
 
 export async function requireProductCreationAccess(
   supabase: SupabaseClient,
-  merchantId: string
+  merchantId: string,
+  additionalCount = 1
 ): Promise<NextResponse | null> {
   const featureAccess = await getMerchantFeatureAccess(
     supabase,
@@ -128,7 +129,7 @@ export async function requireProductCreationAccess(
     );
   }
 
-  if ((count ?? 0) >= FREE_PRODUCT_LIMIT) {
+  if ((count ?? 0) + Math.max(1, additionalCount) > FREE_PRODUCT_LIMIT) {
     return merchantFeatureUpgradeResponse('unlimited_products');
   }
 

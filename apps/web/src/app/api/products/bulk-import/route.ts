@@ -11,6 +11,7 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { requireProductCreationAccess } from '@/lib/merchant-feature-gates';
 import { scheduleProductBlogPurgeAfterResponse } from '@/lib/schedule-product-blog-purge-after-response';
 import { generateProductSlug } from '@/lib/seo-utils';
 import { scheduleStorefrontProductPurge } from '@/lib/storefront-product-purge';
@@ -130,6 +131,13 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    const limitResponse = await requireProductCreationAccess(
+      supabase,
+      merchantId,
+      rows.length
+    );
+    if (limitResponse) return limitResponse;
 
     // Import products
     let successCount = 0;

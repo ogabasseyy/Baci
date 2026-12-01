@@ -38,6 +38,13 @@ function asInventoryForecastStatus(
   return undefined;
 }
 
+export class AnalyticsUpgradeRequiredError extends Error {
+  constructor(message = 'Growth integrations require Baci Pro') {
+    super(message);
+    this.name = 'AnalyticsUpgradeRequiredError';
+  }
+}
+
 async function fetchAnalyticsJson(
   path: string,
   merchantId: string,
@@ -49,6 +56,14 @@ async function fetchAnalyticsJson(
   });
 
   if (!response.ok) {
+    if (response.status === 402) {
+      const errorPayload = asRecord(await response.json().catch(() => null));
+      const message = asString(
+        errorPayload?.error,
+        'Growth integrations require Baci Pro'
+      );
+      throw new AnalyticsUpgradeRequiredError(message);
+    }
     throw new Error(`Analytics request failed (${response.status})`);
   }
 

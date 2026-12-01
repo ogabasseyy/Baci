@@ -5,6 +5,9 @@ import type { QuizEvent } from '@/services/quiz-types';
 import { randomDelay } from './quiz-random-delay';
 import {
   WAITING_ROOM_KICKOFF_SPREAD_MS,
+  WAITING_ROOM_LATE_JOIN_SPREAD_MS,
+} from './quiz-waiting-room-constants';
+import {
   waitingRoomPendingDelay,
   waitingRoomRetryDelay,
 } from './quiz-waiting-room-retry-delay';
@@ -22,16 +25,9 @@ type RefreshEvents = () => Promise<QuizEvent[]>;
 export interface QuizWaitingRoomState {
   error: string | null;
   event: QuizEvent;
-  /**
-   * While true a presented pre-quiz interstitial owns the full screen, so
-   * banner slots must stay unmounted until it closes.
-   */
+  /** True while a pre-quiz interstitial owns the screen (hides banners). */
   isFullscreenAdActive: boolean;
-  /**
-   * While true a loaded pre-quiz interstitial is about to present (or is
-   * presented): the room shows a non-interactive "ad break" notice so the
-   * ad never lands under a tap.
-   */
+  /** True while the non-interactive pre-interstitial ad-break notice is up. */
   isAdBreakNoticeVisible: boolean;
   isRefreshing: boolean;
   remainingSeconds: number;
@@ -53,17 +49,16 @@ export function useQuizWaitingRoom({
   refresh: RefreshEvents;
   /** While true, a pending interstitial load is abandoned. */
   suspended?: boolean;
-  /**
-   * While true (rewarded video or end card open) a start boundary waits in
-   * the pending-start path instead of starting timed play behind the
-   * full-screen ad; it flushes when the rewarded ad closes.
-   */
+  /** While true, a start boundary waits until the rewarded ad closes. */
   isRewardedAdActive?: boolean;
 }): QuizWaitingRoomState {
   const [event, setEvent] = useState(initialEvent);
   const [offsetMs, setOffsetMs] = useState(() =>
     initialEvent.serverNow
-      ? calculateQuizServerClockOffset(initialEvent.serverNow)
+      ? calculateQuizServerClockOffset(
+          initialEvent.serverNow,
+          initialEvent.serverNowReceivedAtMs
+        )
       : 0
   );
   const [remainingSeconds, setRemainingSeconds] = useState(() =>
@@ -112,7 +107,10 @@ export function useQuizWaitingRoom({
     eventRef.current = nextEvent;
     setEvent(nextEvent);
     if (nextEvent.serverNow) {
-      const nextOffset = calculateQuizServerClockOffset(nextEvent.serverNow);
+      const nextOffset = calculateQuizServerClockOffset(
+        nextEvent.serverNow,
+        nextEvent.serverNowReceivedAtMs
+      );
       offsetRef.current = nextOffset;
       setOffsetMs(nextOffset);
     }
@@ -126,17 +124,10 @@ export function useQuizWaitingRoom({
       appStateRef.current === 'active' &&
       (nextEvent.status === 'active' || nextEvent.status === 'open')
     ) {
-      // Starting live play behind a presented interstitial, a rewarded ad,
-      // or the rules modal would burn the shopper's timed window under a
-      // covering surface: hold the transition until it clears (flushed by
-      // the interstitial onClosed handler or the start-hold hook). The
-      // rewarded prop arrives via a passive effect after the tap, so also
-      // read the synchronously claimed ownership: a refresh resolving in
-      // that window must still hold. The 1.5 s ad-break notice needs no
-      // hold: a natural boundary cannot land inside it (the request needs
-      // more than 30 s left and cancels at 30 s or less), and an early
-      // server-side start takes the notice down at once (below) while
-      // startedRef cancels the pending present.
+      // Hold start while a covering surface owns the screen (interstitial,
+      // rewarded ad, or rules modal); the start-hold hook or ad close flushes
+      // it. Read synchronous rewarded ownership too since the prop arrives via
+      // a passive effect. The 1.5 s ad-break notice is cleared below.
       if (
         isFullscreenAdActiveRef.current ||
         isStartBlockedRef.current ||
@@ -146,8 +137,6 @@ export function useQuizWaitingRoom({
         return;
       }
       startedRef.current = true;
-      // Live play must never begin under the touch-blocking ad-break
-      // notice; the pending present is cancelled by startedRef.
       setIsAdBreakNoticeVisible(false);
       onStartRef.current(nextEvent.id, true);
     }
@@ -234,6 +223,10 @@ export function useQuizWaitingRoom({
 
   useEffect(() => {
     let mounted = true;
+    const enteredAfterStart =
+      eventRef.current.startsAt != null &&
+      Number.isFinite(Date.parse(eventRef.current.startsAt)) &&
+      getRemainingSeconds(eventRef.current, offsetRef.current) === 0;
     const tick = () => {
       if (
         !mounted ||
@@ -256,7 +249,12 @@ export function useQuizWaitingRoom({
       if (nextRemainingSeconds === 0) {
         const now = Date.now();
         nextBoundaryRefreshAtRef.current ||=
-          now + randomDelay(WAITING_ROOM_KICKOFF_SPREAD_MS);
+          now +
+          randomDelay(
+            enteredAfterStart
+              ? WAITING_ROOM_LATE_JOIN_SPREAD_MS
+              : WAITING_ROOM_KICKOFF_SPREAD_MS
+          );
         if (now >= nextBoundaryRefreshAtRef.current) {
           nextBoundaryRefreshAtRef.current =
             now + withSpread(BOUNDARY_REFRESH_INTERVAL_MS);

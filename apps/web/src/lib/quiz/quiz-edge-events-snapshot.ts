@@ -14,6 +14,7 @@ import {
   projectRowToPublicV2Event,
   type SnapshotQuizEventRow,
 } from './quiz-edge-events-snapshot-projection';
+import { refreshMaterializedEventPrivacy } from './quiz-edge-privacy-refresh';
 import { loadDurableCursor, saveDurableCursor } from './quiz-edge-sync-cursor';
 
 export interface QuizEdgeEventsSnapshotInput {
@@ -148,9 +149,6 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
   const allRows = rawEvents as unknown as SnapshotQuizEventRow[];
   const isTruncated = allRows.length > MAX_SNAPSHOT_EVENTS;
   const rows = isTruncated ? allRows.slice(0, MAX_SNAPSHOT_EVENTS) : allRows;
-  // Signal origin fallback when the merchant has any visible invite-gated test
-  // quizzes (scheduled, active, or completed) OR more than MAX_SNAPSHOT_EVENTS
-  // total events (so past history beyond the snapshot cap is never truncated).
   const hasActiveTestEvents =
     isTruncated || rows.some((row) => row.mode === 'test');
   const publicEvents = rows
@@ -171,12 +169,6 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
   );
 }
 
-/**
- * Periodically refreshes edge event snapshots for merchants with scheduled,
- * active, or recently completed v2 quiz events using a keyset event-ID cursor
- * that advances strictly after each processed row so partial-page budget
- * cutoffs never skip unprocessed merchants.
- */
 export async function syncActiveEdgeQuizEventSnapshots(
   client: SupabaseClient<Database>,
   options: {
@@ -217,7 +209,7 @@ export async function syncActiveEdgeQuizEventSnapshots(
   while (remainingBudgetMs() > 0) {
     let query = client
       .from('quiz_events')
-      .select('id, merchant_id, updated_at, ends_at')
+      .select('id, merchant_id, status, updated_at, ends_at')
       .eq('contract_version', 2)
       .in('status', ['scheduled', 'active', 'completed', 'cancelled'])
       .gte('ends_at', recentCutoffIso)
@@ -246,11 +238,9 @@ export async function syncActiveEdgeQuizEventSnapshots(
         break;
       }
       const merchantId = row.merchant_id;
-      if (
-        typeof merchantId === 'string' &&
-        merchantId.length > 0 &&
-        !seenMerchants.has(merchantId)
-      ) {
+      const hasMerchant =
+        typeof merchantId === 'string' && merchantId.length > 0;
+      if (hasMerchant && !seenMerchants.has(merchantId)) {
         seenMerchants.add(merchantId);
         const res = await syncMerchantQuizEventsSnapshotToEdge(
           client,
@@ -261,9 +251,29 @@ export async function syncActiveEdgeQuizEventSnapshots(
             timeoutMs: remainingBudgetMs(),
           }
         );
-        if (res.pushed) {
-          merchantsSynced += 1;
-        } else {
+        if (!res.pushed) {
+          budgetExhausted = true;
+          break;
+        }
+        merchantsSynced += 1;
+      }
+      if (
+        hasMerchant &&
+        (row.status === 'scheduled' || row.status === 'active')
+      ) {
+        const endsAtMs = row.ends_at ? Date.parse(row.ends_at) : Number.NaN;
+        const privacyOk = await refreshMaterializedEventPrivacy({
+          client: client as never,
+          eventId: row.id,
+          merchantId,
+          retentionExpiresAtMs:
+            (Number.isFinite(endsAtMs) ? endsAtMs : nowMs) + 86_400_000,
+          workerUrl,
+          coordinatorSecret,
+          fetchImpl,
+          remainingBudgetMs,
+        });
+        if (!privacyOk) {
           budgetExhausted = true;
           break;
         }

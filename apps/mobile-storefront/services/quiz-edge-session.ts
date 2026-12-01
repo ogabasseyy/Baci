@@ -28,6 +28,7 @@ const activeEdgeSessions = new Map<string, QuizEdgeCheckInSession>();
 const activeAttemptSessions = new Map<string, QuizEdgeCheckInSession>();
 const EDGE_ATTEMPT_STORAGE_PREFIX = '@baci/quiz-edge-attempt:';
 const EDGE_EVENT_STORAGE_PREFIX = '@baci/quiz-edge-event:';
+const EDGE_MERCHANT_LATEST_PREFIX = '@baci/quiz-edge-merchant-latest:';
 
 function sessionKey(eventId: string, expectedUserId?: string): string {
   return `${eventId}:${expectedUserId ?? 'anon'}`;
@@ -39,13 +40,58 @@ export function saveQuizEdgeSession(
 ): void {
   const key = sessionKey(eventId, session.expectedUserId);
   activeEdgeSessions.set(key, session);
+  const serialized = JSON.stringify(session);
+  AsyncStorage.setItem(`${EDGE_EVENT_STORAGE_PREFIX}${key}`, serialized).catch(
+    () => undefined
+  );
   AsyncStorage.setItem(
-    `${EDGE_EVENT_STORAGE_PREFIX}${key}`,
-    JSON.stringify(session)
+    `${EDGE_MERCHANT_LATEST_PREFIX}${session.merchantId}`,
+    serialized
   ).catch(() => undefined);
 }
 
 const QUIZ_EDGE_TICKET_END_GRACE_MS = 60_000;
+
+function readTicketExpiresAtMs(ticket: string): number | null {
+  try {
+    const parts = ticket.split('.');
+    if (parts.length < 3 || !parts[1]) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const decoded =
+      typeof atob === 'function'
+        ? atob(padded)
+        : Buffer.from(padded, 'base64').toString('utf8');
+    const payload = JSON.parse(decoded) as { expiresAtMs?: unknown };
+    return typeof payload.expiresAtMs === 'number' &&
+      Number.isFinite(payload.expiresAtMs)
+      ? payload.expiresAtMs
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function isUsableEdgeTicketSession(
+  session: QuizEdgeCheckInSession,
+  nowMs: number,
+  merchantId?: string
+): boolean {
+  if (merchantId && session.merchantId !== merchantId) return false;
+  if (!session.ticket) return false;
+  const endsAtMs = Date.parse(session.endsAt);
+  if (
+    !Number.isFinite(endsAtMs) ||
+    endsAtMs + QUIZ_EDGE_TICKET_END_GRACE_MS <= nowMs
+  ) {
+    return false;
+  }
+  const ticketExpMs = readTicketExpiresAtMs(session.ticket);
+  if (ticketExpMs !== null && ticketExpMs <= nowMs) {
+    return false;
+  }
+  return true;
+}
 
 /**
  * Returns the most recently cached unexpired merchant-scoped edge admission
@@ -58,17 +104,49 @@ export function getActiveQuizEdgeTicket(
 ): string | null {
   const sessions = Array.from(activeEdgeSessions.values()).reverse();
   for (const session of sessions) {
-    if (merchantId && session.merchantId !== merchantId) continue;
-    const endsAtMs = Date.parse(session.endsAt);
-    if (
-      Number.isFinite(endsAtMs) &&
-      endsAtMs + QUIZ_EDGE_TICKET_END_GRACE_MS > nowMs &&
-      session.ticket
-    ) {
+    if (isUsableEdgeTicketSession(session, nowMs, merchantId)) {
       return session.ticket;
     }
   }
   return null;
+}
+
+/**
+ * Resolves a merchant-scoped edge admission ticket from memory or hydrates the
+ * last persisted session for that merchant from AsyncStorage after a cold start.
+ */
+export async function resolveActiveQuizEdgeTicket(
+  merchantId?: string,
+  nowMs = Date.now()
+): Promise<string | null> {
+  const cached = getActiveQuizEdgeTicket(nowMs, merchantId);
+  if (cached || !merchantId) return cached;
+  try {
+    const raw = await AsyncStorage.getItem(
+      `${EDGE_MERCHANT_LATEST_PREFIX}${merchantId}`
+    );
+    if (!raw) return null;
+    const rawJson = JSON.parse(raw) as Record<string, unknown>;
+    const parsed = quizEdgeCheckInResponseSchema.safeParse(rawJson);
+    if (!parsed.success) return null;
+    const session: QuizEdgeCheckInSession = {
+      ...parsed.data,
+      edgeBaseUrl: parsed.data.edgeBaseUrl.replace(/\/$/, ''),
+      expectedUserId:
+        typeof rawJson.expectedUserId === 'string'
+          ? rawJson.expectedUserId
+          : undefined,
+    };
+    activeEdgeSessions.set(
+      sessionKey(session.eventId, session.expectedUserId),
+      session
+    );
+    return isUsableEdgeTicketSession(session, nowMs, merchantId)
+      ? session.ticket
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function resolveQuizEdgeSessionForEvent(
@@ -181,6 +259,11 @@ export function clearQuizEdgeSession(
   AsyncStorage.removeItem(`${EDGE_EVENT_STORAGE_PREFIX}${key}`).catch(
     () => undefined
   );
+  if (existing) {
+    AsyncStorage.removeItem(
+      `${EDGE_MERCHANT_LATEST_PREFIX}${existing.merchantId}`
+    ).catch(() => undefined);
+  }
   const matchesSession = (session: QuizEdgeCheckInSession): boolean =>
     session === existing ||
     (session.eventId === eventId &&

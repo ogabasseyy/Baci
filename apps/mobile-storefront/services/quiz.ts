@@ -7,7 +7,7 @@ import {
   quizResultSchema,
 } from '@/schemas/quiz-schemas';
 import { fetchQuizEventsFromEdge } from '@/services/quiz-edge-events';
-import { getActiveQuizEdgeTicket } from '@/services/quiz-edge-session';
+import { resolveActiveQuizEdgeTicket } from '@/services/quiz-edge-session';
 import { requestQuiz, requestQuizV2 } from '@/services/quiz-request';
 import { getOptionalString } from '@/services/quiz-service-utils';
 import type {
@@ -82,9 +82,8 @@ export async function fetchQuizEvents(
   options: QuizServiceOptions = {}
 ): Promise<QuizEvent[]> {
   if (!options.baseUrl) {
-    const admissionTicket = getActiveQuizEdgeTicket(
-      Date.now(),
-      getOptionalString(CONFIG.merchantId)
+    const admissionTicket = await resolveActiveQuizEdgeTicket(
+      getOptionalString(CONFIG.MERCHANT_ID)
     );
     if (admissionTicket) {
       const edgeEvents = await fetchQuizEventsFromEdge(

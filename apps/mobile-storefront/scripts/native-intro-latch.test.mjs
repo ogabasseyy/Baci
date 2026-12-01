@@ -85,3 +85,19 @@ test('native splash watchdog releases the recovery screen within fifteen seconds
   assert.match(ios, /DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ Self\.watchdogSeconds\) \{ \[weak self\] in[\s\S]*?self\.finishDismiss\(\)/);
   assert.match(ios, /private func finishDismiss\(\)[\s\S]*?setVisible\(false\)/);
 });
+
+test('seasonal festive-cap layer is stripped outside December on both iOS and Android', () => {
+  const packageRoot = new URL('../../../node_modules/react-native-splash-motion/', import.meta.url);
+  const iosPlayer = readFileSync(new URL('ios/LottieSplashPlayer.swift', packageRoot), 'utf8');
+  const androidPlayer = readFileSync(
+    new URL('android/src/main/java/com/margelo/nitro/splashmotion/players/LottieSplashPlayer.kt', packageRoot),
+    'utf8'
+  );
+  assert.match(iosPlayer, /let resolvedData = Self\.applySeasonalLayers\(to: data\)\s*guard let animation = try\? JSONDecoder\(\)\.decode\(LottieAnimation\.self, from: resolvedData\)/);
+  assert.match(iosPlayer, /Calendar\.current\.component\(\.month, from: date\) != 12/);
+  assert.match(iosPlayer, /"festive-cap"/);
+  assert.match(androidPlayer, /val resolvedBytes = applySeasonalLayers\(bytes\)\s*val result = LottieCompositionFactory\.fromJsonInputStreamSync\(ByteArrayInputStream\(resolvedBytes\), CACHE_KEY\)/);
+  assert.match(androidPlayer, /month == Calendar\.DECEMBER/);
+  assert.match(androidPlayer, /FESTIVE_CAP_LAYER = "festive-cap"/);
+  assert.match(androidPlayer, /fun preload\(bytes: ByteArray\) \{\s*val resolvedBytes = applySeasonalLayers\(bytes\)\s*LottieCompositionFactory\.fromJsonInputStream\(ByteArrayInputStream\(resolvedBytes\), CACHE_KEY\)/);
+});

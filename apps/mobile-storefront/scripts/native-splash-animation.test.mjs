@@ -3,70 +3,95 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createSplashAnimation } from './native-splash-animation.mjs';
 
-test('native splash embeds all artwork and preserves independent motion layers', () => {
+test('native splash builds a lightweight vector flagship reveal with seasonal festive-cap and bouncy mascot', () => {
   const animation = createSplashAnimation();
-  assert.deepEqual([animation.w, animation.h, animation.fr, animation.op], [450, 876, 30, 180]);
-  const background = animation.assets.find((asset) => asset.id === 'background');
-  assert.ok(background.p.startsWith('data:image/jpeg;base64,'), 'opaque background ships as JPEG');
-  assert.deepEqual([background.w, background.h], [450, 876]);
-  assert.ok(animation.assets.filter((asset) => asset !== background).every((asset) => asset.p.startsWith('data:image/png;base64,')));
-  assert.ok(JSON.stringify(animation).length < 600_000, 'the launch animation stays small enough to decode quickly');
-  const find = (name) => animation.layers.find((layer) => layer.nm === name);
-  for (const name of ['phone-motion', 'leg-front', 'leg-back', 'torso', 'logo-mark', 'logo-wordmark', 'tagline', 'cloud-1', 'cloud-2', 'cloud-3', 'earbuds', 'watch', 'laptop', 'controller', 'loading-message']) assert.ok(find(name), `${name} missing`);
-  assert.equal(find('orbit-trail'), undefined, 'gadgets no longer have a curved trail');
-  assert.equal(find('logo-mark').ks.o.k.at(-1).s[0], 100, 'logo remains visible when playback finishes');
-  assert.equal(find('tagline').ks.o.k.at(-1).s[0], 100, 'tagline remains visible when playback finishes');
-  assert.equal(find('leg-front').parent, find('phone-motion').ind);
-  assert.equal(find('leg-back').parent, find('phone-motion').ind);
-  assert.notDeepEqual(find('leg-front').ks.r.k[0].s, find('leg-back').ks.r.k[0].s);
-  assert.ok(find('phone-motion').ks.p.k.at(-1).s[0] > find('phone-motion').ks.p.k[0].s[0]);
-  assert.ok(find('cloud-1').ks.p.k.at(-1).s[0] < find('cloud-1').ks.p.k[0].s[0]);
-  assert.ok(find('watch').ks.o.k[1].t < find('laptop').ks.o.k[1].t);
-  const walker = find('phone-motion');
-  const walkerFrames = walker.ks.p.k;
-  const [start, middle] = walkerFrames;
-  const torso = find('torso');
-  const torsoAsset = animation.assets.find((asset) => asset.id === torso.refId);
-  const halfTorso = torsoAsset.w * torso.ks.s.k[0] / 200;
-  const firstOpaqueFrame = torso.ks.o.k[1].t;
-  const walkerAtFirstOpaque = start.s[0] + (middle.s[0] - start.s[0]) * firstOpaqueFrame / middle.t;
-  assert.ok(start.s[0] + torso.ks.p.k[0] - halfTorso <= 0, 'phone enters from the left edge');
-  assert.ok(walkerAtFirstOpaque + torso.ks.p.k[0] + halfTorso <= animation.w / 4, 'the first fully visible pose stays in the left quarter');
-  const [endX] = walkerFrames.at(-1).s;
-  assert.ok(endX >= animation.w + 100, 'phone exits completely to the right');
-  assert.ok(walkerFrames.every((frame, index) => !index || frame.s[0] > walkerFrames[index - 1].s[0]), 'walker keeps moving right');
-  for (const name of ['leg-front', 'leg-back']) {
-    const rotation = find(name).ks.r.k;
-    assert.ok(rotation.at(-1).t > animation.op, `${name} keeps cycling through the exit`);
-    assert.notDeepEqual(rotation.at(-1).s, rotation.at(-2).s, `${name} does not settle before exit`);
-  }
-  for (const name of ['earbuds', 'watch', 'laptop', 'controller']) {
-    const device = find(name);
-    assert.equal(device.parent, walker.ind, `${name} follows the phone`);
-    assert.equal(device.ks.p.a, 0, `${name} retains its position relative to the phone`);
-    assert.equal(device.ks.o.k.at(-1).s[0], 100, `${name} remains visible`);
-    const asset = animation.assets.find((entry) => entry.id === device.refId);
-    const width = asset.w * device.ks.s.k[0] / 100;
-    const height = asset.h * device.ks.s.k[1] / 100;
-    for (const { s: [, y] } of walker.ks.p.k) {
-      const [, dy] = device.ks.p.k;
-      assert.ok(y + dy - height / 2 >= 0 && y + dy + height / 2 <= animation.h, `${name} vertical bounds`);
-    }
-    const fullyVisible = device.ks.o.k[2].t;
-    const parentX = start.s[0] + (middle.s[0] - start.s[0]) * fullyVisible / middle.t;
-    assert.ok(parentX + device.ks.p.k[0] - width / 2 >= 0, `${name} is on screen when fully visible`);
-    assert.ok(endX + device.ks.p.k[0] - width / 2 >= animation.w, `${name} exits right`);
-  }
-  const wordmark = find('logo-wordmark');
-  const wordmarkAsset = animation.assets.find((entry) => entry.id === wordmark.refId);
-  const wordmarkWidth = wordmarkAsset.w * wordmark.ks.s.k[0] / 100;
+  assert.deepEqual(
+    [animation.w, animation.h, animation.fr, animation.op],
+    [450, 876, 30, 105]
+  );
+
+  // Only crisp brand PNGs (mark, wordmark, tagline) — background & mascot are pure vectors
+  assert.deepEqual(
+    animation.assets.map((asset) => asset.id),
+    ['mark', 'wordmark', 'tagline']
+  );
   assert.ok(
-    wordmark.ks.p.k[0] + wordmarkWidth / 2 <= 380,
+    animation.assets.every((asset) =>
+      asset.p.startsWith('data:image/png;base64,')
+    )
+  );
+  assert.ok(
+    JSON.stringify(animation).length < 120_000,
+    'the launch animation stays under 120 KB for fast cold-start decode'
+  );
+
+  const find = (name) => animation.layers.find((layer) => layer.nm === name);
+  for (const name of [
+    'festive-cap',
+    'logo-mark',
+    'wordmark-matte',
+    'logo-wordmark',
+    'mark-ring-trace',
+    'accent-hairline',
+    'tagline',
+    'phone-motion',
+    'torso',
+    'leg-front',
+    'leg-back',
+    'arm-front',
+    'arm-back',
+    'mascot-shadow',
+    'horizon-glow',
+    'ambient-glow',
+    'background',
+  ]) {
+    assert.ok(find(name), `${name} missing`);
+  }
+
+  // Official 1:1 brand ratio: mark and wordmark settle at the exact same scale
+  const mark = find('logo-mark');
+  const wordmark = find('logo-wordmark');
+  assert.equal(mark.ks.s.k.at(-1).s[0], wordmark.ks.s.k[0]);
+  assert.equal(mark.ks.o.k.at(-1).s[0], 100);
+  assert.equal(wordmark.ks.o.k.at(-1).s[0], 100);
+  assert.equal(find('tagline').ks.o.k.at(-1).s[0], 94);
+  assert.equal(find('festive-cap').ks.o.k.at(-1).s[0], 100);
+
+  // Wordmark keeps comfortable horizontal margin inside tall-phone cover crop
+  const wordmarkAsset = animation.assets.find(
+    (entry) => entry.id === wordmark.refId
+  );
+  const wordmarkWidth = (wordmarkAsset.w * wordmark.ks.s.k[0]) / 100;
+  assert.ok(
+    wordmark.ks.p.k.at(-1).s[0] + wordmarkWidth / 2 <= 380,
     'wordmark keeps comfortable horizontal margin inside tall-phone cover crop'
   );
+
+  // Mascot moves cleanly left-to-right with step bounce and exits right
+  const walker = find('phone-motion');
+  assert.equal(find('torso').parent, walker.ind);
+  assert.equal(find('leg-front').parent, walker.ind);
+  assert.equal(find('leg-back').parent, walker.ind);
+  assert.ok(walker.ks.p.k[0].s[0] < 0, 'mascot enters from the left');
   assert.ok(
-    find('cloud-1').ks.p.k[0].s[1] >= 100,
-    'top cloud clears the iOS status bar / Dynamic Island region'
+    walker.ks.p.k.at(-1).s[0] > animation.w,
+    'mascot exits completely to the right'
   );
-  assert.deepEqual(JSON.parse(readFileSync(new URL('../assets/splash-scene/native-splash.json', import.meta.url))), animation);
+  const shadow = find('mascot-shadow');
+  const hipSeparations = walker.ks.p.k.map(
+    (frame, idx) => shadow.ks.p.k[idx].s[1] - frame.s[1]
+  );
+  assert.ok(
+    Math.max(...hipSeparations) - Math.min(...hipSeparations) >= 8,
+    'mascot has vertical step bounce relative to the curved horizon floor'
+  );
+
+  assert.deepEqual(
+    JSON.parse(
+      readFileSync(
+        new URL('../assets/splash-scene/native-splash.json', import.meta.url)
+      )
+    ),
+    animation
+  );
 });

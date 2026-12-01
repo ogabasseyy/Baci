@@ -1,72 +1,899 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// Lightweight raster layers preserve the approved illustration. The tagline is
-// baked into a transparent PNG to avoid platform-dependent font substitution.
-const TAGLINE = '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';
-const duration = 180;
-// Scale foreground artwork inside the full-bleed 450x876 canvas so `fit: 'cover'`
-// on tall phones keeps the logo, clouds, and mascot inside comfortable margins.
-const FOREGROUND_SCALE = 0.82;
-const scaleX = (x) => Math.round((225 + (x - 225) * FOREGROUND_SCALE) * 100) / 100;
-const scaleSize = (size) => Math.round(size * FOREGROUND_SCALE * 100) / 100;
+const WIDTH = 450;
+const HEIGHT = 876;
+const FPS = 30;
+const DURATION = 105; // 3.5s @ 30fps
+const CY = 418;
+
+const EASE_OUT_EXPO = { i: { x: [0.16], y: [1] }, o: { x: [0.3], y: [0] } };
+const EASE_IN_OUT = { i: { x: [0.42], y: [1] }, o: { x: [0.58], y: [0] } };
+const SPRING_OUT = { i: { x: [0.18], y: [1] }, o: { x: [0.22], y: [0] } };
+
 const still = (k) => ({ a: 0, k });
-const easing = { i: { x: [0.42], y: [1] }, o: { x: [0.58], y: [0] } };
-const linearEasing = { i: { x: [1], y: [1] }, o: { x: [0], y: [0] } };
-function animate(points, linear = false) {
-  return { a: 1, k: points.map(([t, s], index) => index === points.length - 1 ? { t, s } : { t, s, e: points[index + 1][1], ...(linear ? linearEasing : easing) }) };
-}
-export function createSplashAnimation() {
-  // The opaque background ships as JPEG (about a tenth of the PNG's size) so
-  // the launch animation has less to decode; layers with transparency stay PNG.
-  const background = readFileSync(new URL('../assets/splash-scene/background.jpg', import.meta.url));
-  const backgroundSize = readFileSync(new URL('../assets/splash-scene/background.png', import.meta.url));
-  const assets = [{ id: 'background', w: backgroundSize.readUInt32BE(16), h: backgroundSize.readUInt32BE(20), u: '', p: `data:image/jpeg;base64,${background.toString('base64')}`, e: 1 }];
-  const files = ['cloud','mark','wordmark','torso','leg','device-0','device-1','device-2','device-3','loading-message'];
-  assets.push(...files.map((name) => {
-    const data = readFileSync(new URL(`../assets/splash-scene/${name}.png`, import.meta.url));
-    return { id: name, w: data.readUInt32BE(16), h: data.readUInt32BE(20), u: '', p: `data:image/png;base64,${data.toString('base64')}`, e: 1 };
-  }));
-  const tagline = Buffer.from(TAGLINE, 'base64');
-  assets.push({ id: 'tagline', w: tagline.readUInt32BE(16), h: tagline.readUInt32BE(20), u: '', p: `data:image/png;base64,${TAGLINE}`, e: 1 });
-  let id = 0;
-  const image = (name, ref, x, y, width, opts = {}) => {
-    const asset = assets.find((entry) => entry.id === ref);
-    const scale = width / asset.w * 100;
-    return { ddd: 0, ind: ++id, ty: 2, nm: name, refId: ref, sr: 1, ...(opts.parent ? { parent: opts.parent } : {}), ks: { o: opts.opacity ?? still(100), r: opts.rotation ?? still(0), p: opts.position ?? still([x,y,0]), a: still(opts.anchor ?? [asset.w/2,asset.h/2,0]), s: still([scale,scale,100]) }, ao: 0, ip: 0, op: duration, st: 0, bm: 0 };
+const tr = () => ({
+  ty: 'tr',
+  p: still([0, 0]),
+  a: still([0, 0]),
+  s: still([100, 100]),
+  r: still(0),
+  o: still(100),
+});
+
+function animate(points, ease = EASE_OUT_EXPO) {
+  return {
+    a: 1,
+    k: points.map(([t, s], index) => {
+      if (index === points.length - 1) return { t, s };
+      const dim = s.length;
+      return {
+        t,
+        s,
+        e: points[index + 1][1],
+        i: {
+          x: Array(dim).fill(ease.i.x[0]),
+          y: Array(dim).fill(ease.i.y[0]),
+        },
+        o: {
+          x: Array(dim).fill(ease.o.x[0]),
+          y: Array(dim).fill(ease.o.y[0]),
+        },
+      };
+    }),
   };
-  const layers = [];
-  // A parent layer keeps the feet and body together along the floor.
-  const walker = { ddd: 0, ind: ++id, ty: 3, nm: 'phone-motion', sr: 1, ks: { o: animate([[0,[0]],[9,[100]],[180,[100]]]), r: still(0), p: animate([[0,[-90,568,0]],[90,[245,581,0]],[180,[550,607,0]]], true), a: still([0,0,0]), s: still([100,100,100]) }, ao: 0, ip: 0, op: duration, st: 0, bm: 0 };
-  const phoneFade = animate([[0,[0]],[9,[100]],[180,[100]]]);
-  const torso = image('torso','torso',scaleSize(81),scaleSize(65),scaleSize(162),{parent:walker.ind,opacity:phoneFade});
-  const legAsset = assets.find((asset) => asset.id === 'leg');
-  const legWidth = scaleSize(61.56);
-  const legFrames = [];
-  for (let t=0; t<=duration+21; t+=21) legFrames.push([t, [Math.round((t/21)%2 === 0 ? -34 : 34)]]);
-  const legFront = image('leg-front','leg',scaleSize(110),scaleSize(105),legWidth,{parent:walker.ind, anchor:[legAsset.w * .45,legAsset.h * .08,0],rotation:animate(legFrames),opacity:phoneFade});
-  const legBack = image('leg-back','leg',scaleSize(76),scaleSize(105),legWidth,{parent:walker.ind, anchor:[legAsset.w * .45,legAsset.h * .08,0],rotation:animate(legFrames.map(([t,[angle]])=>[t,[angle === 0 ? 0 : -angle]])),opacity:animate([[0,[0]],[9,[78]],[180,[78]]])});
-  // Layers are ordered front to back by Lottie.
-  layers.push(torso, legFront, legBack, walker);
-  // Devices share the walker's translation and retain their relative positions.
-  const devices = [
-    ['earbuds', 'device-0', 0, scaleSize(64), scaleSize(65), scaleSize(-115)],
-    ['watch', 'device-2', 14, scaleSize(62), scaleSize(135), scaleSize(-55)],
-    ['laptop', 'device-1', 33, scaleSize(96), scaleSize(145), scaleSize(-125)],
-    ['controller', 'device-3', 53, scaleSize(70), scaleSize(195), scaleSize(-55)],
-  ];
-  for (const [name, ref, delay, width, x, y] of devices) {
-    layers.push(image(name,ref,x,y,width,{parent:walker.ind,opacity:animate([[0,[0]],[delay+10,[0]],[delay+25,[100]],[180,[100]]])}));
-  }
-  const logoFade=animate([[0,[0]],[18,[100]],[180,[100]]]);
-  layers.push(image('logo-mark','mark',scaleX(80),289,scaleSize(49),{rotation:animate([[0,[0]],[16,[0]],[47,[360]],[180,[360]]]),opacity:logoFade}));
-  layers.push(image('logo-wordmark','wordmark',scaleX(248),289,scaleSize(289),{opacity:logoFade}));
-  layers.push(image('tagline','tagline',225,335,scaleSize(230),{opacity:animate([[0,[0]],[22,[0]],[40,[100]],[180,[100]]])}));
-  layers.push(image('loading-message','loading-message',225,382,scaleSize(218),{opacity:animate([[0,[0]],[152,[0]],[178,[100]],[180,[100]]])}));
-  for (const [name,x,y,width] of [['cloud-1',114,110,scaleSize(243)],['cloud-2',342,150,scaleSize(171)],['cloud-3',229,210,scaleSize(112)]]) {
-    layers.push(image(name,'cloud',x,y,width,{position:animate([[0,[x+width*.16,y,0]],[180,[x-width*.16,y,0]]],true)}));
-  }
-  layers.push(image('background','background',225,438,450));
-  return {v:'5.7.4',fr:30,ip:0,op:duration,w:450,h:876,nm:'Ogabassey native splash',ddd:0,assets,layers,markers:[{tm:0,cm:'loop',dr:duration}]};
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) writeFileSync(new URL('../assets/splash-scene/native-splash.json', import.meta.url), JSON.stringify(createSplashAnimation()));
+
+function shapeLayer(ind, name, ks, shapes, extra = {}) {
+  return {
+    ddd: 0,
+    ind,
+    ty: 4,
+    nm: name,
+    sr: 1,
+    ks: {
+      o: ks.o ?? still(100),
+      r: ks.r ?? still(0),
+      p: ks.p ?? still([0, 0, 0]),
+      a: ks.a ?? still([0, 0, 0]),
+      s: ks.s ?? still([100, 100, 100]),
+    },
+    shapes,
+    ao: 0,
+    ip: 0,
+    op: DURATION,
+    st: 0,
+    bm: 0,
+    ...extra,
+  };
+}
+
+function buildSparkleLayers(nextInd) {
+  const specs = [
+    [64, 130, 2.2, 6, 24, 0.2, true],
+    [145, 195, 1.6, -5, 18, 1.4, false],
+    [295, 145, 2.4, 8, 22, 2.7, true],
+    [385, 215, 1.7, -6, 20, 0.9, false],
+    [105, 300, 1.5, 5, 16, 3.8, false],
+    [350, 315, 2.0, -4, 19, 4.5, true],
+    [215, 165, 1.4, 4, 15, 5.1, false],
+    [78, 530, 1.9, 7, 20, 2.1, true],
+    [365, 545, 1.7, -7, 18, 3.3, false],
+    [175, 610, 2.2, 5, 16, 1.1, true],
+    [285, 590, 1.5, -4, 17, 4.9, false],
+  ];
+
+  return specs.map(([x, y, r, vx, vy, phase, warm], idx) => {
+    const color = warm ? [1, 0.92, 0.86, 1] : [1, 0.86, 0.9, 1];
+    const peak = Math.round((55 + (idx % 3) * 12) * (warm ? 1 : 0.9));
+    const mid = Math.round(peak * 0.45);
+    const tMid = Math.round(35 + ((phase * 11) % 35));
+    return shapeLayer(
+      nextInd(),
+      `sparkle-${idx + 1}`,
+      {
+        o: animate(
+          [
+            [0, [0]],
+            [14, [mid]],
+            [tMid, [peak]],
+            [Math.min(DURATION - 10, tMid + 28), [mid]],
+            [DURATION, [peak]],
+          ],
+          EASE_IN_OUT
+        ),
+        p: animate(
+          [
+            [0, [x, y, 0]],
+            [DURATION, [x + vx, y + vy, 0]],
+          ],
+          EASE_IN_OUT
+        ),
+      },
+      [
+        {
+          ty: 'gr',
+          nm: 'Dot',
+          it: [
+            { ty: 'el', d: 1, s: still([r * 2, r * 2]), p: still([0, 0]), nm: 'Core' },
+            { ty: 'fl', c: still(color), o: still(100), r: 1, nm: 'Fill' },
+            tr(),
+          ],
+        },
+      ]
+    );
+  });
+}
+
+function buildFestiveCapLayer(nextInd, markFinalX) {
+  // Single self-contained "festive-cap" layer so native iOS/Android strip it
+  // automatically outside December (Jan–Nov) and show it Dec 1–31.
+  return shapeLayer(
+    nextInd(),
+    'festive-cap',
+    {
+      o: animate([
+        [0, [0]],
+        [36, [0]],
+        [41, [100]],
+        [DURATION, [100]],
+      ]),
+      p: animate([
+        [0, [markFinalX - 2, CY - 78, 0]],
+        [36, [markFinalX - 2, CY - 78, 0]],
+        [48, [markFinalX - 2, CY - 19, 0]],
+        [53, [markFinalX - 2, CY - 22, 0]],
+        [58, [markFinalX - 2, CY - 19.5, 0]],
+        [DURATION, [markFinalX - 2, CY - 19.5, 0]],
+      ]),
+      r: animate([
+        [0, [-30]],
+        [36, [-30]],
+        [48, [-10]],
+        [54, [-18]],
+        [60, [-14]],
+        [DURATION, [-14]],
+      ]),
+      s: animate(
+        [
+          [0, [92, 108, 100]],
+          [36, [92, 108, 100]],
+          [46, [95, 106, 100]],
+          [49, [112, 86, 100]],
+          [55, [98, 103, 100]],
+          [60, [100, 100, 100]],
+          [DURATION, [100, 100, 100]],
+        ],
+        EASE_IN_OUT
+      ),
+    },
+    [
+      {
+        ty: 'gr',
+        nm: 'PomPom',
+        it: [
+          { ty: 'el', d: 1, s: still([8.8, 8.8]), p: still([17.5, -3.5]), nm: 'Ball' },
+          { ty: 'fl', c: still([1, 1, 1, 1]), o: still(100), r: 1, nm: 'Fill' },
+          tr(),
+        ],
+      },
+      {
+        ty: 'gr',
+        nm: 'Brim',
+        it: [
+          { ty: 'rc', d: 1, s: still([33, 7.5]), p: still([0, 0]), r: still(3.8), nm: 'Pill' },
+          { ty: 'fl', c: still([1, 1, 1, 1]), o: still(100), r: 1, nm: 'Fill' },
+          tr(),
+        ],
+      },
+      {
+        ty: 'gr',
+        nm: 'HatBody',
+        it: [
+          {
+            ty: 'sh',
+            d: 1,
+            ks: still({
+              c: true,
+              v: [
+                [-14, 0],
+                [8, -19],
+                [17, -4],
+                [6, -7],
+                [14, 0],
+              ],
+              i: [
+                [0, 0],
+                [-10, -4],
+                [1, -4],
+                [4, -3],
+                [-1, -1],
+              ],
+              o: [
+                [1, -15],
+                [7, 3],
+                [-2, -5],
+                [4, 3],
+                [0, 0],
+              ],
+            }),
+            nm: 'Cone',
+          },
+          { ty: 'fl', c: still([0.88, 0.13, 0.18, 1]), o: still(100), r: 1, nm: 'Fill' },
+          tr(),
+        ],
+      },
+    ]
+  );
+}
+
+function buildMascotLayers(nextInd) {
+  const startFrame = 10;
+  const endFrame = 103;
+  const steps = 13; // ~6.5 brisk strides across screen
+  const posFrames = [];
+  const shadowPosFrames = [];
+  const shadowScaleFrames = [];
+  const legFrontFrames = [];
+  const legBackFrames = [];
+  const armFrontFrames = [];
+  const armBackFrames = [];
+  const tiltFrames = [];
+
+  for (let i = 0; i <= steps * 2; i++) {
+    const frac = i / (steps * 2);
+    const t = Math.round((startFrame + frac * (endFrame - startFrame)) * 10) / 10;
+    const x = Math.round((-55 + frac * 565) * 10) / 10;
+    const normX = (x - 225) / 225;
+    const floorY = 768 + normX * normX * 10;
+    const isApex = i % 2 === 1;
+    const bounce = isApex ? 10.5 : 0;
+    const hipY = Math.round((floorY - 30 - bounce) * 10) / 10;
+    posFrames.push([t, [x, hipY, 0]]);
+    shadowPosFrames.push([t, [x, Math.round((floorY + 2) * 10) / 10, 0]]);
+    const sScale = isApex ? 74 : 100;
+    shadowScaleFrames.push([t, [sScale, sScale, 100]]);
+
+    const phase = i % 4;
+    const swing = phase === 1 ? 26 : phase === 3 ? -26 : 0;
+    legFrontFrames.push([t, [swing]]);
+    legBackFrames.push([t, [swing === 0 ? 0 : -swing]]);
+    armFrontFrames.push([t, [-swing + 16]]);
+    armBackFrames.push([t, [swing - 16]]);
+    tiltFrames.push([t, [isApex ? 8.5 : 4.5]]);
+  }
+
+  const fade = animate([
+    [0, [0]],
+    [startFrame, [0]],
+    [startFrame + 6, [100]],
+    [endFrame - 7, [100]],
+    [endFrame, [0]],
+    [DURATION, [0]],
+  ]);
+
+  const walkerInd = nextInd();
+  const walker = {
+    ddd: 0,
+    ind: walkerInd,
+    ty: 3,
+    nm: 'phone-motion',
+    sr: 1,
+    ks: {
+      o: fade,
+      r: still(0),
+      p: animate(posFrames, EASE_IN_OUT),
+      a: still([0, 0, 0]),
+      s: still([100, 100, 100]),
+    },
+    ao: 0,
+    ip: 0,
+    op: DURATION,
+    st: 0,
+    bm: 0,
+  };
+
+  const makeLeg = (name, rotFrames, isBack) =>
+    shapeLayer(
+      nextInd(),
+      name,
+      {
+        o: fade,
+        r: animate(rotFrames, EASE_IN_OUT),
+        p: still([0, 0, 0]),
+      },
+      [
+        {
+          ty: 'gr',
+          nm: 'Sneaker',
+          it: [
+            { ty: 'rc', d: 1, s: still([20, 3.2]), p: still([4.5, 27]), r: still(1.6), nm: 'Sole' },
+            { ty: 'fl', c: still(isBack ? [0.83, 0.78, 0.8, 1] : [1, 1, 1, 1]), o: still(100), r: 1, nm: 'SoleFill' },
+            tr(),
+          ],
+        },
+        {
+          ty: 'gr',
+          nm: 'ShoeTop',
+          it: [
+            { ty: 'rc', d: 1, s: still([19, 8.5]), p: still([4, 23]), r: still(4), nm: 'Upper' },
+            { ty: 'fl', c: still(isBack ? [0.71, 0.09, 0.13, 1] : [0.9, 0.13, 0.18, 1]), o: still(100), r: 1, nm: 'UpperFill' },
+            tr(),
+          ],
+        },
+        {
+          ty: 'gr',
+          nm: 'Stem',
+          it: [
+            { ty: 'rc', d: 1, s: still([4.8, 22]), p: still([0, 11]), r: still(2.4), nm: 'Bar' },
+            { ty: 'fl', c: still(isBack ? [0.48, 0.06, 0.1, 1] : [0.66, 0.09, 0.13, 1]), o: still(100), r: 1, nm: 'StemFill' },
+            tr(),
+          ],
+        },
+      ],
+      { parent: walkerInd }
+    );
+
+  const makeArm = (name, x, rotFrames, isBack) =>
+    shapeLayer(
+      nextInd(),
+      name,
+      {
+        o: fade,
+        r: animate(rotFrames, EASE_IN_OUT),
+        p: still([x, -32, 0]),
+      },
+      [
+        {
+          ty: 'gr',
+          nm: 'Hand',
+          it: [
+            { ty: 'el', d: 1, s: still([9, 9]), p: still([isBack ? 10 : -10, 16]), nm: 'Glove' },
+            { ty: 'fl', c: still(isBack ? [0.9, 0.85, 0.87, 1] : [1, 1, 1, 1]), o: still(100), r: 1, nm: 'GloveFill' },
+            tr(),
+          ],
+        },
+        {
+          ty: 'gr',
+          nm: 'Limb',
+          it: [
+            { ty: 'rc', d: 1, s: still([4.6, 17]), p: still([isBack ? 5 : -5, 8]), r: still(2.3), nm: 'Arm' },
+            { ty: 'fl', c: still(isBack ? [0.55, 0.07, 0.11, 1] : [0.72, 0.09, 0.14, 1]), o: still(100), r: 1, nm: 'ArmFill' },
+            tr(),
+          ],
+        },
+      ],
+      { parent: walkerInd }
+    );
+
+  const torso = shapeLayer(
+    nextInd(),
+    'torso',
+    {
+      o: fade,
+      r: animate(tiltFrames, EASE_IN_OUT),
+      p: still([0, -34, 0]),
+    },
+    [
+      {
+        ty: 'gr',
+        nm: 'Smile',
+        it: [
+          {
+            ty: 'sh',
+            d: 1,
+            ks: still({
+              c: false,
+              v: [
+                [-4, 7],
+                [2.5, 11.5],
+                [9, 7],
+              ],
+              i: [
+                [0, 0],
+                [-3.5, 0],
+                [0, 0],
+              ],
+              o: [
+                [0, 0],
+                [3.5, 0],
+                [0, 0],
+              ],
+            }),
+            nm: 'Mouth',
+          },
+          { ty: 'st', c: still([1, 1, 1, 1]), o: still(100), w: still(2.4), lc: 2, lj: 2, nm: 'Stroke' },
+          tr(),
+        ],
+      },
+      {
+        ty: 'gr',
+        nm: 'Pupils',
+        it: [
+          { ty: 'el', d: 1, s: still([4.6, 6]), p: still([-4.1, -7.8]), nm: 'LeftPupil' },
+          { ty: 'el', d: 1, s: still([4.6, 6]), p: still([10.9, -7.8]), nm: 'RightPupil' },
+          { ty: 'fl', c: still([0.11, 0.02, 0.05, 1]), o: still(100), r: 1, nm: 'Fill' },
+          tr(),
+        ],
+      },
+      {
+        ty: 'gr',
+        nm: 'Eyes',
+        it: [
+          { ty: 'el', d: 1, s: still([8.8, 11.2]), p: still([-5.5, -8]), nm: 'LeftEye' },
+          { ty: 'el', d: 1, s: still([8.8, 11.2]), p: still([9.5, -8]), nm: 'RightEye' },
+          { ty: 'fl', c: still([1, 1, 1, 1]), o: still(100), r: 1, nm: 'Fill' },
+          tr(),
+        ],
+      },
+      {
+        ty: 'gr',
+        nm: 'CameraPill',
+        it: [
+          { ty: 'rc', d: 1, s: still([11, 3]), p: still([0, -28]), r: still(1.5), nm: 'Pill' },
+          { ty: 'fl', c: still([0.16, 0.03, 0.07, 1]), o: still(100), r: 1, nm: 'Fill' },
+          tr(),
+        ],
+      },
+      {
+        ty: 'gr',
+        nm: 'Screen',
+        it: [
+          { ty: 'rc', d: 1, s: still([41, 65]), p: still([0, 0]), r: still(8.5), nm: 'Face' },
+          { ty: 'fl', c: still([0.87, 0.13, 0.17, 1]), o: still(100), r: 1, nm: 'Fill' },
+          tr(),
+        ],
+      },
+      {
+        ty: 'gr',
+        nm: 'Bezel',
+        it: [
+          { ty: 'rc', d: 1, s: still([48, 72]), p: still([0, 0]), r: still(11), nm: 'Frame' },
+          { ty: 'fl', c: still([0.16, 0.03, 0.07, 1]), o: still(100), r: 1, nm: 'Fill' },
+          tr(),
+        ],
+      },
+    ],
+    { parent: walkerInd }
+  );
+
+  const shadow = shapeLayer(
+    nextInd(),
+    'mascot-shadow',
+    {
+      o: fade,
+      p: animate(shadowPosFrames, EASE_IN_OUT),
+      s: animate(shadowScaleFrames, EASE_IN_OUT),
+    },
+    [
+      {
+        ty: 'gr',
+        nm: 'Shadow',
+        it: [
+          { ty: 'el', d: 1, s: still([52, 11]), p: still([0, 0]), nm: 'Oval' },
+          { ty: 'fl', c: still([0.05, 0, 0.02, 1]), o: still(58), r: 1, nm: 'Fill' },
+          tr(),
+        ],
+      },
+    ]
+  );
+
+  // Front-to-back order
+  return [
+    makeArm('arm-front', -20, armFrontFrames, false),
+    torso,
+    makeLeg('leg-front', legFrontFrames, false),
+    makeLeg('leg-back', legBackFrames, true),
+    makeArm('arm-back', 18, armBackFrames, true),
+    walker,
+    shadow,
+  ];
+}
+
+export function createSplashAnimation() {
+  const readPng = (name) => {
+    const data = readFileSync(
+      new URL(`../assets/splash-scene/${name}.png`, import.meta.url)
+    );
+    return {
+      id: name,
+      w: data.readUInt32BE(16),
+      h: data.readUInt32BE(20),
+      u: '',
+      p: `data:image/png;base64,${data.toString('base64')}`,
+      e: 1,
+    };
+  };
+
+  const assets = [readPng('mark'), readPng('wordmark'), readPng('tagline')];
+  const [markAsset, wordmarkAsset, taglineAsset] = assets;
+
+  // Lock mark.png (174x212) and wordmark.png (1026x212) to one shared scale
+  // so the O-mark and "gabassey®" preserve the exact 1:1 official brand ratio.
+  const logoScale = 23.6; // percent -> mark 41.1px wide, wordmark 242.1px wide
+  const markFinalX = 95;
+  const wordFinalX = 240;
+  const tagScale = (206 / taglineAsset.w) * 100;
+
+  let id = 0;
+  const nextInd = () => ++id;
+
+  const layers = [
+    // Festive Christmas cap — automatically stripped natively Jan–Nov
+    buildFestiveCapLayer(nextInd, markFinalX),
+
+    // Kinetic O-mark
+    {
+      ddd: 0,
+      ind: nextInd(),
+      ty: 2,
+      nm: 'logo-mark',
+      refId: 'mark',
+      sr: 1,
+      ks: {
+        o: animate([
+          [0, [0]],
+          [4, [100]],
+          [DURATION, [100]],
+        ]),
+        r: animate(
+          [
+            [0, [-28]],
+            [18, [0]],
+            [DURATION, [0]],
+          ],
+          SPRING_OUT
+        ),
+        p: animate([
+          [0, [225, CY, 0]],
+          [20, [225, CY, 0]],
+          [42, [markFinalX, CY, 0]],
+          [DURATION, [markFinalX, CY, 0]],
+        ]),
+        a: still([markAsset.w / 2, markAsset.h / 2, 0]),
+        s: animate(
+          [
+            [0, [logoScale * 0.55, logoScale * 0.55, 100]],
+            [14, [logoScale * 1.14, logoScale * 1.14, 100]],
+            [20, [logoScale * 1.06, logoScale * 1.06, 100]],
+            [42, [logoScale, logoScale, 100]],
+            [DURATION, [logoScale, logoScale, 100]],
+          ],
+          SPRING_OUT
+        ),
+      },
+      ao: 0,
+      ip: 0,
+      op: DURATION,
+      st: 0,
+      bm: 0,
+    },
+
+    // Clip matte + masked wordmark ("gabassey®")
+    shapeLayer(
+      nextInd(),
+      'wordmark-matte',
+      {
+        p: animate([
+          [0, [118, CY, 0]],
+          [20, [118, CY, 0]],
+          [42, [244, CY, 0]],
+          [DURATION, [244, CY, 0]],
+        ]),
+        s: animate([
+          [0, [0, 100, 100]],
+          [20, [0, 100, 100]],
+          [42, [100, 100, 100]],
+          [DURATION, [100, 100, 100]],
+        ]),
+      },
+      [
+        {
+          ty: 'gr',
+          nm: 'Matte',
+          it: [
+            { ty: 'rc', d: 1, s: still([260, 76]), p: still([0, 0]), r: still(0), nm: 'Rect' },
+            { ty: 'fl', c: still([1, 1, 1, 1]), o: still(100), r: 1, nm: 'Fill' },
+            tr(),
+          ],
+        },
+      ],
+      { td: 1 }
+    ),
+    {
+      ddd: 0,
+      ind: nextInd(),
+      ty: 2,
+      nm: 'logo-wordmark',
+      refId: 'wordmark',
+      sr: 1,
+      tt: 1,
+      ks: {
+        o: animate([
+          [0, [0]],
+          [22, [0]],
+          [36, [100]],
+          [DURATION, [100]],
+        ]),
+        r: still(0),
+        p: animate([
+          [0, [wordFinalX - 24, CY, 0]],
+          [22, [wordFinalX - 24, CY, 0]],
+          [44, [wordFinalX, CY, 0]],
+          [DURATION, [wordFinalX, CY, 0]],
+        ]),
+        a: still([wordmarkAsset.w / 2, wordmarkAsset.h / 2, 0]),
+        s: still([logoScale, logoScale, 100]),
+      },
+      ao: 0,
+      ip: 0,
+      op: DURATION,
+      st: 0,
+      bm: 0,
+    },
+
+    // Precision crimson ring trace
+    shapeLayer(
+      nextInd(),
+      'mark-ring-trace',
+      {
+        o: animate([
+          [0, [0]],
+          [3, [95]],
+          [22, [70]],
+          [34, [0]],
+          [DURATION, [0]],
+        ]),
+        r: animate([
+          [0, [-90]],
+          [28, [45]],
+          [DURATION, [45]],
+        ]),
+        p: still([225, CY, 0]),
+        s: animate([
+          [0, [70, 70, 100]],
+          [18, [105, 105, 100]],
+          [34, [165, 165, 100]],
+          [DURATION, [165, 165, 100]],
+        ]),
+      },
+      [
+        {
+          ty: 'gr',
+          nm: 'Ring',
+          it: [
+            { ty: 'el', d: 1, s: still([76, 76]), p: still([0, 0]), nm: 'Ellipse' },
+            { ty: 'st', c: still([0.92, 0.14, 0.18, 1]), o: still(100), w: still(2.2), lc: 2, lj: 2, nm: 'Stroke' },
+            {
+              ty: 'tm',
+              s: animate([
+                [0, [0]],
+                [16, [0]],
+                [32, [100]],
+                [DURATION, [100]],
+              ]),
+              e: animate([
+                [0, [0]],
+                [16, [100]],
+                [DURATION, [100]],
+              ]),
+              o: still(0),
+              m: 1,
+              nm: 'Trim',
+            },
+            tr(),
+          ],
+        },
+      ]
+    ),
+
+    // Crimson accent hairline
+    shapeLayer(
+      nextInd(),
+      'accent-hairline',
+      {
+        o: animate([
+          [0, [0]],
+          [34, [0]],
+          [46, [85]],
+          [DURATION, [85]],
+        ]),
+        p: still([225, CY + 40, 0]),
+        s: animate([
+          [0, [0, 100, 100]],
+          [34, [0, 100, 100]],
+          [54, [100, 100, 100]],
+          [DURATION, [100, 100, 100]],
+        ]),
+      },
+      [
+        {
+          ty: 'gr',
+          nm: 'Line',
+          it: [
+            { ty: 'rc', d: 1, s: still([44, 2.2]), p: still([0, 0]), r: still(1.1), nm: 'Bar' },
+            { ty: 'fl', c: still([0.88, 0.14, 0.19, 1]), o: still(100), r: 1, nm: 'Fill' },
+            tr(),
+          ],
+        },
+      ]
+    ),
+
+    // High-contrast tagline
+    {
+      ddd: 0,
+      ind: nextInd(),
+      ty: 2,
+      nm: 'tagline',
+      refId: 'tagline',
+      sr: 1,
+      ks: {
+        o: animate([
+          [0, [0]],
+          [40, [0]],
+          [58, [94]],
+          [DURATION, [94]],
+        ]),
+        r: still(0),
+        p: animate([
+          [0, [225, CY + 74, 0]],
+          [40, [225, CY + 74, 0]],
+          [58, [225, CY + 62, 0]],
+          [DURATION, [225, CY + 62, 0]],
+        ]),
+        a: still([taglineAsset.w / 2, taglineAsset.h / 2, 0]),
+        s: still([tagScale, tagScale, 100]),
+      },
+      ao: 0,
+      ip: 0,
+      op: DURATION,
+      st: 0,
+      bm: 0,
+    },
+
+    // Bouncy pure-vector Ogabassey phone mascot trotting along the horizon
+    ...buildMascotLayers(nextInd),
+
+    // Subtle drifting festive sparkles
+    ...buildSparkleLayers(nextInd),
+
+    // Glowing red horizon arc
+    shapeLayer(
+      nextInd(),
+      'horizon-glow',
+      {
+        o: animate(
+          [
+            [0, [24]],
+            [30, [60]],
+            [70, [42]],
+            [DURATION, [54]],
+          ],
+          EASE_IN_OUT
+        ),
+        p: still([225, 768, 0]),
+        s: animate(
+          [
+            [0, [75, 100, 100]],
+            [45, [100, 100, 100]],
+            [DURATION, [100, 100, 100]],
+          ],
+          EASE_IN_OUT
+        ),
+      },
+      [
+        {
+          ty: 'gr',
+          nm: 'Horizon',
+          it: [
+            { ty: 'el', d: 1, s: still([540, 110]), p: still([0, 32]), nm: 'Arc' },
+            {
+              ty: 'gf',
+              o: still(100),
+              r: 1,
+              t: 2,
+              s: still([0, 0]),
+              e: still([270, 0]),
+              g: {
+                p: 3,
+                k: still([
+                  0, 0.85, 0.08, 0.14, 0.55, 0.45, 0.02, 0.07, 1, 0.125, 0,
+                  0.043, 0, 0.55, 0.55, 0.18, 1, 0,
+                ]),
+              },
+              nm: 'Grad',
+            },
+            tr(),
+          ],
+        },
+      ]
+    ),
+
+    // Ambient central crimson glow
+    shapeLayer(
+      nextInd(),
+      'ambient-glow',
+      {
+        o: animate(
+          [
+            [0, [25]],
+            [24, [72]],
+            [65, [52]],
+            [DURATION, [62]],
+          ],
+          EASE_IN_OUT
+        ),
+        p: still([225, CY, 0]),
+        s: animate(
+          [
+            [0, [70, 70, 100]],
+            [36, [108, 108, 100]],
+            [80, [96, 96, 100]],
+            [DURATION, [102, 102, 100]],
+          ],
+          EASE_IN_OUT
+        ),
+      },
+      [
+        {
+          ty: 'gr',
+          nm: 'Aura',
+          it: [
+            { ty: 'el', d: 1, s: still([380, 380]), p: still([0, 0]), nm: 'Circle' },
+            {
+              ty: 'gf',
+              o: still(100),
+              r: 1,
+              t: 2,
+              s: still([0, 0]),
+              e: still([190, 0]),
+              g: {
+                p: 3,
+                k: still([
+                  0, 0.65, 0.05, 0.12, 0.5, 0.28, 0.01, 0.06, 1, 0.125, 0,
+                  0.043, 0, 0.45, 0.55, 0.12, 1, 0,
+                ]),
+              },
+              nm: 'Grad',
+            },
+            tr(),
+          ],
+        },
+      ]
+    ),
+
+    // Solid #20000b background
+    shapeLayer(nextInd(), 'background', { p: still([225, 438, 0]) }, [
+      {
+        ty: 'gr',
+        nm: 'BG',
+        it: [
+          { ty: 'rc', d: 1, s: still([WIDTH, HEIGHT]), p: still([0, 0]), r: still(0), nm: 'Canvas' },
+          { ty: 'fl', c: still([0.1255, 0, 0.0431, 1]), o: still(100), r: 1, nm: 'Fill' },
+          tr(),
+        ],
+      },
+    ]),
+  ];
+
+  return {
+    v: '5.7.4',
+    fr: FPS,
+    ip: 0,
+    op: DURATION,
+    w: WIDTH,
+    h: HEIGHT,
+    nm: 'Ogabassey native splash',
+    ddd: 0,
+    assets,
+    layers,
+    markers: [{ tm: 0, cm: 'loop', dr: DURATION }],
+  };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  writeFileSync(
+    new URL('../assets/splash-scene/native-splash.json', import.meta.url),
+    JSON.stringify(createSplashAnimation())
+  );
+}

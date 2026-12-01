@@ -343,10 +343,21 @@ index bf4aea75458eb06aa43e7332dd13809b0d7d0bdd..b6370d7758518588ce883e84172682c0
    fun remainingLoopMs(): Long
    /** Plays the outro marker. Returns `false` if this animation has no such marker. */
 diff --git a/android/src/main/java/com/margelo/nitro/splashmotion/players/LottieSplashPlayer.kt b/android/src/main/java/com/margelo/nitro/splashmotion/players/LottieSplashPlayer.kt
-index bc9a02fd8c4ac4505af1f1db7ca9d487f4252e84..544faeb99740e5bf341ad1bda4d4f730d66f119a 100644
+index bc9a02fd8c4ac4505af1f1db7ca9d487f4252e84..de0de21ddab0a9822dba6b248dd6adfaa58c700c 100644
 --- a/android/src/main/java/com/margelo/nitro/splashmotion/players/LottieSplashPlayer.kt
 +++ b/android/src/main/java/com/margelo/nitro/splashmotion/players/LottieSplashPlayer.kt
-@@ -21,9 +21,12 @@ internal class LottieSplashPlayer(context: Context) : SplashPlayer {
+@@ -11,7 +11,10 @@ import com.airbnb.lottie.LottieCompositionFactory
+ import com.airbnb.lottie.LottieDrawable
+ import com.margelo.nitro.splashmotion.SplashConfig
+ import com.margelo.nitro.splashmotion.SplashPlayer
++import org.json.JSONArray
++import org.json.JSONObject
+ import java.io.ByteArrayInputStream
++import java.util.Calendar
+ import kotlin.math.abs
+ 
+ internal class LottieSplashPlayer(context: Context) : SplashPlayer {
+@@ -21,30 +24,50 @@ internal class LottieSplashPlayer(context: Context) : SplashPlayer {
      asyncUpdates = AsyncUpdates.DISABLED
    }
  
@@ -360,7 +371,9 @@ index bc9a02fd8c4ac4505af1f1db7ca9d487f4252e84..544faeb99740e5bf341ad1bda4d4f730
      // Synchronous on purpose: usually a cache hit thanks to preload(). The async
      // API would deliver the result through the main thread's queue, behind
      // React Native's startup work, leaving the overlay empty for a while.
-@@ -31,20 +34,36 @@ internal class LottieSplashPlayer(context: Context) : SplashPlayer {
+-    val result = LottieCompositionFactory.fromJsonInputStreamSync(ByteArrayInputStream(bytes), CACHE_KEY)
++    val resolvedBytes = applySeasonalLayers(bytes)
++    val result = LottieCompositionFactory.fromJsonInputStreamSync(ByteArrayInputStream(resolvedBytes), CACHE_KEY)
      val composition = result.value
      if (composition == null) {
        Log.e("SplashMotion", "Could not parse the Lottie animation.", result.exception)
@@ -401,6 +414,50 @@ index bc9a02fd8c4ac4505af1f1db7ca9d487f4252e84..544faeb99740e5bf341ad1bda4d4f730
    }
  
    override fun remainingLoopMs(): Long {
+@@ -82,10 +105,42 @@ internal class LottieSplashPlayer(context: Context) : SplashPlayer {
+ 
+   companion object {
+     private const val CACHE_KEY = "splashmotion"
++    private const val FESTIVE_CAP_LAYER = "festive-cap"
++
++    /**
++     * Strips the seasonal `festive-cap` layer outside December (Jan–Nov) so one
++     * bundled Lottie file serves both the evergreen and December splash screens.
++     */
++    internal fun applySeasonalLayers(
++      bytes: ByteArray,
++      month: Int = Calendar.getInstance().get(Calendar.MONTH),
++    ): ByteArray {
++      if (month == Calendar.DECEMBER) return bytes
++      return try {
++        val root = JSONObject(bytes.toString(Charsets.UTF_8))
++        val layers = root.optJSONArray("layers") ?: return bytes
++        val filtered = JSONArray()
++        var removed = false
++        for (i in 0 until layers.length()) {
++          val layer = layers.optJSONObject(i)
++          if (layer?.optString("nm") == FESTIVE_CAP_LAYER) {
++            removed = true
++          } else {
++            filtered.put(layers.get(i))
++          }
++        }
++        if (!removed) return bytes
++        root.put("layers", filtered)
++        root.toString().toByteArray(Charsets.UTF_8)
++      } catch (_: Exception) {
++        bytes
++      }
++    }
+ 
+     /** Starts parsing in the background; load() then picks the result up from Lottie's cache. */
+     fun preload(bytes: ByteArray) {
+-      LottieCompositionFactory.fromJsonInputStream(ByteArrayInputStream(bytes), CACHE_KEY)
++      val resolvedBytes = applySeasonalLayers(bytes)
++      LottieCompositionFactory.fromJsonInputStream(ByteArrayInputStream(resolvedBytes), CACHE_KEY)
+     }
+   }
+ }
 diff --git a/cli/core.js b/cli/core.js
 index 8488510fba00dcbcfe6e8b13fb66440de4245926..3d69af6dda1c9260d5655469fe0594fbc9a087ff 100644
 --- a/cli/core.js
@@ -478,10 +535,20 @@ index 0000000000000000000000000000000000000000..6a3c429767831478085e5536c611abf8
 +  }
 +}
 diff --git a/ios/LottieSplashPlayer.swift b/ios/LottieSplashPlayer.swift
-index 2c16d0814f1941b173e679a82df24de6ed137d86..6cb15cec0d9e3b18097b1f86f72de913904f70c8 100644
+index 2c16d0814f1941b173e679a82df24de6ed137d86..4ddf4efcb570e084d2511b3ae9c3fbf8dad26dc9 100644
 --- a/ios/LottieSplashPlayer.swift
 +++ b/ios/LottieSplashPlayer.swift
-@@ -32,12 +32,25 @@ final class LottieSplashPlayer: SplashPlayer {
+@@ -9,7 +9,8 @@ final class LottieSplashPlayer: SplashPlayer {
+   var view: UIView { animationView }
+ 
+   init?(data: Data, config: SplashMotionConfig) {
+-    guard let animation = try? JSONDecoder().decode(LottieAnimation.self, from: data) else {
++    let resolvedData = Self.applySeasonalLayers(to: data)
++    guard let animation = try? JSONDecoder().decode(LottieAnimation.self, from: resolvedData) else {
+       NSLog("[SplashMotion] Could not decode the Lottie animation.")
+       return nil
+     }
+@@ -32,12 +33,25 @@ final class LottieSplashPlayer: SplashPlayer {
      return (start, start + duration)
    }
  
@@ -511,6 +578,25 @@ index 2c16d0814f1941b173e679a82df24de6ed137d86..6cb15cec0d9e3b18097b1f86f72de913
      }
    }
  
+@@ -60,4 +74,18 @@ final class LottieSplashPlayer: SplashPlayer {
+   func stop() {
+     animationView.stop()
+   }
++
++  /// Strips the seasonal `festive-cap` layer outside December (Jan–Nov) so one
++  /// bundled Lottie file serves both the evergreen and December splash screens.
++  static func applySeasonalLayers(to data: Data, date: Date = Date()) -> Data {
++    guard Calendar.current.component(.month, from: date) != 12 else { return data }
++    guard var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
++          let layers = json["layers"] as? [[String: Any]] else {
++      return data
++    }
++    let filtered = layers.filter { ($0["nm"] as? String) != "festive-cap" }
++    guard filtered.count != layers.count else { return data }
++    json["layers"] = filtered
++    return (try? JSONSerialization.data(withJSONObject: json)) ?? data
++  }
+ }
 diff --git a/ios/SplashMotionConfig.swift b/ios/SplashMotionConfig.swift
 index 666fa232e0ac07b4090ec24fccb73a93895b260a..61480b2152ac88ae16005f30177d17aed9affc31 100644
 --- a/ios/SplashMotionConfig.swift

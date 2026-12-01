@@ -16,7 +16,7 @@ const STOREFRONT_MAIN_RESERVE_CSS = compactStorefrontLcpCss(`
 export function StorefrontLcpCopyStyle() {
   return (
     <style href="storefront-lcp-copy" precedence="high">
-      {`${STOREFRONT_MAIN_RESERVE_CSS}${STOREFRONT_SHARED_LCP_COPY_CSS}`}
+      {[STOREFRONT_MAIN_RESERVE_CSS, STOREFRONT_SHARED_LCP_COPY_CSS].join('\n')}
     </style>
   );
 }

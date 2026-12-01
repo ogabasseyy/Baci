@@ -29,6 +29,7 @@ export function OgabasseyPublicationSafeHeroFallback({
       className="ogabassey-home-lcp-root"
       data-ogabassey-publication-safe-hero-fallback="true"
     >
+      {/* Keep plain <style> tags (without href) so the publication-safe fallback stays href-free and keeps its critical rules inline in the fallback subtree. */}
       <style>{COMPACT_HOME_LCP_CRITICAL_CSS}</style>
       <style>{OGABASSEY_HOME_FOOTER_CHROME_CRITICAL_CSS}</style>
       <style>{OGABASSEY_HOME_CAROUSEL_CRITICAL_CSS}</style>

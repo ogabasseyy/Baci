@@ -179,6 +179,7 @@ describe('StorefrontLcpCopyStyle', () => {
 
     expect(css).not.toContain('/*');
     expect(css).not.toContain('*/');
+    expect(css).toContain('}\nhtml:has([data-storefront-shell])');
     expect(css).not.toContain('[data-repair-booking-lcp-fold]');
     expect(css).not.toContain('[data-cwv-lcp-copy="repair"]');
     expect(css).not.toContain('[data-cwv-lcp-copy="authority-hub"]');

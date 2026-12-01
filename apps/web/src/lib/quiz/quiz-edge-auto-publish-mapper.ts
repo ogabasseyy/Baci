@@ -189,10 +189,15 @@ export function mapTop100Entries(
   }));
 }
 
-export function formatFinalizedEventCursor(
-  event: Pick<FinalizedEdgeEventRow, 'id' | 'updated_at' | 'ends_at'>
-): string {
-  const ts = event.updated_at?.trim() || event.ends_at;
+export function formatFinalizedEventCursor(event: {
+  id: string;
+  updated_at?: string | null;
+  ends_at?: string | null;
+}): string {
+  const ts =
+    event.updated_at?.trim() ||
+    event.ends_at?.trim() ||
+    '1970-01-01T00:00:00.000Z';
   return `${ts}|${event.id}`;
 }
 

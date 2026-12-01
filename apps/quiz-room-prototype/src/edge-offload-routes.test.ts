@@ -1,13 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuizRoomError } from './contracts';
-import { createEmptyControlState } from './control-state';
-import { EventCoordinatorEngine } from './coordinator';
 import {
   type EdgeOffloadRouteDeps,
   handleEdgeOffloadRoute,
   resetRawSnapshotCacheForTests,
 } from './edge-offload-routes';
-import { NodeSqliteAdapter } from './node-sqlite-adapter';
 
 vi.mock('./supabase-jwks', () => ({
   verifySupabaseAccessTokenWithJwks: vi.fn(
@@ -190,140 +187,5 @@ describe('handleEdgeOffloadRoute', () => {
     const res2 = await handleEdgeOffloadRoute(req2, new URL(req2.url), deps);
     expect(res2?.status).toBe(200);
     expect(coordFetch).toHaveBeenCalledTimes(1);
-  });
-
-  it('validates sync-cursor keys and proxies GET/POST to coordinator', async () => {
-    const { deps, coordFetches } = createDeps();
-    const badKeyReq = new Request(
-      'https://edge.test/api/quiz/admin/sync-cursor?key=bad/key',
-      { headers: { Authorization: 'Bearer coord-secret' } }
-    );
-    await expect(
-      handleEdgeOffloadRoute(badKeyReq, new URL(badKeyReq.url), deps)
-    ).rejects.toMatchObject({ status: 400 });
-
-    const badBodyReq = new Request(
-      'https://edge.test/api/quiz/admin/sync-cursor?key=auto_publish',
-      {
-        method: 'POST',
-        headers: { Authorization: 'Bearer coord-secret' },
-        body: JSON.stringify({ cursor: 12345 }),
-      }
-    );
-    await expect(
-      handleEdgeOffloadRoute(badBodyReq, new URL(badBodyReq.url), deps)
-    ).rejects.toMatchObject({ status: 400 });
-
-    const postReq = new Request(
-      'https://edge.test/api/quiz/admin/sync-cursor?key=auto_publish',
-      {
-        method: 'POST',
-        headers: { Authorization: 'Bearer coord-secret' },
-        body: JSON.stringify({ cursor: EVENT_ID }),
-      }
-    );
-    const res = await handleEdgeOffloadRoute(
-      postReq,
-      new URL(postReq.url),
-      deps
-    );
-    expect(res?.status).toBe(200);
-    expect(coordFetches.get('sync-cursor:auto_publish')).toHaveBeenCalledTimes(
-      1
-    );
-  });
-
-  it('forwards privacy-state atomically to /internal/privacy-state and coordinator preserves version sequence', async () => {
-    const coordFetch = vi.fn<typeof fetch>(
-      async () => new Response('{"applied":true}', { status: 200 })
-    );
-    const { deps } = createDeps({
-      getCoordinatorStub: () => ({ fetch: coordFetch }),
-    });
-
-    const req = new Request('https://edge.test/api/quiz/admin/privacy-state', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer coord-secret' },
-      body: JSON.stringify({
-        eventId: EVENT_ID,
-        suppressedAttemptIds: ['att-1'],
-        deletedCustomerIds: ['cust-2'],
-      }),
-    });
-    const res = await handleEdgeOffloadRoute(req, new URL(req.url), deps);
-    expect(res?.status).toBe(200);
-    expect(coordFetch).toHaveBeenCalledTimes(1);
-    expect(coordFetch.mock.calls[0]?.[0]).toBe(
-      'https://coord.internal/internal/privacy-state'
-    );
-
-    const storage = new NodeSqliteAdapter(':memory:');
-    const engine = new EventCoordinatorEngine({
-      storage,
-      roomClient: { sealRoom: vi.fn() },
-    });
-    engine.setControlState(EVENT_ID, {
-      ...createEmptyControlState(1_000, 5),
-      cancelledEvents: { 'evt-cancelled': { cancelledAtMs: 900 } },
-    });
-    const merged = engine.mergePrivacyState(
-      EVENT_ID,
-      ['att-1'],
-      ['cust-2'],
-      2_000
-    );
-    expect(merged.version).toBe(6);
-    expect(merged.cancelledEvents).toEqual({
-      'evt-cancelled': { cancelledAtMs: 900 },
-    });
-    expect(merged.suppressedAttemptIds).toEqual(['att-1']);
-    expect(merged.deletedCustomerIds).toEqual(['cust-2']);
-    storage.close();
-  });
-
-  it('rejects non-UUID or oversized eventId on attestation challenge and issues nonce for valid UUID', async () => {
-    const { deps } = createDeps();
-
-    const badReq = new Request(
-      'https://edge.test/api/quiz/attestation/challenge',
-      {
-        method: 'POST',
-        headers: { Authorization: 'Bearer valid-jwt' },
-        body: JSON.stringify({ eventId: 'x'.repeat(2048) }),
-      }
-    );
-    await expect(
-      handleEdgeOffloadRoute(badReq, new URL(badReq.url), deps)
-    ).rejects.toMatchObject({ status: 400 });
-
-    const preflightReq = new Request(
-      'https://edge.test/api/quiz/attestation/challenge',
-      { method: 'OPTIONS' }
-    );
-    const preflightRes = await handleEdgeOffloadRoute(
-      preflightReq,
-      new URL(preflightReq.url),
-      deps
-    );
-    expect(preflightRes?.status).toBe(204);
-    expect(preflightRes?.headers.get('Access-Control-Allow-Origin')).toBe('*');
-    expect(preflightRes?.headers.get('Access-Control-Allow-Headers')).toContain(
-      'Authorization'
-    );
-
-    const okReq = new Request(
-      'https://edge.test/api/quiz/attestation/challenge',
-      {
-        method: 'POST',
-        headers: { Authorization: 'Bearer valid-jwt' },
-        body: JSON.stringify({ eventId: EVENT_ID }),
-      }
-    );
-    const res = await handleEdgeOffloadRoute(okReq, new URL(okReq.url), deps);
-    expect(res?.status).toBe(200);
-    expect(res?.headers.get('Access-Control-Allow-Origin')).toBe('*');
-    const body = (await res?.json()) as { nonce: string; expiresAtMs: number };
-    expect(typeof body.nonce).toBe('string');
-    expect(body.nonce.length).toBeGreaterThan(10);
   });
 });

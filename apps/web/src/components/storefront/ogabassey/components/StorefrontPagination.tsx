@@ -158,7 +158,7 @@ export function StorefrontPagination({
 
       {crawlDiscoveryLabel && discoveryPages.length > 0 && (
         <div className="w-full max-w-4xl border-t border-store-background-text/10 pt-4 text-center">
-          <p className="text-xs font-semibold uppercase text-store-background-text/45">
+          <p className="text-xs font-semibold uppercase text-store-background-text/65">
             {crawlDiscoveryLabel}
           </p>
           <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-2">

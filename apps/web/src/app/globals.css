@@ -1,5 +1,5 @@
 @import 'tailwindcss';
-@import './(storefront)/festive-theme-tokens.css';
+@import './(storefront)/storefront-theme-tokens.css';
 
 @config '../../tailwind.config.mjs';
 

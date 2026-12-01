@@ -13,7 +13,6 @@
   deferred entrypoint and the render-blocking home critical CSS.
 */
 @import "./storefront-theme-tokens.css";
-@import "./festive-theme-tokens.css";
 
 /*
   Tailwind CSS v4 changed the default border color to `currentcolor`. Keep the

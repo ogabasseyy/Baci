@@ -5,7 +5,13 @@ import { STOREFRONT_PRODUCT_CARD_IMAGE_SIZES } from './product-grid-image-sizes'
 
 vi.mock('@/components/storefront/cdn-format-image', () => ({
   CdnFormatImage: (props: Record<string, unknown>) => {
-    const { alt, fill: _fill, preload: _preload, ...imageProps } = props;
+    const {
+      alt,
+      fill: _fill,
+      maxSrcSetWidth: _maxSrcSetWidth,
+      preload: _preload,
+      ...imageProps
+    } = props;
     // biome-ignore lint/performance/noImgElement: test mock
     return <img {...imageProps} alt={String(alt ?? '')} />;
   },

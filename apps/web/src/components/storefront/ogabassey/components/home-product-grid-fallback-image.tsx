@@ -1,14 +1,18 @@
 import { getOgabasseyImageFormatProps } from '@/lib/ogabassey-image-format-sources';
-import { HOME_PRODUCT_GRID_CARD_IMAGE_SIZES } from './product-grid-image-sizes';
+import {
+  HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT,
+  HOME_PRODUCT_GRID_CARD_IMAGE_SIZES,
+  HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH,
+  HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH,
+  HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH,
+} from './product-grid-image-sizes';
 
 /**
  * Server-rendered twin of the interactive card's image: the same
- * `getImageProps` inputs (src, fill, shared sizes ladder, lazy, low
- * priority) through the same per-format helper, emitting the same
- * `<img>` URL the card's JPEG tier uses — so the below-fold product
- * image is already cached when the gate swaps.
- *
- * Absolute fill mirrors CdnFormatImage `fill` (no CLS).
+ * `getImageProps` inputs (src, explicit square dimensions, capped [128..640]
+ * srcSet bounds, shared sizes ladder, lazy, low priority) through the same
+ * per-format helper, emitting the same `<img>` URL the card's JPEG tier uses —
+ * so the below-fold product image is already cached when the gate swaps.
  *
  * Deliberately a plain `<img>` with NO AVIF `<source>` tier and zero JS
  * (no 'use client'): an AVIF tier would need recovery for failed
@@ -30,10 +34,13 @@ export function HomeProductGridFallbackImage({
   const { imgProps } = getOgabasseyImageFormatProps({
     alt,
     fetchPriority: 'low',
-    fill: true,
+    height: HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT,
     loading: 'lazy',
+    maxSrcSetWidth: HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH,
+    minSrcSetWidth: HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH,
     sizes: HOME_PRODUCT_GRID_CARD_IMAGE_SIZES,
     src,
+    width: HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH,
   });
 
   // biome-ignore lint/performance/noImgElement: intentional — props come
@@ -46,13 +53,6 @@ export function HomeProductGridFallbackImage({
       className="ogabassey-home-product-card__image"
       decoding="async"
       loading="lazy"
-      style={{
-        ...imgProps.style,
-        height: '100%',
-        inset: 0,
-        position: 'absolute',
-        width: '100%',
-      }}
     />
   );
 }

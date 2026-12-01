@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from 'react-native';
 import { CalendarDayGrid } from '@/components/ui/CalendarDayGrid';
+import { calendarDateValue } from '@/components/ui/calendar-date-value';
 import { oxygenBirthCalendarStyles as styles } from './OxygenBirthCalendarSheet.styles';
 import { useOxygenColors } from './OxygenFormPrimitives';
 import { OXYGEN_BIRTH_MONTHS } from './oxygen-birth-calendar';
@@ -36,7 +37,11 @@ export function OxygenBirthCalendarGrid({
       year={year}
       month={month}
       selection={selection}
-      maximumDate={today}
+      maximumDate={calendarDateValue(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate()
+      )}
       weekdayLabelLength={1}
       onDay={onDay}
     />

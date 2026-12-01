@@ -130,6 +130,16 @@ BEGIN
       RAISE;
     END IF;
   END;
+  BEGIN
+    UPDATE public.customer_savings_goals
+    SET start_date = (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date - 1
+    WHERE id = v_goal_id;
+    RAISE EXCEPTION 'backdated savings goal update was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'savings_start_date_in_past' THEN
+      RAISE;
+    END IF;
+  END;
   PERFORM set_config('request.jwt.claim.sub', '', true);
 
 

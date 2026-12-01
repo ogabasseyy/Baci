@@ -15,7 +15,7 @@ it('keeps checkout weekday labels and blocks days above the date limit', () => {
       month={11}
       selection="2026-12-01"
       weekdayLabelLength={1}
-      maximumDate={new Date(2026, 11, 2)}
+      maximumDate="2026-12-02"
       onDay={onDay}
     />
   );

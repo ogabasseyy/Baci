@@ -1,6 +1,6 @@
 import type { UseStartSavingsSubmitInput } from './run-savings-goal-submission';
 import { TERMS_REQUIRED_MESSAGE } from './savings-terms-acceptance';
-import { formatDateInput } from './start-savings.helpers';
+import { formatDateInput, getTodayIsoDate } from './start-savings.helpers';
 import type { SavingsProductChoice } from './start-savings.types';
 import {
   contributionAboveTargetMessage,
@@ -88,6 +88,12 @@ export function validateSavingsInput(
   const formattedStartDate = formatDateInput(input.startDate);
   if (!formattedStartDate) {
     return { error: 'Select a valid start date.', ok: false };
+  }
+
+  // A prior attempt may have committed before midnight. Only the API can
+  // distinguish a matching replay from a new goal with a past date.
+  if (!input.goalIdempotencyKey && formattedStartDate < getTodayIsoDate()) {
+    return { error: 'Choose a start date of today or later.', ok: false };
   }
 
   return {

@@ -23,7 +23,8 @@ export function CalendarDayGrid({
   year: number;
   month: number;
   selection?: string;
-  maximumDate?: Date;
+  /** Inclusive calendar dates in YYYY-MM-DD form. */
+  maximumDate?: string;
   minimumDate?: string;
   weekdayLabelLength?: 1 | 2;
   onDay: (value: string) => void;
@@ -55,8 +56,7 @@ export function CalendarDayGrid({
           const date = calendarDateValue(year, month, day);
           const disabled =
             (minimumDate !== undefined && date < minimumDate) ||
-            (maximumDate !== undefined &&
-              new Date(year, month, day) > maximumDate);
+            (maximumDate !== undefined && date > maximumDate);
           const selected = selection === date;
           return (
             <Pressable

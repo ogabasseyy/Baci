@@ -20,7 +20,7 @@ function subscribeToNothing(): () => void {
 function createSnowflakes() {
   return Array.from({ length: 50 }).map(() => ({
     left: Math.random() * 100,
-    fontSize: Math.random() * 1.5 + 0.5,
+    size: Math.random() * 4 + 3,
     duration: Math.random() * 5 + 5,
     delay: -Math.random() * 5,
   }));
@@ -54,14 +54,20 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
         .snowflake {
           position: absolute;
           top: -10%;
-          color: #fff;
-          font-size: 1em;
+          border-radius: 9999px;
+          background-color: #fff;
+          will-change: transform;
           animation: fall linear infinite;
           z-index: 1;
         }
         @keyframes fall {
           0% { transform: translateY(0); opacity: 1; }
           100% { transform: translateY(105vh); opacity: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .snowflake {
+            display: none;
+          }
         }
       `}</style>
 
@@ -70,16 +76,16 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
         <div
           // biome-ignore lint/suspicious/noArrayIndexKey: Particles are not reordered
           key={`snowflake-${i}`}
+          aria-hidden="true"
           className="snowflake"
           style={{
             left: `${flake.left}vw`,
-            fontSize: `${flake.fontSize}em`,
+            width: `${flake.size}px`,
+            height: `${flake.size}px`,
             animationDuration: `${flake.duration}s`,
             animationDelay: `${flake.delay}s`,
           }}
-        >
-          ❄
-        </div>
+        />
       ))}
 
       {/* Content */}

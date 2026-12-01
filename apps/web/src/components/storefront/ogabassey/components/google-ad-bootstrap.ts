@@ -58,7 +58,6 @@ function createBootAttempt(googletag: typeof window.googletag): BootAttempt {
       if (settled || attempt.scriptStarted) {
         return;
       }
-      settled = true;
       const cancel = attempt.cancelSchedule;
       attempt.cancelSchedule = null;
       cancel?.();

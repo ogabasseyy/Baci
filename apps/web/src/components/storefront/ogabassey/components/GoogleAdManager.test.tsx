@@ -1,10 +1,12 @@
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CookiePreferences } from '@/components/storefront/cookie-consent-types';
 
 const mockUsePathname = vi.fn(() => '/ogabassey/blog/iphone-17');
 const mockUseCookieConsent = vi.fn<() => CookiePreferences | null>(() => null);
 const mockSetGoogleAdManagerPath = vi.fn();
+const mockStopLifecycleObserver = vi.fn();
+const mockObserveGptPageLifecycle = vi.fn(() => mockStopLifecycleObserver);
 const mockCleanupAnchor = vi.fn();
 const mockCleanupInterstitial = vi.fn();
 const mockMountEditorialOutOfPageAds = vi.fn(
@@ -25,6 +27,10 @@ vi.mock('./google-ad-bootstrap', () => ({
     mockSetGoogleAdManagerPath(pathname),
 }));
 
+vi.mock('./gpt-page-lifecycle', () => ({
+  observeGptPageLifecycle: () => mockObserveGptPageLifecycle(),
+}));
+
 vi.mock('./mount-editorial-out-of-page-ads', () => ({
   mountEditorialOutOfPageAds: (options?: {
     includeAnchor?: boolean;
@@ -42,18 +48,24 @@ describe('GoogleAdManager', () => {
     mockUseCookieConsent.mockReset();
     mockUseCookieConsent.mockReturnValue(null);
     mockSetGoogleAdManagerPath.mockClear();
+    mockStopLifecycleObserver.mockClear();
+    mockObserveGptPageLifecycle.mockClear();
     mockCleanupAnchor.mockClear();
     mockCleanupInterstitial.mockClear();
     mockMountEditorialOutOfPageAds.mockClear();
   });
 
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
   });
 
   it('withholds the bottom anchor while cookie consent is unanswered, mounts it once consent settles, and cleans up on shopping routes', () => {
-    const { rerender } = render(<GoogleAdManager merchantSlug="ogabassey" />);
+    const { rerender, unmount } = render(
+      <GoogleAdManager merchantSlug="ogabassey" />
+    );
 
+    expect(mockObserveGptPageLifecycle).toHaveBeenCalledOnce();
     expect(mockMountEditorialOutOfPageAds).not.toHaveBeenCalled();
 
     act(() => {
@@ -92,6 +104,9 @@ describe('GoogleAdManager', () => {
 
     expect(mockCleanupInterstitial).toHaveBeenCalledOnce();
     expect(mockCleanupAnchor).toHaveBeenCalledOnce();
+
+    unmount();
+    expect(mockStopLifecycleObserver).toHaveBeenCalledOnce();
   });
 
   it('never mounts editorial out-of-page ads for third-party merchants', () => {

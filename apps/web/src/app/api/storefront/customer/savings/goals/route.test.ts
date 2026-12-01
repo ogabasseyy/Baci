@@ -116,18 +116,30 @@ describe('/api/storefront/customer/savings/goals', () => {
     vi.useRealTimers();
   });
 
-  it('rejects a new goal dated before today in Lagos without creating it', async () => {
+  it.each([
+    { kind: 'a new request', key: undefined },
+    {
+      kind: 'an edited retry',
+      key: 'a5bb8c9e-4c0e-4a2f-9c1d-7e6f5a4b3c2d',
+    },
+  ])('rejects $kind dated before today in Lagos', async ({ key }) => {
     const rpc = vi.fn();
+    const replayQuery = createProductQuery({
+      data: { goal_request_fingerprint: 'previous-request-fingerprint' },
+      error: null,
+    });
+    const from = vi.fn(() => replayQuery);
     mockResolveCustomerSavingsContext.mockResolvedValue({
       customer: { id: 'customer-1' },
       merchant: { id: 'merchant-1' },
-      supabase: { rpc },
+      supabase: { from, rpc },
     });
 
     const response = await POST(
       postRequest({
         contributionAmount: 20000,
         contributionFrequency: 'daily',
+        goalIdempotencyKey: key,
         maturityDate: '2026-06-30',
         merchantSlug: 'ogabassey',
         nonWithdrawableAccepted: true,
@@ -144,6 +156,7 @@ describe('/api/storefront/customer/savings/goals', () => {
       code: 'SAVINGS_START_DATE_IN_PAST',
       error: 'Choose a start date of today or later.',
     });
+    if (key) expect(from).toHaveBeenCalledWith('customer_savings_goals');
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -792,7 +805,28 @@ describe('/api/storefront/customer/savings/goals', () => {
     );
   });
 
-  it('maps a reused key with a changed payload to 409 with the message', async () => {
+  it.each([
+    {
+      rpcError: {
+        code: 'P0001',
+        message: 'mismatched_goal_idempotency_payload',
+      },
+      status: 409,
+      error: 'mismatched_goal_idempotency_payload',
+      code: 'P0001',
+    },
+    {
+      rpcError: { code: '22023', message: 'savings_start_date_in_past' },
+      status: 400,
+      error: 'Choose a start date of today or later.',
+      code: 'SAVINGS_START_DATE_IN_PAST',
+    },
+  ])('maps $rpcError.message to $status', async ({
+    rpcError,
+    status,
+    error,
+    code,
+  }) => {
     const productQuery = createProductQuery({
       data: simpleProductData(),
       error: null,
@@ -803,10 +837,7 @@ describe('/api/storefront/customer/savings/goals', () => {
         variantRows: [],
         create: {
           data: null,
-          error: {
-            code: 'P0001',
-            message: 'mismatched_goal_idempotency_payload',
-          },
+          error: rpcError,
         },
       }),
     };
@@ -834,7 +865,7 @@ describe('/api/storefront/customer/savings/goals', () => {
     );
     const body = await response.json();
 
-    expect(response.status).toBe(409);
-    expect(body.error).toBe('mismatched_goal_idempotency_payload');
+    expect(response.status).toBe(status);
+    expect(body).toEqual({ code, error });
   });
 });

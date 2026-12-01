@@ -98,6 +98,35 @@ describe('[category]/[productSlug] PPR shell and query synchronization', () => {
     });
   });
 
+  it('normalizes uppercase OgaBassey static tenant slugs before skipping searchParams in generateMetadata', async () => {
+    mockGetRequestScopedMerchant.mockResolvedValueOnce({
+      ...baseMerchant,
+      slug: 'ogabassey',
+      custom_domain: 'ogabassey.com',
+    });
+    mockGetCachedProductLcpHint.mockResolvedValueOnce(
+      toLegacyCachedProduct(categorizedDetailedProduct)
+    );
+    const pendingSearchParams = new Promise<
+      Record<string, string | string[] | undefined>
+    >(() => {
+      // Intentionally unresolved to assert case-variant static slugs stay searchParams-free.
+    });
+    const searchParamsThenSpy = vi.spyOn(pendingSearchParams, 'then');
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({
+        slug: 'OGABASSEY.COM',
+        category: 'laptops',
+        productSlug: 'hp-laptop-14-ep0063nia',
+      }),
+      searchParams: pendingSearchParams,
+    });
+
+    expect(searchParamsThenSpy).not.toHaveBeenCalled();
+    expect(metadata.description).toBeTruthy();
+  });
+
   it('redirects invalid variant query routes before streaming product details', async () => {
     const productImage =
       'https://cdn.ogabassey.com/core-assets/products/variant-laptop.avif';

@@ -15,9 +15,15 @@ vi.mock('@/env', () => ({
   getSupabaseServiceRoleKey: () => 'test-service-role-key',
   getRootDomain: () => 'localhost',
 }));
-vi.mock('@/lib/merchant-feature-gates', () => ({
-  requireProductCreationAccess: vi.fn().mockResolvedValue(null),
-}));
+vi.mock('@/lib/merchant-feature-gates', async () => {
+  const actual = await vi.importActual<
+    typeof import('@/lib/merchant-feature-gates')
+  >('@/lib/merchant-feature-gates');
+  return {
+    ...actual,
+    requireProductCreationAccess: vi.fn().mockResolvedValue(null),
+  };
+});
 vi.mock('@/lib/cache-revalidation', () => ({
   revalidateProducts: (...args: unknown[]) => mockRevalidateProducts(...args),
   revalidateProductSlugs: (...args: unknown[]) =>

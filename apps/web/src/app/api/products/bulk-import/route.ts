@@ -11,7 +11,11 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
-import { requireProductCreationAccess } from '@/lib/merchant-feature-gates';
+import {
+  isPlanUpgradeDbError,
+  merchantFeatureUpgradeResponse,
+  requireProductCreationAccess,
+} from '@/lib/merchant-feature-gates';
 import { scheduleProductBlogPurgeAfterResponse } from '@/lib/schedule-product-blog-purge-after-response';
 import { generateProductSlug } from '@/lib/seo-utils';
 import { scheduleStorefrontProductPurge } from '@/lib/storefront-product-purge';
@@ -132,12 +136,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const limitResponse = await requireProductCreationAccess(
-      supabase,
-      merchantId,
-      rows.length
-    );
-    if (limitResponse) return limitResponse;
+    const importableActiveRowCount = rows.filter((row) => {
+      if (!row.name || !row.price) return false;
+      const parsedPrice = Number.parseFloat(row.price);
+      if (Number.isNaN(parsedPrice) || parsedPrice < 0) return false;
+      return row.status !== 'archived';
+    }).length;
+    if (importableActiveRowCount > 0) {
+      const limitResponse = await requireProductCreationAccess(
+        supabase,
+        merchantId,
+        importableActiveRowCount
+      );
+      if (limitResponse) return limitResponse;
+    }
 
     // Import products
     let successCount = 0;
@@ -198,6 +210,16 @@ export async function POST(request: NextRequest) {
           .maybeSingle();
 
         if (insertError) {
+          if (isPlanUpgradeDbError(insertError)) {
+            if (successCount === 0) {
+              return merchantFeatureUpgradeResponse('unlimited_products');
+            }
+            errors.push(
+              `Row ${i + 2}: Your current plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.`
+            );
+            failedCount++;
+            break;
+          }
           errors.push(`Row ${i + 2}: ${insertError.message}`);
           failedCount++;
         } else {

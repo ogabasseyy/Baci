@@ -95,6 +95,24 @@ describe('mapBranchMutationError', () => {
       code: 'requires_upgrade',
       error: 'Multi-branch support requires Baci Pro',
     });
+
+    const pgrstResponse = mapBranchMutationError(
+      {
+        code: 'PGRST',
+        details: JSON.stringify({ status: 402 }),
+        message: JSON.stringify({
+          code: 'requires_upgrade',
+          message: 'Multi-branch support requires Baci Pro',
+        }),
+      },
+      'Fallback'
+    );
+
+    expect(pgrstResponse.status).toBe(402);
+    await expect(pgrstResponse.json()).resolves.toEqual({
+      code: 'requires_upgrade',
+      error: 'Multi-branch support requires Baci Pro',
+    });
   });
 
   it('maps last active branch guard failures to 409', async () => {

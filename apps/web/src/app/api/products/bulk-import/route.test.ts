@@ -13,10 +13,16 @@ vi.mock('@/env', () => ({
 const mockRevalidateProducts = vi.fn();
 const mockRevalidateProductSlugs = vi.fn();
 const mockRequireProductCreationAccess = vi.fn().mockResolvedValue(null);
-vi.mock('@/lib/merchant-feature-gates', () => ({
-  requireProductCreationAccess: (...args: unknown[]) =>
-    mockRequireProductCreationAccess(...args),
-}));
+vi.mock('@/lib/merchant-feature-gates', async () => {
+  const actual = await vi.importActual<
+    typeof import('@/lib/merchant-feature-gates')
+  >('@/lib/merchant-feature-gates');
+  return {
+    ...actual,
+    requireProductCreationAccess: (...args: unknown[]) =>
+      mockRequireProductCreationAccess(...args),
+  };
+});
 vi.mock('@/lib/cache-revalidation', () => ({
   revalidateProducts: (...args: unknown[]) => mockRevalidateProducts(...args),
   revalidateProductSlugs: (...args: unknown[]) =>

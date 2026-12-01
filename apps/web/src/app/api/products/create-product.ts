@@ -5,6 +5,10 @@ import { checkCsrfProtection } from '@/lib/csrf';
 import { deriveProductVariantWriteProjections } from '@/lib/derive-product-variant-projections';
 import { getProductEmbeddingText } from '@/lib/embeddings';
 import {
+  isPlanUpgradeDbError,
+  merchantFeatureUpgradeResponse,
+} from '@/lib/merchant-feature-gates';
+import {
   getSkuMatrixValidationError,
   inferProductVariantModel,
 } from '@/lib/product-variant-model';
@@ -182,6 +186,9 @@ export async function createProduct(request: NextRequest) {
       .select('id')
       .single();
     if (productError) {
+      if (isPlanUpgradeDbError(productError)) {
+        return merchantFeatureUpgradeResponse('unlimited_products');
+      }
       console.error('Error creating product:', productError);
       return NextResponse.json(
         { error: 'Failed to create product', details: productError.message },

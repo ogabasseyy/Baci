@@ -86,6 +86,32 @@ export function merchantFeatureUpgradeResponse(feature: MerchantFeatureGate) {
   );
 }
 
+export function isPlanUpgradeDbError(
+  error:
+    | {
+        code?: string | null;
+        details?: string | null;
+        message?: string | null;
+      }
+    | null
+    | undefined
+): boolean {
+  if (!error) return false;
+  if (error.code === 'requires_upgrade') return true;
+  if (typeof error.message === 'string') {
+    const trimmed = error.message.trim();
+    if (trimmed.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(trimmed) as { code?: unknown };
+        if (parsed.code === 'requires_upgrade') return true;
+      } catch {
+        // Ignore non-JSON messages
+      }
+    }
+  }
+  return false;
+}
+
 export async function requireProductCreationAccess(
   supabase: SupabaseClient,
   merchantId: string,

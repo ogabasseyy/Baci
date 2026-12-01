@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   FREE_PRODUCT_LIMIT,
   getMerchantFeatureAccess,
+  isPlanUpgradeDbError,
   merchantFeatureUpgradeResponse,
   merchantHasFeature,
   requireMerchantFeatureAccess,
@@ -336,6 +337,26 @@ describe('requireProductCreationAccess', () => {
     await expect(response?.json()).resolves.toEqual({
       error: 'Failed to verify product limit',
     });
+  });
+});
+
+describe('isPlanUpgradeDbError', () => {
+  it('matches both PostgREST-parsed requires_upgrade and raw PGRST JSON payloads', () => {
+    expect(isPlanUpgradeDbError({ code: 'requires_upgrade' })).toBe(true);
+    expect(
+      isPlanUpgradeDbError({
+        code: 'PGRST',
+        details: JSON.stringify({ status: 402 }),
+        message: JSON.stringify({
+          code: 'requires_upgrade',
+          message: 'Product limit reached',
+        }),
+      })
+    ).toBe(true);
+    expect(
+      isPlanUpgradeDbError({ code: '23505', message: 'duplicate key' })
+    ).toBe(false);
+    expect(isPlanUpgradeDbError(null)).toBe(false);
   });
 });
 

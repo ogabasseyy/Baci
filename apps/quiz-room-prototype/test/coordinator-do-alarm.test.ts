@@ -256,6 +256,24 @@ describe('EventCoordinatorDO alarm wiring', () => {
 
     // Must schedule 15s backoff, NOT a 1s alarm from the seal-time control-state callback
     expect(adapter.getAlarm()).toBe(endsAtMs + 2_000 + 15_000);
+
+    // A subsequent GET after alarm() finishes must also preserve the 15s backoff (not reset to +1s)
+    await coordDo.fetch(
+      new Request(
+        'https://coord.internal/internal/control-state?eventId=evt-do-backoff'
+      )
+    );
+    expect(adapter.getAlarm()).toBe(endsAtMs + 2_000 + 15_000);
+
+    // A manual /internal/sweep whose room seal calls back into GET must also preserve 15s backoff
+    adapter.deleteAlarm();
+    await coordDo.fetch(
+      new Request('https://coord.internal/internal/sweep', {
+        method: 'POST',
+        body: JSON.stringify({ eventId: 'evt-do-backoff' }),
+      })
+    );
+    expect(adapter.getAlarm()).toBe(endsAtMs + 2_000 + 15_000);
     adapter.close();
   });
 });

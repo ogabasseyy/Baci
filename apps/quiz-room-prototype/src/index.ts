@@ -883,13 +883,12 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           mode?: QuizRoomSealMode;
           maxRoomsPerSweep?: number;
         }>(request);
-        const snapshot = await this.engine.sweepClose({
-          ...body,
-          nowMs: Date.now(),
-        });
-        if (!snapshot.allRoomsSealed) {
-          await this.alarmController.scheduleEarlier(Date.now() + 15_000);
-        }
+        const snapshot = await this.alarmController.runManualSweep(() =>
+          this.engine.sweepClose({
+            ...body,
+            nowMs: Date.now(),
+          })
+        );
         return jsonResponse(snapshot);
       }
       if (

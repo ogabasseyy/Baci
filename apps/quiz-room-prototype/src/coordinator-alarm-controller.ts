@@ -1,6 +1,9 @@
 import type { QuizControlStateSnapshot } from './contracts';
 import { isControlStateFresh } from './control-state';
-import type { EventCoordinatorEngine } from './coordinator';
+import type {
+  CoordinatorStateSnapshot,
+  EventCoordinatorEngine,
+} from './coordinator';
 
 export interface CoordinatorAlarmStorageLike {
   getAlarm?: () => Promise<number | null>;
@@ -13,14 +16,14 @@ const LIFECYCLE_POST_CLOSE_GRACE_MS = 2_000;
 
 /**
  * Coordinates Durable Object alarm scheduling and self-healing for
- * `EventCoordinatorDO`. Tracks in-flight alarm execution so seal-time
- * control-state callbacks cannot install a 1-second alarm that overrides
- * exponential retry backoff.
+ * `EventCoordinatorDO`. Suppresses self-heal alarm writes while an alarm or
+ * manual sweep is in flight and never overwrites an already-armed alarm during
+ * self-heal reads so exponential retry backoff is preserved.
  */
 export class CoordinatorAlarmController {
   private readonly storage: CoordinatorAlarmStorageLike;
   private readonly engine: EventCoordinatorEngine;
-  private alarmRunning = false;
+  private sweepSuppressCount = 0;
 
   constructor(
     storage: CoordinatorAlarmStorageLike,
@@ -56,10 +59,20 @@ export class CoordinatorAlarmController {
   }
 
   async ensureForEvent(eventId: string, nowMs = Date.now()): Promise<void> {
-    if (this.alarmRunning) return;
+    if (
+      this.sweepSuppressCount > 0 ||
+      typeof this.storage.setAlarm !== 'function'
+    ) {
+      return;
+    }
+    const existing =
+      typeof this.storage.getAlarm === 'function'
+        ? await this.storage.getAlarm()
+        : null;
+    if (existing !== null) return;
     const targetMs = this.engine.getPendingLifecycleTargetMs(eventId, nowMs);
-    if (targetMs !== null) {
-      await this.scheduleEarlier(targetMs);
+    if (targetMs !== null && Number.isFinite(targetMs)) {
+      await this.storage.setAlarm(targetMs);
     }
   }
 
@@ -78,8 +91,23 @@ export class CoordinatorAlarmController {
     return snapshot;
   }
 
+  async runManualSweep(
+    sweep: () => Promise<CoordinatorStateSnapshot>
+  ): Promise<CoordinatorStateSnapshot> {
+    this.sweepSuppressCount += 1;
+    try {
+      const snapshot = await sweep();
+      if (!snapshot.allRoomsSealed) {
+        await this.scheduleEarlier(Date.now() + ALARM_FALLBACK_RETRY_MS);
+      }
+      return snapshot;
+    } finally {
+      this.sweepSuppressCount -= 1;
+    }
+  }
+
   async runAlarm(nowMs = Date.now()): Promise<void> {
-    this.alarmRunning = true;
+    this.sweepSuppressCount += 1;
     try {
       const { nextAlarmAtMs } = await this.engine.tickLifecycle(nowMs);
       if (nextAlarmAtMs !== null) {
@@ -91,7 +119,7 @@ export class CoordinatorAlarmController {
       });
       await this.scheduleEarlier(nowMs + ALARM_FALLBACK_RETRY_MS);
     } finally {
-      this.alarmRunning = false;
+      this.sweepSuppressCount -= 1;
     }
   }
 }

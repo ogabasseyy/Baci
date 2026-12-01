@@ -106,3 +106,31 @@ it('unmounts the active viewer and skips gesture setup when closed', () => {
     spy.mockRestore();
   }
 });
+
+it('syncs currentIndex when initialIndex changes while visible', () => {
+  const multiImages = [
+    'https://example.com/1.jpg',
+    'https://example.com/2.jpg',
+  ];
+  const { rerender } = render(
+    <ImageZoomModal
+      visible
+      images={multiImages}
+      initialIndex={0}
+      onClose={jest.fn()}
+    />
+  );
+
+  expect(screen.getByText('1 / 2')).toBeTruthy();
+
+  rerender(
+    <ImageZoomModal
+      visible
+      images={multiImages}
+      initialIndex={1}
+      onClose={jest.fn()}
+    />
+  );
+
+  expect(screen.getByText('2 / 2')).toBeTruthy();
+});

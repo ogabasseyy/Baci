@@ -9,6 +9,7 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { Image } from 'expo-image';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AdSlot } from '@/components/ads/AdSlot';
 import { BRAND, SPACING } from '@/constants/Colors';
 import { createSafeBoundedImageSource } from '@/lib/safe-bounded-image-source';
 import type { ImeiResult } from '@/lib/validation';
@@ -176,6 +177,9 @@ export function ImeiCheckResultView({
           Check another device
         </Text>
       </Pressable>
+      {isChecking ? null : (
+        <AdSlot clearance="wide" placement="PRODUCT_GRID_MPU" />
+      )}
     </ScrollView>
   );
 }

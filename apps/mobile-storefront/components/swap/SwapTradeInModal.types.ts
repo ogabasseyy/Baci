@@ -14,6 +14,7 @@ export type SwapTradeInModalProps = {
   visible: boolean;
   onAcceptOffer: () => void;
   onClose: () => void;
+  onDismiss?: () => void;
   onClearVideo: () => void;
   onPickVideo: () => void;
   onRecordVideo: () => void;

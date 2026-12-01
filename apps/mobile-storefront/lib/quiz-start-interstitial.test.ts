@@ -34,6 +34,37 @@ describe('maybeShowQuizStartInterstitial', () => {
     setAdsEnabled(ORIGINAL_ENV);
   });
 
+  it('allows a distinct quiz event to show after the 30-minute cooldown while keeping the same event capped', async () => {
+    jest.useFakeTimers();
+    try {
+      setAdsEnabled('true');
+      const first = maybeShowQuizStartInterstitial({
+        eventId: 'event-morning',
+      });
+      await flushConsentGate();
+      for (const listener of mockListeners.loaded) listener();
+      await expect(first).resolves.toBe('shown');
+      for (const listener of mockListeners.closed) listener();
+
+      await jest.advanceTimersByTimeAsync(31 * 60 * 1_000);
+      await expect(
+        maybeShowQuizStartInterstitial({ eventId: 'event-morning' })
+      ).resolves.toBe('skipped');
+
+      mockListeners.loaded = [];
+      mockListeners.closed = [];
+      const second = maybeShowQuizStartInterstitial({
+        eventId: 'event-evening',
+      });
+      await flushConsentGate();
+      for (const listener of mockListeners.loaded) listener();
+      await expect(second).resolves.toBe('shown');
+    } finally {
+      jest.useRealTimers();
+      setAdsEnabled(ORIGINAL_ENV);
+    }
+  });
+
   it('reserves the session cap while a load is in flight', async () => {
     // Regression: overlapping lobby visits must not create a second
     // interstitial while the first ad is still loading.
@@ -192,6 +223,13 @@ describe('maybeShowQuizStartInterstitial', () => {
     for (const unsubscribe of mockUnsubscribes) {
       expect(unsubscribe).toHaveBeenCalledTimes(1);
     }
+    mockListeners.loaded = [];
+    const nextEventAttempt = maybeShowQuizStartInterstitial({
+      eventId: 'event-later',
+    });
+    await flushConsentGate();
+    for (const listener of mockListeners.loaded) listener();
+    await expect(nextEventAttempt).resolves.toBe('shown');
     setAdsEnabled(ORIGINAL_ENV);
   });
 

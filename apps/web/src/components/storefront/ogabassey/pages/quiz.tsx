@@ -186,6 +186,7 @@ export function OgabasseyV2Quiz({ merchantSlug }: OgabasseyV2QuizProps) {
         </section>
 
         {isLoading ||
+        status === 'starting' ||
         status === 'question' ||
         status === 'submitting' ||
         status === 'result' ? null : (

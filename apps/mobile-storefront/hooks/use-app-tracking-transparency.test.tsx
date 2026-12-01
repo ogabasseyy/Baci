@@ -7,6 +7,7 @@ import {
   jest,
 } from '@jest/globals';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { attAuthorizationGate } from '@/lib/att-authorization-gate';
 import { useAppTrackingTransparency } from './use-app-tracking-transparency';
 import {
   attAppStateMock,
@@ -65,6 +66,7 @@ describe('useAppTrackingTransparency', () => {
     });
 
     expect(result.current.isTrackingAuthorizationSettled).toBe(false);
+    expect(attAuthorizationGate.isPending()).toBe(true);
     expect(mockGetTrackingPermissionStatus).not.toHaveBeenCalled();
 
     rerender({ enabled: true });
@@ -73,6 +75,7 @@ describe('useAppTrackingTransparency', () => {
       expect(mockRequestTrackingPermission).toHaveBeenCalledTimes(1);
     });
     expect(result.current.isTrackingAuthorizationSettled).toBe(true);
+    expect(attAuthorizationGate.isPending()).toBe(false);
     expect(mockRecordCrashBreadcrumb).toHaveBeenCalledWith(
       'att:status_checked',
       { status: 'undetermined' }

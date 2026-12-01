@@ -503,7 +503,10 @@ async function initializeJuicyway(
   let sessionAmount = amountInMinor;
   let conversionRate: number | undefined;
   if (isCryptoPayment) {
-    const conversion = await convertNgnKoboToUsdtCents(amountInMinor);
+    const conversion = await convertNgnKoboToUsdtCents(
+      amountInMinor,
+      cryptoCurrency
+    );
     sessionAmount = conversion.usdtCents;
     conversionRate = conversion.rate;
   }

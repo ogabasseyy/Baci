@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { NextRequest } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveSharedCartOrderAuthority } from '@/lib/cart/order-route-binding';
+import { logger } from '@/lib/logger';
 import { getMerchantServerCartAccess } from '@/lib/merchant-server-cart-access';
 import type { OrderCreateInput } from '@/schemas/orders';
 
@@ -14,10 +15,11 @@ export interface ResolveOrderCartAuthorityInput {
   userId: string | null;
 }
 
-export function resolveOrderCartAuthority(
+export async function resolveOrderCartAuthority(
   input: ResolveOrderCartAuthorityInput
 ) {
-  return resolveSharedCartOrderAuthority(
+  let lookupFailed = false;
+  const authority = await resolveSharedCartOrderAuthority(
     input.request,
     input.sharedCart,
     input.merchantId,
@@ -26,10 +28,17 @@ export function resolveOrderCartAuthority(
         input.supabase,
         input.merchantId
       );
-      // Intentionally trades checkout availability for cart-authority integrity
-      // on unbound requests presenting stale cart cookies during a `merchants`
-      // lookup failure so `SHARED_CART_BINDING_REQUIRED` cannot be bypassed.
-      return access.error ? true : access.allowed;
+      if (access.error) {
+        lookupFailed = true;
+        logger.error({
+          error: access.error,
+          merchantId: input.merchantId,
+          message:
+            'Failed to verify server-cart enrollment during order creation',
+        });
+        return true;
+      }
+      return access.allowed;
     },
     {
       paymentMethod: input.paymentMethod,
@@ -37,4 +46,17 @@ export function resolveOrderCartAuthority(
       userId: input.userId,
     }
   );
+  if (lookupFailed) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        {
+          code: 'TEMPORARILY_UNAVAILABLE',
+          error: 'Unable to verify cart session right now. Please try again.',
+        },
+        { status: 503 }
+      ),
+    };
+  }
+  return authority;
 }

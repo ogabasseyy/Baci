@@ -1,4 +1,5 @@
 import { Gift } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { BLACK_FRIDAY_PATH } from '@/config/ogabassey-black-friday';
 import { asRoute } from '@/lib/routes';
@@ -26,8 +27,7 @@ export function OgabasseyBlackFridayHomeLink({
             Shop festive deals →
           </span>
         </div>
-        {/* biome-ignore lint/performance/noImgElement: Decorative Santa SVG asset */}
-        <img
+        <Image
           src="/african-santa-head.svg"
           alt=""
           aria-hidden="true"

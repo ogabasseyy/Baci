@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
@@ -35,14 +36,13 @@ export function OgabasseyBlackFridayPage(props: BlackFridayPageProps) {
             </Suspense>
           </div>
         </div>
-        {/* biome-ignore lint/performance/noImgElement: Local Santa SVG asset */}
-        <img
+        <Image
           alt=""
           className={styles.heroArt}
           width={280}
           height={280}
           src="/african-santa-head.svg"
-          fetchPriority="high"
+          priority
         />
       </header>
       <section aria-label="Festive offers" className={styles.offers}>

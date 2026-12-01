@@ -14,22 +14,6 @@ const { getBlackFridayProducts } = vi.hoisted(() => ({
   getBlackFridayProducts: vi.fn(),
 }));
 
-vi.mock('@/assets/campaigns/black-friday-2026-hero-384.webp', () => ({
-  default: {
-    src: '/_next/static/media/black-friday-2026-hero-384.test.webp',
-    width: 384,
-    height: 192,
-  },
-}));
-
-vi.mock('@/assets/campaigns/black-friday-2026-hero-768.webp', () => ({
-  default: {
-    src: '/_next/static/media/black-friday-2026-hero-768.test.webp',
-    width: 768,
-    height: 384,
-  },
-}));
-
 vi.mock('@/lib/ogabassey-black-friday', () => ({ getBlackFridayProducts }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));

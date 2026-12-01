@@ -144,16 +144,6 @@
   .hero {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-
-  .heroArt {
-    align-self: stretch;
-    height: 100%;
-    min-height: 0;
-    max-height: 35rem;
-    aspect-ratio: 1;
-    object-position: center;
-    mask-image: linear-gradient(to right, transparent, #000 8%);
-  }
 }
 
 @media (min-width: 40rem) {

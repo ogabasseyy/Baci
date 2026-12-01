@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createEmptyControlState } from './control-state';
+import {
+  createEmptyControlState,
+  QuizControlStateStore,
+} from './control-state';
 import { EventCoordinatorEngine } from './coordinator';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
 
@@ -129,6 +132,40 @@ describe('EventCoordinatorEngine privacy state', () => {
     const activeState = engine.getControlState(EVENT_ID_2);
     expect(activeState?.suppressedAttemptIds).toEqual(['att-active']);
     expect(activeState?.deletedCustomerIds).toEqual(['cust-active']);
+    storage.close();
+  });
+
+  it('propagates monotonic privacyRevision so same-millisecond merges are accepted by shard stores', () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    const engine = new EventCoordinatorEngine({
+      storage,
+      roomClient: { sealRoom: vi.fn() },
+    });
+    const store = new QuizControlStateStore(createEmptyControlState(1_000, 1));
+
+    const snap1 = engine.mergePrivacyState(
+      EVENT_ID,
+      ['att-1'],
+      [],
+      2_000,
+      'append',
+      10_000,
+      'completed'
+    );
+    const snap2 = engine.mergePrivacyState(
+      EVENT_ID,
+      ['att-2'],
+      ['cust-2'],
+      2_000,
+      'append',
+      10_000
+    );
+
+    expect(snap1.privacyRevision).toBe(1);
+    expect(snap2.privacyRevision).toBe(2);
+    expect(store.applySnapshot({ ...snap1, version: 1 })).toBe(true);
+    expect(store.applySnapshot({ ...snap2, version: 1 })).toBe(true);
+    expect(store.isCustomerDeleted('cust-2')).toBe(true);
     storage.close();
   });
 });

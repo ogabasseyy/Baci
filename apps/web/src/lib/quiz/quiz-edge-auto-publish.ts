@@ -159,8 +159,8 @@ export async function syncFinalizedEdgeQuizShards(
       const attemptSets = await loadEventAttemptSets(client, event.id);
       if (!attemptSets.ok) {
         eventsFailed += 1;
-        cursorId = nextCursor;
-        continue;
+        paused = true;
+        break;
       }
 
       const outcome = await publishEventResultsResumable({
@@ -185,6 +185,8 @@ export async function syncFinalizedEdgeQuizShards(
         break;
       } else {
         eventsFailed += 1;
+        paused = true;
+        break;
       }
       cursorId = nextCursor;
     }

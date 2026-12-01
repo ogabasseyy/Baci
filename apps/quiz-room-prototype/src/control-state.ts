@@ -81,11 +81,18 @@ export class QuizControlStateStore {
     if (next.version < this.snapshot.version) {
       return false;
     }
-    if (
-      next.version === this.snapshot.version &&
-      next.updatedAtMs <= this.snapshot.updatedAtMs
-    ) {
-      return false;
+    if (next.version === this.snapshot.version) {
+      const nextPrivacyRev = next.privacyRevision ?? 0;
+      const curPrivacyRev = this.snapshot.privacyRevision ?? 0;
+      if (nextPrivacyRev < curPrivacyRev) {
+        return false;
+      }
+      if (
+        nextPrivacyRev === curPrivacyRev &&
+        next.updatedAtMs <= this.snapshot.updatedAtMs
+      ) {
+        return false;
+      }
     }
     this.snapshot = next;
     this.blockedAttempts = new Set(next.blockedAttemptIds);

@@ -7,6 +7,7 @@ interface JwkKey extends JsonWebKey {
 
 interface CachedJwks {
   fetchedAtMs: number;
+  lastForcedRefreshAtMs: number;
   keys: Map<string, CryptoKey>;
 }
 
@@ -92,11 +93,13 @@ export function loadSupabaseJwks(
   const existing = inFlightJwks.get(base);
   if (existing) return existing;
 
-  // Rate-limit forced refreshes so unknown-kid floods cannot amplify upstream calls.
+  // Rate-limit forced refreshes so unknown-kid floods cannot amplify upstream calls,
+  // while permitting the first forced refresh immediately after a normal cache fill.
   if (
     forceRefresh &&
     cached &&
-    nowMs - cached.fetchedAtMs < JWKS_FORCED_REFRESH_COOLDOWN_MS
+    cached.lastForcedRefreshAtMs > 0 &&
+    nowMs - cached.lastForcedRefreshAtMs < JWKS_FORCED_REFRESH_COOLDOWN_MS
   ) {
     return Promise.resolve(cached.keys);
   }
@@ -142,7 +145,13 @@ export function loadSupabaseJwks(
       const imported = await importJwkKey(jwk);
       if (imported) keyMap.set(jwk.kid, imported);
     }
-    jwksCache.set(base, { fetchedAtMs: nowMs, keys: keyMap });
+    jwksCache.set(base, {
+      fetchedAtMs: nowMs,
+      lastForcedRefreshAtMs: forceRefresh
+        ? nowMs
+        : (cached?.lastForcedRefreshAtMs ?? 0),
+      keys: keyMap,
+    });
     return keyMap;
   })().finally(() => {
     inFlightJwks.delete(base);

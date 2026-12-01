@@ -1250,6 +1250,22 @@ export default {
             );
           }
         },
+        publishEventCommitMarker: async (eventId) => {
+          const coordStub = getWeurStub(env.EVENT_COORDINATOR, eventId);
+          await coordStub.fetch(
+            'https://coord.internal/internal/privacy-state',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                eventId,
+                suppressedAttemptIds: [],
+                deletedCustomerIds: [],
+                mode: 'append',
+                publishedStatus: 'completed',
+              }),
+            }
+          );
+        },
         markRoundReconciled: async (eventId, publishedAtMs) => {
           const stub = getWeurStub(env.DEMO_STATE, DEMO_STATE_DO_NAME);
           await stub.fetch('https://demo.internal/internal/demo/reconciled', {

@@ -57,6 +57,7 @@ export class CoordinatorPrivacyStore {
       authoritative ?? createEmptyControlState(overlay.updatedAtMs, 0);
     return {
       ...base,
+      privacyRevision: overlay.revision,
       updatedAtMs: Math.max(base.updatedAtMs, overlay.updatedAtMs),
       suppressedAttemptIds: Array.from(
         new Set([...base.suppressedAttemptIds, ...overlay.suppressedAttemptIds])

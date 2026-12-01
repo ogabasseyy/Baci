@@ -236,6 +236,7 @@ export interface QuizPackedQueueMessage {
 
 export interface QuizControlStateSnapshot {
   version: number;
+  privacyRevision?: number;
   updatedAtMs: number;
   cancelledEvents: Readonly<
     Record<string, { cancelledAtMs: number; reason?: string }>

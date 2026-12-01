@@ -42,9 +42,13 @@ describe('supabase-jwks-cache', () => {
     expect(m2.has('kid-1')).toBe(true);
     expect(jwksCalls).toBe(1);
 
-    // Forced refresh within 30s cooldown reuses cached map without re-fetching
+    // First forced refresh immediately after normal cache fill succeeds (key rotation)
     await loadSupabaseJwks(url, fetchMock, nowMs + 1_000, true);
-    expect(jwksCalls).toBe(1);
+    expect(jwksCalls).toBe(2);
+
+    // Subsequent forced refresh within 30s cooldown reuses cached map without re-fetching
+    await loadSupabaseJwks(url, fetchMock, nowMs + 2_000, true);
+    expect(jwksCalls).toBe(2);
 
     rememberUnknownKid(url, 'bad-kid', nowMs);
     expect(isKnownUnknownKid(url, 'bad-kid', nowMs + 1_000)).toBe(true);

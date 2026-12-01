@@ -170,33 +170,13 @@ function parseSlot(raw: unknown, path: string): QuizQuestionSlot {
 
 function parseEventConfig(raw: unknown): QuizEventConfig {
   if (!isRecord(raw)) invalid('config must be an object');
-  const eventId = requireNonEmptyString(
-    raw.eventId,
-    'config.eventId',
-    MAX_ID_LENGTH
-  );
-  const merchantId = requireNonEmptyString(
-    raw.merchantId,
-    'config.merchantId',
-    MAX_ID_LENGTH
-  );
   if (!isQuizMode(raw.mode)) invalid('config.mode must be "test" or "live"');
   if (raw.contractVersion !== 2) invalid('config.contractVersion must be 2');
-  const rulesVersion = requireNonEmptyString(
-    raw.rulesVersion,
-    'config.rulesVersion'
-  );
   const questionCount = requireInt(
     raw.questionCount,
     'config.questionCount',
     1
   );
-  const timePerQuestionSeconds = requireInt(
-    raw.timePerQuestionSeconds,
-    'config.timePerQuestionSeconds',
-    1
-  );
-  const maxAttempts = requireInt(raw.maxAttempts, 'config.maxAttempts', 1);
   const startsAtMs = requireFiniteNumber(raw.startsAtMs, 'config.startsAtMs');
   const endsAtMs = requireFiniteNumber(raw.endsAtMs, 'config.endsAtMs');
   if (endsAtMs <= startsAtMs)
@@ -240,14 +220,29 @@ function parseEventConfig(raw: unknown): QuizEventConfig {
   );
 
   const parsed: QuizEventConfig = {
-    eventId,
-    merchantId,
+    eventId: requireNonEmptyString(
+      raw.eventId,
+      'config.eventId',
+      MAX_ID_LENGTH
+    ),
+    merchantId: requireNonEmptyString(
+      raw.merchantId,
+      'config.merchantId',
+      MAX_ID_LENGTH
+    ),
     mode: raw.mode,
     contractVersion: 2,
-    rulesVersion,
+    rulesVersion: requireNonEmptyString(
+      raw.rulesVersion,
+      'config.rulesVersion'
+    ),
     questionCount,
-    timePerQuestionSeconds,
-    maxAttempts,
+    timePerQuestionSeconds: requireInt(
+      raw.timePerQuestionSeconds,
+      'config.timePerQuestionSeconds',
+      1
+    ),
+    maxAttempts: requireInt(raw.maxAttempts, 'config.maxAttempts', 1),
     startsAtMs,
     endsAtMs,
     status: raw.status,

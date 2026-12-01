@@ -2,9 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  bindChatwootOpenTriggers,
   DEFAULT_CHATWOOT_IDLE_DELAY_MS,
-  requestChatwootOpen,
   scheduleChatwootLoad,
 } from './schedule-chatwoot-load';
 
@@ -149,7 +147,6 @@ describe('scheduleChatwootLoad', () => {
     vi.advanceTimersByTime(20_000);
     expect(onTrigger).not.toHaveBeenCalled();
 
-    // Cancel while idle callback is pending after delay timer elapsed.
     vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete');
     const cancelPostDelay = scheduleChatwootLoad(onTrigger);
     vi.advanceTimersByTime(DEFAULT_CHATWOOT_IDLE_DELAY_MS);
@@ -159,7 +156,6 @@ describe('scheduleChatwootLoad', () => {
     expect(idle.cancel).toHaveBeenCalledOnce();
     expect(onTrigger).not.toHaveBeenCalled();
 
-    // Cancel while delay timer is pending clears the timeout.
     const cancelDuringDelay = scheduleChatwootLoad(onTrigger);
     cancelDuringDelay();
     expect(clearTimeoutSpy).toHaveBeenCalled();
@@ -198,32 +194,5 @@ describe('scheduleChatwootLoad', () => {
     expect(onTrigger).toHaveBeenCalledOnce();
     expect(onTrigger).toHaveBeenCalledWith('idle');
     cancel();
-  });
-});
-
-describe('bindChatwootOpenTriggers', () => {
-  it('fires on requestChatwootOpen() and [data-chatwoot-open] clicks and detaches cleanly', () => {
-    const onOpen = vi.fn();
-    const unbind = bindChatwootOpenTriggers(onOpen);
-
-    const openBtn = document.createElement('button');
-    openBtn.setAttribute('data-chatwoot-open', '');
-    const nestedSpan = document.createElement('span');
-    openBtn.appendChild(nestedSpan);
-    const otherBtn = document.createElement('button');
-    document.body.append(openBtn, otherBtn);
-
-    otherBtn.click();
-    expect(onOpen).not.toHaveBeenCalled();
-
-    nestedSpan.addEventListener('click', (event) => event.stopPropagation());
-    nestedSpan.click();
-    requestChatwootOpen();
-    expect(onOpen).toHaveBeenCalledTimes(2);
-
-    unbind();
-    nestedSpan.click();
-    requestChatwootOpen();
-    expect(onOpen).toHaveBeenCalledTimes(2);
   });
 });

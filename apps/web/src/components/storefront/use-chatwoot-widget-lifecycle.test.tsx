@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config, resetChatwootGlobals } from './chatwoot-widget.test-support';
-import { requestChatwootOpen } from './schedule-chatwoot-load';
+import { requestChatwootOpen } from './request-chatwoot-open';
 import { useChatwootWidgetLifecycle } from './use-chatwoot-widget-lifecycle';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/shop' }));

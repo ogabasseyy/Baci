@@ -2,8 +2,6 @@ import { runWhenPageActivated } from '@/lib/dom/run-when-page-activated';
 
 export const DEFAULT_CHATWOOT_IDLE_DELAY_MS = 6_000;
 export const DEFAULT_CHATWOOT_IDLE_TIMEOUT_MS = 2_000;
-export const CHATWOOT_OPEN_EVENT = 'baci:chatwoot-open';
-export const CHATWOOT_OPEN_TRIGGER_SELECTOR = '[data-chatwoot-open]';
 
 const INTERACTION_EVENTS = [
   'pointerdown',
@@ -27,59 +25,6 @@ export interface ScheduleChatwootLoadOptions {
    * @default 2000
    */
   idleTimeoutMs?: number;
-}
-
-function isDocumentPrerendering(): boolean {
-  return (
-    typeof document !== 'undefined' &&
-    (document as Document & { prerendering?: boolean }).prerendering === true
-  );
-}
-
-/**
- * Requests the storefront Chatwoot widget to load immediately (if deferred)
- * and open its chat window as soon as the SDK is ready.
- */
-export function requestChatwootOpen(): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  window.dispatchEvent(new Event(CHATWOOT_OPEN_EVENT));
-}
-
-/**
- * Listens for explicit open-chat requests (`baci:chatwoot-open` /
- * `requestChatwootOpen()` or clicks on `[data-chatwoot-open]` triggers).
- */
-export function bindChatwootOpenTriggers(onOpen: () => void): () => void {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return () => undefined;
-  }
-
-  const handleOpenEvent = () => {
-    if (isDocumentPrerendering()) return;
-    onOpen();
-  };
-
-  const handleDocumentClick = (event: Event) => {
-    if (isDocumentPrerendering()) return;
-    if (
-      event.target instanceof Element &&
-      event.target.closest(CHATWOOT_OPEN_TRIGGER_SELECTOR)
-    ) {
-      onOpen();
-    }
-  };
-
-  window.addEventListener(CHATWOOT_OPEN_EVENT, handleOpenEvent);
-  document.addEventListener('click', handleDocumentClick, { capture: true });
-
-  return () => {
-    window.removeEventListener(CHATWOOT_OPEN_EVENT, handleOpenEvent);
-    document.removeEventListener('click', handleDocumentClick, {
-      capture: true,
-    });
-  };
 }
 
 /**

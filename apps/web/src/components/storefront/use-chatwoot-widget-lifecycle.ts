@@ -1,5 +1,6 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { bindChatwootOpenTriggers } from './bind-chatwoot-open-triggers';
 import { installChatwootMessageGuard } from './chatwoot-inbound-message-guard';
 import {
   type ChatwootWidgetConfig,
@@ -17,10 +18,7 @@ import {
   type ChatwootWidgetWindow,
   runChatwootWidgetSdk,
 } from './run-chatwoot-widget-sdk';
-import {
-  bindChatwootOpenTriggers,
-  scheduleChatwootLoad,
-} from './schedule-chatwoot-load';
+import { scheduleChatwootLoad } from './schedule-chatwoot-load';
 
 export type { ChatwootWidgetConfig };
 export { getChatwootWidgetConfigKey };

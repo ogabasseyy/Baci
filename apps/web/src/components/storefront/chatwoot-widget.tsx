@@ -21,7 +21,7 @@ import {
 export {
   CHATWOOT_OPEN_EVENT,
   requestChatwootOpen,
-} from './schedule-chatwoot-load';
+} from './request-chatwoot-open';
 export type { ChatwootWidgetConfig };
 
 const ChatwootSupportActiveContext = createContext(false);

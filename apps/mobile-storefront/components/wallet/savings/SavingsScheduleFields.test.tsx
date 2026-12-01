@@ -49,6 +49,26 @@ describe('SavingsScheduleFields', () => {
     expect(controller.setStartDate).toHaveBeenCalledWith('2026-09-21');
   });
 
+  it('asks for a fresh confirmation when the selected date passes at midnight', () => {
+    jest.setSystemTime(new Date('2026-09-30T22:30:00Z'));
+    const controller = { ...createController(), startDate: '2026-09-30' };
+    render(
+      <SavingsScheduleFields colors={Colors.light} controller={controller} />
+    );
+
+    fireEvent.press(screen.getByRole('button', { name: 'Savings start date' }));
+    jest.setSystemTime(new Date('2026-09-30T23:30:00Z'));
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm start date' }));
+    expect(controller.setStartDate).not.toHaveBeenCalled();
+    expect(screen.getByText('Selected: 1 October 2026')).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: 'Previous month' })
+    ).toBeDisabled();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm start date' }));
+    expect(controller.setStartDate).toHaveBeenCalledWith('2026-10-01');
+  });
+
   it('displays savings schedule values in user-facing formats', () => {
     render(
       <SavingsScheduleFields

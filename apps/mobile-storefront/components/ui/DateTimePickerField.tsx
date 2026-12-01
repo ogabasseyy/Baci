@@ -197,7 +197,7 @@ export function DateTimePickerField({
           colors={colors}
           initialDate={pickerValue}
           label={label}
-          minimumDate={parseDateValue(getCalendarMinimumDate?.() ?? '')}
+          getMinimumDate={getCalendarMinimumDate}
           onClose={() => setIsPickerVisible(false)}
           onSelect={(selected) => {
             if (selected !== value) onChangeText(selected);

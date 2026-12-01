@@ -14,48 +14,58 @@ type Props = {
   colors: (typeof Colors)['light' | 'dark'];
   initialDate: Date;
   label: string;
-  minimumDate?: Date;
+  /** Returns the earliest selectable local calendar day as YYYY-MM-DD. */
+  getMinimumDate?: () => string;
   onClose: () => void;
   onSelect: (value: string) => void;
 };
 
+function calendarMonth(date: string) {
+  const [year, month] = date.split('-').map(Number);
+  return new Date(year, month - 1, 1);
+}
+
 export function CalendarDateSheet({
   colors,
+  getMinimumDate,
   initialDate,
   label,
-  minimumDate,
   onClose,
   onSelect,
 }: Props) {
-  const openingDate =
-    minimumDate && initialDate < minimumDate ? minimumDate : initialDate;
-  const [visibleMonth, setVisibleMonth] = useState(
-    () => new Date(openingDate.getFullYear(), openingDate.getMonth(), 1)
+  const [minimumDay, setMinimumDay] = useState(() => getMinimumDate?.());
+  const initialDay = calendarDateValue(
+    initialDate.getFullYear(),
+    initialDate.getMonth(),
+    initialDate.getDate()
   );
-  const [selection, setSelection] = useState(() =>
-    calendarDateValue(
-      openingDate.getFullYear(),
-      openingDate.getMonth(),
-      openingDate.getDate()
-    )
+  const openingDay =
+    minimumDay && initialDay < minimumDay ? minimumDay : initialDay;
+  const [visibleMonth, setVisibleMonth] = useState(() =>
+    calendarMonth(openingDay)
   );
+  const [selection, setSelection] = useState(openingDay);
   const year = visibleMonth.getFullYear();
   const month = visibleMonth.getMonth();
 
-  const minimumDay = minimumDate
-    ? calendarDateValue(
-        minimumDate.getFullYear(),
-        minimumDate.getMonth(),
-        minimumDate.getDate()
-      )
-    : undefined;
   const previousMonthDisabled = Boolean(
     minimumDay && calendarDateValue(year, month, 1) <= minimumDay
   );
-  const selectionDisabled = Boolean(minimumDay && selection < minimumDay);
 
   function moveMonth(direction: number) {
     setVisibleMonth(new Date(year, month + direction, 1));
+  }
+
+  function confirmSelection() {
+    const latestMinimum = getMinimumDate?.();
+    if (latestMinimum && selection < latestMinimum) {
+      setMinimumDay(latestMinimum);
+      setVisibleMonth(calendarMonth(latestMinimum));
+      setSelection(latestMinimum);
+      return;
+    }
+
+    onSelect(selection);
   }
 
   return (
@@ -138,14 +148,8 @@ export function CalendarDateSheet({
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ disabled: selectionDisabled }}
-              disabled={selectionDisabled}
-              onPress={() => onSelect(selection)}
-              style={[
-                styles.action,
-                { backgroundColor: BRAND.primary },
-                selectionDisabled && styles.disabled,
-              ]}
+              onPress={confirmSelection}
+              style={[styles.action, { backgroundColor: BRAND.primary }]}
             >
               <Text style={[styles.actionText, { color: BRAND.onPrimary }]}>
                 Confirm {label.toLowerCase()}

@@ -94,6 +94,10 @@ describe('BlogPostCard', () => {
     expect(image).not.toHaveAttribute('maxSrcSetWidth');
     expect(screen.getByText('Ogabassey Team')).toBeInTheDocument();
     expect(screen.getByText('4 MIN READ')).toBeInTheDocument();
+    expect(container.querySelectorAll('svg')).toHaveLength(2);
+    const arrowIndicator = screen.getByText('→');
+    expect(arrowIndicator).toHaveAttribute('aria-hidden', 'true');
+    expect(arrowIndicator.querySelector('svg')).toBeNull();
   });
 
   it('renders a capped plain <img> without AVIF source for non-CDN images', () => {

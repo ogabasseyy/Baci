@@ -33,8 +33,15 @@ DECLARE
   v_idx integer;
   v_fn_def text;
 BEGIN
-  INSERT INTO auth.users (id, email)
-  VALUES (v_audit_actor, 'plan-gate-actor-4554@example.invalid')
+  INSERT INTO auth.users (
+    id, instance_id, aud, role, email, encrypted_password,
+    email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data
+  )
+  VALUES (
+    v_audit_actor, '00000000-0000-0000-0000-000000000000',
+    'authenticated', 'authenticated', 'plan-gate-actor-4554@example.invalid', 'test',
+    now(), now(), now(), '{}'::jsonb, '{}'::jsonb
+  )
   ON CONFLICT (id) DO NOTHING;
 
   PERFORM set_config(

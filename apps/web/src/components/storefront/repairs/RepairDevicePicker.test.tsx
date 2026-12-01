@@ -166,4 +166,21 @@ describe('RepairDevicePicker', () => {
 
     expect(screen.getByText(/no devices found/i)).toBeInTheDocument();
   });
+
+  it('wires explicit id, name, and htmlFor label association on the search input', () => {
+    const { container } = render(
+      <RepairDevicePicker
+        basePath="/ogabassey"
+        groups={groups}
+        notListedHref="/ogabassey/repair"
+      />
+    );
+
+    const input = screen.getByRole('searchbox', { name: /search devices/i });
+    expect(input).toHaveAttribute('id');
+    expect(input.getAttribute('id')).toBeTruthy();
+    expect(input).toHaveAttribute('name', 'deviceSearch');
+    const label = container.querySelector(`label[for="${input.id}"]`);
+    expect(label).toHaveTextContent('Search devices');
+  });
 });

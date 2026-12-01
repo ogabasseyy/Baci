@@ -302,10 +302,7 @@ export function PriceRangeProducts({
                     )}
                     <div className="flex items-center justify-between mt-2">
                       <div>
-                        <p
-                          className="font-bold text-sm"
-                          style={{ color: 'var(--store-primary)' }}
-                        >
+                        <p className="font-bold text-sm text-store-primary">
                           {formatCurrency(p.price)}
                         </p>
                         {p.compare_at_price && p.compare_at_price > p.price && (

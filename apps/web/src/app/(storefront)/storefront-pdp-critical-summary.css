@@ -295,4 +295,28 @@
       min-height: 20rem;
     }
   }
+
+  @media (prefers-color-scheme: dark) {
+    .storefront-variant-ogabassey.storefront-mode-system
+      :is(
+        [data-ogabassey-pdp-commerce-eyebrow],
+        [data-ogabassey-pdp-commerce-variant-label] strong,
+        [data-ogabassey-pdp-commerce-quantity] button:not(:disabled),
+        [data-ogabassey-pdp-commerce-blocker][data-attention="true"]
+      ) {
+      color: var(--storefront-dark-accent, var(--store-primary, #d62027));
+    }
+
+    .storefront-variant-ogabassey.storefront-mode-system
+      :is(
+        [data-ogabassey-pdp-commerce-variant-option][data-selected="true"],
+        [data-ogabassey-pdp-commerce-secondary-action]
+      ) {
+      border-color: var(
+        --storefront-dark-accent,
+        var(--store-primary, #d62027)
+      );
+      color: var(--storefront-dark-accent, var(--store-primary, #d62027));
+    }
+  }
 }

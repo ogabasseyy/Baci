@@ -36,6 +36,7 @@ vi.mock('@/components/analytics/platform-analytics-provider', () => ({
 describe('useWebOnboardingChat', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     mockMaybeSingle.mockResolvedValue({ data: null, error: null });
   });
 
@@ -220,6 +221,82 @@ describe('useWebOnboardingChat', () => {
         .calls[1]?.[1] as FormData;
       expect(secondFormData.get('businessName')).toBe('Kicks Hub');
       expect(secondFormData.get('slug')).toBe('kicks-hub');
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
+
+  it('clears prefilled entry defaults and asks for category and store name again after summary:restart', async () => {
+    mockGetUser.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: 'user-restart',
+          email: 'ada@example.com',
+          user_metadata: { first_name: 'Ada', last_name: 'Okafor' },
+        },
+      },
+    });
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        ...originalLocation,
+        search: '?source=blog&category=fashion&name=Lagos%20Threads',
+      },
+    });
+    try {
+      const { result } = renderHook(() => useWebOnboardingChat());
+      await waitFor(() => {
+        expect(result.current.step).toBe('country');
+      });
+      expect(result.current.data.businessName).toBe('Lagos Threads');
+      expect(result.current.data.businessType).toBe('fashion');
+
+      act(() => result.current.handleSelectCountry('NG', 'Nigeria'));
+      act(() =>
+        result.current.handleQuickReply({ id: 'phone:skip', label: 'Skip' })
+      );
+      expect(result.current.step).toBe('logo');
+
+      act(() =>
+        result.current.handleQuickReply({ id: 'logo:skip', label: 'Skip' })
+      );
+      act(() =>
+        result.current.handleQuickReply({
+          id: 'slug:confirm',
+          label: 'Looks good',
+        })
+      );
+      expect(result.current.step).toBe('summary');
+
+      act(() =>
+        result.current.handleQuickReply({
+          id: 'summary:restart',
+          label: 'Start over',
+        })
+      );
+      expect(result.current.step).toBe('country');
+      expect(result.current.data.businessName).toBe('');
+      expect(result.current.data.businessType).toBe('');
+      expect(result.current.data.slug).toBe('');
+      expect(window.sessionStorage.getItem('baci_onboarding_entry')).toBeNull();
+
+      act(() => result.current.handleSelectCountry('NG', 'Nigeria'));
+      act(() =>
+        result.current.handleQuickReply({ id: 'phone:skip', label: 'Skip' })
+      );
+      expect(result.current.step).toBe('business_type');
+
+      act(() =>
+        result.current.handleQuickReply({
+          id: 'type:electronics',
+          label: 'Electronics',
+        })
+      );
+      expect(result.current.step).toBe('business_name');
     } finally {
       Object.defineProperty(window, 'location', {
         configurable: true,

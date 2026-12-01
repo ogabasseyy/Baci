@@ -1,6 +1,7 @@
 'use client';
 
 import { Check, Loader2, Smartphone } from 'lucide-react';
+import { useId } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import type { ProductSuggestion } from './imei-checker-types';
 
@@ -30,18 +31,25 @@ export function ImeiCheckerDeviceSearch({
   showSuggestions,
   suggestions,
 }: ImeiCheckerDeviceSearchProps) {
+  const inputId = useId();
+
   return (
     <div className="mx-auto mb-8 max-w-xl">
       <p className="mb-3 text-center text-sm font-medium text-gray-500">
         What device are you checking?
       </p>
       <div className="relative">
+        <label className="sr-only" htmlFor={inputId}>
+          Search for a device name
+        </label>
         <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
-          <Smartphone className="text-gray-400" size={20} />
+          <Smartphone aria-hidden="true" className="text-gray-400" size={20} />
         </div>
         <input
-          aria-label="Search for a device name"
+          autoComplete="off"
           className="w-full rounded-2xl border border-gray-200 py-4 pl-12 pr-4 text-base outline-none transition-all focus:border-[var(--store-primary)]/20 focus:ring-4 focus:ring-[var(--store-primary)]/10"
+          id={inputId}
+          name="deviceQuery"
           onChange={(event) => onDeviceQueryChange(event.target.value)}
           onFocus={onDeviceSearchFocus}
           placeholder="Type device name (e.g., iPhone 16, Samsung S24...)"

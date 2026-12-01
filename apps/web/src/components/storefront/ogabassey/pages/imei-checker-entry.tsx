@@ -126,9 +126,9 @@ export const OgabasseyImeiEntry = ({
       />
 
       <div className="mx-auto mb-8 max-w-4xl">
-        <p className="mb-4 text-center text-sm font-medium text-gray-500">
+        <h2 className="mb-4 text-center text-sm font-medium text-gray-500">
           What are you checking?
-        </p>
+        </h2>
         <ImeiCheckerDeviceTabs
           onSelect={onSelectDevice}
           selected={device}
@@ -246,7 +246,7 @@ export const OgabasseyImeiEntry = ({
               className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm"
               key={title}
             >
-              <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-[var(--store-primary)]/5 text-[var(--store-primary)]">
+              <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-[var(--store-primary)]/5 text-store-primary">
                 <Icon size={24} />
               </div>
               <h3 className="mb-2 font-bold text-gray-900">{title}</h3>

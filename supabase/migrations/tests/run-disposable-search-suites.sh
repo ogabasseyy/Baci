@@ -105,6 +105,10 @@ EXCLUDED=(
   # (covered by the commerce_cart_terminal_purge replay suite instead).
   20261015159000_commerce_cart_purge_search_path.sql
   20261015179950_commerce_cart_purge_search_path.sql
+  # Edge storefront catalog search/PDP RPCs: separate SECURITY INVOKER RPC
+  # family covered by run_disposable_edge_catalog_containment.sql and replay
+  # experience_edge_catalog_containment.sql.
+  20261201163200_experience_edge_catalog_search_and_pdp_rpcs.sql
 )
 
 check_chain_registration() {

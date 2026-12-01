@@ -155,7 +155,10 @@ export async function GET(request: NextRequest) {
         }
       }
 
-      const result = await verifyJuicywayPayment(verificationId);
+      const result =
+        session_id && session_id !== verificationId
+          ? await verifyJuicywayPayment(verificationId, session_id)
+          : await verifyJuicywayPayment(verificationId);
 
       console.log('[Payment Status] Juicyway result:', {
         success: result.success,

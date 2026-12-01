@@ -914,7 +914,8 @@
   {
     "listingId": "08dc7fab-4f1a-4a1e-b1b0-0d3f9b0d63cb",
     "productId": "08dc7fab-4f1a-4a1e-b1b0-0d3f9b0d63cb",
-    "condition": "new"
+    "condition": "new",
+    "assumeNewWhenMissing": true
   },
   {
     "listingId": "08f92ba4-6a97-4972-aefc-7bf709ee4753",
@@ -21201,7 +21202,8 @@
   {
     "listingId": "cade00a4-b975-499d-8c73-49c5ed063da2",
     "productId": "cade00a4-b975-499d-8c73-49c5ed063da2",
-    "condition": "new"
+    "condition": "new",
+    "variantId": "3943ec8e-2470-59df-94d1-8bd1f028cdd0"
   },
   {
     "listingId": "caf2702f-9b16-49f0-b97c-142538a37c1b",

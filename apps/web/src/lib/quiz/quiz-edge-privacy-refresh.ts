@@ -42,8 +42,9 @@ export async function refreshMaterializedEventPrivacy(params: {
     'quiz_leaderboard_identity_suppressions',
     params.eventId
   );
-  if (suppressionsRes.ok && suppressionsRes.ids.size > 0) {
-    await pushEventPrivacyStateIfChanged({
+  if (!suppressionsRes.ok) return false;
+  if (suppressionsRes.ids.size > 0) {
+    const ok = await pushEventPrivacyStateIfChanged({
       workerUrl: params.workerUrl,
       coordinatorSecret: params.coordinatorSecret,
       eventId: params.eventId,
@@ -55,6 +56,7 @@ export async function refreshMaterializedEventPrivacy(params: {
       fetchImpl: params.fetchImpl,
       timeoutMs: params.remainingBudgetMs(),
     });
+    if (!ok) return false;
   }
 
   // Resumable keyset scan of merchant-wide soft-deleted customers so both
@@ -67,13 +69,17 @@ export async function refreshMaterializedEventPrivacy(params: {
     fetchImpl: params.fetchImpl,
     timeoutMs: params.remainingBudgetMs(),
   });
-  if (!cursorLoad.ok) return true;
+  if (!cursorLoad.ok) return false;
 
   let lastId = cursorLoad.cursor;
   let reachedEnd = false;
+  let incomplete = false;
 
   for (;;) {
-    if (params.remainingBudgetMs() <= 0) break;
+    if (params.remainingBudgetMs() <= 0) {
+      incomplete = true;
+      break;
+    }
     let query = params.client
       .from('customers')
       .select('id')
@@ -85,7 +91,10 @@ export async function refreshMaterializedEventPrivacy(params: {
       query = query.gt('id', lastId);
     }
     const { data: rows, error } = await query;
-    if (error || !rows) break;
+    if (error || !rows) {
+      incomplete = true;
+      break;
+    }
     const deletedIds = rows
       .map((row) => row.id)
       .filter((id): id is string => typeof id === 'string' && id.length > 0);
@@ -102,7 +111,10 @@ export async function refreshMaterializedEventPrivacy(params: {
         fetchImpl: params.fetchImpl,
         timeoutMs: params.remainingBudgetMs(),
       });
-      if (!ok) break;
+      if (!ok) {
+        incomplete = true;
+        break;
+      }
       lastId = deletedIds[deletedIds.length - 1] ?? lastId;
     }
     if (rows.length < CHUNK_SIZE) {
@@ -119,5 +131,5 @@ export async function refreshMaterializedEventPrivacy(params: {
     fetchImpl: params.fetchImpl,
     timeoutMs: params.remainingBudgetMs(),
   });
-  return true;
+  return !incomplete;
 }

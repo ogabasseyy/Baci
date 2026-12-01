@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { QuizFinalizationClient } from './quiz-edge-auto-publish-client';
+import type { QuizFinalizationClient } from './quiz-edge-auto-publish-queries';
 import { refreshMaterializedEventPrivacy } from './quiz-edge-privacy-refresh';
 import { resetPublishedEdgeEventsState } from './quiz-edge-sync-cursor';
 
@@ -83,7 +83,7 @@ describe('refreshMaterializedEventPrivacy', () => {
 
     // First sweep: allow suppressions + page 0 (500 deleted customers), then exhaust budget before page 1
     let budgetCalls = 0;
-    await refreshMaterializedEventPrivacy({
+    const firstOk = await refreshMaterializedEventPrivacy({
       client,
       eventId: '11111111-1111-4111-8111-111111111111',
       merchantId: 'merch-1',
@@ -97,6 +97,7 @@ describe('refreshMaterializedEventPrivacy', () => {
       },
     });
 
+    expect(firstOk).toBe(false);
     expect(savedCursor).toBe('cust-0499');
     expect(pushedBodies[0]).toEqual({
       eventId: '11111111-1111-4111-8111-111111111111',
@@ -108,7 +109,7 @@ describe('refreshMaterializedEventPrivacy', () => {
 
     // Second sweep resumes after cust-0499, finds cust-0500 & cust-0501 (including nonparticipants), resets cursor
     resetPublishedEdgeEventsState();
-    await refreshMaterializedEventPrivacy({
+    const secondOk = await refreshMaterializedEventPrivacy({
       client,
       eventId: '11111111-1111-4111-8111-111111111111',
       merchantId: 'merch-1',
@@ -119,6 +120,7 @@ describe('refreshMaterializedEventPrivacy', () => {
       remainingBudgetMs: () => 2_000,
     });
 
+    expect(secondOk).toBe(true);
     expect(savedCursor).toBeNull();
     expect(pushedBodies).toContainEqual({
       eventId: '11111111-1111-4111-8111-111111111111',
@@ -127,5 +129,57 @@ describe('refreshMaterializedEventPrivacy', () => {
       mode: 'append',
       retentionExpiresAtMs: 9_999_999,
     });
+  });
+
+  it('returns false when deleting-customer privacy push fails so the caller retries before advancing', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/sync-cursor') && init?.method === 'GET') {
+        return new Response(JSON.stringify({ cursor: null }), { status: 200 });
+      }
+      if (urlStr.includes('/privacy-state') && init?.method === 'POST') {
+        return new Response('error', { status: 500 });
+      }
+      return new Response('{"ok":true}', { status: 200 });
+    });
+    const client = {
+      from(table: string) {
+        if (table === 'quiz_leaderboard_identity_suppressions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => ({
+                  range: async () => ({ data: [], error: null }),
+                }),
+              }),
+            }),
+          };
+        }
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          not: () => chain,
+          order: () => chain,
+          limit: () => chain,
+          gt: () => chain,
+          // biome-ignore lint/suspicious/noThenProperty: Supabase query builder is thenable
+          then: (resolve: (val: unknown) => void) =>
+            resolve({ data: [{ id: 'cust-del-1' }], error: null }),
+        };
+        return chain;
+      },
+    } as unknown as QuizFinalizationClient;
+
+    const ok = await refreshMaterializedEventPrivacy({
+      client,
+      eventId: '11111111-1111-4111-8111-111111111111',
+      merchantId: 'merch-1',
+      retentionExpiresAtMs: 9_999_999,
+      workerUrl: 'https://edge.test',
+      coordinatorSecret: 'secret',
+      fetchImpl: fetchMock,
+      remainingBudgetMs: () => 2_000,
+    });
+    expect(ok).toBe(false);
   });
 });

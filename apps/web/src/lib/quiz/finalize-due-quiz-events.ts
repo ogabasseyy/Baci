@@ -7,6 +7,7 @@ import {
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/types/supabase';
 import { isQuizDeadlineClockHealthy } from './is-quiz-deadline-clock-healthy';
+import { syncFinalizedEdgeQuizShards } from './quiz-edge-auto-publish';
 import {
   addStepPayload,
   emptySummary,
@@ -254,6 +255,8 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
       hasPendingRecoverySweep: false,
     });
   }
+
+  await syncFinalizedEdgeQuizShards(client).catch(() => undefined);
 
   if (summary.failed > 0) {
     return {

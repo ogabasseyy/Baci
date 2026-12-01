@@ -27,6 +27,12 @@ import {
   DemoStateEngine,
   type DemoTelemetryInput,
 } from './demo-state';
+import { issueEdgeAttestationChallenge } from './edge-attestation';
+import {
+  parseEventsSnapshotPayload,
+  projectEventsSnapshotAtTime,
+  type QuizEventsSnapshot,
+} from './events-edge-cache';
 import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
@@ -49,6 +55,7 @@ import {
   type CloudflareDoStorageLike,
   CloudflareSqlStorageAdapter,
 } from './sqlite-adapter';
+import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import {
   requireConfiguredSecret,
   verifyAdmissionTicket,
@@ -944,6 +951,43 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           )
         );
       }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/events-snapshot'
+      ) {
+        const snapshot = parseEventsSnapshotPayload(
+          await readJsonBody(request),
+          Date.now()
+        );
+        await this.ctx.storage.put('events_snapshot', snapshot);
+        return jsonResponse({
+          ok: true,
+          merchantId: snapshot.merchantId,
+          eventCount: snapshot.events.length,
+          updatedAtMs: snapshot.updatedAtMs,
+        });
+      }
+      if (
+        request.method === 'GET' &&
+        url.pathname === '/internal/events-snapshot'
+      ) {
+        const snapshot =
+          await this.ctx.storage.get<QuizEventsSnapshot>('events_snapshot');
+        if (!snapshot) {
+          return jsonResponse(
+            {
+              error: 'No cached quiz events snapshot',
+              code: 'QUIZ_SNAPSHOT_NOT_FOUND',
+            },
+            404
+          );
+        }
+        return jsonResponse(
+          projectEventsSnapshotAtTime(snapshot, Date.now()),
+          200,
+          { 'Cache-Control': 'public, max-age=2' }
+        );
+      }
       return jsonResponse({ error: 'Not found', code: 'NOT_FOUND' }, 404);
     } catch (error) {
       return errorResponse(error);
@@ -1313,6 +1357,109 @@ export default {
           updatedAtMs: snapshot.updatedAtMs,
           snapshot,
         });
+      }
+
+      if (
+        request.method === 'POST' &&
+        path === '/api/quiz/admin/events-snapshot'
+      ) {
+        verifyInternalCoordinatorAuth(
+          request.headers.get('Authorization'),
+          env.QUIZ_INTERNAL_COORDINATOR_SECRET
+        );
+        const snapshot = parseEventsSnapshotPayload(
+          await readJsonBody(request),
+          Date.now()
+        );
+        const writes: Promise<Response>[] = [
+          getWeurStub(
+            env.EVENT_COORDINATOR,
+            `events-snapshot:id:${snapshot.merchantId}`
+          ).fetch('https://coord.internal/internal/events-snapshot', {
+            method: 'POST',
+            body: JSON.stringify(snapshot),
+          }),
+        ];
+        if (snapshot.merchantSlug) {
+          writes.push(
+            getWeurStub(
+              env.EVENT_COORDINATOR,
+              `events-snapshot:slug:${snapshot.merchantSlug}`
+            ).fetch('https://coord.internal/internal/events-snapshot', {
+              method: 'POST',
+              body: JSON.stringify(snapshot),
+            })
+          );
+        }
+        const results = await Promise.all(writes);
+        const failed = results.find((res) => !res.ok);
+        if (failed) {
+          return failed;
+        }
+        return jsonResponse({
+          ok: true,
+          merchantId: snapshot.merchantId,
+          eventCount: snapshot.events.length,
+          updatedAtMs: snapshot.updatedAtMs,
+        });
+      }
+
+      if (request.method === 'GET' && path === '/api/quiz/events') {
+        const merchantId = url.searchParams.get('merchantId')?.trim();
+        const merchantSlug = url.searchParams
+          .get('merchantSlug')
+          ?.trim()
+          .toLowerCase();
+        if (!merchantId && !merchantSlug) {
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'merchantId or merchantSlug query parameter is required',
+            400
+          );
+        }
+        const stubKey = merchantId
+          ? `events-snapshot:id:${merchantId}`
+          : `events-snapshot:slug:${merchantSlug}`;
+        const coordStub = getWeurStub(env.EVENT_COORDINATOR, stubKey);
+        return coordStub.fetch(
+          'https://coord.internal/internal/events-snapshot',
+          { method: 'GET' }
+        );
+      }
+
+      if (
+        request.method === 'POST' &&
+        path === '/api/quiz/attestation/challenge'
+      ) {
+        const supabaseUrl = requireConfiguredSecret(
+          env.SUPABASE_URL,
+          'SUPABASE_URL'
+        );
+        const ticketSecret = requireConfiguredSecret(
+          env.QUIZ_TICKET_SECRET,
+          'QUIZ_TICKET_SECRET'
+        );
+        const caller = await verifySupabaseAccessTokenWithJwks(
+          request.headers.get('Authorization'),
+          { supabaseUrl }
+        );
+        const body = await readJsonBody<{ eventId?: string }>(request);
+        if (
+          typeof body.eventId !== 'string' ||
+          body.eventId.trim().length === 0
+        ) {
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'eventId is required',
+            400
+          );
+        }
+        const challenge = await issueEdgeAttestationChallenge({
+          userId: caller.userId,
+          eventId: body.eventId.trim(),
+          secret: ticketSecret,
+        });
+        return jsonResponse(challenge);
       }
 
       if (

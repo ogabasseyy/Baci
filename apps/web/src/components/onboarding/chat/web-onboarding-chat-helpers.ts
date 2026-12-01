@@ -10,6 +10,7 @@ import type { User } from '@supabase/supabase-js';
 import { BUSINESS_TYPES } from '@/config/business-types';
 import { COUNTRIES, getCountryByCode } from '@/lib/countries';
 import { buildCsrfHeaders } from '@/lib/csrf';
+import { buildOnboardingAuthCallbackUrl } from '@/lib/sanitize-onboarding-store-name';
 import { createClient } from '@/lib/supabase/client';
 
 export type AccountPhaseStep =
@@ -232,6 +233,7 @@ export async function submitWebEmailPasswordAuth(input: {
   email: string;
   password: string;
   fullName: string;
+  entryQuery?: string;
 }): Promise<WebEmailPasswordAuthOutcome> {
   const parsedName = parseFullNameInput(input.fullName);
   const supabase = createClient();
@@ -244,7 +246,10 @@ export async function submitWebEmailPasswordAuth(input: {
         first_name: parsedName?.firstName ?? '',
         last_name: parsedName?.lastName ?? '',
       },
-      emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
+      emailRedirectTo: buildOnboardingAuthCallbackUrl(
+        window.location.origin,
+        input.entryQuery
+      ),
     },
   });
   const isExistingAccount =

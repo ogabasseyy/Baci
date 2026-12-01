@@ -1,24 +1,19 @@
-import {
-  animate,
-  CY,
-  DURATION,
-  EASE_IN_OUT,
-  HEIGHT,
-  shapeLayer,
-  still,
-  tr,
-  WIDTH,
-} from './lottie-helpers.mjs';
+import { animateKeyframes } from './animate-keyframes.mjs';
+import { createShapeLayer } from './create-shape-layer.mjs';
+import { SPLASH_SCENE } from './splash-constants.mjs';
+
+const still = (k) => ({ a: 0, k });
+const { CY, DURATION, EASE_IN_OUT, HEIGHT, WIDTH } = SPLASH_SCENE;
 
 export function buildBackdropLayers(nextInd) {
   return [
-    shapeLayer(
+    createShapeLayer(
       nextInd(),
       'horizon-glow',
       {
-        o: animate([[0, [24]], [30, [60]], [70, [42]], [DURATION, [54]]], EASE_IN_OUT),
+        o: animateKeyframes([[0, [24]], [30, [60]], [70, [42]], [DURATION, [54]]], EASE_IN_OUT),
         p: still([225, 768, 0]),
-        s: animate([[0, [75, 100, 100]], [45, [100, 100, 100]], [DURATION, [100, 100, 100]]], EASE_IN_OUT),
+        s: animateKeyframes([[0, [75, 100, 100]], [45, [100, 100, 100]], [DURATION, [100, 100, 100]]], EASE_IN_OUT),
       },
       [
         {
@@ -42,19 +37,18 @@ export function buildBackdropLayers(nextInd) {
               },
               nm: 'Grad',
             },
-            tr(),
           ],
         },
       ]
     ),
 
-    shapeLayer(
+    createShapeLayer(
       nextInd(),
       'ambient-glow',
       {
-        o: animate([[0, [25]], [24, [72]], [65, [52]], [DURATION, [62]]], EASE_IN_OUT),
+        o: animateKeyframes([[0, [25]], [24, [72]], [65, [52]], [DURATION, [62]]], EASE_IN_OUT),
         p: still([225, CY, 0]),
-        s: animate(
+        s: animateKeyframes(
           [
             [0, [70, 70, 100]],
             [36, [108, 108, 100]],
@@ -86,20 +80,18 @@ export function buildBackdropLayers(nextInd) {
               },
               nm: 'Grad',
             },
-            tr(),
           ],
         },
       ]
     ),
 
-    shapeLayer(nextInd(), 'background', { p: still([225, 438, 0]) }, [
+    createShapeLayer(nextInd(), 'background', { p: still([225, 438, 0]) }, [
       {
         ty: 'gr',
         nm: 'BG',
         it: [
           { ty: 'rc', d: 1, s: still([WIDTH, HEIGHT]), p: still([0, 0]), r: still(0), nm: 'Canvas' },
           { ty: 'fl', c: still([0.1255, 0, 0.0431, 1]), o: still(100), r: 1, nm: 'Fill' },
-          tr(),
         ],
       },
     ]),

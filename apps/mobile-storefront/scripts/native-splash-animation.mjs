@@ -1,23 +1,15 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buildBackdropLayers } from './splash-animation/backdrop-layers.mjs';
-import {
-  buildFestiveCapLayer,
-  buildSparkleLayers,
-} from './splash-animation/festive-layers.mjs';
-import {
-  animate,
-  CY,
-  DURATION,
-  FPS,
-  HEIGHT,
-  SPRING_OUT,
-  shapeLayer,
-  still,
-  tr,
-  WIDTH,
-} from './splash-animation/lottie-helpers.mjs';
-import { buildMascotLayers } from './splash-animation/mascot-layers.mjs';
+import { animateKeyframes } from './splash-animation/animate-keyframes.mjs';
+import { buildBackdropLayers } from './splash-animation/build-backdrop-layers.mjs';
+import { buildFestiveCapLayer } from './splash-animation/build-festive-cap-layer.mjs';
+import { buildMascotLayers } from './splash-animation/build-mascot-layers.mjs';
+import { buildSparkleLayers } from './splash-animation/build-sparkle-layers.mjs';
+import { createShapeLayer } from './splash-animation/create-shape-layer.mjs';
+import { SPLASH_SCENE } from './splash-animation/splash-constants.mjs';
+
+const still = (k) => ({ a: 0, k });
+const { CY, DURATION, FPS, HEIGHT, SPRING_OUT, WIDTH } = SPLASH_SCENE;
 
 export function createSplashAnimation() {
   const readPng = (name) => {
@@ -58,16 +50,16 @@ export function createSplashAnimation() {
       refId: 'mark',
       sr: 1,
       ks: {
-        o: animate([[0, [0]], [4, [100]], [DURATION, [100]]]),
-        r: animate([[0, [-28]], [18, [0]], [DURATION, [0]]], SPRING_OUT),
-        p: animate([
+        o: animateKeyframes([[0, [0]], [4, [100]], [DURATION, [100]]]),
+        r: animateKeyframes([[0, [-28]], [18, [0]], [DURATION, [0]]], SPRING_OUT),
+        p: animateKeyframes([
           [0, [225, CY, 0]],
           [20, [225, CY, 0]],
           [42, [markFinalX, CY, 0]],
           [DURATION, [markFinalX, CY, 0]],
         ]),
         a: still([markAsset.w / 2, markAsset.h / 2, 0]),
-        s: animate(
+        s: animateKeyframes(
           [
             [0, [logoScale * 0.55, logoScale * 0.55, 100]],
             [14, [logoScale * 1.14, logoScale * 1.14, 100]],
@@ -85,17 +77,17 @@ export function createSplashAnimation() {
       bm: 0,
     },
 
-    shapeLayer(
+    createShapeLayer(
       nextInd(),
       'wordmark-matte',
       {
-        p: animate([
+        p: animateKeyframes([
           [0, [118, CY, 0]],
           [20, [118, CY, 0]],
           [42, [244, CY, 0]],
           [DURATION, [244, CY, 0]],
         ]),
-        s: animate([
+        s: animateKeyframes([
           [0, [0, 100, 100]],
           [20, [0, 100, 100]],
           [42, [100, 100, 100]],
@@ -109,7 +101,6 @@ export function createSplashAnimation() {
           it: [
             { ty: 'rc', d: 1, s: still([260, 76]), p: still([0, 0]), r: still(0), nm: 'Rect' },
             { ty: 'fl', c: still([1, 1, 1, 1]), o: still(100), r: 1, nm: 'Fill' },
-            tr(),
           ],
         },
       ],
@@ -125,9 +116,9 @@ export function createSplashAnimation() {
       sr: 1,
       tt: 1,
       ks: {
-        o: animate([[0, [0]], [22, [0]], [36, [100]], [DURATION, [100]]]),
+        o: animateKeyframes([[0, [0]], [22, [0]], [36, [100]], [DURATION, [100]]]),
         r: still(0),
-        p: animate([
+        p: animateKeyframes([
           [0, [wordFinalX - 24, CY, 0]],
           [22, [wordFinalX - 24, CY, 0]],
           [44, [wordFinalX, CY, 0]],
@@ -143,14 +134,14 @@ export function createSplashAnimation() {
       bm: 0,
     },
 
-    shapeLayer(
+    createShapeLayer(
       nextInd(),
       'mark-ring-trace',
       {
-        o: animate([[0, [0]], [3, [95]], [22, [70]], [34, [0]], [DURATION, [0]]]),
-        r: animate([[0, [-90]], [28, [45]], [DURATION, [45]]]),
+        o: animateKeyframes([[0, [0]], [3, [95]], [22, [70]], [34, [0]], [DURATION, [0]]]),
+        r: animateKeyframes([[0, [-90]], [28, [45]], [DURATION, [45]]]),
         p: still([225, CY, 0]),
-        s: animate([
+        s: animateKeyframes([
           [0, [70, 70, 100]],
           [18, [105, 105, 100]],
           [34, [165, 165, 100]],
@@ -166,25 +157,24 @@ export function createSplashAnimation() {
             { ty: 'st', c: still([0.92, 0.14, 0.18, 1]), o: still(100), w: still(2.2), lc: 2, lj: 2, nm: 'Stroke' },
             {
               ty: 'tm',
-              s: animate([[0, [0]], [16, [0]], [32, [100]], [DURATION, [100]]]),
-              e: animate([[0, [0]], [16, [100]], [DURATION, [100]]]),
+              s: animateKeyframes([[0, [0]], [16, [0]], [32, [100]], [DURATION, [100]]]),
+              e: animateKeyframes([[0, [0]], [16, [100]], [DURATION, [100]]]),
               o: still(0),
               m: 1,
               nm: 'Trim',
             },
-            tr(),
           ],
         },
       ]
     ),
 
-    shapeLayer(
+    createShapeLayer(
       nextInd(),
       'accent-hairline',
       {
-        o: animate([[0, [0]], [34, [0]], [46, [85]], [DURATION, [85]]]),
+        o: animateKeyframes([[0, [0]], [34, [0]], [46, [85]], [DURATION, [85]]]),
         p: still([225, CY + 40, 0]),
-        s: animate([
+        s: animateKeyframes([
           [0, [0, 100, 100]],
           [34, [0, 100, 100]],
           [54, [100, 100, 100]],
@@ -198,7 +188,6 @@ export function createSplashAnimation() {
           it: [
             { ty: 'rc', d: 1, s: still([44, 2.2]), p: still([0, 0]), r: still(1.1), nm: 'Bar' },
             { ty: 'fl', c: still([0.88, 0.14, 0.19, 1]), o: still(100), r: 1, nm: 'Fill' },
-            tr(),
           ],
         },
       ]
@@ -212,9 +201,9 @@ export function createSplashAnimation() {
       refId: 'tagline',
       sr: 1,
       ks: {
-        o: animate([[0, [0]], [40, [0]], [58, [94]], [DURATION, [94]]]),
+        o: animateKeyframes([[0, [0]], [40, [0]], [58, [94]], [DURATION, [94]]]),
         r: still(0),
-        p: animate([
+        p: animateKeyframes([
           [0, [225, CY + 74, 0]],
           [40, [225, CY + 74, 0]],
           [58, [225, CY + 62, 0]],

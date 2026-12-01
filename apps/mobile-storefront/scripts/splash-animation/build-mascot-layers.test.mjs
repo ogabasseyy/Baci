@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildMascotLayers } from './mascot-layers.mjs';
-import { WIDTH } from './lottie-helpers.mjs';
+import { buildMascotLayers } from './build-mascot-layers.mjs';
+import { SPLASH_SCENE } from './splash-constants.mjs';
 
 test('buildMascotLayers parents limbs and torso to phone-motion with floor-relative bounce and no -0 angles', () => {
   let id = 0;
@@ -18,7 +18,7 @@ test('buildMascotLayers parents limbs and torso to phone-motion with floor-relat
   }
 
   assert.ok(walker.ks.p.k[0].s[0] < 0);
-  assert.ok(walker.ks.p.k.at(-1).s[0] > WIDTH);
+  assert.ok(walker.ks.p.k.at(-1).s[0] > SPLASH_SCENE.WIDTH);
 
   const separations = walker.ks.p.k.map(
     (frame, idx) => shadow.ks.p.k[idx].s[1] - frame.s[1]

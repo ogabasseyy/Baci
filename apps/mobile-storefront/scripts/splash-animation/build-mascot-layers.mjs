@@ -1,11 +1,9 @@
-import {
-  animate,
-  DURATION,
-  EASE_IN_OUT,
-  shapeLayer,
-  still,
-  tr,
-} from './lottie-helpers.mjs';
+import { animateKeyframes } from './animate-keyframes.mjs';
+import { createShapeLayer } from './create-shape-layer.mjs';
+import { SPLASH_SCENE } from './splash-constants.mjs';
+
+const still = (k) => ({ a: 0, k });
+const { DURATION, EASE_IN_OUT } = SPLASH_SCENE;
 
 export function buildMascotLayers(nextInd) {
   const startFrame = 10;
@@ -43,7 +41,7 @@ export function buildMascotLayers(nextInd) {
     tiltFrames.push([t, [isApex ? 8.5 : 4.5]]);
   }
 
-  const fade = animate([
+  const fade = animateKeyframes([
     [0, [0]],
     [startFrame, [0]],
     [startFrame + 6, [100]],
@@ -62,7 +60,7 @@ export function buildMascotLayers(nextInd) {
     ks: {
       o: fade,
       r: still(0),
-      p: animate(posFrames, EASE_IN_OUT),
+      p: animateKeyframes(posFrames, EASE_IN_OUT),
       a: still([0, 0, 0]),
       s: still([100, 100, 100]),
     },
@@ -74,10 +72,10 @@ export function buildMascotLayers(nextInd) {
   };
 
   const makeLeg = (name, rotFrames, isBack) =>
-    shapeLayer(
+    createShapeLayer(
       nextInd(),
       name,
-      { o: fade, r: animate(rotFrames, EASE_IN_OUT), p: still([0, 0, 0]) },
+      { o: fade, r: animateKeyframes(rotFrames, EASE_IN_OUT), p: still([0, 0, 0]) },
       [
         {
           ty: 'gr',
@@ -85,7 +83,6 @@ export function buildMascotLayers(nextInd) {
           it: [
             { ty: 'rc', d: 1, s: still([20, 3.2]), p: still([4.5, 27]), r: still(1.6), nm: 'Sole' },
             { ty: 'fl', c: still(isBack ? [0.83, 0.78, 0.8, 1] : [1, 1, 1, 1]), o: still(100), r: 1, nm: 'SoleFill' },
-            tr(),
           ],
         },
         {
@@ -94,7 +91,6 @@ export function buildMascotLayers(nextInd) {
           it: [
             { ty: 'rc', d: 1, s: still([19, 8.5]), p: still([4, 23]), r: still(4), nm: 'Upper' },
             { ty: 'fl', c: still(isBack ? [0.71, 0.09, 0.13, 1] : [0.9, 0.13, 0.18, 1]), o: still(100), r: 1, nm: 'UpperFill' },
-            tr(),
           ],
         },
         {
@@ -103,7 +99,6 @@ export function buildMascotLayers(nextInd) {
           it: [
             { ty: 'rc', d: 1, s: still([4.8, 22]), p: still([0, 11]), r: still(2.4), nm: 'Bar' },
             { ty: 'fl', c: still(isBack ? [0.48, 0.06, 0.1, 1] : [0.66, 0.09, 0.13, 1]), o: still(100), r: 1, nm: 'StemFill' },
-            tr(),
           ],
         },
       ],
@@ -111,10 +106,10 @@ export function buildMascotLayers(nextInd) {
     );
 
   const makeArm = (name, x, rotFrames, isBack) =>
-    shapeLayer(
+    createShapeLayer(
       nextInd(),
       name,
-      { o: fade, r: animate(rotFrames, EASE_IN_OUT), p: still([x, -32, 0]) },
+      { o: fade, r: animateKeyframes(rotFrames, EASE_IN_OUT), p: still([x, -32, 0]) },
       [
         {
           ty: 'gr',
@@ -122,7 +117,6 @@ export function buildMascotLayers(nextInd) {
           it: [
             { ty: 'el', d: 1, s: still([9, 9]), p: still([isBack ? 10 : -10, 16]), nm: 'Glove' },
             { ty: 'fl', c: still(isBack ? [0.9, 0.85, 0.87, 1] : [1, 1, 1, 1]), o: still(100), r: 1, nm: 'GloveFill' },
-            tr(),
           ],
         },
         {
@@ -131,17 +125,16 @@ export function buildMascotLayers(nextInd) {
           it: [
             { ty: 'rc', d: 1, s: still([4.6, 17]), p: still([isBack ? 5 : -5, 8]), r: still(2.3), nm: 'Arm' },
             { ty: 'fl', c: still(isBack ? [0.55, 0.07, 0.11, 1] : [0.72, 0.09, 0.14, 1]), o: still(100), r: 1, nm: 'ArmFill' },
-            tr(),
           ],
         },
       ],
       { parent: walkerInd }
     );
 
-  const torso = shapeLayer(
+  const torso = createShapeLayer(
     nextInd(),
     'torso',
-    { o: fade, r: animate(tiltFrames, EASE_IN_OUT), p: still([0, -34, 0]) },
+    { o: fade, r: animateKeyframes(tiltFrames, EASE_IN_OUT), p: still([0, -34, 0]) },
     [
       {
         ty: 'gr',
@@ -159,7 +152,6 @@ export function buildMascotLayers(nextInd) {
             nm: 'Mouth',
           },
           { ty: 'st', c: still([1, 1, 1, 1]), o: still(100), w: still(2.4), lc: 2, lj: 2, nm: 'Stroke' },
-          tr(),
         ],
       },
       {
@@ -169,7 +161,6 @@ export function buildMascotLayers(nextInd) {
           { ty: 'el', d: 1, s: still([4.6, 6]), p: still([-4.1, -7.8]), nm: 'LeftPupil' },
           { ty: 'el', d: 1, s: still([4.6, 6]), p: still([10.9, -7.8]), nm: 'RightPupil' },
           { ty: 'fl', c: still([0.11, 0.02, 0.05, 1]), o: still(100), r: 1, nm: 'Fill' },
-          tr(),
         ],
       },
       {
@@ -179,7 +170,6 @@ export function buildMascotLayers(nextInd) {
           { ty: 'el', d: 1, s: still([8.8, 11.2]), p: still([-5.5, -8]), nm: 'LeftEye' },
           { ty: 'el', d: 1, s: still([8.8, 11.2]), p: still([9.5, -8]), nm: 'RightEye' },
           { ty: 'fl', c: still([1, 1, 1, 1]), o: still(100), r: 1, nm: 'Fill' },
-          tr(),
         ],
       },
       {
@@ -188,7 +178,6 @@ export function buildMascotLayers(nextInd) {
         it: [
           { ty: 'rc', d: 1, s: still([11, 3]), p: still([0, -28]), r: still(1.5), nm: 'Pill' },
           { ty: 'fl', c: still([0.16, 0.03, 0.07, 1]), o: still(100), r: 1, nm: 'Fill' },
-          tr(),
         ],
       },
       {
@@ -197,7 +186,6 @@ export function buildMascotLayers(nextInd) {
         it: [
           { ty: 'rc', d: 1, s: still([41, 65]), p: still([0, 0]), r: still(8.5), nm: 'Face' },
           { ty: 'fl', c: still([0.87, 0.13, 0.17, 1]), o: still(100), r: 1, nm: 'Fill' },
-          tr(),
         ],
       },
       {
@@ -206,20 +194,19 @@ export function buildMascotLayers(nextInd) {
         it: [
           { ty: 'rc', d: 1, s: still([48, 72]), p: still([0, 0]), r: still(11), nm: 'Frame' },
           { ty: 'fl', c: still([0.16, 0.03, 0.07, 1]), o: still(100), r: 1, nm: 'Fill' },
-          tr(),
         ],
       },
     ],
     { parent: walkerInd }
   );
 
-  const shadow = shapeLayer(
+  const shadow = createShapeLayer(
     nextInd(),
     'mascot-shadow',
     {
       o: fade,
-      p: animate(shadowPosFrames, EASE_IN_OUT),
-      s: animate(shadowScaleFrames, EASE_IN_OUT),
+      p: animateKeyframes(shadowPosFrames, EASE_IN_OUT),
+      s: animateKeyframes(shadowScaleFrames, EASE_IN_OUT),
     },
     [
       {
@@ -228,7 +215,6 @@ export function buildMascotLayers(nextInd) {
         it: [
           { ty: 'el', d: 1, s: still([52, 11]), p: still([0, 0]), nm: 'Oval' },
           { ty: 'fl', c: still([0.05, 0, 0.02, 1]), o: still(58), r: 1, nm: 'Fill' },
-          tr(),
         ],
       },
     ]

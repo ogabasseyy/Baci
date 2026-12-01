@@ -105,7 +105,7 @@ export class CoordinatorLifecycleDriver {
 
   async tickLifecycle(
     nowMs: number,
-    options?: { maxRoomsPerSweep?: number }
+    options?: { maxRoomsPerSweep?: number; clock?: () => number }
   ): Promise<{ nextAlarmAtMs: number | null }> {
     this.deps.ensureSchemaSync();
     const pending = this.deps.storage.exec<{
@@ -125,6 +125,8 @@ export class CoordinatorLifecycleDriver {
       nextAlarmAtMs =
         nextAlarmAtMs === null ? atMs : Math.min(nextAlarmAtMs, atMs);
     };
+    const getCompletionTimeMs = (): number =>
+      options?.clock ? Math.max(nowMs, options.clock()) : nowMs;
     const scheduleFailureBackoff = (eventId: string): number => {
       const failures = (this.sweepFailures.get(eventId) ?? 0) + 1;
       this.sweepFailures.set(eventId, failures);
@@ -132,7 +134,7 @@ export class CoordinatorLifecycleDriver {
         LIFECYCLE_RETRY_BASE_MS * 2 ** (failures - 1),
         LIFECYCLE_RETRY_MAX_MS
       );
-      schedule(nowMs + delayMs);
+      schedule(getCompletionTimeMs() + delayMs);
       return delayMs;
     };
 
@@ -180,7 +182,7 @@ export class CoordinatorLifecycleDriver {
           this.sweepFailures.delete(row.event_id);
         } else if (hasUntouchedPending) {
           this.sweepFailures.delete(row.event_id);
-          schedule(nowMs + LIFECYCLE_BATCH_CONTINUE_DELAY_MS);
+          schedule(getCompletionTimeMs() + LIFECYCLE_BATCH_CONTINUE_DELAY_MS);
         } else {
           scheduleFailureBackoff(row.event_id);
         }

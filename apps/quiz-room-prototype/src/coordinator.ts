@@ -216,7 +216,7 @@ export class EventCoordinatorEngine {
 
   async tickLifecycle(
     nowMs: number,
-    options?: { maxRoomsPerSweep?: number }
+    options?: { maxRoomsPerSweep?: number; clock?: () => number }
   ): Promise<{ nextAlarmAtMs: number | null }> {
     return await this.lifecycle.tickLifecycle(nowMs, options);
   }

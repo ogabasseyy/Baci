@@ -247,4 +247,34 @@ describe('Coordinator lifecycle retries, batching, and early cancellation', () =
     );
     storage.close();
   });
+
+  it('computes failure backoff relative to sweep completion time', async () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    const t0 = 1_760_000_000_000;
+    let fakeClock = t0 + 12_000;
+    const coord = new EventCoordinatorEngine({
+      storage,
+      roomClient: {
+        sealRoom: vi.fn(async () => {
+          // Simulate a slow 20s failing sweep (> 15s base backoff)
+          fakeClock += 20_000;
+          throw new Error('slow downstream timeout');
+        }),
+      },
+    });
+
+    coord.freezeExpectedRooms({
+      eventId: 'evt-slow-fail',
+      endsAtMs: t0 + 10_000,
+      expectedRoomIds: ['evt-slow-fail:room-0000'],
+      nowMs: t0,
+    });
+
+    const tick = await coord.tickLifecycle(fakeClock, {
+      clock: () => fakeClock,
+    });
+    // Must schedule 15s after completion (t0 + 32s + 15s), not in the past (t0 + 12s + 15s)
+    expect(tick.nextAlarmAtMs).toBe(t0 + 32_000 + 15_000);
+    storage.close();
+  });
 });

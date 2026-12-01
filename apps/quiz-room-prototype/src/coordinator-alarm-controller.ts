@@ -106,10 +106,13 @@ export class CoordinatorAlarmController {
     }
   }
 
-  async runAlarm(nowMs = Date.now()): Promise<void> {
+  async runAlarm(clock: () => number = Date.now): Promise<void> {
     this.sweepSuppressCount += 1;
+    const startedAtMs = clock();
     try {
-      const { nextAlarmAtMs } = await this.engine.tickLifecycle(nowMs);
+      const { nextAlarmAtMs } = await this.engine.tickLifecycle(startedAtMs, {
+        clock,
+      });
       if (nextAlarmAtMs !== null) {
         await this.scheduleEarlier(nextAlarmAtMs);
       }
@@ -117,7 +120,9 @@ export class CoordinatorAlarmController {
       console.error('[EventCoordinatorDO] alarm tick failed', {
         error: error instanceof Error ? error.message : String(error),
       });
-      await this.scheduleEarlier(nowMs + ALARM_FALLBACK_RETRY_MS);
+      await this.scheduleEarlier(
+        Math.max(startedAtMs, clock()) + ALARM_FALLBACK_RETRY_MS
+      );
     } finally {
       this.sweepSuppressCount -= 1;
     }

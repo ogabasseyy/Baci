@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { connection } from 'next/server';
 import type { ReactElement } from 'react';
 import {
   getPlatformBlogOgImageData,
@@ -216,6 +217,7 @@ export async function generateImageMetadata({ params }: ImageProps) {
 }
 
 export default async function Image({ params }: ImageProps) {
+  await connection();
   const { slug } = await params;
   const data = await getPlatformBlogOgImageData(slug);
 

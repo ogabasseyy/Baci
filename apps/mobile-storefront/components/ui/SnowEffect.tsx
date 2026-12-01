@@ -62,7 +62,7 @@ function Snowflake({
   const startY = -seededRandom(1) * 200;
   const duration = (6000 + seededRandom(2) * 4000) / speedMultiplier;
   const delay = seededRandom(3) * 8000;
-  const size = (3 + seededRandom(4) * 4) * scale;
+  const size = 2.5 + seededRandom(4) * 2.5;
 
   // 2026 Best Practice: Initialize shared values with stable starting values
   const translateY = useSharedValue(startY);

@@ -105,6 +105,10 @@ describe('rate-limit route matching', () => {
       pattern: '/api/storefront/cart/preflight',
       config: { maxRequests: 3_000, windowMs: 60_000 },
     });
+    expect(getRateLimitConfig('/api/csrf')).toMatchObject({
+      pattern: '/api/csrf',
+      config: { maxRequests: 120, windowMs: 60_000 },
+    });
   });
 
   it('bounds handoff issue, redeem and preview below the storefront bucket', () => {

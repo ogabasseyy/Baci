@@ -39,6 +39,12 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   // cheap and only returns validated Set-Cookie headers, so keep it above the
   // generic API ceiling to avoid losing paid-click attribution.
   '/api/attr': { maxRequests: 1000, windowMs: 60_000 },
+  // First-time edge handoff and storefront shoppers behind carrier NAT arrive
+  // without a CSRF cookie, so fetchWithCsrf calls GET /api/csrf before
+  // destination bootstrap or redemption. The route only mints a random
+  // double-submit cookie (zero DB/external I/O), so isolate it from the 50/min
+  // default and pair it with per-credential CGNAT bucketing.
+  '/api/csrf': { maxRequests: 120, windowMs: 60_000 },
   '/api/orders': { maxRequests: 10, windowMs: 60_000 },
   '/api/products': { maxRequests: 30, windowMs: 60_000 },
   // Keep autocomplete traffic from consuming the generic API budget before

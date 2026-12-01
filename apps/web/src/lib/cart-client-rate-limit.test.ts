@@ -181,6 +181,19 @@ describe('checkCartClientRateLimit via checkRateLimit', () => {
 
       expect(
         await runApiSecurityStage(
+          new NextRequest('https://ogabassey.usebaci.com/api/csrf', {
+            method: 'GET',
+            headers: {
+              'x-baci-client-credential': uuid,
+              'x-real-ip': sharedCgnatIp,
+            },
+          }),
+          getApiSecurityContext('/api/csrf', 'ogabassey.usebaci.com', 'GET')
+        )
+      ).toBeNull();
+
+      expect(
+        await runApiSecurityStage(
           new NextRequest(
             'https://ogabassey.usebaci.com/api/storefront/cart/handoff/redeem',
             {

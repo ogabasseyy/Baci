@@ -39,13 +39,6 @@ const mockRatelimit = vi.hoisted(() => {
 
 vi.mock('@upstash/ratelimit', () => ({ Ratelimit: mockRatelimit }));
 vi.mock('@/lib/redis', () => ({ getRedis: mockGetRedis }));
-vi.mock('@/lib/csrf', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('@/lib/csrf');
-  return {
-    ...actual,
-    getClientCsrfToken: () => 'csrf-test-token',
-  };
-});
 
 import { fetchDestinationCart } from '@/components/storefront/cart/cart-handoff-destination';
 import { postHandoffRedeem } from '@/components/storefront/cart/cart-handoff-redeem';
@@ -56,10 +49,13 @@ import {
   prepareSharedCartCheckout,
   sendSharedCartCommand,
 } from '@/hooks/cart/shared-cart-client';
+import { checkCsrfProtection } from '@/lib/csrf';
 import {
   __resetRateLimitStoreForTesting,
   checkRateLimit,
 } from '@/lib/rate-limit';
+
+let browserCookieHeader = '';
 
 describe('shipped cart clients send CGNAT credentials across all eligible paths', () => {
   beforeEach(() => {
@@ -67,27 +63,39 @@ describe('shipped cart clients send CGNAT credentials across all eligible paths'
     mockGetRedis.mockReturnValue({});
     __resetRateLimitStoreForTesting();
     window.localStorage.clear();
+    browserCookieHeader = '';
+    vi.spyOn(document, 'cookie', 'get').mockImplementation(
+      () => browserCookieHeader
+    );
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.stubEnv('VERCEL', '1');
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     window.localStorage.clear();
+    browserCookieHeader = '';
     distributedBuckets.clear();
     __resetRateLimitStoreForTesting();
   });
 
-  it('routes real snapshot, create, command, checkout, destination, and handoff-redeem client calls for 30 shoppers behind one carrier IP without hitting 20/min or 100/min IP limits', async () => {
+  it('routes 150 cold cookieless shoppers behind one carrier IP through real /api/csrf initialization, handoff bootstrap + redeem, snapshot, create, command, and checkout without hitting 429 or 403', async () => {
     const sharedCgnatIp = '102.89.34.99';
+    let csrfCounter = 0;
     const fetchThroughMiddleware = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const path = String(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
         const headers = new Headers(init?.headers);
         headers.set('x-real-ip', sharedCgnatIp);
+        if (browserCookieHeader && !headers.has('cookie')) {
+          headers.set('cookie', browserCookieHeader);
+        }
         const req = new NextRequest(`https://ogabassey.usebaci.com${path}`, {
           headers,
-          method: init?.method ?? 'GET',
+          method,
         });
         const rateLimit = await checkRateLimit(req);
         if (!rateLimit.allowed) {
@@ -98,6 +106,21 @@ describe('shipped cart clients send CGNAT credentials across all eligible paths'
         expect(headers.get('x-baci-client-credential')).toMatch(
           /^[0-9a-f-]{36}$/i
         );
+        if (path === '/api/csrf') {
+          csrfCounter += 1;
+          const token = `csrf-minted-${csrfCounter}`;
+          browserCookieHeader = `csrf-token=${token}`;
+          return new Response(JSON.stringify({ token }), { status: 200 });
+        }
+        const csrfCheck = await checkCsrfProtection(req);
+        if (!csrfCheck.valid) {
+          return (
+            csrfCheck.response ??
+            new Response(JSON.stringify({ error: 'Invalid CSRF token' }), {
+              status: 403,
+            })
+          );
+        }
         return new Response(
           JSON.stringify({
             cart: {
@@ -142,9 +165,29 @@ describe('shipped cart clients send CGNAT credentials across all eligible paths'
     );
     vi.stubGlobal('fetch', fetchThroughMiddleware);
 
-    for (let shopper = 0; shopper < 30; shopper++) {
+    for (let shopper = 0; shopper < 150; shopper++) {
       window.localStorage.clear();
-      expect((await bootstrapSharedCart('ogabassey')).ok).toBe(true);
+      browserCookieHeader = '';
+      expect((await fetchDestinationCart('ogabassey')).status).toBe('checked');
+      await expect(
+        postHandoffRedeem(
+          {
+            bootstrapRequired: { current: true },
+            handoffId: `hid-${shopper}`,
+            merchantSlug: 'ogabassey',
+            onAttemptConsumed: vi.fn(),
+            onMergeConflict: vi.fn(),
+            onTerminalOutcome: vi.fn(),
+            refreshPreview: vi.fn(async () => null),
+            setConflicts: vi.fn(),
+            setLoadError: vi.fn(),
+            setRedeemError: vi.fn(),
+            setRedeeming: vi.fn(),
+            setResolutions: vi.fn(),
+          },
+          { choice: 'connect' }
+        )
+      ).resolves.toBe(true);
       expect(
         (
           await createSharedCart(
@@ -180,30 +223,12 @@ describe('shipped cart clients send CGNAT credentials across all eligible paths'
           )
         ).ok
       ).toBe(true);
-      expect((await fetchDestinationCart('ogabassey')).status).toBe('checked');
-      await expect(
-        postHandoffRedeem(
-          {
-            bootstrapRequired: { current: false },
-            handoffId: `hid-${shopper}`,
-            merchantSlug: 'ogabassey',
-            onAttemptConsumed: vi.fn(),
-            onMergeConflict: vi.fn(),
-            onTerminalOutcome: vi.fn(),
-            refreshPreview: vi.fn(async () => null),
-            setConflicts: vi.fn(),
-            setLoadError: vi.fn(),
-            setRedeemError: vi.fn(),
-            setRedeeming: vi.fn(),
-            setResolutions: vi.fn(),
-          },
-          { choice: 'connect' }
-        )
-      ).resolves.toBe(true);
     }
+    expect(csrfCounter).toBe(150);
 
     // Reusing one credential past the 20/min bootstrap budget surfaces quota_exceeded on the 21st call.
     window.localStorage.clear();
+    browserCookieHeader = '';
     for (let attempt = 0; attempt < 20; attempt++) {
       expect((await bootstrapSharedCart('ogabassey')).ok).toBe(true);
     }

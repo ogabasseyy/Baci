@@ -24,6 +24,7 @@ const CART_CGNAT_MIN_CEILING_PER_MINUTE = 1_500;
 const HANDOFF_PREVIEW_TOKEN_PATTERN = /^ch1\.\S{3,2044}$/;
 
 const CART_CGNAT_CLIENT_CREDENTIAL_PATHS: ReadonlySet<string> = new Set([
+  '/api/csrf',
   '/api/storefront/cart',
   '/api/storefront/cart/bootstrap',
   '/api/storefront/cart/commands',
@@ -32,7 +33,7 @@ const CART_CGNAT_CLIENT_CREDENTIAL_PATHS: ReadonlySet<string> = new Set([
   '/api/storefront/cart/checkout',
 ]);
 
-function isCartClientRateLimitPath(pathname: string): boolean {
+export function isCartClientRateLimitPath(pathname: string): boolean {
   return CART_CGNAT_CLIENT_CREDENTIAL_PATHS.has(pathname);
 }
 

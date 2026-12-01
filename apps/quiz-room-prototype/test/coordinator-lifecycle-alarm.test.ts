@@ -148,6 +148,9 @@ describe('Scheduled room start and coordinator lifecycle alarm', () => {
       expectedRoomIds: ['evt-life-1:room-0000', 'evt-life-1:room-0001'],
       nowMs: t0,
     });
+    expect(coord.getControlState('evt-life-1')?.updatedAtMs).toBe(t0);
+    expect(coord.isActiveUnsealedEvent('evt-life-1', t0 + 1_000)).toBe(true);
+    expect(coord.isActiveUnsealedEvent('evt-life-1', endsAtMs)).toBe(false);
 
     // Mid-event tick refreshes control-state freshness and schedules next 30s tick
     const mid = await coord.tickLifecycle(t0 + 45_000);

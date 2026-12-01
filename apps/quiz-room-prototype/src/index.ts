@@ -784,12 +784,12 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
     });
   }
 
-  private async scheduleLifecycleAlarm(targetMs: number): Promise<void> {
+  private async scheduleLifecycleAlarm(targetMs: number): Promise<boolean> {
     if (
       !Number.isFinite(targetMs) ||
       typeof this.ctx.storage.setAlarm !== 'function'
     ) {
-      return;
+      return false;
     }
     const existing =
       typeof this.ctx.storage.getAlarm === 'function'
@@ -798,16 +798,18 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
     if (existing === null || existing > targetMs) {
       await this.ctx.storage.setAlarm(targetMs);
     }
+    return existing === null;
   }
 
   private async ensureLifecycleAlarmForEvent(
     eventId: string,
     nowMs = Date.now()
-  ): Promise<void> {
+  ): Promise<boolean> {
     const targetMs = this.engine.getPendingLifecycleTargetMs(eventId, nowMs);
     if (targetMs !== null) {
-      await this.scheduleLifecycleAlarm(targetMs);
+      return await this.scheduleLifecycleAlarm(targetMs);
     }
+    return false;
   }
 
   async alarm(): Promise<void> {
@@ -935,7 +937,17 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             400
           );
         }
-        await this.ensureLifecycleAlarmForEvent(eventId);
+        const nowMs = Date.now();
+        const armedMissingAlarm = await this.ensureLifecycleAlarmForEvent(
+          eventId,
+          nowMs
+        );
+        if (
+          armedMissingAlarm &&
+          this.engine.isActiveUnsealedEvent(eventId, nowMs)
+        ) {
+          this.engine.refreshControlStateFreshness(eventId, nowMs);
+        }
         const snapshot = this.engine.getControlState(eventId);
         if (!snapshot) {
           return jsonResponse(

@@ -236,6 +236,37 @@ export class EventCoordinatorEngine {
   }
 
   /**
+   * Returns true when `eventId` is frozen, unsealed, not closing/cancelled, and
+   * still before `endsAtMs`. Used to synchronously refresh freshness when
+   * self-healing a missing alarm on a migrated coordinator.
+   */
+  isActiveUnsealedEvent(eventId: string, nowMs: number): boolean {
+    this.ensureSchemaSync();
+    const row = this.storage.exec<{
+      ends_at_ms: number;
+      persisted_close_at_ms: number | null;
+      seal_mode: string | null;
+    }>(
+      `SELECT ends_at_ms, persisted_close_at_ms, seal_mode
+       FROM coordinator_events
+       WHERE event_id = ? AND manifest_checksum_sha256 IS NULL`,
+      eventId
+    ).rows[0];
+    if (!row) return false;
+    const endsAtMs = Number(row.ends_at_ms);
+    if (!Number.isFinite(endsAtMs)) return false;
+    if (
+      row.persisted_close_at_ms !== null ||
+      row.seal_mode === 'cancelled' ||
+      nowMs >= endsAtMs
+    ) {
+      return false;
+    }
+    const controlState = this.getControlState(eventId);
+    return !controlState?.cancelledEvents[eventId];
+  }
+
+  /**
    * Periodic Durable Object alarm driver:
    * - `EventCoordinatorDO` is the edge control-state authority (mutations are
    *   pushed via `/api/quiz/admin/control-state`; rooms pull from it and fail
@@ -421,6 +452,12 @@ export class EventCoordinatorEngine {
         );
       }
     });
+    if (nowMs < params.endsAtMs) {
+      const currentControlState = this.getControlState(params.eventId);
+      if (!currentControlState?.cancelledEvents[params.eventId]) {
+        this.refreshControlStateFreshness(params.eventId, nowMs);
+      }
+    }
   }
 
   /**

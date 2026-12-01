@@ -97,7 +97,8 @@ function toVerifiedPayment(
  */
 export async function verifyPayment(
   paymentId: string,
-  sessionId?: string
+  sessionId?: string,
+  signal?: AbortSignal
 ): Promise<
   JuicywayResult<{
     success: boolean;
@@ -107,7 +108,7 @@ export async function verifyPayment(
 > {
   const hasDistinctSessionId = Boolean(sessionId && sessionId !== paymentId);
   const sessionLookupId = sessionId || paymentId;
-  const sessionResult = await getPaymentSession(sessionLookupId);
+  const sessionResult = await getPaymentSession(sessionLookupId, signal);
 
   if (sessionResult.success) {
     const payment = toVerifiedPayment(sessionResult.data, paymentId);
@@ -132,6 +133,7 @@ export async function verifyPayment(
   const canFallback =
     sessionResult.code === 'HTTP_404' ||
     sessionResult.code === 'HTTP_403' ||
+    sessionResult.code === 'HTTP_400' ||
     (hasDistinctSessionId && sessionResult.code === 'VALIDATION_ERROR');
 
   if (!canFallback) {

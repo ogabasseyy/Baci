@@ -451,6 +451,37 @@ describe('GET /api/payments/status', () => {
     );
   });
 
+  it('forwards distinct session_id alongside payment_id for session-first verification', async () => {
+    mockVerifyJuicywayPayment.mockResolvedValue({
+      success: true,
+      data: {
+        status: 'pending',
+        payment: {
+          id: 'pay_distinct',
+          amount: 18827,
+          currency: 'USDT',
+          reference: 'ref_distinct',
+        },
+      },
+    });
+
+    const request = makeRequest({
+      gateway: 'juicyway',
+      payment_id: 'pay_distinct',
+      session_id: 'sess_distinct',
+    });
+
+    const response = await GET(request);
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.success).toBe(true);
+    expect(mockVerifyJuicywayPayment).toHaveBeenCalledWith(
+      'pay_distinct',
+      'sess_distinct'
+    );
+  });
+
   it('returns verified success status for paystack payment', async () => {
     mockVerifyPaystackPayment.mockResolvedValue({
       success: true,

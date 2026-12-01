@@ -10,8 +10,8 @@ import type { JuicywayApiResponse, JuicywayResult } from './types';
 // =============================================================================
 
 export const JUICYWAY_BASE_URL = (
-  process.env.JUICYWAY_BASE_URL || 'https://api.spendjuice.com'
-).trim();
+  (process.env.JUICYWAY_BASE_URL || '').trim() || 'https://api.spendjuice.com'
+).replace(/\/+$/, '');
 export const JUICYWAY_SECRET_KEY = (
   process.env.JUICYWAY_SECRET_KEY || ''
 ).trim();

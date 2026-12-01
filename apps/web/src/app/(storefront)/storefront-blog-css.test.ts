@@ -49,6 +49,22 @@ describe('published blog typography', () => {
     });
     expect(values.some((value) => value.includes('var(--'))).toBe(true);
   });
+
+  it('emits BlogPostCard geometry and stretched-link utilities in storefront-blog.css', () => {
+    const selectors = new Set<string>();
+    compiled.walkRules((rule) => {
+      selectors.add(rule.selector);
+    });
+
+    for (const selector of ['.h-64', '.h-full', '.w-full', '.object-cover']) {
+      expect(selectors.has(selector)).toBe(true);
+    }
+    expect(
+      Array.from(selectors).some((selector) =>
+        selector.includes('after\\:absolute')
+      )
+    ).toBe(true);
+  });
 });
 
 describe('blog sheets compiled in layout order', () => {

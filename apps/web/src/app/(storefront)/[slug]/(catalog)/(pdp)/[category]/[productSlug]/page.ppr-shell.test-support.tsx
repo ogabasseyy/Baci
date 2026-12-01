@@ -246,7 +246,9 @@ vi.mock('@/lib/storefront-product/build-product-semantic-model', () => ({
   }),
 }));
 
-export const { default: CategoryProductPage } = await import('./page');
+export const { default: CategoryProductPage, generateMetadata } = await import(
+  './page'
+);
 
 export function resetPdpPprShellMocks() {
   mockResetReactCacheStores();

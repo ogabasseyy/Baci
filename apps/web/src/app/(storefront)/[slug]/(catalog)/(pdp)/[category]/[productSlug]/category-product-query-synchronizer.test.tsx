@@ -155,7 +155,7 @@ describe('CategoryProductQuerySynchronizer', () => {
     });
   });
 
-  it('marks routeOfferMissing when an explicit offer_id is absent', async () => {
+  it('marks routeOfferMissing and emits noindex robots meta when an explicit offer_id is absent on a static OgaBassey tenant', async () => {
     const element = await CategoryProductQuerySynchronizer({
       basePreloadImage: 'https://cdn.example.com/base.jpg',
       canonicalSelection,
@@ -171,6 +171,52 @@ describe('CategoryProductQuerySynchronizer', () => {
       initialVariantSelection: canonicalSelection,
       routeOfferMissing: true,
     });
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'noindex, follow'
+    );
+  });
+
+  it('emits noindex robots meta for a stale variant_id on a static OgaBassey tenant', async () => {
+    const element = await CategoryProductQuerySynchronizer({
+      basePreloadImage: 'https://cdn.example.com/base.jpg',
+      canonicalSelection,
+      commerceProduct: sampleProduct,
+      searchParams: Promise.resolve({ variant_id: 'var-gone' }),
+      slug: 'ogabassey.com',
+    });
+
+    render(element);
+
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'noindex, follow'
+    );
+  });
+
+  it('does not emit noindex robots meta for valid selections or non-static tenants', async () => {
+    const validElement = await CategoryProductQuerySynchronizer({
+      basePreloadImage: 'https://cdn.example.com/base.jpg',
+      canonicalSelection,
+      commerceProduct: sampleProduct,
+      searchParams: Promise.resolve({ variant_id: 'var-512' }),
+      slug: 'ogabassey.com',
+    });
+
+    const { unmount } = render(validElement);
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+    unmount();
+
+    const nonStaticElement = await CategoryProductQuerySynchronizer({
+      basePreloadImage: 'https://cdn.example.com/base.jpg',
+      canonicalSelection,
+      commerceProduct: sampleProduct,
+      searchParams: Promise.resolve({ variant_id: 'var-gone' }),
+      slug: 'teststore',
+    });
+
+    render(nonStaticElement);
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
   });
 
   it('redirects invalid attribute-only variant parameters before syncing query state', async () => {

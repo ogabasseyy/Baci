@@ -47,6 +47,7 @@ function startWidget() {
       <SupportStatus />
     </ChatwootWidget>
   );
+  fireEvent.pointerDown(window);
   fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
 }
 

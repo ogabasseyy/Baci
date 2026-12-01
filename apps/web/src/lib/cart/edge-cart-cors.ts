@@ -10,7 +10,7 @@ import {
   ROOT_DOMAIN,
 } from '@/lib/proxy/host';
 import { isSlugShapedIdentifier } from '@/lib/validation';
-import { cartPreflightMerchantHintSchema } from '@/schemas/cart';
+import { cartPreflightMerchantHintSchema } from '@/schemas/cart-preflight-merchant-hint';
 import { requestUsesSharedPlatformHost } from './body-proof-host';
 import { hasRequiredCartEnrollment } from './cart-feature-enrollment';
 import { classifyCartRequestOrigin } from './edge-cart-cors-origin';

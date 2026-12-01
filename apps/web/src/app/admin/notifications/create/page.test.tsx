@@ -144,6 +144,8 @@ describe('CreateNotificationPage', () => {
   });
 
   it('converts scheduled datetime-local input to an explicit UTC timestamp', async () => {
+    const scheduledLocalInput = `${new Date().getUTCFullYear() + 1}-12-01T09:30`;
+
     render(<CreateNotificationPageClient canTargetSpecificMerchants />);
 
     fireEvent.change(screen.getByLabelText(/title/i), {
@@ -156,10 +158,8 @@ describe('CreateNotificationPage', () => {
     const scheduleDateInput = await screen.findByLabelText(
       /schedule date and time/i
     );
-    const futureDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    const futureLocal = `${futureDate.getFullYear()}-${String(futureDate.getMonth() + 1).padStart(2, '0')}-${String(futureDate.getDate()).padStart(2, '0')}T${String(futureDate.getHours()).padStart(2, '0')}:${String(futureDate.getMinutes()).padStart(2, '0')}`;
     fireEvent.change(scheduleDateInput, {
-      target: { value: futureLocal },
+      target: { value: scheduledLocalInput },
     });
     fireEvent.submit(
       screen
@@ -171,7 +171,9 @@ describe('CreateNotificationPage', () => {
       const payload = mockApiPost.mock.calls[0]?.[1] as {
         scheduled_for?: string;
       };
-      expect(payload.scheduled_for).toBe(new Date(futureLocal).toISOString());
+      expect(payload.scheduled_for).toBe(
+        new Date(scheduledLocalInput).toISOString()
+      );
     });
   });
 

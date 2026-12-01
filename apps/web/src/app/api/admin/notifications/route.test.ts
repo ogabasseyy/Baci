@@ -147,9 +147,7 @@ describe('POST /api/admin/notifications', () => {
   });
 
   it('keeps a future notification pending and reports it as scheduled', async () => {
-    const scheduledFor = new Date(
-      Date.now() + 24 * 60 * 60 * 1000
-    ).toISOString();
+    const scheduledFor = `${new Date().getUTCFullYear() + 1}-12-01T09:30:00.000Z`;
 
     const response = await POST(createRequest({ scheduled_for: scheduledFor }));
     const body = await response.json();

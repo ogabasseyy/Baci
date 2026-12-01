@@ -41,7 +41,8 @@ BEGIN
   UPDATE private.paid_order_bank_evidence SET collection_method = 'pos'
   WHERE id = (fixture->>'bankEvidenceId')::uuid;
   UPDATE private.paid_order_amendment_config
-  SET verified_cash_pos_enabled = false, staff_tender_enabled = false
+  SET verified_cash_pos_enabled = false, staff_tender_enabled = true,
+    bank_evidence_cutover = statement_timestamp() - interval '1 second'
   WHERE merchant_id = v_merchant_id;
   candidates := public.search_paid_order_amendment_replacements(order_id,
     (fixture->>'line')::uuid,'Pop 20');
@@ -52,15 +53,27 @@ BEGIN
   quote := public.preview_paid_order_amendment(order_id,selection);
   IF quote->'bankEvidence' IS DISTINCT FROM '[]'::jsonb
     OR quote ? 'canRecordStaffTopUp' THEN
-    RAISE EXCEPTION 'Disabled POS evidence was offered as a payment option';
+    RAISE EXCEPTION 'Disabled POS evidence did not block the fallback staff tender';
   END IF;
   BEGIN
     PERFORM public.confirm_paid_order_amendment(order_id,jsonb_build_object(
       'previewId',quote->>'previewId','customerAgreed',true,
-      'reason','Synthetic disabled POS rejection','idempotencyKey','bound-evidence-disabled-pos'));
-    RAISE EXCEPTION 'Disabled POS evidence was accepted as an upgrade payment';
+      'reason','Synthetic disabled POS rejection','idempotencyKey','bound-evidence-disabled-pos',
+      'staffTopUp',jsonb_build_object('method','pos','receiptReference','SECOND-REGISTER-123')));
+    RAISE EXCEPTION 'Fallback staff tender bypassed unusable bound POS evidence';
   EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'bank_evidence_required' THEN RAISE; END IF;
+    IF SQLERRM <> 'scenario_disabled' THEN RAISE; END IF;
+  END;
+  IF NOT EXISTS (
+    SELECT 1 FROM private.paid_order_bank_evidence
+    WHERE id = (fixture->>'bankEvidenceId')::uuid AND bound_order_id = order_id
+      AND allocation IS NULL AND collection_method = 'pos'
+  ) OR EXISTS (
+    SELECT 1 FROM private.paid_order_bank_evidence
+    WHERE bound_order_id = order_id AND id <> (fixture->>'bankEvidenceId')::uuid
+      AND collection_method = 'pos'
+  ) THEN
+    RAISE EXCEPTION 'Rejected staff tender allocated a duplicate POS receipt';
   END;
 
   UPDATE private.paid_order_bank_evidence

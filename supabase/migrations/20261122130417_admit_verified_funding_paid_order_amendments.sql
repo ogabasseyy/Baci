@@ -1,7 +1,7 @@
 -- An operator may approve an independently reconciled order's funding, including
 -- historical or mixed payment methods. This adds no pilot configuration or
 -- approvals. A paid status alone never establishes a captured payment.
-CREATE TABLE private.paid_order_verified_funding (
+CREATE TABLE IF NOT EXISTS private.paid_order_verified_funding (
   order_id uuid PRIMARY KEY REFERENCES public.orders(id),
   capture_ids uuid[] NOT NULL CHECK (cardinality(capture_ids) BETWEEN 1 AND 16),
   capture_digest text NOT NULL CHECK (capture_digest ~ '^[a-f0-9]{32}$'),

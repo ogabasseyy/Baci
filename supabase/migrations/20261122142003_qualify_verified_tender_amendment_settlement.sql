@@ -1,8 +1,36 @@
 -- The evidence importers attest independently reconciled receipts and
 -- completed disbursements. These commands never initiate an external payout.
 ALTER TABLE private.paid_order_amendment_config
-  ADD COLUMN verified_cash_pos_enabled boolean NOT NULL DEFAULT false,
-  ADD COLUMN verified_credit_direct_refunds_enabled boolean NOT NULL DEFAULT false;
+  ADD COLUMN IF NOT EXISTS verified_cash_pos_enabled boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS verified_credit_direct_refunds_enabled boolean NOT NULL DEFAULT false;
+
+DO $$
+DECLARE
+  invalid_column text;
+BEGIN
+  SELECT expected.name INTO invalid_column
+  FROM (VALUES
+    ('verified_cash_pos_enabled'),
+    ('verified_credit_direct_refunds_enabled')
+  ) AS expected(name)
+  LEFT JOIN pg_catalog.pg_attribute AS a
+    ON a.attrelid = 'private.paid_order_amendment_config'::regclass
+    AND a.attname = expected.name
+    AND a.attnum > 0
+    AND NOT a.attisdropped
+  LEFT JOIN pg_catalog.pg_attrdef AS default_value
+    ON default_value.adrelid = a.attrelid
+    AND default_value.adnum = a.attnum
+  WHERE a.attname IS NULL
+    OR a.atttypid <> 'boolean'::regtype
+    OR NOT a.attnotnull
+    OR pg_catalog.pg_get_expr(default_value.adbin, default_value.adrelid) IS DISTINCT FROM 'false'
+  LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'paid_order_amendment_config.% has an unexpected definition', invalid_column;
+  END IF;
+END;
+$$;
 
 -- Credit Direct's public contract documents full cancellation. A downgrade
 -- additionally needs an order-specific exception confirmed by the lender.

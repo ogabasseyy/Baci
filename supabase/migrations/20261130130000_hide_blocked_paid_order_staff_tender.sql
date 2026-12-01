@@ -17,8 +17,8 @@ BEGIN
         AND NOT EXISTS (
           SELECT 1 FROM private.paid_order_bank_evidence e
           WHERE (e.order_id = p_order_id AND e.allocation = 'unapplied')
-            OR (e.bound_order_id = p_order_id AND e.allocation IS NULL
-              AND e.amount_minor <> (p_quote->>'adjustmentMinor')::bigint)
+            OR (e.bound_order_id = p_order_id AND e.direction = 'incoming'
+              AND e.allocation IS NULL)
         )
         AND NOT EXISTS (
           SELECT 1 FROM private.paid_order_checkout_capture_exceptions

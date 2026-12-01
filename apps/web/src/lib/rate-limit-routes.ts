@@ -39,6 +39,12 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   // cheap and only returns validated Set-Cookie headers, so keep it above the
   // generic API ceiling to avoid losing paid-click attribution.
   '/api/attr': { maxRequests: 1000, windowMs: 60_000 },
+  // First-time edge handoff and storefront shoppers behind carrier NAT arrive
+  // without a CSRF cookie, so fetchWithCsrf calls GET /api/csrf before
+  // destination bootstrap or redemption. The route only mints a random
+  // double-submit cookie (zero DB/external I/O), so isolate it from the 50/min
+  // default and pair it with per-credential CGNAT bucketing.
+  '/api/csrf': { maxRequests: 120, windowMs: 60_000 },
   '/api/orders': { maxRequests: 10, windowMs: 60_000 },
   '/api/products': { maxRequests: 30, windowMs: 60_000 },
   // Keep autocomplete traffic from consuming the generic API budget before
@@ -54,6 +60,12 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   // Handoff preview is unauthenticated and redemption carries a
   // single-use capability: bound below the storefront ceiling.
   '/api/storefront/cart/handoff': { maxRequests: 20, windowMs: 60_000 },
+  // CORS preflights on edge cart endpoints create no cart or grant and are
+  // cached per browser/URL via Access-Control-Max-Age, but 500+ first-time
+  // shoppers behind one CGNAT IP each issue distinct preflights across
+  // bootstrap, cart, commands, and handoff (2,000+ OPTIONS/min). Size this
+  // shared bucket to cover the full multi-step CGNAT shopper flow.
+  '/api/storefront/cart/preflight': { maxRequests: 3_000, windowMs: 60_000 },
   // Each delivery estimate verifies the shared cart and reads merchant rates;
   // this optional shopper action gets a tighter public IP budget while
   // retaining the standard bounded memory fallback during Redis outages.

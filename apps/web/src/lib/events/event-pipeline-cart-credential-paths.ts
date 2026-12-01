@@ -56,7 +56,33 @@ export const eventPipelineCartCredentialPaths = [
     'apps/web/src/env.ts',
   ],
   [
+    'apps/web/src/app/api/storefront/cart/handoff/route.ts',
+    'apps/web/src/app/api/storefront/cart/handoff/preview-handoff.ts',
+    'apps/web/src/lib/cart/scoped-client.ts',
+    'apps/web/src/lib/agentic/jwt-signing-material.ts',
+    'apps/web/src/env.ts',
+  ],
+  [
+    'apps/web/src/app/api/storefront/cart/handoff/preview-handoff.ts',
+    'apps/web/src/lib/cart/scoped-client.ts',
+    'apps/web/src/lib/agentic/jwt-signing-material.ts',
+    'apps/web/src/env.ts',
+  ],
+  [
     'apps/web/src/app/api/storefront/cart/route.ts',
+    'apps/web/src/lib/cart/scoped-client.ts',
+    'apps/web/src/lib/agentic/jwt-signing-material.ts',
+    'apps/web/src/env.ts',
+  ],
+  [
+    'apps/web/src/app/api/storefront/cart/route.ts',
+    'apps/web/src/app/api/storefront/cart/read-cart.ts',
+    'apps/web/src/lib/cart/scoped-client.ts',
+    'apps/web/src/lib/agentic/jwt-signing-material.ts',
+    'apps/web/src/env.ts',
+  ],
+  [
+    'apps/web/src/app/api/storefront/cart/read-cart.ts',
     'apps/web/src/lib/cart/scoped-client.ts',
     'apps/web/src/lib/agentic/jwt-signing-material.ts',
     'apps/web/src/env.ts',

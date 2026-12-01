@@ -24,6 +24,7 @@ import {
 } from '@/lib/proxy/request-headers';
 import { applySecurityHeaders } from '@/lib/proxy/response-headers';
 import { resolveRetiredSlugRedirect } from '@/lib/proxy/retired-slug';
+import { STOREFRONT_METADATA_CACHE_NON_SEO_SEGMENTS } from '@/lib/proxy/routing-constants';
 import {
   getRouteType,
   isBrilStashFeedPath,
@@ -70,6 +71,18 @@ function annotateSubdomainTrace(subdomain: string, hostname: string): void {
       !isVercelPreview(hostname)
       ? normalized
       : ''
+  );
+}
+
+const TRUSTED_PLATFORM_COMMERCE_SEGMENTS = new Set([
+  ...STOREFRONT_METADATA_CACHE_NON_SEO_SEGMENTS,
+  'gift-cards',
+]);
+
+function isTrustedPlatformCommercePath(pathname: string): boolean {
+  const firstSegment = pathname.split('/').filter(Boolean)[0]?.toLowerCase();
+  return Boolean(
+    firstSegment && TRUSTED_PLATFORM_COMMERCE_SEGMENTS.has(firstSegment)
   );
 }
 
@@ -134,6 +147,7 @@ async function runSubdomainRoutingInternal(
   if (
     !isLocalhost(hostname) &&
     !pathname.startsWith('/api') &&
+    !isTrustedPlatformCommercePath(pathname) &&
     (request.method === 'GET' || request.method === 'HEAD')
   ) {
     const customDomain = await getCustomDomainForSlug(subdomain);

@@ -12,6 +12,7 @@ export const FREE_PRODUCT_LIMIT = 10;
 
 const FEATURE_MESSAGES: Record<MerchantFeatureGate, string> = {
   custom_domain: 'Custom domains require Baci Starter or higher',
+  edge_anonymous_cart: 'Edge anonymous cart is not enabled for this store',
   growth_integrations: 'Growth integrations require Baci Pro',
   marketplace_sync: 'Marketplace sync requires Baci Pro',
   multi_branch: 'Multi-branch support requires Baci Pro',

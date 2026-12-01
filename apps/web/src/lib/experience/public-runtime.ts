@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { PublicCatalog } from '@baci/shared/experience';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import {
-  type MerchantFeatureSource,
-  merchantHasFeature,
-} from '@/lib/merchant-has-feature';
+import { hasRequiredCartEnrollment } from '@/lib/cart/cart-feature-enrollment';
+import type { MerchantFeatureSource } from '@/lib/merchant-has-feature';
 import { createPublicClient } from '@/lib/supabase/public';
 import {
   type ExperienceCatalogMerchant,
@@ -174,7 +172,7 @@ export function createPublicExperienceRuntime(
         head.capabilities.some(
           (c) => c.startsWith('cart.') || c.startsWith('checkout.')
         ) &&
-        !merchantHasFeature(m, 'shared_cart')
+        !hasRequiredCartEnrollment(m)
       )
         return null;
       const data = await catalog(
@@ -262,7 +260,7 @@ export function createPublicExperienceRuntime(
         (!head?.capabilities.some(
           (c) => c.startsWith('cart.') || c.startsWith('checkout.')
         ) ||
-          merchantHasFeature(m, 'shared_cart'));
+          hasRequiredCartEnrollment(m));
       return readPublishedExperienceState({
         head,
         catalog: data,

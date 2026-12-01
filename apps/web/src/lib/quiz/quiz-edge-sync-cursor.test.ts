@@ -19,11 +19,14 @@ describe('quiz-edge-sync-cursor', () => {
     resetPublishedEdgeEventsState();
   });
 
-  it('loads durable cursor once, caches it locally, and persists reset to null', async () => {
+  it('refreshes durable cursor on every sweep, deduplicates unchanged saves, and persists reset to null', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ cursor: 'evt-050' }), { status: 200 })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ cursor: 'evt-075' }), { status: 200 })
       )
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ ok: true }), { status: 200 })
@@ -35,31 +38,31 @@ describe('quiz-edge-sync-cursor', () => {
     });
     expect(loaded).toEqual({ ok: true, cursor: 'evt-050' });
 
-    // Second read hits cache without another GET
-    const cached = await loadDurableCursor({
+    // Second sweep refreshes from durable storage to observe advances by other workers
+    const refreshed = await loadDurableCursor({
       ...baseParams,
       fetchImpl: fetchMock,
     });
-    expect(cached).toEqual({ ok: true, cursor: 'evt-050' });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refreshed).toEqual({ ok: true, cursor: 'evt-075' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    // Saving same cursor is deduplicated
+    // Saving same cursor as freshly loaded value is deduplicated
     await saveDurableCursor({
       ...baseParams,
-      cursor: 'evt-050',
+      cursor: 'evt-075',
       fetchImpl: fetchMock,
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    // Resetting to null persists to durable storage because loaded value was cached
+    // Resetting to null persists to durable storage
     await saveDurableCursor({
       ...baseParams,
       cursor: null,
       fetchImpl: fetchMock,
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(
-      JSON.parse(String((fetchMock.mock.calls[1]?.[1] as RequestInit).body))
+      JSON.parse(String((fetchMock.mock.calls[2]?.[1] as RequestInit).body))
     ).toEqual({ cursor: null });
   });
 

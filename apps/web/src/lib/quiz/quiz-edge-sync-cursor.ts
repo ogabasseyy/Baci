@@ -43,10 +43,9 @@ export async function loadDurableCursor(params: {
   fetchImpl: typeof fetch;
   timeoutMs: number;
 }): Promise<{ ok: true; cursor: string | null } | { ok: false }> {
-  if (cursorCache.has(params.key)) {
-    return { ok: true, cursor: cursorCache.get(params.key) ?? null };
-  }
   if (params.timeoutMs <= 0) return { ok: false };
+  // Always refresh from durable DO storage at sweep start so overlapping
+  // workers (VPS cron vs Vercel fallback) never rewind another worker's cursor.
   const durable = await readDurableEdgeSyncCursor(params);
   if (!durable.ok) return { ok: false };
   cursorCache.set(params.key, durable.cursor);

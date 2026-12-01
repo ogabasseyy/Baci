@@ -3,10 +3,10 @@ import {
   EVENTS_SNAPSHOT_MAX_AGE_MS,
   isEventsSnapshotFresh,
   MAX_SNAPSHOT_EVENTS,
-  parseEventsListQuery,
   parseEventsSnapshotPayload,
   projectEventsSnapshotAtTime,
 } from './events-edge-cache';
+import { parseEventsListQuery } from './events-edge-query';
 
 describe('events-edge-cache', () => {
   it('promotes scheduled events to active at startsAt, transitions to finalizing at endsAt, and drops expired events', () => {

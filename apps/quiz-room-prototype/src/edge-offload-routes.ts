@@ -2,24 +2,25 @@ import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
 import {
-  cacheRawSnapshot,
-  deleteCachedRawSnapshot,
-  getCachedRawSnapshot,
   isEventsSnapshotFresh,
-  parseEventsListQuery,
   parseEventsSnapshotPayload,
   projectEventsSnapshotAtTime,
   type QuizEventsSnapshot,
-  resetRawSnapshotCacheForTests,
 } from './events-edge-cache';
-
-export { resetRawSnapshotCacheForTests };
-
+import {
+  cacheRawSnapshot,
+  deleteCachedRawSnapshot,
+  getCachedRawSnapshot,
+  parseEventsListQuery,
+  resetRawSnapshotCacheForTests,
+} from './events-edge-query';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import {
   requireConfiguredSecret,
   verifyInternalCoordinatorAuth,
 } from './ticket';
+
+export { resetRawSnapshotCacheForTests };
 
 const attestationChallengeBodySchema = z.object({
   eventId: z.string().trim().uuid(),

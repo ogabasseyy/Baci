@@ -123,9 +123,13 @@ export async function runApiSecurityStage(
   if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
     const contentLength = request.headers.get('content-length');
     if (contentLength && Number.parseInt(contentLength, 10) > 2 * 1024 * 1024) {
-      return NextResponse.json(
-        { error: 'Payload too large', maxSize: '2MB' },
-        { status: 413 }
+      return decorateEdgeCartRateLimitResponse(
+        request,
+        apiSecurityPathname,
+        NextResponse.json(
+          { error: 'Payload too large', maxSize: '2MB' },
+          { status: 413 }
+        )
       );
     }
     const contentType = request.headers.get('content-type') || '';
@@ -135,9 +139,13 @@ export async function runApiSecurityStage(
       !contentType.includes('multipart/form-data') &&
       !contentType.includes('application/x-www-form-urlencoded')
     ) {
-      return NextResponse.json(
-        { error: 'Unsupported Content-Type' },
-        { status: 415 }
+      return decorateEdgeCartRateLimitResponse(
+        request,
+        apiSecurityPathname,
+        NextResponse.json(
+          { error: 'Unsupported Content-Type' },
+          { status: 415 }
+        )
       );
     }
   }

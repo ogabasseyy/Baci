@@ -82,6 +82,7 @@ export async function checkCartClientRateLimit(
       CART_CGNAT_MIN_CEILING_PER_MINUTE,
       config.maxRequests * CART_CGNAT_MULTIPLIER
     ),
+    reportDegraded: true,
     windowMs: config.windowMs,
     ...(config.failClosedWithoutRedis ? { failClosedWithoutRedis: true } : {}),
   };
@@ -94,9 +95,22 @@ export async function checkCartClientRateLimit(
     `${pathname}:${request.method}:cgnat-ip-ceiling`,
     ceilingConfig
   );
-  if (!ipCeiling.allowed) {
-    return ipCeiling;
+  if (!ipCeiling.allowed || ipCeiling.degraded) {
+    // When Redis is unavailable (`degraded`), counters live in the bounded
+    // 10,000-entry in-memory fallback. Skip per-credential/per-token buckets
+    // and rely solely on the trusted-IP ceiling so rotating headers cannot
+    // exhaust `memoryStore` and starve unrelated routes or shoppers.
+    const { degraded: _degraded, ...publicCeiling } = ipCeiling;
+    return publicCeiling;
   }
 
-  return applyRateLimit(bucketSubject, pattern, config);
+  const credentialResult = await applyRateLimit(bucketSubject, pattern, {
+    ...config,
+    skipMemoryFallback: true,
+  });
+  if (credentialResult.degraded) {
+    const { degraded: _degraded, ...publicCeiling } = ipCeiling;
+    return publicCeiling;
+  }
+  return credentialResult;
 }

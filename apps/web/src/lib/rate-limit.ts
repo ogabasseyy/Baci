@@ -31,6 +31,8 @@ export interface RateLimitConfig {
   maxRequests: number;
   windowMs: number;
   failClosedWithoutRedis?: boolean;
+  reportDegraded?: boolean;
+  skipMemoryFallback?: boolean;
   /**
    * Count with a fixed window instead of the sliding window. Half the Redis
    * commands per request, at the price of allowing a short burst across a
@@ -41,6 +43,7 @@ export interface RateLimitConfig {
 
 export interface RateLimitResult {
   allowed: boolean;
+  degraded?: boolean;
   limit: number;
   remaining: number;
   resetTime: number;
@@ -177,28 +180,33 @@ export async function applyRateLimit(
         resetTime: result.reset,
       };
     } catch {
-      // Redis error — fall through to in-memory, unless this abuse-
-      // sensitive bucket fails closed without its distributed backend.
       void rateLimitDiagnostics.report({
         backend: 'memory',
         reason: 'redis_error',
       });
-      if (config.failClosedWithoutRedis) {
-        return denyWithoutDistributedBackend(config);
-      }
     }
   } else {
     void rateLimitDiagnostics.report({
       backend: 'memory',
       reason: 'redis_unavailable',
     });
-    if (config.failClosedWithoutRedis) {
-      return denyWithoutDistributedBackend(config);
-    }
   }
-
-  // Fallback to in-memory
-  return checkMemoryRateLimit(identifier, pattern, config);
+  if (config.failClosedWithoutRedis) {
+    return denyWithoutDistributedBackend(config);
+  }
+  if (config.skipMemoryFallback) {
+    return {
+      allowed: true,
+      degraded: true,
+      limit: config.maxRequests,
+      remaining: config.maxRequests,
+      resetTime: Date.now() + config.windowMs,
+    };
+  }
+  const memoryResult = checkMemoryRateLimit(identifier, pattern, config);
+  return config.reportDegraded
+    ? { ...memoryResult, degraded: true }
+    : memoryResult;
 }
 
 export function checkTrustedDistributedRateLimit(

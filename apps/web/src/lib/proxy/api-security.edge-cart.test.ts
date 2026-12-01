@@ -182,4 +182,69 @@ describe('API security stage for isolated edge cart origins', () => {
     expect(evil429?.headers.get('vary')).toBe('Origin');
     expect(getSlugForOriginCustomDomain).not.toHaveBeenCalled();
   });
+
+  it('preserves cookieless CORS headers on middleware 413 and 415 validation errors for admitted edge-cart origins only', async () => {
+    vi.mocked(checkRateLimit).mockResolvedValue({
+      allowed: true,
+      limit: 100,
+      remaining: 99,
+      resetTime: Date.now() + 60_000,
+    });
+
+    const tooLarge413 = await runApiSecurityStage(
+      new NextRequest('https://api.usebaci.com/api/storefront/cart/commands', {
+        method: 'POST',
+        headers: {
+          'content-length': String(3 * 1024 * 1024),
+          'content-type': 'application/json',
+          origin: 'https://ogabassey.mybaci.store',
+        },
+      }),
+      getApiSecurityContext(
+        '/api/storefront/cart/commands',
+        'api.usebaci.com',
+        'POST'
+      )
+    );
+    expect(tooLarge413?.status).toBe(413);
+    expect(tooLarge413?.headers.get('access-control-allow-origin')).toBe(
+      'https://ogabassey.mybaci.store'
+    );
+
+    const unsupported415 = await runApiSecurityStage(
+      new NextRequest('https://api.usebaci.com/api/storefront/cart/bootstrap', {
+        method: 'POST',
+        headers: {
+          'content-type': 'text/plain',
+          origin: 'https://ogabassey.baci-preview.com',
+        },
+      }),
+      getApiSecurityContext(
+        '/api/storefront/cart/bootstrap',
+        'api.usebaci.com',
+        'POST'
+      )
+    );
+    expect(unsupported415?.status).toBe(415);
+    expect(unsupported415?.headers.get('access-control-allow-origin')).toBe(
+      'https://ogabassey.baci-preview.com'
+    );
+
+    const evil415 = await runApiSecurityStage(
+      new NextRequest('https://api.usebaci.com/api/storefront/cart/bootstrap', {
+        method: 'POST',
+        headers: {
+          'content-type': 'text/plain',
+          origin: 'https://evil.invalid',
+        },
+      }),
+      getApiSecurityContext(
+        '/api/storefront/cart/bootstrap',
+        'api.usebaci.com',
+        'POST'
+      )
+    );
+    expect(evil415?.status).toBe(415);
+    expect(evil415?.headers.get('access-control-allow-origin')).toBeNull();
+  });
 });

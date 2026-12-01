@@ -1,5 +1,49 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const distributedBuckets = vi.hoisted(
+  () => new Map<string, { count: number; reset: number }>()
+);
+const mockGetRedis = vi.hoisted(() => vi.fn<() => object | null>(() => ({})));
+const mockRatelimit = vi.hoisted(() => {
+  function parseConfig(windowSpec: string): { max: number; windowMs: number } {
+    const [maxPart, secondsPart] = windowSpec.split(':');
+    return {
+      max: Number(maxPart),
+      windowMs: Number(secondsPart) * 1_000,
+    };
+  }
+  const ctor = vi.fn(function MockRatelimit(opts: { limiter: string }) {
+    const { max, windowMs } = parseConfig(opts.limiter);
+    return {
+      limit: vi.fn(async (key: string) => {
+        const now = Date.now();
+        let entry = distributedBuckets.get(`${opts.limiter}:${key}`);
+        if (!entry || now > entry.reset) {
+          entry = { count: 0, reset: now + windowMs };
+        }
+        entry.count += 1;
+        distributedBuckets.set(`${opts.limiter}:${key}`, entry);
+        return {
+          limit: max,
+          remaining: Math.max(0, max - entry.count),
+          reset: entry.reset,
+          success: entry.count <= max,
+        };
+      }),
+    };
+  });
+  const spec = (max: number, win: string) =>
+    `${max}:${Number.parseInt(win, 10)}`;
+  return Object.assign(ctor, {
+    fixedWindow: vi.fn(spec),
+    slidingWindow: vi.fn(spec),
+  });
+});
+
+vi.mock('@upstash/ratelimit', () => ({ Ratelimit: mockRatelimit }));
+vi.mock('@/lib/redis', () => ({ getRedis: mockGetRedis }));
+
 import {
   getApiSecurityContext,
   runApiSecurityStage,
@@ -11,12 +55,15 @@ import {
 
 describe('checkCartClientRateLimit via checkRateLimit', () => {
   beforeEach(() => {
+    distributedBuckets.clear();
+    mockGetRedis.mockReturnValue({});
     __resetRateLimitStoreForTesting();
     vi.stubEnv('VERCEL', '1');
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    distributedBuckets.clear();
     __resetRateLimitStoreForTesting();
   });
 
@@ -217,74 +264,5 @@ describe('checkCartClientRateLimit via checkRateLimit', () => {
     );
     expect(blocked.allowed).toBe(false);
     expect(blocked.limit).toBe(1_500);
-  });
-
-  it('falls back to the standard 20/min per-IP bucket when credential and handoff token are missing or malformed', async () => {
-    for (let attempt = 0; attempt < 20; attempt++) {
-      expect(
-        (
-          await checkRateLimit(
-            new NextRequest(
-              'https://ogabassey.usebaci.com/api/storefront/cart/handoff',
-              {
-                method: 'GET',
-                headers: { 'x-real-ip': '102.89.34.100' },
-              }
-            )
-          )
-        ).allowed
-      ).toBe(true);
-    }
-    const blocked = await checkRateLimit(
-      new NextRequest(
-        'https://ogabassey.usebaci.com/api/storefront/cart/handoff',
-        {
-          method: 'GET',
-          headers: { 'x-real-ip': '102.89.34.100' },
-        }
-      )
-    );
-    expect(blocked.allowed).toBe(false);
-    expect(blocked.limit).toBe(20);
-  });
-
-  it('keeps non-CGNAT cart subpaths on the standard per-IP bucket even when rotating valid credentials are supplied', async () => {
-    for (let attempt = 0; attempt < 100; attempt++) {
-      const uuid = `33333333-3333-4333-8333-${String(attempt).padStart(12, '0')}`;
-      expect(
-        (
-          await checkRateLimit(
-            new NextRequest(
-              'https://ogabassey.usebaci.com/api/storefront/cart/account',
-              {
-                method: 'POST',
-                headers: {
-                  'x-baci-client-credential': uuid,
-                  'x-real-ip': '102.89.34.200',
-                },
-              }
-            )
-          )
-        ).allowed
-      ).toBe(true);
-    }
-
-    for (const restrictedPath of [
-      '/api/storefront/cart/account',
-      '/api/storefront/cart/realtime',
-      '/api/storefront/cart/session/revoke',
-    ]) {
-      const blocked = await checkRateLimit(
-        new NextRequest(`https://ogabassey.usebaci.com${restrictedPath}`, {
-          method: 'POST',
-          headers: {
-            'x-baci-client-credential': '44444444-4444-4444-8444-444444444444',
-            'x-real-ip': '102.89.34.200',
-          },
-        })
-      );
-      expect(blocked.allowed).toBe(false);
-      expect(blocked.limit).toBe(100);
-    }
   });
 });

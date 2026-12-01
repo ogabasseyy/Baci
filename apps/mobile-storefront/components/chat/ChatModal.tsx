@@ -1,6 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { Image } from 'expo-image';
 import type { RefObject } from 'react';
 import type { TextInputInstance } from 'react-native';
 import {
@@ -22,6 +21,7 @@ import Colors, { BRAND } from '@/constants/Colors';
 import { ChatMessageRow } from './ChatMessageRow';
 import { ChatSuggestionsRow } from './ChatSuggestionsRow';
 import { CHAT_POWERED_BY_LABEL } from './constants';
+import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import { TypingIndicator } from './TypingIndicator';
 import type { ChatMessage } from './types';
@@ -123,12 +123,7 @@ function ChatModalContent({
             ]}
           >
             {santaMode ? (
-              <Image
-                testID="santa-head-header"
-                source={require('../../assets/images/santa-head.png')}
-                style={styles.headerSantaImage}
-                contentFit="contain"
-              />
+              <SantaAvatar size={28} testID="santa-head-header" />
             ) : (
               <Text style={styles.headerAvatarEmoji}>✨</Text>
             )}

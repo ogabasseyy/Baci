@@ -1,7 +1,7 @@
-import { Image } from 'expo-image';
 import { Fragment } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { BRAND } from '@/constants/Colors';
+import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import type { ChatMessage } from './types';
 
@@ -101,12 +101,7 @@ export function ChatMessageRow({
           ]}
         >
           {santaMode ? (
-            <Image
-              testID="santa-head-avatar"
-              source={require('../../assets/images/santa-head.png')}
-              style={styles.avatarSantaImage}
-              contentFit="contain"
-            />
+            <SantaAvatar size={22} testID="santa-head-avatar" />
           ) : (
             <Text style={styles.avatarEmoji}>✨</Text>
           )}

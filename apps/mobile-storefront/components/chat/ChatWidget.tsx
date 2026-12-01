@@ -1,6 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
@@ -14,6 +13,7 @@ import { getOptionalGestureHandlerRuntime } from '@/lib/optional-gesture-handler
 import { useUIStore } from '@/stores/ui-store';
 import { ChatModal } from './ChatModal';
 import { EDGE_MARGIN, isChatHiddenRoute } from './constants';
+import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import type { ChatWidgetProps } from './types';
 import { useChat } from './use-chat';
@@ -121,12 +121,7 @@ export function ChatWidget({
   const fabContent = (
     <>
       {santaMode ? (
-        <Image
-          testID="santa-head-fab"
-          source={require('../../assets/images/santa-head.png')}
-          style={styles.fabSantaImage}
-          contentFit="contain"
-        />
+        <SantaAvatar size={38} testID="santa-head-fab" />
       ) : (
         <Ionicons name="sparkles" size={28} color={BRAND.primary} />
       )}

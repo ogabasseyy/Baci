@@ -222,4 +222,32 @@ describe('ChatModal', () => {
       paddingBottom: 12,
     });
   });
+
+  it('renders circular Santa header avatar when santaMode is enabled', () => {
+    render(
+      <ChatModal
+        visible={true}
+        santaMode={true}
+        messages={[]}
+        input=""
+        isLoading={false}
+        flatListRef={{ current: null }}
+        inputRef={{ current: null } as RefObject<TextInputInstance | null>}
+        onClose={jest.fn()}
+        onSend={jest.fn()}
+        onChangeInput={jest.fn()}
+        onSuggestionPress={jest.fn()}
+        onScrollToBottom={jest.fn()}
+      />
+    );
+
+    const headerAvatar = screen.getByTestId('santa-head-header');
+    expect(headerAvatar).toBeTruthy();
+    expect(headerAvatar).toHaveProp('accessible', false);
+    expect(StyleSheet.flatten(headerAvatar.props.style)).toMatchObject({
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+    });
+  });
 });

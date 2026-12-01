@@ -122,4 +122,27 @@ describe('CategoryPageMerchantFallbackProvider', () => {
       merchant: FULL_OUTER_MERCHANT,
     });
   });
+
+  it('defaults loading to true when rendered outside an outer StorefrontMerchantProvider', () => {
+    render(
+      <CategoryPageMerchantFallbackProvider
+        fallbackMerchant={FALLBACK_MERCHANT}
+        fallbackRoutingMode="path"
+        fallbackSlug="ogabassey"
+      >
+        <ContextProbe />
+      </CategoryPageMerchantFallbackProvider>
+    );
+
+    const parsed = JSON.parse(
+      screen.getByTestId('context-probe').textContent ?? '{}'
+    );
+    expect(parsed).toEqual({
+      loading: true,
+      basePath: '/ogabassey',
+      routingMode: 'path',
+      navCount: 0,
+      merchant: FALLBACK_MERCHANT,
+    });
+  });
 });

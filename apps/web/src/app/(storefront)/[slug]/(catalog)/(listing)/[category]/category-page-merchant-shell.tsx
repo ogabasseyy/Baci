@@ -15,6 +15,10 @@ interface CategoryPageMerchantShellProps {
  * fields (`id`, `user_id`, `business_name`, `business_type`, `slug`, `country`,
  * `payout_currency`) across the Server -> Client boundary while outer shell
  * hydration fills in full branding, feature flags, and navigation state.
+ * Audited SSR/pre-hydration category descendants (`CategoryPage`,
+ * `ProductCard`, `CategoryRecentCarousel`) read only `basePath`/`slug` and
+ * must tolerate undefined `feature_settings`, `custom_domain`, `brand_colors`,
+ * and empty `navigationCategories` until the outer `shellSnapshot` hydrates.
  */
 function toCategoryShellMerchantData(merchant: CachedMerchant): MerchantData {
   return {

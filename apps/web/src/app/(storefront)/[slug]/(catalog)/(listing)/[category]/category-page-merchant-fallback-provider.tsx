@@ -41,7 +41,7 @@ export function CategoryPageMerchantFallbackProvider({
     <StorefrontMerchantProvider
       initialMerchant={fallbackMerchant}
       initialRoutingMode={fallbackRoutingMode}
-      loading={outerContext?.loading ?? false}
+      loading={outerContext?.loading ?? true}
       navigationCategories={outerContext?.navigationCategories ?? []}
       shellSnapshot={outerSnapshot}
       slug={fallbackSlug}

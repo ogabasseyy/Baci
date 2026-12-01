@@ -25,4 +25,24 @@ describe('compactStorefrontLcpCss', () => {
   it('handles empty or comment-only strings cleanly', () => {
     expect(compactStorefrontLcpCss('/* only comment */\n  ')).toBe('');
   });
+
+  it('preserves quoted /* sequences, font-family/calc spacing, and idempotency', () => {
+    const input = `
+      /* Author's note with apostrophe */
+      .hero {
+        font-family: "Inter Fallback", Arial, sans-serif;
+        min-height: calc( 100svh - 132px );
+      }
+      .marker::before {
+        content: "/* keep  quoted */";
+        background-image: url('/* keep */');
+      }
+    `;
+
+    const compacted = compactStorefrontLcpCss(input);
+    expect(compacted).toBe(
+      `.hero { font-family: "Inter Fallback", Arial, sans-serif;min-height: calc(100svh - 132px); }.marker::before { content: "/* keep  quoted */";background-image: url('/* keep */'); }`
+    );
+    expect(compactStorefrontLcpCss(compacted)).toBe(compacted);
+  });
 });

@@ -255,7 +255,7 @@ overrides:
   # parse-diagnostic DoS, and GHSA-rpw4-54j3-4h4q / GHSA-2vr4-cq9g-pvrc SSRF
   # trust-boundary advisories.
   ip-address: "10.7.4"
-  # Keep every workspace package on the security-fixed Next.js 16.4.5 release.
+  # Keep every workspace package on the security-fixed Next.js 16.4.6 release (bug-fix backport on top of 16.4.5).
   # 16.4.5 closes seven advisories: use-cache cross-tenant/cache-poisoning leaks,
   # the image-optimization SVG rejection bypass, the fetched-response forwarding
   # leak, and HttpOnly cookie exposure on Edge routes.

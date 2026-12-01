@@ -67,7 +67,10 @@ function inferOnboardingCategoryFromPost(
   return null;
 }
 
-export function buildBlogOnboardingHref(post: BlogOnboardingPostInput): string {
+export function buildBlogOnboardingHref(
+  post: BlogOnboardingPostInput,
+  storeName?: string
+): string {
   const params = new URLSearchParams({
     source: 'blog',
     article: post.slug,
@@ -75,6 +78,10 @@ export function buildBlogOnboardingHref(post: BlogOnboardingPostInput): string {
   const category = inferOnboardingCategoryFromPost(post);
   if (category) {
     params.set('category', category);
+  }
+  const trimmedName = storeName?.trim().slice(0, 60);
+  if (trimmedName && trimmedName.length >= 2) {
+    params.set('name', trimmedName);
   }
   return `/onboarding?${params.toString()}`;
 }

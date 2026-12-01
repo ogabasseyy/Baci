@@ -5,6 +5,7 @@ import {
   type OnboardingChatMessage,
   type OnboardingChatStep,
   type QuickReplyOption,
+  slugifyBusinessName,
   type TransitionResult,
   transitionFromCountry,
   transitionFromQuickReply,
@@ -36,6 +37,22 @@ import {
   runWebStoreLaunch,
 } from './web-onboarding-store-actions';
 
+function applyOnboardingEntryDefaults(
+  base: OnboardingChatData,
+  entry: ReturnType<typeof resolveOnboardingEntryContext>
+): OnboardingChatData {
+  return {
+    ...base,
+    ...(entry.category ? { businessType: entry.category } : {}),
+    ...(entry.businessName
+      ? {
+          businessName: entry.businessName,
+          slug: slugifyBusinessName(entry.businessName),
+        }
+      : {}),
+  };
+}
+
 export function useWebOnboardingChat() {
   const [entry] = useState(() =>
     resolveOnboardingEntryContext(
@@ -45,17 +62,18 @@ export function useWebOnboardingChat() {
   const [user, setUser] = useState<User | null>(null);
   const [isHydrating, setIsHydrating] = useState(true);
   const [step, setStep] = useState<WebChatStep>('auth_choice');
-  const [data, setData] = useState<OnboardingChatData>(() => ({
-    ...buildInitialWebStoreData(null),
-    ...(entry.category ? { businessType: entry.category } : {}),
-  }));
+  const [data, setData] = useState<OnboardingChatData>(() =>
+    applyOnboardingEntryDefaults(buildInitialWebStoreData(null), entry)
+  );
   const [messages, setMessages] = useState<OnboardingChatMessage[]>(() => [
     {
       id: 'welcome',
       role: 'assistant',
-      text: entry.categoryLabel
-        ? `Hi! I'm Baci. Let's get your ${entry.categoryLabel} store live in a couple of minutes. First, how would you like to create your account?`
-        : "Hi! I'm Baci. Let's get your online store live in a couple of minutes. First, how would you like to create your account?",
+      text: entry.businessName
+        ? `Hi! I'm Baci. Your ${entry.businessName} storefront preview is ready — create your free account to claim it and launch in 2 minutes!`
+        : entry.categoryLabel
+          ? `Hi! I'm Baci. Let's get your ${entry.categoryLabel} store live in a couple of minutes. First, how would you like to create your account?`
+          : "Hi! I'm Baci. Let's get your online store live in a couple of minutes. First, how would you like to create your account?",
     },
   ]);
   const [inputText, setInputText] = useState('');
@@ -88,10 +106,10 @@ export function useWebOnboardingChat() {
   };
 
   const applyStoreWelcomeState = (nextUser: User) => {
-    const nextData = {
-      ...buildInitialWebStoreData(nextUser),
-      ...(entry.category ? { businessType: entry.category } : {}),
-    };
+    const nextData = applyOnboardingEntryDefaults(
+      buildInitialWebStoreData(nextUser),
+      entry
+    );
     const needsName = !nextData.firstName || !nextData.lastName;
     draftOwnerIdRef.current = nextUser.id;
     setAuthDraft({ fullName: '', email: '', password: '' });
@@ -117,8 +135,9 @@ export function useWebOnboardingChat() {
   const enterStoreSetup = async (nextUser: User): Promise<void> => {
     const supabase = createClient();
     const hasPreservableDraft =
-      Boolean(data.businessName) &&
-      (!draftOwnerIdRef.current || draftOwnerIdRef.current === nextUser.id);
+      Boolean(draftOwnerIdRef.current) &&
+      draftOwnerIdRef.current === nextUser.id &&
+      Boolean(data.businessName);
     if (await hasCompletedMerchant(supabase, nextUser.id)) {
       window.location.href = '/dashboard';
       return;

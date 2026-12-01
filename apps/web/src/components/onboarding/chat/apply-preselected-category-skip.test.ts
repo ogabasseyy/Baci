@@ -34,6 +34,24 @@ describe('applyPreselectedCategorySkip', () => {
     expect(skipped.messages?.at(-1)?.text).toContain('Fashion & Apparel');
   });
 
+  it('advances directly to logo when both businessType and businessName are prefilled', () => {
+    const skipped = applyPreselectedCategorySkip(
+      {
+        nextStep: 'business_type',
+        messages: [
+          { role: 'user', text: 'Skip for now' },
+          { role: 'assistant', text: 'What kind of products do you sell?' },
+        ],
+      },
+      { ...BASE_DATA, businessName: 'Lagos Threads' },
+      'Fashion & Apparel'
+    );
+
+    expect(skipped.nextStep).toBe('logo');
+    expect(skipped.messages?.at(-1)?.text).toContain('Lagos Threads');
+    expect(skipped.messages?.at(-1)?.text).toContain('Fashion & Apparel');
+  });
+
   it('returns the original transition unchanged when no category is preselected', () => {
     const original = {
       nextStep: 'business_type' as const,

@@ -223,5 +223,55 @@ describe('CSRF Protection', () => {
       expect(result).toEqual({ valid: true });
       expect(cookieGetSpy).not.toHaveBeenCalled();
     });
+
+    it('allows cookieless JSON cart bootstrap on api.usebaci.com and rejects cookie-bearing or web-host bootstrap without CSRF token', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      const csrf = await import('./csrf');
+
+      const cookielessApiBootstrap = new NextRequest(
+        'https://api.usebaci.com/api/storefront/cart/bootstrap',
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            Host: 'api.usebaci.com',
+            Origin: 'https://ogabassey.mybaci.store',
+          },
+          method: 'POST',
+        }
+      );
+      await expect(
+        csrf.checkCsrfProtection(cookielessApiBootstrap)
+      ).resolves.toEqual({ valid: true });
+
+      const cookieBearingBootstrap = new NextRequest(
+        'https://api.usebaci.com/api/storefront/cart/bootstrap',
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: 'csrf-token=ambient-token',
+            Host: 'api.usebaci.com',
+            Origin: 'https://ogabassey.mybaci.store',
+          },
+          method: 'POST',
+        }
+      );
+      await expect(
+        csrf.checkCsrfProtection(cookieBearingBootstrap)
+      ).resolves.toMatchObject({ valid: false });
+
+      const webStorefrontBootstrap = new NextRequest(
+        'https://ogabassey.usebaci.com/api/storefront/cart/bootstrap',
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            Host: 'ogabassey.usebaci.com',
+          },
+          method: 'POST',
+        }
+      );
+      await expect(
+        csrf.checkCsrfProtection(webStorefrontBootstrap)
+      ).resolves.toMatchObject({ valid: false });
+    });
   });
 });

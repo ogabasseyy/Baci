@@ -102,6 +102,23 @@ describe('buildHandoffContinueUrl', () => {
 
     expect(url.startsWith('https://shop.example.com/cart#')).toBe(true);
   });
+
+  it('forces the trusted usebaci.com host when forceTrustedPlatformHost is enabled', () => {
+    const url = buildHandoffContinueUrl(
+      {
+        customDomain: 'Shop.Example.com',
+        forceTrustedPlatformHost: true,
+        rootDomain: 'usebaci.com',
+        slug: 'ogabassey',
+      },
+      'ch1.payload.signature',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    );
+
+    expect(url).toBe(
+      'https://ogabassey.usebaci.com/cart#handoff=ch1.payload.signature&hid=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    );
+  });
 });
 
 describe('handoff destination checks', () => {

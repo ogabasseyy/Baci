@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { eventPipelineCartCredentialPaths as paths } from './event-pipeline-cart-credential-paths';
 
 it('records only exact cart scoped-signing paths, not service factories', () => {
-  expect(paths).toHaveLength(27);
+  expect(paths).toHaveLength(31);
   expect(paths).toContainEqual([
     'apps/web/src/app/api/storefront/cart/continuity/route.ts',
     'apps/web/src/lib/cart/scoped-client.ts',

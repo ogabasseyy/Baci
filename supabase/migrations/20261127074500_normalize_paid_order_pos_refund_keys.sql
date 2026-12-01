@@ -1,9 +1,29 @@
 -- POS terminal references are case-insensitive across the settlement paths.
 -- Preserve the submitted spelling for audit display while reserving one
 -- merchant-scoped key for every casing of the same terminal reference.
-DROP INDEX private.paid_order_verified_refund_evidence_merchant_method_reference_uidx;
+DO $$
+DECLARE
+  collision record;
+BEGIN
+  SELECT merchant_id, count(*) AS row_count
+  INTO collision
+  FROM private.paid_order_verified_refund_evidence
+  WHERE method = 'pos'
+  GROUP BY merchant_id, upper(reference)
+  HAVING count(*) > 1
+  LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'paid_order_pos_refund_reference_collision'
+      USING ERRCODE = '23505',
+        DETAIL = format('merchant_id=%s rows=%s', collision.merchant_id, collision.row_count),
+        HINT = 'Reconcile duplicate POS refund evidence before retrying this migration.';
+  END IF;
+END;
+$$;
 
-CREATE UNIQUE INDEX paid_order_verified_refund_evidence_merchant_method_reference_uidx
+DROP INDEX IF EXISTS private.paid_order_verified_refund_evidence_merchant_method_reference_uidx;
+
+CREATE UNIQUE INDEX IF NOT EXISTS paid_order_verified_refund_evidence_merchant_method_reference_uidx
   ON private.paid_order_verified_refund_evidence (
     merchant_id,
     method,

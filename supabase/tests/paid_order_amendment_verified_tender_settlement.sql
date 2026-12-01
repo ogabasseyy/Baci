@@ -30,6 +30,15 @@ DECLARE
   draft_cancel jsonb := '{"action":"open_verified_cancellation","reason":"Synthetic cancellation","idempotencyKey":"cancel-open-verified"}';
   confirm_cancel jsonb := '{"action":"cancel_with_verified_refunds","reason":"Synthetic cancellation","idempotencyKey":"cancel-confirm-verified"}';
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = 'private'
+      AND indexname = 'paid_order_verified_refund_evidence_merchant_method_reference_uidx'
+      AND indexdef ILIKE '%upper(reference)%'
+  ) THEN
+    RAISE EXCEPTION 'POS refund evidence index must normalize terminal references';
+  END IF;
+
   IF has_function_privilege('authenticated','public.register_paid_order_tender_receipt(uuid,text,text,text,bigint,timestamptz)','EXECUTE')
     OR has_function_privilege('authenticated','public.register_paid_order_verified_refund(uuid,uuid,text,text,text,text,bigint)','EXECUTE')
     OR has_table_privilege('authenticated','private.paid_order_verified_refund_evidence','SELECT') THEN

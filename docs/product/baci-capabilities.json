@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-11-30T12:42:00+00:00",
-  "source_revision": "d3dbf33eb0a7e825e854689fc1136621b40db5a7",
-  "evidence_digest": "a27de2d9f1c58e9039c00811cb71c8fbd1031128163d153a797d932d4d10dcbd",
-  "claims_digest": "4d9e8e02ee3a4dd336b867414d46c4ec260f98925ebd38a23d38805877b4dba5",
-  "review_scope": "Source evidence only. Re-reviewed public platform pricing page (apps/web/src/app/(platform)/pricing/page.tsx) and llms-markdown-platform.ts after upgrading the usebaci.com feature catalog, interactive preview, and pricing matrix; confirmed no unverified capabilities (offline POS, general merchant API access, wholesale commerce, digital fulfillment) were promoted. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-01T08:01:00+00:00",
+  "source_revision": "f103a696decd2f57346679004b5401e790c08eca",
+  "evidence_digest": "6dd6dcfb02f2aacc596c0ba0b7470f92a1b8a6b2007ccdfdb8f189bb8472715b",
+  "claims_digest": "2e5f8a6b6350135ce8315290f65271343121d4387355013a64c3dba25012aeb6",
+  "review_scope": "Source evidence only. Re-reviewed llms-markdown-platform.ts and pricing-data.ts after gating Multi-Branch (2nd+ active branch) to Pro+, Ads OAuth & ROAS analytics to Pro+, and enforcing the 10-product Free limit server-side. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

@@ -16,7 +16,7 @@ const revenueCatState = vi.hoisted(() => ({
 }));
 
 const inventoryStatsState = vi.hoisted(() => ({
-  totalProducts: 1000 as number | undefined,
+  totalProducts: 10 as number | undefined,
 }));
 
 const productState = vi.hoisted(() => ({
@@ -118,7 +118,7 @@ import { useProductEditController } from './useProductEditController';
 describe('useProductEditController', () => {
   beforeEach(() => {
     persistenceState.lastParams = null;
-    inventoryStatsState.totalProducts = 1000;
+    inventoryStatsState.totalProducts = 10;
     revenueCatState.isPro = false;
     productState.current = undefined;
     updateProductState.mutateAsync.mockReset();
@@ -137,7 +137,7 @@ describe('useProductEditController', () => {
 
     expect(persistenceState.lastParams?.productCreationGate).toMatchObject({
       allowed: false,
-      limit: 1000,
+      limit: 10,
       requiresUpgrade: true,
     });
   });

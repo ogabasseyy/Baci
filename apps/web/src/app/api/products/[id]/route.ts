@@ -11,6 +11,10 @@ import {
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
 import {
+  isPlanUpgradeDbError,
+  merchantFeatureUpgradeResponse,
+} from '@/lib/merchant-feature-gates';
+import {
   getPrimaryProductImage,
   PRODUCT_IMAGE_LARGE_PLACEHOLDER_URL,
   PRODUCT_IMAGE_PLACEHOLDER_URL,
@@ -750,6 +754,9 @@ export async function PUT(
         .single();
 
       if (updateError) {
+        if (isPlanUpgradeDbError(updateError)) {
+          return merchantFeatureUpgradeResponse('unlimited_products');
+        }
         console.error('Error updating product:', updateError);
         return NextResponse.json(
           { error: 'Failed to update product' },

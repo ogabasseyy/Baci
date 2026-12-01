@@ -4,35 +4,38 @@ SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
 
 -- Identity ranking runs under its own merchant so stocked-cap assertions
 -- in the companion file keep their exact row counts.
-INSERT INTO public.merchants (id, email, business_name, slug, is_published)
+INSERT INTO public.merchants (id, email, business_name, slug, is_published, plan_tier)
 VALUES (
   'cb58d110-0000-4000-8000-000000000203',
   'identity-test@example.test',
   'Identity Test Merchant',
   'identity-test-merchant',
-  true
+  true,
+  'pro'
 );
 
 -- Joint-verdict fixtures live under a second merchant so the single-branch
 -- order assertions above keep their exact row counts.
-INSERT INTO public.merchants (id, email, business_name, slug, is_published)
+INSERT INTO public.merchants (id, email, business_name, slug, is_published, plan_tier)
 VALUES (
   'cb58d110-0000-4000-8000-000000000204',
   'joint-test@example.test',
   'Joint Test Merchant',
   'joint-test-merchant',
-  true
+  true,
+  'pro'
 );
 
 -- Exclusion fixtures live under a third merchant: every variant satisfies
 -- the attribute filter, so only the exclusion tier orders the window.
-INSERT INTO public.merchants (id, email, business_name, slug, is_published)
+INSERT INTO public.merchants (id, email, business_name, slug, is_published, plan_tier)
 VALUES (
   'cb58d110-0000-4000-8000-000000000205',
   'excluded-test@example.test',
   'Excluded Test Merchant',
   'excluded-test-merchant',
-  true
+  true,
+  'pro'
 );
 
 -- Every variant below exactly satisfies storage_gb=256, so identity alone

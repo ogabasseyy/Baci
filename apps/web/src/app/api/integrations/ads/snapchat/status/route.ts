@@ -14,6 +14,7 @@ export async function GET(request: NextRequest) {
     );
   const merchant = await resolveAdsMerchantAccess({
     request,
+    requireGrowthIntegrations: false,
     supabase: auth.supabase,
     userId: auth.user.id,
   });

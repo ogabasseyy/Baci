@@ -1,4 +1,5 @@
-import { AlertTriangle, Check, RefreshCcw } from 'lucide-react';
+import { AlertTriangle, Check, Lock, RefreshCcw } from 'lucide-react';
+import Link from 'next/link';
 import {
   Children,
   type ComponentProps,
@@ -48,6 +49,7 @@ interface AnalyticsGridEditModeProps
     | 'activeCategory'
     | 'canManageAdsIntegrations'
     | 'categoryError'
+    | 'categoryUpgradeRequired'
     | 'data'
     | 'merchant'
     | 'onAnalyticsRetry'
@@ -67,6 +69,7 @@ export function AnalyticsGridEditMode({
   activeCategory,
   canManageAdsIntegrations,
   categoryError,
+  categoryUpgradeRequired,
   data,
   formatCurrency,
   formatPercent,
@@ -125,21 +128,34 @@ export function AnalyticsGridEditMode({
   return (
     <div className="w-full">
       {categoryError && (
-        <Alert className="mb-4" variant="destructive">
-          <AlertTriangle className="size-4" />
+        <Alert
+          className="mb-4"
+          variant={categoryUpgradeRequired ? 'default' : 'destructive'}
+        >
+          {categoryUpgradeRequired ? (
+            <Lock className="size-4" />
+          ) : (
+            <AlertTriangle className="size-4" />
+          )}
           <AlertDescription>
             <p>{categoryError}</p>
-            {onAnalyticsRetry && (
-              <Button
-                className="mt-2"
-                onClick={onAnalyticsRetry}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <RefreshCcw className="size-4" />
-                Retry analytics
+            {categoryUpgradeRequired ? (
+              <Button asChild className="mt-2" size="sm" variant="outline">
+                <Link href="/pricing">View Pro Plans</Link>
               </Button>
+            ) : (
+              onAnalyticsRetry && (
+                <Button
+                  className="mt-2"
+                  onClick={onAnalyticsRetry}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  <RefreshCcw className="size-4" />
+                  Retry analytics
+                </Button>
+              )
             )}
           </AlertDescription>
         </Alert>

@@ -59,13 +59,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const data = parsed.data;
   if ('scope' in data) {
-    const slugs = data.postSlugs ?? [];
-    if (slugs.length === 0) {
-      revalidatePlatformBlog();
+    if (data.postSlugs) {
+      revalidatePlatformBlog(data.postSlugs);
     } else {
-      for (const slug of slugs) {
-        revalidatePlatformBlog(slug);
-      }
+      revalidatePlatformBlog();
     }
     return NextResponse.json({ ok: true, scope: 'platform' }, { status: 200 });
   }

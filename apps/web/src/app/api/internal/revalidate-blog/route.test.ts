@@ -65,7 +65,7 @@ describe('POST /api/internal/revalidate-blog', () => {
     });
   });
 
-  it('revalidates platform blog and sitemap caches when scope is platform', async () => {
+  it('revalidates platform blog and sitemap caches once in batch when scope is platform', async () => {
     const res = await POST(
       request(
         {
@@ -78,15 +78,11 @@ describe('POST /api/internal/revalidate-blog', () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, scope: 'platform' });
-    expect(mockRevalidatePlatformBlog).toHaveBeenCalledTimes(2);
-    expect(mockRevalidatePlatformBlog).toHaveBeenNthCalledWith(
-      1,
-      'fashion-store-guide'
-    );
-    expect(mockRevalidatePlatformBlog).toHaveBeenNthCalledWith(
-      2,
-      'cost-breakdown'
-    );
+    expect(mockRevalidatePlatformBlog).toHaveBeenCalledTimes(1);
+    expect(mockRevalidatePlatformBlog).toHaveBeenCalledWith([
+      'fashion-store-guide',
+      'cost-breakdown',
+    ]);
     expect(mockRevalidateBlogPosts).not.toHaveBeenCalled();
   });
 
@@ -97,6 +93,16 @@ describe('POST /api/internal/revalidate-blog', () => {
     expect(await res.json()).toEqual({ ok: true, scope: 'platform' });
     expect(mockRevalidatePlatformBlog).toHaveBeenCalledTimes(1);
     expect(mockRevalidatePlatformBlog).toHaveBeenCalledWith();
+    expect(mockRevalidateBlogPosts).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when platform postSlugs is an empty array', async () => {
+    const res = await POST(
+      request({ scope: 'platform', postSlugs: [] }, `Bearer ${SECRET}`)
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockRevalidatePlatformBlog).not.toHaveBeenCalled();
     expect(mockRevalidateBlogPosts).not.toHaveBeenCalled();
   });
 

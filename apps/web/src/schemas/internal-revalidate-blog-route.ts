@@ -14,7 +14,7 @@ const merchantRevalidateBlogBodySchema = z.strictObject({
 
 const platformRevalidateBlogBodySchema = z.strictObject({
   scope: z.literal('platform'),
-  postSlugs: z.array(safeSlugSchema).max(250).optional(),
+  postSlugs: z.array(safeSlugSchema).min(1).max(250).optional(),
 });
 
 /**

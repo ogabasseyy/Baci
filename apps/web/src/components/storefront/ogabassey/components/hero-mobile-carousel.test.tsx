@@ -24,22 +24,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const mockGetImageProps = vi.hoisted(() =>
-  vi.fn((props: Record<string, unknown>) => ({
-    props: {
-      alt: props.alt,
-      decoding: props.decoding,
-      fetchPriority: props.fetchPriority,
-      height: props.height,
-      loading: props.loading,
-      sizes: props.sizes,
-      src: props.src,
-      srcSet: `${String(props.src)} 640w, ${String(props.src)} 960w`,
-      width: props.width,
-    },
-  }))
-);
-
 vi.mock('next/link', () => ({
   default: ({
     children,
@@ -57,20 +41,12 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('next/image', () => ({
-  default: (props: Record<string, unknown>) => (
-    <img
-      {...Object.fromEntries(
-        Object.entries(props).filter(
-          ([key]) => key !== 'fill' && key !== 'priority'
-        )
-      )}
-      alt={String(props.alt ?? '')}
-      data-priority={String(Boolean(props.priority))}
-    />
-  ),
-  getImageProps: mockGetImageProps,
-}));
+// Restore the real 'next/image' module so MobileLcpHeroImage and
+// CdnFormatImage call Next.js's real getImageProps instead of the global stub.
+vi.mock('next/image', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next/image')>();
+  return { ...actual };
+});
 
 import { HeroMobileCarousel } from './hero-mobile-carousel';
 import type { LaunchProductSlide } from './LaunchCarousel';
@@ -125,7 +101,7 @@ describe('HeroMobileCarousel', () => {
     expect(lcpImg).toHaveAttribute('fetchpriority', 'high');
   });
 
-  it('lazy-loads the first slide image when it cannot be LCP', () => {
+  it('renders a capped lazy AVIF picture with 960x540 dimensions when the first slide is not LCP', () => {
     const { container } = render(
       <HeroMobileCarousel prioritizeFirstImage={false} slides={SLIDES} />
     );
@@ -133,9 +109,22 @@ describe('HeroMobileCarousel', () => {
     const firstImage = screen.getByRole('img', {
       name: 'Samsung Galaxy A27 5G',
     });
-    expect(container.querySelector('picture')).not.toBeInTheDocument();
+    const picture = firstImage.closest('picture');
+    const avifSource = picture?.querySelector('source[type="image/avif"]');
+    expect(picture).not.toBeNull();
+    expect(avifSource).not.toBeNull();
+    expect(avifSource).toHaveAttribute('width', '960');
+    expect(avifSource).toHaveAttribute('height', '540');
+    expect(avifSource?.getAttribute('srcset')).toContain('384w');
+    expect(avifSource?.getAttribute('srcset')).toContain('750w');
+    expect(avifSource?.getAttribute('srcset')).not.toContain('256w');
+    expect(avifSource?.getAttribute('srcset')).not.toContain('1080w');
+
+    expect(firstImage).toHaveAttribute('width', '960');
+    expect(firstImage).toHaveAttribute('height', '540');
     expect(firstImage).toHaveAttribute('loading', 'lazy');
     expect(firstImage).not.toHaveAttribute('fetchpriority', 'high');
+    expect(container.querySelectorAll('picture')).toHaveLength(1);
   });
 
   it('shows the progress-bar slide controls when there are multiple slides', () => {
@@ -149,7 +138,7 @@ describe('HeroMobileCarousel', () => {
     ).toBeInTheDocument();
   });
 
-  it('defers inactive non-LCP slide images until their slide is selected', () => {
+  it('defers inactive non-LCP slides and renders a capped 960x540 AVIF picture when selected', () => {
     render(<HeroMobileCarousel slides={SLIDES} />);
 
     expect(
@@ -158,9 +147,20 @@ describe('HeroMobileCarousel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /go to hero slide 2/i }));
 
-    expect(
-      screen.getByRole('img', { name: 'Itel Power 80' })
-    ).toBeInTheDocument();
+    const secondImage = screen.getByRole('img', { name: 'Itel Power 80' });
+    const avifSource = secondImage
+      .closest('picture')
+      ?.querySelector('source[type="image/avif"]');
+    expect(avifSource).not.toBeNull();
+    expect(avifSource).toHaveAttribute('width', '960');
+    expect(avifSource).toHaveAttribute('height', '540');
+    expect(avifSource?.getAttribute('srcset')).toContain('384w');
+    expect(avifSource?.getAttribute('srcset')).toContain('750w');
+    expect(avifSource?.getAttribute('srcset')).not.toContain('1080w');
+    expect(secondImage).toHaveAttribute('width', '960');
+    expect(secondImage).toHaveAttribute('height', '540');
+    expect(secondImage).toHaveAttribute('loading', 'lazy');
+    expect(secondImage).not.toHaveAttribute('fetchpriority', 'high');
   });
 
   it('omits the dot controls for a single slide', () => {

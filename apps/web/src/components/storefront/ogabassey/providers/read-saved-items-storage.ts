@@ -23,7 +23,8 @@ function isStoredSavedProduct(value: unknown): value is Product {
     hasRequiredStoredString(product, 'name') &&
     hasRequiredStoredString(product, 'price') &&
     hasRequiredStoredString(product, 'image') &&
-    typeof product.description === 'string'
+    (product.description === undefined ||
+      typeof product.description === 'string')
   );
 }
 

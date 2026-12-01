@@ -235,6 +235,9 @@ describe('storefront CSS partitioning (route sheets)', () => {
     expect(productCardCss).toMatch(/\.ogabassey-home-product-card\b/);
     expect(productCardCss).toMatch(/\.ogabassey-home-product-card__media\b/);
     expect(productCardCss).toMatch(
+      /\.ogabassey-home-product-card__image\s*\{[^}]*box-sizing:\s*border-box[^}]*height:\s*100%[^}]*width:\s*100%/s
+    );
+    expect(productCardCss).toMatch(
       /\.ogabassey-home-product-card__condition--open-box\b/
     );
     expect(homeCriticalCss).not.toMatch(/animation:\s*pulse/);

@@ -3,7 +3,9 @@
 import type { ReactNode } from 'react';
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { useViewportActivation } from '@/components/storefront/use-viewport-activation';
+import type { CurrencyConfig } from '@/lib/currency';
 import type { Product } from '../types';
+import type { HomeGridProductSort } from './build-home-grid-products-endpoint';
 import { useActivationFocusRestore } from './use-activation-focus-restore';
 
 interface HomeProductGridModule {
@@ -12,8 +14,13 @@ interface HomeProductGridModule {
 
 export interface HomeProductGridGateGridProps {
   basePath?: string;
+  merchantId?: string;
   storeSlug?: string;
+  currency?: CurrencyConfig;
   products?: Product[];
+  totalProductCount?: number;
+  remainingProductIds?: readonly string[];
+  homeSort?: HomeGridProductSort;
   title?: string;
   showViewAll?: boolean;
   initialDisplayCount?: number;

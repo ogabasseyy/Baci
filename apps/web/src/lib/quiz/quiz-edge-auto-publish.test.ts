@@ -405,19 +405,21 @@ describe('syncFinalizedEdgeQuizShards', () => {
           (init as RequestInit | undefined)?.method === 'POST'
       )
       .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
-    expect(privacyBodies).toEqual([
-      {
+    expect(privacyBodies).toContainEqual(
+      expect.objectContaining({
         eventId: 'evt-4',
         suppressedAttemptIds: ['att-suppressed-later'],
         deletedCustomerIds: [],
         mode: 'append',
-      },
-      {
+      })
+    );
+    expect(privacyBodies).toContainEqual(
+      expect.objectContaining({
         eventId: 'evt-4',
         suppressedAttemptIds: [],
         deletedCustomerIds: ['cust-deleted-later'],
         mode: 'append',
-      },
-    ]);
+      })
+    );
   });
 });

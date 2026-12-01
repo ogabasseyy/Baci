@@ -48,16 +48,17 @@ describe('events-edge-cache', () => {
       snapshot,
       Date.parse('2026-12-01T08:59:59.000Z')
     );
-    expect(beforeStart.events).toHaveLength(2);
+    expect(beforeStart.events).toHaveLength(3);
     expect(beforeStart.events[0]?.status).toBe('scheduled');
-    expect(beforeStart.events[1]?.id).toBe('evt-completed');
-    expect(beforeStart.events[1]?.status).toBe('completed');
+    expect(beforeStart.events[1]?.status).toBe('finalizing');
+    expect(beforeStart.events[2]?.id).toBe('evt-completed');
+    expect(beforeStart.events[2]?.status).toBe('completed');
 
     const atStart = projectEventsSnapshotAtTime(
       snapshot,
       Date.parse('2026-12-01T09:00:00.000Z')
     );
-    expect(atStart.events).toHaveLength(2);
+    expect(atStart.events).toHaveLength(3);
     expect(atStart.events[0]?.status).toBe('active');
     expect(atStart.serverNow).toBe('2026-12-01T09:00:00.000Z');
 
@@ -65,15 +66,17 @@ describe('events-edge-cache', () => {
       snapshot,
       Date.parse('2026-12-01T09:15:00.000Z')
     );
-    expect(atEnd.events).toHaveLength(2);
+    expect(atEnd.events).toHaveLength(3);
     expect(atEnd.events[0]?.status).toBe('finalizing');
 
     const afterGrace = projectEventsSnapshotAtTime(
       snapshot,
       Date.parse('2026-12-01T09:16:01.000Z')
     );
-    expect(afterGrace.events).toHaveLength(1);
-    expect(afterGrace.events[0]?.id).toBe('evt-completed');
+    expect(afterGrace.events).toHaveLength(3);
+    expect(afterGrace.events[0]?.status).toBe('finalizing');
+    expect(afterGrace.events[1]?.status).toBe('finalizing');
+    expect(afterGrace.events[2]?.id).toBe('evt-completed');
   });
 
   it('enforces max snapshot size, freshness window, query parsing, and pagination', () => {

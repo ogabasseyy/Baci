@@ -15,11 +15,29 @@ export async function refreshMaterializedEventPrivacy(params: {
   client: QuizFinalizationClient;
   untyped: UntypedTableClient;
   eventId: string;
+  retentionExpiresAtMs?: number;
+  publishedStatus?: 'completed' | 'cancelled';
   workerUrl: string;
   coordinatorSecret: string;
   fetchImpl: typeof fetch;
   remainingBudgetMs: () => number;
 }): Promise<void> {
+  if (params.publishedStatus) {
+    await pushEventPrivacyStateIfChanged({
+      workerUrl: params.workerUrl,
+      coordinatorSecret: params.coordinatorSecret,
+      eventId: params.eventId,
+      suppressedAttemptIds: [],
+      deletedCustomerIds: [],
+      mode: 'append',
+      retentionExpiresAtMs: params.retentionExpiresAtMs,
+      publishedStatus: params.publishedStatus,
+      cacheKeySuffix: 'publish_gate',
+      fetchImpl: params.fetchImpl,
+      timeoutMs: params.remainingBudgetMs(),
+    });
+  }
+
   const suppressionsRes = await fetchAllEventAttemptIds(
     params.client,
     'quiz_leaderboard_identity_suppressions',
@@ -33,6 +51,7 @@ export async function refreshMaterializedEventPrivacy(params: {
       suppressedAttemptIds: Array.from(suppressionsRes.ids),
       deletedCustomerIds: [],
       mode: 'append',
+      retentionExpiresAtMs: params.retentionExpiresAtMs,
       cacheKeySuffix: 'suppressions',
       fetchImpl: params.fetchImpl,
       timeoutMs: params.remainingBudgetMs(),
@@ -79,6 +98,7 @@ export async function refreshMaterializedEventPrivacy(params: {
         suppressedAttemptIds: [],
         deletedCustomerIds: Array.from(resolved.deletedCustomerIds),
         mode: 'append',
+        retentionExpiresAtMs: params.retentionExpiresAtMs,
         cacheKeySuffix: `deleted:${offset}`,
         fetchImpl: params.fetchImpl,
         timeoutMs: params.remainingBudgetMs(),

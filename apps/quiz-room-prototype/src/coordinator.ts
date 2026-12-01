@@ -212,7 +212,8 @@ export class EventCoordinatorEngine {
     deletedCustomerIds: readonly string[],
     updatedAtMs: number,
     mode: 'append' | 'replace' = 'append',
-    retentionExpiresAtMs = updatedAtMs + 7 * 24 * 60 * 60 * 1000
+    retentionExpiresAtMs = updatedAtMs + 7 * 24 * 60 * 60 * 1000,
+    publishedStatus?: 'completed' | 'cancelled'
   ): QuizControlStateSnapshot {
     return this.storage.transactionSync(() => {
       const current = this.getControlState(eventId);
@@ -229,12 +230,23 @@ export class EventCoordinatorEngine {
           : Array.from(
               new Set([...base.deletedCustomerIds, ...deletedCustomerIds])
             );
+      const nextPublishedEvents = publishedStatus
+        ? {
+            ...base.publishedEvents,
+            [eventId]: {
+              publishedAtMs:
+                base.publishedEvents[eventId]?.publishedAtMs ?? updatedAtMs,
+              eventStatus: publishedStatus,
+            },
+          }
+        : base.publishedEvents;
       const next: QuizControlStateSnapshot = {
         ...base,
         version: base.version + 1,
         updatedAtMs: Math.max(base.updatedAtMs, updatedAtMs),
         suppressedAttemptIds: nextSuppressed,
         deletedCustomerIds: nextDeleted,
+        publishedEvents: nextPublishedEvents,
       };
       this.storage.exec(
         `INSERT INTO coordinator_control_state (event_id, snapshot_json)
@@ -252,7 +264,7 @@ export class EventCoordinatorEngine {
       this.storage.exec(
         `INSERT INTO coordinator_privacy_retention (event_id, expires_at_ms)
          VALUES (?, ?)
-         ON CONFLICT(event_id) DO UPDATE SET expires_at_ms = MAX(expires_at_ms, excluded.expires_at_ms)`,
+         ON CONFLICT(event_id) DO UPDATE SET expires_at_ms = excluded.expires_at_ms`,
         eventId,
         retentionExpiresAtMs
       );

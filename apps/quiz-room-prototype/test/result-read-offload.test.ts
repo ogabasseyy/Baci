@@ -47,9 +47,15 @@ describe('ResultShardEngine read offload', () => {
   it('rejects cross-event admission ticket reads and allows matching eventId', async () => {
     const meta = sampleEventMeta();
     const record = sampleRecord(2);
-    const controlState = new QuizControlStateStore(
-      createEmptyControlState(meta.publishedAtMs, 1)
-    );
+    const controlState = new QuizControlStateStore({
+      ...createEmptyControlState(meta.publishedAtMs, 1),
+      publishedEvents: {
+        [meta.eventId]: {
+          publishedAtMs: meta.publishedAtMs,
+          eventStatus: 'completed',
+        },
+      },
+    });
     const storage = new NodeSqliteAdapter(':memory:');
     const shard = new ResultShardEngine({
       shardIndex: 0,
@@ -83,9 +89,15 @@ describe('ResultShardEngine read offload', () => {
   it('stages records without publishing event metadata when publishMetadata is false', async () => {
     const meta = sampleEventMeta();
     const record = sampleRecord(2);
-    const controlState = new QuizControlStateStore(
-      createEmptyControlState(meta.publishedAtMs, 1)
-    );
+    const controlState = new QuizControlStateStore({
+      ...createEmptyControlState(meta.publishedAtMs, 1),
+      publishedEvents: {
+        [meta.eventId]: {
+          publishedAtMs: meta.publishedAtMs,
+          eventStatus: 'completed',
+        },
+      },
+    });
     const storage = new NodeSqliteAdapter(':memory:');
     const shard = new ResultShardEngine({
       shardIndex: 0,
@@ -177,9 +189,15 @@ describe('ResultShardEngine read offload', () => {
     const shard = new ResultShardEngine({
       shardIndex: 0,
       storage,
-      controlState: new QuizControlStateStore(
-        createEmptyControlState(meta.publishedAtMs, 1)
-      ),
+      controlState: new QuizControlStateStore({
+        ...createEmptyControlState(meta.publishedAtMs, 1),
+        publishedEvents: {
+          [meta.eventId]: {
+            publishedAtMs: meta.publishedAtMs,
+            eventStatus: 'completed',
+          },
+        },
+      }),
     });
     shard.materializeResultsBatch(meta, [record], {
       publishMetadata: true,
@@ -239,9 +257,15 @@ describe('ResultShardEngine read offload', () => {
     const shard = new ResultShardEngine({
       shardIndex: 0,
       storage,
-      controlState: new QuizControlStateStore(
-        createEmptyControlState(meta.publishedAtMs, 1)
-      ),
+      controlState: new QuizControlStateStore({
+        ...createEmptyControlState(meta.publishedAtMs, 1),
+        publishedEvents: {
+          [meta.eventId]: {
+            publishedAtMs: meta.publishedAtMs,
+            eventStatus: 'completed',
+          },
+        },
+      }),
     });
     shard.materializeResultsBatch(meta, [record], { publishMetadata: true });
 
@@ -269,9 +293,15 @@ describe('ResultShardEngine read offload', () => {
     const shard = new ResultShardEngine({
       shardIndex: 0,
       storage,
-      controlState: new QuizControlStateStore(
-        createEmptyControlState(meta.publishedAtMs, 1)
-      ),
+      controlState: new QuizControlStateStore({
+        ...createEmptyControlState(meta.publishedAtMs, 1),
+        publishedEvents: {
+          [meta.eventId]: {
+            publishedAtMs: meta.publishedAtMs,
+            eventStatus: 'completed',
+          },
+        },
+      }),
     });
     // Empty attempt shard: zero result rows, published metadata only
     shard.materializeResultsBatch(meta, [], { publishMetadata: true });

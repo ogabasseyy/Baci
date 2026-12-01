@@ -3,6 +3,8 @@ import { logger } from '@/lib/logger';
 import type { Database } from '@/types/supabase';
 import type { UntypedTableClient } from './quiz-edge-auto-publish-mapper';
 
+import { pushEventPrivacyStateIfChanged } from './quiz-edge-sync-cursor';
+
 export type QuizFinalizationClient = SupabaseClient<Database>;
 
 export const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -70,6 +72,8 @@ export async function stageAndCommitShardPage(params: {
   records: unknown[];
   isFinalPage: boolean;
   nextOffset: number;
+  retentionExpiresAtMs: number;
+  publishedStatus: 'completed' | 'cancelled';
   fetchImpl: typeof fetch;
   remainingBudgetMs: () => number;
 }): Promise<'completed' | 'continued' | 'paused' | 'failed'> {
@@ -111,7 +115,22 @@ export async function stageAndCommitShardPage(params: {
     fetchImpl: params.fetchImpl,
     timeoutMs: commitBudget,
   });
-  return committed ? 'completed' : 'failed';
+  if (!committed) return 'failed';
+  // Activate the shared coordinator commit marker only after all shards succeed.
+  const activated = await pushEventPrivacyStateIfChanged({
+    workerUrl: params.workerUrl,
+    coordinatorSecret: params.coordinatorSecret,
+    eventId: params.eventId,
+    suppressedAttemptIds: [],
+    deletedCustomerIds: [],
+    mode: 'append',
+    retentionExpiresAtMs: params.retentionExpiresAtMs,
+    publishedStatus: params.publishedStatus,
+    cacheKeySuffix: 'publish_gate',
+    fetchImpl: params.fetchImpl,
+    timeoutMs: Math.max(1_000, params.remainingBudgetMs()),
+  });
+  return activated ? 'completed' : 'failed';
 }
 
 export async function postEdgeShardBatch(params: {
@@ -214,7 +233,9 @@ export function fetchFinalizedEdgeEventsPage(
 ): Promise<{ data: unknown[] | null; error: unknown }> {
   let query = untyped
     .from('quiz_events')
-    .select('id, merchant_id, mode, status, ends_at, question_count')
+    .select(
+      'id, merchant_id, mode, status, ends_at, question_count, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, rules_version'
+    )
     .eq('backend_mode', 'edge_rooms')
     .eq('status', 'completed')
     .in('finalization_state', FINALIZED_STATES)

@@ -35,6 +35,34 @@ export interface FinalizedEdgeEventRow {
   status: string;
   ends_at: string;
   question_count: number | null;
+  compliance_verified?: boolean | null;
+  regulatory_basis?: string | null;
+  regulatory_jurisdiction?: string | null;
+  regulatory_evidence_ref?: string | null;
+  rules_version?: string | null;
+}
+
+const ALLOWED_LIVE_REGULATORY_BASES = new Set([
+  'free_skill_competition',
+  'state_permit',
+  'fccpc_registration',
+]);
+
+export function isFinalizedEventRegulatoryReady(
+  event: FinalizedEdgeEventRow
+): boolean {
+  if (event.mode !== 'live') return true;
+  if (event.compliance_verified !== true) return false;
+  if (
+    typeof event.regulatory_basis !== 'string' ||
+    !ALLOWED_LIVE_REGULATORY_BASES.has(event.regulatory_basis)
+  ) {
+    return false;
+  }
+  const jLen = event.regulatory_jurisdiction?.trim().length ?? 0;
+  const eLen = event.regulatory_evidence_ref?.trim().length ?? 0;
+  const rLen = event.rules_version?.trim().length ?? 0;
+  return jLen >= 2 && jLen <= 100 && eLen >= 3 && eLen <= 240 && rLen > 0;
 }
 
 export interface MaterializedResultRow {

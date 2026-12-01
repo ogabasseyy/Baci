@@ -66,9 +66,15 @@ describe('ResultShardEngine', () => {
     const shard = new ResultShardEngine({
       shardIndex: 0,
       storage,
-      controlState: new QuizControlStateStore(
-        createEmptyControlState(meta.publishedAtMs, 1)
-      ),
+      controlState: new QuizControlStateStore({
+        ...createEmptyControlState(meta.publishedAtMs, 1),
+        publishedEvents: {
+          [meta.eventId]: {
+            publishedAtMs: meta.publishedAtMs,
+            eventStatus: 'completed',
+          },
+        },
+      }),
     });
     shard.materializeResultsBatch(meta, [record], { publishMetadata: true });
 
@@ -100,9 +106,15 @@ describe('ResultShardEngine', () => {
     const shard = new ResultShardEngine({
       shardIndex: 0,
       storage,
-      controlState: new QuizControlStateStore(
-        createEmptyControlState(meta.publishedAtMs, 1)
-      ),
+      controlState: new QuizControlStateStore({
+        ...createEmptyControlState(meta.publishedAtMs, 1),
+        publishedEvents: {
+          [meta.eventId]: {
+            publishedAtMs: meta.publishedAtMs,
+            eventStatus: 'completed',
+          },
+        },
+      }),
     });
 
     // Leaderboard expiry purges metadata + results

@@ -33,6 +33,8 @@ const privacyStateBodySchema = z.object({
   suppressedAttemptIds: z.array(z.string().min(1).max(128)).max(5_000),
   deletedCustomerIds: z.array(z.string().min(1).max(128)).max(5_000),
   mode: z.enum(['append', 'replace']).optional(),
+  retentionExpiresAtMs: z.number().int().positive().optional(),
+  publishedStatus: z.enum(['completed', 'cancelled']).optional(),
 });
 export interface EdgeOffloadRouteDeps {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
@@ -228,18 +230,17 @@ export async function handleEdgeOffloadRoute(
         400
       );
     }
-    const { eventId, suppressedAttemptIds, deletedCustomerIds, mode } =
-      parsed.data;
-    const coordStub = deps.getCoordinatorStub(eventId);
-    return coordStub.fetch('https://coord.internal/internal/privacy-state', {
-      method: 'POST',
-      body: JSON.stringify({
-        eventId,
-        suppressedAttemptIds,
-        deletedCustomerIds,
-        mode: mode ?? 'append',
-      }),
-    });
+    const { eventId, ...rest } = parsed.data;
+    return deps
+      .getCoordinatorStub(eventId)
+      .fetch('https://coord.internal/internal/privacy-state', {
+        method: 'POST',
+        body: JSON.stringify({
+          eventId,
+          ...rest,
+          mode: rest.mode ?? 'append',
+        }),
+      });
   }
 
   if (

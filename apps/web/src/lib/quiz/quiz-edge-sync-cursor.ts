@@ -125,6 +125,8 @@ export async function pushEventPrivacyStateIfChanged(params: {
   suppressedAttemptIds: readonly string[];
   deletedCustomerIds: readonly string[];
   mode?: 'append' | 'replace';
+  retentionExpiresAtMs?: number;
+  publishedStatus?: 'completed' | 'cancelled';
   cacheKeySuffix?: string;
   fetchImpl: typeof fetch;
   timeoutMs: number;
@@ -135,11 +137,12 @@ export async function pushEventPrivacyStateIfChanged(params: {
   const cacheKey = params.cacheKeySuffix
     ? `${params.eventId}:${params.cacheKeySuffix}`
     : params.eventId;
-  const signature = `${mode}|${sortedSuppressed.join(',')}|${sortedDeleted.join(',')}`;
+  const signature = `${mode}|${params.publishedStatus ?? ''}|${sortedSuppressed.join(',')}|${sortedDeleted.join(',')}`;
   const cached = getCachedPrivacySignature(cacheKey);
   if (cached === signature) return true;
   if (
     cached === undefined &&
+    !params.publishedStatus &&
     sortedSuppressed.length === 0 &&
     sortedDeleted.length === 0
   ) {
@@ -182,6 +185,12 @@ export async function pushEventPrivacyStateIfChanged(params: {
             suppressedAttemptIds: suppressedChunk,
             deletedCustomerIds: deletedChunk,
             mode: i === 0 ? mode : 'append',
+            ...(params.retentionExpiresAtMs !== undefined
+              ? { retentionExpiresAtMs: params.retentionExpiresAtMs }
+              : {}),
+            ...(i === 0 && params.publishedStatus
+              ? { publishedStatus: params.publishedStatus }
+              : {}),
           }),
           signal: controller.signal,
         }

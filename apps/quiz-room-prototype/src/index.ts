@@ -1028,16 +1028,23 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           suppressedAttemptIds: string[];
           deletedCustomerIds: string[];
           mode?: 'append' | 'replace';
+          retentionExpiresAtMs?: number;
+          publishedStatus?: 'completed' | 'cancelled';
         }>(request);
         const nowMs = Date.now();
-        const retentionExpiresAtMs = nowMs + 7 * 24 * 60 * 60 * 1000;
+        const retentionExpiresAtMs =
+          typeof body.retentionExpiresAtMs === 'number' &&
+          Number.isFinite(body.retentionExpiresAtMs)
+            ? body.retentionExpiresAtMs
+            : nowMs + 7 * 24 * 60 * 60 * 1000;
         const snapshot = this.engine.mergePrivacyState(
           body.eventId,
           body.suppressedAttemptIds,
           body.deletedCustomerIds,
           nowMs,
           body.mode ?? 'append',
-          retentionExpiresAtMs
+          retentionExpiresAtMs,
+          body.publishedStatus
         );
         await this.alarmController.ensureForEvent(body.eventId);
         const currentAlarm = await this.ctx.storage.getAlarm();

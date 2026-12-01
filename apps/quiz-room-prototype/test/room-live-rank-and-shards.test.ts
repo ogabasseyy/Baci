@@ -224,9 +224,15 @@ describe('LiveRankIndexEngine (O(ranges * versions) & worst-case ties) and Resul
     };
 
     let checkoutCompleted = false;
-    const controlState = new QuizControlStateStore(
-      createEmptyControlState(publishedAtMs, 1)
-    );
+    const controlState = new QuizControlStateStore({
+      ...createEmptyControlState(publishedAtMs, 1),
+      publishedEvents: {
+        [eventId]: {
+          publishedAtMs,
+          eventStatus: 'completed',
+        },
+      },
+    });
 
     const loserStorage = new NodeSqliteAdapter(':memory:');
     const loserShard = new ResultShardEngine({

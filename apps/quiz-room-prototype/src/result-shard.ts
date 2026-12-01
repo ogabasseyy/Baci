@@ -586,6 +586,26 @@ export class ResultShardEngine {
       };
     }
 
+    // Gate reads on the shared coordinator commit marker (also reflects live
+    // regulatory readiness and post-publication revocations).
+    const committed = this.controlState.getPublishedEvent(params.eventId);
+    if (!committed) {
+      return {
+        status: 'live_hidden',
+        entries: [],
+        currentPlayer: null,
+        participantCount: null,
+      };
+    }
+    if (committed.eventStatus !== 'completed') {
+      return {
+        status: 'unavailable',
+        entries: [],
+        currentPlayer: null,
+        participantCount: null,
+      };
+    }
+
     const callerRows = this.storage.exec<ShardResultRow>(
       `SELECT * FROM shard_results WHERE event_id = ? AND user_id = ? ORDER BY rank ASC LIMIT 1`,
       params.eventId,
@@ -660,6 +680,10 @@ export class ResultShardEngine {
     this.storage.exec(`DELETE FROM shard_results WHERE event_id = ?`, eventId);
     this.storage.exec(
       `DELETE FROM shard_materialization_progress WHERE event_id = ?`,
+      eventId
+    );
+    this.storage.exec(
+      `DELETE FROM shard_materialization_complete WHERE event_id = ?`,
       eventId
     );
   }

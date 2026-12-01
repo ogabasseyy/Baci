@@ -13,6 +13,7 @@ import {
   buildEdgeEventMeta,
   buildShardResultRecords,
   type FinalizedEdgeEventRow,
+  isFinalizedEventRegulatoryReady,
   loadTop100ForResume,
   type MaterializedResultRow,
   mapTop100Entries,
@@ -130,6 +131,10 @@ async function publishEventResultsResumable(params: {
       }),
       isFinalPage,
       nextOffset,
+      retentionExpiresAtMs,
+      publishedStatus: isFinalizedEventRegulatoryReady(event)
+        ? 'completed'
+        : 'cancelled',
       fetchImpl,
       remainingBudgetMs,
     });
@@ -223,10 +228,17 @@ export async function syncFinalizedEdgeQuizShards(
       }
 
       if (alreadyMaterialized) {
+        const parsedEnd = Date.parse(event.ends_at);
+        const eventRetentionMs =
+          (Number.isFinite(parsedEnd) ? parsedEnd : nowMs) + RETENTION_MS;
         await refreshMaterializedEventPrivacy({
           client,
           untyped,
           eventId: event.id,
+          retentionExpiresAtMs: eventRetentionMs,
+          publishedStatus: isFinalizedEventRegulatoryReady(event)
+            ? 'completed'
+            : 'cancelled',
           workerUrl,
           coordinatorSecret,
           fetchImpl,

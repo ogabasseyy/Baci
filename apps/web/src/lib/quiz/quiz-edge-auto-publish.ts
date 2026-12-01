@@ -97,6 +97,7 @@ async function publishEventResultsResumable(params: {
     if (offset === 0) {
       participantCount = typeof count === 'number' ? count : pageRows.length;
       top100 = mapTop100Entries(
+        event.id,
         pageRows,
         userByCustomer,
         deletedCustomerIds,
@@ -157,9 +158,8 @@ export async function syncFinalizedEdgeQuizShards(
 ): Promise<{ eventsPublished: number; eventsFailed: number }> {
   const workerUrl = getQuizEdgeWorkerUrl();
   const coordinatorSecret = getQuizInternalCoordinatorSecret();
-  if (!workerUrl || !coordinatorSecret) {
+  if (!workerUrl || !coordinatorSecret)
     return { eventsPublished: 0, eventsFailed: 0 };
-  }
 
   const nowMs = options.nowMs ?? Date.now();
   const cutoffIso = new Date(nowMs - RETENTION_MS).toISOString();
@@ -179,9 +179,7 @@ export async function syncFinalizedEdgeQuizShards(
     fetchImpl,
     timeoutMs: remainingBudgetMs(),
   });
-  if (!cursorLoad.ok) {
-    return { eventsPublished: 0, eventsFailed: 0 };
-  }
+  if (!cursorLoad.ok) return { eventsPublished: 0, eventsFailed: 0 };
   let cursorId = cursorLoad.cursor;
   let reachedEnd = false;
 

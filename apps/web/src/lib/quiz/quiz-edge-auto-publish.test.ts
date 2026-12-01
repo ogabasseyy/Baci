@@ -5,6 +5,7 @@ import {
   resetPublishedEdgeEventsForTests,
   syncFinalizedEdgeQuizShards,
 } from './quiz-edge-auto-publish';
+import { computeQuizPublicLeaderboardAlias } from './quiz-edge-auto-publish-mapper';
 
 function createMockSupabase(options: {
   events: Record<string, unknown>[];
@@ -262,7 +263,7 @@ describe('syncFinalizedEdgeQuizShards', () => {
     expect(postCalls).toHaveLength(0);
   });
 
-  it('masks leaderboardUsername to Player <rank> for suppressed attempts and deleted customers', async () => {
+  it('masks leaderboardUsername to canonical Player-<hash> alias for suppressed attempts and deleted customers', async () => {
     const client = createMockSupabase({
       events: [
         {
@@ -341,16 +342,21 @@ describe('syncFinalizedEdgeQuizShards', () => {
     );
     expect(postCalls).toHaveLength(2);
     const body = JSON.parse(String((postCalls[0]?.[1] as RequestInit).body));
+    const expectedAliases = [
+      computeQuizPublicLeaderboardAlias('evt-3', 'cust-1'),
+      computeQuizPublicLeaderboardAlias('evt-3', 'cust-2'),
+      'VisibleUser',
+    ];
     expect(
       body.eventMeta.top100.map(
         (entry: { leaderboardUsername: string }) => entry.leaderboardUsername
       )
-    ).toEqual(['Player 1', 'Player 2', 'VisibleUser']);
+    ).toEqual(expectedAliases);
     expect(
       body.records.map(
         (rec: { leaderboardUsername: string }) => rec.leaderboardUsername
       )
-    ).toEqual(['Player 1', 'Player 2', 'VisibleUser']);
+    ).toEqual(expectedAliases);
   });
 
   it('pushes post-materialization privacy-state updates for already-materialized events', async () => {

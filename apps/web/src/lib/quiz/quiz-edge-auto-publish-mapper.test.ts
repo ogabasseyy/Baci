@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildEdgeEventMeta,
   buildShardResultRecords,
+  computeQuizPublicLeaderboardAlias,
   type FinalizedEdgeEventRow,
   type MaterializedResultRow,
   mapTop100Entries,
@@ -51,20 +52,53 @@ const SAMPLE_ROWS: MaterializedResultRow[] = [
 ];
 
 describe('quiz-edge-auto-publish-mapper', () => {
-  it('masks suppressed, deleted, and blank leaderboard names to Player <rank>', () => {
+  it('masks suppressed, deleted, and blank leaderboard names to canonical Player-<hash> aliases', () => {
     const deleted = new Set(['cust-2']);
     const suppressed = new Set(['att-1']);
+    const expected1 = computeQuizPublicLeaderboardAlias(
+      SAMPLE_EVENT.id,
+      'cust-1'
+    );
+    const expected2 = computeQuizPublicLeaderboardAlias(
+      SAMPLE_EVENT.id,
+      'cust-2'
+    );
+    const expected3 = computeQuizPublicLeaderboardAlias(
+      SAMPLE_EVENT.id,
+      'cust-3'
+    );
+    expect(expected1).toMatch(/^Player-[0-9A-F]{8}$/);
     expect(
-      resolvePublicLeaderboardName(SAMPLE_ROWS[0], deleted, suppressed)
-    ).toBe('Player 1');
+      resolvePublicLeaderboardName(
+        SAMPLE_EVENT.id,
+        SAMPLE_ROWS[0],
+        deleted,
+        suppressed
+      )
+    ).toBe(expected1);
     expect(
-      resolvePublicLeaderboardName(SAMPLE_ROWS[1], deleted, suppressed)
-    ).toBe('Player 2');
+      resolvePublicLeaderboardName(
+        SAMPLE_EVENT.id,
+        SAMPLE_ROWS[1],
+        deleted,
+        suppressed
+      )
+    ).toBe(expected2);
     expect(
-      resolvePublicLeaderboardName(SAMPLE_ROWS[2], deleted, suppressed)
-    ).toBe('Player 3');
+      resolvePublicLeaderboardName(
+        SAMPLE_EVENT.id,
+        SAMPLE_ROWS[2],
+        deleted,
+        suppressed
+      )
+    ).toBe(expected3);
     expect(
-      resolvePublicLeaderboardName(SAMPLE_ROWS[0], new Set(), new Set())
+      resolvePublicLeaderboardName(
+        SAMPLE_EVENT.id,
+        SAMPLE_ROWS[0],
+        new Set(),
+        new Set()
+      )
     ).toBe('Ada');
   });
 
@@ -74,6 +108,7 @@ describe('quiz-edge-auto-publish-mapper', () => {
       ['cust-2', 'user-2'],
     ]);
     const top100 = mapTop100Entries(
+      SAMPLE_EVENT.id,
       SAMPLE_ROWS,
       users,
       new Set(['cust-2']),
@@ -81,8 +116,8 @@ describe('quiz-edge-auto-publish-mapper', () => {
     );
     expect(top100.map((e) => e.leaderboardUsername)).toEqual([
       'Ada',
-      'Player 2',
-      'Player 3',
+      computeQuizPublicLeaderboardAlias(SAMPLE_EVENT.id, 'cust-2'),
+      computeQuizPublicLeaderboardAlias(SAMPLE_EVENT.id, 'cust-3'),
     ]);
 
     const meta = buildEdgeEventMeta({
@@ -109,7 +144,9 @@ describe('quiz-edge-auto-publish-mapper', () => {
     });
     expect(records).toHaveLength(2);
     expect(records[0]?.hasAward).toBe(true);
-    expect(records[1]?.leaderboardUsername).toBe('Player 2');
+    expect(records[1]?.leaderboardUsername).toBe(
+      computeQuizPublicLeaderboardAlias(SAMPLE_EVENT.id, 'cust-2')
+    );
     expect(records[1]?.totalTimeSeconds).toBe(0);
   });
 });

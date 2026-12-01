@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 export interface UntypedSelectBuilder {
   eq(column: string, value: unknown): UntypedSelectBuilder;
   in(column: string, values: readonly unknown[]): UntypedSelectBuilder;
@@ -117,6 +119,7 @@ export async function loadTop100ForResume(
   return {
     ok: true,
     top100: mapTop100Entries(
+      eventId,
       topRows,
       topUsers.map,
       topUsers.deletedCustomerIds,
@@ -126,7 +129,22 @@ export async function loadTop100ForResume(
   };
 }
 
+/**
+ * Mirrors `private.quiz_public_leaderboard_alias(event_id, customer_id)` and
+ * edge `quizPublicLeaderboardAlias`: `'Player-' || upper(substr(sha256(event_id || ':' || customer_id), 1, 8))`.
+ */
+export function computeQuizPublicLeaderboardAlias(
+  eventId: string,
+  customerId: string
+): string {
+  const digest = createHash('sha256')
+    .update(`${eventId}:${customerId}`)
+    .digest('hex');
+  return `Player-${digest.slice(0, 8).toUpperCase()}`;
+}
+
 export function resolvePublicLeaderboardName(
+  eventId: string,
   row: MaterializedResultRow,
   deletedCustomerIds: Set<string>,
   suppressedAttemptIds: Set<string>
@@ -137,12 +155,13 @@ export function resolvePublicLeaderboardName(
     deletedCustomerIds.has(row.customer_id) ||
     suppressedAttemptIds.has(row.attempt_id)
   ) {
-    return `Player ${row.rank}`;
+    return computeQuizPublicLeaderboardAlias(eventId, row.customer_id);
   }
   return trimmed;
 }
 
 export function mapTop100Entries(
+  eventId: string,
   rows: readonly MaterializedResultRow[],
   userByCustomer: Map<string, string>,
   deletedCustomerIds: Set<string>,
@@ -153,6 +172,7 @@ export function mapTop100Entries(
     customerId: row.customer_id,
     userId: userByCustomer.get(row.customer_id) ?? '',
     leaderboardUsername: resolvePublicLeaderboardName(
+      eventId,
       row,
       deletedCustomerIds,
       suppressedAttemptIds
@@ -208,6 +228,7 @@ export function buildShardResultRecords(params: {
         userId,
         customerId: row.customer_id,
         leaderboardUsername: resolvePublicLeaderboardName(
+          params.event.id,
           row,
           params.deletedCustomerIds,
           params.suppressedAttemptIds

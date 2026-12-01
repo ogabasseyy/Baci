@@ -77,7 +77,7 @@ describe('fetchQuizEventsFromEdge', () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce({
         ok: true,
-        headers: new Headers(),
+        headers: new Headers({ 'X-Baci-Quiz-Snapshot-Version': '1000' }),
         json: async () => ({
           contractVersion: 2,
           entryMode: 'free-v1',
@@ -88,7 +88,7 @@ describe('fetchQuizEventsFromEdge', () => {
       } as unknown as Response)
       .mockResolvedValueOnce({
         ok: true,
-        headers: new Headers(),
+        headers: new Headers({ 'X-Baci-Quiz-Snapshot-Version': '1000' }),
         json: async () => ({
           contractVersion: 2,
           entryMode: 'free-v1',
@@ -121,6 +121,45 @@ describe('fetchQuizEventsFromEdge', () => {
       .mockResolvedValueOnce({
         ok: true,
         headers: new Headers({ 'X-Baci-Quiz-Snapshot-Version': '1000' }),
+        json: async () => ({
+          contractVersion: 2,
+          entryMode: 'free-v1',
+          events: [VALID_EVENT],
+          pagination: { hasMore: true, limit: 50, nextOffset: 50, offset: 0 },
+          serverNow: '2026-12-01T09:00:05.000Z',
+        }),
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'X-Baci-Quiz-Snapshot-Version': '2000' }),
+        json: async () => ({
+          contractVersion: 2,
+          entryMode: 'free-v1',
+          events: [
+            { ...VALID_EVENT, id: '33333333-3333-4333-8333-333333333333' },
+          ],
+          pagination: {
+            hasMore: false,
+            limit: 50,
+            nextOffset: null,
+            offset: 50,
+          },
+          serverNow: '2026-12-01T09:00:06.000Z',
+        }),
+      } as unknown as Response);
+    global.fetch = fetchMock;
+
+    await expect(
+      fetchQuizEventsFromEdge('/api/quiz/events?merchantId=m1')
+    ).resolves.toBeNull();
+  });
+
+  it('returns null when multi-page response omits snapshot version header', async () => {
+    const fetchMock = jest
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers(),
         json: async () => ({
           contractVersion: 2,
           entryMode: 'free-v1',

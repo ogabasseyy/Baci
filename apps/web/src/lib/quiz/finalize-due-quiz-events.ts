@@ -7,10 +7,10 @@ import {
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/types/supabase';
 import { isQuizDeadlineClockHealthy } from './is-quiz-deadline-clock-healthy';
-import { syncFinalizedEdgeQuizShards } from './quiz-edge-auto-publish';
-import { syncActiveEdgeQuizEventSnapshots } from './quiz-edge-events-snapshot';
-
-let activeEdgeSyncPromise: Promise<void> | null = null;
+import {
+  resetQuizEdgeSweepStateForTests,
+  runBestEffortQuizEdgeSync,
+} from './quiz-edge-sweep-runner';
 
 import {
   addStepPayload,
@@ -45,6 +45,7 @@ const activeSweepRuns = new Map<
 export function resetQuizSweepStateForTests() {
   activeSweepRuns.clear();
   resetQuizSweepBaselineForTests();
+  resetQuizEdgeSweepStateForTests();
 }
 
 function logRpcFailure(name: FinalizationStep['name'], error: PostgrestError) {
@@ -260,34 +261,7 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     });
   }
 
-  // Best-effort edge syncs run single-flight under a strict 2.5s wall-clock
-  // cap: if a previous sync is still settling after a timeout, skip starting
-  // an overlapping run so queries and cursors never pile up or race.
-  if (!activeEdgeSyncPromise) {
-    const edgeSyncBudgetMs = 2_500;
-    const edgeSyncDeadlineMs = Date.now() + edgeSyncBudgetMs;
-    const syncRun = Promise.allSettled([
-      syncFinalizedEdgeQuizShards(client, { deadlineMs: edgeSyncDeadlineMs }),
-      syncActiveEdgeQuizEventSnapshots(client, {
-        deadlineMs: edgeSyncDeadlineMs,
-      }),
-    ]).then(() => undefined);
-    const trackedSync = syncRun.finally(() => {
-      if (activeEdgeSyncPromise === trackedSync) {
-        activeEdgeSyncPromise = null;
-      }
-    });
-    activeEdgeSyncPromise = trackedSync;
-    let edgeSyncTimer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      activeEdgeSyncPromise,
-      new Promise<void>((resolve) => {
-        edgeSyncTimer = setTimeout(resolve, edgeSyncBudgetMs);
-      }),
-    ]).finally(() => {
-      if (edgeSyncTimer !== undefined) clearTimeout(edgeSyncTimer);
-    });
-  }
+  await runBestEffortQuizEdgeSync(client);
 
   if (summary.failed > 0) {
     return {

@@ -82,11 +82,11 @@ export async function fetchQuizEventsFromEdge(
       if (page === 0) {
         snapshotVersion = pageVersion;
       } else if (
-        snapshotVersion !== null &&
-        pageVersion !== null &&
+        snapshotVersion === null ||
+        pageVersion === null ||
         pageVersion !== snapshotVersion
       ) {
-        // Snapshot changed mid-pagination; fall back to origin for consistency.
+        // Snapshot changed or lacked a version header across pages; fall back to origin.
         return null;
       }
       const payload = await response.json().catch(() => null);

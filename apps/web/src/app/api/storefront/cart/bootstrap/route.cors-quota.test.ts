@@ -73,4 +73,40 @@ describe('POST /api/storefront/cart/bootstrap pre-resolution quota CORS', () => 
       rejectedOrigin.headers.get('Access-Control-Allow-Origin')
     ).toBeNull();
   });
+
+  it('preserves cookieless Access-Control-Allow-Origin on pre-resolution 400 invalid_request responses', async () => {
+    mocks.checkQuota.mockResolvedValue({ allowed: true });
+
+    const malformedJson = await POST(
+      new NextRequest('https://api.usebaci.com/api/storefront/cart/bootstrap', {
+        body: '{invalid-json',
+        headers: {
+          'content-type': 'application/json',
+          host: 'api.usebaci.com',
+          origin: 'https://ogabassey.mybaci.store',
+        },
+        method: 'POST',
+      })
+    );
+    expect(malformedJson.status).toBe(400);
+    expect(malformedJson.headers.get('Access-Control-Allow-Origin')).toBe(
+      'https://ogabassey.mybaci.store'
+    );
+
+    const invalidSchema = await POST(
+      new NextRequest('https://api.usebaci.com/api/storefront/cart/bootstrap', {
+        body: JSON.stringify({ merchantSlug: 12345 }),
+        headers: {
+          'content-type': 'application/json',
+          host: 'api.usebaci.com',
+          origin: 'https://ogabassey.baci-preview.com',
+        },
+        method: 'POST',
+      })
+    );
+    expect(invalidSchema.status).toBe(400);
+    expect(invalidSchema.headers.get('Access-Control-Allow-Origin')).toBe(
+      'https://ogabassey.baci-preview.com'
+    );
+  });
 });

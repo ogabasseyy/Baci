@@ -24,6 +24,10 @@ import {
 } from '@/schemas/cart';
 
 export async function previewCartHandoffResponse(request: NextRequest) {
+  const preCorsOrigin = resolvePreResolutionQuotaCorsOrigin(
+    request,
+    '/api/storefront/cart/handoff'
+  );
   let verifiedCrossOrigin: string | null = null;
   try {
     const originInfo = classifyCartRequestOrigin(request);
@@ -37,7 +41,7 @@ export async function previewCartHandoffResponse(request: NextRequest) {
     if (!parsedQuery.success) {
       return finalizeCartCorsResponse(
         cartErrorResponse('invalid_request'),
-        null
+        preCorsOrigin
       );
     }
     const handoffId = parsedQuery.data.handoff_id;
@@ -54,10 +58,7 @@ export async function previewCartHandoffResponse(request: NextRequest) {
     if (!preQuota.allowed) {
       return finalizeCartCorsResponse(
         cartErrorResponse('quota_exceeded'),
-        resolvePreResolutionQuotaCorsOrigin(
-          request,
-          '/api/storefront/cart/handoff'
-        )
+        preCorsOrigin
       );
     }
 
@@ -71,7 +72,10 @@ export async function previewCartHandoffResponse(request: NextRequest) {
       request.headers.get('x-handoff-token')
     );
     if (!parsedToken.success) {
-      return finalizeCartCorsResponse(cartErrorResponse('not_found'), null);
+      return finalizeCartCorsResponse(
+        cartErrorResponse('not_found'),
+        preCorsOrigin
+      );
     }
     const handoffToken = parsedToken.data;
 

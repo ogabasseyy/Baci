@@ -56,6 +56,10 @@ export function OPTIONS(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const preCorsOrigin = resolvePreResolutionQuotaCorsOrigin(
+    request,
+    '/api/storefront/cart/bootstrap'
+  );
   let verifiedCrossOrigin: string | null = null;
   try {
     const csrf = await checkCsrfProtection(request);
@@ -81,10 +85,7 @@ export async function POST(request: NextRequest) {
     if (!preQuota.allowed) {
       return finalizeCartCorsResponse(
         cartErrorResponse('quota_exceeded'),
-        resolvePreResolutionQuotaCorsOrigin(
-          request,
-          '/api/storefront/cart/bootstrap'
-        )
+        preCorsOrigin
       );
     }
 
@@ -92,14 +93,14 @@ export async function POST(request: NextRequest) {
     if (!rawBody.ok) {
       return finalizeCartCorsResponse(
         cartErrorResponse('invalid_request'),
-        null
+        preCorsOrigin
       );
     }
     const parsedBody = cartBootstrapRequestSchema.safeParse(rawBody.body);
     if (!parsedBody.success) {
       return finalizeCartCorsResponse(
         cartErrorResponse('invalid_request'),
-        null
+        preCorsOrigin
       );
     }
 

@@ -158,12 +158,15 @@ describe('Scheduled room start and coordinator lifecycle alarm', () => {
     expect(mid.nextAlarmAtMs).toBe(t0 + 75_000);
     expect(sealedRooms).toEqual([]);
 
-    // Post-close tick auto-seals all rooms and stops scheduling alarms
+    // Post-close tick auto-seals all rooms at scheduled_ends_at and stops scheduling alarms
     const after = await coord.tickLifecycle(endsAtMs + 2_000);
     expect(sealedRooms).toEqual([
       'evt-life-1:room-0000',
       'evt-life-1:room-0001',
     ]);
+    expect((await coord.getSnapshot('evt-life-1')).sealMode).toBe(
+      'scheduled_ends_at'
+    );
     expect(after.nextAlarmAtMs).toBeNull();
     expect(
       coord.getPendingLifecycleTargetMs('evt-life-1', endsAtMs + 3_000)

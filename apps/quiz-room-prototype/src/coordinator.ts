@@ -341,7 +341,7 @@ export class EventCoordinatorEngine {
       }
 
       const sealMode: QuizRoomSealMode =
-        (row.seal_mode as QuizRoomSealMode | null) ?? 'persisted_close';
+        (row.seal_mode as QuizRoomSealMode | null) ?? 'scheduled_ends_at';
       try {
         const result = await this.sweepClose({
           eventId: row.event_id,

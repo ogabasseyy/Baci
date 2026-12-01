@@ -1,11 +1,8 @@
 import { Pressable, Text, View } from 'react-native';
+import { CalendarDayGrid } from '@/components/ui/CalendarDayGrid';
 import { oxygenBirthCalendarStyles as styles } from './OxygenBirthCalendarSheet.styles';
 import { useOxygenColors } from './OxygenFormPrimitives';
-import {
-  OXYGEN_BIRTH_MONTHS,
-  oxygenBirthDateValue,
-  oxygenBirthMonthDays,
-} from './oxygen-birth-calendar';
+import { OXYGEN_BIRTH_MONTHS } from './oxygen-birth-calendar';
 
 export function OxygenBirthCalendarGrid({
   mode,
@@ -34,71 +31,14 @@ export function OxygenBirthCalendarGrid({
     (_, index) => yearStart + index
   ).filter((item) => item <= today.getFullYear());
   return mode === 'days' ? (
-    <View style={styles.calendar}>
-      <View style={styles.grid}>
-        {[
-          'Monday',
-          'Tuesday',
-          'Wednesday',
-          'Thursday',
-          'Friday',
-          'Saturday',
-          'Sunday',
-        ].map((day) => (
-          <View key={day} style={styles.dayCell}>
-            <Text style={[styles.weekday, { color: colors.textSecondary }]}>
-              {day.slice(0, 1)}
-            </Text>
-          </View>
-        ))}
-      </View>
-      <View style={styles.grid}>
-        {oxygenBirthMonthDays(year, month).map((day, index) => {
-          if (!day)
-            // biome-ignore lint/suspicious/noArrayIndexKey: Empty fixed calendar slots have no state or identity.
-            return <View key={`empty-${index}`} style={styles.dayCell} />;
-          const date = oxygenBirthDateValue(year, month, day);
-          const disabled = new Date(year, month, day) > today;
-          const selected = selection === date;
-          return (
-            <Pressable
-              key={date}
-              accessibilityRole="button"
-              accessibilityLabel={`${day} ${OXYGEN_BIRTH_MONTHS[month]} ${year}`}
-              accessibilityState={{ selected, disabled }}
-              disabled={disabled}
-              onPress={() => onDay(date)}
-              style={styles.dayCell}
-            >
-              <View
-                style={[
-                  styles.dayCircle,
-                  {
-                    backgroundColor: selected ? colors.primary : 'transparent',
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.dayText,
-                    {
-                      color: disabled
-                        ? colors.placeholder
-                        : selected
-                          ? colors.primaryForeground
-                          : colors.text,
-                      opacity: disabled ? 0.4 : 1,
-                    },
-                  ]}
-                >
-                  {day}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
+    <CalendarDayGrid
+      colors={colors}
+      year={year}
+      month={month}
+      selection={selection}
+      maximumDate={today}
+      onDay={onDay}
+    />
   ) : (
     <View style={styles.calendar}>
       <Text style={[styles.gridCaption, { color: colors.textSecondary }]}>

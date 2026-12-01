@@ -16,7 +16,11 @@ describe('SavingsTimelinePreview', () => {
     );
 
     expect(screen.getByText('10 monthly contributions')).toBeOnTheScreen();
-    expect(screen.getByText(/Estimated completion/)).toBeOnTheScreen();
+    expect(screen.getByText('Estimated completion')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Calculated from your savings schedule.')
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('bugfix: never shows a span that disagrees with the payment count', () => {

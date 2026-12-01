@@ -165,7 +165,9 @@ describe('StartSavingsProductFields (server off)', () => {
     );
     fireEvent.press(screen.getByRole('button', { name: 'Mock time picker' }));
     fireEvent.press(screen.getByRole('button', { name: 'Savings start date' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Mock date picker' }));
+    fireEvent.press(screen.getByRole('button', { name: '23 May 2026' }));
+    expect(controller.setStartDate).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm start date' }));
 
     expect(controller.setFrequency).toHaveBeenCalledWith('weekly');
     expect(controller.setPreferredDebitTime).toHaveBeenCalledWith('07:00');

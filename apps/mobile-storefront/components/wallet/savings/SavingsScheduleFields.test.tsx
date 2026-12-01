@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import Colors from '@/constants/Colors';
 import { SavingsScheduleFields } from './SavingsScheduleFields';
 import type { StartSavingsController } from './start-savings-controller.types';
@@ -28,5 +28,29 @@ describe('SavingsScheduleFields', () => {
     expect(screen.getByText('06:20')).toBeOnTheScreen();
     expect(screen.getByText('Reminder time')).toBeOnTheScreen();
     expect(screen.getByText('22 September 2026')).toBeOnTheScreen();
+  });
+
+  it('browses months and discards an unconfirmed start date on cancel', () => {
+    const controller = createController();
+    render(
+      <SavingsScheduleFields colors={Colors.light} controller={controller} />
+    );
+
+    fireEvent.press(screen.getByRole('button', { name: 'Savings start date' }));
+    expect(
+      screen.getByRole('header', { name: 'Choose a start date' })
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: '22 September 2026', selected: true })
+    ).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Next month' }));
+    fireEvent.press(screen.getByRole('button', { name: '1 October 2026' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(controller.setStartDate).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Savings start date' }));
+    expect(
+      screen.getByRole('button', { name: '22 September 2026', selected: true })
+    ).toBeOnTheScreen();
   });
 });

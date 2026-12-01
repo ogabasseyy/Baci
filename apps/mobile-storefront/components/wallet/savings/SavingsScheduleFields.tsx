@@ -78,6 +78,7 @@ function DateAndAmountInputs({
       />
       <DateTimePickerField
         accessibilityLabel="Savings start date"
+        datePresentation="calendar"
         displayFormattedValue
         fallbackDisplay="YYYY-MM-DD"
         fieldStyle={[styles.pickerField, themedInputStyle(colors)]}

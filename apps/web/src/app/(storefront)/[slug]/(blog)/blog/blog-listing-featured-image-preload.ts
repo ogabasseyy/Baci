@@ -3,6 +3,8 @@ import { preconnect, prefetchDNS } from 'react-dom';
 import { emitOgabasseyImagePreload } from '@/app/(storefront)/ogabassey/emit-ogabassey-image-preload';
 import {
   BLOG_HERO_IMAGE_QUALITY,
+  BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH,
+  BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/blog-media';
@@ -68,6 +70,8 @@ export function preloadBlogListingFeaturedImage(
   }
 
   emitOgabasseyImagePreload({
+    maxSrcSetWidth: BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH,
+    minSrcSetWidth: BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH,
     preloadWidth: BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH,
     quality: BLOG_LISTING_FEATURED_IMAGE_QUALITY,
     sizes: BLOG_LISTING_FEATURED_IMAGE_SIZES,

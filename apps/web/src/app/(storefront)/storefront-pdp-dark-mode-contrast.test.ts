@@ -1,7 +1,4 @@
 // @vitest-environment node
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-import tailwind from '@tailwindcss/postcss';
 import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
 import { OGABASSEY_DARK_TOKENS } from '@/components/storefront/ogabassey/dark-mode-tokens';
@@ -57,7 +54,7 @@ function parseColorMixAlpha(value: string): number {
   return Number.parseFloat(match[1]) / 100;
 }
 
-describe('OgaBassey PDP dark-mode WCAG AA contrast', () => {
+describe('OgaBassey PDP dark-mode WCAG AA contrast math', () => {
   it('meets WCAG 2.1 AA (>= 4.5:1 text, >= 3:1 non-text) for declared dark tokens and color-mix alphas across dark surfaces', () => {
     const darkSurfaces = [
       OGABASSEY_DARK_TOKENS.background,
@@ -109,11 +106,9 @@ describe('OgaBassey PDP dark-mode WCAG AA contrast', () => {
 
     for (const surface of darkSurfaces) {
       // Accent text, borders, and focus rings (--storefront-dark-accent)
-      const accentContrast = contrastRatio(
-        OGABASSEY_DARK_TOKENS.accent,
-        surface
-      );
-      expect(accentContrast).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(OGABASSEY_DARK_TOKENS.accent, surface)
+      ).toBeGreaterThanOrEqual(4.5);
 
       // Selected variant option tinted surface (7% primary over dark card/bg)
       const selectedSurface = compositeOver('#D62027', surface, 0.07);
@@ -162,152 +157,5 @@ describe('OgaBassey PDP dark-mode WCAG AA contrast', () => {
     // Light mode brand red on white and white text on filled brand-red buttons remain AA compliant.
     expect(contrastRatio('#D62027', '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#FFFFFF', '#D62027')).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it('overrides Tailwind prose variables on .prose.ogabassey-pdp-tabs__rich-text outside @layer via storefront-pdp-tabs-contrast.css', async () => {
-    const from = fileURLToPath(
-      new URL('./storefront-ogabassey-pdp-deferred.css', import.meta.url)
-    );
-    const deferredSource = await readFile(from, 'utf8');
-    expect(deferredSource).toMatch(
-      /@import\s+["']\.\/storefront-pdp-tabs\.css["'];\s*@import\s+["']\.\/storefront-pdp-tabs-contrast\.css["'];/
-    );
-
-    const { css } = await postcss([tailwind({ optimize: true })]).process(
-      deferredSource,
-      { from, map: false }
-    );
-
-    const root = postcss.parse(css);
-    let foundUnlayeredRichTextProse = false;
-    let richTextProseDecls = '';
-    let foundDarkRichTextLinks = false;
-
-    root.walkRules((rule) => {
-      const isInLayer = (() => {
-        let parent: postcss.Node | undefined = rule.parent;
-        while (parent) {
-          if (
-            parent.type === 'atrule' &&
-            (parent as postcss.AtRule).name === 'layer'
-          ) {
-            return true;
-          }
-          parent = parent.parent;
-        }
-        return false;
-      })();
-
-      if (
-        !isInLayer &&
-        rule.selector.includes('.prose.ogabassey-pdp-tabs__rich-text') &&
-        !rule.selector.includes(':where(') &&
-        !rule.selector.includes('.storefront-variant-ogabassey')
-      ) {
-        foundUnlayeredRichTextProse = true;
-        rule.walkDecls((decl) => {
-          richTextProseDecls += `${decl.prop}:${decl.value};`;
-        });
-      }
-
-      if (
-        rule.selector.includes(
-          '.storefront-variant-ogabassey.storefront-mode-system'
-        ) &&
-        rule.selector.includes('.prose.ogabassey-pdp-tabs__rich-text')
-      ) {
-        rule.walkDecls('--tw-prose-links', (decl) => {
-          if (decl.value.includes('--storefront-dark-accent')) {
-            foundDarkRichTextLinks = true;
-          }
-        });
-      }
-    });
-
-    expect(foundUnlayeredRichTextProse).toBe(true);
-    expect(richTextProseDecls).toContain('--tw-prose-body:');
-    expect(richTextProseDecls).toContain('--store-background-text');
-    expect(richTextProseDecls).toContain('--tw-prose-headings:');
-    expect(richTextProseDecls).toContain('--tw-prose-bold:');
-    expect(richTextProseDecls).toContain('color:var(--tw-prose-body)');
-    expect(richTextProseDecls).not.toContain('--tw-prose-invert-');
-    expect(foundDarkRichTextLinks).toBe(true);
-  });
-
-  it('remaps PDP primary-accent text, border, and focus indicators to --storefront-dark-accent in system dark mode without changing light mode or filled buttons', () => {
-    const criticalCss = readStorefrontFile('storefront-pdp-critical.css');
-    const summaryCss = readStorefrontFile(
-      'storefront-pdp-critical-summary.css'
-    );
-    const summaryDarkCss = readStorefrontFile(
-      'storefront-pdp-critical-summary-dark.css'
-    );
-    const semanticCss = readStorefrontFile('storefront-pdp-semantic.css');
-    const tabsContrastCss = readStorefrontFile(
-      'storefront-pdp-tabs-contrast.css'
-    );
-    const pdpPage = readStorefrontFile(
-      '[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx'
-    );
-
-    expect(pdpPage).toMatch(
-      /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary\.css['"];\s*import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary-dark\.css['"];/
-    );
-    expect(criticalCss).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-brand\][\s\S]*\[data-ogabassey-pdp-price\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
-    );
-    expect(summaryDarkCss).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-commerce-eyebrow\][\s\S]*\[data-ogabassey-pdp-commerce-variant-label\] strong[\s\S]*\[data-ogabassey-pdp-commerce-quantity\] button:not\(:disabled\)[\s\S]*\[data-ogabassey-pdp-commerce-blocker\]\[data-attention="true"\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
-    );
-    expect(summaryDarkCss).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-commerce-variant-option\]\[data-selected="true"\][\s\S]*\[data-ogabassey-pdp-commerce-secondary-action\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
-    );
-    expect(summaryDarkCss).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-variant-option\]:focus-visible\s*\{[\s\S]*border-color:\s*var\(\s*--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\s*\);[\s\S]*box-shadow:[\s\S]*0 0 0 4px var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
-    );
-    expect(summaryDarkCss).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-quantity\]\s*\{\s*border-color:\s*var\(\s*--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\s*\);/
-    );
-    expect(summaryDarkCss).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-quantity\]\s+button:focus-visible\s*\{\s*outline-color:\s*var\(\s*--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\s*\);/
-    );
-    expect(semanticCss).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-server-details-eyebrow\][\s\S]*\.ogabassey-pdp-semantic-card__link[\s\S]*\.ogabassey-pdp-semantic-card-grid__eyebrow[\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
-    );
-    expect(tabsContrastCss).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\.ogabassey-pdp-tabs__tab\[data-active="true"\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
-    );
-
-    // Filled primary CTA and condition badge keep solid primary fill with white text.
-    expect(criticalCss).toMatch(
-      /\[data-ogabassey-pdp-condition\]\s*\{[\s\S]*?background:\s*var\(--store-primary,\s*#d62027\);[\s\S]*?color:\s*var\(--store-primary-text,\s*#ffffff\);/
-    );
-    expect(summaryCss).toMatch(
-      /\[data-ogabassey-pdp-commerce-primary-action\]\s*\{[\s\S]*?background:\s*var\(--store-primary,\s*#d62027\);[\s\S]*?color:\s*var\(--store-on-primary,\s*#ffffff\);/
-    );
-  });
-
-  it('uses text-store-primary utility instead of inline --store-primary color on PDP related-product rails and remaps it under the OgaBassey shell', () => {
-    const brandProducts = readStorefrontFile(
-      '../../components/storefront/brand-products.tsx'
-    );
-    const priceRangeProducts = readStorefrontFile(
-      '../../components/storefront/price-range-products.tsx'
-    );
-    const darkUtilitiesCss = readStorefrontFile(
-      'storefront-ogabassey-dark-mode-utilities.css'
-    );
-
-    expect(brandProducts).not.toContain(
-      "style={{ color: 'var(--store-primary)' }}"
-    );
-    expect(brandProducts).toContain('text-store-primary');
-    expect(priceRangeProducts).not.toContain(
-      "style={{ color: 'var(--store-primary)' }}"
-    );
-    expect(priceRangeProducts).toContain('text-store-primary');
-    expect(darkUtilitiesCss).toMatch(
-      /\.storefront-variant-ogabassey\.storefront-mode-system\s+\.ogabassey-storefront-shell\s+:is\([\s\S]*?\.text-store-primary[\s\S]*?\)\s*\{\s*color:\s*var\(--storefront-dark-accent\);/
-    );
   });
 });

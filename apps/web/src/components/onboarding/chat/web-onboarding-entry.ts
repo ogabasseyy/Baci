@@ -112,11 +112,24 @@ function parseStoredEntryJson(
   }
 }
 
-function readStoredEntry(): OnboardingEntryContext | null {
+function getBrowserStorage(
+  kind: 'sessionStorage' | 'localStorage'
+): Storage | null {
   if (typeof window === 'undefined') return null;
-  for (const storage of [window.sessionStorage, window.localStorage]) {
+  try {
+    return window[kind];
+  } catch {
+    return null;
+  }
+}
+
+function readStoredEntry(): OnboardingEntryContext | null {
+  for (const kind of ['sessionStorage', 'localStorage'] as const) {
     try {
-      const entry = parseStoredEntryJson(storage.getItem(ENTRY_STORAGE_KEY));
+      const storage = getBrowserStorage(kind);
+      const entry = parseStoredEntryJson(
+        storage?.getItem(ENTRY_STORAGE_KEY) ?? null
+      );
       if (entry) return entry;
     } catch {
       // Ignore storage access errors in private browsing.
@@ -163,10 +176,9 @@ export function buildStoreWelcomeText(
 }
 
 export function clearStoredOnboardingEntry(): void {
-  if (typeof window === 'undefined') return;
-  for (const storage of [window.sessionStorage, window.localStorage]) {
+  for (const kind of ['sessionStorage', 'localStorage'] as const) {
     try {
-      storage.removeItem(ENTRY_STORAGE_KEY);
+      getBrowserStorage(kind)?.removeItem(ENTRY_STORAGE_KEY);
     } catch {
       // Ignore storage errors in private browsing.
     }
@@ -209,17 +221,15 @@ export function resolveOnboardingEntryContext(
       fromQuery.article
   );
   if (hasQueryValues) {
-    if (typeof window !== 'undefined') {
-      const serialized = JSON.stringify({
-        ...fromQuery,
-        expiresAt: Date.now() + ENTRY_TTL_MS,
-      });
-      for (const storage of [window.sessionStorage, window.localStorage]) {
-        try {
-          storage.setItem(ENTRY_STORAGE_KEY, serialized);
-        } catch {
-          // Ignore storage quota / private browsing errors.
-        }
+    const serialized = JSON.stringify({
+      ...fromQuery,
+      expiresAt: Date.now() + ENTRY_TTL_MS,
+    });
+    for (const kind of ['sessionStorage', 'localStorage'] as const) {
+      try {
+        getBrowserStorage(kind)?.setItem(ENTRY_STORAGE_KEY, serialized);
+      } catch {
+        // Ignore storage quota / private browsing errors.
       }
     }
     return fromQuery;

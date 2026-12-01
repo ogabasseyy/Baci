@@ -105,4 +105,52 @@ describe('resolveOnboardingEntryContext', () => {
       businessName: null,
     });
   });
+
+  it('does not throw when browser storage getters throw SecurityError', () => {
+    const sessionDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      'sessionStorage'
+    );
+    const localDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      'localStorage'
+    );
+    const throwSecurityError = () => {
+      throw new DOMException('Blocked', 'SecurityError');
+    };
+    Object.defineProperty(window, 'sessionStorage', {
+      configurable: true,
+      get: throwSecurityError,
+    });
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get: throwSecurityError,
+    });
+    try {
+      expect(
+        resolveOnboardingEntryContext('?source=blog&name=Lagos%20Threads')
+      ).toEqual({
+        category: null,
+        categoryLabel: null,
+        source: 'blog',
+        article: null,
+        businessName: 'Lagos Threads',
+      });
+      expect(resolveOnboardingEntryContext('')).toEqual({
+        category: null,
+        categoryLabel: null,
+        source: null,
+        article: null,
+        businessName: null,
+      });
+      expect(() => clearStoredOnboardingEntry()).not.toThrow();
+    } finally {
+      if (sessionDescriptor) {
+        Object.defineProperty(window, 'sessionStorage', sessionDescriptor);
+      }
+      if (localDescriptor) {
+        Object.defineProperty(window, 'localStorage', localDescriptor);
+      }
+    }
+  });
 });

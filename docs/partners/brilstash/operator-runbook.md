@@ -65,9 +65,9 @@ Confirm category labels, NGN precision, bearer and request deadline behavior, sa
 
 ## Database definitions after replay
 
-Catalogue generations are insert-only. The generation immutability trigger rejects updates and deletes. Staging validates the numeric wire price for every listing before insert, and the on-demand insert trigger separately enforces the price floor. The reader compares those validated immutable prices when filtering.
+Catalogue generations are insert-only. The generation immutability trigger rejects updates and deletes. Staging validates the numeric wire price for every listing before insert, and the on-demand insert trigger separately enforces the price floor. The database reader compares those validated immutable prices when filtering. If the reader fails, the HTTP route returns a no-store 503.
 
-- `20261119121900_brilstash_revalidate_storefront_and_ingress.sql` defines the effective page RPC. It returns `ingress_unavailable` when deployment proof fails. The earlier reader migration establishes the restricted owner and grants.
+- `20261201111135_enforce_brilstash_installation_price_floor.sql` defines the effective page RPC. It checks ingress proof and binds `min_price` to the authenticated installation. The HTTP rate limiter runs before that lookup, so either supported price uses the read budget for a well-formed request. A price mismatch returns 400 after the installation check.
 - `20261119121800_brilstash_bind_payload_display.sql` adds the generation insert guard. `20261119122000_brilstash_align_wire_shape.sql` independently excludes `model_number` in the SQL wire validator, matching the TypeScript schema.
 - The paged SQL fixture stages, activates and reads a verified image URL with an uppercase host, trailing DNS dot and explicit HTTPS default port. Its output preserves the exact verified manifest spelling. Product URLs use the separate merchant-host and PDP checks.
 - `20261119122100_brilstash_revalidate_served_product_paths.sql` shares the PDP path and exact variant or offer selection between staging and the serving eligibility check. A slug change after activation fails the pull until a replacement can be staged and promoted.

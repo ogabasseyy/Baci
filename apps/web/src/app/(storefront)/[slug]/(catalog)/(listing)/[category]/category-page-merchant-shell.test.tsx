@@ -230,6 +230,8 @@ describe('CategoryPageMerchantShell', () => {
           merchant: {
             ...sampleMerchant,
             user_id: '',
+            plan_tier: 'pro',
+            premium_features: undefined,
             feature_settings: { blog_enabled: true },
           },
           routingMode: 'path',

@@ -80,7 +80,7 @@ describe('CategoryPageMerchantFallbackProvider', () => {
       merchant: FULL_OUTER_MERCHANT,
       routingMode: 'domain',
       basePath: '',
-      navigationCategories: [{ id: 'cat-1', name: 'Phones', slug: 'phones' }],
+      navigationCategories: [{ name: 'Phones', slug: 'phones' }],
     };
 
     const { rerender } = render(

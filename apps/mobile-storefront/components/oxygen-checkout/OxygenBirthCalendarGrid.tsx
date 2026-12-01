@@ -37,6 +37,7 @@ export function OxygenBirthCalendarGrid({
       month={month}
       selection={selection}
       maximumDate={today}
+      weekdayLabelLength={1}
       onDay={onDay}
     />
   ) : (

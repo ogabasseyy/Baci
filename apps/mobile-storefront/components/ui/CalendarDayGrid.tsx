@@ -9,6 +9,7 @@ export function CalendarDayGrid({
   month,
   selection,
   maximumDate,
+  weekdayLabelLength = 2,
   onDay,
 }: {
   colors: {
@@ -22,6 +23,7 @@ export function CalendarDayGrid({
   month: number;
   selection?: string;
   maximumDate?: Date;
+  weekdayLabelLength?: 1 | 2;
   onDay: (value: string) => void;
 }) {
   return (
@@ -38,7 +40,7 @@ export function CalendarDayGrid({
         ].map((day) => (
           <View key={day} style={styles.dayCell}>
             <Text style={[styles.weekday, { color: colors.textSecondary }]}>
-              {day.slice(0, 2)}
+              {day.slice(0, weekdayLabelLength)}
             </Text>
           </View>
         ))}

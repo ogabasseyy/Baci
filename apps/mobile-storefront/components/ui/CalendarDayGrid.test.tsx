@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import Colors, { BRAND } from '@/constants/Colors';
 import { CalendarDayGrid } from './CalendarDayGrid';
 
-it('labels the selected day and blocks days above the checkout date limit', () => {
+it('keeps checkout weekday labels and blocks days above the date limit', () => {
   const onDay = jest.fn();
   render(
     <CalendarDayGrid
@@ -14,6 +14,7 @@ it('labels the selected day and blocks days above the checkout date limit', () =
       year={2026}
       month={11}
       selection="2026-12-01"
+      weekdayLabelLength={1}
       maximumDate={new Date(2026, 11, 2)}
       onDay={onDay}
     />
@@ -22,6 +23,7 @@ it('labels the selected day and blocks days above the checkout date limit', () =
   expect(
     screen.getByRole('button', { name: '1 December 2026', selected: true })
   ).toBeOnTheScreen();
+  expect(screen.getByText('M')).toBeOnTheScreen();
   const disabledDay = screen.getByRole('button', { name: '3 December 2026' });
   expect(disabledDay).toBeDisabled();
   fireEvent.press(disabledDay);

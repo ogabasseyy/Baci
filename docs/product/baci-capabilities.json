@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-01T08:49:00+00:00",
-  "source_revision": "85cf31ff0bf56c2ad6ba90a89c1cfe83761e3554",
-  "evidence_digest": "30333c14a79f8c2278ba2236e5a2bb43ada60f574e6160139189ddd3251605b1",
-  "claims_digest": "93b27a61ebbf40b275c17b217b4db671b625d5b975b3c809a8ac9000753e3d13",
-  "review_scope": "Source evidence only. Re-reviewed invoice and receipt generation (apps/web/src/lib/receipt-pdf-generator.ts, apps/mobile-admin/hooks/createOrderDetailsReceiptActions.ts) after syncing the shared HTML-to-PDF invoice/receipt template branch with main; invoice previews and PDFs share the merchant template, dispatch rechecks displayed bank accounts and seller registration, and Chromium archives have a Turbopack trace regression test. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-01T11:12:00+00:00",
+  "source_revision": "6aad25e658e23ad0e189ab48edfc86fd1474e733",
+  "evidence_digest": "10e380be4bfd30c76906f9c1915c2c6eb1ca8aedf0647dadf205b3936b71839f",
+  "claims_digest": "33a1360f0c8b8cf65edd7c6a419657d25f49a1d0a0ff5c3d78fa5b434a4eaf26",
+  "review_scope": "Source evidence only. Re-reviewed invoice and order creation paths (apps/mobile-admin/hooks/createOrderDetailsReceiptActions.ts, apps/mobile-admin/hooks/useNewOrderController.ts, apps/web/src/app/dashboard/orders/create/create-order-form.tsx) after adding optional billing_company_name ('Company for Customer') billing display and Nigerian bank suggestions; no unverified capability was promoted and no agent-facing access changed.",
   "capabilities": [
     {
       "id": "payments",

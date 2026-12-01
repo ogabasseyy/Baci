@@ -4,15 +4,26 @@
 
 BEGIN;
 
+SELECT pg_catalog.set_config(
+  'app.audit_actor_user_id',
+  '98989898-9898-4898-8898-000000000099',
+  true
+);
+
+INSERT INTO auth.users (id, email)
+VALUES ('98989898-9898-4898-8898-000000000099', 'edge-anon-actor@example.test');
+
 DO $$
 DECLARE
+  v_actor uuid := '98989898-9898-4898-8898-000000000099';
   v_merchant uuid := '98989898-9898-4898-8898-989898989898';
   v_rejected boolean := false;
-  v_snap record;
+  v_data jsonb;
   v_def text;
 BEGIN
   INSERT INTO public.merchants (
     id,
+    user_id,
     slug,
     business_name,
     email,
@@ -20,6 +31,7 @@ BEGIN
     premium_features
   ) VALUES (
     v_merchant,
+    v_actor,
     'edge-anon-cart-check',
     'Edge Anon Check',
     'edge-anon@example.test',
@@ -42,28 +54,28 @@ BEGIN
   SET premium_features = '["edge_anonymous_cart", "shared_cart_accounts", "shared_cart_realtime"]'::jsonb
   WHERE id = v_merchant;
 
-  SELECT * INTO v_snap
+  SELECT merchant_data INTO STRICT v_data
   FROM public.resolve_storefront_public_snapshot_v2('edge-anon-cart-check');
 
-  IF (v_snap.merchant_data->>'shared_cart_enabled')::boolean IS DISTINCT FROM true THEN
+  IF v_data->'shared_cart_enabled' IS DISTINCT FROM 'true'::jsonb THEN
     RAISE EXCEPTION 'edge_anonymous_cart must light up anonymous shared_cart_enabled hint';
   END IF;
-  IF (v_snap.merchant_data->>'shared_cart_accounts_enabled')::boolean IS DISTINCT FROM false
-     OR (v_snap.merchant_data->>'shared_cart_realtime_enabled')::boolean IS DISTINCT FROM false THEN
+  IF v_data->'shared_cart_accounts_enabled' IS DISTINCT FROM 'false'::jsonb
+     OR v_data->'shared_cart_realtime_enabled' IS DISTINCT FROM 'false'::jsonb THEN
     RAISE EXCEPTION 'edge_anonymous_cart must not enable paid account or realtime hints without shared_cart';
   END IF;
 
   SELECT pg_catalog.pg_get_functiondef(
     'public.commerce_cart_account_identity()'::pg_catalog.regprocedure
   ) INTO v_def;
-  IF position('edge_anonymous_cart' IN v_def) > 0 THEN
+  IF pg_catalog.strpos(v_def, 'edge_anonymous_cart') > 0 THEN
     RAISE EXCEPTION 'commerce_cart_account_identity must remain gated on shared_cart';
   END IF;
 
   SELECT pg_catalog.pg_get_functiondef(
     'public.commerce_cart_receive_authorized(text)'::pg_catalog.regprocedure
   ) INTO v_def;
-  IF position('edge_anonymous_cart' IN v_def) > 0 THEN
+  IF pg_catalog.strpos(v_def, 'edge_anonymous_cart') > 0 THEN
     RAISE EXCEPTION 'commerce_cart_receive_authorized must remain gated on shared_cart';
   END IF;
 

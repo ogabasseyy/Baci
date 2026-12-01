@@ -1,8 +1,24 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveCategoryLayouts } from './analytics-grid-layouts';
 import { AnalyticsGridViewMode } from './analytics-grid-view-mode';
 import { EMPTY_ANALYTICS_SUMMARY } from './analytics-summary-widgets';
+
+vi.mock('next/link', () => ({
+  default: ({
+    children,
+    href,
+    ...props
+  }: {
+    children: ReactNode;
+    href: string;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
 
 vi.mock('react-grid-layout/legacy', () => ({
   Responsive: ({
@@ -124,6 +140,29 @@ describe('AnalyticsGridViewMode', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry analytics' }));
     expect(onAnalyticsRetry).toHaveBeenCalledOnce();
+  });
+
+  it('renders an upgrade banner without retry when analytics requires a plan upgrade', () => {
+    const onAnalyticsRetry = vi.fn();
+    render(
+      <AnalyticsGridViewMode
+        {...baseProps}
+        categoryError="Growth integrations require Baci Pro"
+        categoryUpgradeRequired
+        canCustomizeLayout={false}
+        onAnalyticsRetry={onAnalyticsRetry}
+      />
+    );
+
+    expect(
+      screen.getByText('Growth integrations require Baci Pro')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'View Pro Plans' })
+    ).toHaveAttribute('href', '/pricing');
+    expect(
+      screen.queryByRole('button', { name: 'Retry analytics' })
+    ).not.toBeInTheDocument();
   });
 
   it('applies saved layouts in normal view without enabling editing', () => {

@@ -3,7 +3,10 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { getCountryByCode } from '@/lib/countries';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { deriveProductVariantWriteProjections } from '@/lib/derive-product-variant-projections';
-import { getProductEmbeddingText } from '@/lib/embeddings';
+import {
+  isPlanUpgradeDbError,
+  merchantFeatureUpgradeResponse,
+} from '@/lib/merchant-feature-gates';
 import {
   getSkuMatrixValidationError,
   inferProductVariantModel,
@@ -23,8 +26,7 @@ import { buildProductImagesInput } from './build-product-images-input';
 import { resolveCreateProductMerchant } from './resolve-create-product-merchant';
 import { scheduleNewProductBlogPurgeAfterResponse } from './schedule-new-product-blog-purge-after-response';
 import { scheduleNewProductCaches } from './schedule-new-product-caches';
-
-const EMBEDDING_GENERATION_TIMEOUT_MS = 10_000;
+import { scheduleProductEmbedding } from './schedule-product-embedding';
 
 export async function createProduct(request: NextRequest) {
   try {
@@ -50,7 +52,12 @@ export async function createProduct(request: NextRequest) {
     }
     const body = parseResult.data;
     const { merchantContext, response: merchantResponse } =
-      await resolveCreateProductMerchant(request, supabase, user.id);
+      await resolveCreateProductMerchant(
+        request,
+        supabase,
+        user.id,
+        body.status
+      );
     if (merchantResponse || !merchantContext) {
       return merchantResponse;
     }
@@ -182,6 +189,9 @@ export async function createProduct(request: NextRequest) {
       .select('id')
       .single();
     if (productError) {
+      if (isPlanUpgradeDbError(productError)) {
+        return merchantFeatureUpgradeResponse('unlimited_products');
+      }
       console.error('Error creating product:', productError);
       return NextResponse.json(
         { error: 'Failed to create product', details: productError.message },
@@ -238,34 +248,14 @@ export async function createProduct(request: NextRequest) {
       }
     }
     if (product?.id) {
-      const embeddingAbortController = new AbortController();
-      const embeddingTimeout = setTimeout(
-        () => embeddingAbortController.abort(),
-        EMBEDDING_GENERATION_TIMEOUT_MS
-      );
-      const embeddingText = getProductEmbeddingText({
-        name: body.name,
-        description,
+      scheduleProductEmbedding({
         brand: body.brand,
-        category_name: body.category,
+        category: body.category,
+        description,
+        name: body.name,
+        productId: product.id,
+        supabase,
       });
-      void supabase.functions
-        .invoke('generate-embedding', {
-          body: {
-            id: product.id,
-            text: embeddingText,
-            type: 'product',
-          },
-          signal: embeddingAbortController.signal,
-        })
-        .then(({ error }) => {
-          if (error)
-            console.error('Failed to generate product embedding:', error);
-        })
-        .catch((error) =>
-          console.error('Failed to generate product embedding:', error)
-        )
-        .finally(() => clearTimeout(embeddingTimeout));
     }
     scheduleNewProductCaches({
       merchantId,

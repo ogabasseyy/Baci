@@ -12,6 +12,15 @@ const mocks = vi.hoisted(() => ({
   scheduleAfter: vi.fn(),
 }));
 
+vi.mock('@/lib/merchant-feature-gates', async () => {
+  const actual = await vi.importActual<
+    typeof import('@/lib/merchant-feature-gates')
+  >('@/lib/merchant-feature-gates');
+  return {
+    ...actual,
+    requireProductCreationAccess: vi.fn().mockResolvedValue(null),
+  };
+});
 vi.mock('@/lib/api-auth', () => ({
   hasPermission: vi.fn(() => true),
 }));

@@ -80,7 +80,7 @@
 
 ### Operations & Mobile Admin
 - **Multi-Branch Switching & 8-Role Staff RBAC** (`Web`, `Mobile Admin`, `API`)
-  - Branch CRUD + mobile global branch scope switcher; 8 staff roles (`admin`, `manager`, `sales_rep`, `inventory`, `accountant`, `customer_service`, `marketing`, `fulfillment`) with invite links.
+  - Branch CRUD (1 primary branch on Free; 2nd+ active branch requires Pro+) + mobile global branch scope switcher; 8 staff roles (`admin`, `manager`, `sales_rep`, `inventory`, `accountant`, `customer_service`, `marketing`, `fulfillment`) with invite links.
   - Code: `apps/web/src/app/dashboard/staff/`, `apps/web/src/app/api/branches/`, `apps/mobile-admin/components/branches/`
 - **Native Camera Barcode / SKU Scanner** (`Mobile Admin`)
   - Scan QR, EAN, UPC, and Code128/39/93 barcodes to open matching products or pre-fill SKUs.

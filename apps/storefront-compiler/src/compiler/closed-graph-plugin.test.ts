@@ -1,8 +1,12 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 import {
   COMPILER_ROOT,
   createClosedStorefrontGraphPlugin,
+  resolveCompilerPackageRoot,
 } from './closed-graph-plugin';
 
 async function bundleVirtual(
@@ -103,5 +107,20 @@ describe('closed-graph-plugin', () => {
         ])
       )
     ).rejects.toThrow(/Undeclared asset URL "\/assets\/missing"/);
+  });
+
+  it('resolves bundled sandbox rootfs directories containing node_modules/@baci/experience-sdk', () => {
+    const sandboxRoot = mkdtempSync(path.join(tmpdir(), 'baci-runsc-root-'));
+    try {
+      const nestedWorkerDir = path.join(sandboxRoot, 'workers');
+      mkdirSync(
+        path.join(sandboxRoot, 'node_modules', '@baci', 'experience-sdk'),
+        { recursive: true }
+      );
+      mkdirSync(nestedWorkerDir, { recursive: true });
+      expect(resolveCompilerPackageRoot(nestedWorkerDir)).toBe(sandboxRoot);
+    } finally {
+      rmSync(sandboxRoot, { recursive: true, force: true });
+    }
   });
 });

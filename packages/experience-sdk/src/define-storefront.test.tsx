@@ -172,4 +172,65 @@ describe('defineSection & defineStorefront (True-404 router)', () => {
         ?.value
     ).toBe('example');
   });
+
+  it('renders cleanly when invoked with { route, catalog } commerce-bridge props inside experience-runner', () => {
+    const App = defineStorefront({
+      routes: [
+        { path: '/', view: 'home' },
+        { path: '/products/[productSlug]', view: 'product' },
+      ],
+      views: {
+        home: ({ products }) => <h1>Bridge Home ({products.length})</h1>,
+        product: ({ productDetail }) => (
+          <h1>Bridge PDP: {productDetail?.name}</h1>
+        ),
+      },
+    });
+    const catalog = {
+      revision: 'rev-1',
+      products: [
+        {
+          id: 'prod-1',
+          slug: 'orbit-pro',
+          name: 'Orbit Pro Max',
+          price: 850000,
+          currency: 'NGN',
+          image: null,
+          variants: [{ id: 'var-1', label: '256GB Obsidian', available: true }],
+        },
+      ],
+    };
+    const { unmount } = render(
+      <App
+        catalog={catalog}
+        route={{
+          epoch: 1,
+          routeId: 'home',
+          canonicalPath: '/',
+          params: {},
+          publicDataRevision: 'rev-1',
+        }}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Bridge Home (1)' })
+    ).toBeDefined();
+    unmount();
+
+    render(
+      <App
+        catalog={catalog}
+        route={{
+          epoch: 2,
+          routeId: 'product',
+          canonicalPath: '/products/orbit-pro',
+          params: { productSlug: 'orbit-pro' },
+          publicDataRevision: 'rev-1',
+        }}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Bridge PDP: Orbit Pro Max' })
+    ).toBeDefined();
+  });
 });

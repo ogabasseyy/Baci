@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'esbuild';
 import { assertValidMerchantAssetLiterals } from './asset-source-guard';
@@ -7,7 +7,7 @@ import {
   isProhibitedImportSpecifier,
 } from './banned-specifiers';
 
-function resolveCompilerPackageRoot(startDir: string): string {
+export function resolveCompilerPackageRoot(startDir: string): string {
   let currentDir = path.resolve(startDir);
   while (currentDir !== path.dirname(currentDir)) {
     try {
@@ -19,6 +19,17 @@ function resolveCompilerPackageRoot(startDir: string): string {
       }
     } catch {
       // Keep walking parent directories until @baci/storefront-compiler/package.json is located.
+    }
+    currentDir = path.dirname(currentDir);
+  }
+  currentDir = path.resolve(startDir);
+  while (currentDir !== path.dirname(currentDir)) {
+    if (
+      existsSync(
+        path.join(currentDir, 'node_modules', '@baci', 'experience-sdk')
+      )
+    ) {
+      return currentDir;
     }
     currentDir = path.dirname(currentDir);
   }

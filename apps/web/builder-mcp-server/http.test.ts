@@ -43,3 +43,45 @@ it.each([
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+it('serves all 22 builder + experience tools over Streamable HTTP when experience is enabled', async () => {
+  const handler = createBuilderMcpHttpHandler({
+    experience: { enabled: true },
+    executeBuilderTool: vi.fn(),
+    verifyAccessToken: vi.fn(),
+  });
+  const server = createServer((req, res) => {
+    void handler.handle(req, res);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('fixture');
+  try {
+    const res = await fetch(`http://127.0.0.1:${address.port}/builder/mcp`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer valid.outer.token',
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      result: { tools: Array<{ name: string }> };
+    };
+    expect(body.result.tools).toHaveLength(22);
+    expect(body.result.tools.map((t) => t.name)).toEqual(
+      expect.arrayContaining([
+        'build_experience',
+        'preview_experience',
+        'read_experience',
+      ])
+    );
+  } finally {
+    await handler.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

@@ -1,3 +1,4 @@
+import type { PublicCatalog, RouteState } from '@baci/shared/experience';
 import { type ComponentType, Fragment, type ReactElement } from 'react';
 import {
   defineCspAllowlist,
@@ -67,10 +68,82 @@ export interface DefinedStorefrontMetadata {
   readonly sectionTypes: readonly string[];
 }
 
-export type DefinedStorefrontComponent =
-  ComponentType<StorefrontRenderProps> & {
-    readonly storefrontManifest: DefinedStorefrontMetadata;
+export interface StorefrontBridgeProps {
+  route: RouteState;
+  catalog: PublicCatalog;
+  merchantSlug?: string;
+}
+
+export type StorefrontEntryProps =
+  | StorefrontRenderProps
+  | StorefrontBridgeProps;
+
+export type DefinedStorefrontComponent = ComponentType<StorefrontEntryProps> & {
+  readonly storefrontManifest: DefinedStorefrontMetadata;
+};
+
+function normalizeEntryProps(
+  input: StorefrontEntryProps,
+  routes: readonly Readonly<StorefrontRouteDeclaration>[]
+): StorefrontRenderProps {
+  if ('pathname' in input && typeof input.pathname === 'string') {
+    return input;
+  }
+  const bridge = input as StorefrontBridgeProps;
+  const pathname = bridge.route?.canonicalPath || '/';
+  const matched = matchStorefrontRoute(pathname, routes);
+  const rawView = bridge.route?.routeId ?? '';
+  const view: StorefrontViewKind = VALID_STOREFRONT_VIEWS.has(rawView)
+    ? (rawView as StorefrontDeclaredView)
+    : (matched?.view ?? 'not_found');
+  const products: StorefrontProduct[] = (bridge.catalog?.products ?? []).map(
+    (p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      price: p.price,
+      priceNgn: p.price,
+      currency: p.currency,
+      inStock: p.available ?? true,
+      available: p.available ?? true,
+      requiresVariant: p.requiresVariant,
+      image: p.image,
+      canonicalPath: p.canonicalPath,
+      variants: (p.variants ?? []).map((v) => ({
+        id: v.id,
+        label: v.label,
+        price: v.price ?? p.price,
+        priceNgn: v.price ?? p.price,
+        inStock: v.available,
+        available: v.available,
+      })),
+    })
+  );
+  const targetSlug =
+    matched?.params.productSlug ??
+    matched?.params.handle ??
+    matched?.params.slug ??
+    bridge.route?.params?.productSlug ??
+    bridge.route?.params?.handle ??
+    bridge.route?.params?.slug ??
+    '';
+  const productDetail =
+    view === 'product'
+      ? (products.find((p) => (targetSlug ? p.slug === targetSlug : true)) ??
+        null)
+      : null;
+  return {
+    view,
+    pathname,
+    merchantSlug: bridge.merchantSlug ?? 'preview',
+    title: productDetail?.name ?? 'Storefront',
+    products,
+    facets: { brands: [], conditions: [], totalMatches: products.length },
+    productDetail,
+    publicDataRevision:
+      bridge.route?.publicDataRevision ?? bridge.catalog?.revision ?? '0',
   };
+}
 
 function DefaultNotFoundView({ pathname }: StorefrontViewProps): ReactElement {
   return (
@@ -119,7 +192,8 @@ export function defineStorefront(
   );
   const NotFoundComponent = config.views?.notFound ?? DefaultNotFoundView;
 
-  function StorefrontRoot(renderProps: StorefrontRenderProps): ReactElement {
+  function StorefrontRoot(rawProps: StorefrontEntryProps): ReactElement {
+    const renderProps = normalizeEntryProps(rawProps, frozenRoutes);
     const matched = matchStorefrontRoute(renderProps.pathname, frozenRoutes);
     const isUpstreamNotFound =
       renderProps.view === 'not_found' ||

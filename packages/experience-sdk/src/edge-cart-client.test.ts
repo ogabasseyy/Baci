@@ -270,4 +270,31 @@ describe('createEdgeCartClient', () => {
       'cp1.live.session'
     );
   });
+
+  it('invokes default globalThis.fetch with globalThis receiver to prevent browser WebIDL Illegal invocation', async () => {
+    const storage = createMapStorage();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async function (this: unknown) {
+      if (this !== globalThis) {
+        throw new TypeError(
+          "Failed to execute 'fetch' on 'Window': Illegal invocation"
+        );
+      }
+      return new Response(JSON.stringify({ proof: 'cp1.webidl.boot' }), {
+        status: 201,
+      });
+    } as typeof fetch;
+    try {
+      const client = createEdgeCartClient({
+        merchantSlug: 'ogabassey',
+        storage,
+      });
+      await client.add({ productId: PRODUCT_ID, quantity: 1 });
+      expect(readEdgeCartSession('ogabassey', Date.now(), storage)?.token).toBe(
+        'cp1.webidl.boot'
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

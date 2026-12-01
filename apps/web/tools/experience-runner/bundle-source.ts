@@ -13,6 +13,10 @@ import {
   prerenderRuntimeEntry,
 } from './prerender-runtime-entry';
 import { localPreviewHost } from './preview-origin';
+import {
+  isDisallowedExperienceImport,
+  verifyAndCompileExperienceCssAndAssets,
+} from './storefront-compiler-bridge';
 
 const appRoot = path.resolve(import.meta.dirname, '../..');
 function packageInfo(filename: string): { name: string; version: string } {
@@ -51,7 +55,14 @@ export async function bundleSource(
     if (!(AUTHORED_PACKAGES as readonly string[]).includes(p.name))
       throw new Error('Unsupported package');
   }
-  const files = new Map(manifest.files.map((f) => [f.path, f.content]));
+  const { normalizedCssByPath, tailwindCss } =
+    await verifyAndCompileExperienceCssAndAssets(manifest);
+  const files = new Map(
+    manifest.files.map((f) => [
+      f.path,
+      normalizedCssByPath.get(f.path) ?? f.content,
+    ])
+  );
   let entry = manifest.entry;
   if (options.renderMode && options.mountComponent)
     throw Error('Conflicting runtime entries');
@@ -110,6 +121,15 @@ export async function bundleSource(
             if (args.pluginData?.platformResolution) return;
             if (args.kind === 'entry-point')
               return { path: args.path, namespace: 'source' };
+            if (
+              args.kind !== 'url-token' &&
+              isDisallowedExperienceImport(
+                args.path,
+                args.namespace === 'source' &&
+                  !args.importer.startsWith('__baci_')
+              )
+            )
+              throw new Error('Prohibited runtime import');
             if (args.namespace === 'source' && args.path.startsWith('.')) {
               const base = path.posix.normalize(
                 path.posix.join(path.posix.dirname(args.importer), args.path)
@@ -162,6 +182,8 @@ export async function bundleSource(
             const ext = path.posix.extname(args.path).slice(1);
             if (!['tsx', 'ts', 'jsx', 'js', 'css'].includes(ext))
               throw new Error('Unsupported source file');
+            if (ext === 'css' && tailwindCss !== null)
+              return { contents: '', loader: 'js', resolveDir: appRoot };
             return {
               contents,
               loader: ext as 'tsx' | 'ts' | 'jsx' | 'js' | 'css',
@@ -181,7 +203,9 @@ export async function bundleSource(
   const javascript =
     result.outputFiles.find((f) => f.path.endsWith('.js'))?.text ?? '';
   const css =
-    result.outputFiles.find((f) => f.path.endsWith('.css'))?.text ?? '';
+    tailwindCss ??
+    result.outputFiles.find((f) => f.path.endsWith('.css'))?.text ??
+    '';
   if (!javascript || Buffer.byteLength(javascript + css) > 16 * 1024 * 1024)
     throw new Error('Invalid compiled output budget');
   return {

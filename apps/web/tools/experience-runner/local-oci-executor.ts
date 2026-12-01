@@ -22,6 +22,7 @@ export type QualificationKind =
   | 'prerender'
   | 'prerender-checks'
   | 'prerender-build'
+  | 'storefront-worker-build'
   | 'prerender-private-checks'
   | 'durable-public-checks';
 export type LocalTransport = (
@@ -127,7 +128,10 @@ export async function runLocalQualification(
     throw new Error('Input budget');
   const name = `baci-experience-${randomUUID()}`;
   const isBuild =
-    kind === 'compile' || kind === 'prerender' || kind === 'prerender-build';
+    kind === 'compile' ||
+    kind === 'prerender' ||
+    kind === 'prerender-build' ||
+    kind === 'storefront-worker-build';
   const root = isBuild ? 'node24' : 'browser';
   const entry =
     kind === 'performance'
@@ -138,15 +142,17 @@ export async function runLocalQualification(
           ? 'private-preview-browser-worker.mjs'
           : kind === 'prerender-build'
             ? 'prerender-build-worker.mjs'
-            : kind === 'compile'
-              ? 'compile-runtime.mjs'
-              : kind === 'prerender'
-                ? 'prerender-worker.mjs'
-                : kind === 'prerender-checks'
-                  ? 'prerender-browser-worker.mjs'
-                  : kind === 'capture'
-                    ? 'capture-worker.mjs'
-                    : 'browser-checks.mjs';
+            : kind === 'storefront-worker-build'
+              ? 'storefront-worker-build.mjs'
+              : kind === 'compile'
+                ? 'compile-runtime.mjs'
+                : kind === 'prerender'
+                  ? 'prerender-worker.mjs'
+                  : kind === 'prerender-checks'
+                    ? 'prerender-browser-worker.mjs'
+                    : kind === 'capture'
+                      ? 'capture-worker.mjs'
+                      : 'browser-checks.mjs';
   const spec = makeOCISpec(
     `${ROOT}/${root}/rootfs`,
     ['/usr/local/bin/node', `/opt/experience/${entry}`],

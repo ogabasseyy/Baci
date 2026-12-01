@@ -18,6 +18,11 @@ import {
 import { retainBuildPerformanceReport } from './build-performance-retention';
 import { verifyCompiledCandidate } from './build-service';
 import { assertCandidatePerformanceBudget } from './candidate-performance-budget';
+import {
+  compileVerifiedWorkerCandidate,
+  retainVerifiedWorkerCandidate,
+  workerReceiptMetadata,
+} from './compile-worker-release-step';
 import { finalizeExperienceBuild } from './finalize-build';
 import type { ExperienceBuildDependencies } from './local-build-supervisor-types';
 import { digestBytes } from './manifest-digest';
@@ -155,6 +160,13 @@ export async function runExperienceBuild(
         assets: [],
       });
     }
+    const verifiedWorker = deps.workerCompiler
+      ? await compileVerifiedWorkerCandidate(
+          execute,
+          manifest,
+          deps.workerCompiler
+        )
+      : undefined;
     const performance = deps.performanceMeasurement
       ? await deps.performanceMeasurement({
           ctx,
@@ -205,6 +217,7 @@ export async function runExperienceBuild(
         buildDigest: candidate.digest,
         toolchainDigest: deps.toolchainDigest,
         ...(prepared ? { rendererDigest: prepared.renderer.digest } : {}),
+        ...workerReceiptMetadata(verifiedWorker),
         performanceStatus: performance.status,
         performanceJobIds: performance.jobIds,
         ...(performance.report
@@ -234,27 +247,31 @@ export async function runExperienceBuild(
       candidate,
       receiptDigest,
     });
+    const binding = {
+      merchantId: ctx.merchantId,
+      buildId: result.buildId,
+      buildDigest: candidate.digest,
+      sourceDigest: job.source_digest,
+    };
     const performanceStatus = await retainBuildPerformanceReport(
       ctx,
-      {
-        merchantId: ctx.merchantId,
-        buildId: result.buildId,
-        buildDigest: candidate.digest,
-        sourceDigest: job.source_digest,
-      },
+      binding,
       performance,
       deps.performanceReports
     );
     if (prepared && deps.prerenderArtifacts) {
       await requireExperienceOwner(ctx);
       deps.prerenderArtifacts.retain({
-        merchantId: ctx.merchantId,
-        buildId: result.buildId,
-        buildDigest: candidate.digest,
-        sourceDigest: job.source_digest,
+        ...binding,
         renderer: prepared.renderer,
       });
     }
+    await retainVerifiedWorkerCandidate(
+      ctx,
+      binding,
+      verifiedWorker,
+      deps.workerCompiler
+    );
     return {
       ...result,
       proofs,

@@ -51,11 +51,16 @@ vi.mock('next/image', () => ({
 // as a plain <img> so these tests keep asserting grid-item behavior (including
 // the onLoad/onError skeleton transitions).
 vi.mock('@/components/storefront/cdn-format-image', () => ({
-  CdnFormatImage: (props: Record<string, unknown>) => {
-    const { fill: _fill, preload: _preload, ...imageProps } = props;
-
-    return <img {...imageProps} alt={String(props.alt ?? '')} />;
-  },
+  CdnFormatImage: ({
+    disableAvifTier: _disableAvifTier,
+    fill: _fill,
+    maxSrcSetWidth: _maxSrcSetWidth,
+    minSrcSetWidth: _minSrcSetWidth,
+    preload: _preload,
+    ...imageProps
+  }: Record<string, unknown>) => (
+    <img {...imageProps} alt={String(imageProps.alt ?? '')} />
+  ),
 }));
 
 import { ProductGridItem } from './ProductGridItem';

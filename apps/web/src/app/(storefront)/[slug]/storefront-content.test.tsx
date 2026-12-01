@@ -288,6 +288,11 @@ describe('StorefrontContent', () => {
       expect.any(Array),
       expect.objectContaining({ code: 'INR', symbol: '₹' })
     );
+    expect(mockOgabasseyHomePage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currency: expect.objectContaining({ code: 'INR', symbol: '₹' }),
+      })
+    );
   });
 
   it('passes an empty base path to the OgaBassey template on custom domains', async () => {

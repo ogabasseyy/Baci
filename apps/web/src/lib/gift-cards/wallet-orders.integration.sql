@@ -142,6 +142,29 @@ BEGIN
   EXCEPTION WHEN invalid_parameter_value THEN
     IF SQLERRM <> 'invalid_gift_card_quote' THEN RAISE; END IF;
   END;
+  RESET ROLE;
+  UPDATE public.customer_wallets SET available_balance = 3450.00;
+  payload := payload || jsonb_build_object(
+    'id','50000000-0000-4000-8000-000000000004',
+    'userId','10000000-0000-4000-8000-000000000001',
+    'cardId','3007','totalKobo',200000
+  );
+  proof := encode(extensions.hmac('baci:gift-card-wallet:v1' || chr(10) || payload::text, repeat('t',48),'sha256'),'hex');
+  PERFORM set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+  SET LOCAL ROLE authenticated;
+  SELECT * INTO confirmation FROM public.confirm_gift_card_wallet_quote(payload::text,proof);
+  RESET ROLE;
+  IF confirmation.order_status IS DISTINCT FROM 'paid'
+     OR (SELECT available_balance FROM public.customer_wallets) <> 1450.00
+     OR (SELECT count(*) FROM public.customer_wallet_transactions) <> 2
+     OR (SELECT count(*) FROM public.gift_card_wallet_orders) <> 2 THEN
+    RAISE EXCEPTION 'Pilot authorization changed the existing non-pilot quote contract';
+  END IF;
+  SET LOCAL ROLE gift_card_petrock_worker;
+  IF EXISTS (SELECT FROM public.read_gift_card_worker_order(confirmation.order_id)) THEN
+    RAISE EXCEPTION 'Pilot worker gained access to another product';
+  END IF;
+  RESET ROLE;
 END;
 $$;
 

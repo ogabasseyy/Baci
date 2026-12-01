@@ -8,6 +8,10 @@
  */
 export const HOME_PRODUCT_GRID_CARD_IMAGE_SIZES =
   '(max-width: 480px) 40vw, (max-width: 768px) 33vw, (max-width: 1200px) 25vw, 20vw';
+export const HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH = 640;
+export const HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT = 640;
+export const HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH = 128;
+export const HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH = 640;
 
 /**
  * Responsive sizing ladder for category catalog and listing product cards.

@@ -83,8 +83,11 @@
   }
 
   .ogabassey-home-product-card__image {
+    box-sizing: border-box;
+    height: 100%;
     object-fit: contain;
     padding: 1rem;
+    width: 100%;
   }
 
   .ogabassey-home-product-card__placeholder {

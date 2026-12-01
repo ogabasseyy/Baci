@@ -21,3 +21,22 @@ export const HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH = 640;
 export const STOREFRONT_PRODUCT_CARD_IMAGE_SIZES =
   '(max-width: 480px) 32vw, (max-width: 768px) 33vw, (max-width: 1200px) 25vw, 280px';
 
+/**
+ * Intrinsic square dimensions and upper `srcSet` width cap for category
+ * listing product cards (`280px` max desktop slot, `<= 750w` covering 3x DPR
+ * without 828w–3840w HTML candidates).
+ */
+export const STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION = 280;
+export const STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH = 750;
+
+/**
+ * Responsive sizing, intrinsic dimensions (`col-span-2` of 5 up to 1400px
+ * container width x `lg:h-64`), and upper `srcSet` width cap for the category
+ * launch carousel product slide image (`1920w` preserves 2x/3x high-DPR
+ * sharpness for the 560px desktop slot while still dropping 2048w–3840w).
+ */
+export const CATEGORY_CAROUSEL_IMAGE_SIZES = '(min-width: 1400px) 560px, 40vw';
+export const CATEGORY_CAROUSEL_IMAGE_WIDTH = 560;
+export const CATEGORY_CAROUSEL_IMAGE_HEIGHT = 256;
+export const CATEGORY_CAROUSEL_MAX_SRCSET_WIDTH = 1920;
+

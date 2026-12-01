@@ -23,6 +23,9 @@ describe('storefront CSS partitioning (core chrome sheets)', () => {
     expect(coreCss).toMatch(
       /\.ogabassey-category-hub-card__description\s*\{[^}]*font-size:\s*0\.9375rem/s
     );
+    expect(coreCss).toMatch(
+      /\.ogabassey-category-hub-card__link\s*\{[^}]*display:\s*inline-flex;[^}]*min-height:\s*1\.5rem;[^}]*min-width:\s*1\.5rem;/s
+    );
   });
 
   it('keeps the cart empty-state styles in the shared storefront core stylesheet', () => {

@@ -3,8 +3,21 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({
-  default: ({ children, href }: { children: ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
+  default: ({
+    children,
+    href,
+    prefetch,
+  }: {
+    children: ReactNode;
+    href: string;
+    prefetch?: boolean;
+  }) => (
+    <a
+      data-prefetch={prefetch === undefined ? undefined : String(prefetch)}
+      href={href}
+    >
+      {children}
+    </a>
   ),
 }));
 vi.mock('@/lib/routes', () => ({ asRoute: (p: string) => p }));
@@ -45,10 +58,9 @@ describe('CategoryPageToolbar', () => {
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(nav).toBeInTheDocument();
     expect(screen.getByRole('list')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute(
-      'href',
-      '/test-store'
-    );
+    const homeLink = screen.getByRole('link', { name: 'Home' });
+    expect(homeLink).toHaveAttribute('href', '/test-store');
+    expect(homeLink).toHaveAttribute('data-prefetch', 'false');
     const currentItem = screen.getByText('Smartphones', {
       selector: '[aria-current="page"]',
     });

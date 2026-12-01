@@ -22,7 +22,7 @@ import { VARIANT_OBSIDIAN_ID } from './milestone1-db-fixture.test-support';
 
 export async function runPlaywrightDesktopMobileAndCartHandoff(params: {
   activeHarness: Awaited<ReturnType<typeof startWorkerPreviewHarness>>;
-  previewToken: string;
+  previewUrl: string;
 }): Promise<string> {
   const browser = await chromium.launch({ headless: true });
   let issuedHandoffUrl = '';
@@ -50,7 +50,7 @@ export async function runPlaywrightDesktopMobileAndCartHandoff(params: {
           const res = await params.activeHarness.fetch(
             new Request(r.url(), {
               method: r.method(),
-              headers: cleanHeaders(r.headers()),
+              headers: cleanHeaders(await r.allHeaders()),
             })
           );
           await route.fulfill({
@@ -65,7 +65,7 @@ export async function runPlaywrightDesktopMobileAndCartHandoff(params: {
         /^https:\/\/api\.usebaci\.com\/api\/storefront\/cart(?:\/|\?|$)/,
         async (route) => {
           const r = route.request();
-          const headers = cleanHeaders(r.headers());
+          const headers = cleanHeaders(await r.allHeaders());
           headers.set('host', 'api.usebaci.com');
           headers.set('x-real-ip', '203.0.113.42');
           const nextReq = new NextRequest(r.url(), {
@@ -103,10 +103,7 @@ export async function runPlaywrightDesktopMobileAndCartHandoff(params: {
       const pageErrors: string[] = [];
       page.on('pageerror', (err) => pageErrors.push(err.message));
 
-      await page.goto(
-        `https://orbit-gadgets.mybaci.store/?preview_token=${params.previewToken}`,
-        { waitUntil: 'networkidle' }
-      );
+      await page.goto(params.previewUrl, { waitUntil: 'networkidle' });
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth
@@ -125,8 +122,10 @@ export async function runPlaywrightDesktopMobileAndCartHandoff(params: {
       );
 
       await page.goto(
-        `https://orbit-gadgets.mybaci.store/products/orbit-pro-x?preview_token=${params.previewToken}`,
-        { waitUntil: 'networkidle' }
+        'https://orbit-gadgets.mybaci.store/products/orbit-pro-x',
+        {
+          waitUntil: 'networkidle',
+        }
       );
       expect(
         await page.evaluate(

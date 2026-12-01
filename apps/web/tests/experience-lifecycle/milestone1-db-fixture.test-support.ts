@@ -33,9 +33,10 @@ export async function startMilestone1DatabaseCluster() {
   const f = await createCommerceEngineFixture();
   let api: Awaited<ReturnType<typeof startCommerceDataApi>> | undefined;
   let mcpClose: (() => Promise<void>) | undefined;
-  const pooled = await f.pool.connect();
-
+  let pooled: { release: () => void } | undefined;
   try {
+    const connected = await f.pool.connect();
+    pooled = connected;
     const seeded = await applyMilestone1DatabaseSchemaAndSeed(f);
     api = await startCommerceDataApi(f);
     const anonClient = createClient(api.url, api.anonKey, {
@@ -165,8 +166,8 @@ export async function startMilestone1DatabaseCluster() {
             },
           }),
           recordVerifiedEvidence: (ev) =>
-            runVerifierTransaction(pooled, async () => {
-              await pooled.query(
+            runVerifierTransaction(connected, async () => {
+              await connected.query(
                 'INSERT INTO experience_evidence(merchant_id,job_id,attempt_nonce,build_digest,receipt_digest,host_origin) VALUES($1,$2,$3,$4,$5,$6)',
                 [
                   ev.merchantId,
@@ -244,6 +245,8 @@ export async function startMilestone1DatabaseCluster() {
       actorB: seeded.actorB,
       anonClient,
       api,
+      clientA,
+      clientB,
       f,
       mcpEndpoint,
       merchantA: seeded.merchant,
@@ -277,14 +280,14 @@ export async function startMilestone1DatabaseCluster() {
       },
       close: async () => {
         await mcpClose?.();
-        pooled.release();
+        pooled?.release();
         await api?.close();
         await f.close();
       },
     };
   } catch (error) {
     await mcpClose?.();
-    pooled.release();
+    pooled?.release();
     await api?.close();
     await f.close();
     throw error;

@@ -7,8 +7,10 @@ import {
 import {
   type VerifiedWorkerRelease,
   verifyCompiledWorkerRelease,
-  type WorkerReleaseArtifacts,
-  type WorkerReleaseBinding,
+} from './verify-worker-release';
+import type {
+  WorkerReleaseArtifacts,
+  WorkerReleaseBinding,
 } from './worker-release-artifacts';
 
 export interface WorkerCompilerSettings {
@@ -47,7 +49,10 @@ export async function compileVerifiedWorkerCandidate(
   const verifiedIndependent = verifyCompiledWorkerRelease(independent.output);
   if (
     verifiedFirst.buildDigest !== verifiedIndependent.buildDigest ||
-    verifiedFirst.sourceDigest !== verifiedIndependent.sourceDigest
+    verifiedFirst.sourceDigest !== verifiedIndependent.sourceDigest ||
+    verifiedFirst.workerCode !== verifiedIndependent.workerCode ||
+    verifiedFirst.clientCode !== verifiedIndependent.clientCode ||
+    verifiedFirst.cssCode !== verifiedIndependent.cssCode
   ) {
     throw new Error('BUILD_FAILED');
   }

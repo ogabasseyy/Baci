@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { createEdgeCartClient } from '@baci/experience-sdk';
 import { describe, expect, it } from 'vitest';
+import { uploadAndAdoptManifestViaMcp } from '../../tools/experience-runner/milestone1-mcp-upload.test-support';
 import {
   createOrbitExperienceManifest,
   createOrbitInitialAppSource,
   createOrbitPatchedAppSource,
-  uploadAndAdoptManifestViaMcp,
 } from '../../tools/experience-runner/milestone1-orbit-fixture';
 import { startWorkerPreviewHarness } from '../../tools/experience-runner/worker-preview-harness';
+import { hydrateAndDriveOrbitPdpCheckout } from './milestone1-mcp-fakes.test-support';
 import {
-  createMemoryStorage,
   createPortableCartFetch,
   createPortableOrbitAnonClient,
   startPortableMcpTestCluster,
@@ -41,6 +40,24 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
         manifest: createOrbitExperienceManifest(createOrbitInitialAppSource()),
       });
 
+      // Stale expectedVersion=0 after adoption at v1 must conflict
+      const staleAdopt = await callMcpTool(
+        'token.merchant.a',
+        'read_experience',
+        {
+          storefrontId: MERCHANT_A_ID,
+          operation: 'adopt-upload',
+          artifactId: artifact1.artifactId,
+          baseDigest: artifact1.sourceDigest,
+          expectedVersion: 0,
+          idempotencyKey: randomUUID(),
+        }
+      );
+      expect(staleAdopt).toMatchObject({
+        status: 'ok',
+        value: { version: 1, conflict: true },
+      });
+
       const job1 = await callMcpTool('token.merchant.a', 'build_experience', {
         storefrontId: MERCHANT_A_ID,
         artifactId: artifact1.artifactId,
@@ -69,6 +86,14 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
         }
       );
       expect(preview1.status).toBe('ok');
+      const previewUrl1 = new URL(
+        (preview1.value as { previewUrl: string }).previewUrl
+      );
+      expect(previewUrl1.pathname).toBe('/builder/experience/preview');
+      expect(previewUrl1.searchParams.get('merchant')).toBe(MERCHANT_A_ID);
+      expect(previewUrl1.searchParams.get('build')).toBe(build1.buildId);
+      expect(previewUrl1.searchParams.get('routeId')).toBe('home');
+      expect(previewUrl1.searchParams.get('preview_token')).toMatch(/^prv_/);
 
       // 2. Merchant A patches custom interaction via read_experience -> rebuild -> Worker preview
       const patched = await callMcpTool('token.merchant.a', 'read_experience', {
@@ -112,7 +137,14 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
         }
       );
       expect(preview2.status).toBe('ok');
-      const previewToken2 = cluster.previewTokens.get(build2.buildId) ?? '';
+      const previewUrl2 = new URL(
+        (preview2.value as { previewUrl: string }).previewUrl
+      );
+      expect(previewUrl2.pathname).toBe('/builder/experience/preview');
+      expect(previewUrl2.searchParams.get('merchant')).toBe(MERCHANT_A_ID);
+      expect(previewUrl2.searchParams.get('build')).toBe(build2.buildId);
+      const previewToken2 = previewUrl2.searchParams.get('preview_token') ?? '';
+      expect(previewToken2).toMatch(/^prv_/);
 
       const release2 = cluster.workerArtifacts.read({
         merchantId: MERCHANT_A_ID,
@@ -148,47 +180,49 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
         )
       );
       expect(pdpRes.status).toBe(200);
-      expect(await pdpRes.text()).toContain('256GB Obsidian');
+      const pdpHtml = await pdpRes.text();
+      expect(pdpHtml).toContain('256GB Obsidian');
 
       // 3. True-404 on unknown route and unknown product handle
       for (const missingPath of [
         '/unknown-route',
         '/products/missing-device',
       ]) {
-        const missingRes = await activeHarness.fetch(
-          new Request(
-            `https://orbit-gadgets.mybaci.store${missingPath}?preview_token=${previewToken2}`
-          )
-        );
-        expect(missingRes.status).toBe(404);
+        expect(
+          (
+            await activeHarness.fetch(
+              new Request(
+                `https://orbit-gadgets.mybaci.store${missingPath}?preview_token=${previewToken2}`
+              )
+            )
+          ).status
+        ).toBe(404);
       }
 
-      // 4. Variant + quantity selection -> trusted /cart#handoff on orbit-gadgets.usebaci.com
-      let navigatedUrl = '';
+      // 4. Hydrate compiled client bundle on SSR PDP and drive variant + qty + checkout UI controls
       const cartLines: Array<{
         productId: string;
         variantId?: string;
         quantity: number;
       }> = [];
-      const edgeCart = createEdgeCartClient({
-        merchantSlug: 'orbit-gadgets',
-        storage: createMemoryStorage(),
-        navigate: (url) => {
-          navigatedUrl = url;
-        },
-        fetchImpl: createPortableCartFetch(cartLines),
-      });
+      const portableFetch = createPortableCartFetch(cartLines);
       expect(
         (
-          await edgeCart.add({
-            productId: PRODUCT_ORBIT_ID,
-            variantId: VARIANT_OBSIDIAN_ID,
-            quantity: 2,
-          })
+          await portableFetch(
+            'https://api.usebaci.com/api/storefront/cart/handoff',
+            {
+              method: 'POST',
+            }
+          )
         ).status
-      ).toBe('ok');
-      expect((await edgeCart.openCheckout()).status).toBe('ok');
-      expect(navigatedUrl).toBe(
+      ).toBe(401);
+
+      const handoffOut = await hydrateAndDriveOrbitPdpCheckout({
+        pdpHtml,
+        clientCode: release2.clientCode,
+        portableFetch,
+      });
+      expect(handoffOut).toBe(
         'https://orbit-gadgets.usebaci.com/cart#handoff=ch1.orbit_valid_secret_123456&hid=77777777-7777-4777-8777-777777777777'
       );
       expect(cartLines).toEqual([

@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import {
+  matchDeclaredAssetId,
+  readCookie,
+  safeTokenEquals,
+  sanitizeWorkerHeaders,
+} from './worker-preview-helpers';
+
+describe('worker-preview-helpers', () => {
+  it('strips preview credentials while matching tenant-scoped asset paths', () => {
+    expect(safeTokenEquals('secret-token-1234', 'secret-token-1234')).toBe(
+      true
+    );
+    expect(safeTokenEquals('secret-token-1234', 'other')).toBe(false);
+    expect(
+      readCookie('a=1; baci_worker_preview=tok123', 'baci_worker_preview')
+    ).toBe('tok123');
+    const headers = new Headers({
+      accept: 'text/html',
+      authorization: 'Bearer secret',
+      cookie: 'baci_worker_preview=secret',
+      'x-baci-preview-actor': 'user-1',
+    });
+    expect(sanitizeWorkerHeaders(headers)).toEqual({ accept: 'text/html' });
+    expect(matchDeclaredAssetId('/assets/hero', 'orbit', 'a'.repeat(64))).toBe(
+      'hero'
+    );
+    expect(
+      matchDeclaredAssetId(
+        `/published/orbit/${'a'.repeat(64)}/assets/hero`,
+        'orbit',
+        'a'.repeat(64)
+      )
+    ).toBe('hero');
+    expect(
+      matchDeclaredAssetId(
+        `/published/other/${'a'.repeat(64)}/assets/hero`,
+        'orbit',
+        'a'.repeat(64)
+      )
+    ).toBeNull();
+  });
+});

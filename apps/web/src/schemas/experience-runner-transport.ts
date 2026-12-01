@@ -21,6 +21,7 @@ export const experienceRunnerRequest = z.strictObject({
     'prerender-build',
     'prerender-private-checks',
     'durable-public-checks',
+    'storefront-worker-build',
   ]),
   payload: z.unknown(),
 });

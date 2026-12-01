@@ -1,6 +1,7 @@
 import type { ExperienceManifest } from '@baci/shared/experience';
 import { describe, expect, it, vi } from 'vitest';
 import { compileVerifiedWorkerCandidate } from './compile-worker-release-step';
+import { buildValidSyntheticWorkerRelease } from './verify-worker-release.test-support';
 import { createWorkerReleaseArtifacts } from './worker-release-artifacts';
 
 const SAMPLE_MANIFEST: ExperienceManifest = {
@@ -17,45 +18,12 @@ const SAMPLE_MANIFEST: ExperienceManifest = {
   capabilities: ['catalog.read'],
 };
 
-function validRelease(buildDigest: string) {
-  return {
-    buildDigest,
-    sourceDigest: 'b'.repeat(64),
-    workerCode:
-      'export default { async fetch(){ return new Response("ok"); } };',
-    clientCode: 'console.log("ok");',
-    cssCode: '',
-    assets: {
-      clientAssetPath: '/_baci/assets/client.112233445566.js',
-      cssAssetPath: '/_baci/assets/styles.aabbccddeeff.css',
-    },
-    metrics: {
-      workerRawBytes: 50,
-      workerGzipBytes: 40,
-      clientRawBytes: 20,
-      clientGzipBytes: 18,
-      cssRawBytes: 0,
-      cssGzipBytes: 0,
-    },
-    bindings: [],
-    cspGovernance: {
-      allowlist: { scriptOrigins: [], connectOrigins: [], imgOrigins: [] },
-      vettedOrigins: [],
-      unvettedOrigins: [],
-      unvettedByDirective: {
-        scriptOrigins: [],
-        connectOrigins: [],
-        imgOrigins: [],
-      },
-    },
-  };
-}
-
 describe('compile-worker-release-step', () => {
-  it('verifies deterministic double-compilation inside storefront-worker-build and rejects digest drift', async () => {
+  it('verifies deterministic content-bound double-compilation and rejects digest or code drift', async () => {
+    const releaseA = buildValidSyntheticWorkerRelease('orbit-a');
     let callCount = 0;
     const execute = vi.fn(async () => ({
-      output: validRelease('a'.repeat(64)),
+      output: releaseA,
       wallMs: 25,
       jobId: `job-${++callCount}`,
     }));
@@ -71,11 +39,12 @@ describe('compile-worker-release-step', () => {
       'storefront-worker-build',
       expect.objectContaining({ merchantSlug: 'orbit-gadgets' })
     );
-    expect(res.release.buildDigest).toBe('a'.repeat(64));
+    expect(res.release.buildDigest).toBe(releaseA.buildDigest);
 
+    const releaseB = buildValidSyntheticWorkerRelease('orbit-b');
     let driftCount = 0;
     const driftingExecute = vi.fn(async () => ({
-      output: validRelease((++driftCount === 1 ? 'a' : 'c').repeat(64)),
+      output: ++driftCount === 1 ? releaseA : releaseB,
       wallMs: 25,
       jobId: `drift-${driftCount}`,
     }));

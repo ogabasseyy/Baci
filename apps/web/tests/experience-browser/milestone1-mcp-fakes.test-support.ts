@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import type { StorageLike } from '@baci/experience-sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -75,6 +76,12 @@ export function createPortableOrbitAnonClient(): SupabaseClient {
 export function createPortableCartFetch(
   cartLines: Array<{ productId: string; variantId?: string; quantity: number }>
 ): typeof fetch {
+  const issuedSessionProofs = new Set<string>();
+  const readAuthBearer = (headers: HeadersInit | undefined): string => {
+    if (!headers) return '';
+    const h = new Headers(headers);
+    return (h.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+  };
   return (input, init) => {
     const u = new URL(String(input));
     if (u.pathname === '/api/storefront/cart/bootstrap') {
@@ -86,6 +93,11 @@ export function createPortableCartFetch(
       );
     }
     if (u.pathname === '/api/storefront/cart' && init?.method === 'POST') {
+      if (readAuthBearer(init.headers) !== 'cp1.Ym9vdHN0cmFw.c2lnbmF0dXJl') {
+        return Promise.resolve(
+          Response.json({ error: 'Bootstrap proof required' }, { status: 401 })
+        );
+      }
       const body = JSON.parse(String(init.body)) as {
         lines: Array<{
           item: { productId: string; variantId?: string };
@@ -99,10 +111,12 @@ export function createPortableCartFetch(
           quantity: line.quantity,
         });
       }
+      const sessionProof = 'cp1.c2Vzc2lvbg.c2lnbmF0dXJl';
+      issuedSessionProofs.add(sessionProof);
       return Promise.resolve(
         Response.json(
           {
-            proof: 'cp1.c2Vzc2lvbg.c2lnbmF0dXJl',
+            proof: sessionProof,
             scope: 'session',
             cart: {
               cartId: 'cart-orbit-1',
@@ -125,6 +139,18 @@ export function createPortableCartFetch(
       );
     }
     if (u.pathname === '/api/storefront/cart/handoff') {
+      if (
+        init?.method !== 'POST' ||
+        cartLines.length === 0 ||
+        !issuedSessionProofs.has(readAuthBearer(init.headers))
+      ) {
+        return Promise.resolve(
+          Response.json(
+            { error: 'Active cart session proof required' },
+            { status: 401 }
+          )
+        );
+      }
       const hid = '77777777-7777-4777-8777-777777777777';
       return Promise.resolve(
         Response.json(
@@ -141,4 +167,80 @@ export function createPortableCartFetch(
       Response.json({ error: 'Unexpected path' }, { status: 404 })
     );
   };
+}
+
+interface JsdomInstance {
+  window: Window &
+    typeof globalThis & { eval: (code: string) => unknown; close: () => void };
+}
+const requireModule = createRequire(import.meta.url);
+const { JSDOM } = requireModule('jsdom') as {
+  JSDOM: new (
+    html: string,
+    options: { url: string; runScripts: 'outside-only' }
+  ) => JsdomInstance;
+};
+
+export async function hydrateAndDriveOrbitPdpCheckout(params: {
+  pdpHtml: string;
+  clientCode: string;
+  portableFetch: typeof fetch;
+}): Promise<string> {
+  const dom = new JSDOM(params.pdpHtml, {
+    url: 'https://orbit-gadgets.mybaci.store/products/orbit-pro-x',
+    runScripts: 'outside-only',
+  });
+  try {
+    dom.window.fetch = params.portableFetch;
+    Object.defineProperty(dom.window, 'navigation', {
+      configurable: true,
+      value: {
+        currentEntry: { url: dom.window.location.href },
+        addEventListener: () => undefined,
+      },
+    });
+    dom.window.eval(params.clientCode);
+    const waitFor = async <T>(
+      probe: () => T | null | undefined
+    ): Promise<T> => {
+      for (let i = 0; i < 60; i++) {
+        const found = probe();
+        if (found) return found;
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      throw new Error('Timed out waiting for hydrated PDP state');
+    };
+    const obsidianBtn = await waitFor(() =>
+      [...dom.window.document.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Obsidian')
+      )
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    obsidianBtn.click();
+    await waitFor(() =>
+      obsidianBtn.getAttribute('aria-pressed') === 'true' ? true : null
+    );
+    (
+      dom.window.document.querySelector(
+        'button[aria-label="Increase quantity"]'
+      ) as HTMLButtonElement | null
+    )?.click();
+    await waitFor(() =>
+      dom.window.document.querySelector(
+        'output[aria-label="Selected quantity"]'
+      )?.textContent === '2'
+        ? true
+        : null
+    );
+    [...dom.window.document.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Checkout on Baci'))
+      ?.click();
+    return await waitFor(
+      () =>
+        dom.window.document.querySelector('[data-testid="handoff-url"]')
+          ?.textContent
+    );
+  } finally {
+    dom.window.close();
+  }
 }

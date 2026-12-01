@@ -42,7 +42,7 @@ describe('worker-edge-catalog-bridge', () => {
     });
   });
 
-  it('denies unapproved egress origins/methods and handles product lookups cleanly', async () => {
+  it('denies unapproved origin and method independently, validates inputs with Zod, and omits body on all HEAD responses', async () => {
     const rpc = vi.fn(async () => ({
       data: {
         merchantId: TRUSTED_MERCHANT_ID,
@@ -54,12 +54,41 @@ describe('worker-edge-catalog-bridge', () => {
     }));
     const anonClient = { rpc } as unknown as SupabaseClient;
 
-    const denied = await handleWorkerEdgeCatalogOutbound(
-      new Request('https://evil.example/exfiltrate'),
+    const deniedOrigin = await handleWorkerEdgeCatalogOutbound(
+      new Request('https://evil.example/v1/product?productSlug=orbit-pro'),
       { merchantId: TRUSTED_MERCHANT_ID, anonClient }
     );
-    expect(denied.status).toBe(403);
+    expect(deniedOrigin.status).toBe(403);
     expect(rpc).not.toHaveBeenCalled();
+
+    const deniedMethod = await handleWorkerEdgeCatalogOutbound(
+      new Request(
+        'https://catalog.baci.internal/v1/product?productSlug=orbit-pro',
+        { method: 'POST' }
+      ),
+      { merchantId: TRUSTED_MERCHANT_ID, anonClient }
+    );
+    expect(deniedMethod.status).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+
+    const invalidQuery = await handleWorkerEdgeCatalogOutbound(
+      new Request(
+        `https://catalog.baci.internal/v1/search?brand=${'a'.repeat(220)}`
+      ),
+      { merchantId: TRUSTED_MERCHANT_ID, anonClient }
+    );
+    expect(invalidQuery.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+
+    const headInvalidId = await handleWorkerEdgeCatalogOutbound(
+      new Request(
+        'https://catalog.baci.internal/v1/product?productId=not-a-uuid',
+        { method: 'HEAD' }
+      ),
+      { merchantId: TRUSTED_MERCHANT_ID, anonClient }
+    );
+    expect(headInvalidId.status).toBe(200);
+    expect(await headInvalidId.text()).toBe('');
 
     const pdp = await handleWorkerEdgeCatalogOutbound(
       new Request(

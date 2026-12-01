@@ -59,6 +59,7 @@ export async function runExperienceBuild(
       previewOrigin: deps.previewOrigin,
       profile: deps.profile,
       artifacts: deps.prerenderArtifacts,
+      workerCompiler: deps.workerCompiler,
       execute: deps.execute,
     });
   if (job.status !== 'queued' || Date.parse(job.expires_at) <= Date.now())

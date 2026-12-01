@@ -26,14 +26,22 @@ export function resolveCompilerPackageRoot(startDir: string): string {
   while (currentDir !== path.dirname(currentDir)) {
     if (
       existsSync(
-        path.join(currentDir, 'node_modules', '@baci', 'experience-sdk')
+        path.join(
+          currentDir,
+          'node_modules',
+          '@baci',
+          'experience-sdk',
+          'package.json'
+        )
       )
     ) {
       return currentDir;
     }
     currentDir = path.dirname(currentDir);
   }
-  return path.resolve(startDir, '../..');
+  throw new Error(
+    '[GRAPH_ESCAPE_BLOCKED] Unable to locate @baci/storefront-compiler or sandbox rootfs'
+  );
 }
 
 export const COMPILER_ROOT = resolveCompilerPackageRoot(import.meta.dirname);

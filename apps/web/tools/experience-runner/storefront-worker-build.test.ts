@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   mkdirSync,
@@ -115,5 +115,21 @@ describe('storefront-worker-build subprocess', () => {
     expect(release.buildDigest).toMatch(/^[a-f0-9]{64}$/);
     expect(release.cssCode).toContain('.p-4');
     expect(release.workerCode).toContain('Orbit Worker Subprocess');
+
+    const malformed = spawnSync(process.execPath, [workerPath], {
+      cwd: fixtureRoot,
+      input: '{not-valid-json',
+      encoding: 'utf8',
+    });
+    expect(malformed.status).not.toBe(0);
+    expect(malformed.stdout).toBe('');
+
+    const badSlug = spawnSync(process.execPath, [workerPath], {
+      cwd: fixtureRoot,
+      input: JSON.stringify({ merchantSlug: 42, manifest: {} }),
+      encoding: 'utf8',
+    });
+    expect(badSlug.status).not.toBe(0);
+    expect(badSlug.stdout).toBe('');
   });
 });

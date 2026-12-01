@@ -52,7 +52,8 @@ export async function consumePrerenderPreview(
           fresh.route,
           fresh.catalog,
           input.manifest.capabilities,
-          fresh.currency
+          fresh.currency,
+          fresh.merchantSlug
         ),
         assets: Object.fromEntries(
           resources

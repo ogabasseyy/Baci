@@ -7,8 +7,16 @@ import type { BuilderMcpDependencies } from './registry';
 import { createBuilderTransportVerifier } from './token-verifier';
 /** Public JWKS + outer-token HTTPS forwarder only. No vault, database, cookies or admin client. */
 export function createBuilderMcpNodeServer(
-  options: { experience?: BuilderMcpDependencies['experience'] } = {}
+  options: { experience?: BuilderMcpDependencies['experience'] | false } = {}
 ) {
+  const defaultExperience =
+    process.env.BUILDER_MCP_EXPERIENCE_ENABLED === 'false'
+      ? undefined
+      : ({ enabled: true } as const);
+  const experience =
+    options.experience === false
+      ? undefined
+      : (options.experience ?? defaultExperience);
   const handler = createBuilderMcpHttpHandler({
     // The listener is loopback-only; the local proxy overwrites X-Forwarded-For.
     trustedProxies: ['127.0.0.1', '::1'],
@@ -16,7 +24,7 @@ export function createBuilderMcpNodeServer(
       createRemoteJWKSet(new URL(`${BUILDER_ISSUER}/jwks`))
     ),
     executeBuilderTool: createBuilderBackendClient(),
-    ...(options.experience ? { experience: options.experience } : {}),
+    ...(experience ? { experience } : {}),
   });
   const server = createServer((req, res) => {
     void handler.handle(req, res).catch(() => {

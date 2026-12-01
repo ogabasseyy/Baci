@@ -5,6 +5,8 @@ import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import type { ExperienceContext } from './authorization';
 import { digestBytes } from './manifest-digest';
 import { recoverFinalizedBuild } from './recover-finalized-build';
+import { buildValidSyntheticWorkerRelease } from './verify-worker-release.test-support';
+import { createWorkerReleaseArtifacts } from './worker-release-artifacts';
 
 const hostOrigin = 'http://127.0.0.1:4100';
 const candidate = (javascript = 'export{}') => ({
@@ -132,4 +134,39 @@ it('does not overwrite corrupted companions or execute expired recovery jobs', a
   );
   expect(g.execute).not.toHaveBeenCalled();
   expect(g.retain).not.toHaveBeenCalled();
+});
+it('recovers a missing or evicted Worker release for a finalized build via deterministic double-compile', async () => {
+  const f = fixture();
+  const workerRelease = buildValidSyntheticWorkerRelease('recovered-worker');
+  const workerArtifacts = createWorkerReleaseArtifacts();
+  const execute = vi.fn(async (kind: string) => ({
+    jobId: `job-${kind}`,
+    wallMs: 1,
+    output:
+      kind === 'storefront-worker-build'
+        ? workerRelease
+        : { client: candidate(), renderer: candidate() },
+  }));
+  const res = await recoverFinalizedBuild(f.ctx, f.job, {
+    hostOrigin,
+    execute: execute as never,
+    workerCompiler: {
+      merchantSlug: 'orbit-gadgets',
+      artifacts: workerArtifacts,
+    },
+  });
+  expect(res.buildId).toBe('build');
+  expect(execute).toHaveBeenCalledTimes(2);
+  expect(execute).toHaveBeenNthCalledWith(
+    1,
+    'storefront-worker-build',
+    expect.objectContaining({ merchantSlug: 'orbit-gadgets' })
+  );
+  const retained = workerArtifacts.read({
+    merchantId: 'merchant',
+    buildId: 'build',
+    buildDigest: candidate().digest,
+    sourceDigest: f.job.source_digest,
+  });
+  expect(retained.buildDigest).toBe(workerRelease.buildDigest);
 });

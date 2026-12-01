@@ -8,6 +8,12 @@ import {
   type StorefrontRenderProps,
 } from './define-storefront';
 
+const mkRoute = (
+  canonicalPath: string,
+  params: Record<string, string>,
+  routeId = 'product'
+) => ({ epoch: 1, routeId, canonicalPath, params, publicDataRevision: 'r' });
+
 afterEach(cleanup);
 
 function baseProps(
@@ -201,16 +207,7 @@ describe('defineSection & defineStorefront (True-404 router)', () => {
       ],
     };
     const { unmount } = render(
-      <App
-        catalog={catalog}
-        route={{
-          epoch: 1,
-          routeId: 'home',
-          canonicalPath: '/',
-          params: {},
-          publicDataRevision: 'rev-1',
-        }}
-      />
+      <App catalog={catalog} route={mkRoute('/', {}, 'home')} />
     );
     expect(
       screen.getByRole('heading', { name: 'Bridge Home (1)' })
@@ -220,17 +217,71 @@ describe('defineSection & defineStorefront (True-404 router)', () => {
     render(
       <App
         catalog={catalog}
-        route={{
-          epoch: 2,
-          routeId: 'product',
-          canonicalPath: '/products/orbit-pro',
-          params: { productSlug: 'orbit-pro' },
-          publicDataRevision: 'rev-1',
-        }}
+        merchantSlug="orbit-gadgets"
+        route={mkRoute('/products/orbit-pro', { productSlug: 'orbit-pro' })}
       />
     );
     expect(
       screen.getByRole('heading', { name: 'Bridge PDP: Orbit Pro Max' })
+    ).toBeDefined();
+  });
+
+  it('resolves bridge product routes using productId or custom param names and renders 404 when param is missing', () => {
+    const App = defineStorefront({
+      routes: [{ path: '/products/[productId]', view: 'product' }],
+      views: {
+        product: ({ productDetail, merchantSlug }) => (
+          <h1>
+            {merchantSlug}:{productDetail?.name}
+          </h1>
+        ),
+        notFound: () => <h1>Missing Product 404</h1>,
+      },
+    });
+    const catalog = {
+      revision: 'rev-2',
+      products: [
+        {
+          id: 'prod-1',
+          slug: 'first',
+          name: 'First',
+          price: 10,
+          currency: 'NGN',
+          image: null,
+          variants: [],
+        },
+        {
+          id: 'prod-2',
+          slug: 'second',
+          name: 'Second',
+          price: 20,
+          currency: 'NGN',
+          image: null,
+          variants: [],
+        },
+      ],
+    };
+    const { unmount } = render(
+      <App
+        catalog={catalog}
+        merchantSlug="orbit-gadgets"
+        route={mkRoute('/products/prod-2', { productId: 'prod-2' })}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'orbit-gadgets:Second' })
+    ).toBeDefined();
+    unmount();
+
+    render(
+      <App
+        catalog={catalog}
+        merchantSlug="orbit-gadgets"
+        route={mkRoute('/products', {})}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Missing Product 404' })
     ).toBeDefined();
   });
 });

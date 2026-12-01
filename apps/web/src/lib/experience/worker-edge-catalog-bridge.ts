@@ -1,28 +1,40 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import {
+  workerCatalogUuidSchema,
+  workerEdgeCatalogProductQuerySchema,
+  workerEdgeCatalogSearchQuerySchema,
+} from '@/schemas/experience-worker-edge-catalog';
 
 export interface TrustedWorkerCatalogContext {
   merchantId: string;
   anonClient: SupabaseClient;
 }
 
-function parsePositiveInt(
-  raw: string | null,
-  fallback: number,
-  max: number
-): number {
-  if (!raw || !/^\d+$/.test(raw)) return fallback;
-  const parsed = Number.parseInt(raw, 10);
-  if (!Number.isSafeInteger(parsed) || parsed < 1) return fallback;
-  return Math.min(parsed, max);
+function respondCatalogJson(
+  request: Request,
+  payload: unknown,
+  status: number,
+  extraHeaders: Record<string, string> = {}
+): Response {
+  return new Response(
+    request.method === 'HEAD' ? null : JSON.stringify(payload),
+    {
+      status,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+        ...extraHeaders,
+      },
+    }
+  );
 }
 
-function parseOptionalUuid(raw: string | null): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  return UUID_RE.test(trimmed) ? trimmed : null;
+function rawSearchParams(params: URLSearchParams): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of params.entries()) {
+    out[k] = v;
+  }
+  return out;
 }
 
 /**
@@ -34,10 +46,11 @@ export async function handleWorkerEdgeCatalogOutbound(
   request: Request,
   trusted: TrustedWorkerCatalogContext
 ): Promise<Response> {
-  if (!UUID_RE.test(trusted.merchantId)) {
-    return Response.json(
+  if (!workerCatalogUuidSchema.safeParse(trusted.merchantId).success) {
+    return respondCatalogJson(
+      request,
       { error: 'Invalid tenant binding' },
-      { status: 500, headers: { 'cache-control': 'no-store' } }
+      500
     );
   }
   const url = new URL(request.url);
@@ -46,16 +59,31 @@ export async function handleWorkerEdgeCatalogOutbound(
     url.origin !== 'https://catalog.baci.internal' ||
     (url.pathname !== '/v1/search' && url.pathname !== '/v1/product')
   ) {
-    return Response.json(
+    return respondCatalogJson(
+      request,
       { error: 'Egress endpoint or method denied' },
-      { status: 403, headers: { 'cache-control': 'no-store' } }
+      403
     );
   }
 
   if (url.pathname === '/v1/search') {
-    const categoryId = parseOptionalUuid(url.searchParams.get('categoryId'));
-    if (url.searchParams.get('categoryId') && !categoryId) {
-      return Response.json(
+    const parsedQuery = workerEdgeCatalogSearchQuerySchema.safeParse(
+      rawSearchParams(url.searchParams)
+    );
+    if (!parsedQuery.success) {
+      return respondCatalogJson(
+        request,
+        { error: 'Invalid catalog search parameters' },
+        400
+      );
+    }
+    const q = parsedQuery.data;
+    const validCategoryId = q.categoryId
+      ? workerCatalogUuidSchema.safeParse(q.categoryId)
+      : null;
+    if (validCategoryId && !validCategoryId.success) {
+      return respondCatalogJson(
+        request,
         {
           merchantId: trusted.merchantId,
           generation: 0,
@@ -65,83 +93,85 @@ export async function handleWorkerEdgeCatalogOutbound(
           products: [],
           facets: { brands: [], conditions: [], totalMatches: 0 },
         },
-        { status: 200, headers: { 'cache-control': 'no-store' } }
+        200
       );
     }
     const rpcResult = await trusted.anonClient.rpc(
       'search_edge_storefront_catalog',
       {
         p_merchant_id: trusted.merchantId,
-        p_query: url.searchParams.get('q') || null,
-        p_category_slug: url.searchParams.get('category') || null,
-        p_category_id: categoryId,
-        p_brand: url.searchParams.get('brand') || null,
-        p_condition: url.searchParams.get('condition') || null,
-        p_limit: parsePositiveInt(url.searchParams.get('limit'), 24, 48),
-        p_page: parsePositiveInt(url.searchParams.get('page'), 1, 200),
+        p_query: q.q,
+        p_category_slug: q.category,
+        p_category_id: validCategoryId?.data ?? null,
+        p_brand: q.brand,
+        p_condition: q.condition,
+        p_limit: q.limit,
+        p_page: q.page,
       }
     );
     if (rpcResult.error || !rpcResult.data) {
-      return Response.json(
+      return respondCatalogJson(
+        request,
         { error: 'Catalog search unavailable' },
-        { status: 502, headers: { 'cache-control': 'no-store' } }
+        502
       );
     }
-    return new Response(
-      request.method === 'HEAD' ? null : JSON.stringify(rpcResult.data),
-      {
-        status: 200,
-        headers: {
-          'content-type': 'application/json; charset=utf-8',
-          'cache-control': 'no-store',
-          'x-baci-tenant': trusted.merchantId,
-        },
-      }
-    );
+    return respondCatalogJson(request, rpcResult.data, 200, {
+      'x-baci-tenant': trusted.merchantId,
+    });
   }
 
-  const productId = parseOptionalUuid(url.searchParams.get('productId'));
-  const categoryId = parseOptionalUuid(url.searchParams.get('categoryId'));
+  const parsedProduct = workerEdgeCatalogProductQuerySchema.safeParse(
+    rawSearchParams(url.searchParams)
+  );
+  if (!parsedProduct.success) {
+    return respondCatalogJson(
+      request,
+      { error: 'Invalid product lookup parameters' },
+      400
+    );
+  }
+  const p = parsedProduct.data;
+  const validProductId = p.productId
+    ? workerCatalogUuidSchema.safeParse(p.productId)
+    : null;
+  const validCategoryId = p.categoryId
+    ? workerCatalogUuidSchema.safeParse(p.categoryId)
+    : null;
   if (
-    (url.searchParams.get('productId') && !productId) ||
-    (url.searchParams.get('categoryId') && !categoryId)
+    (validProductId && !validProductId.success) ||
+    (validCategoryId && !validCategoryId.success)
   ) {
-    return Response.json(
+    return respondCatalogJson(
+      request,
       {
         merchantId: trusted.merchantId,
         generation: 0,
         availabilityGeneration: 0,
         product: null,
       },
-      { status: 200, headers: { 'cache-control': 'no-store' } }
+      200
     );
   }
   const rpcResult = await trusted.anonClient.rpc(
     'get_edge_storefront_product',
     {
       p_merchant_id: trusted.merchantId,
-      p_product_slug: url.searchParams.get('productSlug') || null,
-      p_product_id: productId,
-      p_sku: url.searchParams.get('sku') || null,
-      p_category_slug: url.searchParams.get('category') || null,
-      p_category_id: categoryId,
+      p_product_slug: p.productSlug,
+      p_product_id: validProductId?.data ?? null,
+      p_sku: p.sku,
+      p_category_slug: p.category,
+      p_category_id: validCategoryId?.data ?? null,
     }
   );
   if (rpcResult.error || !rpcResult.data) {
-    return Response.json(
+    return respondCatalogJson(
+      request,
       { error: 'Product lookup unavailable' },
-      { status: 502, headers: { 'cache-control': 'no-store' } }
+      502
     );
   }
-  return new Response(
-    request.method === 'HEAD' ? null : JSON.stringify(rpcResult.data),
-    {
-      status: 200,
-      headers: {
-        'content-type': 'application/json; charset=utf-8',
-        'cache-control': 'no-store',
-        'x-baci-tenant': trusted.merchantId,
-      },
-    }
-  );
+  return respondCatalogJson(request, rpcResult.data, 200, {
+    'x-baci-tenant': trusted.merchantId,
+  });
 }

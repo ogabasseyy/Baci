@@ -234,17 +234,18 @@ export async function compileStorefrontWorker(
 
   const workerTemplateCode = workerBuild.outputFiles?.[0]?.text ?? '';
   const sourceDigest = computeManifestSourceDigest(manifest);
+  const cssTemplate = rewriteCssDeclaredAssetUrls(
+    compiledCss.css,
+    `/published/${manifest.merchantSlug}/__BACI_BUILD_DIGEST__`,
+    declaredAssetIds
+  );
   const buildDigest = sha256Hex([
     sourceDigest,
     workerTemplateCode,
     clientCode,
-    compiledCss.css,
+    cssTemplate,
   ]);
-  const cssCode = rewriteCssDeclaredAssetUrls(
-    compiledCss.css,
-    `/published/${manifest.merchantSlug}/${buildDigest}`,
-    declaredAssetIds
-  );
+  const cssCode = cssTemplate.replaceAll('__BACI_BUILD_DIGEST__', buildDigest);
   const cssRawBytes = Buffer.byteLength(cssCode, 'utf8');
   const cssGzipBytes = gzipSync(Buffer.from(cssCode, 'utf8')).byteLength;
   if (

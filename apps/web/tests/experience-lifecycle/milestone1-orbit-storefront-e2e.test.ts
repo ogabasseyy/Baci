@@ -37,11 +37,11 @@ vi.mock('@/env', async (original) => ({
   getSupabaseServiceRoleKey: () => 'local-disabled-no-admin-key',
 }));
 
+import { uploadAndAdoptManifestViaMcp } from '../../tools/experience-runner/milestone1-mcp-upload.test-support';
 import {
   createOrbitExperienceManifest,
   createOrbitInitialAppSource,
   createOrbitPatchedAppSource,
-  uploadAndAdoptManifestViaMcp,
 } from '../../tools/experience-runner/milestone1-orbit-fixture';
 import { startWorkerPreviewHarness } from '../../tools/experience-runner/worker-preview-harness';
 import {
@@ -146,7 +146,13 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
       }
     );
     expect(preview2.status).toBe('ok');
-    const previewToken2 = cluster.previewTokens.get(build2.buildId) ?? '';
+    const previewUrl2 = (preview2.value as { previewUrl: string }).previewUrl;
+    const parsedPreviewUrl2 = new URL(previewUrl2);
+    expect(parsedPreviewUrl2.origin).toBe('https://orbit-gadgets.mybaci.store');
+    expect(parsedPreviewUrl2.pathname).toBe('/');
+    const previewToken2 =
+      parsedPreviewUrl2.searchParams.get('preview_token') ?? '';
+    expect(previewToken2).toMatch(/^prv_/);
 
     const release2 = cluster.workerArtifacts.read({
       merchantId: merchantA,
@@ -163,11 +169,7 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
       anonClient: cluster.anonClient,
     });
 
-    const homeCheck = await activeHarness.fetch(
-      new Request(
-        `https://orbit-gadgets.mybaci.store/?preview_token=${previewToken2}`
-      )
-    );
+    const homeCheck = await activeHarness.fetch(new Request(previewUrl2));
     expect(homeCheck.status).toBe(200);
     const homeHtml = await homeCheck.text();
     expect(homeHtml).not.toContain(String(SECRET_COST_PRICE));
@@ -185,7 +187,7 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
     // 3 & 4. Desktop/Mobile Playwright + Cart Handoff + Native Redeem/Checkout/Shipping
     const issuedHandoffUrl = await runPlaywrightDesktopMobileAndCartHandoff({
       activeHarness,
-      previewToken: previewToken2,
+      previewUrl: previewUrl2,
     });
     await verifyNativeHandoffRedeemCheckoutAndShipping({
       issuedHandoffUrl,
@@ -247,6 +249,37 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
         )
       ).status
     ).toBe(403);
+
+    // Direct PostgreSQL RLS verification: Merchant A sees own rows; Merchant B sees zero rows
+    const ownerArtifact = await cluster.clientA
+      .from('experience_artifacts')
+      .select('id')
+      .eq('id', artifact2Id)
+      .maybeSingle();
+    expect(ownerArtifact.error).toBeNull();
+    expect(ownerArtifact.data?.id).toBe(artifact2Id);
+
+    const crossArtifact = await cluster.clientB
+      .from('experience_artifacts')
+      .select('id')
+      .eq('id', artifact2Id)
+      .maybeSingle();
+    expect(crossArtifact.data).toBeNull();
+
+    const ownerBuild = await cluster.clientA
+      .from('experience_builds')
+      .select('id')
+      .eq('id', build2.buildId)
+      .maybeSingle();
+    expect(ownerBuild.error).toBeNull();
+    expect(ownerBuild.data?.id).toBe(build2.buildId);
+
+    const crossBuild = await cluster.clientB
+      .from('experience_builds')
+      .select('id')
+      .eq('id', build2.buildId)
+      .maybeSingle();
+    expect(crossBuild.data).toBeNull();
   } finally {
     fakes.anonClient = null;
     await activeHarness?.close();

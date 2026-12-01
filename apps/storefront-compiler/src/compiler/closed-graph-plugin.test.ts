@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'esbuild';
@@ -109,18 +109,30 @@ describe('closed-graph-plugin', () => {
     ).rejects.toThrow(/Undeclared asset URL "\/assets\/missing"/);
   });
 
-  it('resolves bundled sandbox rootfs directories containing node_modules/@baci/experience-sdk', () => {
+  it('resolves bundled sandbox rootfs directories containing node_modules/@baci/experience-sdk and fails closed otherwise', () => {
     const sandboxRoot = mkdtempSync(path.join(tmpdir(), 'baci-runsc-root-'));
+    const emptyRoot = mkdtempSync(path.join(tmpdir(), 'baci-empty-root-'));
     try {
       const nestedWorkerDir = path.join(sandboxRoot, 'workers');
-      mkdirSync(
-        path.join(sandboxRoot, 'node_modules', '@baci', 'experience-sdk'),
-        { recursive: true }
+      const sdkDir = path.join(
+        sandboxRoot,
+        'node_modules',
+        '@baci',
+        'experience-sdk'
+      );
+      mkdirSync(sdkDir, { recursive: true });
+      writeFileSync(
+        path.join(sdkDir, 'package.json'),
+        JSON.stringify({ name: '@baci/experience-sdk' })
       );
       mkdirSync(nestedWorkerDir, { recursive: true });
       expect(resolveCompilerPackageRoot(nestedWorkerDir)).toBe(sandboxRoot);
+      expect(() => resolveCompilerPackageRoot(emptyRoot)).toThrow(
+        /Unable to locate @baci\/storefront-compiler/
+      );
     } finally {
       rmSync(sandboxRoot, { recursive: true, force: true });
+      rmSync(emptyRoot, { recursive: true, force: true });
     }
   });
 });

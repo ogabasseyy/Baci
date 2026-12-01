@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto';
 import {
   createServer,
   type IncomingMessage,
@@ -10,11 +9,21 @@ import {
   type Request as MiniflareRequest,
   Response as MiniflareResponse,
 } from 'miniflare';
-import { handleWorkerEdgeCatalogOutbound } from '../../src/lib/experience/worker-edge-catalog-bridge';
 import {
   type VerifiedWorkerRelease,
   verifyCompiledWorkerRelease,
-} from '../../src/lib/experience/worker-release-artifacts';
+} from '../../src/lib/experience/verify-worker-release';
+import { handleWorkerEdgeCatalogOutbound } from '../../src/lib/experience/worker-edge-catalog-bridge';
+import {
+  BODYLESS_STATUSES,
+  matchDeclaredAssetId,
+  type PreviewDeclaredAsset,
+  readCookie,
+  safeTokenEquals,
+  sanitizeWorkerHeaders,
+} from './worker-preview-helpers';
+
+export type { PreviewDeclaredAsset };
 
 export interface WorkerPreviewHarnessOptions {
   merchantId: string;
@@ -23,27 +32,8 @@ export interface WorkerPreviewHarnessOptions {
   previewToken: string;
   release: VerifiedWorkerRelease;
   anonClient: SupabaseClient;
+  declaredAssets?: ReadonlyMap<string, PreviewDeclaredAsset>;
   isBindingActive?: () => Promise<boolean>;
-}
-
-function safeTokenEquals(expected: string, candidate: string): boolean {
-  if (!expected || !candidate) return false;
-  const a = Buffer.from(expected, 'utf8');
-  const b = Buffer.from(candidate, 'utf8');
-  if (a.byteLength !== b.byteLength) return false;
-  return timingSafeEqual(a, b);
-}
-
-function readCookie(cookieHeader: string | null, name: string): string {
-  if (!cookieHeader) return '';
-  const prefix = `${name}=`;
-  for (const part of cookieHeader.split(';')) {
-    const trimmed = part.trim();
-    if (trimmed.startsWith(prefix)) {
-      return trimmed.slice(prefix.length);
-    }
-  }
-  return '';
 }
 
 export async function startWorkerPreviewHarness(
@@ -66,10 +56,7 @@ export async function startWorkerPreviewHarness(
           method: req.method,
           headers: Object.fromEntries(req.headers.entries()),
         }),
-        {
-          merchantId: options.merchantId,
-          anonClient: options.anonClient,
-        }
+        { merchantId: options.merchantId, anonClient: options.anonClient }
       );
       return new MiniflareResponse(
         upstream.body ? await upstream.text() : null,
@@ -138,16 +125,40 @@ export async function startWorkerPreviewHarness(
       });
     }
 
+    const assetId = matchDeclaredAssetId(
+      url.pathname,
+      options.merchantSlug,
+      release.buildDigest
+    );
+    if (assetId) {
+      const asset = options.declaredAssets?.get(assetId);
+      if (!asset) {
+        return Response.json(
+          { error: 'Asset Not Found' },
+          { status: 404, headers: { 'cache-control': 'private, no-store' } }
+        );
+      }
+      return new Response(
+        request.method === 'HEAD' ? null : Buffer.from(asset.bytes),
+        {
+          status: 200,
+          headers: {
+            'content-type': asset.contentType,
+            'x-content-type-options': 'nosniff',
+            'cache-control': 'private, no-store',
+          },
+        }
+      );
+    }
+
     const workerUrl = new URL(url.href);
     workerUrl.searchParams.delete('preview_token');
     const mfRes = await mf.dispatchFetch(workerUrl.href, {
       method: request.method,
-      headers: Object.fromEntries(request.headers.entries()),
+      headers: sanitizeWorkerHeaders(request.headers),
     });
     const outHeaders = new Headers();
-    for (const [k, v] of mfRes.headers.entries()) {
-      outHeaders.set(k, v);
-    }
+    for (const [k, v] of mfRes.headers.entries()) outHeaders.set(k, v);
     outHeaders.set('cache-control', 'private, no-store');
     if (queryToken) {
       outHeaders.append(
@@ -155,8 +166,11 @@ export async function startWorkerPreviewHarness(
         `baci_worker_preview=${options.previewToken}; Path=/; HttpOnly; SameSite=Lax`
       );
     }
-    const bodyBytes =
-      request.method === 'HEAD' ? null : Buffer.from(await mfRes.arrayBuffer());
+    const isBodyless =
+      request.method === 'HEAD' || BODYLESS_STATUSES.has(mfRes.status);
+    const bodyBytes = isBodyless
+      ? null
+      : Buffer.from(await mfRes.arrayBuffer());
     return new Response(bodyBytes, {
       status: mfRes.status,
       headers: outHeaders,
@@ -164,62 +178,93 @@ export async function startWorkerPreviewHarness(
   };
 
   let httpServer: ReturnType<typeof createServer> | null = null;
+  let pendingListen: Promise<string> | null = null;
+  let closing = false;
+
+  const closeServerInstance = async (srv: ReturnType<typeof createServer>) => {
+    srv.closeAllConnections();
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
+  };
 
   return {
     fetch: dispatchAuthorized,
-    async listenLocal(): Promise<string> {
+    listenLocal(): Promise<string> {
+      if (closing) {
+        return Promise.reject(new Error('Preview harness is closed'));
+      }
       if (httpServer) {
         const existing = httpServer.address();
         if (existing && typeof existing !== 'string') {
-          return `http://127.0.0.1:${existing.port}`;
+          return Promise.resolve(`http://127.0.0.1:${existing.port}`);
         }
       }
-      const srv = createServer(
-        async (req: IncomingMessage, res: ServerResponse) => {
-          try {
-            const host = req.headers.host ?? '127.0.0.1';
-            const fullUrl = `http://${host}${req.url ?? '/'}`;
-            const headers = new Headers();
-            for (const [k, v] of Object.entries(req.headers)) {
-              if (typeof v === 'string') headers.set(k, v);
-              else if (Array.isArray(v)) headers.set(k, v.join(', '));
+      if (pendingListen) return pendingListen;
+
+      const bindPromise = (async () => {
+        const srv = createServer(
+          async (req: IncomingMessage, res: ServerResponse) => {
+            try {
+              const host = req.headers.host ?? '127.0.0.1';
+              const fullUrl = `http://${host}${req.url ?? '/'}`;
+              const headers = new Headers();
+              for (const [k, v] of Object.entries(req.headers)) {
+                if (typeof v === 'string') headers.set(k, v);
+                else if (Array.isArray(v)) headers.set(k, v.join(', '));
+              }
+              const response = await dispatchAuthorized(
+                new Request(fullUrl, { method: req.method ?? 'GET', headers })
+              );
+              res.statusCode = response.status;
+              response.headers.forEach((value, key) => {
+                res.setHeader(key, value);
+              });
+              const setCookies = response.headers.getSetCookie?.() ?? [];
+              if (setCookies.length > 0)
+                res.setHeader('set-cookie', setCookies);
+              res.end(
+                response.body
+                  ? Buffer.from(await response.arrayBuffer())
+                  : undefined
+              );
+            } catch {
+              res.statusCode = 500;
+              res.end('Internal Preview Error');
             }
-            const response = await dispatchAuthorized(
-              new Request(fullUrl, { method: req.method ?? 'GET', headers })
-            );
-            res.statusCode = response.status;
-            response.headers.forEach((value, key) => {
-              res.setHeader(key, value);
-            });
-            const setCookies = response.headers.getSetCookie?.() ?? [];
-            if (setCookies.length > 0) {
-              res.setHeader('set-cookie', setCookies);
-            }
-            const buf = Buffer.from(await response.arrayBuffer());
-            res.end(buf);
-          } catch {
-            res.statusCode = 500;
-            res.end('Internal Preview Error');
           }
+        );
+        await new Promise<void>((resolve, reject) => {
+          srv.once('error', reject);
+          srv.listen(0, '127.0.0.1', resolve);
+        });
+        if (closing) {
+          await closeServerInstance(srv);
+          throw new Error('Preview harness is closed');
         }
-      );
-      await new Promise<void>((resolve, reject) => {
-        srv.once('error', reject);
-        srv.listen(0, '127.0.0.1', resolve);
+        const addr = srv.address();
+        if (!addr || typeof addr === 'string') {
+          await closeServerInstance(srv);
+          throw new Error('Failed to bind local Worker preview server');
+        }
+        httpServer = srv;
+        return `http://127.0.0.1:${addr.port}`;
+      })();
+
+      pendingListen = bindPromise;
+      void bindPromise.catch(() => {
+        if (pendingListen === bindPromise) pendingListen = null;
       });
-      httpServer = srv;
-      const addr = srv.address();
-      if (!addr || typeof addr === 'string') {
-        throw new Error('Failed to bind local Worker preview server');
-      }
-      return `http://127.0.0.1:${addr.port}`;
+      return bindPromise;
     },
     async close(): Promise<void> {
+      closing = true;
+      if (pendingListen) {
+        await pendingListen.catch(() => undefined);
+        pendingListen = null;
+      }
       if (httpServer) {
         const srv = httpServer;
         httpServer = null;
-        srv.closeAllConnections();
-        await new Promise<void>((resolve) => srv.close(() => resolve()));
+        await closeServerInstance(srv);
       }
       await mf.dispose();
     },

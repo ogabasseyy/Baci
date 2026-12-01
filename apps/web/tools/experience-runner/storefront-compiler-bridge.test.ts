@@ -115,4 +115,52 @@ describe('storefront-compiler-bridge', () => {
       false
     );
   });
+
+  it('rejects disallowed packages, allows unused ambient .d.ts files, and adapts { route, catalog } entries', async () => {
+    const disallowedPkg = createOrbitExperienceManifest();
+    disallowedPkg.packages.push({
+      name: 'lodash' as never,
+      versionRef: 'platform-pinned',
+    });
+    expect(() =>
+      toWorkerStorefrontManifest({
+        manifest: disallowedPkg,
+        merchantSlug: 'orbit-gadgets',
+      })
+    ).toThrow(/Unsupported package: lodash/);
+
+    const legacyBridgeManifest: ExperienceManifest = {
+      format: 'baci.experience/v2',
+      runtime: 'react-browser-sandbox/v1',
+      sdkVersion: 'commerce-bridge/v1',
+      entry: 'src/App.tsx',
+      files: [
+        { path: 'types/ambient.d.ts', content: 'declare const AMBIENT: true;' },
+        {
+          path: 'src/App.tsx',
+          content: `
+            export default function LegacyBridge({ route, catalog }: { route: { routeId: string }; catalog: { products: unknown[] } }) {
+              return <main><h1>Legacy:{route.routeId}:{catalog.products.length}</h1></main>;
+            }
+          `,
+        },
+      ],
+      packages: [{ name: 'react', versionRef: 'platform-pinned' }],
+      routes: [{ path: '/', view: 'home' }],
+      assets: [],
+      capabilities: ['catalog.read'],
+    };
+
+    await expect(
+      verifyAndCompileExperienceCssAndAssets(legacyBridgeManifest)
+    ).resolves.toBeDefined();
+
+    const release = await compileExperienceWorkerRelease({
+      manifest: legacyBridgeManifest,
+      merchantSlug: 'orbit-gadgets',
+      mode: 'full-code',
+      hostOrigin: 'https://orbit-gadgets.mybaci.store',
+    });
+    expect(release.workerCode).toContain('Legacy:');
+  });
 });

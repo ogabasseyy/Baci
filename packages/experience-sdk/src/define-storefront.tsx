@@ -82,6 +82,23 @@ export type DefinedStorefrontComponent = ComponentType<StorefrontEntryProps> & {
   readonly storefrontManifest: DefinedStorefrontMetadata;
 };
 
+function inferLocationMerchantSlug(): string {
+  const loc = (
+    globalThis as { location?: { pathname?: string; hostname?: string } }
+  ).location;
+  const pub = /^\/published\/([a-z0-9][a-z0-9-]{0,99})(?:\/|$)/.exec(
+    loc?.pathname ?? ''
+  );
+  if (pub?.[1]) return pub[1];
+  const hostParts = (loc?.hostname ?? '').split('.');
+  const first = hostParts[0] ?? '';
+  return hostParts.length >= 3 &&
+    /^[a-z0-9][a-z0-9-]{0,99}$/.test(first) &&
+    !['www', 'preview', 'builder', 'mcp', 'api'].includes(first)
+    ? first
+    : '';
+}
+
 function normalizeEntryProps(
   input: StorefrontEntryProps,
   routes: readonly Readonly<StorefrontRouteDeclaration>[]
@@ -119,23 +136,29 @@ function normalizeEntryProps(
       })),
     })
   );
-  const targetSlug =
-    matched?.params.productSlug ??
-    matched?.params.handle ??
-    matched?.params.slug ??
-    bridge.route?.params?.productSlug ??
-    bridge.route?.params?.handle ??
-    bridge.route?.params?.slug ??
+  const params = {
+    ...(matched?.params ?? {}),
+    ...(bridge.route?.params ?? {}),
+  };
+  const explicitId = params.productId ?? params.id;
+  const target =
+    params.productSlug ??
+    params.handle ??
+    params.slug ??
+    Object.values(params).find((v) => v.length > 0) ??
     '';
   const productDetail =
-    view === 'product'
-      ? (products.find((p) => (targetSlug ? p.slug === targetSlug : true)) ??
-        null)
-      : null;
+    view !== 'product'
+      ? null
+      : explicitId
+        ? (products.find((p) => p.id === explicitId) ?? null)
+        : target
+          ? (products.find((p) => p.slug === target || p.id === target) ?? null)
+          : null;
   return {
     view,
     pathname,
-    merchantSlug: bridge.merchantSlug ?? 'preview',
+    merchantSlug: bridge.merchantSlug || inferLocationMerchantSlug(),
     title: productDetail?.name ?? 'Storefront',
     products,
     facets: { brands: [], conditions: [], totalMatches: products.length },

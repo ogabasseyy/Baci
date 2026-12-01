@@ -180,4 +180,19 @@ it('compiles Tailwind v4 utilities and defineStorefront entries while blocking b
       'export default function Bad(){ return <img src="/assets/escape" alt="Escape" />; }',
   };
   await expect(bundleSource(badJsxAsset as never)).rejects.toThrow();
+
+  const spoofedGeneratedPrefix = structuredClone(manifest);
+  spoofedGeneratedPrefix.packages = [
+    { name: 'react', versionRef: 'platform-pinned' },
+    { name: 'react-dom', versionRef: 'platform-pinned' },
+  ];
+  spoofedGeneratedPrefix.entry = '__baci_probe.tsx';
+  spoofedGeneratedPrefix.files[1] = {
+    path: '__baci_probe.tsx',
+    content:
+      'import { createRoot } from "react-dom/client"; export default () => String(createRoot);',
+  };
+  await expect(bundleSource(spoofedGeneratedPrefix as never)).rejects.toThrow(
+    /Reserved runtime entry/
+  );
 });

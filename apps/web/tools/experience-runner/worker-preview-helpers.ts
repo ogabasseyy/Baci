@@ -1,0 +1,70 @@
+import { timingSafeEqual } from 'node:crypto';
+
+export interface PreviewDeclaredAsset {
+  bytes: Uint8Array;
+  contentType: string;
+}
+
+const SAFE_WORKER_HEADERS = [
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'content-type',
+  'if-modified-since',
+  'if-none-match',
+  'origin',
+  'referer',
+  'sec-fetch-dest',
+  'sec-fetch-mode',
+  'sec-fetch-site',
+  'user-agent',
+] as const;
+
+export const BODYLESS_STATUSES: ReadonlySet<number> = new Set([
+  101, 204, 205, 304,
+]);
+
+export function safeTokenEquals(expected: string, candidate: string): boolean {
+  if (!expected || !candidate) return false;
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(candidate, 'utf8');
+  return a.byteLength === b.byteLength && timingSafeEqual(a, b);
+}
+
+export function readCookie(cookieHeader: string | null, name: string): string {
+  if (!cookieHeader) return '';
+  const prefix = `${name}=`;
+  for (const part of cookieHeader.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) return trimmed.slice(prefix.length);
+  }
+  return '';
+}
+
+export function sanitizeWorkerHeaders(
+  incoming: Headers
+): Record<string, string> {
+  const safe: Record<string, string> = {};
+  for (const name of SAFE_WORKER_HEADERS) {
+    const val = incoming.get(name);
+    if (val !== null) safe[name] = val;
+  }
+  return safe;
+}
+
+export function matchDeclaredAssetId(
+  pathname: string,
+  merchantSlug: string,
+  buildDigest: string
+): string | null {
+  if (pathname.startsWith('/assets/')) {
+    const id = pathname.slice('/assets/'.length);
+    return /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(id) ? id : null;
+  }
+  const pubPrefix = `/published/${merchantSlug}/${buildDigest}/assets/`;
+  if (pathname.startsWith(pubPrefix)) {
+    const id = pathname.slice(pubPrefix.length);
+    return /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(id) ? id : null;
+  }
+  return null;
+}

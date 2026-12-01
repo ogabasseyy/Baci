@@ -17,14 +17,12 @@ export const SECRET_COST_PRICE = 610000;
 
 export const sha256 = (value: string | Uint8Array): string =>
   createHash('sha256').update(value).digest('hex');
-
 interface StoredChunk {
   byte_offset: number;
   bytes: string;
   digest: string;
   raw: Buffer;
 }
-
 interface StoredUpload {
   id: string;
   merchantId: string;
@@ -75,7 +73,10 @@ export function createPortableRlsExperienceStore() {
   const uploads = new Map<string, StoredUpload>();
   const artifacts = new Map<string, ArtifactRow>();
   const sourceFiles = new Map<string, string>();
-  const sourceHeads = new Map<string, number>();
+  const sourceHeads = new Map<
+    string,
+    { artifactId: string; version: number }
+  >();
   const jobs = new Map<string, JobRow>();
   const builds = new Map<string, BuildRow>();
 
@@ -247,8 +248,17 @@ export function createPortableRlsExperienceStore() {
         }
         if (name === 'experience_apply_source') {
           const artifactId = String(args.p_artifact);
-          const nextVersion = (sourceHeads.get(merchantId) ?? 0) + 1;
-          sourceHeads.set(merchantId, nextVersion);
+          const current = sourceHeads.get(merchantId);
+          const currentVersion = current?.version ?? 0;
+          if (Number(args.p_expected) !== currentVersion) {
+            return ok({
+              artifactId: current?.artifactId ?? '',
+              version: currentVersion,
+              conflict: true,
+            });
+          }
+          const nextVersion = currentVersion + 1;
+          sourceHeads.set(merchantId, { artifactId, version: nextVersion });
           return ok({ artifactId, version: nextVersion, conflict: false });
         }
         if (name === 'experience_queue_build') {

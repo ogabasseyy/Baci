@@ -18,6 +18,28 @@ it('serves discovery on a real loopback listener and shuts down cleanly', async 
     expect(await response.json()).toBeTruthy();
     expect(runtime.server.requestTimeout).toBe(30000);
     expect(runtime.server.headersTimeout).toBe(10000);
+
+    const toolsRes = await fetch(
+      `http://127.0.0.1:${address.port}/builder/mcp`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/list',
+          params: {},
+        }),
+      }
+    );
+    expect(toolsRes.status).toBe(200);
+    const toolsJson = (await toolsRes.json()) as {
+      result: { tools: Array<{ name: string }> };
+    };
+    expect(toolsJson.result.tools).toHaveLength(22);
   } finally {
     await runtime.close();
   }

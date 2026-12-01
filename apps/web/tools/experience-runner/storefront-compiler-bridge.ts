@@ -59,34 +59,84 @@ function normalizeComposableRoutePath(
   return routePath;
 }
 
+function buildBridgeEntryAdapterSource(entryPath: string): string {
+  const normalizedImport = `./${entryPath}`;
+  return `import Entry from ${JSON.stringify(normalizedImport)};
+function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
+  const products = Array.isArray(props.products) ? props.products : [];
+  const rev = typeof props.publicDataRevision === 'string' ? props.publicDataRevision : '0';
+  const route = props.route ?? {
+    epoch: 1,
+    routeId: typeof props.view === 'string' ? props.view : 'home',
+    canonicalPath: typeof props.pathname === 'string' ? props.pathname : '/',
+    params: (props.params && typeof props.params === 'object' ? props.params : {}),
+    publicDataRevision: rev,
+  };
+  const catalog = props.catalog ?? {
+    revision: rev,
+    products: products.map((raw) => {
+      const p = (raw ?? {}) as Record<string, unknown>;
+      return {
+        ...p,
+        currency: typeof p.currency === 'string' ? p.currency : 'NGN',
+        image: typeof p.image === 'string' ? { assetId: p.image, alt: String(p.name ?? '') } : (p.image ?? null),
+        variants: Array.isArray(p.variants) ? p.variants : [],
+      };
+    }),
+  };
+  const Comp = Entry as unknown as (p: Record<string, unknown>) => JSX.Element;
+  return <Comp {...props} route={route} catalog={catalog} />;
+}
+if (Entry && (typeof Entry === 'object' || typeof Entry === 'function') && 'storefrontManifest' in Entry) {
+  (BaciBridgeEntryAdapter as unknown as Record<string, unknown>).storefrontManifest = (Entry as unknown as Record<string, unknown>).storefrontManifest;
+}
+export default BaciBridgeEntryAdapter;
+`;
+}
+
 export function toWorkerStorefrontManifest(
   input: ExperienceWorkerCompileInput
 ): WorkerStorefrontManifest {
   const parsed = parseExperienceManifest(input.manifest);
   const mode = input.mode ?? 'full-code';
-  const packages = parsed.packages
-    .filter(
-      (
-        pkg
-      ): pkg is {
-        name: AllowedStorefrontPackage;
-        versionRef: 'platform-pinned';
-      } => (ALLOWED_STOREFRONT_PACKAGES as readonly string[]).includes(pkg.name)
-    )
-    .map((pkg) => ({
-      name: pkg.name,
-      versionRef: 'platform-pinned' as const,
-    }));
+  const pkgNames = new Set<AllowedStorefrontPackage>();
+  for (const pkg of parsed.packages) {
+    if (
+      !(ALLOWED_STOREFRONT_PACKAGES as readonly string[]).includes(pkg.name)
+    ) {
+      throw new Error(`Unsupported package: ${pkg.name}`);
+    }
+    pkgNames.add(pkg.name as AllowedStorefrontPackage);
+  }
+  pkgNames.add('react');
+  const packages = [...pkgNames].map((name) => ({
+    name,
+    versionRef: 'platform-pinned' as const,
+  }));
+
+  const existingPaths = new Set(parsed.files.map((f) => f.path));
+  let adapterPath = '_baci_bridge_entry.tsx';
+  let suffix = 0;
+  while (existingPaths.has(adapterPath)) {
+    adapterPath = `_baci_bridge_entry_${++suffix}.tsx`;
+  }
+  const files = [
+    ...parsed.files.map((file) => ({
+      path: file.path,
+      content: file.content,
+    })),
+    {
+      path: adapterPath,
+      content: buildBridgeEntryAdapterSource(parsed.entry),
+    },
+  ];
 
   return {
     format: 'baci.storefront-worker/v1',
     mode,
     merchantSlug: input.merchantSlug,
-    entry: parsed.entry,
-    files: parsed.files.map((file) => ({
-      path: file.path,
-      content: file.content,
-    })),
+    entry: adapterPath,
+    files,
     packages,
     routes: parsed.routes.map((route) => ({
       path:
@@ -149,9 +199,7 @@ export async function verifyAndCompileExperienceCssAndAssets(
     }
     if (['tsx', 'ts', 'jsx', 'js'].includes(ext)) {
       if (/\.d\.[cm]?ts$/i.test(file.path)) {
-        throw new Error(
-          `Declaration file "${file.path}" cannot be imported at runtime`
-        );
+        continue;
       }
       assertValidMerchantAssetLiterals(
         file.path,

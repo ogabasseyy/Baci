@@ -38,6 +38,12 @@ export async function applyMilestone1DatabaseSchemaAndSeed(
       expires_at timestamptz NOT NULL
     );
     GRANT SELECT, UPDATE ON builder_authorization.connections TO authenticated;
+    ALTER TABLE builder_authorization.connections ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE builder_authorization.connections FORCE ROW LEVEL SECURITY;
+    CREATE POLICY connections_owner_all ON builder_authorization.connections
+      FOR ALL TO authenticated
+      USING (actor_user_id = auth.uid())
+      WITH CHECK (actor_user_id = auth.uid());
     CREATE OR REPLACE FUNCTION public.builder_lock_connection(
       p_connection uuid, p_version bigint, p_merchant uuid, p_create boolean DEFAULT false
     ) RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$

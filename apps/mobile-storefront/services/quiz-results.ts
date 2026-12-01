@@ -2,7 +2,7 @@ import { supabase } from '@/lib/supabase';
 import { quizV2ResultResponseSchema } from '@/schemas/quiz-schemas';
 import { requestQuizV2 } from './quiz';
 import { resolveQuizEdgeSessionForAttempt } from './quiz-edge-session';
-import { QUIZ_REQUEST_TIMEOUT_MS } from './quiz-request';
+import { QUIZ_EDGE_READ_TIMEOUT_MS } from './quiz-request';
 import type { QuizServiceOptions, QuizV2Result } from './quiz-types';
 
 export interface FetchQuizResultInput extends QuizServiceOptions {
@@ -18,7 +18,9 @@ async function fetchQuizResultFromEdge(
     attemptId,
     expectedUserId
   );
-  if (!edgeSession) return null;
+  if (!edgeSession || edgeSession.expectedUserId !== expectedUserId) {
+    return null;
+  }
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -27,7 +29,11 @@ async function fetchQuizResultFromEdge(
   };
   try {
     const { data } = await supabase.auth.getSession();
-    if (data.session?.access_token && data.session.user.id === expectedUserId) {
+    const sessionUserId = data.session?.user?.id;
+    if (sessionUserId && sessionUserId !== expectedUserId) {
+      return null;
+    }
+    if (data.session?.access_token && sessionUserId === expectedUserId) {
       headers.Authorization = `Bearer ${data.session.access_token}`;
     }
   } catch {
@@ -35,17 +41,38 @@ async function fetchQuizResultFromEdge(
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), QUIZ_REQUEST_TIMEOUT_MS);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, QUIZ_EDGE_READ_TIMEOUT_MS);
   try {
     const response = await fetch(
       `${edgeSession.edgeBaseUrl}/api/quiz/attempts/${encodeURIComponent(attemptId)}/result`,
       { method: 'GET', headers, signal: controller.signal }
     );
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (response.status !== 404) {
+        console.warn('[quiz-edge] result read fallback', {
+          attemptId,
+          status: response.status,
+        });
+      }
+      return null;
+    }
     const payload = await response.json().catch(() => null);
     const parsed = quizV2ResultResponseSchema.safeParse(payload);
-    return parsed.success ? parsed.data : null;
-  } catch {
+    if (!parsed.success) {
+      console.warn('[quiz-edge] result read invalid payload', { attemptId });
+      return null;
+    }
+    return parsed.data;
+  } catch (error) {
+    console.warn('[quiz-edge] result read failed', {
+      attemptId,
+      reason: timedOut ? 'timeout' : 'network_error',
+      error: error instanceof Error ? error.message : 'unknown',
+    });
     return null;
   } finally {
     clearTimeout(timer);

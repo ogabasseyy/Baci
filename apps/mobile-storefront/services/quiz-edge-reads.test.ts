@@ -177,4 +177,60 @@ describe('Edge shard result and leaderboard reads', () => {
     expect(board.status).toBe('published');
     expect(requestQuizV2).toHaveBeenCalledTimes(1);
   });
+
+  it('skips edge read and falls back to origin when edge session lacks expectedUserId binding', async () => {
+    const unboundSession = { ...EDGE_SESSION, expectedUserId: undefined };
+    jest
+      .mocked(resolveQuizEdgeSessionForAttempt)
+      .mockResolvedValueOnce(unboundSession);
+    jest
+      .mocked(resolveQuizEdgeSessionForEvent)
+      .mockResolvedValueOnce(unboundSession);
+    const fetchSpy = jest.fn();
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_RESULT);
+    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_LEADERBOARD);
+
+    await fetchQuizResult({
+      attemptId: VALID_RESULT.attemptId,
+      expectedUserId: 'user-1',
+    });
+    await fetchQuizLeaderboard({
+      eventId: EDGE_SESSION.eventId,
+      expectedUserId: 'user-1',
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(requestQuizV2).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs a warning on non-404 edge read failure and falls back to origin', async () => {
+    const warnSpy = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    jest
+      .mocked(resolveQuizEdgeSessionForEvent)
+      .mockResolvedValueOnce(EDGE_SESSION);
+    global.fetch = jest.fn(async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({ code: 'QUIZ_EDGE_UNAVAILABLE' }),
+    })) as unknown as typeof fetch;
+    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_LEADERBOARD);
+
+    try {
+      const board = await fetchQuizLeaderboard({
+        eventId: EDGE_SESSION.eventId,
+        expectedUserId: 'user-1',
+      });
+      expect(board.status).toBe('published');
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[quiz-edge] leaderboard read fallback',
+        expect.objectContaining({ status: 503 })
+      );
+      expect(requestQuizV2).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
 });

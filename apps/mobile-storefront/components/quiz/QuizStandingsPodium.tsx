@@ -38,10 +38,13 @@ export function QuizStandingsPodium({
         const finishTime = showFinishTime
           ? formatQuizStandingTime(entry.totalTimeSeconds)
           : null;
+        const displayLabel = entry.isCurrentCustomer
+          ? `${entry.displayName} (You)`
+          : entry.displayName;
         return (
           <View
             key={position}
-            accessibilityLabel={`Rank ${entry.rank}, ${entry.displayName}, score ${entry.score}`}
+            accessibilityLabel={`Rank ${entry.rank}, ${displayLabel}, score ${entry.score}`}
             style={styles.podiumColumn}
           >
             <QuizPlayerAvatar
@@ -61,9 +64,7 @@ export function QuizStandingsPodium({
                 entry.isCurrentCustomer ? styles.podiumYou : undefined,
               ]}
             >
-              {entry.isCurrentCustomer
-                ? `${entry.displayName} (You)`
-                : entry.displayName}
+              {displayLabel}
             </Text>
             <Text style={styles.podiumScore}>{entry.score} pts</Text>
             {finishTime ? (

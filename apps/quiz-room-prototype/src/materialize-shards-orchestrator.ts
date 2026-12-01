@@ -29,7 +29,140 @@ export interface MaterializeShardsDeps {
 }
 
 const MAX_RECORDS_PER_REQUEST = 2_000;
+const MAX_TOP100_ENTRIES = 100;
 const SHARD_FANOUT_CONCURRENCY = 8;
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isPositiveFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function isNonNegativeFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0;
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function validateTop100Entry(entry: unknown, index: number): void {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+    throw new QuizRoomError(
+      'QUIZ_INVALID_INPUT',
+      `eventMeta.top100[${index}] must be an object`,
+      400
+    );
+  }
+  const row = entry as Record<string, unknown>;
+  if (
+    !isNonEmptyString(row.attemptId) ||
+    !isNonEmptyString(row.customerId) ||
+    !isNonEmptyString(row.userId) ||
+    !isNonEmptyString(row.leaderboardUsername) ||
+    !isPositiveInteger(row.rank) ||
+    !isNonNegativeFiniteNumber(row.score) ||
+    !isNonEmptyString(row.status) ||
+    !(
+      row.submittedAtMs === null || isNonNegativeFiniteNumber(row.submittedAtMs)
+    ) ||
+    !(
+      row.totalTimeSeconds === null ||
+      isNonNegativeFiniteNumber(row.totalTimeSeconds)
+    )
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_INVALID_INPUT',
+      `eventMeta.top100[${index}] has invalid field types`,
+      400
+    );
+  }
+}
+
+function validateEventMeta(raw: unknown): PublishedShardEventMetadata {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new QuizRoomError(
+      'QUIZ_INVALID_INPUT',
+      'eventMeta must be a JSON object',
+      400
+    );
+  }
+  const meta = raw as Record<string, unknown>;
+  if (
+    !isNonEmptyString(meta.eventId) ||
+    !isNonEmptyString(meta.merchantId) ||
+    (meta.mode !== 'test' && meta.mode !== 'live') ||
+    (meta.eventStatus !== 'completed' && meta.eventStatus !== 'cancelled') ||
+    !isPositiveFiniteNumber(meta.publishedAtMs) ||
+    !isPositiveFiniteNumber(meta.endsAtMs) ||
+    !isNonNegativeInteger(meta.participantCount) ||
+    !isPositiveFiniteNumber(meta.retentionExpiresAtMs) ||
+    !Array.isArray(meta.top100) ||
+    meta.top100.length > MAX_TOP100_ENTRIES
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_INVALID_INPUT',
+      'eventMeta is missing required fields or has invalid types',
+      400
+    );
+  }
+  for (let i = 0; i < meta.top100.length; i += 1) {
+    validateTop100Entry(meta.top100[i], i);
+  }
+  return raw as PublishedShardEventMetadata;
+}
+
+function validateRecord(
+  raw: unknown,
+  eventMeta: PublishedShardEventMetadata,
+  index: number
+): void {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new QuizRoomError(
+      'QUIZ_INVALID_INPUT',
+      `records[${index}] must be an object`,
+      400
+    );
+  }
+  const record = raw as Record<string, unknown>;
+  if (
+    record.eventId !== eventMeta.eventId ||
+    record.merchantId !== eventMeta.merchantId
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_INVALID_INPUT',
+      'Each record must include matching eventId and merchantId',
+      400
+    );
+  }
+  if (
+    !isNonEmptyString(record.attemptId) ||
+    !isNonEmptyString(record.userId) ||
+    !isNonEmptyString(record.customerId) ||
+    !isNonEmptyString(record.leaderboardUsername) ||
+    !isPositiveInteger(record.rank) ||
+    !isNonNegativeFiniteNumber(record.score) ||
+    !isPositiveInteger(record.totalQuestions) ||
+    (record.attemptStatus !== 'submitted' &&
+      record.attemptStatus !== 'scored') ||
+    !isNonNegativeFiniteNumber(record.submittedAtMs) ||
+    !isNonNegativeFiniteNumber(record.totalTimeSeconds) ||
+    typeof record.hasAward !== 'boolean' ||
+    !isPositiveFiniteNumber(record.retentionExpiresAtMs)
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_INVALID_INPUT',
+      `records[${index}] has invalid field types`,
+      400
+    );
+  }
+}
 
 export function parseMaterializeShardsPayload(
   raw: unknown
@@ -42,22 +175,7 @@ export function parseMaterializeShardsPayload(
     );
   }
   const obj = raw as Record<string, unknown>;
-  const eventMeta = obj.eventMeta as PublishedShardEventMetadata | undefined;
-  if (
-    !eventMeta ||
-    typeof eventMeta !== 'object' ||
-    typeof eventMeta.eventId !== 'string' ||
-    eventMeta.eventId.trim().length === 0 ||
-    typeof eventMeta.merchantId !== 'string' ||
-    eventMeta.merchantId.trim().length === 0 ||
-    !Array.isArray(eventMeta.top100)
-  ) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      'eventMeta with eventId, merchantId, and top100 array is required',
-      400
-    );
-  }
+  const eventMeta = validateEventMeta(obj.eventMeta);
   if (!Array.isArray(obj.records)) {
     throw new QuizRoomError(
       'QUIZ_INVALID_INPUT',
@@ -72,24 +190,10 @@ export function parseMaterializeShardsPayload(
       400
     );
   }
-  const records = obj.records as QuizPrivateResultRecord[];
-  for (const record of records) {
-    if (
-      !record ||
-      typeof record !== 'object' ||
-      typeof record.attemptId !== 'string' ||
-      record.attemptId.trim().length === 0 ||
-      typeof record.userId !== 'string' ||
-      record.userId.trim().length === 0 ||
-      record.eventId !== eventMeta.eventId
-    ) {
-      throw new QuizRoomError(
-        'QUIZ_INVALID_INPUT',
-        'Each record must include attemptId, userId, and matching eventId',
-        400
-      );
-    }
+  for (let i = 0; i < obj.records.length; i += 1) {
+    validateRecord(obj.records[i], eventMeta, i);
   }
+  const records = obj.records as QuizPrivateResultRecord[];
   return {
     eventMeta,
     records,

@@ -13,6 +13,7 @@ import type { QuizServiceOptions } from '@/services/quiz-types';
 import { QuizServiceError } from '@/services/quiz-types';
 
 export const QUIZ_REQUEST_TIMEOUT_MS = 15_000;
+export const QUIZ_EDGE_READ_TIMEOUT_MS = 4_000;
 export const QUIZ_CONTRACT_HEADER = 'X-Baci-Quiz-Contract';
 export const QUIZ_CONTRACT_VERSION = '2';
 

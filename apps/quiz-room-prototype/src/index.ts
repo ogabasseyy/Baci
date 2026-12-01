@@ -9,7 +9,6 @@ import type {
   QuizLiveRankSubmission,
   QuizPackedQueueMessage,
   QuizPlatform,
-  QuizPrivateResultRecord,
   QuizRoomSealMode,
 } from './contracts';
 import { QuizRoomError } from './contracts';
@@ -43,7 +42,6 @@ import { authenticateResultShardReader } from './result-read-auth';
 import {
   computeResultShardIndex,
   type OriginWinnerAwardPayload,
-  type PublishedShardEventMetadata,
   ResultShardEngine,
 } from './result-shard';
 import { QuizRoomEngine } from './room-do';
@@ -654,13 +652,11 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         request.method === 'POST' &&
         url.pathname === '/internal/materialize'
       ) {
-        const body = await readJsonBody<{
-          eventMeta: PublishedShardEventMetadata;
-          records: readonly QuizPrivateResultRecord[];
-        }>(request);
+        const rawBody = await readJsonBody<unknown>(request);
+        const validated = parseMaterializeShardsPayload(rawBody);
         this.defaultEngine.materializeResultsBatch(
-          body.eventMeta,
-          body.records
+          validated.eventMeta,
+          validated.records
         );
         return jsonResponse({ ok: true });
       }

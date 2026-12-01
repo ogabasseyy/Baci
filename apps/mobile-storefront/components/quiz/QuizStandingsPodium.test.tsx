@@ -39,6 +39,9 @@ describe('QuizStandingsPodium', () => {
       />
     );
     expect(screen.getByLabelText('Rank 1, player1, score 9')).toBeTruthy();
+    expect(
+      screen.getByLabelText('Rank 2, player2 (You), score 8')
+    ).toBeTruthy();
     expect(screen.getByText('player2 (You)')).toBeTruthy();
     expect(screen.getByText('player3')).toBeTruthy();
   });

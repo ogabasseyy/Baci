@@ -152,4 +152,41 @@ describe('orchestrateMaterializeShards', () => {
       })
     ).toThrow(/matching eventId/);
   });
+
+  it('rejects records with mismatched merchantId or invalid numeric fields', () => {
+    const wrongMerchant = { ...sampleRecord(1), merchantId: 'other-merchant' };
+    expect(() =>
+      parseMaterializeShardsPayload({
+        eventMeta: sampleEventMeta(),
+        records: [wrongMerchant],
+      })
+    ).toThrow(/matching eventId and merchantId/);
+
+    const badRank = { ...sampleRecord(1), rank: 0 };
+    expect(() =>
+      parseMaterializeShardsPayload({
+        eventMeta: sampleEventMeta(),
+        records: [badRank],
+      })
+    ).toThrow(/invalid field types/);
+  });
+
+  it('rejects invalid eventMeta fields and malformed top100 entries', () => {
+    expect(() =>
+      parseMaterializeShardsPayload({
+        eventMeta: { ...sampleEventMeta(), mode: 'invalid' },
+        records: [],
+      })
+    ).toThrow(/eventMeta/);
+
+    expect(() =>
+      parseMaterializeShardsPayload({
+        eventMeta: {
+          ...sampleEventMeta(),
+          top100: [{ attemptId: 'a1', rank: -1 }],
+        },
+        records: [],
+      })
+    ).toThrow(/top100\[0\]/);
+  });
 });

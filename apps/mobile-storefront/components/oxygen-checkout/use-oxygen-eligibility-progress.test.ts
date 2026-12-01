@@ -1,5 +1,6 @@
 import { oxygenRuntimeSnapshotSchema } from '@baci/shared/oxygen';
 import { act, renderHook } from '@testing-library/react-native';
+import { OxygenClientError } from '@/services/oxygen/errors';
 import type { OxygenWorkflowController } from '@/services/oxygen/workflow';
 import { useOxygenEligibilityProgress } from './use-oxygen-eligibility-progress';
 
@@ -163,4 +164,36 @@ it('follows up an explicitly pending result automatically with bounded status ch
   } finally {
     jest.useRealTimers();
   }
+});
+
+it.each([
+  [409, 'statement_link_sent' as const],
+  [409, 'http' as const],
+  [429, 'http' as const],
+])('never loops refresh_eligibility across status refreshes after a %i response', async (status, code) => {
+  let error: OxygenClientError | null = null;
+  const execute = jest.fn(async () => {
+    error = new OxygenClientError(code, status, 'not_dispatched');
+  });
+  const controller = {
+    execute,
+    getState: () => ({ error, snapshot }),
+  } as unknown as OxygenWorkflowController;
+  const { rerender, result } = renderHook(
+    (p: { snapshot: typeof snapshot; blocked: boolean }) =>
+      useOxygenEligibilityProgress(p.snapshot, controller, p.blocked),
+    { initialProps: { snapshot, blocked: false } }
+  );
+  await act(async () => {});
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(result.current.delayed).toBe(true);
+
+  for (let i = 0; i < 6; i++) {
+    error = null;
+    rerender({ snapshot: { ...snapshot }, blocked: true });
+    await act(async () => {});
+    rerender({ snapshot: { ...snapshot }, blocked: false });
+    await act(async () => {});
+  }
+  expect(execute).toHaveBeenCalledTimes(1);
 });

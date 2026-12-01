@@ -37,6 +37,8 @@ export const PIGGYVEST_WEBHOOK_INTAKE_FUNCTIONS = [
   'plan_wallet_read',
   'plan_wallet_set_status',
   'outbox_apply_terminal',
+  'order_account_attach',
+  'order_account_claim_inflow',
 ] as const;
 
 export type PiggyvestWebhookIntakeFunction =

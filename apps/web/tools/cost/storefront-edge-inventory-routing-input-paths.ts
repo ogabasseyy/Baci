@@ -50,6 +50,7 @@ export const STOREFRONT_EDGE_INVENTORY_ROUTING_INPUT_PATHS = [
   'apps/web/src/lib/proxy/routing-policy.ts',
   'apps/web/src/lib/proxy/session-routing.ts',
   'apps/web/src/lib/proxy/slug-routing.ts',
+  'apps/web/src/lib/proxy/storefront-cache-headers.ts',
   'apps/web/src/lib/proxy/storefront-preflight.ts',
   'apps/web/src/lib/proxy/subdomain-routing.ts',
   'apps/web/src/lib/proxy/terms-redirects.ts',

@@ -20,7 +20,6 @@ import { useCartStatusOnly } from '@/components/cart/use-cart-status-only';
 import { warmCheckoutEntry } from '@/components/checkout/checkout-entry-prefetch';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
-import { MODAL_DISMISS_FALLBACK_MS } from '@/constants/modal-dismiss';
 import { useAuthStatus } from '@/hooks/use-auth-guard';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useWarmMerchantPaymentSettings } from '@/hooks/use-warm-merchant-payment-settings';
@@ -45,9 +44,6 @@ export default function CartScreen({
   const { light: triggerHaptic } = useHaptics();
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
   const [isRetryingCartLoad, setIsRetryingCartLoad] = useState(false);
-  // Keep CART_MPU unmounted until the iOS price-change modal's fade and
-  // native dismissal complete.
-  const [priceChangeDismissed, setPriceChangeDismissed] = useState(true);
 
   const cartStore = useCartStore(
     useShallow((state) => ({
@@ -165,19 +161,6 @@ export default function CartScreen({
     conditionChanges.length > 0 ||
     unavailableLines.length > 0;
 
-  useEffect(() => {
-    if (isPriceChangeVisible) setPriceChangeDismissed(false);
-  }, [isPriceChangeVisible]);
-
-  useEffect(() => {
-    if (isPriceChangeVisible || priceChangeDismissed) return undefined;
-    const fallback = setTimeout(
-      () => setPriceChangeDismissed(true),
-      MODAL_DISMISS_FALLBACK_MS
-    );
-    return () => clearTimeout(fallback);
-  }, [isPriceChangeVisible, priceChangeDismissed]);
-
   const handleRetryCartLoad = () => {
     setIsRetryingCartLoad(true);
     const rehydrateResult = useCartStore.persist.rehydrate();
@@ -250,7 +233,6 @@ export default function CartScreen({
         hasNonNegotiableCartItem={hasNonNegotiableCartItem}
         insetsTop={insets.top}
         isIdentityModalOpen={isIdentityModalOpen}
-        isPriceChangeModalOpen={isPriceChangeVisible || !priceChangeDismissed}
         itemCount={itemCount}
         items={items}
         onBulkNegotiate={openTotalNegotiation}
@@ -288,7 +270,6 @@ export default function CartScreen({
         conditionChanges={conditionChanges}
         unavailableLines={unavailableLines}
         onClose={dismissPriceChanges}
-        onDismissed={() => setPriceChangeDismissed(true)}
         colors={colors}
       />
     </>

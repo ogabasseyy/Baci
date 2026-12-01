@@ -1,6 +1,7 @@
 import { router, useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { OxygenClientError } from '@/services/oxygen/errors';
 import type { oxygenNativeSession } from '@/services/oxygen/native-session';
 import { OxygenFooterVisibility } from './OxygenActionFooter';
 import { OxygenActivatedOrderStep } from './OxygenActivatedOrderStep';
@@ -55,12 +56,22 @@ export function OxygenCheckoutWorkflow({
   );
   const refresh = async () => {
     if (refreshing || workflow.busy) return;
+    const previousError = workflow.error;
     setRefreshing(showRecovery ? 'recovery' : 'progress');
     try {
       await workflow.refresh?.();
       const state = workflow.controller?.getState();
-      if (showRecovery && state?.capabilities && !state.error)
-        setSelfieRetryAttempt((attempt) => attempt + 1);
+      const previousErrorStatus =
+        previousError instanceof OxygenClientError
+          ? previousError.status
+          : undefined;
+      const canRetrySelfieLink =
+        showRecovery &&
+        previousErrorStatus !== 409 &&
+        previousErrorStatus !== 429 &&
+        Boolean(state?.capabilities) &&
+        !state?.error;
+      if (canRetrySelfieLink) setSelfieRetryAttempt((attempt) => attempt + 1);
     } finally {
       setRefreshing(false);
     }
@@ -99,6 +110,10 @@ export function OxygenCheckoutWorkflow({
             busy={workflow.busy || Boolean(refreshing)}
             capabilityUnavailable={capabilityUnavailable}
             statementLinkSent={workflow.error?.code === 'statement_link_sent'}
+            rateLimited={
+              workflow.error instanceof OxygenClientError &&
+              workflow.error.status === 429
+            }
             onRefresh={() => void refresh()}
           />
         ) : null}

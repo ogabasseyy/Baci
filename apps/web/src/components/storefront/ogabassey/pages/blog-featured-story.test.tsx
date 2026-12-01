@@ -2,7 +2,11 @@ import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { BlogPostData } from '@/templates/registry';
-import { BLOG_LISTING_FEATURED_IMAGE_SIZES } from '@/components/storefront/ogabassey/config/blog-media';
+import {
+  BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH,
+  BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH,
+  BLOG_LISTING_FEATURED_IMAGE_SIZES,
+} from '@/components/storefront/ogabassey/config/blog-media';
 import { BlogFeaturedStory } from './blog-featured-story';
 
 interface MockCdnFormatImageProps {
@@ -10,6 +14,8 @@ interface MockCdnFormatImageProps {
   fetchPriority?: 'high' | 'low' | 'auto';
   fill?: boolean;
   loading?: 'eager' | 'lazy';
+  maxSrcSetWidth?: number;
+  minSrcSetWidth?: number;
   preload?: boolean;
   priority?: boolean;
   quality?: number;
@@ -27,6 +33,8 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
     fetchPriority,
     fill,
     loading,
+    maxSrcSetWidth,
+    minSrcSetWidth,
     preload,
     priority,
     quality,
@@ -38,6 +46,12 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
       data-fetchpriority={fetchPriority}
       data-fill={fill ? 'true' : 'false'}
       data-loading={loading}
+      data-max-srcset-width={
+        maxSrcSetWidth === undefined ? '' : String(maxSrcSetWidth)
+      }
+      data-min-srcset-width={
+        minSrcSetWidth === undefined ? '' : String(minSrcSetWidth)
+      }
       data-preload={preload ? 'true' : 'false'}
       data-priority={priority ? 'true' : 'false'}
       data-quality={quality === undefined ? '' : String(quality)}
@@ -91,9 +105,19 @@ describe('BlogFeaturedStory', () => {
       'data-sizes',
       BLOG_LISTING_FEATURED_IMAGE_SIZES
     );
+    expect(image).toHaveAttribute(
+      'data-min-srcset-width',
+      String(BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH)
+    );
+    expect(image).toHaveAttribute(
+      'data-max-srcset-width',
+      String(BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH)
+    );
     // Shared lighter blog hero quality to cut the measured Slow-4G LCP bytes.
     expect(image).toHaveAttribute('data-quality', '50');
     expect(screen.getByText('24 Jun 2026')).toBeInTheDocument();
+    expect(container.querySelectorAll('svg')).toHaveLength(0);
+    expect(screen.getByText('→')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('uses theme-aware badge colors and contrast-safe image overlay classes', () => {

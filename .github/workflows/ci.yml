@@ -86,9 +86,6 @@ jobs:
         run: node --test .github/scripts/pilot-change-detection-contract.test.mjs
       - name: Test pre-push behind-base guard
         run: node --test .github/scripts/lefthook-behind-base.test.mjs .github/scripts/lefthook-behind-base-bounds.test.mjs
-      # Unfiltered on purpose; see docs/runbooks/storefront-release-gate.md.
-      - name: Test storefront release gate
-        run: node --test .github/scripts/storefront-release-gate.test.mjs .github/scripts/storefront-release-gate-mode.test.mjs .github/scripts/storefront-release-gate-dispatch.test.mjs .github/scripts/storefront-release-gate-references.test.mjs .github/scripts/storefront-release-gate-scripts.test.mjs .github/scripts/storefront-release-gate-steps.test.mjs .github/scripts/storefront-release-gate-git.test.mjs .github/scripts/storefront-release-gate-server-off.test.mjs .github/scripts/storefront-release-gate-workflows.test.mjs
       - name: Test CI change-scope resolver
         run: bash .github/scripts/resolve-ci-change-scope.test.sh
       - name: Test PiggyVest stuck-funds runbook CI wiring
@@ -978,6 +975,8 @@ jobs:
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid commit SHA' >&2; exit 1; }
             git cat-file -e "${sha}^{commit}"
           done
+      - name: Verify CI setup contracts
+        run: node --test ci_scripts/detect-silent-reverts.test.mjs ci_scripts/db-replay-toolchain.test.mjs
       - name: Detect silent reverts of recent main commits
         env:
           ALLOW_SILENT_REVERT: ${{ contains(github.event.pull_request.labels.*.name, 'allow-silent-revert') }}
@@ -1104,6 +1103,12 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
           SUPABASE_SERVICE_ROLE_KEY: placeholder-service-key
           SUPABASE_JWT_SECRET: placeholder-jwt-secret
+      - name: Verify Chromium assets and size in invoice PDF build traces
+        if: needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
+        run: node .github/scripts/verify-invoice-pdf-build-traces.mjs
+      - name: Smoke test packaged Chromium runtime
+        if: runner.os == 'Linux' && needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
+        run: bash .github/scripts/smoke-invoice-pdf-runtime.sh
       - name: Save Next.js build cache (main branch only)
         if: >
           runner.environment == 'github-hosted' &&

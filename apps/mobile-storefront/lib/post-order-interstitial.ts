@@ -5,6 +5,7 @@ import { getMobileAdUnitId } from '@/config/mobile-ad-placements';
 import { trackEvent } from '@/services/analytics-core';
 import { initializeQuizMobileAds } from '@/services/initialize-quiz-mobile-ads';
 import { trackInterstitialPaidEvent } from './interstitial-paid-event';
+import { isCurrentCustomerAgeVerified } from './is-current-customer-age-verified';
 
 /**
  * Post-order interstitial, capped to one presentation per app session so a
@@ -87,7 +88,9 @@ export async function maybeShowPostOrderInterstitial(
       attemptState = 'idle';
       return 'skipped';
     }
-    const { canRequestAds } = await initializeQuizMobileAds();
+    const { canRequestAds } = await initializeQuizMobileAds(undefined, {
+      ageVerified: isCurrentCustomerAgeVerified(),
+    });
     if (!canRequestAds) {
       attemptState = 'idle';
       return 'skipped';

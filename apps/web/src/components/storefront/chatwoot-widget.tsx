@@ -14,15 +14,25 @@ import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style'
 import { ChatwootInlineCartBridge } from './ogabassey/components/chat/chatwoot-inline-cart-bridge';
 import {
   type ChatwootWidgetConfig,
+  getChatwootWidgetConfigKey,
   useChatwootWidgetLifecycle,
 } from './use-chatwoot-widget-lifecycle';
 
+export {
+  CHATWOOT_OPEN_EVENT,
+  requestChatwootOpen,
+} from './request-chatwoot-open';
 export type { ChatwootWidgetConfig };
 
 const ChatwootSupportActiveContext = createContext(false);
+const ChatwootLauncherSuppressedContext = createContext(false);
 
 export function useChatwootSupportActive(): boolean {
   return useContext(ChatwootSupportActiveContext);
+}
+
+export function useChatwootLauncherSuppressed(): boolean {
+  return useContext(ChatwootLauncherSuppressedContext);
 }
 
 /**
@@ -33,18 +43,27 @@ export function useChatwootSupportActive(): boolean {
 function ChatwootWidgetRuntime({
   config,
   onWidgetStartedChange,
+  onFallbackKeyChange,
 }: {
   config: ChatwootWidgetConfig | null;
   onWidgetStartedChange: (started: boolean) => void;
+  onFallbackKeyChange: (fallbackKey: string | null) => void;
 }) {
-  const widgetStarted = useChatwootWidgetLifecycle(config);
+  const widgetStarted = useChatwootWidgetLifecycle(config, {
+    onFallbackKeyChange,
+  });
   useChatwootCustomerLink(config?.storeSlug, widgetStarted);
 
   useLayoutEffect(() => {
     onWidgetStartedChange(widgetStarted);
   }, [onWidgetStartedChange, widgetStarted]);
 
-  useEffect(() => () => onWidgetStartedChange(false), [onWidgetStartedChange]);
+  useEffect(() => {
+    return () => {
+      onWidgetStartedChange(false);
+      onFallbackKeyChange(null);
+    };
+  }, [onFallbackKeyChange, onWidgetStartedChange]);
 
   return (
     <>
@@ -64,22 +83,31 @@ function ChatwootWidgetRuntime({
 
 export function ChatwootWidget({
   config,
+  configPending = false,
   children,
 }: {
   config: ChatwootWidgetConfig | null;
+  configPending?: boolean;
   children: ReactNode;
 }) {
   const [widgetStarted, setWidgetStarted] = useState(false);
+  const [fallbackKey, setFallbackKey] = useState<string | null>(null);
+  const configKey = getChatwootWidgetConfigKey(config);
+  const launcherSuppressed =
+    configPending || (Boolean(configKey) && fallbackKey !== configKey);
 
   return (
     <ChatwootSupportActiveContext.Provider value={widgetStarted}>
-      {children}
-      <Suspense fallback={null}>
-        <ChatwootWidgetRuntime
-          config={config}
-          onWidgetStartedChange={setWidgetStarted}
-        />
-      </Suspense>
+      <ChatwootLauncherSuppressedContext.Provider value={launcherSuppressed}>
+        {children}
+        <Suspense fallback={null}>
+          <ChatwootWidgetRuntime
+            config={config}
+            onWidgetStartedChange={setWidgetStarted}
+            onFallbackKeyChange={setFallbackKey}
+          />
+        </Suspense>
+      </ChatwootLauncherSuppressedContext.Provider>
     </ChatwootSupportActiveContext.Provider>
   );
 }

@@ -49,7 +49,7 @@ describe('analytics delivery authority manifest', () => {
       manifest.callerScopedRouteHashes[
         'apps/web/src/app/api/analytics/ads/route.ts'
       ]
-    ).toBe('dc74e421113d3447a816559282bcd0612c49d68d92403cafe5e9cb7001a35e50');
+    ).toBe('5b988e74e349d2eb8178d1da9a06ed1d9105f52342b30279ed2ee399a5e74786');
     expect(manifest.platformRouteHash).toEqual({
       path: 'apps/web/src/app/api/platform/events/route.ts',
       sha256:

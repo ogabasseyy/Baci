@@ -67,6 +67,12 @@ const WEB_CRON_CONFIG = new Map([
     { method: 'GET', timeoutMs: 6 * 60_000 },
   ],
   [
+    // Finishes Ogabassey invoice payments the PiggyVest webhook already
+    // claimed. Every minute; the route's own deadline is 60s, so 2 minutes.
+    '/api/cron/piggyvest-invoice-confirm',
+    { method: 'GET', timeoutMs: 2 * 60_000 },
+  ],
+  [
     // Read-only PiggyVest degraded-health check (counts only); inert until
     // PIGGYVEST_DEGRADED_ALERTS_ENABLED=true. Two short reads, so 2 minutes.
     '/api/cron/piggyvest-degraded-health',

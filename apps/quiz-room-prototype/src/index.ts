@@ -24,6 +24,8 @@ import {
   DemoStateEngine,
   type DemoTelemetryInput,
 } from './demo-state';
+import { orchestrateInitRooms } from './init-rooms-orchestrator';
+import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
 import {
   handleQuizQueueBatch,
@@ -270,7 +272,20 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
       const url = new URL(request.url);
       if (request.method === 'POST' && url.pathname === '/internal/init') {
         const config = await readJsonBody<QuizEventConfig>(request);
-        this.engine.initialize(config);
+        const epochHeader = request.headers.get('X-Quiz-Provisioning-Epoch');
+        let provisioningEpoch: number | undefined;
+        if (epochHeader !== null) {
+          const parsedEpoch = Number(epochHeader);
+          if (!Number.isInteger(parsedEpoch) || parsedEpoch <= 0) {
+            throw new QuizRoomError(
+              'QUIZ_INVALID_INPUT',
+              'X-Quiz-Provisioning-Epoch must be a positive integer',
+              400
+            );
+          }
+          provisioningEpoch = parsedEpoch;
+        }
+        this.engine.initialize(config, provisioningEpoch);
         if (this.env.EVENT_COORDINATOR) {
           await this.refreshControlStateIfStale(config.eventId, Date.now());
         }
@@ -781,6 +796,68 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         this.engine.freezeExpectedRooms(body);
         return jsonResponse({ ok: true });
       }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/init-rooms/begin'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          endsAtMs: number;
+          expectedRoomIds: readonly string[];
+          configDigest: string;
+          attemptId: string;
+          nowMs?: number;
+        }>(request);
+        const result = this.engine.beginInitProvisioning({
+          ...body,
+          nowMs: body.nowMs ?? Date.now(),
+        });
+        return jsonResponse({ ok: true, ...result });
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/init-rooms/renew'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          attemptId: string;
+          nowMs?: number;
+        }>(request);
+        this.engine.renewInitProvisioning({
+          ...body,
+          nowMs: body.nowMs ?? Date.now(),
+        });
+        return jsonResponse({ ok: true });
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/init-rooms/commit'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          endsAtMs: number;
+          expectedRoomIds: readonly string[];
+          configDigest: string;
+          attemptId: string;
+          nowMs?: number;
+        }>(request);
+        this.engine.commitInitProvisioning({
+          ...body,
+          nowMs: body.nowMs ?? Date.now(),
+        });
+        return jsonResponse({ ok: true });
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/init-rooms/release'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          attemptId: string;
+        }>(request);
+        this.engine.releaseInitProvisioning(body);
+        return jsonResponse({ ok: true });
+      }
       if (request.method === 'POST' && url.pathname === '/internal/sweep') {
         const body = await readJsonBody<{
           eventId: string;
@@ -1064,73 +1141,17 @@ export default {
           request.headers.get('Authorization'),
           env.QUIZ_INTERNAL_COORDINATOR_SECRET
         );
-        const body = await readJsonBody<{
-          roomIds: readonly string[];
-          config: QuizEventConfig;
-        }>(request);
-        await Promise.all(
-          body.roomIds.map(async (roomId) => {
-            const stub = getWeurStub(env.QUIZ_ROOM, roomId);
-            const res = await stub.fetch(
-              'https://room.internal/internal/init',
-              {
-                method: 'POST',
-                body: JSON.stringify(body.config),
-              }
-            );
-            if (!res.ok) {
-              throw new QuizRoomError(
-                'QUIZ_ROOM_INIT_FAILED',
-                `Failed to init room ${roomId}`,
-                res.status
-              );
-            }
+        const rawBody = await readJsonBody<unknown>(request);
+        const { roomIds, config } = parseInitRoomsPayload(rawBody);
+        return jsonResponse(
+          await orchestrateInitRooms({
+            roomIds,
+            config,
+            getCoordinatorStub: (eventId) =>
+              getWeurStub(env.EVENT_COORDINATOR, eventId),
+            getRoomStub: (roomId) => getWeurStub(env.QUIZ_ROOM, roomId),
           })
         );
-        const coordStub = getWeurStub(
-          env.EVENT_COORDINATOR,
-          body.config.eventId
-        );
-        const freezeRes = await coordStub.fetch(
-          'https://coord.internal/internal/freeze',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              eventId: body.config.eventId,
-              endsAtMs: body.config.endsAtMs,
-              expectedRoomIds: body.roomIds,
-            }),
-          }
-        );
-        if (!freezeRes.ok) {
-          throw new QuizRoomError(
-            'QUIZ_COORDINATOR_FREEZE_FAILED',
-            `Failed to freeze coordinator for ${body.config.eventId}`,
-            freezeRes.status
-          );
-        }
-        const refreshRes = await coordStub.fetch(
-          'https://coord.internal/internal/control-state/refresh',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              eventId: body.config.eventId,
-              updatedAtMs: Date.now(),
-            }),
-          }
-        );
-        if (!refreshRes.ok) {
-          throw new QuizRoomError(
-            'QUIZ_CONTROL_STATE_REFRESH_FAILED',
-            `Failed to refresh coordinator control state for ${body.config.eventId}`,
-            refreshRes.status
-          );
-        }
-        return jsonResponse({
-          ok: true,
-          eventId: body.config.eventId,
-          roomCount: body.roomIds.length,
-        });
       }
 
       if (request.method === 'POST' && path === '/api/quiz/admin/seal-room') {

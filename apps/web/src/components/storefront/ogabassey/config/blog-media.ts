@@ -52,6 +52,17 @@ export const BLOG_LISTING_FEATURED_IMAGE_SIZES =
 export const BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH = 750;
 
 /**
+ * Width bounds for blog listing featured-story hero `srcSet` candidates.
+ *
+ * Lower bound `384` trims unused sub-384w thumbnail rungs, while upper bound
+ * `1920` preserves high-DPR desktop/tablet sharpness for the `1400px` max
+ * container in `BLOG_LISTING_FEATURED_IMAGE_SIZES` and drops oversized
+ * 2048–3840w rungs from `<link rel="preload">` and `<picture>`.
+ */
+export const BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH = 384;
+export const BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH = 1920;
+
+/**
  * Responsive `sizes` for blog listing grid cards (1/2/3 columns inside the
  * `max-w-[1400px]` `px-4 md:px-6` container with `gap-8`):
  * - Mobile (<768px): 1 column -> `calc(100vw - 2rem)` (358px at 390px)
@@ -72,3 +83,12 @@ export const BLOG_LISTING_CARD_IMAGE_SIZES =
  */
 export const BLOG_LISTING_CARD_MIN_SRCSET_WIDTH = 384;
 export const BLOG_LISTING_CARD_MAX_SRCSET_WIDTH = 750;
+
+/**
+ * Explicit intrinsic dimensions (`16:10` matching the card container aspect
+ * and `750w` max card srcSet bucket) for `BlogPostCard` lazy `<img>` elements
+ * so Chrome reserves layout height before CSS/images load and emits zero
+ * missing-dimensions issues.
+ */
+export const BLOG_LISTING_CARD_IMAGE_WIDTH = 750;
+export const BLOG_LISTING_CARD_IMAGE_HEIGHT = 469;

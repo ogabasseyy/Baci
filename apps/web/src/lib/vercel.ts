@@ -83,32 +83,40 @@ export const vercel = {
   /**
    * Add a domain to the Vercel project
    */
-  addDomain: (domain: string): Promise<VercelDomainResponse> => {
+  addDomain: (
+    domain: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<VercelDomainResponse> => {
     const config = getConfig();
     return fetchVercel(`/v10/projects/${config.projectId}/domains`, {
       method: 'POST',
       body: JSON.stringify({ name: domain }),
+      signal: options?.signal,
     });
   },
 
   /**
    * Verify a domain
    */
-  verifyDomain: (domain: string): Promise<VercelVerifyResponse> => {
+  verifyDomain: (
+    domain: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<VercelVerifyResponse> => {
     const config = getConfig();
     return fetchVercel(
       `/v9/projects/${config.projectId}/domains/${domain}/verify`,
-      { method: 'POST' }
+      { method: 'POST', signal: options?.signal }
     );
   },
 
   /**
    * Remove a domain from the Vercel project
    */
-  removeDomain: (domain: string) => {
+  removeDomain: (domain: string, options?: { signal?: AbortSignal }) => {
     const config = getConfig();
     return fetchVercel(`/v9/projects/${config.projectId}/domains/${domain}`, {
       method: 'DELETE',
+      signal: options?.signal,
     });
   },
 

@@ -5,6 +5,7 @@ import type { ImeiAccessClient } from '@/lib/imei-access';
 import {
   isInsufficientWalletBalanceError,
   readCustomerWalletBalance,
+  redeemImeiWalletAndBeginProviderSubmission,
   redeemImeiWalletPayment,
 } from '@/lib/imei-lookup-fulfillment';
 import { submitPetrockLookup } from './petrock-submission-flow';
@@ -132,6 +133,7 @@ export async function executeImeiLookup({
       try {
         return await submitPetrockLookup({
           amount,
+          begin: redeemImeiWalletAndBeginProviderSubmission,
           binding,
           checksIncluded: serviceTier.checksIncluded,
           customerId: customer.id,

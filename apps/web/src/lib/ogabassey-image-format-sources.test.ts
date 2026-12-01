@@ -262,4 +262,31 @@ describe('getOgabasseyImageFormatProps', () => {
       '/images/width=1200/cover.jpg?w=500&q=75'
     );
   });
+
+  it('preserves explicit integer dimensions alongside responsive sizes and srcSet bounds without fill styles', () => {
+    const cover = `${CDN}/core-assets/blog/post/cover.jpg`;
+    const result = getOgabasseyImageFormatProps({
+      src: cover,
+      width: 750,
+      height: 469,
+      alt: 'Blog card',
+      loading: 'lazy',
+      fetchPriority: 'low',
+      quality: 50,
+      sizes: '(max-width: 767px) calc(100vw - 2rem), 430px',
+      minSrcSetWidth: 384,
+      maxSrcSetWidth: 750,
+    });
+
+    expect(result.imgProps.width).toBe(750);
+    expect(result.imgProps.height).toBe(469);
+    expect(result.imgProps.loading).toBe('lazy');
+    expect(result.imgProps.style?.position).toBeUndefined();
+    expect(result.avifSource?.srcSet).toBe(
+      `${CDN}/image/width=384,quality=50,format=avif/core-assets/blog/post/cover.jpg 384w, ${CDN}/image/width=640,quality=50,format=avif/core-assets/blog/post/cover.jpg 640w, ${CDN}/image/width=750,quality=50,format=avif/core-assets/blog/post/cover.jpg 750w`
+    );
+    expect(result.imgProps.srcSet).toBe(
+      `${CDN}/image/width=384,quality=50,format=jpeg/core-assets/blog/post/cover.jpg 384w, ${CDN}/image/width=640,quality=50,format=jpeg/core-assets/blog/post/cover.jpg 640w, ${CDN}/image/width=750,quality=50,format=jpeg/core-assets/blog/post/cover.jpg 750w`
+    );
+  });
 });

@@ -1,5 +1,6 @@
 import { BUSINESS_TYPES } from '@/config/business-types';
 import type { PlatformBlogPost } from '@/lib/platform-blog';
+import { sanitizeOnboardingStoreName } from '@/lib/sanitize-onboarding-store-name';
 
 export type BlogOnboardingPostInput = Pick<
   PlatformBlogPost,
@@ -45,7 +46,7 @@ const CATEGORY_HINTS: ReadonlyArray<{
   },
 ];
 
-function inferOnboardingCategoryFromPost(
+export function inferOnboardingCategoryFromPost(
   post: BlogOnboardingPostInput
 ): string | null {
   const validIds = new Set(
@@ -67,7 +68,10 @@ function inferOnboardingCategoryFromPost(
   return null;
 }
 
-export function buildBlogOnboardingHref(post: BlogOnboardingPostInput): string {
+export function buildBlogOnboardingHref(
+  post: BlogOnboardingPostInput,
+  storeName?: string
+): string {
   const params = new URLSearchParams({
     source: 'blog',
     article: post.slug,
@@ -75,6 +79,10 @@ export function buildBlogOnboardingHref(post: BlogOnboardingPostInput): string {
   const category = inferOnboardingCategoryFromPost(post);
   if (category) {
     params.set('category', category);
+  }
+  const sanitizedName = sanitizeOnboardingStoreName(storeName);
+  if (sanitizedName) {
+    params.set('name', sanitizedName);
   }
   return `/onboarding?${params.toString()}`;
 }

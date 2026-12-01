@@ -7,6 +7,7 @@ import {
   PUBLIC_IMEI_SERVICE_TIERS,
 } from '@baci/shared/imei';
 import { resolveImeiProviderBinding } from '@/lib/imei-providers/tier-bindings';
+import { isWalletPayableImeiProvider } from './imei-wallet-pay-providers';
 
 /** Narrow getter injection keeps environment authority in the existing route. */
 export interface ImeiCapabilitiesConfiguration {
@@ -84,14 +85,14 @@ export function getAvailableImeiTierKeys(
 }
 
 /**
- * The advertised checks the savings wallet can pay for: wallet pay only
- * accepts Sickw-run checks, and which checks Petrock runs is server
- * configuration the app can't see, so the server says it here.
+ * The advertised checks the savings wallet can pay for: those run on Sickw or
+ * Petrock (the providers wallet pay delivers), said by the server because
+ * which provider runs a check is server configuration the app can't see.
  */
 export function getWalletPayableImeiTierKeys(
   input: CapabilitiesInput
 ): ImeiServiceTierKey[] {
   return advertisedImeiTiers(input)
-    .filter(({ provider }) => provider === 'sickw')
+    .filter(({ provider }) => isWalletPayableImeiProvider(provider))
     .map(({ tierKey }) => tierKey);
 }

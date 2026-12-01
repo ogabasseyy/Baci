@@ -122,7 +122,7 @@ export function QuizRulesModal({
             top: insets.top + QUIZ_RULES_BANNER_TOP_GAP,
           }}
         >
-          {bannerFits ? <AdSlot placement="FOOTER_ANCHOR" /> : null}
+          {visible && bannerFits ? <AdSlot placement="FOOTER_ANCHOR" /> : null}
         </View>
         <View
           accessibilityViewIsModal

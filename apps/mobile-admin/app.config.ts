@@ -175,8 +175,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-notifications',
       {
-        icon: './assets/images/icon.png',
-        color: '#000000',
+        // Android draws the status-bar icon from transparency alone, so this
+        // must be a white outline on a transparent background. The full-colour
+        // app icon shows up there as a solid square.
+        icon: './assets/images/notification-icon.png',
+        color: '#23255D',
         defaultChannel: 'orders',
       },
     ],

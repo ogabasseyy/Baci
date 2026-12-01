@@ -9,16 +9,16 @@ import { beforeAll, describe, expect, it } from 'vitest';
 const directory = dirname(fileURLToPath(import.meta.url));
 let compiled: Root;
 
-describe('published blog typography', () => {
-  beforeAll(async () => {
-    const from = join(directory, 'storefront-blog.css');
-    const result = await postcss([tailwind({ optimize: true })]).process(
-      await readFile(from, 'utf8'),
-      { from, map: false }
-    );
-    compiled = postcss.parse(result.css);
-  }, 30_000);
+beforeAll(async () => {
+  const from = join(directory, 'storefront-blog.css');
+  const result = await postcss([tailwind({ optimize: true })]).process(
+    await readFile(from, 'utf8'),
+    { from, map: false }
+  );
+  compiled = postcss.parse(result.css);
+}, 30_000);
 
+describe('published blog typography', () => {
   it('keeps underlined article links on the readable foreground token', () => {
     const colors: string[] = [];
     compiled.walkRules((rule) => {
@@ -48,6 +48,22 @@ describe('published blog typography', () => {
       }
     });
     expect(values.some((value) => value.includes('var(--'))).toBe(true);
+  });
+
+  it('emits BlogPostCard geometry and stretched-link utilities in storefront-blog.css', () => {
+    const selectors = new Set<string>();
+    compiled.walkRules((rule) => {
+      selectors.add(rule.selector);
+    });
+
+    for (const selector of ['.h-64', '.h-full', '.w-full', '.object-cover']) {
+      expect(selectors.has(selector)).toBe(true);
+    }
+    expect(
+      Array.from(selectors).some((selector) =>
+        selector.includes('after\\:absolute')
+      )
+    ).toBe(true);
   });
 });
 
@@ -85,4 +101,44 @@ describe('blog sheets compiled in layout order', () => {
       expect(count).toBe(1);
     }
   }, 30_000);
+
+  it('emits footer layout and 24x24px touch-target utilities on blog routes', () => {
+    const expectedRules: [RegExp, string[]][] = [
+      [
+        /^\.min-h-6$/,
+        ['min-height:1.5rem', 'min-height:calc(var(--spacing)*6)'],
+      ],
+      [/^\.min-w-6$/, ['min-width:1.5rem', 'min-width:calc(var(--spacing)*6)']],
+      [
+        /^\.leading-6$/,
+        ['line-height:1.5rem', 'line-height:calc(var(--spacing)*6)'],
+      ],
+      [/space-y-2/, ['calc(var(--spacing)*2)']],
+      [
+        /^\.lg\\:grid-cols-4$/,
+        ['grid-template-columns:repeat(4,minmax(0,1fr))'],
+      ],
+      [/^\.min-h-\\\[900px\\\]$/, ['min-height:900px']],
+    ];
+
+    expect(compiled.toString().replace(/\s+/g, '')).toContain(
+      '--spacing:.25rem'
+    );
+
+    for (const [selectorPattern, expectedDecls] of expectedRules) {
+      const ruleBodies: string[] = [];
+      compiled.walkRules((rule) => {
+        if (selectorPattern.test(rule.selector)) {
+          ruleBodies.push(rule.toString());
+        }
+      });
+      const joined = ruleBodies.join('\n');
+      const normalized = joined.replace(/\s+/g, '');
+      expect(joined, selectorPattern.source).not.toBe('');
+      expect(
+        expectedDecls.some((decl) => normalized.includes(decl)),
+        `${selectorPattern.source} should match one of ${expectedDecls.join(', ')} in ${joined}`
+      ).toBe(true);
+    }
+  });
 });

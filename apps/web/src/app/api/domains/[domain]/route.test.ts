@@ -77,12 +77,38 @@ function createDeleteQuery() {
 function createSupabase() {
   return {
     from: vi.fn((table: string) => {
+      if (table === 'domain_provider_bindings') {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: null,
+                error: null,
+              }),
+            })),
+          })),
+        };
+      }
+
       if (table !== 'domains') {
         throw new Error(`Unexpected table: ${table}`);
       }
 
       return {
         delete: vi.fn(() => createDeleteQuery()),
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  domain: 'shop.example.com',
+                  id: 'domain-1',
+                },
+                error: null,
+              }),
+            })),
+          })),
+        })),
       };
     }),
   };

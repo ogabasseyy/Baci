@@ -95,4 +95,83 @@ describe('internalRevalidateBlogBodySchema', () => {
       }).success
     ).toBe(false);
   });
+
+  it('accepts platform scope with omitted or trimmed postSlugs', () => {
+    const indexOnly = internalRevalidateBlogBodySchema.safeParse({
+      scope: 'platform',
+    });
+    expect(indexOnly.success).toBe(true);
+    expect(indexOnly.data).toEqual({ scope: 'platform' });
+
+    const withSlugs = internalRevalidateBlogBodySchema.safeParse({
+      scope: 'platform',
+      postSlugs: [' fashion-store-guide ', ' cost-breakdown '],
+    });
+    expect(withSlugs.success).toBe(true);
+    expect(withSlugs.data).toEqual({
+      scope: 'platform',
+      postSlugs: ['fashion-store-guide', 'cost-breakdown'],
+    });
+  });
+
+  it('enforces platform postSlugs min, max, and slug length boundaries', () => {
+    expect(
+      internalRevalidateBlogBodySchema.safeParse({
+        scope: 'platform',
+        postSlugs: [],
+      }).success
+    ).toBe(false);
+
+    expect(
+      internalRevalidateBlogBodySchema.safeParse({
+        scope: 'platform',
+        postSlugs: Array.from({ length: 250 }, (_, index) => `post-${index}`),
+      }).success
+    ).toBe(true);
+
+    expect(
+      internalRevalidateBlogBodySchema.safeParse({
+        scope: 'platform',
+        postSlugs: Array.from({ length: 251 }, (_, index) => `post-${index}`),
+      }).success
+    ).toBe(false);
+
+    expect(
+      internalRevalidateBlogBodySchema.safeParse({
+        scope: 'platform',
+        postSlugs: ['   '],
+      }).success
+    ).toBe(false);
+
+    expect(
+      internalRevalidateBlogBodySchema.safeParse({
+        scope: 'platform',
+        postSlugs: ['x'.repeat(256)],
+      }).success
+    ).toBe(false);
+  });
+
+  it('rejects invalid scope, unknown keys, and mixed merchant+platform payloads', () => {
+    expect(
+      internalRevalidateBlogBodySchema.safeParse({
+        scope: 'merchant',
+        postSlugs: ['post'],
+      }).success
+    ).toBe(false);
+
+    expect(
+      internalRevalidateBlogBodySchema.safeParse({
+        scope: 'platform',
+        extraField: true,
+      }).success
+    ).toBe(false);
+
+    expect(
+      internalRevalidateBlogBodySchema.safeParse({
+        scope: 'platform',
+        identifiers: ['ogabassey.com'],
+        postSlugs: ['post'],
+      }).success
+    ).toBe(false);
+  });
 });

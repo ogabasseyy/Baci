@@ -103,6 +103,41 @@ export function releaseTriggerFailures(name, text, expectedTags) {
   return failures;
 }
 
+const EXPECTED_RESTORED_PATHS = [
+  'apps/mobile-storefront/**',
+  'packages/shared/**',
+  'package.json',
+  'pnpm-workspace.yaml',
+  '.npmrc',
+  'patches/**',
+  'pnpm-lock.yaml',
+];
+
+/** Failures for a post-cutover store release workflow: main branch/path push, owner tag push, and manual dispatch. */
+export function restoredReleaseTriggerFailures(name, text, expectedTags) {
+  const { events, error } = readWorkflowTriggers(text);
+  if (error) return [`${name} ${error}`];
+  const failures = [];
+  const names = eventNames(events);
+  if (names.join(',') !== 'push,workflow_dispatch') {
+    failures.push(`${name} must trigger on push and workflow_dispatch (found: ${names.join(', ')})`);
+  }
+  const push = events.get('push') ?? new Map();
+  const branches = push.get('branches') ?? [];
+  if (JSON.stringify(branches) !== JSON.stringify(['main'])) {
+    failures.push(`${name} push trigger must target branches: [main] (found: ${JSON.stringify(branches)})`);
+  }
+  const paths = push.get('paths') ?? [];
+  if (JSON.stringify(paths) !== JSON.stringify(EXPECTED_RESTORED_PATHS)) {
+    failures.push(`${name} push trigger must include restored storefront paths`);
+  }
+  const tags = push.get('tags') ?? [];
+  if (JSON.stringify(tags) !== JSON.stringify(expectedTags)) {
+    failures.push(`${name} must keep its owner release tag ${expectedTags.join(', ')}`);
+  }
+  return failures;
+}
+
 /** Failures for a workflow that may only ever start from a manual dispatch. */
 export function dispatchOnlyFailures(name, text) {
   const { events, error } = readWorkflowTriggers(text);

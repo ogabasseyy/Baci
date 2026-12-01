@@ -207,6 +207,7 @@ describe('runSubmitOnboardingWorkflow', () => {
       businessName: 'Kicks Hub',
       merchantId: 'merchant-1',
       merchantSlug: 'kicks-hub-ng',
+      isNewlyCompleted: true,
     });
   });
 
@@ -244,6 +245,7 @@ describe('runSubmitOnboardingWorkflow', () => {
       businessName: 'Kicks Hub',
       merchantId: 'merchant-1',
       merchantSlug: 'old-live-slug',
+      isNewlyCompleted: false,
     });
   });
 

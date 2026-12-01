@@ -1,6 +1,10 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@/lib/merchant-feature-gates', () => ({
+  requireMerchantFeatureAccess: vi.fn().mockResolvedValue(null),
+}));
+
 const authenticate = vi.fn();
 const access = vi.fn();
 const permission = vi.fn();

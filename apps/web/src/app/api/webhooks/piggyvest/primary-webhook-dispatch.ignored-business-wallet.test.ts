@@ -120,4 +120,27 @@ describe('dispatchPrimaryPiggyvestIntake ignored business subaccount interest pa
     });
     expect(mocks.primaryInterestWebhookResponse).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['bank'],
+    ['custody'],
+  ] as const)('falls through to key-family quarantine for unauthorized %s-only deliveries', async (family) => {
+    const response = await dispatchPrimaryPiggyvestIntake({
+      rawBody,
+      signature: 'sig',
+      matchedSecret: 'secret',
+      event,
+      families: [family],
+      env: {
+        NODE_ENV: 'test',
+        PIGGYVEST_IGNORED_BUSINESS_WALLET_IDS: pvbWallet,
+      },
+      createClient: () => {
+        throw new Error('legacy client must not be called');
+      },
+    });
+
+    expect(response).toBeNull();
+    expect(mocks.primaryInterestWebhookResponse).not.toHaveBeenCalled();
+  });
 });

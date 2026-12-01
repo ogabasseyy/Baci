@@ -181,7 +181,18 @@ export async function dispatchPrimaryPiggyvestIntake(input: {
         );
       if (primary) return primary;
     }
-    if (isIgnoredPiggyvestBusinessWallet(input.event.pvb_wallet, env)) {
+    if (
+      (input.families.includes('interest') ||
+        authorizesLegacyHandling(input.event.eventType, input.families)) &&
+      isIgnoredPiggyvestBusinessWallet(input.event.pvb_wallet, env)
+    ) {
+      console.info(
+        '[PiggyVest Webhook] Ignored configured business subaccount interest payout',
+        {
+          eventId: input.event.eventId,
+          walletId: input.event.pvb_wallet,
+        }
+      );
       return NextResponse.json(
         { received: true, ignored: true },
         { status: 200, headers: noStore }

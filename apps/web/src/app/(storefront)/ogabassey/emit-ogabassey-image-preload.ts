@@ -14,12 +14,17 @@ interface EmitOgabasseyImagePreloadInput {
   src: string;
 }
 
+const DEFAULT_PRELOAD_WIDTH = 750;
+
 function clampPreloadWidth(
   preloadWidth: number,
   minSrcSetWidth?: number,
   maxSrcSetWidth?: number
 ): number {
-  let width = preloadWidth;
+  let width =
+    Number.isFinite(preloadWidth) && preloadWidth > 0
+      ? Math.round(preloadWidth)
+      : DEFAULT_PRELOAD_WIDTH;
   if (
     typeof minSrcSetWidth === 'number' &&
     Number.isFinite(minSrcSetWidth) &&

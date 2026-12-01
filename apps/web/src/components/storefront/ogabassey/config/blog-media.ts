@@ -54,13 +54,13 @@ export const BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH = 750;
 /**
  * Width bounds for blog listing featured-story hero `srcSet` candidates.
  *
- * Matches the prewarmed `384–1440w` blog hero ladder in
- * `ogabassey-image-prewarm-pairs.ts` and the `1400px` max container in
- * `BLOG_LISTING_FEATURED_IMAGE_SIZES`, trimming sub-384w thumbnails and
- * cold 1920–3840w candidates from `<link rel="preload">` and `<picture>`.
+ * Lower bound `384` trims unused sub-384w thumbnail rungs, while upper bound
+ * `1920` preserves high-DPR desktop/tablet sharpness for the `1400px` max
+ * container in `BLOG_LISTING_FEATURED_IMAGE_SIZES` and drops oversized
+ * 2048–3840w rungs from `<link rel="preload">` and `<picture>`.
  */
 export const BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH = 384;
-export const BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH = 1440;
+export const BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH = 1920;
 
 /**
  * Responsive `sizes` for blog listing grid cards (1/2/3 columns inside the

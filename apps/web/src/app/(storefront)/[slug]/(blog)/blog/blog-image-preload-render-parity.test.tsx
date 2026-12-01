@@ -104,8 +104,9 @@ function expectBoundedHeroSrcSet(srcSet: string): void {
   );
   expect(widths.length).toBeGreaterThanOrEqual(4);
   expect(Math.min(...widths)).toBeGreaterThanOrEqual(384);
-  expect(Math.max(...widths)).toBeLessThanOrEqual(1440);
-  expect(srcSet).not.toMatch(/\b(?:32|256|1920|2048|3840)w\b/);
+  expect(Math.max(...widths)).toBeLessThanOrEqual(1920);
+  expect(srcSet).toContain('1920w');
+  expect(srcSet).not.toMatch(/\b(?:32|256|2048|3840)w\b/);
 }
 
 describe('OgaBassey blog image preload-vs-render parity', () => {

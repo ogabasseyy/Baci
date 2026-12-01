@@ -98,4 +98,35 @@ describe('emitOgabasseyImagePreload', () => {
       })
     );
   });
+
+  it('falls back safely when preloadWidth is non-finite or non-positive', () => {
+    emitOgabasseyImagePreload({
+      maxSrcSetWidth: 1920,
+      minSrcSetWidth: 384,
+      preloadWidth: Number.NaN,
+      quality: 50,
+      sizes: '100vw',
+      src: 'https://cdn.ogabassey.com/core-assets/blog/post/hero.jpg',
+    });
+
+    expect(preload).toHaveBeenCalledWith(
+      'https://cdn.ogabassey.com/image/width=750,quality=50,format=avif/core-assets/blog/post/hero.jpg',
+      expect.objectContaining({ type: 'image/avif' })
+    );
+
+    vi.mocked(preload).mockClear();
+    emitOgabasseyImagePreload({
+      maxSrcSetWidth: 1920,
+      minSrcSetWidth: 640,
+      preloadWidth: 0,
+      quality: 50,
+      sizes: '100vw',
+      src: 'https://cdn.ogabassey.com/core-assets/blog/post/hero.jpg',
+    });
+
+    expect(preload).toHaveBeenCalledWith(
+      'https://cdn.ogabassey.com/image/width=750,quality=50,format=avif/core-assets/blog/post/hero.jpg',
+      expect.objectContaining({ type: 'image/avif' })
+    );
+  });
 });

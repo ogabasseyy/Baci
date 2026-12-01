@@ -79,7 +79,7 @@ describe('BlogCrawlDiscoveryLinks', () => {
     ]);
   });
 
-  it('includes a nearby window around the current page while staying within the 12-link cap', () => {
+  it('includes a nearby window around the current page and preserves upper milestones within the 12-link cap', () => {
     render(
       <BlogCrawlDiscoveryLinks
         buildHref={(page) => (page > 1 ? `/blog?page=${page}` : '/blog')}
@@ -92,7 +92,7 @@ describe('BlogCrawlDiscoveryLinks', () => {
 
     const links = screen.getAllByRole('link');
     expect(links.length).toBeLessThanOrEqual(12);
-    for (const expectedPage of [1, 2, 32, 33, 34, 65, 66]) {
+    for (const expectedPage of [1, 2, 15, 30, 32, 33, 34, 45, 60, 65, 66]) {
       expect(
         screen.getByRole('link', { name: `Blog page ${expectedPage}` })
       ).toBeInTheDocument();
@@ -116,7 +116,7 @@ describe('BlogCrawlDiscoveryLinks', () => {
       screen.getByRole('link', { name: 'Blog page 1' })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: 'Blog page 140' })
+      screen.getByRole('link', { name: 'Blog page 175' })
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Blog page 200' })

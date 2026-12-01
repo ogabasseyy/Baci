@@ -108,9 +108,21 @@ describe('ResultShardEngine read offload', () => {
       callerMerchantId: meta.merchantId,
       callerCustomerId: record.customerId,
       callerUserId: record.userId,
+      callerAuthorizedEventId: meta.eventId,
       nowMs: meta.publishedAtMs + 1000,
     });
     expect(publishedBoard.status).toBe('published');
+
+    // Bearer JWT without event-scoped ticket is rejected for invite-only test events
+    await expect(
+      shard.getPublishedLeaderboard({
+        eventId: meta.eventId,
+        callerMerchantId: meta.merchantId,
+        callerCustomerId: record.customerId,
+        callerUserId: record.userId,
+        nowMs: meta.publishedAtMs + 1000,
+      })
+    ).rejects.toMatchObject({ code: 'QZ031', status: 403 });
     storage.close();
   });
 
@@ -177,6 +189,7 @@ describe('ResultShardEngine read offload', () => {
       eventId: meta.eventId,
       callerMerchantId: meta.merchantId,
       callerUserId: record.userId,
+      callerAuthorizedEventId: meta.eventId,
       nowMs: meta.retentionExpiresAtMs - 1,
     });
     expect(beforeExpiry.status).toBe('published');

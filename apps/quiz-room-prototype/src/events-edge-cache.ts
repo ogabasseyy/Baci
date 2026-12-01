@@ -230,6 +230,45 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
+const RAW_SNAPSHOT_CACHE_TTL_MS = 2_000;
+const MAX_CACHED_SNAPSHOTS = 200;
+const rawSnapshotCache = new Map<
+  string,
+  { fetchedAtMs: number; snapshot: QuizEventsSnapshot }
+>();
+
+export const resetRawSnapshotCacheForTests = (): void => {
+  rawSnapshotCache.clear();
+};
+
+export const deleteCachedRawSnapshot = (key: string): void => {
+  rawSnapshotCache.delete(key);
+};
+
+export function getCachedRawSnapshot(
+  key: string,
+  nowMs: number
+): QuizEventsSnapshot | undefined {
+  const c = rawSnapshotCache.get(key);
+  return c &&
+    nowMs - c.fetchedAtMs < RAW_SNAPSHOT_CACHE_TTL_MS &&
+    isEventsSnapshotFresh(c.snapshot, nowMs)
+    ? c.snapshot
+    : undefined;
+}
+
+export function cacheRawSnapshot(
+  key: string,
+  snapshot: QuizEventsSnapshot,
+  nowMs: number
+): void {
+  if (rawSnapshotCache.size >= MAX_CACHED_SNAPSHOTS) {
+    const oldest = rawSnapshotCache.keys().next().value;
+    if (oldest !== undefined) rawSnapshotCache.delete(oldest);
+  }
+  rawSnapshotCache.set(key, { fetchedAtMs: nowMs, snapshot });
+}
+
 export function parseEventsListQuery(url: URL): {
   stubKey: string;
   limit: number;
@@ -261,10 +300,14 @@ export function parseEventsListQuery(url: URL): {
       400
     );
   }
-  const rawLimit = url.searchParams.get('limit');
-  const rawOffset = url.searchParams.get('offset');
-  const parsedLimit = rawLimit !== null ? Number.parseInt(rawLimit, 10) : 50;
-  const parsedOffset = rawOffset !== null ? Number.parseInt(rawOffset, 10) : 0;
+  const parsedLimit = Number.parseInt(
+    url.searchParams.get('limit') ?? '50',
+    10
+  );
+  const parsedOffset = Number.parseInt(
+    url.searchParams.get('offset') ?? '0',
+    10
+  );
   return {
     stubKey: merchantId
       ? `events-snapshot:id:${merchantId}`

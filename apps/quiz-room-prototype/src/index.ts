@@ -771,6 +771,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
           callerUserId: string;
           callerCustomerId?: string;
           callerMerchantId?: string;
+          callerAuthorizedEventId?: string;
         }>(request);
         const { engine } = await this.refreshControlStateIfStale(
           body.eventId,
@@ -1954,6 +1955,7 @@ export default {
             callerUserId: user.userId,
             callerCustomerId: user.customerId,
             callerMerchantId: user.merchantId,
+            callerAuthorizedEventId: user.eventId,
           }),
         });
       }

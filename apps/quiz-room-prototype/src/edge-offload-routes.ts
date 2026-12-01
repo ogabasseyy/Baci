@@ -2,12 +2,19 @@ import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
 import {
+  cacheRawSnapshot,
+  deleteCachedRawSnapshot,
+  getCachedRawSnapshot,
   isEventsSnapshotFresh,
   parseEventsListQuery,
   parseEventsSnapshotPayload,
   projectEventsSnapshotAtTime,
   type QuizEventsSnapshot,
+  resetRawSnapshotCacheForTests,
 } from './events-edge-cache';
+
+export { resetRawSnapshotCacheForTests };
+
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import {
   requireConfiguredSecret,
@@ -26,29 +33,6 @@ const privacyStateBodySchema = z.object({
   deletedCustomerIds: z.array(z.string().min(1).max(128)).max(5_000),
   mode: z.enum(['append', 'replace']).optional(),
 });
-const RAW_SNAPSHOT_CACHE_TTL_MS = 2_000;
-const MAX_CACHED_SNAPSHOTS = 200;
-const rawSnapshotCache = new Map<
-  string,
-  { fetchedAtMs: number; snapshot: QuizEventsSnapshot }
->();
-
-export function resetRawSnapshotCacheForTests(): void {
-  rawSnapshotCache.clear();
-}
-
-function cacheRawSnapshot(
-  key: string,
-  snapshot: QuizEventsSnapshot,
-  nowMs: number
-): void {
-  if (rawSnapshotCache.size >= MAX_CACHED_SNAPSHOTS) {
-    const oldest = rawSnapshotCache.keys().next().value;
-    if (oldest !== undefined) rawSnapshotCache.delete(oldest);
-  }
-  rawSnapshotCache.set(key, { fetchedAtMs: nowMs, snapshot });
-}
-
 export interface EdgeOffloadRouteDeps {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
   getResultShardStub: (name: string) => { fetch: typeof fetch };
@@ -107,9 +91,9 @@ export async function handleEdgeOffloadRoute(
     const results = await Promise.all(writes);
     const failed = results.find((res) => !res.ok);
     if (failed) return failed;
-    rawSnapshotCache.delete(`events-snapshot:id:${snapshot.merchantId}`);
+    deleteCachedRawSnapshot(`events-snapshot:id:${snapshot.merchantId}`);
     if (snapshot.merchantSlug) {
-      rawSnapshotCache.delete(`events-snapshot:slug:${snapshot.merchantSlug}`);
+      deleteCachedRawSnapshot(`events-snapshot:slug:${snapshot.merchantSlug}`);
     }
     return deps.jsonResponse({
       ok: true,
@@ -127,15 +111,8 @@ export async function handleEdgeOffloadRoute(
     } = parseEventsListQuery(url);
 
     const nowMs = Date.now();
-    const cached = rawSnapshotCache.get(stubKey);
-    let snapshot: QuizEventsSnapshot | undefined;
-    if (
-      cached &&
-      nowMs - cached.fetchedAtMs < RAW_SNAPSHOT_CACHE_TTL_MS &&
-      isEventsSnapshotFresh(cached.snapshot, nowMs)
-    ) {
-      snapshot = cached.snapshot;
-    } else {
+    let snapshot = getCachedRawSnapshot(stubKey, nowMs);
+    if (!snapshot) {
       const res = await deps
         .getCoordinatorStub(stubKey)
         .fetch('https://coord.internal/internal/events-snapshot-raw', {
@@ -264,6 +241,21 @@ export async function handleEdgeOffloadRoute(
     });
   }
 
+  if (
+    request.method === 'OPTIONS' &&
+    path === '/api/quiz/attestation/challenge'
+  ) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+
   if (request.method === 'POST' && path === '/api/quiz/attestation/challenge') {
     const supabaseUrl = requireConfiguredSecret(
       deps.supabaseUrl,
@@ -292,7 +284,9 @@ export async function handleEdgeOffloadRoute(
       eventId: parsed.data.eventId,
       secret: ticketSecret,
     });
-    return deps.jsonResponse(challenge);
+    return deps.jsonResponse(challenge, 200, {
+      'Access-Control-Allow-Origin': '*',
+    });
   }
 
   return null;

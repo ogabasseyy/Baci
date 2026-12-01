@@ -296,6 +296,21 @@ describe('handleEdgeOffloadRoute', () => {
       handleEdgeOffloadRoute(badReq, new URL(badReq.url), deps)
     ).rejects.toMatchObject({ status: 400 });
 
+    const preflightReq = new Request(
+      'https://edge.test/api/quiz/attestation/challenge',
+      { method: 'OPTIONS' }
+    );
+    const preflightRes = await handleEdgeOffloadRoute(
+      preflightReq,
+      new URL(preflightReq.url),
+      deps
+    );
+    expect(preflightRes?.status).toBe(204);
+    expect(preflightRes?.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(preflightRes?.headers.get('Access-Control-Allow-Headers')).toContain(
+      'Authorization'
+    );
+
     const okReq = new Request(
       'https://edge.test/api/quiz/attestation/challenge',
       {
@@ -306,6 +321,7 @@ describe('handleEdgeOffloadRoute', () => {
     );
     const res = await handleEdgeOffloadRoute(okReq, new URL(okReq.url), deps);
     expect(res?.status).toBe(200);
+    expect(res?.headers.get('Access-Control-Allow-Origin')).toBe('*');
     const body = (await res?.json()) as { nonce: string; expiresAtMs: number };
     expect(typeof body.nonce).toBe('string');
     expect(body.nonce.length).toBeGreaterThan(10);

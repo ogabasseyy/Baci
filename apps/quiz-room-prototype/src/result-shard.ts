@@ -509,6 +509,7 @@ export class ResultShardEngine {
     callerUserId: string;
     callerCustomerId?: string;
     callerMerchantId?: string;
+    callerAuthorizedEventId?: string;
     nowMs?: number;
   }): Promise<QuizLeaderboardApiResponse> {
     this.ensureSchemaSync();
@@ -571,7 +572,8 @@ export class ResultShardEngine {
     }
     if (
       eventMeta.mode === 'test' &&
-      this.controlState.isTesterRevoked(params.eventId, params.callerUserId)
+      (params.callerAuthorizedEventId !== params.eventId ||
+        this.controlState.isTesterRevoked(params.eventId, params.callerUserId))
     ) {
       throw new QuizRoomError('QZ031', 'not_authorized', 403);
     }

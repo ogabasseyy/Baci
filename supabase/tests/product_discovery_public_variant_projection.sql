@@ -9,12 +9,12 @@ VALUES ('cb58d110-0000-4000-8000-000000000801', '00000000-0000-0000-0000-0000000
 SET LOCAL ROLE service_role;
 SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
 
-INSERT INTO public.merchants (id, email, business_name, slug, is_published)
+INSERT INTO public.merchants (id, email, business_name, slug, is_published, plan_tier)
 VALUES
   ('cb58d110-0000-4000-8000-000000000811', 'variant-projection@example.test',
-   'Variant Projection', 'variant-projection', true),
+   'Variant Projection', 'variant-projection', true, 'pro'),
   ('cb58d110-0000-4000-8000-000000000812', 'unpublished-projection@example.test',
-   'Unpublished Projection', 'unpublished-projection', false);
+   'Unpublished Projection', 'unpublished-projection', false, 'pro');
 
 SELECT pg_catalog.set_config('app.branch_audit_actor_id', 'cb58d110-0000-4000-8000-000000000801', true);
 

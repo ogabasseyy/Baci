@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { config as configureZod } from 'zod';
 
 const mocks = vi.hoisted(() => ({
   capturePostHogPageview: vi.fn(),
@@ -36,6 +37,7 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.resetModules();
   vi.unstubAllGlobals();
+  configureZod({ jitless: undefined });
 });
 
 describe('instrumentation-client', () => {
@@ -123,5 +125,82 @@ describe('instrumentation-client', () => {
 
     expect(mocks.initializePostHogBrowser).not.toHaveBeenCalled();
     expect(mocks.capturePostHogPageview).not.toHaveBeenCalled();
+  });
+
+  it('configures Zod jitless mode eagerly so object schemas never probe Function("") under CSP', async () => {
+    vi.stubGlobal('location', {
+      pathname: '/',
+      href: 'https://ogabassey.com/',
+    });
+
+    await importInstrumentationClient();
+
+    const [
+      { z },
+      { config: v4Config },
+      { config: miniConfig },
+      { globalConfig },
+    ] = await Promise.all([
+      import('zod'),
+      import('zod/v4'),
+      import('zod/mini'),
+      import('zod/v4/core'),
+    ]);
+
+    expect(z.config().jitless).toBe(true);
+    expect(v4Config().jitless).toBe(true);
+    expect(miniConfig().jitless).toBe(true);
+    expect(globalConfig.jitless).toBe(true);
+
+    const OriginalFunction = globalThis.Function;
+    const functionCalls: unknown[][] = [];
+    const FunctionProxy = new Proxy(OriginalFunction, {
+      construct(target, argArray, newTarget) {
+        functionCalls.push([...argArray]);
+        return Reflect.construct(target, argArray, newTarget);
+      },
+      apply(target, thisArg, argArray) {
+        functionCalls.push([...argArray]);
+        return Reflect.apply(target, thisArg, argArray);
+      },
+    });
+    vi.stubGlobal('Function', FunctionProxy);
+
+    const schema = z.object({
+      name: z.string(),
+      price: z.number(),
+    });
+
+    expect(
+      schema.parse({ name: 'iPhone 17 Pro Max', price: 1_500_000 })
+    ).toEqual({
+      name: 'iPhone 17 Pro Max',
+      price: 1_500_000,
+    });
+    expect(functionCalls).toEqual([]);
+  });
+
+  it('verifies Zod probes Function("") when jitless is not enabled (control)', async () => {
+    configureZod({ jitless: undefined });
+
+    const { z } = await import('zod');
+
+    const OriginalFunction = globalThis.Function;
+    const functionCalls: unknown[][] = [];
+    const FunctionProxy = new Proxy(OriginalFunction, {
+      construct(target, argArray, newTarget) {
+        functionCalls.push([...argArray]);
+        return Reflect.construct(target, argArray, newTarget);
+      },
+      apply(target, thisArg, argArray) {
+        functionCalls.push([...argArray]);
+        return Reflect.apply(target, thisArg, argArray);
+      },
+    });
+    vi.stubGlobal('Function', FunctionProxy);
+
+    const schema = z.object({ name: z.string() });
+    expect(schema.parse({ name: 'control' })).toEqual({ name: 'control' });
+    expect(functionCalls).toContainEqual(['']);
   });
 });

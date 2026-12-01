@@ -1,7 +1,14 @@
+import { config as configureZod } from 'zod';
 import { initializeChunkLoadRecovery } from '@/lib/chunk-load-recovery';
 import { logger } from '@/lib/logger';
 import { getPostHogBrowserEnv } from '@/lib/posthog/config';
 import { isPublicBlogPathname } from '@/lib/posthog/public-blog-path';
+
+// Disable Zod v4's JIT fastpass before any client schema is constructed so
+// `allowsEval` never probes `new Function("")` under our strict CSP
+// (`script-src` without `unsafe-eval`), which Chrome otherwise reports as a
+// `kEvalViolation` inspector issue.
+configureZod({ jitless: true });
 
 const postHogBrowserEnv = getPostHogBrowserEnv();
 

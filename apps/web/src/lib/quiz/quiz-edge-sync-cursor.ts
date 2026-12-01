@@ -1,10 +1,10 @@
 const MAX_TRACKED_PUBLISHED_EVENTS = 200;
 const publishedEventIds = new Set<string>();
-let eventScanCursorId: string | null = null;
+const cursorCache = new Map<string, string | null>();
 
 export function resetPublishedEdgeEventsState(): void {
   publishedEventIds.clear();
-  eventScanCursorId = null;
+  cursorCache.clear();
 }
 
 export function isTrackedPublishedEvent(eventId: string): boolean {
@@ -19,28 +19,35 @@ export function trackPublishedEvent(eventId: string): void {
   publishedEventIds.add(eventId);
 }
 
-export async function loadAutoPublishCursor(params: {
+export async function loadDurableCursor(params: {
   workerUrl: string;
   coordinatorSecret: string;
+  key: string;
   fetchImpl: typeof fetch;
   timeoutMs: number;
 }): Promise<string | null> {
-  if (eventScanCursorId !== null) return eventScanCursorId;
+  if (cursorCache.has(params.key)) {
+    return cursorCache.get(params.key) ?? null;
+  }
   if (params.timeoutMs <= 0) return null;
-  return await readDurableEdgeSyncCursor({ ...params, key: 'auto_publish' });
+  const durable = await readDurableEdgeSyncCursor(params);
+  cursorCache.set(params.key, durable);
+  return durable;
 }
 
-export async function saveAutoPublishCursor(params: {
+export async function saveDurableCursor(params: {
   workerUrl: string;
   coordinatorSecret: string;
+  key: string;
   cursor: string | null;
   fetchImpl: typeof fetch;
   timeoutMs: number;
 }): Promise<void> {
-  if (params.cursor === eventScanCursorId) return;
-  eventScanCursorId = params.cursor;
+  const previous = cursorCache.get(params.key);
+  if (cursorCache.has(params.key) && params.cursor === previous) return;
+  cursorCache.set(params.key, params.cursor);
   if (params.timeoutMs <= 0) return;
-  await writeDurableEdgeSyncCursor({ ...params, key: 'auto_publish' });
+  await writeDurableEdgeSyncCursor(params);
 }
 
 export async function readDurableEdgeSyncCursor(params: {

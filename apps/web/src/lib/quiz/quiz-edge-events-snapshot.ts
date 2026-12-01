@@ -10,6 +10,7 @@ import {
   projectRowToPublicV2Event,
   type SnapshotQuizEventRow,
 } from './quiz-edge-events-snapshot-projection';
+import { loadDurableCursor, saveDurableCursor } from './quiz-edge-sync-cursor';
 
 export interface QuizEdgeEventsSnapshotInput {
   merchantId: string;
@@ -21,8 +22,6 @@ export interface QuizEdgeEventsSnapshotInput {
 const SNAPSHOT_TIMEOUT_MS = 10_000;
 const MAX_SNAPSHOT_EVENTS = 200;
 const SNAPSHOT_SWEEP_PAGE_SIZE = 100;
-
-let snapshotRefreshLastEventId: string | null = null;
 
 export async function pushQuizEventsSnapshotToEdge(
   input: QuizEdgeEventsSnapshotInput,
@@ -177,11 +176,14 @@ export async function syncActiveEdgeQuizEventSnapshots(
     deadlineMs?: number;
   } = {}
 ): Promise<{ merchantsSynced: number }> {
-  if (!getQuizEdgeWorkerUrl() || !getQuizInternalCoordinatorSecret()) {
+  const workerUrl = getQuizEdgeWorkerUrl();
+  const coordinatorSecret = getQuizInternalCoordinatorSecret();
+  if (!workerUrl || !coordinatorSecret) {
     return { merchantsSynced: 0 };
   }
 
   const nowMs = options.nowMs ?? Date.now();
+  const fetchImpl = options.fetchImpl ?? fetch;
   const recentCutoffIso = new Date(nowMs - 15 * 60 * 1000).toISOString();
   const remainingBudgetMs = () =>
     options.deadlineMs !== undefined
@@ -190,7 +192,13 @@ export async function syncActiveEdgeQuizEventSnapshots(
 
   const seenMerchants = new Set<string>();
   let merchantsSynced = 0;
-  let cursorId = snapshotRefreshLastEventId;
+  let cursorId = await loadDurableCursor({
+    workerUrl,
+    coordinatorSecret,
+    key: 'events_snapshot',
+    fetchImpl,
+    timeoutMs: remainingBudgetMs(),
+  });
   let reachedEnd = false;
 
   while (remainingBudgetMs() > 0) {
@@ -252,6 +260,13 @@ export async function syncActiveEdgeQuizEventSnapshots(
     }
   }
 
-  snapshotRefreshLastEventId = reachedEnd ? null : cursorId;
+  await saveDurableCursor({
+    workerUrl,
+    coordinatorSecret,
+    key: 'events_snapshot',
+    cursor: reachedEnd ? null : cursorId,
+    fetchImpl,
+    timeoutMs: remainingBudgetMs(),
+  });
   return { merchantsSynced };
 }

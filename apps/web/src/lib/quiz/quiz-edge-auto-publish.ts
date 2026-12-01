@@ -19,9 +19,9 @@ import {
 } from './quiz-edge-config';
 import {
   isTrackedPublishedEvent,
-  loadAutoPublishCursor,
+  loadDurableCursor,
   resetPublishedEdgeEventsState,
-  saveAutoPublishCursor,
+  saveDurableCursor,
   trackPublishedEvent,
 } from './quiz-edge-sync-cursor';
 
@@ -177,9 +177,10 @@ export async function syncFinalizedEdgeQuizShards(
 
   let eventsPublished = 0;
   let eventsFailed = 0;
-  let cursorId = await loadAutoPublishCursor({
+  let cursorId = await loadDurableCursor({
     workerUrl,
     coordinatorSecret,
+    key: 'auto_publish',
     fetchImpl,
     timeoutMs: remainingBudgetMs(),
   });
@@ -286,9 +287,10 @@ export async function syncFinalizedEdgeQuizShards(
     }
   }
 
-  await saveAutoPublishCursor({
+  await saveDurableCursor({
     workerUrl,
     coordinatorSecret,
+    key: 'auto_publish',
     cursor: reachedEnd ? null : cursorId,
     fetchImpl,
     timeoutMs: remainingBudgetMs(),

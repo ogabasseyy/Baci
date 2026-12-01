@@ -9,6 +9,9 @@ import type { Database } from '@/types/supabase';
 import { isQuizDeadlineClockHealthy } from './is-quiz-deadline-clock-healthy';
 import { syncFinalizedEdgeQuizShards } from './quiz-edge-auto-publish';
 import { syncActiveEdgeQuizEventSnapshots } from './quiz-edge-events-snapshot';
+
+let activeEdgeSyncPromise: Promise<void> | null = null;
+
 import {
   addStepPayload,
   emptySummary,
@@ -257,25 +260,33 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     });
   }
 
-  // Best-effort edge syncs run concurrently under a strict 2.5s wall-clock cap
-  // (covering both Supabase queries and Cloudflare fetches) so the 1s deadline
-  // loop can never be blocked by a slow dependency.
-  const edgeSyncBudgetMs = 2_500;
-  const edgeSyncDeadlineMs = Date.now() + edgeSyncBudgetMs;
-  let edgeSyncTimer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    Promise.allSettled([
+  // Best-effort edge syncs run single-flight under a strict 2.5s wall-clock
+  // cap: if a previous sync is still settling after a timeout, skip starting
+  // an overlapping run so queries and cursors never pile up or race.
+  if (!activeEdgeSyncPromise) {
+    const edgeSyncBudgetMs = 2_500;
+    const edgeSyncDeadlineMs = Date.now() + edgeSyncBudgetMs;
+    const syncRun = Promise.allSettled([
       syncFinalizedEdgeQuizShards(client, { deadlineMs: edgeSyncDeadlineMs }),
       syncActiveEdgeQuizEventSnapshots(client, {
         deadlineMs: edgeSyncDeadlineMs,
       }),
-    ]),
-    new Promise<void>((resolve) => {
-      edgeSyncTimer = setTimeout(resolve, edgeSyncBudgetMs);
-    }),
-  ]).finally(() => {
-    if (edgeSyncTimer !== undefined) clearTimeout(edgeSyncTimer);
-  });
+    ]).then(() => undefined);
+    activeEdgeSyncPromise = syncRun.finally(() => {
+      if (activeEdgeSyncPromise === syncRun) {
+        activeEdgeSyncPromise = null;
+      }
+    });
+    let edgeSyncTimer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      activeEdgeSyncPromise,
+      new Promise<void>((resolve) => {
+        edgeSyncTimer = setTimeout(resolve, edgeSyncBudgetMs);
+      }),
+    ]).finally(() => {
+      if (edgeSyncTimer !== undefined) clearTimeout(edgeSyncTimer);
+    });
+  }
 
   if (summary.failed > 0) {
     return {

@@ -145,4 +145,19 @@ describe('ProductGridItemChrome', () => {
       '/ogabassey/cart'
     );
   });
+
+  it('omits the teaser and View specs row when teaserDescription is empty', () => {
+    render(
+      <ProductGridContentChrome
+        basePath="/ogabassey"
+        cartQuantity={0}
+        isAdded={false}
+        product={baseProduct}
+        teaserDescription=""
+        viewMode="grid"
+      />
+    );
+
+    expect(screen.queryByText(/View specs/i)).not.toBeInTheDocument();
+  });
 });

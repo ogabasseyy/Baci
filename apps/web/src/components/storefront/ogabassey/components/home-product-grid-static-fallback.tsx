@@ -15,6 +15,7 @@ import { ProductRatingRow } from './ProductRatingRow';
 interface HomeProductGridStaticFallbackProps {
   basePath?: string;
   products?: Product[];
+  totalProductCount?: number;
   title?: string;
   showViewAll?: boolean;
   initialDisplayCount?: number;
@@ -47,6 +48,7 @@ interface HomeProductGridStaticFallbackProps {
 export function HomeProductGridStaticFallback({
   basePath = '',
   products = [],
+  totalProductCount,
   title = 'Featured Products',
   showViewAll = true,
   initialDisplayCount = 8,
@@ -59,11 +61,15 @@ export function HomeProductGridStaticFallback({
     0,
     Math.max(1, initialDisplayCount)
   );
+  const totalCount = Math.max(
+    prioritizedProducts.length,
+    totalProductCount ?? 0
+  );
   // The interactive grid appends its load-more button + count row for this
   // same condition; without a geometry-matched twin the gate swap inserts
   // the whole row and shifts the discovery section and footer (visible when
   // the backstop fires or the shopper reaches the grid pre-chunk).
-  const hasMoreProducts = visibleProducts.length < prioritizedProducts.length;
+  const hasMoreProducts = visibleProducts.length < totalCount;
 
   return (
     <section className="ogabassey-home-products">
@@ -204,8 +210,7 @@ export function HomeProductGridStaticFallback({
             Load More Products
           </button>
           <span className="ogabassey-home-products__count">
-            Showing {visibleProducts.length} of {prioritizedProducts.length}{' '}
-            products
+            Showing {visibleProducts.length} of {totalCount} products
           </span>
         </div>
       )}

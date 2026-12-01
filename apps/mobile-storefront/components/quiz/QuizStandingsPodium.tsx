@@ -61,7 +61,9 @@ export function QuizStandingsPodium({
                 entry.isCurrentCustomer ? styles.podiumYou : undefined,
               ]}
             >
-              {entry.isCurrentCustomer ? 'You' : entry.displayName}
+              {entry.isCurrentCustomer
+                ? `${entry.displayName} (You)`
+                : entry.displayName}
             </Text>
             <Text style={styles.podiumScore}>{entry.score} pts</Text>
             {finishTime ? (

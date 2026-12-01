@@ -31,7 +31,7 @@ describe('QuizStandingsPodium', () => {
     expect(screen.queryByTestId('quiz-standings-podium')).toBeNull();
   });
 
-  it('labels the three ranks and calls the player "You"', () => {
+  it('labels the three ranks and appends "(You)" to the current player handle', () => {
     render(
       <QuizStandingsPodium
         entries={[entry(1), entry(2, { isCurrentCustomer: true }), entry(3)]}
@@ -39,7 +39,7 @@ describe('QuizStandingsPodium', () => {
       />
     );
     expect(screen.getByLabelText('Rank 1, player1, score 9')).toBeTruthy();
-    expect(screen.getByText('You')).toBeTruthy();
+    expect(screen.getByText('player2 (You)')).toBeTruthy();
     expect(screen.getByText('player3')).toBeTruthy();
   });
 

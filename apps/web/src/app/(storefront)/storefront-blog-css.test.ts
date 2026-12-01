@@ -19,16 +19,31 @@ beforeAll(async () => {
 }, 30_000);
 
 describe('published blog typography', () => {
-  it('keeps underlined article links on the readable foreground token', () => {
-    const colors: string[] = [];
-    compiled.walkRules((rule) => {
-      if (rule.selector === '.prose-baci a') {
-        rule.walkDecls('color', (decl) => {
-          colors.push(decl.value);
-        });
-      }
-    });
-    expect(colors).toContain('hsl(var(--foreground))');
+  it('keeps underlined article links, tables, and captions on readable theme tokens', () => {
+    const declValues = (selector: string, prop: string): string[] => {
+      const values: string[] = [];
+      compiled.walkRules((rule) => {
+        if (rule.selector === selector) {
+          rule.walkDecls(prop, (decl) => {
+            values.push(decl.value);
+          });
+        }
+      });
+      return values;
+    };
+
+    expect(declValues('.prose-baci a', 'color')).toContain(
+      'hsl(var(--foreground))'
+    );
+    expect(declValues('.prose-baci th', 'color')).toContain(
+      'hsl(var(--foreground))'
+    );
+    expect(declValues('.prose-baci td', 'color')).toContain(
+      'hsl(var(--foreground))'
+    );
+    expect(declValues('.prose-baci figcaption', 'color')).toContain(
+      'hsl(var(--muted-foreground))'
+    );
   });
 
   it.each([
@@ -99,6 +114,56 @@ describe('blog sheets compiled in layout order', () => {
         }
       });
       expect(count).toBe(1);
+    }
+
+    const combinedNodes = combined.nodes ?? [];
+    const lastProseIndex = combinedNodes.findLastIndex(
+      (node) => node.type === 'rule' && node.selector === '.prose'
+    );
+    const proseBaciIndex = combinedNodes.findLastIndex(
+      (node) => node.type === 'rule' && node.selector === '.prose.prose-baci'
+    );
+    expect(lastProseIndex).toBeGreaterThan(-1);
+    expect(proseBaciIndex).toBeGreaterThan(lastProseIndex);
+
+    const proseBaciDecls = new Map<string, string>();
+    combined.walkRules((rule) => {
+      if (rule.selector === '.prose.prose-baci') {
+        rule.walkDecls((decl) => {
+          proseBaciDecls.set(decl.prop, decl.value);
+        });
+      }
+    });
+    for (const part of [
+      'body',
+      'headings',
+      'links',
+      'bold',
+      'captions',
+      'invert-body',
+      'invert-headings',
+      'invert-captions',
+    ]) {
+      expect(proseBaciDecls.get(`--tw-prose-${part}`)).toMatch(
+        /^hsl\(var\(--(?:foreground|muted-foreground)\)\)$/
+      );
+    }
+    expect(proseBaciDecls.get('color')).toBe('hsl(var(--foreground))');
+
+    for (const [selector, expectedColor] of [
+      ['.prose.prose-baci th', 'hsl(var(--foreground))'],
+      ['.prose.prose-baci td', 'hsl(var(--foreground))'],
+      ['.prose.prose-baci figcaption', 'hsl(var(--muted-foreground))'],
+    ] as const) {
+      const colors: string[] = [];
+      combined.walkRules((rule) => {
+        if (rule.selector.includes(selector)) {
+          rule.walkDecls('color', (decl) => {
+            colors.push(decl.value);
+          });
+        }
+      });
+      expect(colors).toContain(expectedColor);
     }
   }, 30_000);
 

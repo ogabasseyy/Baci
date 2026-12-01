@@ -15,20 +15,6 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('next/image', () => ({
-  default: ({
-    alt,
-    fill: _fill,
-    src,
-    ...props
-  }: React.ImgHTMLAttributes<HTMLImageElement> & {
-    alt: string;
-    fill?: boolean;
-    src: string;
-    // biome-ignore lint/performance/noImgElement: test mock for next/image
-  }) => <img alt={alt} src={src} {...props} />,
-}));
-
 vi.mock('@/components/blog/table-of-contents', () => ({
   TableOfContents: () => <nav aria-label="Table of contents">TOC</nav>,
 }));

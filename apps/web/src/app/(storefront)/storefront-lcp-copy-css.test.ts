@@ -172,6 +172,9 @@ describe('STOREFRONT_LCP_COPY_CSS', () => {
     expect(STOREFRONT_LCP_COPY_CSS).toMatch(
       /\.ogabassey-blog-post-hero-frame\s*\{[^}]*aspect-ratio:\s*16\s*\/\s*9;/
     );
+    expect(STOREFRONT_LCP_COPY_CSS).toMatch(
+      /\.ogabassey-blog-post-hero-frame img\s*\{[^}]*height:\s*100%;[^}]*object-fit:\s*cover;[^}]*width:\s*100%;/
+    );
   });
   it('separates shared and route-scoped LCP slices with newlines', () => {
     expect(STOREFRONT_LCP_COPY_CSS).toBe(

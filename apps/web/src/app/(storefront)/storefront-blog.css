@@ -71,11 +71,15 @@
   }
 
   & th {
-    @apply border-border border-b bg-muted px-4 py-3 text-left font-semibold;
+    @apply border-border border-b bg-muted px-4 py-3 text-left font-semibold text-foreground;
   }
 
   & td {
-    @apply border-border border-b px-4 py-3;
+    @apply border-border border-b px-4 py-3 text-foreground;
+  }
+
+  & figcaption {
+    @apply text-muted-foreground;
   }
 }
 

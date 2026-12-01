@@ -35,6 +35,18 @@ export const BLOG_POST_HERO_IMAGE_SIZES =
 export const BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH = 1200;
 
 /**
+ * Width bounds and intrinsic `16:9` dimensions for the blog post hero.
+ *
+ * Lower bound `384` trims unused sub-384w thumbnail rungs, while upper bound
+ * `2048` retains `1440–2048w` candidates for Retina/2x DPR displays on the
+ * `1056px` desktop slot (`~2112px`) and drops oversized `3840w` candidates.
+ */
+export const BLOG_POST_HERO_MIN_SRCSET_WIDTH = 384;
+export const BLOG_POST_HERO_MAX_SRCSET_WIDTH = 2048;
+export const BLOG_POST_HERO_IMAGE_WIDTH = 1200;
+export const BLOG_POST_HERO_IMAGE_HEIGHT = 675;
+
+/**
  * Responsive `sizes` for the blog listing featured-story hero.
  *
  * Matches the hero frame geometry (.ogabassey-blog-lcp-hero):
@@ -92,3 +104,14 @@ export const BLOG_LISTING_CARD_MAX_SRCSET_WIDTH = 750;
  */
 export const BLOG_LISTING_CARD_IMAGE_WIDTH = 750;
 export const BLOG_LISTING_CARD_IMAGE_HEIGHT = 469;
+
+/**
+ * Responsive `sizes`, width bounds (`384–750w`), and intrinsic `16:9`
+ * dimensions for Related Articles cards rendered inside blog posts.
+ */
+export const BLOG_POST_RELATED_CARD_IMAGE_SIZES =
+  '(max-width: 768px) 100vw, 33vw';
+export const BLOG_POST_RELATED_CARD_MIN_SRCSET_WIDTH = 384;
+export const BLOG_POST_RELATED_CARD_MAX_SRCSET_WIDTH = 750;
+export const BLOG_POST_RELATED_CARD_IMAGE_WIDTH = 750;
+export const BLOG_POST_RELATED_CARD_IMAGE_HEIGHT = 422;

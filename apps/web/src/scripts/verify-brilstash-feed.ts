@@ -27,14 +27,11 @@ async function main() {
   const { installationId, expectedGenerationId, expectedPayloadDigest } = parsed.data;
   const client = await createBrilStashToolClient();
   const { page, limit } = BRILSTASH_FULL_FEED_QUERY;
-  let minimum = parsed.data.minPrice;
-  if (apply || minimum === undefined) {
-    const { data, error } = await client.rpc('inspect_brilstash_installation', {
-      p_installation_id: installationId,
-    });
-    if (error) throw new Error('BrilStash handoff price unavailable');
-    minimum = resolveBrilStashProbeMinPrice(data, parsed.data.minPrice);
-  }
+  const { data, error } = await client.rpc('inspect_brilstash_installation', {
+    p_installation_id: installationId,
+  });
+  if (error) throw new Error('BrilStash handoff price unavailable');
+  const minimum = resolveBrilStashProbeMinPrice(data, parsed.data.minPrice);
   // The handoff RPC binds this exact query order in the verified URL.
   const target = new URL(
     `https://${host.data}${BRILSTASH_FEED_PATH}?page=${page}&limit=${limit}&min_price=${minimum}`

@@ -266,7 +266,7 @@ BEGIN
 END $$;
 RESET ROLE;
 -- A single-page request must fail closed when the price floor would omit listings.
-UPDATE private.brilstash_installations SET single_page_only = true
+UPDATE private.brilstash_installations SET single_page_only = true, source_on_demand = true
 WHERE id = '30000000-0000-4000-8000-000000000003';
 SET LOCAL ROLE anon;
 DO $$
@@ -275,7 +275,7 @@ BEGIN
   THEN RAISE EXCEPTION 'the financing floor silently returned a partial live generation'; END IF;
 END $$;
 RESET ROLE;
-UPDATE private.brilstash_installations SET single_page_only = false
+UPDATE private.brilstash_installations SET single_page_only = false, source_on_demand = false
 WHERE id = '30000000-0000-4000-8000-000000000003';
 \ir paged-reader-live-eligibility.inc.sql
 \endif

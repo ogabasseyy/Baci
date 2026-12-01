@@ -1,3 +1,23 @@
+-- Exercise this guard independently of the other generation insert triggers.
+CREATE TEMP TABLE floor_fixture (installation_id uuid, payload jsonb);
+CREATE TRIGGER validate_floor_fixture BEFORE INSERT ON floor_fixture
+FOR EACH ROW EXECUTE FUNCTION private.brilstash_validate_on_demand_price_floor();
+DO $$
+DECLARE
+  target uuid := '30000000-0000-4000-8000-000000000003';
+  payload jsonb;
+BEGIN
+  INSERT INTO floor_fixture VALUES (target, '[{"price_naira":250000}]');
+  FOREACH payload IN ARRAY ARRAY[
+    '[{}]'::jsonb, '[{"price_naira":null}]'::jsonb, '[{"price_naira":"250000"}]'::jsonb
+  ] LOOP
+    BEGIN
+      INSERT INTO floor_fixture VALUES (target, payload);
+      RAISE EXCEPTION 'on-demand floor accepted an invalid price';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+  END LOOP;
+END $$;
 SET LOCAL ROLE anon;
 DO $$
 DECLARE result jsonb := fixture.read_brilstash_page(repeat('p', 43), 1, 100, 250000);
@@ -8,6 +28,8 @@ BEGIN
     OR EXISTS (SELECT 1 FROM jsonb_array_elements(result->'products') item
       WHERE item->>'stock_quantity' IS DISTINCT FROM '100' OR (item->>'price_naira')::numeric < 250000)
   THEN RAISE EXCEPTION 'on-demand partner pull did not return seven complete 100-unit listings: %', result; END IF;
+  IF fixture.read_brilstash_page(repeat('p', 43), 1, 100, 0)->>'status' IS DISTINCT FROM 'invalid_query'
+  THEN RAISE EXCEPTION 'on-demand installation accepted an unfiltered partner pull'; END IF;
 END $$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;

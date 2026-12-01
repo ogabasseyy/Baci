@@ -52,6 +52,8 @@ export async function GET(request: NextRequest): Promise<Response> {
   // The live contract accepts any limit that fits the entire assortment
   // on one page. The separate handoff probe always uses the default limit.
   const query = parseBrilStashFeedQuery(url.searchParams);
+  // These are the two possible live prices. The database matches the
+  // requested price to the authenticated installation before returning rows.
   const wholeCataloguePrice =
     query?.min_price === BRILSTASH_FULL_FEED_QUERY.min_price ||
     query?.min_price === BRILSTASH_PARTNER_PRICE_FLOOR;

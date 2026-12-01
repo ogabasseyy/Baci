@@ -157,5 +157,14 @@ describe('Ogabassey Footer touch target contract', () => {
 
     const allLinks = Array.from(footer?.querySelectorAll('a') ?? []);
     expect(allLinks.length).toBeGreaterThan(0);
+    for (const link of allLinks) {
+      expect(link).toHaveClass('min-h-6', 'min-w-6');
+      const isAddressLink = Boolean(link.closest('address'));
+      if (isAddressLink) {
+        expect(link).toHaveClass('inline-block', 'leading-6');
+      } else {
+        expect(link).toHaveClass('inline-flex', 'items-center');
+      }
+    }
   });
 });

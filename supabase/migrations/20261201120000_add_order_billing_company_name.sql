@@ -175,8 +175,6 @@ BEGIN
 
     EXECUTE 'DROP FUNCTION public.mark_manual_document_dispatch_started_v2' || v_old_sig;
     EXECUTE v_def;
-    EXECUTE 'REVOKE ALL ON FUNCTION public.mark_manual_document_dispatch_started_v2' || v_new_sig || ' FROM PUBLIC, anon, authenticated';
-    EXECUTE 'GRANT EXECUTE ON FUNCTION public.mark_manual_document_dispatch_started_v2' || v_new_sig || ' TO service_role';
   END IF;
 
   v_def := pg_get_functiondef('private.enqueue_manual_document_after_order_update()'::regprocedure);
@@ -210,3 +208,8 @@ BEGIN
   END IF;
 END
 $migration$;
+
+REVOKE ALL ON FUNCTION public.mark_manual_document_dispatch_started_v2(uuid, text, uuid, text, text, text, numeric, numeric, numeric, numeric, numeric, numeric, text, text, text, text, text, text, text, text, timestamptz, date, jsonb, uuid, uuid, text, text, integer, jsonb, text, text, text, text, text, text, text, integer, jsonb, integer, jsonb, text, text, text, jsonb, text, text, text, numeric, text, text, text, text, text, timestamptz, text, text, jsonb, date, text, text, text, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mark_manual_document_dispatch_started_v2(uuid, text, uuid, text, text, text, numeric, numeric, numeric, numeric, numeric, numeric, text, text, text, text, text, text, text, text, timestamptz, date, jsonb, uuid, uuid, text, text, integer, jsonb, text, text, text, text, text, text, text, integer, jsonb, integer, jsonb, text, text, text, jsonb, text, text, text, numeric, text, text, text, text, text, timestamptz, text, text, jsonb, date, text, text, text, text, text)
+  TO service_role;

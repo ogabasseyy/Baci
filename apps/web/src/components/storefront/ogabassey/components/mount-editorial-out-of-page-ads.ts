@@ -17,8 +17,9 @@ export function mountEditorialOutOfPageAds({
 }: MountEditorialOutOfPageAdsOptions = {}): () => void {
   let disposed = false;
   const activeSlots: googletag.Slot[] = [];
+  const controller = new AbortController();
 
-  void ensureGoogleAdManagerBoot()
+  void ensureGoogleAdManagerBoot({ signal: controller.signal })
     .then(() => {
       if (disposed) {
         return;
@@ -73,6 +74,7 @@ export function mountEditorialOutOfPageAds({
 
   return () => {
     disposed = true;
+    controller.abort();
     if (activeSlots.length === 0) {
       return;
     }

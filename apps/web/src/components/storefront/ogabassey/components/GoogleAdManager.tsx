@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { useCookieConsent } from '@/components/storefront/use-cookie-consent';
 import { useDeferredActivation } from './deferred-shell-feature';
 import { setGoogleAdManagerPath } from './google-ad-bootstrap';
+import { observeGptPageLifecycle } from './gpt-page-lifecycle';
 import { isEditorialOutOfPageRoute } from './is-editorial-out-of-page-route';
 import { isOgabasseyAdTenant } from './is-ogabassey-ad-tenant';
 import { mountEditorialOutOfPageAds } from './mount-editorial-out-of-page-ads';
@@ -24,11 +25,16 @@ export const GoogleAdManager = ({ merchantSlug }: GoogleAdManagerProps) => {
   const isEditorialOutOfPageEligible =
     isOgabasseyAdTenant(merchantSlug) && isEditorialOutOfPageRoute(pathname);
   const hasUserInteracted = useDeferredActivation({
+    activateOnIdle: false,
     activateOnInteraction: true,
     activateOnScroll: true,
     enabled: isEditorialOutOfPageEligible,
     timeoutMs: 0,
   });
+
+  useEffect(() => {
+    return observeGptPageLifecycle();
+  }, []);
 
   useEffect(() => {
     setGoogleAdManagerPath(pathname);

@@ -57,10 +57,13 @@ describe('snow styles', () => {
   it('uses white flakes in dark mode and keeps ice blue in light mode', () => {
     expect(SNOW_CSS).toContain('--oga-snow-color:rgb(148 190 232 / 0.9)');
     expect(SNOW_CSS).toContain(
-      '.dark .oga-snow{--oga-snow-color:rgb(255 255 255 / 0.85)}'
+      '.dark .oga-snow,.storefront-dark .oga-snow{--oga-snow-color:rgb(255 255 255 / 0.85)}'
     );
     expect(SNOW_CSS).toContain(
-      '@media (prefers-color-scheme: dark){:root:not(.light) .oga-snow{--oga-snow-color:rgb(255 255 255 / 0.85)}}'
+      '@media (prefers-color-scheme: dark){:root:not(.light) .storefront-mode-system .oga-snow,:root:not(.light) .oga-snow:not(.storefront-light *){--oga-snow-color:rgb(255 255 255 / 0.85)}}'
+    );
+    expect(SNOW_CSS).toContain(
+      '.light .oga-snow,.storefront-light .oga-snow{--oga-snow-color:rgb(148 190 232 / 0.9)}'
     );
   });
 });

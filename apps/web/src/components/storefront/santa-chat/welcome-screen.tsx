@@ -40,12 +40,13 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
   // server HTML (no flakes) matching the first client paint, with snow
   // appearing right after hydration exactly like the previous mount effect.
   const [generatedSnowflakes] = useState(createSnowflakes);
+  const [snowStopped, setSnowStopped] = useState(false);
   const isSnowfallReady = useSyncExternalStore(
     subscribeToNothing,
     () => true,
     () => false
   );
-  const snowflakes = isSnowfallReady ? generatedSnowflakes : [];
+  const snowflakes = isSnowfallReady && !snowStopped ? generatedSnowflakes : [];
 
   return (
     <div className="h-full w-full flex flex-col items-center justify-center bg-red-600 text-white p-4 text-center overflow-hidden relative">
@@ -87,6 +88,16 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
           }}
         />
       ))}
+
+      {!snowStopped && (
+        <button
+          type="button"
+          onClick={() => setSnowStopped(true)}
+          className="absolute bottom-4 left-4 z-20 rounded-full border border-white/40 bg-black/25 px-3 py-1 text-xs text-white backdrop-blur-xs hover:bg-black/40"
+        >
+          Stop snow
+        </button>
+      )}
 
       {/* Content */}
       <div className="relative z-20 flex flex-col items-center">

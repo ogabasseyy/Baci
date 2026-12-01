@@ -1,6 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { getInternalApiSecret } from '@/env';
-import { revalidateBlogPosts } from '@/lib/cache-revalidation';
+import {
+  revalidateBlogPosts,
+  revalidatePlatformBlog,
+} from '@/lib/cache-revalidation';
 import { constantTimeEqual } from '@/lib/constant-time-equal';
 import { logger } from '@/lib/logger';
 import { internalRevalidateBlogBodySchema } from '@/schemas/internal-revalidate-blog-route';
@@ -54,13 +57,26 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
+  const data = parsed.data;
+  if ('scope' in data) {
+    const slugs = data.postSlugs ?? [];
+    if (slugs.length === 0) {
+      revalidatePlatformBlog();
+    } else {
+      for (const slug of slugs) {
+        revalidatePlatformBlog(slug);
+      }
+    }
+    return NextResponse.json({ ok: true, scope: 'platform' }, { status: 200 });
+  }
+
   revalidateBlogPosts({
-    merchantId: parsed.data.merchantId,
-    identifiers: parsed.data.identifiers,
-    canonicalMerchantSlug: parsed.data.canonicalMerchantSlug,
-    listingCategories: parsed.data.listingCategories ?? [],
-    listingPages: parsed.data.listingPages ?? [1],
-    postSlugs: parsed.data.postSlugs,
+    merchantId: data.merchantId,
+    identifiers: data.identifiers,
+    canonicalMerchantSlug: data.canonicalMerchantSlug,
+    listingCategories: data.listingCategories ?? [],
+    listingPages: data.listingPages ?? [1],
+    postSlugs: data.postSlugs,
   });
 
   return NextResponse.json({ ok: true }, { status: 200 });

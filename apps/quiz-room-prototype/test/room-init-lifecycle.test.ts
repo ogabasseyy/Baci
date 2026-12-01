@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { type QuizEventConfig, QuizRoomError } from '../src/contracts';
 import {
+  createEmptyControlState,
+  QuizControlStateStore,
+} from '../src/control-state';
+import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
+import { QuizRoomEngine } from '../src/room-do';
+import {
   type RoomInitAlarmState,
   resolveRoomInitializeTransition,
 } from '../src/room-init-lifecycle';
@@ -96,5 +102,38 @@ describe('resolveRoomInitializeTransition', () => {
         lastEpoch: 3,
       })
     ).toThrow(/requires a provisioning epoch/i);
+  });
+
+  it('reschedules room alarm on QuizRoomEngine retry and fences stale epochs / sealed rooms', async () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    const controlState = new QuizControlStateStore();
+    controlState.applySnapshot(createEmptyControlState(Date.now(), 1));
+    const room = new QuizRoomEngine({
+      roomId: 'evt-retry:room-0000',
+      storage,
+      controlState,
+    });
+    const config = makeConfig('active');
+
+    room.initialize(config, 1);
+    expect(room.getNextAlarmMs()).toBe(config.endsAtMs);
+
+    const later = config.endsAtMs + 120_000;
+    room.initialize({ ...config, endsAtMs: later }, 2);
+    expect(room.getNextAlarmMs()).toBe(later);
+
+    // Stale epoch 1 and headerless re-init are rejected without clobbering later alarm
+    expect(() => room.initialize(config, 1)).toThrow(/stale provisioning/i);
+    expect(() => room.initialize(config)).toThrow(/requires a provisioning/i);
+    expect(room.getNextAlarmMs()).toBe(later);
+
+    const earlier = config.endsAtMs - 15_000;
+    room.initialize({ ...config, endsAtMs: earlier }, 2);
+    expect(room.getNextAlarmMs()).toBe(earlier);
+
+    await room.seal(earlier, 'scheduled_ends_at');
+    expect(() => room.initialize({ ...config, endsAtMs: later }, 3)).toThrow(
+      /already sealed/i
+    );
   });
 });

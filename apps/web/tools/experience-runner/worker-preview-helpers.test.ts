@@ -19,9 +19,13 @@ describe('worker-preview-helpers', () => {
       accept: 'text/html',
       authorization: 'Bearer secret',
       cookie: 'baci_worker_preview=secret',
+      referer: 'https://orbit.mybaci.store/?preview_token=secret&x=1',
       'x-baci-preview-actor': 'user-1',
     });
-    expect(sanitizeWorkerHeaders(headers)).toEqual({ accept: 'text/html' });
+    expect(sanitizeWorkerHeaders(headers)).toEqual({
+      accept: 'text/html',
+      referer: 'https://orbit.mybaci.store/?x=1',
+    });
     expect(matchDeclaredAssetId('/assets/hero', 'orbit', 'a'.repeat(64))).toBe(
       'hero'
     );

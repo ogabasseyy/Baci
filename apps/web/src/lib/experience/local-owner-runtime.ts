@@ -45,22 +45,6 @@ export function createProductionExperienceRuntime(
     throw Error('INCOMPLETE_PRODUCTION_PREVIEW');
   return createPreviewRuntime(vault, canonicalBase, prerender, 'production');
 }
-function inferCanonicalMerchantSlug(base: URL): string | undefined {
-  const pathFirst = base.pathname.split('/').filter(Boolean)[0];
-  if (pathFirst && /^[a-z0-9][a-z0-9-]{0,99}$/.test(pathFirst)) {
-    return pathFirst;
-  }
-  const hostParts = base.hostname.split('.');
-  if (
-    hostParts.length >= 3 &&
-    /^[a-z0-9][a-z0-9-]{0,99}$/.test(hostParts[0] ?? '') &&
-    !['www', 'preview', 'builder', 'mcp', 'api'].includes(hostParts[0] ?? '')
-  ) {
-    return hostParts[0];
-  }
-  return undefined;
-}
-
 function createPreviewRuntime(
   vault: PreviewVault,
   canonicalBase: string,
@@ -68,7 +52,7 @@ function createPreviewRuntime(
   profile: 'local-synthetic' | 'production'
 ): ExperienceOwnerRuntime {
   const base = new URL(canonicalBase);
-  const canonicalMerchantSlug = inferCanonicalMerchantSlug(base);
+  const ownerMerchantSlug = prerender?.merchantSlug;
   if (base.username || base.password || base.search || base.hash)
     throw Error('Invalid preview origin');
   if (
@@ -135,15 +119,15 @@ function createPreviewRuntime(
           bootstrap:
             'bootstrap' in launch && launch.bootstrap
               ? {
-                  ...(canonicalMerchantSlug &&
+                  ...(ownerMerchantSlug &&
                   !(launch.bootstrap as PublicBootstrap).merchantSlug
-                    ? { merchantSlug: canonicalMerchantSlug }
+                    ? { merchantSlug: ownerMerchantSlug }
                     : {}),
                   ...(launch.bootstrap as PublicBootstrap),
                 }
               : {
-                  ...(canonicalMerchantSlug
-                    ? { merchantSlug: canonicalMerchantSlug }
+                  ...(ownerMerchantSlug
+                    ? { merchantSlug: ownerMerchantSlug }
                     : {}),
                   assets: Object.fromEntries(
                     launch.resources

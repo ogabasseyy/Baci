@@ -59,9 +59,17 @@ function normalizeComposableRoutePath(
   return routePath;
 }
 
-function buildBridgeEntryAdapterSource(entryPath: string): string {
+function buildBridgeEntryAdapterSource(
+  entryPath: string,
+  originalRoutes: ReadonlyArray<{
+    path: string;
+    view: ExperienceManifest['routes'][number]['view'];
+  }>
+): string {
   const normalizedImport = `./${entryPath}`;
-  return `import Entry from ${JSON.stringify(normalizedImport)};
+  return `import { matchStorefrontRoute } from '@baci/experience-sdk';
+import Entry from ${JSON.stringify(normalizedImport)};
+const ORIGINAL_ROUTES = ${JSON.stringify(originalRoutes)} as const;
 function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
   const products =
     Array.isArray(props.products) && props.products.length > 0
@@ -70,11 +78,16 @@ function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
         ? [props.productDetail]
         : [];
   const rev = typeof props.publicDataRevision === 'string' ? props.publicDataRevision : '0';
+  const canonicalPath = typeof props.pathname === 'string' ? props.pathname : '/';
+  const matchedParams = matchStorefrontRoute(canonicalPath, ORIGINAL_ROUTES)?.params ?? {};
   const route = props.route ?? {
     epoch: 1,
     routeId: typeof props.view === 'string' ? props.view : 'home',
-    canonicalPath: typeof props.pathname === 'string' ? props.pathname : '/',
-    params: (props.params && typeof props.params === 'object' ? props.params : {}),
+    canonicalPath,
+    params: {
+      ...matchedParams,
+      ...(props.params && typeof props.params === 'object' ? (props.params as Record<string, string>) : {}),
+    },
     publicDataRevision: rev,
   };
   const catalog = props.catalog ?? {
@@ -114,6 +127,7 @@ export function toWorkerStorefrontManifest(
     pkgNames.add(pkg.name as AllowedStorefrontPackage);
   }
   pkgNames.add('react');
+  pkgNames.add('@baci/experience-sdk');
   const packages = [...pkgNames].map((name) => ({
     name,
     versionRef: 'platform-pinned' as const,
@@ -132,7 +146,7 @@ export function toWorkerStorefrontManifest(
     })),
     {
       path: adapterPath,
-      content: buildBridgeEntryAdapterSource(parsed.entry),
+      content: buildBridgeEntryAdapterSource(parsed.entry, parsed.routes),
     },
   ];
 

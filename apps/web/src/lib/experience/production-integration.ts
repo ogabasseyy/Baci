@@ -124,6 +124,7 @@ export function createProductionExperienceIntegration(settings: {
       const pipeline = createProductionPrerenderPipeline({
         artifactDirectory: settings.artifactDirectory,
         canonicalBase,
+        merchantSlug: merchant.data.slug,
         executionOrigin: settings.executionOrigin,
         vault,
         build: {

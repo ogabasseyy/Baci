@@ -16,6 +16,7 @@ export interface PrerenderPreviewOptions {
   artifacts: LocalPrerenderArtifacts;
   executionOrigin?: string;
   previewOrigin?: string;
+  merchantSlug?: string;
   bootstrap(
     ctx: ExperienceContext,
     manifest: ExperienceManifest,
@@ -53,7 +54,7 @@ export async function consumePrerenderPreview(
           fresh.catalog,
           input.manifest.capabilities,
           fresh.currency,
-          fresh.merchantSlug
+          fresh.merchantSlug ?? options.merchantSlug
         ),
         assets: Object.fromEntries(
           resources

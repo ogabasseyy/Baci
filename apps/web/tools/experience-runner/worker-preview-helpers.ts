@@ -41,13 +41,29 @@ export function readCookie(cookieHeader: string | null, name: string): string {
   return '';
 }
 
+function sanitizeReferer(raw: string): string | null {
+  try {
+    const parsed = new URL(raw);
+    parsed.searchParams.delete('preview_token');
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 export function sanitizeWorkerHeaders(
   incoming: Headers
 ): Record<string, string> {
   const safe: Record<string, string> = {};
   for (const name of SAFE_WORKER_HEADERS) {
     const val = incoming.get(name);
-    if (val !== null) safe[name] = val;
+    if (val === null) continue;
+    if (name === 'referer') {
+      const cleaned = sanitizeReferer(val);
+      if (cleaned) safe.referer = cleaned;
+      continue;
+    }
+    safe[name] = val;
   }
   return safe;
 }

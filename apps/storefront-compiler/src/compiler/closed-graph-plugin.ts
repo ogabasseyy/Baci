@@ -33,9 +33,7 @@ export function resolveCompilerPackageRoot(startDir: string): string {
     dir = path.dirname(dir)
   ) {
     const pinned =
-      dir === '/opt/experience' ||
-      readPkgName(dir) === '@baci/web' ||
-      existsSync(path.join(dir, 'bounded-input.mjs'));
+      dir === '/opt/experience' || readPkgName(dir) === '@baci/web';
     if (
       pinned &&
       existsSync(

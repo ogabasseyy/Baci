@@ -27,6 +27,7 @@ import { productionDeliveryOrigins } from './production-origins';
 export interface PrerenderPipelineSettings {
   artifactDirectory?: string;
   canonicalBase: string;
+  merchantSlug?: string;
   vault: PreviewVault;
   build: Omit<
     Parameters<typeof runExperienceBuild>[2],
@@ -98,6 +99,7 @@ function createPrerenderPipeline(
     bootstrap: settings.bootstrap,
     execute: settings.build.execute,
     previewOrigin: settings.build.previewOrigin,
+    merchantSlug: settings.merchantSlug,
   };
   const execute = settings.build.execute;
   let owner: ReturnType<typeof createLocalExperienceRuntime>;

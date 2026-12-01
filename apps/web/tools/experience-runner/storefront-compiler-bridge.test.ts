@@ -139,8 +139,8 @@ describe('storefront-compiler-bridge', () => {
         {
           path: 'src/App.tsx',
           content: `
-            export default function LegacyBridge({ route, catalog }: { route: { routeId: string }; catalog: { products: Array<{ name?: string }> } }) {
-              return <main><h1>Legacy:{route.routeId}:{catalog.products[0]?.name ?? 'none'}:{catalog.products.length}</h1></main>;
+            export default function LegacyBridge({ route, catalog }: { route: { routeId: string; params: Record<string, string> }; catalog: { products: Array<{ name?: string }> } }) {
+              return <main><h1>Legacy:{route.routeId}:{route.params.productSlug ?? 'missing'}:{catalog.products[0]?.name ?? 'none'}:{catalog.products.length}</h1></main>;
             }
           `,
         },
@@ -205,7 +205,7 @@ describe('storefront-compiler-bridge', () => {
       );
       expect(pdpRes.status).toBe(200);
       expect((await pdpRes.text()).replaceAll('<!-- -->', '')).toContain(
-        'Legacy:product:Orbit Pro PDP:1'
+        'Legacy:product:orbit-pro:Orbit Pro PDP:1'
       );
     } finally {
       await harness.close();

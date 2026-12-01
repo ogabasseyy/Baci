@@ -7,11 +7,7 @@ import {
   jest,
 } from '@jest/globals';
 import { requestQuizV2 } from './quiz';
-import {
-  resolveQuizEdgeSessionForAttempt,
-  resolveQuizEdgeSessionForEvent,
-} from './quiz-edge-session';
-import { fetchQuizLeaderboard } from './quiz-leaderboard';
+import { resolveQuizEdgeSessionForAttempt } from './quiz-edge-session';
 import { fetchQuizResult } from './quiz-results';
 
 jest.mock('@/lib/supabase', () => ({
@@ -35,7 +31,6 @@ jest.mock('./quiz', () => ({
 
 jest.mock('./quiz-edge-session', () => ({
   resolveQuizEdgeSessionForAttempt: jest.fn(),
-  resolveQuizEdgeSessionForEvent: jest.fn(),
 }));
 
 const EDGE_SESSION = {
@@ -65,24 +60,7 @@ const VALID_RESULT = {
   totalQuestions: 10,
 };
 
-const VALID_LEADERBOARD = {
-  currentPlayer: null,
-  entries: [
-    {
-      displayName: 'Ada',
-      isCurrentCustomer: true,
-      rank: 3,
-      score: 8,
-      status: 'scored' as const,
-      submittedAt: '2026-12-01T09:01:11.000Z',
-      totalTimeSeconds: 42.5,
-    },
-  ],
-  participantCount: 1,
-  status: 'published' as const,
-};
-
-describe('Edge shard result and leaderboard reads', () => {
+describe('Edge shard result reads', () => {
   const originalFetch = global.fetch;
 
   beforeEach(() => {
@@ -93,7 +71,7 @@ describe('Edge shard result and leaderboard reads', () => {
     global.fetch = originalFetch;
   });
 
-  it('fetchQuizResult reads from Cloudflare ResultShardDO without hitting origin', async () => {
+  it('reads finalized results from Cloudflare ResultShardDO without hitting origin', async () => {
     jest
       .mocked(resolveQuizEdgeSessionForAttempt)
       .mockResolvedValueOnce(EDGE_SESSION);
@@ -107,7 +85,7 @@ describe('Edge shard result and leaderboard reads', () => {
       expectedUserId: 'user-1',
     });
 
-    expect(result.rank).toBe(3);
+    expect(result).toMatchObject({ availability: 'final', rank: 3 });
     expect(requestQuizV2).not.toHaveBeenCalled();
     expect(global.fetch).toHaveBeenCalledWith(
       `https://quiz-edge.example.workers.dev/api/quiz/attempts/${VALID_RESULT.attemptId}/result`,
@@ -120,7 +98,7 @@ describe('Edge shard result and leaderboard reads', () => {
     );
   });
 
-  it('fetchQuizResult falls back to origin when edge shard returns 404', async () => {
+  it('falls back to origin when edge shard returns 404', async () => {
     jest
       .mocked(resolveQuizEdgeSessionForAttempt)
       .mockResolvedValueOnce(EDGE_SESSION);
@@ -136,105 +114,29 @@ describe('Edge shard result and leaderboard reads', () => {
       expectedUserId: 'user-1',
     });
 
-    expect(result.rank).toBe(3);
+    expect(result).toMatchObject({ availability: 'final', rank: 3 });
     expect(requestQuizV2).toHaveBeenCalledTimes(1);
   });
 
-  it('fetchQuizLeaderboard reads from Cloudflare ResultShardDO without hitting origin', async () => {
-    jest
-      .mocked(resolveQuizEdgeSessionForEvent)
-      .mockResolvedValueOnce(EDGE_SESSION);
-    global.fetch = jest.fn(async () => ({
-      ok: true,
-      json: async () => VALID_LEADERBOARD,
-    })) as unknown as typeof fetch;
-
-    const board = await fetchQuizLeaderboard({
-      eventId: EDGE_SESSION.eventId,
-      expectedUserId: 'user-1',
-    });
-
-    expect(board.status).toBe('published');
-    expect(requestQuizV2).not.toHaveBeenCalled();
-  });
-
-  it('fetchQuizLeaderboard falls back to origin when edge shard returns 404', async () => {
-    jest
-      .mocked(resolveQuizEdgeSessionForEvent)
-      .mockResolvedValueOnce(EDGE_SESSION);
-    global.fetch = jest.fn(async () => ({
-      ok: false,
-      status: 404,
-      json: async () => ({ code: 'QUIZ_LEADERBOARD_NOT_FOUND' }),
-    })) as unknown as typeof fetch;
-    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_LEADERBOARD);
-
-    const board = await fetchQuizLeaderboard({
-      eventId: EDGE_SESSION.eventId,
-      expectedUserId: 'user-1',
-    });
-
-    expect(board.status).toBe('published');
-    expect(requestQuizV2).toHaveBeenCalledTimes(1);
-  });
-
-  it('skips edge read and falls back to origin when edge session lacks expectedUserId binding', async () => {
+  it('skips edge read when edge session lacks expectedUserId binding', async () => {
     const unboundSession = { ...EDGE_SESSION, expectedUserId: undefined };
     jest
       .mocked(resolveQuizEdgeSessionForAttempt)
       .mockResolvedValueOnce(unboundSession);
-    jest
-      .mocked(resolveQuizEdgeSessionForEvent)
-      .mockResolvedValueOnce(unboundSession);
     const fetchSpy = jest.fn();
     global.fetch = fetchSpy as unknown as typeof fetch;
     jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_RESULT);
-    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_LEADERBOARD);
 
     await fetchQuizResult({
       attemptId: VALID_RESULT.attemptId,
       expectedUserId: 'user-1',
     });
-    await fetchQuizLeaderboard({
-      eventId: EDGE_SESSION.eventId,
-      expectedUserId: 'user-1',
-    });
 
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(requestQuizV2).toHaveBeenCalledTimes(2);
+    expect(requestQuizV2).toHaveBeenCalledTimes(1);
   });
 
-  it('logs a warning on non-404 edge read failure and falls back to origin', async () => {
-    const warnSpy = jest
-      .spyOn(console, 'warn')
-      .mockImplementation(() => undefined);
-    jest
-      .mocked(resolveQuizEdgeSessionForEvent)
-      .mockResolvedValueOnce(EDGE_SESSION);
-    global.fetch = jest.fn(async () => ({
-      ok: false,
-      status: 503,
-      json: async () => ({ code: 'QUIZ_EDGE_UNAVAILABLE' }),
-    })) as unknown as typeof fetch;
-    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_LEADERBOARD);
-
-    try {
-      const board = await fetchQuizLeaderboard({
-        eventId: EDGE_SESSION.eventId,
-        expectedUserId: 'user-1',
-      });
-      expect(board.status).toBe('published');
-      expect(warnSpy).toHaveBeenCalledWith(
-        '[quiz-edge] leaderboard read fallback',
-        expect.objectContaining({ status: 503 })
-      );
-      expect(requestQuizV2).toHaveBeenCalledTimes(1);
-    } finally {
-      warnSpy.mockRestore();
-    }
-  });
-
-  it('fetchQuizResult falls back to origin on HTTP 200 unavailable/not_found semantic miss', async () => {
+  it('falls back to origin on HTTP 200 unavailable/not_found semantic miss', async () => {
     jest
       .mocked(resolveQuizEdgeSessionForAttempt)
       .mockResolvedValueOnce(EDGE_SESSION);
@@ -253,31 +155,7 @@ describe('Edge shard result and leaderboard reads', () => {
       expectedUserId: 'user-1',
     });
 
-    expect(result.rank).toBe(3);
-    expect(requestQuizV2).toHaveBeenCalledTimes(1);
-  });
-
-  it('fetchQuizLeaderboard falls back to origin on HTTP 200 live_hidden semantic miss', async () => {
-    jest
-      .mocked(resolveQuizEdgeSessionForEvent)
-      .mockResolvedValueOnce(EDGE_SESSION);
-    global.fetch = jest.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        currentPlayer: null,
-        entries: [],
-        participantCount: null,
-        status: 'live_hidden',
-      }),
-    })) as unknown as typeof fetch;
-    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_LEADERBOARD);
-
-    const board = await fetchQuizLeaderboard({
-      eventId: EDGE_SESSION.eventId,
-      expectedUserId: 'user-1',
-    });
-
-    expect(board.status).toBe('published');
+    expect(result).toMatchObject({ availability: 'final', rank: 3 });
     expect(requestQuizV2).toHaveBeenCalledTimes(1);
   });
 
@@ -298,7 +176,7 @@ describe('Edge shard result and leaderboard reads', () => {
       expectedUserId: 'user-1',
     });
 
-    expect(result.rank).toBe(3);
+    expect(result).toMatchObject({ availability: 'final', rank: 3 });
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(requestQuizV2).toHaveBeenCalledTimes(1);
   });

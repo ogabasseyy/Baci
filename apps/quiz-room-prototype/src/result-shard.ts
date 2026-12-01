@@ -419,6 +419,16 @@ export class ResultShardEngine {
     callerMerchantId?: string;
   }): Promise<QuizLeaderboardApiResponse> {
     this.ensureSchemaSync();
+    if (
+      params.callerCustomerId &&
+      this.controlState.isCustomerDeleted(params.callerCustomerId)
+    ) {
+      throw new QuizRoomError(
+        'QUIZ_CUSTOMER_DELETED',
+        'Customer account is no longer active',
+        403
+      );
+    }
     if (this.controlState.isEventCancelled(params.eventId)) {
       return {
         status: 'unavailable',

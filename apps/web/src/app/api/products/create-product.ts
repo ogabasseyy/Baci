@@ -54,7 +54,12 @@ export async function createProduct(request: NextRequest) {
     }
     const body = parseResult.data;
     const { merchantContext, response: merchantResponse } =
-      await resolveCreateProductMerchant(request, supabase, user.id);
+      await resolveCreateProductMerchant(
+        request,
+        supabase,
+        user.id,
+        body.status
+      );
     if (merchantResponse || !merchantContext) {
       return merchantResponse;
     }

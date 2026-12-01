@@ -23,6 +23,7 @@ DECLARE
   v_pro_merchant uuid := '11111111-4554-4000-8000-000000000002';
   v_expired_pro_merchant uuid := '11111111-4554-4000-8000-000000000003';
   v_override_merchant uuid := '11111111-4554-4000-8000-000000000004';
+  v_audit_actor uuid := '44444444-4554-4000-8000-000000000001';
   v_archived_product uuid := '22222222-4554-4000-8000-000000000099';
   v_primary_branch uuid := '33333333-4554-4000-8000-000000000001';
   v_inactive_branch uuid := '33333333-4554-4000-8000-000000000002';
@@ -32,8 +33,18 @@ DECLARE
   v_idx integer;
   v_fn_def text;
 BEGIN
-  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  INSERT INTO auth.users (id, email)
+  VALUES (v_audit_actor, 'plan-gate-actor-4554@example.invalid')
+  ON CONFLICT (id) DO NOTHING;
+
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object('role', 'service_role', 'sub', v_audit_actor::text)::text,
+    true
+  );
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM set_config('request.jwt.claim.sub', v_audit_actor::text, true);
+  PERFORM set_config('app.branch_audit_actor_id', v_audit_actor::text, true);
 
   INSERT INTO public.merchants (id, email, slug, plan_tier, plan_expires_at, premium_features)
   VALUES
@@ -129,12 +140,14 @@ BEGIN
   VALUES (v_inactive_branch, v_free_merchant, 'Closed Branch', false, false);
 
   v_rejected := false;
+  PERFORM set_config('app.branch_deactivation_rpc', 'on', true);
   BEGIN
     UPDATE public.branches SET active = true WHERE id = v_inactive_branch;
   EXCEPTION WHEN OTHERS THEN
     GET STACKED DIAGNOSTICS v_sqlstate = RETURNED_SQLSTATE, v_message = MESSAGE_TEXT;
     v_rejected := (v_sqlstate = 'PGRST' AND v_message LIKE '%"requires_upgrade"%');
   END;
+  PERFORM set_config('app.branch_deactivation_rpc', '', true);
   PERFORM pg_temp.assert_plan_gate(
     v_rejected,
     'Free merchant branch reactivation at cap must raise PGRST requires_upgrade'

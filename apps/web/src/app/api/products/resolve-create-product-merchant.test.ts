@@ -116,4 +116,22 @@ describe('resolveCreateProductMerchant', () => {
     expect(result.merchantContext).toBeNull();
     expect(result.response?.status).toBe(402);
   });
+
+  it('skips the active product limit preflight when creating an archived product', async () => {
+    const context = { merchantId: 'merchant-free', businessName: 'Store' };
+    mockGetMerchantForApiRequest.mockResolvedValue(context);
+    const request = new NextRequest('http://localhost/api/products', {
+      method: 'POST',
+    });
+
+    const result = await resolveCreateProductMerchant(
+      request,
+      mockSupabase,
+      'user-1',
+      'archived'
+    );
+
+    expect(mockRequireProductCreationAccess).not.toHaveBeenCalled();
+    expect(result).toEqual({ merchantContext: context, response: null });
+  });
 });

@@ -15,10 +15,13 @@ import type {
 import { QuizRoomError } from './contracts';
 import {
   createEmptyControlState,
-  isControlStateFresh,
   QuizControlStateStore,
 } from './control-state';
 import { EventCoordinatorEngine } from './coordinator';
+import {
+  CoordinatorAlarmController,
+  type CoordinatorAlarmStorageLike,
+} from './coordinator-alarm-controller';
 import { handleDemoWorkerRoute } from './demo-routes';
 import {
   type DemoRoundState,
@@ -698,6 +701,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
 
 export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
   private readonly engine: EventCoordinatorEngine;
+  private readonly alarmController: CoordinatorAlarmController;
 
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env);
@@ -783,46 +787,14 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         },
       },
     });
-  }
-
-  private async scheduleLifecycleAlarm(targetMs: number): Promise<void> {
-    if (
-      !Number.isFinite(targetMs) ||
-      typeof this.ctx.storage.setAlarm !== 'function'
-    ) {
-      return;
-    }
-    const existing =
-      typeof this.ctx.storage.getAlarm === 'function'
-        ? await this.ctx.storage.getAlarm()
-        : null;
-    if (existing === null || existing > targetMs) {
-      await this.ctx.storage.setAlarm(targetMs);
-    }
-  }
-
-  private async ensureLifecycleAlarmForEvent(
-    eventId: string,
-    nowMs = Date.now()
-  ): Promise<void> {
-    const targetMs = this.engine.getPendingLifecycleTargetMs(eventId, nowMs);
-    if (targetMs !== null) {
-      await this.scheduleLifecycleAlarm(targetMs);
-    }
+    this.alarmController = new CoordinatorAlarmController(
+      ctx.storage as unknown as CoordinatorAlarmStorageLike,
+      this.engine
+    );
   }
 
   async alarm(): Promise<void> {
-    try {
-      const { nextAlarmAtMs } = await this.engine.tickLifecycle(Date.now());
-      if (nextAlarmAtMs !== null) {
-        await this.scheduleLifecycleAlarm(nextAlarmAtMs);
-      }
-    } catch (error) {
-      console.error('[EventCoordinatorDO] alarm tick failed', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      await this.scheduleLifecycleAlarm(Date.now() + 15_000);
-    }
+    await this.alarmController.runAlarm();
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -835,9 +807,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           expectedRoomIds: readonly string[];
         }>(request);
         this.engine.freezeExpectedRooms(body);
-        await this.scheduleLifecycleAlarm(
-          Math.min(Date.now() + 30_000, body.endsAtMs + 2_000)
-        );
+        await this.alarmController.scheduleForEndsAt(body.endsAtMs);
         return jsonResponse({ ok: true });
       }
       if (
@@ -858,7 +828,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           nowMs,
         });
         if (result.status === 'already_frozen') {
-          await this.ensureLifecycleAlarmForEvent(body.eventId, nowMs);
+          await this.alarmController.ensureForEvent(body.eventId, nowMs);
         }
         return jsonResponse({ ok: true, ...result });
       }
@@ -893,9 +863,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           ...body,
           nowMs: body.nowMs ?? Date.now(),
         });
-        await this.scheduleLifecycleAlarm(
-          Math.min(Date.now() + 30_000, body.endsAtMs + 2_000)
-        );
+        await this.alarmController.scheduleForEndsAt(body.endsAtMs);
         return jsonResponse({ ok: true });
       }
       if (
@@ -920,7 +888,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           nowMs: Date.now(),
         });
         if (!snapshot.allRoomsSealed) {
-          await this.scheduleLifecycleAlarm(Date.now() + 15_000);
+          await this.alarmController.scheduleEarlier(Date.now() + 15_000);
         }
         return jsonResponse(snapshot);
       }
@@ -936,15 +904,8 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             400
           );
         }
-        const nowMs = Date.now();
-        await this.ensureLifecycleAlarmForEvent(eventId, nowMs);
-        let snapshot = this.engine.getControlState(eventId);
-        if (
-          (!snapshot || !isControlStateFresh(snapshot, nowMs)) &&
-          this.engine.isActiveUnsealedEvent(eventId, nowMs)
-        ) {
-          snapshot = this.engine.refreshControlStateFreshness(eventId, nowMs);
-        }
+        const snapshot =
+          await this.alarmController.readControlStateWithSelfHeal(eventId);
         if (!snapshot) {
           return jsonResponse(
             { error: 'Control state not initialized', code: 'NOT_FOUND' },
@@ -962,7 +923,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           snapshot: QuizControlStateSnapshot;
         }>(request);
         const result = this.engine.setControlState(body.eventId, body.snapshot);
-        await this.ensureLifecycleAlarmForEvent(body.eventId);
+        await this.alarmController.ensureForEvent(body.eventId);
         return jsonResponse(result);
       }
       if (
@@ -973,7 +934,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           eventId: string;
           updatedAtMs?: number;
         }>(request);
-        await this.ensureLifecycleAlarmForEvent(body.eventId);
+        await this.alarmController.ensureForEvent(body.eventId);
         return jsonResponse(
           this.engine.refreshControlStateFreshness(
             body.eventId,

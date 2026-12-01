@@ -199,4 +199,63 @@ describe('EventCoordinatorDO alarm wiring', () => {
     errorSpy.mockRestore();
     adapter.close();
   });
+
+  it('does not clobber exponential backoff when room seal calls GET /internal/control-state during alarm()', async () => {
+    vi.useFakeTimers();
+    const t0 = 1_760_000_000_000;
+    const endsAtMs = t0 + 60_000;
+    vi.setSystemTime(t0);
+
+    const adapter = new NodeSqliteAdapter(':memory:');
+    const { storage } = wrapCoordinatorStorage(adapter);
+
+    let coordDo: InstanceType<typeof EventCoordinatorDO>;
+    const env = {
+      QUIZ_ROOM: {
+        idFromName: (name: string) => name,
+        get: () => ({
+          fetch: async () => {
+            // Simulate QuizRoomDO /internal/seal calling back into GET /internal/control-state
+            await coordDo.fetch(
+              new Request(
+                'https://coord.internal/internal/control-state?eventId=evt-do-backoff'
+              )
+            );
+            // Then fail the seal so coordinator should back off 15s (NOT 1s!)
+            return new Response(
+              JSON.stringify({ error: 'downstream outage' }),
+              { status: 502 }
+            );
+          },
+        }),
+      },
+    };
+
+    coordDo = new EventCoordinatorDO(
+      {
+        id: { name: 'evt-do-backoff', toString: () => 'e'.repeat(64) },
+        storage,
+      } as never,
+      env as never
+    );
+
+    await coordDo.fetch(
+      new Request('https://coord.internal/internal/freeze', {
+        method: 'POST',
+        body: JSON.stringify({
+          eventId: 'evt-do-backoff',
+          endsAtMs,
+          expectedRoomIds: ['evt-do-backoff:room-0000'],
+        }),
+      })
+    );
+
+    vi.setSystemTime(endsAtMs + 2_000);
+    adapter.deleteAlarm();
+    await coordDo.alarm();
+
+    // Must schedule 15s backoff, NOT a 1s alarm from the seal-time control-state callback
+    expect(adapter.getAlarm()).toBe(endsAtMs + 2_000 + 15_000);
+    adapter.close();
+  });
 });

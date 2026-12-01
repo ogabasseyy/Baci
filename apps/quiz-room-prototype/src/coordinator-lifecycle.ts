@@ -143,30 +143,30 @@ export class CoordinatorLifecycleDriver {
       const endsAtMs = Number(row.ends_at_ms);
       if (!Number.isFinite(endsAtMs)) continue;
 
-      const currentControlState = this.deps.getControlState(row.event_id);
-      const isCancelledInControlState = Boolean(
-        currentControlState?.cancelledEvents[row.event_id]
-      );
-      const isClosing =
-        row.persisted_close_at_ms !== null ||
-        row.seal_mode === 'cancelled' ||
-        isCancelledInControlState;
-
-      if (!isClosing && nowMs < endsAtMs) {
-        this.deps.refreshControlStateFreshness(row.event_id, nowMs);
-        schedule(
-          Math.min(
-            nowMs + LIFECYCLE_REFRESH_INTERVAL_MS,
-            endsAtMs + LIFECYCLE_POST_CLOSE_GRACE_MS
-          )
-        );
-        continue;
-      }
-
-      const sealMode: QuizRoomSealMode =
-        (row.seal_mode as QuizRoomSealMode | null) ??
-        (isCancelledInControlState ? 'cancelled' : 'scheduled_ends_at');
       try {
+        const currentControlState = this.deps.getControlState(row.event_id);
+        const isCancelledInControlState = Boolean(
+          currentControlState?.cancelledEvents[row.event_id]
+        );
+        const isClosing =
+          row.persisted_close_at_ms !== null ||
+          row.seal_mode === 'cancelled' ||
+          isCancelledInControlState;
+
+        if (!isClosing && nowMs < endsAtMs) {
+          this.deps.refreshControlStateFreshness(row.event_id, nowMs);
+          schedule(
+            Math.min(
+              nowMs + LIFECYCLE_REFRESH_INTERVAL_MS,
+              endsAtMs + LIFECYCLE_POST_CLOSE_GRACE_MS
+            )
+          );
+          continue;
+        }
+
+        const sealMode: QuizRoomSealMode =
+          (row.seal_mode as QuizRoomSealMode | null) ??
+          (isCancelledInControlState ? 'cancelled' : 'scheduled_ends_at');
         const result = await this.deps.sweepClose({
           eventId: row.event_id,
           nowMs,

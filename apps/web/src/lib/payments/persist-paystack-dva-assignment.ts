@@ -92,6 +92,28 @@ export async function persistPaystackDvaAssignment(
     return null;
   }
 
+  if (
+    reservationStatus === 'wallet_conflict' ||
+    reservationStatus === 'conflict' ||
+    error?.message?.includes('PAYSTACK_DVA_ALIAS_CONFLICT')
+  ) {
+    logger.warn?.({
+      message: 'Paystack DVA reservation conflicted with an active account',
+      orderId: assignment.orderId,
+      reservationStatus,
+    });
+    const isWalletConflict = reservationStatus === 'wallet_conflict';
+    return NextResponse.json(
+      {
+        error: isWalletConflict
+          ? 'Your bank transfer account is already linked to your store wallet. Please choose Card or another payment method to complete this order.'
+          : 'This bank transfer account is currently in use by another pending order. Please choose Card or another payment method.',
+        code: 'PAYSTACK_DVA_IN_USE',
+      },
+      { status: 409 }
+    );
+  }
+
   logger.error({
     message: 'Failed to persist Paystack DVA assignment',
     orderId: assignment.orderId,

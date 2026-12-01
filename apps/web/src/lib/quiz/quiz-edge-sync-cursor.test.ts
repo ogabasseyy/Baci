@@ -98,6 +98,24 @@ describe('quiz-edge-sync-cursor', () => {
     expect(skippedFetch).not.toHaveBeenCalled();
   });
 
+  it('persists durable cursor even when the processing budget is already exhausted', async () => {
+    const fetchMock = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ ok: true }), { status: 200 })
+    );
+
+    await saveDurableCursor({
+      ...baseParams,
+      cursor: 'evt-099',
+      timeoutMs: -250,
+      fetchImpl: fetchMock,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(
+      JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body))
+    ).toEqual({ cursor: 'evt-099' });
+  });
+
   it('tracks published event IDs and clears them on reset', () => {
     expect(isTrackedPublishedEvent('evt-1')).toBe(false);
     trackPublishedEvent('evt-1');

@@ -1,18 +1,23 @@
 import {
-  buildShardResultRecords,
   CHUNK_SIZE,
-  type FinalizedEdgeEventRow,
+  fetchFinalizedEdgeEventsPage,
   getEdgeMaterializationStatus,
+  loadEventAttemptSets,
   loadTop100ForResume,
-  type MaterializedResultRow,
-  mapTop100Entries,
   postEdgeShardBatch,
   type QuizFinalizationClient,
   RETENTION_MS,
   resolveCustomerUserIds,
-  type Top100Entry,
   type UntypedTableClient,
 } from './quiz-edge-auto-publish-client';
+import {
+  buildEdgeEventMeta,
+  buildShardResultRecords,
+  type FinalizedEdgeEventRow,
+  type MaterializedResultRow,
+  mapTop100Entries,
+  type Top100Entry,
+} from './quiz-edge-auto-publish-mapper';
 import {
   getQuizEdgeWorkerUrl,
   getQuizInternalCoordinatorSecret,
@@ -26,7 +31,6 @@ import {
 } from './quiz-edge-sync-cursor';
 
 const EVENTS_PAGE_SIZE = 20;
-const FINALIZED_STATES = ['awarded', 'no_winner', 'test_published'] as const;
 
 export function resetPublishedEdgeEventsForTests(): void {
   resetPublishedEdgeEventsState();
@@ -38,18 +42,19 @@ async function publishEventResultsResumable(params: {
   event: FinalizedEdgeEventRow;
   startOffset: number;
   awardAttemptIds: Set<string>;
+  suppressedAttemptIds: Set<string>;
   workerUrl: string;
   coordinatorSecret: string;
   fetchImpl: typeof fetch;
   nowMs: number;
   remainingBudgetMs: () => number;
 }): Promise<'completed' | 'paused' | 'failed'> {
-  const { client, untyped, event, awardAttemptIds, workerUrl } = params;
-  const { coordinatorSecret, fetchImpl, nowMs, remainingBudgetMs } = params;
+  const { client, untyped, event, awardAttemptIds, suppressedAttemptIds } =
+    params;
+  const { workerUrl, coordinatorSecret, fetchImpl, nowMs, remainingBudgetMs } =
+    params;
   const parsedEndsAtMs = Date.parse(event.ends_at);
   const endsAtMs = Number.isFinite(parsedEndsAtMs) ? parsedEndsAtMs : nowMs;
-  // Derive retention deterministically from the immutable event end timestamp
-  // so resumed multi-sweep pages and final metadata share one exact deadline.
   const retentionExpiresAtMs = endsAtMs + RETENTION_MS;
   const totalQuestions = event.question_count ?? 10;
 
@@ -59,7 +64,12 @@ async function publishEventResultsResumable(params: {
   // When resuming past page 0, load the first 100 rows + exact count once so
   // eventMeta stays authoritative for any newly touched shard.
   if (params.startOffset > 0) {
-    const resumedTop = await loadTop100ForResume(client, untyped, event.id);
+    const resumedTop = await loadTop100ForResume(
+      client,
+      untyped,
+      event.id,
+      suppressedAttemptIds
+    );
     if (!resumedTop.ok) return 'failed';
     top100 = resumedTop.top100;
     participantCount = resumedTop.participantCount;
@@ -93,28 +103,33 @@ async function publishEventResultsResumable(params: {
     );
     if (!customerMapRes.ok) return 'failed';
     const userByCustomer = customerMapRes.map;
+    const deletedCustomerIds = customerMapRes.deletedCustomerIds;
 
     if (offset === 0) {
       participantCount = typeof count === 'number' ? count : pageRows.length;
-      top100 = mapTop100Entries(pageRows, userByCustomer);
+      top100 = mapTop100Entries(
+        pageRows,
+        userByCustomer,
+        deletedCustomerIds,
+        suppressedAttemptIds
+      );
     }
 
-    const eventMeta = {
-      eventId: event.id,
-      merchantId: event.merchant_id,
-      mode: event.mode === 'live' ? 'live' : 'test',
-      eventStatus: 'completed' as const,
-      publishedAtMs: nowMs,
-      endsAtMs: Number.isFinite(endsAtMs) ? endsAtMs : nowMs,
+    const eventMeta = buildEdgeEventMeta({
+      event,
+      nowMs,
+      endsAtMs,
       participantCount,
       top100,
       retentionExpiresAtMs,
-    };
+    });
 
     const records = buildShardResultRecords({
       event,
       rows: pageRows,
       userByCustomer,
+      deletedCustomerIds,
+      suppressedAttemptIds,
       awardAttemptIds,
       totalQuestions,
       nowMs,
@@ -148,9 +163,8 @@ async function publishEventResultsResumable(params: {
 }
 
 /**
- * Automatically publishes recently finalized `edge_rooms` quiz events to
- * Cloudflare ResultShardDO (`/api/quiz/admin/materialize-shards`) using
- * bounded, resumable paginated reads from `quiz_event_results_v2`.
+ * Publishes finalized `edge_rooms` quiz events to ResultShardDO using bounded,
+ * resumable paginated reads from `quiz_event_results_v2`.
  */
 export async function syncFinalizedEdgeQuizShards(
   client: QuizFinalizationClient,
@@ -187,20 +201,13 @@ export async function syncFinalizedEdgeQuizShards(
   let reachedEnd = false;
 
   while (remainingBudgetMs() > 0) {
-    let query = untyped
-      .from('quiz_events')
-      .select('id, merchant_id, mode, status, ends_at, question_count')
-      .eq('backend_mode', 'edge_rooms')
-      .eq('status', 'completed')
-      .in('finalization_state', FINALIZED_STATES)
-      .gte('ends_at', cutoffIso)
-      .order('id', { ascending: true });
-    if (cursorId) {
-      query = query.gt('id', cursorId);
-    }
-
     const { data: rawEvents, error: eventsError } =
-      await query.limit(EVENTS_PAGE_SIZE);
+      await fetchFinalizedEdgeEventsPage(
+        untyped,
+        cutoffIso,
+        cursorId,
+        EVENTS_PAGE_SIZE
+      );
 
     if (eventsError || !rawEvents) break;
     if (rawEvents.length === 0) {
@@ -238,28 +245,20 @@ export async function syncFinalizedEdgeQuizShards(
         continue;
       }
 
-      const { data: awards, error: awardsError } = await client
-        .from('quiz_awards')
-        .select('attempt_id')
-        .eq('event_id', event.id);
-      if (awardsError) {
+      const attemptSets = await loadEventAttemptSets(client, event.id);
+      if (!attemptSets.ok) {
         eventsFailed += 1;
         cursorId = event.id;
         continue;
       }
-
-      const awardAttemptIds = new Set(
-        (awards ?? [])
-          .map((row) => row.attempt_id)
-          .filter((id): id is string => Boolean(id))
-      );
 
       const outcome = await publishEventResultsResumable({
         client,
         untyped,
         event,
         startOffset: edgeStatus.nextOffset,
-        awardAttemptIds,
+        awardAttemptIds: attemptSets.awardAttemptIds,
+        suppressedAttemptIds: attemptSets.suppressedAttemptIds,
         workerUrl,
         coordinatorSecret,
         fetchImpl,

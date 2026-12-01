@@ -1,0 +1,132 @@
+export interface FinalizedEdgeEventRow {
+  id: string;
+  merchant_id: string;
+  mode: string;
+  status: string;
+  ends_at: string;
+  question_count: number | null;
+}
+
+export interface MaterializedResultRow {
+  attempt_id: string;
+  customer_id: string;
+  leaderboard_username: string | null;
+  rank: number;
+  score: number;
+  attempt_status: string;
+  submitted_at: string | null;
+  total_time_seconds: number | null;
+}
+
+export interface Top100Entry {
+  attemptId: string;
+  customerId: string;
+  userId: string;
+  leaderboardUsername: string;
+  rank: number;
+  score: number;
+  status: string;
+  submittedAtMs: number | null;
+  totalTimeSeconds: number | null;
+}
+
+export function resolvePublicLeaderboardName(
+  row: MaterializedResultRow,
+  deletedCustomerIds: Set<string>,
+  suppressedAttemptIds: Set<string>
+): string {
+  const trimmed = row.leaderboard_username?.trim() ?? '';
+  if (
+    !trimmed ||
+    deletedCustomerIds.has(row.customer_id) ||
+    suppressedAttemptIds.has(row.attempt_id)
+  ) {
+    return `Player ${row.rank}`;
+  }
+  return trimmed;
+}
+
+export function mapTop100Entries(
+  rows: readonly MaterializedResultRow[],
+  userByCustomer: Map<string, string>,
+  deletedCustomerIds: Set<string>,
+  suppressedAttemptIds: Set<string>
+): Top100Entry[] {
+  return rows.slice(0, 100).map((row) => ({
+    attemptId: row.attempt_id,
+    customerId: row.customer_id,
+    userId: userByCustomer.get(row.customer_id) ?? '',
+    leaderboardUsername: resolvePublicLeaderboardName(
+      row,
+      deletedCustomerIds,
+      suppressedAttemptIds
+    ),
+    rank: row.rank,
+    score: row.score,
+    status: row.attempt_status,
+    submittedAtMs: row.submitted_at ? Date.parse(row.submitted_at) : null,
+    totalTimeSeconds: row.total_time_seconds,
+  }));
+}
+
+export function buildEdgeEventMeta(params: {
+  event: FinalizedEdgeEventRow;
+  nowMs: number;
+  endsAtMs: number;
+  participantCount: number;
+  top100: Top100Entry[];
+  retentionExpiresAtMs: number;
+}) {
+  return {
+    eventId: params.event.id,
+    merchantId: params.event.merchant_id,
+    mode: params.event.mode === 'live' ? 'live' : 'test',
+    eventStatus: 'completed' as const,
+    publishedAtMs: params.nowMs,
+    endsAtMs: Number.isFinite(params.endsAtMs) ? params.endsAtMs : params.nowMs,
+    participantCount: params.participantCount,
+    top100: params.top100,
+    retentionExpiresAtMs: params.retentionExpiresAtMs,
+  };
+}
+
+export function buildShardResultRecords(params: {
+  event: FinalizedEdgeEventRow;
+  rows: readonly MaterializedResultRow[];
+  userByCustomer: Map<string, string>;
+  deletedCustomerIds: Set<string>;
+  suppressedAttemptIds: Set<string>;
+  awardAttemptIds: Set<string>;
+  totalQuestions: number;
+  nowMs: number;
+  retentionExpiresAtMs: number;
+}) {
+  return params.rows
+    .map((row) => {
+      const userId = params.userByCustomer.get(row.customer_id);
+      if (!userId) return null;
+      return {
+        eventId: params.event.id,
+        merchantId: params.event.merchant_id,
+        attemptId: row.attempt_id,
+        userId,
+        customerId: row.customer_id,
+        leaderboardUsername: resolvePublicLeaderboardName(
+          row,
+          params.deletedCustomerIds,
+          params.suppressedAttemptIds
+        ),
+        rank: row.rank,
+        score: row.score,
+        totalQuestions: params.totalQuestions,
+        attemptStatus: row.attempt_status,
+        submittedAtMs: row.submitted_at
+          ? Date.parse(row.submitted_at)
+          : params.nowMs,
+        totalTimeSeconds: row.total_time_seconds ?? 0,
+        hasAward: params.awardAttemptIds.has(row.attempt_id),
+        retentionExpiresAtMs: params.retentionExpiresAtMs,
+      };
+    })
+    .filter((rec): rec is NonNullable<typeof rec> => rec !== null);
+}

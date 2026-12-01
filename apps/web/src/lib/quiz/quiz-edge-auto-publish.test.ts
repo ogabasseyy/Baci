@@ -9,9 +9,11 @@ import {
 function createMockSupabase(options: {
   events: Record<string, unknown>[];
   results: Record<string, unknown>[];
-  customers: { id: string; user_id: string }[];
+  customers: { id: string; user_id: string; deleted_at?: string | null }[];
   awards: Record<string, unknown>[];
   awardsError?: { message: string } | null;
+  suppressions?: Record<string, unknown>[];
+  suppressionsError?: { message: string } | null;
 }) {
   return {
     from(table: string) {
@@ -65,6 +67,18 @@ function createMockSupabase(options: {
           eq: async () => ({
             data: options.awardsError ? null : options.awards,
             error: options.awardsError ?? null,
+          }),
+        };
+        return chain;
+      }
+      if (table === 'quiz_leaderboard_identity_suppressions') {
+        const chain = {
+          select: () => chain,
+          eq: async () => ({
+            data: options.suppressionsError
+              ? null
+              : (options.suppressions ?? []),
+            error: options.suppressionsError ?? null,
           }),
         };
         return chain;
@@ -204,5 +218,96 @@ describe('syncFinalizedEdgeQuizShards', () => {
       ([, init]) => (init as RequestInit | undefined)?.method === 'POST'
     );
     expect(postCalls).toHaveLength(0);
+  });
+
+  it('masks leaderboardUsername to Player <rank> for suppressed attempts and deleted customers', async () => {
+    const client = createMockSupabase({
+      events: [
+        {
+          id: 'evt-3',
+          merchant_id: 'merch-1',
+          mode: 'live',
+          status: 'completed',
+          ends_at: '2026-12-01T09:15:00.000Z',
+          question_count: 10,
+        },
+      ],
+      results: [
+        {
+          attempt_id: 'att-suppressed',
+          customer_id: 'cust-1',
+          leaderboard_username: 'SuppressedUser',
+          rank: 1,
+          score: 10,
+          attempt_status: 'scored',
+          submitted_at: '2026-12-01T09:05:00.000Z',
+          total_time_seconds: 20,
+        },
+        {
+          attempt_id: 'att-deleted',
+          customer_id: 'cust-2',
+          leaderboard_username: 'DeletedUser',
+          rank: 2,
+          score: 9,
+          attempt_status: 'scored',
+          submitted_at: '2026-12-01T09:06:00.000Z',
+          total_time_seconds: 25,
+        },
+        {
+          attempt_id: 'att-visible',
+          customer_id: 'cust-3',
+          leaderboard_username: 'VisibleUser',
+          rank: 3,
+          score: 8,
+          attempt_status: 'scored',
+          submitted_at: '2026-12-01T09:07:00.000Z',
+          total_time_seconds: 30,
+        },
+      ],
+      customers: [
+        { id: 'cust-1', user_id: 'user-1', deleted_at: null },
+        {
+          id: 'cust-2',
+          user_id: 'user-2',
+          deleted_at: '2026-12-01T09:10:00.000Z',
+        },
+        { id: 'cust-3', user_id: 'user-3', deleted_at: null },
+      ],
+      awards: [],
+      suppressions: [{ attempt_id: 'att-suppressed' }],
+    });
+
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'GET') {
+        return new Response(JSON.stringify({ materialized: false }), {
+          status: 200,
+        });
+      }
+      return new Response('{"ok":true}', { status: 200 });
+    });
+
+    const result = await syncFinalizedEdgeQuizShards(client, {
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      nowMs: Date.parse('2026-12-01T09:16:00.000Z'),
+    });
+
+    expect(result).toEqual({ eventsPublished: 1, eventsFailed: 0 });
+    const postCalls = fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        String(url).includes('/materialize-shards') &&
+        (init as RequestInit | undefined)?.method === 'POST'
+    );
+    expect(postCalls).toHaveLength(1);
+    const body = JSON.parse(String((postCalls[0]?.[1] as RequestInit).body));
+    expect(
+      body.eventMeta.top100.map(
+        (entry: { leaderboardUsername: string }) => entry.leaderboardUsername
+      )
+    ).toEqual(['Player 1', 'Player 2', 'VisibleUser']);
+    expect(
+      body.records.map(
+        (rec: { leaderboardUsername: string }) => rec.leaderboardUsername
+      )
+    ).toEqual(['Player 1', 'Player 2', 'VisibleUser']);
   });
 });

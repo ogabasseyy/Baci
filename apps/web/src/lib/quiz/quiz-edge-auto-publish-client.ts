@@ -1,6 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import type { Database } from '@/types/supabase';
+import {
+  type MaterializedResultRow,
+  mapTop100Entries,
+  type Top100Entry,
+} from './quiz-edge-auto-publish-mapper';
 
 export type QuizFinalizationClient = SupabaseClient<Database>;
 
@@ -8,26 +13,6 @@ export const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 export const CHUNK_SIZE = 500;
 const PUBLISH_TIMEOUT_MS = 15_000;
 const STATUS_CHECK_TIMEOUT_MS = 5_000;
-
-export interface FinalizedEdgeEventRow {
-  id: string;
-  merchant_id: string;
-  mode: string;
-  status: string;
-  ends_at: string;
-  question_count: number | null;
-}
-
-export interface MaterializedResultRow {
-  attempt_id: string;
-  customer_id: string;
-  leaderboard_username: string | null;
-  rank: number;
-  score: number;
-  attempt_status: string;
-  submitted_at: string | null;
-  total_time_seconds: number | null;
-}
 
 export interface UntypedSelectBuilder {
   eq(column: string, value: unknown): UntypedSelectBuilder;
@@ -57,18 +42,6 @@ export interface UntypedTableClient {
       options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean }
     ): UntypedSelectBuilder;
   };
-}
-
-export interface Top100Entry {
-  attemptId: string;
-  customerId: string;
-  userId: string;
-  leaderboardUsername: string;
-  rank: number;
-  score: number;
-  status: string;
-  submittedAtMs: number | null;
-  totalTimeSeconds: number | null;
 }
 
 export async function getEdgeMaterializationStatus(params: {
@@ -168,16 +141,20 @@ const CUSTOMER_IN_CHUNK_SIZE = 100;
 export async function resolveCustomerUserIds(
   client: QuizFinalizationClient,
   customerIds: readonly string[]
-): Promise<{ ok: true; map: Map<string, string> } | { ok: false }> {
+): Promise<
+  | { ok: true; map: Map<string, string>; deletedCustomerIds: Set<string> }
+  | { ok: false }
+> {
   const uniqueIds = Array.from(new Set(customerIds));
   const map = new Map<string, string>();
-  if (uniqueIds.length === 0) return { ok: true, map };
+  const deletedCustomerIds = new Set<string>();
+  if (uniqueIds.length === 0) return { ok: true, map, deletedCustomerIds };
 
   for (let i = 0; i < uniqueIds.length; i += CUSTOMER_IN_CHUNK_SIZE) {
     const chunk = uniqueIds.slice(i, i + CUSTOMER_IN_CHUNK_SIZE);
     const { data, error } = await client
       .from('customers')
-      .select('id, user_id')
+      .select('id, user_id, deleted_at')
       .in('id', chunk);
     if (error || !data) return { ok: false };
 
@@ -185,67 +162,79 @@ export async function resolveCustomerUserIds(
       if (typeof row.id === 'string' && typeof row.user_id === 'string') {
         map.set(row.id, row.user_id);
       }
+      if (typeof row.id === 'string' && row.deleted_at) {
+        deletedCustomerIds.add(row.id);
+      }
     }
   }
-  return { ok: true, map };
+  return { ok: true, map, deletedCustomerIds };
 }
 
-export function mapTop100Entries(
-  rows: readonly MaterializedResultRow[],
-  userByCustomer: Map<string, string>
-): Top100Entry[] {
-  return rows.slice(0, 100).map((row) => ({
-    attemptId: row.attempt_id,
-    customerId: row.customer_id,
-    userId: userByCustomer.get(row.customer_id) ?? '',
-    leaderboardUsername: row.leaderboard_username ?? 'Player',
-    rank: row.rank,
-    score: row.score,
-    status: row.attempt_status,
-    submittedAtMs: row.submitted_at ? Date.parse(row.submitted_at) : null,
-    totalTimeSeconds: row.total_time_seconds,
-  }));
+const FINALIZED_STATES = ['awarded', 'no_winner', 'test_published'] as const;
+
+export function fetchFinalizedEdgeEventsPage(
+  untyped: UntypedTableClient,
+  cutoffIso: string,
+  cursorId: string | null,
+  pageSize: number
+): Promise<{ data: unknown[] | null; error: unknown }> {
+  let query = untyped
+    .from('quiz_events')
+    .select('id, merchant_id, mode, status, ends_at, question_count')
+    .eq('backend_mode', 'edge_rooms')
+    .eq('status', 'completed')
+    .in('finalization_state', FINALIZED_STATES)
+    .gte('ends_at', cutoffIso)
+    .order('id', { ascending: true });
+  if (cursorId) {
+    query = query.gt('id', cursorId);
+  }
+  return query.limit(pageSize);
 }
 
-export function buildShardResultRecords(params: {
-  event: FinalizedEdgeEventRow;
-  rows: readonly MaterializedResultRow[];
-  userByCustomer: Map<string, string>;
-  awardAttemptIds: Set<string>;
-  totalQuestions: number;
-  nowMs: number;
-  retentionExpiresAtMs: number;
-}) {
-  return params.rows
-    .map((row) => {
-      const userId = params.userByCustomer.get(row.customer_id);
-      if (!userId) return null;
-      return {
-        eventId: params.event.id,
-        merchantId: params.event.merchant_id,
-        attemptId: row.attempt_id,
-        userId,
-        customerId: row.customer_id,
-        leaderboardUsername: row.leaderboard_username ?? 'Player',
-        rank: row.rank,
-        score: row.score,
-        totalQuestions: params.totalQuestions,
-        attemptStatus: row.attempt_status,
-        submittedAtMs: row.submitted_at
-          ? Date.parse(row.submitted_at)
-          : params.nowMs,
-        totalTimeSeconds: row.total_time_seconds ?? 0,
-        hasAward: params.awardAttemptIds.has(row.attempt_id),
-        retentionExpiresAtMs: params.retentionExpiresAtMs,
-      };
-    })
-    .filter((rec): rec is NonNullable<typeof rec> => rec !== null);
+export async function loadEventAttemptSets(
+  client: QuizFinalizationClient,
+  eventId: string
+): Promise<
+  | {
+      ok: true;
+      awardAttemptIds: Set<string>;
+      suppressedAttemptIds: Set<string>;
+    }
+  | { ok: false }
+> {
+  const [
+    { data: awards, error: awardsError },
+    { data: suppressions, error: suppressionsError },
+  ] = await Promise.all([
+    client.from('quiz_awards').select('attempt_id').eq('event_id', eventId),
+    client
+      .from('quiz_leaderboard_identity_suppressions')
+      .select('attempt_id')
+      .eq('event_id', eventId),
+  ]);
+  if (awardsError || suppressionsError) return { ok: false };
+
+  return {
+    ok: true,
+    awardAttemptIds: new Set(
+      (awards ?? [])
+        .map((row) => row.attempt_id)
+        .filter((id): id is string => Boolean(id))
+    ),
+    suppressedAttemptIds: new Set(
+      (suppressions ?? [])
+        .map((row) => row.attempt_id)
+        .filter((id): id is string => Boolean(id))
+    ),
+  };
 }
 
 export async function loadTop100ForResume(
   client: QuizFinalizationClient,
   untyped: UntypedTableClient,
-  eventId: string
+  eventId: string,
+  suppressedAttemptIds: Set<string>
 ): Promise<
   { ok: true; top100: Top100Entry[]; participantCount: number } | { ok: false }
 > {
@@ -267,7 +256,12 @@ export async function loadTop100ForResume(
   if (!topUsers.ok) return { ok: false };
   return {
     ok: true,
-    top100: mapTop100Entries(topRows, topUsers.map),
+    top100: mapTop100Entries(
+      topRows,
+      topUsers.map,
+      topUsers.deletedCustomerIds,
+      suppressedAttemptIds
+    ),
     participantCount: typeof count === 'number' ? count : topRows.length,
   };
 }

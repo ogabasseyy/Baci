@@ -46,8 +46,12 @@ export async function saveDurableCursor(params: {
   const previous = cursorCache.get(params.key);
   if (cursorCache.has(params.key) && params.cursor === previous) return;
   cursorCache.set(params.key, params.cursor);
-  if (params.timeoutMs <= 0) return;
-  await writeDurableEdgeSyncCursor(params);
+  // Reserve a small dedicated persistence budget even when the processing
+  // deadline has elapsed so cold invocations resume past processed items.
+  await writeDurableEdgeSyncCursor({
+    ...params,
+    timeoutMs: Math.max(1_000, Math.min(2_000, params.timeoutMs)),
+  });
 }
 
 export async function readDurableEdgeSyncCursor(params: {

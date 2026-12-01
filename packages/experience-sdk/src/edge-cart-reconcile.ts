@@ -3,8 +3,24 @@ import type {
   CartBridgeResult,
   PublicCart,
 } from '@baci/shared/experience';
-import { type EdgeAddInput, staleCartError } from './edge-cart-http';
+import {
+  buildCartLineItem,
+  type EdgeAddInput,
+  staleCartError,
+} from './edge-cart-http';
 import type { StorageLike, StoredEdgeCartSession } from './edge-cart-storage';
+
+export function buildAddCommand(input: EdgeAddInput) {
+  return {
+    type: 'add',
+    item: buildCartLineItem(input),
+    quantity: input.quantity,
+  };
+}
+
+export function defaultBrowserNavigate(url: string): void {
+  if (typeof window !== 'undefined') window.location?.assign(url);
+}
 
 export interface EdgeCartClientOptions {
   merchantSlug: string;

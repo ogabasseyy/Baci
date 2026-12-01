@@ -15,6 +15,8 @@ import {
   staleCartError,
 } from './edge-cart-http';
 import {
+  buildAddCommand,
+  defaultBrowserNavigate,
   type EdgeCartClient,
   type EdgeCartClientOptions,
   type PendingCartMutation,
@@ -47,11 +49,7 @@ export function createEdgeCartClient(
   const timeoutMs = Math.max(1000, options.timeoutMs ?? 10_000);
   const fetchFn = options.fetchImpl ?? fetch;
   const nowFn = options.now ?? Date.now;
-  const navigateFn =
-    options.navigate ??
-    ((url: string) => {
-      if (typeof window !== 'undefined') window.location?.assign(url);
-    });
+  const navigateFn = options.navigate ?? defaultBrowserNavigate;
   const { requestJson, bootstrapSession, persistServerCart } =
     createEdgeCartHttpTransport({
       apiOrigin,
@@ -65,6 +63,12 @@ export function createEdgeCartClient(
 
   let queue: Promise<unknown> = Promise.resolve();
   let pendingMutation: PendingCartMutation | null = null;
+  const cartPath = `/api/storefront/cart?merchantSlug=${encodeURIComponent(merchantSlug)}`;
+  const commandsPath = `/api/storefront/cart/commands?merchantSlug=${encodeURIComponent(merchantSlug)}`;
+  const emptyOk = () => ({
+    status: 'ok' as const,
+    value: emptyPublicCart(defaultCurrency),
+  });
 
   const serialize = <T>(task: () => Promise<T>): Promise<T> => {
     const next = queue.then(task, task);
@@ -86,18 +90,15 @@ export function createEdgeCartClient(
         message: 'Could not bootstrap anonymous cart session',
       };
     }
-    const res = await requestJson(
-      `/api/storefront/cart?merchantSlug=${encodeURIComponent(merchantSlug)}`,
-      {
-        method: 'POST',
-        token: current.token,
-        body: {
-          currency: defaultCurrency,
-          operationId,
-          lines: [{ item: buildCartLineItem(input), quantity: input.quantity }],
-        },
-      }
-    );
+    const res = await requestJson(cartPath, {
+      method: 'POST',
+      token: current.token,
+      body: {
+        currency: defaultCurrency,
+        operationId,
+        lines: [{ item: buildCartLineItem(input), quantity: input.quantity }],
+      },
+    });
     if (!res.ok) {
       const code =
         typeof res.data.code === 'string' ? res.data.code : undefined;
@@ -136,19 +137,17 @@ export function createEdgeCartClient(
 
   const readPublicUnlocked = async (): Promise<BridgeResult<PublicCart>> => {
     const stored = readEdgeCartSession(merchantSlug, nowFn(), options.storage);
-    if (stored?.scope !== 'session') {
-      return { status: 'ok', value: emptyPublicCart(defaultCurrency) };
-    }
-    const res = await requestJson(
-      `/api/storefront/cart?merchantSlug=${encodeURIComponent(merchantSlug)}`,
-      { method: 'GET', token: stored.token }
-    );
+    if (stored?.scope !== 'session') return emptyOk();
+    const res = await requestJson(cartPath, {
+      method: 'GET',
+      token: stored.token,
+    });
     if (!res.ok) {
       const code =
         typeof res.data.code === 'string' ? res.data.code : undefined;
       if (!res.data.cart && isRebootstrapTrigger(res.status, code)) {
         clearEdgeCartSession(merchantSlug, options.storage);
-        return { status: 'ok', value: emptyPublicCart(defaultCurrency) };
+        return emptyOk();
       }
       return {
         status: 'error',
@@ -182,18 +181,15 @@ export function createEdgeCartClient(
         return createFreshCartWithLine(fallbackAdd, operationId, true);
       }
       clearPending();
-      return { status: 'ok', value: emptyPublicCart(defaultCurrency) };
+      return emptyOk();
     }
     const expectedVersion =
       replayExpectedVersion ?? Math.max(1, stored.version);
-    const res = await requestJson(
-      `/api/storefront/cart/commands?merchantSlug=${encodeURIComponent(merchantSlug)}`,
-      {
-        method: 'POST',
-        token: stored.token,
-        body: { command, expectedVersion, operationId },
-      }
-    );
+    const res = await requestJson(commandsPath, {
+      method: 'POST',
+      token: stored.token,
+      body: { command, expectedVersion, operationId },
+    });
     if (!res.ok) {
       const code =
         typeof res.data.code === 'string' ? res.data.code : undefined;
@@ -208,7 +204,7 @@ export function createEdgeCartClient(
         }
         clearPending();
         await bootstrapSession();
-        return { status: 'ok', value: emptyPublicCart(defaultCurrency) };
+        return emptyOk();
       }
       const syncedCart = res.data.cart
         ? persistServerCart(stored.token, res.data)
@@ -255,6 +251,15 @@ export function createEdgeCartClient(
       requestJson,
     });
 
+  const runFencedMutation = (
+    task: () => Promise<CartBridgeResult>
+  ): Promise<CartBridgeResult> =>
+    serialize(async () =>
+      pendingMutation
+        ? { status: 'indeterminate', operationId: pendingMutation.operationId }
+        : await task()
+    );
+
   return {
     readPublic: () => serialize(readPublicUnlocked),
     reconcile: (opId) =>
@@ -273,23 +278,19 @@ export function createEdgeCartClient(
         })
       ),
     add: (input) =>
-      serialize(() =>
-        runSessionCommand(
-          {
-            type: 'add',
-            item: buildCartLineItem(input),
-            quantity: input.quantity,
-          },
-          input
-        )
-      ),
+      runFencedMutation(() => runSessionCommand(buildAddCommand(input), input)),
     remove: (lineId) =>
-      serialize(() => runSessionCommand({ type: 'remove', lineId })),
+      runFencedMutation(() => runSessionCommand({ type: 'remove', lineId })),
     setQuantity: (lineId, quantity) =>
-      serialize(() =>
+      runFencedMutation(() =>
         runSessionCommand({ type: 'set_quantity', lineId, quantity })
       ),
     prepareCheckout: () => serialize(prepareCheckoutUnlocked),
-    openCheckout: () => serialize(openCheckoutUnlocked),
+    openCheckout: () =>
+      serialize(async () =>
+        pendingMutation
+          ? staleCartError('Reconcile pending cart mutation before checkout')
+          : await openCheckoutUnlocked()
+      ),
   };
 }

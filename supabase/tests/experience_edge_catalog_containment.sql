@@ -155,12 +155,18 @@ BEGIN
     '00000000-0000-4000-8000-0000000ec310', v_pub_merchant, 'Anchor Unlimited Cable',
     'anchor-unlimited-cable', 15000, false, true, 0, 0, 'off', 'active'
   );
-  INSERT INTO public.product_variants (
-    id, product_id, merchant_id, sku, attributes, stock_quantity, inventory_tracking_policy, is_inventory_anchor
-  ) VALUES (
-    '00000000-0000-4000-8000-0000000ec311', '00000000-0000-4000-8000-0000000ec310', v_pub_merchant,
-    'ANCHOR-CABLE', '{}'::jsonb, 0, 'serialized_then_unlimited', true
-  );
+  UPDATE public.product_variants
+  SET inventory_tracking_policy = 'serialized_then_unlimited'
+  WHERE product_id = '00000000-0000-4000-8000-0000000ec310'
+    AND is_inventory_anchor IS TRUE;
+  IF NOT FOUND THEN
+    INSERT INTO public.product_variants (
+      id, product_id, merchant_id, sku, attributes, stock_quantity, inventory_tracking_policy, is_inventory_anchor
+    ) VALUES (
+      '00000000-0000-4000-8000-0000000ec311', '00000000-0000-4000-8000-0000000ec310', v_pub_merchant,
+      'ANCHOR-CABLE', '{}'::jsonb, 0, 'serialized_then_unlimited', true
+    );
+  END IF;
 END $$;
 
 -- 4. Execute PostgREST-equivalent direct SELECTs and RPCs under SET LOCAL ROLE anon.

@@ -226,4 +226,73 @@ describe('createEdgeCartClient session command reconciliation & handoff expiry',
       currentVersion: 5,
     });
   });
+
+  it('fences queued subsequent writes while an earlier mutation is indeterminate so its pending record is preserved', async () => {
+    const storage = createMapStorage();
+    writeEdgeCartSession(
+      'ogabassey',
+      {
+        token: 'cp1.session.fence',
+        scope: 'session',
+        cartId: CART_ID,
+        version: 1,
+        currency: 'NGN',
+      },
+      Date.now(),
+      storage
+    );
+
+    let commandRequests = 0;
+    const client = createEdgeCartClient({
+      merchantSlug: 'ogabassey',
+      storage,
+      fetchImpl: vi.fn(async () => {
+        commandRequests += 1;
+        if (commandRequests === 1) {
+          return new Response('Gateway Timeout', { status: 504 });
+        }
+        return new Response(
+          JSON.stringify({
+            proof: 'cp1.session.fence-v2',
+            cart: {
+              cartId: CART_ID,
+              version: 2,
+              currency: 'NGN',
+              totalMinor: 100000,
+              lines: [
+                {
+                  id: 'line-1',
+                  item: { productId: PRODUCT_ID },
+                  quantity: 1,
+                  unitPriceMinor: 100000,
+                },
+              ],
+            },
+          }),
+          { status: 200 }
+        );
+      }) as unknown as typeof fetch,
+    });
+
+    const [first, second] = await Promise.all([
+      client.add({ productId: PRODUCT_ID, quantity: 1 }),
+      client.add({
+        productId: '99999999-9999-4999-8999-999999999999',
+        quantity: 1,
+      }),
+    ]);
+
+    expect(first.status).toBe('indeterminate');
+    if (first.status !== 'indeterminate') return;
+    // Second queued write was fenced and returned the unresolved first operationId without sending a second HTTP request!
+    expect(second).toEqual({
+      status: 'indeterminate',
+      operationId: first.operationId,
+    });
+    expect(commandRequests).toBe(1);
+
+    const reconciled = await client.reconcile(first.operationId);
+    expect(reconciled.status).toBe('ok');
+    expect(commandRequests).toBe(2);
+  });
 });

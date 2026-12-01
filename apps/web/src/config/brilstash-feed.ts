@@ -6,6 +6,8 @@ export const BRILSTASH_PILOT_LISTING_LIMIT = 7;
 
 // Matches the opt-in on-demand policy in the BrilStash source reader.
 export const BRILSTASH_ON_DEMAND_CAPACITY = 100;
+// Match the reader and generation validator in the installation price-floor
+// migration (20261201111135_enforce_brilstash_installation_price_floor.sql).
 export const BRILSTASH_PARTNER_PRICE_FLOOR = 250_000;
 
 // Match the database reader's live page rules and the handoff probe URL check.

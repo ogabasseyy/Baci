@@ -44,6 +44,24 @@ it('accepts reviewed withdrawal evidence and exactly ten images', () => {
   expect(brilStashSourcesSchema.parse(snapshot)).toEqual(snapshot);
 });
 
+it('accepts the approved on-demand capacity', () => {
+  const source = { ...row, inventory: { kind: 'on-demand', units: 100 } };
+  const input = { ...snapshot, rows: [source] };
+  expect(brilStashSourcesSchema.parse(input)).toEqual(input);
+});
+
+it.each([
+  {},
+  { units: '100' },
+  { units: 101 },
+  { units: 100, approvalId: id },
+])('rejects invalid on-demand inventory fields %j', (fields) => {
+  const source = { ...row, inventory: { kind: 'on-demand', ...fields } };
+  expect(
+    brilStashSourcesSchema.safeParse({ ...snapshot, rows: [source] }).success
+  ).toBe(false);
+});
+
 it.each([
   { rows: [{ ...row, verifiedImages: [...row.verifiedImages, 'extra'] }] },
   { rows: [{ ...row, inventory: { ...row.inventory, units: 1 } }] },

@@ -83,3 +83,12 @@ export const BLOG_LISTING_CARD_IMAGE_SIZES =
  */
 export const BLOG_LISTING_CARD_MIN_SRCSET_WIDTH = 384;
 export const BLOG_LISTING_CARD_MAX_SRCSET_WIDTH = 750;
+
+/**
+ * Explicit intrinsic dimensions (`16:10` matching the card container aspect
+ * and `750w` max card srcSet bucket) for `BlogPostCard` lazy `<img>` elements
+ * so Chrome reserves layout height before CSS/images load and emits zero
+ * missing-dimensions issues.
+ */
+export const BLOG_LISTING_CARD_IMAGE_WIDTH = 750;
+export const BLOG_LISTING_CARD_IMAGE_HEIGHT = 469;

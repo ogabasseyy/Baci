@@ -139,9 +139,11 @@ export function CdnFormatImage({
   return (
     <picture style={PICTURE_STYLE}>
       <source
+        height={imgProps.height}
         sizes={avifSource.sizes}
         srcSet={avifSource.srcSet}
         type="image/avif"
+        width={imgProps.width}
       />
       {img}
     </picture>

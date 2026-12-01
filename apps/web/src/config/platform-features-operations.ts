@@ -75,7 +75,7 @@ export const OPERATIONS_FEATURE_CATEGORIES: readonly PlatformFeatureCategory[] =
           description:
             'Manage multiple store branches, scope dashboards, orders, and expenses by branch, and invite staff members across 8 roles with granular permissions.',
           surfaces: ['Web', 'Mobile Admin'],
-          availability: 'Role permissions apply',
+          availability: 'Pro+ (2nd+ branch)',
         },
         {
           id: 'barcode-scanner',

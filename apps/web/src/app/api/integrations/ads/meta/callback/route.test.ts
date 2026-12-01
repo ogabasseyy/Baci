@@ -161,6 +161,36 @@ describe('Meta Ads callback route', () => {
     expect(exchangeCode).not.toHaveBeenCalled();
   });
 
+  it('redirects with reason=requires_upgrade when growth_integrations gate returns 402', async () => {
+    const merchantId = 'merchant-free';
+    authenticate.mockResolvedValue({
+      error: null,
+      supabase: { rpc },
+      user: { id: 'user' },
+    });
+    compare.mockReturnValue(true);
+    verifyState.mockReturnValue({ merchantId, nonce: 'n'.repeat(24) });
+    resolveMerchant.mockResolvedValueOnce({
+      access: null,
+      response: new Response(
+        JSON.stringify({ code: 'requires_upgrade', error: 'Upgrade required' }),
+        { status: 402 }
+      ),
+    });
+
+    const response = await GET(
+      new NextRequest(
+        'https://usebaci.com/api/integrations/ads/meta/callback?state=state&code=code',
+        { headers: { cookie: 'baci_meta_ads_oauth_state=state' } }
+      )
+    );
+
+    expect(response.headers.get('location')).toBe(
+      `https://usebaci.com/dashboard/analytics?category=ads&meta_ads=error&reason=requires_upgrade&merchantId=${merchantId}`
+    );
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('consumes OAuth state only for its signed selected merchant', async () => {
     authenticate.mockResolvedValue({
       error: null,

@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AnalyticsCategory } from '@/components/analytics/analytics-category-nav';
 import type { AnalyticsData } from '@/components/analytics/draggable-analytics-grid';
-import { fetchAnalyticsCategoryData } from './fetch-analytics-category-data';
+import {
+  AnalyticsUpgradeRequiredError,
+  fetchAnalyticsCategoryData,
+} from './fetch-analytics-category-data';
 
 interface UseMerchantBoundCategoryAnalyticsOptions {
   allowed: boolean;
@@ -48,6 +51,7 @@ export function useMerchantBoundCategoryAnalytics({
   );
   const [error, setError] = useState<string | null>(null);
   const [errorRequestKey, setErrorRequestKey] = useState<string | null>(null);
+  const [upgradeRequired, setUpgradeRequired] = useState(false);
   const [loading, setLoading] = useState(false);
   const isSpecialized = ['ads', 'inventory', 'segments'].includes(category);
 
@@ -56,6 +60,7 @@ export function useMerchantBoundCategoryAnalytics({
     setSnapshot(null);
     setError(null);
     setErrorRequestKey(null);
+    setUpgradeRequired(false);
     setLoading(isSpecialized);
 
     if (!allowed || !requestKey || !merchantId || !from || !to) {
@@ -84,13 +89,22 @@ export function useMerchantBoundCategoryAnalytics({
         if (fetchError instanceof Error && fetchError.name === 'AbortError') {
           return;
         }
-        console.error('Error fetching category analytics:', fetchError);
+        const isUpgradeRequired =
+          fetchError instanceof AnalyticsUpgradeRequiredError;
+        if (!isUpgradeRequired) {
+          console.error('Error fetching category analytics:', fetchError);
+        }
         if (
           !controller.signal.aborted &&
           requestKeyRef.current === requestKeyAtStart
         ) {
           setSnapshot(null);
-          setError(`Unable to load ${category} analytics. Please try again.`);
+          setUpgradeRequired(isUpgradeRequired);
+          setError(
+            isUpgradeRequired
+              ? fetchError.message
+              : `Unable to load ${category} analytics. Please try again.`
+          );
           setErrorRequestKey(requestKeyAtStart);
         }
       })
@@ -121,5 +135,6 @@ export function useMerchantBoundCategoryAnalytics({
     data: isCurrent ? snapshot.data : null,
     error: hasCurrentError ? error : null,
     loading,
+    upgradeRequired: hasCurrentError && upgradeRequired,
   };
 }

@@ -7,7 +7,7 @@ export const frozenEventPipelineAuthoritySources = {
 
 export const eventPipelineFrozenRoutes = {
   'apps/web/src/app/api/analytics/ads/route.ts':
-    'dc74e421113d3447a816559282bcd0612c49d68d92403cafe5e9cb7001a35e50',
+    '5b988e74e349d2eb8178d1da9a06ed1d9105f52342b30279ed2ee399a5e74786',
   'apps/web/src/app/api/analytics/facebook-capi/route.ts':
     'd3f90424593ade0d945da79006044a1132779217e1144dc006056d9060f0715c',
   'apps/web/src/app/api/analytics/ga4/route.ts':

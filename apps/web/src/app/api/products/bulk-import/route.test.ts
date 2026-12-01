@@ -12,6 +12,17 @@ vi.mock('@/env', () => ({
 
 const mockRevalidateProducts = vi.fn();
 const mockRevalidateProductSlugs = vi.fn();
+const mockRequireProductCreationAccess = vi.fn().mockResolvedValue(null);
+vi.mock('@/lib/merchant-feature-gates', async () => {
+  const actual = await vi.importActual<
+    typeof import('@/lib/merchant-feature-gates')
+  >('@/lib/merchant-feature-gates');
+  return {
+    ...actual,
+    requireProductCreationAccess: (...args: unknown[]) =>
+      mockRequireProductCreationAccess(...args),
+  };
+});
 vi.mock('@/lib/cache-revalidation', () => ({
   revalidateProducts: (...args: unknown[]) => mockRevalidateProducts(...args),
   revalidateProductSlugs: (...args: unknown[]) =>
@@ -92,6 +103,7 @@ const USER_ID = 'user-123';
 let authUser: { id: string } | null = { id: USER_ID };
 let merchant: { id: string } | null = { id: MERCHANT_ID };
 let insertError: unknown = null;
+let insertErrorsQueue: unknown[] = [];
 
 vi.mock('next/headers', () => ({
   cookies: vi.fn().mockResolvedValue({
@@ -135,12 +147,16 @@ vi.mock('@/lib/supabase/server', () => ({
         return {
           insert: vi.fn(() => ({
             select: vi.fn(() => ({
-              maybeSingle: vi.fn(() =>
-                Promise.resolve({
-                  data: insertError ? null : { id: 'created-product-1' },
-                  error: insertError,
-                })
-              ),
+              maybeSingle: vi.fn(() => {
+                const nextError =
+                  insertErrorsQueue.length > 0
+                    ? (insertErrorsQueue.shift() ?? null)
+                    : insertError;
+                return Promise.resolve({
+                  data: nextError ? null : { id: 'created-product-1' },
+                  error: nextError,
+                });
+              }),
             })),
           })),
         };
@@ -316,5 +332,54 @@ describe('POST /api/products/bulk-import', () => {
     expect(json.success).toBe(0);
     expect(json.failed).toBe(1);
     expect(json.errors[0]).toContain('Duplicate SKU');
+  });
+
+  it('counts all remaining rows as failed when DB product limit stops a partial import', async () => {
+    const { POST } = await import('./route');
+    insertErrorsQueue = [
+      null,
+      {
+        code: 'PGRST',
+        message: JSON.stringify({
+          code: 'requires_upgrade',
+          message: 'Product limit reached',
+        }),
+      },
+    ];
+
+    const csv = 'name,price\nFirst,100\nSecond,200\nThird,300';
+    const res = await POST(makeImportRequest(csv));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.success).toBe(1);
+    expect(json.failed).toBe(2);
+    expect(json.errors[0]).toContain('2 remaining rows skipped');
+  });
+
+  it('excludes invalid-stock rows and counts archived-status rows in the product-limit preflight', async () => {
+    const { POST } = await import('./route');
+    mockRequireProductCreationAccess.mockClear();
+
+    // Row 1: valid active (counted)
+    // Row 2: negative stock (excluded from preflight)
+    // Row 3: non-numeric stock (excluded from preflight)
+    // Row 4: status=archived (counted because insert normalizes non-draft to active)
+    const csv = [
+      'name,price,stock_quantity,status',
+      'Valid Active,100,5,active',
+      'Negative Stock,100,-3,active',
+      'NonNumeric Stock,100,abc,active',
+      'Archived Normalized,200,2,archived',
+    ].join('\n');
+
+    const res = await POST(makeImportRequest(csv));
+
+    expect(res.status).toBe(200);
+    expect(mockRequireProductCreationAccess).toHaveBeenCalledWith(
+      expect.anything(),
+      MERCHANT_ID,
+      2
+    );
   });
 });

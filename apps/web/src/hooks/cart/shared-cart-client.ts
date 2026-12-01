@@ -65,7 +65,10 @@ async function requestSharedCartSnapshot(
     response = await fetch(cartRoute('/api/storefront/cart', merchantSlug), {
       cache: 'no-store',
       credentials: 'same-origin',
-      headers: { 'x-baci-cart-probe': '1' },
+      headers: {
+        'x-baci-cart-probe': '1',
+        ...cartClientCredentialHeaders(merchantSlug),
+      },
       method: 'GET',
       signal,
     });
@@ -209,7 +212,10 @@ async function requestSharedCartCommand(
         expectedVersion: input.expectedVersion,
         operationId: input.operationId,
       }),
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...cartClientCredentialHeaders(merchantSlug),
+      },
       method: 'POST',
     };
     response = await (policy

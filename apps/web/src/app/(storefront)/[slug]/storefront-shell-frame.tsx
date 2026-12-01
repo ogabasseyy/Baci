@@ -50,15 +50,18 @@ export function StorefrontShellFrame({
         enableSmartCartPro
         merchantId={merchant.id}
         merchantSlug={merchantSlug}
-        sharedCartEnabled={merchantHasFeature(merchant, 'shared_cart')}
-        sharedCartAccountsEnabled={merchantHasFeature(
-          merchant,
-          'shared_cart_accounts'
-        )}
-        sharedCartRealtimeEnabled={merchantHasFeature(
-          merchant,
-          'shared_cart_realtime'
-        )}
+        sharedCartEnabled={
+          merchantHasFeature(merchant, 'shared_cart') ||
+          merchantHasFeature(merchant, 'edge_anonymous_cart')
+        }
+        sharedCartAccountsEnabled={
+          merchantHasFeature(merchant, 'shared_cart') &&
+          merchantHasFeature(merchant, 'shared_cart_accounts')
+        }
+        sharedCartRealtimeEnabled={
+          merchantHasFeature(merchant, 'shared_cart') &&
+          merchantHasFeature(merchant, 'shared_cart_realtime')
+        }
         deferValidationUntilIdle
       >
         <WebMcpStorefrontTools

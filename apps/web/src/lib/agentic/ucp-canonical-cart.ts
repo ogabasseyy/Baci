@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { CartInputLine } from '@baci/shared/cart';
+import { isMerchantEdgeStorefrontEnabled } from '@/lib/cart/edge-storefront-enabled';
 import {
   LegacyBridgeError,
   openLegacyCanonicalCart,
@@ -12,7 +13,12 @@ import { createAnonClient } from '@/lib/supabase/anon';
 import { buildUcpCartResponse } from './ucp-cart-response';
 
 interface Input {
-  merchant: { id: string; slug: string; custom_domain?: string };
+  merchant: {
+    id: string;
+    slug: string;
+    custom_domain?: string;
+    edgeStorefrontEnabled?: boolean;
+  };
   cartId: string;
   agentId: string | null;
   action: 'create' | 'read' | 'update' | 'cancel' | 'checkout';
@@ -21,13 +27,20 @@ interface Input {
   expectedVersion?: unknown;
   detailsRequireHandoff?: boolean;
 }
+type CanonicalUcpEnrollment =
+  | boolean
+  | { enabled: boolean; edgeStorefrontEnabled?: boolean };
+
 const defaults = {
-  enabled: async (id: string) => {
+  enabled: async (id: string): Promise<CanonicalUcpEnrollment> => {
     const features = await createAnonMerchantFeatureLookup(createAnonClient())(
       id
     );
     if (!features) throw new Error('Merchant unavailable');
-    return merchantHasFeature(features, 'shared_cart');
+    return {
+      enabled: merchantHasFeature(features, 'shared_cart'),
+      edgeStorefrontEnabled: isMerchantEdgeStorefrontEnabled(features),
+    };
   },
   readOperationId: randomUUID,
   open: openLegacyCanonicalCart,
@@ -40,7 +53,15 @@ export async function handleCanonicalUcpCart(
   deps = defaults
 ): Promise<{ body: Record<string, unknown>; status: number } | null> {
   try {
-    if (!(await deps.enabled(input.merchant.id))) return null;
+    const enrollment = await deps.enabled(input.merchant.id);
+    const isEnabled =
+      typeof enrollment === 'boolean' ? enrollment : enrollment.enabled;
+    if (!isEnabled) return null;
+    const edgeStorefrontEnabled =
+      Boolean(input.merchant.edgeStorefrontEnabled) ||
+      (typeof enrollment === 'object' && enrollment !== null
+        ? Boolean(enrollment.edgeStorefrontEnabled)
+        : false);
     if (!input.agentId)
       return { body: { error: 'Cart not found' }, status: 404 };
     if (
@@ -60,6 +81,7 @@ export async function handleCanonicalUcpCart(
         id: input.merchant.id,
         slug: input.merchant.slug,
         customDomain: input.merchant.custom_domain,
+        ...(edgeStorefrontEnabled ? { edgeStorefrontEnabled: true } : {}),
       },
     });
     const mutationIdentity =

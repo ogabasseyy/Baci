@@ -8,6 +8,7 @@ import {
   getEdgeConfigDomainKey,
   getEdgeConfigSlugKey,
 } from '@/lib/edge-config-keys';
+import { warmCartCorsCustomDomains } from './cart/warm-cart-cors-custom-domains';
 import { fetchCustomDomain, fetchSlugForDomain } from './domain-cache-database';
 import { cacheableDomainResolution } from './domain-cache-resolution';
 import {
@@ -183,6 +184,7 @@ export function invalidateReverseDomainCacheForSlug(slug: string): void {
     }
   }
   edgeReverseCache.deleteValue(normalizedSlug);
+  warmCartCorsCustomDomains.deleteValue(normalizedSlug);
   // Reverse negatives are keyed only by unmapped domain without slug provenance,
   // so rare merchant slug renames clear reverse negatives as an accepted tradeoff
   // while normal unmapped-domain miss bursts never evict positive entries.
@@ -196,6 +198,8 @@ export function invalidateReverseDomainCacheForDomain(domain: string): void {
   reverseDbReads.forget(readKey);
   reverseDomainCache.delete(normalizedDomain);
   edgeReverseCache.deleteKey(normalizedDomain);
+  warmCartCorsCustomDomains.deleteKey(normalizedDomain);
+  warmCartCorsCustomDomains.deleteKey(normalizedDomain.replace(/^www\./, ''));
   bumpGeneration(edgeReverseGenerations, normalizedDomain);
 }
 

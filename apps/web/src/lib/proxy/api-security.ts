@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { warmCartCorsCustomDomains } from '@/lib/cart/warm-cart-cors-custom-domains';
 import {
   ANALYTICS_CONVERSION_API_PATH,
   isAliasApiShapedOnRewritableHost,
@@ -8,6 +9,11 @@ import {
   KLUMP_WEBHOOK_API_PATH,
   matchAliasApiPrefixShape,
 } from '@/lib/proxy/api-alias';
+import {
+  EDGE_CART_CORS_API_PATHS,
+  isAllowedEdgeCartOriginShape,
+} from '@/lib/proxy/edge-cart-origin';
+import { decorateEdgeCartRateLimitResponse } from '@/lib/proxy/edge-cart-rate-limit-cors';
 import {
   getSlugForOriginCustomDomain,
   isLocalhost,
@@ -80,14 +86,24 @@ export async function runApiSecurityStage(
       !isAliasApiShaped &&
       apiRateLimitPathname.startsWith('/api/internal/') &&
       isAuthenticatedInternalRequest(request);
+    const rateLimitPathname =
+      request.method === 'OPTIONS' &&
+      EDGE_CART_CORS_API_PATHS.has(apiRateLimitPathname)
+        ? '/api/storefront/cart/preflight'
+        : apiRateLimitPathname;
     const rateLimitResult = isExemptInternalCall
       ? null
-      : await checkRateLimit(request, apiRateLimitPathname);
+      : await checkRateLimit(request, rateLimitPathname);
     if (rateLimitResult && !rateLimitResult.allowed) {
-      return createRateLimitResponse(
+      const rateLimitResponse = createRateLimitResponse(
         rateLimitResult.limit,
         rateLimitResult.remaining,
         rateLimitResult.resetTime
+      );
+      return decorateEdgeCartRateLimitResponse(
+        request,
+        apiRateLimitPathname,
+        rateLimitResponse
       );
     }
   }
@@ -107,9 +123,13 @@ export async function runApiSecurityStage(
   if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
     const contentLength = request.headers.get('content-length');
     if (contentLength && Number.parseInt(contentLength, 10) > 2 * 1024 * 1024) {
-      return NextResponse.json(
-        { error: 'Payload too large', maxSize: '2MB' },
-        { status: 413 }
+      return decorateEdgeCartRateLimitResponse(
+        request,
+        apiSecurityPathname,
+        NextResponse.json(
+          { error: 'Payload too large', maxSize: '2MB' },
+          { status: 413 }
+        )
       );
     }
     const contentType = request.headers.get('content-type') || '';
@@ -119,9 +139,13 @@ export async function runApiSecurityStage(
       !contentType.includes('multipart/form-data') &&
       !contentType.includes('application/x-www-form-urlencoded')
     ) {
-      return NextResponse.json(
-        { error: 'Unsupported Content-Type' },
-        { status: 415 }
+      return decorateEdgeCartRateLimitResponse(
+        request,
+        apiSecurityPathname,
+        NextResponse.json(
+          { error: 'Unsupported Content-Type' },
+          { status: 415 }
+        )
       );
     }
   }
@@ -144,21 +168,32 @@ export async function runApiSecurityStage(
     originHostname === normalizedRoot ||
     originHostname.endsWith(`.${normalizedRoot}`) ||
     isLocalhost(originHostname) ||
-    isVercelPreview(originHostname);
+    isVercelPreview(originHostname) ||
+    isAllowedEdgeCartOriginShape(origin, apiSecurityPathname);
   if (isAllowed) return null;
   const customSlug = await getSlugForOriginCustomDomain(originHostname);
-  return customSlug
-    ? null
-    : NextResponse.json(
-        { error: 'Cross-origin request blocked' },
-        { status: 403 }
-      );
+  if (customSlug) {
+    warmCartCorsCustomDomains.setPositive(
+      originHostname.replace(/^www\./, ''),
+      customSlug
+    );
+    return null;
+  }
+  return NextResponse.json(
+    { error: 'Cross-origin request blocked' },
+    { status: 403 }
+  );
 }
 
 function isOriginCheckExempt(request: NextRequest, pathname: string): boolean {
-  const isBearerAuth = request.headers
-    .get('Authorization')
-    ?.startsWith('Bearer ');
+  const authHeader = request.headers.get('Authorization');
+  // Device-held cart session proofs (`Bearer cp1.*`) are used by browser edge
+  // storefronts as well as native apps: cross-origin browser requests carrying
+  // an `Origin` header must still pass the route/origin allowlist below so
+  // non-CORS cart endpoints cannot be invoked cross-origin via `Bearer cp1.*`.
+  const isCartSessionProofBearer = /^\s*bearer\s+cp1\./i.test(authHeader ?? '');
+  const isBearerAuth =
+    Boolean(authHeader?.startsWith('Bearer ')) && !isCartSessionProofBearer;
   const isPaymentWebhook = /^\/api\/payments\/[^/]+\/webhook$/.test(pathname);
   const isWebhook = pathname.startsWith('/api/webhooks/') || isPaymentWebhook;
   const isAuthCallback = pathname.startsWith('/api/auth/');
@@ -195,7 +230,8 @@ function checkKnownBadOrigin(
     originHostname === normalizedRoot ||
     originHostname.endsWith(`.${normalizedRoot}`) ||
     isLocalhost(originHostname) ||
-    isVercelPreview(originHostname);
+    isVercelPreview(originHostname) ||
+    isAllowedEdgeCartOriginShape(origin, pathname);
   if (isAllowed) return null;
   return isRecentlyUnmappedCustomDomain(originHostname)
     ? NextResponse.json(

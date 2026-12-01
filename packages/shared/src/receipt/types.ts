@@ -77,6 +77,7 @@ export interface ReceiptOrder {
   firs_irn?: string | null;
   firs_csid?: string | null;
   is_credit_order?: boolean;
+  billing_company_name?: string | null;
   customer_name: string;
   customer_email: string | null;
   customer_phone: string | null;

@@ -172,4 +172,19 @@ describe('OgabasseyImeiEntry', () => {
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     focus.mockRestore();
   });
+
+  it('maintains sequential heading hierarchy without skipping from h1 to h3', () => {
+    renderEntry({ omitHero: false });
+
+    const headings = screen.getAllByRole('heading');
+    const levels = headings.map((heading) => Number(heading.tagName.slice(1)));
+
+    expect(levels[0]).toBe(1);
+    for (let index = 1; index < levels.length; index += 1) {
+      expect(levels[index] - levels[index - 1]).toBeLessThanOrEqual(1);
+    }
+    expect(
+      screen.getByRole('heading', { level: 2, name: /what are you checking\?/i })
+    ).toBeInTheDocument();
+  });
 });

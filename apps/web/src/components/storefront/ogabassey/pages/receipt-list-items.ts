@@ -200,6 +200,8 @@ export async function fetchReceiptListItems(
         firs_irn: (order.firs_irn as string) ?? null,
         firs_csid: (order.firs_csid as string) ?? null,
         is_credit_order: (order.is_credit_order as boolean) ?? false,
+        billing_company_name:
+          (order.billing_company_name as string | null | undefined) ?? null,
         // The order-scoped claim flow can re-link an order to the
         // recipient's existing customer row, leaving the order's snapshotted
         // contact intentionally different from the profile: bill to the order

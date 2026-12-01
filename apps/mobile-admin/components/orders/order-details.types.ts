@@ -32,6 +32,7 @@ export interface OrderDetailsItem {
 export interface OrderDetailsRecord {
   amount_paid: number;
   balance: number;
+  billing_company_name?: string | null;
   cancel_refund_plan?: CancelRefundPlan;
   cancelled_at?: string | null;
   created_at: string;

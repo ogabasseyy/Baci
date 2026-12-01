@@ -1,7 +1,13 @@
 export { ASSURANCE_LINE_NAME } from './assurance-line-name';
 export { getBankNameFromCode, resolveMerchantBankName } from './bank-codes';
 export { escapeHtml, escapeJsString } from './escape-html';
+export { filterInvoiceBankSuggestions } from './filter-invoice-bank-suggestions';
+export { formatReceiptBilledToName } from './format-receipt-billed-to-name';
 export { generateReceiptHtml } from './generate-receipt-html';
+export {
+  INVOICE_BANK_SUGGESTIONS,
+  type InvoiceBankSuggestion,
+} from './invoice-bank-suggestions';
 export {
   canonicalizeTransactionPaymentMethod,
   isDecimalMoney,
@@ -16,6 +22,7 @@ export {
   type ManualOrderItemFinancialField,
   type ManualOrderReceiptItemFinancialField,
 } from './manual-order-document-gates';
+export { normalizeBillingCompanyName } from './normalize-billing-company-name';
 export {
   ASSURANCE_TAX_EXEMPTION_REASON,
   type AssuranceTaxSubtotalRow,

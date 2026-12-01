@@ -501,7 +501,7 @@ async function initializeJuicyway(
   // A USDT session with amount=100000 means $100,000 USDT, NOT ₦1,000.
   // We must convert NGN → USDT/USDC cents before creating the session.
   const { sessionAmount, conversionRate } = await resolveJuicywaySessionAmount({
-    isCryptoPayment,
+    isCryptoPayment: Boolean(isCryptoPayment),
     amountInMinor,
     cryptoCurrency,
   });

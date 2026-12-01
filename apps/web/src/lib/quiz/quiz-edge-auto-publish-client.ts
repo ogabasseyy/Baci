@@ -20,6 +20,7 @@ import {
 
 export { RETENTION_MS } from './quiz-edge-auto-publish-queries';
 
+import { refreshMaterializedEventPrivacy } from './quiz-edge-privacy-refresh';
 import { pushEventPrivacyStateIfChanged } from './quiz-edge-sync-cursor';
 
 const STATUS_CHECK_TIMEOUT_MS = 5_000;
@@ -86,7 +87,9 @@ export async function stageAndCommitShardPage(params: {
   nextOffset: number;
   retentionExpiresAtMs: number;
   publishedStatus: 'completed' | 'cancelled';
+  suppressedAttemptIds: readonly string[];
   deletedCustomerIds: readonly string[];
+  beforeActivate?: () => Promise<boolean>;
   fetchImpl: typeof fetch;
   remainingBudgetMs: () => number;
 }): Promise<'completed' | 'continued' | 'paused' | 'failed'> {
@@ -146,12 +149,16 @@ export async function stageAndCommitShardPage(params: {
     timeoutMs: commitBudget,
   });
   if (!committed) return 'failed';
-  // Activate the shared coordinator commit marker only after all shards succeed.
+  if (params.beforeActivate && !(await params.beforeActivate())) {
+    return 'failed';
+  }
+  // Activate the shared coordinator commit marker only after all shards and
+  // authoritative privacy revocations succeed.
   const activated = await pushEventPrivacyStateIfChanged({
     workerUrl: params.workerUrl,
     coordinatorSecret: params.coordinatorSecret,
     eventId: params.eventId,
-    suppressedAttemptIds: [],
+    suppressedAttemptIds: params.suppressedAttemptIds,
     deletedCustomerIds: params.deletedCustomerIds,
     mode: 'append',
     retentionExpiresAtMs: params.retentionExpiresAtMs,
@@ -259,7 +266,19 @@ export async function publishEventResultsResumable(params: {
         event.status === 'completed' && isFinalizedEventRegulatoryReady(event)
           ? 'completed'
           : 'cancelled',
+      suppressedAttemptIds: Array.from(suppressedAttemptIds),
       deletedCustomerIds: Array.from(deletedCustomerIds),
+      beforeActivate: () =>
+        refreshMaterializedEventPrivacy({
+          client,
+          eventId: event.id,
+          merchantId: event.merchant_id,
+          retentionExpiresAtMs,
+          workerUrl,
+          coordinatorSecret,
+          fetchImpl,
+          remainingBudgetMs,
+        }),
       fetchImpl,
       remainingBudgetMs,
     });

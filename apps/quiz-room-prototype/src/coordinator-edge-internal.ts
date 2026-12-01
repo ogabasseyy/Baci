@@ -41,6 +41,7 @@ export async function handleCoordinatorEdgeInternalRoute(
       mode?: 'append' | 'replace';
       retentionExpiresAtMs?: number;
       publishedStatus?: 'completed' | 'cancelled';
+      publishedAtMs?: number;
     }>(request);
     const nowMs = Date.now();
     const retentionExpiresAtMs =
@@ -48,6 +49,11 @@ export async function handleCoordinatorEdgeInternalRoute(
       Number.isFinite(body.retentionExpiresAtMs)
         ? body.retentionExpiresAtMs
         : nowMs + DEFAULT_PRIVACY_RETENTION_MS;
+    const publishedAtMs =
+      typeof body.publishedAtMs === 'number' &&
+      Number.isFinite(body.publishedAtMs)
+        ? body.publishedAtMs
+        : undefined;
     const snapshot = deps.engine.mergePrivacyState(
       body.eventId,
       body.suppressedAttemptIds,
@@ -55,7 +61,8 @@ export async function handleCoordinatorEdgeInternalRoute(
       nowMs,
       body.mode ?? 'append',
       retentionExpiresAtMs,
-      body.publishedStatus
+      body.publishedStatus,
+      publishedAtMs
     );
     await deps.ensureAlarmForEvent(body.eventId);
     const currentAlarm = await deps.storage.getAlarm();

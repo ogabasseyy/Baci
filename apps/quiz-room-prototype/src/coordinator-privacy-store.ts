@@ -81,6 +81,7 @@ export class CoordinatorPrivacyStore {
     mode?: 'append' | 'replace';
     retentionExpiresAtMs?: number;
     publishedStatus?: 'completed' | 'cancelled';
+    publishedAtMs?: number;
   }): QuizControlStateSnapshot {
     const mode = params.mode ?? 'append';
     const retentionExpiresAtMs =
@@ -109,6 +110,7 @@ export class CoordinatorPrivacyStore {
             ...prevPublished,
             [params.eventId]: {
               publishedAtMs:
+                params.publishedAtMs ??
                 prevPublished[params.eventId]?.publishedAtMs ??
                 params.updatedAtMs,
               eventStatus: params.publishedStatus,

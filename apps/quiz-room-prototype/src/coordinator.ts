@@ -236,7 +236,8 @@ export class EventCoordinatorEngine {
     updatedAtMs: number,
     mode: 'append' | 'replace' = 'append',
     retentionExpiresAtMs = updatedAtMs + 7 * 24 * 60 * 60 * 1000,
-    publishedStatus?: 'completed' | 'cancelled'
+    publishedStatus?: 'completed' | 'cancelled',
+    publishedAtMs?: number
   ): QuizControlStateSnapshot {
     return this.privacyStore.mergePrivacyState({
       eventId,
@@ -247,6 +248,7 @@ export class EventCoordinatorEngine {
       mode,
       retentionExpiresAtMs,
       publishedStatus,
+      publishedAtMs,
     });
   }
 

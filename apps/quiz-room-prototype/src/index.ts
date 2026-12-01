@@ -1250,7 +1250,7 @@ export default {
             );
           }
         },
-        publishEventCommitMarker: async (eventId) => {
+        publishEventCommitMarker: async (eventId, publishedAtMs) => {
           const coordStub = getWeurStub(env.EVENT_COORDINATOR, eventId);
           const res = await coordStub.fetch(
             'https://coord.internal/internal/privacy-state',
@@ -1262,6 +1262,7 @@ export default {
                 deletedCustomerIds: [],
                 mode: 'append',
                 publishedStatus: 'completed',
+                publishedAtMs,
               }),
             }
           );

@@ -45,15 +45,26 @@ export function saveQuizEdgeSession(
   ).catch(() => undefined);
 }
 
+const QUIZ_EDGE_TICKET_END_GRACE_MS = 60_000;
+
 /**
  * Returns the most recently cached unexpired merchant-scoped edge admission
- * ticket so waiting-room event polls can read from Cloudflare Edge directly.
+ * ticket (retained through the 60s end-of-quiz grace window) so waiting-room
+ * and end-transition event polls read from Cloudflare Edge directly.
  */
-export function getActiveQuizEdgeTicket(nowMs = Date.now()): string | null {
+export function getActiveQuizEdgeTicket(
+  nowMs = Date.now(),
+  merchantId?: string
+): string | null {
   const sessions = Array.from(activeEdgeSessions.values()).reverse();
   for (const session of sessions) {
+    if (merchantId && session.merchantId !== merchantId) continue;
     const endsAtMs = Date.parse(session.endsAt);
-    if (Number.isFinite(endsAtMs) && endsAtMs > nowMs && session.ticket) {
+    if (
+      Number.isFinite(endsAtMs) &&
+      endsAtMs + QUIZ_EDGE_TICKET_END_GRACE_MS > nowMs &&
+      session.ticket
+    ) {
       return session.ticket;
     }
   }

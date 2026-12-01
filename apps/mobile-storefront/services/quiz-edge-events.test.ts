@@ -248,7 +248,7 @@ describe('fetchQuizEventsFromEdge', () => {
     saveQuizEdgeSession(eventId, {
       admissionId: '44444444-4444-4444-8444-444444444444',
       eventId,
-      merchantId: VALID_EVENT.merchantId,
+      merchantId: '55555555-5555-4555-8555-555555555555',
       roomId: 'room-1',
       roomIndex: 0,
       leaderboardUsername: 'Ada',
@@ -264,10 +264,10 @@ describe('fetchQuizEventsFromEdge', () => {
     });
 
     expect(
-      getActiveQuizEdgeTicket(Date.parse('2026-12-01T09:05:00.000Z'))
+      getActiveQuizEdgeTicket(Date.parse('2026-12-01T09:15:30.000Z'))
     ).toBe('bqt1.valid.sig');
     expect(
-      getActiveQuizEdgeTicket(Date.parse('2026-12-01T09:20:00.000Z'))
+      getActiveQuizEdgeTicket(Date.parse('2026-12-01T09:16:05.000Z'))
     ).toBeNull();
     clearQuizEdgeSession(eventId, 'user-1');
   });

@@ -214,10 +214,15 @@ export async function POST(request: NextRequest) {
             if (successCount === 0) {
               return merchantFeatureUpgradeResponse('unlimited_products');
             }
+            const remainingRows = rows.length - i;
+            const remainingLabel =
+              remainingRows > 1
+                ? `Row ${i + 2} (${remainingRows} remaining rows skipped)`
+                : `Row ${i + 2}`;
             errors.push(
-              `Row ${i + 2}: Your current plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.`
+              `${remainingLabel}: Your current plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.`
             );
-            failedCount++;
+            failedCount += remainingRows;
             break;
           }
           errors.push(`Row ${i + 2}: ${insertError.message}`);

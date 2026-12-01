@@ -103,6 +103,7 @@ const USER_ID = 'user-123';
 let authUser: { id: string } | null = { id: USER_ID };
 let merchant: { id: string } | null = { id: MERCHANT_ID };
 let insertError: unknown = null;
+let insertErrorsQueue: unknown[] = [];
 
 vi.mock('next/headers', () => ({
   cookies: vi.fn().mockResolvedValue({
@@ -146,12 +147,16 @@ vi.mock('@/lib/supabase/server', () => ({
         return {
           insert: vi.fn(() => ({
             select: vi.fn(() => ({
-              maybeSingle: vi.fn(() =>
-                Promise.resolve({
-                  data: insertError ? null : { id: 'created-product-1' },
-                  error: insertError,
-                })
-              ),
+              maybeSingle: vi.fn(() => {
+                const nextError =
+                  insertErrorsQueue.length > 0
+                    ? (insertErrorsQueue.shift() ?? null)
+                    : insertError;
+                return Promise.resolve({
+                  data: nextError ? null : { id: 'created-product-1' },
+                  error: nextError,
+                });
+              }),
             })),
           })),
         };
@@ -327,5 +332,28 @@ describe('POST /api/products/bulk-import', () => {
     expect(json.success).toBe(0);
     expect(json.failed).toBe(1);
     expect(json.errors[0]).toContain('Duplicate SKU');
+  });
+
+  it('counts all remaining rows as failed when DB product limit stops a partial import', async () => {
+    const { POST } = await import('./route');
+    insertErrorsQueue = [
+      null,
+      {
+        code: 'PGRST',
+        message: JSON.stringify({
+          code: 'requires_upgrade',
+          message: 'Product limit reached',
+        }),
+      },
+    ];
+
+    const csv = 'name,price\nFirst,100\nSecond,200\nThird,300';
+    const res = await POST(makeImportRequest(csv));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.success).toBe(1);
+    expect(json.failed).toBe(2);
+    expect(json.errors[0]).toContain('2 remaining rows skipped');
   });
 });

@@ -1,23 +1,50 @@
 .banner {
+  position: relative;
   display: flex;
   min-block-size: clamp(9rem, 20vw, 15rem);
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  overflow: hidden;
+  padding: clamp(1rem, 4vw, 3.5rem);
+  border: 1px solid var(--festive-border);
+  border-radius: clamp(1rem, 2vw, 1.5rem);
+  background:
+    radial-gradient(
+      circle at 85% 25%,
+      var(--festive-glow-gold),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 72% 85%,
+      var(--festive-glow-green),
+      transparent 48%
+    ),
+    linear-gradient(
+      125deg,
+      var(--festive-bg-start) 0%,
+      var(--festive-bg-mid) 52%,
+      var(--festive-bg-end) 100%
+    );
+  color: #fff;
+}
+
+.content {
+  display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
   gap: 0.85rem;
-  padding: clamp(1rem, 4vw, 3.5rem);
-  border: 1px solid #4b2026;
-  border-radius: clamp(1rem, 2vw, 1.5rem);
-  background:
-    linear-gradient(90deg, #10090b 36%, #10090b00 66%),
-    url("../../../assets/campaigns/black-friday-2026-hero-384.webp") right 62% /
-    auto 145% no-repeat,
-    #10090b;
-  color: #fff;
+}
+
+.santaIcon {
+  flex-shrink: 0;
+  width: clamp(5.5rem, 15vw, 9rem);
+  height: auto;
+  filter: drop-shadow(0 8px 16px rgb(0 0 0 / 0.35));
 }
 
 .title {
-  max-inline-size: 65%;
   font-size: clamp(1.85rem, 5.4vw, 4rem);
   font-weight: 900;
   letter-spacing: -0.055em;
@@ -25,33 +52,26 @@
 }
 
 .title span {
-  color: #ff626d;
+  color: var(--festive-accent);
 }
 
 .action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   padding: 0.45rem 0.7rem;
   border-radius: 0.5rem;
   background: #fff;
-  color: #161014;
+  color: var(--festive-bg-start);
   font-size: 0.875rem;
   font-weight: 700;
 }
 
 .banner:hover .action {
-  background: #ffe4e7;
+  background: var(--festive-action-hover);
 }
 
 .banner:focus-visible {
-  outline: 2px solid #f87171;
+  outline: 2px solid var(--festive-accent);
   outline-offset: 3px;
-}
-
-@media (min-width: 48rem) {
-  .banner {
-    background:
-      linear-gradient(90deg, #10090b 47%, #10090b00 75%),
-      url("../../../assets/campaigns/black-friday-2026-hero-768.webp") right 63%
-      / auto 185% no-repeat,
-      #10090b;
-  }
 }

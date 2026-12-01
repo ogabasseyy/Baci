@@ -43,5 +43,31 @@ BEGIN
   IF position('billing_company_name' IN v_fn_def) = 0 THEN
     RAISE EXCEPTION 'Expected get_manual_order_document_snapshot to project billing_company_name';
   END IF;
+
+  SELECT pg_get_functiondef('public.mark_manual_document_dispatch_started_v2'::regproc)
+  INTO v_fn_def;
+
+  IF position('p_billing_company_name' IN v_fn_def) = 0
+     OR position('v_order.billing_company_name' IN v_fn_def) = 0 THEN
+    RAISE EXCEPTION 'Expected mark_manual_document_dispatch_started_v2 to compare billing_company_name';
+  END IF;
+
+  SELECT pg_get_functiondef('private.enqueue_manual_document_after_order_update()'::regprocedure)
+  INTO v_fn_def;
+
+  IF position('billing_company_name' IN v_fn_def) = 0 THEN
+    RAISE EXCEPTION 'Expected enqueue_manual_document_after_order_update to compare billing_company_name';
+  END IF;
+
+  SELECT pg_get_triggerdef(t.oid)
+  INTO v_fn_def
+  FROM pg_trigger AS t
+  WHERE t.tgrelid = 'public.orders'::regclass
+    AND t.tgname = 'enqueue_manual_document_after_order_update'
+    AND NOT t.tgisinternal;
+
+  IF position('billing_company_name' IN COALESCE(v_fn_def, '')) = 0 THEN
+    RAISE EXCEPTION 'Expected enqueue_manual_document_after_order_update trigger to watch billing_company_name';
+  END IF;
 END
 $$;

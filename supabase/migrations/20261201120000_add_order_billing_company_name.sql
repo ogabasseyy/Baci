@@ -130,3 +130,83 @@ REVOKE ALL ON FUNCTION public.get_manual_order_document_snapshot(uuid, text)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_manual_order_document_snapshot(uuid, text)
   TO service_role;
+
+-- Include billing_company_name in manual-order document dispatch comparison
+-- and order-update invalidation so a billing company correction aborts any
+-- in-flight stale attachment and re-queues the corrected document.
+DO $migration$
+DECLARE
+  v_def text;
+  v_old_sig text;
+  v_new_sig text;
+  v_trigger_enabled "char";
+BEGIN
+  v_old_sig := '(uuid, text, uuid, text, text, text, numeric, numeric, numeric, numeric, numeric, numeric, text, text, text, text, text, text, text, text, timestamptz, date, jsonb, uuid, uuid, text, text, integer, jsonb, text, text, text, text, text, text, text, integer, jsonb, integer, jsonb, text, text, text, jsonb, text, text, text, numeric, text, text, text, text, text, timestamptz, text, text, jsonb, date, text, text, text, text)';
+  v_new_sig := '(uuid, text, uuid, text, text, text, numeric, numeric, numeric, numeric, numeric, numeric, text, text, text, text, text, text, text, text, timestamptz, date, jsonb, uuid, uuid, text, text, integer, jsonb, text, text, text, text, text, text, text, integer, jsonb, integer, jsonb, text, text, text, jsonb, text, text, text, numeric, text, text, text, text, text, timestamptz, text, text, jsonb, date, text, text, text, text, text)';
+
+  IF to_regprocedure('public.mark_manual_document_dispatch_started_v2' || v_new_sig) IS NULL THEN
+    v_def := pg_get_functiondef(('public.mark_manual_document_dispatch_started_v2' || v_old_sig)::regprocedure);
+
+    IF strpos(v_def, 'p_firs_csid text DEFAULT NULL::text') > 0 THEN
+      v_def := replace(
+        v_def,
+        'p_firs_csid text DEFAULT NULL::text',
+        'p_firs_csid text DEFAULT NULL::text, p_billing_company_name text DEFAULT NULL::text'
+      );
+    ELSIF strpos(v_def, 'p_firs_csid text DEFAULT NULL') > 0 THEN
+      v_def := replace(
+        v_def,
+        'p_firs_csid text DEFAULT NULL',
+        'p_firs_csid text DEFAULT NULL, p_billing_company_name text DEFAULT NULL'
+      );
+    ELSE
+      RAISE EXCEPTION 'Expected p_firs_csid trailing parameter missing in mark_manual_document_dispatch_started_v2';
+    END IF;
+
+    IF strpos(v_def, 'OR NULLIF(v_order.customer_name, '''') IS DISTINCT FROM NULLIF(p_customer_name, '''')') = 0 THEN
+      RAISE EXCEPTION 'Expected customer_name comparison missing in mark_manual_document_dispatch_started_v2';
+    END IF;
+
+    v_def := replace(
+      v_def,
+      'OR NULLIF(v_order.customer_name, '''') IS DISTINCT FROM NULLIF(p_customer_name, '''')',
+      E'OR NULLIF(v_order.customer_name, '''') IS DISTINCT FROM NULLIF(p_customer_name, '''')\n    OR NULLIF(btrim(v_order.billing_company_name), '''') IS DISTINCT FROM NULLIF(btrim(p_billing_company_name), '''')'
+    );
+
+    EXECUTE 'DROP FUNCTION public.mark_manual_document_dispatch_started_v2' || v_old_sig;
+    EXECUTE v_def;
+    EXECUTE 'REVOKE ALL ON FUNCTION public.mark_manual_document_dispatch_started_v2' || v_new_sig || ' FROM PUBLIC, anon, authenticated';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.mark_manual_document_dispatch_started_v2' || v_new_sig || ' TO service_role';
+  END IF;
+
+  v_def := pg_get_functiondef('private.enqueue_manual_document_after_order_update()'::regprocedure);
+  IF strpos(v_def, 'billing_company_name') = 0 THEN
+    IF strpos(v_def, 'OR NULLIF(NEW.customer_name, '''') IS DISTINCT FROM NULLIF(OLD.customer_name, '''')') = 0 THEN
+      RAISE EXCEPTION 'Expected customer_name comparison missing in enqueue_manual_document_after_order_update';
+    END IF;
+
+    v_def := replace(
+      v_def,
+      'OR NULLIF(NEW.customer_name, '''') IS DISTINCT FROM NULLIF(OLD.customer_name, '''')',
+      E'OR NULLIF(NEW.customer_name, '''') IS DISTINCT FROM NULLIF(OLD.customer_name, '''')\n    OR NULLIF(btrim(NEW.billing_company_name), '''') IS DISTINCT FROM NULLIF(btrim(OLD.billing_company_name), '''')'
+    );
+    EXECUTE v_def;
+  END IF;
+
+  SELECT t.tgenabled
+  INTO v_trigger_enabled
+  FROM pg_trigger AS t
+  WHERE t.tgrelid = 'public.orders'::regclass
+    AND t.tgname = 'enqueue_manual_document_after_order_update'
+    AND NOT t.tgisinternal;
+
+  DROP TRIGGER IF EXISTS enqueue_manual_document_after_order_update ON public.orders;
+  CREATE TRIGGER enqueue_manual_document_after_order_update
+    AFTER UPDATE OF payment_status, amount_paid, total, subtotal, shipping_fee, tax_amount, discount_amount, order_number, shipping_address, customer_email, customer_id, billing_company_name, customer_name, customer_phone, payment_method, invoice_type_code, invoice_note, notes, transaction_date, invoice_issue_date, payment_due_date, payment_terms, buyer_reference, firs_irn, firs_csid, created_at, currency, recorded_by_user_id, import_job_id, external_source, shipping_status ON public.orders
+    FOR EACH ROW EXECUTE FUNCTION private.enqueue_manual_document_after_order_update();
+
+  IF v_trigger_enabled = 'D' THEN
+    ALTER TABLE public.orders DISABLE TRIGGER enqueue_manual_document_after_order_update;
+  END IF;
+END
+$migration$;

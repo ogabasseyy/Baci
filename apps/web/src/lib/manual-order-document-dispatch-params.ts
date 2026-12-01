@@ -9,6 +9,7 @@ export interface DispatchOrderSnapshot {
   customer_email: string | null;
   customer_name: string | null;
   customer_phone: string | null;
+  billing_company_name?: string | null;
   recorded_by_user_id: string | null;
   import_job_id: string | null;
   external_source: string | null;
@@ -126,6 +127,7 @@ export function buildDispatchRpcParams(input: DispatchRpcParamsInput) {
     p_customer_email: order.customer_email,
     p_customer_name: order.customer_name,
     p_customer_phone: order.customer_phone,
+    p_billing_company_name: order.billing_company_name ?? null,
     p_recorded_by_user_id: order.recorded_by_user_id,
     p_import_job_id: order.import_job_id,
     p_external_source: order.external_source,

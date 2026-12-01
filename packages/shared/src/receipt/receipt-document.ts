@@ -1,5 +1,5 @@
-import { formatReceiptBilledToName } from './billing-company';
 import { escapeHtml } from './escape-html';
+import { formatReceiptBilledToName } from './format-receipt-billed-to-name';
 import type { ReceiptStatusConfig } from './receipt-status';
 import { getReceiptStyles } from './receipt-styles';
 import type { ReceiptMerchant, ReceiptOrder } from './types';

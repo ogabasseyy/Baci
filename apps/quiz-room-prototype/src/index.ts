@@ -1015,6 +1015,26 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
       }
       if (
         request.method === 'GET' &&
+        url.pathname === '/internal/events-snapshot-raw'
+      ) {
+        const nowMs = Date.now();
+        const snapshot =
+          await this.ctx.storage.get<QuizEventsSnapshot>('events_snapshot');
+        if (!isEventsSnapshotFresh(snapshot, nowMs)) {
+          return jsonResponse(
+            {
+              error: 'No fresh cached quiz events snapshot',
+              code: snapshot
+                ? 'QUIZ_SNAPSHOT_STALE'
+                : 'QUIZ_SNAPSHOT_NOT_FOUND',
+            },
+            404
+          );
+        }
+        return jsonResponse(snapshot, 200, { 'Cache-Control': 'no-store' });
+      }
+      if (
+        request.method === 'GET' &&
         url.pathname === '/internal/events-snapshot'
       ) {
         const nowMs = Date.now();
@@ -1038,7 +1058,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         const offset =
           offsetParam !== null ? Number.parseInt(offsetParam, 10) : undefined;
         const headers: Record<string, string> = {
-          'Cache-Control': 'public, max-age=2, s-maxage=2',
+          'Cache-Control': 'no-store',
         };
         if (snapshot.hasActiveTestEvents) {
           headers['X-Baci-Quiz-Has-Test-Events'] = '1';

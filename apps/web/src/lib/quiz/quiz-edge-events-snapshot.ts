@@ -141,16 +141,11 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
   const allRows = rawEvents as unknown as SnapshotQuizEventRow[];
   const isTruncated = allRows.length > MAX_SNAPSHOT_EVENTS;
   const rows = isTruncated ? allRows.slice(0, MAX_SNAPSHOT_EVENTS) : allRows;
-  // Signal origin fallback when the merchant has active invite-gated test
-  // quizzes OR more than MAX_SNAPSHOT_EVENTS total events (so past history
-  // beyond the snapshot cap is never silently truncated).
+  // Signal origin fallback when the merchant has any visible invite-gated test
+  // quizzes (scheduled, active, or completed) OR more than MAX_SNAPSHOT_EVENTS
+  // total events (so past history beyond the snapshot cap is never truncated).
   const hasActiveTestEvents =
-    isTruncated ||
-    rows.some(
-      (row) =>
-        row.mode === 'test' &&
-        (row.status === 'scheduled' || row.status === 'active')
-    );
+    isTruncated || rows.some((row) => row.mode === 'test');
   const publicEvents = rows
     .map((row) => projectRowToPublicV2Event(row, nowMs))
     .filter((evt): evt is Record<string, unknown> => evt !== null);

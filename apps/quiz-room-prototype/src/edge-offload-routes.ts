@@ -1,6 +1,11 @@
 import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
-import { parseEventsSnapshotPayload } from './events-edge-cache';
+import {
+  isEventsSnapshotFresh,
+  parseEventsSnapshotPayload,
+  projectEventsSnapshotAtTime,
+  type QuizEventsSnapshot,
+} from './events-edge-cache';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import {
   requireConfiguredSecret,
@@ -10,6 +15,24 @@ import {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const RAW_SNAPSHOT_CACHE_TTL_MS = 2_000;
+const MAX_CACHED_SNAPSHOTS = 200;
+const rawSnapshotCache = new Map<
+  string,
+  { fetchedAtMs: number; snapshot: QuizEventsSnapshot }
+>();
+
+function cacheRawSnapshot(
+  key: string,
+  snapshot: QuizEventsSnapshot,
+  nowMs: number
+): void {
+  if (rawSnapshotCache.size >= MAX_CACHED_SNAPSHOTS) {
+    const oldest = rawSnapshotCache.keys().next().value;
+    if (oldest !== undefined) rawSnapshotCache.delete(oldest);
+  }
+  rawSnapshotCache.set(key, { fetchedAtMs: nowMs, snapshot });
+}
 
 export interface EdgeOffloadRouteDeps {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
@@ -69,6 +92,10 @@ export async function handleEdgeOffloadRoute(
     const results = await Promise.all(writes);
     const failed = results.find((res) => !res.ok);
     if (failed) return failed;
+    rawSnapshotCache.delete(`events-snapshot:id:${snapshot.merchantId}`);
+    if (snapshot.merchantSlug) {
+      rawSnapshotCache.delete(`events-snapshot:slug:${snapshot.merchantSlug}`);
+    }
     return deps.jsonResponse({
       ok: true,
       merchantId: snapshot.merchantId,
@@ -119,46 +146,50 @@ export async function handleEdgeOffloadRoute(
     const normOffset = Number.isFinite(parsedOffset)
       ? Math.max(0, parsedOffset)
       : 0;
-    const forwardParams = new URLSearchParams({
-      limit: String(normLimit),
-      offset: String(normOffset),
-    });
-    const qs = forwardParams.toString();
 
-    const canonicalCacheUrl = new URL(url.origin + url.pathname);
-    if (merchantId)
-      canonicalCacheUrl.searchParams.set('merchantId', merchantId);
-    else if (merchantSlug)
-      canonicalCacheUrl.searchParams.set('merchantSlug', merchantSlug);
-    canonicalCacheUrl.searchParams.set('limit', String(normLimit));
-    canonicalCacheUrl.searchParams.set('offset', String(normOffset));
-
-    const edgeCache =
-      typeof caches !== 'undefined' && 'default' in caches
-        ? (caches as unknown as { default: Cache }).default
-        : null;
-    const cacheKey = new Request(canonicalCacheUrl.toString(), {
-      method: 'GET',
-    });
-    if (edgeCache) {
-      const cached = await edgeCache.match(cacheKey);
-      if (cached) return cached;
-    }
-
-    const res = await deps
-      .getCoordinatorStub(stubKey)
-      .fetch(
-        `https://coord.internal/internal/events-snapshot${qs ? `?${qs}` : ''}`,
-        { method: 'GET' }
-      );
+    const nowMs = Date.now();
+    const cached = rawSnapshotCache.get(stubKey);
+    let snapshot: QuizEventsSnapshot | undefined;
     if (
-      edgeCache &&
-      res.ok &&
-      res.headers.get('X-Baci-Quiz-Has-Test-Events') !== '1'
+      cached &&
+      nowMs - cached.fetchedAtMs < RAW_SNAPSHOT_CACHE_TTL_MS &&
+      isEventsSnapshotFresh(cached.snapshot, nowMs)
     ) {
-      await edgeCache.put(cacheKey, res.clone()).catch(() => undefined);
+      snapshot = cached.snapshot;
+    } else {
+      const res = await deps
+        .getCoordinatorStub(stubKey)
+        .fetch('https://coord.internal/internal/events-snapshot-raw', {
+          method: 'GET',
+        });
+      if (!res.ok) return res;
+      snapshot = (await res.json()) as QuizEventsSnapshot;
+      if (!isEventsSnapshotFresh(snapshot, nowMs)) {
+        return deps.jsonResponse(
+          {
+            error: 'No fresh cached quiz events snapshot',
+            code: 'QUIZ_SNAPSHOT_STALE',
+          },
+          404
+        );
+      }
+      cacheRawSnapshot(stubKey, snapshot, nowMs);
     }
-    return res;
+
+    // Project fresh at the exact request clock so serverNow and startsAt/endsAt
+    // transitions are never stale across the 2s raw snapshot cache window.
+    const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
+    if (snapshot.hasActiveTestEvents) {
+      headers['X-Baci-Quiz-Has-Test-Events'] = '1';
+    }
+    return deps.jsonResponse(
+      projectEventsSnapshotAtTime(snapshot, nowMs, {
+        limit: normLimit,
+        offset: normOffset,
+      }),
+      200,
+      headers
+    );
   }
 
   if (

@@ -157,6 +157,8 @@ export async function postEdgeShardBatch(params: {
   }
 }
 
+const CUSTOMER_IN_CHUNK_SIZE = 100;
+
 export async function resolveCustomerUserIds(
   client: QuizFinalizationClient,
   customerIds: readonly string[]
@@ -165,15 +167,18 @@ export async function resolveCustomerUserIds(
   const map = new Map<string, string>();
   if (uniqueIds.length === 0) return { ok: true, map };
 
-  const { data, error } = await client
-    .from('customers')
-    .select('id, user_id')
-    .in('id', uniqueIds);
-  if (error || !data) return { ok: false };
+  for (let i = 0; i < uniqueIds.length; i += CUSTOMER_IN_CHUNK_SIZE) {
+    const chunk = uniqueIds.slice(i, i + CUSTOMER_IN_CHUNK_SIZE);
+    const { data, error } = await client
+      .from('customers')
+      .select('id, user_id')
+      .in('id', chunk);
+    if (error || !data) return { ok: false };
 
-  for (const row of data) {
-    if (typeof row.id === 'string' && typeof row.user_id === 'string') {
-      map.set(row.id, row.user_id);
+    for (const row of data) {
+      if (typeof row.id === 'string' && typeof row.user_id === 'string') {
+        map.set(row.id, row.user_id);
+      }
     }
   }
   return { ok: true, map };

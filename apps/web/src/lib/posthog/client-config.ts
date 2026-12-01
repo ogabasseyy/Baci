@@ -7,6 +7,7 @@ import {
   type PostHogEnv,
 } from '@/lib/posthog/config';
 import { sanitizePostHogExceptionText } from '@/lib/posthog/exception-text';
+import { PLATFORM_ROOT_ROUTE_SEGMENTS } from '@/lib/posthog/platform-root-route-segments';
 import { isPublicBlogPathname } from '@/lib/posthog/public-blog-path';
 import { getPostHogTracingHeaderHostnames } from '@/lib/posthog/tracing-hostnames';
 
@@ -51,42 +52,6 @@ const RESERVED_WEB_TENANT_SUBDOMAINS = new Set([
   'dashboard',
   'mail',
   'smtp',
-]);
-const PLATFORM_ROOT_ROUTE_SEGMENTS = new Set([
-  '',
-  '_next',
-  'about',
-  'admin',
-  'api',
-  'auth',
-  'blog',
-  'builder',
-  'cart',
-  'checkout',
-  'contact',
-  'dashboard',
-  'debug-auth',
-  'delete-account',
-  'demo',
-  'developers',
-  'favicon.ico',
-  'features',
-  'feeds',
-  'invite',
-  'login',
-  'manifest.webmanifest',
-  'onboarding',
-  'pricing',
-  'privacy',
-  'products',
-  'reset-password',
-  'robots.txt',
-  'signup',
-  'sitemap.xml',
-  'staff',
-  'template-preview',
-  'terms',
-  'track',
 ]);
 const VALID_MERCHANT_SUBDOMAIN_REGEX = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const TENANT_CONTEXT_PROPERTY_KEYS = [

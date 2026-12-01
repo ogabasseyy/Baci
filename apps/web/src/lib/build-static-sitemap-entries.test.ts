@@ -11,8 +11,11 @@ describe('buildStaticSitemapEntries', () => {
       changeFrequency: 'weekly',
       priority: 1.0,
     });
-    expect(entries.map((entry) => entry.url)).toContain(
-      'https://usebaci.com/pricing'
-    );
+    const urls = entries.map((entry) => entry.url);
+    expect(urls).toContain('https://usebaci.com/pricing');
+    expect(urls).toContain('https://usebaci.com/for/fashion');
+    expect(urls).toContain('https://usebaci.com/for/hair');
+    expect(urls).toContain('https://usebaci.com/compare/bumpa');
+    expect(urls).toContain('https://usebaci.com/compare/shopify');
   });
 });

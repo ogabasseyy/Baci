@@ -4,9 +4,11 @@ import { z } from 'zod';
 import { createPetrockClient } from '../imei-providers/petrock/petrock-client';
 import { PILOT_PRODUCT_ID } from './pilot-wallet-config';
 
-function toUsdCents(amount: string | number) {
-  const match = /^(\d{1,6})(?:\.(\d{1,2})0*)?$/.exec(String(amount));
-  if (!match) return null;
+function toUsdCents(amount: string | number, allowFractionalCents = false) {
+  const match = /^(\d{1,6})(?:\.(\d{1,2})(\d*))?$/.exec(String(amount));
+  if (!match || (!allowFractionalCents && /[1-9]/.test(match[3] ?? ''))) {
+    return null;
+  }
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
 }
 
@@ -15,19 +17,26 @@ const productResponse = z.object({
     currency: z.literal('USD'),
     product: z.object({
       name: z.literal('PlayStation Gift Card [PSN] USA $10'),
-      price: z.union([z.number(), z.string()]).transform(toUsdCents),
+      price: z
+        .union([z.number(), z.string()])
+        .transform((amount) => toUsdCents(amount)),
       fields: z.tuple([z.object({ name: z.literal('Quantity') })]),
     }),
   }),
 });
 
 export async function readPilotPetrockOffer(
-  expectedUsd: number,
+  expectedCents: number,
   baseUrl = process.env.PETROCK_API_BASE_URL,
   token = process.env.PETROCK_API_TOKEN
 ) {
-  const expectedCents = toUsdCents(expectedUsd);
-  if (!baseUrl || !token || !expectedCents) return false;
+  if (
+    !baseUrl ||
+    !token ||
+    !Number.isSafeInteger(expectedCents) ||
+    expectedCents <= 0
+  )
+    return false;
   try {
     const url = new URL(baseUrl);
     if (
@@ -53,10 +62,12 @@ export async function readPilotPetrockOffer(
     if (!product.ok || !account.ok || account.data.currency !== 'USD')
       return false;
     const parsed = productResponse.safeParse(await product.json());
+    const balanceCents = toUsdCents(account.data.balance, true);
     return (
       parsed.success &&
       parsed.data.data.product.price === expectedCents &&
-      account.data.balance >= expectedUsd
+      balanceCents !== null &&
+      balanceCents >= expectedCents
     );
   } catch {
     return false;

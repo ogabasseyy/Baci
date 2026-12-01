@@ -82,6 +82,12 @@ async function fetchEndpointSources(
   if (data.products.length > 0 && sources.length === 0) {
     throw new Error('Malformed storefront product items in response');
   }
+  if (sources.length < data.products.length) {
+    console.warn('[HomeProductGrid] Dropped malformed product items from response', {
+      dropped: data.products.length - sources.length,
+      endpoint,
+    });
+  }
 
   return sources;
 }

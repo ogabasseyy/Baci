@@ -267,7 +267,7 @@ export function HomeProductGrid({
           {loadError && (
             <p
               role="status"
-              className="text-xs font-medium text-red-700 dark:text-red-300 text-center"
+              className="text-xs font-medium text-[var(--store-danger-text,hsl(var(--destructive)))] text-center"
             >
               {loadError}
             </p>

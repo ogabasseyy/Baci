@@ -17,6 +17,8 @@ export interface BuildHomeGridProductsEndpointParams {
  * Resolves the public storefront products endpoint for homepage Load More.
  * Uses exact `ids` lookups when supplied for a UUID merchant so remote paging
  * preserves the SSR home-feed order and retains active imageless products.
+ * Non-UUID/slug-only callers intentionally fall back to `/api/storefront/<slug>/products`
+ * with `limit` + `compact` only, because the slug route does not accept `ids` or `sort`.
  */
 export function buildHomeGridProductsEndpoint({
   ids,

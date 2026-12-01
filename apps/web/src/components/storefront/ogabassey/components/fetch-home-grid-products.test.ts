@@ -153,4 +153,32 @@ describe('fetchHomeGridProducts', () => {
     expect(coerced).toHaveLength(1);
     expect(coerced[0]?.rawPrice).toBe(1_250_000);
   });
+
+  it('logs a warning when dropping partially malformed product items from a page', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          products: [
+            { id: 'prod-10', name: 'Pixel 10', price: 1_250_000 },
+            { invalid: true },
+          ],
+        }),
+      })
+    );
+
+    const result = await fetchHomeGridProducts({
+      limit: 24,
+      storeSlug: 'ogabassey',
+    });
+
+    expect(result).toHaveLength(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[HomeProductGrid] Dropped malformed product items from response',
+      expect.objectContaining({ dropped: 1 })
+    );
+    warnSpy.mockRestore();
+  });
 });

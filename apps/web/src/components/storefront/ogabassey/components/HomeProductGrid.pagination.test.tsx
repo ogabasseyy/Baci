@@ -128,6 +128,9 @@ describe('HomeProductGrid remote Load More pagination', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Unable to load more products. Please try again.'
     );
+    expect(screen.getByRole('status')).toHaveClass(
+      'text-[var(--store-danger-text,hsl(var(--destructive)))]'
+    );
     expect(loadMoreBtn).toBeEnabled();
     expect(screen.getByText('Showing 8 of 12 products')).toBeInTheDocument();
 

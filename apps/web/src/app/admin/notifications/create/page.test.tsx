@@ -156,8 +156,10 @@ describe('CreateNotificationPage', () => {
     const scheduleDateInput = await screen.findByLabelText(
       /schedule date and time/i
     );
+    const futureDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const futureLocal = `${futureDate.getFullYear()}-${String(futureDate.getMonth() + 1).padStart(2, '0')}-${String(futureDate.getDate()).padStart(2, '0')}T${String(futureDate.getHours()).padStart(2, '0')}:${String(futureDate.getMinutes()).padStart(2, '0')}`;
     fireEvent.change(scheduleDateInput, {
-      target: { value: '2026-12-01T09:30' },
+      target: { value: futureLocal },
     });
     fireEvent.submit(
       screen
@@ -169,9 +171,7 @@ describe('CreateNotificationPage', () => {
       const payload = mockApiPost.mock.calls[0]?.[1] as {
         scheduled_for?: string;
       };
-      expect(payload.scheduled_for).toBe(
-        new Date('2026-12-01T09:30').toISOString()
-      );
+      expect(payload.scheduled_for).toBe(new Date(futureLocal).toISOString());
     });
   });
 

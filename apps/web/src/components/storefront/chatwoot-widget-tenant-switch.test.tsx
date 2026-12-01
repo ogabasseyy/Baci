@@ -68,6 +68,7 @@ describe('ChatwootWidget tenant switching', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 
@@ -124,6 +125,7 @@ describe('ChatwootWidget tenant switching', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
     mocks.pathname = pathname;
@@ -178,6 +180,7 @@ describe('ChatwootWidget tenant switching', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 
@@ -226,6 +229,7 @@ describe('ChatwootWidget tenant switching', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
     expect(screen.getByTestId('support-active')).toHaveTextContent('true');

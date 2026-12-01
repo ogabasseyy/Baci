@@ -109,6 +109,7 @@ describe('ChatwootWidget checkout tenant isolation', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
     await waitFor(() => expect(mocks.bridgeMounts).toEqual(['shop']));
@@ -166,6 +167,7 @@ describe('ChatwootWidget checkout tenant isolation', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
 
     mocks.pathname = '/shop/checkout';
@@ -203,6 +205,7 @@ describe('ChatwootWidget checkout tenant isolation', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
 
     mocks.pathname = '/shop/checkout';
@@ -243,6 +246,7 @@ describe('ChatwootWidget checkout tenant isolation', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 

@@ -64,7 +64,7 @@ ALTER TABLE private.paid_order_verified_refund_evidence
     FOREIGN KEY (merchant_id) REFERENCES public.merchants(id),
   DROP CONSTRAINT paid_order_verified_refund_evidence_method_reference_key;
 
-CREATE UNIQUE INDEX paid_order_verified_refund_evidence_merchant_method_reference_uidx
+CREATE UNIQUE INDEX IF NOT EXISTS paid_order_verified_refund_evidence_merchant_method_reference_uidx
   ON private.paid_order_verified_refund_evidence (merchant_id, method, reference);
 
 CREATE FUNCTION private.bind_paid_order_verified_refund_evidence_merchant()

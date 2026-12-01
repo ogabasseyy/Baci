@@ -20,7 +20,7 @@ function subscribeToNothing(): () => void {
 function createSnowflakes() {
   return Array.from({ length: 50 }).map(() => ({
     left: Math.random() * 100,
-    fontSize: Math.random() * 1.5 + 0.5,
+    size: Math.random() * 4 + 3,
     duration: Math.random() * 5 + 5,
     delay: -Math.random() * 5,
   }));
@@ -40,12 +40,13 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
   // server HTML (no flakes) matching the first client paint, with snow
   // appearing right after hydration exactly like the previous mount effect.
   const [generatedSnowflakes] = useState(createSnowflakes);
+  const [snowStopped, setSnowStopped] = useState(false);
   const isSnowfallReady = useSyncExternalStore(
     subscribeToNothing,
     () => true,
     () => false
   );
-  const snowflakes = isSnowfallReady ? generatedSnowflakes : [];
+  const snowflakes = isSnowfallReady && !snowStopped ? generatedSnowflakes : [];
 
   return (
     <div className="h-full w-full flex flex-col items-center justify-center bg-red-600 text-white p-4 text-center overflow-hidden relative">
@@ -54,14 +55,20 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
         .snowflake {
           position: absolute;
           top: -10%;
-          color: #fff;
-          font-size: 1em;
+          border-radius: 9999px;
+          background-color: #fff;
+          will-change: transform;
           animation: fall linear infinite;
           z-index: 1;
         }
         @keyframes fall {
           0% { transform: translateY(0); opacity: 1; }
           100% { transform: translateY(105vh); opacity: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .snowflake {
+            display: none;
+          }
         }
       `}</style>
 
@@ -70,17 +77,26 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
         <div
           // biome-ignore lint/suspicious/noArrayIndexKey: Particles are not reordered
           key={`snowflake-${i}`}
+          aria-hidden="true"
           className="snowflake"
           style={{
             left: `${flake.left}vw`,
-            fontSize: `${flake.fontSize}em`,
+            width: `${flake.size}px`,
+            height: `${flake.size}px`,
             animationDuration: `${flake.duration}s`,
             animationDelay: `${flake.delay}s`,
           }}
-        >
-          ❄
-        </div>
+        />
       ))}
+
+      <button
+        type="button"
+        aria-pressed={snowStopped}
+        onClick={() => setSnowStopped((prev) => !prev)}
+        className="absolute bottom-4 left-4 z-20 rounded-full border border-white/40 bg-black/25 px-3 py-1 text-xs text-white backdrop-blur-xs hover:bg-black/40"
+      >
+        {snowStopped ? 'Start snow' : 'Stop snow'}
+      </button>
 
       {/* Content */}
       <div className="relative z-20 flex flex-col items-center">

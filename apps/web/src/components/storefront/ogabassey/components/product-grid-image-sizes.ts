@@ -28,10 +28,11 @@ export const STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH = 750;
 /**
  * Responsive sizing, intrinsic dimensions (`col-span-2` of 5 up to 1400px
  * container width x `lg:h-64`), and upper `srcSet` width cap for the category
- * launch carousel product slide image.
+ * launch carousel product slide image (`1920w` preserves 2x/3x high-DPR
+ * sharpness for the 560px desktop slot while still dropping 2048w–3840w).
  */
 export const CATEGORY_CAROUSEL_IMAGE_SIZES = '(min-width: 1400px) 560px, 40vw';
 export const CATEGORY_CAROUSEL_IMAGE_WIDTH = 560;
 export const CATEGORY_CAROUSEL_IMAGE_HEIGHT = 256;
-export const CATEGORY_CAROUSEL_MAX_SRCSET_WIDTH = 750;
+export const CATEGORY_CAROUSEL_MAX_SRCSET_WIDTH = 1920;
 

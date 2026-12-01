@@ -25,7 +25,7 @@ const SLIDE: LaunchProductSlide = {
 };
 
 describe('ProductSlideBody dimensions and srcSet cap', () => {
-  it('emits integer 560x256 dimensions, <=750w srcSet, and no same-origin /cdn-image/ preload mismatch', () => {
+  it('emits integer 560x256 dimensions, high-DPR srcSet up to 1920w, and no same-origin /cdn-image/ preload mismatch', () => {
     const markup = renderToStaticMarkup(
       <ProductSlideBody priority slide={SLIDE} />
     );
@@ -41,8 +41,9 @@ describe('ProductSlideBody dimensions and srcSet cap', () => {
     expect(source?.getAttribute('width')).toBe('560');
     expect(source?.getAttribute('height')).toBe('256');
     expect(source?.getAttribute('srcset')).toContain('640w');
-    expect(source?.getAttribute('srcset')).toContain('750w');
-    for (const oversized of ['828w', '1080w', '1200w', '1920w', '3840w']) {
+    expect(source?.getAttribute('srcset')).toContain('1200w');
+    expect(source?.getAttribute('srcset')).toContain('1920w');
+    for (const oversized of ['2048w', '3840w']) {
       expect(source?.getAttribute('srcset')).not.toContain(oversized);
       expect(img?.getAttribute('srcset')).not.toContain(oversized);
     }
@@ -52,7 +53,7 @@ describe('ProductSlideBody dimensions and srcSet cap', () => {
     expect(img?.getAttribute('height')).toBe('256');
     expect(img?.getAttribute('loading')).toBe('eager');
     expect(img?.getAttribute('fetchpriority')).toBe('high');
-    expect(img?.getAttribute('src')).toContain('width=750');
+    expect(img?.getAttribute('src')).toContain('width=1920');
     expect(img?.getAttribute('src')).not.toContain('width=3840');
     expect(img?.getAttribute('style') ?? '').not.toContain('position:absolute');
   });

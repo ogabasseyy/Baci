@@ -40,9 +40,12 @@ export const ProductCardImage: React.FC<ProductCardImageProps> = ({
         renderedImageUrl: productImageUrl,
       })
     : '';
-  const imageClassName = className.includes('h-full')
-    ? className
-    : `h-full w-full ${className}`;
+  const classTokens = className.trim().split(/\s+/).filter(Boolean);
+  const missingDimensionClasses = [
+    ...(classTokens.includes('h-full') ? [] : ['h-full']),
+    ...(classTokens.includes('w-full') ? [] : ['w-full']),
+  ];
+  const imageClassName = [...missingDimensionClasses, ...classTokens].join(' ');
 
   return (
     <CdnFormatImage

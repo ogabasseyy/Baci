@@ -17,7 +17,7 @@ describe('product-grid-image-sizes', () => {
     expect(HOME_PRODUCT_GRID_CARD_IMAGE_SIZES).toContain('20vw');
   });
 
-  it('caps category card and launch carousel dimensions and srcSet widths to <= 750w', () => {
+  it('caps category product card srcSet widths to <= 750w and keeps high-DPR carousel widths up to 1920w', () => {
     expect(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION).toBe(280);
     expect(STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH).toBeLessThanOrEqual(750);
     expect(CATEGORY_CAROUSEL_IMAGE_SIZES).toBe(
@@ -25,6 +25,9 @@ describe('product-grid-image-sizes', () => {
     );
     expect(CATEGORY_CAROUSEL_IMAGE_WIDTH).toBe(560);
     expect(CATEGORY_CAROUSEL_IMAGE_HEIGHT).toBe(256);
-    expect(CATEGORY_CAROUSEL_MAX_SRCSET_WIDTH).toBeLessThanOrEqual(750);
+    expect(CATEGORY_CAROUSEL_MAX_SRCSET_WIDTH).toBe(1920);
+    expect(CATEGORY_CAROUSEL_MAX_SRCSET_WIDTH).toBeGreaterThanOrEqual(
+      CATEGORY_CAROUSEL_IMAGE_WIDTH * 3
+    );
   });
 });

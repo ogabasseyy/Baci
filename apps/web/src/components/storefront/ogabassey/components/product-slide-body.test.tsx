@@ -49,7 +49,7 @@ describe('ProductSlideBody', () => {
     expect(image).toHaveAttribute('fetchpriority', 'low');
     expect(image).toHaveAttribute('width', '560');
     expect(image).toHaveAttribute('height', '256');
-    expect(image).toHaveAttribute('data-max-srcset-width', '750');
+    expect(image).toHaveAttribute('data-max-srcset-width', '1920');
     expect(image).toHaveClass('h-full', 'w-full', 'object-contain', 'p-2');
     expect(image.parentElement).toHaveClass(
       'col-span-2',

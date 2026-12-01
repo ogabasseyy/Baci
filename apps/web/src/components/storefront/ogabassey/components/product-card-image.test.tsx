@@ -76,6 +76,30 @@ describe('ProductCardImage', () => {
     expect(img).toHaveClass('h-full', 'w-full', 'object-cover');
   });
 
+  it('normalizes exact h-full and w-full tokens instead of matching substrings like max-h-full', () => {
+    const { rerender } = render(
+      <ProductCardImage
+        className="max-h-full object-contain"
+        product={baseProduct}
+        sizes="(max-width: 768px) 50vw, 25vw"
+      />
+    );
+
+    const img = screen.getByRole('img');
+    expect(img).toHaveClass('h-full', 'w-full', 'max-h-full', 'object-contain');
+
+    rerender(
+      <ProductCardImage
+        className="h-full object-cover"
+        product={baseProduct}
+        sizes="(max-width: 768px) 50vw, 25vw"
+      />
+    );
+
+    expect(img).toHaveClass('h-full', 'w-full', 'object-cover');
+    expect(img.className.split(/\s+/).filter((t) => t === 'h-full')).toHaveLength(1);
+  });
+
   it('falls back to PLACEHOLDER_IMAGE with empty alt when product image is blank', () => {
     const { container } = render(
       <ProductCardImage

@@ -18,6 +18,10 @@ import {
   QuizControlStateStore,
 } from './control-state';
 import { EventCoordinatorEngine } from './coordinator';
+import {
+  CoordinatorAlarmController,
+  type CoordinatorAlarmStorageLike,
+} from './coordinator-alarm-controller';
 import { handleDemoWorkerRoute } from './demo-routes';
 import {
   type DemoRoundState,
@@ -697,6 +701,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
 
 export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
   private readonly engine: EventCoordinatorEngine;
+  private readonly alarmController: CoordinatorAlarmController;
 
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env);
@@ -782,6 +787,14 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         },
       },
     });
+    this.alarmController = new CoordinatorAlarmController(
+      ctx.storage as unknown as CoordinatorAlarmStorageLike,
+      this.engine
+    );
+  }
+
+  async alarm(): Promise<void> {
+    await this.alarmController.runAlarm();
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -794,6 +807,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           expectedRoomIds: readonly string[];
         }>(request);
         this.engine.freezeExpectedRooms(body);
+        await this.alarmController.scheduleForEndsAt(body.endsAtMs);
         return jsonResponse({ ok: true });
       }
       if (
@@ -808,10 +822,14 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           attemptId: string;
           nowMs?: number;
         }>(request);
+        const nowMs = body.nowMs ?? Date.now();
         const result = this.engine.beginInitProvisioning({
           ...body,
-          nowMs: body.nowMs ?? Date.now(),
+          nowMs,
         });
+        if (result.status === 'already_frozen') {
+          await this.alarmController.ensureForEvent(body.eventId, nowMs);
+        }
         return jsonResponse({ ok: true, ...result });
       }
       if (
@@ -845,6 +863,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           ...body,
           nowMs: body.nowMs ?? Date.now(),
         });
+        await this.alarmController.scheduleForEndsAt(body.endsAtMs);
         return jsonResponse({ ok: true });
       }
       if (
@@ -864,12 +883,13 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           mode?: QuizRoomSealMode;
           maxRoomsPerSweep?: number;
         }>(request);
-        return jsonResponse(
-          await this.engine.sweepClose({
+        const snapshot = await this.alarmController.runManualSweep(() =>
+          this.engine.sweepClose({
             ...body,
             nowMs: Date.now(),
           })
         );
+        return jsonResponse(snapshot);
       }
       if (
         request.method === 'GET' &&
@@ -883,7 +903,8 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             400
           );
         }
-        const snapshot = this.engine.getControlState(eventId);
+        const snapshot =
+          await this.alarmController.readControlStateWithSelfHeal(eventId);
         if (!snapshot) {
           return jsonResponse(
             { error: 'Control state not initialized', code: 'NOT_FOUND' },
@@ -900,9 +921,9 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           eventId: string;
           snapshot: QuizControlStateSnapshot;
         }>(request);
-        return jsonResponse(
-          this.engine.setControlState(body.eventId, body.snapshot)
-        );
+        const result = this.engine.setControlState(body.eventId, body.snapshot);
+        await this.alarmController.ensureForEvent(body.eventId);
+        return jsonResponse(result);
       }
       if (
         request.method === 'POST' &&
@@ -912,6 +933,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           eventId: string;
           updatedAtMs?: number;
         }>(request);
+        await this.alarmController.ensureForEvent(body.eventId);
         return jsonResponse(
           this.engine.refreshControlStateFreshness(
             body.eventId,

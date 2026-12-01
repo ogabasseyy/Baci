@@ -888,7 +888,7 @@ export class QuizRoomEngine {
       }
       if (
         config.contractVersion !== 2 ||
-        config.status !== 'active' ||
+        (config.status !== 'active' && config.status !== 'scheduled') ||
         this.controlState.isEventCancelled(config.eventId) ||
         alarmState.eventStatus === 'cancelled' ||
         alarmState.sealed ||

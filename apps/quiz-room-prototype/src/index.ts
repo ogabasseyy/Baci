@@ -15,6 +15,7 @@ import type {
 import { QuizRoomError } from './contracts';
 import {
   createEmptyControlState,
+  isControlStateFresh,
   QuizControlStateStore,
 } from './control-state';
 import { EventCoordinatorEngine } from './coordinator';
@@ -784,12 +785,12 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
     });
   }
 
-  private async scheduleLifecycleAlarm(targetMs: number): Promise<boolean> {
+  private async scheduleLifecycleAlarm(targetMs: number): Promise<void> {
     if (
       !Number.isFinite(targetMs) ||
       typeof this.ctx.storage.setAlarm !== 'function'
     ) {
-      return false;
+      return;
     }
     const existing =
       typeof this.ctx.storage.getAlarm === 'function'
@@ -798,18 +799,16 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
     if (existing === null || existing > targetMs) {
       await this.ctx.storage.setAlarm(targetMs);
     }
-    return existing === null;
   }
 
   private async ensureLifecycleAlarmForEvent(
     eventId: string,
     nowMs = Date.now()
-  ): Promise<boolean> {
+  ): Promise<void> {
     const targetMs = this.engine.getPendingLifecycleTargetMs(eventId, nowMs);
     if (targetMs !== null) {
-      return await this.scheduleLifecycleAlarm(targetMs);
+      await this.scheduleLifecycleAlarm(targetMs);
     }
-    return false;
   }
 
   async alarm(): Promise<void> {
@@ -938,17 +937,14 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           );
         }
         const nowMs = Date.now();
-        const armedMissingAlarm = await this.ensureLifecycleAlarmForEvent(
-          eventId,
-          nowMs
-        );
+        await this.ensureLifecycleAlarmForEvent(eventId, nowMs);
+        let snapshot = this.engine.getControlState(eventId);
         if (
-          armedMissingAlarm &&
+          (!snapshot || !isControlStateFresh(snapshot, nowMs)) &&
           this.engine.isActiveUnsealedEvent(eventId, nowMs)
         ) {
-          this.engine.refreshControlStateFreshness(eventId, nowMs);
+          snapshot = this.engine.refreshControlStateFreshness(eventId, nowMs);
         }
-        const snapshot = this.engine.getControlState(eventId);
         if (!snapshot) {
           return jsonResponse(
             { error: 'Control state not initialized', code: 'NOT_FOUND' },

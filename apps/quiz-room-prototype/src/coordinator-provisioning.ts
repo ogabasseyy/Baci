@@ -34,12 +34,12 @@ export function assertValidEndsAtMs(
 ): asserts endsAtMs is number {
   if (
     typeof endsAtMs !== 'number' ||
-    !Number.isFinite(endsAtMs) ||
+    !Number.isSafeInteger(endsAtMs) ||
     endsAtMs <= 0
   ) {
     throw new QuizRoomError(
       'QUIZ_INVALID_INPUT',
-      'endsAtMs must be a positive finite timestamp',
+      'endsAtMs must be a positive safe integer timestamp',
       400
     );
   }

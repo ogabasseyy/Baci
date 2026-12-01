@@ -333,7 +333,13 @@ describe('Scheduled room start and coordinator lifecycle alarm', () => {
     const endsAtMs = t0 + 600_000;
 
     // Invalid endsAtMs rejected with 400
-    for (const badEndsAt of [Number.NaN, 0, -5, Number.POSITIVE_INFINITY]) {
+    for (const badEndsAt of [
+      Number.NaN,
+      0,
+      -5,
+      1.5,
+      Number.POSITIVE_INFINITY,
+    ]) {
       expect(() =>
         coord.freezeExpectedRooms({
           eventId: 'evt-bad',
@@ -341,7 +347,7 @@ describe('Scheduled room start and coordinator lifecycle alarm', () => {
           expectedRoomIds: ['evt-bad:room-0000'],
           nowMs: t0,
         })
-      ).toThrowError(/endsAtMs must be a positive finite timestamp/);
+      ).toThrowError(/endsAtMs must be a positive safe integer timestamp/);
     }
 
     // Begin provisioning at t0, renew at t0 + 25s and t0 + 50s, commit at t0 + 70s (>60s later)

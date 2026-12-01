@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuizResultResponse } from '@/schemas/quiz';
 
@@ -8,8 +9,20 @@ vi.mock('./use-quiz-leaderboard', () => ({
   useQuizLeaderboard: useQuizLeaderboardMock,
 }));
 
+vi.mock('next/link', () => ({
+  default: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
 vi.mock('@/lib/routes', () => ({
   asRoute: (path: string) => path,
+}));
+
+vi.mock('../components/deferred-ad-unit', () => ({
+  DeferredAdUnit: ({ placementKey }: { placementKey: string }) => (
+    <div data-placement-key={placementKey} data-testid="quiz-result-ad" />
+  ),
 }));
 
 import { QuizResultPanel } from './quiz-result-panel';
@@ -108,5 +121,33 @@ describe('QuizResultPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /back to quizzes/i }));
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders CONTENT_BREAK on non-claim results and omits it when a prize claim is present', () => {
+    const { rerender } = render(
+      <QuizResultPanel eventId="event-1" onBackToQuizzes={vi.fn()} result={result()} />
+    );
+    expect(screen.getByTestId('quiz-result-ad')).toHaveAttribute(
+      'data-placement-key',
+      'CONTENT_BREAK'
+    );
+
+    rerender(
+      <QuizResultPanel
+        eventId="event-1"
+        onBackToQuizzes={vi.fn()}
+        result={result({
+          prizeClaim: {
+            awardId: '11111111-1111-4111-8111-111111111111',
+            cartPath: '/ogabassey/cart',
+            condition: null,
+            productId: '22222222-2222-4222-8222-222222222222',
+            variantId: null,
+            voucherToken: 'token-1',
+          },
+        })}
+      />
+    );
+    expect(screen.queryByTestId('quiz-result-ad')).toBeNull();
   });
 });

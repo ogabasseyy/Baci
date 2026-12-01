@@ -20,6 +20,13 @@ export const homeFeedStyles = StyleSheet.create({
   fullWidthCell: {
     width: '100%',
   },
+  inFeedAdCell: {
+    paddingHorizontal: 16,
+    width: '100%',
+  },
+  inFeedAdMeasurementPlaceholder: {
+    minHeight: 82,
+  },
   productEndSentinel: {
     height: 1,
     width: '100%',

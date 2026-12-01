@@ -7,6 +7,12 @@ import {
 import { appQuizEvent } from './app-quiz-event.test-support';
 import { QuizPlayInAppPanel } from './quiz-play-in-app-panel';
 
+vi.mock('../components/deferred-ad-unit', () => ({
+  DeferredAdUnit: ({ placementKey }: { placementKey: string }) => (
+    <div data-placement-key={placementKey} data-testid="quiz-app-panel-ad" />
+  ),
+}));
+
 describe('QuizPlayInAppPanel', () => {
   it('sends shoppers to both app stores', () => {
     render(<QuizPlayInAppPanel events={[]} />);
@@ -20,6 +26,10 @@ describe('QuizPlayInAppPanel', () => {
     expect(
       screen.getByRole('link', { name: 'Download on the App Store' })
     ).toHaveAttribute('href', OGABASSEY_STOREFRONT_APP_STORE_URL);
+    expect(screen.getByTestId('quiz-app-panel-ad')).toHaveAttribute(
+      'data-placement-key',
+      'CONTENT_BREAK'
+    );
     expect(screen.queryByRole('list', { name: 'Quizzes in the app' })).toBeNull();
   });
 

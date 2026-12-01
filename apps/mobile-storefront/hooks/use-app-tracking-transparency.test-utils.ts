@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { AppState, type AppStateStatus } from 'react-native';
+import { attAuthorizationGate } from '@/lib/att-authorization-gate';
 
 // Shared harness for the two colocated ATT test suites (baseline lifecycle +
 // the 2.1.512 silent-denial recovery regression). Kept in a `.test-utils` file
@@ -33,6 +34,7 @@ export const attAppStateMock: {
 // drain queued `mockResolvedValueOnce` values, so the async mocks are reset
 // before re-seeding to stop a queued Once from a prior test leaking in.
 export function primeAttTrackingMocks() {
+  attAuthorizationGate.setPending(false);
   mockGetTrackingPermissionStatus.mockReset();
   mockRequestTrackingPermission.mockReset();
   attAppStateMock.current = 'active';

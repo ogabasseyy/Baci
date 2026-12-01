@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuizRoomError } from './contracts';
+import { createEmptyControlState } from './control-state';
+import { EventCoordinatorEngine } from './coordinator';
 import {
   type EdgeOffloadRouteDeps,
   handleEdgeOffloadRoute,
   resetRawSnapshotCacheForTests,
 } from './edge-offload-routes';
+import { NodeSqliteAdapter } from './node-sqlite-adapter';
 
 vi.mock('./supabase-jwks', () => ({
   verifySupabaseAccessTokenWithJwks: vi.fn(
@@ -160,6 +163,10 @@ describe('handleEdgeOffloadRoute', () => {
     );
     const res1 = await handleEdgeOffloadRoute(req1, new URL(req1.url), deps);
     expect(res1?.status).toBe(200);
+    expect(res1?.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(res1?.headers.get('Access-Control-Expose-Headers')).toBe(
+      'X-Baci-Quiz-Has-Test-Events'
+    );
     expect(res1?.headers.get('Cache-Control')).toBe('no-store');
     expect(res1?.headers.get('X-Baci-Quiz-Has-Test-Events')).toBe('1');
     const body1 = (await res1?.json()) as {
@@ -211,31 +218,12 @@ describe('handleEdgeOffloadRoute', () => {
     );
   });
 
-  it('merges privacy-state into existing control state without clobbering cancelled events', async () => {
-    const coordFetch = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            version: 5,
-            updatedAtMs: 1000,
-            cancelledEventIds: ['evt-cancelled'],
-            revokedTesterPairs: [],
-            blockedAttemptKeys: [],
-            disqualifiedAttemptIds: [],
-            suppressedAttemptIds: [],
-            deletedCustomerIds: [],
-            publishedEvents: [],
-          }),
-          { status: 200 }
-        )
-      )
-      .mockResolvedValueOnce(new Response('{"ok":true}', { status: 200 }));
-
+  it('forwards privacy-state atomically to /internal/privacy-state and coordinator preserves version sequence', async () => {
+    const coordFetch = vi.fn<typeof fetch>(
+      async () => new Response('{"applied":true}', { status: 200 })
+    );
     const { deps } = createDeps({
-      getCoordinatorStub: () => ({
-        fetch: coordFetch as unknown as typeof fetch,
-      }),
+      getCoordinatorStub: () => ({ fetch: coordFetch }),
     });
 
     const req = new Request('https://edge.test/api/quiz/admin/privacy-state', {
@@ -249,11 +237,33 @@ describe('handleEdgeOffloadRoute', () => {
     });
     const res = await handleEdgeOffloadRoute(req, new URL(req.url), deps);
     expect(res?.status).toBe(200);
-    const saved = JSON.parse(String(coordFetch.mock.calls[1]?.[1]?.body));
-    expect(saved.snapshot.cancelledEventIds).toEqual(['evt-cancelled']);
-    expect(saved.snapshot.suppressedAttemptIds).toEqual(['att-1']);
-    expect(saved.snapshot.deletedCustomerIds).toEqual(['cust-2']);
-    expect(saved.snapshot.version).toBeGreaterThan(5);
+    expect(coordFetch).toHaveBeenCalledTimes(1);
+    expect(coordFetch.mock.calls[0]?.[0]).toBe(
+      'https://coord.internal/internal/privacy-state'
+    );
+
+    const storage = new NodeSqliteAdapter(':memory:');
+    const engine = new EventCoordinatorEngine({
+      storage,
+      roomClient: { sealRoom: vi.fn() },
+    });
+    engine.setControlState(EVENT_ID, {
+      ...createEmptyControlState(1_000, 5),
+      cancelledEvents: { 'evt-cancelled': { cancelledAtMs: 900 } },
+    });
+    const merged = engine.mergePrivacyState(
+      EVENT_ID,
+      ['att-1'],
+      ['cust-2'],
+      2_000
+    );
+    expect(merged.version).toBe(6);
+    expect(merged.cancelledEvents).toEqual({
+      'evt-cancelled': { cancelledAtMs: 900 },
+    });
+    expect(merged.suppressedAttemptIds).toEqual(['att-1']);
+    expect(merged.deletedCustomerIds).toEqual(['cust-2']);
+    storage.close();
   });
 
   it('rejects non-UUID or oversized eventId on attestation challenge and issues nonce for valid UUID', async () => {

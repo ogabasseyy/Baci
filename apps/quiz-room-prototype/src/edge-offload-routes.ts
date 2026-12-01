@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
-import { createEmptyControlState } from './control-state';
+import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
 import {
   isEventsSnapshotFresh,
@@ -154,7 +153,11 @@ export async function handleEdgeOffloadRoute(
 
     // Project fresh at the exact request clock so serverNow and startsAt/endsAt
     // transitions are never stale across the 2s raw snapshot cache window.
-    const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
+    const headers: Record<string, string> = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': 'X-Baci-Quiz-Has-Test-Events',
+      'Cache-Control': 'no-store',
+    };
     if (snapshot.hasActiveTestEvents) {
       headers['X-Baci-Quiz-Has-Test-Events'] = '1';
     }
@@ -234,24 +237,13 @@ export async function handleEdgeOffloadRoute(
     }
     const { eventId, suppressedAttemptIds, deletedCustomerIds } = parsed.data;
     const coordStub = deps.getCoordinatorStub(eventId);
-    const existingRes = await coordStub.fetch(
-      `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`,
-      { method: 'GET' }
-    );
-    const nowMs = Date.now();
-    const existing = existingRes.ok
-      ? ((await existingRes.json()) as QuizControlStateSnapshot)
-      : createEmptyControlState(nowMs);
-    const nextSnapshot: QuizControlStateSnapshot = {
-      ...existing,
-      version: Math.max((existing.version ?? 0) + 1, nowMs),
-      updatedAtMs: nowMs,
-      suppressedAttemptIds,
-      deletedCustomerIds,
-    };
-    return coordStub.fetch('https://coord.internal/internal/control-state', {
+    return coordStub.fetch('https://coord.internal/internal/privacy-state', {
       method: 'POST',
-      body: JSON.stringify({ eventId, snapshot: nextSnapshot }),
+      body: JSON.stringify({
+        eventId,
+        suppressedAttemptIds,
+        deletedCustomerIds,
+      }),
     });
   }
 

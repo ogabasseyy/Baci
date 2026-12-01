@@ -202,47 +202,54 @@ export async function loadEventAttemptSets(
       .eq('event_id', eventId),
   ]);
   if (awardsError || suppressionsError) return { ok: false };
-
+  const toSet = (rows: Array<{ attempt_id: string | null }> | null) =>
+    new Set(
+      (rows ?? []).map((r) => r.attempt_id).filter((id): id is string => !!id)
+    );
   return {
     ok: true,
-    awardAttemptIds: new Set(
-      (awards ?? [])
-        .map((row) => row.attempt_id)
-        .filter((id): id is string => Boolean(id))
-    ),
-    suppressedAttemptIds: new Set(
-      (suppressions ?? [])
-        .map((row) => row.attempt_id)
-        .filter((id): id is string => Boolean(id))
-    ),
+    awardAttemptIds: toSet(awards),
+    suppressedAttemptIds: toSet(suppressions),
   };
 }
 
 export async function refreshMaterializedEventPrivacy(params: {
   client: QuizFinalizationClient;
+  untyped: UntypedTableClient;
   eventId: string;
-  merchantId: string;
   workerUrl: string;
   coordinatorSecret: string;
   fetchImpl: typeof fetch;
-  timeoutMs: number;
+  remainingBudgetMs: () => number;
 }): Promise<void> {
-  const [
-    { data: suppressions, error: suppressionsError },
-    { data: deletedCustomers, error: deletedError },
-  ] = await Promise.all([
-    params.client
-      .from('quiz_leaderboard_identity_suppressions')
-      .select('attempt_id')
-      .eq('event_id', params.eventId),
-    params.client
-      .from('customers')
-      .select('id')
-      .eq('merchant_id', params.merchantId)
-      .not('deleted_at', 'is', null)
-      .limit(5_000),
-  ]);
-  if (suppressionsError || deletedError) return;
+  const { data: suppressions, error: suppressionsError } = await params.client
+    .from('quiz_leaderboard_identity_suppressions')
+    .select('attempt_id')
+    .eq('event_id', params.eventId);
+  if (suppressionsError) return;
+
+  const deletedCustomerIds = new Set<string>();
+  let offset = 0;
+  for (;;) {
+    if (params.remainingBudgetMs() <= 0) return;
+    const { data: rawPage, error: pageError } = await params.untyped
+      .from('quiz_event_results_v2')
+      .select('customer_id')
+      .eq('event_id', params.eventId)
+      .order('rank', { ascending: true })
+      .range(offset, offset + CHUNK_SIZE - 1);
+    if (pageError || !rawPage) return;
+    const rows = rawPage as Array<{ customer_id: string }>;
+    const resolved = await resolveCustomerUserIds(
+      params.client,
+      rows.map((row) => row.customer_id)
+    );
+    if (!resolved.ok) return;
+    for (const id of resolved.deletedCustomerIds) deletedCustomerIds.add(id);
+    if (rows.length < CHUNK_SIZE) break;
+    offset += rows.length;
+  }
+
   await pushEventPrivacyStateIfChanged({
     workerUrl: params.workerUrl,
     coordinatorSecret: params.coordinatorSecret,
@@ -250,11 +257,9 @@ export async function refreshMaterializedEventPrivacy(params: {
     suppressedAttemptIds: (suppressions ?? [])
       .map((row) => row.attempt_id)
       .filter((id): id is string => Boolean(id)),
-    deletedCustomerIds: (deletedCustomers ?? [])
-      .map((row) => row.id)
-      .filter((id): id is string => Boolean(id)),
+    deletedCustomerIds: Array.from(deletedCustomerIds),
     fetchImpl: params.fetchImpl,
-    timeoutMs: params.timeoutMs,
+    timeoutMs: params.remainingBudgetMs(),
   });
 }
 

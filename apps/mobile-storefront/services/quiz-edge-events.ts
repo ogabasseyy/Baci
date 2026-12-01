@@ -64,7 +64,6 @@ export async function fetchQuizEventsFromEdge(
         method: 'GET',
         headers: {
           Accept: 'application/json',
-          'X-Baci-Quiz-Contract': '2',
         },
         signal: controller.signal,
       });

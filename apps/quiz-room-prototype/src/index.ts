@@ -983,6 +983,24 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
       }
       if (
         request.method === 'POST' &&
+        url.pathname === '/internal/privacy-state'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          suppressedAttemptIds: string[];
+          deletedCustomerIds: string[];
+        }>(request);
+        const snapshot = this.engine.mergePrivacyState(
+          body.eventId,
+          body.suppressedAttemptIds,
+          body.deletedCustomerIds,
+          Date.now()
+        );
+        await this.alarmController.ensureForEvent(body.eventId);
+        return jsonResponse({ applied: true, snapshot });
+      }
+      if (
+        request.method === 'POST' &&
         url.pathname === '/internal/control-state/refresh'
       ) {
         const body = await readJsonBody<{

@@ -206,6 +206,33 @@ export class EventCoordinatorEngine {
     });
   }
 
+  mergePrivacyState(
+    eventId: string,
+    suppressedAttemptIds: readonly string[],
+    deletedCustomerIds: readonly string[],
+    updatedAtMs: number
+  ): QuizControlStateSnapshot {
+    return this.storage.transactionSync(() => {
+      const current = this.getControlState(eventId);
+      const base = current ?? createEmptyControlState(updatedAtMs, 0);
+      const next: QuizControlStateSnapshot = {
+        ...base,
+        version: base.version + 1,
+        updatedAtMs: Math.max(base.updatedAtMs, updatedAtMs),
+        suppressedAttemptIds: Array.from(new Set(suppressedAttemptIds)),
+        deletedCustomerIds: Array.from(new Set(deletedCustomerIds)),
+      };
+      this.storage.exec(
+        `INSERT INTO coordinator_control_state (event_id, snapshot_json)
+         VALUES (?, ?)
+         ON CONFLICT(event_id) DO UPDATE SET snapshot_json = excluded.snapshot_json`,
+        eventId,
+        JSON.stringify(next)
+      );
+      return next;
+    });
+  }
+
   getPendingLifecycleTargetMs(eventId: string, nowMs: number): number | null {
     return this.lifecycle.getPendingLifecycleTargetMs(eventId, nowMs);
   }

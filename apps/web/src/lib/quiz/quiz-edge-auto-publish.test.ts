@@ -199,7 +199,18 @@ describe('syncFinalizedEdgeQuizShards', () => {
           question_count: 10,
         },
       ],
-      results: [],
+      results: [
+        {
+          attempt_id: 'att-suppressed-later',
+          customer_id: 'cust-deleted-later',
+          leaderboard_username: 'LaterDeleted',
+          rank: 1,
+          score: 8,
+          attempt_status: 'scored',
+          submitted_at: '2026-12-01T09:10:00.000Z',
+          total_time_seconds: 15,
+        },
+      ],
       customers: [],
       awards: [],
       awardsError: { message: 'transient db error' },
@@ -329,7 +340,18 @@ describe('syncFinalizedEdgeQuizShards', () => {
           question_count: 10,
         },
       ],
-      results: [],
+      results: [
+        {
+          attempt_id: 'att-suppressed-later',
+          customer_id: 'cust-deleted-later',
+          leaderboard_username: 'LaterDeleted',
+          rank: 1,
+          score: 8,
+          attempt_status: 'scored',
+          submitted_at: '2026-12-01T09:10:00.000Z',
+          total_time_seconds: 15,
+        },
+      ],
       customers: [
         {
           id: 'cust-deleted-later',

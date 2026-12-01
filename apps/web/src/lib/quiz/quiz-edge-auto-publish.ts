@@ -233,12 +233,12 @@ export async function syncFinalizedEdgeQuizShards(
       if (alreadyMaterialized) {
         await refreshMaterializedEventPrivacy({
           client,
+          untyped,
           eventId: event.id,
-          merchantId: event.merchant_id,
           workerUrl,
           coordinatorSecret,
           fetchImpl,
-          timeoutMs: remainingBudgetMs(),
+          remainingBudgetMs,
         });
         cursorId = event.id;
         continue;

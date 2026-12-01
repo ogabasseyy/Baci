@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @import "./storefront-pdp-semantic.css";
 @import "./storefront-pdp-tabs.css";
+@import "./storefront-pdp-tabs-contrast.css";
 @import "./storefront-pdp-reviews.css";
 
 @config "../../../tailwind.storefront.scoped.config.mjs";

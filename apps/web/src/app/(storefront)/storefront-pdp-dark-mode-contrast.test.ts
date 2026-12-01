@@ -49,8 +49,16 @@ function compositeOver(
   return `#${mixChannel(0)}${mixChannel(2)}${mixChannel(4)}`;
 }
 
+function parseColorMixAlpha(value: string): number {
+  const match = value.match(/(\d+(?:\.\d+)?)%\s*,\s*transparent\s*\)/);
+  if (!match) {
+    throw new Error(`Expected color-mix percentage in: ${value}`);
+  }
+  return Number.parseFloat(match[1]) / 100;
+}
+
 describe('OgaBassey PDP dark-mode WCAG AA contrast', () => {
-  it('meets WCAG 2.1 AA (>= 4.5:1) for dark-mode accent and rich-text tokens across dark surfaces', () => {
+  it('meets WCAG 2.1 AA (>= 4.5:1 text, >= 3:1 non-text) for declared dark tokens and color-mix alphas across dark surfaces', () => {
     const darkSurfaces = [
       OGABASSEY_DARK_TOKENS.background,
       '#111111',
@@ -60,15 +68,93 @@ describe('OgaBassey PDP dark-mode WCAG AA contrast', () => {
       '#1F1F1F',
       OGABASSEY_DARK_TOKENS.muted,
     ];
+    const tabsContrastRoot = postcss.parse(
+      readStorefrontFile('storefront-pdp-tabs-contrast.css')
+    );
+
+    const proseTextMixProps = new Map<string, number>();
+    const parsedAlphas: { disabledAction?: number; figcaption?: number } = {};
+
+    tabsContrastRoot.walkRules((rule) => {
+      if (rule.selector === '.prose.ogabassey-pdp-tabs__rich-text') {
+        for (const prop of [
+          '--tw-prose-body',
+          '--tw-prose-lead',
+          '--tw-prose-counters',
+          '--tw-prose-bullets',
+          '--tw-prose-captions',
+        ]) {
+          rule.walkDecls(prop, (decl) => {
+            proseTextMixProps.set(prop, parseColorMixAlpha(decl.value));
+          });
+        }
+      }
+      if (rule.selector.includes('.ogabassey-pdp-tabs__disabled-action')) {
+        rule.walkDecls('color', (decl) => {
+          parsedAlphas.disabledAction = parseColorMixAlpha(decl.value);
+        });
+      }
+      if (rule.selector.includes(':where(figcaption)')) {
+        rule.walkDecls('color', (decl) => {
+          parsedAlphas.figcaption = parseColorMixAlpha(decl.value);
+        });
+      }
+    });
+
+    expect(proseTextMixProps.size).toBe(5);
+    expect(parsedAlphas.disabledAction).toBeDefined();
+    expect(parsedAlphas.figcaption).toBeDefined();
+    const disabledActionAlpha = parsedAlphas.disabledAction ?? 0;
+    const figcaptionAlpha = parsedAlphas.figcaption ?? 0;
 
     for (const surface of darkSurfaces) {
+      // Accent text, borders, and focus rings (--storefront-dark-accent)
+      const accentContrast = contrastRatio(
+        OGABASSEY_DARK_TOKENS.accent,
+        surface
+      );
+      expect(accentContrast).toBeGreaterThanOrEqual(4.5);
+
+      // Selected variant option tinted surface (7% primary over dark card/bg)
+      const selectedSurface = compositeOver('#D62027', surface, 0.07);
       expect(
-        contrastRatio(OGABASSEY_DARK_TOKENS.accent, surface)
+        contrastRatio(OGABASSEY_DARK_TOKENS.accent, selectedSurface)
       ).toBeGreaterThanOrEqual(4.5);
+
+      // Declared color-mix rich-text foregrounds composited over each dark surface
+      for (const alpha of proseTextMixProps.values()) {
+        expect(
+          contrastRatio(
+            compositeOver(OGABASSEY_DARK_TOKENS.foreground, surface, alpha),
+            surface
+          )
+        ).toBeGreaterThanOrEqual(4.5);
+      }
       expect(
         contrastRatio(
-          compositeOver(OGABASSEY_DARK_TOKENS.foreground, surface, 0.82),
+          compositeOver(
+            OGABASSEY_DARK_TOKENS.foreground,
+            surface,
+            figcaptionAlpha
+          ),
           surface
+        )
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // Disabled action composited over dark tab panel (#0a0a0a) and dark card (#1a1a1a)
+    for (const panelSurface of [
+      OGABASSEY_DARK_TOKENS.background,
+      OGABASSEY_DARK_TOKENS.card,
+    ]) {
+      expect(
+        contrastRatio(
+          compositeOver(
+            OGABASSEY_DARK_TOKENS.accent,
+            panelSurface,
+            disabledActionAlpha
+          ),
+          panelSurface
         )
       ).toBeGreaterThanOrEqual(4.5);
     }
@@ -78,12 +164,17 @@ describe('OgaBassey PDP dark-mode WCAG AA contrast', () => {
     expect(contrastRatio('#FFFFFF', '#D62027')).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('overrides Tailwind prose variables on .prose.ogabassey-pdp-tabs__rich-text outside @layer', async () => {
+  it('overrides Tailwind prose variables on .prose.ogabassey-pdp-tabs__rich-text outside @layer via storefront-pdp-tabs-contrast.css', async () => {
     const from = fileURLToPath(
       new URL('./storefront-ogabassey-pdp-deferred.css', import.meta.url)
     );
+    const deferredSource = await readFile(from, 'utf8');
+    expect(deferredSource).toMatch(
+      /@import\s+["']\.\/storefront-pdp-tabs\.css["'];\s*@import\s+["']\.\/storefront-pdp-tabs-contrast\.css["'];/
+    );
+
     const { css } = await postcss([tailwind({ optimize: true })]).process(
-      await readFile(from, 'utf8'),
+      deferredSource,
       { from, map: false }
     );
 
@@ -143,33 +234,47 @@ describe('OgaBassey PDP dark-mode WCAG AA contrast', () => {
     expect(foundDarkRichTextLinks).toBe(true);
   });
 
-  it('remaps PDP primary-accent text selectors to --storefront-dark-accent in system dark mode without changing light mode or filled buttons', () => {
+  it('remaps PDP primary-accent text, border, and focus indicators to --storefront-dark-accent in system dark mode without changing light mode or filled buttons', () => {
     const criticalCss = readStorefrontFile('storefront-pdp-critical.css');
     const summaryCss = readStorefrontFile(
       'storefront-pdp-critical-summary.css'
     );
+    const summaryDarkCss = readStorefrontFile(
+      'storefront-pdp-critical-summary-dark.css'
+    );
     const semanticCss = readStorefrontFile('storefront-pdp-semantic.css');
-    const tabsCss = readStorefrontFile('storefront-pdp-tabs.css');
+    const tabsContrastCss = readStorefrontFile(
+      'storefront-pdp-tabs-contrast.css'
+    );
+    const pdpPage = readStorefrontFile(
+      '[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx'
+    );
 
+    expect(pdpPage).toMatch(
+      /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary\.css['"];\s*import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary-dark\.css['"];/
+    );
     expect(criticalCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-brand\][\s\S]*\[data-ogabassey-pdp-price\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );
-    expect(summaryCss).toMatch(
+    expect(summaryDarkCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-commerce-eyebrow\][\s\S]*\[data-ogabassey-pdp-commerce-variant-label\] strong[\s\S]*\[data-ogabassey-pdp-commerce-quantity\] button:not\(:disabled\)[\s\S]*\[data-ogabassey-pdp-commerce-blocker\]\[data-attention="true"\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );
-    expect(summaryCss).toMatch(
+    expect(summaryDarkCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-commerce-variant-option\]\[data-selected="true"\][\s\S]*\[data-ogabassey-pdp-commerce-secondary-action\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );
-    expect(summaryCss).toMatch(
+    expect(summaryDarkCss).toMatch(
+      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-variant-option\]:focus-visible\s*\{[\s\S]*border-color:\s*var\(\s*--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\s*\);[\s\S]*box-shadow:[\s\S]*0 0 0 4px var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
+    );
+    expect(summaryDarkCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-quantity\]\s*\{\s*border-color:\s*var\(\s*--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\s*\);/
     );
-    expect(summaryCss).toMatch(
+    expect(summaryDarkCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-quantity\]\s+button:focus-visible\s*\{\s*outline-color:\s*var\(\s*--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\s*\);/
     );
     expect(semanticCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-server-details-eyebrow\][\s\S]*\.ogabassey-pdp-semantic-card__link[\s\S]*\.ogabassey-pdp-semantic-card-grid__eyebrow[\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );
-    expect(tabsCss).toMatch(
+    expect(tabsContrastCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\.ogabassey-pdp-tabs__tab\[data-active="true"\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );
 

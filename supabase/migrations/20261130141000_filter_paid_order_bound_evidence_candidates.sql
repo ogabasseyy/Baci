@@ -134,7 +134,8 @@ BEGIN
                     AND evidence.account_id = config.bank_account_id)
                   OR (evidence.collection_method IN ('cash','pos')
                     AND config.verified_cash_pos_enabled))
-            ) OR (config.staff_tender_enabled AND NOT EXISTS (
+            ) OR (config.staff_tender_enabled AND config.bank_account_id IS NOT NULL
+              AND config.bank_evidence_cutover <= statement_timestamp() AND NOT EXISTS (
               SELECT 1 FROM private.paid_order_bank_evidence evidence
               WHERE evidence.merchant_id = o.merchant_id AND evidence.bound_order_id = o.id
                 AND evidence.direction = 'incoming' AND evidence.allocation IS NULL

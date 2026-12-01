@@ -10,6 +10,7 @@ DECLARE
   quote jsonb;
   selection jsonb;
   candidates jsonb;
+  original_bank_account_id uuid;
 BEGIN
   PERFORM set_config('request.jwt.claim.role','service_role',true);
   fixture := pg_temp.verified_funding_fixture('credit_direct');
@@ -88,6 +89,57 @@ BEGIN
   IF position('(bound_order_id, direction, allocation)' IN pg_get_indexdef(
     'private.paid_order_bank_evidence_bound_order_id_direction_allocation_idx'::regclass)) = 0 THEN
     RAISE EXCEPTION 'Bound-order evidence lookup index is missing its query columns';
+  END IF;
+
+  fixture := pg_temp.verified_funding_fixture('credit_direct');
+  order_id := (fixture->>'order')::uuid;
+  v_merchant_id := (fixture->>'merchant')::uuid;
+  UPDATE private.paid_order_amendment_config SET staff_tender_enabled = true
+  WHERE merchant_id = v_merchant_id;
+  DELETE FROM private.paid_order_bank_evidence
+  WHERE id = (fixture->>'bankEvidenceId')::uuid;
+  SELECT config.bank_account_id INTO STRICT original_bank_account_id
+  FROM private.paid_order_amendment_config config WHERE config.merchant_id = v_merchant_id;
+  UPDATE private.paid_order_amendment_config SET bank_account_id = NULL,
+    bank_evidence_cutover = statement_timestamp() - interval '1 second'
+  WHERE merchant_id = v_merchant_id;
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  PERFORM set_config('request.jwt.claim.sub',fixture->>'actor',true);
+  selection := jsonb_build_object(
+    'lineId',fixture->>'line',
+    'replacement',jsonb_build_object('kind','variant','id',fixture->>'variant')
+  );
+  candidates := public.search_paid_order_amendment_replacements(order_id,
+    (fixture->>'line')::uuid,'Pop 20');
+  IF public.read_paid_order_amendment_workspace(order_id)->>'canStart' IS DISTINCT FROM 'false'
+    OR candidates IS DISTINCT FROM '[]'::jsonb THEN
+    RAISE EXCEPTION 'Staff tender without an active bank account left a replacement advertised';
+  END IF;
+  quote := public.preview_paid_order_amendment(order_id,selection);
+  IF quote ? 'canRecordStaffTopUp' OR quote->'bankEvidence' IS DISTINCT FROM '[]'::jsonb THEN
+    RAISE EXCEPTION 'Staff tender without an active bank account was offered as a payment option';
+  END IF;
+  BEGIN
+    PERFORM public.confirm_paid_order_amendment(order_id,jsonb_build_object(
+      'previewId',quote->>'previewId','customerAgreed',true,
+      'reason','Synthetic missing-account rejection','idempotencyKey','bound-evidence-no-account'));
+    RAISE EXCEPTION 'Staff tender without an active bank account was accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'bank_evidence_required' THEN RAISE; END IF;
+  END;
+
+  UPDATE private.paid_order_amendment_config SET bank_account_id = original_bank_account_id,
+    bank_evidence_cutover = statement_timestamp() + interval '1 hour'
+  WHERE merchant_id = v_merchant_id;
+  candidates := public.search_paid_order_amendment_replacements(order_id,
+    (fixture->>'line')::uuid,'Pop 20');
+  IF public.read_paid_order_amendment_workspace(order_id)->>'canStart' IS DISTINCT FROM 'false'
+    OR candidates IS DISTINCT FROM '[]'::jsonb THEN
+    RAISE EXCEPTION 'Staff tender before its bank-evidence cutover left a replacement advertised';
+  END IF;
+  quote := public.preview_paid_order_amendment(order_id,selection);
+  IF quote ? 'canRecordStaffTopUp' OR quote->'bankEvidence' IS DISTINCT FROM '[]'::jsonb THEN
+    RAISE EXCEPTION 'Staff tender before its bank-evidence cutover was offered as a payment option';
   END IF;
 END;
 $$;

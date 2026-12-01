@@ -161,7 +161,9 @@ BEGIN
       AND (NOT verified_funding OR candidate.price <= item.price OR
         (usable_bound_unallocated_count = 1 AND
           ((candidate.price - item.price) * item.quantity * 100)::bigint = usable_bound_unallocated_amount)
-        OR (bound_unallocated_count = 0 AND config.staff_tender_enabled))
+        OR (bound_unallocated_count = 0 AND config.staff_tender_enabled
+          AND config.bank_account_id IS NOT NULL
+          AND config.bank_evidence_cutover <= statement_timestamp()))
       AND (NOT fee_bearing_paystack OR candidate.price = item.price)
     LIMIT 1
   );

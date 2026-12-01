@@ -108,6 +108,7 @@ it.each([
     beforeTotalMinor: 12986750,
     afterTotalMinor: 14986750,
     adjustmentMinor: 2000000,
+    bankEvidence: [],
     canRecordStaffTopUp,
   });
   showButton();

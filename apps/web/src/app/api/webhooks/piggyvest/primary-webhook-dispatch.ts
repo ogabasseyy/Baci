@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isIgnoredPiggyvestBusinessWallet } from '@/lib/piggyvest/ignored-business-wallets';
 import type { PiggyvestIntakeClient } from '@/lib/piggyvest/intake-client.types';
 import { attachPiggyvestOrderAccount } from '@/lib/piggyvest/order-account-attach';
 import { claimPiggyvestOrderAccountInflow } from '@/lib/piggyvest/order-account-inflow';
@@ -179,6 +180,23 @@ export async function dispatchPrimaryPiggyvestIntake(input: {
           'Primary interest intake unavailable'
         );
       if (primary) return primary;
+    }
+    if (
+      (input.families.includes('interest') ||
+        authorizesLegacyHandling(input.event.eventType, input.families)) &&
+      isIgnoredPiggyvestBusinessWallet(input.event.pvb_wallet, env)
+    ) {
+      console.info(
+        '[PiggyVest Webhook] Ignored configured business subaccount interest payout',
+        {
+          eventId: input.event.eventId,
+          walletId: input.event.pvb_wallet,
+        }
+      );
+      return NextResponse.json(
+        { received: true, ignored: true },
+        { status: 200, headers: noStore }
+      );
     }
   }
   if (input.event.eventType === 'bank-transfer.inflow.success') {

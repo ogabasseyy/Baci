@@ -6,9 +6,21 @@ import type {
 import {
   buildCartLineItem,
   type EdgeAddInput,
+  type EdgeCartJsonResponse,
   staleCartError,
 } from './edge-cart-http';
 import type { StorageLike, StoredEdgeCartSession } from './edge-cart-storage';
+
+export function isIndeterminateMutationFailure(
+  res: Extract<EdgeCartJsonResponse, { ok: false }>
+): boolean {
+  return (
+    res.timedOut ||
+    res.status === 0 ||
+    res.status >= 500 ||
+    (res.status >= 200 && res.status < 300)
+  );
+}
 
 export function buildAddCommand(input: EdgeAddInput) {
   return {

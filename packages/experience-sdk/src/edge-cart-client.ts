@@ -19,6 +19,7 @@ import {
   defaultBrowserNavigate,
   type EdgeCartClient,
   type EdgeCartClientOptions,
+  isIndeterminateMutationFailure,
   type PendingCartMutation,
   reconcilePendingCartMutation,
 } from './edge-cart-reconcile';
@@ -99,6 +100,15 @@ export function createEdgeCartClient(
         lines: [{ item: buildCartLineItem(input), quantity: input.quantity }],
       },
     });
+    const recordCreatePending = (): CartBridgeResult => {
+      pendingMutation = {
+        kind: 'create',
+        operationId,
+        bootstrapToken: current.token,
+        input,
+      };
+      return { status: 'indeterminate', operationId };
+    };
     if (!res.ok) {
       const code =
         typeof res.data.code === 'string' ? res.data.code : undefined;
@@ -110,15 +120,7 @@ export function createEdgeCartClient(
         clearEdgeCartSession(merchantSlug, options.storage);
         return createFreshCartWithLine(input, operationId, false);
       }
-      if (res.timedOut || res.status === 0 || res.status >= 500) {
-        pendingMutation = {
-          kind: 'create',
-          operationId,
-          bootstrapToken: current.token,
-          input,
-        };
-        return { status: 'indeterminate', operationId };
-      }
+      if (isIndeterminateMutationFailure(res)) return recordCreatePending();
       if (pendingMutation?.operationId === operationId) pendingMutation = null;
       return {
         status: 'error',
@@ -130,7 +132,7 @@ export function createEdgeCartClient(
       };
     }
     const mapped = persistServerCart(current.token, res.data);
-    if (!mapped) return staleCartError('Malformed cart create response');
+    if (!mapped) return recordCreatePending();
     pendingMutation = null;
     return { status: 'ok', value: mapped };
   };
@@ -185,6 +187,17 @@ export function createEdgeCartClient(
     }
     const expectedVersion =
       replayExpectedVersion ?? Math.max(1, stored.version);
+    const recordCommandPending = (): CartBridgeResult => {
+      pendingMutation = {
+        kind: 'command',
+        operationId,
+        cartId: stored.cartId,
+        sessionToken: stored.token,
+        expectedVersion,
+        command,
+      };
+      return { status: 'indeterminate', operationId };
+    };
     const res = await requestJson(commandsPath, {
       method: 'POST',
       token: stored.token,
@@ -216,17 +229,7 @@ export function createEdgeCartClient(
           currentVersion: syncedCart?.version ?? stored.version + 1,
         };
       }
-      if (res.timedOut || res.status === 0 || res.status >= 500) {
-        pendingMutation = {
-          kind: 'command',
-          operationId,
-          cartId: stored.cartId,
-          sessionToken: stored.token,
-          expectedVersion,
-          command,
-        };
-        return { status: 'indeterminate', operationId };
-      }
+      if (isIndeterminateMutationFailure(res)) return recordCommandPending();
       clearPending();
       return {
         status: 'error',
@@ -235,7 +238,7 @@ export function createEdgeCartClient(
       };
     }
     const mapped = persistServerCart(stored.token, res.data);
-    if (!mapped) return staleCartError('Malformed cart command response');
+    if (!mapped) return recordCommandPending();
     pendingMutation = null;
     return { status: 'ok', value: mapped };
   };

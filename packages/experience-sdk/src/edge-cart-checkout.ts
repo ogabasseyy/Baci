@@ -5,6 +5,7 @@ import {
   isRebootstrapTrigger,
   mapServerCartErrorCode,
 } from './edge-cart-http';
+import { isIndeterminateMutationFailure } from './edge-cart-reconcile';
 import {
   clearEdgeCartSession,
   generateEdgeUuid,
@@ -127,7 +128,7 @@ export function createEdgeCheckoutActions(deps: EdgeCheckoutActionsDeps) {
       }
     );
     if (!res.ok || typeof res.data.continueUrl !== 'string') {
-      if (!res.ok && (res.timedOut || res.status === 0 || res.status >= 500)) {
+      if (res.ok || isIndeterminateMutationFailure(res)) {
         return {
           status: 'error',
           code: 'SNAPSHOT_STALE',
@@ -151,7 +152,6 @@ export function createEdgeCheckoutActions(deps: EdgeCheckoutActionsDeps) {
         message: 'Could not issue checkout handoff',
       };
     }
-    pendingHandoffOp = null;
     let validated: ReturnType<typeof validateTrustedHandoffUrl>;
     try {
       validated = validateTrustedHandoffUrl(
@@ -169,6 +169,7 @@ export function createEdgeCheckoutActions(deps: EdgeCheckoutActionsDeps) {
             : 'Untrusted checkout handoff URL',
       };
     }
+    pendingHandoffOp = null;
     const issuedAt = deps.nowFn();
     const parsedExpiry =
       typeof res.data.expiresAt === 'string'

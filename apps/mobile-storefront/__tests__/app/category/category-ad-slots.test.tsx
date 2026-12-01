@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { render } from '@testing-library/react-native';
+import { render, screen } from '@testing-library/react-native';
 import {
   getLatestFlashListProps,
   mockAdSlotModule,
@@ -32,56 +32,31 @@ describe('CategoryScreen ad slots', () => {
     setupCategoryMocks();
   });
 
-  it('withholds the category MPU until the category resolves successfully', () => {
-    // Regression: FlashList renders the footer alongside the empty
-    // component, so the MPU requested under invalid/loading/error states.
-    const footerElement = () => {
-      const Footer = getLatestFlashListProps()?.ListFooterComponent as
-        | (() => React.ReactNode)
-        | undefined;
-      expect(Footer).toBeDefined();
-      return Footer?.() ?? null;
-    };
-
-    render(<CategoryScreen />);
-    const shown = footerElement() as { props?: { placement?: string } } | null;
-    expect(shown).not.toBeNull();
-    expect(shown?.props?.placement).toBe('PRODUCT_GRID_MPU');
+  it('renders the category MPU inline inside the virtualized list only once resolved', () => {
+    const { unmount } = render(<CategoryScreen />);
+    expect(screen.getByTestId('ad-slot-PRODUCT_GRID_MPU')).toBeTruthy();
+    unmount();
 
     mockUseLocalSearchParams.mockReturnValue({ slug: '' });
     setProductsState({ products: [] });
     render(<CategoryScreen />);
-    expect(footerElement()).toBeNull();
+    expect(screen.queryByTestId('ad-slot-PRODUCT_GRID_MPU')).toBeNull();
   });
 
-  it('shows the category MPU on the all-products page', () => {
-    // Regression: the supported 'all' slug intentionally resolves no
-    // category ID (unfiltered catalog fetch), so it must not be treated as
-    // an unresolved category that withholds the placement.
+  it('shows the inline category MPU on the all-products page', () => {
     mockUseLocalSearchParams.mockReturnValue({ slug: 'all' });
     mockUseCategories.mockReturnValue({ data: [], isLoading: false });
     setProductsState();
     render(<CategoryScreen />);
 
-    const Footer = getLatestFlashListProps()?.ListFooterComponent as
-      | (() => React.ReactNode)
-      | undefined;
-    const shown = Footer?.() as { props?: { placement?: string } } | null;
-    expect(shown).not.toBeNull();
-    expect(shown?.props?.placement).toBe('PRODUCT_GRID_MPU');
+    expect(screen.getByTestId('ad-slot-PRODUCT_GRID_MPU')).toBeTruthy();
   });
 
   it('withholds the category MPU when the resolved category is empty', () => {
-    // Regression: a successful query returning zero products renders the
-    // "No products found" state, so the footer must not request a
-    // product-grid placement with no product feed.
     setProductsState({ products: [] });
     render(<CategoryScreen />);
 
-    const Footer = getLatestFlashListProps()?.ListFooterComponent as
-      | (() => React.ReactNode)
-      | undefined;
-    expect(Footer?.() ?? null).toBeNull();
+    expect(screen.queryByTestId('ad-slot-PRODUCT_GRID_MPU')).toBeNull();
   });
 
   it.each([
@@ -100,6 +75,17 @@ describe('CategoryScreen ad slots', () => {
       mockUseCategories.mockReturnValue({ data: [], isLoading: false });
       setProductsState({ products: [] });
     }
+    render(<CategoryScreen />);
+
+    expect(screen.queryByTestId('ad-slot-PRODUCT_GRID_MPU')).toBeNull();
+  });
+
+  it('hides the pagination footer spinner when an error occurs with retained products', () => {
+    setProductsState({
+      error: 'Failed to load next page',
+      hasMore: true,
+      products: [{ id: 'product-1', slug: 'test-product' }],
+    });
     render(<CategoryScreen />);
 
     const Footer = getLatestFlashListProps()?.ListFooterComponent as

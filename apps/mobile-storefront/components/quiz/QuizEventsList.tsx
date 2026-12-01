@@ -1,6 +1,7 @@
 import { QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS } from '@baci/shared/constants';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
+import { AdSlot } from '@/components/ads/AdSlot';
 import type { QuizEvent } from '@/services/quiz-types';
 import { GadgetPatternBackground } from '../storefront/GadgetPatternBackground';
 import type { createQuizLobbyStyles } from './QuizLobby.styles';
@@ -127,7 +128,14 @@ export function QuizEventsList({
             ) : null}
           </View>
         }
-        ListFooterComponent={<QuizMissionHero />}
+        ListFooterComponent={
+          <>
+            <QuizMissionHero />
+            {rules ? null : (
+              <AdSlot clearance="wide" placement="FOOTER_ANCHOR" />
+            )}
+          </>
+        }
         ListHeaderComponent={
           isSignedIn &&
           resumeEventId &&

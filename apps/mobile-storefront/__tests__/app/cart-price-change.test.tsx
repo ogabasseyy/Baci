@@ -120,10 +120,7 @@ describe('CartScreen price-change modal', () => {
     expect(mockDismissPriceChanges).toHaveBeenCalledTimes(1);
   });
 
-  it('withholds the cart ad until the price-change dismissal completes', () => {
-    // Regression: dismissPriceChanges empties priceChanges synchronously
-    // while the iOS fade dismissal still covers the screen — CART_MPU must
-    // stay unmounted until onDismiss fires.
+  it('never renders CART_MPU inside a populated cart even after price-change dismissal', () => {
     mockRepriceHolder.current = {
       priceChanges: [
         {
@@ -148,16 +145,12 @@ describe('CartScreen price-change modal', () => {
       dismissPriceChanges: mockDismissPriceChanges,
     };
     rerender(<CartScreen />);
-    expect(screen.queryByTestId('ad-slot-CART_MPU')).toBeNull();
-
-    // CartScreen renders CartLoadedView (owning the negotiation modal) before
-    // the price-change modal, so the price modal is the last dismissable one.
     const priceChangeModal = UNSAFE_getAllByType(Modal)
       .filter((modal) => typeof modal.props.onDismiss === 'function')
       .at(-1);
     act(() => {
       priceChangeModal?.props.onDismiss();
     });
-    expect(screen.getByTestId('ad-slot-CART_MPU')).toBeTruthy();
+    expect(screen.queryByTestId('ad-slot-CART_MPU')).toBeNull();
   });
 });

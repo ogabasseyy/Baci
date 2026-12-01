@@ -249,6 +249,7 @@ export default function SwapScreen() {
         <SwapOverviewContent
           colors={colors}
           onStartTradeIn={() => setIsModalOpen(true)}
+          suppressAds={isModalOpen}
         />
       </ScrollView>
 

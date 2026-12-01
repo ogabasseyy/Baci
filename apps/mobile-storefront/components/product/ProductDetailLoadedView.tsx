@@ -126,7 +126,10 @@ export function ProductDetailLoadedView({
         keyboardDismissMode="on-drag"
       >
         <ProductImageGallery {...galleryProps} />
-        <ProductDetailsBody {...bodyProps} />
+        <ProductDetailsBody
+          {...bodyProps}
+          suppressAds={galleryProps.showImageZoom}
+        />
       </Animated.ScrollView>
 
       <StickyBottomActions

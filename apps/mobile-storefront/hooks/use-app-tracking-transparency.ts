@@ -4,6 +4,7 @@ import {
   isDenialUnrecorded,
   recordAttLifecycleEvent,
 } from '@/hooks/att-lifecycle';
+import { attAuthorizationGate } from '@/lib/att-authorization-gate';
 import {
   canRequestTrackingTransparency,
   getTrackingPermissionStatus,
@@ -64,6 +65,7 @@ export function useAppTrackingTransparency({
     }
 
     hasStartedRef.current = true;
+    attAuthorizationGate.setPending(true);
     let cancelled = false;
     let appStateSubscription: ReturnType<
       typeof AppState.addEventListener
@@ -117,6 +119,7 @@ export function useAppTrackingTransparency({
       });
 
     const settle = () => {
+      attAuthorizationGate.setPending(false);
       if (!cancelled) {
         setIsTrackingAuthorizationSettled(true);
       }
@@ -262,6 +265,7 @@ export function useAppTrackingTransparency({
     return () => {
       cancelled = true;
       hasStartedRef.current = false;
+      attAuthorizationGate.setPending(false);
       appStateSubscription?.remove();
       if (unrecordedDenialRetryTimeout) {
         clearTimeout(unrecordedDenialRetryTimeout);

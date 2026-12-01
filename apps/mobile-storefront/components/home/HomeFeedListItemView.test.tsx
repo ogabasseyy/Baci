@@ -4,6 +4,17 @@ import { View } from 'react-native';
 import type { Product } from '@/types/product';
 import { HomeFeedListItemView } from './HomeFeedListItemView';
 
+jest.mock('@/components/ads/AdSlot', () => {
+  const React = jest.requireActual('react') as typeof import('react');
+  const { View: MockView } = jest.requireActual(
+    'react-native'
+  ) as typeof import('react-native');
+  return {
+    AdSlot: ({ placement }: { placement: string }) =>
+      React.createElement(MockView, { testID: `ad-slot-${placement}` }),
+  };
+});
+
 jest.mock('@/components/storefront/ProductCard', () => {
   const React = jest.requireActual('react') as typeof import('react');
   const { Text: MockText, View: MockView } = jest.requireActual(
@@ -96,5 +107,18 @@ describe('HomeFeedListItemView', () => {
     // Assert
     expect(UNSAFE_getByType(View).props.onLayout).toBeUndefined();
     expect(onProductDataEndReached).not.toHaveBeenCalled();
+  });
+
+  it('renders an inline full-width ad slot item', () => {
+    render(
+      <HomeFeedListItemView
+        item={{ kind: 'in-feed-ad', id: 'ad-1' }}
+        index={6}
+        currentVariant="grid"
+        onProductDataEndReached={() => {}}
+      />
+    );
+
+    expect(screen.getByTestId('ad-slot-PRODUCT_GRID_IN_FEED')).toBeTruthy();
   });
 });

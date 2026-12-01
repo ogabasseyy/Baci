@@ -3,12 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockGetInternalApiSecret = vi.fn();
 const mockRevalidateBlogPosts = vi.fn();
+const mockRevalidatePlatformBlog = vi.fn();
 
 vi.mock('@/env', () => ({
   getInternalApiSecret: () => mockGetInternalApiSecret(),
 }));
 vi.mock('@/lib/cache-revalidation', () => ({
   revalidateBlogPosts: (...args: unknown[]) => mockRevalidateBlogPosts(...args),
+  revalidatePlatformBlog: (...args: unknown[]) =>
+    mockRevalidatePlatformBlog(...args),
 }));
 
 import { POST } from './route';
@@ -60,6 +63,47 @@ describe('POST /api/internal/revalidate-blog', () => {
       listingPages: [1, 2],
       postSlugs: ['old-post', 'canonical-post'],
     });
+  });
+
+  it('revalidates platform blog and sitemap caches once in batch when scope is platform', async () => {
+    const res = await POST(
+      request(
+        {
+          scope: 'platform',
+          postSlugs: ['fashion-store-guide', 'cost-breakdown'],
+        },
+        `Bearer ${SECRET}`
+      )
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, scope: 'platform' });
+    expect(mockRevalidatePlatformBlog).toHaveBeenCalledTimes(1);
+    expect(mockRevalidatePlatformBlog).toHaveBeenCalledWith([
+      'fashion-store-guide',
+      'cost-breakdown',
+    ]);
+    expect(mockRevalidateBlogPosts).not.toHaveBeenCalled();
+  });
+
+  it('revalidates platform blog index and sitemap when platform postSlugs is omitted', async () => {
+    const res = await POST(request({ scope: 'platform' }, `Bearer ${SECRET}`));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, scope: 'platform' });
+    expect(mockRevalidatePlatformBlog).toHaveBeenCalledTimes(1);
+    expect(mockRevalidatePlatformBlog).toHaveBeenCalledWith();
+    expect(mockRevalidateBlogPosts).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when platform postSlugs is an empty array', async () => {
+    const res = await POST(
+      request({ scope: 'platform', postSlugs: [] }, `Bearer ${SECRET}`)
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockRevalidatePlatformBlog).not.toHaveBeenCalled();
+    expect(mockRevalidateBlogPosts).not.toHaveBeenCalled();
   });
 
   it('defaults optional listing inputs to safe blog-list values', async () => {

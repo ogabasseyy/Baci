@@ -165,7 +165,10 @@ describe('handleEdgeOffloadRoute', () => {
     expect(res1?.status).toBe(200);
     expect(res1?.headers.get('Access-Control-Allow-Origin')).toBe('*');
     expect(res1?.headers.get('Access-Control-Expose-Headers')).toBe(
-      'X-Baci-Quiz-Has-Test-Events'
+      'X-Baci-Quiz-Has-Test-Events, X-Baci-Quiz-Snapshot-Version'
+    );
+    expect(res1?.headers.get('X-Baci-Quiz-Snapshot-Version')).toBe(
+      String(nowMs)
     );
     expect(res1?.headers.get('Cache-Control')).toBe('no-store');
     expect(res1?.headers.get('X-Baci-Quiz-Has-Test-Events')).toBe('1');
@@ -197,6 +200,18 @@ describe('handleEdgeOffloadRoute', () => {
     );
     await expect(
       handleEdgeOffloadRoute(badKeyReq, new URL(badKeyReq.url), deps)
+    ).rejects.toMatchObject({ status: 400 });
+
+    const badBodyReq = new Request(
+      'https://edge.test/api/quiz/admin/sync-cursor?key=auto_publish',
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer coord-secret' },
+        body: JSON.stringify({ cursor: 12345 }),
+      }
+    );
+    await expect(
+      handleEdgeOffloadRoute(badBodyReq, new URL(badBodyReq.url), deps)
     ).rejects.toMatchObject({ status: 400 });
 
     const postReq = new Request(

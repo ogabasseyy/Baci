@@ -17,6 +17,9 @@ import {
 const attestationChallengeBodySchema = z.object({
   eventId: z.string().trim().uuid(),
 });
+const syncCursorBodySchema = z.object({
+  cursor: z.string().trim().min(1).max(128).nullable(),
+});
 const privacyStateBodySchema = z.object({
   eventId: z.string().trim().uuid(),
   suppressedAttemptIds: z.array(z.string().min(1).max(128)).max(5_000),
@@ -156,8 +159,10 @@ export async function handleEdgeOffloadRoute(
     // transitions are never stale across the 2s raw snapshot cache window.
     const headers: Record<string, string> = {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Expose-Headers': 'X-Baci-Quiz-Has-Test-Events',
+      'Access-Control-Expose-Headers':
+        'X-Baci-Quiz-Has-Test-Events, X-Baci-Quiz-Snapshot-Version',
       'Cache-Control': 'no-store',
+      'X-Baci-Quiz-Snapshot-Version': String(snapshot.updatedAtMs),
     };
     if (snapshot.hasActiveTestEvents) {
       headers['X-Baci-Quiz-Has-Test-Events'] = '1';
@@ -214,10 +219,19 @@ export async function handleEdgeOffloadRoute(
         method: 'GET',
       });
     }
-    const body = await deps.readJsonBody<{ cursor?: string | null }>(request);
+    const parsedCursor = syncCursorBodySchema.safeParse(
+      await deps.readJsonBody(request)
+    );
+    if (!parsedCursor.success) {
+      throw new QuizRoomError(
+        'QUIZ_INVALID_INPUT',
+        'cursor must be a non-empty string (max 128 chars) or null',
+        400
+      );
+    }
     return stub.fetch('https://coord.internal/internal/sync-cursor', {
       method: 'POST',
-      body: JSON.stringify({ cursor: body.cursor ?? null }),
+      body: JSON.stringify({ cursor: parsedCursor.data.cursor }),
     });
   }
 

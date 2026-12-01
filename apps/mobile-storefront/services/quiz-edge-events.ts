@@ -54,6 +54,8 @@ export async function fetchQuizEventsFromEdge(
   if (!edgeBaseUrl) return null;
 
   const events: QuizEvent[] = [];
+  const seenIds = new Set<string>();
+  let snapshotVersion: string | null = null;
   let offset = 0;
 
   for (let page = 0; page < MAX_EDGE_PAGES; page += 1) {
@@ -75,17 +77,33 @@ export async function fetchQuizEventsFromEdge(
       if (response.headers?.get?.('X-Baci-Quiz-Has-Test-Events') === '1') {
         return null;
       }
+      const pageVersion =
+        response.headers?.get?.('X-Baci-Quiz-Snapshot-Version') ?? null;
+      if (page === 0) {
+        snapshotVersion = pageVersion;
+      } else if (
+        snapshotVersion !== null &&
+        pageVersion !== null &&
+        pageVersion !== snapshotVersion
+      ) {
+        // Snapshot changed mid-pagination; fall back to origin for consistency.
+        return null;
+      }
       const payload = await response.json().catch(() => null);
       const parsed = quizEventsResponseSchema.safeParse(payload);
       if (!parsed.success) return null;
       const receivedAtMs = Date.now();
-      events.push(
-        ...parsed.data.events.map((event) => ({
+      for (const event of parsed.data.events) {
+        if (seenIds.has(event.id)) {
+          return null;
+        }
+        seenIds.add(event.id);
+        events.push({
           ...event,
           serverNow: parsed.data.serverNow,
           serverNowReceivedAtMs: receivedAtMs,
-        }))
-      );
+        });
+      }
 
       if (
         !parsed.data.pagination?.hasMore ||

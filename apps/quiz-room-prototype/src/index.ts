@@ -638,10 +638,18 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     const csRes = await coordStub.fetch(
       `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`
     );
-    if (csRes.ok) {
-      const snapshot = (await csRes.json()) as QuizControlStateSnapshot;
-      shard.controlState.applySnapshot(snapshot);
+    if (!csRes.ok) {
+      if (csRes.status === 404) {
+        return shard;
+      }
+      throw new QuizRoomError(
+        'QUIZ_CONTROL_STATE_UNAVAILABLE',
+        'Unable to verify latest privacy/control state for quiz event',
+        503
+      );
     }
+    const snapshot = (await csRes.json()) as QuizControlStateSnapshot;
+    shard.controlState.applySnapshot(snapshot);
     return shard;
   }
 

@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.0",
-    "@next/env": "16.4.5",
+    "@next/env": "16.4.6",
     "@typescript/typescript6": "~6.0.2",
     "es-module-lexer": "^2.3.1",
     "knip": "^5.88.1",

@@ -5,6 +5,7 @@ import {
   MOBILE_HERO_MAX_SRCSET_WIDTH,
   MOBILE_HERO_MIN_SRCSET_WIDTH,
   MOBILE_HERO_QUALITY_STEPS,
+  MOBILE_HERO_SECONDARY_IMAGE_PROPS,
 } from './hero-mobile-image-config';
 
 describe('hero-mobile-image-config', () => {
@@ -51,8 +52,18 @@ describe('hero-mobile-image-config', () => {
     );
   });
 
-  it('exposes the 20 KB byte cap and quality ladder', () => {
+  it('exposes the 20 KB byte cap, quality ladder, and capped 960x540 secondary image props', () => {
     expect(MOBILE_HERO_LCP_MAX_BYTES).toBe(20_000);
     expect(MOBILE_HERO_QUALITY_STEPS).toEqual([70, 60, 50]);
+    expect(MOBILE_HERO_SECONDARY_IMAGE_PROPS).toEqual({
+      fetchPriority: 'low',
+      height: 540,
+      loading: 'lazy',
+      maxSrcSetWidth: 750,
+      minSrcSetWidth: 384,
+      quality: 70,
+      sizes: '(max-width: 767px) 40vw, 50vw',
+      width: 960,
+    });
   });
 });

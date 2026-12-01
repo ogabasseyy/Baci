@@ -48,6 +48,7 @@ export async function authenticateResultShardReader(
       userId: ticket.userId,
       customerId: ticket.customerId,
       merchantId: ticket.merchantId,
+      eventId: ticket.eventId,
       expiresAtMs: ticket.expiresAtMs + RESULT_READ_TICKET_GRACE_MS,
     };
   }

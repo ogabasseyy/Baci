@@ -244,6 +244,7 @@ export class ResultShardEngine {
   async getAttemptResult(params: {
     attemptId: string;
     callerUserId: string;
+    expectedEventId?: string;
     nowMs?: number;
     authorizationHeader?: string;
     pendingEventEndsAtMs?: number | null;
@@ -280,6 +281,14 @@ export class ResultShardEngine {
         availability: 'unavailable',
         reason: 'not_found',
       };
+    }
+
+    if (params.expectedEventId && row.event_id !== params.expectedEventId) {
+      throw new QuizRoomError(
+        'QUIZ_TICKET_EVENT_MISMATCH',
+        'Admission ticket event does not match attempt event',
+        403
+      );
     }
 
     if (

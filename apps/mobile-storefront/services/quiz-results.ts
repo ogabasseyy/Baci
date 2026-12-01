@@ -66,6 +66,14 @@ async function fetchQuizResultFromEdge(
       console.warn('[quiz-edge] result read invalid payload', { attemptId });
       return null;
     }
+    // ResultShardDO returns HTTP 200 with unavailable/not_found when an attempt
+    // has not yet been materialized on the shard. Fall back to origin.
+    if (
+      parsed.data.availability === 'unavailable' &&
+      parsed.data.reason === 'not_found'
+    ) {
+      return null;
+    }
     return parsed.data;
   } catch (error) {
     console.warn('[quiz-edge] result read failed', {

@@ -664,6 +664,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         const body = await readJsonBody<{
           attemptId: string;
           callerUserId: string;
+          expectedEventId?: string;
           authorizationHeader?: string;
         }>(request);
         const eventId = this.defaultEngine.getEventIdForAttempt(body.attemptId);
@@ -1650,6 +1651,7 @@ export default {
           body: JSON.stringify({
             attemptId,
             callerUserId: user.userId,
+            expectedEventId: user.eventId,
             authorizationHeader:
               request.headers.get('Authorization') ?? undefined,
           }),

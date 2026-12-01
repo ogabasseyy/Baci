@@ -233,4 +233,51 @@ describe('Edge shard result and leaderboard reads', () => {
       warnSpy.mockRestore();
     }
   });
+
+  it('fetchQuizResult falls back to origin on HTTP 200 unavailable/not_found semantic miss', async () => {
+    jest
+      .mocked(resolveQuizEdgeSessionForAttempt)
+      .mockResolvedValueOnce(EDGE_SESSION);
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        attemptId: VALID_RESULT.attemptId,
+        availability: 'unavailable',
+        reason: 'not_found',
+      }),
+    })) as unknown as typeof fetch;
+    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_RESULT);
+
+    const result = await fetchQuizResult({
+      attemptId: VALID_RESULT.attemptId,
+      expectedUserId: 'user-1',
+    });
+
+    expect(result.rank).toBe(3);
+    expect(requestQuizV2).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetchQuizLeaderboard falls back to origin on HTTP 200 live_hidden semantic miss', async () => {
+    jest
+      .mocked(resolveQuizEdgeSessionForEvent)
+      .mockResolvedValueOnce(EDGE_SESSION);
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        currentPlayer: null,
+        entries: [],
+        participantCount: null,
+        status: 'live_hidden',
+      }),
+    })) as unknown as typeof fetch;
+    jest.mocked(requestQuizV2).mockResolvedValueOnce(VALID_LEADERBOARD);
+
+    const board = await fetchQuizLeaderboard({
+      eventId: EDGE_SESSION.eventId,
+      expectedUserId: 'user-1',
+    });
+
+    expect(board.status).toBe('published');
+    expect(requestQuizV2).toHaveBeenCalledTimes(1);
+  });
 });

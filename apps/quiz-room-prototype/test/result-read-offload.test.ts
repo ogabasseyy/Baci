@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { QuizPrivateResultRecord } from '../src/contracts';
 import {
+  createEmptyControlState,
+  QuizControlStateStore,
+} from '../src/control-state';
+import {
   orchestrateMaterializeShards,
   parseMaterializeShardsPayload,
 } from '../src/materialize-shards-orchestrator';
+import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
 import {
   authenticateResultShardReader,
   RESULT_READ_TICKET_GRACE_MS,
 } from '../src/result-read-auth';
-import type { PublishedShardEventMetadata } from '../src/result-shard';
+import {
+  type PublishedShardEventMetadata,
+  ResultShardEngine,
+} from '../src/result-shard';
 import { signAdmissionTicket } from '../src/ticket';
 
 const TICKET_SECRET = 'test-ticket-secret-32-chars-minimum!';
@@ -82,6 +90,7 @@ describe('authenticateResultShardReader', () => {
     expect(caller.userId).toBe('user-1');
     expect(caller.customerId).toBe('customer-1');
     expect(caller.merchantId).toBe('22222222-2222-4222-8222-222222222222');
+    expect(caller.eventId).toBe('11111111-1111-4111-8111-111111111111');
   });
 
   it('rejects a ticket past the 7-day read grace window', async () => {
@@ -188,5 +197,43 @@ describe('orchestrateMaterializeShards', () => {
         records: [],
       })
     ).toThrow(/top100\[0\]/);
+  });
+});
+
+describe('ResultShardEngine ticket event scoping', () => {
+  it('rejects cross-event admission ticket reads and allows matching eventId', async () => {
+    const meta = sampleEventMeta();
+    const record = sampleRecord(2);
+    const controlState = new QuizControlStateStore(
+      createEmptyControlState(meta.publishedAtMs, 1)
+    );
+    const storage = new NodeSqliteAdapter(':memory:');
+    const shard = new ResultShardEngine({
+      shardIndex: 0,
+      storage,
+      controlState,
+    });
+    shard.materializeResultsBatch(meta, [record]);
+
+    await expect(
+      shard.getAttemptResult({
+        attemptId: record.attemptId,
+        callerUserId: record.userId,
+        expectedEventId: '99999999-9999-4999-8999-999999999999',
+        nowMs: meta.publishedAtMs + 1_000,
+      })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_TICKET_EVENT_MISMATCH',
+      status: 403,
+    });
+
+    const okResult = await shard.getAttemptResult({
+      attemptId: record.attemptId,
+      callerUserId: record.userId,
+      expectedEventId: meta.eventId,
+      nowMs: meta.publishedAtMs + 1_000,
+    });
+    expect(okResult.availability).toBe('final');
+    storage.close();
   });
 });

@@ -62,6 +62,7 @@ export interface QuizVerifiedBearerUser {
   role?: string;
   merchantId?: string;
   customerId?: string;
+  eventId?: string;
 }
 
 export interface QuizQuestionOption {

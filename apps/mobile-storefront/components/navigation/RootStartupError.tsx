@@ -21,14 +21,15 @@ export function RootStartupError({ error, retry }: RootStartupErrorProps) {
   // would add another timeout after the root screen has already failed.
   useEffect(() => {
     const splashMotion = getSplashMotion();
-    if (!splashMotion) {
+    if (!splashMotion || typeof splashMotion.hide !== 'function') {
       markStartupTiming('splash_hide_completed');
       return;
     }
 
+    const hideSplash = splashMotion.hide.bind(splashMotion);
     const hide = (fade: number) =>
       Promise.resolve().then(() =>
-        splashMotion.hide({ waitForLoop: false, minDuration: 0, fade })
+        hideSplash({ waitForLoop: false, minDuration: 0, fade })
       );
 
     void hide(220)

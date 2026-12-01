@@ -8,7 +8,7 @@ export interface SplashMotionHideOptions {
 }
 
 export interface SplashMotionModule {
-  hide: (options?: SplashMotionHideOptions) => Promise<void>;
+  hide?: (options?: SplashMotionHideOptions) => Promise<void>;
   isVisible?: () => boolean;
   waitForIntro?: () => Promise<boolean>;
 }
@@ -22,12 +22,7 @@ export function resetSplashMotionLoaderForTest(): void {
 }
 
 function isSplashMotionModule(value: unknown): value is SplashMotionModule {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'hide' in value &&
-    typeof (value as { hide?: unknown }).hide === 'function'
-  );
+  return typeof value === 'object' && value !== null;
 }
 
 export function getSplashMotion(): SplashMotionModule | null {

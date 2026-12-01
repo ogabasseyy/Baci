@@ -74,7 +74,7 @@ export function useNativeSplashHandoff({
       hidePromiseRef.current = Promise.resolve()
         .then(() => {
           const splashMotion = getSplashMotion();
-          if (!splashMotion) {
+          if (!splashMotion || typeof splashMotion.hide !== 'function') {
             return;
           }
           return splashMotion.hide({
@@ -88,7 +88,7 @@ export function useNativeSplashHandoff({
           markStartupTiming('splash_hide_failed');
           // A transient bridge error should not strand recovery behind native UI.
           const splashMotion = getSplashMotion();
-          if (!splashMotion) {
+          if (!splashMotion || typeof splashMotion.hide !== 'function') {
             return;
           }
           return splashMotion.hide({
@@ -130,7 +130,7 @@ export function useNativeSplashHandoff({
     const recoveryHidePromise = Promise.resolve()
       .then(() => {
         const splashMotion = getSplashMotion();
-        if (!splashMotion) {
+        if (!splashMotion || typeof splashMotion.hide !== 'function') {
           return;
         }
         return splashMotion.hide({

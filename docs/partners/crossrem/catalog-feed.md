@@ -34,6 +34,8 @@ The Ogabassey baseline includes 4,501 Google listing IDs. The Riversong Vision 2
 
 The registry retains all 4,501 original IDs. It has 4,475 active listings and 26 retired IDs whose products are archived in the Ogabassey catalog.
 
+On 1 December 2026, the live Google feed still identified Ghost of Yotei (PS5) as New after its source condition became blank. The binding keeps the original ID and uses the existing New fallback only when the base condition is missing. The white PlayStation Portal Remote Player now has New and Open Box variants. Its existing CrossRem ID is pinned to the verified New variant; the Open Box variant has a separate sellable identity. Neither correction changes the imported ID or the active count.
+
 For managed base products, availability follows the quantity Baci can reserve for an order. When only the legacy stock field is positive, correct the managed quantity after verifying the inventory. A legacy count alone does not make the listing available for a quote.
 
 A valid partner credential that lacks catalog scope receives `403`. Keep the last successful snapshot when an error occurs.

@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const names = readdirSync(new URL('../../supabase/migrations/', import.meta.url))
-  .filter((name) => /^20261201\d{6}_.*gift_card.*\.sql$/.test(name))
-  .sort()
-  .map((name) => name.slice(0, -4));
+const names = readFileSync(new URL(
+  '../../apps/web/tools/db/replay-registry/20261201101500_configure_gift_card_pilot_amount/pending-sources.txt',
+  import.meta.url
+), 'utf8')
+  .trim()
+  .split('\n')
+  .map((line) => line.split(' ')[1].slice(0, -4));
 
 test('the complete PlayStation pilot cutover is one migration group', () => {
   const result = spawnSync('bash', ['-c', `
@@ -28,16 +31,20 @@ test('the complete PlayStation pilot cutover is one migration group', () => {
 });
 
 
-function verifyHistory(directory, entries) {
+function verifyHistory(directory, entries, requireFiles = '1') {
   return spawnSync('bash', ['-c', `
     source .github/scripts/deferred-production-migrations.sh
-    verify_gift_card_pilot_migration_history "$1" "$2"
-  `, 'test', entries.join('\n'), directory], { cwd: root, encoding: 'utf8' });
+    verify_gift_card_pilot_migration_history "$1" "$2" "$3"
+  `, 'test', entries.join('\n'), directory, requireFiles], { cwd: root, encoding: 'utf8' });
 }
 
 test('the cutover refuses an incomplete source group or partial remote history', () => {
   const directory = mkdtempSync(join(tmpdir(), 'baci-gift-card-pilot-'));
   try {
+    const absent = verifyHistory(directory, []);
+    assert.equal(absent.status, 1);
+    assert.match(absent.stderr, /incomplete gift-card pilot migration group/);
+    assert.equal(verifyHistory(directory, [], '0').status, 0);
     writeFileSync(join(directory, `${names[0]}.sql`), 'SELECT 1;');
     const missing = verifyHistory(directory, []);
     assert.equal(missing.status, 1);

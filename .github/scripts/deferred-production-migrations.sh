@@ -151,7 +151,7 @@ verify_checkout_recovery_migration_history() {
 # The generic grouping code falls back to individual migrations when a group
 # member is missing or already recorded. Reject either split for this pilot.
 verify_gift_card_pilot_migration_history() {
-  local history="$1" directory="$2"
+  local history="$1" directory="$2" require_files="$3"
   local cursor='20261201101500_configure_gift_card_pilot_amount'
   local next recorded applied=0 present=0 total=0
   while :; do
@@ -168,7 +168,8 @@ verify_gift_card_pilot_migration_history() {
     if ! next="$(atomic_migration_group_next_base "$cursor")"; then break; fi
     cursor="$next"
   done
-  if { [ "$present" -gt 0 ] && [ "$present" -ne "$total" ]; } ||
+  if { [ "$present" -ne "$total" ] &&
+       { [ "$require_files" = 1 ] || [ "$present" -gt 0 ] || [ "$applied" -gt 0 ]; }; } ||
      { [ "$applied" -gt 0 ] && [ "$applied" -ne "$total" ]; }; then
     echo "::error::incomplete gift-card pilot migration group ($present/$total files; $applied/$total recorded)" >&2
     return 1

@@ -144,7 +144,11 @@ applied_versions_response="$(api_query <<<"$applied_versions_body")"
 applied_migrations="$(jq -r '.[] | [.version, .name] | @tsv' <<<"$applied_versions_response")"
 
 verify_checkout_recovery_migration_history "$applied_migrations" "$migrations_dir" || exit 1
-verify_gift_card_pilot_migration_history "$applied_migrations" "$migrations_dir" || exit 1
+# The standard release checkout must contain the group before it can deploy.
+# Explicit alternate migration directories support isolated applier fixtures.
+require_gift_card_pilot_files=1
+if [ -n "${MIGRATIONS_DIR:-}" ]; then require_gift_card_pilot_files=0; fi
+verify_gift_card_pilot_migration_history "$applied_migrations" "$migrations_dir" "$require_gift_card_pilot_files" || exit 1
 
 applied_count_remote=$(printf '%s' "$applied_migrations" | grep -c . || true)
 echo "Applied versions on remote: ${applied_count_remote}"

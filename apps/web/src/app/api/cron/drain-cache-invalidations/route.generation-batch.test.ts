@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  createServiceClient: vi.fn(),
+  createCacheInvalidationWriter: vi.fn(),
   drain: vi.fn(),
 }));
 vi.mock('@/lib/drain-storefront-cache-invalidation', () => ({
   drainStorefrontCacheInvalidation: mocks.drain,
 }));
-vi.mock('@/lib/supabase/service', () => ({
-  createServiceClient: mocks.createServiceClient,
+vi.mock('@/lib/cache-invalidation-writer', () => ({
+  createCacheInvalidationWriter: mocks.createCacheInvalidationWriter,
 }));
 
 import { GET } from './route';
@@ -36,42 +36,38 @@ function claim(targetId: string, tokenSuffix: string) {
 }
 
 describe('bugfix: shared-generation drain repeats provider work across batches', () => {
-  const rpc = vi.fn();
+  const claimCacheInvalidations = vi.fn();
+  const finishCacheInvalidation = vi.fn();
+  const hasCacheInvalidationDeadLetters = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv('CRON_SECRET', 'cron-secret');
-    mocks.createServiceClient.mockReturnValue({ rpc });
+    mocks.createCacheInvalidationWriter.mockReturnValue({
+      claimCacheInvalidations,
+      finishCacheInvalidation,
+      hasCacheInvalidationDeadLetters,
+    });
     mocks.drain.mockResolvedValue({ ok: true });
     let claimCalls = 0;
-    rpc.mockImplementation((name: string) => {
-      if (name === 'claim_cache_invalidations') {
-        claimCalls += 1;
-        if (claimCalls === 1) {
-          return Promise.resolve({
-            data: [
-              claim('shop-one', '000000000001'),
-              claim('shop-two', '000000000002'),
-            ],
-            error: null,
-          });
-        }
-        if (claimCalls === 2) {
-          return Promise.resolve({
-            data: [
-              claim('shop-three', '000000000003'),
-              claim('shop-four', '000000000004'),
-            ],
-            error: null,
-          });
-        }
-        return Promise.resolve({ data: [], error: null });
+    claimCacheInvalidations.mockImplementation(() => {
+      claimCalls += 1;
+      if (claimCalls === 1) {
+        return Promise.resolve([
+          claim('shop-one', '000000000001'),
+          claim('shop-two', '000000000002'),
+        ]);
       }
-      if (name === 'has_cache_invalidation_dead_letters') {
-        return Promise.resolve({ data: false, error: null });
+      if (claimCalls === 2) {
+        return Promise.resolve([
+          claim('shop-three', '000000000003'),
+          claim('shop-four', '000000000004'),
+        ]);
       }
-      return Promise.resolve({ data: true, error: null });
+      return Promise.resolve([]);
     });
+    finishCacheInvalidation.mockResolvedValue(true);
+    hasCacheInvalidationDeadLetters.mockResolvedValue(false);
   });
 
   it('drains one shared generation once then finishes later sibling claims without re-purging', async () => {
@@ -91,12 +87,11 @@ describe('bugfix: shared-generation drain repeats provider work across batches',
     });
     // First batch drains concurrently; later same-generation batch skips purge.
     expect(mocks.drain).toHaveBeenCalledTimes(2);
-    const finishCalls = rpc.mock.calls.filter(
-      ([name]) => name === 'finish_cache_invalidation'
-    );
-    expect(finishCalls).toHaveLength(4);
-    expect(finishCalls.every(([, args]) => args?.p_succeeded === true)).toBe(
-      true
-    );
+    expect(finishCacheInvalidation).toHaveBeenCalledTimes(4);
+    expect(
+      finishCacheInvalidation.mock.calls.every(
+        ([args]) => args?.succeeded === true
+      )
+    ).toBe(true);
   });
 });

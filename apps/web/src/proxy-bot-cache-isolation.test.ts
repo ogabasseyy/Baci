@@ -85,7 +85,7 @@ describe('proxy metadata-blocking bot vs human cache isolation', () => {
     },
     {
       expectedCdnCacheControl:
-        'max-age=300, stale-while-revalidate=86400, stale-if-error=86400',
+        'max-age=1800, stale-while-revalidate=86400, stale-if-error=86400',
       label: 'Safari on PDP',
       url: 'https://ogabassey.com/smartphones/samsung-galaxy-z-fold-4',
       userAgent:

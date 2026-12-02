@@ -4,6 +4,7 @@ import { CheckoutReplay } from '@/components/analytics/checkout-replay';
 import { useCart } from '@/hooks/cart';
 import { useCurrency } from '@/hooks/use-currency';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { sanitizeCartItems } from '@/lib/checkout/cart-entitlement-sanitizer';
 import type { BrowserBankCardOffer } from '@/lib/checkout/get-browser-bank-card-offers';
 import { hasStorefrontPriceNegotiation } from '@/lib/storefront-price-negotiation';
 import { checkoutDeliveryFormFields } from './checkout/checkout-delivery-form-fields';
@@ -55,8 +56,9 @@ export const CheckoutPage: React.FC<
     });
   const podMasterEnabled =
     merchant?.feature_settings?.pay_on_delivery_enabled === true;
+  const sanitizedCart = sanitizeCartItems(cart, hasPriceNegotiation);
   const podScope = useCheckoutPodGroup({
-    cart,
+    cart: sanitizedCart,
     groupParam: searchParams.get('group'),
     merchantId: merchant?.id,
     merchantSlug: merchant?.slug,

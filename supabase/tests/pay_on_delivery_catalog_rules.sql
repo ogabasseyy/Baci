@@ -184,13 +184,35 @@ BEGIN
     RAISE EXCEPTION 'Expected brand lifecycle deactivation to advance settings_version';
   END IF;
 
-  -- 10. Confirm surgical subset patch is present in create_storefront_order_with_cart_binding
+  -- 10. Confirm surgical subset patches are active on both cart RPCs
   v_binding_def := pg_catalog.pg_get_functiondef(
     'public.create_storefront_order_with_cart_binding(text,uuid,integer,jsonb)'::pg_catalog.regprocedure
   );
   IF pg_catalog.strpos(v_binding_def, '-- Subset checkout support (POD multi-cart).') = 0
      OR pg_catalog.strpos(v_binding_def, 'commerce_cart_filter_checkout_snapshot') = 0 THEN
     RAISE EXCEPTION 'Expected create_storefront_order_with_cart_binding subset checkout patch to be active';
+  END IF;
+
+  v_binding_def := pg_catalog.pg_get_functiondef(
+    'public.commerce_cart_prepare_checkout(uuid,integer,text)'::pg_catalog.regprocedure
+  );
+  IF pg_catalog.strpos(v_binding_def, 'Exclude subset sessions from whole-cart reuse.') = 0
+     OR pg_catalog.strpos(v_binding_def, 'selected_line_ids IS NULL') = 0 THEN
+    RAISE EXCEPTION 'Expected commerce_cart_prepare_checkout to exclude subset sessions from whole-cart reuse';
+  END IF;
+
+  -- 11. Confirm order_items deferred POD constraint trigger exists
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_trigger AS t
+    INNER JOIN pg_catalog.pg_class AS c ON c.oid = t.tgrelid
+    INNER JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'order_items'
+      AND t.tgname = 'order_items_enforce_pay_on_delivery_catalog_rules'
+      AND NOT t.tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Expected order_items_enforce_pay_on_delivery_catalog_rules trigger on public.order_items';
   END IF;
 END;
 $$;

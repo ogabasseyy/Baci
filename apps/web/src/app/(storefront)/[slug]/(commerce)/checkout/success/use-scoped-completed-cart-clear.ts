@@ -1,10 +1,15 @@
 'use client';
 
 import { useRef } from 'react';
-import { consumeScopedCheckoutLineIds } from '@/components/storefront/ogabassey/pages/checkout/pod-checkout-subset';
+import {
+  consumeScopedCheckoutLineIds,
+  hasCompletedOrderCartCleanup,
+  markCompletedOrderCartCleanup,
+} from '@/components/storefront/ogabassey/pages/checkout/pod-checkout-subset';
 
-/** Returns a stable callback that removes only checked-out lines on partial-group completion. */
+/** Returns a stable callback that removes only checked-out lines once per verified order. */
 export function useScopedCompletedCartClear(ops: {
+  orderKey?: string | null;
   clearCart: () => void;
   removeFromCart?: (cartItemId: string) => void;
   sharedCartEnabled?: boolean;
@@ -12,10 +17,22 @@ export function useScopedCompletedCartClear(ops: {
 }): () => void {
   const opsRef = useRef(ops);
   opsRef.current = ops;
+  const cleanedInMemoryRef = useRef(false);
 
   const clearCompletedCartRef = useRef(() => {
     const current = opsRef.current;
+    const orderKey = current.orderKey?.trim() || null;
+    if (orderKey && hasCompletedOrderCartCleanup(orderKey)) {
+      return;
+    }
+    if (!orderKey && cleanedInMemoryRef.current) {
+      return;
+    }
+
     const scopedIds = consumeScopedCheckoutLineIds();
+    cleanedInMemoryRef.current = true;
+    markCompletedOrderCartCleanup(orderKey);
+
     if (!scopedIds) {
       current.clearCart();
       return;

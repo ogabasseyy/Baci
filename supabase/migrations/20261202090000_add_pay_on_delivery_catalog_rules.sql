@@ -197,8 +197,13 @@ REVOKE ALL ON FUNCTION private.deactivate_pod_rules_on_product_lifecycle()
   FROM PUBLIC, anon, authenticated, service_role;
 
 DROP TRIGGER IF EXISTS trg_products_pod_rule_lifecycle ON public.products;
-CREATE TRIGGER trg_products_pod_rule_lifecycle
-  BEFORE DELETE OR AFTER UPDATE OF status ON public.products
+DROP TRIGGER IF EXISTS trg_products_pod_rule_lifecycle_delete ON public.products;
+CREATE TRIGGER trg_products_pod_rule_lifecycle_delete
+  BEFORE DELETE ON public.products
+  FOR EACH ROW EXECUTE FUNCTION private.deactivate_pod_rules_on_product_lifecycle();
+DROP TRIGGER IF EXISTS trg_products_pod_rule_lifecycle_update ON public.products;
+CREATE TRIGGER trg_products_pod_rule_lifecycle_update
+  AFTER UPDATE OF status ON public.products
   FOR EACH ROW EXECUTE FUNCTION private.deactivate_pod_rules_on_product_lifecycle();
 
 CREATE OR REPLACE FUNCTION private.deactivate_pod_rules_on_brand_lifecycle()
@@ -248,8 +253,13 @@ REVOKE ALL ON FUNCTION private.deactivate_pod_rules_on_brand_lifecycle()
   FROM PUBLIC, anon, authenticated, service_role;
 
 DROP TRIGGER IF EXISTS trg_brands_pod_rule_lifecycle ON public.brands;
-CREATE TRIGGER trg_brands_pod_rule_lifecycle
-  BEFORE DELETE OR AFTER UPDATE OF is_active ON public.brands
+DROP TRIGGER IF EXISTS trg_brands_pod_rule_lifecycle_delete ON public.brands;
+CREATE TRIGGER trg_brands_pod_rule_lifecycle_delete
+  BEFORE DELETE ON public.brands
+  FOR EACH ROW EXECUTE FUNCTION private.deactivate_pod_rules_on_brand_lifecycle();
+DROP TRIGGER IF EXISTS trg_brands_pod_rule_lifecycle_update ON public.brands;
+CREATE TRIGGER trg_brands_pod_rule_lifecycle_update
+  AFTER UPDATE OF is_active ON public.brands
   FOR EACH ROW EXECUTE FUNCTION private.deactivate_pod_rules_on_brand_lifecycle();
 
 CREATE OR REPLACE FUNCTION private.deactivate_pod_rules_on_category_lifecycle()
@@ -300,8 +310,13 @@ REVOKE ALL ON FUNCTION private.deactivate_pod_rules_on_category_lifecycle()
   FROM PUBLIC, anon, authenticated, service_role;
 
 DROP TRIGGER IF EXISTS trg_categories_pod_rule_lifecycle ON public.categories;
-CREATE TRIGGER trg_categories_pod_rule_lifecycle
-  BEFORE DELETE OR AFTER UPDATE OF is_active, parent_id ON public.categories
+DROP TRIGGER IF EXISTS trg_categories_pod_rule_lifecycle_delete ON public.categories;
+CREATE TRIGGER trg_categories_pod_rule_lifecycle_delete
+  BEFORE DELETE ON public.categories
+  FOR EACH ROW EXECUTE FUNCTION private.deactivate_pod_rules_on_category_lifecycle();
+DROP TRIGGER IF EXISTS trg_categories_pod_rule_lifecycle_update ON public.categories;
+CREATE TRIGGER trg_categories_pod_rule_lifecycle_update
+  AFTER UPDATE OF is_active, parent_id ON public.categories
   FOR EACH ROW EXECUTE FUNCTION private.deactivate_pod_rules_on_category_lifecycle();
 
 -- Ensure every future merchant receives a default settings row (selective by default)
@@ -490,7 +505,7 @@ BEGIN
     WHERE pid IS NOT NULL
   ) INTO v_distinct_ids;
 
-  IF pg_catalog.coalesce(pg_catalog.array_length(v_distinct_ids, 1), 0) = 0
+  IF COALESCE(pg_catalog.array_length(v_distinct_ids, 1), 0) = 0
      OR pg_catalog.array_length(v_distinct_ids, 1) > 50 THEN
     RETURN jsonb_build_object(
       'eligible', false,

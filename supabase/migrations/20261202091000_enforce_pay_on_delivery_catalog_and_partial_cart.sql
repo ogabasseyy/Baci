@@ -43,11 +43,13 @@ CREATE TRIGGER orders_enforce_pay_on_delivery_policy
   BEFORE INSERT OR UPDATE OF merchant_id, payment_method ON public.orders
   FOR EACH ROW EXECUTE FUNCTION private.enforce_order_pay_on_delivery_policy();
 
--- 2. Deferred CONSTRAINT TRIGGER on orders: at transaction commit (after order_items
---    are inserted), validate every newly created or newly converted POD order
---    against the merchant's product/brand/category rules and subtotal bounds.
-CREATE OR REPLACE FUNCTION private.enforce_order_pay_on_delivery_catalog_rules()
-RETURNS trigger
+-- 2. Shared catalog/subtotal validator + deferred CONSTRAINT TRIGGERS on both
+--    orders and order_items so newly created/converted POD orders AND any later
+--    order_items mutations on an existing POD order enforce the merchant's rules.
+CREATE OR REPLACE FUNCTION private.validate_order_pay_on_delivery_catalog(
+  p_order_id uuid
+)
+RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
@@ -61,16 +63,10 @@ DECLARE
 BEGIN
   SELECT * INTO v_order
   FROM public.orders
-  WHERE id = NEW.id;
+  WHERE id = p_order_id;
 
   IF NOT FOUND OR NOT private.is_pay_on_delivery_method(v_order.payment_method) THEN
-    RETURN NULL;
-  END IF;
-
-  IF TG_OP = 'UPDATE'
-     AND OLD.merchant_id IS NOT DISTINCT FROM v_order.merchant_id
-     AND private.is_pay_on_delivery_method(OLD.payment_method) THEN
-    RETURN NULL;
+    RETURN;
   END IF;
 
   SELECT
@@ -112,7 +108,27 @@ BEGIN
         RAISE EXCEPTION 'pod_cart_item_ineligible' USING ERRCODE = 'P0001';
     END CASE;
   END IF;
+END;
+$$;
 
+ALTER FUNCTION private.validate_order_pay_on_delivery_catalog(uuid) OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.validate_order_pay_on_delivery_catalog(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION private.enforce_order_pay_on_delivery_catalog_rules()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF TG_OP = 'UPDATE'
+     AND OLD.merchant_id IS NOT DISTINCT FROM NEW.merchant_id
+     AND private.is_pay_on_delivery_method(OLD.payment_method) THEN
+    RETURN NULL;
+  END IF;
+
+  PERFORM private.validate_order_pay_on_delivery_catalog(NEW.id);
   RETURN NULL;
 END;
 $$;
@@ -126,6 +142,37 @@ CREATE CONSTRAINT TRIGGER orders_enforce_pay_on_delivery_catalog_rules
   AFTER INSERT OR UPDATE OF merchant_id, payment_method ON public.orders
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION private.enforce_order_pay_on_delivery_catalog_rules();
+
+CREATE OR REPLACE FUNCTION private.enforce_order_items_pay_on_delivery_catalog_rules()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_order_id uuid := CASE WHEN TG_OP = 'DELETE' THEN OLD.order_id ELSE NEW.order_id END;
+BEGIN
+  IF v_order_id IS NOT NULL THEN
+    PERFORM private.validate_order_pay_on_delivery_catalog(v_order_id);
+  END IF;
+  IF TG_OP = 'UPDATE'
+     AND OLD.order_id IS DISTINCT FROM NEW.order_id
+     AND OLD.order_id IS NOT NULL THEN
+    PERFORM private.validate_order_pay_on_delivery_catalog(OLD.order_id);
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+ALTER FUNCTION private.enforce_order_items_pay_on_delivery_catalog_rules() OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.enforce_order_items_pay_on_delivery_catalog_rules()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS order_items_enforce_pay_on_delivery_catalog_rules ON public.order_items;
+CREATE CONSTRAINT TRIGGER order_items_enforce_pay_on_delivery_catalog_rules
+  AFTER INSERT OR UPDATE OF order_id, product_id, quantity, price OR DELETE ON public.order_items
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION private.enforce_order_items_pay_on_delivery_catalog_rules();
 
 -- 3. Scoped replay probe (matching PR #3957): allows /api/orders to recognize
 --    exact idempotency replays of already-accepted POD orders even after a rule
@@ -503,3 +550,28 @@ BEGIN
   EXECUTE v_def;
 END;
 $patch_cart_binding$;
+
+-- 6. Patch whole-cart commerce_cart_prepare_checkout so its active-session reuse
+--    query excludes subset sessions (selected_line_ids IS NULL). Otherwise a
+--    shopper who switches from a grouped checkout to "Prepay for All" reuses
+--    the subset session with a full reviewed_snapshot and trips cart_checkout_stale.
+DO $patch_prepare_checkout$
+DECLARE
+  v_sig constant text := 'public.commerce_cart_prepare_checkout(uuid,integer,text)';
+  v_def text := pg_catalog.pg_get_functiondef(v_sig::pg_catalog.regprocedure);
+  v_marker constant text := 'Exclude subset sessions from whole-cart reuse.';
+  v_reuse_old constant text := '    AND cart_version_reviewed = v_cart.version';
+  v_reuse_new constant text := E'    AND cart_version_reviewed = v_cart.version\n    AND selected_line_ids IS NULL -- Exclude subset sessions from whole-cart reuse.';
+BEGIN
+  IF pg_catalog.strpos(v_def, v_marker) > 0 THEN
+    RETURN;
+  END IF;
+
+  IF (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_reuse_old, ''))) / pg_catalog.length(v_reuse_old) <> 1 THEN
+    RAISE EXCEPTION 'commerce_cart_prepare_checkout subset exclusion patch anchor mismatch';
+  END IF;
+
+  v_def := pg_catalog.replace(v_def, v_reuse_old, v_reuse_new);
+  EXECUTE v_def;
+END;
+$patch_prepare_checkout$;

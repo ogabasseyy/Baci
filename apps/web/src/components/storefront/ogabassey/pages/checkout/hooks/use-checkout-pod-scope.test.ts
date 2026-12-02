@@ -197,4 +197,29 @@ describe('useCheckoutPodGroup & useActiveGroupPodEligibility', () => {
     expect(result.current.scopedGroupResolutionFailed).toBe(true);
     expect(result.current.groupedCart).toEqual([]);
   });
+
+  it('fails closed on POD eligibility for ?group=pod when cart items have no evaluable UUID product IDs', () => {
+    const nonUuidCart = [
+      { id: 'legacy-item', cartItemId: 'c1', name: 'Legacy', price: 50000, quantity: 1 },
+    ] as unknown as CartItem[];
+
+    const { result } = renderHook(() =>
+      useActiveGroupPodEligibility({
+        checkoutGroup: 'pod',
+        checkoutCart: nonUuidCart,
+        discountAmount: 0,
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        currencyCode: 'NGN',
+        fullEligibility: null,
+        fullLoading: false,
+        fullFailed: false,
+        hasEvaluableItems: false,
+      })
+    );
+
+    expect(result.current.podEligible).toBe(false);
+    expect(result.current.podReasonMessage).toBeTruthy();
+  });
 });

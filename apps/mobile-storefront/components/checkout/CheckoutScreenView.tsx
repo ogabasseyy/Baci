@@ -27,7 +27,7 @@ import { CheckoutTopNotices } from './CheckoutTopNotices';
 import { isPrizeOnlyCheckout } from './checkout-prize-display';
 import type { CheckoutScreenViewProps } from './checkout-prize-simulation.types';
 import type { AppliedDiscount } from './DiscountCodeInput';
-import { isCheckoutContinueReady } from './is-checkout-address-continue-ready';
+import { isCheckoutScreenContinueReady } from './is-checkout-address-continue-ready';
 import { getMerchantPickupLocation } from './merchant-pickup-location';
 import { CheckoutDiscount } from './redvault/CheckoutDiscount';
 import {
@@ -87,7 +87,6 @@ export function CheckoutScreenView({
     saveDetails,
     savedAddresses: savedAddressState,
     shipping,
-    isAddressComplete,
     watchedCity,
     watchedState,
   } = addressState;
@@ -96,7 +95,6 @@ export function CheckoutScreenView({
     currentShippingQuoteContextKey,
     deliveryFee,
     deliveryMethod,
-    isCurrentQuoteContext,
     isLoadingQuotes,
     resolvedShippingQuoteContextKey,
     requiresShippingQuote,
@@ -260,20 +258,12 @@ export function CheckoutScreenView({
           />
           <CheckoutBottomAction
             animatedCtaArrowStyle={animatedCtaArrowStyle}
-            canContinue={
-              !podScope.scopedGroupBlocked &&
-              isCheckoutContinueReady({
-                step,
-                selectedPayment,
-                hasSelectedShippingQuote: Boolean(selectedQuote),
-                hasContactIdentity: addressState.hasContactIdentity,
-                isAddressComplete,
-                isCurrentQuoteContext,
-                isLoadingQuotes,
-                isPickupStation: deliveryMethod === 'pickup_station',
-                requiresShippingQuote,
-              })
-            }
+            canContinue={isCheckoutScreenContinueReady({
+              scopedGroupBlocked: podScope.scopedGroupBlocked,
+              step,
+              selectedPayment,
+              addressState,
+            })}
             colors={colors}
             displayTotal={discountedCheckoutTotal(
               displayTotal,

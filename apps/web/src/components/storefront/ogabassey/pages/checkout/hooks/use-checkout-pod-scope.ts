@@ -168,6 +168,14 @@ export function useActiveGroupPodEligibility({
   }
 
   if (!hasEvaluableItems) {
+    if (checkoutGroup === 'pod') {
+      return {
+        podEligible: false,
+        podLoading: false,
+        podReasonMessage:
+          'Pay on Delivery eligibility could not be verified for your current cart items.',
+      };
+    }
     return { podEligible: true, podLoading: false, podReasonMessage: null };
   }
 

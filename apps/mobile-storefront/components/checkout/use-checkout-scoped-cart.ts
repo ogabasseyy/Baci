@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCartCheckoutSnapshot } from '@/hooks/use-cart-checkout-snapshot';
+import { getCartItemEffectivePrice } from '@/lib/cart-pricing';
 import type { CheckoutPrizeSimulation } from './checkout-prize-simulation.types';
 import { useCheckoutDisplayCart } from './use-checkout-display-cart';
 import { useCheckoutPodScope } from './use-checkout-pod-scope';
@@ -21,14 +22,17 @@ export function useCheckoutScopedCart({
   const { group: groupParam } = useLocalSearchParams<{ group?: string }>();
   const {
     clearCart: clearFullCart,
-    items: allItems,
+    fullItems,
+    fullSubtotal,
+    items: reviewedItems,
     removeItem,
-    subtotal: allSubtotal,
   } = useCheckoutDisplayCart(prizeSimulation);
 
+  // Derive POD grouping from fullItems (independent of shared checkoutReview)
+  // so preparing a subset review never feeds a narrowed list back into podScope.
   const podScope = useCheckoutPodScope({
-    allItems,
-    allSubtotal,
+    allItems: fullItems,
+    allSubtotal: fullSubtotal,
     groupParam,
     clearCart: clearFullCart,
     removeItem,
@@ -41,11 +45,23 @@ export function useCheckoutScopedCart({
 
   const cartReview = useCartCheckoutSnapshot(podScope.scopedItemIds);
 
+  const reviewedById = new Map(reviewedItems.map((item) => [item.id, item]));
+  const items = podScope.items.map((item) => reviewedById.get(item.id) ?? item);
+  const subtotal = podScope.scopedGroupBlocked
+    ? 0
+    : prizeSimulation
+      ? 0
+      : items.reduce(
+          (sum, item) =>
+            sum + getCartItemEffectivePrice(item) * (item.quantity ?? 1),
+          0
+        );
+
   return {
     cartReview,
     clearCart: podScope.clearCartForCheckout,
-    items: podScope.items,
+    items,
     podScope,
-    subtotal: podScope.subtotal,
+    subtotal,
   };
 }

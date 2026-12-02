@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 import type { UseStartSavingsSubmitInput } from './run-savings-goal-submission';
 import { createInput } from './use-start-savings-submit.test-utils';
 import { validateSavingsInput } from './validate-savings-input';
@@ -40,7 +40,7 @@ describe('validateSavingsInput', () => {
   it('accepts a complete input and formats the start date', () => {
     const result = validate();
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.formattedStartDate).toBe('2026-05-22');
+    if (result.ok) expect(result.formattedStartDate).toBe('2099-05-22');
   });
 
   it('requires a product', () => {
@@ -65,6 +65,24 @@ describe('validateSavingsInput', () => {
     expect(
       validate({ sourceMode: 'auto_debit', selectedPaymentMethodId: null })
     ).toEqual({ error: 'Select a saved card for auto debit.', ok: false });
+  });
+
+  it('rejects yesterday in Lagos for new plans and allows keyed retries', () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date('2026-05-22T23:30:00Z'));
+      expect(validate({ startDate: '2026-05-22' })).toEqual({
+        error: 'Choose a start date of today or later.',
+        ok: false,
+      });
+      expect(validate({ startDate: '2026-05-23' }).ok).toBe(true);
+      expect(
+        validate({ startDate: '2026-05-22', goalIdempotencyKey: 'retry-key' })
+          .ok
+      ).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('rejects an invalid start date', () => {

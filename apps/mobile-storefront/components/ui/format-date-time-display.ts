@@ -1,19 +1,6 @@
-export type DateTimeDisplayMode = 'date' | 'time';
+import { CALENDAR_MONTH_NAMES } from '@/constants/calendar-month-names';
 
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const;
+export type DateTimeDisplayMode = 'date' | 'time';
 
 function formatDateDisplay(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -33,7 +20,7 @@ function formatDateDisplay(value: string) {
     return '—';
   }
 
-  return `${day} ${MONTH_NAMES[month - 1]} ${year}`;
+  return `${day} ${CALENDAR_MONTH_NAMES[month - 1]} ${year}`;
 }
 
 function formatTimeDisplay(value: string) {

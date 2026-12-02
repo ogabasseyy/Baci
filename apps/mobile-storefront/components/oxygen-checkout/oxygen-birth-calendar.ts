@@ -1,17 +1,5 @@
-export const OXYGEN_BIRTH_MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
+export { calendarMonthDays as oxygenBirthMonthDays } from '@/components/ui/calendar-month-days';
+export { CALENDAR_MONTH_NAMES as OXYGEN_BIRTH_MONTHS } from '@/constants/calendar-month-names';
 
 export function readOxygenBirthDate(
   value: string | undefined,
@@ -29,22 +17,6 @@ export function readOxygenBirthDate(
   )
     return null;
   return date;
-}
-
-export function oxygenBirthDateValue(year: number, month: number, day: number) {
-  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-/** Fixed six-week grid, Monday first, so month changes do not shift the sheet. */
-export function oxygenBirthMonthDays(
-  year: number,
-  month: number
-): (number | null)[] {
-  const offset = (new Date(year, month, 1).getDay() + 6) % 7;
-  const count = new Date(year, month + 1, 0).getDate();
-  return Array.from({ length: 42 }, (_, index) =>
-    index >= offset && index < offset + count ? index - offset + 1 : null
-  );
 }
 
 /** Display day first while keeping the persisted value in ISO format. */

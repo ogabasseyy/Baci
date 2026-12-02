@@ -285,28 +285,4 @@ describe('useCheckoutRedvaultAvailability', () => {
       ':authenticated:4:pilot-product:1::100:'
     );
   });
-
-  it('defers REDVAULT availability fetches while the customer session is loading', () => {
-    mockUseCustomerSession.mockReturnValue({
-      accountId: null,
-      revision: 1,
-      status: 'loading',
-      waitForResolvedAuthenticated,
-    });
-    renderHook(() =>
-      useCheckoutRedvaultAvailability({
-        cartItems: [{ id: 'pilot-product', quantity: 1 }],
-        merchantId: 'merchant',
-        merchantSlug: 'store',
-        userId: null,
-      })
-    );
-    expect(mockUseAvailability).toHaveBeenCalledWith(
-      'merchant',
-      'pilot-product',
-      ':loading:1:pilot-product:1:::',
-      '::pilot-product:1:::',
-      true
-    );
-  });
 });

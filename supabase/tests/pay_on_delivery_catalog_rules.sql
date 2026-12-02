@@ -646,6 +646,63 @@ BEGIN
       RAISE EXCEPTION 'Expected subset bank-transfer reconciliation to reject canceled cart, got: %', v_bt_result;
     END IF;
   END;
+
+  -- 20. Accepted zero-price negotiations (negotiatedPrice = 0) are preserved in
+  --     both whole-cart and podGroupSummary subtotal calculations
+  DECLARE
+    v_zero_max_before numeric(20, 2);
+    v_zero_prod_free uuid := gen_random_uuid();
+    v_zero_prod_paid uuid := gen_random_uuid();
+    v_zero_eval jsonb;
+  BEGIN
+    SELECT maximum_product_subtotal INTO v_zero_max_before
+    FROM public.pay_on_delivery_settings
+    WHERE merchant_id = v_merchant;
+
+    UPDATE public.pay_on_delivery_settings
+    SET maximum_product_subtotal = 150
+    WHERE merchant_id = v_merchant;
+
+    INSERT INTO public.products (id, merchant_id, name, slug, price, status, category_id) VALUES
+      (v_zero_prod_free, v_merchant, 'Free Negotiated Charger', 'free-neg-chg-' || left(v_merchant::text, 6), 200, 'active', v_cat_chargers),
+      (v_zero_prod_paid, v_merchant, 'Paid Charger', 'paid-chg-' || left(v_merchant::text, 6), 100, 'active', v_cat_chargers);
+
+    -- Free negotiated item (catalog 200 -> negotiated 0) + regular 100 item = 100 <= 150 max
+    v_zero_eval := public.check_pay_on_delivery_catalog_eligibility_v1(
+      v_merchant,
+      jsonb_build_array(
+        jsonb_build_object('productId', v_zero_prod_free, 'quantity', 1, 'negotiatedPrice', 0),
+        jsonb_build_object('productId', v_zero_prod_paid, 'quantity', 1)
+      ),
+      'USD',
+      0
+    );
+    IF (v_zero_eval ->> 'eligible')::boolean IS NOT TRUE
+       OR (v_zero_eval -> 'podGroupSummary' ->> 'subtotal') IS DISTINCT FROM '100.00'
+       OR (v_zero_eval -> 'podGroupSummary' ->> 'eligible')::boolean IS NOT TRUE THEN
+      RAISE EXCEPTION 'Expected zero-price accepted negotiation to yield subtotal 100.00 and eligible=true, got: %', v_zero_eval;
+    END IF;
+
+    -- Negative negotiatedPrice must still fall back to catalog price (200 + 100 = 300 > 150 -> ineligible)
+    v_zero_eval := public.check_pay_on_delivery_catalog_eligibility_v1(
+      v_merchant,
+      jsonb_build_array(
+        jsonb_build_object('productId', v_zero_prod_free, 'quantity', 1, 'negotiatedPrice', -10),
+        jsonb_build_object('productId', v_zero_prod_paid, 'quantity', 1)
+      ),
+      'USD',
+      0
+    );
+    IF (v_zero_eval ->> 'eligible')::boolean IS NOT FALSE
+       OR (v_zero_eval ->> 'reasonCode') IS DISTINCT FROM 'POD_PRODUCT_SUBTOTAL_ABOVE_MAXIMUM'
+       OR (v_zero_eval -> 'podGroupSummary' ->> 'subtotal') IS DISTINCT FROM '300.00' THEN
+      RAISE EXCEPTION 'Expected negative negotiatedPrice to fall back to catalog subtotal 300.00, got: %', v_zero_eval;
+    END IF;
+
+    UPDATE public.pay_on_delivery_settings
+    SET maximum_product_subtotal = v_zero_max_before
+    WHERE merchant_id = v_merchant;
+  END;
 END;
 $$;
 

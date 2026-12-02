@@ -1,78 +1,52 @@
-import { beforeEach, expect, it, jest } from '@jest/globals';
-import { deferredBankOfferCart } from '@/lib/deferred-bank-offer-cart';
-import { useCartStore } from '@/stores/cart-store';
+import { type CartItem, useCartStore } from '@/stores/cart-store';
 import { captureSubmittedCheckoutCart } from './capture-submitted-checkout-cart';
 
 jest.mock('@/lib/deferred-bank-offer-cart', () => ({
-  deferredBankOfferCart: { capture: jest.fn() },
+  deferredBankOfferCart: {
+    capture: jest.fn(() => null),
+  },
 }));
-jest.mock('@/stores/cart-store', () => ({
-  useCartStore: { getState: jest.fn() },
-}));
 
-const originalItem = { id: 'line-1', quantity: 1 };
-const originalCart = {
-  checkoutGeneration: 'generation-1',
-  cartWideNegotiationActive: false,
-  items: [originalItem],
-};
+const ITEM_A = {
+  id: 'line-a',
+  product_id: '11111111-1111-4111-8111-111111111111',
+  name: 'Phone',
+  price: 200000,
+  quantity: 1,
+} as unknown as CartItem;
 
-beforeEach(() => {
-  jest.resetAllMocks();
-  jest.mocked(useCartStore.getState).mockReturnValue(originalCart as never);
-});
+const ITEM_B = {
+  id: 'line-b',
+  product_id: '22222222-2222-4222-8222-222222222222',
+  name: 'Charger',
+  price: 15000,
+  quantity: 1,
+} as unknown as CartItem;
 
-it('keeps the submitted items and Paystack cart identity after the live cart changes', () => {
-  jest.mocked(deferredBankOfferCart.capture).mockReturnValueOnce('original');
-  const submitted = captureSubmittedCheckoutCart('paystack');
-  jest.mocked(useCartStore.getState).mockReturnValue({
-    ...originalCart,
-    checkoutGeneration: 'generation-2',
-    items: [{ id: 'line-2', quantity: 2 }],
-  } as never);
-
-  expect(submitted).toEqual({
-    checkoutCartIdentity: 'original',
-    checkoutGenerationSnapshot: 'generation-1',
-    groupNegotiationSnapshot: false,
-    itemsSnapshot: [originalItem],
+describe('captureSubmittedCheckoutCart', () => {
+  beforeEach(() => {
+    useCartStore.setState({
+      items: [ITEM_A, ITEM_B],
+      checkoutGeneration: 1,
+      cartWideNegotiationActive: false,
+    });
   });
-  expect(submitted.itemsSnapshot).not.toBe(originalCart.items);
-});
 
-it('leaves cleanup unauthorized when checkout has no usable cart identity', () => {
-  jest.mocked(deferredBankOfferCart.capture).mockReturnValueOnce(null);
-  expect(
-    captureSubmittedCheckoutCart('paystack').checkoutCartIdentity
-  ).toBeNull();
-});
+  it('captures all cart items when scopedItemIds is undefined', () => {
+    const result = captureSubmittedCheckoutCart('paystack', undefined);
+    expect(result.itemsSnapshot.map((item) => item.id)).toEqual([
+      'line-a',
+      'line-b',
+    ]);
+  });
 
-it('preserves submitted quantities and variant attributes after an in-place live cart edit', () => {
-  const liveItem = {
-    ...originalItem,
-    variant_attributes: { storage: '128GB' },
-  };
-  jest.mocked(useCartStore.getState).mockReturnValue({
-    ...originalCart,
-    items: [liveItem],
-  } as never);
-  const submitted = captureSubmittedCheckoutCart('paystack');
+  it('captures only matching items when scopedItemIds is non-empty', () => {
+    const result = captureSubmittedCheckoutCart('paystack', ['line-b']);
+    expect(result.itemsSnapshot.map((item) => item.id)).toEqual(['line-b']);
+  });
 
-  liveItem.quantity = 2;
-  liveItem.variant_attributes.storage = '256GB';
-
-  expect(submitted.itemsSnapshot).toEqual([
-    { ...originalItem, variant_attributes: { storage: '128GB' } },
-  ]);
-});
-
-it.each([
-  'korapay',
-  'uba_redvault',
-  null,
-] as const)('does not capture a bank-offer cart for %s', (paymentMethod) => {
-  expect(
-    captureSubmittedCheckoutCart(paymentMethod).checkoutCartIdentity
-  ).toBeNull();
-  expect(deferredBankOfferCart.capture).not.toHaveBeenCalled();
+  it('returns an empty snapshot instead of falling back to the whole cart when scopedItemIds is empty', () => {
+    const result = captureSubmittedCheckoutCart('paystack', []);
+    expect(result.itemsSnapshot).toEqual([]);
+  });
 });

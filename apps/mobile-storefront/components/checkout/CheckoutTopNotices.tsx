@@ -14,7 +14,7 @@ interface CheckoutTopNoticesProps {
     'retry' | 'review' | 'status'
   >;
   checkoutGroupBanner?: MobileCheckoutGroupBanner | null;
-  scopedGroupStatus?: 'ready' | 'loading' | 'error';
+  scopedGroupStatus?: 'ready' | 'loading' | 'error' | 'empty';
   items: CartItem[];
   simulation: boolean;
   textColor: string;
@@ -48,9 +48,11 @@ export function CheckoutTopNotices({
           <Text style={[styles.groupBannerText, { color: colors.text }]}>
             {scopedGroupStatus === 'loading'
               ? 'Verifying which items belong in this checkout group…'
-              : "Couldn't verify which items belong in this checkout group. Return to cart to try again."}
+              : scopedGroupStatus === 'empty'
+                ? 'There are no items in this checkout group. Return to cart to review your items.'
+                : "Couldn't verify which items belong in this checkout group. Return to cart to try again."}
           </Text>
-          {scopedGroupStatus === 'error' ? (
+          {scopedGroupStatus === 'error' || scopedGroupStatus === 'empty' ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Return to cart"

@@ -352,4 +352,46 @@ describe('useCheckoutPodScope (mobile-storefront)', () => {
     expect(result.current.scopedGroupBlocked).toBe(true);
     expect(result.current.items).toEqual([]);
   });
+
+  it('blocks submission and keeps scopedItemIds empty when group=prepaid has no matching items', async () => {
+    const podOnlyItems = [MIXED_ITEMS[0]];
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        eligible: true,
+        reasonCode: null,
+        ineligibleProductIds: [],
+        itemEligibility: { [POD_PRODUCT]: true },
+        podGroupSummary: {
+          eligible: true,
+          reasonCode: null,
+          subtotal: '200000.00',
+          minimumProductSubtotal: null,
+          maximumProductSubtotal: null,
+          currency: 'NGN',
+        },
+      }),
+    });
+
+    const { result } = renderHook(() =>
+      useCheckoutPodScope({
+        allItems: podOnlyItems,
+        allSubtotal: 200000,
+        groupParam: 'prepaid',
+        clearCart: jest.fn(),
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'ogabassey',
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.scopedGroupStatus).toBe('empty');
+    });
+
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.items).toEqual([]);
+    expect(result.current.subtotal).toBe(0);
+    expect(result.current.scopedItemIds).toEqual([]);
+    expect(result.current.checkoutGroupBanner).toBeNull();
+  });
 });

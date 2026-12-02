@@ -32,8 +32,11 @@ export function useCartCheckoutSnapshot(selectedLineIds?: string[]) {
   const merchantId = snapshot?.merchantId;
   const version = snapshot?.version;
   const offerKey = JSON.stringify(snapshot);
-  const selectedLineIdsKey =
-    selectedLineIds && selectedLineIds.length > 0
+  const isEmptySubset =
+    selectedLineIds !== undefined && selectedLineIds.length === 0;
+  const selectedLineIdsKey = isEmptySubset
+    ? '__empty__'
+    : selectedLineIds && selectedLineIds.length > 0
       ? [...selectedLineIds].sort().join(',')
       : '';
   const key = JSON.stringify([
@@ -43,6 +46,7 @@ export function useCartCheckoutSnapshot(selectedLineIds?: string[]) {
     cartId,
     version,
     offerKey,
+    isEmptySubset,
     selectedLineIdsKey,
   ]);
   const latest = useRef(key);
@@ -72,7 +76,14 @@ export function useCartCheckoutSnapshot(selectedLineIds?: string[]) {
     setSessionExpiresAt(null);
     setSessionExpired(false);
     useNativeSharedCartStore.setState({ checkoutReview: null });
-    if (!enabled || !cartId || !merchantId || !version || !prepare) {
+    if (
+      !enabled ||
+      !cartId ||
+      !merchantId ||
+      !version ||
+      !prepare ||
+      isEmptySubset
+    ) {
       setStatus('idle');
       return () => {
         active = false;
@@ -126,6 +137,7 @@ export function useCartCheckoutSnapshot(selectedLineIds?: string[]) {
     cartId,
     version,
     offerKey,
+    isEmptySubset,
     selectedLineIdsKey,
     prepare,
     refresh,

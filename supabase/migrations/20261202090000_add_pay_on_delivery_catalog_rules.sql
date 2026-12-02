@@ -948,7 +948,7 @@ BEGIN
       GREATEST(1, COALESCE((elem ->> 'quantity')::integer, 1)) AS quantity,
       CASE
         WHEN NULLIF(elem ->> 'negotiatedPrice', '') IS NOT NULL
-         AND (elem ->> 'negotiatedPrice')::numeric > 0
+         AND (elem ->> 'negotiatedPrice')::numeric >= 0
         THEN (elem ->> 'negotiatedPrice')::numeric
         ELSE NULL
       END AS negotiated_price
@@ -1028,7 +1028,7 @@ BEGIN
         GREATEST(1, COALESCE((elem ->> 'quantity')::integer, 1)) AS quantity,
         CASE
           WHEN NULLIF(elem ->> 'negotiatedPrice', '') IS NOT NULL
-           AND (elem ->> 'negotiatedPrice')::numeric > 0
+           AND (elem ->> 'negotiatedPrice')::numeric >= 0
           THEN (elem ->> 'negotiatedPrice')::numeric
           ELSE NULL
         END AS negotiated_price

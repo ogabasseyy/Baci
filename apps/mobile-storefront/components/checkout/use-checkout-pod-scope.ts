@@ -71,31 +71,40 @@ export function useCheckoutPodScope({
     !awaitingGroupResolution &&
     !hasCompleteClassification;
 
-  const scopedGroupBlocked =
+  const unresolvedScopedGroup =
     awaitingGroupResolution || scopedGroupResolutionFailed;
-
-  const scopedGroupStatus: 'ready' | 'loading' | 'error' =
-    awaitingGroupResolution
-      ? 'loading'
-      : scopedGroupResolutionFailed
-        ? 'error'
-        : 'ready';
 
   const scopedItems: CartItem[] =
     checkoutGroup === 'all' || isPrizeSimulation
       ? allItems
-      : scopedGroupBlocked
+      : unresolvedScopedGroup
         ? []
         : !podMasterEnabled
           ? selectCheckoutGroupItems(allItems, checkoutGroup, {}, false)
           : !fullPod.eligibility
-            ? allItems
+            ? []
             : selectCheckoutGroupItems(
                 allItems,
                 checkoutGroup,
                 fullPod.eligibility.itemEligibility,
                 podMasterEnabled
               );
+
+  const scopedGroupEmpty =
+    scopedGroupNeedsResolution &&
+    !unresolvedScopedGroup &&
+    scopedItems.length === 0;
+
+  const scopedGroupBlocked = unresolvedScopedGroup || scopedGroupEmpty;
+
+  const scopedGroupStatus: 'ready' | 'loading' | 'error' | 'empty' =
+    awaitingGroupResolution
+      ? 'loading'
+      : scopedGroupResolutionFailed
+        ? 'error'
+        : scopedGroupEmpty
+          ? 'empty'
+          : 'ready';
 
   const isPartialGroup =
     !isPrizeSimulation &&
@@ -114,9 +123,14 @@ export function useCheckoutPodScope({
         )
       : allSubtotal;
 
-  const scopedItemIds = isPartialGroup
-    ? scopedItems.map((item) => item.id)
-    : undefined;
+  const scopedItemIds =
+    !isPrizeSimulation && checkoutGroup !== 'all'
+      ? scopedGroupBlocked
+        ? []
+        : isPartialGroup
+          ? scopedItems.map((item) => item.id)
+          : undefined
+      : undefined;
 
   const needsDiscountReeval =
     podMasterEnabled &&

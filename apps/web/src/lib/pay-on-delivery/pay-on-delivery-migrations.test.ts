@@ -64,6 +64,8 @@ describe('Pay on Delivery Phase 1 migrations contract', () => {
     );
     expect(rulesSql).toContain('matched_category_depths AS (');
     expect(rulesSql).toContain('ORDER BY cm.priority ASC, cm.tree_depth DESC');
+    expect(rulesSql).toContain("(elem ->> 'negotiatedPrice')::numeric >= 0");
+    expect(rulesSql).not.toContain("(elem ->> 'negotiatedPrice')::numeric > 0");
   });
 
   it('installs order enforcement triggers and optional partial-line cart checkout safely', () => {

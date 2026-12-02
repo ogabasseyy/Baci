@@ -8,8 +8,7 @@ export function captureSubmittedCheckoutCart(
 ) {
   const { checkoutGeneration, cartWideNegotiationActive, items } =
     useCartStore.getState();
-  const scopedSet =
-    scopedItemIds && scopedItemIds.length > 0 ? new Set(scopedItemIds) : null;
+  const scopedSet = scopedItemIds !== undefined ? new Set(scopedItemIds) : null;
   const filteredItems = scopedSet
     ? items.filter((item) => scopedSet.has(item.id))
     : items;

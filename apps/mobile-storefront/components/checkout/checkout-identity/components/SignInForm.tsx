@@ -37,6 +37,7 @@ interface ThemedSignInFormProps extends SignInFormProps {
 export function SignInForm({
   onSuccess,
   showSocialButtons = true,
+  checkoutGroup = 'all',
   theme,
 }: ThemedSignInFormProps) {
   const passwordInputRef = useRef<TextInputInstance>(null);
@@ -50,7 +51,7 @@ export function SignInForm({
     handleAppleSignIn,
     handleForgotPassword,
     clearError,
-  } = useSignInForm({ onSuccess });
+  } = useSignInForm({ onSuccess, checkoutGroup });
 
   return (
     <>

@@ -63,7 +63,7 @@ export function CheckoutIdentityModal({
     handleAppleSignIn,
     handleGoogleSignIn,
     isLoading: isSocialAuthLoading,
-  } = useSignInForm({ onSuccess: handleSignInSuccess });
+  } = useSignInForm({ onSuccess: handleSignInSuccess, checkoutGroup });
 
   const handleClose = () => {
     triggerHaptic('light');
@@ -206,6 +206,7 @@ export function CheckoutIdentityModal({
                 <SignInForm
                   onSuccess={handleSignInSuccess}
                   showSocialButtons={false}
+                  checkoutGroup={checkoutGroup}
                   theme={theme}
                 />
               </>

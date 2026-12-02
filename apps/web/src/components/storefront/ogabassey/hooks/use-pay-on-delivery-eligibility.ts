@@ -1,10 +1,12 @@
 'use client';
 
 import {
+  buildPayOnDeliveryEligibilityRequest,
   type PartitionedPayOnDeliveryCart,
   type PayOnDeliveryCartItemLike,
   type PayOnDeliveryEligibilityResult,
-  partitionCartByPayOnDelivery,
+  type PayOnDeliveryEligibilityResultState,
+  resolvePayOnDeliveryEligibilityState,
 } from '@baci/shared/contracts';
 import { useEffect, useState } from 'react';
 
@@ -39,15 +41,6 @@ export interface UsePayOnDeliveryEligibilityResult<T> {
   partitioned: PartitionedPayOnDeliveryCart<T>;
 }
 
-interface EligibilityResultState {
-  key: string;
-  eligibility: PayOnDeliveryEligibilityResult | null;
-  failed: boolean;
-}
-
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function usePayOnDeliveryEligibility<
   T extends PayOnDeliveryEligibilityCartItem,
 >({
@@ -58,61 +51,27 @@ export function usePayOnDeliveryEligibility<
   discountAmount = 0,
   items,
 }: UsePayOnDeliveryEligibilityOptions<T>): UsePayOnDeliveryEligibilityResult<T> {
-  const [resultState, setResultState] = useState<EligibilityResultState | null>(
-    null
-  );
+  const [resultState, setResultState] =
+    useState<PayOnDeliveryEligibilityResultState | null>(null);
 
-  const normalizedItems = items
-    .map((item) => ({
-      productId: (item.product_id ?? item.productId ?? item.id)
-        .trim()
-        .toLowerCase(),
-      variantId:
-        item.variantId && UUID_REGEX.test(item.variantId)
-          ? item.variantId.toLowerCase()
-          : null,
-      ...(item.offerId && UUID_REGEX.test(item.offerId)
-        ? { offerId: item.offerId.toLowerCase() }
-        : {}),
-      ...(typeof item.condition === 'string' && item.condition.trim().length > 0
-        ? { condition: item.condition.trim() }
-        : {}),
-      quantity: Math.max(1, Math.floor(item.quantity || 1)),
-      negotiatedPrice:
-        typeof item.negotiatedPrice === 'number' &&
-        Number.isFinite(item.negotiatedPrice) &&
-        item.negotiatedPrice >= 0 &&
-        item.negotiationStatus !== 'pending' &&
-        item.negotiationStatus !== 'rejected'
-          ? item.negotiatedPrice
-          : null,
-    }))
-    .filter((item) => UUID_REGEX.test(item.productId));
-
-  const hasEvaluableItems = normalizedItems.length > 0;
-
-  const pricingRevision = items
-    .map((item) =>
-      typeof item.price === 'number' && Number.isFinite(item.price)
-        ? String(item.price)
-        : ''
-    )
-    .join(',');
-
-  const requestBody =
-    podMasterEnabled && (merchantId || merchantSlug) && hasEvaluableItems
-      ? JSON.stringify({
-          ...(merchantId ? { merchantId } : {}),
-          ...(merchantSlug ? { merchantSlug } : {}),
-          currency: (currency || 'NGN').trim().toUpperCase(),
-          discountAmount,
-          items: normalizedItems,
-        })
-      : '';
-
-  // Include catalog pricing revision in the invalidation fingerprint so in-place
-  // cart price refreshes recheck eligibility while prices stay server-resolved.
-  const requestKey = requestBody ? `${requestBody}|${pricingRevision}` : '';
+  const { hasEvaluableItems, requestBody, requestKey } =
+    buildPayOnDeliveryEligibilityRequest({
+      merchantId,
+      merchantSlug,
+      podMasterEnabled,
+      currency: currency || 'NGN',
+      discountAmount,
+      items: items.map((item) => ({
+        productId: item.product_id ?? item.productId ?? item.id,
+        variantId: item.variantId,
+        offerId: item.offerId,
+        condition: item.condition,
+        quantity: item.quantity,
+        price: item.price,
+        negotiatedPrice: item.negotiatedPrice,
+        negotiationStatus: item.negotiationStatus,
+      })),
+    });
 
   useEffect(() => {
     if (!requestKey || !requestBody) {
@@ -160,19 +119,11 @@ export function usePayOnDeliveryEligibility<
     };
   }, [requestBody, requestKey]);
 
-  // Synchronously invalidate prior results whenever requestKey changes so
-  // scoped checkout never submits or classifies items with stale eligibility.
-  const matchesCurrentRequest =
-    Boolean(requestKey) && resultState?.key === requestKey;
-  const eligibility = matchesCurrentRequest ? resultState.eligibility : null;
-  const failed = matchesCurrentRequest ? resultState.failed : false;
-  const loading = Boolean(requestKey) && !matchesCurrentRequest;
-
-  const partitioned = partitionCartByPayOnDelivery(
+  return resolvePayOnDeliveryEligibilityState({
     items,
-    eligibility?.itemEligibility,
-    podMasterEnabled
-  );
-
-  return { loading, failed, hasEvaluableItems, eligibility, partitioned };
+    podMasterEnabled,
+    requestKey,
+    hasEvaluableItems,
+    resultState,
+  });
 }

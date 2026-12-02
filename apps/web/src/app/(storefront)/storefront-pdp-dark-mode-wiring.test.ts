@@ -102,8 +102,11 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
       /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary\.css['"];\s*import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary-dark\.css['"];/
     );
     expect(pdpPage).toMatch(
-      /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-description-critical\.css['"];\s*import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-tabs-contrast\.css['"];/
+      /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-description-critical\.css['"];/
     );
+    expect(
+      readStorefrontFile('storefront-pdp-description-critical.css')
+    ).toMatch(/@import\s+["']\.\/storefront-pdp-tabs-contrast\.css["'];/);
     expect(criticalCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-brand\][\s\S]*\[data-ogabassey-pdp-price\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );

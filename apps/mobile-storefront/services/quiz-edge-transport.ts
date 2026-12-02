@@ -4,6 +4,7 @@ import {
   quizV2AttemptResponseSchema,
 } from '@/schemas/quiz-schemas';
 import { getQuizAttestationHeaders } from './quiz-app-attestation';
+import { runWithEdgeAttestationRetry } from './quiz-edge-events';
 import {
   clearQuizEdgeSession,
   getQuizEdgeSession,
@@ -101,7 +102,8 @@ async function fetchEdgeJson<T>(
   path: string,
   body: Record<string, unknown>,
   schema: z.ZodType<T>,
-  maxAttempts: number
+  maxAttempts: number,
+  extraHeaders?: Record<string, string>
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -120,6 +122,7 @@ async function fetchEdgeJson<T>(
           'Content-Type': 'application/json',
           [QUIZ_CONTRACT_HEADER]: QUIZ_CONTRACT_VERSION,
           [QUIZ_TICKET_HEADER]: session.ticket,
+          ...extraHeaders,
         },
         body: JSON.stringify(body),
         signal: controller.signal,
@@ -185,19 +188,19 @@ export async function startQuizEdgeAttempt(
   >
 ): Promise<QuizV2Attempt> {
   const { appVersion, platform } = getQuizAppMetadata();
-  const started = await fetchEdgeJson(
-    session,
-    `/api/quiz/events/${encodeURIComponent(input.eventId)}/start`,
-    {
-      acceptedRulesVersion: input.acceptedRulesVersion,
-      appVersion,
-      integrityTier: input.integrityTier,
-      platform,
-      startRequestId: input.startRequestId,
-      termsAccepted: input.termsAccepted,
-    },
-    quizV2AttemptResponseSchema,
-    2
+  const { eventId, ...startFields } = input;
+  const started = await runWithEdgeAttestationRetry(
+    session.edgeBaseUrl,
+    eventId,
+    (extraHeaders) =>
+      fetchEdgeJson(
+        session,
+        `/api/quiz/events/${encodeURIComponent(eventId)}/start`,
+        { ...startFields, appVersion, platform },
+        quizV2AttemptResponseSchema,
+        2,
+        extraHeaders
+      )
   );
   await saveQuizEdgeAttemptSession(started.attemptId, session);
   return started;

@@ -20,6 +20,7 @@ import {
   getErrorMessage,
   isGoalIdempotencyMismatchError,
   isInsufficientWalletError,
+  isPastSavingsStartDateError,
 } from './start-savings-controller.utils';
 import type { ContributionRail } from './stored-contribution-operation';
 
@@ -209,13 +210,9 @@ export async function runSavingsGoalSubmission(
     }
     if (input.sourceMode === 'manual') {
       try {
-        // A deferred transfer is unconfirmed: the goal is created with an
-        // initial contribution of 0, and the customer may leave the funding
-        // screen without sending anything. Always schedule the reminder for
-        // deferred plans — completion reconciliation cancels it once a
-        // confirmed contribution completes the goal. Only an immediate
-        // (requested-now) contribution that fully funds the goal at creation
-        // may cancel instead of scheduling.
+        // Deferred transfers may be abandoned, so schedule their reminder.
+        // Reconciliation cancels it when a confirmed contribution completes
+        // the goal. A fully funded immediate contribution can skip scheduling.
         if (
           input.deferInitialContribution ||
           input.targetValue > requestInitialContribution
@@ -277,6 +274,12 @@ export async function runSavingsGoalSubmission(
     }
   } catch (error) {
     if (!isCurrent()) return;
+    if (isPastSavingsStartDateError(error)) {
+      input.setShowFundingModal(false);
+      input.setShowPreviewModal(false);
+      input.setFormError(error.message);
+      return;
+    }
     if (isInsufficientWalletError(error) && input.fundingAccount) {
       input.setShowTransferModal(true);
       return;

@@ -1,6 +1,13 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  AppState,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type Colors from '@/constants/Colors';
 import { BRAND, RADIUS, SPACING, withAlpha } from '@/constants/Colors';
@@ -39,14 +46,42 @@ export function CalendarDateSheet({
     initialDate.getMonth(),
     initialDate.getDate()
   );
-  const openingDay =
-    minimumDay && initialDay < minimumDay ? minimumDay : initialDay;
-  const [visibleMonth, setVisibleMonth] = useState(() =>
-    calendarMonth(openingDay)
+  const [selectedDay, setSelection] = useState(initialDay);
+  const [requestedMonth, setVisibleMonth] = useState(() =>
+    calendarMonth(initialDay)
   );
-  const [selection, setSelection] = useState(openingDay);
+  const selection =
+    minimumDay && selectedDay < minimumDay ? minimumDay : selectedDay;
+  const earliestMonth = minimumDay ? calendarMonth(minimumDay) : undefined;
+  const visibleMonth =
+    earliestMonth && requestedMonth < earliestMonth
+      ? earliestMonth
+      : requestedMonth;
   const year = visibleMonth.getFullYear();
   const month = visibleMonth.getMonth();
+
+  useEffect(() => {
+    if (!getMinimumDate) return;
+
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      setMinimumDay(getMinimumDate());
+      // Check at wall-clock minute boundaries so a sheet opened mid-minute
+      // still refreshes at midnight. Only the mounted sheet owns the timer.
+      timer = setTimeout(refresh, 60_000 - (Date.now() % 60_000));
+    };
+    refresh();
+    const foreground = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        clearTimeout(timer);
+        refresh();
+      }
+    });
+    return () => {
+      clearTimeout(timer);
+      foreground.remove();
+    };
+  }, [getMinimumDate]);
 
   const previousMonthDisabled = Boolean(
     minimumDay && calendarDateValue(year, month, 1) <= minimumDay

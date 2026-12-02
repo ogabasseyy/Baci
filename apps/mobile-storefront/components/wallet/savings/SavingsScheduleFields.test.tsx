@@ -6,7 +6,7 @@ import {
   it,
   jest,
 } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import Colors from '@/constants/Colors';
 import { SavingsScheduleFields } from './SavingsScheduleFields';
 import type { StartSavingsController } from './start-savings-controller.types';
@@ -47,6 +47,27 @@ describe('SavingsScheduleFields', () => {
     fireEvent.press(yesterday);
     fireEvent.press(screen.getByRole('button', { name: 'Confirm start date' }));
     expect(controller.setStartDate).toHaveBeenCalledWith('2026-09-21');
+  });
+
+  it('disables yesterday at Lagos midnight while the calendar is still open', () => {
+    jest.setSystemTime(new Date('2026-09-20T22:59:45Z'));
+    const controller = { ...createController(), startDate: '2026-09-20' };
+    render(
+      <SavingsScheduleFields colors={Colors.light} controller={controller} />
+    );
+
+    fireEvent.press(screen.getByRole('button', { name: 'Savings start date' }));
+    const lastDay = () =>
+      screen.getByRole('button', { name: '20 September 2026' });
+    expect(lastDay()).toBeEnabled();
+
+    act(() => {
+      jest.advanceTimersByTime(15_000);
+    });
+
+    expect(lastDay()).toBeDisabled();
+    expect(screen.getByText('Selected: 21 September 2026')).toBeOnTheScreen();
+    expect(controller.setStartDate).not.toHaveBeenCalled();
   });
 
   it('asks for a fresh confirmation when the selected date passes at midnight', () => {

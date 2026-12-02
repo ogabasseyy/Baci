@@ -52,6 +52,10 @@ export function isGoalIdempotencyMismatchError(error: unknown) {
   return GOAL_IDEMPOTENCY_MISMATCH_PATTERN.test(getErrorMessage(error, ''));
 }
 
+export function isPastSavingsStartDateError(error: unknown): error is Error {
+  return isErrorWithCode(error) && error.code === 'SAVINGS_START_DATE_IN_PAST';
+}
+
 // Prefer backend error codes; the message fallback is intentionally narrow for
 // older/provider errors until all savings errors are normalized to codes.
 export function isInsufficientWalletError(error: unknown) {

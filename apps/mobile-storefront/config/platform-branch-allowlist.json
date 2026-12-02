@@ -227,7 +227,7 @@
     },
     {
       "path": "components/ui/SnowEffect.tsx",
-      "justification": "Reviewed CSS box-shadow selection on web while preserving native snowflake styling."
+      "justification": "Reviewed platform-specific snowflake rendering: web uses CSS box-shadow strings, iOS preserves native shadows with 32 flakes, and Android caps flakes to 18 without elevation shadows to avoid GPU overdraw over the scrolling Home FlashList."
     },
     {
       "path": "components/ui/DateTimePickerField.tsx",

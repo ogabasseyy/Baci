@@ -70,7 +70,7 @@ it('shows the completed delivery summary and allows reopening the step', () => {
   );
 
   expect(screen.getByText('By Road · Ikeja')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Delivery Method' }));
+  fireEvent.click(screen.getByRole('button', { name: /Delivery Method/i }));
   expect(callbacks.onOpen).toHaveBeenCalledOnce();
 });
 

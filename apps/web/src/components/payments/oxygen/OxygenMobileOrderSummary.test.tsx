@@ -30,16 +30,17 @@ it('uses the native expandable checkout summary with saved order amounts', () =>
       }}
     />
   );
-  const toggle = screen.getByRole('button', { name: /show order summary/i });
+  const toggle = screen.getByRole('button', { name: /view summary/i });
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(toggle).toHaveTextContent('₦400,000');
   expect(
     screen.getByText('Saved phone').closest('[aria-hidden]')
   ).toHaveAttribute('aria-hidden', 'true');
   fireEvent.click(toggle);
-  expect(
-    screen.getByRole('button', { name: /hide order summary/i })
-  ).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: /hide summary/i })).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  );
   expect(
     screen.getByText('Saved phone').closest('[aria-hidden]')
   ).toHaveAttribute('aria-hidden', 'false');
@@ -64,7 +65,7 @@ it('shows net remaining amount when store credit was pre-applied on the Oxygen o
       }}
     />
   );
-  const toggle = screen.getByRole('button', { name: /show order summary/i });
+  const toggle = screen.getByRole('button', { name: /view summary/i });
   expect(toggle).toHaveTextContent('₦300,000');
 });
 
@@ -89,7 +90,7 @@ it('shows zero remaining amount when a credited Oxygen order is already paid', (
       }}
     />
   );
-  const toggle = screen.getByRole('button', { name: /show order summary/i });
+  const toggle = screen.getByRole('button', { name: /view summary/i });
   expect(toggle).toHaveTextContent('₦0');
 });
 
@@ -114,7 +115,7 @@ it('shows zero remaining amount when a credited Oxygen order is bnpl_approved wi
       }}
     />
   );
-  const toggle = screen.getByRole('button', { name: /show order summary/i });
+  const toggle = screen.getByRole('button', { name: /view summary/i });
   expect(toggle).toHaveTextContent('₦0');
   fireEvent.click(toggle);
   expect(screen.getByText('-₦100,000')).toBeInTheDocument();
@@ -141,6 +142,6 @@ it('shows remaining balance instead of zero for partially_paid Oxygen orders', (
       }}
     />
   );
-  const toggle = screen.getByRole('button', { name: /show order summary/i });
+  const toggle = screen.getByRole('button', { name: /view summary/i });
   expect(toggle).toHaveTextContent('₦250,000');
 });

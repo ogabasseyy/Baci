@@ -108,9 +108,7 @@ test('a restored payment step cannot submit pickup while its rate check fails', 
   await expect(
     page.getByRole('button', { name: 'Place Order', exact: true })
   ).toBeDisabled();
-  await page
-    .getByRole('button', { name: 'Delivery Method', exact: true })
-    .click();
+  await page.getByRole('button', { name: /Delivery Method/ }).click();
   await expect(
     page.getByText('Refresh pickup availability to continue.')
   ).toBeVisible();

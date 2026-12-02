@@ -24,3 +24,20 @@ it('focuses the heading when the parent requests focus for a step transition', (
   rerender(<CheckoutStepSection {...props} active focusOnActivate />);
   expect(screen.getByRole('button', { name: 'Payment' })).toHaveFocus();
 });
+it('omits aria-label and exposes the completed summary and Edit affordance to assistive technology', () => {
+  render(
+    <CheckoutStepSection
+      {...props}
+      active={false}
+      completed
+      summary="Card selected"
+    />
+  );
+  const button = screen.getByRole('button', {
+    name: 'Payment Card selected Edit',
+  });
+  expect(button).not.toHaveAttribute('aria-label');
+  expect(button).toHaveAccessibleDescription('Card selected');
+  expect(screen.getByText('Card selected')).not.toHaveAttribute('aria-hidden');
+  expect(screen.getByText('Edit')).not.toHaveAttribute('aria-hidden');
+});

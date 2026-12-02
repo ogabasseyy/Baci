@@ -49,10 +49,13 @@ cat > "$hermes_gradle" <<'GRADLE'
 if (this.path.startsWith("facebook-hermes-")) {
   this.path = this.path.substringAfter("/")
 }
+arguments("-DHERMESVM_HEAP_HV_MODE=HEAP_HV_PREFER32")
 GRADLE
 ln "$hermes_gradle" "$fixture_root/original-hermes-gradle"
 GITHUB_WORKSPACE="$hermes_workspace" bash "$script" fix-hermes
 grep -Fq 'this.path.startsWith("facebook-hermes-") || this.path.startsWith("meta-hermes-")' "$hermes_gradle"
+grep -Fq 'BACI_HERMES_CCACHE' "$hermes_gradle"
+grep -Fq -- '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache' "$hermes_gradle"
 if grep -Fq 'meta-hermes-' "$fixture_root/original-hermes-gradle"; then
   echo 'Expected shared dependency-store files to remain unchanged' >&2
   exit 1
@@ -141,6 +144,29 @@ if RUNNER_TEMP=relative/_temp GITHUB_ENV="$fixture_root/invalid-gradle-env" \
 fi
 [ ! -e "$fixture_root/invalid-gradle-env" ]
 
+# Persistent ccache reuses runner-owned storage and enables Hermes launcher flag.
+fake_ccache_bin="$fixture_root/fake-ccache-bin"
+mkdir -p "$fake_ccache_bin"
+cat > "$fake_ccache_bin/ccache" <<'CCACHE'
+#!/usr/bin/env bash
+exit 0
+CCACHE
+chmod +x "$fake_ccache_bin/ccache"
+ccache_env="$fixture_root/ccache-env"
+PATH="$fake_ccache_bin:$PATH" RUNNER_TEMP="$runner_temp" GITHUB_ENV="$ccache_env" \
+  bash "$script" configure-ccache
+grep -Fxq "CCACHE_DIR=$fixture_root/private-runner/ccache" "$ccache_env"
+grep -Fxq "CCACHE_BASEDIR=$fixture_root/private-runner" "$ccache_env"
+grep -Fxq 'BACI_HERMES_CCACHE=1' "$ccache_env"
+[ "$(LC_ALL=C ls -ld "$fixture_root/private-runner/ccache" | cut -c 1-10)" = "drwx------" ]
+
+if RUNNER_TEMP=relative/_temp GITHUB_ENV="$fixture_root/invalid-ccache-env" \
+  bash "$script" configure-ccache >"$fixture_root/invalid-ccache-log" 2>&1; then
+  echo 'Expected a relative runner temp directory to fail configure-ccache' >&2
+  exit 1
+fi
+[ ! -e "$fixture_root/invalid-ccache-env" ]
+
 # Compile native prerequisites separately; packaging retains the release target.
 mkdir -p "$fixture_root/gradle"
 cat > "$fixture_root/gradle/gradlew" <<'GRADLE'
@@ -199,6 +225,7 @@ grep -qx ':react-native:packages:react-native:ReactAndroid:hermes-engine:assembl
 if grep -q 'app:bundleRelease' "$fixture_root/native-args"; then exit 1; fi
 grep -qx 'app:bundleRelease' "$fixture_root/bundle-args"
 for args in "$fixture_root/native-args" "$fixture_root/bundle-args"; do
+  grep -qx -- '-PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64' "$args"
   grep -qx -- '--build-cache' "$args"
   grep -qx -- '--max-workers=2' "$args"
 done

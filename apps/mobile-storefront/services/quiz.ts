@@ -6,6 +6,8 @@ import {
   quizEventsResponseSchema,
   quizResultSchema,
 } from '@/schemas/quiz-schemas';
+import { fetchQuizEventsFromEdge } from '@/services/quiz-edge-events';
+import { resolveActiveQuizEdgeTicket } from '@/services/quiz-edge-session';
 import { requestQuiz, requestQuizV2 } from '@/services/quiz-request';
 import { getOptionalString } from '@/services/quiz-service-utils';
 import type {
@@ -79,6 +81,21 @@ function getQuizEventsPath(
 export async function fetchQuizEvents(
   options: QuizServiceOptions = {}
 ): Promise<QuizEvent[]> {
+  if (!options.baseUrl) {
+    const extra = getExpoExtraConfig(Constants.expoConfig?.extra);
+    const resolvedMerchantId =
+      extra?.merchantId ?? getOptionalString(CONFIG.MERCHANT_ID);
+    const admissionTicket =
+      await resolveActiveQuizEdgeTicket(resolvedMerchantId);
+    if (admissionTicket) {
+      const edgeEvents = await fetchQuizEventsFromEdge(
+        (pagination) => getQuizEventsPath(pagination),
+        { admissionTicket }
+      );
+      if (edgeEvents) return edgeEvents;
+    }
+  }
+
   const events: QuizEvent[] = [];
   let offset = 0;
 

@@ -8,6 +8,7 @@ import {
 } from './contracts';
 import { createEmptyControlState } from './control-state';
 import { CoordinatorLifecycleDriver } from './coordinator-lifecycle';
+import { CoordinatorPrivacyStore } from './coordinator-privacy-store';
 import {
   assertValidEndsAtMs,
   type BeginInitProvisioningParams,
@@ -72,6 +73,7 @@ export class EventCoordinatorEngine {
   private readonly roomClient: CoordinatorRoomClient;
   private readonly provisioning: CoordinatorProvisioningStore;
   private readonly lifecycle: CoordinatorLifecycleDriver;
+  private readonly privacyStore: CoordinatorPrivacyStore;
   private schemaInitialized = false;
 
   constructor(options: {
@@ -80,6 +82,7 @@ export class EventCoordinatorEngine {
   }) {
     this.storage = options.storage;
     this.roomClient = options.roomClient;
+    this.privacyStore = new CoordinatorPrivacyStore(options.storage);
     this.provisioning = new CoordinatorProvisioningStore({
       storage: options.storage,
       ensureSchemaSync: () => this.ensureSchemaSync(),
@@ -144,7 +147,9 @@ export class EventCoordinatorEngine {
     this.schemaInitialized = true;
   }
 
-  getControlState(eventId: string): QuizControlStateSnapshot | null {
+  private getAuthoritativeControlState(
+    eventId: string
+  ): QuizControlStateSnapshot | null {
     this.ensureSchemaSync();
     const row = this.storage.exec<{ snapshot_json: string }>(
       `SELECT snapshot_json FROM coordinator_control_state WHERE event_id = ?`,
@@ -155,21 +160,36 @@ export class EventCoordinatorEngine {
       : null;
   }
 
+  getControlState(eventId: string): QuizControlStateSnapshot | null {
+    return this.privacyStore.applyOverlay(
+      eventId,
+      this.getAuthoritativeControlState(eventId)
+    );
+  }
+
   setControlState(
     eventId: string,
     next: QuizControlStateSnapshot
   ): { applied: boolean; snapshot: QuizControlStateSnapshot } {
     return this.storage.transactionSync(() => {
-      const current = this.getControlState(eventId);
+      const current = this.getAuthoritativeControlState(eventId);
       if (current) {
         if (next.version < current.version) {
-          return { applied: false, snapshot: current };
+          return {
+            applied: false,
+            snapshot:
+              this.privacyStore.applyOverlay(eventId, current) ?? current,
+          };
         }
         if (
           next.version === current.version &&
           next.updatedAtMs <= current.updatedAtMs
         ) {
-          return { applied: false, snapshot: current };
+          return {
+            applied: false,
+            snapshot:
+              this.privacyStore.applyOverlay(eventId, current) ?? current,
+          };
         }
       }
       this.storage.exec(
@@ -179,7 +199,10 @@ export class EventCoordinatorEngine {
         eventId,
         JSON.stringify(next)
       );
-      return { applied: true, snapshot: next };
+      return {
+        applied: true,
+        snapshot: this.privacyStore.applyOverlay(eventId, next) ?? next,
+      };
     });
   }
 
@@ -188,7 +211,7 @@ export class EventCoordinatorEngine {
     updatedAtMs: number
   ): QuizControlStateSnapshot {
     return this.storage.transactionSync(() => {
-      const current = this.getControlState(eventId);
+      const current = this.getAuthoritativeControlState(eventId);
       const next: QuizControlStateSnapshot = current
         ? {
             ...current,
@@ -202,8 +225,39 @@ export class EventCoordinatorEngine {
         eventId,
         JSON.stringify(next)
       );
-      return next;
+      return this.privacyStore.applyOverlay(eventId, next) ?? next;
     });
+  }
+
+  mergePrivacyState(
+    eventId: string,
+    suppressedAttemptIds: readonly string[],
+    deletedCustomerIds: readonly string[],
+    updatedAtMs: number,
+    mode: 'append' | 'replace' = 'append',
+    retentionExpiresAtMs = updatedAtMs + 7 * 24 * 60 * 60 * 1000,
+    publishedStatus?: 'completed' | 'cancelled',
+    publishedAtMs?: number
+  ): QuizControlStateSnapshot {
+    return this.privacyStore.mergePrivacyState({
+      eventId,
+      authoritative: this.getAuthoritativeControlState(eventId),
+      suppressedAttemptIds,
+      deletedCustomerIds,
+      updatedAtMs,
+      mode,
+      retentionExpiresAtMs,
+      publishedStatus,
+      publishedAtMs,
+    });
+  }
+
+  purgeExpiredPrivacyState(nowMs = Date.now()): {
+    purgedEventIds: string[];
+    nextExpiryMs: number | null;
+  } {
+    this.ensureSchemaSync();
+    return this.privacyStore.purgeExpiredPrivacyState(nowMs);
   }
 
   getPendingLifecycleTargetMs(eventId: string, nowMs: number): number | null {

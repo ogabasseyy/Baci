@@ -10,7 +10,7 @@ const CLUSTER_GUIDE_CANDIDATE_LIMIT = 64;
 
 // Optional overlay read: bound it and disable PostgREST auto-retry so a slow
 // response cannot fan out into 4 attempts (~34s). See the retry note below.
-const CLUSTER_GUIDE_TIMEOUT_MS = 3_000;
+const CLUSTER_GUIDE_TIMEOUT_MS = 5_000;
 type StorefrontClusterGuideDatabase = {
   public: {
     Tables: Record<string, never>;

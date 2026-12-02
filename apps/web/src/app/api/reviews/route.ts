@@ -8,6 +8,7 @@ import {
 } from '@/lib/get-merchant-for-api-request';
 import { createClient } from '@/lib/supabase/server';
 import { reviewSubmissionSchema } from '@/schemas/reviews';
+import { getReviewsReadClient } from './get-reviews-read-client';
 
 const PUBLIC_REVIEW_LIST_SELECT = `
   id,
@@ -74,12 +75,11 @@ export async function GET(request: NextRequest) {
     const limit = Number.parseInt(searchParams.get('limit') || '10', 10);
     const offset = (page - 1) * limit;
 
-    const cookieStore = await cookies();
-    const supabase = createClient(cookieStore);
-
     // Merchant-scoped review lists are dashboard data even when filtered to
     // approved reviews; public storefront reads should use productId only.
     const isDashboardRequest = Boolean(merchantId);
+
+    const supabase = await getReviewsReadClient(isDashboardRequest);
 
     if (isDashboardRequest) {
       const {

@@ -27,6 +27,7 @@ import { isBnplPayment } from './is-bnpl-payment';
 import { resolveSharedCartCheckoutBinding } from './resolve-shared-cart-checkout-binding';
 import { restoreEmptiedCheckoutCart } from './restore-emptied-checkout-cart';
 import { trackSubmittedCheckoutGeneration } from './track-submitted-checkout-generation';
+import { getCheckoutLoginHref } from './use-checkout-pod-scope';
 import type { UseCheckoutSubmitParams } from './use-checkout-submit.types';
 
 export type { UseCheckoutSubmitParams };
@@ -55,6 +56,7 @@ export function useCheckoutSubmit({
   requiresShippingQuote,
   saveAsDefaultAddress,
   saveDetails,
+  checkoutGroup = 'all',
   scopedGroupBlocked = false,
   scopedItemIds,
   selectedPayment,
@@ -98,7 +100,7 @@ export function useCheckoutSubmit({
     )
       return;
     if (selectedPayment === 'oxygen' && !isAuthenticated) {
-      router.push('/auth/login?returnTo=/checkout');
+      router.push(getCheckoutLoginHref(checkoutGroup));
       return;
     }
     // The REDVAULT fence holds the in-flight latch until completion.

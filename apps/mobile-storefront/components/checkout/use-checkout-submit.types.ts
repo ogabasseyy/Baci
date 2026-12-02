@@ -1,3 +1,4 @@
+import type { PayOnDeliveryCheckoutGroup } from '@baci/shared/contracts';
 import type { RefObject } from 'react';
 import type {
   PaymentMethodType,
@@ -57,6 +58,7 @@ export interface UseCheckoutSubmitParams {
   requiresShippingQuote: boolean;
   saveAsDefaultAddress: boolean;
   saveDetails: boolean;
+  checkoutGroup?: PayOnDeliveryCheckoutGroup;
   scopedGroupBlocked?: boolean;
   scopedItemIds?: string[];
   selectedPayment: PaymentMethodType | null;

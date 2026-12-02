@@ -225,4 +225,59 @@ describe('order-cart-cleanup shared state machine', () => {
       })
     ).toEqual({ action: 'noop' });
   });
+
+  it('preserves non-destructive replay safety when completed-order markers are pruned past capacity', () => {
+    const now = 1_700_000_000_000;
+    let state = parseOrderCartCleanupState(null, now);
+    state = recordOrderCartCleanupInState(
+      state,
+      ['order-cleaned-subset'],
+      ['line-prepaid-1'],
+      true,
+      now
+    );
+    state = consumeOrderCartCleanupInState(state, [
+      'order-cleaned-subset',
+    ]).nextState;
+    state = parseOrderCartCleanupState(
+      serializeOrderCartCleanupState(state),
+      now
+    );
+
+    // Record and clean 20 newer orders so the earlier completed marker is pruned
+    for (let i = 0; i < ORDER_CART_CLEANUP_MAX_ENTRIES; i += 1) {
+      const key = `order-newer-${i}`;
+      state = recordOrderCartCleanupInState(
+        state,
+        [key],
+        [`line-${i}`],
+        false,
+        now + i + 1
+      );
+      state = consumeOrderCartCleanupInState(state, [key]).nextState;
+      state = parseOrderCartCleanupState(
+        serializeOrderCartCleanupState(state),
+        now + i + 1
+      );
+    }
+
+    expect(state.cleaned).not.toContain('order-cleaned-subset');
+    expect(state.subsetEvicted).toBe(true);
+
+    // Revisiting the pruned order's success page must NOT escalate to clear_all
+    const revisit = consumeOrderCartCleanupInState(state, [
+      'order-cleaned-subset',
+    ]);
+    expect(revisit.outcome).toEqual({ status: 'expired' });
+    expect(
+      resolveOrderCartCleanupAction(revisit.outcome, {
+        sharedCartEnabled: false,
+      })
+    ).toEqual({ action: 'noop' });
+    expect(
+      resolveOrderCartCleanupAction(revisit.outcome, {
+        sharedCartEnabled: true,
+      })
+    ).toEqual({ action: 'refresh_shared' });
+  });
 });

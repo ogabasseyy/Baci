@@ -133,8 +133,10 @@ export function serializeOrderCartCleanupState(
   );
   const evictedEntries = allPending.slice(0, evictCount);
   const keptPending = allPending.slice(evictCount);
+  const cleanedPruned = state.cleaned.length > ORDER_CART_CLEANUP_MAX_ENTRIES;
   const subsetEvicted =
     state.subsetEvicted === true ||
+    cleanedPruned ||
     evictedEntries.some(
       ([, entry]) => entry.kind === 'subset' || entry.kind === 'expired'
     );

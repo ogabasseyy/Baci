@@ -1029,6 +1029,22 @@ describe('useCheckoutSubmit', () => {
     expect(mockCreateOrder).not.toHaveBeenCalled();
   });
 
+  it('preserves the selected checkout group in returnTo when guests select oxygen in a partial checkout', async () => {
+    const params = createParams({
+      checkoutGroup: 'prepaid',
+      isAuthenticated: false,
+      selectedPayment: 'oxygen',
+    });
+    const { result } = renderHook(() => useCheckoutSubmit(params));
+    await act(async () => {
+      await result.current(address);
+    });
+    expect(mockRouterPush).toHaveBeenCalledWith(
+      `/auth/login?returnTo=${encodeURIComponent('/checkout?group=prepaid')}`
+    );
+    expect(mockCreateOrder).not.toHaveBeenCalled();
+  });
+
   it('settles a 100% voucher-only cart via standard completion even when oxygen is selected', async () => {
     cartItems = [
       {

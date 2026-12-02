@@ -175,6 +175,7 @@ export function CheckoutScreenView({
     resetPaymentSelection,
     saveAsDefaultAddress: savedAddressState.saveAsDefaultAddress,
     saveDetails,
+    checkoutGroup: podScope.checkoutGroup,
     scopedGroupBlocked: podScope.scopedGroupBlocked,
     scopedItemIds: podScope.scopedItemIds,
     selectedPayment,

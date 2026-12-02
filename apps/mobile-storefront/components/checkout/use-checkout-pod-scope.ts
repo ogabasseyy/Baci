@@ -1,14 +1,26 @@
 import {
   hasCompletePayOnDeliveryClassification,
   normalizePayOnDeliveryCheckoutGroup,
+  type PayOnDeliveryCheckoutGroup,
   payOnDeliveryReasonCopy,
   selectCheckoutGroupItems,
 } from '@baci/shared/contracts';
+import type { Href } from 'expo-router';
 import { useMerchantPaymentSettings } from '@/hooks/useMerchantPaymentSettings';
 import { usePayOnDeliveryEligibility } from '@/hooks/usePayOnDeliveryEligibility';
 import { getCartItemEffectivePrice } from '@/lib/cart-pricing';
 import type { CartItem } from '@/stores/cart-store';
 import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
+
+export function getCheckoutLoginHref(
+  checkoutGroup: PayOnDeliveryCheckoutGroup = 'all'
+): Href {
+  const returnTo =
+    checkoutGroup !== 'all'
+      ? encodeURIComponent(`/checkout?group=${checkoutGroup}`)
+      : '/checkout';
+  return `/auth/login?returnTo=${returnTo}` as Href;
+}
 
 export interface MobileCheckoutGroupBanner {
   group: 'pod' | 'prepaid';
@@ -221,6 +233,7 @@ export function useCheckoutPodScope({
       : null;
 
   return {
+    checkoutGroup,
     items: scopedItems,
     subtotal,
     scopedItemIds,

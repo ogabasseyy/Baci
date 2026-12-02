@@ -5,18 +5,12 @@ import {
 } from '../lib/gift-cards/petrock-worker';
 import { createGiftCardWorkerStore } from '../lib/gift-cards/petrock-worker-store';
 import { readGiftCardPetrockStatus } from '../lib/gift-cards/read-gift-card-petrock-status';
-import { giftCardWorkerConfigSchema } from '../schemas/gift-card-worker-config';
+import { giftCardWorkerCommandSchema } from '../schemas/gift-card-worker-command';
 import { readPilotPetrockOffer } from '../lib/gift-cards/pilot-petrock-offer';
 import { createPetrockClient } from '../lib/imei-providers/petrock/petrock-client';
 
-const config = giftCardWorkerConfigSchema.extend({
-  mode: z.enum(['submit', 'poll']),
-  orderId: z.uuid(),
-  feedbackUrl: z.url({ protocol: /^https$/ }),
-});
-
 async function main() {
-  const options = config.parse({
+  const options = giftCardWorkerCommandSchema.parse({
     databaseUrl: process.env.GIFT_CARD_WORKER_DATABASE_URL,
     petrockUrl: process.env.PETROCK_API_BASE_URL,
     petrockToken: process.env.PETROCK_API_TOKEN,

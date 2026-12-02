@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import { petrockGiftCardProductSchema } from '@/schemas/petrock-gift-card-product';
 import { createPetrockClient } from '../imei-providers/petrock/petrock-client';
 import { getPilotGiftCardOffer } from './get-pilot-gift-card-offer';
 
@@ -11,19 +11,6 @@ function toUsdCents(amount: string | number, allowFractionalCents = false) {
   }
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
 }
-
-const productResponse = z.object({
-  data: z.object({
-    currency: z.literal('USD'),
-    product: z.object({
-      name: z.string(),
-      price: z
-        .union([z.number(), z.string()])
-        .transform((amount) => toUsdCents(amount)),
-      fields: z.tuple([z.object({ name: z.literal('Quantity') })]),
-    }),
-  }),
-});
 
 export async function readPilotPetrockOffer(
   productId: string,
@@ -56,13 +43,13 @@ export async function readPilotPetrockOffer(
     ]);
     if (!product.ok || !account.ok || account.data.currency !== 'USD')
       return false;
-    const parsed = productResponse.safeParse(await product.json());
+    const parsed = petrockGiftCardProductSchema.safeParse(await product.json());
     const balanceCents = toUsdCents(account.data.balance, true);
     return (
       parsed.success &&
       parsed.data.data.product.name ===
         `PlayStation Gift Card [PSN] USA $${offer.denomination}` &&
-      parsed.data.data.product.price === offer.usdCents &&
+      toUsdCents(parsed.data.data.product.price) === offer.usdCents &&
       balanceCents !== null &&
       balanceCents >= offer.usdCents
     );

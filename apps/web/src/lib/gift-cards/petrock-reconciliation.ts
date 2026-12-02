@@ -1,19 +1,14 @@
 import 'server-only';
 
-import { z } from 'zod';
-import { giftCardWorkerConfigSchema } from '@/schemas/gift-card-worker-config';
+import { giftCardWebhookConfigSchema } from '@/schemas/gift-card-webhook-config';
 import { createPetrockClient } from '../imei-providers/petrock/petrock-client';
 import type { GiftCardCallback } from './petrock-worker';
 import { createGiftCardWorkerStore } from './petrock-worker-store';
 import { readGiftCardPetrockStatus } from './read-gift-card-petrock-status';
 import { reconcileGiftCardOrder } from './reconcile-gift-card-order';
 
-const callbackConfig = giftCardWorkerConfigSchema.extend({
-  databaseCa: z.string().trim().startsWith('-----BEGIN CERTIFICATE-----'),
-});
-
 export async function reconcileGiftCardCallback(callback: GiftCardCallback) {
-  const options = callbackConfig.parse({
+  const options = giftCardWebhookConfigSchema.parse({
     databaseUrl: process.env.GIFT_CARD_WEBHOOK_DATABASE_URL,
     databaseCa: process.env.GIFT_CARD_WEBHOOK_DATABASE_CA,
     petrockUrl: process.env.PETROCK_API_BASE_URL,

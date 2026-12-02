@@ -15,6 +15,9 @@ import {
 import {
   getAsyncStorageEntries,
   getStorageEntriesAcrossBackends,
+  hasMigratedLegacyKeys,
+  LEGACY_ASYNC_MIGRATION_MARKER_KEY,
+  markLegacyKeysMigrated,
   removeAsyncStorageItems,
 } from './storage-batch';
 
@@ -133,13 +136,14 @@ export const asyncStorage = {
     }
 
     const prefix = getOxygenStagingProfile()?.storagePrefix;
+    const normalized = prefix
+      ? keys
+          .filter((key) => key.startsWith(prefix))
+          .map((key) => key.slice(prefix.length))
+      : keys;
     return Array.from(
       new Set(
-        prefix
-          ? keys
-              .filter((key) => key.startsWith(prefix))
-              .map((key) => key.slice(prefix.length))
-          : keys
+        normalized.filter((key) => key !== LEGACY_ASYNC_MIGRATION_MARKER_KEY)
       )
     );
   },
@@ -211,16 +215,12 @@ export const syncStorage = {
   },
 };
 
-/**
- * Check if storage has been initialized
- */
+// Check if storage has been initialized
 export function isStorageReady(): boolean {
   return isStorageInitialized;
 }
 
-/**
- * Wait for storage initialization to complete
- */
+// Wait for storage initialization to complete
 export async function waitForStorageReady(): Promise<void> {
   if (isStorageInitialized) return;
   if (initializationPromise) {
@@ -233,9 +233,7 @@ export async function waitForStorageReady(): Promise<void> {
   }
 }
 
-/**
- * Initialize storage by loading persisted data into memory cache
- */
+// Initialize storage by loading persisted data into memory cache
 export function initializeStorage(keys: readonly string[]): Promise<void> {
   if (initializationPromise) {
     log.debug('Initialization already in progress, waiting...');
@@ -244,6 +242,12 @@ export function initializeStorage(keys: readonly string[]): Promise<void> {
 
   if (isStorageInitialized) {
     log.debug('Already initialized, skipping');
+    return Promise.resolve();
+  }
+
+  if (mmkvStorage && hasMigratedLegacyKeys(mmkvStorage, keys)) {
+    isStorageInitialized = true;
+    log.debug('Legacy keys already migrated to MMKV, skipping AsyncStorage');
     return Promise.resolve();
   }
 
@@ -268,9 +272,12 @@ export function initializeStorage(keys: readonly string[]): Promise<void> {
           }
         }
       }
-      if (mmkvStorage && migratedKeys.length > 0) {
-        await removeAsyncStorageItems(migratedKeys);
-        log.debug('Removed migrated legacy AsyncStorage keys');
+      if (mmkvStorage) {
+        if (migratedKeys.length > 0) {
+          await removeAsyncStorageItems(migratedKeys);
+          log.debug('Removed migrated legacy AsyncStorage keys');
+        }
+        markLegacyKeysMigrated(mmkvStorage, keys);
       }
       isStorageInitialized = true;
       log.debug('Initialization complete');

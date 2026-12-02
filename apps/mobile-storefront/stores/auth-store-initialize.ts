@@ -29,11 +29,83 @@ function deferAuthStateChange(work: () => Promise<void>) {
   }, 0);
 }
 
+async function resolveStartupMerchantId(
+  configuredMerchantId: string | undefined,
+  merchantSlug: string
+): Promise<string | null> {
+  const trimmedConfiguredId = configuredMerchantId?.trim();
+  if (trimmedConfiguredId) {
+    return trimmedConfiguredId;
+  }
+
+  const { data: merchant, error: merchantError } = await initTimeout(
+    supabase.from('merchants').select('id').eq('slug', merchantSlug).single(),
+    'merchant lookup'
+  );
+  const merchantValidation = MerchantRowSchema.safeParse(merchant);
+  return merchantError || !merchantValidation.success
+    ? null
+    : merchantValidation.data.id;
+}
+
+async function resolveStartupSession(
+  get: AuthStoreGet,
+  initGen: number
+): Promise<Session | null> {
+  let initialSession: Session | null = null;
+  let sessionError: unknown = null;
+  try {
+    const sessionResult = await initTimeout(
+      supabase.auth.getSession(),
+      'getSession'
+    );
+    initialSession = sessionResult.data.session;
+    sessionError = sessionResult.error;
+  } catch (sessionReadError) {
+    if (!isInitTimeoutError(sessionReadError, 'getSession')) {
+      throw sessionReadError;
+    }
+
+    log.warn(
+      'getSession timed out during startup; continuing as guest until auth state changes.',
+      sessionReadError
+    );
+  }
+  if (get()._initGen !== initGen) return null;
+  if (sessionError) throw sessionError;
+
+  let session = initialSession;
+  if (session) {
+    const { error: userError } = await initTimeout(
+      supabase.auth.getUser(),
+      'getUser'
+    );
+    if (get()._initGen !== initGen) return null;
+    if (userError && shouldInvalidateSessionOnGetUserError(userError)) {
+      const {
+        data: { session: refreshedSession },
+        error: refreshError,
+      } = await initTimeout(supabase.auth.refreshSession(), 'refreshSession');
+      if (get()._initGen !== initGen) return null;
+      if (refreshError || !refreshedSession) {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+        session = null;
+      } else {
+        session = refreshedSession;
+      }
+    }
+  }
+
+  return session;
+}
+
 export function createInitializeAction({
+  configuredMerchantId,
   get,
   merchantSlug,
   set,
 }: {
+  configuredMerchantId?: string;
   get: AuthStoreGet;
   merchantSlug: string;
   set: AuthStoreSet;
@@ -45,78 +117,35 @@ export function createInitializeAction({
       return;
     }
 
-    const initGen = Date.now();
+    const initGen = Math.max(Date.now(), state._initGen + 1);
     set({ _initializationInProgress: true, _initGen: initGen });
 
     try {
       set({ isLoading: true, error: null });
-      const { data: merchant, error: merchantError } = await initTimeout(
-        supabase
-          .from('merchants')
-          .select('id')
-          .eq('slug', merchantSlug)
-          .single(),
-        'merchant lookup'
-      );
+      const merchantPromise = resolveStartupMerchantId(
+        configuredMerchantId,
+        merchantSlug
+      ).then((merchantId) => {
+        if (get()._initGen === initGen) {
+          set({ merchantId });
+        }
+        return merchantId;
+      });
+      const [merchantOutcome, sessionOutcome] = await Promise.allSettled([
+        merchantPromise,
+        resolveStartupSession(get, initGen),
+      ]);
       if (get()._initGen !== initGen) return;
 
-      const merchantValidation = MerchantRowSchema.safeParse(merchant);
-      let resolvedMerchantId: string | null = null;
-      if (merchantError || !merchantValidation.success) {
-        set({ merchantId: null });
-      } else {
-        resolvedMerchantId = merchantValidation.data.id;
-        set({ merchantId: resolvedMerchantId });
+      if (merchantOutcome.status === 'rejected') {
+        throw merchantOutcome.reason;
+      }
+      if (sessionOutcome.status === 'rejected') {
+        throw sessionOutcome.reason;
       }
 
-      let initialSession: Session | null = null;
-      let sessionError: unknown = null;
-      try {
-        const sessionResult = await initTimeout(
-          supabase.auth.getSession(),
-          'getSession'
-        );
-        initialSession = sessionResult.data.session;
-        sessionError = sessionResult.error;
-      } catch (sessionReadError) {
-        if (!isInitTimeoutError(sessionReadError, 'getSession')) {
-          throw sessionReadError;
-        }
-
-        log.warn(
-          'getSession timed out during startup; continuing as guest until auth state changes.',
-          sessionReadError
-        );
-      }
-      if (get()._initGen !== initGen) return;
-      if (sessionError) throw sessionError;
-
-      let session = initialSession;
-      if (session) {
-        const { error: userError } = await initTimeout(
-          supabase.auth.getUser(),
-          'getUser'
-        );
-        if (get()._initGen !== initGen) return;
-        if (userError && shouldInvalidateSessionOnGetUserError(userError)) {
-          const {
-            data: { session: refreshedSession },
-            error: refreshError,
-          } = await initTimeout(
-            supabase.auth.refreshSession(),
-            'refreshSession'
-          );
-          if (get()._initGen !== initGen) return;
-          if (refreshError || !refreshedSession) {
-            await supabase.auth
-              .signOut({ scope: 'local' })
-              .catch(() => undefined);
-            session = null;
-          } else {
-            session = refreshedSession;
-          }
-        }
-      }
+      const resolvedMerchantId = merchantOutcome.value;
+      const session = sessionOutcome.value;
 
       if (session?.user) {
         set({

@@ -12,12 +12,13 @@ import { createOAuthActions } from './auth-store-oauth';
 export type { AuthState, Customer } from './auth-store.types';
 
 const MERCHANT_SLUG = CONFIG.MERCHANT_SLUG;
+const CONFIGURED_MERCHANT_ID = CONFIG.MERCHANT_ID;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   session: null,
   customer: null,
-  merchantId: null,
+  merchantId: CONFIGURED_MERCHANT_ID || null,
   isLoading: true,
   isInitialized: false,
   error: null,
@@ -26,6 +27,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   _initGen: 0,
 
   initialize: createInitializeAction({
+    configuredMerchantId: CONFIGURED_MERCHANT_ID,
     get,
     merchantSlug: MERCHANT_SLUG,
     set,

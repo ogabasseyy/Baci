@@ -16,6 +16,53 @@ type AsyncStorageBatchExtensions = typeof AsyncStorage & {
 
 type StorageEntry = [string, string | null];
 
+export const LEGACY_ASYNC_MIGRATION_MARKER_KEY =
+  '__baci_legacy_async_migrated_v1';
+
+interface MmkvMarkerStorage {
+  getString(key: string): string | undefined;
+  set(key: string, value: string): void;
+}
+
+function readMigratedLegacyKeySet(native: MmkvMarkerStorage): Set<string> {
+  const raw = native.getString(
+    oxygenStagingStorageKey(LEGACY_ASYNC_MIGRATION_MARKER_KEY)
+  );
+  if (!raw) return new Set();
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((k): k is string => typeof k === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function hasMigratedLegacyKeys(
+  native: MmkvMarkerStorage,
+  keys: readonly string[]
+): boolean {
+  if (keys.length === 0) return true;
+  const migrated = readMigratedLegacyKeySet(native);
+  return keys.every((key) => migrated.has(key));
+}
+
+export function markLegacyKeysMigrated(
+  native: MmkvMarkerStorage,
+  keys: readonly string[]
+): void {
+  if (keys.length === 0) return;
+  const migrated = readMigratedLegacyKeySet(native);
+  for (const key of keys) {
+    migrated.add(key);
+  }
+  native.set(
+    oxygenStagingStorageKey(LEGACY_ASYNC_MIGRATION_MARKER_KEY),
+    JSON.stringify([...migrated].sort())
+  );
+}
+
 const batchStorage = AsyncStorage as AsyncStorageBatchExtensions;
 
 export async function getAsyncStorageEntries(

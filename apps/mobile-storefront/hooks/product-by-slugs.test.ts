@@ -24,8 +24,7 @@ jest.mock('@/lib/api', () => ({
   withSupabaseRetry: (fn: () => unknown) => fn(),
 }));
 jest.mock('@/hooks/product-hydration', () => ({
-  hydrateRowsNeedingStorefrontVariants: (rows: unknown) => mockHydrate(rows),
-  hydrateRowsNeedingBaseInventory: (rows: unknown) => mockHydrate(rows),
+  hydrateProductRows: (rows: unknown) => mockHydrate(rows),
 }));
 jest.mock('./product-transform', () => ({
   transformProduct: (row: unknown) => row,

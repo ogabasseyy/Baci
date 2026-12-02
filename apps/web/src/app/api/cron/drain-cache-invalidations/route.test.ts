@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  createServiceClient: vi.fn(),
+  createCacheInvalidationWriter: vi.fn(),
   drain: vi.fn(),
 }));
 vi.mock('@/lib/drain-storefront-cache-invalidation', () => ({
   drainStorefrontCacheInvalidation: mocks.drain,
 }));
-vi.mock('@/lib/supabase/service', () => ({
-  createServiceClient: mocks.createServiceClient,
+vi.mock('@/lib/cache-invalidation-writer', () => ({
+  createCacheInvalidationWriter: mocks.createCacheInvalidationWriter,
 }));
 
 import { GET } from './route';
@@ -42,27 +42,26 @@ function request(secret = 'cron-secret') {
 }
 
 describe('GET /api/cron/drain-cache-invalidations', () => {
-  const rpc = vi.fn();
+  const claimCacheInvalidations = vi.fn();
+  const finishCacheInvalidation = vi.fn();
+  const hasCacheInvalidationDeadLetters = vi.fn();
   let claimCalls = 0;
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv('CRON_SECRET', 'cron-secret');
-    mocks.createServiceClient.mockReturnValue({ rpc });
-    claimCalls = 0;
-    rpc.mockImplementation((name: string) => {
-      if (name === 'claim_cache_invalidations') {
-        claimCalls += 1;
-        return Promise.resolve({
-          data: claimCalls === 1 ? [claim] : [],
-          error: null,
-        });
-      }
-      if (name === 'has_cache_invalidation_dead_letters') {
-        return Promise.resolve({ data: false, error: null });
-      }
-      return Promise.resolve({ data: true, error: null });
+    mocks.createCacheInvalidationWriter.mockReturnValue({
+      claimCacheInvalidations,
+      finishCacheInvalidation,
+      hasCacheInvalidationDeadLetters,
     });
+    claimCalls = 0;
+    claimCacheInvalidations.mockImplementation(() => {
+      claimCalls += 1;
+      return Promise.resolve(claimCalls === 1 ? [claim] : []);
+    });
+    finishCacheInvalidation.mockResolvedValue(true);
+    hasCacheInvalidationDeadLetters.mockResolvedValue(false);
     mocks.drain.mockResolvedValue({ ok: true });
   });
 
@@ -75,24 +74,38 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
       failed: 0,
       deadLettersPresent: false,
     });
-    expect(rpc).toHaveBeenNthCalledWith(1, 'claim_cache_invalidations', {
-      p_batch_size: 5,
-      p_worker_id: expect.stringMatching(/^next-cron-/),
-    });
-    const finishArgs = rpc.mock.calls[1]?.[1];
-    expect(finishArgs).toMatchObject({ p_succeeded: true });
-    expect(finishArgs).not.toHaveProperty('p_error_code');
-    expect(finishArgs).not.toHaveProperty('p_retry_after_seconds');
+    expect(claimCacheInvalidations).toHaveBeenNthCalledWith(
+      1,
+      5,
+      expect.stringMatching(/^next-cron-/)
+    );
+    const finishArgs = finishCacheInvalidation.mock.calls[0]?.[0];
+    expect(finishArgs).toMatchObject({ succeeded: true });
+    expect(finishArgs).not.toHaveProperty('errorCode');
+    expect(finishArgs).not.toHaveProperty('retryAfterSeconds');
     expect(mocks.drain.mock.invocationCallOrder[0]).toBeLessThan(
-      rpc.mock.invocationCallOrder[1]
+      finishCacheInvalidation.mock.invocationCallOrder[0]
     );
   });
-  it('rejects an invalid secret before constructing privileged authority', async () => {
+
+  it('rejects an invalid secret before constructing restricted writer authority', async () => {
     const response = await GET(request('wrong'));
 
     expect(response.status).toBe(401);
-    expect(mocks.createServiceClient).not.toHaveBeenCalled();
+    expect(mocks.createCacheInvalidationWriter).not.toHaveBeenCalled();
   });
+
+  it('returns 503 when the restricted cache-invalidation writer is not configured', async () => {
+    mocks.createCacheInvalidationWriter.mockReturnValueOnce(null);
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'Cache invalidation writer is not configured',
+    });
+  });
+
   it('records a retry when an outer stage is not confirmed', async () => {
     mocks.drain.mockResolvedValue({
       errorCode: 'cloudflare_request_failed',
@@ -109,13 +122,11 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
       failed: 1,
       deadLettersPresent: false,
     });
-    expect(rpc).toHaveBeenNthCalledWith(
-      2,
-      'finish_cache_invalidation',
+    expect(finishCacheInvalidation).toHaveBeenCalledWith(
       expect.objectContaining({
-        p_error_code: 'cloudflare_request_failed',
-        p_retry_after_seconds: 120,
-        p_succeeded: false,
+        errorCode: 'cloudflare_request_failed',
+        retryAfterSeconds: 120,
+        succeeded: false,
       })
     );
   });
@@ -124,15 +135,9 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
     const firstClaim = makeClaim(1);
     const secondClaim = makeClaim(2);
     const batches = [[firstClaim, secondClaim], []];
-    rpc.mockImplementation((name: string) => {
-      if (name === 'claim_cache_invalidations') {
-        return Promise.resolve({ data: batches.shift() ?? [], error: null });
-      }
-      if (name === 'has_cache_invalidation_dead_letters') {
-        return Promise.resolve({ data: false, error: null });
-      }
-      return Promise.resolve({ data: true, error: null });
-    });
+    claimCacheInvalidations.mockImplementation(() =>
+      Promise.resolve(batches.shift() ?? [])
+    );
     mocks.drain
       .mockRejectedValueOnce(new Error('unexpected provider failure'))
       .mockResolvedValueOnce({ ok: true });
@@ -146,21 +151,19 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
       failed: 1,
       deadLettersPresent: false,
     });
-    expect(rpc).toHaveBeenNthCalledWith(
-      2,
-      'finish_cache_invalidation',
+    expect(finishCacheInvalidation).toHaveBeenNthCalledWith(
+      1,
       expect.objectContaining({
-        p_claim_token: firstClaim.claim_token,
-        p_error_code: 'drain_unexpected_failure',
-        p_succeeded: false,
+        claimToken: firstClaim.claim_token,
+        errorCode: 'drain_unexpected_failure',
+        succeeded: false,
       })
     );
-    expect(rpc).toHaveBeenNthCalledWith(
-      3,
-      'finish_cache_invalidation',
+    expect(finishCacheInvalidation).toHaveBeenNthCalledWith(
+      2,
       expect.objectContaining({
-        p_claim_token: secondClaim.claim_token,
-        p_succeeded: true,
+        claimToken: secondClaim.claim_token,
+        succeeded: true,
       })
     );
   });
@@ -171,15 +174,9 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
       [makeClaim(3)],
       [],
     ];
-    rpc.mockImplementation((name: string) => {
-      if (name === 'claim_cache_invalidations') {
-        return Promise.resolve({ data: batches.shift() ?? [], error: null });
-      }
-      if (name === 'has_cache_invalidation_dead_letters') {
-        return Promise.resolve({ data: false, error: null });
-      }
-      return Promise.resolve({ data: true, error: null });
-    });
+    claimCacheInvalidations.mockImplementation(() =>
+      Promise.resolve(batches.shift() ?? [])
+    );
 
     const response = await GET(request());
 
@@ -190,23 +187,14 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
       failed: 0,
       deadLettersPresent: false,
     });
-    expect(
-      rpc.mock.calls.filter(([name]) => name === 'claim_cache_invalidations')
-    ).toHaveLength(3);
+    expect(claimCacheInvalidations).toHaveBeenCalledTimes(3);
   });
 
   it('stops at the fixed target budget even while full batches remain ready', async () => {
     let nextIndex = 1;
-    rpc.mockImplementation((name: string) => {
-      if (name === 'claim_cache_invalidations') {
-        const batch = Array.from({ length: 2 }, () => makeClaim(nextIndex++));
-        return Promise.resolve({ data: batch, error: null });
-      }
-      if (name === 'has_cache_invalidation_dead_letters') {
-        return Promise.resolve({ data: false, error: null });
-      }
-      return Promise.resolve({ data: true, error: null });
-    });
+    claimCacheInvalidations.mockImplementation(() =>
+      Promise.resolve(Array.from({ length: 2 }, () => makeClaim(nextIndex++)))
+    );
 
     const response = await GET(request());
 
@@ -217,9 +205,7 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
       failed: 0,
       deadLettersPresent: false,
     });
-    expect(
-      rpc.mock.calls.filter(([name]) => name === 'claim_cache_invalidations')
-    ).toHaveLength(5);
+    expect(claimCacheInvalidations).toHaveBeenCalledTimes(5);
   });
 
   it('stops claiming when the invocation reaches the reserved time cutoff', async () => {
@@ -228,18 +214,7 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
       .mockReturnValueOnce(1_000)
       .mockReturnValueOnce(1_000)
       .mockReturnValue(31_000);
-    rpc.mockImplementation((name: string) => {
-      if (name === 'claim_cache_invalidations') {
-        return Promise.resolve({
-          data: [makeClaim(1), makeClaim(2)],
-          error: null,
-        });
-      }
-      if (name === 'has_cache_invalidation_dead_letters') {
-        return Promise.resolve({ data: false, error: null });
-      }
-      return Promise.resolve({ data: true, error: null });
-    });
+    claimCacheInvalidations.mockResolvedValue([makeClaim(1), makeClaim(2)]);
 
     const response = await GET(request());
     now.mockRestore();
@@ -251,21 +226,12 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
       failed: 0,
       deadLettersPresent: false,
     });
-    expect(
-      rpc.mock.calls.filter(([name]) => name === 'claim_cache_invalidations')
-    ).toHaveLength(1);
+    expect(claimCacheInvalidations).toHaveBeenCalledTimes(1);
   });
 
-  it('returns a fixed non-2xx alert while terminal dead letters exist', async () => {
-    rpc.mockImplementation((name: string) => {
-      if (name === 'claim_cache_invalidations') {
-        return Promise.resolve({ data: [], error: null });
-      }
-      if (name === 'has_cache_invalidation_dead_letters') {
-        return Promise.resolve({ data: true, error: null });
-      }
-      return Promise.resolve({ data: true, error: null });
-    });
+  it('reports deadLettersPresent=true while terminal dead letters exist', async () => {
+    claimCacheInvalidations.mockResolvedValue([]);
+    hasCacheInvalidationDeadLetters.mockResolvedValue(true);
 
     const response = await GET(request());
 
@@ -274,18 +240,10 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
   });
 
   it('fails closed when the dead-letter alert state cannot be read', async () => {
-    rpc.mockImplementation((name: string) => {
-      if (name === 'claim_cache_invalidations') {
-        return Promise.resolve({ data: [], error: null });
-      }
-      if (name === 'has_cache_invalidation_dead_letters') {
-        return Promise.resolve({
-          data: null,
-          error: { message: 'database unavailable' },
-        });
-      }
-      return Promise.resolve({ data: true, error: null });
-    });
+    claimCacheInvalidations.mockResolvedValue([]);
+    hasCacheInvalidationDeadLetters.mockRejectedValue(
+      new Error('database unavailable')
+    );
 
     const response = await GET(request());
 

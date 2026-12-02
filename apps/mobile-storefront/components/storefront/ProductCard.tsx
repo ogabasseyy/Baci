@@ -41,24 +41,37 @@ interface ProductCardProps {
   modernSearch?: boolean;
   footer?: ReactNode;
   variant?: 'grid' | 'editorial' | 'list';
+  screenWidth?: number;
   onPress?: () => void;
   onPressIn?: () => void;
   onWishlistToggle?: (product: Product) => void;
   blurhash?: string;
 }
 
-export function ProductCard({
+function ProductCardAutoWidth(props: ProductCardProps) {
+  const { width } = useWindowDimensions();
+  return <ProductCardContent {...props} screenWidth={width} />;
+}
+
+export function ProductCard(props: ProductCardProps) {
+  if (typeof props.screenWidth === 'number') {
+    return <ProductCardContent {...props} screenWidth={props.screenWidth} />;
+  }
+  return <ProductCardAutoWidth {...props} />;
+}
+
+function ProductCardContent({
   product,
   neutralPrice = false,
   modernSearch = false,
   footer,
   variant = 'grid',
+  screenWidth,
   onPress,
   onPressIn,
   onWishlistToggle,
   blurhash = DEFAULT_BLURHASH,
-}: ProductCardProps) {
-  const { width: screenWidth } = useWindowDimensions();
+}: ProductCardProps & { screenWidth: number }) {
   const gridWidth = (screenWidth - 48) / 2;
 
   const scale = useSharedValue(1);

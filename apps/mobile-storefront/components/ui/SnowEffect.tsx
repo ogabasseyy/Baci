@@ -14,17 +14,24 @@ import { palette } from '@/constants/Colors';
 import { SEASONAL } from '@/lib/seasonal';
 import { useThemeStore } from '@/stores/theme-store';
 import { getSnowflakeShadowStyle } from './SnowEffect.shadows';
+import { useStartupMotionEnabled } from './useStartupMotionEnabled';
 
-const NUM_SNOWFLAKES = 40; // Optimized for performance
+const NUM_SNOWFLAKES_ANDROID = 18;
+const NUM_SNOWFLAKES_DEFAULT = 32;
 // Static decorative list: positional ids are stable keys because the
 // flakes never reorder (module scope — allocated once, not per render).
-const SNOWFLAKE_IDS: number[] = Array.from(
-  { length: NUM_SNOWFLAKES },
+const ANDROID_SNOWFLAKE_IDS: number[] = Array.from(
+  { length: NUM_SNOWFLAKES_ANDROID },
   (_, position) => position
 );
-const snowflakeShadowStyle = getSnowflakeShadowStyle(
-  Platform.OS === 'web' ? 'web' : 'native'
+const DEFAULT_SNOWFLAKE_IDS: number[] = Array.from(
+  { length: NUM_SNOWFLAKES_DEFAULT },
+  (_, position) => position
 );
+const snowflakeShadowStyle =
+  Platform.OS === 'android'
+    ? null
+    : getSnowflakeShadowStyle(Platform.OS === 'web' ? 'web' : 'native');
 
 /**
  * Individual Snowflake with Parallax properties
@@ -120,12 +127,16 @@ export function SnowEffect() {
   // M34 fix: Use useWindowDimensions() hook instead of stale Dimensions.get('window')
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
+  const startupMotionEnabled = useStartupMotionEnabled();
 
-  if (!tokens.isSanta || reducedMotion) return null;
+  if (!tokens.isSanta || reducedMotion || !startupMotionEnabled) return null;
+
+  const flakeIds =
+    Platform.OS === 'android' ? ANDROID_SNOWFLAKE_IDS : DEFAULT_SNOWFLAKE_IDS;
 
   return (
     <View style={styles.container}>
-      {SNOWFLAKE_IDS.map((id) => (
+      {flakeIds.map((id) => (
         <Snowflake
           key={id}
           index={id}

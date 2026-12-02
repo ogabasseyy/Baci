@@ -17,6 +17,17 @@ DECLARE
   confirmation record;
   now_ms bigint := floor(extract(epoch from clock_timestamp()) * 1000);
 BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM (VALUES ('anon'), ('authenticated'), ('service_role'), ('gift_card_petrock_worker')) AS callers(role_name)
+    WHERE has_function_privilege(
+      callers.role_name,
+      'private.is_gift_card_petrock_pilot_order(uuid,uuid,text,bigint)',
+      'EXECUTE'
+    )
+  ) THEN
+    RAISE EXCEPTION 'Direct execution of the pilot predicate must be revoked';
+  END IF;
   IF has_function_privilege('anon','public.confirm_gift_card_wallet_quote(text,text)','EXECUTE')
      OR has_table_privilege('authenticated','public.gift_card_wallet_orders','SELECT') THEN
     RAISE EXCEPTION 'Unexpected access grants';

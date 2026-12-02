@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
+import { PILOT_PRODUCT_ID } from './get-pilot-gift-card-offer';
 import { confirmGiftCardPilot, issueGiftCardPilotQuote } from './pilot-wallet';
-
-import { PILOT_PRODUCT_ID } from './pilot-wallet-config';
 
 const approved = 1655000;
 const userId = '10000000-0000-4000-8000-000000000001';

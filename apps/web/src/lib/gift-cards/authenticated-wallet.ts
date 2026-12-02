@@ -4,7 +4,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { createClient } from '@/lib/supabase/server';
-import { getPilotGiftCardOffer } from './pilot-wallet-config';
+import { getPilotGiftCardOffer } from './get-pilot-gift-card-offer';
 import { getGiftCardPreviewCatalog } from './preview-catalog';
 import { getGiftCardQuote } from './quote';
 

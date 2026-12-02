@@ -2,8 +2,8 @@ import 'server-only';
 
 import { createCipheriv, randomBytes } from 'node:crypto';
 import postgres from 'postgres';
+import { getPilotGiftCardOffer } from './get-pilot-gift-card-offer';
 import type { GiftCardWorkerDependencies } from './petrock-worker';
-import { getPilotGiftCardOffer } from './pilot-wallet-config';
 
 export function createGiftCardWorkerStore({
   databaseUrl,

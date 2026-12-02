@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { PILOT_PRODUCT_ID } from './get-pilot-gift-card-offer';
 import { readPilotPetrockOffer } from './pilot-petrock-offer';
-import { PILOT_PRODUCT_ID } from './pilot-wallet-config';
 
 const getAccount = vi.hoisted(() => vi.fn());
 vi.mock('../imei-providers/petrock/petrock-client', () => ({

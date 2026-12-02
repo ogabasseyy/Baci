@@ -81,6 +81,7 @@ describe('createPetrockClient', () => {
       data: { quantity: 1, status: 'rejected', replay: 'Order Rejected' },
       ok: true,
     },
+    { data: { status: 'rejected', order_uuid: 'order-123' }, ok: true },
     { data: { quantity: 2, status: 'rejected' }, ok: false },
     {
       data: { quantity: 1, status: 'success', replay: 'synthetic' },

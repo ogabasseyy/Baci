@@ -213,9 +213,9 @@ export function createPetrockClient({
         ((requireOrderUuid || order.order_uuid !== undefined) &&
           order.order_uuid !== orderUuid) ||
         (terminal &&
-          !legacyRejection &&
-          ((requireTerminalOrderUuid && order.order_uuid === undefined) ||
-            (allowLegacyGiftCardRejection && order.reference_id === undefined)))
+          requireTerminalOrderUuid &&
+          order.order_uuid === undefined &&
+          !legacyRejection)
       ) {
         return {
           kind: 'invalid_response',

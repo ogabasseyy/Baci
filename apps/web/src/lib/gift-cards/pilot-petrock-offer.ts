@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 import { createPetrockClient } from '../imei-providers/petrock/petrock-client';
-import { getPilotGiftCardOffer } from './pilot-wallet-config';
+import { getPilotGiftCardOffer } from './get-pilot-gift-card-offer';
 
 function toUsdCents(amount: string | number, allowFractionalCents = false) {
   const match = /^(\d{1,6})(?:\.(\d{1,2})(\d*))?$/.exec(String(amount));

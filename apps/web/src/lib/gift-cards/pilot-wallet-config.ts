@@ -2,35 +2,16 @@ import 'server-only';
 
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
+import {
+  getPilotGiftCardOffer,
+  PILOT_PRODUCT_ID,
+} from './get-pilot-gift-card-offer';
 
 const settings = z.object({
   userId: z.uuid(),
   orderId: z.uuid(),
   presentationKey: z.string().min(32),
 });
-
-export const PILOT_PRODUCT_ID = '2844';
-export const PILOT_SUPPLIER_USD_CENTS = 1027;
-
-const pilotOffers = new Map([
-  [
-    PILOT_PRODUCT_ID,
-    {
-      usdCents: PILOT_SUPPLIER_USD_CENTS,
-      denomination: 10,
-      minKobo: 1_000_000,
-      maxKobo: 3_000_000,
-    },
-  ],
-  [
-    '3633',
-    { usdCents: 442, denomination: 4, minKobo: 300_000, maxKobo: 999_999 },
-  ],
-]);
-
-export function getPilotGiftCardOffer(productId: string) {
-  return pilotOffers.get(productId);
-}
 
 const approvedAmount = z
   .string()

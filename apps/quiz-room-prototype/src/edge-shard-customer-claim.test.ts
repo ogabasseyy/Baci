@@ -175,5 +175,48 @@ describe('edge-shard-customer-claim', () => {
         normalizedEmailHashes: [EMAIL_1],
       },
     });
+
+    // Provisional reuse with same checkInRequestId ALSO returns pending stale cleanup
+    const { txn: provTxn } = makeTxn({
+      'cust:e1:cust-2': {
+        ...expiredProvisional,
+        customerId: 'cust-2',
+        deviceHash: DEV_2,
+        normalizedEmailHash: EMAIL_2,
+        staleDeviceHashes: [DEV_1],
+        staleEmailHashes: [EMAIL_1],
+        checkInRequestId: 'prov-retry-req',
+        provisional: true,
+        provisionalExpiresAtMs: 99_000,
+      },
+    });
+    const provRetry = await handleCustomerAdmissionInTxn(
+      provTxn,
+      {
+        kind: 'customer_admission',
+        key: 'cust:e1:cust-2',
+        record: {
+          admissionId: '33333333-3333-4333-8333-333333333333',
+          customerId: 'cust-2',
+          userId: 'user-2',
+          deviceHash: DEV_2,
+          normalizedEmailHash: EMAIL_2,
+          checkInRequestId: 'prov-retry-req',
+          admittedAtMs: 45_000,
+          provisional: true,
+          provisionalExpiresAtMs: 75_000,
+        },
+      },
+      99_000,
+      bump
+    );
+    expect(provRetry.outcome).toMatchObject({
+      ok: true,
+      reused: true,
+      replacedProvisional: {
+        deviceHashes: [DEV_1],
+        normalizedEmailHashes: [EMAIL_1],
+      },
+    });
   });
 });

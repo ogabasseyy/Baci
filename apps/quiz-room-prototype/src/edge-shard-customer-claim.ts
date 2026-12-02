@@ -112,6 +112,21 @@ export async function handleFinalizeAdmissionInTxn(
   };
 }
 
+function pendingCleanupFrom(
+  existing: StoredEdgeAdmission,
+  currentEmailHash?: string
+): { deviceHashes: string[]; normalizedEmailHashes: string[] } | undefined {
+  const deviceHashes = (existing.staleDeviceHashes ?? []).filter(
+    (d) => d && d !== existing.deviceHash
+  );
+  const normalizedEmailHashes = (existing.staleEmailHashes ?? []).filter(
+    (h) => h && h !== currentEmailHash
+  );
+  return deviceHashes.length > 0 || normalizedEmailHashes.length > 0
+    ? { deviceHashes, normalizedEmailHashes }
+    : undefined;
+}
+
 export async function handleCustomerAdmissionInTxn(
   txn: Txn,
   req: Extract<EdgeShardClaimRequest, { kind: 'customer_admission' }>,
@@ -154,11 +169,16 @@ export async function handleCustomerAdmissionInTxn(
         req.record.provisional &&
         existing.checkInRequestId === req.record.checkInRequestId
       ) {
+        const pending = pendingCleanupFrom(
+          existing,
+          req.record.normalizedEmailHash
+        );
         return {
           outcome: {
             ok: true,
             admissionId: existing.admissionId,
             reused: true,
+            ...(pending ? { replacedProvisional: pending } : {}),
           },
           createdNew: false,
           nextExpiry: await bumpRetention(txn, retAt),
@@ -187,25 +207,16 @@ export async function handleCustomerAdmissionInTxn(
       tracked.push(req.record.normalizedEmailHash);
       await txn.put(req.key, { ...existing, normalizedEmailHashes: tracked });
     }
-    const pendingDevices = (existing.staleDeviceHashes ?? []).filter(
-      (d) => d && d !== existing.deviceHash
-    );
-    const pendingEmails = (existing.staleEmailHashes ?? []).filter(
-      (h) => h && h !== req.record.normalizedEmailHash
+    const pending = pendingCleanupFrom(
+      existing,
+      req.record.normalizedEmailHash
     );
     return {
       outcome: {
         ok: true,
         admissionId: existing.admissionId,
         reused: true,
-        ...(pendingDevices.length > 0 || pendingEmails.length > 0
-          ? {
-              replacedProvisional: {
-                deviceHashes: pendingDevices,
-                normalizedEmailHashes: pendingEmails,
-              },
-            }
-          : {}),
+        ...(pending ? { replacedProvisional: pending } : {}),
       },
       createdNew: false,
       nextExpiry: await bumpRetention(txn, retAt),

@@ -233,15 +233,7 @@ BEGIN
   -- still be cancelled: it is listed only once the money is on its way.
   -- A goal of its own: the real schema refuses new funding for a goal whose
   -- cancel is under way (the goal above), with P0001.
-  INSERT INTO public.customer_savings_goals (
-    id, merchant_id, customer_id, product_id, title, target_amount, current_amount,
-    contribution_amount, contribution_frequency, start_date, maturity_date, source_mode,
-    terms_accepted_at, non_withdrawable_accepted_at)
-  VALUES ('f9a10000-0000-4000-8000-0000000000f9', c_merchant, c_neighbour,
-    'f9a10000-0000-4000-8000-0000000000a4', 'Held add goal',
-    10000, 0, 1000, 'daily',
-    (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date,
-    (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date + 30, 'manual', now(), now());
+  PERFORM pg_temp.seed_wallet_activity_held_add_goal(c_merchant, c_neighbour);
   INSERT INTO piggyvest_primary.savings_operations (
     id, integration_id, intent_id, goal_id, amount_kobo, source_wallet_id,
     destination_wallet_id, reference, state, created_at)

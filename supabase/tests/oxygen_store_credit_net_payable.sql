@@ -1,5 +1,6 @@
 -- Rollback-only SQL regression coverage for Oxygen store credit + net payable invariants.
 BEGIN;
+\ir oxygen_store_credit_net_payable.fixture.inc.sql
 SELECT pg_catalog.set_config('app.audit_actor_user_id','ec310000-0000-4000-8000-000000000001',true);
 SELECT pg_catalog.set_config('request.jwt.claim.role','service_role',true);
 SELECT pg_catalog.set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -243,15 +244,7 @@ BEGIN
       ('ec310000-0000-4000-8000-000000000030','ec310000-0000-4000-8000-000000000004','ec310000-0000-4000-8000-000000000003','redemption','pending',10000,0,'order_redemption','ec310000-0000-4000-8000-000000000018'),
       ('ec310000-0000-4000-8000-000000000030','ec310000-0000-4000-8000-000000000004','ec310000-0000-4000-8000-000000000003','credit','completed',20000,20000,'order_reversal','ec310000-0000-4000-8000-000000000016');
 
-    INSERT INTO public.customer_savings_goals(
-      id,merchant_id,customer_id,product_id,title,target_amount,current_amount,contribution_amount,
-      contribution_frequency,start_date,maturity_date,source_mode,status,completed_at,
-      terms_accepted_at,non_withdrawable_accepted_at
-    ) VALUES
-      ('ec310000-0000-4000-8000-000000000034','ec310000-0000-4000-8000-000000000003','ec310000-0000-4000-8000-000000000004','ec310000-0000-4000-8000-000000000031','Goal Reversed',50000,50000,1000,'daily',
-        (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date,
-        (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date,
-        'manual','completed',now(),now(),now());
+    PERFORM pg_temp.seed_oxygen_reversal_savings_goal();
 
     INSERT INTO public.customer_savings_redemptions(goal_id,merchant_id,customer_id,order_id,amount,idempotency_key,metadata)
     VALUES

@@ -96,6 +96,36 @@ describe('PostHogClientBootstrap navigation', () => {
     }
   });
 
+  it('skips the post-LCP stagger when user interaction ends the LCP wait', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveLcpWindow: () => void = () => undefined;
+      mocks.waitForLcpWindowEnd.mockImplementationOnce(
+        () =>
+          new Promise<undefined>((resolve) => {
+            resolveLcpWindow = () => resolve(undefined);
+          })
+      );
+      vi.stubGlobal('location', {
+        pathname: '/',
+        href: 'https://usebaci.com/',
+      });
+      const { PostHogClientBootstrap } = await importPostHogClientBootstrap();
+
+      render(<PostHogClientBootstrap />);
+      fireDeferredBoot('idle');
+
+      // Shopper interacts while LCP wait is still pending, resolving it.
+      window.dispatchEvent(new Event('pointerdown'));
+      resolveLcpWindow();
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mocks.initializePostHogBrowser).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('skips the LCP wait when the boot is triggered by an early interaction', async () => {
     // An early pointer/key interaction means the shopper is already engaging:
     // booting must not wait out the LCP window, or autocapture installs too

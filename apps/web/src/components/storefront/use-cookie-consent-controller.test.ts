@@ -171,14 +171,26 @@ describe('useCookieConsentController', () => {
     expect(result.current.isVisible).toBe(true);
   });
 
-  it('shows immediately on first user interaction before LCP settles', () => {
+  it('waits for the first click to complete instead of mounting synchronously on pointerdown', () => {
     mocks.waitForLcpWindowEnd.mockReturnValueOnce(new Promise(() => undefined));
 
     const { result } = renderHook(useCookieConsentController);
     expect(result.current.isVisible).toBe(false);
 
+    // pointerdown must NOT mount the fixed bottom banner synchronously or it
+    // would intercept the completing pointerup/click on a bottom control.
     act(() => {
       fireEvent.pointerDown(window);
+    });
+    expect(result.current.isVisible).toBe(false);
+
+    act(() => {
+      fireEvent.click(window);
+    });
+    expect(result.current.isVisible).toBe(false);
+
+    act(() => {
+      vi.advanceTimersByTime(0);
     });
     expect(result.current.isVisible).toBe(true);
   });

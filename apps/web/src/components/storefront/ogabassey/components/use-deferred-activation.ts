@@ -1,7 +1,7 @@
 'use client';
 
 import type React from 'react';
-import { startTransition, useEffect, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { armDeferredPostLcpTriggers } from './deferred-post-lcp-triggers';
 
 export interface DeferredActivationOptions {
@@ -33,6 +33,8 @@ export interface DeferredActivationOptions {
   /** Optional element observed with IntersectionObserver to activate on approach. */
   viewportTargetRef?: React.RefObject<HTMLElement | null>;
   viewportRootMargin?: string;
+  /** Called when activation is triggered by user interaction or scroll. */
+  onInteractionActivate?: () => void;
 }
 
 export function useDeferredActivation({
@@ -48,8 +50,14 @@ export function useDeferredActivation({
   interactionTargetRef,
   viewportTargetRef,
   viewportRootMargin = '400px 0px',
+  onInteractionActivate,
 }: DeferredActivationOptions) {
   const [isActivated, setIsActivated] = useState(false);
+  const onInteractionActivateRef = useRef(onInteractionActivate);
+
+  useEffect(() => {
+    onInteractionActivateRef.current = onInteractionActivate;
+  }, [onInteractionActivate]);
 
   // Reset activation inline during render when the feature gets disabled, so
   // a disabled feature never paints a stale activated frame.
@@ -156,6 +164,7 @@ export function useDeferredActivation({
     };
     const handleInteraction = () => {
       removeInteractionListeners();
+      onInteractionActivateRef.current?.();
       if (deferInteractionActivationUntilNextPaint) {
         schedulePostPaintInteractionActivation();
         return;

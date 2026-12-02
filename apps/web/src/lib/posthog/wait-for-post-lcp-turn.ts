@@ -2,6 +2,8 @@ export interface PostLcpTurnOptions {
   signal?: AbortSignal;
   useIdleCallback?: boolean;
   idleTimeoutMs?: number;
+  /** Resolves immediately if the shopper interacts during the stagger wait. */
+  cancelOnInteraction?: boolean;
 }
 
 /**
@@ -23,6 +25,7 @@ export function waitForPostLcpTurn(
     const signal = options?.signal;
     const useIdleCallback = options?.useIdleCallback ?? false;
     const idleTimeoutMs = options?.idleTimeoutMs ?? 150;
+    const cancelOnInteraction = options?.cancelOnInteraction ?? false;
     let settled = false;
     let timerId: ReturnType<typeof setTimeout> | undefined;
     let idleId: number | undefined;
@@ -41,6 +44,10 @@ export function waitForPostLcpTurn(
         idleId = undefined;
       }
       signal?.removeEventListener('abort', done);
+      if (cancelOnInteraction) {
+        window.removeEventListener('pointerdown', done);
+        window.removeEventListener('keydown', done);
+      }
     };
 
     const done = () => {
@@ -65,6 +72,13 @@ export function waitForPostLcpTurn(
     };
 
     signal?.addEventListener('abort', done, { once: true });
+    if (cancelOnInteraction) {
+      window.addEventListener('pointerdown', done, {
+        once: true,
+        passive: true,
+      });
+      window.addEventListener('keydown', done, { once: true });
+    }
 
     if (delayMs > 0) {
       timerId = setTimeout(scheduleIdleOrFinish, delayMs);

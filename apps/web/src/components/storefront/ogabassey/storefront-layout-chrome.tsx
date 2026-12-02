@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import type React from 'react';
-import { lazy, Suspense, useRef } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { useCartSafe } from '@/hooks/cart';
 import type { MerchantData } from '@/hooks/merchant/types';
 import {
@@ -13,6 +13,7 @@ import {
 } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { DeferredShellFeature } from './components/deferred-shell-feature';
 import { GoogleAdManager } from './components/GoogleAdManager';
+import { OfflineNotice } from './components/OfflineNotice';
 import { OgabasseyNavbar as Navbar } from './layout/navbar';
 import {
   type OgabasseyChromeSection,
@@ -150,6 +151,8 @@ export function OgabasseyLayoutChrome({
   const cart = useCartSafe();
   const isCartOpen = cart?.isCartOpen === true;
   const footerFallbackRef = useRef<HTMLElement | null>(null);
+  const [overlayActivatedByInteraction, setOverlayActivatedByInteraction] =
+    useState(false);
   const resolvedHideNavigation = shouldHideOgabasseyNavigation(
     pathname,
     hideNavigation
@@ -191,10 +194,18 @@ export function OgabasseyLayoutChrome({
       >
         <Suspense
           fallback={
-            <StorefrontSemanticFooterFallback
-              basePath={basePath}
-              merchant={merchant}
-            />
+            <>
+              <StorefrontSemanticFooterFallback
+                basePath={basePath}
+                merchant={merchant}
+              />
+              {isCartOpen && (
+                <output
+                  aria-label="Loading cart"
+                  className="fixed inset-y-0 right-0 z-[60] w-screen max-w-md bg-[var(--store-background)] shadow-2xl"
+                />
+              )}
+            </>
           }
         >
           <StorefrontDeferredFooterChrome
@@ -207,17 +218,23 @@ export function OgabasseyLayoutChrome({
   }
 
   return (
-    <DeferredShellFeature
-      timeoutMs={6000}
-      activateOnIdle={false}
-      activateOnInteraction
-      activateOnScroll
-      deferTimeoutUntilLcp
-      deferInteractionActivationUntilNextPaint
-    >
-      <Suspense fallback={null}>
-        <StorefrontDeferredOverlayChrome />
-      </Suspense>
-    </DeferredShellFeature>
+    <>
+      <OfflineNotice />
+      <DeferredShellFeature
+        timeoutMs={6000}
+        activateOnIdle={false}
+        activateOnInteraction
+        activateOnScroll
+        deferTimeoutUntilLcp
+        deferInteractionActivationUntilNextPaint
+        onInteractionActivate={() => setOverlayActivatedByInteraction(true)}
+      >
+        <Suspense fallback={null}>
+          <StorefrontDeferredOverlayChrome
+            initialEngaged={overlayActivatedByInteraction}
+          />
+        </Suspense>
+      </DeferredShellFeature>
+    </>
   );
 }

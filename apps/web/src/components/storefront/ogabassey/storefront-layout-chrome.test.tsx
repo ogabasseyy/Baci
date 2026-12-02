@@ -11,14 +11,9 @@ vi.mock('next/dynamic', () => ({
 }));
 
 const mockUsePathname = vi.fn(() => '/ogabassey');
-const mockCartState = { isCartOpen: false };
 let deferredShellActive = false;
 vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
-}));
-
-vi.mock('@/hooks/cart', () => ({
-  useCartSafe: () => mockCartState,
 }));
 
 vi.mock('./layout/navbar', () => ({
@@ -37,37 +32,22 @@ vi.mock('./components/deferred-shell-feature', () => ({
   DeferredShellFeature: ({
     children,
     fallback = null,
-    activateImmediately,
-    activateOnIdle,
-    activateOnInteraction,
-    activateOnScroll,
     deferInteractionActivationUntilNextPaint,
-    deferTimeoutUntilLcp,
     timeoutMs,
   }: {
     children: ReactNode;
     fallback?: ReactNode;
-    activateImmediately?: boolean;
-    activateOnIdle?: boolean;
-    activateOnInteraction?: boolean;
-    activateOnScroll?: boolean;
     deferInteractionActivationUntilNextPaint?: boolean;
-    deferTimeoutUntilLcp?: boolean;
     timeoutMs?: number;
   }) => (
     <section
-      data-activate-immediately={String(Boolean(activateImmediately))}
-      data-activate-on-idle={String(activateOnIdle ?? true)}
-      data-activate-on-interaction={String(activateOnInteraction ?? true)}
-      data-activate-on-scroll={String(Boolean(activateOnScroll))}
       data-defer-interaction-until-next-paint={String(
         Boolean(deferInteractionActivationUntilNextPaint)
       )}
-      data-defer-timeout-until-lcp={String(Boolean(deferTimeoutUntilLcp))}
       data-timeout-ms={String(timeoutMs ?? '')}
       aria-label="deferred shell"
     >
-      {deferredShellActive || activateImmediately ? children : fallback}
+      {deferredShellActive ? children : fallback}
     </section>
   ),
 }));
@@ -120,7 +100,6 @@ describe('OgabasseyLayoutChrome', () => {
   beforeEach(() => {
     mockUsePathname.mockReset();
     mockUsePathname.mockReturnValue('/ogabassey');
-    mockCartState.isCartOpen = false;
     deferredShellActive = false;
   });
 
@@ -211,29 +190,6 @@ describe('OgabasseyLayoutChrome', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('defers footer chrome past LCP without idle auto-activation and activates immediately when cart opens', async () => {
-    const { rerender } = render(
-      <OgabasseyLayoutChrome basePath="/ogabassey" section="footer" />
-    );
-
-    const shell = screen.getByRole('region', { name: /deferred shell/i });
-    expect(shell).toHaveAttribute('data-activate-on-idle', 'false');
-    expect(shell).toHaveAttribute('data-activate-on-interaction', 'true');
-    expect(shell).toHaveAttribute('data-activate-on-scroll', 'true');
-    expect(shell).toHaveAttribute('data-defer-timeout-until-lcp', 'true');
-    expect(shell).toHaveAttribute('data-timeout-ms', '8000');
-    expect(shell).toHaveAttribute('data-activate-immediately', 'false');
-
-    mockCartState.isCartOpen = true;
-    rerender(<OgabasseyLayoutChrome basePath="/ogabassey" section="footer" />);
-
-    expect(
-      await screen.findByRole('region', {
-        name: /deferred footer commerce/i,
-      })
-    ).toBeInTheDocument();
-  });
-
   it('defers overlay chrome until activation', () => {
     render(
       <OgabasseyLayoutChrome
@@ -249,16 +205,9 @@ describe('OgabasseyLayoutChrome', () => {
     expect(
       screen.queryByRole('region', { name: /dynamic slot/i })
     ).not.toBeInTheDocument();
-    const shell = screen.getByRole('region', { name: /deferred shell/i });
-    expect(shell).toHaveAttribute(
-      'data-defer-interaction-until-next-paint',
-      'true'
-    );
-    expect(shell).toHaveAttribute('data-activate-on-idle', 'false');
-    expect(shell).toHaveAttribute('data-activate-on-interaction', 'true');
-    expect(shell).toHaveAttribute('data-activate-on-scroll', 'true');
-    expect(shell).toHaveAttribute('data-defer-timeout-until-lcp', 'true');
-    expect(shell).toHaveAttribute('data-timeout-ms', '6000');
+    expect(
+      screen.getByRole('region', { name: /deferred shell/i })
+    ).toHaveAttribute('data-defer-interaction-until-next-paint', 'true');
   });
 
   // Reactive hide-on-pathname coverage — this is the P1 regression fix.

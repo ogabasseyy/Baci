@@ -71,4 +71,20 @@ describe('waitForPostLcpTurn', () => {
     expect(resolved).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('resolves immediately on user interaction when cancelOnInteraction is enabled', async () => {
+    let resolved = false;
+    const pending = waitForPostLcpTurn(500, {
+      cancelOnInteraction: true,
+    }).then(() => {
+      resolved = true;
+    });
+
+    expect(vi.getTimerCount()).toBe(1);
+    window.dispatchEvent(new Event('pointerdown'));
+    await pending;
+
+    expect(resolved).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

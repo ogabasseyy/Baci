@@ -112,7 +112,35 @@ describe('OrderSuccessInvoiceCta', () => {
     ).toHaveAttribute('href', '/test-store/receipts');
   });
 
-  it('gives guests the pending action until delivery lands', () => {
+  it('gives guests a direct proforma PDF download link when a tracking token is present', () => {
+    render(
+      <OrderSuccessInvoiceCta
+        archiveHref={asRoute('/test-store/receipts')}
+        isAuthed={false}
+        isDelivered={false}
+        isInvoice
+        merchantSlug="test-store"
+        order={paidOrder({
+          payment_status: 'unpaid',
+          tracking_token: 'track-token-123',
+        })}
+      />
+    );
+
+    expect(
+      screen.getByRole('link', { name: /download proforma invoice pdf/i })
+    ).toHaveAttribute(
+      'href',
+      '/api/storefront/orders/order-123/invoice?merchant_slug=test-store&token=track-token-123'
+    );
+    expect(
+      screen.getByText(
+        /proforma invoice pdf is being prepared — we'll email it to buyer@example\.com/i
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('gives guests the pending action without a download link when no tracking token is present', () => {
     render(
       <OrderSuccessInvoiceCta
         archiveHref={asRoute('/test-store/receipts')}

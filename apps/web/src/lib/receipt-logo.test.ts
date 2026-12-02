@@ -93,6 +93,31 @@ describe('receipt logo safety', () => {
     );
   });
 
+  it('allows merchant-uploaded logos under /merchants/ on the media CDN', async () => {
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==',
+            'base64'
+          ),
+          { headers: { 'content-type': 'image/png' }, status: 200 }
+        )
+      );
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await expect(
+      resolveReceiptLogoDataUri({
+        ...baseMerchant,
+        logo_url:
+          'https://cdn.ogabassey.com/merchants/ogabassey/uploads/ogabassey-logo-2026-v1.png',
+      })
+    ).resolves.toBe(
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=='
+    );
+  });
+
   it('accepts a verified raster when a trusted origin returns octet-stream', async () => {
     const png = await sharp({
       create: { width: 1, height: 1, channels: 3, background: '#ffffff' },

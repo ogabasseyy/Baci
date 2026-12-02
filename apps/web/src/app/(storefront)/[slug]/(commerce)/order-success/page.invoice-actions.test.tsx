@@ -38,9 +38,11 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+let mockBasePath = '/test-store';
+
 vi.mock('@/hooks/use-merchant-client', () => ({
   useMerchantSafe: () => ({
-    basePath: '/test-store',
+    basePath: mockBasePath,
     merchant: mockMerchant,
   }),
 }));
@@ -79,6 +81,7 @@ vi.mock('./verify-bnpl-settlement-proof', () => ({
 describe('storefront order success page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockBasePath = '/test-store';
     mockCustomerSessionStatus = 'guest';
     mockSearchParams.mockReturnValue(
       new URLSearchParams({
@@ -103,7 +106,7 @@ describe('storefront order success page', () => {
     global.fetch = mockFetch as unknown as typeof fetch;
   });
 
-  it('shows guests the emailed invoice action instead of the archive link', async () => {
+  it('shows guests a direct proforma PDF download link and the pending email notice', async () => {
     mockSearchParams.mockReturnValue(
       new URLSearchParams({
         orderId: 'order-123',
@@ -129,18 +132,29 @@ describe('storefront order success page', () => {
 
     render(<OrderSuccessPage />);
 
-    // Anonymous: the /receipts archive would only bounce to login.
-    // Delivery runs in after(), after this lookup: until the server
-    // delivery flag lands, the action must promise preparation — never
-    // a sent PDF that may not exist yet.
+    // Anonymous guest with a valid tracking token gets an immediate
+    // token-authenticated proforma PDF download instead of bouncing to
+    // /receipts login, alongside the accurate delivery status notice.
     expect(
       await screen.findByText(
         /proforma invoice pdf is being prepared — we'll email it to buyer@example\.com/i
       )
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('link', { name: /download proforma invoice pdf/i })
-    ).toBeNull();
+      screen.getByRole('link', { name: /download proforma invoice pdf/i })
+    ).toHaveAttribute(
+      'href',
+      '/api/storefront/orders/order-123/invoice?merchant_slug=test-store&token=track-token-123'
+    );
+  });
+
+  it('links Continue Shopping to "/" on custom domains where basePath is empty', async () => {
+    mockBasePath = '';
+    render(<OrderSuccessPage />);
+
+    expect(
+      await screen.findByRole('link', { name: /continue shopping/i })
+    ).toHaveAttribute('href', '/');
   });
 
   it('suppresses invoice actions for cancelled orders', async () => {

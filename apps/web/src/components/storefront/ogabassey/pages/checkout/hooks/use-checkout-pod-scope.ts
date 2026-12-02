@@ -43,20 +43,18 @@ export function useCheckoutPodGroup({
     items: cart,
   });
 
-  const scopedGroupNeedsResolution =
-    checkoutGroup !== 'all' && podMasterEnabled && cart.length > 0;
+  const scopedGroupNeedsResolution = checkoutGroup !== 'all' && cart.length > 0;
 
-  const hasCompleteClassification = hasCompletePayOnDeliveryClassification(
-    cart,
-    fullPod.eligibility
-  );
+  const hasCompleteClassification =
+    podMasterEnabled &&
+    hasCompletePayOnDeliveryClassification(cart, fullPod.eligibility);
 
   const awaitingGroupResolution =
-    scopedGroupNeedsResolution && fullPod.loading;
+    scopedGroupNeedsResolution && podMasterEnabled && fullPod.loading;
 
   const scopedGroupResolutionFailed =
     scopedGroupNeedsResolution &&
-    !fullPod.loading &&
+    !awaitingGroupResolution &&
     !hasCompleteClassification;
 
   const scopedGroupBlocked =

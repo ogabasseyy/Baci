@@ -2,11 +2,12 @@ import type { PayOnDeliveryGroupSummary } from '@baci/shared/contracts';
 import { useEffect, useState } from 'react';
 import { useMerchantPaymentSettings } from '@/hooks/useMerchantPaymentSettings';
 import { usePayOnDeliveryEligibility } from '@/hooks/usePayOnDeliveryEligibility';
+import { getCartItemEffectivePrice } from '@/lib/cart-pricing';
 import type { CartItem } from '@/stores/cart-store';
 
 function computeGroupTotal(items: readonly CartItem[]): number {
   return items.reduce((sum, item) => {
-    const unitPrice = item.negotiatedPrice ?? item.price;
+    const unitPrice = getCartItemEffectivePrice(item);
     const lineTotal = unitPrice * item.quantity;
     const assurance = item.hasAssurance
       ? Math.round(lineTotal * (item.assuranceRate ?? 0.05))

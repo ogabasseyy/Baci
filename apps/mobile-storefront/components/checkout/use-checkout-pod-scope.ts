@@ -41,7 +41,8 @@ export function useCheckoutPodScope({
   merchantSlug,
   isPrizeSimulation = false,
 }: UseCheckoutPodScopeParams) {
-  const { data: paymentSettings } = useMerchantPaymentSettings();
+  const { data: paymentSettings, isLoading: paymentSettingsLoading } =
+    useMerchantPaymentSettings();
   const podMasterEnabled =
     !isPrizeSimulation && paymentSettings?.pay_on_delivery_enabled === true;
   const checkoutGroup = normalizePayOnDeliveryCheckoutGroup(groupParam);
@@ -55,21 +56,19 @@ export function useCheckoutPodScope({
   });
 
   const scopedGroupNeedsResolution =
-    !isPrizeSimulation &&
-    checkoutGroup !== 'all' &&
+    !isPrizeSimulation && checkoutGroup !== 'all' && allItems.length > 0;
+
+  const hasCompleteClassification =
     podMasterEnabled &&
-    allItems.length > 0;
+    hasCompletePayOnDeliveryClassification(allItems, fullPod.eligibility);
 
-  const hasCompleteClassification = hasCompletePayOnDeliveryClassification(
-    allItems,
-    fullPod.eligibility
-  );
-
-  const awaitingGroupResolution = scopedGroupNeedsResolution && fullPod.loading;
+  const awaitingGroupResolution =
+    scopedGroupNeedsResolution &&
+    (Boolean(paymentSettingsLoading) || (podMasterEnabled && fullPod.loading));
 
   const scopedGroupResolutionFailed =
     scopedGroupNeedsResolution &&
-    !fullPod.loading &&
+    !awaitingGroupResolution &&
     !hasCompleteClassification;
 
   const scopedGroupBlocked =

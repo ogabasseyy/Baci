@@ -244,6 +244,29 @@ describe('useCheckoutPodScope (mobile-storefront)', () => {
     expect(result.current.subtotal).toBe(0);
   });
 
+  it('blocks scoped ?group=pod checkout fail-closed when POD master toggle is disabled', () => {
+    (useMerchantPaymentSettings as jest.Mock).mockReturnValue({
+      data: { pay_on_delivery_enabled: false },
+      isLoading: false,
+    });
+
+    const { result } = renderHook(() =>
+      useCheckoutPodScope({
+        allItems: MIXED_ITEMS,
+        allSubtotal: 700000,
+        groupParam: 'pod',
+        clearCart: jest.fn(),
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'ogabassey',
+      })
+    );
+
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.scopedGroupStatus).toBe('error');
+    expect(result.current.items).toEqual([]);
+    expect(result.current.subtotal).toBe(0);
+  });
+
   it('fails closed on POD eligibility when cart items have no evaluable UUID product IDs', () => {
     const legacyItems = [
       {

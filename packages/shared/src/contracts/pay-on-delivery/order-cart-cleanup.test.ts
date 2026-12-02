@@ -50,7 +50,7 @@ describe('order-cart-cleanup shared state machine', () => {
     expect(second.outcome).toEqual({ status: 'full' });
   });
 
-  it('prunes expired entries during parse while preserving active ones', () => {
+  it('converts expired subset entries into safe expired tombstones that never fall back to clear_all on local carts', () => {
     const t0 = 1_700_000_000_000;
     let state = parseOrderCartCleanupState(null, t0);
     state = recordOrderCartCleanupInState(
@@ -73,10 +73,24 @@ describe('order-cart-cleanup shared state machine', () => {
       raw,
       t0 + ORDER_CART_CLEANUP_TTL_MS + 1
     );
-    expect(parsed.pending['order-old']).toBeUndefined();
+    expect(parsed.pending['order-old']).toEqual({ kind: 'expired' });
     expect(parsed.pending['order-fresh']).toEqual(
       expect.objectContaining({ kind: 'subset', lineIds: ['line-2'] })
     );
+
+    const consumed = consumeOrderCartCleanupInState(parsed, ['order-old']);
+    expect(consumed.changed).toBe(true);
+    expect(consumed.outcome).toEqual({ status: 'expired' });
+    expect(
+      resolveOrderCartCleanupAction(consumed.outcome, {
+        sharedCartEnabled: false,
+      })
+    ).toEqual({ action: 'noop' });
+    expect(
+      resolveOrderCartCleanupAction(consumed.outcome, {
+        sharedCartEnabled: true,
+      })
+    ).toEqual({ action: 'refresh_shared' });
   });
 
   it('resolves cleanup actions consistently for local vs shared carts', () => {

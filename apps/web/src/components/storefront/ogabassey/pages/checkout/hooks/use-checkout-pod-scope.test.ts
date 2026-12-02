@@ -263,6 +263,23 @@ describe('useCheckoutPodGroup & useActiveGroupPodEligibility', () => {
     expect(result.current.groupedCart).toEqual([]);
   });
 
+  it('blocks scoped ?group=pod checkout fail-closed when POD master toggle is disabled', () => {
+    const { result } = renderHook(() =>
+      useCheckoutPodGroup({
+        cart: MIXED_CART,
+        groupParam: 'pod',
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: false,
+        currencyCode: 'NGN',
+      })
+    );
+
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.scopedGroupResolutionFailed).toBe(true);
+    expect(result.current.groupedCart).toEqual([]);
+  });
+
   it('fails closed on POD eligibility for ?group=pod when cart items have no evaluable UUID product IDs', () => {
     const nonUuidCart = [
       { id: 'legacy-item', cartItemId: 'c1', name: 'Legacy', price: 50000, quantity: 1 },

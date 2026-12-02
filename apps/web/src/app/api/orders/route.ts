@@ -110,7 +110,8 @@ import { replayAdmittedOxygenOrder } from './replay-admitted-oxygen-order';
 import { resolveOrderCartAuthority } from './resolve-order-cart-authority';
 
 function isPayOnDelivery(paymentMethod: string): boolean {
-  return paymentMethod === 'pod' || paymentMethod === 'pay_on_delivery';
+  const normalized = paymentMethod.trim().toLowerCase();
+  return normalized === 'pod' || normalized === 'pay_on_delivery';
 }
 
 // Both storefront clients mint high-entropy keys (web: UUID, native: 16

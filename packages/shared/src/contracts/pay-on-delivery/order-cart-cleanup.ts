@@ -3,7 +3,8 @@ export const ORDER_CART_CLEANUP_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type OrderCartCleanupEntry =
   | { kind: 'full'; expiresAt?: number }
-  | { kind: 'subset'; lineIds: string[]; expiresAt?: number };
+  | { kind: 'subset'; lineIds: string[]; expiresAt?: number }
+  | { kind: 'expired' };
 
 export interface OrderCartCleanupState {
   pending: Record<string, OrderCartCleanupEntry>;
@@ -12,6 +13,7 @@ export interface OrderCartCleanupState {
 
 export type ConsumedOrderCartCleanup =
   | { status: 'already_cleaned' }
+  | { status: 'expired' }
   | { status: 'subset'; lineIds: string[] }
   | { status: 'full' }
   | { status: 'unknown' };
@@ -49,13 +51,19 @@ function parsePendingEntry(
     lineIds?: unknown;
     expiresAt?: unknown;
   };
+  if (candidate.kind === 'expired') {
+    return { kind: 'expired' };
+  }
   const expiresAt =
     typeof candidate.expiresAt === 'number' &&
     Number.isFinite(candidate.expiresAt)
       ? candidate.expiresAt
       : undefined;
   if (expiresAt !== undefined && expiresAt <= nowMs) {
-    return null;
+    // Preserve an expired tombstone instead of dropping the record to 'unknown'
+    // so a late-verified partial checkout (>24h) never falls back to clear_all
+    // on a local cart and wipes the unpurchased POD group.
+    return { kind: 'expired' };
   }
   if (candidate.kind === 'full') {
     return expiresAt !== undefined
@@ -179,6 +187,10 @@ export function consumeOrderCartCleanupInState(
       matched = entry;
       break;
     }
+    if (entry.kind === 'expired') {
+      matched = entry;
+      continue;
+    }
     matched ??= entry;
   }
 
@@ -199,7 +211,9 @@ export function consumeOrderCartCleanupInState(
     outcome:
       matched.kind === 'subset'
         ? { status: 'subset', lineIds: matched.lineIds }
-        : { status: 'full' },
+        : matched.kind === 'expired'
+          ? { status: 'expired' }
+          : { status: 'full' },
     changed: true,
   };
 }
@@ -228,6 +242,11 @@ export function resolveOrderCartCleanupAction(
 ): OrderCartCleanupAction {
   if (outcome.status === 'already_cleaned') {
     return { action: 'noop' };
+  }
+  if (outcome.status === 'expired') {
+    return sharedCartEnabled
+      ? { action: 'refresh_shared' }
+      : { action: 'noop' };
   }
   if (outcome.status === 'subset') {
     return sharedCartEnabled

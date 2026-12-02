@@ -11,6 +11,10 @@ import {
   useState,
 } from 'react';
 import { useChatwootCustomerLink } from '@/hooks/use-chatwoot-customer-link';
+import {
+  loadChatwootInlineCartBridge,
+  preloadChatwootInlineCartBridge,
+} from './chatwoot-inline-cart-bridge-loader';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
 import {
   type ChatwootWidgetConfig,
@@ -18,29 +22,9 @@ import {
   useChatwootWidgetLifecycle,
 } from './use-chatwoot-widget-lifecycle';
 
-let bridgeLoaderPromise: Promise<
-  typeof import('./ogabassey/components/chat/chatwoot-inline-cart-bridge').ChatwootInlineCartBridge
-> | null = null;
-
-function loadChatwootInlineCartBridge() {
-  bridgeLoaderPromise ??= import(
-    './ogabassey/components/chat/chatwoot-inline-cart-bridge'
-  )
-    .then((mod) => mod.ChatwootInlineCartBridge)
-    .catch((error: unknown) => {
-      bridgeLoaderPromise = null;
-      throw error;
-    });
-  return bridgeLoaderPromise;
-}
-
 const ChatwootInlineCartBridge = dynamic(loadChatwootInlineCartBridge, {
   ssr: false,
 });
-
-function preloadChatwootInlineCartBridge() {
-  void loadChatwootInlineCartBridge().catch(() => undefined);
-}
 
 export {
   CHATWOOT_OPEN_EVENT,

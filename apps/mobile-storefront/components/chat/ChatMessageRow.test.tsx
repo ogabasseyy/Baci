@@ -52,7 +52,7 @@ describe('ChatMessageRow', () => {
 
     expect(screen.getByText('Show me phones')).toBeOnTheScreen();
     expect(screen.queryByText('✨')).toBeNull();
-    expect(screen.queryByText('🎅')).toBeNull();
+    expect(screen.queryByTestId('santa-head-avatar')).toBeNull();
   });
 
   it('uses the Santa avatar in santa mode', () => {
@@ -60,7 +60,7 @@ describe('ChatMessageRow', () => {
       <ChatMessageRow item={baseMessage} santaMode={true} colors={colors} />
     );
 
-    expect(UNSAFE_getByProps({ children: '🎅' })).toBeTruthy();
+    expect(UNSAFE_getByProps({ testID: 'santa-head-avatar' })).toBeTruthy();
   });
 
   it('opens verified storefront product links in assistant messages', () => {

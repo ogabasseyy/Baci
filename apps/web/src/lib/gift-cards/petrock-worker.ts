@@ -87,6 +87,14 @@ export async function reconcileGiftCardOrder(
     return { status: 'pending' };
   }
 
+  if (
+    callback &&
+    order.providerOrderId === callback.providerOrderId &&
+    ((order.status === 'fulfilled' && callback.status === 'success') ||
+      (order.status === 'refunded' && callback.status === 'reject'))
+  ) {
+    return { status: 'already_settled' };
+  }
   if (order.status !== 'submitted' || !order.providerOrderId) {
     return { status: 'not_pollable' };
   }
@@ -106,9 +114,7 @@ export async function reconcileGiftCardOrder(
   if (callback && callback.status !== status) {
     return { status: 'review', reason: 'status_mismatch' };
   }
-  // The callback supplies the merchant reference on Petrock's legacy read
-  // path. Both callback IDs must already match the persisted placement.
-  if (referenceId === undefined && status === 'success' && !callback) {
+  if (referenceId === undefined && status === 'success') {
     return { status: 'review', reason: 'missing_reference' };
   }
   if (

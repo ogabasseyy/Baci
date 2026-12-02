@@ -184,7 +184,7 @@ export function createPetrockClient({
       {
         requireOrderUuid = false,
         requireTerminalOrderUuid = false,
-        allowLegacyGiftCardStatus = false,
+        allowLegacyGiftCardRejection = false,
       } = {}
     ): Promise<PetrockClientResult<PetrockOrder>> {
       const result = await request(
@@ -203,8 +203,9 @@ export function createPetrockClient({
       }
       const { data: order } = parsed.data;
       const terminal = order.status === 'success' || order.status === 'reject';
-      const legacySingleOrder =
-        allowLegacyGiftCardStatus &&
+      const legacyRejection =
+        allowLegacyGiftCardRejection &&
+        order.status === 'reject' &&
         parsed.data.status === 'success' &&
         parsed.data.code === 200 &&
         order.quantity === 1;
@@ -212,9 +213,9 @@ export function createPetrockClient({
         ((requireOrderUuid || order.order_uuid !== undefined) &&
           order.order_uuid !== orderUuid) ||
         (terminal &&
-          !legacySingleOrder &&
+          !legacyRejection &&
           ((requireTerminalOrderUuid && order.order_uuid === undefined) ||
-            (allowLegacyGiftCardStatus && order.reference_id === undefined)))
+            (allowLegacyGiftCardRejection && order.reference_id === undefined)))
       ) {
         return {
           kind: 'invalid_response',

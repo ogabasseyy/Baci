@@ -1,14 +1,11 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { z } from 'zod';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { reconcileGiftCardCallback } from '@/lib/gift-cards/petrock-reconciliation';
 
-const feedbackSchema = z.object({
-  reference_id: z.uuid(),
-  // Mirrors the supplier ID accepted by record_gift_card_petrock_submission.
-  order_id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
-  status: z.enum(['success', 'rejected']),
-});
+import {
+  petrockGiftCardCallbackSchema,
+  petrockGiftCardCallbackTokenSchema,
+} from '@/schemas/petrock-gift-card-callback';
 
 export async function POST(
   request: Request,
@@ -16,10 +13,9 @@ export async function POST(
 ) {
   const { token } = await params;
   const expected = process.env.GIFT_CARD_PETROCK_CALLBACK_TOKEN;
-  const tokenSchema = z.string().regex(/^[a-f0-9]{64}$/);
   if (
-    !tokenSchema.safeParse(expected).success ||
-    !tokenSchema.safeParse(token).success
+    !petrockGiftCardCallbackTokenSchema.safeParse(expected).success ||
+    !petrockGiftCardCallbackTokenSchema.safeParse(token).success
   ) {
     return new Response(null, { status: 404 });
   }
@@ -34,7 +30,7 @@ export async function POST(
       status: body.reason === 'too_large' ? 413 : 400,
     });
   }
-  const feedback = feedbackSchema.safeParse(body.body);
+  const feedback = petrockGiftCardCallbackSchema.safeParse(body.body);
   if (!feedback.success) return new Response(null, { status: 400 });
 
   const { reference_id, order_id, status } = feedback.data;
@@ -44,6 +40,12 @@ export async function POST(
       providerOrderId: order_id,
       status: status === 'success' ? 'success' : 'reject',
     });
+    if (outcome.status === 'not_found' || outcome.status === 'not_pollable') {
+      console.warn(
+        '[gift-card-petrock-callback] Unmatched pilot callback',
+        outcome.status
+      );
+    }
     if (outcome.status === 'pending' || outcome.status === 'review') {
       return new Response(null, { status: 503 });
     }

@@ -83,6 +83,10 @@ describe('createPetrockClient', () => {
     },
     { data: { quantity: 2, status: 'rejected' }, ok: false },
     {
+      data: { quantity: 1, status: 'success', replay: 'synthetic' },
+      ok: false,
+    },
+    {
       data: { quantity: 1, status: 'rejected', order_uuid: 'another-order' },
       ok: false,
     },
@@ -96,7 +100,7 @@ describe('createPetrockClient', () => {
     await expect(
       client.getOrder('order-123', {
         requireTerminalOrderUuid: true,
-        allowLegacyGiftCardStatus: true,
+        allowLegacyGiftCardRejection: true,
       })
     ).resolves.toMatchObject({ ok });
   });

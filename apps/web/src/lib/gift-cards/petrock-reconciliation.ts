@@ -135,11 +135,11 @@ export async function reconcileGiftCardCallback(callback: GiftCardCallback) {
         ...store,
         // The persisted supplier ID came from authenticated placement for
         // this merchant order. The callback only selects that saved pair.
-        // Dhru's legacy single-order response omits IDs even at completion.
+        // The legacy rejection may omit IDs. Success must echo both.
         poll: (id) =>
           provider.getOrder(id, {
             requireTerminalOrderUuid: true,
-            allowLegacyGiftCardStatus: true,
+            allowLegacyGiftCardRejection: true,
           }),
       },
       callback

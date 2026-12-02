@@ -76,3 +76,20 @@ it('accepts the entire persisted supplier order ID range', async () => {
   );
   expect(reconcile).toHaveBeenCalledOnce();
 });
+
+it('warns about unmatched pilot callbacks and keeps duplicate acknowledgements quiet', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    reconcile
+      .mockResolvedValueOnce({ status: 'not_found' })
+      .mockResolvedValueOnce({ status: 'already_settled' });
+    expect((await post(feedback)).status).toBe(200);
+    expect((await post(feedback)).status).toBe(200);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      '[gift-card-petrock-callback] Unmatched pilot callback',
+      'not_found'
+    );
+  } finally {
+    warn.mockRestore();
+  }
+});

@@ -178,7 +178,6 @@ const submitted = {
 };
 
 it.each([
-  ['success', 'synthetic voucher'],
   ['reject', 'Order Rejected'],
 ] as const)('captures a verified %s when a matched callback supplies both omitted IDs', async (status, replay) => {
   const deps = setup();
@@ -209,6 +208,27 @@ it.each([
   );
 });
 
+it('leaves callback success for review when the authenticated reply omits the merchant reference', async () => {
+  const deps = setup();
+  deps.read.mockResolvedValue(submitted);
+  deps.poll.mockResolvedValue({
+    ok: true,
+    data: {
+      orderUuid: submitted.providerOrderId,
+      status: 'success',
+      replay: 'synthetic',
+    },
+  });
+  await expect(
+    reconcileGiftCardOrder(paid.id, deps, {
+      orderId: paid.id,
+      providerOrderId: submitted.providerOrderId,
+      status: 'success',
+    })
+  ).resolves.toEqual({ status: 'review', reason: 'missing_reference' });
+  expect(deps.recordResult).not.toHaveBeenCalled();
+});
+
 it('waits for the submission receipt and acknowledges a replay after settlement', async () => {
   const deps = setup();
   deps.read
@@ -224,7 +244,7 @@ it('waits for the submission receipt and acknowledges a replay after settlement'
   ).resolves.toEqual({ status: 'pending' });
   await expect(
     reconcileGiftCardOrder(paid.id, deps, callback)
-  ).resolves.toEqual({ status: 'not_pollable' });
+  ).resolves.toEqual({ status: 'already_settled' });
   expect(deps.poll).not.toHaveBeenCalled();
   expect(deps.recordResult).not.toHaveBeenCalled();
 });

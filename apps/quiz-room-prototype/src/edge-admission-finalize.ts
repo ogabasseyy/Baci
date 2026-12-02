@@ -1,5 +1,6 @@
 import { QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
+import { rollbackShardOwner } from './edge-admission-purge';
 import {
   readCommittedCustomerAdmissionWithRetry,
   type StoredCustomerSummary,
@@ -142,10 +143,30 @@ export async function finalizeOriginAdmissionInShards(params: {
       }),
     });
   if (!res.ok) {
+    // If a privacy purge fenced/deleted the customer after our initial read,
+    // immediately roll back any dependent owner claims we just promoted/recreated.
+    if (res.status === 403 || res.status === 404) {
+      await Promise.allSettled([
+        rollbackShardOwner(
+          params.getCoordinatorStub,
+          `edge-adm-dev:${params.eventId}:${existing.deviceHash.slice(0, 2)}`,
+          `dev:${params.eventId}:${existing.deviceHash}`,
+          params.customerId
+        ),
+        ...activeEmails.map((emailHash) =>
+          rollbackShardOwner(
+            params.getCoordinatorStub,
+            `edge-adm-email:${params.eventId}:${emailHash.slice(0, 2)}`,
+            `email:${params.eventId}:${emailHash}`,
+            params.customerId
+          )
+        ),
+      ]);
+    }
     throw new QuizRoomError(
       'QUIZ_ADMISSION_FINALIZE_FAILED',
       `Failed to finalize customer admission shard (${res.status})`,
-      503
+      res.status === 403 || res.status === 409 ? res.status : 503
     );
   }
   const body = (await res.json().catch(() => null)) as {

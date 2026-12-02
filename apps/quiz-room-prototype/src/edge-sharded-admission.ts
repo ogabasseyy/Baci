@@ -145,6 +145,7 @@ export async function admitAcrossShardedEdgeStores(params: {
   });
 
   let emailCreated = false;
+  let customerWriteAttempted = false;
   try {
     if (emailShard && emailKey) {
       const emailClaim = await postShardClaim(
@@ -166,6 +167,7 @@ export async function admitAcrossShardedEdgeStores(params: {
       emailCreated = Boolean(emailClaim.created);
     }
 
+    customerWriteAttempted = true;
     const custClaim = await postShardClaim(
       params.getCoordinatorStub,
       custShard,
@@ -208,11 +210,13 @@ export async function admitAcrossShardedEdgeStores(params: {
       reused: Boolean(custClaim.reused),
     };
   } catch (error) {
-    const committed = await readCommittedCustomerAdmissionWithRetry(
-      params.getCoordinatorStub,
-      custShard,
-      custKey
-    );
+    const committed = customerWriteAttempted
+      ? await readCommittedCustomerAdmissionWithRetry(
+          params.getCoordinatorStub,
+          custShard,
+          custKey
+        )
+      : null;
     const rollbacks: Promise<void>[] = [];
     if (devClaim.created && committed?.deviceHash !== params.deviceHash) {
       rollbacks.push(

@@ -224,6 +224,7 @@ export async function POST(
       eventId: admission.eventId,
       merchantId: admission.merchantId,
       userId: auth.user.id,
+      customerId: admission.customerId,
       admissionId: admission.admissionId,
       deviceHash,
       checkInRequestId: parsedBody.data.checkInRequestId,

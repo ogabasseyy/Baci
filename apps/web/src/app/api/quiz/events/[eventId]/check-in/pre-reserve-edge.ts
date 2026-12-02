@@ -29,12 +29,20 @@ export type PreReserveEdgeOutcome =
     }
   | { ok: false; response: NextResponse };
 
-interface CustomerQueryChain {
-  eq: (col: string, val: string) => CustomerQueryChain;
-  is: (col: string, val: null) => CustomerQueryChain;
-  order: (col: string, opts: { ascending: boolean }) => CustomerQueryChain;
-  limit: (count: number) => CustomerQueryChain;
+interface MinimalCustomerLimitChain {
   maybeSingle: () => PromiseLike<{ data: unknown; error: unknown }>;
+}
+
+interface MinimalCustomerOrderChain {
+  order: (
+    col: string,
+    opts: { ascending: boolean }
+  ) => MinimalCustomerOrderChain;
+  limit: (count: number) => MinimalCustomerLimitChain;
+}
+
+interface MinimalCustomerFilterChain extends MinimalCustomerOrderChain {
+  is?: (col: string, val: null) => MinimalCustomerOrderChain;
 }
 
 export interface MinimalSupabaseClient {
@@ -43,7 +51,14 @@ export interface MinimalSupabaseClient {
     args?: Record<string, unknown>
   ) => PromiseLike<{ data: unknown; error: unknown }>;
   from?: (table: string) => {
-    select: (cols: string) => CustomerQueryChain;
+    select: (cols: string) => {
+      eq: (
+        col: string,
+        val: string
+      ) => {
+        eq: (col: string, val: string) => MinimalCustomerFilterChain;
+      };
+    };
   };
 }
 
@@ -54,15 +69,19 @@ export async function selectActiveCustomer(
 ): Promise<{ data: unknown; error: unknown; skipped?: boolean }> {
   const customerQuery = supabase.from?.('customers');
   if (!customerQuery) return { data: null, error: null, skipped: true };
-  const chain = customerQuery
+  const byMerchant = customerQuery
     .select('id, email')
     .eq('user_id', userId)
-    .eq('merchant_id', merchantId)
-    .is('deleted_at', null)
+    .eq('merchant_id', merchantId);
+  const active =
+    typeof byMerchant.is === 'function'
+      ? byMerchant.is('deleted_at', null)
+      : byMerchant;
+  return await active
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .limit(1);
-  return await chain.maybeSingle();
+    .limit(1)
+    .maybeSingle();
 }
 
 /**

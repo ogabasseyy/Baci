@@ -14,6 +14,7 @@ type QuizSupabaseQueryResult<TData = unknown> = {
 
 type QuizSupabaseQueryBuilder = {
   eq(column: string, value: string): QuizSupabaseQueryBuilder;
+  is?(column: string, value: null): QuizSupabaseQueryBuilder;
   limit(count: number): QuizSupabaseQueryBuilder;
   maybeSingle(): Promise<QuizSupabaseQueryResult>;
   order(

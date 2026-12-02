@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { finalizeOriginAdmissionInShards } from './edge-admission-finalize';
 import { releaseOriginAdmissionFromShards } from './edge-admission-release';
+import { admitAcrossShardedEdgeStores } from './edge-sharded-admission';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const DEV_1 = 'a'.repeat(64);
@@ -67,5 +68,111 @@ describe('edge-admission-finalize & malformed release responses', () => {
       code: 'QUIZ_ADMISSION_ROLLBACK_FAILED',
       status: 503,
     });
+  });
+
+  it('rolls back promoted device/email claims when finalize_admission rejects with 403 deletion fence', async () => {
+    const rolledBackKeys: string[] = [];
+    const getCoordinatorStub = (name: string) => ({
+      fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        if (url.endsWith('/internal/edge-claim-purge') && body.readOnly) {
+          return new Response(
+            JSON.stringify({
+              deleted: false,
+              previous: {
+                deviceHash: DEV_1,
+                normalizedEmailHash: 'e'.repeat(64),
+                checkInRequestId: 'req-1',
+                provisional: true,
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith('/internal/edge-claim-purge')) {
+          rolledBackKeys.push(String(body.key));
+          return new Response(JSON.stringify({ deleted: true }), {
+            status: 200,
+          });
+        }
+        if (name.startsWith('edge-adm-cust:')) {
+          return new Response(
+            JSON.stringify({ code: 'QUIZ_CUSTOMER_DELETED', error: 'deleted' }),
+            { status: 403 }
+          );
+        }
+        return new Response(JSON.stringify({ ok: true, created: false }), {
+          status: 200,
+        });
+      }) as unknown as typeof fetch,
+    });
+
+    await expect(
+      finalizeOriginAdmissionInShards({
+        getCoordinatorStub,
+        eventId: EVENT_ID,
+        customerId: 'cust-1',
+        checkInRequestId: 'req-1',
+        retentionExpiresAtMs: 9_999_999,
+      })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_ADMISSION_FINALIZE_FAILED',
+      status: 403,
+    });
+    expect(rolledBackKeys).toEqual([
+      `dev:${EVENT_ID}:${DEV_1}`,
+      `email:${EVENT_ID}:${'e'.repeat(64)}`,
+    ]);
+  });
+
+  it('rolls back device claim when email claim fails even if customer shard is unreachable', async () => {
+    const rolledBackKeys: string[] = [];
+    const getCoordinatorStub = (name: string) => ({
+      fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        if (name.startsWith('edge-adm-cust:')) {
+          return new Response('unavailable', { status: 503 });
+        }
+        if (name.startsWith('edge-adm-email:')) {
+          return new Response(
+            JSON.stringify({
+              code: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
+              error: 'email taken',
+            }),
+            { status: 409 }
+          );
+        }
+        if (url.endsWith('/internal/edge-claim-purge')) {
+          rolledBackKeys.push(String(body.key));
+          return new Response(JSON.stringify({ deleted: true }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({ ok: true, created: true }), {
+          status: 200,
+        });
+      }) as unknown as typeof fetch,
+    });
+
+    await expect(
+      admitAcrossShardedEdgeStores({
+        getCoordinatorStub,
+        eventId: EVENT_ID,
+        merchantId: '22222222-2222-4222-8222-222222222222',
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: DEV_1,
+        normalizedEmailHash: 'e'.repeat(64),
+        checkInRequestId: 'req-1',
+        skipControlStateCheck: true,
+        nowMs: 1_000,
+      })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
+      status: 409,
+    });
+    expect(rolledBackKeys).toEqual([`dev:${EVENT_ID}:${DEV_1}`]);
   });
 });

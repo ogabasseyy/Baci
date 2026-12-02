@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getQuizInternalCoordinatorSecret: vi.fn(),
   syncOriginAdmissionToEdge: vi.fn(),
   finalizeOriginAdmissionOnEdge: vi.fn(),
+  releaseOriginAdmissionOnEdge: vi.fn(),
 }));
 
 vi.mock('@/lib/quiz/quiz-edge-config', () => ({
@@ -24,6 +25,7 @@ vi.mock('@/lib/quiz/quiz-player-pass', async (importOriginal) => {
     ...actual,
     syncOriginAdmissionToEdge: mocks.syncOriginAdmissionToEdge,
     finalizeOriginAdmissionOnEdge: mocks.finalizeOriginAdmissionOnEdge,
+    releaseOriginAdmissionOnEdge: mocks.releaseOriginAdmissionOnEdge,
   };
 });
 
@@ -184,6 +186,7 @@ describe('preReserveOriginEdgeAdmission', () => {
       eventId: EVENT_ID,
       merchantId: MERCHANT_ID,
       userId: USER_ID,
+      customerId: CUSTOMER_ID,
       admissionId: '55555555-5555-4555-8555-555555555555',
       deviceHash: DEVICE_HASH,
       checkInRequestId: REQ_ID,
@@ -197,6 +200,48 @@ describe('preReserveOriginEdgeAdmission', () => {
         checkInRequestId: REQ_ID,
       })
     );
+  });
+
+  it('releases old reservation and syncs committed customer when active customer row changes', async () => {
+    const REPLACEMENT_ID = '99999999-9999-4999-8999-999999999999';
+    mocks.releaseOriginAdmissionOnEdge.mockResolvedValueOnce(true);
+    mocks.syncOriginAdmissionToEdge.mockResolvedValueOnce({
+      ok: true,
+      reused: false,
+    });
+    const { chain } = makeCustomerChain({
+      id: REPLACEMENT_ID,
+      email: 'same@example.com',
+    });
+    const res = await finalizePostCommitEdgeAdmission({
+      supabase: {
+        rpc: vi.fn(),
+        from: vi.fn().mockReturnValue({ select: () => chain }),
+      },
+      reserved: {
+        customerId: CUSTOMER_ID,
+        merchantId: MERCHANT_ID,
+        coordinatorSecret: 'coord-secret',
+        reused: false,
+      },
+      edgeBaseUrl: 'https://quiz-edge.ogabassey.com',
+      eventId: EVENT_ID,
+      merchantId: MERCHANT_ID,
+      userId: USER_ID,
+      customerId: REPLACEMENT_ID,
+      admissionId: '55555555-5555-4555-8555-555555555555',
+      deviceHash: DEVICE_HASH,
+      checkInRequestId: REQ_ID,
+      retentionExpiresAtMs: 9_999_999,
+    });
+    expect(res.ok).toBe(true);
+    expect(mocks.releaseOriginAdmissionOnEdge).toHaveBeenCalledWith(
+      expect.objectContaining({ customerId: CUSTOMER_ID })
+    );
+    expect(mocks.syncOriginAdmissionToEdge).toHaveBeenCalledWith(
+      expect.objectContaining({ customerId: REPLACEMENT_ID })
+    );
+    expect(mocks.finalizeOriginAdmissionOnEdge).not.toHaveBeenCalled();
   });
 
   it('derives reconcile retention from list_quiz_events_v2 or retains indefinitely when unavailable', async () => {

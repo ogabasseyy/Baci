@@ -3,6 +3,7 @@ import { rpcErrorResponse } from '@/app/api/quiz/_shared/route-helpers';
 import {
   finalizeOriginAdmissionOnEdge,
   hashNormalizedQuizEmail,
+  releaseOriginAdmissionOnEdge,
   syncOriginAdmissionToEdge,
 } from '@/lib/quiz/quiz-player-pass';
 import {
@@ -109,8 +110,9 @@ export async function reconcileInvalidProjectionOnEdge(params: {
 
 /**
  * Re-reads the customer's current email after `check_in_quiz_event_v2` commits.
- * If the email changed between pre-reservation and RPC commit, updates the
- * existing provisional reservation (generation-checked) before finalization.
+ * If the committed customer row changed (e.g. soft-delete + replacement), releases
+ * the stale reservation and syncs the committed customer directly. Otherwise, if
+ * email changed, updates the existing provisional reservation before finalization.
  */
 export async function finalizePostCommitEdgeAdmission(params: {
   supabase: MinimalSupabaseClient;
@@ -119,6 +121,7 @@ export async function finalizePostCommitEdgeAdmission(params: {
   eventId: string;
   merchantId: string;
   userId: string;
+  customerId: string;
   admissionId: string;
   deviceHash: string;
   checkInRequestId: string;
@@ -146,31 +149,70 @@ export async function finalizePostCommitEdgeAdmission(params: {
         ? (hashNormalizedQuizEmail((row as { email: string }).email) ??
           undefined)
         : undefined;
-    if (currentEmailHash && currentEmailHash !== params.preReservedEmailHash) {
-      const resync = await syncOriginAdmissionToEdge({
+    if (currentEmailHash) effectiveEmailHash = currentEmailHash;
+  }
+
+  if (params.customerId !== params.reserved.customerId) {
+    if (!params.reserved.reused) {
+      await releaseOriginAdmissionOnEdge({
         edgeBaseUrl: params.edgeBaseUrl,
         coordinatorSecret: params.reserved.coordinatorSecret,
         eventId: params.eventId,
-        merchantId: params.merchantId,
         customerId: params.reserved.customerId,
-        userId: params.userId,
-        admissionId: params.admissionId,
-        deviceHash: params.deviceHash,
         checkInRequestId: params.checkInRequestId,
-        normalizedEmailHash: currentEmailHash,
-        provisional: true,
-        retentionExpiresAtMs: params.retentionExpiresAtMs,
       });
-      if (!resync.ok) {
-        return {
-          ok: false,
-          response: NextResponse.json(
-            { error: resync.error, code: resync.code },
-            { status: resync.status }
-          ),
-        };
-      }
-      effectiveEmailHash = currentEmailHash;
+    }
+    const syncedCommitted = await syncOriginAdmissionToEdge({
+      edgeBaseUrl: params.edgeBaseUrl,
+      coordinatorSecret: params.reserved.coordinatorSecret,
+      eventId: params.eventId,
+      merchantId: params.merchantId,
+      customerId: params.customerId,
+      userId: params.userId,
+      admissionId: params.admissionId,
+      deviceHash: params.deviceHash,
+      checkInRequestId: params.checkInRequestId,
+      normalizedEmailHash: effectiveEmailHash,
+      retentionExpiresAtMs: params.retentionExpiresAtMs,
+    });
+    if (!syncedCommitted.ok) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: syncedCommitted.error, code: syncedCommitted.code },
+          { status: syncedCommitted.status }
+        ),
+      };
+    }
+    return { ok: true, emailHash: effectiveEmailHash };
+  }
+
+  if (
+    effectiveEmailHash &&
+    effectiveEmailHash !== params.preReservedEmailHash
+  ) {
+    const resync = await syncOriginAdmissionToEdge({
+      edgeBaseUrl: params.edgeBaseUrl,
+      coordinatorSecret: params.reserved.coordinatorSecret,
+      eventId: params.eventId,
+      merchantId: params.merchantId,
+      customerId: params.reserved.customerId,
+      userId: params.userId,
+      admissionId: params.admissionId,
+      deviceHash: params.deviceHash,
+      checkInRequestId: params.checkInRequestId,
+      normalizedEmailHash: effectiveEmailHash,
+      provisional: true,
+      retentionExpiresAtMs: params.retentionExpiresAtMs,
+    });
+    if (!resync.ok) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: resync.error, code: resync.code },
+          { status: resync.status }
+        ),
+      };
     }
   }
   const finalized = await finalizeOriginAdmissionOnEdge({

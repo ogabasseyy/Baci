@@ -27,7 +27,7 @@ describe('captureSubmittedCheckoutCart', () => {
   beforeEach(() => {
     useCartStore.setState({
       items: [ITEM_A, ITEM_B],
-      checkoutGeneration: 1,
+      checkoutGeneration: 'gen-1',
       cartWideNegotiationActive: false,
     });
   });

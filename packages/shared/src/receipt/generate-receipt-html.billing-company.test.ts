@@ -12,8 +12,9 @@ describe('generateReceiptHtml billing_company_name ("Company for Customer")', ()
       receiptTestFactory.createReceiptMerchant()
     );
 
+    expect(html).toContain('<div class="info-name">Access Bank Limited</div>');
     expect(html).toContain(
-      '<div class="info-name">Access Bank Limited for Ada Okafor</div>'
+      '<div class="info-for-customer">for Ada Okafor</div>'
     );
   });
 
@@ -27,7 +28,10 @@ describe('generateReceiptHtml billing_company_name ("Company for Customer")', ()
     );
 
     expect(html).toContain(
-      '<div class="info-name">A &amp; B &lt;Bank&gt; Ltd for Ada &quot;O&quot;</div>'
+      '<div class="info-name">A &amp; B &lt;Bank&gt; Ltd</div>'
+    );
+    expect(html).toContain(
+      '<div class="info-for-customer">for Ada &quot;O&quot;</div>'
     );
   });
 

@@ -71,7 +71,6 @@ export function renderBankDetailsHtml({
   if (merchant.bank_account_number) {
     const merchantBankCard = renderMerchantBankCard({
       merchant,
-      brandAccent,
       brandPrimary,
       contactEmail,
       contactPhone,
@@ -108,13 +107,12 @@ export function renderBankDetailsHtml({
 
 function renderMerchantBankCard({
   merchant,
-  brandAccent,
   brandPrimary,
   contactEmail,
   contactPhone,
 }: Pick<
   ReceiptPaymentInstructionParams,
-  'merchant' | 'brandAccent' | 'brandPrimary' | 'contactEmail' | 'contactPhone'
+  'merchant' | 'brandPrimary' | 'contactEmail' | 'contactPhone'
 >): string {
   const resolvedBankName = resolveMerchantBankName(
     merchant.bank_name,
@@ -127,9 +125,9 @@ function renderMerchantBankCard({
   });
 
   return `
-          <div class="bank-card">
+          <div class="bank-card bank-card-accent">
             <div class="bank-label" style="display:flex;align-items:center;gap:6px;">
-              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${brandAccent};flex-shrink:0;"></span>
+              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${brandPrimary};flex-shrink:0;"></span>
               Manual Confirmation
             </div>
             <div class="bank-hint">Transfer here &amp; notify merchant to confirm</div>

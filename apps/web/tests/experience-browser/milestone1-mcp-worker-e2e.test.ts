@@ -165,7 +165,10 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
         (await cluster.vault.read(jsTicket, 'app.js')).bytes
       ).toString('utf8');
 
-      const activeSession = cluster.previewRegistry.getSession(build2.buildId);
+      const activeSession = cluster.previewRegistry.getSession(
+        MERCHANT_A_ID,
+        build2.buildId
+      );
       if (!activeSession) throw new Error('Missing Worker preview session');
       const pdpRes = await activeSession.harness.fetch(
         new Request(

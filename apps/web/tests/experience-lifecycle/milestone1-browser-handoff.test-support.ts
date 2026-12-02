@@ -18,7 +18,7 @@ import {
   POST as postCreateCart,
 } from '@/app/api/storefront/cart/route';
 import type { startWorkerPreviewHarness } from '../../tools/experience-runner/worker-preview-harness';
-import { VARIANT_OBSIDIAN_ID } from './milestone1-db-fixture.test-support';
+import { VARIANT_OBSIDIAN_ID } from './milestone1-db-schema.test-support';
 
 export async function runPlaywrightDesktopMobileAndCartHandoff(params: {
   activeHarness: Awaited<ReturnType<typeof startWorkerPreviewHarness>>;

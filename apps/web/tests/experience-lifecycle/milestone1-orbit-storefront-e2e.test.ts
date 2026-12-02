@@ -144,7 +144,10 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
       parsedPreviewUrl2.searchParams.get('preview_token') ?? '';
     expect(previewToken2).toMatch(/^prv_/);
 
-    const activeSession = cluster.previewRegistry.getSession(build2.buildId);
+    const activeSession = cluster.previewRegistry.getSession(
+      merchantA,
+      build2.buildId
+    );
     if (!activeSession) throw new Error('Missing Worker preview session');
     const activeHarness = activeSession.harness;
 

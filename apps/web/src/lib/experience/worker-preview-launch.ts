@@ -15,7 +15,10 @@ import {
 import type { PreviewVault } from './preview-service';
 import { buildPublicBootstrap } from './public-bootstrap';
 import type { VerifiedWorkerRelease } from './verify-worker-release';
+import { createBootstrapEdgeCatalogClient } from './worker-preview-catalog-client';
 import type { WorkerReleaseArtifacts } from './worker-release-artifacts';
+
+export { createBootstrapEdgeCatalogClient };
 
 type ActiveWorkerPreviewHarness = Awaited<
   ReturnType<typeof startWorkerPreviewHarness>
@@ -42,93 +45,40 @@ export function normalizeWorkerCssForPreviewVault(
   cssCode: string,
   workerBuildDigest: string
 ): string {
+  const expected = workerBuildDigest.toLowerCase();
   return cssCode.replace(
-    new RegExp(
-      `/published/[a-z0-9-]+/${workerBuildDigest}/assets/([a-z0-9-]{1,80})`,
-      'gi'
-    ),
-    '/assets/$1'
+    /\/published\/[a-z0-9-]+\/([a-f0-9]{64})\/assets\/([a-z0-9-]{1,80})(?![a-z0-9-])/gi,
+    (full, digest: string, assetId: string) =>
+      digest.toLowerCase() === expected ? `/assets/${assetId}` : full
   );
 }
 
-export function createBootstrapEdgeCatalogClient(
-  merchantId: string,
-  bootstrap: PublicBootstrap
-): SupabaseClient {
-  const mapProduct = (p: PublicBootstrap['catalog']['products'][number]) => ({
-    id: p.id,
-    slug: p.slug,
-    name: p.name,
-    price: p.price,
-    priceNgn: p.price,
-    currency: p.currency ?? bootstrap.currency ?? 'NGN',
-    image: typeof p.image === 'object' && p.image ? p.image.assetId : null,
-    inStock: p.variants.length === 0 || p.variants.some((v) => v.available),
-    available: p.variants.length === 0 || p.variants.some((v) => v.available),
-    variants: p.variants.map((v) => ({
-      id: v.id,
-      label: v.label,
-      price: v.price ?? p.price,
-      available: v.available,
-      inStock: v.available,
-    })),
-  });
-  const evaluate = (fn: string, params: Record<string, unknown>) => {
-    if (params.p_merchant_id !== merchantId) {
-      return { data: null, error: { message: 'TENANT_MISMATCH' } };
+export function rewriteWorkerPreviewAssetUrls(
+  html: string,
+  merchantSlug: string,
+  workerBuildDigest: string,
+  assetEntries: Readonly<Record<string, string>>
+): string {
+  const expectedSlug = merchantSlug.toLowerCase();
+  const expectedDigest = workerBuildDigest.toLowerCase();
+  return html.replace(
+    /(?:\/published\/([a-z0-9-]+)\/([a-f0-9]{64}))?\/assets\/([a-z0-9-]{1,80})(?![a-z0-9-])/gi,
+    (
+      full,
+      slug: string | undefined,
+      digest: string | undefined,
+      assetId: string
+    ) => {
+      if (
+        (slug && slug.toLowerCase() !== expectedSlug) ||
+        (digest && digest.toLowerCase() !== expectedDigest)
+      ) {
+        return full;
+      }
+      const target = assetEntries[assetId];
+      return target ? new URL(target).href : full;
     }
-    const items = bootstrap.catalog.products.map(mapProduct);
-    if (fn === 'search_edge_storefront_catalog') {
-      const q = String(params.p_query ?? '')
-        .trim()
-        .toLowerCase();
-      const filtered = q
-        ? items.filter(
-            (item) =>
-              item.name.toLowerCase().includes(q) ||
-              item.slug.toLowerCase().includes(q)
-          )
-        : items;
-      return {
-        data: {
-          merchantId,
-          generation: 1,
-          availabilityGeneration: 1,
-          categoryExists: true,
-          products: filtered,
-          facets: { brands: [], conditions: [], totalMatches: filtered.length },
-        },
-        error: null,
-      };
-    }
-    if (fn === 'get_edge_storefront_product') {
-      const slugArg =
-        typeof params.p_product_slug === 'string'
-          ? params.p_product_slug
-          : null;
-      const idArg =
-        typeof params.p_product_id === 'string' ? params.p_product_id : null;
-      const found =
-        items.find(
-          (item) =>
-            (slugArg && item.slug === slugArg) || (idArg && item.id === idArg)
-        ) ?? null;
-      return {
-        data: {
-          merchantId,
-          generation: 1,
-          availabilityGeneration: 1,
-          product: found,
-        },
-        error: null,
-      };
-    }
-    return { data: null, error: { message: `Unsupported RPC: ${fn}` } };
-  };
-  return {
-    rpc: (fn: string, params: Record<string, unknown>) =>
-      Promise.resolve(evaluate(fn, params)),
-  } as unknown as SupabaseClient;
+  );
 }
 
 export async function consumeWorkerPreviewLaunch(
@@ -214,30 +164,29 @@ export async function consumeWorkerPreviewLaunch(
       }
       if (!workerHtml.includes('id="root"')) throw new Error('BUILD_FAILED');
 
+      const safeJsUrl = new URL(js.url).href;
       let rewritten = workerHtml
         .replace(
           /<meta\s+name="robots"\s+content="index,\s*follow"\s*\/?>/i,
           '<meta name="robots" content="noindex, nofollow" />'
         )
         .replaceAll(
-          `<script src="${input.release.assets.clientAssetPath}"></script>`,
-          `<script defer src="${js.url}"></script>`
+          `src="${input.release.assets.clientAssetPath}"`,
+          `defer src="${safeJsUrl}"`
         )
-        .replaceAll(input.release.assets.clientAssetPath, js.url);
+        .replaceAll(input.release.assets.clientAssetPath, safeJsUrl);
       if (css) {
         rewritten = rewritten.replaceAll(
           input.release.assets.cssAssetPath,
-          css.url
+          new URL(css.url).href
         );
       }
-      for (const [assetId, assetUrl] of Object.entries(assetEntries)) {
-        rewritten = rewritten
-          .replaceAll(
-            `/published/${merchantSlug}/${input.release.buildDigest}/assets/${assetId}`,
-            assetUrl
-          )
-          .replaceAll(`/assets/${assetId}`, assetUrl);
-      }
+      rewritten = rewriteWorkerPreviewAssetUrls(
+        rewritten,
+        merchantSlug,
+        input.release.buildDigest,
+        assetEntries
+      );
       await requireExperienceOwner(ctx);
       return rewritten;
     }
@@ -246,14 +195,19 @@ export async function consumeWorkerPreviewLaunch(
   return { ...launch, bootstrap, renderMode: 'worker' as const };
 }
 
-/** Manages live multi-route Worker preview sessions backed by WorkerReleaseArtifacts. */
 export function createWorkerPreviewSessionRegistry(deps: {
   workerArtifacts: WorkerReleaseArtifacts;
   anonClient: SupabaseClient;
 }) {
+  const keyOf = (merchantId: string, buildId: string) =>
+    JSON.stringify([merchantId, buildId]);
   const sessions = new Map<
     string,
-    { harness: ActiveWorkerPreviewHarness; previewToken: string }
+    {
+      merchantId: string;
+      harness: ActiveWorkerPreviewHarness;
+      previewToken: string;
+    }
   >();
   return {
     async issueSession(input: {
@@ -271,10 +225,9 @@ export function createWorkerPreviewSessionRegistry(deps: {
         buildDigest: input.buildDigest,
         sourceDigest: input.sourceDigest,
       });
-      const existing = sessions.get(input.buildId);
-      if (existing) {
-        return existing;
-      }
+      const key = keyOf(input.merchantId, input.buildId);
+      const existing = sessions.get(key);
+      if (existing && existing.merchantId === input.merchantId) return existing;
       const previewToken = `prv_${randomBytes(24).toString('hex')}`;
       const harness = await startWorkerPreviewHarness({
         merchantId: input.merchantId,
@@ -285,12 +238,13 @@ export function createWorkerPreviewSessionRegistry(deps: {
         anonClient: deps.anonClient,
         declaredAssets: input.declaredAssets,
       });
-      const created = { harness, previewToken };
-      sessions.set(input.buildId, created);
+      const created = { merchantId: input.merchantId, harness, previewToken };
+      sessions.set(key, created);
       return created;
     },
-    getSession(buildId: string) {
-      return sessions.get(buildId);
+    getSession(merchantId: string, buildId: string) {
+      const found = sessions.get(keyOf(merchantId, buildId));
+      return found?.merchantId === merchantId ? found : undefined;
     },
     async closeAll() {
       const active = [...sessions.values()];

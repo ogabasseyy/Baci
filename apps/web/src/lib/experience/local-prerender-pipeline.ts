@@ -156,13 +156,13 @@ function createPrerenderPipeline(
       ISOLATED_PREVIEW_ORIGIN_RE.test(settings.build.hostOrigin)
         ? settings.build.hostOrigin
         : undefined;
+    const workerPreviewOrigin =
+      settings.build.previewOrigin ?? settings.build.hostOrigin;
     return {
       merchantSlug,
       mode: 'full-code',
       ...(workerHostOrigin ? { hostOrigin: workerHostOrigin } : {}),
-      ...(settings.build.previewOrigin
-        ? { previewOrigin: settings.build.previewOrigin }
-        : {}),
+      previewOrigin: workerPreviewOrigin,
       artifacts: workerArtifacts,
     };
   };

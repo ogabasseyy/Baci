@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "496380e57a5429c6f020c21c8eeb61865b065e12",
+  "originMainSha": "d7cbe0d1943fc46dd6d98ec4cebdd85a26b42fd1",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "81146df03ee34586fe679f1927d933dc640ed2956d9b71fd7f1226e809fef10f",
-  "routingProxyInputSha256": "b06a9ea920f46af8b4ebc6aa88cee051104ac66b1cabbef6f6d9502e3911baaa",
+  "routeTreeSha256": "197598d9e93f967530423d387f2466afb31ca8d888062201f4fb26dccaa7b6b0",
+  "routingProxyInputSha256": "358759716e8c83d6d400c8146f4b0aa9024fba38b52e517ca250611fe99a0300",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -2327,18 +2327,6 @@
       "routePattern": "/api/storefront/orders/{id}/tracking",
       "sourceKind": "api_route",
       "sourcePath": "apps/web/src/app/api/storefront/orders/[id]/tracking/route.ts"
-    },
-    {
-      "decision": "origin_dynamic",
-      "id": "api-route:storefront/pay-on-delivery/eligibility/route.ts",
-      "methods": [
-        "OPTIONS",
-        "POST"
-      ],
-      "reason": "exact_storefront_api_route",
-      "routePattern": "/api/storefront/pay-on-delivery/eligibility",
-      "sourceKind": "api_route",
-      "sourcePath": "apps/web/src/app/api/storefront/pay-on-delivery/eligibility/route.ts"
     },
     {
       "decision": "origin_dynamic",
@@ -9584,5 +9572,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "03f44744833ee9d4fc09171378d17b0f792506be0c62f805570e1c0d215c451d"
+  "inventorySha256": "baa1317a6a30798da5f6503cf13fb4fda2207f8aa2fd2930fbad4f6ee2dcf0ef"
 }

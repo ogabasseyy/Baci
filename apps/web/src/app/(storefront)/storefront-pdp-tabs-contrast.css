@@ -1,5 +1,7 @@
 /* PDP tab dark-mode accent and rich-text contrast overrides.
-   Loaded immediately after storefront-pdp-tabs.css in storefront-ogabassey-pdp-deferred.css. */
+   Imported by storefront-pdp-description-critical.css so SSR descriptionSlot
+   has WCAG AA contrast on frame 1 before deferred tabs hydrate (not duplicated
+   in storefront-ogabassey-pdp-deferred.css). */
 @layer components {
   @media (prefers-color-scheme: dark) {
     .storefront-variant-ogabassey.storefront-mode-system

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-02T14:02:00+00:00",
-  "source_revision": "b3723c121229508efec4e3fe2d1ba3b7e0dae53d",
-  "evidence_digest": "890df111d0550c18b470d68ecdf3c8e6c589c92e403e3bd4e7867d90bb567ac7",
-  "claims_digest": "36c16b3e07d8f14c7f06b31c980e26c19d172da8fb9565450f2c0b85db6be8f5",
+  "reviewed_at": "2026-12-02T14:30:30+00:00",
+  "source_revision": "d0d494ee7895bb86927dff250572e16f684adbf3",
+  "evidence_digest": "7438f9d9c9b0036f151b7d242c6302ccac2abe1f5a2b3901ee1d604df2c3a7f3",
+  "claims_digest": "181c0ebecd082daa4d13943a110480a88e47bfccd285d4fa4705ceb45e8adb12",
   "review_scope": "Source evidence only. Re-reviewed payment configuration and checkout payment availability (apps/mobile-admin/app/(admin)/payment-methods.tsx, apps/web/src/components/storefront/ogabassey/pages/checkout/components/payment-step-availability.ts) after adding merchant-customizable Pay on Delivery catalog/subtotal rules and grouped checkout eligibility gating. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {

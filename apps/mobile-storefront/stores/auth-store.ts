@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { CONFIG } from '../lib/config';
+import { MerchantRowSchema } from '../lib/validation';
 import type { AuthState } from './auth-store.types';
 import { createAccountActions } from './auth-store-account';
 import { createCredentialActions } from './auth-store-credentials';
@@ -12,7 +13,12 @@ import { createOAuthActions } from './auth-store-oauth';
 export type { AuthState, Customer } from './auth-store.types';
 
 const MERCHANT_SLUG = CONFIG.MERCHANT_SLUG;
-const CONFIGURED_MERCHANT_ID = CONFIG.MERCHANT_ID;
+const parsedConfiguredMerchant = MerchantRowSchema.safeParse({
+  id: CONFIG.MERCHANT_ID.trim(),
+});
+const CONFIGURED_MERCHANT_ID = parsedConfiguredMerchant.success
+  ? parsedConfiguredMerchant.data.id
+  : '';
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,

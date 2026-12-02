@@ -99,7 +99,7 @@ describe('createInitializeAction startup performance', () => {
     });
   });
 
-  it('uses configuredMerchantId immediately without querying the merchants table', async () => {
+  it('uses a valid configuredMerchantId immediately without querying the merchants table', async () => {
     (
       supabase.auth.getSession as jest.Mock<() => Promise<unknown>>
     ).mockResolvedValueOnce({
@@ -109,7 +109,7 @@ describe('createInitializeAction startup performance', () => {
 
     const { get, set } = createMockStore();
     const initialize = createInitializeAction({
-      configuredMerchantId: 'merchant-configured-123',
+      configuredMerchantId: '11111111-1111-4111-8111-111111111111',
       get,
       merchantSlug: 'ogabassey',
       set,
@@ -118,9 +118,44 @@ describe('createInitializeAction startup performance', () => {
     await initialize();
 
     expect(supabase.from).not.toHaveBeenCalled();
-    expect(get().merchantId).toBe('merchant-configured-123');
+    expect(get().merchantId).toBe('11111111-1111-4111-8111-111111111111');
     expect(get().isInitialized).toBe(true);
     expect(get().isLoading).toBe(false);
+  });
+
+  it('falls back to merchants slug lookup when configuredMerchantId is malformed', async () => {
+    (supabase.from as jest.Mock).mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        eq: jest.fn().mockReturnValue({
+          single: jest.fn().mockReturnValue(
+            Promise.resolve({
+              data: { id: '44444444-4444-4444-8444-444444444444' },
+              error: null,
+            })
+          ),
+        }),
+      }),
+    });
+    (
+      supabase.auth.getSession as jest.Mock<() => Promise<unknown>>
+    ).mockResolvedValueOnce({
+      data: { session: null },
+      error: null,
+    });
+
+    const { get, set } = createMockStore();
+    const initialize = createInitializeAction({
+      configuredMerchantId: 'not-a-valid-uuid',
+      get,
+      merchantSlug: 'ogabassey',
+      set,
+    });
+
+    await initialize();
+
+    expect(supabase.from).toHaveBeenCalledWith('merchants');
+    expect(get().merchantId).toBe('44444444-4444-4444-8444-444444444444');
+    expect(get().isInitialized).toBe(true);
   });
 
   it('runs merchant lookup and getSession concurrently when configuredMerchantId is absent', async () => {

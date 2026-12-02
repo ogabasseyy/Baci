@@ -35,7 +35,15 @@ async function resolveStartupMerchantId(
 ): Promise<string | null> {
   const trimmedConfiguredId = configuredMerchantId?.trim();
   if (trimmedConfiguredId) {
-    return trimmedConfiguredId;
+    const parsedConfigured = MerchantRowSchema.safeParse({
+      id: trimmedConfiguredId,
+    });
+    if (parsedConfigured.success) {
+      return parsedConfigured.data.id;
+    }
+    log.warn(
+      'Invalid configured merchant ID; falling back to merchants slug lookup'
+    );
   }
 
   const { data: merchant, error: merchantError } = await initTimeout(

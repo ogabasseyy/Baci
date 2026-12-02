@@ -9,7 +9,12 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  refresh: vi.fn(),
   warn: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: mocks.refresh }),
 }));
 
 vi.mock('@/lib/logger', () => ({
@@ -63,19 +68,29 @@ describe('LazyExperienceShell', () => {
     expect(inputAfterLoad).toHaveValue('Ada Lovelace');
   });
 
-  it('logs on chunk failure and retries when the browser comes back online', async () => {
+  it('reveals the real ExperienceRouteBoundary catalog fallback on chunk failure and retries online', async () => {
     vi.doMock('@/components/storefront/experience/ExperienceShell', () => {
       throw new Error('chunk load failed');
     });
+    const { ExperienceRouteBoundary } = await import(
+      '@/components/storefront/experience/ExperienceRouteBoundary'
+    );
     const { LazyExperienceShell } = await import('./lazy-experience-shell');
+    const boundaryData = {
+      manifest: { buildDigest: 'b', policyRevision: 'p' },
+      launch: { instanceId: 'i' },
+      bootstrap: { route: { epoch: 1 } },
+    };
 
     render(
       <LazyExperienceShell merchantSlug="acme">
-        <main>Static storefront fallback</main>
+        <ExperienceRouteBoundary
+          data={boundaryData as never}
+          fallback={<main>Catalog fallback content</main>}
+        />
       </LazyExperienceShell>
     );
 
-    expect(screen.getByText('Static storefront fallback')).toBeInTheDocument();
     await waitFor(() => {
       expect(mocks.warn).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -86,6 +101,13 @@ describe('LazyExperienceShell', () => {
       );
     });
     expect(screen.queryByTestId('experience-shell')).not.toBeInTheDocument();
+    expect(screen.getByText('Catalog fallback content')).toBeVisible();
+    expect(
+      screen
+        .getByText('Catalog fallback content')
+        .closest('[data-experience-pending]')
+    ).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
 
     // Subsequent online event retries loading the chunk once the failure clears.
     vi.doMock('@/components/storefront/experience/ExperienceShell', () => ({

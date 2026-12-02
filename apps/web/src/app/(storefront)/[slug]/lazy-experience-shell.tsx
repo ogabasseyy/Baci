@@ -63,6 +63,7 @@ export function LazyExperienceShell({
           error: error instanceof Error ? error.message : String(error),
         });
         if (active) {
+          controller.failFrame();
           setLoadFailed(true);
         }
       });
@@ -70,7 +71,7 @@ export function LazyExperienceShell({
     return () => {
       active = false;
     };
-  }, [LoadedRuntime, merchantSlug, retryCount]);
+  }, [LoadedRuntime, controller, merchantSlug, retryCount]);
 
   useEffect(() => {
     if (!loadFailed || LoadedRuntime) return;
@@ -84,7 +85,7 @@ export function LazyExperienceShell({
   }, [LoadedRuntime, loadFailed]);
 
   return (
-    <ExperienceShellContext.Provider value={controller}>
+    <ExperienceShellContext.Provider value={loadFailed ? null : controller}>
       {LoadedRuntime ? (
         <LoadedRuntime controller={controller} merchantSlug={merchantSlug} />
       ) : null}

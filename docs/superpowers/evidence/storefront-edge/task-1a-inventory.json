@@ -20,12 +20,12 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "b47d6b4e68e796e3033f0246b2cb912f90609f0d",
+  "originMainSha": "e5955e3ab4abebe85d3710d94a9c3d9c480aab75",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "cac735c6210afe55f0ba631c5a464e8f8c6286de40e24605899ff7e53293f17d",
+  "routeTreeSha256": "62c98e5f08ea9c65c78bae7304aecf681189616908aa6e3c8176f9cb3fdf8900",
   "routingProxyInputSha256": "8fe59c3e90830d18c3c9cc99489848ec72bd4bafe9ee29fcc4369f7cdcf5c0e3",
   "rows": [
     {
@@ -5682,6 +5682,18 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/gift-cards/buy/{giftCardSlug}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx"
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(customer)/account/orders/[orderId]/page.tsx",
       "methods": [
         "GET",
@@ -6461,18 +6473,6 @@
       "routePattern": "/products/{productSlug}",
       "sourceKind": "storefront_entrypoint",
       "sourcePath": "apps/web/src/app/(storefront)/[slug]/(catalog)/(pdp)/products/[productSlug]/page.tsx"
-    },
-    {
-      "decision": "origin_dynamic",
-      "reason": "request_state_or_origin_action_required",
-      "id": "storefront:(commerce)/gift-cards/[giftCardSlug]/page.tsx",
-      "methods": [
-        "GET",
-        "HEAD"
-      ],
-      "routePattern": "/gift-cards/{giftCardSlug}",
-      "sourceKind": "storefront_entrypoint",
-      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/[giftCardSlug]/page.tsx"
     },
     {
       "decision": "origin_dynamic",
@@ -7542,6 +7542,22 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/gift-cards/buy/{giftCardSlug}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(customer)/account/orders/[orderId]/page.tsx:slug-prefixed",
       "methods": [
         "GET",
@@ -8189,22 +8205,6 @@
       "routePattern": "/{storefrontIdentifier}/products/{productSlug}",
       "sourceKind": "storefront_entrypoint",
       "sourcePath": "apps/web/src/app/(storefront)/[slug]/(catalog)/(pdp)/products/[productSlug]/page.tsx",
-      "hostCondition": {
-        "hostKind": "platform_root_domain",
-        "precedence": "before_path_decision"
-      }
-    },
-    {
-      "decision": "origin_dynamic",
-      "reason": "request_state_or_origin_action_required",
-      "id": "storefront:(commerce)/gift-cards/[giftCardSlug]/page.tsx:slug-prefixed",
-      "methods": [
-        "GET",
-        "HEAD"
-      ],
-      "routePattern": "/{storefrontIdentifier}/gift-cards/{giftCardSlug}",
-      "sourceKind": "storefront_entrypoint",
-      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/[giftCardSlug]/page.tsx",
       "hostCondition": {
         "hostKind": "platform_root_domain",
         "precedence": "before_path_decision"
@@ -9600,5 +9600,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "a75e9b66f2d08ac5befe0fc69652e87bd42520f0fd8902689f5bc2d150cfd3e8"
+  "inventorySha256": "f30d44e959d398e0b10d6791fd8aaba0337d766a15e36781a293ff3b2020fa37"
 }

@@ -1,6 +1,8 @@
+import type { PeerCertificate } from 'node:tls';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const pgMocks = vi.hoisted(() => ({
+  clientConfigs: [] as Record<string, unknown>[],
   connect: vi.fn(),
   query: vi.fn(),
   end: vi.fn(),
@@ -8,6 +10,9 @@ const pgMocks = vi.hoisted(() => ({
 
 vi.mock('pg', () => ({
   Client: class MockClient {
+    constructor(config: Record<string, unknown>) {
+      pgMocks.clientConfigs.push(config);
+    }
     connect = pgMocks.connect;
     query = pgMocks.query;
     end = pgMocks.end;
@@ -42,6 +47,7 @@ const VALID_SESSION_ROW = {
 describe('withVerifiedDomainLifecycleClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    pgMocks.clientConfigs.length = 0;
     pgMocks.connect.mockResolvedValue(undefined);
     pgMocks.end.mockResolvedValue(undefined);
   });
@@ -124,5 +130,40 @@ describe('withVerifiedDomainLifecycleClient', () => {
         err instanceof DomainLifecycleWriterError && err.code === expectedCode
     );
     expect(pgMocks.end).toHaveBeenCalledOnce();
+  });
+
+  it('verifies TLS server identity against tlsServerName when configured for a TCP relay', async () => {
+    pgMocks.query.mockResolvedValueOnce({ rows: [VALID_SESSION_ROW] });
+
+    await withVerifiedDomainLifecycleClient(
+      {
+        database: {
+          ...runtimeConfig.database,
+          tlsServerName: 'db.aivqthbxdshhltbwipbr.supabase.co',
+        },
+      },
+      async () => 'ok'
+    );
+
+    const ssl = pgMocks.clientConfigs[0]?.ssl as {
+      checkServerIdentity?: (
+        host: string,
+        cert: PeerCertificate
+      ) => Error | undefined;
+    };
+    expect(typeof ssl?.checkServerIdentity).toBe('function');
+    const matchingCert = {
+      subject: { CN: 'db.aivqthbxdshhltbwipbr.supabase.co' },
+      subjectaltname: 'DNS:db.aivqthbxdshhltbwipbr.supabase.co',
+    } as PeerCertificate;
+    expect(
+      ssl.checkServerIdentity?.('pg-relay.usebaci.com', matchingCert)
+    ).toBeUndefined();
+    expect(
+      ssl.checkServerIdentity?.('pg-relay.usebaci.com', {
+        subject: { CN: 'wrong.example.com' },
+        subjectaltname: 'DNS:wrong.example.com',
+      } as PeerCertificate)
+    ).toBeInstanceOf(Error);
   });
 });

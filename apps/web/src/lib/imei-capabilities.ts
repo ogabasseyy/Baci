@@ -19,6 +19,7 @@ export interface ImeiCapabilitiesConfiguration {
   getPetrockEnabledTierKeys(): readonly string[];
   getSickwApiKey(): string | undefined;
   isPetrockEnabled(): boolean;
+  isUsdtWalletEnabled?(): boolean;
 }
 
 /** Configuration advertisement only. POST still verifies the current product

@@ -56,6 +56,7 @@ export function createImeiCapabilitiesHandler(
           configuration,
           ...parsed.data,
         }),
+        usdtWalletEnabled: Boolean(configuration.isUsdtWalletEnabled?.()),
       },
       { headers }
     );

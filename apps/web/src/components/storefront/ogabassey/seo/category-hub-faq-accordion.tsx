@@ -46,7 +46,12 @@ export function CategoryHubFaqAccordion({
           value={item.value}
           className="border-b border-store-background-text/10"
         >
-          <AccordionTrigger className="py-3 text-left text-sm font-semibold text-store-background-text/80 hover:text-store-primary hover:no-underline">
+          {/* Disable AccordionTrigger's default `transition-all` so system dark-mode
+              token updates apply immediately inside CategoryHubSections' offscreen
+              `content-auto` (`content-visibility: auto`) container instead of freezing
+              the `color` transition at light-mode `#111827/80` (`#101521`). The chevron
+              keeps its own `transition-transform`. */}
+          <AccordionTrigger className="py-3 text-left text-sm font-semibold text-store-background-text/80 transition-none hover:text-store-primary hover:no-underline">
             {item.question}
           </AccordionTrigger>
           <AccordionContent className="text-sm leading-7 text-store-background-text/70">

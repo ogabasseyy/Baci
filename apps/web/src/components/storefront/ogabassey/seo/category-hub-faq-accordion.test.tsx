@@ -1,14 +1,20 @@
 import { render, screen } from '@testing-library/react';
 import { type ReactNode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { cn } from '@/lib/utils';
 import {
   CategoryHubFaqAccordion,
   type CategoryHubFaqAccordionItem,
 } from './category-hub-faq-accordion';
 
+const ACCORDION_TRIGGER_BASE_CLASSES =
+  'flex flex-1 items-center justify-between py-4 font-medium transition-all hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&[data-state=open]>svg]:rotate-180';
+
 // Mock the Radix accordion primitive. AccordionItem snapshots its children on
 // first mount (mirroring Radix's internal per-item state) so we can assert that
-// content-derived keys avoid stale state when items reorder.
+// content-derived keys avoid stale state when items reorder. AccordionTrigger
+// runs the real `cn()` merge against its base classes so tailwind-merge behavior
+// (e.g. `transition-none` dropping `transition-all`) is exercised directly.
 vi.mock('@/components/ui/accordion', () => ({
   Accordion: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   AccordionContent: ({ children }: { children: ReactNode }) => (
@@ -18,8 +24,16 @@ vi.mock('@/components/ui/accordion', () => ({
     const [initialChildren] = useState(children);
     return <div>{initialChildren}</div>;
   },
-  AccordionTrigger: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
+  AccordionTrigger: ({
+    children,
+    className,
+  }: {
+    children: ReactNode;
+    className?: string;
+  }) => (
+    <button type="button" className={cn(ACCORDION_TRIGGER_BASE_CLASSES, className)}>
+      {children}
+    </button>
   ),
 }));
 
@@ -90,5 +104,17 @@ describe('CategoryHubFaqAccordion', () => {
     expect(
       screen.getAllByText(/Battery\.|Camera\./).map((node) => node.textContent)
     ).toEqual(['Camera.', 'Battery.']);
+  });
+
+  it('disables color transitions on accordion triggers so dark-mode tokens resolve immediately inside content-auto sections', () => {
+    render(<CategoryHubFaqAccordion items={buildItems()} />);
+
+    const triggers = screen.getAllByRole('button');
+    expect(triggers).toHaveLength(2);
+    for (const trigger of triggers) {
+      expect(trigger).toHaveClass('text-store-background-text/80');
+      expect(trigger).toHaveClass('transition-none');
+      expect(trigger).not.toHaveClass('transition-all');
+    }
   });
 });

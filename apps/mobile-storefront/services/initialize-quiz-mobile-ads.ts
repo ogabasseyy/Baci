@@ -19,19 +19,18 @@ function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new Error('Quiz ad preparation was cancelled.');
 }
 
-async function syncAndroidMediationPrivacyAfterAdsInit(): Promise<void> {
+async function syncMediationPrivacyAfterAdsInit(): Promise<void> {
   try {
-    const { NativeModules, Platform } =
+    const { NativeModules } =
       require('react-native') as typeof import('react-native');
-    if (Platform.OS !== 'android') return;
     const bridge = NativeModules?.BaciAdMobMediationPrivacy as
       | { syncAfterAdsInitialize?: () => Promise<unknown> }
       | undefined;
     if (typeof bridge?.syncAfterAdsInitialize === 'function') {
       await bridge.syncAfterAdsInitialize();
     }
-  } catch {
-    // Non-fatal in unit/dev environments without the native mediation package.
+  } catch (error) {
+    log.warn('Mediation post-init privacy sync failed.', error);
   }
 }
 
@@ -75,7 +74,7 @@ function initialize(
       if (!nativeInitializationPromise) {
         nativeInitializationPromise = ads
           .initialize()
-          .then(() => syncAndroidMediationPrivacyAfterAdsInit())
+          .then(() => syncMediationPrivacyAfterAdsInit())
           .catch((error) => {
             nativeInitializationPromise = null;
             throw error;

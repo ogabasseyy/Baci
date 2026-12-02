@@ -275,7 +275,6 @@ describe('initializeQuizMobileAds', () => {
           syncAfterAdsInitialize: mockSyncAfterAdsInitialize,
         },
       },
-      Platform: { OS: 'android' },
     }));
 
     const { initializeQuizMobileAds } = await loadInitializer();

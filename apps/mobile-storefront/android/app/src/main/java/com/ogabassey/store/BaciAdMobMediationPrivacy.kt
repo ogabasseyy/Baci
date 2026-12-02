@@ -75,8 +75,9 @@ private fun syncBaciAdMobMediationPrivacy(
 ) {
   val mBridgeSdk = MBridgeSDKFactory.getMBridgeSDK()
   if (prefs.contains("IABTCF_gdprApplies") || prefs.contains("IABTCF_TCString")) {
-    // Mintegral adapter 17.1.11.0 (pinned for play-services-ads 25.0.0) predates
-    // 17.1.61.1's automatic setConsentStatus(context) trigger during initialization.
+    // Mintegral SDK 17.1.11 exposes single-arg setConsentStatus(Context), which switches
+    // authoritycontroller into IAB TCF mode and reads IABTCF_gdprApplies/TCString/VendorConsents
+    // directly from SharedPreferences (matching upstream adapter 17.1.61.1+).
     mBridgeSdk.setConsentStatus(context)
   }
   val optedOut = resolveBaciUsPrivacyOptOut(prefs.all) ?: return

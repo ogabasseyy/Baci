@@ -114,12 +114,15 @@ function configureMainApplication(contents) {
     .replace(/\n[ \t]*add\(BaciAdMobMediationPrivacyPackage\(\)\)/g, '');
   const pkgAnchor =
     /^([ \t]*)(PackageList\(this\)\.packages\.apply\s*\{(?:\s*\n[ \t]*\/\/[^\n]*)*)/m;
-  if (pkgAnchor.test(result)) {
-    result = result.replace(
-      pkgAnchor,
-      '$1$2\n$1  add(BaciAdMobMediationPrivacyPackage())'
+  if (!pkgAnchor.test(result)) {
+    throw new Error(
+      'Could not find PackageList(this).packages.apply in MainApplication.kt'
     );
   }
+  result = result.replace(
+    pkgAnchor,
+    '$1$2\n$1  add(BaciAdMobMediationPrivacyPackage())'
+  );
   const onCreateAnchor = /^([ \t]*)(loadReactNative\(this\))/m;
   if (!onCreateAnchor.test(result)) {
     throw new Error(

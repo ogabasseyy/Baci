@@ -52,6 +52,8 @@ export function PaidOrderChangeItemsSheet({
   const payment = usePaidOrderAmendmentPayment(preview);
   const storageReadFailure = pendingUnreadableReason === 'storage-read';
   const storageCleanupFailure = pendingUnreadableReason === 'storage-cleanup';
+  const canInteractWithWorkspace =
+    amendment.canStart && amendment.workspaceFresh;
 
   async function run(action: () => Promise<void>): Promise<boolean> {
     if (inFlight.current) return false;
@@ -172,7 +174,7 @@ export function PaidOrderChangeItemsSheet({
                     setResults(null);
                     resetPreview();
                   },
-                  false,
+                  !canInteractWithWorkspace,
                   lineId === item.id,
                   item.id
                 )
@@ -184,7 +186,7 @@ export function PaidOrderChangeItemsSheet({
               style={inputStyle}
               value={search}
               maxLength={80}
-              editable={!busy}
+              editable={!busy && canInteractWithWorkspace}
               onChangeText={(value) => {
                 setSearch(value);
                 setResults(null);
@@ -204,7 +206,7 @@ export function PaidOrderChangeItemsSheet({
                     )
                   );
                 }),
-              !lineId || search.trim().length < 2
+              !canInteractWithWorkspace || !lineId || search.trim().length < 2
             )}
             {results?.length === 0 && (
               <Text style={{ color: colors.textSecondary }}>
@@ -221,7 +223,8 @@ export function PaidOrderChangeItemsSheet({
                       setPreview(
                         await paidOrderAmendment.preview(orderId, lineId, item)
                       );
-                    })
+                    }),
+                  !canInteractWithWorkspace
                 )}
               </View>
             ))}

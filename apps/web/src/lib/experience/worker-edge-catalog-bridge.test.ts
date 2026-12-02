@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
+import { MAX_WORKER_CATALOG_RESPONSE_BYTES } from './bound-worker-catalog-payload';
 import { handleWorkerEdgeCatalogOutbound } from './worker-edge-catalog-bridge';
 
 const TRUSTED_MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
@@ -105,5 +106,110 @@ describe('worker-edge-catalog-bridge', () => {
       p_category_slug: null,
       p_category_id: null,
     });
+  });
+
+  it('bounds variant-heavy search pages and 150-variant PDPs within the 256 KiB and 100-variant Worker limits', async () => {
+    const buildVariants = (count: number, availIdx: number) =>
+      Array.from({ length: count }, (_, idx) => ({
+        id: `var-${idx}`,
+        sku: `SKU-${idx}`,
+        label: `Config ${idx} / Ultra Storage Edition`,
+        priceNgn: 850000 + idx * 1000,
+        price: 850000 + idx * 1000,
+        available: idx === availIdx,
+        inStock: idx === availIdx,
+      }));
+
+    const heavyProducts = Array.from({ length: 48 }, (_, pIdx) => ({
+      id: `prod-${pIdx}`,
+      slug: `orbit-pro-${pIdx}`,
+      name: `Orbit Pro Flagship ${pIdx}`,
+      priceNgn: 850000,
+      price: 850000,
+      currency: 'NGN',
+      available: true,
+      inStock: true,
+      has_variants: true,
+      requiresVariant: true,
+      shortSpecs: 'x'.repeat(240),
+      description: 'd'.repeat(600),
+      variants: buildVariants(130, 125),
+    }));
+
+    const rpc = vi.fn(async (fn: string) => {
+      if (fn === 'search_edge_storefront_catalog') {
+        return {
+          data: {
+            merchantId: TRUSTED_MERCHANT_ID,
+            generation: 3,
+            availabilityGeneration: 7,
+            title: 'Heavy Collection',
+            categoryExists: true,
+            products: heavyProducts,
+            facets: {
+              brands: [{ value: 'Orbit', count: 48 }],
+              conditions: [{ value: 'New', count: 48 }],
+              totalMatches: 96,
+            },
+          },
+          error: null,
+        };
+      }
+      return {
+        data: {
+          merchantId: TRUSTED_MERCHANT_ID,
+          generation: 3,
+          availabilityGeneration: 7,
+          product: {
+            ...heavyProducts[0],
+            variants: buildVariants(150, 10),
+          },
+        },
+        error: null,
+      };
+    });
+
+    const anonClient = { rpc } as unknown as SupabaseClient;
+    const searchRes = await handleWorkerEdgeCatalogOutbound(
+      new Request('https://catalog.baci.internal/v1/search?limit=48&page=1'),
+      { merchantId: TRUSTED_MERCHANT_ID, anonClient }
+    );
+    expect(searchRes.status).toBe(200);
+    const searchRaw = await searchRes.text();
+    expect(Buffer.byteLength(searchRaw, 'utf8')).toBeLessThanOrEqual(
+      MAX_WORKER_CATALOG_RESPONSE_BYTES
+    );
+    const searchJson = JSON.parse(searchRaw) as {
+      products: Array<{
+        available: boolean;
+        variants: Array<{ id: string; available: boolean }>;
+      }>;
+      facets: { totalMatches: number };
+    };
+    expect(searchJson.facets.totalMatches).toBe(96);
+    expect(searchJson.products.length).toBeGreaterThan(0);
+    for (const prod of searchJson.products) {
+      expect(prod.available).toBe(true);
+      expect(prod.variants.length).toBeGreaterThanOrEqual(1);
+      expect(prod.variants.length).toBeLessThanOrEqual(100);
+      expect(prod.variants[0]?.id).toBe('var-125');
+    }
+
+    const pdpRes = await handleWorkerEdgeCatalogOutbound(
+      new Request(
+        'https://catalog.baci.internal/v1/product?productSlug=orbit-pro-0&sku=SKU-145'
+      ),
+      { merchantId: TRUSTED_MERCHANT_ID, anonClient }
+    );
+    expect(pdpRes.status).toBe(200);
+    const pdpRaw = await pdpRes.text();
+    expect(Buffer.byteLength(pdpRaw, 'utf8')).toBeLessThanOrEqual(
+      MAX_WORKER_CATALOG_RESPONSE_BYTES
+    );
+    const pdpJson = JSON.parse(pdpRaw) as {
+      product: { variants: Array<{ sku: string }> };
+    };
+    expect(pdpJson.product.variants.length).toBeLessThanOrEqual(100);
+    expect(pdpJson.product.variants[0]?.sku).toBe('SKU-145');
   });
 });

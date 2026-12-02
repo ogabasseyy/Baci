@@ -3,11 +3,11 @@ import {
   experienceRunnerExecution,
   experienceRunnerReply,
   experienceRunnerRequest,
+  resolveRunnerOutputLimit,
 } from '../../src/schemas/experience-runner-transport';
 import type { QualificationKind } from './local-oci-executor';
 
 const INPUT_LIMIT = 8 * 1024 * 1024;
-const OUTPUT_LIMIT = 16 * 1024 * 1024;
 
 export function runnerEndpoint(value: string): URL {
   const url = new URL(value);
@@ -45,7 +45,8 @@ function matches(
 }
 async function boundedText(
   body: ReadableStream<Uint8Array> | null,
-  limit: number
+  limit: number,
+  timeoutMs = 10000
 ) {
   if (!body) throw Error('INVALID_RUNNER_MESSAGE');
   const reader = body.getReader();
@@ -55,7 +56,7 @@ async function boundedText(
   const timer = setTimeout(() => {
     timedOut = true;
     void reader.cancel().catch(() => undefined);
-  }, 10000);
+  }, timeoutMs);
   try {
     for (;;) {
       const part = await reader.read();
@@ -125,7 +126,11 @@ export function createRunnerExecutor(config: {
       await response.body?.cancel();
       throw Error('RUNNER_UNAVAILABLE');
     }
-    const text = await boundedText(response.body, OUTPUT_LIMIT);
+    const text = await boundedText(
+      response.body,
+      resolveRunnerOutputLimit(kind),
+      kind === 'storefront-worker-build' ? 30000 : 10000
+    );
     if (
       !matches(
         key,
@@ -217,7 +222,7 @@ export function createRunnerHandler(config: {
       laneCounts.set(input.lane, (laneCounts.get(input.lane) ?? 0) + 1);
       const output = await config.execute(input.kind, input.payload);
       const body = JSON.stringify({ nonce: input.nonce, output });
-      if (Buffer.byteLength(body) > OUTPUT_LIMIT)
+      if (Buffer.byteLength(body) > resolveRunnerOutputLimit(input.kind))
         throw Error('RUNNER_MESSAGE_BUDGET');
       return new Response(body, {
         headers: {

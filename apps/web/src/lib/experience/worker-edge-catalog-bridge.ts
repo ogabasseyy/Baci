@@ -4,6 +4,10 @@ import {
   workerEdgeCatalogProductQuerySchema,
   workerEdgeCatalogSearchQuerySchema,
 } from '@/schemas/experience-worker-edge-catalog';
+import {
+  boundWorkerCatalogProductPayload,
+  boundWorkerCatalogSearchPayload,
+} from './bound-worker-catalog-payload';
 
 export interface TrustedWorkerCatalogContext {
   merchantId: string;
@@ -141,7 +145,11 @@ export async function handleWorkerEdgeCatalogOutbound(
         502
       );
     }
-    return respondCatalogJson(request, rpcResult.data, 200);
+    return respondCatalogJson(
+      request,
+      boundWorkerCatalogSearchPayload(rpcResult.data),
+      200
+    );
   }
 
   const parsedProduct = workerEdgeCatalogProductQuerySchema.safeParse(
@@ -204,5 +212,9 @@ export async function handleWorkerEdgeCatalogOutbound(
       502
     );
   }
-  return respondCatalogJson(request, rpcResult.data, 200);
+  return respondCatalogJson(
+    request,
+    boundWorkerCatalogProductPayload(rpcResult.data, p.sku),
+    200
+  );
 }

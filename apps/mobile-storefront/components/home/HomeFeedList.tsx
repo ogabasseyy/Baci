@@ -9,7 +9,12 @@ import {
   useEffect,
   useRef,
 } from 'react';
-import { ActivityIndicator, RefreshControl, View } from 'react-native';
+import {
+  ActivityIndicator,
+  RefreshControl,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated from 'react-native-reanimated';
 import { BlockRenderer } from '@/components/storefront/BlockRenderer';
 import { FilterBar } from '@/components/storefront/FilterBar';
@@ -58,6 +63,7 @@ export function HomeFeedList({
   blockWrapperStyle,
 }: HomeFeedListProps) {
   const { colors } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
   const hasPrimaryGrid = primaryProductGridIndex >= 0;
   const template = getTemplateConfig(CONFIG.BUSINESS_TYPE, CONFIG.TEMPLATE_ID);
   const primaryBlock = hasPrimaryGrid
@@ -142,6 +148,7 @@ export function HomeFeedList({
       target={target}
       currentVariant={currentVariant}
       neutralPrice={nextDrop}
+      screenWidth={screenWidth}
       onProductDataEndReached={handleProductDataEndReached}
     />
   );

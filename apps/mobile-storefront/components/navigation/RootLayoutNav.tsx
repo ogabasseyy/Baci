@@ -148,10 +148,10 @@ export function RootLayoutNav({
                             shouldResume={shouldResumeNavigation}
                           />
                           {/* The shell mounts to report first layout before the
-                              hide promise resolves; defer update UI until then. */}
+                              hide promise resolves; defer non-critical overlays until then. */}
                           {persistenceEnabled && <MobileUpdateController />}
                           <SharedCartBridge />
-                          <NativeCartPairingPanel />
+                          {persistenceEnabled && <NativeCartPairingPanel />}
                           <CartWriteNotice />
                           {/*
                            * No custom `header` function in screenOptions — that would
@@ -180,13 +180,17 @@ export function RootLayoutNav({
                           </Stack>
                         </AdTrackingRouteReadinessProvider>
                       </GlobalErrorBoundary>
-                      {enableChatWidget ? (
+                      {persistenceEnabled && enableChatWidget ? (
                         <ChatWidget
                           bottomOffset={CHAT_WIDGET_DEFAULT_BOTTOM_OFFSET}
                         />
                       ) : null}
-                      {enableNegotiationModal ? <NegotiationModal /> : null}
-                      {enableDrawerMenu ? <DrawerMenu /> : null}
+                      {persistenceEnabled && enableNegotiationModal ? (
+                        <NegotiationModal />
+                      ) : null}
+                      {persistenceEnabled && enableDrawerMenu ? (
+                        <DrawerMenu />
+                      ) : null}
                       {trackingExplainer ? (
                         <TrackingExplainer {...trackingExplainer} />
                       ) : null}

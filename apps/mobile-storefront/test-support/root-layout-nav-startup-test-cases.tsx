@@ -22,12 +22,20 @@ export function registerRootLayoutNavStartupTests(input: {
     await waitFor(() => expect(onFirstLayout).toHaveBeenCalledTimes(1));
   });
 
-  it('mounts update prompts only after the native splash handoff', () => {
+  it('mounts update prompts and non-critical overlays only after the native splash handoff', () => {
     const view = render(<RootLayoutNav persistenceEnabled={false} />);
     expect(screen.queryByText('update-controller')).toBeNull();
+    expect(screen.queryByText('cart-pairing-panel')).toBeNull();
+    expect(screen.queryByText(/^chat-widget:/)).toBeNull();
+    expect(screen.queryByText('negotiation-modal')).toBeNull();
+    expect(screen.queryByText('drawer-menu')).toBeNull();
 
     view.rerender(<RootLayoutNav persistenceEnabled />);
     expect(screen.getByText('update-controller')).toBeTruthy();
+    expect(screen.getByText('cart-pairing-panel')).toBeTruthy();
+    expect(screen.getByText(/^chat-widget:/)).toBeTruthy();
+    expect(screen.getByText('negotiation-modal')).toBeTruthy();
+    expect(screen.getByText('drawer-menu')).toBeTruthy();
   });
 
   it('pauses underlying motion until the native splash handoff', () => {

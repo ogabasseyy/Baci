@@ -16,7 +16,6 @@ const controlStateCache = new Map<string, CachedControlState>();
 export function resetEdgeControlStateCacheForTests(): void {
   controlStateCache.clear();
 }
-
 const edgeAdmissionSyncBodySchema = z.object({
   eventId: z.string().trim().uuid(),
   merchantId: z.string().trim().uuid(),
@@ -217,8 +216,27 @@ export async function admitAcrossShardedEdgeStores(params: {
       reused: Boolean(custClaim.reused),
     };
   } catch (error) {
+    const custShard = `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`;
+    const checkRes = await params
+      .getCoordinatorStub(custShard)
+      .fetch('https://coord.internal/internal/edge-claim-purge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key: `cust:${params.eventId}:${params.customerId}`,
+          readOnly: true,
+        }),
+      })
+      .catch(() => null);
+    if (!checkRes?.ok) throw error;
+    const committed = (
+      (await checkRes.json().catch(() => null)) as {
+        previous?: { deviceHash?: string; normalizedEmailHash?: string };
+      } | null
+    )?.previous;
+
     const rollbacks: Promise<void>[] = [];
-    if (devClaim.created) {
+    if (devClaim.created && committed?.deviceHash !== params.deviceHash) {
       rollbacks.push(
         rollbackShardOwner(
           params.getCoordinatorStub,
@@ -228,7 +246,12 @@ export async function admitAcrossShardedEdgeStores(params: {
         )
       );
     }
-    if (emailCreated && emailShard && emailKey) {
+    if (
+      emailCreated &&
+      emailShard &&
+      emailKey &&
+      committed?.normalizedEmailHash !== params.normalizedEmailHash
+    ) {
       rollbacks.push(
         rollbackShardOwner(
           params.getCoordinatorStub,

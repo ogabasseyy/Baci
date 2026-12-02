@@ -530,7 +530,7 @@ BEGIN
   SELECT DISTINCT ON (qa.id)
     qa.id,
     qa.event_id,
-    COALESCE(adm.device_hash, s.device_hash),
+    COALESCE(s.device_hash, adm.device_hash),
     true
   FROM public.quiz_attempts AS qa
   JOIN private.quiz_edge_attempt_staging AS s
@@ -543,7 +543,7 @@ BEGIN
      OR (s.admission_id IS NULL AND adm.customer_id = qa.customer_id)
    )
   WHERE qa.event_id = p_event_id
-    AND COALESCE(adm.device_hash, s.device_hash) ~ '^[0-9a-f]{64}$'
+    AND COALESCE(s.device_hash, adm.device_hash) ~ '^[0-9a-f]{64}$'
   ORDER BY qa.id, adm.created_at DESC NULLS LAST
   ON CONFLICT (attempt_id) DO NOTHING;
 

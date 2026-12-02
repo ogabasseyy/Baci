@@ -76,13 +76,15 @@ export async function rollbackShardOwner(
 export function purgeAtomicKeyInShard(
   storage: CoordinatorEdgeStorageLike,
   key: string,
-  expectedOwnerId?: string
+  expectedOwnerId?: string,
+  readOnly?: boolean
 ): Promise<{ deleted: boolean; previous?: unknown }> {
   const run = async (
     txn: Pick<CoordinatorEdgeStorageLike, 'get' | 'put' | 'delete'>
   ) => {
     const previous = await txn.get<unknown>(key);
     if (previous === undefined) return { deleted: false };
+    if (readOnly) return { deleted: false, previous };
     if (expectedOwnerId !== undefined && previous !== expectedOwnerId) {
       return { deleted: false, previous };
     }
@@ -95,8 +97,9 @@ export function purgeAtomicKeyInShard(
 }
 
 /**
- * Purges customer, device, and normalized-email admission records from
- * sharded DOs immediately when a customer is privacy-deleted.
+ * Purges device, normalized-email, and customer admission records from sharded DOs
+ * when a customer is privacy-deleted. Retains customer metadata until all dependent
+ * purges succeed so retries can always complete cleanup.
  */
 export async function purgeDeletedCustomersFromAdmissionShards(params: {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
@@ -107,29 +110,33 @@ export async function purgeDeletedCustomersFromAdmissionShards(params: {
   params.onEventCacheInvalidate?.(params.eventId);
   for (const customerId of params.deletedCustomerIds) {
     const custHash = await sha256Hex(`${params.eventId}:${customerId}`);
-    const res = await params
-      .getCoordinatorStub(
-        `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`
-      )
+    const custShard = `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`;
+    const custKey = `cust:${params.eventId}:${customerId}`;
+
+    // 1. Read customer record first without deleting so retries keep dependent hashes.
+    const readRes = await params
+      .getCoordinatorStub(custShard)
       .fetch('https://coord.internal/internal/edge-claim-purge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: `cust:${params.eventId}:${customerId}` }),
+        body: JSON.stringify({ key: custKey, readOnly: true }),
       });
-    if (!res.ok) {
+    if (!readRes.ok) {
       throw new QuizRoomError(
         'QUIZ_PRIVACY_PURGE_FAILED',
-        `Failed to purge customer admission shard (${res.status})`,
+        `Failed to read customer admission shard (${readRes.status})`,
         503
       );
     }
-    const purged = (await res.json().catch(() => null)) as {
-      deleted?: boolean;
+    const readBody = (await readRes.json().catch(() => null)) as {
       previous?: { deviceHash?: string; normalizedEmailHash?: string };
     } | null;
-    const prev = purged?.previous;
+    const prev = readBody?.previous;
+    if (!prev) continue;
+
+    // 2. Purge dependent device & email shards before deleting customer metadata.
     const followups: Promise<Response>[] = [];
-    if (prev?.deviceHash) {
+    if (prev.deviceHash) {
       followups.push(
         params
           .getCoordinatorStub(
@@ -144,7 +151,7 @@ export async function purgeDeletedCustomersFromAdmissionShards(params: {
           })
       );
     }
-    if (prev?.normalizedEmailHash) {
+    if (prev.normalizedEmailHash) {
       followups.push(
         params
           .getCoordinatorStub(
@@ -169,6 +176,22 @@ export async function purgeDeletedCustomersFromAdmissionShards(params: {
           503
         );
       }
+    }
+
+    // 3. Delete customer admission record only after dependent purges succeed.
+    const delRes = await params
+      .getCoordinatorStub(custShard)
+      .fetch('https://coord.internal/internal/edge-claim-purge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: custKey }),
+      });
+    if (!delRes.ok) {
+      throw new QuizRoomError(
+        'QUIZ_PRIVACY_PURGE_FAILED',
+        `Failed to delete customer admission shard (${delRes.status})`,
+        503
+      );
     }
   }
 }

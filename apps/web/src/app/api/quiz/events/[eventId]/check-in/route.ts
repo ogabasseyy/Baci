@@ -202,7 +202,6 @@ export async function POST(
       );
     }
     let normalizedEmailHash: string | undefined;
-    let canIssuePass = true;
     const customerQuery = auth.supabase.from?.('customers');
     if (customerQuery) {
       const { data: customerRow, error: customerError } = await customerQuery
@@ -211,8 +210,9 @@ export async function POST(
         .eq('merchant_id', admission.merchantId)
         .maybeSingle();
       if (customerError) {
-        canIssuePass = false;
-      } else if (
+        return withCookie(rpcErrorResponse());
+      }
+      if (
         customerRow &&
         typeof customerRow === 'object' &&
         typeof (customerRow as { email?: unknown }).email === 'string'
@@ -245,19 +245,17 @@ export async function POST(
         )
       );
     }
-    if (canIssuePass) {
-      playerPass = signQuizPlayerPass(
-        {
-          userId: admission.userId,
-          customerId: admission.customerId,
-          merchantId: admission.merchantId,
-          leaderboardUsername: admission.leaderboardUsername,
-          ...(normalizedEmailHash ? { normalizedEmailHash } : {}),
-          ageVerified: true,
-        },
-        ticketSecret
-      );
-    }
+    playerPass = signQuizPlayerPass(
+      {
+        userId: admission.userId,
+        customerId: admission.customerId,
+        merchantId: admission.merchantId,
+        leaderboardUsername: admission.leaderboardUsername,
+        ...(normalizedEmailHash ? { normalizedEmailHash } : {}),
+        ageVerified: true,
+      },
+      ticketSecret
+    );
   }
 
   return withCookie(

@@ -65,7 +65,8 @@ function createShardCluster(controlStateResponse: () => Promise<Response>) {
         const res = await purgeAtomicKeyInShard(
           storage,
           body.key,
-          body.expectedOwnerId
+          body.expectedOwnerId,
+          body.readOnly
         );
         return new Response(JSON.stringify(res), { status: 200 });
       }

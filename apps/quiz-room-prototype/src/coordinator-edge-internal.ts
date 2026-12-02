@@ -277,6 +277,7 @@ export async function handleCoordinatorEdgeInternalRoute(
     const body = await deps.readJsonBody<{
       key: string;
       expectedOwnerId?: string;
+      readOnly?: boolean;
     }>(request);
     if (!body?.key || typeof body.key !== 'string') {
       return deps.jsonResponse(
@@ -287,7 +288,8 @@ export async function handleCoordinatorEdgeInternalRoute(
     const result = await purgeAtomicKeyInShard(
       deps.storage,
       body.key,
-      body.expectedOwnerId
+      body.expectedOwnerId,
+      body.readOnly
     );
     return deps.jsonResponse(result);
   }

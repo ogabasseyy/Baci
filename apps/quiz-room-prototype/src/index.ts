@@ -21,12 +21,18 @@ import {
   CoordinatorAlarmController,
   type CoordinatorAlarmStorageLike,
 } from './coordinator-alarm-controller';
+import {
+  handleCoordinatorEdgeInternalRoute,
+  propagatePrivacyUpdateToResultShards,
+} from './coordinator-edge-internal';
 import { handleDemoWorkerRoute } from './demo-routes';
 import {
   type DemoRoundState,
   DemoStateEngine,
   type DemoTelemetryInput,
 } from './demo-state';
+import { verifyEdgeAttestationChallenge } from './edge-attestation';
+import { handleEdgeOffloadRoute } from './edge-offload-routes';
 import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
@@ -90,6 +96,7 @@ interface WorkerEnv {
   SUPABASE_ANON_KEY?: string;
   RESULT_SHARD_COUNT?: string;
   ORIGIN_BASE_URL?: string;
+  QUIZ_REQUIRE_EDGE_ATTESTATION?: string;
 }
 
 const WEUR_LOCATION_HINT = { locationHint: 'weur' } as const;
@@ -595,6 +602,27 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     return entry;
   }
 
+  private async scheduleRetentionAlarm(
+    retentionExpiresAtMs: number
+  ): Promise<void> {
+    if (!Number.isFinite(retentionExpiresAtMs)) return;
+    const currentAlarm = await this.ctx.storage.getAlarm();
+    if (currentAlarm === null || retentionExpiresAtMs < currentAlarm) {
+      await this.ctx.storage.setAlarm(retentionExpiresAtMs);
+    }
+  }
+
+  async alarm(): Promise<void> {
+    const { nextRetentionMs } = this.defaultEngine.purgeExpiredEvents(
+      Date.now()
+    );
+    if (nextRetentionMs !== null) {
+      await this.ctx.storage.setAlarm(nextRetentionMs);
+    }
+  }
+
+  private readonly lastMissingCommitRefreshMs = new Map<string, number>();
+
   private async refreshControlStateIfStale(
     eventId: string,
     nowMs: number
@@ -603,17 +631,34 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     engine: ResultShardEngine;
   }> {
     const shard = this.getEventShard(eventId);
-    if (shard.controlState.isFresh(nowMs) || !this.env.EVENT_COORDINATOR) {
+    if (!this.env.EVENT_COORDINATOR) {
       return shard;
+    }
+    const missingCommitMarker =
+      !shard.controlState.getPublishedEvent(eventId) &&
+      nowMs - (this.lastMissingCommitRefreshMs.get(eventId) ?? 0) >= 2_000;
+    if (shard.controlState.isFresh(nowMs) && !missingCommitMarker) {
+      return shard;
+    }
+    if (missingCommitMarker) {
+      this.lastMissingCommitRefreshMs.set(eventId, nowMs);
     }
     const coordStub = getWeurStub(this.env.EVENT_COORDINATOR, eventId);
     const csRes = await coordStub.fetch(
       `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`
     );
-    if (csRes.ok) {
-      const snapshot = (await csRes.json()) as QuizControlStateSnapshot;
-      shard.controlState.applySnapshot(snapshot);
+    if (!csRes.ok) {
+      if (csRes.status === 404) {
+        return shard;
+      }
+      throw new QuizRoomError(
+        'QUIZ_CONTROL_STATE_UNAVAILABLE',
+        'Unable to verify latest privacy/control state for quiz event',
+        503
+      );
     }
+    const snapshot = (await csRes.json()) as QuizControlStateSnapshot;
+    shard.controlState.applySnapshot(snapshot);
     return shard;
   }
 
@@ -649,6 +694,50 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         });
       }
       if (
+        request.method === 'GET' &&
+        url.pathname === '/internal/is-materialized'
+      ) {
+        const eventId = url.searchParams.get('eventId')?.trim() ?? '';
+        if (!eventId) {
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'eventId query parameter is required',
+            400
+          );
+        }
+        return jsonResponse(this.defaultEngine.isEventMaterialized(eventId));
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/mark-materialized'
+      ) {
+        const body = await readJsonBody<{
+          eventId?: string;
+          nextOffset?: number;
+          completed?: boolean;
+          completedAtMs?: number;
+        }>(request);
+        if (
+          typeof body.eventId !== 'string' ||
+          body.eventId.trim().length === 0
+        ) {
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'eventId is required',
+            400
+          );
+        }
+        this.defaultEngine.recordMaterializationProgress(
+          body.eventId.trim(),
+          typeof body.nextOffset === 'number' ? body.nextOffset : 0,
+          body.completed === true,
+          typeof body.completedAtMs === 'number'
+            ? body.completedAtMs
+            : Date.now()
+        );
+        return jsonResponse({ ok: true });
+      }
+      if (
         request.method === 'POST' &&
         url.pathname === '/internal/materialize'
       ) {
@@ -658,6 +747,9 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
           validated.eventMeta,
           validated.records,
           { publishMetadata: validated.publishMetadata }
+        );
+        await this.scheduleRetentionAlarm(
+          validated.eventMeta.retentionExpiresAtMs
         );
         return jsonResponse({ ok: true });
       }
@@ -688,6 +780,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
           callerUserId: string;
           callerCustomerId?: string;
           callerMerchantId?: string;
+          callerAuthorizedEventId?: string;
         }>(request);
         const { engine } = await this.refreshControlStateIfStale(
           body.eventId,
@@ -798,6 +891,13 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
 
   async alarm(): Promise<void> {
     await this.alarmController.runAlarm();
+    const { nextExpiryMs } = this.engine.purgeExpiredPrivacyState(Date.now());
+    if (nextExpiryMs !== null) {
+      const currentAlarm = await this.ctx.storage.getAlarm();
+      if (currentAlarm === null || nextExpiryMs < currentAlarm) {
+        await this.ctx.storage.setAlarm(nextExpiryMs);
+      }
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -944,6 +1044,28 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           )
         );
       }
+      const edgeInternalRes = await handleCoordinatorEdgeInternalRoute(
+        request,
+        url,
+        {
+          storage: this.ctx.storage,
+          engine: this.engine,
+          ensureAlarmForEvent: (eventId) =>
+            this.alarmController.ensureForEvent(eventId),
+          onPrivacyStateUpdated: async (eventId, snapshot) => {
+            if (!this.env.RESULT_SHARD) return;
+            await propagatePrivacyUpdateToResultShards({
+              eventId,
+              snapshot,
+              shardCount: getShardCount(this.env),
+              getShardStub: (name) => getWeurStub(this.env.RESULT_SHARD, name),
+            });
+          },
+          readJsonBody,
+          jsonResponse,
+        }
+      );
+      if (edgeInternalRes) return edgeInternalRes;
       return jsonResponse({ error: 'Not found', code: 'NOT_FOUND' }, 404);
     } catch (error) {
       return errorResponse(error);
@@ -1151,6 +1273,30 @@ export default {
             );
           }
         },
+        publishEventCommitMarker: async (eventId, publishedAtMs) => {
+          const coordStub = getWeurStub(env.EVENT_COORDINATOR, eventId);
+          const res = await coordStub.fetch(
+            'https://coord.internal/internal/privacy-state',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                eventId,
+                suppressedAttemptIds: [],
+                deletedCustomerIds: [],
+                mode: 'append',
+                publishedStatus: 'completed',
+                publishedAtMs,
+              }),
+            }
+          );
+          if (!res.ok) {
+            throw new QuizRoomError(
+              'QUIZ_DEMO_COMMIT_FAILED',
+              `Failed to publish demo commit marker for ${eventId}`,
+              res.status
+            );
+          }
+        },
         markRoundReconciled: async (eventId, publishedAtMs) => {
           const stub = getWeurStub(env.DEMO_STATE, DEMO_STATE_DO_NAME);
           await stub.fetch('https://demo.internal/internal/demo/reconciled', {
@@ -1214,6 +1360,32 @@ export default {
             }
           },
         });
+        if (body.markComplete || typeof body.nextOffset === 'number') {
+          const shard0 = getWeurStub(
+            env.RESULT_SHARD,
+            `${body.eventMeta.eventId}:shard:0`
+          );
+          const completeRes = await shard0.fetch(
+            'https://shard.internal/internal/mark-materialized',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                eventId: body.eventMeta.eventId,
+                nextOffset:
+                  typeof body.nextOffset === 'number' ? body.nextOffset : 0,
+                completed: body.markComplete === true,
+                completedAtMs: body.eventMeta.publishedAtMs ?? Date.now(),
+              }),
+            }
+          );
+          if (!completeRes.ok) {
+            throw new QuizRoomError(
+              'QUIZ_SHARD_MATERIALIZE_FAILED',
+              'Failed to persist shard materialization progress',
+              completeRes.status
+            );
+          }
+        }
         return jsonResponse(result);
       }
 
@@ -1314,6 +1486,17 @@ export default {
           snapshot,
         });
       }
+
+      const offloadRes = await handleEdgeOffloadRoute(request, url, {
+        getCoordinatorStub: (name) => getWeurStub(env.EVENT_COORDINATOR, name),
+        getResultShardStub: (name) => getWeurStub(env.RESULT_SHARD, name),
+        readJsonBody,
+        jsonResponse,
+        coordinatorSecret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+        supabaseUrl: env.SUPABASE_URL,
+        ticketSecret: env.QUIZ_TICKET_SECRET,
+      });
+      if (offloadRes) return offloadRes;
 
       if (
         request.method === 'POST' &&
@@ -1514,6 +1697,25 @@ export default {
           nowMs: Date.now(),
         });
         const rawBody = await readJsonBody<Record<string, unknown>>(request);
+        const attestationNonce =
+          request.headers.get('X-Baci-Quiz-Attestation-Nonce')?.trim() ||
+          (typeof rawBody.attestationNonce === 'string'
+            ? rawBody.attestationNonce.trim()
+            : '');
+        if (attestationNonce) {
+          await verifyEdgeAttestationChallenge(attestationNonce, {
+            secret: ticketSecret,
+            expectedUserId: ticket.userId,
+            expectedEventId: eventId,
+            nowMs: Date.now(),
+          });
+        } else if (env.QUIZ_REQUIRE_EDGE_ATTESTATION === 'true') {
+          throw new QuizRoomError(
+            'QUIZ_ATTESTATION_REQUIRED',
+            'Attestation challenge nonce is required',
+            401
+          );
+        }
         const startRequestId =
           typeof rawBody.startRequestId === 'string'
             ? rawBody.startRequestId.trim()
@@ -1699,6 +1901,7 @@ export default {
             callerUserId: user.userId,
             callerCustomerId: user.customerId,
             callerMerchantId: user.merchantId,
+            callerAuthorizedEventId: user.eventId,
           }),
         });
       }

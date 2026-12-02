@@ -1,31 +1,67 @@
 export function buildPreviewCatalogFallbackSnippet(): string {
   return `
-function readPreviewCatalogSourceRows(initialProps, liveBootstrap, runtimeAssets, enrichedCache) {
+function readPreviewCatalogSourceRows(initialProps, liveBootstrap, runtimeAssets, enrichedCache, targetPathname, isProductView) {
   const embedded = Array.isArray(initialProps?.previewCatalog?.products)
     ? initialProps.previewCatalog.products
     : Array.isArray(initialProps?.products)
       ? initialProps.products
       : [];
-  const hostRows = Array.isArray(liveBootstrap?.catalog?.products)
-    ? liveBootstrap.catalog.products
-    : typeof lastHostBootstrap !== 'undefined' && Array.isArray(lastHostBootstrap?.catalog?.products)
-      ? lastHostBootstrap.catalog.products
-      : null;
+  const activeBoot =
+    liveBootstrap && Array.isArray(liveBootstrap?.catalog?.products)
+      ? liveBootstrap
+      : typeof lastHostBootstrap !== 'undefined' && Array.isArray(lastHostBootstrap?.catalog?.products)
+        ? lastHostBootstrap
+        : null;
+  const hostRows = activeBoot ? activeBoot.catalog.products : null;
   const out = [];
   if (hostRows) {
     const embeddedById = new Map();
+    const embeddedBySlug = new Map();
     for (let i = 0; i < embedded.length; i++) {
       const er = embedded[i];
-      if (er && typeof er.id === 'string' && er.id) embeddedById.set(er.id, er);
+      if (!er || typeof er !== 'object') continue;
+      if (typeof er.id === 'string' && er.id) embeddedById.set(er.id, er);
+      if (typeof er.slug === 'string' && er.slug) embeddedBySlug.set(er.slug, er);
     }
+    const seenIds = new Set();
+    const seenSlugs = new Set();
     for (let i = 0; i < hostRows.length; i++) {
       const live = hostRows[i];
       if (!live || typeof live !== 'object') continue;
-      const emb = typeof live.id === 'string' && embeddedById.has(live.id) ? embeddedById.get(live.id) : null;
+      if (typeof live.id === 'string' && live.id) seenIds.add(live.id);
+      if (typeof live.slug === 'string' && live.slug) seenSlugs.add(live.slug);
+      const emb =
+        (typeof live.id === 'string' && embeddedById.get(live.id)) ||
+        (typeof live.slug === 'string' && embeddedBySlug.get(live.slug)) ||
+        null;
       const normalized = emb
         ? applyLiveRowOverlay(emb, live, runtimeAssets, enrichedCache, true)
         : normalizeHostBootstrapProduct(live, runtimeAssets, live.categorySlug || '', enrichedCache);
       out.push(normalized);
+    }
+    const hasBootRoutePath =
+      typeof activeBoot?.route?.canonicalPath === 'string' && activeBoot.route.canonicalPath.length > 0;
+    const bootPathname = hasBootRoutePath
+      ? extractRoutePathname(activeBoot.route.canonicalPath, targetPathname || '')
+      : targetPathname || '';
+    const bootRouteId = typeof activeBoot?.route?.routeId === 'string' ? activeBoot.route.routeId : '';
+    const sameScope = !targetPathname || bootPathname === targetPathname;
+    const isExhaustiveHost = isProductView
+      ? (Boolean(targetPathname) && bootPathname === targetPathname && bootRouteId === 'product') ||
+        (sameScope && bootRouteId !== 'product' && hostRows.length < HOST_BOOTSTRAP_CATALOG_CAP)
+      : sameScope && bootRouteId !== 'product' && hostRows.length < HOST_BOOTSTRAP_CATALOG_CAP;
+    if (!isExhaustiveHost) {
+      for (let i = 0; i < embedded.length; i++) {
+        const raw = embedded[i];
+        if (!raw || typeof raw !== 'object') continue;
+        if (
+          (typeof raw.id === 'string' && raw.id && seenIds.has(raw.id)) ||
+          (typeof raw.slug === 'string' && raw.slug && seenSlugs.has(raw.slug))
+        ) {
+          continue;
+        }
+        out.push(normalizeHostBootstrapProduct(raw, runtimeAssets, raw.categorySlug || '', enrichedCache));
+      }
     }
     return out;
   }
@@ -37,8 +73,8 @@ function readPreviewCatalogSourceRows(initialProps, liveBootstrap, runtimeAssets
   return out;
 }
 
-function queryEmbeddedPreviewCatalog(initialProps, op, rawParam, runtimeAssets, enrichedCache) {
-  const rows = readPreviewCatalogSourceRows(initialProps, null, runtimeAssets, enrichedCache);
+function queryEmbeddedPreviewCatalog(initialProps, op, rawParam, runtimeAssets, enrichedCache, activePathname) {
+  const rows = readPreviewCatalogSourceRows(initialProps, null, runtimeAssets, enrichedCache, activePathname || '', false);
   const rev = String(initialProps?.previewCatalog?.revision || initialProps?.publicDataRevision || '0');
   if (op === 'collection') {
     const hasCatMeta = rows.some((r) => Boolean(r.categorySlug || r.categoryId));
@@ -103,9 +139,16 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
       value: { view: 'not_found', title: 'Page Not Found', products: [], facets: { brands: [], conditions: [], totalMatches: 0 }, productDetail: null, publicDataRevision: rev },
     };
   }
-  const rows = readPreviewCatalogSourceRows(initialProps, liveBootstrap, runtimeAssets, enrichedCache);
   const params = matched.params || {};
   let view = matched.view;
+  const rows = readPreviewCatalogSourceRows(
+    initialProps,
+    liveBootstrap,
+    runtimeAssets,
+    enrichedCache,
+    pathname,
+    view === 'product'
+  );
   let title = 'Storefront';
   let products = [];
   let facets = { brands: [], conditions: [], totalMatches: 0 };

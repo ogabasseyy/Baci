@@ -105,7 +105,7 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
             return framedCat;
           }
           const op = method.slice('catalog.'.length);
-          if (initialProps && initialProps.workerOrigin === null) return queryEmbeddedPreviewCatalog(initialProps, op, rawVal.trim(), runtimeAssets, enrichedCatalogCache);
+          if (initialProps && initialProps.workerOrigin === null) return queryEmbeddedPreviewCatalog(initialProps, op, rawVal.trim(), runtimeAssets, enrichedCatalogCache, currentProps?.pathname);
           if (typeof fetch !== 'function') return { status: 'error', code: 'UNSUPPORTED_BROWSER_API', message: 'Catalog fetch unavailable' };
           const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
           const timer = ctrl && typeof setTimeout === 'function' ? setTimeout(() => ctrl.abort(), 4000) : null;

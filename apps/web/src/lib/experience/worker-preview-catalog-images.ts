@@ -33,6 +33,34 @@ function escapeRegexLiteral(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+export function parseSrcsetUrls(rawSrcset: string): string[] {
+  const urls: string[] = [];
+  const n = rawSrcset.length;
+  let i = 0;
+  while (i < n) {
+    while (i < n && /[\s,]/.test(rawSrcset[i] ?? '')) i++;
+    if (i >= n) break;
+    const start = i;
+    while (i < n && !/\s/.test(rawSrcset[i] ?? '')) i++;
+    let url = rawSrcset.slice(start, i);
+    if (url.endsWith(',')) {
+      url = url.replace(/,+$/, '');
+      if (url) urls.push(url);
+      continue;
+    }
+    if (url) urls.push(url);
+    let inParens = 0;
+    while (i < n) {
+      const ch = rawSrcset[i];
+      i++;
+      if (ch === '(') inParens++;
+      else if (ch === ')' && inParens > 0) inParens--;
+      else if (ch === ',' && inParens === 0) break;
+    }
+  }
+  return urls;
+}
+
 export function replaceCompleteUrlTokens(
   html: string,
   rewrites: ReadonlyMap<string, string>
@@ -73,40 +101,80 @@ export async function retainWorkerPreviewCatalogImages(options: {
     registerAsset,
   } = options;
   const fetcher = options.fetchCatalogImage ?? fetchSafePublicCatalogImage;
-  const candidateUrls = new Set<string>();
-  const recordUrl = (val: unknown) => {
-    if (typeof val === 'string' && /^https?:\/\//i.test(val)) {
-      try {
-        const u = new URL(val);
-        const alreadyVault = Object.values(assetEntries).includes(u.href);
-        if (!alreadyVault) candidateUrls.add(val);
-      } catch {
-        // Ignore malformed image URLs.
-      }
+  const priorityUrls = new Set<string>();
+  const secondaryUrls = new Set<string>();
+  const normalizeExternalUrl = (val: unknown): string | null => {
+    if (typeof val !== 'string' || !/^https?:\/\//i.test(val)) return null;
+    try {
+      const u = new URL(val);
+      return Object.values(assetEntries).includes(u.href) ? null : val;
+    } catch {
+      return null;
     }
   };
+  const recordPriority = (val: unknown) => {
+    const norm = normalizeExternalUrl(val);
+    if (norm) priorityUrls.add(norm);
+  };
+  const recordSecondary = (val: unknown) => {
+    const norm = normalizeExternalUrl(val);
+    if (norm && !priorityUrls.has(norm)) secondaryUrls.add(norm);
+  };
 
-  for (const prod of previewCatalog.products) recordUrl(prod.imageUrl);
+  let renderedMarkup = html;
+  let stateProducts: Array<{ imageUrl?: unknown }> = [];
+  let stateProductDetail: { imageUrl?: unknown } | null = null;
   const markerIdx = html.indexOf(STATE_MARKER);
   if (markerIdx !== -1) {
     const start = markerIdx + STATE_MARKER.length;
     const end = html.indexOf(SCRIPT_CLOSE, start);
     if (end !== -1) {
+      renderedMarkup = `${html.slice(0, markerIdx)}${html.slice(end + SCRIPT_CLOSE.length)}`;
       try {
         const parsed = JSON.parse(html.slice(start, end)) as {
           products?: Array<{ imageUrl?: unknown }>;
           productDetail?: { imageUrl?: unknown } | null;
         };
-        for (const p of parsed.products ?? []) recordUrl(p?.imageUrl);
-        recordUrl(parsed.productDetail?.imageUrl);
+        stateProducts = Array.isArray(parsed.products) ? parsed.products : [];
+        stateProductDetail = parsed.productDetail ?? null;
       } catch {
         // Ignore malformed state JSON.
       }
     }
   }
 
-  const selectedUrls = [...candidateUrls].slice(0, MAX_CATALOG_PREVIEW_IMAGES);
-  if (selectedUrls.length === 0) return html;
+  for (const tagMatch of renderedMarkup.matchAll(/<(?:img|source)\b[^>]*>/gi)) {
+    const tag = tagMatch[0];
+    const srcMatch = /(?:^|\s)src\s*=\s*(?:"([^"]+)"|'([^']+)')/i.exec(tag);
+    const rawSrc = srcMatch?.[1] ?? srcMatch?.[2];
+    if (rawSrc) recordPriority(rawSrc.replace(/&amp;/g, '&'));
+    const srcsetMatch = /(?:^|\s)srcset\s*=\s*(?:"([^"]+)"|'([^']+)')/i.exec(
+      tag
+    );
+    const rawSrcset = srcsetMatch?.[1] ?? srcsetMatch?.[2];
+    if (rawSrcset) {
+      for (const token of parseSrcsetUrls(rawSrcset)) {
+        recordPriority(token.replace(/&amp;/g, '&'));
+      }
+    }
+  }
+
+  const appearsInMarkup = (url: string) =>
+    renderedMarkup.includes(url) ||
+    renderedMarkup.includes(url.replace(/&/g, '&amp;'));
+
+  for (const prod of previewCatalog.products) {
+    const norm = normalizeExternalUrl(prod.imageUrl);
+    if (norm && appearsInMarkup(norm)) priorityUrls.add(norm);
+  }
+  recordPriority(stateProductDetail?.imageUrl);
+  for (const p of stateProducts) recordPriority(p?.imageUrl);
+  for (const prod of previewCatalog.products) recordSecondary(prod.imageUrl);
+
+  const orderedUrls = [...priorityUrls, ...secondaryUrls];
+  if (orderedUrls.length === 0) return html;
+  const selectedUrls = orderedUrls.slice(0, MAX_CATALOG_PREVIEW_IMAGES);
+  const overflowUrls = orderedUrls.slice(MAX_CATALOG_PREVIEW_IMAGES);
   const batchDeadlineAt =
     Date.now() + (options.batchTimeoutMs ?? BATCH_IMAGE_DEADLINE_MS);
 
@@ -160,6 +228,25 @@ export async function retainWorkerPreviewCatalogImages(options: {
     const vaultUrl = new URL(registered.url).href;
     rewrites.set(rawUrl, vaultUrl);
     assetEntries[assetId] = vaultUrl;
+  }
+
+  if (overflowUrls.length > 0) {
+    const fallbackRegistered = registerAsset({
+      path: 'assets/catimg-fallback',
+      mime: 'image/png',
+      bytes: TRANSPARENT_PNG_1X1,
+      digest: digestBytes(TRANSPARENT_PNG_1X1),
+    });
+    const fallbackVaultUrl = new URL(fallbackRegistered.url).href;
+    assetEntries['catimg-fallback'] = fallbackVaultUrl;
+    for (const rawUrl of overflowUrls) {
+      const hash24 = createHash('sha256')
+        .update(rawUrl)
+        .digest('hex')
+        .slice(0, 24);
+      rewrites.set(rawUrl, fallbackVaultUrl);
+      assetEntries[`catimg-${hash24}`] = fallbackVaultUrl;
+    }
   }
 
   for (const prod of previewCatalog.products) {

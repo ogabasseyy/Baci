@@ -109,7 +109,9 @@ describe('usePayOnDeliveryEligibility', () => {
         }),
       {
         initialProps: {
-          items: [{ id: TECNO_ID, offerId: OFFER_ID, quantity: 1 }],
+          items: [
+            { id: TECNO_ID, offerId: OFFER_ID, quantity: 1 },
+          ] as Array<{ id: string; offerId?: string; quantity: number }>,
         },
       }
     );

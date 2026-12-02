@@ -17,44 +17,84 @@ export type CatalogImageFetcher = (
   timeoutMs?: number
 ) => Promise<{ bytes: Uint8Array; mime: string } | null>;
 
+function isPublicGlobalIpv4(address: string): boolean {
+  const [a = -1, b = -1, c = -1] = address.split('.').map(Number);
+  if (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 192 && b === 31 && c === 196) ||
+    (a === 192 && b === 52 && c === 193) ||
+    (a === 192 && b === 88 && c === 99) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 175 && c === 48) ||
+    (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+    (a === 203 && b === 0 && c === 113) ||
+    a >= 224
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function parseIpv6Hextets(address: string): number[] | null {
+  let canonical: string;
+  try {
+    canonical = new URL(`https://[${address}]/`).hostname.slice(1, -1);
+  } catch {
+    return null;
+  }
+  const halves = canonical.split('::');
+  if (halves.length > 2) return null;
+  const parsePart = (part: string) =>
+    part ? part.split(':').map((seg) => Number.parseInt(seg, 16)) : [];
+  const left = parsePart(halves[0] ?? '');
+  const right = halves.length === 2 ? parsePart(halves[1] ?? '') : [];
+  const zeros = halves.length === 2 ? 8 - left.length - right.length : 0;
+  if (zeros < 0) return null;
+  const hextets =
+    halves.length === 2
+      ? [...left, ...new Array<number>(zeros).fill(0), ...right]
+      : left;
+  return hextets.length === 8 &&
+    hextets.every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffff)
+    ? hextets
+    : null;
+}
+
 export function isPublicGlobalIp(address: string): boolean {
   const family = isIP(address);
-  if (family === 4) {
-    const [a = -1, b = -1, c = -1] = address.split('.').map(Number);
-    if (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 0 && (c === 0 || c === 2)) ||
-      (a === 192 && b === 168) ||
-      (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
-      (a === 203 && b === 0 && c === 113) ||
-      a >= 224
-    ) {
-      return false;
-    }
-    return true;
-  }
+  if (family === 4) return isPublicGlobalIpv4(address);
   if (family === 6) {
-    const norm = address.toLowerCase();
+    const h = parseIpv6Hextets(address);
+    if (!h) return false;
+    const [h0 = 0, h1 = 0, h2 = 0, h3 = 0, h4 = 0, h5 = 0, h6 = 0, h7 = 0] = h;
     if (
-      norm === '::' ||
-      norm === '::1' ||
-      norm.startsWith('fc') ||
-      norm.startsWith('fd') ||
-      /^fe[89ab]/.test(norm) ||
-      norm.startsWith('ff') ||
-      norm.startsWith('2001:db8:') ||
-      norm.startsWith('100::')
+      h0 === 0 &&
+      h1 === 0 &&
+      h2 === 0 &&
+      h3 === 0 &&
+      h4 === 0 &&
+      h5 === 0xffff
+    ) {
+      return isPublicGlobalIpv4(
+        `${(h6 >> 8) & 0xff}.${h6 & 0xff}.${(h7 >> 8) & 0xff}.${h7 & 0xff}`
+      );
+    }
+    // Only admit IANA Global Unicast 2000::/3 excluding special-purpose sub-allocations.
+    if ((h0 & 0xe000) !== 0x2000) return false;
+    if (
+      (h0 === 0x2001 && (h1 & 0xfe00) === 0) ||
+      (h0 === 0x2001 && h1 === 0x0db8) ||
+      h0 === 0x2002 ||
+      (h0 === 0x2620 && h1 === 0x004f && h2 === 0x8000) ||
+      (h0 === 0x3fff && (h1 & 0xf000) === 0)
     ) {
       return false;
-    }
-    if (norm.startsWith('::ffff:')) {
-      const tail = norm.slice(7);
-      return isIP(tail) === 4 ? isPublicGlobalIp(tail) : false;
     }
     return true;
   }

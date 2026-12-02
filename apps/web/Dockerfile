@@ -60,9 +60,13 @@ COPY --from=builder /app/packages/shared /app/packages/shared
 COPY --from=builder /app/packages/experience-sdk /app/packages/experience-sdk
 COPY --from=builder /app/apps/storefront-compiler /app/apps/storefront-compiler
 COPY --from=builder /app/apps/web/next.config.ts ./next.config.ts
+COPY --from=builder /app/apps/web/tsconfig.json ./tsconfig.json
 COPY --from=builder /app/apps/web/package.json ./package.json
 COPY --from=builder /app/apps/web/public ./public
+COPY --from=builder /app/apps/web/src/config ./src/config
 COPY --from=builder /app/apps/web/src/lib/cache ./src/lib/cache
+COPY --from=builder /app/apps/web/src/lib/image-loader.ts ./src/lib/image-loader.ts
+COPY --from=builder /app/apps/web/src/lib/posthog ./src/lib/posthog
 COPY --from=builder /app/apps/web/tools ./tools
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next ./.next
 

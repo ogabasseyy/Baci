@@ -11,10 +11,30 @@ import {
 describe('worker-preview-image-fetcher security and socket teardown', () => {
   it('validates public HTTPS URLs, global IPs, and Node 24 lookup({ all }) signatures', async () => {
     expect(isPublicGlobalIp('8.8.8.8')).toBe(true);
+    expect(isPublicGlobalIp('::ffff:1.1.1.1')).toBe(true);
+    expect(isPublicGlobalIp('2606:4700:4700::1111')).toBe(true);
+    expect(isPublicGlobalIp('2001:4860:4860::8888')).toBe(true);
     expect(isPublicGlobalIp('127.0.0.1')).toBe(false);
     expect(isPublicGlobalIp('169.254.169.254')).toBe(false);
     expect(isPublicGlobalIp('10.0.0.1')).toBe(false);
+    expect(isPublicGlobalIp('192.88.99.1')).toBe(false);
     expect(isPublicGlobalIp('::ffff:127.0.0.1')).toBe(false);
+    expect(isPublicGlobalIp('::ffff:10.0.0.1')).toBe(false);
+    expect(isPublicGlobalIp('::ffff:192.88.99.1')).toBe(false);
+    expect(isPublicGlobalIp('fec0::1')).toBe(false);
+    expect(isPublicGlobalIp('fec0:0:0:ffff::1')).toBe(false);
+    expect(isPublicGlobalIp('fe80::1')).toBe(false);
+    expect(isPublicGlobalIp('fc00::1')).toBe(false);
+    expect(isPublicGlobalIp('fd12:3456::1')).toBe(false);
+    expect(isPublicGlobalIp('ff02::1')).toBe(false);
+    expect(isPublicGlobalIp('64:ff9b::1')).toBe(false);
+    expect(isPublicGlobalIp('100::1')).toBe(false);
+    expect(isPublicGlobalIp('2001:db8::1')).toBe(false);
+    expect(isPublicGlobalIp('2001::1')).toBe(false);
+    expect(isPublicGlobalIp('2001:2::1')).toBe(false);
+    expect(isPublicGlobalIp('2002:c000:0201::1')).toBe(false);
+    expect(isPublicGlobalIp('2620:4f:8000::1')).toBe(false);
+    expect(isPublicGlobalIp('3fff::1')).toBe(false);
     expect(
       isAllowedPublicCatalogImageUrl('http://cdn.usebaci.com/a.png')
     ).toBeNull();

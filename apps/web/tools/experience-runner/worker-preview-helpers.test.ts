@@ -31,6 +31,9 @@ describe('worker-preview-helpers', () => {
       'hero'
     );
     expect(
+      matchDeclaredAssetId('/assets/Hero_Upper.png', 'orbit', 'a'.repeat(64))
+    ).toBeNull();
+    expect(
       matchDeclaredAssetId(
         `/published/orbit/${'a'.repeat(64)}/assets/hero`,
         'orbit',

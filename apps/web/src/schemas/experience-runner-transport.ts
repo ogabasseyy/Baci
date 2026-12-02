@@ -1,8 +1,17 @@
 import { z } from 'zod';
 
+export const DEFAULT_RUNNER_INPUT_LIMIT = 8 * 1024 * 1024;
+// Storefront Worker builds admit up to 4 MiB UTF-8 source -> 26 MiB worst-case JSON-escaped wire envelope.
+export const WORKER_BUILD_RUNNER_INPUT_LIMIT = 26 * 1024 * 1024;
 export const DEFAULT_RUNNER_OUTPUT_LIMIT = 16 * 1024 * 1024;
 // Storefront Worker releases permit up to 16 MiB decoded JS/CSS -> 98 MiB worst-case JSON-escaped wire envelope.
 export const WORKER_BUILD_RUNNER_OUTPUT_LIMIT = 98 * 1024 * 1024;
+
+export function resolveRunnerInputLimit(kind: string): number {
+  return kind === 'storefront-worker-build'
+    ? WORKER_BUILD_RUNNER_INPUT_LIMIT
+    : DEFAULT_RUNNER_INPUT_LIMIT;
+}
 
 export function resolveRunnerOutputLimit(kind: string): number {
   return kind === 'storefront-worker-build'

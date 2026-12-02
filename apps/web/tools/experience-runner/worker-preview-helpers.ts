@@ -141,6 +141,8 @@ export function sanitizeWorkerResponseHeaders(workerHeaders: {
   return out;
 }
 
+const DECLARED_ASSET_ID_RE = /^[a-z0-9-]{1,80}$/;
+
 export function matchDeclaredAssetId(
   pathname: string,
   merchantSlug: string,
@@ -148,12 +150,12 @@ export function matchDeclaredAssetId(
 ): string | null {
   if (pathname.startsWith('/assets/')) {
     const id = pathname.slice('/assets/'.length);
-    return /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(id) ? id : null;
+    return DECLARED_ASSET_ID_RE.test(id) ? id : null;
   }
   const pubPrefix = `/published/${merchantSlug}/${buildDigest}/assets/`;
   if (pathname.startsWith(pubPrefix)) {
     const id = pathname.slice(pubPrefix.length);
-    return /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(id) ? id : null;
+    return DECLARED_ASSET_ID_RE.test(id) ? id : null;
   }
   return null;
 }

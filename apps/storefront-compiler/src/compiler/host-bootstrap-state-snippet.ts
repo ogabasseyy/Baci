@@ -155,7 +155,22 @@ function deriveNextRenderProps(prevProps, routeObj, catalogObj, assetsTarget, en
           : prevProps.view
     : prevProps.view;
   const mergedParams = { ...(matched?.params || {}), ...(routeObj?.params && typeof routeObj.params === 'object' ? routeObj.params : {}) };
-  const rawCatParam = mergedParams.category || mergedParams.categorySlug || mergedParams.collection || mergedParams.handle || '';
+  const nonFilterMergedCol =
+    view === 'collection'
+      ? [...Object.entries(mergedParams)]
+          .reverse()
+          .find(([k]) => !/^(?:brand|condition|filter|page|categoryId|collectionId)$/.test(k))?.[1] || ''
+      : '';
+  const rawCatParam =
+    mergedParams.category ||
+    mergedParams.categorySlug ||
+    mergedParams.collection ||
+    mergedParams.collectionSlug ||
+    mergedParams.department ||
+    mergedParams.handle ||
+    mergedParams.slug ||
+    nonFilterMergedCol ||
+    '';
   const fallbackCat = view === 'collection' ? rawCatParam : '';
   const prevList = Array.isArray(prevProps.products) ? prevProps.products : [];
   const prevProductsPath =

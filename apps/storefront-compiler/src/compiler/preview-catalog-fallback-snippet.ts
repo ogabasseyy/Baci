@@ -122,63 +122,97 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
   } else if (view === 'cart') {
     title = 'Your Cart';
   } else if (view === 'editorial') {
-    title = params.pageSlug || params.pageId || params.page || params.handle || 'Editorial';
+    const pVals = Object.values(params);
+    title = params.pageSlug || params.pageId || params.page || params.handle || pVals[pVals.length - 1] || 'Editorial';
+  } else if (view === 'home') {
+    products = rows.slice(0, 12);
+    facets = { ...buildFacetsFromProducts(rows), totalMatches: rows.length };
+    title = 'Featured Devices';
   } else {
-    const rawCat =
-      (view === 'collection' || view === 'search'
-        ? params.category || params.categorySlug || params.collection || params.collectionSlug || params.department || params.handle || params.slug || sp.get('category') || ''
-        : '') || '';
-    const catSlug = rawCat === 'all' ? '' : rawCat.toLowerCase();
+    const isFilterKey = (k) => k === 'brand' || k === 'condition' || k === 'filter' || k === 'page';
+    const nonFilterCol =
+      view === 'collection'
+        ? [...Object.entries(params)]
+            .reverse()
+            .find(([k]) => !isFilterKey(k) && k !== 'categoryId' && k !== 'collectionId')
+        : undefined;
     const catId = params.categoryId || params.collectionId || sp.get('categoryId') || '';
+    const categoryParam =
+      view === 'collection'
+        ? params.category ||
+          params.categorySlug ||
+          params.collection ||
+          params.collectionSlug ||
+          params.department ||
+          params.handle ||
+          params.slug ||
+          (!catId && nonFilterCol ? nonFilterCol[1] : '')
+        : params.category ||
+          params.categorySlug ||
+          params.collection ||
+          params.collectionSlug ||
+          params.department ||
+          '';
+    const rawCat = categoryParam || sp.get('category') || '';
+    const catSlug = rawCat === 'all' ? '' : rawCat.toLowerCase();
     const brand = (params.brand || sp.get('brand') || '').toLowerCase();
     const cond = (params.condition || sp.get('condition') || '').toLowerCase();
     const fallbackSearch =
       view === 'search'
         ? Object.entries(params).find(
             ([k]) =>
-              !/^(?:brand|condition|filter|page|category(?:Id|Slug)?|collection(?:Id|Slug)?|department)$/.test(
-                k
-              )
+              !isFilterKey(k) &&
+              !/^(?:category(?:Id|Slug)?|collection(?:Id|Slug)?|department)$/.test(k)
           )?.[1] || ''
         : '';
-    const q = (
-      params.q ||
-      params.query ||
-      params.term ||
-      params.search ||
-      params.keyword ||
-      params.filter ||
-      fallbackSearch ||
-      sp.get('q') ||
-      ''
-    )
-      .trim()
-      .toLowerCase();
+    const rawQ =
+      view === 'search'
+        ? params.q ||
+          params.query ||
+          params.term ||
+          params.search ||
+          params.keyword ||
+          params.filter ||
+          fallbackSearch ||
+          sp.get('q') ||
+          ''
+        : sp.get('q') || params.filter || '';
+    const q = rawQ.trim().toLowerCase();
     const hasCatMeta = rows.some((r) => Boolean(r.categorySlug || r.categoryId));
-    const filtered = rows.filter((r) => {
-      if (catSlug && hasCatMeta && String(r.categorySlug || '').toLowerCase() !== catSlug) return false;
-      if (catId && hasCatMeta && String(r.categoryId || '') !== catId) return false;
-      if (brand && String(r.brand || '').toLowerCase() !== brand) return false;
-      if (cond && String(r.condition || '').toLowerCase() !== cond) return false;
-      if (q) {
-        const hay = [r.name, r.slug, r.brand, r.sku, r.shortSpecs].filter(Boolean).join(' ').toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-    if (view === 'collection' && (catSlug || catId) && hasCatMeta && filtered.length === 0 && !brand && !cond && !q) {
+    const catExists =
+      !hasCatMeta ||
+      (!catSlug && !catId) ||
+      rows.some(
+        (r) =>
+          (!catSlug || String(r.categorySlug || '').toLowerCase() === catSlug) &&
+          (!catId || String(r.categoryId || '') === catId)
+      );
+    if (view === 'collection' && (catSlug || catId) && !catExists) {
       view = 'not_found';
       title = 'Category Not Found';
     } else {
-      const defaultLimit = view === 'home' ? 12 : 24;
+      const filtered = rows.filter((r) => {
+        if (catSlug && hasCatMeta && String(r.categorySlug || '').toLowerCase() !== catSlug) return false;
+        if (catId && hasCatMeta && String(r.categoryId || '') !== catId) return false;
+        if (brand && String(r.brand || '').toLowerCase() !== brand) return false;
+        if (cond && String(r.condition || '').toLowerCase() !== cond) return false;
+        if (q) {
+          const hay = [r.name, r.slug, r.brand, r.sku, r.shortSpecs].filter(Boolean).join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
       const rawLimit = Number.parseInt(sp.get('limit') || '', 10);
-      const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 48) : defaultLimit;
+      const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 48) : 24;
       const rawPage = Number.parseInt(params.page || sp.get('page') || '1', 10);
       const page = Number.isFinite(rawPage) && rawPage > 1 ? rawPage : 1;
       const start = (page - 1) * limit;
       products = filtered.slice(start, start + limit);
       facets = { ...buildFacetsFromProducts(filtered), totalMatches: filtered.length };
-      title = view === 'home' ? 'Featured Devices' : view === 'search' ? 'Search Catalog' : rawCat || 'Collection';
+      title =
+        view === 'search'
+          ? 'Search Catalog'
+          : categoryParam || catId || params.brand || params.condition || params.filter || rawCat || 'Collection';
     }
   }
   return {

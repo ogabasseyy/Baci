@@ -10,8 +10,9 @@ describe('preview-catalog dynamic search route parameters', () => {
       ASSETS_MAP: {},
       DECLARED_ROUTES: [
         { path: '/', view: 'home' },
+        { path: '/collections/[type]', view: 'collection' },
         { path: '/search/[keyword]', view: 'search' },
-        { path: '/find/[topic]', view: 'search' },
+        { path: '/find/[slug]', view: 'search' },
       ],
       URL,
       URLSearchParams,
@@ -54,6 +55,7 @@ describe('preview-catalog dynamic search route parameters', () => {
             slug: 'orbit-phone',
             name: 'Orbit Phone',
             brand: 'Orbit',
+            categorySlug: 'phones',
             price: 850000,
             available: true,
             variants: [],
@@ -63,6 +65,7 @@ describe('preview-catalog dynamic search route parameters', () => {
             slug: 'orbit-buds',
             name: 'Orbit Buds',
             brand: 'AudioLab',
+            categorySlug: 'audio',
             price: 120000,
             available: true,
             variants: [],
@@ -94,5 +97,26 @@ describe('preview-catalog dynamic search route parameters', () => {
     expect(byCustomParam.value.products.map((p) => p.slug)).toEqual([
       'orbit-buds',
     ]);
+
+    const byCustomCollectionParam = resolveRoute(
+      initialProps,
+      '/collections/phones',
+      null,
+      {},
+      new Map()
+    );
+    expect(byCustomCollectionParam.value.view).toBe('collection');
+    expect(byCustomCollectionParam.value.products.map((p) => p.slug)).toEqual([
+      'orbit-phone',
+    ]);
+
+    const missingCollectionWithBrand = resolveRoute(
+      initialProps,
+      '/collections/laptops?brand=Orbit',
+      null,
+      {},
+      new Map()
+    );
+    expect(missingCollectionWithBrand.value.view).toBe('not_found');
   });
 });

@@ -1,9 +1,7 @@
 import Link from 'next/link';
 import { SearchSubmissionLink } from '@/components/storefront/search-submission-link';
-import {
-  type findGiftCardPreviewMatches,
-  getGiftCardProductPath,
-} from '@/lib/gift-cards/preview-catalog';
+import { getGiftCardProductPath } from '@/lib/gift-cards/get-gift-card-product-path';
+import type { findGiftCardPreviewMatches } from '@/lib/gift-cards/preview-catalog';
 import { asRoute } from '@/lib/routes';
 
 export function SearchPageSuggestions({

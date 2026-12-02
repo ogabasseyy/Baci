@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
-import {
-  getGiftCardReplacement,
-  isGiftCardPreviewEnabled,
-} from '@/lib/gift-cards/preview-catalog';
+import { getGiftCardReplacement } from '@/lib/gift-cards/get-gift-card-replacement';
+import { isGiftCardPreviewEnabled } from '@/lib/gift-cards/preview-catalog';
 import { type GiftCardPageProps, GiftCardView } from '../../gift-card-view';
 
 interface ReplacementPageProps {

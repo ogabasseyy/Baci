@@ -2,11 +2,11 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
+import { getGiftCardProductPath } from '@/lib/gift-cards/get-gift-card-product-path';
+import { getGiftCardReplacement } from '@/lib/gift-cards/get-gift-card-replacement';
 import { getGiftCardPilotConfig } from '@/lib/gift-cards/pilot-wallet-config';
 import {
   getGiftCardPreviewCatalog,
-  getGiftCardProductPath,
-  getGiftCardReplacement,
   isGiftCardPreviewEnabled,
 } from '@/lib/gift-cards/preview-catalog';
 import { getGiftCardPreviewQuote } from '@/lib/gift-cards/preview-quote';

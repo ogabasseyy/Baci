@@ -1,8 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-  findGiftCardPreviewMatches,
-  getGiftCardReplacement,
-} from './preview-catalog';
+import { findGiftCardPreviewMatches } from './preview-catalog';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -23,25 +20,6 @@ it('matches configured gift cards by brand and never returns supplier costs', ()
   ]);
   expect(findGiftCardPreviewMatches('gift cards')).toHaveLength(2);
   expect(findGiftCardPreviewMatches('iPhone')).toEqual([]);
-});
-
-it('only returns the exact enabled digital replacement for the US $4 listing', () => {
-  expect(
-    getGiftCardReplacement('playstation-store-us-gift-card-4')
-  ).toBeUndefined();
-  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW_USD_CENTS', '{"3633":442}');
-  expect(
-    getGiftCardReplacement('playstation-store-us-gift-card-4')
-  ).toMatchObject({
-    id: '3633',
-    brand: 'PlayStation Store',
-    denomination: 4,
-    usdCents: 442,
-  });
-  expect(
-    getGiftCardReplacement('playstation-store-us-gift-card-2')
-  ).toBeUndefined();
-  expect(getGiftCardReplacement('psn-gift-card-gbp-10')).toBeUndefined();
 });
 
 it.each([

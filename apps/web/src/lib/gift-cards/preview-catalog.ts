@@ -65,22 +65,3 @@ export function getGiftCardPreviewCatalog() {
     return [];
   }
 }
-
-const legacyProductCards = new Map([
-  ['playstation-store-us-gift-card-4', '3633'],
-  ['playstation-store-us-gift-card-10', '2844'],
-]);
-
-export function getGiftCardReplacement(productSlug: string) {
-  const id = legacyProductCards.get(productSlug);
-  return id
-    ? getGiftCardPreviewCatalog().find((card) => card.id === id)
-    : undefined;
-}
-
-export function getGiftCardProductPath(cardId: string) {
-  for (const [slug, id] of legacyProductCards) {
-    if (id === cardId) return `/gift-cards/buy/${slug}`;
-  }
-  return `/gift-cards?selection=${encodeURIComponent(cardId)}`;
-}

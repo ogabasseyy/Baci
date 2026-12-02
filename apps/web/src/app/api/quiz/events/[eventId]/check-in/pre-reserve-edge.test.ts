@@ -198,6 +198,7 @@ describe('preReserveOriginEdgeAdmission', () => {
       expect.objectContaining({
         provisional: true,
         checkInRequestId: REQ_ID,
+        clearEmailHash: 'old-hash',
       })
     );
   });

@@ -200,7 +200,10 @@ export async function finalizePostCommitEdgeAdmission(params: {
       checkInRequestId: params.checkInRequestId,
       ...(effectiveEmailHash
         ? { normalizedEmailHash: effectiveEmailHash }
-        : { clearEmailHash: params.preReservedEmailHash }),
+        : {}),
+      ...(params.preReservedEmailHash
+        ? { clearEmailHash: params.preReservedEmailHash }
+        : {}),
       provisional: true,
       retentionExpiresAtMs: params.retentionExpiresAtMs,
     });

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { QuizRoomError } from './contracts';
-import { sha256Hex } from './crypto';
 import { verifyFreshSupabaseSession } from './edge-app-check';
 import {
   computePepperedDeviceHash,
@@ -9,6 +8,13 @@ import {
   enforceEdgeProductionGuards,
   validateEdgeSnapshotEvent,
 } from './edge-check-in-guards';
+import {
+  hashNormalizedQuizEmailEdge,
+  verifyFreshMerchantCustomer,
+} from './edge-customer-freshness';
+
+export { hashNormalizedQuizEmailEdge };
+
 import { admitAcrossShardedEdgeStores } from './edge-sharded-admission';
 import type {
   CachedQuizEventEdgeMeta,
@@ -51,23 +57,6 @@ export interface EdgeCheckInDeps extends EdgeGuardEnvConfig {
   ticketSecret?: string;
   deviceHashPepper?: string;
   nowMs?: number;
-}
-
-export async function hashNormalizedQuizEmailEdge(
-  email: string | null | undefined
-): Promise<string | undefined> {
-  const trimmed = (email ?? '').trim().toLowerCase();
-  if (!trimmed) return undefined;
-  const parts = trimmed.split('@');
-  if (parts.length !== 2) return undefined;
-  let local = parts[0] ?? '';
-  let domain = parts[1] ?? '';
-  if (!local || !domain) return undefined;
-  if (domain === 'googlemail.com') domain = 'gmail.com';
-  if (domain === 'gmail.com') {
-    local = (local.split('+')[0] ?? '').replaceAll('.', '');
-  }
-  return local ? await sha256Hex(`${local}@${domain}`) : undefined;
 }
 
 /**
@@ -202,13 +191,23 @@ export async function handleEdgeCheckInPost(
     getCoordinatorStub: deps.getCoordinatorStub,
   });
 
-  const freshSession = await verifyFreshSupabaseSession(authHeader, {
-    supabaseUrl,
-    supabaseAnonKey: deps.supabaseAnonKey,
-    expectedUserId: caller.userId,
-    fetchImpl: deps.fetchImpl,
-  });
-  const liveEmailHash = await hashNormalizedQuizEmailEdge(freshSession.email);
+  const [, freshCustomer] = await Promise.all([
+    verifyFreshSupabaseSession(authHeader, {
+      supabaseUrl,
+      supabaseAnonKey: deps.supabaseAnonKey,
+      expectedUserId: caller.userId,
+      fetchImpl: deps.fetchImpl,
+    }),
+    verifyFreshMerchantCustomer(authHeader, {
+      supabaseUrl,
+      supabaseAnonKey: deps.supabaseAnonKey,
+      expectedUserId: caller.userId,
+      merchantId: pass.merchantId,
+      expectedCustomerId: pass.customerId,
+      fetchImpl: deps.fetchImpl,
+    }),
+  ]);
+  const liveEmailHash = await hashNormalizedQuizEmailEdge(freshCustomer.email);
   if (liveEmailHash !== pass.normalizedEmailHash) {
     throw new QuizRoomError(
       'QUIZ_PLAYER_PASS_EXPIRED',

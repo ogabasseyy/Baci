@@ -72,6 +72,18 @@ function makeRequest(pass: string, extraHeaders?: Record<string, string>) {
   );
 }
 
+function makeAuthFetch(authEmail: string, custEmail: string): typeof fetch {
+  return (async (input: RequestInfo | URL) =>
+    new Response(
+      JSON.stringify(
+        String(input).includes('/rest/v1/customers')
+          ? [{ id: 'cust-1', email: custEmail }]
+          : { id: 'user-1', email: authEmail }
+      ),
+      { status: 200 }
+    )) as unknown as typeof fetch;
+}
+
 describe('handleEdgeCheckInPost', () => {
   afterEach(() => {
     resetEdgeControlStateCacheForTests();
@@ -157,13 +169,7 @@ describe('handleEdgeCheckInPost', () => {
         ticketSecret: SECRET,
         deviceHashPepper: PEPPER,
         nowMs: NOW_MS,
-        fetchImpl: (async () =>
-          new Response(
-            JSON.stringify({ id: 'user-1', email: 'ada@example.com' }),
-            {
-              status: 200,
-            }
-          )) as unknown as typeof fetch,
+        fetchImpl: makeAuthFetch('ada@example.com', 'ada@example.com'),
         readJsonBody: async (req) => req.json(),
         jsonResponse: (data, status = 200, headers?: Record<string, string>) =>
           new Response(JSON.stringify(data), { status, headers }),
@@ -272,11 +278,7 @@ describe('handleEdgeCheckInPost', () => {
           ticketSecret: SECRET,
           deviceHashPepper: PEPPER,
           nowMs: NOW_MS,
-          fetchImpl: (async () =>
-            new Response(
-              JSON.stringify({ id: 'user-1', email: 'new@example.com' }),
-              { status: 200 }
-            )) as unknown as typeof fetch,
+          fetchImpl: makeAuthFetch('old@example.com', 'new@example.com'),
           readJsonBody: async (req) => req.json(),
           jsonResponse: (d, s = 200) =>
             new Response(JSON.stringify(d), { status: s }),

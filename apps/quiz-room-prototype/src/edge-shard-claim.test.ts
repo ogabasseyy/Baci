@@ -251,4 +251,47 @@ describe('edge-shard-claim', () => {
       replacedProvisional: { deviceHashes: [], normalizedEmailHashes: ['e1'] },
     });
   });
+
+  it('recovers an expired interrupted releasing provisional reservation after TTL', async () => {
+    const { storage, map } = makeStorage({
+      'cust:rel': {
+        admissionId: 'adm-old',
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: 'a'.repeat(64),
+        normalizedEmailHash: 'e-old',
+        checkInRequestId: 'req-old',
+        admittedAtMs: 1_000,
+        provisional: true,
+        releasing: true,
+        provisionalExpiresAtMs: 31_000,
+      },
+    });
+    const res = await claimAtomicKeyInShard(storage, {
+      kind: 'customer_admission',
+      key: 'cust:rel',
+      record: {
+        admissionId: 'adm-new',
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: 'b'.repeat(64),
+        normalizedEmailHash: 'e-new',
+        checkInRequestId: 'req-new',
+        admittedAtMs: 35_000,
+        provisional: true,
+        provisionalExpiresAtMs: 65_000,
+      },
+    });
+    expect(res).toMatchObject({
+      ok: true,
+      reused: false,
+      replacedProvisional: {
+        deviceHashes: ['a'.repeat(64)],
+        normalizedEmailHashes: ['e-old'],
+      },
+    });
+    expect((map.get('cust:rel') as { releasing?: boolean }).releasing).toBe(
+      undefined
+    );
+  });
 });

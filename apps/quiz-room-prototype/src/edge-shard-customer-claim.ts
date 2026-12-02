@@ -102,7 +102,11 @@ export async function handleCustomerAdmissionInTxn(
   }
 
   const existing = await txn.get<StoredEdgeAdmission>(req.key);
-  if (existing?.releasing) {
+  const existingExpiredProvisional =
+    existing?.provisional === true &&
+    typeof existing.provisionalExpiresAtMs === 'number' &&
+    req.record.admittedAtMs >= existing.provisionalExpiresAtMs;
+  if (existing?.releasing && !existingExpiredProvisional) {
     return fail(
       'QUIZ_ADMISSION_IN_PROGRESS',
       'Previous reservation is being released; please retry shortly',
@@ -110,10 +114,6 @@ export async function handleCustomerAdmissionInTxn(
       retAt
     );
   }
-  const existingExpiredProvisional =
-    existing?.provisional === true &&
-    typeof existing.provisionalExpiresAtMs === 'number' &&
-    req.record.admittedAtMs >= existing.provisionalExpiresAtMs;
 
   if (existing && !existingExpiredProvisional) {
     if (

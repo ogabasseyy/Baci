@@ -77,7 +77,14 @@ async function request<T>(
       error.data?.code
     );
   }
-  return schema.parse(data);
+  try {
+    return schema.parse(data);
+  } catch {
+    throw new PaidOrderAmendmentError(
+      'Unable to load the order change.',
+      response.status
+    );
+  }
 }
 
 export const paidOrderAmendment = {

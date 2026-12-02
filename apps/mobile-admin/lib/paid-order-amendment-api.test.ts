@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ZodError } from 'zod';
 import type { AmendmentConfirmation } from '@/schemas/paid-order-amendment';
 import {
   PaidOrderAmendmentError,
@@ -79,11 +78,19 @@ describe('paid order amendment API', () => {
     });
   });
 
-  it('rejects a malformed success body', async () => {
-    respond({ amendmentId: 'invalid' });
-    await expect(
-      paidOrderAmendment.confirm('order/42', payload)
-    ).rejects.toBeInstanceOf(ZodError);
+  it('maps malformed success bodies to a generic typed error', async () => {
+    respond({ amendmentId: 'sensitive-invalid-value' });
+    const error = await paidOrderAmendment
+      .confirm('order/42', payload)
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(PaidOrderAmendmentError);
+    expect(error).toMatchObject({
+      message: 'Unable to load the order change.',
+      status: 200,
+      code: undefined,
+    });
+    expect((error as Error).message).not.toContain('sensitive-invalid-value');
   });
 
   it('passes a cancellation signal to the authenticated workspace request', async () => {

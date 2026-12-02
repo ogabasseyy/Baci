@@ -163,6 +163,7 @@ export async function applyMilestone1DatabaseSchemaAndSeed(
     '20261201163100_experience_edge_catalog_projection.sql',
     '20261201163150_experience_edge_catalog_availability_rpc.sql',
     '20261201163200_experience_edge_catalog_search_and_pdp_rpcs.sql',
+    '20261202013000_experience_evidence_worker_digest.sql',
   ]) {
     await f.pool.query(readMigration(mig));
   }

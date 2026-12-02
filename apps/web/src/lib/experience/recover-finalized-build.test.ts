@@ -16,7 +16,7 @@ const candidate = (javascript = 'export{}') => ({
   hostOrigin,
   digest: digestBytes(`${javascript}\0`),
 });
-function fixture() {
+function fixture(workerBuildDigest?: string | null) {
   const manifest = parseExperienceManifest({
     format: 'baci.experience/v2',
     runtime: 'react-browser-sandbox/v1',
@@ -60,7 +60,11 @@ function fixture() {
                   }
                 : table === 'experience_jobs'
                   ? job
-                  : { manifest },
+                  : table === 'experience_evidence'
+                    ? workerBuildDigest === undefined
+                      ? null
+                      : { worker_build_digest: workerBuildDigest }
+                    : { manifest },
           }),
         };
         return query;
@@ -135,9 +139,9 @@ it('does not overwrite corrupted companions or execute expired recovery jobs', a
   expect(g.execute).not.toHaveBeenCalled();
   expect(g.retain).not.toHaveBeenCalled();
 });
-it('recovers a missing or evicted Worker release for a finalized build via deterministic double-compile', async () => {
-  const f = fixture();
+it('recovers a missing or evicted Worker release only when its digest matches the finalized Worker digest', async () => {
   const workerRelease = buildValidSyntheticWorkerRelease('recovered-worker');
+  const f = fixture(workerRelease.buildDigest);
   const workerArtifacts = createWorkerReleaseArtifacts();
   const execute = vi.fn(async (kind: string) => ({
     jobId: `job-${kind}`,
@@ -172,4 +176,47 @@ it('recovers a missing or evicted Worker release for a finalized build via deter
     sourceDigest: f.job.source_digest,
   });
   expect(retained.buildDigest).toBe(workerRelease.buildDigest);
+});
+
+it('rejects Worker recovery when the finalized Worker digest is missing or drifted', async () => {
+  const driftedRelease = buildValidSyntheticWorkerRelease('drifted-worker');
+  const originalRelease = buildValidSyntheticWorkerRelease('original-worker');
+  const mismatched = fixture(originalRelease.buildDigest);
+  const mismatchedArtifacts = createWorkerReleaseArtifacts();
+  const driftedExecute = vi.fn(async () => ({
+    jobId: 'job-drifted',
+    wallMs: 1,
+    output: driftedRelease,
+  }));
+  await expect(
+    recoverFinalizedBuild(mismatched.ctx, mismatched.job, {
+      hostOrigin,
+      execute: driftedExecute as never,
+      workerCompiler: {
+        merchantSlug: 'renamed-slug',
+        artifacts: mismatchedArtifacts,
+      },
+    })
+  ).rejects.toThrow('BUILD_FAILED');
+  expect(() =>
+    mismatchedArtifacts.read({
+      merchantId: 'merchant',
+      buildId: 'build',
+      buildDigest: candidate().digest,
+      sourceDigest: mismatched.job.source_digest,
+    })
+  ).toThrow('OUTPUT_NOT_RETAINED');
+
+  const unrecorded = fixture(null);
+  const unrecordedArtifacts = createWorkerReleaseArtifacts();
+  await expect(
+    recoverFinalizedBuild(unrecorded.ctx, unrecorded.job, {
+      hostOrigin,
+      execute: driftedExecute as never,
+      workerCompiler: {
+        merchantSlug: 'orbit-gadgets',
+        artifacts: unrecordedArtifacts,
+      },
+    })
+  ).rejects.toThrow('BUILD_FAILED');
 });

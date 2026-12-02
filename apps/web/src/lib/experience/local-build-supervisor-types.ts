@@ -16,6 +16,7 @@ export interface VerifierReceipt {
   buildDigest: string;
   receiptDigest: string;
   hostOrigin: string;
+  workerBuildDigest?: string;
 }
 
 export type ExperienceBuildDependencies = {

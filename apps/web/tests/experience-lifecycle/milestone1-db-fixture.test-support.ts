@@ -5,9 +5,11 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createBuilderBackendClient } from '../../builder-mcp-server/backend-client';
 import { createBuilderMcpHttpHandler } from '../../builder-mcp-server/http';
 import type { BuilderIdentity } from '../../src/lib/builder-connector/types';
+import { requireExperienceOwner } from '../../src/lib/experience/authorization';
 import { runExperienceBuild } from '../../src/lib/experience/local-build-supervisor';
 import { createExperienceToolDispatcher } from '../../src/lib/experience/tool-dispatcher';
 import { createExperienceGateway } from '../../src/lib/experience/tool-gateway';
+import { createWorkerPreviewSessionRegistry } from '../../src/lib/experience/worker-preview-launch';
 import { createWorkerReleaseArtifacts } from '../../src/lib/experience/worker-release-artifacts';
 import { createTransientOutputStore } from '../../tools/experience-runner/transient-output-store';
 import { createCommerceEngineFixture } from '../experience-commerce/cart-engine-fixture';
@@ -15,19 +17,13 @@ import { startCommerceDataApi } from '../experience-commerce/data-api';
 import {
   applyMilestone1DatabaseSchemaAndSeed,
   MERCHANT_B_ID,
-  SECRET_COST_PRICE,
   VARIANT_OBSIDIAN_ID,
   VARIANT_SILVER_ID,
 } from './milestone1-db-schema.test-support';
 import { hash } from './sql.test-support';
 import { runVerifierTransaction } from './verifier-transaction';
 
-export {
-  MERCHANT_B_ID,
-  SECRET_COST_PRICE,
-  VARIANT_OBSIDIAN_ID,
-  VARIANT_SILVER_ID,
-};
+export { SECRET_COST_PRICE } from './milestone1-db-schema.test-support';
 
 export async function startMilestone1DatabaseCluster() {
   const f = await createCommerceEngineFixture();
@@ -42,28 +38,24 @@ export async function startMilestone1DatabaseCluster() {
     const anonClient = createClient(api.url, api.anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-
     const userClientFor = (actor: string, session: string): SupabaseClient => {
       const jwt = api?.ownerToken(actor, session) ?? '';
       return createClient(api?.url ?? '', api?.anonKey ?? '', {
         auth: { persistSession: false, autoRefreshToken: false },
         global: {
           headers: { Authorization: `Bearer ${jwt}` },
-          fetch: (input, init) => {
-            const url = new URL(String(input));
-            if (url.pathname === '/auth/v1/user') {
-              return Promise.resolve(
-                Response.json({
-                  id: actor,
-                  aud: 'authenticated',
-                  role: 'authenticated',
-                  email: 'owner@orbit.test',
-                  created_at: new Date().toISOString(),
-                })
-              );
-            }
-            return fetch(input, init);
-          },
+          fetch: (input, init) =>
+            new URL(String(input)).pathname === '/auth/v1/user'
+              ? Promise.resolve(
+                  Response.json({
+                    id: actor,
+                    aud: 'authenticated',
+                    role: 'authenticated',
+                    email: 'owner@orbit.test',
+                    created_at: new Date().toISOString(),
+                  })
+                )
+              : fetch(input, init),
         },
       });
     };
@@ -71,39 +63,45 @@ export async function startMilestone1DatabaseCluster() {
     const clientA = userClientFor(seeded.owner, seeded.session);
     const clientB = userClientFor(seeded.actorB, seeded.sessionB);
     const workerArtifacts = createWorkerReleaseArtifacts();
-    const previewTokens = new Map<string, string>();
+    const previewRegistry = createWorkerPreviewSessionRegistry({
+      workerArtifacts,
+      anonClient,
+    });
     const scopes = new Set([
       'storefront.read',
       'storefront.write',
       'storefront.publish',
     ] as const);
+    const mkId = (
+      actorUserId: string,
+      connectionId: string,
+      mId: string
+    ): BuilderIdentity => ({
+      actorUserId,
+      connectionId,
+      grantVersion: 1,
+      allowedMerchantIds: [mId],
+      scopes,
+      allowCreateStore: false,
+    });
     const identities = new Map<string, BuilderIdentity>([
       [
         'oauth.merchant.a',
-        {
-          actorUserId: seeded.owner,
-          connectionId: seeded.connectionA,
-          grantVersion: 1,
-          allowedMerchantIds: [seeded.merchant],
-          scopes,
-          allowCreateStore: false,
-        },
+        mkId(seeded.owner, seeded.connectionA, seeded.merchant),
       ],
       [
         'oauth.merchant.b',
-        {
-          actorUserId: seeded.actorB,
-          connectionId: seeded.connectionB,
-          grantVersion: 1,
-          allowedMerchantIds: [MERCHANT_B_ID],
-          scopes,
-          allowCreateStore: false,
-        },
+        mkId(seeded.actorB, seeded.connectionB, MERCHANT_B_ID),
       ],
     ]);
-
     const buildKey = randomBytes(32);
     const transient = createTransientOutputStore();
+    const mkVariant = (id: string, label: string, price: number) => ({
+      id,
+      label,
+      price,
+      available: true,
+    });
     const dispatcher = createExperienceToolDispatcher({
       rendering: 'prerender-private',
       resolveUserClient: async (id) =>
@@ -132,18 +130,8 @@ export async function startMilestone1DatabaseCluster() {
                   currency: 'NGN',
                   image: null,
                   variants: [
-                    {
-                      id: VARIANT_SILVER_ID,
-                      label: '128GB Silver',
-                      price: 850000,
-                      available: true,
-                    },
-                    {
-                      id: VARIANT_OBSIDIAN_ID,
-                      label: '256GB Obsidian',
-                      price: 920000,
-                      available: true,
-                    },
+                    mkVariant(VARIANT_SILVER_ID, '128GB Silver', 850000),
+                    mkVariant(VARIANT_OBSIDIAN_ID, '256GB Obsidian', 920000),
                   ],
                 },
               ],
@@ -168,7 +156,7 @@ export async function startMilestone1DatabaseCluster() {
           recordVerifiedEvidence: (ev) =>
             runVerifierTransaction(connected, async () => {
               await connected.query(
-                'INSERT INTO experience_evidence(merchant_id,job_id,attempt_nonce,build_digest,receipt_digest,host_origin) VALUES($1,$2,$3,$4,$5,$6)',
+                'INSERT INTO experience_evidence(merchant_id,job_id,attempt_nonce,build_digest,receipt_digest,host_origin,worker_build_digest) VALUES($1,$2,$3,$4,$5,$6,$7)',
                 [
                   ev.merchantId,
                   ev.jobId,
@@ -176,6 +164,7 @@ export async function startMilestone1DatabaseCluster() {
                   ev.buildDigest,
                   ev.receiptDigest,
                   ev.hostOrigin,
+                  ev.workerBuildDigest ?? null,
                 ]
               );
             }),
@@ -183,20 +172,34 @@ export async function startMilestone1DatabaseCluster() {
         return { buildId: r.buildId, buildDigest: r.buildDigest };
       },
       preview: async (ctx, input) => {
-        const b = await ctx.supabase
+        const owner = await requireExperienceOwner(ctx);
+        const b = await owner.supabase
           .from('experience_builds')
-          .select('build_digest')
-          .eq('merchant_id', ctx.merchantId)
+          .select('build_digest,job_id')
+          .eq('merchant_id', owner.merchantId)
           .eq('id', input.buildId)
           .maybeSingle();
         if (b.error || !b.data) throw new Error('NOT_FOUND');
-        const token = `prv_${randomUUID().replace(/-/g, '')}`;
-        previewTokens.set(input.buildId, token);
+        const j = await owner.supabase
+          .from('experience_jobs')
+          .select('source_digest')
+          .eq('merchant_id', owner.merchantId)
+          .eq('id', b.data.job_id)
+          .maybeSingle();
+        if (j.error || !j.data) throw new Error('NOT_FOUND');
+        const session = await previewRegistry.issueSession({
+          merchantId: owner.merchantId,
+          merchantSlug: 'orbit-gadgets',
+          ownerUserId: owner.actorUserId,
+          buildId: input.buildId,
+          buildDigest: b.data.build_digest as string,
+          sourceDigest: j.data.source_digest as string,
+        });
         return {
           evidenceId: randomUUID(),
           buildId: input.buildId,
           buildDigest: b.data.build_digest as string,
-          previewUrl: `https://orbit-gadgets.mybaci.store/?preview_token=${token}`,
+          previewUrl: `https://orbit-gadgets.mybaci.store/?preview_token=${session.previewToken}`,
         };
       },
     });
@@ -206,12 +209,12 @@ export async function startMilestone1DatabaseCluster() {
         const found = identities.get(
           req.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
         );
-        if (!found) return Promise.reject(new Error('UNAUTHORIZED'));
-        return Promise.resolve(found);
+        return found
+          ? Promise.resolve(found)
+          : Promise.reject(new Error('UNAUTHORIZED'));
       },
       execute: dispatcher,
     });
-
     const mcpHandler = createBuilderMcpHttpHandler({
       experience: { enabled: true },
       verifyAccessToken: (token) =>
@@ -239,7 +242,6 @@ export async function startMilestone1DatabaseCluster() {
       srv.closeAllConnections();
       await new Promise<void>((r) => srv.close(() => r()));
     };
-
     return {
       actorA: seeded.owner,
       actorB: seeded.actorB,
@@ -250,9 +252,8 @@ export async function startMilestone1DatabaseCluster() {
       f,
       mcpEndpoint,
       merchantA: seeded.merchant,
-      previewTokens,
+      previewRegistry,
       productId: seeded.productId,
-      workerArtifacts,
       callMcpTool: async (
         bearerToken: string,
         name: string,
@@ -273,12 +274,14 @@ export async function startMilestone1DatabaseCluster() {
           }),
         });
         if (res.status !== 200) throw new Error(`MCP HTTP ${res.status}`);
-        const body = (await res.json()) as {
-          result: { structuredContent: Record<string, unknown> };
-        };
-        return body.result.structuredContent;
+        return (
+          (await res.json()) as {
+            result: { structuredContent: Record<string, unknown> };
+          }
+        ).result.structuredContent;
       },
       close: async () => {
+        await previewRegistry.closeAll();
         await mcpClose?.();
         pooled?.release();
         await api?.close();

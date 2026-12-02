@@ -140,6 +140,26 @@ export async function recoverFinalizedBuild(
             throw Error('BUILD_FAILED');
           recoveredRenderer = first.renderer;
         }
+        let expectedWorkerDigest: string | undefined;
+        if (workerMissing && workerCompiler) {
+          const evidence = await ctx.supabase
+            .from('experience_evidence')
+            .select('worker_build_digest')
+            .eq('merchant_id', ctx.merchantId)
+            .eq('job_id', job.id)
+            .eq('attempt_nonce', job.attempt_nonce)
+            .eq('build_digest', binding.buildDigest)
+            .maybeSingle();
+          const recorded = evidence.data?.worker_build_digest;
+          if (
+            evidence.error ||
+            typeof recorded !== 'string' ||
+            !/^[a-f0-9]{64}$/.test(recorded)
+          ) {
+            throw Error('BUILD_FAILED');
+          }
+          expectedWorkerDigest = recorded;
+        }
         const recoveredWorker =
           workerMissing && workerCompiler
             ? await compileVerifiedWorkerCandidate(
@@ -148,6 +168,12 @@ export async function recoverFinalizedBuild(
                 workerCompiler
               )
             : undefined;
+        if (
+          recoveredWorker &&
+          recoveredWorker.release.buildDigest !== expectedWorkerDigest
+        ) {
+          throw Error('BUILD_FAILED');
+        }
         await requireExperienceOwner(ctx);
         const current = await createExperienceRepository(ctx).loadOwnedJob(
           job.id

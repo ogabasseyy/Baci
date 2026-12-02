@@ -19,29 +19,20 @@ function createOrbitExperienceManifest(
       { path: 'src/styles.css', content: extraCss },
       {
         path: 'src/App.tsx',
-        content: `
-          import './styles.css';
-          import { defineSection, defineStorefront } from '@baci/experience-sdk';
-
-          const OrbitHero = defineSection({
-            type: 'orbit-hero',
-            render: ({ catalog }) => (
-              <section className="p-6 bg-slate-950 text-white orbit-card">
-                <h1 className="text-3xl font-bold">Orbit Flagship Store</h1>
-                <p>Catalog count: {catalog.products.length}</p>
-              </section>
-            ),
-          });
-
-          export default defineStorefront({
-            sections: [OrbitHero],
-            routes: [
-              { path: '/', view: 'home', sections: [{ type: 'orbit-hero', props: {} }] },
-              { path: '/collections/[category]', view: 'collection', sections: [{ type: 'orbit-hero', props: {} }] },
-              { path: '/products/[productSlug]', view: 'product', sections: [{ type: 'orbit-hero', props: {} }] },
-            ],
-          });
-        `,
+        content: `import './styles.css';
+import { defineSection, defineStorefront } from '@baci/experience-sdk';
+const OrbitHero = defineSection({
+  type: 'orbit-hero',
+  render: ({ catalog }) => <section className="p-6 bg-slate-950 text-white orbit-card"><h1 className="text-3xl font-bold">Orbit Flagship Store</h1><p>Catalog count: {catalog.products.length}</p></section>,
+});
+export default defineStorefront({
+  sections: [OrbitHero],
+  routes: [
+    { path: '/', view: 'home', sections: [{ type: 'orbit-hero', props: {} }] },
+    { path: '/collections/[category]', view: 'collection', sections: [{ type: 'orbit-hero', props: {} }] },
+    { path: '/products/[productSlug]', view: 'product', sections: [{ type: 'orbit-hero', props: {} }] },
+  ],
+});`,
       },
     ],
     packages: [
@@ -204,11 +195,105 @@ describe('storefront-compiler-bridge', () => {
         )
       );
       expect(pdpRes.status).toBe(200);
-      expect((await pdpRes.text()).replaceAll('<!-- -->', '')).toContain(
+      const pdpHtml = await pdpRes.text();
+      expect(pdpHtml.replaceAll('<!-- -->', '')).toContain(
         'Legacy:product:orbit-pro:Orbit Pro PDP:1'
       );
+      const { JSDOM } = await import('jsdom');
+      const dom = new JSDOM(pdpHtml, {
+        url: 'https://orbit-gadgets.mybaci.store/products/orbit-pro',
+        runScripts: 'outside-only',
+      });
+      Object.defineProperty(dom.window, 'navigation', {
+        configurable: true,
+        value: {
+          currentEntry: {
+            url: 'https://orbit-gadgets.mybaci.store/products/orbit-pro',
+          },
+          addEventListener: () => undefined,
+        },
+      });
+      dom.window.eval(release.clientCode);
+      await new Promise((r) => setTimeout(r, 40));
+      expect(dom.window.document.body.textContent).toContain(
+        'Legacy:product:orbit-pro:Orbit Pro PDP:1'
+      );
+      dom.window.close();
     } finally {
       await harness.close();
     }
+  });
+
+  it('excludes platform bridge code from the 64-file and 1 MiB merchant source limits', async () => {
+    const helperFiles = Array.from({ length: 63 }, (_, idx) => ({
+      path: `src/mod-${idx}.ts`,
+      content: `export const V_${idx} = ${idx};`,
+    }));
+    const imports = helperFiles
+      .map((_, idx) => `import { V_${idx} } from './mod-${idx}';`)
+      .join('\n');
+    const sumExpr = helperFiles.map((_, idx) => `V_${idx}`).join(' + ');
+    const maxFilesManifest: ExperienceManifest = {
+      format: 'baci.experience/v2',
+      runtime: 'react-browser-sandbox/v1',
+      sdkVersion: 'commerce-bridge/v1',
+      entry: 'src/App.tsx',
+      files: [
+        ...helperFiles,
+        {
+          path: 'src/App.tsx',
+          content: `${imports}\nexport default function MaxFilesApp(){ return <main>Total:{${sumExpr}}</main>; }`,
+        },
+      ],
+      packages: [{ name: 'react', versionRef: 'platform-pinned' }],
+      routes: [{ path: '/', view: 'home' }],
+      assets: [],
+      capabilities: [],
+    };
+    expect(maxFilesManifest.files).toHaveLength(64);
+    const maxFilesRelease = await compileExperienceWorkerRelease({
+      manifest: maxFilesManifest,
+      merchantSlug: 'orbit-gadgets',
+      mode: 'full-code',
+      hostOrigin: 'https://orbit-gadgets.mybaci.store',
+    });
+    expect(maxFilesRelease.buildDigest).toMatch(/^[a-f0-9]{64}$/);
+
+    const padChunk = `// ${'x'.repeat(200 * 1024)}`;
+    const nearLimitApp =
+      'export default function NearBudget(){ return <main>Near 1MiB</main>; }\n';
+    const remainingBytes =
+      1024 * 1024 -
+      Buffer.byteLength(padChunk, 'utf8') * 5 -
+      Buffer.byteLength(nearLimitApp, 'utf8') -
+      32;
+    const nearBudgetManifest: ExperienceManifest = {
+      format: 'baci.experience/v2',
+      runtime: 'react-browser-sandbox/v1',
+      sdkVersion: 'commerce-bridge/v1',
+      entry: 'src/App.tsx',
+      files: [
+        { path: 'src/pad-1.ts', content: padChunk },
+        { path: 'src/pad-2.ts', content: padChunk },
+        { path: 'src/pad-3.ts', content: padChunk },
+        { path: 'src/pad-4.ts', content: padChunk },
+        {
+          path: 'src/pad-5.ts',
+          content: `${padChunk}\n// ${'y'.repeat(remainingBytes)}`,
+        },
+        { path: 'src/App.tsx', content: nearLimitApp },
+      ],
+      packages: [{ name: 'react', versionRef: 'platform-pinned' }],
+      routes: [{ path: '/', view: 'home' }],
+      assets: [],
+      capabilities: [],
+    };
+    const nearBudgetRelease = await compileExperienceWorkerRelease({
+      manifest: nearBudgetManifest,
+      merchantSlug: 'orbit-gadgets',
+      mode: 'full-code',
+      hostOrigin: 'https://orbit-gadgets.mybaci.store',
+    });
+    expect(nearBudgetRelease.buildDigest).toMatch(/^[a-f0-9]{64}$/);
   });
 });

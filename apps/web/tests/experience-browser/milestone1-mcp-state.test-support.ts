@@ -34,7 +34,6 @@ interface StoredUpload {
   chunks: Map<string, StoredChunk[]>;
   finalizedArtifactId: string | null;
 }
-
 interface ArtifactRow {
   id: string;
   merchant_id: string;
@@ -57,18 +56,22 @@ interface BuildRow {
   build_digest: string;
   host_origin: string;
 }
-const AUTH_RPCS = new Set([
-  'experience_require_owner',
-  'experience_authorize_publish',
-  'experience_authorize_read',
-]);
+const AUTH_RPCS = new Set(
+  'experience_require_owner|experience_authorize_publish|experience_authorize_read|experience_preview_binding_active'.split(
+    '|'
+  )
+);
 const ok = <T>(data: T) => Promise.resolve({ data, error: null });
-
-/** Tenant-scoped in-memory RLS simulation for portable CI execution without Postgres. */
 export function createPortableRlsExperienceStore() {
   const merchants = new Map([
-    [MERCHANT_A_ID, { id: MERCHANT_A_ID, user_id: ACTOR_A_ID }],
-    [MERCHANT_B_ID, { id: MERCHANT_B_ID, user_id: ACTOR_B_ID }],
+    [
+      MERCHANT_A_ID,
+      { id: MERCHANT_A_ID, user_id: ACTOR_A_ID, slug: 'orbit-gadgets' },
+    ],
+    [
+      MERCHANT_B_ID,
+      { id: MERCHANT_B_ID, user_id: ACTOR_B_ID, slug: 'rival-store' },
+    ],
   ]);
   const uploads = new Map<string, StoredUpload>();
   const artifacts = new Map<string, ArtifactRow>();
@@ -79,20 +82,15 @@ export function createPortableRlsExperienceStore() {
   >();
   const jobs = new Map<string, JobRow>();
   const builds = new Map<string, BuildRow>();
-
   function clientFor(identity: BuilderIdentity): SupabaseClient {
     const owned = new Set(
       [...merchants.values()]
         .filter((m) => m.user_id === identity.actorUserId)
         .map((m) => m.id)
     );
-    const assertOwner = (merchantId: string) => {
-      if (
-        !owned.has(merchantId) ||
-        !identity.allowedMerchantIds.includes(merchantId)
-      ) {
+    const assertOwner = (mId: string) => {
+      if (!owned.has(mId) || !identity.allowedMerchantIds.includes(mId))
         throw new Error('NOT_FOUND');
-      }
     };
 
     const queryBuilder = (table: string) => {
@@ -180,9 +178,12 @@ export function createPortableRlsExperienceStore() {
 
     const rpc = (name: string, args: Record<string, unknown>) => {
       try {
+        if (name === 'experience_preview_binding_active') return ok(true);
         const merchantId = String(args.p_merchant ?? '');
         assertOwner(merchantId);
         if (AUTH_RPCS.has(name)) return ok(true);
+        if (name === 'experience_create_preview_binding')
+          return ok(randomUUID());
         if (name === 'experience_begin_upload') {
           const id = randomUUID();
           uploads.set(id, {
@@ -288,13 +289,11 @@ export function createPortableRlsExperienceStore() {
         });
       }
     };
-
     return {
       auth: { getUser: () => ok({ user: { id: identity.actorUserId } }) },
       from: queryBuilder,
       rpc,
     } as unknown as SupabaseClient;
   }
-
   return { artifacts, builds, clientFor, jobs };
 }

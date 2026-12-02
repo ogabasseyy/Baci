@@ -43,7 +43,6 @@ import {
   createOrbitInitialAppSource,
   createOrbitPatchedAppSource,
 } from '../../tools/experience-runner/milestone1-orbit-fixture';
-import { startWorkerPreviewHarness } from '../../tools/experience-runner/worker-preview-harness';
 import {
   runPlaywrightDesktopMobileAndCartHandoff,
   verifyNativeHandoffRedeemCheckoutAndShipping,
@@ -55,9 +54,6 @@ import {
 
 it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desktop/mobile Playwright -> /cart#handoff -> native checkout/shipping, plus Merchant B RLS isolation', async () => {
   const cluster = await startMilestone1DatabaseCluster();
-  let activeHarness: Awaited<
-    ReturnType<typeof startWorkerPreviewHarness>
-  > | null = null;
 
   try {
     process.env.NEXT_PUBLIC_SUPABASE_URL = cluster.api.url;
@@ -110,12 +106,6 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
     });
     expect(patched.status).toBe('ok');
     const artifact2Id = (patched.value as { artifactId: string }).artifactId;
-    const artifact2SourceDigest = (
-      await cluster.f.pool.query(
-        'SELECT source_digest FROM public.experience_artifacts WHERE id = $1',
-        [artifact2Id]
-      )
-    ).rows[0].source_digest as string;
 
     const job2 = await callMcpTool('oauth.merchant.a', 'build_experience', {
       storefrontId: merchantA,
@@ -154,20 +144,9 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
       parsedPreviewUrl2.searchParams.get('preview_token') ?? '';
     expect(previewToken2).toMatch(/^prv_/);
 
-    const release2 = cluster.workerArtifacts.read({
-      merchantId: merchantA,
-      buildId: build2.buildId,
-      buildDigest: build2.buildDigest,
-      sourceDigest: artifact2SourceDigest,
-    });
-    activeHarness = await startWorkerPreviewHarness({
-      merchantId: merchantA,
-      merchantSlug: 'orbit-gadgets',
-      ownerUserId: cluster.actorA,
-      previewToken: previewToken2,
-      release: release2,
-      anonClient: cluster.anonClient,
-    });
+    const activeSession = cluster.previewRegistry.getSession(build2.buildId);
+    if (!activeSession) throw new Error('Missing Worker preview session');
+    const activeHarness = activeSession.harness;
 
     const homeCheck = await activeHarness.fetch(new Request(previewUrl2));
     expect(homeCheck.status).toBe(200);
@@ -282,7 +261,6 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
     expect(crossBuild.data).toBeNull();
   } finally {
     fakes.anonClient = null;
-    await activeHarness?.close();
     await cluster.close();
   }
 }, 120_000);

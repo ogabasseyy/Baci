@@ -4,8 +4,10 @@ import type {
   PublicBootstrap,
 } from '@baci/shared/experience';
 import { sourceDigest } from '@baci/shared/experience';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { experiencePerformanceReport } from '@/schemas/experience-performance';
 import { createDurablePrerenderArtifacts } from '../../../tools/experience-runner/durable-prerender-artifacts';
+import { createDurableWorkerReleaseArtifacts } from '../../../tools/experience-runner/durable-worker-release-artifacts';
 import { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
 import { createLocalPrerenderArtifacts } from '../../../tools/experience-runner/prerender-artifacts';
 import {
@@ -13,6 +15,7 @@ import {
   requireExperienceOwner,
 } from './authorization';
 import { measureCandidatePerformance } from './candidate-performance-measurement';
+import type { WorkerCompilerSettings } from './compile-worker-release-step';
 import { experienceBootstrapFingerprint } from './experience-bootstrap-fingerprint';
 import { runExperienceBuild } from './local-build-supervisor';
 import {
@@ -23,11 +26,19 @@ import { createLocalPerformanceReports } from './local-performance-reports';
 import { validatePerformanceBootstrap } from './performance-bootstrap';
 import type { PreviewVault } from './preview-service';
 import { productionDeliveryOrigins } from './production-origins';
+import { resolveOwnedMerchantSlug } from './worker-preview-launch';
+import { createWorkerReleaseArtifacts } from './worker-release-artifacts';
+
+const ISOLATED_PREVIEW_ORIGIN_RE =
+  /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.baci-preview\.com$/;
+
 /** Explicit local composition: the build and owner preview share exact companion output. */
 export interface PrerenderPipelineSettings {
   artifactDirectory?: string;
   canonicalBase: string;
   merchantSlug?: string;
+  enableWorkerCompiler?: boolean;
+  anonClient?: SupabaseClient;
   vault: PreviewVault;
   build: Omit<
     Parameters<typeof runExperienceBuild>[2],
@@ -94,8 +105,22 @@ function createPrerenderPipeline(
       ? join(settings.artifactDirectory, 'performance')
       : undefined
   );
+  const useWorkerCompiler =
+    profile === 'production' ||
+    settings.enableWorkerCompiler === true ||
+    Boolean(settings.build.workerCompiler);
+  const workerArtifacts = useWorkerCompiler
+    ? (settings.build.workerCompiler?.artifacts ??
+      (settings.artifactDirectory
+        ? createDurableWorkerReleaseArtifacts(
+            join(settings.artifactDirectory, 'worker-releases')
+          )
+        : createWorkerReleaseArtifacts()))
+    : undefined;
   const prerender = {
     artifacts,
+    ...(workerArtifacts ? { workerArtifacts } : {}),
+    ...(settings.anonClient ? { anonClient: settings.anonClient } : {}),
     bootstrap: settings.bootstrap,
     execute: settings.build.execute,
     previewOrigin: settings.build.previewOrigin,
@@ -118,9 +143,33 @@ function createPrerenderPipeline(
       prerender
     );
   }
+  const resolveWorkerCompiler = async (
+    ctx: OwnerRequestContext
+  ): Promise<WorkerCompilerSettings | undefined> => {
+    if (!useWorkerCompiler || !workerArtifacts) return undefined;
+    if (settings.build.workerCompiler) return settings.build.workerCompiler;
+    const merchantSlug =
+      settings.merchantSlug ?? (await resolveOwnedMerchantSlug(ctx));
+    const expectedStoreOrigin = `https://${merchantSlug}.mybaci.store`;
+    const workerHostOrigin =
+      settings.build.hostOrigin === expectedStoreOrigin ||
+      ISOLATED_PREVIEW_ORIGIN_RE.test(settings.build.hostOrigin)
+        ? settings.build.hostOrigin
+        : undefined;
+    return {
+      merchantSlug,
+      mode: 'full-code',
+      ...(workerHostOrigin ? { hostOrigin: workerHostOrigin } : {}),
+      ...(settings.build.previewOrigin
+        ? { previewOrigin: settings.build.previewOrigin }
+        : {}),
+      artifacts: workerArtifacts,
+    };
+  };
   return {
     rendering: 'prerender-private' as const,
-    finalizeBuild: (
+    workerArtifacts,
+    finalizeBuild: async (
       ctx: OwnerRequestContext,
       input: { jobId: string; idempotencyKey: string }
     ) =>
@@ -128,6 +177,7 @@ function createPrerenderPipeline(
         ...settings.build,
         ...(profile === 'production' ? { profile: 'production' as const } : {}),
         prerenderArtifacts: artifacts,
+        workerCompiler: await resolveWorkerCompiler(ctx),
         bootstrap: (owner, manifest) =>
           settings.bootstrap(owner, manifest, manifest.routes[0].view),
         performanceMeasurement: ({

@@ -3,6 +3,7 @@ import type {
   PublicBootstrap,
 } from '@baci/shared/experience';
 import { sourceDigest } from '@baci/shared/experience';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
 import type { LocalPrerenderArtifacts } from '../../../tools/experience-runner/prerender-artifacts';
 import {
@@ -12,8 +13,11 @@ import {
 import type { PreviewVault } from './preview-service';
 import { createPrivatePrerenderDocument } from './private-prerender-document';
 import { buildPublicBootstrap } from './public-bootstrap';
+import type { WorkerReleaseArtifacts } from './worker-release-artifacts';
 export interface PrerenderPreviewOptions {
   artifacts: LocalPrerenderArtifacts;
+  workerArtifacts?: WorkerReleaseArtifacts;
+  anonClient?: SupabaseClient;
   executionOrigin?: string;
   previewOrigin?: string;
   merchantSlug?: string;

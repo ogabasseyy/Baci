@@ -50,16 +50,10 @@ export interface CompiledStorefrontRelease {
   cspGovernance: CspGovernanceSummary;
 }
 
-/**
- * Compiles a merchant storefront manifest into an isolated Worker + client release.
- *
- * Security is enforced by architectural origin separation and capability boundaries rather than in-realm JS monkey-patching:
- * 1. Closed-graph esbuild + Tailwind v4 resolution (pinned package allowlist, virtual files, declared assets).
- * 2. Zero-binding V8 isolate (`bindings: []`) + Outbound Worker (`merchant_id` bound from dispatch params) + runtime SSR try/catch fallback.
- * 3. Browser origin & CSP isolation: `composable` releases enforce an opaque `null` origin via `<iframe sandbox="allow-scripts">` and HTTP `CSP: sandbox allow-scripts`; `full-code` releases execute exclusively on dedicated cookieless, storage-isolated edge origins (`https://<merchantSlug>.mybaci.store` or `https://<preview>.baci-preview.com`, never `*.usebaci.com` or Next.js app hosts), governed by HTTP CSP (`script-src 'self'`, `connect-src`, `webrtc 'block'`, `worker-src 'none'`, `form-action 'none'`, `base-uri 'none'`, `object-src 'none'`, `frame-src 'none'`) and fail-closed Navigation API routing.
- */
+/** Compiles a merchant storefront manifest into a zero-binding Worker + client release. */
 export async function compileStorefrontWorker(
-  rawInput: unknown
+  rawInput: unknown,
+  options?: { entryOverlaySource?: string }
 ): Promise<CompiledStorefrontRelease> {
   let manifest: WorkerStorefrontManifest;
   try {
@@ -70,7 +64,6 @@ export async function compileStorefrontWorker(
       error instanceof Error ? error.message : 'Invalid storefront manifest'
     );
   }
-
   const cspGovernance = summarizeCspGovernance(manifest.cspAllowlist);
   if (cspGovernance.unvettedOrigins.length > 0) {
     throw new StorefrontCompilerError(
@@ -78,7 +71,6 @@ export async function compileStorefrontWorker(
       `Unvetted CSP origins denied: ${cspGovernance.unvettedOrigins.join(', ')}`
     );
   }
-
   let compiledCss: Awaited<ReturnType<typeof compileStorefrontTailwindCss>>;
   try {
     compiledCss = await compileStorefrontTailwindCss(manifest);
@@ -91,6 +83,9 @@ export async function compileStorefrontWorker(
     throw new StorefrontCompilerError(code, message);
   }
   const declaredPackages = new Set<string>(['react', 'react-dom']);
+  if (options?.entryOverlaySource) {
+    declaredPackages.add('@baci/experience-sdk');
+  }
   for (const pkg of manifest.packages) {
     if ((ALLOWED_STOREFRONT_PACKAGES as readonly string[]).includes(pkg.name)) {
       declaredPackages.add(pkg.name);
@@ -119,11 +114,17 @@ export async function compileStorefrontWorker(
       targetRuntime: 'client',
     })
   );
+  const runtimeAppEntry = options?.entryOverlaySource
+    ? '__baci_bridge_entry__.tsx'
+    : PREBUNDLE_VIRTUAL_ENTRY;
+  if (options?.entryOverlaySource) {
+    clientVirtualFiles.set(runtimeAppEntry, options.entryOverlaySource);
+  }
   const clientEntryName = '__baci_client_entry__.tsx';
   clientVirtualFiles.set(
     clientEntryName,
     buildClientHydrationEntrySource(
-      PREBUNDLE_VIRTUAL_ENTRY,
+      runtimeAppEntry,
       assetsMap,
       manifest.routes,
       manifest.previewOrigin,
@@ -189,13 +190,16 @@ export async function compileStorefrontWorker(
     targetRuntime: 'worker',
   });
   workerVirtualFiles.set(PREBUNDLE_VIRTUAL_ENTRY, workerPrebundledSource);
+  if (options?.entryOverlaySource) {
+    workerVirtualFiles.set(runtimeAppEntry, options.entryOverlaySource);
+  }
 
   const cssPathPlaceholder = '/_baci/assets/styles.__CSSHASH12_.css';
   const workerEntryName = '__baci_worker_entry__.tsx';
   workerVirtualFiles.set(
     workerEntryName,
     buildWorkerSsrEntrySource({
-      manifest: { ...manifest, entry: PREBUNDLE_VIRTUAL_ENTRY },
+      manifest: { ...manifest, entry: runtimeAppEntry },
       cssAssetPath: cssPathPlaceholder,
       clientAssetPath,
     })

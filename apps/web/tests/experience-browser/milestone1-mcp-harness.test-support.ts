@@ -1,14 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { sourceDigest } from '@baci/shared/experience';
 import { createBuilderBackendClient } from '../../builder-mcp-server/backend-client';
 import { createBuilderMcpHttpHandler } from '../../builder-mcp-server/http';
 import type { BuilderIdentity } from '../../src/lib/builder-connector/types';
+import { requireExperienceOwner } from '../../src/lib/experience/authorization';
+import { createLocalExperienceRuntime } from '../../src/lib/experience/local-owner-runtime';
+import type { createPreviewLaunch } from '../../src/lib/experience/preview-launch';
+import { createPreviewVault } from '../../src/lib/experience/preview-service';
 import { createExperienceToolDispatcher } from '../../src/lib/experience/tool-dispatcher';
 import { createExperienceGateway } from '../../src/lib/experience/tool-gateway';
+import { createWorkerPreviewSessionRegistry } from '../../src/lib/experience/worker-preview-launch';
 import { createWorkerReleaseArtifacts } from '../../src/lib/experience/worker-release-artifacts';
 import { parseExperienceManifest } from '../../src/schemas/experience-manifest';
+import { createLocalPrerenderArtifacts } from '../../tools/experience-runner/prerender-artifacts';
 import { compileExperienceWorkerRelease } from '../../tools/experience-runner/storefront-compiler-bridge';
+import {
+  createMemoryStorage,
+  createPortableCartFetch,
+  createPortableOrbitAnonClient,
+} from './milestone1-mcp-fakes.test-support';
 import {
   ACTOR_A_ID,
   ACTOR_B_ID,
@@ -17,18 +29,81 @@ import {
   createPortableRlsExperienceStore,
   MERCHANT_A_ID,
   MERCHANT_B_ID,
+  PRODUCT_ORBIT_ID,
+  VARIANT_OBSIDIAN_ID,
+  VARIANT_SILVER_ID,
 } from './milestone1-mcp-state.test-support';
 
 export {
   createMemoryStorage,
   createPortableCartFetch,
   createPortableOrbitAnonClient,
-} from './milestone1-mcp-fakes.test-support';
+};
 
 export async function startPortableMcpTestCluster() {
   const store = createPortableRlsExperienceStore();
   const workerArtifacts = createWorkerReleaseArtifacts();
-  const previewTokens = new Map<string, string>();
+  const anonClient = createPortableOrbitAnonClient();
+  const previewRegistry = createWorkerPreviewSessionRegistry({
+    workerArtifacts,
+    anonClient,
+  });
+  const vault = createPreviewVault({
+    now: Date.now,
+    isActive: async () => true,
+    origin: 'http://127.0.0.1:4100',
+  });
+  const ownerRuntime = createLocalExperienceRuntime(
+    vault,
+    'http://127.0.0.1:4100/orbit-gadgets',
+    {
+      artifacts: createLocalPrerenderArtifacts(),
+      workerArtifacts,
+      anonClient,
+      merchantSlug: 'orbit-gadgets',
+      bootstrap: async (_ctx, manifest, routeId) => ({
+        merchantSlug: 'orbit-gadgets',
+        currency: 'NGN',
+        capabilities: manifest.capabilities,
+        route: {
+          epoch: 1,
+          routeId,
+          canonicalPath: routeId === 'product' ? '/products/orbit-pro-x' : '/',
+          params: (routeId === 'product'
+            ? { handle: 'orbit-pro-x' }
+            : {}) as Record<string, string>,
+          publicDataRevision: '1:1',
+        },
+        catalog: {
+          revision: '1:1',
+          products: [
+            {
+              id: PRODUCT_ORBIT_ID,
+              slug: 'orbit-pro-x',
+              name: 'Orbit Pro X',
+              price: 890000,
+              currency: 'NGN',
+              image: null,
+              variants: [
+                {
+                  id: VARIANT_SILVER_ID,
+                  label: '128GB Silver',
+                  price: 890000,
+                  available: true,
+                },
+                {
+                  id: VARIANT_OBSIDIAN_ID,
+                  label: '256GB Obsidian',
+                  price: 920000,
+                  available: true,
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    }
+  );
   const scopes = new Set([
     'storefront.read',
     'storefront.write',
@@ -60,8 +135,9 @@ export async function startPortableMcpTestCluster() {
       if (!job || !artifact || job.merchant_id !== ctx.merchantId) {
         throw new Error('NOT_FOUND');
       }
+      const manifest = parseExperienceManifest(artifact.manifest);
       const release = await compileExperienceWorkerRelease({
-        manifest: parseExperienceManifest(artifact.manifest),
+        manifest,
         merchantSlug: 'orbit-gadgets',
         mode: 'full-code',
         hostOrigin: 'https://orbit-gadgets.mybaci.store',
@@ -73,30 +149,38 @@ export async function startPortableMcpTestCluster() {
         merchant_id: ctx.merchantId,
         job_id: job.id,
         build_digest: release.buildDigest,
-        host_origin: 'https://orbit-gadgets.mybaci.store',
+        host_origin: 'http://127.0.0.1:4100',
       });
       workerArtifacts.retain({
         merchantId: ctx.merchantId,
         buildId,
         buildDigest: release.buildDigest,
-        sourceDigest: job.source_digest,
+        sourceDigest: sourceDigest(manifest),
         release,
       });
       return { buildId, buildDigest: release.buildDigest };
     },
-    preview: (ctx, input) => {
+    preview: async (ctx, input) => {
+      const owner = await requireExperienceOwner(ctx);
       const build = store.builds.get(input.buildId);
-      if (!build || build.merchant_id !== ctx.merchantId) {
-        return Promise.reject(new Error('NOT_FOUND'));
+      const job = build ? store.jobs.get(build.job_id) : undefined;
+      if (!build || !job || build.merchant_id !== owner.merchantId) {
+        throw new Error('NOT_FOUND');
       }
-      const previewToken = `prv_${randomUUID().replace(/-/g, '')}`;
-      previewTokens.set(input.buildId, previewToken);
-      return Promise.resolve({
+      const session = await previewRegistry.issueSession({
+        merchantId: owner.merchantId,
+        merchantSlug: 'orbit-gadgets',
+        ownerUserId: owner.actorUserId,
+        buildId: input.buildId,
+        buildDigest: build.build_digest,
+        sourceDigest: job.source_digest,
+      });
+      return {
         evidenceId: randomUUID(),
         buildId: input.buildId,
         buildDigest: build.build_digest,
-        previewUrl: `https://preview.baci.test/builder/experience/preview?merchant=${ctx.merchantId}&build=${input.buildId}&routeId=${encodeURIComponent(input.routeId)}&preview_token=${previewToken}`,
-      });
+        previewUrl: `http://127.0.0.1:4100/builder/experience/preview?merchant=${ctx.merchantId}&build=${input.buildId}&routeId=${encodeURIComponent(input.routeId)}&preview_token=${session.previewToken}`,
+      };
     },
   });
 
@@ -140,9 +224,29 @@ export async function startPortableMcpTestCluster() {
 
   return {
     mcpEndpoint,
-    previewTokens,
+    ownerRuntime,
+    previewRegistry,
     store,
-    workerArtifacts,
+    vault,
+    openOwnerPreviewFromUrl: (
+      bearerToken: string,
+      rawPreviewUrl: string
+    ): Promise<Awaited<ReturnType<typeof createPreviewLaunch>>> => {
+      const identity = identities.get(bearerToken);
+      if (!identity) return Promise.reject(new Error('UNAUTHORIZED'));
+      const parsed = new URL(rawPreviewUrl);
+      const merchantId = parsed.searchParams.get('merchant') ?? '';
+      const buildId = parsed.searchParams.get('build') ?? '';
+      const routeId = parsed.searchParams.get('routeId') ?? undefined;
+      return ownerRuntime.createPreviewLaunch(
+        {
+          merchantId,
+          supabase: store.clientFor(identity),
+          requestOrigin: parsed.origin,
+        },
+        { buildId, ...(routeId ? { routeId } : {}) }
+      ) as Promise<Awaited<ReturnType<typeof createPreviewLaunch>>>;
+    },
     callMcpTool: async (
       bearerToken: string,
       name: string,
@@ -163,12 +267,13 @@ export async function startPortableMcpTestCluster() {
         }),
       });
       if (res.status !== 200) throw new Error(`MCP HTTP ${res.status}`);
-      const rpcBody = (await res.json()) as {
+      const body = (await res.json()) as {
         result: { structuredContent: Record<string, unknown> };
       };
-      return rpcBody.result.structuredContent;
+      return body.result.structuredContent;
     },
     close: async () => {
+      await previewRegistry.closeAll();
       await mcpHandler.close();
       mcpHttpServer.closeAllConnections();
       await new Promise<void>((resolve) =>

@@ -240,6 +240,9 @@ export async function runExperienceBuild(
       buildDigest: candidate.digest,
       receiptDigest,
       hostOrigin,
+      ...(verifiedWorker
+        ? { workerBuildDigest: verifiedWorker.release.buildDigest }
+        : {}),
     });
     const result = await finalizeExperienceBuild(ctx, input, {
       jobId: job.id,

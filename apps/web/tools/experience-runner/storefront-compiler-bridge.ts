@@ -127,34 +127,21 @@ export function toWorkerStorefrontManifest(
     pkgNames.add(pkg.name as AllowedStorefrontPackage);
   }
   pkgNames.add('react');
-  pkgNames.add('@baci/experience-sdk');
   const packages = [...pkgNames].map((name) => ({
     name,
     versionRef: 'platform-pinned' as const,
   }));
 
-  const existingPaths = new Set(parsed.files.map((f) => f.path));
-  let adapterPath = '_baci_bridge_entry.tsx';
-  let suffix = 0;
-  while (existingPaths.has(adapterPath)) {
-    adapterPath = `_baci_bridge_entry_${++suffix}.tsx`;
-  }
-  const files = [
-    ...parsed.files.map((file) => ({
-      path: file.path,
-      content: file.content,
-    })),
-    {
-      path: adapterPath,
-      content: buildBridgeEntryAdapterSource(parsed.entry, parsed.routes),
-    },
-  ];
+  const files = parsed.files.map((file) => ({
+    path: file.path,
+    content: file.content,
+  }));
 
   return {
     format: 'baci.storefront-worker/v1',
     mode,
     merchantSlug: input.merchantSlug,
-    entry: adapterPath,
+    entry: parsed.entry,
     files,
     packages,
     routes: parsed.routes.map((route) => ({
@@ -245,5 +232,11 @@ export async function verifyAndCompileExperienceCssAndAssets(
 export function compileExperienceWorkerRelease(
   input: ExperienceWorkerCompileInput
 ): Promise<CompiledStorefrontRelease> {
-  return compileStorefrontWorker(toWorkerStorefrontManifest(input));
+  const parsed = parseExperienceManifest(input.manifest);
+  return compileStorefrontWorker(toWorkerStorefrontManifest(input), {
+    entryOverlaySource: buildBridgeEntryAdapterSource(
+      '__baci_prebundled_app__.js',
+      parsed.routes
+    ),
+  });
 }

@@ -6,15 +6,12 @@ import {
   createOrbitInitialAppSource,
   createOrbitPatchedAppSource,
 } from '../../tools/experience-runner/milestone1-orbit-fixture';
-import { startWorkerPreviewHarness } from '../../tools/experience-runner/worker-preview-harness';
 import { hydrateAndDriveOrbitPdpCheckout } from './milestone1-mcp-fakes.test-support';
 import {
   createPortableCartFetch,
-  createPortableOrbitAnonClient,
   startPortableMcpTestCluster,
 } from './milestone1-mcp-harness.test-support';
 import {
-  ACTOR_A_ID,
   ACTOR_B_ID,
   MERCHANT_A_ID,
   PRODUCT_ORBIT_ID,
@@ -25,9 +22,6 @@ import {
 describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /cart#handoff -> RLS gate', () => {
   it('completes Merchant A upload/build/preview/patch/handoff and rejects Merchant B across MCP and private preview', async () => {
     const cluster = await startPortableMcpTestCluster();
-    let activeHarness: Awaited<
-      ReturnType<typeof startWorkerPreviewHarness>
-    > | null = null;
 
     try {
       const { callMcpTool } = cluster;
@@ -86,9 +80,9 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
         }
       );
       expect(preview1.status).toBe('ok');
-      const previewUrl1 = new URL(
-        (preview1.value as { previewUrl: string }).previewUrl
-      );
+      const rawPreviewUrl1 = (preview1.value as { previewUrl: string })
+        .previewUrl;
+      const previewUrl1 = new URL(rawPreviewUrl1);
       expect(previewUrl1.pathname).toBe('/builder/experience/preview');
       expect(previewUrl1.searchParams.get('merchant')).toBe(MERCHANT_A_ID);
       expect(previewUrl1.searchParams.get('build')).toBe(build1.buildId);
@@ -106,7 +100,6 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
       });
       expect(patched.status).toBe('ok');
       const artifact2Id = (patched.value as { artifactId: string }).artifactId;
-      const artifact2Row = cluster.store.artifacts.get(artifact2Id);
 
       const job2 = await callMcpTool('token.merchant.a', 'build_experience', {
         storefrontId: MERCHANT_A_ID,
@@ -137,44 +130,44 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
         }
       );
       expect(preview2.status).toBe('ok');
-      const previewUrl2 = new URL(
-        (preview2.value as { previewUrl: string }).previewUrl
-      );
+      const rawPreviewUrl2 = (preview2.value as { previewUrl: string })
+        .previewUrl;
+      const previewUrl2 = new URL(rawPreviewUrl2);
       expect(previewUrl2.pathname).toBe('/builder/experience/preview');
       expect(previewUrl2.searchParams.get('merchant')).toBe(MERCHANT_A_ID);
       expect(previewUrl2.searchParams.get('build')).toBe(build2.buildId);
       const previewToken2 = previewUrl2.searchParams.get('preview_token') ?? '';
       expect(previewToken2).toMatch(/^prv_/);
 
-      const release2 = cluster.workerArtifacts.read({
-        merchantId: MERCHANT_A_ID,
-        buildId: build2.buildId,
-        buildDigest: build2.buildDigest,
-        sourceDigest: artifact2Row?.source_digest ?? '',
-      });
-      activeHarness = await startWorkerPreviewHarness({
-        merchantId: MERCHANT_A_ID,
-        merchantSlug: 'orbit-gadgets',
-        ownerUserId: ACTOR_A_ID,
-        previewToken: previewToken2,
-        release: release2,
-        anonClient: createPortableOrbitAnonClient(),
-      });
-
-      const homeRes = await activeHarness.fetch(
-        new Request(
-          `https://orbit-gadgets.mybaci.store/?preview_token=${previewToken2}`
-        )
+      // Verify the owner preview launch path driven directly from previewUrl2
+      const ownerLaunch = await cluster.openOwnerPreviewFromUrl(
+        'token.merchant.a',
+        rawPreviewUrl2
       );
-      expect(homeRes.status).toBe(200);
-      const homeHtml = await homeRes.text();
-      expect(homeHtml).toContain('Orbit Flagship Devices');
-      expect(homeHtml).toContain('Toggle Orbit Quick-Compare');
-      expect(homeHtml).toContain('Orbit Pro X');
-      expect(homeHtml).not.toContain(String(SECRET_COST_PRICE));
-      expect(homeHtml).not.toContain('cost_price');
+      expect('renderMode' in ownerLaunch && ownerLaunch.renderMode).toBe(
+        'worker'
+      );
+      const htmlTicket = new URL(ownerLaunch.src).pathname.split('/')[2] ?? '';
+      const deliveredHomeHtml = Buffer.from(
+        (await cluster.vault.read(htmlTicket, 'index.html')).bytes
+      ).toString('utf8');
+      expect(deliveredHomeHtml).toContain('Orbit Flagship Devices');
+      expect(deliveredHomeHtml).toContain('Toggle Orbit Quick-Compare');
+      expect(deliveredHomeHtml).toContain('Orbit Pro X');
+      expect(deliveredHomeHtml).not.toContain(String(SECRET_COST_PRICE));
+      expect(deliveredHomeHtml).not.toContain('cost_price');
 
-      const pdpRes = await activeHarness.fetch(
+      const jsResMeta = ownerLaunch.resources.find((r) => r.path === 'app.js');
+      expect(jsResMeta).toBeDefined();
+      const jsTicket =
+        new URL(jsResMeta?.url ?? '').pathname.split('/')[2] ?? '';
+      const deliveredClientCode = Buffer.from(
+        (await cluster.vault.read(jsTicket, 'app.js')).bytes
+      ).toString('utf8');
+
+      const activeSession = cluster.previewRegistry.getSession(build2.buildId);
+      if (!activeSession) throw new Error('Missing Worker preview session');
+      const pdpRes = await activeSession.harness.fetch(
         new Request(
           `https://orbit-gadgets.mybaci.store/products/orbit-pro-x?preview_token=${previewToken2}`
         )
@@ -190,7 +183,7 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
       ]) {
         expect(
           (
-            await activeHarness.fetch(
+            await activeSession.harness.fetch(
               new Request(
                 `https://orbit-gadgets.mybaci.store${missingPath}?preview_token=${previewToken2}`
               )
@@ -199,7 +192,7 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
         ).toBe(404);
       }
 
-      // 4. Hydrate compiled client bundle on SSR PDP and drive variant + qty + checkout UI controls
+      // 4. Hydrate delivered client bundle on SSR PDP and drive variant + qty + checkout UI controls
       const cartLines: Array<{
         productId: string;
         variantId?: string;
@@ -219,7 +212,7 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
 
       const handoffOut = await hydrateAndDriveOrbitPdpCheckout({
         pdpHtml,
-        clientCode: release2.clientCode,
+        clientCode: deliveredClientCode,
         portableFetch,
       });
       expect(handoffOut).toBe(
@@ -233,7 +226,7 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
         },
       ]);
 
-      // 5. Tenant Isolation Proof: Merchant B rejected across read, patch, preview, and URL
+      // 5. Tenant Isolation Proof: Merchant B rejected across read, patch, preview, owner launch, and Worker session
       for (const crossArgs of [
         {
           operation: 'read',
@@ -265,17 +258,20 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
           idempotencyKey: randomUUID(),
         })
       ).toMatchObject({ status: 'error', code: 'NOT_FOUND' });
+      await expect(
+        cluster.openOwnerPreviewFromUrl('token.merchant.b', rawPreviewUrl2)
+      ).rejects.toThrow('NOT_FOUND');
 
       expect(
         (
-          await activeHarness.fetch(
+          await activeSession.harness.fetch(
             new Request('https://orbit-gadgets.mybaci.store/')
           )
         ).status
       ).toBe(404);
       expect(
         (
-          await activeHarness.fetch(
+          await activeSession.harness.fetch(
             new Request(
               `https://orbit-gadgets.mybaci.store/?preview_token=${previewToken2}`,
               { headers: { 'x-baci-preview-actor': ACTOR_B_ID } }
@@ -284,7 +280,6 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
         ).status
       ).toBe(403);
     } finally {
-      await activeHarness?.close();
       await cluster.close();
     }
   });

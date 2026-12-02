@@ -1,29 +1,32 @@
-import type {
-  PayOnDeliveryRule,
-  PayOnDeliveryRuleEffect,
-  PayOnDeliverySelectorItem,
-  PayOnDeliveryTargetType,
+import {
+  createPayOnDeliveryRuleEditorDraft,
+  type PayOnDeliveryRule,
+  type PayOnDeliveryRuleEditorSubmitInput,
+  type PayOnDeliveryRuleEditorValidationCode,
+  type PayOnDeliveryRuleEffect,
+  type PayOnDeliverySelectorItem,
+  type PayOnDeliveryTargetType,
+  validatePayOnDeliveryRuleEditorSubmit,
 } from '@baci/shared/contracts';
 import { useEffect, useState } from 'react';
 import { searchMobilePodTargets } from './pod-admin-api';
 
-export interface PayOnDeliveryRuleSubmitInput {
-  ruleId: string | null;
-  expectedRowVersion: number;
-  targetType: PayOnDeliveryTargetType;
-  targetId: string | null;
-  effect: PayOnDeliveryRuleEffect;
-  minimumProductSubtotal: string | null;
-  maximumProductSubtotal: string | null;
-  active: boolean;
-}
+export type PayOnDeliveryRuleSubmitInput = PayOnDeliveryRuleEditorSubmitInput;
 
-function parseAmount(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const num = Number(trimmed);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return num.toFixed(2);
+function formatRuleValidationError(
+  code: PayOnDeliveryRuleEditorValidationCode,
+  targetType?: PayOnDeliveryTargetType
+): string {
+  switch (code) {
+    case 'MISSING_TARGET':
+      return `Select a ${targetType ?? 'target'} first.`;
+    case 'INVALID_MINIMUM':
+      return 'Minimum subtotal must be a valid non-negative number.';
+    case 'INVALID_MAXIMUM':
+      return 'Maximum subtotal must be a valid non-negative number.';
+    case 'MAXIMUM_BELOW_MINIMUM':
+      return 'Maximum must be greater than or equal to minimum.';
+  }
 }
 
 export function usePayOnDeliveryRuleEditorState({
@@ -52,21 +55,13 @@ export function usePayOnDeliveryRuleEditorState({
   useEffect(() => {
     if (!visible) return;
     setError(null);
-    if (editingRule) {
-      setEffect(editingRule.effect);
-      setTargetType(editingRule.targetType);
-      setTargetId(editingRule.targetId);
-      setSelectedLabel(editingRule.targetLabel ?? '');
-      setMinSubtotal(editingRule.minimumProductSubtotal ?? '');
-      setMaxSubtotal(editingRule.maximumProductSubtotal ?? '');
-    } else {
-      setEffect('allow');
-      setTargetType('brand');
-      setTargetId(null);
-      setSelectedLabel('');
-      setMinSubtotal('');
-      setMaxSubtotal('');
-    }
+    const draft = createPayOnDeliveryRuleEditorDraft(editingRule);
+    setEffect(draft.effect);
+    setTargetType(draft.targetType);
+    setTargetId(draft.targetId);
+    setSelectedLabel(draft.selectedLabel);
+    setMinSubtotal(draft.minSubtotal);
+    setMaxSubtotal(draft.maxSubtotal);
     setSearch('');
   }, [visible, editingRule]);
 
@@ -97,42 +92,22 @@ export function usePayOnDeliveryRuleEditorState({
 
   const handleSave = async () => {
     setError(null);
-    if (targetType !== 'all' && !targetId) {
-      setError(`Select a ${targetType} first.`);
-      return;
-    }
-    const minVal =
-      effect === 'allow' && minSubtotal.trim()
-        ? parseAmount(minSubtotal)
-        : null;
-    const maxVal =
-      effect === 'allow' && maxSubtotal.trim()
-        ? parseAmount(maxSubtotal)
-        : null;
-
-    if (effect === 'allow' && minSubtotal.trim() && minVal === null) {
-      setError('Minimum subtotal must be a valid non-negative number.');
-      return;
-    }
-    if (effect === 'allow' && maxSubtotal.trim() && maxVal === null) {
-      setError('Maximum subtotal must be a valid non-negative number.');
-      return;
-    }
-    if (minVal !== null && maxVal !== null && Number(minVal) > Number(maxVal)) {
-      setError('Maximum must be greater than or equal to minimum.');
-      return;
-    }
-
-    await onSubmit({
-      ruleId: editingRule?.id ?? null,
-      expectedRowVersion: editingRule?.rowVersion ?? 0,
+    const validation = validatePayOnDeliveryRuleEditorSubmit({
+      editingRule,
       targetType,
-      targetId: targetType === 'all' ? null : targetId,
+      targetId,
       effect,
-      minimumProductSubtotal: minVal,
-      maximumProductSubtotal: maxVal,
-      active: editingRule ? editingRule.active : true,
+      minSubtotal,
+      maxSubtotal,
     });
+    if (!validation.ok) {
+      setError(
+        formatRuleValidationError(validation.code, validation.targetType)
+      );
+      return;
+    }
+
+    await onSubmit(validation.input);
   };
 
   return {

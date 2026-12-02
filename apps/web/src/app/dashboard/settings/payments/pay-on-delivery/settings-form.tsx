@@ -1,6 +1,9 @@
 'use client';
 
-import type { PayOnDeliverySettings } from '@baci/shared/contracts';
+import {
+  type PayOnDeliverySettings,
+  validatePayOnDeliverySubtotalBoundsInput,
+} from '@baci/shared/contracts';
 import { Loader2, Save, Truck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -23,14 +26,6 @@ interface PodSettingsFormProps {
     minimumProductSubtotal: string | null;
     maximumProductSubtotal: string | null;
   }) => Promise<void>;
-}
-
-function normalizeDecimalInput(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed) || parsed < 0) return null;
-  return parsed.toFixed(2);
 }
 
 export function PodSettingsForm({
@@ -62,32 +57,19 @@ export function PodSettingsForm({
     event.preventDefault();
     setValidationError(null);
 
-    const minVal = minSubtotal.trim()
-      ? normalizeDecimalInput(minSubtotal)
-      : null;
-    const maxVal = maxSubtotal.trim()
-      ? normalizeDecimalInput(maxSubtotal)
-      : null;
-
-    if (minSubtotal.trim() && minVal === null) {
-      setValidationError('Minimum subtotal must be a non-negative amount.');
-      return;
-    }
-    if (maxSubtotal.trim() && maxVal === null) {
-      setValidationError('Maximum subtotal must be a non-negative amount.');
-      return;
-    }
-    if (minVal !== null && maxVal !== null && Number(minVal) > Number(maxVal)) {
-      setValidationError(
-        'Maximum subtotal must be greater than or equal to minimum.'
-      );
+    const bounds = validatePayOnDeliverySubtotalBoundsInput(
+      minSubtotal,
+      maxSubtotal
+    );
+    if (!bounds.ok) {
+      setValidationError(bounds.message);
       return;
     }
 
     await onSave({
       enabled,
-      minimumProductSubtotal: minVal,
-      maximumProductSubtotal: maxVal,
+      minimumProductSubtotal: bounds.minimumProductSubtotal,
+      maximumProductSubtotal: bounds.maximumProductSubtotal,
     });
   };
 

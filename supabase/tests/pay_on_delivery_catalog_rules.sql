@@ -546,6 +546,106 @@ BEGIN
         END IF;
     END;
   END;
+
+  -- 19. Bank-transfer reconciliation recognizes submitted subset sessions even
+  --     when remaining unpurchased lines keep commerce_carts.state = 'active',
+  --     while still rejecting active carts for whole-cart sessions and canceled
+  --     carts for subset sessions.
+  DECLARE
+    v_bt_cart uuid := gen_random_uuid();
+    v_bt_grant uuid := gen_random_uuid();
+    v_bt_session uuid := gen_random_uuid();
+    v_bt_customer uuid := gen_random_uuid();
+    v_bt_order uuid := gen_random_uuid();
+    v_bt_line uuid := gen_random_uuid();
+    v_bt_key text := 'bt-subset-key-' || replace(v_bt_order::text, '-', '');
+    v_bt_principal text := 'guest:' || v_bt_cart::text;
+    v_bt_result jsonb;
+  BEGIN
+    INSERT INTO public.customers (id, merchant_id, email, full_name)
+    VALUES (v_bt_customer, v_merchant, 'bt-subset@example.test', 'Subset BT Buyer');
+
+    INSERT INTO public.orders (
+      id, merchant_id, customer_id, order_number, customer_name, customer_email,
+      subtotal, total, currency, payment_method, payment_status, shipping_status,
+      tracking_token, checkout_idempotency_key
+    ) VALUES (
+      v_bt_order, v_merchant, v_bt_customer, 'BT-SUB-' || left(v_bt_order::text, 8),
+      'Subset BT Buyer', 'bt-subset@example.test',
+      120000, 120000, 'NGN', 'bank_transfer', 'unpaid', 'pending',
+      'trk-' || left(v_bt_order::text, 12), v_bt_key
+    );
+
+    INSERT INTO public.commerce_carts (id, merchant_id, currency, version, state, expires_at)
+    VALUES (v_bt_cart, v_merchant, 'NGN', 2, 'active', now() + interval '1 day');
+
+    INSERT INTO public.commerce_cart_grants (
+      id, merchant_id, cart_id, principal_id, principal_type, expires_at
+    ) VALUES (
+      v_bt_grant, v_merchant, v_bt_cart, v_bt_principal, 'guest', now() + interval '1 day'
+    );
+
+    INSERT INTO public.commerce_cart_checkout_sessions (
+      id, merchant_id, cart_id, checkout_generation, cart_version_reviewed,
+      principal_id, preparing_grant_id, status, order_id, result,
+      selected_line_ids, expires_at, submitted_at
+    ) VALUES (
+      v_bt_session, v_merchant, v_bt_cart, 1, 1,
+      v_bt_principal, v_bt_grant, 'submitted', v_bt_order,
+      jsonb_build_object('binding', jsonb_build_object('variant', 'base')),
+      ARRAY[v_bt_line], now() + interval '30 minutes', now()
+    );
+
+    PERFORM set_config(
+      'request.jwt.claims',
+      jsonb_build_object(
+        'role', 'commerce_cart_shopper',
+        'cart_scope', 'checkout_recovery',
+        'exp', (extract(epoch FROM now()) + 3600)::bigint::text,
+        'cart_recovery_key_hash', pg_catalog.encode(extensions.digest(v_bt_key, 'sha256'), 'hex'),
+        'cart_recovery_generation', '1',
+        'cart_recovery_version', '1',
+        'cart_recovery_email', 'bt-subset@example.test',
+        'cart_recovery_user_id', 'guest',
+        'cart_principal_id', v_bt_principal,
+        'cart_recovery_session_id', v_bt_session::text,
+        'cart_merchant_id', v_merchant::text,
+        'cart_id', v_bt_cart::text,
+        'cart_grant_id', v_bt_grant::text
+      )::text,
+      true
+    );
+
+    -- Submitted subset session with active cart (remaining lines) must reconcile
+    v_bt_result := cart_checkout_recovery_private.reconcile_checkout('bank_transfer');
+    IF v_bt_result ->> 'kind' IS DISTINCT FROM 'submitted'
+       OR (v_bt_result -> 'order' ->> 'id')::uuid IS DISTINCT FROM v_bt_order THEN
+      RAISE EXCEPTION 'Expected subset bank-transfer reconciliation to succeed on active cart, got: %', v_bt_result;
+    END IF;
+
+    -- Whole-cart session (selected_line_ids IS NULL) with active cart must still return unavailable
+    UPDATE public.commerce_cart_checkout_sessions
+    SET selected_line_ids = NULL
+    WHERE id = v_bt_session;
+
+    v_bt_result := cart_checkout_recovery_private.reconcile_checkout('bank_transfer');
+    IF v_bt_result ->> 'kind' IS DISTINCT FROM 'unavailable' THEN
+      RAISE EXCEPTION 'Expected whole-cart bank-transfer reconciliation to stay unavailable on active cart, got: %', v_bt_result;
+    END IF;
+
+    -- Subset session on canceled cart must still return unavailable
+    UPDATE public.commerce_cart_checkout_sessions
+    SET selected_line_ids = ARRAY[v_bt_line]
+    WHERE id = v_bt_session;
+    UPDATE public.commerce_carts
+    SET state = 'canceled'
+    WHERE id = v_bt_cart;
+
+    v_bt_result := cart_checkout_recovery_private.reconcile_checkout('bank_transfer');
+    IF v_bt_result ->> 'kind' IS DISTINCT FROM 'unavailable' THEN
+      RAISE EXCEPTION 'Expected subset bank-transfer reconciliation to reject canceled cart, got: %', v_bt_result;
+    END IF;
+  END;
 END;
 $$;
 

@@ -1,32 +1,18 @@
 'use client';
 
-import type {
-  PayOnDeliveryRule,
-  PayOnDeliveryRuleEffect,
-  PayOnDeliverySelectorItem,
-  PayOnDeliveryTargetType,
+import {
+  createPayOnDeliveryRuleEditorDraft,
+  type PayOnDeliveryRule,
+  type PayOnDeliveryRuleEditorSubmitInput,
+  type PayOnDeliveryRuleEffect,
+  type PayOnDeliverySelectorItem,
+  type PayOnDeliveryTargetType,
+  validatePayOnDeliveryRuleEditorSubmit,
 } from '@baci/shared/contracts';
 import { useEffect, useState } from 'react';
 import { searchPodTargets } from './pod-api';
 
-export interface PodRuleEditorSubmitInput {
-  ruleId: string | null;
-  expectedRowVersion: number;
-  targetType: PayOnDeliveryTargetType;
-  targetId: string | null;
-  effect: PayOnDeliveryRuleEffect;
-  minimumProductSubtotal: string | null;
-  maximumProductSubtotal: string | null;
-  active: boolean;
-}
-
-function parseAmount(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const num = Number(trimmed);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return num.toFixed(2);
-}
+export type PodRuleEditorSubmitInput = PayOnDeliveryRuleEditorSubmitInput;
 
 export function usePodRuleEditorState({
   open,
@@ -54,21 +40,13 @@ export function usePodRuleEditorState({
   useEffect(() => {
     if (!open) return;
     setFormError(null);
-    if (editingRule) {
-      setEffect(editingRule.effect);
-      setTargetType(editingRule.targetType);
-      setTargetId(editingRule.targetId);
-      setSelectedLabel(editingRule.targetLabel ?? '');
-      setMinSubtotal(editingRule.minimumProductSubtotal ?? '');
-      setMaxSubtotal(editingRule.maximumProductSubtotal ?? '');
-    } else {
-      setEffect('allow');
-      setTargetType('brand');
-      setTargetId(null);
-      setSelectedLabel('');
-      setMinSubtotal('');
-      setMaxSubtotal('');
-    }
+    const draft = createPayOnDeliveryRuleEditorDraft(editingRule);
+    setEffect(draft.effect);
+    setTargetType(draft.targetType);
+    setTargetId(draft.targetId);
+    setSelectedLabel(draft.selectedLabel);
+    setMinSubtotal(draft.minSubtotal);
+    setMaxSubtotal(draft.maxSubtotal);
     setSearchQuery('');
   }, [open, editingRule]);
 
@@ -118,45 +96,20 @@ export function usePodRuleEditorState({
   const submitForm = async () => {
     setFormError(null);
 
-    if (targetType !== 'all' && !targetId) {
-      setFormError(`Select a ${targetType} before saving.`);
-      return;
-    }
-
-    const minVal =
-      effect === 'allow' && minSubtotal.trim()
-        ? parseAmount(minSubtotal)
-        : null;
-    const maxVal =
-      effect === 'allow' && maxSubtotal.trim()
-        ? parseAmount(maxSubtotal)
-        : null;
-
-    if (effect === 'allow' && minSubtotal.trim() && minVal === null) {
-      setFormError('Minimum subtotal must be a non-negative amount.');
-      return;
-    }
-    if (effect === 'allow' && maxSubtotal.trim() && maxVal === null) {
-      setFormError('Maximum subtotal must be a non-negative amount.');
-      return;
-    }
-    if (minVal !== null && maxVal !== null && Number(minVal) > Number(maxVal)) {
-      setFormError(
-        'Maximum subtotal must be greater than or equal to minimum.'
-      );
-      return;
-    }
-
-    await onSubmit({
-      ruleId: editingRule?.id ?? null,
-      expectedRowVersion: editingRule?.rowVersion ?? 0,
+    const validation = validatePayOnDeliveryRuleEditorSubmit({
+      editingRule,
       targetType,
-      targetId: targetType === 'all' ? null : targetId,
+      targetId,
       effect,
-      minimumProductSubtotal: minVal,
-      maximumProductSubtotal: maxVal,
-      active: editingRule ? editingRule.active : true,
+      minSubtotal,
+      maxSubtotal,
     });
+    if (!validation.ok) {
+      setFormError(validation.message);
+      return;
+    }
+
+    await onSubmit(validation.input);
   };
 
   return {

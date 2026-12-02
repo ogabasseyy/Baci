@@ -102,5 +102,9 @@ describe('Pay on Delivery Phase 1 migrations contract', () => {
     expect(enforcementSql).toContain(
       'SELECT 1 FROM public.products AS p WHERE p.id = OLD.product_id'
     );
+    expect(enforcementSql).toContain(
+      'CREATE OR REPLACE FUNCTION cart_checkout_recovery_private.reconcile_checkout(p_method text)'
+    );
+    expect(enforcementSql).toContain('checkout.selected_line_ids IS NOT NULL');
   });
 });

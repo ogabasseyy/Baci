@@ -2,6 +2,7 @@ import {
   buildAllowAllPayOnDeliveryRuleInput,
   type PayOnDeliveryManagementState,
   type PayOnDeliveryRule,
+  validatePayOnDeliverySubtotalBoundsInput,
 } from '@baci/shared/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
@@ -14,14 +15,6 @@ import {
   upsertMobilePodRule,
 } from './pod-admin-api';
 import type { PayOnDeliveryRuleSubmitInput } from './usePayOnDeliveryRuleEditorState';
-
-function normalizeDecimal(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed) || parsed < 0) return null;
-  return parsed.toFixed(2);
-}
 
 export function usePayOnDeliveryScreenState(merchantId: string) {
   const queryClient = useQueryClient();
@@ -72,20 +65,16 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
 
   const handleSaveSettings = async () => {
     if (!state || !merchantId) return;
-    const minVal = minSubtotal.trim() ? normalizeDecimal(minSubtotal) : null;
-    const maxVal = maxSubtotal.trim() ? normalizeDecimal(maxSubtotal) : null;
-    if (
-      (minSubtotal.trim() && minVal === null) ||
-      (maxSubtotal.trim() && maxVal === null)
-    ) {
-      Alert.alert('Invalid amount', 'Enter a valid non-negative subtotal.');
-      return;
-    }
-    if (minVal !== null && maxVal !== null && Number(minVal) > Number(maxVal)) {
-      Alert.alert(
-        'Invalid bounds',
-        'Maximum subtotal must be greater than or equal to minimum.'
-      );
+    const bounds = validatePayOnDeliverySubtotalBoundsInput(
+      minSubtotal,
+      maxSubtotal
+    );
+    if (!bounds.ok) {
+      if (bounds.code === 'MAXIMUM_BELOW_MINIMUM') {
+        Alert.alert('Invalid bounds', bounds.message);
+      } else {
+        Alert.alert('Invalid amount', 'Enter a valid non-negative subtotal.');
+      }
       return;
     }
     setBusy(true);
@@ -94,8 +83,8 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
         merchantId,
         expectedSettingsVersion: state.settings.settingsVersion,
         enabled,
-        minimumProductSubtotal: minVal,
-        maximumProductSubtotal: maxVal,
+        minimumProductSubtotal: bounds.minimumProductSubtotal,
+        maximumProductSubtotal: bounds.maximumProductSubtotal,
         currency: state.settings.currency,
       });
       applyState(updated);

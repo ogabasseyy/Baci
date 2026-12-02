@@ -10,27 +10,16 @@ const {
 } = require('@expo/config-plugins');
 const fs = require('node:fs');
 const path = require('node:path');
-
-const PANGLE_MAVEN_REPO_URL =
-  'https://artifact.bytedance.com/repository/pangle';
-
-// Pinned <= play-services-ads 25.0.0 for RN Kotlin 2.1 compatibility.
-const ANDROID_MEDIATION_DEPENDENCIES = [
-  'com.google.ads.mediation:facebook:6.21.0.1',
-  'com.google.ads.mediation:pangle:7.9.1.1.0',
-  'com.google.ads.mediation:applovin:13.6.1.0',
-];
-
-// Overridden via $RNGoogleMobileAdsSDKVersion because Meta >= 6.21.1.1 and
-// Pangle >= 7.9.1.1.1 (required to forward tagForUnderAgeOfConsent on iOS)
-// declare Google-Mobile-Ads-SDK ~> 13.3, while Android forwards TFUA on 25.0.0.
-const IOS_GOOGLE_MOBILE_ADS_SDK_VERSION = '13.3.0';
-
-const IOS_MEDIATION_PODS = [
-  { name: 'GoogleMobileAdsMediationFacebook', version: '6.22.1.0' },
-  { name: 'GoogleMobileAdsMediationPangle', version: '7.9.1.1.1' },
-  { name: 'GoogleMobileAdsMediationAppLovin', version: '13.6.4.0' },
-];
+const {
+  ANDROID_MEDIATION_DEPENDENCIES,
+  ANDROID_MEDIATION_REPOSITORIES,
+  IOS_GOOGLE_MOBILE_ADS_SDK_VERSION,
+  IOS_MEDIATION_PODS,
+  MINTEGRAL_KEEP_XML,
+  MINTEGRAL_MAVEN_REPO_URL,
+  PANGLE_KEEP_XML,
+  PANGLE_MAVEN_REPO_URL,
+} = require('./admob-mediation-constants');
 
 const ANDROID_NATIVE_FILES = [
   'BaciAdMobMediationPrivacy.kt',
@@ -40,11 +29,6 @@ const IOS_NATIVE_FILES = [
   'BaciAdMobMediationPrivacy.swift',
   'BaciAdMobGppDecoder.swift',
 ];
-
-const PANGLE_KEEP_XML = `<?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@layout/tt_*,@drawable/tt_*,@mipmap/tt_*,@string/tt_*,@color/tt_*,@dimen/tt_*,@style/tt_*,@id/tt_*,@anim/tt_*,@raw/tt_*" />
-`;
 
 const MAVEN_BEGIN = '// @generated begin baci-admob-mediation-maven';
 const MAVEN_END = '// @generated end baci-admob-mediation-maven';
@@ -81,16 +65,19 @@ function stripGeneratedBlock(contents, beginMarker, endMarker) {
 
 function configureProjectBuildGradle(contents) {
   const cleaned = stripGeneratedBlock(contents, MAVEN_BEGIN, MAVEN_END);
-  const block = [
-    `    ${MAVEN_BEGIN}`,
-    '    maven {',
-    `      url '${PANGLE_MAVEN_REPO_URL}'`,
-    '      content {',
-    "        includeGroup 'com.pangle.global'",
-    '      }',
-    '    }',
-    `    ${MAVEN_END}`,
-  ].join('\n');
+  const repoBlocks = ANDROID_MEDIATION_REPOSITORIES.flatMap(
+    ({ url, includeGroup }) => [
+      '    maven {',
+      `      url '${url}'`,
+      '      content {',
+      `        includeGroup '${includeGroup}'`,
+      '      }',
+      '    }',
+    ]
+  );
+  const block = [`    ${MAVEN_BEGIN}`, ...repoBlocks, `    ${MAVEN_END}`].join(
+    '\n'
+  );
 
   const anchor =
     /(allprojects\s*\{[\s\S]*?repositories\s*\{[\s\S]*?mavenCentral\(\))/;
@@ -122,9 +109,19 @@ function configureAppBuildGradle(contents) {
 }
 
 function configureMainApplication(contents) {
-  const result = contents.replace(
-    /\n[ \t]*configureBaciAdMobMediationPrivacy\(this\)/g,
-    ''
+  let result = contents
+    .replace(/\n[ \t]*configureBaciAdMobMediationPrivacy\(this\)/g, '')
+    .replace(/\n[ \t]*add\(BaciAdMobMediationPrivacyPackage\(\)\)/g, '');
+  const pkgAnchor =
+    /^([ \t]*)(PackageList\(this\)\.packages\.apply\s*\{(?:\s*\n[ \t]*\/\/[^\n]*)*)/m;
+  if (!pkgAnchor.test(result)) {
+    throw new Error(
+      'Could not find PackageList(this).packages.apply in MainApplication.kt'
+    );
+  }
+  result = result.replace(
+    pkgAnchor,
+    '$1$2\n$1  add(BaciAdMobMediationPrivacyPackage())'
   );
   const onCreateAnchor = /^([ \t]*)(loadReactNative\(this\))/m;
   if (!onCreateAnchor.test(result)) {
@@ -215,18 +212,21 @@ function withGoogleMobileAdsMediation(config) {
     'android',
     (inner) => {
       // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal
-      const keepPath = safePathJoin(
+      const rawDir = safePathJoin(
         inner.modRequest.projectRoot,
         'android',
         'app',
         'src',
         'main',
         'res',
-        'raw',
-        'keep_pangle.xml'
+        'raw'
       );
-      fs.mkdirSync(path.dirname(keepPath), { recursive: true });
-      fs.writeFileSync(keepPath, PANGLE_KEEP_XML);
+      fs.mkdirSync(rawDir, { recursive: true });
+      fs.writeFileSync(path.join(rawDir, 'keep_pangle.xml'), PANGLE_KEEP_XML);
+      fs.writeFileSync(
+        path.join(rawDir, 'keep_mintegral.xml'),
+        MINTEGRAL_KEEP_XML
+      );
 
       const packageName = inner.android?.package ?? 'com.ogabassey.store';
       // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal
@@ -285,9 +285,12 @@ function withGoogleMobileAdsMediation(config) {
 
 module.exports = withGoogleMobileAdsMediation;
 module.exports.ANDROID_MEDIATION_DEPENDENCIES = ANDROID_MEDIATION_DEPENDENCIES;
+module.exports.ANDROID_MEDIATION_REPOSITORIES = ANDROID_MEDIATION_REPOSITORIES;
 module.exports.IOS_GOOGLE_MOBILE_ADS_SDK_VERSION =
   IOS_GOOGLE_MOBILE_ADS_SDK_VERSION;
 module.exports.IOS_MEDIATION_PODS = IOS_MEDIATION_PODS;
+module.exports.MINTEGRAL_KEEP_XML = MINTEGRAL_KEEP_XML;
+module.exports.MINTEGRAL_MAVEN_REPO_URL = MINTEGRAL_MAVEN_REPO_URL;
 module.exports.PANGLE_KEEP_XML = PANGLE_KEEP_XML;
 module.exports.PANGLE_MAVEN_REPO_URL = PANGLE_MAVEN_REPO_URL;
 module.exports.configureAppBuildGradle = configureAppBuildGradle;

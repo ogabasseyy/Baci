@@ -10,8 +10,10 @@ import { digestBytes } from './manifest-digest';
 import { createPreviewVault } from './preview-service';
 import { verifyCompiledWorkerRelease } from './verify-worker-release';
 import {
+  createPublicPinnedLookup,
   isAllowedPublicCatalogImageUrl,
   isPublicGlobalIp,
+  replaceCompleteUrlTokens,
 } from './worker-preview-catalog-images';
 import { consumeWorkerPreviewLaunch } from './worker-preview-launch';
 
@@ -34,6 +36,54 @@ describe('worker-preview CSP-compatible catalog image delivery', () => {
     expect(
       isAllowedPublicCatalogImageUrl('https://cdn.usebaci.com/products/p1.webp')
     ).not.toBeNull();
+
+    // Node 24 lookup({ all: true }) contract returns LookupAddress[] while { all: false } returns (address, family)
+    const pinnedLookup = createPublicPinnedLookup((_host, cb) =>
+      cb(null, [{ address: '93.184.216.34', family: 4 }])
+    );
+    await new Promise<void>((resolve, reject) => {
+      pinnedLookup('cdn.usebaci.com', { all: true }, (err, res) => {
+        try {
+          expect(err).toBeNull();
+          expect(res).toEqual([{ address: '93.184.216.34', family: 4 }]);
+          resolve();
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+    await new Promise<void>((resolve, reject) => {
+      pinnedLookup('cdn.usebaci.com', { all: false }, (err, addr, fam) => {
+        try {
+          expect(err).toBeNull();
+          expect(addr).toBe('93.184.216.34');
+          expect(fam).toBe(4);
+          resolve();
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+
+    // Single-pass complete URL token replacement preserves longer shared-prefix URLs
+    const prefixRewrites = new Map<string, string>([
+      [
+        'https://cdn.example.com/images/phone',
+        'https://out.test/resource/1/assets/catimg-a',
+      ],
+      [
+        'https://cdn.example.com/images/phone-case',
+        'https://out.test/resource/2/assets/catimg-b',
+      ],
+    ]);
+    expect(
+      replaceCompleteUrlTokens(
+        '<img src="https://cdn.example.com/images/phone"><img src="https://cdn.example.com/images/phone-case"><script>const u=`https://cdn.example.com/images/phone`;</script><a href="https://cdn.example.com/images/phone-guide">Guide</a>',
+        prefixRewrites
+      )
+    ).toBe(
+      '<img src="https://out.test/resource/1/assets/catimg-a"><img src="https://out.test/resource/2/assets/catimg-b"><script>const u=`https://out.test/resource/1/assets/catimg-a`;</script><a href="https://cdn.example.com/images/phone-guide">Guide</a>'
+    );
 
     const manifest: ExperienceManifest = {
       format: 'baci.experience/v2',

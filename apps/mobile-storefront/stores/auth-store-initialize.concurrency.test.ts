@@ -204,7 +204,8 @@ describe('createInitializeAction startup concurrency', () => {
         }) => Promise<void>
       >
     ).mockImplementationOnce(async ({ user, session }) => {
-      set({ user, session, isLoading: false, isInitialized: true });
+      // Mirror real syncAuthenticatedState: sets user/session without clearing startup flags.
+      set({ user, session });
     });
 
     const initialize = createInitializeAction({
@@ -224,6 +225,10 @@ describe('createInitializeAction startup concurrency', () => {
     capturedListeners[0]?.('SIGNED_IN', signedInSession);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
+    expect(get().isLoading).toBe(false);
+    expect(get().isInitialized).toBe(true);
+    expect(get()._initializationInProgress).toBe(false);
+
     resolveMerchant({
       data: { id: '55555555-5555-4555-8555-555555555555' },
       error: null,
@@ -233,5 +238,13 @@ describe('createInitializeAction startup concurrency', () => {
     expect(get().user?.id).toBe('user-live');
     expect(get().session).toEqual(signedInSession);
     expect(get().merchantId).toBe('55555555-5555-4555-8555-555555555555');
+    expect(syncAuthenticatedState).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        merchantId: '55555555-5555-4555-8555-555555555555',
+        session: signedInSession,
+        skipImmediateState: true,
+        user: signedInSession.user,
+      })
+    );
   });
 });

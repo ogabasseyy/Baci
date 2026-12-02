@@ -1,17 +1,14 @@
-import type { Session } from '@supabase/supabase-js';
 import { createLogger } from '../lib/logger';
 import { getStoredPushToken } from '../lib/push-token-storage';
 import { clearQueryCachePreservingObservers } from '../lib/query-cache-observer-safety';
 import { queryClient } from '../lib/query-client';
 import { supabase } from '../lib/supabase';
-import { MerchantRowSchema } from '../lib/validation';
-import {
-  initTimeout,
-  isInitTimeoutError,
-  shouldInvalidateSessionOnGetUserError,
-} from './auth-helpers';
 import type { AuthStoreGet, AuthStoreSet } from './auth-store.types';
 import { clearLocalAndDeactivatePushToken } from './auth-store-push';
+import {
+  resolveStartupMerchantId,
+  resolveStartupSession,
+} from './auth-store-startup-resolvers';
 import { syncAuthenticatedState } from './auth-store-sync';
 import { useCartStore } from './cart-store';
 import { clearDeviceCartForAccountTeardown } from './clear-device-cart';
@@ -27,84 +24,6 @@ function deferAuthStateChange(work: () => Promise<void>) {
       log.error('Error in auth state change handler:', authListenerError);
     });
   }, 0);
-}
-
-async function resolveStartupMerchantId(
-  configuredMerchantId: string | undefined,
-  merchantSlug: string
-): Promise<string | null> {
-  const trimmedConfiguredId = configuredMerchantId?.trim();
-  if (trimmedConfiguredId) {
-    const parsedConfigured = MerchantRowSchema.safeParse({
-      id: trimmedConfiguredId,
-    });
-    if (parsedConfigured.success) {
-      return parsedConfigured.data.id;
-    }
-    log.warn(
-      'Invalid configured merchant ID; falling back to merchants slug lookup'
-    );
-  }
-
-  const { data: merchant, error: merchantError } = await initTimeout(
-    supabase.from('merchants').select('id').eq('slug', merchantSlug).single(),
-    'merchant lookup'
-  );
-  const merchantValidation = MerchantRowSchema.safeParse(merchant);
-  return merchantError || !merchantValidation.success
-    ? null
-    : merchantValidation.data.id;
-}
-
-async function resolveStartupSession(
-  get: AuthStoreGet,
-  initGen: number
-): Promise<Session | null> {
-  let initialSession: Session | null = null;
-  let sessionError: unknown = null;
-  try {
-    const sessionResult = await initTimeout(
-      supabase.auth.getSession(),
-      'getSession'
-    );
-    initialSession = sessionResult.data.session;
-    sessionError = sessionResult.error;
-  } catch (sessionReadError) {
-    if (!isInitTimeoutError(sessionReadError, 'getSession')) {
-      throw sessionReadError;
-    }
-
-    log.warn(
-      'getSession timed out during startup; continuing as guest until auth state changes.',
-      sessionReadError
-    );
-  }
-  if (get()._initGen !== initGen) return null;
-  if (sessionError) throw sessionError;
-
-  let session = initialSession;
-  if (session) {
-    const { error: userError } = await initTimeout(
-      supabase.auth.getUser(),
-      'getUser'
-    );
-    if (get()._initGen !== initGen) return null;
-    if (userError && shouldInvalidateSessionOnGetUserError(userError)) {
-      const {
-        data: { session: refreshedSession },
-        error: refreshError,
-      } = await initTimeout(supabase.auth.refreshSession(), 'refreshSession');
-      if (get()._initGen !== initGen) return null;
-      if (refreshError || !refreshedSession) {
-        await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
-        session = null;
-      } else {
-        session = refreshedSession;
-      }
-    }
-  }
-
-  return session;
 }
 
 export function createInitializeAction({
@@ -175,10 +94,15 @@ export function createInitializeAction({
                   useQuizStore.getState().reset();
                 }
                 await syncAuthenticatedState({
-                  merchantId,
+                  merchantId: get().merchantId ?? merchantId,
                   session,
                   set,
                   user: session.user,
+                });
+                set({
+                  isLoading: false,
+                  isInitialized: true,
+                  _initializationInProgress: false,
                 });
                 const guestCartItems = useCartStore.getState().items;
                 if (guestCartItems.length > 0) {
@@ -215,12 +139,31 @@ export function createInitializeAction({
         configuredMerchantId,
         merchantSlug
       ).then((merchantId) => {
+        const current = get();
         if (
-          get()._authSubscription !== null &&
-          (get()._initGen === initGen ||
-            (merchantId !== null && !get().merchantId))
+          current._authSubscription !== null &&
+          (current._initGen === initGen ||
+            (merchantId !== null && !current.merchantId))
         ) {
           set({ merchantId });
+          if (
+            merchantId !== null &&
+            current._initGen !== initGen &&
+            current.user &&
+            current.session &&
+            !current.customer
+          ) {
+            const activeGen = current._initGen;
+            void syncAuthenticatedState({
+              getInitGen: () => get()._initGen,
+              initGen: activeGen,
+              merchantId,
+              session: current.session,
+              set,
+              skipImmediateState: true,
+              user: current.user,
+            });
+          }
         }
         return merchantId;
       });

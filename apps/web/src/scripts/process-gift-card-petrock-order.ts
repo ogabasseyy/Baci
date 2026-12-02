@@ -1,61 +1,34 @@
-import { createCipheriv, randomBytes } from 'node:crypto';
-import postgres from 'postgres';
 import { z } from 'zod';
+import { createGiftCardWorkerStore, giftCardReconciliationConfig } from '../lib/gift-cards/petrock-reconciliation';
 import {
   type GiftCardWorkerOrder,
   runGiftCardWorker,
 } from '../lib/gift-cards/petrock-worker';
 import { readPilotPetrockOffer } from '../lib/gift-cards/pilot-petrock-offer';
-import { getPilotGiftCardOffer } from '../lib/gift-cards/pilot-wallet-config';
 import { createPetrockClient } from '../lib/imei-providers/petrock/petrock-client';
 
-const config = z.object({
+const config = giftCardReconciliationConfig.extend({
   mode: z.enum(['submit', 'poll']),
   orderId: z.uuid(),
-  databaseUrl: z.url({ protocol: /^postgres(?:ql)?$/ }),
-  petrockUrl: z.url({ protocol: /^https$/, hostname: /(^|\.)petrock\.biz$/ }),
-  petrockToken: z.string().min(1),
   feedbackUrl: z.url({ protocol: /^https$/ }),
-  evidenceKey: z.string().regex(/^[a-fA-F0-9]{64}$/),
 });
 
 async function main() {
   const options = config.parse({
-    mode: process.argv[2],
-    orderId: process.argv[3],
     databaseUrl: process.env.GIFT_CARD_WORKER_DATABASE_URL,
     petrockUrl: process.env.PETROCK_API_BASE_URL,
     petrockToken: process.env.PETROCK_API_TOKEN,
-    feedbackUrl: process.env.GIFT_CARD_PETROCK_FEEDBACK_URL,
     evidenceKey: process.env.GIFT_CARD_EVIDENCE_KEY_HEX,
+    mode: process.argv[2],
+    orderId: process.argv[3],
+    feedbackUrl: process.env.GIFT_CARD_PETROCK_FEEDBACK_URL,
   });
   const petrockUrl = options.petrockUrl.replace(/\/+$/, '');
   const provider = createPetrockClient({ baseUrl: petrockUrl, token: options.petrockToken });
-  const sql = postgres(options.databaseUrl, {
-    ssl: 'verify-full',
-    max: 1,
-    connect_timeout: 10,
-    onnotice: () => undefined,
-    // The URL authenticates a dedicated LOGIN member of this NOLOGIN role.
-    // Set it on every connection so reconnects retain the same privileges.
-    connection: { role: 'gift_card_petrock_worker' },
-  });
+  const { sql, ...store } = createGiftCardWorkerStore(options);
   try {
     const result = await runGiftCardWorker(options, {
-      async read(id) {
-        const [row] = await sql<{
-          id: string; product_id: string; amount_kobo: string; status: string; provider_order_id: string | null;
-        }[]>`
-          select id, product_id, amount_kobo, status, provider_order_id
-          from public.read_gift_card_worker_order(${id}::uuid)
-        `;
-        if (!row || !getPilotGiftCardOffer(row.product_id)) return null;
-        // The read RPC verifies exact equality with the Vault-bound amount.
-        // The claim RPC rechecks it against this same row under lock.
-        const amountKobo = Number(row.amount_kobo);
-        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) return null;
-        return { id: row.id, productId: row.product_id, amountKobo, status: row.status, providerOrderId: row.provider_order_id ?? undefined };
-      },
+      ...store,
       async claim(order: GiftCardWorkerOrder) {
         const [row] = await sql<{ ok: boolean }[]>`
           select public.claim_gift_card_petrock_attempt(${order.id}::uuid, ${order.productId}, ${order.amountKobo}::bigint) as ok
@@ -68,12 +41,6 @@ async function main() {
         `;
         if (!row?.ok) throw new Error('Submission receipt was not persisted');
       },
-      async recordResult(id, providerOrderId, status, sealedReplay) {
-        const [row] = await sql<{ ok: boolean }[]>`
-          select public.capture_gift_card_petrock_result(${id}::uuid, ${providerOrderId}, ${status}, ${sealedReplay}) as ok
-        `;
-        if (!row?.ok) throw new Error('Fulfillment evidence was not persisted');
-      },
       async verifySupplierPrice(order) {
         return readPilotPetrockOffer(order.productId, petrockUrl, options.petrockToken);
       },
@@ -83,15 +50,6 @@ async function main() {
         feedbackUrl: options.feedbackUrl,
       }),
       poll: (providerId) => provider.getOrder(providerId, { requireTerminalOrderUuid: true }),
-      seal(replay, orderId) {
-        const iv = randomBytes(12);
-        const cipher = createCipheriv('aes-256-gcm', Buffer.from(options.evidenceKey, 'hex'), iv);
-        cipher.setAAD(Buffer.from(orderId, 'utf8'));
-        const ciphertext = Buffer.concat([cipher.update(replay, 'utf8'), cipher.final()]);
-        return ['v1', iv, cipher.getAuthTag(), ciphertext]
-          .map((value) => typeof value === 'string' ? value : value.toString('base64url'))
-          .join('.');
-      },
     });
     console.log(JSON.stringify({ orderId: options.orderId, ...result }));
     if (result.status === 'review' || result.status === 'submission_unknown') process.exitCode = 1;

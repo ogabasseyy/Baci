@@ -36,34 +36,62 @@ export interface GiftCardWorkerDependencies {
   seal(replay: string, orderId: string): string;
 }
 
+export type GiftCardCallback = {
+  orderId: string;
+  providerOrderId: string;
+  status: Terminal;
+};
+
+type GiftCardPollDependencies = Pick<
+  GiftCardWorkerDependencies,
+  'read' | 'poll' | 'recordResult' | 'seal'
+>;
+
 export async function runGiftCardWorker(
   input: { mode: 'submit' | 'poll'; orderId: string },
   deps: GiftCardWorkerDependencies
 ) {
+  if (input.mode === 'poll') return reconcileGiftCardOrder(input.orderId, deps);
+
   const order = await deps.read(input.orderId);
   if (!order) return { status: 'not_found' };
 
-  if (input.mode === 'submit') {
-    if (order.status !== 'paid') return { status: 'not_claimed' };
-    if (!(await deps.verifySupplierPrice(order)))
-      return { status: 'price_unverified' };
-    const claimed = await deps.claim(order);
-    if (!claimed) return { status: 'not_claimed' };
-    let providerOrderId: string | null = null;
-    try {
-      const reply = await deps.submit(claimed);
-      if (reply.ok) providerOrderId = reply.data.orderUuid.trim() || null;
-    } catch {
-      // The database claim fences repeats even if a provider request times out.
-    }
-    await deps.recordSubmission(claimed.id, providerOrderId);
-    return providerOrderId
-      ? { status: 'submitted', providerOrderId }
-      : { status: 'submission_unknown' };
+  if (order.status !== 'paid') return { status: 'not_claimed' };
+  if (!(await deps.verifySupplierPrice(order)))
+    return { status: 'price_unverified' };
+  const claimed = await deps.claim(order);
+  if (!claimed) return { status: 'not_claimed' };
+  let providerOrderId: string | null = null;
+  try {
+    const reply = await deps.submit(claimed);
+    if (reply.ok) providerOrderId = reply.data.orderUuid.trim() || null;
+  } catch {
+    // The database claim fences repeats even if a provider request times out.
+  }
+  await deps.recordSubmission(claimed.id, providerOrderId);
+  return providerOrderId
+    ? { status: 'submitted', providerOrderId }
+    : { status: 'submission_unknown' };
+}
+
+export async function reconcileGiftCardOrder(
+  orderId: string,
+  deps: GiftCardPollDependencies,
+  callback?: GiftCardCallback
+) {
+  const order = await deps.read(orderId);
+  if (!order) return { status: 'not_found' };
+
+  // A terminal callback can arrive before placement persists its receipt.
+  if (callback && order.status === 'submitting') {
+    return { status: 'pending' };
   }
 
   if (order.status !== 'submitted' || !order.providerOrderId) {
     return { status: 'not_pollable' };
+  }
+  if (callback && callback.providerOrderId !== order.providerOrderId) {
+    return { status: 'review', reason: 'order_mismatch' };
   }
   const reply = await deps.poll(order.providerOrderId);
   if (!reply.ok) return { status: 'review', reason: 'poll_unverified' };
@@ -75,9 +103,12 @@ export async function runGiftCardWorker(
     return { status: 'review', reason: 'reference_mismatch' };
   }
   if (status !== 'success' && status !== 'reject') return { status: 'pending' };
-  // An authenticated rejection with the supplier's exact echoed order ID
-  // can refund. Delivering a successful voucher still requires both IDs.
-  if (referenceId === undefined && status === 'success') {
+  if (callback && callback.status !== status) {
+    return { status: 'review', reason: 'status_mismatch' };
+  }
+  // The callback supplies the merchant reference on Petrock's legacy read
+  // path. Both callback IDs must already match the persisted placement.
+  if (referenceId === undefined && status === 'success' && !callback) {
     return { status: 'review', reason: 'missing_reference' };
   }
   if (

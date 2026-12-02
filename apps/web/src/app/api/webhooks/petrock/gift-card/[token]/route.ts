@@ -1,8 +1,16 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
+import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
+import { reconcileGiftCardCallback } from '@/lib/gift-cards/petrock-reconciliation';
+
+const feedbackSchema = z.object({
+  reference_id: z.uuid(),
+  order_id: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
+  status: z.enum(['success', 'rejected']),
+});
 
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ token: string }> }
 ) {
   const { token } = await params;
@@ -19,6 +27,27 @@ export async function POST(
     return new Response(null, { status: 404 });
   }
 
-  // Discard callback bodies. Only authenticated polling can capture fulfillment.
-  return new Response(null, { status: 204 });
+  const body = await readBoundedJsonBody(request, 96 * 1024);
+  if (!body.ok) {
+    return new Response(null, {
+      status: body.reason === 'too_large' ? 413 : 400,
+    });
+  }
+  const feedback = feedbackSchema.safeParse(body.body);
+  if (!feedback.success) return new Response(null, { status: 400 });
+
+  const { reference_id, order_id, status } = feedback.data;
+  try {
+    const outcome = await reconcileGiftCardCallback({
+      orderId: reference_id,
+      providerOrderId: order_id,
+      status: status === 'success' ? 'success' : 'reject',
+    });
+    if (outcome.status === 'pending' || outcome.status === 'review') {
+      return new Response(null, { status: 503 });
+    }
+    return new Response(null, { status: 200 });
+  } catch {
+    return new Response(null, { status: 503 });
+  }
 }

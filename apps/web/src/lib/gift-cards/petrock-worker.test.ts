@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { runGiftCardWorker } from './petrock-worker';
+import { reconcileGiftCardOrder, runGiftCardWorker } from './petrock-worker';
 
 const paid = {
   id: 'quote-1',
@@ -169,4 +169,107 @@ it('waits for a pending order that lacks a reference without recording a result'
   ).resolves.toEqual({ status: 'pending' });
   expect(deps.recordResult).not.toHaveBeenCalled();
   expect(deps.submit).not.toHaveBeenCalled();
+});
+
+const submitted = {
+  ...paid,
+  status: 'submitted',
+  providerOrderId: 'supplier-1',
+};
+
+it.each([
+  ['success', 'synthetic voucher'],
+  ['reject', 'Order Rejected'],
+] as const)('captures a verified %s when a matched callback supplies both omitted IDs', async (status, replay) => {
+  const deps = setup();
+  deps.read.mockResolvedValue(submitted);
+  deps.poll.mockResolvedValue({
+    ok: true,
+    data: { orderUuid: submitted.providerOrderId, status, replay },
+  });
+  const callback = {
+    orderId: paid.id,
+    providerOrderId: submitted.providerOrderId,
+    status,
+  };
+  await expect(
+    reconcileGiftCardOrder(paid.id, deps, callback)
+  ).resolves.toEqual({
+    status: 'captured',
+    providerStatus: status,
+    replay: '[redacted]',
+  });
+  expect(deps.poll).toHaveBeenCalledExactlyOnceWith(submitted.providerOrderId);
+  expect(deps.seal).toHaveBeenCalledExactlyOnceWith(replay, paid.id);
+  expect(deps.recordResult).toHaveBeenCalledExactlyOnceWith(
+    paid.id,
+    submitted.providerOrderId,
+    status,
+    'ciphertext'
+  );
+});
+
+it('waits for the submission receipt and acknowledges a replay after settlement', async () => {
+  const deps = setup();
+  deps.read
+    .mockResolvedValueOnce({ ...paid, status: 'submitting' })
+    .mockResolvedValueOnce({ ...submitted, status: 'refunded' });
+  const callback = {
+    orderId: paid.id,
+    providerOrderId: submitted.providerOrderId,
+    status: 'reject' as const,
+  };
+  await expect(
+    reconcileGiftCardOrder(paid.id, deps, callback)
+  ).resolves.toEqual({ status: 'pending' });
+  await expect(
+    reconcileGiftCardOrder(paid.id, deps, callback)
+  ).resolves.toEqual({ status: 'not_pollable' });
+  expect(deps.poll).not.toHaveBeenCalled();
+  expect(deps.recordResult).not.toHaveBeenCalled();
+});
+
+it('refuses a callback for a different supplier order before reading Petrock', async () => {
+  const deps = setup();
+  deps.read.mockResolvedValue(submitted);
+  const callback = {
+    orderId: paid.id,
+    providerOrderId: 'another-order',
+    status: 'success' as const,
+  };
+  await expect(
+    reconcileGiftCardOrder(paid.id, deps, callback)
+  ).resolves.toEqual({
+    status: 'review',
+    reason: 'order_mismatch',
+  });
+  expect(deps.poll).not.toHaveBeenCalled();
+  expect(deps.recordResult).not.toHaveBeenCalled();
+});
+
+it.each([
+  [{ status: 'reject' }, 'status_mismatch'],
+  [{ referenceId: 'another-reference' }, 'reference_mismatch'],
+  [{ orderUuid: 'another-order' }, 'order_mismatch'],
+] as const)('leaves the wallet untouched when the authenticated response conflicts (%s)', async (fields, reason) => {
+  const deps = setup();
+  deps.read.mockResolvedValue(submitted);
+  deps.poll.mockResolvedValue({
+    ok: true,
+    data: {
+      orderUuid: submitted.providerOrderId,
+      status: 'success',
+      replay: 'synthetic',
+      ...fields,
+    },
+  });
+  const callback = {
+    orderId: paid.id,
+    providerOrderId: submitted.providerOrderId,
+    status: 'success' as const,
+  };
+  await expect(
+    reconcileGiftCardOrder(paid.id, deps, callback)
+  ).resolves.toEqual({ status: 'review', reason });
+  expect(deps.recordResult).not.toHaveBeenCalled();
 });

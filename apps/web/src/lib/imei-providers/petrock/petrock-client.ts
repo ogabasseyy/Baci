@@ -178,7 +178,8 @@ export function createPetrockClient({
       { requireOrderUuid = false, requireTerminalOrderUuid = false } = {}
     ): Promise<PetrockClientResult<PetrockOrder>> {
       const result = await request(
-        `/order?order_uuid=${encodeURIComponent(orderUuid)}`
+        `/order?order_uuid=${encodeURIComponent(orderUuid)}`,
+        { redirect: 'error' }
       );
       if (!result.ok) return result;
 

@@ -79,7 +79,7 @@ export function getReceiptStyles({
   .logo-img { max-height: 36px; max-width: 155px; object-fit: contain; display: block; }
   .logo-svg svg { height: 34px; width: auto; max-width: 155px; display: block; }
   .logo-fallback { font-family: ${SANS_STACK}; font-size: 20px; font-weight: 900; color: ${bannerFg}; letter-spacing: -0.4px; line-height: 1.2; }
-  .logo-frame + .logo-fallback { display: none; }
+  .logo-frame-verified + .logo-fallback { display: none; }
   .merchant-contact { margin-top: 4px; font-size: 11.5px; color: ${bannerMuted}; line-height: 1.45; }
   .merchant-contact strong { color: ${bannerFg}; font-weight: 700; }
 

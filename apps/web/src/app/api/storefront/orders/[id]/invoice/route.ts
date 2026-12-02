@@ -8,7 +8,12 @@ import {
   type ImmediateInvoiceMerchantRow,
 } from '@/lib/build-immediate-invoice-merchant';
 import { buildPdfContentDisposition } from '@/lib/download-filename';
+import { getImmediateInvoiceDueDate } from '@/lib/immediate-order/order-item-primitives';
 import { logger } from '@/lib/logger';
+import {
+  checkGuestInvoiceRateLimit,
+  createRateLimitResponse,
+} from '@/lib/rate-limit';
 import { receiptPdfUnavailableResponse } from '@/lib/receipt-html-to-pdf';
 import {
   generateReceiptBlob,
@@ -23,6 +28,12 @@ import { mapTrackingPaymentAccounts } from '../map-tracking-payment-accounts';
 
 const PUBLIC_MERCHANT_INVOICE_COLUMNS =
   'id, slug, business_name, business_type, logo_url, phone, support_email, support_phone, business_address, registered_address, cac_rc_number, tax_identification_number, legal_entity_name, brand_colors, vat_registration_status, vat_rate, bank_code, bank_account_number, bank_name, bank_account_name, social_media, pages';
+
+const PROFORMA_ALLOWED_PAYMENT_STATUSES = new Set([
+  'unpaid',
+  'pending',
+  'invoice',
+]);
 
 interface TrackingOrderItemRow {
   product_name?: string | null;
@@ -42,11 +53,15 @@ interface TrackingOrderRow {
   currency?: string | null;
   subtotal?: number | null;
   shipping_cost?: number | null;
+  gift_wrapping_fee?: number | null;
   discount_amount?: number | null;
   tax_amount?: number | null;
   total?: number | null;
   amount_paid?: number | null;
+  wallet_ledger_used?: number | null;
+  savings_ledger_used?: number | null;
   payment_status?: string | null;
+  shipping_status?: string | null;
   payment_method?: string | null;
   customer_name?: string | null;
   billing_company_name?: string | null;
@@ -60,6 +75,11 @@ interface TrackingOrderRow {
 function toNumber(value: unknown, fallback = 0): number {
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : fallback;
+}
+
+function isCancelledStatus(value: string | null | undefined): boolean {
+  const normalized = (value ?? '').trim().toLowerCase();
+  return normalized === 'cancelled' || normalized === 'canceled';
 }
 
 function normalizeItems(rawItems: unknown): ReceiptOrder['items'] {
@@ -86,10 +106,8 @@ export async function GET(
   );
   const { searchParams } = new URL(request.url);
   const parsedQuery = storefrontGuestInvoiceQuerySchema.safeParse({
-    merchant_slug:
-      searchParams.get('merchant_slug') ?? searchParams.get('slug') ?? '',
-    token:
-      searchParams.get('token') ?? searchParams.get('tracking_token') ?? '',
+    merchant_slug: searchParams.get('merchant_slug') ?? '',
+    token: searchParams.get('token') ?? '',
   });
 
   if (!parsedParams.success || !parsedQuery.success) {
@@ -124,10 +142,21 @@ export async function GET(
       .trim()
       .toLowerCase();
     const paymentMethod = (order.payment_method ?? '').trim().toLowerCase();
+    const total = toNumber(order.total, 0);
+    const amountPaid = Math.max(0, toNumber(order.amount_paid, 0));
+    const ledgerCredits =
+      Math.max(0, toNumber(order.wallet_ledger_used, 0)) +
+      Math.max(0, toNumber(order.savings_ledger_used, 0));
+    const creditedAmount = Math.max(amountPaid, ledgerCredits);
+    const balance = Math.max(0, total - creditedAmount);
+
     if (
       paymentMethod !== 'invoice' ||
-      paymentStatus === 'paid' ||
-      paymentStatus === 'cancelled'
+      !PROFORMA_ALLOWED_PAYMENT_STATUSES.has(paymentStatus) ||
+      isCancelledStatus(order.payment_status) ||
+      isCancelledStatus(order.shipping_status) ||
+      creditedAmount > 0 ||
+      balance <= 0
     ) {
       return NextResponse.json(
         {
@@ -144,8 +173,22 @@ export async function GET(
       .eq('id', order.merchant_id)
       .maybeSingle();
 
-    if (merchantError || !merchantRow) {
+    if (
+      merchantError ||
+      !merchantRow ||
+      (merchantRow.slug ?? '').trim().toLowerCase() !==
+        merchantSlug.trim().toLowerCase()
+    ) {
       return NextResponse.json({ error: 'Store not found' }, { status: 404 });
+    }
+
+    const rateLimit = await checkGuestInvoiceRateLimit(request, id);
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(
+        rateLimit.limit,
+        rateLimit.remaining,
+        rateLimit.resetTime
+      );
     }
 
     const currency = order.currency || 'NGN';
@@ -166,13 +209,16 @@ export async function GET(
       });
     }
 
-    const total = toNumber(order.total, 0);
-    const amountPaid = toNumber(order.amount_paid, 0);
     const virtualAccount =
       selectPreferredOrderPaymentAccount(
         mapTrackingPaymentAccounts(order.payment_accounts),
         new Date()
       ) || null;
+    const dueDate =
+      virtualAccount?.expires_at ||
+      getImmediateInvoiceDueDate({
+        created_at: order.created_at,
+      }).toISOString();
 
     const receiptOrder: ReceiptOrder = {
       order_number: order.order_number,
@@ -180,11 +226,12 @@ export async function GET(
       currency,
       subtotal: toNumber(order.subtotal, total),
       shipping_fee: toNumber(order.shipping_cost, 0),
+      gift_wrapping_fee: Math.max(0, toNumber(order.gift_wrapping_fee, 0)),
       tax_amount: toNumber(order.tax_amount, 0),
       discount_amount: toNumber(order.discount_amount, 0),
       total,
-      amount_paid: amountPaid,
-      balance: Math.max(0, total - amountPaid),
+      amount_paid: creditedAmount,
+      balance,
       payment_status: order.payment_status || 'unpaid',
       payment_method: order.payment_method || 'invoice',
       customer_name: order.customer_name || 'Customer',
@@ -205,6 +252,7 @@ export async function GET(
 
     const blob = await generateReceiptBlob(receiptOrder, receiptMerchant, {
       documentKind: 'proforma_invoice',
+      dueDate,
       logoDataUri,
     });
 
@@ -216,6 +264,7 @@ export async function GET(
           order.order_number
         ),
         'Cache-Control': 'private, no-store',
+        'Referrer-Policy': 'no-referrer',
       },
     });
   } catch (error) {

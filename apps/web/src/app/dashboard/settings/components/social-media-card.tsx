@@ -79,6 +79,21 @@ export function SocialMediaCard({
   );
 }
 
+const SAFE_SOCIAL_SAVE_MESSAGES = new Set([
+  'Sign in again before changing merchant settings.',
+  'Verify your second factor before changing merchant settings.',
+]);
+
+function getSocialSaveErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    const trimmed = error.message.trim();
+    if (SAFE_SOCIAL_SAVE_MESSAGES.has(trimmed)) {
+      return trimmed;
+    }
+  }
+  return 'Changes could not be saved automatically.';
+}
+
 function SocialMediaCardContents({
   initialSocialMedia,
   merchantId,
@@ -143,10 +158,7 @@ function SocialMediaCardContents({
         setSaveStatus('idle');
         toast({
           title: 'Autosave Failed',
-          description:
-            e instanceof Error && e.message
-              ? e.message
-              : 'Changes could not be saved automatically.',
+          description: getSocialSaveErrorMessage(e),
           variant: 'destructive',
         });
       }

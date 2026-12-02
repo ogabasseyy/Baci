@@ -106,12 +106,42 @@ describe('SocialMediaCard', () => {
       await vi.advanceTimersByTimeAsync(500);
     });
 
-    // Assert
+    // Assert: unknown/internal errors stay generic in the toast
     vi.useRealTimers();
     await waitFor(() => {
       expect(mockToast).toHaveBeenCalledWith(
         expect.objectContaining({
-          description: 'boom',
+          description: 'Changes could not be saved automatically.',
+          variant: 'destructive',
+        })
+      );
+    });
+  });
+
+  it('surfaces allowlisted re-authentication guidance in the autosave failure toast', async () => {
+    vi.useFakeTimers();
+    mockUpdateSocial.mockRejectedValueOnce(
+      new Error('Sign in again before changing merchant settings.')
+    );
+    render(
+      <SocialMediaCard
+        initialSocialMedia={{ instagram: '' }}
+        merchantId="11111111-1111-4111-8111-111111111111"
+        onSocialMediaChange={vi.fn()}
+      />
+    );
+    const instagramInput = screen.getByLabelText(/instagram/i);
+    fireEvent.change(instagramInput, { target: { value: '@oga' } });
+    fireEvent.blur(instagramInput);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description: 'Sign in again before changing merchant settings.',
           variant: 'destructive',
         })
       );

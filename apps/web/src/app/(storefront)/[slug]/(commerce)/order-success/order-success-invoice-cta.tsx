@@ -56,7 +56,12 @@ export function OrderSuccessInvoiceCta({
     return (
       <div className="flex flex-col gap-3">
         {guestProformaHref && (
-          <a href={guestProformaHref} className={CTA_CLASS}>
+          <a
+            href={guestProformaHref}
+            rel="noreferrer"
+            referrerPolicy="no-referrer"
+            className={CTA_CLASS}
+          >
             <Download size={18} />
             Download Proforma Invoice PDF
           </a>

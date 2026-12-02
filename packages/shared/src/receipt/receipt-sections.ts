@@ -23,11 +23,16 @@ export function renderLogoHtml(
   const safeStoreName = escapeHtml(storeName);
   const sellerName = `<div class="logo-fallback">${safeStoreName}</div>`;
   if (svgXml) {
-    return `<div class="logo-frame"><div class="logo-svg">${sanitizeSvg(svgXml)}</div></div>${sellerName}`;
+    return `<div class="logo-frame logo-frame-verified"><div class="logo-svg">${sanitizeSvg(svgXml)}</div></div>${sellerName}`;
   }
 
   if (merchant.logo_url) {
-    return `<div class="logo-frame"><img src="${escapeHtml(merchant.logo_url)}" alt="${safeStoreName}" class="logo-img" style="display: block !important;"></div>${sellerName}`;
+    const isVerifiedInlineLogo =
+      /^data:image\/(?:png|jpe?g|webp);base64,/i.test(merchant.logo_url);
+    const frameClass = isVerifiedInlineLogo
+      ? 'logo-frame logo-frame-verified'
+      : 'logo-frame';
+    return `<div class="${frameClass}"><img src="${escapeHtml(merchant.logo_url)}" alt="${safeStoreName}" class="logo-img" style="display: block !important;"></div>${sellerName}`;
   }
 
   return sellerName;
@@ -52,6 +57,12 @@ export function renderFinancialSummaryLines(
   } else {
     summaryLines.push(
       '<div class="sum-row"><span>Shipping</span><span style="color:#059669;font-weight:600;">Free</span></div>'
+    );
+  }
+
+  if ((order.gift_wrapping_fee ?? 0) > 0) {
+    summaryLines.push(
+      `<div class="sum-row"><span>Gift Wrapping</span><span>${formatMoney(order.gift_wrapping_fee ?? 0)}</span></div>`
     );
   }
 

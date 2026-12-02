@@ -38,8 +38,10 @@ describe('getReceiptContrastColor', () => {
     expect(getReceiptContrastColor('#1a1a2e')).toBe('#ffffff');
   });
 
-  it('picks dark slate text for bright pastel or yellow banners', () => {
+  it('picks dark slate text for bright pastel, yellow, green, or orange banners where dark has higher WCAG contrast', () => {
     expect(getReceiptContrastColor('#facc15')).toBe('#0f172a');
     expect(getReceiptContrastColor('#ffffff')).toBe('#0f172a');
+    expect(getReceiptContrastColor('#22c55e')).toBe('#0f172a');
+    expect(getReceiptContrastColor('#f97316')).toBe('#0f172a');
   });
 });

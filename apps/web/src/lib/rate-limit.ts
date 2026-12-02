@@ -63,6 +63,11 @@ const IMEI_POLL_RATE_LIMIT: RateLimitConfig = {
   windowMs: 60_000,
 };
 
+const GUEST_INVOICE_RATE_LIMIT: RateLimitConfig = {
+  maxRequests: 5,
+  windowMs: 60_000,
+};
+
 const upstashLimiters = new Map<string, Ratelimit>();
 
 function getUpstashLimiter(config: RateLimitConfig): Ratelimit | null {
@@ -234,6 +239,17 @@ export function checkImeiPollRateLimit(
     getRateLimitBucketKey(request),
     '/api/storefront/imei-check/:lookupId:poll',
     IMEI_POLL_RATE_LIMIT
+  );
+}
+
+export function checkGuestInvoiceRateLimit(
+  request: NextRequest,
+  orderId: string
+): Promise<RateLimitResult> {
+  return applyRateLimit(
+    `${orderId}:${getRateLimitBucketKey(request)}`,
+    '/api/storefront/orders/:id/invoice',
+    GUEST_INVOICE_RATE_LIMIT
   );
 }
 

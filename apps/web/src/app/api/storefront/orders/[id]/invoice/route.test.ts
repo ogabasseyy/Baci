@@ -6,6 +6,7 @@ const mockRpc = vi.fn();
 const mockMerchantMaybeSingle = vi.fn();
 const mockGenerateReceiptBlob = vi.fn();
 const mockResolveReceiptLogoDataUri = vi.fn();
+const mockCheckGuestInvoiceRateLimit = vi.fn();
 
 vi.mock('@/lib/supabase/anon', () => ({
   createAnonClient: () => ({
@@ -26,6 +27,12 @@ vi.mock('@/lib/receipt-pdf-generator', () => ({
     mockResolveReceiptLogoDataUri(...args),
 }));
 
+vi.mock('@/lib/rate-limit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/rate-limit')>()),
+  checkGuestInvoiceRateLimit: (...args: unknown[]) =>
+    mockCheckGuestInvoiceRateLimit(...args),
+}));
+
 vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
@@ -42,6 +49,12 @@ function makeRequest(query = 'merchant_slug=ogabassey&token=track-123') {
 describe('GET /api/storefront/orders/[id]/invoice', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCheckGuestInvoiceRateLimit.mockResolvedValue({
+      allowed: true,
+      limit: 5,
+      remaining: 4,
+      resetTime: Date.now() + 60_000,
+    });
     mockResolveReceiptLogoDataUri.mockResolvedValue(null);
     mockGenerateReceiptBlob.mockResolvedValue(
       new Blob(['%PDF-1.4'], { type: 'application/pdf' })
@@ -56,11 +69,15 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
           currency: 'NGN',
           subtotal: 2500,
           shipping_cost: 0,
+          gift_wrapping_fee: 500,
           discount_amount: 0,
           tax_amount: 80,
-          total: 2580,
+          total: 3080,
           amount_paid: 0,
+          wallet_ledger_used: 0,
+          savings_ledger_used: 0,
           payment_status: 'unpaid',
+          shipping_status: 'pending',
           payment_method: 'invoice',
           customer_name: 'Ada Okafor',
           customer_email: 'ada@example.com',
@@ -85,8 +102,9 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
         id: MERCHANT_ID,
         slug: 'ogabassey',
         business_name: 'Ogabassey',
+        business_type: 'electronics',
         support_email: 'support@ogabassey.com',
-        brand_colors: { primary: '#dc2626', accent: '#f97316' },
+        brand_colors: { primary: '#dc2626', accent: '#111827' },
         bank_account_number: '0640123456',
         bank_name: 'GTBank',
       },
@@ -106,23 +124,39 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
     expect(missingToken.status).toBe(400);
   });
 
-  it('returns 404 when the tracking token belongs to a different order', async () => {
+  it('returns 404 when the tracking token belongs to a different order or merchant slug mismatches', async () => {
     mockRpc.mockResolvedValueOnce({
       data: [{ id: '99999999-9999-4999-8999-999999999999' }],
       error: null,
     });
 
-    const response = await GET(makeRequest(), {
+    const wrongOrder = await GET(makeRequest(), {
       params: Promise.resolve({ id: ORDER_ID }),
     });
-    expect(response.status).toBe(404);
+    expect(wrongOrder.status).toBe(404);
+
+    mockMerchantMaybeSingle.mockResolvedValueOnce({
+      data: { id: MERCHANT_ID, slug: 'other-store' },
+      error: null,
+    });
+    const wrongSlug = await GET(makeRequest(), {
+      params: Promise.resolve({ id: ORDER_ID }),
+    });
+    expect(wrongSlug.status).toBe(404);
     expect(mockGenerateReceiptBlob).not.toHaveBeenCalled();
   });
 
-  it('returns 409 for paid, cancelled, or non-invoice orders', async () => {
+  it('returns 409 for paid, partially paid, refunded, credited, cancelled, or non-invoice orders', async () => {
     for (const override of [
       { payment_status: 'paid' },
+      { payment_status: 'partially_paid' },
+      { payment_status: 'refunded' },
       { payment_status: 'cancelled' },
+      { payment_status: 'canceled' },
+      { shipping_status: 'cancelled' },
+      { amount_paid: 500 },
+      { wallet_ledger_used: 500 },
+      { savings_ledger_used: 500 },
       { payment_method: 'card' },
     ]) {
       mockRpc.mockResolvedValueOnce({
@@ -132,7 +166,10 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
             order_number: 'ORD-1',
             merchant_id: MERCHANT_ID,
             created_at: '2026-12-02T05:45:00.000Z',
+            total: 3080,
+            amount_paid: 0,
             payment_status: 'unpaid',
+            shipping_status: 'pending',
             payment_method: 'invoice',
             ...override,
           },
@@ -147,7 +184,22 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
     }
   });
 
-  it('returns a branded proforma PDF for a valid guest tracking token', async () => {
+  it('returns 429 when the per-order Chromium render quota is exceeded', async () => {
+    mockCheckGuestInvoiceRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      limit: 5,
+      remaining: 0,
+      resetTime: Date.now() + 60_000,
+    });
+
+    const response = await GET(makeRequest(), {
+      params: Promise.resolve({ id: ORDER_ID }),
+    });
+    expect(response.status).toBe(429);
+    expect(mockGenerateReceiptBlob).not.toHaveBeenCalled();
+  });
+
+  it('returns a branded proforma PDF with gift wrapping and due date for a valid guest token', async () => {
     const response = await GET(makeRequest(), {
       params: Promise.resolve({ id: ORDER_ID }),
     });
@@ -158,11 +210,13 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
       'proforma-ORD-261202-00NP-N.pdf'
     );
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
     expect(mockGenerateReceiptBlob).toHaveBeenCalledWith(
       expect.objectContaining({
         order_number: 'ORD-261202-00NP-N',
-        total: 2580,
-        balance: 2580,
+        total: 3080,
+        gift_wrapping_fee: 500,
+        balance: 3080,
         virtual_account: expect.objectContaining({
           account_number: '9988776655',
           bank_name: 'Wema Bank',
@@ -170,9 +224,13 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
       }),
       expect.objectContaining({
         business_name: 'Ogabassey',
+        business_type: 'electronics',
         support_email: 'support@ogabassey.com',
       }),
-      expect.objectContaining({ documentKind: 'proforma_invoice' })
+      expect.objectContaining({
+        documentKind: 'proforma_invoice',
+        dueDate: expect.any(String),
+      })
     );
   });
 });

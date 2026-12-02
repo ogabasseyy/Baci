@@ -47,4 +47,16 @@ describe('Oxygen storefront admission', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(result.current).toBe(false);
   });
+  it('defers the initial unknown-session lookup so mount triggers a single non-aborted fetch', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ available: true }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const { result, rerender } = renderHook((props) => useOxygenStorefrontAvailability(props), {
+      initialProps: { customerId: null as string | null, merchantId: 'merchant', revision: 1, authenticated: false, loading: true },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    rerender({ customerId: null, merchantId: 'merchant', revision: 1, authenticated: false, loading: false });
+    await waitFor(() => expect(result.current).toBe(true));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((fetchMock.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(false);
+  });
 });

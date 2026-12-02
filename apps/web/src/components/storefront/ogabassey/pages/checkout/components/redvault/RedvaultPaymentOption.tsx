@@ -93,6 +93,7 @@ export function RedvaultPaymentOption({
   return (
     <section aria-label="UBA REDVAULT payment option" className="space-y-3">
       <label
+        htmlFor="checkout-payment-uba_redvault"
         className={`relative flex items-center gap-3 rounded-xl border-2 p-4 transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-store-primary has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-store-background ${
           selected
             ? 'border-store-primary bg-store-primary/5'
@@ -103,6 +104,7 @@ export function RedvaultPaymentOption({
           checked={selected}
           className="sr-only"
           disabled={selectionDisabled}
+          id="checkout-payment-uba_redvault"
           name="payment"
           onChange={onSelect}
           type="radio"

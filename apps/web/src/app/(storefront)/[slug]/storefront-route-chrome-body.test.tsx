@@ -24,17 +24,9 @@ vi.mock('next/navigation', () => ({
     return pathnameState.value;
   },
 }));
-vi.mock('@/components/storefront/experience/ExperienceShell', () => ({
-  ExperienceShell: ({
-    children,
-    merchantSlug,
-  }: {
-    children: React.ReactNode;
-    merchantSlug: string;
-  }) => (
-    <div data-merchant-slug={merchantSlug} data-testid="experience-shell">
-      {children}
-    </div>
+vi.mock('@/components/storefront/experience/ExperienceShellRuntime', () => ({
+  ExperienceShellRuntime: ({ merchantSlug }: { merchantSlug: string }) => (
+    <div data-merchant-slug={merchantSlug} data-testid="experience-shell" />
   ),
 }));
 vi.mock('@/components/storefront/experience/ExperienceUnavailable', () => ({

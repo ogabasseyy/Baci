@@ -42,22 +42,23 @@ export function LazyExperienceShell({
     if (LoadedRuntime) return;
     let active = true;
 
-    void import('@/components/storefront/experience/ExperienceShell')
+    void import('@/components/storefront/experience/ExperienceShellRuntime')
       .then((mod) => {
-        const Runtime = (
-          'ExperienceShellRuntime' in mod
-            ? mod.ExperienceShellRuntime
-            : mod.ExperienceShell
-        ) as ExperienceShellRuntimeComponent;
+        const Runtime = mod.ExperienceShellRuntime;
         cachedExperienceRuntime = Runtime;
         if (active) {
+          // Clear any prior failed-instance state before restoring context so
+          // ExperienceRouteBoundary can reactivate the same launch instance.
+          if (controller.getSnapshot()?.active === false) {
+            controller.exit();
+          }
           setLoadFailed(false);
           setLoadedRuntime(() => Runtime);
         }
       })
       .catch((error: unknown) => {
         logger.warn({
-          message: 'Failed to load ExperienceShell chunk',
+          message: 'Failed to load ExperienceShellRuntime chunk',
           merchantSlug,
           attempt: retryCount + 1,
           error: error instanceof Error ? error.message : String(error),

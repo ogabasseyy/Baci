@@ -7,19 +7,59 @@ import {
 } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ExperienceBoundaryData } from '@/lib/experience/storefront-runtime';
 
 const mocks = vi.hoisted(() => ({
+  pathname: '/acme',
+  push: vi.fn(),
   refresh: vi.fn(),
   warn: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: mocks.refresh }),
+  usePathname: () => mocks.pathname,
+  useRouter: () => ({ push: mocks.push, refresh: mocks.refresh }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock('@/lib/logger', () => ({
   logger: { info: vi.fn(), warn: mocks.warn, error: vi.fn() },
 }));
+
+vi.mock('@/hooks/cart/cart-context', () => ({
+  useCartSafe: () => null,
+}));
+
+vi.mock('@/components/storefront/experience/experience-host-runtime', () => ({
+  createPublishedExperienceHost: () => ({
+    host: {},
+    isActive: vi.fn(async () => true),
+  }),
+}));
+
+vi.mock('@/components/storefront/experience/ExperienceFrame', () => ({
+  ExperienceFrame: ({ launch }: { launch: { instanceId: string } }) => (
+    <div data-instance-id={launch.instanceId} data-testid="experience-frame" />
+  ),
+}));
+
+const boundaryData = {
+  title: 'Acme Store',
+  canonicalUrl: 'https://shop.example.com/acme',
+  manifest: {
+    buildDigest: 'b',
+    policyRevision: 'p',
+    routes: [{ path: '/', view: 'home' }],
+  },
+  launch: {
+    instanceId: 'inst-1',
+    canonicalBase: 'https://shop.example.com/acme',
+  },
+  bootstrap: {
+    route: { epoch: 1, canonicalPath: '/acme' },
+    catalog: { products: [] },
+  },
+} as unknown as ExperienceBoundaryData;
 
 function StatefulChild() {
   const [value, setValue] = useState('');
@@ -34,16 +74,27 @@ function StatefulChild() {
 
 describe('LazyExperienceShell', () => {
   beforeEach(() => {
+    mocks.pathname = '/acme';
     mocks.warn.mockClear();
     vi.resetModules();
   });
 
-  it('preserves child DOM node identity and local state when ExperienceShell finishes loading', async () => {
-    vi.doMock('@/components/storefront/experience/ExperienceShell', () => ({
-      ExperienceShellRuntime: ({ merchantSlug }: { merchantSlug: string }) => (
-        <div data-merchant-slug={merchantSlug} data-testid="experience-shell" />
-      ),
-    }));
+  it('preserves child DOM node identity and local state when ExperienceShellRuntime finishes loading', async () => {
+    vi.doMock(
+      '@/components/storefront/experience/ExperienceShellRuntime',
+      () => ({
+        ExperienceShellRuntime: ({
+          merchantSlug,
+        }: {
+          merchantSlug: string;
+        }) => (
+          <div
+            data-merchant-slug={merchantSlug}
+            data-testid="experience-shell"
+          />
+        ),
+      })
+    );
     const { LazyExperienceShell } = await import('./lazy-experience-shell');
 
     render(
@@ -68,24 +119,22 @@ describe('LazyExperienceShell', () => {
     expect(inputAfterLoad).toHaveValue('Ada Lovelace');
   });
 
-  it('reveals the real ExperienceRouteBoundary catalog fallback on chunk failure and retries online', async () => {
-    vi.doMock('@/components/storefront/experience/ExperienceShell', () => {
-      throw new Error('chunk load failed');
-    });
+  it('reveals catalog fallback on chunk failure and reactivates real ExperienceShellRuntime after online retry', async () => {
+    vi.doMock(
+      '@/components/storefront/experience/ExperienceShellRuntime',
+      () => {
+        throw new Error('chunk load failed');
+      }
+    );
     const { ExperienceRouteBoundary } = await import(
       '@/components/storefront/experience/ExperienceRouteBoundary'
     );
     const { LazyExperienceShell } = await import('./lazy-experience-shell');
-    const boundaryData = {
-      manifest: { buildDigest: 'b', policyRevision: 'p' },
-      launch: { instanceId: 'i' },
-      bootstrap: { route: { epoch: 1 } },
-    };
 
     render(
       <LazyExperienceShell merchantSlug="acme">
         <ExperienceRouteBoundary
-          data={boundaryData as never}
+          data={boundaryData}
           fallback={<main>Catalog fallback content</main>}
         />
       </LazyExperienceShell>
@@ -94,13 +143,13 @@ describe('LazyExperienceShell', () => {
     await waitFor(() => {
       expect(mocks.warn).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: 'Failed to load ExperienceShell chunk',
+          message: 'Failed to load ExperienceShellRuntime chunk',
           merchantSlug: 'acme',
           attempt: 1,
         })
       );
     });
-    expect(screen.queryByTestId('experience-shell')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('experience-frame')).not.toBeInTheDocument();
     expect(screen.getByText('Catalog fallback content')).toBeVisible();
     expect(
       screen
@@ -109,21 +158,18 @@ describe('LazyExperienceShell', () => {
     ).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
 
-    // Subsequent online event retries loading the chunk once the failure clears.
-    vi.doMock('@/components/storefront/experience/ExperienceShell', () => ({
-      ExperienceShellRuntime: ({ merchantSlug }: { merchantSlug: string }) => (
-        <div data-merchant-slug={merchantSlug} data-testid="experience-shell" />
-      ),
-    }));
+    // Unmock so the online retry loads the REAL ExperienceShellRuntime and
+    // verifies the reset controller reactivates the same launch instance.
+    vi.doUnmock('@/components/storefront/experience/ExperienceShellRuntime');
 
     act(() => {
       window.dispatchEvent(new Event('online'));
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('experience-shell')).toHaveAttribute(
-        'data-merchant-slug',
-        'acme'
+      expect(screen.getByTestId('experience-frame')).toHaveAttribute(
+        'data-instance-id',
+        'inst-1'
       );
     });
   });

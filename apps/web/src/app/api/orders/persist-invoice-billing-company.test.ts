@@ -1,13 +1,11 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
-import type { Database } from '@/types/supabase';
 import { persistInvoiceBillingCompany } from './persist-invoice-billing-company';
 
 function makeSupabase(rpcResult: { data: unknown; error: unknown }) {
   const rpc = vi.fn().mockResolvedValue(rpcResult);
   return {
     rpc,
-    client: { rpc } as unknown as SupabaseClient<Database>,
+    client: { rpc },
   };
 }
 

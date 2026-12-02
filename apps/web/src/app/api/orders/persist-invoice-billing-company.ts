@@ -1,9 +1,14 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
-import type { Database } from '@/types/supabase';
+
+interface BillingCompanyRpcClient {
+  rpc: (
+    fn: string,
+    args: Record<string, unknown>
+  ) => PromiseLike<{ data: unknown; error: unknown }>;
+}
 
 export interface PersistInvoiceBillingCompanyInput {
-  supabase: SupabaseClient<Database>;
+  supabase: BillingCompanyRpcClient;
   order: Record<string, unknown> & {
     id: string;
     tracking_token?: string | null;

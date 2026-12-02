@@ -27,14 +27,10 @@ vi.mock('@/lib/receipt-pdf-generator', () => ({
     mockResolveReceiptLogoDataUri(...args),
 }));
 
-vi.mock('@/lib/rate-limit', async (importOriginal) => {
-  const actual = (await importOriginal()) as Record<string, unknown>;
-  return {
-    ...actual,
-    checkGuestInvoiceRateLimit: (...args: unknown[]) =>
-      mockCheckGuestInvoiceRateLimit(...args),
-  };
-});
+vi.mock('./guest-invoice-rate-limit', () => ({
+  checkGuestInvoiceRateLimit: (...args: unknown[]) =>
+    mockCheckGuestInvoiceRateLimit(...args),
+}));
 
 vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },

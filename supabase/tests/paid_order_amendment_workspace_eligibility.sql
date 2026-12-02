@@ -123,10 +123,14 @@ BEGIN
   END IF;
   PERFORM public.preview_paid_order_amendment(v_order,jsonb_build_object(
     'lineId',v_line,'replacement',jsonb_build_object('kind','variant','id',v_new_variant)));
+  -- This test seeds the already-certified fee marker, whose production write
+  -- is restricted to the Paystack capture verifier.
+  ALTER TABLE public.transactions DISABLE TRIGGER paid_order_capture_allocation_fence;
   UPDATE public.transactions
   SET gateway_response = gateway_response ||
     '{"baci_paystack_checkout_customer_fee_minor":250}'::jsonb
   WHERE order_id = v_order AND gateway_reference = 'fixture-amendment-capture';
+  ALTER TABLE public.transactions ENABLE TRIGGER paid_order_capture_allocation_fence;
   IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'false' THEN
     RAISE EXCEPTION 'Fee-bearing Paystack order advertised a change with only a non-equal scenario';
   END IF;
@@ -137,9 +141,11 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'scenario_disabled' THEN RAISE; END IF;
   END;
+  ALTER TABLE public.transactions DISABLE TRIGGER paid_order_capture_allocation_fence;
   UPDATE public.transactions
   SET gateway_response = gateway_response - 'baci_paystack_checkout_customer_fee_minor'
   WHERE order_id = v_order AND gateway_reference = 'fixture-amendment-capture';
+  ALTER TABLE public.transactions ENABLE TRIGGER paid_order_capture_allocation_fence;
   IF public.read_paid_order_amendment_workspace(v_order)->>'canStart' IS DISTINCT FROM 'true' THEN
     RAISE EXCEPTION 'Removing the Paystack customer fee did not restore eligible change admission';
   END IF;

@@ -25,9 +25,13 @@ BEGIN
     OR NOT equal_price_results @> jsonb_build_array(jsonb_build_object('id',fixture->>'replacement','kind','product')) THEN
     RAISE EXCEPTION 'Fee-free Paystack search did not return both equal-price and upgrade candidates';
   END IF;
+  -- Seed the already-certified marker; production writes it only during
+  -- Paystack capture verification.
+  ALTER TABLE public.transactions DISABLE TRIGGER paid_order_capture_allocation_fence;
   UPDATE public.transactions
   SET gateway_response = gateway_response || '{"baci_paystack_checkout_customer_fee_minor":250}'::jsonb
   WHERE id = (fixture->>'capture')::uuid;
+  ALTER TABLE public.transactions ENABLE TRIGGER paid_order_capture_allocation_fence;
   equal_price_results := public.search_paid_order_amendment_replacements(
     order_id,(fixture->>'line')::uuid,'Replacement');
   IF NOT equal_price_results @> jsonb_build_array(jsonb_build_object('id',equal_product,'kind','product'))

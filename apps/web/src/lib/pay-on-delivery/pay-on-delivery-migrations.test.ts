@@ -56,6 +56,9 @@ describe('Pay on Delivery Phase 1 migrations contract', () => {
     expect(rulesSql).toContain(
       'GRANT EXECUTE ON FUNCTION public.delete_pay_on_delivery_rule_v1'
     );
+    expect(rulesSql).toContain(
+      'CREATE TRIGGER trg_merchant_feature_settings_pod_version'
+    );
   });
 
   it('installs order enforcement triggers and optional partial-line cart checkout safely', () => {

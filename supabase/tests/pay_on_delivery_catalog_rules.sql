@@ -233,6 +233,23 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Expected order_items_enforce_pay_on_delivery_catalog_rules trigger on public.order_items';
   END IF;
+
+  -- 12. Legacy master-switch write on merchant_feature_settings advances settings_version
+  SELECT settings_version INTO v_settings_version_before
+  FROM public.pay_on_delivery_settings
+  WHERE merchant_id = v_merchant;
+
+  UPDATE public.merchant_feature_settings
+  SET pay_on_delivery_enabled = false
+  WHERE merchant_id = v_merchant;
+
+  SELECT settings_version INTO v_settings_version_after
+  FROM public.pay_on_delivery_settings
+  WHERE merchant_id = v_merchant;
+
+  IF v_settings_version_after <= v_settings_version_before THEN
+    RAISE EXCEPTION 'Expected legacy merchant_feature_settings master-switch write to advance settings_version (% -> %)', v_settings_version_before, v_settings_version_after;
+  END IF;
 END;
 $$;
 

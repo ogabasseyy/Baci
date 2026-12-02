@@ -2,8 +2,8 @@
 
 import type { CartItem } from '@/hooks/cart';
 import {
+  recordScopedCheckoutOrderCleanup,
   resolveSharedCartSubsetSelection,
-  saveScopedCheckoutLineIds,
 } from '../pod-checkout-subset';
 import {
   useActiveGroupPodEligibility,
@@ -63,7 +63,6 @@ export function useCheckoutPodLifecycle({
   );
 
   const clearCartForCheckout = () => {
-    saveScopedCheckoutLineIds([], false);
     if (!podScope.isPartialGroup) {
       clearCart();
       return;
@@ -77,8 +76,9 @@ export function useCheckoutPodLifecycle({
     }
   };
 
-  const trackSubsetBeforeSubmit = () => {
-    saveScopedCheckoutLineIds(
+  const recordOrderCleanup = (keys: readonly (string | null | undefined)[]) => {
+    recordScopedCheckoutOrderCleanup(
+      keys,
       checkoutCart.map((item) => item.cartItemId),
       podScope.isPartialGroup
     );
@@ -89,6 +89,6 @@ export function useCheckoutPodLifecycle({
     selectedSharedCartLineIds,
     hasUnresolvedSharedCartSubset,
     clearCartForCheckout,
-    trackSubsetBeforeSubmit,
+    recordOrderCleanup,
   };
 }

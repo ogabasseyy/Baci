@@ -1,15 +1,12 @@
 'use client';
 
 import { useRef } from 'react';
-import {
-  consumeScopedCheckoutLineIds,
-  hasCompletedOrderCartCleanup,
-  markCompletedOrderCartCleanup,
-} from '@/components/storefront/ogabassey/pages/checkout/pod-checkout-subset';
+import { consumeScopedCheckoutOrderCleanup } from '@/components/storefront/ogabassey/pages/checkout/pod-checkout-subset';
 
 /** Returns a stable callback that removes only checked-out lines once per verified order. */
 export function useScopedCompletedCartClear(ops: {
   orderKey?: string | null;
+  orderKeys?: readonly (string | null | undefined)[];
   clearCart: () => void;
   removeFromCart?: (cartItemId: string) => void;
   sharedCartEnabled?: boolean;
@@ -21,29 +18,51 @@ export function useScopedCompletedCartClear(ops: {
 
   const clearCompletedCartRef = useRef(() => {
     const current = opsRef.current;
-    const orderKey = current.orderKey?.trim() || null;
-    if (orderKey && hasCompletedOrderCartCleanup(orderKey)) {
-      return;
-    }
-    if (!orderKey && cleanedInMemoryRef.current) {
-      return;
-    }
+    const keys = [
+      ...(current.orderKeys ?? []),
+      ...(current.orderKey ? [current.orderKey] : []),
+    ].filter(
+      (key): key is string => typeof key === 'string' && key.trim().length > 0
+    );
 
-    const scopedIds = consumeScopedCheckoutLineIds();
-    cleanedInMemoryRef.current = true;
-    markCompletedOrderCartCleanup(orderKey);
-
-    if (!scopedIds) {
+    if (keys.length === 0) {
+      if (cleanedInMemoryRef.current) return;
+      cleanedInMemoryRef.current = true;
+      if (current.sharedCartEnabled) {
+        void current.refreshSharedCart?.();
+        return;
+      }
       current.clearCart();
       return;
     }
-    if (current.sharedCartEnabled) {
+
+    const result = consumeScopedCheckoutOrderCleanup(keys);
+    if (result.status === 'already_cleaned') {
+      return;
+    }
+
+    cleanedInMemoryRef.current = true;
+
+    if (result.status === 'subset') {
+      if (current.sharedCartEnabled) {
+        void current.refreshSharedCart?.();
+        return;
+      }
+      for (const id of result.lineIds) {
+        current.removeFromCart?.(id);
+      }
+      return;
+    }
+
+    if (result.status === 'unknown' && current.sharedCartEnabled) {
+      // Shared server cart already removed only the purchased lines on the server;
+      // refresh instead of full-clearing so an unrecorded subset opened in a new tab
+      // never wipes remaining server cart items.
       void current.refreshSharedCart?.();
       return;
     }
-    for (const id of scopedIds) {
-      current.removeFromCart?.(id);
-    }
+
+    current.clearCart();
   });
 
   return clearCompletedCartRef.current;

@@ -59,7 +59,14 @@ export function partitionCartByPayOnDelivery<
 
   for (const item of items) {
     const productId = resolveCartItemProductId(item);
-    if (productId && normalizedMap.get(productId) === true) {
+    if (!productId || !normalizedMap.has(productId)) {
+      return {
+        mode: 'single',
+        podItems: [],
+        prepaidItems: [...items],
+      };
+    }
+    if (normalizedMap.get(productId) === true) {
       podItems.push(item);
     } else {
       prepaidItems.push(item);

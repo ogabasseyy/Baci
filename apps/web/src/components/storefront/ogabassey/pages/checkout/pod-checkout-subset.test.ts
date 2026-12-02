@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SharedCartDisplayItem } from '@/hooks/cart/cart-types';
 import {
-  consumeScopedCheckoutLineIds,
+  consumeScopedCheckoutOrderCleanup,
   getSelectedSharedCartLineIds,
-  POD_SCOPED_CHECKOUT_LINES_STORAGE_KEY,
+  POD_SCOPED_CHECKOUT_ORDERS_STORAGE_KEY,
+  recordScopedCheckoutOrderCleanup,
   resolveSharedCartSubsetSelection,
-  saveScopedCheckoutLineIds,
 } from './pod-checkout-subset';
 
 describe('pod-checkout-subset', () => {
@@ -13,20 +13,41 @@ describe('pod-checkout-subset', () => {
     window.sessionStorage.clear();
   });
 
-  it('saves and consumes partial checkout line IDs once', () => {
-    saveScopedCheckoutLineIds(['line-a', 'line-b'], true);
+  it('stores and consumes partial checkout line IDs keyed by orderId and reference', () => {
+    recordScopedCheckoutOrderCleanup(
+      ['order-1', 'ref-1'],
+      ['line-a', 'line-b'],
+      true
+    );
     expect(
-      window.sessionStorage.getItem(POD_SCOPED_CHECKOUT_LINES_STORAGE_KEY)
-    ).toBe(JSON.stringify(['line-a', 'line-b']));
+      window.sessionStorage.getItem(POD_SCOPED_CHECKOUT_ORDERS_STORAGE_KEY)
+    ).toBeTruthy();
 
-    expect(consumeScopedCheckoutLineIds()).toEqual(['line-a', 'line-b']);
-    expect(consumeScopedCheckoutLineIds()).toBeNull();
+    expect(consumeScopedCheckoutOrderCleanup(['order-1', 'ref-1'])).toEqual({
+      status: 'subset',
+      lineIds: ['line-a', 'line-b'],
+    });
+    expect(consumeScopedCheckoutOrderCleanup(['order-1', 'ref-1'])).toEqual({
+      status: 'already_cleaned',
+    });
+    expect(consumeScopedCheckoutOrderCleanup(['ref-1'])).toEqual({
+      status: 'already_cleaned',
+    });
   });
 
-  it('clears storage when checkout is not a partial subset', () => {
-    saveScopedCheckoutLineIds(['line-a'], true);
-    saveScopedCheckoutLineIds(['line-a', 'line-b'], false);
-    expect(consumeScopedCheckoutLineIds()).toBeNull();
+  it('keeps an earlier partial order selection intact when a later full-cart order is recorded', () => {
+    recordScopedCheckoutOrderCleanup(['order-partial', 'ref-partial'], ['line-a'], true);
+    recordScopedCheckoutOrderCleanup(['order-full', 'ref-full'], ['line-a', 'line-b'], false);
+
+    // Completing the first partial order still consumes its exact subset
+    expect(consumeScopedCheckoutOrderCleanup(['ref-partial'])).toEqual({
+      status: 'subset',
+      lineIds: ['line-a'],
+    });
+    // Completing the second full order consumes its full-cart entry
+    expect(consumeScopedCheckoutOrderCleanup(['order-full'])).toEqual({
+      status: 'full',
+    });
   });
 
   it('extracts shared-cart serverLineIds only when partial and all lines are synced', () => {

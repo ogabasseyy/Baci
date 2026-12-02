@@ -5,9 +5,33 @@ import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
 const STORAGE_KEY = 'baci:mobile-scoped-order-cart-cleanup';
 const MAX_ENTRIES = 20;
 
+type ScopedOrderEntry =
+  | { kind: 'full' }
+  | { kind: 'subset'; lineIds: string[] };
+
 interface StoredScopedOrders {
-  pending: Record<string, string[]>;
+  pending: Record<string, ScopedOrderEntry>;
   cleaned: string[];
+}
+
+function parsePendingEntry(raw: unknown): ScopedOrderEntry | null {
+  if (Array.isArray(raw)) {
+    // Backwards-compatible parse for legacy string[] entries
+    const lineIds = raw.filter(
+      (id): id is string => typeof id === 'string' && id.length > 0
+    );
+    return lineIds.length > 0 ? { kind: 'subset', lineIds } : null;
+  }
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as { kind?: unknown; lineIds?: unknown };
+  if (candidate.kind === 'full') return { kind: 'full' };
+  if (candidate.kind === 'subset' && Array.isArray(candidate.lineIds)) {
+    const lineIds = candidate.lineIds.filter(
+      (id): id is string => typeof id === 'string' && id.length > 0
+    );
+    return lineIds.length > 0 ? { kind: 'subset', lineIds } : null;
+  }
+  return null;
 }
 
 function readState(): StoredScopedOrders {
@@ -18,12 +42,18 @@ function readState(): StoredScopedOrders {
     if (!parsed || typeof parsed !== 'object') {
       return { pending: {}, cleaned: [] };
     }
-    const record = parsed as Partial<StoredScopedOrders>;
+    const record = parsed as { pending?: unknown; cleaned?: unknown };
+    const pending: Record<string, ScopedOrderEntry> = {};
+    if (record.pending && typeof record.pending === 'object') {
+      for (const [key, value] of Object.entries(
+        record.pending as Record<string, unknown>
+      )) {
+        const entry = parsePendingEntry(value);
+        if (key && entry) pending[key] = entry;
+      }
+    }
     return {
-      pending:
-        record.pending && typeof record.pending === 'object'
-          ? { ...record.pending }
-          : {},
+      pending,
       cleaned: Array.isArray(record.cleaned)
         ? record.cleaned.filter((id): id is string => typeof id === 'string')
         : [],
@@ -50,9 +80,10 @@ function writeState(state: StoredScopedOrders): void {
 }
 
 /**
- * Persist the submitted subset of cart line IDs against an order ID so
- * external payment-gateway completion screens remove only those purchased lines
- * (or refresh the shared cart) without wiping remaining unpurchased items.
+ * Persist whether a submitted order is a full cart or a partial POD/prepaid
+ * subset against its order ID so external payment-gateway completion screens
+ * remove only the purchased lines (or refresh the shared cart) without wiping
+ * remaining unpurchased items.
  */
 export function recordScopedOrderCartCleanup(
   orderId: string | null | undefined,
@@ -61,18 +92,20 @@ export function recordScopedOrderCartCleanup(
   const key = orderId?.trim();
   if (!key) return;
   const state = readState();
-  if (scopedItemIds && scopedItemIds.length > 0) {
-    state.pending[key] = [...scopedItemIds];
-    state.cleaned = state.cleaned.filter((id) => id !== key);
-  } else {
-    delete state.pending[key];
-  }
+  const validIds = (scopedItemIds ?? []).filter((id) => id.length > 0);
+  delete state.pending[key];
+  state.pending[key] =
+    validIds.length > 0
+      ? { kind: 'subset', lineIds: [...validIds] }
+      : { kind: 'full' };
+  state.cleaned = state.cleaned.filter((id) => id !== key);
   writeState(state);
 }
 
 /**
  * Clean up cart state after an order's payment completes on any gateway screen.
- * Falls through to `clearCart()` for full-cart orders (no recorded subset).
+ * Refreshes the shared server cart whenever enabled for subset or unrecorded
+ * orders so remaining server-cart items are never wiped.
  */
 export async function clearCartForCompletedOrder({
   orderId,
@@ -83,8 +116,13 @@ export async function clearCartForCompletedOrder({
   clearCart: () => void | Promise<void>;
   removeItem?: (itemId: string) => void;
 }): Promise<void> {
+  const shared = useNativeSharedCartStore.getState();
   const key = orderId?.trim();
   if (!key) {
+    if (shared.enabled) {
+      await shared.refresh?.();
+      return;
+    }
     await clearCart();
     return;
   }
@@ -94,26 +132,29 @@ export async function clearCartForCompletedOrder({
     return;
   }
 
-  const scopedIds = state.pending[key];
-  if (!scopedIds || scopedIds.length === 0) {
-    await clearCart();
-    return;
-  }
-
+  const entry = state.pending[key];
   delete state.pending[key];
   state.cleaned = [...state.cleaned, key];
   writeState(state);
 
-  const shared = useNativeSharedCartStore.getState();
-  if (shared.enabled) {
+  if (entry?.kind === 'subset') {
+    if (shared.enabled) {
+      await shared.refresh?.();
+      return;
+    }
+    const remove = removeItem ?? useCartStore.getState().removeItem;
+    for (const itemId of entry.lineIds) {
+      remove(itemId);
+    }
+    return;
+  }
+
+  if (!entry && shared.enabled) {
     await shared.refresh?.();
     return;
   }
 
-  const remove = removeItem ?? useCartStore.getState().removeItem;
-  for (const itemId of scopedIds) {
-    remove(itemId);
-  }
+  await clearCart();
 }
 
 export function resetScopedOrderCartCleanupForTests(): void {

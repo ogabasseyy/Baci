@@ -76,6 +76,17 @@ describe('cart-groups', () => {
     expect(unloaded.prepaidItems).toHaveLength(3);
   });
 
+  it('fails closed to single mode when any cart item is absent from itemEligibility', () => {
+    const incomplete = partitionCartByPayOnDelivery(
+      mixedCart,
+      { [TECNO_ID]: true, [CHARGER_ID]: true },
+      true
+    );
+    expect(incomplete.mode).toBe('single');
+    expect(incomplete.podItems).toHaveLength(0);
+    expect(incomplete.prepaidItems).toHaveLength(3);
+  });
+
   it('selects only the items for the requested checkout group', () => {
     expect(
       selectCheckoutGroupItems(mixedCart, 'pod', eligibility, true).map(

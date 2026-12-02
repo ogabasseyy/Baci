@@ -201,7 +201,7 @@ export const CheckoutPage: React.FC<
     selectedSharedCartLineIds,
     hasUnresolvedSharedCartSubset,
     clearCartForCheckout,
-    trackSubsetBeforeSubmit,
+    recordOrderCleanup,
   } = useCheckoutPodLifecycle({
     checkoutCart,
     clearCart,
@@ -246,6 +246,7 @@ export const CheckoutPage: React.FC<
       selectedSharedCartLineIds,
       hasUnresolvedSharedCartSubset,
       scopedGroupBlocked: podScope.scopedGroupBlocked,
+      recordOrderCleanup,
       refreshSharedCart,
       sharedCartSyncStatus,
     },
@@ -296,10 +297,6 @@ export const CheckoutPage: React.FC<
       />
     );
   }
-  const handlePlaceOrderWithSubsetTracking = async () => {
-    trackSubsetBeforeSubmit();
-    await bankCards.submit(placeOrder);
-  };
   const screenModel = deriveCheckoutScreenModel({
     sessions: {
       form: checkoutFormSession,
@@ -309,7 +306,7 @@ export const CheckoutPage: React.FC<
       execution: {
         crypto,
         dva,
-        handlePlaceOrder: handlePlaceOrderWithSubsetTracking,
+        handlePlaceOrder: () => bankCards.submit(placeOrder),
         walletFundedTransfer,
       },
     },

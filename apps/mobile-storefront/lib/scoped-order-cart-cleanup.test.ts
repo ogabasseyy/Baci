@@ -62,4 +62,18 @@ describe('scoped-order-cart-cleanup', () => {
     expect(clearCart).not.toHaveBeenCalled();
     expect(removeItem).not.toHaveBeenCalled();
   });
+
+  it('refreshes shared cart instead of calling clearCart when storage has no record for the order', async () => {
+    const refresh = jest.fn().mockResolvedValue(undefined);
+    useNativeSharedCartStore.setState({ enabled: true, refresh });
+
+    const clearCart = jest.fn();
+    await clearCartForCompletedOrder({
+      orderId: 'order-unrecorded-shared',
+      clearCart,
+    });
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(clearCart).not.toHaveBeenCalled();
+  });
 });

@@ -48,6 +48,8 @@ export interface CheckoutOrderSubmissionContext {
     hasUnresolvedSharedCartSubset?: boolean;
     /** True when a scoped checkout (?group=pod|prepaid) has not resolved eligibility yet (fail closed). */
     scopedGroupBlocked?: boolean;
+    /** Records this order's cleanup mode (full vs subset line IDs) keyed by orderId/reference. */
+    recordOrderCleanup?: (keys: readonly (string | null | undefined)[]) => void;
     /** Refetches the authoritative snapshot; absent for legacy carts. */
     refreshSharedCart?: () => Promise<void>;
     /** Sync state of the shared cart; bound submit requires 'synced'. */

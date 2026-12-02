@@ -1102,11 +1102,18 @@ BEGIN
   WHERE merchant_id = p_merchant_id
   RETURNING * INTO v_settings;
 
-  INSERT INTO public.merchant_feature_settings (merchant_id, pay_on_delivery_enabled)
-  VALUES (p_merchant_id, p_enabled)
-  ON CONFLICT (merchant_id) DO UPDATE
-  SET pay_on_delivery_enabled = EXCLUDED.pay_on_delivery_enabled,
-      updated_at = now();
+  BEGIN
+    PERFORM pg_catalog.set_config('baci.pod_settings_rpc_active', 'on', true);
+    INSERT INTO public.merchant_feature_settings (merchant_id, pay_on_delivery_enabled)
+    VALUES (p_merchant_id, p_enabled)
+    ON CONFLICT (merchant_id) DO UPDATE
+    SET pay_on_delivery_enabled = EXCLUDED.pay_on_delivery_enabled,
+        updated_at = now();
+    PERFORM pg_catalog.set_config('baci.pod_settings_rpc_active', 'off', true);
+  EXCEPTION WHEN OTHERS THEN
+    PERFORM pg_catalog.set_config('baci.pod_settings_rpc_active', 'off', true);
+    RAISE;
+  END;
 
   SELECT COUNT(*)::integer INTO v_allow_count
   FROM public.pay_on_delivery_rules
@@ -1135,6 +1142,50 @@ REVOKE ALL ON FUNCTION public.update_pay_on_delivery_settings_v1(uuid, bigint, b
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.update_pay_on_delivery_settings_v1(uuid, bigint, boolean, numeric, numeric, text)
   TO authenticated;
+
+-- Advance pay_on_delivery_settings.settings_version whenever the legacy
+-- merchant_feature_settings.pay_on_delivery_enabled master switch is toggled
+-- outside update_pay_on_delivery_settings_v1 (e.g. /api/merchant/features),
+-- so open rules-editor sessions fail optimistic concurrency instead of
+-- overwriting a newer master-switch value with stale state.
+CREATE OR REPLACE FUNCTION private.bump_pod_settings_version_on_master_switch()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF pg_catalog.current_setting('baci.pod_settings_rpc_active', true) = 'on' THEN
+    RETURN NULL;
+  END IF;
+
+  IF TG_OP = 'INSERT' AND NEW.pay_on_delivery_enabled IS NOT TRUE THEN
+    RETURN NULL;
+  END IF;
+
+  IF TG_OP = 'UPDATE'
+     AND NEW.pay_on_delivery_enabled IS NOT DISTINCT FROM OLD.pay_on_delivery_enabled THEN
+    RETURN NULL;
+  END IF;
+
+  INSERT INTO public.pay_on_delivery_settings (merchant_id, settings_version, updated_at)
+  VALUES (NEW.merchant_id, 2, now())
+  ON CONFLICT (merchant_id) DO UPDATE
+  SET settings_version = public.pay_on_delivery_settings.settings_version + 1,
+      updated_at = now();
+
+  RETURN NULL;
+END;
+$$;
+
+ALTER FUNCTION private.bump_pod_settings_version_on_master_switch() OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.bump_pod_settings_version_on_master_switch()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS trg_merchant_feature_settings_pod_version ON public.merchant_feature_settings;
+CREATE TRIGGER trg_merchant_feature_settings_pod_version
+  AFTER INSERT OR UPDATE OF pay_on_delivery_enabled ON public.merchant_feature_settings
+  FOR EACH ROW EXECUTE FUNCTION private.bump_pod_settings_version_on_master_switch();
 
 CREATE OR REPLACE FUNCTION public.upsert_pay_on_delivery_rule_v1(
   p_merchant_id uuid,

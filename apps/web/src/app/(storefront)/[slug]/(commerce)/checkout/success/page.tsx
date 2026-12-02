@@ -60,7 +60,7 @@ function CheckoutSuccessContent() {
     refreshSharedCart,
   } = useCart();
   const clearCompletedCart = useScopedCompletedCartClear({
-    orderKey: orderId || reference || null,
+    orderKeys: [orderId, reference],
     clearCart,
     removeFromCart,
     sharedCartEnabled,

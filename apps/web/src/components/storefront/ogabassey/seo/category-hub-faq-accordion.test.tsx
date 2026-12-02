@@ -18,8 +18,16 @@ vi.mock('@/components/ui/accordion', () => ({
     const [initialChildren] = useState(children);
     return <div>{initialChildren}</div>;
   },
-  AccordionTrigger: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
+  AccordionTrigger: ({
+    children,
+    className,
+  }: {
+    children: ReactNode;
+    className?: string;
+  }) => (
+    <button type="button" className={className}>
+      {children}
+    </button>
   ),
 }));
 
@@ -90,5 +98,16 @@ describe('CategoryHubFaqAccordion', () => {
     expect(
       screen.getAllByText(/Battery\.|Camera\./).map((node) => node.textContent)
     ).toEqual(['Camera.', 'Battery.']);
+  });
+
+  it('disables color transitions on accordion triggers so dark-mode tokens resolve immediately inside content-auto sections', () => {
+    render(<CategoryHubFaqAccordion items={buildItems()} />);
+
+    const triggers = screen.getAllByRole('button');
+    expect(triggers).toHaveLength(2);
+    for (const trigger of triggers) {
+      expect(trigger).toHaveClass('text-store-background-text/80');
+      expect(trigger).toHaveClass('transition-none');
+    }
   });
 });

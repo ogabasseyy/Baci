@@ -5,6 +5,7 @@ import {
   sanitizePhone,
   sanitizeText,
 } from '@/lib/sanitize-core';
+import { billingCompanyNameSchema } from './billing-company-name';
 import { orderDeliveryMetadataSchema } from './checkout-delivery-metadata';
 import { optionalVariantNameSchema } from './optional-variant-name-schema';
 import { optionalVoucherTokenSchema } from './optional-voucher-token-schema';
@@ -186,17 +187,7 @@ const orderCreateSchemaBase = z
       .string()
       .optional()
       .transform((val) => (val ? sanitizeText(val) : val)),
-    billing_company_name: z
-      .string()
-      .trim()
-      .max(200, 'Company name must be 200 characters or less')
-      .nullable()
-      .optional()
-      .transform((val) => {
-        if (!val) return null;
-        const cleaned = sanitizeText(val, 200).trim();
-        return cleaned.length > 0 ? cleaned : null;
-      }),
+    billing_company_name: billingCompanyNameSchema,
     ad_tracking: z
       .looseObject({
         fbp: z.string().optional(),

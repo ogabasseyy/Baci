@@ -1,4 +1,5 @@
 import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
+import type { EdgeShardClaimRequest } from './edge-admission-store';
 
 const CONTROL_STATE_CACHE_TTL_MS = 5_000;
 
@@ -15,6 +16,55 @@ export function resetEdgeControlStateCacheForTests(): void {
 
 export function invalidateEdgeControlStateCache(eventId: string): void {
   controlStateCache.delete(eventId);
+}
+
+export function deterministicUuidFromHex(hex64: string): string {
+  const h = hex64.slice(0, 32).toLowerCase();
+  const v = ((Number.parseInt(h[16] ?? '8', 16) & 0x3) | 0x8).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${v}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+export async function postShardClaim(
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch },
+  shardName: string,
+  claim: EdgeShardClaimRequest
+): Promise<{
+  created?: boolean;
+  admissionId?: string;
+  reused?: boolean;
+  replacedProvisional?: {
+    deviceHash: string;
+    normalizedEmailHashes: string[];
+  };
+}> {
+  const res = await getCoordinatorStub(shardName).fetch(
+    'https://coord.internal/internal/edge-claim',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(claim),
+    }
+  );
+  if (!res.ok) {
+    const err = (await res.json().catch(() => null)) as {
+      code?: string;
+      error?: string;
+    } | null;
+    throw new QuizRoomError(
+      err?.code || 'QUIZ_ADMISSION_UNAVAILABLE',
+      err?.error || 'Unable to verify edge admission',
+      res.status >= 400 ? res.status : 503
+    );
+  }
+  return (await res.json()) as {
+    created?: boolean;
+    admissionId?: string;
+    reused?: boolean;
+    replacedProvisional?: {
+      deviceHash: string;
+      normalizedEmailHashes: string[];
+    };
+  };
 }
 
 export async function readCachedControlState(

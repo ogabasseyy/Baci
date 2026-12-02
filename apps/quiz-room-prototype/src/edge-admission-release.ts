@@ -47,8 +47,9 @@ export async function readCommittedCustomerAdmissionWithRetry(
 }
 
 /**
- * Releases a PROVISIONAL origin-reserved admission on edge when the subsequent
- * origin PostgreSQL RPC rolls back. Never deletes a finalized/committed admission.
+ * Atomically releases a PROVISIONAL origin-reserved admission on edge when the
+ * subsequent origin PostgreSQL RPC rolls back. The check-and-delete of the customer
+ * shard runs in a single DO transaction so concurrent finalization can never be undone.
  */
 export async function releaseOriginAdmissionFromShards(params: {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
@@ -59,17 +60,35 @@ export async function releaseOriginAdmissionFromShards(params: {
   const custHash = await sha256Hex(`${params.eventId}:${params.customerId}`);
   const custShard = `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`;
   const custKey = `cust:${params.eventId}:${params.customerId}`;
-  const prev = await readCommittedCustomerAdmissionWithRetry(
-    params.getCoordinatorStub,
-    custShard,
-    custKey
-  );
-  if (
-    prev?.provisional !== true ||
-    prev.checkInRequestId !== params.checkInRequestId
-  ) {
+  const delRes = await params
+    .getCoordinatorStub(custShard)
+    .fetch('https://coord.internal/internal/edge-claim-purge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        key: custKey,
+        requireProvisionalRequestId: params.checkInRequestId,
+      }),
+    });
+  if (!delRes.ok) {
+    throw new QuizRoomError(
+      'QUIZ_ADMISSION_ROLLBACK_FAILED',
+      `Failed to release customer admission shard (${delRes.status})`,
+      503
+    );
+  }
+  const delBody = (await delRes.json().catch(() => null)) as {
+    deleted?: boolean;
+    previous?: {
+      deviceHash?: string;
+      normalizedEmailHash?: string;
+      normalizedEmailHashes?: string[];
+    };
+  } | null;
+  if (!delBody?.deleted || !delBody.previous) {
     return { released: false };
   }
+  const prev = delBody.previous;
   const emailHashes = new Set<string>();
   if (prev.normalizedEmailHash) emailHashes.add(prev.normalizedEmailHash);
   for (const h of prev.normalizedEmailHashes ?? []) {
@@ -97,21 +116,44 @@ export async function releaseOriginAdmissionFromShards(params: {
     );
   }
   if (cleanups.length > 0) await Promise.all(cleanups);
-  const delRes = await params
-    .getCoordinatorStub(custShard)
-    .fetch('https://coord.internal/internal/edge-claim-purge', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: custKey }),
-    });
-  if (!delRes.ok) {
-    throw new QuizRoomError(
-      'QUIZ_ADMISSION_ROLLBACK_FAILED',
-      `Failed to release customer admission shard (${delRes.status})`,
-      503
+  return { released: true };
+}
+
+export async function cleanupReplacedProvisionalClaims(params: {
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch };
+  eventId: string;
+  customerId: string;
+  currentDeviceHash: string;
+  currentEmailHash?: string;
+  replaced: { deviceHash: string; normalizedEmailHashes: string[] };
+}): Promise<void> {
+  const cleanups: Promise<void>[] = [];
+  if (
+    params.replaced.deviceHash &&
+    params.replaced.deviceHash !== params.currentDeviceHash
+  ) {
+    cleanups.push(
+      rollbackShardOwner(
+        params.getCoordinatorStub,
+        `edge-adm-dev:${params.eventId}:${params.replaced.deviceHash.slice(0, 2)}`,
+        `dev:${params.eventId}:${params.replaced.deviceHash}`,
+        params.customerId
+      )
     );
   }
-  return { released: true };
+  for (const oldEmail of params.replaced.normalizedEmailHashes) {
+    if (oldEmail && oldEmail !== params.currentEmailHash) {
+      cleanups.push(
+        rollbackShardOwner(
+          params.getCoordinatorStub,
+          `edge-adm-email:${params.eventId}:${oldEmail.slice(0, 2)}`,
+          `email:${params.eventId}:${oldEmail}`,
+          params.customerId
+        )
+      );
+    }
+  }
+  if (cleanups.length > 0) await Promise.all(cleanups);
 }
 
 /**

@@ -216,7 +216,10 @@ describe('edge-admission-purge', () => {
           entry.storage,
           body.key,
           body.expectedOwnerId,
-          body.readOnly
+          body.readOnly,
+          body.installDeletionFenceKey,
+          body.fenceNowMs,
+          body.requireProvisionalRequestId
         );
         return new Response(JSON.stringify(res), { status: 200 });
       }) as typeof fetch,

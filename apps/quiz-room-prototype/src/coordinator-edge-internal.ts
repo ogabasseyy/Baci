@@ -118,9 +118,7 @@ export async function handleCoordinatorEdgeInternalRoute(
     if (currentAlarm === null || retentionExpiresAtMs < currentAlarm) {
       await deps.storage.setAlarm(retentionExpiresAtMs);
     }
-    if (deps.onPrivacyStateUpdated) {
-      await deps.onPrivacyStateUpdated(body.eventId, snapshot);
-    }
+    await deps.onPrivacyStateUpdated?.(body.eventId, snapshot);
     return deps.jsonResponse({ applied: true, snapshot });
   }
 
@@ -158,10 +156,9 @@ export async function handleCoordinatorEdgeInternalRoute(
     request.method === 'GET' &&
     url.pathname === '/internal/events-snapshot-raw'
   ) {
-    const nowMs = Date.now();
     const snapshot =
       await deps.storage.get<QuizEventsSnapshot>('events_snapshot');
-    if (!isEventsSnapshotFresh(snapshot, nowMs)) {
+    if (!isEventsSnapshotFresh(snapshot, Date.now())) {
       return deps.jsonResponse(
         {
           error: 'No fresh cached quiz events snapshot',
@@ -191,27 +188,29 @@ export async function handleCoordinatorEdgeInternalRoute(
     }
     const limitParam = url.searchParams.get('limit');
     const offsetParam = url.searchParams.get('offset');
-    const limit =
-      limitParam !== null ? Number.parseInt(limitParam, 10) : undefined;
-    const offset =
-      offsetParam !== null ? Number.parseInt(offsetParam, 10) : undefined;
-    const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
-    if (snapshot.hasActiveTestEvents) {
-      headers['X-Baci-Quiz-Has-Test-Events'] = '1';
-    }
+    const headers: Record<string, string> = {
+      'Cache-Control': 'no-store',
+      ...(snapshot.hasActiveTestEvents
+        ? { 'X-Baci-Quiz-Has-Test-Events': '1' }
+        : {}),
+    };
     return deps.jsonResponse(
-      projectEventsSnapshotAtTime(snapshot, nowMs, { limit, offset }),
+      projectEventsSnapshotAtTime(snapshot, nowMs, {
+        limit:
+          limitParam !== null ? Number.parseInt(limitParam, 10) : undefined,
+        offset:
+          offsetParam !== null ? Number.parseInt(offsetParam, 10) : undefined,
+      }),
       200,
       headers
     );
   }
 
   if (request.method === 'GET' && url.pathname === '/internal/sync-cursor') {
-    const cursor =
-      (await deps.storage.get<string | null>('sync_cursor')) ?? null;
-    return deps.jsonResponse({ cursor });
+    return deps.jsonResponse({
+      cursor: (await deps.storage.get<string | null>('sync_cursor')) ?? null,
+    });
   }
-
   if (request.method === 'POST' && url.pathname === '/internal/sync-cursor') {
     const body = await deps.readJsonBody<{
       cursor?: string | null;
@@ -226,11 +225,8 @@ export async function handleCoordinatorEdgeInternalRoute(
       typeof body.cursor === 'string' && body.cursor.trim().length > 0
         ? body.cursor.trim()
         : null;
-    if (cursor === null) {
-      await deps.storage.delete('sync_cursor');
-    } else {
-      await deps.storage.put('sync_cursor', cursor);
-    }
+    if (cursor === null) await deps.storage.delete('sync_cursor');
+    else await deps.storage.put('sync_cursor', cursor);
     return deps.jsonResponse({ ok: true, applied: true, cursor });
   }
 
@@ -279,6 +275,7 @@ export async function handleCoordinatorEdgeInternalRoute(
       readOnly?: boolean;
       installDeletionFenceKey?: string;
       fenceNowMs?: number;
+      requireProvisionalRequestId?: string;
     }>(request);
     if (!body?.key || typeof body.key !== 'string') {
       return deps.jsonResponse(
@@ -293,7 +290,8 @@ export async function handleCoordinatorEdgeInternalRoute(
         body.expectedOwnerId,
         body.readOnly,
         body.installDeletionFenceKey,
-        body.fenceNowMs
+        body.fenceNowMs,
+        body.requireProvisionalRequestId
       )
     );
   }

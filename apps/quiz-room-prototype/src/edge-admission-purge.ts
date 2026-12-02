@@ -87,7 +87,8 @@ export async function purgeAtomicKeyInShard(
   expectedOwnerId?: string,
   readOnly?: boolean,
   installDeletionFenceKey?: string,
-  fenceNowMs?: number
+  fenceNowMs?: number,
+  requireProvisionalRequestId?: string
 ): Promise<{ deleted: boolean; previous?: unknown }> {
   let nextFenceRetention: number | null = null;
   const run = async (
@@ -112,6 +113,18 @@ export async function purgeAtomicKeyInShard(
     const previous = await txn.get<unknown>(key);
     if (previous === undefined) return { deleted: false };
     if (readOnly) return { deleted: false, previous };
+    if (requireProvisionalRequestId !== undefined) {
+      const rec = previous as {
+        provisional?: boolean;
+        checkInRequestId?: string;
+      };
+      if (
+        rec?.provisional !== true ||
+        rec.checkInRequestId !== requireProvisionalRequestId
+      ) {
+        return { deleted: false };
+      }
+    }
     if (expectedOwnerId !== undefined && previous !== expectedOwnerId) {
       return { deleted: false, previous };
     }

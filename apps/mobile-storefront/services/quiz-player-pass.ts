@@ -122,10 +122,10 @@ export function clearQuizPlayerPass(userId: string, merchantId?: string): void {
 const B64_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-function decodeBase64UrlAscii(seg: string): string | null {
+function decodeBase64UrlUtf8(seg: string): string | null {
   const b64 = seg.replace(/-/g, '+').replace(/_/g, '/');
   if (b64.length % 4 === 1) return null;
-  let out = '';
+  const bytes: number[] = [];
   for (let i = 0; i < b64.length; i += 4) {
     const c0 = B64_ALPHABET.indexOf(b64[i] ?? '');
     const c1 = B64_ALPHABET.indexOf(b64[i + 1] ?? '');
@@ -134,15 +134,15 @@ function decodeBase64UrlAscii(seg: string): string | null {
     if (c0 < 0 || c1 < 0 || c2 === -1 || c3 === -1) return null;
     const bits =
       (c0 << 18) | (c1 << 12) | ((c2 > 0 ? c2 : 0) << 6) | (c3 > 0 ? c3 : 0);
-    out += String.fromCharCode((bits >> 16) & 0xff);
-    if (c2 >= 0) out += String.fromCharCode((bits >> 8) & 0xff);
-    if (c3 >= 0) out += String.fromCharCode(bits & 0xff);
+    bytes.push((bits >> 16) & 0xff);
+    if (c2 >= 0) bytes.push((bits >> 8) & 0xff);
+    if (c3 >= 0) bytes.push(bits & 0xff);
   }
-  return out;
+  return new TextDecoder().decode(new Uint8Array(bytes));
 }
 
 function isPassExpiredLocally(pass: string, nowMs: number): boolean {
-  const raw = decodeBase64UrlAscii(pass.split('.')[1] ?? '');
+  const raw = decodeBase64UrlUtf8(pass.split('.')[1] ?? '');
   if (!raw) return true;
   try {
     const { expiresAtMs } = JSON.parse(raw) as { expiresAtMs?: unknown };

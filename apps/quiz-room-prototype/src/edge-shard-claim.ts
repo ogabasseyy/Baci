@@ -52,6 +52,10 @@ export type EdgeShardClaimOutcome =
       reused?: boolean;
       deviceHash?: string;
       normalizedEmailHashes?: string[];
+      replacedProvisional?: {
+        deviceHash: string;
+        normalizedEmailHashes: string[];
+      };
     }
   | { ok: false; code: string; error: string; status: number };
 
@@ -79,10 +83,9 @@ async function bumpRetentionInTxn(
 }
 
 function collectEmailHashes(record: StoredEdgeAdmission): string[] {
-  const set = new Set<string>();
+  const set = new Set<string>(record.normalizedEmailHashes ?? []);
   if (record.normalizedEmailHash) set.add(record.normalizedEmailHash);
-  for (const h of record.normalizedEmailHashes ?? []) if (h) set.add(h);
-  return Array.from(set);
+  return Array.from(set).filter(Boolean);
 }
 
 function fail(
@@ -114,7 +117,6 @@ export async function claimAtomicKeyInShard(
     Number.isFinite(req.retentionExpiresAtMs)
       ? Math.max(req.retentionExpiresAtMs, minRet)
       : minRet;
-
   const { outcome, createdNew, nextExpiry } = await runAtomic<{
     outcome: EdgeShardClaimOutcome;
     createdNew: boolean;
@@ -257,7 +259,19 @@ export async function claimAtomicKeyInShard(
 
     await txn.put(req.key, req.record);
     return {
-      outcome: { ok: true, admissionId: req.record.admissionId, reused: false },
+      outcome: {
+        ok: true,
+        admissionId: req.record.admissionId,
+        reused: false,
+        ...(existing && existingExpiredProvisional
+          ? {
+              replacedProvisional: {
+                deviceHash: existing.deviceHash,
+                normalizedEmailHashes: collectEmailHashes(existing),
+              },
+            }
+          : {}),
+      },
       createdNew: true,
       nextExpiry: await bumpRetentionInTxn(txn, retAt),
     };

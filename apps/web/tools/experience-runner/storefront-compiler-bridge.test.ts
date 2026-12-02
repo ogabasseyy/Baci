@@ -21,17 +21,10 @@ function createOrbitExperienceManifest(
         path: 'src/App.tsx',
         content: `import './styles.css';
 import { defineSection, defineStorefront } from '@baci/experience-sdk';
-const OrbitHero = defineSection({
-  type: 'orbit-hero',
-  render: ({ catalog }) => <section className="p-6 bg-slate-950 text-white orbit-card"><h1 className="text-3xl font-bold">Orbit Flagship Store</h1><p>Catalog count: {catalog.products.length}</p></section>,
-});
+const OrbitHero = defineSection({ type: 'orbit-hero', render: ({ catalog }) => <section className="p-6 bg-slate-950 text-white orbit-card"><h1 className="text-3xl font-bold">Orbit Flagship Store</h1><p>Catalog count: {catalog.products.length}</p></section> });
 export default defineStorefront({
   sections: [OrbitHero],
-  routes: [
-    { path: '/', view: 'home', sections: [{ type: 'orbit-hero', props: {} }] },
-    { path: '/collections/[category]', view: 'collection', sections: [{ type: 'orbit-hero', props: {} }] },
-    { path: '/products/[productSlug]', view: 'product', sections: [{ type: 'orbit-hero', props: {} }] },
-  ],
+  routes: [{ path: '/', view: 'home', sections: [{ type: 'orbit-hero', props: {} }] }, { path: '/collections/[category]', view: 'collection', sections: [{ type: 'orbit-hero', props: {} }] }, { path: '/products/[productSlug]', view: 'product', sections: [{ type: 'orbit-hero', props: {} }] }],
 });`,
       },
     ],
@@ -215,11 +208,16 @@ describe('storefront-compiler-bridge', () => {
           addEventListener: () => undefined,
         },
       });
+      const consoleErrors: unknown[][] = [];
+      dom.window.console.error = (...args: unknown[]) => {
+        consoleErrors.push(args);
+      };
       const hydrated = Promise.withResolvers<void>();
       (dom.window as Record<string, unknown>).__onLegacyHydrated = () =>
         hydrated.resolve();
       dom.window.eval(release.clientCode);
       await hydrated.promise;
+      expect(consoleErrors).toEqual([]);
       expect(dom.window.document.body.textContent).toContain(
         'Legacy:product:orbit-pro:Orbit Pro PDP:1'
       );

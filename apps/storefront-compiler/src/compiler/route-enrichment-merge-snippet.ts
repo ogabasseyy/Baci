@@ -9,6 +9,11 @@ function isDeclaredManifestAsset(id) {
 }
 
 function seedInitialCatalogAssets(target, state) {
+  if (state?.previewAssets && typeof state.previewAssets === 'object' && !Array.isArray(state.previewAssets)) {
+    for (const [aid, aurl] of Object.entries(state.previewAssets)) {
+      if (typeof aurl === 'string' && /^(?:https?:\\/\\/|\\/(?!\\/))/i.test(aurl)) target[aid] = aurl;
+    }
+  }
   const baseRows = Array.isArray(state?.products)
     ? state.productDetail
       ? [...state.products, state.productDetail]

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import type {
+  ExperienceCommerce,
   ExperienceManifest,
   PublicBootstrap,
 } from '@baci/shared/experience';
@@ -24,23 +25,15 @@ describe('worker-preview-state client catalog & navigation after SSR harness clo
       files: [
         {
           path: 'src/App.tsx',
-          content: `import { useCommerce } from '@baci/experience-sdk';
-interface PreviewAppProps {
-  route?: { routeId?: string };
-  view?: string;
-  catalog?: { products?: Array<{ slug: string }> };
-  products?: Array<{ slug: string }>;
-}
+          content: `import { useAssetUrl, useCommerce } from '@baci/experience-sdk';
+interface PreviewAppProps { route?: { routeId?: string }; view?: string; catalog?: { products?: Array<{ slug: string }> }; products?: Array<{ slug: string }>; }
 export default function PreviewNavApp(props: PreviewAppProps) {
   const commerce = useCommerce();
+  const brandUrl = useAssetUrl('brand-mark');
   (globalThis as Record<string, unknown>).__previewCommerce = commerce;
   const routeId = props.route?.routeId ?? props.view ?? 'unknown';
   const items = props.catalog?.products ?? props.products ?? [];
-  return (
-    <main data-route={routeId}>
-      <h1>{routeId}:{items.map((p) => p.slug).join(',')}</h1>
-    </main>
-  );
+  return (<main data-route={routeId}>{routeId === 'collection' ? <img data-brand={brandUrl} alt="Brand" /> : null}<h1>{routeId}:{items.map((p) => p.slug).join(',')}</h1></main>);
 }`,
         },
       ],
@@ -53,7 +46,7 @@ export default function PreviewNavApp(props: PreviewAppProps) {
         { path: '/collections/[handle]', view: 'collection' },
         { path: '/products/[handle]', view: 'product' },
       ],
-      assets: [],
+      assets: [{ assetId: 'brand-mark', alt: 'Brand Mark' }],
       capabilities: ['catalog.read', 'navigation'],
     };
 
@@ -83,6 +76,7 @@ export default function PreviewNavApp(props: PreviewAppProps) {
       files: [
         mkFile('app.js', 'text/javascript', release.clientCode),
         mkFile('app.css', 'text/css', release.cssCode),
+        mkFile('assets/brand-mark', 'image/svg+xml', '<svg/>'),
       ],
     });
 
@@ -119,31 +113,54 @@ export default function PreviewNavApp(props: PreviewAppProps) {
               },
             ],
           },
-          {
-            id: 'prod-audio',
-            slug: 'orbit-earbuds',
-            name: 'Orbit Earbuds',
-            price: 95000,
-            currency: 'NGN',
-            available: true,
-            image: null,
-            canonicalPath: '/products/orbit-earbuds',
-            variants: [],
-          },
         ],
       },
     };
 
-    const rpcProducts = bootstrap.catalog.products.map((p, idx) => ({
-      ...p,
-      brand: idx === 0 ? 'Orbit' : 'OrbitAudio',
+    const mkRpcRow = (
+      id: string,
+      slug: string,
+      name: string,
+      cat: string,
+      price: number
+    ) => ({
+      id,
+      slug,
+      name,
+      brand: cat === 'audio' ? 'OrbitAudio' : 'Orbit',
       condition: 'New',
-      categorySlug: idx === 0 ? 'phones' : 'audio',
-      priceNgn: p.price,
+      categorySlug: cat,
+      price,
+      priceNgn: price,
+      currency: 'NGN',
+      available: true,
       inStock: true,
-    }));
+      variants: [],
+    });
+    const page1Products = [
+      {
+        ...bootstrap.catalog.products[0],
+        brand: 'Orbit',
+        condition: 'New',
+        categorySlug: 'phones',
+        priceNgn: 850000,
+        inStock: true,
+      },
+      ...Array.from({ length: 47 }, (_, i) =>
+        mkRpcRow(
+          `prod-pad-${i}`,
+          `orbit-pad-${i}`,
+          `Pad ${i}`,
+          'phones',
+          100000
+        )
+      ),
+    ];
+    const page2Products = [
+      mkRpcRow('prod-audio', 'orbit-earbuds', 'Orbit Earbuds', 'audio', 95000),
+    ];
     const anonClient = {
-      rpc: vi.fn(async (fn: string) => ({
+      rpc: vi.fn(async (fn: string, args?: { p_page?: number }) => ({
         data:
           fn === 'search_edge_storefront_catalog'
             ? {
@@ -151,8 +168,8 @@ export default function PreviewNavApp(props: PreviewAppProps) {
                 generation: 5,
                 availabilityGeneration: 2,
                 categoryExists: true,
-                products: rpcProducts,
-                facets: { brands: [], conditions: [], totalMatches: 2 },
+                products: args?.p_page === 2 ? page2Products : page1Products,
+                facets: { brands: [], conditions: [], totalMatches: 49 },
               }
             : null,
         error: null,
@@ -231,47 +248,29 @@ export default function PreviewNavApp(props: PreviewAppProps) {
 
     const commerce = await waitFor(
       () =>
-        (
-          dom.window as unknown as {
-            __previewCommerce?: {
-              catalog: {
-                collection: (h: string) => Promise<{
-                  status: string;
-                  value?: { products: Array<{ slug: string }> };
-                }>;
-                product: (h: string) => Promise<{
-                  status: string;
-                  value?: { id: string; slug: string; price: number };
-                }>;
-                variants: (
-                  id: string
-                ) => Promise<{ status: string; value?: unknown[] }>;
-              };
-              navigation: {
-                go: (p: string) => Promise<{ status: string }>;
-              };
-            };
-          }
-        ).__previewCommerce
+        (dom.window as unknown as { __previewCommerce?: ExperienceCommerce })
+          .__previewCommerce
     );
 
     const audioCollection = await commerce.catalog.collection('audio');
     expect(audioCollection.status).toBe('ok');
-    expect(audioCollection.value?.products.map((p) => p.slug)).toEqual([
-      'orbit-earbuds',
-    ]);
+    if (audioCollection.status === 'ok') {
+      expect(audioCollection.value.products.map((p) => p.slug)).toEqual([
+        'orbit-earbuds',
+      ]);
+    }
 
     const phoneLookup = await commerce.catalog.product('orbit-phone');
-    expect(phoneLookup.status).toBe('ok');
-    expect(phoneLookup.value).toMatchObject({
-      id: 'prod-phone',
-      slug: 'orbit-phone',
-      price: 850000,
+    expect(phoneLookup).toMatchObject({
+      status: 'ok',
+      value: { id: 'prod-phone', slug: 'orbit-phone', price: 850000 },
     });
 
     const variantsLookup = await commerce.catalog.variants('prod-phone');
     expect(variantsLookup.status).toBe('ok');
-    expect(variantsLookup.value).toHaveLength(1);
+    if (variantsLookup.status === 'ok') {
+      expect(variantsLookup.value).toHaveLength(1);
+    }
 
     const navRes = await commerce.navigation.go('/collections/audio');
     expect(navRes.status).toBe('ok');
@@ -279,6 +278,11 @@ export default function PreviewNavApp(props: PreviewAppProps) {
       dom.window.document.body.textContent?.includes('collection:orbit-earbuds')
         ? true
         : null
+    );
+    expect(
+      dom.window.document.querySelector('img')?.getAttribute('data-brand')
+    ).toMatch(
+      /^http:\/\/127\.0\.0\.1:4321\/resource\/[a-f0-9]{64}\/assets\/brand-mark$/
     );
 
     expect(

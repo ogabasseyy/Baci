@@ -82,52 +82,74 @@ export async function snapshotWorkerPreviewCatalog(
   }
 
   try {
-    const res = await client.rpc('search_edge_storefront_catalog', {
-      p_merchant_id: ctx.merchantId,
-      p_limit: 48,
-      p_page: 1,
-    });
-    const payload =
-      res.data && typeof res.data === 'object'
-        ? (res.data as Record<string, unknown>)
-        : null;
-    const rows = Array.isArray(payload?.products) ? payload.products : [];
-    for (const raw of rows) {
-      if (!raw || typeof raw !== 'object') continue;
-      const row = raw as Record<string, unknown>;
-      const id = typeof row.id === 'string' ? row.id : '';
-      if (!id) continue;
-      const existing = byId.get(id) ?? {};
-      const imgObj =
-        row.image && typeof row.image === 'object'
-          ? (row.image as Record<string, unknown>)
-          : undefined;
-      const imageUrl = mapPreviewAssetUrl(
-        row.imageUrl ?? existing.imageUrl,
-        imgObj?.assetId,
-        assetEntries
-      );
-      const priceVal =
-        typeof row.priceNgn === 'number'
-          ? row.priceNgn
-          : typeof row.price === 'number'
-            ? row.price
-            : Number(existing.price ?? 0);
-      const inStockVal =
-        typeof row.available === 'boolean'
-          ? row.available
-          : typeof row.inStock === 'boolean'
-            ? row.inStock
-            : existing.available !== false;
-      byId.set(id, {
-        ...existing,
-        ...row,
-        price: priceVal,
-        priceNgn: priceVal,
-        available: inStockVal,
-        inStock: inStockVal,
-        ...(imageUrl ? { imageUrl } : {}),
+    const seenRpcIds = new Set<string>();
+    for (let page = 1; page <= 20; page++) {
+      const res = await client.rpc('search_edge_storefront_catalog', {
+        p_merchant_id: ctx.merchantId,
+        p_limit: 48,
+        p_page: page,
       });
+      const payload =
+        res.data && typeof res.data === 'object'
+          ? (res.data as Record<string, unknown>)
+          : null;
+      const rows = Array.isArray(payload?.products) ? payload.products : [];
+      let newOnPage = 0;
+      for (const raw of rows) {
+        if (!raw || typeof raw !== 'object') continue;
+        const row = raw as Record<string, unknown>;
+        const id = typeof row.id === 'string' ? row.id : '';
+        if (!id) continue;
+        if (!seenRpcIds.has(id)) {
+          seenRpcIds.add(id);
+          newOnPage++;
+        }
+        const existing = byId.get(id) ?? {};
+        const imgObj =
+          row.image && typeof row.image === 'object'
+            ? (row.image as Record<string, unknown>)
+            : undefined;
+        const imageUrl = mapPreviewAssetUrl(
+          row.imageUrl ?? existing.imageUrl,
+          imgObj?.assetId,
+          assetEntries
+        );
+        const priceVal =
+          typeof row.priceNgn === 'number'
+            ? row.priceNgn
+            : typeof row.price === 'number'
+              ? row.price
+              : Number(existing.price ?? 0);
+        const inStockVal =
+          typeof row.available === 'boolean'
+            ? row.available
+            : typeof row.inStock === 'boolean'
+              ? row.inStock
+              : existing.available !== false;
+        byId.set(id, {
+          ...existing,
+          ...row,
+          price: priceVal,
+          priceNgn: priceVal,
+          available: inStockVal,
+          inStock: inStockVal,
+          ...(imageUrl ? { imageUrl } : {}),
+        });
+      }
+      const facets =
+        payload?.facets && typeof payload.facets === 'object'
+          ? (payload.facets as { totalMatches?: unknown })
+          : undefined;
+      const totalMatches =
+        typeof facets?.totalMatches === 'number' ? facets.totalMatches : 0;
+      if (
+        rows.length < 48 ||
+        newOnPage === 0 ||
+        (totalMatches > 0 && seenRpcIds.size >= totalMatches) ||
+        byId.size >= 512
+      ) {
+        break;
+      }
     }
   } catch {
     // Keep bootstrap-derived preview catalog if custom RPC mock omits search.
@@ -223,7 +245,8 @@ export function rewriteWorkerPreviewAssetUrls(
 
 export function injectWorkerPreviewBootstrapState(
   html: string,
-  previewCatalog: EmbeddedPreviewCatalog
+  previewCatalog: EmbeddedPreviewCatalog,
+  assetEntries: Readonly<Record<string, string>> = {}
 ): string {
   const markerIndex = html.indexOf(STATE_MARKER);
   if (markerIndex === -1) return html;
@@ -233,10 +256,17 @@ export function injectWorkerPreviewBootstrapState(
   const rawJson = html.slice(contentStart, contentEnd).trim();
   if (!rawJson) return html;
   const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+  const previewAssets = Object.fromEntries(
+    Object.entries(assetEntries).map(([id, rawUrl]) => [
+      id,
+      new URL(rawUrl).href,
+    ])
+  );
   const sanitizedState: Record<string, unknown> = {
     ...parsed,
     workerOrigin: null,
     previewCatalog,
+    previewAssets,
   };
   return (
     html.slice(0, contentStart) +

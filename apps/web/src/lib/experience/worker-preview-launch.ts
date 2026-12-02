@@ -171,7 +171,11 @@ export async function consumeWorkerPreviewLaunch(
         assetEntries,
         options.anonClient
       );
-      rewritten = injectWorkerPreviewBootstrapState(rewritten, previewCatalog);
+      rewritten = injectWorkerPreviewBootstrapState(
+        rewritten,
+        previewCatalog,
+        assetEntries
+      );
       await requireExperienceOwner(ctx);
       return rewritten;
     }

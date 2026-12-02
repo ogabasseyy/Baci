@@ -1,0 +1,229 @@
+// @vitest-environment node
+import type { PublicBootstrap } from '@baci/shared/experience';
+import { describe, expect, it, vi } from 'vitest';
+import { snapshotWorkerPreviewCatalog } from './worker-preview-state';
+
+describe('worker-preview multi-category snapshot enrichment', () => {
+  it('retains secondary product_categories memberships and active empty categories onto EmbeddedPreviewCatalog', async () => {
+    const merchantId = '20000000-0000-4000-8000-000000000001';
+    const bootstrap: PublicBootstrap = {
+      merchantSlug: 'orbit-gadgets',
+      assets: {},
+      capabilities: ['catalog.read'],
+      currency: 'NGN',
+      route: {
+        epoch: 1,
+        routeId: 'home',
+        canonicalPath: '/',
+        params: {},
+        publicDataRevision: '1:1',
+      },
+      catalog: {
+        revision: '1:1',
+        products: [
+          {
+            id: 'prod-1',
+            slug: 'orbit-phone',
+            name: 'Orbit Phone',
+            price: 850000,
+            currency: 'NGN',
+            image: null,
+            available: true,
+            variants: [],
+          },
+        ],
+      },
+    };
+
+    const categoriesData = [
+      { id: 'cat-phones', slug: 'phones', name: 'Phones' },
+      { id: 'cat-sale', slug: 'sale', name: 'Flash Sale' },
+      { id: 'cat-empty', slug: 'coming-soon', name: 'Coming Soon' },
+    ];
+    const productCategoriesData = [
+      { product_id: 'prod-1', category_id: 'cat-sale' },
+    ];
+
+    const makeBuilder = (rows: unknown[]) => {
+      const builder = {
+        select: () => builder,
+        eq: () => builder,
+        in: () => builder,
+        limit: async () => ({ data: rows, error: null }),
+      };
+      return builder;
+    };
+
+    const mockClient = {
+      rpc: vi.fn(async () => ({
+        data: {
+          merchantId,
+          generation: 1,
+          availabilityGeneration: 1,
+          categoryExists: true,
+          products: [
+            {
+              id: 'prod-1',
+              slug: 'orbit-phone',
+              name: 'Orbit Phone',
+              categorySlug: 'phones',
+              categoryId: 'cat-phones',
+              price: 850000,
+              priceNgn: 850000,
+              available: true,
+              inStock: true,
+              variants: [],
+            },
+          ],
+          facets: { brands: [], conditions: [], totalMatches: 1 },
+        },
+        error: null,
+      })),
+      from: vi.fn((table: string) =>
+        table === 'categories'
+          ? makeBuilder(categoriesData)
+          : makeBuilder(productCategoriesData)
+      ),
+    } as never;
+
+    const snap = await snapshotWorkerPreviewCatalog(
+      { merchantId },
+      bootstrap,
+      {},
+      mockClient
+    );
+
+    expect(snap.products).toHaveLength(1);
+    expect(snap.products[0]).toMatchObject({
+      id: 'prod-1',
+      categorySlug: 'phones',
+      categoryId: 'cat-phones',
+      categorySlugs: expect.arrayContaining(['phones', 'sale']),
+      categoryIds: expect.arrayContaining(['cat-phones', 'cat-sale']),
+    });
+    expect(snap.categories).toEqual(
+      expect.arrayContaining([
+        { id: 'cat-phones', slug: 'phones', name: 'Phones' },
+        { id: 'cat-sale', slug: 'sale', name: 'Flash Sale' },
+        { id: 'cat-empty', slug: 'coming-soon', name: 'Coming Soon' },
+      ])
+    );
+  });
+
+  it('degrades gracefully when clients omit from, throw, or return category/product_categories errors', async () => {
+    const { enrichWorkerPreviewCategoryMemberships } = await import(
+      './worker-preview-categories'
+    );
+    const merchantId = '20000000-0000-4000-8000-000000000001';
+    const bootstrap: PublicBootstrap = {
+      merchantSlug: 'orbit-gadgets',
+      assets: {},
+      capabilities: ['catalog.read'],
+      currency: 'NGN',
+      route: {
+        epoch: 1,
+        routeId: 'collection',
+        canonicalPath: '/collections/sale',
+        params: { handle: 'sale' },
+        publicDataRevision: '1:1',
+      },
+      catalog: {
+        revision: '1:1',
+        products: [
+          {
+            id: 'prod-1',
+            slug: 'orbit-phone',
+            name: 'Orbit Phone',
+            price: 850000,
+            currency: 'NGN',
+            image: null,
+            available: true,
+            variants: [],
+          },
+        ],
+      },
+    };
+    const byId = new Map<string, Record<string, unknown>>([
+      ['prod-1', { id: 'prod-1', categorySlug: 'phones' }],
+    ]);
+
+    // 1. RPC-only client without from -> preserves route + primary category without throwing
+    const noFromCats = await enrichWorkerPreviewCategoryMemberships({
+      merchantId,
+      bootstrap,
+      byId,
+      anonClient: { rpc: vi.fn() } as never,
+    });
+    expect(noFromCats.map((c) => c.slug)).toEqual(
+      expect.arrayContaining(['sale', 'phones'])
+    );
+
+    // 2. Throwing anonClient.from falls back to supabase client where product_categories returns an error
+    const errBuilder = (data: unknown, error: unknown) => {
+      const b = {
+        select: () => b,
+        eq: () => b,
+        in: () => b,
+        limit: async () => ({ data, error }),
+      };
+      return b;
+    };
+    const partialCats = await enrichWorkerPreviewCategoryMemberships({
+      merchantId,
+      bootstrap,
+      byId,
+      anonClient: {
+        from: () => {
+          throw new Error('DB_UNAVAILABLE');
+        },
+      } as never,
+      supabase: {
+        from: (t: string) =>
+          t === 'categories'
+            ? errBuilder(
+                [{ id: 'cat-deals', slug: 'deals', name: 'Deals' }],
+                null
+              )
+            : errBuilder(null, { message: 'RLS_DENIED' }),
+      },
+    });
+    expect(partialCats).toEqual(
+      expect.arrayContaining([
+        { id: 'cat-deals', slug: 'deals', name: 'Deals' },
+      ])
+    );
+
+    // 3. Multi-page categories (>200 rows) retain empty categories beyond page 1
+    const page1 = Array.from({ length: 200 }, (_, i) => ({
+      id: `cat-${i + 1}`,
+      slug: `slug-${i + 1}`,
+      name: `Cat ${i + 1}`,
+    }));
+    const page2 = [{ id: 'cat-201', slug: 'overflow-empty', name: 'Overflow' }];
+    const pagedBuilder = {
+      select: () => pagedBuilder,
+      eq: () => pagedBuilder,
+      in: () => pagedBuilder,
+      order: () => pagedBuilder,
+      range: async (from: number) => ({
+        data: from === 0 ? page1 : page2,
+        error: null,
+      }),
+      limit: async () => ({ data: [], error: null }),
+    };
+    const pagedCats = await enrichWorkerPreviewCategoryMemberships({
+      merchantId,
+      bootstrap,
+      byId: new Map(),
+      supabase: {
+        from: (t: string) =>
+          t === 'categories' ? pagedBuilder : errBuilder([], null),
+      },
+    });
+    expect(pagedCats).toEqual(
+      expect.arrayContaining([
+        { id: 'cat-201', slug: 'overflow-empty', name: 'Overflow' },
+      ])
+    );
+  });
+});

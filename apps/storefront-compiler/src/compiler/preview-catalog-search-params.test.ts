@@ -16,20 +16,9 @@ describe('preview-catalog dynamic search route parameters', () => {
       ],
       URL,
       URLSearchParams,
-      decodeURIComponent,
-      encodeURIComponent,
-      Number,
-      Array,
-      Object,
-      Map,
-      Set,
-      String,
-      Boolean,
-      Math,
-      Promise,
     };
     vm.runInNewContext(
-      `${buildDeclaredRouteMatcherSnippet()}\n${buildHostBootstrapStateSnippet()}\n${buildRouteEnrichmentMergeSnippet()}\nglobalThis.resolveRoute = resolvePreviewRoutePayload; globalThis.queryPreview = queryEmbeddedPreviewCatalog;`,
+      `${buildDeclaredRouteMatcherSnippet()}\n${buildHostBootstrapStateSnippet()}\n${buildRouteEnrichmentMergeSnippet()}\nglobalThis.resolveRoute = resolvePreviewRoutePayload; globalThis.queryPreview = queryEmbeddedPreviewCatalog; globalThis.normProd = normalizeHostBootstrapProduct;`,
       ctx
     );
 

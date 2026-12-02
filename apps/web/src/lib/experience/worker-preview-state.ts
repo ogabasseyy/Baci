@@ -2,6 +2,11 @@ import type { PublicBootstrap } from '@baci/shared/experience';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ExperienceContext } from './authorization';
 import { createBootstrapEdgeCatalogClient } from './worker-preview-catalog-client';
+import {
+  enrichWorkerPreviewCategoryMemberships,
+  type PreviewCatalogCategory,
+  pickNonEmptyStrings,
+} from './worker-preview-categories';
 
 export interface PreviewCatalogFacetBucket {
   value: string;
@@ -11,6 +16,7 @@ export interface PreviewCatalogFacetBucket {
 export interface EmbeddedPreviewCatalog {
   revision: string;
   products: Record<string, unknown>[];
+  categories?: PreviewCatalogCategory[];
   facets: {
     brands: PreviewCatalogFacetBucket[];
     conditions: PreviewCatalogFacetBucket[];
@@ -43,18 +49,6 @@ function mapPreviewAssetUrl(
     return rawUrl;
   }
   return '';
-}
-
-function pickNonEmptyStrings(
-  source: Record<string, unknown>,
-  keys: readonly string[]
-): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const key of keys) {
-    const val = source[key];
-    if (typeof val === 'string' && val.length > 0) out[key] = val;
-  }
-  return out;
 }
 
 export async function snapshotWorkerPreviewCatalog(
@@ -180,6 +174,13 @@ export async function snapshotWorkerPreviewCatalog(
     // Keep bootstrap-derived preview catalog if custom RPC mock omits search.
   }
 
+  const categories = await enrichWorkerPreviewCategoryMemberships({
+    merchantId: ctx.merchantId,
+    bootstrap,
+    byId,
+    anonClient,
+    supabase: ctx.supabase,
+  });
   const products = [...byId.values()];
   const brandCounts = new Map<string, number>();
   const condCounts = new Map<string, number>();
@@ -192,6 +193,7 @@ export async function snapshotWorkerPreviewCatalog(
   return {
     revision: bootstrap.catalog.revision,
     products,
+    ...(categories.length > 0 ? { categories } : {}),
     facets: {
       brands: Array.from(brandCounts, ([value, count]) => ({ value, count })),
       conditions: Array.from(condCounts, ([value, count]) => ({

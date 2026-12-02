@@ -73,20 +73,44 @@ function readPreviewCatalogSourceRows(initialProps, liveBootstrap, runtimeAssets
   return out;
 }
 
+function rowHasCategoryMeta(r) {
+  return Boolean(
+    (r.categorySlug && r.categorySlug !== 'catalog') ||
+      r.categoryId ||
+      (Array.isArray(r.categorySlugs) && r.categorySlugs.length > 0) ||
+      (Array.isArray(r.categoryIds) && r.categoryIds.length > 0)
+  );
+}
+
+function rowMatchesCategory(r, wantSlugLower, wantId) {
+  if (wantSlugLower) {
+    const prim = String(r.categorySlug || '').toLowerCase();
+    const list = Array.isArray(r.categorySlugs) ? r.categorySlugs : [];
+    if (prim !== wantSlugLower && !list.some((s) => typeof s === 'string' && s.toLowerCase() === wantSlugLower)) {
+      return false;
+    }
+  }
+  if (wantId) {
+    const primId = String(r.categoryId || '');
+    const idList = Array.isArray(r.categoryIds) ? r.categoryIds : [];
+    if (primId !== wantId && !idList.some((id) => String(id || '') === wantId)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function queryEmbeddedPreviewCatalog(initialProps, op, rawParam, runtimeAssets, enrichedCache, activePathname) {
   const rows = readPreviewCatalogSourceRows(initialProps, null, runtimeAssets, enrichedCache, activePathname || '', false);
   const rev = String(initialProps?.previewCatalog?.revision || initialProps?.publicDataRevision || '0');
+  const catalogCats = Array.isArray(initialProps?.previewCatalog?.categories) ? initialProps.previewCatalog.categories : [];
   if (op === 'collection') {
-    const hasCatMeta = rows.some((r) => Boolean(r.categorySlug || r.categoryId));
+    const hasCatMeta = rows.some(rowHasCategoryMeta) || catalogCats.length > 0;
     const lower = rawParam.toLowerCase();
     const products =
       rawParam === 'all' || !hasCatMeta
         ? rows
-        : rows.filter(
-            (r) =>
-              String(r.categorySlug || '').toLowerCase() === lower ||
-              String(r.categoryId || '') === rawParam
-          );
+        : rows.filter((r) => rowMatchesCategory(r, lower, '') || rowMatchesCategory(r, '', rawParam));
     return { status: 'ok', value: { revision: rev, handle: rawParam, products } };
   }
   if (op === 'product') {
@@ -96,7 +120,7 @@ function queryEmbeddedPreviewCatalog(initialProps, op, rawParam, runtimeAssets, 
     const cat = segs.length === 2 ? segs[0].toLowerCase() : '';
     const found = rows.find(
       (r) =>
-        (!cat || !r.categorySlug || String(r.categorySlug).toLowerCase() === cat) &&
+        (!cat || !rowHasCategoryMeta(r) || rowMatchesCategory(r, cat, '')) &&
         (r.slug === target ||
           r.id === target ||
           r.sku === target ||
@@ -221,22 +245,28 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
           ''
         : sp.get('q') || params.filter || '';
     const q = rawQ.trim().toLowerCase();
-    const hasCatMeta = rows.some((r) => Boolean(r.categorySlug || r.categoryId));
+    const catalogCats = Array.isArray(initialProps?.previewCatalog?.categories) ? initialProps.previewCatalog.categories : [];
+    const hasCatMeta = rows.some(rowHasCategoryMeta) || catalogCats.length > 0;
+    const matchedCatEntry =
+      catSlug || catId
+        ? catalogCats.find(
+            (c) =>
+              c &&
+              (!catSlug || String(c.slug || '').toLowerCase() === catSlug) &&
+              (!catId || String(c.id || '') === catId)
+          )
+        : null;
     const catExists =
       !hasCatMeta ||
       (!catSlug && !catId) ||
-      rows.some(
-        (r) =>
-          (!catSlug || String(r.categorySlug || '').toLowerCase() === catSlug) &&
-          (!catId || String(r.categoryId || '') === catId)
-      );
+      Boolean(matchedCatEntry) ||
+      rows.some((r) => rowMatchesCategory(r, catSlug, catId));
     if (view === 'collection' && (catSlug || catId) && !catExists) {
       view = 'not_found';
       title = 'Category Not Found';
     } else {
       const filtered = rows.filter((r) => {
-        if (catSlug && hasCatMeta && String(r.categorySlug || '').toLowerCase() !== catSlug) return false;
-        if (catId && hasCatMeta && String(r.categoryId || '') !== catId) return false;
+        if ((catSlug || catId) && hasCatMeta && !rowMatchesCategory(r, catSlug, catId)) return false;
         if (brand && String(r.brand || '').toLowerCase() !== brand) return false;
         if (cond && String(r.condition || '').toLowerCase() !== cond) return false;
         if (q) {
@@ -255,7 +285,7 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
       title =
         view === 'search'
           ? 'Search Catalog'
-          : categoryParam || catId || params.brand || params.condition || params.filter || rawCat || 'Collection';
+          : matchedCatEntry?.name || categoryParam || catId || params.brand || params.condition || params.filter || rawCat || 'Collection';
     }
   }
   return {

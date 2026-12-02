@@ -52,7 +52,7 @@ function resolveWorkerCatalogOrigin(initialProps) {
 }
 ${buildPreviewCatalogFallbackSnippet()}
 
-function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAsset) {
+function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAsset, allowCacheWrite = true) {
   const hostAid = live?.image && typeof live.image === 'object' && typeof live.image.assetId === 'string' ? live.image.assetId : '';
   const hostAssetUrl = hostAid && assetsTarget && typeof assetsTarget[hostAid] === 'string' ? assetsTarget[hostAid] : '';
   const keepRowCanon =
@@ -77,13 +77,36 @@ function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAss
           : typeof row.sku === 'string' && !(typeof live?.sku === 'string' && live.sku === '')
             ? row.sku
             : '',
-      categoryId: typeof row.categoryId === 'string' ? row.categoryId : '',
+      categoryId: typeof live?.categoryId === 'string' ? live.categoryId : typeof row.categoryId === 'string' ? row.categoryId : '',
+      categorySlugs: Array.isArray(live?.categorySlugs)
+        ? live.categorySlugs
+        : Array.isArray(row.categorySlugs) &&
+            typeof live?.categorySlug === 'string' &&
+            live.categorySlug &&
+            live.categorySlug !== 'catalog' &&
+            typeof row.categorySlug === 'string' &&
+            row.categorySlug &&
+            row.categorySlug.toLowerCase() !== live.categorySlug.toLowerCase()
+          ? row.categorySlugs.filter(
+              (s) => typeof s === 'string' && s.toLowerCase() !== row.categorySlug.toLowerCase()
+            )
+          : row.categorySlugs,
+      categoryIds: Array.isArray(live?.categoryIds)
+        ? live.categoryIds
+        : Array.isArray(row.categoryIds) &&
+            typeof live?.categoryId === 'string' &&
+            typeof row.categoryId === 'string' &&
+            row.categoryId &&
+            row.categoryId !== live.categoryId
+          ? row.categoryIds.filter((id) => String(id || '') !== row.categoryId)
+          : row.categoryIds,
       imageUrl: preferHostAsset && hostAssetUrl ? hostAssetUrl : row.imageUrl,
       imageAlt: preferHostAsset && typeof live?.image?.alt === 'string' && live.image.alt ? live.image.alt : row.imageAlt,
     },
     assetsTarget,
     row.categorySlug || '',
-    cacheToRead
+    cacheToRead,
+    allowCacheWrite
   );
 }
 
@@ -147,7 +170,7 @@ async function mergeEnrichedRouteWithLiveBootstrap(
   const resolveUncappedRow = async (row, isExhaustive) => {
     if (!row || typeof row !== 'object') return null;
     const live = (row.id && hostById.get(row.id)) || (row.slug && hostBySlug.get(row.slug)) || null;
-    if (live) return applyLiveRowOverlay(row, live, effectiveAssetsTarget, enrichedCache, !allowCacheWrite);
+    if (live) return applyLiveRowOverlay(row, live, effectiveAssetsTarget, enrichedCache, !allowCacheWrite, allowCacheWrite);
     if (isExhaustive) return null;
     const slug = typeof row.slug === 'string' ? row.slug.trim() : '';
     if (verifyHostProduct && slug.length > 0) {
@@ -159,7 +182,7 @@ async function mergeEnrichedRouteWithLiveBootstrap(
       const res = await checkPromise;
       if (res && res.status === 'error' && res.code === 'NOT_FOUND') return null;
       if (res && res.status === 'ok' && res.value && typeof res.value === 'object') {
-        return applyLiveRowOverlay(row, res.value, effectiveAssetsTarget, enrichedCache, !allowCacheWrite);
+        return applyLiveRowOverlay(row, res.value, effectiveAssetsTarget, enrichedCache, !allowCacheWrite, allowCacheWrite);
       }
     }
     return normalizeHostBootstrapProduct(
@@ -170,7 +193,8 @@ async function mergeEnrichedRouteWithLiveBootstrap(
       },
       effectiveAssetsTarget,
       row.categorySlug || '',
-      enrichedCache
+      enrichedCache,
+      allowCacheWrite
     );
   };
   const products = [];

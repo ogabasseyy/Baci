@@ -87,6 +87,8 @@ function matchesBootstrapProductTarget(p, matched, routeObj, pathname, routeScop
   };
   for (const ck of ['category', 'categorySlug', 'collection', 'collectionSlug']) {
     if (merged[ck]) {
+      const wantLower = merged[ck].toLowerCase();
+      if (Array.isArray(p.categorySlugs) && p.categorySlugs.some((s) => typeof s === 'string' && s.toLowerCase() === wantLower)) continue;
       const ownCat =
         (typeof p.categorySlug === 'string' && p.categorySlug.length > 0 && p.categorySlug !== 'catalog' ? p.categorySlug : '') ||
         pCanonParams?.category ||
@@ -99,6 +101,7 @@ function matchesBootstrapProductTarget(p, matched, routeObj, pathname, routeScop
   }
   for (const cik of ['categoryId', 'collectionId']) {
     if (merged[cik]) {
+      if (Array.isArray(p.categoryIds) && p.categoryIds.some((id) => String(id || '') === merged[cik])) continue;
       const ownCid = (typeof p.categoryId === 'string' && p.categoryId) || pCanonParams?.categoryId || pCanonParams?.collectionId || '';
       if (!verifyQual(merged[cik], ownCid)) return false;
     }

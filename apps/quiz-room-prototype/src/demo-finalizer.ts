@@ -25,6 +25,10 @@ export interface DemoFinalizerEnv {
     records: readonly QuizPrivateResultRecord[]
   ): Promise<void>;
   markRoundReconciled(eventId: string, publishedAtMs: number): Promise<void>;
+  publishEventCommitMarker?(
+    eventId: string,
+    publishedAtMs: number
+  ): Promise<void>;
 }
 
 export interface DemoReconcileResult {
@@ -245,6 +249,7 @@ export async function reconcileDemoRound(
       env.materializeShard(shardName, eventMeta, records)
     )
   );
+  await env.publishEventCommitMarker?.(eventId, publishedAtMs);
 
   if (!override && !soloInstant) {
     await env.markRoundReconciled(eventId, publishedAtMs);

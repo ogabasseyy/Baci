@@ -13,9 +13,17 @@ const mockGetQuizAttestationHeaders = jest.fn();
 jest.mock('./quiz-request', () => ({
   QUIZ_CONTRACT_HEADER: 'X-Baci-Quiz-Contract',
   QUIZ_CONTRACT_VERSION: '2',
+  QUIZ_EDGE_READ_TIMEOUT_MS: 4_000,
   QUIZ_REQUEST_TIMEOUT_MS: 15_000,
   getQuizAppMetadata: () => ({ appVersion: '2.11.0', platform: 'android' }),
+  isSafeQuizEdgeBaseUrl: (url: string) => url.startsWith('https://'),
   requestQuizV2: (...args: unknown[]) => mockRequestQuizV2(...args),
+}));
+
+jest.mock('@/services/quiz-auth-headers', () => ({
+  getQuizAuthHeaders: jest.fn(async () => ({
+    headers: { Authorization: 'Bearer test-jwt' },
+  })),
 }));
 
 jest.mock('./quiz-app-attestation', () => ({
@@ -157,5 +165,57 @@ describe('quiz-edge-transport', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(res.status).toBe('submitted_pending_results');
+  });
+
+  it('automatically requests attestation challenge and retries startQuizEdgeAttempt on QUIZ_ATTESTATION_REQUIRED', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({
+          code: 'QUIZ_ATTESTATION_REQUIRED',
+          error: 'Attestation nonce required',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ nonce: 'bqc1.test.nonce', expiresAtMs: 999999 }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => MOCK_ATTEMPT_RESPONSE,
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const started = await startQuizEdgeAttempt(
+      { ...MOCK_CHECK_IN, edgeBaseUrl: 'https://quiz-edge.ogabassey.com' },
+      {
+        acceptedRulesVersion: 'live-v1',
+        eventId: EVENT_ID,
+        integrityTier: 'device',
+        startRequestId: '88888888-8888-4888-8888-888888888888',
+        termsAccepted: true,
+      }
+    );
+
+    expect(started.attemptId).toBe(ATTEMPT_ID);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      'https://quiz-edge.ogabassey.com/api/quiz/attestation/challenge',
+      expect.objectContaining({ method: 'POST' })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      `https://quiz-edge.ogabassey.com/api/quiz/events/${EVENT_ID}/start`,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'X-Baci-Quiz-Attestation-Nonce': 'bqc1.test.nonce',
+        }),
+      })
+    );
   });
 });

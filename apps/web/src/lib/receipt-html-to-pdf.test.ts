@@ -76,6 +76,7 @@ describe('invoice HTML PDF isolation', () => {
     const handle = mocks.on.mock.calls[0][1];
     for (const url of [
       'https://example.com/logo',
+      'https://example.com/inter-naira.woff2',
       'http://169.254.169.254/',
       'file:///etc/passwd',
     ]) {
@@ -87,13 +88,18 @@ describe('invoice HTML PDF isolation', () => {
       handle(request);
       expect(request.abort).toHaveBeenCalledOnce();
     }
-    const request = {
-      url: () => 'data:image/png;base64,AQID',
-      abort: vi.fn().mockResolvedValue(undefined),
-      continue: vi.fn().mockResolvedValue(undefined),
-    };
-    handle(request);
-    expect(request.continue).toHaveBeenCalledOnce();
+    for (const url of [
+      'data:image/png;base64,AQID',
+      'data:font/woff2;base64,d09GMgAB',
+    ]) {
+      const request = {
+        url: () => url,
+        abort: vi.fn().mockResolvedValue(undefined),
+        continue: vi.fn().mockResolvedValue(undefined),
+      };
+      handle(request);
+      expect(request.continue).toHaveBeenCalledOnce();
+    }
   });
   it('rejects an invoice when a required external asset is blocked', async () => {
     mocks.setContent.mockImplementationOnce(async () => {

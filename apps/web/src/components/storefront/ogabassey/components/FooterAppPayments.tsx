@@ -27,7 +27,7 @@ export function FooterAppPayments() {
               alt="Download on the App Store"
               width={120}
               height={40}
-              className="h-10 w-auto"
+              className="h-10 w-[120px]"
             />
           </a>
         ) : null}
@@ -43,7 +43,7 @@ export function FooterAppPayments() {
             alt="Get it on Google Play"
             width={135}
             height={40}
-            className="h-10 w-auto"
+            className="h-10 w-[135px]"
           />
         </a>
       </div>

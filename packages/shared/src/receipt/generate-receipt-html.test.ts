@@ -552,4 +552,15 @@ describe('generateReceiptHtml', () => {
 
     expect(html).not.toContain('owner-private@gmail.com');
   });
+
+  it('embeds the Inter Naira WOFF2 subset for U+20A6 so Naira renders without external font fetches', () => {
+    const html = generateReceiptHtml(
+      createReceiptOrder({ currency: 'NGN' }),
+      createReceiptMerchant()
+    );
+
+    expect(html).toContain("font-family: 'Inter Naira'");
+    expect(html).toContain('data:font/woff2;base64,');
+    expect(html).toContain('unicode-range: U+20A6');
+  });
 });

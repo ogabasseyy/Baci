@@ -44,7 +44,6 @@ export function CheckoutStepSection({
           type="button"
           onClick={onOpen}
           disabled={disabled}
-          aria-label={title}
           aria-describedby={
             completed && !active && summary ? `${id}-summary` : undefined
           }
@@ -63,18 +62,24 @@ export function CheckoutStepSection({
               {title}
             </span>
             {completed && !active && summary && (
-              <span
-                id={`${id}-summary`}
-                className="block mt-1 pl-8 text-xs font-normal text-gray-500 truncate"
-              >
-                {summary}
-              </span>
+              <>
+                {' '}
+                <span
+                  id={`${id}-summary`}
+                  className="block mt-1 pl-8 text-xs font-normal text-gray-500 truncate"
+                >
+                  {summary}
+                </span>
+              </>
             )}
           </span>
           {completed && !active && (
-            <span className="text-sm font-semibold text-store-primary underline-offset-4 hover:underline shrink-0">
-              Edit
-            </span>
+            <>
+              {' '}
+              <span className="text-sm font-semibold text-store-primary underline-offset-4 hover:underline shrink-0">
+                Edit
+              </span>
+            </>
           )}
         </button>
       </h2>

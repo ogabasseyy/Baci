@@ -191,6 +191,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
           EXPO_PUBLIC_API_URL: https://usebaci.com
+          EXPO_PUBLIC_QUIZ_EDGE_URL: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_URL || 'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev' }}
           EXPO_PUBLIC_OTA_UPDATES_URL: https://ota.ogabassey.com/api/manifest
           EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH || './certs/ota-code-signing.crt' }}
           EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID || vars.OTA_SIGNING_KEY_ID || 'main' }}
@@ -272,6 +273,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
           EXPO_PUBLIC_API_URL: https://usebaci.com
+          EXPO_PUBLIC_QUIZ_EDGE_URL: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_URL || 'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev' }}
           EXPO_PUBLIC_OTA_UPDATES_URL: https://ota.ogabassey.com/api/manifest
           EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH || './certs/ota-code-signing.crt' }}
           EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID || vars.OTA_SIGNING_KEY_ID || 'main' }}

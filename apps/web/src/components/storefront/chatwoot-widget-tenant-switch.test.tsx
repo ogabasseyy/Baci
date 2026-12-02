@@ -14,6 +14,13 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
 }));
 
+vi.mock('next/dynamic', async () => {
+  const { createLazyDynamicMock } = await import(
+    './lazy-dynamic-mock.test-support'
+  );
+  return createLazyDynamicMock();
+});
+
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
 }));

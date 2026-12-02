@@ -26,7 +26,9 @@ it('returns a public no-store tier-key DTO without auth or money operations', as
   expect(Object.keys(body)).toEqual([
     'availableTierKeys',
     'walletPayableTierKeys',
+    'usdtWalletEnabled',
   ]);
+  expect(body.usdtWalletEnabled).toBe(false);
   expect(body.availableTierKeys).toContain('basic');
   expect(body.walletPayableTierKeys).toContain('basic');
   expect(JSON.stringify(body)).not.toContain('secret');
@@ -60,5 +62,6 @@ it('fails closed with a successful empty DTO when server capability is disabled'
   expect(await response.json()).toEqual({
     availableTierKeys: [],
     walletPayableTierKeys: [],
+    usdtWalletEnabled: false,
   });
 });

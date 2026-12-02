@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { NextResponse } from 'next/server';
 
 export interface SavingsGoalRow {
   break_fee_percent: number | string | null;
@@ -223,4 +224,43 @@ export function resolveCreateGoalRpcRow(data: unknown) {
   const rows = Array.isArray(data) ? data : [];
   const row = rows[0];
   return isCreateSavingsGoalRpcResult(row) ? row : null;
+}
+
+export function pastSavingsStartDateResponse(hasFingerprintMismatch = false) {
+  return NextResponse.json(
+    {
+      code: hasFingerprintMismatch
+        ? 'SAVINGS_START_DATE_IN_PAST_KEY_CONFLICT'
+        : 'SAVINGS_START_DATE_IN_PAST',
+      error: 'Choose a start date of today or later.',
+    },
+    { status: hasFingerprintMismatch ? 409 : 400 }
+  );
+}
+
+export function createSavingsGoalRpcErrorResponse(error: unknown) {
+  const rpcError = toSavingsRpcError(error);
+  if (
+    rpcError?.code === '22023' &&
+    rpcError.message === 'savings_start_date_in_past'
+  ) {
+    return pastSavingsStartDateResponse();
+  }
+  const status = mapSavingsRpcErrorStatus(
+    rpcError?.message ?? '',
+    rpcError?.code
+  );
+  if (status === 500) {
+    console.error('Failed to create savings goal', error);
+  }
+  return NextResponse.json(
+    {
+      code: rpcError?.code ?? 'SAVINGS_CREATE_FAILED',
+      error:
+        status === 500
+          ? 'Failed to create savings goal'
+          : (rpcError?.message ?? 'Failed to create savings goal'),
+    },
+    { status }
+  );
 }

@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { cacheInvalidationPurgeCausalKey } from '@/lib/cache-invalidation-purge-causal-key';
+import { createCacheInvalidationWriter } from '@/lib/cache-invalidation-writer';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { drainStorefrontCacheInvalidation } from '@/lib/drain-storefront-cache-invalidation';
-import { createServiceClient } from '@/lib/supabase/service';
 import { cacheInvalidationDrainCronResponseSchemas } from '@/schemas/cache-invalidation-drain-cron';
 
 export const maxDuration = 60;
@@ -17,9 +17,16 @@ export async function GET(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const writer = createCacheInvalidationWriter();
+  if (!writer) {
+    return NextResponse.json(
+      { error: 'Cache invalidation writer is not configured' },
+      { status: 503 }
+    );
+  }
+
   const startedAt = Date.now();
   const workerId = `next-cron-${startedAt}`;
-  const supabase = createServiceClient('event-pipeline');
   let claimed = 0;
   let completed = 0;
   let failed = 0;
@@ -28,19 +35,20 @@ export async function GET(request: Request): Promise<NextResponse> {
   // batches must finish siblings without repeating provider work.
   const completedCausalKeys = new Set<string>();
   while (claimed < TARGET_BUDGET && Date.now() - startedAt < CLAIM_CUTOFF_MS) {
-    const { data, error } = await supabase.rpc('claim_cache_invalidations', {
-      p_batch_size: Math.min(BATCH_SIZE, TARGET_BUDGET - claimed),
-      p_worker_id: workerId,
-    });
-    if (error) {
+    let rawClaims: unknown[];
+    try {
+      rawClaims = await writer.claimCacheInvalidations(
+        Math.min(BATCH_SIZE, TARGET_BUDGET - claimed),
+        workerId
+      );
+    } catch {
       return NextResponse.json(
         { error: 'Failed to claim invalidations' },
         { status: 500 }
       );
     }
-    const parsed = cacheInvalidationDrainCronResponseSchemas.claims.safeParse(
-      data ?? []
-    );
+    const parsed =
+      cacheInvalidationDrainCronResponseSchemas.claims.safeParse(rawClaims);
     if (!parsed.success) {
       return NextResponse.json(
         { error: 'Invalid claim payload' },
@@ -70,19 +78,23 @@ export async function GET(request: Request): Promise<NextResponse> {
             completedCausalKeys.add(causalKey);
           }
         }
-        const finish = await supabase.rpc('finish_cache_invalidation', {
-          p_claim_token: claim.claim_token,
-          p_generation: claim.generation,
-          p_merchant_id: claim.merchant_id,
-          p_succeeded: result.ok,
-          p_target_id: claim.target_id,
-          p_target_kind: claim.target_kind,
-          ...(result.ok ? {} : { p_error_code: result.errorCode }),
-          ...(result.ok || result.retryAfterSeconds === undefined
-            ? {}
-            : { p_retry_after_seconds: result.retryAfterSeconds }),
-        });
-        if (finish.error || finish.data !== true) {
+        try {
+          const persisted = await writer.finishCacheInvalidation({
+            claimToken: claim.claim_token,
+            generation: claim.generation,
+            merchantId: claim.merchant_id,
+            succeeded: result.ok,
+            targetId: claim.target_id,
+            targetKind: claim.target_kind,
+            ...(result.ok ? {} : { errorCode: result.errorCode }),
+            ...(result.ok || result.retryAfterSeconds === undefined
+              ? {}
+              : { retryAfterSeconds: result.retryAfterSeconds }),
+          });
+          if (!persisted) {
+            return { ok: false as const, persistFailed: true as const };
+          }
+        } catch {
           return { ok: false as const, persistFailed: true as const };
         }
         return { ok: result.ok, persistFailed: false as const };
@@ -100,14 +112,20 @@ export async function GET(request: Request): Promise<NextResponse> {
     }
   }
 
-  const deadLetterResult = await supabase.rpc(
-    'has_cache_invalidation_dead_letters'
-  );
+  let deadLetterRaw: unknown;
+  try {
+    deadLetterRaw = await writer.hasCacheInvalidationDeadLetters();
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to read invalidation alert state' },
+      { status: 500 }
+    );
+  }
   const deadLetters =
     cacheInvalidationDrainCronResponseSchemas.deadLetters.safeParse(
-      deadLetterResult.data
+      deadLetterRaw
     );
-  if (deadLetterResult.error || !deadLetters.success) {
+  if (!deadLetters.success) {
     return NextResponse.json(
       { error: 'Failed to read invalidation alert state' },
       { status: 500 }

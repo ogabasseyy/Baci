@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "f043662a56925c6dc2c818dfd441e6801eadcc5b",
+  "originMainSha": "999240d2e6d2da9e674ec6c7e7c7e273055f6ce8",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "7ea2b3b73d421ff1d58154f4cd20e87a96144730f8509f4196b32d4b2116e284",
-  "routingProxyInputSha256": "c29b163a4ea13ac6041c55d948c7f12983193d770a914c66c3774410e56578f1",
+  "routeTreeSha256": "197598d9e93f967530423d387f2466afb31ca8d888062201f4fb26dccaa7b6b0",
+  "routingProxyInputSha256": "e180bd7862939377c73468809692beedf95388e6d02a52f15d1b7de6bbf4249d",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -2291,6 +2291,19 @@
     },
     {
       "decision": "origin_dynamic",
+      "id": "api-route:storefront/orders/[id]/invoice/route.ts",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/orders/{id}/invoice",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/orders/[id]/invoice/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "api-route:storefront/orders/[id]/receipt-bank-details/route.ts",
       "methods": [
         "GET",
@@ -2314,18 +2327,6 @@
       "routePattern": "/api/storefront/orders/{id}/tracking",
       "sourceKind": "api_route",
       "sourcePath": "apps/web/src/app/api/storefront/orders/[id]/tracking/route.ts"
-    },
-    {
-      "decision": "origin_dynamic",
-      "id": "api-route:storefront/pay-on-delivery/eligibility/route.ts",
-      "methods": [
-        "OPTIONS",
-        "POST"
-      ],
-      "reason": "exact_storefront_api_route",
-      "routePattern": "/api/storefront/pay-on-delivery/eligibility",
-      "sourceKind": "api_route",
-      "sourcePath": "apps/web/src/app/api/storefront/pay-on-delivery/eligibility/route.ts"
     },
     {
       "decision": "origin_dynamic",
@@ -9571,5 +9572,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "4105f33dc42c971344cf2ea76b92aef3f4a8c7c02e7c1021ab2eb82d710ce557"
+  "inventorySha256": "08472ac5ce83cee7549cb3013fca1b2f52a6a12e0ada897f8b2fdee3aaa31eeb"
 }

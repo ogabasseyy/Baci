@@ -1,5 +1,6 @@
 export interface ReceiptMerchant {
   business_name: string | null;
+  business_type?: string | null;
   logo_url: string | null;
   email: string;
   phone: string | null;
@@ -61,6 +62,7 @@ export interface ReceiptOrder {
   total: number;
   subtotal: number;
   shipping_fee: number;
+  gift_wrapping_fee?: number;
   tax_amount: number;
   discount_amount: number;
   amount_paid: number;

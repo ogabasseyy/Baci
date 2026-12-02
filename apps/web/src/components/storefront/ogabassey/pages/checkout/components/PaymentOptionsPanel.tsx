@@ -131,12 +131,8 @@ export function PaymentOptionsPanel({
                   method="juicyway"
                   paymentMethod={paymentMethod}
                   setPaymentMethod={setPaymentMethod}
-                  title="Juicyway"
-                  description="USDT, USDC etc"
-                  badge={{
-                    label: 'Crypto',
-                    className: 'bg-store-primary/10 text-store-primary',
-                  }}
+                  title="Pay with Crypto"
+                  description="USDT, USDC"
                   icon={<JuicywayLogo className="size-6" />}
                 />
               )}

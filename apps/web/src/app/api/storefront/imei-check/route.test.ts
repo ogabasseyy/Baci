@@ -43,6 +43,7 @@ vi.mock('@/env', () => ({
   getRootDomain: () => 'usebaci.com',
   getSickwApiKey: () => process.env.SICKW_API_KEY,
   isPetrockEnabled: () => process.env.PETROCK_ENABLED === 'true',
+  isUsdtWalletEnabled: () => process.env.USDT_WALLET_ENABLED === 'true',
 }));
 
 vi.mock('@/lib/imei-providers/petrock/petrock-client', () => ({

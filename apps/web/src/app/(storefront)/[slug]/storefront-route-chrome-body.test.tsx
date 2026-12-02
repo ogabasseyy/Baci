@@ -2,9 +2,19 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const pathnameState = vi.hoisted(() => ({
+  dynamicLoads: [] as string[],
   pending: null as Promise<never> | null,
   value: '/acme',
 }));
+
+vi.mock('next/dynamic', async () => {
+  const { createLazyDynamicMock } = await import(
+    '@/components/storefront/lazy-dynamic-mock.test-support'
+  );
+  return createLazyDynamicMock((source) =>
+    pathnameState.dynamicLoads.push(source)
+  );
+});
 
 vi.mock('next/navigation', () => ({
   usePathname: () => {
@@ -14,17 +24,9 @@ vi.mock('next/navigation', () => ({
     return pathnameState.value;
   },
 }));
-vi.mock('@/components/storefront/experience/ExperienceShell', () => ({
-  ExperienceShell: ({
-    children,
-    merchantSlug,
-  }: {
-    children: React.ReactNode;
-    merchantSlug: string;
-  }) => (
-    <div data-merchant-slug={merchantSlug} data-testid="experience-shell">
-      {children}
-    </div>
+vi.mock('@/components/storefront/experience/ExperienceShellRuntime', () => ({
+  ExperienceShellRuntime: ({ merchantSlug }: { merchantSlug: string }) => (
+    <div data-merchant-slug={merchantSlug} data-testid="experience-shell" />
   ),
 }));
 vi.mock('@/components/storefront/experience/ExperienceUnavailable', () => ({
@@ -70,8 +72,32 @@ function makeReadyBridge(
 
 describe('StorefrontRouteChromeBody', () => {
   beforeEach(() => {
+    pathnameState.dynamicLoads.length = 0;
     pathnameState.pending = null;
     pathnameState.value = '/acme';
+  });
+
+  it('does not load ExperienceShell or ExperienceUnavailable when experience runtime is disabled', async () => {
+    const readyBridge = makeReadyBridge({ status: 'none' });
+
+    render(
+      <StorefrontRouteChromeBody
+        bridgeState={readyBridge}
+        dynamicSlot={null}
+        experienceRuntimeEnabled={false}
+        headerSlot={<div>Header</div>}
+        shellSnapshot={readyBridge.shellSnapshot}
+      >
+        <div>Native storefront route</div>
+      </StorefrontRouteChromeBody>
+    );
+
+    expect(screen.getByText('Native storefront route')).toBeInTheDocument();
+    expect(screen.queryByTestId('experience-shell')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('experience-unavailable')
+    ).not.toBeInTheDocument();
+    expect(pathnameState.dynamicLoads).toEqual([]);
   });
 
   it('hides native chrome on Experience-owned routes and shows ExperienceUnavailable except on checkout', async () => {
@@ -96,10 +122,15 @@ describe('StorefrontRouteChromeBody', () => {
       </StorefrontRouteChromeBody>
     );
 
-    expect(screen.getByTestId('experience-shell')).toHaveAttribute(
-      'data-merchant-slug',
-      'acme'
-    );
+    // Static route child is rendered immediately before ExperienceShell loads.
+    expect(screen.getByText('Route child')).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('experience-shell')).toHaveAttribute(
+        'data-merchant-slug',
+        'acme'
+      );
+    });
     await waitFor(() => {
       expect(screen.queryByText('Header')).not.toBeInTheDocument();
     });

@@ -61,6 +61,9 @@ export function SavingsTimelinePreview({
           {formatDateTimeDisplay(maturityDate, 'date')}
         </Text>
       </View>
+      <Text style={[styles.note, { color: colors.textSecondary }]}>
+        Calculated from your savings schedule.
+      </Text>
       {initialContributionEnabled ? (
         <Text style={[styles.note, { color: colors.textSecondary }]}>
           Estimate excludes your upfront contribution.

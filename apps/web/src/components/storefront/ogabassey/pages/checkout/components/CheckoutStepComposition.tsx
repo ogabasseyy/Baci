@@ -147,9 +147,9 @@ export function CheckoutStepComposition({
               <User size={20} className="text-store-primary" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-store-background-text">
+              <h2 className="text-sm font-bold text-store-background-text">
                 Already have an account?
-              </h4>
+              </h2>
               <p className="text-xs text-store-background-text/65">
                 Sign in to use your saved addresses and track orders.
               </p>

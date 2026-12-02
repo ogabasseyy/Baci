@@ -262,7 +262,7 @@ describe('reserving a route segment must not spill into unrelated proxy paths', 
       'public, max-age=0, must-revalidate'
     );
     expect(cachedPdpResponse.headers.get('Vercel-CDN-Cache-Control')).toBe(
-      'max-age=300, stale-while-revalidate=86400'
+      'max-age=1800, stale-while-revalidate=86400'
     );
 
     vi.mocked(resolveStorefrontProductSlugResolution).mockResolvedValue({

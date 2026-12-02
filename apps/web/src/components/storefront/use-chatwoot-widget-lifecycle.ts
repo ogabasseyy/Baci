@@ -43,12 +43,15 @@ export function useChatwootWidgetLifecycle(
   config: ChatwootWidgetConfig | null,
   options?: {
     onFallbackKeyChange?: (fallbackKey: string | null) => void;
+    onLoadStart?: () => void;
   }
 ): boolean {
   const pathname = usePathname();
   const [activeWidgetKey, setActiveWidgetKey] = useState<string | null>(null);
   const [fallbackKey, setFallbackKey] = useState<string | null>(null);
   const pendingOpenKeyRef = useRef<string | null>(null);
+  const onLoadStartRef = useRef(options?.onLoadStart);
+  onLoadStartRef.current = options?.onLoadStart;
   const configKey = getChatwootWidgetConfigKey(config);
   const validConfig = Boolean(configKey);
   const platformOrigin = config?.platformOrigin;
@@ -227,6 +230,7 @@ export function useChatwootWidgetLifecycle(
     const startLoading = () => {
       if (!active || loadTriggered) return;
       loadTriggered = true;
+      onLoadStartRef.current?.();
       cancelScheduledLoad?.();
       cancelScheduledLoad = null;
       detachScript = loadChatwootSdkScript({

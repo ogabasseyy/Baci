@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
 import { handleEdgeCheckInPost } from './edge-check-in';
+import { handleEdgeAdmissionSyncPost } from './edge-sharded-admission';
 import { parseEventsSnapshotPayload } from './events-edge-cache';
 import {
   deleteCachedRawSnapshot,
@@ -249,6 +250,21 @@ export async function handleEdgeOffloadRoute(
     return deps.jsonResponse(challenge, 200, {
       'Access-Control-Allow-Origin': '*',
     });
+  }
+
+  if (
+    request.method === 'POST' &&
+    path === '/api/quiz/admin/edge-admission-sync'
+  ) {
+    verifyInternalCoordinatorAuth(
+      request.headers.get('Authorization'),
+      deps.coordinatorSecret
+    );
+    return handleEdgeAdmissionSyncPost(
+      await deps.readJsonBody(request),
+      deps.getCoordinatorStub,
+      deps.jsonResponse
+    );
   }
 
   const checkInMatch = /^\/api\/quiz\/events\/([^/]+)\/check-in$/.exec(path);

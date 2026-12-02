@@ -83,7 +83,12 @@ export async function checkInQuizEdgeEvent(
     input
   );
   if (admitted.playerPass && input.expectedUserId) {
-    saveQuizPlayerPass(input.expectedUserId, admitted.playerPass);
+    saveQuizPlayerPass(
+      input.expectedUserId,
+      admitted.playerPass,
+      admitted.merchantId,
+      input.eventId
+    );
   }
   const session: QuizEdgeCheckInSession = {
     ...admitted,

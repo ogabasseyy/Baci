@@ -2,7 +2,9 @@ import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
 import type { EventCoordinatorEngine } from './coordinator';
 import {
   admitEdgePlayerInCoordinator,
+  claimAtomicKeyInShard,
   type EdgeAdmissionRequest,
+  type EdgeShardClaimRequest,
 } from './edge-admission-store';
 import {
   isEventsSnapshotFresh,
@@ -15,6 +17,11 @@ export interface CoordinatorEdgeStorageLike {
   get<T>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<boolean | undefined>;
+  transaction?: <T>(
+    closure: (
+      txn: Pick<CoordinatorEdgeStorageLike, 'get' | 'put' | 'delete'>
+    ) => Promise<T>
+  ) => Promise<T>;
   getAlarm(): Promise<number | null>;
   setAlarm(scheduledTime: number): Promise<void>;
 }
@@ -248,6 +255,18 @@ export async function handleCoordinatorEdgeInternalRoute(
       admissionId: outcome.admissionId,
       reused: outcome.reused,
     });
+  }
+
+  if (request.method === 'POST' && url.pathname === '/internal/edge-claim') {
+    const body = await deps.readJsonBody<EdgeShardClaimRequest>(request);
+    const outcome = await claimAtomicKeyInShard(deps.storage, body);
+    if (!outcome.ok) {
+      return deps.jsonResponse(
+        { error: outcome.error, code: outcome.code },
+        outcome.status
+      );
+    }
+    return deps.jsonResponse(outcome);
   }
 
   return null;

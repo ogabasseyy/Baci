@@ -29,12 +29,14 @@ import { logger } from '@/lib/logger';
 import { resolveQuizDevice } from '@/lib/quiz/quiz-device-hash';
 import {
   getQuizEdgeWorkerUrl,
+  getQuizInternalCoordinatorSecret,
   getQuizTicketSecret,
 } from '@/lib/quiz/quiz-edge-config';
 import { signQuizEdgeAdmissionTicket } from '@/lib/quiz/quiz-edge-ticket';
 import {
   hashNormalizedQuizEmail,
   signQuizPlayerPass,
+  syncOriginAdmissionToEdge,
 } from '@/lib/quiz/quiz-player-pass';
 import { QuizProductionNotApprovedError } from '@/lib/quiz-compliance-gate';
 import {
@@ -209,6 +211,29 @@ export async function POST(
       }
     }
     if (canIssuePass) {
+      const coordinatorSecret = getQuizInternalCoordinatorSecret?.();
+      if (coordinatorSecret) {
+        const synced = await syncOriginAdmissionToEdge({
+          edgeBaseUrl,
+          coordinatorSecret,
+          eventId: admission.eventId,
+          merchantId: admission.merchantId,
+          customerId: admission.customerId,
+          userId: admission.userId,
+          admissionId: admission.admissionId,
+          deviceHash,
+          checkInRequestId: parsedBody.data.checkInRequestId,
+          normalizedEmailHash,
+        });
+        if (!synced.ok && synced.status === 409) {
+          return withCookie(
+            NextResponse.json(
+              { error: synced.error, code: synced.code },
+              { status: 409 }
+            )
+          );
+        }
+      }
       playerPass = signQuizPlayerPass(
         {
           userId: admission.userId,

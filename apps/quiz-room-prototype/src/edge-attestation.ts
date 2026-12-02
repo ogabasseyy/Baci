@@ -17,6 +17,7 @@ export interface EdgeAttestationChallenge {
 interface ChallengePayload {
   userId: string;
   eventId: string;
+  issuedAtMs?: number;
   expiresAtMs: number;
   salt: string;
 }
@@ -37,6 +38,7 @@ export async function issueEdgeAttestationChallenge(params: {
   const payload: ChallengePayload = {
     userId: params.userId,
     eventId: params.eventId,
+    issuedAtMs: nowMs,
     expiresAtMs,
     salt,
   };
@@ -57,7 +59,7 @@ export async function verifyEdgeAttestationChallenge(
     expectedEventId: string;
     nowMs?: number;
   }
-): Promise<void> {
+): Promise<{ issuedAtMs: number }> {
   const parts = nonce.split('.');
   if (
     parts.length !== 3 ||
@@ -111,4 +113,10 @@ export async function verifyEdgeAttestationChallenge(
       403
     );
   }
+  const issuedAtMs =
+    typeof payload.issuedAtMs === 'number' &&
+    Number.isFinite(payload.issuedAtMs)
+      ? payload.issuedAtMs
+      : payload.expiresAtMs - EDGE_ATTESTATION_TTL_MS;
+  return { issuedAtMs };
 }

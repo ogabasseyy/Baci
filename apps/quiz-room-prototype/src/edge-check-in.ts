@@ -3,9 +3,12 @@ import { QuizRoomError } from './contracts';
 import { verifyFreshSupabaseSession } from './edge-app-check';
 import {
   computePepperedDeviceHash,
+  type EdgeCheckInEventRecord,
   type EdgeGuardEnvConfig,
   enforceEdgeProductionGuards,
+  validateEdgeSnapshotEvent,
 } from './edge-check-in-guards';
+import { admitAcrossShardedEdgeStores } from './edge-sharded-admission';
 import type {
   CachedQuizEventEdgeMeta,
   QuizEdgeGuardPolicy,
@@ -14,6 +17,8 @@ import { computeOriginCompatibleRoomIndex, formatEdgeRoomId } from './pg-hash';
 import { verifyQuizPlayerPass } from './player-pass';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import { requireConfiguredSecret, signAdmissionTicket } from './ticket';
+
+export type { EdgeCheckInEventRecord };
 
 const TICKET_GRACE_MS = 60_000;
 const EVENT_ID_SCHEMA = z.string().trim().uuid();
@@ -32,18 +37,6 @@ const edgeCheckInBodySchema = z.object({
   termsAccepted: z.literal(true),
 });
 
-export interface EdgeCheckInEventRecord {
-  id: string;
-  merchantId?: string;
-  backendMode?: string;
-  mode: 'live' | 'test';
-  status: string;
-  startsAt: string;
-  endsAt: string;
-  maxAttempts: number;
-  rulesVersion: string;
-}
-
 export interface EdgeCheckInDeps extends EdgeGuardEnvConfig {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
   readJsonBody: <T>(request: Request) => Promise<T>;
@@ -60,13 +53,9 @@ export interface EdgeCheckInDeps extends EdgeGuardEnvConfig {
 }
 
 /**
- * Cloudflare Edge check-in for uncapped live `edge_rooms` quiz events:
- * - Verifies Supabase JWT via JWKS + fresh-session revocation check
- * - Verifies HMAC-signed Quiz Player Pass (0 Postgres `customers` lookups)
- * - Enforces production approval + Firebase App Check attestation when enabled
- * - Enforces atomic DO admission guards (cancellation, deletion, idempotency,
- *   device binding, cross-account device & normalized-email limits)
- * - Computes origin-compatible PostgreSQL `hashtextextended` room assignment
+ * Cloudflare Edge check-in for uncapped live `edge_rooms` quiz events
+ * (0 Postgres queries, 0 Vercel origin invocations; preserves Supabase Auth
+ * fresh-session revocation checks via `/auth/v1/user`).
  */
 export async function handleEdgeCheckInPost(
   request: Request,
@@ -74,16 +63,24 @@ export async function handleEdgeCheckInPost(
   eventId: string,
   deps: EdgeCheckInDeps
 ): Promise<Response> {
-  if (!EVENT_ID_SCHEMA.safeParse(eventId).success) {
-    throw new QuizRoomError('QUIZ_INVALID_INPUT', 'Invalid eventId', 400);
-  }
-
   const supabaseUrl = requireConfiguredSecret(deps.supabaseUrl, 'SUPABASE_URL');
   const ticketSecret = requireConfiguredSecret(
     deps.ticketSecret,
     'QUIZ_TICKET_SECRET'
   );
   const nowMs = deps.nowMs ?? Date.now();
+
+  // Authenticate caller before reading/parsing any request body.
+  const authHeader = request.headers.get('Authorization');
+  const caller = await verifySupabaseAccessTokenWithJwks(authHeader, {
+    supabaseUrl,
+    nowMs,
+    fetchImpl: deps.fetchImpl,
+  });
+
+  if (!EVENT_ID_SCHEMA.safeParse(eventId).success) {
+    throw new QuizRoomError('QUIZ_INVALID_INPUT', 'Invalid eventId', 400);
+  }
 
   const rawBody = await deps.readJsonBody(request);
   const parsedBody = edgeCheckInBodySchema.safeParse(rawBody);
@@ -94,13 +91,6 @@ export async function handleEdgeCheckInPost(
       400
     );
   }
-
-  const authHeader = request.headers.get('Authorization');
-  const caller = await verifySupabaseAccessTokenWithJwks(authHeader, {
-    supabaseUrl,
-    nowMs,
-    fetchImpl: deps.fetchImpl,
-  });
   if (
     parsedBody.data.expectedUserId &&
     parsedBody.data.expectedUserId !== caller.userId
@@ -126,6 +116,14 @@ export async function handleEdgeCheckInPost(
       400
     );
   }
+  const deviceHashPepper = deps.deviceHashPepper?.trim();
+  if (!deviceHashPepper) {
+    throw new QuizRoomError(
+      'QUIZ_EDGE_CHECK_IN_UNAVAILABLE',
+      'Device hash pepper is not configured on edge',
+      422
+    );
+  }
 
   const snapshotRes = await deps
     .getCoordinatorStub(`events-snapshot:id:${pass.merchantId}`)
@@ -145,101 +143,24 @@ export async function handleEdgeCheckInPost(
     eventEdgeMeta?: Record<string, CachedQuizEventEdgeMeta>;
     guardPolicy?: QuizEdgeGuardPolicy;
   };
-  if (snapshotData.merchantId !== pass.merchantId) {
-    throw new QuizRoomError(
-      'QUIZ_PLAYER_PASS_MISMATCH',
-      'Quiz player pass merchant does not match snapshot',
-      403
-    );
-  }
-  const event = (snapshotData.events ?? []).find((e) => e.id === eventId);
-  if (!event) {
-    throw new QuizRoomError(
-      'QUIZ_EVENT_NOT_FOUND',
-      'Quiz event not found in edge snapshot',
-      404
-    );
-  }
-  if (event.merchantId && event.merchantId !== pass.merchantId) {
-    throw new QuizRoomError(
-      'QUIZ_PLAYER_PASS_MISMATCH',
-      'Quiz event does not belong to pass merchant',
-      403
-    );
-  }
-  if (event.mode !== 'live') {
-    throw new QuizRoomError(
-      'QUIZ_EDGE_CHECK_IN_LIVE_ONLY',
-      'Test-mode check-ins must verify invites on origin',
-      422
-    );
-  }
-  if (event.backendMode !== 'edge_rooms') {
-    throw new QuizRoomError(
-      'QUIZ_EDGE_CHECK_IN_UNAVAILABLE',
-      'Event does not use edge rooms',
-      422
-    );
-  }
-  if (event.status !== 'scheduled' && event.status !== 'active') {
-    throw new QuizRoomError(
-      'QUIZ_EVENT_CLOSED',
-      'This quiz is not open for check-in',
-      409
-    );
-  }
-  if (event.rulesVersion !== parsedBody.data.acceptedRulesVersion) {
-    throw new QuizRoomError(
-      'QUIZ_RULES_VERSION_MISMATCH',
-      'Accepted rules version does not match event',
-      409
-    );
-  }
+  const { event, edgeMeta, guardPolicy, endsAtMs } = validateEdgeSnapshotEvent({
+    snapshotData,
+    eventId,
+    merchantId: pass.merchantId,
+    acceptedRulesVersion: parsedBody.data.acceptedRulesVersion,
+    nowMs,
+  });
 
-  const startsAtMs = Date.parse(event.startsAt);
-  const endsAtMs = Date.parse(event.endsAt);
-  if (
-    !Number.isFinite(startsAtMs) ||
-    !Number.isFinite(endsAtMs) ||
-    nowMs >= endsAtMs
-  ) {
-    throw new QuizRoomError(
-      'QUIZ_EVENT_CLOSED',
-      'This quiz has already ended',
-      409
-    );
-  }
-
-  const edgeMeta = snapshotData.eventEdgeMeta?.[eventId];
-  if (
-    !edgeMeta ||
-    !Number.isInteger(edgeMeta.expectedRoomCount) ||
-    edgeMeta.expectedRoomCount < 1 ||
-    edgeMeta.expectedRoomCount > 256
-  ) {
-    throw new QuizRoomError(
-      'QUIZ_EDGE_CHECK_IN_UNAVAILABLE',
-      'Provisioned room count not available in edge snapshot',
-      422
-    );
-  }
-  if (edgeMeta.maxEntrants !== null && edgeMeta.maxEntrants !== undefined) {
-    throw new QuizRoomError(
-      'QUIZ_EDGE_CHECK_IN_ORIGIN_REQUIRED',
-      'Capped events must check in via origin',
-      422
-    );
-  }
-
-  const verifiedAttestationNonce = await enforceEdgeProductionGuards({
+  await enforceEdgeProductionGuards({
     request,
     eventId,
     userId: caller.userId,
     ticketSecret,
     nowMs,
     edgeMeta,
-    snapshotPolicy: snapshotData.guardPolicy,
+    snapshotPolicy: guardPolicy,
     env: deps,
+    getCoordinatorStub: deps.getCoordinatorStub,
   });
 
   await verifyFreshSupabaseSession(authHeader, {
@@ -251,46 +172,19 @@ export async function handleEdgeCheckInPost(
 
   const deviceHash = await computePepperedDeviceHash(
     rawFingerprint,
-    deps.deviceHashPepper?.trim() || ticketSecret
+    deviceHashPepper
   );
-
-  const admRes = await deps
-    .getCoordinatorStub(eventId)
-    .fetch('https://coord.internal/internal/edge-admission', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        eventId,
-        merchantId: pass.merchantId,
-        customerId: pass.customerId,
-        userId: pass.userId,
-        deviceHash,
-        checkInRequestId: parsedBody.data.checkInRequestId,
-        ...(pass.normalizedEmailHash
-          ? { normalizedEmailHash: pass.normalizedEmailHash }
-          : {}),
-        maxEntrants: edgeMeta.maxEntrants,
-        ...(verifiedAttestationNonce
-          ? { attestationNonce: verifiedAttestationNonce }
-          : {}),
-        nowMs,
-      }),
-    });
-  if (!admRes.ok) {
-    const errBody = (await admRes.json().catch(() => null)) as {
-      code?: string;
-      error?: string;
-    } | null;
-    throw new QuizRoomError(
-      errBody?.code || 'QUIZ_ADMISSION_UNAVAILABLE',
-      errBody?.error || 'Unable to verify edge admission',
-      admRes.status >= 400 ? admRes.status : 503
-    );
-  }
-  const admResult = (await admRes.json()) as {
-    admissionId: string;
-    reused: boolean;
-  };
+  const admResult = await admitAcrossShardedEdgeStores({
+    getCoordinatorStub: deps.getCoordinatorStub,
+    eventId,
+    merchantId: pass.merchantId,
+    customerId: pass.customerId,
+    userId: pass.userId,
+    deviceHash,
+    checkInRequestId: parsedBody.data.checkInRequestId,
+    normalizedEmailHash: pass.normalizedEmailHash,
+    nowMs,
+  });
 
   const roomIndex = computeOriginCompatibleRoomIndex(
     eventId,
@@ -327,7 +221,7 @@ export async function handleEdgeCheckInPost(
     startsAt: event.startsAt,
     endsAt: event.endsAt,
     rulesVersion: event.rulesVersion,
-    reused: Boolean(admResult.reused),
+    reused: admResult.reused,
     backendMode: 'edge_rooms' as const,
     edgeBaseUrl: `${url.protocol}//${url.host}`,
     ticket,

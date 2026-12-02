@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
-import { getQuizAttestationHeaders } from './quiz-app-attestation';
+import { getEdgeQuizAttestationHeaders } from './quiz-app-attestation';
 import {
   type QuizEdgeCheckInSession,
   quizEdgeCheckInResponseSchema,
@@ -13,37 +13,73 @@ import {
 } from './quiz-request';
 
 const PLAYER_PASS_PREFIX = '@baci/quiz-player-pass:';
+const LAST_MERCHANT_PREFIX = '@baci/quiz-player-pass-merchant:';
+const FALLBACK_CACHE_TTL_MS = 60_000;
 const PASS_INVALIDATION_CODES = new Set([
   'QUIZ_PLAYER_PASS_INVALID',
   'QUIZ_PLAYER_PASS_EXPIRED',
-  'QUIZ_PLAYER_PASS_MISMATCH',
 ]);
 const memoryPasses = new Map<string, string>();
-const originFallbackEvents = new Set<string>();
+const lastMerchantByUser = new Map<string, string>();
+const eventMerchantByEvent = new Map<string, string>();
+const originFallbackEvents = new Map<string, number>();
 
 export function resetEdgeCheckInFallbackCacheForTests(): void {
   originFallbackEvents.clear();
+  eventMerchantByEvent.clear();
 }
 
-export function saveQuizPlayerPass(userId: string, pass: string): void {
+function passStorageKey(userId: string, merchantId: string): string {
+  return `${userId}:${merchantId}`;
+}
+
+export function saveQuizPlayerPass(
+  userId: string,
+  pass: string,
+  merchantId = 'default',
+  eventId?: string
+): void {
   if (!userId || !pass.startsWith('bqp1.')) return;
-  memoryPasses.set(userId, pass);
-  AsyncStorage.setItem(`${PLAYER_PASS_PREFIX}${userId}`, pass).catch(
+  const key = passStorageKey(userId, merchantId);
+  memoryPasses.set(key, pass);
+  lastMerchantByUser.set(userId, merchantId);
+  if (eventId) eventMerchantByEvent.set(eventId, merchantId);
+  AsyncStorage.setItem(`${PLAYER_PASS_PREFIX}${key}`, pass).catch(
+    () => undefined
+  );
+  AsyncStorage.setItem(`${LAST_MERCHANT_PREFIX}${userId}`, merchantId).catch(
     () => undefined
   );
 }
 
 export async function getCachedQuizPlayerPass(
-  userId: string
-): Promise<string | null> {
+  userId: string,
+  merchantId?: string
+): Promise<{ pass: string; merchantId: string } | null> {
   if (!userId) return null;
-  const cached = memoryPasses.get(userId);
-  if (cached) return cached;
+  let resolvedMerchant = merchantId ?? lastMerchantByUser.get(userId);
+  if (!resolvedMerchant) {
+    try {
+      const storedMerchant = await AsyncStorage.getItem(
+        `${LAST_MERCHANT_PREFIX}${userId}`
+      );
+      if (storedMerchant) {
+        resolvedMerchant = storedMerchant;
+        lastMerchantByUser.set(userId, storedMerchant);
+      }
+    } catch {
+      // Storage read failure falls back cleanly to origin check-in.
+    }
+  }
+  const targetMerchant = resolvedMerchant ?? 'default';
+  const key = passStorageKey(userId, targetMerchant);
+  const cached = memoryPasses.get(key);
+  if (cached) return { pass: cached, merchantId: targetMerchant };
   try {
-    const stored = await AsyncStorage.getItem(`${PLAYER_PASS_PREFIX}${userId}`);
+    const stored = await AsyncStorage.getItem(`${PLAYER_PASS_PREFIX}${key}`);
     if (stored?.startsWith('bqp1.')) {
-      memoryPasses.set(userId, stored);
-      return stored;
+      memoryPasses.set(key, stored);
+      return { pass: stored, merchantId: targetMerchant };
     }
   } catch {
     // Storage read failure falls back cleanly to origin check-in.
@@ -51,10 +87,27 @@ export async function getCachedQuizPlayerPass(
   return null;
 }
 
-export function clearQuizPlayerPass(userId: string): void {
+export function clearQuizPlayerPass(userId: string, merchantId?: string): void {
   if (!userId) return;
-  memoryPasses.delete(userId);
-  AsyncStorage.removeItem(`${PLAYER_PASS_PREFIX}${userId}`).catch(
+  if (merchantId) {
+    const key = passStorageKey(userId, merchantId);
+    memoryPasses.delete(key);
+    AsyncStorage.removeItem(`${PLAYER_PASS_PREFIX}${key}`).catch(
+      () => undefined
+    );
+    return;
+  }
+  const prefix = `${userId}:`;
+  for (const key of memoryPasses.keys()) {
+    if (key.startsWith(prefix)) {
+      memoryPasses.delete(key);
+      AsyncStorage.removeItem(`${PLAYER_PASS_PREFIX}${key}`).catch(
+        () => undefined
+      );
+    }
+  }
+  lastMerchantByUser.delete(userId);
+  AsyncStorage.removeItem(`${LAST_MERCHANT_PREFIX}${userId}`).catch(
     () => undefined
   );
 }
@@ -66,38 +119,50 @@ function getConfiguredQuizEdgeUrl(): string | null {
 }
 
 /**
- * Attempts a zero-Supabase Cloudflare Edge check-in for live quiz events when
+ * Attempts a zero-Postgres Cloudflare Edge check-in for live quiz events when
  * `EXPO_PUBLIC_QUIZ_EDGE_URL` is configured and the player holds a cached
- * 30-day HMAC-signed Quiz Player Pass (`bqp1...`). Returns `null` to fall back
- * cleanly to origin check-in whenever the pass is missing/expired or edge
- * declines (e.g. test mode, uncached event, or network/5xx).
+ * HMAC-signed Quiz Player Pass (`bqp1...`). Returns `null` to fall back cleanly
+ * to origin check-in whenever the pass is missing/expired or edge declines.
  */
 export async function tryEdgeCheckIn(params: {
   baseUrl?: string;
   mode?: 'live' | 'test';
   eventId: string;
+  merchantId?: string;
   expectedUserId?: string;
   deviceFingerprint?: string | null;
   attestationHeaders?: Record<string, string> | null;
   body: Record<string, unknown>;
+  nowMs?: number;
 }): Promise<QuizEdgeCheckInSession | null> {
   const {
     baseUrl,
     mode,
     eventId,
+    merchantId,
     expectedUserId,
     deviceFingerprint,
     attestationHeaders,
     body,
   } = params;
-  if (mode !== 'live' || baseUrl || originFallbackEvents.has(eventId)) {
-    return null;
-  }
+  const nowMs = params.nowMs ?? Date.now();
+  if (mode !== 'live' || baseUrl) return null;
   const edgeBaseUrl = getConfiguredQuizEdgeUrl();
   if (!edgeBaseUrl || !expectedUserId || !deviceFingerprint) return null;
 
-  const playerPass = await getCachedQuizPlayerPass(expectedUserId);
-  if (!playerPass) return null;
+  const fallbackKey = `${expectedUserId}:${eventId}`;
+  const fallbackUntil = originFallbackEvents.get(fallbackKey);
+  if (fallbackUntil !== undefined) {
+    if (nowMs < fallbackUntil) return null;
+    originFallbackEvents.delete(fallbackKey);
+  }
+
+  const targetMerchant = merchantId ?? eventMerchantByEvent.get(eventId);
+  const cachedPass = await getCachedQuizPlayerPass(
+    expectedUserId,
+    targetMerchant
+  );
+  if (!cachedPass) return null;
 
   let accessToken: string | null = null;
   try {
@@ -113,7 +178,7 @@ export async function tryEdgeCheckIn(params: {
   const resolvedAttestation =
     attestationHeaders !== undefined
       ? attestationHeaders
-      : await getQuizAttestationHeaders(eventId, { baseUrl, expectedUserId });
+      : await getEdgeQuizAttestationHeaders(edgeBaseUrl, accessToken, eventId);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), QUIZ_EDGE_READ_TIMEOUT_MS);
@@ -128,7 +193,7 @@ export async function tryEdgeCheckIn(params: {
           'Content-Type': 'application/json',
           [QUIZ_CONTRACT_HEADER]: QUIZ_CONTRACT_VERSION,
           'X-Baci-Quiz-Device-Fingerprint': deviceFingerprint,
-          'X-Baci-Quiz-Player-Pass': playerPass,
+          'X-Baci-Quiz-Player-Pass': cachedPass.pass,
           ...(resolvedAttestation ?? {}),
         },
         body: JSON.stringify(body),
@@ -137,7 +202,7 @@ export async function tryEdgeCheckIn(params: {
     );
     if (!response.ok) {
       if (response.status === 422) {
-        originFallbackEvents.add(eventId);
+        originFallbackEvents.set(fallbackKey, nowMs + FALLBACK_CACHE_TTL_MS);
       } else if (response.status === 401 || response.status === 403) {
         const errBody = (await response.json().catch(() => null)) as {
           code?: unknown;
@@ -146,7 +211,7 @@ export async function tryEdgeCheckIn(params: {
           typeof errBody?.code === 'string' &&
           PASS_INVALIDATION_CODES.has(errBody.code)
         ) {
-          clearQuizPlayerPass(expectedUserId);
+          clearQuizPlayerPass(expectedUserId, cachedPass.merchantId);
         }
       }
       return null;
@@ -154,6 +219,7 @@ export async function tryEdgeCheckIn(params: {
     const payload = await response.json().catch(() => null);
     const parsed = quizEdgeCheckInResponseSchema.safeParse(payload);
     if (!parsed.success) return null;
+    eventMerchantByEvent.set(eventId, parsed.data.merchantId);
     return {
       ...parsed.data,
       edgeBaseUrl: parsed.data.edgeBaseUrl.replace(/\/$/, ''),

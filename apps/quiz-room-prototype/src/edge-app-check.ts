@@ -82,7 +82,7 @@ export async function verifyEdgeFirebaseAppCheckToken(
     allowedAppIds: readonly string[];
   },
   options: { nowMs?: number; fetchImpl?: typeof fetch } = {}
-): Promise<void> {
+): Promise<{ issuedAtMs: number }> {
   const trimmed = token?.trim() ?? '';
   const parts = trimmed.split('.');
   if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
@@ -175,6 +175,7 @@ export async function verifyEdgeFirebaseAppCheckToken(
       403
     );
   }
+  return { issuedAtMs: payload.iat * 1000 };
 }
 
 /**

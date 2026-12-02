@@ -79,3 +79,74 @@ export function signQuizPlayerPass(
     .digest('base64url');
   return `${signingInput}.${sig}`;
 }
+
+export type OriginEdgeAdmissionSyncResult =
+  | { ok: true }
+  | { ok: false; status: number; code: string; error: string };
+
+/**
+ * Mirrors a live origin admission into the sharded Cloudflare edge admission
+ * index so origin and edge enforce unified device & normalized-email limits.
+ */
+export async function syncOriginAdmissionToEdge(params: {
+  edgeBaseUrl: string;
+  coordinatorSecret: string;
+  eventId: string;
+  merchantId: string;
+  customerId: string;
+  userId: string;
+  admissionId: string;
+  deviceHash: string;
+  checkInRequestId: string;
+  normalizedEmailHash?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<OriginEdgeAdmissionSyncResult> {
+  const fetchImpl = params.fetchImpl ?? fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3_000);
+  try {
+    const res = await fetchImpl(
+      `${params.edgeBaseUrl.replace(/\/+$/, '')}/api/quiz/admin/edge-admission-sync`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${params.coordinatorSecret}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          eventId: params.eventId,
+          merchantId: params.merchantId,
+          customerId: params.customerId,
+          userId: params.userId,
+          admissionId: params.admissionId,
+          deviceHash: params.deviceHash,
+          checkInRequestId: params.checkInRequestId,
+          ...(params.normalizedEmailHash
+            ? { normalizedEmailHash: params.normalizedEmailHash }
+            : {}),
+        }),
+        signal: controller.signal,
+      }
+    );
+    if (res.ok) return { ok: true };
+    const err = (await res.json().catch(() => null)) as {
+      code?: string;
+      error?: string;
+    } | null;
+    return {
+      ok: false,
+      status: res.status >= 400 ? res.status : 503,
+      code: err?.code || 'QUIZ_ADMISSION_SYNC_FAILED',
+      error: err?.error || 'Could not synchronize quiz admission with edge',
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      code: 'QUIZ_ADMISSION_SYNC_UNAVAILABLE',
+      error: 'Quiz edge admission sync is temporarily unavailable',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}

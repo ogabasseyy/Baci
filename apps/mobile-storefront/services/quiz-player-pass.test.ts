@@ -39,7 +39,7 @@ const VALID_SESSION = {
   admissionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   eventId: '11111111-1111-4111-8111-111111111111',
   merchantId: '22222222-2222-4222-8222-222222222222',
-  roomId: 'room-0001',
+  roomId: '11111111-1111-4111-8111-111111111111:room-0000',
   roomIndex: 0,
   leaderboardUsername: 'Ada',
   maxAttempts: 1,
@@ -69,7 +69,12 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
   });
 
   it('checks in directly on Cloudflare when a cached bqp1 pass exists', async () => {
-    saveQuizPlayerPass('user-1', 'bqp1.payload.sig');
+    saveQuizPlayerPass(
+      'user-1',
+      'bqp1.payload.sig',
+      VALID_SESSION.merchantId,
+      VALID_SESSION.eventId
+    );
     global.fetch = jest.fn(async () => ({
       ok: true,
       status: 200,
@@ -79,6 +84,7 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
     const result = await tryEdgeCheckIn({
       mode: 'live',
       eventId: VALID_SESSION.eventId,
+      merchantId: VALID_SESSION.merchantId,
       expectedUserId: 'user-1',
       deviceFingerprint: 'a'.repeat(64),
       body: { termsAccepted: true },
@@ -97,8 +103,9 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
     );
   });
 
-  it('clears the cached pass on 401 and returns null so origin fallback runs', async () => {
-    saveQuizPlayerPass('user-1', 'bqp1.expired.sig');
+  it('scopes passes by merchant and clears only expired/invalid passes', async () => {
+    saveQuizPlayerPass('user-1', 'bqp1.m1.sig', 'merchant-1');
+    saveQuizPlayerPass('user-1', 'bqp1.m2.sig', 'merchant-2');
     global.fetch = jest.fn(async () => ({
       ok: false,
       status: 401,
@@ -108,33 +115,40 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
     const result = await tryEdgeCheckIn({
       mode: 'live',
       eventId: VALID_SESSION.eventId,
+      merchantId: 'merchant-1',
       expectedUserId: 'user-1',
       deviceFingerprint: 'a'.repeat(64),
       body: { termsAccepted: true },
     });
 
     expect(result).toBeNull();
-    expect(await getCachedQuizPlayerPass('user-1')).toBeNull();
+    expect(await getCachedQuizPlayerPass('user-1', 'merchant-1')).toBeNull();
+    expect((await getCachedQuizPlayerPass('user-1', 'merchant-2'))?.pass).toBe(
+      'bqp1.m2.sig'
+    );
   });
 
-  it('preserves cached pass on non-pass 403 errors and negative-caches 422 fallback events', async () => {
-    saveQuizPlayerPass('user-1', 'bqp1.valid.sig');
+  it('preserves pass on mismatch/non-pass 403 and expires user-scoped 422 fallback cache', async () => {
+    saveQuizPlayerPass('user-1', 'bqp1.valid.sig', 'merchant-1');
     global.fetch = jest.fn(async () => ({
       ok: false,
       status: 403,
-      json: async () => ({ code: 'QUIZ_IDENTITY_MISMATCH' }),
+      json: async () => ({ code: 'QUIZ_PLAYER_PASS_MISMATCH' }),
     })) as unknown as typeof fetch;
 
     expect(
       await tryEdgeCheckIn({
         mode: 'live',
         eventId: VALID_SESSION.eventId,
+        merchantId: 'merchant-1',
         expectedUserId: 'user-1',
         deviceFingerprint: 'a'.repeat(64),
         body: { termsAccepted: true },
       })
     ).toBeNull();
-    expect(await getCachedQuizPlayerPass('user-1')).toBe('bqp1.valid.sig');
+    expect((await getCachedQuizPlayerPass('user-1', 'merchant-1'))?.pass).toBe(
+      'bqp1.valid.sig'
+    );
 
     const fetch422 = jest.fn(async () => ({
       ok: false,
@@ -143,24 +157,44 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
     })) as unknown as typeof fetch;
     global.fetch = fetch422;
 
+    const t0 = 1_760_000_000_000;
     expect(
       await tryEdgeCheckIn({
         mode: 'live',
         eventId: VALID_SESSION.eventId,
+        merchantId: 'merchant-1',
         expectedUserId: 'user-1',
         deviceFingerprint: 'a'.repeat(64),
         body: { termsAccepted: true },
+        nowMs: t0,
       })
     ).toBeNull();
+    // Cached within 60s TTL -> does not refetch
     expect(
       await tryEdgeCheckIn({
         mode: 'live',
         eventId: VALID_SESSION.eventId,
+        merchantId: 'merchant-1',
         expectedUserId: 'user-1',
         deviceFingerprint: 'a'.repeat(64),
         body: { termsAccepted: true },
+        nowMs: t0 + 30_000,
       })
     ).toBeNull();
     expect(fetch422).toHaveBeenCalledTimes(1);
+
+    // Expired after 60s TTL -> retries edge
+    expect(
+      await tryEdgeCheckIn({
+        mode: 'live',
+        eventId: VALID_SESSION.eventId,
+        merchantId: 'merchant-1',
+        expectedUserId: 'user-1',
+        deviceFingerprint: 'a'.repeat(64),
+        body: { termsAccepted: true },
+        nowMs: t0 + 61_000,
+      })
+    ).toBeNull();
+    expect(fetch422).toHaveBeenCalledTimes(2);
   });
 });

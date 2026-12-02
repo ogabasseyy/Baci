@@ -48,6 +48,7 @@ vi.mock('@/lib/quiz/quiz-device-hash', () => ({
 
 vi.mock('@/lib/quiz/quiz-edge-config', () => ({
   getQuizEdgeWorkerUrl: mocks.getQuizEdgeWorkerUrl,
+  getQuizInternalCoordinatorSecret: vi.fn(() => undefined),
   getQuizTicketSecret: mocks.getQuizTicketSecret,
 }));
 

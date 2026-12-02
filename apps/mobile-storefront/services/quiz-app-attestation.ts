@@ -63,3 +63,47 @@ export async function getQuizAttestationHeaders(
     return null;
   }
 }
+
+/**
+ * Obtains a signed `bqc1` attestation challenge directly from the Cloudflare
+ * edge Worker before minting a fresh limited-use App Check token, so edge
+ * check-in can verify both challenge and token locally without hitting origin.
+ */
+export async function getEdgeQuizAttestationHeaders(
+  edgeBaseUrl: string,
+  accessToken: string,
+  eventId: string,
+  tokenProvider: LimitedUseTokenProvider = defaultLimitedUseToken
+): Promise<Record<string, string> | null> {
+  if (tokenProvider === defaultLimitedUseToken && !registeredProvider) {
+    return null;
+  }
+  try {
+    const res = await fetch(
+      `${edgeBaseUrl.replace(/\/+$/, '')}/api/quiz/attestation/challenge`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ eventId }),
+      }
+    );
+    if (!res.ok) return null;
+    const parsed = quizAttestationChallengeResponseSchema.safeParse(
+      await res.json().catch(() => null)
+    );
+    if (!parsed.success) return null;
+    const token = await tokenProvider();
+    if (!token) return null;
+    return {
+      [QUIZ_APP_CHECK_HEADER]: token,
+      [QUIZ_ATTESTATION_NONCE_HEADER]: parsed.data.nonce,
+    };
+  } catch (error) {
+    log.warn('Could not obtain an edge quiz attestation', error);
+    return null;
+  }
+}

@@ -1,9 +1,80 @@
 import type { OtaWorkerEnv } from './types';
-import { errorResponse, ValidationError, validateAssetKey } from './validation';
+import {
+  errorResponse,
+  ValidationError,
+  validateAssetKey,
+  validateUpdateId,
+} from './validation';
 
 const ASSET_PREFIX = '/api/assets/';
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+const PATCH_CACHE_CONTROL = 'private, no-store';
+const BSDIFF_VARY_HEADER =
+  'A-IM, Expo-Current-Update-ID, Expo-Requested-Update-ID';
 const SANDBOX_CSP = "default-src 'none'; sandbox";
+
+function acceptsBsdiff(header: string | null): boolean {
+  if (!header) return false;
+  return header
+    .split(',')
+    .some((token) => token.trim().toLowerCase() === 'bsdiff');
+}
+
+function tryParseUuid(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    return validateUpdateId(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function tryServeBsdiffPatch(
+  request: Request,
+  env: OtaWorkerEnv,
+  assetKey: string
+): Promise<Response | null> {
+  if (request.method !== 'GET') {
+    return null;
+  }
+  if (!acceptsBsdiff(request.headers.get('a-im'))) {
+    return null;
+  }
+  const baseUpdateId = tryParseUuid(
+    request.headers.get('expo-current-update-id')
+  );
+  const targetUpdateId = tryParseUuid(
+    request.headers.get('expo-requested-update-id')
+  );
+  if (!baseUpdateId || !targetUpdateId || baseUpdateId === targetUpdateId) {
+    return null;
+  }
+
+  const patchKey = `patches/${baseUpdateId}/${targetUpdateId}.bsdiff`;
+  const patchObject = await env.OTA_BUCKET.get(patchKey);
+  if (!patchObject) {
+    return null;
+  }
+  const boundTargetAssetKey = patchObject.customMetadata?.targetAssetKey;
+  if (!boundTargetAssetKey || boundTargetAssetKey !== assetKey) {
+    return null;
+  }
+
+  const headers = new Headers({
+    'content-type': 'application/octet-stream',
+    'content-length': String(patchObject.size),
+    'cache-control': PATCH_CACHE_CONTROL,
+    im: 'bsdiff',
+    'expo-base-update-id': baseUpdateId,
+    vary: BSDIFF_VARY_HEADER,
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': SANDBOX_CSP,
+  });
+  if (patchObject.customMetadata?.sha256Hex) {
+    headers.set('x-patch-sha256', patchObject.customMetadata.sha256Hex);
+  }
+  return new Response(patchObject.body, { status: 226, headers });
+}
 
 function parseIfNoneMatchHeader(header: string): string[] {
   const tags: string[] = [];
@@ -62,7 +133,8 @@ function buildAssetHeaders(
   size: number,
   httpEtag: string | undefined,
   sha256Hex: string | undefined,
-  includeContentLength: boolean
+  includeContentLength: boolean,
+  isLaunchBundle: boolean
 ): Headers {
   const headers = new Headers({
     'content-type': contentType,
@@ -78,6 +150,9 @@ function buildAssetHeaders(
   }
   if (sha256Hex) {
     headers.set('x-asset-sha256', sha256Hex);
+  }
+  if (isLaunchBundle) {
+    headers.set('vary', BSDIFF_VARY_HEADER);
   }
   return headers;
 }
@@ -108,6 +183,14 @@ export async function handleGetAsset(
     throw err;
   }
 
+  const isLaunchBundle = assetKey.startsWith('bundles/');
+  if (isLaunchBundle) {
+    const patchResponse = await tryServeBsdiffPatch(request, env, assetKey);
+    if (patchResponse) {
+      return patchResponse;
+    }
+  }
+
   const storageKey = `assets/${assetKey}`;
   const ifNoneMatch = request.headers.get('if-none-match');
 
@@ -121,7 +204,8 @@ export async function handleGetAsset(
       head.size,
       head.httpEtag,
       head.customMetadata?.sha256Hex,
-      !matchesIfNoneMatch(ifNoneMatch, head.httpEtag)
+      !matchesIfNoneMatch(ifNoneMatch, head.httpEtag),
+      isLaunchBundle
     );
     if (matchesIfNoneMatch(ifNoneMatch, head.httpEtag)) {
       return new Response(null, { status: 304, headers });
@@ -140,7 +224,8 @@ export async function handleGetAsset(
     object.size,
     object.httpEtag,
     object.customMetadata?.sha256Hex,
-    !notModified
+    !notModified,
+    isLaunchBundle
   );
   if (notModified) {
     return new Response(null, { status: 304, headers });

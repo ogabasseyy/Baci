@@ -118,6 +118,7 @@ export type ChannelCurrentState =
       activeSourceUpdateId?: string;
       previousMode?: 'update' | 'rollback_to_embedded';
       previousUpdateId?: string;
+      recentReleaseIds?: string[];
       updatedAt: string;
       lastRollback?: RollbackHistoryEntry;
       recentRollbacks?: RollbackHistoryEntry[];
@@ -126,10 +127,33 @@ export type ChannelCurrentState =
       mode: 'rollback_to_embedded';
       commitTime: string;
       previousUpdateId?: string;
+      recentReleaseIds?: string[];
       updatedAt: string;
       lastRollback?: RollbackHistoryEntry;
       recentRollbacks?: RollbackHistoryEntry[];
     };
+
+export interface EmbeddedReleaseRecord {
+  embeddedUpdateId: string;
+  platform: OtaPlatform;
+  runtimeVersion: string;
+  registeredAt: string;
+  launchAsset: StoredManifestAsset;
+}
+
+export interface EmbeddedRegistrationPayload {
+  platform: OtaPlatform;
+  runtimeVersion: string;
+  embeddedUpdateId: string;
+  launchAsset: StoredManifestAsset;
+}
+
+export interface PatchBaseCandidate {
+  updateId: string;
+  r2Key: string;
+  hash: string;
+  kind: 'remote' | 'embedded';
+}
 
 export interface PublishPayload {
   channel?: string;

@@ -15,6 +15,7 @@ import {
 } from './admin-rollback-prepare';
 import {
   findRecordedRollback,
+  mergeRecentReleaseIds,
   mergeRollbackHistory,
   updateChannelPointerCas,
 } from './admin-storage';
@@ -241,6 +242,10 @@ export async function handleAdminRollback(
       const entry = idempotencyKey
         ? { key: idempotencyKey, fingerprint, response }
         : undefined;
+      const recentReleaseIds = mergeRecentReleaseIds(
+        existing,
+        prepared.releaseId
+      );
       return {
         kind: 'write',
         state: {
@@ -248,6 +253,7 @@ export async function handleAdminRollback(
           updateId: prepared.releaseId,
           activeSourceUpdateId: prepared.sourceTargetId,
           ...(existing?.mode ? { previousMode: existing.mode } : {}),
+          ...(recentReleaseIds ? { recentReleaseIds } : {}),
           ...(priorActiveId ? { previousUpdateId: priorActiveId } : {}),
           updatedAt: prepared.createdAt,
           ...(entry ? { lastRollback: entry } : {}),

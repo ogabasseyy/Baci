@@ -10,6 +10,8 @@ export interface PublishCliOptions {
   dryRun: boolean;
   rollback: boolean;
   toEmbedded: boolean;
+  registerEmbedded: boolean;
+  generatePatches: boolean;
   serverUrl: string;
   token: string;
   distDir?: string;
@@ -20,7 +22,22 @@ export interface PublishCliOptions {
   updateId?: string;
   expectedCurrentUpdateId?: string;
   idempotencyKey?: string;
+  embeddedBundlePath?: string;
+  embeddedUpdateId?: string;
+  bsdiffBin?: string;
 }
+
+export type PatchGeneratorFn = (
+  oldBytes: Uint8Array,
+  newBytes: Uint8Array,
+  options?: { maxPatchRatio?: number; bsdiffBin?: string }
+) => Promise<{
+  skipped: boolean;
+  reason?: string;
+  patchBytes?: Uint8Array;
+  patchSize?: number;
+  gzipTargetSize?: number;
+}>;
 
 export interface PackagedAssetUpload {
   r2Key: string;
@@ -55,6 +72,22 @@ export function publishOta(
     channel?: string;
     sourceSha?: string;
     updateId?: string;
+    serverUrl: string;
+    token: string;
+    dryRun?: boolean;
+    generatePatches?: boolean;
+    patchGenerator?: PatchGeneratorFn;
+    maxPatchRatio?: number;
+    bsdiffBin?: string;
+  },
+  fetchImpl?: OtaFetch
+): Promise<Record<string, unknown>>;
+export function registerEmbeddedBundle(
+  options: {
+    platform: OtaPlatform;
+    runtimeVersion: string;
+    embeddedBundlePath: string;
+    embeddedUpdateId: string;
     serverUrl: string;
     token: string;
     dryRun?: boolean;

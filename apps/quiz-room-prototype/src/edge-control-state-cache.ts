@@ -2,6 +2,7 @@ import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
 import type { EdgeShardClaimRequest } from './edge-admission-store';
 
 const CONTROL_STATE_CACHE_TTL_MS = 5_000;
+const MAX_CONTROL_STATE_CACHE_ENTRIES = 64;
 
 interface CachedControlState {
   snapshot: QuizControlStateSnapshot;
@@ -33,7 +34,7 @@ export async function postShardClaim(
   admissionId?: string;
   reused?: boolean;
   replacedProvisional?: {
-    deviceHash: string;
+    deviceHashes: string[];
     normalizedEmailHashes: string[];
   };
 }> {
@@ -61,7 +62,7 @@ export async function postShardClaim(
     admissionId?: string;
     reused?: boolean;
     replacedProvisional?: {
-      deviceHash: string;
+      deviceHashes: string[];
       normalizedEmailHashes: string[];
     };
   };
@@ -76,6 +77,7 @@ export async function readCachedControlState(
   if (cached && nowMs - cached.fetchedAtMs < CONTROL_STATE_CACHE_TTL_MS) {
     return cached.snapshot;
   }
+  if (cached) controlStateCache.delete(eventId);
   const res = await getCoordinatorStub(eventId)
     .fetch(
       `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`,
@@ -90,6 +92,16 @@ export async function readCachedControlState(
     );
   }
   const snapshot = (await res.json()) as QuizControlStateSnapshot;
+  for (const [k, v] of controlStateCache) {
+    if (nowMs - v.fetchedAtMs >= CONTROL_STATE_CACHE_TTL_MS) {
+      controlStateCache.delete(k);
+    }
+  }
+  while (controlStateCache.size >= MAX_CONTROL_STATE_CACHE_ENTRIES) {
+    const oldestKey = controlStateCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    controlStateCache.delete(oldestKey);
+  }
   controlStateCache.set(eventId, { snapshot, fetchedAtMs: nowMs });
   return snapshot;
 }

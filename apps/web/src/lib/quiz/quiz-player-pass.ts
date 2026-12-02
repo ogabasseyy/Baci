@@ -244,6 +244,7 @@ export function finalizeOriginAdmissionOnEdge(params: {
   customerId: string;
   checkInRequestId: string;
   admissionId?: string;
+  deviceHash?: string;
   retentionExpiresAtMs: number;
   fetchImpl?: typeof fetch;
 }): Promise<boolean> {
@@ -256,6 +257,7 @@ export function finalizeOriginAdmissionOnEdge(params: {
       customerId: params.customerId,
       checkInRequestId: params.checkInRequestId,
       ...(params.admissionId ? { admissionId: params.admissionId } : {}),
+      ...(params.deviceHash ? { deviceHash: params.deviceHash } : {}),
       retentionExpiresAtMs: params.retentionExpiresAtMs,
     },
     params.fetchImpl

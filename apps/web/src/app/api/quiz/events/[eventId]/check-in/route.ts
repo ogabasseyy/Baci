@@ -198,6 +198,7 @@ export async function POST(
       edgeBaseUrl,
       eventId,
       checkInRequestId: parsedBody.data.checkInRequestId,
+      deviceHash,
       rawData: data,
     });
     logger.error({
@@ -220,6 +221,7 @@ export async function POST(
       customerId: preReservedEdge.customerId,
       checkInRequestId: parsedBody.data.checkInRequestId,
       admissionId: admission.admissionId,
+      deviceHash,
       retentionExpiresAtMs:
         (Number.isFinite(endsAtMs) ? endsAtMs : Date.now()) +
         7 * 24 * 60 * 60 * 1000,

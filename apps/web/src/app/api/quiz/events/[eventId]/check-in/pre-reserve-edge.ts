@@ -166,6 +166,7 @@ export async function reconcileInvalidProjectionOnEdge(params: {
   edgeBaseUrl: string;
   eventId: string;
   checkInRequestId: string;
+  deviceHash: string;
   rawData: unknown;
 }): Promise<void> {
   if (!params.reserved) return;
@@ -181,6 +182,7 @@ export async function reconcileInvalidProjectionOnEdge(params: {
     eventId: params.eventId,
     customerId: params.reserved.customerId,
     checkInRequestId: params.checkInRequestId,
+    deviceHash: params.deviceHash,
     ...(typeof rawObj?.admissionId === 'string'
       ? { admissionId: rawObj.admissionId }
       : {}),

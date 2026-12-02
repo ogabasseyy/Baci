@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import type { CoordinatorEdgeStorageLike } from './coordinator-edge-internal';
+import { EDGE_CLAIM_RETENTION_KEY } from './edge-admission-purge';
+import { claimAtomicKeyInShard } from './edge-shard-claim';
+
+function makeStorage(
+  initial: Record<string, unknown> = {},
+  options: { failSetAlarm?: boolean; initialAlarm?: number | null } = {}
+) {
+  const map = new Map<string, unknown>(Object.entries(initial));
+  let alarm = options.initialAlarm ?? null;
+  const ops = {
+    async get<T>(k: string) {
+      return map.get(k) as T | undefined;
+    },
+    async put(k: string, v: unknown) {
+      map.set(k, v);
+    },
+    async delete(k: string) {
+      return map.delete(k);
+    },
+  };
+  const storage: CoordinatorEdgeStorageLike = {
+    ...ops,
+    transaction: (fn) => fn(ops),
+    async getAlarm() {
+      return alarm;
+    },
+    async setAlarm(t: number) {
+      if (options.failSetAlarm) throw new Error('alarm failed');
+      alarm = t;
+    },
+  };
+  return { map, storage, getAlarm: () => alarm };
+}
+
+describe('edge-shard-claim', () => {
+  it('enforces unique_owner, single_use, and deletion_fence claims atomically', async () => {
+    const { storage } = makeStorage();
+
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'unique_owner',
+        key: 'dev:1',
+        ownerId: 'cust-1',
+        conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+        conflictMessage: 'taken',
+      })
+    ).toEqual({ ok: true, created: true });
+
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'unique_owner',
+        key: 'dev:1',
+        ownerId: 'cust-2',
+        conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+        conflictMessage: 'taken',
+      })
+    ).toMatchObject({
+      ok: false,
+      code: 'QUIZ_DEVICE_LIMIT_REACHED',
+      status: 409,
+    });
+
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'single_use',
+        key: 'nonce:1',
+        nowMs: 1_000,
+        conflictCode: 'QUIZ_APP_ATTESTATION_REQUIRED',
+        conflictMessage: 'replayed',
+      })
+    ).toEqual({ ok: true, created: true });
+
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'single_use',
+        key: 'nonce:1',
+        nowMs: 2_000,
+        conflictCode: 'QUIZ_APP_ATTESTATION_REQUIRED',
+        conflictMessage: 'replayed',
+      })
+    ).toMatchObject({ ok: false, status: 403 });
+
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'deletion_fence',
+        key: 'deleted_cust:1',
+        nowMs: 3_000,
+      })
+    ).toEqual({ ok: true, created: true });
+  });
+
+  it('restores BOTH newly created key and prior retention watermark when setAlarm throws', async () => {
+    const priorWatermark = 5_000_000;
+    const { storage, map } = makeStorage(
+      { [EDGE_CLAIM_RETENTION_KEY]: priorWatermark },
+      { failSetAlarm: true, initialAlarm: priorWatermark }
+    );
+
+    await expect(
+      claimAtomicKeyInShard(storage, {
+        kind: 'unique_owner',
+        key: 'dev:new',
+        ownerId: 'cust-1',
+        conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+        conflictMessage: 'taken',
+        retentionExpiresAtMs: priorWatermark + 9_999_999,
+      })
+    ).rejects.toThrow('alarm failed');
+
+    expect(map.has('dev:new')).toBe(false);
+    expect(map.get(EDGE_CLAIM_RETENTION_KEY)).toBe(priorWatermark);
+  });
+});

@@ -38,6 +38,7 @@ export type EdgeShardClaimRequest =
       key: string;
       checkInRequestId: string;
       admissionId?: string;
+      deviceHash?: string;
       retentionExpiresAtMs: number;
     }
   | {
@@ -57,7 +58,7 @@ export type EdgeShardClaimOutcome =
       deviceHash?: string;
       normalizedEmailHashes?: string[];
       replacedProvisional?: {
-        deviceHash: string;
+        deviceHashes: string[];
         normalizedEmailHashes: string[];
       };
     }
@@ -72,18 +73,6 @@ function runAtomic<T>(
   return typeof storage.transaction === 'function'
     ? storage.transaction(fn)
     : fn(storage);
-}
-
-async function bumpRetentionInTxn(
-  txn: Pick<CoordinatorEdgeStorageLike, 'get' | 'put'>,
-  retAt: number
-): Promise<number> {
-  const existing = await txn.get<number>(EDGE_CLAIM_RETENTION_KEY);
-  const nextExpiry = Math.max(existing ?? 0, retAt);
-  if (existing === undefined || nextExpiry > existing) {
-    await txn.put(EDGE_CLAIM_RETENTION_KEY, nextExpiry);
-  }
-  return nextExpiry;
 }
 
 export async function claimAtomicKeyInShard(
@@ -103,6 +92,22 @@ export async function claimAtomicKeyInShard(
       ? Math.max(req.retentionExpiresAtMs, minRet)
       : minRet;
 
+  let previousRetention: number | undefined;
+  let retentionAdvanced = false;
+  const bumpTracked = async (
+    txn: Pick<CoordinatorEdgeStorageLike, 'get' | 'put'>,
+    target: number
+  ): Promise<number> => {
+    const existing = await txn.get<number>(EDGE_CLAIM_RETENTION_KEY);
+    previousRetention = existing;
+    const next = Math.max(existing ?? 0, target);
+    if (existing === undefined || next > existing) {
+      await txn.put(EDGE_CLAIM_RETENTION_KEY, next);
+      retentionAdvanced = true;
+    }
+    return next;
+  };
+
   const { outcome, createdNew, nextExpiry } = await runAtomic<{
     outcome: EdgeShardClaimOutcome;
     createdNew: boolean;
@@ -114,11 +119,11 @@ export async function claimAtomicKeyInShard(
       return {
         outcome: { ok: true, created: existing === undefined },
         createdNew: existing === undefined,
-        nextExpiry: await bumpRetentionInTxn(txn, retAt),
+        nextExpiry: await bumpTracked(txn, retAt),
       };
     }
     if (req.kind === 'finalize_admission') {
-      return handleFinalizeAdmissionInTxn(txn, req, retAt, bumpRetentionInTxn);
+      return handleFinalizeAdmissionInTxn(txn, req, retAt, bumpTracked);
     }
     if (req.kind === 'unique_owner') {
       const existingOwner = await txn.get<string>(req.key);
@@ -139,7 +144,7 @@ export async function claimAtomicKeyInShard(
       return {
         outcome: { ok: true, created },
         createdNew: created,
-        nextExpiry: await bumpRetentionInTxn(txn, retAt),
+        nextExpiry: await bumpTracked(txn, retAt),
       };
     }
     if (req.kind === 'single_use') {
@@ -159,26 +164,38 @@ export async function claimAtomicKeyInShard(
       return {
         outcome: { ok: true, created: true },
         createdNew: true,
-        nextExpiry: await bumpRetentionInTxn(txn, retAt),
+        nextExpiry: await bumpTracked(txn, retAt),
       };
     }
-    return handleCustomerAdmissionInTxn(txn, req, retAt, bumpRetentionInTxn);
+    return handleCustomerAdmissionInTxn(txn, req, retAt, bumpTracked);
   });
 
   if (outcome.ok) {
     try {
       await ensureShardAlarmAt(storage, nextExpiry);
     } catch (alarmError) {
-      if (createdNew && req.kind !== 'deletion_fence') {
+      if ((createdNew && req.kind !== 'deletion_fence') || retentionAdvanced) {
         await runAtomic(storage, async (txn) => {
-          const cur = await txn.get<unknown>(req.key);
-          const matches =
-            (req.kind === 'unique_owner' && cur === req.ownerId) ||
-            (req.kind === 'single_use' && cur === req.nowMs) ||
-            (req.kind === 'customer_admission' &&
-              (cur as StoredEdgeAdmission | undefined)?.checkInRequestId ===
-                req.record.checkInRequestId);
-          if (matches) await txn.delete(req.key);
+          if (createdNew && req.kind !== 'deletion_fence') {
+            const cur = await txn.get<unknown>(req.key);
+            const matches =
+              (req.kind === 'unique_owner' && cur === req.ownerId) ||
+              (req.kind === 'single_use' && cur === req.nowMs) ||
+              (req.kind === 'customer_admission' &&
+                (cur as StoredEdgeAdmission | undefined)?.checkInRequestId ===
+                  req.record.checkInRequestId);
+            if (matches) await txn.delete(req.key);
+          }
+          if (retentionAdvanced) {
+            const curRet = await txn.get<number>(EDGE_CLAIM_RETENTION_KEY);
+            if (curRet === nextExpiry) {
+              if (previousRetention === undefined) {
+                await txn.delete(EDGE_CLAIM_RETENTION_KEY);
+              } else {
+                await txn.put(EDGE_CLAIM_RETENTION_KEY, previousRetention);
+              }
+            }
+          }
         }).catch(() => undefined);
       }
       throw alarmError;

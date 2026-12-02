@@ -132,21 +132,20 @@ export async function cleanupReplacedProvisionalClaims(params: {
   customerId: string;
   currentDeviceHash: string;
   currentEmailHash?: string;
-  replaced: { deviceHash: string; normalizedEmailHashes: string[] };
+  replaced: { deviceHashes: string[]; normalizedEmailHashes: string[] };
 }): Promise<void> {
   const cleanups: Promise<void>[] = [];
-  if (
-    params.replaced.deviceHash &&
-    params.replaced.deviceHash !== params.currentDeviceHash
-  ) {
-    cleanups.push(
-      rollbackShardOwner(
-        params.getCoordinatorStub,
-        `edge-adm-dev:${params.eventId}:${params.replaced.deviceHash.slice(0, 2)}`,
-        `dev:${params.eventId}:${params.replaced.deviceHash}`,
-        params.customerId
-      )
-    );
+  for (const oldDevice of params.replaced.deviceHashes) {
+    if (oldDevice && oldDevice !== params.currentDeviceHash) {
+      cleanups.push(
+        rollbackShardOwner(
+          params.getCoordinatorStub,
+          `edge-adm-dev:${params.eventId}:${oldDevice.slice(0, 2)}`,
+          `dev:${params.eventId}:${oldDevice}`,
+          params.customerId
+        )
+      );
+    }
   }
   for (const oldEmail of params.replaced.normalizedEmailHashes) {
     if (oldEmail && oldEmail !== params.currentEmailHash) {
@@ -173,6 +172,7 @@ export async function finalizeOriginAdmissionInShards(params: {
   customerId: string;
   checkInRequestId: string;
   admissionId?: string;
+  deviceHash?: string;
   retentionExpiresAtMs: number;
 }): Promise<{ finalized: boolean }> {
   const custHash = await sha256Hex(`${params.eventId}:${params.customerId}`);
@@ -186,7 +186,8 @@ export async function finalizeOriginAdmissionInShards(params: {
         kind: 'finalize_admission',
         key: `cust:${params.eventId}:${params.customerId}`,
         checkInRequestId: params.checkInRequestId,
-        admissionId: params.admissionId,
+        ...(params.admissionId ? { admissionId: params.admissionId } : {}),
+        ...(params.deviceHash ? { deviceHash: params.deviceHash } : {}),
         retentionExpiresAtMs: params.retentionExpiresAtMs,
       }),
     });

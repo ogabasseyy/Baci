@@ -60,7 +60,15 @@ export async function handleFinalizeAdmissionInTxn(
       provisional: false,
       provisionalExpiresAtMs: undefined,
     });
+  } else if (req.deviceHash && existing.deviceHash !== req.deviceHash) {
+    return fail(
+      'QUIZ_DEVICE_BINDING_CONFLICT',
+      'Committed admission is bound to another device',
+      409,
+      retAt
+    );
   } else if (
+    !req.deviceHash &&
     existing.checkInRequestId !== req.checkInRequestId &&
     (!req.admissionId || existing.admissionId !== req.admissionId)
   ) {
@@ -152,8 +160,25 @@ export async function handleCustomerAdmissionInTxn(
       tracked.push(req.record.normalizedEmailHash);
       await txn.put(req.key, { ...existing, normalizedEmailHashes: tracked });
     }
+    const pendingDevices = (existing.staleDeviceHashes ?? []).filter(
+      (d) => d && d !== existing.deviceHash
+    );
     return {
-      outcome: { ok: true, admissionId: existing.admissionId, reused: true },
+      outcome: {
+        ok: true,
+        admissionId: existing.admissionId,
+        reused: true,
+        ...(pendingDevices.length > 0
+          ? {
+              replacedProvisional: {
+                deviceHashes: pendingDevices,
+                normalizedEmailHashes: tracked.filter(
+                  (h) => h !== req.record.normalizedEmailHash
+                ),
+              },
+            }
+          : {}),
+      },
       createdNew: false,
       nextExpiry: await bumpRetention(txn, retAt),
     };
@@ -200,7 +225,7 @@ export async function handleCustomerAdmissionInTxn(
       ...(existing && existingExpiredProvisional
         ? {
             replacedProvisional: {
-              deviceHash: existing.deviceHash,
+              deviceHashes: staleDevices,
               normalizedEmailHashes: collectEmailHashes(existing),
             },
           }

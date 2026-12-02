@@ -1,25 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { ProductIndexCard } from './product-index-card';
-import { makeProduct } from './product-index-card.test-fixtures';
+import {
+  STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION,
+  STOREFRONT_PRODUCT_CARD_IMAGE_SIZES,
+} from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
 
-vi.mock('next/image', () => ({
-  default: ({
-    alt,
-    src,
-    loading,
-    fetchPriority,
-  }: {
-    alt: string;
-    src: string;
-    loading?: 'eager' | 'lazy';
-    fetchPriority?: 'high' | 'auto';
-  }) => (
-    // biome-ignore lint/performance/noImgElement: test stub for next/image
-    <img alt={alt} src={src} loading={loading} fetchPriority={fetchPriority} />
-  ),
-}));
+vi.mock('next/image', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next/image')>();
+  return { ...actual };
+});
 
 vi.mock('next/link', () => ({
   default: ({
@@ -37,18 +27,48 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-describe('ProductIndexCard imagePriority', () => {
-  it('does not defer the explicitly selected first-screen image', () => {
-    render(
+import { ProductIndexCard } from './product-index-card';
+import { makeProduct } from './product-index-card.test-fixtures';
+
+describe('ProductIndexCard imagePriority and CDN format negotiation', () => {
+  it('renders an AVIF source, explicit 280x280 dimensions, bounded srcset, and eager/high priority for prioritized CDN cards', () => {
+    const { container } = render(
       <ProductIndexCard
+        modern
         formattedPrice="₦550,000"
         pathPrefix=""
-        product={makeProduct()}
+        product={makeProduct({
+          image:
+            'https://cdn.ogabassey.com/core-assets/products/iphone-16.avif',
+        })}
         imagePriority={true}
       />
     );
-    expect(screen.getByRole('img')).toHaveAttribute('loading', 'eager');
-    expect(screen.getByRole('img')).toHaveAttribute('fetchpriority', 'high');
+
+    const img = screen.getByRole('img');
+    expect(img).toHaveAttribute('loading', 'eager');
+    expect(img).toHaveAttribute('fetchpriority', 'high');
+    expect(img).toHaveAttribute(
+      'width',
+      String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
+    );
+    expect(img).toHaveAttribute(
+      'height',
+      String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
+    );
+    expect(img).toHaveAttribute('sizes', STOREFRONT_PRODUCT_CARD_IMAGE_SIZES);
+
+    const avifSource = container.querySelector('source[type="image/avif"]');
+    expect(avifSource).not.toBeNull();
+    expect(avifSource?.getAttribute('srcset')).toContain('format=avif');
+    expect(avifSource?.getAttribute('srcset')).toContain('384w');
+    expect(avifSource?.getAttribute('srcset')).not.toContain('828w');
+    expect(avifSource?.getAttribute('width')).toBe(
+      String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
+    );
+    expect(avifSource?.getAttribute('height')).toBe(
+      String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
+    );
   });
 
   it('keeps ordinary cards lazy rather than competing with first-screen images', () => {
@@ -59,7 +79,16 @@ describe('ProductIndexCard imagePriority', () => {
         product={makeProduct()}
       />
     );
-    expect(screen.getByRole('img')).toHaveAttribute('loading', 'lazy');
-    expect(screen.getByRole('img')).toHaveAttribute('fetchpriority', 'auto');
+    const img = screen.getByRole('img');
+    expect(img).toHaveAttribute('loading', 'lazy');
+    expect(img).toHaveAttribute('fetchpriority', 'auto');
+    expect(img).toHaveAttribute(
+      'width',
+      String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
+    );
+    expect(img).toHaveAttribute(
+      'height',
+      String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
+    );
   });
 });

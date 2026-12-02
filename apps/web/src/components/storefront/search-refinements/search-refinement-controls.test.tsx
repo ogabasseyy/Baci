@@ -34,9 +34,11 @@ describe('search refinements controls', () => {
     const header = screen.getByRole('toolbar', {
       name: 'Sort and filter results',
     });
-    expect(
-      within(header).getByRole('button', { name: 'Sort' })
-    ).toBeInTheDocument();
+    const sortButton = within(header).getByRole('button', {
+      name: 'Sort by: Relevance',
+    });
+    expect(sortButton).toBeInTheDocument();
+    expect(sortButton).toHaveTextContent('Relevance');
     expect(
       within(header).getByRole('button', { name: 'Filters' })
     ).toBeInTheDocument();

@@ -127,8 +127,8 @@ describe('SearchPageContent', () => {
       payout_currency: 'NGN',
     } as never);
     mockGetStorefrontSearchProducts.mockResolvedValue({
-      count: 3,
-      products: createSearchProducts(3),
+      count: 5,
+      products: createSearchProducts(5),
       query: 'iphone',
     } as never);
     render(
@@ -138,17 +138,11 @@ describe('SearchPageContent', () => {
       })) as React.ReactElement
     );
     const expected = slug === 'ogabassey' ? 'true' : 'false';
-    expect(screen.getByRole('article', { name: 'iPhone 16' })).toHaveAttribute(
-      'data-image-priority',
-      expected
-    );
-    expect(screen.getByRole('article', { name: 'iPhone 18' })).toHaveAttribute(
-      'data-image-priority',
-      expected
-    );
-    expect(screen.getByRole('article', { name: 'iPhone 19' })).toHaveAttribute(
-      'data-image-priority',
-      'false'
-    );
+    const articles = screen.getAllByRole('article');
+    expect(articles).toHaveLength(5);
+    for (const article of articles.slice(0, 4)) {
+      expect(article).toHaveAttribute('data-image-priority', expected);
+    }
+    expect(articles[4]).toHaveAttribute('data-image-priority', 'false');
   });
 });

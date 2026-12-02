@@ -2,9 +2,14 @@ import {
   formatCanonicalProductConditionLabel,
   normalizeCanonicalProductCondition,
 } from '@baci/shared/lib';
-import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
+import {
+  STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION,
+  STOREFRONT_PRODUCT_CARD_IMAGE_SIZES,
+  STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH,
+} from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
 import type { NormalizedProduct } from '@/lib/normalize-product';
 import { asRoute } from '@/lib/routes';
 import { getProductUrl } from '@/lib/seo-utils';
@@ -131,6 +136,16 @@ export function ProductIndexCard({
     ? `${productPath}?${matchParams}`
     : productPath;
   const conditionBadgeLabel = getConditionBadgeLabel(product);
+  const actionLabel =
+    product.variant_model === 'sku_matrix' ||
+    product.has_condition_offers ||
+    product.searchMatch?.variantId
+      ? 'Options'
+      : 'Buy';
+  const actionAriaLabel =
+    actionLabel === 'Options'
+      ? `Options for ${product.name}`
+      : `Buy ${product.name}`;
 
   return (
     <article
@@ -150,13 +165,19 @@ export function ProductIndexCard({
       >
         <div className="relative aspect-square bg-store-background-text/5">
           {hasRenderableImage(product.image) ? (
-            <Image
+            <CdnFormatImage
               alt={product.name}
-              className={modern ? 'object-contain p-3' : 'object-cover'}
-              fill
+              className={
+                modern
+                  ? 'h-full w-full object-contain p-3'
+                  : 'h-full w-full object-cover'
+              }
+              width={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
+              height={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
               loading={imagePriority ? 'eager' : 'lazy'}
               fetchPriority={imagePriority ? 'high' : 'auto'}
-              sizes="(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 25vw"
+              sizes={STOREFRONT_PRODUCT_CARD_IMAGE_SIZES}
+              maxSrcSetWidth={STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH}
               src={product.image}
             />
           ) : (
@@ -224,14 +245,10 @@ export function ProductIndexCard({
             prefetch={false}
             href={asRoute(searchProductPath)}
             rel={matchParams.size > 0 ? 'nofollow' : undefined}
-            aria-label={`Choose ${product.name} to buy`}
+            aria-label={actionAriaLabel}
             className="flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-store-background-text/5 px-2 text-xs font-medium text-store-background-text"
           >
-            {product.variant_model === 'sku_matrix' ||
-            product.has_condition_offers ||
-            product.searchMatch?.variantId
-              ? 'Options'
-              : 'Buy'}
+            {actionLabel}
           </Link>
         </div>
       )}

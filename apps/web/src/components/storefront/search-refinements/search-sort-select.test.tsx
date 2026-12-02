@@ -13,7 +13,11 @@ describe('search sort select', () => {
       />
     );
     expect(screen.getByText('Sort: Price: low to high')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Sort by'), {
+    const select = screen.getByLabelText('Sort by');
+    expect(select).toHaveAttribute('id');
+    expect(select.getAttribute('id')).toBeTruthy();
+    expect(select).toHaveAttribute('name', 'sort');
+    fireEvent.change(select, {
       target: { value: 'newest' },
     });
     expect(onSortChange).toHaveBeenCalledWith('newest');

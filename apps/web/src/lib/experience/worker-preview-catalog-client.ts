@@ -58,7 +58,13 @@ export function createBootstrapEdgeCatalogClient(
       price: p.price,
       priceNgn: p.price,
       currency: p.currency ?? bootstrap.currency ?? 'NGN',
-      image: typeof p.image === 'object' && p.image ? p.image.assetId : null,
+      image:
+        typeof p.image === 'object' && p.image
+          ? {
+              assetId: p.image.assetId,
+              alt: p.image.alt || p.name,
+            }
+          : null,
       inStock: avail,
       available: avail,
       ...(p.sku ? { sku: p.sku } : {}),
@@ -136,7 +142,7 @@ export function createBootstrapEdgeCatalogClient(
 
     if (fn === 'search_edge_storefront_catalog') {
       const q = (strParam(params, 'p_query') ?? '').toLowerCase();
-      const products = items.filter(
+      const matched = items.filter(
         (i) =>
           matchesQualifiers(i, catSlug, catId, brand, condition) &&
           (!q ||
@@ -144,6 +150,15 @@ export function createBootstrapEdgeCatalogClient(
             i.slug.toLowerCase().includes(q) ||
             (i.sku ? i.sku.toLowerCase().includes(q) : false))
       );
+      const rawLimit = Number(params.p_limit);
+      const limit =
+        Number.isInteger(rawLimit) && rawLimit >= 1
+          ? Math.min(rawLimit, 48)
+          : 12;
+      const rawPage = Number(params.p_page);
+      const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+      const start = (page - 1) * limit;
+      const products = matched.slice(start, start + limit);
       const categoryExists =
         (!catSlug && !catId) ||
         items.some((i) => matchesQualifiers(i, catSlug, catId, null, null));
@@ -154,7 +169,7 @@ export function createBootstrapEdgeCatalogClient(
           availabilityGeneration: 1,
           categoryExists,
           products,
-          facets: { brands: [], conditions: [], totalMatches: products.length },
+          facets: { brands: [], conditions: [], totalMatches: matched.length },
         },
         error: null,
       };

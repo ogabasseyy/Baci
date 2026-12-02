@@ -147,7 +147,19 @@ function createPrerenderPipeline(
     ctx: OwnerRequestContext
   ): Promise<WorkerCompilerSettings | undefined> => {
     if (!useWorkerCompiler || !workerArtifacts) return undefined;
-    if (settings.build.workerCompiler) return settings.build.workerCompiler;
+    if (settings.build.workerCompiler) {
+      const explicit = settings.build.workerCompiler;
+      const expected = `https://${explicit.merchantSlug}.mybaci.store`;
+      if (
+        (explicit.mode ?? 'full-code') === 'full-code' &&
+        explicit.hostOrigin &&
+        explicit.hostOrigin !== expected &&
+        !ISOLATED_PREVIEW_ORIGIN_RE.test(explicit.hostOrigin)
+      ) {
+        throw new Error('INVALID_WORKER_ORIGIN');
+      }
+      return explicit;
+    }
     const merchantSlug =
       settings.merchantSlug ?? (await resolveOwnedMerchantSlug(ctx));
     const expectedStoreOrigin = `https://${merchantSlug}.mybaci.store`;

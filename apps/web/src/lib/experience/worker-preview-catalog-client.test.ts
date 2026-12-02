@@ -39,9 +39,20 @@ describe('worker-preview-catalog-client and asset/origin helpers', () => {
             price: 750000,
             currency: 'NGN',
             available: false,
-            image: null,
+            image: { assetId: 'hero-orbit', alt: 'Orbit Hero Image' },
             variants: [],
           },
+          ...Array.from({ length: 54 }, (_, idx) => ({
+            id: `prod-extra-${idx}`,
+            slug: `orbit-extra-${idx}`,
+            canonicalPath: `/phones/orbit-extra-${idx}`,
+            name: `Orbit Extra ${idx}`,
+            price: 100000,
+            currency: 'NGN',
+            available: true,
+            image: null,
+            variants: [],
+          })),
         ],
       },
     } as unknown as PublicBootstrap;
@@ -61,8 +72,32 @@ describe('worker-preview-catalog-client and asset/origin helpers', () => {
         categorySlug: 'phones',
         available: false,
         inStock: false,
+        image: { assetId: 'hero-orbit', alt: 'Orbit Hero Image' },
       },
     });
+
+    const page1 = await client.rpc('search_edge_storefront_catalog', {
+      p_merchant_id: merchantId,
+      p_limit: 12,
+      p_page: 1,
+    });
+    const page1Data = page1.data as {
+      products: { image: unknown }[];
+      facets: { totalMatches: number };
+    };
+    expect(page1Data.products).toHaveLength(12);
+    expect(page1Data.products[0]?.image).toEqual({
+      assetId: 'hero-orbit',
+      alt: 'Orbit Hero Image',
+    });
+    expect(page1Data.facets.totalMatches).toBe(55);
+
+    const page5 = await client.rpc('search_edge_storefront_catalog', {
+      p_merchant_id: merchantId,
+      p_limit: 12,
+      p_page: 5,
+    });
+    expect((page5.data as { products: unknown[] }).products).toHaveLength(7);
 
     const wrongCategory = await client.rpc('get_edge_storefront_product', {
       p_merchant_id: merchantId,
@@ -147,10 +182,9 @@ describe('worker-preview-catalog-client and asset/origin helpers', () => {
       capabilities: [],
     });
     const jobId = randomUUID();
-    const pipeline = createLocalPrerenderPipeline({
+    const baseSettings = {
       canonicalBase: `${hostOrigin}/orbit-gadgets`,
       merchantSlug: 'orbit-gadgets',
-      enableWorkerCompiler: true,
       vault: createPreviewVault({
         now: Date.now,
         isActive: async () => true,
@@ -175,6 +209,10 @@ describe('worker-preview-catalog-client and asset/origin helpers', () => {
         catalog: { revision: '1', products: [] },
         capabilities: [],
       }),
+    };
+    const pipeline = createLocalPrerenderPipeline({
+      ...baseSettings,
+      enableWorkerCompiler: true,
     });
 
     let status = 'queued';
@@ -243,5 +281,21 @@ describe('worker-preview-catalog-client and asset/origin helpers', () => {
       merchantSlug: 'orbit-gadgets',
       previewOrigin: hostOrigin,
     });
+
+    const badPipeline = createLocalPrerenderPipeline({
+      ...baseSettings,
+      build: {
+        ...baseSettings.build,
+        workerCompiler: {
+          merchantSlug: 'orbit-gadgets',
+          mode: 'full-code',
+          hostOrigin: 'https://evil.example.com',
+          artifacts: { read: vi.fn(), retain: vi.fn() },
+        },
+      },
+    });
+    await expect(
+      badPipeline.finalizeBuild(ctx, { jobId, idempotencyKey: randomUUID() })
+    ).rejects.toThrow('INVALID_WORKER_ORIGIN');
   });
 });

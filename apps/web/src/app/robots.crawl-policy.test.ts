@@ -57,6 +57,7 @@ describe('robots crawl policy', () => {
 
     expect(disallows).toEqual([...STOREFRONT_DISALLOWED_PATHS]);
     expect(disallows).toContain('/api/');
+    expect(disallows).toContain('/checkout');
     expect(disallows).toContain('/checkout/');
     expect(disallows).toContain('/cart');
     expect(disallows).toContain('/wishlist');

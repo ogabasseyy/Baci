@@ -279,6 +279,15 @@ it('exposes an autofill address input to guests and confirms the detected locati
   );
   const address = screen.getByLabelText('Delivery Address');
   expect(address).toHaveAttribute('autocomplete', 'street-address');
+  expect(address).toHaveAttribute('name', 'deliveryAddress');
+  expect(screen.getByLabelText('City / Town')).toHaveAttribute(
+    'name',
+    'deliveryCity'
+  );
+  expect(screen.getByLabelText('State')).toHaveAttribute(
+    'name',
+    'deliveryState'
+  );
   fireEvent.change(address, { target: { value: '10 Test Street' } });
   expect(callbacks.onStreetChange).toHaveBeenCalledWith('10 Test Street');
   expect(screen.getByText('City and state: Ikeja, Lagos')).toBeVisible();

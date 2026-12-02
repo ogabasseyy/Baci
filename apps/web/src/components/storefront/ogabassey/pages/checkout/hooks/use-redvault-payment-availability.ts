@@ -22,7 +22,8 @@ export function useRedvaultPaymentAvailability(
   merchantId?: string | null,
   productId?: string | null,
   authKey?: string | null,
-  sessionIndependentKey?: string | null
+  sessionIndependentKey?: string | null,
+  deferFetch = false
 ) {
   const requestKey = `${merchantId ?? ''}:${productId ?? ''}:${authKey ?? ''}`;
   // Identity excludes routine session churn (status/revision): while a
@@ -56,6 +57,10 @@ export function useRedvaultPaymentAvailability(
         identity: identityKey,
         value: { available: false, reason: 'merchant_unavailable' },
       });
+      return;
+    }
+
+    if (deferFetch) {
       return;
     }
 
@@ -106,7 +111,15 @@ export function useRedvaultPaymentAvailability(
       });
 
     return () => controller.abort();
-  }, [merchantId, productId, authKey, requestKey, identityKey, refreshNonce]);
+  }, [
+    deferFetch,
+    merchantId,
+    productId,
+    authKey,
+    requestKey,
+    identityKey,
+    refreshNonce,
+  ]);
 
   const resolvedExpiresAt =
     availability.value.available === true

@@ -57,4 +57,10 @@ it('prevents placement when restored delivery validation fails', () => {
   expect(placeOrder).toBeDisabled();
   fireEvent.click(placeOrder);
   expect(defaultProps.handlePlaceOrder).not.toHaveBeenCalled();
+
+  const newsletter = screen.getByRole('checkbox', {
+    name: /email me with exclusive offers/i,
+  });
+  expect(newsletter).toHaveAttribute('id', 'newsletter-mobile-opt-in');
+  expect(newsletter).toHaveAttribute('name', 'newsletterOptIn');
 });

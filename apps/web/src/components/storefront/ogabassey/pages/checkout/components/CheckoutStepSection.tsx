@@ -44,7 +44,6 @@ export function CheckoutStepSection({
           type="button"
           onClick={onOpen}
           disabled={disabled}
-          aria-label={title}
           aria-describedby={
             completed && !active && summary ? `${id}-summary` : undefined
           }
@@ -65,6 +64,7 @@ export function CheckoutStepSection({
             {completed && !active && summary && (
               <span
                 id={`${id}-summary`}
+                aria-hidden="true"
                 className="block mt-1 pl-8 text-xs font-normal text-gray-500 truncate"
               >
                 {summary}
@@ -72,7 +72,10 @@ export function CheckoutStepSection({
             )}
           </span>
           {completed && !active && (
-            <span className="text-sm font-semibold text-store-primary underline-offset-4 hover:underline shrink-0">
+            <span
+              aria-hidden="true"
+              className="text-sm font-semibold text-store-primary underline-offset-4 hover:underline shrink-0"
+            >
               Edit
             </span>
           )}

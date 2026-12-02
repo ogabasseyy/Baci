@@ -47,7 +47,8 @@ describe('useCheckoutRedvaultAvailability', () => {
       'merchant',
       '11111111-1111-4111-8111-111111111111',
       'customer:authenticated:4:11111111-1111-4111-8111-111111111111:1:::',
-      'customer:customer:11111111-1111-4111-8111-111111111111:1:::'
+      'customer:customer:11111111-1111-4111-8111-111111111111:1:::',
+      false
     );
     expect(result.current.availability.available).toBe(true);
     expect(result.current.waitForResolvedAuthenticated).toBe(
@@ -223,7 +224,8 @@ describe('useCheckoutRedvaultAvailability', () => {
       'merchant',
       '11111111-1111-4111-8111-111111111111',
       'customer:authenticated:7:11111111-1111-4111-8111-111111111111:1:::',
-      'customer:account-9:11111111-1111-4111-8111-111111111111:1:::'
+      'customer:account-9:11111111-1111-4111-8111-111111111111:1:::',
+      false
     );
     expect(result.current.waitForResolvedAuthenticated).toBe(
       waitForResolvedAuthenticated
@@ -281,6 +283,30 @@ describe('useCheckoutRedvaultAvailability', () => {
     });
     expect(mockUseAvailability.mock.calls.at(-1)?.[2]).toBe(
       ':authenticated:4:pilot-product:1::100:'
+    );
+  });
+
+  it('defers REDVAULT availability fetches while the customer session is loading', () => {
+    mockUseCustomerSession.mockReturnValue({
+      accountId: null,
+      revision: 1,
+      status: 'loading',
+      waitForResolvedAuthenticated,
+    });
+    renderHook(() =>
+      useCheckoutRedvaultAvailability({
+        cartItems: [{ id: 'pilot-product', quantity: 1 }],
+        merchantId: 'merchant',
+        merchantSlug: 'store',
+        userId: null,
+      })
+    );
+    expect(mockUseAvailability).toHaveBeenCalledWith(
+      'merchant',
+      'pilot-product',
+      ':loading:1:pilot-product:1:::',
+      '::pilot-product:1:::',
+      true
     );
   });
 });

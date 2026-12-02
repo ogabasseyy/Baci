@@ -24,3 +24,16 @@ it('focuses the heading when the parent requests focus for a step transition', (
   rerender(<CheckoutStepSection {...props} active focusOnActivate />);
   expect(screen.getByRole('button', { name: 'Payment' })).toHaveFocus();
 });
+it('omits aria-label so the step button name matches its visible heading text', () => {
+  render(
+    <CheckoutStepSection
+      {...props}
+      active={false}
+      completed
+      summary="Card selected"
+    />
+  );
+  const button = screen.getByRole('button', { name: 'Payment' });
+  expect(button).not.toHaveAttribute('aria-label');
+  expect(button).toHaveAccessibleDescription('Card selected');
+});

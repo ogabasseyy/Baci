@@ -51,3 +51,20 @@ it('requires a 64-character lowercase hexadecimal callback token', () => {
     petrockGiftCardCallbackContract.token.safeParse('Z'.repeat(64)).success
   ).toBe(false);
 });
+
+it('normalizes positive safe integer provider IDs without rounding', () => {
+  expect(
+    petrockGiftCardCallbackContract.payload.parse({
+      ...feedback,
+      order_id: 123456,
+    }).order_id
+  ).toBe('123456');
+  for (const order_id of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    expect(
+      petrockGiftCardCallbackContract.payload.safeParse({
+        ...feedback,
+        order_id,
+      }).success
+    ).toBe(false);
+  }
+});

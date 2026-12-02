@@ -60,6 +60,24 @@ export default function PayOnDeliverySettingsPage() {
     if (error instanceof PodApiConflictError) {
       if (error.state) {
         setState(error.state);
+        if (editingRule) {
+          const refreshedRule =
+            error.state.rules.find((rule) => rule.id === editingRule.id) ??
+            null;
+          if (refreshedRule) {
+            setEditingRule(refreshedRule);
+          } else {
+            setEditingRule(null);
+            setEditorOpen(false);
+            toast({
+              title: 'Rule removed elsewhere',
+              description:
+                'This Pay on Delivery rule was deleted in another session. Your rules list has been refreshed.',
+              variant: 'destructive',
+            });
+            return;
+          }
+        }
       }
       toast({
         title: 'Settings updated elsewhere',

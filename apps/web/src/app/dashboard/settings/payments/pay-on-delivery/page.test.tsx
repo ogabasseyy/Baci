@@ -43,6 +43,7 @@ vi.mock('./pod-api', async (importOriginal) => {
 });
 
 import PayOnDeliverySettingsPage from './page';
+import { PodApiConflictError } from './pod-api';
 
 const MERCHANT_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -116,5 +117,94 @@ describe('PayOnDeliverySettingsPage', () => {
         })
       );
     });
+  });
+
+  it('refreshes the open editor rowVersion on 409 conflict and closes if the rule was deleted elsewhere', async () => {
+    const toast = vi.fn();
+    mocks.useToast.mockReturnValue({ toast });
+    const ruleId = '00000000-0000-4000-8000-000000000077';
+    const initialRule = {
+      id: ruleId,
+      targetType: 'all' as const,
+      targetId: null,
+      targetLabel: 'All products',
+      isTargetValid: true,
+      effect: 'allow' as const,
+      minimumProductSubtotal: '10000.00',
+      maximumProductSubtotal: '500000.00',
+      active: true,
+      rowVersion: 1,
+      updatedAt: '2026-12-02T00:00:00Z',
+    };
+    const refreshedState = {
+      settings: {
+        masterEnabled: true,
+        minimumProductSubtotal: null,
+        maximumProductSubtotal: null,
+        currency: 'NGN',
+        settingsVersion: 2,
+        activeAllowRuleCount: 1,
+      },
+      rules: [
+        { ...initialRule, rowVersion: 2, minimumProductSubtotal: '12000.00' },
+      ],
+    };
+
+    mocks.fetchPodManagementState.mockResolvedValue({
+      settings: { ...refreshedState.settings, settingsVersion: 1 },
+      rules: [initialRule],
+    });
+    // First edit attempt conflicts with updated rule (rowVersion 2)
+    mocks.upsertPodRule
+      .mockRejectedValueOnce(
+        new PodApiConflictError('Conflict', refreshedState)
+      )
+      // Second edit attempt conflicts because the rule was deleted elsewhere
+      .mockRejectedValueOnce(
+        new PodApiConflictError('Conflict', {
+          settings: {
+            ...refreshedState.settings,
+            settingsVersion: 3,
+            activeAllowRuleCount: 0,
+          },
+          rules: [],
+        })
+      );
+
+    render(<PayOnDeliverySettingsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Edit/i }));
+
+    // Submit with stale rowVersion 1 -> refreshes open dialog to rowVersion 2
+    fireEvent.click(screen.getByRole('button', { name: /Update rule/i }));
+    await waitFor(() => {
+      expect(mocks.upsertPodRule).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ ruleId, expectedRowVersion: 1 })
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Min subtotal/i)).toHaveValue(12000);
+    });
+
+    // Retry submit uses refreshed rowVersion 2 -> deleted rule closes dialog
+    fireEvent.click(screen.getByRole('button', { name: /Update rule/i }));
+    await waitFor(() => {
+      expect(mocks.upsertPodRule).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          ruleId,
+          expectedSettingsVersion: 2,
+          expectedRowVersion: 2,
+        })
+      );
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: /Update rule/i })
+      ).not.toBeInTheDocument();
+    });
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Rule removed elsewhere' })
+    );
   });
 });

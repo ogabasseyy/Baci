@@ -50,7 +50,17 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     setEnabled(state.settings.masterEnabled);
     setMinSubtotal(state.settings.minimumProductSubtotal ?? '');
     setMaxSubtotal(state.settings.maximumProductSubtotal ?? '');
-  }, [state]);
+    if (editingRule) {
+      const refreshed =
+        state.rules.find((rule) => rule.id === editingRule.id) ?? null;
+      if (!refreshed) {
+        setEditingRule(null);
+        setEditorOpen(false);
+      } else if (refreshed.rowVersion !== editingRule.rowVersion) {
+        setEditingRule(refreshed);
+      }
+    }
+  }, [state, editingRule]);
 
   const applyState = (next: PayOnDeliveryManagementState) => {
     queryClient.setQueryData(['pod-policy', merchantId], next);

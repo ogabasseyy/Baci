@@ -3,11 +3,9 @@
 import type {
   PayOnDeliveryRule,
   PayOnDeliveryRuleEffect,
-  PayOnDeliverySelectorItem,
   PayOnDeliveryTargetType,
 } from '@baci/shared/contracts';
 import { Loader2, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -26,7 +24,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { searchPodTargets } from './pod-api';
+import {
+  type PodRuleEditorSubmitInput,
+  usePodRuleEditorState,
+} from './use-rule-editor-state';
 
 interface PodRuleEditorDialogProps {
   open: boolean;
@@ -35,24 +36,7 @@ interface PodRuleEditorDialogProps {
   editingRule: PayOnDeliveryRule | null;
   saving: boolean;
   onClose: () => void;
-  onSubmit: (input: {
-    ruleId: string | null;
-    expectedRowVersion: number;
-    targetType: PayOnDeliveryTargetType;
-    targetId: string | null;
-    effect: PayOnDeliveryRuleEffect;
-    minimumProductSubtotal: string | null;
-    maximumProductSubtotal: string | null;
-    active: boolean;
-  }) => Promise<void>;
-}
-
-function parseAmount(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const num = Number(trimmed);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return num.toFixed(2);
+  onSubmit: (input: PodRuleEditorSubmitInput) => Promise<void>;
 }
 
 export function PodRuleEditorDialog({
@@ -64,113 +48,16 @@ export function PodRuleEditorDialog({
   onClose,
   onSubmit,
 }: PodRuleEditorDialogProps) {
-  const [effect, setEffect] = useState<PayOnDeliveryRuleEffect>('allow');
-  const [targetType, setTargetType] =
-    useState<PayOnDeliveryTargetType>('brand');
-  const [targetId, setTargetId] = useState<string | null>(null);
-  const [selectedLabel, setSelectedLabel] = useState<string>('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [options, setOptions] = useState<PayOnDeliverySelectorItem[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [minSubtotal, setMinSubtotal] = useState('');
-  const [maxSubtotal, setMaxSubtotal] = useState('');
-  const [formError, setFormError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    setFormError(null);
-    if (editingRule) {
-      setEffect(editingRule.effect);
-      setTargetType(editingRule.targetType);
-      setTargetId(editingRule.targetId);
-      setSelectedLabel(editingRule.targetLabel ?? '');
-      setMinSubtotal(editingRule.minimumProductSubtotal ?? '');
-      setMaxSubtotal(editingRule.maximumProductSubtotal ?? '');
-    } else {
-      setEffect('allow');
-      setTargetType('brand');
-      setTargetId(null);
-      setSelectedLabel('');
-      setMinSubtotal('');
-      setMaxSubtotal('');
-    }
-    setSearchQuery('');
-  }, [open, editingRule]);
-
-  useEffect(() => {
-    if (!open || targetType === 'all') {
-      setOptions([]);
-      return;
-    }
-
-    let cancelled = false;
-    setSearching(true);
-    const timer = setTimeout(() => {
-      void searchPodTargets({
-        merchantId,
-        targetType,
-        search: searchQuery,
-      })
-        .then((items) => {
-          if (!cancelled) setOptions(items);
-        })
-        .catch(() => {
-          if (!cancelled) setOptions([]);
-        })
-        .finally(() => {
-          if (!cancelled) setSearching(false);
-        });
-    }, 180);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [open, merchantId, targetType, searchQuery]);
+  const editor = usePodRuleEditorState({
+    open,
+    merchantId,
+    editingRule,
+    onSubmit,
+  });
 
   const handleFormSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setFormError(null);
-
-    if (targetType !== 'all' && !targetId) {
-      setFormError(`Select a ${targetType} before saving.`);
-      return;
-    }
-
-    const minVal =
-      effect === 'allow' && minSubtotal.trim()
-        ? parseAmount(minSubtotal)
-        : null;
-    const maxVal =
-      effect === 'allow' && maxSubtotal.trim()
-        ? parseAmount(maxSubtotal)
-        : null;
-
-    if (effect === 'allow' && minSubtotal.trim() && minVal === null) {
-      setFormError('Minimum subtotal must be a non-negative amount.');
-      return;
-    }
-    if (effect === 'allow' && maxSubtotal.trim() && maxVal === null) {
-      setFormError('Maximum subtotal must be a non-negative amount.');
-      return;
-    }
-    if (minVal !== null && maxVal !== null && Number(minVal) > Number(maxVal)) {
-      setFormError(
-        'Maximum subtotal must be greater than or equal to minimum.'
-      );
-      return;
-    }
-
-    await onSubmit({
-      ruleId: editingRule?.id ?? null,
-      expectedRowVersion: editingRule?.rowVersion ?? 0,
-      targetType,
-      targetId: targetType === 'all' ? null : targetId,
-      effect,
-      minimumProductSubtotal: minVal,
-      maximumProductSubtotal: maxVal,
-      active: editingRule ? editingRule.active : true,
-    });
+    await editor.submitForm();
   };
 
   return (
@@ -193,9 +80,9 @@ export function PodRuleEditorDialog({
             <div className="space-y-1.5">
               <Label htmlFor="pod-rule-effect">Decision</Label>
               <Select
-                value={effect}
+                value={editor.effect}
                 onValueChange={(value) =>
-                  setEffect(value as PayOnDeliveryRuleEffect)
+                  editor.setEffect(value as PayOnDeliveryRuleEffect)
                 }
               >
                 <SelectTrigger id="pod-rule-effect">
@@ -211,13 +98,10 @@ export function PodRuleEditorDialog({
             <div className="space-y-1.5">
               <Label htmlFor="pod-rule-target-type">Applies to</Label>
               <Select
-                value={targetType}
-                onValueChange={(value) => {
-                  setTargetType(value as PayOnDeliveryTargetType);
-                  setTargetId(null);
-                  setSelectedLabel('');
-                  setSearchQuery('');
-                }}
+                value={editor.targetType}
+                onValueChange={(value) =>
+                  editor.selectTargetType(value as PayOnDeliveryTargetType)
+                }
               >
                 <SelectTrigger id="pod-rule-target-type">
                   <SelectValue />
@@ -234,43 +118,42 @@ export function PodRuleEditorDialog({
             </div>
           </div>
 
-          {targetType !== 'all' && (
+          {editor.targetType !== 'all' && (
             <div className="space-y-2">
               <Label htmlFor="pod-target-search">
-                Choose {targetType}
-                {selectedLabel ? ` — Selected: ${selectedLabel}` : ''}
+                Choose {editor.targetType}
+                {editor.selectedLabel
+                  ? ` — Selected: ${editor.selectedLabel}`
+                  : ''}
               </Label>
               <div className="relative">
                 <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <Input
                   id="pod-target-search"
                   className="pl-9"
-                  placeholder={`Search ${targetType}s...`}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={`Search ${editor.targetType}s...`}
+                  value={editor.searchQuery}
+                  onChange={(e) => editor.setSearchQuery(e.target.value)}
                 />
               </div>
               <div className="max-h-44 overflow-y-auto rounded-md border divide-y">
-                {searching ? (
+                {editor.searching ? (
                   <div className="p-4 flex items-center justify-center text-xs text-muted-foreground gap-2">
                     <Loader2 className="size-3.5 animate-spin" />
                     Searching...
                   </div>
-                ) : options.length === 0 ? (
+                ) : editor.options.length === 0 ? (
                   <p className="p-3 text-xs text-muted-foreground text-center">
-                    No matching active {targetType}s found.
+                    No matching active {editor.targetType}s found.
                   </p>
                 ) : (
-                  options.map((option) => {
-                    const isSelected = targetId === option.id;
+                  editor.options.map((option) => {
+                    const isSelected = editor.targetId === option.id;
                     return (
                       <button
                         key={option.id}
                         type="button"
-                        onClick={() => {
-                          setTargetId(option.id);
-                          setSelectedLabel(option.label);
-                        }}
+                        onClick={() => editor.selectTarget(option)}
                         className={`w-full text-left px-3 py-2 text-sm transition-colors ${
                           isSelected
                             ? 'bg-primary/10 text-primary font-medium'
@@ -291,7 +174,7 @@ export function PodRuleEditorDialog({
             </div>
           )}
 
-          {effect === 'allow' && (
+          {editor.effect === 'allow' && (
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="pod-rule-min">
@@ -303,8 +186,8 @@ export function PodRuleEditorDialog({
                   min="0"
                   step="0.01"
                   placeholder="Inherit global"
-                  value={minSubtotal}
-                  onChange={(e) => setMinSubtotal(e.target.value)}
+                  value={editor.minSubtotal}
+                  onChange={(e) => editor.setMinSubtotal(e.target.value)}
                 />
               </div>
               <div className="space-y-1.5">
@@ -317,16 +200,16 @@ export function PodRuleEditorDialog({
                   min="0"
                   step="0.01"
                   placeholder="Inherit global"
-                  value={maxSubtotal}
-                  onChange={(e) => setMaxSubtotal(e.target.value)}
+                  value={editor.maxSubtotal}
+                  onChange={(e) => editor.setMaxSubtotal(e.target.value)}
                 />
               </div>
             </div>
           )}
 
-          {formError && (
+          {editor.formError && (
             <p className="text-sm text-destructive" role="alert">
-              {formError}
+              {editor.formError}
             </p>
           )}
 

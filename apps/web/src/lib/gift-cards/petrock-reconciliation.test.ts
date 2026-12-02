@@ -15,7 +15,10 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-it('sets the restricted role inside each transaction on the webhook pooler', async () => {
+it.each([
+  true,
+  false,
+])('uses the restricted role and closes the webhook pooler when capture succeeds: %s', async (captureSucceeded) => {
   const orderId = 'e7d31ac0-c996-4a22-a362-fc9ba7177731';
   const callback = {
     orderId,
@@ -50,7 +53,7 @@ it('sets the restricted role inside each transaction on the webhook pooler', asy
             ];
           }
           if (query.includes('capture_gift_card_petrock_result'))
-            return [{ ok: true }];
+            return [{ ok: captureSucceeded }];
           return [];
         })
       );
@@ -67,9 +70,14 @@ it('sets the restricted role inside each transaction on the webhook pooler', asy
     },
   });
 
-  await expect(reconcileGiftCardCallback(callback)).resolves.toMatchObject({
-    status: 'captured',
-  });
+  const result = reconcileGiftCardCallback(callback);
+  if (captureSucceeded) {
+    await expect(result).resolves.toMatchObject({ status: 'captured' });
+  } else {
+    await expect(result).rejects.toThrow(
+      'Fulfillment evidence was not persisted'
+    );
+  }
   expect(postgres).toHaveBeenCalledExactlyOnceWith(
     pooler,
     expect.objectContaining({

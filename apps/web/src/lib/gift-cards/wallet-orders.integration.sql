@@ -223,10 +223,14 @@ BEGIN
     RAISE EXCEPTION 'The approved $4 quote did not debit exactly once';
   END IF;
   SET LOCAL ROLE gift_card_petrock_worker;
-  IF public.claim_gift_card_petrock_attempt(v_id,'2844',705025)
-    OR NOT public.claim_gift_card_petrock_attempt(v_id,'3633',705025)
-    OR public.claim_gift_card_petrock_attempt(v_id,'3633',705025) THEN
-    RAISE EXCEPTION 'Worker did not enforce the one-time $4 product-bound claim';
+  IF public.claim_gift_card_petrock_attempt(v_id,'2844',705025) THEN
+    RAISE EXCEPTION 'Worker claimed the $4 order against the $10 product';
+  END IF;
+  IF NOT public.claim_gift_card_petrock_attempt(v_id,'3633',705025) THEN
+    RAISE EXCEPTION 'Worker could not claim the matching $4 order';
+  END IF;
+  IF public.claim_gift_card_petrock_attempt(v_id,'3633',705025) THEN
+    RAISE EXCEPTION 'Worker claimed the same $4 order twice';
   END IF;
   RESET ROLE;
 END;

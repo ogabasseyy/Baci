@@ -253,7 +253,7 @@ export function PaidOrderChangeItemsSheet({
                 {action(
                   agreed ? 'Customer agreed ✓' : 'Customer agreed',
                   () => setAgreed(!agreed),
-                  false,
+                  !canInteractWithWorkspace,
                   agreed
                 )}
                 {action(

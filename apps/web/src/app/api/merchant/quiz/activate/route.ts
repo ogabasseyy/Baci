@@ -1,4 +1,6 @@
-import { type NextRequest, NextResponse } from 'next/server';
+import { after, type NextRequest, NextResponse } from 'next/server';
+import { logger } from '@/lib/logger';
+import { syncMerchantQuizEventsSnapshotToEdge } from '@/lib/quiz/quiz-edge-events-snapshot';
 import {
   merchantQuizActivationRequestSchema,
   merchantQuizActivationV2RequestSchema,
@@ -35,6 +37,27 @@ export async function POST(request: NextRequest) {
 
   const parsedV2 = merchantQuizActivationV2RequestSchema.safeParse(body);
   if (parsedV2.success) {
+    const scheduleEdgeSnapshotSync = () => {
+      const syncEdgeSnapshot = () =>
+        syncMerchantQuizEventsSnapshotToEdge(
+          context.supabase,
+          context.merchantId,
+          { timeoutMs: 2_000 }
+        ).catch((error) => {
+          logger.warn({
+            error: error instanceof Error ? error.message : 'unknown',
+            event: 'quiz_edge_events_snapshot_activate_error',
+            merchantId: context.merchantId,
+            message:
+              'Best-effort edge events snapshot sync failed on activation',
+          });
+        });
+      try {
+        after(syncEdgeSnapshot);
+      } catch {
+        void syncEdgeSnapshot();
+      }
+    };
     const reviewRecorded = await recordMerchantQuizAnswerKeyReview(
       context.supabase,
       parsedV2.data.eventId,
@@ -48,6 +71,7 @@ export async function POST(request: NextRequest) {
         supabase: context.supabase,
       });
       if (alreadyLaunched) {
+        scheduleEdgeSnapshotSync();
         return NextResponse.json({ event: alreadyLaunched }, { status: 200 });
       }
       return NextResponse.json(
@@ -69,9 +93,12 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    scheduleEdgeSnapshotSync();
     return NextResponse.json({ event: launched.event }, { status: 200 });
   }
 
+  // Legacy v1 quizzes (contract_version = 1) are intentionally exempt from the
+  // v2 Cloudflare edge events snapshot (`contract_version = 2` only).
   const parsed = merchantQuizActivationRequestSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(

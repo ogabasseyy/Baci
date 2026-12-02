@@ -81,11 +81,48 @@ export class QuizControlStateStore {
     if (next.version < this.snapshot.version) {
       return false;
     }
-    if (
-      next.version === this.snapshot.version &&
-      next.updatedAtMs <= this.snapshot.updatedAtMs
-    ) {
-      return false;
+    if (next.version === this.snapshot.version) {
+      const nextPrivacyRev = next.privacyRevision ?? 0;
+      const curPrivacyRev = this.snapshot.privacyRevision ?? 0;
+      if (nextPrivacyRev < curPrivacyRev) {
+        if (next.updatedAtMs <= this.snapshot.updatedAtMs) {
+          return false;
+        }
+        this.snapshot = {
+          ...next,
+          privacyRevision: curPrivacyRev,
+          suppressedAttemptIds: this.snapshot.suppressedAttemptIds,
+          deletedCustomerIds: this.snapshot.deletedCustomerIds,
+          publishedEvents: this.snapshot.publishedEvents,
+        };
+        this.blockedAttempts = new Set(next.blockedAttemptIds);
+        this.blockedCustomers = new Set(next.blockedCustomerKeys);
+        this.revokedTesters = new Set(next.revokedTesterKeys);
+        this.disqualifiedAttempts = new Set(next.disqualifiedAttemptIds);
+        return true;
+      }
+      if (
+        nextPrivacyRev === curPrivacyRev &&
+        next.updatedAtMs <= this.snapshot.updatedAtMs
+      ) {
+        return false;
+      }
+      if (
+        nextPrivacyRev > curPrivacyRev &&
+        next.updatedAtMs < this.snapshot.updatedAtMs
+      ) {
+        // Preserve fresher same-version authoritative fields while adopting newer privacy overlay.
+        this.snapshot = {
+          ...this.snapshot,
+          privacyRevision: nextPrivacyRev,
+          suppressedAttemptIds: next.suppressedAttemptIds,
+          deletedCustomerIds: next.deletedCustomerIds,
+          publishedEvents: next.publishedEvents,
+        };
+        this.suppressedAttempts = new Set(next.suppressedAttemptIds);
+        this.deletedCustomers = new Set(next.deletedCustomerIds);
+        return true;
+      }
     }
     this.snapshot = next;
     this.blockedAttempts = new Set(next.blockedAttemptIds);

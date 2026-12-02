@@ -2,7 +2,6 @@
 
 import { useRef } from 'react';
 import type { CartItem } from '@/hooks/cart';
-import type { SharedCartRef } from '@/hooks/cart/types';
 import { sanitizeCartItems } from '@/lib/checkout/cart-entitlement-sanitizer';
 import { deriveCheckoutCartModel } from '../derive-checkout-cart-model';
 import {
@@ -28,9 +27,9 @@ export function useCheckoutPodCartSession({
   podMasterEnabled,
   currencyCode,
 }: {
-  cart: readonly CartItem[];
+  cart: CartItem[];
   hasPriceNegotiation: boolean;
-  sharedCartRef?: SharedCartRef;
+  sharedCartRef?: Parameters<typeof deriveCheckoutCartModel>[2];
   groupParam: string | null | undefined;
   merchantId?: string | null;
   merchantSlug?: string | null;

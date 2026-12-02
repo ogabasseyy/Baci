@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { PayOnDeliveryEligibilityCartItem } from '../hooks/use-pay-on-delivery-eligibility';
 
 const addressAutocompleteMock = vi.hoisted(() => ({
   selectedPlace: null as null | {
@@ -234,9 +235,7 @@ vi.mock('../hooks/use-pay-on-delivery-eligibility', async (importOriginal) => {
     >();
   return {
     ...actual,
-    usePayOnDeliveryEligibility: <
-      T extends { id: string; product_id?: string; productId?: string },
-    >(
+    usePayOnDeliveryEligibility: <T extends PayOnDeliveryEligibilityCartItem>(
       options: Parameters<typeof actual.usePayOnDeliveryEligibility<T>>[0]
     ) => {
       const hasRealUuidItem = options.items.some((item) =>

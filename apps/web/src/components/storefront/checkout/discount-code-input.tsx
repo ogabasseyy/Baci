@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Loader2, Tag, X } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -127,6 +127,7 @@ export function DiscountCodeInput({
     currencyCountryCode ?? 'NG',
     payoutCurrency ?? null
   );
+  const discountInputId = useId();
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -243,9 +244,16 @@ export function DiscountCodeInput({
     <div className="space-y-2">
       <div className="flex gap-2">
         <div className="relative flex-1">
-          <Tag className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <label htmlFor={discountInputId} className="sr-only">
+            Discount code
+          </label>
+          <Tag
+            aria-hidden="true"
+            className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground"
+          />
           <Input
-            aria-label="Discount code"
+            id={discountInputId}
+            name="discountCode"
             placeholder="Enter discount code"
             value={code}
             onChange={(e) => {

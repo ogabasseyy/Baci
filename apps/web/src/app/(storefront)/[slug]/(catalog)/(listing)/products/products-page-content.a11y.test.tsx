@@ -35,18 +35,16 @@ vi.mock('next/link', () => ({
     href: string;
   }) => <a href={href}>{children}</a>,
 }));
-vi.mock('next/image', () => ({
-  default: ({
+vi.mock('@/components/storefront/cdn-format-image', () => ({
+  CdnFormatImage: ({
     alt,
     src,
-    fill: _fill,
-    priority: _priority,
+    maxSrcSetWidth: _maxSrcSetWidth,
     ...props
   }: React.ImgHTMLAttributes<HTMLImageElement> & {
-    fill?: boolean;
-    priority?: boolean;
+    maxSrcSetWidth?: number;
   }) => (
-    // biome-ignore lint/performance/noImgElement: test mock for next/image
+    // biome-ignore lint/performance/noImgElement: test mock for CdnFormatImage
     <img alt={alt} src={typeof src === 'string' ? src : ''} {...props} />
   ),
 }));

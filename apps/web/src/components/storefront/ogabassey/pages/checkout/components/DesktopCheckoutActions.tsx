@@ -33,10 +33,14 @@ export function DesktopCheckoutActions({
     <>
       {/* Newsletter Opt-in (Moved to Summary Card) */}
       {!hasUser && (
-        <label className="flex items-start gap-3 cursor-pointer group mb-4 px-1">
+        <label
+          htmlFor="newsletter-summary-opt-in"
+          className="flex items-start gap-3 cursor-pointer group mb-4 px-1"
+        >
           <div className="relative flex items-center pt-0.5">
             <input
               id="newsletter-summary-opt-in"
+              name="newsletterOptIn"
               type="checkbox"
               checked={newsletterOptIn}
               onChange={(e) => setNewsletterOptIn(e.target.checked)}

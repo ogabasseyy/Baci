@@ -110,7 +110,10 @@ describe('CheckoutStepComposition', () => {
     );
 
     expect(
-      screen.getByRole('heading', { name: 'Already have an account?' })
+      screen.getByRole('heading', {
+        name: 'Already have an account?',
+        level: 2,
+      })
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
     expect(model.session.onSignIn).toHaveBeenCalledOnce();

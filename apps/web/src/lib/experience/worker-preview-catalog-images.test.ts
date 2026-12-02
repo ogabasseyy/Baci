@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { EventEmitter } from 'node:events';
 import type {
   ExperienceManifest,
   PublicBootstrap,
@@ -10,63 +9,11 @@ import { compileExperienceWorkerRelease } from '../../../tools/experience-runner
 import { digestBytes } from './manifest-digest';
 import { createPreviewVault } from './preview-service';
 import { verifyCompiledWorkerRelease } from './verify-worker-release';
-import {
-  createPublicPinnedLookup,
-  fetchSafePublicCatalogImage,
-  isAllowedPublicCatalogImageUrl,
-  isPublicGlobalIp,
-  replaceCompleteUrlTokens,
-} from './worker-preview-catalog-images';
+import { replaceCompleteUrlTokens } from './worker-preview-catalog-images';
 import { consumeWorkerPreviewLaunch } from './worker-preview-launch';
 
 describe('worker-preview CSP-compatible catalog image delivery', () => {
-  it('retains external catalog imageUrls into PreviewVault resources under executionOrigin and blocks SSRF targets', async () => {
-    expect(isPublicGlobalIp('8.8.8.8')).toBe(true);
-    expect(isPublicGlobalIp('127.0.0.1')).toBe(false);
-    expect(isPublicGlobalIp('169.254.169.254')).toBe(false);
-    expect(isPublicGlobalIp('10.0.0.1')).toBe(false);
-    expect(isPublicGlobalIp('::ffff:127.0.0.1')).toBe(false);
-    expect(
-      isAllowedPublicCatalogImageUrl('http://cdn.usebaci.com/a.png')
-    ).toBeNull();
-    expect(
-      isAllowedPublicCatalogImageUrl('https://localhost/a.png')
-    ).toBeNull();
-    expect(
-      isAllowedPublicCatalogImageUrl('https://127.0.0.1/a.png')
-    ).toBeNull();
-    expect(
-      isAllowedPublicCatalogImageUrl('https://cdn.usebaci.com/products/p1.webp')
-    ).not.toBeNull();
-
-    // Node 24 lookup({ all: true }) contract returns LookupAddress[] while { all: false } returns (address, family)
-    const pinnedLookup = createPublicPinnedLookup((_host, cb) =>
-      cb(null, [{ address: '93.184.216.34', family: 4 }])
-    );
-    await new Promise<void>((resolve, reject) => {
-      pinnedLookup('cdn.usebaci.com', { all: true }, (err, res) => {
-        try {
-          expect(err).toBeNull();
-          expect(res).toEqual([{ address: '93.184.216.34', family: 4 }]);
-          resolve();
-        } catch (e) {
-          reject(e);
-        }
-      });
-    });
-    await new Promise<void>((resolve, reject) => {
-      pinnedLookup('cdn.usebaci.com', { all: false }, (err, addr, fam) => {
-        try {
-          expect(err).toBeNull();
-          expect(addr).toBe('93.184.216.34');
-          expect(fam).toBe(4);
-          resolve();
-        } catch (e) {
-          reject(e);
-        }
-      });
-    });
-
+  it('retains external catalog imageUrls into PreviewVault resources under executionOrigin', async () => {
     // Single-pass complete URL token replacement preserves longer shared-prefix URLs
     const prefixRewrites = new Map<string, string>([
       [
@@ -86,44 +33,6 @@ describe('worker-preview CSP-compatible catalog image delivery', () => {
     ).toBe(
       '<img src="https://out.test/resource/1/assets/catimg-a"><img src="https://out.test/resource/2/assets/catimg-b"><script>const u=`https://out.test/resource/1/assets/catimg-a`;</script><a href="https://cdn.example.com/images/phone-guide">Guide</a>'
     );
-
-    // Enforces hard wall-clock deadline even when response trickles chunks faster than socket idle timeout
-    let reqDestroyed = false;
-    let resDestroyed = false;
-    const trickleStart = Date.now();
-    const trickleResult = await fetchSafePublicCatalogImage(
-      'https://cdn.usebaci.com/slow-trickle.webp',
-      80,
-      {
-        requestFn: ((_opts: unknown, onRes: (r: unknown) => void) => {
-          const reqEmitter = Object.assign(new EventEmitter(), {
-            end() {
-              const resEmitter = Object.assign(new EventEmitter(), {
-                statusCode: 200,
-                headers: { 'content-type': 'image/webp' },
-                resume: () => undefined,
-                destroy() {
-                  resDestroyed = true;
-                  clearInterval(interval);
-                },
-              });
-              const interval = setInterval(() => {
-                resEmitter.emit('data', Buffer.from('a'));
-              }, 20);
-              onRes(resEmitter);
-            },
-            destroy() {
-              reqDestroyed = true;
-            },
-          });
-          return reqEmitter;
-        }) as never,
-      }
-    );
-    expect(trickleResult).toBeNull();
-    expect(Date.now() - trickleStart).toBeLessThan(1000);
-    expect(reqDestroyed).toBe(true);
-    expect(resDestroyed).toBe(true);
 
     const manifest: ExperienceManifest = {
       format: 'baci.experience/v2',

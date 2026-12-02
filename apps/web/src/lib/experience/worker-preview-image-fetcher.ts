@@ -155,11 +155,12 @@ export function fetchSafePublicCatalogImage(
         resolve(val);
       }
     };
-    const wallClockTimer = setTimeout(() => {
+    const abortTransfer = () => {
       activeRes?.destroy();
       req?.destroy();
       finish(null);
-    }, timeoutMs);
+    };
+    const wallClockTimer = setTimeout(abortTransfer, timeoutMs);
     req = requestImpl(
       {
         protocol: 'https:',
@@ -169,21 +170,32 @@ export function fetchSafePublicCatalogImage(
         method: 'GET',
         headers: { accept: 'image/avif,image/webp,image/png,image/jpeg,*/*' },
         timeout: timeoutMs,
+        agent: false,
         lookup: lookupImpl,
       },
       (res) => {
         activeRes = res;
+        res.on('error', () => finish(null));
         if (settled) {
-          res.destroy();
+          abortTransfer();
           return;
         }
         const mime = (res.headers['content-type'] ?? '')
           .split(';')[0]
           ?.trim()
           .toLowerCase();
-        if (res.statusCode !== 200 || !mime || !ALLOWED_IMAGE_MIMES.has(mime)) {
-          res.resume();
-          finish(null);
+        const rawLen = res.headers['content-length'];
+        const declaredLen =
+          typeof rawLen === 'string' && /^\d+$/.test(rawLen)
+            ? Number(rawLen)
+            : null;
+        if (
+          res.statusCode !== 200 ||
+          !mime ||
+          !ALLOWED_IMAGE_MIMES.has(mime) ||
+          (declaredLen !== null && declaredLen > MAX_CATALOG_IMAGE_BYTES)
+        ) {
+          abortTransfer();
           return;
         }
         const chunks: Buffer[] = [];
@@ -191,22 +203,23 @@ export function fetchSafePublicCatalogImage(
         res.on('data', (chunk: Buffer) => {
           total += chunk.length;
           if (total > MAX_CATALOG_IMAGE_BYTES) {
-            res.destroy();
-            req?.destroy();
-            finish(null);
+            abortTransfer();
             return;
           }
           chunks.push(chunk);
         });
-        res.on('end', () => finish({ bytes: Buffer.concat(chunks), mime }));
-        res.on('error', () => finish(null));
+        res.on('end', () => {
+          if (res.complete === false) {
+            abortTransfer();
+            return;
+          }
+          finish({ bytes: Buffer.concat(chunks), mime });
+        });
+        res.on('aborted', abortTransfer);
+        res.on('close', () => finish(null));
       }
     );
-    req.on('timeout', () => {
-      activeRes?.destroy();
-      req?.destroy();
-      finish(null);
-    });
+    req.on('timeout', abortTransfer);
     req.on('error', () => finish(null));
     req.end();
   });

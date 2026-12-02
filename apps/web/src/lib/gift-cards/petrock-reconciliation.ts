@@ -18,38 +18,63 @@ export const giftCardReconciliationConfig = z.object({
   evidenceKey: z.string().regex(/^[a-fA-F0-9]{64}$/),
 });
 
+const giftCardCallbackConfig = giftCardReconciliationConfig.extend({
+  databaseCa: z.string().trim().startsWith('-----BEGIN CERTIFICATE-----'),
+});
+
 export function createGiftCardWorkerStore({
   databaseUrl,
   evidenceKey,
-}: z.infer<typeof giftCardReconciliationConfig>): Pick<
-  GiftCardWorkerDependencies,
-  'read' | 'recordResult' | 'seal'
-> & { sql: ReturnType<typeof postgres> } {
+  databaseCa,
+}: z.infer<typeof giftCardReconciliationConfig> & {
+  databaseCa?: string;
+}): Pick<GiftCardWorkerDependencies, 'read' | 'recordResult' | 'seal'> & {
+  sql: ReturnType<typeof postgres>;
+} {
   const sql = postgres(databaseUrl, {
-    ssl: 'verify-full',
+    ssl: databaseCa
+      ? { ca: databaseCa, rejectUnauthorized: true }
+      : 'verify-full',
     max: 1,
     connect_timeout: 10,
     onnotice: () => undefined,
-    connection: {
-      role: 'gift_card_petrock_worker',
-      statement_timeout: 5000,
-    },
+    connection: databaseCa
+      ? undefined
+      : {
+          role: 'gift_card_petrock_worker',
+          statement_timeout: 5000,
+        },
   });
+
+  async function withWorkerRole<T>(
+    operation: (connection: postgres.ISql) => Promise<T>
+  ): Promise<T> {
+    if (!databaseCa) return operation(sql);
+    // The session pooler does not forward the role supplied at startup.
+    const { value } = await sql.begin(async (transaction) => {
+      await transaction`set local role gift_card_petrock_worker`;
+      await transaction`set local statement_timeout = '5s'`;
+      return { value: await operation(transaction) };
+    });
+    return value;
+  }
   return {
     sql,
     async read(id) {
-      const [row] = await sql<
-        {
-          id: string;
-          product_id: string;
-          amount_kobo: string;
-          status: string;
-          provider_order_id: string | null;
-        }[]
-      >`
+      const [row] = await withWorkerRole(
+        (connection) => connection<
+          {
+            id: string;
+            product_id: string;
+            amount_kobo: string;
+            status: string;
+            provider_order_id: string | null;
+          }[]
+        >`
         select id, product_id, amount_kobo, status, provider_order_id
         from public.read_gift_card_worker_order(${id}::uuid)
-      `;
+      `
+      );
       if (!row || !getPilotGiftCardOffer(row.product_id)) return null;
       const amountKobo = Number(row.amount_kobo);
       if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) return null;
@@ -62,9 +87,11 @@ export function createGiftCardWorkerStore({
       };
     },
     async recordResult(id, providerOrderId, status, sealedReplay) {
-      const [row] = await sql<{ ok: boolean }[]>`
+      const [row] = await withWorkerRole(
+        (connection) => connection<{ ok: boolean }[]>`
         select public.capture_gift_card_petrock_result(${id}::uuid, ${providerOrderId}, ${status}, ${sealedReplay}) as ok
-      `;
+      `
+      );
       if (!row?.ok) throw new Error('Fulfillment evidence was not persisted');
     },
     seal(replay, orderId) {
@@ -89,8 +116,9 @@ export function createGiftCardWorkerStore({
 }
 
 export async function reconcileGiftCardCallback(callback: GiftCardCallback) {
-  const options = giftCardReconciliationConfig.parse({
-    databaseUrl: process.env.GIFT_CARD_WORKER_DATABASE_URL,
+  const options = giftCardCallbackConfig.parse({
+    databaseUrl: process.env.GIFT_CARD_WEBHOOK_DATABASE_URL,
+    databaseCa: process.env.GIFT_CARD_WEBHOOK_DATABASE_CA,
     petrockUrl: process.env.PETROCK_API_BASE_URL,
     petrockToken: process.env.PETROCK_API_TOKEN,
     evidenceKey: process.env.GIFT_CARD_EVIDENCE_KEY_HEX,

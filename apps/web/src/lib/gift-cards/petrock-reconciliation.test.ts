@@ -1,0 +1,95 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { reconcileGiftCardCallback } from './petrock-reconciliation';
+
+const { postgres, getOrder } = vi.hoisted(() => ({
+  postgres: vi.fn(),
+  getOrder: vi.fn(),
+}));
+vi.mock('postgres', () => ({ default: postgres }));
+vi.mock('../imei-providers/petrock/petrock-client', () => ({
+  createPetrockClient: () => ({ getOrder }),
+}));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetAllMocks();
+});
+
+it('sets the restricted role inside each transaction on the webhook pooler', async () => {
+  const orderId = 'e7d31ac0-c996-4a22-a362-fc9ba7177731';
+  const callback = {
+    orderId,
+    providerOrderId: 'supplier-1',
+    status: 'reject' as const,
+  };
+  const pooler = 'postgres://worker:fixture@pooler.example:5432/postgres';
+  const ca = '-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----';
+  vi.stubEnv('GIFT_CARD_WEBHOOK_DATABASE_URL', pooler);
+  vi.stubEnv('GIFT_CARD_WEBHOOK_DATABASE_CA', ca);
+  vi.stubEnv('PETROCK_API_BASE_URL', 'https://example.petrock.biz');
+  vi.stubEnv('PETROCK_API_TOKEN', 'test-token');
+  vi.stubEnv('GIFT_CARD_EVIDENCE_KEY_HEX', 'a'.repeat(64));
+  const executions: string[][] = [];
+  const sql = Object.assign(vi.fn(), {
+    begin: async (callback: (tx: unknown) => Promise<unknown>) => {
+      const queries: string[] = [];
+      executions.push(queries);
+      return callback(
+        vi.fn(async (template: string[]) => {
+          const query = template.join('?');
+          queries.push(query.trim());
+          if (query.includes('read_gift_card_worker_order')) {
+            return [
+              {
+                id: orderId,
+                product_id: '3633',
+                amount_kobo: '650000',
+                status: 'submitted',
+                provider_order_id: 'supplier-1',
+              },
+            ];
+          }
+          if (query.includes('capture_gift_card_petrock_result'))
+            return [{ ok: true }];
+          return [];
+        })
+      );
+    },
+    end: vi.fn(),
+  });
+  postgres.mockReturnValue(sql);
+  getOrder.mockResolvedValue({
+    ok: true,
+    data: {
+      orderUuid: 'supplier-1',
+      status: 'reject',
+      replay: 'Order Rejected',
+    },
+  });
+
+  await expect(reconcileGiftCardCallback(callback)).resolves.toMatchObject({
+    status: 'captured',
+  });
+  expect(postgres).toHaveBeenCalledExactlyOnceWith(
+    pooler,
+    expect.objectContaining({
+      ssl: { ca, rejectUnauthorized: true },
+    })
+  );
+  expect(sql).not.toHaveBeenCalled();
+  expect(executions).toHaveLength(2);
+  expect(executions.map((queries) => queries.slice(0, 2))).toEqual([
+    [
+      'set local role gift_card_petrock_worker',
+      "set local statement_timeout = '5s'",
+    ],
+    [
+      'set local role gift_card_petrock_worker',
+      "set local statement_timeout = '5s'",
+    ],
+  ]);
+  expect(executions[0]?.[2]).toContain('read_gift_card_worker_order');
+  expect(executions[1]?.[2]).toContain('capture_gift_card_petrock_result');
+  expect(getOrder).toHaveBeenCalledExactlyOnceWith('supplier-1');
+  expect(sql.end).toHaveBeenCalledOnce();
+});

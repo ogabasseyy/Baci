@@ -35,9 +35,9 @@ function pickCandidateWidth(physicalPx: number, widths = NEXT_DEVICE_SIZES) {
 
 describe('blog media config', () => {
   it('pins the shared blog hero quality to a lighter-than-default value', () => {
-    // Default next/image quality is 75; the shared blog quality must be lower
-    // to cut hero bytes on the measured Slow-4G LCP.
-    expect(BLOG_HERO_IMAGE_QUALITY).toBe(50);
+    // Default next/image quality is 75; the shared blog quality matches PDP
+    // (q=35) to keep mobile Slow-4G hero AVIF bytes under ~15 KB.
+    expect(BLOG_HERO_IMAGE_QUALITY).toBe(35);
     expect(BLOG_HERO_IMAGE_QUALITY).toBeLessThan(75);
   });
 
@@ -47,8 +47,9 @@ describe('blog media config', () => {
   });
 
   it('exposes responsive sizes, intrinsic 16:9 dimensions, and 384-2048w bounds for the blog post hero', () => {
-    expect(BLOG_POST_HERO_IMAGE_SIZES).toContain('calc(100vw - 80px)');
+    expect(BLOG_POST_HERO_IMAGE_SIZES).toContain('(max-width: 768px) 250px');
     expect(BLOG_POST_HERO_IMAGE_SIZES).toContain('1056px');
+    expect(pickCandidateWidth(250 * 3)).toBe(750);
     expect(BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH).toBe(1200);
     expect(BLOG_POST_HERO_MIN_SRCSET_WIDTH).toBe(384);
     expect(BLOG_POST_HERO_MAX_SRCSET_WIDTH).toBe(2048);
@@ -78,14 +79,14 @@ describe('blog media config', () => {
     expect(BLOG_POST_RELATED_CARD_IMAGE_HEIGHT).toBe(422);
   });
 
-  it('keeps listing hero mobile sizes at 1080w on 390px DPR 3 without capping desktop sharpness', () => {
+  it('caps listing hero mobile sizes to 750w on 390px DPR 3 without capping desktop sharpness', () => {
     expect(BLOG_LISTING_FEATURED_IMAGE_SIZES).toBe(
-      '(max-width: 767px) calc(100vw - 2rem), (max-width: 1440px) calc(100vw - 3rem), 1400px'
+      '(max-width: 767px) 250px, (max-width: 1440px) calc(100vw - 3rem), 1400px'
     );
     expect(BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH).toBe(750);
 
-    // 390px viewport with 2rem (32px) horizontal padding = 358px slot * 3 DPR = 1074px -> 1080w
-    expect(pickCandidateWidth((390 - 32) * 3)).toBe(1080);
+    // Mobile slot capped to 250px: 3x DPR = 750px -> 750w (~2.1x effective DPR on 358px)
+    expect(pickCandidateWidth(250 * 3)).toBe(750);
     // Desktop (>1440px) preserves 1400px container width (1440w at 1x, 1920w+ at high DPR)
     expect(pickCandidateWidth(1400)).toBe(1440);
   });

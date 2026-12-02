@@ -117,7 +117,7 @@ describe('BlogListingOgabasseyLcpHero', () => {
     const source = container.querySelector('picture source[type="image/avif"]');
     expect(source).not.toBeNull();
     expect(source?.getAttribute('srcset')).toContain('format=avif');
-    expect(source?.getAttribute('srcset')).toContain('quality=50');
+    expect(source?.getAttribute('srcset')).toContain('quality=35');
     expect(source?.getAttribute('srcset')).toContain('384w');
     expect(source?.getAttribute('srcset')).toContain('1920w');
     expect(source?.getAttribute('srcset')).not.toMatch(
@@ -157,7 +157,7 @@ describe('BlogListingOgabasseyLcpHero', () => {
     expect(image?.getAttribute('src')).not.toBe(rawUrl);
     expect(image?.getAttribute('src')).not.toContain('width=3840');
     expect(image?.getAttribute('src')).toContain(
-      '/image/width=1920,quality=50,format=jpeg/core-assets/blog/codex/hero/post-landscape_16x9.jpg'
+      '/image/width=1920,quality=35,format=jpeg/core-assets/blog/codex/hero/post-landscape_16x9.jpg'
     );
   });
 

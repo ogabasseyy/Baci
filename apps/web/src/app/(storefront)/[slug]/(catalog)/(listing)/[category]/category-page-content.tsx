@@ -33,6 +33,10 @@ import { CategoryPageCrawlSummary } from './category-page-crawl-summary';
 import { CategoryPageDeferredCompareLinks } from './category-page-deferred-compare-links';
 import { loadGraphicsHubLinks } from './category-page-graphics-hub-links';
 import { CategoryPageMerchantShell } from './category-page-merchant-shell';
+import {
+  shouldEmitStaticCategoryQueryNoindex,
+  withStaticCategoryNoindexMeta,
+} from './category-static-query-noindex';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
 import { renderCategoryNotFoundContent } from './render-category-not-found-content';
@@ -57,7 +61,8 @@ export async function CategoryPageContent({
   hubSlug,
 }: PageProps) {
   const { slug, category } = await params;
-  const { graphics, graphicsHub, page } = await searchParams;
+  const resolvedSearchParams = await searchParams;
+  const { graphics, graphicsHub, page } = resolvedSearchParams;
   const merchant = await getMerchantByIdentifier(slug);
 
   if (!merchant) {
@@ -75,11 +80,14 @@ export async function CategoryPageContent({
   const currentPage = parseStorefrontPageParam(page);
 
   if (!currentPage) {
-    return renderCategoryNotFoundContent({
+    return withStaticCategoryNoindexMeta(
       slug,
-      title: 'Category page not found',
-      message: 'This category page is unavailable or has moved.',
-    });
+      renderCategoryNotFoundContent({
+        slug,
+        title: 'Category page not found',
+        message: 'This category page is unavailable or has moved.',
+      })
+    );
   }
 
   const productOffset = (currentPage - 1) * STOREFRONT_PRODUCTS_PER_PAGE;
@@ -132,11 +140,14 @@ export async function CategoryPageContent({
   const pageStartIndex = data.productsArePrePaginated ? 0 : productOffset;
 
   if (!data.productIdsQueryFailed && currentPage > totalPages) {
-    return renderCategoryNotFoundContent({
+    return withStaticCategoryNoindexMeta(
       slug,
-      title: 'Category page not found',
-      message: 'This category page is unavailable or has moved.',
-    });
+      renderCategoryNotFoundContent({
+        slug,
+        title: 'Category page not found',
+        message: 'This category page is unavailable or has moved.',
+      })
+    );
   }
 
   const categoryName = resolveCategoryPageName(data, category);
@@ -221,6 +232,9 @@ export async function CategoryPageContent({
 
   return (
     <>
+      {shouldEmitStaticCategoryQueryNoindex(slug, resolvedSearchParams) ? (
+        <meta content="noindex, follow" name="robots" />
+      ) : null}
       <JsonLd data={collectionSchema} />
       <JsonLd data={breadcrumbSchema} />
       {faqSchema && <JsonLd data={faqSchema} />}

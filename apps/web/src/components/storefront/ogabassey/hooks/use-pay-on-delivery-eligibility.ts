@@ -16,6 +16,7 @@ export interface PayOnDeliveryEligibilityCartItem
   condition?: string;
   quantity: number;
   negotiatedPrice?: number;
+  negotiationStatus?: 'pending' | 'accepted' | 'rejected' | string | null;
 }
 
 interface UsePayOnDeliveryEligibilityOptions<
@@ -79,7 +80,9 @@ export function usePayOnDeliveryEligibility<
       negotiatedPrice:
         typeof item.negotiatedPrice === 'number' &&
         Number.isFinite(item.negotiatedPrice) &&
-        item.negotiatedPrice >= 0
+        item.negotiatedPrice >= 0 &&
+        item.negotiationStatus !== 'pending' &&
+        item.negotiationStatus !== 'rejected'
           ? item.negotiatedPrice
           : null,
     }))

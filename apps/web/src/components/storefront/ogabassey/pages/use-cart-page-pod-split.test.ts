@@ -85,4 +85,72 @@ describe('useCartPagePodSplit', () => {
     expect(result.current.removedOnlineItems?.[0]?.cartItemId).toBe('c-b');
     expect(result.current.undoError).toMatch(/1 item could not be restored/i);
   });
+
+  it('preserves quiz voucher credentials when restoring removed online-only items', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      Response.json({
+        eligible: false,
+        reasonCode: 'POD_CART_ITEM_INELIGIBLE',
+        ineligibleProductIds: [ONLINE_A],
+        itemEligibility: {
+          [POD_ID]: true,
+          [ONLINE_A]: false,
+        },
+        podGroupSummary: null,
+      })
+    );
+
+    const voucherCart = [
+      { id: POD_ID, cartItemId: 'c-pod', name: 'Phone', price: 200000, quantity: 1 },
+      {
+        id: ONLINE_A,
+        cartItemId: 'c-voucher',
+        name: 'Quiz Prize',
+        price: 0,
+        quantity: 1,
+        quizAwardId: 'award-123',
+        quizVoucherToken: 'tok-xyz',
+      },
+    ] as unknown as CartItem[];
+
+    const removeFromCart = vi.fn();
+    const addToCart = vi.fn().mockReturnValue('applied');
+
+    const { result } = renderHook(() =>
+      useCartPagePodSplit({
+        basePath: '/ogabassey',
+        currency: 'NGN',
+        displayCart: voucherCart,
+        hasPriceNegotiation: false,
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        addToCart,
+        removeFromCart,
+        onOpenIdentityModal: vi.fn(),
+        onNavigate: vi.fn(),
+        isAuthenticated: true,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.isSplitPodCart).toBe(true);
+    });
+
+    act(() => {
+      result.current.handleRemoveOnlineItems();
+    });
+    act(() => {
+      result.current.handleUndoRemoveOnlineItems();
+    });
+
+    expect(addToCart).toHaveBeenCalledWith(
+      expect.objectContaining({ cartItemId: 'c-voucher' }),
+      1,
+      expect.objectContaining({
+        quizAwardId: 'award-123',
+        quizVoucherToken: 'tok-xyz',
+      })
+    );
+  });
 });

@@ -189,7 +189,10 @@ export function useCheckoutSubmit({
         liveSavingsSelection,
         liveWalletSelection,
         mobileCheckoutIdempotencyRef,
-        onOrderCreated: orderIdentity.captureCreatedOrder,
+        onOrderCreated: (createdOrderId) => {
+          orderIdentity.captureCreatedOrder(createdOrderId);
+          recordScopedOrderCartCleanup(createdOrderId, scopedItemIds);
+        },
         paymentMethodForOrder,
         paymentSettings,
         selectedPayment,

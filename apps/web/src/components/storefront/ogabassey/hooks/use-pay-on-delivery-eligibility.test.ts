@@ -148,4 +148,63 @@ describe('usePayOnDeliveryEligibility', () => {
       expect(result.current.eligibility?.eligible).toBe(false);
     });
   });
+
+  it('omits unaccepted negotiation prices and re-evaluates when negotiation is accepted', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eligible: true,
+          reasonCode: null,
+          ineligibleProductIds: [],
+          itemEligibility: { [TECNO_ID]: true },
+          podGroupSummary: null,
+        }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eligible: true,
+          reasonCode: null,
+          ineligibleProductIds: [],
+          itemEligibility: { [TECNO_ID]: true },
+          podGroupSummary: null,
+        }),
+      } as Response);
+
+    const { result, rerender } = renderHook(
+      ({ status }: { status: 'pending' | 'accepted' | 'rejected' }) =>
+        usePayOnDeliveryEligibility({
+          merchantId: MERCHANT_ID,
+          podMasterEnabled: true,
+          currency: 'NGN',
+          items: [
+            {
+              id: TECNO_ID,
+              quantity: 1,
+              negotiatedPrice: 100000,
+              negotiationStatus: status,
+            },
+          ],
+        }),
+      { initialProps: { status: 'pending' as 'pending' | 'accepted' | 'rejected' } }
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    const pendingBody = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(pendingBody.items[0]?.negotiatedPrice).toBeNull();
+
+    rerender({ status: 'accepted' });
+    expect(result.current.loading).toBe(true);
+    expect(result.current.eligibility).toBeNull();
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    const acceptedBody = JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string);
+    expect(acceptedBody.items[0]?.negotiatedPrice).toBe(100000);
+  });
 });

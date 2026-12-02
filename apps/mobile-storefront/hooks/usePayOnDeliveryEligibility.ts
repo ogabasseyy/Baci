@@ -70,7 +70,9 @@ export function usePayOnDeliveryEligibility({
       negotiatedPrice:
         typeof item.negotiatedPrice === 'number' &&
         Number.isFinite(item.negotiatedPrice) &&
-        item.negotiatedPrice >= 0
+        item.negotiatedPrice >= 0 &&
+        item.negotiationStatus !== 'pending' &&
+        item.negotiationStatus !== 'rejected'
           ? item.negotiatedPrice
           : null,
     }))

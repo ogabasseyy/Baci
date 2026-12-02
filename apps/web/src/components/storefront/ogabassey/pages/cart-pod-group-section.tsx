@@ -26,7 +26,10 @@ export function CartPodGroupSection({
 }: CartPodGroupSectionProps) {
   const isPod = variant === 'pod';
   const subtotalWarning =
-    isPod && podGroupSummary && !podGroupSummary.eligible && podGroupSummary.reasonCode
+    isPod &&
+    podGroupSummary &&
+    !podGroupSummary.eligible &&
+    podGroupSummary.reasonCode
       ? payOnDeliveryReasonCopy[podGroupSummary.reasonCode]
       : null;
 
@@ -35,21 +38,19 @@ export function CartPodGroupSection({
       aria-label={
         isPod ? 'Pay on Delivery eligible items' : 'Online payment only items'
       }
-      className="bg-white rounded-2xl border border-gray-200/90 shadow-xs overflow-hidden transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity"
+      className="bg-store-background text-store-background-text rounded-2xl border border-store-border shadow-xs overflow-hidden transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity"
     >
       <div
-        className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${
-          isPod
-            ? 'bg-emerald-50/70 border-emerald-200/70'
-            : 'bg-gray-50/90 border-gray-200/80'
+        className={`px-4 py-3 border-b border-store-border flex items-center justify-between gap-2 ${
+          isPod ? 'bg-store-primary/10' : 'bg-store-secondary/80'
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <div
             className={`size-8 rounded-lg flex items-center justify-center shrink-0 ${
               isPod
-                ? 'bg-emerald-600 text-white'
-                : 'bg-gray-900 text-white'
+                ? 'bg-store-primary text-store-primary-text'
+                : 'bg-store-accent text-store-accent-text'
             }`}
           >
             {isPod ? (
@@ -59,10 +60,10 @@ export function CartPodGroupSection({
             )}
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-gray-900 truncate">
+            <h2 className="text-sm font-bold text-store-background-text truncate">
               {isPod ? 'Pay on Delivery Eligible' : 'Online Payment Only'}
             </h2>
-            <p className="text-xs text-gray-600">
+            <p className="text-xs text-store-background-text/70">
               {itemCount} {itemCount === 1 ? 'item' : 'items'} •{' '}
               {isPod
                 ? 'Pay cash/POS when delivered or online'
@@ -70,7 +71,7 @@ export function CartPodGroupSection({
             </p>
           </div>
         </div>
-        <span className="text-sm font-bold text-gray-900 shrink-0">
+        <span className="text-sm font-bold text-store-background-text shrink-0">
           {currencySymbol}
           {groupSubtotal.toLocaleString()}
         </span>
@@ -78,15 +79,15 @@ export function CartPodGroupSection({
 
       <div className="p-3 sm:p-4 space-y-3">{children}</div>
 
-      <div className="px-4 py-3 bg-gray-50/70 border-t border-gray-100 space-y-2.5">
+      <div className="px-4 py-3 bg-store-secondary/50 border-t border-store-border space-y-2.5">
         {subtotalWarning && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900"
+            className="flex items-start gap-2 rounded-xl bg-store-primary/10 border border-store-primary/30 px-3 py-2 text-xs text-store-background-text"
           >
             <AlertCircle
               size={15}
-              className="text-amber-600 shrink-0 mt-0.5"
+              className="text-store-primary shrink-0 mt-0.5"
               aria-hidden="true"
             />
             <span>{subtotalWarning}</span>
@@ -97,8 +98,8 @@ export function CartPodGroupSection({
           onClick={onCheckoutGroup}
           className={`w-full font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] ${
             isPod
-              ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
-              : 'bg-gray-900 hover:bg-black text-white'
+              ? 'bg-store-primary hover:bg-store-primary/90 text-store-primary-text'
+              : 'bg-store-accent hover:bg-store-accent/90 text-store-accent-text'
           }`}
         >
           <span>

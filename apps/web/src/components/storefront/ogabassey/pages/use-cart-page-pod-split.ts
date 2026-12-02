@@ -138,6 +138,8 @@ export function useCartPagePodSplit({
         condition: item.condition,
         offerId: item.offerId,
         hasAssurance: item.hasAssurance,
+        quizAwardId: item.quizAwardId,
+        quizVoucherToken: item.quizVoucherToken,
       });
       if (outcome === 'rejected') {
         failedItems.push(item);

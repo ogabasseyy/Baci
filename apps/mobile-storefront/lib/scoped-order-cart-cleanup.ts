@@ -133,11 +133,20 @@ export async function clearCartForCompletedOrder({
   }
 
   const entry = state.pending[key];
+  if (!entry) {
+    if (shared.enabled) {
+      await shared.refresh?.();
+      return;
+    }
+    await clearCart();
+    return;
+  }
+
   delete state.pending[key];
   state.cleaned = [...state.cleaned, key];
   writeState(state);
 
-  if (entry?.kind === 'subset') {
+  if (entry.kind === 'subset') {
     if (shared.enabled) {
       await shared.refresh?.();
       return;
@@ -146,11 +155,6 @@ export async function clearCartForCompletedOrder({
     for (const itemId of entry.lineIds) {
       remove(itemId);
     }
-    return;
-  }
-
-  if (!entry && shared.enabled) {
-    await shared.refresh?.();
     return;
   }
 

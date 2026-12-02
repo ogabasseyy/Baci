@@ -198,12 +198,28 @@ describe('handleEdgeCheckInPost', () => {
                 { status: 200 }
               );
             }
+            if (String(input).includes('/internal/edge-claim-purge')) {
+              return new Response(
+                JSON.stringify({
+                  deleted: false,
+                  previous: {
+                    deviceHash: await computePepperedDeviceHash(FP, PEPPER),
+                    normalizedEmailHash: adaEmailHash,
+                    checkInRequestId: REQUEST_ID,
+                    provisional: true,
+                  },
+                }),
+                { status: 200 }
+              );
+            }
             return new Response(
               JSON.stringify({
                 ok: true,
                 created: true,
                 admissionId: ADMISSION_ID,
                 reused: false,
+                deviceHash: await computePepperedDeviceHash(FP, PEPPER),
+                normalizedEmailHashes: adaEmailHash ? [adaEmailHash] : [],
               }),
               { status: 200 }
             );

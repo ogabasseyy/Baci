@@ -165,37 +165,22 @@ export async function admitAcrossShardedEdgeStores(params: {
             : {}),
           checkInRequestId: params.checkInRequestId,
           admittedAtMs: params.nowMs,
-          ...(params.provisional
-            ? {
-                provisional: true,
-                provisionalExpiresAtMs: params.nowMs + PROVISIONAL_TTL_MS,
-              }
-            : {}),
+          provisional: true,
+          provisionalExpiresAtMs: params.nowMs + PROVISIONAL_TTL_MS,
         },
       }
     );
     if (!params.provisional) {
-      const promotes: Promise<unknown>[] = [
-        postShardClaim(params.getCoordinatorStub, devShard, {
-          ...devBase,
-          nowMs: params.nowMs,
-        }),
-      ];
-      if (emailShard && emailKey) {
-        promotes.push(
-          postShardClaim(params.getCoordinatorStub, emailShard, {
-            kind: 'unique_owner',
-            key: emailKey,
-            ownerId: params.customerId,
-            conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
-            conflictMessage:
-              'An account with this email is already admitted to this quiz',
-            retentionExpiresAtMs: params.retentionExpiresAtMs,
-            nowMs: params.nowMs,
-          })
-        );
-      }
-      await Promise.all(promotes);
+      await finalizeOriginAdmissionInShards({
+        getCoordinatorStub: params.getCoordinatorStub,
+        eventId: params.eventId,
+        customerId: params.customerId,
+        checkInRequestId: params.checkInRequestId,
+        admissionId: custClaim.admissionId ?? admissionId,
+        deviceHash: params.deviceHash,
+        retentionExpiresAtMs:
+          params.retentionExpiresAtMs ?? params.nowMs + 7 * 24 * 60 * 60 * 1000,
+      });
     }
     if (custClaim.replacedProvisional) {
       await cleanupReplacedProvisionalClaims({

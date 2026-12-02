@@ -26,6 +26,9 @@ DECLARE
   v_settings_version_after bigint;
   v_binding_def text;
 BEGIN
+  -- Canonical audit triggers on merchants/products/orders require a JWT actor (SQLSTATE 28000 without one).
+  PERFORM pg_catalog.set_config('request.jwt.claims', '{"role":"service_role"}', true);
+
   INSERT INTO public.merchants (id, email, business_name, slug, payout_currency)
   VALUES (v_merchant, 'pod-p1-' || left(v_merchant::text, 8) || '@example.test', 'POD Phase1 Test Store', 'pod-p1-' || left(v_merchant::text, 8), 'NGN');
 
@@ -454,9 +457,14 @@ BEGIN
       (v_cat_shallow_allow, v_merchant, 'ShallowAllow', 'shallow-allow-' || left(v_merchant::text, 6), NULL, true),
       (v_cat_deep_root, v_merchant, 'DeepRoot', 'deep-root-' || left(v_merchant::text, 6), NULL, true),
       (v_cat_deep_parent_deny, v_merchant, 'DeepParentDeny', 'deep-parent-deny-' || left(v_merchant::text, 6), v_cat_deep_root, true),
-      (v_cat_deep_leaf, v_merchant, 'DeepLeaf', 'deep-leaf-' || left(v_merchant::text, 6), v_cat_deep_parent_deny, true),
       (v_cat_tie_root, v_merchant, 'TieRoot', 'tie-root-' || left(v_merchant::text, 6), NULL, true),
       (v_cat_tie_child_allow, v_merchant, 'TieChildAllow', 'tie-child-allow-' || left(v_merchant::text, 6), v_cat_tie_root, true);
+
+    -- Simulate a pre-trigger legacy 3-level category row to exercise inherited depth ranking (hops=1, depth=1 vs hops=0, depth=0).
+    ALTER TABLE public.categories DISABLE TRIGGER categories_hierarchy_before_write;
+    INSERT INTO public.categories (id, merchant_id, name, slug, parent_id, is_active)
+    VALUES (v_cat_deep_leaf, v_merchant, 'DeepLeaf', 'deep-leaf-' || left(v_merchant::text, 6), v_cat_deep_parent_deny, true);
+    ALTER TABLE public.categories ENABLE TRIGGER categories_hierarchy_before_write;
 
     INSERT INTO public.pay_on_delivery_rules (merchant_id, target_type, category_id, effect, active) VALUES
       (v_merchant, 'category', v_cat_shallow_allow, 'allow', true),
@@ -645,6 +653,9 @@ BEGIN
     IF v_bt_result ->> 'kind' IS DISTINCT FROM 'unavailable' THEN
       RAISE EXCEPTION 'Expected subset bank-transfer reconciliation to reject canceled cart, got: %', v_bt_result;
     END IF;
+
+    -- Restore service actor claims before subsequent audited fixture writes.
+    PERFORM pg_catalog.set_config('request.jwt.claims', '{"role":"service_role"}', true);
   END;
 
   -- 20. Accepted zero-price negotiations (negotiatedPrice = 0) are preserved in

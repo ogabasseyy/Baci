@@ -20,6 +20,7 @@ import {
 export type CheckoutSubmitOrderRequestInput = {
   address: ShippingAddressInput;
   appliedDiscountCode?: string | null;
+  billingCompanyName?: string;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -44,6 +45,7 @@ export function resolveEffectiveSavingsSelection(
 export function buildCheckoutSubmitOrderRequest({
   address,
   appliedDiscountCode,
+  billingCompanyName,
   customerEmail,
   customerName,
   customerPhone,
@@ -76,6 +78,7 @@ export function buildCheckoutSubmitOrderRequest({
     orderRequest: {
       ...buildCheckoutOrderRequest({
         address,
+        billingCompanyName,
         customerEmail,
         customerName,
         customerPhone,

@@ -43,7 +43,7 @@ export function getReceiptStyles({
 
   @page { size: A4; margin: 0; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 210mm; min-height: 297mm; }
+  html, body { width: 210mm; background: #faf6f0; }
   body {
     font-family: ${SANS_STACK};
     color: #18181b;
@@ -54,8 +54,11 @@ export function getReceiptStyles({
     print-color-adjust: exact;
   }
 
-  .page { background: #faf6f0; width: 210mm; min-height: 297mm; padding: 18px 20px 22px; position: relative; display: flex; flex-direction: column; }
-  .ticket { background: #fff; border: 2px solid #18181b; border-radius: 22px; box-shadow: 5px 5px 0 ${brandPrimary}; overflow: hidden; flex: 1; display: flex; flex-direction: column; }
+  /* Avoid fixed 297mm flex heights or overflow:hidden on .ticket: Chromium's
+     print layout treats monolithic flex children as unbreakable and can push
+     the entire ticket onto page 2, leaving page 1 blank. */
+  .page { background: #faf6f0; width: 210mm; padding: 18px 20px 22px; position: relative; }
+  .ticket { background: #fff; border: 2px solid #18181b; border-radius: 22px; box-shadow: 5px 5px 0 ${brandPrimary}; }
 
   .header {
     position: relative;
@@ -67,8 +70,8 @@ export function getReceiptStyles({
     padding: 22px 26px 20px;
     background: ${brandPrimary};
     color: ${bannerFg};
+    border-radius: 20px 20px 0 0;
     border-bottom: 2px solid #18181b;
-    flex-shrink: 0;
   }
   .header::before { content: ''; position: absolute; width: 200px; height: 200px; border-radius: 50%; background: ${bannerOrb}; top: -85px; right: -35px; pointer-events: none; }
   .header::after { content: ''; position: absolute; width: 120px; height: 120px; border-radius: 50%; background: ${bannerOrb}; bottom: -65px; left: 28%; pointer-events: none; }
@@ -90,7 +93,7 @@ export function getReceiptStyles({
   .status-badge { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 13px; font-size: 10.5px; font-weight: 900; letter-spacing: 1.1px; text-transform: uppercase; border-radius: 999px; color: #18181b; background: #fff; border: 1.5px solid #18181b; }
   .status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: ${statusConfig.color}; }
 
-  .content { padding: 22px 26px 20px; position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; }
+  .content { padding: 22px 26px 20px; position: relative; z-index: 1; }
 
   .info-grid { display: flex; gap: 28px; margin-bottom: 18px; }
   .info-col { flex: 1; }
@@ -105,14 +108,13 @@ export function getReceiptStyles({
     content: '';
     position: absolute;
     top: -11px;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
+    width: 11px;
+    height: 22px;
     background: #faf6f0;
     border: 2px solid #18181b;
   }
-  .ticket-divider::before { left: -11px; }
-  .ticket-divider::after { right: -11px; }
+  .ticket-divider::before { left: -2px; border-left: 0; border-radius: 0 22px 22px 0; }
+  .ticket-divider::after { right: -2px; border-right: 0; border-radius: 22px 0 0 22px; }
 
   .items-wrapper { position: relative; }
   .watermark {
@@ -218,7 +220,7 @@ export function getReceiptStyles({
   .qr-block img { border: 1.5px solid #18181b; border-radius: 14px; padding: 6px; background: #fff; }
   .qr-caption { font-size: 10px; color: #71717a; margin-top: 5px; text-transform: uppercase; letter-spacing: 1.2px; font-weight: 800; }
 
-  .footer-area { margin-top: auto; padding-top: 16px; text-align: center; border-top: 1.5px dashed #e4ddd3; }
+  .footer-area { margin-top: 20px; padding-top: 16px; text-align: center; border-top: 1.5px dashed #e4ddd3; }
   .footer-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; font-size: 11px; color: #52525b; margin-bottom: 8px; }
   .footer-row a { color: ${brandPrimary}; text-decoration: none; font-weight: 700; }
   .footer-item { display: inline-flex; align-items: center; gap: 4px; background: #faf6f0; border: 1px solid #e4ddd3; border-radius: 999px; padding: 4px 10px; }

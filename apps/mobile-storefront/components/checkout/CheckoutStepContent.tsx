@@ -151,6 +151,8 @@ export function CheckoutStepContent({
         onSavingsToggle={paymentController.savings.setSavingsSelection}
         onSelectPayment={paymentController.setSelectedPayment}
         onSelectPaymentTab={paymentController.handleSelectPaymentTab}
+        billingCompanyName={paymentController.billingCompanyName}
+        onBillingCompanyNameChange={paymentController.setBillingCompanyName}
         onWalletToggle={paymentController.setWalletSelection}
         paymentTab={paymentController.paymentTab}
         redvaultAvailable={paymentController.redvaultAvailable}

@@ -21,6 +21,7 @@ import { createSubmittedCheckoutOrder } from './create-submitted-checkout-order'
 interface CreateOrSubmitCheckoutOrderParams {
   address: ShippingAddressInput;
   appliedDiscountCode?: string | null;
+  billingCompanyName?: string;
   boundItemsSnapshot: CartItem[];
   checkoutGeneration: string;
   customerEmail: string;
@@ -50,6 +51,7 @@ interface CreateOrSubmitCheckoutOrderParams {
 export async function createOrSubmitCheckoutOrder({
   address,
   appliedDiscountCode,
+  billingCompanyName,
   boundItemsSnapshot,
   checkoutGeneration,
   customerEmail,
@@ -115,6 +117,7 @@ export async function createOrSubmitCheckoutOrder({
     {
       address,
       appliedDiscountCode,
+      billingCompanyName,
       customerEmail,
       customerName,
       customerPhone,

@@ -854,5 +854,27 @@ describe('PaymentMethodSelector', () => {
       // ...while the collapsed `installments` card keeps its BNPL rows hidden.
       expect(screen.queryByText('Credit Direct')).toBeNull();
     });
+
+    it('renders the optional Company Name input when Proforma Invoice is selected', () => {
+      const onBillingCompanyNameChange = jest.fn();
+      render(
+        <PaymentMethodSelector
+          selectedMethod={'invoice' as PaymentMethodType}
+          onSelectMethod={() => {}}
+          selectedTab="pay_later"
+          onSelectTab={() => {}}
+          orderTotal={120000}
+          billingCompanyName="Acme Corp"
+          onBillingCompanyNameChange={onBillingCompanyNameChange}
+        />
+      );
+
+      const input = screen.getByTestId('invoice-billing-company-name-input');
+      expect(input.props.value).toBe('Acme Corp');
+      fireEvent.changeText(input, 'Access Bank Plc');
+      expect(onBillingCompanyNameChange).toHaveBeenCalledWith(
+        'Access Bank Plc'
+      );
+    });
   });
 });

@@ -120,6 +120,54 @@ export function extractSnapshotEventEdgeMeta(
   };
 }
 
+function buildSnapshotEventEdgeMetaMap(
+  rows: readonly SnapshotQuizEventRow[]
+): Record<string, SnapshotEventEdgeMeta> {
+  const map: Record<string, SnapshotEventEdgeMeta> = {};
+  for (const row of rows) {
+    const meta = extractSnapshotEventEdgeMeta(row);
+    if (meta) map[row.id] = meta;
+  }
+  return map;
+}
+
+export function buildMerchantSnapshotPayload(params: {
+  merchantId: string;
+  merchantSlug?: unknown;
+  allRows: readonly SnapshotQuizEventRow[];
+  maxEvents: number;
+  nowMs: number;
+}) {
+  const isTruncated = params.allRows.length > params.maxEvents;
+  const rows = isTruncated
+    ? params.allRows.slice(0, params.maxEvents)
+    : params.allRows;
+  const hasActiveTestEvents =
+    isTruncated ||
+    rows.some(
+      (row) =>
+        row.mode === 'test' &&
+        (row.status === 'scheduled' || row.status === 'active')
+    );
+  const events = rows
+    .map((row) => projectRowToPublicV2Event(row, params.nowMs))
+    .filter((evt): evt is Record<string, unknown> => evt !== null);
+  const slug =
+    typeof params.merchantSlug === 'string' &&
+    params.merchantSlug.trim().length > 0
+      ? params.merchantSlug
+      : undefined;
+  return {
+    merchantId: params.merchantId,
+    ...(slug ? { merchantSlug: slug } : {}),
+    hasActiveTestEvents,
+    sourceUpdatedAtMs: params.nowMs,
+    eventEdgeMeta: buildSnapshotEventEdgeMetaMap(rows),
+    guardPolicy: readSnapshotGuardPolicy(),
+    events,
+  };
+}
+
 export function projectRowToPublicV2Event(
   row: SnapshotQuizEventRow,
   nowMs: number

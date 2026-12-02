@@ -134,6 +134,18 @@ describe('verifyEdgeFirebaseAppCheckToken', () => {
       })
     ).rejects.toMatchObject({ status: 403 });
 
+    // Noncanonical base64url padding on an otherwise valid token
+    const validTok = await key1.signToken(base);
+    await expect(
+      verifyEdgeFirebaseAppCheckToken(`${validTok}=`, cfg, {
+        nowMs: NOW_MS,
+        fetchImpl,
+      })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_APP_ATTESTATION_REQUIRED',
+      status: 403,
+    });
+
     // Bad signature (signed by different RSA key with same kid)
     await expect(
       verifyEdgeFirebaseAppCheckToken(await wrongKey.signToken(base), cfg, {

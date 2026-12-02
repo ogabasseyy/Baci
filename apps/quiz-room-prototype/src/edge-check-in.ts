@@ -57,6 +57,19 @@ export interface EdgeCheckInDeps extends EdgeGuardEnvConfig {
  * (0 Postgres queries, 0 Vercel origin invocations; preserves Supabase Auth
  * fresh-session revocation checks via `/auth/v1/user`).
  */
+export function edgeCheckInPreflightResponse(): Response {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers':
+        'Authorization, Content-Type, X-Baci-Quiz-Contract, X-Baci-Quiz-Device-Fingerprint, X-Baci-Quiz-Player-Pass, X-Firebase-AppCheck, X-Baci-Quiz-Attestation-Nonce',
+      'Access-Control-Max-Age': '86400',
+    },
+  });
+}
+
 export async function handleEdgeCheckInPost(
   request: Request,
   url: URL,
@@ -211,20 +224,24 @@ export async function handleEdgeCheckInPost(
     ticketSecret
   );
 
-  return deps.jsonResponse({
-    admissionId: admResult.admissionId,
-    eventId,
-    merchantId: pass.merchantId,
-    roomId,
-    roomIndex,
-    leaderboardUsername: pass.leaderboardUsername,
-    maxAttempts: event.maxAttempts,
-    startsAt: event.startsAt,
-    endsAt: event.endsAt,
-    rulesVersion: event.rulesVersion,
-    reused: admResult.reused,
-    backendMode: 'edge_rooms' as const,
-    edgeBaseUrl: `${url.protocol}//${url.host}`,
-    ticket,
-  });
+  return deps.jsonResponse(
+    {
+      admissionId: admResult.admissionId,
+      eventId,
+      merchantId: pass.merchantId,
+      roomId,
+      roomIndex,
+      leaderboardUsername: pass.leaderboardUsername,
+      maxAttempts: event.maxAttempts,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      rulesVersion: event.rulesVersion,
+      reused: admResult.reused,
+      backendMode: 'edge_rooms' as const,
+      edgeBaseUrl: `${url.protocol}//${url.host}`,
+      ticket,
+    },
+    200,
+    { 'Access-Control-Allow-Origin': '*' }
+  );
 }

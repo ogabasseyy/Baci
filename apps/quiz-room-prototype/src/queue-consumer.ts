@@ -33,6 +33,7 @@ interface PostgresAttemptRowPayload {
   attempt_id: string;
   admission_id: string;
   customer_id: string;
+  device_hash?: string;
   attempt_number: number;
   integrity_tier: string;
   leaderboard_username: string;
@@ -66,6 +67,7 @@ function toPostgresAttemptPayload(
     attempt_id: bundle.attemptId,
     admission_id: bundle.admissionId,
     customer_id: bundle.customerId,
+    ...(bundle.deviceHash ? { device_hash: bundle.deviceHash } : {}),
     attempt_number: bundle.attemptNumber,
     integrity_tier: bundle.integrityTier,
     leaderboard_username: bundle.leaderboardUsername,

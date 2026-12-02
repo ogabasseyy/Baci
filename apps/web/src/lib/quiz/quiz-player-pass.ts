@@ -99,6 +99,7 @@ export async function syncOriginAdmissionToEdge(params: {
   deviceHash: string;
   checkInRequestId: string;
   normalizedEmailHash?: string;
+  retentionExpiresAtMs?: number;
   fetchImpl?: typeof fetch;
 }): Promise<OriginEdgeAdmissionSyncResult> {
   const fetchImpl = params.fetchImpl ?? fetch;
@@ -123,6 +124,9 @@ export async function syncOriginAdmissionToEdge(params: {
           checkInRequestId: params.checkInRequestId,
           ...(params.normalizedEmailHash
             ? { normalizedEmailHash: params.normalizedEmailHash }
+            : {}),
+          ...(params.retentionExpiresAtMs !== undefined
+            ? { retentionExpiresAtMs: params.retentionExpiresAtMs }
             : {}),
         }),
         signal: controller.signal,

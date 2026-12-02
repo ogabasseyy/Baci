@@ -224,12 +224,15 @@ export async function POST(
           deviceHash,
           checkInRequestId: parsedBody.data.checkInRequestId,
           normalizedEmailHash,
+          retentionExpiresAtMs:
+            (Number.isFinite(endsAtMs) ? endsAtMs : Date.now()) +
+            7 * 24 * 60 * 60 * 1000,
         });
-        if (!synced.ok && synced.status === 409) {
+        if (!synced.ok) {
           return withCookie(
             NextResponse.json(
               { error: synced.error, code: synced.code },
-              { status: 409 }
+              { status: synced.status }
             )
           );
         }

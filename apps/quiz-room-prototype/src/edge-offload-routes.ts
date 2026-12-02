@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
-import { handleEdgeCheckInPost } from './edge-check-in';
+import {
+  edgeCheckInPreflightResponse,
+  handleEdgeCheckInPost,
+} from './edge-check-in';
 import {
   handleEdgeAdmissionSyncPost,
   invalidateEdgeControlStateCache,
@@ -283,6 +286,9 @@ export async function handleEdgeOffloadRoute(
   }
 
   const checkInMatch = /^\/api\/quiz\/events\/([^/]+)\/check-in$/.exec(path);
+  if (request.method === 'OPTIONS' && checkInMatch?.[1]) {
+    return edgeCheckInPreflightResponse();
+  }
   if (request.method === 'POST' && checkInMatch?.[1]) {
     return handleEdgeCheckInPost(request, url, checkInMatch[1], deps);
   }

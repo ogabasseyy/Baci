@@ -32,15 +32,13 @@ const edgeAdmissionSyncBodySchema = z.object({
     .trim()
     .regex(/^[0-9a-f]{64}$/i)
     .optional(),
+  retentionExpiresAtMs: z.number().finite().positive().optional(),
 });
 
 function deterministicUuidFromHex(hex64: string): string {
   const h = hex64.slice(0, 32).toLowerCase();
-  const variantNibble = (
-    (Number.parseInt(h[16] ?? '8', 16) & 0x3) |
-    0x8
-  ).toString(16);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variantNibble}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  const v = ((Number.parseInt(h[16] ?? '8', 16) & 0x3) | 0x8).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${v}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 export async function postShardClaim(
@@ -90,7 +88,7 @@ async function rollbackShardOwner(
       }
     );
   } catch {
-    // Best-effort rollback; retention alarm guarantees bounded storage.
+    // Best-effort rollback; retention alarm bounds storage.
   }
 }
 
@@ -287,6 +285,7 @@ export async function handleEdgeAdmissionSyncPost(
     checkInRequestId: parsed.data.checkInRequestId,
     normalizedEmailHash: parsed.data.normalizedEmailHash,
     admissionIdOverride: parsed.data.admissionId,
+    retentionExpiresAtMs: parsed.data.retentionExpiresAtMs,
     skipControlStateCheck: true,
     nowMs: Date.now(),
   });

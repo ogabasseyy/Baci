@@ -1,9 +1,10 @@
 import { QuizRoomError } from './contracts';
-import { base64UrlDecodeString } from './crypto';
+import { base64UrlDecodeString, base64UrlEncode } from './crypto';
 
 const APP_CHECK_JWKS_URL = 'https://firebaseappcheck.googleapis.com/v1/jwks';
 const APP_CHECK_JWKS_TTL_MS = 5 * 60 * 1000;
 const FRESH_SESSION_TIMEOUT_MS = 2_000;
+const CANONICAL_B64URL_RE = /^[A-Za-z0-9_-]+$/;
 
 interface CachedAppCheckJwks {
   keys: Map<string, CryptoKey>;
@@ -75,6 +76,16 @@ async function loadAppCheckJwks(
   return keys;
 }
 
+function decodeCanonicalBase64Url(segment: string): Uint8Array | null {
+  if (!CANONICAL_B64URL_RE.test(segment)) return null;
+  try {
+    const bytes = base64UrlToBytes(segment);
+    return base64UrlEncode(bytes) === segment ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function verifyEdgeFirebaseAppCheckToken(
   token: string | null | undefined,
   config: {
@@ -82,13 +93,23 @@ export async function verifyEdgeFirebaseAppCheckToken(
     allowedAppIds: readonly string[];
   },
   options: { nowMs?: number; fetchImpl?: typeof fetch } = {}
-): Promise<{ issuedAtMs: number }> {
+): Promise<{ issuedAtMs: number; canonicalToken: string }> {
   const trimmed = token?.trim() ?? '';
   const parts = trimmed.split('.');
   if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
     throw new QuizRoomError(
       'QUIZ_APP_ATTESTATION_REQUIRED',
       'Valid Firebase App Check token is required',
+      403
+    );
+  }
+  const headerBytes = decodeCanonicalBase64Url(parts[0]);
+  const payloadBytes = decodeCanonicalBase64Url(parts[1]);
+  const signatureBytes = decodeCanonicalBase64Url(parts[2]);
+  if (!headerBytes || !payloadBytes || !signatureBytes) {
+    throw new QuizRoomError(
+      'QUIZ_APP_ATTESTATION_REQUIRED',
+      'Noncanonical Firebase App Check token encoding',
       403
     );
   }
@@ -139,7 +160,7 @@ export async function verifyEdgeFirebaseAppCheckToken(
     .verify(
       { name: 'RSASSA-PKCS1-v1_5' },
       key,
-      base64UrlToBytes(parts[2]),
+      signatureBytes,
       new TextEncoder().encode(`${parts[0]}.${parts[1]}`)
     )
     .catch(() => false);
@@ -175,7 +196,10 @@ export async function verifyEdgeFirebaseAppCheckToken(
       403
     );
   }
-  return { issuedAtMs: payload.iat * 1000 };
+  return {
+    issuedAtMs: payload.iat * 1000,
+    canonicalToken: `${parts[0]}.${parts[1]}.${parts[2]}`,
+  };
 }
 
 /**

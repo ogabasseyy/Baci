@@ -136,6 +136,13 @@ export function validateEdgeSnapshotEvent(params: {
       422
     );
   }
+  if (!snapshotData.guardPolicy) {
+    throw new QuizRoomError(
+      'QUIZ_EDGE_CHECK_IN_UNAVAILABLE',
+      'Guard policy not available in edge snapshot',
+      422
+    );
+  }
   return {
     event,
     edgeMeta,
@@ -148,26 +155,31 @@ export function resolveEffectiveGuardPolicy(
   snapshotPolicy: QuizEdgeGuardPolicy | undefined,
   env: EdgeGuardEnvConfig
 ): QuizEdgeGuardPolicy {
+  if (!snapshotPolicy) {
+    return {
+      phase: 'production',
+      productionApproved: false,
+      appAttestationMode: 'enforce',
+    };
+  }
   const envPhase = env.quizPhase?.trim();
   const isProdPhase =
-    snapshotPolicy?.phase === 'production' ||
+    snapshotPolicy.phase === 'production' ||
     envPhase === 'production' ||
     (envPhase !== undefined && envPhase !== '' && envPhase !== '1a');
   const envApproved = env.quizProductionApproved?.trim().toLowerCase();
   const envApprovedOk =
     !envApproved || ['true', '1', 'yes'].includes(envApproved);
-  const productionApproved =
-    (snapshotPolicy ? snapshotPolicy.productionApproved : true) &&
-    envApprovedOk;
+  const productionApproved = snapshotPolicy.productionApproved && envApprovedOk;
 
   const envAtt = env.quizAppAttestationMode?.trim();
   const envAttEnforce =
     envAtt === 'enforce' ||
     (Boolean(envAtt) && envAtt !== 'off' && envAtt !== 'monitor');
   const appAttestationMode: QuizEdgeGuardPolicy['appAttestationMode'] =
-    snapshotPolicy?.appAttestationMode === 'enforce' || envAttEnforce
+    snapshotPolicy.appAttestationMode === 'enforce' || envAttEnforce
       ? 'enforce'
-      : snapshotPolicy?.appAttestationMode === 'monitor' || envAtt === 'monitor'
+      : snapshotPolicy.appAttestationMode === 'monitor' || envAtt === 'monitor'
         ? 'monitor'
         : 'off';
 
@@ -245,7 +257,7 @@ export async function enforceEdgeProductionGuards(params: {
 
   const [nonceHash, tokenHash] = await Promise.all([
     sha256Hex(challengeNonce),
-    sha256Hex(appCheckToken),
+    sha256Hex(verifiedToken.canonicalToken),
   ]);
   await Promise.all([
     postShardClaim(
@@ -273,27 +285,4 @@ export async function enforceEdgeProductionGuards(params: {
   ]);
 }
 
-/**
- * Matches `resolveQuizDevice` in `apps/web/src/lib/quiz/quiz-device-hash.ts`:
- * HMAC-SHA256(pepper, `native:${fingerprint.toLowerCase()}`).
- */
-export async function computePepperedDeviceHash(
-  fingerprint: string,
-  pepper: string
-): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(pepper),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const sig = await crypto.subtle.sign(
-    'HMAC',
-    key,
-    new TextEncoder().encode(`native:${fingerprint.toLowerCase()}`)
-  );
-  return Array.from(new Uint8Array(sig), (b) =>
-    b.toString(16).padStart(2, '0')
-  ).join('');
-}
+export { computePepperedDeviceHash } from './edge-admission-purge';

@@ -11,9 +11,7 @@ import {
   getQuizInternalCoordinatorSecret,
 } from './quiz-edge-config';
 import {
-  extractSnapshotEventEdgeMeta,
-  projectRowToPublicV2Event,
-  readSnapshotGuardPolicy,
+  buildMerchantSnapshotPayload,
   type SnapshotEventEdgeMeta,
   type SnapshotGuardPolicy,
   type SnapshotQuizEventRow,
@@ -149,39 +147,14 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
     merchantRaw && typeof merchantRaw === 'object'
       ? (merchantRaw as { slug?: unknown })
       : null;
-  const allRows = rawEvents as unknown as SnapshotQuizEventRow[];
-  const isTruncated = allRows.length > MAX_SNAPSHOT_EVENTS;
-  const rows = isTruncated ? allRows.slice(0, MAX_SNAPSHOT_EVENTS) : allRows;
-  const hasActiveTestEvents =
-    isTruncated ||
-    rows.some(
-      (row) =>
-        row.mode === 'test' &&
-        (row.status === 'scheduled' || row.status === 'active')
-    );
-  const publicEvents = rows
-    .map((row) => projectRowToPublicV2Event(row, nowMs))
-    .filter((evt): evt is Record<string, unknown> => evt !== null);
-  const eventEdgeMeta: Record<string, SnapshotEventEdgeMeta> = {};
-  for (const row of rows) {
-    const meta = extractSnapshotEventEdgeMeta(row);
-    if (meta) eventEdgeMeta[row.id] = meta;
-  }
-
-  return pushQuizEventsSnapshotToEdge(
-    {
-      merchantId,
-      ...(typeof merchant?.slug === 'string' && merchant.slug.trim().length > 0
-        ? { merchantSlug: merchant.slug }
-        : {}),
-      hasActiveTestEvents,
-      sourceUpdatedAtMs: nowMs,
-      eventEdgeMeta,
-      guardPolicy: readSnapshotGuardPolicy(),
-      events: publicEvents,
-    },
-    options
-  );
+  const payload = buildMerchantSnapshotPayload({
+    merchantId,
+    merchantSlug: merchant?.slug,
+    allRows: rawEvents as unknown as SnapshotQuizEventRow[],
+    maxEvents: MAX_SNAPSHOT_EVENTS,
+    nowMs,
+  });
+  return pushQuizEventsSnapshotToEdge(payload, options);
 }
 
 export async function syncActiveEdgeQuizEventSnapshots(

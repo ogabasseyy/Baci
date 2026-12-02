@@ -19,6 +19,31 @@ export async function scheduleShardRetentionAlarm(
   }
 }
 
+/**
+ * Matches `resolveQuizDevice` in `apps/web/src/lib/quiz/quiz-device-hash.ts`:
+ * HMAC-SHA256(pepper, `native:${fingerprint.toLowerCase()}`).
+ */
+export async function computePepperedDeviceHash(
+  fingerprint: string,
+  pepper: string
+): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(pepper),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    new TextEncoder().encode(`native:${fingerprint.toLowerCase()}`)
+  );
+  return Array.from(new Uint8Array(sig), (b) =>
+    b.toString(16).padStart(2, '0')
+  ).join('');
+}
+
 export function purgeAtomicKeyInShard(
   storage: CoordinatorEdgeStorageLike,
   key: string,

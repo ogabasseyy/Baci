@@ -513,6 +513,7 @@ export async function POST(request: NextRequest) {
       shipping_address,
       source,
       notes,
+      billing_company_name,
       delivery_method,
       airport_type,
       // Ad tracking data for offline conversions
@@ -2682,6 +2683,34 @@ export async function POST(request: NextRequest) {
           { error: 'Internal server error' },
           { status: 500 }
         );
+      }
+    }
+
+    if (
+      effectivePaymentMethod === 'invoice' &&
+      billing_company_name &&
+      !idempotencyReplayed &&
+      order.tracking_token
+    ) {
+      const { error: billingCompanyError } = await supabase.rpc(
+        'set_storefront_order_billing_company',
+        {
+          p_order_id: order.id,
+          p_merchant_id: merchant_id,
+          p_tracking_token: order.tracking_token,
+          p_billing_company_name: billing_company_name,
+        }
+      );
+      if (billingCompanyError) {
+        logger.warn({
+          message: 'Failed to persist billing_company_name on invoice order',
+          error: billingCompanyError,
+          orderId: order.id,
+          merchantId: merchant_id,
+        });
+      } else {
+        (order as Record<string, unknown>).billing_company_name =
+          billing_company_name;
       }
     }
 

@@ -62,6 +62,7 @@ interface TrackingOrderRow {
   shipping_status?: string | null;
   payment_method?: string | null;
   customer_name?: string | null;
+  billing_company_name?: string | null;
   customer_email?: string | null;
   customer_phone?: string | null;
   shipping_address?: ReceiptOrder['shipping_address'];
@@ -245,6 +246,7 @@ export async function GET(
       balance,
       payment_status: order.payment_status || 'unpaid',
       payment_method: order.payment_method || 'invoice',
+      billing_company_name: order.billing_company_name ?? null,
       customer_name: order.customer_name || 'Customer',
       customer_email: order.customer_email || '',
       customer_phone: order.customer_phone ?? null,

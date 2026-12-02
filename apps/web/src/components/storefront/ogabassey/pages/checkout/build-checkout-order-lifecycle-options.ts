@@ -25,6 +25,7 @@ interface CheckoutOrderState {
   };
   newsletterOptIn: boolean;
   paymentMethod: PaymentMethod;
+  billingCompanyName?: string;
   bankCardOffer?: BankCardOfferSelection;
   recoverSavedOffer?: boolean;
   total: number;
@@ -129,6 +130,7 @@ export function buildCheckoutOrderLifecycleOptions({
         merchantId: state.merchant.id,
         items: identity.items,
         paymentMethod: identity.normalizedPaymentMethod,
+        billingCompanyName: state.billingCompanyName,
         bankCardOffer: state.bankCardOffer,
         acceptsMarketing: state.newsletterOptIn,
         customer: {

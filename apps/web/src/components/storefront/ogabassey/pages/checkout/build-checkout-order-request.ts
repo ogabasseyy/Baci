@@ -8,6 +8,7 @@ export interface CheckoutOrderRequestInput {
   merchantId: string;
   items: CheckoutOrderItem[];
   paymentMethod: string;
+  billingCompanyName?: string;
   bankCardOffer?: BankCardOfferSelection;
   acceptsMarketing: boolean;
   customer: { name: string; email: string; phone: string; userId?: string };
@@ -47,6 +48,7 @@ export function buildCheckoutOrderRequest({
   merchantId,
   items,
   paymentMethod,
+  billingCompanyName,
   bankCardOffer,
   acceptsMarketing,
   customer,
@@ -64,11 +66,16 @@ export function buildCheckoutOrderRequest({
           money.tax -
           money.discountAmount
       );
+  const trimmedBillingCompanyName =
+    paymentMethod === 'invoice' ? billingCompanyName?.trim() || '' : '';
   return {
     merchant_id: merchantId,
     customer_email: customer.email,
     customer_name: customer.name,
     customer_phone: customer.phone,
+    ...(trimmedBillingCompanyName
+      ? { billing_company_name: trimmedBillingCompanyName }
+      : {}),
     items,
     subtotal: money.subtotal,
     shipping_fee: money.shipping,

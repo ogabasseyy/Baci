@@ -53,6 +53,11 @@ export function buildInvoiceReceiptOrder(input: {
     is_credit_order: Boolean(
       (order as Record<string, unknown>).is_credit_order
     ),
+    billing_company_name:
+      typeof (order as Record<string, unknown>).billing_company_name ===
+      'string'
+        ? ((order as Record<string, unknown>).billing_company_name as string)
+        : null,
     customer_name: ctx.customerName,
     customer_email: ctx.customerEmail,
     customer_phone: ctx.customerPhone || null,

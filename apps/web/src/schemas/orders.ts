@@ -186,6 +186,15 @@ const orderCreateSchemaBase = z
       .string()
       .optional()
       .transform((val) => (val ? sanitizeText(val) : val)),
+    billing_company_name: z
+      .string()
+      .nullable()
+      .optional()
+      .transform((val) => {
+        if (!val) return null;
+        const cleaned = sanitizeText(val, 200).trim();
+        return cleaned.length > 0 ? cleaned : null;
+      }),
     ad_tracking: z
       .looseObject({
         fbp: z.string().optional(),

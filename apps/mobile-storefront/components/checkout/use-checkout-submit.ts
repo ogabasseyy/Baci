@@ -34,6 +34,7 @@ export function useCheckoutSubmit({
   onRedvaultOrder,
   onShippingQuoteRejected,
   appliedDiscountCode,
+  billingCompanyName,
   availablePaymentMethods,
   clearCart,
   currentShippingQuoteContextKey,
@@ -169,6 +170,7 @@ export function useCheckoutSubmit({
       const submittedOrder = await createOrSubmitCheckoutOrder({
         address,
         appliedDiscountCode,
+        billingCompanyName,
         boundItemsSnapshot,
         checkoutGeneration: checkoutGenerationSnapshot,
         customerEmail,

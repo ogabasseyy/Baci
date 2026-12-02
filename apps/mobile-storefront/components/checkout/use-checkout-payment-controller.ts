@@ -94,6 +94,7 @@ export function useCheckoutPaymentController({
   const [selectedPayment, setSelectedPaymentState] =
     useState<PaymentMethodType | null>(null);
   const [paymentTab, setPaymentTab] = useState<PaymentTab | null>(null);
+  const [billingCompanyName, setBillingCompanyName] = useState('');
   const [walletSelection, setWalletSelection] = useState<
     WalletSelection | undefined
   >(undefined);
@@ -257,6 +258,8 @@ export function useCheckoutPaymentController({
     resetPaymentSelection,
     savings,
     selectedPayment,
+    billingCompanyName,
+    setBillingCompanyName,
     setSelectedPayment: handleSelectPaymentMethod,
     setWalletSelection,
     total,

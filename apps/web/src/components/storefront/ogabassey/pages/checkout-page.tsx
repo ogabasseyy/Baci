@@ -306,7 +306,9 @@ export const CheckoutPage: React.FC<
       execution: {
         crypto,
         dva,
-        handlePlaceOrder: () => bankCards.submit(placeOrder),
+        handlePlaceOrder: async () => {
+          await bankCards.submit(placeOrder);
+        },
         walletFundedTransfer,
       },
     },

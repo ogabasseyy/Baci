@@ -33,7 +33,7 @@ export async function revealPrompt() {
   await act(async () => {
     await Promise.resolve();
   });
-  act(() => vi.advanceTimersByTime(2500));
+  act(() => vi.advanceTimersByTime(6000));
 }
 export function triggerDeferredPixels() {
   act(() => {

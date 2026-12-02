@@ -17,7 +17,6 @@ vi.mock('@/lib/api-client', () => ({
 
 const SAMPLE_STATE: PayOnDeliveryManagementState = {
   settings: {
-    merchantId: 'merchant-1',
     masterEnabled: true,
     currency: 'NGN',
     minimumProductSubtotal: null,
@@ -92,8 +91,14 @@ describe('pod-api client', () => {
     );
 
     await upsertPodRule({
+      expectedSettingsVersion: 1,
+      ruleId: null,
+      expectedRowVersion: 0,
       targetType: 'all',
+      targetId: null,
       effect: 'allow',
+      minimumProductSubtotal: null,
+      maximumProductSubtotal: null,
       active: true,
     });
     expect(mockFetchWithCsrf).toHaveBeenNthCalledWith(
@@ -103,10 +108,14 @@ describe('pod-api client', () => {
     );
 
     await upsertPodRule({
+      expectedSettingsVersion: 1,
       ruleId: 'rule-1',
       expectedRowVersion: 1,
       targetType: 'all',
+      targetId: null,
       effect: 'allow',
+      minimumProductSubtotal: null,
+      maximumProductSubtotal: null,
       active: false,
     });
     expect(mockFetchWithCsrf).toHaveBeenNthCalledWith(
@@ -116,7 +125,11 @@ describe('pod-api client', () => {
     );
 
     await expect(
-      deletePodRule({ ruleId: 'rule-1', expectedRowVersion: 1 })
+      deletePodRule({
+        ruleId: 'rule-1',
+        expectedSettingsVersion: 1,
+        expectedRowVersion: 1,
+      })
     ).rejects.toThrow(PodApiConflictError);
   });
 });

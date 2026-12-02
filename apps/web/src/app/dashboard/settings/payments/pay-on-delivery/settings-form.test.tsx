@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { PodSettingsForm } from './settings-form';
 
 const BASE_SETTINGS: PayOnDeliverySettings = {
-  merchantId: 'merchant-1',
   masterEnabled: false,
   currency: 'NGN',
   minimumProductSubtotal: '15000.00',

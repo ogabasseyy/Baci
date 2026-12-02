@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { PodRulesList } from './rules-list';
 
 const SETTINGS: PayOnDeliverySettings = {
-  merchantId: 'merchant-1',
   masterEnabled: true,
   currency: 'NGN',
   minimumProductSubtotal: null,
@@ -18,11 +17,8 @@ const SETTINGS: PayOnDeliverySettings = {
 
 const BRAND_RULE: PayOnDeliveryRule = {
   id: 'rule-1',
-  merchantId: 'merchant-1',
   targetType: 'brand',
-  productId: null,
-  brandId: 'brand-1',
-  categoryId: null,
+  targetId: 'brand-1',
   effect: 'allow',
   minimumProductSubtotal: '10000.00',
   maximumProductSubtotal: '500000.00',
@@ -30,15 +26,13 @@ const BRAND_RULE: PayOnDeliveryRule = {
   rowVersion: 1,
   targetLabel: 'Tecno',
   isTargetValid: true,
+  updatedAt: '2026-12-02T00:00:00Z',
 };
 
 const INACTIVE_TARGET_RULE: PayOnDeliveryRule = {
   id: 'rule-2',
-  merchantId: 'merchant-1',
   targetType: 'product',
-  productId: 'prod-1',
-  brandId: null,
-  categoryId: null,
+  targetId: 'prod-1',
   effect: 'deny',
   minimumProductSubtotal: null,
   maximumProductSubtotal: null,
@@ -46,6 +40,7 @@ const INACTIVE_TARGET_RULE: PayOnDeliveryRule = {
   rowVersion: 2,
   targetLabel: 'Archived Phone',
   isTargetValid: false,
+  updatedAt: '2026-12-02T00:00:00Z',
 };
 
 describe('PodRulesList', () => {

@@ -248,6 +248,7 @@ describe('worker preview client asset rewriting and snapshot abort propagation',
     expect(jsText).not.toContain('"/assets/hero"');
     expect(jsText).not.toContain('"/assets/hero-large"');
     expect(jsText).not.toContain('"/assets/catalog-product-featured"');
+    expect(jsRes.digest).toBe(digestBytes(jsText));
 
     const htmlTicket = new URL(launch.src).pathname.split('/')[2] ?? '';
     const htmlPayload = await vault.read(htmlTicket, 'index.html');

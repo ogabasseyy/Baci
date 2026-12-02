@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "6cfa12031d2e243c0368b61dd8108398e1a14871",
+  "originMainSha": "bbfbad2f0e026ec19306e94286edd1c40afba302",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "fe69c18c22ca58cb9090c60ca9b40d94a6409911603bbb8f0f50c992d128647d",
-  "routingProxyInputSha256": "109f7b5f726ea73c68ba99400abc13a62ea7909e03822fe974ae817903df47f3",
+  "routeTreeSha256": "197598d9e93f967530423d387f2466afb31ca8d888062201f4fb26dccaa7b6b0",
+  "routingProxyInputSha256": "27677f969f04ebac0dd8d1edad1029262b9c2c69f4c07ac902243c5956980e2e",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -2288,6 +2288,19 @@
       "routePattern": "/api/storefront/orders/{id}/cancel",
       "sourceKind": "api_route",
       "sourcePath": "apps/web/src/app/api/storefront/orders/[id]/cancel/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "api-route:storefront/orders/[id]/invoice/route.ts",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/orders/{id}/invoice",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/orders/[id]/invoice/route.ts"
     },
     {
       "decision": "origin_dynamic",
@@ -9559,5 +9572,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "9e28ea10e04bc424b7a7f1e52a834d7ee16e7e5605baef8d76b9cafa0d8bc2f2"
+  "inventorySha256": "458626bb19498adc0249c2da821f2a0cf21b30038f94c1d5bbb0428a09aa4817"
 }

@@ -66,7 +66,7 @@ BEGIN
   r := public.request_piggyvest_order_account('aa780000-0000-4000-8000-000000000010');
   IF r->>'outcome' <> 'created' THEN RAISE EXCEPTION 'expected created, got %', r; END IF;
   -- Outstanding = total 50000 - amount_paid 10000 = 40000 NGN = 4,000,000 kobo.
-  IF (r->>'amount_kobo')::bigint <> 4000000 OR (r->>'expiry_minutes')::int <> 1440
+  IF (r->>'amount_kobo')::bigint <> 4000000 OR (r->>'expiry_minutes')::int <> 4320
      OR r->>'wallet_id' <> '01KANDA7A3TBX63MW1HXH7CPRF'
      OR left(r->>'reference', 11) <> 'BACI-PVINV-' THEN
     RAISE EXCEPTION 'created payload wrong: %', r;

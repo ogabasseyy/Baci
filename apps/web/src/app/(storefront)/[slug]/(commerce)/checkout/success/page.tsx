@@ -23,17 +23,10 @@ import { CheckoutOrderDocuments } from './checkout-order-documents';
 import { CheckoutOrderNextSteps } from './checkout-order-next-steps';
 import { CheckoutOrderProgress } from './checkout-order-progress';
 import { CheckoutReconciliationView } from './checkout-reconciliation-view';
+import { CheckoutRemainingCartBanner } from './checkout-remaining-cart-banner';
 import { CheckoutSuccessLoading } from './checkout-success-loading';
 import { useCheckoutSuccessVerification } from './use-checkout-success-verification';
-
-/**
- * 2025 Best Practice: Order Confirmation Page
- * - Clear status communication (Order Received vs Confirmed)
- * - Visual timeline/stepper showing order progress
- * - Receipt download info
- * - Mobile-first responsive design
- * - Micro-animations for engagement
- */
+import { useScopedCompletedCartClear } from './use-scoped-completed-cart-clear';
 
 export default function CheckoutSuccessPage() {
   return (
@@ -50,7 +43,14 @@ function CheckoutSuccessContent() {
   const orderId = searchParams.get('orderId');
   const paymentMethodParam = searchParams.get('paymentMethod');
   const trackingToken = searchParams.get('trackingToken');
-  const { clearCart } = useCart();
+  const cartState = useCart();
+  const clearCompletedCart = useScopedCompletedCartClear({
+    orderKeys: [orderId, reference],
+    clearCart: cartState.clearCart,
+    removeFromCart: cartState.removeFromCart,
+    sharedCartEnabled: cartState.sharedCartEnabled,
+    refreshSharedCart: cartState.refreshSharedCart,
+  });
   const merchantContext = useMerchantSafe();
   const basePath = merchantContext?.basePath || '';
   const storeName = merchantContext?.merchant?.business_name || 'Store';
@@ -65,7 +65,7 @@ function CheckoutSuccessContent() {
       paymentMethodParam,
       reference,
       trackingToken,
-      clearCart,
+      clearCart: clearCompletedCart,
       router,
       basePath,
       isReady,
@@ -221,6 +221,13 @@ function CheckoutSuccessContent() {
             isConfirmed={isConfirmed}
             isInvoice={isInvoice}
           />
+
+          {isConfirmed && (
+            <CheckoutRemainingCartBanner
+              remainingCount={(cartState.cart ?? []).length}
+              getHref={getHref}
+            />
+          )}
 
           <CheckoutOrderNextSteps isInvoice={isInvoice} />
 

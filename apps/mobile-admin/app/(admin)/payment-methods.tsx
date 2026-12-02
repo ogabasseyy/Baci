@@ -1,6 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useLayoutEffect, useRef } from 'react';
 import {
   Alert,
@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PayOnDeliveryRulesNavRow } from '@/components/pay-on-delivery/PayOnDeliveryRulesNavRow';
 import { PaymentMethodsFooter } from '@/components/payment-methods/PaymentMethodsFooter';
 import { PaymentMethodsSection } from '@/components/payment-methods/PaymentMethodsSection';
 import {
@@ -272,6 +273,12 @@ export default function PaymentMethodsScreen() {
               onToggle={handleTogglePaymentMethod}
             />
           ))}
+
+          <PayOnDeliveryRulesNavRow
+            colors={colors}
+            shadowStyle={shadows.sm}
+            onPress={() => router.push('/(admin)/pay-on-delivery')}
+          />
 
           <PaymentMethodsFooter
             colors={colors}

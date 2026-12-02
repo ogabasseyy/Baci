@@ -32,6 +32,7 @@ export interface ResolveRedvaultSubmitFenceOptions {
   clearPendingCheckoutOrder: () => void;
   clearCheckoutSession: () => void;
   clearCart: () => void;
+  clearCartForOrder?: (orderId: string) => void;
   pushSuccessRoute: (path: string) => void;
 }
 
@@ -64,6 +65,7 @@ export async function resolveRedvaultSubmitFence({
   clearPendingCheckoutOrder,
   clearCheckoutSession,
   clearCart,
+  clearCartForOrder,
   pushSuccessRoute,
 }: ResolveRedvaultSubmitFenceOptions): Promise<boolean> {
   if (fence.redvaultUnresolved) {
@@ -88,7 +90,11 @@ export async function resolveRedvaultSubmitFence({
     clearPendingCheckoutOrder();
     await clearCheckoutIdempotencyKey(checkoutFingerprint);
     clearCheckoutSession();
-    clearCart();
+    if (clearCartForOrder) {
+      clearCartForOrder(paidOrder.orderId);
+    } else {
+      clearCart();
+    }
     setIsProcessing(false);
     isOrderInFlightRef.current = false;
     const successQuery = new URLSearchParams({

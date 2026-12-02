@@ -20,6 +20,41 @@ export function isCheckoutContinueReady({
   return isCheckoutAddressContinueReady(address);
 }
 
+export function isCheckoutScreenContinueReady({
+  scopedGroupBlocked,
+  step,
+  selectedPayment,
+  addressState,
+}: {
+  scopedGroupBlocked: boolean;
+  step: 'address' | 'payment' | 'review';
+  selectedPayment: string | null;
+  addressState: {
+    hasContactIdentity: boolean;
+    isAddressComplete: boolean;
+    shipping: {
+      deliveryMethod: string;
+      isCurrentQuoteContext: boolean;
+      isLoadingQuotes: boolean;
+      requiresShippingQuote: boolean;
+      selectedQuote: unknown;
+    };
+  };
+}): boolean {
+  if (scopedGroupBlocked) return false;
+  return isCheckoutContinueReady({
+    step,
+    selectedPayment,
+    hasSelectedShippingQuote: Boolean(addressState.shipping.selectedQuote),
+    hasContactIdentity: addressState.hasContactIdentity,
+    isAddressComplete: addressState.isAddressComplete,
+    isCurrentQuoteContext: addressState.shipping.isCurrentQuoteContext,
+    isLoadingQuotes: addressState.shipping.isLoadingQuotes,
+    isPickupStation: addressState.shipping.deliveryMethod === 'pickup_station',
+    requiresShippingQuote: addressState.shipping.requiresShippingQuote,
+  });
+}
+
 export function isCheckoutAddressContinueReady({
   hasContactIdentity,
   hasSelectedShippingQuote,

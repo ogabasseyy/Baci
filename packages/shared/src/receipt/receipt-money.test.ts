@@ -88,6 +88,20 @@ describe('receipt VAT visibility', () => {
     ).toBe(934000);
   });
 
+  it('includes gift wrapping when reconciling tax-exclusive VAT totals', () => {
+    const order = createReceiptOrder({
+      subtotal: 2500,
+      shipping_fee: 0,
+      gift_wrapping_fee: 500,
+      tax_amount: 187.5,
+      total: 3187.5,
+    });
+    expect(shouldShowVatLine(order, createReceiptMerchant())).toBe(true);
+    expect(getReceiptDisplaySubtotal(order, createReceiptMerchant())).toBe(
+      2500
+    );
+  });
+
   it('discloses stored VAT even when the merchant is no longer registered', () => {
     const order = createReceiptOrder({
       subtotal: 100,

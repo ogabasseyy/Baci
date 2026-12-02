@@ -85,7 +85,12 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
           customer_name: 'Ada Okafor',
           customer_email: 'ada@example.com',
           customer_phone: '+2348091234567',
-          shipping_address: { city: 'Lagos', country: 'Nigeria' },
+          shipping_address: {
+            address: '14 Admiralty Way',
+            city: 'Lagos',
+            postalCode: '100001',
+            countryCode: 'NG',
+          },
           items: [{ product_name: 'Phone', quantity: 1, price: 2500 }],
           payment_accounts: [
             {
@@ -221,6 +226,12 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
         total: 3080,
         gift_wrapping_fee: 500,
         balance: 3080,
+        shipping_address: expect.objectContaining({
+          address_line1: '14 Admiralty Way',
+          city: 'Lagos',
+          postal_code: '100001',
+          country: 'NG',
+        }),
         virtual_account: expect.objectContaining({
           account_number: '9988776655',
           bank_name: 'Wema Bank',

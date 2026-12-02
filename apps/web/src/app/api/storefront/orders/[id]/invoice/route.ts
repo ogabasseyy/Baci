@@ -8,7 +8,10 @@ import {
   type ImmediateInvoiceMerchantRow,
 } from '@/lib/build-immediate-invoice-merchant';
 import { buildPdfContentDisposition } from '@/lib/download-filename';
-import { getImmediateInvoiceDueDate } from '@/lib/immediate-order/order-item-primitives';
+import {
+  buildImmediateInvoiceShippingAddress,
+  getImmediateInvoiceDueDate,
+} from '@/lib/immediate-order/order-item-primitives';
 import { logger } from '@/lib/logger';
 import {
   checkGuestInvoiceRateLimit,
@@ -232,7 +235,11 @@ export async function GET(
       customer_name: order.customer_name || 'Customer',
       customer_email: order.customer_email || '',
       customer_phone: order.customer_phone ?? null,
-      shipping_address: order.shipping_address ?? null,
+      shipping_address: buildImmediateInvoiceShippingAddress(
+        order.shipping_address as Parameters<
+          typeof buildImmediateInvoiceShippingAddress
+        >[0]
+      ),
       items: normalizeItems(order.items),
       virtual_account: virtualAccount
         ? {

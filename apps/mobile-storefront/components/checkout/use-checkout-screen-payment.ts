@@ -22,6 +22,9 @@ export function useCheckoutScreenPayment({
   isAuthenticated,
   items,
   merchantId,
+  podEligible,
+  podLoading,
+  podReasonMessage,
   step,
   subtotal,
   userId,
@@ -33,6 +36,9 @@ export function useCheckoutScreenPayment({
   isAuthenticated: boolean;
   items: CartItems;
   merchantId?: string | null;
+  podEligible?: boolean;
+  podLoading?: boolean;
+  podReasonMessage?: string | null;
   step: CheckoutStep;
   subtotal: number;
   userId?: string;
@@ -49,6 +55,9 @@ export function useCheckoutScreenPayment({
     userId,
     merchantId: merchantId || CHECKOUT_MERCHANT_ID,
     merchantSlug: CHECKOUT_MERCHANT_SLUG,
+    podEligible,
+    podLoading,
+    podReasonMessage,
     step,
     subtotal,
   });

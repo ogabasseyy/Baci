@@ -5,6 +5,7 @@ import {
   readPersistedRedvaultOrder,
   resolvePersistedRedvaultOrder,
 } from '@/lib/pending-redvault-order';
+import { clearCartForCompletedOrder } from '@/lib/scoped-order-cart-cleanup';
 import { createStorefrontCustomerApiClient } from '@/lib/storefront-customer-api-client';
 import {
   CHECKOUT_API_BASE_URL,
@@ -108,7 +109,7 @@ export async function routeToPaidFenceOrder({
   orderNumber?: string;
   trackingToken?: string;
 }): Promise<void> {
-  await clearCart();
+  await clearCartForCompletedOrder({ orderId, clearCart });
   router.replace({
     pathname: '/order-success',
     params: {

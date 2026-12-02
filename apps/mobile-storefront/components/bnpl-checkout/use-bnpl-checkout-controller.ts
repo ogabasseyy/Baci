@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { WebView } from 'react-native-webview';
+import { clearCartForCompletedOrder } from '@/lib/scoped-order-cart-cleanup';
 import { useCartStore } from '@/stores/cart-store';
 import {
   buildBNPLCheckoutUrl,
@@ -140,11 +141,18 @@ export function useBNPLCheckoutController({
     getAppNavigation().returnToApp();
   };
 
+  const clearCompletedCart = () =>
+    clearCartForCompletedOrder({
+      orderId,
+      clearCart,
+      removeItem: (itemId) => useCartStore.getState().removeItem?.(itemId),
+    });
+
   const { handleNavigationChange, handleNavigationUrl } =
     createBNPLNavigationHandlers({
       amount,
       apiBaseUrl,
-      clearCart,
+      clearCart: clearCompletedCart,
       clearPendingLoadTimeout,
       customerEmail,
       customerPhone,

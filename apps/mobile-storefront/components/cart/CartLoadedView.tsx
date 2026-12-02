@@ -7,10 +7,13 @@ import type { ThemeColors } from '@/hooks/useTheme';
 import type { CartItem } from '@/stores/cart-store';
 import CartCheckoutFooter from './CartCheckoutFooter';
 import CartItemCard from './CartItemCard';
+import { CartPodSplitView, CartRemovedOnlineNotice } from './CartPodSplitView';
 import NegotiationWarningModal from './NegotiationWarningModal';
 import styles from './styles';
+import type { CartPodSplitState } from './use-cart-pod-split';
 
 interface CartLoadedViewProps {
+  checkoutGroupTarget?: 'pod' | 'prepaid' | 'all';
   colorScheme: 'light' | 'dark';
   colors: ThemeColors;
   enableNegotiationModal: boolean;
@@ -18,6 +21,7 @@ interface CartLoadedViewProps {
   grandTotal: number;
   isPreparingCheckout?: boolean;
   handleCheckout: () => void;
+  handleCheckoutGroup?: (group: 'pod' | 'prepaid' | 'all') => void;
   handleClearCart: () => void;
   handleReturnHome: () => void;
   handleQuantityChange: (item: CartItem, delta: number) => void;
@@ -35,10 +39,12 @@ interface CartLoadedViewProps {
   onNegotiateTotal: () => void;
   onOpenItemNegotiation: (item: CartItem) => void;
   pendingNegotiateItem: CartItem | null;
+  podSplit?: CartPodSplitState;
   removeClippedSubviews: boolean;
   showNegotiateWarning: boolean;
   toggleAssurance: (itemId: string) => void;
   triggerHaptic: () => void;
+  triggerMediumHaptic?: () => void;
   updateQuantity: (itemId: string, quantity: number) => void;
 }
 
@@ -56,6 +62,7 @@ function getItemLayout(
 }
 
 export default function CartLoadedView({
+  checkoutGroupTarget = 'all',
   colorScheme,
   colors,
   enableNegotiationModal,
@@ -63,6 +70,7 @@ export default function CartLoadedView({
   grandTotal,
   isPreparingCheckout,
   handleCheckout,
+  handleCheckoutGroup,
   handleClearCart,
   handleReturnHome,
   handleQuantityChange,
@@ -80,10 +88,12 @@ export default function CartLoadedView({
   onNegotiateTotal,
   onOpenItemNegotiation,
   pendingNegotiateItem,
+  podSplit,
   removeClippedSubviews,
   showNegotiateWarning,
   toggleAssurance,
   triggerHaptic,
+  triggerMediumHaptic,
   updateQuantity,
 }: CartLoadedViewProps) {
   const isDark = colorScheme === 'dark';
@@ -100,6 +110,40 @@ export default function CartLoadedView({
     : 'rgba(255,255,255,0.4)';
   const hasAcceptedNegotiation = items.some(
     (item) => item.negotiationStatus === 'accepted'
+  );
+
+  const renderCartItemCard = (item: CartItem) => (
+    <CartItemCard
+      key={item.id}
+      item={item}
+      handleQuantityChange={handleQuantityChange}
+      handleRemoveItem={handleRemoveItem}
+      toggleAssurance={toggleAssurance}
+      openItemNegotiation={
+        enableNegotiationModal ? onOpenItemNegotiation : undefined
+      }
+      updateQuantity={updateQuantity}
+      formatPrice={formatPrice}
+      colors={colors}
+      surfaceInset={surfaceInset}
+      disabledIconColor={disabledIconColor}
+      negotiateSurface={negotiateSurface}
+      negotiateBorder={negotiateBorder}
+    />
+  );
+
+  const isSplitPodCart = podSplit?.isSplitPodCart === true;
+  const secureBadge = (
+    <View style={styles.secureBadgeInside}>
+      <Ionicons
+        name="shield-checkmark-outline"
+        size={14}
+        color={colors.textSecondary}
+      />
+      <Text style={[styles.secureBadgeText, { color: colors.textSecondary }]}>
+        Secure Checkout
+      </Text>
+    </View>
   );
 
   return (
@@ -150,50 +194,44 @@ export default function CartLoadedView({
         </Pressable>
       </View>
 
-      <FlatList
-        data={items}
-        keyExtractor={(item) => item.id}
-        getItemLayout={getItemLayout}
-        removeClippedSubviews={removeClippedSubviews}
-        maxToRenderPerBatch={10}
-        windowSize={5}
-        initialNumToRender={5}
-        style={styles.scrollView}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: 180 }]}
-        showsVerticalScrollIndicator={false}
-        renderItem={({ item }) => (
-          <CartItemCard
-            item={item}
-            handleQuantityChange={handleQuantityChange}
-            handleRemoveItem={handleRemoveItem}
-            toggleAssurance={toggleAssurance}
-            openItemNegotiation={
-              enableNegotiationModal ? onOpenItemNegotiation : undefined
-            }
-            updateQuantity={updateQuantity}
-            formatPrice={formatPrice}
-            colors={colors}
-            surfaceInset={surfaceInset}
-            disabledIconColor={disabledIconColor}
-            negotiateSurface={negotiateSurface}
-            negotiateBorder={negotiateBorder}
-          />
-        )}
-        ListFooterComponent={
-          <View style={styles.secureBadgeInside}>
-            <Ionicons
-              name="shield-checkmark-outline"
-              size={14}
-              color={colors.textSecondary}
-            />
-            <Text
-              style={[styles.secureBadgeText, { color: colors.textSecondary }]}
-            >
-              Secure Checkout
-            </Text>
-          </View>
-        }
-      />
+      {podSplit ? (
+        <CartRemovedOnlineNotice
+          count={podSplit.removedOnlineItemsCount}
+          colors={colors}
+          onUndo={podSplit.undoRemoveOnlineItems}
+        />
+      ) : null}
+
+      {isSplitPodCart && podSplit ? (
+        <CartPodSplitView
+          colors={colors}
+          formatPrice={formatPrice}
+          grandTotal={grandTotal}
+          handleCheckout={handleCheckout}
+          handleCheckoutGroup={handleCheckoutGroup}
+          isDark={isDark}
+          podSplit={podSplit}
+          renderCartItemCard={renderCartItemCard}
+          secureBadge={secureBadge}
+          triggerHaptic={triggerHaptic}
+          triggerMediumHaptic={triggerMediumHaptic}
+        />
+      ) : (
+        <FlatList
+          data={items}
+          keyExtractor={(item) => item.id}
+          getItemLayout={getItemLayout}
+          removeClippedSubviews={removeClippedSubviews}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          initialNumToRender={5}
+          style={styles.scrollView}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: 180 }]}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => renderCartItemCard(item)}
+          ListFooterComponent={secureBadge}
+        />
+      )}
 
       <CartCheckoutFooter
         checkoutDotColor={checkoutDotColor}
@@ -204,6 +242,7 @@ export default function CartLoadedView({
         hasAcceptedNegotiation={hasAcceptedNegotiation}
         hasNonNegotiableItem={hasNonNegotiableCartItem}
         isPreparingCheckout={isPreparingCheckout}
+        isSplitPodCart={isSplitPodCart}
         onCheckout={handleCheckout}
         onCheckoutPressIn={onCheckoutPressIn}
         onNegotiateTotal={onNegotiateTotal}
@@ -213,6 +252,7 @@ export default function CartLoadedView({
       <CheckoutIdentityModal
         isOpen={isIdentityModalOpen}
         onClose={onCloseIdentityModal}
+        checkoutGroup={checkoutGroupTarget}
       />
       <NegotiationWarningModal
         visible={showNegotiateWarning}

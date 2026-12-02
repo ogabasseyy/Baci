@@ -14,6 +14,7 @@ import type { WalletFundedOrderPaidPayload } from './use-wallet-funded-bank-tran
  */
 export function useWalletFundedOrderCompletion({
   clearCart,
+  clearCartForOrder,
   clearCheckoutSession,
   clearPendingCheckoutOrder,
   getHref,
@@ -21,6 +22,7 @@ export function useWalletFundedOrderCompletion({
   paymentMethod,
 }: {
   clearCart: () => void;
+  clearCartForOrder?: (orderId: string) => void;
   clearCheckoutSession: () => void;
   clearPendingCheckoutOrder: () => void;
   getHref: (path: string) => string;
@@ -61,6 +63,12 @@ export function useWalletFundedOrderCompletion({
         )
       )
     );
-    setTimeout(clearCart, 500);
+    setTimeout(() => {
+      if (clearCartForOrder) {
+        clearCartForOrder(orderId);
+      } else {
+        clearCart();
+      }
+    }, 500);
   };
 }

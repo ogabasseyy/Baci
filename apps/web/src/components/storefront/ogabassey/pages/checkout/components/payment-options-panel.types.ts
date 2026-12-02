@@ -19,6 +19,9 @@ export interface PaymentOptionsPanelProps {
   redvaultAvailable: boolean;
   redvaultStatus: RedvaultPaymentStatus;
   redvaultSummary: RedvaultQuoteSummary | null;
+  podEligible?: boolean;
+  podLoading?: boolean;
+  podReasonMessage?: string | null;
   billingCompanyName?: string;
   setBillingCompanyName?: (v: string) => void;
 }

@@ -9339,6 +9339,110 @@ export type Database = {
           },
         ];
       };
+      pay_on_delivery_rules: {
+        Row: {
+          active: boolean;
+          brand_id: string | null;
+          canonical_target_id: string | null;
+          category_id: string | null;
+          created_at: string;
+          effect: string;
+          id: string;
+          maximum_product_subtotal: number | null;
+          merchant_id: string;
+          minimum_product_subtotal: number | null;
+          product_id: string | null;
+          row_version: number;
+          target_label_snapshot: string | null;
+          target_type: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          active?: boolean;
+          brand_id?: string | null;
+          category_id?: string | null;
+          created_at?: string;
+          effect: string;
+          id?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id: string;
+          minimum_product_subtotal?: number | null;
+          product_id?: string | null;
+          row_version?: number;
+          target_label_snapshot?: string | null;
+          target_type: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          active?: boolean;
+          brand_id?: string | null;
+          category_id?: string | null;
+          created_at?: string;
+          effect?: string;
+          id?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id?: string;
+          minimum_product_subtotal?: number | null;
+          product_id?: string | null;
+          row_version?: number;
+          target_label_snapshot?: string | null;
+          target_type?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'pay_on_delivery_rules_merchant_id_fkey';
+            columns: ['merchant_id'];
+            isOneToOne: false;
+            referencedRelation: 'merchants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      pay_on_delivery_settings: {
+        Row: {
+          created_at: string;
+          currency: string;
+          maximum_product_subtotal: number | null;
+          merchant_id: string;
+          minimum_product_subtotal: number | null;
+          settings_version: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          currency?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id: string;
+          minimum_product_subtotal?: number | null;
+          settings_version?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          currency?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id?: string;
+          minimum_product_subtotal?: number | null;
+          settings_version?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'pay_on_delivery_settings_merchant_id_fkey';
+            columns: ['merchant_id'];
+            isOneToOne: true;
+            referencedRelation: 'merchants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       payment_side_effects: {
         Row: {
           attempts: number;
@@ -16424,6 +16528,67 @@ export type Database = {
       };
     };
     Functions: {
+      check_pay_on_delivery_catalog_eligibility_v1: {
+        Args: {
+          p_currency?: string | null;
+          p_discount_amount?: number;
+          p_items: Json;
+          p_merchant_id: string;
+        };
+        Returns: Json;
+      };
+      commerce_cart_prepare_checkout_subset: {
+        Args: {
+          p_cart_id: string;
+          p_expected_version: number;
+          p_operation_id: string;
+          p_selected_line_ids?: string[] | null;
+        };
+        Returns: Json;
+      };
+      delete_pay_on_delivery_rule_v1: {
+        Args: {
+          p_expected_row_version: number;
+          p_expected_settings_version: number;
+          p_merchant_id: string;
+          p_rule_id: string;
+        };
+        Returns: Json;
+      };
+      is_storefront_pod_order_idempotency_hash: {
+        Args: {
+          p_checkout_idempotency_key: string;
+          p_checkout_request_hash: string;
+          p_merchant_id: string;
+        };
+        Returns: boolean;
+      };
+      update_pay_on_delivery_settings_v1: {
+        Args: {
+          p_currency?: string | null;
+          p_enabled: boolean;
+          p_expected_settings_version: number;
+          p_maximum_product_subtotal: number | null;
+          p_merchant_id: string;
+          p_minimum_product_subtotal: number | null;
+        };
+        Returns: Json;
+      };
+      upsert_pay_on_delivery_rule_v1: {
+        Args: {
+          p_active: boolean;
+          p_effect: string;
+          p_expected_row_version: number;
+          p_expected_settings_version: number;
+          p_maximum_product_subtotal: number | null;
+          p_merchant_id: string;
+          p_minimum_product_subtotal: number | null;
+          p_rule_id: string | null;
+          p_target_id: string | null;
+          p_target_type: string;
+        };
+        Returns: Json;
+      };
       search_repair_devices: {
         Args: { p_merchant_id: string; p_query: string };
         Returns: {

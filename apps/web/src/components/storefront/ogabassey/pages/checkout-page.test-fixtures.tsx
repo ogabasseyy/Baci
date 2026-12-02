@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { PayOnDeliveryEligibilityCartItem } from '../hooks/use-pay-on-delivery-eligibility';
 
 const addressAutocompleteMock = vi.hoisted(() => ({
   selectedPlace: null as null | {
@@ -223,6 +224,65 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
     <img alt={alt} src={src} />
   ),
 }));
+
+const FIXTURE_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+vi.mock('../hooks/use-pay-on-delivery-eligibility', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('../hooks/use-pay-on-delivery-eligibility')
+    >();
+  return {
+    ...actual,
+    usePayOnDeliveryEligibility: <T extends PayOnDeliveryEligibilityCartItem>(
+      options: Parameters<typeof actual.usePayOnDeliveryEligibility<T>>[0]
+    ) => {
+      const hasRealUuidItem = options.items.some((item) =>
+        FIXTURE_UUID_REGEX.test(
+          (item.product_id ?? item.productId ?? item.id).trim()
+        )
+      );
+      const actualResult = actual.usePayOnDeliveryEligibility(
+        hasRealUuidItem
+          ? options
+          : { ...options, podMasterEnabled: false, items: [] }
+      );
+      if (hasRealUuidItem || !options.podMasterEnabled) {
+        return actualResult;
+      }
+      return {
+        loading: false,
+        failed: false,
+        hasEvaluableItems: options.items.length > 0,
+        eligibility:
+          options.items.length > 0
+            ? {
+                eligible: true,
+                reasonCode: null,
+                ineligibleProductIds: [],
+                itemEligibility: Object.fromEntries(
+                  options.items.map((item) => [
+                    (item.product_id ?? item.productId ?? item.id)
+                      .trim()
+                      .toLowerCase(),
+                    true,
+                  ])
+                ),
+                podGroupSummary: null,
+              }
+            : null,
+        partitioned: {
+          podItems: [...options.items],
+          prepaidOnlyItems: [],
+          isMixed: false,
+          allPodEligible: options.items.length > 0,
+          hasAnyPodEligible: options.items.length > 0,
+        },
+      };
+    },
+  };
+});
 
 export {
   addressAutocompleteMock,

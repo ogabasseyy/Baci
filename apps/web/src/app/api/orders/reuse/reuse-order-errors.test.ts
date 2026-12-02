@@ -28,3 +28,12 @@ it('tells the customer to resolve a previous payment before entering Oxygen', ()
   });
   expect(isExpectedReuseOrderError(error)).toBe(true);
 });
+
+it('maps Pay on Delivery catalog policy rejections to 400 expected errors', () => {
+  const error = { message: 'pod_cart_item_ineligible' };
+  expect(mapReuseOrderError(error)).toMatchObject({
+    status: 400,
+    code: 'POD_CART_ITEM_INELIGIBLE',
+  });
+  expect(isExpectedReuseOrderError(error)).toBe(true);
+});

@@ -164,3 +164,49 @@ it('opens the saved order if the shared-cart refresh stalls', async () => {
     jest.useRealTimers();
   }
 });
+
+it('runs scoped cleanup when a partial subset matches its live local cart lines', async () => {
+  const remainingItem = {
+    ...cartItem,
+    id: 'pod-line-2',
+    product_id: 'pod-prod-2',
+    name: 'Remaining POD Item',
+  };
+  jest.mocked(useCartStore.getState).mockReturnValue({
+    ...localCart,
+    items: [cartItem, remainingItem],
+  });
+
+  await completeOxygenCheckout({
+    ...args,
+    itemsSnapshot: [cartItem],
+    scopedItemIds: [cartItem.id],
+  });
+
+  expect(clearAndPersistCheckoutCart).toHaveBeenCalledWith(args.clearCart);
+  expect(router.replace).toHaveBeenCalledWith({
+    pathname: '/oxygen-checkout',
+    params: { orderId: args.orderId },
+  });
+});
+
+it('preserves a partial local cart if any submitted subset line changed during submission', async () => {
+  const remainingItem = {
+    ...cartItem,
+    id: 'pod-line-2',
+    product_id: 'pod-prod-2',
+  };
+  jest.mocked(useCartStore.getState).mockReturnValue({
+    ...localCart,
+    items: [{ ...cartItem, quantity: 3 }, remainingItem],
+  });
+
+  await completeOxygenCheckout({
+    ...args,
+    itemsSnapshot: [cartItem],
+    scopedItemIds: [cartItem.id],
+  });
+
+  expect(clearAndPersistCheckoutCart).not.toHaveBeenCalled();
+  expect(router.replace).toHaveBeenCalledTimes(1);
+});

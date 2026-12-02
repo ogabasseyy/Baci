@@ -5,9 +5,17 @@ export interface IosMediationPod {
   version: string;
 }
 
+export interface AndroidMediationRepository {
+  url: string;
+  includeGroup: string;
+}
+
 export const PANGLE_MAVEN_REPO_URL: string;
+export const MINTEGRAL_MAVEN_REPO_URL: string;
 export const PANGLE_KEEP_XML: string;
+export const MINTEGRAL_KEEP_XML: string;
 export const IOS_GOOGLE_MOBILE_ADS_SDK_VERSION: string;
+export const ANDROID_MEDIATION_REPOSITORIES: readonly AndroidMediationRepository[];
 export const ANDROID_MEDIATION_DEPENDENCIES: readonly string[];
 export const IOS_MEDIATION_PODS: readonly IosMediationPod[];
 

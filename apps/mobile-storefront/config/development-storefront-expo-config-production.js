@@ -12,6 +12,9 @@ const {
 } = require('./android-intent-filters.js');
 const { createExpoPlugins } = require('./expo-plugins.js');
 const {
+  EXTRA_MINTEGRAL_SKADNETWORK_ITEMS,
+} = require('./mintegral-skadnetwork-ids.js');
+const {
   buildStorefrontOtaUpdatesConfiguration,
 } = require('./ota-updates-config.js');
 const { resolveUpdateChannel } = require('./resolve-update-channel.js');
@@ -221,6 +224,7 @@ const buildStorefrontConfig = ({ config }) => ({
         { SKAdNetworkIdentifier: '22mmun2rn5.skadnetwork' },
         { SKAdNetworkIdentifier: '238da6jt44.skadnetwork' },
         { SKAdNetworkIdentifier: 'ludvb6z3bs.skadnetwork' },
+        ...EXTRA_MINTEGRAL_SKADNETWORK_ITEMS,
       ],
     },
   },

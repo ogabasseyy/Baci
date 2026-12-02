@@ -384,6 +384,9 @@ PODS:
   - GoogleMobileAdsMediationFacebook (6.22.1.0):
     - FBAudienceNetwork (= 6.22.1)
     - Google-Mobile-Ads-SDK (~> 13.3)
+  - GoogleMobileAdsMediationMintegral (8.1.3.1):
+    - Google-Mobile-Ads-SDK (~> 13.3.0)
+    - MintegralAdSDK/All (= 8.1.3)
   - GoogleMobileAdsMediationPangle (7.9.1.1.1):
     - Ads-Global (= 7.9.1.1)
     - Google-Mobile-Ads-SDK (~> 13.3.0)
@@ -447,6 +450,31 @@ PODS:
     - ReactCommon/turbomodule/core
     - SocketRocket
     - Yoga
+  - MintegralAdSDK/All (8.1.3):
+    - MintegralAdSDK/BannerAd
+    - MintegralAdSDK/BidNativeAd
+    - MintegralAdSDK/InterstitialVideoAd
+    - MintegralAdSDK/NativeAd
+    - MintegralAdSDK/NativeAdvancedAd
+    - MintegralAdSDK/NewInterstitialAd
+    - MintegralAdSDK/RewardVideoAd
+    - MintegralAdSDK/SplashAd
+  - MintegralAdSDK/BannerAd (8.1.3):
+    - MintegralAdSDK/NativeAd
+  - MintegralAdSDK/BidNativeAd (8.1.3):
+    - MintegralAdSDK/NativeAd
+  - MintegralAdSDK/InterstitialVideoAd (8.1.3):
+    - MintegralAdSDK/NativeAd
+  - MintegralAdSDK/NativeAd (8.1.3)
+  - MintegralAdSDK/NativeAdvancedAd (8.1.3):
+    - MintegralAdSDK/NativeAd
+  - MintegralAdSDK/NewInterstitialAd (8.1.3):
+    - MintegralAdSDK/InterstitialVideoAd
+    - MintegralAdSDK/NativeAd
+  - MintegralAdSDK/RewardVideoAd (8.1.3):
+    - MintegralAdSDK/NativeAd
+  - MintegralAdSDK/SplashAd (8.1.3):
+    - MintegralAdSDK/NativeAd
   - MMKVCore (2.4.0)
   - NitroMmkv (4.3.1):
     - boost
@@ -4140,6 +4168,7 @@ DEPENDENCIES:
   - glog (from `../../../node_modules/react-native/third-party-podspecs/glog.podspec`)
   - GoogleMobileAdsMediationAppLovin (= 13.6.4.0)
   - GoogleMobileAdsMediationFacebook (= 6.22.1.0)
+  - GoogleMobileAdsMediationMintegral (= 8.1.3.1)
   - GoogleMobileAdsMediationPangle (= 7.9.1.1.1)
   - hermes-engine (from `../../../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
   - lottie-react-native (from `../../../node_modules/lottie-react-native`)
@@ -4263,6 +4292,7 @@ SPEC REPOS:
     - Google-Mobile-Ads-SDK
     - GoogleMobileAdsMediationAppLovin
     - GoogleMobileAdsMediationFacebook
+    - GoogleMobileAdsMediationMintegral
     - GoogleMobileAdsMediationPangle
     - GoogleUserMessagingPlatform
     - GoogleUtilities
@@ -4270,6 +4300,7 @@ SPEC REPOS:
     - libdav1d
     - libwebp
     - lottie-ios
+    - MintegralAdSDK
     - MMKVCore
     - PostHog
     - ReachabilitySwift
@@ -4682,6 +4713,7 @@ SPEC CHECKSUMS:
   Google-Mobile-Ads-SDK: 7692126a35ed859f20635af281c50a2162be8bea
   GoogleMobileAdsMediationAppLovin: bd2c7430ec7cc319f65139f18edcf48694d0bf81
   GoogleMobileAdsMediationFacebook: a48700800d2c3a7fe4fb51d8dca14dc564b49c45
+  GoogleMobileAdsMediationMintegral: 8f37099cbffee402c9b08b384ec89aba6c2c7dab
   GoogleMobileAdsMediationPangle: b44e3faefd46f33f20e119ecf0306e9461ebcbba
   GoogleUserMessagingPlatform: befe603da6501006420c206222acd449bba45a9c
   GoogleUtilities: 4e0c2ad9fa0d0d18b5c4df8bf57b461cba35b0bb
@@ -4691,6 +4723,7 @@ SPEC CHECKSUMS:
   libwebp: af5937a13536ef73f3784d69cc342b98961acf33
   lottie-ios: 8f959969761e9c45d70353667d00af0e5b9cadb3
   lottie-react-native: e1d1e8b529f4853e850b0d85ff2039b61e3f01c4
+  MintegralAdSDK: 0858525ba50c372960c98cd0151921d69907d08d
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   NitroMmkv: 5dd8d50e58623bfa58e096435e6b0c0e966809e3
   NitroModules: 3b26faa99ece98b5a7189a608a1953086f5cd672
@@ -4803,6 +4836,6 @@ SPEC CHECKSUMS:
   Yoga: cc77b509c6e01e07a4ab976e2afd495c01cc2c1d
   ZXingObjC: 8898711ab495761b2dbbdec76d90164a6d7e14c5
 
-PODFILE CHECKSUM: a85b30bb2f09f61f48a9e00c405502f86d00064d
+PODFILE CHECKSUM: 6f208601724c3d6c96c8b9a7de54d2854883648f
 
 COCOAPODS: 1.16.2

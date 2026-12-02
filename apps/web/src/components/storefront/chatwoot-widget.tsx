@@ -18,13 +18,29 @@ import {
   useChatwootWidgetLifecycle,
 } from './use-chatwoot-widget-lifecycle';
 
-const ChatwootInlineCartBridge = dynamic(
-  () =>
-    import('./ogabassey/components/chat/chatwoot-inline-cart-bridge').then(
-      (mod) => mod.ChatwootInlineCartBridge
-    ),
-  { ssr: false }
-);
+let bridgeLoaderPromise: Promise<
+  typeof import('./ogabassey/components/chat/chatwoot-inline-cart-bridge').ChatwootInlineCartBridge
+> | null = null;
+
+function loadChatwootInlineCartBridge() {
+  bridgeLoaderPromise ??= import(
+    './ogabassey/components/chat/chatwoot-inline-cart-bridge'
+  )
+    .then((mod) => mod.ChatwootInlineCartBridge)
+    .catch((error: unknown) => {
+      bridgeLoaderPromise = null;
+      throw error;
+    });
+  return bridgeLoaderPromise;
+}
+
+const ChatwootInlineCartBridge = dynamic(loadChatwootInlineCartBridge, {
+  ssr: false,
+});
+
+function preloadChatwootInlineCartBridge() {
+  void loadChatwootInlineCartBridge().catch(() => undefined);
+}
 
 export {
   CHATWOOT_OPEN_EVENT,
@@ -59,6 +75,7 @@ function ChatwootWidgetRuntime({
 }) {
   const widgetStarted = useChatwootWidgetLifecycle(config, {
     onFallbackKeyChange,
+    onLoadStart: preloadChatwootInlineCartBridge,
   });
   useChatwootCustomerLink(config?.storeSlug, widgetStarted);
 

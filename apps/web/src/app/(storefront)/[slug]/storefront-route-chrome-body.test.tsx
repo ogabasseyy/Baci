@@ -130,6 +130,9 @@ describe('StorefrontRouteChromeBody', () => {
       </StorefrontRouteChromeBody>
     );
 
+    // Static route child is rendered immediately before ExperienceShell loads.
+    expect(screen.getByText('Route child')).toBeInTheDocument();
+
     await waitFor(() => {
       expect(screen.getByTestId('experience-shell')).toHaveAttribute(
         'data-merchant-slug',

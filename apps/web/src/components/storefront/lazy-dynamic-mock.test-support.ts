@@ -1,14 +1,19 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { vi } from 'vitest';
 
 type DynamicModule =
   | ComponentType<Record<string, unknown>>
   | { default: ComponentType<Record<string, unknown>> };
 
+interface DynamicMockOptions {
+  loading?: () => ReactNode;
+  ssr?: boolean;
+}
+
 /**
  * Lazy `next/dynamic` test mock that only invokes the dynamic import loader
- * when the wrapped component actually mounts, avoiding Next's CJS React copy
- * inside Vitest while preserving real lazy-loading semantics.
+ * when the wrapped component actually mounts, supports `loading` fallbacks,
+ * and avoids Next's CJS React copy inside Vitest.
  */
 export async function createLazyDynamicMock(
   onLoad?: (loaderSource: string) => void
@@ -16,7 +21,10 @@ export async function createLazyDynamicMock(
   const react = await vi.importActual<typeof import('react')>('react');
 
   return {
-    default: (loader: () => Promise<DynamicModule>) => {
+    default: (
+      loader: () => Promise<DynamicModule>,
+      options?: DynamicMockOptions
+    ) => {
       return function LazyDynamicMock(props: Record<string, unknown>) {
         const [Resolved, setResolved] = react.useState<ComponentType<
           Record<string, unknown>
@@ -37,7 +45,11 @@ export async function createLazyDynamicMock(
           };
         }, []);
 
-        return Resolved ? react.createElement(Resolved, props) : null;
+        if (Resolved) {
+          return react.createElement(Resolved, props);
+        }
+
+        return options?.loading ? options.loading() : null;
       };
     },
   };

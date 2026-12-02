@@ -14,20 +14,24 @@ import {
   isCategorizedExperienceProductPath,
   resolveExperienceRoute,
 } from '@/lib/experience/route-ownership';
+import { LazyExperienceShell } from './lazy-experience-shell';
 import { StorefrontNativeChromeVisibilityContext } from './storefront-native-chrome-visibility-context';
 import { StorefrontPathnameSync } from './storefront-pathname-sync';
 import type { StorefrontShellBridgeState } from './storefront-shell-bridge-context';
 
-const ExperienceShell = dynamic(() =>
-  import('@/components/storefront/experience/ExperienceShell').then(
-    (mod) => mod.ExperienceShell
-  )
-);
-
-const ExperienceUnavailable = dynamic(() =>
-  import('@/components/storefront/experience/ExperienceUnavailable').then(
-    (mod) => mod.ExperienceUnavailable
-  )
+const ExperienceUnavailable = dynamic(
+  () =>
+    import('@/components/storefront/experience/ExperienceUnavailable').then(
+      (mod) => mod.ExperienceUnavailable
+    ),
+  {
+    loading: () => (
+      <main role="alert">
+        <h1>Storefront temporarily unavailable</h1>
+        <p>Refresh to load the current store.</p>
+      </main>
+    ),
+  }
 );
 
 function isOwnedByExperience(
@@ -165,9 +169,9 @@ export function StorefrontRouteChromeBody({
         <StorefrontPathnameSync onPathnameChange={setPathname} />
       </Suspense>
       {experienceRuntimeEnabled ? (
-        <ExperienceShell merchantSlug={merchantSlug ?? ''}>
+        <LazyExperienceShell merchantSlug={merchantSlug ?? ''}>
           {shellContent}
-        </ExperienceShell>
+        </LazyExperienceShell>
       ) : (
         shellContent
       )}

@@ -53,9 +53,13 @@ describe('StorefrontRouteChromeBody ExperienceShell Suspense boundary', () => {
       </StorefrontRouteChromeBody>
     );
 
-    expect(
-      await screen.findByText('Collections static shell')
-    ).toBeInTheDocument();
+    // Children commit immediately without waiting for ExperienceShell to load.
+    expect(screen.getByText('Collections static shell')).toBeInTheDocument();
+    expect(screen.getByText('Storefront header')).toBeInTheDocument();
+
+    // Flush the dynamic import of real ExperienceShell and verify children stay mounted.
+    await Promise.resolve();
+    expect(screen.getByText('Collections static shell')).toBeInTheDocument();
     expect(screen.getByText('Storefront header')).toBeInTheDocument();
   });
 });

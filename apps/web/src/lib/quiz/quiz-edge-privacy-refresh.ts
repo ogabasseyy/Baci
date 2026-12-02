@@ -192,7 +192,7 @@ export async function refreshMaterializedEventPrivacy(
 async function scanHardDeletedCustomerTombstones(
   params: PrivacyRefreshParams
 ): Promise<boolean> {
-  const cursorKey = `privacy_del_tombstones:${params.eventId}`;
+  const cursorKey = `pdt_${params.eventId.replace(/[^a-z0-9]/gi, '').slice(0, 24)}`;
   const cursorLoad = await loadDurableCursor({
     workerUrl: params.workerUrl,
     coordinatorSecret: params.coordinatorSecret,

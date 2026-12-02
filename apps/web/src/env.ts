@@ -57,7 +57,10 @@ const defaultFalseBooleanStringSchema = z.preprocess((value) => {
   if (value === undefined) return false;
   if (typeof value !== 'string') return value;
 
-  return normalizeEnvBoolean(value) ?? value;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+
+  return normalizeEnvBoolean(trimmed) ?? value;
 }, z.boolean());
 
 const optionalTrimmedStringSchema = z.preprocess((value) => {

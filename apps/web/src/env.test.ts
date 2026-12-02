@@ -326,6 +326,29 @@ describe('env validation', () => {
     expect(module.isUsdtWalletEnabled()).toBe(false);
   });
 
+  it('treats empty or whitespace-only default-false boolean flags as false in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SUPABASE_AGENTIC_JWT_PRIVATE_JWK', validAgenticPrivateJwk);
+    vi.stubEnv('USDT_WALLET_ENABLED', '');
+    vi.stubEnv('PETROCK_ENABLED', '   ');
+    vi.stubEnv('WALLET_CREDIT_PUSH_ENABLED', '\t\n');
+
+    const module = await loadEnvModule();
+
+    expect(module.isUsdtWalletEnabled()).toBe(false);
+    expect(module.isPetrockEnabled()).toBe(false);
+    expect(module.isWalletCreditPushEnabled()).toBe(false);
+  });
+
+  it('rejects non-empty invalid default-false boolean flags in production', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SUPABASE_AGENTIC_JWT_PRIVATE_JWK', validAgenticPrivateJwk);
+    vi.stubEnv('USDT_WALLET_ENABLED', 'banana');
+
+    await expect(loadEnvModule()).rejects.toThrow(/USDT_WALLET_ENABLED/);
+  });
+
   it('requires an explicit current IMEI FX rate for remediation quotes', async () => {
     delete process.env.IMEI_FX_NGN_USD;
     let module = await loadEnvModule();

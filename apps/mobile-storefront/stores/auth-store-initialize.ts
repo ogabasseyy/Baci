@@ -93,16 +93,18 @@ export function createInitializeAction({
                 if (previousUser?.id !== session.user.id) {
                   useQuizStore.getState().reset();
                 }
+                if (get()._initializationInProgress) {
+                  set({
+                    isLoading: false,
+                    isInitialized: true,
+                    _initializationInProgress: false,
+                  });
+                }
                 await syncAuthenticatedState({
                   merchantId: get().merchantId ?? merchantId,
                   session,
                   set,
                   user: session.user,
-                });
-                set({
-                  isLoading: false,
-                  isInitialized: true,
-                  _initializationInProgress: false,
                 });
                 const guestCartItems = useCartStore.getState().items;
                 if (guestCartItems.length > 0) {

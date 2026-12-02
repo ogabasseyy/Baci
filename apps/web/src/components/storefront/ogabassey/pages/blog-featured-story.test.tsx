@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { BlogPostData } from '@/templates/registry';
 import {
+  BLOG_HERO_IMAGE_QUALITY,
   BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_SIZES,
@@ -114,7 +115,10 @@ describe('BlogFeaturedStory', () => {
       String(BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH)
     );
     // Shared lighter blog hero quality to cut the measured Slow-4G LCP bytes.
-    expect(image).toHaveAttribute('data-quality', '50');
+    expect(image).toHaveAttribute(
+      'data-quality',
+      String(BLOG_HERO_IMAGE_QUALITY)
+    );
     expect(screen.getByText('24 Jun 2026')).toBeInTheDocument();
     expect(container.querySelectorAll('svg')).toHaveLength(0);
     expect(screen.getByText('→')).toHaveAttribute('aria-hidden', 'true');

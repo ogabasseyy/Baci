@@ -22,6 +22,7 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
 
     // The window is created and React Native is started by `SceneDelegate` under the
     // scene-based life cycle (required by the iOS 27 SDK).
+    configureBaciAdMobMediationTracking()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 }

@@ -56,6 +56,10 @@ export async function settleLcpSignal() {
     await Promise.resolve();
   });
   await act(async () => {
+    vi.advanceTimersByTime(150);
+    await Promise.resolve();
+  });
+  await act(async () => {
     await Promise.resolve();
   });
 }

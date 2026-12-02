@@ -5,15 +5,16 @@ const route = vi.hoisted(() => ({ pathname: '/ogabassey' }));
 vi.mock('next/navigation', () => ({ usePathname: () => route.pathname }));
 
 vi.mock('./components/PopupSystem', () => ({
-  PopupSystem: () => <section aria-label="Popup system" />,
+  PopupSystem: ({ initialEngaged }: { initialEngaged?: boolean }) => (
+    <section
+      aria-label="Popup system"
+      data-initial-engaged={String(Boolean(initialEngaged))}
+    />
+  ),
 }));
 
 vi.mock('./components/SnowEffect', () => ({
   SnowEffect: () => <section aria-label="Snow effect" />,
-}));
-
-vi.mock('./components/OfflineNotice', () => ({
-  OfflineNotice: () => <output aria-label="Offline notice" />,
 }));
 
 import { StorefrontDeferredOverlayChrome } from './storefront-deferred-overlay-chrome';
@@ -28,15 +29,12 @@ describe('StorefrontDeferredOverlayChrome', () => {
     '/ogabassey/account/login',
     '/ogabassey/checkout',
     '/auth/callback',
-  ])('keeps promotional popups off %s while retaining offline feedback', (pathname) => {
+  ])('keeps promotional popups off %s', (pathname) => {
     route.pathname = pathname;
     render(<StorefrontDeferredOverlayChrome />);
     expect(
       screen.queryByRole('region', { name: /popup system/i })
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('status', { name: /offline notice/i })
-    ).toBeInTheDocument();
   });
 
   it('removes an already mounted popup after navigating to sign-in', () => {
@@ -51,15 +49,12 @@ describe('StorefrontDeferredOverlayChrome', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('mounts popup and offline chrome behind the deferred overlay boundary', async () => {
-    render(<StorefrontDeferredOverlayChrome />);
+  it('forwards initialEngaged to PopupSystem', async () => {
+    render(<StorefrontDeferredOverlayChrome initialEngaged />);
 
     expect(
       await screen.findByRole('region', { name: /popup system/i })
-    ).toBeInTheDocument();
-    expect(
-      await screen.findByRole('status', { name: /offline notice/i })
-    ).toBeInTheDocument();
+    ).toHaveAttribute('data-initial-engaged', 'true');
   });
 
   it('mounts the seasonal snow on shopping pages', () => {

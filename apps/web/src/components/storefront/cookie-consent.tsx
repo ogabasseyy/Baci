@@ -98,7 +98,7 @@ export function CookieConsent() {
                     <Link
                       href={asRoute(`${basePath}/privacy`)}
                       prefetch={false}
-                      className="underline underline-offset-4 hover:text-foreground"
+                      className="inline-flex min-h-6 items-center underline underline-offset-4 hover:text-foreground"
                     >
                       Read our policy
                     </Link>

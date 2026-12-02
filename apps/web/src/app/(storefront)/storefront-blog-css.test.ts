@@ -116,13 +116,12 @@ describe('blog sheets compiled in layout order', () => {
       expect(count).toBe(1);
     }
 
-    const combinedNodes = combined.nodes ?? [];
-    const lastProseIndex = combinedNodes.findLastIndex(
-      (node) => node.type === 'rule' && node.selector === '.prose'
-    );
-    const proseBaciIndex = combinedNodes.findLastIndex(
-      (node) => node.type === 'rule' && node.selector === '.prose.prose-baci'
-    );
+    const ruleSelectors: string[] = [];
+    combined.walkRules((rule) => {
+      ruleSelectors.push(rule.selector);
+    });
+    const lastProseIndex = ruleSelectors.lastIndexOf('.prose');
+    const proseBaciIndex = ruleSelectors.lastIndexOf('.prose.prose-baci');
     expect(lastProseIndex).toBeGreaterThan(-1);
     expect(proseBaciIndex).toBeGreaterThan(lastProseIndex);
 
@@ -227,5 +226,45 @@ describe('blog sheets compiled in layout order', () => {
     expect(postResult.css).toContain('.min-h-\\[40vh\\]');
     expect(postResult.css).toContain('.rounded-3xl');
     expect(postResult.css).toContain('.border-store-background-text\\/10');
+  }, 30_000);
+
+  it('emits storefront-blog-post.css utilities inside @layer utilities so dark-mode overrides win for text-store-primary links', async () => {
+    const postFrom = join(directory, 'storefront-blog-post.css');
+    const postResult = await postcss([tailwind({ optimize: true })]).process(
+      await readFile(postFrom, 'utf8'),
+      { from: postFrom, map: false }
+    );
+    const postRoot = postcss.parse(postResult.css);
+    let foundLayeredTextStorePrimary = false;
+    let foundUnlayeredTextStorePrimary = false;
+
+    postRoot.walkRules((rule) => {
+      if (rule.selector !== '.text-store-primary') {
+        return;
+      }
+
+      let inUtilitiesLayer = false;
+      let parent: typeof rule.parent | postcss.Document = rule.parent;
+      while (parent) {
+        if (
+          parent.type === 'atrule' &&
+          parent.name === 'layer' &&
+          parent.params.trim() === 'utilities'
+        ) {
+          inUtilitiesLayer = true;
+          break;
+        }
+        parent = parent.parent;
+      }
+
+      if (inUtilitiesLayer) {
+        foundLayeredTextStorePrimary = true;
+      } else {
+        foundUnlayeredTextStorePrimary = true;
+      }
+    });
+
+    expect(foundLayeredTextStorePrimary).toBe(true);
+    expect(foundUnlayeredTextStorePrimary).toBe(false);
   }, 30_000);
 });

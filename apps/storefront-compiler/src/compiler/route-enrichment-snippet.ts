@@ -38,9 +38,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
   const hasOfflinePreview = Boolean(initialProps && initialProps.workerOrigin === null);
   let enrichedKey = typeof initialProps?.pathname === 'string' && initialProps.pathname.startsWith('/') ? initialProps.pathname : '/';
   let enrichedWorkerRevision =
-    typeof initialProps?.publicDataRevision === 'string' &&
-    initialProps.publicDataRevision.length > 0 &&
-    initialProps.publicDataRevision !== '0'
+    typeof initialProps?.publicDataRevision === 'string' && initialProps.publicDataRevision && initialProps.publicDataRevision !== '0'
       ? initialProps.publicDataRevision
       : '';
   let enrichedHostRevision = '';
@@ -174,9 +172,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
             : '';
         const comparableRev = isComparableRevisionNamespace(liveRev, payloadWorkerRev);
         const correlatableRev = [payload.value.catalogRevision, payload.value.hostCatalogRevision, payload.value.snapshotRevision].find((v) => typeof v === 'string' && v.length > 0 && isComparableRevisionNamespace(liveRev, v)) || '';
-        const isStaleWorker =
-          Boolean(liveRev && payloadWorkerRev) &&
-          (comparableRev ? payloadWorkerRev !== liveRev : !correlatableRev || correlatableRev !== liveRev);
+        const isStaleWorker = Boolean(liveRev && payloadWorkerRev) && (comparableRev ? payloadWorkerRev !== liveRev : correlatableRev ? correlatableRev !== liveRev : Boolean(enrichedHostRevision && liveRev !== enrichedHostRevision && enrichedWorkerRevision && payloadWorkerRev === enrichedWorkerRevision));
         const bootForMerge = liveBootstrap || (typeof lastHostBootstrap !== 'undefined' ? lastHostBootstrap : null);
         const merged = await mergeEnrichedRouteWithLiveBootstrap(
           payload.value,

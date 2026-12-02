@@ -126,7 +126,9 @@ export function defineStorefront(
     const routePath = renderProps.pathname.split(/[?#]/)[0] || '/';
     const isUpstreamNotFound =
       renderProps.view === 'not_found' ||
-      (renderProps.view === 'product' && renderProps.productDetail === null);
+      (renderProps.view === 'product' &&
+        renderProps.productDetail === null &&
+        !renderProps.snapshotIncomplete);
     const matched =
       matchStorefrontRoute(routePath, frozenRoutes) ??
       (!isUpstreamNotFound && renderProps.view === 'product'

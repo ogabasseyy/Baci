@@ -57,6 +57,10 @@ export function createBootstrapEdgeCatalogClient(
       inferCategorySlugFromPath(p.canonicalPath) ??
       fallbackCategorySlug;
     const categoryId = p.categoryId ?? fallbackCategoryId;
+    const requiresVariant =
+      typeof p.requiresVariant === 'boolean'
+        ? p.requiresVariant
+        : p.variants.length > 0;
     return {
       id: p.id,
       slug: p.slug,
@@ -73,6 +77,8 @@ export function createBootstrapEdgeCatalogClient(
           : null,
       inStock: avail,
       available: avail,
+      requiresVariant,
+      has_variants: requiresVariant,
       ...(p.sku ? { sku: p.sku } : {}),
       ...(p.brand ? { brand: p.brand } : {}),
       ...(p.condition ? { condition: p.condition } : {}),
@@ -177,6 +183,9 @@ export function createBootstrapEdgeCatalogClient(
           merchantId,
           generation: 1,
           availabilityGeneration: 1,
+          ...(bootstrap.catalog.revision
+            ? { catalogRevision: bootstrap.catalog.revision }
+            : {}),
           categoryExists,
           products,
           facets: { brands: [], conditions: [], totalMatches: matched.length },
@@ -203,6 +212,9 @@ export function createBootstrapEdgeCatalogClient(
           merchantId,
           generation: 1,
           availabilityGeneration: 1,
+          ...(bootstrap.catalog.revision
+            ? { catalogRevision: bootstrap.catalog.revision }
+            : {}),
           product,
         },
         error: null,

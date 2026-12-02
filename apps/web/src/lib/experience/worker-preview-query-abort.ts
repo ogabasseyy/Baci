@@ -70,6 +70,10 @@ export function seedBootstrapProductsMap(
   for (const item of bootstrap.catalog.products) {
     const extra = item as unknown as Record<string, unknown>;
     const imageUrl = mapPreviewAssetUrl('', item.image?.assetId, assetEntries);
+    const requiresVariant =
+      typeof item.requiresVariant === 'boolean'
+        ? item.requiresVariant
+        : Boolean(extra.has_variants) || item.variants.length > 0;
     byId.set(item.id, {
       id: item.id,
       slug: item.slug,
@@ -79,6 +83,8 @@ export function seedBootstrapProductsMap(
       currency: item.currency,
       available: item.available,
       inStock: item.available,
+      requiresVariant,
+      has_variants: requiresVariant,
       ...pickNonEmptyStrings(extra, SEED_STRING_KEYS),
       ...(item.canonicalPath ? { canonicalPath: item.canonicalPath } : {}),
       ...(item.image ? { image: item.image, imageAlt: item.image.alt } : {}),

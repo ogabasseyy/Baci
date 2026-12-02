@@ -13,6 +13,7 @@ type ActiveWorkerPreviewHarness = Awaited<
 export interface WorkerPreviewSessionEntry {
   merchantId: string;
   merchantSlug: string;
+  ownerUserId: string;
   buildDigest: string;
   sourceDigest: string;
   harness: ActiveWorkerPreviewHarness;
@@ -77,6 +78,7 @@ export function createWorkerPreviewSessionRegistry(deps: {
         !existing.harness.isDisposed() &&
         existing.merchantId === input.merchantId &&
         existing.merchantSlug === input.merchantSlug &&
+        existing.ownerUserId === input.ownerUserId &&
         existing.buildDigest === input.buildDigest &&
         existing.sourceDigest === input.sourceDigest
       ) {
@@ -118,6 +120,7 @@ export function createWorkerPreviewSessionRegistry(deps: {
         const created: WorkerPreviewSessionEntry = {
           merchantId: input.merchantId,
           merchantSlug: input.merchantSlug,
+          ownerUserId: input.ownerUserId,
           buildDigest: input.buildDigest,
           sourceDigest: input.sourceDigest,
           harness,

@@ -5,12 +5,14 @@ const MAX_WORKER_PRODUCT_VARIANTS = 100;
 const MAX_WORKER_FACET_BUCKETS = 100;
 
 const ALLOWED_SEARCH_ENVELOPE_KEYS = new Set(
-  'merchantId|generation|availabilityGeneration|title|categoryExists|products|facets'.split(
+  'merchantId|generation|availabilityGeneration|catalogRevision|hostCatalogRevision|snapshotRevision|title|categoryExists|products|facets'.split(
     '|'
   )
 );
 const ALLOWED_PRODUCT_ENVELOPE_KEYS = new Set(
-  'merchantId|generation|availabilityGeneration|product'.split('|')
+  'merchantId|generation|availabilityGeneration|catalogRevision|hostCatalogRevision|snapshotRevision|product'.split(
+    '|'
+  )
 );
 const ALLOWED_PUBLIC_PRODUCT_KEYS = new Set(
   'id|slug|sku|name|categorySlug|categoryId|categorySlugs|categoryIds|categoryName|brand|condition|priceNgn|price|compareAtPrice|compareAtPriceNgn|currency|inStock|available|has_variants|requiresVariant|imageUrl|imageAlt|image|shortSpecs|description|canonicalPath|variants'.split(

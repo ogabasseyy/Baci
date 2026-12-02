@@ -28,21 +28,13 @@ ${buildFramedAnchorInterceptorSnippet(merchantSlug)}
 const RUNTIME_NAV_READY = installRuntimeNavigationBoundary();
 const UNSAFE_PATH_CHARS = /[\\\\\\u0000-\\u001f\\u007f]/;
 function resolveSafeInternalPath(p) {
-  if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || UNSAFE_PATH_CHARS.test(p)) {
-    return null;
-  }
+  if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || UNSAFE_PATH_CHARS.test(p)) return null;
   try {
-    const safeOrigin =
-      typeof window.location?.origin === 'string' && /^https?:\\/\\//i.test(window.location.origin)
-        ? window.location.origin
-        : 'https://storefront.baci.internal';
+    const safeOrigin = typeof window.location?.origin === 'string' && /^https?:\\/\\//i.test(window.location.origin) ? window.location.origin : 'https://storefront.baci.internal';
     const resolved = new URL(p, safeOrigin);
-    if (resolved.origin !== safeOrigin) return null;
-    if (resolved.pathname === '/_baci' || resolved.pathname.startsWith('/_baci/')) return null;
+    if (resolved.origin !== safeOrigin || resolved.pathname === '/_baci' || resolved.pathname.startsWith('/_baci/')) return null;
     const normalized = resolved.pathname + resolved.search + resolved.hash;
-    if (!normalized.startsWith('/') || normalized.startsWith('//') || UNSAFE_PATH_CHARS.test(normalized)) {
-      return null;
-    }
+    if (!normalized.startsWith('/') || normalized.startsWith('//') || UNSAFE_PATH_CHARS.test(normalized)) return null;
     return { normalized, pathname: resolved.pathname, search: resolved.search, hash: resolved.hash };
   } catch {
     return null;
@@ -152,6 +144,10 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
           }
           const nextState = { epoch: ++routeEpoch, routeId: resolved.routeId, params: resolved.params, canonicalPath: resolved.normalized, publicDataRevision: currentRevision };
           if (initialProps && initialProps.workerOrigin === null) {
+            const offlinePreview = resolvePreviewRoutePayload(initialProps, resolved.normalized, null, runtimeAssets, enrichedCatalogCache);
+            if (offlinePreview?.value?.view === 'product' && offlinePreview.value.productDetail === null && offlinePreview.value.snapshotIncomplete) {
+              return { status: 'error', code: 'SNAPSHOT_STALE', message: 'Preview catalog snapshot is incomplete' };
+            }
             currentProps = deriveNextRenderProps(currentProps, nextState, initialProps.previewCatalog || null, runtimeAssets, enrichedCatalogCache);
             refreshRouteEnrichment?.(resolved.pathname, nextState.epoch, null, resolved.normalized);
             scheduleHydratedRender();

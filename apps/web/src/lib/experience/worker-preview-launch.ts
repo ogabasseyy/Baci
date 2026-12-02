@@ -71,9 +71,7 @@ export async function consumeWorkerPreviewLaunch(
     async (resources, registerAsset) => {
       const fresh = await options.bootstrap(ctx, input.manifest, input.routeId);
       const merchantSlug =
-        fresh.merchantSlug ??
-        options.merchantSlug ??
-        (await resolveOwnedMerchantSlug(ctx));
+        options.merchantSlug ?? (await resolveOwnedMerchantSlug(ctx));
       const assetEntries = Object.fromEntries(
         resources
           .filter((r) => r.path.startsWith('assets/'))

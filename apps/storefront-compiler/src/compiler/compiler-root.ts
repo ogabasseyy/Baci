@@ -20,7 +20,12 @@ interface VerifiedSdkCacheEntry {
 }
 
 const ALLOWED_SDK_ENTRY_PATHS = new Set(['./src/index.ts', './dist/index.js']);
-const REQUIRED_SDK_EXPORTS = ['CommerceProvider', 'createCommerceClient'];
+const REQUIRED_SDK_EXPORTS = [
+  'CommerceProvider',
+  'createCommerceClient',
+  'matchStorefrontRoute',
+  'matchCategorizedStorefrontProductAlias',
+];
 const MAX_VERIFIED_SDK_CACHE_ENTRIES = 32;
 const verifiedSandboxSdkCache = new Map<string, VerifiedSdkCacheEntry>();
 

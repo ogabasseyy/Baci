@@ -18,12 +18,20 @@ COPY packages/experience-sdk/package.json packages/experience-sdk/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/tiktok-business/package.json packages/tiktok-business/package.json
 COPY patches ./patches
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile && \
+    mkdir -p /app/apps/web/node_modules \
+             /app/apps/storefront-compiler/node_modules \
+             /app/packages/experience-sdk/node_modules \
+             /app/packages/shared/node_modules
 
 # Build @baci/storefront-compiler and @baci/web
 FROM base AS builder
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
+COPY --from=deps /app/apps/storefront-compiler/node_modules ./apps/storefront-compiler/node_modules
+COPY --from=deps /app/packages/experience-sdk/node_modules ./packages/experience-sdk/node_modules
+COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_modules
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter @baci/storefront-compiler build && pnpm --filter @baci/web build
 
@@ -43,7 +51,11 @@ COPY packages/experience-sdk/package.json packages/experience-sdk/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/tiktok-business/package.json packages/tiktok-business/package.json
 COPY patches ./patches
-RUN pnpm install --frozen-lockfile --prod
+RUN pnpm install --frozen-lockfile --prod && \
+    mkdir -p /app/apps/web/node_modules \
+             /app/apps/storefront-compiler/node_modules \
+             /app/packages/experience-sdk/node_modules \
+             /app/packages/shared/node_modules
 
 # Production runtime image
 FROM base AS runner
@@ -59,6 +71,13 @@ COPY --from=builder /app/package.json /app/pnpm-workspace.yaml /app/
 COPY --from=builder /app/packages/shared /app/packages/shared
 COPY --from=builder /app/packages/experience-sdk /app/packages/experience-sdk
 COPY --from=builder /app/apps/storefront-compiler /app/apps/storefront-compiler
+RUN rm -rf /app/packages/shared/node_modules \
+           /app/packages/experience-sdk/node_modules \
+           /app/apps/storefront-compiler/node_modules
+COPY --from=prod-deps /app/packages/shared/node_modules /app/packages/shared/node_modules
+COPY --from=prod-deps /app/packages/experience-sdk/node_modules /app/packages/experience-sdk/node_modules
+COPY --from=prod-deps /app/apps/storefront-compiler/node_modules /app/apps/storefront-compiler/node_modules
+COPY --from=prod-deps /app/apps/web/node_modules ./node_modules
 COPY --from=builder /app/apps/web/next.config.ts ./next.config.ts
 COPY --from=builder /app/apps/web/tsconfig.json ./tsconfig.json
 COPY --from=builder /app/apps/web/package.json ./package.json
@@ -85,8 +104,12 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN groupadd --system --gid 1001 nodejs && \
     useradd --system --uid 1001 --gid nodejs nextjs
 
-COPY --from=deps /app/node_modules ./node_modules
 COPY --chown=nextjs:nodejs . .
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
+COPY --from=deps /app/apps/storefront-compiler/node_modules ./apps/storefront-compiler/node_modules
+COPY --from=deps /app/packages/experience-sdk/node_modules ./packages/experience-sdk/node_modules
+COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_modules
 
 USER nextjs
 

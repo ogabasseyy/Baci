@@ -134,7 +134,8 @@ function createPrerenderPipeline(
     bootstrap: settings.bootstrap,
     execute: settings.build.execute,
     previewOrigin: settings.build.previewOrigin,
-    merchantSlug: settings.merchantSlug,
+    merchantSlug:
+      settings.merchantSlug ?? settings.build.workerCompiler?.merchantSlug,
   };
   const execute = settings.build.execute;
   let owner: ReturnType<typeof createLocalExperienceRuntime>;

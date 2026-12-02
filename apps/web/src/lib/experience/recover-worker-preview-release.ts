@@ -15,8 +15,13 @@ import { resolveOwnedMerchantSlug } from './worker-preview-launch';
 
 const ISOLATED_PREVIEW_ORIGIN_RE =
   /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.baci-preview\.com$/;
+const MAX_MERCHANT_CONCURRENT_RECOVERIES = 2;
+const MAX_TOTAL_CONCURRENT_RECOVERIES = 16;
 
-const pendingRecoveries = new Map<string, Promise<VerifiedWorkerRelease>>();
+const pendingRecoveries = new Map<
+  string,
+  { merchantId: string; promise: Promise<VerifiedWorkerRelease> }
+>();
 
 /**
  * Resolves an `OUTPUT_NOT_RETAINED` miss on `prerender.workerArtifacts`:
@@ -91,9 +96,18 @@ export async function recoverEvictedWorkerPreviewRelease(
     ctx.actorUserId,
     recorded,
   ]);
-  let active = pendingRecoveries.get(key);
+  let active = pendingRecoveries.get(key)?.promise;
   if (!active) {
-    if (pendingRecoveries.size >= 2) throw new Error('QUOTA_EXCEEDED');
+    let merchantPending = 0;
+    for (const entry of pendingRecoveries.values()) {
+      if (entry.merchantId === ctx.merchantId) merchantPending += 1;
+    }
+    if (
+      merchantPending >= MAX_MERCHANT_CONCURRENT_RECOVERIES ||
+      pendingRecoveries.size >= MAX_TOTAL_CONCURRENT_RECOVERIES
+    ) {
+      throw new Error('QUOTA_EXCEEDED');
+    }
     active = (async () => {
       await requireExperienceOwner(ctx);
       let compilerSettings: WorkerCompilerSettings;
@@ -145,9 +159,11 @@ export async function recoverEvictedWorkerPreviewRelease(
       workerArtifacts.retain({ ...binding, release: recovered.release });
       return recovered.release;
     })();
-    pendingRecoveries.set(key, active);
+    pendingRecoveries.set(key, { merchantId: ctx.merchantId, promise: active });
     const clear = () => {
-      if (pendingRecoveries.get(key) === active) pendingRecoveries.delete(key);
+      if (pendingRecoveries.get(key)?.promise === active) {
+        pendingRecoveries.delete(key);
+      }
     };
     void active.then(clear, clear);
   }

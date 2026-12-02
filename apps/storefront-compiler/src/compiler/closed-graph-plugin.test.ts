@@ -171,6 +171,15 @@ describe('closed-graph-plugin', () => {
         path.join(sdkDir, 'src/index.ts'),
         'export function CommerceProvider() { return null; }\nexport { createCommerceClient } from "./sub.ts";\n'
       );
+      // Missing bridge route-matcher exports fails closed even when pinned
+      expect(() =>
+        resolveCompilerPackageRoot(nestedWorkerDir, [sandboxRoot])
+      ).toThrow(/Unable to locate @baci\/storefront-compiler/);
+
+      writeFileSync(
+        path.join(sdkDir, 'src/index.ts'),
+        'export function CommerceProvider() { return null; }\nexport function matchStorefrontRoute() { return null; }\nexport function matchCategorizedStorefrontProductAlias() { return null; }\nexport { createCommerceClient } from "./sub.ts";\n'
+      );
       // Default allowlist pins ['/opt/experience'] only, so an unpinned @baci/web ancestor is rejected
       expect(() => resolveCompilerPackageRoot(nestedWorkerDir)).toThrow(
         /Unable to locate @baci\/storefront-compiler/

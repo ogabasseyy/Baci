@@ -164,3 +164,69 @@ export async function hydrateRowsNeedingConditionOffers(
     return hydratedById.get(row.id) ?? row;
   });
 }
+
+function mergeHydratedRow(
+  base: HydratableProductRow,
+  candidates: readonly HydratableProductRow[]
+): HydratableProductRow {
+  let merged = base;
+  let cloned = false;
+
+  for (const candidate of candidates) {
+    if (candidate === base) {
+      continue;
+    }
+
+    for (const [key, value] of Object.entries(candidate)) {
+      if (!Object.is(value, base[key])) {
+        if (!cloned) {
+          merged = { ...base };
+          cloned = true;
+        }
+        merged[key] = value;
+      }
+    }
+  }
+
+  return merged;
+}
+
+export async function hydrateProductRows(
+  rows: HydratableProductRow[],
+  options?: { includeConditionOffers?: boolean }
+): Promise<HydratableProductRow[]> {
+  if (rows.length === 0) {
+    return rows;
+  }
+
+  const tasks: Promise<HydratableProductRow[]>[] = [
+    hydrateRowsNeedingStorefrontVariants(rows),
+    hydrateRowsNeedingBaseInventory(rows),
+  ];
+  if (options?.includeConditionOffers) {
+    tasks.push(hydrateRowsNeedingConditionOffers(rows));
+  }
+
+  const results = await Promise.all(tasks);
+  const resultMaps = results.map(
+    (hydratedSet) =>
+      new Map(
+        hydratedSet
+          .filter(
+            (row): row is HydratableProductRow & { id: string } =>
+              typeof row.id === 'string'
+          )
+          .map((row) => [row.id, row])
+      )
+  );
+  return rows.map((row) => {
+    if (typeof row.id !== 'string') {
+      return row;
+    }
+    const rowId = row.id;
+    return mergeHydratedRow(
+      row,
+      resultMaps.map((hydratedById) => hydratedById.get(rowId) ?? row)
+    );
+  });
+}

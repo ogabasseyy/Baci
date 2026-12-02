@@ -8,16 +8,21 @@ import { readStorefrontFile } from './storefront-css-partition-read';
 
 describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
   it('overrides Tailwind prose variables on .prose.ogabassey-pdp-tabs__rich-text outside @layer via storefront-pdp-tabs-contrast.css', async () => {
-    const from = fileURLToPath(
-      new URL('./storefront-ogabassey-pdp-deferred.css', import.meta.url)
+    const deferredSource = readStorefrontFile(
+      'storefront-ogabassey-pdp-deferred.css'
     );
-    const deferredSource = await readFile(from, 'utf8');
     expect(deferredSource).toMatch(
-      /@import\s+["']\.\/storefront-pdp-tabs\.css["'];\s*@import\s+["']\.\/storefront-pdp-tabs-contrast\.css["'];/
+      /@import\s+["']\.\/storefront-pdp-tabs\.css["'];/
     );
+    expect(deferredSource).not.toMatch(/storefront-pdp-tabs-contrast\.css/);
+
+    const from = fileURLToPath(
+      new URL('./storefront-pdp-tabs-contrast.css', import.meta.url)
+    );
+    const contrastSource = await readFile(from, 'utf8');
 
     const { css } = await postcss([tailwind({ optimize: true })]).process(
-      deferredSource,
+      contrastSource,
       { from, map: false }
     );
 
@@ -96,6 +101,12 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
     expect(pdpPage).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary\.css['"];\s*import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary-dark\.css['"];/
     );
+    expect(pdpPage).toMatch(
+      /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-description-critical\.css['"];/
+    );
+    expect(
+      readStorefrontFile('storefront-pdp-description-critical.css')
+    ).toMatch(/@import\s+["']\.\/storefront-pdp-tabs-contrast\.css["'];/);
     expect(criticalCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-brand\][\s\S]*\[data-ogabassey-pdp-price\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );

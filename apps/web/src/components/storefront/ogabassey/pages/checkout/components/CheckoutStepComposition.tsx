@@ -46,6 +46,7 @@ type PaymentSession = Pick<
   'method' | 'selectMethod' | 'setTab' | 'tab' | 'total'
 > & {
   payForMe: Pick<FullPaymentSession['payForMe'], 'details' | 'setDetails'>;
+  invoice?: FullPaymentSession['invoice'];
   redvault: Pick<FullPaymentSession['redvault'], 'status' | 'summary'>;
   wallet: Pick<FullPaymentSession['wallet'], 'remainingAmount'>;
 };
@@ -222,6 +223,8 @@ export function CheckoutStepComposition({
         isDeliveryValid={payment.isDeliveryValid}
         payForMeDetails={paymentSession.payForMe.details}
         setPayForMeDetails={paymentSession.payForMe.setDetails}
+        billingCompanyName={paymentSession.invoice?.companyName}
+        setBillingCompanyName={paymentSession.invoice?.setCompanyName}
         dva={{ isInitializingDva: payment.isInitializingDva }}
         newsletterOptIn={payment.newsletterOptIn}
         setNewsletterOptIn={payment.setNewsletterOptIn}

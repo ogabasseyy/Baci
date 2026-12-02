@@ -80,6 +80,9 @@ export interface PaymentMethodSelectorProps {
   paymentScrollOffsetRef?: RefObject<number>;
   /** Open the intent accordion fully collapsed (all options at a glance). */
   initiallyCollapsed?: boolean;
+  /** Optional company name billed on a proforma invoice order. */
+  billingCompanyName?: string;
+  onBillingCompanyNameChange?: (value: string) => void;
 }
 
 export const BNPL_MIN_AMOUNT = 10000;

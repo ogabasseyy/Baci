@@ -152,6 +152,7 @@ export function CheckoutScreenView({
     invalidateShippingQuote: shipping.invalidateShippingQuote,
     accountPassword,
     appliedDiscountCode: compatibleDiscount?.code ?? null,
+    billingCompanyName: paymentController.billingCompanyName,
     availablePaymentMethods,
     clearCart,
     currentShippingQuoteContextKey,

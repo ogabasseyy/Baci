@@ -136,3 +136,29 @@ it('reads current consent and SDK references when building the actual checkout r
   expect(denied).not.toHaveProperty('ad_tracking.oppref');
   expect(denied).not.toHaveProperty('ad_tracking.obref');
 });
+
+it('includes trimmed billing_company_name only for invoice orders', () => {
+  const invoicePayload = buildCheckoutOrderRequest({
+    ...input,
+    paymentMethod: 'invoice',
+    billingCompanyName: '  Access Bank Plc  ',
+  });
+  expect(invoicePayload).toMatchObject({
+    payment_method: 'invoice',
+    billing_company_name: 'Access Bank Plc',
+  });
+
+  const blankInvoicePayload = buildCheckoutOrderRequest({
+    ...input,
+    paymentMethod: 'invoice',
+    billingCompanyName: '   ',
+  });
+  expect(blankInvoicePayload).not.toHaveProperty('billing_company_name');
+
+  const cardPayload = buildCheckoutOrderRequest({
+    ...input,
+    paymentMethod: 'paystack',
+    billingCompanyName: 'Access Bank Plc',
+  });
+  expect(cardPayload).not.toHaveProperty('billing_company_name');
+});

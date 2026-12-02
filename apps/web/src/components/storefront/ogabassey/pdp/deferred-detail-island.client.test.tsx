@@ -49,7 +49,7 @@ describe('OgabasseyPdpDeferredDetailClient', () => {
     mockUseViewportActivation.mockReset();
   });
 
-  it('defers viewport activation until after LCP with a 200px margin and no timeout backstop', () => {
+  it('defers viewport activation until after LCP with a 200px margin and an 8s post-LCP backstop', () => {
     mockUseViewportActivation.mockReturnValue({
       ref: { current: null },
       isActive: false,
@@ -66,7 +66,7 @@ describe('OgabasseyPdpDeferredDetailClient', () => {
     expect(mockUseViewportActivation).toHaveBeenCalledWith({
       deferUntilLcp: true,
       rootMargin: '200px 0px',
-      timeoutMs: 0,
+      timeoutMs: 8000,
     });
     expect(screen.getByText('Server description.')).toBeInTheDocument();
   });

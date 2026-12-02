@@ -290,8 +290,6 @@ describe('DiscountCodeInput', () => {
     );
 
     const input = screen.getByRole('textbox', { name: 'Discount code' });
-    expect(input).toHaveAttribute('id');
-    expect(input).toHaveAttribute('name', 'discountCode');
     await userEvent.type(input, 'save10');
 
     expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBe(

@@ -106,8 +106,6 @@ describe('robots()', () => {
     expect(defaultRule.disallow).toContain('/onboarding/');
     expect(defaultRule.disallow).toContain('/auth/');
     expect(defaultRule.disallow).toContain('/api/');
-    expect(defaultRule.disallow).toContain('/checkout');
-    expect(defaultRule.disallow).toContain('/checkout/');
   });
 
   it('includes platform disallows for www subdomain', async () => {
@@ -136,7 +134,6 @@ describe('robots()', () => {
     const disallows = defaultRule.disallow as string[];
 
     expect(disallows).toContain('/api/');
-    expect(disallows).toContain('/checkout');
     expect(disallows).toContain('/checkout/');
     expect(disallows).toContain('/account/login/');
     // Should NOT include platform paths

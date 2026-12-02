@@ -17,6 +17,13 @@ const experienceMocks = vi.hoisted(() => ({
   refresh: vi.fn(),
 }));
 
+vi.mock('next/dynamic', async () => {
+  const { createLazyDynamicMock } = await import(
+    '@/components/storefront/lazy-dynamic-mock.test-support'
+  );
+  return createLazyDynamicMock();
+});
+
 vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND');
@@ -43,19 +50,11 @@ vi.mock('@/lib/experience/published-manifest', () => ({
     experienceMocks.loadPublishedExperience(...args),
 }));
 
-vi.mock('@/components/storefront/experience/ExperienceShell', () => ({
-  ExperienceShell: ({
-    children,
-    merchantSlug,
-  }: {
-    children: ReactNode;
-    merchantSlug: string;
-  }) => {
+vi.mock('@/components/storefront/experience/ExperienceShellRuntime', () => ({
+  ExperienceShellRuntime: ({ merchantSlug }: { merchantSlug: string }) => {
     experienceMocks.mockExperienceShell(merchantSlug);
     return (
-      <div data-testid="experience-shell" data-merchant-slug={merchantSlug}>
-        {children}
-      </div>
+      <div data-testid="experience-shell" data-merchant-slug={merchantSlug} />
     );
   },
 }));

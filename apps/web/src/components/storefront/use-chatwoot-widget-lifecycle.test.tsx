@@ -192,4 +192,15 @@ describe('useChatwootWidgetLifecycle', () => {
     expect(toggle).toHaveBeenCalledTimes(2);
     expect(toggle).toHaveBeenLastCalledWith('open');
   });
+
+  it('invokes onLoadStart when widget boot begins before chatwoot:ready fires', () => {
+    const onLoadStart = vi.fn();
+
+    renderHook(() => useChatwootWidgetLifecycle(config, { onLoadStart }));
+
+    expect(onLoadStart).not.toHaveBeenCalled();
+    fireEvent.pointerDown(window);
+    expect(onLoadStart).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('baci-chatwoot-sdk')).not.toBeNull();
+  });
 });

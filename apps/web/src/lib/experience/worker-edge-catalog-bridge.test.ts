@@ -212,4 +212,87 @@ describe('worker-edge-catalog-bridge', () => {
     expect(pdpJson.product.variants.length).toBeLessThanOrEqual(100);
     expect(pdpJson.product.variants[0]?.sku).toBe('SKU-145');
   });
+
+  it('strips poisoned internal RPC fields (cost_price, supplier, margin, stock_quantity) at the catalog egress boundary', async () => {
+    const rpc = vi.fn(async (fn: string) => {
+      const poisonedProduct = {
+        id: 'prod-poisoned',
+        slug: 'orbit-pro',
+        name: 'Orbit Pro',
+        price: 950000,
+        available: true,
+        cost_price: 610000,
+        costPrice: 610000,
+        supplier: 'Shenzhen Direct Ltd',
+        margin: 0.35,
+        stock_quantity: 42,
+        variants: [
+          {
+            id: 'v-1',
+            sku: 'ORB-1',
+            label: '256GB',
+            price: 950000,
+            available: true,
+            cost_price: 600000,
+            wholesale_price: 650000,
+            stock_quantity: 12,
+          },
+        ],
+      };
+      if (fn === 'search_edge_storefront_catalog') {
+        return {
+          data: {
+            merchantId: TRUSTED_MERCHANT_ID,
+            generation: 1,
+            availabilityGeneration: 1,
+            title: 'Featured',
+            categoryExists: true,
+            internalSqlDebug: 'secret',
+            products: [poisonedProduct],
+            facets: {
+              brands: [{ value: 'Orbit', count: 1, internalCostSum: 610000 }],
+              conditions: [{ value: 'New', count: 1 }],
+              totalMatches: 1,
+            },
+          },
+          error: null,
+        };
+      }
+      return {
+        data: {
+          merchantId: TRUSTED_MERCHANT_ID,
+          generation: 1,
+          availabilityGeneration: 1,
+          internalAuditToken: 'secret',
+          product: poisonedProduct,
+        },
+        error: null,
+      };
+    });
+    const ctx = {
+      merchantId: TRUSTED_MERCHANT_ID,
+      anonClient: { rpc } as unknown as SupabaseClient,
+    };
+    const searchRes = await handleWorkerEdgeCatalogOutbound(
+      new Request('https://catalog.baci.internal/v1/search?q=orbit'),
+      ctx
+    );
+    const pdpRes = await handleWorkerEdgeCatalogOutbound(
+      new Request(
+        'https://catalog.baci.internal/v1/product?productSlug=orbit-pro'
+      ),
+      ctx
+    );
+    expect(searchRes.status).toBe(200);
+    expect(pdpRes.status).toBe(200);
+    const [sRaw, pRaw] = [await searchRes.text(), await pdpRes.text()];
+    expect(sRaw).toContain('"prod-poisoned"');
+    expect(pRaw).toContain('"ORB-1"');
+    const combined = `${sRaw}\n${pRaw}`;
+    for (const banned of 'cost_price|costPrice|610000|600000|Shenzhen Direct|margin|wholesale_price|stock_quantity|secret'.split(
+      '|'
+    )) {
+      expect(combined).not.toContain(banned);
+    }
+  });
 });

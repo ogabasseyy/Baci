@@ -146,14 +146,11 @@ export async function startWorkerPreviewHarness(
       /^Bearer\s+/i,
       ''
     );
-    if (
-      !safeTokenEquals(
-        options.previewToken,
-        bearerToken || cookieToken || queryToken
-      )
-    ) {
-      return jsonNoStore('Not Found', 404);
-    }
+    const matchedQuery = safeTokenEquals(options.previewToken, queryToken);
+    const authorized = bearerToken
+      ? safeTokenEquals(options.previewToken, bearerToken)
+      : matchedQuery || safeTokenEquals(options.previewToken, cookieToken);
+    if (!authorized) return jsonNoStore('Not Found', 404);
     if (options.isBindingActive && !(await options.isBindingActive())) {
       return jsonNoStore('Preview launch expired', 403);
     }
@@ -220,7 +217,7 @@ export async function startWorkerPreviewHarness(
         () => void disposeRuntime()
       );
       const outHeaders = sanitizeWorkerResponseHeaders(mfRes.headers);
-      if (queryToken) {
+      if (matchedQuery) {
         const sec = url.protocol === 'https:' ? '; Secure' : '';
         outHeaders.append(
           'set-cookie',

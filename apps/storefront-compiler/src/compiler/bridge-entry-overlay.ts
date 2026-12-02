@@ -13,7 +13,7 @@ const BRIDGE_OVERLAY_ROUTE_VIEWS = new Set([
   'editorial',
 ]);
 
-const BRIDGE_OVERLAY_HEADER_PREFIX = `import { matchCategorizedStorefrontProductAlias, matchStorefrontRoute } from '@baci/experience-sdk';\nimport Entry from "./${BRIDGE_PREBUNDLE_VIRTUAL_ENTRY}";\nconst ORIGINAL_ROUTES = `;
+const BRIDGE_OVERLAY_HEADER_PREFIX = `import type { ReactElement } from 'react';\nimport { matchCategorizedStorefrontProductAlias, matchStorefrontRoute } from '@baci/experience-sdk';\nimport Entry from "./${BRIDGE_PREBUNDLE_VIRTUAL_ENTRY}";\nconst ORIGINAL_ROUTES = `;
 const BRIDGE_OVERLAY_ROUTES_DELIMITER =
   ' as const;\nfunction BaciBridgeEntryAdapter(';
 
@@ -65,7 +65,7 @@ function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
       };
     }),
   };
-  const Comp = Entry as unknown as (p: Record<string, unknown>) => JSX.Element;
+  const Comp = Entry as unknown as (p: Record<string, unknown>) => ReactElement | null;
   return <Comp {...props} route={route} catalog={catalog} />;
 }
 if (Entry && (typeof Entry === 'object' || typeof Entry === 'function') && 'storefrontManifest' in Entry) {

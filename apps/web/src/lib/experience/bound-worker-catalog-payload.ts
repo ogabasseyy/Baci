@@ -4,6 +4,54 @@ const TARGET_CATALOG_JSON_BYTES = 256_000;
 const MAX_WORKER_PRODUCT_VARIANTS = 100;
 const MAX_WORKER_FACET_BUCKETS = 100;
 
+const ALLOWED_SEARCH_ENVELOPE_KEYS = new Set(
+  'merchantId|generation|availabilityGeneration|title|categoryExists|products|facets'.split(
+    '|'
+  )
+);
+const ALLOWED_PRODUCT_ENVELOPE_KEYS = new Set(
+  'merchantId|generation|availabilityGeneration|product'.split('|')
+);
+const ALLOWED_PUBLIC_PRODUCT_KEYS = new Set(
+  'id|slug|sku|name|categorySlug|categoryId|categorySlugs|categoryIds|categoryName|brand|condition|priceNgn|price|compareAtPrice|compareAtPriceNgn|currency|inStock|available|has_variants|requiresVariant|imageUrl|imageAlt|image|shortSpecs|description|canonicalPath|variants'.split(
+    '|'
+  )
+);
+const ALLOWED_PUBLIC_VARIANT_KEYS = new Set(
+  'id|sku|label|storage|color|condition|priceNgn|price|compareAtPrice|compareAtPriceNgn|inStock|available'.split(
+    '|'
+  )
+);
+
+function pickAllowedKeys(
+  rec: Record<string, unknown>,
+  allowlist: ReadonlySet<string>
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rec)) {
+    if (allowlist.has(k)) out[k] = v;
+  }
+  return out;
+}
+
+function sanitizePublicVariantRecord(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  return pickAllowedKeys(
+    raw as Record<string, unknown>,
+    ALLOWED_PUBLIC_VARIANT_KEYS
+  );
+}
+
+function sanitizePublicImageField(raw: unknown): unknown {
+  if (raw === null || typeof raw === 'string') return raw;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  if (typeof rec.assetId === 'string') out.assetId = rec.assetId;
+  if (typeof rec.alt === 'string') out.alt = rec.alt;
+  return out;
+}
+
 function sliceUtf16Safe(value: string, maxChars: number): string {
   if (maxChars <= 0) return '';
   if (value.length <= maxChars) return value;
@@ -27,8 +75,16 @@ function capProductRecord(
   preferredSku?: string | null
 ): unknown {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
-  const prod = raw as Record<string, unknown>;
-  const origVars = Array.isArray(prod.variants) ? prod.variants : null;
+  const prod = pickAllowedKeys(
+    raw as Record<string, unknown>,
+    ALLOWED_PUBLIC_PRODUCT_KEYS
+  );
+  if ('image' in prod) {
+    prod.image = sanitizePublicImageField(prod.image);
+  }
+  const origVars = Array.isArray(prod.variants)
+    ? prod.variants.map(sanitizePublicVariantRecord)
+    : null;
   let nextVars = origVars;
   let preservedAvail: boolean | undefined;
   if (origVars && origVars.length > maxVariants) {
@@ -57,7 +113,7 @@ function capProductRecord(
   }
 
   let next: Record<string, unknown> =
-    nextVars !== origVars
+    nextVars !== null
       ? {
           ...prod,
           variants: nextVars,
@@ -80,20 +136,25 @@ function capProductRecord(
   return next;
 }
 
+function sanitizeFacetBucket(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const rec = raw as Record<string, unknown>;
+  return { value: rec.value, count: rec.count };
+}
+
 function capFacetsRecord(raw: unknown, minTotalMatches: number): unknown {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
   const f = raw as Record<string, unknown>;
   const brands = Array.isArray(f.brands)
-    ? f.brands.slice(0, MAX_WORKER_FACET_BUCKETS)
-    : f.brands;
+    ? f.brands.slice(0, MAX_WORKER_FACET_BUCKETS).map(sanitizeFacetBucket)
+    : undefined;
   const conditions = Array.isArray(f.conditions)
-    ? f.conditions.slice(0, MAX_WORKER_FACET_BUCKETS)
-    : f.conditions;
+    ? f.conditions.slice(0, MAX_WORKER_FACET_BUCKETS).map(sanitizeFacetBucket)
+    : undefined;
   const rawTotal = typeof f.totalMatches === 'number' ? f.totalMatches : 0;
   return {
-    ...f,
-    ...(Array.isArray(brands) ? { brands } : {}),
-    ...(Array.isArray(conditions) ? { conditions } : {}),
+    ...(brands !== undefined ? { brands } : {}),
+    ...(conditions !== undefined ? { conditions } : {}),
     totalMatches: Math.max(rawTotal, minTotalMatches),
   };
 }
@@ -113,9 +174,12 @@ export function boundWorkerCatalogSearchPayload(rawPayload: unknown): unknown {
   ) {
     return rawPayload;
   }
-  const base = rawPayload as Record<string, unknown>;
+  const base = pickAllowedKeys(
+    rawPayload as Record<string, unknown>,
+    ALLOWED_SEARCH_ENVELOPE_KEYS
+  );
   const rawProducts = Array.isArray(base.products) ? base.products : null;
-  if (!rawProducts) return rawPayload;
+  if (!rawProducts) return base;
   const boundedProducts = rawProducts.slice(0, 48);
   const baseTotal = Math.max(
     rawProducts.length,
@@ -178,8 +242,11 @@ export function boundWorkerCatalogProductPayload(
   ) {
     return rawPayload;
   }
-  const base = rawPayload as Record<string, unknown>;
-  if (!base.product || typeof base.product !== 'object') return rawPayload;
+  const base = pickAllowedKeys(
+    rawPayload as Record<string, unknown>,
+    ALLOWED_PRODUCT_ENVELOPE_KEYS
+  );
+  if (!base.product || typeof base.product !== 'object') return base;
 
   for (const [tier, compact] of [
     [MAX_WORKER_PRODUCT_VARIANTS, false],

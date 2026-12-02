@@ -38,7 +38,7 @@ function rewriteRemappedAssetPaths(
   const entries = Object.entries(aliases);
   if (entries.length === 0) return content;
   return content.replace(
-    /\/assets\/(catalog-product-[a-z0-9-]{1,64})(?![a-z0-9-])/g,
+    /\/assets\/(catalog-product-[a-z0-9-]{0,64})(?![a-z0-9-])/g,
     (full, origId: string) =>
       aliases[origId] ? `/assets/${aliases[origId]}` : full
   );

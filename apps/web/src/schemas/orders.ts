@@ -188,6 +188,8 @@ const orderCreateSchemaBase = z
       .transform((val) => (val ? sanitizeText(val) : val)),
     billing_company_name: z
       .string()
+      .trim()
+      .max(200, 'Company name must be 200 characters or less')
       .nullable()
       .optional()
       .transform((val) => {

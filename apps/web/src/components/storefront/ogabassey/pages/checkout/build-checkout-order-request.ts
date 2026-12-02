@@ -67,7 +67,9 @@ export function buildCheckoutOrderRequest({
           money.discountAmount
       );
   const trimmedBillingCompanyName =
-    paymentMethod === 'invoice' ? billingCompanyName?.trim() || '' : '';
+    !bankCardOffer && paymentMethod === 'invoice'
+      ? billingCompanyName?.trim() || ''
+      : '';
   return {
     merchant_id: merchantId,
     customer_email: customer.email,

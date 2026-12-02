@@ -7,38 +7,55 @@ CREATE OR REPLACE FUNCTION public.set_storefront_order_billing_company(
   p_order_id UUID,
   p_merchant_id UUID,
   p_tracking_token TEXT,
-  p_billing_company_name TEXT
+  p_billing_company_name TEXT DEFAULT NULL
 )
-RETURNS BOOLEAN
+RETURNS TEXT
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
   v_company TEXT;
+  v_persisted TEXT;
 BEGIN
   IF p_order_id IS NULL
      OR p_merchant_id IS NULL
      OR p_tracking_token IS NULL
      OR pg_catalog.btrim(p_tracking_token) = '' THEN
-    RETURN FALSE;
+    RETURN NULL;
   END IF;
 
   v_company := NULLIF(pg_catalog.btrim(COALESCE(p_billing_company_name, '')), '');
-  IF v_company IS NULL OR pg_catalog.length(v_company) > 200 THEN
-    RETURN FALSE;
+  IF v_company IS NOT NULL AND pg_catalog.length(v_company) > 200 THEN
+    RETURN NULL;
   END IF;
 
-  UPDATE public.orders o
-  SET billing_company_name = v_company
+  IF v_company IS NOT NULL THEN
+    UPDATE public.orders o
+    SET billing_company_name = v_company
+    WHERE o.id = p_order_id
+      AND o.merchant_id = p_merchant_id
+      AND o.tracking_token = p_tracking_token
+      AND o.payment_method = 'invoice'
+      AND o.billing_company_name IS NULL
+      AND o.created_at >= pg_catalog.now() - INTERVAL '10 minutes'
+    RETURNING o.billing_company_name INTO v_persisted;
+
+    IF v_persisted IS NOT NULL THEN
+      RETURN v_persisted;
+    END IF;
+  END IF;
+
+  -- On idempotent replay (or when already persisted), return the stored company name.
+  SELECT o.billing_company_name INTO v_persisted
+  FROM public.orders o
   WHERE o.id = p_order_id
     AND o.merchant_id = p_merchant_id
     AND o.tracking_token = p_tracking_token
     AND o.payment_method = 'invoice'
-    AND o.billing_company_name IS NULL
-    AND o.created_at >= pg_catalog.now() - INTERVAL '10 minutes';
+  LIMIT 1;
 
-  RETURN FOUND;
+  RETURN v_persisted;
 END;
 $$;
 

@@ -104,6 +104,7 @@ import { finishBankCardOfferOrder } from './finish-bank-card-offer-order';
 import { rejectMobileOxygenCreditCombination } from './mobile-oxygen-order-admission';
 import { resolveOrderCreationMerchant } from './order-creation-merchant';
 import { authenticateOrderRequest } from './order-request-auth';
+import { persistInvoiceBillingCompany } from './persist-invoice-billing-company';
 import { prepareBankCardOfferOrder } from './prepare-bank-card-offer-order';
 import { replayAdmittedOxygenOrder } from './replay-admitted-oxygen-order';
 import { resolveOrderCartAuthority } from './resolve-order-cart-authority';
@@ -2686,33 +2687,13 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (
-      effectivePaymentMethod === 'invoice' &&
-      billing_company_name &&
-      !idempotencyReplayed &&
-      order.tracking_token
-    ) {
-      const { error: billingCompanyError } = await supabase.rpc(
-        'set_storefront_order_billing_company',
-        {
-          p_order_id: order.id,
-          p_merchant_id: merchant_id,
-          p_tracking_token: order.tracking_token,
-          p_billing_company_name: billing_company_name,
-        }
-      );
-      if (billingCompanyError) {
-        logger.warn({
-          message: 'Failed to persist billing_company_name on invoice order',
-          error: billingCompanyError,
-          orderId: order.id,
-          merchantId: merchant_id,
-        });
-      } else {
-        (order as Record<string, unknown>).billing_company_name =
-          billing_company_name;
-      }
-    }
+    await persistInvoiceBillingCompany({
+      supabase,
+      order,
+      merchantId: merchant_id,
+      effectivePaymentMethod,
+      billingCompanyName: billing_company_name,
+    });
 
     // Stamp the merchant-rate fulfillment provider post-create. Mirrors the
     // self-fulfill flow, which also writes orders.shipping_provider via an

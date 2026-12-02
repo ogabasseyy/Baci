@@ -109,9 +109,9 @@ describe('getCachedClusterGuideCandidates', () => {
 
     expect(mocks.createPublicClient).toHaveBeenCalledWith({
       clientInfo: 'baci-web-storefront-cluster-guides',
-      timeoutMs: 3000,
+      timeoutMs: 5000,
     });
-    expect(timeout).toHaveBeenCalledWith(3000);
+    expect(timeout).toHaveBeenCalledWith(5000);
     expect(query.abortSignal).toHaveBeenCalledWith(
       timeout.mock.results[0]?.value
     );

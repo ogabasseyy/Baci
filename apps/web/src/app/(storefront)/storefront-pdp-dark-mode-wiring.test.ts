@@ -8,16 +8,21 @@ import { readStorefrontFile } from './storefront-css-partition-read';
 
 describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
   it('overrides Tailwind prose variables on .prose.ogabassey-pdp-tabs__rich-text outside @layer via storefront-pdp-tabs-contrast.css', async () => {
-    const from = fileURLToPath(
-      new URL('./storefront-ogabassey-pdp-deferred.css', import.meta.url)
+    const deferredSource = readStorefrontFile(
+      'storefront-ogabassey-pdp-deferred.css'
     );
-    const deferredSource = await readFile(from, 'utf8');
     expect(deferredSource).toMatch(
-      /@import\s+["']\.\/storefront-pdp-tabs\.css["'];\s*@import\s+["']\.\/storefront-pdp-tabs-contrast\.css["'];/
+      /@import\s+["']\.\/storefront-pdp-tabs\.css["'];/
     );
+    expect(deferredSource).not.toMatch(/storefront-pdp-tabs-contrast\.css/);
+
+    const from = fileURLToPath(
+      new URL('./storefront-pdp-tabs-contrast.css', import.meta.url)
+    );
+    const contrastSource = await readFile(from, 'utf8');
 
     const { css } = await postcss([tailwind({ optimize: true })]).process(
-      deferredSource,
+      contrastSource,
       { from, map: false }
     );
 

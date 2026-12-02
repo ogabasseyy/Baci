@@ -1,14 +1,20 @@
 import { render, screen } from '@testing-library/react';
 import { type ReactNode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { cn } from '@/lib/utils';
 import {
   CategoryHubFaqAccordion,
   type CategoryHubFaqAccordionItem,
 } from './category-hub-faq-accordion';
 
+const ACCORDION_TRIGGER_BASE_CLASSES =
+  'flex flex-1 items-center justify-between py-4 font-medium transition-all hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&[data-state=open]>svg]:rotate-180';
+
 // Mock the Radix accordion primitive. AccordionItem snapshots its children on
 // first mount (mirroring Radix's internal per-item state) so we can assert that
-// content-derived keys avoid stale state when items reorder.
+// content-derived keys avoid stale state when items reorder. AccordionTrigger
+// runs the real `cn()` merge against its base classes so tailwind-merge behavior
+// (e.g. `transition-none` dropping `transition-all`) is exercised directly.
 vi.mock('@/components/ui/accordion', () => ({
   Accordion: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   AccordionContent: ({ children }: { children: ReactNode }) => (
@@ -25,7 +31,7 @@ vi.mock('@/components/ui/accordion', () => ({
     children: ReactNode;
     className?: string;
   }) => (
-    <button type="button" className={className}>
+    <button type="button" className={cn(ACCORDION_TRIGGER_BASE_CLASSES, className)}>
       {children}
     </button>
   ),
@@ -108,6 +114,7 @@ describe('CategoryHubFaqAccordion', () => {
     for (const trigger of triggers) {
       expect(trigger).toHaveClass('text-store-background-text/80');
       expect(trigger).toHaveClass('transition-none');
+      expect(trigger).not.toHaveClass('transition-all');
     }
   });
 });

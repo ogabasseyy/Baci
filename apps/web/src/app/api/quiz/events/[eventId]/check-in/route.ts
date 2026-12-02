@@ -43,7 +43,10 @@ import {
   quizEdgeCheckInParamsSchema,
   quizEdgeCheckInRequestSchema,
 } from '@/schemas/quiz-edge-check-in';
-import { preReserveOriginEdgeAdmission } from './pre-reserve-edge';
+import {
+  preReserveOriginEdgeAdmission,
+  reconcileInvalidProjectionOnEdge,
+} from './pre-reserve-edge';
 
 const APP_CHECK_HEADER = 'X-Firebase-AppCheck';
 const CHALLENGE_HEADER = 'X-Baci-Quiz-Attestation-Nonce';
@@ -190,7 +193,13 @@ export async function POST(
 
   const parsedAdmission = quizEdgeAdmissionRpcResultSchema.safeParse(data);
   if (!parsedAdmission.success) {
-    // Do NOT release edge reservation here: PostgreSQL already committed the admission.
+    await reconcileInvalidProjectionOnEdge({
+      reserved: preReservedEdge,
+      edgeBaseUrl,
+      eventId,
+      checkInRequestId: parsedBody.data.checkInRequestId,
+      rawData: data,
+    });
     logger.error({
       event: 'check_in_quiz_event_v2_invalid_projection',
       issues: parsedAdmission.error.issues,

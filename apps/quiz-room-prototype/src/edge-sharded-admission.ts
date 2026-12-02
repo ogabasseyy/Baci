@@ -57,7 +57,7 @@ const edgeAdmissionFinalizeBodySchema = z.object({
   eventId: z.string().trim().uuid(),
   customerId: z.string().trim().min(1).max(128),
   checkInRequestId: z.string().trim().uuid(),
-  admissionId: z.string().trim().uuid(),
+  admissionId: z.string().trim().uuid().optional(),
   retentionExpiresAtMs: z.number().finite().positive(),
 });
 

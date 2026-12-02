@@ -25,6 +25,7 @@ export async function readCommittedCustomerAdmissionWithRetry(
       );
       if (res.ok) {
         const body = (await res.json().catch(() => null)) as {
+          deleted?: unknown;
           previous?: {
             deviceHash?: string;
             normalizedEmailHash?: string;
@@ -33,7 +34,13 @@ export async function readCommittedCustomerAdmissionWithRetry(
             provisional?: boolean;
           };
         } | null;
-        return body?.previous ?? null;
+        if (
+          body &&
+          typeof body === 'object' &&
+          typeof body.deleted === 'boolean'
+        ) {
+          return body.previous ?? null;
+        }
       }
     } catch {
       // Retry transient shard read failure before failing rollback.
@@ -165,7 +172,7 @@ export async function finalizeOriginAdmissionInShards(params: {
   eventId: string;
   customerId: string;
   checkInRequestId: string;
-  admissionId: string;
+  admissionId?: string;
   retentionExpiresAtMs: number;
 }): Promise<{ finalized: boolean }> {
   const custHash = await sha256Hex(`${params.eventId}:${params.customerId}`);

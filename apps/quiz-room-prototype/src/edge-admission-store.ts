@@ -33,6 +33,7 @@ export interface StoredEdgeAdmission {
   customerId: string;
   userId: string;
   deviceHash: string;
+  staleDeviceHashes?: string[];
   normalizedEmailHash?: string;
   normalizedEmailHashes?: string[];
   checkInRequestId: string;

@@ -5,6 +5,7 @@ import {
 } from '@/app/api/quiz/_shared/route-helpers';
 import { getQuizInternalCoordinatorSecret } from '@/lib/quiz/quiz-edge-config';
 import {
+  finalizeOriginAdmissionOnEdge,
   hashNormalizedQuizEmail,
   syncOriginAdmissionToEdge,
 } from '@/lib/quiz/quiz-player-pass';
@@ -154,4 +155,37 @@ export async function preReserveOriginEdgeAdmission(params: {
     reserved: { customerId, coordinatorSecret, reused: synced.reused },
     normalizedEmailHash,
   };
+}
+
+/**
+ * Finalizes a committed PostgreSQL admission on edge even when the RPC projection
+ * failed schema validation so the provisional record never expires after 30s.
+ */
+export async function reconcileInvalidProjectionOnEdge(params: {
+  reserved: PreReservedEdgeAdmission | null;
+  edgeBaseUrl: string;
+  eventId: string;
+  checkInRequestId: string;
+  rawData: unknown;
+}): Promise<void> {
+  if (!params.reserved) return;
+  const rawObj =
+    params.rawData && typeof params.rawData === 'object'
+      ? (params.rawData as { admissionId?: unknown; endsAt?: unknown })
+      : null;
+  const rawEndsAtMs =
+    typeof rawObj?.endsAt === 'string' ? Date.parse(rawObj.endsAt) : Number.NaN;
+  await finalizeOriginAdmissionOnEdge({
+    edgeBaseUrl: params.edgeBaseUrl,
+    coordinatorSecret: params.reserved.coordinatorSecret,
+    eventId: params.eventId,
+    customerId: params.reserved.customerId,
+    checkInRequestId: params.checkInRequestId,
+    ...(typeof rawObj?.admissionId === 'string'
+      ? { admissionId: rawObj.admissionId }
+      : {}),
+    retentionExpiresAtMs:
+      (Number.isFinite(rawEndsAtMs) ? rawEndsAtMs : Date.now()) +
+      7 * 24 * 60 * 60 * 1000,
+  });
 }

@@ -243,7 +243,7 @@ export function finalizeOriginAdmissionOnEdge(params: {
   eventId: string;
   customerId: string;
   checkInRequestId: string;
-  admissionId: string;
+  admissionId?: string;
   retentionExpiresAtMs: number;
   fetchImpl?: typeof fetch;
 }): Promise<boolean> {
@@ -255,7 +255,7 @@ export function finalizeOriginAdmissionOnEdge(params: {
       eventId: params.eventId,
       customerId: params.customerId,
       checkInRequestId: params.checkInRequestId,
-      admissionId: params.admissionId,
+      ...(params.admissionId ? { admissionId: params.admissionId } : {}),
       retentionExpiresAtMs: params.retentionExpiresAtMs,
     },
     params.fetchImpl

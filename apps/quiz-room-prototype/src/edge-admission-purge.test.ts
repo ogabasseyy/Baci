@@ -164,7 +164,10 @@ describe('edge-admission-purge', () => {
           calls += 1;
           if (calls < 2) return new Response('err', { status: 503 });
           return new Response(
-            JSON.stringify({ previous: { deviceHash: DEV_HASH } }),
+            JSON.stringify({
+              deleted: false,
+              previous: { deviceHash: DEV_HASH },
+            }),
             { status: 200 }
           );
         }) as unknown as typeof fetch,

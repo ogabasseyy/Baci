@@ -132,6 +132,21 @@ describe('edge-admission-release & finalizeOriginAdmissionInShards', () => {
       status: 409,
     });
 
+    // Finalize with wrong checkInRequestId MUST fail closed with 503 (underlying 409)
+    await expect(
+      finalizeOriginAdmissionInShards({
+        getCoordinatorStub: cluster.getCoordinatorStub,
+        eventId: EVENT_ID,
+        customerId: 'cust-1',
+        checkInRequestId: REQ_2,
+        admissionId: ADMISSION_ID,
+        retentionExpiresAtMs: NOW_MS + 100_000,
+      })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_ADMISSION_FINALIZE_FAILED',
+      status: 503,
+    });
+
     // Finalize extends retention to endsAt + 7d on cust, dev, and email shards
     const farRetention = NOW_MS + 30 * 24 * 60 * 60 * 1000;
     expect(

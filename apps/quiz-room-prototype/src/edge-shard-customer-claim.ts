@@ -1,0 +1,212 @@
+import type { CoordinatorEdgeStorageLike } from './coordinator-edge-internal';
+import type { StoredEdgeAdmission } from './edge-admission-store';
+import type {
+  EdgeShardClaimOutcome,
+  EdgeShardClaimRequest,
+} from './edge-shard-claim';
+
+type Txn = Pick<CoordinatorEdgeStorageLike, 'get' | 'put' | 'delete'>;
+
+export function collectEmailHashes(record: StoredEdgeAdmission): string[] {
+  const set = new Set<string>(record.normalizedEmailHashes ?? []);
+  if (record.normalizedEmailHash) set.add(record.normalizedEmailHash);
+  return Array.from(set).filter(Boolean);
+}
+
+function fail(
+  code: string,
+  error: string,
+  status: number,
+  retAt: number
+): { outcome: EdgeShardClaimOutcome; createdNew: false; nextExpiry: number } {
+  return {
+    outcome: { ok: false, code, error, status },
+    createdNew: false,
+    nextExpiry: retAt,
+  };
+}
+
+export async function handleFinalizeAdmissionInTxn(
+  txn: Txn,
+  req: Extract<EdgeShardClaimRequest, { kind: 'finalize_admission' }>,
+  retAt: number,
+  bumpRetention: (txn: Txn, retAt: number) => Promise<number>
+): Promise<{
+  outcome: EdgeShardClaimOutcome;
+  createdNew: boolean;
+  nextExpiry: number;
+}> {
+  const existing = await txn.get<StoredEdgeAdmission>(req.key);
+  if (!existing) {
+    return fail(
+      'QUIZ_ADMISSION_NOT_FOUND',
+      'No admission reservation found to finalize',
+      404,
+      retAt
+    );
+  }
+  if (existing.provisional) {
+    if (existing.checkInRequestId !== req.checkInRequestId) {
+      return fail(
+        'QUIZ_ADMISSION_CONFLICT',
+        'Provisional reservation was superseded by another request',
+        409,
+        retAt
+      );
+    }
+    await txn.put(req.key, {
+      ...existing,
+      admissionId: req.admissionId ?? existing.admissionId,
+      provisional: false,
+      provisionalExpiresAtMs: undefined,
+    });
+  } else if (
+    existing.checkInRequestId !== req.checkInRequestId &&
+    (!req.admissionId || existing.admissionId !== req.admissionId)
+  ) {
+    return fail(
+      'QUIZ_ADMISSION_CONFLICT',
+      'Committed admission does not match finalization request',
+      409,
+      retAt
+    );
+  }
+  return {
+    outcome: {
+      ok: true,
+      admissionId: existing.provisional
+        ? (req.admissionId ?? existing.admissionId)
+        : existing.admissionId,
+      deviceHash: existing.deviceHash,
+      normalizedEmailHashes: collectEmailHashes(existing),
+    },
+    createdNew: false,
+    nextExpiry: await bumpRetention(txn, retAt),
+  };
+}
+
+export async function handleCustomerAdmissionInTxn(
+  txn: Txn,
+  req: Extract<EdgeShardClaimRequest, { kind: 'customer_admission' }>,
+  retAt: number,
+  bumpRetention: (txn: Txn, retAt: number) => Promise<number>
+): Promise<{
+  outcome: EdgeShardClaimOutcome;
+  createdNew: boolean;
+  nextExpiry: number;
+}> {
+  if (
+    req.deletionFenceKey &&
+    (await txn.get<number>(req.deletionFenceKey)) !== undefined
+  ) {
+    return fail(
+      'QUIZ_CUSTOMER_DELETED',
+      'Account is no longer eligible for this quiz',
+      403,
+      retAt
+    );
+  }
+
+  const existing = await txn.get<StoredEdgeAdmission>(req.key);
+  const existingExpiredProvisional =
+    existing?.provisional === true &&
+    typeof existing.provisionalExpiresAtMs === 'number' &&
+    req.record.admittedAtMs >= existing.provisionalExpiresAtMs;
+
+  if (existing && !existingExpiredProvisional) {
+    if (existing.provisional) {
+      if (
+        req.record.provisional &&
+        existing.checkInRequestId === req.record.checkInRequestId
+      ) {
+        return {
+          outcome: {
+            ok: true,
+            admissionId: existing.admissionId,
+            reused: true,
+          },
+          createdNew: false,
+          nextExpiry: await bumpRetention(txn, retAt),
+        };
+      }
+      return fail(
+        'QUIZ_ADMISSION_IN_PROGRESS',
+        'Check-in is already in progress; please retry shortly',
+        409,
+        retAt
+      );
+    }
+    if (existing.deviceHash !== req.record.deviceHash) {
+      return fail(
+        'QUIZ_DEVICE_BINDING_CONFLICT',
+        'This account is already checked in on another device',
+        409,
+        retAt
+      );
+    }
+    const tracked = collectEmailHashes(existing);
+    if (
+      req.record.normalizedEmailHash &&
+      !tracked.includes(req.record.normalizedEmailHash)
+    ) {
+      tracked.push(req.record.normalizedEmailHash);
+      await txn.put(req.key, { ...existing, normalizedEmailHashes: tracked });
+    }
+    return {
+      outcome: { ok: true, admissionId: existing.admissionId, reused: true },
+      createdNew: false,
+      nextExpiry: await bumpRetention(txn, retAt),
+    };
+  }
+
+  const staleDevices =
+    existing && existingExpiredProvisional
+      ? Array.from(
+          new Set([
+            ...(existing.staleDeviceHashes ?? []),
+            ...(existing.deviceHash !== req.record.deviceHash
+              ? [existing.deviceHash]
+              : []),
+          ])
+        )
+      : [];
+  const mergedEmails =
+    existing && existingExpiredProvisional
+      ? Array.from(
+          new Set([
+            ...collectEmailHashes(existing),
+            ...collectEmailHashes(req.record),
+          ])
+        )
+      : [];
+  const recordToStore: StoredEdgeAdmission =
+    existing && existingExpiredProvisional
+      ? {
+          ...req.record,
+          ...(staleDevices.length > 0
+            ? { staleDeviceHashes: staleDevices }
+            : {}),
+          ...(mergedEmails.length > 0
+            ? { normalizedEmailHashes: mergedEmails }
+            : {}),
+        }
+      : req.record;
+  await txn.put(req.key, recordToStore);
+  return {
+    outcome: {
+      ok: true,
+      admissionId: req.record.admissionId,
+      reused: false,
+      ...(existing && existingExpiredProvisional
+        ? {
+            replacedProvisional: {
+              deviceHash: existing.deviceHash,
+              normalizedEmailHashes: collectEmailHashes(existing),
+            },
+          }
+        : {}),
+    },
+    createdNew: true,
+    nextExpiry: await bumpRetention(txn, retAt),
+  };
+}

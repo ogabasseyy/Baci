@@ -176,6 +176,7 @@ async function purgeSingleDeletedCustomer(
   const readBody = (await readRes.json().catch(() => null)) as {
     previous?: {
       deviceHash?: string;
+      staleDeviceHashes?: string[];
       normalizedEmailHash?: string;
       normalizedEmailHashes?: string[];
     };
@@ -183,6 +184,11 @@ async function purgeSingleDeletedCustomer(
   const prev = readBody?.previous;
   if (!prev) return;
 
+  const deviceHashes = new Set<string>();
+  if (prev.deviceHash) deviceHashes.add(prev.deviceHash);
+  for (const d of prev.staleDeviceHashes ?? []) {
+    if (d) deviceHashes.add(d);
+  }
   const emailHashes = new Set<string>();
   if (prev.normalizedEmailHash) emailHashes.add(prev.normalizedEmailHash);
   for (const h of prev.normalizedEmailHashes ?? []) {
@@ -190,15 +196,15 @@ async function purgeSingleDeletedCustomer(
   }
 
   const followups: Promise<Response>[] = [];
-  if (prev.deviceHash) {
+  for (const deviceHash of deviceHashes) {
     followups.push(
       getCoordinatorStub(
-        `edge-adm-dev:${eventId}:${prev.deviceHash.slice(0, 2)}`
+        `edge-adm-dev:${eventId}:${deviceHash.slice(0, 2)}`
       ).fetch('https://coord.internal/internal/edge-claim-purge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          key: `dev:${eventId}:${prev.deviceHash}`,
+          key: `dev:${eventId}:${deviceHash}`,
           expectedOwnerId: customerId,
         }),
       })

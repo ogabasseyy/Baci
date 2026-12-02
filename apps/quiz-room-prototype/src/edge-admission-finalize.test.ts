@@ -126,14 +126,20 @@ describe('edge-admission-finalize & malformed release responses', () => {
     ]);
   });
 
-  it('rolls back device claim when email claim fails even if customer shard is unreachable', async () => {
+  it('preserves a concurrently adopted device claim when a sibling direct check-in fails on email', async () => {
     const rolledBackKeys: string[] = [];
     const getCoordinatorStub = (name: string) => ({
       fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         const body = JSON.parse(String(init?.body ?? '{}'));
-        if (name.startsWith('edge-adm-cust:')) {
-          return new Response('unavailable', { status: 503 });
+        if (name.startsWith('edge-adm-cust:') && body.readOnly) {
+          return new Response(
+            JSON.stringify({
+              deleted: false,
+              previous: { deviceHash: DEV_1, provisional: false },
+            }),
+            { status: 200 }
+          );
         }
         if (name.startsWith('edge-adm-email:')) {
           return new Response(
@@ -173,21 +179,23 @@ describe('edge-admission-finalize & malformed release responses', () => {
       code: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
       status: 409,
     });
-    expect(rolledBackKeys).toEqual([`dev:${EVENT_ID}:${DEV_1}`]);
+    expect(rolledBackKeys).toEqual([]);
   });
 
-  it('restores sibling promoted claims to provisional when another sibling promotion fails', async () => {
+  it('restores sibling promoted claims only when customer is still provisional and skips if concurrently finalized', async () => {
     const restoredPayloads: unknown[] = [];
+    let custReads = 0;
     const provDev = {
       ownerId: 'cust-1',
       provisionalExpiresAtMs: 50_000,
       checkInRequestId: 'req-1',
     };
-    const getCoordinatorStub = (name: string) => ({
+    const makeStub = (finalizedBeforeRestore: boolean) => (name: string) => ({
       fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         const body = JSON.parse(String(init?.body ?? '{}'));
         if (url.endsWith('/internal/edge-claim-purge') && body.readOnly) {
+          custReads += 1;
           return new Response(
             JSON.stringify({
               deleted: false,
@@ -195,7 +203,7 @@ describe('edge-admission-finalize & malformed release responses', () => {
                 deviceHash: DEV_1,
                 normalizedEmailHash: 'e'.repeat(64),
                 checkInRequestId: 'req-1',
-                provisional: true,
+                provisional: finalizedBeforeRestore ? custReads === 1 : true,
               },
             }),
             { status: 200 }
@@ -232,7 +240,7 @@ describe('edge-admission-finalize & malformed release responses', () => {
 
     await expect(
       finalizeOriginAdmissionInShards({
-        getCoordinatorStub,
+        getCoordinatorStub: makeStub(false),
         eventId: EVENT_ID,
         customerId: 'cust-1',
         checkInRequestId: 'req-1',
@@ -243,5 +251,21 @@ describe('edge-admission-finalize & malformed release responses', () => {
       status: 503,
     });
     expect(restoredPayloads).toEqual([provDev]);
+
+    restoredPayloads.length = 0;
+    custReads = 0;
+    await expect(
+      finalizeOriginAdmissionInShards({
+        getCoordinatorStub: makeStub(true),
+        eventId: EVENT_ID,
+        customerId: 'cust-1',
+        checkInRequestId: 'req-1',
+        retentionExpiresAtMs: 9_999_999,
+      })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_ADMISSION_FINALIZE_FAILED',
+      status: 503,
+    });
+    expect(restoredPayloads).toEqual([]);
   });
 });

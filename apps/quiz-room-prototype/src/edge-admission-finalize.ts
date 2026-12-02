@@ -120,26 +120,42 @@ export async function finalizeOriginAdmissionInShards(params: {
 
   const failedIdx = settledPromotes.findIndex((r) => r.status === 'rejected');
   if (failedIdx !== -1) {
-    // Restore any sibling promotions that succeeded before this failure so they
-    // do not remain permanently blocked if the request is abandoned.
-    await Promise.allSettled(
-      settledPromotes.map((res, idx) => {
-        if (res.status !== 'fulfilled' || !res.value.previousProvisional) {
-          return Promise.resolve();
-        }
-        const target = promotionTargets[idx];
-        if (!target) return Promise.resolve();
-        return postShardClaim(params.getCoordinatorStub, target.shardName, {
-          kind: 'unique_owner',
-          key: target.key,
-          ownerId: params.customerId,
-          conflictCode: target.conflictCode,
-          conflictMessage: target.conflictMessage,
-          retentionExpiresAtMs: params.retentionExpiresAtMs,
-          restoreProvisional: res.value.previousProvisional,
-        });
-      })
-    );
+    // Only restore fulfilled sibling promotions if the customer shard has NOT
+    // been concurrently finalized (or replaced) by a sibling request.
+    let canRestore = false;
+    try {
+      const latest = await readCommittedCustomerAdmissionWithRetry(
+        params.getCoordinatorStub,
+        custShard,
+        custKey
+      );
+      canRestore =
+        latest === null ||
+        (latest.provisional === true &&
+          latest.checkInRequestId === params.checkInRequestId);
+    } catch {
+      canRestore = false;
+    }
+    if (canRestore) {
+      await Promise.allSettled(
+        settledPromotes.map((res, idx) => {
+          if (res.status !== 'fulfilled' || !res.value.previousProvisional) {
+            return Promise.resolve();
+          }
+          const target = promotionTargets[idx];
+          if (!target) return Promise.resolve();
+          return postShardClaim(params.getCoordinatorStub, target.shardName, {
+            kind: 'unique_owner',
+            key: target.key,
+            ownerId: params.customerId,
+            conflictCode: target.conflictCode,
+            conflictMessage: target.conflictMessage,
+            retentionExpiresAtMs: params.retentionExpiresAtMs,
+            restoreProvisional: res.value.previousProvisional,
+          });
+        })
+      );
+    }
     throw new QuizRoomError(
       'QUIZ_ADMISSION_FINALIZE_FAILED',
       'Failed to verify/extend dependent shard ownership before finalization',

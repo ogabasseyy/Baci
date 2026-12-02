@@ -105,32 +105,26 @@ export async function admitAcrossShardedEdgeStores(params: {
     ? `email:${params.eventId}:${params.normalizedEmailHash}`
     : null;
 
-  const provisionalExp = params.provisional
-    ? params.nowMs + PROVISIONAL_TTL_MS
-    : undefined;
-
-  const provOpts =
-    provisionalExp !== undefined
-      ? {
-          provisionalExpiresAtMs: provisionalExp,
-          checkInRequestId: params.checkInRequestId,
-          nowMs: params.nowMs,
-        }
-      : { nowMs: params.nowMs };
-
-  const devClaim = await postShardClaim(params.getCoordinatorStub, devShard, {
-    kind: 'unique_owner',
+  const provOpts = {
+    provisionalExpiresAtMs: params.nowMs + PROVISIONAL_TTL_MS,
+    checkInRequestId: params.checkInRequestId,
+    nowMs: params.nowMs,
+  };
+  const devBase = {
+    kind: 'unique_owner' as const,
     key: devKey,
     ownerId: params.customerId,
     conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
     conflictMessage:
       'This device is already registered to another player for this quiz',
     retentionExpiresAtMs: params.retentionExpiresAtMs,
+  };
+  const devClaim = await postShardClaim(params.getCoordinatorStub, devShard, {
+    ...devBase,
     ...provOpts,
   });
 
   let emailCreated = false;
-  let customerWriteAttempted = false;
   try {
     if (emailShard && emailKey) {
       const emailClaim = await postShardClaim(
@@ -150,7 +144,6 @@ export async function admitAcrossShardedEdgeStores(params: {
       emailCreated = Boolean(emailClaim.created);
     }
 
-    customerWriteAttempted = true;
     const custClaim = await postShardClaim(
       params.getCoordinatorStub,
       custShard,
@@ -181,6 +174,29 @@ export async function admitAcrossShardedEdgeStores(params: {
         },
       }
     );
+    if (!params.provisional) {
+      const promotes: Promise<unknown>[] = [
+        postShardClaim(params.getCoordinatorStub, devShard, {
+          ...devBase,
+          nowMs: params.nowMs,
+        }),
+      ];
+      if (emailShard && emailKey) {
+        promotes.push(
+          postShardClaim(params.getCoordinatorStub, emailShard, {
+            kind: 'unique_owner',
+            key: emailKey,
+            ownerId: params.customerId,
+            conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
+            conflictMessage:
+              'An account with this email is already admitted to this quiz',
+            retentionExpiresAtMs: params.retentionExpiresAtMs,
+            nowMs: params.nowMs,
+          })
+        );
+      }
+      await Promise.all(promotes);
+    }
     if (custClaim.replacedProvisional) {
       await cleanupReplacedProvisionalClaims({
         getCoordinatorStub: params.getCoordinatorStub,
@@ -196,13 +212,11 @@ export async function admitAcrossShardedEdgeStores(params: {
       reused: Boolean(custClaim.reused),
     };
   } catch (error) {
-    const committed = customerWriteAttempted
-      ? await readCommittedCustomerAdmissionWithRetry(
-          params.getCoordinatorStub,
-          custShard,
-          custKey
-        )
-      : null;
+    const committed = await readCommittedCustomerAdmissionWithRetry(
+      params.getCoordinatorStub,
+      custShard,
+      custKey
+    );
     const rollbacks: Promise<void>[] = [];
     if (devClaim.created && committed?.deviceHash !== params.deviceHash) {
       rollbacks.push(

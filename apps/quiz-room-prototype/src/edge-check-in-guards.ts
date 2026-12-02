@@ -259,10 +259,12 @@ export async function enforceEdgeProductionGuards(params: {
     sha256Hex(challengeNonce),
     sha256Hex(verifiedToken.canonicalToken),
   ]);
+  const nonceBucket = Math.floor(challenge.issuedAtMs / 86_400_000);
+  const tokenBucket = Math.floor(verifiedToken.issuedAtMs / 86_400_000);
   await Promise.all([
     postShardClaim(
       params.getCoordinatorStub,
-      `edge-att-nonce:${nonceHash.slice(0, 2)}`,
+      `edge-att-nonce:${nonceBucket}:${nonceHash.slice(0, 2)}`,
       {
         kind: 'single_use',
         key: `att_nonce:${nonceHash}`,
@@ -273,7 +275,7 @@ export async function enforceEdgeProductionGuards(params: {
     ),
     postShardClaim(
       params.getCoordinatorStub,
-      `edge-att-tok:${tokenHash.slice(0, 2)}`,
+      `edge-att-tok:${tokenBucket}:${tokenHash.slice(0, 2)}`,
       {
         kind: 'single_use',
         key: `att_tok:${tokenHash}`,

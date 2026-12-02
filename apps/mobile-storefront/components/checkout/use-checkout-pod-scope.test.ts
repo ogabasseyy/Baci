@@ -354,6 +354,7 @@ describe('useCheckoutPodScope (mobile-storefront)', () => {
   });
 
   it('blocks submission and keeps scopedItemIds empty when group=prepaid has no matching items', async () => {
+    const clearCart = jest.fn();
     const podOnlyItems = [MIXED_ITEMS[0]];
     (global.fetch as jest.Mock).mockResolvedValueOnce({
       ok: true,
@@ -378,7 +379,7 @@ describe('useCheckoutPodScope (mobile-storefront)', () => {
         allItems: podOnlyItems,
         allSubtotal: 200000,
         groupParam: 'prepaid',
-        clearCart: jest.fn(),
+        clearCart,
         merchantId: MERCHANT_ID,
         merchantSlug: 'ogabassey',
       })
@@ -393,5 +394,8 @@ describe('useCheckoutPodScope (mobile-storefront)', () => {
     expect(result.current.subtotal).toBe(0);
     expect(result.current.scopedItemIds).toEqual([]);
     expect(result.current.checkoutGroupBanner).toBeNull();
+
+    await result.current.clearCartForCheckout();
+    expect(clearCart).not.toHaveBeenCalled();
   });
 });

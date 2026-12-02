@@ -210,6 +210,13 @@ export function useCheckoutPodScope({
 
   const clearCartForCheckout = async (): Promise<void> => {
     if (!isPartialGroup) {
+      if (!isPrizeSimulation && checkoutGroup !== 'all' && scopedGroupBlocked) {
+        const shared = useNativeSharedCartStore.getState();
+        if (shared.enabled) {
+          await shared.refresh?.();
+        }
+        return;
+      }
       await clearCart();
       return;
     }

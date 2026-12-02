@@ -85,7 +85,7 @@ describe('BlogRelatedArticles', () => {
     );
     const avifSrcSet = avifSource?.getAttribute('srcset') ?? '';
     expect(avifSrcSet).toContain('format=avif');
-    expect(avifSrcSet).toContain('quality=50');
+    expect(avifSrcSet).toContain('quality=35');
     expect(avifSrcSet).toContain('384w');
     expect(avifSrcSet).toContain('640w');
     expect(avifSrcSet).toContain('750w');
@@ -109,7 +109,7 @@ describe('BlogRelatedArticles', () => {
     expect(img).toHaveClass('h-full', 'w-full', 'object-cover');
     expect(img.style.position).not.toBe('absolute');
     expect(img.getAttribute('src')).toContain(
-      'width=750,quality=50,format=jpeg'
+      'width=750,quality=35,format=jpeg'
     );
     expect(img.getAttribute('srcset')).toContain('format=jpeg');
     expect(img.getAttribute('srcset')).not.toMatch(
@@ -145,10 +145,10 @@ describe('BlogRelatedArticles', () => {
     expect(img).toHaveAttribute('loading', 'lazy');
     expect(img).toHaveAttribute('fetchpriority', 'low');
     expect(img.getAttribute('src')).toBe(
-      'https://example.com/related.jpg?w=750&q=50'
+      'https://example.com/related.jpg?w=750&q=35'
     );
     expect(img.getAttribute('srcset')).toBe(
-      'https://example.com/related.jpg?w=384&q=50 384w, https://example.com/related.jpg?w=640&q=50 640w, https://example.com/related.jpg?w=750&q=50 750w'
+      'https://example.com/related.jpg?w=384&q=35 384w, https://example.com/related.jpg?w=640&q=35 640w, https://example.com/related.jpg?w=750&q=35 750w'
     );
   });
 

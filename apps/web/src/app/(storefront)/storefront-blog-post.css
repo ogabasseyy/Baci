@@ -1,5 +1,5 @@
 @import "tailwindcss/theme" theme(reference);
-@import "tailwindcss/utilities" source(none);
+@import "tailwindcss/utilities" layer(utilities) source(none);
 @import "./storefront-theme-tokens.css";
 
 /* stylelint-disable-next-line scss/at-rule-no-unknown -- Tailwind v4 config directive. */

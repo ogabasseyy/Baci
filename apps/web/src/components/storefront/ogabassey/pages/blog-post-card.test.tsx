@@ -83,7 +83,7 @@ describe('BlogPostCard', () => {
     );
     const avifSrcSet = avifSource?.getAttribute('srcset') ?? '';
     expect(avifSrcSet).toContain('format=avif');
-    expect(avifSrcSet).toContain('quality=50');
+    expect(avifSrcSet).toContain('quality=35');
     expect(avifSrcSet).toContain('384w');
     expect(avifSrcSet).toContain('640w');
     expect(avifSrcSet).toContain('750w');
@@ -108,7 +108,7 @@ describe('BlogPostCard', () => {
     expect(image).toHaveClass('h-full', 'w-full', 'object-cover');
     expect(image.style.position).not.toBe('absolute');
     expect(image).toHaveAttribute('sizes', BLOG_LISTING_CARD_IMAGE_SIZES);
-    expect(image.getAttribute('src')).toContain('width=750,quality=50,format=jpeg');
+    expect(image.getAttribute('src')).toContain('width=750,quality=35,format=jpeg');
     expect(image.getAttribute('srcset')).toContain('format=jpeg');
     expect(image.getAttribute('srcset')).not.toContain('1080w');
     expect(image.getAttribute('srcset')).not.toContain('1200w');
@@ -150,10 +150,10 @@ describe('BlogPostCard', () => {
     expect(image.style.position).not.toBe('absolute');
     expect(image).toHaveAttribute('sizes', BLOG_LISTING_CARD_IMAGE_SIZES);
     expect(image.getAttribute('src')).toBe(
-      'https://cdn.example.com/regular.jpg?w=750&q=50'
+      'https://cdn.example.com/regular.jpg?w=750&q=35'
     );
     expect(image.getAttribute('srcset')).toBe(
-      'https://cdn.example.com/regular.jpg?w=384&q=50 384w, https://cdn.example.com/regular.jpg?w=640&q=50 640w, https://cdn.example.com/regular.jpg?w=750&q=50 750w'
+      'https://cdn.example.com/regular.jpg?w=384&q=35 384w, https://cdn.example.com/regular.jpg?w=640&q=35 640w, https://cdn.example.com/regular.jpg?w=750&q=35 750w'
     );
   });
 });

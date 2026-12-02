@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ReplacementPage, { generateMetadata } from './page';
 
 vi.mock('../../gift-card-view', () => ({ GiftCardView: () => null }));
@@ -10,6 +10,7 @@ function request(giftCardSlug: string) {
   };
 }
 
+beforeEach(() => vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW', 'true'));
 afterEach(() => vi.unstubAllEnvs());
 
 it('sets denomination-specific metadata for an enabled replacement', async () => {
@@ -42,4 +43,22 @@ it('passes the storefront, replacement slug, and query to the gift-card view', a
   expect(page.props.replacementSlug).toBe('playstation-store-us-gift-card-4');
   await expect(page.props.params).resolves.toEqual({ slug: 'ogabassey' });
   expect(page.props.searchParams).toBe(props.searchParams);
+});
+
+it.each([
+  ['ogabassey', 'false'],
+  ['another-store', 'true'],
+])('uses generic metadata for %s when this storefront cannot show the preview', async (slug, enabled) => {
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW', enabled);
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW_USD_CENTS', '{"3633":442}');
+  const props = request('playstation-store-us-gift-card-4');
+  await expect(
+    generateMetadata({
+      ...props,
+      params: Promise.resolve({
+        slug,
+        giftCardSlug: 'playstation-store-us-gift-card-4',
+      }),
+    })
+  ).resolves.toMatchObject({ title: 'Gift Cards' });
 });

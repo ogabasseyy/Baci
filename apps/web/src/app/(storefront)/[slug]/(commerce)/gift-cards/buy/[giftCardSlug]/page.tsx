@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
-import { getGiftCardReplacement } from '@/lib/gift-cards/preview-catalog';
+import {
+  getGiftCardReplacement,
+  isGiftCardPreviewEnabled,
+} from '@/lib/gift-cards/preview-catalog';
 import { type GiftCardPageProps, GiftCardView } from '../../gift-card-view';
 
 interface ReplacementPageProps {
@@ -10,8 +13,10 @@ interface ReplacementPageProps {
 export async function generateMetadata({
   params,
 }: ReplacementPageProps): Promise<Metadata> {
-  const { giftCardSlug } = await params;
-  const card = getGiftCardReplacement(giftCardSlug);
+  const { giftCardSlug, slug } = await params;
+  const card = isGiftCardPreviewEnabled(slug)
+    ? getGiftCardReplacement(giftCardSlug)
+    : undefined;
   return {
     title: card
       ? `${card.brand} US $${card.denomination} Digital Gift Card`

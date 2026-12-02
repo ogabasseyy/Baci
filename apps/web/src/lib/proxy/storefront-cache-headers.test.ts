@@ -74,8 +74,8 @@ describe('metadata-blocking bot vs human CDN-Cache-Control isolation', () => {
       'Chrome PDP',
       '/smartphones/samsung-galaxy-z-fold-4',
       CHROME_UA,
-      'max-age=300, stale-while-revalidate=86400, stale-if-error=86400',
-      'max-age=300, stale-while-revalidate=86400',
+      'max-age=1800, stale-while-revalidate=86400, stale-if-error=86400',
+      'max-age=1800, stale-while-revalidate=86400',
     ],
     [
       'Safari blog post',

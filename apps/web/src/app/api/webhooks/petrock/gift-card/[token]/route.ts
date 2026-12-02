@@ -66,6 +66,7 @@ export async function POST(
     }
     return new Response(null, { status: 200 });
   } catch {
+    console.warn('[gift-card-petrock-callback] Reconciliation failed');
     return new Response(null, { status: 503 });
   }
 }

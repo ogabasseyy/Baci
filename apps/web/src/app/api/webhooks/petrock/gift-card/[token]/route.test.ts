@@ -146,3 +146,37 @@ it('keeps callbacks retryable when the submission outcome needs manual reconcili
     warn.mockRestore();
   }
 });
+
+it('logs a redacted reconciliation failure and retries without returning exception details', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    reconcile.mockRejectedValueOnce(
+      new Error('provider details must stay private')
+    );
+    const response = await post(feedback);
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe('');
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      '[gift-card-petrock-callback] Reconciliation failed'
+    );
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('acknowledges a malformed authenticated status for supervised recovery', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    reconcile.mockResolvedValueOnce({
+      status: 'review',
+      reason: 'invalid_status_response',
+    });
+    expect((await post(feedback)).status).toBe(200);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      '[gift-card-petrock-callback] Settlement requires review',
+      'invalid_status_response'
+    );
+  } finally {
+    warn.mockRestore();
+  }
+});

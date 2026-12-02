@@ -89,8 +89,8 @@ export async function snapshotWorkerPreviewCatalog(
     });
   }
 
+  const seenRpcIds = new Set<string>();
   try {
-    const seenRpcIds = new Set<string>();
     for (let page = 1; page <= 20; page++) {
       const res = await client.rpc('search_edge_storefront_catalog', {
         p_merchant_id: ctx.merchantId,
@@ -178,7 +178,13 @@ export async function snapshotWorkerPreviewCatalog(
       supabase: ctx.supabase,
     }),
   ]);
-  const products = [...byId.values()];
+  const products = [
+    ...seenRpcIds,
+    ...[...byId.keys()].filter((id) => !seenRpcIds.has(id)),
+  ].flatMap((id) => {
+    const item = byId.get(id);
+    return item ? [item] : [];
+  });
   const brandCounts = new Map<string, number>();
   const condCounts = new Map<string, number>();
   for (const p of products) {
@@ -190,7 +196,7 @@ export async function snapshotWorkerPreviewCatalog(
   return {
     revision: bootstrap.catalog.revision,
     products,
-    ...(categories.length > 0 ? { categories } : {}),
+    categories,
     facets: {
       brands: Array.from(brandCounts, ([value, count]) => ({ value, count })),
       conditions: Array.from(condCounts, ([value, count]) => ({
@@ -201,24 +207,21 @@ export async function snapshotWorkerPreviewCatalog(
     },
   };
 }
-
 const STATE_MARKER = 'id="__BACI_STOREFRONT_STATE__" type="application/json">';
 const SCRIPT_CLOSE = '</' + 'script>';
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-
 export async function resolveOwnedMerchantSlug(
   ctx: Pick<ExperienceContext, 'merchantId' | 'supabase'>
 ): Promise<string> {
-  const merchant = await ctx.supabase
+  const { data, error } = await ctx.supabase
     .from('merchants')
     .select('slug')
     .eq('id', ctx.merchantId)
     .maybeSingle();
-  const slug = merchant.data?.slug;
-  if (merchant.error || typeof slug !== 'string' || !SLUG_RE.test(slug)) {
+  if (error || typeof data?.slug !== 'string' || !SLUG_RE.test(data.slug)) {
     throw new Error('NOT_FOUND');
   }
-  return slug;
+  return data.slug;
 }
 
 export function normalizeWorkerCssForPreviewVault(

@@ -11,6 +11,7 @@ describe('preview-catalog dynamic search route parameters', () => {
       DECLARED_ROUTES: [
         { path: '/', view: 'home' },
         { path: '/collections/[type]', view: 'collection' },
+        { path: '/products/[handle]', view: 'product' },
         { path: '/search/[keyword]', view: 'search' },
         { path: '/find/[slug]', view: 'search' },
       ],
@@ -230,5 +231,45 @@ describe('preview-catalog dynamic search route parameters', () => {
     expect(byDeepDescription.value.products.map((p) => p.slug)).toEqual([
       'orbit-phone',
     ]);
+
+    // Returns NOT_FOUND for nonexistent offline collections & supports all/empty/declared product paths
+    const uncatProps = {
+      workerOrigin: null,
+      previewCatalog: {
+        revision: '1',
+        categories: [{ id: 'c-empty', slug: 'empty-cat' }],
+        products: [
+          {
+            id: 'u1',
+            slug: 'u1',
+            name: 'U1',
+            price: 100,
+            available: true,
+            variants: [],
+          },
+        ],
+      },
+    };
+    expect(
+      queryPreview(initialProps, 'collection', 'missing', {}, new Map())
+    ).toMatchObject({ status: 'error', code: 'NOT_FOUND' });
+    expect(
+      queryPreview(uncatProps, 'collection', 'missing', {}, new Map())
+    ).toMatchObject({ status: 'error', code: 'NOT_FOUND' });
+    expect(
+      queryPreview(uncatProps, 'collection', 'all', {}, new Map())
+    ).toMatchObject({
+      status: 'ok',
+      value: { products: [expect.objectContaining({ id: 'u1' })] },
+    });
+    expect(
+      queryPreview(uncatProps, 'collection', 'empty-cat', {}, new Map())
+    ).toMatchObject({ status: 'ok', value: { products: [] } });
+    expect(
+      queryPreview(uncatProps, 'product', 'products/u1', {}, new Map())
+    ).toMatchObject({
+      status: 'ok',
+      value: expect.objectContaining({ id: 'u1' }),
+    });
   });
 });

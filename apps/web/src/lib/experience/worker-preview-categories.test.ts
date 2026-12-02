@@ -40,20 +40,17 @@ describe('worker-preview multi-category snapshot enrichment', () => {
       { id: 'cat-sale', slug: 'sale', name: 'Flash Sale' },
       { id: 'cat-empty', slug: 'coming-soon', name: 'Coming Soon' },
     ];
-    const productCategoriesData = [
-      { product_id: 'prod-1', category_id: 'cat-sale' },
-    ];
     const longDescription = `${'A'.repeat(280)} titanium-vapor-chamber cooling architecture`;
     const productsData = [{ id: 'prod-1', description: longDescription }];
 
     const makeBuilder = (rows: unknown[]) => {
-      const builder = {
-        select: () => builder,
-        eq: () => builder,
-        in: () => builder,
+      const b = {
+        select: () => b,
+        eq: () => b,
+        in: () => b,
         limit: async () => ({ data: rows, error: null }),
       };
-      return builder;
+      return b;
     };
 
     const mockClient = {
@@ -64,6 +61,18 @@ describe('worker-preview multi-category snapshot enrichment', () => {
           availabilityGeneration: 1,
           categoryExists: true,
           products: [
+            {
+              id: 'prod-new',
+              slug: 'orbit-newest',
+              name: 'Orbit Newest',
+              categorySlug: 'phones',
+              categoryId: 'cat-phones',
+              price: 990000,
+              priceNgn: 990000,
+              available: true,
+              inStock: true,
+              variants: [],
+            },
             {
               id: 'prod-1',
               slug: 'orbit-phone',
@@ -77,7 +86,7 @@ describe('worker-preview multi-category snapshot enrichment', () => {
               variants: [],
             },
           ],
-          facets: { brands: [], conditions: [], totalMatches: 1 },
+          facets: { brands: [], conditions: [], totalMatches: 2 },
         },
         error: null,
       })),
@@ -86,7 +95,7 @@ describe('worker-preview multi-category snapshot enrichment', () => {
           ? makeBuilder(categoriesData)
           : table === 'products'
             ? makeBuilder(productsData)
-            : makeBuilder(productCategoriesData)
+            : makeBuilder([{ product_id: 'prod-1', category_id: 'cat-sale' }])
       ),
     } as never;
 
@@ -97,8 +106,8 @@ describe('worker-preview multi-category snapshot enrichment', () => {
       mockClient
     );
 
-    expect(snap.products).toHaveLength(1);
-    expect(snap.products[0]).toMatchObject({
+    expect(snap.products.map((p) => p.id)).toEqual(['prod-new', 'prod-1']);
+    expect(snap.products[1]).toMatchObject({
       id: 'prod-1',
       categorySlug: 'phones',
       categoryId: 'cat-phones',

@@ -73,15 +73,6 @@ function readPreviewCatalogSourceRows(initialProps, liveBootstrap, runtimeAssets
   return out;
 }
 
-function rowHasCategoryMeta(r) {
-  return Boolean(
-    (r.categorySlug && r.categorySlug !== 'catalog') ||
-      r.categoryId ||
-      (Array.isArray(r.categorySlugs) && r.categorySlugs.length > 0) ||
-      (Array.isArray(r.categoryIds) && r.categoryIds.length > 0)
-  );
-}
-
 function rowMatchesCategory(r, wantSlugLower, wantId) {
   const slugs = Array.isArray(r.categorySlugs) ? r.categorySlugs : [];
   const ids = Array.isArray(r.categoryIds) ? r.categoryIds : [];
@@ -95,22 +86,33 @@ function queryEmbeddedPreviewCatalog(initialProps, op, rawParam, runtimeAssets, 
   const rev = String(initialProps?.previewCatalog?.revision || initialProps?.publicDataRevision || '0');
   const catalogCats = Array.isArray(initialProps?.previewCatalog?.categories) ? initialProps.previewCatalog.categories : [];
   if (op === 'collection') {
-    const hasCatMeta = rows.some(rowHasCategoryMeta) || catalogCats.length > 0;
     const lower = rawParam.toLowerCase();
-    const products =
-      rawParam === 'all' || !hasCatMeta
-        ? rows
-        : rows.filter((r) => rowMatchesCategory(r, lower, '') || rowMatchesCategory(r, '', rawParam));
+    if (lower === 'all') {
+      return { status: 'ok', value: { revision: rev, handle: rawParam, products: rows } };
+    }
+    const knownCat = catalogCats.some(
+      (c) => c && (String(c.slug || '').toLowerCase() === lower || String(c.id || '') === rawParam)
+    );
+    const products = rows.filter((r) => rowMatchesCategory(r, lower, '') || rowMatchesCategory(r, '', rawParam));
+    if (!knownCat && products.length === 0) {
+      return { status: 'error', code: 'NOT_FOUND', message: 'Collection not found' };
+    }
     return { status: 'ok', value: { revision: rev, handle: rawParam, products } };
   }
   if (op === 'product') {
     const cleaned = rawParam.replace(/^\\/+|\\/+$/g, '');
     const segs = cleaned.split('/').filter(Boolean);
     const target = segs[segs.length - 1] || '';
-    const cat = segs.length === 2 ? segs[0].toLowerCase() : '';
+    const decl = segs.length >= 2 && typeof matchDeclaredRoute === 'function' ? matchDeclaredRoute('/' + cleaned) : null;
+    const cat =
+      decl?.view === 'product'
+        ? String(decl.params?.category || decl.params?.categorySlug || decl.params?.collection || decl.params?.collectionSlug || '').toLowerCase()
+        : segs.length === 2
+          ? segs[0].toLowerCase()
+          : '';
     const found = rows.find(
       (r) =>
-        (!cat || !rowHasCategoryMeta(r) || rowMatchesCategory(r, cat, '')) &&
+        (!cat || rowMatchesCategory(r, cat, '')) &&
         (r.slug === target ||
           r.id === target ||
           r.sku === target ||
@@ -236,7 +238,6 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
         : sp.get('q') || params.filter || '';
     const q = rawQ.trim().toLowerCase();
     const catalogCats = Array.isArray(initialProps?.previewCatalog?.categories) ? initialProps.previewCatalog.categories : [];
-    const hasCatMeta = rows.some(rowHasCategoryMeta) || catalogCats.length > 0;
     const matchedCatEntry =
       catSlug || catId
         ? catalogCats.find(
@@ -247,7 +248,6 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
           )
         : null;
     const catExists =
-      !hasCatMeta ||
       (!catSlug && !catId) ||
       Boolean(matchedCatEntry) ||
       rows.some((r) => rowMatchesCategory(r, catSlug, catId));
@@ -256,7 +256,7 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
       title = 'Category Not Found';
     } else {
       const filtered = rows.filter((r) => {
-        if ((catSlug || catId) && hasCatMeta && !rowMatchesCategory(r, catSlug, catId)) return false;
+        if ((catSlug || catId) && !rowMatchesCategory(r, catSlug, catId)) return false;
         if (brand && String(r.brand || '').toLowerCase() !== brand) return false;
         if (cond && String(r.condition || '').toLowerCase() !== cond) return false;
         if (

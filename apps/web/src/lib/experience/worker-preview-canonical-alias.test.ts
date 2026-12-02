@@ -198,5 +198,98 @@ export default defineStorefront({
     ).toString('utf8');
     expect(html).toContain('Orbit Flagship Phone');
     expect(html).not.toContain('404 Not Found');
+
+    // 3. Preserves SKU/variant metadata from fresh.catalog (and ctx.supabase RPC fallback) when anonClient is omitted
+    const skuManifest: ExperienceManifest = {
+      ...manifest,
+      routes: [
+        { path: '/', view: 'home' },
+        { path: '/products/[sku]', view: 'product' },
+      ],
+      files: [
+        {
+          path: 'src/App.tsx',
+          content: `export default function SkuApp(props: { view?: string; productDetail?: { name?: string } | null }) {
+  return <main>{props.view === 'product' && props.productDetail ? props.productDetail.name : 'SKU-404'}</main>;
+}`,
+        },
+      ],
+    };
+    const skuRelease = verifyCompiledWorkerRelease(
+      await compileExperienceWorkerRelease({
+        manifest: skuManifest,
+        merchantSlug: 'orbit-gadgets',
+        mode: 'full-code',
+        hostOrigin: 'https://orbit-gadgets.mybaci.store',
+        previewOrigin: 'http://127.0.0.1:4320',
+      })
+    );
+    const skuJsBytes = Buffer.from(skuRelease.clientCode, 'utf8');
+    const skuRef = vault.create({
+      ownerId: '10000000-0000-4000-8000-000000000001',
+      merchantId: '20000000-0000-4000-8000-000000000001',
+      bindingId: '30000000-0000-4000-8000-000000000002',
+      buildDigest: 'e'.repeat(64),
+      files: [
+        {
+          path: 'app.js',
+          mime: 'text/javascript',
+          bytes: skuJsBytes,
+          digest: digestBytes(skuJsBytes),
+        },
+      ],
+    });
+    const enrichedSkuProduct = {
+      ...bootstrap.catalog.products[0],
+      sku: 'ORB-SKU-99',
+      brand: 'Orbit',
+    };
+    const skuLaunch = await consumeWorkerPreviewLaunch(
+      {
+        merchantId: '20000000-0000-4000-8000-000000000001',
+        actorUserId: '10000000-0000-4000-8000-000000000001',
+        supabase: {
+          auth: {
+            getUser: async () => ({
+              data: { user: { id: '10000000-0000-4000-8000-000000000001' } },
+              error: null,
+            }),
+          },
+          rpc: async () => ({ data: true, error: null }),
+        } as never,
+      },
+      {
+        buildId: '40000000-0000-4000-8000-000000000002',
+        buildDigest: 'e'.repeat(64),
+        manifest: skuManifest,
+        routeId: 'product',
+        ref: skuRef,
+        release: skuRelease,
+      },
+      vault,
+      {
+        merchantSlug: 'orbit-gadgets',
+        bootstrap: async () => ({
+          ...bootstrap,
+          route: {
+            epoch: 1,
+            routeId: 'product',
+            canonicalPath: '/products/ORB-SKU-99',
+            params: { sku: 'ORB-SKU-99' },
+            publicDataRevision: 'rev-1',
+          },
+          catalog: {
+            revision: 'rev-1',
+            products: [enrichedSkuProduct],
+          },
+        }),
+      }
+    );
+    const skuTicket = new URL(skuLaunch.src).pathname.split('/')[2] ?? '';
+    const skuHtml = Buffer.from(
+      (await vault.read(skuTicket, 'index.html')).bytes
+    ).toString('utf8');
+    expect(skuHtml).toContain('Orbit Flagship Phone');
+    expect(skuHtml).not.toContain('SKU-404');
   });
 });

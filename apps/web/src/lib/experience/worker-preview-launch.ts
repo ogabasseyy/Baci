@@ -82,6 +82,17 @@ export async function consumeWorkerPreviewLaunch(
         ),
         assets: assetEntries,
       };
+      const serverBootstrap: PublicBootstrap = {
+        ...bootstrap,
+        catalog: fresh.catalog,
+      };
+      const catalogClient =
+        options.anonClient ??
+        createBootstrapEdgeCatalogClient(
+          ctx.merchantId,
+          serverBootstrap,
+          ctx.supabase
+        );
       const js = resources.find((r) => r.path === 'app.js');
       const css = resources.find((r) => r.path === 'app.css');
       if (!js) throw new Error('BUILD_FAILED');
@@ -96,9 +107,7 @@ export async function consumeWorkerPreviewLaunch(
           previewToken,
           release: input.release,
           dispatchTimeoutMs: deadlineMs,
-          anonClient:
-            options.anonClient ??
-            createBootstrapEdgeCatalogClient(ctx.merchantId, bootstrap),
+          anonClient: catalogClient,
         });
       } catch {
         throw new Error('BUILD_FAILED');
@@ -165,9 +174,9 @@ export async function consumeWorkerPreviewLaunch(
       );
       const previewCatalog = await snapshotWorkerPreviewCatalog(
         ctx,
-        bootstrap,
+        serverBootstrap,
         assetEntries,
-        options.anonClient
+        catalogClient
       );
       rewritten = injectWorkerPreviewBootstrapState(
         rewritten,

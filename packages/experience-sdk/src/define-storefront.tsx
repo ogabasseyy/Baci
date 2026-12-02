@@ -105,12 +105,13 @@ function normalizeEntryProps(
   input: StorefrontEntryProps,
   routes: readonly Readonly<StorefrontRouteDeclaration>[]
 ): StorefrontRenderProps {
-  if ('pathname' in input && typeof input.pathname === 'string') {
-    return input;
-  }
+  if ('pathname' in input && typeof input.pathname === 'string') return input;
   const bridge = input as StorefrontBridgeProps;
   const pathname = bridge.route?.canonicalPath || '/';
-  const matched = matchStorefrontRoute(pathname, routes);
+  const matched = matchStorefrontRoute(
+    pathname.split(/[?#]/)[0] || '/',
+    routes
+  );
   const rawView = bridge.route?.routeId ?? '';
   const view: StorefrontViewKind = VALID_STOREFRONT_VIEWS.has(rawView)
     ? (rawView as StorefrontDeclaredView)
@@ -214,14 +215,15 @@ export function defineStorefront(
 
   function StorefrontRoot(rawProps: StorefrontEntryProps): ReactElement {
     const renderProps = normalizeEntryProps(rawProps, frozenRoutes);
+    const routePath = renderProps.pathname.split(/[?#]/)[0] || '/';
     const isUpstreamNotFound =
       renderProps.view === 'not_found' ||
       (renderProps.view === 'product' && renderProps.productDetail === null);
     const matched =
-      matchStorefrontRoute(renderProps.pathname, frozenRoutes) ??
+      matchStorefrontRoute(routePath, frozenRoutes) ??
       (!isUpstreamNotFound && renderProps.view === 'product'
         ? matchCategorizedStorefrontProductAlias(
-            renderProps.pathname,
+            routePath,
             frozenRoutes,
             renderProps.productDetail?.slug
           )
@@ -248,29 +250,26 @@ export function defineStorefront(
       content = <NotFoundComponent {...viewProps} />;
     } else {
       const ViewComponent = config.views?.[effectiveView];
-      if (ViewComponent) {
-        content = <ViewComponent {...viewProps} />;
-      } else {
-        content = (
-          <main data-baci-view="home">
-            {(config.defaultHomeLayout ?? []).map((instance) => {
-              const sectionDef = sectionMap.get(instance.type);
-              if (!sectionDef) return null;
-              return (
-                <Fragment key={instance.id}>
-                  {sectionDef.render(
-                    instance.settings,
-                    renderProps.merchantSlug,
-                    renderProps.pathname
-                  )}
-                </Fragment>
-              );
-            })}
-          </main>
-        );
-      }
+      content = ViewComponent ? (
+        <ViewComponent {...viewProps} />
+      ) : (
+        <main data-baci-view="home">
+          {(config.defaultHomeLayout ?? []).map((instance) => {
+            const sectionDef = sectionMap.get(instance.type);
+            if (!sectionDef) return null;
+            return (
+              <Fragment key={instance.id}>
+                {sectionDef.render(
+                  instance.settings,
+                  renderProps.merchantSlug,
+                  renderProps.pathname
+                )}
+              </Fragment>
+            );
+          })}
+        </main>
+      );
     }
-
     if (config.Shell) {
       const ShellComponent = config.Shell;
       return (
@@ -284,7 +283,6 @@ export function defineStorefront(
     }
     return content;
   }
-
   return Object.assign(StorefrontRoot, {
     storefrontManifest: Object.freeze({
       routes: frozenRoutes,

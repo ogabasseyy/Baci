@@ -80,11 +80,12 @@ function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
         : [];
   const rev = typeof props.publicDataRevision === 'string' ? props.publicDataRevision : '0';
   const canonicalPath = typeof props.pathname === 'string' ? props.pathname : '/';
+  const routePath = canonicalPath.split(/[?#]/)[0] || '/';
   const detailSlug = detailObj && typeof detailObj.slug === 'string' ? detailObj.slug : undefined;
   const matchedParams =
-    matchStorefrontRoute(canonicalPath, ORIGINAL_ROUTES)?.params ??
+    matchStorefrontRoute(routePath, ORIGINAL_ROUTES)?.params ??
     (props.view === 'product'
-      ? matchCategorizedStorefrontProductAlias(canonicalPath, ORIGINAL_ROUTES, detailSlug)?.params
+      ? matchCategorizedStorefrontProductAlias(routePath, ORIGINAL_ROUTES, detailSlug)?.params
       : undefined) ??
     {};
   const route = props.route ?? {

@@ -45,19 +45,34 @@ function mapPreviewAssetUrl(
   return '';
 }
 
+function pickNonEmptyStrings(
+  source: Record<string, unknown>,
+  keys: readonly string[]
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of keys) {
+    const val = source[key];
+    if (typeof val === 'string' && val.length > 0) out[key] = val;
+  }
+  return out;
+}
+
 export async function snapshotWorkerPreviewCatalog(
-  ctx: Pick<ExperienceContext, 'merchantId'>,
+  ctx: Pick<ExperienceContext, 'merchantId'> & {
+    supabase?: Parameters<typeof createBootstrapEdgeCatalogClient>[2];
+  },
   bootstrap: PublicBootstrap,
   assetEntries: Readonly<Record<string, string>>,
   anonClient?: SupabaseClient
 ): Promise<EmbeddedPreviewCatalog> {
   const client =
-    anonClient ?? createBootstrapEdgeCatalogClient(ctx.merchantId, bootstrap);
+    anonClient ??
+    createBootstrapEdgeCatalogClient(ctx.merchantId, bootstrap, ctx.supabase);
   const byId = new Map<string, Record<string, unknown>>();
 
   for (const item of bootstrap.catalog.products) {
-    const imageAssetId = item.image?.assetId;
-    const imageUrl = mapPreviewAssetUrl('', imageAssetId, assetEntries);
+    const extra = item as unknown as Record<string, unknown>;
+    const imageUrl = mapPreviewAssetUrl('', item.image?.assetId, assetEntries);
     byId.set(item.id, {
       id: item.id,
       slug: item.slug,
@@ -67,6 +82,13 @@ export async function snapshotWorkerPreviewCatalog(
       currency: item.currency,
       available: item.available,
       inStock: item.available,
+      ...pickNonEmptyStrings(extra, [
+        'sku',
+        'brand',
+        'condition',
+        'categorySlug',
+        'categoryId',
+      ]),
       ...(item.canonicalPath ? { canonicalPath: item.canonicalPath } : {}),
       ...(item.image ? { image: item.image, imageAlt: item.image.alt } : {}),
       ...(imageUrl ? { imageUrl } : {}),
@@ -77,6 +99,9 @@ export async function snapshotWorkerPreviewCatalog(
         priceNgn: v.price,
         available: v.available,
         inStock: v.available,
+        ...pickNonEmptyStrings(v as unknown as Record<string, unknown>, [
+          'sku',
+        ]),
       })),
     });
   }
@@ -157,25 +182,19 @@ export async function snapshotWorkerPreviewCatalog(
 
   const products = [...byId.values()];
   const brandCounts = new Map<string, number>();
-  const conditionCounts = new Map<string, number>();
+  const condCounts = new Map<string, number>();
   for (const p of products) {
-    if (typeof p.brand === 'string' && p.brand) {
+    if (typeof p.brand === 'string' && p.brand)
       brandCounts.set(p.brand, (brandCounts.get(p.brand) ?? 0) + 1);
-    }
-    if (typeof p.condition === 'string' && p.condition) {
-      conditionCounts.set(
-        p.condition,
-        (conditionCounts.get(p.condition) ?? 0) + 1
-      );
-    }
+    if (typeof p.condition === 'string' && p.condition)
+      condCounts.set(p.condition, (condCounts.get(p.condition) ?? 0) + 1);
   }
-
   return {
     revision: bootstrap.catalog.revision,
     products,
     facets: {
       brands: Array.from(brandCounts, ([value, count]) => ({ value, count })),
-      conditions: Array.from(conditionCounts, ([value, count]) => ({
+      conditions: Array.from(condCounts, ([value, count]) => ({
         value,
         count,
       })),

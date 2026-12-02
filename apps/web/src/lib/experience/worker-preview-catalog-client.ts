@@ -25,7 +25,13 @@ function inferCategorySlugFromPath(canonicalPath?: string): string | undefined {
 
 export function createBootstrapEdgeCatalogClient(
   merchantId: string,
-  bootstrap: PublicBootstrap
+  bootstrap: PublicBootstrap,
+  fallbackRpcClient?: {
+    rpc?: (
+      fn: string,
+      params: Record<string, unknown>
+    ) => PromiseLike<{ data: unknown; error: unknown }>;
+  }
 ): SupabaseClient {
   const routeParams = bootstrap.route.params ?? {};
   const fallbackCategorySlug =
@@ -199,7 +205,33 @@ export function createBootstrapEdgeCatalogClient(
   };
 
   return {
-    rpc: (fn: string, params: Record<string, unknown>) =>
-      Promise.resolve(evaluate(fn, params)),
+    rpc: async (fn: string, params: Record<string, unknown>) => {
+      const local = evaluate(fn, params);
+      if (local.error || !fallbackRpcClient?.rpc) return local;
+      const needsUpstream =
+        fn === 'search_edge_storefront_catalog' ||
+        (fn === 'get_edge_storefront_product' &&
+          (local.data as { product?: unknown } | null)?.product === null);
+      if (!needsUpstream) return local;
+      try {
+        const dbRes = await fallbackRpcClient.rpc(fn, params);
+        const d =
+          !dbRes.error && dbRes.data && typeof dbRes.data === 'object'
+            ? (dbRes.data as Record<string, unknown>)
+            : null;
+        if (
+          d &&
+          d.merchantId === merchantId &&
+          ((fn === 'search_edge_storefront_catalog' &&
+            Array.isArray(d.products)) ||
+            (fn === 'get_edge_storefront_product' && 'product' in d))
+        ) {
+          return { data: d, error: null };
+        }
+      } catch {
+        // Fall back to bootstrap evaluation when ctx.supabase is a narrow unit-test stub.
+      }
+      return local;
+    },
   } as unknown as SupabaseClient;
 }

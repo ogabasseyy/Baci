@@ -35,3 +35,18 @@ describe('readBoundedJsonBody', () => {
     });
   });
 });
+
+it('distinguishes a stream read failure from an invalid JSON body', async () => {
+  const interrupted = {
+    headers: new Headers(),
+    body: new ReadableStream({
+      start(controller) {
+        controller.error(new Error('stream disconnected'));
+      },
+    }),
+  } as Request;
+  await expect(readBoundedJsonBody(interrupted, 64)).resolves.toEqual({
+    ok: false,
+    reason: 'read_failed',
+  });
+});

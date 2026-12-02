@@ -3,7 +3,13 @@
 import { useActionState } from 'react';
 import { runPilotWalletAction } from './pilot-wallet-action';
 
-export function PilotWalletForm() {
+export function PilotWalletForm({
+  productId,
+  denomination,
+}: {
+  productId: string;
+  denomination: number;
+}) {
   const [state, action, pending] = useActionState(runPilotWalletAction, {
     status: 'idle',
   });
@@ -18,7 +24,10 @@ export function PilotWalletForm() {
 
   return (
     <form action={action} className="space-y-3 rounded-md border p-4">
-      <h2 className="font-semibold">PlayStation US $10 wallet pilot</h2>
+      <h2 className="font-semibold">
+        PlayStation US {`$${denomination}`} wallet pilot
+      </h2>
+      <input type="hidden" name="productId" value={productId} />
       {state.status === 'quote' && (
         <>
           <p role="status">

@@ -231,14 +231,22 @@ export async function retainWorkerPreviewCatalogImages(options: {
   }
 
   if (overflowUrls.length > 0) {
+    let fallbackAssetId = 'catimg-fallback';
+    let fallbackSuffix = 2;
+    while (
+      declaredAssetIds.has(fallbackAssetId) ||
+      Object.hasOwn(assetEntries, fallbackAssetId)
+    ) {
+      fallbackAssetId = `catimg-fallback-${fallbackSuffix++}`;
+    }
     const fallbackRegistered = registerAsset({
-      path: 'assets/catimg-fallback',
+      path: `assets/${fallbackAssetId}`,
       mime: 'image/png',
       bytes: TRANSPARENT_PNG_1X1,
       digest: digestBytes(TRANSPARENT_PNG_1X1),
     });
     const fallbackVaultUrl = new URL(fallbackRegistered.url).href;
-    assetEntries['catimg-fallback'] = fallbackVaultUrl;
+    assetEntries[fallbackAssetId] = fallbackVaultUrl;
     for (const rawUrl of overflowUrls) {
       const hash24 = createHash('sha256')
         .update(rawUrl)

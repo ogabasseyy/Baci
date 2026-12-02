@@ -184,6 +184,14 @@ describe('closed-graph-plugin', () => {
         `${validOverlay}\nconsole.log('injected');`
       )
     ).toThrow(/Untrusted entryOverlaySource/);
+    expect(() =>
+      assertTrustedBridgeOverlaySource(
+        validOverlay.replace(
+          'const ORIGINAL_ROUTES = [',
+          'const ORIGINAL_ROUTES = [\n  '
+        )
+      )
+    ).toThrow(/Untrusted entryOverlaySource/);
 
     const manifest = createOgabasseyStorefrontManifest();
     await expect(

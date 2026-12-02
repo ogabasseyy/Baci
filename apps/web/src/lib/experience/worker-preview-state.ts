@@ -147,14 +147,14 @@ export async function snapshotWorkerPreviewCatalog(
           p_limit: 48,
           p_page: page,
         });
-        if (res.error) {
-          incomplete = true;
-          break;
-        }
         const payload =
           res.data && typeof res.data === 'object'
             ? (res.data as Record<string, unknown>)
             : null;
+        if (res.error || payload?.bootstrapFallback === true) {
+          incomplete = true;
+          break;
+        }
         if (
           payload &&
           (payload.unpublishedFallback === true ||

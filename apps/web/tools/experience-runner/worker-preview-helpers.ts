@@ -1,4 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http';
 
 export interface PreviewDeclaredAsset {
   bytes: Uint8Array;
@@ -33,6 +38,50 @@ const SAFE_WORKER_RESPONSE_HEADERS = [
 export const BODYLESS_STATUSES: ReadonlySet<number> = new Set([
   101, 204, 205, 304,
 ]);
+
+export const MAX_WORKER_PREVIEW_BODY_BYTES = 4 * 1024 * 1024;
+
+export async function readBoundedWorkerBody(
+  res: {
+    headers: { get(name: string): string | null };
+    body: ReadableStream<Uint8Array> | null;
+  },
+  maxBytes: number,
+  onOverflow: () => void
+): Promise<Uint8Array<ArrayBuffer>> {
+  const declaredLen = Number(res.headers.get('content-length'));
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    await res.body?.cancel().catch(() => undefined);
+    onOverflow();
+    throw new Error('WORKER_PREVIEW_BODY_TOO_LARGE');
+  }
+  const reader = res.body?.getReader();
+  if (!reader) return new Uint8Array(0);
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const next = await reader.read();
+      if (next.done) break;
+      const buf = Buffer.from(
+        next.value.buffer,
+        next.value.byteOffset,
+        next.value.byteLength
+      );
+      total += buf.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        onOverflow();
+        throw new Error('WORKER_PREVIEW_BODY_TOO_LARGE');
+      }
+      chunks.push(buf);
+    }
+  } catch (err) {
+    await reader.cancel().catch(() => undefined);
+    throw err;
+  }
+  return new Uint8Array(Buffer.concat(chunks, total));
+}
 
 export function safeTokenEquals(expected: string, candidate: string): boolean {
   if (!expected || !candidate) return false;
@@ -159,4 +208,35 @@ export function serveStaticReleaseAsset(
     });
   }
   return null;
+}
+
+export function createPreviewNodeHttpServer(
+  dispatchAuthorized: (req: Request) => Promise<Response>
+) {
+  return createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    try {
+      const host = req.headers.host ?? '127.0.0.1';
+      const fullUrl = `http://${host}${req.url ?? '/'}`;
+      const headers = new Headers();
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (typeof v === 'string') headers.set(k, v);
+        else if (Array.isArray(v)) headers.set(k, v.join(', '));
+      }
+      const response = await dispatchAuthorized(
+        new Request(fullUrl, { method: req.method ?? 'GET', headers })
+      );
+      res.statusCode = response.status;
+      response.headers.forEach((value, key) => {
+        res.setHeader(key, value);
+      });
+      const setCookies = response.headers.getSetCookie?.() ?? [];
+      if (setCookies.length > 0) res.setHeader('set-cookie', setCookies);
+      res.end(
+        response.body ? Buffer.from(await response.arrayBuffer()) : undefined
+      );
+    } catch {
+      res.statusCode = 500;
+      res.end('Internal Preview Error');
+    }
+  });
 }

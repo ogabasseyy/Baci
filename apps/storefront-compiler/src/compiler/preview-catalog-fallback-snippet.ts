@@ -122,7 +122,9 @@ function queryEmbeddedPreviewCatalog(initialProps, op, rawParam, runtimeAssets, 
   if (op === 'variants') {
     const found = rows.find((r) => r.id === rawParam || r.slug === rawParam);
     if (!found) return isIncomplete ? staleErr : { status: 'error', code: 'NOT_FOUND', message: 'Product not found' };
-    return { status: 'ok', value: Array.isArray(found.variants) ? found.variants : [] };
+    const vars = Array.isArray(found.variants) ? found.variants : [];
+    if (isIncomplete && vars.length === 0 && Boolean(found.requiresVariant || found.has_variants)) return staleErr;
+    return { status: 'ok', value: vars };
   }
   return { status: 'error', code: 'INVALID_REQUEST', message: 'Unsupported catalog operation' };
 }

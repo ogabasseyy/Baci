@@ -1,8 +1,4 @@
-import {
-  createServer,
-  type IncomingMessage,
-  type ServerResponse,
-} from 'node:http';
+import type { createServer } from 'node:http';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   Miniflare,
@@ -16,8 +12,11 @@ import {
 import { handleWorkerEdgeCatalogOutbound } from '../../src/lib/experience/worker-edge-catalog-bridge';
 import {
   BODYLESS_STATUSES,
+  createPreviewNodeHttpServer,
+  MAX_WORKER_PREVIEW_BODY_BYTES,
   matchDeclaredAssetId,
   type PreviewDeclaredAsset,
+  readBoundedWorkerBody,
   readCookie,
   runWithDeadline,
   safeTokenEquals,
@@ -178,7 +177,13 @@ export async function startWorkerPreviewHarness(
           });
           const bodyless =
             request.method === 'HEAD' || BODYLESS_STATUSES.has(res.status);
-          const bytes = bodyless ? null : Buffer.from(await res.arrayBuffer());
+          const bytes = bodyless
+            ? null
+            : await readBoundedWorkerBody(
+                res as unknown as Parameters<typeof readBoundedWorkerBody>[0],
+                MAX_WORKER_PREVIEW_BODY_BYTES,
+                () => void disposeRuntime()
+              );
           return { mfRes: res, bodyBytes: bytes };
         },
         timeoutMs,
@@ -201,6 +206,14 @@ export async function startWorkerPreviewHarness(
         return Response.json(
           { error: 'Worker preview timed out' },
           { status: 504, headers: { 'cache-control': 'no-store' } }
+        );
+      if (
+        error instanceof Error &&
+        error.message === 'WORKER_PREVIEW_BODY_TOO_LARGE'
+      )
+        return Response.json(
+          { error: 'Worker preview response exceeded size limit' },
+          { status: 502, headers: { 'cache-control': 'no-store' } }
         );
       throw error;
     }
@@ -227,37 +240,7 @@ export async function startWorkerPreviewHarness(
       if (pendingListen) return pendingListen;
 
       const bindPromise = (async () => {
-        const srv = createServer(
-          async (req: IncomingMessage, res: ServerResponse) => {
-            try {
-              const host = req.headers.host ?? '127.0.0.1';
-              const fullUrl = `http://${host}${req.url ?? '/'}`;
-              const headers = new Headers();
-              for (const [k, v] of Object.entries(req.headers)) {
-                if (typeof v === 'string') headers.set(k, v);
-                else if (Array.isArray(v)) headers.set(k, v.join(', '));
-              }
-              const response = await dispatchAuthorized(
-                new Request(fullUrl, { method: req.method ?? 'GET', headers })
-              );
-              res.statusCode = response.status;
-              response.headers.forEach((value, key) => {
-                res.setHeader(key, value);
-              });
-              const setCookies = response.headers.getSetCookie?.() ?? [];
-              if (setCookies.length > 0)
-                res.setHeader('set-cookie', setCookies);
-              res.end(
-                response.body
-                  ? Buffer.from(await response.arrayBuffer())
-                  : undefined
-              );
-            } catch {
-              res.statusCode = 500;
-              res.end('Internal Preview Error');
-            }
-          }
-        );
+        const srv = createPreviewNodeHttpServer(dispatchAuthorized);
         await new Promise<void>((resolve, reject) => {
           srv.once('error', reject);
           srv.listen(0, '127.0.0.1', resolve);

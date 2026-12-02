@@ -25,6 +25,8 @@ const DEFAULT_MCP_REQUEST_BYTES = 65536;
 // Worst-case 6x JSON \u00XX expansion of 4 MiB UTF-8 source + 2 MiB JSON-RPC envelope.
 const EXPERIENCE_SOURCE_REQUEST_BYTES = 26 * 1024 * 1024;
 const EXPERIENCE_CHUNK_REQUEST_BYTES = 131072;
+const MAX_CONCURRENT_LARGE_BODIES = 4;
+const LARGE_BODY_READ_TIMEOUT_MS = 15000;
 
 function resolveAllowedMcpBodyBytes(
   parsed: unknown,
@@ -67,6 +69,8 @@ export function createBuilderMcpHttpHandler(
   }
 ) {
   let closing = false;
+  let activeLargeBodies = 0;
+  const activeLargeTokens = new Set<string>();
   const active = new Set<() => Promise<void>>();
   const rate = createRateLimiter({
     windowMs: 60000,
@@ -181,14 +185,33 @@ export function createBuilderMcpHttpHandler(
           : DEFAULT_MCP_REQUEST_BYTES;
       let body: unknown;
       let size = 0;
+      let claimedLargeSlot = false;
+      let readTimedOut = false;
+      const readTimer = setTimeout(() => {
+        readTimedOut = true;
+        req.destroy(new Error('Body read timeout'));
+      }, LARGE_BODY_READ_TIMEOUT_MS);
       const chunks: Buffer[] = [];
       try {
         for await (const chunk of req) {
           const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
           size += bytes.length;
+          if (size > DEFAULT_MCP_REQUEST_BYTES && !claimedLargeSlot) {
+            if (
+              size <= streamBudget &&
+              (activeLargeBodies >= MAX_CONCURRENT_LARGE_BODIES ||
+                (token !== undefined && activeLargeTokens.has(token)))
+            ) {
+              reply(res, 429, 'Too many concurrent source uploads');
+              return;
+            }
+            if (size <= streamBudget) {
+              claimedLargeSlot = true;
+              activeLargeBodies += 1;
+              if (token !== undefined) activeLargeTokens.add(token);
+            }
+          }
           if (size > streamBudget) {
-            // Returning from this for-await closes the Readable iterator, which
-            // destroys IncomingMessage by default (destroyOnReturn is not disabled).
             reply(res, 413, 'Request too large');
             return;
           }
@@ -200,8 +223,19 @@ export function createBuilderMcpHttpHandler(
           )
         );
       } catch {
-        reply(res, 400, 'Invalid JSON');
+        if (!res.headersSent)
+          reply(
+            res,
+            readTimedOut ? 408 : 400,
+            readTimedOut ? 'Request timeout' : 'Invalid JSON'
+          );
         return;
+      } finally {
+        clearTimeout(readTimer);
+        if (claimedLargeSlot) {
+          activeLargeBodies -= 1;
+          if (token !== undefined) activeLargeTokens.delete(token);
+        }
       }
       if (
         size >

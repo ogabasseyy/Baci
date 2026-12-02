@@ -244,9 +244,15 @@ export function createBootstrapEdgeCatalogClient(
           return { data: d, error: null };
         }
       } catch {
-        // Fall back to bootstrap evaluation when ctx.supabase is a narrow unit-test stub.
+        // Upstream RPC threw; mark route-scoped bootstrap fallback as incomplete.
       }
-      return local;
+      return {
+        data: {
+          ...(local.data as Record<string, unknown>),
+          bootstrapFallback: true,
+        },
+        error: null,
+      };
     },
   } as unknown as SupabaseClient;
 }

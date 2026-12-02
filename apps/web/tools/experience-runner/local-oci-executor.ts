@@ -28,7 +28,8 @@ export type QualificationKind =
 export type LocalTransport = (
   args: string[],
   input?: string,
-  timeoutMs?: number
+  timeoutMs?: number,
+  maxOutputBytes?: number
 ) => Promise<string>;
 /** One allowance shared by both child output streams. */
 export function outputBudgetExceeded(limit = 16 * 1024 * 1024) {
@@ -42,7 +43,8 @@ const exec = promisify(execFile);
 const localTransport: LocalTransport = async (
   args,
   input,
-  timeoutMs = 10000
+  timeoutMs = 10000,
+  maxOutputBytes = 16 * 1024 * 1024
 ) => {
   const child = exec('colima', args, {
     env: {
@@ -52,10 +54,10 @@ const localTransport: LocalTransport = async (
       NODE_ENV: 'test',
     },
     timeout: timeoutMs,
-    maxBuffer: 16 * 1024 * 1024,
+    maxBuffer: maxOutputBytes,
     encoding: 'utf8',
   });
-  const exceeds = outputBudgetExceeded();
+  const exceeds = outputBudgetExceeded(maxOutputBytes);
   let overflow = false;
   const account = (chunk: Buffer | string) => {
     if (exceeds(chunk)) {
@@ -170,6 +172,9 @@ export async function runLocalQualification(
   );
   const started = performance.now();
   let executionFailed = false;
+  // storefront-worker-build accepts up to 16 MiB decoded code -> 98 MiB worst-case JSON-escaped wire budget.
+  const maxOutputBytes =
+    (kind === 'storefront-worker-build' ? 98 : 16) * 1024 * 1024;
   try {
     const stdout = await transport(
       [
@@ -184,9 +189,10 @@ export async function runLocalQualification(
         name,
       ],
       input,
-      isBuild ? 60000 : 30000
+      isBuild ? 60000 : 30000,
+      maxOutputBytes
     );
-    if (Buffer.byteLength(stdout) > 16 * 1024 * 1024)
+    if (Buffer.byteLength(stdout) > maxOutputBytes)
       throw new Error('Output budget');
     const output: unknown = JSON.parse(stdout);
     if (!output || typeof output !== 'object' || Array.isArray(output))

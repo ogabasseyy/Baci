@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'esbuild';
 import { assertValidMerchantAssetLiterals } from './asset-source-guard';
@@ -6,47 +6,9 @@ import {
   BANNED_MERCHANT_SUBPATH_SPECIFIERS,
   isProhibitedImportSpecifier,
 } from './banned-specifiers';
+import { resolveCompilerPackageRoot } from './compiler-root';
 
-function readPkgName(dir: string): unknown {
-  try {
-    return (
-      JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as {
-        name?: unknown;
-      }
-    ).name;
-  } catch {
-    return undefined;
-  }
-}
-
-export function resolveCompilerPackageRoot(startDir: string): string {
-  for (
-    let dir = path.resolve(startDir);
-    dir !== path.dirname(dir);
-    dir = path.dirname(dir)
-  ) {
-    if (readPkgName(dir) === '@baci/storefront-compiler') return dir;
-  }
-  for (
-    let dir = path.resolve(startDir);
-    dir !== path.dirname(dir);
-    dir = path.dirname(dir)
-  ) {
-    const pinned =
-      dir === '/opt/experience' || readPkgName(dir) === '@baci/web';
-    if (
-      pinned &&
-      existsSync(
-        path.join(dir, 'node_modules/@baci/experience-sdk/package.json')
-      )
-    ) {
-      return dir;
-    }
-  }
-  throw new Error(
-    '[GRAPH_ESCAPE_BLOCKED] Unable to locate @baci/storefront-compiler or sandbox rootfs'
-  );
-}
+export { resolveCompilerPackageRoot };
 
 export const COMPILER_ROOT = resolveCompilerPackageRoot(import.meta.dirname);
 

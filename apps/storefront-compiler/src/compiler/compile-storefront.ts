@@ -8,6 +8,7 @@ import {
   WORKER_COMPILER_LIMITS,
   type WorkerStorefrontManifest,
 } from '../schemas/worker-manifest';
+import { assertTrustedBridgeOverlaySource } from './bridge-entry-overlay';
 import {
   COMPILER_ROOT,
   createClosedStorefrontGraphPlugin,
@@ -52,6 +53,8 @@ export async function compileStorefrontWorker(
   rawInput: unknown,
   options?: { entryOverlaySource?: string }
 ): Promise<CompiledStorefrontRelease> {
+  if (options?.entryOverlaySource !== undefined)
+    assertTrustedBridgeOverlaySource(options.entryOverlaySource);
   let manifest: WorkerStorefrontManifest;
   try {
     manifest = parseWorkerStorefrontManifest(rawInput);
@@ -177,25 +180,22 @@ export async function compileStorefrontWorker(
       `Client JS bundle (${clientGzipBytes} gzipped bytes) exceeds 150 KiB budget`
     );
   }
-
-  const clientHash = sha256Hex([clientCode]).slice(0, 12);
-  const clientAssetPath = `/_baci/assets/client.${clientHash}.js`;
-
+  const clientAssetPath = `/_baci/assets/client.${sha256Hex([clientCode]).slice(0, 12)}.js`;
   const workerVirtualFiles = new Map(
     manifest.files.map((f) => [f.path, f.content])
   );
-  const workerPrebundledSource = await prebundleMerchantEntrySource({
-    entry: manifest.entry,
-    virtualFiles: workerVirtualFiles,
-    declaredPackages,
-    declaredAssetIds,
-    targetRuntime: 'worker',
-  });
-  workerVirtualFiles.set(PREBUNDLE_VIRTUAL_ENTRY, workerPrebundledSource);
-  if (options?.entryOverlaySource) {
+  workerVirtualFiles.set(
+    PREBUNDLE_VIRTUAL_ENTRY,
+    await prebundleMerchantEntrySource({
+      entry: manifest.entry,
+      virtualFiles: workerVirtualFiles,
+      declaredPackages,
+      declaredAssetIds,
+      targetRuntime: 'worker',
+    })
+  );
+  if (options?.entryOverlaySource)
     workerVirtualFiles.set(runtimeAppEntry, options.entryOverlaySource);
-  }
-
   const cssPathPlaceholder = '/_baci/assets/styles.__CSSHASH12_.css';
   const workerEntryName = '__baci_worker_entry__.tsx';
   workerVirtualFiles.set(
@@ -206,7 +206,6 @@ export async function compileStorefrontWorker(
       clientAssetPath,
     })
   );
-
   const workerBuild = await runBundle(
     {
       entryPoints: [workerEntryName],

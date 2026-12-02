@@ -49,8 +49,16 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
   byId: Map<string, Record<string, unknown>>;
   anonClient?: SupabaseClient;
   supabase?: unknown;
+  deadlineAt?: number;
 }): Promise<PreviewCatalogCategory[]> {
-  const { merchantId, bootstrap, byId, anonClient, supabase } = options;
+  const {
+    merchantId,
+    bootstrap,
+    byId,
+    anonClient,
+    supabase,
+    deadlineAt = Number.POSITIVE_INFINITY,
+  } = options;
   const categoriesById = new Map<string, PreviewCatalogCategory>();
   const categoriesBySlug = new Map<string, PreviewCatalogCategory>();
   const slugSets = new Map<string, Set<string>>();
@@ -140,11 +148,16 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
       )
   );
   for (const db of candidates) {
+    if (Date.now() >= deadlineAt) break;
     try {
       const catPageSize = 200;
-      const activeCatIds: string[] = [];
+      const activeCatIdSet = new Set<string>();
       let loadedAnyPage = false;
-      for (let catPage = 0; catPage < 25; catPage++) {
+      for (
+        let catPage = 0;
+        catPage < 25 && Date.now() < deadlineAt;
+        catPage++
+      ) {
         const catBase = db
           .from?.('categories')
           .select('id, slug, name')
@@ -166,7 +179,7 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
           if (!raw || typeof raw !== 'object') continue;
           const row = raw as Record<string, unknown>;
           registerCategory(row.id, row.slug, row.name);
-          if (typeof row.id === 'string' && row.id) activeCatIds.push(row.id);
+          if (typeof row.id === 'string' && row.id) activeCatIdSet.add(row.id);
         }
         if (
           catRes.data.length < catPageSize ||
@@ -176,22 +189,27 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
         }
       }
       if (loadedAnyPage) {
-        if (activeCatIds.length > 0 && byId.size > 0) {
+        if (activeCatIdSet.size > 0 && byId.size > 0) {
           const allPids = [...byId.keys()];
           const pageSize = 500;
           let aborted = false;
           for (
             let offset = 0;
-            offset < allPids.length && !aborted;
+            offset < allPids.length && !aborted && Date.now() < deadlineAt;
             offset += 100
           ) {
             const pidBatch = allPids.slice(offset, offset + 100);
-            for (let pageIdx = 0; pageIdx < 20; pageIdx++) {
+            for (
+              let pageIdx = 0;
+              pageIdx < 20 && Date.now() < deadlineAt;
+              pageIdx++
+            ) {
+              // Query memberships by the 100-item product batch only; active merchant categories
+              // are matched in memory via categoriesById to avoid oversized category_id URLs.
               const baseQuery = db
                 .from?.('product_categories')
                 .select('product_id, category_id')
-                .in('product_id', pidBatch)
-                .in('category_id', activeCatIds);
+                .in('product_id', pidBatch);
               if (!baseQuery) {
                 aborted = true;
                 break;
@@ -218,7 +236,10 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
                   typeof link.product_id === 'string' ? link.product_id : '';
                 const cid =
                   typeof link.category_id === 'string' ? link.category_id : '';
-                const cat = cid ? categoriesById.get(cid) : undefined;
+                const cat =
+                  cid && activeCatIdSet.has(cid)
+                    ? categoriesById.get(cid)
+                    : undefined;
                 if (!pid || !cat || !byId.has(pid)) continue;
                 const sets = ensureSets(pid);
                 addCleanToken(sets.ids, cid);

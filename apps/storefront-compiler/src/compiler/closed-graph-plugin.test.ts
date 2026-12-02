@@ -1,13 +1,25 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
+import { createOgabasseyStorefrontManifest } from '../benchmark/ogabassey-catalog-fixture';
+import {
+  assertTrustedBridgeOverlaySource,
+  buildBridgeEntryAdapterSource,
+} from './bridge-entry-overlay';
 import {
   COMPILER_ROOT,
   createClosedStorefrontGraphPlugin,
   resolveCompilerPackageRoot,
 } from './closed-graph-plugin';
+import { compileStorefrontWorker } from './compile-storefront';
 
 async function bundleVirtual(
   virtualFiles: Map<string, string>,
@@ -109,7 +121,7 @@ describe('closed-graph-plugin', () => {
     ).rejects.toThrow(/Undeclared asset URL "\/assets\/missing"/);
   });
 
-  it('resolves bundled sandbox rootfs directories containing node_modules/@baci/experience-sdk and fails closed otherwise', () => {
+  it('accepts only realpath-pinned sandbox roots with verified experience-sdk exports and rejects unpinned @baci/web ancestors', () => {
     const sandboxRoot = mkdtempSync(path.join(tmpdir(), 'baci-runsc-root-'));
     const emptyRoot = mkdtempSync(path.join(tmpdir(), 'baci-empty-root-'));
     try {
@@ -120,27 +132,63 @@ describe('closed-graph-plugin', () => {
         '@baci',
         'experience-sdk'
       );
-      mkdirSync(sdkDir, { recursive: true });
-      writeFileSync(
-        path.join(sdkDir, 'package.json'),
-        JSON.stringify({ name: '@baci/experience-sdk' })
-      );
+      mkdirSync(path.join(sdkDir, 'src'), { recursive: true });
       mkdirSync(nestedWorkerDir, { recursive: true });
-      // Without pinned runner root (@baci/web or /opt/experience), unpinned ancestor is rejected
-      expect(() => resolveCompilerPackageRoot(nestedWorkerDir)).toThrow(
-        /Unable to locate @baci\/storefront-compiler/
-      );
       writeFileSync(
         path.join(sandboxRoot, 'package.json'),
         JSON.stringify({ name: '@baci/web' })
       );
-      expect(resolveCompilerPackageRoot(nestedWorkerDir)).toBe(sandboxRoot);
-      expect(() => resolveCompilerPackageRoot(emptyRoot)).toThrow(
+      writeFileSync(
+        path.join(sdkDir, 'package.json'),
+        JSON.stringify({
+          name: '@baci/experience-sdk',
+          exports: { '.': './src/index.ts' },
+        })
+      );
+      // Missing SDK entrypoint file fails closed even when sandboxRoot is explicitly pinned
+      expect(() =>
+        resolveCompilerPackageRoot(nestedWorkerDir, [sandboxRoot])
+      ).toThrow(/Unable to locate @baci\/storefront-compiler/);
+
+      writeFileSync(
+        path.join(sdkDir, 'src/index.ts'),
+        'export function createCommerceClient() { return {}; }\n'
+      );
+      // Default allowlist pins ['/opt/experience'] only, so an unpinned @baci/web ancestor is rejected
+      expect(() => resolveCompilerPackageRoot(nestedWorkerDir)).toThrow(
         /Unable to locate @baci\/storefront-compiler/
       );
+      // Explicitly realpath-pinned sandbox root with verified SDK succeeds
+      expect(resolveCompilerPackageRoot(nestedWorkerDir, [sandboxRoot])).toBe(
+        realpathSync(sandboxRoot)
+      );
+      expect(() =>
+        resolveCompilerPackageRoot(emptyRoot, [sandboxRoot])
+      ).toThrow(/Unable to locate @baci\/storefront-compiler/);
     } finally {
       rmSync(sandboxRoot, { recursive: true, force: true });
       rmSync(emptyRoot, { recursive: true, force: true });
     }
+  });
+
+  it('validates entryOverlaySource strictly against the canonical bridge adapter template', async () => {
+    const validOverlay = buildBridgeEntryAdapterSource([
+      { path: '/', view: 'home' },
+      { path: '/products/[handle]', view: 'product' },
+    ]);
+    expect(() => assertTrustedBridgeOverlaySource(validOverlay)).not.toThrow();
+
+    expect(() =>
+      assertTrustedBridgeOverlaySource(
+        `${validOverlay}\nconsole.log('injected');`
+      )
+    ).toThrow(/Untrusted entryOverlaySource/);
+
+    const manifest = createOgabasseyStorefrontManifest();
+    await expect(
+      compileStorefrontWorker(manifest, {
+        entryOverlaySource: `import Entry from "./__baci_prebundled_app__.js"; export default Entry;`,
+      })
+    ).rejects.toThrow(/Untrusted entryOverlaySource/);
   });
 });

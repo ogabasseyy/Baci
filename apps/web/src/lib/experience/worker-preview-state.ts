@@ -10,8 +10,20 @@ import {
 import {
   enrichWorkerPreviewProductDescriptions,
   mapPreviewAssetUrl,
-  serializeBoundedPreviewDocument,
 } from './worker-preview-descriptions';
+import {
+  injectWorkerPreviewBootstrapState,
+  normalizeWorkerCssForPreviewVault,
+  resolveOwnedMerchantSlug,
+  rewriteWorkerPreviewAssetUrls,
+} from './worker-preview-html';
+
+export {
+  injectWorkerPreviewBootstrapState,
+  normalizeWorkerCssForPreviewVault,
+  resolveOwnedMerchantSlug,
+  rewriteWorkerPreviewAssetUrls,
+};
 
 export interface PreviewCatalogFacetBucket {
   value: string;
@@ -22,6 +34,7 @@ export interface EmbeddedPreviewCatalog {
   revision: string;
   products: Record<string, unknown>[];
   categories?: PreviewCatalogCategory[];
+  incomplete?: boolean;
   facets: {
     brands: PreviewCatalogFacetBucket[];
     conditions: PreviewCatalogFacetBucket[];
@@ -29,28 +42,11 @@ export interface EmbeddedPreviewCatalog {
   };
 }
 
-function escapeJsonForInlineScript(value: unknown): string {
-  return JSON.stringify(value)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
-}
-
-export async function snapshotWorkerPreviewCatalog(
-  ctx: Pick<ExperienceContext, 'merchantId'> & {
-    supabase?: Parameters<typeof createBootstrapEdgeCatalogClient>[2];
-  },
+function seedBootstrapProductsMap(
   bootstrap: PublicBootstrap,
-  assetEntries: Readonly<Record<string, string>>,
-  anonClient?: SupabaseClient
-): Promise<EmbeddedPreviewCatalog> {
-  const client =
-    anonClient ??
-    createBootstrapEdgeCatalogClient(ctx.merchantId, bootstrap, ctx.supabase);
+  assetEntries: Readonly<Record<string, string>>
+): Map<string, Record<string, unknown>> {
   const byId = new Map<string, Record<string, unknown>>();
-
   for (const item of bootstrap.catalog.products) {
     const extra = item as unknown as Record<string, unknown>;
     const imageUrl = mapPreviewAssetUrl('', item.image?.assetId, assetEntries);
@@ -88,103 +84,16 @@ export async function snapshotWorkerPreviewCatalog(
       })),
     });
   }
+  return byId;
+}
 
-  const seenRpcIds = new Set<string>();
-  try {
-    for (let page = 1; page <= 20; page++) {
-      const res = await client.rpc('search_edge_storefront_catalog', {
-        p_merchant_id: ctx.merchantId,
-        p_limit: 48,
-        p_page: page,
-      });
-      const payload =
-        res.data && typeof res.data === 'object'
-          ? (res.data as Record<string, unknown>)
-          : null;
-      const rows = Array.isArray(payload?.products) ? payload.products : [];
-      let newOnPage = 0;
-      for (const raw of rows) {
-        if (!raw || typeof raw !== 'object') continue;
-        const row = raw as Record<string, unknown>;
-        const id = typeof row.id === 'string' ? row.id : '';
-        if (!id) continue;
-        if (!seenRpcIds.has(id)) {
-          seenRpcIds.add(id);
-          newOnPage++;
-        }
-        const existing = byId.get(id) ?? {};
-        const imgObj =
-          row.image && typeof row.image === 'object'
-            ? (row.image as Record<string, unknown>)
-            : undefined;
-        const imageUrl = mapPreviewAssetUrl(
-          row.imageUrl ?? existing.imageUrl,
-          imgObj?.assetId,
-          assetEntries
-        );
-        const priceVal =
-          typeof row.priceNgn === 'number'
-            ? row.priceNgn
-            : typeof row.price === 'number'
-              ? row.price
-              : Number(existing.price ?? 0);
-        const inStockVal =
-          typeof row.available === 'boolean'
-            ? row.available
-            : typeof row.inStock === 'boolean'
-              ? row.inStock
-              : existing.available !== false;
-        byId.set(id, {
-          ...existing,
-          ...row,
-          price: priceVal,
-          priceNgn: priceVal,
-          available: inStockVal,
-          inStock: inStockVal,
-          ...(imageUrl ? { imageUrl } : {}),
-        });
-      }
-      const facets =
-        payload?.facets && typeof payload.facets === 'object'
-          ? (payload.facets as { totalMatches?: unknown })
-          : undefined;
-      const totalMatches =
-        typeof facets?.totalMatches === 'number' ? facets.totalMatches : 0;
-      if (
-        rows.length < 48 ||
-        newOnPage === 0 ||
-        (totalMatches > 0 && seenRpcIds.size >= totalMatches) ||
-        byId.size >= 512
-      ) {
-        break;
-      }
-    }
-  } catch {
-    // Keep bootstrap-derived preview catalog if custom RPC mock omits search.
-  }
-
-  const [categories] = await Promise.all([
-    enrichWorkerPreviewCategoryMemberships({
-      merchantId: ctx.merchantId,
-      bootstrap,
-      byId,
-      anonClient,
-      supabase: ctx.supabase,
-    }),
-    enrichWorkerPreviewProductDescriptions({
-      merchantId: ctx.merchantId,
-      byId,
-      anonClient,
-      supabase: ctx.supabase,
-    }),
-  ]);
-  const products = [
-    ...seenRpcIds,
-    ...[...byId.keys()].filter((id) => !seenRpcIds.has(id)),
-  ].flatMap((id) => {
-    const item = byId.get(id);
-    return item ? [item] : [];
-  });
+function buildEmbeddedCatalogResult(
+  revision: string,
+  products: Record<string, unknown>[],
+  categories: PreviewCatalogCategory[],
+  upstreamTotalMatches: number,
+  incomplete: boolean
+): EmbeddedPreviewCatalog {
   const brandCounts = new Map<string, number>();
   const condCounts = new Map<string, number>();
   for (const p of products) {
@@ -194,105 +103,187 @@ export async function snapshotWorkerPreviewCatalog(
       condCounts.set(p.condition, (condCounts.get(p.condition) ?? 0) + 1);
   }
   return {
-    revision: bootstrap.catalog.revision,
+    revision,
     products,
     categories,
+    ...(incomplete ? { incomplete: true } : {}),
     facets: {
       brands: Array.from(brandCounts, ([value, count]) => ({ value, count })),
       conditions: Array.from(condCounts, ([value, count]) => ({
         value,
         count,
       })),
-      totalMatches: products.length,
+      totalMatches: Math.max(products.length, upstreamTotalMatches),
     },
   };
 }
-const STATE_MARKER = 'id="__BACI_STOREFRONT_STATE__" type="application/json">';
-const SCRIPT_CLOSE = '</' + 'script>';
-const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-export async function resolveOwnedMerchantSlug(
-  ctx: Pick<ExperienceContext, 'merchantId' | 'supabase'>
-): Promise<string> {
-  const { data, error } = await ctx.supabase
-    .from('merchants')
-    .select('slug')
-    .eq('id', ctx.merchantId)
-    .maybeSingle();
-  if (error || typeof data?.slug !== 'string' || !SLUG_RE.test(data.slug)) {
-    throw new Error('NOT_FOUND');
-  }
-  return data.slug;
-}
 
-export function normalizeWorkerCssForPreviewVault(
-  cssCode: string,
-  workerBuildDigest: string
-): string {
-  const expected = workerBuildDigest.toLowerCase();
-  return cssCode.replace(
-    /\/published\/[a-z0-9-]+\/([a-f0-9]{64})\/assets\/([a-z0-9-]{1,80})(?![a-z0-9-])/gi,
-    (full, digest: string, assetId: string) =>
-      digest.toLowerCase() === expected ? `/assets/${assetId}` : full
-  );
-}
+export async function snapshotWorkerPreviewCatalog(
+  ctx: Pick<ExperienceContext, 'merchantId'> & {
+    supabase?: Parameters<typeof createBootstrapEdgeCatalogClient>[2];
+  },
+  bootstrap: PublicBootstrap,
+  assetEntries: Readonly<Record<string, string>>,
+  anonClient?: SupabaseClient,
+  options?: { deadlineMs?: number }
+): Promise<EmbeddedPreviewCatalog> {
+  const deadlineMs = options?.deadlineMs;
+  const deadlineAt =
+    typeof deadlineMs === 'number' && Number.isFinite(deadlineMs)
+      ? Date.now() + Math.max(1, deadlineMs)
+      : Number.POSITIVE_INFINITY;
+  const client =
+    anonClient ??
+    createBootstrapEdgeCatalogClient(ctx.merchantId, bootstrap, ctx.supabase);
 
-export function rewriteWorkerPreviewAssetUrls(
-  html: string,
-  merchantSlug: string,
-  workerBuildDigest: string,
-  assetEntries: Readonly<Record<string, string>>
-): string {
-  const expectedSlug = merchantSlug.toLowerCase();
-  const expectedDigest = workerBuildDigest.toLowerCase();
-  return html.replace(
-    /(?<=["'(\s=]|^)(?:\/published\/([a-z0-9-]+)\/([a-f0-9]{64}))?\/assets\/([a-z0-9-]{1,80})(?![a-z0-9-])/gi,
-    (
-      full,
-      slug: string | undefined,
-      digest: string | undefined,
-      assetId: string
-    ) => {
-      if (
-        (slug && slug.toLowerCase() !== expectedSlug) ||
-        (digest && digest.toLowerCase() !== expectedDigest)
-      ) {
-        return full;
+  const collectSnapshot = async (): Promise<EmbeddedPreviewCatalog> => {
+    const byId = seedBootstrapProductsMap(bootstrap, assetEntries);
+    const seenRpcIds = new Set<string>();
+    let upstreamTotal = 0;
+    let incomplete = false;
+    try {
+      for (let page = 1; page <= 20; page++) {
+        if (Date.now() >= deadlineAt) {
+          incomplete = true;
+          break;
+        }
+        const res = await client.rpc('search_edge_storefront_catalog', {
+          p_merchant_id: ctx.merchantId,
+          p_limit: 48,
+          p_page: page,
+        });
+        if (res.error) {
+          incomplete = true;
+          break;
+        }
+        const payload =
+          res.data && typeof res.data === 'object'
+            ? (res.data as Record<string, unknown>)
+            : null;
+        const rows = Array.isArray(payload?.products) ? payload.products : [];
+        let newOnPage = 0;
+        for (const raw of rows) {
+          if (!raw || typeof raw !== 'object') continue;
+          const row = raw as Record<string, unknown>;
+          const id = typeof row.id === 'string' ? row.id : '';
+          if (!id) continue;
+          if (!seenRpcIds.has(id)) {
+            seenRpcIds.add(id);
+            newOnPage++;
+          }
+          const existing = byId.get(id) ?? {};
+          const imgObj =
+            row.image && typeof row.image === 'object'
+              ? (row.image as Record<string, unknown>)
+              : undefined;
+          const imageUrl = mapPreviewAssetUrl(
+            row.imageUrl ?? existing.imageUrl,
+            imgObj?.assetId,
+            assetEntries
+          );
+          const priceVal =
+            typeof row.priceNgn === 'number'
+              ? row.priceNgn
+              : typeof row.price === 'number'
+                ? row.price
+                : Number(existing.price ?? 0);
+          const inStockVal =
+            typeof row.available === 'boolean'
+              ? row.available
+              : typeof row.inStock === 'boolean'
+                ? row.inStock
+                : existing.available !== false;
+          byId.set(id, {
+            ...existing,
+            ...row,
+            price: priceVal,
+            priceNgn: priceVal,
+            available: inStockVal,
+            inStock: inStockVal,
+            ...(imageUrl ? { imageUrl } : {}),
+          });
+        }
+        const facets =
+          payload?.facets && typeof payload.facets === 'object'
+            ? (payload.facets as { totalMatches?: unknown })
+            : undefined;
+        const totalMatches =
+          typeof facets?.totalMatches === 'number' ? facets.totalMatches : 0;
+        if (totalMatches > upstreamTotal) upstreamTotal = totalMatches;
+        const exhausted =
+          rows.length < 48 ||
+          newOnPage === 0 ||
+          (totalMatches > 0 && seenRpcIds.size >= totalMatches);
+        if (exhausted) break;
+        if (byId.size >= 512 || page === 20) {
+          incomplete = true;
+          break;
+        }
       }
-      const target = assetEntries[assetId];
-      return target ? new URL(target).href : full;
+    } catch {
+      incomplete = true;
     }
-  );
-}
 
-export function injectWorkerPreviewBootstrapState(
-  html: string,
-  previewCatalog: EmbeddedPreviewCatalog,
-  assetEntries: Readonly<Record<string, string>> = {}
-): string {
-  const markerIndex = html.indexOf(STATE_MARKER);
-  if (markerIndex === -1) return html;
-  const contentStart = markerIndex + STATE_MARKER.length;
-  const contentEnd = html.indexOf(SCRIPT_CLOSE, contentStart);
-  if (contentEnd === -1) return html;
-  const rawJson = html.slice(contentStart, contentEnd).trim();
-  if (!rawJson) return html;
-  const parsed = JSON.parse(rawJson) as Record<string, unknown>;
-  const previewAssets = Object.fromEntries(
-    Object.entries(assetEntries).map(([id, rawUrl]) => [
-      id,
-      new URL(rawUrl).href,
-    ])
-  );
-  const sanitizedState: Record<string, unknown> = {
-    ...parsed,
-    workerOrigin: null,
-    previewCatalog,
-    previewAssets,
+    const [categories] = await Promise.all([
+      enrichWorkerPreviewCategoryMemberships({
+        merchantId: ctx.merchantId,
+        bootstrap,
+        byId,
+        anonClient,
+        supabase: ctx.supabase,
+        deadlineAt,
+      }),
+      enrichWorkerPreviewProductDescriptions({
+        merchantId: ctx.merchantId,
+        byId,
+        anonClient,
+        supabase: ctx.supabase,
+        deadlineAt,
+      }),
+    ]);
+    const products = [
+      ...seenRpcIds,
+      ...[...byId.keys()].filter((id) => !seenRpcIds.has(id)),
+    ].flatMap((id) => {
+      const item = byId.get(id);
+      return item ? [item] : [];
+    });
+    if (upstreamTotal > products.length || Date.now() >= deadlineAt) {
+      incomplete = true;
+    }
+    return buildEmbeddedCatalogResult(
+      bootstrap.catalog.revision,
+      products,
+      categories,
+      upstreamTotal,
+      incomplete
+    );
   };
-  return serializeBoundedPreviewDocument(
-    html.slice(0, contentStart),
-    html.slice(contentEnd),
-    sanitizedState,
-    escapeJsonForInlineScript
-  );
+
+  if (!Number.isFinite(deadlineAt)) return collectSnapshot();
+  const remainingMs = Math.max(1, deadlineAt - Date.now());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      collectSnapshot(),
+      new Promise<EmbeddedPreviewCatalog>((resolve) => {
+        timer = setTimeout(() => {
+          const fallbackRows = [
+            ...seedBootstrapProductsMap(bootstrap, assetEntries).values(),
+          ];
+          resolve(
+            buildEmbeddedCatalogResult(
+              bootstrap.catalog.revision,
+              fallbackRows,
+              [],
+              fallbackRows.length,
+              true
+            )
+          );
+        }, remainingMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

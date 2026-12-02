@@ -54,12 +54,7 @@ function readPreviewCatalogSourceRows(initialProps, liveBootstrap, runtimeAssets
       for (let i = 0; i < embedded.length; i++) {
         const raw = embedded[i];
         if (!raw || typeof raw !== 'object') continue;
-        if (
-          (typeof raw.id === 'string' && raw.id && seenIds.has(raw.id)) ||
-          (typeof raw.slug === 'string' && raw.slug && seenSlugs.has(raw.slug))
-        ) {
-          continue;
-        }
+        if ((typeof raw.id === 'string' && raw.id && seenIds.has(raw.id)) || (typeof raw.slug === 'string' && raw.slug && seenSlugs.has(raw.slug))) continue;
         out.push(normalizeHostBootstrapProduct(raw, runtimeAssets, raw.categorySlug || '', enrichedCache));
       }
     }
@@ -85,19 +80,22 @@ function queryEmbeddedPreviewCatalog(initialProps, op, rawParam, runtimeAssets, 
   const rows = readPreviewCatalogSourceRows(initialProps, null, runtimeAssets, enrichedCache, activePathname || '', false);
   const rev = String(initialProps?.previewCatalog?.revision || initialProps?.publicDataRevision || '0');
   const catalogCats = Array.isArray(initialProps?.previewCatalog?.categories) ? initialProps.previewCatalog.categories : [];
+  const isIncomplete = Boolean(initialProps?.previewCatalog?.incomplete);
+  const staleErr = { status: 'error', code: 'SNAPSHOT_STALE', message: 'Preview catalog snapshot is incomplete' };
   if (op === 'collection') {
     const lower = rawParam.toLowerCase();
+    const fullTotal = Math.max(rows.length, Number(initialProps?.previewCatalog?.facets?.totalMatches) || 0);
     if (lower === 'all') {
-      return { status: 'ok', value: { revision: rev, handle: rawParam, products: rows } };
+      return { status: 'ok', value: { revision: rev, handle: rawParam, products: rows, ...(isIncomplete ? { incomplete: true, totalMatches: fullTotal } : {}) } };
     }
     const knownCat = catalogCats.some(
       (c) => c && (String(c.slug || '').toLowerCase() === lower || String(c.id || '') === rawParam)
     );
     const products = rows.filter((r) => rowMatchesCategory(r, lower, '') || rowMatchesCategory(r, '', rawParam));
     if (!knownCat && products.length === 0) {
-      return { status: 'error', code: 'NOT_FOUND', message: 'Collection not found' };
+      return isIncomplete ? staleErr : { status: 'error', code: 'NOT_FOUND', message: 'Collection not found' };
     }
-    return { status: 'ok', value: { revision: rev, handle: rawParam, products } };
+    return { status: 'ok', value: { revision: rev, handle: rawParam, products, ...(isIncomplete ? { incomplete: true } : {}) } };
   }
   if (op === 'product') {
     const cleaned = rawParam.replace(/^\\/+|\\/+$/g, '');
@@ -118,12 +116,12 @@ function queryEmbeddedPreviewCatalog(initialProps, op, rawParam, runtimeAssets, 
           r.sku === target ||
           (Array.isArray(r.variants) && r.variants.some((v) => v?.sku === target)))
     );
-    if (!found) return { status: 'error', code: 'NOT_FOUND', message: 'Product not found' };
+    if (!found) return isIncomplete ? staleErr : { status: 'error', code: 'NOT_FOUND', message: 'Product not found' };
     return { status: 'ok', value: found };
   }
   if (op === 'variants') {
     const found = rows.find((r) => r.id === rawParam || r.slug === rawParam);
-    if (!found) return { status: 'error', code: 'NOT_FOUND', message: 'Product not found' };
+    if (!found) return isIncomplete ? staleErr : { status: 'error', code: 'NOT_FOUND', message: 'Product not found' };
     return { status: 'ok', value: Array.isArray(found.variants) ? found.variants : [] };
   }
   return { status: 'error', code: 'INVALID_REQUEST', message: 'Unsupported catalog operation' };
@@ -165,6 +163,8 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
     pathname,
     view === 'product'
   );
+  const isIncomplete = Boolean(initialProps?.previewCatalog?.incomplete);
+  const fullTotal = Math.max(rows.length, Number(initialProps?.previewCatalog?.facets?.totalMatches) || 0);
   let title = 'Storefront';
   let products = [];
   let facets = { brands: [], conditions: [], totalMatches: 0 };
@@ -173,8 +173,12 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
   if (view === 'product') {
     productDetail = rows.find((p) => matchesBootstrapProductTarget(p, matched, null, pathname, rows.length === 1)) || null;
     if (!productDetail) {
-      view = 'not_found';
-      title = 'Product Not Found';
+      if (isIncomplete) {
+        title = params.productSlug || params.slug || params.handle || params.productId || params.sku || 'Product';
+      } else {
+        view = 'not_found';
+        title = 'Product Not Found';
+      }
     } else {
       title = productDetail.name || 'Product';
     }
@@ -185,7 +189,7 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
     title = params.pageSlug || params.pageId || params.page || params.handle || pVals[pVals.length - 1] || 'Editorial';
   } else if (view === 'home') {
     products = rows.slice(0, 12);
-    facets = { ...buildFacetsFromProducts(rows), totalMatches: rows.length };
+    facets = { ...buildFacetsFromProducts(rows), totalMatches: isIncomplete ? fullTotal : rows.length };
     title = 'Featured Devices';
   } else {
     const isFilterKey = (k) => k === 'brand' || k === 'condition' || k === 'filter' || k === 'page';
@@ -251,7 +255,7 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
       (!catSlug && !catId) ||
       Boolean(matchedCatEntry) ||
       rows.some((r) => rowMatchesCategory(r, catSlug, catId));
-    if (view === 'collection' && (catSlug || catId) && !catExists) {
+    if (view === 'collection' && (catSlug || catId) && !catExists && !isIncomplete) {
       view = 'not_found';
       title = 'Category Not Found';
     } else {
@@ -275,7 +279,8 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
       const page = Number.isFinite(rawPage) && rawPage > 1 ? rawPage : 1;
       const start = (page - 1) * limit;
       products = filtered.slice(start, start + limit);
-      facets = { ...buildFacetsFromProducts(filtered), totalMatches: filtered.length };
+      const unfilteredTotal = !catSlug && !catId && !brand && !cond && !q && isIncomplete ? fullTotal : filtered.length;
+      facets = { ...buildFacetsFromProducts(filtered), totalMatches: unfilteredTotal };
       title =
         view === 'search'
           ? 'Search Catalog'
@@ -284,7 +289,7 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
   }
   return {
     status: 'ok',
-    value: { view, title, products, facets, productDetail, publicDataRevision: rev },
+    value: { view, title, products, facets, productDetail, publicDataRevision: rev, ...(isIncomplete ? { snapshotIncomplete: true } : {}) },
   };
 }
 `;

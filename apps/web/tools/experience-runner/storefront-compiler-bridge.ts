@@ -5,6 +5,7 @@ import {
   type AllowedStorefrontPackage,
   assertValidMerchantAssetLiterals,
   BANNED_MERCHANT_SUBPATH_SPECIFIERS,
+  buildBridgeEntryAdapterSource,
   type CompiledStorefrontRelease,
   type CspAllowlist,
   compileStorefrontTailwindCss,
@@ -57,67 +58,6 @@ function normalizeComposableRoutePath(
     return '/products/[handle]';
   }
   return routePath;
-}
-
-function buildBridgeEntryAdapterSource(
-  entryPath: string,
-  originalRoutes: ReadonlyArray<{
-    path: string;
-    view: ExperienceManifest['routes'][number]['view'];
-  }>
-): string {
-  const normalizedImport = `./${entryPath}`;
-  return `import { matchCategorizedStorefrontProductAlias, matchStorefrontRoute } from '@baci/experience-sdk';
-import Entry from ${JSON.stringify(normalizedImport)};
-const ORIGINAL_ROUTES = ${JSON.stringify(originalRoutes)} as const;
-function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
-  const detailObj = props.productDetail && typeof props.productDetail === 'object' ? (props.productDetail as Record<string, unknown>) : null;
-  const products =
-    Array.isArray(props.products) && props.products.length > 0
-      ? props.products
-      : detailObj
-        ? [detailObj]
-        : [];
-  const rev = typeof props.publicDataRevision === 'string' ? props.publicDataRevision : '0';
-  const canonicalPath = typeof props.pathname === 'string' ? props.pathname : '/';
-  const routePath = canonicalPath.split(/[?#]/)[0] || '/';
-  const detailSlug = detailObj && typeof detailObj.slug === 'string' ? detailObj.slug : undefined;
-  const matchedParams =
-    matchStorefrontRoute(routePath, ORIGINAL_ROUTES)?.params ??
-    (props.view === 'product'
-      ? matchCategorizedStorefrontProductAlias(routePath, ORIGINAL_ROUTES, detailSlug)?.params
-      : undefined) ??
-    {};
-  const route = props.route ?? {
-    epoch: 1,
-    routeId: typeof props.view === 'string' ? props.view : 'home',
-    canonicalPath,
-    params: {
-      ...matchedParams,
-      ...(props.params && typeof props.params === 'object' ? (props.params as Record<string, string>) : {}),
-    },
-    publicDataRevision: rev,
-  };
-  const catalog = props.catalog ?? {
-    revision: rev,
-    products: products.map((raw) => {
-      const p = (raw ?? {}) as Record<string, unknown>;
-      return {
-        ...p,
-        currency: typeof p.currency === 'string' ? p.currency : 'NGN',
-        image: typeof p.image === 'string' ? { assetId: p.image, alt: String(p.name ?? '') } : (p.image ?? null),
-        variants: Array.isArray(p.variants) ? p.variants : [],
-      };
-    }),
-  };
-  const Comp = Entry as unknown as (p: Record<string, unknown>) => JSX.Element;
-  return <Comp {...props} route={route} catalog={catalog} />;
-}
-if (Entry && (typeof Entry === 'object' || typeof Entry === 'function') && 'storefrontManifest' in Entry) {
-  (BaciBridgeEntryAdapter as unknown as Record<string, unknown>).storefrontManifest = (Entry as unknown as Record<string, unknown>).storefrontManifest;
-}
-export default BaciBridgeEntryAdapter;
-`;
 }
 
 export function toWorkerStorefrontManifest(
@@ -242,9 +182,6 @@ export function compileExperienceWorkerRelease(
 ): Promise<CompiledStorefrontRelease> {
   const parsed = parseExperienceManifest(input.manifest);
   return compileStorefrontWorker(toWorkerStorefrontManifest(input), {
-    entryOverlaySource: buildBridgeEntryAdapterSource(
-      '__baci_prebundled_app__.js',
-      parsed.routes
-    ),
+    entryOverlaySource: buildBridgeEntryAdapterSource(parsed.routes),
   });
 }

@@ -1,0 +1,147 @@
+export const BRIDGE_PREBUNDLE_VIRTUAL_ENTRY = '__baci_prebundled_app__.js';
+
+const BRIDGE_OVERLAY_ROUTE_VIEWS = new Set([
+  'home',
+  'collection',
+  'product',
+  'search',
+  'cart',
+  'editorial',
+]);
+
+export function buildBridgeEntryAdapterSource(
+  originalRoutes: ReadonlyArray<{ path: string; view: string }>
+): string {
+  const canonicalRoutes = originalRoutes.map((route) => ({
+    path: route.path,
+    view: route.view,
+  }));
+  return `import { matchCategorizedStorefrontProductAlias, matchStorefrontRoute } from '@baci/experience-sdk';
+import Entry from "./${BRIDGE_PREBUNDLE_VIRTUAL_ENTRY}";
+const ORIGINAL_ROUTES = ${JSON.stringify(canonicalRoutes)} as const;
+function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
+  const detailObj = props.productDetail && typeof props.productDetail === 'object' ? (props.productDetail as Record<string, unknown>) : null;
+  const products =
+    Array.isArray(props.products) && props.products.length > 0
+      ? props.products
+      : detailObj
+        ? [detailObj]
+        : [];
+  const rev = typeof props.publicDataRevision === 'string' ? props.publicDataRevision : '0';
+  const canonicalPath = typeof props.pathname === 'string' ? props.pathname : '/';
+  const routePath = canonicalPath.split(/[?#]/)[0] || '/';
+  const detailSlug = detailObj && typeof detailObj.slug === 'string' ? detailObj.slug : undefined;
+  const matchedParams =
+    matchStorefrontRoute(routePath, ORIGINAL_ROUTES)?.params ??
+    (props.view === 'product'
+      ? matchCategorizedStorefrontProductAlias(routePath, ORIGINAL_ROUTES, detailSlug)?.params
+      : undefined) ??
+    {};
+  const route = props.route ?? {
+    epoch: 1,
+    routeId: typeof props.view === 'string' ? props.view : 'home',
+    canonicalPath,
+    params: {
+      ...matchedParams,
+      ...(props.params && typeof props.params === 'object' ? (props.params as Record<string, string>) : {}),
+    },
+    publicDataRevision: rev,
+  };
+  const catalog = props.catalog ?? {
+    revision: rev,
+    products: products.map((raw) => {
+      const p = (raw ?? {}) as Record<string, unknown>;
+      return {
+        ...p,
+        currency: typeof p.currency === 'string' ? p.currency : 'NGN',
+        image: typeof p.image === 'string' ? { assetId: p.image, alt: String(p.name ?? '') } : (p.image ?? null),
+        variants: Array.isArray(p.variants) ? p.variants : [],
+      };
+    }),
+  };
+  const Comp = Entry as unknown as (p: Record<string, unknown>) => JSX.Element;
+  return <Comp {...props} route={route} catalog={catalog} />;
+}
+if (Entry && (typeof Entry === 'object' || typeof Entry === 'function') && 'storefrontManifest' in Entry) {
+  (BaciBridgeEntryAdapter as unknown as Record<string, unknown>).storefrontManifest = (Entry as unknown as Record<string, unknown>).storefrontManifest;
+}
+export default BaciBridgeEntryAdapter;
+`;
+}
+
+import { StorefrontCompilerError } from './closed-graph-plugin';
+
+export function assertTrustedBridgeOverlaySource(source: string): void {
+  if (
+    typeof source !== 'string' ||
+    source.length === 0 ||
+    Buffer.byteLength(source, 'utf8') > 32 * 1024 ||
+    source.includes('\0')
+  ) {
+    throw new StorefrontCompilerError(
+      'GRAPH_ESCAPE_BLOCKED',
+      'Invalid bridge overlay source budget'
+    );
+  }
+  const routeMatch = source.match(
+    /^import \{ matchCategorizedStorefrontProductAlias, matchStorefrontRoute \} from '@baci\/experience-sdk';\nimport Entry from "\.\/__baci_prebundled_app__\.js";\nconst ORIGINAL_ROUTES = (\[[^\n]*\]) as const;\n/
+  );
+  if (!routeMatch?.[1]) {
+    throw new StorefrontCompilerError(
+      'GRAPH_ESCAPE_BLOCKED',
+      'Untrusted entryOverlaySource header rejected'
+    );
+  }
+  let parsedRoutes: unknown;
+  try {
+    parsedRoutes = JSON.parse(routeMatch[1]);
+  } catch {
+    throw new StorefrontCompilerError(
+      'GRAPH_ESCAPE_BLOCKED',
+      'Malformed entryOverlaySource route table'
+    );
+  }
+  if (
+    !Array.isArray(parsedRoutes) ||
+    parsedRoutes.length === 0 ||
+    parsedRoutes.length > 128
+  ) {
+    throw new StorefrontCompilerError(
+      'GRAPH_ESCAPE_BLOCKED',
+      'Invalid entryOverlaySource route bounds'
+    );
+  }
+  const validatedRoutes: { path: string; view: string }[] = [];
+  for (const item of parsedRoutes) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new StorefrontCompilerError(
+        'GRAPH_ESCAPE_BLOCKED',
+        'Invalid entryOverlaySource route entry'
+      );
+    }
+    const keys = Object.keys(item as Record<string, unknown>);
+    const routePath = (item as { path?: unknown }).path;
+    const view = (item as { view?: unknown }).view;
+    if (
+      keys.length !== 2 ||
+      typeof routePath !== 'string' ||
+      routePath.length === 0 ||
+      routePath.length > 240 ||
+      !/^\/(?:[a-zA-Z0-9_\-[\]/]*)$/.test(routePath) ||
+      typeof view !== 'string' ||
+      !BRIDGE_OVERLAY_ROUTE_VIEWS.has(view)
+    ) {
+      throw new StorefrontCompilerError(
+        'GRAPH_ESCAPE_BLOCKED',
+        'Invalid entryOverlaySource route descriptor'
+      );
+    }
+    validatedRoutes.push({ path: routePath, view });
+  }
+  if (buildBridgeEntryAdapterSource(validatedRoutes) !== source) {
+    throw new StorefrontCompilerError(
+      'GRAPH_ESCAPE_BLOCKED',
+      'Untrusted entryOverlaySource body rejected'
+    );
+  }
+}

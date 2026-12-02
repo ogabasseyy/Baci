@@ -37,6 +37,8 @@ export interface WorkerPreviewHarnessOptions {
   declaredAssets?: ReadonlyMap<string, PreviewDeclaredAsset>;
   isBindingActive?: () => Promise<boolean>;
   dispatchTimeoutMs?: number;
+  /** Server-side launches set true to require x-baci-preview-actor; loopback browser tabs authenticate via previewToken secret. */
+  requireActorHeader?: boolean;
 }
 
 export async function startWorkerPreviewHarness(
@@ -94,7 +96,10 @@ export async function startWorkerPreviewHarness(
   const dispatchAuthorized = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     const headerActor = request.headers.get('x-baci-preview-actor');
-    if (headerActor && headerActor !== options.ownerUserId) {
+    if (
+      (options.requireActorHeader && headerActor !== options.ownerUserId) ||
+      (headerActor && headerActor !== options.ownerUserId)
+    ) {
       return Response.json(
         { error: 'Forbidden' },
         { status: 403, headers: { 'cache-control': 'no-store' } }
@@ -182,9 +187,10 @@ export async function startWorkerPreviewHarness(
       for (const [k, v] of mfRes.headers.entries()) outHeaders.set(k, v);
       outHeaders.set('cache-control', 'private, no-store');
       if (queryToken) {
+        const secureAttr = url.protocol === 'https:' ? '; Secure' : '';
         outHeaders.append(
           'set-cookie',
-          `baci_worker_preview=${options.previewToken}; Path=/; HttpOnly; SameSite=Lax`
+          `baci_worker_preview=${options.previewToken}; Path=/; HttpOnly; SameSite=Lax${secureAttr}`
         );
       }
       return new Response(bodyBytes, {
@@ -214,15 +220,11 @@ export async function startWorkerPreviewHarness(
     fetch: dispatchAuthorized,
     isDisposed: () => disposed,
     listenLocal(): Promise<string> {
-      if (closing) {
+      if (closing)
         return Promise.reject(new Error('Preview harness is closed'));
-      }
-      if (httpServer) {
-        const existing = httpServer.address();
-        if (existing && typeof existing !== 'string') {
-          return Promise.resolve(`http://127.0.0.1:${existing.port}`);
-        }
-      }
+      const existing = httpServer?.address();
+      if (existing && typeof existing !== 'string')
+        return Promise.resolve(`http://127.0.0.1:${existing.port}`);
       if (pendingListen) return pendingListen;
 
       const bindPromise = (async () => {

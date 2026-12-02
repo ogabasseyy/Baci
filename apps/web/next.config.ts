@@ -140,6 +140,9 @@ const nextConfig: NextConfig = {
     'jspdf-autotable',
     'sharp',
     'expo-server-sdk',
+    'miniflare',
+    'workerd',
+    'esbuild',
   ],
 
   // Enable React Compiler for automatic memoization (Next.js 16 stable)

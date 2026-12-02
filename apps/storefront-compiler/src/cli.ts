@@ -1,6 +1,8 @@
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { compileStorefrontWorker } from './compiler/compile-storefront';
 
-export const MAX_STDIN_BYTES = 32 * 1024 * 1024;
+export const MAX_STDIN_BYTES = 8 * 1024 * 1024;
 
 async function readStdinUtf8(maxBytes = MAX_STDIN_BYTES): Promise<string> {
   const chunks: Buffer[] = [];
@@ -9,7 +11,7 @@ async function readStdinUtf8(maxBytes = MAX_STDIN_BYTES): Promise<string> {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.byteLength;
     if (total > maxBytes) {
-      throw new Error('Compiler stdin payload exceeded 32 MiB wire limit');
+      throw new Error('Compiler stdin payload exceeded 8 MiB wire limit');
     }
     chunks.push(buf);
   }
@@ -23,9 +25,23 @@ async function main(): Promise<void> {
   process.stdout.write(`${JSON.stringify(compiled)}\n`);
 }
 
-main().catch((error: unknown) => {
-  const message =
-    error instanceof Error ? error.message : 'Storefront compilation failed';
-  process.stderr.write(`${JSON.stringify({ error: message })}\n`);
-  process.exitCode = 1;
-});
+const isDirectEntry = (() => {
+  try {
+    return (
+      Boolean(process.argv[1]) &&
+      realpathSync(process.argv[1]) ===
+        realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
+  }
+})();
+
+if (isDirectEntry) {
+  main().catch((error: unknown) => {
+    const message =
+      error instanceof Error ? error.message : 'Storefront compilation failed';
+    process.stderr.write(`${JSON.stringify({ error: message })}\n`);
+    process.exitCode = 1;
+  });
+}

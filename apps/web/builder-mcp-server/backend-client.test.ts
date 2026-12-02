@@ -131,3 +131,21 @@ it('retains caller cancellation and a finite deadline for build finalization', a
     timeout.mockRestore();
   }
 });
+
+it('admits >100 KiB begin_experience_upload payloads while rejecting >64 KiB legacy tool inputs', async () => {
+  const fetchImpl = vi
+    .fn()
+    .mockResolvedValue(Response.json({ status: 'ok', value: {} }));
+  const execute = createBuilderBackendClient({ fetchImpl });
+  await expect(
+    execute('outer.fixture', 'list_storefronts', { pad: 'x'.repeat(70_000) })
+  ).rejects.toThrow('Invalid backend request');
+  expect(fetchImpl).not.toHaveBeenCalled();
+
+  await expect(
+    execute('outer.fixture', 'begin_experience_upload', {
+      manifest: { content: 'x'.repeat(120_000) },
+    })
+  ).resolves.toEqual({ status: 'ok', value: {} });
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});

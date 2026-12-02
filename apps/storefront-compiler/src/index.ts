@@ -4,6 +4,10 @@ export {
   isProhibitedImportSpecifier,
 } from './compiler/banned-specifiers';
 export {
+  assertTrustedBridgeOverlaySource,
+  buildBridgeEntryAdapterSource,
+} from './compiler/bridge-entry-overlay';
+export {
   type CompiledStorefrontRelease,
   compileStorefrontWorker,
   StorefrontCompilerError,

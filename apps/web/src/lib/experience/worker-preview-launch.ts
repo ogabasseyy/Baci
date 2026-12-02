@@ -114,6 +114,7 @@ export async function consumeWorkerPreviewLaunch(
           release: input.release,
           dispatchTimeoutMs: deadlineMs,
           anonClient: catalogClient,
+          requireActorHeader: Boolean(ctx.actorUserId),
         });
       } catch {
         throw new Error('BUILD_FAILED');
@@ -182,7 +183,8 @@ export async function consumeWorkerPreviewLaunch(
         ctx,
         serverBootstrap,
         assetEntries,
-        catalogClient
+        catalogClient,
+        { deadlineMs: Math.min(Math.max(deadlineMs, 250), 3500) }
       );
       rewritten = await retainWorkerPreviewCatalogImages({
         html: rewritten,

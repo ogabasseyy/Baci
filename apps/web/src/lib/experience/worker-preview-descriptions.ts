@@ -1,4 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { mapPreviewAssetUrl } from './worker-preview-html';
+
+export { mapPreviewAssetUrl };
 
 const MAX_PREVIEW_DESCRIPTION_CHARS = 16384;
 const MAX_TOTAL_DESCRIPTION_BYTES = 786432;
@@ -19,19 +22,14 @@ function clampAggregateDescriptions(
     (p) => typeof p.description === 'string' && p.description.length > 0
   );
   if (entries.length === 0) return;
-  for (const p of entries) {
+  for (const p of entries)
     p.description = sliceCleanUtf16(
       p.description as string,
       MAX_PREVIEW_DESCRIPTION_CHARS
     );
-  }
   const measure = () =>
     entries.reduce(
-      (sum, p) =>
-        sum +
-        (typeof p.description === 'string'
-          ? Buffer.byteLength(p.description, 'utf8')
-          : 0),
+      (sum, p) => sum + Buffer.byteLength(String(p.description ?? ''), 'utf8'),
       0
     );
   let cap = Math.max(
@@ -39,15 +37,13 @@ function clampAggregateDescriptions(
     Math.floor(MAX_TOTAL_DESCRIPTION_BYTES / entries.length)
   );
   while (measure() > MAX_TOTAL_DESCRIPTION_BYTES && cap >= 64) {
-    for (const p of entries) {
+    for (const p of entries)
       p.description = sliceCleanUtf16(p.description as string, cap);
-    }
     if (measure() <= MAX_TOTAL_DESCRIPTION_BYTES) break;
     cap = Math.floor(cap / 2);
   }
-  if (measure() > MAX_TOTAL_DESCRIPTION_BYTES) {
+  if (measure() > MAX_TOTAL_DESCRIPTION_BYTES)
     for (const p of entries) delete p.description;
-  }
 }
 
 export function serializeBoundedPreviewDocument(
@@ -129,9 +125,28 @@ export function serializeBoundedPreviewDocument(
       ];
       let lo = 0;
       let hi = prioritized.length;
+      const upstreamTotal =
+        rawCat.facets &&
+        typeof rawCat.facets === 'object' &&
+        typeof (rawCat.facets as { totalMatches?: unknown }).totalMatches ===
+          'number'
+          ? (rawCat.facets as { totalMatches: number }).totalMatches
+          : prioritized.length;
+      const preservedFacets =
+        rawCat.facets && typeof rawCat.facets === 'object'
+          ? {
+              ...(rawCat.facets as Record<string, unknown>),
+              totalMatches: Math.max(upstreamTotal, prioritized.length),
+            }
+          : undefined;
       let best = build({
         ...nextStateBase,
-        previewCatalog: { ...rawCat, products: [] },
+        previewCatalog: {
+          ...rawCat,
+          products: [],
+          incomplete: true,
+          ...(preservedFacets ? { facets: preservedFacets } : {}),
+        },
       });
       while (lo <= hi) {
         const mid = Math.floor((lo + hi) / 2);
@@ -141,14 +156,10 @@ export function serializeBoundedPreviewDocument(
           previewCatalog: {
             ...rawCat,
             products: sliced,
-            ...(rawCat.facets && typeof rawCat.facets === 'object'
-              ? {
-                  facets: {
-                    ...(rawCat.facets as Record<string, unknown>),
-                    totalMatches: sliced.length,
-                  },
-                }
+            ...(sliced.length < prioritized.length || rawCat.incomplete
+              ? { incomplete: true }
               : {}),
+            ...(preservedFacets ? { facets: preservedFacets } : {}),
           },
         });
         if (Buffer.byteLength(attempt, 'utf8') <= MAX_PREVIEW_DOCUMENT_BYTES) {
@@ -162,24 +173,6 @@ export function serializeBoundedPreviewDocument(
     }
   }
   return initial;
-}
-
-export function mapPreviewAssetUrl(
-  rawUrl: unknown,
-  assetId: unknown,
-  assetEntries: Readonly<Record<string, string>>
-): string {
-  if (typeof assetId === 'string' && assetEntries[assetId]) {
-    return new URL(assetEntries[assetId]).href;
-  }
-  if (typeof rawUrl === 'string' && rawUrl.length > 0) {
-    const match = rawUrl.match(/\/assets\/([a-z0-9-]{1,80})$/i);
-    if (match?.[1] && assetEntries[match[1]]) {
-      return new URL(assetEntries[match[1]]).href;
-    }
-    return rawUrl;
-  }
-  return '';
 }
 
 interface ProductTableBuilder {
@@ -203,8 +196,15 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
   byId: Map<string, Record<string, unknown>>;
   anonClient?: SupabaseClient;
   supabase?: unknown;
+  deadlineAt?: number;
 }): Promise<void> {
-  const { merchantId, byId, anonClient, supabase } = options;
+  const {
+    merchantId,
+    byId,
+    anonClient,
+    supabase,
+    deadlineAt = Number.POSITIVE_INFINITY,
+  } = options;
   if (byId.size === 0) return;
 
   const missingIds = [...byId.entries()]
@@ -227,17 +227,22 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
   );
 
   for (const db of candidates) {
+    if (Date.now() >= deadlineAt) break;
     let loadedAny = false;
     let aborted = false;
     try {
       const pageSize = 100;
       for (
         let offset = 0;
-        offset < missingIds.length && !aborted;
+        offset < missingIds.length && !aborted && Date.now() < deadlineAt;
         offset += 100
       ) {
         const batch = missingIds.slice(offset, offset + 100);
-        for (let pageIdx = 0; pageIdx < 10; pageIdx++) {
+        for (
+          let pageIdx = 0;
+          pageIdx < 10 && Date.now() < deadlineAt;
+          pageIdx++
+        ) {
           const base = db
             .from?.('products')
             .select('id, description')

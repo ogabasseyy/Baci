@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createOgabasseyStorefrontManifest } from './benchmark/ogabassey-catalog-fixture';
+import { MAX_STDIN_BYTES } from './cli';
 
 function runBuiltCli(
   inputJson: string,
@@ -134,5 +135,6 @@ describe('storefront-compiler CLI entrypoint', () => {
     const badRes = await runBuiltCli('{malformed', cliPath);
     expect(badRes.code).toBe(1);
     expect(JSON.parse(badRes.stderr)).toHaveProperty('error');
+    expect(MAX_STDIN_BYTES).toBe(8 * 1024 * 1024);
   });
 });

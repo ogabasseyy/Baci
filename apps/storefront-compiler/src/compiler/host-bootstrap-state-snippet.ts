@@ -250,11 +250,17 @@ function deriveNextRenderProps(prevProps, routeObj, catalogObj, assetsTarget, en
     const allowSingleNarrowSku = hasCatalog && products.length === 1;
     productDetail = products.find((p) => matchesBootstrapProductTarget(p, matched, routeObj, pathname, allowSingleNarrowSku)) || null;
   }
-  const effectiveView = view === 'product' && (hasCanonical || hasCatalog) && !productDetail ? 'not_found' : view;
+  const isIncompleteCatalog = hasCatalog
+    ? Boolean(catalogObj?.incomplete)
+    : Boolean(prevProps.snapshotIncomplete);
+  const effectiveView =
+    view === 'product' && (hasCanonical || hasCatalog) && !productDetail && !isIncompleteCatalog
+      ? 'not_found'
+      : view;
   let title = prevProps.title;
   const sameRouteView = pathname === prevProps.pathname && effectiveView === prevProps.view && typeof prevProps.title === 'string' && prevProps.title.length > 0;
   if ((hasCanonical || hasCatalog) && (!sameRouteView || (effectiveView === 'product' && productDetail && prevProps.title !== productDetail.name))) {
-    if (effectiveView === 'product') title = productDetail ? productDetail.name : 'Product Not Found';
+    if (effectiveView === 'product') title = productDetail ? productDetail.name : (mergedParams.productSlug || mergedParams.slug || mergedParams.handle || mergedParams.productId || mergedParams.sku || (isIncompleteCatalog ? 'Product' : 'Product Not Found'));
     else if (effectiveView === 'not_found') title = 'Page Not Found';
     else if (effectiveView === 'home') title = 'Featured Devices';
     else if (effectiveView === 'search') title = 'Search Catalog';
@@ -278,6 +284,7 @@ function deriveNextRenderProps(prevProps, routeObj, catalogObj, assetsTarget, en
     facets,
     productDetail,
     publicDataRevision,
+    snapshotIncomplete: isIncompleteCatalog,
     ...(routeObj ? { route: routeObj } : {}),
   };
   if (enrichedCache) rememberEnrichedProducts(enrichedCache, nextState, false);

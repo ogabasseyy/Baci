@@ -57,7 +57,13 @@ export function createExperienceGateway(deps: {
     if (experienceToolPolicy[name].scopes.some((s) => !identity.scopes.has(s)))
       return send(experienceError('INSUFFICIENT_SCOPE'), 403);
     if (!limit(identity)) return send(experienceError('RATE_LIMITED'), 429);
-    const body = await readBoundedJsonBody(request, 65536);
+    const maxBodyBytes =
+      name === 'begin_experience_upload' || name === 'read_experience'
+        ? 8 * 1024 * 1024
+        : name === 'write_experience_chunk'
+          ? 131072
+          : 65536;
+    const body = await readBoundedJsonBody(request, maxBodyBytes);
     if (!body.ok)
       return send(
         experienceError('INVALID_REQUEST'),

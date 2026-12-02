@@ -21,6 +21,44 @@ const allowedOrigins = new Set([
   'https://usebaci.com',
   'https://mcp.usebaci.com',
 ]);
+const DEFAULT_MCP_REQUEST_BYTES = 65536;
+const EXPERIENCE_SOURCE_REQUEST_BYTES = 8 * 1024 * 1024;
+const EXPERIENCE_CHUNK_REQUEST_BYTES = 131072;
+
+function resolveAllowedMcpBodyBytes(
+  parsed: unknown,
+  experienceEnabled: boolean,
+  authenticated: boolean
+): number {
+  if (
+    !experienceEnabled ||
+    !authenticated ||
+    !parsed ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed)
+  ) {
+    return DEFAULT_MCP_REQUEST_BYTES;
+  }
+  const rpc = parsed as { method?: unknown; params?: unknown };
+  if (
+    rpc.method !== 'tools/call' ||
+    !rpc.params ||
+    typeof rpc.params !== 'object'
+  ) {
+    return DEFAULT_MCP_REQUEST_BYTES;
+  }
+  const toolName = (rpc.params as { name?: unknown }).name;
+  if (
+    toolName === 'begin_experience_upload' ||
+    toolName === 'read_experience'
+  ) {
+    return EXPERIENCE_SOURCE_REQUEST_BYTES;
+  }
+  if (toolName === 'write_experience_chunk') {
+    return EXPERIENCE_CHUNK_REQUEST_BYTES;
+  }
+  return DEFAULT_MCP_REQUEST_BYTES;
+}
 export function createBuilderMcpHttpHandler(
   deps: Pick<BuilderMcpDependencies, 'executeBuilderTool' | 'experience'> & {
     verifyAccessToken: (token: string) => Promise<void>;
@@ -136,6 +174,10 @@ export function createBuilderMcpHttpHandler(
         reply(res, 415, 'JSON required');
         return;
       }
+      const streamBudget =
+        deps.experience?.enabled && token
+          ? EXPERIENCE_SOURCE_REQUEST_BYTES
+          : DEFAULT_MCP_REQUEST_BYTES;
       let body: unknown;
       let size = 0;
       const chunks: Buffer[] = [];
@@ -143,7 +185,7 @@ export function createBuilderMcpHttpHandler(
         for await (const chunk of req) {
           const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
           size += bytes.length;
-          if (size > 65536) {
+          if (size > streamBudget) {
             // Returning from this for-await closes the Readable iterator, which
             // destroys IncomingMessage by default (destroyOnReturn is not disabled).
             reply(res, 413, 'Request too large');
@@ -158,6 +200,17 @@ export function createBuilderMcpHttpHandler(
         );
       } catch {
         reply(res, 400, 'Invalid JSON');
+        return;
+      }
+      if (
+        size >
+        resolveAllowedMcpBodyBytes(
+          body,
+          Boolean(deps.experience?.enabled),
+          Boolean(token)
+        )
+      ) {
+        reply(res, 413, 'Request too large');
         return;
       }
       const controller = new AbortController();

@@ -122,20 +122,36 @@ async function mergeEnrichedRouteWithLiveBootstrap(
   const allowCacheWrite = options?.allowCacheWrite !== false;
   const verifyHostProduct = typeof options?.verifyHostProduct === 'function' ? options.verifyHostProduct : null;
   const baseRows = Array.isArray(enrichedValue.products) ? enrichedValue.products : [];
+  const effectiveAssetsTarget = allowCacheWrite ? assetsTarget : { ...(assetsTarget || {}) };
+  const isIncompleteSnap = Boolean(enrichedValue.snapshotIncomplete);
+  const fetchMissingHostDetail = async () => {
+    if (enrichedValue.view !== 'product' || !verifyHostProduct || !targetPathname) return { detail: null, missing: false };
+    const tail = targetPathname.replace(/^\\/+|\\/+$/g, '').split('/').filter(Boolean).pop() || '';
+    if (!tail) return { detail: null, missing: false };
+    const res = await Promise.resolve(verifyHostProduct(tail)).catch(() => null);
+    if (res && res.status === 'ok' && res.value && typeof res.value === 'object') {
+      return { detail: normalizeHostBootstrapProduct(res.value, effectiveAssetsTarget, res.value.categorySlug || '', enrichedCache, allowCacheWrite), missing: false };
+    }
+    return { detail: null, missing: Boolean(res && res.status === 'error' && res.code === 'NOT_FOUND') };
+  };
   const hostRows = Array.isArray(liveBootstrap?.catalog?.products) ? liveBootstrap.catalog.products : null;
   if (!hostRows) {
+    const hostLookup = !enrichedValue.productDetail ? await fetchMissingHostDetail() : { detail: null, missing: false };
+    const fallbackDetail = enrichedValue.productDetail ?? hostLookup.detail;
+    const confirmedHostMissing = hostLookup.missing;
     if (enrichedCache && allowCacheWrite) {
       rememberEnrichedProducts(enrichedCache, {
         products: baseRows,
-        productDetail: enrichedValue.productDetail ?? null,
+        productDetail: fallbackDetail,
       });
     }
     return {
       products: baseRows,
       facets: enrichedValue.facets || buildFacetsFromProducts(baseRows),
-      productDetail: enrichedValue.productDetail ?? null,
-      title: enrichedValue.title,
-      view: enrichedValue.view,
+      productDetail: fallbackDetail,
+      title: fallbackDetail?.name || (confirmedHostMissing ? 'Product Not Found' : enrichedValue.title),
+      view: confirmedHostMissing ? 'not_found' : enrichedValue.view,
+      ...(isIncompleteSnap && !confirmedHostMissing ? { snapshotIncomplete: true } : {}),
     };
   }
   const hasBootRoutePath =
@@ -166,7 +182,6 @@ async function mergeEnrichedRouteWithLiveBootstrap(
       if (typeof h.slug === 'string' && h.slug) hostBySlug.set(h.slug, h);
     }
   }
-  const effectiveAssetsTarget = allowCacheWrite ? assetsTarget : { ...(assetsTarget || {}) };
   const verifiedBySlug = new Map();
   const resolveUncappedRow = async (row, isExhaustive) => {
     if (!row || typeof row !== 'object') return null;
@@ -205,13 +220,28 @@ async function mergeEnrichedRouteWithLiveBootstrap(
       if (chunk[j]) products.push(chunk[j]);
     }
   }
-  const productDetail = enrichedValue.productDetail
+  let confirmedUncappedMissing = false;
+  let productDetail = enrichedValue.productDetail
     ? await resolveUncappedRow(enrichedValue.productDetail, isExhaustiveDetail)
     : null;
+  if (!productDetail && enrichedValue.view === 'product' && !isExhaustiveDetail) {
+    const tail = targetPathname.replace(/^\\/+|\\/+$/g, '').split('/').filter(Boolean).pop() || '';
+    const liveMatch = (tail && (hostBySlug.get(tail) || hostById.get(tail))) || null;
+    if (liveMatch) {
+      productDetail = normalizeHostBootstrapProduct(liveMatch, effectiveAssetsTarget, liveMatch.categorySlug || '', enrichedCache, allowCacheWrite);
+    } else {
+      const hostLookup = await fetchMissingHostDetail();
+      productDetail = hostLookup.detail;
+      confirmedUncappedMissing = hostLookup.missing;
+    }
+  }
   if (enrichedCache && allowCacheWrite) {
     rememberEnrichedProducts(enrichedCache, { products, productDetail });
   }
-  const isMissingProd = enrichedValue.view === 'product' && !productDetail;
+  const isMissingProd =
+    enrichedValue.view === 'product' &&
+    !productDetail &&
+    (isExhaustiveDetail || confirmedUncappedMissing || !isIncompleteSnap);
   const facets =
     products.length === baseRows.length && enrichedValue.facets
       ? enrichedValue.facets
@@ -220,8 +250,9 @@ async function mergeEnrichedRouteWithLiveBootstrap(
     products,
     facets,
     productDetail,
-    title: isMissingProd ? 'Product Not Found' : enrichedValue.title,
+    title: isMissingProd ? 'Product Not Found' : (productDetail?.name || enrichedValue.title),
     view: isMissingProd ? 'not_found' : enrichedValue.view,
+    ...(isIncompleteSnap && !isExhaustiveList && !isExhaustiveDetail ? { snapshotIncomplete: true } : {}),
   };
 }
 `;

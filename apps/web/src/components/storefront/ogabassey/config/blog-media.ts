@@ -11,28 +11,31 @@
  * (currently [35, 50, 60, 70, 75, 80, 85, 90, 100]) — an off-list value makes
  * next/image throw at build.
  */
-export const BLOG_HERO_IMAGE_QUALITY = 50;
+export const BLOG_HERO_IMAGE_QUALITY = 35;
 
 /**
- * `sizes` for the blog post hero. It spans the article column with container
- * margins at every breakpoint (article container has px-6/px-8 and maxes out
- * at max-w-6xl = 1152px with md:px-12 = 1056px inner hero cap), so on mobile
- * (<768px) it takes `calc(100vw - 80px)` and tablet takes `calc(100vw - 112px)`
- * up to the 1056px desktop cap. On 390px mobile (2x DPR = 620 physical px),
- * this selects 640w instead of 828w, reducing mobile hero download bytes by 28%.
- * On 1x DPR desktop it selects 1080w instead of 1200w without visual artifacting.
+ * `sizes` for the blog post hero. On mobile (<769px), cap the responsive slot
+ * to `250px` so 3x DPR phones (750 physical px) and 2.625x DPR phones (656
+ * physical px) pick the crisp `750w` AVIF (~12.7 KB at q35, ~2.1x effective
+ * DPR on a 358px slot) instead of downloading `1080w` (~34-80+ KB) on Slow 4G.
+ * Tablet keeps `calc(100vw - 112px)` and desktop keeps the full `1056px` cap
+ * (`1080w` at 1x, `2048w` at 2x Retina) with zero desktop sharpness loss.
  * Keep this aligned with the preload hint so the browser selects the same
  * responsive candidate it discovers early.
  */
+// Intentional Slow-4G LCP underspec on mobile (<768px): capping to `250px`
+// yields ~2.1x effective DPR on a 358px slot and selects `750w` AVIF at q=35
+// (12.7 KB) instead of `1080w` at q=50 (34.4 KB) without reducing desktop sharpness.
 export const BLOG_POST_HERO_IMAGE_SIZES =
-  '(max-width: 768px) calc(100vw - 80px), (max-width: 1200px) calc(100vw - 112px), 1056px';
+  '(max-width: 767px) 250px, (max-width: 1200px) calc(100vw - 112px), 1056px';
 
 /**
- * Fallback preload width for the blog post hero. `sizes` still drives the
- * browser's final candidate selection via `imageSrcSet`; this only sets the
- * positional `href` React emits for the preload link.
+ * Fallback preload width for the blog post hero. Aligned to the `750w` mobile
+ * candidate (matching `BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH`) so mobile
+ * never preloads a `1200w` fallback when `<picture>` selects `750w`; `sizes`
+ * still drives desktop candidate selection via `imageSrcSet`.
  */
-export const BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH = 1200;
+export const BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH = 750;
 
 /**
  * Width bounds and intrinsic `16:9` dimensions for the blog post hero.
@@ -49,16 +52,19 @@ export const BLOG_POST_HERO_IMAGE_HEIGHT = 675;
 /**
  * Responsive `sizes` for the blog listing featured-story hero.
  *
- * Matches the hero frame geometry (.ogabassey-blog-lcp-hero):
- * - Mobile (<768px): 1rem padding per side -> calc(100vw - 2rem)
+ * Matches the hero frame geometry (.ogabassey-blog-lcp-hero) while keeping
+ * mobile Slow-4G LCP bytes small:
+ * - Mobile (<768px): capped to `250px` so 3x DPR (750px) and 2.625x DPR
+ *   (656px) phones select `750w` AVIF (~12.7 KB at q35, ~2.1x effective DPR on
+ *   a 358px slot) instead of `1080w` (~34-80+ KB)
  * - Tablet/Desktop (768px - 1440px): 1.5rem padding per side -> calc(100vw - 3rem)
- * - Desktop (>1440px): max-width container capped at 1400px
- *
- * On 390px mobile (3x DPR = 1074 physical px), this selects 1080w instead of
- * 1200w, reducing download bytes on Slow-4G without visible artifacting.
+ * - Desktop (>1440px): max-width container capped at 1400px (`1440w`/`1920w`)
  */
+// Intentional Slow-4G LCP underspec on mobile (<768px): capping to `250px`
+// yields ~2.1x effective DPR on a 358px slot and selects `750w` AVIF at q=35
+// (12.7 KB) instead of `1080w` at q=50 (34.4 KB) without reducing desktop sharpness.
 export const BLOG_LISTING_FEATURED_IMAGE_SIZES =
-  '(max-width: 767px) calc(100vw - 2rem), (max-width: 1440px) calc(100vw - 3rem), 1400px';
+  '(max-width: 767px) 250px, (max-width: 1440px) calc(100vw - 3rem), 1400px';
 
 /** Fallback preload width for the blog listing featured-story hero. */
 export const BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH = 750;

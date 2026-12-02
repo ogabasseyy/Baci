@@ -112,4 +112,43 @@ describe('edge-shard-claim', () => {
     expect(map.has('dev:new')).toBe(false);
     expect(map.get(EDGE_CLAIM_RETENTION_KEY)).toBe(priorWatermark);
   });
+
+  it('expires provisional unique_owner claims after provisionalExpiresAtMs for another customer', async () => {
+    const { storage } = makeStorage();
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'unique_owner',
+        key: 'dev:prov',
+        ownerId: 'cust-1',
+        conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+        conflictMessage: 'taken',
+        provisionalExpiresAtMs: 31_000,
+        nowMs: 1_000,
+      })
+    ).toEqual({ ok: true, created: true });
+
+    // Before 31_000 -> another customer is rejected
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'unique_owner',
+        key: 'dev:prov',
+        ownerId: 'cust-2',
+        conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+        conflictMessage: 'taken',
+        nowMs: 20_000,
+      })
+    ).toMatchObject({ ok: false, status: 409 });
+
+    // At/after 31_000 -> abandoned provisional expires and cust-2 can claim
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'unique_owner',
+        key: 'dev:prov',
+        ownerId: 'cust-2',
+        conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+        conflictMessage: 'taken',
+        nowMs: 31_000,
+      })
+    ).toEqual({ ok: true, created: true });
+  });
 });

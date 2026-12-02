@@ -193,7 +193,7 @@ export async function POST(
 
   const parsedAdmission = quizEdgeAdmissionRpcResultSchema.safeParse(data);
   if (!parsedAdmission.success) {
-    await reconcileInvalidProjectionOnEdge({
+    const reconcileRes = await reconcileInvalidProjectionOnEdge({
       reserved: preReservedEdge,
       edgeBaseUrl,
       eventId,
@@ -204,11 +204,12 @@ export async function POST(
     logger.error({
       event: 'check_in_quiz_event_v2_invalid_projection',
       issues: parsedAdmission.error.issues,
+      reconciled: reconcileRes.status !== 503,
       message: 'check_in_quiz_event_v2 returned an invalid projection',
       eventId,
       userId: auth.user.id,
     });
-    return withCookie(rpcErrorResponse());
+    return withCookie(reconcileRes);
   }
 
   const admission = parsedAdmission.data;

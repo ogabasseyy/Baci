@@ -170,8 +170,8 @@ export async function reconcileInvalidProjectionOnEdge(params: {
   checkInRequestId: string;
   deviceHash: string;
   rawData: unknown;
-}): Promise<void> {
-  if (!params.reserved) return;
+}): Promise<NextResponse> {
+  if (!params.reserved) return rpcErrorResponse();
   const rawObj =
     params.rawData && typeof params.rawData === 'object'
       ? (params.rawData as { admissionId?: unknown; endsAt?: unknown })
@@ -181,7 +181,7 @@ export async function reconcileInvalidProjectionOnEdge(params: {
   const retentionExpiresAtMs = Number.isFinite(rawEndsAtMs)
     ? rawEndsAtMs + 7 * 24 * 60 * 60 * 1000
     : Date.now() + RECONCILE_FALLBACK_RETENTION_MS;
-  await finalizeOriginAdmissionOnEdge({
+  const reconciled = await finalizeOriginAdmissionOnEdge({
     edgeBaseUrl: params.edgeBaseUrl,
     coordinatorSecret: params.reserved.coordinatorSecret,
     eventId: params.eventId,
@@ -193,4 +193,14 @@ export async function reconcileInvalidProjectionOnEdge(params: {
       : {}),
     retentionExpiresAtMs,
   });
+  if (!reconciled) {
+    return NextResponse.json(
+      {
+        error: 'Could not reconcile quiz edge admission',
+        code: 'QUIZ_ADMISSION_SYNC_UNAVAILABLE',
+      },
+      { status: 503 }
+    );
+  }
+  return rpcErrorResponse();
 }

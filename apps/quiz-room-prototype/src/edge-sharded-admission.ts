@@ -127,6 +127,10 @@ export async function admitAcrossShardedEdgeStores(params: {
     ? `email:${params.eventId}:${params.normalizedEmailHash}`
     : null;
 
+  const provisionalExp = params.provisional
+    ? params.nowMs + PROVISIONAL_TTL_MS
+    : undefined;
+
   const devClaim = await postShardClaim(params.getCoordinatorStub, devShard, {
     kind: 'unique_owner',
     key: devKey,
@@ -135,6 +139,9 @@ export async function admitAcrossShardedEdgeStores(params: {
     conflictMessage:
       'This device is already registered to another player for this quiz',
     retentionExpiresAtMs: params.retentionExpiresAtMs,
+    ...(provisionalExp !== undefined
+      ? { provisionalExpiresAtMs: provisionalExp, nowMs: params.nowMs }
+      : { nowMs: params.nowMs }),
   });
 
   let emailCreated = false;
@@ -151,6 +158,9 @@ export async function admitAcrossShardedEdgeStores(params: {
           conflictMessage:
             'An account with this email is already admitted to this quiz',
           retentionExpiresAtMs: params.retentionExpiresAtMs,
+          ...(provisionalExp !== undefined
+            ? { provisionalExpiresAtMs: provisionalExp, nowMs: params.nowMs }
+            : { nowMs: params.nowMs }),
         }
       );
       emailCreated = Boolean(emailClaim.created);

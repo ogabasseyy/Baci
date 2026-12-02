@@ -77,6 +77,30 @@ describe('edge-shard-customer-claim', () => {
       code: 'QUIZ_DEVICE_BINDING_CONFLICT',
       status: 409,
     });
+
+    // Privacy deletion fence rejects finalize atomically with 403
+    const { txn: fencedTxn } = makeTxn({
+      'cust:e1:cust-1': committed,
+      'deleted_cust:e1:cust-1': 5_000,
+    });
+    const fencedRes = await handleFinalizeAdmissionInTxn(
+      fencedTxn,
+      {
+        kind: 'finalize_admission',
+        key: 'cust:e1:cust-1',
+        deletionFenceKey: 'deleted_cust:e1:cust-1',
+        checkInRequestId: 'edge-req-1',
+        deviceHash: DEV_1,
+        retentionExpiresAtMs: 9_000,
+      },
+      9_000,
+      bump
+    );
+    expect(fencedRes.outcome).toMatchObject({
+      ok: false,
+      code: 'QUIZ_CUSTOMER_DELETED',
+      status: 403,
+    });
   });
 
   it('tracks adopted emails and surfaces staleDeviceHashes on retry after expired provisional replacement', async () => {

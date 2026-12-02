@@ -36,6 +36,17 @@ export async function handleFinalizeAdmissionInTxn(
   createdNew: boolean;
   nextExpiry: number;
 }> {
+  if (
+    req.deletionFenceKey &&
+    (await txn.get<number>(req.deletionFenceKey)) !== undefined
+  ) {
+    return fail(
+      'QUIZ_CUSTOMER_DELETED',
+      'Account is no longer eligible for this quiz',
+      403,
+      retAt
+    );
+  }
   const existing = await txn.get<StoredEdgeAdmission>(req.key);
   if (!existing) {
     return fail(

@@ -28,10 +28,6 @@ export async function scheduleShardRetentionAlarm(
   await ensureShardAlarmAt(storage, nextExpiry);
 }
 
-/**
- * Matches `resolveQuizDevice` in `apps/web/src/lib/quiz/quiz-device-hash.ts`:
- * HMAC-SHA256(pepper, `native:${fingerprint.toLowerCase()}`).
- */
 export async function computePepperedDeviceHash(
   fingerprint: string,
   pepper: string
@@ -138,8 +134,14 @@ export async function purgeAtomicKeyInShard(
       }
       return { deleted: true, previous };
     }
-    if (expectedOwnerId !== undefined && previous !== expectedOwnerId) {
-      return { deleted: false, previous };
+    if (expectedOwnerId !== undefined) {
+      const owner =
+        typeof previous === 'string'
+          ? previous
+          : (previous as { ownerId?: string } | null)?.ownerId;
+      if (owner !== expectedOwnerId) {
+        return { deleted: false, previous };
+      }
     }
     await txn.delete(key);
     return { deleted: true, previous };
@@ -197,19 +199,14 @@ async function purgeSingleDeletedCustomer(
   const prev = readBody?.previous;
   if (!prev) return;
 
-  const deviceHashes = new Set<string>();
+  const deviceHashes = new Set<string>(prev.staleDeviceHashes ?? []);
   if (prev.deviceHash) deviceHashes.add(prev.deviceHash);
-  for (const d of prev.staleDeviceHashes ?? []) {
-    if (d) deviceHashes.add(d);
-  }
-  const emailHashes = new Set<string>();
+  const emailHashes = new Set<string>(prev.normalizedEmailHashes ?? []);
   if (prev.normalizedEmailHash) emailHashes.add(prev.normalizedEmailHash);
-  for (const h of prev.normalizedEmailHashes ?? []) {
-    if (h) emailHashes.add(h);
-  }
 
   const followups: Promise<Response>[] = [];
   for (const deviceHash of deviceHashes) {
+    if (!deviceHash) continue;
     followups.push(
       getCoordinatorStub(
         `edge-adm-dev:${eventId}:${deviceHash.slice(0, 2)}`
@@ -224,6 +221,7 @@ async function purgeSingleDeletedCustomer(
     );
   }
   for (const emailHash of emailHashes) {
+    if (!emailHash) continue;
     followups.push(
       getCoordinatorStub(
         `edge-adm-email:${eventId}:${emailHash.slice(0, 2)}`

@@ -205,6 +205,7 @@ export async function finalizeOriginAdmissionInShards(params: {
       body: JSON.stringify({
         kind: 'finalize_admission',
         key: `cust:${params.eventId}:${params.customerId}`,
+        deletionFenceKey: `deleted_cust:${params.eventId}:${params.customerId}`,
         checkInRequestId: params.checkInRequestId,
         ...(params.admissionId ? { admissionId: params.admissionId } : {}),
         ...(params.deviceHash ? { deviceHash: params.deviceHash } : {}),

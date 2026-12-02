@@ -18,6 +18,8 @@ export type EdgeShardClaimRequest =
       conflictCode: string;
       conflictMessage: string;
       retentionExpiresAtMs?: number;
+      provisionalExpiresAtMs?: number;
+      nowMs?: number;
     }
   | {
       kind: 'single_use';
@@ -39,6 +41,7 @@ export type EdgeShardClaimRequest =
       checkInRequestId: string;
       admissionId?: string;
       deviceHash?: string;
+      deletionFenceKey?: string;
       retentionExpiresAtMs: number;
     }
   | {
@@ -126,7 +129,18 @@ export async function claimAtomicKeyInShard(
       return handleFinalizeAdmissionInTxn(txn, req, retAt, bumpTracked);
     }
     if (req.kind === 'unique_owner') {
-      const existingOwner = await txn.get<string>(req.key);
+      const rawExisting = await txn.get<
+        string | { ownerId: string; provisionalExpiresAtMs?: number }
+      >(req.key);
+      const now = req.nowMs ?? Date.now();
+      const existingOwner =
+        typeof rawExisting === 'string'
+          ? rawExisting
+          : rawExisting &&
+              (typeof rawExisting.provisionalExpiresAtMs !== 'number' ||
+                now < rawExisting.provisionalExpiresAtMs)
+            ? rawExisting.ownerId
+            : undefined;
       if (existingOwner && existingOwner !== req.ownerId) {
         return {
           outcome: {
@@ -140,7 +154,20 @@ export async function claimAtomicKeyInShard(
         };
       }
       const created = !existingOwner;
-      if (created) await txn.put(req.key, req.ownerId);
+      const valueToStore =
+        typeof req.provisionalExpiresAtMs === 'number'
+          ? {
+              ownerId: req.ownerId,
+              provisionalExpiresAtMs: req.provisionalExpiresAtMs,
+            }
+          : req.ownerId;
+      // Write on creation OR when promoting a provisional owner record to permanent.
+      if (
+        created ||
+        (typeof rawExisting === 'object' && typeof valueToStore === 'string')
+      ) {
+        await txn.put(req.key, valueToStore);
+      }
       return {
         outcome: { ok: true, created },
         createdNew: created,
@@ -178,8 +205,12 @@ export async function claimAtomicKeyInShard(
         await runAtomic(storage, async (txn) => {
           if (createdNew && req.kind !== 'deletion_fence') {
             const cur = await txn.get<unknown>(req.key);
+            const curOwner =
+              typeof cur === 'string'
+                ? cur
+                : (cur as { ownerId?: string } | undefined)?.ownerId;
             const matches =
-              (req.kind === 'unique_owner' && cur === req.ownerId) ||
+              (req.kind === 'unique_owner' && curOwner === req.ownerId) ||
               (req.kind === 'single_use' && cur === req.nowMs) ||
               (req.kind === 'customer_admission' &&
                 (cur as StoredEdgeAdmission | undefined)?.checkInRequestId ===

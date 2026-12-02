@@ -32,11 +32,13 @@ import { styles } from './styles';
 interface CheckoutIdentityModalProps {
   isOpen: boolean;
   onClose: () => void;
+  checkoutGroup?: 'pod' | 'prepaid' | 'all';
 }
 
 export function CheckoutIdentityModal({
   isOpen,
   onClose,
+  checkoutGroup = 'all',
 }: CheckoutIdentityModalProps) {
   const insets = useSafeAreaInsets();
   const colorScheme = (useColorScheme() ?? 'light') as 'light' | 'dark';
@@ -61,7 +63,7 @@ export function CheckoutIdentityModal({
     handleAppleSignIn,
     handleGoogleSignIn,
     isLoading: isSocialAuthLoading,
-  } = useSignInForm({ onSuccess: handleSignInSuccess });
+  } = useSignInForm({ onSuccess: handleSignInSuccess, checkoutGroup });
 
   const handleClose = () => {
     triggerHaptic('light');
@@ -74,7 +76,14 @@ export function CheckoutIdentityModal({
     triggerHaptic('light');
     setShowEmailSignIn(false);
     onClose();
-    router.push('/checkout');
+    if (checkoutGroup !== 'all') {
+      router.push({
+        pathname: '/checkout',
+        params: { group: checkoutGroup },
+      });
+    } else {
+      router.push('/checkout');
+    }
   };
 
   const handleShowEmailSignIn = () => {
@@ -197,6 +206,7 @@ export function CheckoutIdentityModal({
                 <SignInForm
                   onSuccess={handleSignInSuccess}
                   showSocialButtons={false}
+                  checkoutGroup={checkoutGroup}
                   theme={theme}
                 />
               </>

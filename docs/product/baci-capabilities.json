@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-01T18:35:30+00:00",
-  "source_revision": "7180488cc141d7d32ac595ac5d424a3af0fc322a",
-  "evidence_digest": "1120680ac9a4cf161d4f1cdf28755e14d44517ce80306024553581e80de8ff52",
-  "claims_digest": "217e7d4101c08ad7cf44485c53aac09670aa3136a3cfa9f94ff8c4e8c235051a",
-  "review_scope": "Source evidence only. Re-reviewed Juicyway crypto payment initialization and verification paths after extracting resolveJuicywaySessionAmount, switching conversion to Juicyway buy rates with CoinGecko fallback, and verifying via /payment-sessions/{id}. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-02T23:06:40+00:00",
+  "source_revision": "731a9f68c132a8d7cf53589da452c95e40430be5",
+  "evidence_digest": "c1de86870f0012433c7759bf1fb967e527f84c617d5b12d94d30f97df820f7fd",
+  "claims_digest": "07ee36789aa026057ae8374a7c8d9411f11e642ff83e5ba144397837db8973f8",
+  "review_scope": "Source evidence only. Re-reviewed payment configuration and checkout payment availability (apps/mobile-admin/app/(admin)/payment-methods.tsx, apps/web/src/components/storefront/ogabassey/pages/checkout/components/payment-step-availability.ts) after adding merchant-customizable Pay on Delivery catalog/subtotal rules and grouped checkout eligibility gating. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
       "title": "Checkout payment configuration",
       "status": "code_evidenced",
-      "claim": "Baci implements merchant-configured payment methods, including Paystack, Korapay, Credit Direct and pay on delivery, with country and provider eligibility checks.",
+      "claim": "Baci implements merchant-configured payment methods, including Paystack, Korapay, Credit Direct and pay on delivery (with merchant catalog/subtotal eligibility rules), with country and provider eligibility checks.",
       "limitations": "Not every gateway is enabled by default or available to every merchant. Country, currency, subaccount and provider configuration apply. Oxygen defaults disabled per merchant until enabled in admin payment settings (backfilled true only for enabled production bindings; staging-only bindings stay disabled until toggled). Production storefronts and mobile staging enforce oxygen_enabled, while localhost-only web staging checkout UI remains gated separately until the checkout follow-up (DB workflow start fails closed with 42501). Supports local staging plus a policy-controlled production rollout when runtime and merchant binding are enabled; pilot admission does not establish production readiness. Do not promise settlement timing or activation without live evidence.",
       "source_refs": [
         "apps/web/src/lib/checkout/payment-gateway-availability.ts",

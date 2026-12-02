@@ -93,4 +93,20 @@ describe('CheckoutBottomAction', () => {
     ).toBeTruthy();
     expect(screen.getByText('Claim Prize')).toBeTruthy();
   });
+
+  it('disables Place Order on the review step when scopedGroupBlocked is true', () => {
+    render(
+      <CheckoutBottomAction
+        {...commonProps}
+        scopedGroupBlocked
+        selectedPayment="paystack"
+        total={50000}
+      />
+    );
+
+    const action = screen.getByRole('button', {
+      name: 'Place order for ₦50,000',
+    });
+    expect(action.props.accessibilityState.disabled).toBe(true);
+  });
 });

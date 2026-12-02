@@ -9,6 +9,7 @@ import { ShieldCheck, AlertCircle } from 'lucide-react';
 import { apiPost } from '@/lib/api-client';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { useCartSafe } from '@/hooks/cart';
+import { useScopedCompletedCartClear } from '@/app/(storefront)/[slug]/(commerce)/checkout/success/use-scoped-completed-cart-clear';
 import {
     getUnmaskedValue,
     type BnplOrder,
@@ -305,13 +306,20 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
     // payment once with those values missing and again once they are present.
     const { searchParams, isReady } = usePrivateSearchParamsState();
     const merchantContext = useMerchantSafe();
-    const clearCart = useCartSafe()?.clearCart;
+    const cartContext = useCartSafe();
 
     const orderId = searchParams.get('orderId');
     const gateway = searchParams.get('gateway') as BnplGateway | null;
     const creditDirectCompletionReference =
         searchParams.get('creditDirectCompletion')?.trim() || null;
     const klumpReference = searchParams.get('reference')?.trim() || null;
+    const clearCart = useScopedCompletedCartClear({
+        orderKeys: [orderId, creditDirectCompletionReference, klumpReference],
+        clearCart: () => cartContext?.clearCart(),
+        removeFromCart: cartContext?.removeFromCart,
+        sharedCartEnabled: cartContext?.sharedCartEnabled,
+        refreshSharedCart: cartContext?.refreshSharedCart,
+    });
     const klumpCallback = searchParams.get('klump_callback') === '1';
     const klumpTransactionId = getKlumpTransactionId(searchParams);
     const trackingTokenParam =

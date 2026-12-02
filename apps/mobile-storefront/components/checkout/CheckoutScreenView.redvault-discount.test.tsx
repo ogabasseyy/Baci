@@ -165,10 +165,20 @@ jest.mock('./use-checkout-cta-animation', () => ({
   useCheckoutCtaAnimation: () => ({}),
 }));
 
-jest.mock('./use-checkout-display-cart', () => ({
-  useCheckoutDisplayCart: () => ({
+jest.mock('./use-checkout-scoped-cart', () => ({
+  useCheckoutScopedCart: () => ({
+    cartReview: { retry: jest.fn(), review: null, status: 'idle' },
     clearCart: jest.fn(),
     items: [],
+    podScope: {
+      checkoutGroupBanner: null,
+      podEligible: false,
+      podLoading: false,
+      podReasonMessage: null,
+      scopedGroupBlocked: false,
+      scopedGroupStatus: 'ready',
+      scopedItemIds: undefined,
+    },
     subtotal: 0,
   }),
 }));

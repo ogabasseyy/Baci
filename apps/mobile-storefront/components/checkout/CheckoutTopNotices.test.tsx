@@ -43,4 +43,25 @@ describe('CheckoutTopNotices', () => {
       screen.getByRole('button', { name: 'Retry cart review' })
     ).toBeOnTheScreen();
   });
+
+  it('shows the empty checkout group notice and return-to-cart action', () => {
+    render(
+      <CheckoutTopNotices
+        cartReview={idleReview}
+        scopedGroupStatus="empty"
+        items={[]}
+        simulation={false}
+        textColor="#000"
+      />
+    );
+
+    expect(
+      screen.getByText(
+        'There are no items in this checkout group. Return to cart to review your items.'
+      )
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: 'Return to cart' })
+    ).toBeOnTheScreen();
+  });
 });

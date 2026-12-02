@@ -1,16 +1,7 @@
-import type { TextInputInstance } from 'react-native';
-/**
- * Shared Types for Checkout Identity Components
- *
- * 2026 Best Practices:
- * - Centralized type definitions
- * - Strict TypeScript interfaces
- * - Reusable across all form components
- */
-
+import type { PayOnDeliveryCheckoutGroup } from '@baci/shared/contracts';
 import type { RefObject } from 'react';
 import type { Control, FieldErrors, UseFormSetValue } from 'react-hook-form';
-import type { ReturnKeyTypeOptions } from 'react-native';
+import type { ReturnKeyTypeOptions, TextInputInstance } from 'react-native';
 
 /**
  * Sign-in form data structure
@@ -79,6 +70,7 @@ export interface SocialSignInButtonsProps {
 export interface SignInFormProps {
   onSuccess: () => void;
   showSocialButtons?: boolean;
+  checkoutGroup?: PayOnDeliveryCheckoutGroup;
 }
 
 /**

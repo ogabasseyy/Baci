@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import type { MutableRefObject } from 'react';
+import { clearCartForCompletedOrder } from '@/lib/scoped-order-cart-cleanup';
 import {
   trackCheckoutPaymentCompletedOnce,
   trackCheckoutPaymentFailed,
@@ -206,7 +207,7 @@ export async function handleCryptoSuccessMessage(
     return;
   }
   setSuccessStatus();
-  await clearCart();
+  await clearCartForCompletedOrder({ orderId: cryptoOrderId, clearCart });
   scheduleDelayedNavigation(() => {
     router.replace({
       pathname: '/order-success',

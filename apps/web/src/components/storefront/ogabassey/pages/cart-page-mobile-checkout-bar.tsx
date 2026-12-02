@@ -9,6 +9,7 @@ interface CartPageMobileCheckoutBarProps {
   displayCartTotal: number;
   hasNonNegotiableCartItem: boolean;
   hasPriceNegotiation: boolean;
+  isSplitPodCart?: boolean;
   onCheckoutClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onOpenTotalNegotiation: () => void;
 }
@@ -17,6 +18,7 @@ export function CartPageMobileCheckoutBar({
   displayCartTotal,
   hasNonNegotiableCartItem,
   hasPriceNegotiation,
+  isSplitPodCart = false,
   onCheckoutClick,
   onOpenTotalNegotiation,
 }: CartPageMobileCheckoutBarProps) {
@@ -47,9 +49,9 @@ export function CartPageMobileCheckoutBar({
       <button
         type="button"
         onClick={onCheckoutClick}
-        className={`flex-1 active:scale-[0.98] font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg ${styles.checkoutAction}`}
+        className={`flex-1 active:scale-[0.97] font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] shadow-lg ${styles.checkoutAction}`}
       >
-        <span>Checkout</span>
+        <span>{isSplitPodCart ? 'Prepay for All' : 'Checkout'}</span>
         <span className="opacity-50 mx-1">•</span>
         <span>₦{(displayCartTotal || 0).toLocaleString()}</span>
         <ArrowRight size={18} className="animate-slide-right ml-1" />

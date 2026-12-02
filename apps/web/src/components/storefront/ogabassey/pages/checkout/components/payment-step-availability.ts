@@ -146,6 +146,8 @@ export function isPaymentMethodAvailable({
   orderAmount,
   payableAmount,
   oxygenAllowed = false,
+  podEligible = true,
+  podLoading = false,
 }: {
   paymentMethod: PaymentMethod;
   paystackCheckoutAvailable: boolean;
@@ -157,6 +159,8 @@ export function isPaymentMethodAvailable({
   orderAmount: number;
   payableAmount: number;
   oxygenAllowed?: boolean;
+  podEligible?: boolean;
+  podLoading?: boolean;
 }): boolean {
   switch (paymentMethod) {
     case 'oxygen':
@@ -177,7 +181,11 @@ export function isPaymentMethodAvailable({
         isNgnChargeCurrency(currency)
       );
     case 'pod':
-      return featureSettings?.pay_on_delivery_enabled === true;
+      return (
+        featureSettings?.pay_on_delivery_enabled === true &&
+        podEligible &&
+        !podLoading
+      );
     case 'credpal':
       return false;
     case 'credit_direct':

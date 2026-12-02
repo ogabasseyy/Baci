@@ -2,6 +2,7 @@ import { BANK_CARD_OFFER_REFERENCE_PATTERN } from '@baci/shared/constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { logger } from '@/lib/logger';
+import { clearCartForCompletedOrder } from '@/lib/scoped-order-cart-cleanup';
 import { useCartStore } from '@/stores/cart-store';
 
 const CONSUMED_MARKER = 'consumed';
@@ -189,7 +190,12 @@ export const deferredBankOfferCart = {
           (snapshot.expiresAt === undefined || snapshot.expiresAt > Date.now())
         ) {
           await runCartStep('cleanup', 'clear_cart', () =>
-            useCartStore.getState().clearCart()
+            clearCartForCompletedOrder({
+              orderId,
+              clearCart: () => useCartStore.getState().clearCart(),
+              removeItem: (itemId) =>
+                useCartStore.getState().removeItem?.(itemId),
+            })
           );
         } else {
           logger.info(

@@ -5,6 +5,7 @@ import {
 import { router } from 'expo-router';
 import type { RefObject } from 'react';
 import { deferredBankOfferCart } from '@/lib/deferred-bank-offer-cart';
+import { clearCartForCompletedOrder } from '@/lib/scoped-order-cart-cleanup';
 import type { PaymentGatewayParams } from '@/schemas/payment-gateway';
 import {
   trackCheckoutPaymentCompletedOnce,
@@ -217,7 +218,9 @@ export async function settleOrderCompletion(
   }
   setPaymentStatus('success');
   // Bank offers use the saved cart identity in the verified-paid branch.
-  if (!bankOfferReference) await clearCart();
+  if (!bankOfferReference) {
+    await clearCartForCompletedOrder({ orderId, clearCart });
+  }
   scheduleDelayedNavigation(() => {
     router.replace({
       pathname: '/order-success',

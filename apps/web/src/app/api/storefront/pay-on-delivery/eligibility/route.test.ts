@@ -1,0 +1,122 @@
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  getStorefrontFeatures: vi.fn(),
+  createAnonClient: vi.fn(),
+  checkRateLimit: vi.fn(),
+}));
+
+vi.mock('@/lib/storefront/get-storefront-features', () => ({
+  getStorefrontFeatures: mocks.getStorefrontFeatures,
+}));
+vi.mock('@/lib/supabase/anon', () => ({
+  createAnonClient: mocks.createAnonClient,
+}));
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimit: mocks.checkRateLimit,
+}));
+
+import { POST } from './route';
+
+const MERCHANT_ID = '00000000-0000-4000-8000-000000000001';
+const TECNO_ID = '00000000-0000-4000-8000-000000000010';
+const IPHONE_ID = '00000000-0000-4000-8000-000000000011';
+
+describe('POST /api/storefront/pay-on-delivery/eligibility', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.checkRateLimit.mockResolvedValue({
+      allowed: true,
+      limit: 120,
+      remaining: 119,
+      resetTime: Date.now() + 60_000,
+    });
+    mocks.getStorefrontFeatures.mockResolvedValue({
+      status: 200,
+      merchantId: MERCHANT_ID,
+      features: {},
+      degraded: false,
+    });
+  });
+
+  it('returns per-item eligibility and podGroupSummary for a mixed cart', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: {
+        eligible: false,
+        reasonCode: 'POD_CART_ITEM_INELIGIBLE',
+        ineligibleProductIds: [IPHONE_ID],
+        itemEligibility: {
+          [TECNO_ID]: true,
+          [IPHONE_ID]: false,
+        },
+        podGroupSummary: {
+          eligible: true,
+          reasonCode: null,
+          subtotal: '320000.00',
+          minimumProductSubtotal: null,
+          maximumProductSubtotal: '1000000.00',
+          currency: 'NGN',
+        },
+      },
+      error: null,
+    });
+    mocks.createAnonClient.mockReturnValue({ rpc });
+
+    const res = await POST(
+      new NextRequest(
+        'http://localhost/api/storefront/pay-on-delivery/eligibility',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            merchantSlug: 'ogabassey',
+            currency: 'NGN',
+            items: [
+              { productId: TECNO_ID, quantity: 1 },
+              { productId: IPHONE_ID, quantity: 1 },
+            ],
+          }),
+        }
+      )
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    const json = await res.json();
+    expect(json.eligible).toBe(false);
+    expect(json.itemEligibility).toEqual({
+      [TECNO_ID]: true,
+      [IPHONE_ID]: false,
+    });
+    expect(json.podGroupSummary?.eligible).toBe(true);
+  });
+
+  it('fails closed with POD_CONFIGURATION_UNAVAILABLE when RPC errors', async () => {
+    mocks.createAnonClient.mockReturnValue({
+      rpc: vi.fn().mockResolvedValue({
+        data: null,
+        error: { message: 'db timeout' },
+      }),
+    });
+
+    const res = await POST(
+      new NextRequest(
+        'http://localhost/api/storefront/pay-on-delivery/eligibility',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            merchantId: MERCHANT_ID,
+            items: [{ productId: TECNO_ID, quantity: 1 }],
+          }),
+        }
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.eligible).toBe(false);
+    expect(json.reasonCode).toBe('POD_CONFIGURATION_UNAVAILABLE');
+  });
+});

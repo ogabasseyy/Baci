@@ -256,7 +256,9 @@ describe('edge-admission-purge', () => {
       () => ({
         fetch: (async () => {
           calls += 1;
-          return new Response('{}', { status: calls < 2 ? 500 : 200 });
+          return new Response(JSON.stringify({ deleted: true }), {
+            status: calls < 2 ? 500 : 200,
+          });
         }) as unknown as typeof fetch,
       }),
       'shard-1',

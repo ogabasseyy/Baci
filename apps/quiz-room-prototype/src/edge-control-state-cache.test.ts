@@ -56,6 +56,18 @@ describe('edge-control-state-cache', () => {
       status: 503,
     });
 
+    // Malformed 200 JSON (e.g. `{}`) MUST fail closed with 503 and not be cached
+    const badJsonStub = () => ({
+      fetch: (async () =>
+        new Response('{}', { status: 200 })) as unknown as typeof fetch,
+    });
+    await expect(
+      readCachedControlState(badJsonStub, 'evt-bad', 1_000)
+    ).rejects.toMatchObject({
+      code: 'QUIZ_CONTROL_STATE_UNAVAILABLE',
+      status: 503,
+    });
+
     const fetchMock = vi.fn(
       async () => new Response(JSON.stringify(SNAP), { status: 200 })
     );

@@ -1,8 +1,23 @@
+import { z } from 'zod';
 import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
+import { rollbackShardOwner } from './edge-admission-purge';
 import type { EdgeShardClaimRequest } from './edge-admission-store';
 
 const CONTROL_STATE_CACHE_TTL_MS = 5_000;
 const MAX_CONTROL_STATE_CACHE_ENTRIES = 64;
+
+const controlStateSnapshotSchema = z.object({
+  version: z.number(),
+  updatedAtMs: z.number(),
+  cancelledEvents: z.record(z.string(), z.unknown()),
+  blockedAttemptIds: z.array(z.string()),
+  blockedCustomerKeys: z.array(z.string()),
+  revokedTesterKeys: z.array(z.string()),
+  disqualifiedAttemptIds: z.array(z.string()),
+  suppressedAttemptIds: z.array(z.string()),
+  deletedCustomerIds: z.array(z.string()),
+  publishedEvents: z.record(z.string(), z.unknown()),
+});
 
 interface CachedControlState {
   snapshot: QuizControlStateSnapshot;
@@ -118,7 +133,16 @@ export async function readCachedControlState(
       503
     );
   }
-  const snapshot = (await res.json()) as QuizControlStateSnapshot;
+  const rawSnapshot = await res.json().catch(() => null);
+  const parsedSnapshot = controlStateSnapshotSchema.safeParse(rawSnapshot);
+  if (!parsedSnapshot.success) {
+    throw new QuizRoomError(
+      'QUIZ_CONTROL_STATE_UNAVAILABLE',
+      'Authoritative quiz control state response was invalid',
+      503
+    );
+  }
+  const snapshot = parsedSnapshot.data as QuizControlStateSnapshot;
   for (const [k, v] of controlStateCache) {
     if (nowMs - v.fetchedAtMs >= CONTROL_STATE_CACHE_TTL_MS) {
       controlStateCache.delete(k);
@@ -131,4 +155,40 @@ export async function readCachedControlState(
   }
   controlStateCache.set(eventId, { snapshot, fetchedAtMs: nowMs });
   return snapshot;
+}
+
+export async function cleanupReplacedProvisionalClaims(params: {
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch };
+  eventId: string;
+  customerId: string;
+  currentDeviceHash: string;
+  currentEmailHash?: string;
+  replaced: { deviceHashes: string[]; normalizedEmailHashes: string[] };
+}): Promise<void> {
+  const cleanups: Promise<void>[] = [];
+  for (const oldDevice of params.replaced.deviceHashes) {
+    if (oldDevice && oldDevice !== params.currentDeviceHash) {
+      cleanups.push(
+        rollbackShardOwner(
+          params.getCoordinatorStub,
+          `edge-adm-dev:${params.eventId}:${oldDevice.slice(0, 2)}`,
+          `dev:${params.eventId}:${oldDevice}`,
+          params.customerId
+        )
+      );
+    }
+  }
+  for (const oldEmail of params.replaced.normalizedEmailHashes) {
+    if (oldEmail && oldEmail !== params.currentEmailHash) {
+      cleanups.push(
+        rollbackShardOwner(
+          params.getCoordinatorStub,
+          `edge-adm-email:${params.eventId}:${oldEmail.slice(0, 2)}`,
+          `email:${params.eventId}:${oldEmail}`,
+          params.customerId
+        )
+      );
+    }
+  }
+  if (cleanups.length > 0) await Promise.all(cleanups);
 }

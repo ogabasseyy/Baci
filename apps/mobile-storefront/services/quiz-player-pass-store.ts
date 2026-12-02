@@ -128,7 +128,7 @@ export function clearQuizPlayerPass(userId: string, merchantId?: string): void {
 }
 
 function decodeBase64UrlUtf8(seg: string): string | null {
-  const b64 = seg.replace(/-/g, '+').replace(/_/g, '/');
+  const b64 = seg.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
   if (b64.length % 4 === 1) return null;
   const bytes: number[] = [];
   for (let i = 0; i < b64.length; i += 4) {

@@ -65,7 +65,18 @@ export async function rollbackShardOwner(
           body: JSON.stringify({ key, expectedOwnerId }),
         }
       );
-      if (res.ok) return;
+      if (res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          deleted?: unknown;
+        } | null;
+        if (
+          body &&
+          typeof body === 'object' &&
+          typeof body.deleted === 'boolean'
+        ) {
+          return;
+        }
+      }
     } catch {
       // Retry transient shard failure.
     }
@@ -118,20 +129,15 @@ export async function purgeAtomicKeyInShard(
       if (rec?.checkInRequestId !== requireProvisionalRequestId) {
         return { deleted: false };
       }
-      // Two-phase release: mark `releasing: true` first (blocking concurrent finalize
-      // AND concurrent re-admission while preserving metadata for retries). When
-      // `expectedOwnerId === 'finalize_release'`, delete the releasing record.
+      // Two-phase release: mark `releasing: true` first, then delete on `finalize_release`.
       if (expectedOwnerId === 'finalize_release') {
         if (rec.releasing !== true) return { deleted: false };
         await txn.delete(key);
         return { deleted: true, previous };
       }
-      if (rec.provisional !== true && rec.releasing !== true) {
+      if (rec.provisional !== true && rec.releasing !== true)
         return { deleted: false };
-      }
-      if (!rec.releasing) {
-        await txn.put(key, { ...rec, releasing: true });
-      }
+      if (!rec.releasing) await txn.put(key, { ...rec, releasing: true });
       return { deleted: true, previous };
     }
     if (expectedOwnerId !== undefined) {

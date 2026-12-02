@@ -33,7 +33,6 @@ import {
 } from '@/lib/quiz/quiz-edge-config';
 import { signQuizEdgeAdmissionTicket } from '@/lib/quiz/quiz-edge-ticket';
 import {
-  finalizeOriginAdmissionOnEdge,
   releaseOriginAdmissionOnEdge,
   signQuizPlayerPass,
 } from '@/lib/quiz/quiz-player-pass';
@@ -44,6 +43,7 @@ import {
   quizEdgeCheckInRequestSchema,
 } from '@/schemas/quiz-edge-check-in';
 import {
+  finalizePostCommitEdgeAdmission,
   preReserveOriginEdgeAdmission,
   reconcileInvalidProjectionOnEdge,
 } from './pre-reserve-edge';
@@ -214,30 +214,25 @@ export async function POST(
 
   const admission = parsedAdmission.data;
   const endsAtMs = Date.parse(admission.endsAt);
+  let effectiveEmailHash = normalizedEmailHash;
   if (preReservedEdge) {
-    const finalized = await finalizeOriginAdmissionOnEdge({
+    const finalized = await finalizePostCommitEdgeAdmission({
+      supabase: auth.supabase,
+      reserved: preReservedEdge,
       edgeBaseUrl,
-      coordinatorSecret: preReservedEdge.coordinatorSecret,
       eventId: admission.eventId,
-      customerId: preReservedEdge.customerId,
-      checkInRequestId: parsedBody.data.checkInRequestId,
+      merchantId: admission.merchantId,
+      userId: auth.user.id,
       admissionId: admission.admissionId,
       deviceHash,
+      checkInRequestId: parsedBody.data.checkInRequestId,
+      preReservedEmailHash: normalizedEmailHash,
       retentionExpiresAtMs:
         (Number.isFinite(endsAtMs) ? endsAtMs : Date.now()) +
         7 * 24 * 60 * 60 * 1000,
     });
-    if (!finalized) {
-      return withCookie(
-        NextResponse.json(
-          {
-            error: 'Could not finalize quiz edge admission',
-            code: 'QUIZ_ADMISSION_SYNC_UNAVAILABLE',
-          },
-          { status: 503 }
-        )
-      );
-    }
+    if (!finalized.ok) return withCookie(finalized.response);
+    effectiveEmailHash = finalized.emailHash;
   }
   const ticket = signQuizEdgeAdmissionTicket(
     {
@@ -265,7 +260,9 @@ export async function POST(
         customerId: admission.customerId,
         merchantId: admission.merchantId,
         leaderboardUsername: admission.leaderboardUsername,
-        ...(normalizedEmailHash ? { normalizedEmailHash } : {}),
+        ...(effectiveEmailHash
+          ? { normalizedEmailHash: effectiveEmailHash }
+          : {}),
         ageVerified: true,
       },
       ticketSecret

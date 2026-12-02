@@ -137,44 +137,20 @@ export async function releaseOriginAdmissionFromShards(params: {
       503
     );
   }
+  const finishBody = (await finishRes.json().catch(() => null)) as {
+    deleted?: unknown;
+  } | null;
+  if (typeof finishBody?.deleted !== 'boolean') {
+    throw new QuizRoomError(
+      'QUIZ_ADMISSION_ROLLBACK_FAILED',
+      'Customer release endpoint returned an invalid response',
+      503
+    );
+  }
   return { released: true };
 }
 
-export async function cleanupReplacedProvisionalClaims(params: {
-  getCoordinatorStub: (name: string) => { fetch: typeof fetch };
-  eventId: string;
-  customerId: string;
-  currentDeviceHash: string;
-  currentEmailHash?: string;
-  replaced: { deviceHashes: string[]; normalizedEmailHashes: string[] };
-}): Promise<void> {
-  const cleanups: Promise<void>[] = [];
-  for (const oldDevice of params.replaced.deviceHashes) {
-    if (oldDevice && oldDevice !== params.currentDeviceHash) {
-      cleanups.push(
-        rollbackShardOwner(
-          params.getCoordinatorStub,
-          `edge-adm-dev:${params.eventId}:${oldDevice.slice(0, 2)}`,
-          `dev:${params.eventId}:${oldDevice}`,
-          params.customerId
-        )
-      );
-    }
-  }
-  for (const oldEmail of params.replaced.normalizedEmailHashes) {
-    if (oldEmail && oldEmail !== params.currentEmailHash) {
-      cleanups.push(
-        rollbackShardOwner(
-          params.getCoordinatorStub,
-          `edge-adm-email:${params.eventId}:${oldEmail.slice(0, 2)}`,
-          `email:${params.eventId}:${oldEmail}`,
-          params.customerId
-        )
-      );
-    }
-  }
-  if (cleanups.length > 0) await Promise.all(cleanups);
-}
+export { cleanupReplacedProvisionalClaims } from './edge-control-state-cache';
 
 /**
  * Atomically promotes and verifies dependent device/email owner shards FIRST

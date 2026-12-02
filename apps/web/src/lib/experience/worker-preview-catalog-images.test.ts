@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { EventEmitter } from 'node:events';
 import type {
   ExperienceManifest,
   PublicBootstrap,
@@ -11,6 +12,7 @@ import { createPreviewVault } from './preview-service';
 import { verifyCompiledWorkerRelease } from './verify-worker-release';
 import {
   createPublicPinnedLookup,
+  fetchSafePublicCatalogImage,
   isAllowedPublicCatalogImageUrl,
   isPublicGlobalIp,
   replaceCompleteUrlTokens,
@@ -84,6 +86,44 @@ describe('worker-preview CSP-compatible catalog image delivery', () => {
     ).toBe(
       '<img src="https://out.test/resource/1/assets/catimg-a"><img src="https://out.test/resource/2/assets/catimg-b"><script>const u=`https://out.test/resource/1/assets/catimg-a`;</script><a href="https://cdn.example.com/images/phone-guide">Guide</a>'
     );
+
+    // Enforces hard wall-clock deadline even when response trickles chunks faster than socket idle timeout
+    let reqDestroyed = false;
+    let resDestroyed = false;
+    const trickleStart = Date.now();
+    const trickleResult = await fetchSafePublicCatalogImage(
+      'https://cdn.usebaci.com/slow-trickle.webp',
+      80,
+      {
+        requestFn: ((_opts: unknown, onRes: (r: unknown) => void) => {
+          const reqEmitter = Object.assign(new EventEmitter(), {
+            end() {
+              const resEmitter = Object.assign(new EventEmitter(), {
+                statusCode: 200,
+                headers: { 'content-type': 'image/webp' },
+                resume: () => undefined,
+                destroy() {
+                  resDestroyed = true;
+                  clearInterval(interval);
+                },
+              });
+              const interval = setInterval(() => {
+                resEmitter.emit('data', Buffer.from('a'));
+              }, 20);
+              onRes(resEmitter);
+            },
+            destroy() {
+              reqDestroyed = true;
+            },
+          });
+          return reqEmitter;
+        }) as never,
+      }
+    );
+    expect(trickleResult).toBeNull();
+    expect(Date.now() - trickleStart).toBeLessThan(1000);
+    expect(reqDestroyed).toBe(true);
+    expect(resDestroyed).toBe(true);
 
     const manifest: ExperienceManifest = {
       format: 'baci.experience/v2',

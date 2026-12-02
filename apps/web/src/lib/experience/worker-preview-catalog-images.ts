@@ -19,6 +19,9 @@ export {
 };
 
 const MAX_CATALOG_PREVIEW_IMAGES = 24;
+const PER_IMAGE_DEADLINE_MS = 2000;
+const BATCH_IMAGE_DEADLINE_MS = 3500;
+const FETCH_CONCURRENCY = 6;
 const TRANSPARENT_PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIAAAUAAeImBZsAAAAASUVORK5CYII=',
   'base64'
@@ -60,6 +63,7 @@ export async function retainWorkerPreviewCatalogImages(options: {
   declaredAssetIds: ReadonlySet<string>;
   registerAsset: (file: PreviewFile) => { url: string };
   fetchCatalogImage?: CatalogImageFetcher;
+  batchTimeoutMs?: number;
 }): Promise<string> {
   const {
     html,
@@ -101,17 +105,50 @@ export async function retainWorkerPreviewCatalogImages(options: {
     }
   }
 
+  const selectedUrls = [...candidateUrls].slice(0, MAX_CATALOG_PREVIEW_IMAGES);
+  if (selectedUrls.length === 0) return html;
+  const batchDeadlineAt =
+    Date.now() + (options.batchTimeoutMs ?? BATCH_IMAGE_DEADLINE_MS);
+
+  const fetchWithDeadline = (rawUrl: string) => {
+    const remainingMs = Math.min(
+      PER_IMAGE_DEADLINE_MS,
+      batchDeadlineAt - Date.now()
+    );
+    if (remainingMs <= 0) return Promise.resolve(null);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([
+      fetcher(rawUrl, remainingMs).catch(() => null),
+      new Promise<null>((r) => {
+        timer = setTimeout(() => r(null), remainingMs);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+  };
+
+  const fetchedResults: Array<{
+    rawUrl: string;
+    fetched: { bytes: Uint8Array; mime: string } | null;
+  }> = [];
+  for (let i = 0; i < selectedUrls.length; i += FETCH_CONCURRENCY) {
+    const chunk = selectedUrls.slice(i, i + FETCH_CONCURRENCY);
+    const settled = await Promise.all(
+      chunk.map(async (rawUrl) => ({
+        rawUrl,
+        fetched: await fetchWithDeadline(rawUrl),
+      }))
+    );
+    fetchedResults.push(...settled);
+  }
+
   const rewrites = new Map<string, string>();
-  for (const rawUrl of [...candidateUrls].slice(
-    0,
-    MAX_CATALOG_PREVIEW_IMAGES
-  )) {
+  for (const { rawUrl, fetched } of fetchedResults) {
     const hash24 = createHash('sha256')
       .update(rawUrl)
       .digest('hex')
       .slice(0, 24);
     const assetId = `catimg-${hash24}`;
-    const fetched = await fetcher(rawUrl).catch(() => null);
     const bytes = fetched ? Buffer.from(fetched.bytes) : TRANSPARENT_PNG_1X1;
     const mime = fetched?.mime ?? 'image/png';
     const registered = registerAsset({
@@ -124,8 +161,6 @@ export async function retainWorkerPreviewCatalogImages(options: {
     rewrites.set(rawUrl, vaultUrl);
     assetEntries[assetId] = vaultUrl;
   }
-
-  if (rewrites.size === 0) return html;
 
   for (const prod of previewCatalog.products) {
     const mapped =

@@ -13,7 +13,8 @@ const ALLOWED_IMAGE_MIMES = new Set([
 ]);
 
 export type CatalogImageFetcher = (
-  url: string
+  url: string,
+  timeoutMs?: number
 ) => Promise<{ bytes: Uint8Array; mime: string } | null>;
 
 export function isPublicGlobalIp(address: string): boolean {
@@ -132,19 +133,34 @@ export function createPublicPinnedLookup(
 }
 
 export function fetchSafePublicCatalogImage(
-  rawUrl: string
+  rawUrl: string,
+  timeoutMs = IMAGE_FETCH_TIMEOUT_MS,
+  deps?: {
+    requestFn?: typeof httpsRequest;
+    lookupFn?: ReturnType<typeof createPublicPinnedLookup>;
+  }
 ): Promise<{ bytes: Uint8Array; mime: string } | null> {
   const parsed = isAllowedPublicCatalogImageUrl(rawUrl);
-  if (!parsed) return Promise.resolve(null);
+  if (!parsed || timeoutMs <= 0) return Promise.resolve(null);
+  const requestImpl = deps?.requestFn ?? httpsRequest;
+  const lookupImpl = deps?.lookupFn ?? createPublicPinnedLookup();
   return new Promise((resolve) => {
     let settled = false;
+    let activeRes: { destroy: () => void } | null = null;
+    let req: ReturnType<typeof httpsRequest> | null = null;
     const finish = (val: { bytes: Uint8Array; mime: string } | null) => {
       if (!settled) {
         settled = true;
+        clearTimeout(wallClockTimer);
         resolve(val);
       }
     };
-    const req = httpsRequest(
+    const wallClockTimer = setTimeout(() => {
+      activeRes?.destroy();
+      req?.destroy();
+      finish(null);
+    }, timeoutMs);
+    req = requestImpl(
       {
         protocol: 'https:',
         hostname: parsed.hostname,
@@ -152,10 +168,15 @@ export function fetchSafePublicCatalogImage(
         path: `${parsed.pathname}${parsed.search}`,
         method: 'GET',
         headers: { accept: 'image/avif,image/webp,image/png,image/jpeg,*/*' },
-        timeout: IMAGE_FETCH_TIMEOUT_MS,
-        lookup: createPublicPinnedLookup(),
+        timeout: timeoutMs,
+        lookup: lookupImpl,
       },
       (res) => {
+        activeRes = res;
+        if (settled) {
+          res.destroy();
+          return;
+        }
         const mime = (res.headers['content-type'] ?? '')
           .split(';')[0]
           ?.trim()
@@ -170,7 +191,8 @@ export function fetchSafePublicCatalogImage(
         res.on('data', (chunk: Buffer) => {
           total += chunk.length;
           if (total > MAX_CATALOG_IMAGE_BYTES) {
-            req.destroy();
+            res.destroy();
+            req?.destroy();
             finish(null);
             return;
           }
@@ -181,7 +203,8 @@ export function fetchSafePublicCatalogImage(
       }
     );
     req.on('timeout', () => {
-      req.destroy();
+      activeRes?.destroy();
+      req?.destroy();
       finish(null);
     });
     req.on('error', () => finish(null));

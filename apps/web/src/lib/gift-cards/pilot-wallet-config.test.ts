@@ -38,3 +38,23 @@ it.each([
   vi.stubEnv('GIFT_CARD_PILOT_APPROVED_KOBO', amount);
   expect(getGiftCardPilotConfig()).toBeNull();
 });
+
+it('requires a known card and uses the lower bound for the US $4 pilot', () => {
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PILOT', 'true');
+  vi.stubEnv('GIFT_CARD_PILOT_USER_ID', '10000000-0000-4000-8000-000000000001');
+  vi.stubEnv(
+    'GIFT_CARD_PILOT_ORDER_ID',
+    '50000000-0000-4000-8000-000000000001'
+  );
+  vi.stubEnv('GIFT_CARD_WALLET_QUOTE_HMAC', 'fixture'.repeat(6));
+  vi.stubEnv('GIFT_CARD_PILOT_APPROVED_KOBO', '705025');
+  vi.stubEnv('GIFT_CARD_PILOT_PRODUCT_ID', '3633');
+  expect(getGiftCardPilotConfig()).toMatchObject({
+    productId: '3633',
+    approvedKobo: 705025,
+  });
+  vi.stubEnv('GIFT_CARD_PILOT_PRODUCT_ID', '2844');
+  expect(getGiftCardPilotConfig()).toBeNull();
+  vi.stubEnv('GIFT_CARD_PILOT_PRODUCT_ID', '3007');
+  expect(getGiftCardPilotConfig()).toBeNull();
+});

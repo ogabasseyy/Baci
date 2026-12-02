@@ -120,11 +120,19 @@ it('rejects a pilot preview price that differs from the supplier approval before
   );
   vi.stubGlobal('fetch', fetchMock);
 
-  await expect(
-    issueAuthenticatedGiftCardQuote(
-      { cardId: '2844' },
-      '50000000-0000-4000-8000-000000000001'
-    )
-  ).rejects.toThrow('Gift card pricing is temporarily unavailable');
-  expect(fetchMock).not.toHaveBeenCalled();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await expect(
+      issueAuthenticatedGiftCardQuote(
+        { cardId: '2844' },
+        '50000000-0000-4000-8000-000000000001'
+      )
+    ).rejects.toThrow('Gift card pricing is temporarily unavailable');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      '[gift-card-wallet] Pilot supplier price does not match the catalog'
+    );
+  } finally {
+    warn.mockRestore();
+  }
 });

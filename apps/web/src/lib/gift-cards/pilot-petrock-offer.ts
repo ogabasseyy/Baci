@@ -1,8 +1,8 @@
 import 'server-only';
 
-import { z } from 'zod';
+import { petrockGiftCardProductSchema } from '@/schemas/petrock-gift-card-product';
 import { createPetrockClient } from '../imei-providers/petrock/petrock-client';
-import { PILOT_PRODUCT_ID } from './pilot-wallet-config';
+import { getPilotGiftCardOffer } from './get-pilot-gift-card-offer';
 
 function toUsdCents(amount: string | number, allowFractionalCents = false) {
   const match = /^(\d{1,6})(?:\.(\d{1,2})(\d*))?$/.exec(String(amount));
@@ -12,31 +12,13 @@ function toUsdCents(amount: string | number, allowFractionalCents = false) {
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
 }
 
-const productResponse = z.object({
-  data: z.object({
-    currency: z.literal('USD'),
-    product: z.object({
-      name: z.literal('PlayStation Gift Card [PSN] USA $10'),
-      price: z
-        .union([z.number(), z.string()])
-        .transform((amount) => toUsdCents(amount)),
-      fields: z.tuple([z.object({ name: z.literal('Quantity') })]),
-    }),
-  }),
-});
-
 export async function readPilotPetrockOffer(
-  expectedCents: number,
+  productId: string,
   baseUrl = process.env.PETROCK_API_BASE_URL,
   token = process.env.PETROCK_API_TOKEN
 ) {
-  if (
-    !baseUrl ||
-    !token ||
-    !Number.isSafeInteger(expectedCents) ||
-    expectedCents <= 0
-  )
-    return false;
+  const offer = getPilotGiftCardOffer(productId);
+  if (!baseUrl || !token || !offer) return false;
   try {
     const url = new URL(baseUrl);
     if (
@@ -51,7 +33,7 @@ export async function readPilotPetrockOffer(
     const base = url.href.replace(/\/+$/, '');
     const client = createPetrockClient({ baseUrl: base, token });
     const [product, account] = await Promise.all([
-      fetch(`${base}/products?product_id=${PILOT_PRODUCT_ID}`, {
+      fetch(`${base}/products?product_id=${encodeURIComponent(productId)}`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
         redirect: 'error',
@@ -61,13 +43,15 @@ export async function readPilotPetrockOffer(
     ]);
     if (!product.ok || !account.ok || account.data.currency !== 'USD')
       return false;
-    const parsed = productResponse.safeParse(await product.json());
+    const parsed = petrockGiftCardProductSchema.safeParse(await product.json());
     const balanceCents = toUsdCents(account.data.balance, true);
     return (
       parsed.success &&
-      parsed.data.data.product.price === expectedCents &&
+      parsed.data.data.product.name ===
+        `PlayStation Gift Card [PSN] USA $${offer.denomination}` &&
+      toUsdCents(parsed.data.data.product.price) === offer.usdCents &&
       balanceCents !== null &&
-      balanceCents >= expectedCents
+      balanceCents >= offer.usdCents
     );
   } catch {
     return false;

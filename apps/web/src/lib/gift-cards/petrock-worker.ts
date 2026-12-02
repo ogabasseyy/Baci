@@ -1,4 +1,8 @@
-import type { PetrockOrderStatus } from '../imei-providers/petrock/petrock.types';
+import type {
+  PetrockClientFailure,
+  PetrockOrderStatus,
+} from '../imei-providers/petrock/petrock.types';
+import { reconcileGiftCardOrder } from './reconcile-gift-card-order';
 
 export interface GiftCardWorkerOrder {
   id: string;
@@ -8,7 +12,9 @@ export interface GiftCardWorkerOrder {
   providerOrderId?: string;
 }
 
-type ProviderReply<T> = { ok: true; data: T } | { ok: false };
+type ProviderReply<T> =
+  | { ok: true; data: T }
+  | { ok: false; kind?: PetrockClientFailure['kind'] };
 type Terminal = 'success' | 'reject';
 
 export interface GiftCardWorkerDependencies {
@@ -36,62 +42,35 @@ export interface GiftCardWorkerDependencies {
   seal(replay: string, orderId: string): string;
 }
 
+export type GiftCardCallback = {
+  orderId: string;
+  providerOrderId: string;
+  status: Terminal;
+};
+
 export async function runGiftCardWorker(
   input: { mode: 'submit' | 'poll'; orderId: string },
   deps: GiftCardWorkerDependencies
 ) {
+  if (input.mode === 'poll') return reconcileGiftCardOrder(input.orderId, deps);
+
   const order = await deps.read(input.orderId);
   if (!order) return { status: 'not_found' };
 
-  if (input.mode === 'submit') {
-    if (order.status !== 'paid') return { status: 'not_claimed' };
-    if (!(await deps.verifySupplierPrice(order)))
-      return { status: 'price_unverified' };
-    const claimed = await deps.claim(order);
-    if (!claimed) return { status: 'not_claimed' };
-    let providerOrderId: string | null = null;
-    try {
-      const reply = await deps.submit(claimed);
-      if (reply.ok) providerOrderId = reply.data.orderUuid.trim() || null;
-    } catch {
-      // The database claim fences repeats even if a provider request times out.
-    }
-    await deps.recordSubmission(claimed.id, providerOrderId);
-    return providerOrderId
-      ? { status: 'submitted', providerOrderId }
-      : { status: 'submission_unknown' };
+  if (order.status !== 'paid') return { status: 'not_claimed' };
+  if (!(await deps.verifySupplierPrice(order)))
+    return { status: 'price_unverified' };
+  const claimed = await deps.claim(order);
+  if (!claimed) return { status: 'not_claimed' };
+  let providerOrderId: string | null = null;
+  try {
+    const reply = await deps.submit(claimed);
+    if (reply.ok) providerOrderId = reply.data.orderUuid.trim() || null;
+  } catch {
+    // The database claim fences repeats even if a provider request times out.
   }
-
-  if (order.status !== 'submitted' || !order.providerOrderId) {
-    return { status: 'not_pollable' };
-  }
-  const reply = await deps.poll(order.providerOrderId);
-  if (!reply.ok) return { status: 'review', reason: 'poll_unverified' };
-  if (reply.data.orderUuid !== order.providerOrderId) {
-    return { status: 'review', reason: 'order_mismatch' };
-  }
-  const { referenceId, status, replay } = reply.data;
-  // An authenticated rejection with the supplier's exact echoed order ID
-  // can refund. Delivering a successful voucher still requires both IDs.
-  if (referenceId === undefined && status !== 'reject') {
-    return { status: 'review', reason: 'missing_reference' };
-  }
-  if (referenceId !== undefined && referenceId !== order.id) {
-    return { status: 'review', reason: 'reference_mismatch' };
-  }
-  if (status !== 'success' && status !== 'reject') return { status: 'pending' };
-  if (
-    typeof replay !== 'string' ||
-    (status === 'success' && !replay.trim()) ||
-    Buffer.byteLength(replay, 'utf8') > 65536
-  ) {
-    return { status: 'review', reason: 'invalid_replay' };
-  }
-  await deps.recordResult(
-    order.id,
-    order.providerOrderId,
-    status,
-    deps.seal(replay, order.id)
-  );
-  return { status: 'captured', providerStatus: status, replay: '[redacted]' };
+  await deps.recordSubmission(claimed.id, providerOrderId);
+  return providerOrderId
+    ? { status: 'submitted', providerOrderId }
+    : { status: 'submission_unknown' };
 }

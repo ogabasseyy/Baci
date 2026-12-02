@@ -12,6 +12,9 @@ import AppLovinSDK
 #if canImport(PangleAdapter)
 import PangleAdapter
 #endif
+#if canImport(MTGSDK)
+import MTGSDK
+#endif
 
 private var didConfigureBaciAdMobMediationTracking = false
 private var lastBaciUsPrivacyOptOut: Bool?
@@ -65,5 +68,8 @@ private func syncBaciUsPrivacyMediationSettings() {
 #endif
 #if canImport(PangleAdapter)
   GADMediationAdapterPangle.setPAConsent(optedOut ? 0 : 1)
+#endif
+#if canImport(MTGSDK)
+  MTGSDK.sharedInstance().doNotTrackStatus = optedOut
 #endif
 }

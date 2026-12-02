@@ -8,6 +8,8 @@ const {
   ANDROID_MEDIATION_DEPENDENCIES,
   IOS_GOOGLE_MOBILE_ADS_SDK_VERSION,
   IOS_MEDIATION_PODS,
+  MINTEGRAL_KEEP_XML,
+  MINTEGRAL_MAVEN_REPO_URL,
   PANGLE_KEEP_XML,
   PANGLE_MAVEN_REPO_URL,
   configureAppBuildGradle,
@@ -62,16 +64,18 @@ class AppDelegate: ExpoAppDelegate {
 `;
 
 describe('withGoogleMobileAdsMediation', () => {
-  it('injects the scoped Pangle Maven repository idempotently', () => {
+  it('injects the scoped Pangle and Mintegral Maven repositories idempotently', () => {
     const once = configureProjectBuildGradle(SAMPLE_PROJECT_GRADLE);
     const twice = configureProjectBuildGradle(once);
 
     expect(twice).toBe(once);
     expect(once).toContain(`url '${PANGLE_MAVEN_REPO_URL}'`);
     expect(once).toContain("includeGroup 'com.pangle.global'");
+    expect(once).toContain(`url '${MINTEGRAL_MAVEN_REPO_URL}'`);
+    expect(once).toContain("includeGroup 'com.mbridge.msdk.oversea'");
   });
 
-  it('injects Meta, Pangle, and AppLovin Android adapter dependencies idempotently', () => {
+  it('injects Meta, Pangle, AppLovin, and Mintegral Android adapter dependencies idempotently', () => {
     const once = configureAppBuildGradle(SAMPLE_APP_GRADLE);
     const twice = configureAppBuildGradle(once);
 
@@ -81,17 +85,26 @@ describe('withGoogleMobileAdsMediation', () => {
     }
   });
 
-  it('keeps Pangle Android resources from being stripped by shrinkResources', () => {
-    const committedKeepXml = fs.readFileSync(
+  it('keeps Pangle and Mintegral Android resources from being stripped by shrinkResources', () => {
+    const committedPangleKeepXml = fs.readFileSync(
       path.resolve(
         __dirname,
         '../android/app/src/main/res/raw/keep_pangle.xml'
       ),
       'utf8'
     );
+    const committedMintegralKeepXml = fs.readFileSync(
+      path.resolve(
+        __dirname,
+        '../android/app/src/main/res/raw/keep_mintegral.xml'
+      ),
+      'utf8'
+    );
 
-    expect(committedKeepXml).toBe(PANGLE_KEEP_XML);
-    expect(committedKeepXml).toContain('tools:keep="@layout/tt_*');
+    expect(committedPangleKeepXml).toBe(PANGLE_KEEP_XML);
+    expect(committedPangleKeepXml).toContain('tools:keep="@layout/tt_*');
+    expect(committedMintegralKeepXml).toBe(MINTEGRAL_KEEP_XML);
+    expect(committedMintegralKeepXml).toContain('tools:keep="@layout/mbridge*');
   });
 
   it('wires MainApplication and standalone Android privacy modules cleanly', () => {
@@ -117,6 +130,10 @@ describe('withGoogleMobileAdsMediation', () => {
     expect(ktPrivacy).toContain('AdSettings.setDataProcessingOptions');
     expect(ktPrivacy).toContain('AppLovinPrivacySettings.setDoNotSell');
     expect(ktPrivacy).toContain('PangleMediationAdapter.setPAConsent');
+    expect(ktPrivacy).toContain('mBridgeSdk.setConsentStatus(context)');
+    expect(ktPrivacy).toContain(
+      'mBridgeSdk.setDoNotTrackStatus(context, optedOut)'
+    );
     expect(ktDecoder).toContain('IABGPP_GppSID');
   });
 
@@ -166,6 +183,9 @@ describe('withGoogleMobileAdsMediation', () => {
     expect(swiftPrivacy).toContain('ALPrivacySettings.setDoNotSell(optedOut)');
     expect(swiftPrivacy).toContain(
       'GADMediationAdapterPangle.setPAConsent(optedOut ? 0 : 1)'
+    );
+    expect(swiftPrivacy).toContain(
+      'MTGSDK.sharedInstance().doNotTrackStatus = optedOut'
     );
     expect(pbxproj).toContain('BaciAdMobMediationPrivacy.swift in Sources');
     expect(pbxproj).toContain('BaciAdMobGppDecoder.swift in Sources');

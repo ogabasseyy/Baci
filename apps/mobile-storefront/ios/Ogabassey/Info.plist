@@ -140,6 +140,10 @@
 			<key>SKAdNetworkIdentifier</key>
 			<string>ludvb6z3bs.skadnetwork</string>
 		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>kbd757ywx3.skadnetwork</string>
+		</dict>
 	</array>
 	<key>UIAppFonts</key>
 	<array>

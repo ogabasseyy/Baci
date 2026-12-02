@@ -7,6 +7,7 @@ import com.applovin.sdk.AppLovinPrivacySettings
 import com.bytedance.sdk.openadsdk.api.PAGConstant
 import com.facebook.ads.AdSettings
 import com.google.ads.mediation.pangle.PangleMediationAdapter
+import com.mbridge.msdk.out.MBridgeSDKFactory
 
 private var baciMediationPrefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 private var lastBaciUsPrivacyOptOut: Boolean? = null
@@ -14,7 +15,7 @@ private var lastBaciUsPrivacyOptOut: Boolean? = null
 internal fun configureBaciAdMobMediationPrivacy(app: Application) {
   if (baciMediationPrefsListener != null) return
   // Matches AndroidX PreferenceManager.getDefaultSharedPreferencesName(context),
-  // which is the SharedPreferences file Google's Android UMP SDK writes IABGPP_* and gad_rdp to.
+  // which is the SharedPreferences file Google's Android UMP SDK writes IABGPP_*, IABTCF_*, and gad_rdp to.
   val prefs = app.getSharedPreferences("${app.packageName}_preferences", Context.MODE_PRIVATE)
   syncBaciAdMobMediationPrivacy(app, prefs)
   val listener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
@@ -33,6 +34,12 @@ private fun syncBaciAdMobMediationPrivacy(
   context: Context,
   prefs: SharedPreferences
 ) {
+  val mBridgeSdk = MBridgeSDKFactory.getMBridgeSDK()
+  if (prefs.contains("IABTCF_gdprApplies") || prefs.contains("IABTCF_TCString")) {
+    // Mintegral adapter 17.1.11.0 (pinned for play-services-ads 25.0.0) predates
+    // 17.1.61.1's automatic setConsentStatus(context) trigger during initialization.
+    mBridgeSdk.setConsentStatus(context)
+  }
   val optedOut = resolveBaciUsPrivacyOptOut(prefs.all) ?: return
   if (lastBaciUsPrivacyOptOut == optedOut) return
   lastBaciUsPrivacyOptOut = optedOut
@@ -49,4 +56,5 @@ private fun syncBaciAdMobMediationPrivacy(
       PAGConstant.PAGPAConsentType.PAG_PA_CONSENT_TYPE_CONSENT
     }
   )
+  mBridgeSdk.setDoNotTrackStatus(context, optedOut)
 }

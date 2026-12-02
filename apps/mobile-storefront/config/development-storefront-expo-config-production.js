@@ -221,6 +221,7 @@ const buildStorefrontConfig = ({ config }) => ({
         { SKAdNetworkIdentifier: '22mmun2rn5.skadnetwork' },
         { SKAdNetworkIdentifier: '238da6jt44.skadnetwork' },
         { SKAdNetworkIdentifier: 'ludvb6z3bs.skadnetwork' },
+        { SKAdNetworkIdentifier: 'kbd757ywx3.skadnetwork' },
       ],
     },
   },

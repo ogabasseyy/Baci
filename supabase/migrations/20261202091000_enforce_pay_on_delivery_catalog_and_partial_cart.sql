@@ -563,7 +563,7 @@ $$;
 REVOKE ALL ON FUNCTION public.commerce_cart_prepare_checkout_subset(uuid, integer, text, uuid[])
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.commerce_cart_prepare_checkout_subset(uuid, integer, text, uuid[])
-  TO authenticated;
+  TO commerce_cart_shopper, service_role;
 
 -- 5. Surgically patch create_storefront_order_with_cart_binding in place so
 --    every prior Oct-Nov patch (RedVault, loyalty, voucher, validated price,

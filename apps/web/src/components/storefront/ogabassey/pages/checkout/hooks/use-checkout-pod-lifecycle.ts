@@ -1,7 +1,10 @@
 'use client';
 
+import { useRef } from 'react';
 import type { CartItem } from '@/hooks/cart';
 import {
+  executeWebOrderCartCleanup,
+  markWebOrderCartCleaned,
   recordScopedCheckoutOrderCleanup,
   resolveSharedCartSubsetSelection,
 } from '../pod-checkout-subset';
@@ -38,6 +41,8 @@ export function useCheckoutPodLifecycle({
   removeFromCart?: (cartItemId: string) => void;
   sharedCartEnabled?: boolean;
 }) {
+  const lastOrderKeysRef = useRef<string[]>([]);
+
   const activePodAvailability = useActiveGroupPodEligibility({
     checkoutGroup: podScope.checkoutGroup,
     checkoutCart,
@@ -63,6 +68,10 @@ export function useCheckoutPodLifecycle({
   );
 
   const clearCartForCheckout = () => {
+    if (lastOrderKeysRef.current.length > 0) {
+      markWebOrderCartCleaned(lastOrderKeysRef.current);
+      lastOrderKeysRef.current = [];
+    }
     if (!podScope.isPartialGroup) {
       clearCart();
       return;
@@ -77,6 +86,12 @@ export function useCheckoutPodLifecycle({
   };
 
   const recordOrderCleanup = (keys: readonly (string | null | undefined)[]) => {
+    const valid = keys.filter(
+      (k): k is string => typeof k === 'string' && k.trim().length > 0
+    );
+    if (valid.length > 0) {
+      lastOrderKeysRef.current = valid;
+    }
     recordScopedCheckoutOrderCleanup(
       keys,
       checkoutCart.map((item) => item.cartItemId),
@@ -84,11 +99,22 @@ export function useCheckoutPodLifecycle({
     );
   };
 
+  const clearCartForOrder = (orderId: string) => {
+    executeWebOrderCartCleanup({
+      orderKeys: [orderId],
+      clearCart,
+      removeFromCart,
+      sharedCartEnabled,
+      refreshSharedCart,
+    });
+  };
+
   return {
     activePodAvailability,
     selectedSharedCartLineIds,
     hasUnresolvedSharedCartSubset,
     clearCartForCheckout,
+    clearCartForOrder,
     recordOrderCleanup,
   };
 }

@@ -201,6 +201,7 @@ export const CheckoutPage: React.FC<
     selectedSharedCartLineIds,
     hasUnresolvedSharedCartSubset,
     clearCartForCheckout,
+    clearCartForOrder,
     recordOrderCleanup,
   } = useCheckoutPodLifecycle({
     checkoutCart,
@@ -246,6 +247,7 @@ export const CheckoutPage: React.FC<
       selectedSharedCartLineIds,
       hasUnresolvedSharedCartSubset,
       scopedGroupBlocked: podScope.scopedGroupBlocked,
+      clearCartForOrder,
       recordOrderCleanup,
       refreshSharedCart,
       sharedCartSyncStatus,

@@ -6,6 +6,7 @@ import { useScopedCompletedCartClear } from './use-scoped-completed-cart-clear';
 
 describe('useScopedCompletedCartClear', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     window.sessionStorage.clear();
   });
 

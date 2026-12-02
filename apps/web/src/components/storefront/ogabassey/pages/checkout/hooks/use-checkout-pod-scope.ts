@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  hasCompletePayOnDeliveryClassification,
   normalizePayOnDeliveryCheckoutGroup,
   type PayOnDeliveryCheckoutGroup,
   type PayOnDeliveryEligibilityResult,
@@ -43,19 +44,20 @@ export function useCheckoutPodGroup({
   });
 
   const scopedGroupNeedsResolution =
-    checkoutGroup !== 'all' &&
-    podMasterEnabled &&
-    fullPod.hasEvaluableItems;
+    checkoutGroup !== 'all' && podMasterEnabled && cart.length > 0;
+
+  const hasCompleteClassification = hasCompletePayOnDeliveryClassification(
+    cart,
+    fullPod.eligibility
+  );
 
   const awaitingGroupResolution =
-    scopedGroupNeedsResolution &&
-    !fullPod.eligibility &&
-    fullPod.loading;
+    scopedGroupNeedsResolution && fullPod.loading;
 
   const scopedGroupResolutionFailed =
     scopedGroupNeedsResolution &&
-    !fullPod.eligibility &&
-    !fullPod.loading;
+    !fullPod.loading &&
+    !hasCompleteClassification;
 
   const scopedGroupBlocked =
     awaitingGroupResolution || scopedGroupResolutionFailed;

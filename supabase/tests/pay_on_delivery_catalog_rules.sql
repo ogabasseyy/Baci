@@ -345,6 +345,26 @@ BEGIN
     SET minimum_product_subtotal = v_vat_min_before
     WHERE merchant_id = v_merchant;
   END;
+
+  -- 15. Subset checkout RPC grants EXECUTE to commerce_cart_shopper and service_role (matching whole-cart prepare)
+  IF NOT pg_catalog.has_function_privilege(
+    'commerce_cart_shopper',
+    'public.commerce_cart_prepare_checkout_subset(uuid,integer,text,uuid[])',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Expected commerce_cart_shopper to have EXECUTE on commerce_cart_prepare_checkout_subset';
+  END IF;
+  IF pg_catalog.has_function_privilege(
+    'authenticated',
+    'public.commerce_cart_prepare_checkout_subset(uuid,integer,text,uuid[])',
+    'EXECUTE'
+  ) OR pg_catalog.has_function_privilege(
+    'anon',
+    'public.commerce_cart_prepare_checkout_subset(uuid,integer,text,uuid[])',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Expected authenticated/anon NOT to have EXECUTE on commerce_cart_prepare_checkout_subset';
+  END IF;
 END;
 $$;
 

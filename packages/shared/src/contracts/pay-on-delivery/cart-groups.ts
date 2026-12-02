@@ -31,6 +31,47 @@ export function resolveCartItemProductId(
 }
 
 /**
+ * Returns true only when `eligibility` succeeded (not `POD_CONFIGURATION_UNAVAILABLE`)
+ * and `itemEligibility` explicitly classifies every item in `items`.
+ */
+export function hasCompletePayOnDeliveryClassification<
+  T extends PayOnDeliveryCartItemLike,
+>(
+  items: readonly T[],
+  eligibility:
+    | {
+        reasonCode?: string | null;
+        itemEligibility?: Readonly<Record<string, boolean>> | null;
+      }
+    | null
+    | undefined
+): boolean {
+  if (
+    items.length === 0 ||
+    !eligibility ||
+    eligibility.reasonCode === 'POD_CONFIGURATION_UNAVAILABLE' ||
+    !eligibility.itemEligibility
+  ) {
+    return false;
+  }
+
+  const normalizedKeys = new Set(
+    Object.keys(eligibility.itemEligibility).map((key) =>
+      key.trim().toLowerCase()
+    )
+  );
+
+  for (const item of items) {
+    const productId = resolveCartItemProductId(item);
+    if (!productId || !normalizedKeys.has(productId)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
  * Partitions a cart into Pay on Delivery Eligible vs Online Payment Only groups.
  * Returns `mode: 'split'` ONLY when the cart is genuinely mixed (both groups non-empty).
  */

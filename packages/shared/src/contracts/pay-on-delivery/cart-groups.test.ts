@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  hasCompletePayOnDeliveryClassification,
   normalizePayOnDeliveryCheckoutGroup,
   partitionCartByPayOnDelivery,
   selectCheckoutGroupItems,
@@ -103,5 +104,37 @@ describe('cart-groups', () => {
     expect(
       selectCheckoutGroupItems(mixedCart, 'all', eligibility, true)
     ).toHaveLength(3);
+  });
+
+  it('requires complete itemEligibility and non-unavailable reasonCode for scoped classification', () => {
+    expect(
+      hasCompletePayOnDeliveryClassification(mixedCart, {
+        reasonCode: 'POD_CART_ITEM_INELIGIBLE',
+        itemEligibility: eligibility,
+      })
+    ).toBe(true);
+    expect(
+      hasCompletePayOnDeliveryClassification(mixedCart, {
+        reasonCode: 'POD_CONFIGURATION_UNAVAILABLE',
+        itemEligibility: eligibility,
+      })
+    ).toBe(false);
+    expect(
+      hasCompletePayOnDeliveryClassification(mixedCart, {
+        reasonCode: 'POD_CONFIGURATION_UNAVAILABLE',
+        itemEligibility: {},
+      })
+    ).toBe(false);
+    expect(
+      hasCompletePayOnDeliveryClassification(mixedCart, {
+        reasonCode: null,
+        itemEligibility: { [TECNO_ID]: true, [CHARGER_ID]: true },
+      })
+    ).toBe(false);
+    expect(
+      hasCompletePayOnDeliveryClassification([], {
+        itemEligibility: eligibility,
+      })
+    ).toBe(false);
   });
 });

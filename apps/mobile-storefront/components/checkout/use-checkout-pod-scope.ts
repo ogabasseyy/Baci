@@ -1,4 +1,5 @@
 import {
+  hasCompletePayOnDeliveryClassification,
   normalizePayOnDeliveryCheckoutGroup,
   payOnDeliveryReasonCopy,
   selectCheckoutGroupItems,
@@ -57,13 +58,19 @@ export function useCheckoutPodScope({
     !isPrizeSimulation &&
     checkoutGroup !== 'all' &&
     podMasterEnabled &&
-    fullPod.hasEvaluableItems;
+    allItems.length > 0;
 
-  const awaitingGroupResolution =
-    scopedGroupNeedsResolution && !fullPod.eligibility && fullPod.loading;
+  const hasCompleteClassification = hasCompletePayOnDeliveryClassification(
+    allItems,
+    fullPod.eligibility
+  );
+
+  const awaitingGroupResolution = scopedGroupNeedsResolution && fullPod.loading;
 
   const scopedGroupResolutionFailed =
-    scopedGroupNeedsResolution && !fullPod.eligibility && !fullPod.loading;
+    scopedGroupNeedsResolution &&
+    !fullPod.loading &&
+    !hasCompleteClassification;
 
   const scopedGroupBlocked =
     awaitingGroupResolution || scopedGroupResolutionFailed;

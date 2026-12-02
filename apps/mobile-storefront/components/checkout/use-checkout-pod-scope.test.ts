@@ -180,6 +180,70 @@ describe('useCheckoutPodScope (mobile-storefront)', () => {
     expect(result.current.subtotal).toBe(0);
   });
 
+  it('stays blocked on group=prepaid when eligibility returns HTTP 200 POD_CONFIGURATION_UNAVAILABLE with empty map', async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        eligible: false,
+        reasonCode: 'POD_CONFIGURATION_UNAVAILABLE',
+        ineligibleProductIds: [],
+        itemEligibility: {},
+        podGroupSummary: null,
+      }),
+    });
+
+    const { result } = renderHook(() =>
+      useCheckoutPodScope({
+        allItems: MIXED_ITEMS,
+        allSubtotal: 700000,
+        groupParam: 'prepaid',
+        clearCart: jest.fn(),
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'ogabassey',
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.scopedGroupStatus).toBe('error');
+    });
+
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.items).toEqual([]);
+    expect(result.current.subtotal).toBe(0);
+  });
+
+  it('stays blocked on group=prepaid when itemEligibility omits any cart item', async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        eligible: false,
+        reasonCode: 'POD_CART_ITEM_INELIGIBLE',
+        ineligibleProductIds: [ONLINE_PRODUCT],
+        itemEligibility: { [ONLINE_PRODUCT]: false },
+        podGroupSummary: null,
+      }),
+    });
+
+    const { result } = renderHook(() =>
+      useCheckoutPodScope({
+        allItems: MIXED_ITEMS,
+        allSubtotal: 700000,
+        groupParam: 'prepaid',
+        clearCart: jest.fn(),
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'ogabassey',
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.scopedGroupStatus).toBe('error');
+    });
+
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.items).toEqual([]);
+    expect(result.current.subtotal).toBe(0);
+  });
+
   it('fails closed on POD eligibility when cart items have no evaluable UUID product IDs', () => {
     const legacyItems = [
       {

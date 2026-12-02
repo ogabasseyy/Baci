@@ -10,6 +10,7 @@ import {
 
 describe('pod-checkout-subset', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     window.sessionStorage.clear();
   });
 
@@ -20,7 +21,7 @@ describe('pod-checkout-subset', () => {
       true
     );
     expect(
-      window.sessionStorage.getItem(POD_SCOPED_CHECKOUT_ORDERS_STORAGE_KEY)
+      window.localStorage.getItem(POD_SCOPED_CHECKOUT_ORDERS_STORAGE_KEY)
     ).toBeTruthy();
 
     expect(consumeScopedCheckoutOrderCleanup(['order-1', 'ref-1'])).toEqual({

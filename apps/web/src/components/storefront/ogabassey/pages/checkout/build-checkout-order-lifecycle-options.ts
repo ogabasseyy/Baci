@@ -59,6 +59,7 @@ interface CheckoutOrderActions {
   setRedvaultStatus: CheckoutOrderLifecycleOptions['recoveryContext']['setRedvaultStatus'];
   clearCheckoutSession: () => void;
   clearCart: () => void;
+  clearCartForOrder?: (orderId: string) => void;
   pushSuccessRoute: (path: string) => void;
   onRedvaultSummary: CheckoutOrderLifecycleOptions['onRedvaultSummary'];
   onOrderCreated: CheckoutOrderLifecycleOptions['onOrderCreated'];
@@ -120,6 +121,7 @@ export function buildCheckoutOrderLifecycleOptions({
       clearPendingCheckoutOrder: actions.clearPendingCheckoutOrder,
       clearCheckoutSession: actions.clearCheckoutSession,
       clearCart: actions.clearCart,
+      clearCartForOrder: actions.clearCartForOrder,
       pushSuccessRoute: actions.pushSuccessRoute,
     },
     submit: {

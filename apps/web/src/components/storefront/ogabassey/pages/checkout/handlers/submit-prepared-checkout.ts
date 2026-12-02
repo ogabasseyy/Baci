@@ -124,6 +124,7 @@ export async function submitPreparedCheckout(
         setRedvaultStatus: redvault.setStatus,
         clearCheckoutSession: order.clearCheckoutSession,
         clearCart: cart.clearCart,
+        clearCartForOrder: cart.clearCartForOrder,
         pushSuccessRoute: (path) => navigation.pushSuccessRoute(navigation.getHref(path)),
         onRedvaultSummary: redvault.setSummary,
         onOrderCreated: (created) => {

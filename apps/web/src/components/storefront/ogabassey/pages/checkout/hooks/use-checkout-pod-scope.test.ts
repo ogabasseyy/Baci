@@ -198,6 +198,71 @@ describe('useCheckoutPodGroup & useActiveGroupPodEligibility', () => {
     expect(result.current.groupedCart).toEqual([]);
   });
 
+  it('stays blocked on group=prepaid when eligibility returns HTTP 200 POD_CONFIGURATION_UNAVAILABLE with empty map', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      Response.json({
+        eligible: false,
+        reasonCode: 'POD_CONFIGURATION_UNAVAILABLE',
+        ineligibleProductIds: [],
+        itemEligibility: {},
+        podGroupSummary: null,
+      })
+    );
+
+    const { result } = renderHook(() =>
+      useCheckoutPodGroup({
+        cart: MIXED_CART,
+        groupParam: 'prepaid',
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        currencyCode: 'NGN',
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.fullEligibility).not.toBeNull();
+    });
+
+    expect(result.current.fullEligibility?.reasonCode).toBe(
+      'POD_CONFIGURATION_UNAVAILABLE'
+    );
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.scopedGroupResolutionFailed).toBe(true);
+    expect(result.current.groupedCart).toEqual([]);
+  });
+
+  it('stays blocked on group=prepaid when itemEligibility omits any cart item', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      Response.json({
+        eligible: false,
+        reasonCode: 'POD_CART_ITEM_INELIGIBLE',
+        ineligibleProductIds: [ONLINE_ID],
+        itemEligibility: { [ONLINE_ID]: false },
+        podGroupSummary: null,
+      })
+    );
+
+    const { result } = renderHook(() =>
+      useCheckoutPodGroup({
+        cart: MIXED_CART,
+        groupParam: 'prepaid',
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        currencyCode: 'NGN',
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.fullEligibility).not.toBeNull();
+    });
+
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.scopedGroupResolutionFailed).toBe(true);
+    expect(result.current.groupedCart).toEqual([]);
+  });
+
   it('fails closed on POD eligibility for ?group=pod when cart items have no evaluable UUID product IDs', () => {
     const nonUuidCart = [
       { id: 'legacy-item', cartItemId: 'c1', name: 'Legacy', price: 50000, quantity: 1 },

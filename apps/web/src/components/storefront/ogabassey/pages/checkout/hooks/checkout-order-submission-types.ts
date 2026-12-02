@@ -50,6 +50,8 @@ export interface CheckoutOrderSubmissionContext {
     scopedGroupBlocked?: boolean;
     /** Records this order's cleanup mode (full vs subset line IDs) keyed by orderId/reference. */
     recordOrderCleanup?: (keys: readonly (string | null | undefined)[]) => void;
+    /** Executes order-scoped cleanup for a previously fenced paid order ID. */
+    clearCartForOrder?: (orderId: string) => void;
     /** Refetches the authoritative snapshot; absent for legacy carts. */
     refreshSharedCart?: () => Promise<void>;
     /** Sync state of the shared cart; bound submit requires 'synced'. */

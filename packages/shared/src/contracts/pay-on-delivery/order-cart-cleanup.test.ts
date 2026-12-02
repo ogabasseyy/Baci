@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import {
+  consumeOrderCartCleanupInState,
+  markOrderCartCleanedInState,
+  ORDER_CART_CLEANUP_TTL_MS,
+  parseOrderCartCleanupState,
+  recordOrderCartCleanupInState,
+  resolveOrderCartCleanupAction,
+  serializeOrderCartCleanupState,
+} from './order-cart-cleanup';
+
+describe('order-cart-cleanup shared state machine', () => {
+  it('isolates concurrent partial and full orders and stays idempotent on repeat consume', () => {
+    const now = 1_700_000_000_000;
+    let state = parseOrderCartCleanupState(null, now);
+    state = recordOrderCartCleanupInState(
+      state,
+      ['order-partial', 'ref-partial'],
+      ['line-prepaid'],
+      true,
+      now
+    );
+    state = recordOrderCartCleanupInState(
+      state,
+      ['order-full', 'ref-full'],
+      ['line-prepaid', 'line-pod'],
+      false,
+      now
+    );
+
+    const first = consumeOrderCartCleanupInState(state, ['ref-partial']);
+    expect(first.changed).toBe(true);
+    expect(first.outcome).toEqual({
+      status: 'subset',
+      lineIds: ['line-prepaid'],
+    });
+
+    // Re-consuming the same reference stays already_cleaned
+    const repeat = consumeOrderCartCleanupInState(first.nextState, [
+      'ref-partial',
+    ]);
+    expect(repeat.changed).toBe(false);
+    expect(repeat.outcome).toEqual({ status: 'already_cleaned' });
+
+    // Second order remains intact and resolves as full
+    const second = consumeOrderCartCleanupInState(first.nextState, [
+      'order-full',
+    ]);
+    expect(second.changed).toBe(true);
+    expect(second.outcome).toEqual({ status: 'full' });
+  });
+
+  it('prunes expired entries during parse while preserving active ones', () => {
+    const t0 = 1_700_000_000_000;
+    let state = parseOrderCartCleanupState(null, t0);
+    state = recordOrderCartCleanupInState(
+      state,
+      ['order-old'],
+      ['line-1'],
+      true,
+      t0
+    );
+    state = recordOrderCartCleanupInState(
+      state,
+      ['order-fresh'],
+      ['line-2'],
+      true,
+      t0 + ORDER_CART_CLEANUP_TTL_MS
+    );
+    const raw = serializeOrderCartCleanupState(state);
+
+    const parsed = parseOrderCartCleanupState(
+      raw,
+      t0 + ORDER_CART_CLEANUP_TTL_MS + 1
+    );
+    expect(parsed.pending['order-old']).toBeUndefined();
+    expect(parsed.pending['order-fresh']).toEqual(
+      expect.objectContaining({ kind: 'subset', lineIds: ['line-2'] })
+    );
+  });
+
+  it('resolves cleanup actions consistently for local vs shared carts', () => {
+    expect(
+      resolveOrderCartCleanupAction(
+        { status: 'already_cleaned' },
+        { sharedCartEnabled: false }
+      )
+    ).toEqual({ action: 'noop' });
+    expect(
+      resolveOrderCartCleanupAction(
+        { status: 'subset', lineIds: ['l1'] },
+        { sharedCartEnabled: false }
+      )
+    ).toEqual({ action: 'remove_lines', lineIds: ['l1'] });
+    expect(
+      resolveOrderCartCleanupAction(
+        { status: 'subset', lineIds: ['l1'] },
+        { sharedCartEnabled: true }
+      )
+    ).toEqual({ action: 'refresh_shared' });
+    expect(
+      resolveOrderCartCleanupAction(
+        { status: 'unknown' },
+        { sharedCartEnabled: true }
+      )
+    ).toEqual({ action: 'refresh_shared' });
+    expect(
+      resolveOrderCartCleanupAction(
+        { status: 'unknown' },
+        { sharedCartEnabled: false }
+      )
+    ).toEqual({ action: 'clear_all' });
+    expect(
+      resolveOrderCartCleanupAction(
+        { status: 'full' },
+        { sharedCartEnabled: true }
+      )
+    ).toEqual({ action: 'clear_all' });
+  });
+
+  it('marks orders cleaned explicitly without disturbing other pending orders', () => {
+    const now = 1_700_000_000_000;
+    let state = parseOrderCartCleanupState(null, now);
+    state = recordOrderCartCleanupInState(state, ['o1'], ['l1'], true, now);
+    state = recordOrderCartCleanupInState(state, ['o2'], ['l2'], true, now);
+    state = markOrderCartCleanedInState(state, ['o1']);
+
+    expect(consumeOrderCartCleanupInState(state, ['o1']).outcome).toEqual({
+      status: 'already_cleaned',
+    });
+    expect(consumeOrderCartCleanupInState(state, ['o2']).outcome).toEqual({
+      status: 'subset',
+      lineIds: ['l2'],
+    });
+  });
+});

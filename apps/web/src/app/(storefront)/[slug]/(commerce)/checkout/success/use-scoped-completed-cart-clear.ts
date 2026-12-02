@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
-import { consumeScopedCheckoutOrderCleanup } from '@/components/storefront/ogabassey/pages/checkout/pod-checkout-subset';
+import { executeWebOrderCartCleanup } from '@/components/storefront/ogabassey/pages/checkout/pod-checkout-subset';
 
 /** Returns a stable callback that removes only checked-out lines once per verified order. */
 export function useScopedCompletedCartClear(ops: {
@@ -36,33 +36,14 @@ export function useScopedCompletedCartClear(ops: {
       return;
     }
 
-    const result = consumeScopedCheckoutOrderCleanup(keys);
-    if (result.status === 'already_cleaned') {
-      return;
-    }
-
     cleanedInMemoryRef.current = true;
-
-    if (result.status === 'subset') {
-      if (current.sharedCartEnabled) {
-        void current.refreshSharedCart?.();
-        return;
-      }
-      for (const id of result.lineIds) {
-        current.removeFromCart?.(id);
-      }
-      return;
-    }
-
-    if (result.status === 'unknown' && current.sharedCartEnabled) {
-      // Shared server cart already removed only the purchased lines on the server;
-      // refresh instead of full-clearing so an unrecorded subset opened in a new tab
-      // never wipes remaining server cart items.
-      void current.refreshSharedCart?.();
-      return;
-    }
-
-    current.clearCart();
+    executeWebOrderCartCleanup({
+      orderKeys: keys,
+      clearCart: current.clearCart,
+      removeFromCart: current.removeFromCart,
+      sharedCartEnabled: current.sharedCartEnabled,
+      refreshSharedCart: current.refreshSharedCart,
+    });
   });
 
   return clearCompletedCartRef.current;

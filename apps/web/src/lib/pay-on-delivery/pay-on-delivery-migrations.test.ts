@@ -78,6 +78,10 @@ describe('Pay on Delivery Phase 1 migrations contract', () => {
     expect(enforcementSql).toContain(
       'public.commerce_cart_prepare_checkout_subset'
     );
+    expect(enforcementSql).toContain('TO commerce_cart_shopper, service_role;');
+    expect(enforcementSql).not.toMatch(
+      /GRANT EXECUTE ON FUNCTION public\.commerce_cart_prepare_checkout_subset[^;]*\bauthenticated\b/i
+    );
     expect(enforcementSql).toContain('pg_catalog.pg_get_functiondef');
     expect(enforcementSql).toContain('baci_transaction_discount');
     expect(enforcementSql).toContain('vatRelief');

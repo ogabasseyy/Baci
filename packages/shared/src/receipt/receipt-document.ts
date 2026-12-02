@@ -1,5 +1,6 @@
 import { escapeHtml } from './escape-html';
-import { formatReceiptBilledToName } from './format-receipt-billed-to-name';
+import { normalizeBillingCompanyName } from './normalize-billing-company-name';
+import { renderReceiptIndustryIllustration } from './receipt-industry-illustration';
 import type { ReceiptStatusConfig } from './receipt-status';
 import { getReceiptStyles } from './receipt-styles';
 import type { ReceiptMerchant, ReceiptOrder } from './types';
@@ -69,6 +70,12 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
     isPaid
   );
 
+  const billedCompany = normalizeBillingCompanyName(order.billing_company_name);
+  const billedCustomer = order.customer_name?.trim() || '';
+  const billedToNameHtml = billedCompany
+    ? `<div class="info-name">${escapeHtml(billedCompany)}</div>${billedCustomer ? `<div class="info-for-customer">for ${escapeHtml(billedCustomer)}</div>` : ''}`
+    : `<div class="info-name">${escapeHtml(billedCustomer)}</div>`;
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -83,10 +90,10 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
 </head>
 <body>
 <div class="page">
-  <div class="accent-bar"></div>
-  <div class="content">
+  <div class="ticket">
     <div class="header">
-      <div>
+      ${renderReceiptIndustryIllustration(merchant.business_type)}
+      <div class="header-brand">
         ${logoHtml}
         <div class="merchant-contact">
           ${merchant.business_address ? `<div>${escapeHtml(merchant.business_address)}</div>` : ''}
@@ -99,14 +106,15 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
         <div class="doc-title">${docTitle}</div>
         <div class="doc-number">#${escapeHtml(order.order_number)}</div>
         <div class="doc-date">${timeStr ? `${dateStr} &middot; ${timeStr}` : dateStr}</div>
-        <div class="status-badge">${statusConfig.label}</div>
+        <div class="status-badge"><span class="status-dot"></span>${statusConfig.label}</div>
       </div>
     </div>
+    <div class="content">
 
     <div class="info-grid">
       <div class="info-col">
         <div class="info-label">Billed To</div>
-        <div class="info-name">${escapeHtml(formatReceiptBilledToName(order.customer_name, order.billing_company_name))}</div>
+        ${billedToNameHtml}
         <div class="info-detail">
           ${addressParts.map((part) => `<div>${escapeHtml(part)}</div>`).join('')}
           ${order.customer_phone ? `<div>${escapeHtml(order.customer_phone)}</div>` : ''}
@@ -123,6 +131,8 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
         </div>
       </div>
     </div>
+
+    <div class="ticket-divider"></div>
 
     <div class="items-wrapper">
       <div class="watermark">${statusConfig.label}</div>
@@ -155,10 +165,11 @@ export function renderReceiptDocument(params: ReceiptDocumentParams): string {
     ${bankDetailsHtml}
     ${qrHtml}
 
-    <div class="footer-area">
-      ${termsHtml}
-      ${footerHtml}
-      <div class="powered">Powered by Baci &middot; usebaci.com</div>
+      <div class="footer-area">
+        ${termsHtml}
+        ${footerHtml}
+        <div class="powered">Powered by Baci &middot; usebaci.com</div>
+      </div>
     </div>
   </div>
 </div>

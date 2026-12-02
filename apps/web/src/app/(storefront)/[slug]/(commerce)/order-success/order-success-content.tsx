@@ -70,7 +70,9 @@ export function OrderSuccessContent() {
   const getHref = (path: string) =>
     path.startsWith('http')
       ? path
-      : `${basePath || ''}${path === '/' ? '' : path}`;
+      : path === '/'
+        ? basePath || '/'
+        : `${basePath || ''}${path}`;
 
   useEffect(() => {
     if (!isReady || !orderId) {

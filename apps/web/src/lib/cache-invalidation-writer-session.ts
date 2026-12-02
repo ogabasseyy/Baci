@@ -1,4 +1,5 @@
 import 'server-only';
+import { checkServerIdentity } from 'node:tls';
 import { Client } from 'pg';
 import type { CacheInvalidationWriterRuntime } from '@/schemas/cache-invalidation-writer-runtime';
 
@@ -34,6 +35,7 @@ export async function withVerifiedCacheInvalidationClient<T>(
   config: CacheInvalidationWriterRuntime,
   fn: (client: Client) => Promise<T>
 ): Promise<T> {
+  const tlsServerName = config.database.tlsServerName;
   const client = new Client({
     host: config.database.host,
     port: config.database.port,
@@ -43,6 +45,12 @@ export async function withVerifiedCacheInvalidationClient<T>(
     ssl: {
       rejectUnauthorized: true,
       ca: config.database.certificateAuthority,
+      ...(tlsServerName
+        ? {
+            checkServerIdentity: (_host, cert) =>
+              checkServerIdentity(tlsServerName, cert),
+          }
+        : {}),
     },
     connectionTimeoutMillis: 4000,
     query_timeout: 5000,

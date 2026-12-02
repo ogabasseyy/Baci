@@ -33,6 +33,10 @@ import { CategoryPageCrawlSummary } from './category-page-crawl-summary';
 import { CategoryPageDeferredCompareLinks } from './category-page-deferred-compare-links';
 import { loadGraphicsHubLinks } from './category-page-graphics-hub-links';
 import { CategoryPageMerchantShell } from './category-page-merchant-shell';
+import {
+  renderMissingCategoryPageContent,
+  renderStaticCategoryQueryHeadTags,
+} from './category-static-query-noindex';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
 import { renderCategoryNotFoundContent } from './render-category-not-found-content';
@@ -45,10 +49,13 @@ interface PageProps {
   seoPageName?: string;
   trustedGraphics?: boolean;
   hubSlug?: string;
+  /** Only true on the dynamic `[category]/page.tsx` route; false on curated hubs. */
+  emitStaticQuerySeoTags?: boolean;
 }
 
 export async function CategoryPageContent({
   canonicalBaseUrl,
+  emitStaticQuerySeoTags = false,
   params,
   searchParams,
   seoPageName,
@@ -57,7 +64,8 @@ export async function CategoryPageContent({
   hubSlug,
 }: PageProps) {
   const { slug, category } = await params;
-  const { graphics, graphicsHub, page } = await searchParams;
+  const resolvedSearchParams = await searchParams;
+  const { graphics, graphicsHub, page } = resolvedSearchParams;
   const merchant = await getMerchantByIdentifier(slug);
 
   if (!merchant) {
@@ -74,12 +82,10 @@ export async function CategoryPageContent({
 
   const currentPage = parseStorefrontPageParam(page);
 
+  const allowStaticQuerySeoTags = emitStaticQuerySeoTags && !trustedGraphics;
+
   if (!currentPage) {
-    return renderCategoryNotFoundContent({
-      slug,
-      title: 'Category page not found',
-      message: 'This category page is unavailable or has moved.',
-    });
+    return renderMissingCategoryPageContent(slug, allowStaticQuerySeoTags);
   }
 
   const productOffset = (currentPage - 1) * STOREFRONT_PRODUCTS_PER_PAGE;
@@ -132,11 +138,7 @@ export async function CategoryPageContent({
   const pageStartIndex = data.productsArePrePaginated ? 0 : productOffset;
 
   if (!data.productIdsQueryFailed && currentPage > totalPages) {
-    return renderCategoryNotFoundContent({
-      slug,
-      title: 'Category page not found',
-      message: 'This category page is unavailable or has moved.',
-    });
+    return renderMissingCategoryPageContent(slug, allowStaticQuerySeoTags);
   }
 
   const categoryName = resolveCategoryPageName(data, category);
@@ -221,6 +223,14 @@ export async function CategoryPageContent({
 
   return (
     <>
+      {renderStaticCategoryQueryHeadTags({
+        currentPage,
+        enabled: emitStaticQuerySeoTags,
+        paginatedCategoryUrl,
+        searchParams: resolvedSearchParams,
+        slug,
+        trustedGraphics,
+      })}
       <JsonLd data={collectionSchema} />
       <JsonLd data={breadcrumbSchema} />
       {faqSchema && <JsonLd data={faqSchema} />}

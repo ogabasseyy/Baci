@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  BLOG_HERO_IMAGE_QUALITY,
   BLOG_POST_HERO_IMAGE_HEIGHT,
   BLOG_POST_HERO_IMAGE_SIZES,
   BLOG_POST_HERO_IMAGE_WIDTH,
@@ -167,7 +168,10 @@ describe('BlogPostShell', () => {
       'data-max-srcset-width',
       String(BLOG_POST_HERO_MAX_SRCSET_WIDTH)
     );
-    expect(image).toHaveAttribute('data-quality', '50');
+    expect(image).toHaveAttribute(
+      'data-quality',
+      String(BLOG_HERO_IMAGE_QUALITY)
+    );
     expect(image).toHaveAttribute('data-sizes', BLOG_POST_HERO_IMAGE_SIZES);
   });
 

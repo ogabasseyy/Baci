@@ -54,10 +54,11 @@ describe('ogabassey image prewarm pair matrices', () => {
     expect(cardPairs.map((pair) => pair.width)).toEqual([
       384, 640, 750, 828, 1080, 1200, 1440,
     ]);
-    // Blog pairs stay OUT of the product default set (per-invocation budget).
+    // Blog-only width (384 at blog quality) stays OUT of the product default
+    // set even though blog and PDP heroes now share q=35 (per-invocation budget).
     expect(
       ALL_WIDTH_QUALITY_PAIRS.some(
-        (pair) => pair.quality === BLOG_HERO_IMAGE_QUALITY
+        (pair) => pair.width === 384 && pair.quality === BLOG_HERO_IMAGE_QUALITY
       )
     ).toBe(false);
   });

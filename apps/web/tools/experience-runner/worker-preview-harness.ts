@@ -86,7 +86,10 @@ export async function startWorkerPreviewHarness(
     () => mf.ready,
     timeoutMs,
     () => void disposeRuntime()
-  );
+  ).catch(async (error: unknown) => {
+    await disposeRuntime();
+    throw error;
+  });
 
   const dispatchAuthorized = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
@@ -97,7 +100,6 @@ export async function startWorkerPreviewHarness(
         { status: 403, headers: { 'cache-control': 'no-store' } }
       );
     }
-
     const queryToken = url.searchParams.get('preview_token') ?? '';
     const cookieToken = readCookie(
       request.headers.get('cookie'),
@@ -107,21 +109,23 @@ export async function startWorkerPreviewHarness(
       /^Bearer\s+/i,
       ''
     );
-    const candidateToken = queryToken || bearerToken || cookieToken;
-    if (!safeTokenEquals(options.previewToken, candidateToken)) {
+    if (
+      !safeTokenEquals(
+        options.previewToken,
+        queryToken || bearerToken || cookieToken
+      )
+    ) {
       return Response.json(
         { error: 'Not Found' },
         { status: 404, headers: { 'cache-control': 'no-store' } }
       );
     }
-
     if (options.isBindingActive && !(await options.isBindingActive())) {
       return Response.json(
         { error: 'Preview launch expired' },
         { status: 403, headers: { 'cache-control': 'no-store' } }
       );
     }
-
     const staticAsset = serveStaticReleaseAsset(
       request.method,
       url.pathname,
@@ -154,7 +158,6 @@ export async function startWorkerPreviewHarness(
         }
       );
     }
-
     if (disposed) {
       return Response.json({ error: 'Preview closed' }, { status: 503 });
     }
@@ -189,15 +192,11 @@ export async function startWorkerPreviewHarness(
         headers: outHeaders,
       });
     } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message === 'WORKER_PREVIEW_TIMEOUT'
-      ) {
+      if (error instanceof Error && error.message === 'WORKER_PREVIEW_TIMEOUT')
         return Response.json(
           { error: 'Worker preview timed out' },
           { status: 504, headers: { 'cache-control': 'no-store' } }
         );
-      }
       throw error;
     }
   };

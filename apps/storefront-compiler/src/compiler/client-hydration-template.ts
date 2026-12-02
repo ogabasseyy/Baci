@@ -54,7 +54,7 @@ function resolveDeclaredNavigationTarget(rawPath) {
     return { ok: false, error: { status: 'error', code: 'INVALID_REQUEST', message: 'Navigation path must be a same-origin relative path' } };
   }
   if (RANKED_DECLARED_ROUTES.length > 0) {
-    const matched = matchDeclaredRoute(target.pathname);
+    const matched = matchDeclaredRoute(target.pathname) || matchCategorizedProductAlias(target.pathname);
     if (!matched) {
       return { ok: false, error: { status: 'error', code: 'NOT_FOUND', message: 'Destination route is not declared' } };
     }

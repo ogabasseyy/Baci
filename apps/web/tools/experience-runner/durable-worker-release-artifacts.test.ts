@@ -8,13 +8,39 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const fsHooks = vi.hoisted(() => ({
+  onBeforeLstat: null as ((target: string) => void) | null,
+  onBeforeUnlink: null as ((target: string) => void) | null,
+}));
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...actual,
+    lstatSync: ((
+      target: Parameters<typeof actual.lstatSync>[0],
+      opts?: never
+    ) => {
+      fsHooks.onBeforeLstat?.(String(target));
+      return actual.lstatSync(target, opts);
+    }) as typeof actual.lstatSync,
+    unlinkSync: ((target: Parameters<typeof actual.unlinkSync>[0]) => {
+      fsHooks.onBeforeUnlink?.(String(target));
+      return actual.unlinkSync(target);
+    }) as typeof actual.unlinkSync,
+  };
+});
+
 import { buildValidSyntheticWorkerRelease } from '../../src/lib/experience/verify-worker-release.test-support';
 import { createDurableWorkerReleaseArtifacts } from './durable-worker-release-artifacts';
 
 const directories: string[] = [];
 
 afterEach(() => {
+  fsHooks.onBeforeLstat = null;
+  fsHooks.onBeforeUnlink = null;
   for (const dir of directories.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -89,5 +115,44 @@ describe('durable-worker-release-artifacts', () => {
     expect(() => store.read(mkBinding(1, '1'))).toThrow('OUTPUT_NOT_RETAINED');
     expect(store.read(mkBinding(2, '2')).buildDigest).toBe(r2.buildDigest);
     expect(store.read(mkBinding(3, '3')).buildDigest).toBe(r3.buildDigest);
+  });
+
+  it('ignores concurrent ENOENT during listRecords and reclaimSpace without throwing QUOTA_EXCEEDED', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'baci-durable-race-'));
+    directories.push(dir);
+    const store = createDurableWorkerReleaseArtifacts(dir, { maxEntries: 1 });
+    const r1 = buildValidSyntheticWorkerRelease('race-1');
+    const r2 = buildValidSyntheticWorkerRelease('race-2');
+    const r3 = buildValidSyntheticWorkerRelease('race-3');
+    const mk = (idx: number, ch: string) => ({
+      merchantId: 'merchant-a',
+      buildId: `race-${idx}`,
+      buildDigest: ch.repeat(64),
+      sourceDigest: 'e'.repeat(64),
+    });
+
+    store.retain({ ...mk(1, '1'), release: r1 });
+    const firstJson = readdirSync(dir).find((n) => n.endsWith('.json')) ?? '';
+
+    // 1. Concurrent deletion right before unlinkSync in reclaimSpace still decrements entry count
+    fsHooks.onBeforeUnlink = (target) => {
+      if (target.endsWith(firstJson)) {
+        fsHooks.onBeforeUnlink = null;
+        rmSync(target, { force: true });
+      }
+    };
+    expect(() => store.retain({ ...mk(2, '2'), release: r2 })).not.toThrow();
+    expect(store.read(mk(2, '2')).buildDigest).toBe(r2.buildDigest);
+
+    // 2. Concurrent deletion between readdirSync and lstatSync in listRecords is skipped cleanly
+    const secondJson = readdirSync(dir).find((n) => n.endsWith('.json')) ?? '';
+    fsHooks.onBeforeLstat = (target) => {
+      if (target.endsWith(secondJson)) {
+        fsHooks.onBeforeLstat = null;
+        rmSync(target, { force: true });
+      }
+    };
+    expect(() => store.retain({ ...mk(3, '3'), release: r3 })).not.toThrow();
+    expect(store.read(mk(3, '3')).buildDigest).toBe(r3.buildDigest);
   });
 });

@@ -4,10 +4,7 @@ import type {
   PublicBootstrap,
 } from '@baci/shared/experience';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import {
-  type PreviewDeclaredAsset,
-  startWorkerPreviewHarness,
-} from '../../../tools/experience-runner/worker-preview-harness';
+import { startWorkerPreviewHarness } from '../../../tools/experience-runner/worker-preview-harness';
 import {
   type ExperienceContext,
   requireExperienceOwner,
@@ -16,6 +13,7 @@ import type { PreviewVault } from './preview-service';
 import { buildPublicBootstrap } from './public-bootstrap';
 import type { VerifiedWorkerRelease } from './verify-worker-release';
 import { createBootstrapEdgeCatalogClient } from './worker-preview-catalog-client';
+import { createWorkerPreviewSessionRegistry } from './worker-preview-session-registry';
 import {
   injectWorkerPreviewBootstrapState,
   normalizeWorkerCssForPreviewVault,
@@ -23,10 +21,10 @@ import {
   rewriteWorkerPreviewAssetUrls,
   snapshotWorkerPreviewCatalog,
 } from './worker-preview-state';
-import type { WorkerReleaseArtifacts } from './worker-release-artifacts';
 
 export {
   createBootstrapEdgeCatalogClient,
+  createWorkerPreviewSessionRegistry,
   normalizeWorkerCssForPreviewVault,
   resolveOwnedMerchantSlug,
   rewriteWorkerPreviewAssetUrls,
@@ -182,114 +180,4 @@ export async function consumeWorkerPreviewLaunch(
   );
   if (!bootstrap) throw new Error('BUILD_FAILED');
   return { ...launch, bootstrap, renderMode: 'worker' as const };
-}
-
-export function createWorkerPreviewSessionRegistry(deps: {
-  workerArtifacts: WorkerReleaseArtifacts;
-  anonClient: SupabaseClient;
-}) {
-  const keyOf = (merchantId: string, buildId: string) =>
-    JSON.stringify([merchantId, buildId]);
-  let closed = false;
-  const pending = new Set<Promise<void>>();
-  const sessions = new Map<
-    string,
-    {
-      merchantId: string;
-      merchantSlug: string;
-      buildDigest: string;
-      sourceDigest: string;
-      harness: ActiveWorkerPreviewHarness;
-      previewToken: string;
-    }
-  >();
-  return {
-    async issueSession(input: {
-      merchantId: string;
-      merchantSlug: string;
-      ownerUserId: string;
-      buildId: string;
-      buildDigest: string;
-      sourceDigest: string;
-      declaredAssets?: ReadonlyMap<string, PreviewDeclaredAsset>;
-      dispatchTimeoutMs?: number;
-    }) {
-      if (closed) throw new Error('Preview session registry is closed');
-      const release = deps.workerArtifacts.read({
-        merchantId: input.merchantId,
-        buildId: input.buildId,
-        buildDigest: input.buildDigest,
-        sourceDigest: input.sourceDigest,
-      });
-      const key = keyOf(input.merchantId, input.buildId);
-      const existing = sessions.get(key);
-      if (existing) {
-        if (
-          !existing.harness.isDisposed() &&
-          existing.merchantId === input.merchantId &&
-          existing.merchantSlug === input.merchantSlug &&
-          existing.buildDigest === input.buildDigest &&
-          existing.sourceDigest === input.sourceDigest
-        ) {
-          return existing;
-        }
-        sessions.delete(key);
-        await existing.harness.close().catch(() => undefined);
-      }
-      const previewToken = `prv_${randomBytes(24).toString('hex')}`;
-      const startup = startWorkerPreviewHarness({
-        merchantId: input.merchantId,
-        merchantSlug: input.merchantSlug,
-        ownerUserId: input.ownerUserId,
-        previewToken,
-        release,
-        anonClient: deps.anonClient,
-        declaredAssets: input.declaredAssets,
-        ...(input.dispatchTimeoutMs !== undefined
-          ? { dispatchTimeoutMs: input.dispatchTimeoutMs }
-          : {}),
-      });
-      const settled = startup.then(
-        () => undefined,
-        () => undefined
-      );
-      pending.add(settled);
-      let harness: ActiveWorkerPreviewHarness;
-      try {
-        harness = await startup;
-      } finally {
-        pending.delete(settled);
-      }
-      if (closed) {
-        await harness.close().catch(() => undefined);
-        throw new Error('Preview session registry is closed');
-      }
-      const created = {
-        merchantId: input.merchantId,
-        merchantSlug: input.merchantSlug,
-        buildDigest: input.buildDigest,
-        sourceDigest: input.sourceDigest,
-        harness,
-        previewToken,
-      };
-      sessions.set(key, created);
-      return created;
-    },
-    getSession(merchantId: string, buildId: string) {
-      const found = sessions.get(keyOf(merchantId, buildId));
-      if (!found || found.merchantId !== merchantId) return undefined;
-      if (found.harness.isDisposed()) {
-        sessions.delete(keyOf(merchantId, buildId));
-        return undefined;
-      }
-      return found;
-    },
-    async closeAll() {
-      closed = true;
-      await Promise.all([...pending]);
-      const active = [...sessions.values()];
-      sessions.clear();
-      await Promise.all(active.map((entry) => entry.harness.close()));
-    },
-  };
 }

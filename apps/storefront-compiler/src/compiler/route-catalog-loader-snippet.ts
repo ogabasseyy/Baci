@@ -184,8 +184,9 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
       } else if (!upstream.data.product) {
         status = 404;
         view = 'not_found';
-        title = 'Product Not Found';
+        title = matchedRoute.isCategorizedAlias ? 'Page Not Found' : 'Product Not Found';
       } else {
+        const rawUpstreamCanon = typeof upstream.data.product.canonicalPath === 'string' ? upstream.data.product.canonicalPath : '';
         const candidate = normalizeSsrCatalogProduct(upstream.data.product, routeAssetRegistry);
         const reqBrand = matchedRoute.params.brand || '';
         const reqCond = matchedRoute.params.condition || '';
@@ -200,9 +201,15 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
           (Boolean(productSlug) && String(candidate.slug) !== productSlug) ||
           slugAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && String(candidate.slug) !== matchedRoute.params[k]);
         const catAliasKeys = ['category', 'categorySlug', 'collection', 'collectionSlug'];
+        const aliasCanonOk =
+          Boolean(matchedRoute.isCategorizedAlias) &&
+          !candidate.categorySlug &&
+          Boolean(categoryVal && productSlug) &&
+          rawUpstreamCanon === '/' + categoryVal + '/' + productSlug;
         const catMismatch =
-          (Boolean(categoryVal) && (!candidate.categorySlug || candidate.categorySlug.toLowerCase() !== categoryVal.toLowerCase())) ||
-          catAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && (!candidate.categorySlug || candidate.categorySlug.toLowerCase() !== String(matchedRoute.params[k]).toLowerCase()));
+          !aliasCanonOk &&
+          ((Boolean(categoryVal) && (!candidate.categorySlug || candidate.categorySlug.toLowerCase() !== categoryVal.toLowerCase())) ||
+            catAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && (!candidate.categorySlug || candidate.categorySlug.toLowerCase() !== String(matchedRoute.params[k]).toLowerCase())));
         const catIdAliasKeys = ['categoryId', 'collectionId'];
         const catIdMismatch =
           (Boolean(categoryIdVal) && (!candidate.categoryId || candidate.categoryId.toLowerCase() !== categoryIdVal.toLowerCase())) ||

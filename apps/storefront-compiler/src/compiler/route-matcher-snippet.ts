@@ -4,8 +4,17 @@ const RM_DECODE_URI = decodeURIComponent;
 const RM_FN_CALL = Function.prototype.call;
 const RM_STR_INDEX_OF = RM_FN_CALL.bind(String.prototype.indexOf);
 const RM_STR_SLICE = RM_FN_CALL.bind(String.prototype.slice);
+const RM_RE_TEST = RM_FN_CALL.bind(RegExp.prototype.test);
+const RM_SET_HAS = RM_FN_CALL.bind(Set.prototype.has);
 const RM_OBJ_CREATE = Object.create;
 const RM_OBJ_FREEZE = Object.freeze;
+const RM_CATEGORIZED_PDP_PATH_RE = /^\\/[a-z0-9-]+\\/[a-z0-9-]+$/;
+const RM_CATEGORIZED_PDP_RESERVED_FIRST = new Set(
+  'about|account|api|auth|blog|cart|category|checkout|collections|compare|contact|delete-account|faq|feeds|gift-cards|imei-check|llms-full.txt|llms.txt|member-status|my-account|order-success|pages|privacy|privacy-policy|product|product-category|products|published|quiz|receipts|repair|repairs|returns|reviews|rewards|robots.txt|search|shipping|sitemap|storefront|swap|terms|terms-and-conditions|terms-of-service|track-order|wallet|warranty|wishlist|_baci'.split('|')
+);
+const RM_NON_SLUG_PRODUCT_PARAMS = new Set(
+  'sku|productId|variant|variantId'.split('|')
+);
 
 function rmStartsWith(str, prefix) {
   return typeof str === 'string' && str.length >= prefix.length && RM_STR_SLICE(str, 0, prefix.length) === prefix;
@@ -109,6 +118,40 @@ function matchDeclaredRoute(pathname) {
     if (matched) return { view: route.view, params };
   }
   return null;
+}
+
+function matchCategorizedProductAlias(pathname) {
+  if (typeof pathname !== 'string' || !RM_RE_TEST(RM_CATEGORIZED_PDP_PATH_RE, pathname)) {
+    return null;
+  }
+  let singleProdSeg = '';
+  for (let i = 0; i < RANKED_DECLARED_ROUTES.length; i++) {
+    const entry = RANKED_DECLARED_ROUTES[i];
+    if (
+      entry.route.view === 'product' &&
+      entry.segs.length === 2 &&
+      entry.segs[0] === 'products' &&
+      entry.dynFlags[1]
+    ) {
+      const pat = entry.segs[1];
+      const cand = rmStartsWith(pat, ':') ? RM_STR_SLICE(pat, 1) : RM_STR_SLICE(pat, 1, -1);
+      if (cand && !RM_SET_HAS(RM_NON_SLUG_PRODUCT_PARAMS, cand)) {
+        singleProdSeg = cand;
+        break;
+      }
+    }
+  }
+  if (!singleProdSeg) return null;
+  const reqSegs = rmSplitPathSegments(pathname);
+  const family = reqSegs[0];
+  const handle = reqSegs[1];
+  if (!family || !handle || RM_SET_HAS(RM_CATEGORIZED_PDP_RESERVED_FIRST, family) || handle === 'compare') {
+    return null;
+  }
+  const params = RM_OBJ_CREATE(null);
+  params[singleProdSeg] = handle;
+  params.categorySlug = family;
+  return { view: 'product', params, isCategorizedAlias: true };
 }
 `;
 }

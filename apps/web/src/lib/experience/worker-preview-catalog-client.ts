@@ -1,5 +1,6 @@
 import type { PublicBootstrap } from '@baci/shared/experience';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isCategorizedExperienceProductPath } from './route-ownership';
 
 type BootstrapProduct = PublicBootstrap['catalog']['products'][number] & {
   available?: boolean;
@@ -16,14 +17,10 @@ type BootstrapVariant = BootstrapProduct['variants'][number] & {
 };
 
 function inferCategorySlugFromPath(canonicalPath?: string): string | undefined {
-  if (!canonicalPath) return undefined;
-  const match = canonicalPath.match(/^\/([^/]+)\/[^/]+$/);
-  if (!match) return undefined;
-  const first = match[1];
-  if (first === 'products' || first === 'collections' || first === 'pages') {
+  if (!canonicalPath || !isCategorizedExperienceProductPath(canonicalPath)) {
     return undefined;
   }
-  return first;
+  return canonicalPath.split('/')[1] || undefined;
 }
 
 export function createBootstrapEdgeCatalogClient(

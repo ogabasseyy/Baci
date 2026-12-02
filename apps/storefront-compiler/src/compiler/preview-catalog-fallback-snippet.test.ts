@@ -209,5 +209,88 @@ describe('preview-catalog-fallback-snippet', () => {
       expect.objectContaining({ id: 'prod-1', price: 880000, brand: 'Orbit' }),
       expect.objectContaining({ id: 'prod-host-only', price: 250000 }),
     ]);
+
+    // Host SKU is preserved when embedded preview product omits SKU, while missing host SKU clears cached SKU
+    const skuLessEmbedded = {
+      workerOrigin: null,
+      publicDataRevision: '9:1',
+      previewCatalog: {
+        revision: '9:1',
+        products: [
+          {
+            id: 'prod-no-sku',
+            slug: 'orbit-lite',
+            name: 'Orbit Lite',
+            brand: 'Orbit',
+            categorySlug: 'phones',
+            canonicalPath: '/phones/orbit-lite',
+            price: 300000,
+            priceNgn: 300000,
+            available: true,
+            inStock: true,
+            variants: [],
+          },
+        ],
+      },
+    };
+    const withHostSku = resolveRoute(
+      skuLessEmbedded,
+      '/phones/orbit-lite',
+      {
+        catalog: {
+          revision: '9:2',
+          products: [
+            {
+              id: 'prod-no-sku',
+              slug: 'orbit-lite',
+              name: 'Orbit Lite',
+              sku: 'HOST-LITE-SKU',
+              canonicalPath: '/phones/orbit-lite',
+              price: 295000,
+              available: true,
+              variants: [],
+            },
+          ],
+        },
+      },
+      {},
+      new Map()
+    );
+    expect(withHostSku.value.view).toBe('product');
+    expect(
+      (withHostSku.value.productDetail as { sku?: string; price: number })?.sku
+    ).toBe('HOST-LITE-SKU');
+
+    const cachedEntry = { _enriched: true, sku: 'STALE-SKU', variants: [] };
+    const staleSkuCache = new Map<string, unknown>([
+      ['id:prod-no-sku', cachedEntry],
+      ['sku:STALE-SKU', cachedEntry],
+    ]);
+    const clearedSku = resolveRoute(
+      skuLessEmbedded,
+      '/phones/orbit-lite',
+      {
+        catalog: {
+          revision: '9:3',
+          products: [
+            {
+              id: 'prod-no-sku',
+              slug: 'orbit-lite',
+              name: 'Orbit Lite',
+              canonicalPath: '/phones/orbit-lite',
+              price: 295000,
+              available: true,
+              variants: [],
+            },
+          ],
+        },
+      },
+      {},
+      staleSkuCache
+    );
+    expect(
+      (clearedSku.value.productDetail as { sku?: string })?.sku
+    ).toBeUndefined();
+    expect(staleSkuCache.has('sku:STALE-SKU')).toBe(false);
   });
 });

@@ -88,7 +88,7 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
   const sp = parsedUrl.searchParams;
   const matched =
     RANKED_DECLARED_ROUTES.length > 0
-      ? matchDeclaredRoute(pathname)
+      ? matchDeclaredRoute(pathname) || matchCategorizedProductAlias(pathname)
       : { view: pathname === '/' ? 'home' : 'editorial', params: {} };
   const rev = String(
     liveBootstrap?.catalog?.revision ||

@@ -180,7 +180,7 @@ export default {
         return new SAFE_RESPONSE('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
       }
       const merchantSlug = TRUSTED_MERCHANT_SLUG;
-      const matchedRoute = matchDeclaredRoute(url.pathname);
+      const matchedRoute = matchDeclaredRoute(url.pathname) || matchCategorizedProductAlias(url.pathname);
       if (matchedRoute && matchedRoute.view === 'bad_request') {
         return new SAFE_RESPONSE('Bad Request', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': CSP_HEADER, 'x-robots-tag': 'noindex, nofollow' } });
       }

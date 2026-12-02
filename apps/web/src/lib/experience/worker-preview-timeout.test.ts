@@ -136,7 +136,23 @@ describe('worker-preview execution deadline', () => {
       )
     ).rejects.toThrow('BUILD_FAILED');
 
-    // 3. Top-level module initialization stall (mf.ready) is bounded by deadline
+    // 3. Top-level module initialization stall (mf.ready) and synchronous init throws dispose cleanly
+    const initThrowRelease = buildValidSyntheticWorkerRelease(
+      'init-throw',
+      'throw new Error("init-boom");\n'
+    );
+    await expect(
+      startWorkerPreviewHarness({
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        merchantSlug: 'orbit-gadgets',
+        ownerUserId: 'owner-1',
+        previewToken: 'prv_init_throw_token_123456',
+        release: initThrowRelease,
+        dispatchTimeoutMs: 1000,
+        anonClient: { rpc: async () => ({ data: null, error: null }) } as never,
+      })
+    ).rejects.toThrow(/init-boom/);
+
     const initHangRelease = buildValidSyntheticWorkerRelease(
       'init-hang',
       'while (true) {}\n'

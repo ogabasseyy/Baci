@@ -67,19 +67,26 @@ function buildBridgeEntryAdapterSource(
   }>
 ): string {
   const normalizedImport = `./${entryPath}`;
-  return `import { matchStorefrontRoute } from '@baci/experience-sdk';
+  return `import { matchCategorizedStorefrontProductAlias, matchStorefrontRoute } from '@baci/experience-sdk';
 import Entry from ${JSON.stringify(normalizedImport)};
 const ORIGINAL_ROUTES = ${JSON.stringify(originalRoutes)} as const;
 function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
+  const detailObj = props.productDetail && typeof props.productDetail === 'object' ? (props.productDetail as Record<string, unknown>) : null;
   const products =
     Array.isArray(props.products) && props.products.length > 0
       ? props.products
-      : props.productDetail && typeof props.productDetail === 'object'
-        ? [props.productDetail]
+      : detailObj
+        ? [detailObj]
         : [];
   const rev = typeof props.publicDataRevision === 'string' ? props.publicDataRevision : '0';
   const canonicalPath = typeof props.pathname === 'string' ? props.pathname : '/';
-  const matchedParams = matchStorefrontRoute(canonicalPath, ORIGINAL_ROUTES)?.params ?? {};
+  const detailSlug = detailObj && typeof detailObj.slug === 'string' ? detailObj.slug : undefined;
+  const matchedParams =
+    matchStorefrontRoute(canonicalPath, ORIGINAL_ROUTES)?.params ??
+    (props.view === 'product'
+      ? matchCategorizedStorefrontProductAlias(canonicalPath, ORIGINAL_ROUTES, detailSlug)?.params
+      : undefined) ??
+    {};
   const route = props.route ?? {
     epoch: 1,
     routeId: typeof props.view === 'string' ? props.view : 'home',

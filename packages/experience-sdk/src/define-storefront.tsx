@@ -1,5 +1,6 @@
 import type { PublicCatalog, RouteState } from '@baci/shared/experience';
 import { type ComponentType, Fragment, type ReactElement } from 'react';
+import { matchCategorizedStorefrontProductAlias } from './categorized-product-alias';
 import {
   defineCspAllowlist,
   type ExperienceCspAllowlistInput,
@@ -20,6 +21,7 @@ import {
 } from './storefront-router';
 
 export {
+  matchCategorizedStorefrontProductAlias,
   matchStorefrontRoute,
   type StorefrontDeclaredView,
   type StorefrontFacetBucket,
@@ -178,37 +180,31 @@ function DefaultNotFoundView({ pathname }: StorefrontViewProps): ReactElement {
   );
 }
 
-/**
- * Creates a storefront root component enforcing the True-404 routing contract:
- * unknown routes, missing categories (`view === 'not_found'`), and missing PDPs
- * (`view === 'product' && !productDetail`) always render the 404 boundary.
- */
+/** Enforces True-404 on unknown routes, upstream `not_found`, and missing PDPs. */
 export function defineStorefront(
   config: DefineStorefrontConfig
 ): DefinedStorefrontComponent {
   if (!Array.isArray(config.routes) || config.routes.length === 0) {
     throw new Error('defineStorefront requires at least one route declaration');
   }
-  for (const route of config.routes) {
+  for (const r of config.routes) {
     if (
-      typeof route.path !== 'string' ||
-      !route.path.startsWith('/') ||
-      route.path.includes('//') ||
-      (route.path !== '/' && route.path.endsWith('/')) ||
-      route.path === '/_baci' ||
-      route.path.startsWith('/_baci/') ||
-      !VALID_STOREFRONT_VIEWS.has(route.view)
+      typeof r.path !== 'string' ||
+      !r.path.startsWith('/') ||
+      r.path.includes('//') ||
+      (r.path !== '/' && r.path.endsWith('/')) ||
+      r.path === '/_baci' ||
+      r.path.startsWith('/_baci/') ||
+      !VALID_STOREFRONT_VIEWS.has(r.view)
     ) {
-      throw new Error(`Invalid storefront route declaration: "${route.path}"`);
+      throw new Error(`Invalid storefront route declaration: "${r.path}"`);
     }
   }
-
   const cspAllowlist = defineCspAllowlist(config.cspAllowlist);
   const sectionMap = new Map<string, AnyDefinedStorefrontSection>();
   for (const sec of config.sections ?? []) {
-    if (sectionMap.has(sec.type)) {
+    if (sectionMap.has(sec.type))
       throw new Error(`Duplicate storefront section type: "${sec.type}"`);
-    }
     sectionMap.set(sec.type, sec);
   }
   const frozenRoutes = Object.freeze(
@@ -218,10 +214,18 @@ export function defineStorefront(
 
   function StorefrontRoot(rawProps: StorefrontEntryProps): ReactElement {
     const renderProps = normalizeEntryProps(rawProps, frozenRoutes);
-    const matched = matchStorefrontRoute(renderProps.pathname, frozenRoutes);
     const isUpstreamNotFound =
       renderProps.view === 'not_found' ||
       (renderProps.view === 'product' && renderProps.productDetail === null);
+    const matched =
+      matchStorefrontRoute(renderProps.pathname, frozenRoutes) ??
+      (!isUpstreamNotFound && renderProps.view === 'product'
+        ? matchCategorizedStorefrontProductAlias(
+            renderProps.pathname,
+            frozenRoutes,
+            renderProps.productDetail?.slug
+          )
+        : null);
     const candidateView: StorefrontViewKind =
       isUpstreamNotFound || !matched ? 'not_found' : matched.view;
     const hasHomeSectionFallback =
@@ -281,17 +285,15 @@ export function defineStorefront(
     return content;
   }
 
-  const metadata: DefinedStorefrontMetadata = Object.freeze({
-    routes: frozenRoutes,
-    cspAllowlist: Object.freeze({
-      scriptOrigins: Object.freeze([...cspAllowlist.scriptOrigins]),
-      connectOrigins: Object.freeze([...cspAllowlist.connectOrigins]),
-      imgOrigins: Object.freeze([...cspAllowlist.imgOrigins]),
-    }),
-    sectionTypes: Object.freeze(Array.from(sectionMap.keys())),
-  });
-
   return Object.assign(StorefrontRoot, {
-    storefrontManifest: metadata,
+    storefrontManifest: Object.freeze({
+      routes: frozenRoutes,
+      cspAllowlist: Object.freeze({
+        scriptOrigins: Object.freeze([...cspAllowlist.scriptOrigins]),
+        connectOrigins: Object.freeze([...cspAllowlist.connectOrigins]),
+        imgOrigins: Object.freeze([...cspAllowlist.imgOrigins]),
+      }),
+      sectionTypes: Object.freeze(Array.from(sectionMap.keys())),
+    }) satisfies DefinedStorefrontMetadata,
   });
 }

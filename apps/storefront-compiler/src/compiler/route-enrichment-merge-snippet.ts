@@ -71,7 +71,12 @@ function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAss
       brand: row.brand,
       condition: row.condition,
       shortSpecs: row.shortSpecs,
-      sku: typeof row.sku === 'string' ? row.sku : '',
+      sku:
+        typeof live?.sku === 'string' && live.sku.length > 0
+          ? live.sku
+          : typeof row.sku === 'string' && !(typeof live?.sku === 'string' && live.sku === '')
+            ? row.sku
+            : '',
       categoryId: typeof row.categoryId === 'string' ? row.categoryId : '',
       imageUrl: preferHostAsset && hostAssetUrl ? hostAssetUrl : row.imageUrl,
       imageAlt: preferHostAsset && typeof live?.image?.alt === 'string' && live.image.alt ? live.image.alt : row.imageAlt,

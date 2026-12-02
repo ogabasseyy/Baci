@@ -20,6 +20,7 @@ export {
   type DefinedStorefrontMetadata,
   type DefineStorefrontConfig,
   defineStorefront,
+  matchCategorizedStorefrontProductAlias,
   matchStorefrontRoute,
   type ReadonlyExperienceCspAllowlist,
   type StorefrontBridgeProps,

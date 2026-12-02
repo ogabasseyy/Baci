@@ -121,7 +121,13 @@ export function createDurableWorkerReleaseArtifacts(
     const records: Array<{ file: string; size: number; mtimeMs: number }> = [];
     for (const file of readdirSync(root)) {
       if (!/^[a-f0-9]{64}\.json$/.test(file)) continue;
-      const stat = lstatSync(join(root, file));
+      let stat: ReturnType<typeof lstatSync>;
+      try {
+        stat = lstatSync(join(root, file));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+        throw error;
+      }
       if (!stat.isFile() || stat.isSymbolicLink()) {
         throw new Error('BUILD_FAILED');
       }
@@ -145,11 +151,11 @@ export function createDurableWorkerReleaseArtifacts(
       if (entries < maxEntries && bytes + incomingBytes <= maxBytes) break;
       try {
         unlinkSync(join(root, rec.file));
-        entries--;
-        bytes -= rec.size;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
+      entries--;
+      bytes -= rec.size;
     }
     if (entries >= maxEntries || bytes + incomingBytes > maxBytes) {
       throw new Error('QUOTA_EXCEEDED');

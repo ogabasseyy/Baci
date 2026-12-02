@@ -1,7 +1,12 @@
 import 'server-only';
 import type { User } from '@supabase/supabase-js';
 import { executeImeiLookup } from './execute-imei-lookup';
-import { type ImeiLookupRow, mapExistingLookup } from './route-helpers';
+import {
+  errorBody,
+  type ImeiLookupRow,
+  json,
+  mapExistingLookup,
+} from './route-helpers';
 import { startImeiWalletPayment } from './wallet-pay/start-imei-wallet-payment';
 
 /**
@@ -40,10 +45,22 @@ export function replayFor(
  */
 export async function runImeiLookup(
   paymentMethod: 'store_credit' | 'piggyvest_wallet',
-  input: Parameters<typeof executeImeiLookup>[0] & { user: User }
+  input: Parameters<typeof executeImeiLookup>[0] & {
+    usdtWalletEnabled?: boolean;
+    user: User;
+  }
 ) {
   if (paymentMethod === 'piggyvest_wallet')
     return await startImeiWalletPayment(input);
-  const { user: _user, ...storeCredit } = input;
+  if (input.paymentCurrency === 'USDT' && !input.usdtWalletEnabled) {
+    return json(
+      errorBody({
+        code: 'USDT_WALLET_DISABLED',
+        error: 'USDT wallet payments are not available',
+      }),
+      403
+    );
+  }
+  const { user: _user, usdtWalletEnabled: _usdt, ...storeCredit } = input;
   return await executeImeiLookup(storeCredit);
 }

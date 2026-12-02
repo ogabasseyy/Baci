@@ -114,6 +114,18 @@ export function resolveImeiCheckFailure(
     };
   }
 
+  if (code === 'USDT_WALLET_DISABLED') {
+    return {
+      errorMessage:
+        'Crypto payments are not available right now. Please use your NGN wallet.',
+      shouldClearIdempotencyKey: true,
+      shouldPreserveIdempotencyKey: false,
+      shouldRefetchWallet: false,
+      shouldRedirectToLogin: false,
+      topUpAmount: null,
+    };
+  }
+
   if (input.responseStatus === 404 && code === 'CUSTOMER_NOT_FOUND') {
     return {
       errorMessage:

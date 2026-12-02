@@ -1,5 +1,6 @@
 'use client';
 
+import type { ImeiPaymentCurrency } from '@baci/shared/imei';
 import { AlertTriangle } from 'lucide-react';
 import type { Route } from 'next';
 import Link from 'next/link';
@@ -10,12 +11,14 @@ interface ImeiCheckerErrorProps {
   error: string;
   needsSignIn?: boolean;
   needsWalletFunding: boolean;
+  paymentCurrency?: ImeiPaymentCurrency;
 }
 
 export function ImeiCheckerError({
   error,
   needsSignIn = false,
   needsWalletFunding,
+  paymentCurrency = 'NGN',
 }: ImeiCheckerErrorProps) {
   const basePath = useMerchantSafe()?.basePath ?? '';
   const checkerHref = resolveStorefrontPathHref(basePath, '/imei-check');
@@ -46,10 +49,13 @@ export function ImeiCheckerError({
           <Link
             className="inline-flex rounded-lg bg-[var(--store-primary)] px-3 py-2 text-sm font-bold text-[var(--store-primary-text,#ffffff)] hover:opacity-90"
             href={
-              resolveStorefrontPathHref(basePath, '/wallet?fund=1') as Route
+              resolveStorefrontPathHref(
+                basePath,
+                paymentCurrency === 'USDT' ? '/wallet?fund-usdt=1' : '/wallet?fund=1'
+              ) as Route
             }
           >
-            Fund wallet
+            {paymentCurrency === 'USDT' ? 'Fund USDT wallet' : 'Fund wallet'}
           </Link>
         ) : null}
       </div>

@@ -9,8 +9,28 @@ import {
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 export function useImeiRuntimeAvailability(device: ImeiDeviceCategory) {
+  const [usdtWalletEnabled, setUsdtWalletEnabled] = useState(false);
   const [availability] = useState(() =>
-    createRuntimeImeiAvailability({ fetchTierKeys: fetchRuntimeImeiTierKeys })
+    createRuntimeImeiAvailability({
+      fetchTierKeys: async ({ device: requestedDevice, signal }) => {
+        try {
+          return await fetchRuntimeImeiTierKeys({
+            device: requestedDevice,
+            onCapabilities: (capabilities) => {
+              if (!signal?.aborted) {
+                setUsdtWalletEnabled(capabilities.usdtWalletEnabled);
+              }
+            },
+            signal,
+          });
+        } catch (error) {
+          if (!signal?.aborted) {
+            setUsdtWalletEnabled(false);
+          }
+          throw error;
+        }
+      },
+    })
   );
   const snapshot = useSyncExternalStore(
     availability.subscribe,
@@ -18,5 +38,8 @@ export function useImeiRuntimeAvailability(device: ImeiDeviceCategory) {
     availability.getSnapshot
   );
   useEffect(() => availability.load(device), [availability, device]);
-  return availability.getView(device, snapshot);
+  return {
+    ...availability.getView(device, snapshot),
+    usdtWalletEnabled,
+  };
 }

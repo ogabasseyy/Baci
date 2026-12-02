@@ -28,7 +28,7 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethodType, string> = {
   credpal: 'CredPal (Installments)',
   credit_direct: 'Credit Direct (Installments)',
   klump: 'Klump (Installments)',
-  juicyway: 'Crypto (Juicyway)',
+  juicyway: 'Pay with Crypto',
   invoice: 'Proforma Invoice',
   payforme: 'Pay for Me',
 };

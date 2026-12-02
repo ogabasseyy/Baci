@@ -56,8 +56,24 @@ export function getSavingsReminderScheduledAt({
   );
 }
 
+const savingsDateFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: '2-digit',
+  month: '2-digit',
+  timeZone: 'Africa/Lagos',
+  year: 'numeric',
+});
+
 export function getTodayIsoDate() {
-  return formatLocalDate(new Date());
+  const now = new Date();
+  const parts = savingsDateFormatter.formatToParts(now);
+  const year = parts.find((part) => part.type === 'year')?.value;
+  const month = parts.find((part) => part.type === 'month')?.value;
+  const day = parts.find((part) => part.type === 'day')?.value;
+
+  if (year && month && day) return `${year}-${month}-${day}`;
+
+  // Lagos uses West Africa Time (UTC+1) year-round.
+  return new Date(now.getTime() + 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 function parseLocalDate(dateIso: string) {

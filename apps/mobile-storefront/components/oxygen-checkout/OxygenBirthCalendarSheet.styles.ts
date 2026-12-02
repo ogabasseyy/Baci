@@ -52,21 +52,6 @@ export const oxygenBirthCalendarStyles = StyleSheet.create({
   selectorText: { fontSize: 14, fontWeight: '600' },
   calendar: { minHeight: 308 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  dayCell: {
-    width: '14.2857%',
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dayCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dayText: { fontSize: 16, fontWeight: '500' },
-  weekday: { fontSize: 12, fontWeight: '600' },
   gridCaption: { fontSize: 14, textAlign: 'center', marginBottom: 14 },
   gridOption: {
     width: '30%',

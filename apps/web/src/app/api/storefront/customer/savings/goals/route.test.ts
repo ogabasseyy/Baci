@@ -1,43 +1,38 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const mockAuthenticateApiRequest = vi.fn();
-const mockCheckCsrfProtection = vi.fn();
-const mockResolveCustomerSavingsContext = vi.fn();
-const mockGetCustomerSavingsFeatureSettings = vi.fn();
-
-vi.mock('@/lib/api-auth', () => ({
-  authenticateApiRequest: (...args: unknown[]) =>
-    mockAuthenticateApiRequest(...args),
-}));
-
-vi.mock('@/lib/csrf', () => ({
-  checkCsrfProtection: (...args: unknown[]) => mockCheckCsrfProtection(...args),
-}));
-
-vi.mock('@/app/api/storefront/customer/savings/shared', () => ({
-  getCustomerSavingsFeatureSettings: (...args: unknown[]) =>
-    mockGetCustomerSavingsFeatureSettings(...args),
-  getSavingsIdentifierParams: (searchParams: URLSearchParams) => ({
-    merchantId: searchParams.get('merchantId') ?? undefined,
-    merchantSlug: searchParams.get('merchantSlug') ?? undefined,
-  }),
-  resolveCustomerSavingsContext: (...args: unknown[]) =>
-    mockResolveCustomerSavingsContext(...args),
-}));
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { POST } from './route';
+import {
+  createProductQuery,
+  createRoutedRpc,
+  createRpcCalls,
+  mockGetCustomerSavingsFeatureSettings,
+  mockResolveCustomerSavingsContext,
+  postRequest,
+  resetPostMocks,
+  simpleProductData,
+  VARIANTS_RPC,
+} from './route-post.test-utils';
 
-function postRequest(body: Record<string, unknown>) {
-  return new NextRequest(
-    'http://localhost:3000/api/storefront/customer/savings/goals',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }
-  );
-}
+vi.mock('@/lib/api-auth', async () => ({
+  authenticateApiRequest: (await import('./route-post.test-utils'))
+    .mockAuthenticateApiRequest,
+}));
+
+vi.mock('@/lib/csrf', async () => ({
+  checkCsrfProtection: (await import('./route-post.test-utils'))
+    .mockCheckCsrfProtection,
+}));
+
+vi.mock('@/app/api/storefront/customer/savings/shared', async () => {
+  const fixtures = await import('./route-post.test-utils');
+  return {
+    getCustomerSavingsFeatureSettings:
+      fixtures.mockGetCustomerSavingsFeatureSettings,
+    getSavingsIdentifierParams: fixtures.getSavingsIdentifierParams,
+    resolveCustomerSavingsContext: fixtures.mockResolveCustomerSavingsContext,
+  };
+});
 
 function rawPostRequest(body: string) {
   return new NextRequest(
@@ -50,65 +45,11 @@ function rawPostRequest(body: string) {
   );
 }
 
-function createProductQuery(result: {
-  data: Record<string, unknown> | null;
-  error: null | Record<string, unknown>;
-}) {
-  const query = {
-    eq: vi.fn(() => query),
-    maybeSingle: vi.fn().mockResolvedValue(result),
-    select: vi.fn(() => query),
-  };
-  return query;
-}
-
-const VARIANTS_RPC = 'get_storefront_product_variants';
-const CREATE_RPC = 'create_customer_savings_goal';
-
-function createRoutedRpc({
-  variantRows,
-  create,
-}: {
-  variantRows: unknown;
-  create: { data: unknown; error: unknown };
-}) {
-  return vi.fn((fn: string) => {
-    if (fn === VARIANTS_RPC) {
-      return Promise.resolve({ data: variantRows, error: null });
-    }
-    return Promise.resolve(create);
-  });
-}
-
-function createRpcCalls(rpc: ReturnType<typeof vi.fn>) {
-  return rpc.mock.calls.filter(([fn]) => fn === CREATE_RPC);
-}
-
-function simpleProductData() {
-  return {
-    condition: 'used',
-    id: '00000000-0000-4000-8000-000000000101',
-    images: ['https://cdn.example.com/iphone.jpg'],
-    name: 'iPhone 13 Pro Max',
-    price: '800000',
-    variants: [],
-  };
-}
-
 describe('/api/storefront/customer/savings/goals', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockAuthenticateApiRequest.mockResolvedValue({
-      error: null,
-      supabase: { authScope: 'customer' },
-      user: { email: 'jane@example.com', id: 'user-1' },
-    });
-    mockCheckCsrfProtection.mockResolvedValue({ response: null, valid: true });
-    mockGetCustomerSavingsFeatureSettings.mockResolvedValue({
-      autoDebitEnabled: true,
-      paystackEnabled: true,
-      savingsEnabled: true,
-    });
+  beforeEach(resetPostMocks);
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('returns 403 on POST when savings feature is disabled', async () => {
@@ -553,76 +494,6 @@ describe('/api/storefront/customer/savings/goals', () => {
     );
   });
 
-  it('replays a matching key before catalogue validation', async () => {
-    const replayQuery = createProductQuery({
-      data: {
-        contribution_amount: '20000',
-        contribution_frequency: 'daily',
-        current_amount: '20000',
-        goal_request_fingerprint:
-          'b038898be1566e0d2b0fd10db2d735512d4d6adaace349e981cd690dd42b76fa',
-        id: 'goal-replayed',
-        status: 'active',
-      },
-      error: null,
-    });
-    const walletQuery = createProductQuery({
-      data: { available_balance: '180000' },
-      error: null,
-    });
-    // The product was archived after the first creation committed: the
-    // catalogue lookup finds nothing, but the replay must still succeed.
-    const archivedProductQuery = createProductQuery({
-      data: null,
-      error: null,
-    });
-    const rpc = vi.fn();
-    const mockSupabase = {
-      from: vi.fn((table: string) => {
-        if (table === 'customer_savings_goals') return replayQuery;
-        if (table === 'customer_wallets') return walletQuery;
-        return archivedProductQuery;
-      }),
-      rpc,
-    };
-    mockResolveCustomerSavingsContext.mockResolvedValue({
-      customer: { id: 'customer-1' },
-      merchant: { id: 'merchant-1' },
-      supabase: mockSupabase,
-    });
-
-    const response = await POST(
-      postRequest({
-        contributionAmount: 20000,
-        contributionFrequency: 'daily',
-        goalIdempotencyKey: 'a5bb8c9e-4c0e-4a2f-9c1d-7e6f5a4b3c2d',
-        initialContributionAmount: 20000,
-        maturityDate: '2026-06-30',
-        merchantSlug: 'ogabassey',
-        nonWithdrawableAccepted: true,
-        productId: '00000000-0000-4000-8000-000000000101',
-        sourceMode: 'manual',
-        startDate: '2026-05-21',
-        targetAmount: 800000,
-        termsAccepted: true,
-      })
-    );
-    const body = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(body).toEqual({
-      contributionAmount: 20000,
-      contributionFrequency: 'daily',
-      contributionId: null,
-      currentAmount: 20000,
-      goalId: 'goal-replayed',
-      goalStatus: 'active',
-      success: true,
-      walletBalance: 180000,
-    });
-    expect(rpc).not.toHaveBeenCalled();
-  });
-
   it('replays a matching key even after the merchant disables savings', async () => {
     const replayQuery = createProductQuery({
       data: {
@@ -753,51 +624,5 @@ describe('/api/storefront/customer/savings/goals', () => {
         p_request_fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
       })
     );
-  });
-
-  it('maps a reused key with a changed payload to 409 with the message', async () => {
-    const productQuery = createProductQuery({
-      data: simpleProductData(),
-      error: null,
-    });
-    const mockSupabase = {
-      from: vi.fn(() => productQuery),
-      rpc: createRoutedRpc({
-        variantRows: [],
-        create: {
-          data: null,
-          error: {
-            code: 'P0001',
-            message: 'mismatched_goal_idempotency_payload',
-          },
-        },
-      }),
-    };
-    mockResolveCustomerSavingsContext.mockResolvedValue({
-      customer: { id: 'customer-1' },
-      merchant: { id: 'merchant-1' },
-      supabase: mockSupabase,
-    });
-
-    const response = await POST(
-      postRequest({
-        contributionAmount: 20000,
-        contributionFrequency: 'daily',
-        goalIdempotencyKey: 'a5bb8c9e-4c0e-4a2f-9c1d-7e6f5a4b3c2d',
-        initialContributionAmount: 20000,
-        maturityDate: '2026-06-30',
-        merchantSlug: 'ogabassey',
-        nonWithdrawableAccepted: true,
-        productId: '00000000-0000-4000-8000-000000000101',
-        sourceMode: 'manual',
-        startDate: '2026-05-21',
-        targetAmount: 800000,
-        termsAccepted: true,
-      })
-    );
-    const body = await response.json();
-
-    expect(response.status).toBe(409);
-    expect(body.error).toBe('mismatched_goal_idempotency_payload');
   });
 });

@@ -16,7 +16,7 @@ async function settlePromptDelay() {
     await Promise.resolve();
   });
   act(() => {
-    vi.advanceTimersByTime(2500);
+    vi.advanceTimersByTime(6000);
   });
 }
 
@@ -140,7 +140,7 @@ describe('useCookieConsentController', () => {
     expect(result.current.preferences.marketing).toBe(false);
   });
 
-  it('waits for LCP window end plus 2500ms on cold loads', async () => {
+  it('waits for LCP window end plus 6000ms on cold loads', async () => {
     let resolveLcp: () => void = () => undefined;
     mocks.waitForLcpWindowEnd.mockReturnValueOnce(
       new Promise<undefined>((resolve) => {
@@ -161,7 +161,7 @@ describe('useCookieConsentController', () => {
     });
 
     act(() => {
-      vi.advanceTimersByTime(2499);
+      vi.advanceTimersByTime(5999);
     });
     expect(result.current.isVisible).toBe(false);
 

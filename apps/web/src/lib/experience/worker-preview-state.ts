@@ -5,12 +5,17 @@ import { createBootstrapEdgeCatalogClient } from './worker-preview-catalog-clien
 import {
   enrichWorkerPreviewCategoryMemberships,
   type PreviewCatalogCategory,
-  pickNonEmptyStrings,
 } from './worker-preview-categories';
 import {
   enrichWorkerPreviewProductDescriptions,
   mapPreviewAssetUrl,
 } from './worker-preview-descriptions';
+import {
+  buildEmbeddedCatalogResult,
+  isPreviewDeadlineReached,
+  seedBootstrapProductsMap,
+  withQueryAbortSignal,
+} from './worker-preview-query-abort';
 import { enrichUnpublishedOwnerDraftProducts } from './worker-preview-unpublished';
 
 export {
@@ -37,82 +42,6 @@ export interface EmbeddedPreviewCatalog {
   };
 }
 
-function seedBootstrapProductsMap(
-  bootstrap: PublicBootstrap,
-  assetEntries: Readonly<Record<string, string>>
-): Map<string, Record<string, unknown>> {
-  const byId = new Map<string, Record<string, unknown>>();
-  for (const item of bootstrap.catalog.products) {
-    const extra = item as unknown as Record<string, unknown>;
-    const imageUrl = mapPreviewAssetUrl('', item.image?.assetId, assetEntries);
-    byId.set(item.id, {
-      id: item.id,
-      slug: item.slug,
-      name: item.name,
-      price: item.price,
-      priceNgn: item.price,
-      currency: item.currency,
-      available: item.available,
-      inStock: item.available,
-      ...pickNonEmptyStrings(extra, [
-        'sku',
-        'brand',
-        'condition',
-        'categorySlug',
-        'categoryId',
-        'description',
-        'shortSpecs',
-      ]),
-      ...(item.canonicalPath ? { canonicalPath: item.canonicalPath } : {}),
-      ...(item.image ? { image: item.image, imageAlt: item.image.alt } : {}),
-      ...(imageUrl ? { imageUrl } : {}),
-      variants: item.variants.map((v) => ({
-        id: v.id,
-        label: v.label,
-        price: v.price,
-        priceNgn: v.price,
-        available: v.available,
-        inStock: v.available,
-        ...pickNonEmptyStrings(v as unknown as Record<string, unknown>, [
-          'sku',
-        ]),
-      })),
-    });
-  }
-  return byId;
-}
-
-function buildEmbeddedCatalogResult(
-  revision: string,
-  products: Record<string, unknown>[],
-  categories: PreviewCatalogCategory[],
-  upstreamTotalMatches: number,
-  incomplete: boolean
-): EmbeddedPreviewCatalog {
-  const brandCounts = new Map<string, number>();
-  const condCounts = new Map<string, number>();
-  for (const p of products) {
-    if (typeof p.brand === 'string' && p.brand)
-      brandCounts.set(p.brand, (brandCounts.get(p.brand) ?? 0) + 1);
-    if (typeof p.condition === 'string' && p.condition)
-      condCounts.set(p.condition, (condCounts.get(p.condition) ?? 0) + 1);
-  }
-  return {
-    revision,
-    products,
-    categories,
-    ...(incomplete ? { incomplete: true } : {}),
-    facets: {
-      brands: Array.from(brandCounts, ([value, count]) => ({ value, count })),
-      conditions: Array.from(condCounts, ([value, count]) => ({
-        value,
-        count,
-      })),
-      totalMatches: Math.max(products.length, upstreamTotalMatches),
-    },
-  };
-}
-
 export async function snapshotWorkerPreviewCatalog(
   ctx: Pick<ExperienceContext, 'merchantId'> & {
     supabase?: Parameters<typeof createBootstrapEdgeCatalogClient>[2];
@@ -131,22 +60,27 @@ export async function snapshotWorkerPreviewCatalog(
     anonClient ??
     createBootstrapEdgeCatalogClient(ctx.merchantId, bootstrap, ctx.supabase);
 
-  const collectSnapshot = async (): Promise<EmbeddedPreviewCatalog> => {
+  const collectSnapshot = async (
+    signal?: AbortSignal
+  ): Promise<EmbeddedPreviewCatalog> => {
     const byId = seedBootstrapProductsMap(bootstrap, assetEntries);
     const seenRpcIds = new Set<string>();
     let upstreamTotal = 0;
     let incomplete = false;
     try {
       for (let page = 1; page <= 20; page++) {
-        if (Date.now() >= deadlineAt) {
+        if (isPreviewDeadlineReached(deadlineAt, signal)) {
           incomplete = true;
           break;
         }
-        const res = await client.rpc('search_edge_storefront_catalog', {
-          p_merchant_id: ctx.merchantId,
-          p_limit: 48,
-          p_page: page,
-        });
+        const res = await withQueryAbortSignal(
+          client.rpc('search_edge_storefront_catalog', {
+            p_merchant_id: ctx.merchantId,
+            p_limit: 48,
+            p_page: page,
+          }),
+          signal
+        );
         const payload =
           res.data && typeof res.data === 'object'
             ? (res.data as Record<string, unknown>)
@@ -165,6 +99,7 @@ export async function snapshotWorkerPreviewCatalog(
             byId,
             supabase: ctx.supabase,
             deadlineAt,
+            signal,
           });
           if (!ownerDraft.complete) incomplete = true;
           break;
@@ -242,6 +177,7 @@ export async function snapshotWorkerPreviewCatalog(
         anonClient,
         supabase: ctx.supabase,
         deadlineAt,
+        signal,
         onIncomplete: markIncomplete,
       }),
       enrichWorkerPreviewProductDescriptions({
@@ -250,6 +186,7 @@ export async function snapshotWorkerPreviewCatalog(
         anonClient,
         supabase: ctx.supabase,
         deadlineAt,
+        signal,
         onIncomplete: markIncomplete,
       }),
     ]);
@@ -259,7 +196,10 @@ export async function snapshotWorkerPreviewCatalog(
     ]
       .map((id) => byId.get(id))
       .filter((item): item is Record<string, unknown> => Boolean(item));
-    if (upstreamTotal > products.length || Date.now() >= deadlineAt)
+    if (
+      upstreamTotal > products.length ||
+      isPreviewDeadlineReached(deadlineAt, signal)
+    )
       incomplete = true;
     return buildEmbeddedCatalogResult(
       bootstrap.catalog.revision,
@@ -272,12 +212,14 @@ export async function snapshotWorkerPreviewCatalog(
 
   if (!Number.isFinite(deadlineAt)) return collectSnapshot();
   const remainingMs = Math.max(1, deadlineAt - Date.now());
+  const abortController = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      collectSnapshot(),
+      collectSnapshot(abortController.signal),
       new Promise<EmbeddedPreviewCatalog>((resolve) => {
         timer = setTimeout(() => {
+          abortController.abort(new Error('PREVIEW_SNAPSHOT_DEADLINE'));
           const rows = [
             ...seedBootstrapProductsMap(bootstrap, assetEntries).values(),
           ];

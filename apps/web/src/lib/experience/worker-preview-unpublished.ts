@@ -1,14 +1,15 @@
 import { isProductVariantPurchasable } from '@baci/shared/lib/is-product-variant-purchasable';
+import {
+  executeBoundedPageQuery,
+  isPreviewDeadlineReached,
+  type PaginatableQueryLike,
+  withQueryAbortSignal,
+} from './worker-preview-query-abort';
 
-interface OwnerTableBuilder {
+interface OwnerTableBuilder extends PaginatableQueryLike {
   select: (cols: string) => OwnerTableBuilder;
   eq: (col: string, val: unknown) => OwnerTableBuilder;
   order?: (col: string, opts?: { ascending?: boolean }) => OwnerTableBuilder;
-  range?: (
-    from: number,
-    to: number
-  ) => PromiseLike<{ data: unknown; error: unknown }>;
-  limit: (n: number) => PromiseLike<{ data: unknown; error: unknown }>;
 }
 
 interface OwnerSupabaseClientLike {
@@ -19,33 +20,28 @@ interface OwnerSupabaseClientLike {
   ) => PromiseLike<{ data: unknown; error: unknown }>;
 }
 
-function parseFiniteNumber(raw: unknown): number | undefined {
+const parseFiniteNumber = (raw: unknown): number | undefined => {
   if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
-  if (typeof raw !== 'string' || !raw.trim()) return undefined;
-  const parsed = Number(raw);
+  const parsed =
+    typeof raw === 'string' && raw.trim() ? Number(raw) : Number.NaN;
   return Number.isFinite(parsed) ? parsed : undefined;
-}
+};
 
-function trimStr(raw: unknown): string {
-  return typeof raw === 'string' ? raw.trim() : '';
-}
+const trimStr = (raw: unknown): string =>
+  typeof raw === 'string' ? raw.trim() : '';
 
 function formatCanonicalVariantLabel(
-  attributesRaw: unknown,
-  conditionRaw: unknown
+  attrs: unknown,
+  condition: unknown
 ): string {
-  if (
-    attributesRaw &&
-    typeof attributesRaw === 'object' &&
-    !Array.isArray(attributesRaw)
-  ) {
-    const parts = Object.entries(attributesRaw as Record<string, unknown>)
+  if (attrs && typeof attrs === 'object' && !Array.isArray(attrs)) {
+    const parts = Object.entries(attrs as Record<string, unknown>)
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([, val]) => trimStr(val))
+      .map(([, v]) => trimStr(v))
       .filter(Boolean);
     if (parts.length > 0) return parts.join(' / ');
   }
-  return trimStr(conditionRaw) || 'Option';
+  return trimStr(condition) || 'Option';
 }
 
 export async function enrichUnpublishedOwnerDraftProducts(options: {
@@ -53,14 +49,13 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
   byId: Map<string, Record<string, unknown>>;
   supabase?: unknown;
   deadlineAt: number;
+  signal?: AbortSignal;
 }): Promise<{ complete: boolean }> {
-  const { merchantId, byId, supabase, deadlineAt } = options;
+  const { merchantId, byId, supabase, deadlineAt, signal } = options;
+  const cand = supabase as Partial<OwnerSupabaseClientLike> | undefined;
   const db =
-    supabase &&
-    typeof supabase === 'object' &&
-    typeof (supabase as { from?: unknown }).from === 'function' &&
-    typeof (supabase as { rpc?: unknown }).rpc === 'function'
-      ? (supabase as OwnerSupabaseClientLike)
+    cand && typeof cand.from === 'function' && typeof cand.rpc === 'function'
+      ? (cand as OwnerSupabaseClientLike)
       : null;
   if (!db) return { complete: false };
   try {
@@ -76,7 +71,8 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
     >();
     let catalogComplete = false;
     for (let page = 0; page < 6; page++) {
-      if (Date.now() >= deadlineAt) return { complete: false };
+      if (isPreviewDeadlineReached(deadlineAt, signal))
+        return { complete: false };
       const base = db
         .from('products')
         .select(
@@ -88,10 +84,12 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
         typeof base.order === 'function'
           ? base.order('id', { ascending: true })
           : base;
-      const res =
-        typeof ordered.range === 'function'
-          ? await ordered.range(page * pageSize, (page + 1) * pageSize - 1)
-          : await ordered.limit(pageSize);
+      const res = await executeBoundedPageQuery(
+        ordered,
+        page * pageSize,
+        pageSize,
+        signal
+      );
       if (!res || res.error || !Array.isArray(res.data)) {
         return { complete: false };
       }
@@ -168,15 +166,22 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
     const allIds = [...loadedRows.keys()];
     const batchSize = 50;
     for (let offset = 0; offset < allIds.length; offset += batchSize) {
-      if (Date.now() >= deadlineAt) return { complete: false };
+      if (isPreviewDeadlineReached(deadlineAt, signal))
+        return { complete: false };
       const batch = allIds.slice(offset, offset + batchSize);
       const baseIds = batch.filter((id) => !loadedRows.get(id)?.hasVariants);
       const [vRes, bRes] = await Promise.all([
-        db.rpc('get_storefront_product_variants', { p_product_ids: batch }),
+        withQueryAbortSignal(
+          db.rpc('get_storefront_product_variants', { p_product_ids: batch }),
+          signal
+        ),
         baseIds.length > 0
-          ? db.rpc('get_storefront_product_base_inventory', {
-              p_product_ids: baseIds,
-            })
+          ? withQueryAbortSignal(
+              db.rpc('get_storefront_product_base_inventory', {
+                p_product_ids: baseIds,
+              }),
+              signal
+            )
           : Promise.resolve({ data: [], error: null }),
       ]);
       if (

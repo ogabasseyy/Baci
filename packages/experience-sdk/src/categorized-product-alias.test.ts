@@ -18,7 +18,7 @@ describe('categorized-product-alias', () => {
       )
     ).toEqual({
       view: 'product',
-      params: { handle: 'orbit-phone' },
+      params: { categorySlug: 'phones', handle: 'orbit-phone' },
     });
 
     expect(

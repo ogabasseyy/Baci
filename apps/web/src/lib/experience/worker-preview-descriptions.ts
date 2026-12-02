@@ -1,5 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { mapPreviewAssetUrl } from './worker-preview-html';
+import {
+  executeBoundedPageQuery,
+  isPreviewDeadlineReached,
+  type PaginatableQueryLike,
+} from './worker-preview-query-abort';
 
 export { mapPreviewAssetUrl };
 
@@ -176,16 +181,11 @@ export function serializeBoundedPreviewDocument(
   return initial;
 }
 
-interface ProductTableBuilder {
+interface ProductTableBuilder extends PaginatableQueryLike {
   select: (cols: string) => ProductTableBuilder;
   eq: (col: string, val: unknown) => ProductTableBuilder;
   in: (col: string, vals: readonly string[]) => ProductTableBuilder;
   order?: (col: string, opts?: { ascending?: boolean }) => ProductTableBuilder;
-  range?: (
-    from: number,
-    to: number
-  ) => PromiseLike<{ data: unknown; error: unknown }>;
-  limit: (n: number) => PromiseLike<{ data: unknown; error: unknown }>;
 }
 
 interface FromCapable {
@@ -198,6 +198,7 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
   anonClient?: SupabaseClient;
   supabase?: unknown;
   deadlineAt?: number;
+  signal?: AbortSignal;
   onIncomplete?: () => void;
 }): Promise<void> {
   const {
@@ -206,6 +207,7 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
     anonClient,
     supabase,
     deadlineAt = Number.POSITIVE_INFINITY,
+    signal,
     onIncomplete,
   } = options;
   if (byId.size === 0) return;
@@ -218,15 +220,11 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
     return;
   }
   const candidates = [anonClient, supabase].filter((c): c is FromCapable =>
-    Boolean(
-      c &&
-        typeof c === 'object' &&
-        typeof (c as FromCapable).from === 'function'
-    )
+    Boolean(c && typeof (c as FromCapable).from === 'function')
   );
   let descriptionsComplete = false;
   for (const db of candidates) {
-    if (Date.now() >= deadlineAt) break;
+    if (isPreviewDeadlineReached(deadlineAt, signal)) break;
     let aborted = false;
     try {
       const pageSize = 100;
@@ -235,14 +233,14 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
         offset < missingIds.length && !aborted;
         offset += 100
       ) {
-        if (Date.now() >= deadlineAt) {
+        if (isPreviewDeadlineReached(deadlineAt, signal)) {
           aborted = true;
           break;
         }
         const batch = missingIds.slice(offset, offset + 100);
         let batchComplete = false;
         for (let pageIdx = 0; pageIdx < 10; pageIdx++) {
-          if (Date.now() >= deadlineAt) {
+          if (isPreviewDeadlineReached(deadlineAt, signal)) {
             aborted = true;
             break;
           }
@@ -259,11 +257,12 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
             typeof base.order === 'function'
               ? base.order('id', { ascending: true })
               : base;
-          const start = pageIdx * pageSize;
-          const res =
-            typeof ordered.range === 'function'
-              ? await ordered.range(start, start + pageSize - 1)
-              : await ordered.limit(pageSize);
+          const res = await executeBoundedPageQuery(
+            ordered,
+            pageIdx * pageSize,
+            pageSize,
+            signal
+          );
           if (!res || res.error || !Array.isArray(res.data)) {
             aborted = true;
             break;

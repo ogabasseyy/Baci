@@ -135,27 +135,36 @@ export function createPreviewVault(deps: {
           url: `${origin.origin}/resource/${ticket}/${file.path}`,
         };
       });
-      const css = listed.find((f) => f.path === 'app.css');
-      if (css) {
-        const resource = pending.get(css.ticket);
+      const urls = new Map<string, string>(
+        listed
+          .filter((f) => f.path.startsWith('assets/'))
+          .map((asset) => [`/${asset.path}`, asset.url])
+      );
+      const rewriteAssetRefs = (
+        target: (typeof listed)[number] | undefined,
+        pattern: RegExp
+      ) => {
+        if (!target || urls.size === 0) return;
+        const resource = pending.get(target.ticket);
         if (!resource) throw Error('BUILD_FAILED');
-        const urls = new Map<string, string>(
-          listed
-            .filter((f) => f.path.startsWith('assets/'))
-            .map((asset) => [`/${asset.path}`, asset.url])
-        );
         const text = Buffer.from(resource.file.bytes)
           .toString('utf8')
-          .replace(/\/assets\/[^"'()\s]+/g, (path) => urls.get(path) ?? path);
+          .replace(pattern, (path) => urls.get(path) ?? path);
         resource.file = {
           ...resource.file,
           bytes: Buffer.from(text),
           digest: digestBytes(text),
         };
-        css.digest = resource.file.digest;
-      }
+        target.digest = resource.file.digest;
+      };
+      const css = listed.find((f) => f.path === 'app.css');
+      rewriteAssetRefs(css, /\/assets\/[^"'()\s]+/g);
       const js = listed.find((f) => f.path === 'app.js');
       if (!js) throw Error('BUILD_FAILED');
+      rewriteAssetRefs(
+        js,
+        /(?<=["'`(\s=])\/assets\/[a-z0-9-]{1,80}(?![a-z0-9-./])/g
+      );
       const cssTag = css ? `<link rel="stylesheet" href="${css.url}"/>` : '';
       const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex,nofollow"/>${cssTag}</head><body><div id="root"></div><script type="module" src="${js.url}"></script></body></html>`;
       const ticket = randomBytes(32).toString('hex');

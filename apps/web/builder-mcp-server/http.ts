@@ -9,10 +9,10 @@ import {
   resolveClientIp,
 } from '../tools/connector-gateway/rate-limit';
 import {
+  createLargeBodyConcurrencyGate,
   DEFAULT_MCP_REQUEST_BYTES,
   EXPERIENCE_SOURCE_REQUEST_BYTES,
   LARGE_BODY_READ_TIMEOUT_MS,
-  MAX_CONCURRENT_LARGE_BODIES,
   resolveAllowedMcpBodyBytes,
   resolveStreamingPrefixCap,
 } from './body-budget';
@@ -37,8 +37,7 @@ export function createBuilderMcpHttpHandler(
   }
 ) {
   let closing = false;
-  let activeLargeBodies = 0;
-  const activeLargeTokens = new Set<string>();
+  const largeBodyGate = createLargeBodyConcurrencyGate();
   const active = new Set<() => Promise<void>>();
   const rate = createRateLimiter({
     windowMs: 60000,
@@ -155,13 +154,13 @@ export function createBuilderMcpHttpHandler(
       let prefixBuf = Buffer.alloc(0);
       let body: unknown;
       let size = 0;
-      let claimedLargeSlot = false;
+      let releaseClaimedSlot: (() => void) | null = null;
       let bodyReadSucceeded = false;
       const releaseLargeSlot = () => {
-        if (!claimedLargeSlot) return;
-        claimedLargeSlot = false;
-        activeLargeBodies -= 1;
-        if (token !== undefined) activeLargeTokens.delete(token);
+        if (!releaseClaimedSlot) return;
+        const fn = releaseClaimedSlot;
+        releaseClaimedSlot = null;
+        fn();
       };
       let readTimedOut = false;
       const readTimer = setTimeout(() => {
@@ -184,20 +183,16 @@ export function createBuilderMcpHttpHandler(
               resolveStreamingPrefixCap(prefixBuf.toString('utf8'))
             );
           }
-          if (size > DEFAULT_MCP_REQUEST_BYTES && !claimedLargeSlot) {
-            if (
-              size <= streamBudget &&
-              (activeLargeBodies >= MAX_CONCURRENT_LARGE_BODIES ||
-                (token !== undefined && activeLargeTokens.has(token)))
-            ) {
+          if (
+            size > DEFAULT_MCP_REQUEST_BYTES &&
+            size <= streamBudget &&
+            !releaseClaimedSlot
+          ) {
+            releaseClaimedSlot = largeBodyGate.tryClaim(token, streamBudget);
+            if (!releaseClaimedSlot) {
               clearTimeout(readTimer);
               reply(res, 429, 'Too many concurrent source uploads');
               return;
-            }
-            if (size <= streamBudget) {
-              claimedLargeSlot = true;
-              activeLargeBodies += 1;
-              if (token !== undefined) activeLargeTokens.add(token);
             }
           }
           if (size > streamBudget) {

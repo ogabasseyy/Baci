@@ -49,5 +49,8 @@ export function matchCategorizedStorefrontProductAlias(
   if (productSlug !== undefined && productSlug !== handle) {
     return null;
   }
-  return { view: 'product', params: { [paramName]: handle } };
+  return {
+    view: 'product',
+    params: { categorySlug: family, [paramName]: handle },
+  };
 }

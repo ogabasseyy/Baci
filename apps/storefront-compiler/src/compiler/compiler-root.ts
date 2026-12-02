@@ -124,6 +124,14 @@ function hasVerifiedSandboxSdk(rootReal: string): boolean {
   }
 }
 
+function isCompilerPackageDir(dirReal: string): boolean {
+  return (
+    readPkgJson(dirReal)?.name === '@baci/storefront-compiler' &&
+    (existsSync(path.join(dirReal, 'src/compiler/closed-graph-plugin.ts')) ||
+      existsSync(path.join(dirReal, 'dist/cli.mjs')))
+  );
+}
+
 export function resolveCompilerPackageRoot(
   startDir: string,
   allowedSandboxRoots: readonly string[] = ['/opt/experience']
@@ -141,12 +149,21 @@ export function resolveCompilerPackageRoot(
     dir !== path.dirname(dir);
     dir = path.dirname(dir)
   ) {
-    if (
-      readPkgJson(dir)?.name === '@baci/storefront-compiler' &&
-      (existsSync(path.join(dir, 'src/compiler/closed-graph-plugin.ts')) ||
-        existsSync(path.join(dir, 'dist/cli.mjs')))
-    ) {
-      return dir;
+    if (isCompilerPackageDir(dir)) return dir;
+    if (readPkgJson(dir)?.name === '@baci/monorepo') {
+      try {
+        const siblingReal = realpathSync(
+          path.join(dir, 'apps/storefront-compiler')
+        );
+        if (
+          siblingReal.startsWith(`${dir}${path.sep}`) &&
+          isCompilerPackageDir(siblingReal)
+        ) {
+          return siblingReal;
+        }
+      } catch {
+        // Ignore broken candidate and continue walking.
+      }
     }
   }
   const pinnedSet = new Set(

@@ -1,4 +1,5 @@
 import { sourceDigest } from '@baci/shared/experience';
+import { remapReservedCatalogAssetId } from '@baci/storefront-compiler';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import { loadOfflineAssets } from './asset-service';
 import {
@@ -76,10 +77,24 @@ export async function createPreviewLaunch(
   }
   let files: PreviewFile[];
   if (workerRelease) {
-    const jsBytes = Buffer.from(workerRelease.clientCode, 'utf8');
+    const occupiedIds = new Set(manifest.assets.map((a) => a.assetId));
+    const reverseAssetAliases = new Map<string, string>();
+    for (const asset of manifest.assets) {
+      if (!asset.assetId.startsWith('catalog-product-')) continue;
+      const mapped = remapReservedCatalogAssetId(asset.assetId, occupiedIds);
+      occupiedIds.add(mapped);
+      reverseAssetAliases.set(mapped, asset.assetId);
+    }
+    const normalizedJs = normalizeWorkerCssForPreviewVault(
+      workerRelease.clientCode,
+      workerRelease.buildDigest,
+      reverseAssetAliases
+    );
+    const jsBytes = Buffer.from(normalizedJs, 'utf8');
     const normalizedCss = normalizeWorkerCssForPreviewVault(
       workerRelease.cssCode,
-      workerRelease.buildDigest
+      workerRelease.buildDigest,
+      reverseAssetAliases
     );
     const cssBytes = Buffer.from(normalizedCss, 'utf8');
     files = [

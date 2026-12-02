@@ -1,5 +1,10 @@
 import type { PublicBootstrap } from '@baci/shared/experience';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  executeBoundedPageQuery,
+  isPreviewDeadlineReached,
+  type PaginatableQueryLike,
+} from './worker-preview-query-abort';
 
 export interface PreviewCatalogCategory {
   id: string;
@@ -7,16 +12,11 @@ export interface PreviewCatalogCategory {
   name?: string;
 }
 
-interface TableQueryBuilder {
+interface TableQueryBuilder extends PaginatableQueryLike {
   select: (cols: string) => TableQueryBuilder;
   eq: (col: string, val: unknown) => TableQueryBuilder;
   in: (col: string, vals: readonly string[]) => TableQueryBuilder;
   order?: (col: string, opts?: { ascending?: boolean }) => TableQueryBuilder;
-  range?: (
-    from: number,
-    to: number
-  ) => PromiseLike<{ data: unknown; error: unknown }>;
-  limit: (n: number) => PromiseLike<{ data: unknown; error: unknown }>;
 }
 
 interface FromCapableClient {
@@ -48,6 +48,7 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
   anonClient?: SupabaseClient;
   supabase?: unknown;
   deadlineAt?: number;
+  signal?: AbortSignal;
   onIncomplete?: () => void;
 }): Promise<PreviewCatalogCategory[]> {
   const {
@@ -57,6 +58,7 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
     anonClient,
     supabase,
     deadlineAt = Number.POSITIVE_INFINITY,
+    signal,
     onIncomplete,
   } = options;
   const categoriesById = new Map<string, PreviewCatalogCategory>();
@@ -139,22 +141,18 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
 
   const candidates = [anonClient, supabase].filter(
     (c): c is FromCapableClient =>
-      Boolean(
-        c &&
-          typeof c === 'object' &&
-          typeof (c as FromCapableClient).from === 'function'
-      )
+      Boolean(c && typeof (c as FromCapableClient).from === 'function')
   );
   let enrichmentComplete = false;
   for (const db of candidates) {
-    if (Date.now() >= deadlineAt) break;
+    if (isPreviewDeadlineReached(deadlineAt, signal)) break;
     try {
       const catPageSize = 200;
       const activeCatIdSet = new Set<string>();
       let catComplete = false;
       for (
         let catPage = 0;
-        catPage < 25 && Date.now() < deadlineAt;
+        catPage < 25 && !isPreviewDeadlineReached(deadlineAt, signal);
         catPage++
       ) {
         const catBase = db
@@ -167,11 +165,12 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
           typeof catBase.order === 'function'
             ? catBase.order('id', { ascending: true })
             : catBase;
-        const catStart = catPage * catPageSize;
-        const catRes =
-          typeof catOrdered.range === 'function'
-            ? await catOrdered.range(catStart, catStart + catPageSize - 1)
-            : await catOrdered.limit(catPageSize);
+        const catRes = await executeBoundedPageQuery(
+          catOrdered,
+          catPage * catPageSize,
+          catPageSize,
+          signal
+        );
         if (!catRes || catRes.error || !Array.isArray(catRes.data)) break;
         for (const raw of catRes.data) {
           if (!raw || typeof raw !== 'object') continue;
@@ -196,19 +195,17 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
       const pageSize = 500;
       let aborted = false;
       for (let offset = 0; offset < allPids.length && !aborted; offset += 100) {
-        if (Date.now() >= deadlineAt) {
+        if (isPreviewDeadlineReached(deadlineAt, signal)) {
           aborted = true;
           break;
         }
         const pidBatch = allPids.slice(offset, offset + 100);
         let batchComplete = false;
         for (let pageIdx = 0; pageIdx < 20; pageIdx++) {
-          if (Date.now() >= deadlineAt) {
+          if (isPreviewDeadlineReached(deadlineAt, signal)) {
             aborted = true;
             break;
           }
-          // Query memberships by the 100-item product batch only; active merchant categories
-          // are matched in memory via categoriesById to avoid oversized category_id URLs.
           const baseQuery = db
             .from?.('product_categories')
             .select('product_id, category_id')
@@ -223,11 +220,12 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
                   .order('product_id', { ascending: true })
                   .order?.('category_id', { ascending: true }) ?? baseQuery)
               : baseQuery;
-          const start = pageIdx * pageSize;
-          const pcRes =
-            typeof ordered.range === 'function'
-              ? await ordered.range(start, start + pageSize - 1)
-              : await ordered.limit(pageSize);
+          const pcRes = await executeBoundedPageQuery(
+            ordered,
+            pageIdx * pageSize,
+            pageSize,
+            signal
+          );
           if (!pcRes || pcRes.error || !Array.isArray(pcRes.data)) {
             aborted = true;
             break;

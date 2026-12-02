@@ -1,6 +1,7 @@
 import type { PublicBootstrap } from '@baci/shared/experience';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isCategorizedExperienceProductPath } from './route-ownership';
+import { withQueryAbortSignal } from './worker-preview-query-abort';
 
 type BootstrapProduct = PublicBootstrap['catalog']['products'][number] & {
   available?: boolean;
@@ -211,48 +212,72 @@ export function createBootstrapEdgeCatalogClient(
   };
 
   return {
-    rpc: async (fn: string, params: Record<string, unknown>) => {
-      const local = evaluate(fn, params);
-      if (local.error || !fallbackRpcClient?.rpc) return local;
-      const needsUpstream =
-        fn === 'search_edge_storefront_catalog' ||
-        (fn === 'get_edge_storefront_product' &&
-          (local.data as { product?: unknown } | null)?.product === null);
-      if (!needsUpstream) return local;
-      try {
-        const dbRes = await fallbackRpcClient.rpc(fn, params);
-        const d =
-          !dbRes.error && dbRes.data && typeof dbRes.data === 'object'
-            ? (dbRes.data as Record<string, unknown>)
-            : null;
-        if (d && d.merchantId === merchantId && Number(d.generation) <= 0) {
-          return {
-            data: {
-              ...(local.data as Record<string, unknown>),
-              unpublishedFallback: true,
-            },
-            error: null,
-          };
+    rpc: (fn: string, params: Record<string, unknown>) => {
+      let boundSignal: AbortSignal | undefined;
+      let started: Promise<{ data: unknown; error: unknown }> | undefined;
+      const run = async (): Promise<{ data: unknown; error: unknown }> => {
+        const local = evaluate(fn, params);
+        if (local.error || !fallbackRpcClient?.rpc) return local;
+        const needsUpstream =
+          fn === 'search_edge_storefront_catalog' ||
+          (fn === 'get_edge_storefront_product' &&
+            (local.data as { product?: unknown } | null)?.product === null);
+        if (!needsUpstream) return local;
+        try {
+          if (boundSignal?.aborted) {
+            throw boundSignal.reason ?? new Error('Aborted');
+          }
+          const dbRes = await withQueryAbortSignal(
+            fallbackRpcClient.rpc(fn, params),
+            boundSignal
+          );
+          const d =
+            !dbRes.error && dbRes.data && typeof dbRes.data === 'object'
+              ? (dbRes.data as Record<string, unknown>)
+              : null;
+          if (d && d.merchantId === merchantId && Number(d.generation) <= 0) {
+            return {
+              data: {
+                ...(local.data as Record<string, unknown>),
+                unpublishedFallback: true,
+              },
+              error: null,
+            };
+          }
+          if (
+            d &&
+            d.merchantId === merchantId &&
+            ((fn === 'search_edge_storefront_catalog' &&
+              Array.isArray(d.products)) ||
+              (fn === 'get_edge_storefront_product' && 'product' in d))
+          ) {
+            return { data: d, error: null };
+          }
+        } catch {
+          // Upstream RPC threw or aborted; mark route-scoped bootstrap fallback as incomplete.
         }
-        if (
-          d &&
-          d.merchantId === merchantId &&
-          ((fn === 'search_edge_storefront_catalog' &&
-            Array.isArray(d.products)) ||
-            (fn === 'get_edge_storefront_product' && 'product' in d))
-        ) {
-          return { data: d, error: null };
-        }
-      } catch {
-        // Upstream RPC threw; mark route-scoped bootstrap fallback as incomplete.
-      }
-      return {
-        data: {
-          ...(local.data as Record<string, unknown>),
-          bootstrapFallback: true,
-        },
-        error: null,
+        return {
+          data: {
+            ...(local.data as Record<string, unknown>),
+            bootstrapFallback: true,
+          },
+          error: null,
+        };
       };
+      const query: PromiseLike<{ data: unknown; error: unknown }> & {
+        abortSignal: (s: AbortSignal) => typeof query;
+      } = {
+        abortSignal(s: AbortSignal) {
+          boundSignal = s;
+          return query;
+        },
+        // biome-ignore lint/suspicious/noThenProperty: PostgrestBuilder-compatible lazy query handle so .abortSignal() binds before execution
+        then(onfulfilled, onrejected) {
+          started ??= run();
+          return started.then(onfulfilled, onrejected);
+        },
+      };
+      return query;
     },
   } as unknown as SupabaseClient;
 }

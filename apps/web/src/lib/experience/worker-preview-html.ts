@@ -31,13 +31,26 @@ export async function resolveOwnedMerchantSlug(
 
 export function normalizeWorkerCssForPreviewVault(
   cssCode: string,
-  workerBuildDigest: string
+  workerBuildDigest: string,
+  reverseAssetAliases?: ReadonlyMap<string, string>
 ): string {
   const expected = workerBuildDigest.toLowerCase();
-  return cssCode.replace(
+  const normalizedPublished = cssCode.replace(
     /\/published\/[a-z0-9-]+\/([a-f0-9]{64})\/assets\/([a-z0-9-]{1,80})(?![a-z0-9-])/gi,
     (full, digest: string, assetId: string) =>
-      digest.toLowerCase() === expected ? `/assets/${assetId}` : full
+      digest.toLowerCase() === expected
+        ? `/assets/${reverseAssetAliases?.get(assetId) ?? assetId}`
+        : full
+  );
+  if (!reverseAssetAliases || reverseAssetAliases.size === 0) {
+    return normalizedPublished;
+  }
+  return normalizedPublished.replace(
+    /(?<=["'`(\s=]|^)\/assets\/([a-z0-9-]{1,80})(?![a-z0-9-./])/g,
+    (full, assetId: string) => {
+      const orig = reverseAssetAliases.get(assetId);
+      return orig ? `/assets/${orig}` : full;
+    }
   );
 }
 

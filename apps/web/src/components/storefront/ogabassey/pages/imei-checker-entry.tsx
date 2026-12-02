@@ -34,6 +34,7 @@ interface OgabasseyImeiEntryProps {
   device: ImeiDeviceCategory;
   displayedTierKeys: readonly ImeiServiceTierKey[];
   error: string | null;
+  fundingCurrency?: ImeiPaymentCurrency;
   identifier: ImeiIdentifierType;
   imei: string;
   isLoading: boolean;
@@ -77,6 +78,7 @@ export const OgabasseyImeiEntry = ({
   deviceQuery,
   displayedTierKeys,
   error,
+  fundingCurrency = 'NGN',
   identifier,
   imei,
   isLoading,
@@ -252,7 +254,7 @@ export const OgabasseyImeiEntry = ({
             error={error}
             needsSignIn={needsSignIn}
             needsWalletFunding={needsWalletFunding}
-            paymentCurrency={paymentCurrency}
+            paymentCurrency={fundingCurrency}
           />
         ) : null}
         <ImeiCheckerFindImei />

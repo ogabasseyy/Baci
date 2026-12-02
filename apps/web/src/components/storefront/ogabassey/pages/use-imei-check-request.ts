@@ -24,6 +24,8 @@ export function useImeiCheckRequest(merchantSlug?: string) {
   const [error, setError] = useState<string | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [needsWalletFunding, setNeedsWalletFunding] = useState(false);
+  const [fundingCurrency, setFundingCurrency] =
+    useState<ImeiPaymentCurrency>('NGN');
   const [result, setResult] = useState<ImeiResult | null>(null);
   const [resultLookupId, setResultLookupId] = useState<string | null>(null);
   // Snapshot of the tier that actually produced `result`, frozen at request
@@ -159,6 +161,7 @@ export function useImeiCheckRequest(merchantSlug?: string) {
       }
       setNeedsSignIn(outcome.needsSignIn);
       setNeedsWalletFunding(outcome.needsWalletFunding);
+      setFundingCurrency(outcome.fundingCurrency);
       if (!outcome.keepRequestIdentity) {
         requestIdentityRef.current = null;
       }
@@ -177,6 +180,7 @@ export function useImeiCheckRequest(merchantSlug?: string) {
 
   return {
     error,
+    fundingCurrency,
     isLoading,
     needsSignIn,
     needsWalletFunding,

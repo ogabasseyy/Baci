@@ -14,7 +14,9 @@ export function getImeiTierPriceUsdt(priceNgn: number): number {
   if (!Number.isFinite(priceNgn) || priceNgn <= 0) {
     return 0;
   }
-  const stepsOfFiveCents = Math.ceil((priceNgn * 2) / 135);
+  const stepsOfFiveCents = Number.isInteger(priceNgn)
+    ? Math.floor((priceNgn * 2 + 134) / 135)
+    : Math.ceil((priceNgn * 2) / 135);
   return Number((stepsOfFiveCents * 0.05).toFixed(2));
 }
 

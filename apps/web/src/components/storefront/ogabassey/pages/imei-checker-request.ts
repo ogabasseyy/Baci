@@ -21,6 +21,7 @@ const currencyFormatter = new Intl.NumberFormat('en-NG', {
 interface ImeiCheckOutcome {
   result: ImeiResult | null;
   error: string | null;
+  fundingCurrency: ImeiPaymentCurrency;
   keepRequestIdentity: boolean;
   lookupId: string | null;
   needsWalletFunding: boolean;
@@ -105,6 +106,7 @@ export async function performImeiCheck(
     ) {
       return {
         error: null,
+        fundingCurrency: paymentCurrency,
         keepRequestIdentity: true,
         lookupId: data.lookupId,
         needsSignIn: false,
@@ -133,6 +135,7 @@ export async function performImeiCheck(
       return {
         result: null,
         error: describeCheckFailure(outcome, effectiveCurrency),
+        fundingCurrency: effectiveCurrency,
         keepRequestIdentity: outcome.shouldPreserveIdempotencyKey,
         lookupId: null,
         needsSignIn: outcome.shouldRedirectToLogin,
@@ -145,6 +148,7 @@ export async function performImeiCheck(
     return {
       result: data.data ?? null,
       error: null,
+      fundingCurrency: paymentCurrency,
       keepRequestIdentity: false,
       lookupId: data.lookupId ?? null,
       needsSignIn: false,
@@ -156,6 +160,7 @@ export async function performImeiCheck(
     return {
       result: null,
       error: 'Network error. Please check your connection and try again.',
+      fundingCurrency: paymentCurrency,
       keepRequestIdentity: true,
       lookupId: null,
       needsSignIn: false,

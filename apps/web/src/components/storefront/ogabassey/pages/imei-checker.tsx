@@ -49,6 +49,7 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
 
   const {
     error,
+    fundingCurrency,
     isLoading,
     needsSignIn,
     needsWalletFunding,
@@ -124,6 +125,7 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
           deviceQuery={deviceQuery}
           displayedTierKeys={displayedTierKeys}
           error={error}
+          fundingCurrency={fundingCurrency}
           identifier={identifier}
           imei={imei}
           isLoading={isLoading}
@@ -168,7 +170,13 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
         onCheckBlacklist={
           result && resultDevice === 'smartphone'
             ? () => {
-                void runCheck('blacklist', result.imei, resultDevice, true);
+                void runCheck(
+                  'blacklist',
+                  result.imei,
+                  resultDevice,
+                  true,
+                  activePaymentCurrency
+                );
               }
             : undefined
         }
@@ -176,6 +184,7 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
         pendingPaused={pendingLookup.paused}
         pendingCanResume={pendingLookup.canResume}
         checkError={error}
+        fundingCurrency={fundingCurrency}
         needsSignIn={needsSignIn}
         needsWalletFunding={needsWalletFunding}
         lookupId={resultLookupId}

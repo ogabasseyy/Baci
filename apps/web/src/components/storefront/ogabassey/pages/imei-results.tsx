@@ -1,6 +1,9 @@
 'use client';
 
-import type { ImeiServiceTierDefinition } from '@baci/shared/imei';
+import type {
+  ImeiPaymentCurrency,
+  ImeiServiceTierDefinition,
+} from '@baci/shared/imei';
 import {
   canAssessImeiNetworkUnlock,
   getImeiBlacklistState,
@@ -31,6 +34,7 @@ interface OgabasseyImeiResultsProps {
   checkError?: string | null;
   needsSignIn?: boolean;
   needsWalletFunding?: boolean;
+  fundingCurrency?: ImeiPaymentCurrency;
 }
 
 export function OgabasseyImeiResults({
@@ -45,6 +49,7 @@ export function OgabasseyImeiResults({
   checkError,
   needsSignIn = false,
   needsWalletFunding = false,
+  fundingCurrency = 'NGN',
 }: OgabasseyImeiResultsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -196,6 +201,7 @@ export function OgabasseyImeiResults({
           error={checkError}
           needsSignIn={needsSignIn}
           needsWalletFunding={needsWalletFunding}
+          paymentCurrency={fundingCurrency}
         />
       ) : null}
 

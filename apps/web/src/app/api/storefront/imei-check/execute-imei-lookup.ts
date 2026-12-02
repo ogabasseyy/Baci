@@ -64,6 +64,7 @@ export async function executeImeiLookup({
     deviceCategory?: ImeiDeviceCategory;
     imeiHash: string;
     merchantId: string;
+    paymentCurrency?: ImeiPaymentCurrency;
     tier: ImeiServiceTierKey;
   };
   request: NextRequest;
@@ -78,7 +79,15 @@ export async function executeImeiLookup({
     const amountNgn = serviceTier.price;
     const isUsdt = paymentCurrency === 'USDT';
     const amountUsdt = isUsdt ? getImeiTierPriceUsdt(amountNgn) : undefined;
-    const amount = isUsdt ? (amountUsdt as number) : amountNgn;
+    if (
+      isUsdt &&
+      (amountUsdt === undefined ||
+        !Number.isFinite(amountUsdt) ||
+        amountUsdt <= 0)
+    ) {
+      throw new Error('Invalid USDT price for IMEI service tier');
+    }
+    const amount = isUsdt && amountUsdt !== undefined ? amountUsdt : amountNgn;
     const { data: insertedLookup, error: insertError } =
       await supabaseAdmin.insertPending({
         amount_ngn: amountNgn,

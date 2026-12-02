@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
           code: 'USDT_WALLET_DISABLED',
           error: 'USDT wallet payments are not available',
         }),
-        404
+        403
       );
     }
     const merchantResolution = await resolveStorefrontMerchantFromRequest({
@@ -242,6 +242,7 @@ export async function POST(request: NextRequest) {
       deviceCategory,
       imeiHash,
       merchantId,
+      paymentCurrency: bodyParse.data.paymentCurrency,
       tier: requestedTier,
     };
     const existingLookup = await findLookupByIdempotencyKey(

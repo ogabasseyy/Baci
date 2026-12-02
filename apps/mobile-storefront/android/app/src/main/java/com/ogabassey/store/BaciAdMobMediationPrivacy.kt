@@ -1,0 +1,52 @@
+package com.ogabassey.store
+
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
+import com.applovin.sdk.AppLovinPrivacySettings
+import com.bytedance.sdk.openadsdk.api.PAGConstant
+import com.facebook.ads.AdSettings
+import com.google.ads.mediation.pangle.PangleMediationAdapter
+
+private var baciMediationPrefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+private var lastBaciUsPrivacyOptOut: Boolean? = null
+
+internal fun configureBaciAdMobMediationPrivacy(app: Application) {
+  if (baciMediationPrefsListener != null) return
+  // Matches AndroidX PreferenceManager.getDefaultSharedPreferencesName(context),
+  // which is the SharedPreferences file Google's Android UMP SDK writes IABGPP_* and gad_rdp to.
+  val prefs = app.getSharedPreferences("${app.packageName}_preferences", Context.MODE_PRIVATE)
+  syncBaciAdMobMediationPrivacy(app, prefs)
+  val listener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
+    if (
+      key != null &&
+      (key == "gad_rdp" || key.startsWith("IAB") || key.startsWith("UMP_CoMo"))
+    ) {
+      syncBaciAdMobMediationPrivacy(app, sharedPrefs)
+    }
+  }
+  baciMediationPrefsListener = listener
+  prefs.registerOnSharedPreferenceChangeListener(listener)
+}
+
+private fun syncBaciAdMobMediationPrivacy(
+  context: Context,
+  prefs: SharedPreferences
+) {
+  val optedOut = resolveBaciUsPrivacyOptOut(prefs.all) ?: return
+  if (lastBaciUsPrivacyOptOut == optedOut) return
+  lastBaciUsPrivacyOptOut = optedOut
+  if (optedOut) {
+    AdSettings.setDataProcessingOptions(arrayOf("LDU"), 0, 0)
+  } else {
+    AdSettings.setDataProcessingOptions(emptyArray())
+  }
+  AppLovinPrivacySettings.setDoNotSell(optedOut, context)
+  PangleMediationAdapter.setPAConsent(
+    if (optedOut) {
+      PAGConstant.PAGPAConsentType.PAG_PA_CONSENT_TYPE_NO_CONSENT
+    } else {
+      PAGConstant.PAGPAConsentType.PAG_PA_CONSENT_TYPE_CONSENT
+    }
+  )
+}

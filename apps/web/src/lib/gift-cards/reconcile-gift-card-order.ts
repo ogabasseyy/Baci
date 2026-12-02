@@ -16,24 +16,29 @@ export async function reconcileGiftCardOrder(
   const order = await deps.read(orderId);
   if (!order) return { status: 'not_found' };
 
-  // A terminal callback can arrive before placement persists its receipt.
-  if (callback && order.status === 'submitting') {
+  // Claim and placement are separate from persisting the supplier receipt.
+  if (callback && (order.status === 'paid' || order.status === 'submitting')) {
     return { status: 'pending' };
   }
-
   if (
     callback &&
-    order.providerOrderId === callback.providerOrderId &&
-    ((order.status === 'fulfilled' && callback.status === 'success') ||
-      (order.status === 'refunded' && callback.status === 'reject'))
+    order.providerOrderId &&
+    callback.providerOrderId !== order.providerOrderId
   ) {
-    return { status: 'already_settled' };
+    return { status: 'review', reason: 'order_mismatch' };
+  }
+  if (
+    callback &&
+    order.providerOrderId &&
+    (order.status === 'fulfilled' || order.status === 'refunded')
+  ) {
+    const settledStatus = order.status === 'fulfilled' ? 'success' : 'reject';
+    return settledStatus === callback.status
+      ? { status: 'already_settled' }
+      : { status: 'review', reason: 'status_mismatch' };
   }
   if (order.status !== 'submitted' || !order.providerOrderId) {
     return { status: 'not_pollable' };
-  }
-  if (callback && callback.providerOrderId !== order.providerOrderId) {
-    return { status: 'review', reason: 'order_mismatch' };
   }
   const reply = await deps.poll(order.providerOrderId);
   if (!reply.ok) {

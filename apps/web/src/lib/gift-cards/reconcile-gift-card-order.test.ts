@@ -75,6 +75,7 @@ it('leaves callback success for review when the authenticated reply omits the me
 it('waits for the submission receipt and acknowledges a replay after settlement', async () => {
   const deps = setup();
   deps.read
+    .mockResolvedValueOnce(paid)
     .mockResolvedValueOnce({ ...paid, status: 'submitting' })
     .mockResolvedValueOnce({ ...submitted, status: 'refunded' });
   const callback = {
@@ -82,6 +83,9 @@ it('waits for the submission receipt and acknowledges a replay after settlement'
     providerOrderId: submitted.providerOrderId,
     status: 'reject' as const,
   };
+  await expect(
+    reconcileGiftCardOrder(paid.id, deps, callback)
+  ).resolves.toEqual({ status: 'pending' });
   await expect(
     reconcileGiftCardOrder(paid.id, deps, callback)
   ).resolves.toEqual({ status: 'pending' });
@@ -148,5 +152,22 @@ it.each([
     status: 'review',
     reason,
   });
+  expect(deps.recordResult).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['wrong-order', 'reject', 'order_mismatch'],
+  ['supplier-1', 'success', 'status_mismatch'],
+] as const)('reports conflicting callbacks for already-refunded orders (%s, %s)', async (providerOrderId, status, reason) => {
+  const deps = setup();
+  deps.read.mockResolvedValue({ ...submitted, status: 'refunded' });
+  await expect(
+    reconcileGiftCardOrder(paid.id, deps, {
+      orderId: paid.id,
+      providerOrderId,
+      status,
+    })
+  ).resolves.toEqual({ status: 'review', reason });
+  expect(deps.poll).not.toHaveBeenCalled();
   expect(deps.recordResult).not.toHaveBeenCalled();
 });

@@ -293,3 +293,17 @@ it.each([
   ).resolves.toEqual({ status: 'review', reason });
   expect(deps.recordResult).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['invalid_response', 'invalid_status_response'],
+  ['network', 'poll_unverified'],
+] as const)('keeps the wallet unchanged when status verification returns %s', async (kind, reason) => {
+  const deps = setup();
+  deps.read.mockResolvedValue(submitted);
+  deps.poll.mockResolvedValue({ ok: false, kind });
+  await expect(reconcileGiftCardOrder(paid.id, deps)).resolves.toEqual({
+    status: 'review',
+    reason,
+  });
+  expect(deps.recordResult).not.toHaveBeenCalled();
+});

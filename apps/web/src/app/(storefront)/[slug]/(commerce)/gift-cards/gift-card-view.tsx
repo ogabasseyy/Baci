@@ -5,6 +5,7 @@ import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { getGiftCardPilotConfig } from '@/lib/gift-cards/pilot-wallet-config';
 import {
   getGiftCardPreviewCatalog,
+  getGiftCardProductPath,
   getGiftCardReplacement,
   isGiftCardPreviewEnabled,
 } from '@/lib/gift-cards/preview-catalog';
@@ -130,8 +131,8 @@ async function GiftCardPreview({
       {catalog.length > 0 ? (
         <form
           action={asRoute(
-            replacementSlug
-              ? `${prefix}/gift-cards/${replacementSlug}`
+            replacement
+              ? `${prefix}${getGiftCardProductPath(replacement.id)}`
               : `${prefix}/gift-cards`
           )}
           method="get"

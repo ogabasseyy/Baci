@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import ReplacementPage, { generateMetadata } from './page';
 
-vi.mock('../gift-card-view', () => ({ GiftCardView: () => null }));
+vi.mock('../../gift-card-view', () => ({ GiftCardView: () => null }));
 
 function request(giftCardSlug: string) {
   return {

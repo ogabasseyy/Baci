@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { createGiftCardWorkerStore, giftCardReconciliationConfig } from '../lib/gift-cards/petrock-reconciliation';
+import {
+  createGiftCardWorkerStore,
+  giftCardPetrockStatusOptions,
+  giftCardReconciliationConfig,
+} from '../lib/gift-cards/petrock-reconciliation';
 import {
   type GiftCardWorkerOrder,
   runGiftCardWorker,
@@ -49,7 +53,7 @@ async function main() {
         referenceId: order.id,
         feedbackUrl: options.feedbackUrl,
       }),
-      poll: (providerId) => provider.getOrder(providerId, { requireTerminalOrderUuid: true }),
+      poll: (providerId) => provider.getOrder(providerId, giftCardPetrockStatusOptions),
     });
     console.log(JSON.stringify({ orderId: options.orderId, ...result }));
     if (result.status === 'review' || result.status === 'submission_unknown') process.exitCode = 1;

@@ -11,6 +11,11 @@ import {
 } from './petrock-worker';
 import { getPilotGiftCardOffer } from './pilot-wallet-config';
 
+export const giftCardPetrockStatusOptions = {
+  requireTerminalOrderUuid: true,
+  allowLegacyGiftCardRejection: true,
+} as const;
+
 export const giftCardReconciliationConfig = z.object({
   databaseUrl: z.url({ protocol: /^postgres(?:ql)?$/ }),
   petrockUrl: z.url({ protocol: /^https$/, hostname: /(^|\.)petrock\.biz$/ }),
@@ -136,11 +141,7 @@ export async function reconcileGiftCardCallback(callback: GiftCardCallback) {
         // The persisted supplier ID came from authenticated placement for
         // this merchant order. The callback only selects that saved pair.
         // The legacy rejection may omit IDs. Success must echo both.
-        poll: (id) =>
-          provider.getOrder(id, {
-            requireTerminalOrderUuid: true,
-            allowLegacyGiftCardRejection: true,
-          }),
+        poll: (id) => provider.getOrder(id, giftCardPetrockStatusOptions),
       },
       callback
     );

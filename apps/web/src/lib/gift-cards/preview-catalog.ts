@@ -80,7 +80,7 @@ export function getGiftCardReplacement(productSlug: string) {
 
 export function getGiftCardProductPath(cardId: string) {
   for (const [slug, id] of legacyProductCards) {
-    if (id === cardId) return `/gift-cards/${slug}`;
+    if (id === cardId) return `/gift-cards/buy/${slug}`;
   }
   return `/gift-cards?selection=${encodeURIComponent(cardId)}`;
 }

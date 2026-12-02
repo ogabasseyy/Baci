@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getGiftCardReplacement } from '@/lib/gift-cards/preview-catalog';
-import { type GiftCardPageProps, GiftCardView } from '../gift-card-view';
+import { type GiftCardPageProps, GiftCardView } from '../../gift-card-view';
 
 interface ReplacementPageProps {
   params: Promise<{ slug: string; giftCardSlug: string }>;

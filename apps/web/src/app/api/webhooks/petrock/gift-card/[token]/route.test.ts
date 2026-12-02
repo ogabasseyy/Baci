@@ -93,3 +93,20 @@ it('warns about unmatched pilot callbacks and keeps duplicate acknowledgements q
     warn.mockRestore();
   }
 });
+
+it('acknowledges a deterministic mismatch but retries an unavailable poll', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    reconcile
+      .mockResolvedValueOnce({ status: 'review', reason: 'reference_mismatch' })
+      .mockResolvedValueOnce({ status: 'review', reason: 'poll_unverified' });
+    expect((await post(feedback)).status).toBe(200);
+    expect((await post(feedback)).status).toBe(503);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      '[gift-card-petrock-callback] Settlement requires review',
+      'reference_mismatch'
+    );
+  } finally {
+    warn.mockRestore();
+  }
+});

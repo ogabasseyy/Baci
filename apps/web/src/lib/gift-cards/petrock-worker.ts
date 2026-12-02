@@ -1,4 +1,7 @@
-import type { PetrockOrderStatus } from '../imei-providers/petrock/petrock.types';
+import type {
+  PetrockClientFailure,
+  PetrockOrderStatus,
+} from '../imei-providers/petrock/petrock.types';
 
 export interface GiftCardWorkerOrder {
   id: string;
@@ -8,7 +11,9 @@ export interface GiftCardWorkerOrder {
   providerOrderId?: string;
 }
 
-type ProviderReply<T> = { ok: true; data: T } | { ok: false };
+type ProviderReply<T> =
+  | { ok: true; data: T }
+  | { ok: false; kind?: PetrockClientFailure['kind'] };
 type Terminal = 'success' | 'reject';
 
 export interface GiftCardWorkerDependencies {
@@ -102,7 +107,15 @@ export async function reconcileGiftCardOrder(
     return { status: 'review', reason: 'order_mismatch' };
   }
   const reply = await deps.poll(order.providerOrderId);
-  if (!reply.ok) return { status: 'review', reason: 'poll_unverified' };
+  if (!reply.ok) {
+    return {
+      status: 'review',
+      reason:
+        reply.kind === 'invalid_response'
+          ? 'invalid_status_response'
+          : 'poll_unverified',
+    };
+  }
   if (reply.data.orderUuid !== order.providerOrderId) {
     return { status: 'review', reason: 'order_mismatch' };
   }

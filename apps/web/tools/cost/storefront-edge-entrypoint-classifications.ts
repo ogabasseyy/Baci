@@ -57,7 +57,7 @@ const DYNAMIC_ENTRYPOINTS = [
   '(commerce)/checkout/success/page.tsx',
   '(commerce)/gift-cards/page.tsx',
   // Card pages show request-scoped quotes and can include wallet checkout.
-  '(commerce)/gift-cards/[giftCardSlug]/page.tsx',
+  '(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx',
   '(commerce)/order-success/page.tsx',
   '(commerce)/track-order/page.tsx',
   '(commerce)/wallet/page.tsx',

@@ -46,8 +46,17 @@ export async function POST(
         outcome.status
       );
     }
-    if (outcome.status === 'pending' || outcome.status === 'review') {
+    if (
+      outcome.status === 'pending' ||
+      (outcome.status === 'review' && outcome.reason === 'poll_unverified')
+    ) {
       return new Response(null, { status: 503 });
+    }
+    if (outcome.status === 'review') {
+      console.warn(
+        '[gift-card-petrock-callback] Settlement requires review',
+        outcome.reason
+      );
     }
     return new Response(null, { status: 200 });
   } catch {

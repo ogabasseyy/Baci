@@ -1,6 +1,6 @@
 import { renderToReadableStream } from 'react-dom/server.edge';
 import { afterEach, expect, it, vi } from 'vitest';
-import ReplacementPage from './[giftCardSlug]/page';
+import ReplacementPage from './buy/[giftCardSlug]/page';
 import GiftCardPage from './page';
 
 const { getGiftCardPreviewQuote, createClient } = vi.hoisted(() => ({
@@ -72,7 +72,7 @@ it('quotes the US $4 digital replacement on its own page without payment', async
   expect(html).toContain('Digital gift card for a United States account.');
   expect(html).toContain('₦7,050.24');
   expect(html).toContain(
-    '/ogabassey/gift-cards/playstation-store-us-gift-card-4'
+    '/ogabassey/gift-cards/buy/playstation-store-us-gift-card-4'
   );
   expect(html).not.toContain('Pilot checkout');
   expect(getGiftCardPreviewQuote).toHaveBeenCalledExactlyOnceWith(442, 1000);

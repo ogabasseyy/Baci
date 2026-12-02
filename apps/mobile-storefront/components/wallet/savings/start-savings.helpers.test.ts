@@ -1,10 +1,11 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 import {
   calculateMaturityDate,
   formatDateInput,
   getEffectiveInitialContribution,
   getRequiredTopUp,
   getSavingsReminderScheduledAt,
+  getTodayIsoDate,
   normalizeAmountInput,
   parseAmount,
 } from './start-savings.helpers';
@@ -33,6 +34,20 @@ describe('start savings helpers', () => {
   it('returns blank for invalid date input', () => {
     expect(formatDateInput('not-a-date')).toBe('');
     expect(formatDateInput('2026-99-99')).toBe('');
+  });
+
+  it('falls back to the Lagos date when the formatter omits a part', () => {
+    const format = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-09-30T23:30:00Z'));
+    format.mockReturnValue([{ type: 'year', value: '2026' }]);
+    try {
+      expect(getTodayIsoDate()).toBe('2026-10-01');
+      expect(format).toHaveBeenCalled();
+    } finally {
+      format.mockRestore();
+      jest.useRealTimers();
+    }
   });
 
   it('combines savings reminder start date and preferred debit time', () => {

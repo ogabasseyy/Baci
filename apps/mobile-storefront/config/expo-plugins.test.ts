@@ -112,6 +112,33 @@ describe('createExpoPlugins', () => {
       },
     });
     expect(plugins).toContain('./config/withGoogleMobileAdsMediation.js');
+    expect(buildPropertiesPlugin?.[1]).toMatchObject({
+      android: {
+        extraProguardRules: expect.stringContaining(
+          '-keep class com.margelo.nitro.splashmotion.** { *; }'
+        ),
+      },
+    });
+    expect(buildPropertiesPlugin?.[1]).toMatchObject({
+      android: {
+        extraProguardRules: expect.stringContaining(
+          '-keep class * extends com.margelo.nitro.core.HybridObject { public <init>(...); }'
+        ),
+      },
+    });
+    const androidProguard = readFileSync(
+      resolve(__dirname, '../android/app/proguard-rules.pro'),
+      'utf8'
+    );
+    expect(androidProguard).toContain(
+      '-keep class com.google.ads.mediation.** { *; }'
+    );
+    expect(androidProguard).toContain(
+      '-keep class com.margelo.nitro.splashmotion.** { *; }'
+    );
+    expect(androidProguard).toContain(
+      '-keep class * extends com.margelo.nitro.core.HybridObject { public <init>(...); }'
+    );
     expect(plugins).toContainEqual([
       'expo-audio',
       { enableBackgroundPlayback: false },

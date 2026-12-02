@@ -1,3 +1,7 @@
+import { isValidStorefrontRoutePath } from '../schemas/worker-manifest';
+import { StorefrontCompilerError } from './closed-graph-plugin';
+import { sha256Hex } from './manifest-source-digest';
+
 export const BRIDGE_PREBUNDLE_VIRTUAL_ENTRY = '__baci_prebundled_app__.js';
 
 const BRIDGE_OVERLAY_ROUTE_VIEWS = new Set([
@@ -9,6 +13,10 @@ const BRIDGE_OVERLAY_ROUTE_VIEWS = new Set([
   'editorial',
 ]);
 
+const BRIDGE_OVERLAY_HEADER_PREFIX = `import { matchCategorizedStorefrontProductAlias, matchStorefrontRoute } from '@baci/experience-sdk';\nimport Entry from "./${BRIDGE_PREBUNDLE_VIRTUAL_ENTRY}";\nconst ORIGINAL_ROUTES = `;
+const BRIDGE_OVERLAY_ROUTES_DELIMITER =
+  ' as const;\nfunction BaciBridgeEntryAdapter(';
+
 export function buildBridgeEntryAdapterSource(
   originalRoutes: ReadonlyArray<{ path: string; view: string }>
 ): string {
@@ -16,9 +24,7 @@ export function buildBridgeEntryAdapterSource(
     path: route.path,
     view: route.view,
   }));
-  return `import { matchCategorizedStorefrontProductAlias, matchStorefrontRoute } from '@baci/experience-sdk';
-import Entry from "./${BRIDGE_PREBUNDLE_VIRTUAL_ENTRY}";
-const ORIGINAL_ROUTES = ${JSON.stringify(canonicalRoutes)} as const;
+  return `${BRIDGE_OVERLAY_HEADER_PREFIX}${JSON.stringify(canonicalRoutes)} as const;
 function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
   const detailObj = props.productDetail && typeof props.productDetail === 'object' ? (props.productDetail as Record<string, unknown>) : null;
   const products =
@@ -68,10 +74,6 @@ if (Entry && (typeof Entry === 'object' || typeof Entry === 'function') && 'stor
 export default BaciBridgeEntryAdapter;
 `;
 }
-
-import { isValidStorefrontRoutePath } from '../schemas/worker-manifest';
-import { StorefrontCompilerError } from './closed-graph-plugin';
-import { sha256Hex } from './manifest-source-digest';
 
 /**
  * Rewrites declared `catalog-product-*` manifest asset IDs to collision-free
@@ -139,18 +141,25 @@ export function assertTrustedBridgeOverlaySource(source: string): void {
       'Invalid bridge overlay source budget'
     );
   }
-  const routeMatch = source.match(
-    /^import \{ matchCategorizedStorefrontProductAlias, matchStorefrontRoute \} from '@baci\/experience-sdk';\nimport Entry from "\.\/__baci_prebundled_app__\.js";\nconst ORIGINAL_ROUTES = (\[[^\n]*\]) as const;\n/
-  );
-  if (!routeMatch?.[1]) {
+  const delimiterIndex = source.startsWith(BRIDGE_OVERLAY_HEADER_PREFIX)
+    ? source.indexOf(
+        BRIDGE_OVERLAY_ROUTES_DELIMITER,
+        BRIDGE_OVERLAY_HEADER_PREFIX.length
+      )
+    : -1;
+  if (delimiterIndex === -1) {
     throw new StorefrontCompilerError(
       'GRAPH_ESCAPE_BLOCKED',
       'Untrusted entryOverlaySource header rejected'
     );
   }
+  const rawRoutesJson = source.slice(
+    BRIDGE_OVERLAY_HEADER_PREFIX.length,
+    delimiterIndex
+  );
   let parsedRoutes: unknown;
   try {
-    parsedRoutes = JSON.parse(routeMatch[1]);
+    parsedRoutes = JSON.parse(rawRoutesJson);
   } catch {
     throw new StorefrontCompilerError(
       'GRAPH_ESCAPE_BLOCKED',

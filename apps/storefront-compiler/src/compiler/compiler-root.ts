@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { buildSync } from 'esbuild';
+import { sha256Hex } from './manifest-source-digest';
 
 function readPkgJson(dir: string): Record<string, unknown> | undefined {
   try {
@@ -12,8 +13,36 @@ function readPkgJson(dir: string): Record<string, unknown> | undefined {
   }
 }
 
+interface VerifiedSdkCacheEntry {
+  pkgDigest: string;
+  inputs: ReadonlyArray<{ fileReal: string; digest: string }>;
+  verified: boolean;
+}
+
 const ALLOWED_SDK_ENTRY_PATHS = new Set(['./src/index.ts', './dist/index.js']);
 const REQUIRED_SDK_EXPORTS = ['CommerceProvider', 'createCommerceClient'];
+const MAX_VERIFIED_SDK_CACHE_ENTRIES = 32;
+const verifiedSandboxSdkCache = new Map<string, VerifiedSdkCacheEntry>();
+
+function isCacheEntryFresh(
+  entry: VerifiedSdkCacheEntry,
+  pkgDigest: string,
+  sdkDirPrefix: string
+): boolean {
+  if (entry.pkgDigest !== pkgDigest || entry.inputs.length === 0) return false;
+  try {
+    return entry.inputs.every(({ fileReal, digest }) => {
+      const currentReal = realpathSync(fileReal);
+      return (
+        currentReal === fileReal &&
+        currentReal.startsWith(sdkDirPrefix) &&
+        sha256Hex([readFileSync(currentReal, 'utf8')]) === digest
+      );
+    });
+  } catch {
+    return false;
+  }
+}
 
 function hasVerifiedSandboxSdk(rootReal: string): boolean {
   try {
@@ -22,7 +51,9 @@ function hasVerifiedSandboxSdk(rootReal: string): boolean {
     );
     if (!sdkPkgReal.startsWith(`${rootReal}${path.sep}`)) return false;
     const sdkDir = path.dirname(sdkPkgReal);
-    const pkg = JSON.parse(readFileSync(sdkPkgReal, 'utf8')) as {
+    const sdkDirPrefix = `${sdkDir}${path.sep}`;
+    const pkgRaw = readFileSync(sdkPkgReal, 'utf8');
+    const pkg = JSON.parse(pkgRaw) as {
       name?: unknown;
       type?: unknown;
       exports?: Record<string, unknown>;
@@ -37,8 +68,17 @@ function hasVerifiedSandboxSdk(rootReal: string): boolean {
       return false;
     }
     const entryReal = realpathSync(path.resolve(sdkDir, relEntry));
-    if (!entryReal.startsWith(`${sdkDir}${path.sep}`)) return false;
+    if (!entryReal.startsWith(sdkDirPrefix)) return false;
+
+    const pkgDigest = sha256Hex([pkgRaw]);
+    const cacheKey = `${rootReal}:${entryReal}`;
+    const cached = verifiedSandboxSdkCache.get(cacheKey);
+    if (cached && isCacheEntryFresh(cached, pkgDigest, sdkDirPrefix)) {
+      return cached.verified;
+    }
+
     const result = buildSync({
+      absWorkingDir: sdkDir,
       entryPoints: [entryReal],
       bundle: true,
       write: false,
@@ -48,18 +88,37 @@ function hasVerifiedSandboxSdk(rootReal: string): boolean {
       metafile: true,
       logLevel: 'silent',
     });
-    const entryOutput = Object.values(result.metafile?.outputs ?? {}).find(
-      (out) => {
-        if (typeof out.entryPoint !== 'string') return false;
-        try {
-          return realpathSync(path.resolve(out.entryPoint)) === entryReal;
-        } catch {
-          return false;
-        }
-      }
+    const emittedJs = result.outputFiles?.[0]?.text;
+    const inputKeys = Object.keys(result.metafile?.inputs ?? {});
+    if (typeof emittedJs !== 'string' || inputKeys.length === 0) return false;
+    const inputs: { fileReal: string; digest: string }[] = [];
+    for (const relInput of inputKeys) {
+      const inputReal = realpathSync(path.resolve(sdkDir, relInput));
+      if (!inputReal.startsWith(sdkDirPrefix)) return false;
+      inputs.push({
+        fileReal: inputReal,
+        digest: sha256Hex([readFileSync(inputReal, 'utf8')]),
+      });
+    }
+    const jsProbe = buildSync({
+      stdin: { contents: emittedJs, loader: 'js' },
+      bundle: false,
+      write: false,
+      format: 'esm',
+      metafile: true,
+      logLevel: 'silent',
+    });
+    const probeOutput = Object.values(jsProbe.metafile?.outputs ?? {})[0];
+    const exportedNames = new Set(probeOutput?.exports ?? []);
+    const verified = REQUIRED_SDK_EXPORTS.every((sym) =>
+      exportedNames.has(sym)
     );
-    const exportedNames = new Set(entryOutput?.exports ?? []);
-    return REQUIRED_SDK_EXPORTS.every((sym) => exportedNames.has(sym));
+    if (verifiedSandboxSdkCache.size >= MAX_VERIFIED_SDK_CACHE_ENTRIES) {
+      const oldestKey = verifiedSandboxSdkCache.keys().next().value;
+      if (oldestKey !== undefined) verifiedSandboxSdkCache.delete(oldestKey);
+    }
+    verifiedSandboxSdkCache.set(cacheKey, { pkgDigest, inputs, verified });
+    return verified;
   } catch {
     return false;
   }

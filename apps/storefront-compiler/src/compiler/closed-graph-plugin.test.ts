@@ -164,17 +164,32 @@ describe('closed-graph-plugin', () => {
       ).toThrow(/Unable to locate @baci\/storefront-compiler/);
 
       writeFileSync(
+        path.join(sdkDir, 'src/sub.ts'),
+        'export function createCommerceClient() { return {}; }\n'
+      );
+      writeFileSync(
         path.join(sdkDir, 'src/index.ts'),
-        'export function CommerceProvider() { return null; }\nexport function createCommerceClient() { return {}; }\n'
+        'export function CommerceProvider() { return null; }\nexport { createCommerceClient } from "./sub.ts";\n'
       );
       // Default allowlist pins ['/opt/experience'] only, so an unpinned @baci/web ancestor is rejected
       expect(() => resolveCompilerPackageRoot(nestedWorkerDir)).toThrow(
         /Unable to locate @baci\/storefront-compiler/
       );
-      // Explicitly realpath-pinned sandbox root with verified SDK succeeds
+      // Explicitly realpath-pinned sandbox root with verified SDK succeeds (and hits memoized cache on repeat calls)
       expect(resolveCompilerPackageRoot(nestedWorkerDir, [sandboxRoot])).toBe(
         realpathSync(sandboxRoot)
       );
+      expect(resolveCompilerPackageRoot(nestedWorkerDir, [sandboxRoot])).toBe(
+        realpathSync(sandboxRoot)
+      );
+      // Mutating a transitive SDK module invalidates the memoized entry and fails closed
+      writeFileSync(
+        path.join(sdkDir, 'src/sub.ts'),
+        'export const unrelated = 1;\n'
+      );
+      expect(() =>
+        resolveCompilerPackageRoot(nestedWorkerDir, [sandboxRoot])
+      ).toThrow(/Unable to locate @baci\/storefront-compiler/);
       expect(() =>
         resolveCompilerPackageRoot(emptyRoot, [sandboxRoot])
       ).toThrow(/Unable to locate @baci\/storefront-compiler/);
@@ -185,11 +200,12 @@ describe('closed-graph-plugin', () => {
   });
 
   it('validates entryOverlaySource strictly against the canonical bridge adapter template', async () => {
-    const validOverlay = buildBridgeEntryAdapterSource([
+    const sampleRoutes = [
       { path: '/', view: 'home' },
       { path: '/products/:handle', view: 'product' },
       { path: '/pages/warranty.html', view: 'editorial' },
-    ]);
+    ];
+    const validOverlay = buildBridgeEntryAdapterSource(sampleRoutes);
     expect(() => assertTrustedBridgeOverlaySource(validOverlay)).not.toThrow();
 
     expect(() =>
@@ -197,14 +213,14 @@ describe('closed-graph-plugin', () => {
         `${validOverlay}\nconsole.log('injected');`
       )
     ).toThrow(/Untrusted entryOverlaySource/);
+    // Pretty-printed multiline route JSON parses past the delimiter slice and is rejected by exact whole-body equivalence
+    const prettyPrintedOverlay = validOverlay.replace(
+      JSON.stringify(sampleRoutes),
+      JSON.stringify(sampleRoutes, null, 2)
+    );
     expect(() =>
-      assertTrustedBridgeOverlaySource(
-        validOverlay.replace(
-          'const ORIGINAL_ROUTES = [',
-          'const ORIGINAL_ROUTES = [\n  '
-        )
-      )
-    ).toThrow(/Untrusted entryOverlaySource/);
+      assertTrustedBridgeOverlaySource(prettyPrintedOverlay)
+    ).toThrow(/Untrusted entryOverlaySource body rejected/);
 
     const manifest = createOgabasseyStorefrontManifest();
     await expect(

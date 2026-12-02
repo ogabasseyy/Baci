@@ -33,13 +33,15 @@ export async function createLazyDynamicMock(
         react.useEffect(() => {
           let active = true;
           onLoad?.(loader.toString());
-          void loader().then((loaded) => {
-            const Component =
-              typeof loaded === 'function' ? loaded : loaded.default;
-            if (active) {
-              setResolved(() => Component);
-            }
-          });
+          void loader()
+            .then((loaded) => {
+              const Component =
+                typeof loaded === 'function' ? loaded : loaded.default;
+              if (active) {
+                setResolved(() => Component);
+              }
+            })
+            .catch(() => undefined);
           return () => {
             active = false;
           };

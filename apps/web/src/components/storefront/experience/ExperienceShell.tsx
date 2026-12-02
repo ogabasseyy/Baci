@@ -23,15 +23,18 @@ import { ExperienceFrame } from './ExperienceFrame';
 import { createPublishedExperienceHost } from './experience-host-runtime';
 import { ExperiencePathnameSync } from './experience-pathname-sync';
 import { ExperienceShellContext } from './experience-shell-context';
-import { createExperienceShellController } from './experience-shell-controller';
-export function ExperienceShell({
-  children,
+import {
+  createExperienceShellController,
+  type ExperienceShellController,
+} from './experience-shell-controller';
+
+export function ExperienceShellRuntime({
+  controller,
   merchantSlug,
 }: {
-  children: ReactNode;
+  controller: ExperienceShellController;
   merchantSlug: string;
 }) {
-  const [controller] = useState(createExperienceShellController);
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot,
@@ -145,7 +148,7 @@ export function ExperienceShell({
     }
   }, [isCheckout, controller]);
   return (
-    <ExperienceShellContext.Provider value={controller}>
+    <>
       <Suspense fallback={null}>
         <ExperiencePathnameSync
           onPathnameChange={setPathname}
@@ -161,7 +164,6 @@ export function ExperienceShell({
           presented={state.ready}
         />
       )}
-      {children}
       {checkoutPresented && state?.active && (
         <Dialog open={checkoutPresented} onOpenChange={setCheckoutPresented}>
           <DialogContent className="w-[calc(100vw-2rem)] max-w-md">
@@ -198,6 +200,25 @@ export function ExperienceShell({
           </DialogContent>
         </Dialog>
       )}
+    </>
+  );
+}
+
+export function ExperienceShell({
+  children,
+  merchantSlug,
+}: {
+  children: ReactNode;
+  merchantSlug: string;
+}) {
+  const [controller] = useState(createExperienceShellController);
+  return (
+    <ExperienceShellContext.Provider value={controller}>
+      <ExperienceShellRuntime
+        controller={controller}
+        merchantSlug={merchantSlug}
+      />
+      {children}
     </ExperienceShellContext.Provider>
   );
 }

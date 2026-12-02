@@ -1,49 +1,94 @@
 'use client';
 
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
+import { ExperienceShellContext } from '@/components/storefront/experience/experience-shell-context';
+import {
+  createExperienceShellController,
+  type ExperienceShellController,
+} from '@/components/storefront/experience/experience-shell-controller';
+import { logger } from '@/lib/logger';
 
-type ExperienceShellProps = {
-  children: ReactNode;
+interface ExperienceShellRuntimeProps {
+  controller: ExperienceShellController;
   merchantSlug: string;
-};
+}
 
-type ExperienceShellComponent = ComponentType<ExperienceShellProps>;
+type ExperienceShellRuntimeComponent =
+  ComponentType<ExperienceShellRuntimeProps>;
 
-let cachedExperienceShell: ExperienceShellComponent | null = null;
+let cachedExperienceRuntime: ExperienceShellRuntimeComponent | null = null;
 
 /**
- * Loads `ExperienceShell` on demand without wrapping storefront children in a
- * Suspense boundary. Children render immediately while the Experience runtime
- * chunk downloads, and the chunk is never imported when Experience is disabled.
+ * Provides `ExperienceShellContext` immediately around a stable `{children}`
+ * position so route subtrees never suspend, unmount, or remount while the
+ * Experience runtime chunk downloads on demand as a sibling.
  */
 export function LazyExperienceShell({
   children,
   merchantSlug,
-}: ExperienceShellProps) {
-  const [LoadedShell, setLoadedShell] =
-    useState<ExperienceShellComponent | null>(() => cachedExperienceShell);
+}: {
+  children: ReactNode;
+  merchantSlug: string;
+}) {
+  const [controller] = useState(createExperienceShellController);
+  const [LoadedRuntime, setLoadedRuntime] =
+    useState<ExperienceShellRuntimeComponent | null>(
+      () => cachedExperienceRuntime
+    );
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
-    if (LoadedShell) return;
+    if (LoadedRuntime) return;
     let active = true;
 
     void import('@/components/storefront/experience/ExperienceShell')
       .then((mod) => {
-        cachedExperienceShell = mod.ExperienceShell;
+        const Runtime = (
+          'ExperienceShellRuntime' in mod
+            ? mod.ExperienceShellRuntime
+            : mod.ExperienceShell
+        ) as ExperienceShellRuntimeComponent;
+        cachedExperienceRuntime = Runtime;
         if (active) {
-          setLoadedShell(() => mod.ExperienceShell);
+          setLoadFailed(false);
+          setLoadedRuntime(() => Runtime);
         }
       })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        logger.warn({
+          message: 'Failed to load ExperienceShell chunk',
+          merchantSlug,
+          attempt: retryCount + 1,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        if (active) {
+          setLoadFailed(true);
+        }
+      });
 
     return () => {
       active = false;
     };
-  }, [LoadedShell]);
+  }, [LoadedRuntime, merchantSlug, retryCount]);
 
-  if (!LoadedShell) {
-    return <>{children}</>;
-  }
+  useEffect(() => {
+    if (!loadFailed || LoadedRuntime) return;
+    const handleOnline = () => {
+      setRetryCount((count) => count + 1);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [LoadedRuntime, loadFailed]);
 
-  return <LoadedShell merchantSlug={merchantSlug}>{children}</LoadedShell>;
+  return (
+    <ExperienceShellContext.Provider value={controller}>
+      {LoadedRuntime ? (
+        <LoadedRuntime controller={controller} merchantSlug={merchantSlug} />
+      ) : null}
+      {children}
+    </ExperienceShellContext.Provider>
+  );
 }

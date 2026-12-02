@@ -28,7 +28,10 @@ const ExperienceUnavailable = dynamic(
     loading: () => (
       <main role="alert">
         <h1>Storefront temporarily unavailable</h1>
-        <p>Refresh to load the current store.</p>
+        <p role="status">Refresh to load the current store.</p>
+        <button type="button" onClick={() => window.location.reload()}>
+          Refresh storefront
+        </button>
       </main>
     ),
   }

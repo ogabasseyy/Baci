@@ -222,24 +222,39 @@ describe('Expo app config (Facebook SDK and merchant domain)', () => {
     expect(xcodeCliPathIndex).toBeGreaterThan(posthogIndex);
   });
 
-  it('declares SKAdNetwork identifiers for TikTok, Meta, AdMob, Pangle, and AppLovin attribution', () => {
+  it('declares SKAdNetwork identifiers for TikTok, Meta, AdMob, Pangle, AppLovin, and Mintegral attribution', () => {
+    const {
+      EXTRA_MINTEGRAL_SKADNETWORK_ITEMS,
+    } = require('./config/mintegral-skadnetwork-ids.js');
     const appConfig = loadAppConfigWithEnv({
       EXPO_PUBLIC_POSTHOG_API_KEY: 'ph_test',
       STOREFRONT_FACEBOOK_APP_ID: '123456789',
       STOREFRONT_FACEBOOK_CLIENT_TOKEN: 'client-token',
     });
     const config = renderConfig(appConfig);
+    const ids = (config.ios?.infoPlist?.SKAdNetworkItems ?? []).map(
+      (item: { SKAdNetworkIdentifier: string }) => item.SKAdNetworkIdentifier
+    );
 
-    expect(config.ios?.infoPlist?.SKAdNetworkItems).toEqual([
-      { SKAdNetworkIdentifier: 'ce2y4j37ch.skadnetwork' },
-      { SKAdNetworkIdentifier: '282ce24gcd.skadnetwork' },
-      { SKAdNetworkIdentifier: 'v9wttpbfk9.skadnetwork' },
-      { SKAdNetworkIdentifier: 'n38lu8286q.skadnetwork' },
-      { SKAdNetworkIdentifier: 'cstr6suwn9.skadnetwork' },
-      { SKAdNetworkIdentifier: '22mmun2rn5.skadnetwork' },
-      { SKAdNetworkIdentifier: '238da6jt44.skadnetwork' },
-      { SKAdNetworkIdentifier: 'ludvb6z3bs.skadnetwork' },
-    ]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(8 + EXTRA_MINTEGRAL_SKADNETWORK_ITEMS.length);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'ce2y4j37ch.skadnetwork',
+        '282ce24gcd.skadnetwork',
+        'v9wttpbfk9.skadnetwork',
+        'n38lu8286q.skadnetwork',
+        'cstr6suwn9.skadnetwork',
+        '22mmun2rn5.skadnetwork',
+        '238da6jt44.skadnetwork',
+        'ludvb6z3bs.skadnetwork',
+        'kbd757ywx3.skadnetwork',
+        ...EXTRA_MINTEGRAL_SKADNETWORK_ITEMS.map(
+          (item: { SKAdNetworkIdentifier: string }) =>
+            item.SKAdNetworkIdentifier
+        ),
+      ])
+    );
   });
 
   it('allows Android to adapt orientation and resizability on large screens', () => {

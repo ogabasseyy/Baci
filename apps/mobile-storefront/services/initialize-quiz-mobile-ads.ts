@@ -19,6 +19,21 @@ function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new Error('Quiz ad preparation was cancelled.');
 }
 
+async function syncMediationPrivacyAfterAdsInit(): Promise<void> {
+  try {
+    const { NativeModules } =
+      require('react-native') as typeof import('react-native');
+    const bridge = NativeModules?.BaciAdMobMediationPrivacy as
+      | { syncAfterAdsInitialize?: () => Promise<unknown> }
+      | undefined;
+    if (typeof bridge?.syncAfterAdsInitialize === 'function') {
+      await bridge.syncAfterAdsInitialize();
+    }
+  } catch (error) {
+    log.warn('Mediation post-init privacy sync failed.', error);
+  }
+}
+
 function initialize(
   signal?: AbortSignal,
   options: QuizMobileAdsInitializationOptions = {}
@@ -59,7 +74,7 @@ function initialize(
       if (!nativeInitializationPromise) {
         nativeInitializationPromise = ads
           .initialize()
-          .then(() => undefined)
+          .then(() => syncMediationPrivacyAfterAdsInit())
           .catch((error) => {
             nativeInitializationPromise = null;
             throw error;

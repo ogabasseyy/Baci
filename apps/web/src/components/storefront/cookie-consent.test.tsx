@@ -42,7 +42,7 @@ async function showConsentBanner() {
     await Promise.resolve();
   });
   act(() => {
-    vi.advanceTimersByTime(2500);
+    vi.advanceTimersByTime(6000);
   });
 }
 

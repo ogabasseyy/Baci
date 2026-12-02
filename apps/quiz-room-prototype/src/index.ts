@@ -21,7 +21,10 @@ import {
   CoordinatorAlarmController,
   type CoordinatorAlarmStorageLike,
 } from './coordinator-alarm-controller';
-import { handleCoordinatorEdgeInternalRoute } from './coordinator-edge-internal';
+import {
+  handleCoordinatorEdgeInternalRoute,
+  propagatePrivacyUpdateToResultShards,
+} from './coordinator-edge-internal';
 import { handleDemoWorkerRoute } from './demo-routes';
 import {
   type DemoRoundState,
@@ -1051,32 +1054,12 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             this.alarmController.ensureForEvent(eventId),
           onPrivacyStateUpdated: async (eventId, snapshot) => {
             if (!this.env.RESULT_SHARD) return;
-            const shardCount = getShardCount(this.env);
-            const body = JSON.stringify({ ...snapshot, eventId });
-            const shardNames = Array.from({ length: shardCount }, (_, idx) => [
-              `${eventId}:shard:${idx}`,
-              `attempt-shard:${idx}`,
-            ]).flat();
-            const responses = await Promise.all(
-              shardNames.map((name) =>
-                getWeurStub(this.env.RESULT_SHARD, name).fetch(
-                  'https://shard.internal/internal/control-state',
-                  {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body,
-                  }
-                )
-              )
-            );
-            const failed = responses.find((res) => !res.ok);
-            if (failed) {
-              throw new QuizRoomError(
-                'QUIZ_SHARD_INVALIDATION_FAILED',
-                `Failed to propagate privacy update to result shards (${failed.status})`,
-                503
-              );
-            }
+            await propagatePrivacyUpdateToResultShards({
+              eventId,
+              snapshot,
+              shardCount: getShardCount(this.env),
+              getShardStub: (name) => getWeurStub(this.env.RESULT_SHARD, name),
+            });
           },
           readJsonBody,
           jsonResponse,

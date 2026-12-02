@@ -3,6 +3,7 @@ import { EventCoordinatorEngine } from './coordinator';
 import {
   type CoordinatorEdgeStorageLike,
   handleCoordinatorEdgeInternalRoute,
+  propagatePrivacyUpdateToResultShards,
 } from './coordinator-edge-internal';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
 
@@ -102,5 +103,55 @@ describe('handleCoordinatorEdgeInternalRoute', () => {
     );
     expect(await snapOld?.json()).toMatchObject({ applied: false });
     sqlite.close();
+  });
+
+  it('fans out privacy updates to event and attempt shards and fails on non-OK shard response', async () => {
+    const visited: string[] = [];
+    const snap = {
+      version: 1,
+      privacyRevision: 2,
+      updatedAtMs: 1_000,
+      blockedAttemptIds: [],
+      blockedCustomerKeys: [],
+      revokedTesterKeys: [],
+      disqualifiedAttemptIds: [],
+      suppressedAttemptIds: ['att-1'],
+      deletedCustomerIds: ['cust-1'],
+      cancelledEvents: {},
+      publishedEvents: {},
+    };
+    await propagatePrivacyUpdateToResultShards({
+      eventId: 'evt-1',
+      snapshot: snap,
+      shardCount: 2,
+      getShardStub: (name) => ({
+        fetch: vi.fn(async () => {
+          visited.push(name);
+          return new Response('{"ok":true}', { status: 200 });
+        }) as unknown as typeof fetch,
+      }),
+    });
+    expect(visited).toEqual([
+      'evt-1:shard:0',
+      'attempt-shard:0',
+      'evt-1:shard:1',
+      'attempt-shard:1',
+    ]);
+
+    await expect(
+      propagatePrivacyUpdateToResultShards({
+        eventId: 'evt-1',
+        snapshot: snap,
+        shardCount: 1,
+        getShardStub: () => ({
+          fetch: vi.fn(
+            async () => new Response('err', { status: 503 })
+          ) as unknown as typeof fetch,
+        }),
+      })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_SHARD_INVALIDATION_FAILED',
+      status: 503,
+    });
   });
 });

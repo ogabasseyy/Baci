@@ -1,4 +1,4 @@
-import type { QuizControlStateSnapshot } from './contracts';
+import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
 import type { EventCoordinatorEngine } from './coordinator';
 import {
   isEventsSnapshotFresh,
@@ -32,6 +32,38 @@ export interface CoordinatorEdgeInternalDeps {
 }
 
 const DEFAULT_PRIVACY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+export async function propagatePrivacyUpdateToResultShards(params: {
+  eventId: string;
+  snapshot: QuizControlStateSnapshot;
+  shardCount: number;
+  getShardStub: (name: string) => { fetch: typeof fetch };
+}): Promise<void> {
+  const body = JSON.stringify({ ...params.snapshot, eventId: params.eventId });
+  const shardNames = Array.from({ length: params.shardCount }, (_, idx) => [
+    `${params.eventId}:shard:${idx}`,
+    `attempt-shard:${idx}`,
+  ]).flat();
+  const responses = await Promise.all(
+    shardNames.map((name) =>
+      params
+        .getShardStub(name)
+        .fetch('https://shard.internal/internal/control-state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        })
+    )
+  );
+  const failed = responses.find((res) => !res.ok);
+  if (failed) {
+    throw new QuizRoomError(
+      'QUIZ_SHARD_INVALIDATION_FAILED',
+      `Failed to propagate privacy update to result shards (${failed.status})`,
+      503
+    );
+  }
+}
 
 export async function handleCoordinatorEdgeInternalRoute(
   request: Request,

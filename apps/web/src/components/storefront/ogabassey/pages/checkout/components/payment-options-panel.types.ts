@@ -19,4 +19,6 @@ export interface PaymentOptionsPanelProps {
   redvaultAvailable: boolean;
   redvaultStatus: RedvaultPaymentStatus;
   redvaultSummary: RedvaultQuoteSummary | null;
+  billingCompanyName?: string;
+  setBillingCompanyName?: (v: string) => void;
 }

@@ -78,6 +78,7 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
           payment_status: 'unpaid',
           shipping_status: 'pending',
           payment_method: 'invoice',
+          billing_company_name: 'Access Bank Plc',
           customer_name: 'Ada Okafor',
           customer_email: 'ada@example.com',
           customer_phone: '+2348091234567',
@@ -219,6 +220,7 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
     expect(mockGenerateReceiptBlob).toHaveBeenCalledWith(
       expect.objectContaining({
         order_number: 'ORD-261202-00NP-N',
+        billing_company_name: 'Access Bank Plc',
         total: 3080,
         gift_wrapping_fee: 500,
         balance: 3080,

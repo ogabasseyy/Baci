@@ -3,11 +3,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   createPublicClient: vi.fn(() => ({ from: vi.fn() })),
+  createServerClient: vi.fn(),
   readLatestLiveBuild: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/public', () => ({
   createPublicClient: mocks.createPublicClient,
+}));
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: mocks.createServerClient,
 }));
 
 // The route resolves the latest live build via the DB-backed gate store. Here we
@@ -292,6 +297,37 @@ describe('GET /api/mobile/release-policy', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      enabled: true,
+      nativeUpdateRecommended: false,
+      nativeUpdateRequired: false,
+    });
+  });
+
+  it('uses the stateless public client when a request carries a stale Supabase auth cookie', async () => {
+    vi.stubEnv('MOBILE_STOREFRONT_UPDATES_ENABLED', 'true');
+    vi.stubEnv('MOBILE_STOREFRONT_IOS_LATEST_BUILD', '687');
+
+    vi.resetModules();
+    const { GET } = await import('./route');
+    const url = new URL(
+      'http://localhost/api/mobile/release-policy?app=storefront&platform=ios&runtimeVersion=2.1.0&nativeVersion=2.1.0&buildNumber=687&channel=production'
+    );
+    const request = new NextRequest(url, {
+      headers: {
+        cookie:
+          'sb-aivqthbxdshhltbwipbr-auth-token=base64-expired-refresh-token',
+      },
+    });
+
+    const response = await GET(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mocks.createPublicClient).toHaveBeenCalledWith({
+      clientInfo: 'baci-web-mobile-release-policy',
+    });
+    expect(mocks.createServerClient).not.toHaveBeenCalled();
     expect(body).toMatchObject({
       enabled: true,
       nativeUpdateRecommended: false,

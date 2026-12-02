@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MERCHANT_ID = 'merchant-123';
 const PRODUCT_ID = 'product-456';
@@ -162,7 +162,14 @@ describe('PUT /api/products/[id] storefront purge', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     productSelectArgs.length = 0;
+    // The fire-and-forget embedding request is outside the purge contract.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    );
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('schedules a Cloudflare purge for the updated product and reads the category join', async () => {
     product = {

@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
+import { PILOT_PRODUCT_ID } from './get-pilot-gift-card-offer';
 import { confirmGiftCardPilot, issueGiftCardPilotQuote } from './pilot-wallet';
-
-import { PILOT_PRODUCT_ID } from './pilot-wallet-config';
 
 const approved = 1655000;
 const userId = '10000000-0000-4000-8000-000000000001';
@@ -35,6 +34,7 @@ function setup() {
     config: {
       userId,
       orderId,
+      productId: PILOT_PRODUCT_ID,
       approvedKobo: approved,
       presentationKey: 't'.repeat(48),
     },
@@ -124,4 +124,13 @@ it('uses the same product and approved amount in the checkout and worker SQL con
   expect(migration).toContain("p_order_id::text || ':' || p_amount_kobo::text");
   expect(workerSuite).toContain(`'${orderId}:${approved}'`);
   expect(workerSuite).toContain(`v_order_id,'${PILOT_PRODUCT_ID}',${approved}`);
+});
+
+it('invalidates a presentation when the configured product changes', async () => {
+  const { deps, config } = setup();
+  const shown = await issueGiftCardPilotQuote(config, deps);
+  await expect(
+    confirmGiftCardPilot(shown, { ...config, productId: '3633' }, deps)
+  ).rejects.toThrow('Please request a fresh price');
+  expect(deps.confirm).not.toHaveBeenCalled();
 });

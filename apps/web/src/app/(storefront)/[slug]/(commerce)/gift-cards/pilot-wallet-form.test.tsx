@@ -12,7 +12,7 @@ it('requires the US region only after the pilot price is shown', async () => {
     totalKobo: 1673573,
     expiresAt: Date.now() + 55_000,
   });
-  render(<PilotWalletForm />);
+  render(<PilotWalletForm productId="2844" denomination={10} />);
   expect(screen.queryByRole('checkbox')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Get pilot price' }));
   expect(

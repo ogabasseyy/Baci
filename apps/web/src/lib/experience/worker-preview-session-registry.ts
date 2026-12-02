@@ -18,6 +18,7 @@ export interface WorkerPreviewSessionEntry {
   sourceDigest: string;
   harness: ActiveWorkerPreviewHarness;
   previewToken: string;
+  lastAccessedAt: number;
 }
 
 export interface IssueWorkerPreviewSessionInput {
@@ -31,10 +32,23 @@ export interface IssueWorkerPreviewSessionInput {
   dispatchTimeoutMs?: number;
 }
 
+const DEFAULT_IDLE_TTL_MS = 15 * 60_000;
+const DEFAULT_MAX_SESSIONS_PER_MERCHANT = 4;
+const DEFAULT_MAX_SESSIONS_TOTAL = 16;
+
 export function createWorkerPreviewSessionRegistry(deps: {
   workerArtifacts: WorkerReleaseArtifacts;
   anonClient: SupabaseClient;
+  idleTtlMs?: number;
+  maxSessionsPerMerchant?: number;
+  maxSessionsTotal?: number;
+  now?: () => number;
 }) {
+  const idleTtlMs = deps.idleTtlMs ?? DEFAULT_IDLE_TTL_MS;
+  const maxPerMerchant =
+    deps.maxSessionsPerMerchant ?? DEFAULT_MAX_SESSIONS_PER_MERCHANT;
+  const maxTotal = deps.maxSessionsTotal ?? DEFAULT_MAX_SESSIONS_TOTAL;
+  const now = deps.now ?? Date.now;
   const keyOf = (merchantId: string, buildId: string) =>
     JSON.stringify([merchantId, buildId]);
   const specOf = (input: IssueWorkerPreviewSessionInput) =>
@@ -54,6 +68,42 @@ export function createWorkerPreviewSessionRegistry(deps: {
   >();
   const sessions = new Map<string, WorkerPreviewSessionEntry>();
 
+  const pruneIdle = (currentTime: number): ActiveWorkerPreviewHarness[] => {
+    const evicted: ActiveWorkerPreviewHarness[] = [];
+    for (const [k, entry] of sessions) {
+      if (
+        entry.harness.isDisposed() ||
+        currentTime - entry.lastAccessedAt >= idleTtlMs
+      ) {
+        sessions.delete(k);
+        if (!entry.harness.isDisposed()) evicted.push(entry.harness);
+      }
+    }
+    return evicted;
+  };
+
+  const evictCapacity = (merchantId: string): ActiveWorkerPreviewHarness[] => {
+    const evicted: ActiveWorkerPreviewHarness[] = [];
+    const merchantKeys = [...sessions.entries()]
+      .filter(([, entry]) => entry.merchantId === merchantId)
+      .map(([k]) => k);
+    while (merchantKeys.length >= maxPerMerchant) {
+      const oldestKey = merchantKeys.shift();
+      if (!oldestKey) break;
+      const victim = sessions.get(oldestKey);
+      sessions.delete(oldestKey);
+      if (victim && !victim.harness.isDisposed()) evicted.push(victim.harness);
+    }
+    while (sessions.size >= maxTotal) {
+      const oldestKey = sessions.keys().next().value;
+      if (!oldestKey) break;
+      const victim = sessions.get(oldestKey);
+      sessions.delete(oldestKey);
+      if (victim && !victim.harness.isDisposed()) evicted.push(victim.harness);
+    }
+    return evicted;
+  };
+
   return {
     async issueSession(
       input: IssueWorkerPreviewSessionInput
@@ -72,6 +122,12 @@ export function createWorkerPreviewSessionRegistry(deps: {
       }
       if (closed) throw new Error('Preview session registry is closed');
 
+      const currentTime = now();
+      const idleEvicted = pruneIdle(currentTime);
+      for (const h of idleEvicted) {
+        void h.close().catch(() => undefined);
+      }
+
       const existing = sessions.get(key);
       if (
         existing &&
@@ -82,6 +138,9 @@ export function createWorkerPreviewSessionRegistry(deps: {
         existing.buildDigest === input.buildDigest &&
         existing.sourceDigest === input.sourceDigest
       ) {
+        existing.lastAccessedAt = currentTime;
+        sessions.delete(key);
+        sessions.set(key, existing);
         return existing;
       }
       if (existing) {
@@ -125,12 +184,19 @@ export function createWorkerPreviewSessionRegistry(deps: {
           sourceDigest: input.sourceDigest,
           harness,
           previewToken,
+          lastAccessedAt: now(),
         };
         const displaced = sessions.get(key);
+        sessions.delete(key);
+        const capEvicted = evictCapacity(input.merchantId);
         sessions.set(key, created);
+        const toClose = [...capEvicted];
         if (displaced && displaced.harness !== harness) {
-          await displaced.harness.close().catch(() => undefined);
+          toClose.push(displaced.harness);
         }
+        await Promise.all(
+          toClose.map((victim) => victim.close().catch(() => undefined))
+        );
         return created;
       })();
 
@@ -151,6 +217,10 @@ export function createWorkerPreviewSessionRegistry(deps: {
       }
     },
     getSession(merchantId: string, buildId: string) {
+      const currentTime = now();
+      for (const h of pruneIdle(currentTime)) {
+        void h.close().catch(() => undefined);
+      }
       const key = keyOf(merchantId, buildId);
       const found = sessions.get(key);
       if (!found || found.merchantId !== merchantId) return undefined;
@@ -158,6 +228,9 @@ export function createWorkerPreviewSessionRegistry(deps: {
         sessions.delete(key);
         return undefined;
       }
+      found.lastAccessedAt = currentTime;
+      sessions.delete(key);
+      sessions.set(key, found);
       return found;
     },
     async closeAll() {

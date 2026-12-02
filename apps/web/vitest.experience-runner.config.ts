@@ -26,6 +26,13 @@ export default defineConfig({
         replacement: `${new URL('../../packages/shared/src/experience/', import.meta.url).pathname}$1`,
       },
       {
+        find: /^@baci\/storefront-compiler\/asset-remap$/,
+        replacement: new URL(
+          '../../apps/storefront-compiler/src/compiler/remap-catalog-asset-id.ts',
+          import.meta.url
+        ).pathname,
+      },
+      {
         find: /^@baci\/storefront-compiler$/,
         replacement: new URL(
           '../../apps/storefront-compiler/src/index.ts',

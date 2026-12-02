@@ -3,7 +3,7 @@ import type {
   ExperienceManifest,
   PublicBootstrap,
 } from '@baci/shared/experience';
-import { remapReservedCatalogAssetId } from '@baci/storefront-compiler';
+import { remapReservedCatalogAssetId } from '@baci/storefront-compiler/asset-remap';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { startWorkerPreviewHarness } from '../../../tools/experience-runner/worker-preview-harness';
 import {
@@ -175,12 +175,21 @@ export async function consumeWorkerPreviewLaunch(
           `src="${input.release.assets.clientAssetPath}"`,
           `defer src="${safeJsUrl}"`
         )
-        .replaceAll(input.release.assets.clientAssetPath, safeJsUrl);
-      if (css) {
-        rewritten = rewritten.replaceAll(
-          input.release.assets.cssAssetPath,
-          new URL(css.url).href
+        .replaceAll(
+          `href="${input.release.assets.clientAssetPath}"`,
+          `href="${safeJsUrl}"`
         );
+      if (css) {
+        const safeCssUrl = new URL(css.url).href;
+        rewritten = rewritten
+          .replaceAll(
+            `href="${input.release.assets.cssAssetPath}"`,
+            `href="${safeCssUrl}"`
+          )
+          .replaceAll(
+            `src="${input.release.assets.cssAssetPath}"`,
+            `src="${safeCssUrl}"`
+          );
       }
       rewritten = rewriteWorkerPreviewAssetUrls(
         rewritten,

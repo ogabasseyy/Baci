@@ -142,7 +142,6 @@ const nextConfig: NextConfig = {
     'expo-server-sdk',
     'miniflare',
     'workerd',
-    'esbuild',
   ],
 
   // Enable React Compiler for automatic memoization (Next.js 16 stable)

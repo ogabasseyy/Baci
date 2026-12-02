@@ -1,6 +1,8 @@
 import { isValidStorefrontRoutePath } from '../schemas/worker-manifest';
 import { StorefrontCompilerError } from './closed-graph-plugin';
-import { sha256Hex } from './manifest-source-digest';
+import { remapReservedCatalogAssetId } from './remap-catalog-asset-id';
+
+export { remapReservedCatalogAssetId };
 
 export const BRIDGE_PREBUNDLE_VIRTUAL_ENTRY = '__baci_prebundled_app__.js';
 
@@ -89,20 +91,6 @@ export default BaciBridgeEntryAdapter;
  * public `catalog-product-*` ID back to that remapped internal `mappedId`.
  */
 export const MAX_BRIDGE_OVERLAY_BYTES = 64 * 1024;
-
-export function remapReservedCatalogAssetId(
-  assetId: string,
-  occupiedIds: ReadonlySet<string>
-): string {
-  if (!assetId.startsWith('catalog-product-')) return assetId;
-  const base = `m-catprod-${sha256Hex([assetId]).slice(0, 16)}`;
-  let candidate = base;
-  let suffix = 2;
-  while (occupiedIds.has(candidate)) {
-    candidate = `${base}-${suffix++}`;
-  }
-  return candidate;
-}
 
 export function buildDeclaredAssetsMap(
   declaredAssetIds: ReadonlySet<string>,

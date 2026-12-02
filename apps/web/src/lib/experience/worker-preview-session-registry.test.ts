@@ -84,4 +84,55 @@ describe('worker-preview-session-registry concurrency', () => {
     await settledClose;
     expect(r1.harness.isDisposed()).toBe(true);
   });
+
+  it('evicts oldest per-merchant and idle sessions and disposes their workerd harnesses', async () => {
+    const artifacts = createWorkerReleaseArtifacts();
+    const release = buildValidSyntheticWorkerRelease('evict-v1');
+    const merchantId = '11111111-1111-4111-8111-111111111111';
+    for (const id of ['b1', 'b2', 'b3']) {
+      artifacts.retain({
+        merchantId,
+        buildId: id,
+        buildDigest: 'd'.repeat(64),
+        sourceDigest: release.sourceDigest,
+        release,
+      });
+    }
+    let clock = 1_000;
+    const registry = createWorkerPreviewSessionRegistry({
+      workerArtifacts: artifacts,
+      anonClient: { rpc: vi.fn() } as never,
+      idleTtlMs: 5_000,
+      maxSessionsPerMerchant: 2,
+      now: () => clock,
+    });
+    const baseReq = {
+      merchantId,
+      buildDigest: 'd'.repeat(64),
+      sourceDigest: release.sourceDigest,
+      merchantSlug: 'orbit-gadgets',
+      ownerUserId: 'owner-1',
+    };
+    const s1 = await registry.issueSession({ ...baseReq, buildId: 'b1' });
+    clock = 2_000;
+    const s2 = await registry.issueSession({ ...baseReq, buildId: 'b2' });
+    expect(s1.harness.isDisposed()).toBe(false);
+    expect(s2.harness.isDisposed()).toBe(false);
+
+    // Touch b1 so b2 is LRU, then issuing b3 evicts & disposes b2
+    clock = 3_000;
+    expect(registry.getSession(merchantId, 'b1')).toBe(s1);
+    clock = 4_000;
+    const s3 = await registry.issueSession({ ...baseReq, buildId: 'b3' });
+    expect(s2.harness.isDisposed()).toBe(true);
+    expect(s1.harness.isDisposed()).toBe(false);
+    expect(s3.harness.isDisposed()).toBe(false);
+
+    // Advance past idleTtlMs -> both s1 and s3 expire and dispose
+    clock = 10_000;
+    expect(registry.getSession(merchantId, 'b1')).toBeUndefined();
+    expect(s1.harness.isDisposed()).toBe(true);
+    expect(s3.harness.isDisposed()).toBe(true);
+    await registry.closeAll();
+  });
 });

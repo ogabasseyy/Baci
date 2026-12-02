@@ -1,5 +1,5 @@
 import { sourceDigest } from '@baci/shared/experience';
-import { remapReservedCatalogAssetId } from '@baci/storefront-compiler';
+import { remapReservedCatalogAssetId } from '@baci/storefront-compiler/asset-remap';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import { loadOfflineAssets } from './asset-service';
 import {

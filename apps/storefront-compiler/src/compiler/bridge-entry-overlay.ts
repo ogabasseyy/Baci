@@ -69,6 +69,7 @@ export default BaciBridgeEntryAdapter;
 `;
 }
 
+import { isValidStorefrontRoutePath } from '../schemas/worker-manifest';
 import { StorefrontCompilerError } from './closed-graph-plugin';
 import { sha256Hex } from './manifest-source-digest';
 
@@ -180,9 +181,7 @@ export function assertTrustedBridgeOverlaySource(source: string): void {
     if (
       keys.length !== 2 ||
       typeof routePath !== 'string' ||
-      routePath.length === 0 ||
-      routePath.length > 240 ||
-      !/^\/(?:[a-zA-Z0-9_\-[\]/]*)$/.test(routePath) ||
+      !isValidStorefrontRoutePath(routePath) ||
       typeof view !== 'string' ||
       !BRIDGE_OVERLAY_ROUTE_VIEWS.has(view)
     ) {

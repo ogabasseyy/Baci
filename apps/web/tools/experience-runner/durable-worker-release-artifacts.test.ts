@@ -155,4 +155,28 @@ describe('durable-worker-release-artifacts', () => {
     expect(() => store.retain({ ...mk(3, '3'), release: r3 })).not.toThrow();
     expect(store.read(mk(3, '3')).buildDigest).toBe(r3.buildDigest);
   });
+
+  it('retains and reads escape-heavy verified releases whose uncompressed JSON exceeds 32 MiB', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'baci-durable-escaped-'));
+    directories.push(dir);
+    const escapedComment = `/* ${'\x01'.repeat(6_000_000)} */\n`;
+    const heavyRelease = buildValidSyntheticWorkerRelease(
+      'escape-heavy',
+      escapedComment
+    );
+    expect(JSON.stringify(heavyRelease).length).toBeGreaterThan(
+      34 * 1024 * 1024
+    );
+    const binding = {
+      merchantId: 'merchant-a',
+      buildId: 'build-escaped',
+      buildDigest: heavyRelease.buildDigest,
+      sourceDigest: heavyRelease.sourceDigest,
+    };
+    const store = createDurableWorkerReleaseArtifacts(dir);
+    store.retain({ ...binding, release: heavyRelease });
+    const loaded = store.read(binding);
+    expect(loaded.buildDigest).toBe(heavyRelease.buildDigest);
+    expect(loaded.workerCode).toBe(heavyRelease.workerCode);
+  });
 });

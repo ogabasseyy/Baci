@@ -8,6 +8,21 @@ import {
 export interface TrustedWorkerCatalogContext {
   merchantId: string;
   anonClient: SupabaseClient;
+  signal?: AbortSignal;
+}
+
+function attachAbortSignal<T>(query: T, signal?: AbortSignal): T {
+  if (
+    signal &&
+    query &&
+    typeof query === 'object' &&
+    typeof (query as { abortSignal?: unknown }).abortSignal === 'function'
+  ) {
+    return (
+      query as unknown as { abortSignal: (s: AbortSignal) => T }
+    ).abortSignal(signal);
+  }
+  return query;
 }
 
 function respondCatalogJson(
@@ -96,9 +111,16 @@ export async function handleWorkerEdgeCatalogOutbound(
         200
       );
     }
-    const rpcResult = await trusted.anonClient.rpc(
-      'search_edge_storefront_catalog',
-      {
+    const signal = trusted.signal ?? request.signal;
+    if (signal?.aborted) {
+      return respondCatalogJson(
+        request,
+        { error: 'Catalog search aborted' },
+        503
+      );
+    }
+    const rpcResult = await attachAbortSignal(
+      trusted.anonClient.rpc('search_edge_storefront_catalog', {
         p_merchant_id: trusted.merchantId,
         p_query: q.q,
         p_category_slug: q.category,
@@ -107,7 +129,8 @@ export async function handleWorkerEdgeCatalogOutbound(
         p_condition: q.condition,
         p_limit: q.limit,
         p_page: q.page,
-      }
+      }),
+      signal
     );
     if (rpcResult.error || !rpcResult.data) {
       return respondCatalogJson(
@@ -153,16 +176,24 @@ export async function handleWorkerEdgeCatalogOutbound(
       200
     );
   }
-  const rpcResult = await trusted.anonClient.rpc(
-    'get_edge_storefront_product',
-    {
+  const signal = trusted.signal ?? request.signal;
+  if (signal?.aborted) {
+    return respondCatalogJson(
+      request,
+      { error: 'Product lookup aborted' },
+      503
+    );
+  }
+  const rpcResult = await attachAbortSignal(
+    trusted.anonClient.rpc('get_edge_storefront_product', {
       p_merchant_id: trusted.merchantId,
       p_product_slug: p.productSlug,
       p_product_id: validProductId?.data ?? null,
       p_sku: p.sku,
       p_category_slug: p.category,
       p_category_id: validCategoryId?.data ?? null,
-    }
+    }),
+    signal
   );
   if (rpcResult.error || !rpcResult.data) {
     return respondCatalogJson(

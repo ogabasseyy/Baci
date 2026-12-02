@@ -9,6 +9,14 @@ import {
   resolveClientIp,
 } from '../tools/connector-gateway/rate-limit';
 import {
+  DEFAULT_MCP_REQUEST_BYTES,
+  EXPERIENCE_SOURCE_REQUEST_BYTES,
+  LARGE_BODY_READ_TIMEOUT_MS,
+  MAX_CONCURRENT_LARGE_BODIES,
+  resolveAllowedMcpBodyBytes,
+  resolveStreamingPrefixCap,
+} from './body-budget';
+import {
   BUILDER_METADATA_PATH,
   BUILDER_RESOURCE,
   builderProtectedResource,
@@ -21,40 +29,7 @@ const allowedOrigins = new Set([
   'https://usebaci.com',
   'https://mcp.usebaci.com',
 ]);
-const DEFAULT_MCP_REQUEST_BYTES = 65536;
-// Worst-case 6x JSON \u00XX expansion of 4 MiB UTF-8 source + 2 MiB JSON-RPC envelope.
-const EXPERIENCE_SOURCE_REQUEST_BYTES = 26 * 1024 * 1024;
-const EXPERIENCE_CHUNK_REQUEST_BYTES = 131072;
-const MAX_CONCURRENT_LARGE_BODIES = 4;
-const LARGE_BODY_READ_TIMEOUT_MS = 15000;
 
-function resolveAllowedMcpBodyBytes(
-  parsed: unknown,
-  experienceEnabled: boolean,
-  authenticated: boolean
-): number {
-  if (
-    !experienceEnabled ||
-    !authenticated ||
-    !parsed ||
-    typeof parsed !== 'object' ||
-    Array.isArray(parsed)
-  )
-    return DEFAULT_MCP_REQUEST_BYTES;
-  const rpc = parsed as { method?: unknown; params?: unknown };
-  if (
-    rpc.method !== 'tools/call' ||
-    !rpc.params ||
-    typeof rpc.params !== 'object'
-  )
-    return DEFAULT_MCP_REQUEST_BYTES;
-  const toolName = (rpc.params as { name?: unknown }).name;
-  if (toolName === 'begin_experience_upload' || toolName === 'read_experience')
-    return EXPERIENCE_SOURCE_REQUEST_BYTES;
-  return toolName === 'write_experience_chunk'
-    ? EXPERIENCE_CHUNK_REQUEST_BYTES
-    : DEFAULT_MCP_REQUEST_BYTES;
-}
 export function createBuilderMcpHttpHandler(
   deps: Pick<BuilderMcpDependencies, 'executeBuilderTool' | 'experience'> & {
     verifyAccessToken: (token: string) => Promise<void>;
@@ -172,10 +147,12 @@ export function createBuilderMcpHttpHandler(
         reply(res, 415, 'JSON required');
         return;
       }
-      const streamBudget =
+      let streamBudget =
         deps.experience?.enabled && token
           ? EXPERIENCE_SOURCE_REQUEST_BYTES
           : DEFAULT_MCP_REQUEST_BYTES;
+      let checkedPrefixCap = false;
+      let prefixBuf = Buffer.alloc(0);
       let body: unknown;
       let size = 0;
       let claimedLargeSlot = false;
@@ -196,6 +173,17 @@ export function createBuilderMcpHttpHandler(
         for await (const chunk of req) {
           const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
           size += bytes.length;
+          if (prefixBuf.length < 8192) {
+            const take = Math.min(bytes.length, 8192 - prefixBuf.length);
+            prefixBuf = Buffer.concat([prefixBuf, bytes.subarray(0, take)]);
+          }
+          if (size > DEFAULT_MCP_REQUEST_BYTES && !checkedPrefixCap) {
+            checkedPrefixCap = true;
+            streamBudget = Math.min(
+              streamBudget,
+              resolveStreamingPrefixCap(prefixBuf.toString('utf8'))
+            );
+          }
           if (size > DEFAULT_MCP_REQUEST_BYTES && !claimedLargeSlot) {
             if (
               size <= streamBudget &&

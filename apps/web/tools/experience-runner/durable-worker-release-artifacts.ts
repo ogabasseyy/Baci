@@ -21,6 +21,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { verifyCompiledWorkerRelease } from '../../src/lib/experience/verify-worker-release';
 import type {
   WorkerReleaseArtifacts,
@@ -29,6 +30,9 @@ import type {
 import { workerHexDigestSchema } from '../../src/schemas/experience-worker-release';
 
 const FORMAT = 'baci.durable-worker-release/v1';
+const MAX_RECORD_FILE_BYTES = 33554432;
+// Worst-case 6x JSON \u00XX expansion of 16 MiB decoded workerCode + clientCode + cssCode + envelope.
+const MAX_DECOMPRESSED_PAYLOAD_BYTES = 104 * 1024 * 1024;
 
 /** Owned local storage for verified zero-binding Worker releases. */
 export function createDurableWorkerReleaseArtifacts(
@@ -164,20 +168,36 @@ export function createDurableWorkerReleaseArtifacts(
   const load = (binding: WorkerReleaseBinding) => {
     try {
       const record = JSON.parse(
-        readBounded(identifier(binding), 33554432).toString('utf8')
-      ) as { payload?: unknown; signature?: unknown };
+        readBounded(identifier(binding), MAX_RECORD_FILE_BYTES).toString('utf8')
+      ) as {
+        payload?: unknown;
+        payloadGzip?: unknown;
+        signature?: unknown;
+      };
+      const signedField =
+        typeof record.payloadGzip === 'string'
+          ? record.payloadGzip
+          : typeof record.payload === 'string'
+            ? record.payload
+            : null;
       if (
-        typeof record.payload !== 'string' ||
+        signedField === null ||
         typeof record.signature !== 'string' ||
         !/^[a-f0-9]{64}$/.test(record.signature) ||
         !timingSafeEqual(
           Buffer.from(record.signature, 'hex'),
-          Buffer.from(sign(record.payload), 'hex')
+          Buffer.from(sign(signedField), 'hex')
         )
       ) {
         throw new Error('BUILD_FAILED');
       }
-      const value = JSON.parse(record.payload) as {
+      const decodedPayload =
+        typeof record.payloadGzip === 'string'
+          ? gunzipSync(Buffer.from(record.payloadGzip, 'base64'), {
+              maxOutputLength: MAX_DECOMPRESSED_PAYLOAD_BYTES,
+            }).toString('utf8')
+          : (record.payload as string);
+      const value = JSON.parse(decodedPayload) as {
         format?: unknown;
         binding?: WorkerReleaseBinding;
         release?: unknown;
@@ -224,8 +244,11 @@ export function createDurableWorkerReleaseArtifacts(
         return;
       }
       const payload = JSON.stringify({ format: FORMAT, binding, release });
+      const payloadGzip = gzipSync(Buffer.from(payload, 'utf8')).toString(
+        'base64'
+      );
       const bytes = Buffer.from(
-        JSON.stringify({ payload, signature: sign(payload) })
+        JSON.stringify({ payloadGzip, signature: sign(payloadGzip) })
       );
       reclaimSpace(bytes.length);
       try {

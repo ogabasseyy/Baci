@@ -12,6 +12,7 @@ import {
 import { handleWorkerEdgeCatalogOutbound } from '../../src/lib/experience/worker-edge-catalog-bridge';
 import {
   BODYLESS_STATUSES,
+  createPreviewCatalogOutboundGuard,
   createPreviewNodeHttpServer,
   MAX_WORKER_PREVIEW_BODY_BYTES,
   matchDeclaredAssetId,
@@ -31,6 +32,7 @@ export interface WorkerPreviewHarnessOptions {
   merchantId: string;
   merchantSlug: string;
   ownerUserId: string;
+  /** High-entropy ephemeral secret (prefer Authorization: Bearer or HttpOnly cookie; query param is stripped before Worker dispatch and never logged). */
   previewToken: string;
   release: VerifiedWorkerRelease;
   anonClient: SupabaseClient;
@@ -50,6 +52,7 @@ export async function startWorkerPreviewHarness(
   }
   const timeoutMs = options.dispatchTimeoutMs ?? 5000;
   let disposed = false;
+  const outboundGuard = createPreviewCatalogOutboundGuard();
 
   const mf = new Miniflare({
     modules: [
@@ -58,24 +61,48 @@ export async function startWorkerPreviewHarness(
     compatibilityDate: '2026-07-01',
     bindings: {},
     outboundService: async (req: MiniflareRequest) => {
-      const upstream = await handleWorkerEdgeCatalogOutbound(
-        new Request(req.url, {
-          method: req.method,
-          headers: Object.fromEntries(req.headers.entries()),
-        }),
-        { merchantId: options.merchantId, anonClient: options.anonClient }
-      );
-      return new MiniflareResponse(
-        upstream.body ? await upstream.text() : null,
-        {
-          status: upstream.status,
-          headers: Object.fromEntries(upstream.headers.entries()),
-        }
-      );
+      const ac = outboundGuard.acquire();
+      if (!ac || disposed) {
+        if (ac) outboundGuard.release(ac);
+        return new MiniflareResponse(
+          JSON.stringify({ error: 'Preview catalog egress budget exceeded' }),
+          {
+            status: 429,
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              'cache-control': 'no-store',
+            },
+          }
+        );
+      }
+      try {
+        const upstream = await handleWorkerEdgeCatalogOutbound(
+          new Request(req.url, {
+            method: req.method,
+            headers: Object.fromEntries(req.headers.entries()),
+            signal: ac.signal,
+          }),
+          {
+            merchantId: options.merchantId,
+            anonClient: options.anonClient,
+            signal: ac.signal,
+          }
+        );
+        return new MiniflareResponse(
+          upstream.body ? await upstream.text() : null,
+          {
+            status: upstream.status,
+            headers: Object.fromEntries(upstream.headers.entries()),
+          }
+        );
+      } finally {
+        outboundGuard.release(ac);
+      }
     },
   });
   let disposePromise: Promise<void> | null = null;
   const disposeRuntime = (): Promise<void> => {
+    outboundGuard.abortAll();
     if (disposePromise) return disposePromise;
     disposed = true;
     disposePromise = Promise.race([
@@ -93,6 +120,10 @@ export async function startWorkerPreviewHarness(
     throw error;
   });
 
+  let activeDispatches = 0;
+  const jsonNoStore = (error: string, status: number, cache = 'no-store') =>
+    Response.json({ error }, { status, headers: { 'cache-control': cache } });
+
   const dispatchAuthorized = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     const headerActor = request.headers.get('x-baci-preview-actor');
@@ -100,10 +131,7 @@ export async function startWorkerPreviewHarness(
       (options.requireActorHeader && headerActor !== options.ownerUserId) ||
       (headerActor && headerActor !== options.ownerUserId)
     ) {
-      return Response.json(
-        { error: 'Forbidden' },
-        { status: 403, headers: { 'cache-control': 'no-store' } }
-      );
+      return jsonNoStore('Forbidden', 403);
     }
     const queryToken = url.searchParams.get('preview_token') ?? '';
     const cookieToken = readCookie(
@@ -120,16 +148,10 @@ export async function startWorkerPreviewHarness(
         queryToken || bearerToken || cookieToken
       )
     ) {
-      return Response.json(
-        { error: 'Not Found' },
-        { status: 404, headers: { 'cache-control': 'no-store' } }
-      );
+      return jsonNoStore('Not Found', 404);
     }
     if (options.isBindingActive && !(await options.isBindingActive())) {
-      return Response.json(
-        { error: 'Preview launch expired' },
-        { status: 403, headers: { 'cache-control': 'no-store' } }
-      );
+      return jsonNoStore('Preview launch expired', 403);
     }
     if (
       request.method !== 'GET' &&
@@ -155,12 +177,8 @@ export async function startWorkerPreviewHarness(
     );
     if (assetId) {
       const asset = options.declaredAssets?.get(assetId);
-      if (!asset) {
-        return Response.json(
-          { error: 'Asset Not Found' },
-          { status: 404, headers: { 'cache-control': 'private, no-store' } }
-        );
-      }
+      if (!asset)
+        return jsonNoStore('Asset Not Found', 404, 'private, no-store');
       return new Response(
         request.method === 'HEAD' ? null : Buffer.from(asset.bytes),
         {
@@ -173,11 +191,10 @@ export async function startWorkerPreviewHarness(
         }
       );
     }
-    if (disposed) {
-      return Response.json({ error: 'Preview closed' }, { status: 503 });
-    }
+    if (disposed) return jsonNoStore('Preview closed', 503);
     const workerUrl = new URL(url.href);
     workerUrl.searchParams.delete('preview_token');
+    activeDispatches += 1;
     try {
       const { mfRes, bodyBytes } = await runWithDeadline(
         async () => {
@@ -213,31 +230,26 @@ export async function startWorkerPreviewHarness(
       });
     } catch (error) {
       if (error instanceof Error && error.message === 'WORKER_PREVIEW_TIMEOUT')
-        return Response.json(
-          { error: 'Worker preview timed out' },
-          { status: 504, headers: { 'cache-control': 'no-store' } }
-        );
+        return jsonNoStore('Worker preview timed out', 504);
       if (
         error instanceof Error &&
         error.message === 'WORKER_PREVIEW_BODY_TOO_LARGE'
       )
-        return Response.json(
-          { error: 'Worker preview response exceeded size limit' },
-          { status: 502, headers: { 'cache-control': 'no-store' } }
-        );
+        return jsonNoStore('Worker preview response exceeded size limit', 502);
       throw error;
+    } finally {
+      activeDispatches -= 1;
+      if (activeDispatches <= 0) outboundGuard.abortInFlight();
     }
   };
 
   let httpServer: ReturnType<typeof createServer> | null = null;
   let pendingListen: Promise<string> | null = null;
   let closing = false;
-
-  const closeServerInstance = async (srv: ReturnType<typeof createServer>) => {
+  const closeSrv = async (srv: ReturnType<typeof createServer>) => {
     srv.closeAllConnections();
-    await new Promise<void>((resolve) => srv.close(() => resolve()));
+    await new Promise<void>((r) => srv.close(() => r()));
   };
-
   return {
     fetch: dispatchAuthorized,
     isDisposed: () => disposed,
@@ -248,26 +260,24 @@ export async function startWorkerPreviewHarness(
       if (existing && typeof existing !== 'string')
         return Promise.resolve(`http://127.0.0.1:${existing.port}`);
       if (pendingListen) return pendingListen;
-
       const bindPromise = (async () => {
         const srv = createPreviewNodeHttpServer(dispatchAuthorized);
         await new Promise<void>((resolve, reject) => {
           srv.once('error', reject);
           srv.listen(0, '127.0.0.1', resolve);
         });
-        if (closing) {
-          await closeServerInstance(srv);
-          throw new Error('Preview harness is closed');
-        }
         const addr = srv.address();
-        if (!addr || typeof addr === 'string') {
-          await closeServerInstance(srv);
-          throw new Error('Failed to bind local Worker preview server');
+        if (closing || !addr || typeof addr === 'string') {
+          await closeSrv(srv);
+          throw new Error(
+            closing
+              ? 'Preview harness is closed'
+              : 'Failed to bind local Worker preview server'
+          );
         }
         httpServer = srv;
         return `http://127.0.0.1:${addr.port}`;
       })();
-
       pendingListen = bindPromise;
       void bindPromise.catch(() => {
         if (pendingListen === bindPromise) pendingListen = null;
@@ -280,11 +290,9 @@ export async function startWorkerPreviewHarness(
         await pendingListen.catch(() => undefined);
         pendingListen = null;
       }
-      if (httpServer) {
-        const srv = httpServer;
-        httpServer = null;
-        await closeServerInstance(srv);
-      }
+      const srv = httpServer;
+      httpServer = null;
+      if (srv) await closeSrv(srv);
       await disposeRuntime();
     },
   };

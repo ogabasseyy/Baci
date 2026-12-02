@@ -48,8 +48,17 @@ function hasVerifiedSandboxSdk(rootReal: string): boolean {
       metafile: true,
       logLevel: 'silent',
     });
-    const output = Object.values(result.metafile?.outputs ?? {})[0];
-    const exportedNames = new Set(output?.exports ?? []);
+    const entryOutput = Object.values(result.metafile?.outputs ?? {}).find(
+      (out) => {
+        if (typeof out.entryPoint !== 'string') return false;
+        try {
+          return realpathSync(path.resolve(out.entryPoint)) === entryReal;
+        } catch {
+          return false;
+        }
+      }
+    );
+    const exportedNames = new Set(entryOutput?.exports ?? []);
     return REQUIRED_SDK_EXPORTS.every((sym) => exportedNames.has(sym));
   } catch {
     return false;

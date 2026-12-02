@@ -97,6 +97,15 @@ export const storefrontRouteViewSchema = z.enum([
 
 export type StorefrontRouteView = z.infer<typeof storefrontRouteViewSchema>;
 
+export function isValidStorefrontRoutePath(p: string): boolean {
+  if (typeof p !== 'string' || p.length === 0 || p.length > 240) return false;
+  if (!/^\/(?:[a-zA-Z0-9_.:\-[\]/]*)$/.test(p)) return false;
+  if (p.includes('//') || (p !== '/' && p.endsWith('/'))) return false;
+  const segs = p.split('/').filter(Boolean);
+  if (segs[0]?.toLowerCase() === '_baci') return false;
+  return !segs.some((seg) => seg === '.' || seg === '..');
+}
+
 export const workerStorefrontManifestSchema = z
   .strictObject({
     format: z.literal('baci.storefront-worker/v1'),
@@ -137,10 +146,13 @@ export const workerStorefrontManifestSchema = z
             .string()
             .min(1)
             .max(240)
-            .regex(/^\/(?:[a-zA-Z0-9_:\-[\]/]*)$/)
+            .regex(/^\/(?:[a-zA-Z0-9_.:\-[\]/]*)$/)
             .refine(
-              (p) => !p.includes('//') && (p === '/' || !p.endsWith('/')),
-              'Route path must not contain repeated or trailing slashes'
+              (p) =>
+                !p.includes('//') &&
+                (p === '/' || !p.endsWith('/')) &&
+                !p.split('/').some((seg) => seg === '.' || seg === '..'),
+              'Route path must not contain repeated or trailing slashes (or dot segments)'
             ),
           view: storefrontRouteViewSchema,
         })

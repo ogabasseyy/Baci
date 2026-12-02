@@ -15,7 +15,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createOgabasseyStorefrontManifest } from './benchmark/ogabassey-catalog-fixture';
-import { MAX_STDIN_BYTES } from './cli';
+import { MAX_STDIN_BYTES, STDIN_READ_TIMEOUT_MS } from './cli';
+import { WORKER_COMPILER_LIMITS } from './schemas/worker-manifest';
 
 function runBuiltCli(
   inputJson: string,
@@ -136,5 +137,8 @@ describe('storefront-compiler CLI entrypoint', () => {
     expect(badRes.code).toBe(1);
     expect(JSON.parse(badRes.stderr)).toHaveProperty('error');
     expect(MAX_STDIN_BYTES).toBe(26 * 1024 * 1024);
+    expect(STDIN_READ_TIMEOUT_MS).toBe(15_000);
+    expect(WORKER_COMPILER_LIMITS.maxCompileMemoryMiB).toBe(2048);
+    expect(WORKER_COMPILER_LIMITS.maxCompileWallClockMs).toBe(60_000);
   });
 });

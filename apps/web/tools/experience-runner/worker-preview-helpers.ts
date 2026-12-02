@@ -136,6 +136,7 @@ export function sanitizeWorkerResponseHeaders(workerHeaders: {
     if (val !== null) out.set(name, val);
   }
   out.set('cache-control', 'private, no-store');
+  if (!out.has('referrer-policy')) out.set('referrer-policy', 'no-referrer');
   if (!out.has('x-content-type-options')) {
     out.set('x-content-type-options', 'nosniff');
   }
@@ -208,6 +209,50 @@ export function serveStaticReleaseAsset(
     });
   }
   return null;
+}
+
+export function createPreviewCatalogOutboundGuard(
+  limits = {
+    maxConcurrency: 4,
+    maxPerWindow: 16,
+    windowMs: 5000,
+    now: Date.now,
+  }
+) {
+  let windowStart = limits.now();
+  let windowCount = 0;
+  let inFlight = 0;
+  let closed = false;
+  const controllers = new Set<AbortController>();
+  const abortActive = () => {
+    for (const ac of controllers) ac.abort();
+    controllers.clear();
+  };
+  return {
+    acquire(): AbortController | null {
+      if (closed || inFlight >= limits.maxConcurrency) return null;
+      const now = limits.now();
+      if (now - windowStart >= limits.windowMs) {
+        windowStart = now;
+        windowCount = 0;
+      }
+      if (windowCount >= limits.maxPerWindow) return null;
+      windowCount += 1;
+      inFlight += 1;
+      const ac = new AbortController();
+      controllers.add(ac);
+      return ac;
+    },
+    release(ac: AbortController) {
+      inFlight = Math.max(0, inFlight - 1);
+      controllers.delete(ac);
+    },
+    abortInFlight: abortActive,
+    abortAll() {
+      closed = true;
+      abortActive();
+    },
+  };
 }
 
 export function createPreviewNodeHttpServer(

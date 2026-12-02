@@ -187,7 +187,8 @@ describe('closed-graph-plugin', () => {
   it('validates entryOverlaySource strictly against the canonical bridge adapter template', async () => {
     const validOverlay = buildBridgeEntryAdapterSource([
       { path: '/', view: 'home' },
-      { path: '/products/[handle]', view: 'product' },
+      { path: '/products/:handle', view: 'product' },
+      { path: '/pages/warranty.html', view: 'editorial' },
     ]);
     expect(() => assertTrustedBridgeOverlaySource(validOverlay)).not.toThrow();
 

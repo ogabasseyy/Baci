@@ -8,6 +8,11 @@ import {
   isAllowedPublicCatalogImageUrl,
   isPublicGlobalIp,
 } from './worker-preview-image-fetcher';
+import {
+  allocateNonCollidingAssetId,
+  parseSrcsetUrls,
+  replaceCompleteUrlTokens,
+} from './worker-preview-image-tokens';
 import type { EmbeddedPreviewCatalog } from './worker-preview-state';
 
 export {
@@ -16,9 +21,12 @@ export {
   fetchSafePublicCatalogImage,
   isAllowedPublicCatalogImageUrl,
   isPublicGlobalIp,
+  parseSrcsetUrls,
+  replaceCompleteUrlTokens,
 };
 
 const MAX_CATALOG_PREVIEW_IMAGES = 24;
+const MAX_TOTAL_CATALOG_IMAGE_BYTES = 6 * 1024 * 1024;
 const PER_IMAGE_DEADLINE_MS = 2000;
 const BATCH_IMAGE_DEADLINE_MS = 3500;
 const FETCH_CONCURRENCY = 6;
@@ -29,61 +37,6 @@ const TRANSPARENT_PNG_1X1 = Buffer.from(
 const STATE_MARKER = 'id="__BACI_STOREFRONT_STATE__" type="application/json">';
 const SCRIPT_CLOSE = '</' + 'script>';
 
-function escapeRegexLiteral(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-export function parseSrcsetUrls(rawSrcset: string): string[] {
-  const urls: string[] = [];
-  const n = rawSrcset.length;
-  let i = 0;
-  while (i < n) {
-    while (i < n && /[\s,]/.test(rawSrcset[i] ?? '')) i++;
-    if (i >= n) break;
-    const start = i;
-    while (i < n && !/\s/.test(rawSrcset[i] ?? '')) i++;
-    let url = rawSrcset.slice(start, i);
-    if (url.endsWith(',')) {
-      url = url.replace(/,+$/, '');
-      if (url) urls.push(url);
-      continue;
-    }
-    if (url) urls.push(url);
-    let inParens = 0;
-    while (i < n) {
-      const ch = rawSrcset[i];
-      i++;
-      if (ch === '(') inParens++;
-      else if (ch === ')' && inParens > 0) inParens--;
-      else if (ch === ',' && inParens === 0) break;
-    }
-  }
-  return urls;
-}
-
-export function replaceCompleteUrlTokens(
-  html: string,
-  rewrites: ReadonlyMap<string, string>
-): string {
-  if (rewrites.size === 0) return html;
-  const tokenMap = new Map<string, string>();
-  for (const [rawUrl, vaultUrl] of rewrites) {
-    tokenMap.set(rawUrl, vaultUrl);
-    const htmlEscaped = rawUrl.replace(/&/g, '&amp;');
-    if (htmlEscaped !== rawUrl) tokenMap.set(htmlEscaped, vaultUrl);
-    const jsonEscaped = rawUrl.replace(/&/g, '\\u0026');
-    if (jsonEscaped !== rawUrl) tokenMap.set(jsonEscaped, vaultUrl);
-  }
-  const orderedTokens = [...tokenMap.keys()].sort(
-    (a, b) => b.length - a.length
-  );
-  const pattern = new RegExp(
-    `(?:${orderedTokens.map(escapeRegexLiteral).join('|')})(?=["'\`)\\s,<>\\\\]|&quot;|$)`,
-    'g'
-  );
-  return html.replace(pattern, (matched) => tokenMap.get(matched) ?? matched);
-}
-
 export async function retainWorkerPreviewCatalogImages(options: {
   html: string;
   previewCatalog: EmbeddedPreviewCatalog;
@@ -92,6 +45,7 @@ export async function retainWorkerPreviewCatalogImages(options: {
   registerAsset: (file: PreviewFile) => { url: string };
   fetchCatalogImage?: CatalogImageFetcher;
   batchTimeoutMs?: number;
+  maxTotalImageBytes?: number;
 }): Promise<string> {
   const {
     html,
@@ -210,50 +164,82 @@ export async function retainWorkerPreviewCatalogImages(options: {
     fetchedResults.push(...settled);
   }
 
+  const maxTotalBytes =
+    options.maxTotalImageBytes ?? MAX_TOTAL_CATALOG_IMAGE_BYTES;
+  let retainedBytes = 0;
+  let sharedPlaceholderUrl: string | null = null;
+  const getSharedPlaceholderUrl = (): string => {
+    if (sharedPlaceholderUrl) return sharedPlaceholderUrl;
+    const fallbackAssetId = allocateNonCollidingAssetId(
+      'catimg-fallback',
+      declaredAssetIds,
+      assetEntries
+    );
+    try {
+      const fallbackRegistered = registerAsset({
+        path: `assets/${fallbackAssetId}`,
+        mime: 'image/png',
+        bytes: TRANSPARENT_PNG_1X1,
+        digest: digestBytes(TRANSPARENT_PNG_1X1),
+      });
+      sharedPlaceholderUrl = new URL(fallbackRegistered.url).href;
+      assetEntries[fallbackAssetId] = sharedPlaceholderUrl;
+    } catch {
+      sharedPlaceholderUrl = `data:image/png;base64,${TRANSPARENT_PNG_1X1.toString('base64')}`;
+    }
+    return sharedPlaceholderUrl;
+  };
+
   const rewrites = new Map<string, string>();
   for (const { rawUrl, fetched } of fetchedResults) {
     const hash24 = createHash('sha256')
       .update(rawUrl)
       .digest('hex')
       .slice(0, 24);
-    const assetId = `catimg-${hash24}`;
-    const bytes = fetched ? Buffer.from(fetched.bytes) : TRANSPARENT_PNG_1X1;
-    const mime = fetched?.mime ?? 'image/png';
-    const registered = registerAsset({
-      path: `assets/${assetId}`,
-      mime,
-      bytes,
-      digest: digestBytes(bytes),
-    });
-    const vaultUrl = new URL(registered.url).href;
+    const assetId = allocateNonCollidingAssetId(
+      `catimg-${hash24}`,
+      declaredAssetIds,
+      assetEntries
+    );
+    const fitsBudget =
+      fetched !== null &&
+      retainedBytes + fetched.bytes.byteLength <= maxTotalBytes;
+    let vaultUrl: string;
+    if (fitsBudget && fetched) {
+      const bytes = Buffer.from(fetched.bytes);
+      try {
+        const registered = registerAsset({
+          path: `assets/${assetId}`,
+          mime: fetched.mime,
+          bytes,
+          digest: digestBytes(bytes),
+        });
+        retainedBytes += bytes.byteLength;
+        vaultUrl = new URL(registered.url).href;
+      } catch {
+        vaultUrl = getSharedPlaceholderUrl();
+      }
+    } else {
+      vaultUrl = getSharedPlaceholderUrl();
+    }
     rewrites.set(rawUrl, vaultUrl);
     assetEntries[assetId] = vaultUrl;
   }
 
   if (overflowUrls.length > 0) {
-    let fallbackAssetId = 'catimg-fallback';
-    let fallbackSuffix = 2;
-    while (
-      declaredAssetIds.has(fallbackAssetId) ||
-      Object.hasOwn(assetEntries, fallbackAssetId)
-    ) {
-      fallbackAssetId = `catimg-fallback-${fallbackSuffix++}`;
-    }
-    const fallbackRegistered = registerAsset({
-      path: `assets/${fallbackAssetId}`,
-      mime: 'image/png',
-      bytes: TRANSPARENT_PNG_1X1,
-      digest: digestBytes(TRANSPARENT_PNG_1X1),
-    });
-    const fallbackVaultUrl = new URL(fallbackRegistered.url).href;
-    assetEntries[fallbackAssetId] = fallbackVaultUrl;
+    const fallbackVaultUrl = getSharedPlaceholderUrl();
     for (const rawUrl of overflowUrls) {
       const hash24 = createHash('sha256')
         .update(rawUrl)
         .digest('hex')
         .slice(0, 24);
+      const overflowId = allocateNonCollidingAssetId(
+        `catimg-${hash24}`,
+        declaredAssetIds,
+        assetEntries
+      );
       rewrites.set(rawUrl, fallbackVaultUrl);
-      assetEntries[`catimg-${hash24}`] = fallbackVaultUrl;
+      assetEntries[overflowId] = fallbackVaultUrl;
     }
   }
 

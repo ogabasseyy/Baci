@@ -2,21 +2,33 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { compileStorefrontWorker } from './compiler/compile-storefront';
 
-/** Worst-case 6x JSON \u00XX expansion of 4 MiB UTF-8 source + 2 MiB envelope. */
+/** Worst-case 6x JSON \u00XX expansion of 4 MiB UTF-8 source + 2 MiB envelope; paired with oci-policy 2048 MiB / 60s runsc limits. */
 export const MAX_STDIN_BYTES = 26 * 1024 * 1024;
+export const STDIN_READ_TIMEOUT_MS = 15_000;
 
-async function readStdinUtf8(maxBytes = MAX_STDIN_BYTES): Promise<string> {
+async function readStdinUtf8(
+  maxBytes = MAX_STDIN_BYTES,
+  timeoutMs = STDIN_READ_TIMEOUT_MS
+): Promise<string> {
   const chunks: Buffer[] = [];
   let total = 0;
-  for await (const chunk of process.stdin) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    total += buf.byteLength;
-    if (total > maxBytes) {
-      throw new Error('Compiler stdin payload exceeded 26 MiB wire limit');
+  const timer = setTimeout(() => {
+    process.stdin.destroy(new Error('Compiler stdin read timed out'));
+  }, timeoutMs);
+  timer.unref?.();
+  try {
+    for await (const chunk of process.stdin) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.byteLength;
+      if (total > maxBytes) {
+        throw new Error('Compiler stdin payload exceeded 26 MiB wire limit');
+      }
+      chunks.push(buf);
     }
-    chunks.push(buf);
+    return Buffer.concat(chunks).toString('utf8');
+  } finally {
+    clearTimeout(timer);
   }
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 async function main(): Promise<void> {

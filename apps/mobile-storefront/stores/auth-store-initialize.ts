@@ -133,6 +133,9 @@ export function createInitializeAction({
       if (!get()._authSubscription) {
         const { data: authListener } = supabase.auth.onAuthStateChange(
           (event, session) => {
+            if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+              set({ _initGen: Math.max(Date.now(), get()._initGen + 1) });
+            }
             const { merchantId, user: previousUser } = get();
             deferAuthStateChange(async () => {
               const retireDeviceCartSafely = async () => {
@@ -212,7 +215,11 @@ export function createInitializeAction({
         configuredMerchantId,
         merchantSlug
       ).then((merchantId) => {
-        if (get()._initGen === initGen) {
+        if (
+          get()._authSubscription !== null &&
+          (get()._initGen === initGen ||
+            (merchantId !== null && !get().merchantId))
+        ) {
           set({ merchantId });
         }
         return merchantId;

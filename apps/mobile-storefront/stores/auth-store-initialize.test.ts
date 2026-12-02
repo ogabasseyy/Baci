@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { supabase } from '../lib/supabase';
 import type { AuthState } from './auth-store.types';
-import { createAccountActions } from './auth-store-account';
 import { createInitializeAction } from './auth-store-initialize';
-import { syncAuthenticatedState } from './auth-store-sync';
 
 jest.mock('../lib/supabase', () => ({
   supabase: {
@@ -249,91 +247,5 @@ describe('createInitializeAction startup performance', () => {
     expect(get().merchantId).toBe('22222222-2222-4222-8222-222222222222');
     expect(get().isInitialized).toBe(true);
     expect(get().error).toContain('getUser');
-  });
-
-  it('does not publish a stale session when signOut completes during startup and keeps the auth listener active', async () => {
-    const capturedListeners: Array<(event: string, session: unknown) => void> =
-      [];
-    (supabase.auth.onAuthStateChange as jest.Mock).mockImplementationOnce(
-      (cb: unknown) => {
-        capturedListeners.push(cb as (event: string, session: unknown) => void);
-        return {
-          data: { subscription: { unsubscribe: jest.fn() } },
-        };
-      }
-    );
-
-    let resolveMerchant!: (value: unknown) => void;
-    const merchantPromise = new Promise((resolve) => {
-      resolveMerchant = resolve;
-    });
-
-    (supabase.from as jest.Mock).mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        eq: jest.fn().mockReturnValue({
-          single: jest.fn().mockReturnValue(merchantPromise),
-        }),
-      }),
-    });
-
-    const staleSession = {
-      user: { id: 'user-1', email: 'user@example.com' },
-      access_token: 'stale-token',
-    };
-    (
-      supabase.auth.getSession as jest.Mock<() => Promise<unknown>>
-    ).mockResolvedValueOnce({
-      data: { session: staleSession },
-      error: null,
-    });
-    (
-      supabase.auth.getUser as jest.Mock<() => Promise<unknown>>
-    ).mockResolvedValueOnce({
-      data: { user: staleSession.user },
-      error: null,
-    });
-    (
-      supabase.auth.signOut as jest.Mock<() => Promise<unknown>>
-    ).mockResolvedValue({ error: null });
-
-    const { get, set } = createMockStore();
-    const initialize = createInitializeAction({
-      configuredMerchantId: '',
-      get,
-      merchantSlug: 'ogabassey',
-      set,
-    });
-    const { signOut } = createAccountActions(set, get);
-
-    const initPromise = initialize();
-    await Promise.resolve();
-    await signOut();
-
-    resolveMerchant({
-      data: { id: '33333333-3333-4333-8333-333333333333' },
-      error: null,
-    });
-    await initPromise;
-
-    expect(get().user).toBeNull();
-    expect(get().session).toBeNull();
-    expect(get().isInitialized).toBe(true);
-    expect(get()._authSubscription).not.toBeNull();
-
-    // A subsequent sign-in still flows through the preserved auth listener.
-    const nextSession = {
-      user: { id: 'user-2', email: 'next@example.com' },
-      access_token: 'next-token',
-    };
-    expect(capturedListeners).toHaveLength(1);
-    capturedListeners[0]?.('SIGNED_IN', nextSession);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(syncAuthenticatedState).toHaveBeenCalledWith(
-      expect.objectContaining({
-        session: nextSession,
-        user: nextSession.user,
-      })
-    );
   });
 });

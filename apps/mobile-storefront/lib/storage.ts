@@ -7,6 +7,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
+import { legacyStorageMigrationMarker } from './legacy-storage-migration-marker';
 import { createLogger } from './logger';
 import {
   getOxygenStagingProfile,
@@ -15,9 +16,6 @@ import {
 import {
   getAsyncStorageEntries,
   getStorageEntriesAcrossBackends,
-  hasMigratedLegacyKeys,
-  LEGACY_ASYNC_MIGRATION_MARKER_KEY,
-  markLegacyKeysMigrated,
   removeAsyncStorageItems,
 } from './storage-batch';
 
@@ -143,7 +141,7 @@ export const asyncStorage = {
       : keys;
     return Array.from(
       new Set(
-        normalized.filter((key) => key !== LEGACY_ASYNC_MIGRATION_MARKER_KEY)
+        normalized.filter((key) => key !== legacyStorageMigrationMarker.key)
       )
     );
   },
@@ -245,7 +243,10 @@ export function initializeStorage(keys: readonly string[]): Promise<void> {
     return Promise.resolve();
   }
 
-  if (mmkvStorage && hasMigratedLegacyKeys(mmkvStorage, keys)) {
+  if (
+    mmkvStorage &&
+    legacyStorageMigrationMarker.hasMigrated(mmkvStorage, keys)
+  ) {
     isStorageInitialized = true;
     log.debug('Legacy keys already migrated to MMKV, skipping AsyncStorage');
     return Promise.resolve();
@@ -277,7 +278,7 @@ export function initializeStorage(keys: readonly string[]): Promise<void> {
           await removeAsyncStorageItems(migratedKeys);
           log.debug('Removed migrated legacy AsyncStorage keys');
         }
-        markLegacyKeysMigrated(mmkvStorage, keys);
+        legacyStorageMigrationMarker.markMigrated(mmkvStorage, keys);
       }
       isStorageInitialized = true;
       log.debug('Initialization complete');

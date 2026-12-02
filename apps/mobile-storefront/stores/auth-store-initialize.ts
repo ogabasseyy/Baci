@@ -130,6 +130,84 @@ export function createInitializeAction({
 
     try {
       set({ isLoading: true, error: null });
+      if (!get()._authSubscription) {
+        const { data: authListener } = supabase.auth.onAuthStateChange(
+          (event, session) => {
+            const { merchantId, user: previousUser } = get();
+            deferAuthStateChange(async () => {
+              const retireDeviceCartSafely = async () => {
+                try {
+                  await clearDeviceCartForAccountTeardown();
+                } catch {
+                  log.error(
+                    'Failed to retire cart device during auth transition'
+                  );
+                  if (typeof useCartStore.setState === 'function') {
+                    useCartStore.setState({
+                      items: [],
+                      lineSequence: 0,
+                      cartWideNegotiationActive: false,
+                    });
+                  }
+                }
+              };
+              if (event === 'SIGNED_IN' && session?.user) {
+                if (previousUser?.id && previousUser.id !== session.user.id) {
+                  // The Supabase JWT has already switched: fence the old
+                  // identity synchronously so no screen or store can act
+                  // as the previous account while retirement (a network
+                  // revocation) is awaited, then hydrate the new one.
+                  set({
+                    customer: null,
+                    isLoading: true,
+                    session: null,
+                    user: null,
+                  });
+                  await retireDeviceCartSafely();
+                }
+                // Only wipe quiz state on an actual account SWITCH. SIGNED_IN also
+                // fires on same-user session re-establishment / token refresh —
+                // resetting then would kick a shopper out of an in-progress quiz.
+                if (previousUser?.id !== session.user.id) {
+                  useQuizStore.getState().reset();
+                }
+                await syncAuthenticatedState({
+                  merchantId,
+                  session,
+                  set,
+                  user: session.user,
+                });
+                const guestCartItems = useCartStore.getState().items;
+                if (guestCartItems.length > 0) {
+                  log.info(
+                    `Cart sync: ${guestCartItems.length} items preserved after login`
+                  );
+                }
+              } else if (event === 'SIGNED_OUT') {
+                // Teardown invalidates callbacks synchronously; offline retirement stays in secure storage.
+                await retireDeviceCartSafely();
+                const storedToken = await getStoredPushToken();
+                await clearLocalAndDeactivatePushToken(storedToken);
+                useSavedStore.getState().clearSaved();
+                useComparisonStore.getState().clearComparison();
+                useQuizStore.getState().reset();
+                set({
+                  user: null,
+                  session: null,
+                  customer: null,
+                  isLoading: false,
+                  isInitialized: true,
+                  _initializationInProgress: false,
+                });
+                clearQueryCachePreservingObservers(queryClient);
+              } else if (event === 'TOKEN_REFRESHED' && session) {
+                set({ session });
+              }
+            });
+          }
+        );
+        set({ _authSubscription: authListener });
+      }
       const merchantPromise = resolveStartupMerchantId(
         configuredMerchantId,
         merchantSlug
@@ -184,88 +262,7 @@ export function createInitializeAction({
         });
       }
 
-      const { data: authListener } = supabase.auth.onAuthStateChange(
-        (event, session) => {
-          const { merchantId, user: previousUser } = get();
-          deferAuthStateChange(async () => {
-            const retireDeviceCartSafely = async () => {
-              try {
-                await clearDeviceCartForAccountTeardown();
-              } catch {
-                log.error(
-                  'Failed to retire cart device during auth transition'
-                );
-                if (typeof useCartStore.setState === 'function') {
-                  useCartStore.setState({
-                    items: [],
-                    lineSequence: 0,
-                    cartWideNegotiationActive: false,
-                  });
-                }
-              }
-            };
-            if (event === 'SIGNED_IN' && session?.user) {
-              if (previousUser?.id && previousUser.id !== session.user.id) {
-                // The Supabase JWT has already switched: fence the old
-                // identity synchronously so no screen or store can act
-                // as the previous account while retirement (a network
-                // revocation) is awaited, then hydrate the new one.
-                set({
-                  customer: null,
-                  isLoading: true,
-                  session: null,
-                  user: null,
-                });
-                await retireDeviceCartSafely();
-              }
-              // Only wipe quiz state on an actual account SWITCH. SIGNED_IN also
-              // fires on same-user session re-establishment / token refresh —
-              // resetting then would kick a shopper out of an in-progress quiz.
-              if (previousUser?.id !== session.user.id) {
-                useQuizStore.getState().reset();
-              }
-              await syncAuthenticatedState({
-                merchantId,
-                session,
-                set,
-                user: session.user,
-              });
-              const guestCartItems = useCartStore.getState().items;
-              if (guestCartItems.length > 0) {
-                log.info(
-                  `Cart sync: ${guestCartItems.length} items preserved after login`
-                );
-              }
-            } else if (event === 'SIGNED_OUT') {
-              // Teardown invalidates callbacks synchronously; offline retirement stays in secure storage.
-              await retireDeviceCartSafely();
-              const storedToken = await getStoredPushToken();
-              await clearLocalAndDeactivatePushToken(storedToken);
-              useSavedStore.getState().clearSaved();
-              useComparisonStore.getState().clearComparison();
-              useQuizStore.getState().reset();
-              set({
-                user: null,
-                session: null,
-                customer: null,
-                isLoading: false,
-                isInitialized: true,
-                _initializationInProgress: false,
-              });
-              clearQueryCachePreservingObservers(queryClient);
-            } else if (event === 'TOKEN_REFRESHED' && session) {
-              set({ session });
-            }
-          });
-        }
-      );
-
-      if (get()._initGen !== initGen) {
-        authListener.subscription.unsubscribe();
-        return;
-      }
       set({
-        _authSubscription: authListener,
         _initializationInProgress: false,
       });
     } catch (error) {

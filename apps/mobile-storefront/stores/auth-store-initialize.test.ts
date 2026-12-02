@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import type { AuthState } from './auth-store.types';
 import { createAccountActions } from './auth-store-account';
 import { createInitializeAction } from './auth-store-initialize';
+import { syncAuthenticatedState } from './auth-store-sync';
 
 jest.mock('../lib/supabase', () => ({
   supabase: {
@@ -250,7 +251,18 @@ describe('createInitializeAction startup performance', () => {
     expect(get().error).toContain('getUser');
   });
 
-  it('does not publish a stale session when signOut completes during startup', async () => {
+  it('does not publish a stale session when signOut completes during startup and keeps the auth listener active', async () => {
+    const capturedListeners: Array<(event: string, session: unknown) => void> =
+      [];
+    (supabase.auth.onAuthStateChange as jest.Mock).mockImplementationOnce(
+      (cb: unknown) => {
+        capturedListeners.push(cb as (event: string, session: unknown) => void);
+        return {
+          data: { subscription: { unsubscribe: jest.fn() } },
+        };
+      }
+    );
+
     let resolveMerchant!: (value: unknown) => void;
     const merchantPromise = new Promise((resolve) => {
       resolveMerchant = resolve;
@@ -306,5 +318,22 @@ describe('createInitializeAction startup performance', () => {
     expect(get().user).toBeNull();
     expect(get().session).toBeNull();
     expect(get().isInitialized).toBe(true);
+    expect(get()._authSubscription).not.toBeNull();
+
+    // A subsequent sign-in still flows through the preserved auth listener.
+    const nextSession = {
+      user: { id: 'user-2', email: 'next@example.com' },
+      access_token: 'next-token',
+    };
+    expect(capturedListeners).toHaveLength(1);
+    capturedListeners[0]?.('SIGNED_IN', nextSession);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(syncAuthenticatedState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session: nextSession,
+        user: nextSession.user,
+      })
+    );
   });
 });

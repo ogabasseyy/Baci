@@ -49,7 +49,7 @@ describe('payment schedule selection', () => {
     renderPanel('full', true, true, { featureSettings: { juicyway_enabled: true } });
     expect(screen.getByText('Pay now — we start processing your order right away')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Pay in Full' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('radio', { name: /juicyway/i })).toBeVisible();
+    expect(screen.getByRole('radio', { name: /pay with crypto/i })).toBeVisible();
   });
   it('shows Credit Direct terms and its bank list only when selected', () => {
     renderPanel('installments', true, true, { paymentMethod: 'credit_direct', featureSettings: { credit_direct_enabled: true } });

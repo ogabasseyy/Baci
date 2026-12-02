@@ -148,4 +148,23 @@ describe('cache-invalidation-writer-runtime', () => {
       }).success
     ).toBe(false);
   });
+
+  it('parses optional CACHE_INVALIDATION_WRITER_DB_TLS_SERVER_NAME and rejects invalid values', () => {
+    expect(
+      readCacheInvalidationWriterRuntime({
+        ...VALID_ENV,
+        CACHE_INVALIDATION_WRITER_DB_TLS_SERVER_NAME:
+          'db.aivqthbxdshhltbwipbr.supabase.co',
+      })?.database.tlsServerName
+    ).toBe('db.aivqthbxdshhltbwipbr.supabase.co');
+
+    for (const bad of ['', 'pg-relay.usebaci.com', 'db.short.supabase.co']) {
+      expect(
+        readCacheInvalidationWriterRuntime({
+          ...VALID_ENV,
+          CACHE_INVALIDATION_WRITER_DB_TLS_SERVER_NAME: bad,
+        })
+      ).toBeNull();
+    }
+  });
 });

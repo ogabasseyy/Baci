@@ -16,6 +16,7 @@ export function HomeFeedListItemView({
   target,
   currentVariant,
   neutralPrice,
+  screenWidth,
   onProductDataEndReached,
 }: {
   item: HomeFeedListItem;
@@ -23,6 +24,7 @@ export function HomeFeedListItemView({
   target?: string;
   currentVariant: CardVariant;
   neutralPrice?: boolean;
+  screenWidth?: number;
   onProductDataEndReached: () => void;
 }) {
   if (item.kind === 'product-list-end') {
@@ -68,6 +70,7 @@ export function HomeFeedListItemView({
         <ProductCard
           neutralPrice={neutralPrice}
           product={item.product}
+          screenWidth={screenWidth}
           variant="grid"
         />
       </View>
@@ -79,6 +82,7 @@ export function HomeFeedListItemView({
       <ProductCard
         neutralPrice={neutralPrice}
         product={item.product}
+        screenWidth={screenWidth}
         variant={currentVariant}
       />
     </View>

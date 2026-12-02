@@ -3,6 +3,7 @@ import { base64UrlDecodeString, base64UrlEncode } from './crypto';
 
 const APP_CHECK_JWKS_URL = 'https://firebaseappcheck.googleapis.com/v1/jwks';
 const APP_CHECK_JWKS_TTL_MS = 5 * 60 * 1000;
+const APP_CHECK_JWKS_TIMEOUT_MS = 2_500;
 const FRESH_SESSION_TIMEOUT_MS = 2_000;
 const CANONICAL_B64URL_RE = /^[A-Za-z0-9_-]+$/;
 
@@ -42,20 +43,33 @@ async function loadAppCheckJwks(
   ) {
     return cachedAppCheckJwks.keys;
   }
-  const res = await fetchImpl(APP_CHECK_JWKS_URL, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), APP_CHECK_JWKS_TIMEOUT_MS);
+  let body: { keys?: Array<JsonWebKey & { kid?: string; alg?: string }> };
+  try {
+    const res = await fetchImpl(APP_CHECK_JWKS_URL, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new QuizRoomError(
+        'QUIZ_APP_ATTESTATION_REQUIRED',
+        'Unable to load Firebase App Check keys',
+        503
+      );
+    }
+    body = (await res.json()) as typeof body;
+  } catch (error) {
+    if (error instanceof QuizRoomError) throw error;
     throw new QuizRoomError(
       'QUIZ_APP_ATTESTATION_REQUIRED',
-      'Unable to load Firebase App Check keys',
+      'Firebase App Check key fetch timed out',
       503
     );
+  } finally {
+    clearTimeout(timer);
   }
-  const body = (await res.json()) as {
-    keys?: Array<JsonWebKey & { kid?: string; alg?: string }>;
-  };
   const keys = new Map<string, CryptoKey>();
   for (const jwk of body.keys ?? []) {
     if (!jwk.kid || jwk.kty !== 'RSA') continue;

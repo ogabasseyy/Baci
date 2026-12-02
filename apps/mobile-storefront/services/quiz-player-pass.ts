@@ -14,6 +14,7 @@ import {
 
 const PLAYER_PASS_PREFIX = '@baci/quiz-player-pass:';
 const LAST_MERCHANT_PREFIX = '@baci/quiz-player-pass-merchant:';
+const EVENT_MERCHANT_PREFIX = '@baci/quiz-event-merchant:';
 const FALLBACK_CACHE_TTL_MS = 60_000;
 const PASS_INVALIDATION_CODES = new Set([
   'QUIZ_PLAYER_PASS_INVALID',
@@ -43,7 +44,13 @@ export function saveQuizPlayerPass(
   const key = passStorageKey(userId, merchantId);
   memoryPasses.set(key, pass);
   lastMerchantByUser.set(userId, merchantId);
-  if (eventId) eventMerchantByEvent.set(eventId, merchantId);
+  if (eventId) {
+    eventMerchantByEvent.set(eventId, merchantId);
+    AsyncStorage.setItem(
+      `${EVENT_MERCHANT_PREFIX}${eventId}`,
+      merchantId
+    ).catch(() => undefined);
+  }
   AsyncStorage.setItem(`${PLAYER_PASS_PREFIX}${key}`, pass).catch(
     () => undefined
   );
@@ -176,7 +183,20 @@ export async function tryEdgeCheckIn(params: {
     originFallbackEvents.delete(fallbackKey);
   }
 
-  const targetMerchant = merchantId ?? eventMerchantByEvent.get(eventId);
+  let targetMerchant = merchantId ?? eventMerchantByEvent.get(eventId);
+  if (!targetMerchant) {
+    try {
+      const storedEventMerchant = await AsyncStorage.getItem(
+        `${EVENT_MERCHANT_PREFIX}${eventId}`
+      );
+      if (storedEventMerchant) {
+        targetMerchant = storedEventMerchant;
+        eventMerchantByEvent.set(eventId, storedEventMerchant);
+      }
+    } catch {
+      // Fall back to last merchant lookup below.
+    }
+  }
   const cachedPass = await getCachedQuizPlayerPass(
     expectedUserId,
     targetMerchant
@@ -245,6 +265,10 @@ export async function tryEdgeCheckIn(params: {
     const parsed = quizEdgeCheckInResponseSchema.safeParse(payload);
     if (!parsed.success) return null;
     eventMerchantByEvent.set(eventId, parsed.data.merchantId);
+    AsyncStorage.setItem(
+      `${EVENT_MERCHANT_PREFIX}${eventId}`,
+      parsed.data.merchantId
+    ).catch(() => undefined);
     return {
       ...parsed.data,
       edgeBaseUrl: parsed.data.edgeBaseUrl.replace(/\/$/, ''),

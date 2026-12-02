@@ -100,11 +100,11 @@ export async function getEdgeQuizAttestationHeaders(
         signal: controller.signal,
       }
     );
-    clearTimeout(fetchTimer);
     if (!res.ok) return null;
     const parsed = quizAttestationChallengeResponseSchema.safeParse(
       await res.json().catch(() => null)
     );
+    clearTimeout(fetchTimer);
     if (!parsed.success) return null;
 
     const remainingMs = deadlineMs - Date.now();

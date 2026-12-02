@@ -189,6 +189,18 @@ export async function POST(
 
   let playerPass: string | undefined;
   if (admission.mode === 'live') {
+    const coordinatorSecret = getQuizInternalCoordinatorSecret?.();
+    if (!coordinatorSecret) {
+      return withCookie(
+        NextResponse.json(
+          {
+            error: 'Quiz edge admission sync is not configured',
+            code: 'QUIZ_EDGE_NOT_CONFIGURED',
+          },
+          { status: 503 }
+        )
+      );
+    }
     let normalizedEmailHash: string | undefined;
     let canIssuePass = true;
     const customerQuery = auth.supabase.from?.('customers');
@@ -210,33 +222,30 @@ export async function POST(
           undefined;
       }
     }
+    const synced = await syncOriginAdmissionToEdge({
+      edgeBaseUrl,
+      coordinatorSecret,
+      eventId: admission.eventId,
+      merchantId: admission.merchantId,
+      customerId: admission.customerId,
+      userId: admission.userId,
+      admissionId: admission.admissionId,
+      deviceHash,
+      checkInRequestId: parsedBody.data.checkInRequestId,
+      normalizedEmailHash,
+      retentionExpiresAtMs:
+        (Number.isFinite(endsAtMs) ? endsAtMs : Date.now()) +
+        7 * 24 * 60 * 60 * 1000,
+    });
+    if (!synced.ok) {
+      return withCookie(
+        NextResponse.json(
+          { error: synced.error, code: synced.code },
+          { status: synced.status }
+        )
+      );
+    }
     if (canIssuePass) {
-      const coordinatorSecret = getQuizInternalCoordinatorSecret?.();
-      if (coordinatorSecret) {
-        const synced = await syncOriginAdmissionToEdge({
-          edgeBaseUrl,
-          coordinatorSecret,
-          eventId: admission.eventId,
-          merchantId: admission.merchantId,
-          customerId: admission.customerId,
-          userId: admission.userId,
-          admissionId: admission.admissionId,
-          deviceHash,
-          checkInRequestId: parsedBody.data.checkInRequestId,
-          normalizedEmailHash,
-          retentionExpiresAtMs:
-            (Number.isFinite(endsAtMs) ? endsAtMs : Date.now()) +
-            7 * 24 * 60 * 60 * 1000,
-        });
-        if (!synced.ok) {
-          return withCookie(
-            NextResponse.json(
-              { error: synced.error, code: synced.code },
-              { status: synced.status }
-            )
-          );
-        }
-      }
       playerPass = signQuizPlayerPass(
         {
           userId: admission.userId,

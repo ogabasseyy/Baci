@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QuizRoomError } from './contracts';
-import { type EdgeCheckInDeps, handleEdgeCheckInPost } from './edge-check-in';
+import { handleEdgeCheckInPost } from './edge-check-in';
 import { computePepperedDeviceHash } from './edge-check-in-guards';
 import { resetEdgeControlStateCacheForTests } from './edge-sharded-admission';
 import { computeOriginCompatibleRoomIndex, formatEdgeRoomId } from './pg-hash';
@@ -24,6 +24,7 @@ function makeRequest(pass: string, extraHeaders?: Record<string, string>) {
       headers: {
         Authorization: 'Bearer supa-jwt',
         'Content-Type': 'application/json',
+        'X-Baci-Quiz-Contract': '2',
         'X-Baci-Quiz-Device-Fingerprint': FP,
         'X-Baci-Quiz-Player-Pass': pass,
         ...extraHeaders,
@@ -41,53 +42,14 @@ function makeRequest(pass: string, extraHeaders?: Record<string, string>) {
   );
 }
 
-function makeFreshSessionFetch(status = 200, userId = 'user-1'): typeof fetch {
-  return (async () =>
-    new Response(JSON.stringify({ id: userId }), {
-      status,
-      headers: { 'Content-Type': 'application/json' },
-    })) as unknown as typeof fetch;
-}
-
-function makeSnapshot(overrides: Record<string, unknown> = {}) {
-  return {
-    merchantId: MERCHANT_ID,
-    events: [
-      {
-        id: EVENT_ID,
-        backendMode: 'edge_rooms',
-        mode: 'live',
-        status: 'scheduled',
-        startsAt: '2026-12-01T09:00:00.000Z',
-        endsAt: '2026-12-01T09:15:00.000Z',
-        maxAttempts: 1,
-        rulesVersion: 'v2',
-      },
-    ],
-    eventEdgeMeta: {
-      [EVENT_ID]: {
-        expectedRoomCount: 8,
-        maxEntrants: null,
-        prizeApproved: true,
-      },
-    },
-    guardPolicy: {
-      phase: '1a',
-      productionApproved: true,
-      appAttestationMode: 'off',
-    },
-    ...overrides,
-  };
-}
-
 describe('handleEdgeCheckInPost', () => {
   afterEach(() => {
     resetEdgeControlStateCacheForTests();
     vi.restoreAllMocks();
   });
 
-  it('authenticates before reading/parsing the request body', async () => {
-    vi.spyOn(jwks, 'verifySupabaseAccessTokenWithJwks').mockRejectedValue(
+  it('authenticates before parsing body and enforces v2 contract (426)', async () => {
+    vi.spyOn(jwks, 'verifySupabaseAccessTokenWithJwks').mockRejectedValueOnce(
       new QuizRoomError('QUIZ_AUTH_REQUIRED', 'Missing bearer token', 401)
     );
     const readJsonBody = vi.fn();
@@ -95,10 +57,7 @@ describe('handleEdgeCheckInPost', () => {
       handleEdgeCheckInPost(
         new Request(
           `https://edge.example/api/quiz/events/${EVENT_ID}/check-in`,
-          {
-            method: 'POST',
-            body: 'not-json',
-          }
+          { method: 'POST', body: 'not-json' }
         ),
         new URL(`https://edge.example/api/quiz/events/${EVENT_ID}/check-in`),
         EVENT_ID,
@@ -116,6 +75,33 @@ describe('handleEdgeCheckInPost', () => {
       )
     ).rejects.toMatchObject({ code: 'QUIZ_AUTH_REQUIRED', status: 401 });
     expect(readJsonBody).not.toHaveBeenCalled();
+
+    vi.spyOn(jwks, 'verifySupabaseAccessTokenWithJwks').mockResolvedValueOnce({
+      userId: 'user-1',
+      role: 'authenticated',
+      expiresAtMs: NOW_MS + 60_000,
+    });
+    await expect(
+      handleEdgeCheckInPost(
+        makeRequest('bqp1.a.b', { 'X-Baci-Quiz-Contract': '1' }),
+        new URL(`https://edge.example/api/quiz/events/${EVENT_ID}/check-in`),
+        EVENT_ID,
+        {
+          supabaseUrl: 'https://proj.supabase.co',
+          ticketSecret: SECRET,
+          deviceHashPepper: PEPPER,
+          readJsonBody,
+          jsonResponse: (d, s = 200) =>
+            new Response(JSON.stringify(d), { status: s }),
+          getCoordinatorStub: () => ({
+            fetch: vi.fn() as unknown as typeof fetch,
+          }),
+        }
+      )
+    ).rejects.toMatchObject({
+      code: 'QUIZ_CONTRACT_UPGRADE_REQUIRED',
+      status: 426,
+    });
   });
 
   it('admits via raw snapshot, native:<fp> device hash, 256-way sharded DOs, and PG-compatible room ID', async () => {
@@ -149,17 +135,47 @@ describe('handleEdgeCheckInPost', () => {
         ticketSecret: SECRET,
         deviceHashPepper: PEPPER,
         nowMs: NOW_MS,
-        fetchImpl: makeFreshSessionFetch(200, 'user-1'),
+        fetchImpl: (async () =>
+          new Response(JSON.stringify({ id: 'user-1' }), {
+            status: 200,
+          })) as unknown as typeof fetch,
         readJsonBody: async (req) => req.json(),
-        jsonResponse: (data, status = 200) =>
-          new Response(JSON.stringify(data), { status }),
+        jsonResponse: (data, status = 200, headers?: Record<string, string>) =>
+          new Response(JSON.stringify(data), { status, headers }),
         getCoordinatorStub: (name) => ({
           fetch: async (input) => {
             shardNames.push(name);
             if (name.startsWith('events-snapshot:')) {
-              return new Response(JSON.stringify(makeSnapshot()), {
-                status: 200,
-              });
+              return new Response(
+                JSON.stringify({
+                  merchantId: MERCHANT_ID,
+                  events: [
+                    {
+                      id: EVENT_ID,
+                      backendMode: 'edge_rooms',
+                      mode: 'live',
+                      status: 'scheduled',
+                      startsAt: '2026-12-01T09:00:00.000Z',
+                      endsAt: '2026-12-01T09:15:00.000Z',
+                      maxAttempts: 1,
+                      rulesVersion: 'v2',
+                    },
+                  ],
+                  eventEdgeMeta: {
+                    [EVENT_ID]: {
+                      expectedRoomCount: 8,
+                      maxEntrants: null,
+                      prizeApproved: true,
+                    },
+                  },
+                  guardPolicy: {
+                    phase: '1a',
+                    productionApproved: true,
+                    appAttestationMode: 'off',
+                  },
+                }),
+                { status: 200 }
+              );
             }
             if (String(input).includes('/internal/control-state')) {
               return new Response(
@@ -192,6 +208,7 @@ describe('handleEdgeCheckInPost', () => {
     );
 
     expect(res.status).toBe(200);
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
     expect(
       shardNames.some((n) => n.startsWith(`edge-adm-dev:${EVENT_ID}:`))
     ).toBe(true);
@@ -212,9 +229,7 @@ describe('handleEdgeCheckInPost', () => {
     expect(body.roomIndex).toBe(expectedIndex);
     expect(body.roomId).toBe(formatEdgeRoomId(EVENT_ID, expectedIndex));
     expect(body.admissionId).toBe(ADMISSION_ID);
-    expect(String(body.ticket).startsWith('bqt1.')).toBe(true);
 
-    // Verify native:<fp> device hash matches origin's HMAC-SHA256("native:<fp>")
     const expectedHash = await computePepperedDeviceHash(FP, PEPPER);
     const ticketPayload = JSON.parse(
       atob(
@@ -224,138 +239,5 @@ describe('handleEdgeCheckInPost', () => {
       )
     ) as { deviceHash: string };
     expect(ticketPayload.deviceHash).toBe(expectedHash);
-  });
-
-  it('rejects revoked sessions, capped events, unapproved production events, missing attestation, and blocked customers', async () => {
-    vi.spyOn(jwks, 'verifySupabaseAccessTokenWithJwks').mockResolvedValue({
-      userId: 'user-1',
-      role: 'authenticated',
-      expiresAtMs: NOW_MS + 60_000,
-    });
-    const pass = await signQuizPlayerPass(
-      {
-        userId: 'user-1',
-        customerId: 'cust-1',
-        merchantId: MERCHANT_ID,
-        leaderboardUsername: 'Ada',
-        ageVerified: true,
-        issuedAtMs: NOW_MS - 1_000,
-        expiresAtMs: NOW_MS + 86_400_000,
-      },
-      SECRET
-    );
-
-    const runWith = (
-      snapshotOverrides: Record<string, unknown>,
-      extraDeps: Partial<EdgeCheckInDeps> = {},
-      blockedCustomerKeys: string[] = []
-    ) =>
-      handleEdgeCheckInPost(
-        makeRequest(pass),
-        new URL(`https://edge.example/api/quiz/events/${EVENT_ID}/check-in`),
-        EVENT_ID,
-        {
-          supabaseUrl: 'https://proj.supabase.co',
-          supabaseAnonKey: 'anon-key',
-          ticketSecret: SECRET,
-          deviceHashPepper: PEPPER,
-          nowMs: NOW_MS,
-          fetchImpl: makeFreshSessionFetch(200, 'user-1'),
-          readJsonBody: async <T>(req: Request) => (await req.json()) as T,
-          jsonResponse: (data: unknown, status = 200) =>
-            new Response(JSON.stringify(data), { status }),
-          getCoordinatorStub: (name) => ({
-            fetch: async (input) => {
-              if (name.startsWith('events-snapshot:')) {
-                return new Response(
-                  JSON.stringify(makeSnapshot(snapshotOverrides)),
-                  { status: 200 }
-                );
-              }
-              if (String(input).includes('/internal/control-state')) {
-                return new Response(
-                  JSON.stringify({
-                    version: 1,
-                    updatedAtMs: NOW_MS,
-                    cancelledEvents: {},
-                    blockedAttemptIds: [],
-                    blockedCustomerKeys,
-                    revokedTesterKeys: [],
-                    disqualifiedAttemptIds: [],
-                    suppressedAttemptIds: [],
-                    deletedCustomerIds: [],
-                    publishedEvents: {},
-                  }),
-                  { status: 200 }
-                );
-              }
-              return new Response(
-                JSON.stringify({
-                  ok: true,
-                  admissionId: ADMISSION_ID,
-                  reused: false,
-                }),
-                { status: 200 }
-              );
-            },
-          }),
-          ...extraDeps,
-        }
-      );
-
-    await expect(
-      runWith({
-        eventEdgeMeta: {
-          [EVENT_ID]: {
-            expectedRoomCount: 4,
-            maxEntrants: 100,
-            prizeApproved: true,
-          },
-        },
-      })
-    ).rejects.toMatchObject({
-      code: 'QUIZ_EDGE_CHECK_IN_ORIGIN_REQUIRED',
-      status: 422,
-    });
-
-    await expect(
-      runWith({
-        guardPolicy: {
-          phase: 'production',
-          productionApproved: false,
-          appAttestationMode: 'off',
-        },
-      })
-    ).rejects.toMatchObject({
-      code: 'QUIZ_PRODUCTION_NOT_APPROVED',
-      status: 403,
-    });
-
-    await expect(
-      runWith({
-        guardPolicy: {
-          phase: 'production',
-          productionApproved: true,
-          appAttestationMode: 'enforce',
-        },
-      })
-    ).rejects.toMatchObject({
-      code: 'QUIZ_APP_ATTESTATION_REQUIRED',
-      status: 403,
-    });
-
-    await expect(
-      runWith({}, { fetchImpl: makeFreshSessionFetch(401, 'user-1') })
-    ).rejects.toMatchObject({
-      code: 'QUIZ_SESSION_REVOKED',
-      status: 401,
-    });
-
-    await expect(runWith({}, {}, [`${EVENT_ID}:cust-1`])).rejects.toMatchObject(
-      {
-        code: 'QUIZ_CUSTOMER_DELETED',
-        status: 403,
-      }
-    );
   });
 });

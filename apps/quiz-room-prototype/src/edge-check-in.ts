@@ -91,6 +91,14 @@ export async function handleEdgeCheckInPost(
     fetchImpl: deps.fetchImpl,
   });
 
+  if (request.headers.get('X-Baci-Quiz-Contract')?.trim() !== '2') {
+    throw new QuizRoomError(
+      'QUIZ_CONTRACT_UPGRADE_REQUIRED',
+      'Please update the app to join this quiz',
+      426
+    );
+  }
+
   if (!EVENT_ID_SCHEMA.safeParse(eventId).success) {
     throw new QuizRoomError('QUIZ_INVALID_INPUT', 'Invalid eventId', 400);
   }

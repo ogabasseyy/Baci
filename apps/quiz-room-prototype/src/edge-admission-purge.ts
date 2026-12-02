@@ -1,3 +1,4 @@
+import { QuizRoomError } from './contracts';
 import type { CoordinatorEdgeStorageLike } from './coordinator-edge-internal';
 import { sha256Hex } from './crypto';
 
@@ -44,6 +45,34 @@ export async function computePepperedDeviceHash(
   ).join('');
 }
 
+export async function rollbackShardOwner(
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch },
+  shardName: string,
+  key: string,
+  expectedOwnerId: string
+): Promise<void> {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const res = await getCoordinatorStub(shardName).fetch(
+        'https://coord.internal/internal/edge-claim-purge',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key, expectedOwnerId }),
+        }
+      );
+      if (res.ok) return;
+    } catch {
+      // Retry transient shard failure.
+    }
+  }
+  throw new QuizRoomError(
+    'QUIZ_ADMISSION_ROLLBACK_FAILED',
+    'Failed to roll back partial admission reservation',
+    503
+  );
+}
+
 export function purgeAtomicKeyInShard(
   storage: CoordinatorEdgeStorageLike,
   key: string,
@@ -87,13 +116,19 @@ export async function purgeDeletedCustomersFromAdmissionShards(params: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key: `cust:${params.eventId}:${customerId}` }),
       });
-    if (!res.ok) continue;
+    if (!res.ok) {
+      throw new QuizRoomError(
+        'QUIZ_PRIVACY_PURGE_FAILED',
+        `Failed to purge customer admission shard (${res.status})`,
+        503
+      );
+    }
     const purged = (await res.json().catch(() => null)) as {
       deleted?: boolean;
       previous?: { deviceHash?: string; normalizedEmailHash?: string };
     } | null;
     const prev = purged?.previous;
-    const followups: Promise<unknown>[] = [];
+    const followups: Promise<Response>[] = [];
     if (prev?.deviceHash) {
       followups.push(
         params
@@ -124,6 +159,16 @@ export async function purgeDeletedCustomersFromAdmissionShards(params: {
           })
       );
     }
-    if (followups.length > 0) await Promise.all(followups);
+    if (followups.length > 0) {
+      const results = await Promise.all(followups);
+      const failed = results.find((r) => !r.ok);
+      if (failed) {
+        throw new QuizRoomError(
+          'QUIZ_PRIVACY_PURGE_FAILED',
+          `Failed to purge dependent admission shard (${failed.status})`,
+          503
+        );
+      }
+    }
   }
 }

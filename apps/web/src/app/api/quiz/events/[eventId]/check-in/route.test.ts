@@ -48,9 +48,18 @@ vi.mock('@/lib/quiz/quiz-device-hash', () => ({
 
 vi.mock('@/lib/quiz/quiz-edge-config', () => ({
   getQuizEdgeWorkerUrl: mocks.getQuizEdgeWorkerUrl,
-  getQuizInternalCoordinatorSecret: vi.fn(() => undefined),
+  getQuizInternalCoordinatorSecret: vi.fn(() => 'coord-secret-test'),
   getQuizTicketSecret: mocks.getQuizTicketSecret,
 }));
+
+vi.mock('@/lib/quiz/quiz-player-pass', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/lib/quiz/quiz-player-pass')>();
+  return {
+    ...actual,
+    syncOriginAdmissionToEdge: vi.fn(async () => ({ ok: true as const })),
+  };
+});
 
 import { POST } from './route';
 

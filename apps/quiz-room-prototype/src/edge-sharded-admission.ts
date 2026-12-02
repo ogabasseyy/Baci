@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
+import { rollbackShardOwner } from './edge-admission-purge';
 import type { EdgeShardClaimRequest } from './edge-admission-store';
 
 const CONTROL_STATE_CACHE_TTL_MS = 5_000;
@@ -70,26 +71,6 @@ export async function postShardClaim(
     admissionId?: string;
     reused?: boolean;
   };
-}
-
-async function rollbackShardOwner(
-  getCoordinatorStub: (name: string) => { fetch: typeof fetch },
-  shardName: string,
-  key: string,
-  expectedOwnerId: string
-): Promise<void> {
-  try {
-    await getCoordinatorStub(shardName).fetch(
-      'https://coord.internal/internal/edge-claim-purge',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, expectedOwnerId }),
-      }
-    );
-  } catch {
-    // Best-effort rollback; retention alarm bounds storage.
-  }
 }
 
 async function readCachedControlState(

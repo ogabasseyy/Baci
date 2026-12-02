@@ -86,43 +86,7 @@ case "$operation" in
     # meta-hermes-*. RN 0.86 only strips the former, leaving CMakeLists.txt
     # one directory too deep. Keep accepting both archive names.
     HERMES_GRADLE="$GITHUB_WORKSPACE/node_modules/react-native/ReactAndroid/hermes-engine/build.gradle.kts"
-    node - "$HERMES_GRADLE" <<'NODE'
-const fs = require('node:fs');
-const file = process.argv[2];
-const original = 'if (this.path.startsWith("facebook-hermes-")) {';
-const updated = 'if (this.path.startsWith("facebook-hermes-") || this.path.startsWith("meta-hermes-")) {';
-const ccacheAnchor = 'arguments("-DHERMESVM_HEAP_HV_MODE=HEAP_HV_PREFER32")';
-const ccacheInjection = `${ccacheAnchor}\n        if (System.getenv("BACI_HERMES_CCACHE") == "1") {\n          arguments("-DCMAKE_C_COMPILER_LAUNCHER=ccache", "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")\n        }`;
-const content = fs.readFileSync(file, 'utf8');
-const count = (text) => content.split(text).length - 1;
-const archivePatched = count(updated) === 1 && count(original) === 0;
-if (!archivePatched && (count(original) !== 1 || count(updated) !== 0)) {
-  throw new Error('Unexpected Hermes archive extraction rule');
-}
-let nextContent = archivePatched ? content : content.replace(original, updated);
-if (
-  !nextContent.includes('BACI_HERMES_CCACHE') &&
-  nextContent.includes(ccacheAnchor)
-) {
-  nextContent = nextContent.replace(ccacheAnchor, ccacheInjection);
-}
-if (nextContent === content) process.exit(0);
-// Replace the file atomically: pnpm may hard-link dependency files to its
-// shared store, which must not be modified by this release-only workaround.
-const temporary = `${file}.${process.pid}.tmp`;
-let wroteTemporary = false;
-try {
-  fs.writeFileSync(temporary, nextContent, {
-    mode: fs.statSync(file).mode & 0o777,
-    flag: 'wx',
-  });
-  wroteTemporary = true;
-  fs.renameSync(temporary, file);
-  wroteTemporary = false;
-} finally {
-  if (wroteTemporary) fs.rmSync(temporary, { force: true });
-}
-NODE
+    node "$release_script_dir/patch-hermes-gradle.mjs" "$HERMES_GRADLE"
     ;;
   link-cmdline-tools-latest)
     SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/.android/sdk}}"
@@ -198,14 +162,13 @@ NODE
     echo "ANDROID_STOREFRONT_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
     ;;
   build-native|build)
-    RELEASE_ABIS="${ANDROID_RELEASE_ABIS:-armeabi-v7a,arm64-v8a,x86,x86_64}"
     if [ "$operation" = build-native ]; then
       # Compile the included source build before the app's packaging budget.
       GRADLE_TASKS=":react-native:packages:react-native:ReactAndroid:assembleRelease :react-native:packages:react-native:ReactAndroid:hermes-engine:assembleRelease"
     else
       GRADLE_TASKS="app:bundleRelease"
     fi
-    GRADLE_ARGS="$GRADLE_TASKS -PreactNativeArchitectures=$RELEASE_ABIS -x lint -x lintVitalAnalyzeRelease -x test --configure-on-demand --build-cache --max-workers=2 --no-daemon --stacktrace"
+    GRADLE_ARGS="$GRADLE_TASKS -x lint -x lintVitalAnalyzeRelease -x test --configure-on-demand --build-cache --max-workers=2 --no-daemon --stacktrace"
     # shellcheck disable=SC2086
     ./gradlew $GRADLE_ARGS
     if [ "$operation" = build-native ] && command -v ccache >/dev/null 2>&1; then
@@ -217,11 +180,21 @@ NODE
         echo "::error::Expected the release bundle at $release_bundle after app:bundleRelease" >&2
         exit 1
       fi
-      node "$release_script_dir/android-native-library-check.mjs" "$release_bundle" --abis "$RELEASE_ABIS"
+      node "$release_script_dir/android-native-library-check.mjs" "$release_bundle"
     fi
     ;;
   upload-guard)
-    CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+    if [ -n "${GITHUB_TOKEN:-}" ]; then
+      AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\r\n')"
+      CURRENT_MAIN_SHA="$(
+        GIT_CONFIG_COUNT=1 \
+        GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+        GIT_CONFIG_VALUE_0="$AUTH_HEADER" \
+        git ls-remote origin refs/heads/main | cut -f1
+      )"
+    else
+      CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+    fi
     if [ -z "$CURRENT_MAIN_SHA" ]; then
       echo "::error::Unable to determine current main HEAD"
       exit 1

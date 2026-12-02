@@ -95,6 +95,8 @@ jobs:
 
       - name: Refuse superseded main release before build
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: bash .github/scripts/refuse-superseded-android-build.sh
 
       - name: Pre-run cleanup of stale secrets
@@ -341,6 +343,7 @@ jobs:
         run: bash "${{ github.workspace }}/.github/scripts/android-storefront-release.sh" upload-guard
         env:
           GITHUB_SHA: ${{ github.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Upload to Google Play
         id: play_upload

@@ -49,19 +49,33 @@ cat > "$hermes_gradle" <<'GRADLE'
 if (this.path.startsWith("facebook-hermes-")) {
   this.path = this.path.substringAfter("/")
 }
+cmakeCommandLine = cmakeCommandLine + "-DHERMESVM_HEAP_HV_MODE=HEAP_HV_PREFER32"
 arguments("-DHERMESVM_HEAP_HV_MODE=HEAP_HV_PREFER32")
 GRADLE
 ln "$hermes_gradle" "$fixture_root/original-hermes-gradle"
 GITHUB_WORKSPACE="$hermes_workspace" bash "$script" fix-hermes
 grep -Fq 'this.path.startsWith("facebook-hermes-") || this.path.startsWith("meta-hermes-")' "$hermes_gradle"
-grep -Fq 'BACI_HERMES_CCACHE' "$hermes_gradle"
-grep -Fq -- '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache' "$hermes_gradle"
+grep -Fq 'cmakeCommandLine + "-DCMAKE_C_COMPILER_LAUNCHER=ccache"' "$hermes_gradle"
+grep -Fq 'arguments("-DCMAKE_C_COMPILER_LAUNCHER=ccache", "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")' "$hermes_gradle"
 if grep -Fq 'meta-hermes-' "$fixture_root/original-hermes-gradle"; then
   echo 'Expected shared dependency-store files to remain unchanged' >&2
   exit 1
 fi
 # Repeated setup is safe, while an unknown upstream rule fails closed.
 GITHUB_WORKSPACE="$hermes_workspace" bash "$script" fix-hermes
+# Emits an observable warning when the Hermes ccache anchor drifts upstream.
+drift_workspace="$fixture_root/hermes-drift-workspace"
+drift_gradle="$drift_workspace/node_modules/react-native/ReactAndroid/hermes-engine/build.gradle.kts"
+mkdir -p "$(dirname "$drift_gradle")"
+cat > "$drift_gradle" <<'GRADLE'
+if (this.path.startsWith("facebook-hermes-")) {
+  this.path = this.path.substringAfter("/")
+}
+GRADLE
+GITHUB_WORKSPACE="$drift_workspace" bash "$script" fix-hermes >"$fixture_root/drift-log" 2>&1
+grep -q 'Hermes host ccache anchor not found' "$fixture_root/drift-log"
+grep -q 'Hermes Android ccache anchor not found' "$fixture_root/drift-log"
+
 printf '%s\n' 'unknown Hermes extraction rule' > "$hermes_gradle"
 if GITHUB_WORKSPACE="$hermes_workspace" bash "$script" fix-hermes >"$fixture_root/hermes-log" 2>&1; then
   echo 'Expected an unknown Hermes extraction rule to fail' >&2
@@ -225,7 +239,6 @@ grep -qx ':react-native:packages:react-native:ReactAndroid:hermes-engine:assembl
 if grep -q 'app:bundleRelease' "$fixture_root/native-args"; then exit 1; fi
 grep -qx 'app:bundleRelease' "$fixture_root/bundle-args"
 for args in "$fixture_root/native-args" "$fixture_root/bundle-args"; do
-  grep -qx -- '-PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64' "$args"
   grep -qx -- '--build-cache' "$args"
   grep -qx -- '--max-workers=2' "$args"
 done

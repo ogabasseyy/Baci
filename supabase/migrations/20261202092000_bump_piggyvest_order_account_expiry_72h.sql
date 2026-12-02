@@ -1,6 +1,8 @@
 -- Bump Ogabassey PiggyVest one-time invoice account lifetime from 24h (1440m)
 -- to 72h (4320m), verified live as PiggyVest's maximum disposable expiry
 -- (`Number must be less than or equal to 4320`).
+-- Preserves all eligibility guards from
+-- 20261129010000_piggyvest_invoice_gigl_prepaid_shipping_guard.sql.
 
 CREATE OR REPLACE FUNCTION public.request_piggyvest_order_account(p_order_id uuid)
 RETURNS jsonb
@@ -26,6 +28,10 @@ DECLARE
   v_shipping_status text;
   v_cancelled_at timestamptz;
   v_currency text;
+  v_payment_method text;
+  v_shipping_provider text;
+  v_shipping_funding_source text;
+  v_shipping_retained numeric;
   v_transaction_paid numeric;
   v_wallet_transaction_paid numeric;
   v_savings_paid numeric;
@@ -44,9 +50,12 @@ BEGIN
 
   SELECT o.merchant_id, COALESCE(o.total, 0), COALESCE(o.amount_paid, 0),
     COALESCE(o.wallet_amount_used, 0), o.payment_status, o.shipping_status,
-    o.cancelled_at, o.currency
+    o.cancelled_at, o.currency, o.payment_method, o.shipping_provider,
+    o.shipping_funding_source, COALESCE(o.shipping_platform_retained_amount, 0)
   INTO v_merchant_id, v_total, v_amount_paid, v_wallet_amount_used,
-    v_payment_status, v_shipping_status, v_cancelled_at, v_currency
+    v_payment_status, v_shipping_status, v_cancelled_at, v_currency,
+    v_payment_method, v_shipping_provider, v_shipping_funding_source,
+    v_shipping_retained
   FROM public.orders AS o
   WHERE o.id = p_order_id;
 
@@ -61,6 +70,30 @@ BEGIN
      OR v_shipping_status IN ('cancelled', 'canceled')
      OR lower(COALESCE(v_payment_status, '')) NOT IN ('pending', 'unpaid', 'partially_paid') THEN
     RETURN jsonb_build_object('outcome', 'ineligible', 'reason', 'order_closed');
+  END IF;
+  -- A payment already landed on an earlier account but is not confirmed yet:
+  -- the order still reads unpaid, so a new number would invite a second
+  -- payment for the same balance. Checked under the order payment lock.
+  IF EXISTS (
+    SELECT 1 FROM public.piggyvest_order_account_requests
+    WHERE order_id = p_order_id AND status IN ('received', 'review')
+  ) THEN
+    RETURN jsonb_build_object('outcome', 'ineligible', 'reason', 'payment_received');
+  END IF;
+  -- REDVAULT orders are captured and held through Paystack evidence; a
+  -- PiggyVest transfer can never satisfy that, so the order cannot take an
+  -- account number payment.
+  IF lower(COALESCE(v_payment_method, '')) = 'uba_redvault' THEN
+    RETURN jsonb_build_object('outcome', 'ineligible', 'reason', 'payment_method');
+  END IF;
+  -- A GIGL order whose shipping the customer prepays at checkout needs Baci
+  -- to retain the tariff from the payment before booking. A PiggyVest
+  -- transfer lands wholly in the merchant's own wallet, so booking would be
+  -- refused (GIGL_REQUIRES_PREPAID_OR_WALLET) after the customer paid.
+  IF upper(btrim(COALESCE(v_shipping_provider, ''))) = 'GIGL'
+     AND v_shipping_funding_source = 'customer_checkout'
+     AND v_shipping_retained > 0 THEN
+    RETURN jsonb_build_object('outcome', 'ineligible', 'reason', 'shipping_funding');
   END IF;
   IF upper(COALESCE(v_currency, 'NGN')) <> 'NGN' THEN
     RETURN jsonb_build_object('outcome', 'ineligible', 'reason', 'currency');

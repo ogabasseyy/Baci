@@ -29,11 +29,7 @@ import { mapTrackingPaymentAccounts } from '../map-tracking-payment-accounts';
 const PUBLIC_MERCHANT_INVOICE_COLUMNS =
   'id, slug, business_name, business_type, logo_url, phone, support_email, support_phone, business_address, registered_address, cac_rc_number, tax_identification_number, legal_entity_name, brand_colors, vat_registration_status, vat_rate, bank_code, bank_account_number, bank_name, bank_account_name, social_media, pages';
 
-const PROFORMA_ALLOWED_PAYMENT_STATUSES = new Set([
-  'unpaid',
-  'pending',
-  'invoice',
-]);
+const PROFORMA_ALLOWED_PAYMENT_STATUSES = new Set(['unpaid', 'pending']);
 
 interface TrackingOrderItemRow {
   product_name?: string | null;
@@ -64,7 +60,6 @@ interface TrackingOrderRow {
   shipping_status?: string | null;
   payment_method?: string | null;
   customer_name?: string | null;
-  billing_company_name?: string | null;
   customer_email?: string | null;
   customer_phone?: string | null;
   shipping_address?: ReceiptOrder['shipping_address'];
@@ -116,6 +111,15 @@ export async function GET(
 
   const { id } = parsedParams.data;
   const { merchant_slug: merchantSlug, token } = parsedQuery.data;
+
+  const rateLimit = await checkGuestInvoiceRateLimit(request, id);
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(
+      rateLimit.limit,
+      rateLimit.remaining,
+      rateLimit.resetTime
+    );
+  }
 
   try {
     const anon = createAnonClient();
@@ -182,15 +186,6 @@ export async function GET(
       return NextResponse.json({ error: 'Store not found' }, { status: 404 });
     }
 
-    const rateLimit = await checkGuestInvoiceRateLimit(request, id);
-    if (!rateLimit.allowed) {
-      return createRateLimitResponse(
-        rateLimit.limit,
-        rateLimit.remaining,
-        rateLimit.resetTime
-      );
-    }
-
     const currency = order.currency || 'NGN';
     const receiptMerchant = buildImmediateInvoiceMerchant(
       merchantRow as ImmediateInvoiceMerchantRow,
@@ -235,7 +230,6 @@ export async function GET(
       payment_status: order.payment_status || 'unpaid',
       payment_method: order.payment_method || 'invoice',
       customer_name: order.customer_name || 'Customer',
-      billing_company_name: order.billing_company_name ?? null,
       customer_email: order.customer_email || '',
       customer_phone: order.customer_phone ?? null,
       shipping_address: order.shipping_address ?? null,

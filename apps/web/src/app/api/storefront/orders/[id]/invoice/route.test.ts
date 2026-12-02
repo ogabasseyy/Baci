@@ -27,11 +27,14 @@ vi.mock('@/lib/receipt-pdf-generator', () => ({
     mockResolveReceiptLogoDataUri(...args),
 }));
 
-vi.mock('@/lib/rate-limit', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/rate-limit')>()),
-  checkGuestInvoiceRateLimit: (...args: unknown[]) =>
-    mockCheckGuestInvoiceRateLimit(...args),
-}));
+vi.mock('@/lib/rate-limit', async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return {
+    ...actual,
+    checkGuestInvoiceRateLimit: (...args: unknown[]) =>
+      mockCheckGuestInvoiceRateLimit(...args),
+  };
+});
 
 vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -196,6 +199,7 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
       params: Promise.resolve({ id: ORDER_ID }),
     });
     expect(response.status).toBe(429);
+    expect(mockRpc).not.toHaveBeenCalled();
     expect(mockGenerateReceiptBlob).not.toHaveBeenCalled();
   });
 

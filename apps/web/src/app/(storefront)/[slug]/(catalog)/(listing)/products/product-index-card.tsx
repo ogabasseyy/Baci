@@ -2,12 +2,19 @@ import {
   formatCanonicalProductConditionLabel,
   normalizeCanonicalProductCondition,
 } from '@baci/shared/lib';
-import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
+import {
+  STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION,
+  STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH,
+} from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
 import type { NormalizedProduct } from '@/lib/normalize-product';
 import { asRoute } from '@/lib/routes';
 import { getProductUrl } from '@/lib/seo-utils';
+
+export const PRODUCT_INDEX_CARD_IMAGE_SIZES =
+  '(max-width: 1279px) calc(50vw - 24px), 280px';
 
 interface ProductIndexCardProps {
   formattedPrice: string;
@@ -15,8 +22,10 @@ interface ProductIndexCardProps {
   product: NormalizedProduct;
   modern?: boolean;
   footer?: ReactNode;
-  /** Opt in only for a measured first-screen LCP candidate. */
+  /** Opt in only for a measured first-screen LCP candidate (`eager` + `fetchPriority="high"`). */
   imagePriority?: boolean;
+  /** Override image loading strategy without elevating `fetchPriority` (e.g. above-the-fold non-LCP cards). */
+  imageLoading?: 'eager' | 'lazy';
   headingLevel?: 'h2' | 'h3';
   posInSet?: number;
   setSize?: number;
@@ -91,6 +100,7 @@ export function ProductIndexCard({
   modern = false,
   footer,
   imagePriority = false,
+  imageLoading,
   headingLevel = 'h3',
   posInSet,
   setSize,
@@ -131,6 +141,16 @@ export function ProductIndexCard({
     ? `${productPath}?${matchParams}`
     : productPath;
   const conditionBadgeLabel = getConditionBadgeLabel(product);
+  const actionLabel =
+    product.variant_model === 'sku_matrix' ||
+    product.has_condition_offers ||
+    product.searchMatch?.variantId
+      ? 'Options'
+      : 'Buy';
+  const actionAriaLabel =
+    actionLabel === 'Options'
+      ? `Options for ${product.name}`
+      : `Buy ${product.name}`;
 
   return (
     <article
@@ -150,13 +170,19 @@ export function ProductIndexCard({
       >
         <div className="relative aspect-square bg-store-background-text/5">
           {hasRenderableImage(product.image) ? (
-            <Image
+            <CdnFormatImage
               alt={product.name}
-              className={modern ? 'object-contain p-3' : 'object-cover'}
-              fill
-              loading={imagePriority ? 'eager' : 'lazy'}
+              className={
+                modern
+                  ? 'h-full w-full object-contain p-3'
+                  : 'h-full w-full object-cover'
+              }
+              width={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
+              height={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
+              loading={imagePriority ? 'eager' : (imageLoading ?? 'lazy')}
               fetchPriority={imagePriority ? 'high' : 'auto'}
-              sizes="(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 25vw"
+              sizes={PRODUCT_INDEX_CARD_IMAGE_SIZES}
+              maxSrcSetWidth={STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH}
               src={product.image}
             />
           ) : (
@@ -224,14 +250,10 @@ export function ProductIndexCard({
             prefetch={false}
             href={asRoute(searchProductPath)}
             rel={matchParams.size > 0 ? 'nofollow' : undefined}
-            aria-label={`Choose ${product.name} to buy`}
+            aria-label={actionAriaLabel}
             className="flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-store-background-text/5 px-2 text-xs font-medium text-store-background-text"
           >
-            {product.variant_model === 'sku_matrix' ||
-            product.has_condition_offers ||
-            product.searchMatch?.variantId
-              ? 'Options'
-              : 'Buy'}
+            {actionLabel}
           </Link>
         </div>
       )}

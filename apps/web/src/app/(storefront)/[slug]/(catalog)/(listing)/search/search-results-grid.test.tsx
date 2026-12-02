@@ -5,14 +5,17 @@ import { SearchResultsGrid } from './search-results-grid';
 vi.mock('../products/product-index-card', () => ({
   ProductIndexCard: ({
     formattedPrice,
+    imageLoading,
     imagePriority,
     product,
   }: {
     formattedPrice: string;
+    imageLoading?: 'eager' | 'lazy';
     imagePriority?: boolean;
     product: { name: string };
   }) => (
     <article
+      data-loading={imageLoading ?? 'lazy'}
       data-priority={String(Boolean(imagePriority))}
       data-price={formattedPrice}
     >
@@ -26,7 +29,7 @@ vi.mock('./search-compare-button', () => ({
 }));
 
 describe('SearchResultsGrid', () => {
-  it('formats unavailable match prices and prioritizes the first two OgaBassey images', () => {
+  it('formats unavailable match prices, prioritizes only the LCP image, and eagerly loads the first four OgaBassey cards', () => {
     const formatter = new Intl.NumberFormat('en-NG', {
       style: 'currency',
       currency: 'NGN',
@@ -46,16 +49,25 @@ describe('SearchResultsGrid', () => {
             searchMatch: { price: undefined },
           } as never,
           { id: '3', name: 'Phone C', price: 3000 } as never,
+          { id: '4', name: 'Phone D', price: 4000 } as never,
+          { id: '5', name: 'Phone E', price: 5000 } as never,
         ]}
       />
     );
 
     const cards = container.querySelectorAll('article');
-    expect(cards).toHaveLength(3);
+    expect(cards).toHaveLength(5);
     expect(cards[0]).toHaveAttribute('data-priority', 'true');
-    expect(cards[1]).toHaveAttribute('data-priority', 'true');
+    expect(cards[0]).toHaveAttribute('data-loading', 'eager');
+    expect(cards[1]).toHaveAttribute('data-priority', 'false');
+    expect(cards[1]).toHaveAttribute('data-loading', 'eager');
     expect(cards[1]).toHaveAttribute('data-price', 'Price unavailable');
     expect(cards[2]).toHaveAttribute('data-priority', 'false');
+    expect(cards[2]).toHaveAttribute('data-loading', 'eager');
+    expect(cards[3]).toHaveAttribute('data-priority', 'false');
+    expect(cards[3]).toHaveAttribute('data-loading', 'eager');
+    expect(cards[4]).toHaveAttribute('data-priority', 'false');
+    expect(cards[4]).toHaveAttribute('data-loading', 'lazy');
     expect(screen.getByText('Phone A')).toBeInTheDocument();
   });
 });

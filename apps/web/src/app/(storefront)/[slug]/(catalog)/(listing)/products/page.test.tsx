@@ -31,7 +31,8 @@ const { mockProductsPageContent, mockConnection } = vi.hoisted(() => ({
   mockConnection: vi.fn(),
 }));
 
-vi.mock('next/image', () => ({
+vi.mock('next/image', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/image')>()),
   default: ({
     fill: _fill,
     ...props

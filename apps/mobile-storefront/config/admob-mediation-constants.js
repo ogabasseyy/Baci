@@ -9,6 +9,9 @@ const ANDROID_MEDIATION_REPOSITORIES = [
 ];
 
 // Pinned <= play-services-ads 25.0.0 for RN Kotlin 2.1 compatibility.
+// Rollout gate: keep Mintegral unmapped in AdMob Mediation Groups (dormant)
+// until Mintegral issues Ogabassey's publisher seller records and they are
+// live at https://ogabassey.com/app-ads.txt (apps/web/src/app/app-ads.txt/route.ts).
 const ANDROID_MEDIATION_DEPENDENCIES = [
   'com.google.ads.mediation:facebook:6.21.0.1',
   'com.google.ads.mediation:pangle:7.9.1.1.0',

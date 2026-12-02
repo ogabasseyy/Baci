@@ -34,6 +34,15 @@ const SAMPLE_APP_GRADLE = `dependencies {
 `;
 
 const SAMPLE_MAIN_APPLICATION = `class MainApplication : Application(), ReactApplication {
+  override val reactHost: ReactHost by lazy {
+    ExpoReactHostFactory.getDefaultReactHost(
+      context = applicationContext,
+      packageList =
+        PackageList(this).packages.apply {
+          // add(MyReactNativePackage())
+        }
+    )
+  }
   override fun onCreate() {
     super.onCreate()
     loadReactNative(this)
@@ -126,14 +135,13 @@ describe('withGoogleMobileAdsMediation', () => {
     );
 
     expect(twice).toBe(once);
+    expect(once).toContain('add(BaciAdMobMediationPrivacyPackage())');
     expect(once).toContain('configureBaciAdMobMediationPrivacy(this)');
     expect(ktPrivacy).toContain('AdSettings.setDataProcessingOptions');
     expect(ktPrivacy).toContain('AppLovinPrivacySettings.setDoNotSell');
     expect(ktPrivacy).toContain('PangleMediationAdapter.setPAConsent');
     expect(ktPrivacy).toContain('mBridgeSdk.setConsentStatus(context)');
-    expect(ktPrivacy).toContain(
-      'mBridgeSdk.setDoNotTrackStatus(context, optedOut)'
-    );
+    expect(ktPrivacy).toContain('mBridgeSdk.setDoNotTrackStatus(optedOut)');
     expect(ktDecoder).toContain('IABGPP_GppSID');
   });
 

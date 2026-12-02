@@ -109,10 +109,17 @@ function configureAppBuildGradle(contents) {
 }
 
 function configureMainApplication(contents) {
-  const result = contents.replace(
-    /\n[ \t]*configureBaciAdMobMediationPrivacy\(this\)/g,
-    ''
-  );
+  let result = contents
+    .replace(/\n[ \t]*configureBaciAdMobMediationPrivacy\(this\)/g, '')
+    .replace(/\n[ \t]*add\(BaciAdMobMediationPrivacyPackage\(\)\)/g, '');
+  const pkgAnchor =
+    /^([ \t]*)(PackageList\(this\)\.packages\.apply\s*\{(?:\s*\n[ \t]*\/\/[^\n]*)*)/m;
+  if (pkgAnchor.test(result)) {
+    result = result.replace(
+      pkgAnchor,
+      '$1$2\n$1  add(BaciAdMobMediationPrivacyPackage())'
+    );
+  }
   const onCreateAnchor = /^([ \t]*)(loadReactNative\(this\))/m;
   if (!onCreateAnchor.test(result)) {
     throw new Error(

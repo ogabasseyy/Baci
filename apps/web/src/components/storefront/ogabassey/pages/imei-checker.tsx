@@ -185,6 +185,7 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
         pendingCanResume={pendingLookup.canResume}
         checkError={error}
         fundingCurrency={fundingCurrency}
+        paymentCurrency={activePaymentCurrency}
         needsSignIn={needsSignIn}
         needsWalletFunding={needsWalletFunding}
         lookupId={resultLookupId}

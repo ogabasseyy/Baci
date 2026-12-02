@@ -35,6 +35,7 @@ interface OgabasseyImeiResultsProps {
   needsSignIn?: boolean;
   needsWalletFunding?: boolean;
   fundingCurrency?: ImeiPaymentCurrency;
+  paymentCurrency?: ImeiPaymentCurrency;
 }
 
 export function OgabasseyImeiResults({
@@ -50,6 +51,7 @@ export function OgabasseyImeiResults({
   needsSignIn = false,
   needsWalletFunding = false,
   fundingCurrency = 'NGN',
+  paymentCurrency = 'NGN',
 }: OgabasseyImeiResultsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -185,6 +187,7 @@ export function OgabasseyImeiResults({
             <ImeiBlacklistCheckAction
               isChecking={isChecking}
               onCheck={onCheckBlacklist}
+              paymentCurrency={paymentCurrency}
             />
           ) : null}
         </div>

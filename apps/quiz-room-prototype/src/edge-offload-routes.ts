@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
+import { handleEdgeCheckInPost } from './edge-check-in';
 import { parseEventsSnapshotPayload } from './events-edge-cache';
 import {
   deleteCachedRawSnapshot,
@@ -42,6 +43,7 @@ export interface EdgeOffloadRouteDeps {
     headers?: Record<string, string>
   ) => Response;
   coordinatorSecret?: string;
+  deviceHashPepper?: string;
   supabaseUrl?: string;
   ticketSecret?: string;
 }
@@ -241,6 +243,11 @@ export async function handleEdgeOffloadRoute(
     return deps.jsonResponse(challenge, 200, {
       'Access-Control-Allow-Origin': '*',
     });
+  }
+
+  const checkInMatch = /^\/api\/quiz\/events\/([^/]+)\/check-in$/.exec(path);
+  if (request.method === 'POST' && checkInMatch?.[1]) {
+    return handleEdgeCheckInPost(request, url, checkInMatch[1], deps);
   }
 
   return null;

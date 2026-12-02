@@ -6,15 +6,12 @@ import {
 import { getQuizAttestationHeaders } from './quiz-app-attestation';
 import { runWithEdgeAttestationRetry } from './quiz-edge-events';
 import {
-  clearQuizEdgeSession,
-  getQuizEdgeSession,
-  getQuizEdgeSessionForAttempt,
   type QuizEdgeCheckInSession,
   quizEdgeCheckInResponseSchema,
-  resolveQuizEdgeSessionForAttempt,
   saveQuizEdgeAttemptSession,
   saveQuizEdgeSession,
 } from './quiz-edge-session';
+import { saveQuizPlayerPass, tryEdgeCheckIn } from './quiz-player-pass';
 import {
   getQuizAppMetadata,
   QUIZ_CONTRACT_HEADER,
@@ -44,7 +41,7 @@ export {
   type QuizEdgeCheckInSession,
   quizEdgeCheckInResponseSchema,
   resolveQuizEdgeSessionForAttempt,
-};
+} from './quiz-edge-session';
 
 export async function checkInQuizEdgeEvent(
   input: StartQuizAttemptV2Input & { checkInRequestId: string }
@@ -57,6 +54,21 @@ export async function checkInQuizEdgeEvent(
     );
   }
   const { appVersion, platform } = getQuizAppMetadata();
+  const checkInBody = {
+    acceptedRulesVersion: input.acceptedRulesVersion,
+    appVersion,
+    checkInRequestId: input.checkInRequestId,
+    expectedUserId: input.expectedUserId,
+    integrityTier: input.integrityTier,
+    platform,
+    termsAccepted: input.termsAccepted,
+  };
+  const edgeAdmitted = await tryEdgeCheckIn({ ...input, body: checkInBody });
+  if (edgeAdmitted) {
+    saveQuizEdgeSession(input.eventId, edgeAdmitted);
+    return edgeAdmitted;
+  }
+
   const attestationHeaders =
     input.mode === 'live'
       ? await getQuizAttestationHeaders(input.eventId, {
@@ -70,15 +82,7 @@ export async function checkInQuizEdgeEvent(
     {
       method: 'POST',
       headers: attestationHeaders ?? undefined,
-      body: JSON.stringify({
-        acceptedRulesVersion: input.acceptedRulesVersion,
-        appVersion,
-        checkInRequestId: input.checkInRequestId,
-        expectedUserId: input.expectedUserId,
-        integrityTier: input.integrityTier,
-        platform,
-        termsAccepted: input.termsAccepted,
-      }),
+      body: JSON.stringify(checkInBody),
     },
     quizEdgeCheckInResponseSchema,
     {
@@ -87,6 +91,9 @@ export async function checkInQuizEdgeEvent(
       expectedUserId: input.expectedUserId,
     }
   );
+  if (admitted.playerPass && input.expectedUserId) {
+    saveQuizPlayerPass(input.expectedUserId, admitted.playerPass);
+  }
 
   const session: QuizEdgeCheckInSession = {
     ...admitted,

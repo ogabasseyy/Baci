@@ -32,6 +32,7 @@ import {
   getQuizTicketSecret,
 } from '@/lib/quiz/quiz-edge-config';
 import { signQuizEdgeAdmissionTicket } from '@/lib/quiz/quiz-edge-ticket';
+import { signQuizPlayerPass } from '@/lib/quiz/quiz-player-pass';
 import { QuizProductionNotApprovedError } from '@/lib/quiz-compliance-gate';
 import {
   quizEdgeAdmissionRpcResultSchema,
@@ -181,6 +182,17 @@ export async function POST(
     ticketSecret
   );
 
+  const playerPass = signQuizPlayerPass(
+    {
+      userId: admission.userId,
+      customerId: admission.customerId,
+      merchantId: admission.merchantId,
+      leaderboardUsername: admission.leaderboardUsername,
+      ageVerified: true,
+    },
+    ticketSecret
+  );
+
   return withCookie(
     NextResponse.json(
       {
@@ -198,6 +210,7 @@ export async function POST(
         backendMode: 'edge_rooms' as const,
         edgeBaseUrl,
         ticket,
+        playerPass,
       },
       { status: 200 }
     )

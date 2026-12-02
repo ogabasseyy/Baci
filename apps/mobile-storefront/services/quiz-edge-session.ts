@@ -16,6 +16,7 @@ export const quizEdgeCheckInResponseSchema = z.object({
   backendMode: z.literal('edge_rooms'),
   edgeBaseUrl: z.string().url(),
   ticket: z.string().startsWith('bqt1.'),
+  playerPass: z.string().startsWith('bqp1.').optional(),
 });
 
 export type QuizEdgeCheckInSession = z.infer<

@@ -1,0 +1,129 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase } from '@/lib/supabase';
+import {
+  type QuizEdgeCheckInSession,
+  quizEdgeCheckInResponseSchema,
+} from './quiz-edge-session';
+import {
+  isSafeQuizEdgeBaseUrl,
+  QUIZ_CONTRACT_HEADER,
+  QUIZ_CONTRACT_VERSION,
+  QUIZ_EDGE_READ_TIMEOUT_MS,
+} from './quiz-request';
+
+const PLAYER_PASS_PREFIX = '@baci/quiz-player-pass:';
+const memoryPasses = new Map<string, string>();
+
+export function saveQuizPlayerPass(userId: string, pass: string): void {
+  if (!userId || !pass.startsWith('bqp1.')) return;
+  memoryPasses.set(userId, pass);
+  AsyncStorage.setItem(`${PLAYER_PASS_PREFIX}${userId}`, pass).catch(
+    () => undefined
+  );
+}
+
+export async function getCachedQuizPlayerPass(
+  userId: string
+): Promise<string | null> {
+  if (!userId) return null;
+  const cached = memoryPasses.get(userId);
+  if (cached) return cached;
+  try {
+    const stored = await AsyncStorage.getItem(`${PLAYER_PASS_PREFIX}${userId}`);
+    if (stored?.startsWith('bqp1.')) {
+      memoryPasses.set(userId, stored);
+      return stored;
+    }
+  } catch {
+    // Storage read failure falls back cleanly to origin check-in.
+  }
+  return null;
+}
+
+export function clearQuizPlayerPass(userId: string): void {
+  if (!userId) return;
+  memoryPasses.delete(userId);
+  AsyncStorage.removeItem(`${PLAYER_PASS_PREFIX}${userId}`).catch(
+    () => undefined
+  );
+}
+
+function getConfiguredQuizEdgeUrl(): string | null {
+  const raw = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL?.trim();
+  if (!raw || !isSafeQuizEdgeBaseUrl(raw)) return null;
+  return raw.replace(/\/+$/, '');
+}
+
+/**
+ * Attempts a zero-Supabase Cloudflare Edge check-in for live quiz events when
+ * `EXPO_PUBLIC_QUIZ_EDGE_URL` is configured and the player holds a cached
+ * 30-day HMAC-signed Quiz Player Pass (`bqp1...`). Returns `null` to fall back
+ * cleanly to origin check-in whenever the pass is missing/expired or edge
+ * declines (e.g. test mode, uncached event, or network/5xx).
+ */
+export async function tryEdgeCheckIn(params: {
+  baseUrl?: string;
+  mode?: 'live' | 'test';
+  eventId: string;
+  expectedUserId?: string;
+  deviceFingerprint?: string;
+  body: Record<string, unknown>;
+}): Promise<QuizEdgeCheckInSession | null> {
+  const { baseUrl, mode, eventId, expectedUserId, deviceFingerprint, body } =
+    params;
+  if (mode !== 'live' || baseUrl) return null;
+  const edgeBaseUrl = getConfiguredQuizEdgeUrl();
+  if (!edgeBaseUrl || !expectedUserId || !deviceFingerprint) return null;
+
+  const playerPass = await getCachedQuizPlayerPass(expectedUserId);
+  if (!playerPass) return null;
+
+  let accessToken: string | null = null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token && data.session.user.id === expectedUserId) {
+      accessToken = data.session.access_token;
+    }
+  } catch {
+    return null;
+  }
+  if (!accessToken) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), QUIZ_EDGE_READ_TIMEOUT_MS);
+  try {
+    const response = await fetch(
+      `${edgeBaseUrl}/api/quiz/events/${encodeURIComponent(eventId)}/check-in`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          [QUIZ_CONTRACT_HEADER]: QUIZ_CONTRACT_VERSION,
+          'X-Baci-Quiz-Device-Fingerprint': deviceFingerprint,
+          'X-Baci-Quiz-Player-Pass': playerPass,
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      }
+    );
+    if (response.status === 401 || response.status === 403) {
+      clearQuizPlayerPass(expectedUserId);
+      return null;
+    }
+    if (!response.ok) return null;
+    const payload = await response.json().catch(() => null);
+    const parsed = quizEdgeCheckInResponseSchema.safeParse(payload);
+    if (!parsed.success) return null;
+    return {
+      ...parsed.data,
+      edgeBaseUrl: parsed.data.edgeBaseUrl.replace(/\/$/, ''),
+      expectedUserId,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

@@ -1,0 +1,117 @@
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
+import {
+  clearQuizPlayerPass,
+  getCachedQuizPlayerPass,
+  saveQuizPlayerPass,
+  tryEdgeCheckIn,
+} from './quiz-player-pass';
+
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(async () => null),
+  setItem: jest.fn(async () => undefined),
+  removeItem: jest.fn(async () => undefined),
+}));
+
+jest.mock('@/lib/supabase', () => ({
+  supabase: {
+    auth: {
+      getSession: jest.fn(async () => ({
+        data: {
+          session: {
+            access_token: 'supa-access-token',
+            user: { id: 'user-1' },
+          },
+        },
+      })),
+    },
+  },
+}));
+
+const VALID_SESSION = {
+  admissionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  eventId: '11111111-1111-4111-8111-111111111111',
+  merchantId: '22222222-2222-4222-8222-222222222222',
+  roomId: 'room-0001',
+  roomIndex: 0,
+  leaderboardUsername: 'Ada',
+  maxAttempts: 1,
+  startsAt: '2026-12-01T09:00:00.000Z',
+  endsAt: '2026-12-01T09:15:00.000Z',
+  rulesVersion: 'v2',
+  reused: false,
+  backendMode: 'edge_rooms' as const,
+  edgeBaseUrl: 'https://quiz-edge.example.workers.dev',
+  ticket: 'bqt1.payload.sig',
+};
+
+describe('quiz-player-pass and tryEdgeCheckIn', () => {
+  const originalUrl = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    clearQuizPlayerPass('user-1');
+    process.env.EXPO_PUBLIC_QUIZ_EDGE_URL =
+      'https://quiz-edge.example.workers.dev';
+  });
+
+  afterEach(() => {
+    process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = originalUrl;
+    global.fetch = originalFetch;
+  });
+
+  it('checks in directly on Cloudflare when a cached bqp1 pass exists', async () => {
+    saveQuizPlayerPass('user-1', 'bqp1.payload.sig');
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => VALID_SESSION,
+    })) as unknown as typeof fetch;
+
+    const result = await tryEdgeCheckIn({
+      mode: 'live',
+      eventId: VALID_SESSION.eventId,
+      expectedUserId: 'user-1',
+      deviceFingerprint: 'a'.repeat(64),
+      body: { termsAccepted: true },
+    });
+
+    expect(result?.ticket).toBe('bqt1.payload.sig');
+    expect(global.fetch).toHaveBeenCalledWith(
+      `https://quiz-edge.example.workers.dev/api/quiz/events/${VALID_SESSION.eventId}/check-in`,
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'X-Baci-Quiz-Player-Pass': 'bqp1.payload.sig',
+          Authorization: 'Bearer supa-access-token',
+        }),
+      })
+    );
+  });
+
+  it('clears the cached pass on 401 and returns null so origin fallback runs', async () => {
+    saveQuizPlayerPass('user-1', 'bqp1.expired.sig');
+    global.fetch = jest.fn(async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({ code: 'QUIZ_PLAYER_PASS_EXPIRED' }),
+    })) as unknown as typeof fetch;
+
+    const result = await tryEdgeCheckIn({
+      mode: 'live',
+      eventId: VALID_SESSION.eventId,
+      expectedUserId: 'user-1',
+      deviceFingerprint: 'a'.repeat(64),
+      body: { termsAccepted: true },
+    });
+
+    expect(result).toBeNull();
+    expect(await getCachedQuizPlayerPass('user-1')).toBeNull();
+  });
+});

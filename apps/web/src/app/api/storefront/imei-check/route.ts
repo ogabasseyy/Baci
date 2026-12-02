@@ -114,15 +114,6 @@ export async function POST(request: NextRequest) {
         400
       );
     }
-    if (bodyParse.data.paymentCurrency === 'USDT' && !isUsdtWalletEnabled()) {
-      return json(
-        errorBody({
-          code: 'USDT_WALLET_DISABLED',
-          error: 'USDT wallet payments are not available',
-        }),
-        403
-      );
-    }
     const merchantResolution = await resolveStorefrontMerchantFromRequest({
       fallbackIdentifier: bodyParse.data.merchantSlug,
       lookupError: 'Failed to validate storefront host',
@@ -251,6 +242,16 @@ export async function POST(request: NextRequest) {
     );
     const replay = replayFor(existingLookup, bodyParse.data, replayContext);
     if (replay) return replay;
+
+    if (bodyParse.data.paymentCurrency === 'USDT' && !isUsdtWalletEnabled()) {
+      return json(
+        errorBody({
+          code: 'USDT_WALLET_DISABLED',
+          error: 'USDT wallet payments are not available',
+        }),
+        403
+      );
+    }
 
     const prepared = await prepareImeiProvider({
       access: supabaseAdmin,

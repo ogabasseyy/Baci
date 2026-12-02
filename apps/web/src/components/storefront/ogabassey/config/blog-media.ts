@@ -23,18 +23,19 @@ export const BLOG_HERO_IMAGE_QUALITY = 35;
  * Keep this aligned with the preload hint so the browser selects the same
  * responsive candidate it discovers early.
  */
-// Intentional Slow-4G LCP underspec on mobile (<769px): capping to `250px`
+// Intentional Slow-4G LCP underspec on mobile (<768px): capping to `250px`
 // yields ~2.1x effective DPR on a 358px slot and selects `750w` AVIF at q=35
 // (12.7 KB) instead of `1080w` at q=50 (34.4 KB) without reducing desktop sharpness.
 export const BLOG_POST_HERO_IMAGE_SIZES =
-  '(max-width: 768px) 250px, (max-width: 1200px) calc(100vw - 112px), 1056px';
+  '(max-width: 767px) 250px, (max-width: 1200px) calc(100vw - 112px), 1056px';
 
 /**
- * Fallback preload width for the blog post hero. `sizes` still drives the
- * browser's final candidate selection via `imageSrcSet`; this only sets the
- * positional `href` React emits for the preload link.
+ * Fallback preload width for the blog post hero. Aligned to the `750w` mobile
+ * candidate (matching `BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH`) so mobile
+ * never preloads a `1200w` fallback when `<picture>` selects `750w`; `sizes`
+ * still drives desktop candidate selection via `imageSrcSet`.
  */
-export const BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH = 1200;
+export const BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH = 750;
 
 /**
  * Width bounds and intrinsic `16:9` dimensions for the blog post hero.

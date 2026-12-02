@@ -17,7 +17,7 @@ export function generateMetadata(props: PageProps): Promise<Metadata> {
 }
 
 function CategoryListingRuntime(props: PageProps) {
-  return <CategoryPageContent {...props} />;
+  return <CategoryPageContent {...props} emitStaticQuerySeoTags />;
 }
 
 export default function CategoryPageRoute(props: PageProps) {

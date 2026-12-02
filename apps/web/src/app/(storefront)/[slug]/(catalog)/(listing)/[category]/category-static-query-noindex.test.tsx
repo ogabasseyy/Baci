@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
+  renderStaticCategoryQueryHeadTags,
   shouldEmitStaticCategoryQueryNoindex,
   withStaticCategoryNoindexMeta,
 } from './category-static-query-noindex';
@@ -20,6 +21,53 @@ describe('category-static-query-noindex', () => {
     ).toBe(true);
   });
 
+  it('exempts curated graphics hubs (trustedGraphics or enabled=false) from query noindex', () => {
+    expect(
+      shouldEmitStaticCategoryQueryNoindex(
+        'ogabassey.com',
+        { graphics: ['RTX 4070'], page: '1' },
+        { enabled: true, trustedGraphics: true }
+      )
+    ).toBe(false);
+    expect(
+      shouldEmitStaticCategoryQueryNoindex(
+        'ogabassey.com',
+        { graphics: ['RTX 4070'], page: '1' },
+        { enabled: false, trustedGraphics: false }
+      )
+    ).toBe(false);
+
+    const curatedHubHtml = renderToStaticMarkup(
+      renderStaticCategoryQueryHeadTags({
+        currentPage: 1,
+        enabled: false,
+        paginatedCategoryUrl:
+          'https://ogabassey.com/gaming-laptops/graphics/rtx-4070',
+        searchParams: { graphics: ['RTX 4070'], page: '1' },
+        slug: 'ogabassey.com',
+        trustedGraphics: true,
+      })
+    );
+    expect(curatedHubHtml).toBe('');
+  });
+
+  it('emits a self-referencing canonical link for static OgaBassey paginated page 2+ URLs', () => {
+    const page2Html = renderToStaticMarkup(
+      renderStaticCategoryQueryHeadTags({
+        currentPage: 2,
+        enabled: true,
+        paginatedCategoryUrl: 'https://ogabassey.com/smartphones?page=2',
+        searchParams: { page: '2' },
+        slug: 'ogabassey.com',
+        trustedGraphics: false,
+      })
+    );
+    expect(page2Html).toContain(
+      '<link href="https://ogabassey.com/smartphones?page=2" rel="canonical"/>'
+    );
+    expect(page2Html).not.toContain('noindex');
+  });
+
   it('returns false for clean static OgaBassey category URLs and non-static tenants', () => {
     expect(shouldEmitStaticCategoryQueryNoindex('ogabassey.com', {})).toBe(
       false
@@ -34,17 +82,22 @@ describe('category-static-query-noindex', () => {
     ).toBe(false);
   });
 
-  it('wraps not-found content with a noindex meta tag only for static OgaBassey tenants', () => {
+  it('wraps not-found content with a noindex meta tag only when enabled for static OgaBassey tenants', () => {
     const staticHtml = renderToStaticMarkup(
-      withStaticCategoryNoindexMeta('ogabassey.com', <p>Missing page</p>)
+      withStaticCategoryNoindexMeta('ogabassey.com', <p>Missing page</p>, true)
     );
     expect(staticHtml).toContain(
       '<meta content="noindex, follow" name="robots"/>'
     );
     expect(staticHtml).toContain('<p>Missing page</p>');
 
+    const disabledHtml = renderToStaticMarkup(
+      withStaticCategoryNoindexMeta('ogabassey.com', <p>Missing page</p>, false)
+    );
+    expect(disabledHtml).toBe('<p>Missing page</p>');
+
     const dynamicHtml = renderToStaticMarkup(
-      withStaticCategoryNoindexMeta('zorvexa', <p>Missing page</p>)
+      withStaticCategoryNoindexMeta('zorvexa', <p>Missing page</p>, true)
     );
     expect(dynamicHtml).not.toContain('noindex');
     expect(dynamicHtml).toBe('<p>Missing page</p>');

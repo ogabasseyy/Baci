@@ -47,10 +47,10 @@ describe('blog media config', () => {
   });
 
   it('exposes responsive sizes, intrinsic 16:9 dimensions, and 384-2048w bounds for the blog post hero', () => {
-    expect(BLOG_POST_HERO_IMAGE_SIZES).toContain('(max-width: 768px) 250px');
+    expect(BLOG_POST_HERO_IMAGE_SIZES).toContain('(max-width: 767px) 250px');
     expect(BLOG_POST_HERO_IMAGE_SIZES).toContain('1056px');
     expect(pickCandidateWidth(250 * 3)).toBe(750);
-    expect(BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH).toBe(1200);
+    expect(BLOG_POST_HERO_IMAGE_PRELOAD_WIDTH).toBe(750);
     expect(BLOG_POST_HERO_MIN_SRCSET_WIDTH).toBe(384);
     expect(BLOG_POST_HERO_MAX_SRCSET_WIDTH).toBe(2048);
     expect(BLOG_POST_HERO_IMAGE_WIDTH).toBe(1200);

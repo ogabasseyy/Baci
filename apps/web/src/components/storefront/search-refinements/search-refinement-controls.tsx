@@ -138,7 +138,7 @@ export function SearchRefinementControls({
     categories,
     getSearchCurrencyFormatter(currency).format
   );
-  const sortLabel = getSearchSortLabel(criteria.sort);
+  const sortLabel = getSearchSortLabel(criteria.sort) ?? 'Relevance';
 
   return (
     <div aria-busy={pending}>
@@ -172,7 +172,7 @@ export function SearchRefinementControls({
         >
           <button
             type="button"
-            aria-label={sortLabel ? `Sort by: ${sortLabel}` : 'Sort'}
+            aria-label={`Sort by: ${sortLabel}`}
             className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 px-3"
             onClick={() => {
               trigger.current =

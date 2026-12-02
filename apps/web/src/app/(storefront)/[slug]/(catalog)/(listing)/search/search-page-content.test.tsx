@@ -50,14 +50,17 @@ vi.mock('../products/product-index-card', () => ({
   ProductIndexCard: ({
     pathPrefix,
     product,
+    imageLoading,
     imagePriority,
   }: {
     pathPrefix: string;
     product: { name: string };
+    imageLoading?: 'eager' | 'lazy';
     imagePriority?: boolean;
   }) => (
     <article
       aria-label={product.name}
+      data-image-loading={imageLoading ?? 'lazy'}
       data-image-priority={String(Boolean(imagePriority))}
     >
       <span>{product.name}</span>
@@ -137,12 +140,25 @@ describe('SearchPageContent', () => {
         searchParams: Promise.resolve({ q: 'iphone' }),
       })) as React.ReactElement
     );
-    const expected = slug === 'ogabassey' ? 'true' : 'false';
+    const isOgabassey = slug === 'ogabassey';
     const articles = screen.getAllByRole('article');
     expect(articles).toHaveLength(5);
-    for (const article of articles.slice(0, 4)) {
-      expect(article).toHaveAttribute('data-image-priority', expected);
+    expect(articles[0]).toHaveAttribute(
+      'data-image-priority',
+      String(isOgabassey)
+    );
+    expect(articles[0]).toHaveAttribute(
+      'data-image-loading',
+      isOgabassey ? 'eager' : 'lazy'
+    );
+    for (const article of articles.slice(1, 4)) {
+      expect(article).toHaveAttribute('data-image-priority', 'false');
+      expect(article).toHaveAttribute(
+        'data-image-loading',
+        isOgabassey ? 'eager' : 'lazy'
+      );
     }
     expect(articles[4]).toHaveAttribute('data-image-priority', 'false');
+    expect(articles[4]).toHaveAttribute('data-image-loading', 'lazy');
   });
 });

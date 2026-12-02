@@ -242,4 +242,15 @@ it('assigns explicit id, name, and label associations to every filter form contr
     ids.add(id ?? '');
   }
   expect(ids.size).toBe(expectedControls.length);
+
+  // Filtering the brand list must not shift an existing brand checkbox's ID.
+  const samsungBeforeFilter = screen
+    .getByRole('checkbox', { name: 'Samsung' })
+    .getAttribute('id');
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search brands' }), {
+    target: { value: 'Sam' },
+  });
+  expect(
+    screen.getByRole('checkbox', { name: 'Samsung' }).getAttribute('id')
+  ).toBe(samsungBeforeFilter);
 });

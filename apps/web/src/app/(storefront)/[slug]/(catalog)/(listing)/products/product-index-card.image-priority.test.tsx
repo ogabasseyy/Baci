@@ -71,6 +71,20 @@ describe('ProductIndexCard imagePriority and CDN format negotiation', () => {
     );
   });
 
+  it('supports eager loading without elevating fetchPriority for non-LCP above-the-fold cards', () => {
+    render(
+      <ProductIndexCard
+        formattedPrice="₦550,000"
+        pathPrefix=""
+        product={makeProduct()}
+        imageLoading="eager"
+      />
+    );
+    const img = screen.getByRole('img');
+    expect(img).toHaveAttribute('loading', 'eager');
+    expect(img).toHaveAttribute('fetchpriority', 'auto');
+  });
+
   it('keeps ordinary cards lazy rather than competing with first-screen images', () => {
     render(
       <ProductIndexCard

@@ -221,3 +221,16 @@ it('restores the committed query before applying a filter to its results', () =>
   expect(push).toHaveBeenLastCalledWith('/oga/search?q=phone&brand=Apple');
   expect(input).toHaveValue('phone');
 });
+
+it('falls back the mobile sort button visible text and accessible name to Relevance for unknown sort values', () => {
+  render(
+    <SearchRefinementControls
+      {...props}
+      criteria={{ ...props.criteria, sort: 'unknown_sort' as never }}
+    />
+  );
+  const sortButton = within(
+    screen.getByRole('toolbar', { name: 'Sort and filter results' })
+  ).getByRole('button', { name: 'Sort by: Relevance' });
+  expect(sortButton).toHaveTextContent('Relevance');
+});

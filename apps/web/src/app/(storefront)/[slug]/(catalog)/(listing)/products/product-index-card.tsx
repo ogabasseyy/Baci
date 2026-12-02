@@ -20,8 +20,10 @@ interface ProductIndexCardProps {
   product: NormalizedProduct;
   modern?: boolean;
   footer?: ReactNode;
-  /** Opt in only for a measured first-screen LCP candidate. */
+  /** Opt in only for a measured first-screen LCP candidate (`eager` + `fetchPriority="high"`). */
   imagePriority?: boolean;
+  /** Override image loading strategy without elevating `fetchPriority` (e.g. above-the-fold non-LCP cards). */
+  imageLoading?: 'eager' | 'lazy';
   headingLevel?: 'h2' | 'h3';
   posInSet?: number;
   setSize?: number;
@@ -96,6 +98,7 @@ export function ProductIndexCard({
   modern = false,
   footer,
   imagePriority = false,
+  imageLoading,
   headingLevel = 'h3',
   posInSet,
   setSize,
@@ -174,7 +177,7 @@ export function ProductIndexCard({
               }
               width={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
               height={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
-              loading={imagePriority ? 'eager' : 'lazy'}
+              loading={imagePriority ? 'eager' : (imageLoading ?? 'lazy')}
               fetchPriority={imagePriority ? 'high' : 'auto'}
               sizes={STOREFRONT_PRODUCT_CARD_IMAGE_SIZES}
               maxSrcSetWidth={STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH}

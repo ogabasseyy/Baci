@@ -4,7 +4,10 @@ import { deduplicateFacetChoices, isSameFacetChoice } from '@baci/shared/lib';
 import { useEffect, useId, useState } from 'react';
 import { getSearchCurrencyFormatter } from './search-currency';
 import type { RefinementDraft } from './search-refinement-draft';
-import { getSearchRefinementFieldIds } from './search-refinement-field-ids';
+import {
+  buildSearchRefinementBrandIds,
+  getSearchRefinementFieldIds,
+} from './search-refinement-field-ids';
 import { RefinementGroup } from './search-refinement-group';
 
 const CONDITION_LABELS: Record<
@@ -33,7 +36,8 @@ export function SearchRefinementFields({
   categories: { id: string; name: string }[];
   onPriceApply?: () => void;
 }) {
-  const fieldIds = getSearchRefinementFieldIds(useId());
+  const fieldPrefix = useId();
+  const fieldIds = getSearchRefinementFieldIds(fieldPrefix);
   const symbol =
     getSearchCurrencyFormatter(currency)
       .formatToParts(0)
@@ -47,8 +51,10 @@ export function SearchRefinementFields({
   const [brandQuery, setBrandQuery] = useState('');
   // Facet spellings first so draft values resolve to the returned
   // spelling; the SQL filter folds case, so the choices must too.
-  const visible = deduplicateFacetChoices([...brands, ...draft.brands]).filter(
-    (brand) => brand.toLowerCase().includes(brandQuery.toLowerCase())
+  const allBrands = deduplicateFacetChoices([...brands, ...draft.brands]);
+  const brandOptionIds = buildSearchRefinementBrandIds(fieldPrefix, allBrands);
+  const visible = allBrands.filter((brand) =>
+    brand.toLowerCase().includes(brandQuery.toLowerCase())
   );
   const visibleProcessors = deduplicateFacetChoices([
     ...processors,
@@ -165,8 +171,9 @@ export function SearchRefinementFields({
           </p>
         )}
         <div className="mt-2 space-y-1">
-          {visible.map((brand, index) => {
-            const brandOptionId = fieldIds.brandOption(index);
+          {visible.map((brand) => {
+            const brandOptionId =
+              brandOptionIds.get(brand) ?? `${fieldPrefix}-brand-option`;
             return (
               <label
                 key={brand}

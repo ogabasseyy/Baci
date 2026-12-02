@@ -32,7 +32,10 @@ export function SearchResultsGrid({
               formattedPrice={formattedPrice}
               pathPrefix={pathPrefix}
               product={product}
-              imagePriority={merchantSlug === 'ogabassey' && index < 4}
+              imagePriority={merchantSlug === 'ogabassey' && index === 0}
+              imageLoading={
+                merchantSlug === 'ogabassey' && index < 4 ? 'eager' : 'lazy'
+              }
               modern
               footer={
                 <SearchCompareButton

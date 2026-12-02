@@ -119,11 +119,10 @@ function createPreviewRuntime(
           bootstrap:
             'bootstrap' in launch && launch.bootstrap
               ? {
-                  ...(ownerMerchantSlug &&
-                  !(launch.bootstrap as PublicBootstrap).merchantSlug
+                  ...(launch.bootstrap as PublicBootstrap),
+                  ...(ownerMerchantSlug
                     ? { merchantSlug: ownerMerchantSlug }
                     : {}),
-                  ...(launch.bootstrap as PublicBootstrap),
                 }
               : {
                   ...(ownerMerchantSlug

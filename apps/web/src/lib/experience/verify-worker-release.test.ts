@@ -25,5 +25,14 @@ describe('verifyCompiledWorkerRelease', () => {
     expect(() => verifyCompiledWorkerRelease(tamperedClient)).toThrow(
       'BUILD_FAILED'
     );
+
+    // Recomputes gzip sizes rather than trusting understated sandbox metrics
+    const understatedMetrics = {
+      ...valid,
+      metrics: { ...valid.metrics, workerGzipBytes: 1, clientGzipBytes: 1 },
+    };
+    expect(
+      verifyCompiledWorkerRelease(understatedMetrics).metrics.workerGzipBytes
+    ).toBeGreaterThan(10);
   });
 });

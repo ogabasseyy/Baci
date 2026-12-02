@@ -1,10 +1,16 @@
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import {
   type VerifiedWorkerRelease,
   verifiedWorkerReleaseSchema,
 } from '@/schemas/experience-worker-release';
 
 export type { VerifiedWorkerRelease };
+
+const MAX_WORKER_GZIP_BYTES = 1024 * 1024;
+const MAX_CLIENT_GZIP_BYTES = 150 * 1024;
+const MAX_CSS_RAW_BYTES = 256 * 1024;
+const MAX_CSS_GZIP_BYTES = 50 * 1024;
 
 function sha256Chunks(chunks: readonly string[]): string {
   const hash = createHash('sha256');
@@ -33,9 +39,26 @@ export function verifyCompiledWorkerRelease(
   const cssRawBytes = Buffer.byteLength(release.cssCode, 'utf8');
   if (
     workerRawBytes + clientRawBytes + cssRawBytes > 16 * 1024 * 1024 ||
+    cssRawBytes > MAX_CSS_RAW_BYTES ||
     release.metrics.workerRawBytes !== workerRawBytes ||
     release.metrics.clientRawBytes !== clientRawBytes ||
     release.metrics.cssRawBytes !== cssRawBytes
+  ) {
+    throw new Error('BUILD_FAILED');
+  }
+  const workerGzipBytes = gzipSync(
+    Buffer.from(release.workerCode, 'utf8')
+  ).byteLength;
+  const clientGzipBytes = gzipSync(
+    Buffer.from(release.clientCode, 'utf8')
+  ).byteLength;
+  const cssGzipBytes = gzipSync(
+    Buffer.from(release.cssCode, 'utf8')
+  ).byteLength;
+  if (
+    workerGzipBytes > MAX_WORKER_GZIP_BYTES ||
+    clientGzipBytes > MAX_CLIENT_GZIP_BYTES ||
+    cssGzipBytes > MAX_CSS_GZIP_BYTES
   ) {
     throw new Error('BUILD_FAILED');
   }
@@ -69,5 +92,15 @@ export function verifyCompiledWorkerRelease(
     throw new Error('BUILD_FAILED');
   }
 
-  return release;
+  return {
+    ...release,
+    metrics: {
+      workerRawBytes,
+      workerGzipBytes,
+      clientRawBytes,
+      clientGzipBytes,
+      cssRawBytes,
+      cssGzipBytes,
+    },
+  };
 }

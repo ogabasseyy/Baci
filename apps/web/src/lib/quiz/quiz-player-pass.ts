@@ -100,6 +100,7 @@ export async function syncOriginAdmissionToEdge(params: {
   checkInRequestId: string;
   normalizedEmailHash?: string;
   retentionExpiresAtMs?: number;
+  provisional?: boolean;
   fetchImpl?: typeof fetch;
 }): Promise<OriginEdgeAdmissionSyncResult> {
   const fetchImpl = params.fetchImpl ?? fetch;
@@ -128,15 +129,25 @@ export async function syncOriginAdmissionToEdge(params: {
           ...(params.retentionExpiresAtMs !== undefined
             ? { retentionExpiresAtMs: params.retentionExpiresAtMs }
             : {}),
+          ...(params.provisional ? { provisional: true } : {}),
         }),
         signal: controller.signal,
       }
     );
     if (res.ok) {
       const data = (await res.json().catch(() => null)) as {
+        ok?: unknown;
         reused?: unknown;
       } | null;
-      return { ok: true, reused: data?.reused === true };
+      if (data?.ok !== true || typeof data.reused !== 'boolean') {
+        return {
+          ok: false,
+          status: 502,
+          code: 'QUIZ_ADMISSION_SYNC_INVALID_RESPONSE',
+          error: 'Edge admission sync returned an invalid response',
+        };
+      }
+      return { ok: true, reused: data.reused };
     }
     const err = (await res.json().catch(() => null)) as {
       code?: string;
@@ -160,11 +171,48 @@ export async function syncOriginAdmissionToEdge(params: {
   }
 }
 
+async function postEdgeAdmissionActionWithRetry(
+  edgeBaseUrl: string,
+  coordinatorSecret: string,
+  payload: Record<string, unknown>,
+  fetchImpl: typeof fetch = fetch
+): Promise<boolean> {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3_000);
+    try {
+      const res = await fetchImpl(
+        `${edgeBaseUrl.replace(/\/+$/, '')}/api/quiz/admin/edge-admission-sync`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${coordinatorSecret}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        }
+      );
+      if (res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          ok?: unknown;
+        } | null;
+        if (data?.ok === true) return true;
+      }
+    } catch {
+      // Retry transient failure.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return false;
+}
+
 /**
- * Releases a fresh edge admission reservation when the subsequent origin
- * PostgreSQL check-in RPC fails. Best-effort and guarded by `checkInRequestId`.
+ * Releases a provisional edge reservation when the origin PostgreSQL RPC rolls back.
+ * Retries up to 3 times; any surviving provisional reservation also auto-expires in 30s.
  */
-export async function releaseOriginAdmissionOnEdge(params: {
+export function releaseOriginAdmissionOnEdge(params: {
   edgeBaseUrl: string;
   coordinatorSecret: string;
   eventId: string;
@@ -172,31 +220,44 @@ export async function releaseOriginAdmissionOnEdge(params: {
   checkInRequestId: string;
   fetchImpl?: typeof fetch;
 }): Promise<boolean> {
-  const fetchImpl = params.fetchImpl ?? fetch;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3_000);
-  try {
-    const res = await fetchImpl(
-      `${params.edgeBaseUrl.replace(/\/+$/, '')}/api/quiz/admin/edge-admission-sync`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${params.coordinatorSecret}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          action: 'release',
-          eventId: params.eventId,
-          customerId: params.customerId,
-          checkInRequestId: params.checkInRequestId,
-        }),
-        signal: controller.signal,
-      }
-    );
-    return res.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
+  return postEdgeAdmissionActionWithRetry(
+    params.edgeBaseUrl,
+    params.coordinatorSecret,
+    {
+      action: 'release',
+      eventId: params.eventId,
+      customerId: params.customerId,
+      checkInRequestId: params.checkInRequestId,
+    },
+    params.fetchImpl
+  );
+}
+
+/**
+ * Finalizes a provisional edge reservation after PostgreSQL commits and extends
+ * retention on customer/device/email shards through `endsAt + 7d`.
+ */
+export function finalizeOriginAdmissionOnEdge(params: {
+  edgeBaseUrl: string;
+  coordinatorSecret: string;
+  eventId: string;
+  customerId: string;
+  checkInRequestId: string;
+  admissionId: string;
+  retentionExpiresAtMs: number;
+  fetchImpl?: typeof fetch;
+}): Promise<boolean> {
+  return postEdgeAdmissionActionWithRetry(
+    params.edgeBaseUrl,
+    params.coordinatorSecret,
+    {
+      action: 'finalize',
+      eventId: params.eventId,
+      customerId: params.customerId,
+      checkInRequestId: params.checkInRequestId,
+      admissionId: params.admissionId,
+      retentionExpiresAtMs: params.retentionExpiresAtMs,
+    },
+    params.fetchImpl
+  );
 }

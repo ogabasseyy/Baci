@@ -30,6 +30,13 @@ export type EdgeShardClaimRequest =
       retentionExpiresAtMs?: number;
     }
   | {
+      kind: 'finalize_admission';
+      key: string;
+      checkInRequestId: string;
+      admissionId: string;
+      retentionExpiresAtMs: number;
+    }
+  | {
       kind: 'customer_admission';
       key: string;
       deletionFenceKey?: string;
@@ -38,7 +45,14 @@ export type EdgeShardClaimRequest =
     };
 
 export type EdgeShardClaimOutcome =
-  | { ok: true; created?: boolean; admissionId?: string; reused?: boolean }
+  | {
+      ok: true;
+      created?: boolean;
+      admissionId?: string;
+      reused?: boolean;
+      deviceHash?: string;
+      normalizedEmailHashes?: string[];
+    }
   | { ok: false; code: string; error: string; status: number };
 
 function runAtomic<T>(
@@ -64,11 +78,26 @@ async function bumpRetentionInTxn(
   return nextExpiry;
 }
 
-/**
- * Atomic sharded DO claim used across 256-way sharded DOs (`edge-adm-*`, `edge-att-*`).
- * Persists claim + retention metadata in one transaction and rolls back a newly created
- * key if alarm scheduling fails so callers never observe orphaned claims.
- */
+function collectEmailHashes(record: StoredEdgeAdmission): string[] {
+  const set = new Set<string>();
+  if (record.normalizedEmailHash) set.add(record.normalizedEmailHash);
+  for (const h of record.normalizedEmailHashes ?? []) if (h) set.add(h);
+  return Array.from(set);
+}
+
+function fail(
+  code: string,
+  error: string,
+  status: number,
+  retAt: number
+): { outcome: EdgeShardClaimOutcome; createdNew: false; nextExpiry: number } {
+  return {
+    outcome: { ok: false, code, error, status },
+    createdNew: false,
+    nextExpiry: retAt,
+  };
+}
+
 export async function claimAtomicKeyInShard(
   storage: CoordinatorEdgeStorageLike,
   req: EdgeShardClaimRequest
@@ -94,58 +123,71 @@ export async function claimAtomicKeyInShard(
     if (req.kind === 'deletion_fence') {
       const existing = await txn.get<number>(req.key);
       if (existing === undefined) await txn.put(req.key, req.nowMs);
-      const exp = await bumpRetentionInTxn(txn, retAt);
       return {
         outcome: { ok: true, created: existing === undefined },
         createdNew: existing === undefined,
-        nextExpiry: exp,
+        nextExpiry: await bumpRetentionInTxn(txn, retAt),
+      };
+    }
+
+    if (req.kind === 'finalize_admission') {
+      const existing = await txn.get<StoredEdgeAdmission>(req.key);
+      if (!existing) {
+        return fail(
+          'QUIZ_ADMISSION_NOT_FOUND',
+          'No admission reservation found to finalize',
+          404,
+          retAt
+        );
+      }
+      if (
+        existing.provisional &&
+        existing.checkInRequestId === req.checkInRequestId
+      ) {
+        await txn.put(req.key, {
+          ...existing,
+          admissionId: req.admissionId,
+          provisional: false,
+          provisionalExpiresAtMs: undefined,
+        });
+      }
+      return {
+        outcome: {
+          ok: true,
+          admissionId: existing.provisional
+            ? req.admissionId
+            : existing.admissionId,
+          deviceHash: existing.deviceHash,
+          normalizedEmailHashes: collectEmailHashes(existing),
+        },
+        createdNew: false,
+        nextExpiry: await bumpRetentionInTxn(txn, retAt),
       };
     }
 
     if (req.kind === 'unique_owner') {
       const existingOwner = await txn.get<string>(req.key);
       if (existingOwner && existingOwner !== req.ownerId) {
-        return {
-          outcome: {
-            ok: false,
-            code: req.conflictCode,
-            error: req.conflictMessage,
-            status: 409,
-          },
-          createdNew: false,
-          nextExpiry: retAt,
-        };
+        return fail(req.conflictCode, req.conflictMessage, 409, retAt);
       }
       const created = !existingOwner;
       if (created) await txn.put(req.key, req.ownerId);
-      const exp = await bumpRetentionInTxn(txn, retAt);
       return {
         outcome: { ok: true, created },
         createdNew: created,
-        nextExpiry: exp,
+        nextExpiry: await bumpRetentionInTxn(txn, retAt),
       };
     }
 
     if (req.kind === 'single_use') {
-      const existing = await txn.get<number>(req.key);
-      if (existing !== undefined) {
-        return {
-          outcome: {
-            ok: false,
-            code: req.conflictCode,
-            error: req.conflictMessage,
-            status: 403,
-          },
-          createdNew: false,
-          nextExpiry: retAt,
-        };
+      if ((await txn.get<number>(req.key)) !== undefined) {
+        return fail(req.conflictCode, req.conflictMessage, 403, retAt);
       }
       await txn.put(req.key, req.nowMs);
-      const exp = await bumpRetentionInTxn(txn, retAt);
       return {
         outcome: { ok: true, created: true },
         createdNew: true,
-        nextExpiry: exp,
+        nextExpiry: await bumpRetentionInTxn(txn, retAt),
       };
     }
 
@@ -153,45 +195,71 @@ export async function claimAtomicKeyInShard(
       req.deletionFenceKey &&
       (await txn.get<number>(req.deletionFenceKey)) !== undefined
     ) {
-      return {
-        outcome: {
-          ok: false,
-          code: 'QUIZ_CUSTOMER_DELETED',
-          error: 'Account is no longer eligible for this quiz',
-          status: 403,
-        },
-        createdNew: false,
-        nextExpiry: retAt,
-      };
+      return fail(
+        'QUIZ_CUSTOMER_DELETED',
+        'Account is no longer eligible for this quiz',
+        403,
+        retAt
+      );
     }
 
     const existing = await txn.get<StoredEdgeAdmission>(req.key);
-    if (existing) {
-      if (existing.deviceHash !== req.record.deviceHash) {
-        return {
-          outcome: {
-            ok: false,
-            code: 'QUIZ_DEVICE_BINDING_CONFLICT',
-            error: 'This account is already checked in on another device',
-            status: 409,
-          },
-          createdNew: false,
-          nextExpiry: retAt,
-        };
+    const existingExpiredProvisional =
+      existing?.provisional === true &&
+      typeof existing.provisionalExpiresAtMs === 'number' &&
+      req.record.admittedAtMs >= existing.provisionalExpiresAtMs;
+
+    if (existing && !existingExpiredProvisional) {
+      if (existing.provisional) {
+        if (
+          req.record.provisional &&
+          existing.checkInRequestId === req.record.checkInRequestId
+        ) {
+          return {
+            outcome: {
+              ok: true,
+              admissionId: existing.admissionId,
+              reused: true,
+            },
+            createdNew: false,
+            nextExpiry: await bumpRetentionInTxn(txn, retAt),
+          };
+        }
+        return fail(
+          'QUIZ_ADMISSION_IN_PROGRESS',
+          'Check-in is already in progress; please retry shortly',
+          409,
+          retAt
+        );
       }
-      const exp = await bumpRetentionInTxn(txn, retAt);
+      if (existing.deviceHash !== req.record.deviceHash) {
+        return fail(
+          'QUIZ_DEVICE_BINDING_CONFLICT',
+          'This account is already checked in on another device',
+          409,
+          retAt
+        );
+      }
+      const tracked = collectEmailHashes(existing);
+      if (
+        req.record.normalizedEmailHash &&
+        !tracked.includes(req.record.normalizedEmailHash)
+      ) {
+        tracked.push(req.record.normalizedEmailHash);
+        await txn.put(req.key, { ...existing, normalizedEmailHashes: tracked });
+      }
       return {
         outcome: { ok: true, admissionId: existing.admissionId, reused: true },
         createdNew: false,
-        nextExpiry: exp,
+        nextExpiry: await bumpRetentionInTxn(txn, retAt),
       };
     }
+
     await txn.put(req.key, req.record);
-    const exp = await bumpRetentionInTxn(txn, retAt);
     return {
       outcome: { ok: true, admissionId: req.record.admissionId, reused: false },
       createdNew: true,
-      nextExpiry: exp,
+      nextExpiry: await bumpRetentionInTxn(txn, retAt),
     };
   });
 

@@ -94,7 +94,9 @@ describe('edge-admission-purge', () => {
             entry.storage,
             body.key,
             body.expectedOwnerId,
-            body.readOnly
+            body.readOnly,
+            body.installDeletionFenceKey,
+            body.fenceNowMs
           );
           return new Response(JSON.stringify(res), { status: 200 });
         }
@@ -188,7 +190,7 @@ describe('edge-admission-purge', () => {
     });
   });
 
-  it('releases origin-reserved shards only when checkInRequestId matches', async () => {
+  it('releases provisional origin-reserved shards only when checkInRequestId matches', async () => {
     const custHash = await sha256Hex(`${EVENT_ID}:cust-1`);
     const custShard = `edge-adm-cust:${EVENT_ID}:${custHash.slice(0, 2)}`;
     const devShard = `edge-adm-dev:${EVENT_ID}:${DEV_HASH.slice(0, 2)}`;
@@ -199,6 +201,7 @@ describe('edge-admission-purge', () => {
           [`cust:${EVENT_ID}:cust-1`]: {
             deviceHash: DEV_HASH,
             checkInRequestId: REQ_ID,
+            provisional: true,
           },
         }),
       ],

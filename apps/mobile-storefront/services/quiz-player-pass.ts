@@ -119,22 +119,40 @@ export function clearQuizPlayerPass(userId: string, merchantId?: string): void {
   );
 }
 
+const B64_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function decodeBase64UrlAscii(seg: string): string | null {
+  const b64 = seg.replace(/-/g, '+').replace(/_/g, '/');
+  if (b64.length % 4 === 1) return null;
+  let out = '';
+  for (let i = 0; i < b64.length; i += 4) {
+    const c0 = B64_ALPHABET.indexOf(b64[i] ?? '');
+    const c1 = B64_ALPHABET.indexOf(b64[i + 1] ?? '');
+    const c2 = i + 2 < b64.length ? B64_ALPHABET.indexOf(b64[i + 2] ?? '') : -2;
+    const c3 = i + 3 < b64.length ? B64_ALPHABET.indexOf(b64[i + 3] ?? '') : -2;
+    if (c0 < 0 || c1 < 0 || c2 === -1 || c3 === -1) return null;
+    const bits =
+      (c0 << 18) | (c1 << 12) | ((c2 > 0 ? c2 : 0) << 6) | (c3 > 0 ? c3 : 0);
+    out += String.fromCharCode((bits >> 16) & 0xff);
+    if (c2 >= 0) out += String.fromCharCode((bits >> 8) & 0xff);
+    if (c3 >= 0) out += String.fromCharCode(bits & 0xff);
+  }
+  return out;
+}
+
 function isPassExpiredLocally(pass: string, nowMs: number): boolean {
-  const seg = pass.split('.')[1];
-  if (!seg) return false;
+  const raw = decodeBase64UrlAscii(pass.split('.')[1] ?? '');
+  if (!raw) return true;
   try {
-    const padded = seg
-      .replace(/-/g, '+')
-      .replace(/_/g, '/')
-      .padEnd(Math.ceil(seg.length / 4) * 4, '=');
-    const decoded = JSON.parse(atob(padded)) as { expiresAtMs?: unknown };
+    const { expiresAtMs } = JSON.parse(raw) as { expiresAtMs?: unknown };
     return (
-      typeof decoded.expiresAtMs === 'number' &&
-      Number.isFinite(decoded.expiresAtMs) &&
-      nowMs >= decoded.expiresAtMs
+      typeof expiresAtMs !== 'number' ||
+      !Number.isFinite(expiresAtMs) ||
+      nowMs >= expiresAtMs
     );
   } catch {
-    return false;
+    return true;
   }
 }
 

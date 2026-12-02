@@ -52,6 +52,15 @@ const VALID_SESSION = {
   ticket: 'bqt1.payload.sig',
 };
 
+function makeTestPass(expiresAtMs: number): string {
+  const payload = Buffer.from(JSON.stringify({ expiresAtMs }), 'utf8').toString(
+    'base64url'
+  );
+  return `bqp1.${payload}.sig`;
+}
+
+const VALID_PASS = makeTestPass(Date.now() + 3_600_000);
+
 describe('quiz-player-pass and tryEdgeCheckIn', () => {
   const originalUrl = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
   const originalFetch = global.fetch;
@@ -71,7 +80,7 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
   it('checks in directly on Cloudflare when a cached bqp1 pass exists', async () => {
     saveQuizPlayerPass(
       'user-1',
-      'bqp1.payload.sig',
+      VALID_PASS,
       VALID_SESSION.merchantId,
       VALID_SESSION.eventId
     );
@@ -96,7 +105,7 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
       expect.objectContaining({
         method: 'POST',
         headers: expect.objectContaining({
-          'X-Baci-Quiz-Player-Pass': 'bqp1.payload.sig',
+          'X-Baci-Quiz-Player-Pass': VALID_PASS,
           Authorization: 'Bearer supa-access-token',
         }),
       })
@@ -104,8 +113,10 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
   });
 
   it('scopes passes by merchant and clears only expired/invalid passes', async () => {
-    saveQuizPlayerPass('user-1', 'bqp1.m1.sig', 'merchant-1');
-    saveQuizPlayerPass('user-1', 'bqp1.m2.sig', 'merchant-2');
+    const m1Pass = makeTestPass(Date.now() + 3_600_000);
+    const m2Pass = makeTestPass(Date.now() + 7_200_000);
+    saveQuizPlayerPass('user-1', m1Pass, 'merchant-1');
+    saveQuizPlayerPass('user-1', m2Pass, 'merchant-2');
     global.fetch = jest.fn(async () => ({
       ok: false,
       status: 401,
@@ -124,12 +135,31 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
     expect(result).toBeNull();
     expect(await getCachedQuizPlayerPass('user-1', 'merchant-1')).toBeNull();
     expect((await getCachedQuizPlayerPass('user-1', 'merchant-2'))?.pass).toBe(
-      'bqp1.m2.sig'
+      m2Pass
     );
   });
 
-  it('preserves pass on mismatch/non-pass 403 and expires user-scoped 422 fallback cache', async () => {
-    saveQuizPlayerPass('user-1', 'bqp1.valid.sig', 'merchant-1');
+  it('preserves pass on mismatch/non-pass 403, fails closed on malformed pass, and expires 422 cache', async () => {
+    saveQuizPlayerPass(
+      'user-1',
+      'bqp1.not-valid-base64-json.sig',
+      'merchant-bad'
+    );
+    const fetchBad = jest.fn();
+    global.fetch = fetchBad as unknown as typeof fetch;
+    expect(
+      await tryEdgeCheckIn({
+        mode: 'live',
+        eventId: VALID_SESSION.eventId,
+        merchantId: 'merchant-bad',
+        expectedUserId: 'user-1',
+        deviceFingerprint: 'a'.repeat(64),
+        body: { termsAccepted: true },
+      })
+    ).toBeNull();
+    expect(fetchBad).not.toHaveBeenCalled();
+
+    saveQuizPlayerPass('user-1', VALID_PASS, 'merchant-1');
     global.fetch = jest.fn(async () => ({
       ok: false,
       status: 403,
@@ -147,7 +177,7 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
       })
     ).toBeNull();
     expect((await getCachedQuizPlayerPass('user-1', 'merchant-1'))?.pass).toBe(
-      'bqp1.valid.sig'
+      VALID_PASS
     );
 
     resetEdgeCheckInFallbackCacheForTests();

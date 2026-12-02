@@ -1,22 +1,23 @@
 import { z } from 'zod';
-import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
+import { QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
 import { rollbackShardOwner } from './edge-admission-purge';
 import {
+  finalizeOriginAdmissionInShards,
   readCommittedCustomerAdmissionWithRetry,
   releaseOriginAdmissionFromShards,
 } from './edge-admission-release';
 import type { EdgeShardClaimRequest } from './edge-admission-store';
+import {
+  invalidateEdgeControlStateCache,
+  readCachedControlState,
+  resetEdgeControlStateCacheForTests,
+} from './edge-control-state-cache';
 
-const CONTROL_STATE_CACHE_TTL_MS = 5_000;
-interface CachedControlState {
-  snapshot: QuizControlStateSnapshot;
-  fetchedAtMs: number;
-}
-const controlStateCache = new Map<string, CachedControlState>();
-export function resetEdgeControlStateCacheForTests(): void {
-  controlStateCache.clear();
-}
+export { purgeDeletedCustomersFromAdmissionShards } from './edge-admission-purge';
+export { invalidateEdgeControlStateCache, resetEdgeControlStateCacheForTests };
+
+const PROVISIONAL_TTL_MS = 30_000;
 
 const edgeAdmissionSyncBodySchema = z.object({
   eventId: z.string().trim().uuid(),
@@ -35,6 +36,7 @@ const edgeAdmissionSyncBodySchema = z.object({
     .regex(/^[0-9a-f]{64}$/i)
     .optional(),
   retentionExpiresAtMs: z.number().finite().positive().optional(),
+  provisional: z.boolean().optional(),
 });
 
 const edgeAdmissionReleaseBodySchema = z.object({
@@ -42,6 +44,15 @@ const edgeAdmissionReleaseBodySchema = z.object({
   eventId: z.string().trim().uuid(),
   customerId: z.string().trim().min(1).max(128),
   checkInRequestId: z.string().trim().uuid(),
+});
+
+const edgeAdmissionFinalizeBodySchema = z.object({
+  action: z.literal('finalize'),
+  eventId: z.string().trim().uuid(),
+  customerId: z.string().trim().min(1).max(128),
+  checkInRequestId: z.string().trim().uuid(),
+  admissionId: z.string().trim().uuid(),
+  retentionExpiresAtMs: z.number().finite().positive(),
 });
 
 function deterministicUuidFromHex(hex64: string): string {
@@ -81,38 +92,6 @@ export async function postShardClaim(
   };
 }
 
-async function readCachedControlState(
-  getCoordinatorStub: (name: string) => { fetch: typeof fetch },
-  eventId: string,
-  nowMs: number
-): Promise<QuizControlStateSnapshot> {
-  const cached = controlStateCache.get(eventId);
-  if (cached && nowMs - cached.fetchedAtMs < CONTROL_STATE_CACHE_TTL_MS) {
-    return cached.snapshot;
-  }
-  const res = await getCoordinatorStub(eventId)
-    .fetch(
-      `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`,
-      { method: 'GET' }
-    )
-    .catch(() => null);
-  if (!res?.ok) {
-    throw new QuizRoomError(
-      'QUIZ_CONTROL_STATE_UNAVAILABLE',
-      'Authoritative quiz control state is temporarily unavailable',
-      503
-    );
-  }
-  const snapshot = (await res.json()) as QuizControlStateSnapshot;
-  controlStateCache.set(eventId, { snapshot, fetchedAtMs: nowMs });
-  return snapshot;
-}
-
-/**
- * Enforces cancellation/deletion/blocking (via 5s isolate-cached control state plus
- * durable per-customer shard deletion fences) and atomically claims device, email,
- * and customer admission keys across 256-way sharded DOs.
- */
 export async function admitAcrossShardedEdgeStores(params: {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
   eventId: string;
@@ -124,6 +103,7 @@ export async function admitAcrossShardedEdgeStores(params: {
   normalizedEmailHash?: string;
   admissionIdOverride?: string;
   retentionExpiresAtMs?: number;
+  provisional?: boolean;
   skipControlStateCheck?: boolean;
   nowMs: number;
 }): Promise<{ admissionId: string; reused: boolean }> {
@@ -220,6 +200,12 @@ export async function admitAcrossShardedEdgeStores(params: {
             : {}),
           checkInRequestId: params.checkInRequestId,
           admittedAtMs: params.nowMs,
+          ...(params.provisional
+            ? {
+                provisional: true,
+                provisionalExpiresAtMs: params.nowMs + PROVISIONAL_TTL_MS,
+              }
+            : {}),
         },
       }
     );
@@ -244,11 +230,18 @@ export async function admitAcrossShardedEdgeStores(params: {
         )
       );
     }
+    const adoptedEmails = new Set<string>([
+      ...(committed?.normalizedEmailHash
+        ? [committed.normalizedEmailHash]
+        : []),
+      ...(committed?.normalizedEmailHashes ?? []),
+    ]);
     if (
       emailCreated &&
       emailShard &&
       emailKey &&
-      committed?.normalizedEmailHash !== params.normalizedEmailHash
+      (!params.normalizedEmailHash ||
+        !adoptedEmails.has(params.normalizedEmailHash))
     ) {
       rollbacks.push(
         rollbackShardOwner(
@@ -273,11 +266,17 @@ export async function handleEdgeAdmissionSyncPost(
   if (releaseParsed.success) {
     const released = await releaseOriginAdmissionFromShards({
       getCoordinatorStub,
-      eventId: releaseParsed.data.eventId,
-      customerId: releaseParsed.data.customerId,
-      checkInRequestId: releaseParsed.data.checkInRequestId,
+      ...releaseParsed.data,
     });
     return jsonResponse({ ok: true, ...released });
+  }
+  const finalizeParsed = edgeAdmissionFinalizeBodySchema.safeParse(rawBody);
+  if (finalizeParsed.success) {
+    const finalized = await finalizeOriginAdmissionInShards({
+      getCoordinatorStub,
+      ...finalizeParsed.data,
+    });
+    return jsonResponse({ ok: true, ...finalized });
   }
   const parsed = edgeAdmissionSyncBodySchema.safeParse(rawBody);
   if (!parsed.success) {
@@ -289,22 +288,10 @@ export async function handleEdgeAdmissionSyncPost(
   }
   const result = await admitAcrossShardedEdgeStores({
     getCoordinatorStub,
-    eventId: parsed.data.eventId,
-    merchantId: parsed.data.merchantId,
-    customerId: parsed.data.customerId,
-    userId: parsed.data.userId,
-    deviceHash: parsed.data.deviceHash,
-    checkInRequestId: parsed.data.checkInRequestId,
-    normalizedEmailHash: parsed.data.normalizedEmailHash,
+    ...parsed.data,
     admissionIdOverride: parsed.data.admissionId,
-    retentionExpiresAtMs: parsed.data.retentionExpiresAtMs,
     skipControlStateCheck: true,
     nowMs: Date.now(),
   });
   return jsonResponse({ ok: true, ...result });
 }
-
-export function invalidateEdgeControlStateCache(eventId: string): void {
-  controlStateCache.delete(eventId);
-}
-export { purgeDeletedCustomersFromAdmissionShards } from './edge-admission-purge';

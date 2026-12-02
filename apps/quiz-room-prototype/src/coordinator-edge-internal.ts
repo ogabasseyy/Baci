@@ -239,35 +239,34 @@ export async function handleCoordinatorEdgeInternalRoute(
     url.pathname === '/internal/edge-admission'
   ) {
     const body = await deps.readJsonBody<EdgeAdmissionRequest>(request);
-    const controlState = deps.engine.getControlState(body.eventId);
     const outcome = await admitEdgePlayerInCoordinator({
       storage: deps.storage,
-      controlState,
+      controlState: deps.engine.getControlState(body.eventId),
       input: body,
     });
-    if (!outcome.ok) {
-      return deps.jsonResponse(
-        { error: outcome.error, code: outcome.code },
-        outcome.status
-      );
-    }
-    return deps.jsonResponse({
-      admitted: true,
-      admissionId: outcome.admissionId,
-      reused: outcome.reused,
-    });
+    return outcome.ok
+      ? deps.jsonResponse({
+          admitted: true,
+          admissionId: outcome.admissionId,
+          reused: outcome.reused,
+        })
+      : deps.jsonResponse(
+          { error: outcome.error, code: outcome.code },
+          outcome.status
+        );
   }
 
   if (request.method === 'POST' && url.pathname === '/internal/edge-claim') {
-    const body = await deps.readJsonBody<EdgeShardClaimRequest>(request);
-    const outcome = await claimAtomicKeyInShard(deps.storage, body);
-    if (!outcome.ok) {
-      return deps.jsonResponse(
-        { error: outcome.error, code: outcome.code },
-        outcome.status
-      );
-    }
-    return deps.jsonResponse(outcome);
+    const outcome = await claimAtomicKeyInShard(
+      deps.storage,
+      await deps.readJsonBody<EdgeShardClaimRequest>(request)
+    );
+    return outcome.ok
+      ? deps.jsonResponse(outcome)
+      : deps.jsonResponse(
+          { error: outcome.error, code: outcome.code },
+          outcome.status
+        );
   }
 
   if (
@@ -278,6 +277,8 @@ export async function handleCoordinatorEdgeInternalRoute(
       key: string;
       expectedOwnerId?: string;
       readOnly?: boolean;
+      installDeletionFenceKey?: string;
+      fenceNowMs?: number;
     }>(request);
     if (!body?.key || typeof body.key !== 'string') {
       return deps.jsonResponse(
@@ -285,13 +286,16 @@ export async function handleCoordinatorEdgeInternalRoute(
         400
       );
     }
-    const result = await purgeAtomicKeyInShard(
-      deps.storage,
-      body.key,
-      body.expectedOwnerId,
-      body.readOnly
+    return deps.jsonResponse(
+      await purgeAtomicKeyInShard(
+        deps.storage,
+        body.key,
+        body.expectedOwnerId,
+        body.readOnly,
+        body.installDeletionFenceKey,
+        body.fenceNowMs
+      )
     );
-    return deps.jsonResponse(result);
   }
 
   return null;

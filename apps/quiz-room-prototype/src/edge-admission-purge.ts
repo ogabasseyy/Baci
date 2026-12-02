@@ -4,6 +4,7 @@ import { sha256Hex } from './crypto';
 
 export const EDGE_CLAIM_RETENTION_KEY = 'edge_claim_retention_at';
 export const DEFAULT_EDGE_CLAIM_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const PURGE_CONCURRENCY = 20;
 
 export async function ensureShardAlarmAt(
   storage: CoordinatorEdgeStorageLike,
@@ -80,15 +81,34 @@ export async function rollbackShardOwner(
   );
 }
 
-export function purgeAtomicKeyInShard(
+export async function purgeAtomicKeyInShard(
   storage: CoordinatorEdgeStorageLike,
   key: string,
   expectedOwnerId?: string,
-  readOnly?: boolean
+  readOnly?: boolean,
+  installDeletionFenceKey?: string,
+  fenceNowMs?: number
 ): Promise<{ deleted: boolean; previous?: unknown }> {
+  let nextFenceRetention: number | null = null;
   const run = async (
     txn: Pick<CoordinatorEdgeStorageLike, 'get' | 'put' | 'delete'>
   ) => {
+    if (installDeletionFenceKey) {
+      const now = fenceNowMs ?? Date.now();
+      const existingFence = await txn.get<number>(installDeletionFenceKey);
+      if (existingFence === undefined) {
+        await txn.put(installDeletionFenceKey, now);
+      }
+      const existingRet = await txn.get<number>(EDGE_CLAIM_RETENTION_KEY);
+      const targetRet = Math.max(
+        existingRet ?? 0,
+        now + DEFAULT_EDGE_CLAIM_RETENTION_MS
+      );
+      if (existingRet === undefined || targetRet > existingRet) {
+        await txn.put(EDGE_CLAIM_RETENTION_KEY, targetRet);
+      }
+      nextFenceRetention = targetRet;
+    }
     const previous = await txn.get<unknown>(key);
     if (previous === undefined) return { deleted: false };
     if (readOnly) return { deleted: false, previous };
@@ -98,15 +118,126 @@ export function purgeAtomicKeyInShard(
     await txn.delete(key);
     return { deleted: true, previous };
   };
-  return typeof storage.transaction === 'function'
-    ? storage.transaction(run)
-    : run(storage);
+  const result =
+    typeof storage.transaction === 'function'
+      ? await storage.transaction(run)
+      : await run(storage);
+  if (nextFenceRetention !== null) {
+    await ensureShardAlarmAt(storage, nextFenceRetention);
+  }
+  return result;
+}
+
+async function purgeSingleDeletedCustomer(
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch },
+  eventId: string,
+  customerId: string,
+  nowMs: number
+): Promise<void> {
+  const custHash = await sha256Hex(`${eventId}:${customerId}`);
+  const custShard = `edge-adm-cust:${eventId}:${custHash.slice(0, 2)}`;
+  const custKey = `cust:${eventId}:${customerId}`;
+  const fenceKey = `deleted_cust:${eventId}:${customerId}`;
+
+  // Single atomic DO call installs durable deletion fence AND reads customer metadata.
+  const readRes = await getCoordinatorStub(custShard).fetch(
+    'https://coord.internal/internal/edge-claim-purge',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        key: custKey,
+        readOnly: true,
+        installDeletionFenceKey: fenceKey,
+        fenceNowMs: nowMs,
+      }),
+    }
+  );
+  if (!readRes.ok) {
+    throw new QuizRoomError(
+      'QUIZ_PRIVACY_PURGE_FAILED',
+      `Failed to fence/read customer admission shard (${readRes.status})`,
+      503
+    );
+  }
+  const readBody = (await readRes.json().catch(() => null)) as {
+    previous?: {
+      deviceHash?: string;
+      normalizedEmailHash?: string;
+      normalizedEmailHashes?: string[];
+    };
+  } | null;
+  const prev = readBody?.previous;
+  if (!prev) return;
+
+  const emailHashes = new Set<string>();
+  if (prev.normalizedEmailHash) emailHashes.add(prev.normalizedEmailHash);
+  for (const h of prev.normalizedEmailHashes ?? []) {
+    if (h) emailHashes.add(h);
+  }
+
+  const followups: Promise<Response>[] = [];
+  if (prev.deviceHash) {
+    followups.push(
+      getCoordinatorStub(
+        `edge-adm-dev:${eventId}:${prev.deviceHash.slice(0, 2)}`
+      ).fetch('https://coord.internal/internal/edge-claim-purge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key: `dev:${eventId}:${prev.deviceHash}`,
+          expectedOwnerId: customerId,
+        }),
+      })
+    );
+  }
+  for (const emailHash of emailHashes) {
+    followups.push(
+      getCoordinatorStub(
+        `edge-adm-email:${eventId}:${emailHash.slice(0, 2)}`
+      ).fetch('https://coord.internal/internal/edge-claim-purge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key: `email:${eventId}:${emailHash}`,
+          expectedOwnerId: customerId,
+        }),
+      })
+    );
+  }
+  if (followups.length > 0) {
+    const results = await Promise.all(followups);
+    const failed = results.find((r) => !r.ok);
+    if (failed) {
+      throw new QuizRoomError(
+        'QUIZ_PRIVACY_PURGE_FAILED',
+        `Failed to purge dependent admission shard (${failed.status})`,
+        503
+      );
+    }
+  }
+
+  const delRes = await getCoordinatorStub(custShard).fetch(
+    'https://coord.internal/internal/edge-claim-purge',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: custKey }),
+    }
+  );
+  if (!delRes.ok) {
+    throw new QuizRoomError(
+      'QUIZ_PRIVACY_PURGE_FAILED',
+      `Failed to delete customer admission shard (${delRes.status})`,
+      503
+    );
+  }
 }
 
 /**
- * Persists a durable deletion fence in the customer shard first (globally blocking
- * concurrent admissions across all Worker isolates even with stale 5s control-state
- * caches), then purges dependent device/email shards before deleting customer metadata.
+ * Installs durable deletion fences and purges dependent device/email shards in
+ * bounded parallel batches so 500-customer privacy pages complete well within
+ * the upstream caller deadline.
  */
 export async function purgeDeletedCustomersFromAdmissionShards(params: {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
@@ -116,112 +247,21 @@ export async function purgeDeletedCustomersFromAdmissionShards(params: {
 }): Promise<void> {
   params.onEventCacheInvalidate?.(params.eventId);
   const nowMs = Date.now();
-  for (const customerId of params.deletedCustomerIds) {
-    const custHash = await sha256Hex(`${params.eventId}:${customerId}`);
-    const custShard = `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`;
-    const custKey = `cust:${params.eventId}:${customerId}`;
-
-    // 0. Install durable deletion fence in customer shard before purging.
-    const fenceRes = await params
-      .getCoordinatorStub(custShard)
-      .fetch('https://coord.internal/internal/edge-claim', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          kind: 'deletion_fence',
-          key: `deleted_cust:${params.eventId}:${customerId}`,
-          nowMs,
-        }),
-      });
-    if (!fenceRes.ok) {
-      throw new QuizRoomError(
-        'QUIZ_PRIVACY_PURGE_FAILED',
-        `Failed to write customer deletion fence (${fenceRes.status})`,
-        503
-      );
-    }
-
-    // 1. Read customer record without deleting so retries keep dependent hashes.
-    const readRes = await params
-      .getCoordinatorStub(custShard)
-      .fetch('https://coord.internal/internal/edge-claim-purge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: custKey, readOnly: true }),
-      });
-    if (!readRes.ok) {
-      throw new QuizRoomError(
-        'QUIZ_PRIVACY_PURGE_FAILED',
-        `Failed to read customer admission shard (${readRes.status})`,
-        503
-      );
-    }
-    const readBody = (await readRes.json().catch(() => null)) as {
-      previous?: { deviceHash?: string; normalizedEmailHash?: string };
-    } | null;
-    const prev = readBody?.previous;
-    if (!prev) continue;
-
-    // 2. Purge dependent device & email shards before deleting customer metadata.
-    const followups: Promise<Response>[] = [];
-    if (prev.deviceHash) {
-      followups.push(
-        params
-          .getCoordinatorStub(
-            `edge-adm-dev:${params.eventId}:${prev.deviceHash.slice(0, 2)}`
-          )
-          .fetch('https://coord.internal/internal/edge-claim-purge', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              key: `dev:${params.eventId}:${prev.deviceHash}`,
-              expectedOwnerId: customerId,
-            }),
-          })
-      );
-    }
-    if (prev.normalizedEmailHash) {
-      followups.push(
-        params
-          .getCoordinatorStub(
-            `edge-adm-email:${params.eventId}:${prev.normalizedEmailHash.slice(0, 2)}`
-          )
-          .fetch('https://coord.internal/internal/edge-claim-purge', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              key: `email:${params.eventId}:${prev.normalizedEmailHash}`,
-              expectedOwnerId: customerId,
-            }),
-          })
-      );
-    }
-    if (followups.length > 0) {
-      const results = await Promise.all(followups);
-      const failed = results.find((r) => !r.ok);
-      if (failed) {
-        throw new QuizRoomError(
-          'QUIZ_PRIVACY_PURGE_FAILED',
-          `Failed to purge dependent admission shard (${failed.status})`,
-          503
-        );
-      }
-    }
-
-    // 3. Delete customer admission record only after dependent purges succeed.
-    const delRes = await params
-      .getCoordinatorStub(custShard)
-      .fetch('https://coord.internal/internal/edge-claim-purge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: custKey }),
-      });
-    if (!delRes.ok) {
-      throw new QuizRoomError(
-        'QUIZ_PRIVACY_PURGE_FAILED',
-        `Failed to delete customer admission shard (${delRes.status})`,
-        503
-      );
-    }
+  for (
+    let i = 0;
+    i < params.deletedCustomerIds.length;
+    i += PURGE_CONCURRENCY
+  ) {
+    const chunk = params.deletedCustomerIds.slice(i, i + PURGE_CONCURRENCY);
+    await Promise.all(
+      chunk.map((customerId) =>
+        purgeSingleDeletedCustomer(
+          params.getCoordinatorStub,
+          params.eventId,
+          customerId,
+          nowMs
+        )
+      )
+    );
   }
 }

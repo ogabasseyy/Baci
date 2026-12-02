@@ -33,6 +33,7 @@ import {
 } from '@/lib/quiz/quiz-edge-config';
 import { signQuizEdgeAdmissionTicket } from '@/lib/quiz/quiz-edge-ticket';
 import {
+  finalizeOriginAdmissionOnEdge,
   releaseOriginAdmissionOnEdge,
   signQuizPlayerPass,
 } from '@/lib/quiz/quiz-player-pass';
@@ -152,13 +153,22 @@ export async function POST(
 
   const releaseIfNeeded = async () => {
     if (preReservedEdge && !preReservedEdge.reused) {
-      await releaseOriginAdmissionOnEdge({
+      const released = await releaseOriginAdmissionOnEdge({
         edgeBaseUrl,
         coordinatorSecret: preReservedEdge.coordinatorSecret,
         eventId,
         customerId: preReservedEdge.customerId,
         checkInRequestId: parsedBody.data.checkInRequestId,
       });
+      if (!released) {
+        logger.error({
+          event: 'quiz_edge_provisional_release_failed',
+          message:
+            'Failed to release provisional edge reservation after RPC rollback; will auto-expire in 30s',
+          eventId,
+          customerId: preReservedEdge.customerId,
+        });
+      }
     }
   };
 
@@ -180,7 +190,7 @@ export async function POST(
 
   const parsedAdmission = quizEdgeAdmissionRpcResultSchema.safeParse(data);
   if (!parsedAdmission.success) {
-    await releaseIfNeeded();
+    // Do NOT release edge reservation here: PostgreSQL already committed the admission.
     logger.error({
       event: 'check_in_quiz_event_v2_invalid_projection',
       issues: parsedAdmission.error.issues,
@@ -193,6 +203,30 @@ export async function POST(
 
   const admission = parsedAdmission.data;
   const endsAtMs = Date.parse(admission.endsAt);
+  if (preReservedEdge) {
+    const finalized = await finalizeOriginAdmissionOnEdge({
+      edgeBaseUrl,
+      coordinatorSecret: preReservedEdge.coordinatorSecret,
+      eventId: admission.eventId,
+      customerId: preReservedEdge.customerId,
+      checkInRequestId: parsedBody.data.checkInRequestId,
+      admissionId: admission.admissionId,
+      retentionExpiresAtMs:
+        (Number.isFinite(endsAtMs) ? endsAtMs : Date.now()) +
+        7 * 24 * 60 * 60 * 1000,
+    });
+    if (!finalized) {
+      return withCookie(
+        NextResponse.json(
+          {
+            error: 'Could not finalize quiz edge admission',
+            code: 'QUIZ_ADMISSION_SYNC_UNAVAILABLE',
+          },
+          { status: 503 }
+        )
+      );
+    }
+  }
   const ticket = signQuizEdgeAdmissionTicket(
     {
       userId: admission.userId,

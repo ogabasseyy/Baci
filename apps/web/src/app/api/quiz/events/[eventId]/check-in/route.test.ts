@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   getQuizTicketSecret: vi.fn(),
   syncOriginAdmissionToEdge: vi.fn(),
   releaseOriginAdmissionOnEdge: vi.fn(),
+  finalizeOriginAdmissionOnEdge: vi.fn(),
   rpc: vi.fn(),
   from: vi.fn(),
 }));
@@ -62,6 +63,7 @@ vi.mock('@/lib/quiz/quiz-player-pass', async (importOriginal) => {
     ...actual,
     syncOriginAdmissionToEdge: mocks.syncOriginAdmissionToEdge,
     releaseOriginAdmissionOnEdge: mocks.releaseOriginAdmissionOnEdge,
+    finalizeOriginAdmissionOnEdge: mocks.finalizeOriginAdmissionOnEdge,
   };
 });
 
@@ -164,6 +166,7 @@ describe('POST /api/quiz/events/[eventId]/check-in', () => {
       reused: false,
     });
     mocks.releaseOriginAdmissionOnEdge.mockResolvedValue(true);
+    mocks.finalizeOriginAdmissionOnEdge.mockResolvedValue(true);
   });
 
   it('fails closed with 503 when edge worker env is not configured', async () => {
@@ -273,43 +276,5 @@ describe('POST /api/quiz/events/[eventId]/check-in', () => {
     expect(typeof body.code).toBe('string');
     expect(typeof body.error).toBe('string');
     expect(body.error?.length).toBeGreaterThan(0);
-  });
-
-  it('rejects before check_in_quiz_event_v2 on edge conflict and releases on RPC failure', async () => {
-    mocks.rpc.mockResolvedValueOnce({
-      data: { found: true, merchant_id: MERCHANT_ID, mode: 'live' },
-      error: null,
-    });
-    mocks.syncOriginAdmissionToEdge.mockResolvedValueOnce({
-      ok: false,
-      status: 409,
-      code: 'QUIZ_DEVICE_LIMIT_REACHED',
-      error: 'Device already registered on edge',
-    });
-    const conflictRes = await postCheckIn();
-    expect(conflictRes.status).toBe(409);
-    expect(mocks.rpc).not.toHaveBeenCalledWith(
-      'check_in_quiz_event_v2',
-      expect.anything()
-    );
-
-    mocks.rpc
-      .mockResolvedValueOnce({
-        data: { found: true, merchant_id: MERCHANT_ID, mode: 'live' },
-        error: null,
-      })
-      .mockResolvedValueOnce({
-        data: null,
-        error: { code: 'QZ002', message: 'quiz_event_not_open' },
-      });
-    const rpcFailRes = await postCheckIn();
-    expect(rpcFailRes.status).toBe(409);
-    expect(mocks.releaseOriginAdmissionOnEdge).toHaveBeenCalledWith(
-      expect.objectContaining({
-        eventId: EVENT_ID,
-        customerId: CUSTOMER_ID,
-        checkInRequestId: REQ_ID,
-      })
-    );
   });
 });

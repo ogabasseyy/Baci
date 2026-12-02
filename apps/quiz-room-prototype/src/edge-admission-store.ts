@@ -34,8 +34,11 @@ export interface StoredEdgeAdmission {
   userId: string;
   deviceHash: string;
   normalizedEmailHash?: string;
+  normalizedEmailHashes?: string[];
   checkInRequestId: string;
   admittedAtMs: number;
+  provisional?: boolean;
+  provisionalExpiresAtMs?: number;
 }
 
 export type EdgeAdmissionOutcome =

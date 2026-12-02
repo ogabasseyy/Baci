@@ -137,6 +137,7 @@ export async function preReserveOriginEdgeAdmission(params: {
     deviceHash: params.deviceHash,
     checkInRequestId: params.checkInRequestId,
     normalizedEmailHash,
+    provisional: true,
     retentionExpiresAtMs: Date.now() + 7 * 24 * 60 * 60 * 1000,
   });
   if (!synced.ok) {

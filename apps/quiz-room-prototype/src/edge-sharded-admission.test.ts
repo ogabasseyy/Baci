@@ -66,7 +66,9 @@ function createShardCluster(controlStateResponse: () => Promise<Response>) {
           storage,
           body.key,
           body.expectedOwnerId,
-          body.readOnly
+          body.readOnly,
+          body.installDeletionFenceKey,
+          body.fenceNowMs
         );
         return new Response(JSON.stringify(res), { status: 200 });
       }

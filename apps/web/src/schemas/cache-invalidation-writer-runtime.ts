@@ -34,6 +34,9 @@ export function readCacheInvalidationWriterRuntime(
 ): CacheInvalidationWriterRuntime | null {
   if (env.CACHE_INVALIDATION_WRITER_ENABLED !== 'true') return null;
 
+  const tlsServerName =
+    env.CACHE_INVALIDATION_WRITER_DB_TLS_SERVER_NAME?.trim() || undefined;
+
   const parsed = cacheInvalidationWriterRuntimeSchema.safeParse({
     database: {
       certificateAuthority: env.CACHE_INVALIDATION_WRITER_DB_CA,
@@ -42,9 +45,7 @@ export function readCacheInvalidationWriterRuntime(
       name: env.CACHE_INVALIDATION_WRITER_DB_NAME,
       password: env.CACHE_INVALIDATION_WRITER_DB_PASSWORD,
       port: Number(env.CACHE_INVALIDATION_WRITER_DB_PORT),
-      ...(env.CACHE_INVALIDATION_WRITER_DB_TLS_SERVER_NAME !== undefined
-        ? { tlsServerName: env.CACHE_INVALIDATION_WRITER_DB_TLS_SERVER_NAME }
-        : {}),
+      ...(tlsServerName !== undefined ? { tlsServerName } : {}),
     },
   });
 

@@ -149,7 +149,7 @@ describe('cache-invalidation-writer-runtime', () => {
     ).toBe(false);
   });
 
-  it('parses optional CACHE_INVALIDATION_WRITER_DB_TLS_SERVER_NAME and rejects invalid values', () => {
+  it('treats blank CACHE_INVALIDATION_WRITER_DB_TLS_SERVER_NAME as unset and rejects invalid values', () => {
     expect(
       readCacheInvalidationWriterRuntime({
         ...VALID_ENV,
@@ -158,7 +158,16 @@ describe('cache-invalidation-writer-runtime', () => {
       })?.database.tlsServerName
     ).toBe('db.aivqthbxdshhltbwipbr.supabase.co');
 
-    for (const bad of ['', 'pg-relay.usebaci.com', 'db.short.supabase.co']) {
+    for (const blank of ['', '   ']) {
+      const parsed = readCacheInvalidationWriterRuntime({
+        ...VALID_ENV,
+        CACHE_INVALIDATION_WRITER_DB_TLS_SERVER_NAME: blank,
+      });
+      expect(parsed).not.toBeNull();
+      expect(parsed?.database.tlsServerName).toBeUndefined();
+    }
+
+    for (const bad of ['pg-relay.usebaci.com', 'db.short.supabase.co']) {
       expect(
         readCacheInvalidationWriterRuntime({
           ...VALID_ENV,

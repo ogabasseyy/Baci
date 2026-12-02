@@ -61,6 +61,11 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
     roots.push(document);
   }
   const isFramed = Boolean(window.parent && window.parent !== window);
+  const isOfflinePreview = Boolean(initialProps && initialProps.workerOrigin === null);
+  const interceptLinks = isFramed || isOfflinePreview;
+  if (isOfflinePreview && typeof enableOfflineStandalonePreview === 'function') {
+    enableOfflineStandalonePreview();
+  }
   if (roots.length === 0) return;
   const seenClicks = typeof WeakSet === 'function' ? new WeakSet() : null;
   const seenSubmits = typeof WeakSet === 'function' ? new WeakSet() : null;
@@ -79,10 +84,12 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
     return \`\${canonicalOrigin}\${rawRoute || '/'}\`;
   };
   const isStorefrontCanonicalOrigin = (origin, baseOrigin) =>
-    !isFramed
+    !interceptLinks
       ? origin === baseOrigin
       : origin === baseOrigin ||
+        origin === hostCanon ||
         origin === \`https://\${slug}.usebaci.com\` ||
+        origin === \`https://\${slug}.mybaci.store\` ||
         (typeof document !== 'undefined' &&
           typeof document.baseURI === 'string' &&
           /^https?:\\/\\//i.test(document.baseURI) &&
@@ -161,17 +168,13 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
           void commerce.checkout.open();
           return;
         }
-        const scrollHashTarget = () => {
-          scrollHashById(parsed.hash);
-        };
+        const scrollHashTarget = () => scrollHashById(parsed.hash);
         const isSameRouteFragment =
           Boolean(parsed.hash) &&
           !wantsNewTab &&
           parsed.pathname === baseSnapshotUrl.pathname &&
           parsed.search === baseSnapshotUrl.search;
-        if (isSameRouteFragment) {
-          scrollHashTarget();
-        }
+        if (isSameRouteFragment) scrollHashTarget();
         const safeHash =
           parsed.hash &&
           parsed.hash !== '#' &&
@@ -181,26 +184,22 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
             : '';
         if (isSameRouteFragment && !safeHash) return;
         const goDest = parsed.pathname + parsed.search + safeHash;
+        const goSameDoc = () =>
+          void Promise.resolve(commerce.navigation.go(goDest)).then((goRes) => {
+            if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
+              setTimeout(scrollHashTarget, 0);
+            }
+          });
         if (wantsNewTab) {
           void Promise.resolve(commerce.navigation.open(goDest)).then((res) => {
             const fallbackSameFrame =
               res &&
               ((res.status === 'ok' && res.value && res.value.presented === false) ||
                 (res.status === 'error' && res.code === 'INVALID_REQUEST' && Boolean(parsed.search || parsed.hash)));
-            if (fallbackSameFrame) {
-              void Promise.resolve(commerce.navigation.go(goDest)).then((goRes) => {
-                if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
-                  setTimeout(scrollHashTarget, 0);
-                }
-              });
-            }
+            if (fallbackSameFrame) goSameDoc();
           });
         } else {
-          void Promise.resolve(commerce.navigation.go(goDest)).then((goRes) => {
-            if (goRes && goRes.status === 'ok' && parsed.hash && typeof setTimeout === 'function') {
-              setTimeout(scrollHashTarget, 0);
-            }
-          });
+          goSameDoc();
         }
       } catch {}
     };
@@ -247,7 +246,7 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
   };
 
   const formSubmit = createFramedFormSubmitHandler({
-    isFramed,
+    isFramed: interceptLinks,
     seenSubmits,
     isEventCanceledByMerchant,
     getBaseHref,
@@ -255,7 +254,6 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
     commerce,
     scrollHashById,
   });
-
   const disarmImmediateStop = (event) => {
     if (!event || typeof event !== 'object') return;
     try {
@@ -273,7 +271,7 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
         ? (t, fn) => window.addEventListener(t, fn, true)
         : null;
   if (addWinCap) {
-    if (isFramed) {
+    if (interceptLinks) {
       addWinCap('click', (ev) => { disarmImmediateStop(ev); handleCaptureClick(ev); });
       addWinCap('auxclick', (ev) => { disarmImmediateStop(ev); handleCaptureClick(ev); });
     }
@@ -285,7 +283,7 @@ function attachFramedNavigationInterceptors(container, commerce, initialProps, g
     window.addEventListener('submit', formSubmit.handleBubbleSubmit, false);
   }
   for (const r of roots) {
-    if (isFramed) {
+    if (interceptLinks) {
       const onRootClick = handleClick(r);
       r.addEventListener('click', onRootClick);
       r.addEventListener('auxclick', onRootClick);

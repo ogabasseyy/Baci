@@ -26,14 +26,15 @@ describe('worker-preview-state client catalog & navigation after SSR harness clo
         {
           path: 'src/App.tsx',
           content: `import { useAssetUrl, useCommerce } from '@baci/experience-sdk';
-interface PreviewAppProps { route?: { routeId?: string }; view?: string; catalog?: { products?: Array<{ slug: string }> }; products?: Array<{ slug: string }>; }
+interface PreviewAppProps { route?: { routeId?: string }; view?: string; catalog?: { products?: Array<{ slug: string }> }; products?: Array<{ slug: string }>; productDetail?: { slug?: string } | null; }
 export default function PreviewNavApp(props: PreviewAppProps) {
   const commerce = useCommerce();
   const brandUrl = useAssetUrl('brand-mark');
   (globalThis as Record<string, unknown>).__previewCommerce = commerce;
   const routeId = props.route?.routeId ?? props.view ?? 'unknown';
   const items = props.catalog?.products ?? props.products ?? [];
-  return (<main data-route={routeId}>{routeId === 'collection' ? <img data-brand={brandUrl} alt="Brand" /> : null}<h1>{routeId}:{items.map((p) => p.slug).join(',')}</h1></main>);
+  const detailSlug = props.productDetail?.slug ?? '';
+  return (<main data-route={routeId}><a id="pdp-link" href="/products/orbit-phone">View Phone</a>{routeId === 'collection' ? <img data-brand={brandUrl} alt="Brand" /> : null}<h1>{routeId}:{detailSlug || items.map((p) => p.slug).join(',')}</h1></main>);
 }`,
         },
       ],
@@ -58,7 +59,6 @@ export default function PreviewNavApp(props: PreviewAppProps) {
       previewOrigin: 'http://127.0.0.1:4320',
     });
     const release = verifyCompiledWorkerRelease(rawRelease);
-
     const vault = createPreviewVault({
       origin: 'http://127.0.0.1:4321',
       now: Date.now,
@@ -68,9 +68,11 @@ export default function PreviewNavApp(props: PreviewAppProps) {
       const bytes = Buffer.from(code, 'utf8');
       return { path, mime, bytes, digest: digestBytes(bytes) };
     };
+    const ownerId = '10000000-0000-4000-8000-000000000001';
+    const merchantId = '20000000-0000-4000-8000-000000000001';
     const ref = vault.create({
-      ownerId: '10000000-0000-4000-8000-000000000001',
-      merchantId: '20000000-0000-4000-8000-000000000001',
+      ownerId,
+      merchantId,
       bindingId: '30000000-0000-4000-8000-000000000001',
       buildDigest: 'a'.repeat(64),
       files: [
@@ -79,7 +81,6 @@ export default function PreviewNavApp(props: PreviewAppProps) {
         mkFile('assets/brand-mark', 'image/svg+xml', '<svg/>'),
       ],
     });
-
     const bootstrap: PublicBootstrap = {
       merchantSlug: 'orbit-gadgets',
       assets: {},
@@ -117,21 +118,15 @@ export default function PreviewNavApp(props: PreviewAppProps) {
       },
     };
 
-    const mkRpcRow = (
-      id: string,
-      slug: string,
-      name: string,
-      cat: string,
-      price: number
-    ) => ({
+    const mkRpcRow = (id: string, slug: string, name: string, cat: string) => ({
       id,
       slug,
       name,
       brand: cat === 'audio' ? 'OrbitAudio' : 'Orbit',
       condition: 'New',
       categorySlug: cat,
-      price,
-      priceNgn: price,
+      price: 95000,
+      priceNgn: 95000,
       currency: 'NGN',
       available: true,
       inStock: true,
@@ -147,17 +142,11 @@ export default function PreviewNavApp(props: PreviewAppProps) {
         inStock: true,
       },
       ...Array.from({ length: 47 }, (_, i) =>
-        mkRpcRow(
-          `prod-pad-${i}`,
-          `orbit-pad-${i}`,
-          `Pad ${i}`,
-          'phones',
-          100000
-        )
+        mkRpcRow(`prod-pad-${i}`, `orbit-pad-${i}`, `Pad ${i}`, 'phones')
       ),
     ];
     const page2Products = [
-      mkRpcRow('prod-audio', 'orbit-earbuds', 'Orbit Earbuds', 'audio', 95000),
+      mkRpcRow('prod-audio', 'orbit-earbuds', 'Orbit Earbuds', 'audio'),
     ];
     const anonClient = {
       rpc: vi.fn(async (fn: string, args?: { p_page?: number }) => ({
@@ -177,19 +166,18 @@ export default function PreviewNavApp(props: PreviewAppProps) {
     } as never;
 
     const ctx = {
-      merchantId: '20000000-0000-4000-8000-000000000001',
-      actorUserId: '10000000-0000-4000-8000-000000000001',
+      merchantId,
+      actorUserId: ownerId,
       supabase: {
         auth: {
           getUser: async () => ({
-            data: { user: { id: '10000000-0000-4000-8000-000000000001' } },
+            data: { user: { id: ownerId } },
             error: null,
           }),
         },
         rpc: async () => ({ data: true, error: null }),
       } as never,
     };
-
     const launch = await consumeWorkerPreviewLaunch(
       ctx,
       {
@@ -207,7 +195,6 @@ export default function PreviewNavApp(props: PreviewAppProps) {
         bootstrap: async () => bootstrap,
       }
     );
-
     const ticket = new URL(launch.src).pathname.split('/')[2] ?? '';
     const html = Buffer.from(
       (await vault.read(ticket, 'index.html')).bytes
@@ -284,6 +271,18 @@ export default function PreviewNavApp(props: PreviewAppProps) {
     ).toMatch(
       /^http:\/\/127\.0\.0\.1:4321\/resource\/[a-f0-9]{64}\/assets\/brand-mark$/
     );
+
+    // Standalone anchor click routes through offline preview navigation instead of document location.assign
+    const pdpLink = dom.window.document.getElementById('pdp-link');
+    pdpLink?.dispatchEvent(
+      new dom.window.MouseEvent('click', { bubbles: true, cancelable: true })
+    );
+    await waitFor(() =>
+      dom.window.document.body.textContent?.includes('product:orbit-phone')
+        ? true
+        : null
+    );
+    expect(dom.window.location.href).toBe(launch.src);
 
     expect(
       rewriteWorkerPreviewAssetUrls(

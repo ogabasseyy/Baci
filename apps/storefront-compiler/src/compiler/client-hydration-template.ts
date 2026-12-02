@@ -167,6 +167,9 @@ if (RUNTIME_NAV_READY && INITIAL_STATE_JSON.length > 0) {
           if (window.parent && window.parent !== window) {
             return dispatchFramedNavigation('navigation.open', safePath, routeEpoch);
           }
+          if (initialProps && initialProps.workerOrigin === null) {
+            return { status: 'ok', value: { presented: false } };
+          }
           if (!NATIVE_WINDOW_OPEN) {
             return { status: 'error', code: 'UNSUPPORTED_BROWSER_API', message: 'New browsing context unavailable' };
           }

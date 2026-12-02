@@ -132,7 +132,28 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
     const catId = params.categoryId || params.collectionId || sp.get('categoryId') || '';
     const brand = (params.brand || sp.get('brand') || '').toLowerCase();
     const cond = (params.condition || sp.get('condition') || '').toLowerCase();
-    const q = (params.q || params.query || params.term || params.search || params.filter || sp.get('q') || '').trim().toLowerCase();
+    const fallbackSearch =
+      view === 'search'
+        ? Object.entries(params).find(
+            ([k]) =>
+              !/^(?:brand|condition|filter|page|category(?:Id|Slug)?|collection(?:Id|Slug)?|department)$/.test(
+                k
+              )
+          )?.[1] || ''
+        : '';
+    const q = (
+      params.q ||
+      params.query ||
+      params.term ||
+      params.search ||
+      params.keyword ||
+      params.filter ||
+      fallbackSearch ||
+      sp.get('q') ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
     const hasCatMeta = rows.some((r) => Boolean(r.categorySlug || r.categoryId));
     const filtered = rows.filter((r) => {
       if (catSlug && hasCatMeta && String(r.categorySlug || '').toLowerCase() !== catSlug) return false;

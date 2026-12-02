@@ -104,6 +104,14 @@ describe('createExpoPlugins', () => {
         ),
       },
     });
+    expect(buildPropertiesPlugin?.[1]).toMatchObject({
+      android: {
+        extraProguardRules: expect.stringContaining(
+          '-keep class com.google.ads.mediation.** { *; }'
+        ),
+      },
+    });
+    expect(plugins).toContain('./config/withGoogleMobileAdsMediation.js');
     expect(plugins).toContainEqual([
       'expo-audio',
       { enableBackgroundPlayback: false },

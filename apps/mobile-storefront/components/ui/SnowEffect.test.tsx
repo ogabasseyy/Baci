@@ -58,7 +58,7 @@ describe('SnowEffect performance safeguards', () => {
     expect(view.toJSON()).toBeNull();
   });
 
-  it('caps flake count to 18 on Android to reduce GPU overdraw during scrolling', () => {
+  it('caps flake count to 18 and omits shadows on Android to reduce GPU overdraw during scrolling', () => {
     Object.defineProperty(Platform, 'OS', {
       configurable: true,
       value: 'android',
@@ -69,24 +69,51 @@ describe('SnowEffect performance safeguards', () => {
         <SnowEffect />
       </StartupMotionProvider>
     );
-    const tree = view.toJSON() as { children?: unknown[] } | null;
+    const tree = view.toJSON() as {
+      children?: Array<{ props?: { style?: unknown[] } }>;
+    } | null;
 
     expect(tree?.children).toHaveLength(18);
+    expect(tree?.children?.[0]?.props?.style?.[1]).toBeNull();
   });
 
-  it('renders 32 flakes on iOS when startup motion is enabled', () => {
+  it('renders 32 flakes with native shadows on iOS and CSS box-shadow on web', () => {
     Object.defineProperty(Platform, 'OS', {
       configurable: true,
       value: 'ios',
     });
 
-    const view = render(
+    const iosView = render(
       <StartupMotionProvider enabled>
         <SnowEffect />
       </StartupMotionProvider>
     );
-    const tree = view.toJSON() as { children?: unknown[] } | null;
+    const iosTree = iosView.toJSON() as {
+      children?: Array<{ props?: { style?: unknown[] } }>;
+    } | null;
 
-    expect(tree?.children).toHaveLength(32);
+    expect(iosTree?.children).toHaveLength(32);
+    expect(iosTree?.children?.[0]?.props?.style?.[1]).toEqual(
+      expect.objectContaining({ shadowColor: expect.any(String) })
+    );
+
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      value: 'web',
+    });
+
+    const webView = render(
+      <StartupMotionProvider enabled>
+        <SnowEffect />
+      </StartupMotionProvider>
+    );
+    const webTree = webView.toJSON() as {
+      children?: Array<{ props?: { style?: unknown[] } }>;
+    } | null;
+
+    expect(webTree?.children).toHaveLength(32);
+    expect(webTree?.children?.[0]?.props?.style?.[1]).toEqual(
+      expect.objectContaining({ boxShadow: expect.any(String) })
+    );
   });
 });

@@ -10,7 +10,7 @@ import {
 } from './cookie-consent-types';
 import { parseCookiePreferences } from './parse-cookie-preferences';
 
-const POST_LCP_CONSENT_DELAY_MS = 2500;
+const POST_LCP_CONSENT_DELAY_MS = 6000;
 
 const defaultPreferences: CookiePreferences = {
   necessary: true,
@@ -78,7 +78,7 @@ export function useCookieConsentController() {
       once: true,
     });
 
-    // Defer cold-load consent prompt until after LCP settles + 2.5s so the
+    // Defer cold-load consent prompt until after LCP settles + 6s so the
     // backdrop-blur dialog never competes with hydration or obscures links
     // during Lighthouse audits. First completed interaction opens it cleanly.
     void waitForLcpWindowEnd().then(() => {

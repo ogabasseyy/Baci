@@ -10,8 +10,9 @@ import {
   useState,
 } from 'react';
 import { useChatwootCustomerLink } from '@/hooks/use-chatwoot-customer-link';
+import { preloadChatwootInlineCartBridge } from './chatwoot-inline-cart-bridge-loader';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
-import { ChatwootInlineCartBridge } from './ogabassey/components/chat/chatwoot-inline-cart-bridge';
+import { useChatwootInlineCartBridge } from './use-chatwoot-inline-cart-bridge';
 import {
   type ChatwootWidgetConfig,
   getChatwootWidgetConfigKey,
@@ -51,8 +52,12 @@ function ChatwootWidgetRuntime({
 }) {
   const widgetStarted = useChatwootWidgetLifecycle(config, {
     onFallbackKeyChange,
+    onLoadStart: preloadChatwootInlineCartBridge,
   });
   useChatwootCustomerLink(config?.storeSlug, widgetStarted);
+  const ChatwootInlineCartBridge = useChatwootInlineCartBridge(
+    widgetStarted && Boolean(config)
+  );
 
   useLayoutEffect(() => {
     onWidgetStartedChange(widgetStarted);
@@ -68,7 +73,7 @@ function ChatwootWidgetRuntime({
   return (
     <>
       {widgetStarted ? <ChatwootLauncherOverlayStyle /> : null}
-      {widgetStarted && config ? (
+      {widgetStarted && config && ChatwootInlineCartBridge ? (
         <ChatwootInlineCartBridge
           storeSlug={config.storeSlug}
           widgetOrigin={config.platformOrigin}

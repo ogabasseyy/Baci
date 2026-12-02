@@ -11,6 +11,28 @@ import Colors from '@/constants/Colors';
 import { SavingsScheduleFields } from './SavingsScheduleFields';
 import type { StartSavingsController } from './start-savings-controller.types';
 
+jest.mock('@react-native-community/datetimepicker', () => ({
+  __esModule: true,
+  default: ({
+    onChange,
+  }: {
+    onChange: (event: { type: 'set' }, date: Date) => void;
+  }) => {
+    const { Pressable, Text } = jest.requireActual(
+      'react-native'
+    ) as typeof import('react-native');
+    return (
+      <Pressable
+        accessibilityLabel="Mock time picker"
+        accessibilityRole="button"
+        onPress={() => onChange({ type: 'set' }, new Date(2026, 4, 22, 7, 0))}
+      >
+        <Text>Time picker</Text>
+      </Pressable>
+    );
+  },
+}));
+
 function createController(): StartSavingsController {
   return {
     frequency: 'daily',
@@ -30,6 +52,30 @@ describe('SavingsScheduleFields', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('updates frequency and reminder time independently of the confirmed date', () => {
+    jest.setSystemTime(new Date('2026-05-22T12:00:00Z'));
+    const controller = { ...createController(), startDate: '2026-05-22' };
+    render(
+      <SavingsScheduleFields colors={Colors.light} controller={controller} />
+    );
+    expect(screen.queryByLabelText('Savings target amount')).toBeNull();
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Choose weekly savings frequency' })
+    );
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Savings reminder time' })
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Mock time picker' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Savings start date' }));
+    fireEvent.press(screen.getByRole('button', { name: '23 May 2026' }));
+    expect(controller.setStartDate).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm start date' }));
+
+    expect(controller.setFrequency).toHaveBeenCalledWith('weekly');
+    expect(controller.setPreferredDebitTime).toHaveBeenCalledWith('07:00');
+    expect(controller.setStartDate).toHaveBeenCalledWith('2026-05-23');
   });
 
   it('opens a stale date on today in Lagos and disables earlier dates', () => {

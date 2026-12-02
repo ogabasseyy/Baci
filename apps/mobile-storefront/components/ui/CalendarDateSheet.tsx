@@ -66,8 +66,8 @@ export function CalendarDateSheet({
     let timer: ReturnType<typeof setTimeout>;
     const refresh = () => {
       setMinimumDay(getMinimumDate());
-      // Check at wall-clock minute boundaries so a sheet opened mid-minute
-      // still refreshes at midnight. Only the mounted sheet owns the timer.
+      // Lagos midnight is 23:00 UTC, on the same wall-clock minute boundary.
+      // Align the timer so a sheet opened mid-minute refreshes at midnight.
       timer = setTimeout(refresh, 60_000 - (Date.now() % 60_000));
     };
     refresh();

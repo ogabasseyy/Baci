@@ -5,11 +5,19 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useDeferredActivation } from './deferred-shell-feature';
 
-export const PopupSystem: React.FC = () => {
+export interface PopupSystemProps {
+  /** True when an outer deferred gate was already activated by user engagement. */
+  initialEngaged?: boolean;
+}
+
+export const PopupSystem: React.FC<PopupSystemProps> = ({
+  initialEngaged = false,
+}) => {
   const [showNewsletter, setShowNewsletter] = useState(false);
   const hasEngaged = useDeferredActivation({
     timeoutMs: 0,
     activateOnIdle: false,
+    activateImmediately: initialEngaged,
   });
 
   // Show the newsletter after 4 seconds, unless dismissed in the last 7 days.

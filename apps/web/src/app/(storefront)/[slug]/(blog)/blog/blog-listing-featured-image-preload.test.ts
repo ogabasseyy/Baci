@@ -65,13 +65,13 @@ describe('preloadBlogListingFeaturedImage', () => {
     // Explicit `format=avif` twin at the 750 preload width — never the
     // poisonable `format=auto` body (Cloudflare Free ignores Vary: Accept).
     expect(preload).toHaveBeenCalledWith(
-      'https://cdn.ogabassey.com/image/width=750,quality=50,format=avif/core-assets/blog/post/hero.jpg',
+      'https://cdn.ogabassey.com/image/width=750,quality=35,format=avif/core-assets/blog/post/hero.jpg',
       expect.objectContaining({
         as: 'image',
         fetchPriority: 'high',
         imageSizes: BLOG_LISTING_FEATURED_IMAGE_SIZES,
         imageSrcSet: expect.stringContaining(
-          'https://cdn.ogabassey.com/image/width=750,quality=50,format=avif/core-assets/blog/post/hero.jpg 750w'
+          'https://cdn.ogabassey.com/image/width=750,quality=35,format=avif/core-assets/blog/post/hero.jpg 750w'
         ),
         type: 'image/avif',
       })
@@ -93,7 +93,7 @@ describe('preloadBlogListingFeaturedImage', () => {
     expect(preconnect).not.toHaveBeenCalled();
 
     expect(preload).toHaveBeenCalledWith(
-      '/uploads/blog/hero.jpg?w=750&q=50',
+      '/uploads/blog/hero.jpg?w=750&q=35',
       expect.objectContaining({
         as: 'image',
         fetchPriority: 'high',

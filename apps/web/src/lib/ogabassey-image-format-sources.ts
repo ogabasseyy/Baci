@@ -2,6 +2,10 @@ import { getImageProps } from 'next/image';
 import { rewriteOgabasseyTransformUrlFormat } from '@/lib/ogabassey-cdn-image-url';
 import { ogabasseyFallbackImageLoader } from '@/lib/ogabassey-image-fallback-loader';
 import { boundImageFormatImgProps } from '@/lib/ogabassey-image-srcset-bounds';
+import {
+  isLocalPlaceholderImageSrc,
+  resolveRenderablePlaceholderSrc,
+} from '@/lib/placeholder-image-data-uri';
 
 /**
  * Per-format `<picture>` source builder for OgaBassey CDN images.
@@ -99,8 +103,16 @@ export function getOgabasseyImageFormatProps(
   input: OgabasseyImageFormatPropsInput
 ): OgabasseyImageFormatProps {
   const { maxSrcSetWidth, minSrcSetWidth, ...imageInput } = input;
+  const isLocalPlaceholder = isLocalPlaceholderImageSrc(imageInput.src);
+  const normalizedImageInput = isLocalPlaceholder
+    ? {
+        ...imageInput,
+        src: resolveRenderablePlaceholderSrc(imageInput.src),
+        unoptimized: true,
+      }
+    : imageInput;
   const { props: rawImgProps } = getImageProps({
-    ...imageInput,
+    ...normalizedImageInput,
     loader: ogabasseyFallbackImageLoader,
   } as GetImagePropsInput);
   const imgProps = boundImageFormatImgProps(

@@ -28,6 +28,11 @@ export async function generateMetadata({
   const sanitizedQuery = parseStorefrontSearchQueryParam(q);
   const baseUrl = buildRequestScopedStoreUrl(merchant, await headers());
 
+  const merchantName = merchant.business_name?.trim() || 'our store';
+  const description = sanitizedQuery
+    ? `Search results for "${sanitizedQuery}" at ${merchantName}.`
+    : `Search products at ${merchantName}.`;
+
   const { metadataTitle } = buildStorefrontMetadataTitle({
     title: sanitizedQuery ? `Search results for ${sanitizedQuery}` : 'Search',
     suffix: merchant.business_name,
@@ -36,6 +41,7 @@ export async function generateMetadata({
 
   return {
     title: metadataTitle,
+    description,
     robots: {
       index: false,
       follow: true,

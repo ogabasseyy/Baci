@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import SplashMotion from 'react-native-splash-motion';
 import { recordCrashBreadcrumb } from '@/lib/crash-diagnostics';
+import { getSplashMotion } from '@/lib/splash-motion';
 import { markStartupTiming } from '@/lib/startup-timing';
 import {
   NATIVE_SPLASH_FADE_MS,
@@ -17,7 +17,11 @@ interface NativeSplashHandoffOptions {
 
 function readNativeSplashVisibility(): boolean | null {
   try {
-    return SplashMotion.isVisible();
+    const splashMotion = getSplashMotion();
+    if (!splashMotion || typeof splashMotion.isVisible !== 'function') {
+      return null;
+    }
+    return splashMotion.isVisible();
   } catch {
     // Unknown is not the same as hidden: keep recovery behind the native
     // watchdog unless a later visibility read confirms the overlay is gone.
@@ -68,18 +72,26 @@ export function useNativeSplashHandoff({
     if (!hidePromiseRef.current) {
       markStartupTiming('splash_hide_requested');
       hidePromiseRef.current = Promise.resolve()
-        .then(() =>
-          SplashMotion.hide({
+        .then(() => {
+          const splashMotion = getSplashMotion();
+          if (!splashMotion || typeof splashMotion.hide !== 'function') {
+            return;
+          }
+          return splashMotion.hide({
             waitForLoop: false,
             minDuration: 0,
             fade: NATIVE_SPLASH_FADE_MS,
-          })
-        )
+          });
+        })
         .catch(() => {
           recordCrashBreadcrumb('root_layout:native_splash_hide_failed');
           markStartupTiming('splash_hide_failed');
           // A transient bridge error should not strand recovery behind native UI.
-          return SplashMotion.hide({
+          const splashMotion = getSplashMotion();
+          if (!splashMotion || typeof splashMotion.hide !== 'function') {
+            return;
+          }
+          return splashMotion.hide({
             waitForLoop: false,
             minDuration: 0,
             fade: 0,
@@ -116,13 +128,17 @@ export function useNativeSplashHandoff({
     let active = true;
     recordCrashBreadcrumb('root_layout:native_splash_hide_recovery_requested');
     const recoveryHidePromise = Promise.resolve()
-      .then(() =>
-        SplashMotion.hide({
+      .then(() => {
+        const splashMotion = getSplashMotion();
+        if (!splashMotion || typeof splashMotion.hide !== 'function') {
+          return;
+        }
+        return splashMotion.hide({
           waitForLoop: false,
           minDuration: 0,
           fade: 0,
-        })
-      )
+        });
+      })
       .then(
         () => true,
         () => false

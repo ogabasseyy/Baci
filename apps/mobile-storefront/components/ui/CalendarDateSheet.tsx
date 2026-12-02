@@ -27,6 +27,9 @@ type Props = {
   onSelect: (value: string) => void;
 };
 
+// The picker returns YYYY-MM-DD, which cannot encode a five-digit year.
+const LAST_CALENDAR_YEAR = 9999;
+
 function calendarMonth(date: string) {
   const [year, month] = date.split('-').map(Number);
   return new Date(year, month - 1, 1);
@@ -87,6 +90,8 @@ export function CalendarDateSheet({
     minimumDay && calendarDateValue(year, month, 1) <= minimumDay
   );
 
+  const nextMonthDisabled = year === LAST_CALENDAR_YEAR && month === 11;
+
   function moveMonth(direction: number) {
     setVisibleMonth(new Date(year, month + direction, 1));
   }
@@ -144,7 +149,9 @@ export function CalendarDateSheet({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Next month"
-              style={styles.arrow}
+              accessibilityState={{ disabled: nextMonthDisabled }}
+              disabled={nextMonthDisabled}
+              style={[styles.arrow, nextMonthDisabled && styles.disabled]}
               onPress={() => moveMonth(1)}
             >
               <Ionicons name="chevron-forward" size={22} color={colors.text} />

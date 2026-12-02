@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { type NextRequest, NextResponse } from 'next/server';
 import { normalizeEventType } from '@/lib/analytics/send-to-ad-platforms';
 import { trustedServerAdPlatformFanout } from '@/lib/analytics/trusted-server-ad-platform-fanout';
@@ -18,9 +19,10 @@ import { recordAnalyticsDomainEvent } from '@/lib/events/record-analytics-domain
 import { redactStoredPageUrl } from '@/lib/events/redact-stored-page-url';
 import { generateEventId } from '@/lib/facebook-capi';
 import { logger } from '@/lib/logger';
-import { createClient as createServerClient } from '@/lib/supabase/server';
+import { createPublicClient } from '@/lib/supabase/public';
 import { createServiceClient } from '@/lib/supabase/service';
 import { conversionEventRequestSchema } from '@/schemas/conversion-event';
+import type { Database } from '@/types/supabase';
 import { resolveConversionRouteMerchantContext } from './conversion-route-merchant-context';
 import { storeLegacyConversionEvent } from './store-legacy-conversion-event';
 
@@ -94,7 +96,9 @@ export async function POST(request: NextRequest) {
   const eventId = input.event_id ?? generateEventId();
   const durableEnqueue = isEventPipelineEnqueueEnabled();
   try {
-    const contextSupabase = await createServerClient();
+    const contextSupabase = createPublicClient({
+      clientInfo: 'baci-web-analytics-conversion',
+    }) as unknown as SupabaseClient<Database>;
     const merchantContext = await resolveConversionRouteMerchantContext({
       claimedMerchantId: input.merchant_id,
       request,

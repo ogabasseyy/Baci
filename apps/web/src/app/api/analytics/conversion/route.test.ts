@@ -20,8 +20,8 @@ vi.mock('@supabase/supabase-js', () => ({
 vi.mock('@/lib/events/event-ingress-capability', () => ({
   createEventIngressClient: () => ({ from: mocks.from }),
 }));
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: () => ({ from: mocks.from }),
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: () => ({ from: mocks.from }),
 }));
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: mocks.createServiceClient,

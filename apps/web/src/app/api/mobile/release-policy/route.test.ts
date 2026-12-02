@@ -2,12 +2,12 @@ import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  createClient: vi.fn(async () => ({ from: vi.fn() })),
+  createPublicClient: vi.fn(() => ({ from: vi.fn() })),
   readLatestLiveBuild: vi.fn(),
 }));
 
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: mocks.createClient,
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: mocks.createPublicClient,
 }));
 
 // The route resolves the latest live build via the DB-backed gate store. Here we
@@ -63,7 +63,7 @@ describe('GET /api/mobile/release-policy', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
-    expect(mocks.createClient).not.toHaveBeenCalled();
+    expect(mocks.createPublicClient).not.toHaveBeenCalled();
     expect(body).toEqual({
       enabled: false,
       latestNativeVersion: null,
@@ -90,7 +90,7 @@ describe('GET /api/mobile/release-policy', () => {
 
     expect(response.status).toBe(400);
     expect(body.error).toBe('Invalid release policy query');
-    expect(mocks.createClient).not.toHaveBeenCalled();
+    expect(mocks.createPublicClient).not.toHaveBeenCalled();
   });
 
   it('requires a native update when installed version is below the platform minimum', async () => {
@@ -117,7 +117,7 @@ describe('GET /api/mobile/release-policy', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(mocks.createClient).toHaveBeenCalledTimes(1);
+    expect(mocks.createPublicClient).toHaveBeenCalledTimes(1);
     expect(body).toMatchObject({
       enabled: true,
       latestNativeVersion: '2.2.0',
@@ -260,7 +260,7 @@ describe('GET /api/mobile/release-policy', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(mocks.createClient).toHaveBeenCalledTimes(1);
+    expect(mocks.createPublicClient).toHaveBeenCalledTimes(1);
     expect(mocks.readLatestLiveBuild).toHaveBeenCalledWith(
       'admin',
       'ios',

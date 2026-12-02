@@ -6,6 +6,7 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { createPublicClient } from '@/lib/supabase/public';
 import { createClient } from '@/lib/supabase/server';
 import { reviewSubmissionSchema } from '@/schemas/reviews';
 
@@ -74,12 +75,15 @@ export async function GET(request: NextRequest) {
     const limit = Number.parseInt(searchParams.get('limit') || '10', 10);
     const offset = (page - 1) * limit;
 
-    const cookieStore = await cookies();
-    const supabase = createClient(cookieStore);
-
     // Merchant-scoped review lists are dashboard data even when filtered to
     // approved reviews; public storefront reads should use productId only.
     const isDashboardRequest = Boolean(merchantId);
+
+    // Public storefront review reads do not need user cookies; using the
+    // stateless public client avoids triggering stale refresh-token errors.
+    const supabase = isDashboardRequest
+      ? createClient(await cookies())
+      : createPublicClient({ clientInfo: 'baci-web-public-reviews' });
 
     if (isDashboardRequest) {
       const {

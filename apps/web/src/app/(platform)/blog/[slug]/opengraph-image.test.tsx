@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockConnection, mockGetPlatformBlogOgImageData, mockImageResponse } =
-  vi.hoisted(() => ({
-    mockConnection: vi.fn().mockResolvedValue(undefined),
+const { mockGetPlatformBlogOgImageData, mockImageResponse } = vi.hoisted(
+  () => ({
     mockGetPlatformBlogOgImageData: vi.fn(),
     mockImageResponse: vi.fn(function ImageResponse(
       element: unknown,
@@ -10,14 +9,11 @@ const { mockConnection, mockGetPlatformBlogOgImageData, mockImageResponse } =
     ) {
       return { element, options };
     }),
-  }));
+  })
+);
 
 vi.mock('next/og', () => ({
   ImageResponse: mockImageResponse,
-}));
-
-vi.mock('next/server', () => ({
-  connection: mockConnection,
 }));
 
 vi.mock('@/app/(platform)/blog/[slug]/opengraph-image-data', () => ({
@@ -26,8 +22,8 @@ vi.mock('@/app/(platform)/blog/[slug]/opengraph-image-data', () => ({
   getPlatformBlogOgMetadataData: vi.fn(),
 }));
 
-import Image from '@/app/(platform)/blog/[slug]/opengraph-image';
 import type { PlatformBlogOgImageData } from '@/app/(platform)/blog/[slug]/opengraph-image-data';
+import Image from '@/app/(platform)/blog/[slug]/opengraph-image-renderer';
 
 function createData(
   overrides: Partial<PlatformBlogOgImageData> = {}
@@ -123,8 +119,6 @@ describe('platform blog post OG image route', () => {
         slug: 'missing-post',
       }),
     });
-
-    expect(mockConnection).toHaveBeenCalledOnce();
 
     const { element, options } = getLastImageResponseCall();
     expect(collectText(element)).toContain('Post Not Found');

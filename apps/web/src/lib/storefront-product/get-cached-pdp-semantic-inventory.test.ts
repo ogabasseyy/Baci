@@ -177,7 +177,7 @@ describe('getCachedPdpSemanticInventory', () => {
     ).rejects.toMatchObject({ message: 'statement timeout' });
   });
 
-  it('rejects with TimeoutError at the three-second boundary when transport ignores abort', async () => {
+  it('rejects with TimeoutError at the 4.5-second boundary when transport ignores abort', async () => {
     vi.useFakeTimers();
     try {
       const query = createProductsQuery({ data: [], error: null });
@@ -190,7 +190,7 @@ describe('getCachedPdpSemanticInventory', () => {
       const assertion = expect(pending).rejects.toMatchObject({
         name: 'TimeoutError',
       });
-      await vi.advanceTimersByTimeAsync(3_001);
+      await vi.advanceTimersByTimeAsync(4_501);
 
       await assertion;
       expect(query.then).toHaveBeenCalledOnce();

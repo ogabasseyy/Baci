@@ -41,8 +41,12 @@ describe('useChatwootInlineCartBridge', () => {
 
   it('recovers and returns the bridge after a chunk failure when the browser comes back online', async () => {
     const RecoveredBridge = () => null;
+    let resolveFirstLoad: ((value: (() => null) | null) => void) | undefined;
+    const firstLoad = new Promise<(() => null) | null>((resolve) => {
+      resolveFirstLoad = resolve;
+    });
     mocks.load
-      .mockResolvedValueOnce(null)
+      .mockReturnValueOnce(firstLoad)
       .mockResolvedValueOnce(RecoveredBridge);
 
     const { result } = renderHook(() => useChatwootInlineCartBridge(true));
@@ -52,7 +56,15 @@ describe('useChatwootInlineCartBridge', () => {
     });
     expect(result.current).toBeNull();
 
-    act(() => {
+    // Flush the failed resolution and its follow-up effect that attaches the
+    // `online` retry listener before dispatching the `online` event.
+    await act(async () => {
+      resolveFirstLoad?.(null);
+      await firstLoad;
+    });
+    expect(result.current).toBeNull();
+
+    await act(async () => {
       window.dispatchEvent(new Event('online'));
     });
 

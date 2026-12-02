@@ -13,6 +13,9 @@ import { createOgabasseyStorefrontManifest } from '../benchmark/ogabassey-catalo
 import {
   assertTrustedBridgeOverlaySource,
   buildBridgeEntryAdapterSource,
+  buildDeclaredAssetsMap,
+  MAX_BRIDGE_OVERLAY_BYTES,
+  remapReservedCatalogAssetId,
 } from './bridge-entry-overlay';
 import {
   COMPILER_ROOT,
@@ -199,5 +202,52 @@ describe('closed-graph-plugin', () => {
         entryOverlaySource: `import Entry from "./__baci_prebundled_app__.js"; export default Entry;`,
       })
     ).rejects.toThrow(/Untrusted entryOverlaySource/);
+
+    // 128 routes with 240-char paths (max worker-manifest bounds) fit within MAX_BRIDGE_OVERLAY_BYTES and compile cleanly
+    const maxRoutes = Array.from({ length: 128 }, (_, i) => {
+      const prefix = `/collections/r${String(i).padStart(3, '0')}-`;
+      const suffix = '/[handle]';
+      const slug = 'a'.repeat(240 - prefix.length - suffix.length);
+      return { path: `${prefix}${slug}${suffix}`, view: 'collection' as const };
+    });
+    const maxOverlay = buildBridgeEntryAdapterSource(maxRoutes);
+    expect(Buffer.byteLength(maxOverlay, 'utf8')).toBeGreaterThan(32 * 1024);
+    expect(Buffer.byteLength(maxOverlay, 'utf8')).toBeLessThanOrEqual(
+      MAX_BRIDGE_OVERLAY_BYTES
+    );
+    expect(() => assertTrustedBridgeOverlaySource(maxOverlay)).not.toThrow();
+
+    const maxRouteManifest = {
+      ...manifest,
+      routes: maxRoutes,
+    };
+    const maxCompiled = await compileStorefrontWorker(maxRouteManifest, {
+      entryOverlaySource: maxOverlay,
+    });
+    expect(maxCompiled.buildDigest).toMatch(/^[a-f0-9]{64}$/);
+
+    // Asset alias validation rejects self-aliases and aliases shadowing declared asset IDs
+    const remapped = remapReservedCatalogAssetId(
+      'catalog-product-hero',
+      new Set()
+    );
+    expect(
+      buildDeclaredAssetsMap(new Set([remapped]), {
+        'catalog-product-hero': remapped,
+      })
+    ).toEqual({
+      [remapped]: `/assets/${remapped}`,
+      'catalog-product-hero': `/assets/${remapped}`,
+    });
+    expect(() =>
+      buildDeclaredAssetsMap(new Set(['catalog-product-hero']), {
+        'catalog-product-hero': 'catalog-product-hero',
+      })
+    ).toThrow(/Invalid assetIdAliases entry/);
+    expect(() =>
+      buildDeclaredAssetsMap(new Set(['catalog-product-hero', remapped]), {
+        'catalog-product-hero': remapped,
+      })
+    ).toThrow(/Invalid assetIdAliases entry/);
   });
 });

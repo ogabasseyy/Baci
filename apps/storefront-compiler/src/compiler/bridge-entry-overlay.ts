@@ -72,6 +72,14 @@ export default BaciBridgeEntryAdapter;
 import { StorefrontCompilerError } from './closed-graph-plugin';
 import { sha256Hex } from './manifest-source-digest';
 
+/**
+ * Rewrites declared `catalog-product-*` manifest asset IDs to collision-free
+ * `m-catprod-*` internal IDs so compiled `manifest.assets` never retains the
+ * reserved `catalog-product-*` namespace; `assetIdAliases` maps the original
+ * public `catalog-product-*` ID back to that remapped internal `mappedId`.
+ */
+export const MAX_BRIDGE_OVERLAY_BYTES = 64 * 1024;
+
 export function remapReservedCatalogAssetId(
   assetId: string,
   occupiedIds: ReadonlySet<string>
@@ -97,6 +105,8 @@ export function buildDeclaredAssetsMap(
   if (assetIdAliases) {
     for (const [origId, mappedId] of Object.entries(assetIdAliases)) {
       if (
+        origId === mappedId ||
+        declaredAssetIds.has(origId) ||
         !origId.startsWith('catalog-product-') ||
         !/^[a-z0-9-]{1,80}$/.test(origId) ||
         !declaredAssetIds.has(mappedId)
@@ -120,7 +130,7 @@ export function assertTrustedBridgeOverlaySource(source: string): void {
   if (
     typeof source !== 'string' ||
     source.length === 0 ||
-    Buffer.byteLength(source, 'utf8') > 32 * 1024 ||
+    Buffer.byteLength(source, 'utf8') > MAX_BRIDGE_OVERLAY_BYTES ||
     source.includes('\0')
   ) {
     throw new StorefrontCompilerError(

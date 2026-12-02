@@ -39,28 +39,21 @@ function resolveAllowedMcpBodyBytes(
     !parsed ||
     typeof parsed !== 'object' ||
     Array.isArray(parsed)
-  ) {
+  )
     return DEFAULT_MCP_REQUEST_BYTES;
-  }
   const rpc = parsed as { method?: unknown; params?: unknown };
   if (
     rpc.method !== 'tools/call' ||
     !rpc.params ||
     typeof rpc.params !== 'object'
-  ) {
+  )
     return DEFAULT_MCP_REQUEST_BYTES;
-  }
   const toolName = (rpc.params as { name?: unknown }).name;
-  if (
-    toolName === 'begin_experience_upload' ||
-    toolName === 'read_experience'
-  ) {
+  if (toolName === 'begin_experience_upload' || toolName === 'read_experience')
     return EXPERIENCE_SOURCE_REQUEST_BYTES;
-  }
-  if (toolName === 'write_experience_chunk') {
-    return EXPERIENCE_CHUNK_REQUEST_BYTES;
-  }
-  return DEFAULT_MCP_REQUEST_BYTES;
+  return toolName === 'write_experience_chunk'
+    ? EXPERIENCE_CHUNK_REQUEST_BYTES
+    : DEFAULT_MCP_REQUEST_BYTES;
 }
 export function createBuilderMcpHttpHandler(
   deps: Pick<BuilderMcpDependencies, 'executeBuilderTool' | 'experience'> & {
@@ -186,6 +179,13 @@ export function createBuilderMcpHttpHandler(
       let body: unknown;
       let size = 0;
       let claimedLargeSlot = false;
+      let bodyReadSucceeded = false;
+      const releaseLargeSlot = () => {
+        if (!claimedLargeSlot) return;
+        claimedLargeSlot = false;
+        activeLargeBodies -= 1;
+        if (token !== undefined) activeLargeTokens.delete(token);
+      };
       let readTimedOut = false;
       const readTimer = setTimeout(() => {
         readTimedOut = true;
@@ -222,6 +222,7 @@ export function createBuilderMcpHttpHandler(
             Buffer.concat(chunks)
           )
         );
+        bodyReadSucceeded = true;
       } catch {
         if (!res.headersSent)
           reply(
@@ -232,10 +233,7 @@ export function createBuilderMcpHttpHandler(
         return;
       } finally {
         clearTimeout(readTimer);
-        if (claimedLargeSlot) {
-          activeLargeBodies -= 1;
-          if (token !== undefined) activeLargeTokens.delete(token);
-        }
+        if (!bodyReadSucceeded) releaseLargeSlot();
       }
       if (
         size >
@@ -245,6 +243,7 @@ export function createBuilderMcpHttpHandler(
           Boolean(token)
         )
       ) {
+        releaseLargeSlot();
         reply(res, 413, 'Request too large');
         return;
       }
@@ -262,6 +261,7 @@ export function createBuilderMcpHttpHandler(
       const cleanup = async () => {
         if (cleaned) return;
         cleaned = true;
+        releaseLargeSlot();
         controller.abort();
         active.delete(cleanup);
         await Promise.allSettled([transport.close(), server.close()]);
@@ -285,6 +285,7 @@ export function createBuilderMcpHttpHandler(
       } catch {
         if (!res.headersSent)
           reply(res, 500, 'Operation could not be completed. Read its status.');
+        else if (!res.writableEnded) res.end();
       } finally {
         if (res.writableEnded) await cleanup();
       }

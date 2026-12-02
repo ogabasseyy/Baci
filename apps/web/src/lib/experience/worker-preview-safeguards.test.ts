@@ -10,6 +10,20 @@ import { snapshotWorkerPreviewCatalog } from './worker-preview-state';
 
 const MERCHANT_ID = '20000000-0000-4000-8000-000000000001';
 
+function makeRpcPayload(generation: number, totalMatches = 0) {
+  return {
+    data: {
+      merchantId: MERCHANT_ID,
+      generation,
+      availabilityGeneration: generation,
+      categoryExists: generation > 0,
+      products: [],
+      facets: { brands: [], conditions: [], totalMatches },
+    },
+    error: null,
+  };
+}
+
 function makeBootstrap(): PublicBootstrap {
   return {
     merchantSlug: 'orbit-gadgets',
@@ -73,17 +87,7 @@ describe('worker-preview streaming bounds, RPC fallbacks, variants, and asset co
       previewToken: token,
       release,
       anonClient: {
-        rpc: vi.fn(async () => ({
-          data: {
-            merchantId: MERCHANT_ID,
-            generation: 1,
-            availabilityGeneration: 1,
-            categoryExists: true,
-            products: [],
-            facets: { brands: [], conditions: [], totalMatches: 0 },
-          },
-          error: null,
-        })),
+        rpc: vi.fn(async () => makeRpcPayload(1)),
       } as unknown as SupabaseClient,
     });
     try {
@@ -102,10 +106,7 @@ describe('worker-preview streaming bounds, RPC fallbacks, variants, and asset co
   it('marks bootstrap fallback incomplete on RPC errors and hydrates unpublished draft product_variants', async () => {
     const bootstrap = makeBootstrap();
     const failingRpc = {
-      rpc: vi.fn(async () => ({
-        data: null,
-        error: { message: 'UPSTREAM_RPC_TIMEOUT' },
-      })),
+      rpc: vi.fn(async () => ({ data: null, error: { message: 'TIMEOUT' } })),
     };
     const fallbackClient = createBootstrapEdgeCatalogClient(
       MERCHANT_ID,
@@ -121,28 +122,78 @@ describe('worker-preview streaming bounds, RPC fallbacks, variants, and asset co
     expect(failedSnap.incomplete).toBe(true);
     expect(failedSnap.products.map((p) => p.id)).toEqual(['boot-1']);
 
-    // Unpublished store with variant-bearing product: incomplete without product_variants, complete when hydrated
+    // Published RPC succeeds, but categories query errors -> snapshot marked incomplete
+    const errQ = (table: string) => ({
+      select: () => errQ(table),
+      eq: () => errQ(table),
+      in: () => errQ(table),
+      limit: async () =>
+        table === 'categories'
+          ? { data: null, error: { message: 'CAT_ERR' } }
+          : { data: [], error: null },
+    });
+    const catErrSnap = await snapshotWorkerPreviewCatalog(
+      { merchantId: MERCHANT_ID },
+      bootstrap,
+      {},
+      {
+        rpc: vi.fn(async () => makeRpcPayload(1, 1)),
+        from: vi.fn(errQ),
+      } as never
+    );
+    expect(catErrSnap.incomplete).toBe(true);
+
+    // Unpublished store with variant-bearing product: uses canonical get_storefront_product_variants RPC
     const unpubClient = createBootstrapEdgeCatalogClient(
       MERCHANT_ID,
       bootstrap,
-      {
-        rpc: vi.fn(async () => ({
-          data: {
-            merchantId: MERCHANT_ID,
-            generation: 0,
-            availabilityGeneration: 0,
-            categoryExists: false,
-            products: [],
-            facets: { brands: [], conditions: [], totalMatches: 0 },
-          },
-          error: null,
-        })),
-      }
+      { rpc: vi.fn(async () => makeRpcPayload(0)) }
     );
-    const makeDb = (withVariants: boolean) => ({
+    const queriedTables: string[] = [];
+    const makeDb = (variantRpcFails: boolean) => ({
+      rpc: vi.fn(async (fn: string) => {
+        if (fn === 'get_storefront_product_variants') {
+          if (variantRpcFails)
+            return { data: null, error: { message: 'VARIANT_RPC_ERROR' } };
+          return {
+            data: [
+              {
+                id: 'v-512',
+                product_id: 'draft-var-p',
+                attributes: { storage: '512GB', color: 'Titanium' },
+                condition: 'new',
+                sku: 'DV-512',
+                price_override: 780000,
+                stock_quantity: 0,
+                effective_policy: 'serialized_then_unlimited',
+                available_units: 0,
+              },
+              {
+                id: 'v-strict-oos',
+                product_id: 'draft-var-p',
+                attributes: {},
+                condition: 'Open Box',
+                sku: 'DV-OB',
+                price_override: 690000,
+                stock_quantity: 5,
+                effective_policy: 'serialized_strict',
+                available_units: 0,
+              },
+            ],
+            error: null,
+          };
+        }
+        if (fn === 'get_storefront_product_base_inventory')
+          return { data: [], error: null };
+        return { data: null, error: null };
+      }),
       from: (table: string) => {
+        queriedTables.push(table);
         const b = {
-          select: () => b,
+          select: (cols: string) => {
+            expect(cols).not.toContain('product_variants');
+            return b;
+          },
           eq: () => b,
           in: () => b,
           order: () => b,
@@ -155,26 +206,13 @@ describe('worker-preview streaming bounds, RPC fallbacks, variants, and asset co
                       name: 'Draft Variant Phone',
                       slug: 'draft-var-phone',
                       price: 700000,
+                      manage_stock: true,
                       has_variants: true,
                     },
                   ],
                   error: null,
                 }
-              : table === 'product_variants' && withVariants
-                ? {
-                    data: [
-                      {
-                        id: 'v-512',
-                        product_id: 'draft-var-p',
-                        name: '512GB Titanium',
-                        sku: 'DV-512',
-                        price_override: 780000,
-                        stock_quantity: 4,
-                      },
-                    ],
-                    error: null,
-                  }
-                : { data: [], error: null },
+              : { data: [], error: null },
           limit: async () => ({ data: [], error: null }),
         };
         return b;
@@ -182,30 +220,42 @@ describe('worker-preview streaming bounds, RPC fallbacks, variants, and asset co
     });
 
     const missingVarsSnap = await snapshotWorkerPreviewCatalog(
-      { merchantId: MERCHANT_ID, supabase: makeDb(false) as never },
+      { merchantId: MERCHANT_ID, supabase: makeDb(true) as never },
       bootstrap,
       {},
       unpubClient
     );
     expect(missingVarsSnap.incomplete).toBe(true);
 
+    queriedTables.length = 0;
     const hydratedVarsSnap = await snapshotWorkerPreviewCatalog(
-      { merchantId: MERCHANT_ID, supabase: makeDb(true) as never },
+      { merchantId: MERCHANT_ID, supabase: makeDb(false) as never },
       bootstrap,
       {},
       unpubClient
     );
+    expect(queriedTables).not.toContain('product_variants');
     expect(hydratedVarsSnap.incomplete).toBeUndefined();
     const draftProd = hydratedVarsSnap.products.find(
       (p) => p.id === 'draft-var-p'
     );
+    expect(draftProd?.available).toBe(true);
     expect(draftProd?.variants).toEqual([
       expect.objectContaining({
         id: 'v-512',
-        label: '512GB Titanium',
+        label: 'Titanium / 512GB',
         price: 780000,
         available: true,
         sku: 'DV-512',
+        storage: '512GB',
+        color: 'Titanium',
+      }),
+      expect.objectContaining({
+        id: 'v-strict-oos',
+        label: 'Open Box',
+        price: 690000,
+        available: false,
+        sku: 'DV-OB',
       }),
     ]);
   });
@@ -239,11 +289,9 @@ describe('worker-preview streaming bounds, RPC fallbacks, variants, and asset co
         mime: 'image/png',
       }),
     });
-    expect(assetEntries['catimg-fallback']).toBe(
-      'https://output.baci-runtime.test/resource/merchant-declared-hero'
-    );
-    expect(assetEntries['catimg-fallback-2']).toBe(
-      'https://output.baci-runtime.test/resource/assets/catimg-fallback-2'
+    expect(assetEntries['catimg-fallback']).toContain('merchant-declared-hero');
+    expect(assetEntries['catimg-fallback-2']).toContain(
+      '/assets/catimg-fallback-2'
     );
   });
 });

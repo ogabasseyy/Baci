@@ -115,6 +115,7 @@ describe('worker-preview multi-category snapshot enrichment', () => {
       categorySlugs: expect.arrayContaining(['phones', 'sale']),
       categoryIds: expect.arrayContaining(['cat-phones', 'cat-sale']),
     });
+    expect(snap.incomplete).toBeUndefined();
     expect(snap.categories).toEqual(
       expect.arrayContaining([
         { id: 'cat-phones', slug: 'phones', name: 'Phones' },

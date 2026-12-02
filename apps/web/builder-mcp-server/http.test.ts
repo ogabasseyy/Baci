@@ -182,6 +182,103 @@ it('admits >100 KiB begin_experience_upload payloads while rejecting >64 KiB leg
       }
     );
     expect(legacyOversized.status).toBe(413);
+
+    let enteredFirstTool!: () => void;
+    const firstToolEntered = new Promise<void>((resolve) => {
+      enteredFirstTool = resolve;
+    });
+    let releaseFirstTool!: () => void;
+    const firstToolGate = new Promise<void>((resolve) => {
+      releaseFirstTool = resolve;
+    });
+    executeBuilderTool.mockImplementationOnce(async () => {
+      enteredFirstTool();
+      await firstToolGate;
+      return {
+        status: 'ok',
+        value: {
+          uploadId: '22222222-2222-4222-8222-222222222222',
+          acceptedBytes: 0,
+        },
+      };
+    });
+    const makeLargeUploadBody = (id: number) =>
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: {
+          name: 'begin_experience_upload',
+          arguments: {
+            storefrontId,
+            manifest: {
+              format: 'baci.experience/v2',
+              runtime: 'react-browser-sandbox/v1',
+              sdkVersion: 'commerce-bridge/v1',
+              entry: 'App.tsx',
+              files: [{ path: 'App.tsx', content: largeSource }],
+              packages: [],
+              routes: [{ path: '/', view: 'home' }],
+              assets: [],
+              capabilities: ['catalog.read'],
+            },
+            files: {
+              files: [
+                {
+                  path: 'App.tsx',
+                  bytes: Buffer.byteLength(largeSource),
+                  digest,
+                },
+              ],
+            },
+          },
+        },
+      });
+
+    const inFlightUpload = fetch(
+      `http://127.0.0.1:${address.port}/builder/mcp`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer valid.outer.token',
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: makeLargeUploadBody(12),
+      }
+    );
+    await firstToolEntered;
+
+    const overlappingSameToken = await fetch(
+      `http://127.0.0.1:${address.port}/builder/mcp`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer valid.outer.token',
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: makeLargeUploadBody(13),
+      }
+    );
+    expect(overlappingSameToken.status).toBe(429);
+
+    releaseFirstTool();
+    expect((await inFlightUpload).status).toBe(200);
+
+    const postReleaseUpload = await fetch(
+      `http://127.0.0.1:${address.port}/builder/mcp`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer valid.outer.token',
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: makeLargeUploadBody(14),
+      }
+    );
+    expect(postReleaseUpload.status).toBe(200);
   } finally {
     await handler.close();
     server.closeAllConnections();

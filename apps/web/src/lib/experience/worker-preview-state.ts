@@ -241,6 +241,9 @@ export async function snapshotWorkerPreviewCatalog(
         anonClient,
         supabase: ctx.supabase,
         deadlineAt,
+        onIncomplete: () => {
+          incomplete = true;
+        },
       }),
       enrichWorkerPreviewProductDescriptions({
         merchantId: ctx.merchantId,
@@ -253,13 +256,11 @@ export async function snapshotWorkerPreviewCatalog(
     const products = [
       ...seenRpcIds,
       ...[...byId.keys()].filter((id) => !seenRpcIds.has(id)),
-    ].flatMap((id) => {
-      const item = byId.get(id);
-      return item ? [item] : [];
-    });
-    if (upstreamTotal > products.length || Date.now() >= deadlineAt) {
+    ]
+      .map((id) => byId.get(id))
+      .filter((item): item is Record<string, unknown> => Boolean(item));
+    if (upstreamTotal > products.length || Date.now() >= deadlineAt)
       incomplete = true;
-    }
     return buildEmbeddedCatalogResult(
       bootstrap.catalog.revision,
       products,

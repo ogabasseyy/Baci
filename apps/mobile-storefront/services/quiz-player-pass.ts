@@ -80,6 +80,7 @@ export async function tryEdgeCheckIn(params: {
     body,
   } = params;
   const nowMs = params.nowMs ?? Date.now();
+  // Explicit origin baseUrl overrides (e.g. tests or custom origin targets) intentionally bypass edge.
   if (mode !== 'live' || baseUrl) return null;
   const edgeBaseUrl = getConfiguredQuizEdgeUrl();
   if (!edgeBaseUrl || !expectedUserId || !deviceFingerprint) return null;
@@ -93,7 +94,6 @@ export async function tryEdgeCheckIn(params: {
 
   const targetMerchant =
     merchantId ?? (await resolveCachedEventMerchant(eventId));
-  if (!targetMerchant) return null;
   const cachedPass = await getCachedQuizPlayerPass(
     expectedUserId,
     targetMerchant
@@ -160,7 +160,11 @@ export async function tryEdgeCheckIn(params: {
           PASS_INVALIDATION_CODES.has(errBody.code)
         ) {
           clearQuizPlayerPass(expectedUserId, cachedPass.merchantId);
-        } else if (errBody?.code === 'QUIZ_PLAYER_PASS_MISMATCH') {
+        } else if (
+          errBody?.code === 'QUIZ_PLAYER_PASS_MISMATCH' ||
+          errBody?.code === 'QUIZ_APP_ATTESTATION_REQUIRED' ||
+          errBody?.code === 'QUIZ_PRODUCTION_NOT_APPROVED'
+        ) {
           originFallbackEvents.set(fallbackKey, nowMs + FALLBACK_CACHE_TTL_MS);
         }
       }

@@ -189,7 +189,7 @@ describe('verifyFreshSupabaseSession', () => {
             status: 200,
           })) as unknown as typeof fetch,
       })
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ userId: 'user-1', email: null });
 
     await expect(
       verifyFreshSupabaseSession('Bearer tok', {

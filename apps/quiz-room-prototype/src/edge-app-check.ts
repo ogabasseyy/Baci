@@ -229,7 +229,7 @@ export async function verifyFreshSupabaseSession(
     expectedUserId: string;
     fetchImpl?: typeof fetch;
   }
-): Promise<void> {
+): Promise<{ userId: string; email: string | null }> {
   const anonKey = options.supabaseAnonKey?.trim();
   if (!anonKey || !authorizationHeader) {
     throw new QuizRoomError(
@@ -268,6 +268,7 @@ export async function verifyFreshSupabaseSession(
     }
     const body = (await res.json().catch(() => null)) as {
       id?: unknown;
+      email?: unknown;
     } | null;
     if (!body || body.id !== options.expectedUserId) {
       throw new QuizRoomError(
@@ -276,6 +277,11 @@ export async function verifyFreshSupabaseSession(
         401
       );
     }
+    const email =
+      typeof body.email === 'string' && body.email.trim().length > 0
+        ? body.email
+        : null;
+    return { userId: options.expectedUserId, email };
   } catch (error) {
     if (error instanceof QuizRoomError) throw error;
     throw new QuizRoomError(

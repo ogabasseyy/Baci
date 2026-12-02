@@ -110,6 +110,28 @@ export function clearQuizPlayerPass(userId: string, merchantId?: string): void {
     AsyncStorage.removeItem(`${PLAYER_PASS_PREFIX}${key}`).catch(
       () => undefined
     );
+    if (lastMerchantByUser.get(userId) === merchantId) {
+      const prefix = `${userId}:`;
+      let nextMerchant: string | undefined;
+      for (const k of memoryPasses.keys()) {
+        if (k.startsWith(prefix)) {
+          nextMerchant = k.slice(prefix.length);
+          break;
+        }
+      }
+      if (nextMerchant) {
+        lastMerchantByUser.set(userId, nextMerchant);
+        AsyncStorage.setItem(
+          `${LAST_MERCHANT_PREFIX}${userId}`,
+          nextMerchant
+        ).catch(() => undefined);
+      } else {
+        lastMerchantByUser.delete(userId);
+        AsyncStorage.removeItem(`${LAST_MERCHANT_PREFIX}${userId}`).catch(
+          () => undefined
+        );
+      }
+    }
     return;
   }
   const prefix = `${userId}:`;

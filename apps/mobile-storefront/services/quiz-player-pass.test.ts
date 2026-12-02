@@ -230,9 +230,17 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
     expect(fetch422).toHaveBeenCalledTimes(2);
   });
 
-  it('does not send another merchant pass when merchantId and event mapping are absent', async () => {
+  it('resolves cached merchant pass for a previously unseen event and advances last-merchant pointer on clear', async () => {
+    const m2Pass = makeTestPass(Date.now() + 7_200_000);
     saveQuizPlayerPass('user-1', VALID_PASS, 'merchant-1');
-    const fetchSpy = jest.fn();
+    saveQuizPlayerPass('user-1', m2Pass, 'merchant-2');
+    clearQuizPlayerPass('user-1', 'merchant-2');
+
+    const fetchSpy = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => VALID_SESSION,
+    }));
     global.fetch = fetchSpy as unknown as typeof fetch;
 
     const result = await tryEdgeCheckIn({
@@ -243,7 +251,14 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
       body: { termsAccepted: true },
     });
 
-    expect(result).toBeNull();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(result?.ticket).toBe('bqt1.payload.sig');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('/99999999-9999-4999-8999-999999999999/check-in'),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'X-Baci-Quiz-Player-Pass': VALID_PASS,
+        }),
+      })
+    );
   });
 });

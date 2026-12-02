@@ -36,9 +36,11 @@ export interface StoredEdgeAdmission {
   staleDeviceHashes?: string[];
   normalizedEmailHash?: string;
   normalizedEmailHashes?: string[];
+  staleEmailHashes?: string[];
   checkInRequestId: string;
   admittedAtMs: number;
   provisional?: boolean;
+  releasing?: boolean;
   provisionalExpiresAtMs?: number;
 }
 

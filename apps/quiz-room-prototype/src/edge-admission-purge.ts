@@ -116,14 +116,27 @@ export async function purgeAtomicKeyInShard(
     if (requireProvisionalRequestId !== undefined) {
       const rec = previous as {
         provisional?: boolean;
+        releasing?: boolean;
         checkInRequestId?: string;
       };
-      if (
-        rec?.provisional !== true ||
-        rec.checkInRequestId !== requireProvisionalRequestId
-      ) {
+      if (rec?.checkInRequestId !== requireProvisionalRequestId) {
         return { deleted: false };
       }
+      // Two-phase release: mark `releasing: true` first (blocking concurrent finalize
+      // AND concurrent re-admission while preserving metadata for retries). When
+      // `expectedOwnerId === 'finalize_release'`, delete the releasing record.
+      if (expectedOwnerId === 'finalize_release') {
+        if (rec.releasing !== true) return { deleted: false };
+        await txn.delete(key);
+        return { deleted: true, previous };
+      }
+      if (rec.provisional !== true && rec.releasing !== true) {
+        return { deleted: false };
+      }
+      if (!rec.releasing) {
+        await txn.put(key, { ...rec, releasing: true });
+      }
+      return { deleted: true, previous };
     }
     if (expectedOwnerId !== undefined && previous !== expectedOwnerId) {
       return { deleted: false, previous };

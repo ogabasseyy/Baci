@@ -123,6 +123,26 @@ export async function releaseOriginAdmissionFromShards(params: {
     );
   }
   if (cleanups.length > 0) await Promise.all(cleanups);
+
+  // Step 3: Only delete customer metadata AFTER all dependent dev/email shards are released.
+  const finishRes = await params
+    .getCoordinatorStub(custShard)
+    .fetch('https://coord.internal/internal/edge-claim-purge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        key: custKey,
+        expectedOwnerId: 'finalize_release',
+        requireProvisionalRequestId: params.checkInRequestId,
+      }),
+    });
+  if (!finishRes.ok) {
+    throw new QuizRoomError(
+      'QUIZ_ADMISSION_ROLLBACK_FAILED',
+      `Failed to finalize customer release (${finishRes.status})`,
+      503
+    );
+  }
   return { released: true };
 }
 
@@ -199,12 +219,27 @@ export async function finalizeOriginAdmissionInShards(params: {
     );
   }
   const body = (await res.json().catch(() => null)) as {
-    deviceHash?: string;
-    normalizedEmailHashes?: string[];
+    ok?: unknown;
+    deviceHash?: unknown;
+    normalizedEmailHashes?: unknown;
   } | null;
+  if (
+    body?.ok !== true ||
+    typeof body.deviceHash !== 'string' ||
+    !Array.isArray(body.normalizedEmailHashes)
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_ADMISSION_FINALIZE_FAILED',
+      'Customer admission shard returned an invalid finalization response',
+      503
+    );
+  }
+  const emailHashes = body.normalizedEmailHashes.filter(
+    (h): h is string => typeof h === 'string' && h.length > 0
+  );
 
   const bumps: Promise<Response>[] = [];
-  if (body?.deviceHash) {
+  if (body.deviceHash) {
     bumps.push(
       params
         .getCoordinatorStub(
@@ -224,7 +259,7 @@ export async function finalizeOriginAdmissionInShards(params: {
         })
     );
   }
-  for (const emailHash of body?.normalizedEmailHashes ?? []) {
+  for (const emailHash of emailHashes) {
     bumps.push(
       params
         .getCoordinatorStub(

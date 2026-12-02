@@ -161,6 +161,8 @@ export async function preReserveOriginEdgeAdmission(params: {
  * Finalizes a committed PostgreSQL admission on edge even when the RPC projection
  * failed schema validation so the provisional record never expires after 30s.
  */
+const RECONCILE_FALLBACK_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
 export async function reconcileInvalidProjectionOnEdge(params: {
   reserved: PreReservedEdgeAdmission | null;
   edgeBaseUrl: string;
@@ -176,6 +178,9 @@ export async function reconcileInvalidProjectionOnEdge(params: {
       : null;
   const rawEndsAtMs =
     typeof rawObj?.endsAt === 'string' ? Date.parse(rawObj.endsAt) : Number.NaN;
+  const retentionExpiresAtMs = Number.isFinite(rawEndsAtMs)
+    ? rawEndsAtMs + 7 * 24 * 60 * 60 * 1000
+    : Date.now() + RECONCILE_FALLBACK_RETENTION_MS;
   await finalizeOriginAdmissionOnEdge({
     edgeBaseUrl: params.edgeBaseUrl,
     coordinatorSecret: params.reserved.coordinatorSecret,
@@ -186,8 +191,6 @@ export async function reconcileInvalidProjectionOnEdge(params: {
     ...(typeof rawObj?.admissionId === 'string'
       ? { admissionId: rawObj.admissionId }
       : {}),
-    retentionExpiresAtMs:
-      (Number.isFinite(rawEndsAtMs) ? rawEndsAtMs : Date.now()) +
-      7 * 24 * 60 * 60 * 1000,
+    retentionExpiresAtMs,
   });
 }

@@ -45,6 +45,14 @@ export async function handleFinalizeAdmissionInTxn(
       retAt
     );
   }
+  if (existing.releasing) {
+    return fail(
+      'QUIZ_ADMISSION_CONFLICT',
+      'Provisional reservation is currently being released',
+      409,
+      retAt
+    );
+  }
   if (existing.provisional) {
     if (existing.checkInRequestId !== req.checkInRequestId) {
       return fail(
@@ -116,6 +124,14 @@ export async function handleCustomerAdmissionInTxn(
   }
 
   const existing = await txn.get<StoredEdgeAdmission>(req.key);
+  if (existing?.releasing) {
+    return fail(
+      'QUIZ_ADMISSION_IN_PROGRESS',
+      'Previous reservation is being released; please retry shortly',
+      409,
+      retAt
+    );
+  }
   const existingExpiredProvisional =
     existing?.provisional === true &&
     typeof existing.provisionalExpiresAtMs === 'number' &&
@@ -163,18 +179,19 @@ export async function handleCustomerAdmissionInTxn(
     const pendingDevices = (existing.staleDeviceHashes ?? []).filter(
       (d) => d && d !== existing.deviceHash
     );
+    const pendingEmails = (existing.staleEmailHashes ?? []).filter(
+      (h) => h && h !== req.record.normalizedEmailHash
+    );
     return {
       outcome: {
         ok: true,
         admissionId: existing.admissionId,
         reused: true,
-        ...(pendingDevices.length > 0
+        ...(pendingDevices.length > 0 || pendingEmails.length > 0
           ? {
               replacedProvisional: {
                 deviceHashes: pendingDevices,
-                normalizedEmailHashes: tracked.filter(
-                  (h) => h !== req.record.normalizedEmailHash
-                ),
+                normalizedEmailHashes: pendingEmails,
               },
             }
           : {}),
@@ -195,6 +212,17 @@ export async function handleCustomerAdmissionInTxn(
           ])
         )
       : [];
+  const staleEmails =
+    existing && existingExpiredProvisional
+      ? Array.from(
+          new Set([
+            ...(existing.staleEmailHashes ?? []),
+            ...collectEmailHashes(existing).filter(
+              (h) => h !== req.record.normalizedEmailHash
+            ),
+          ])
+        )
+      : [];
   const mergedEmails =
     existing && existingExpiredProvisional
       ? Array.from(
@@ -211,6 +239,7 @@ export async function handleCustomerAdmissionInTxn(
           ...(staleDevices.length > 0
             ? { staleDeviceHashes: staleDevices }
             : {}),
+          ...(staleEmails.length > 0 ? { staleEmailHashes: staleEmails } : {}),
           ...(mergedEmails.length > 0
             ? { normalizedEmailHashes: mergedEmails }
             : {}),
@@ -226,7 +255,7 @@ export async function handleCustomerAdmissionInTxn(
         ? {
             replacedProvisional: {
               deviceHashes: staleDevices,
-              normalizedEmailHashes: collectEmailHashes(existing),
+              normalizedEmailHashes: staleEmails,
             },
           }
         : {}),

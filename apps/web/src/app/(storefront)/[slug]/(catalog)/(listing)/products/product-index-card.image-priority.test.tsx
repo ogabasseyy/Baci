@@ -1,10 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION,
-  STOREFRONT_PRODUCT_CARD_IMAGE_SIZES,
-} from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
+import { STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION } from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
 
 vi.mock('next/image', async (importOriginal) => {
   const actual = await importOriginal<typeof import('next/image')>();
@@ -27,7 +24,10 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-import { ProductIndexCard } from './product-index-card';
+import {
+  PRODUCT_INDEX_CARD_IMAGE_SIZES,
+  ProductIndexCard,
+} from './product-index-card';
 import { makeProduct } from './product-index-card.test-fixtures';
 
 describe('ProductIndexCard imagePriority and CDN format negotiation', () => {
@@ -56,10 +56,16 @@ describe('ProductIndexCard imagePriority and CDN format negotiation', () => {
       'height',
       String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
     );
-    expect(img).toHaveAttribute('sizes', STOREFRONT_PRODUCT_CARD_IMAGE_SIZES);
+    expect(PRODUCT_INDEX_CARD_IMAGE_SIZES).toBe(
+      '(max-width: 1279px) calc(50vw - 24px), 280px'
+    );
+    expect(img).toHaveAttribute('sizes', PRODUCT_INDEX_CARD_IMAGE_SIZES);
 
     const avifSource = container.querySelector('source[type="image/avif"]');
     expect(avifSource).not.toBeNull();
+    expect(avifSource?.getAttribute('sizes')).toBe(
+      PRODUCT_INDEX_CARD_IMAGE_SIZES
+    );
     expect(avifSource?.getAttribute('srcset')).toContain('format=avif');
     expect(avifSource?.getAttribute('srcset')).toContain('384w');
     expect(avifSource?.getAttribute('srcset')).not.toContain('828w');

@@ -7,12 +7,14 @@ import type { ReactNode } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import {
   STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION,
-  STOREFRONT_PRODUCT_CARD_IMAGE_SIZES,
   STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH,
 } from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
 import type { NormalizedProduct } from '@/lib/normalize-product';
 import { asRoute } from '@/lib/routes';
 import { getProductUrl } from '@/lib/seo-utils';
+
+export const PRODUCT_INDEX_CARD_IMAGE_SIZES =
+  '(max-width: 1279px) calc(50vw - 24px), 280px';
 
 interface ProductIndexCardProps {
   formattedPrice: string;
@@ -179,7 +181,7 @@ export function ProductIndexCard({
               height={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
               loading={imagePriority ? 'eager' : (imageLoading ?? 'lazy')}
               fetchPriority={imagePriority ? 'high' : 'auto'}
-              sizes={STOREFRONT_PRODUCT_CARD_IMAGE_SIZES}
+              sizes={PRODUCT_INDEX_CARD_IMAGE_SIZES}
               maxSrcSetWidth={STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH}
               src={product.image}
             />

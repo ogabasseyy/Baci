@@ -365,6 +365,66 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Expected authenticated/anon NOT to have EXECUTE on commerce_cart_prepare_checkout_subset';
   END IF;
+
+  -- 16. Changing merchants.payout_currency reconciles POD currency, resets old-denomination bounds, and advances versions
+  DECLARE
+    v_rule_id uuid;
+    v_cur_ver_before bigint;
+    v_cur_ver_after bigint;
+    v_cur_rule_ver_before bigint;
+    v_cur_rule_ver_after bigint;
+    v_cur_min numeric(20, 2);
+    v_cur_rule_max numeric(20, 2);
+    v_cur_code text;
+  BEGIN
+    UPDATE public.pay_on_delivery_settings
+    SET minimum_product_subtotal = 15000, maximum_product_subtotal = 500000
+    WHERE merchant_id = v_merchant;
+
+    SELECT id, row_version INTO v_rule_id, v_cur_rule_ver_before
+    FROM public.pay_on_delivery_rules
+    WHERE merchant_id = v_merchant AND target_type = 'category' AND category_id = v_cat_accessories;
+
+    UPDATE public.pay_on_delivery_rules
+    SET maximum_product_subtotal = 250000
+    WHERE id = v_rule_id;
+
+    SELECT settings_version INTO v_cur_ver_before
+    FROM public.pay_on_delivery_settings
+    WHERE merchant_id = v_merchant;
+
+    SELECT row_version INTO v_cur_rule_ver_before
+    FROM public.pay_on_delivery_rules
+    WHERE id = v_rule_id;
+
+    UPDATE public.merchants
+    SET payout_currency = 'USD'
+    WHERE id = v_merchant;
+
+    SELECT currency, minimum_product_subtotal, settings_version
+    INTO v_cur_code, v_cur_min, v_cur_ver_after
+    FROM public.pay_on_delivery_settings
+    WHERE merchant_id = v_merchant;
+
+    SELECT maximum_product_subtotal, row_version
+    INTO v_cur_rule_max, v_cur_rule_ver_after
+    FROM public.pay_on_delivery_rules
+    WHERE id = v_rule_id;
+
+    IF v_cur_code <> 'USD' OR v_cur_min IS NOT NULL OR v_cur_ver_after <= v_cur_ver_before THEN
+      RAISE EXCEPTION 'Expected merchant payout_currency update to sync POD currency to USD, clear bounds, and bump settings_version (got currency=%, min=%, ver=%->%)',
+        v_cur_code, v_cur_min, v_cur_ver_before, v_cur_ver_after;
+    END IF;
+    IF v_cur_rule_max IS NOT NULL OR v_cur_rule_ver_after <= v_cur_rule_ver_before THEN
+      RAISE EXCEPTION 'Expected merchant payout_currency update to clear rule bounds and bump row_version (got max=%, ver=%->%)',
+        v_cur_rule_max, v_cur_rule_ver_before, v_cur_rule_ver_after;
+    END IF;
+
+    v_eval := private.evaluate_pay_on_delivery_catalog_v1(v_merchant, ARRAY[v_prod_charger], 25, 'USD');
+    IF (v_eval ->> 'eligible')::boolean IS NOT TRUE THEN
+      RAISE EXCEPTION 'Expected USD POD evaluation to succeed after payout_currency transition, got: %', v_eval;
+    END IF;
+  END;
 END;
 $$;
 

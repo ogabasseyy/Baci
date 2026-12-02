@@ -57,6 +57,7 @@ export interface UseCheckoutSubmitParams {
   requiresShippingQuote: boolean;
   saveAsDefaultAddress: boolean;
   saveDetails: boolean;
+  scopedGroupBlocked?: boolean;
   scopedItemIds?: string[];
   selectedPayment: PaymentMethodType | null;
   selectedQuote: ShippingQuote | undefined;

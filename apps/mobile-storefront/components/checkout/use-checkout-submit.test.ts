@@ -1202,4 +1202,17 @@ describe('useCheckoutSubmit', () => {
     );
     expect(mockCreateOrder).not.toHaveBeenCalled();
   });
+
+  it('aborts submission before capturing cart items when scopedGroupBlocked is true', async () => {
+    const params = createParams({
+      scopedGroupBlocked: true,
+      selectedPayment: 'paystack',
+    });
+    const { result } = renderHook(() => useCheckoutSubmit(params));
+    await act(async () => {
+      await result.current(address);
+    });
+    expect(mockCreateOrder).not.toHaveBeenCalled();
+    expect(params.setIsProcessing).not.toHaveBeenCalled();
+  });
 });

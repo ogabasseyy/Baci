@@ -136,11 +136,7 @@ export function CheckoutScreenView({
     userId: user?.id,
   });
   const { getLiveSavingsSelection } = savings;
-  const { closeRedvaultReview, openRedvaultReview, redvaultReview } =
-    useRedvaultReview({
-      resetPaymentSelection,
-      setStep,
-    });
+  const redvault = useRedvaultReview({ resetPaymentSelection, setStep });
   const crypto = useCheckoutCryptoPayment({
     isOrderInFlight,
     setIsProcessing,
@@ -151,7 +147,7 @@ export function CheckoutScreenView({
     appliedDiscount
   );
   const { handleContinue, handlePlaceOrder } = useCheckoutStepActions({
-    onRedvaultOrder: openRedvaultReview,
+    onRedvaultOrder: redvault.openRedvaultReview,
     invalidateShippingQuote: shipping.invalidateShippingQuote,
     accountPassword,
     appliedDiscountCode: compatibleDiscount?.code ?? null,
@@ -179,6 +175,7 @@ export function CheckoutScreenView({
     resetPaymentSelection,
     saveAsDefaultAddress: savedAddressState.saveAsDefaultAddress,
     saveDetails,
+    scopedGroupBlocked: podScope.scopedGroupBlocked,
     scopedItemIds: podScope.scopedItemIds,
     selectedPayment,
     selectedQuote,
@@ -197,6 +194,7 @@ export function CheckoutScreenView({
     setValue,
     step,
   });
+  const { scopedGroupBlocked } = podScope;
   return (
     <AddressSuggestionsProvider>
       {process.env.EXPO_PUBLIC_CHECKOUT_REPLAY_ENABLED === 'true' &&
@@ -259,7 +257,7 @@ export function CheckoutScreenView({
           <CheckoutBottomAction
             animatedCtaArrowStyle={animatedCtaArrowStyle}
             canContinue={isCheckoutScreenContinueReady({
-              scopedGroupBlocked: podScope.scopedGroupBlocked,
+              scopedGroupBlocked,
               step,
               selectedPayment,
               addressState,
@@ -274,6 +272,7 @@ export function CheckoutScreenView({
             itemCount={items.length}
             onContinue={handleContinue}
             onPlaceOrder={handlePlaceOrder}
+            scopedGroupBlocked={scopedGroupBlocked}
             selectedPayment={selectedPayment}
             prizeCheckout={!prizeSimulation && isPrizeOnlyCheckout(items)}
             prizeSimulation={Boolean(prizeSimulation)}
@@ -283,8 +282,8 @@ export function CheckoutScreenView({
         </AppKeyboardContainer>
       </SafeAreaView>
       <CheckoutOverlays
-        redvaultReview={redvaultReview}
-        closeRedvaultReview={closeRedvaultReview}
+        redvaultReview={redvault.redvaultReview}
+        closeRedvaultReview={redvault.closeRedvaultReview}
         colors={colors}
         isDark={isDark}
         shipping={shipping}

@@ -350,6 +350,67 @@ CREATE TRIGGER trg_merchants_seed_pod_settings
   AFTER INSERT ON public.merchants
   FOR EACH ROW EXECUTE FUNCTION private.seed_pay_on_delivery_settings_for_merchant();
 
+-- Keep POD currency reconciled when a merchant changes payout_currency (e.g.
+-- via Store Settings): transition settings currency, reset old-denomination
+-- monetary bounds across settings & rules so stale NGN/USD bounds never apply
+-- under the new currency, and advance versions for optimistic concurrency.
+CREATE OR REPLACE FUNCTION private.sync_pay_on_delivery_currency_on_merchant_update()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_old_currency text;
+  v_new_currency text;
+BEGIN
+  v_old_currency := CASE
+    WHEN OLD.payout_currency IS NOT NULL
+      AND pg_catalog.upper(pg_catalog.btrim(OLD.payout_currency)) ~ '^[A-Z]{3}$'
+    THEN pg_catalog.upper(pg_catalog.btrim(OLD.payout_currency))
+    ELSE 'NGN'
+  END;
+  v_new_currency := CASE
+    WHEN NEW.payout_currency IS NOT NULL
+      AND pg_catalog.upper(pg_catalog.btrim(NEW.payout_currency)) ~ '^[A-Z]{3}$'
+    THEN pg_catalog.upper(pg_catalog.btrim(NEW.payout_currency))
+    ELSE 'NGN'
+  END;
+
+  IF v_new_currency IS NOT DISTINCT FROM v_old_currency THEN
+    RETURN NEW;
+  END IF;
+
+  INSERT INTO public.pay_on_delivery_settings (merchant_id, currency)
+  VALUES (NEW.id, v_new_currency)
+  ON CONFLICT (merchant_id) DO UPDATE
+  SET currency = v_new_currency,
+      minimum_product_subtotal = NULL,
+      maximum_product_subtotal = NULL,
+      settings_version = public.pay_on_delivery_settings.settings_version + 1,
+      updated_at = now()
+  WHERE public.pay_on_delivery_settings.currency IS DISTINCT FROM v_new_currency;
+
+  UPDATE public.pay_on_delivery_rules
+  SET minimum_product_subtotal = NULL,
+      maximum_product_subtotal = NULL,
+      row_version = row_version + 1,
+      updated_at = now()
+  WHERE merchant_id = NEW.id
+    AND (minimum_product_subtotal IS NOT NULL OR maximum_product_subtotal IS NOT NULL);
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.sync_pay_on_delivery_currency_on_merchant_update()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS trg_merchants_sync_pod_currency ON public.merchants;
+CREATE TRIGGER trg_merchants_sync_pod_currency
+  AFTER UPDATE OF payout_currency ON public.merchants
+  FOR EACH ROW EXECUTE FUNCTION private.sync_pay_on_delivery_currency_on_merchant_update();
+
 -- Behavior-preserving seed for existing merchants:
 -- 1) Every existing merchant gets a settings row.
 -- 2) Merchants with pay_on_delivery_enabled = true get an All-Products Allow rule.
@@ -1091,6 +1152,16 @@ BEGIN
     NULLIF(pg_catalog.upper(pg_catalog.btrim(p_currency)), ''),
     v_settings.currency
   );
+
+  IF v_currency IS DISTINCT FROM v_settings.currency THEN
+    UPDATE public.pay_on_delivery_rules
+    SET minimum_product_subtotal = NULL,
+        maximum_product_subtotal = NULL,
+        row_version = row_version + 1,
+        updated_at = now()
+    WHERE merchant_id = p_merchant_id
+      AND (minimum_product_subtotal IS NOT NULL OR maximum_product_subtotal IS NOT NULL);
+  END IF;
 
   UPDATE public.pay_on_delivery_settings
   SET minimum_product_subtotal = p_minimum_product_subtotal,

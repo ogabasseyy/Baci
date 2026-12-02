@@ -55,6 +55,7 @@ export function useCheckoutSubmit({
   requiresShippingQuote,
   saveAsDefaultAddress,
   saveDetails,
+  scopedGroupBlocked = false,
   scopedItemIds,
   selectedPayment,
   selectedQuote,
@@ -69,6 +70,7 @@ export function useCheckoutSubmit({
   const merchantId = merchant?.id || CHECKOUT_MERCHANT_ID;
   const isMountedRef = useIsMountedRef();
   return async (address: ShippingAddressInput) => {
+    if (scopedGroupBlocked) return;
     const submittedCart = captureSubmittedCheckoutCart(
       selectedPayment,
       scopedItemIds

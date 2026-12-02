@@ -24,6 +24,7 @@ interface CheckoutBottomActionProps {
   /** A winner claiming a prize: nothing is charged. */
   prizeCheckout?: boolean;
   prizeSimulation?: boolean;
+  scopedGroupBlocked?: boolean;
   selectedPayment: PaymentMethodType | null;
   step: CheckoutStep;
   total: number;
@@ -41,6 +42,7 @@ export function CheckoutBottomAction({
   onPlaceOrder,
   prizeCheckout = false,
   prizeSimulation = false,
+  scopedGroupBlocked = false,
   selectedPayment,
   step,
   total,
@@ -48,7 +50,9 @@ export function CheckoutBottomAction({
   const isReview = step === 'review';
   const isOxygen = selectedPayment === 'oxygen';
   const isReviewDisabled =
-    isProcessing || (!prizeSimulation && !selectedPayment);
+    isProcessing ||
+    scopedGroupBlocked ||
+    (!prizeSimulation && !selectedPayment);
   const isActionDisabled = isReview ? isReviewDisabled : !canContinue;
   const useDisabledAppearance = isActionDisabled && !isProcessing;
   const actionColor = useDisabledAppearance ? colors.muted : BRAND.primary;

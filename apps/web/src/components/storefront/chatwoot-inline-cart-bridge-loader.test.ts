@@ -14,7 +14,7 @@ describe('chatwoot-inline-cart-bridge-loader', () => {
     vi.resetModules();
   });
 
-  it('deduplicates concurrent preload and load calls into one resolved bridge component', async () => {
+  it('deduplicates concurrent preload and load calls and caches the resolved component', async () => {
     const MockBridge = () => null;
     vi.doMock(
       './ogabassey/components/chat/chatwoot-inline-cart-bridge',
@@ -23,19 +23,24 @@ describe('chatwoot-inline-cart-bridge-loader', () => {
       })
     );
 
-    const { loadChatwootInlineCartBridge, preloadChatwootInlineCartBridge } =
-      await import('./chatwoot-inline-cart-bridge-loader');
+    const {
+      getCachedChatwootInlineCartBridge,
+      loadChatwootInlineCartBridge,
+      preloadChatwootInlineCartBridge,
+    } = await import('./chatwoot-inline-cart-bridge-loader');
 
+    expect(getCachedChatwootInlineCartBridge()).toBeNull();
     preloadChatwootInlineCartBridge();
     const first = loadChatwootInlineCartBridge();
     const second = loadChatwootInlineCartBridge();
 
     expect(first).toBe(second);
     await expect(first).resolves.toBe(MockBridge);
+    expect(getCachedChatwootInlineCartBridge()).toBe(MockBridge);
     expect(mocks.warn).not.toHaveBeenCalled();
   });
 
-  it('resolves to a no-op component on chunk failure without throwing and allows retry', async () => {
+  it('resolves to null on chunk failure without throwing and allows retry', async () => {
     vi.doMock('./ogabassey/components/chat/chatwoot-inline-cart-bridge', () => {
       throw new Error('bridge chunk failed');
     });
@@ -44,13 +49,7 @@ describe('chatwoot-inline-cart-bridge-loader', () => {
       './chatwoot-inline-cart-bridge-loader'
     );
 
-    const FallbackBridge = await loadChatwootInlineCartBridge();
-    expect(
-      FallbackBridge({
-        storeSlug: 'shop',
-        widgetOrigin: 'https://support.example.com',
-      })
-    ).toBeNull();
+    await expect(loadChatwootInlineCartBridge()).resolves.toBeNull();
     expect(mocks.warn).toHaveBeenCalledWith(
       expect.objectContaining({
         message: 'Failed to load ChatwootInlineCartBridge chunk',

@@ -1,6 +1,5 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import {
   createContext,
   type ReactNode,
@@ -11,20 +10,14 @@ import {
   useState,
 } from 'react';
 import { useChatwootCustomerLink } from '@/hooks/use-chatwoot-customer-link';
-import {
-  loadChatwootInlineCartBridge,
-  preloadChatwootInlineCartBridge,
-} from './chatwoot-inline-cart-bridge-loader';
+import { preloadChatwootInlineCartBridge } from './chatwoot-inline-cart-bridge-loader';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
+import { useChatwootInlineCartBridge } from './use-chatwoot-inline-cart-bridge';
 import {
   type ChatwootWidgetConfig,
   getChatwootWidgetConfigKey,
   useChatwootWidgetLifecycle,
 } from './use-chatwoot-widget-lifecycle';
-
-const ChatwootInlineCartBridge = dynamic(loadChatwootInlineCartBridge, {
-  ssr: false,
-});
 
 export {
   CHATWOOT_OPEN_EVENT,
@@ -62,6 +55,9 @@ function ChatwootWidgetRuntime({
     onLoadStart: preloadChatwootInlineCartBridge,
   });
   useChatwootCustomerLink(config?.storeSlug, widgetStarted);
+  const ChatwootInlineCartBridge = useChatwootInlineCartBridge(
+    widgetStarted && Boolean(config)
+  );
 
   useLayoutEffect(() => {
     onWidgetStartedChange(widgetStarted);
@@ -77,7 +73,7 @@ function ChatwootWidgetRuntime({
   return (
     <>
       {widgetStarted ? <ChatwootLauncherOverlayStyle /> : null}
-      {widgetStarted && config ? (
+      {widgetStarted && config && ChatwootInlineCartBridge ? (
         <ChatwootInlineCartBridge
           storeSlug={config.storeSlug}
           widgetOrigin={config.platformOrigin}

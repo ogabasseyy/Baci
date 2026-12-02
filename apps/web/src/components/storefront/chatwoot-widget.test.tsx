@@ -22,17 +22,9 @@ const mocks = vi.hoisted(() => ({
       checkoutEnabled?: boolean;
     }) => null
   ),
-  dynamicLoads: [] as string[],
   pathname: '/shop',
   reload: vi.fn(),
 }));
-
-vi.mock('next/dynamic', async () => {
-  const { createLazyDynamicMock } = await import(
-    './lazy-dynamic-mock.test-support'
-  );
-  return createLazyDynamicMock((source) => mocks.dynamicLoads.push(source));
-});
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
@@ -57,7 +49,6 @@ beforeEach(() => {
   mocks.pathname = '/shop';
   resetChatwootGlobals();
   mocks.bridge.mockClear();
-  mocks.dynamicLoads.length = 0;
   mocks.reload.mockClear();
 });
 
@@ -95,7 +86,6 @@ describe('ChatwootWidget', () => {
 
     expect(screen.getByText('storefront')).toBeInTheDocument();
     expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
-    expect(mocks.dynamicLoads).toEqual([]);
     expect(mocks.bridge).not.toHaveBeenCalled();
   });
 
@@ -139,7 +129,6 @@ describe('ChatwootWidget', () => {
       websiteToken: config.websiteToken,
       baseUrl: config.platformOrigin,
     });
-    expect(mocks.dynamicLoads).toEqual([]);
     expect(mocks.bridge).not.toHaveBeenCalled();
     expect(screen.getByTestId('support-active')).toHaveTextContent('false');
     fireEvent(window, new Event('chatwoot:ready'));
@@ -150,7 +139,6 @@ describe('ChatwootWidget', () => {
         checkoutEnabled: false,
       });
     });
-    expect(mocks.dynamicLoads).toHaveLength(1);
     expect(screen.getByTestId('support-active')).toHaveTextContent('true');
   });
 

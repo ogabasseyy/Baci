@@ -96,4 +96,52 @@ describe('usePayOnDeliveryEligibility (mobile-storefront)', () => {
     expect(result.current.partitioned.mode).toBe('single');
     expect(global.fetch).not.toHaveBeenCalled();
   });
+
+  it('invalidates cached eligibility and refetches when an item catalog price is refreshed in place', async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eligible: false,
+          reasonCode: 'POD_PRODUCT_SUBTOTAL_ABOVE_MAXIMUM',
+          ineligibleProductIds: [],
+          itemEligibility: { [MIXED_ITEMS[0].product_id]: true },
+          podGroupSummary: null,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eligible: true,
+          reasonCode: null,
+          ineligibleProductIds: [],
+          itemEligibility: { [MIXED_ITEMS[0].product_id]: true },
+          podGroupSummary: null,
+        }),
+      });
+
+    const { result, rerender } = renderHook(
+      ({ price }: { price: number }) =>
+        usePayOnDeliveryEligibility({
+          merchantSlug: 'ogabassey',
+          podMasterEnabled: true,
+          items: [{ ...MIXED_ITEMS[0], price }],
+        }),
+      { initialProps: { price: 200000 } }
+    );
+
+    await waitFor(() => {
+      expect(result.current.eligibility?.eligible).toBe(false);
+    });
+
+    rerender({ price: 100000 });
+    expect(result.current.loading).toBe(true);
+    expect(result.current.eligibility).toBeNull();
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+      expect(result.current.eligibility?.eligible).toBe(true);
+    });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
 });

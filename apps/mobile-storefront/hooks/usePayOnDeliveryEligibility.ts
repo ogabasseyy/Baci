@@ -81,6 +81,14 @@ export function usePayOnDeliveryEligibility({
   const hasEvaluableItems = normalizedItems.length > 0;
   const normalizedCurrency = currency?.trim().toUpperCase() || null;
   const hasValidMerchantId = UUID_REGEX.test(resolvedMerchantId);
+  const pricingRevision = items
+    .map((item) =>
+      typeof item.price === 'number' && Number.isFinite(item.price)
+        ? String(item.price)
+        : ''
+    )
+    .join(',');
+
   const requestBody =
     podMasterEnabled &&
     (hasValidMerchantId || Boolean(resolvedMerchantSlug)) &&
@@ -98,8 +106,12 @@ export function usePayOnDeliveryEligibility({
         })
       : '';
 
+  // Include catalog pricing revision in the invalidation fingerprint so in-place
+  // cart price refreshes recheck eligibility while prices stay server-resolved.
+  const requestKey = requestBody ? `${requestBody}|${pricingRevision}` : '';
+
   useEffect(() => {
-    if (!requestBody) {
+    if (!requestKey || !requestBody) {
       setResultState(null);
       return;
     }
@@ -123,7 +135,7 @@ export function usePayOnDeliveryEligibility({
         .then((data) => {
           if (!controller.signal.aborted) {
             setResultState({
-              key: requestBody,
+              key: requestKey,
               eligibility: data,
               failed: false,
             });
@@ -132,7 +144,7 @@ export function usePayOnDeliveryEligibility({
         .catch(() => {
           if (!controller.signal.aborted) {
             setResultState({
-              key: requestBody,
+              key: requestKey,
               eligibility: null,
               failed: true,
             });
@@ -144,15 +156,15 @@ export function usePayOnDeliveryEligibility({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [requestBody]);
+  }, [requestBody, requestKey]);
 
-  // Synchronously invalidate prior results whenever requestBody changes so
+  // Synchronously invalidate prior results whenever requestKey changes so
   // scoped checkout never submits or classifies items with stale eligibility.
   const matchesCurrentRequest =
-    Boolean(requestBody) && resultState?.key === requestBody;
+    Boolean(requestKey) && resultState?.key === requestKey;
   const eligibility = matchesCurrentRequest ? resultState.eligibility : null;
   const failed = matchesCurrentRequest ? resultState.failed : false;
-  const loading = Boolean(requestBody) && !matchesCurrentRequest;
+  const loading = Boolean(requestKey) && !matchesCurrentRequest;
 
   const partitioned = partitionCartByPayOnDelivery(
     items,

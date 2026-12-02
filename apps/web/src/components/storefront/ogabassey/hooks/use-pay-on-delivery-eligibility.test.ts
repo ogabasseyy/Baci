@@ -207,4 +207,54 @@ describe('usePayOnDeliveryEligibility', () => {
     const acceptedBody = JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string);
     expect(acceptedBody.items[0]?.negotiatedPrice).toBe(100000);
   });
+
+  it('invalidates cached eligibility and refetches when an item catalog price is refreshed in place', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eligible: false,
+          reasonCode: 'POD_PRODUCT_SUBTOTAL_ABOVE_MAXIMUM',
+          ineligibleProductIds: [],
+          itemEligibility: { [TECNO_ID]: true },
+          podGroupSummary: null,
+        }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eligible: true,
+          reasonCode: null,
+          ineligibleProductIds: [],
+          itemEligibility: { [TECNO_ID]: true },
+          podGroupSummary: null,
+        }),
+      } as Response);
+
+    const { result, rerender } = renderHook(
+      ({ price }: { price: number }) =>
+        usePayOnDeliveryEligibility({
+          merchantId: MERCHANT_ID,
+          podMasterEnabled: true,
+          currency: 'NGN',
+          items: [{ id: TECNO_ID, quantity: 1, price }],
+        }),
+      { initialProps: { price: 200000 } }
+    );
+
+    await waitFor(() => {
+      expect(result.current.eligibility?.eligible).toBe(false);
+    });
+
+    rerender({ price: 100000 });
+    expect(result.current.loading).toBe(true);
+    expect(result.current.eligibility).toBeNull();
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+      expect(result.current.eligibility?.eligible).toBe(true);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

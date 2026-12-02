@@ -61,6 +61,11 @@ import {
   verifyBearerJwt,
   verifyInternalCoordinatorAuth,
 } from './ticket';
+import {
+  buildEdgeOffloadDeps,
+  type EdgeOffloadWorkerEnv,
+  runEdgeClaimRetentionAlarm,
+} from './worker-edge-wiring';
 
 export type * from './batch-packer';
 export type * from './contracts';
@@ -80,26 +85,16 @@ export type * from './room-do';
 export type * from './sqlite-adapter';
 export type * from './ticket';
 
-interface WorkerEnv {
+interface WorkerEnv extends EdgeOffloadWorkerEnv {
   QUIZ_ROOM: DurableObjectNamespace<QuizRoomDO>;
   LIVE_RANK_INDEX: DurableObjectNamespace<LiveRankIndexDO>;
   RESULT_SHARD: DurableObjectNamespace<ResultShardDO>;
   EVENT_COORDINATOR: DurableObjectNamespace<EventCoordinatorDO>;
   DEMO_STATE: DurableObjectNamespace<DemoStateDO>;
   QUIZ_BATCH_QUEUE?: Queue<QuizPackedQueueMessage>;
-  QUIZ_TICKET_SECRET?: string;
   QUIZ_JWT_SECRET?: string;
-  QUIZ_INTERNAL_COORDINATOR_SECRET?: string;
   QUIZ_DEMO_INVITE_CODE?: string;
   QUIZ_BATCH_WORKER_JWT?: string;
-  SUPABASE_URL?: string;
-  SUPABASE_ANON_KEY?: string;
-  QUIZ_DEVICE_HASH_PEPPER?: string;
-  QUIZ_PHASE?: string;
-  QUIZ_PRODUCTION_APPROVED?: string;
-  QUIZ_APP_ATTESTATION?: string;
-  QUIZ_APP_CHECK_PROJECT_NUMBER?: string;
-  QUIZ_APP_CHECK_APP_IDS?: string;
   RESULT_SHARD_COUNT?: string;
   ORIGIN_BASE_URL?: string;
   QUIZ_REQUIRE_EDGE_ATTESTATION?: string;
@@ -897,13 +892,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
 
   async alarm(): Promise<void> {
     const nowMs = Date.now();
-    const claimRetentionAt = await this.ctx.storage.get<number>(
-      'edge_claim_retention_at'
-    );
-    if (claimRetentionAt !== undefined && nowMs >= claimRetentionAt) {
-      await this.ctx.storage.deleteAll();
-      return;
-    }
+    if (await runEdgeClaimRetentionAlarm(this.ctx.storage, nowMs)) return;
     await this.alarmController.runAlarm();
     const { nextExpiryMs } = this.engine.purgeExpiredPrivacyState(nowMs);
     if (nextExpiryMs !== null) {
@@ -1501,25 +1490,17 @@ export default {
         });
       }
 
-      const offloadRes = await handleEdgeOffloadRoute(request, url, {
-        getCoordinatorStub: (name) => getWeurStub(env.EVENT_COORDINATOR, name),
-        getResultShardStub: (name) => getWeurStub(env.RESULT_SHARD, name),
-        readJsonBody,
-        jsonResponse,
-        coordinatorSecret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
-        deviceHashPepper: env.QUIZ_DEVICE_HASH_PEPPER,
-        supabaseUrl: env.SUPABASE_URL,
-        supabaseAnonKey: env.SUPABASE_ANON_KEY,
-        ticketSecret: env.QUIZ_TICKET_SECRET,
-        quizPhase: env.QUIZ_PHASE,
-        quizProductionApproved: env.QUIZ_PRODUCTION_APPROVED,
-        quizAppAttestationMode: env.QUIZ_APP_ATTESTATION,
-        firebaseAppCheckProjectNumber: env.QUIZ_APP_CHECK_PROJECT_NUMBER,
-        firebaseAppCheckAllowedAppIds: (env.QUIZ_APP_CHECK_APP_IDS ?? '')
-          .split(',')
-          .map((id) => id.trim())
-          .filter(Boolean),
-      });
+      const offloadRes = await handleEdgeOffloadRoute(
+        request,
+        url,
+        buildEdgeOffloadDeps(env, {
+          getCoordinatorStub: (name) =>
+            getWeurStub(env.EVENT_COORDINATOR, name),
+          getResultShardStub: (name) => getWeurStub(env.RESULT_SHARD, name),
+          readJsonBody,
+          jsonResponse,
+        })
+      );
       if (offloadRes) return offloadRes;
 
       if (

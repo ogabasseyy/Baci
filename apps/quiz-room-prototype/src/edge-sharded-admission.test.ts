@@ -253,7 +253,7 @@ describe('admitAcrossShardedEdgeStores & privacy purge', () => {
       status: 409,
     });
 
-    // Privacy purge deletes customer, device, and email shard entries
+    // Privacy purge deletes customer, device, and email shard entries and fences re-admission
     await purgeDeletedCustomersFromAdmissionShards({
       getCoordinatorStub: cluster.getCoordinatorStub,
       eventId: EVENT_ID,
@@ -261,6 +261,29 @@ describe('admitAcrossShardedEdgeStores & privacy purge', () => {
     });
     for (const shard of cluster.shards.values()) {
       expect(shard.map.has(`cust:${EVENT_ID}:cust-1`)).toBe(false);
+      expect(shard.map.has(`dev:${EVENT_ID}:${'d'.repeat(64)}`)).toBe(false);
+      expect(shard.map.has(`email:${EVENT_ID}:${'e'.repeat(64)}`)).toBe(false);
+    }
+
+    // Even with a stale pre-deletion control-state snapshot, the durable deletion fence
+    // rejects cust-1 atomically and rolls back any freshly reserved device/email keys.
+    await expect(
+      admitAcrossShardedEdgeStores({
+        getCoordinatorStub: cluster.getCoordinatorStub,
+        eventId: EVENT_ID,
+        merchantId: MERCHANT_ID,
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: 'd'.repeat(64),
+        normalizedEmailHash: 'e'.repeat(64),
+        checkInRequestId: REQ_2,
+        nowMs: NOW_MS + 2_000,
+      })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_CUSTOMER_DELETED',
+      status: 403,
+    });
+    for (const shard of cluster.shards.values()) {
       expect(shard.map.has(`dev:${EVENT_ID}:${'d'.repeat(64)}`)).toBe(false);
       expect(shard.map.has(`email:${EVENT_ID}:${'e'.repeat(64)}`)).toBe(false);
     }

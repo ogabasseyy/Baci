@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
   resolveQuizDevice: vi.fn(),
   getQuizEdgeWorkerUrl: vi.fn(),
   getQuizTicketSecret: vi.fn(),
+  syncOriginAdmissionToEdge: vi.fn(),
+  releaseOriginAdmissionOnEdge: vi.fn(),
   rpc: vi.fn(),
+  from: vi.fn(),
 }));
 
 type QuizRouteHelpersModule =
@@ -57,7 +60,8 @@ vi.mock('@/lib/quiz/quiz-player-pass', async (importOriginal) => {
   const actual = await importOriginal<QuizPlayerPassModule>();
   return {
     ...actual,
-    syncOriginAdmissionToEdge: vi.fn(async () => ({ ok: true as const })),
+    syncOriginAdmissionToEdge: mocks.syncOriginAdmissionToEdge,
+    releaseOriginAdmissionOnEdge: mocks.releaseOriginAdmissionOnEdge,
   };
 });
 
@@ -88,6 +92,16 @@ function makeRequest(body: unknown, headers?: Record<string, string>) {
   );
 }
 
+function postCheckIn(
+  body: unknown = VALID_BODY,
+  eventId: string = EVENT_ID,
+  headers?: Record<string, string>
+) {
+  return POST(makeRequest(body, headers), {
+    params: Promise.resolve({ eventId }),
+  });
+}
+
 const VALID_BODY = {
   acceptedRulesVersion: 'live-v1',
   termsAccepted: true,
@@ -98,13 +112,42 @@ const VALID_BODY = {
   expectedUserId: USER_ID,
 };
 
+const BASE_ADMISSION = {
+  admissionId: ADMISSION_ID,
+  eventId: EVENT_ID,
+  merchantId: MERCHANT_ID,
+  customerId: CUSTOMER_ID,
+  userId: USER_ID,
+  roomId: `${EVENT_ID}:room-0003`,
+  roomIndex: 3,
+  leaderboardUsername: 'LagosRunner',
+  maxAttempts: 1,
+  startsAt: '2026-12-01T18:00:00.000Z',
+  endsAt: '2026-12-01T18:10:00.000Z',
+  rulesVersion: 'live-v1',
+  mode: 'live' as const,
+  reused: false,
+};
+
 describe('POST /api/quiz/events/[eventId]/check-in', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.from.mockReturnValue({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: { id: CUSTOMER_ID, email: 'runner@example.com' },
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    });
     mocks.requireQuizUser.mockResolvedValue({
       user: { id: USER_ID },
       authMethod: 'bearer',
-      supabase: { rpc: mocks.rpc },
+      supabase: { rpc: mocks.rpc, from: mocks.from },
       response: null,
     });
     mocks.requireQuizCsrf.mockResolvedValue(null);
@@ -116,13 +159,16 @@ describe('POST /api/quiz/events/[eventId]/check-in', () => {
       'https://quiz-edge.ogabassey.com'
     );
     mocks.getQuizTicketSecret.mockReturnValue(TICKET_SECRET);
+    mocks.syncOriginAdmissionToEdge.mockResolvedValue({
+      ok: true,
+      reused: false,
+    });
+    mocks.releaseOriginAdmissionOnEdge.mockResolvedValue(true);
   });
 
   it('fails closed with 503 when edge worker env is not configured', async () => {
     mocks.getQuizTicketSecret.mockReturnValue(undefined);
-    const res = await POST(makeRequest(VALID_BODY), {
-      params: Promise.resolve({ eventId: EVENT_ID }),
-    });
+    const res = await postCheckIn();
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({
       code: 'QUIZ_EDGE_NOT_CONFIGURED',
@@ -131,37 +177,14 @@ describe('POST /api/quiz/events/[eventId]/check-in', () => {
   });
 
   it('rejects invalid eventId UUID before calling RPC', async () => {
-    const res = await POST(makeRequest(VALID_BODY), {
-      params: Promise.resolve({ eventId: 'not-a-uuid' }),
-    });
+    const res = await postCheckIn(VALID_BODY, 'not-a-uuid');
     expect(res.status).toBe(400);
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it('calls check_in_quiz_event_v2 under RLS and returns signed bqt1 admission ticket', async () => {
-    mocks.rpc.mockResolvedValue({
-      data: {
-        admissionId: ADMISSION_ID,
-        eventId: EVENT_ID,
-        merchantId: MERCHANT_ID,
-        customerId: CUSTOMER_ID,
-        userId: USER_ID,
-        roomId: `${EVENT_ID}:room-0003`,
-        roomIndex: 3,
-        leaderboardUsername: 'LagosRunner',
-        maxAttempts: 1,
-        startsAt: '2026-12-01T18:00:00.000Z',
-        endsAt: '2026-12-01T18:10:00.000Z',
-        rulesVersion: 'live-v1',
-        mode: 'live',
-        reused: false,
-      },
-      error: null,
-    });
-
-    const res = await POST(makeRequest(VALID_BODY), {
-      params: Promise.resolve({ eventId: EVENT_ID }),
-    });
+    mocks.rpc.mockResolvedValue({ data: BASE_ADMISSION, error: null });
+    const res = await postCheckIn();
     expect(res.status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith('check_in_quiz_event_v2', {
       p_event_id: EVENT_ID,
@@ -208,17 +231,11 @@ describe('POST /api/quiz/events/[eventId]/check-in', () => {
   it('signs mode=test when the admission projection reports a test event', async () => {
     mocks.rpc.mockResolvedValue({
       data: {
-        admissionId: ADMISSION_ID,
-        eventId: EVENT_ID,
-        merchantId: MERCHANT_ID,
-        customerId: CUSTOMER_ID,
-        userId: USER_ID,
+        ...BASE_ADMISSION,
         roomId: `${EVENT_ID}:room-0000`,
         roomIndex: 0,
         leaderboardUsername: 'Tester',
         maxAttempts: 5,
-        startsAt: '2026-12-01T18:00:00.000Z',
-        endsAt: '2026-12-01T18:10:00.000Z',
         rulesVersion: 'test-v1',
         mode: 'test',
         reused: true,
@@ -226,12 +243,11 @@ describe('POST /api/quiz/events/[eventId]/check-in', () => {
       error: null,
     });
 
-    const res = await POST(makeRequest(VALID_BODY), {
-      params: Promise.resolve({ eventId: EVENT_ID }),
-    });
+    const res = await postCheckIn();
     expect(res.status).toBe(200);
-    const json = (await res.json()) as { ticket: string };
-    const [, encoded] = json.ticket.split('.');
+    const [, encoded] = ((await res.json()) as { ticket: string }).ticket.split(
+      '.'
+    );
     const decoded = JSON.parse(
       Buffer.from(encoded ?? '', 'base64url').toString('utf8')
     ) as Record<string, unknown>;
@@ -248,9 +264,7 @@ describe('POST /api/quiz/events/[eventId]/check-in', () => {
         details: rawDetail,
       },
     });
-    const res = await POST(makeRequest(VALID_BODY), {
-      params: Promise.resolve({ eventId: EVENT_ID }),
-    });
+    const res = await postCheckIn();
     expect(res.status).toBeGreaterThanOrEqual(400);
     expect(res.status).toBeLessThan(500);
     const bodyText = await res.text();
@@ -259,5 +273,43 @@ describe('POST /api/quiz/events/[eventId]/check-in', () => {
     expect(typeof body.code).toBe('string');
     expect(typeof body.error).toBe('string');
     expect(body.error?.length).toBeGreaterThan(0);
+  });
+
+  it('rejects before check_in_quiz_event_v2 on edge conflict and releases on RPC failure', async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: { found: true, merchant_id: MERCHANT_ID, mode: 'live' },
+      error: null,
+    });
+    mocks.syncOriginAdmissionToEdge.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      code: 'QUIZ_DEVICE_LIMIT_REACHED',
+      error: 'Device already registered on edge',
+    });
+    const conflictRes = await postCheckIn();
+    expect(conflictRes.status).toBe(409);
+    expect(mocks.rpc).not.toHaveBeenCalledWith(
+      'check_in_quiz_event_v2',
+      expect.anything()
+    );
+
+    mocks.rpc
+      .mockResolvedValueOnce({
+        data: { found: true, merchant_id: MERCHANT_ID, mode: 'live' },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: { code: 'QZ002', message: 'quiz_event_not_open' },
+      });
+    const rpcFailRes = await postCheckIn();
+    expect(rpcFailRes.status).toBe(409);
+    expect(mocks.releaseOriginAdmissionOnEdge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventId: EVENT_ID,
+        customerId: CUSTOMER_ID,
+        checkInRequestId: REQ_ID,
+      })
+    );
   });
 });

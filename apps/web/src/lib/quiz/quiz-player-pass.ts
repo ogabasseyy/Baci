@@ -81,12 +81,12 @@ export function signQuizPlayerPass(
 }
 
 export type OriginEdgeAdmissionSyncResult =
-  | { ok: true }
+  | { ok: true; reused: boolean }
   | { ok: false; status: number; code: string; error: string };
 
 /**
- * Mirrors a live origin admission into the sharded Cloudflare edge admission
- * index so origin and edge enforce unified device & normalized-email limits.
+ * Reserves/mirrors a live origin admission in the sharded Cloudflare edge
+ * admission index so origin and edge enforce unified device & email limits.
  */
 export async function syncOriginAdmissionToEdge(params: {
   edgeBaseUrl: string;
@@ -95,7 +95,7 @@ export async function syncOriginAdmissionToEdge(params: {
   merchantId: string;
   customerId: string;
   userId: string;
-  admissionId: string;
+  admissionId?: string;
   deviceHash: string;
   checkInRequestId: string;
   normalizedEmailHash?: string;
@@ -119,7 +119,7 @@ export async function syncOriginAdmissionToEdge(params: {
           merchantId: params.merchantId,
           customerId: params.customerId,
           userId: params.userId,
-          admissionId: params.admissionId,
+          ...(params.admissionId ? { admissionId: params.admissionId } : {}),
           deviceHash: params.deviceHash,
           checkInRequestId: params.checkInRequestId,
           ...(params.normalizedEmailHash
@@ -132,7 +132,12 @@ export async function syncOriginAdmissionToEdge(params: {
         signal: controller.signal,
       }
     );
-    if (res.ok) return { ok: true };
+    if (res.ok) {
+      const data = (await res.json().catch(() => null)) as {
+        reused?: unknown;
+      } | null;
+      return { ok: true, reused: data?.reused === true };
+    }
     const err = (await res.json().catch(() => null)) as {
       code?: string;
       error?: string;
@@ -150,6 +155,47 @@ export async function syncOriginAdmissionToEdge(params: {
       code: 'QUIZ_ADMISSION_SYNC_UNAVAILABLE',
       error: 'Quiz edge admission sync is temporarily unavailable',
     };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Releases a fresh edge admission reservation when the subsequent origin
+ * PostgreSQL check-in RPC fails. Best-effort and guarded by `checkInRequestId`.
+ */
+export async function releaseOriginAdmissionOnEdge(params: {
+  edgeBaseUrl: string;
+  coordinatorSecret: string;
+  eventId: string;
+  customerId: string;
+  checkInRequestId: string;
+  fetchImpl?: typeof fetch;
+}): Promise<boolean> {
+  const fetchImpl = params.fetchImpl ?? fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3_000);
+  try {
+    const res = await fetchImpl(
+      `${params.edgeBaseUrl.replace(/\/+$/, '')}/api/quiz/admin/edge-admission-sync`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${params.coordinatorSecret}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          action: 'release',
+          eventId: params.eventId,
+          customerId: params.customerId,
+          checkInRequestId: params.checkInRequestId,
+        }),
+        signal: controller.signal,
+      }
+    );
+    return res.ok;
+  } catch {
+    return false;
   } finally {
     clearTimeout(timer);
   }

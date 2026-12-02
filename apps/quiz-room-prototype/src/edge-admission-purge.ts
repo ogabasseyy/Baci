@@ -2,8 +2,18 @@ import { QuizRoomError } from './contracts';
 import type { CoordinatorEdgeStorageLike } from './coordinator-edge-internal';
 import { sha256Hex } from './crypto';
 
-const EDGE_CLAIM_RETENTION_KEY = 'edge_claim_retention_at';
+export const EDGE_CLAIM_RETENTION_KEY = 'edge_claim_retention_at';
 export const DEFAULT_EDGE_CLAIM_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+export async function ensureShardAlarmAt(
+  storage: CoordinatorEdgeStorageLike,
+  expiresAtMs: number
+): Promise<void> {
+  const currentAlarm = await storage.getAlarm();
+  if (currentAlarm === null || expiresAtMs > currentAlarm) {
+    await storage.setAlarm(expiresAtMs);
+  }
+}
 
 export async function scheduleShardRetentionAlarm(
   storage: CoordinatorEdgeStorageLike,
@@ -14,10 +24,7 @@ export async function scheduleShardRetentionAlarm(
   if (existing === undefined || nextExpiry > existing) {
     await storage.put(EDGE_CLAIM_RETENTION_KEY, nextExpiry);
   }
-  const currentAlarm = await storage.getAlarm();
-  if (currentAlarm === null || nextExpiry > currentAlarm) {
-    await storage.setAlarm(nextExpiry);
-  }
+  await ensureShardAlarmAt(storage, nextExpiry);
 }
 
 /**
@@ -97,9 +104,9 @@ export function purgeAtomicKeyInShard(
 }
 
 /**
- * Purges device, normalized-email, and customer admission records from sharded DOs
- * when a customer is privacy-deleted. Retains customer metadata until all dependent
- * purges succeed so retries can always complete cleanup.
+ * Persists a durable deletion fence in the customer shard first (globally blocking
+ * concurrent admissions across all Worker isolates even with stale 5s control-state
+ * caches), then purges dependent device/email shards before deleting customer metadata.
  */
 export async function purgeDeletedCustomersFromAdmissionShards(params: {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
@@ -108,12 +115,33 @@ export async function purgeDeletedCustomersFromAdmissionShards(params: {
   onEventCacheInvalidate?: (eventId: string) => void;
 }): Promise<void> {
   params.onEventCacheInvalidate?.(params.eventId);
+  const nowMs = Date.now();
   for (const customerId of params.deletedCustomerIds) {
     const custHash = await sha256Hex(`${params.eventId}:${customerId}`);
     const custShard = `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`;
     const custKey = `cust:${params.eventId}:${customerId}`;
 
-    // 1. Read customer record first without deleting so retries keep dependent hashes.
+    // 0. Install durable deletion fence in customer shard before purging.
+    const fenceRes = await params
+      .getCoordinatorStub(custShard)
+      .fetch('https://coord.internal/internal/edge-claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'deletion_fence',
+          key: `deleted_cust:${params.eventId}:${customerId}`,
+          nowMs,
+        }),
+      });
+    if (!fenceRes.ok) {
+      throw new QuizRoomError(
+        'QUIZ_PRIVACY_PURGE_FAILED',
+        `Failed to write customer deletion fence (${fenceRes.status})`,
+        503
+      );
+    }
+
+    // 1. Read customer record without deleting so retries keep dependent hashes.
     const readRes = await params
       .getCoordinatorStub(custShard)
       .fetch('https://coord.internal/internal/edge-claim-purge', {
@@ -147,6 +175,7 @@ export async function purgeDeletedCustomersFromAdmissionShards(params: {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               key: `dev:${params.eventId}:${prev.deviceHash}`,
+              expectedOwnerId: customerId,
             }),
           })
       );
@@ -162,6 +191,7 @@ export async function purgeDeletedCustomersFromAdmissionShards(params: {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               key: `email:${params.eventId}:${prev.normalizedEmailHash}`,
+              expectedOwnerId: customerId,
             }),
           })
       );

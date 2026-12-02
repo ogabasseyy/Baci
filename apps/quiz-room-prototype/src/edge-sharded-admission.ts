@@ -2,6 +2,10 @@ import { z } from 'zod';
 import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
 import { rollbackShardOwner } from './edge-admission-purge';
+import {
+  readCommittedCustomerAdmissionWithRetry,
+  releaseOriginAdmissionFromShards,
+} from './edge-admission-release';
 import type { EdgeShardClaimRequest } from './edge-admission-store';
 
 const CONTROL_STATE_CACHE_TTL_MS = 5_000;
@@ -13,12 +17,13 @@ const controlStateCache = new Map<string, CachedControlState>();
 export function resetEdgeControlStateCacheForTests(): void {
   controlStateCache.clear();
 }
+
 const edgeAdmissionSyncBodySchema = z.object({
   eventId: z.string().trim().uuid(),
   merchantId: z.string().trim().uuid(),
   customerId: z.string().trim().min(1).max(128),
   userId: z.string().trim().min(1).max(128),
-  admissionId: z.string().trim().uuid(),
+  admissionId: z.string().trim().uuid().optional(),
   deviceHash: z
     .string()
     .trim()
@@ -30,6 +35,13 @@ const edgeAdmissionSyncBodySchema = z.object({
     .regex(/^[0-9a-f]{64}$/i)
     .optional(),
   retentionExpiresAtMs: z.number().finite().positive().optional(),
+});
+
+const edgeAdmissionReleaseBodySchema = z.object({
+  action: z.literal('release'),
+  eventId: z.string().trim().uuid(),
+  customerId: z.string().trim().min(1).max(128),
+  checkInRequestId: z.string().trim().uuid(),
 });
 
 function deterministicUuidFromHex(hex64: string): string {
@@ -97,9 +109,9 @@ async function readCachedControlState(
 }
 
 /**
- * Enforces cancellation/deletion/blocking (via 5s isolate-cached control state)
- * and atomically claims device, normalized-email, and customer admission keys
- * across 256-way sharded DOs so live events never bottleneck on 1 hot DO.
+ * Enforces cancellation/deletion/blocking (via 5s isolate-cached control state plus
+ * durable per-customer shard deletion fences) and atomically claims device, email,
+ * and customer admission keys across 256-way sharded DOs.
  */
 export async function admitAcrossShardedEdgeStores(params: {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
@@ -150,6 +162,8 @@ export async function admitAcrossShardedEdgeStores(params: {
   const custHash = await sha256Hex(`${params.eventId}:${params.customerId}`);
   const admissionId =
     params.admissionIdOverride ?? deterministicUuidFromHex(custHash);
+  const custShard = `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`;
+  const custKey = `cust:${params.eventId}:${params.customerId}`;
   const devShard = `edge-adm-dev:${params.eventId}:${params.deviceHash.slice(0, 2)}`;
   const devKey = `dev:${params.eventId}:${params.deviceHash}`;
   const emailShard = params.normalizedEmailHash
@@ -190,10 +204,11 @@ export async function admitAcrossShardedEdgeStores(params: {
 
     const custClaim = await postShardClaim(
       params.getCoordinatorStub,
-      `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`,
+      custShard,
       {
         kind: 'customer_admission',
-        key: `cust:${params.eventId}:${params.customerId}`,
+        key: custKey,
+        deletionFenceKey: `deleted_cust:${params.eventId}:${params.customerId}`,
         retentionExpiresAtMs: params.retentionExpiresAtMs,
         record: {
           admissionId,
@@ -213,25 +228,11 @@ export async function admitAcrossShardedEdgeStores(params: {
       reused: Boolean(custClaim.reused),
     };
   } catch (error) {
-    const custShard = `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`;
-    const checkRes = await params
-      .getCoordinatorStub(custShard)
-      .fetch('https://coord.internal/internal/edge-claim-purge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          key: `cust:${params.eventId}:${params.customerId}`,
-          readOnly: true,
-        }),
-      })
-      .catch(() => null);
-    if (!checkRes?.ok) throw error;
-    const committed = (
-      (await checkRes.json().catch(() => null)) as {
-        previous?: { deviceHash?: string; normalizedEmailHash?: string };
-      } | null
-    )?.previous;
-
+    const committed = await readCommittedCustomerAdmissionWithRetry(
+      params.getCoordinatorStub,
+      custShard,
+      custKey
+    );
     const rollbacks: Promise<void>[] = [];
     if (devClaim.created && committed?.deviceHash !== params.deviceHash) {
       rollbacks.push(
@@ -268,6 +269,16 @@ export async function handleEdgeAdmissionSyncPost(
   getCoordinatorStub: (name: string) => { fetch: typeof fetch },
   jsonResponse: (data: unknown, status?: number) => Response
 ): Promise<Response> {
+  const releaseParsed = edgeAdmissionReleaseBodySchema.safeParse(rawBody);
+  if (releaseParsed.success) {
+    const released = await releaseOriginAdmissionFromShards({
+      getCoordinatorStub,
+      eventId: releaseParsed.data.eventId,
+      customerId: releaseParsed.data.customerId,
+      checkInRequestId: releaseParsed.data.checkInRequestId,
+    });
+    return jsonResponse({ ok: true, ...released });
+  }
   const parsed = edgeAdmissionSyncBodySchema.safeParse(rawBody);
   if (!parsed.success) {
     throw new QuizRoomError(

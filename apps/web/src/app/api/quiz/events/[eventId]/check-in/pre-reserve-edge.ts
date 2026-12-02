@@ -1,0 +1,156 @@
+import { NextResponse } from 'next/server';
+import {
+  quizRpcClientErrorResponse,
+  rpcErrorResponse,
+} from '@/app/api/quiz/_shared/route-helpers';
+import { getQuizInternalCoordinatorSecret } from '@/lib/quiz/quiz-edge-config';
+import {
+  hashNormalizedQuizEmail,
+  syncOriginAdmissionToEdge,
+} from '@/lib/quiz/quiz-player-pass';
+
+export interface PreReservedEdgeAdmission {
+  customerId: string;
+  coordinatorSecret: string;
+  reused: boolean;
+}
+
+export type PreReserveEdgeOutcome =
+  | {
+      ok: true;
+      reserved: PreReservedEdgeAdmission | null;
+      normalizedEmailHash?: string;
+    }
+  | { ok: false; response: NextResponse };
+
+interface MinimalSupabaseClient {
+  rpc: (
+    fn: string,
+    args?: Record<string, unknown>
+  ) => PromiseLike<{ data: unknown; error: unknown }>;
+  from?: (table: string) => {
+    select: (cols: string) => {
+      eq: (
+        col: string,
+        val: string
+      ) => {
+        eq: (
+          col: string,
+          val: string
+        ) => {
+          maybeSingle: () => PromiseLike<{ data: unknown; error: unknown }>;
+        };
+      };
+    };
+  };
+}
+
+/**
+ * Reserves a live origin admission on the Cloudflare edge authority BEFORE
+ * calling `check_in_quiz_event_v2` so an edge device/email conflict never
+ * commits an orphaned row in PostgreSQL `quiz_event_admissions`.
+ */
+export async function preReserveOriginEdgeAdmission(params: {
+  supabase: MinimalSupabaseClient;
+  edgeBaseUrl: string;
+  eventId: string;
+  userId: string;
+  deviceHash: string;
+  checkInRequestId: string;
+}): Promise<PreReserveEdgeOutcome> {
+  const { data: guardData, error: guardError } = await params.supabase.rpc(
+    'get_quiz_start_guard_context_v2',
+    { p_event_id: params.eventId }
+  );
+  if (guardError) {
+    return {
+      ok: false,
+      response: quizRpcClientErrorResponse(guardError) ?? rpcErrorResponse(),
+    };
+  }
+  const guardCtx =
+    guardData && typeof guardData === 'object'
+      ? (guardData as {
+          found?: unknown;
+          merchant_id?: unknown;
+          mode?: unknown;
+        })
+      : null;
+
+  if (
+    guardCtx?.found !== true ||
+    guardCtx.mode !== 'live' ||
+    typeof guardCtx.merchant_id !== 'string'
+  ) {
+    return { ok: true, reserved: null };
+  }
+
+  const coordinatorSecret = getQuizInternalCoordinatorSecret?.();
+  if (!coordinatorSecret) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error: 'Quiz edge admission sync is not configured',
+          code: 'QUIZ_EDGE_NOT_CONFIGURED',
+        },
+        { status: 503 }
+      ),
+    };
+  }
+
+  const customerQuery = params.supabase.from?.('customers');
+  if (!customerQuery) {
+    return { ok: true, reserved: null };
+  }
+  const { data: customerRow, error: customerError } = await customerQuery
+    .select('id, email')
+    .eq('user_id', params.userId)
+    .eq('merchant_id', guardCtx.merchant_id)
+    .maybeSingle();
+  if (customerError) {
+    return { ok: false, response: rpcErrorResponse() };
+  }
+  const customerId =
+    customerRow &&
+    typeof customerRow === 'object' &&
+    typeof (customerRow as { id?: unknown }).id === 'string'
+      ? (customerRow as { id: string }).id
+      : null;
+  if (!customerId) {
+    return { ok: true, reserved: null };
+  }
+
+  const normalizedEmailHash =
+    typeof (customerRow as { email?: unknown }).email === 'string'
+      ? (hashNormalizedQuizEmail((customerRow as { email: string }).email) ??
+        undefined)
+      : undefined;
+
+  const synced = await syncOriginAdmissionToEdge({
+    edgeBaseUrl: params.edgeBaseUrl,
+    coordinatorSecret,
+    eventId: params.eventId,
+    merchantId: guardCtx.merchant_id,
+    customerId,
+    userId: params.userId,
+    deviceHash: params.deviceHash,
+    checkInRequestId: params.checkInRequestId,
+    normalizedEmailHash,
+    retentionExpiresAtMs: Date.now() + 7 * 24 * 60 * 60 * 1000,
+  });
+  if (!synced.ok) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: synced.error, code: synced.code },
+        { status: synced.status }
+      ),
+    };
+  }
+  return {
+    ok: true,
+    reserved: { customerId, coordinatorSecret, reused: synced.reused },
+    normalizedEmailHash,
+  };
+}

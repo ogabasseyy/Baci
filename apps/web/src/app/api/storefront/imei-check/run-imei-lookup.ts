@@ -1,7 +1,13 @@
 import 'server-only';
 import type { User } from '@supabase/supabase-js';
+import { isUsdtWalletEnabled } from '@/env';
 import { executeImeiLookup } from './execute-imei-lookup';
-import { type ImeiLookupRow, mapExistingLookup } from './route-helpers';
+import {
+  errorBody,
+  type ImeiLookupRow,
+  json,
+  mapExistingLookup,
+} from './route-helpers';
 import { startImeiWalletPayment } from './wallet-pay/start-imei-wallet-payment';
 
 /**
@@ -44,6 +50,15 @@ export async function runImeiLookup(
 ) {
   if (paymentMethod === 'piggyvest_wallet')
     return await startImeiWalletPayment(input);
+  if (input.paymentCurrency === 'USDT' && !isUsdtWalletEnabled()) {
+    return json(
+      errorBody({
+        code: 'USDT_WALLET_DISABLED',
+        error: 'USDT wallet payments are not available',
+      }),
+      403
+    );
+  }
   const { user: _user, ...storeCredit } = input;
   return await executeImeiLookup(storeCredit);
 }

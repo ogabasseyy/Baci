@@ -220,7 +220,7 @@ BEGIN
     RAISE EXCEPTION 'Expected commerce_cart_prepare_checkout to exclude subset sessions from whole-cart reuse';
   END IF;
 
-  -- 11. Confirm order_items deferred POD constraint trigger exists
+  -- 11. Confirm order_items POD trigger and deferred validation-queue constraint trigger exist
   IF NOT EXISTS (
     SELECT 1
     FROM pg_catalog.pg_trigger AS t
@@ -232,6 +232,18 @@ BEGIN
       AND NOT t.tgisinternal
   ) THEN
     RAISE EXCEPTION 'Expected order_items_enforce_pay_on_delivery_catalog_rules trigger on public.order_items';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_trigger AS t
+    INNER JOIN pg_catalog.pg_class AS c ON c.oid = t.tgrelid
+    INNER JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'private'
+      AND c.relname = 'pay_on_delivery_order_validation_queue'
+      AND t.tgname = 'pay_on_delivery_order_validation_queue_enforce'
+      AND NOT t.tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Expected pay_on_delivery_order_validation_queue_enforce constraint trigger on private.pay_on_delivery_order_validation_queue';
   END IF;
 
   -- 12. Legacy master-switch write on merchant_feature_settings advances settings_version
@@ -472,6 +484,67 @@ BEGIN
     IF (v_eval ->> 'eligible')::boolean IS NOT FALSE THEN
       RAISE EXCEPTION 'Expected deny to win equal-depth cross-branch tie (depth 1 vs depth 1), got: %', v_eval;
     END IF;
+  END;
+
+  -- 18. Deferred validation queue keeps public.orders and public.order_items free
+  --     of pending trigger events (no SQLSTATE 55006 on subsequent ALTER TABLE)
+  --     while still enforcing POD rules at constraint check time and cleaning up
+  --     the queue row.
+  DECLARE
+    v_ddl_non_pod_order uuid := gen_random_uuid();
+    v_ddl_pod_order uuid := gen_random_uuid();
+    v_remaining_queue integer;
+  BEGIN
+    SET CONSTRAINTS ALL DEFERRED;
+
+    INSERT INTO public.orders (id, merchant_id, order_number, customer_name, customer_email, subtotal, total, currency, payment_method, payment_status, shipping_status)
+    VALUES (v_ddl_non_pod_order, v_merchant, 'NON-POD-DDL-' || left(v_ddl_non_pod_order::text, 8), 'Card Buyer', 'card-ddl@example.test', 50, 50, 'USD', 'card', 'unpaid', 'pending');
+
+    INSERT INTO public.order_items (order_id, product_id, name, quantity, price)
+    VALUES (v_ddl_non_pod_order, v_prod_charger, 'Chargers DDL', 1, 50);
+
+    INSERT INTO public.orders (id, merchant_id, order_number, customer_name, customer_email, subtotal, total, currency, payment_method, payment_status, shipping_status)
+    VALUES (v_ddl_pod_order, v_merchant, 'POD-DDL-' || left(v_ddl_pod_order::text, 8), 'POD DDL Buyer', 'pod-ddl@example.test', 50, 50, 'USD', 'pay_on_delivery', 'unpaid', 'pending');
+
+    INSERT INTO public.order_items (order_id, product_id, name, quantity, price)
+    VALUES (v_ddl_pod_order, v_prod_charger, 'Chargers POD DDL', 1, 50);
+
+    -- Must succeed in the same transaction without calling SET CONSTRAINTS ALL IMMEDIATE first
+    ALTER TABLE public.orders DISABLE TRIGGER orders_enforce_pay_on_delivery_policy;
+    ALTER TABLE public.orders ENABLE TRIGGER orders_enforce_pay_on_delivery_policy;
+    ALTER TABLE public.order_items DISABLE TRIGGER order_items_enforce_pay_on_delivery_catalog_rules;
+    ALTER TABLE public.order_items ENABLE TRIGGER order_items_enforce_pay_on_delivery_catalog_rules;
+
+    -- Flush queued deferred validation and confirm queue is drained for this transaction
+    SET CONSTRAINTS ALL IMMEDIATE;
+
+    SELECT COUNT(*) INTO v_remaining_queue
+    FROM private.pay_on_delivery_order_validation_queue
+    WHERE txid = pg_catalog.txid_current();
+
+    IF v_remaining_queue <> 0 THEN
+      RAISE EXCEPTION 'Expected private.pay_on_delivery_order_validation_queue to be empty after validation, found % rows', v_remaining_queue;
+    END IF;
+
+    -- Confirm deferred validation still rejects an ineligible POD order queued in DEFERRED mode
+    BEGIN
+      DECLARE
+        v_ddl_bad_pod_order uuid := gen_random_uuid();
+      BEGIN
+        SET CONSTRAINTS ALL DEFERRED;
+        INSERT INTO public.orders (id, merchant_id, order_number, customer_name, customer_email, subtotal, total, currency, payment_method, payment_status, shipping_status)
+        VALUES (v_ddl_bad_pod_order, v_merchant, 'POD-DDL-BAD-' || left(v_ddl_bad_pod_order::text, 8), 'Bad POD Buyer', 'bad-pod-ddl@example.test', 50, 50, 'USD', 'pay_on_delivery', 'unpaid', 'pending');
+        INSERT INTO public.order_items (order_id, product_id, name, quantity, price)
+        VALUES (v_ddl_bad_pod_order, v_prod_iphone, 'Ineligible iPhone', 1, 50);
+        SET CONSTRAINTS ALL IMMEDIATE;
+        RAISE EXCEPTION 'Expected deferred queue constraint trigger to reject ineligible POD order';
+      END;
+    EXCEPTION
+      WHEN SQLSTATE 'P0001' THEN
+        IF SQLERRM <> 'pod_cart_item_ineligible' THEN
+          RAISE;
+        END IF;
+    END;
   END;
 END;
 $$;

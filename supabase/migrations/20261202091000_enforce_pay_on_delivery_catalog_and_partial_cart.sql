@@ -147,6 +147,73 @@ ALTER FUNCTION private.validate_order_pay_on_delivery_catalog(uuid) OWNER TO pos
 REVOKE ALL ON FUNCTION private.validate_order_pay_on_delivery_catalog(uuid)
   FROM PUBLIC, anon, authenticated, service_role;
 
+-- Ephemeral per-transaction validation queue so deferred constraint triggers
+-- run on this private table rather than on public.orders or public.order_items.
+-- That keeps public.orders and public.order_items free of pending deferred
+-- trigger events (preventing SQLSTATE 55006 when transactions run ALTER TABLE
+-- on orders/order_items) and deduplicates validation to once per POD order per
+-- transaction.
+CREATE TABLE IF NOT EXISTS private.pay_on_delivery_order_validation_queue (
+  txid bigint NOT NULL,
+  order_id uuid NOT NULL,
+  PRIMARY KEY (txid, order_id)
+);
+
+ALTER TABLE private.pay_on_delivery_order_validation_queue OWNER TO postgres;
+ALTER TABLE private.pay_on_delivery_order_validation_queue ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE private.pay_on_delivery_order_validation_queue
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION private.run_queued_pay_on_delivery_order_validation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  DELETE FROM private.pay_on_delivery_order_validation_queue
+  WHERE txid = NEW.txid
+    AND order_id = NEW.order_id;
+
+  PERFORM private.validate_order_pay_on_delivery_catalog(NEW.order_id);
+  RETURN NULL;
+END;
+$$;
+
+ALTER FUNCTION private.run_queued_pay_on_delivery_order_validation() OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.run_queued_pay_on_delivery_order_validation()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS pay_on_delivery_order_validation_queue_enforce
+  ON private.pay_on_delivery_order_validation_queue;
+CREATE CONSTRAINT TRIGGER pay_on_delivery_order_validation_queue_enforce
+  AFTER INSERT ON private.pay_on_delivery_order_validation_queue
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION private.run_queued_pay_on_delivery_order_validation();
+
+CREATE OR REPLACE FUNCTION private.enqueue_pay_on_delivery_order_validation(
+  p_order_id uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF p_order_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  INSERT INTO private.pay_on_delivery_order_validation_queue (txid, order_id)
+  VALUES (pg_catalog.txid_current(), p_order_id)
+  ON CONFLICT (txid, order_id) DO NOTHING;
+END;
+$$;
+
+ALTER FUNCTION private.enqueue_pay_on_delivery_order_validation(uuid) OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.enqueue_pay_on_delivery_order_validation(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION private.enforce_order_pay_on_delivery_catalog_rules()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -154,6 +221,9 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
+  IF NOT private.is_pay_on_delivery_method(NEW.payment_method) THEN
+    RETURN NULL;
+  END IF;
   IF TG_OP = 'UPDATE'
      AND OLD.merchant_id IS NOT DISTINCT FROM NEW.merchant_id
      AND private.is_pay_on_delivery_method(OLD.payment_method)
@@ -163,7 +233,7 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  PERFORM private.validate_order_pay_on_delivery_catalog(NEW.id);
+  PERFORM private.enqueue_pay_on_delivery_order_validation(NEW.id);
   RETURN NULL;
 END;
 $$;
@@ -173,9 +243,8 @@ REVOKE ALL ON FUNCTION private.enforce_order_pay_on_delivery_catalog_rules()
   FROM PUBLIC, anon, authenticated, service_role;
 
 DROP TRIGGER IF EXISTS orders_enforce_pay_on_delivery_catalog_rules ON public.orders;
-CREATE CONSTRAINT TRIGGER orders_enforce_pay_on_delivery_catalog_rules
+CREATE TRIGGER orders_enforce_pay_on_delivery_catalog_rules
   AFTER INSERT OR UPDATE OF merchant_id, payment_method, discount_amount, currency, ad_tracking ON public.orders
-  DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION private.enforce_order_pay_on_delivery_catalog_rules();
 
 CREATE OR REPLACE FUNCTION private.enforce_order_items_pay_on_delivery_catalog_rules()
@@ -202,13 +271,25 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  IF v_order_id IS NOT NULL THEN
-    PERFORM private.validate_order_pay_on_delivery_catalog(v_order_id);
+  IF v_order_id IS NOT NULL
+     AND EXISTS (
+       SELECT 1
+       FROM public.orders AS o
+       WHERE o.id = v_order_id
+         AND private.is_pay_on_delivery_method(o.payment_method)
+     ) THEN
+    PERFORM private.enqueue_pay_on_delivery_order_validation(v_order_id);
   END IF;
   IF TG_OP = 'UPDATE'
      AND OLD.order_id IS DISTINCT FROM NEW.order_id
-     AND OLD.order_id IS NOT NULL THEN
-    PERFORM private.validate_order_pay_on_delivery_catalog(OLD.order_id);
+     AND OLD.order_id IS NOT NULL
+     AND EXISTS (
+       SELECT 1
+       FROM public.orders AS o
+       WHERE o.id = OLD.order_id
+         AND private.is_pay_on_delivery_method(o.payment_method)
+     ) THEN
+    PERFORM private.enqueue_pay_on_delivery_order_validation(OLD.order_id);
   END IF;
   RETURN NULL;
 END;
@@ -219,9 +300,8 @@ REVOKE ALL ON FUNCTION private.enforce_order_items_pay_on_delivery_catalog_rules
   FROM PUBLIC, anon, authenticated, service_role;
 
 DROP TRIGGER IF EXISTS order_items_enforce_pay_on_delivery_catalog_rules ON public.order_items;
-CREATE CONSTRAINT TRIGGER order_items_enforce_pay_on_delivery_catalog_rules
+CREATE TRIGGER order_items_enforce_pay_on_delivery_catalog_rules
   AFTER INSERT OR UPDATE OF order_id, product_id, quantity, price OR DELETE ON public.order_items
-  DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION private.enforce_order_items_pay_on_delivery_catalog_rules();
 
 -- 3. Scoped replay probe (matching PR #3957): allows /api/orders to recognize

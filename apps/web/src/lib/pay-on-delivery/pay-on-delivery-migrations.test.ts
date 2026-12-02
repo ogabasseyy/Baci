@@ -71,7 +71,16 @@ describe('Pay on Delivery Phase 1 migrations contract', () => {
       'CREATE TRIGGER orders_enforce_pay_on_delivery_policy'
     );
     expect(enforcementSql).toContain(
-      'CREATE CONSTRAINT TRIGGER orders_enforce_pay_on_delivery_catalog_rules'
+      'CREATE TABLE IF NOT EXISTS private.pay_on_delivery_order_validation_queue'
+    );
+    expect(enforcementSql).toContain(
+      'CREATE CONSTRAINT TRIGGER pay_on_delivery_order_validation_queue_enforce'
+    );
+    expect(enforcementSql).toContain(
+      'CREATE TRIGGER orders_enforce_pay_on_delivery_catalog_rules'
+    );
+    expect(enforcementSql).toContain(
+      'CREATE TRIGGER order_items_enforce_pay_on_delivery_catalog_rules'
     );
     expect(enforcementSql).toContain('DEFERRABLE INITIALLY DEFERRED');
     expect(enforcementSql).toContain(

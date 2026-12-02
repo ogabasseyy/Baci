@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CoordinatorEdgeStorageLike } from './coordinator-edge-internal';
 import { purgeDeletedCustomersFromAdmissionShards } from './edge-admission-privacy-purge';
-import { ensureShardAlarmAt } from './edge-admission-purge';
+import {
+  ensureShardAlarmAt,
+  purgeAtomicKeyInShard,
+} from './edge-admission-purge';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const DEV_HASH = 'a'.repeat(64);
@@ -51,5 +54,83 @@ describe('edge-admission-privacy-purge & indefinite retention', () => {
 
     await ensureShardAlarmAt(storage, Number.MAX_SAFE_INTEGER);
     expect(setAlarm).not.toHaveBeenCalled();
+  });
+
+  it('generation-fences owner rollback so stale release never deletes permanent or newer provisional claims', async () => {
+    const map = new Map<string, unknown>([
+      ['dev:perm', 'cust-1'],
+      [
+        'dev:newer',
+        {
+          ownerId: 'cust-1',
+          checkInRequestId: 'req-2',
+          provisionalExpiresAtMs: 99_000,
+        },
+      ],
+      [
+        'dev:match',
+        {
+          ownerId: 'cust-1',
+          checkInRequestId: 'req-1',
+          provisionalExpiresAtMs: 50_000,
+        },
+      ],
+    ]);
+    const ops = {
+      async get<T>(k: string) {
+        return map.get(k) as T | undefined;
+      },
+      async put(k: string, v: unknown) {
+        map.set(k, v);
+      },
+      async delete(k: string) {
+        return map.delete(k);
+      },
+    };
+    const storage = {
+      ...ops,
+      transaction: (fn: (t: typeof ops) => Promise<unknown>) => fn(ops),
+      getAlarm: async () => null,
+      setAlarm: async () => {},
+    } as unknown as CoordinatorEdgeStorageLike;
+
+    expect(
+      await purgeAtomicKeyInShard(
+        storage,
+        'dev:perm',
+        'cust-1',
+        false,
+        undefined,
+        undefined,
+        'req-1'
+      )
+    ).toMatchObject({ deleted: false });
+    expect(map.get('dev:perm')).toBe('cust-1');
+
+    expect(
+      await purgeAtomicKeyInShard(
+        storage,
+        'dev:newer',
+        'cust-1',
+        false,
+        undefined,
+        undefined,
+        'req-1'
+      )
+    ).toMatchObject({ deleted: false });
+    expect(map.has('dev:newer')).toBe(true);
+
+    expect(
+      await purgeAtomicKeyInShard(
+        storage,
+        'dev:match',
+        'cust-1',
+        false,
+        undefined,
+        undefined,
+        'req-1'
+      )
+    ).toMatchObject({ deleted: true });
+    expect(map.has('dev:match')).toBe(false);
   });
 });

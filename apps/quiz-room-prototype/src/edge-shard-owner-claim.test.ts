@@ -104,4 +104,50 @@ describe('edge-shard-owner-claim generation-atomic promotion and restore', () =>
     expect(restored).toEqual({ ok: true, created: false });
     expect(map.get('dev:k')).toEqual(prov);
   });
+
+  it('clears reactivated email from inherited staleEmailHashes during expired provisional replacement', async () => {
+    const { storage, map } = makeStorage({
+      'cust:cycle': {
+        admissionId: 'adm-b',
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: 'a'.repeat(64),
+        normalizedEmailHash: 'email-b',
+        normalizedEmailHashes: ['email-a', 'email-b'],
+        staleEmailHashes: ['email-a'],
+        checkInRequestId: 'req-b',
+        admittedAtMs: 10_000,
+        provisional: true,
+        provisionalExpiresAtMs: 40_000,
+      },
+    });
+
+    const res = await claimAtomicKeyInShard(storage, {
+      kind: 'customer_admission',
+      key: 'cust:cycle',
+      record: {
+        admissionId: 'adm-a2',
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: 'a'.repeat(64),
+        normalizedEmailHash: 'email-a',
+        checkInRequestId: 'req-a2',
+        admittedAtMs: 50_000,
+        provisional: true,
+        provisionalExpiresAtMs: 80_000,
+      },
+    });
+    expect(res).toMatchObject({
+      ok: true,
+      reused: false,
+      replacedProvisional: {
+        deviceHashes: [],
+        normalizedEmailHashes: ['email-b'],
+      },
+    });
+    expect(
+      (map.get('cust:cycle') as { staleEmailHashes?: string[] })
+        .staleEmailHashes
+    ).toEqual(['email-b']);
+  });
 });

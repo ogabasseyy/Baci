@@ -110,7 +110,8 @@ export async function releaseOriginAdmissionFromShards(params: {
         params.getCoordinatorStub,
         `edge-adm-dev:${params.eventId}:${prev.deviceHash.slice(0, 2)}`,
         `dev:${params.eventId}:${prev.deviceHash}`,
-        params.customerId
+        params.customerId,
+        params.checkInRequestId
       )
     );
   }
@@ -120,7 +121,8 @@ export async function releaseOriginAdmissionFromShards(params: {
         params.getCoordinatorStub,
         `edge-adm-email:${params.eventId}:${emailHash.slice(0, 2)}`,
         `email:${params.eventId}:${emailHash}`,
-        params.customerId
+        params.customerId,
+        params.checkInRequestId
       )
     );
   }

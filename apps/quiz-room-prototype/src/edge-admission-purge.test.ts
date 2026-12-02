@@ -72,7 +72,16 @@ describe('edge-admission-purge', () => {
           },
         }),
       ],
-      [devShard, makeStorage({ [`dev:${EVENT_ID}:${DEV_HASH}`]: 'cust-1' })],
+      [
+        devShard,
+        makeStorage({
+          [`dev:${EVENT_ID}:${DEV_HASH}`]: {
+            ownerId: 'cust-1',
+            checkInRequestId: REQ_ID,
+            provisionalExpiresAtMs: 99_999,
+          },
+        }),
+      ],
       [
         emailShard,
         makeStorage({ [`email:${EVENT_ID}:${EMAIL_HASH}`]: 'cust-1' }),
@@ -208,7 +217,16 @@ describe('edge-admission-purge', () => {
           },
         }),
       ],
-      [devShard, makeStorage({ [`dev:${EVENT_ID}:${DEV_HASH}`]: 'cust-1' })],
+      [
+        devShard,
+        makeStorage({
+          [`dev:${EVENT_ID}:${DEV_HASH}`]: {
+            ownerId: 'cust-1',
+            checkInRequestId: REQ_ID,
+            provisionalExpiresAtMs: 99_999,
+          },
+        }),
+      ],
     ]);
     const getCoordinatorStub = (name: string) => ({
       fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {

@@ -57,7 +57,8 @@ export async function rollbackShardOwner(
   getCoordinatorStub: (name: string) => { fetch: typeof fetch },
   shardName: string,
   key: string,
-  expectedOwnerId: string
+  expectedOwnerId: string,
+  requireProvisionalRequestId?: string
 ): Promise<void> {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
@@ -66,7 +67,13 @@ export async function rollbackShardOwner(
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key, expectedOwnerId }),
+          body: JSON.stringify({
+            key,
+            expectedOwnerId,
+            ...(requireProvisionalRequestId
+              ? { requireProvisionalRequestId }
+              : {}),
+          }),
         }
       );
       if (res.ok) {
@@ -124,6 +131,29 @@ export async function purgeAtomicKeyInShard(
     const previous = await txn.get<unknown>(key);
     if (previous === undefined) return { deleted: false };
     if (readOnly) return { deleted: false, previous };
+    if (
+      requireProvisionalRequestId !== undefined &&
+      expectedOwnerId !== undefined &&
+      expectedOwnerId !== 'finalize_release'
+    ) {
+      // Generation-fenced owner rollback: only delete if still a provisional
+      // owner object for this exact customer AND reservation generation.
+      if (typeof previous !== 'object' || previous === null) {
+        return { deleted: false, previous };
+      }
+      const ownerRec = previous as {
+        ownerId?: string;
+        checkInRequestId?: string;
+      };
+      if (
+        ownerRec.ownerId !== expectedOwnerId ||
+        ownerRec.checkInRequestId !== requireProvisionalRequestId
+      ) {
+        return { deleted: false, previous };
+      }
+      await txn.delete(key);
+      return { deleted: true, previous };
+    }
     if (requireProvisionalRequestId !== undefined) {
       const rec = previous as {
         provisional?: boolean;

@@ -162,21 +162,17 @@ export async function handleCustomerAdmissionInTxn(
     ? [
         ...new Set([
           ...(replacing.staleDeviceHashes ?? []),
-          ...(replacing.deviceHash !== req.record.deviceHash
-            ? [replacing.deviceHash]
-            : []),
+          replacing.deviceHash,
         ]),
-      ]
+      ].filter((d) => d && d !== req.record.deviceHash)
     : [];
   const staleEmails = replacing
     ? [
         ...new Set([
           ...(replacing.staleEmailHashes ?? []),
-          ...collectEmailHashes(replacing).filter(
-            (h) => h !== req.record.normalizedEmailHash
-          ),
+          ...collectEmailHashes(replacing),
         ]),
-      ]
+      ].filter((h) => h && h !== req.record.normalizedEmailHash)
     : [];
   const mergedEmails = replacing
     ? [

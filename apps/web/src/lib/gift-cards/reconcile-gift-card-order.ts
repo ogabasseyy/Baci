@@ -20,6 +20,9 @@ export async function reconcileGiftCardOrder(
   if (callback && (order.status === 'paid' || order.status === 'submitting')) {
     return { status: 'pending' };
   }
+  if (callback && order.status === 'submission_unknown') {
+    return { status: 'submission_unknown' };
+  }
   if (
     callback &&
     order.providerOrderId &&

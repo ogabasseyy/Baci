@@ -171,3 +171,17 @@ it.each([
   expect(deps.poll).not.toHaveBeenCalled();
   expect(deps.recordResult).not.toHaveBeenCalled();
 });
+
+it('holds unknown submissions for reconciliation without adopting the callback supplier ID', async () => {
+  const deps = setup();
+  deps.read.mockResolvedValue({ ...paid, status: 'submission_unknown' });
+  await expect(
+    reconcileGiftCardOrder(paid.id, deps, {
+      orderId: paid.id,
+      providerOrderId: 'unverified-supplier-1',
+      status: 'reject',
+    })
+  ).resolves.toEqual({ status: 'submission_unknown' });
+  expect(deps.poll).not.toHaveBeenCalled();
+  expect(deps.recordResult).not.toHaveBeenCalled();
+});

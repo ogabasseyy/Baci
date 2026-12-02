@@ -111,3 +111,38 @@ it('acknowledges a deterministic mismatch but retries an unavailable poll', asyn
     warn.mockRestore();
   }
 });
+
+it('asks for a retry on an interrupted request body and rejects malformed JSON', async () => {
+  const context = { params: Promise.resolve({ token }) };
+  const interrupted = {
+    headers: new Headers(),
+    body: new ReadableStream({
+      start(controller) {
+        controller.error(new Error('connection closed'));
+      },
+    }),
+  } as Request;
+  expect((await POST(interrupted, context)).status).toBe(503);
+  expect(
+    (
+      await POST(
+        new Request('https://test.example', { method: 'POST', body: '{' }),
+        context
+      )
+    ).status
+  ).toBe(400);
+  expect(reconcile).not.toHaveBeenCalled();
+});
+
+it('keeps callbacks retryable when the submission outcome needs manual reconciliation', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    reconcile.mockResolvedValue({ status: 'submission_unknown' });
+    expect((await post(feedback)).status).toBe(503);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      '[gift-card-petrock-callback] Submission needs reconciliation'
+    );
+  } finally {
+    warn.mockRestore();
+  }
+});

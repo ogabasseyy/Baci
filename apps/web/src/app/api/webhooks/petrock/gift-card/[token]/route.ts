@@ -23,6 +23,9 @@ export async function POST(
 
   const body = await readBoundedJsonBody(request, 96 * 1024);
   if (!body.ok) {
+    if (body.reason === 'read_failed') {
+      return new Response(null, { status: 503 });
+    }
     return new Response(null, {
       status: body.reason === 'too_large' ? 413 : 400,
     });
@@ -42,6 +45,12 @@ export async function POST(
         '[gift-card-petrock-callback] Unmatched pilot callback',
         outcome.status
       );
+    }
+    if (outcome.status === 'submission_unknown') {
+      console.warn(
+        '[gift-card-petrock-callback] Submission needs reconciliation'
+      );
+      return new Response(null, { status: 503 });
     }
     if (
       outcome.status === 'pending' ||

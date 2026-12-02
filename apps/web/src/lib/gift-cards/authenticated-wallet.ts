@@ -36,10 +36,19 @@ export async function issueAuthenticatedGiftCardQuote(
   const markupRaw = process.env.OGABASSEY_GIFT_CARD_PREVIEW_MARKUP_BPS;
   const markup = Number(markupRaw);
   if (
+    merchant?.slug === 'ogabassey' &&
+    card &&
+    orderId !== undefined &&
+    card.usdCents !== getPilotGiftCardOffer(cardId)?.usdCents
+  ) {
+    console.warn(
+      '[gift-card-wallet] Pilot supplier price does not match the catalog'
+    );
+    throw new Error('Gift card pricing is temporarily unavailable');
+  }
+  if (
     merchant?.slug !== 'ogabassey' ||
     !card ||
-    (orderId !== undefined &&
-      card.usdCents !== getPilotGiftCardOffer(cardId)?.usdCents) ||
     !signingKey ||
     signingKey.length < 32 ||
     !rateKey ||

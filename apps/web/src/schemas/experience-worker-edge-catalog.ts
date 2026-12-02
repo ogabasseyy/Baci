@@ -47,6 +47,7 @@ export const workerEdgeCatalogProductQuerySchema = z.object({
   productSlug: optionalBoundedParam,
   productId: optionalBoundedParam,
   sku: optionalBoundedParam,
+  variantId: optionalBoundedParam,
   category: optionalBoundedParam,
   categoryId: optionalBoundedParam,
 });

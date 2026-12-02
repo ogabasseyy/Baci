@@ -176,7 +176,7 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
     productDetail = rows.find((p) => matchesBootstrapProductTarget(p, matched, null, pathname, rows.length === 1)) || null;
     if (!productDetail) {
       if (isIncomplete) {
-        title = params.productSlug || params.slug || params.handle || params.productId || params.sku || 'Product';
+        title = params.productSlug || params.slug || params.handle || params.productId || params.id || params.sku || 'Product';
       } else {
         view = 'not_found';
         title = 'Product Not Found';

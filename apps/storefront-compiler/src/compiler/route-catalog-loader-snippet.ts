@@ -151,9 +151,9 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
   } else if (matchedRoute.view === 'product') {
     const paramEntries = Object.entries(matchedRoute.params);
     const isNonProductParam = (k) => NON_PRODUCT_PARAM_SET.has(k) || isFilterOnlyRouteParam(k);
-    const explicitId = matchedRoute.params.productId || '';
+    const explicitId = matchedRoute.params.productId || matchedRoute.params.id || '';
     const explicitSku = matchedRoute.params.sku || '';
-    const fallbackProdEntry = [...paramEntries].reverse().find((e) => !isNonProductParam(e[0]) && e[0] !== 'productId' && e[0] !== 'sku');
+    const fallbackProdEntry = [...paramEntries].reverse().find((e) => !isNonProductParam(e[0]) && e[0] !== 'productId' && e[0] !== 'id' && e[0] !== 'sku');
     const explicitSlug =
       matchedRoute.params.productSlug ||
       matchedRoute.params.product ||
@@ -171,10 +171,12 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
         matchedRoute.params.category || matchedRoute.params.categorySlug || matchedRoute.params.collection || matchedRoute.params.collectionSlug || '';
       const categoryIdVal =
         matchedRoute.params.categoryId || matchedRoute.params.collectionId || '';
+      const reqVariant = matchedRoute.params.variantId || matchedRoute.params.variant || '';
       const qParts = [];
       if (categoryVal) qParts.push(\`category=\${encodeURIComponent(categoryVal)}\`);
       if (categoryIdVal) qParts.push(\`categoryId=\${encodeURIComponent(categoryIdVal)}\`);
       if (explicitSku) qParts.push(\`sku=\${encodeURIComponent(explicitSku)}\`);
+      if (reqVariant && reqVariant.length <= 200) qParts.push(\`variantId=\${encodeURIComponent(reqVariant)}\`);
       if (productSlug) qParts.push(\`productSlug=\${encodeURIComponent(productSlug)}\`);
       if (explicitId) qParts.push(\`productId=\${encodeURIComponent(explicitId)}\`);
       const upstream = await fetchCatalogJson(\`https://catalog.baci.internal/v1/product?\${qParts.join('&')}\`, 'product');
@@ -190,8 +192,10 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
         const candidate = normalizeSsrCatalogProduct(upstream.data.product, routeAssetRegistry);
         const reqBrand = matchedRoute.params.brand || '';
         const reqCond = matchedRoute.params.condition || '';
-        const reqVariant = matchedRoute.params.variantId || matchedRoute.params.variant || '';
-        const idMismatch = Boolean(explicitId) && String(candidate.id) !== explicitId;
+        const idAliasKeys = ['productId', 'id'];
+        const idMismatch =
+          (Boolean(explicitId) && String(candidate.id) !== explicitId) ||
+          idAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && String(candidate.id) !== matchedRoute.params[k]);
         const skuMismatch =
           Boolean(explicitSku) &&
           candidate.sku !== explicitSku &&

@@ -121,4 +121,60 @@ describe('route-catalog-loader-snippet categorized PDP secondary memberships', (
     );
     expect(unmatchedAlias.status).toBe(404);
   });
+
+  it('treats [id] as an explicit productId alias and propagates variantId to /v1/product', async () => {
+    const { calls, load } = createAliasLoaderHarness((ep) => {
+      const sp = new URL(ep).searchParams;
+      if (sp.get('productId') === 'prod-orbit' && !sp.get('productSlug')) {
+        return { ok: true, data: { product: primaryPhonesProduct } };
+      }
+      if (
+        sp.get('productSlug') === 'orbit-phone' &&
+        sp.get('variantId') === 'var-140'
+      ) {
+        return {
+          ok: true,
+          data: {
+            product: {
+              ...primaryPhonesProduct,
+              variants: [
+                {
+                  id: 'var-140',
+                  label: '1TB',
+                  priceNgn: 500000,
+                  inStock: false,
+                },
+              ],
+            },
+          },
+        };
+      }
+      return { ok: true, data: { product: null } };
+    });
+
+    const byId = await load(
+      { view: 'product', params: { id: 'prod-orbit' } },
+      new URLSearchParams()
+    );
+    expect(byId.status).toBe(200);
+    expect(byId.productDetail?.id).toBe('prod-orbit');
+    expect(new URL(calls[0]?.ep ?? '').searchParams.get('productId')).toBe(
+      'prod-orbit'
+    );
+    expect(
+      new URL(calls[0]?.ep ?? '').searchParams.get('productSlug')
+    ).toBeNull();
+
+    const byVariant = await load(
+      {
+        view: 'product',
+        params: { slug: 'orbit-phone', variantId: 'var-140' },
+      },
+      new URLSearchParams()
+    );
+    expect(byVariant.status).toBe(200);
+    expect(new URL(calls[1]?.ep ?? '').searchParams.get('variantId')).toBe(
+      'var-140'
+    );
+  });
 });

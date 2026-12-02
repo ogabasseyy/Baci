@@ -1,8 +1,18 @@
 // Matches MAX_CATALOG_RESPONSE_BYTES (262_144) and MAX_PRODUCT_VARIANTS (100) in @baci/storefront-compiler.
+import {
+  boundEmergencyEnvelopeScalars,
+  boundEmergencyFacetScalars,
+  boundEmergencyProductRecord,
+  capFacetsRecord,
+  pickAllowedKeys,
+  sanitizePublicImageField,
+  sanitizePublicVariantRecord,
+  sliceUtf16Safe,
+} from './bound-worker-catalog-scalars';
+
 export const MAX_WORKER_CATALOG_RESPONSE_BYTES = 262_144;
 const TARGET_CATALOG_JSON_BYTES = 256_000;
 const MAX_WORKER_PRODUCT_VARIANTS = 100;
-const MAX_WORKER_FACET_BUCKETS = 100;
 
 const ALLOWED_SEARCH_ENVELOPE_KEYS = new Set(
   'merchantId|generation|availabilityGeneration|catalogRevision|hostCatalogRevision|snapshotRevision|title|categoryExists|products|facets'.split(
@@ -19,50 +29,6 @@ const ALLOWED_PUBLIC_PRODUCT_KEYS = new Set(
     '|'
   )
 );
-const ALLOWED_PUBLIC_VARIANT_KEYS = new Set(
-  'id|sku|label|storage|color|condition|priceNgn|price|compareAtPrice|compareAtPriceNgn|inStock|available'.split(
-    '|'
-  )
-);
-
-function pickAllowedKeys(
-  rec: Record<string, unknown>,
-  allowlist: ReadonlySet<string>
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(rec)) {
-    if (allowlist.has(k)) out[k] = v;
-  }
-  return out;
-}
-
-function sanitizePublicVariantRecord(raw: unknown): unknown {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
-  return pickAllowedKeys(
-    raw as Record<string, unknown>,
-    ALLOWED_PUBLIC_VARIANT_KEYS
-  );
-}
-
-function sanitizePublicImageField(raw: unknown): unknown {
-  if (raw === null || typeof raw === 'string') return raw;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const rec = raw as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  if (typeof rec.assetId === 'string') out.assetId = rec.assetId;
-  if (typeof rec.alt === 'string') out.alt = rec.alt;
-  return out;
-}
-
-function sliceUtf16Safe(value: string, maxChars: number): string {
-  if (maxChars <= 0) return '';
-  if (value.length <= maxChars) return value;
-  const last = value.charCodeAt(maxChars - 1);
-  return value.slice(
-    0,
-    last >= 0xd800 && last <= 0xdbff ? maxChars - 1 : maxChars
-  );
-}
 
 function isVariantPurchasableRecord(v: unknown): boolean {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
@@ -74,7 +40,8 @@ function capProductRecord(
   raw: unknown,
   maxVariants: number,
   compactText: boolean,
-  preferredSku?: string | null
+  preferredSku?: string | null,
+  preferredVariantId?: string | null
 ): unknown {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
   const prod = pickAllowedKeys(
@@ -99,19 +66,37 @@ function capProductRecord(
           : origVars.some(isVariantPurchasableRecord);
     const wantSku =
       typeof preferredSku === 'string' && preferredSku ? preferredSku : '';
+    const wantVariantId =
+      typeof preferredVariantId === 'string' && preferredVariantId
+        ? preferredVariantId
+        : '';
+    const exactPinned: unknown[] = [];
     const pinned: unknown[] = [];
     const purchasable: unknown[] = [];
     const rest: unknown[] = [];
     for (const item of origVars) {
-      const sku =
+      const rec =
         item && typeof item === 'object' && !Array.isArray(item)
-          ? (item as Record<string, unknown>).sku
+          ? (item as Record<string, unknown>)
           : undefined;
-      if (wantSku && sku === wantSku) pinned.push(item);
-      else if (isVariantPurchasableRecord(item)) purchasable.push(item);
-      else rest.push(item);
+      const sku = rec?.sku;
+      const vid = rec?.id !== undefined ? String(rec.id) : '';
+      const matchesVid = Boolean(wantVariantId && vid === wantVariantId);
+      const matchesSku = Boolean(wantSku && sku === wantSku);
+      if (matchesVid && (!wantSku || matchesSku || !sku)) {
+        exactPinned.push(item);
+      } else if (matchesVid || matchesSku) {
+        pinned.push(item);
+      } else if (isVariantPurchasableRecord(item)) {
+        purchasable.push(item);
+      } else {
+        rest.push(item);
+      }
     }
-    nextVars = [...pinned, ...purchasable, ...rest].slice(0, cap);
+    nextVars = [...exactPinned, ...pinned, ...purchasable, ...rest].slice(
+      0,
+      cap
+    );
   }
 
   let next: Record<string, unknown> =
@@ -136,29 +121,6 @@ function capProductRecord(
     };
   }
   return next;
-}
-
-function sanitizeFacetBucket(raw: unknown): unknown {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
-  const rec = raw as Record<string, unknown>;
-  return { value: rec.value, count: rec.count };
-}
-
-function capFacetsRecord(raw: unknown, minTotalMatches: number): unknown {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
-  const f = raw as Record<string, unknown>;
-  const brands = Array.isArray(f.brands)
-    ? f.brands.slice(0, MAX_WORKER_FACET_BUCKETS).map(sanitizeFacetBucket)
-    : undefined;
-  const conditions = Array.isArray(f.conditions)
-    ? f.conditions.slice(0, MAX_WORKER_FACET_BUCKETS).map(sanitizeFacetBucket)
-    : undefined;
-  const rawTotal = typeof f.totalMatches === 'number' ? f.totalMatches : 0;
-  return {
-    ...(brands !== undefined ? { brands } : {}),
-    ...(conditions !== undefined ? { conditions } : {}),
-    totalMatches: Math.max(rawTotal, minTotalMatches),
-  };
 }
 
 function fitsCatalogBudget(payload: unknown): boolean {
@@ -230,12 +192,24 @@ export function boundWorkerCatalogSearchPayload(rawPayload: unknown): unknown {
       hi = mid - 1;
     }
   }
-  return best;
+  if (fitsCatalogBudget(best)) return best;
+  const emergencySearch = {
+    ...boundEmergencyEnvelopeScalars(base),
+    products: [],
+    ...(facets !== undefined
+      ? { facets: boundEmergencyFacetScalars(facets) }
+      : {}),
+  };
+  if (!fitsCatalogBudget(emergencySearch)) {
+    throw new Error('CATALOG_PAYLOAD_OVERSIZE');
+  }
+  return emergencySearch;
 }
 
 export function boundWorkerCatalogProductPayload(
   rawPayload: unknown,
-  preferredSku?: string | null
+  preferredSku?: string | null,
+  preferredVariantId?: string | null
 ): unknown {
   if (
     !rawPayload ||
@@ -248,7 +222,14 @@ export function boundWorkerCatalogProductPayload(
     rawPayload as Record<string, unknown>,
     ALLOWED_PRODUCT_ENVELOPE_KEYS
   );
-  if (!base.product || typeof base.product !== 'object') return base;
+  if (!base.product || typeof base.product !== 'object') {
+    if (fitsCatalogBudget(base)) return base;
+    const boundedBase = boundEmergencyEnvelopeScalars(base);
+    if (!fitsCatalogBudget(boundedBase)) {
+      throw new Error('CATALOG_PAYLOAD_OVERSIZE');
+    }
+    return boundedBase;
+  }
 
   for (const [tier, compact] of [
     [MAX_WORKER_PRODUCT_VARIANTS, false],
@@ -259,12 +240,29 @@ export function boundWorkerCatalogProductPayload(
   ] as const) {
     const attempt: Record<string, unknown> = {
       ...base,
-      product: capProductRecord(base.product, tier, compact, preferredSku),
+      product: capProductRecord(
+        base.product,
+        tier,
+        compact,
+        preferredSku,
+        preferredVariantId
+      ),
     };
     if (fitsCatalogBudget(attempt)) return attempt;
   }
-  return {
-    ...base,
-    product: capProductRecord(base.product, 1, true, preferredSku),
+  const cappedOne = capProductRecord(
+    base.product,
+    1,
+    true,
+    preferredSku,
+    preferredVariantId
+  ) as Record<string, unknown>;
+  const emergencyAttempt: Record<string, unknown> = {
+    ...boundEmergencyEnvelopeScalars(base),
+    product: boundEmergencyProductRecord(cappedOne),
   };
+  if (!fitsCatalogBudget(emergencyAttempt)) {
+    throw new Error('CATALOG_PAYLOAD_OVERSIZE');
+  }
+  return emergencyAttempt;
 }

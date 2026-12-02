@@ -25,7 +25,7 @@ function matchesBootstrapProductTarget(p, matched, routeObj, pathname, routeScop
   if (rParams) {
     for (const [k, v] of Object.entries(rParams)) {
       if (typeof v !== 'string' || v.length === 0) continue;
-      if (k === 'handle' && mParams && !('handle' in mParams) && Boolean(mParams.productId || mParams.sku)) continue;
+      if (k === 'handle' && mParams && !('handle' in mParams) && Boolean(mParams.productId || mParams.id || mParams.sku)) continue;
       merged[k] = v;
     }
   }
@@ -36,14 +36,16 @@ function matchesBootstrapProductTarget(p, matched, routeObj, pathname, routeScop
       merged[k] = v;
     }
   }
-  const NON_PROD_KEYS = new Set(['variant', 'variantId', 'category', 'categoryId', 'categorySlug', 'collection', 'collectionId', 'collectionSlug', 'brand', 'condition', 'filter', 'page', 'productId', 'sku']);
+  const NON_PROD_KEYS = new Set(['variant', 'variantId', 'category', 'categoryId', 'categorySlug', 'collection', 'collectionId', 'collectionSlug', 'brand', 'condition', 'filter', 'page', 'productId', 'id', 'sku']);
   const SLUG_KEYS = new Set(['productSlug', 'product', 'itemSlug', 'slug', 'handle']);
-  const hasRecognizedId = Boolean(merged.productId || merged.sku || Array.from(SLUG_KEYS).some((sk) => Boolean(merged[sk])));
+  const hasRecognizedId = Boolean(merged.productId || merged.id || merged.sku || Array.from(SLUG_KEYS).some((sk) => Boolean(merged[sk])));
   const fallbackSlugKey = !hasRecognizedId && mParams ? Object.keys(mParams).reverse().find((k) => !NON_PROD_KEYS.has(k)) || '' : '';
   let matchedIdentity = false;
-  if (merged.productId) {
-    if (String(p.id || '') !== merged.productId) return false;
-    matchedIdentity = true;
+  for (const ik of ['productId', 'id']) {
+    if (merged[ik]) {
+      if (String(p.id || '') !== merged[ik]) return false;
+      matchedIdentity = true;
+    }
   }
   for (const [k, v] of Object.entries(merged)) {
     if (SLUG_KEYS.has(k) || (fallbackSlugKey && k === fallbackSlugKey)) {
@@ -260,7 +262,7 @@ function deriveNextRenderProps(prevProps, routeObj, catalogObj, assetsTarget, en
   let title = prevProps.title;
   const sameRouteView = pathname === prevProps.pathname && effectiveView === prevProps.view && typeof prevProps.title === 'string' && prevProps.title.length > 0;
   if ((hasCanonical || hasCatalog) && (!sameRouteView || (effectiveView === 'product' && productDetail && prevProps.title !== productDetail.name))) {
-    if (effectiveView === 'product') title = productDetail ? productDetail.name : (mergedParams.productSlug || mergedParams.slug || mergedParams.handle || mergedParams.productId || mergedParams.sku || (isIncompleteCatalog ? 'Product' : 'Product Not Found'));
+    if (effectiveView === 'product') title = productDetail ? productDetail.name : (mergedParams.productSlug || mergedParams.slug || mergedParams.handle || mergedParams.productId || mergedParams.id || mergedParams.sku || (isIncompleteCatalog ? 'Product' : 'Product Not Found'));
     else if (effectiveView === 'not_found') title = 'Page Not Found';
     else if (effectiveView === 'home') title = 'Featured Devices';
     else if (effectiveView === 'search') title = 'Search Catalog';

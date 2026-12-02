@@ -145,11 +145,19 @@ export async function handleWorkerEdgeCatalogOutbound(
         502
       );
     }
-    return respondCatalogJson(
-      request,
-      boundWorkerCatalogSearchPayload(rpcResult.data),
-      200
-    );
+    try {
+      return respondCatalogJson(
+        request,
+        boundWorkerCatalogSearchPayload(rpcResult.data),
+        200
+      );
+    } catch {
+      return respondCatalogJson(
+        request,
+        { error: 'Catalog search payload exceeded safety budget' },
+        502
+      );
+    }
   }
 
   const parsedProduct = workerEdgeCatalogProductQuerySchema.safeParse(
@@ -212,9 +220,17 @@ export async function handleWorkerEdgeCatalogOutbound(
       502
     );
   }
-  return respondCatalogJson(
-    request,
-    boundWorkerCatalogProductPayload(rpcResult.data, p.sku),
-    200
-  );
+  try {
+    return respondCatalogJson(
+      request,
+      boundWorkerCatalogProductPayload(rpcResult.data, p.sku, p.variantId),
+      200
+    );
+  } catch {
+    return respondCatalogJson(
+      request,
+      { error: 'Product payload exceeded safety budget' },
+      502
+    );
+  }
 }

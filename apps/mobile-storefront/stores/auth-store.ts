@@ -12,9 +12,9 @@ import { createOAuthActions } from './auth-store-oauth';
 
 export type { AuthState, Customer } from './auth-store.types';
 
-const MERCHANT_SLUG = CONFIG.MERCHANT_SLUG;
+const MERCHANT_SLUG = CONFIG?.MERCHANT_SLUG ?? 'ogabassey';
 const parsedConfiguredMerchant = MerchantRowSchema.safeParse({
-  id: CONFIG.MERCHANT_ID.trim(),
+  id: typeof CONFIG?.MERCHANT_ID === 'string' ? CONFIG.MERCHANT_ID.trim() : '',
 });
 const CONFIGURED_MERCHANT_ID = parsedConfiguredMerchant.success
   ? parsedConfiguredMerchant.data.id

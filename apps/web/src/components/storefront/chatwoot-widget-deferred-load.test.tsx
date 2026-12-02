@@ -17,6 +17,13 @@ import { DEFAULT_CHATWOOT_IDLE_DELAY_MS } from './schedule-chatwoot-load';
 
 const mocks = vi.hoisted(() => ({ pathname: '/shop' }));
 
+vi.mock('next/dynamic', async () => {
+  const { createLazyDynamicMock } = await import(
+    './lazy-dynamic-mock.test-support'
+  );
+  return createLazyDynamicMock();
+});
+
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
 }));

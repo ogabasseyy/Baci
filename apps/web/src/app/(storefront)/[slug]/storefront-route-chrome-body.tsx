@@ -1,10 +1,9 @@
 'use client';
 
 import type { ExperienceManifest } from '@baci/shared/experience';
+import dynamic from 'next/dynamic';
 import type React from 'react';
 import { Suspense, useState } from 'react';
-import { ExperienceShell } from '@/components/storefront/experience/ExperienceShell';
-import { ExperienceUnavailable } from '@/components/storefront/experience/ExperienceUnavailable';
 import {
   getOgabasseyLayoutStyle,
   shouldHideOgabasseyNavigation,
@@ -18,6 +17,18 @@ import {
 import { StorefrontNativeChromeVisibilityContext } from './storefront-native-chrome-visibility-context';
 import { StorefrontPathnameSync } from './storefront-pathname-sync';
 import type { StorefrontShellBridgeState } from './storefront-shell-bridge-context';
+
+const ExperienceShell = dynamic(() =>
+  import('@/components/storefront/experience/ExperienceShell').then(
+    (mod) => mod.ExperienceShell
+  )
+);
+
+const ExperienceUnavailable = dynamic(() =>
+  import('@/components/storefront/experience/ExperienceUnavailable').then(
+    (mod) => mod.ExperienceUnavailable
+  )
+);
 
 function isOwnedByExperience(
   routes: ExperienceManifest['routes'] | null | undefined,

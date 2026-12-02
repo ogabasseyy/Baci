@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import {
   createContext,
   type ReactNode,
@@ -11,12 +12,19 @@ import {
 } from 'react';
 import { useChatwootCustomerLink } from '@/hooks/use-chatwoot-customer-link';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
-import { ChatwootInlineCartBridge } from './ogabassey/components/chat/chatwoot-inline-cart-bridge';
 import {
   type ChatwootWidgetConfig,
   getChatwootWidgetConfigKey,
   useChatwootWidgetLifecycle,
 } from './use-chatwoot-widget-lifecycle';
+
+const ChatwootInlineCartBridge = dynamic(
+  () =>
+    import('./ogabassey/components/chat/chatwoot-inline-cart-bridge').then(
+      (mod) => mod.ChatwootInlineCartBridge
+    ),
+  { ssr: false }
+);
 
 export {
   CHATWOOT_OPEN_EVENT,

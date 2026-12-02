@@ -6,10 +6,7 @@ import {
   runGiftCardWorker,
 } from '../lib/gift-cards/petrock-worker';
 import { readPilotPetrockOffer } from '../lib/gift-cards/pilot-petrock-offer';
-import {
-  PILOT_PRODUCT_ID,
-  PILOT_SUPPLIER_USD_CENTS,
-} from '../lib/gift-cards/pilot-wallet-config';
+import { getPilotGiftCardOffer } from '../lib/gift-cards/pilot-wallet-config';
 import { createPetrockClient } from '../lib/imei-providers/petrock/petrock-client';
 
 const config = z.object({
@@ -52,7 +49,7 @@ async function main() {
           select id, product_id, amount_kobo, status, provider_order_id
           from public.read_gift_card_worker_order(${id}::uuid)
         `;
-        if (!row || row.product_id !== PILOT_PRODUCT_ID) return null;
+        if (!row || !getPilotGiftCardOffer(row.product_id)) return null;
         // The read RPC verifies exact equality with the Vault-bound amount.
         // The claim RPC rechecks it against this same row under lock.
         const amountKobo = Number(row.amount_kobo);
@@ -78,8 +75,7 @@ async function main() {
         if (!row?.ok) throw new Error('Fulfillment evidence was not persisted');
       },
       async verifySupplierPrice(order) {
-        if (order.productId !== PILOT_PRODUCT_ID) return false;
-        return readPilotPetrockOffer(PILOT_SUPPLIER_USD_CENTS, petrockUrl, options.petrockToken);
+        return readPilotPetrockOffer(order.productId, petrockUrl, options.petrockToken);
       },
       submit: (order) => provider.submitGiftCardOrder({
         productId: order.productId,

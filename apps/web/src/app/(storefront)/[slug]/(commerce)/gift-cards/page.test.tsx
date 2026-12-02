@@ -16,8 +16,11 @@ vi.mock('@/lib/storefront-path-prefix', () => ({
 }));
 vi.mock('@/lib/gift-cards/preview-quote', () => ({ getGiftCardPreviewQuote }));
 vi.mock('@/lib/gift-cards/pilot-wallet-config', () => ({
-  getGiftCardPilotConfig: () => ({ userId: 'fixture-user' }),
-  PILOT_PRODUCT_ID: '2844',
+  getGiftCardPilotConfig: () => ({
+    userId: 'fixture-user',
+    productId: '2844',
+    denomination: 10,
+  }),
 }));
 vi.mock('@/lib/supabase/server', () => ({ createClient }));
 vi.mock('./pilot-wallet-form', () => ({

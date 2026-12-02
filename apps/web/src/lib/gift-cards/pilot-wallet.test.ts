@@ -35,6 +35,7 @@ function setup() {
     config: {
       userId,
       orderId,
+      productId: PILOT_PRODUCT_ID,
       approvedKobo: approved,
       presentationKey: 't'.repeat(48),
     },
@@ -124,4 +125,13 @@ it('uses the same product and approved amount in the checkout and worker SQL con
   expect(migration).toContain("p_order_id::text || ':' || p_amount_kobo::text");
   expect(workerSuite).toContain(`'${orderId}:${approved}'`);
   expect(workerSuite).toContain(`v_order_id,'${PILOT_PRODUCT_ID}',${approved}`);
+});
+
+it('invalidates a presentation when the configured product changes', async () => {
+  const { deps, config } = setup();
+  const shown = await issueGiftCardPilotQuote(config, deps);
+  await expect(
+    confirmGiftCardPilot(shown, { ...config, productId: '3633' }, deps)
+  ).rejects.toThrow('Please request a fresh price');
+  expect(deps.confirm).not.toHaveBeenCalled();
 });

@@ -6,11 +6,11 @@ import type {
   confirmAuthenticatedGiftCardQuote,
   issueAuthenticatedGiftCardQuote,
 } from './authenticated-wallet';
-import { PILOT_PRODUCT_ID } from './pilot-wallet-config';
 
 type PilotConfig = {
   userId: string;
   orderId: string;
+  productId: string;
   approvedKobo: number;
   presentationKey: string;
 };
@@ -25,9 +25,10 @@ function signPresentation(config: PilotConfig, expiry: number) {
   return createHmac('sha256', config.presentationKey)
     .update(
       JSON.stringify([
-        'gift-card-pilot-presentation-v2',
+        'gift-card-pilot-presentation-v3',
         config.userId,
         config.orderId,
+        config.productId,
         config.approvedKobo,
         expiry,
       ])
@@ -45,7 +46,7 @@ async function freshPilotQuote(config: PilotConfig, deps: PilotDependencies) {
     throw new Error('Petrock price or availability could not be verified.');
   }
   const quote = await deps
-    .issue({ cardId: PILOT_PRODUCT_ID }, config.orderId)
+    .issue({ cardId: config.productId }, config.orderId)
     .catch((error: unknown) => {
       if (
         error instanceof Error &&

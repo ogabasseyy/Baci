@@ -169,3 +169,66 @@ END;
 $$;
 
 ROLLBACK;
+
+BEGIN;
+INSERT INTO vault.decrypted_secrets VALUES
+  ('gift_card_wallet_quote_hmac', repeat('t', 48)),
+  ('gift_card_petrock_pilot_order_id', '50000000-0000-4000-8000-000000000001:705025');
+INSERT INTO public.merchants VALUES ('20000000-0000-4000-8000-000000000001', 'ogabassey');
+INSERT INTO public.customers VALUES
+  ('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001');
+INSERT INTO public.customer_wallets (id, customer_id, merchant_id, available_balance, total_redeemed)
+VALUES ('40000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001',8000,0);
+
+DO $$
+DECLARE
+  v_id uuid := '50000000-0000-4000-8000-000000000001';
+  v_user uuid := '10000000-0000-4000-8000-000000000001';
+  v_merchant uuid := '20000000-0000-4000-8000-000000000001';
+  v_payload text;
+  v_proof text;
+BEGIN
+  v_payload := jsonb_build_object('id',v_id,'userId',v_user,
+    'merchantId',v_merchant,'cardId','3633','totalKobo',705025,
+    'expiresAt', floor(extract(epoch from clock_timestamp())*1000)+55000)::text;
+  v_proof := encode(extensions.hmac('baci:gift-card-wallet:v1' || chr(10) || v_payload, repeat('t',48),'sha256'),'hex');
+  PERFORM set_config('request.jwt.claim.sub',v_user::text,true);
+  BEGIN
+    SET LOCAL ROLE authenticated;
+    PERFORM public.confirm_gift_card_wallet_quote(v_payload,v_proof);
+    RAISE EXCEPTION 'The $4 card was paid without a product-bound approval';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'invalid_gift_card_quote' THEN RAISE; END IF;
+  END;
+  IF (SELECT available_balance FROM public.customer_wallets) <> 8000
+    OR EXISTS (SELECT FROM public.customer_wallet_transactions) THEN
+    RAISE EXCEPTION 'Unapproved $4 quote changed the wallet or ledger';
+  END IF;
+
+  UPDATE vault.decrypted_secrets
+    SET decrypted_secret = v_id::text || ':3633:705025'
+    WHERE name = 'gift_card_petrock_pilot_order_id';
+  SET LOCAL ROLE authenticated;
+  IF NOT EXISTS (
+    SELECT FROM public.confirm_gift_card_wallet_quote(v_payload,v_proof)
+    WHERE order_id = v_id AND order_status = 'paid'
+  ) THEN
+    RAISE EXCEPTION 'Approved $4 quote did not create a paid order';
+  END IF;
+  PERFORM public.confirm_gift_card_wallet_quote(v_payload,v_proof);
+  RESET ROLE;
+
+  IF (SELECT available_balance FROM public.customer_wallets) <> 949.75
+    OR (SELECT count(*) FROM public.customer_wallet_transactions) <> 1 THEN
+    RAISE EXCEPTION 'The approved $4 quote did not debit exactly once';
+  END IF;
+  SET LOCAL ROLE gift_card_petrock_worker;
+  IF public.claim_gift_card_petrock_attempt(v_id,'2844',705025)
+    OR NOT public.claim_gift_card_petrock_attempt(v_id,'3633',705025)
+    OR public.claim_gift_card_petrock_attempt(v_id,'3633',705025) THEN
+    RAISE EXCEPTION 'Worker did not enforce the one-time $4 product-bound claim';
+  END IF;
+  RESET ROLE;
+END;
+$$;
+ROLLBACK;

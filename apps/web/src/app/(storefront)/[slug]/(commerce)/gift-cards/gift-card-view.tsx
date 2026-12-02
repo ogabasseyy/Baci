@@ -2,10 +2,7 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
-import {
-  getGiftCardPilotConfig,
-  PILOT_PRODUCT_ID,
-} from '@/lib/gift-cards/pilot-wallet-config';
+import { getGiftCardPilotConfig } from '@/lib/gift-cards/pilot-wallet-config';
 import {
   getGiftCardPreviewCatalog,
   getGiftCardReplacement,
@@ -107,10 +104,9 @@ async function GiftCardPreview({
           expiresAt: Date.now() + 60_000,
         }
       : null;
+  const configuredPilot = mockCheckout ? null : getGiftCardPilotConfig();
   const pilot =
-    !mockCheckout && selected?.id === PILOT_PRODUCT_ID
-      ? getGiftCardPilotConfig()
-      : null;
+    configuredPilot?.productId === selected?.id ? configuredPilot : null;
   const pilotBuyer = pilot
     ? await createClient()
         .then((client) => client.auth.getUser())
@@ -182,7 +178,12 @@ async function GiftCardPreview({
       ) : (
         <p role="status">Gift cards are temporarily unavailable.</p>
       )}
-      {pilotBuyer && <PilotWalletForm />}
+      {pilotBuyer && pilot && (
+        <PilotWalletForm
+          productId={pilot.productId}
+          denomination={pilot.denomination}
+        />
+      )}
       {card !== undefined && (
         <div role="status" className="rounded-md border p-4">
           {total === null || !selected ? (

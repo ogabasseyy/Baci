@@ -57,14 +57,41 @@ export async function postShardClaim(
       res.status >= 400 ? res.status : 503
     );
   }
-  return (await res.json()) as {
-    created?: boolean;
-    admissionId?: string;
-    reused?: boolean;
+  const data = (await res.json().catch(() => null)) as {
+    ok?: unknown;
+    created?: unknown;
+    admissionId?: unknown;
+    reused?: unknown;
     replacedProvisional?: {
       deviceHashes: string[];
       normalizedEmailHashes: string[];
     };
+  } | null;
+  const validKind =
+    claim.kind === 'customer_admission'
+      ? typeof data?.admissionId === 'string' &&
+        typeof data.reused === 'boolean'
+      : claim.kind === 'unique_owner' ||
+          claim.kind === 'single_use' ||
+          claim.kind === 'deletion_fence'
+        ? typeof data?.created === 'boolean'
+        : true;
+  if (data?.ok !== true || !validKind) {
+    throw new QuizRoomError(
+      'QUIZ_ADMISSION_UNAVAILABLE',
+      'Shard claim endpoint returned an invalid response',
+      502
+    );
+  }
+  return {
+    ...(typeof data.created === 'boolean' ? { created: data.created } : {}),
+    ...(typeof data.admissionId === 'string'
+      ? { admissionId: data.admissionId }
+      : {}),
+    ...(typeof data.reused === 'boolean' ? { reused: data.reused } : {}),
+    ...(data.replacedProvisional
+      ? { replacedProvisional: data.replacedProvisional }
+      : {}),
   };
 }
 

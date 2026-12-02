@@ -11,7 +11,7 @@ import {
   rememberEventMerchant,
   resetEventMerchantCacheForTests,
   resolveCachedEventMerchant,
-  saveQuizPlayerPass,
+  saveQuizPlayerPass as saveQuizPlayerPassInStore,
 } from './quiz-player-pass-store';
 import {
   isSafeQuizEdgeBaseUrl,
@@ -20,7 +20,19 @@ import {
   QUIZ_EDGE_READ_TIMEOUT_MS,
 } from './quiz-request';
 
-export { clearQuizPlayerPass, getCachedQuizPlayerPass, saveQuizPlayerPass };
+export function saveQuizPlayerPass(
+  userId: string,
+  pass: string,
+  merchantId = 'default',
+  eventId?: string
+): void {
+  saveQuizPlayerPassInStore(userId, pass, merchantId, eventId);
+  if (userId && eventId) {
+    originFallbackEvents.delete(`${userId}:${eventId}`);
+  }
+}
+
+export { clearQuizPlayerPass, getCachedQuizPlayerPass };
 
 const FALLBACK_CACHE_TTL_MS = 60_000;
 const PASS_INVALIDATION_CODES = new Set([

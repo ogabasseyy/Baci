@@ -98,6 +98,10 @@ export async function handleFinalizeAdmissionInTxn(
       retAt
     );
   }
+  const staleEmails = new Set(existing.staleEmailHashes ?? []);
+  const activeEmailHashes = collectEmailHashes(existing).filter(
+    (h) => !staleEmails.has(h)
+  );
   return {
     outcome: {
       ok: true,
@@ -105,7 +109,7 @@ export async function handleFinalizeAdmissionInTxn(
         ? (req.admissionId ?? existing.admissionId)
         : existing.admissionId,
       deviceHash: existing.deviceHash,
-      normalizedEmailHashes: collectEmailHashes(existing),
+      normalizedEmailHashes: activeEmailHashes,
     },
     createdNew: false,
     nextExpiry: await bumpRetention(txn, retAt),
@@ -135,6 +139,7 @@ export async function handleCustomerAdmissionInTxn(
 ): Promise<{
   outcome: EdgeShardClaimOutcome;
   createdNew: boolean;
+  previousValue?: unknown;
   nextExpiry: number;
 }> {
   if (
@@ -283,6 +288,9 @@ export async function handleCustomerAdmissionInTxn(
         : {}),
     },
     createdNew: true,
+    ...(existing && existingExpiredProvisional
+      ? { previousValue: existing }
+      : {}),
     nextExpiry: await bumpRetention(txn, retAt),
   };
 }

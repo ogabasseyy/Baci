@@ -111,9 +111,10 @@ export async function claimAtomicKeyInShard(
     return next;
   };
 
-  const { outcome, createdNew, nextExpiry } = await runAtomic<{
+  const { outcome, createdNew, previousValue, nextExpiry } = await runAtomic<{
     outcome: EdgeShardClaimOutcome;
     createdNew: boolean;
+    previousValue?: unknown;
     nextExpiry: number;
   }>(storage, async (txn) => {
     if (req.kind === 'deletion_fence') {
@@ -171,6 +172,9 @@ export async function claimAtomicKeyInShard(
       return {
         outcome: { ok: true, created },
         createdNew: created,
+        ...(created && rawExisting !== undefined
+          ? { previousValue: rawExisting }
+          : {}),
         nextExpiry: await bumpTracked(txn, retAt),
       };
     }
@@ -215,7 +219,13 @@ export async function claimAtomicKeyInShard(
               (req.kind === 'customer_admission' &&
                 (cur as StoredEdgeAdmission | undefined)?.checkInRequestId ===
                   req.record.checkInRequestId);
-            if (matches) await txn.delete(req.key);
+            if (matches) {
+              if (previousValue !== undefined) {
+                await txn.put(req.key, previousValue);
+              } else {
+                await txn.delete(req.key);
+              }
+            }
           }
           if (retentionAdvanced) {
             const curRet = await txn.get<number>(EDGE_CLAIM_RETENTION_KEY);

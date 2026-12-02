@@ -1,18 +1,22 @@
 import { QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
 import { rollbackShardOwner } from './edge-admission-purge';
+import { postShardClaim } from './edge-control-state-cache';
+
+interface StoredCustomerSummary {
+  deviceHash?: string;
+  normalizedEmailHash?: string;
+  normalizedEmailHashes?: string[];
+  staleEmailHashes?: string[];
+  checkInRequestId?: string;
+  provisional?: boolean;
+}
 
 export async function readCommittedCustomerAdmissionWithRetry(
   getCoordinatorStub: (name: string) => { fetch: typeof fetch },
   custShard: string,
   custKey: string
-): Promise<{
-  deviceHash?: string;
-  normalizedEmailHash?: string;
-  normalizedEmailHashes?: string[];
-  checkInRequestId?: string;
-  provisional?: boolean;
-} | null> {
+): Promise<StoredCustomerSummary | null> {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
       const res = await getCoordinatorStub(custShard).fetch(
@@ -26,13 +30,7 @@ export async function readCommittedCustomerAdmissionWithRetry(
       if (res.ok) {
         const body = (await res.json().catch(() => null)) as {
           deleted?: unknown;
-          previous?: {
-            deviceHash?: string;
-            normalizedEmailHash?: string;
-            normalizedEmailHashes?: string[];
-            checkInRequestId?: string;
-            provisional?: boolean;
-          };
+          previous?: StoredCustomerSummary;
         } | null;
         if (
           body &&
@@ -86,11 +84,7 @@ export async function releaseOriginAdmissionFromShards(params: {
   }
   const delBody = (await delRes.json().catch(() => null)) as {
     deleted?: boolean;
-    previous?: {
-      deviceHash?: string;
-      normalizedEmailHash?: string;
-      normalizedEmailHashes?: string[];
-    };
+    previous?: StoredCustomerSummary;
   } | null;
   if (!delBody?.deleted || !delBody.previous) {
     return { released: false };
@@ -183,8 +177,10 @@ export async function cleanupReplacedProvisionalClaims(params: {
 }
 
 /**
- * Atomically finalizes a provisional origin reservation after PostgreSQL commits
- * and extends retention on customer, device, and email shards through `endsAt + 7d`.
+ * Atomically promotes and verifies dependent device/email owner shards FIRST
+ * (strictly validating `{ ok: true, created: boolean }` on every shard), then
+ * finalizes the customer shard so a customer record is never finalized if a
+ * dependent claim was superseded after the 30s provisional TTL.
  */
 export async function finalizeOriginAdmissionInShards(params: {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
@@ -197,6 +193,75 @@ export async function finalizeOriginAdmissionInShards(params: {
 }): Promise<{ finalized: boolean }> {
   const custHash = await sha256Hex(`${params.eventId}:${params.customerId}`);
   const custShard = `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`;
+  const custKey = `cust:${params.eventId}:${params.customerId}`;
+
+  const existing = await readCommittedCustomerAdmissionWithRetry(
+    params.getCoordinatorStub,
+    custShard,
+    custKey
+  ).catch(() => {
+    throw new QuizRoomError(
+      'QUIZ_ADMISSION_FINALIZE_FAILED',
+      'Failed to read customer admission shard before finalization',
+      503
+    );
+  });
+  if (!existing?.deviceHash) {
+    throw new QuizRoomError(
+      'QUIZ_ADMISSION_FINALIZE_FAILED',
+      'No customer admission reservation found to finalize',
+      503
+    );
+  }
+
+  const staleEmails = new Set(existing.staleEmailHashes ?? []);
+  const activeEmails = Array.from(
+    new Set([
+      ...(existing.normalizedEmailHash ? [existing.normalizedEmailHash] : []),
+      ...(existing.normalizedEmailHashes ?? []),
+    ])
+  ).filter((h) => h && !staleEmails.has(h));
+
+  try {
+    const promotes: Promise<unknown>[] = [
+      postShardClaim(
+        params.getCoordinatorStub,
+        `edge-adm-dev:${params.eventId}:${existing.deviceHash.slice(0, 2)}`,
+        {
+          kind: 'unique_owner',
+          key: `dev:${params.eventId}:${existing.deviceHash}`,
+          ownerId: params.customerId,
+          conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+          conflictMessage: 'Device already registered',
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+        }
+      ),
+    ];
+    for (const emailHash of activeEmails) {
+      promotes.push(
+        postShardClaim(
+          params.getCoordinatorStub,
+          `edge-adm-email:${params.eventId}:${emailHash.slice(0, 2)}`,
+          {
+            kind: 'unique_owner',
+            key: `email:${params.eventId}:${emailHash}`,
+            ownerId: params.customerId,
+            conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
+            conflictMessage: 'Email already registered',
+            retentionExpiresAtMs: params.retentionExpiresAtMs,
+          }
+        )
+      );
+    }
+    await Promise.all(promotes);
+  } catch {
+    throw new QuizRoomError(
+      'QUIZ_ADMISSION_FINALIZE_FAILED',
+      'Failed to verify/extend dependent shard ownership before finalization',
+      503
+    );
+  }
+
   const res = await params
     .getCoordinatorStub(custShard)
     .fetch('https://coord.internal/internal/edge-claim', {
@@ -204,7 +269,7 @@ export async function finalizeOriginAdmissionInShards(params: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         kind: 'finalize_admission',
-        key: `cust:${params.eventId}:${params.customerId}`,
+        key: custKey,
         deletionFenceKey: `deleted_cust:${params.eventId}:${params.customerId}`,
         checkInRequestId: params.checkInRequestId,
         ...(params.admissionId ? { admissionId: params.admissionId } : {}),
@@ -234,62 +299,6 @@ export async function finalizeOriginAdmissionInShards(params: {
       'Customer admission shard returned an invalid finalization response',
       503
     );
-  }
-  const emailHashes = body.normalizedEmailHashes.filter(
-    (h): h is string => typeof h === 'string' && h.length > 0
-  );
-
-  const bumps: Promise<Response>[] = [];
-  if (body.deviceHash) {
-    bumps.push(
-      params
-        .getCoordinatorStub(
-          `edge-adm-dev:${params.eventId}:${body.deviceHash.slice(0, 2)}`
-        )
-        .fetch('https://coord.internal/internal/edge-claim', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            kind: 'unique_owner',
-            key: `dev:${params.eventId}:${body.deviceHash}`,
-            ownerId: params.customerId,
-            conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
-            conflictMessage: 'Device already registered',
-            retentionExpiresAtMs: params.retentionExpiresAtMs,
-          }),
-        })
-    );
-  }
-  for (const emailHash of emailHashes) {
-    bumps.push(
-      params
-        .getCoordinatorStub(
-          `edge-adm-email:${params.eventId}:${emailHash.slice(0, 2)}`
-        )
-        .fetch('https://coord.internal/internal/edge-claim', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            kind: 'unique_owner',
-            key: `email:${params.eventId}:${emailHash}`,
-            ownerId: params.customerId,
-            conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
-            conflictMessage: 'Email already registered',
-            retentionExpiresAtMs: params.retentionExpiresAtMs,
-          }),
-        })
-    );
-  }
-  if (bumps.length > 0) {
-    const results = await Promise.all(bumps);
-    const failed = results.find((r) => !r.ok);
-    if (failed) {
-      throw new QuizRoomError(
-        'QUIZ_ADMISSION_FINALIZE_FAILED',
-        `Failed to extend dependent shard retention (${failed.status})`,
-        503
-      );
-    }
   }
   return { finalized: true };
 }

@@ -13,14 +13,9 @@ export function collectEmailHashes(record: StoredEdgeAdmission): string[] {
   return Array.from(set).filter(Boolean);
 }
 
-function fail(
-  code: string,
-  error: string,
-  status: number,
-  retAt: number
-): { outcome: EdgeShardClaimOutcome; createdNew: false; nextExpiry: number } {
+function fail(code: string, error: string, status: number, retAt: number) {
   return {
-    outcome: { ok: false, code, error, status },
+    outcome: { ok: false as const, code, error, status },
     createdNew: false,
     nextExpiry: retAt,
   };
@@ -205,12 +200,20 @@ export async function handleCustomerAdmissionInTxn(
       );
     }
     const tracked = collectEmailHashes(existing);
-    if (
-      req.record.normalizedEmailHash &&
-      !tracked.includes(req.record.normalizedEmailHash)
-    ) {
-      tracked.push(req.record.normalizedEmailHash);
-      await txn.put(req.key, { ...existing, normalizedEmailHashes: tracked });
+    const curEmail = req.record.normalizedEmailHash;
+    const prevStaleEmails = existing.staleEmailHashes ?? [];
+    const reactivatedStale =
+      Boolean(curEmail) && prevStaleEmails.includes(curEmail ?? '');
+    if (curEmail && (!tracked.includes(curEmail) || reactivatedStale)) {
+      if (!tracked.includes(curEmail)) tracked.push(curEmail);
+      const nextStale = reactivatedStale
+        ? prevStaleEmails.filter((h) => h !== curEmail)
+        : prevStaleEmails;
+      await txn.put(req.key, {
+        ...existing,
+        normalizedEmailHashes: tracked,
+        staleEmailHashes: nextStale.length > 0 ? nextStale : undefined,
+      });
     }
     const pending = pendingCleanupFrom(
       existing,

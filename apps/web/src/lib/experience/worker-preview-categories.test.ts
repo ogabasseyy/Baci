@@ -230,5 +230,60 @@ describe('worker-preview multi-category snapshot enrichment', () => {
         { id: 'cat-201', slug: 'overflow-empty', name: 'Overflow' },
       ])
     );
+
+    // 4. 300 products x 16,384-char descriptions stay bounded under PreviewVault's 4 MiB HTML limit
+    const { injectWorkerPreviewBootstrapState } = await import(
+      './worker-preview-state'
+    );
+    const { createPreviewVault } = await import('./preview-service');
+    const { digestBytes } = await import('./manifest-digest');
+    const hugeDesc = `<p>${'Spec & detail '.repeat(1200)}</p>`.slice(0, 16384);
+    const rows300 = Array.from({ length: 300 }, (_, i) => ({
+      id: `bulk-${i + 1}`,
+      slug: `bulk-slug-${i + 1}`,
+      name: `Bulk Device ${i + 1}`,
+      price: 50000,
+      priceNgn: 50000,
+      available: true,
+      inStock: true,
+      description: hugeDesc,
+      variants: [],
+    }));
+    const lt = String.fromCharCode(60);
+    const baseDoc = `${lt}div id="root">${lt}/div>${lt}script id="__BACI_STOREFRONT_STATE__" type="application/json">{"products":[],"productDetail":null}${lt}/script>`;
+    const vault = createPreviewVault({
+      origin: 'https://output.baci-runtime.test',
+      now: Date.now,
+      isActive: async () => true,
+    });
+    const jsBuf = Buffer.from('export default 1;');
+    const ref = vault.create({
+      ownerId: '10000000-0000-4000-8000-000000000001',
+      merchantId,
+      bindingId: '30000000-0000-4000-8000-000000000001',
+      buildDigest: 'a'.repeat(64),
+      files: [
+        {
+          path: 'app.js',
+          mime: 'text/javascript',
+          bytes: jsBuf,
+          digest: digestBytes(jsBuf),
+        },
+      ],
+    });
+    const consumed = await vault.consumePrerender(
+      '10000000-0000-4000-8000-000000000001',
+      ref,
+      async () => {
+        const html = injectWorkerPreviewBootstrapState(baseDoc, {
+          revision: '1',
+          products: rows300,
+          facets: { brands: [], conditions: [], totalMatches: 300 },
+        });
+        expect(Buffer.byteLength(html, 'utf8')).toBeLessThan(4194304);
+        return html;
+      }
+    );
+    expect(consumed.src).toContain('/resource/');
   });
 });

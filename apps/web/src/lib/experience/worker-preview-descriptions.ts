@@ -1,6 +1,168 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 const MAX_PREVIEW_DESCRIPTION_CHARS = 16384;
+const MAX_TOTAL_DESCRIPTION_BYTES = 786432;
+const MAX_PREVIEW_DOCUMENT_BYTES = 3932160;
+
+function sliceCleanUtf16(value: string, maxChars: number): string {
+  if (maxChars <= 0) return '';
+  if (value.length <= maxChars) return value;
+  const code = value.charCodeAt(maxChars - 1);
+  const end = code >= 0xd800 && code <= 0xdbff ? maxChars - 1 : maxChars;
+  return value.slice(0, end);
+}
+
+function clampAggregateDescriptions(
+  byId: Map<string, Record<string, unknown>>
+) {
+  const entries = [...byId.values()].filter(
+    (p) => typeof p.description === 'string' && p.description.length > 0
+  );
+  if (entries.length === 0) return;
+  for (const p of entries) {
+    p.description = sliceCleanUtf16(
+      p.description as string,
+      MAX_PREVIEW_DESCRIPTION_CHARS
+    );
+  }
+  const measure = () =>
+    entries.reduce(
+      (sum, p) =>
+        sum +
+        (typeof p.description === 'string'
+          ? Buffer.byteLength(p.description, 'utf8')
+          : 0),
+      0
+    );
+  let cap = Math.max(
+    64,
+    Math.floor(MAX_TOTAL_DESCRIPTION_BYTES / entries.length)
+  );
+  while (measure() > MAX_TOTAL_DESCRIPTION_BYTES && cap >= 64) {
+    for (const p of entries) {
+      p.description = sliceCleanUtf16(p.description as string, cap);
+    }
+    if (measure() <= MAX_TOTAL_DESCRIPTION_BYTES) break;
+    cap = Math.floor(cap / 2);
+  }
+  if (measure() > MAX_TOTAL_DESCRIPTION_BYTES) {
+    for (const p of entries) delete p.description;
+  }
+}
+
+export function serializeBoundedPreviewDocument(
+  prefix: string,
+  suffix: string,
+  sanitizedState: Record<string, unknown>,
+  escapeJson: (value: unknown) => string
+): string {
+  const build = (state: Record<string, unknown>) =>
+    prefix + escapeJson(state) + suffix;
+  const initial = build(sanitizedState);
+  if (Buffer.byteLength(initial, 'utf8') <= MAX_PREVIEW_DOCUMENT_BYTES) {
+    return initial;
+  }
+  const rawCat = sanitizedState.previewCatalog as
+    | { products?: Record<string, unknown>[]; [k: string]: unknown }
+    | undefined;
+  const rawProducts = Array.isArray(rawCat?.products) ? rawCat.products : null;
+  if (!rawCat || !rawProducts) return initial;
+
+  const trimRow = (row: unknown, charCap: number) => {
+    if (!row || typeof row !== 'object') return row;
+    const rec = row as Record<string, unknown>;
+    if (typeof rec.description !== 'string') return rec;
+    if (charCap === 0) {
+      const { description: _omitted, ...rest } = rec;
+      return rest;
+    }
+    return { ...rec, description: sliceCleanUtf16(rec.description, charCap) };
+  };
+
+  for (const charCap of [2048, 512, 128, 0]) {
+    const trimmed = rawProducts.map(
+      (p) => trimRow(p, charCap) as Record<string, unknown>
+    );
+    const nextStateBase: Record<string, unknown> = {
+      ...sanitizedState,
+      ...(Array.isArray(sanitizedState.products)
+        ? { products: sanitizedState.products.map((p) => trimRow(p, charCap)) }
+        : {}),
+      ...(sanitizedState.productDetail &&
+      typeof sanitizedState.productDetail === 'object'
+        ? { productDetail: trimRow(sanitizedState.productDetail, charCap) }
+        : {}),
+    };
+    const candidate = build({
+      ...nextStateBase,
+      previewCatalog: { ...rawCat, products: trimmed },
+    });
+    if (Buffer.byteLength(candidate, 'utf8') <= MAX_PREVIEW_DOCUMENT_BYTES) {
+      return candidate;
+    }
+    if (charCap === 0) {
+      const priorityIds = new Set<string>();
+      for (const r of Array.isArray(nextStateBase.products)
+        ? nextStateBase.products
+        : []) {
+        if (
+          r &&
+          typeof r === 'object' &&
+          typeof (r as { id?: unknown }).id === 'string'
+        ) {
+          priorityIds.add((r as { id: string }).id);
+        }
+      }
+      const pd = nextStateBase.productDetail as
+        | { id?: unknown }
+        | null
+        | undefined;
+      if (pd && typeof pd === 'object' && typeof pd.id === 'string')
+        priorityIds.add(pd.id);
+      const prioritized = [
+        ...trimmed.filter(
+          (p) => typeof p?.id === 'string' && priorityIds.has(p.id)
+        ),
+        ...trimmed.filter(
+          (p) => !(typeof p?.id === 'string' && priorityIds.has(p.id))
+        ),
+      ];
+      let lo = 0;
+      let hi = prioritized.length;
+      let best = build({
+        ...nextStateBase,
+        previewCatalog: { ...rawCat, products: [] },
+      });
+      while (lo <= hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        const sliced = prioritized.slice(0, mid);
+        const attempt = build({
+          ...nextStateBase,
+          previewCatalog: {
+            ...rawCat,
+            products: sliced,
+            ...(rawCat.facets && typeof rawCat.facets === 'object'
+              ? {
+                  facets: {
+                    ...(rawCat.facets as Record<string, unknown>),
+                    totalMatches: sliced.length,
+                  },
+                }
+              : {}),
+          },
+        });
+        if (Buffer.byteLength(attempt, 'utf8') <= MAX_PREVIEW_DOCUMENT_BYTES) {
+          best = attempt;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      return best;
+    }
+  }
+  return initial;
+}
 
 export function mapPreviewAssetUrl(
   rawUrl: unknown,
@@ -51,7 +213,10 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
         typeof prod.description !== 'string' || prod.description.length === 0
     )
     .map(([id]) => id);
-  if (missingIds.length === 0) return;
+  if (missingIds.length === 0) {
+    clampAggregateDescriptions(byId);
+    return;
+  }
 
   const candidates = [anonClient, supabase].filter((c): c is FromCapable =>
     Boolean(
@@ -120,4 +285,5 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
       // Ignore partial mock clients without products table access.
     }
   }
+  clampAggregateDescriptions(byId);
 }

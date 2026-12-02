@@ -10,6 +10,7 @@ import {
 import {
   enrichWorkerPreviewProductDescriptions,
   mapPreviewAssetUrl,
+  serializeBoundedPreviewDocument,
 } from './worker-preview-descriptions';
 
 export interface PreviewCatalogFacetBucket {
@@ -285,9 +286,10 @@ export function injectWorkerPreviewBootstrapState(
     previewCatalog,
     previewAssets,
   };
-  return (
-    html.slice(0, contentStart) +
-    escapeJsonForInlineScript(sanitizedState) +
-    html.slice(contentEnd)
+  return serializeBoundedPreviewDocument(
+    html.slice(0, contentStart),
+    html.slice(contentEnd),
+    sanitizedState,
+    escapeJsonForInlineScript
   );
 }

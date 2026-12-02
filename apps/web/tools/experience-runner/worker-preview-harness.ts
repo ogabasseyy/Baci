@@ -131,6 +131,16 @@ export async function startWorkerPreviewHarness(
         { status: 403, headers: { 'cache-control': 'no-store' } }
       );
     }
+    if (
+      request.method !== 'GET' &&
+      request.method !== 'HEAD' &&
+      request.method !== 'OPTIONS'
+    ) {
+      return new Response('Method Not Allowed', {
+        status: 405,
+        headers: { allow: 'GET, HEAD, OPTIONS', 'cache-control': 'no-store' },
+      });
+    }
     const staticAsset = serveStaticReleaseAsset(
       request.method,
       url.pathname,

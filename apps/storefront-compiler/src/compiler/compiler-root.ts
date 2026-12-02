@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { buildSync } from 'esbuild';
 
 function readPkgJson(dir: string): Record<string, unknown> | undefined {
   try {
@@ -12,10 +13,7 @@ function readPkgJson(dir: string): Record<string, unknown> | undefined {
 }
 
 const ALLOWED_SDK_ENTRY_PATHS = new Set(['./src/index.ts', './dist/index.js']);
-const EXPORT_COMMERCE_PROVIDER_RE =
-  /export\s+(?:\{[^}]*\bCommerceProvider\b|\bfunction\s+CommerceProvider\b)/;
-const EXPORT_CREATE_CLIENT_RE =
-  /export\s+(?:\{[^}]*\bcreateCommerceClient\b|\bfunction\s+createCommerceClient\b)/;
+const REQUIRED_SDK_EXPORTS = ['CommerceProvider', 'createCommerceClient'];
 
 function hasVerifiedSandboxSdk(rootReal: string): boolean {
   try {
@@ -40,11 +38,19 @@ function hasVerifiedSandboxSdk(rootReal: string): boolean {
     }
     const entryReal = realpathSync(path.resolve(sdkDir, relEntry));
     if (!entryReal.startsWith(`${sdkDir}${path.sep}`)) return false;
-    const entrySource = readFileSync(entryReal, 'utf8');
-    return (
-      EXPORT_COMMERCE_PROVIDER_RE.test(entrySource) &&
-      EXPORT_CREATE_CLIENT_RE.test(entrySource)
-    );
+    const result = buildSync({
+      entryPoints: [entryReal],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'neutral',
+      external: ['react', 'react/*', '@baci/shared', '@baci/shared/*'],
+      metafile: true,
+      logLevel: 'silent',
+    });
+    const output = Object.values(result.metafile?.outputs ?? {})[0];
+    const exportedNames = new Set(output?.exports ?? []);
+    return REQUIRED_SDK_EXPORTS.every((sym) => exportedNames.has(sym));
   } catch {
     return false;
   }

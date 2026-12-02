@@ -47,6 +47,11 @@ describe('route-matcher-snippet', () => {
     expect(match('/search/')).toBeNull();
     expect(match('/noncanonical/route')).toBeNull();
     expect(match('/_baci/catalog')).toBeNull();
+    expect(match('/%5Fbaci/catalog')).toBeNull();
     expect(match('/products/%FF')?.view).toBe('bad_request');
+    expect(match('/products/foo%2Fbar')?.view).toBe('bad_request');
+    expect(match('/products/foo%5Cbar')?.view).toBe('bad_request');
+    expect(match('/products/foo%00bar')?.view).toBe('bad_request');
+    expect(match('/products/%2F')?.view).toBe('bad_request');
   });
 });

@@ -11,8 +11,10 @@ function sliceCleanUtf16(value: string, maxChars: number): string {
   if (maxChars <= 0) return '';
   if (value.length <= maxChars) return value;
   const code = value.charCodeAt(maxChars - 1);
-  const end = code >= 0xd800 && code <= 0xdbff ? maxChars - 1 : maxChars;
-  return value.slice(0, end);
+  return value.slice(
+    0,
+    code >= 0xd800 && code <= 0xdbff ? maxChars - 1 : maxChars
+  );
 }
 
 function clampAggregateDescriptions(
@@ -29,7 +31,7 @@ function clampAggregateDescriptions(
     );
   const measure = () =>
     entries.reduce(
-      (sum, p) => sum + Buffer.byteLength(String(p.description ?? ''), 'utf8'),
+      (s, p) => s + Buffer.byteLength(String(p.description ?? ''), 'utf8'),
       0
     );
   let cap = Math.max(
@@ -55,9 +57,8 @@ export function serializeBoundedPreviewDocument(
   const build = (state: Record<string, unknown>) =>
     prefix + escapeJson(state) + suffix;
   const initial = build(sanitizedState);
-  if (Buffer.byteLength(initial, 'utf8') <= MAX_PREVIEW_DOCUMENT_BYTES) {
+  if (Buffer.byteLength(initial, 'utf8') <= MAX_PREVIEW_DOCUMENT_BYTES)
     return initial;
-  }
   const rawCat = sanitizedState.previewCatalog as
     | { products?: Record<string, unknown>[]; [k: string]: unknown }
     | undefined;
@@ -197,6 +198,7 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
   anonClient?: SupabaseClient;
   supabase?: unknown;
   deadlineAt?: number;
+  onIncomplete?: () => void;
 }): Promise<void> {
   const {
     merchantId,
@@ -204,20 +206,17 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
     anonClient,
     supabase,
     deadlineAt = Number.POSITIVE_INFINITY,
+    onIncomplete,
   } = options;
   if (byId.size === 0) return;
 
   const missingIds = [...byId.entries()]
-    .filter(
-      ([, prod]) =>
-        typeof prod.description !== 'string' || prod.description.length === 0
-    )
+    .filter(([, p]) => typeof p.description !== 'string' || !p.description)
     .map(([id]) => id);
   if (missingIds.length === 0) {
     clampAggregateDescriptions(byId);
     return;
   }
-
   const candidates = [anonClient, supabase].filter((c): c is FromCapable =>
     Boolean(
       c &&
@@ -225,24 +224,28 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
         typeof (c as FromCapable).from === 'function'
     )
   );
-
+  let descriptionsComplete = false;
   for (const db of candidates) {
     if (Date.now() >= deadlineAt) break;
-    let loadedAny = false;
     let aborted = false;
     try {
       const pageSize = 100;
       for (
         let offset = 0;
-        offset < missingIds.length && !aborted && Date.now() < deadlineAt;
+        offset < missingIds.length && !aborted;
         offset += 100
       ) {
+        if (Date.now() >= deadlineAt) {
+          aborted = true;
+          break;
+        }
         const batch = missingIds.slice(offset, offset + 100);
-        for (
-          let pageIdx = 0;
-          pageIdx < 10 && Date.now() < deadlineAt;
-          pageIdx++
-        ) {
+        let batchComplete = false;
+        for (let pageIdx = 0; pageIdx < 10; pageIdx++) {
+          if (Date.now() >= deadlineAt) {
+            aborted = true;
+            break;
+          }
           const base = db
             .from?.('products')
             .select('id, description')
@@ -265,7 +268,6 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
             aborted = true;
             break;
           }
-          loadedAny = true;
           for (const raw of res.data) {
             if (!raw || typeof raw !== 'object') continue;
             const row = raw as Record<string, unknown>;
@@ -273,22 +275,26 @@ export async function enrichWorkerPreviewProductDescriptions(options: {
             const desc =
               typeof row.description === 'string' ? row.description.trim() : '';
             const target = id ? byId.get(id) : undefined;
-            if (target && desc) {
+            if (target && desc)
               target.description = desc.slice(0, MAX_PREVIEW_DESCRIPTION_CHARS);
-            }
           }
-          if (
-            res.data.length < pageSize ||
-            typeof ordered.range !== 'function'
-          ) {
+          if (res.data.length < pageSize) {
+            batchComplete =
+              typeof ordered.range === 'function' || pageIdx === 0;
             break;
           }
+          if (typeof ordered.range !== 'function') break;
         }
+        if (!batchComplete) aborted = true;
       }
-      if (loadedAny && !aborted) break;
+      if (!aborted) {
+        descriptionsComplete = true;
+        break;
+      }
     } catch {
-      // Ignore partial mock clients without products table access.
+      // Try next candidate client or mark incomplete below.
     }
   }
+  if (!descriptionsComplete) onIncomplete?.();
   clampAggregateDescriptions(byId);
 }

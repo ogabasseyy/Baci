@@ -70,7 +70,11 @@ function isValidCatalogProductRecord(p) {
     return false;
   }
   if ((p.has_variants === true || p.requiresVariant === true) && p.variants.length === 0) {
-    return false;
+    const explicitlyUnavailable =
+      (p.available === false || p.inStock === false) &&
+      p.available !== true &&
+      p.inStock !== true;
+    if (!explicitlyUnavailable) return false;
   }
   return true;
 }

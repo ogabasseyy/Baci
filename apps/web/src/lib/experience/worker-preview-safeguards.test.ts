@@ -91,11 +91,12 @@ describe('worker-preview streaming bounds, RPC fallbacks, variants, and asset co
       } as unknown as SupabaseClient,
     });
     try {
-      const res = await harness.fetch(
-        new Request(
-          `https://orbit-gadgets.mybaci.store/?preview_token=${token}`
-        )
+      const base = `https://orbit-gadgets.mybaci.store/?preview_token=${token}`;
+      const postRes = await harness.fetch(
+        new Request(base, { method: 'POST' })
       );
+      expect(postRes.status).toBe(405);
+      const res = await harness.fetch(new Request(base));
       expect(res.status).toBe(502);
       expect(harness.isDisposed()).toBe(true);
     } finally {
@@ -122,26 +123,28 @@ describe('worker-preview streaming bounds, RPC fallbacks, variants, and asset co
     expect(failedSnap.incomplete).toBe(true);
     expect(failedSnap.products.map((p) => p.id)).toEqual(['boot-1']);
 
-    // Published RPC succeeds, but categories query errors -> snapshot marked incomplete
-    const errQ = (table: string) => ({
-      select: () => errQ(table),
-      eq: () => errQ(table),
-      in: () => errQ(table),
-      limit: async () =>
-        table === 'categories'
-          ? { data: null, error: { message: 'CAT_ERR' } }
-          : { data: [], error: null },
-    });
-    const catErrSnap = await snapshotWorkerPreviewCatalog(
-      { merchantId: MERCHANT_ID },
-      bootstrap,
-      {},
-      {
-        rpc: vi.fn(async () => makeRpcPayload(1, 1)),
-        from: vi.fn(errQ),
-      } as never
-    );
-    expect(catErrSnap.incomplete).toBe(true);
+    // Published RPC succeeds, but categories or products description query errors -> incomplete
+    for (const brokenTable of ['categories', 'products']) {
+      const errQ = (table: string) => ({
+        select: () => errQ(table),
+        eq: () => errQ(table),
+        in: () => errQ(table),
+        limit: async () =>
+          table === brokenTable
+            ? { data: null, error: { message: 'QUERY_ERR' } }
+            : { data: [], error: null },
+      });
+      const errSnap = await snapshotWorkerPreviewCatalog(
+        { merchantId: MERCHANT_ID },
+        bootstrap,
+        {},
+        {
+          rpc: vi.fn(async () => makeRpcPayload(1, 1)),
+          from: vi.fn(errQ),
+        } as never
+      );
+      expect(errSnap.incomplete).toBe(true);
+    }
 
     // Unpublished store with variant-bearing product: uses canonical get_storefront_product_variants RPC
     const unpubClient = createBootstrapEdgeCatalogClient(

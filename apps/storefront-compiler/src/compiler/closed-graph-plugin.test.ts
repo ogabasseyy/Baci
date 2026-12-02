@@ -154,6 +154,15 @@ describe('closed-graph-plugin', () => {
         resolveCompilerPackageRoot(nestedWorkerDir, [sandboxRoot])
       ).toThrow(/Unable to locate @baci\/storefront-compiler/);
 
+      // Comment/string-only token presence without real ESM exports fails closed
+      writeFileSync(
+        path.join(sdkDir, 'src/index.ts'),
+        '// export function CommerceProvider() {}\nconst planted = "export { createCommerceClient }";\nexport const dummy = planted;\n'
+      );
+      expect(() =>
+        resolveCompilerPackageRoot(nestedWorkerDir, [sandboxRoot])
+      ).toThrow(/Unable to locate @baci\/storefront-compiler/);
+
       writeFileSync(
         path.join(sdkDir, 'src/index.ts'),
         'export function CommerceProvider() { return null; }\nexport function createCommerceClient() { return {}; }\n'

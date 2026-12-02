@@ -26,13 +26,14 @@ export function matchCategorizedStorefrontProductAlias(
     const candidate = match?.[1] ?? match?.[2] ?? '';
     if (
       candidate &&
+      candidate !== 'id' &&
       candidate !== 'sku' &&
       candidate !== 'productId' &&
       candidate !== 'variant' &&
       candidate !== 'variantId'
     ) {
+      if (paramName && paramName !== candidate) return null;
       paramName = candidate;
-      break;
     }
   }
   if (!paramName) return null;

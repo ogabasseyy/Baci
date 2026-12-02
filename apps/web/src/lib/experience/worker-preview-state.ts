@@ -212,12 +212,10 @@ export async function snapshotWorkerPreviewCatalog(
             ...(imageUrl ? { imageUrl } : {}),
           });
         }
-        const facets =
-          payload?.facets && typeof payload.facets === 'object'
-            ? (payload.facets as { totalMatches?: unknown })
-            : undefined;
-        const totalMatches =
-          typeof facets?.totalMatches === 'number' ? facets.totalMatches : 0;
+        const rawTotal = (
+          payload?.facets as { totalMatches?: unknown } | undefined
+        )?.totalMatches;
+        const totalMatches = typeof rawTotal === 'number' ? rawTotal : 0;
         if (totalMatches > upstreamTotal) upstreamTotal = totalMatches;
         const exhausted =
           rows.length < 48 ||
@@ -233,6 +231,9 @@ export async function snapshotWorkerPreviewCatalog(
       incomplete = true;
     }
 
+    const markIncomplete = () => {
+      incomplete = true;
+    };
     const [categories] = await Promise.all([
       enrichWorkerPreviewCategoryMemberships({
         merchantId: ctx.merchantId,
@@ -241,9 +242,7 @@ export async function snapshotWorkerPreviewCatalog(
         anonClient,
         supabase: ctx.supabase,
         deadlineAt,
-        onIncomplete: () => {
-          incomplete = true;
-        },
+        onIncomplete: markIncomplete,
       }),
       enrichWorkerPreviewProductDescriptions({
         merchantId: ctx.merchantId,
@@ -251,6 +250,7 @@ export async function snapshotWorkerPreviewCatalog(
         anonClient,
         supabase: ctx.supabase,
         deadlineAt,
+        onIncomplete: markIncomplete,
       }),
     ]);
     const products = [
@@ -278,15 +278,15 @@ export async function snapshotWorkerPreviewCatalog(
       collectSnapshot(),
       new Promise<EmbeddedPreviewCatalog>((resolve) => {
         timer = setTimeout(() => {
-          const fallbackRows = [
+          const rows = [
             ...seedBootstrapProductsMap(bootstrap, assetEntries).values(),
           ];
           resolve(
             buildEmbeddedCatalogResult(
               bootstrap.catalog.revision,
-              fallbackRows,
+              rows,
               [],
-              fallbackRows.length,
+              rows.length,
               true
             )
           );

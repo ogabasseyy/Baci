@@ -202,6 +202,7 @@ export function createBuilderMcpHttpHandler(
               (activeLargeBodies >= MAX_CONCURRENT_LARGE_BODIES ||
                 (token !== undefined && activeLargeTokens.has(token)))
             ) {
+              clearTimeout(readTimer);
               reply(res, 429, 'Too many concurrent source uploads');
               return;
             }
@@ -212,6 +213,8 @@ export function createBuilderMcpHttpHandler(
             }
           }
           if (size > streamBudget) {
+            clearTimeout(readTimer);
+            releaseLargeSlot();
             reply(res, 413, 'Request too large');
             return;
           }

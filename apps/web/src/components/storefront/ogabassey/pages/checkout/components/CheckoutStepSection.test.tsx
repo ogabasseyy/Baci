@@ -37,7 +37,7 @@ it('omits aria-label and exposes the completed summary and Edit affordance to as
     name: 'Payment Card selected Edit',
   });
   expect(button).not.toHaveAttribute('aria-label');
-  expect(button).not.toHaveAttribute('aria-describedby');
+  expect(button).toHaveAccessibleDescription('Card selected');
   expect(screen.getByText('Card selected')).not.toHaveAttribute('aria-hidden');
   expect(screen.getByText('Edit')).not.toHaveAttribute('aria-hidden');
 });

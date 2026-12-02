@@ -51,7 +51,7 @@ describe('publishQuizResultShardsToEdge', () => {
   });
 
   it('stages earlier chunks without publishing metadata and only commits on the final chunk', async () => {
-    const fetchMock = vi.fn(
+    const fetchMock = vi.fn<typeof fetch>(
       async () => new Response('{"ok":true}', { status: 200 })
     );
 
@@ -60,7 +60,7 @@ describe('publishQuizResultShardsToEdge', () => {
         eventMeta: EVENT_META,
         records: [makeRecord(1), makeRecord(2), makeRecord(3)],
       },
-      { fetchImpl: fetchMock as unknown as typeof fetch, chunkSize: 2 }
+      { fetchImpl: fetchMock, chunkSize: 2 }
     );
 
     expect(result).toEqual({
@@ -69,12 +69,8 @@ describe('publishQuizResultShardsToEdge', () => {
       recordsMaterialized: 3,
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const firstBody = JSON.parse(
-      String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)
-    );
-    const secondBody = JSON.parse(
-      String((fetchMock.mock.calls[1]?.[1] as RequestInit).body)
-    );
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    const secondBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
     expect(firstBody.initializeEmptyShards).toBe(false);
     expect(firstBody.publishMetadata).toBe(false);
     expect(firstBody.records).toHaveLength(2);

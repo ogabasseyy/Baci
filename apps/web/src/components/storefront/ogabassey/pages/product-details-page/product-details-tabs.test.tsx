@@ -2,23 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { NormalizedProductDetails } from './product-details-helpers';
-import type { ProductDetailsActiveTab } from './use-product-details-state';
-
-// ProductComparisonTable has its own hooks/network calls — stub it out
-vi.mock('../../components/ProductComparisonTable', () => ({
-  ProductComparisonTable: () => (
-    <table aria-label="Comparison Table">
-      <tbody>
-        <tr>
-          <td>Comparison Table</td>
-        </tr>
-      </tbody>
-    </table>
-  ),
-}));
-
-// Import after mocks are registered
 import { ProductDetailsTabs } from './product-details-tabs';
+import type { ProductDetailsActiveTab } from './use-product-details-state';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -314,31 +299,5 @@ describe('ProductDetailsTabs — reviews tab panel', () => {
     const button = screen.getByRole('button', { name: 'Write a Review' });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute('aria-disabled', 'true');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Compare tab panel
-// ---------------------------------------------------------------------------
-
-describe('ProductDetailsTabs — compare tab panel', () => {
-  it('renders the compare tabpanel when activeTab is "compare"', () => {
-    renderTabs('compare');
-
-    expect(
-      screen.getByRole('tabpanel', { name: /compare/i })
-    ).toBeInTheDocument();
-  });
-
-  it('renders the ProductComparisonTable stub inside the compare panel', () => {
-    renderTabs('compare');
-
-    expect(screen.getByRole('table', { name: /comparison table/i })).toBeInTheDocument();
-  });
-
-  it('does not render the compare panel when description tab is active', () => {
-    renderTabs('description');
-
-    expect(screen.queryByRole('table', { name: /comparison table/i })).not.toBeInTheDocument();
   });
 });

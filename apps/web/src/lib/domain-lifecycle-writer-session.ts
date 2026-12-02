@@ -1,4 +1,5 @@
 import 'server-only';
+import { checkServerIdentity } from 'node:tls';
 import { Client } from 'pg';
 import type { DomainLifecycleWriterRuntime } from '@/schemas/domain-lifecycle-writer-runtime';
 
@@ -42,6 +43,7 @@ export async function withVerifiedDomainLifecycleClient<T>(
   config: DomainLifecycleWriterRuntime,
   fn: (client: Client) => Promise<T>
 ): Promise<T> {
+  const tlsServerName = config.database.tlsServerName;
   const client = new Client({
     host: config.database.host,
     port: config.database.port,
@@ -51,6 +53,12 @@ export async function withVerifiedDomainLifecycleClient<T>(
     ssl: {
       rejectUnauthorized: true,
       ca: config.database.certificateAuthority,
+      ...(tlsServerName
+        ? {
+            checkServerIdentity: (_host, cert) =>
+              checkServerIdentity(tlsServerName, cert),
+          }
+        : {}),
     },
     connectionTimeoutMillis: 4000,
     query_timeout: 5000,

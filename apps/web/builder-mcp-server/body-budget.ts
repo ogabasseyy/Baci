@@ -136,8 +136,6 @@ function skipJsonWs(src: string, idx: number): number {
  * RPC calls are rejected at 64 KiB during streaming without buffering 26 MiB,
  * while preserving valid reversed-key JSON-RPC uploads where `arguments` precedes `name`.
  */
-const MIN_AMBIGUOUS_PREFIX_BYTES = 4096;
-
 export function resolveStreamingPrefixCap(prefixUtf8: string): number {
   let i = skipJsonWs(prefixUtf8, 0);
   if (i >= prefixUtf8.length) return DEFAULT_MCP_REQUEST_BYTES;
@@ -147,8 +145,10 @@ export function resolveStreamingPrefixCap(prefixUtf8: string): number {
   let sawParamsArguments = false;
   let pendingKey: string | null = null;
   let expectKey = false;
+  // Intentional reversed-key JSON-RPC support: only prefixes already inside params.arguments
+  // (bounded by createLargeBodyConcurrencyGate + post-parse resolveAllowedMcpBodyBytes) stream >64 KiB.
   const fallbackCap = () =>
-    sawParamsArguments || prefixUtf8.length < MIN_AMBIGUOUS_PREFIX_BYTES
+    sawParamsArguments
       ? EXPERIENCE_SOURCE_REQUEST_BYTES
       : DEFAULT_MCP_REQUEST_BYTES;
   while (i < prefixUtf8.length) {

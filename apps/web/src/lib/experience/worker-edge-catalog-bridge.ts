@@ -96,6 +96,8 @@ export async function handleWorkerEdgeCatalogOutbound(
     const validCategoryId = q.categoryId
       ? workerCatalogUuidSchema.safeParse(q.categoryId)
       : null;
+    // Intentional True-404 wire contract: loadDeclaredRouteCatalog maps !upstream.ok to 502
+    // and categoryExists:false to customer-facing HTTP 404 on non-UUID route segments.
     if (validCategoryId && !validCategoryId.success) {
       return respondCatalogJson(
         request,
@@ -139,9 +141,7 @@ export async function handleWorkerEdgeCatalogOutbound(
         502
       );
     }
-    return respondCatalogJson(request, rpcResult.data, 200, {
-      'x-baci-tenant': trusted.merchantId,
-    });
+    return respondCatalogJson(request, rpcResult.data, 200);
   }
 
   const parsedProduct = workerEdgeCatalogProductQuerySchema.safeParse(
@@ -161,6 +161,8 @@ export async function handleWorkerEdgeCatalogOutbound(
   const validCategoryId = p.categoryId
     ? workerCatalogUuidSchema.safeParse(p.categoryId)
     : null;
+  // Intentional True-404 wire contract: non-UUID route segments return product:null (200)
+  // so loadDeclaredRouteCatalog renders HTTP 404 instead of treating upstream as 502.
   if (
     (validProductId && !validProductId.success) ||
     (validCategoryId && !validCategoryId.success)
@@ -202,7 +204,5 @@ export async function handleWorkerEdgeCatalogOutbound(
       502
     );
   }
-  return respondCatalogJson(request, rpcResult.data, 200, {
-    'x-baci-tenant': trusted.merchantId,
-  });
+  return respondCatalogJson(request, rpcResult.data, 200);
 }

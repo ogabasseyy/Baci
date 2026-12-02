@@ -190,6 +190,14 @@ describe('closed-graph-plugin', () => {
       expect(() =>
         resolveCompilerPackageRoot(nestedWorkerDir, [sandboxRoot])
       ).toThrow(/Unable to locate @baci\/storefront-compiler/);
+      // Restoring valid export succeeds immediately (negative result was not cached)
+      writeFileSync(
+        path.join(sdkDir, 'src/sub.ts'),
+        'export function createCommerceClient() { return {}; }\n'
+      );
+      expect(resolveCompilerPackageRoot(nestedWorkerDir, [sandboxRoot])).toBe(
+        realpathSync(sandboxRoot)
+      );
       expect(() =>
         resolveCompilerPackageRoot(emptyRoot, [sandboxRoot])
       ).toThrow(/Unable to locate @baci\/storefront-compiler/);

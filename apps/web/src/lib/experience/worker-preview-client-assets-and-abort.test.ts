@@ -3,10 +3,10 @@ import { type PublicBootstrap, sourceDigest } from '@baci/shared/experience';
 import { describe, expect, it, vi } from 'vitest';
 
 const requireOwner = vi.hoisted(() => vi.fn(async (ctx: unknown) => ctx));
-vi.mock('./authorization', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./authorization')>();
-  return { ...actual, requireExperienceOwner: requireOwner };
-});
+vi.mock('./authorization', () => ({
+  ownerRpcArgs: () => ({}),
+  requireExperienceOwner: requireOwner,
+}));
 
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import { compileExperienceWorkerRelease } from '../../../tools/experience-runner/storefront-compiler-bridge';

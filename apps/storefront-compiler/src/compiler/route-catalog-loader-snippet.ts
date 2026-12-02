@@ -201,19 +201,40 @@ async function loadDeclaredRouteCatalog(matchedRoute, searchParams) {
           (Boolean(productSlug) && String(candidate.slug) !== productSlug) ||
           slugAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && String(candidate.slug) !== matchedRoute.params[k]);
         const catAliasKeys = ['category', 'categorySlug', 'collection', 'collectionSlug'];
+        const hasCatSlug = (want) => {
+          const w = String(want).toLowerCase();
+          return (
+            (Boolean(candidate.categorySlug) && candidate.categorySlug.toLowerCase() === w) ||
+            (Array.isArray(candidate.categorySlugs) &&
+              candidate.categorySlugs.some((s) => typeof s === 'string' && s.toLowerCase() === w))
+          );
+        };
+        const hasCatId = (want) => {
+          const w = String(want).toLowerCase();
+          return (
+            (Boolean(candidate.categoryId) && candidate.categoryId.toLowerCase() === w) ||
+            (Array.isArray(candidate.categoryIds) &&
+              candidate.categoryIds.some((id) => typeof id === 'string' && id.toLowerCase() === w))
+          );
+        };
+        // For matchedRoute.isCategorizedAlias (/sale/orbit-phone), qParts already passed
+        // category=sale to get_edge_storefront_product, which validates both primary and
+        // secondary product_categories memberships in SQL while projecting primary categorySlug.
+        const aliasCategoryVerified = Boolean(matchedRoute.isCategorizedAlias && categoryVal);
         const aliasCanonOk =
-          Boolean(matchedRoute.isCategorizedAlias) &&
-          !candidate.categorySlug &&
-          Boolean(categoryVal && productSlug) &&
-          rawUpstreamCanon === '/' + categoryVal + '/' + productSlug;
+          aliasCategoryVerified ||
+          (Boolean(matchedRoute.isCategorizedAlias) &&
+            !candidate.categorySlug &&
+            Boolean(categoryVal && productSlug) &&
+            rawUpstreamCanon === '/' + categoryVal + '/' + productSlug);
         const catMismatch =
           !aliasCanonOk &&
-          ((Boolean(categoryVal) && (!candidate.categorySlug || candidate.categorySlug.toLowerCase() !== categoryVal.toLowerCase())) ||
-            catAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && (!candidate.categorySlug || candidate.categorySlug.toLowerCase() !== String(matchedRoute.params[k]).toLowerCase())));
+          ((Boolean(categoryVal) && !hasCatSlug(categoryVal)) ||
+            catAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && !hasCatSlug(matchedRoute.params[k])));
         const catIdAliasKeys = ['categoryId', 'collectionId'];
         const catIdMismatch =
-          (Boolean(categoryIdVal) && (!candidate.categoryId || candidate.categoryId.toLowerCase() !== categoryIdVal.toLowerCase())) ||
-          catIdAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && (!candidate.categoryId || candidate.categoryId.toLowerCase() !== String(matchedRoute.params[k]).toLowerCase()));
+          (Boolean(categoryIdVal) && !hasCatId(categoryIdVal)) ||
+          catIdAliasKeys.some((k) => Boolean(matchedRoute.params[k]) && !hasCatId(matchedRoute.params[k]));
         const brandMismatch = Boolean(reqBrand) && (!candidate.brand || candidate.brand.toLowerCase() !== reqBrand.toLowerCase());
         const condMismatch = Boolean(reqCond) && (!candidate.condition || candidate.condition.toLowerCase() !== reqCond.toLowerCase());
         const varAliasKeys = ['variantId', 'variant'];

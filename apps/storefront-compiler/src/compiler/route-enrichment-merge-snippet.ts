@@ -71,6 +71,7 @@ function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAss
       brand: row.brand,
       condition: row.condition,
       shortSpecs: row.shortSpecs,
+      description: typeof live?.description === 'string' ? live.description : row.description,
       sku:
         typeof live?.sku === 'string' && live.sku.length > 0
           ? live.sku

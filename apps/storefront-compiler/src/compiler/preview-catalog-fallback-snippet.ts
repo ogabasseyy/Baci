@@ -83,21 +83,11 @@ function rowHasCategoryMeta(r) {
 }
 
 function rowMatchesCategory(r, wantSlugLower, wantId) {
-  if (wantSlugLower) {
-    const prim = String(r.categorySlug || '').toLowerCase();
-    const list = Array.isArray(r.categorySlugs) ? r.categorySlugs : [];
-    if (prim !== wantSlugLower && !list.some((s) => typeof s === 'string' && s.toLowerCase() === wantSlugLower)) {
-      return false;
-    }
-  }
-  if (wantId) {
-    const primId = String(r.categoryId || '');
-    const idList = Array.isArray(r.categoryIds) ? r.categoryIds : [];
-    if (primId !== wantId && !idList.some((id) => String(id || '') === wantId)) {
-      return false;
-    }
-  }
-  return true;
+  const slugs = Array.isArray(r.categorySlugs) ? r.categorySlugs : [];
+  const ids = Array.isArray(r.categoryIds) ? r.categoryIds : [];
+  const slugOk = !wantSlugLower || String(r.categorySlug || '').toLowerCase() === wantSlugLower || slugs.some((s) => typeof s === 'string' && s.toLowerCase() === wantSlugLower);
+  const idOk = !wantId || String(r.categoryId || '') === wantId || ids.some((id) => String(id || '') === wantId);
+  return slugOk && idOk;
 }
 
 function queryEmbeddedPreviewCatalog(initialProps, op, rawParam, runtimeAssets, enrichedCache, activePathname) {
@@ -269,9 +259,13 @@ function resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, run
         if ((catSlug || catId) && hasCatMeta && !rowMatchesCategory(r, catSlug, catId)) return false;
         if (brand && String(r.brand || '').toLowerCase() !== brand) return false;
         if (cond && String(r.condition || '').toLowerCase() !== cond) return false;
-        if (q) {
-          const hay = [r.name, r.slug, r.brand, r.sku, r.shortSpecs].filter(Boolean).join(' ').toLowerCase();
-          if (!hay.includes(q)) return false;
+        if (
+          q &&
+          ![r.name, r.slug, r.brand, r.sku, r.description, r.shortSpecs].some(
+            (f) => typeof f === 'string' && f.toLowerCase().includes(q)
+          )
+        ) {
+          return false;
         }
         return true;
       });

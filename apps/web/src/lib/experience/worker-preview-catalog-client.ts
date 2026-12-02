@@ -10,6 +10,8 @@ type BootstrapProduct = PublicBootstrap['catalog']['products'][number] & {
   condition?: string;
   categorySlug?: string;
   categoryId?: string;
+  description?: string;
+  shortSpecs?: string;
 };
 
 type BootstrapVariant = BootstrapProduct['variants'][number] & {
@@ -75,6 +77,8 @@ export function createBootstrapEdgeCatalogClient(
       ...(p.condition ? { condition: p.condition } : {}),
       ...(categorySlug ? { categorySlug } : {}),
       ...(categoryId ? { categoryId } : {}),
+      ...(p.description ? { description: p.description } : {}),
+      ...(p.shortSpecs ? { shortSpecs: p.shortSpecs } : {}),
       ...(p.canonicalPath ? { canonicalPath: p.canonicalPath } : {}),
       variants: p.variants.map((rawVar) => {
         const v = rawVar as BootstrapVariant;
@@ -151,7 +155,9 @@ export function createBootstrapEdgeCatalogClient(
           (!q ||
             i.name.toLowerCase().includes(q) ||
             i.slug.toLowerCase().includes(q) ||
-            (i.sku ? i.sku.toLowerCase().includes(q) : false))
+            (i.brand ? i.brand.toLowerCase().includes(q) : false) ||
+            (i.sku ? i.sku.toLowerCase().includes(q) : false) ||
+            (i.description ? i.description.toLowerCase().includes(q) : false))
       );
       const rawLimit = Number(params.p_limit);
       const limit =

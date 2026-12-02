@@ -7,6 +7,10 @@ import {
   type PreviewCatalogCategory,
   pickNonEmptyStrings,
 } from './worker-preview-categories';
+import {
+  enrichWorkerPreviewProductDescriptions,
+  mapPreviewAssetUrl,
+} from './worker-preview-descriptions';
 
 export interface PreviewCatalogFacetBucket {
   value: string;
@@ -31,24 +35,6 @@ function escapeJsonForInlineScript(value: unknown): string {
     .replace(/&/g, '\\u0026')
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029');
-}
-
-function mapPreviewAssetUrl(
-  rawUrl: unknown,
-  assetId: unknown,
-  assetEntries: Readonly<Record<string, string>>
-): string {
-  if (typeof assetId === 'string' && assetEntries[assetId]) {
-    return new URL(assetEntries[assetId]).href;
-  }
-  if (typeof rawUrl === 'string' && rawUrl.length > 0) {
-    const match = rawUrl.match(/\/assets\/([a-z0-9-]{1,80})$/i);
-    if (match?.[1] && assetEntries[match[1]]) {
-      return new URL(assetEntries[match[1]]).href;
-    }
-    return rawUrl;
-  }
-  return '';
 }
 
 export async function snapshotWorkerPreviewCatalog(
@@ -82,6 +68,8 @@ export async function snapshotWorkerPreviewCatalog(
         'condition',
         'categorySlug',
         'categoryId',
+        'description',
+        'shortSpecs',
       ]),
       ...(item.canonicalPath ? { canonicalPath: item.canonicalPath } : {}),
       ...(item.image ? { image: item.image, imageAlt: item.image.alt } : {}),
@@ -174,13 +162,21 @@ export async function snapshotWorkerPreviewCatalog(
     // Keep bootstrap-derived preview catalog if custom RPC mock omits search.
   }
 
-  const categories = await enrichWorkerPreviewCategoryMemberships({
-    merchantId: ctx.merchantId,
-    bootstrap,
-    byId,
-    anonClient,
-    supabase: ctx.supabase,
-  });
+  const [categories] = await Promise.all([
+    enrichWorkerPreviewCategoryMemberships({
+      merchantId: ctx.merchantId,
+      bootstrap,
+      byId,
+      anonClient,
+      supabase: ctx.supabase,
+    }),
+    enrichWorkerPreviewProductDescriptions({
+      merchantId: ctx.merchantId,
+      byId,
+      anonClient,
+      supabase: ctx.supabase,
+    }),
+  ]);
   const products = [...byId.values()];
   const brandCounts = new Map<string, number>();
   const condCounts = new Map<string, number>();

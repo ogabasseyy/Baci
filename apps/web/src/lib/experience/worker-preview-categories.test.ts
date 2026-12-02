@@ -43,6 +43,8 @@ describe('worker-preview multi-category snapshot enrichment', () => {
     const productCategoriesData = [
       { product_id: 'prod-1', category_id: 'cat-sale' },
     ];
+    const longDescription = `${'A'.repeat(280)} titanium-vapor-chamber cooling architecture`;
+    const productsData = [{ id: 'prod-1', description: longDescription }];
 
     const makeBuilder = (rows: unknown[]) => {
       const builder = {
@@ -82,7 +84,9 @@ describe('worker-preview multi-category snapshot enrichment', () => {
       from: vi.fn((table: string) =>
         table === 'categories'
           ? makeBuilder(categoriesData)
-          : makeBuilder(productCategoriesData)
+          : table === 'products'
+            ? makeBuilder(productsData)
+            : makeBuilder(productCategoriesData)
       ),
     } as never;
 
@@ -98,6 +102,7 @@ describe('worker-preview multi-category snapshot enrichment', () => {
       id: 'prod-1',
       categorySlug: 'phones',
       categoryId: 'cat-phones',
+      description: longDescription,
       categorySlugs: expect.arrayContaining(['phones', 'sale']),
       categoryIds: expect.arrayContaining(['cat-phones', 'cat-sale']),
     });

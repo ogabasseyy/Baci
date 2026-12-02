@@ -45,6 +45,8 @@ describe('preview-catalog dynamic search route parameters', () => {
             name: 'Orbit Phone',
             brand: 'Orbit',
             categorySlug: 'phones',
+            shortSpecs: 'Flagship handset summary',
+            description: `${'x'.repeat(280)} periscope-telephoto-sensor`,
             price: 850000,
             available: true,
             variants: [],
@@ -215,5 +217,18 @@ describe('preview-catalog dynamic search route parameters', () => {
     expect(
       queryPreview(initialProps, 'product', 'orbit-buds', {}, new Map()).status
     ).toBe('error');
+
+    // Matches search terms present only beyond the 240-char shortSpecs truncation in description
+    ctx.lastHostBootstrap = undefined;
+    const byDeepDescription = resolveRoute(
+      initialProps,
+      '/search/periscope-telephoto-sensor',
+      null,
+      {},
+      new Map()
+    );
+    expect(byDeepDescription.value.products.map((p) => p.slug)).toEqual([
+      'orbit-phone',
+    ]);
   });
 });

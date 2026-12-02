@@ -130,6 +130,7 @@ function rememberEnrichedProducts(cache, state, isWorkerAuthoritative = true) {
       brand: typeof r.brand === 'string' ? r.brand : base.brand || '',
       condition: typeof r.condition === 'string' ? r.condition : base.condition || '',
       shortSpecs: typeof r.shortSpecs === 'string' ? r.shortSpecs : base.shortSpecs || '',
+      description: typeof r.description === 'string' ? r.description : base.description || '',
       sku: nextSku,
       categorySlug:
         typeof r.categorySlug === 'string' && (r.categorySlug !== 'catalog' || !base.categorySlug)
@@ -259,6 +260,7 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
       existing.categorySlugs = categorySlugs;
     }
   }
+  const resolvedDesc = typeof p.description === 'string' ? p.description : existing?.description || '';
   return {
     id: pid,
     slug: pslug,
@@ -278,6 +280,7 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
     imageUrl: resolvedImg,
     imageAlt: resolvedImageAlt,
     shortSpecs: typeof p.shortSpecs === 'string' ? p.shortSpecs : existing?.shortSpecs || '',
+    ...(resolvedDesc ? { description: resolvedDesc } : {}),
     ...(typeof p.canonicalPath === 'string' ? { canonicalPath: p.canonicalPath } : {}),
     requiresVariant: typeof p.requiresVariant === 'boolean' ? p.requiresVariant : typeof p.has_variants === 'boolean' ? p.has_variants : Array.isArray(p.variants) ? variants.length > 0 : Boolean(existing?.requiresVariant),
     image: resolvedImage,

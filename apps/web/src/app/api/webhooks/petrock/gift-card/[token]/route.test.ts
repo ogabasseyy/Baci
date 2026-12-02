@@ -32,6 +32,7 @@ afterEach(() => vi.unstubAllEnvs());
 it.each([
   ['success', 'success'],
   ['rejected', 'reject'],
+  ['reject', 'reject'],
 ])('acknowledges a verified %s with HTTP 200 and passes no callback replay', async (status, normalized) => {
   reconcile.mockResolvedValue({ status: 'captured' });
   const response = await post({ ...feedback, status });

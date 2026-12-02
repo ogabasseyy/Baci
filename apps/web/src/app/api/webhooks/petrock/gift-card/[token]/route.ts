@@ -2,10 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { reconcileGiftCardCallback } from '@/lib/gift-cards/petrock-reconciliation';
 
-import {
-  petrockGiftCardCallbackSchema,
-  petrockGiftCardCallbackTokenSchema,
-} from '@/schemas/petrock-gift-card-callback';
+import { petrockGiftCardCallbackContract } from '@/schemas/petrock-gift-card-callback';
 
 export async function POST(
   request: Request,
@@ -14,8 +11,8 @@ export async function POST(
   const { token } = await params;
   const expected = process.env.GIFT_CARD_PETROCK_CALLBACK_TOKEN;
   if (
-    !petrockGiftCardCallbackTokenSchema.safeParse(expected).success ||
-    !petrockGiftCardCallbackTokenSchema.safeParse(token).success
+    !petrockGiftCardCallbackContract.token.safeParse(expected).success ||
+    !petrockGiftCardCallbackContract.token.safeParse(token).success
   ) {
     return new Response(null, { status: 404 });
   }
@@ -30,7 +27,7 @@ export async function POST(
       status: body.reason === 'too_large' ? 413 : 400,
     });
   }
-  const feedback = petrockGiftCardCallbackSchema.safeParse(body.body);
+  const feedback = petrockGiftCardCallbackContract.payload.safeParse(body.body);
   if (!feedback.success) return new Response(null, { status: 400 });
 
   const { reference_id, order_id, status } = feedback.data;
@@ -38,7 +35,7 @@ export async function POST(
     const outcome = await reconcileGiftCardCallback({
       orderId: reference_id,
       providerOrderId: order_id,
-      status: status === 'success' ? 'success' : 'reject',
+      status,
     });
     if (outcome.status === 'not_found' || outcome.status === 'not_pollable') {
       console.warn(

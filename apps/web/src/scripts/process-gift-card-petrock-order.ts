@@ -1,17 +1,15 @@
 import { z } from 'zod';
 import {
-  createGiftCardWorkerStore,
-  giftCardPetrockStatusOptions,
-  giftCardReconciliationConfig,
-} from '../lib/gift-cards/petrock-reconciliation';
-import {
   type GiftCardWorkerOrder,
   runGiftCardWorker,
 } from '../lib/gift-cards/petrock-worker';
+import { createGiftCardWorkerStore } from '../lib/gift-cards/petrock-worker-store';
+import { readGiftCardPetrockStatus } from '../lib/gift-cards/read-gift-card-petrock-status';
+import { giftCardWorkerConfigSchema } from '../schemas/gift-card-worker-config';
 import { readPilotPetrockOffer } from '../lib/gift-cards/pilot-petrock-offer';
 import { createPetrockClient } from '../lib/imei-providers/petrock/petrock-client';
 
-const config = giftCardReconciliationConfig.extend({
+const config = giftCardWorkerConfigSchema.extend({
   mode: z.enum(['submit', 'poll']),
   orderId: z.uuid(),
   feedbackUrl: z.url({ protocol: /^https$/ }),
@@ -53,7 +51,7 @@ async function main() {
         referenceId: order.id,
         feedbackUrl: options.feedbackUrl,
       }),
-      poll: (providerId) => provider.getOrder(providerId, giftCardPetrockStatusOptions),
+      poll: (providerId) => readGiftCardPetrockStatus(provider, providerId),
     });
     console.log(JSON.stringify({ orderId: options.orderId, ...result }));
     if (result.status === 'review' || result.status === 'submission_unknown') process.exitCode = 1;

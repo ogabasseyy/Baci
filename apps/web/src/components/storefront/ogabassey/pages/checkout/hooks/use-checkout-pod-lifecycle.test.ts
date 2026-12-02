@@ -223,4 +223,50 @@ describe('useCheckoutPodLifecycle', () => {
     expect(remainingIds).toEqual(['cart-pod-2']);
     expect(clearCart).not.toHaveBeenCalled();
   });
+
+  it('binds delayed clearCartForCheckout to the recorded order scope even after shared-cart refresh flips isPartialGroup to false', () => {
+    const clearCart = vi.fn();
+    const refreshSharedCart = vi.fn(async () => undefined);
+    const checkoutCart = [
+      {
+        id: ONLINE_PRODUCT_ID,
+        cartItemId: 'cart-prepaid-1',
+        serverLineId: 'server-line-prepaid-1',
+        name: 'TV',
+        price: 500000,
+        quantity: 1,
+      },
+    ] as unknown as CartItem[];
+
+    const { result, rerender } = renderHook(
+      ({ isPartialGroup }: { isPartialGroup: boolean }) =>
+        useCheckoutPodLifecycle({
+          checkoutCart: isPartialGroup ? checkoutCart : [],
+          clearCart,
+          currencyCode: 'NGN',
+          discountAmount: 0,
+          merchantId: 'merchant-1',
+          merchantSlug: 'ogabassey',
+          podMasterEnabled: true,
+          podScope: makePodScope({
+            checkoutGroup: 'prepaid',
+            isPartialGroup,
+          }),
+          refreshSharedCart,
+          sharedCartEnabled: true,
+        }),
+      { initialProps: { isPartialGroup: true } }
+    );
+
+    result.current.recordOrderCleanup(['order-crypto-partial']);
+
+    // Simulate foreground shared-cart refresh adopting the remaining POD items
+    // while the crypto payment modal is still open (isPartialGroup -> false).
+    rerender({ isPartialGroup: false });
+
+    result.current.clearCartForCheckout();
+
+    expect(refreshSharedCart).toHaveBeenCalledTimes(1);
+    expect(clearCart).not.toHaveBeenCalled();
+  });
 });

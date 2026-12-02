@@ -6,7 +6,6 @@ import { sanitizeCartItems } from '@/lib/checkout/cart-entitlement-sanitizer';
 import { deriveCheckoutCartModel } from '../derive-checkout-cart-model';
 import {
   executeWebOrderCartCleanup,
-  markWebOrderCartCleaned,
   recordScopedCheckoutOrderCleanup,
   resolveSharedCartSubsetSelection,
 } from '../pod-checkout-subset';
@@ -108,10 +107,24 @@ export function useCheckoutPodLifecycle({
 
   const clearCartForCheckout = () => {
     if (lastOrderKeysRef.current.length > 0) {
-      markWebOrderCartCleaned(lastOrderKeysRef.current);
+      const orderKeys = lastOrderKeysRef.current;
       lastOrderKeysRef.current = [];
+      executeWebOrderCartCleanup({
+        orderKeys,
+        clearCart,
+        removeFromCart,
+        sharedCartEnabled,
+        refreshSharedCart,
+      });
+      return;
     }
     if (!podScope.isPartialGroup) {
+      if (podScope.checkoutGroup !== 'all' && podScope.scopedGroupBlocked) {
+        if (sharedCartEnabled) {
+          void refreshSharedCart?.();
+        }
+        return;
+      }
       clearCart();
       return;
     }

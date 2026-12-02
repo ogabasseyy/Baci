@@ -50,5 +50,43 @@ describe('web order-scoped cart cleanup architectural guardrail', () => {
     );
     expect(subsetModule).toContain('consumeOrderCartCleanupInState');
     expect(subsetModule).toContain('resolveOrderCartCleanupAction');
+
+    const paymentExecution = readFileSync(
+      resolve(
+        webSrcRoot,
+        'components/storefront/ogabassey/pages/checkout/hooks/use-checkout-payment-execution.ts'
+      ),
+      'utf8'
+    );
+    expect(
+      paymentExecution.match(/clearCartForOrder:\s*cart\.clearCartForOrder/g)
+    ).toHaveLength(3);
+
+    const juicywayHook = readFileSync(
+      resolve(
+        webSrcRoot,
+        'components/storefront/ogabassey/pages/checkout/hooks/use-juicyway-payment.ts'
+      ),
+      'utf8'
+    );
+    expect(juicywayHook).toContain('clearCartForOrder(cryptoPaymentData.orderId)');
+
+    const dvaHook = readFileSync(
+      resolve(
+        webSrcRoot,
+        'components/storefront/ogabassey/pages/checkout/hooks/use-checkout-dva-session.ts'
+      ),
+      'utf8'
+    );
+    expect(dvaHook).toContain('clearCartForOrder(orderId)');
+
+    const walletCompletionHook = readFileSync(
+      resolve(
+        webSrcRoot,
+        'components/storefront/ogabassey/pages/checkout/hooks/use-wallet-funded-order-completion.ts'
+      ),
+      'utf8'
+    );
+    expect(walletCompletionHook).toContain('clearCartForOrder(orderId)');
   });
 });

@@ -1,1 +1,2 @@
 supabase/tests/customer_device_savings_zero_initial_rpc.sql
+supabase/tests/customer_savings_start_date_guard.sql

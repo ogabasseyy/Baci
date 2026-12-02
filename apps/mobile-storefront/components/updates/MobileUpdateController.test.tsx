@@ -326,4 +326,145 @@ describe('MobileUpdateController', () => {
     });
     expect(screen.getByText('prompt:native-required')).toBeTruthy();
   });
+
+  it('defers reload if the shopper enters checkout while fetchUpdateAsync is running, then reloads on safe route', async () => {
+    let resolveFetch: (() => void) | undefined;
+    mockFetchUpdateAsync.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+    mockResolveMobileUpdatePrompt.mockResolvedValue({
+      kind: 'ota-available',
+      message: 'A faster version is ready.',
+    });
+
+    const view = render(<MobileUpdateController />);
+    fireEvent.press(
+      await screen.findByRole('button', { name: 'accept update' })
+    );
+
+    // Shopper navigates into checkout while OTA bundle is downloading
+    mockPathname = '/checkout';
+    view.rerender(<MobileUpdateController />);
+
+    resolveFetch?.();
+    await waitFor(() => {
+      expect(screen.queryByText('prompt:ota-available')).toBeNull();
+    });
+    expect(mockReloadAsync).not.toHaveBeenCalled();
+
+    // Leaving checkout triggers the pending reload
+    mockPathname = '/';
+    view.rerender(<MobileUpdateController />);
+    await waitFor(() => {
+      expect(mockReloadAsync).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('retries a deferred reload on a later safe transition if the first reload attempt rejects', async () => {
+    let resolveFetch: (() => void) | undefined;
+    mockFetchUpdateAsync.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+    mockReloadAsync
+      .mockRejectedValueOnce(new Error('reload failed transiently'))
+      .mockResolvedValueOnce(undefined);
+    mockResolveMobileUpdatePrompt.mockResolvedValue({
+      kind: 'ota-available',
+      message: 'A faster version is ready.',
+    });
+
+    const view = render(<MobileUpdateController />);
+    fireEvent.press(
+      await screen.findByRole('button', { name: 'accept update' })
+    );
+
+    mockPathname = '/checkout';
+    view.rerender(<MobileUpdateController />);
+    resolveFetch?.();
+    await waitFor(() => {
+      expect(screen.queryByText('prompt:ota-available')).toBeNull();
+    });
+
+    // First safe route triggers reload, which rejects and preserves pending reload
+    mockPathname = '/';
+    view.rerender(<MobileUpdateController />);
+    await waitFor(() => {
+      expect(mockReloadAsync).toHaveBeenCalledTimes(1);
+    });
+
+    // Next safe route transition retries the pending reload
+    mockPathname = '/categories';
+    view.rerender(<MobileUpdateController />);
+    await waitFor(() => {
+      expect(mockReloadAsync).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('does not reload if fetchUpdateAsync reports no new update or rollback', async () => {
+    (
+      mockFetchUpdateAsync as unknown as jest.Mock<
+        () => Promise<{ isNew: boolean; isRollBackToEmbedded: boolean }>
+      >
+    ).mockResolvedValue({
+      isNew: false,
+      isRollBackToEmbedded: false,
+    });
+    mockResolveMobileUpdatePrompt.mockResolvedValue({
+      kind: 'ota-available',
+      message: 'A faster version is ready.',
+    });
+
+    render(<MobileUpdateController />);
+    fireEvent.press(
+      await screen.findByRole('button', { name: 'accept update' })
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText('prompt:ota-available')).toBeNull();
+    });
+    expect(mockReloadAsync).not.toHaveBeenCalled();
+  });
+
+  it('respects dismiss cooldown for soft prompts on foreground, but not for rollBackToEmbedded', async () => {
+    mockResolveMobileUpdatePrompt
+      .mockResolvedValueOnce({
+        kind: 'ota-available',
+        message: 'A faster version is ready.',
+      })
+      .mockResolvedValueOnce({
+        kind: 'ota-available',
+        message: 'A faster version is ready.',
+      })
+      .mockResolvedValueOnce({
+        isRollBackToEmbedded: true,
+        kind: 'ota-available',
+        message: 'A faster version is ready.',
+      });
+
+    render(<MobileUpdateController />);
+    fireEvent.press(
+      await screen.findByRole('button', { name: 'dismiss update' })
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText('prompt:ota-available')).toBeNull();
+    });
+
+    // Foreground check returns soft ota-available -> suppressed by cooldown
+    requestMobileUpdateCheck('foreground');
+    await waitFor(() => {
+      expect(mockResolveMobileUpdatePrompt).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByText('prompt:ota-available')).toBeNull();
+
+    // Rollback directive bypasses cooldown
+    requestMobileUpdateCheck('foreground');
+    expect(await screen.findByText('prompt:ota-available')).toBeTruthy();
+  });
 });

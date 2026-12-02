@@ -40,8 +40,26 @@ interface ResolveMobileUpdatePromptInput {
   runtimeVersion: string | null | undefined;
 }
 
+const ALLOWED_STORE_URL_PROTOCOLS = new Set([
+  'https:',
+  'itms-apps:',
+  'market:',
+]);
+
 function hasText(value: string | null | undefined): value is string {
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+export function isSafeStoreUrl(
+  value: string | null | undefined
+): value is string {
+  if (!hasText(value)) return false;
+  try {
+    const parsed = new URL(value.trim());
+    return ALLOWED_STORE_URL_PROTOCOLS.has(parsed.protocol.toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 function resolvePolicyMetadata(
@@ -113,26 +131,26 @@ export async function resolveMobileUpdatePrompt(
     }
 
     if (policy.nativeUpdateRequired) {
-      if (!hasText(policy.storeUrl)) {
+      if (!isSafeStoreUrl(policy.storeUrl)) {
         return { kind: 'none' };
       }
 
       return {
         kind: 'native-required',
         message: policy.message ?? 'Install the latest app to continue.',
-        storeUrl: policy.storeUrl,
+        storeUrl: policy.storeUrl.trim(),
       };
     }
 
     if (policy.nativeUpdateRecommended) {
-      if (!hasText(policy.storeUrl)) {
+      if (!isSafeStoreUrl(policy.storeUrl)) {
         return { kind: 'none' };
       }
 
       return {
         kind: 'native-recommended',
         message: policy.message ?? 'A newer app version is available.',
-        storeUrl: policy.storeUrl,
+        storeUrl: policy.storeUrl.trim(),
       };
     }
 

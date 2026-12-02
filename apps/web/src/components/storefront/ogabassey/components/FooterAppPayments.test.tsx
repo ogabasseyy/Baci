@@ -79,7 +79,7 @@ describe('FooterAppPayments', () => {
     ).toHaveAttribute('href', PLAY_STORE_URL);
   });
 
-  it('renders optimized store badges with explicit intrinsic dimensions', () => {
+  it('renders optimized store badges with explicit intrinsic and CSS dimensions', () => {
     render(<FooterAppPayments />);
 
     const appStoreBadge = screen.getByRole('img', {
@@ -91,11 +91,16 @@ describe('FooterAppPayments', () => {
 
     expect(appStoreBadge).toHaveAttribute('data-width', '120');
     expect(appStoreBadge).toHaveAttribute('data-height', '40');
+    expect(appStoreBadge).toHaveClass('h-10', 'w-[120px]');
+    expect(appStoreBadge).not.toHaveClass('w-auto');
+
     expect(googlePlayBadge).toHaveAttribute('data-width', '135');
     expect(googlePlayBadge).toHaveAttribute('data-height', '40');
+    expect(googlePlayBadge).toHaveClass('h-10', 'w-[135px]');
+    expect(googlePlayBadge).not.toHaveClass('w-auto');
   });
 
-  it('ships the public SVG badge files referenced by the footer', () => {
+  it('ships the public SVG badge files with explicit width and height attributes', () => {
     for (const asset of PUBLIC_BADGE_ASSETS) {
       const badgeSource = readFileSync(
         resolve(process.cwd(), 'public', asset.path),
@@ -103,6 +108,12 @@ describe('FooterAppPayments', () => {
       );
 
       expect(badgeSource, `${asset.alt} should be an SVG`).toMatch(/<svg\b/);
+      expect(badgeSource, `${asset.alt} should declare explicit width`).toMatch(
+        /<svg\b[^>]*\bwidth="/
+      );
+      expect(badgeSource, `${asset.alt} should declare explicit height`).toMatch(
+        /<svg\b[^>]*\bheight="/
+      );
       expect(badgeSource, `${asset.alt} should not fall back to HTML`).not.toMatch(
         /<!doctype html/i
       );

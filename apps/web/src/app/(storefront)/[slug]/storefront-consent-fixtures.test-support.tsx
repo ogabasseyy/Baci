@@ -29,8 +29,11 @@ export function shell(children: ReactNode) {
     </StorefrontShellFrame>
   );
 }
-export function revealPrompt() {
-  act(() => vi.advanceTimersByTime(1000));
+export async function revealPrompt() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+  act(() => vi.advanceTimersByTime(2500));
 }
 export function triggerDeferredPixels() {
   act(() => {

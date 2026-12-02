@@ -96,7 +96,7 @@ describe('getOgabasseyImageFormatProps', () => {
     expect(result.imgProps.srcSet).not.toContain('format=avif');
   });
 
-  it('returns a valid imgProps and a null avifSource for a placeholder src', () => {
+  it('inlines /placeholder.svg as a data URI with null avifSource and no srcSet so missing product images never 404', () => {
     const result = getOgabasseyImageFormatProps({
       src: '/placeholder.svg',
       width: 800,
@@ -107,6 +107,8 @@ describe('getOgabasseyImageFormatProps', () => {
 
     expect(result.avifSource).toBeNull();
     expect(result.imgProps.alt).toBe('Placeholder');
+    expect(result.imgProps.src).toMatch(/^data:image\/svg\+xml,/);
+    expect(result.imgProps.srcSet).toBeUndefined();
   });
 
   it('returns avifSource as the format=avif twin of imgProps.srcSet for a real OgaBassey CDN product src through the real image loader', () => {

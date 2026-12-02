@@ -106,7 +106,7 @@ describe('storefront CSS partitioning (route layouts and delta sheets)', () => {
       /@source\s+["'][^"']*components\/ui\/card\.tsx["']/
     );
     expect(blogPostCss).toMatch(
-      /@import\s+["']tailwindcss\/utilities["']\s+source\(none\)/
+      /@import\s+["']tailwindcss\/utilities["']\s+(?:layer\(utilities\)\s+)?source\(none\)/
     );
     expect(blogPostCss).not.toMatch(
       /@import\s+["']\.\/storefront-foundation\.css["']/

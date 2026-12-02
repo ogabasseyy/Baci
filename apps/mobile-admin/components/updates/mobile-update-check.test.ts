@@ -14,7 +14,9 @@ const baseInput = {
 };
 
 function createCheckForUpdateMock() {
-  return vi.fn<() => Promise<{ isAvailable?: boolean }>>();
+  return vi.fn<
+    () => Promise<{ isAvailable?: boolean; isRollBackToEmbedded?: boolean }>
+  >();
 }
 
 function createFetchPolicyMock() {
@@ -138,8 +140,11 @@ describe('resolveMobileUpdatePrompt', () => {
     expect(checkForUpdateAsync).not.toHaveBeenCalled();
   });
 
-  it('fails open when a recommended native update has no store URL', async () => {
-    const checkForUpdateAsync = createCheckForUpdateMock();
+  it('fails open when a recommended native update has no store URL and no rollback directive exists', async () => {
+    const checkForUpdateAsync = createCheckForUpdateMock().mockResolvedValue({
+      isAvailable: true,
+      isRollBackToEmbedded: false,
+    });
 
     const result = await resolveMobileUpdatePrompt({
       ...baseInput,
@@ -158,7 +163,7 @@ describe('resolveMobileUpdatePrompt', () => {
     });
 
     expect(result.kind).toBe('none');
-    expect(checkForUpdateAsync).not.toHaveBeenCalled();
+    expect(checkForUpdateAsync).toHaveBeenCalledTimes(1);
   });
 
   it('returns ota-available when policy is clear and Expo reports an available update', async () => {

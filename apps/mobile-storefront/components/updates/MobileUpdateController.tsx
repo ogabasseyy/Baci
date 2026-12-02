@@ -57,11 +57,18 @@ async function runMobileUpdateCheck(params: {
   pendingReloadRef: { current: boolean };
   setPrompt: (prompt: MobileUpdatePrompt) => void;
 }) {
-  if (
-    params.inFlightRef.current ||
-    params.hasPrompt ||
-    params.pendingReloadRef.current
-  ) {
+  if (params.pendingReloadRef.current) {
+    if (!shouldDeferMobileUpdatePrompt(params.latestPathnameRef.current)) {
+      params.pendingReloadRef.current = false;
+      void Updates.reloadAsync().catch((error) => {
+        params.pendingReloadRef.current = true;
+        log.warn('Deferred OTA reload failed', error);
+      });
+    }
+    return;
+  }
+
+  if (params.inFlightRef.current || params.hasPrompt) {
     return;
   }
   params.inFlightRef.current = true;
@@ -74,6 +81,12 @@ async function runMobileUpdateCheck(params: {
       checkForUpdateAsync: Updates.checkForUpdateAsync,
       isOtaEnabled: canUseOtaUpdates(),
       nativeVersion: Application.nativeApplicationVersion,
+      onRejectedStoreUrl: (kind, storeUrl) => {
+        log.warn('Rejected invalid store URL in mobile release policy', {
+          kind,
+          hasStoreUrl: Boolean(storeUrl?.trim()),
+        });
+      },
       pathname: params.pathname,
       platform: getSupportedPlatform(),
       runtimeVersion: Updates.runtimeVersion,
@@ -111,6 +124,9 @@ async function runMobileUpdateCheck(params: {
 
 // Hoisted: try/finally in a component body blocks React Compiler.
 async function applyMobileUpdateAction(params: {
+  dismissedAtRef: {
+    current: Partial<Record<MobileUpdatePrompt['kind'], number>>;
+  };
   isApplyingRef: { current: boolean };
   latestPathnameRef: { current: string | null | undefined };
   pendingReloadRef: { current: boolean };
@@ -151,6 +167,7 @@ async function applyMobileUpdateAction(params: {
     }
 
     if (params.prompt.kind === 'native-recommended') {
+      params.dismissedAtRef.current['native-recommended'] = Date.now();
       params.setPrompt(null);
     }
   } catch (error) {
@@ -214,7 +231,7 @@ export function MobileUpdateController() {
   useEffect(() => {
     if (shouldDeferMobileUpdatePrompt(pathname)) {
       hasDeferredCheckRef.current = true;
-      if (prompt !== null && !isApplyingRef.current) {
+      if (prompt !== null) {
         setPrompt(null);
       }
       return;
@@ -238,6 +255,7 @@ export function MobileUpdateController() {
   const handleAccept = async () => {
     if (!prompt) return;
     await applyMobileUpdateAction({
+      dismissedAtRef,
       isApplyingRef,
       latestPathnameRef,
       pendingReloadRef,

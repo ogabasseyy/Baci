@@ -1,8 +1,51 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import {
+  type ComponentType,
+  type ReactNode,
+  useEffect,
+  useState,
+} from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NormalizedProductDetails } from './product-details-helpers';
 import type { ProductDetailsActiveTab } from './use-product-details-state';
+
+const dynamicSpy = vi.hoisted(() => ({
+  loaderCalls: 0,
+  options: undefined as
+    | { loading?: () => ReactNode; ssr?: boolean }
+    | undefined,
+}));
+
+vi.mock('next/dynamic', () => ({
+  default: <P extends Record<string, unknown>>(
+    loader: () => Promise<ComponentType<P> | { default: ComponentType<P> }>,
+    options?: { loading?: () => ReactNode; ssr?: boolean }
+  ) => {
+    dynamicSpy.options = options;
+    return function DynamicMock(props: P) {
+      const [Loaded, setLoaded] = useState<ComponentType<P> | null>(null);
+      useEffect(() => {
+        let cancelled = false;
+        dynamicSpy.loaderCalls += 1;
+        void loader().then((mod) => {
+          if (!cancelled) {
+            const Resolved =
+              typeof mod === 'function' ? mod : mod.default;
+            setLoaded(() => Resolved);
+          }
+        });
+        return () => {
+          cancelled = true;
+        };
+      }, []);
+
+      if (!Loaded) {
+        return options?.loading ? <>{options.loading()}</> : null;
+      }
+      return <Loaded {...props} />;
+    };
+  },
+}));
 
 // ProductComparisonTable has its own hooks/network calls — stub it out
 vi.mock('../../components/ProductComparisonTable', () => ({
@@ -322,23 +365,36 @@ describe('ProductDetailsTabs — reviews tab panel', () => {
 // ---------------------------------------------------------------------------
 
 describe('ProductDetailsTabs — compare tab panel', () => {
-  it('renders the compare tabpanel when activeTab is "compare"', () => {
+  beforeEach(() => {
+    dynamicSpy.loaderCalls = 0;
+  });
+
+  it('defers loading ProductComparisonTable until the compare tab is active', () => {
+    expect(dynamicSpy.options?.ssr).toBe(false);
+    expect(typeof dynamicSpy.options?.loading).toBe('function');
+
+    renderTabs('description');
+    renderTabs('specs');
+    renderTabs('reviews');
+
+    expect(dynamicSpy.loaderCalls).toBe(0);
+    expect(
+      screen.queryByRole('table', { name: /comparison table/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('renders the compare tabpanel and lazy-loads ProductComparisonTable when activeTab is "compare"', async () => {
     renderTabs('compare');
 
     expect(
       screen.getByRole('tabpanel', { name: /compare/i })
     ).toBeInTheDocument();
-  });
-
-  it('renders the ProductComparisonTable stub inside the compare panel', () => {
-    renderTabs('compare');
-
-    expect(screen.getByRole('table', { name: /comparison table/i })).toBeInTheDocument();
-  });
-
-  it('does not render the compare panel when description tab is active', () => {
-    renderTabs('description');
-
-    expect(screen.queryByRole('table', { name: /comparison table/i })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('status', { name: /loading comparison table/i })
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: /comparison table/i })
+    ).toBeInTheDocument();
+    expect(dynamicSpy.loaderCalls).toBe(1);
   });
 });

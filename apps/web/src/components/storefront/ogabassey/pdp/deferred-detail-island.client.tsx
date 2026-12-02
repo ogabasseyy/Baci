@@ -42,8 +42,9 @@ export function OgabasseyPdpDeferredDetailClient({
   storeSlug,
 }: OgabasseyPdpDeferredDetailClientProps) {
   const { ref, isActive } = useViewportActivation<HTMLDivElement>({
-    rootMargin: '400px 0px',
-    timeoutMs: 1600,
+    deferUntilLcp: true,
+    rootMargin: '200px 0px',
+    timeoutMs: 0,
   });
   const [DetailComponent, setDetailComponent] =
     useState<DeferredTabsComponent | null>(null);

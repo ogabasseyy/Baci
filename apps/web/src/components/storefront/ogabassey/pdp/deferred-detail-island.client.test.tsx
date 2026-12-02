@@ -49,6 +49,28 @@ describe('OgabasseyPdpDeferredDetailClient', () => {
     mockUseViewportActivation.mockReset();
   });
 
+  it('defers viewport activation until after LCP with a 200px margin and no timeout backstop', () => {
+    mockUseViewportActivation.mockReturnValue({
+      ref: { current: null },
+      isActive: false,
+    });
+
+    render(
+      <OgabasseyPdpDeferredDetailClient
+        descriptionSlot={<p>Server description.</p>}
+        productData={productData}
+        storeSlug="ogabassey"
+      />
+    );
+
+    expect(mockUseViewportActivation).toHaveBeenCalledWith({
+      deferUntilLcp: true,
+      rootMargin: '200px 0px',
+      timeoutMs: 0,
+    });
+    expect(screen.getByText('Server description.')).toBeInTheDocument();
+  });
+
   it('does not import or render deferred tabs before viewport activation', () => {
     mockUseViewportActivation.mockReturnValue({
       ref: { current: null },

@@ -3,7 +3,9 @@
 import { readBoundedUtf8 } from './bounded-input.mjs';
 import { compileExperienceWorkerRelease } from './tools/experience-runner/storefront-compiler-bridge.mjs';
 
-const payload = JSON.parse(await readBoundedUtf8(process.stdin));
+const payload = JSON.parse(
+  await readBoundedUtf8(process.stdin, 26 * 1024 * 1024)
+);
 if (
   !payload ||
   typeof payload !== 'object' ||

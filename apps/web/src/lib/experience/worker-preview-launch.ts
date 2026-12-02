@@ -3,6 +3,7 @@ import type {
   ExperienceManifest,
   PublicBootstrap,
 } from '@baci/shared/experience';
+import { remapReservedCatalogAssetId } from '@baci/storefront-compiler';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { startWorkerPreviewHarness } from '../../../tools/experience-runner/worker-preview-harness';
 import {
@@ -78,6 +79,16 @@ export async function consumeWorkerPreviewLaunch(
           .filter((r) => r.path.startsWith('assets/'))
           .map((r) => [r.path.slice(7), r.url])
       );
+      const occupiedIds = new Set(declaredAssetIds);
+      for (const asset of input.manifest.assets) {
+        if (!asset.assetId.startsWith('catalog-product-')) continue;
+        const mapped = remapReservedCatalogAssetId(asset.assetId, occupiedIds);
+        occupiedIds.add(mapped);
+        declaredAssetIds.add(mapped);
+        if (assetEntries[asset.assetId]) {
+          assetEntries[mapped] = assetEntries[asset.assetId];
+        }
+      }
       bootstrap = {
         ...buildPublicBootstrap(
           fresh.route,

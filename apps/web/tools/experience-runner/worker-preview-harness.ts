@@ -22,6 +22,7 @@ import {
   runWithDeadline,
   safeTokenEquals,
   sanitizeWorkerHeaders,
+  sanitizeWorkerResponseHeaders,
   serveStaticReleaseAsset,
 } from './worker-preview-helpers';
 
@@ -183,9 +184,7 @@ export async function startWorkerPreviewHarness(
         timeoutMs,
         () => void disposeRuntime()
       );
-      const outHeaders = new Headers();
-      for (const [k, v] of mfRes.headers.entries()) outHeaders.set(k, v);
-      outHeaders.set('cache-control', 'private, no-store');
+      const outHeaders = sanitizeWorkerResponseHeaders(mfRes.headers);
       if (queryToken) {
         const secureAttr = url.protocol === 'https:' ? '; Secure' : '';
         outHeaders.append(

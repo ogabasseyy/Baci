@@ -11,10 +11,38 @@ import {
   compileStorefrontTailwindCss,
   compileStorefrontWorker,
   isProhibitedImportSpecifier,
+  remapReservedCatalogAssetId,
   validateAndNormalizeMerchantCss,
   type WorkerStorefrontManifest,
 } from '@baci/storefront-compiler';
 import { parseExperienceManifest } from '../../src/schemas/experience-manifest';
+
+function buildManifestAssetAliasTable(
+  assets: ExperienceManifest['assets']
+): Record<string, string> {
+  const occupied = new Set(assets.map((a) => a.assetId));
+  const aliases: Record<string, string> = {};
+  for (const asset of assets) {
+    if (!asset.assetId.startsWith('catalog-product-')) continue;
+    const mapped = remapReservedCatalogAssetId(asset.assetId, occupied);
+    occupied.add(mapped);
+    aliases[asset.assetId] = mapped;
+  }
+  return aliases;
+}
+
+function rewriteRemappedAssetPaths(
+  content: string,
+  aliases: Readonly<Record<string, string>>
+): string {
+  const entries = Object.entries(aliases);
+  if (entries.length === 0) return content;
+  return content.replace(
+    /\/assets\/(catalog-product-[a-z0-9-]{1,64})(?![a-z0-9-])/g,
+    (full, origId: string) =>
+      aliases[origId] ? `/assets/${aliases[origId]}` : full
+  );
+}
 
 const TAILWIND_IMPORT_RE =
   /@import\s+(?:url\(\s*(?:['"]tailwindcss(?:\/[^'"]*)?['"]|tailwindcss(?:\/[^\s)]*)?)\s*\)|['"]tailwindcss(?:\/[^'"]*)?['"])/i;
@@ -80,9 +108,10 @@ export function toWorkerStorefrontManifest(
     versionRef: 'platform-pinned' as const,
   }));
 
+  const assetAliases = buildManifestAssetAliasTable(parsed.assets);
   const files = parsed.files.map((file) => ({
     path: file.path,
-    content: file.content,
+    content: rewriteRemappedAssetPaths(file.content, assetAliases),
   }));
 
   return {
@@ -100,7 +129,7 @@ export function toWorkerStorefrontManifest(
       view: route.view,
     })),
     assets: parsed.assets.map((asset) => ({
-      assetId: asset.assetId,
+      assetId: assetAliases[asset.assetId] ?? asset.assetId,
       alt: asset.alt || asset.assetId,
     })),
     themeTokens: input.themeTokens ?? {
@@ -181,7 +210,9 @@ export function compileExperienceWorkerRelease(
   input: ExperienceWorkerCompileInput
 ): Promise<CompiledStorefrontRelease> {
   const parsed = parseExperienceManifest(input.manifest);
+  const assetIdAliases = buildManifestAssetAliasTable(parsed.assets);
   return compileStorefrontWorker(toWorkerStorefrontManifest(input), {
     entryOverlaySource: buildBridgeEntryAdapterSource(parsed.routes),
+    ...(Object.keys(assetIdAliases).length > 0 ? { assetIdAliases } : {}),
   });
 }

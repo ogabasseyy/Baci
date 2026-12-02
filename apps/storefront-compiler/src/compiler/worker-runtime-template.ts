@@ -13,8 +13,9 @@ export function buildWorkerSsrEntrySource(options: {
   manifest: WorkerStorefrontManifest;
   cssAssetPath: string;
   clientAssetPath: string;
+  assetsMap?: Readonly<Record<string, string>>;
 }): string {
-  const { manifest, cssAssetPath, clientAssetPath } = options;
+  const { manifest, cssAssetPath, clientAssetPath, assetsMap } = options;
   const entryImportPath = `./${manifest.entry}`;
   const themeTokensJson = JSON.stringify(manifest.themeTokens);
   const declaredRoutesJson = JSON.stringify(manifest.routes);
@@ -26,9 +27,10 @@ export function buildWorkerSsrEntrySource(options: {
       ? `https://${manifest.merchantSlug}.mybaci.store`
       : `https://${manifest.merchantSlug}.usebaci.com`);
   const assetsMapJson = JSON.stringify(
-    Object.fromEntries(
-      manifest.assets.map((a) => [a.assetId, `/assets/${a.assetId}`])
-    )
+    assetsMap ??
+      Object.fromEntries(
+        manifest.assets.map((a) => [a.assetId, `/assets/${a.assetId}`])
+      )
   );
 
   return `

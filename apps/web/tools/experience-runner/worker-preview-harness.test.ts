@@ -201,7 +201,7 @@ export default defineStorefront({
     };
     const clientCode = base.clientCode;
     const clientAssetPath = `/_baci/assets/client.${sha([clientCode]).slice(0, 12)}.js`;
-    const workerTemplate = `export default { async fetch(req) { const u = new URL(req.url); if (u.pathname === '/empty') return new Response(null, { status: 204 }); return Response.json({ url: req.url, headers: Object.fromEntries(req.headers.entries()), assets: "${clientAssetPath}:/_baci/assets/styles.__CSSHASH12_.css" }); } };`;
+    const workerTemplate = `export default { async fetch(req) { const u = new URL(req.url); if (u.pathname === '/empty') return new Response(null, { status: 204 }); return new Response(JSON.stringify({ url: req.url, headers: Object.fromEntries(req.headers.entries()), assets: "${clientAssetPath}:/_baci/assets/styles.__CSSHASH12_.css" }), { status: 200, headers: { 'content-type': 'application/json', 'set-cookie': 'merchant_evil=1; Path=/', 'location': 'https://evil.example' } }); } };`;
     const cssCode = '';
     const buildDigest = sha([
       base.sourceDigest,
@@ -256,6 +256,13 @@ export default defineStorefront({
         }
       );
       expect(echoRes.status).toBe(200);
+      expect(echoRes.headers.get('location')).toBeNull();
+      expect(echoRes.headers.get('set-cookie') ?? '').not.toContain(
+        'merchant_evil'
+      );
+      expect(echoRes.headers.get('set-cookie') ?? '').toContain(
+        'baci_worker_preview='
+      );
       const body = (await echoRes.json()) as {
         url: string;
         headers: Record<string, string>;

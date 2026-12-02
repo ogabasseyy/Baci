@@ -79,7 +79,7 @@ export function verifyCompiledWorkerRelease(
     CSS_PATH_PLACEHOLDER
   );
   const cssTemplate = release.cssCode.replace(
-    /\/published\/([a-z0-9-]+)\/([a-f0-9]{64})\/assets\//gi,
+    /\/published\/([a-z0-9-]+)\/([a-f0-9]{64})\/assets\//g,
     (full, slug: string, dig: string) =>
       dig === release.buildDigest
         ? `/published/${slug}/__BACI_BUILD_DIGEST__/assets/`

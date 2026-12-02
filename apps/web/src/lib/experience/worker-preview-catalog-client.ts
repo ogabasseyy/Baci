@@ -225,6 +225,15 @@ export function createBootstrapEdgeCatalogClient(
           !dbRes.error && dbRes.data && typeof dbRes.data === 'object'
             ? (dbRes.data as Record<string, unknown>)
             : null;
+        if (d && d.merchantId === merchantId && Number(d.generation) <= 0) {
+          return {
+            data: {
+              ...(local.data as Record<string, unknown>),
+              unpublishedFallback: true,
+            },
+            error: null,
+          };
+        }
         if (
           d &&
           d.merchantId === merchantId &&

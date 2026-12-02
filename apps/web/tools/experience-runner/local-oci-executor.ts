@@ -123,15 +123,16 @@ export async function runLocalQualification(
   payload: unknown,
   transport: LocalTransport = localTransport
 ): Promise<{ output: unknown; wallMs: number; jobId: string }> {
-  const input = JSON.stringify(payload);
-  if (Buffer.byteLength(input) > 8 * 1024 * 1024)
-    throw new Error('Input budget');
-  const name = `baci-experience-${randomUUID()}`;
   const isBuild =
     kind === 'compile' ||
     kind === 'prerender' ||
     kind === 'prerender-build' ||
     kind === 'storefront-worker-build';
+  const input = JSON.stringify(payload);
+  // Build inputs carry up to 4 MiB UTF-8 source (26 MiB worst-case JSON-escaped wire cap).
+  if (Buffer.byteLength(input) > (isBuild ? 26 : 8) * 1024 * 1024)
+    throw new Error('Input budget');
+  const name = `baci-experience-${randomUUID()}`;
   const root = isBuild ? 'node24' : 'browser';
   const entry =
     kind === 'performance'

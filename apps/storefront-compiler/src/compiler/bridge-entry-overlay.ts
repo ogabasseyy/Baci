@@ -70,7 +70,52 @@ export default BaciBridgeEntryAdapter;
 }
 
 import { StorefrontCompilerError } from './closed-graph-plugin';
+import { sha256Hex } from './manifest-source-digest';
 
+export function remapReservedCatalogAssetId(
+  assetId: string,
+  occupiedIds: ReadonlySet<string>
+): string {
+  if (!assetId.startsWith('catalog-product-')) return assetId;
+  const base = `m-catprod-${sha256Hex([assetId]).slice(0, 16)}`;
+  let candidate = base;
+  let suffix = 2;
+  while (occupiedIds.has(candidate)) {
+    candidate = `${base}-${suffix++}`;
+  }
+  return candidate;
+}
+
+export function buildDeclaredAssetsMap(
+  declaredAssetIds: ReadonlySet<string>,
+  assetIdAliases?: Readonly<Record<string, string>>
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const id of declaredAssetIds) {
+    map[id] = `/assets/${id}`;
+  }
+  if (assetIdAliases) {
+    for (const [origId, mappedId] of Object.entries(assetIdAliases)) {
+      if (
+        !origId.startsWith('catalog-product-') ||
+        !/^[a-z0-9-]{1,80}$/.test(origId) ||
+        !declaredAssetIds.has(mappedId)
+      ) {
+        throw new StorefrontCompilerError(
+          'GRAPH_ESCAPE_BLOCKED',
+          `Invalid assetIdAliases entry "${origId}"`
+        );
+      }
+      map[origId] = `/assets/${mappedId}`;
+    }
+  }
+  return map;
+}
+
+/**
+ * Enforces exact whole-body template equivalence for entryOverlaySource.
+ * Never relax to prefix/header-only matching.
+ */
 export function assertTrustedBridgeOverlaySource(source: string): void {
   if (
     typeof source !== 'string' ||

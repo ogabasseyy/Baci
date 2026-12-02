@@ -142,6 +142,7 @@ describe('closed-graph-plugin', () => {
         path.join(sdkDir, 'package.json'),
         JSON.stringify({
           name: '@baci/experience-sdk',
+          type: 'module',
           exports: { '.': './src/index.ts' },
         })
       );
@@ -152,7 +153,7 @@ describe('closed-graph-plugin', () => {
 
       writeFileSync(
         path.join(sdkDir, 'src/index.ts'),
-        'export function createCommerceClient() { return {}; }\n'
+        'export function CommerceProvider() { return null; }\nexport function createCommerceClient() { return {}; }\n'
       );
       // Default allowlist pins ['/opt/experience'] only, so an unpinned @baci/web ancestor is rejected
       expect(() => resolveCompilerPackageRoot(nestedWorkerDir)).toThrow(

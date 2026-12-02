@@ -6,7 +6,8 @@ import { experienceError } from '../src/schemas/experience-tool-results';
 import { isExperienceTool } from '../src/schemas/experience-tools';
 
 const MAX_RESPONSE = 131072;
-const EXPERIENCE_SOURCE_REQUEST_BYTES = 8 * 1024 * 1024;
+// Worst-case 6x JSON \u00XX expansion of 4 MiB UTF-8 source + 2 MiB JSON envelope.
+const EXPERIENCE_SOURCE_REQUEST_BYTES = 26 * 1024 * 1024;
 const EXPERIENCE_CHUNK_REQUEST_BYTES = 131072;
 
 function resolveBackendRequestBudget(tool: ConnectorToolName): number {

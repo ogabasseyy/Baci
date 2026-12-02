@@ -185,7 +185,8 @@ function normalizeHostBootstrapProduct(p, assetsTarget, fallbackCategory, enrich
   const hasExplicitImgUrl = typeof p.imageUrl === 'string';
   const hasImgUrl = hasExplicitImgUrl && p.imageUrl.length > 0;
   const aid = isAssetDeclared(rawAid) && hasImgUrl ? '' : rawAid;
-  const selectedAid = hasImgUrl ? aid || \`catalog-product-\${pid || pslug || 'item'}\` : aid;
+  const candidateCatAid = \`catalog-product-\${pid || pslug || 'item'}\`;
+  const selectedAid = hasImgUrl ? aid || (isAssetDeclared(candidateCatAid) ? \`catalog:product:\${pid || pslug || 'item'}\` : candidateCatAid) : aid;
   if (hasImgUrl && !isAssetDeclared(selectedAid)) assetsTarget[selectedAid] = p.imageUrl;
   const resolvedImg = hasExplicitImgUrl ? p.imageUrl : aid && typeof assetsTarget[aid] === 'string' ? assetsTarget[aid] : existing?.imageUrl || '';
   const resolvedImageAlt =

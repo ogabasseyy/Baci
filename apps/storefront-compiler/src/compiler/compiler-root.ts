@@ -11,6 +11,12 @@ function readPkgJson(dir: string): Record<string, unknown> | undefined {
   }
 }
 
+const ALLOWED_SDK_ENTRY_PATHS = new Set(['./src/index.ts', './dist/index.js']);
+const EXPORT_COMMERCE_PROVIDER_RE =
+  /export\s+(?:\{[^}]*\bCommerceProvider\b|\bfunction\s+CommerceProvider\b)/;
+const EXPORT_CREATE_CLIENT_RE =
+  /export\s+(?:\{[^}]*\bcreateCommerceClient\b|\bfunction\s+createCommerceClient\b)/;
+
 function hasVerifiedSandboxSdk(rootReal: string): boolean {
   try {
     const sdkPkgReal = realpathSync(
@@ -20,16 +26,24 @@ function hasVerifiedSandboxSdk(rootReal: string): boolean {
     const sdkDir = path.dirname(sdkPkgReal);
     const pkg = JSON.parse(readFileSync(sdkPkgReal, 'utf8')) as {
       name?: unknown;
+      type?: unknown;
       exports?: Record<string, unknown>;
     };
     const relEntry = pkg.exports?.['.'];
-    if (pkg.name !== '@baci/experience-sdk' || typeof relEntry !== 'string') {
+    if (
+      pkg.name !== '@baci/experience-sdk' ||
+      pkg.type !== 'module' ||
+      typeof relEntry !== 'string' ||
+      !ALLOWED_SDK_ENTRY_PATHS.has(relEntry)
+    ) {
       return false;
     }
     const entryReal = realpathSync(path.resolve(sdkDir, relEntry));
+    if (!entryReal.startsWith(`${sdkDir}${path.sep}`)) return false;
+    const entrySource = readFileSync(entryReal, 'utf8');
     return (
-      entryReal.startsWith(`${sdkDir}${path.sep}`) &&
-      readFileSync(entryReal, 'utf8').includes('createCommerceClient')
+      EXPORT_COMMERCE_PROVIDER_RE.test(entrySource) &&
+      EXPORT_CREATE_CLIENT_RE.test(entrySource)
     );
   } catch {
     return false;

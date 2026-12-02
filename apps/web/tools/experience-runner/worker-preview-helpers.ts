@@ -20,6 +20,16 @@ const SAFE_WORKER_HEADERS = [
   'user-agent',
 ] as const;
 
+const SAFE_WORKER_RESPONSE_HEADERS = [
+  'content-language',
+  'content-security-policy',
+  'content-type',
+  'referrer-policy',
+  'vary',
+  'x-content-type-options',
+  'x-robots-tag',
+] as const;
+
 export const BODYLESS_STATUSES: ReadonlySet<number> = new Set([
   101, 204, 205, 304,
 ]);
@@ -66,6 +76,21 @@ export function sanitizeWorkerHeaders(
     safe[name] = val;
   }
   return safe;
+}
+
+export function sanitizeWorkerResponseHeaders(workerHeaders: {
+  get(name: string): string | null;
+}): Headers {
+  const out = new Headers();
+  for (const name of SAFE_WORKER_RESPONSE_HEADERS) {
+    const val = workerHeaders.get(name);
+    if (val !== null) out.set(name, val);
+  }
+  out.set('cache-control', 'private, no-store');
+  if (!out.has('x-content-type-options')) {
+    out.set('x-content-type-options', 'nosniff');
+  }
+  return out;
 }
 
 export function matchDeclaredAssetId(

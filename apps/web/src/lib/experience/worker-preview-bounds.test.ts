@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import { compileExperienceWorkerRelease } from '../../../tools/experience-runner/storefront-compiler-bridge';
 import { startWorkerPreviewHarness } from '../../../tools/experience-runner/worker-preview-harness';
+import { createBootstrapEdgeCatalogClient } from './worker-preview-catalog-client';
 import { enrichWorkerPreviewCategoryMemberships } from './worker-preview-categories';
 import {
   injectWorkerPreviewBootstrapState,
@@ -237,5 +238,61 @@ describe('worker-preview bounds, deadlines, and actor/cookie hardening', () => {
     } finally {
       await harness.close();
     }
+  });
+
+  it('preserves owner bootstrap on unpublished generation-0 stores and remaps catalog-product-* manifest assets', async () => {
+    const bootstrap = createBootstrapFixture();
+    const unpubRpc = {
+      rpc: vi.fn(async () => ({
+        data: {
+          merchantId: MERCHANT_ID,
+          generation: 0,
+          availabilityGeneration: 0,
+          categoryExists: false,
+          products: [],
+          facets: { brands: [], conditions: [], totalMatches: 0 },
+        },
+        error: null,
+      })),
+    };
+    const client = createBootstrapEdgeCatalogClient(
+      MERCHANT_ID,
+      bootstrap,
+      unpubRpc
+    );
+    const snap = await snapshotWorkerPreviewCatalog(
+      { merchantId: MERCHANT_ID },
+      bootstrap,
+      {},
+      client
+    );
+    expect(snap.products.map((p) => p.id)).toEqual(['boot-prod-1']);
+    expect(snap.incomplete).toBe(true);
+
+    const reservedRelease = await compileExperienceWorkerRelease({
+      merchantSlug: 'orbit-gadgets',
+      mode: 'full-code',
+      hostOrigin: 'https://orbit-gadgets.mybaci.store',
+      manifest: {
+        format: 'baci.experience/v2',
+        runtime: 'react-browser-sandbox/v1',
+        sdkVersion: 'commerce-bridge/v1',
+        entry: 'app.tsx',
+        files: [
+          {
+            path: 'app.tsx',
+            content:
+              'import { useAssetUrl } from "@baci/experience-sdk"; export default function App() { const hero = useAssetUrl("catalog-product-hero"); return <main><img src="/assets/catalog-product-hero" alt="H1" /><img src={hero ?? ""} alt="H2" /></main>; }',
+          },
+        ],
+        packages: [
+          { name: '@baci/experience-sdk', versionRef: 'platform-pinned' },
+        ],
+        routes: [{ path: '/', view: 'home' }],
+        assets: [{ assetId: 'catalog-product-hero', alt: 'Reserved Hero' }],
+        capabilities: ['catalog.read'],
+      },
+    });
+    expect(reservedRelease.buildDigest).toMatch(/^[a-f0-9]{64}$/);
   });
 });

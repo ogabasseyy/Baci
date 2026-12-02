@@ -22,7 +22,8 @@ const allowedOrigins = new Set([
   'https://mcp.usebaci.com',
 ]);
 const DEFAULT_MCP_REQUEST_BYTES = 65536;
-const EXPERIENCE_SOURCE_REQUEST_BYTES = 8 * 1024 * 1024;
+// Worst-case 6x JSON \u00XX expansion of 4 MiB UTF-8 source + 2 MiB JSON-RPC envelope.
+const EXPERIENCE_SOURCE_REQUEST_BYTES = 26 * 1024 * 1024;
 const EXPERIENCE_CHUNK_REQUEST_BYTES = 131072;
 
 function resolveAllowedMcpBodyBytes(

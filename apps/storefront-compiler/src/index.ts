@@ -6,6 +6,7 @@ export {
 export {
   assertTrustedBridgeOverlaySource,
   buildBridgeEntryAdapterSource,
+  remapReservedCatalogAssetId,
 } from './compiler/bridge-entry-overlay';
 export {
   type CompiledStorefrontRelease,

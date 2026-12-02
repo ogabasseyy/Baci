@@ -11,19 +11,14 @@ import {
   enrichWorkerPreviewProductDescriptions,
   mapPreviewAssetUrl,
 } from './worker-preview-descriptions';
-import {
-  injectWorkerPreviewBootstrapState,
-  normalizeWorkerCssForPreviewVault,
-  resolveOwnedMerchantSlug,
-  rewriteWorkerPreviewAssetUrls,
-} from './worker-preview-html';
+import { enrichUnpublishedOwnerDraftProducts } from './worker-preview-unpublished';
 
 export {
   injectWorkerPreviewBootstrapState,
   normalizeWorkerCssForPreviewVault,
   resolveOwnedMerchantSlug,
   rewriteWorkerPreviewAssetUrls,
-};
+} from './worker-preview-html';
 
 export interface PreviewCatalogFacetBucket {
   value: string;
@@ -160,6 +155,20 @@ export async function snapshotWorkerPreviewCatalog(
           res.data && typeof res.data === 'object'
             ? (res.data as Record<string, unknown>)
             : null;
+        if (
+          payload &&
+          (payload.unpublishedFallback === true ||
+            ('generation' in payload && Number(payload.generation) <= 0))
+        ) {
+          const ownerDraft = await enrichUnpublishedOwnerDraftProducts({
+            merchantId: ctx.merchantId,
+            byId,
+            supabase: ctx.supabase,
+            deadlineAt,
+          });
+          if (!ownerDraft.complete) incomplete = true;
+          break;
+        }
         const rows = Array.isArray(payload?.products) ? payload.products : [];
         let newOnPage = 0;
         for (const raw of rows) {

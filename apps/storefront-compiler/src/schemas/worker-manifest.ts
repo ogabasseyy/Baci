@@ -33,10 +33,17 @@ export {
 const utf8ByteLength = (value: string): number =>
   new TextEncoder().encode(value).length;
 
+/**
+ * Source, bundle, and runsc compile-sandbox budgets (paired with oci-policy.ts:
+ * 2048 MiB memory/swap cap, 1 vCPU quota, 60s hard wall-clock deadline, 26 MiB JSON wire cap).
+ */
 export const WORKER_COMPILER_LIMITS = {
   maxFiles: 128,
   maxFileBytes: 512 * 1024,
   maxTotalSourceBytes: 4 * 1024 * 1024,
+  maxJsonWireBytes: 26 * 1024 * 1024,
+  maxCompileWallClockMs: 60_000,
+  maxCompileMemoryMiB: 2048,
   maxRoutes: 128,
   maxAssets: 128,
   maxCspOriginsPerDirective: 16,

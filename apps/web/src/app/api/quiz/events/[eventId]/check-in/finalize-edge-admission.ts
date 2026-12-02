@@ -149,7 +149,7 @@ export async function finalizePostCommitEdgeAdmission(params: {
         ? (hashNormalizedQuizEmail((row as { email: string }).email) ??
           undefined)
         : undefined;
-    if (currentEmailHash) effectiveEmailHash = currentEmailHash;
+    effectiveEmailHash = currentEmailHash;
   }
 
   if (params.customerId !== params.reserved.customerId) {
@@ -187,10 +187,7 @@ export async function finalizePostCommitEdgeAdmission(params: {
     return { ok: true, emailHash: effectiveEmailHash };
   }
 
-  if (
-    effectiveEmailHash &&
-    effectiveEmailHash !== params.preReservedEmailHash
-  ) {
+  if (effectiveEmailHash !== params.preReservedEmailHash) {
     const resync = await syncOriginAdmissionToEdge({
       edgeBaseUrl: params.edgeBaseUrl,
       coordinatorSecret: params.reserved.coordinatorSecret,
@@ -201,7 +198,9 @@ export async function finalizePostCommitEdgeAdmission(params: {
       admissionId: params.admissionId,
       deviceHash: params.deviceHash,
       checkInRequestId: params.checkInRequestId,
-      normalizedEmailHash: effectiveEmailHash,
+      ...(effectiveEmailHash
+        ? { normalizedEmailHash: effectiveEmailHash }
+        : { clearEmailHash: params.preReservedEmailHash }),
       provisional: true,
       retentionExpiresAtMs: params.retentionExpiresAtMs,
     });

@@ -87,39 +87,59 @@ export async function finalizeOriginAdmissionInShards(params: {
     ])
   ).filter((h) => h && !staleEmails.has(h));
 
-  try {
-    const promotes: Promise<unknown>[] = [
-      postShardClaim(
-        params.getCoordinatorStub,
-        `edge-adm-dev:${params.eventId}:${existing.deviceHash.slice(0, 2)}`,
-        {
-          kind: 'unique_owner',
-          key: `dev:${params.eventId}:${existing.deviceHash}`,
-          ownerId: params.customerId,
-          conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
-          conflictMessage: 'Device already registered',
-          retentionExpiresAtMs: params.retentionExpiresAtMs,
+  const promotionTargets = [
+    {
+      shardName: `edge-adm-dev:${params.eventId}:${existing.deviceHash.slice(0, 2)}`,
+      key: `dev:${params.eventId}:${existing.deviceHash}`,
+      conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+      conflictMessage: 'Device already registered',
+    },
+    ...activeEmails.map((emailHash) => ({
+      shardName: `edge-adm-email:${params.eventId}:${emailHash.slice(0, 2)}`,
+      key: `email:${params.eventId}:${emailHash}`,
+      conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
+      conflictMessage: 'Email already registered',
+    })),
+  ];
+
+  const settledPromotes = await Promise.allSettled(
+    promotionTargets.map((target) =>
+      postShardClaim(params.getCoordinatorStub, target.shardName, {
+        kind: 'unique_owner',
+        key: target.key,
+        ownerId: params.customerId,
+        conflictCode: target.conflictCode,
+        conflictMessage: target.conflictMessage,
+        retentionExpiresAtMs: params.retentionExpiresAtMs,
+        ...(existing.provisional
+          ? { requireProvisionalRequestId: params.checkInRequestId }
+          : {}),
+      })
+    )
+  );
+
+  const failedIdx = settledPromotes.findIndex((r) => r.status === 'rejected');
+  if (failedIdx !== -1) {
+    // Restore any sibling promotions that succeeded before this failure so they
+    // do not remain permanently blocked if the request is abandoned.
+    await Promise.allSettled(
+      settledPromotes.map((res, idx) => {
+        if (res.status !== 'fulfilled' || !res.value.previousProvisional) {
+          return Promise.resolve();
         }
-      ),
-    ];
-    for (const emailHash of activeEmails) {
-      promotes.push(
-        postShardClaim(
-          params.getCoordinatorStub,
-          `edge-adm-email:${params.eventId}:${emailHash.slice(0, 2)}`,
-          {
-            kind: 'unique_owner',
-            key: `email:${params.eventId}:${emailHash}`,
-            ownerId: params.customerId,
-            conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
-            conflictMessage: 'Email already registered',
-            retentionExpiresAtMs: params.retentionExpiresAtMs,
-          }
-        )
-      );
-    }
-    await Promise.all(promotes);
-  } catch {
+        const target = promotionTargets[idx];
+        if (!target) return Promise.resolve();
+        return postShardClaim(params.getCoordinatorStub, target.shardName, {
+          kind: 'unique_owner',
+          key: target.key,
+          ownerId: params.customerId,
+          conflictCode: target.conflictCode,
+          conflictMessage: target.conflictMessage,
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+          restoreProvisional: res.value.previousProvisional,
+        });
+      })
+    );
     throw new QuizRoomError(
       'QUIZ_ADMISSION_FINALIZE_FAILED',
       'Failed to verify/extend dependent shard ownership before finalization',
@@ -143,25 +163,24 @@ export async function finalizeOriginAdmissionInShards(params: {
       }),
     });
   if (!res.ok) {
-    // If a privacy purge fenced/deleted the customer after our initial read,
-    // immediately roll back any dependent owner claims we just promoted/recreated.
     if (res.status === 403 || res.status === 404) {
-      await Promise.allSettled([
-        rollbackShardOwner(
-          params.getCoordinatorStub,
-          `edge-adm-dev:${params.eventId}:${existing.deviceHash.slice(0, 2)}`,
-          `dev:${params.eventId}:${existing.deviceHash}`,
-          params.customerId
-        ),
-        ...activeEmails.map((emailHash) =>
+      const rollbackResults = await Promise.allSettled(
+        promotionTargets.map((target) =>
           rollbackShardOwner(
             params.getCoordinatorStub,
-            `edge-adm-email:${params.eventId}:${emailHash.slice(0, 2)}`,
-            `email:${params.eventId}:${emailHash}`,
+            target.shardName,
+            target.key,
             params.customerId
           )
-        ),
-      ]);
+        )
+      );
+      if (rollbackResults.some((r) => r.status === 'rejected')) {
+        throw new QuizRoomError(
+          'QUIZ_ADMISSION_FINALIZE_FAILED',
+          'Failed to roll back promoted claims after deletion fence',
+          503
+        );
+      }
     }
     throw new QuizRoomError(
       'QUIZ_ADMISSION_FINALIZE_FAILED',

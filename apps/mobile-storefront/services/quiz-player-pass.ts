@@ -142,7 +142,15 @@ export async function tryEdgeCheckIn(params: {
     );
     if (!response.ok) {
       if (response.status === 422) {
-        originFallbackEvents.set(fallbackKey, nowMs + FALLBACK_CACHE_TTL_MS);
+        const errBody = (await response.json().catch(() => null)) as {
+          code?: unknown;
+        } | null;
+        if (
+          errBody?.code === 'QUIZ_EDGE_CHECK_IN_LIVE_ONLY' ||
+          errBody?.code === 'QUIZ_EDGE_CHECK_IN_ORIGIN_REQUIRED'
+        ) {
+          originFallbackEvents.set(fallbackKey, nowMs + FALLBACK_CACHE_TTL_MS);
+        }
       } else if (response.status === 401 || response.status === 403) {
         const errBody = (await response.json().catch(() => null)) as {
           code?: unknown;

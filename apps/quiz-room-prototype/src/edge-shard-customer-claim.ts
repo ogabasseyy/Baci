@@ -13,6 +13,8 @@ export function collectEmailHashes(record: StoredEdgeAdmission): string[] {
   return Array.from(set).filter(Boolean);
 }
 
+export { handleFinalizeAdmissionInTxn } from './edge-shard-owner-claim';
+
 function fail(code: string, error: string, status: number, retAt: number) {
   return {
     outcome: { ok: false as const, code, error, status },
@@ -21,121 +23,44 @@ function fail(code: string, error: string, status: number, retAt: number) {
   };
 }
 
-export async function handleFinalizeAdmissionInTxn(
-  txn: Txn,
-  req: Extract<EdgeShardClaimRequest, { kind: 'finalize_admission' }>,
-  retAt: number,
-  bumpRetention: (txn: Txn, retAt: number) => Promise<number>
-): Promise<{
-  outcome: EdgeShardClaimOutcome;
-  mutated: boolean;
-  previousValue?: unknown;
-  nextExpiry: number;
-}> {
-  if (
-    req.deletionFenceKey &&
-    (await txn.get<number>(req.deletionFenceKey)) !== undefined
-  ) {
-    return fail(
-      'QUIZ_CUSTOMER_DELETED',
-      'Account is no longer eligible for this quiz',
-      403,
-      retAt
-    );
-  }
-  const existing = await txn.get<StoredEdgeAdmission>(req.key);
-  if (!existing) {
-    return fail(
-      'QUIZ_ADMISSION_NOT_FOUND',
-      'No admission reservation found to finalize',
-      404,
-      retAt
-    );
-  }
-  if (existing.releasing) {
-    return fail(
-      'QUIZ_ADMISSION_CONFLICT',
-      'Provisional reservation is currently being released',
-      409,
-      retAt
-    );
-  }
-  let promoted = false;
-  if (existing.provisional) {
-    if (existing.checkInRequestId !== req.checkInRequestId) {
-      return fail(
-        'QUIZ_ADMISSION_CONFLICT',
-        'Provisional reservation was superseded by another request',
-        409,
-        retAt
-      );
-    }
-    await txn.put(req.key, {
-      ...existing,
-      admissionId: req.admissionId ?? existing.admissionId,
-      provisional: false,
-      provisionalExpiresAtMs: undefined,
-    });
-    promoted = true;
-  } else if (req.deviceHash && existing.deviceHash !== req.deviceHash) {
-    return fail(
-      'QUIZ_DEVICE_BINDING_CONFLICT',
-      'Committed admission is bound to another device',
-      409,
-      retAt
-    );
-  } else if (
-    !req.deviceHash &&
-    existing.checkInRequestId !== req.checkInRequestId &&
-    (!req.admissionId || existing.admissionId !== req.admissionId)
-  ) {
-    return fail(
-      'QUIZ_ADMISSION_CONFLICT',
-      'Committed admission does not match finalization request',
-      409,
-      retAt
-    );
-  }
-  const staleEmails = new Set(existing.staleEmailHashes ?? []);
-  const activeEmailHashes = collectEmailHashes(existing).filter(
-    (h) => !staleEmails.has(h)
-  );
-  return {
-    outcome: {
-      ok: true,
-      admissionId: existing.provisional
-        ? (req.admissionId ?? existing.admissionId)
-        : existing.admissionId,
-      deviceHash: existing.deviceHash,
-      normalizedEmailHashes: activeEmailHashes,
-    },
-    mutated: promoted,
-    ...(promoted ? { previousValue: existing } : {}),
-    nextExpiry: await bumpRetention(txn, retAt),
-  };
-}
-
 async function mergeEmailIntoExisting(
   txn: Txn,
   key: string,
   existing: StoredEdgeAdmission,
-  curEmail?: string
-): Promise<boolean> {
-  if (!curEmail) return false;
+  curEmail?: string,
+  clearEmailHash?: string
+): Promise<{ mutated: boolean; updated: StoredEdgeAdmission }> {
   const tracked = collectEmailHashes(existing);
   const prevStaleEmails = existing.staleEmailHashes ?? [];
-  const reactivatedStale = prevStaleEmails.includes(curEmail);
-  if (tracked.includes(curEmail) && !reactivatedStale) return false;
-  if (!tracked.includes(curEmail)) tracked.push(curEmail);
-  const nextStale = reactivatedStale
-    ? prevStaleEmails.filter((h) => h !== curEmail)
-    : prevStaleEmails;
-  await txn.put(key, {
+  let nextStale = [...prevStaleEmails];
+  let changed = false;
+
+  if (clearEmailHash && !nextStale.includes(clearEmailHash)) {
+    nextStale.push(clearEmailHash);
+    changed = true;
+  }
+  if (curEmail) {
+    const reactivatedStale = nextStale.includes(curEmail);
+    if (!tracked.includes(curEmail)) {
+      tracked.push(curEmail);
+      changed = true;
+    }
+    if (reactivatedStale) {
+      nextStale = nextStale.filter((h) => h !== curEmail);
+      changed = true;
+    }
+  }
+  if (!changed) return { mutated: false, updated: existing };
+  const updated: StoredEdgeAdmission = {
     ...existing,
+    ...(clearEmailHash && existing.normalizedEmailHash === clearEmailHash
+      ? { normalizedEmailHash: undefined }
+      : {}),
     normalizedEmailHashes: tracked,
     staleEmailHashes: nextStale.length > 0 ? nextStale : undefined,
-  });
-  return true;
+  };
+  await txn.put(key, updated);
+  return { mutated: true, updated };
 }
 
 function pendingCleanupFrom(
@@ -211,16 +136,14 @@ export async function handleCustomerAdmissionInTxn(
         retAt
       );
     }
-    const emailMutated = await mergeEmailIntoExisting(
+    const { mutated: emailMutated, updated } = await mergeEmailIntoExisting(
       txn,
       req.key,
       existing,
-      req.record.normalizedEmailHash
+      req.record.normalizedEmailHash,
+      req.clearEmailHash
     );
-    const pending = pendingCleanupFrom(
-      existing,
-      req.record.normalizedEmailHash
-    );
+    const pending = pendingCleanupFrom(updated, req.record.normalizedEmailHash);
     return {
       outcome: {
         ok: true,

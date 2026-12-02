@@ -9,10 +9,10 @@ import {
   releaseOriginAdmissionFromShards,
 } from './edge-admission-release';
 import {
+  assertEdgeControlStateEligible,
   deterministicUuidFromHex,
   invalidateEdgeControlStateCache,
   postShardClaim,
-  readCachedControlState,
   resetEdgeControlStateCacheForTests,
 } from './edge-control-state-cache';
 
@@ -25,22 +25,21 @@ export {
 
 const PROVISIONAL_TTL_MS = 30_000;
 
+const hex64 = z
+  .string()
+  .trim()
+  .regex(/^[0-9a-f]{64}$/i);
+
 const edgeAdmissionSyncBodySchema = z.object({
   eventId: z.string().trim().uuid(),
   merchantId: z.string().trim().uuid(),
   customerId: z.string().trim().min(1).max(128),
   userId: z.string().trim().min(1).max(128),
   admissionId: z.string().trim().uuid().optional(),
-  deviceHash: z
-    .string()
-    .trim()
-    .regex(/^[0-9a-f]{64}$/i),
+  deviceHash: hex64,
   checkInRequestId: z.string().trim().uuid(),
-  normalizedEmailHash: z
-    .string()
-    .trim()
-    .regex(/^[0-9a-f]{64}$/i)
-    .optional(),
+  normalizedEmailHash: hex64.optional(),
+  clearEmailHash: hex64.optional(),
   retentionExpiresAtMs: z.number().finite().positive().optional(),
   provisional: z.boolean().optional(),
 });
@@ -75,6 +74,7 @@ export async function admitAcrossShardedEdgeStores(params: {
   deviceHash: string;
   checkInRequestId: string;
   normalizedEmailHash?: string;
+  clearEmailHash?: string;
   admissionIdOverride?: string;
   retentionExpiresAtMs?: number;
   provisional?: boolean;
@@ -82,35 +82,13 @@ export async function admitAcrossShardedEdgeStores(params: {
   nowMs: number;
 }): Promise<{ admissionId: string; reused: boolean }> {
   if (!params.skipControlStateCheck) {
-    const control = await readCachedControlState(
-      params.getCoordinatorStub,
-      params.eventId,
-      params.nowMs
-    );
-    if (
-      control?.cancelledEvents &&
-      Object.hasOwn(control.cancelledEvents, params.eventId)
-    ) {
-      throw new QuizRoomError(
-        'QUIZ_EVENT_CANCELLED',
-        'This quiz has been cancelled',
-        409
-      );
-    }
-    const eventCustomerKey = `${params.eventId}:${params.customerId}`;
-    const merchantCustomerKey = `${params.merchantId}:${params.customerId}`;
-    if (
-      control?.deletedCustomerIds?.includes(params.customerId) ||
-      control?.blockedCustomerKeys?.includes(eventCustomerKey) ||
-      control?.blockedCustomerKeys?.includes(params.customerId) ||
-      control?.blockedCustomerKeys?.includes(merchantCustomerKey)
-    ) {
-      throw new QuizRoomError(
-        'QUIZ_CUSTOMER_DELETED',
-        'Account is no longer eligible for this quiz',
-        403
-      );
-    }
+    await assertEdgeControlStateEligible({
+      getCoordinatorStub: params.getCoordinatorStub,
+      eventId: params.eventId,
+      merchantId: params.merchantId,
+      customerId: params.customerId,
+      nowMs: params.nowMs,
+    });
   }
 
   const custHash = await sha256Hex(`${params.eventId}:${params.customerId}`);
@@ -131,6 +109,15 @@ export async function admitAcrossShardedEdgeStores(params: {
     ? params.nowMs + PROVISIONAL_TTL_MS
     : undefined;
 
+  const provOpts =
+    provisionalExp !== undefined
+      ? {
+          provisionalExpiresAtMs: provisionalExp,
+          checkInRequestId: params.checkInRequestId,
+          nowMs: params.nowMs,
+        }
+      : { nowMs: params.nowMs };
+
   const devClaim = await postShardClaim(params.getCoordinatorStub, devShard, {
     kind: 'unique_owner',
     key: devKey,
@@ -139,9 +126,7 @@ export async function admitAcrossShardedEdgeStores(params: {
     conflictMessage:
       'This device is already registered to another player for this quiz',
     retentionExpiresAtMs: params.retentionExpiresAtMs,
-    ...(provisionalExp !== undefined
-      ? { provisionalExpiresAtMs: provisionalExp, nowMs: params.nowMs }
-      : { nowMs: params.nowMs }),
+    ...provOpts,
   });
 
   let emailCreated = false;
@@ -159,9 +144,7 @@ export async function admitAcrossShardedEdgeStores(params: {
           conflictMessage:
             'An account with this email is already admitted to this quiz',
           retentionExpiresAtMs: params.retentionExpiresAtMs,
-          ...(provisionalExp !== undefined
-            ? { provisionalExpiresAtMs: provisionalExp, nowMs: params.nowMs }
-            : { nowMs: params.nowMs }),
+          ...provOpts,
         }
       );
       emailCreated = Boolean(emailClaim.created);
@@ -175,6 +158,9 @@ export async function admitAcrossShardedEdgeStores(params: {
         kind: 'customer_admission',
         key: custKey,
         deletionFenceKey: `deleted_cust:${params.eventId}:${params.customerId}`,
+        ...(params.clearEmailHash
+          ? { clearEmailHash: params.clearEmailHash }
+          : {}),
         retentionExpiresAtMs: params.retentionExpiresAtMs,
         record: {
           admissionId,

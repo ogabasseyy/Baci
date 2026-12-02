@@ -48,6 +48,11 @@ export async function postShardClaim(
   created?: boolean;
   admissionId?: string;
   reused?: boolean;
+  previousProvisional?: {
+    ownerId: string;
+    provisionalExpiresAtMs?: number;
+    checkInRequestId?: string;
+  };
   replacedProvisional?: {
     deviceHashes: string[];
     normalizedEmailHashes: string[];
@@ -77,6 +82,11 @@ export async function postShardClaim(
     created?: unknown;
     admissionId?: unknown;
     reused?: unknown;
+    previousProvisional?: {
+      ownerId: string;
+      provisionalExpiresAtMs?: number;
+      checkInRequestId?: string;
+    };
     replacedProvisional?: {
       deviceHashes: string[];
       normalizedEmailHashes: string[];
@@ -104,6 +114,9 @@ export async function postShardClaim(
       ? { admissionId: data.admissionId }
       : {}),
     ...(typeof data.reused === 'boolean' ? { reused: data.reused } : {}),
+    ...(data.previousProvisional
+      ? { previousProvisional: data.previousProvisional }
+      : {}),
     ...(data.replacedProvisional
       ? { replacedProvisional: data.replacedProvisional }
       : {}),
@@ -155,6 +168,44 @@ export async function readCachedControlState(
   }
   controlStateCache.set(eventId, { snapshot, fetchedAtMs: nowMs });
   return snapshot;
+}
+
+export async function assertEdgeControlStateEligible(params: {
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch };
+  eventId: string;
+  merchantId: string;
+  customerId: string;
+  nowMs: number;
+}): Promise<void> {
+  const control = await readCachedControlState(
+    params.getCoordinatorStub,
+    params.eventId,
+    params.nowMs
+  );
+  if (
+    control?.cancelledEvents &&
+    Object.hasOwn(control.cancelledEvents, params.eventId)
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_EVENT_CANCELLED',
+      'This quiz has been cancelled',
+      409
+    );
+  }
+  const eventCustomerKey = `${params.eventId}:${params.customerId}`;
+  const merchantCustomerKey = `${params.merchantId}:${params.customerId}`;
+  if (
+    control?.deletedCustomerIds?.includes(params.customerId) ||
+    control?.blockedCustomerKeys?.includes(eventCustomerKey) ||
+    control?.blockedCustomerKeys?.includes(params.customerId) ||
+    control?.blockedCustomerKeys?.includes(merchantCustomerKey)
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_CUSTOMER_DELETED',
+      'Account is no longer eligible for this quiz',
+      403
+    );
+  }
 }
 
 export async function cleanupReplacedProvisionalClaims(params: {

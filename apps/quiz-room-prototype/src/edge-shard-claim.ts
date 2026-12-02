@@ -9,6 +9,13 @@ import {
   handleCustomerAdmissionInTxn,
   handleFinalizeAdmissionInTxn,
 } from './edge-shard-customer-claim';
+import { handleUniqueOwnerClaimInTxn } from './edge-shard-owner-claim';
+
+export interface ProvisionalOwnerRecord {
+  ownerId: string;
+  provisionalExpiresAtMs?: number;
+  checkInRequestId?: string;
+}
 
 export type EdgeShardClaimRequest =
   | {
@@ -19,6 +26,9 @@ export type EdgeShardClaimRequest =
       conflictMessage: string;
       retentionExpiresAtMs?: number;
       provisionalExpiresAtMs?: number;
+      checkInRequestId?: string;
+      requireProvisionalRequestId?: string;
+      restoreProvisional?: ProvisionalOwnerRecord;
       nowMs?: number;
     }
   | {
@@ -48,6 +58,7 @@ export type EdgeShardClaimRequest =
       kind: 'customer_admission';
       key: string;
       deletionFenceKey?: string;
+      clearEmailHash?: string;
       record: StoredEdgeAdmission;
       retentionExpiresAtMs?: number;
     };
@@ -60,6 +71,7 @@ export type EdgeShardClaimOutcome =
       reused?: boolean;
       deviceHash?: string;
       normalizedEmailHashes?: string[];
+      previousProvisional?: ProvisionalOwnerRecord;
       replacedProvisional?: {
         deviceHashes: string[];
         normalizedEmailHashes: string[];
@@ -130,52 +142,7 @@ export async function claimAtomicKeyInShard(
       return handleFinalizeAdmissionInTxn(txn, req, retAt, bumpTracked);
     }
     if (req.kind === 'unique_owner') {
-      const rawExisting = await txn.get<
-        string | { ownerId: string; provisionalExpiresAtMs?: number }
-      >(req.key);
-      const now = req.nowMs ?? Date.now();
-      const existingOwner =
-        typeof rawExisting === 'string'
-          ? rawExisting
-          : rawExisting &&
-              (typeof rawExisting.provisionalExpiresAtMs !== 'number' ||
-                now < rawExisting.provisionalExpiresAtMs)
-            ? rawExisting.ownerId
-            : undefined;
-      if (existingOwner && existingOwner !== req.ownerId) {
-        return {
-          outcome: {
-            ok: false,
-            code: req.conflictCode,
-            error: req.conflictMessage,
-            status: 409,
-          },
-          mutated: false,
-          nextExpiry: retAt,
-        };
-      }
-      const created = !existingOwner;
-      const valueToStore =
-        typeof req.provisionalExpiresAtMs === 'number'
-          ? {
-              ownerId: req.ownerId,
-              provisionalExpiresAtMs: req.provisionalExpiresAtMs,
-            }
-          : req.ownerId;
-      const shouldWrite =
-        created ||
-        (typeof rawExisting === 'object' && typeof valueToStore === 'string');
-      if (shouldWrite) {
-        await txn.put(req.key, valueToStore);
-      }
-      return {
-        outcome: { ok: true, created },
-        mutated: shouldWrite,
-        ...(shouldWrite && rawExisting !== undefined
-          ? { previousValue: rawExisting }
-          : {}),
-        nextExpiry: await bumpTracked(txn, retAt),
-      };
+      return handleUniqueOwnerClaimInTxn(txn, req, retAt, bumpTracked);
     }
     if (req.kind === 'single_use') {
       if ((await txn.get<number>(req.key)) !== undefined) {

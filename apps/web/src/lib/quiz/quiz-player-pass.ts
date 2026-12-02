@@ -99,6 +99,7 @@ export async function syncOriginAdmissionToEdge(params: {
   deviceHash: string;
   checkInRequestId: string;
   normalizedEmailHash?: string;
+  clearEmailHash?: string;
   retentionExpiresAtMs?: number;
   provisional?: boolean;
   fetchImpl?: typeof fetch;
@@ -125,6 +126,9 @@ export async function syncOriginAdmissionToEdge(params: {
           checkInRequestId: params.checkInRequestId,
           ...(params.normalizedEmailHash
             ? { normalizedEmailHash: params.normalizedEmailHash }
+            : {}),
+          ...(params.clearEmailHash
+            ? { clearEmailHash: params.clearEmailHash }
             : {}),
           ...(params.retentionExpiresAtMs !== undefined
             ? { retentionExpiresAtMs: params.retentionExpiresAtMs }

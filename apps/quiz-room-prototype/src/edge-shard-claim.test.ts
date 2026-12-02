@@ -229,5 +229,26 @@ describe('edge-shard-claim', () => {
       (map.get('cust:p2') as { normalizedEmailHashes?: string[] })
         .normalizedEmailHashes
     ).toEqual(['e1', 'e2']);
+
+    const cleared = await claimAtomicKeyInShard(storage, {
+      kind: 'customer_admission',
+      key: 'cust:p2',
+      clearEmailHash: 'e1',
+      record: {
+        admissionId: 'adm-1',
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: 'a'.repeat(64),
+        checkInRequestId: 'req-1',
+        admittedAtMs: 2_500,
+        provisional: true,
+        provisionalExpiresAtMs: 32_500,
+      },
+    });
+    expect(cleared).toMatchObject({
+      ok: true,
+      reused: true,
+      replacedProvisional: { deviceHashes: [], normalizedEmailHashes: ['e1'] },
+    });
   });
 });

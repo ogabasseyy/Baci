@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   consumeOrderCartCleanupInState,
   markOrderCartCleanedInState,
+  ORDER_CART_CLEANUP_MAX_ENTRIES,
   ORDER_CART_CLEANUP_TTL_MS,
   parseOrderCartCleanupState,
   recordOrderCartCleanupInState,
@@ -146,5 +147,82 @@ describe('order-cart-cleanup shared state machine', () => {
       status: 'subset',
       lineIds: ['l2'],
     });
+  });
+
+  it('preserves non-destructive cleanup when a partial subset is evicted at max capacity while allowing newer full orders', () => {
+    const now = 1_700_000_000_000;
+    let state = parseOrderCartCleanupState(null, now);
+    state = recordOrderCartCleanupInState(
+      state,
+      ['order-early-subset'],
+      ['line-prepaid-1'],
+      true,
+      now
+    );
+    for (let i = 0; i < ORDER_CART_CLEANUP_MAX_ENTRIES; i += 1) {
+      state = recordOrderCartCleanupInState(
+        state,
+        [`order-later-${i}`],
+        [`line-${i}`],
+        false,
+        now + i + 1
+      );
+      state = parseOrderCartCleanupState(
+        serializeOrderCartCleanupState(state),
+        now + i + 1
+      );
+    }
+
+    expect(state.pending['order-early-subset']).toBeUndefined();
+    expect(state.subsetEvicted).toBe(true);
+
+    // Evicted partial order must NOT escalate to clear_all on local carts
+    const evicted = consumeOrderCartCleanupInState(state, [
+      'order-early-subset',
+    ]);
+    expect(evicted.outcome).toEqual({ status: 'expired' });
+    expect(
+      resolveOrderCartCleanupAction(evicted.outcome, {
+        sharedCartEnabled: false,
+      })
+    ).toEqual({ action: 'noop' });
+    expect(
+      resolveOrderCartCleanupAction(evicted.outcome, {
+        sharedCartEnabled: true,
+      })
+    ).toEqual({ action: 'refresh_shared' });
+
+    // Newer explicitly recorded full order still clears normally
+    const latestFull = consumeOrderCartCleanupInState(state, [
+      `order-later-${ORDER_CART_CLEANUP_MAX_ENTRIES - 1}`,
+    ]);
+    expect(latestFull.outcome).toEqual({ status: 'full' });
+    expect(
+      resolveOrderCartCleanupAction(latestFull.outcome, {
+        sharedCartEnabled: false,
+      })
+    ).toEqual({ action: 'clear_all' });
+  });
+
+  it('fails closed on partial subset records with empty or whitespace-only lineIds instead of escalating to full', () => {
+    const now = 1_700_000_000_000;
+    let state = parseOrderCartCleanupState(null, now);
+    state = recordOrderCartCleanupInState(
+      state,
+      ['order-empty-subset'],
+      ['   ', ''],
+      true,
+      now
+    );
+
+    const consumed = consumeOrderCartCleanupInState(state, [
+      'order-empty-subset',
+    ]);
+    expect(consumed.outcome).toEqual({ status: 'expired' });
+    expect(
+      resolveOrderCartCleanupAction(consumed.outcome, {
+        sharedCartEnabled: false,
+      })
+    ).toEqual({ action: 'noop' });
   });
 });

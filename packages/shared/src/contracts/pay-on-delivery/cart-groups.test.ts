@@ -136,5 +136,11 @@ describe('cart-groups', () => {
         itemEligibility: eligibility,
       })
     ).toBe(false);
+    expect(
+      hasCompletePayOnDeliveryClassification(
+        [{ product_id: 123 as unknown as string }],
+        { itemEligibility: eligibility }
+      )
+    ).toBe(false);
   });
 });

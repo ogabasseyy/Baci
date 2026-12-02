@@ -26,8 +26,8 @@ export function normalizePayOnDeliveryCheckoutGroup(
 export function resolveCartItemProductId(
   item: PayOnDeliveryCartItemLike
 ): string {
-  const raw = item.product_id ?? item.productId ?? item.id ?? '';
-  return raw.trim().toLowerCase();
+  const raw = item.product_id ?? item.productId ?? item.id;
+  return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
 }
 
 /**

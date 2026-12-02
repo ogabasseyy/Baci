@@ -9,6 +9,7 @@ export type OrderCartCleanupEntry =
 export interface OrderCartCleanupState {
   pending: Record<string, OrderCartCleanupEntry>;
   cleaned: string[];
+  subsetEvicted?: boolean;
 }
 
 export type ConsumedOrderCartCleanup =
@@ -24,15 +25,20 @@ export type OrderCartCleanupAction =
   | { action: 'remove_lines'; lineIds: string[] }
   | { action: 'clear_all' };
 
-export function normalizeOrderCleanupKeys(
-  keys: readonly (string | null | undefined)[]
-): string[] {
+function normalizeStrings(raw: readonly unknown[]): string[] {
   const unique = new Set<string>();
-  for (const raw of keys) {
-    const trimmed = raw?.trim();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
     if (trimmed) unique.add(trimmed);
   }
   return [...unique];
+}
+
+export function normalizeOrderCleanupKeys(
+  keys: readonly (string | null | undefined)[]
+): string[] {
+  return normalizeStrings(keys);
 }
 
 function parsePendingEntry(
@@ -40,9 +46,7 @@ function parsePendingEntry(
   nowMs: number
 ): OrderCartCleanupEntry | null {
   if (Array.isArray(raw)) {
-    const lineIds = raw.filter(
-      (id): id is string => typeof id === 'string' && id.length > 0
-    );
+    const lineIds = normalizeStrings(raw);
     return lineIds.length > 0 ? { kind: 'subset', lineIds } : null;
   }
   if (!raw || typeof raw !== 'object') return null;
@@ -51,18 +55,13 @@ function parsePendingEntry(
     lineIds?: unknown;
     expiresAt?: unknown;
   };
-  if (candidate.kind === 'expired') {
-    return { kind: 'expired' };
-  }
+  if (candidate.kind === 'expired') return { kind: 'expired' };
   const expiresAt =
     typeof candidate.expiresAt === 'number' &&
     Number.isFinite(candidate.expiresAt)
       ? candidate.expiresAt
       : undefined;
   if (expiresAt !== undefined && expiresAt <= nowMs) {
-    // Preserve an expired tombstone instead of dropping the record to 'unknown'
-    // so a late-verified partial checkout (>24h) never falls back to clear_all
-    // on a local cart and wipes the unpurchased POD group.
     return { kind: 'expired' };
   }
   if (candidate.kind === 'full') {
@@ -71,9 +70,7 @@ function parsePendingEntry(
       : { kind: 'full' };
   }
   if (candidate.kind === 'subset' && Array.isArray(candidate.lineIds)) {
-    const lineIds = candidate.lineIds.filter(
-      (id): id is string => typeof id === 'string' && id.length > 0
-    );
+    const lineIds = normalizeStrings(candidate.lineIds);
     if (lineIds.length === 0) return null;
     return expiresAt !== undefined
       ? { kind: 'subset', lineIds, expiresAt }
@@ -86,13 +83,17 @@ export function parseOrderCartCleanupState(
   raw: string | null | undefined,
   nowMs: number = Date.now()
 ): OrderCartCleanupState {
-  if (!raw) return { pending: {}, cleaned: [] };
+  if (!raw) return { pending: {}, cleaned: [], subsetEvicted: false };
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { pending: {}, cleaned: [] };
+      return { pending: {}, cleaned: [], subsetEvicted: false };
     }
-    const record = parsed as { pending?: unknown; cleaned?: unknown };
+    const record = parsed as {
+      pending?: unknown;
+      cleaned?: unknown;
+      subsetEvicted?: unknown;
+    };
     const pending: Record<string, OrderCartCleanupEntry> = {};
     if (
       record.pending &&
@@ -112,22 +113,36 @@ export function parseOrderCartCleanupState(
           (id): id is string => typeof id === 'string' && id.length > 0
         )
       : [];
-    return { pending, cleaned };
+    return {
+      pending,
+      cleaned,
+      subsetEvicted: record.subsetEvicted === true,
+    };
   } catch {
-    return { pending: {}, cleaned: [] };
+    return { pending: {}, cleaned: [], subsetEvicted: false };
   }
 }
 
 export function serializeOrderCartCleanupState(
   state: OrderCartCleanupState
 ): string {
-  const pendingEntries = Object.entries(state.pending).slice(
-    -ORDER_CART_CLEANUP_MAX_ENTRIES
+  const allPending = Object.entries(state.pending);
+  const evictCount = Math.max(
+    0,
+    allPending.length - ORDER_CART_CLEANUP_MAX_ENTRIES
   );
+  const evictedEntries = allPending.slice(0, evictCount);
+  const keptPending = allPending.slice(evictCount);
+  const subsetEvicted =
+    state.subsetEvicted === true ||
+    evictedEntries.some(
+      ([, entry]) => entry.kind === 'subset' || entry.kind === 'expired'
+    );
   const cleanedEntries = state.cleaned.slice(-ORDER_CART_CLEANUP_MAX_ENTRIES);
   return JSON.stringify({
-    pending: Object.fromEntries(pendingEntries),
+    pending: Object.fromEntries(keptPending),
     cleaned: cleanedEntries,
+    ...(subsetEvicted ? { subsetEvicted: true } : {}),
   });
 }
 
@@ -141,12 +156,13 @@ export function recordOrderCartCleanupInState(
   const normalized = normalizeOrderCleanupKeys(keys);
   if (normalized.length === 0) return state;
 
-  const validLineIds = lineIds.filter((id) => id.length > 0);
+  const validLineIds = normalizeStrings(lineIds);
   const expiresAt = nowMs + ORDER_CART_CLEANUP_TTL_MS;
-  const entry: OrderCartCleanupEntry =
-    isPartialSubset && validLineIds.length > 0
+  const entry: OrderCartCleanupEntry = isPartialSubset
+    ? validLineIds.length > 0
       ? { kind: 'subset', lineIds: [...validLineIds], expiresAt }
-      : { kind: 'full', expiresAt };
+      : { kind: 'expired' }
+    : { kind: 'full', expiresAt };
 
   const pending = { ...state.pending };
   const keySet = new Set(normalized);
@@ -155,7 +171,11 @@ export function recordOrderCartCleanupInState(
     pending[key] = entry;
   }
   const cleaned = state.cleaned.filter((existing) => !keySet.has(existing));
-  return { pending, cleaned };
+  return {
+    pending,
+    cleaned,
+    subsetEvicted: state.subsetEvicted === true,
+  };
 }
 
 export function consumeOrderCartCleanupInState(
@@ -195,6 +215,15 @@ export function consumeOrderCartCleanupInState(
   }
 
   if (!matched) {
+    if (state.subsetEvicted) {
+      // A prior subset record was pruned at capacity; fail closed rather than
+      // treating an unrecorded key as proof of a whole-cart purchase.
+      return {
+        nextState: state,
+        outcome: { status: 'expired' },
+        changed: false,
+      };
+    }
     return { nextState: state, outcome: { status: 'unknown' }, changed: false };
   }
 
@@ -207,7 +236,11 @@ export function consumeOrderCartCleanupInState(
     ...normalized,
   ];
   return {
-    nextState: { pending, cleaned },
+    nextState: {
+      pending,
+      cleaned,
+      subsetEvicted: state.subsetEvicted === true,
+    },
     outcome:
       matched.kind === 'subset'
         ? { status: 'subset', lineIds: matched.lineIds }
@@ -233,7 +266,7 @@ export function markOrderCartCleanedInState(
     ...state.cleaned.filter((existing) => !normalized.includes(existing)),
     ...normalized,
   ];
-  return { pending, cleaned };
+  return { pending, cleaned, subsetEvicted: state.subsetEvicted === true };
 }
 
 export function resolveOrderCartCleanupAction(

@@ -38,6 +38,12 @@ vi.mock('@/hooks/cart', () => ({
     setIsCartOpen: vi.fn(),
     totalItems: 0,
   }),
+  useCartSafe: () => ({
+    isCartOpen: false,
+    isHydrated: false,
+    setIsCartOpen: vi.fn(),
+    totalItems: 0,
+  }),
 }));
 
 vi.mock('@/components/storefront/ogabassey/components/GoogleAdManager', () => ({

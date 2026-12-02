@@ -77,4 +77,22 @@ describe('PopupSystem', () => {
       screen.queryByRole('heading', { name: 'Join Ogabassey' })
     ).not.toBeInTheDocument();
   });
+
+  it('starts the 4s newsletter delay immediately when mounted with initialEngaged', () => {
+    render(<PopupSystem initialEngaged />);
+
+    act(() => {
+      vi.advanceTimersByTime(3999);
+    });
+    expect(
+      screen.queryByRole('heading', { name: 'Join Ogabassey' })
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(
+      screen.getByRole('heading', { name: 'Join Ogabassey' })
+    ).toBeInTheDocument();
+  });
 });

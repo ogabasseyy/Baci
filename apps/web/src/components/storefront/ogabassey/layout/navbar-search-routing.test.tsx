@@ -68,6 +68,12 @@ vi.mock('@/hooks/cart', () => ({
     isHydrated: true,
     setIsCartOpen: mocks.setIsCartOpen,
   })),
+  useCartSafe: vi.fn(() => ({
+    isCartOpen: false,
+    totalItems: 3,
+    isHydrated: true,
+    setIsCartOpen: mocks.setIsCartOpen,
+  })),
 }));
 
 vi.mock('@/hooks/merchant/use-merchant', () => ({

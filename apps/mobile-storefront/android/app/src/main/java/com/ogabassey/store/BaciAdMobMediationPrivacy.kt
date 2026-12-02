@@ -50,6 +50,7 @@ internal class BaciAdMobMediationPrivacyModule(
   }
 }
 
+@Synchronized
 internal fun configureBaciAdMobMediationPrivacy(app: Application) {
   if (baciMediationPrefsListener != null) return
   // Matches AndroidX PreferenceManager.getDefaultSharedPreferencesName(context),
@@ -68,6 +69,7 @@ internal fun configureBaciAdMobMediationPrivacy(app: Application) {
   prefs.registerOnSharedPreferenceChangeListener(listener)
 }
 
+@Synchronized
 private fun syncBaciAdMobMediationPrivacy(
   context: Context,
   prefs: SharedPreferences,

@@ -50,22 +50,12 @@ export const CartPage: React.FC<CartPageProps> = ({
   vatEnabled = false,
   vatRate = 7.5,
 }) => {
-  const {
-    cart,
-    addToCart,
-    removeFromCart,
-    updateQuantity,
-    applyNegotiatedPrice,
-    applyCartWideNegotiation,
-    clearNegotiatedPrice,
-    toggleAssurance,
-    merchantSlug,
-  } = useCart();
+  const cartState = useCart();
+  const { cart, removeFromCart, updateQuantity, toggleAssurance, merchantSlug } =
+    cartState;
 
   const merchantContext = useMerchantSafe();
-  const auth = useAuthSafe();
-  const user = auth?.user;
-
+  const user = useAuthSafe()?.user;
   const merchant = merchantContext?.merchant;
   const settings = merchant?.feature_settings;
   const basePath =
@@ -76,13 +66,9 @@ export const CartPage: React.FC<CartPageProps> = ({
       : vatEnabled
         ? vatRate / 100
         : 0;
-
   const hasPriceNegotiation = hasStorefrontPriceNegotiation(merchant);
-
   const displayCart = sanitizeCartItems(cart, hasPriceNegotiation);
-
   const displayCartTotal = calculateCartTotal(cart, hasPriceNegotiation);
-
   const hasNonNegotiableCartItem = displayCart.some(
     (item) =>
       !isQuizVoucherCartItem(item) &&
@@ -92,6 +78,9 @@ export const CartPage: React.FC<CartPageProps> = ({
   const [negotiationState, setNegotiationState] =
     useState<NegotiationState | null>(null);
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
+  const [showNegotiateWarning, setShowNegotiateWarning] = useState(false);
+  const [pendingNegotiateItem, setPendingNegotiateItem] =
+    useState<CartItem | null>(null);
   const router = useRouter();
   const podSplit = useCartPagePodSplit({
     basePath,
@@ -101,41 +90,36 @@ export const CartPage: React.FC<CartPageProps> = ({
     merchantId: merchant?.id,
     merchantSlug: merchant?.slug ?? merchantSlug,
     podMasterEnabled: settings?.pay_on_delivery_enabled === true,
-    addToCart,
+    addToCart: cartState.addToCart,
     removeFromCart,
     onOpenIdentityModal: () => setIsIdentityModalOpen(true),
     onNavigate: (route) => router.push(route),
     isAuthenticated: Boolean(user),
   });
 
-  // Scroll to top on mount
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
   const handleNegotiationSuccess = (finalPrice: number) => {
     if (!negotiationState) return;
-
     if (negotiationState.type === 'single' && negotiationState.item) {
-      // finalPrice is the negotiated TOTAL for the line item (Unit Price * Quantity)
-      // We need to convert it back to Unit Price for the system
-      const quantity = negotiationState.item.quantity;
-      const newUnitPrice = finalPrice / quantity;
-      applyNegotiatedPrice?.(negotiationState.item.cartItemId, newUnitPrice);
+      const newUnitPrice = finalPrice / negotiationState.item.quantity;
+      cartState.applyNegotiatedPrice?.(
+        negotiationState.item.cartItemId,
+        newUnitPrice
+      );
     } else if (negotiationState.type === 'total') {
-      applyCartWideNegotiation?.(finalPrice);
+      cartState.applyCartWideNegotiation?.(finalPrice);
     }
   };
 
-  // Helper function to actually open item negotiation
   const actuallyOpenItemNegotiation = (item: CartItem) => {
-    const currentUnitPrice = item.negotiatedPrice || item.price || 0;
-    const currentTotal = currentUnitPrice * item.quantity;
-
+    const currentTotal = (item.negotiatedPrice || item.price || 0) * item.quantity;
     setNegotiationState({
       isOpen: true,
       type: 'single',
-      item: item,
+      item,
       currentPrice: currentTotal,
       name: item.quantity > 1 ? `${item.name} (x${item.quantity})` : item.name,
     });
@@ -143,53 +127,28 @@ export const CartPage: React.FC<CartPageProps> = ({
     setPendingNegotiateItem(null);
   };
 
-  // State for negotiate mode warning
-  const [showNegotiateWarning, setShowNegotiateWarning] = useState(false);
-  const [pendingNegotiateItem, setPendingNegotiateItem] =
-    useState<CartItem | null>(null);
-
   const openItemNegotiation = (item: CartItem) => {
-    if (!isProductNegotiable({ brand: item.brand, name: item.name })) {
-      return;
-    }
-
-    // Check if any item already has individual negotiation
-    const hasAnyIndividualNegotiation = displayCart.some(
-      (item) => item.negotiatedPrice != null
-    );
-
-    // Check if cart-wide discount is active (would need to check cartDiscount in items)
-    const hasBulkDiscount = displayCart.some(
-      (item) => (item.cartDiscount ?? 0) > 0
-    );
-
-    if (hasBulkDiscount) {
-      // Bulk mode is active, show error
+    if (!isProductNegotiable({ brand: item.brand, name: item.name })) return;
+    if (displayCart.some((entry) => (entry.cartDiscount ?? 0) > 0)) {
       alert(
         'You already have a bulk discount applied. Remove it before negotiating items individually.'
       );
       return;
     }
-
-    if (hasAnyIndividualNegotiation) {
-      // Already using individual mode, proceed directly
+    if (displayCart.some((entry) => entry.negotiatedPrice != null)) {
       actuallyOpenItemNegotiation(item);
-    } else {
-      // First negotiation - show warning modal
-      setPendingNegotiateItem(item);
-      setShowNegotiateWarning(true);
+      return;
     }
+    setPendingNegotiateItem(item);
+    setShowNegotiateWarning(true);
   };
 
   const openTotalNegotiation = () => {
-    if (hasNonNegotiableCartItem) {
-      return;
-    }
-
+    if (hasNonNegotiableCartItem) return;
     runCartTotalNegotiation({
       cart,
       fallbackTotal: displayCartTotal,
-      clearNegotiatedPrice,
+      clearNegotiatedPrice: cartState.clearNegotiatedPrice,
       confirmReset: () =>
         window.confirm(
           'Negotiating your whole cart will clear the prices you negotiated on individual items. Reset them and continue?'

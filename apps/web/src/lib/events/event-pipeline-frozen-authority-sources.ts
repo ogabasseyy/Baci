@@ -133,8 +133,12 @@ export const eventPipelineFrozenRoutes = {
   // to resolveOrderCartAuthority (shared_cart or edge_anonymous_cart) on the
   // existing caller RLS client. Adds no service-role, payment, notification,
   // credential, or event-dispatch authority.
+  // Re-pinned for Phase 1 customizable Pay on Delivery: normalizes POD payment
+  // method via shared contract and maps catalog/subtotal constraint errors on
+  // the existing caller RLS client. Adds no service-role, notification,
+  // credential, or event-dispatch authority.
   'apps/web/src/app/api/orders/route.ts':
-    '1cc8153d050a95cd8b6808645196aff19268f15bb8081d0ae4153fd62b701182',
+    'd769a42b034a1beec6c0c1dcbe531c13e9866553b6b05cdfcd70fcb7214f5c13',
   // Juicyway webhook settlement changed in the merchant-wallet feature. Bind
   // reviewed bytes to a content receipt so inherited-authority checks stay
   // squash-safe after merge.

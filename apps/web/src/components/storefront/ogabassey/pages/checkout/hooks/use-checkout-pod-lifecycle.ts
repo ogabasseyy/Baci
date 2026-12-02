@@ -2,6 +2,9 @@
 
 import { useRef } from 'react';
 import type { CartItem } from '@/hooks/cart';
+import type { SharedCartRef } from '@/hooks/cart/types';
+import { sanitizeCartItems } from '@/lib/checkout/cart-entitlement-sanitizer';
+import { deriveCheckoutCartModel } from '../derive-checkout-cart-model';
 import {
   executeWebOrderCartCleanup,
   markWebOrderCartCleaned,
@@ -10,10 +13,47 @@ import {
 } from '../pod-checkout-subset';
 import {
   useActiveGroupPodEligibility,
-  type useCheckoutPodGroup,
+  useCheckoutPodGroup,
 } from './use-checkout-pod-scope';
 
 type PodScope = ReturnType<typeof useCheckoutPodGroup>;
+
+export function useCheckoutPodCartSession({
+  cart,
+  hasPriceNegotiation,
+  sharedCartRef,
+  groupParam,
+  merchantId,
+  merchantSlug,
+  podMasterEnabled,
+  currencyCode,
+}: {
+  cart: readonly CartItem[];
+  hasPriceNegotiation: boolean;
+  sharedCartRef?: SharedCartRef;
+  groupParam: string | null | undefined;
+  merchantId?: string | null;
+  merchantSlug?: string | null;
+  podMasterEnabled: boolean;
+  currencyCode: string;
+}) {
+  const podScope = useCheckoutPodGroup({
+    cart: sanitizeCartItems(cart, hasPriceNegotiation),
+    groupParam,
+    merchantId,
+    merchantSlug,
+    podMasterEnabled,
+    currencyCode,
+  });
+  return {
+    podScope,
+    cartModel: deriveCheckoutCartModel(
+      podScope.groupedCart,
+      hasPriceNegotiation,
+      sharedCartRef
+    ),
+  };
+}
 
 /** Owns scoped POD eligibility, shared-cart subset line IDs, and partial completion cleanup. */
 export function useCheckoutPodLifecycle({

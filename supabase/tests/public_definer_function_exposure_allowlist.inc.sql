@@ -261,6 +261,8 @@ SELECT * FROM (VALUES
   ('public.chat_event_mark_push_dispatch(text,bigint,uuid,text,uuid)',
    'signed chat push flow; action-bound HMAC proof verified in the body, no service role'),
   ('public.oxygen_storefront_pilot_available(uuid)',
-   'public storefront/feed read; anon-safe boolean display hint when mode=open')
+   'public storefront/feed read; anon-safe boolean display hint when mode=open'),
+  ('public.check_pay_on_delivery_catalog_eligibility_v1(uuid,jsonb,text,numeric)',
+   'public storefront/feed read; anon-safe POD catalog eligibility projection')
 ) AS allowlist(signature, reason);
 ALTER TABLE definer_exposure_allowlist ADD PRIMARY KEY (signature);

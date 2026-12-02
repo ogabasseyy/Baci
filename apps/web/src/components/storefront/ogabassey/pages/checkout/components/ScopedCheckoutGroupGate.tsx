@@ -2,12 +2,41 @@
 
 import type { PayOnDeliveryCheckoutGroup } from '@baci/shared/contracts';
 import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 interface ScopedCheckoutGroupGateProps {
   status: 'loading' | 'error';
   group: PayOnDeliveryCheckoutGroup;
   onReturnToCart: () => void;
   onPayAllOnline: () => void;
+}
+
+export function getScopedCheckoutGroupGateFallback({
+  scopedGroupBlocked,
+  awaitingGroupResolution,
+  checkoutGroup,
+  resumeOrderId,
+  oxygenOrderId,
+  onReturnToCart,
+  onPayAllOnline,
+}: {
+  scopedGroupBlocked: boolean;
+  awaitingGroupResolution: boolean;
+  checkoutGroup: PayOnDeliveryCheckoutGroup;
+  resumeOrderId: string | null | undefined;
+  oxygenOrderId: string | null | undefined;
+  onReturnToCart: () => void;
+  onPayAllOnline: () => void;
+}): ReactNode {
+  if (!scopedGroupBlocked || resumeOrderId || oxygenOrderId) return null;
+  return (
+    <ScopedCheckoutGroupGate
+      status={awaitingGroupResolution ? 'loading' : 'error'}
+      group={checkoutGroup}
+      onReturnToCart={onReturnToCart}
+      onPayAllOnline={onPayAllOnline}
+    />
+  );
 }
 
 export function ScopedCheckoutGroupGate({

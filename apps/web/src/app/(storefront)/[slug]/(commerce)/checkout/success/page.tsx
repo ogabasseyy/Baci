@@ -28,15 +28,6 @@ import { CheckoutSuccessLoading } from './checkout-success-loading';
 import { useCheckoutSuccessVerification } from './use-checkout-success-verification';
 import { useScopedCompletedCartClear } from './use-scoped-completed-cart-clear';
 
-/**
- * 2025 Best Practice: Order Confirmation Page
- * - Clear status communication (Order Received vs Confirmed)
- * - Visual timeline/stepper showing order progress
- * - Receipt download info
- * - Mobile-first responsive design
- * - Micro-animations for engagement
- */
-
 export default function CheckoutSuccessPage() {
   return (
     <Suspense fallback={<CheckoutSuccessLoading />}>
@@ -52,19 +43,13 @@ function CheckoutSuccessContent() {
   const orderId = searchParams.get('orderId');
   const paymentMethodParam = searchParams.get('paymentMethod');
   const trackingToken = searchParams.get('trackingToken');
-  const {
-    cart = [],
-    clearCart,
-    removeFromCart,
-    sharedCartEnabled,
-    refreshSharedCart,
-  } = useCart();
+  const cartState = useCart();
   const clearCompletedCart = useScopedCompletedCartClear({
     orderKeys: [orderId, reference],
-    clearCart,
-    removeFromCart,
-    sharedCartEnabled,
-    refreshSharedCart,
+    clearCart: cartState.clearCart,
+    removeFromCart: cartState.removeFromCart,
+    sharedCartEnabled: cartState.sharedCartEnabled,
+    refreshSharedCart: cartState.refreshSharedCart,
   });
   const merchantContext = useMerchantSafe();
   const basePath = merchantContext?.basePath || '';
@@ -239,7 +224,7 @@ function CheckoutSuccessContent() {
 
           {isConfirmed && (
             <CheckoutRemainingCartBanner
-              remainingCount={cart.length}
+              remainingCount={(cartState.cart ?? []).length}
               getHref={getHref}
             />
           )}

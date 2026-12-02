@@ -40,6 +40,7 @@ export default function PayOnDeliveryScreen() {
     openEditRule,
     closeEditor,
     handleSaveSettings,
+    handleAllowAllProducts,
     handleUpsertRule,
     handleDeleteRule,
   } = usePayOnDeliveryScreenState(merchantId);
@@ -195,18 +196,7 @@ export default function PayOnDeliveryScreen() {
                 all products.
               </Text>
               <Pressable
-                onPress={() =>
-                  void handleUpsertRule({
-                    ruleId: null,
-                    expectedRowVersion: 0,
-                    targetType: 'all',
-                    targetId: null,
-                    effect: 'allow',
-                    minimumProductSubtotal: null,
-                    maximumProductSubtotal: null,
-                    active: true,
-                  })
-                }
+                onPress={() => void handleAllowAllProducts()}
                 disabled={busy}
                 style={[styles.outlineBtn, { borderColor: colors.border }]}
                 accessibilityRole="button"

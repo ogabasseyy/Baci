@@ -155,4 +155,52 @@ describe('usePayOnDeliveryScreenState', () => {
     expect(result.current.editingRule).toBeNull();
     expect(result.current.editorOpen).toBe(false);
   });
+
+  it('reuses an existing active all-products deny rule when invoking handleAllowAllProducts', async () => {
+    const allDenyRule: PayOnDeliveryRule = {
+      id: 'rule-all-deny',
+      targetType: 'all',
+      targetId: null,
+      targetLabel: 'All products',
+      isTargetValid: true,
+      effect: 'deny',
+      minimumProductSubtotal: null,
+      maximumProductSubtotal: null,
+      active: true,
+      rowVersion: 4,
+      updatedAt: '2026-12-02T00:00:00Z',
+    };
+    const stateWithAllDeny: PayOnDeliveryManagementState = {
+      settings: { ...STATE_V1.settings, activeAllowRuleCount: 0 },
+      rules: [allDenyRule],
+    };
+    hoisted.useQuery.mockReturnValue({
+      data: stateWithAllDeny,
+      isLoading: false,
+      isError: false,
+      refetch: hoisted.refetch,
+    });
+    hoisted.upsertMobilePodRule.mockResolvedValueOnce(STATE_V1);
+
+    const { result } = renderHook(() =>
+      usePayOnDeliveryScreenState('merchant-1')
+    );
+
+    await act(async () => {
+      await result.current.handleAllowAllProducts();
+    });
+
+    expect(hoisted.upsertMobilePodRule).toHaveBeenCalledWith({
+      merchantId: 'merchant-1',
+      expectedSettingsVersion: 2,
+      ruleId: 'rule-all-deny',
+      expectedRowVersion: 4,
+      targetType: 'all',
+      targetId: null,
+      effect: 'allow',
+      minimumProductSubtotal: null,
+      maximumProductSubtotal: null,
+      active: true,
+    });
+  });
 });

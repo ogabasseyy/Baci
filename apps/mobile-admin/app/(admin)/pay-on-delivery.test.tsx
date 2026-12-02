@@ -322,11 +322,56 @@ describe('PayOnDeliveryScreen (mobile-admin)', () => {
           merchantId: 'merchant-1',
           expectedSettingsVersion: 3,
           ruleId: null,
+          expectedRowVersion: 0,
           targetType: 'all',
           effect: 'allow',
           active: true,
         })
       );
+    });
+  });
+
+  it('updates an existing active all-products deny rule in place on quick Allow all products', async () => {
+    hoisted.useQuery.mockReturnValue({
+      data: {
+        settings: { ...BASE_STATE.settings, activeAllowRuleCount: 0 },
+        rules: [
+          {
+            id: 'rule-all-deny',
+            targetType: 'all',
+            targetId: null,
+            targetLabel: 'All products',
+            isTargetValid: true,
+            effect: 'deny',
+            minimumProductSubtotal: null,
+            maximumProductSubtotal: null,
+            active: true,
+            rowVersion: 5,
+            updatedAt: '2026-12-02T00:00:00Z',
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      refetch: hoisted.refetch,
+    });
+
+    render(<PayOnDeliveryScreen />);
+    fireEvent.click(screen.getByText('Allow all products'));
+
+    await waitFor(() => {
+      expect(hoisted.upsertMobilePodRule).toHaveBeenCalledWith({
+        merchantId: 'merchant-1',
+        expectedSettingsVersion: 3,
+        ruleId: 'rule-all-deny',
+        expectedRowVersion: 5,
+        targetType: 'all',
+        targetId: null,
+        effect: 'allow',
+        minimumProductSubtotal: null,
+        maximumProductSubtotal: null,
+        active: true,
+      });
     });
   });
 

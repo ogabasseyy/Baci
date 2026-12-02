@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { payOnDeliveryManagement } from './management';
+import {
+  buildAllowAllPayOnDeliveryRuleInput,
+  payOnDeliveryManagement,
+} from './management';
 
 const VALID_UUID = '00000000-0000-4000-8000-000000000010';
 
@@ -53,5 +56,55 @@ describe('payOnDeliveryManagement', () => {
     if (parsed.success) {
       expect(parsed.data.limit).toBe(25);
     }
+  });
+
+  it('builds an insert for quick-allow when no all-products rule exists', () => {
+    expect(
+      buildAllowAllPayOnDeliveryRuleInput([
+        { id: 'brand-rule', targetType: 'brand', active: true, rowVersion: 2 },
+      ])
+    ).toEqual({
+      ruleId: null,
+      expectedRowVersion: 0,
+      targetType: 'all',
+      targetId: null,
+      effect: 'allow',
+      minimumProductSubtotal: null,
+      maximumProductSubtotal: null,
+      active: true,
+    });
+  });
+
+  it('reuses an active all-products rule (preferring active over inactive) for quick-allow', () => {
+    expect(
+      buildAllowAllPayOnDeliveryRuleInput([
+        { id: 'inactive-all', targetType: 'all', active: false, rowVersion: 1 },
+        { id: 'active-deny', targetType: 'all', active: true, rowVersion: 4 },
+      ])
+    ).toEqual({
+      ruleId: 'active-deny',
+      expectedRowVersion: 4,
+      targetType: 'all',
+      targetId: null,
+      effect: 'allow',
+      minimumProductSubtotal: null,
+      maximumProductSubtotal: null,
+      active: true,
+    });
+
+    expect(
+      buildAllowAllPayOnDeliveryRuleInput([
+        { id: 'inactive-all', targetType: 'all', active: false, rowVersion: 3 },
+      ])
+    ).toEqual({
+      ruleId: 'inactive-all',
+      expectedRowVersion: 3,
+      targetType: 'all',
+      targetId: null,
+      effect: 'allow',
+      minimumProductSubtotal: null,
+      maximumProductSubtotal: null,
+      active: true,
+    });
   });
 });

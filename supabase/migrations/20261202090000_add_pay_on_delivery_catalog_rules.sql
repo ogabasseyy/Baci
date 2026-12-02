@@ -484,8 +484,8 @@ REVOKE ALL ON FUNCTION private.is_pay_on_delivery_method(text)
   FROM PUBLIC, anon, authenticated, service_role;
 
 -- Core private set-based catalog & subtotal evaluator:
--- Precedence per product: product > brand > most specific matching category
--- (descendants shadow ancestors; direct beats inherited; deny wins ties) > all > deny
+-- Precedence per product: product > brand > deepest matching category
+-- (descendants shadow ancestors; ranked by category tree depth; deny wins ties) > all > deny
 CREATE OR REPLACE FUNCTION private.evaluate_pay_on_delivery_catalog_v1(
   p_merchant_id uuid,
   p_product_ids uuid[],
@@ -649,10 +649,9 @@ BEGIN
       AND r.active IS TRUE
   ),
   matched_category_lineage AS (
-    SELECT
+    SELECT DISTINCT
       ca.product_id,
       ca.category_id,
-      MIN(ca.hops_up) AS hops_up,
       ar.id AS rule_id,
       ar.effect,
       ar.minimum_product_subtotal,
@@ -664,13 +663,6 @@ BEGIN
      AND COALESCE(lp.status, '') = 'active'
     INNER JOIN active_rules AS ar
       ON ar.target_type = 'category' AND ar.category_id = ca.category_id
-    GROUP BY
-      ca.product_id,
-      ca.category_id,
-      ar.id,
-      ar.effect,
-      ar.minimum_product_subtotal,
-      ar.maximum_product_subtotal
   ),
   matched_category_ancestors AS (
     SELECT
@@ -698,15 +690,22 @@ BEGIN
     INNER JOIN public.categories AS next_c
       ON next_c.id = mca.next_parent_id
      AND next_c.merchant_id = p_merchant_id
-    WHERE mca.steps_up < 10
+    WHERE mca.steps_up < 20
       AND NOT (next_c.id = ANY(mca.visited))
+  ),
+  matched_category_depths AS (
+    SELECT
+      mca.origin_category_id AS category_id,
+      MAX(mca.steps_up) AS tree_depth
+    FROM matched_category_ancestors AS mca
+    GROUP BY mca.origin_category_id
   ),
   candidate_matches AS (
     -- 1. Product rule
     SELECT
       lp.product_id,
       1 AS priority,
-      0 AS hops_up,
+      0 AS tree_depth,
       ar.effect,
       ar.minimum_product_subtotal,
       ar.maximum_product_subtotal
@@ -721,7 +720,7 @@ BEGIN
     SELECT
       lp.product_id,
       2 AS priority,
-      0 AS hops_up,
+      0 AS tree_depth,
       ar.effect,
       ar.minimum_product_subtotal,
       ar.maximum_product_subtotal
@@ -736,15 +735,18 @@ BEGIN
 
     UNION ALL
 
-    -- 3. Category rule (direct or ancestor; descendants shadow their ancestors)
+    -- 3. Category rule (direct or ancestor; descendants shadow their ancestors
+    --    and cross-branch matches rank by actual category tree depth)
     SELECT
       mcl.product_id,
       3 AS priority,
-      mcl.hops_up,
+      COALESCE(mcd.tree_depth, 0) AS tree_depth,
       mcl.effect,
       mcl.minimum_product_subtotal,
       mcl.maximum_product_subtotal
     FROM matched_category_lineage AS mcl
+    LEFT JOIN matched_category_depths AS mcd
+      ON mcd.category_id = mcl.category_id
     WHERE NOT EXISTS (
       SELECT 1
       FROM matched_category_lineage AS descendant_match
@@ -760,7 +762,7 @@ BEGIN
     SELECT
       lp.product_id,
       4 AS priority,
-      0 AS hops_up,
+      0 AS tree_depth,
       ar.effect,
       ar.minimum_product_subtotal,
       ar.maximum_product_subtotal
@@ -774,7 +776,7 @@ BEGIN
       cm.*,
       DENSE_RANK() OVER (
         PARTITION BY cm.product_id
-        ORDER BY cm.priority ASC, cm.hops_up ASC
+        ORDER BY cm.priority ASC, cm.tree_depth DESC
       ) AS specificity_rank
     FROM candidate_matches AS cm
   ),

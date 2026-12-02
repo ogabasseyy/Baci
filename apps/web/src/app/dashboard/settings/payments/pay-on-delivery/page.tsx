@@ -1,8 +1,9 @@
 'use client';
 
-import type {
-  PayOnDeliveryManagementState,
-  PayOnDeliveryRule,
+import {
+  buildAllowAllPayOnDeliveryRuleInput,
+  type PayOnDeliveryManagementState,
+  type PayOnDeliveryRule,
 } from '@baci/shared/contracts';
 import { ArrowLeft, Loader2, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
@@ -126,14 +127,7 @@ export default function PayOnDeliverySettingsPage() {
       const updated = await upsertPodRule({
         merchantId: merchant.id,
         expectedSettingsVersion: state.settings.settingsVersion,
-        ruleId: null,
-        expectedRowVersion: 0,
-        targetType: 'all',
-        targetId: null,
-        effect: 'allow',
-        minimumProductSubtotal: null,
-        maximumProductSubtotal: null,
-        active: true,
+        ...buildAllowAllPayOnDeliveryRuleInput(state.rules),
       });
       setState(updated);
       toast({ title: 'All products enabled for Pay on Delivery' });

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   PAY_ON_DELIVERY_CURRENCY_PATTERN,
   PAY_ON_DELIVERY_DECIMAL_PATTERN,
+  type PayOnDeliveryRule,
   payOnDeliveryRuleEffects,
   payOnDeliveryRuleSchema,
   payOnDeliverySettingsSchema,
@@ -135,6 +136,46 @@ export const payOnDeliveryManagementStateSchema = z.strictObject({
 export type PayOnDeliveryManagementState = z.infer<
   typeof payOnDeliveryManagementStateSchema
 >;
+
+export interface AllowAllPayOnDeliveryRuleInput {
+  ruleId: string | null;
+  expectedRowVersion: number;
+  targetType: 'all';
+  targetId: null;
+  effect: 'allow';
+  minimumProductSubtotal: null;
+  maximumProductSubtotal: null;
+  active: true;
+}
+
+/**
+ * Builds the upsert payload for the quick "Allow all products" action.
+ * Reuses an active all-products rule (for example, an active all-products deny
+ * rule) before falling back to any inactive all-products rule so the unique
+ * active-target index never rejects the update.
+ */
+export function buildAllowAllPayOnDeliveryRuleInput(
+  rules: readonly Pick<
+    PayOnDeliveryRule,
+    'id' | 'targetType' | 'active' | 'rowVersion'
+  >[]
+): AllowAllPayOnDeliveryRuleInput {
+  const existingAllRule =
+    rules.find((rule) => rule.targetType === 'all' && rule.active) ??
+    rules.find((rule) => rule.targetType === 'all') ??
+    null;
+
+  return {
+    ruleId: existingAllRule?.id ?? null,
+    expectedRowVersion: existingAllRule?.rowVersion ?? 0,
+    targetType: 'all',
+    targetId: null,
+    effect: 'allow',
+    minimumProductSubtotal: null,
+    maximumProductSubtotal: null,
+    active: true,
+  };
+}
 
 export const payOnDeliveryManagement = {
   settingsPatchSchema: payOnDeliverySettingsPatchSchema,

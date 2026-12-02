@@ -112,10 +112,72 @@ describe('PayOnDeliverySettingsPage', () => {
       expect(mocks.upsertPodRule).toHaveBeenCalledWith(
         expect.objectContaining({
           merchantId: MERCHANT_ID,
+          ruleId: null,
+          expectedRowVersion: 0,
           targetType: 'all',
           effect: 'allow',
         })
       );
+    });
+  });
+
+  it('updates an existing active all-products deny rule in place when clicking Allow all products', async () => {
+    const existingAllDenyId = '00000000-0000-4000-8000-000000000088';
+    mocks.fetchPodManagementState.mockResolvedValue({
+      settings: {
+        masterEnabled: true,
+        minimumProductSubtotal: null,
+        maximumProductSubtotal: null,
+        currency: 'NGN',
+        settingsVersion: 5,
+        activeAllowRuleCount: 0,
+      },
+      rules: [
+        {
+          id: existingAllDenyId,
+          targetType: 'all',
+          targetId: null,
+          targetLabel: 'All products',
+          isTargetValid: true,
+          effect: 'deny',
+          minimumProductSubtotal: null,
+          maximumProductSubtotal: null,
+          active: true,
+          rowVersion: 3,
+          updatedAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+    });
+    mocks.upsertPodRule.mockResolvedValue({
+      settings: {
+        masterEnabled: true,
+        minimumProductSubtotal: null,
+        maximumProductSubtotal: null,
+        currency: 'NGN',
+        settingsVersion: 6,
+        activeAllowRuleCount: 1,
+      },
+      rules: [],
+    });
+
+    render(<PayOnDeliverySettingsPage />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Allow all products/i })
+    );
+
+    await waitFor(() => {
+      expect(mocks.upsertPodRule).toHaveBeenCalledWith({
+        merchantId: MERCHANT_ID,
+        expectedSettingsVersion: 5,
+        ruleId: existingAllDenyId,
+        expectedRowVersion: 3,
+        targetType: 'all',
+        targetId: null,
+        effect: 'allow',
+        minimumProductSubtotal: null,
+        maximumProductSubtotal: null,
+        active: true,
+      });
     });
   });
 

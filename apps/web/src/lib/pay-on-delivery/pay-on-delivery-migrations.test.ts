@@ -62,6 +62,8 @@ describe('Pay on Delivery Phase 1 migrations contract', () => {
     expect(rulesSql).toContain(
       'CREATE TRIGGER trg_merchants_sync_pod_currency'
     );
+    expect(rulesSql).toContain('matched_category_depths AS (');
+    expect(rulesSql).toContain('ORDER BY cm.priority ASC, cm.tree_depth DESC');
   });
 
   it('installs order enforcement triggers and optional partial-line cart checkout safely', () => {

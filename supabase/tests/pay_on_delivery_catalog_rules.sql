@@ -425,6 +425,54 @@ BEGIN
       RAISE EXCEPTION 'Expected USD POD evaluation to succeed after payout_currency transition, got: %', v_eval;
     END IF;
   END;
+
+  -- 17. Cross-branch category precedence ranks by actual category tree depth
+  --     (not assignment distance hops_up), with deny winning equal-depth ties
+  DECLARE
+    v_cat_shallow_allow uuid := gen_random_uuid();
+    v_cat_deep_root uuid := gen_random_uuid();
+    v_cat_deep_parent_deny uuid := gen_random_uuid();
+    v_cat_deep_leaf uuid := gen_random_uuid();
+    v_cat_tie_root uuid := gen_random_uuid();
+    v_cat_tie_child_allow uuid := gen_random_uuid();
+    v_prod_cross_branch uuid := gen_random_uuid();
+    v_prod_equal_depth_tie uuid := gen_random_uuid();
+  BEGIN
+    INSERT INTO public.categories (id, merchant_id, name, slug, parent_id, is_active) VALUES
+      (v_cat_shallow_allow, v_merchant, 'ShallowAllow', 'shallow-allow-' || left(v_merchant::text, 6), NULL, true),
+      (v_cat_deep_root, v_merchant, 'DeepRoot', 'deep-root-' || left(v_merchant::text, 6), NULL, true),
+      (v_cat_deep_parent_deny, v_merchant, 'DeepParentDeny', 'deep-parent-deny-' || left(v_merchant::text, 6), v_cat_deep_root, true),
+      (v_cat_deep_leaf, v_merchant, 'DeepLeaf', 'deep-leaf-' || left(v_merchant::text, 6), v_cat_deep_parent_deny, true),
+      (v_cat_tie_root, v_merchant, 'TieRoot', 'tie-root-' || left(v_merchant::text, 6), NULL, true),
+      (v_cat_tie_child_allow, v_merchant, 'TieChildAllow', 'tie-child-allow-' || left(v_merchant::text, 6), v_cat_tie_root, true);
+
+    INSERT INTO public.pay_on_delivery_rules (merchant_id, target_type, category_id, effect, active) VALUES
+      (v_merchant, 'category', v_cat_shallow_allow, 'allow', true),
+      (v_merchant, 'category', v_cat_deep_parent_deny, 'deny', true),
+      (v_merchant, 'category', v_cat_tie_child_allow, 'allow', true);
+
+    -- Assigned directly to ShallowAllow (depth 0, hops 0) AND DeepLeaf (depth 2 -> inherits DeepParentDeny at depth 1, hops 1)
+    INSERT INTO public.products (id, merchant_id, name, slug, price, status, category_id)
+    VALUES (v_prod_cross_branch, v_merchant, 'Cross Branch Item', 'cross-branch-' || left(v_merchant::text, 6), 50, 'active', v_cat_shallow_allow);
+    INSERT INTO public.product_categories (product_id, category_id)
+    VALUES (v_prod_cross_branch, v_cat_deep_leaf);
+
+    v_eval := private.evaluate_pay_on_delivery_catalog_v1(v_merchant, ARRAY[v_prod_cross_branch], 50, 'USD');
+    IF (v_eval ->> 'eligible')::boolean IS NOT FALSE THEN
+      RAISE EXCEPTION 'Expected deeper category deny (tree_depth=1, hops=1) to beat shallower direct allow (tree_depth=0, hops=0), got: %', v_eval;
+    END IF;
+
+    -- Equal-depth cross-branch tie: direct allow at depth 1 vs inherited deny at depth 1 -> deny wins
+    INSERT INTO public.products (id, merchant_id, name, slug, price, status, category_id)
+    VALUES (v_prod_equal_depth_tie, v_merchant, 'Equal Depth Tie Item', 'equal-depth-tie-' || left(v_merchant::text, 6), 50, 'active', v_cat_tie_child_allow);
+    INSERT INTO public.product_categories (product_id, category_id)
+    VALUES (v_prod_equal_depth_tie, v_cat_deep_leaf);
+
+    v_eval := private.evaluate_pay_on_delivery_catalog_v1(v_merchant, ARRAY[v_prod_equal_depth_tie], 50, 'USD');
+    IF (v_eval ->> 'eligible')::boolean IS NOT FALSE THEN
+      RAISE EXCEPTION 'Expected deny to win equal-depth cross-branch tie (depth 1 vs depth 1), got: %', v_eval;
+    END IF;
+  END;
 END;
 $$;
 

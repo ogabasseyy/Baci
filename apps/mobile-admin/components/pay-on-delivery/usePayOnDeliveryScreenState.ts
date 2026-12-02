@@ -1,6 +1,7 @@
-import type {
-  PayOnDeliveryManagementState,
-  PayOnDeliveryRule,
+import {
+  buildAllowAllPayOnDeliveryRuleInput,
+  type PayOnDeliveryManagementState,
+  type PayOnDeliveryRule,
 } from '@baci/shared/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
@@ -134,6 +135,11 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     }
   };
 
+  const handleAllowAllProducts = async () => {
+    if (!state) return;
+    await handleUpsertRule(buildAllowAllPayOnDeliveryRuleInput(state.rules));
+  };
+
   const handleDeleteRule = (rule: PayOnDeliveryRule) => {
     if (!state || !merchantId) return;
     Alert.alert(
@@ -196,6 +202,7 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
       setEditingRule(null);
     },
     handleSaveSettings,
+    handleAllowAllProducts,
     handleUpsertRule,
     handleDeleteRule,
   };

@@ -115,4 +115,32 @@ describe('domainLifecycleWriterRuntimeSchema & readDomainLifecycleWriterRuntime'
     });
     expect(extraKey.success).toBe(false);
   });
+
+  it('treats blank DOMAIN_LIFECYCLE_WRITER_DB_TLS_SERVER_NAME as unset and rejects invalid values', () => {
+    expect(
+      readDomainLifecycleWriterRuntime({
+        ...VALID_ENV,
+        DOMAIN_LIFECYCLE_WRITER_DB_TLS_SERVER_NAME:
+          'db.aivqthbxdshhltbwipbr.supabase.co',
+      })?.database.tlsServerName
+    ).toBe('db.aivqthbxdshhltbwipbr.supabase.co');
+
+    for (const blank of ['', '   ']) {
+      const parsed = readDomainLifecycleWriterRuntime({
+        ...VALID_ENV,
+        DOMAIN_LIFECYCLE_WRITER_DB_TLS_SERVER_NAME: blank,
+      });
+      expect(parsed).not.toBeNull();
+      expect(parsed?.database.tlsServerName).toBeUndefined();
+    }
+
+    for (const bad of ['pg-relay.usebaci.com', 'db.short.supabase.co']) {
+      expect(
+        readDomainLifecycleWriterRuntime({
+          ...VALID_ENV,
+          DOMAIN_LIFECYCLE_WRITER_DB_TLS_SERVER_NAME: bad,
+        })
+      ).toBeNull();
+    }
+  });
 });

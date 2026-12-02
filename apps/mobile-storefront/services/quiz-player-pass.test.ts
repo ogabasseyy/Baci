@@ -9,6 +9,7 @@ import {
 import {
   clearQuizPlayerPass,
   getCachedQuizPlayerPass,
+  resetEdgeCheckInFallbackCacheForTests,
   saveQuizPlayerPass,
   tryEdgeCheckIn,
 } from './quiz-player-pass';
@@ -57,6 +58,7 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
 
   beforeEach(() => {
     clearQuizPlayerPass('user-1');
+    resetEdgeCheckInFallbackCacheForTests();
     process.env.EXPO_PUBLIC_QUIZ_EDGE_URL =
       'https://quiz-edge.example.workers.dev';
   });
@@ -113,5 +115,52 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
 
     expect(result).toBeNull();
     expect(await getCachedQuizPlayerPass('user-1')).toBeNull();
+  });
+
+  it('preserves cached pass on non-pass 403 errors and negative-caches 422 fallback events', async () => {
+    saveQuizPlayerPass('user-1', 'bqp1.valid.sig');
+    global.fetch = jest.fn(async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ code: 'QUIZ_IDENTITY_MISMATCH' }),
+    })) as unknown as typeof fetch;
+
+    expect(
+      await tryEdgeCheckIn({
+        mode: 'live',
+        eventId: VALID_SESSION.eventId,
+        expectedUserId: 'user-1',
+        deviceFingerprint: 'a'.repeat(64),
+        body: { termsAccepted: true },
+      })
+    ).toBeNull();
+    expect(await getCachedQuizPlayerPass('user-1')).toBe('bqp1.valid.sig');
+
+    const fetch422 = jest.fn(async () => ({
+      ok: false,
+      status: 422,
+      json: async () => ({ code: 'QUIZ_EDGE_CHECK_IN_LIVE_ONLY' }),
+    })) as unknown as typeof fetch;
+    global.fetch = fetch422;
+
+    expect(
+      await tryEdgeCheckIn({
+        mode: 'live',
+        eventId: VALID_SESSION.eventId,
+        expectedUserId: 'user-1',
+        deviceFingerprint: 'a'.repeat(64),
+        body: { termsAccepted: true },
+      })
+    ).toBeNull();
+    expect(
+      await tryEdgeCheckIn({
+        mode: 'live',
+        eventId: VALID_SESSION.eventId,
+        expectedUserId: 'user-1',
+        deviceFingerprint: 'a'.repeat(64),
+        body: { termsAccepted: true },
+      })
+    ).toBeNull();
+    expect(fetch422).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,32 @@
 import { quizV2EventSchema } from '@baci/shared/schemas';
+import {
+  getQuizAppAttestationModeEnv,
+  getQuizPhaseEnv,
+  getQuizProductionApprovedEnv,
+} from './quiz-runtime-env';
+
+export interface SnapshotGuardPolicy {
+  phase: '1a' | 'production';
+  productionApproved: boolean;
+  appAttestationMode: 'off' | 'monitor' | 'enforce';
+}
+
+/** Reads origin quiz guard policy, failing closed if any runtime env is invalid. */
+export function readSnapshotGuardPolicy(): SnapshotGuardPolicy {
+  try {
+    return {
+      phase: getQuizPhaseEnv(),
+      productionApproved: getQuizProductionApprovedEnv(),
+      appAttestationMode: getQuizAppAttestationModeEnv(),
+    };
+  } catch {
+    return {
+      phase: 'production',
+      productionApproved: false,
+      appAttestationMode: 'enforce',
+    };
+  }
+}
 
 const ALLOWED_REGULATORY_BASES = new Set([
   'free_skill_competition',
@@ -12,6 +40,7 @@ export interface SnapshotQuizEventRow {
   mode: string;
   status: string;
   backend_mode?: string | null;
+  expected_room_count?: number | null;
   compliance_verified?: boolean | null;
   regulatory_basis?: string | null;
   regulatory_jurisdiction?: string | null;
@@ -48,6 +77,47 @@ export function isLiveEventRegulatoryReady(row: SnapshotQuizEventRow): boolean {
     evidenceLen <= 240 &&
     rulesLen > 0
   );
+}
+
+export interface SnapshotEventEdgeMeta {
+  expectedRoomCount: number;
+  maxEntrants: number | null;
+  prizeApproved: boolean;
+}
+
+export function extractSnapshotEventEdgeMeta(
+  row: SnapshotQuizEventRow
+): SnapshotEventEdgeMeta | null {
+  if (row.backend_mode !== 'edge_rooms' || row.mode !== 'live') return null;
+  const roomCount = row.expected_room_count;
+  if (
+    typeof roomCount !== 'number' ||
+    !Number.isInteger(roomCount) ||
+    roomCount < 1 ||
+    roomCount > 256
+  ) {
+    return null;
+  }
+  const settings =
+    row.settings && typeof row.settings === 'object' ? row.settings : {};
+  const rawMax = settings.max_entrants;
+  let maxEntrants: number | null = null;
+  if (typeof rawMax === 'string' && /^\d+$/.test(rawMax.trim())) {
+    const parsed = Number.parseInt(rawMax.trim(), 10);
+    if (parsed >= 1 && parsed <= 2_147_483_647) maxEntrants = parsed;
+  } else if (
+    typeof rawMax === 'number' &&
+    Number.isInteger(rawMax) &&
+    rawMax >= 1 &&
+    rawMax <= 2_147_483_647
+  ) {
+    maxEntrants = rawMax;
+  }
+  return {
+    expectedRoomCount: roomCount,
+    maxEntrants,
+    prizeApproved: isLiveEventRegulatoryReady(row),
+  };
 }
 
 export function projectRowToPublicV2Event(

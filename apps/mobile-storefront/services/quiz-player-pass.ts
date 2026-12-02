@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
+import { getQuizAttestationHeaders } from './quiz-app-attestation';
 import {
   type QuizEdgeCheckInSession,
   quizEdgeCheckInResponseSchema,
@@ -12,7 +13,17 @@ import {
 } from './quiz-request';
 
 const PLAYER_PASS_PREFIX = '@baci/quiz-player-pass:';
+const PASS_INVALIDATION_CODES = new Set([
+  'QUIZ_PLAYER_PASS_INVALID',
+  'QUIZ_PLAYER_PASS_EXPIRED',
+  'QUIZ_PLAYER_PASS_MISMATCH',
+]);
 const memoryPasses = new Map<string, string>();
+const originFallbackEvents = new Set<string>();
+
+export function resetEdgeCheckInFallbackCacheForTests(): void {
+  originFallbackEvents.clear();
+}
 
 export function saveQuizPlayerPass(userId: string, pass: string): void {
   if (!userId || !pass.startsWith('bqp1.')) return;
@@ -66,12 +77,22 @@ export async function tryEdgeCheckIn(params: {
   mode?: 'live' | 'test';
   eventId: string;
   expectedUserId?: string;
-  deviceFingerprint?: string;
+  deviceFingerprint?: string | null;
+  attestationHeaders?: Record<string, string> | null;
   body: Record<string, unknown>;
 }): Promise<QuizEdgeCheckInSession | null> {
-  const { baseUrl, mode, eventId, expectedUserId, deviceFingerprint, body } =
-    params;
-  if (mode !== 'live' || baseUrl) return null;
+  const {
+    baseUrl,
+    mode,
+    eventId,
+    expectedUserId,
+    deviceFingerprint,
+    attestationHeaders,
+    body,
+  } = params;
+  if (mode !== 'live' || baseUrl || originFallbackEvents.has(eventId)) {
+    return null;
+  }
   const edgeBaseUrl = getConfiguredQuizEdgeUrl();
   if (!edgeBaseUrl || !expectedUserId || !deviceFingerprint) return null;
 
@@ -89,6 +110,11 @@ export async function tryEdgeCheckIn(params: {
   }
   if (!accessToken) return null;
 
+  const resolvedAttestation =
+    attestationHeaders !== undefined
+      ? attestationHeaders
+      : await getQuizAttestationHeaders(eventId, { baseUrl, expectedUserId });
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), QUIZ_EDGE_READ_TIMEOUT_MS);
   try {
@@ -103,16 +129,28 @@ export async function tryEdgeCheckIn(params: {
           [QUIZ_CONTRACT_HEADER]: QUIZ_CONTRACT_VERSION,
           'X-Baci-Quiz-Device-Fingerprint': deviceFingerprint,
           'X-Baci-Quiz-Player-Pass': playerPass,
+          ...(resolvedAttestation ?? {}),
         },
         body: JSON.stringify(body),
         signal: controller.signal,
       }
     );
-    if (response.status === 401 || response.status === 403) {
-      clearQuizPlayerPass(expectedUserId);
+    if (!response.ok) {
+      if (response.status === 422) {
+        originFallbackEvents.add(eventId);
+      } else if (response.status === 401 || response.status === 403) {
+        const errBody = (await response.json().catch(() => null)) as {
+          code?: unknown;
+        } | null;
+        if (
+          typeof errBody?.code === 'string' &&
+          PASS_INVALIDATION_CODES.has(errBody.code)
+        ) {
+          clearQuizPlayerPass(expectedUserId);
+        }
+      }
       return null;
     }
-    if (!response.ok) return null;
     const payload = await response.json().catch(() => null);
     const parsed = quizEdgeCheckInResponseSchema.safeParse(payload);
     if (!parsed.success) return null;

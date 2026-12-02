@@ -94,6 +94,12 @@ interface WorkerEnv {
   QUIZ_BATCH_WORKER_JWT?: string;
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
+  QUIZ_DEVICE_HASH_PEPPER?: string;
+  QUIZ_PHASE?: string;
+  QUIZ_PRODUCTION_APPROVED?: string;
+  QUIZ_APP_ATTESTATION?: string;
+  QUIZ_APP_CHECK_PROJECT_NUMBER?: string;
+  QUIZ_APP_CHECK_APP_IDS?: string;
   RESULT_SHARD_COUNT?: string;
   ORIGIN_BASE_URL?: string;
   QUIZ_REQUIRE_EDGE_ATTESTATION?: string;
@@ -1493,8 +1499,18 @@ export default {
         readJsonBody,
         jsonResponse,
         coordinatorSecret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+        deviceHashPepper: env.QUIZ_DEVICE_HASH_PEPPER,
         supabaseUrl: env.SUPABASE_URL,
+        supabaseAnonKey: env.SUPABASE_ANON_KEY,
         ticketSecret: env.QUIZ_TICKET_SECRET,
+        quizPhase: env.QUIZ_PHASE,
+        quizProductionApproved: env.QUIZ_PRODUCTION_APPROVED,
+        quizAppAttestationMode: env.QUIZ_APP_ATTESTATION,
+        firebaseAppCheckProjectNumber: env.QUIZ_APP_CHECK_PROJECT_NUMBER,
+        firebaseAppCheckAllowedAppIds: (env.QUIZ_APP_CHECK_APP_IDS ?? '')
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean),
       });
       if (offloadRes) return offloadRes;
 

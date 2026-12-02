@@ -11,7 +11,11 @@ import {
   getQuizInternalCoordinatorSecret,
 } from './quiz-edge-config';
 import {
+  extractSnapshotEventEdgeMeta,
   projectRowToPublicV2Event,
+  readSnapshotGuardPolicy,
+  type SnapshotEventEdgeMeta,
+  type SnapshotGuardPolicy,
   type SnapshotQuizEventRow,
 } from './quiz-edge-events-snapshot-projection';
 import { refreshMaterializedEventPrivacy } from './quiz-edge-privacy-refresh';
@@ -22,6 +26,8 @@ export interface QuizEdgeEventsSnapshotInput {
   merchantSlug?: string;
   hasActiveTestEvents?: boolean;
   sourceUpdatedAtMs?: number;
+  eventEdgeMeta?: Record<string, SnapshotEventEdgeMeta>;
+  guardPolicy?: SnapshotGuardPolicy;
   events: readonly Record<string, unknown>[];
 }
 
@@ -62,6 +68,10 @@ export async function pushQuizEventsSnapshotToEdge(
           ...(input.sourceUpdatedAtMs !== undefined
             ? { sourceUpdatedAtMs: input.sourceUpdatedAtMs }
             : {}),
+          ...(input.eventEdgeMeta
+            ? { eventEdgeMeta: input.eventEdgeMeta }
+            : {}),
+          ...(input.guardPolicy ? { guardPolicy: input.guardPolicy } : {}),
           events: input.events,
         }),
         signal: controller.signal,
@@ -123,7 +133,7 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
     untyped
       .from('quiz_events')
       .select(
-        'id, title, mode, status, backend_mode, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, starts_at, ends_at, live_window_seconds, max_attempts, maximum_play_seconds, question_count, results_published_at, rules_version, time_per_question_seconds, time_zone, settings'
+        'id, title, mode, status, backend_mode, expected_room_count, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, starts_at, ends_at, live_window_seconds, max_attempts, maximum_play_seconds, question_count, results_published_at, rules_version, time_per_question_seconds, time_zone, settings'
       )
       .eq('merchant_id', merchantId)
       .eq('contract_version', 2)
@@ -152,6 +162,11 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
   const publicEvents = rows
     .map((row) => projectRowToPublicV2Event(row, nowMs))
     .filter((evt): evt is Record<string, unknown> => evt !== null);
+  const eventEdgeMeta: Record<string, SnapshotEventEdgeMeta> = {};
+  for (const row of rows) {
+    const meta = extractSnapshotEventEdgeMeta(row);
+    if (meta) eventEdgeMeta[row.id] = meta;
+  }
 
   return pushQuizEventsSnapshotToEdge(
     {
@@ -161,6 +176,8 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
         : {}),
       hasActiveTestEvents,
       sourceUpdatedAtMs: nowMs,
+      eventEdgeMeta,
+      guardPolicy: readSnapshotGuardPolicy(),
       events: publicEvents,
     },
     options

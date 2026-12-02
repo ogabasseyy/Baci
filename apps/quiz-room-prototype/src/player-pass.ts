@@ -14,6 +14,11 @@ const playerPassPayloadSchema = z.object({
   customerId: z.string().trim().min(1).max(128),
   merchantId: z.string().trim().uuid(),
   leaderboardUsername: z.string().trim().min(1).max(128),
+  normalizedEmailHash: z
+    .string()
+    .trim()
+    .regex(/^[0-9a-f]{64}$/i)
+    .optional(),
   ageVerified: z.literal(true),
   issuedAtMs: z.number().finite().positive(),
   expiresAtMs: z.number().finite().positive(),

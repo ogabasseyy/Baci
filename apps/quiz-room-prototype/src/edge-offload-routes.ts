@@ -45,7 +45,13 @@ export interface EdgeOffloadRouteDeps {
   coordinatorSecret?: string;
   deviceHashPepper?: string;
   supabaseUrl?: string;
+  supabaseAnonKey?: string;
   ticketSecret?: string;
+  quizPhase?: string;
+  quizProductionApproved?: string;
+  quizAppAttestationMode?: string;
+  firebaseAppCheckProjectNumber?: string;
+  firebaseAppCheckAllowedAppIds?: readonly string[];
 }
 
 /**

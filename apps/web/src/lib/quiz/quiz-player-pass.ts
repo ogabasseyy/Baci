@@ -1,22 +1,52 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 const PASS_PREFIX = 'bqp1';
 
-/** 30-day player pass TTL so shoppers pre-warm once per month instead of on quiz night. */
-export const QUIZ_PLAYER_PASS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** 7-day player pass TTL so shoppers pre-warm before quiz night while limiting age/profile staleness. */
+export const QUIZ_PLAYER_PASS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface QuizPlayerPassClaims {
   userId: string;
   customerId: string;
   merchantId: string;
   leaderboardUsername: string;
+  normalizedEmailHash?: string;
   ageVerified: true;
   issuedAtMs: number;
   expiresAtMs: number;
 }
 
 /**
- * Signs a 30-day HMAC-SHA256 Quiz Player Pass (`bqp1.<payload>.<sig>`) using
+ * Mirrors `public.quiz_normalize_email` in PostgreSQL so edge alias limits
+ * collapse Gmail dots/plus tags and `googlemail.com` identically to origin.
+ */
+export function normalizeQuizEmail(
+  email: string | null | undefined
+): string | null {
+  const trimmed = (email ?? '').trim().toLowerCase();
+  if (!trimmed) return null;
+  const parts = trimmed.split('@');
+  if (parts.length !== 2) return null;
+  let local = parts[0] ?? '';
+  let domain = parts[1] ?? '';
+  if (!local || !domain) return null;
+  if (domain === 'googlemail.com') domain = 'gmail.com';
+  if (domain === 'gmail.com') {
+    local = (local.split('+')[0] ?? '').replaceAll('.', '');
+  }
+  return local ? `${local}@${domain}` : null;
+}
+
+export function hashNormalizedQuizEmail(
+  email: string | null | undefined
+): string | null {
+  const normalized = normalizeQuizEmail(email);
+  if (!normalized) return null;
+  return createHash('sha256').update(normalized, 'utf8').digest('hex');
+}
+
+/**
+ * Signs an HMAC-SHA256 Quiz Player Pass (`bqp1.<payload>.<sig>`) using
  * `QUIZ_TICKET_SECRET`. Verified directly by the Cloudflare Worker during
  * edge check-in so 800k players don't hit Postgres `customers` on quiz night.
  */
@@ -33,6 +63,9 @@ export function signQuizPlayerPass(
     customerId: input.customerId,
     merchantId: input.merchantId,
     leaderboardUsername: input.leaderboardUsername,
+    ...(input.normalizedEmailHash
+      ? { normalizedEmailHash: input.normalizedEmailHash }
+      : {}),
     ageVerified: input.ageVerified,
     issuedAtMs: nowMs,
     expiresAtMs: nowMs + (input.ttlMs ?? QUIZ_PLAYER_PASS_TTL_MS),

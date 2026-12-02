@@ -1,6 +1,10 @@
 import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
 import type { EventCoordinatorEngine } from './coordinator';
 import {
+  admitEdgePlayerInCoordinator,
+  type EdgeAdmissionRequest,
+} from './edge-admission-store';
+import {
   isEventsSnapshotFresh,
   parseEventsSnapshotPayload,
   projectEventsSnapshotAtTime,
@@ -220,6 +224,30 @@ export async function handleCoordinatorEdgeInternalRoute(
       await deps.storage.put('sync_cursor', cursor);
     }
     return deps.jsonResponse({ ok: true, applied: true, cursor });
+  }
+
+  if (
+    request.method === 'POST' &&
+    url.pathname === '/internal/edge-admission'
+  ) {
+    const body = await deps.readJsonBody<EdgeAdmissionRequest>(request);
+    const controlState = deps.engine.getControlState(body.eventId);
+    const outcome = await admitEdgePlayerInCoordinator({
+      storage: deps.storage,
+      controlState,
+      input: body,
+    });
+    if (!outcome.ok) {
+      return deps.jsonResponse(
+        { error: outcome.error, code: outcome.code },
+        outcome.status
+      );
+    }
+    return deps.jsonResponse({
+      admitted: true,
+      admissionId: outcome.admissionId,
+      reused: outcome.reused,
+    });
   }
 
   return null;

@@ -68,15 +68,10 @@ export async function checkInQuizEdgeEvent(
     saveQuizEdgeSession(input.eventId, edgeAdmitted);
     return edgeAdmitted;
   }
-
   const attestationHeaders =
     input.mode === 'live'
-      ? await getQuizAttestationHeaders(input.eventId, {
-          baseUrl: input.baseUrl,
-          expectedUserId: input.expectedUserId,
-        })
+      ? await getQuizAttestationHeaders(input.eventId, input)
       : null;
-
   const admitted = await requestQuizV2(
     `/api/quiz/events/${encodeURIComponent(input.eventId)}/check-in`,
     {
@@ -85,16 +80,11 @@ export async function checkInQuizEdgeEvent(
       body: JSON.stringify(checkInBody),
     },
     quizEdgeCheckInResponseSchema,
-    {
-      baseUrl: input.baseUrl,
-      deviceFingerprint: input.deviceFingerprint,
-      expectedUserId: input.expectedUserId,
-    }
+    input
   );
   if (admitted.playerPass && input.expectedUserId) {
     saveQuizPlayerPass(input.expectedUserId, admitted.playerPass);
   }
-
   const session: QuizEdgeCheckInSession = {
     ...admitted,
     edgeBaseUrl: admitted.edgeBaseUrl.replace(/\/$/, ''),

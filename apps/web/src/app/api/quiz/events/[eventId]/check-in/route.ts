@@ -32,7 +32,10 @@ import {
   getQuizTicketSecret,
 } from '@/lib/quiz/quiz-edge-config';
 import { signQuizEdgeAdmissionTicket } from '@/lib/quiz/quiz-edge-ticket';
-import { signQuizPlayerPass } from '@/lib/quiz/quiz-player-pass';
+import {
+  hashNormalizedQuizEmail,
+  signQuizPlayerPass,
+} from '@/lib/quiz/quiz-player-pass';
 import { QuizProductionNotApprovedError } from '@/lib/quiz-compliance-gate';
 import {
   quizEdgeAdmissionRpcResultSchema,
@@ -182,16 +185,43 @@ export async function POST(
     ticketSecret
   );
 
-  const playerPass = signQuizPlayerPass(
-    {
-      userId: admission.userId,
-      customerId: admission.customerId,
-      merchantId: admission.merchantId,
-      leaderboardUsername: admission.leaderboardUsername,
-      ageVerified: true,
-    },
-    ticketSecret
-  );
+  let playerPass: string | undefined;
+  if (admission.mode === 'live') {
+    let normalizedEmailHash: string | undefined;
+    let canIssuePass = true;
+    const customerQuery = auth.supabase.from?.('customers');
+    if (customerQuery) {
+      const { data: customerRow, error: customerError } = await customerQuery
+        .select('email')
+        .eq('id', admission.customerId)
+        .eq('merchant_id', admission.merchantId)
+        .maybeSingle();
+      if (customerError) {
+        canIssuePass = false;
+      } else if (
+        customerRow &&
+        typeof customerRow === 'object' &&
+        typeof (customerRow as { email?: unknown }).email === 'string'
+      ) {
+        normalizedEmailHash =
+          hashNormalizedQuizEmail((customerRow as { email: string }).email) ??
+          undefined;
+      }
+    }
+    if (canIssuePass) {
+      playerPass = signQuizPlayerPass(
+        {
+          userId: admission.userId,
+          customerId: admission.customerId,
+          merchantId: admission.merchantId,
+          leaderboardUsername: admission.leaderboardUsername,
+          ...(normalizedEmailHash ? { normalizedEmailHash } : {}),
+          ageVerified: true,
+        },
+        ticketSecret
+      );
+    }
+  }
 
   return withCookie(
     NextResponse.json(
@@ -210,7 +240,7 @@ export async function POST(
         backendMode: 'edge_rooms' as const,
         edgeBaseUrl,
         ticket,
-        playerPass,
+        ...(playerPass ? { playerPass } : {}),
       },
       { status: 200 }
     )

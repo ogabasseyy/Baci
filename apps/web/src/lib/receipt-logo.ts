@@ -9,7 +9,7 @@ const SUPABASE_PUBLIC_LOGO_PREFIXES = [
   '/storage/v1/object/public/media/',
   '/storage/v1/object/public/images/',
 ];
-const MEDIA_CDN_PUBLIC_PREFIX = '/media/';
+const MEDIA_CDN_PUBLIC_PREFIXES = ['/media/', '/merchants/'];
 
 function isTrustedLogoUrl(parsedUrl: URL) {
   if (
@@ -23,7 +23,9 @@ function isTrustedLogoUrl(parsedUrl: URL) {
 
   if (
     parsedUrl.origin === DEFAULT_MEDIA_CDN_ORIGIN &&
-    parsedUrl.pathname.startsWith(MEDIA_CDN_PUBLIC_PREFIX)
+    MEDIA_CDN_PUBLIC_PREFIXES.some((prefix) =>
+      parsedUrl.pathname.startsWith(prefix)
+    )
   ) {
     return true;
   }

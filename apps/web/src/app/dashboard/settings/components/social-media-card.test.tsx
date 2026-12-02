@@ -110,7 +110,10 @@ describe('SocialMediaCard', () => {
     vi.useRealTimers();
     await waitFor(() => {
       expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({ variant: 'destructive' })
+        expect.objectContaining({
+          description: 'boom',
+          variant: 'destructive',
+        })
       );
     });
   });

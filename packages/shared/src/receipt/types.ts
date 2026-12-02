@@ -1,5 +1,6 @@
 export interface ReceiptMerchant {
   business_name: string | null;
+  business_type?: string | null;
   logo_url: string | null;
   email: string;
   phone: string | null;

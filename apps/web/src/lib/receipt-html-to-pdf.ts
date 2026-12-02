@@ -155,11 +155,13 @@ async function renderDocument(
     await page.setRequestInterception(true);
     let blockedResource = false;
     page.on('request', (request) => {
-      // No network or file access: logo bytes were validated and embedded by
-      // receipt-logo. This also blocks merchant-controlled URL redirects.
-      const allowed = /^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(
-        request.url()
-      );
+      // No network or file access: logo bytes and the embedded Naira WOFF2
+      // glyph are inlined as data URIs. This also blocks merchant-controlled
+      // URL redirects and external fonts/images.
+      const allowed =
+        /^data:(?:image\/(?:png|jpeg|jpg|webp)|font\/woff2);base64,/i.test(
+          request.url()
+        );
       if (!allowed) blockedResource = true;
       const decision = allowed ? request.continue() : request.abort();
       // Browser shutdown can race with this decision after a render expires.

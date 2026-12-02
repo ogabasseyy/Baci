@@ -23,11 +23,11 @@ export function renderLogoHtml(
   const safeStoreName = escapeHtml(storeName);
   const sellerName = `<div class="logo-fallback">${safeStoreName}</div>`;
   if (svgXml) {
-    return `<div class="logo-svg">${sanitizeSvg(svgXml)}</div>${sellerName}`;
+    return `<div class="logo-frame"><div class="logo-svg">${sanitizeSvg(svgXml)}</div></div>${sellerName}`;
   }
 
   if (merchant.logo_url) {
-    return `<img src="${escapeHtml(merchant.logo_url)}" alt="${safeStoreName}" class="logo-img" style="display: block !important;">${sellerName}`;
+    return `<div class="logo-frame"><img src="${escapeHtml(merchant.logo_url)}" alt="${safeStoreName}" class="logo-img" style="display: block !important;"></div>${sellerName}`;
   }
 
   return sellerName;

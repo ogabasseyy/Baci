@@ -143,7 +143,10 @@ function SocialMediaCardContents({
         setSaveStatus('idle');
         toast({
           title: 'Autosave Failed',
-          description: 'Changes could not be saved automatically.',
+          description:
+            e instanceof Error && e.message
+              ? e.message
+              : 'Changes could not be saved automatically.',
           variant: 'destructive',
         });
       }

@@ -197,9 +197,9 @@ describe('storefront consent wiring', () => {
     expect(screen.queryByRole('dialog', { name: 'Cookie consent' })).toBeNull();
     view.unmount();
     render(shell(<main>Checkout revisited</main>));
-    await revealPrompt();
     expectNoPixels();
     triggerDeferredPixels();
+    await revealPrompt();
     expect(screen.queryByRole('dialog', { name: 'Cookie consent' })).toBeNull();
     expectConfiguredPixelsPresent();
   });

@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   MERCHANT_A_ID,
   PRODUCT_ORBIT_ID,
+  SECRET_COST_PRICE,
   VARIANT_OBSIDIAN_ID,
   VARIANT_SILVER_ID,
 } from './milestone1-mcp-state.test-support';
@@ -26,12 +27,13 @@ export function createPortableOrbitAnonClient(): SupabaseClient {
     inStock: true,
     available: true,
   });
-  const anonCatalogProduct = {
+  const privateProductRecord = {
     id: PRODUCT_ORBIT_ID,
     slug: 'orbit-pro-x',
     name: 'Orbit Pro X',
     price: 850000,
     priceNgn: 850000,
+    cost_price: SECRET_COST_PRICE,
     currency: 'NGN',
     inStock: true,
     available: true,
@@ -40,6 +42,8 @@ export function createPortableOrbitAnonClient(): SupabaseClient {
       variant(VARIANT_OBSIDIAN_ID, '256GB Obsidian', 920000),
     ],
   };
+  const { cost_price: _omittedCost, ...anonCatalogProduct } =
+    privateProductRecord;
 
   return {
     rpc: (fn: string, args: Record<string, unknown>) => {
@@ -210,16 +214,14 @@ export async function hydrateAndDriveOrbitPdpCheckout(params: {
       }
       throw new Error('Timed out waiting for hydrated PDP state');
     };
-    const obsidianBtn = await waitFor(() =>
-      [...dom.window.document.querySelectorAll('button')].find((b) =>
-        b.textContent?.includes('Obsidian')
-      )
-    );
-    await new Promise((r) => setTimeout(r, 30));
-    obsidianBtn.click();
-    await waitFor(() =>
-      obsidianBtn.getAttribute('aria-pressed') === 'true' ? true : null
-    );
+    await waitFor(() => {
+      const btn = [...dom.window.document.querySelectorAll('button')].find(
+        (b) => b.textContent?.includes('Obsidian')
+      );
+      if (!btn) return null;
+      if (btn.getAttribute('aria-pressed') !== 'true') btn.click();
+      return btn.getAttribute('aria-pressed') === 'true' ? btn : null;
+    });
     (
       dom.window.document.querySelector(
         'button[aria-label="Increase quantity"]'

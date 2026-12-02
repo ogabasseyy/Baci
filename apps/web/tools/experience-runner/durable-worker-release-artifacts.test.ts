@@ -1,5 +1,11 @@
 // @vitest-environment node
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -55,5 +61,33 @@ describe('durable-worker-release-artifacts', () => {
       { mode: 0o600 }
     );
     expect(() => restartedStore.read(binding)).toThrow('BUILD_FAILED');
+  });
+
+  it('reclaims oldest retained releases automatically when maxEntries is reached', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'baci-durable-evict-'));
+    directories.push(dir);
+    const store = createDurableWorkerReleaseArtifacts(dir, { maxEntries: 2 });
+    const r1 = buildValidSyntheticWorkerRelease('evict-1');
+    const r2 = buildValidSyntheticWorkerRelease('evict-2');
+    const r3 = buildValidSyntheticWorkerRelease('evict-3');
+    const mkBinding = (idx: number, ch: string) => ({
+      merchantId: 'merchant-a',
+      buildId: `build-${idx}`,
+      buildDigest: ch.repeat(64),
+      sourceDigest: 'f'.repeat(64),
+    });
+
+    store.retain({ ...mkBinding(1, '1'), release: r1 });
+    const f1 = readdirSync(dir).find((n) => n.endsWith('.json')) ?? '';
+    utimesSync(join(dir, f1), 1000, 1000);
+    store.retain({ ...mkBinding(2, '2'), release: r2 });
+    const f2 =
+      readdirSync(dir).find((n) => n.endsWith('.json') && n !== f1) ?? '';
+    utimesSync(join(dir, f2), 2000, 2000);
+    store.retain({ ...mkBinding(3, '3'), release: r3 });
+
+    expect(() => store.read(mkBinding(1, '1'))).toThrow('OUTPUT_NOT_RETAINED');
+    expect(store.read(mkBinding(2, '2')).buildDigest).toBe(r2.buildDigest);
+    expect(store.read(mkBinding(3, '3')).buildDigest).toBe(r3.buildDigest);
   });
 });

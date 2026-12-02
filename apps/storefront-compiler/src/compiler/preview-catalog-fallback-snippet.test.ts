@@ -127,9 +127,11 @@ describe('preview-catalog-fallback-snippet', () => {
       new Map()
     );
     expect(prod.status).toBe('ok');
-    expect((prod.value as { product: { sku: string } }).product.sku).toBe(
-      'ORB-PRO'
+    expect((prod.value as { id: string; sku: string; price: number }).id).toBe(
+      'prod-1'
     );
+    expect((prod.value as { sku: string }).sku).toBe('ORB-PRO');
+    expect((prod.value as { price: number }).price).toBe(900000);
 
     const vars = queryPreview(
       initialProps,
@@ -170,5 +172,42 @@ describe('preview-catalog-fallback-snippet', () => {
     );
     expect(pdpRoute.value.view).toBe('product');
     expect((pdpRoute.value.productDetail as { id: string }).id).toBe('prod-1');
+
+    // Uses hostRows as active membership source (merging embedded metadata & keeping disjoint host products)
+    const hostFiltered = resolveRoute(
+      initialProps,
+      '/',
+      {
+        catalog: {
+          revision: '8:1',
+          products: [
+            {
+              id: 'prod-1',
+              slug: 'orbit-pro',
+              name: 'Orbit Pro',
+              price: 880000,
+              available: true,
+              variants: [],
+            },
+            {
+              id: 'prod-host-only',
+              slug: 'orbit-watch',
+              name: 'Orbit Watch',
+              price: 250000,
+              available: true,
+              variants: [],
+            },
+          ],
+        },
+      },
+      {},
+      new Map()
+    );
+    expect(
+      hostFiltered.value.products as Array<{ id: string; price: number }>
+    ).toEqual([
+      expect.objectContaining({ id: 'prod-1', price: 880000, brand: 'Orbit' }),
+      expect.objectContaining({ id: 'prod-host-only', price: 250000 }),
+    ]);
   });
 });

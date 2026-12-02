@@ -140,13 +140,14 @@ function normalizeEntryProps(
     ...(matched?.params ?? {}),
     ...(bridge.route?.params ?? {}),
   };
+  const NON_PRODUCT_PARAM_RE =
+    /^(?:locale|lang|country|category(?:Id|Slug)?|collection(?:Id|Slug)?|department|brand|condition|filter|page)$/;
   const explicitId = params.productId ?? params.id;
+  const fallbackParam = [...Object.entries(params)]
+    .reverse()
+    .find(([k, v]) => v.length > 0 && !NON_PRODUCT_PARAM_RE.test(k))?.[1];
   const target =
-    params.productSlug ??
-    params.handle ??
-    params.slug ??
-    Object.values(params).find((v) => v.length > 0) ??
-    '';
+    params.productSlug ?? params.handle ?? params.slug ?? fallbackParam ?? '';
   const productDetail =
     view !== 'product'
       ? null

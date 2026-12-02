@@ -9,7 +9,12 @@ import { compileExperienceWorkerRelease } from '../../../tools/experience-runner
 import { startWorkerPreviewHarness } from '../../../tools/experience-runner/worker-preview-harness';
 import { digestBytes } from './manifest-digest';
 import { createPreviewVault } from './preview-service';
-import { consumeWorkerPreviewLaunch } from './worker-preview-launch';
+import { buildValidSyntheticWorkerRelease } from './verify-worker-release.test-support';
+import {
+  consumeWorkerPreviewLaunch,
+  createWorkerPreviewSessionRegistry,
+} from './worker-preview-launch';
+import { createWorkerReleaseArtifacts } from './worker-release-artifacts';
 
 describe('worker-preview execution deadline', () => {
   it('enforces a strict render deadline and disposes wedged workerd isolates when merchant code loops indefinitely', async () => {
@@ -130,5 +135,113 @@ describe('worker-preview execution deadline', () => {
         }
       )
     ).rejects.toThrow('BUILD_FAILED');
+
+    // 3. Top-level module initialization stall (mf.ready) is bounded by deadline
+    const initHangRelease = buildValidSyntheticWorkerRelease(
+      'init-hang',
+      'while (true) {}\n'
+    );
+    const initStart = Date.now();
+    await expect(
+      startWorkerPreviewHarness({
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        merchantSlug: 'orbit-gadgets',
+        ownerUserId: 'owner-1',
+        previewToken: 'prv_init_hang_token_123456',
+        release: initHangRelease,
+        dispatchTimeoutMs: 250,
+        anonClient: { rpc: async () => ({ data: null, error: null }) } as never,
+      })
+    ).rejects.toThrow('WORKER_PREVIEW_TIMEOUT');
+    expect(Date.now() - initStart).toBeLessThan(3000);
+
+    // 4. Session registry replaces disposed harness on same-build retry and closes in-flight startups on closeAll()
+    const artifacts = createWorkerReleaseArtifacts();
+    const conditionalManifest = parseExperienceManifest({
+      format: 'baci.experience/v2',
+      runtime: 'react-browser-sandbox/v1',
+      sdkVersion: 'commerce-bridge/v1',
+      entry: 'app.tsx',
+      files: [
+        {
+          path: 'app.tsx',
+          content:
+            'export default function Conditional({ pathname }: { pathname?: string }) { if (pathname === "/hang") { while (true) {} } return <main>Healthy</main>; }',
+        },
+      ],
+      packages: [{ name: 'react', versionRef: 'platform-pinned' }],
+      routes: [
+        { path: '/', view: 'home' },
+        { path: '/hang', view: 'editorial' },
+      ],
+      assets: [],
+      capabilities: ['catalog.read'],
+    });
+    const conditionalRelease = await compileExperienceWorkerRelease({
+      manifest: conditionalManifest,
+      merchantSlug: 'orbit-gadgets',
+      mode: 'full-code',
+      hostOrigin: 'https://orbit-gadgets.mybaci.store',
+    });
+    artifacts.retain({
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      buildId: 'build-retry',
+      buildDigest: 'b'.repeat(64),
+      sourceDigest: conditionalRelease.sourceDigest,
+      release: conditionalRelease,
+    });
+    const registry = createWorkerPreviewSessionRegistry({
+      workerArtifacts: artifacts,
+      anonClient: {
+        rpc: async () => ({
+          data: {
+            merchantId: '11111111-1111-4111-8111-111111111111',
+            generation: 1,
+            availabilityGeneration: 1,
+            categoryExists: true,
+            products: [],
+            facets: { brands: [], conditions: [], totalMatches: 0 },
+          },
+          error: null,
+        }),
+      } as never,
+    });
+    const s1 = await registry.issueSession({
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      merchantSlug: 'orbit-gadgets',
+      ownerUserId: 'owner-1',
+      buildId: 'build-retry',
+      buildDigest: 'b'.repeat(64),
+      sourceDigest: conditionalRelease.sourceDigest,
+      dispatchTimeoutMs: 250,
+    });
+    const timedOut = await s1.harness.fetch(
+      new Request(
+        `https://orbit-gadgets.mybaci.store/hang?preview_token=${s1.previewToken}`
+      )
+    );
+    expect(timedOut.status).toBe(504);
+    expect(s1.harness.isDisposed()).toBe(true);
+    expect(
+      registry.getSession('11111111-1111-4111-8111-111111111111', 'build-retry')
+    ).toBeUndefined();
+
+    const s2 = await registry.issueSession({
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      merchantSlug: 'orbit-gadgets',
+      ownerUserId: 'owner-1',
+      buildId: 'build-retry',
+      buildDigest: 'b'.repeat(64),
+      sourceDigest: conditionalRelease.sourceDigest,
+      dispatchTimeoutMs: 250,
+    });
+    expect(s2.harness).not.toBe(s1.harness);
+    const healthy = await s2.harness.fetch(
+      new Request(
+        `https://orbit-gadgets.mybaci.store/?preview_token=${s2.previewToken}`
+      )
+    );
+    expect(healthy.status).toBe(200);
+    await registry.closeAll();
   });
 });

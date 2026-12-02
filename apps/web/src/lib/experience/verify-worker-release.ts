@@ -78,9 +78,12 @@ export function verifyCompiledWorkerRelease(
     release.assets.cssAssetPath,
     CSS_PATH_PLACEHOLDER
   );
-  const cssTemplate = release.cssCode.replaceAll(
-    release.buildDigest,
-    '__BACI_BUILD_DIGEST__'
+  const cssTemplate = release.cssCode.replace(
+    /\/published\/([a-z0-9-]+)\/([a-f0-9]{64})\/assets\//gi,
+    (full, slug: string, dig: string) =>
+      dig === release.buildDigest
+        ? `/published/${slug}/__BACI_BUILD_DIGEST__/assets/`
+        : full
   );
   const recomputedBuildDigest = sha256Chunks([
     release.sourceDigest,

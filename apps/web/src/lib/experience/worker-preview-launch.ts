@@ -19,6 +19,7 @@ import { createBootstrapEdgeCatalogClient } from './worker-preview-catalog-clien
 import {
   injectWorkerPreviewBootstrapState,
   normalizeWorkerCssForPreviewVault,
+  resolveOwnedMerchantSlug,
   rewriteWorkerPreviewAssetUrls,
   snapshotWorkerPreviewCatalog,
 } from './worker-preview-state';
@@ -27,28 +28,13 @@ import type { WorkerReleaseArtifacts } from './worker-release-artifacts';
 export {
   createBootstrapEdgeCatalogClient,
   normalizeWorkerCssForPreviewVault,
+  resolveOwnedMerchantSlug,
   rewriteWorkerPreviewAssetUrls,
 };
 
 type ActiveWorkerPreviewHarness = Awaited<
   ReturnType<typeof startWorkerPreviewHarness>
 >;
-const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-
-export async function resolveOwnedMerchantSlug(
-  ctx: Pick<ExperienceContext, 'merchantId' | 'supabase'>
-): Promise<string> {
-  const merchant = await ctx.supabase
-    .from('merchants')
-    .select('slug')
-    .eq('id', ctx.merchantId)
-    .maybeSingle();
-  const slug = merchant.data?.slug;
-  if (merchant.error || typeof slug !== 'string' || !SLUG_RE.test(slug)) {
-    throw new Error('NOT_FOUND');
-  }
-  return slug;
-}
 
 export async function consumeWorkerPreviewLaunch(
   ctx: ExperienceContext,
@@ -103,17 +89,22 @@ export async function consumeWorkerPreviewLaunch(
       if (!js) throw new Error('BUILD_FAILED');
 
       const previewToken = `prv_${randomBytes(24).toString('hex')}`;
-      const harness = await startWorkerPreviewHarness({
-        merchantId: ctx.merchantId,
-        merchantSlug,
-        ownerUserId: ctx.actorUserId,
-        previewToken,
-        release: input.release,
-        dispatchTimeoutMs: deadlineMs,
-        anonClient:
-          options.anonClient ??
-          createBootstrapEdgeCatalogClient(ctx.merchantId, bootstrap),
-      });
+      let harness: ActiveWorkerPreviewHarness;
+      try {
+        harness = await startWorkerPreviewHarness({
+          merchantId: ctx.merchantId,
+          merchantSlug,
+          ownerUserId: ctx.actorUserId,
+          previewToken,
+          release: input.release,
+          dispatchTimeoutMs: deadlineMs,
+          anonClient:
+            options.anonClient ??
+            createBootstrapEdgeCatalogClient(ctx.merchantId, bootstrap),
+        });
+      } catch {
+        throw new Error('BUILD_FAILED');
+      }
       let workerHtml: string;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -195,6 +186,8 @@ export function createWorkerPreviewSessionRegistry(deps: {
 }) {
   const keyOf = (merchantId: string, buildId: string) =>
     JSON.stringify([merchantId, buildId]);
+  let closed = false;
+  const pending = new Set<Promise<void>>();
   const sessions = new Map<
     string,
     {
@@ -215,7 +208,9 @@ export function createWorkerPreviewSessionRegistry(deps: {
       buildDigest: string;
       sourceDigest: string;
       declaredAssets?: ReadonlyMap<string, PreviewDeclaredAsset>;
+      dispatchTimeoutMs?: number;
     }) {
+      if (closed) throw new Error('Preview session registry is closed');
       const release = deps.workerArtifacts.read({
         merchantId: input.merchantId,
         buildId: input.buildId,
@@ -226,6 +221,7 @@ export function createWorkerPreviewSessionRegistry(deps: {
       const existing = sessions.get(key);
       if (existing) {
         if (
+          !existing.harness.isDisposed() &&
           existing.merchantId === input.merchantId &&
           existing.merchantSlug === input.merchantSlug &&
           existing.buildDigest === input.buildDigest &&
@@ -237,7 +233,7 @@ export function createWorkerPreviewSessionRegistry(deps: {
         await existing.harness.close().catch(() => undefined);
       }
       const previewToken = `prv_${randomBytes(24).toString('hex')}`;
-      const harness = await startWorkerPreviewHarness({
+      const startup = startWorkerPreviewHarness({
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
         ownerUserId: input.ownerUserId,
@@ -245,7 +241,25 @@ export function createWorkerPreviewSessionRegistry(deps: {
         release,
         anonClient: deps.anonClient,
         declaredAssets: input.declaredAssets,
+        ...(input.dispatchTimeoutMs !== undefined
+          ? { dispatchTimeoutMs: input.dispatchTimeoutMs }
+          : {}),
       });
+      const settled = startup.then(
+        () => undefined,
+        () => undefined
+      );
+      pending.add(settled);
+      let harness: ActiveWorkerPreviewHarness;
+      try {
+        harness = await startup;
+      } finally {
+        pending.delete(settled);
+      }
+      if (closed) {
+        await harness.close().catch(() => undefined);
+        throw new Error('Preview session registry is closed');
+      }
       const created = {
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
@@ -259,9 +273,16 @@ export function createWorkerPreviewSessionRegistry(deps: {
     },
     getSession(merchantId: string, buildId: string) {
       const found = sessions.get(keyOf(merchantId, buildId));
-      return found?.merchantId === merchantId ? found : undefined;
+      if (!found || found.merchantId !== merchantId) return undefined;
+      if (found.harness.isDisposed()) {
+        sessions.delete(keyOf(merchantId, buildId));
+        return undefined;
+      }
+      return found;
     },
     async closeAll() {
+      closed = true;
+      await Promise.all([...pending]);
       const active = [...sessions.values()];
       sessions.clear();
       await Promise.all(active.map((entry) => entry.harness.close()));

@@ -164,6 +164,22 @@ export async function snapshotWorkerPreviewCatalog(
 
 const STATE_MARKER = 'id="__BACI_STOREFRONT_STATE__" type="application/json">';
 const SCRIPT_CLOSE = '</' + 'script>';
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+export async function resolveOwnedMerchantSlug(
+  ctx: Pick<ExperienceContext, 'merchantId' | 'supabase'>
+): Promise<string> {
+  const merchant = await ctx.supabase
+    .from('merchants')
+    .select('slug')
+    .eq('id', ctx.merchantId)
+    .maybeSingle();
+  const slug = merchant.data?.slug;
+  if (merchant.error || typeof slug !== 'string' || !SLUG_RE.test(slug)) {
+    throw new Error('NOT_FOUND');
+  }
+  return slug;
+}
 
 export function normalizeWorkerCssForPreviewVault(
   cssCode: string,
@@ -186,7 +202,7 @@ export function rewriteWorkerPreviewAssetUrls(
   const expectedSlug = merchantSlug.toLowerCase();
   const expectedDigest = workerBuildDigest.toLowerCase();
   return html.replace(
-    /(?:\/published\/([a-z0-9-]+)\/([a-f0-9]{64}))?\/assets\/([a-z0-9-]{1,80})(?![a-z0-9-])/gi,
+    /(?<=["'(\s=]|^)(?:\/published\/([a-z0-9-]+)\/([a-f0-9]{64}))?\/assets\/([a-z0-9-]{1,80})(?![a-z0-9-])/gi,
     (
       full,
       slug: string | undefined,

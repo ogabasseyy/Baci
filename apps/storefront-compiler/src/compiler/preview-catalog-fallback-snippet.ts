@@ -11,23 +11,28 @@ function readPreviewCatalogSourceRows(initialProps, liveBootstrap, runtimeAssets
     : typeof lastHostBootstrap !== 'undefined' && Array.isArray(lastHostBootstrap?.catalog?.products)
       ? lastHostBootstrap.catalog.products
       : null;
-  const hostById = new Map();
-  if (hostRows) {
-    for (let i = 0; i < hostRows.length; i++) {
-      const hr = hostRows[i];
-      if (hr && typeof hr.id === 'string' && hr.id) hostById.set(hr.id, hr);
-    }
-  }
-  const sourceList = embedded.length > 0 ? embedded : (hostRows || []);
   const out = [];
-  for (let i = 0; i < sourceList.length; i++) {
-    const raw = sourceList[i];
+  if (hostRows) {
+    const embeddedById = new Map();
+    for (let i = 0; i < embedded.length; i++) {
+      const er = embedded[i];
+      if (er && typeof er.id === 'string' && er.id) embeddedById.set(er.id, er);
+    }
+    for (let i = 0; i < hostRows.length; i++) {
+      const live = hostRows[i];
+      if (!live || typeof live !== 'object') continue;
+      const emb = typeof live.id === 'string' && embeddedById.has(live.id) ? embeddedById.get(live.id) : null;
+      const normalized = emb
+        ? applyLiveRowOverlay(emb, live, runtimeAssets, enrichedCache, true)
+        : normalizeHostBootstrapProduct(live, runtimeAssets, live.categorySlug || '', enrichedCache);
+      out.push(normalized);
+    }
+    return out;
+  }
+  for (let i = 0; i < embedded.length; i++) {
+    const raw = embedded[i];
     if (!raw || typeof raw !== 'object') continue;
-    const live = typeof raw.id === 'string' && hostById.has(raw.id) ? hostById.get(raw.id) : null;
-    const normalized = live
-      ? applyLiveRowOverlay(raw, live, runtimeAssets, enrichedCache, true)
-      : normalizeHostBootstrapProduct(raw, runtimeAssets, raw.categorySlug || '', enrichedCache);
-    out.push(normalized);
+    out.push(normalizeHostBootstrapProduct(raw, runtimeAssets, raw.categorySlug || '', enrichedCache));
   }
   return out;
 }
@@ -49,15 +54,20 @@ function queryEmbeddedPreviewCatalog(initialProps, op, rawParam, runtimeAssets, 
     return { status: 'ok', value: { revision: rev, handle: rawParam, products } };
   }
   if (op === 'product') {
+    const cleaned = rawParam.replace(/^\\/+|\\/+$/g, '');
+    const segs = cleaned.split('/').filter(Boolean);
+    const target = segs[segs.length - 1] || '';
+    const cat = segs.length === 2 ? segs[0].toLowerCase() : '';
     const found = rows.find(
       (r) =>
-        r.slug === rawParam ||
-        r.id === rawParam ||
-        r.sku === rawParam ||
-        (Array.isArray(r.variants) && r.variants.some((v) => v?.sku === rawParam))
+        (!cat || !r.categorySlug || String(r.categorySlug).toLowerCase() === cat) &&
+        (r.slug === target ||
+          r.id === target ||
+          r.sku === target ||
+          (Array.isArray(r.variants) && r.variants.some((v) => v?.sku === target)))
     );
     if (!found) return { status: 'error', code: 'NOT_FOUND', message: 'Product not found' };
-    return { status: 'ok', value: { revision: rev, product: found, variants: Array.isArray(found.variants) ? found.variants : [] } };
+    return { status: 'ok', value: found };
   }
   if (op === 'variants') {
     const found = rows.find((r) => r.id === rawParam || r.slug === rawParam);

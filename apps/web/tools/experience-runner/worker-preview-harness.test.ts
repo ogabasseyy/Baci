@@ -81,26 +81,15 @@ describe('worker-preview-harness', () => {
           },
           {
             path: 'app.tsx',
-            content: `
-              import './styles.css';
-              import { defineStorefront } from '@baci/experience-sdk';
-              export default defineStorefront({
-                routes: [
-                  { path: '/', view: 'home' },
-                  { path: '/products/[productSlug]', view: 'product' },
-                ],
-                views: {
-                  home: ({ products }) => (
-                    <main className="p-6 hero-bg">
-                      <h1>Orbit Live Preview</h1>
-                      <img src="/assets/hero-banner" alt="Hero" />
-                      <p>Items: {products.map((p) => p.name).join(', ')}</p>
-                    </main>
-                  ),
-                  product: ({ productDetail }) => <main><h1>{productDetail?.name}</h1></main>,
-                },
-              });
-            `,
+            content: `import './styles.css';
+import { defineStorefront } from '@baci/experience-sdk';
+export default defineStorefront({
+  routes: [{ path: '/', view: 'home' }, { path: '/products/[productSlug]', view: 'product' }],
+  views: {
+    home: ({ products }) => (<main className="p-6 hero-bg"><h1>Orbit Live Preview</h1><img src="/assets/hero-banner" alt="Hero" /><p>Items: {products.map((p) => p.name).join(', ')}</p></main>),
+    product: ({ productDetail }) => <main><h1>{productDetail?.name}</h1></main>,
+  },
+});`,
           },
         ],
         packages: [
@@ -287,5 +276,17 @@ describe('worker-preview-harness', () => {
     }
 
     await expect(harness.listenLocal()).rejects.toThrow(/closed/);
+
+    const raceHarness = await startWorkerPreviewHarness({
+      merchantId: MERCHANT_A_ID,
+      merchantSlug: 'orbit-gadgets',
+      ownerUserId: 'owner-merchant-a',
+      previewToken,
+      release: echoRelease,
+      anonClient: createCatalogAnonMock(),
+    });
+    const pendingBind = raceHarness.listenLocal();
+    await raceHarness.close();
+    await expect(pendingBind).rejects.toThrow(/closed/);
   });
 });

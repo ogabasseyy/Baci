@@ -130,7 +130,9 @@ describe('storefront-compiler-bridge', () => {
         {
           path: 'src/App.tsx',
           content: `
+            import { useEffect } from 'react';
             export default function LegacyBridge({ route, catalog }: { route: { routeId: string; params: Record<string, string> }; catalog: { products: Array<{ name?: string }> } }) {
+              useEffect(() => { ((globalThis as Record<string, unknown>).__onLegacyHydrated as (() => void) | undefined)?.(); }, []);
               return <main><h1>Legacy:{route.routeId}:{route.params.productSlug ?? 'missing'}:{catalog.products[0]?.name ?? 'none'}:{catalog.products.length}</h1></main>;
             }
           `,
@@ -213,8 +215,11 @@ describe('storefront-compiler-bridge', () => {
           addEventListener: () => undefined,
         },
       });
+      const hydrated = Promise.withResolvers<void>();
+      (dom.window as Record<string, unknown>).__onLegacyHydrated = () =>
+        hydrated.resolve();
       dom.window.eval(release.clientCode);
-      await new Promise((r) => setTimeout(r, 40));
+      await hydrated.promise;
       expect(dom.window.document.body.textContent).toContain(
         'Legacy:product:orbit-pro:Orbit Pro PDP:1'
       );

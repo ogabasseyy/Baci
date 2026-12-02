@@ -29,7 +29,6 @@ import {
 } from './worker-runtime-template';
 
 export { StorefrontCompilerError };
-
 export interface CompiledStorefrontRelease {
   buildDigest: string;
   sourceDigest: string;
@@ -37,20 +36,18 @@ export interface CompiledStorefrontRelease {
   clientCode: string;
   cssCode: string;
   assets: { clientAssetPath: string; cssAssetPath: string };
-  metrics: {
-    workerRawBytes: number;
-    workerGzipBytes: number;
-    clientRawBytes: number;
-    clientGzipBytes: number;
-    cssRawBytes: number;
-    cssGzipBytes: number;
-  };
-  /** Enforced zero-binding contract so User Workers cannot bypass Outbound Worker. */
+  metrics: Record<
+    | 'workerRawBytes'
+    | 'workerGzipBytes'
+    | 'clientRawBytes'
+    | 'clientGzipBytes'
+    | 'cssRawBytes'
+    | 'cssGzipBytes',
+    number
+  >;
   bindings: readonly [];
   cspGovernance: CspGovernanceSummary;
 }
-
-/** Compiles a merchant storefront manifest into a zero-binding Worker + client release. */
 export async function compileStorefrontWorker(
   rawInput: unknown,
   options?: { entryOverlaySource?: string }
@@ -77,30 +74,28 @@ export async function compileStorefrontWorker(
   } catch (error) {
     if (error instanceof StorefrontCompilerError) throw error;
     const message = error instanceof Error ? error.message : String(error);
-    const code = message.includes('exceeds')
-      ? 'BUDGET_EXCEEDED'
-      : 'GRAPH_ESCAPE_BLOCKED';
-    throw new StorefrontCompilerError(code, message);
+    throw new StorefrontCompilerError(
+      message.includes('exceeds') ? 'BUDGET_EXCEEDED' : 'GRAPH_ESCAPE_BLOCKED',
+      message
+    );
   }
-  const declaredPackages = new Set<string>(['react', 'react-dom']);
-  if (options?.entryOverlaySource) {
-    declaredPackages.add('@baci/experience-sdk');
-  }
-  for (const pkg of manifest.packages) {
-    if ((ALLOWED_STOREFRONT_PACKAGES as readonly string[]).includes(pkg.name)) {
-      declaredPackages.add(pkg.name);
-    }
-  }
+  const declaredPackages = new Set<string>([
+    'react',
+    'react-dom',
+    ...(options?.entryOverlaySource ? ['@baci/experience-sdk'] : []),
+    ...manifest.packages
+      .map((pkg) => pkg.name)
+      .filter((n) =>
+        (ALLOWED_STOREFRONT_PACKAGES as readonly string[]).includes(n)
+      ),
+  ]);
   const declaredAssetIds = new Set(manifest.assets.map((a) => a.assetId));
   const assetsMap = Object.fromEntries(
     manifest.assets.map((a) => [a.assetId, `/assets/${a.assetId}`])
   );
   const canonicalHostOrigin =
     manifest.hostOrigin ??
-    (manifest.mode === 'full-code'
-      ? `https://${manifest.merchantSlug}.mybaci.store`
-      : `https://${manifest.merchantSlug}.usebaci.com`);
-
+    `https://${manifest.merchantSlug}.${manifest.mode === 'full-code' ? 'mybaci.store' : 'usebaci.com'}`;
   const clientVirtualFiles = new Map(
     manifest.files.map((f) => [f.path, f.content])
   );
@@ -117,9 +112,8 @@ export async function compileStorefrontWorker(
   const runtimeAppEntry = options?.entryOverlaySource
     ? '__baci_bridge_entry__.tsx'
     : PREBUNDLE_VIRTUAL_ENTRY;
-  if (options?.entryOverlaySource) {
+  if (options?.entryOverlaySource)
     clientVirtualFiles.set(runtimeAppEntry, options.entryOverlaySource);
-  }
   const clientEntryName = '__baci_client_entry__.tsx';
   clientVirtualFiles.set(
     clientEntryName,
@@ -134,9 +128,22 @@ export async function compileStorefrontWorker(
     )
   );
 
-  let clientBuild: Awaited<ReturnType<typeof build>>;
-  try {
-    clientBuild = await build({
+  const runBundle = async (
+    bundleOpts: Parameters<typeof build>[0],
+    fallbackMsg: string
+  ) => {
+    try {
+      return await build(bundleOpts);
+    } catch (error) {
+      if (error instanceof StorefrontCompilerError) throw error;
+      throw new StorefrontCompilerError(
+        'GRAPH_ESCAPE_BLOCKED',
+        error instanceof Error ? error.message : fallbackMsg
+      );
+    }
+  };
+  const clientBuild = await runBundle(
+    {
       entryPoints: [clientEntryName],
       absWorkingDir: COMPILER_ROOT,
       bundle: true,
@@ -154,14 +161,9 @@ export async function compileStorefrontWorker(
           declaredAssetIds,
         }),
       ],
-    });
-  } catch (error) {
-    if (error instanceof StorefrontCompilerError) throw error;
-    throw new StorefrontCompilerError(
-      'GRAPH_ESCAPE_BLOCKED',
-      error instanceof Error ? error.message : 'Client bundle failed'
-    );
-  }
+    },
+    'Client bundle failed'
+  );
 
   const clientCode = clientBuild.outputFiles?.[0]?.text ?? '';
   const clientRawBytes = Buffer.byteLength(clientCode, 'utf8');
@@ -205,9 +207,8 @@ export async function compileStorefrontWorker(
     })
   );
 
-  let workerBuild: Awaited<ReturnType<typeof build>>;
-  try {
-    workerBuild = await build({
+  const workerBuild = await runBundle(
+    {
       entryPoints: [workerEntryName],
       absWorkingDir: COMPILER_ROOT,
       bundle: true,
@@ -227,14 +228,9 @@ export async function compileStorefrontWorker(
           declaredAssetIds,
         }),
       ],
-    });
-  } catch (error) {
-    if (error instanceof StorefrontCompilerError) throw error;
-    throw new StorefrontCompilerError(
-      'GRAPH_ESCAPE_BLOCKED',
-      error instanceof Error ? error.message : 'Worker bundle failed'
-    );
-  }
+    },
+    'Worker bundle failed'
+  );
 
   const workerTemplateCode = workerBuild.outputFiles?.[0]?.text ?? '';
   const sourceDigest = computeManifestSourceDigest(manifest);
@@ -249,7 +245,11 @@ export async function compileStorefrontWorker(
     clientCode,
     cssTemplate,
   ]);
-  const cssCode = cssTemplate.replaceAll('__BACI_BUILD_DIGEST__', buildDigest);
+  const cssCode = rewriteCssDeclaredAssetUrls(
+    compiledCss.css,
+    `/published/${manifest.merchantSlug}/${buildDigest}`,
+    declaredAssetIds
+  );
   const cssRawBytes = Buffer.byteLength(cssCode, 'utf8');
   const cssGzipBytes = gzipSync(Buffer.from(cssCode, 'utf8')).byteLength;
   if (
@@ -295,6 +295,6 @@ export async function compileStorefrontWorker(
       cssGzipBytes,
     },
     bindings: [],
-    cspGovernance: summarizeCspGovernance(manifest.cspAllowlist),
+    cspGovernance,
   };
 }

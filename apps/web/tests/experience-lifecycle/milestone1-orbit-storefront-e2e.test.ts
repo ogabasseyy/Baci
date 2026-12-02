@@ -156,6 +156,16 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
     const homeHtml = await homeCheck.text();
     expect(homeHtml).not.toContain(String(SECRET_COST_PRICE));
     expect(homeHtml).not.toContain('cost_price');
+
+    const pdpCheck = await activeHarness.fetch(
+      new Request(
+        `https://orbit-gadgets.mybaci.store/products/orbit-pro-x?preview_token=${previewToken2}`
+      )
+    );
+    expect(pdpCheck.status).toBe(200);
+    const pdpHtml = await pdpCheck.text();
+    expect(pdpHtml).not.toContain(String(SECRET_COST_PRICE));
+    expect(pdpHtml).not.toContain('cost_price');
     expect(
       (
         await activeHarness.fetch(
@@ -246,6 +256,7 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
       .select('id')
       .eq('id', artifact2Id)
       .maybeSingle();
+    expect(crossArtifact.error).toBeNull();
     expect(crossArtifact.data).toBeNull();
 
     const ownerBuild = await cluster.clientA
@@ -261,6 +272,7 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
       .select('id')
       .eq('id', build2.buildId)
       .maybeSingle();
+    expect(crossBuild.error).toBeNull();
     expect(crossBuild.data).toBeNull();
   } finally {
     fakes.anonClient = null;

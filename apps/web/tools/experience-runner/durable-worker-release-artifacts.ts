@@ -117,21 +117,43 @@ export function createDurableWorkerReleaseArtifacts(
       .digest('hex')}.json`;
   const sign = (payload: string) =>
     createHmac('sha256', key).update(payload).digest('hex');
-  const usage = () => {
-    let entries = 0;
-    let bytes = 0;
+  const listRecords = () => {
+    const records: Array<{ file: string; size: number; mtimeMs: number }> = [];
     for (const file of readdirSync(root)) {
-      if (!/^[a-f0-9]{64}\.json$/.test(file)) {
-        continue;
-      }
+      if (!/^[a-f0-9]{64}\.json$/.test(file)) continue;
       const stat = lstatSync(join(root, file));
       if (!stat.isFile() || stat.isSymbolicLink()) {
         throw new Error('BUILD_FAILED');
       }
-      entries++;
-      bytes += stat.size;
+      records.push({ file, size: stat.size, mtimeMs: stat.mtimeMs });
     }
-    return { entries, bytes };
+    return records;
+  };
+  const usage = () => {
+    const records = listRecords();
+    return {
+      entries: records.length,
+      bytes: records.reduce((sum, r) => sum + r.size, 0),
+    };
+  };
+  const reclaimSpace = (incomingBytes: number) => {
+    if (incomingBytes > maxBytes) throw new Error('QUOTA_EXCEEDED');
+    const records = listRecords().sort((a, b) => a.mtimeMs - b.mtimeMs);
+    let entries = records.length;
+    let bytes = records.reduce((sum, r) => sum + r.size, 0);
+    for (const rec of records) {
+      if (entries < maxEntries && bytes + incomingBytes <= maxBytes) break;
+      try {
+        unlinkSync(join(root, rec.file));
+        entries--;
+        bytes -= rec.size;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+    if (entries >= maxEntries || bytes + incomingBytes > maxBytes) {
+      throw new Error('QUOTA_EXCEEDED');
+    }
   };
   const load = (binding: WorkerReleaseBinding) => {
     try {
@@ -199,13 +221,7 @@ export function createDurableWorkerReleaseArtifacts(
       const bytes = Buffer.from(
         JSON.stringify({ payload, signature: sign(payload) })
       );
-      const before = usage();
-      if (
-        before.entries >= maxEntries ||
-        before.bytes + bytes.length > maxBytes
-      ) {
-        throw new Error('QUOTA_EXCEEDED');
-      }
+      reclaimSpace(bytes.length);
       try {
         immutableWrite(name, bytes);
       } catch (error) {

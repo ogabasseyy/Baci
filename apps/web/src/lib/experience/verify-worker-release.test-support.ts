@@ -8,11 +8,14 @@ function sha256Chunks(chunks: readonly string[]): string {
   return hash.digest('hex');
 }
 
-export function buildValidSyntheticWorkerRelease(label = 'v1') {
+export function buildValidSyntheticWorkerRelease(
+  label = 'v1',
+  workerPrefix = ''
+) {
   const sourceDigest = sha256Chunks([`source:${label}`]);
   const clientCode = `console.log(${JSON.stringify(label)});`;
   const clientAssetPath = `/_baci/assets/client.${sha256Chunks([clientCode]).slice(0, 12)}.js`;
-  const workerTemplate = `export default { fetch(){ return "${clientAssetPath}:/_baci/assets/styles.__CSSHASH12_.css:${label}"; } };`;
+  const workerTemplate = `${workerPrefix}export default { fetch(){ return "${clientAssetPath}:/_baci/assets/styles.__CSSHASH12_.css:${label}"; } };`;
   const cssTemplate = `.card{background:url("/published/orbit/__BACI_BUILD_DIGEST__/assets/hero")}/*${label}*/`;
   const buildDigest = sha256Chunks([
     sourceDigest,

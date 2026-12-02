@@ -32,7 +32,20 @@ export async function uploadAndAdoptManifestViaMcp(params: {
   if (begun.status !== 'ok') {
     throw new Error(`begin_experience_upload failed: ${JSON.stringify(begun)}`);
   }
-  const uploadId = (begun.value as { uploadId: string }).uploadId;
+  const beginVal =
+    begun.value && typeof begun.value === 'object'
+      ? (begun.value as Record<string, unknown>)
+      : null;
+  if (
+    !beginVal ||
+    typeof beginVal.uploadId !== 'string' ||
+    !beginVal.uploadId
+  ) {
+    throw new Error(
+      `begin_experience_upload returned invalid payload: ${JSON.stringify(begun)}`
+    );
+  }
+  const uploadId = beginVal.uploadId;
 
   for (const file of manifest.files) {
     const raw = Buffer.from(file.content, 'utf8');
@@ -61,9 +74,24 @@ export async function uploadAndAdoptManifestViaMcp(params: {
       `finalize_experience_upload failed: ${JSON.stringify(finalized)}`
     );
   }
-  const artifact = finalized.value as {
-    artifactId: string;
-    sourceDigest: string;
+  const finalVal =
+    finalized.value && typeof finalized.value === 'object'
+      ? (finalized.value as Record<string, unknown>)
+      : null;
+  if (
+    !finalVal ||
+    typeof finalVal.artifactId !== 'string' ||
+    !finalVal.artifactId ||
+    typeof finalVal.sourceDigest !== 'string' ||
+    !finalVal.sourceDigest
+  ) {
+    throw new Error(
+      `finalize_experience_upload returned invalid payload: ${JSON.stringify(finalized)}`
+    );
+  }
+  const artifact = {
+    artifactId: finalVal.artifactId,
+    sourceDigest: finalVal.sourceDigest,
   };
   const adopted = await callMcpTool(bearerToken, 'read_experience', {
     storefrontId,

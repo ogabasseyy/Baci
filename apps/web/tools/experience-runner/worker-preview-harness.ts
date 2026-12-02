@@ -72,7 +72,6 @@ export async function startWorkerPreviewHarness(
       );
     },
   });
-  await mf.ready;
   let disposePromise: Promise<void> | null = null;
   const disposeRuntime = (): Promise<void> => {
     if (disposePromise) return disposePromise;
@@ -83,6 +82,11 @@ export async function startWorkerPreviewHarness(
     ]);
     return disposePromise;
   };
+  await runWithDeadline(
+    () => mf.ready,
+    timeoutMs,
+    () => void disposeRuntime()
+  );
 
   const dispatchAuthorized = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
@@ -209,6 +213,7 @@ export async function startWorkerPreviewHarness(
 
   return {
     fetch: dispatchAuthorized,
+    isDisposed: () => disposed,
     listenLocal(): Promise<string> {
       if (closing) {
         return Promise.reject(new Error('Preview harness is closed'));

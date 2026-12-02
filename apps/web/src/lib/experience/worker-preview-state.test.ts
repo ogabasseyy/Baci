@@ -9,7 +9,10 @@ import { compileExperienceWorkerRelease } from '../../../tools/experience-runner
 import { digestBytes } from './manifest-digest';
 import { createPreviewVault } from './preview-service';
 import { verifyCompiledWorkerRelease } from './verify-worker-release';
-import { consumeWorkerPreviewLaunch } from './worker-preview-launch';
+import {
+  consumeWorkerPreviewLaunch,
+  rewriteWorkerPreviewAssetUrls,
+} from './worker-preview-launch';
 
 describe('worker-preview-state client catalog & navigation after SSR harness closes', () => {
   it('strips mybaci.store workerOrigin and serves client catalog API + route navigation without network fetch', async () => {
@@ -68,26 +71,18 @@ export default function PreviewNavApp(props: PreviewAppProps) {
       now: Date.now,
       isActive: async () => true,
     });
-    const jsBytes = Buffer.from(release.clientCode, 'utf8');
-    const cssBytes = Buffer.from(release.cssCode, 'utf8');
+    const mkFile = (path: string, mime: string, code: string) => {
+      const bytes = Buffer.from(code, 'utf8');
+      return { path, mime, bytes, digest: digestBytes(bytes) };
+    };
     const ref = vault.create({
       ownerId: '10000000-0000-4000-8000-000000000001',
       merchantId: '20000000-0000-4000-8000-000000000001',
       bindingId: '30000000-0000-4000-8000-000000000001',
       buildDigest: 'a'.repeat(64),
       files: [
-        {
-          path: 'app.js',
-          mime: 'text/javascript',
-          bytes: jsBytes,
-          digest: digestBytes(jsBytes),
-        },
-        {
-          path: 'app.css',
-          mime: 'text/css',
-          bytes: cssBytes,
-          digest: digestBytes(cssBytes),
-        },
+        mkFile('app.js', 'text/javascript', release.clientCode),
+        mkFile('app.css', 'text/css', release.cssCode),
       ],
     });
 
@@ -223,31 +218,42 @@ export default function PreviewNavApp(props: PreviewAppProps) {
       },
     });
     dom.window.eval(release.clientCode);
-    await new Promise((r) => setTimeout(r, 40));
-
-    const commerce = (
-      dom.window as unknown as {
-        __previewCommerce?: {
-          catalog: {
-            collection: (h: string) => Promise<{
-              status: string;
-              value?: { products: Array<{ slug: string }> };
-            }>;
-            product: (h: string) => Promise<{
-              status: string;
-              value?: { slug?: string; product?: { slug: string } };
-            }>;
-            variants: (
-              id: string
-            ) => Promise<{ status: string; value?: unknown[] }>;
-          };
-          navigation: {
-            go: (p: string) => Promise<{ status: string }>;
-          };
-        };
+    const waitFor = async <T>(
+      probe: () => T | null | undefined
+    ): Promise<T> => {
+      for (let i = 0; i < 60; i++) {
+        const val = probe();
+        if (val) return val;
+        await new Promise((r) => setTimeout(r, 10));
       }
-    ).__previewCommerce;
-    if (!commerce) throw new Error('Expected commerce client');
+      throw new Error('Timed out waiting for preview state');
+    };
+
+    const commerce = await waitFor(
+      () =>
+        (
+          dom.window as unknown as {
+            __previewCommerce?: {
+              catalog: {
+                collection: (h: string) => Promise<{
+                  status: string;
+                  value?: { products: Array<{ slug: string }> };
+                }>;
+                product: (h: string) => Promise<{
+                  status: string;
+                  value?: { id: string; slug: string; price: number };
+                }>;
+                variants: (
+                  id: string
+                ) => Promise<{ status: string; value?: unknown[] }>;
+              };
+              navigation: {
+                go: (p: string) => Promise<{ status: string }>;
+              };
+            };
+          }
+        ).__previewCommerce
+    );
 
     const audioCollection = await commerce.catalog.collection('audio');
     expect(audioCollection.status).toBe('ok');
@@ -257,6 +263,11 @@ export default function PreviewNavApp(props: PreviewAppProps) {
 
     const phoneLookup = await commerce.catalog.product('orbit-phone');
     expect(phoneLookup.status).toBe('ok');
+    expect(phoneLookup.value).toMatchObject({
+      id: 'prod-phone',
+      slug: 'orbit-phone',
+      price: 850000,
+    });
 
     const variantsLookup = await commerce.catalog.variants('prod-phone');
     expect(variantsLookup.status).toBe('ok');
@@ -264,9 +275,21 @@ export default function PreviewNavApp(props: PreviewAppProps) {
 
     const navRes = await commerce.navigation.go('/collections/audio');
     expect(navRes.status).toBe('ok');
-    await new Promise((r) => setTimeout(r, 30));
-    expect(dom.window.document.body.textContent).toContain(
-      'collection:orbit-earbuds'
+    await waitFor(() =>
+      dom.window.document.body.textContent?.includes('collection:orbit-earbuds')
+        ? true
+        : null
+    );
+
+    expect(
+      rewriteWorkerPreviewAssetUrls(
+        '<img src="https://cdn.example/assets/hero"><img src="/assets/hero">',
+        'orbit-gadgets',
+        release.buildDigest,
+        { hero: 'http://127.0.0.1:4321/resource/abc/assets/hero' }
+      )
+    ).toBe(
+      '<img src="https://cdn.example/assets/hero"><img src="http://127.0.0.1:4321/resource/abc/assets/hero">'
     );
 
     dom.window.close();

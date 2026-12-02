@@ -15,23 +15,19 @@ const mkRoute = (
 ) => ({ epoch: 1, routeId, canonicalPath, params, publicDataRevision: 'r' });
 
 afterEach(cleanup);
-
-function baseProps(
+const baseProps = (
   overrides: Partial<StorefrontRenderProps> = {}
-): StorefrontRenderProps {
-  return {
-    view: 'home',
-    pathname: '/',
-    merchantSlug: 'ogabassey',
-    title: 'Ogabassey',
-    products: [],
-    facets: { brands: [], conditions: [], totalMatches: 0 },
-    productDetail: null,
-    publicDataRevision: '3:8',
-    ...overrides,
-  };
-}
-
+): StorefrontRenderProps => ({
+  view: 'home',
+  pathname: '/',
+  merchantSlug: 'ogabassey',
+  title: 'Ogabassey',
+  products: [],
+  facets: { brands: [], conditions: [], totalMatches: 0 },
+  productDetail: null,
+  publicDataRevision: '3:8',
+  ...overrides,
+});
 describe('defineSection & defineStorefront (True-404 router)', () => {
   const HeroSection = defineSection({
     type: 'hero-banner',
@@ -108,49 +104,30 @@ describe('defineSection & defineStorefront (True-404 router)', () => {
       },
     });
 
-    const { unmount: u1 } = render(
-      <App {...baseProps({ pathname: '/a/b/c', view: 'home' })} />
-    );
-    expect(screen.getByRole('main').textContent).toBe('404 at /a/b/c');
-    u1();
-
-    const { unmount: u2 } = render(
-      <App
-        {...baseProps({ pathname: '/unknown-category', view: 'not_found' })}
-      />
-    );
-    expect(screen.getByRole('main').textContent).toBe(
-      '404 at /unknown-category'
-    );
-    u2();
-
-    const { unmount: u3 } = render(
-      <App
-        {...baseProps({
+    for (const [props, expected] of [
+      [{ pathname: '/a/b/c', view: 'home' as const }, '404 at /a/b/c'],
+      [
+        { pathname: '/unknown-category', view: 'not_found' as const },
+        '404 at /unknown-category',
+      ],
+      [
+        {
           pathname: '/phones/missing-phone',
-          view: 'product',
+          view: 'product' as const,
           productDetail: null,
-        })}
-      />
-    );
-    expect(screen.getByRole('main').textContent).toBe(
-      '404 at /phones/missing-phone'
-    );
-    u3();
-
-    // /search is declared in routes, but views.search is omitted -> True-404 + Shell notified
-    const { unmount: u4 } = render(
-      <App {...baseProps({ pathname: '/search', view: 'search' })} />
-    );
-    expect(screen.getByRole('main').textContent).toBe('404 at /search');
-    u4();
-
-    expect(shellCalls).toEqual([
-      { isNotFound: true, view: 'not_found' },
-      { isNotFound: true, view: 'not_found' },
-      { isNotFound: true, view: 'not_found' },
-      { isNotFound: true, view: 'not_found' },
-    ]);
+        },
+        '404 at /phones/missing-phone',
+      ],
+      [{ pathname: '/search', view: 'search' as const }, '404 at /search'],
+    ] as const) {
+      const { unmount } = render(<App {...baseProps(props)} />);
+      expect(screen.getByRole('main').textContent).toBe(expected);
+      unmount();
+    }
+    expect(shellCalls).toHaveLength(4);
+    expect(
+      shellCalls.every((c) => c.isNotFound && c.view === 'not_found')
+    ).toBe(true);
   });
 
   it('prefers static routes regardless of declaration order, blocks encoded /%5Fbaci, and binds __proto__ safely', () => {
@@ -282,6 +259,40 @@ describe('defineSection & defineStorefront (True-404 router)', () => {
     );
     expect(
       screen.getByRole('heading', { name: 'Missing Product 404' })
+    ).toBeDefined();
+  });
+
+  it('selects the product segment rather than leading locale/category params on multi-segment product routes', () => {
+    const App = defineStorefront({
+      routes: [{ path: '/[locale]/products/[sku]', view: 'product' }],
+      views: {
+        product: ({ productDetail }) => (
+          <h1>Localized:{productDetail?.name}</h1>
+        ),
+        notFound: () => <h1>Localized 404</h1>,
+      },
+    });
+    render(
+      <App
+        catalog={{
+          revision: 'rev-3',
+          products: [
+            {
+              id: 'p-orbit',
+              slug: 'orbit',
+              name: 'OrbitLocalized',
+              price: 500,
+              currency: 'NGN',
+              image: null,
+              variants: [],
+            },
+          ],
+        }}
+        route={mkRoute('/en/products/orbit', { locale: 'en', sku: 'orbit' })}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Localized:OrbitLocalized' })
     ).toBeDefined();
   });
 });

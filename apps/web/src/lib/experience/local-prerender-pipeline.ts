@@ -184,12 +184,13 @@ function createPrerenderPipeline(
     finalizeBuild: async (
       ctx: OwnerRequestContext,
       input: { jobId: string; idempotencyKey: string }
-    ) =>
-      runExperienceBuild(ctx, input, {
+    ) => {
+      const authorized = await requireExperienceOwner(ctx);
+      return runExperienceBuild(authorized, input, {
         ...settings.build,
         ...(profile === 'production' ? { profile: 'production' as const } : {}),
         prerenderArtifacts: artifacts,
-        workerCompiler: await resolveWorkerCompiler(ctx),
+        workerCompiler: await resolveWorkerCompiler(authorized),
         bootstrap: (owner, manifest) =>
           settings.bootstrap(owner, manifest, manifest.routes[0].view),
         performanceMeasurement: ({
@@ -223,7 +224,8 @@ function createPrerenderPipeline(
             sourceDigest,
           }),
         performanceReports,
-      }),
+      });
+    },
     owner,
     async readPerformance(
       binding: {

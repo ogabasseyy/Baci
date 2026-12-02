@@ -124,7 +124,9 @@ AS $$
 BEGIN
   IF TG_OP = 'UPDATE'
      AND OLD.merchant_id IS NOT DISTINCT FROM NEW.merchant_id
-     AND private.is_pay_on_delivery_method(OLD.payment_method) THEN
+     AND private.is_pay_on_delivery_method(OLD.payment_method)
+     AND OLD.discount_amount IS NOT DISTINCT FROM NEW.discount_amount
+     AND OLD.currency IS NOT DISTINCT FROM NEW.currency THEN
     RETURN NULL;
   END IF;
 
@@ -139,7 +141,7 @@ REVOKE ALL ON FUNCTION private.enforce_order_pay_on_delivery_catalog_rules()
 
 DROP TRIGGER IF EXISTS orders_enforce_pay_on_delivery_catalog_rules ON public.orders;
 CREATE CONSTRAINT TRIGGER orders_enforce_pay_on_delivery_catalog_rules
-  AFTER INSERT OR UPDATE OF merchant_id, payment_method ON public.orders
+  AFTER INSERT OR UPDATE OF merchant_id, payment_method, discount_amount, currency ON public.orders
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION private.enforce_order_pay_on_delivery_catalog_rules();
 

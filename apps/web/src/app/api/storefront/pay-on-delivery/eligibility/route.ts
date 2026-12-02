@@ -80,6 +80,8 @@ export async function POST(request: NextRequest) {
         p_items: items.map((item) => ({
           productId: item.productId,
           variantId: item.variantId ?? null,
+          offerId: item.offerId ?? null,
+          condition: item.condition ?? null,
           quantity: item.quantity,
           negotiatedPrice: item.negotiatedPrice ?? null,
         })),

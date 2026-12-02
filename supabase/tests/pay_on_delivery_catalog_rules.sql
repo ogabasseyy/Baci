@@ -18,6 +18,7 @@ DECLARE
   v_prod_dual_cat uuid := gen_random_uuid();
   v_prod_null_brand uuid := gen_random_uuid();
   v_prod_iphone uuid := gen_random_uuid();
+  v_offer_tecno_used uuid := gen_random_uuid();
   v_eval jsonb;
   v_rule_version_before bigint;
   v_rule_version_after bigint;
@@ -135,6 +136,24 @@ BEGIN
      OR (v_eval -> 'podGroupSummary' ->> 'eligible')::boolean IS NOT FALSE
      OR (v_eval -> 'podGroupSummary' ->> 'reasonCode') <> 'POD_PRODUCT_SUBTOTAL_BELOW_MINIMUM' THEN
     RAISE EXCEPTION 'Expected podGroupSummary to subtract discount and enforce minimum, got: %', v_eval;
+  END IF;
+
+  -- 7b. Selected offer price overrides parent product price for subtotal bounds
+  INSERT INTO public.product_offers (id, product_id, merchant_id, condition, price, stock_quantity, status)
+  VALUES (v_offer_tecno_used, v_prod_tecno_ok, v_merchant, 'used', 150000, 3, 'active');
+
+  v_eval := public.check_pay_on_delivery_catalog_eligibility_v1(
+    v_merchant,
+    jsonb_build_array(
+      jsonb_build_object('productId', v_prod_tecno_ok, 'offerId', v_offer_tecno_used, 'quantity', 6)
+    ),
+    'NGN',
+    0
+  );
+  -- 6 * 150,000 = 900,000 <= 1,000,000 brand max (whereas parent 6 * 320,000 = 1,920,000 would fail!)
+  IF (v_eval ->> 'eligible')::boolean IS NOT TRUE
+     OR (v_eval -> 'podGroupSummary' ->> 'subtotal') <> '900000.00' THEN
+    RAISE EXCEPTION 'Expected offer price (150000 * 6 = 900000) to govern subtotal bounds, got: %', v_eval;
   END IF;
 
   -- 8. Archiving a product deactivates its rule AND increments row_version + settings_version

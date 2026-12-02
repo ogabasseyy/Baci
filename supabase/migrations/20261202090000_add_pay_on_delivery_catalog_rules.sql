@@ -871,7 +871,17 @@ BEGIN
   WITH parsed AS (
     SELECT
       (elem ->> 'productId')::uuid AS product_id,
-      NULLIF(elem ->> 'variantId', '')::uuid AS variant_id,
+      CASE
+        WHEN (elem ->> 'variantId') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        THEN (elem ->> 'variantId')::uuid
+        ELSE NULL
+      END AS variant_id,
+      CASE
+        WHEN (elem ->> 'offerId') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        THEN (elem ->> 'offerId')::uuid
+        ELSE NULL
+      END AS offer_id,
+      NULLIF(pg_catalog.btrim(elem ->> 'condition'), '') AS condition,
       GREATEST(1, COALESCE((elem ->> 'quantity')::integer, 1)) AS quantity,
       CASE
         WHEN NULLIF(elem ->> 'negotiatedPrice', '') IS NOT NULL
@@ -888,9 +898,9 @@ BEGIN
       pr.quantity,
       CASE
         WHEN pr.negotiated_price IS NOT NULL
-         AND pr.negotiated_price <= COALESCE(v.price_override, p.price, 0)
+         AND pr.negotiated_price <= COALESCE(v.price_override, offer.price, p.price, 0)
         THEN pr.negotiated_price
-        ELSE COALESCE(v.price_override, p.price, 0)
+        ELSE COALESCE(v.price_override, offer.price, p.price, 0)
       END AS unit_price
     FROM parsed AS pr
     LEFT JOIN public.products AS p
@@ -899,6 +909,19 @@ BEGIN
       ON v.id = pr.variant_id
      AND v.product_id = pr.product_id
      AND v.merchant_id = p_merchant_id
+    LEFT JOIN LATERAL (
+      SELECT po.price
+      FROM public.product_offers AS po
+      WHERE pr.variant_id IS NULL
+        AND po.product_id = p.id
+        AND po.merchant_id = p_merchant_id
+        AND po.status = 'active'
+        AND (
+          (pr.offer_id IS NOT NULL AND po.id = pr.offer_id)
+          OR (pr.offer_id IS NULL AND pr.condition IS NOT NULL AND po.condition = pr.condition)
+        )
+      LIMIT 1
+    ) AS offer ON true
   )
   SELECT
     ARRAY_AGG(DISTINCT priced.product_id),
@@ -928,7 +951,17 @@ BEGIN
     WITH parsed_pod AS (
       SELECT
         (elem ->> 'productId')::uuid AS product_id,
-        NULLIF(elem ->> 'variantId', '')::uuid AS variant_id,
+        CASE
+          WHEN (elem ->> 'variantId') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+          THEN (elem ->> 'variantId')::uuid
+          ELSE NULL
+        END AS variant_id,
+        CASE
+          WHEN (elem ->> 'offerId') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+          THEN (elem ->> 'offerId')::uuid
+          ELSE NULL
+        END AS offer_id,
+        NULLIF(pg_catalog.btrim(elem ->> 'condition'), '') AS condition,
         GREATEST(1, COALESCE((elem ->> 'quantity')::integer, 1)) AS quantity,
         CASE
           WHEN NULLIF(elem ->> 'negotiatedPrice', '') IS NOT NULL
@@ -946,9 +979,9 @@ BEGIN
         COALESCE(SUM(
           CASE
             WHEN pr.negotiated_price IS NOT NULL
-             AND pr.negotiated_price <= COALESCE(v.price_override, p.price, 0)
+             AND pr.negotiated_price <= COALESCE(v.price_override, offer.price, p.price, 0)
             THEN pr.negotiated_price
-            ELSE COALESCE(v.price_override, p.price, 0)
+            ELSE COALESCE(v.price_override, offer.price, p.price, 0)
           END * pr.quantity
         ), 0) - GREATEST(0, COALESCE(p_discount_amount, 0)),
         2
@@ -961,7 +994,20 @@ BEGIN
     LEFT JOIN public.product_variants AS v
       ON v.id = pr.variant_id
      AND v.product_id = pr.product_id
-     AND v.merchant_id = p_merchant_id;
+     AND v.merchant_id = p_merchant_id
+    LEFT JOIN LATERAL (
+      SELECT po.price
+      FROM public.product_offers AS po
+      WHERE pr.variant_id IS NULL
+        AND po.product_id = p.id
+        AND po.merchant_id = p_merchant_id
+        AND po.status = 'active'
+        AND (
+          (pr.offer_id IS NOT NULL AND po.id = pr.offer_id)
+          OR (pr.offer_id IS NULL AND pr.condition IS NOT NULL AND po.condition = pr.condition)
+        )
+      LIMIT 1
+    ) AS offer ON true;
 
     v_pod_eval := private.evaluate_pay_on_delivery_catalog_v1(
       p_merchant_id,

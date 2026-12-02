@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useIsMountedRef } from '@/components/bnpl-checkout/use-is-mounted-ref';
 import { useMerchant } from '@/hooks/use-merchant';
+import { recordScopedOrderCartCleanup } from '@/lib/scoped-order-cart-cleanup';
 import type { ShippingAddressInput } from '@/lib/validation';
 import { getFullyPaidStoreCreditPaymentMethod } from '@/lib/wallet-payment-helpers';
 import { trackCheckoutStep } from '@/services/analytics';
@@ -217,6 +218,7 @@ export function useCheckoutSubmit({
       submitCreditFields = rollbackCapture.creditFields;
       submitHadSortMarker = rollbackCapture.hadSortMarker;
       const { order } = orderResponse;
+      recordScopedOrderCartCleanup(order.id, scopedItemIds);
       if (
         selectedPayment === 'oxygen' &&
         !isZeroBalanceOrder &&

@@ -161,6 +161,8 @@ export type PayOnDeliveryRule = z.infer<typeof payOnDeliveryRuleSchema>;
 export const payOnDeliveryEligibilityItemInputSchema = z.strictObject({
   productId: normalizedUuidSchema,
   variantId: normalizedUuidSchema.nullable().optional(),
+  offerId: normalizedUuidSchema.nullable().optional(),
+  condition: z.string().trim().min(1).max(60).nullable().optional(),
   quantity: z.number().int().min(1).max(999),
   negotiatedPrice: z.number().finite().nonnegative().nullable().optional(),
 });

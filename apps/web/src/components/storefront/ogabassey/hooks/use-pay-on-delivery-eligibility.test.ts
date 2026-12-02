@@ -73,4 +73,77 @@ describe('usePayOnDeliveryEligibility', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(result.current.partitioned.mode).toBe('single');
   });
+
+  it('synchronously invalidates stale eligibility when cart inputs change and forwards offerId', async () => {
+    const OFFER_ID = '00000000-0000-4000-8000-000000000099';
+    let resolveSecond!: (value: Response) => void;
+    const secondPromise = new Promise<Response>((resolve) => {
+      resolveSecond = resolve;
+    });
+
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eligible: true,
+          reasonCode: null,
+          ineligibleProductIds: [],
+          itemEligibility: { [TECNO_ID]: true },
+          podGroupSummary: null,
+        }),
+      } as Response)
+      .mockReturnValueOnce(secondPromise);
+
+    const { result, rerender } = renderHook(
+      ({
+        items,
+      }: {
+        items: Array<{ id: string; offerId?: string; quantity: number }>;
+      }) =>
+        usePayOnDeliveryEligibility({
+          merchantId: MERCHANT_ID,
+          podMasterEnabled: true,
+          currency: 'NGN',
+          items,
+        }),
+      {
+        initialProps: {
+          items: [{ id: TECNO_ID, offerId: OFFER_ID, quantity: 1 }],
+        },
+      }
+    );
+
+    await waitFor(() => {
+      expect(result.current.eligibility?.eligible).toBe(true);
+    });
+    const firstBody = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(firstBody.items[0]?.offerId).toBe(OFFER_ID);
+
+    // Mutate cart -> prior eligibility must be synchronously invalidated immediately
+    rerender({
+      items: [
+        { id: TECNO_ID, offerId: OFFER_ID, quantity: 1 },
+        { id: IPHONE_ID, quantity: 1 },
+      ],
+    });
+    expect(result.current.eligibility).toBeNull();
+    expect(result.current.loading).toBe(true);
+
+    resolveSecond({
+      ok: true,
+      json: async () => ({
+        eligible: false,
+        reasonCode: 'POD_CART_ITEM_INELIGIBLE',
+        ineligibleProductIds: [IPHONE_ID],
+        itemEligibility: { [TECNO_ID]: true, [IPHONE_ID]: false },
+        podGroupSummary: null,
+      }),
+    } as Response);
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+      expect(result.current.eligibility?.eligible).toBe(false);
+    });
+  });
 });

@@ -205,4 +205,64 @@ describe('useCheckoutPodScope (mobile-storefront)', () => {
     expect(result.current.podEligible).toBe(false);
     expect(result.current.podReasonMessage).toBeTruthy();
   });
+
+  it('synchronously re-blocks scoped checkout when cart items change after a prior lookup', async () => {
+    const OFFER_ID = '44444444-4444-4444-8444-444444444444';
+    const NEW_POD_PRODUCT = '55555555-5555-4555-8555-555555555555';
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          eligible: false,
+          reasonCode: 'POD_CART_ITEM_INELIGIBLE',
+          ineligibleProductIds: [ONLINE_PRODUCT],
+          itemEligibility: { [POD_PRODUCT]: true, [ONLINE_PRODUCT]: false },
+          podGroupSummary: null,
+        }),
+      })
+      .mockReturnValueOnce(new Promise(() => undefined));
+
+    const initialItems = [
+      { ...MIXED_ITEMS[0], offer_id: OFFER_ID },
+      MIXED_ITEMS[1],
+    ] as unknown as CartItem[];
+
+    const { result, rerender } = renderHook(
+      ({ allItems }: { allItems: CartItem[] }) =>
+        useCheckoutPodScope({
+          allItems,
+          allSubtotal: 700000,
+          groupParam: 'prepaid',
+          clearCart: jest.fn(),
+          merchantId: MERCHANT_ID,
+          merchantSlug: 'ogabassey',
+        }),
+      { initialProps: { allItems: initialItems } }
+    );
+
+    await waitFor(() => {
+      expect(result.current.scopedGroupBlocked).toBe(false);
+      expect(result.current.items).toHaveLength(1);
+    });
+    const firstBody = JSON.parse(
+      (global.fetch as jest.Mock).mock.calls[0][1].body as string
+    );
+    expect(firstBody.items[0].offerId).toBe(OFFER_ID);
+
+    // Cart changes (e.g. shared-cart refresh adds a new POD item) -> must block immediately
+    rerender({
+      allItems: [
+        ...initialItems,
+        {
+          id: 'line-new',
+          product_id: NEW_POD_PRODUCT,
+          name: 'Watch',
+          price: 100000,
+          quantity: 1,
+        } as unknown as CartItem,
+      ],
+    });
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.items).toEqual([]);
+  });
 });

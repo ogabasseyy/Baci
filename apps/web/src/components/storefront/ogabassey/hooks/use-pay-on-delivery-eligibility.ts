@@ -12,6 +12,8 @@ export interface PayOnDeliveryEligibilityCartItem
   extends PayOnDeliveryCartItemLike {
   id: string;
   variantId?: string;
+  offerId?: string;
+  condition?: string;
   quantity: number;
   negotiatedPrice?: number;
 }
@@ -35,6 +37,12 @@ export interface UsePayOnDeliveryEligibilityResult<T> {
   partitioned: PartitionedPayOnDeliveryCart<T>;
 }
 
+interface EligibilityResultState {
+  key: string;
+  eligibility: PayOnDeliveryEligibilityResult | null;
+  failed: boolean;
+}
+
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,10 +56,9 @@ export function usePayOnDeliveryEligibility<
   discountAmount = 0,
   items,
 }: UsePayOnDeliveryEligibilityOptions<T>): UsePayOnDeliveryEligibilityResult<T> {
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [eligibility, setEligibility] =
-    useState<PayOnDeliveryEligibilityResult | null>(null);
+  const [resultState, setResultState] = useState<EligibilityResultState | null>(
+    null
+  );
 
   const normalizedItems = items
     .map((item) => ({
@@ -62,6 +69,12 @@ export function usePayOnDeliveryEligibility<
         item.variantId && UUID_REGEX.test(item.variantId)
           ? item.variantId.toLowerCase()
           : null,
+      ...(item.offerId && UUID_REGEX.test(item.offerId)
+        ? { offerId: item.offerId.toLowerCase() }
+        : {}),
+      ...(typeof item.condition === 'string' && item.condition.trim().length > 0
+        ? { condition: item.condition.trim() }
+        : {}),
       quantity: Math.max(1, Math.floor(item.quantity || 1)),
       negotiatedPrice:
         typeof item.negotiatedPrice === 'number' &&
@@ -87,15 +100,11 @@ export function usePayOnDeliveryEligibility<
 
   useEffect(() => {
     if (!requestBody) {
-      setEligibility(null);
-      setFailed(false);
-      setLoading(false);
+      setResultState(null);
       return;
     }
 
     const controller = new AbortController();
-    setLoading(true);
-    setFailed(false);
     const timer = setTimeout(() => {
       void fetch('/api/storefront/pay-on-delivery/eligibility', {
         method: 'POST',
@@ -111,19 +120,20 @@ export function usePayOnDeliveryEligibility<
         })
         .then((data) => {
           if (!controller.signal.aborted) {
-            setEligibility(data);
-            setFailed(false);
+            setResultState({
+              key: requestBody,
+              eligibility: data,
+              failed: false,
+            });
           }
         })
         .catch(() => {
           if (!controller.signal.aborted) {
-            setEligibility(null);
-            setFailed(true);
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            setLoading(false);
+            setResultState({
+              key: requestBody,
+              eligibility: null,
+              failed: true,
+            });
           }
         });
     }, 120);
@@ -133,6 +143,14 @@ export function usePayOnDeliveryEligibility<
       clearTimeout(timer);
     };
   }, [requestBody]);
+
+  // Synchronously invalidate prior results whenever requestBody changes so
+  // scoped checkout never submits or classifies items with stale eligibility.
+  const matchesCurrentRequest =
+    Boolean(requestBody) && resultState?.key === requestBody;
+  const eligibility = matchesCurrentRequest ? resultState.eligibility : null;
+  const failed = matchesCurrentRequest ? resultState.failed : false;
+  const loading = Boolean(requestBody) && !matchesCurrentRequest;
 
   const partitioned = partitionCartByPayOnDelivery(
     items,

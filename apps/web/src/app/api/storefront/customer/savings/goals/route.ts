@@ -199,7 +199,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     if (parsed.data.startDate < getLagosParts(new Date()).date) {
-      return pastSavingsStartDateResponse();
+      return pastSavingsStartDateResponse(replay.hasFingerprintMismatch);
     }
 
     const deviceResult = await prepareCreateSavingsGoalDevice({

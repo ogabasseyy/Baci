@@ -274,6 +274,8 @@ export async function runSavingsGoalSubmission(
     }
   } catch (error) {
     if (!isCurrent()) return;
+    const mismatch = isGoalIdempotencyMismatchError(error);
+    if (mismatch) input.setGoalIdempotencyKey(null);
     if (isPastSavingsStartDateError(error)) {
       input.setShowFundingModal(false);
       input.setShowPreviewModal(false);
@@ -284,8 +286,6 @@ export async function runSavingsGoalSubmission(
       input.setShowTransferModal(true);
       return;
     }
-    const mismatch = isGoalIdempotencyMismatchError(error);
-    if (mismatch) input.setGoalIdempotencyKey(null);
     const message = mismatch
       ? 'Your plan details changed. Please submit again to create your plan.'
       : getErrorMessage(error, 'Unable to create savings plan.');

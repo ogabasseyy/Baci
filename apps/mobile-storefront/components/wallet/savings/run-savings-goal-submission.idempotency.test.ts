@@ -116,11 +116,17 @@ describe('confirmed submission key retirement', () => {
     ]);
     expect(test.getKey()).toBeNull();
   });
-  it('returns to the schedule when a keyed request is refused for a past start date', async () => {
+  it.each([
+    { code: 'SAVINGS_START_DATE_IN_PAST', retireGoalKey: false },
+    {
+      code: 'SAVINGS_START_DATE_IN_PAST_KEY_CONFLICT',
+      retireGoalKey: true,
+    },
+  ])('returns to the schedule on $code', async ({ code, retireGoalKey }) => {
     const test = fixture();
     mockCreate.mockRejectedValueOnce(
       Object.assign(new Error('Choose a start date of today or later.'), {
-        code: 'SAVINGS_START_DATE_IN_PAST',
+        code,
       })
     );
 
@@ -131,7 +137,11 @@ describe('confirmed submission key retirement', () => {
     expect(test.input.setFormError).toHaveBeenCalledWith(
       'Choose a start date of today or later.'
     );
-    expect(test.input.setGoalIdempotencyKey).not.toHaveBeenCalled();
+    if (retireGoalKey) {
+      expect(test.input.setGoalIdempotencyKey).toHaveBeenCalledWith(null);
+    } else {
+      expect(test.input.setGoalIdempotencyKey).not.toHaveBeenCalled();
+    }
     expect(test.getKey()).toBe('attempt-a');
   });
 

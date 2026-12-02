@@ -226,13 +226,15 @@ export function resolveCreateGoalRpcRow(data: unknown) {
   return isCreateSavingsGoalRpcResult(row) ? row : null;
 }
 
-export function pastSavingsStartDateResponse() {
+export function pastSavingsStartDateResponse(hasFingerprintMismatch = false) {
   return NextResponse.json(
     {
-      code: 'SAVINGS_START_DATE_IN_PAST',
+      code: hasFingerprintMismatch
+        ? 'SAVINGS_START_DATE_IN_PAST_KEY_CONFLICT'
+        : 'SAVINGS_START_DATE_IN_PAST',
       error: 'Choose a start date of today or later.',
     },
-    { status: 400 }
+    { status: hasFingerprintMismatch ? 409 : 400 }
   );
 }
 

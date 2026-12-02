@@ -48,12 +48,21 @@ export function getErrorMessage(error: unknown, fallback: string) {
 const GOAL_IDEMPOTENCY_MISMATCH_PATTERN =
   /\bmismatched_goal_idempotency_payload\b/;
 
+const PAST_START_DATE_KEY_CONFLICT = 'SAVINGS_START_DATE_IN_PAST_KEY_CONFLICT';
+
 export function isGoalIdempotencyMismatchError(error: unknown) {
-  return GOAL_IDEMPOTENCY_MISMATCH_PATTERN.test(getErrorMessage(error, ''));
+  return (
+    (isErrorWithCode(error) && error.code === PAST_START_DATE_KEY_CONFLICT) ||
+    GOAL_IDEMPOTENCY_MISMATCH_PATTERN.test(getErrorMessage(error, ''))
+  );
 }
 
 export function isPastSavingsStartDateError(error: unknown): error is Error {
-  return isErrorWithCode(error) && error.code === 'SAVINGS_START_DATE_IN_PAST';
+  return (
+    isErrorWithCode(error) &&
+    (error.code === 'SAVINGS_START_DATE_IN_PAST' ||
+      error.code === PAST_START_DATE_KEY_CONFLICT)
+  );
 }
 
 // Prefer backend error codes; the message fallback is intentionally narrow for

@@ -37,16 +37,25 @@ describe('savings goal start-date validation', () => {
     vi.useRealTimers();
   });
 
+  const goalKey = 'a5bb8c9e-4c0e-4a2f-9c1d-7e6f5a4b3c2d';
+
   it.each([
-    { kind: 'a new request', key: undefined },
+    { kind: 'a new request', key: undefined, storedFingerprint: null },
+    { kind: 'an uncertain retry', key: goalKey, storedFingerprint: null },
     {
-      kind: 'an edited retry',
-      key: 'a5bb8c9e-4c0e-4a2f-9c1d-7e6f5a4b3c2d',
+      kind: 'a retry with a confirmed key conflict',
+      key: goalKey,
+      storedFingerprint: 'previous-request-fingerprint',
     },
-  ])('rejects $kind dated before today in Lagos', async ({ key }) => {
+  ])('rejects $kind dated before today in Lagos', async ({
+    key,
+    storedFingerprint,
+  }) => {
     const rpc = vi.fn();
     const replayQuery = createProductQuery({
-      data: { goal_request_fingerprint: 'previous-request-fingerprint' },
+      data: storedFingerprint
+        ? { goal_request_fingerprint: storedFingerprint }
+        : null,
       error: null,
     });
     const from = vi.fn(() => replayQuery);
@@ -72,9 +81,11 @@ describe('savings goal start-date validation', () => {
       })
     );
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(storedFingerprint ? 409 : 400);
     expect(await response.json()).toEqual({
-      code: 'SAVINGS_START_DATE_IN_PAST',
+      code: storedFingerprint
+        ? 'SAVINGS_START_DATE_IN_PAST_KEY_CONFLICT'
+        : 'SAVINGS_START_DATE_IN_PAST',
       error: 'Choose a start date of today or later.',
     });
     if (key) expect(from).toHaveBeenCalledWith('customer_savings_goals');

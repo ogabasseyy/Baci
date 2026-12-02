@@ -18,6 +18,7 @@ type QuizRouteHelpersModule =
   typeof import('@/app/api/quiz/_shared/route-helpers');
 type QuizV2ContractModule =
   typeof import('@/app/api/quiz/_shared/quiz-v2-contract');
+type QuizPlayerPassModule = typeof import('@/lib/quiz/quiz-player-pass');
 
 vi.mock('@/app/api/quiz/_shared/route-helpers', async (importOriginal) => {
   const actual = await importOriginal<QuizRouteHelpersModule>();
@@ -53,8 +54,7 @@ vi.mock('@/lib/quiz/quiz-edge-config', () => ({
 }));
 
 vi.mock('@/lib/quiz/quiz-player-pass', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@/lib/quiz/quiz-player-pass')>();
+  const actual = await importOriginal<QuizPlayerPassModule>();
   return {
     ...actual,
     syncOriginAdmissionToEdge: vi.fn(async () => ({ ok: true as const })),

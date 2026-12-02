@@ -5,14 +5,11 @@ import { rollbackShardOwner } from './edge-admission-purge';
 import type { EdgeShardClaimRequest } from './edge-admission-store';
 
 const CONTROL_STATE_CACHE_TTL_MS = 5_000;
-
 interface CachedControlState {
   snapshot: QuizControlStateSnapshot;
   fetchedAtMs: number;
 }
-
 const controlStateCache = new Map<string, CachedControlState>();
-
 export function resetEdgeControlStateCacheForTests(): void {
   controlStateCache.clear();
 }
@@ -81,19 +78,19 @@ async function readCachedControlState(
   if (cached && nowMs - cached.fetchedAtMs < CONTROL_STATE_CACHE_TTL_MS) {
     return cached.snapshot;
   }
-  const unavailable = () =>
-    new QuizRoomError(
-      'QUIZ_CONTROL_STATE_UNAVAILABLE',
-      'Authoritative quiz control state is temporarily unavailable',
-      503
-    );
   const res = await getCoordinatorStub(eventId)
     .fetch(
       `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`,
       { method: 'GET' }
     )
     .catch(() => null);
-  if (!res?.ok) throw unavailable();
+  if (!res?.ok) {
+    throw new QuizRoomError(
+      'QUIZ_CONTROL_STATE_UNAVAILABLE',
+      'Authoritative quiz control state is temporarily unavailable',
+      503
+    );
+  }
   const snapshot = (await res.json()) as QuizControlStateSnapshot;
   controlStateCache.set(eventId, { snapshot, fetchedAtMs: nowMs });
   return snapshot;
@@ -299,5 +296,4 @@ export async function handleEdgeAdmissionSyncPost(
 export function invalidateEdgeControlStateCache(eventId: string): void {
   controlStateCache.delete(eventId);
 }
-
 export { purgeDeletedCustomersFromAdmissionShards } from './edge-admission-purge';

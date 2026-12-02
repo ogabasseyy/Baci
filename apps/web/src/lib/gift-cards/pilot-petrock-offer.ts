@@ -46,7 +46,7 @@ export async function readPilotPetrockOffer(
     const base = url.href.replace(/\/+$/, '');
     const client = createPetrockClient({ baseUrl: base, token });
     const [product, account] = await Promise.all([
-      fetch(`${base}/products?product_id=${productId}`, {
+      fetch(`${base}/products?product_id=${encodeURIComponent(productId)}`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
         redirect: 'error',

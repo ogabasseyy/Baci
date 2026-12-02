@@ -111,7 +111,8 @@ export function createPetrockClient({
       PetrockOrderSubmission,
       'productId' | 'feedbackUrl' | 'referenceId'
     >,
-    productFields: Record<string, string> = {}
+    productFields: Record<string, string> = {},
+    requireSingleReferenceEcho = false
   ): Promise<PetrockClientResult<PetrockSubmittedOrder>> {
     const result = await request('/order', {
       body: JSON.stringify([
@@ -135,15 +136,20 @@ export function createPetrockClient({
     if (!result.ok) return result;
 
     const parsed = petrockSubmitOrderResponseSchema.safeParse(result.data);
-    const order = parsed.success ? parsed.data.data[0]?.[0] : undefined;
+    const groups = parsed.success ? parsed.data.data : undefined;
+    const order = groups?.[0]?.[0];
     if (
       !order ||
+      (requireSingleReferenceEcho &&
+        (groups?.length !== 1 ||
+          groups[0]?.length !== 1 ||
+          order.reference_id !== submission.referenceId)) ||
       (order.reference_id !== undefined &&
         order.reference_id !== submission.referenceId)
     ) {
       return {
         kind: 'invalid_response',
-        message: 'Petrock submit response did not include an order UUID',
+        message: 'Petrock submit response did not identify the accepted order',
         ok: false,
       };
     }
@@ -175,7 +181,11 @@ export function createPetrockClient({
 
     async getOrder(
       orderUuid: string,
-      { requireOrderUuid = false, requireTerminalOrderUuid = false } = {}
+      {
+        requireOrderUuid = false,
+        requireTerminalOrderUuid = false,
+        allowLegacyGiftCardStatus = false,
+      } = {}
     ): Promise<PetrockClientResult<PetrockOrder>> {
       const result = await request(
         `/order?order_uuid=${encodeURIComponent(orderUuid)}`,
@@ -184,28 +194,41 @@ export function createPetrockClient({
       if (!result.ok) return result;
 
       const parsed = petrockOrderResponseSchema.safeParse(result.data);
-      if (
-        !parsed.success ||
-        ((requireOrderUuid ||
-          (requireTerminalOrderUuid &&
-            (parsed.data.data.status === 'success' ||
-              parsed.data.data.status === 'reject')) ||
-          parsed.data.data.order_uuid !== undefined) &&
-          parsed.data.data.order_uuid !== orderUuid)
-      ) {
+      if (!parsed.success) {
         return {
           kind: 'invalid_response',
           message: 'Petrock order response did not match the expected schema',
           ok: false,
         };
       }
+      const { data: order } = parsed.data;
+      const terminal = order.status === 'success' || order.status === 'reject';
+      const legacySingleOrder =
+        allowLegacyGiftCardStatus &&
+        parsed.data.status === 'success' &&
+        parsed.data.code === 200 &&
+        order.quantity === 1;
+      if (
+        ((requireOrderUuid || order.order_uuid !== undefined) &&
+          order.order_uuid !== orderUuid) ||
+        (terminal &&
+          !legacySingleOrder &&
+          ((requireTerminalOrderUuid && order.order_uuid === undefined) ||
+            (allowLegacyGiftCardStatus && order.reference_id === undefined)))
+      ) {
+        return {
+          kind: 'invalid_response',
+          message: 'Petrock order response did not identify the expected order',
+          ok: false,
+        };
+      }
 
       return {
         data: {
-          orderUuid: parsed.data.data.order_uuid ?? orderUuid,
-          referenceId: parsed.data.data.reference_id,
-          replay: parsed.data.data.replay,
-          status: parsed.data.data.status,
+          orderUuid: order.order_uuid ?? orderUuid,
+          referenceId: order.reference_id,
+          replay: order.replay,
+          status: order.status,
         },
         ok: true,
         rawText: result.rawText,
@@ -243,7 +266,7 @@ export function createPetrockClient({
         'productId' | 'feedbackUrl' | 'referenceId'
       >
     ) {
-      return submit(submission);
+      return submit(submission, {}, true);
     },
   };
 }

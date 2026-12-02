@@ -133,9 +133,14 @@ export async function reconcileGiftCardCallback(callback: GiftCardCallback) {
       callback.orderId,
       {
         ...store,
-        // Both identifiers were matched to the persisted submission before
-        // this authenticated, order-scoped request. The legacy reply omits them.
-        poll: (id) => provider.getOrder(id),
+        // The persisted supplier ID came from authenticated placement for
+        // this merchant order. The callback only selects that saved pair.
+        // Dhru's legacy single-order response omits IDs even at completion.
+        poll: (id) =>
+          provider.getOrder(id, {
+            requireTerminalOrderUuid: true,
+            allowLegacyGiftCardStatus: true,
+          }),
       },
       callback
     );

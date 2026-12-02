@@ -90,6 +90,9 @@ it('sets the restricted role inside each transaction on the webhook pooler', asy
   ]);
   expect(executions[0]?.[2]).toContain('read_gift_card_worker_order');
   expect(executions[1]?.[2]).toContain('capture_gift_card_petrock_result');
-  expect(getOrder).toHaveBeenCalledExactlyOnceWith('supplier-1');
+  expect(getOrder).toHaveBeenCalledExactlyOnceWith('supplier-1', {
+    requireTerminalOrderUuid: true,
+    allowLegacyGiftCardStatus: true,
+  });
   expect(sql.end).toHaveBeenCalledOnce();
 });

@@ -44,9 +44,6 @@ export function CheckoutStepSection({
           type="button"
           onClick={onOpen}
           disabled={disabled}
-          aria-describedby={
-            completed && !active && summary ? `${id}-summary` : undefined
-          }
           aria-expanded={active}
           aria-controls={`${id}-panel`}
           className="w-full px-6 py-4 flex items-center justify-between gap-3 text-left disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-store-primary focus-visible:ring-inset"
@@ -62,22 +59,24 @@ export function CheckoutStepSection({
               {title}
             </span>
             {completed && !active && summary && (
-              <span
-                id={`${id}-summary`}
-                aria-hidden="true"
-                className="block mt-1 pl-8 text-xs font-normal text-gray-500 truncate"
-              >
-                {summary}
-              </span>
+              <>
+                {' '}
+                <span
+                  id={`${id}-summary`}
+                  className="block mt-1 pl-8 text-xs font-normal text-gray-500 truncate"
+                >
+                  {summary}
+                </span>
+              </>
             )}
           </span>
           {completed && !active && (
-            <span
-              aria-hidden="true"
-              className="text-sm font-semibold text-store-primary underline-offset-4 hover:underline shrink-0"
-            >
-              Edit
-            </span>
+            <>
+              {' '}
+              <span className="text-sm font-semibold text-store-primary underline-offset-4 hover:underline shrink-0">
+                Edit
+              </span>
+            </>
           )}
         </button>
       </h2>

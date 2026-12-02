@@ -71,15 +71,15 @@ export async function runGiftCardWorker(
     return { status: 'review', reason: 'order_mismatch' };
   }
   const { referenceId, status, replay } = reply.data;
-  // An authenticated rejection with the supplier's exact echoed order ID
-  // can refund. Delivering a successful voucher still requires both IDs.
-  if (referenceId === undefined && status !== 'reject') {
-    return { status: 'review', reason: 'missing_reference' };
-  }
   if (referenceId !== undefined && referenceId !== order.id) {
     return { status: 'review', reason: 'reference_mismatch' };
   }
   if (status !== 'success' && status !== 'reject') return { status: 'pending' };
+  // An authenticated rejection with the supplier's exact echoed order ID
+  // can refund. Delivering a successful voucher still requires both IDs.
+  if (referenceId === undefined && status === 'success') {
+    return { status: 'review', reason: 'missing_reference' };
+  }
   if (
     typeof replay !== 'string' ||
     (status === 'success' && !replay.trim()) ||

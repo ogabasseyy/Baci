@@ -48,8 +48,22 @@ describe('createPetrockClient', () => {
       })
     );
     await expect(
-      client.getOrder('order-123', { requireOrderUuid: true })
+      client.getOrder('order-123', { requireTerminalOrderUuid: true })
     ).resolves.toMatchObject({ ok: false, kind: 'invalid_response' });
+  });
+
+  it('reads a pending gift-card poll before Petrock echoes identifiers', async () => {
+    fetchMock.mockResolvedValue(
+      Response.json({
+        data: { quantity: 1, status: 'in-process', replay: null },
+      })
+    );
+    await expect(
+      client.getOrder('order-123', { requireTerminalOrderUuid: true })
+    ).resolves.toMatchObject({
+      ok: true,
+      data: { orderUuid: 'order-123', status: 'in-process', replay: '' },
+    });
   });
 
   it('submits byte-exact dynamic field names and extracts the order UUID', async () => {

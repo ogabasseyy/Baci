@@ -175,7 +175,7 @@ export function createPetrockClient({
 
     async getOrder(
       orderUuid: string,
-      { requireOrderUuid = false } = {}
+      { requireOrderUuid = false, requireTerminalOrderUuid = false } = {}
     ): Promise<PetrockClientResult<PetrockOrder>> {
       const result = await request(
         `/order?order_uuid=${encodeURIComponent(orderUuid)}`
@@ -185,7 +185,11 @@ export function createPetrockClient({
       const parsed = petrockOrderResponseSchema.safeParse(result.data);
       if (
         !parsed.success ||
-        ((requireOrderUuid || parsed.data.data.order_uuid !== undefined) &&
+        ((requireOrderUuid ||
+          (requireTerminalOrderUuid &&
+            (parsed.data.data.status === 'success' ||
+              parsed.data.data.status === 'reject')) ||
+          parsed.data.data.order_uuid !== undefined) &&
           parsed.data.data.order_uuid !== orderUuid)
       ) {
         return {

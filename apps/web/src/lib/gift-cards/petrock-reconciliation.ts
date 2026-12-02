@@ -8,13 +8,17 @@ import { readGiftCardPetrockStatus } from './read-gift-card-petrock-status';
 import { reconcileGiftCardOrder } from './reconcile-gift-card-order';
 
 export async function reconcileGiftCardCallback(callback: GiftCardCallback) {
-  const options = giftCardWebhookConfigSchema.parse({
+  const configuration = giftCardWebhookConfigSchema.safeParse({
     databaseUrl: process.env.GIFT_CARD_WEBHOOK_DATABASE_URL,
     databaseCa: process.env.GIFT_CARD_WEBHOOK_DATABASE_CA,
     petrockUrl: process.env.PETROCK_API_BASE_URL,
     petrockToken: process.env.PETROCK_API_TOKEN,
     evidenceKey: process.env.GIFT_CARD_EVIDENCE_KEY_HEX,
   });
+  if (!configuration.success) {
+    return { status: 'configuration_unavailable' } as const;
+  }
+  const options = configuration.data;
   const provider = createPetrockClient({
     baseUrl: options.petrockUrl,
     token: options.petrockToken,

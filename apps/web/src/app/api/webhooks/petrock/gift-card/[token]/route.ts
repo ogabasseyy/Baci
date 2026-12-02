@@ -40,6 +40,10 @@ export async function POST(
       providerOrderId: order_id,
       status,
     });
+    if (outcome.status === 'configuration_unavailable') {
+      console.error('[gift-card-petrock-callback] Invalid configuration');
+      return new Response(null, { status: 424 });
+    }
     if (outcome.status === 'not_found' || outcome.status === 'not_pollable') {
       console.warn(
         '[gift-card-petrock-callback] Unmatched pilot callback',

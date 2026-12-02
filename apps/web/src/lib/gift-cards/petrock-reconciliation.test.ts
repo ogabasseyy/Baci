@@ -15,6 +15,19 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+it('reports invalid webhook configuration without opening a connection', async () => {
+  vi.stubEnv('GIFT_CARD_WEBHOOK_DATABASE_URL', '');
+  await expect(
+    reconcileGiftCardCallback({
+      orderId: 'e7d31ac0-c996-4a22-a362-fc9ba7177731',
+      providerOrderId: 'supplier-1',
+      status: 'reject',
+    })
+  ).resolves.toEqual({ status: 'configuration_unavailable' });
+  expect(postgres).not.toHaveBeenCalled();
+  expect(getOrder).not.toHaveBeenCalled();
+});
+
 it.each([
   true,
   false,

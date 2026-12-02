@@ -164,6 +164,21 @@ it('logs a redacted reconciliation failure and retries without returning excepti
   }
 });
 
+it('reports missing server configuration separately from retryable errors', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    reconcile.mockResolvedValueOnce({ status: 'configuration_unavailable' });
+    const response = await post(feedback);
+    expect(response.status).toBe(424);
+    expect(await response.text()).toBe('');
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      '[gift-card-petrock-callback] Invalid configuration'
+    );
+  } finally {
+    error.mockRestore();
+  }
+});
+
 it('acknowledges a malformed authenticated status for supervised recovery', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {

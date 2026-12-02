@@ -25,6 +25,9 @@ it('links to the selected gift card without requesting a quote', () => {
   );
   expect(
     screen.getByRole('link', { name: /PlayStation Store/i })
-  ).toHaveAttribute('href', '/ogabassey/gift-cards?selection=2844');
+  ).toHaveAttribute(
+    'href',
+    '/ogabassey/gift-cards/playstation-store-us-gift-card-10'
+  );
   expect(screen.getByRole('link', { name: 'PlayStation' })).toBeInTheDocument();
 });

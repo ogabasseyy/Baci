@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { SearchSubmissionLink } from '@/components/storefront/search-submission-link';
-import type { findGiftCardPreviewMatches } from '@/lib/gift-cards/preview-catalog';
+import {
+  type findGiftCardPreviewMatches,
+  getGiftCardProductPath,
+} from '@/lib/gift-cards/preview-catalog';
 import { asRoute } from '@/lib/routes';
 
 export function SearchPageSuggestions({
@@ -24,7 +27,7 @@ export function SearchPageSuggestions({
               <li key={card.id}>
                 <Link
                   href={asRoute(
-                    `${pathPrefix}/gift-cards?selection=${card.id}`
+                    `${pathPrefix}${getGiftCardProductPath(card.id)}`
                   )}
                   className="block rounded-lg border bg-store-background p-3 text-store-background-text hover:underline"
                 >

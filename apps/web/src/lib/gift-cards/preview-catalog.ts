@@ -6,6 +6,7 @@ const cards = [
   { id: '2067', brand: 'Xbox Live', denomination: 5 },
   { id: '2068', brand: 'Xbox Live', denomination: 10 },
   { id: '2844', brand: 'PlayStation Store', denomination: 10 },
+  { id: '3633', brand: 'PlayStation Store', denomination: 4 },
 ] as const;
 
 const giftCardSearch = /\bgift\s*-?\s*cards?\b/i;
@@ -51,4 +52,23 @@ export function getGiftCardPreviewCatalog() {
   } catch {
     return [];
   }
+}
+
+const legacyProductCards = new Map([
+  ['playstation-store-us-gift-card-4', '3633'],
+  ['playstation-store-us-gift-card-10', '2844'],
+]);
+
+export function getGiftCardReplacement(productSlug: string) {
+  const id = legacyProductCards.get(productSlug);
+  return id
+    ? getGiftCardPreviewCatalog().find((card) => card.id === id)
+    : undefined;
+}
+
+export function getGiftCardProductPath(cardId: string) {
+  for (const [slug, id] of legacyProductCards) {
+    if (id === cardId) return `/gift-cards/${slug}`;
+  }
+  return `/gift-cards?selection=${encodeURIComponent(cardId)}`;
 }

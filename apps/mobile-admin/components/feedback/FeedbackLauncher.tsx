@@ -2,6 +2,7 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { usePathname } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet } from 'react-native';
+import { getAgentSearchBarClearance } from '@/components/agent/agent-layout';
 import { AppSheetModal } from '@/components/ui/AppSheetModal';
 import { SPACING } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -50,6 +51,8 @@ export function FeedbackLauncher() {
           {
             backgroundColor: colors.card,
             borderColor: colors.border,
+            bottom:
+              FEEDBACK_LAUNCHER_BOTTOM_OFFSET + getAgentSearchBarClearance(),
             opacity: pressed ? 0.7 : 1,
           },
           shadows.md,

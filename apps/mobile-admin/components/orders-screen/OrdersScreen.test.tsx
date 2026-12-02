@@ -34,6 +34,10 @@ vi.mock('@tanstack/react-query', () => ({
 
 vi.mock('expo-router', () => ({
   router: { push: mocks.push },
+  useNavigation: () => ({
+    addListener: () => () => undefined,
+    isFocused: () => true,
+  }),
 }));
 
 vi.mock('react-native-safe-area-context', async () => {

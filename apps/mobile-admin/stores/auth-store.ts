@@ -83,8 +83,12 @@ export type AuthStore = AuthState & AuthActions;
 async function resetUserStores(): Promise<void> {
   clearAdminQueryCache();
   useRevenueCatStore.getState().cleanup();
-  const { useSettingsStore } = await import('@/hooks/useSettingsStore');
+  const [{ useSettingsStore }, { useAgentStore }] = await Promise.all([
+    import('@/hooks/useSettingsStore'),
+    import('@/stores/agent-store'),
+  ]);
   useSettingsStore.getState().reset();
+  useAgentStore.getState().reset();
 }
 
 export const useAuthStore = create<AuthStore>((set, get) => {

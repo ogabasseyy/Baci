@@ -16,6 +16,7 @@ import ReAnimated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { getAgentSearchBarClearance } from '@/components/agent/agent-layout';
 import { CreateCategoryModal } from '@/components/product/CreateCategoryModal';
 import { ProductsSearchActions } from '@/components/product/ProductsSearchActions';
 import type { ProductsTab } from '@/components/product/ProductsSubTabs';
@@ -23,6 +24,7 @@ import { ProductsTabPage } from '@/components/product/ProductsTabPage';
 import { getCurrencySymbol } from '@/components/product/product.shared';
 import { TopTabBar } from '@/components/ui/TopTabBar';
 import { SPACING, TYPOGRAPHY } from '@/constants/theme';
+import { useRegisterAgentScreenContext } from '@/hooks/agent/useRegisterAgentScreenContext';
 import { useAdminTabScrollToTop } from '@/hooks/useAdminTabScrollToTop';
 import { useCollapsibleSearchBar } from '@/hooks/useCollapsibleSearchBar';
 import { useDebounce } from '@/hooks/useDebounce';
@@ -46,6 +48,10 @@ export default function ProductsScreen() {
   const currencySymbol = getCurrencySymbol(merchant?.payout_currency);
 
   const [topTab, setTopTab] = useState<TopTab>('in_stock');
+  useRegisterAgentScreenContext({
+    screen: 'products',
+    activeFilters: { tab: topTab },
+  });
   const inStockScrollRef = useRef<{
     scrollToOffset: (options: { offset: number; animated?: boolean }) => void;
   }>(null);
@@ -214,7 +220,10 @@ export default function ProductsScreen() {
       <Pressable
         style={({ pressed }) => [
           styles.fab,
-          { backgroundColor: colors.gold },
+          {
+            backgroundColor: colors.gold,
+            bottom: 125 + getAgentSearchBarClearance(),
+          },
           shadows.lg,
           pressed && { transform: [{ scale: 0.95 }] },
         ]}

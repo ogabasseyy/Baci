@@ -52,6 +52,10 @@ vi.mock('@tanstack/react-query', () => ({
 
 vi.mock('expo-router', () => ({
   router: { push: vi.fn() },
+  useNavigation: () => ({
+    addListener: () => () => undefined,
+    isFocused: () => true,
+  }),
 }));
 
 vi.mock('zustand/react/shallow', () => ({

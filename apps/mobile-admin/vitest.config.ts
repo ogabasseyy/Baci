@@ -125,6 +125,7 @@ export default defineConfig({
   },
   ssr: {
     noExternal: [
+      '@json-render/react-native',
       '@tanstack/react-query',
       '@testing-library/react',
       'react',
@@ -141,6 +142,7 @@ export default defineConfig({
       deps: {
         // Prevent vitest from parsing native packages (Flow/JSX in .js files)
         inline: [
+          /@json-render\/react-native/,
           /@tanstack\/react-query/,
           /@testing-library\/react/,
           /^react$/,

@@ -57,6 +57,8 @@ AS $$
 DECLARE
   v_order public.orders%ROWTYPE;
   v_product_ids uuid[];
+  v_vat_relief numeric(20, 2) := 0;
+  v_merchandise_discount numeric(20, 2) := 0;
   v_merchandise_subtotal numeric(20, 2);
   v_eval jsonb;
   v_reason text;
@@ -69,12 +71,42 @@ BEGIN
     RETURN;
   END IF;
 
+  -- Exclude server-authenticated VAT relief embedded in orders.discount_amount
+  -- (verified by sanitize_storefront_transaction_discount_metadata BEFORE trigger)
+  -- so negotiated VAT-registered orders compare merchandise subtotal against
+  -- merchandise-only POD bounds consistently with eligibility checks.
+  IF pg_catalog.jsonb_typeof(v_order.ad_tracking) = 'object'
+     AND pg_catalog.jsonb_typeof(v_order.ad_tracking -> 'baci_transaction_discount') = 'object'
+     AND pg_catalog.jsonb_typeof(v_order.ad_tracking -> 'baci_transaction_discount' -> 'lineDiscounts') = 'array' THEN
+    SELECT COALESCE(
+      SUM(
+        CASE
+          WHEN pg_catalog.jsonb_typeof(elem) = 'object'
+               AND pg_catalog.jsonb_typeof(elem -> 'vatRelief') = 'number'
+               AND (elem ->> 'vatRelief')::numeric > 0
+            THEN (elem ->> 'vatRelief')::numeric
+          ELSE 0
+        END
+      ),
+      0
+    )
+    INTO v_vat_relief
+    FROM pg_catalog.jsonb_array_elements(
+      v_order.ad_tracking -> 'baci_transaction_discount' -> 'lineDiscounts'
+    ) AS elem;
+  END IF;
+
+  v_merchandise_discount := GREATEST(
+    0,
+    GREATEST(0, COALESCE(v_order.discount_amount, 0)) - LEAST(GREATEST(0, COALESCE(v_order.discount_amount, 0)), v_vat_relief)
+  );
+
   SELECT
     ARRAY_AGG(DISTINCT oi.product_id) FILTER (WHERE oi.product_id IS NOT NULL),
     GREATEST(
       0,
       ROUND(
-        COALESCE(SUM(oi.price * oi.quantity), 0) - GREATEST(0, COALESCE(v_order.discount_amount, 0)),
+        COALESCE(SUM(oi.price * oi.quantity), 0) - v_merchandise_discount,
         2
       )
     )
@@ -126,7 +158,8 @@ BEGIN
      AND OLD.merchant_id IS NOT DISTINCT FROM NEW.merchant_id
      AND private.is_pay_on_delivery_method(OLD.payment_method)
      AND OLD.discount_amount IS NOT DISTINCT FROM NEW.discount_amount
-     AND OLD.currency IS NOT DISTINCT FROM NEW.currency THEN
+     AND OLD.currency IS NOT DISTINCT FROM NEW.currency
+     AND OLD.ad_tracking IS NOT DISTINCT FROM NEW.ad_tracking THEN
     RETURN NULL;
   END IF;
 
@@ -141,7 +174,7 @@ REVOKE ALL ON FUNCTION private.enforce_order_pay_on_delivery_catalog_rules()
 
 DROP TRIGGER IF EXISTS orders_enforce_pay_on_delivery_catalog_rules ON public.orders;
 CREATE CONSTRAINT TRIGGER orders_enforce_pay_on_delivery_catalog_rules
-  AFTER INSERT OR UPDATE OF merchant_id, payment_method, discount_amount, currency ON public.orders
+  AFTER INSERT OR UPDATE OF merchant_id, payment_method, discount_amount, currency, ad_tracking ON public.orders
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION private.enforce_order_pay_on_delivery_catalog_rules();
 
@@ -154,6 +187,21 @@ AS $$
 DECLARE
   v_order_id uuid := CASE WHEN TG_OP = 'DELETE' THEN OLD.order_id ELSE NEW.order_id END;
 BEGIN
+  -- Exempt foreign-key ON DELETE SET NULL unlinking of historical order_items
+  -- when a catalog product is deleted: only product_id transitions from
+  -- non-NULL to NULL and the referenced product no longer exists.
+  IF TG_OP = 'UPDATE'
+     AND OLD.product_id IS NOT NULL
+     AND NEW.product_id IS NULL
+     AND OLD.order_id IS NOT DISTINCT FROM NEW.order_id
+     AND OLD.quantity IS NOT DISTINCT FROM NEW.quantity
+     AND OLD.price IS NOT DISTINCT FROM NEW.price
+     AND NOT EXISTS (
+       SELECT 1 FROM public.products AS p WHERE p.id = OLD.product_id
+     ) THEN
+    RETURN NULL;
+  END IF;
+
   IF v_order_id IS NOT NULL THEN
     PERFORM private.validate_order_pay_on_delivery_catalog(v_order_id);
   END IF;

@@ -229,6 +229,7 @@ export function useCheckoutSubmit({
           generation: submittedGeneration.current(),
           itemsSnapshot,
           orderId: order.id,
+          scopedItemIds,
           sharedCartBinding,
         });
         return;

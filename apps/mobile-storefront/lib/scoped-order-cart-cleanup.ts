@@ -157,6 +157,19 @@ export async function clearCartForCompletedOrder({
   await clearCart();
 }
 
+export function markScopedOrderCartCleaned(
+  orderId: string | null | undefined
+): void {
+  const key = orderId?.trim();
+  if (!key) return;
+  const state = readState();
+  delete state.pending[key];
+  if (!state.cleaned.includes(key)) {
+    state.cleaned = [...state.cleaned, key];
+  }
+  writeState(state);
+}
+
 export function resetScopedOrderCartCleanupForTests(): void {
   try {
     syncStorage.removeItem(STORAGE_KEY);

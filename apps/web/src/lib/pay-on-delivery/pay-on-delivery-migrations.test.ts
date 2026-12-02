@@ -79,5 +79,10 @@ describe('Pay on Delivery Phase 1 migrations contract', () => {
       'public.commerce_cart_prepare_checkout_subset'
     );
     expect(enforcementSql).toContain('pg_catalog.pg_get_functiondef');
+    expect(enforcementSql).toContain('baci_transaction_discount');
+    expect(enforcementSql).toContain('vatRelief');
+    expect(enforcementSql).toContain(
+      'SELECT 1 FROM public.products AS p WHERE p.id = OLD.product_id'
+    );
   });
 });

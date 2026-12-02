@@ -26,8 +26,8 @@ DECLARE
   v_settings_version_after bigint;
   v_binding_def text;
 BEGIN
-  INSERT INTO public.merchants (id, business_name, slug, payout_currency)
-  VALUES (v_merchant, 'POD Phase1 Test Store', 'pod-p1-' || left(v_merchant::text, 8), 'NGN');
+  INSERT INTO public.merchants (id, email, business_name, slug, payout_currency)
+  VALUES (v_merchant, 'pod-p1-' || left(v_merchant::text, 8) || '@example.test', 'POD Phase1 Test Store', 'pod-p1-' || left(v_merchant::text, 8), 'NGN');
 
   INSERT INTO public.merchant_feature_settings (merchant_id, pay_on_delivery_enabled)
   VALUES (v_merchant, true)
@@ -250,6 +250,101 @@ BEGIN
   IF v_settings_version_after <= v_settings_version_before THEN
     RAISE EXCEPTION 'Expected legacy merchant_feature_settings master-switch write to advance settings_version (% -> %)', v_settings_version_before, v_settings_version_after;
   END IF;
+
+  -- 13. Deleting a product referenced by a historical POD order succeeds via ON DELETE SET NULL
+  UPDATE public.merchant_feature_settings
+  SET pay_on_delivery_enabled = true
+  WHERE merchant_id = v_merchant;
+
+  DECLARE
+    v_hist_order uuid := gen_random_uuid();
+    v_hist_product uuid := gen_random_uuid();
+  BEGIN
+    INSERT INTO public.products (id, merchant_id, name, slug, price, status, category_id)
+    VALUES (v_hist_product, v_merchant, 'Deletable Charger', 'del-chg-' || left(v_merchant::text, 6), 25000, 'active', v_cat_chargers);
+
+    INSERT INTO public.orders (id, merchant_id, order_number, customer_name, customer_email, subtotal, total, currency, payment_method, payment_status, shipping_status)
+    VALUES (v_hist_order, v_merchant, 'POD-HIST-' || left(v_hist_order::text, 8), 'POD Buyer', 'pod-buyer@example.test', 25000, 25000, 'NGN', 'pay_on_delivery', 'unpaid', 'pending');
+
+    INSERT INTO public.order_items (order_id, product_id, name, quantity, price)
+    VALUES (v_hist_order, v_hist_product, 'Deletable Charger', 1, 25000);
+
+    SET CONSTRAINTS ALL IMMEDIATE;
+
+    -- Deleting the product must NOT roll back on the historical order_items FK SET NULL
+    DELETE FROM public.products WHERE id = v_hist_product;
+    SET CONSTRAINTS ALL IMMEDIATE;
+
+    IF NOT EXISTS (
+      SELECT 1 FROM public.order_items WHERE order_id = v_hist_order AND product_id IS NULL
+    ) THEN
+      RAISE EXCEPTION 'Expected historical POD order_items row to unlink product_id to NULL on product deletion';
+    END IF;
+  END;
+
+  -- 14. VAT relief inside server-authenticated baci_transaction_discount is excluded from merchandise subtotal deduction
+  DECLARE
+    v_vat_order uuid := gen_random_uuid();
+    v_vat_product uuid := gen_random_uuid();
+    v_vat_min_before numeric(20, 2);
+  BEGIN
+    SELECT minimum_product_subtotal INTO v_vat_min_before
+    FROM public.pay_on_delivery_settings
+    WHERE merchant_id = v_merchant;
+
+    UPDATE public.pay_on_delivery_settings
+    SET minimum_product_subtotal = 98000
+    WHERE merchant_id = v_merchant;
+
+    INSERT INTO public.products (id, merchant_id, name, slug, price, status, category_id)
+    VALUES (v_vat_product, v_merchant, 'Negotiated Charger', 'neg-chg-' || left(v_merchant::text, 6), 100000, 'active', v_cat_chargers);
+
+    INSERT INTO public.orders (id, merchant_id, order_number, customer_name, customer_email, subtotal, discount_amount, tax_amount, total, currency, payment_method, payment_status, shipping_status)
+    VALUES (v_vat_order, v_merchant, 'POD-VAT-' || left(v_vat_order::text, 8), 'VAT Buyer', 'vat-buyer@example.test', 100000, 2150, 7500, 105350, 'NGN', 'card', 'unpaid', 'pending');
+
+    INSERT INTO public.order_items (order_id, product_id, name, quantity, price)
+    VALUES (v_vat_order, v_vat_product, 'Negotiated Charger', 1, 100000);
+
+    -- Verify 98,000 minimum rejects when discount_amount = 2,150 has NO vatRelief (97,850 < 98,000)
+    BEGIN
+      UPDATE public.orders SET payment_method = 'pay_on_delivery' WHERE id = v_vat_order;
+      SET CONSTRAINTS ALL IMMEDIATE;
+      RAISE EXCEPTION 'Expected POD minimum 98000 to reject 97850 subtotal without VAT relief';
+    EXCEPTION
+      WHEN SQLSTATE 'P0001' THEN
+        IF SQLERRM <> 'pod_subtotal_below_minimum' THEN
+          RAISE;
+        END IF;
+    END;
+
+    -- With server-authenticated VAT relief (150), merchandise discount is 2,000 -> 98,000 meets 98,000 minimum
+    ALTER TABLE public.orders DISABLE TRIGGER sanitize_storefront_transaction_discount_metadata;
+    UPDATE public.orders
+    SET ad_tracking = jsonb_build_object(
+      'baci_transaction_discount',
+      jsonb_build_object(
+        'version', 3,
+        'lineDiscounts', jsonb_build_array(
+          jsonb_build_object(
+            'lineId', 1,
+            'productId', v_vat_product,
+            'merchandiseDiscount', 2000,
+            'vatRelief', 150
+          )
+        )
+      )
+    )
+    WHERE id = v_vat_order;
+    ALTER TABLE public.orders ENABLE TRIGGER sanitize_storefront_transaction_discount_metadata;
+
+    UPDATE public.orders SET payment_method = 'pay_on_delivery' WHERE id = v_vat_order;
+    SET CONSTRAINTS ALL IMMEDIATE;
+
+    -- Restore original minimum
+    UPDATE public.pay_on_delivery_settings
+    SET minimum_product_subtotal = v_vat_min_before
+    WHERE merchant_id = v_merchant;
+  END;
 END;
 $$;
 

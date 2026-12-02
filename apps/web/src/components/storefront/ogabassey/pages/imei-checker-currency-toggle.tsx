@@ -29,7 +29,7 @@ export function ImeiCheckerCurrencyToggle({
         const isSelected = selected === option.value;
         return (
           <label
-            className={`cursor-pointer rounded-full border px-4 py-1.5 text-xs font-bold transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-current ${
+            className={`cursor-pointer rounded-full border px-4 py-1.5 text-xs font-bold transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--store-primary)] ${
               isSelected
                 ? 'border-[var(--store-primary)] bg-[var(--store-primary)] text-[var(--store-primary-text,#ffffff)]'
                 : 'border-[var(--store-border,#e5e7eb)] bg-[var(--store-background,#ffffff)] text-store-foreground hover:border-[var(--store-primary)]'

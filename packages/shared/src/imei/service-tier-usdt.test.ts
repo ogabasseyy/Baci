@@ -15,6 +15,9 @@ describe('service-tier-usdt', () => {
     expect(getImeiTierPriceUsdt(300)).toBe(0.25);
     expect(getImeiTierPriceUsdt(200)).toBe(0.15);
     expect(getImeiTierPriceUsdt(6700)).toBe(5);
+    expect(getImeiTierPriceUsdt(134.99)).toBe(0.1);
+    expect(getImeiTierPriceUsdt(135)).toBe(0.1);
+    expect(getImeiTierPriceUsdt(135.01)).toBe(0.15);
   });
 
   it('returns 0 for non-positive or non-finite inputs', () => {

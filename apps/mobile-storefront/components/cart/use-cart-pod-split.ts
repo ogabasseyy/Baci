@@ -31,15 +31,18 @@ export function useCartPodSplit({
   items,
   addItem,
   removeItem,
+  currency,
 }: {
   items: CartItem[];
   addItem?: (item: Omit<CartItem, 'id'>) => void;
   removeItem: (itemId: string) => void;
+  currency?: string | null;
 }): CartPodSplitState {
   const { data: paymentSettings } = useMerchantPaymentSettings();
   const podMasterEnabled = paymentSettings?.pay_on_delivery_enabled === true;
   const { eligibility, partitioned } = usePayOnDeliveryEligibility({
     podMasterEnabled,
+    currency,
     items,
   });
 

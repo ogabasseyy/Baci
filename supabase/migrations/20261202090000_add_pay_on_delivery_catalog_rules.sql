@@ -148,7 +148,8 @@ CREATE TRIGGER trg_pod_rules_guard_target
   FOR EACH ROW EXECUTE FUNCTION private.guard_pay_on_delivery_rule_target();
 
 -- Lifecycle triggers: deactivate rules if their target is archived, deactivated,
--- reparented, or hard-deleted (preserving label snapshot; never auto-reactivating).
+-- reparented, or hard-deleted (preserving label snapshot, advancing optimistic
+-- concurrency versions, and never auto-reactivating).
 CREATE OR REPLACE FUNCTION private.deactivate_pod_rules_on_product_lifecycle()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -157,20 +158,36 @@ SET search_path = ''
 AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    UPDATE public.pay_on_delivery_rules
-    SET active = false,
-        target_label_snapshot = COALESCE(target_label_snapshot, OLD.name),
+    WITH deactivated AS (
+      UPDATE public.pay_on_delivery_rules
+      SET active = false,
+          row_version = row_version + 1,
+          target_label_snapshot = COALESCE(target_label_snapshot, OLD.name),
+          updated_at = now()
+      WHERE product_id = OLD.id AND active IS TRUE
+      RETURNING merchant_id
+    )
+    UPDATE public.pay_on_delivery_settings AS s
+    SET settings_version = s.settings_version + 1,
         updated_at = now()
-    WHERE product_id = OLD.id AND active IS TRUE;
+    WHERE s.merchant_id IN (SELECT DISTINCT merchant_id FROM deactivated);
     RETURN OLD;
   END IF;
 
   IF NEW.status IS DISTINCT FROM OLD.status AND COALESCE(NEW.status, '') <> 'active' THEN
-    UPDATE public.pay_on_delivery_rules
-    SET active = false,
-        target_label_snapshot = COALESCE(NEW.name, target_label_snapshot),
+    WITH deactivated AS (
+      UPDATE public.pay_on_delivery_rules
+      SET active = false,
+          row_version = row_version + 1,
+          target_label_snapshot = COALESCE(NEW.name, target_label_snapshot),
+          updated_at = now()
+      WHERE product_id = NEW.id AND active IS TRUE
+      RETURNING merchant_id
+    )
+    UPDATE public.pay_on_delivery_settings AS s
+    SET settings_version = s.settings_version + 1,
         updated_at = now()
-    WHERE product_id = NEW.id AND active IS TRUE;
+    WHERE s.merchant_id IN (SELECT DISTINCT merchant_id FROM deactivated);
   END IF;
   RETURN NEW;
 END;
@@ -192,20 +209,36 @@ SET search_path = ''
 AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    UPDATE public.pay_on_delivery_rules
-    SET active = false,
-        target_label_snapshot = COALESCE(target_label_snapshot, OLD.name),
+    WITH deactivated AS (
+      UPDATE public.pay_on_delivery_rules
+      SET active = false,
+          row_version = row_version + 1,
+          target_label_snapshot = COALESCE(target_label_snapshot, OLD.name),
+          updated_at = now()
+      WHERE brand_id = OLD.id AND active IS TRUE
+      RETURNING merchant_id
+    )
+    UPDATE public.pay_on_delivery_settings AS s
+    SET settings_version = s.settings_version + 1,
         updated_at = now()
-    WHERE brand_id = OLD.id AND active IS TRUE;
+    WHERE s.merchant_id IN (SELECT DISTINCT merchant_id FROM deactivated);
     RETURN OLD;
   END IF;
 
-  IF COALESCE(NEW.is_active, true) IS FALSE AND COALESCE(OLD.is_active, true) IS TRUE THEN
-    UPDATE public.pay_on_delivery_rules
-    SET active = false,
-        target_label_snapshot = COALESCE(NEW.name, target_label_snapshot),
+  IF NEW.is_active IS NOT TRUE AND NEW.is_active IS DISTINCT FROM OLD.is_active THEN
+    WITH deactivated AS (
+      UPDATE public.pay_on_delivery_rules
+      SET active = false,
+          row_version = row_version + 1,
+          target_label_snapshot = COALESCE(NEW.name, target_label_snapshot),
+          updated_at = now()
+      WHERE brand_id = NEW.id AND active IS TRUE
+      RETURNING merchant_id
+    )
+    UPDATE public.pay_on_delivery_settings AS s
+    SET settings_version = s.settings_version + 1,
         updated_at = now()
-    WHERE brand_id = NEW.id AND active IS TRUE;
+    WHERE s.merchant_id IN (SELECT DISTINCT merchant_id FROM deactivated);
   END IF;
   RETURN NEW;
 END;
@@ -227,21 +260,37 @@ SET search_path = ''
 AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    UPDATE public.pay_on_delivery_rules
-    SET active = false,
-        target_label_snapshot = COALESCE(target_label_snapshot, OLD.name),
+    WITH deactivated AS (
+      UPDATE public.pay_on_delivery_rules
+      SET active = false,
+          row_version = row_version + 1,
+          target_label_snapshot = COALESCE(target_label_snapshot, OLD.name),
+          updated_at = now()
+      WHERE category_id = OLD.id AND active IS TRUE
+      RETURNING merchant_id
+    )
+    UPDATE public.pay_on_delivery_settings AS s
+    SET settings_version = s.settings_version + 1,
         updated_at = now()
-    WHERE category_id = OLD.id AND active IS TRUE;
+    WHERE s.merchant_id IN (SELECT DISTINCT merchant_id FROM deactivated);
     RETURN OLD;
   END IF;
 
-  IF (COALESCE(NEW.is_active, true) IS FALSE AND COALESCE(OLD.is_active, true) IS TRUE)
+  IF (NEW.is_active IS NOT TRUE AND NEW.is_active IS DISTINCT FROM OLD.is_active)
      OR NEW.parent_id IS DISTINCT FROM OLD.parent_id THEN
-    UPDATE public.pay_on_delivery_rules
-    SET active = false,
-        target_label_snapshot = COALESCE(NEW.name, target_label_snapshot),
+    WITH deactivated AS (
+      UPDATE public.pay_on_delivery_rules
+      SET active = false,
+          row_version = row_version + 1,
+          target_label_snapshot = COALESCE(NEW.name, target_label_snapshot),
+          updated_at = now()
+      WHERE category_id = NEW.id AND active IS TRUE
+      RETURNING merchant_id
+    )
+    UPDATE public.pay_on_delivery_settings AS s
+    SET settings_version = s.settings_version + 1,
         updated_at = now()
-    WHERE category_id = NEW.id AND active IS TRUE;
+    WHERE s.merchant_id IN (SELECT DISTINCT merchant_id FROM deactivated);
   END IF;
   RETURN NEW;
 END;
@@ -359,7 +408,8 @@ REVOKE ALL ON FUNCTION private.is_pay_on_delivery_method(text)
   FROM PUBLIC, anon, authenticated, service_role;
 
 -- Core private set-based catalog & subtotal evaluator:
--- Precedence per product: product > brand > deepest matching category (deny wins tie) > all > deny
+-- Precedence per product: product > brand > most specific matching category
+-- (descendants shadow ancestors; direct beats inherited; deny wins ties) > all > deny
 CREATE OR REPLACE FUNCTION private.evaluate_pay_on_delivery_catalog_v1(
   p_merchant_id uuid,
   p_product_ids uuid[],
@@ -492,7 +542,7 @@ BEGIN
     INNER JOIN public.categories AS c
       ON c.id = dc.cat_id
      AND c.merchant_id = p_merchant_id
-     AND COALESCE(c.is_active, true) IS TRUE
+     AND c.is_active IS TRUE
     UNION ALL
     SELECT
       ca.product_id,
@@ -504,7 +554,7 @@ BEGIN
     INNER JOIN public.categories AS parent_c
       ON parent_c.id = ca.parent_id
      AND parent_c.merchant_id = p_merchant_id
-     AND COALESCE(parent_c.is_active, true) IS TRUE
+     AND parent_c.is_active IS TRUE
     WHERE ca.hops_up < 10
       AND NOT (parent_c.id = ANY(ca.visited))
   ),
@@ -521,6 +571,59 @@ BEGIN
     FROM public.pay_on_delivery_rules AS r
     WHERE r.merchant_id = p_merchant_id
       AND r.active IS TRUE
+  ),
+  matched_category_lineage AS (
+    SELECT
+      ca.product_id,
+      ca.category_id,
+      MIN(ca.hops_up) AS hops_up,
+      ar.id AS rule_id,
+      ar.effect,
+      ar.minimum_product_subtotal,
+      ar.maximum_product_subtotal
+    FROM category_ancestors AS ca
+    INNER JOIN live_products AS lp
+      ON lp.product_id = ca.product_id
+     AND lp.found_id IS NOT NULL
+     AND COALESCE(lp.status, '') = 'active'
+    INNER JOIN active_rules AS ar
+      ON ar.target_type = 'category' AND ar.category_id = ca.category_id
+    GROUP BY
+      ca.product_id,
+      ca.category_id,
+      ar.id,
+      ar.effect,
+      ar.minimum_product_subtotal,
+      ar.maximum_product_subtotal
+  ),
+  matched_category_ancestors AS (
+    SELECT
+      mcl.category_id AS origin_category_id,
+      parent_c.id AS ancestor_id,
+      parent_c.parent_id AS next_parent_id,
+      1 AS steps_up,
+      ARRAY[mcl.category_id, parent_c.id] AS visited
+    FROM (SELECT DISTINCT category_id FROM matched_category_lineage) AS mcl
+    INNER JOIN public.categories AS c
+      ON c.id = mcl.category_id
+     AND c.merchant_id = p_merchant_id
+    INNER JOIN public.categories AS parent_c
+      ON parent_c.id = c.parent_id
+     AND parent_c.merchant_id = p_merchant_id
+    WHERE parent_c.id <> mcl.category_id
+    UNION ALL
+    SELECT
+      mca.origin_category_id,
+      next_c.id AS ancestor_id,
+      next_c.parent_id AS next_parent_id,
+      mca.steps_up + 1 AS steps_up,
+      mca.visited || next_c.id
+    FROM matched_category_ancestors AS mca
+    INNER JOIN public.categories AS next_c
+      ON next_c.id = mca.next_parent_id
+     AND next_c.merchant_id = p_merchant_id
+    WHERE mca.steps_up < 10
+      AND NOT (next_c.id = ANY(mca.visited))
   ),
   candidate_matches AS (
     -- 1. Product rule
@@ -550,29 +653,30 @@ BEGIN
     INNER JOIN public.brands AS b
       ON b.id = lp.brand_id
      AND b.merchant_id = p_merchant_id
-     AND COALESCE(b.is_active, true) IS TRUE
+     AND b.is_active IS TRUE
     INNER JOIN active_rules AS ar
       ON ar.target_type = 'brand' AND ar.brand_id = lp.brand_id
     WHERE lp.found_id IS NOT NULL AND COALESCE(lp.status, '') = 'active'
 
     UNION ALL
 
-    -- 3. Category rule (direct or ancestor)
+    -- 3. Category rule (direct or ancestor; descendants shadow their ancestors)
     SELECT
-      ca.product_id,
+      mcl.product_id,
       3 AS priority,
-      MIN(ca.hops_up) AS hops_up,
-      ar.effect,
-      ar.minimum_product_subtotal,
-      ar.maximum_product_subtotal
-    FROM category_ancestors AS ca
-    INNER JOIN live_products AS lp
-      ON lp.product_id = ca.product_id
-     AND lp.found_id IS NOT NULL
-     AND COALESCE(lp.status, '') = 'active'
-    INNER JOIN active_rules AS ar
-      ON ar.target_type = 'category' AND ar.category_id = ca.category_id
-    GROUP BY ca.product_id, ar.id, ar.effect, ar.minimum_product_subtotal, ar.maximum_product_subtotal
+      mcl.hops_up,
+      mcl.effect,
+      mcl.minimum_product_subtotal,
+      mcl.maximum_product_subtotal
+    FROM matched_category_lineage AS mcl
+    WHERE NOT EXISTS (
+      SELECT 1
+      FROM matched_category_lineage AS descendant_match
+      INNER JOIN matched_category_ancestors AS mca
+        ON mca.origin_category_id = descendant_match.category_id
+       AND mca.ancestor_id = mcl.category_id
+      WHERE descendant_match.product_id = mcl.product_id
+    )
 
     UNION ALL
 
@@ -821,14 +925,20 @@ BEGIN
       WHERE (elem ->> 'productId') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         AND (elem ->> 'productId')::uuid = ANY(v_pod_product_ids)
     )
-    SELECT ROUND(COALESCE(SUM(
-      CASE
-        WHEN pr.negotiated_price IS NOT NULL
-         AND pr.negotiated_price <= COALESCE(v.price_override, p.price, 0)
-        THEN pr.negotiated_price
-        ELSE COALESCE(v.price_override, p.price, 0)
-      END * pr.quantity
-    ), 0), 2)
+    SELECT GREATEST(
+      0,
+      ROUND(
+        COALESCE(SUM(
+          CASE
+            WHEN pr.negotiated_price IS NOT NULL
+             AND pr.negotiated_price <= COALESCE(v.price_override, p.price, 0)
+            THEN pr.negotiated_price
+            ELSE COALESCE(v.price_override, p.price, 0)
+          END * pr.quantity
+        ), 0) - GREATEST(0, COALESCE(p_discount_amount, 0)),
+        2
+      )
+    )
     INTO v_pod_subtotal
     FROM parsed_pod AS pr
     LEFT JOIN public.products AS p

@@ -18,6 +18,7 @@ import { buildCheckoutOrderSubmissionOptions } from './build-checkout-order-subm
 import { buildSharedCartPrepareInput } from './build-shared-cart-prepare-input';
 import type { CheckoutOrderSubmissionContext } from './checkout-order-submission-types';
 import { guardOxygenOrderSubmission } from './guard-oxygen-order-submission';
+import { podCheckoutGuards } from './guard-pod-checkout-subset';
 import { handleTerminalRedvaultDeliveryIssue } from './handle-terminal-redvault-delivery-issue';
 
 /** Own submit validation, resume dispatch, issue recovery, and fresh-order handoff. */
@@ -29,6 +30,8 @@ export function useCheckoutOrderSubmission(
     if (!merchant) return;
     const { cart, navigation, payment, processing } = context;
     const { session: paymentSession } = payment;
+
+    if (podCheckoutGuards.blockIfScopedGroupUnresolved(context)) return;
 
     if (await guardOxygenOrderSubmission(context, merchant.id)) return;
     const submissionOptions = buildCheckoutOrderSubmissionOptions(
@@ -144,6 +147,8 @@ export function useCheckoutOrderSubmission(
       return;
     }
     if (cart.sharedCartRef) {
+      if (await podCheckoutGuards.blockIfSharedCartSubsetUnresolved(context))
+        return;
       // Wait for clean sync so order items match the pinned reviewed version.
       if (cart.sharedCartSyncStatus !== 'synced') {
         if (cart.sharedCartSyncStatus === 'error') {

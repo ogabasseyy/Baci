@@ -42,25 +42,43 @@ export function useCheckoutPodGroup({
     items: cart,
   });
 
-  const awaitingGroupResolution =
+  const scopedGroupNeedsResolution =
     checkoutGroup !== 'all' &&
     podMasterEnabled &&
-    fullPod.hasEvaluableItems &&
+    fullPod.hasEvaluableItems;
+
+  const awaitingGroupResolution =
+    scopedGroupNeedsResolution &&
     !fullPod.eligibility &&
     fullPod.loading;
 
+  const scopedGroupResolutionFailed =
+    scopedGroupNeedsResolution &&
+    !fullPod.eligibility &&
+    !fullPod.loading;
+
+  const scopedGroupBlocked =
+    awaitingGroupResolution || scopedGroupResolutionFailed;
+
   const groupedCart: CartItem[] =
-    checkoutGroup === 'all' || !podMasterEnabled || !fullPod.eligibility
+    checkoutGroup === 'all'
       ? [...cart]
-      : selectCheckoutGroupItems(
-          cart,
-          checkoutGroup,
-          fullPod.eligibility.itemEligibility,
-          podMasterEnabled
-        );
+      : scopedGroupBlocked
+        ? []
+        : !podMasterEnabled
+          ? selectCheckoutGroupItems(cart, checkoutGroup, {}, false)
+          : !fullPod.eligibility
+            ? [...cart]
+            : selectCheckoutGroupItems(
+                cart,
+                checkoutGroup,
+                fullPod.eligibility.itemEligibility,
+                podMasterEnabled
+              );
 
   const isPartialGroup =
     checkoutGroup !== 'all' &&
+    !scopedGroupBlocked &&
     groupedCart.length > 0 &&
     groupedCart.length < cart.length;
   const remainingCount = Math.max(0, cart.length - groupedCart.length);
@@ -79,6 +97,8 @@ export function useCheckoutPodGroup({
     groupedCart,
     isPartialGroup,
     awaitingGroupResolution,
+    scopedGroupResolutionFailed,
+    scopedGroupBlocked,
     checkoutGroupBanner,
     fullEligibility: fullPod.eligibility,
     fullLoading: fullPod.loading,

@@ -64,6 +64,7 @@ export function CheckoutScreenView({
   const { cartReview, clearCart, items, podScope, subtotal } =
     useCheckoutScopedCart({
       appliedDiscountAmount: appliedDiscount?.discountAmount ?? 0,
+      currency: merchant?.payout_currency,
       merchantId: merchant?.id,
       merchantSlug: merchant?.slug,
       prizeSimulation,
@@ -218,6 +219,7 @@ export function CheckoutScreenView({
           <CheckoutTopNotices
             cartReview={cartReview}
             checkoutGroupBanner={podScope.checkoutGroupBanner}
+            scopedGroupStatus={podScope.scopedGroupStatus}
             items={items}
             simulation={Boolean(prizeSimulation)}
             textColor={colors.text}
@@ -258,17 +260,20 @@ export function CheckoutScreenView({
           />
           <CheckoutBottomAction
             animatedCtaArrowStyle={animatedCtaArrowStyle}
-            canContinue={isCheckoutContinueReady({
-              step,
-              selectedPayment,
-              hasSelectedShippingQuote: Boolean(selectedQuote),
-              hasContactIdentity: addressState.hasContactIdentity,
-              isAddressComplete,
-              isCurrentQuoteContext,
-              isLoadingQuotes,
-              isPickupStation: deliveryMethod === 'pickup_station',
-              requiresShippingQuote,
-            })}
+            canContinue={
+              !podScope.scopedGroupBlocked &&
+              isCheckoutContinueReady({
+                step,
+                selectedPayment,
+                hasSelectedShippingQuote: Boolean(selectedQuote),
+                hasContactIdentity: addressState.hasContactIdentity,
+                isAddressComplete,
+                isCurrentQuoteContext,
+                isLoadingQuotes,
+                isPickupStation: deliveryMethod === 'pickup_station',
+                requiresShippingQuote,
+              })
+            }
             colors={colors}
             displayTotal={discountedCheckoutTotal(
               displayTotal,

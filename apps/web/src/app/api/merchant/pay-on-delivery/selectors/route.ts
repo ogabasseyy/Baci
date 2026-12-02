@@ -85,7 +85,7 @@ export async function GET(request: NextRequest) {
         .from('brands')
         .select('id, name, is_active')
         .eq('merchant_id', access.merchantId)
-        .neq('is_active', false)
+        .eq('is_active', true)
         .order('name', { ascending: true })
         .limit(limit);
       if (searchPattern) {
@@ -97,37 +97,55 @@ export async function GET(request: NextRequest) {
         id: row.id.toLowerCase(),
         label: row.name,
         subtitle: 'Entire brand',
-        isActive: row.is_active !== false,
+        isActive: row.is_active === true,
       }));
     } else {
-      const { data: allCategories, error } = await auth.supabase
+      let query = auth.supabase
         .from('categories')
         .select('id, name, parent_id, is_active')
         .eq('merchant_id', access.merchantId)
-        .neq('is_active', false)
-        .order('name', { ascending: true });
+        .eq('is_active', true)
+        .order('name', { ascending: true })
+        .limit(limit);
+      if (searchPattern) {
+        query = query.ilike('name', searchPattern);
+      }
+      const { data: matchedCategories, error } = await query;
       if (error) throw error;
 
-      const byId = new Map(
-        (allCategories ?? []).map((cat) => [cat.id, cat.name])
-      );
-      const searchLower = parsed.data.search.toLowerCase();
-      items = (allCategories ?? [])
-        .filter((cat) =>
-          searchLower ? cat.name.toLowerCase().includes(searchLower) : true
+      const rows = matchedCategories ?? [];
+      const parentIds = Array.from(
+        new Set(
+          rows
+            .map((cat) => cat.parent_id)
+            .filter((parentId): parentId is string => Boolean(parentId))
         )
-        .slice(0, limit)
-        .map((cat) => {
-          const parentName = cat.parent_id ? byId.get(cat.parent_id) : null;
-          return {
-            id: cat.id.toLowerCase(),
-            label: cat.name,
-            subtitle: parentName
-              ? `${parentName} → ${cat.name} (includes subcategories)`
-              : 'Top-level category (includes subcategories)',
-            isActive: cat.is_active !== false,
-          };
-        });
+      );
+
+      const parentById = new Map<string, string>();
+      if (parentIds.length > 0) {
+        const { data: parents, error: parentError } = await auth.supabase
+          .from('categories')
+          .select('id, name')
+          .eq('merchant_id', access.merchantId)
+          .in('id', parentIds);
+        if (parentError) throw parentError;
+        for (const parent of parents ?? []) {
+          parentById.set(parent.id, parent.name);
+        }
+      }
+
+      items = rows.map((cat) => {
+        const parentName = cat.parent_id ? parentById.get(cat.parent_id) : null;
+        return {
+          id: cat.id.toLowerCase(),
+          label: cat.name,
+          subtitle: parentName
+            ? `${parentName} → ${cat.name} (includes subcategories)`
+            : 'Top-level category (includes subcategories)',
+          isActive: cat.is_active === true,
+        };
+      });
     }
 
     return jsonNoStore({ items });

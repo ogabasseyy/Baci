@@ -41,19 +41,37 @@ export function consumeScopedCheckoutLineIds(): string[] | null {
   }
 }
 
-export function getSelectedSharedCartLineIds(
-  items: readonly (CartItem & Partial<Pick<SharedCartDisplayItem, 'serverLineId'>>)[],
+export type SharedCartSubsetSelection =
+  | { kind: 'full' }
+  | { kind: 'subset'; lineIds: string[] }
+  | { kind: 'missing_line_ids' };
+
+export function resolveSharedCartSubsetSelection(
+  items: readonly (CartItem &
+    Partial<Pick<SharedCartDisplayItem, 'serverLineId'>>)[],
   isPartialSubset: boolean
-): string[] | undefined {
+): SharedCartSubsetSelection {
   if (!isPartialSubset || items.length === 0) {
-    return undefined;
+    return { kind: 'full' };
   }
   const lineIds: string[] = [];
   for (const item of items) {
-    if (typeof item.serverLineId !== 'string' || item.serverLineId.length === 0) {
-      return undefined;
+    if (
+      typeof item.serverLineId !== 'string' ||
+      item.serverLineId.length === 0
+    ) {
+      return { kind: 'missing_line_ids' };
     }
     lineIds.push(item.serverLineId);
   }
-  return lineIds;
+  return { kind: 'subset', lineIds };
+}
+
+export function getSelectedSharedCartLineIds(
+  items: readonly (CartItem &
+    Partial<Pick<SharedCartDisplayItem, 'serverLineId'>>)[],
+  isPartialSubset: boolean
+): string[] | undefined {
+  const selection = resolveSharedCartSubsetSelection(items, isPartialSubset);
+  return selection.kind === 'subset' ? selection.lineIds : undefined;
 }

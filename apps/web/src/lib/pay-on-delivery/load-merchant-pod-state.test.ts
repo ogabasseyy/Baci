@@ -6,7 +6,10 @@ const MERCHANT_ID = '00000000-0000-4000-8000-000000000001';
 const BRAND_ID = '00000000-0000-4000-8000-000000000010';
 const RULE_ID = '00000000-0000-4000-8000-000000000020';
 
-function createMockSupabase() {
+function createMockSupabase(options?: {
+  brandRow?: { id: string; name: string; is_active: boolean | null };
+  brandError?: Error | null;
+}) {
   return {
     from: vi.fn((table: string) => {
       if (table === 'pay_on_delivery_settings') {
@@ -73,8 +76,16 @@ function createMockSupabase() {
           select: () => ({
             eq: () => ({
               in: async () => ({
-                data: [{ id: BRAND_ID, name: 'Tecno', is_active: true }],
-                error: null,
+                data: options?.brandError
+                  ? null
+                  : [
+                      options?.brandRow ?? {
+                        id: BRAND_ID,
+                        name: 'Tecno',
+                        is_active: true,
+                      },
+                    ],
+                error: options?.brandError ?? null,
               }),
             }),
           }),
@@ -109,5 +120,25 @@ describe('loadMerchantPayOnDeliveryState', () => {
       isTargetValid: true,
       maximumProductSubtotal: '500000.00',
     });
+  });
+
+  it('rejects when a target lookup query fails instead of marking targets deleted', async () => {
+    await expect(
+      loadMerchantPayOnDeliveryState(
+        createMockSupabase({ brandError: new Error('brands lookup timeout') }),
+        MERCHANT_ID
+      )
+    ).rejects.toThrow('brands lookup timeout');
+  });
+
+  it('treats nullable is_active=null targets as invalid', async () => {
+    const state = await loadMerchantPayOnDeliveryState(
+      createMockSupabase({
+        brandRow: { id: BRAND_ID, name: 'Tecno', is_active: null },
+      }),
+      MERCHANT_ID
+    );
+
+    expect(state.rules[0]?.isTargetValid).toBe(false);
   });
 });

@@ -10,6 +10,7 @@ import { checkoutDeliveryFormFields } from './checkout/checkout-delivery-form-fi
 import { BankCardOfferOptionsContext } from './checkout/components/bank-card-offer-options-context';
 import { CheckoutCartScreen } from './checkout/components/CheckoutCartScreen';
 import { getCheckoutPageResumeFallback } from './checkout/components/get-checkout-page-resume-fallback';
+import { ScopedCheckoutGroupGate } from './checkout/components/ScopedCheckoutGroupGate';
 import { deriveCheckoutCartModel } from './checkout/derive-checkout-cart-model';
 import { deriveCheckoutScreenModel } from './checkout/derive-checkout-screen-model';
 import { useBrowserBankCardOffer } from './checkout/hooks/use-browser-bank-card-offer';
@@ -198,6 +199,7 @@ export const CheckoutPage: React.FC<
   const {
     activePodAvailability,
     selectedSharedCartLineIds,
+    hasUnresolvedSharedCartSubset,
     clearCartForCheckout,
     trackSubsetBeforeSubmit,
   } = useCheckoutPodLifecycle({
@@ -234,7 +236,7 @@ export const CheckoutPage: React.FC<
       openAuthModal: checkoutFormSession.auth.open,
     },
     cart: {
-      cart,
+      cart: podScope.groupedCart,
       checkoutCart,
       checkoutCartTotal,
       clearCart: clearCartForCheckout,
@@ -242,6 +244,8 @@ export const CheckoutPage: React.FC<
       sharedCartRef: checkoutSharedCartRef,
       sharedCartEnabled,
       selectedSharedCartLineIds,
+      hasUnresolvedSharedCartSubset,
+      scopedGroupBlocked: podScope.scopedGroupBlocked,
       refreshSharedCart,
       sharedCartSyncStatus,
     },
@@ -271,13 +275,27 @@ export const CheckoutPage: React.FC<
   });
   const resumeFallback = getCheckoutPageResumeFallback({
     checkoutAttempt,
-    cartEmpty: checkoutCart.length === 0 && !podScope.awaitingGroupResolution,
+    cartEmpty: checkoutCart.length === 0 && !podScope.scopedGroupBlocked,
     isHydrated,
     requestedOxygenId: searchParams.get('oxygenOrderId'),
     verifiedOxygenOrderId: oxygenSlots.verifiedOxygenOrderId,
     navigate: (path) => routerPush(getHref(path)),
   });
   if (resumeFallback) return resumeFallback;
+  if (
+    podScope.scopedGroupBlocked &&
+    !checkoutAttempt.resumeOrderId &&
+    !searchParams.get('oxygenOrderId')
+  ) {
+    return (
+      <ScopedCheckoutGroupGate
+        status={podScope.awaitingGroupResolution ? 'loading' : 'error'}
+        group={podScope.checkoutGroup}
+        onReturnToCart={() => routerPush(getHref('/cart'))}
+        onPayAllOnline={() => routerPush(getHref('/checkout'))}
+      />
+    );
+  }
   const handlePlaceOrderWithSubsetTracking = async () => {
     trackSubsetBeforeSubmit();
     await bankCards.submit(placeOrder);

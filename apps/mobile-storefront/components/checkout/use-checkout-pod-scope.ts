@@ -22,6 +22,7 @@ interface UseCheckoutPodScopeParams {
   clearCart: () => void | Promise<void>;
   removeItem?: (itemId: string) => void;
   appliedDiscountAmount?: number;
+  currency?: string | null;
   merchantId?: string | null;
   merchantSlug?: string | null;
   isPrizeSimulation?: boolean;
@@ -34,6 +35,7 @@ export function useCheckoutPodScope({
   clearCart,
   removeItem,
   appliedDiscountAmount = 0,
+  currency,
   merchantId,
   merchantSlug,
   isPrizeSimulation = false,
@@ -47,32 +49,64 @@ export function useCheckoutPodScope({
     merchantId,
     merchantSlug,
     podMasterEnabled,
+    currency,
     items: allItems,
   });
 
+  const scopedGroupNeedsResolution =
+    !isPrizeSimulation &&
+    checkoutGroup !== 'all' &&
+    podMasterEnabled &&
+    fullPod.hasEvaluableItems;
+
+  const awaitingGroupResolution =
+    scopedGroupNeedsResolution && !fullPod.eligibility && fullPod.loading;
+
+  const scopedGroupResolutionFailed =
+    scopedGroupNeedsResolution && !fullPod.eligibility && !fullPod.loading;
+
+  const scopedGroupBlocked =
+    awaitingGroupResolution || scopedGroupResolutionFailed;
+
+  const scopedGroupStatus: 'ready' | 'loading' | 'error' =
+    awaitingGroupResolution
+      ? 'loading'
+      : scopedGroupResolutionFailed
+        ? 'error'
+        : 'ready';
+
   const scopedItems: CartItem[] =
-    checkoutGroup === 'all' || !podMasterEnabled || !fullPod.eligibility
+    checkoutGroup === 'all' || isPrizeSimulation
       ? allItems
-      : selectCheckoutGroupItems(
-          allItems,
-          checkoutGroup,
-          fullPod.eligibility.itemEligibility,
-          podMasterEnabled
-        );
+      : scopedGroupBlocked
+        ? []
+        : !podMasterEnabled
+          ? selectCheckoutGroupItems(allItems, checkoutGroup, {}, false)
+          : !fullPod.eligibility
+            ? allItems
+            : selectCheckoutGroupItems(
+                allItems,
+                checkoutGroup,
+                fullPod.eligibility.itemEligibility,
+                podMasterEnabled
+              );
 
   const isPartialGroup =
     !isPrizeSimulation &&
     checkoutGroup !== 'all' &&
+    !scopedGroupBlocked &&
     scopedItems.length > 0 &&
     scopedItems.length < allItems.length;
 
-  const subtotal = isPartialGroup
-    ? scopedItems.reduce(
-        (sum, item) =>
-          sum + getCartItemEffectivePrice(item) * (item.quantity ?? 1),
-        0
-      )
-    : allSubtotal;
+  const subtotal = scopedGroupBlocked
+    ? 0
+    : isPartialGroup
+      ? scopedItems.reduce(
+          (sum, item) =>
+            sum + getCartItemEffectivePrice(item) * (item.quantity ?? 1),
+          0
+        )
+      : allSubtotal;
 
   const scopedItemIds = isPartialGroup
     ? scopedItems.map((item) => item.id)
@@ -89,6 +123,7 @@ export function useCheckoutPodScope({
     merchantId,
     merchantSlug,
     podMasterEnabled: needsDiscountReeval,
+    currency,
     discountAmount: appliedDiscountAmount,
     items: needsDiscountReeval ? scopedItems : [],
   });
@@ -104,7 +139,9 @@ export function useCheckoutPodScope({
     podReasonMessage =
       'You selected online payment for these items. Return to cart to check out Pay on Delivery items separately.';
   } else if (!fullPod.hasEvaluableItems) {
-    podEligible = true;
+    podEligible = false;
+    podReasonMessage =
+      'Pay on Delivery eligibility could not be verified for your current cart items.';
   } else if (needsDiscountReeval) {
     if (discountedPod.loading) {
       podEligible = false;
@@ -167,6 +204,8 @@ export function useCheckoutPodScope({
     items: scopedItems,
     subtotal,
     scopedItemIds,
+    scopedGroupBlocked,
+    scopedGroupStatus,
     clearCartForCheckout,
     checkoutGroupBanner,
     podEligible,

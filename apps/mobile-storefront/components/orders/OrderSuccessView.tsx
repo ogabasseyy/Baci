@@ -32,7 +32,7 @@ export function OrderSuccessView({
   orderNumber,
   paymentMethod,
   reference,
-  remainingCartCount = 0,
+  remainingCartCount,
   isCommercialDocument = false,
   isDocumentLoading = false,
   isPaid = false,

@@ -7,11 +7,13 @@ import { useCheckoutPodScope } from './use-checkout-pod-scope';
 /** Combines display-cart loading, POD group scoping, and shared-cart review binding. */
 export function useCheckoutScopedCart({
   appliedDiscountAmount,
+  currency,
   merchantId,
   merchantSlug,
   prizeSimulation,
 }: {
   appliedDiscountAmount: number;
+  currency?: string | null;
   merchantId?: string | null;
   merchantSlug?: string | null;
   prizeSimulation?: CheckoutPrizeSimulation;
@@ -31,6 +33,7 @@ export function useCheckoutScopedCart({
     clearCart: clearFullCart,
     removeItem,
     appliedDiscountAmount,
+    currency,
     merchantId,
     merchantSlug,
     isPrizeSimulation: Boolean(prizeSimulation),

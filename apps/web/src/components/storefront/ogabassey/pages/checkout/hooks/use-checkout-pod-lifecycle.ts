@@ -2,7 +2,7 @@
 
 import type { CartItem } from '@/hooks/cart';
 import {
-  getSelectedSharedCartLineIds,
+  resolveSharedCartSubsetSelection,
   saveScopedCheckoutLineIds,
 } from '../pod-checkout-subset';
 import {
@@ -52,9 +52,14 @@ export function useCheckoutPodLifecycle({
     hasEvaluableItems: podScope.hasEvaluableItems,
   });
 
-  const selectedSharedCartLineIds = getSelectedSharedCartLineIds(
+  const subsetSelection = resolveSharedCartSubsetSelection(
     checkoutCart,
     podScope.isPartialGroup
+  );
+  const selectedSharedCartLineIds =
+    subsetSelection.kind === 'subset' ? subsetSelection.lineIds : undefined;
+  const hasUnresolvedSharedCartSubset = Boolean(
+    sharedCartEnabled && subsetSelection.kind === 'missing_line_ids'
   );
 
   const clearCartForCheckout = () => {
@@ -82,6 +87,7 @@ export function useCheckoutPodLifecycle({
   return {
     activePodAvailability,
     selectedSharedCartLineIds,
+    hasUnresolvedSharedCartSubset,
     clearCartForCheckout,
     trackSubsetBeforeSubmit,
   };

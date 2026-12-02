@@ -44,6 +44,10 @@ export interface CheckoutOrderSubmissionContext {
     sharedCartRef?: { cartId: string; version: number } | null;
     /** Subset of shared-cart server line IDs when checking out a single POD/prepaid group. */
     selectedSharedCartLineIds?: string[];
+    /** True when a partial shared-cart checkout is missing one or more server line IDs (fail closed). */
+    hasUnresolvedSharedCartSubset?: boolean;
+    /** True when a scoped checkout (?group=pod|prepaid) has not resolved eligibility yet (fail closed). */
+    scopedGroupBlocked?: boolean;
     /** Refetches the authoritative snapshot; absent for legacy carts. */
     refreshSharedCart?: () => Promise<void>;
     /** Sync state of the shared cart; bound submit requires 'synced'. */

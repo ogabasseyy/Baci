@@ -4,6 +4,7 @@ import {
   consumeScopedCheckoutLineIds,
   getSelectedSharedCartLineIds,
   POD_SCOPED_CHECKOUT_LINES_STORAGE_KEY,
+  resolveSharedCartSubsetSelection,
   saveScopedCheckoutLineIds,
 } from './pod-checkout-subset';
 
@@ -45,5 +46,15 @@ describe('pod-checkout-subset', () => {
       { cartItemId: 'c2' },
     ] as unknown as SharedCartDisplayItem[];
     expect(getSelectedSharedCartLineIds(incomplete, true)).toBeUndefined();
+    expect(resolveSharedCartSubsetSelection(incomplete, true)).toEqual({
+      kind: 'missing_line_ids',
+    });
+    expect(resolveSharedCartSubsetSelection(items, true)).toEqual({
+      kind: 'subset',
+      lineIds: ['srv-1', 'srv-2'],
+    });
+    expect(resolveSharedCartSubsetSelection(items, false)).toEqual({
+      kind: 'full',
+    });
   });
 });

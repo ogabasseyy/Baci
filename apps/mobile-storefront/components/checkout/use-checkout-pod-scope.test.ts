@@ -98,4 +98,111 @@ describe('useCheckoutPodScope (mobile-storefront)', () => {
     expect(removeItem).toHaveBeenCalledWith('line-pod');
     expect(clearCart).not.toHaveBeenCalled();
   });
+
+  it('forwards merchant payout currency and omits currency when unset instead of hardcoding NGN', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        eligible: true,
+        reasonCode: null,
+        ineligibleProductIds: [],
+        itemEligibility: { [POD_PRODUCT]: true },
+        podGroupSummary: null,
+      }),
+    });
+
+    renderHook(() =>
+      useCheckoutPodScope({
+        allItems: [MIXED_ITEMS[0]],
+        allSubtotal: 200000,
+        groupParam: 'all',
+        clearCart: jest.fn(),
+        currency: 'USD',
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'ogabassey',
+      })
+    );
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+    const firstBody = JSON.parse(
+      (global.fetch as jest.Mock).mock.calls[0][1].body as string
+    );
+    expect(firstBody.currency).toBe('USD');
+
+    (global.fetch as jest.Mock).mockClear();
+    renderHook(() =>
+      useCheckoutPodScope({
+        allItems: [MIXED_ITEMS[0]],
+        allSubtotal: 200000,
+        groupParam: 'all',
+        clearCart: jest.fn(),
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'ogabassey',
+      })
+    );
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+    const secondBody = JSON.parse(
+      (global.fetch as jest.Mock).mock.calls[0][1].body as string
+    );
+    expect(secondBody.currency).toBeUndefined();
+  });
+
+  it('blocks group=prepaid checkout while eligibility is pending or failed instead of falling back to allItems', async () => {
+    (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+
+    const { result } = renderHook(() =>
+      useCheckoutPodScope({
+        allItems: MIXED_ITEMS,
+        allSubtotal: 700000,
+        groupParam: 'prepaid',
+        clearCart: jest.fn(),
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'ogabassey',
+      })
+    );
+
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.scopedGroupStatus).toBe('loading');
+    expect(result.current.items).toEqual([]);
+    expect(result.current.subtotal).toBe(0);
+
+    await waitFor(() => {
+      expect(result.current.scopedGroupStatus).toBe('error');
+    });
+
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.items).toEqual([]);
+    expect(result.current.subtotal).toBe(0);
+  });
+
+  it('fails closed on POD eligibility when cart items have no evaluable UUID product IDs', () => {
+    const legacyItems = [
+      {
+        id: 'legacy-1',
+        product_id: 'legacy-non-uuid',
+        name: 'Legacy Item',
+        price: 50000,
+        quantity: 1,
+      },
+    ] as unknown as CartItem[];
+
+    const { result } = renderHook(() =>
+      useCheckoutPodScope({
+        allItems: legacyItems,
+        allSubtotal: 50000,
+        groupParam: 'all',
+        clearCart: jest.fn(),
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'ogabassey',
+      })
+    );
+
+    expect(result.current.podEligible).toBe(false);
+    expect(result.current.podReasonMessage).toBeTruthy();
+  });
 });

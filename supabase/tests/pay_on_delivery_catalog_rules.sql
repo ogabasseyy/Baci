@@ -9,11 +9,21 @@ DECLARE
   v_brand_apple uuid := gen_random_uuid();
   v_cat_accessories uuid := gen_random_uuid();
   v_cat_chargers uuid := gen_random_uuid();
+  v_cat_parent_deny uuid := gen_random_uuid();
+  v_cat_child_allow uuid := gen_random_uuid();
+  v_brand_null_active uuid := gen_random_uuid();
   v_prod_tecno_ok uuid := gen_random_uuid();
   v_prod_tecno_deny uuid := gen_random_uuid();
   v_prod_charger uuid := gen_random_uuid();
+  v_prod_dual_cat uuid := gen_random_uuid();
+  v_prod_null_brand uuid := gen_random_uuid();
   v_prod_iphone uuid := gen_random_uuid();
   v_eval jsonb;
+  v_rule_version_before bigint;
+  v_rule_version_after bigint;
+  v_settings_version_before bigint;
+  v_settings_version_after bigint;
+  v_binding_def text;
 BEGIN
   INSERT INTO public.merchants (id, business_name, slug, payout_currency)
   VALUES (v_merchant, 'POD Phase1 Test Store', 'pod-p1-' || left(v_merchant::text, 8), 'NGN');
@@ -22,19 +32,33 @@ BEGIN
   VALUES (v_merchant, true)
   ON CONFLICT (merchant_id) DO UPDATE SET pay_on_delivery_enabled = true;
 
+  INSERT INTO public.pay_on_delivery_settings (merchant_id, currency, minimum_product_subtotal)
+  VALUES (v_merchant, 'NGN', 15000)
+  ON CONFLICT (merchant_id) DO UPDATE
+  SET currency = 'NGN', minimum_product_subtotal = 15000;
+
   INSERT INTO public.brands (id, merchant_id, name, slug, is_active) VALUES
     (v_brand_tecno, v_merchant, 'Tecno', 'tecno-' || left(v_merchant::text, 6), true),
-    (v_brand_apple, v_merchant, 'Apple', 'apple-' || left(v_merchant::text, 6), true);
+    (v_brand_apple, v_merchant, 'Apple', 'apple-' || left(v_merchant::text, 6), true),
+    (v_brand_null_active, v_merchant, 'NullableBrand', 'null-brand-' || left(v_merchant::text, 6), NULL);
 
   INSERT INTO public.categories (id, merchant_id, name, slug, parent_id, is_active) VALUES
     (v_cat_accessories, v_merchant, 'Accessories', 'acc-' || left(v_merchant::text, 6), NULL, true),
-    (v_cat_chargers, v_merchant, 'Chargers', 'chg-' || left(v_merchant::text, 6), v_cat_accessories, true);
+    (v_cat_chargers, v_merchant, 'Chargers', 'chg-' || left(v_merchant::text, 6), v_cat_accessories, true),
+    (v_cat_parent_deny, v_merchant, 'ParentDeny', 'pdeny-' || left(v_merchant::text, 6), NULL, true),
+    (v_cat_child_allow, v_merchant, 'ChildAllow', 'callow-' || left(v_merchant::text, 6), v_cat_parent_deny, true);
 
   INSERT INTO public.products (id, merchant_id, name, slug, price, status, brand_id, category_id) VALUES
     (v_prod_tecno_ok, v_merchant, 'Tecno Camon 30', 'tecno-camon-' || left(v_merchant::text, 6), 320000, 'active', v_brand_tecno, NULL),
     (v_prod_tecno_deny, v_merchant, 'Tecno Phantom Fold', 'tecno-fold-' || left(v_merchant::text, 6), 1500000, 'active', v_brand_tecno, NULL),
     (v_prod_charger, v_merchant, 'Fast Charger', 'charger-' || left(v_merchant::text, 6), 18000, 'active', NULL, v_cat_chargers),
+    (v_prod_dual_cat, v_merchant, 'Dual Category Item', 'dual-cat-' || left(v_merchant::text, 6), 50000, 'active', NULL, v_cat_parent_deny),
+    (v_prod_null_brand, v_merchant, 'Null Brand Item', 'null-brand-item-' || left(v_merchant::text, 6), 45000, 'active', v_brand_null_active, NULL),
     (v_prod_iphone, v_merchant, 'iPhone 16 Pro Max', 'iphone-16-' || left(v_merchant::text, 6), 1650000, 'active', v_brand_apple, NULL);
+
+  -- Attach dual-category item directly to BOTH parent and child categories
+  INSERT INTO public.product_categories (product_id, category_id)
+  VALUES (v_prod_dual_cat, v_cat_child_allow);
 
   -- Selective by default (no rules yet -> denied)
   v_eval := private.evaluate_pay_on_delivery_catalog_v1(v_merchant, ARRAY[v_prod_tecno_ok], 320000, 'NGN');
@@ -51,6 +75,14 @@ BEGIN
 
   INSERT INTO public.pay_on_delivery_rules (merchant_id, target_type, category_id, effect, active)
   VALUES (v_merchant, 'category', v_cat_accessories, 'allow', true);
+
+  INSERT INTO public.pay_on_delivery_rules (merchant_id, target_type, category_id, effect, active)
+  VALUES
+    (v_merchant, 'category', v_cat_parent_deny, 'deny', true),
+    (v_merchant, 'category', v_cat_child_allow, 'allow', true);
+
+  INSERT INTO public.pay_on_delivery_rules (merchant_id, target_type, brand_id, effect, active)
+  VALUES (v_merchant, 'brand', v_brand_null_active, 'allow', true);
 
   -- 1. Tecno Camon + Charger (child category inherits Accessories allow) -> eligible!
   v_eval := private.evaluate_pay_on_delivery_catalog_v1(v_merchant, ARRAY[v_prod_tecno_ok, v_prod_charger], 338000, 'NGN');
@@ -77,10 +109,88 @@ BEGIN
     RAISE EXCEPTION 'Expected mixed itemEligibility map, got: %', v_eval;
   END IF;
 
-  -- 5. Archiving a product deactivates its rule
+  -- 5. Direct parent deny + direct child allow: child shadows ancestor and allows POD
+  v_eval := private.evaluate_pay_on_delivery_catalog_v1(v_merchant, ARRAY[v_prod_dual_cat], 50000, 'NGN');
+  IF (v_eval ->> 'eligible')::boolean IS NOT TRUE THEN
+    RAISE EXCEPTION 'Expected child category allow to shadow parent category deny on direct dual assignment, got: %', v_eval;
+  END IF;
+
+  -- 6. Nullable brand is_active = NULL is treated as inactive (denied)
+  v_eval := private.evaluate_pay_on_delivery_catalog_v1(v_merchant, ARRAY[v_prod_null_brand], 45000, 'NGN');
+  IF (v_eval ->> 'eligible')::boolean IS NOT FALSE THEN
+    RAISE EXCEPTION 'Expected NULL is_active brand target to be treated as inactive, got: %', v_eval;
+  END IF;
+
+  -- 7. check_pay_on_delivery_catalog_eligibility_v1 applies p_discount_amount to podGroupSummary
+  v_eval := public.check_pay_on_delivery_catalog_eligibility_v1(
+    v_merchant,
+    jsonb_build_array(
+      jsonb_build_object('productId', v_prod_charger, 'quantity', 1),
+      jsonb_build_object('productId', v_prod_iphone, 'quantity', 1)
+    ),
+    'NGN',
+    5000
+  );
+  IF (v_eval -> 'podGroupSummary' ->> 'subtotal') <> '13000.00'
+     OR (v_eval -> 'podGroupSummary' ->> 'eligible')::boolean IS NOT FALSE
+     OR (v_eval -> 'podGroupSummary' ->> 'reasonCode') <> 'POD_PRODUCT_SUBTOTAL_BELOW_MINIMUM' THEN
+    RAISE EXCEPTION 'Expected podGroupSummary to subtract discount and enforce minimum, got: %', v_eval;
+  END IF;
+
+  -- 8. Archiving a product deactivates its rule AND increments row_version + settings_version
+  SELECT row_version INTO v_rule_version_before
+  FROM public.pay_on_delivery_rules
+  WHERE product_id = v_prod_tecno_deny;
+
+  SELECT settings_version INTO v_settings_version_before
+  FROM public.pay_on_delivery_settings
+  WHERE merchant_id = v_merchant;
+
   UPDATE public.products SET status = 'archived' WHERE id = v_prod_tecno_deny;
+
+  SELECT row_version INTO v_rule_version_after
+  FROM public.pay_on_delivery_rules
+  WHERE product_id = v_prod_tecno_deny;
+
+  SELECT settings_version INTO v_settings_version_after
+  FROM public.pay_on_delivery_settings
+  WHERE merchant_id = v_merchant;
+
   IF EXISTS (SELECT 1 FROM public.pay_on_delivery_rules WHERE product_id = v_prod_tecno_deny AND active IS TRUE) THEN
     RAISE EXCEPTION 'Expected archived product rule to deactivate';
+  END IF;
+  IF v_rule_version_after <= v_rule_version_before THEN
+    RAISE EXCEPTION 'Expected product lifecycle deactivation to advance row_version (% -> %)', v_rule_version_before, v_rule_version_after;
+  END IF;
+  IF v_settings_version_after <= v_settings_version_before THEN
+    RAISE EXCEPTION 'Expected product lifecycle deactivation to advance settings_version (% -> %)', v_settings_version_before, v_settings_version_after;
+  END IF;
+
+  -- 9. Transitioning brand is_active from true -> NULL deactivates rule and advances versions
+  SELECT settings_version INTO v_settings_version_before
+  FROM public.pay_on_delivery_settings
+  WHERE merchant_id = v_merchant;
+
+  UPDATE public.brands SET is_active = NULL WHERE id = v_brand_tecno;
+
+  SELECT settings_version INTO v_settings_version_after
+  FROM public.pay_on_delivery_settings
+  WHERE merchant_id = v_merchant;
+
+  IF EXISTS (SELECT 1 FROM public.pay_on_delivery_rules WHERE brand_id = v_brand_tecno AND active IS TRUE) THEN
+    RAISE EXCEPTION 'Expected brand is_active -> NULL to deactivate brand rule';
+  END IF;
+  IF v_settings_version_after <= v_settings_version_before THEN
+    RAISE EXCEPTION 'Expected brand lifecycle deactivation to advance settings_version';
+  END IF;
+
+  -- 10. Confirm surgical subset patch is present in create_storefront_order_with_cart_binding
+  v_binding_def := pg_catalog.pg_get_functiondef(
+    'public.create_storefront_order_with_cart_binding(text,uuid,integer,jsonb)'::pg_catalog.regprocedure
+  );
+  IF pg_catalog.strpos(v_binding_def, '-- Subset checkout support (POD multi-cart).') = 0
+     OR pg_catalog.strpos(v_binding_def, 'commerce_cart_filter_checkout_snapshot') = 0 THEN
+    RAISE EXCEPTION 'Expected create_storefront_order_with_cart_binding subset checkout patch to be active';
   END IF;
 END;
 $$;

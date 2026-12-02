@@ -32,7 +32,7 @@ export function usePayOnDeliveryEligibility({
   merchantId,
   merchantSlug,
   podMasterEnabled,
-  currency = 'NGN',
+  currency,
   discountAmount = 0,
   items,
 }: UsePayOnDeliveryEligibilityOptions): UsePayOnDeliveryEligibilityResult {
@@ -66,7 +66,7 @@ export function usePayOnDeliveryEligibility({
     .filter((item) => UUID_REGEX.test(item.productId));
 
   const hasEvaluableItems = normalizedItems.length > 0;
-  const normalizedCurrency = (currency || 'NGN').trim().toUpperCase();
+  const normalizedCurrency = currency?.trim().toUpperCase() || null;
   const hasValidMerchantId = UUID_REGEX.test(resolvedMerchantId);
   const requestBody =
     podMasterEnabled &&
@@ -79,7 +79,7 @@ export function usePayOnDeliveryEligibility({
           ...(resolvedMerchantSlug
             ? { merchantSlug: resolvedMerchantSlug }
             : {}),
-          currency: normalizedCurrency,
+          ...(normalizedCurrency ? { currency: normalizedCurrency } : {}),
           discountAmount,
           items: normalizedItems,
         })

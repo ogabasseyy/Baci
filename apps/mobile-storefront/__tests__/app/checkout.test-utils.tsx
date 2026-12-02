@@ -117,6 +117,7 @@ jest.mock('expo-router', () => ({
   Stack: {
     Screen: () => null,
   },
+  useLocalSearchParams: () => ({}),
   router: {
     back: (...args: unknown[]) => mockRouterBack(...args),
     push: (...args: unknown[]) => mockRouterPush(...args),

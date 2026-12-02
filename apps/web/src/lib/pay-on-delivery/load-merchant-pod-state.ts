@@ -100,6 +100,16 @@ export async function loadMerchantPayOnDeliveryState(
       : Promise.resolve({ data: [], error: null }),
   ]);
 
+  if (productsRes.error) {
+    throw productsRes.error;
+  }
+  if (brandsRes.error) {
+    throw brandsRes.error;
+  }
+  if (categoriesRes.error) {
+    throw categoriesRes.error;
+  }
+
   const productMap = new Map(
     (productsRes.data ?? []).map((row) => [
       row.id,
@@ -109,13 +119,13 @@ export async function loadMerchantPayOnDeliveryState(
   const brandMap = new Map(
     (brandsRes.data ?? []).map((row) => [
       row.id,
-      { label: row.name, valid: row.is_active !== false },
+      { label: row.name, valid: row.is_active === true },
     ])
   );
   const categoryMap = new Map(
     (categoriesRes.data ?? []).map((row) => [
       row.id,
-      { label: row.name, valid: row.is_active !== false },
+      { label: row.name, valid: row.is_active === true },
     ])
   );
 

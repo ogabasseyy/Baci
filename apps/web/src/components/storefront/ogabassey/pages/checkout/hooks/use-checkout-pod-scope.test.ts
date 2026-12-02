@@ -169,4 +169,32 @@ describe('useCheckoutPodGroup & useActiveGroupPodEligibility', () => {
     expect(result.current.pod.podEligible).toBe(false);
     expect(result.current.pod.podReasonMessage).toContain('could not be verified');
   });
+
+  it('blocks group=prepaid checkout while eligibility is pending or failed instead of falling back to the full cart', async () => {
+    vi.mocked(globalThis.fetch).mockRejectedValueOnce(new Error('timeout'));
+
+    const { result } = renderHook(() =>
+      useCheckoutPodGroup({
+        cart: MIXED_CART,
+        groupParam: 'prepaid',
+        merchantId: 'merchant-1',
+        merchantSlug: 'ogabassey',
+        podMasterEnabled: true,
+        currencyCode: 'NGN',
+      })
+    );
+
+    // While loading: never fall back to full cart
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.groupedCart).toEqual([]);
+
+    await waitFor(() => {
+      expect(result.current.fullFailed).toBe(true);
+    });
+
+    // After failure: stays blocked with empty groupedCart instead of charging whole cart
+    expect(result.current.scopedGroupBlocked).toBe(true);
+    expect(result.current.scopedGroupResolutionFailed).toBe(true);
+    expect(result.current.groupedCart).toEqual([]);
+  });
 });

@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import type { useCartCheckoutSnapshot } from '@/hooks/use-cart-checkout-snapshot';
@@ -13,6 +14,7 @@ interface CheckoutTopNoticesProps {
     'retry' | 'review' | 'status'
   >;
   checkoutGroupBanner?: MobileCheckoutGroupBanner | null;
+  scopedGroupStatus?: 'ready' | 'loading' | 'error';
   items: CartItem[];
   simulation: boolean;
   textColor: string;
@@ -22,6 +24,7 @@ interface CheckoutTopNoticesProps {
 export function CheckoutTopNotices({
   cartReview,
   checkoutGroupBanner = null,
+  scopedGroupStatus = 'ready',
   items,
   simulation,
   textColor,
@@ -32,6 +35,35 @@ export function CheckoutTopNotices({
   return (
     <>
       <CheckoutPrizeNotice items={items} simulation={simulation} />
+      {scopedGroupStatus !== 'ready' ? (
+        <View
+          style={[
+            styles.groupBanner,
+            {
+              borderColor: colors.border,
+              backgroundColor: colors.card,
+            },
+          ]}
+        >
+          <Text style={[styles.groupBannerText, { color: colors.text }]}>
+            {scopedGroupStatus === 'loading'
+              ? 'Verifying which items belong in this checkout group…'
+              : "Couldn't verify which items belong in this checkout group. Return to cart to try again."}
+          </Text>
+          {scopedGroupStatus === 'error' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Return to cart"
+              onPress={() => router.replace('/cart')}
+              style={[styles.returnLink, { borderColor: colors.border }]}
+            >
+              <Text style={[styles.returnLinkText, { color: colors.primary }]}>
+                Return to cart
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       {checkoutGroupBanner ? (
         <View
           style={[
@@ -76,5 +108,17 @@ const styles = StyleSheet.create({
   groupBannerText: {
     fontSize: 12,
     lineHeight: 17,
+  },
+  returnLink: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  returnLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
 });

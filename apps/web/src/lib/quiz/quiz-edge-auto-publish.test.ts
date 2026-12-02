@@ -16,8 +16,16 @@ describe('syncFinalizedEdgeQuizShards', () => {
   });
 
   afterEach(() => {
-    process.env.QUIZ_EDGE_WORKER_URL = originalUrl;
-    process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = originalSecret;
+    if (originalUrl === undefined) {
+      delete process.env.QUIZ_EDGE_WORKER_URL;
+    } else {
+      process.env.QUIZ_EDGE_WORKER_URL = originalUrl;
+    }
+    if (originalSecret === undefined) {
+      delete process.env.QUIZ_INTERNAL_COORDINATOR_SECRET;
+    } else {
+      process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = originalSecret;
+    }
   });
 
   it('publishes finalized edge_rooms events from quiz_event_results_v2, flags winners, and honors persisted edge status', async () => {

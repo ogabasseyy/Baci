@@ -159,7 +159,10 @@ export async function pushEventPrivacyStateIfChanged(params: {
     Math.ceil(sortedSuppressed.length / PRIVACY_BATCH_CHUNK_SIZE),
     Math.ceil(sortedDeleted.length / PRIVACY_BATCH_CHUNK_SIZE)
   );
+  const deadlineMs = Date.now() + Math.max(1, params.timeoutMs);
   for (let i = 0; i < totalChunks; i += 1) {
+    const remainingMs = deadlineMs - Date.now();
+    if (remainingMs <= 0) return false;
     const start = i * PRIVACY_BATCH_CHUNK_SIZE;
     const suppressedChunk = sortedSuppressed.slice(
       start,
@@ -172,7 +175,7 @@ export async function pushEventPrivacyStateIfChanged(params: {
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
-      Math.max(1, Math.min(2_000, params.timeoutMs))
+      Math.max(1, Math.min(2_000, remainingMs))
     );
     try {
       const res = await params.fetchImpl(
@@ -246,7 +249,11 @@ export async function writeDurableEdgeSyncCursor(params: {
         signal: controller.signal,
       }
     );
-    return res.ok;
+    if (!res.ok) return false;
+    const body = (await res.json().catch(() => null)) as {
+      applied?: unknown;
+    } | null;
+    return body?.applied !== false;
   } catch {
     return false;
   } finally {

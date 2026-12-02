@@ -35,10 +35,22 @@ export function createMockQuizAutoPublishSupabase(options: {
         return chain;
       }
       if (table === 'quiz_event_results_v2') {
+        let gtRank = 0;
         const chain = {
           select: () => chain,
           eq: () => chain,
+          gt: (_col: string, val: number) => {
+            gtRank = val;
+            return chain;
+          },
           order: () => chain,
+          limit: async (count: number) => ({
+            data: options.results
+              .filter((r) => Number(r.rank ?? 0) > gtRank)
+              .slice(0, count),
+            error: null,
+            count: options.results.length,
+          }),
           range: async (from: number, to: number) => ({
             data: options.results.slice(from, to + 1),
             error: null,

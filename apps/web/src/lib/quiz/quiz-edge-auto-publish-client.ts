@@ -237,7 +237,10 @@ export async function publishEventResultsResumable(params: {
     }
 
     const isFinalPage = pageRows.length < CHUNK_SIZE;
-    const nextOffset = offset + pageRows.length;
+    const nextOffset =
+      pageRows.length > 0
+        ? (pageRows[pageRows.length - 1]?.rank ?? offset)
+        : offset;
     const targetPublishedStatus =
       event.status === 'completed' && isFinalizedEventRegulatoryReady(event)
         ? 'completed'

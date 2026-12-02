@@ -55,7 +55,7 @@ describe('pushQuizEventsSnapshotToEdge', () => {
   });
 
   it('syncMerchantQuizEventsSnapshotToEdge projects live events and flags active test events', async () => {
-    const fetchMock = vi.fn(
+    const fetchMock = vi.fn<typeof fetch>(
       async () => new Response('{"ok":true}', { status: 200 })
     );
     const mockClient = {

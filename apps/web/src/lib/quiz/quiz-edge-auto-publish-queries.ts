@@ -96,17 +96,20 @@ export async function resolveCustomerUserIds(
 export function fetchMaterializedResultsPage(
   untyped: UntypedTableClient,
   eventId: string,
-  offset: number
+  lastRank: number
 ) {
-  return untyped
+  let query = untyped
     .from('quiz_event_results_v2')
     .select(
       'attempt_id, customer_id, leaderboard_username, rank, score, attempt_status, submitted_at, total_time_seconds',
-      offset === 0 ? { count: 'exact' } : undefined
+      lastRank === 0 ? { count: 'exact' } : undefined
     )
     .eq('event_id', eventId)
-    .order('rank', { ascending: true })
-    .range(offset, offset + CHUNK_SIZE - 1);
+    .order('rank', { ascending: true });
+  if (lastRank > 0) {
+    query = query.gt('rank', lastRank);
+  }
+  return query.limit(CHUNK_SIZE);
 }
 
 export function fetchFinalizedEdgeEventsPage(

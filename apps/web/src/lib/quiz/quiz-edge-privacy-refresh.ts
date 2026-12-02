@@ -1,4 +1,7 @@
-import { parseFinalizedEventCursor } from './quiz-edge-auto-publish-mapper';
+import {
+  parseFinalizedEventCursor,
+  type UntypedTableClient,
+} from './quiz-edge-auto-publish-mapper';
 import {
   CHUNK_SIZE,
   fetchAllEventAttemptIds,
@@ -11,7 +14,7 @@ import {
   saveDurableCursor,
 } from './quiz-edge-sync-cursor';
 
-export async function refreshMaterializedEventPrivacy(params: {
+interface PrivacyRefreshParams {
   client: QuizFinalizationClient;
   eventId: string;
   merchantId: string;
@@ -22,9 +25,11 @@ export async function refreshMaterializedEventPrivacy(params: {
   coordinatorSecret: string;
   fetchImpl: typeof fetch;
   remainingBudgetMs: () => number;
-}): Promise<boolean> {
-  // Revocations (cancelled) apply immediately; reopening (completed) waits
-  // until all suppressions and deleted-customer revocations have persisted.
+}
+
+export async function refreshMaterializedEventPrivacy(
+  params: PrivacyRefreshParams
+): Promise<boolean> {
   if (params.publishedStatus === 'cancelled') {
     const ok = await pushEventPrivacyStateIfChanged({
       workerUrl: params.workerUrl,
@@ -140,17 +145,23 @@ export async function refreshMaterializedEventPrivacy(params: {
     }
   }
 
-  await saveDurableCursor({
-    workerUrl: params.workerUrl,
-    coordinatorSecret: params.coordinatorSecret,
-    key: cursorKey,
-    cursor: reachedEnd ? null : lastCursor,
-    fetchImpl: params.fetchImpl,
-    timeoutMs: params.remainingBudgetMs(),
-  });
-  if (incomplete) return false;
+  if (incomplete) {
+    await saveDurableCursor({
+      workerUrl: params.workerUrl,
+      coordinatorSecret: params.coordinatorSecret,
+      key: cursorKey,
+      cursor: lastCursor,
+      fetchImpl: params.fetchImpl,
+      timeoutMs: params.remainingBudgetMs(),
+    });
+    return false;
+  }
+
+  const tombstoneOk = await scanHardDeletedCustomerTombstones(params);
+  if (!tombstoneOk) return false;
+
   if (params.publishedStatus === 'completed') {
-    return pushEventPrivacyStateIfChanged({
+    const publishedOk = await pushEventPrivacyStateIfChanged({
       workerUrl: params.workerUrl,
       coordinatorSecret: params.coordinatorSecret,
       eventId: params.eventId,
@@ -164,21 +175,113 @@ export async function refreshMaterializedEventPrivacy(params: {
       fetchImpl: params.fetchImpl,
       timeoutMs: params.remainingBudgetMs(),
     });
+    if (!publishedOk) return false;
   }
+
+  await saveDurableCursor({
+    workerUrl: params.workerUrl,
+    coordinatorSecret: params.coordinatorSecret,
+    key: cursorKey,
+    cursor: reachedEnd ? null : lastCursor,
+    fetchImpl: params.fetchImpl,
+    timeoutMs: params.remainingBudgetMs(),
+  });
   return true;
 }
 
-export async function revalidateAndRefreshBeforeActivation(params: {
-  client: QuizFinalizationClient;
-  eventId: string;
-  merchantId: string;
-  retentionExpiresAtMs: number;
-  targetPublishedStatus: 'completed' | 'cancelled';
-  workerUrl: string;
-  coordinatorSecret: string;
-  fetchImpl: typeof fetch;
-  remainingBudgetMs: () => number;
-}): Promise<boolean> {
+async function scanHardDeletedCustomerTombstones(
+  params: PrivacyRefreshParams
+): Promise<boolean> {
+  const cursorKey = `privacy_del_tombstones:${params.eventId}`;
+  const cursorLoad = await loadDurableCursor({
+    workerUrl: params.workerUrl,
+    coordinatorSecret: params.coordinatorSecret,
+    key: cursorKey,
+    fetchImpl: params.fetchImpl,
+    timeoutMs: params.remainingBudgetMs(),
+  });
+  if (!cursorLoad.ok) return false;
+  const untyped = params.client as unknown as UntypedTableClient;
+  let lastCursor = cursorLoad.cursor;
+  let reachedEnd = false;
+  let incomplete = false;
+  for (;;) {
+    if (params.remainingBudgetMs() <= 0) {
+      incomplete = true;
+      break;
+    }
+    let queryResult: { data: unknown[] | null; error: unknown };
+    try {
+      let query = untyped
+        .from('quiz_deleted_customer_tombstones')
+        .select('customer_id, deleted_at')
+        .eq('merchant_id', params.merchantId)
+        .order('deleted_at', { ascending: true })
+        .order('customer_id', { ascending: true });
+      const parsed = parseFinalizedEventCursor(lastCursor);
+      if (parsed) {
+        query = query.or(
+          `deleted_at.gt.${parsed.updatedAt},and(deleted_at.eq.${parsed.updatedAt},customer_id.gt.${parsed.id})`
+        );
+      }
+      queryResult = await query.limit(CHUNK_SIZE);
+    } catch {
+      return true;
+    }
+    if ((queryResult.error as { code?: string } | null)?.code === '42P01')
+      return true;
+    if (queryResult.error || !queryResult.data) {
+      incomplete = true;
+      break;
+    }
+    const rows = queryResult.data.filter(
+      (row): row is { customer_id: string; deleted_at: string } =>
+        typeof (row as { customer_id?: unknown }).customer_id === 'string' &&
+        typeof (row as { deleted_at?: unknown }).deleted_at === 'string'
+    );
+    const ids = rows.map((row) => row.customer_id);
+    if (ids.length > 0) {
+      const ok = await pushEventPrivacyStateIfChanged({
+        workerUrl: params.workerUrl,
+        coordinatorSecret: params.coordinatorSecret,
+        eventId: params.eventId,
+        suppressedAttemptIds: [],
+        deletedCustomerIds: ids,
+        mode: 'append',
+        retentionExpiresAtMs: params.retentionExpiresAtMs,
+        cacheKeySuffix: `tombstone:${lastCursor ?? 'start'}`,
+        fetchImpl: params.fetchImpl,
+        timeoutMs: params.remainingBudgetMs(),
+      });
+      if (!ok) {
+        incomplete = true;
+        break;
+      }
+      const tail = rows[rows.length - 1];
+      if (tail) lastCursor = `${tail.deleted_at}|${tail.customer_id}`;
+    }
+    if (queryResult.data.length < CHUNK_SIZE) {
+      reachedEnd = true;
+      break;
+    }
+  }
+  await saveDurableCursor({
+    workerUrl: params.workerUrl,
+    coordinatorSecret: params.coordinatorSecret,
+    key: cursorKey,
+    cursor: reachedEnd ? null : lastCursor,
+    fetchImpl: params.fetchImpl,
+    timeoutMs: params.remainingBudgetMs(),
+  });
+  return !incomplete;
+}
+
+export async function revalidateAndRefreshBeforeActivation(
+  params: PrivacyRefreshParams & {
+    retentionExpiresAtMs: number;
+    targetPublishedStatus: 'completed' | 'cancelled';
+  }
+): Promise<boolean> {
   if (params.targetPublishedStatus === 'completed') {
     const fresh = await revalidateEventForEdgeActivation(
       params.client,

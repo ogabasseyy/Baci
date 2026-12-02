@@ -125,7 +125,8 @@ export async function fetchQuizEventsFromEdge(
     }
   }
 
-  return events.length > 0 ? events : null;
+  // Page cap exhausted while hasMore was still true; fall back to origin.
+  return null;
 }
 
 /**

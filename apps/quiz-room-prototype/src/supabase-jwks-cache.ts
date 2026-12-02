@@ -105,39 +105,41 @@ export function loadSupabaseJwks(
   }
 
   const promise = (async () => {
-    let res: Response;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), JWKS_FETCH_TIMEOUT_MS);
-    try {
-      res = await fetchImpl(`${base}/auth/v1/.well-known/jwks.json`, {
-        headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      });
-    } catch {
-      throw new QuizRoomError(
-        'QUIZ_JWKS_UNAVAILABLE',
-        'Supabase JWKS network fetch failed',
-        503
-      );
-    } finally {
-      clearTimeout(timer);
-    }
-    if (!res.ok) {
-      throw new QuizRoomError(
-        'QUIZ_JWKS_UNAVAILABLE',
-        `Supabase JWKS fetch failed (${res.status})`,
-        503
-      );
-    }
     let body: { keys?: JwkKey[] };
     try {
-      body = (await res.json()) as { keys?: JwkKey[] };
-    } catch {
-      throw new QuizRoomError(
-        'QUIZ_JWKS_UNAVAILABLE',
-        'Supabase JWKS response was not valid JSON',
-        503
-      );
+      let res: Response;
+      try {
+        res = await fetchImpl(`${base}/auth/v1/.well-known/jwks.json`, {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+      } catch {
+        throw new QuizRoomError(
+          'QUIZ_JWKS_UNAVAILABLE',
+          'Supabase JWKS network fetch failed',
+          503
+        );
+      }
+      if (!res.ok) {
+        throw new QuizRoomError(
+          'QUIZ_JWKS_UNAVAILABLE',
+          `Supabase JWKS fetch failed (${res.status})`,
+          503
+        );
+      }
+      try {
+        body = (await res.json()) as { keys?: JwkKey[] };
+      } catch {
+        throw new QuizRoomError(
+          'QUIZ_JWKS_UNAVAILABLE',
+          'Supabase JWKS response was not valid JSON',
+          503
+        );
+      }
+    } finally {
+      clearTimeout(timer);
     }
     const keyMap = new Map<string, CryptoKey>();
     for (const jwk of body.keys ?? []) {

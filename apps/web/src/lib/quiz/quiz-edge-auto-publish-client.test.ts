@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { getEdgeMaterializationStatus } from './quiz-edge-auto-publish-client';
 import {
-  getEdgeMaterializationStatus,
   loadEventAttemptSets,
   postEdgeShardBatch,
   type QuizFinalizationClient,
   resolveCustomerUserIds,
-} from './quiz-edge-auto-publish-client';
+} from './quiz-edge-auto-publish-queries';
 
 describe('quiz-edge-auto-publish-client', () => {
   it('parses edge materialization status and handles HTTP/network errors', async () => {

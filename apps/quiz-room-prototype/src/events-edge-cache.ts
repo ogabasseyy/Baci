@@ -116,7 +116,22 @@ export function parseEventsSnapshotPayload(
         400
       );
     }
-    events.push(sanitizePublicEventRecord(item as Record<string, unknown>));
+    const rec = item as Record<string, unknown>;
+    if (
+      (rec.startsAt !== undefined &&
+        rec.startsAt !== null &&
+        typeof rec.startsAt !== 'string') ||
+      (rec.endsAt !== undefined &&
+        rec.endsAt !== null &&
+        typeof rec.endsAt !== 'string')
+    ) {
+      throw new QuizRoomError(
+        'QUIZ_INVALID_INPUT',
+        'Event startsAt and endsAt must be strings or null when provided',
+        400
+      );
+    }
+    events.push(sanitizePublicEventRecord(rec));
   }
   const merchantSlug =
     typeof obj.merchantSlug === 'string' && obj.merchantSlug.trim().length > 0

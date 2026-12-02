@@ -250,7 +250,9 @@ export async function handleEdgeEventsGet(
     'Access-Control-Expose-Headers':
       'X-Baci-Quiz-Has-Test-Events, X-Baci-Quiz-Snapshot-Version',
     'Cache-Control': 'no-store',
-    'X-Baci-Quiz-Snapshot-Version': String(snapshot.updatedAtMs),
+    'X-Baci-Quiz-Snapshot-Version': String(
+      snapshot.sourceUpdatedAtMs ?? snapshot.updatedAtMs
+    ),
   };
   if (snapshot.hasActiveTestEvents) {
     headers['X-Baci-Quiz-Has-Test-Events'] = '1';

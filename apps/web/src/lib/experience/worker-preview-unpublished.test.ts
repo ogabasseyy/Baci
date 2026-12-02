@@ -1,0 +1,97 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { enrichUnpublishedOwnerDraftProducts } from './worker-preview-unpublished';
+
+describe('worker-preview-unpublished', () => {
+  it('enriches active owner-draft parent products with canonical variant labels and serialized inventory policies', async () => {
+    const byId = new Map<string, Record<string, unknown>>();
+    const mockSupabase = {
+      from: () => {
+        const q = {
+          select: () => q,
+          eq: () => q,
+          order: () => q,
+          range: async () => ({
+            data: [
+              {
+                id: 'prod-var',
+                name: 'Draft Variant Phone',
+                slug: 'draft-var-phone',
+                price: 600_000,
+                manage_stock: true,
+                has_variants: true,
+                is_parent: true,
+                parent_product_id: null,
+              },
+              {
+                id: 'prod-serial',
+                name: 'Draft Serialized Laptop',
+                slug: 'draft-serial-laptop',
+                price: 1_100_000,
+                manage_stock: true,
+                has_variants: false,
+                stock_quantity: 5,
+                inventory_tracking_policy: 'serialized_strict',
+                is_parent: false,
+                parent_product_id: null,
+              },
+            ],
+            error: null,
+          }),
+        };
+        return q;
+      },
+      rpc: async (fn: string) => {
+        if (fn === 'get_storefront_product_variants') {
+          return {
+            data: [
+              {
+                id: 'v1',
+                product_id: 'prod-var',
+                price_override: 620_000,
+                stock_quantity: 3,
+                effective_policy: null,
+                available_units: 0,
+                attributes: { storage: '256GB', color: 'Black' },
+                sku: 'DV-256-BLK',
+              },
+            ],
+            error: null,
+          };
+        }
+        return {
+          data: [
+            {
+              product_id: 'prod-serial',
+              effective_policy: 'serialized_strict',
+              available_units: 0,
+            },
+          ],
+          error: null,
+        };
+      },
+    };
+
+    const res = await enrichUnpublishedOwnerDraftProducts({
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      byId,
+      supabase: mockSupabase,
+      deadlineAt: Date.now() + 5_000,
+    });
+    expect(res.complete).toBe(true);
+    expect(byId.get('prod-var')).toMatchObject({
+      available: true,
+      requiresVariant: true,
+      variants: [
+        expect.objectContaining({
+          id: 'v1',
+          label: 'Black / 256GB',
+          priceNgn: 620_000,
+          available: true,
+        }),
+      ],
+    });
+    // serialized_strict with 0 available_units overrides scalar stock_quantity=5 to false
+    expect(byId.get('prod-serial')?.available).toBe(false);
+  });
+});

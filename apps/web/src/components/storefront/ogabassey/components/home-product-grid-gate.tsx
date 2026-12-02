@@ -88,6 +88,7 @@ export function HomeProductGridGate({
     // observer would import the chunk on hydration, mid-LCP. Activation
     // waits for the shopper's first interaction or the post-LCP signal.
     deferUntilLcp: true,
+    postLcpDelayMs: 300,
   });
   const [Grid, setGrid] =
     useState<HomeProductGridModule['HomeProductGrid'] | null>(null);

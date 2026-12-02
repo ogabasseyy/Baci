@@ -153,6 +153,28 @@ export const paymentMethodSelectorStyles = StyleSheet.create({
     alignItems: 'center',
     flexShrink: 0,
   },
+  invoiceCompanyContainer: {
+    marginTop: SPACING.xs,
+    gap: 6,
+  },
+  invoiceCompanyLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  invoiceCompanyOptional: {
+    fontWeight: '400',
+  },
+  invoiceCompanyInput: {
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  invoiceCompanyHint: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
 });
 
 export const paymentIntentAccordionStyles = StyleSheet.create({

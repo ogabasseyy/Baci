@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "74274cc244d086c18a1c80dca428315cc91ca5f9",
+  "originMainSha": "6dace0fce9f53ed266e5abb2169fb7ef3dbb8e0a",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "42fc29b63a9592268c115792983f664c585f2d195850516fe9830c9d57eef5ff",
-  "routingProxyInputSha256": "8fe59c3e90830d18c3c9cc99489848ec72bd4bafe9ee29fcc4369f7cdcf5c0e3",
+  "routeTreeSha256": "f01b9ec67d2c6a5d7bee23225c5431172302eeb0db476bc07a706193ba61fc77",
+  "routingProxyInputSha256": "037808f6fc70a6796606deff11a3a70ce68ad0629eb5b9b82d0c4e08bf81bc23",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -5682,18 +5682,6 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
-      "id": "storefront:(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx",
-      "methods": [
-        "GET",
-        "HEAD"
-      ],
-      "routePattern": "/gift-cards/buy/{giftCardSlug}",
-      "sourceKind": "storefront_entrypoint",
-      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx"
-    },
-    {
-      "decision": "origin_dynamic",
-      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(customer)/account/orders/[orderId]/page.tsx",
       "methods": [
         "GET",
@@ -7534,22 +7522,6 @@
       "routePattern": "/{storefrontIdentifier}/blog/category/{categorySlug}",
       "sourceKind": "storefront_entrypoint",
       "sourcePath": "apps/web/src/app/(storefront)/[slug]/(blog)/blog/category/[categorySlug]/page.tsx",
-      "hostCondition": {
-        "hostKind": "platform_root_domain",
-        "precedence": "before_path_decision"
-      }
-    },
-    {
-      "decision": "origin_dynamic",
-      "reason": "request_state_or_origin_action_required",
-      "id": "storefront:(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx:slug-prefixed",
-      "methods": [
-        "GET",
-        "HEAD"
-      ],
-      "routePattern": "/{storefrontIdentifier}/gift-cards/buy/{giftCardSlug}",
-      "sourceKind": "storefront_entrypoint",
-      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx",
       "hostCondition": {
         "hostKind": "platform_root_domain",
         "precedence": "before_path_decision"
@@ -9600,5 +9572,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "5c4f069c722d66b5bc865e3efff20f60e00a6392d21c4fb2da9151e219649151"
+  "inventorySha256": "8b245bc70d831f2231633c9b7f44fabb68db79682e720decc8de37747196f6de"
 }

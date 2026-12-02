@@ -59,6 +59,8 @@ export function PaymentMethodSelector({
   paymentScrollRef,
   paymentScrollOffsetRef,
   initiallyCollapsed = false,
+  billingCompanyName = '',
+  onBillingCompanyNameChange,
 }: PaymentMethodSelectorProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
@@ -223,9 +225,11 @@ export function PaymentMethodSelector({
           selectedMethod && selectedTab ? (
             <>
               <PaymentMethodStatusPanels
+                billingCompanyName={billingCompanyName}
                 colors={colors}
                 hasValidTotal={hasValidTotal}
                 isBNPLEligible={isBNPLEligible}
+                onBillingCompanyNameChange={onBillingCompanyNameChange}
                 orderTotal={orderTotal}
                 selectedMethod={selectedMethod}
                 selectedTab={selectedTab}

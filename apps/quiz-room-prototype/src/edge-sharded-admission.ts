@@ -47,7 +47,7 @@ export async function postShardClaim(
   getCoordinatorStub: (name: string) => { fetch: typeof fetch },
   shardName: string,
   claim: EdgeShardClaimRequest
-): Promise<{ admissionId?: string; reused?: boolean }> {
+): Promise<{ created?: boolean; admissionId?: string; reused?: boolean }> {
   const res = await getCoordinatorStub(shardName).fetch(
     'https://coord.internal/internal/edge-claim',
     {
@@ -67,7 +67,31 @@ export async function postShardClaim(
       res.status >= 400 ? res.status : 503
     );
   }
-  return (await res.json()) as { admissionId?: string; reused?: boolean };
+  return (await res.json()) as {
+    created?: boolean;
+    admissionId?: string;
+    reused?: boolean;
+  };
+}
+
+async function rollbackShardOwner(
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch },
+  shardName: string,
+  key: string,
+  expectedOwnerId: string
+): Promise<void> {
+  try {
+    await getCoordinatorStub(shardName).fetch(
+      'https://coord.internal/internal/edge-claim-purge',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, expectedOwnerId }),
+      }
+    );
+  } catch {
+    // Best-effort rollback; retention alarm guarantees bounded storage.
+  }
 }
 
 async function readCachedControlState(
@@ -79,26 +103,19 @@ async function readCachedControlState(
   if (cached && nowMs - cached.fetchedAtMs < CONTROL_STATE_CACHE_TTL_MS) {
     return cached.snapshot;
   }
-  let res: Response;
-  try {
-    res = await getCoordinatorStub(eventId).fetch(
+  const unavailable = () =>
+    new QuizRoomError(
+      'QUIZ_CONTROL_STATE_UNAVAILABLE',
+      'Authoritative quiz control state is temporarily unavailable',
+      503
+    );
+  const res = await getCoordinatorStub(eventId)
+    .fetch(
       `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`,
       { method: 'GET' }
-    );
-  } catch {
-    throw new QuizRoomError(
-      'QUIZ_CONTROL_STATE_UNAVAILABLE',
-      'Authoritative quiz control state is temporarily unavailable',
-      503
-    );
-  }
-  if (!res.ok) {
-    throw new QuizRoomError(
-      'QUIZ_CONTROL_STATE_UNAVAILABLE',
-      'Authoritative quiz control state is temporarily unavailable',
-      503
-    );
-  }
+    )
+    .catch(() => null);
+  if (!res?.ok) throw unavailable();
   const snapshot = (await res.json()) as QuizControlStateSnapshot;
   controlStateCache.set(eventId, { snapshot, fetchedAtMs: nowMs });
   return snapshot;
@@ -119,6 +136,7 @@ export async function admitAcrossShardedEdgeStores(params: {
   checkInRequestId: string;
   normalizedEmailHash?: string;
   admissionIdOverride?: string;
+  retentionExpiresAtMs?: number;
   skipControlStateCheck?: boolean;
   nowMs: number;
 }): Promise<{ admissionId: string; reused: boolean }> {
@@ -157,62 +175,93 @@ export async function admitAcrossShardedEdgeStores(params: {
   const custHash = await sha256Hex(`${params.eventId}:${params.customerId}`);
   const admissionId =
     params.admissionIdOverride ?? deterministicUuidFromHex(custHash);
+  const devShard = `edge-adm-dev:${params.eventId}:${params.deviceHash.slice(0, 2)}`;
+  const devKey = `dev:${params.eventId}:${params.deviceHash}`;
+  const emailShard = params.normalizedEmailHash
+    ? `edge-adm-email:${params.eventId}:${params.normalizedEmailHash.slice(0, 2)}`
+    : null;
+  const emailKey = params.normalizedEmailHash
+    ? `email:${params.eventId}:${params.normalizedEmailHash}`
+    : null;
 
-  const checks: Promise<unknown>[] = [
-    postShardClaim(
-      params.getCoordinatorStub,
-      `edge-adm-dev:${params.eventId}:${params.deviceHash.slice(0, 2)}`,
-      {
-        kind: 'unique_owner',
-        key: `dev:${params.eventId}:${params.deviceHash}`,
-        ownerId: params.customerId,
-        conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
-        conflictMessage:
-          'This device is already registered to another player for this quiz',
-      }
-    ),
-  ];
-  if (params.normalizedEmailHash) {
-    checks.push(
-      postShardClaim(
+  const devClaim = await postShardClaim(params.getCoordinatorStub, devShard, {
+    kind: 'unique_owner',
+    key: devKey,
+    ownerId: params.customerId,
+    conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+    conflictMessage:
+      'This device is already registered to another player for this quiz',
+    retentionExpiresAtMs: params.retentionExpiresAtMs,
+  });
+
+  let emailCreated = false;
+  try {
+    if (emailShard && emailKey) {
+      const emailClaim = await postShardClaim(
         params.getCoordinatorStub,
-        `edge-adm-email:${params.eventId}:${params.normalizedEmailHash.slice(0, 2)}`,
+        emailShard,
         {
           kind: 'unique_owner',
-          key: `email:${params.eventId}:${params.normalizedEmailHash}`,
+          key: emailKey,
           ownerId: params.customerId,
           conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
           conflictMessage:
             'An account with this email is already admitted to this quiz',
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
         }
-      )
-    );
-  }
-  await Promise.all(checks);
-
-  const custClaim = await postShardClaim(
-    params.getCoordinatorStub,
-    `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`,
-    {
-      kind: 'customer_admission',
-      key: `cust:${params.eventId}:${params.customerId}`,
-      record: {
-        admissionId,
-        customerId: params.customerId,
-        userId: params.userId,
-        deviceHash: params.deviceHash,
-        ...(params.normalizedEmailHash
-          ? { normalizedEmailHash: params.normalizedEmailHash }
-          : {}),
-        checkInRequestId: params.checkInRequestId,
-        admittedAtMs: params.nowMs,
-      },
+      );
+      emailCreated = Boolean(emailClaim.created);
     }
-  );
-  return {
-    admissionId: custClaim.admissionId ?? admissionId,
-    reused: Boolean(custClaim.reused),
-  };
+
+    const custClaim = await postShardClaim(
+      params.getCoordinatorStub,
+      `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`,
+      {
+        kind: 'customer_admission',
+        key: `cust:${params.eventId}:${params.customerId}`,
+        retentionExpiresAtMs: params.retentionExpiresAtMs,
+        record: {
+          admissionId,
+          customerId: params.customerId,
+          userId: params.userId,
+          deviceHash: params.deviceHash,
+          ...(params.normalizedEmailHash
+            ? { normalizedEmailHash: params.normalizedEmailHash }
+            : {}),
+          checkInRequestId: params.checkInRequestId,
+          admittedAtMs: params.nowMs,
+        },
+      }
+    );
+    return {
+      admissionId: custClaim.admissionId ?? admissionId,
+      reused: Boolean(custClaim.reused),
+    };
+  } catch (error) {
+    const rollbacks: Promise<void>[] = [];
+    if (devClaim.created) {
+      rollbacks.push(
+        rollbackShardOwner(
+          params.getCoordinatorStub,
+          devShard,
+          devKey,
+          params.customerId
+        )
+      );
+    }
+    if (emailCreated && emailShard && emailKey) {
+      rollbacks.push(
+        rollbackShardOwner(
+          params.getCoordinatorStub,
+          emailShard,
+          emailKey,
+          params.customerId
+        )
+      );
+    }
+    if (rollbacks.length > 0) await Promise.all(rollbacks);
+    throw error;
+  }
 }
 
 export async function handleEdgeAdmissionSyncPost(

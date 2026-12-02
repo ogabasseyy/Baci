@@ -274,14 +274,21 @@ export async function handleCoordinatorEdgeInternalRoute(
     request.method === 'POST' &&
     url.pathname === '/internal/edge-claim-purge'
   ) {
-    const body = await deps.readJsonBody<{ key: string }>(request);
+    const body = await deps.readJsonBody<{
+      key: string;
+      expectedOwnerId?: string;
+    }>(request);
     if (!body?.key || typeof body.key !== 'string') {
       return deps.jsonResponse(
         { error: 'key is required', code: 'QUIZ_INVALID_INPUT' },
         400
       );
     }
-    const result = await purgeAtomicKeyInShard(deps.storage, body.key);
+    const result = await purgeAtomicKeyInShard(
+      deps.storage,
+      body.key,
+      body.expectedOwnerId
+    );
     return deps.jsonResponse(result);
   }
 

@@ -150,6 +150,8 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
       'bqp1.valid.sig'
     );
 
+    resetEdgeCheckInFallbackCacheForTests();
+
     const fetch422 = jest.fn(async () => ({
       ok: false,
       status: 422,

@@ -36,6 +36,7 @@ export type EdgeShardClaimRequest =
       ownerId: string;
       conflictCode: string;
       conflictMessage: string;
+      retentionExpiresAtMs?: number;
     }
   | {
       kind: 'single_use';
@@ -43,15 +44,17 @@ export type EdgeShardClaimRequest =
       nowMs: number;
       conflictCode: string;
       conflictMessage: string;
+      retentionExpiresAtMs?: number;
     }
   | {
       kind: 'customer_admission';
       key: string;
       record: StoredEdgeAdmission;
+      retentionExpiresAtMs?: number;
     };
 
 export type EdgeShardClaimOutcome =
-  | { ok: true; admissionId?: string; reused?: boolean }
+  | { ok: true; created?: boolean; admissionId?: string; reused?: boolean }
   | { ok: false; code: string; error: string; status: number };
 
 function deterministicUuidFromHex(hex64: string): string {
@@ -107,8 +110,9 @@ export async function claimAtomicKeyInShard(
         }
         if (!existingOwner) {
           await txn.put(req.key, req.ownerId);
+          return { ok: true, created: true };
         }
-        return { ok: true };
+        return { ok: true, created: false };
       }
 
       if (req.kind === 'single_use') {
@@ -145,16 +149,19 @@ export async function claimAtomicKeyInShard(
     }
   );
   if (outcome.ok) {
-    const nowMs =
+    const baseMs =
       req.kind === 'single_use'
         ? req.nowMs
         : req.kind === 'customer_admission'
           ? req.record.admittedAtMs
           : Date.now();
-    await scheduleShardRetentionAlarm(
-      storage,
-      nowMs + DEFAULT_EDGE_CLAIM_RETENTION_MS
-    );
+    const minRet = baseMs + DEFAULT_EDGE_CLAIM_RETENTION_MS;
+    const retAt =
+      typeof req.retentionExpiresAtMs === 'number' &&
+      Number.isFinite(req.retentionExpiresAtMs)
+        ? Math.max(req.retentionExpiresAtMs, minRet)
+        : minRet;
+    await scheduleShardRetentionAlarm(storage, retAt);
   }
   return outcome;
 }
@@ -200,7 +207,6 @@ export async function admitEdgePlayerInCoordinator(params: {
     };
   }
 
-  // Pre-compute digests outside storage transaction to prevent DO interleaving.
   const admissionId = deterministicUuidFromHex(
     await sha256Hex(`${input.eventId}:${input.customerId}`)
   );
@@ -227,18 +233,14 @@ export async function admitEdgePlayerInCoordinator(params: {
       }
       return { ok: true, admissionId: existing.admissionId, reused: true };
     }
-
-    if (nonceKey) {
-      if ((await txn.get<number>(nonceKey)) !== undefined) {
-        return {
-          ok: false,
-          code: 'QUIZ_APP_ATTESTATION_REQUIRED',
-          error: 'Attestation challenge nonce has already been used',
-          status: 403,
-        };
-      }
+    if (nonceKey && (await txn.get<number>(nonceKey)) !== undefined) {
+      return {
+        ok: false,
+        code: 'QUIZ_APP_ATTESTATION_REQUIRED',
+        error: 'Attestation challenge nonce has already been used',
+        status: 403,
+      };
     }
-
     const deviceOwner = await txn.get<string>(deviceKey);
     if (deviceOwner && deviceOwner !== input.customerId) {
       return {
@@ -249,7 +251,6 @@ export async function admitEdgePlayerInCoordinator(params: {
         status: 409,
       };
     }
-
     if (emailKey) {
       const emailOwner = await txn.get<string>(emailKey);
       if (emailOwner && emailOwner !== input.customerId) {
@@ -261,7 +262,6 @@ export async function admitEdgePlayerInCoordinator(params: {
         };
       }
     }
-
     const currentCount = (await txn.get<number>(countKey)) ?? 0;
     if (
       typeof input.maxEntrants === 'number' &&

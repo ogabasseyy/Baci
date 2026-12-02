@@ -112,6 +112,25 @@ export function clearQuizPlayerPass(userId: string, merchantId?: string): void {
   );
 }
 
+function isPassExpiredLocally(pass: string, nowMs: number): boolean {
+  const seg = pass.split('.')[1];
+  if (!seg) return false;
+  try {
+    const padded = seg
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(seg.length / 4) * 4, '=');
+    const decoded = JSON.parse(atob(padded)) as { expiresAtMs?: unknown };
+    return (
+      typeof decoded.expiresAtMs === 'number' &&
+      Number.isFinite(decoded.expiresAtMs) &&
+      nowMs >= decoded.expiresAtMs
+    );
+  } catch {
+    return false;
+  }
+}
+
 function getConfiguredQuizEdgeUrl(): string | null {
   const raw = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL?.trim();
   if (!raw || !isSafeQuizEdgeBaseUrl(raw)) return null;
@@ -163,6 +182,10 @@ export async function tryEdgeCheckIn(params: {
     targetMerchant
   );
   if (!cachedPass) return null;
+  if (isPassExpiredLocally(cachedPass.pass, nowMs)) {
+    clearQuizPlayerPass(expectedUserId, cachedPass.merchantId);
+    return null;
+  }
 
   let accessToken: string | null = null;
   try {
@@ -212,6 +235,8 @@ export async function tryEdgeCheckIn(params: {
           PASS_INVALIDATION_CODES.has(errBody.code)
         ) {
           clearQuizPlayerPass(expectedUserId, cachedPass.merchantId);
+        } else if (errBody?.code === 'QUIZ_PLAYER_PASS_MISMATCH') {
+          originFallbackEvents.set(fallbackKey, nowMs + FALLBACK_CACHE_TTL_MS);
         }
       }
       return null;

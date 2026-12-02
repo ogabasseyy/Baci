@@ -183,6 +183,7 @@ export async function handleEdgeCheckInPost(
     deviceHash,
     checkInRequestId: parsedBody.data.checkInRequestId,
     normalizedEmailHash: pass.normalizedEmailHash,
+    retentionExpiresAtMs: endsAtMs + 7 * 24 * 60 * 60 * 1000,
     nowMs,
   });
 

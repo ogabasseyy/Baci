@@ -14,20 +14,24 @@ export async function scheduleShardRetentionAlarm(
     await storage.put(EDGE_CLAIM_RETENTION_KEY, nextExpiry);
   }
   const currentAlarm = await storage.getAlarm();
-  if (currentAlarm === null || nextExpiry < currentAlarm) {
+  if (currentAlarm === null || nextExpiry > currentAlarm) {
     await storage.setAlarm(nextExpiry);
   }
 }
 
 export function purgeAtomicKeyInShard(
   storage: CoordinatorEdgeStorageLike,
-  key: string
+  key: string,
+  expectedOwnerId?: string
 ): Promise<{ deleted: boolean; previous?: unknown }> {
   const run = async (
     txn: Pick<CoordinatorEdgeStorageLike, 'get' | 'put' | 'delete'>
   ) => {
     const previous = await txn.get<unknown>(key);
     if (previous === undefined) return { deleted: false };
+    if (expectedOwnerId !== undefined && previous !== expectedOwnerId) {
+      return { deleted: false, previous };
+    }
     await txn.delete(key);
     return { deleted: true, previous };
   };

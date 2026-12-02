@@ -62,7 +62,11 @@ function createShardCluster(controlStateResponse: () => Promise<Response>) {
       const storage = getStorage(name);
       const body = JSON.parse(String(init?.body ?? '{}'));
       if (urlStr.includes('/internal/edge-claim-purge')) {
-        const res = await purgeAtomicKeyInShard(storage, body.key);
+        const res = await purgeAtomicKeyInShard(
+          storage,
+          body.key,
+          body.expectedOwnerId
+        );
         return new Response(JSON.stringify(res), { status: 200 });
       }
       if (urlStr.includes('/internal/edge-claim')) {
@@ -178,7 +182,7 @@ describe('admitAcrossShardedEdgeStores & privacy purge', () => {
     });
     expect(retry).toEqual({ admissionId: first.admissionId, reused: true });
 
-    // Same customer, different device -> 409 device binding conflict
+    // Same customer, different device -> 409 device binding conflict AND rolls back device fff...
     await expect(
       admitAcrossShardedEdgeStores({
         getCoordinatorStub: cluster.getCoordinatorStub,
@@ -195,6 +199,23 @@ describe('admitAcrossShardedEdgeStores & privacy purge', () => {
       code: 'QUIZ_DEVICE_BINDING_CONFLICT',
       status: 409,
     });
+
+    // Rolled-back device fff... is still free for its legitimate owner (cust-legit)
+    const farFutureRetention = NOW_MS + 30 * 24 * 60 * 60 * 1000;
+    const legit = await admitAcrossShardedEdgeStores({
+      getCoordinatorStub: cluster.getCoordinatorStub,
+      eventId: EVENT_ID,
+      merchantId: MERCHANT_ID,
+      customerId: 'cust-legit',
+      userId: 'user-legit',
+      deviceHash: 'f'.repeat(64),
+      checkInRequestId: REQ_2,
+      retentionExpiresAtMs: farFutureRetention,
+      nowMs: NOW_MS + 1_000,
+    });
+    expect(legit.reused).toBe(false);
+    const devFShard = cluster.shards.get(`edge-adm-dev:${EVENT_ID}:ff`);
+    expect(devFShard?.alarm).toBeGreaterThanOrEqual(farFutureRetention);
 
     // Different customer, same device -> 409 device limit
     await expect(

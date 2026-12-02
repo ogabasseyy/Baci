@@ -11,6 +11,8 @@ const cards = [
 
 const giftCardSearch = /\bgift\s*-?\s*cards?\b/i;
 const brandSearch = /\b(?:amazon|google\s+play|xbox|playstation|psn)\b/i;
+const amountBefore = /(?:\$|\bUSD\s+)\s*(\d+(?:,\d{3})*(?:\.\d+)?)/i;
+const amountAfter = /\b(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:USD|dollars?)\b/i;
 
 export function findGiftCardPreviewMatches(query: string) {
   const brand = query
@@ -18,12 +20,22 @@ export function findGiftCardPreviewMatches(query: string) {
     .toLowerCase()
     .replace(/\s+/g, ' ');
   if (!brand && !giftCardSearch.test(query)) return [];
-  return getGiftCardPreviewCatalog().flatMap((card) =>
-    !brand ||
-    card.brand.toLowerCase().startsWith(brand === 'psn' ? 'playstation' : brand)
-      ? [{ id: card.id, brand: card.brand, denomination: card.denomination }]
-      : []
-  );
+  const amount =
+    query.match(amountBefore)?.[1] ?? query.match(amountAfter)?.[1];
+  const denomination =
+    amount === undefined ? undefined : Number(amount.replaceAll(',', ''));
+  const brandPrefix = brand === 'psn' ? 'playstation' : brand;
+  return getGiftCardPreviewCatalog()
+    .filter(
+      (card) =>
+        (!brandPrefix || card.brand.toLowerCase().startsWith(brandPrefix)) &&
+        (denomination === undefined || card.denomination === denomination)
+    )
+    .map(({ id, brand: cardBrand, denomination: cardDenomination }) => ({
+      id,
+      brand: cardBrand,
+      denomination: cardDenomination,
+    }));
 }
 
 export function isGiftCardPreviewEnabled(slug: string) {

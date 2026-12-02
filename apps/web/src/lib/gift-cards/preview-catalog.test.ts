@@ -43,3 +43,18 @@ it('only returns the exact enabled digital replacement for the US $4 listing', (
   ).toBeUndefined();
   expect(getGiftCardReplacement('psn-gift-card-gbp-10')).toBeUndefined();
 });
+
+it.each([
+  ['PSN US $10', ['2844']],
+  ['PlayStation USD 4', ['3633']],
+  ['PSN 4 USD', ['3633']],
+  ['PlayStation $5', []],
+  ['PlayStation $4.50', []],
+  ['PSN gift card', ['2844', '3633']],
+])('uses the requested denomination in %s', (query, ids) => {
+  vi.stubEnv(
+    'OGABASSEY_GIFT_CARD_PREVIEW_USD_CENTS',
+    '{"2844":1027,"3633":442}'
+  );
+  expect(findGiftCardPreviewMatches(query).map((card) => card.id)).toEqual(ids);
+});

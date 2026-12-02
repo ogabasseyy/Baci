@@ -5,7 +5,8 @@ import { reconcileGiftCardCallback } from '@/lib/gift-cards/petrock-reconciliati
 
 const feedbackSchema = z.object({
   reference_id: z.uuid(),
-  order_id: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
+  // Mirrors the supplier ID accepted by record_gift_card_petrock_submission.
+  order_id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
   status: z.enum(['success', 'rejected']),
 });
 

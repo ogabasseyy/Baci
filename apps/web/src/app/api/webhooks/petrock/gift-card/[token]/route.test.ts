@@ -66,3 +66,13 @@ it('acknowledges duplicate or unbound orders and retries incomplete verification
   expect(failure.status).toBe(503);
   expect(await failure.text()).toBe('');
 });
+
+it('accepts the entire persisted supplier order ID range', async () => {
+  reconcile.mockResolvedValue({ status: 'captured' });
+  const orderId = 'a'.repeat(128);
+  expect((await post({ ...feedback, order_id: orderId })).status).toBe(200);
+  expect((await post({ ...feedback, order_id: `${orderId}a` })).status).toBe(
+    400
+  );
+  expect(reconcile).toHaveBeenCalledOnce();
+});

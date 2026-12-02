@@ -17,7 +17,7 @@ export function SearchSortSelect({
   onSortChange,
 }: SearchSortSelectProps) {
   const sortSelectId = useId();
-  const selectedSort = getSearchSortLabel(sort);
+  const selectedSort = getSearchSortLabel(sort) ?? 'Relevance';
   return (
     <div className="mt-2 flex flex-wrap items-center justify-between gap-3 lg:mt-5">
       <p className="hidden text-sm lg:block">

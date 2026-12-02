@@ -26,17 +26,23 @@ describe('getSearchRefinementFieldIds', () => {
 });
 
 describe('buildSearchRefinementBrandIds', () => {
-  it('derives stable slugified IDs and resolves slug collisions deterministically', () => {
+  it('derives stable slugified IDs under a dedicated namespace and prevents suffix or brand-search collisions', () => {
+    const fieldIds = getSearchRefinementFieldIds('r1');
     const ids = buildSearchRefinementBrandIds('r1', [
-      'Apple',
       'A/B Tech',
       'A B Tech',
+      'A B Tech-2',
+      'Search',
       '---',
     ]);
 
-    expect(ids.get('Apple')).toBe('r1-brand-apple');
-    expect(ids.get('A/B Tech')).toBe('r1-brand-a-b-tech');
-    expect(ids.get('A B Tech')).toBe('r1-brand-a-b-tech-2');
-    expect(ids.get('---')).toBe('r1-brand-option');
+    expect(ids.get('A/B Tech')).toBe('r1-brand-option-a-b-tech');
+    expect(ids.get('A B Tech')).toBe('r1-brand-option-a-b-tech-2');
+    expect(ids.get('A B Tech-2')).toBe('r1-brand-option-a-b-tech-2-2');
+    expect(ids.get('Search')).toBe('r1-brand-option-search');
+    expect(ids.get('---')).toBe('r1-brand-option-option');
+
+    const allIds = [...ids.values(), fieldIds.brandSearch];
+    expect(new Set(allIds).size).toBe(allIds.length);
   });
 });

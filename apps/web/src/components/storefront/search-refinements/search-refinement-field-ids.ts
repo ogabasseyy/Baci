@@ -20,23 +20,28 @@ function slugifyBrandOption(brand: string): string {
 
 /**
  * Builds deterministic, filter-stable element IDs for brand checkboxes from
- * the full deduplicated brand list, appending a numeric suffix on slug
- * collisions so filtering never shifts an existing option's ID.
+ * the full deduplicated brand list under a dedicated `-brand-option-`
+ * namespace, tracking all assigned IDs so slug collisions (including brands
+ * ending in `-2` or named `Search`) never collide or shift while filtering.
  */
 export function buildSearchRefinementBrandIds(
   prefix: string,
   brands: readonly string[]
 ): Map<string, string> {
   const ids = new Map<string, string>();
-  const slugCounts = new Map<string, number>();
+  const usedIds = new Set<string>();
 
   for (const brand of brands) {
     if (ids.has(brand)) continue;
-    const baseSlug = slugifyBrandOption(brand);
-    const count = (slugCounts.get(baseSlug) ?? 0) + 1;
-    slugCounts.set(baseSlug, count);
-    const suffix = count === 1 ? baseSlug : `${baseSlug}-${count}`;
-    ids.set(brand, `${prefix}-brand-${suffix}`);
+    const baseId = `${prefix}-brand-option-${slugifyBrandOption(brand)}`;
+    let candidate = baseId;
+    let suffix = 2;
+    while (usedIds.has(candidate)) {
+      candidate = `${baseId}-${suffix}`;
+      suffix += 1;
+    }
+    usedIds.add(candidate);
+    ids.set(brand, candidate);
   }
 
   return ids;

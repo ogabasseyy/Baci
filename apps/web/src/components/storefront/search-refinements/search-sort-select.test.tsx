@@ -28,4 +28,14 @@ describe('search sort select', () => {
     );
     expect(screen.getByText('Updating results…')).toBeInTheDocument();
   });
+  it('falls back to Relevance when given an unknown sort value', () => {
+    render(
+      <SearchSortSelect
+        sort={'unknown_sort' as never}
+        pending={false}
+        onSortChange={() => {}}
+      />
+    );
+    expect(screen.getByText('Sort: Relevance')).toBeInTheDocument();
+  });
 });

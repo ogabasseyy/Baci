@@ -25,7 +25,8 @@ it('seals the evidence with authenticated encryption bound to the merchant order
   const decipher = createDecipheriv(
     'aes-256-gcm',
     Buffer.from(evidenceKey, 'hex'),
-    Buffer.from(iv ?? '', 'base64url')
+    Buffer.from(iv ?? '', 'base64url'),
+    { authTagLength: 16 }
   );
   decipher.setAuthTag(Buffer.from(tag ?? '', 'base64url'));
   decipher.setAAD(Buffer.from(orderId));

@@ -1,4 +1,3 @@
-import type { PublicCatalog, RouteState } from '@baci/shared/experience';
 import { type ComponentType, Fragment, type ReactElement } from 'react';
 import { matchCategorizedStorefrontProductAlias } from './categorized-product-alias';
 import {
@@ -6,6 +5,11 @@ import {
   type ExperienceCspAllowlistInput,
 } from './csp-allowlist';
 import type { AnyDefinedStorefrontSection } from './define-section';
+import {
+  normalizeEntryProps,
+  type StorefrontBridgeProps,
+  type StorefrontEntryProps,
+} from './normalize-bridge-props';
 import {
   matchStorefrontRoute,
   type StorefrontDeclaredView,
@@ -23,7 +27,9 @@ import {
 export {
   matchCategorizedStorefrontProductAlias,
   matchStorefrontRoute,
+  type StorefrontBridgeProps,
   type StorefrontDeclaredView,
+  type StorefrontEntryProps,
   type StorefrontFacetBucket,
   type StorefrontFacets,
   type StorefrontProduct,
@@ -70,107 +76,9 @@ export interface DefinedStorefrontMetadata {
   readonly sectionTypes: readonly string[];
 }
 
-export interface StorefrontBridgeProps {
-  route: RouteState;
-  catalog: PublicCatalog;
-  merchantSlug?: string;
-}
-
-export type StorefrontEntryProps =
-  | StorefrontRenderProps
-  | StorefrontBridgeProps;
-
 export type DefinedStorefrontComponent = ComponentType<StorefrontEntryProps> & {
   readonly storefrontManifest: DefinedStorefrontMetadata;
 };
-
-function inferLocationMerchantSlug(): string {
-  const loc = (
-    globalThis as { location?: { pathname?: string; hostname?: string } }
-  ).location;
-  const pub = /^\/published\/([a-z0-9][a-z0-9-]{0,99})(?:\/|$)/.exec(
-    loc?.pathname ?? ''
-  );
-  if (pub?.[1]) return pub[1];
-  const hostParts = (loc?.hostname ?? '').split('.');
-  const first = hostParts[0] ?? '';
-  return hostParts.length >= 3 &&
-    /^[a-z0-9][a-z0-9-]{0,99}$/.test(first) &&
-    !['www', 'preview', 'builder', 'mcp', 'api'].includes(first)
-    ? first
-    : '';
-}
-
-function normalizeEntryProps(
-  input: StorefrontEntryProps,
-  routes: readonly Readonly<StorefrontRouteDeclaration>[]
-): StorefrontRenderProps {
-  if ('pathname' in input && typeof input.pathname === 'string') return input;
-  const bridge = input as StorefrontBridgeProps;
-  const pathname = bridge.route?.canonicalPath || '/';
-  const matched = matchStorefrontRoute(
-    pathname.split(/[?#]/)[0] || '/',
-    routes
-  );
-  const rawView = bridge.route?.routeId ?? '';
-  const view: StorefrontViewKind = VALID_STOREFRONT_VIEWS.has(rawView)
-    ? (rawView as StorefrontDeclaredView)
-    : (matched?.view ?? 'not_found');
-  const products: StorefrontProduct[] = (bridge.catalog?.products ?? []).map(
-    (p) => ({
-      id: p.id,
-      slug: p.slug,
-      name: p.name,
-      price: p.price,
-      priceNgn: p.price,
-      currency: p.currency,
-      inStock: p.available ?? true,
-      available: p.available ?? true,
-      requiresVariant: p.requiresVariant,
-      image: p.image,
-      canonicalPath: p.canonicalPath,
-      variants: (p.variants ?? []).map((v) => ({
-        id: v.id,
-        label: v.label,
-        price: v.price ?? p.price,
-        priceNgn: v.price ?? p.price,
-        inStock: v.available,
-        available: v.available,
-      })),
-    })
-  );
-  const params = {
-    ...(matched?.params ?? {}),
-    ...(bridge.route?.params ?? {}),
-  };
-  const NON_PRODUCT_PARAM_RE =
-    /^(?:locale|lang|country|category(?:Id|Slug)?|collection(?:Id|Slug)?|department|brand|condition|filter|page)$/;
-  const explicitId = params.productId ?? params.id;
-  const fallbackParam = [...Object.entries(params)]
-    .reverse()
-    .find(([k, v]) => v.length > 0 && !NON_PRODUCT_PARAM_RE.test(k))?.[1];
-  const target =
-    params.productSlug ?? params.handle ?? params.slug ?? fallbackParam ?? '';
-  const productDetail =
-    view !== 'product'
-      ? null
-      : explicitId
-        ? (products.find((p) => p.id === explicitId) ?? null)
-        : target
-          ? (products.find((p) => p.slug === target || p.id === target) ?? null)
-          : null;
-  return {
-    view,
-    pathname,
-    merchantSlug: bridge.merchantSlug || inferLocationMerchantSlug(),
-    title: productDetail?.name ?? 'Storefront',
-    products,
-    facets: { brands: [], conditions: [], totalMatches: products.length },
-    productDetail,
-    publicDataRevision:
-      bridge.route?.publicDataRevision ?? bridge.catalog?.revision ?? '0',
-  };
-}
 
 function DefaultNotFoundView({ pathname }: StorefrontViewProps): ReactElement {
   return (

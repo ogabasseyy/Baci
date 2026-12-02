@@ -1,0 +1,204 @@
+// @vitest-environment node
+import type {
+  ExperienceManifest,
+  PublicBootstrap,
+} from '@baci/shared/experience';
+import { describe, expect, it, vi } from 'vitest';
+import { createProductionPreviewDelivery } from '../../../tools/experience-runner/preview-delivery';
+import { compileExperienceWorkerRelease } from '../../../tools/experience-runner/storefront-compiler-bridge';
+import { digestBytes } from './manifest-digest';
+import { createPreviewVault } from './preview-service';
+import { verifyCompiledWorkerRelease } from './verify-worker-release';
+import {
+  isAllowedPublicCatalogImageUrl,
+  isPublicGlobalIp,
+} from './worker-preview-catalog-images';
+import { consumeWorkerPreviewLaunch } from './worker-preview-launch';
+
+describe('worker-preview CSP-compatible catalog image delivery', () => {
+  it('retains external catalog imageUrls into PreviewVault resources under executionOrigin and blocks SSRF targets', async () => {
+    expect(isPublicGlobalIp('8.8.8.8')).toBe(true);
+    expect(isPublicGlobalIp('127.0.0.1')).toBe(false);
+    expect(isPublicGlobalIp('169.254.169.254')).toBe(false);
+    expect(isPublicGlobalIp('10.0.0.1')).toBe(false);
+    expect(isPublicGlobalIp('::ffff:127.0.0.1')).toBe(false);
+    expect(
+      isAllowedPublicCatalogImageUrl('http://cdn.usebaci.com/a.png')
+    ).toBeNull();
+    expect(
+      isAllowedPublicCatalogImageUrl('https://localhost/a.png')
+    ).toBeNull();
+    expect(
+      isAllowedPublicCatalogImageUrl('https://127.0.0.1/a.png')
+    ).toBeNull();
+    expect(
+      isAllowedPublicCatalogImageUrl('https://cdn.usebaci.com/products/p1.webp')
+    ).not.toBeNull();
+
+    const manifest: ExperienceManifest = {
+      format: 'baci.experience/v2',
+      runtime: 'react-browser-sandbox/v1',
+      sdkVersion: 'commerce-bridge/v1',
+      entry: 'src/App.tsx',
+      files: [
+        {
+          path: 'src/App.tsx',
+          content: `import { useAssetUrl } from '@baci/experience-sdk';
+interface Props { products?: Array<{ slug: string; imageUrl?: string; image?: { assetId: string } | null }>; }
+export default function CatalogImgApp({ products = [] }: Props) {
+  const first = products[0];
+  const assetSrc = useAssetUrl(first?.image?.assetId ?? '');
+  return (<main><img id="prod-img" src={assetSrc || first?.imageUrl || ''} alt="Phone" /></main>);
+}`,
+        },
+      ],
+      packages: [
+        { name: 'react', versionRef: 'platform-pinned' },
+        { name: '@baci/experience-sdk', versionRef: 'platform-pinned' },
+      ],
+      routes: [{ path: '/', view: 'home' }],
+      assets: [],
+      capabilities: ['catalog.read'],
+    };
+
+    const release = verifyCompiledWorkerRelease(
+      await compileExperienceWorkerRelease({
+        manifest,
+        merchantSlug: 'orbit-gadgets',
+        mode: 'full-code',
+        hostOrigin: 'https://orbit-gadgets.mybaci.store',
+        previewOrigin: 'https://builder.usebaci.com',
+      })
+    );
+
+    const executionOrigin = 'https://output.baci-runtime.test';
+    const vault = createPreviewVault({
+      origin: executionOrigin,
+      now: Date.now,
+      isActive: async () => true,
+    });
+    const delivery = createProductionPreviewDelivery({
+      vault,
+      executionOrigin,
+      hostOrigins: ['https://builder.usebaci.com'],
+    });
+
+    const jsBytes = Buffer.from(release.clientCode, 'utf8');
+    const ref = vault.create({
+      ownerId: '10000000-0000-4000-8000-000000000001',
+      merchantId: '20000000-0000-4000-8000-000000000001',
+      bindingId: '30000000-0000-4000-8000-000000000099',
+      buildDigest: 'f'.repeat(64),
+      files: [
+        {
+          path: 'app.js',
+          mime: 'text/javascript',
+          bytes: jsBytes,
+          digest: digestBytes(jsBytes),
+        },
+      ],
+    });
+
+    const externalImageUrl =
+      'https://project.supabase.co/storage/v1/object/public/products/orbit-phone.webp';
+    const fakeWebpBytes = Buffer.from('RIFF_WEBP_TEST_IMAGE');
+
+    const anonClient = {
+      rpc: vi.fn(async () => ({
+        data: {
+          merchantId: '20000000-0000-4000-8000-000000000001',
+          generation: 1,
+          availabilityGeneration: 1,
+          categoryExists: true,
+          products: [
+            {
+              id: 'prod-1',
+              slug: 'orbit-phone',
+              name: 'Orbit Phone',
+              price: 850000,
+              priceNgn: 850000,
+              currency: 'NGN',
+              available: true,
+              inStock: true,
+              imageUrl: externalImageUrl,
+              imageAlt: 'Orbit Phone',
+              variants: [],
+            },
+          ],
+          facets: { brands: [], conditions: [], totalMatches: 1 },
+        },
+        error: null,
+      })),
+    } as never;
+
+    const bootstrap: PublicBootstrap = {
+      merchantSlug: 'orbit-gadgets',
+      assets: {},
+      capabilities: ['catalog.read'],
+      currency: 'NGN',
+      route: {
+        epoch: 1,
+        routeId: 'home',
+        canonicalPath: '/',
+        params: {},
+        publicDataRevision: '1',
+      },
+      catalog: { revision: '1', products: [] },
+    };
+
+    const launch = await consumeWorkerPreviewLaunch(
+      {
+        merchantId: '20000000-0000-4000-8000-000000000001',
+        actorUserId: '10000000-0000-4000-8000-000000000001',
+        supabase: {
+          auth: {
+            getUser: async () => ({
+              data: { user: { id: '10000000-0000-4000-8000-000000000001' } },
+              error: null,
+            }),
+          },
+          rpc: async () => ({ data: true, error: null }),
+        } as never,
+      },
+      {
+        buildId: '40000000-0000-4000-8000-000000000099',
+        buildDigest: 'f'.repeat(64),
+        manifest,
+        routeId: '/',
+        ref,
+        release,
+      },
+      vault,
+      {
+        merchantSlug: 'orbit-gadgets',
+        anonClient,
+        bootstrap: async () => bootstrap,
+        fetchCatalogImage: async (url) =>
+          url === externalImageUrl
+            ? { bytes: fakeWebpBytes, mime: 'image/webp' }
+            : null,
+      }
+    );
+
+    // Deliver index.html through createProductionPreviewDelivery and verify zero external img-src URLs remain
+    const docRes = await delivery(new Request(launch.src));
+    expect(docRes.status).toBe(200);
+    expect(docRes.headers.get('content-security-policy')).toContain(
+      `img-src ${executionOrigin}`
+    );
+    const html = await docRes.text();
+    expect(html).not.toContain('https://project.supabase.co');
+
+    const imgMatch =
+      /<img id="prod-img" src="(https:\/\/output\.baci-runtime\.test\/resource\/[a-f0-9]{64}\/assets\/catimg-[a-f0-9]{24})"/.exec(
+        html
+      );
+    expect(imgMatch?.[1]).toBeTruthy();
+
+    // Deliver the retained catalog image resource through createProductionPreviewDelivery
+    const imgRes = await delivery(new Request(imgMatch?.[1] ?? ''));
+    expect(imgRes.status).toBe(200);
+    expect(imgRes.headers.get('content-type')).toBe('image/webp');
+    expect(Buffer.from(await imgRes.arrayBuffer())).toEqual(fakeWebpBytes);
+  });
+});

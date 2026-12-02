@@ -13,6 +13,10 @@ import type { PreviewVault } from './preview-service';
 import { buildPublicBootstrap } from './public-bootstrap';
 import type { VerifiedWorkerRelease } from './verify-worker-release';
 import { createBootstrapEdgeCatalogClient } from './worker-preview-catalog-client';
+import {
+  type CatalogImageFetcher,
+  retainWorkerPreviewCatalogImages,
+} from './worker-preview-catalog-images';
 import { createWorkerPreviewSessionRegistry } from './worker-preview-session-registry';
 import {
   injectWorkerPreviewBootstrapState,
@@ -49,6 +53,7 @@ export async function consumeWorkerPreviewLaunch(
     merchantSlug?: string;
     anonClient?: SupabaseClient;
     renderTimeoutMs?: number;
+    fetchCatalogImage?: CatalogImageFetcher;
     bootstrap(
       ctx: ExperienceContext,
       manifest: ExperienceManifest,
@@ -58,10 +63,11 @@ export async function consumeWorkerPreviewLaunch(
 ) {
   const deadlineMs = options.renderTimeoutMs ?? 5000;
   let bootstrap: PublicBootstrap | undefined;
+  const declaredAssetIds = new Set(input.manifest.assets.map((a) => a.assetId));
   const launch = await vault.consumePrerender(
     ctx.actorUserId,
     input.ref,
-    async (resources) => {
+    async (resources, registerAsset) => {
       const fresh = await options.bootstrap(ctx, input.manifest, input.routeId);
       const merchantSlug =
         fresh.merchantSlug ??
@@ -178,6 +184,14 @@ export async function consumeWorkerPreviewLaunch(
         assetEntries,
         catalogClient
       );
+      rewritten = await retainWorkerPreviewCatalogImages({
+        html: rewritten,
+        previewCatalog,
+        assetEntries,
+        declaredAssetIds,
+        registerAsset,
+        fetchCatalogImage: options.fetchCatalogImage,
+      });
       rewritten = injectWorkerPreviewBootstrapState(
         rewritten,
         previewCatalog,

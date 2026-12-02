@@ -18,8 +18,21 @@ export function isLocalPlaceholderImageSrc(src: unknown): boolean {
     return false;
   }
 
-  const normalizedPath = src.trim().split(/[?#]/, 1)[0];
-  return normalizedPath === PLACEHOLDER_IMAGE;
+  const trimmed = src.trim();
+  const normalizedPath = trimmed.split(/[?#]/, 1)[0];
+  if (normalizedPath === PLACEHOLDER_IMAGE) {
+    return true;
+  }
+
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    try {
+      return new URL(trimmed).pathname === PLACEHOLDER_IMAGE;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
 }
 
 export function resolveRenderablePlaceholderSrc<T>(src: T): T | string {

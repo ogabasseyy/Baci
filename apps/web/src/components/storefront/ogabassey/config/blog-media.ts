@@ -23,6 +23,9 @@ export const BLOG_HERO_IMAGE_QUALITY = 35;
  * Keep this aligned with the preload hint so the browser selects the same
  * responsive candidate it discovers early.
  */
+// Intentional Slow-4G LCP underspec on mobile (<769px): capping to `250px`
+// yields ~2.1x effective DPR on a 358px slot and selects `750w` AVIF at q=35
+// (12.7 KB) instead of `1080w` at q=50 (34.4 KB) without reducing desktop sharpness.
 export const BLOG_POST_HERO_IMAGE_SIZES =
   '(max-width: 768px) 250px, (max-width: 1200px) calc(100vw - 112px), 1056px';
 
@@ -56,6 +59,9 @@ export const BLOG_POST_HERO_IMAGE_HEIGHT = 675;
  * - Tablet/Desktop (768px - 1440px): 1.5rem padding per side -> calc(100vw - 3rem)
  * - Desktop (>1440px): max-width container capped at 1400px (`1440w`/`1920w`)
  */
+// Intentional Slow-4G LCP underspec on mobile (<768px): capping to `250px`
+// yields ~2.1x effective DPR on a 358px slot and selects `750w` AVIF at q=35
+// (12.7 KB) instead of `1080w` at q=50 (34.4 KB) without reducing desktop sharpness.
 export const BLOG_LISTING_FEATURED_IMAGE_SIZES =
   '(max-width: 767px) 250px, (max-width: 1440px) calc(100vw - 3rem), 1400px';
 

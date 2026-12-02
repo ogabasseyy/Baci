@@ -166,6 +166,7 @@ export const STOREFRONT_EDGE_INVENTORY_ROUTING_INPUT_PATHS = [
   'apps/web/src/config/storefront-metadata-cache-bots.ts',
   'apps/web/src/config/storefront-route-segments.ts',
   'apps/web/src/config/cdn.ts',
+  'apps/web/src/lib/ad-txt-host.ts',
   'apps/web/src/lib/domain-cache-simple.ts',
   'apps/web/src/lib/domain-cache-database.ts',
   'apps/web/src/lib/domain-cache-resolution.ts',

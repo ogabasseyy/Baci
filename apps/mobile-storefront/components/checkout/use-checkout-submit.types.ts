@@ -34,6 +34,7 @@ export interface UseCheckoutSubmitParams {
   onShippingQuoteRejected?: () => void;
   accountPassword: string;
   appliedDiscountCode?: string | null;
+  billingCompanyName?: string;
   availablePaymentMethods: PaymentMethodType[];
   clearCart: () => void | Promise<void>;
   currentShippingQuoteContextKey: string;

@@ -22,4 +22,6 @@ export interface PaymentOptionsPanelProps {
   podEligible?: boolean;
   podLoading?: boolean;
   podReasonMessage?: string | null;
+  billingCompanyName?: string;
+  setBillingCompanyName?: (v: string) => void;
 }

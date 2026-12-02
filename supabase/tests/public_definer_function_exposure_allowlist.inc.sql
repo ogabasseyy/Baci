@@ -263,6 +263,8 @@ SELECT * FROM (VALUES
   ('public.oxygen_storefront_pilot_available(uuid)',
    'public storefront/feed read; anon-safe boolean display hint when mode=open'),
   ('public.check_pay_on_delivery_catalog_eligibility_v1(uuid,jsonb,text,numeric)',
-   'public storefront/feed read; anon-safe POD catalog eligibility projection')
+   'public storefront/feed read; anon-safe POD catalog eligibility projection'),
+  ('public.set_storefront_order_billing_company(uuid,uuid,text,text)',
+   'guest or bearer flow; tracking token verified in the body, 10-minute invoice creation window')
 ) AS allowlist(signature, reason);
 ALTER TABLE definer_exposure_allowlist ADD PRIMARY KEY (signature);

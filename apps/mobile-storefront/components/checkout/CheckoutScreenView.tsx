@@ -47,8 +47,7 @@ import { walletFundedTransferSubmitParams } from './wallet-funded-transfer-submi
 export function CheckoutScreenView({
   prizeSimulation,
 }: CheckoutScreenViewProps = {}) {
-  // Reconcile lines stamped pending while the setting was unknown: a
-  // cold deep link to /checkout never mounts the tab layout's warm-up.
+  // Reconcile pending lines on cold deep links to /checkout.
   useWarmMerchantPaymentSettings();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
@@ -90,7 +89,6 @@ export function CheckoutScreenView({
     watchedCity,
     watchedState,
   } = addressState;
-  const { handleSubmit, setValue } = form;
   const {
     currentShippingQuoteContextKey,
     deliveryFee,
@@ -151,6 +149,7 @@ export function CheckoutScreenView({
     invalidateShippingQuote: shipping.invalidateShippingQuote,
     accountPassword,
     appliedDiscountCode: compatibleDiscount?.code ?? null,
+    billingCompanyName: paymentController.billingCompanyName,
     availablePaymentMethods,
     clearCart,
     currentShippingQuoteContextKey,
@@ -189,13 +188,12 @@ export function CheckoutScreenView({
     walletBalance,
     ...walletFundedTransferSubmitParams(paymentController),
     walletSelection,
-    handleSubmit,
+    handleSubmit: form.handleSubmit,
     setIsContactCollapsed: savedAddressState.setIsContactCollapsed,
     setIsDeliveryCollapsed: savedAddressState.setIsDeliveryCollapsed,
-    setValue,
+    setValue: form.setValue,
     step,
   });
-  const { scopedGroupBlocked } = podScope;
   return (
     <AddressSuggestionsProvider>
       {process.env.EXPO_PUBLIC_CHECKOUT_REPLAY_ENABLED === 'true' &&
@@ -258,7 +256,7 @@ export function CheckoutScreenView({
           <CheckoutBottomAction
             animatedCtaArrowStyle={animatedCtaArrowStyle}
             canContinue={isCheckoutScreenContinueReady({
-              scopedGroupBlocked,
+              scopedGroupBlocked: podScope.scopedGroupBlocked,
               step,
               selectedPayment,
               addressState,
@@ -273,7 +271,7 @@ export function CheckoutScreenView({
             itemCount={items.length}
             onContinue={handleContinue}
             onPlaceOrder={handlePlaceOrder}
-            scopedGroupBlocked={scopedGroupBlocked}
+            scopedGroupBlocked={podScope.scopedGroupBlocked}
             selectedPayment={selectedPayment}
             prizeCheckout={!prizeSimulation && isPrizeOnlyCheckout(items)}
             prizeSimulation={Boolean(prizeSimulation)}

@@ -25,6 +25,7 @@ export interface CheckoutSnapshot {
 
 interface BuildOrderRequestParams {
   address: ShippingAddressInput;
+  billingCompanyName?: string;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -172,6 +173,7 @@ export function mapCartItemsToOrderItems(
 
 export function buildCheckoutOrderRequest({
   address,
+  billingCompanyName,
   customerEmail,
   customerName,
   customerPhone,
@@ -200,10 +202,16 @@ export function buildCheckoutOrderRequest({
       (deliveryMethod === 'pickup_station' &&
         isProviderStationPickupQuote(selectedQuote)));
 
+  const trimmedBillingCompanyName =
+    paymentMethodForOrder === 'invoice' ? billingCompanyName?.trim() || '' : '';
+
   return {
     customer_email: customerEmail,
     customer_name: customerName,
     customer_phone: customerPhone,
+    ...(trimmedBillingCompanyName
+      ? { billing_company_name: trimmedBillingCompanyName }
+      : {}),
     items: mapCartItemsToOrderItems(itemsSnapshot, sharedCartBinding),
     ...(sharedCartBinding ? { shared_cart: sharedCartBinding } : {}),
     subtotal: snapshot.subtotal,

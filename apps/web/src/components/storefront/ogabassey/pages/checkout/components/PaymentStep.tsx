@@ -53,6 +53,8 @@ interface PaymentStepProps {
     contact: string;
     note: string;
   }) => void;
+  billingCompanyName?: string;
+  setBillingCompanyName?: (v: string) => void;
   dva: { isInitializingDva: boolean };
   newsletterOptIn: boolean;
   setNewsletterOptIn: (v: boolean) => void;
@@ -91,6 +93,8 @@ export function PaymentStep({
   isProcessing,
   isPayForMeValid,
   isDeliveryValid,
+  billingCompanyName,
+  setBillingCompanyName,
   newsletterOptIn,
   setNewsletterOptIn,
   handlePlaceOrder,
@@ -227,6 +231,8 @@ export function PaymentStep({
         podEligible={podEligible}
         podLoading={podLoading}
         podReasonMessage={podReasonMessage}
+        billingCompanyName={billingCompanyName}
+        setBillingCompanyName={setBillingCompanyName}
       />
 
       {/* Mobile/Inline Place Order Button for Payment Step */}

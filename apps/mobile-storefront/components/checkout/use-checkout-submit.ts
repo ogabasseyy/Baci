@@ -36,6 +36,7 @@ export function useCheckoutSubmit({
   onRedvaultOrder,
   onShippingQuoteRejected,
   appliedDiscountCode,
+  billingCompanyName,
   availablePaymentMethods,
   clearCart,
   currentShippingQuoteContextKey,
@@ -178,6 +179,7 @@ export function useCheckoutSubmit({
       const submittedOrder = await createOrSubmitCheckoutOrder({
         address,
         appliedDiscountCode,
+        billingCompanyName,
         boundItemsSnapshot,
         checkoutGeneration: checkoutGenerationSnapshot,
         customerEmail,
@@ -245,38 +247,34 @@ export function useCheckoutSubmit({
         getFullyPaidStoreCreditPaymentMethod(orderResponse) ?? selectedPayment;
       const orderNumber =
         order.order_number || order.id.slice(0, 8).toUpperCase();
-      if (
-        await completeSubmittedOrder({
-          accountPassword,
-          address,
-          checkoutCartIdentity: submittedCart.checkoutCartIdentity,
-          checkoutGeneration: submittedGeneration.current(),
-          clearCart,
-          completedPaymentMethod,
-          customer,
-          customerEmail,
-          customerName,
-          customerPhone,
-          isAuthenticated,
-          isMountedRef,
-          isOrderInFlight,
-          itemsSnapshot: boundItemsSnapshot,
-          merchantId,
-          onRedvaultOrder,
-          order,
-          orderNumber,
-          orderResponse,
-          saveAsDefaultAddress,
-          saveDetails,
-          selectedPayment,
-          selectedSavedAddressId,
-          setIsProcessing,
-          snapshot,
-          ...finalization,
-        })
-      ) {
-        return;
-      }
+      await completeSubmittedOrder({
+        accountPassword,
+        address,
+        checkoutCartIdentity: submittedCart.checkoutCartIdentity,
+        checkoutGeneration: submittedGeneration.current(),
+        clearCart,
+        completedPaymentMethod,
+        customer,
+        customerEmail,
+        customerName,
+        customerPhone,
+        isAuthenticated,
+        isMountedRef,
+        isOrderInFlight,
+        itemsSnapshot: boundItemsSnapshot,
+        merchantId,
+        onRedvaultOrder,
+        order,
+        orderNumber,
+        orderResponse,
+        saveAsDefaultAddress,
+        saveDetails,
+        selectedPayment,
+        selectedSavedAddressId,
+        setIsProcessing,
+        snapshot,
+        ...finalization,
+      });
     } catch (error) {
       if (!rollbackCaptureInconclusive) {
         await restoreEmptiedCheckoutCart({

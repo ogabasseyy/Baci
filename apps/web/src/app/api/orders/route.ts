@@ -105,6 +105,7 @@ import { finishBankCardOfferOrder } from './finish-bank-card-offer-order';
 import { rejectMobileOxygenCreditCombination } from './mobile-oxygen-order-admission';
 import { resolveOrderCreationMerchant } from './order-creation-merchant';
 import { authenticateOrderRequest } from './order-request-auth';
+import { persistInvoiceBillingCompany } from './persist-invoice-billing-company';
 import { prepareBankCardOfferOrder } from './prepare-bank-card-offer-order';
 import { replayAdmittedOxygenOrder } from './replay-admitted-oxygen-order';
 import { resolveOrderCartAuthority } from './resolve-order-cart-authority';
@@ -515,6 +516,7 @@ export async function POST(request: NextRequest) {
       shipping_address,
       source,
       notes,
+      billing_company_name,
       delivery_method,
       airport_type,
       // Ad tracking data for offline conversions
@@ -2692,6 +2694,14 @@ export async function POST(request: NextRequest) {
         );
       }
     }
+
+    await persistInvoiceBillingCompany({
+      supabase,
+      order,
+      merchantId: merchant_id,
+      effectivePaymentMethod,
+      billingCompanyName: billing_company_name,
+    });
 
     // Stamp the merchant-rate fulfillment provider post-create. Mirrors the
     // self-fulfill flow, which also writes orders.shipping_provider via an

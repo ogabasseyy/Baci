@@ -99,6 +99,7 @@ export function HeroUtilityPanelGate({
       // import the chunk on hydration, mid-LCP. Activation waits for the
       // shopper's first interaction or the post-LCP signal instead.
       deferUntilLcp: true,
+      postLcpDelayMs: 150,
     });
   const [hasInteracted, setHasInteracted] = useState(false);
   const [pendingUtilityTab, setPendingUtilityTab] =

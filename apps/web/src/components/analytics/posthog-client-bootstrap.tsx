@@ -11,8 +11,10 @@ import {
   scheduleIdleBoot,
 } from '@/lib/posthog/schedule-idle-boot';
 import { waitForLcpWindowEnd } from '@/lib/posthog/wait-for-lcp';
+import { waitForPostLcpTurn } from '@/lib/posthog/wait-for-post-lcp-turn';
 
 const postHogBrowserEnv = getPostHogBrowserEnv();
+const POSTHOG_POST_LCP_STAGGER_MS = 500;
 
 /**
  * Boot the browser PostHog client for `currentPathname`. On a public blog path
@@ -24,7 +26,8 @@ async function bootPostHogForPathname(
   currentPathname: string,
   isCancelled: () => boolean,
   idleReason?: IdleBootReason,
-  getCurrentPathname: () => string | undefined = () => currentPathname
+  getCurrentPathname: () => string | undefined = () => currentPathname,
+  abortSignal?: AbortSignal
 ): Promise<void> {
   const isPublicBlog = isPublicBlogPathname(currentPathname, {
     hostname: globalThis.location?.hostname,
@@ -52,6 +55,15 @@ async function bootPostHogForPathname(
     // instrumentation for the new route.
     if (idleReason !== 'interaction' && !hasPostHogBrowserInitialized()) {
       await waitForLcpWindowEnd();
+      if (isCancelled()) {
+        return;
+      }
+      // Yield an extra idle turn past the UI island hydrations so PostHog's
+      // bundle parse/init does not collide with them in the same frame.
+      await waitForPostLcpTurn(POSTHOG_POST_LCP_STAGGER_MS, {
+        signal: abortSignal,
+        useIdleCallback: true,
+      });
     }
     if (isCancelled()) {
       return;
@@ -140,6 +152,7 @@ export function PostHogClientBootstrap() {
   // never needs to be a dependency here.
   useEffect(() => {
     cancelledRef.current = false;
+    const abortController = new AbortController();
     const isCancelled = () => cancelledRef.current;
 
     const cancelIdleBoot = scheduleIdleBoot((reason) => {
@@ -151,13 +164,15 @@ export function PostHogClientBootstrap() {
           currentPathname,
           isCancelled,
           reason,
-          () => pathnameRef.current ?? globalThis.location?.pathname
+          () => pathnameRef.current ?? globalThis.location?.pathname,
+          abortController.signal
         );
       }
     });
 
     return () => {
       cancelledRef.current = true;
+      abortController.abort();
       cancelIdleBoot();
     };
   }, []);

@@ -2,12 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getStoredConsent, updateConsentMode } from '@/lib/consent-mode';
+import { waitForLcpWindowEnd } from '@/lib/posthog/wait-for-lcp';
 
 import {
   COOKIE_CONSENT_KEY,
   type CookiePreferences,
 } from './cookie-consent-types';
 import { parseCookiePreferences } from './parse-cookie-preferences';
+
+const POST_LCP_CONSENT_DELAY_MS = 2500;
 
 const defaultPreferences: CookiePreferences = {
   necessary: true,
@@ -29,11 +32,54 @@ export function useCookieConsentController() {
   useEffect(() => {
     // Check if consent has already been given
     const savedConsent = parseCookiePreferences(getStoredConsent());
-    if (!savedConsent) {
-      // Small delay to prevent flash on page load
-      const timer = setTimeout(() => setIsVisible(true), 1000);
-      return () => clearTimeout(timer);
+    if (savedConsent) {
+      return;
     }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const cleanupListeners = () => {
+      window.removeEventListener('pointerdown', showPrompt);
+      window.removeEventListener('keydown', showPrompt);
+    };
+
+    const showPrompt = () => {
+      if (cancelled) {
+        return;
+      }
+      cancelled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      cleanupListeners();
+      setIsVisible(true);
+    };
+
+    window.addEventListener('pointerdown', showPrompt, {
+      once: true,
+      passive: true,
+    });
+    window.addEventListener('keydown', showPrompt, { once: true });
+
+    // Defer cold-load consent prompt until after LCP settles + 2.5s so the
+    // backdrop-blur dialog never competes with hydration or obscures links
+    // during Lighthouse audits. First user interaction still opens it immediately.
+    void waitForLcpWindowEnd().then(() => {
+      if (cancelled) {
+        return;
+      }
+      timer = setTimeout(showPrompt, POST_LCP_CONSENT_DELAY_MS);
+    });
+
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+      cleanupListeners();
+    };
   }, []);
 
   // Clean up exit animation timer on unmount

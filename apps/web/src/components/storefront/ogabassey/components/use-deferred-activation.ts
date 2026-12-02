@@ -2,6 +2,7 @@
 
 import type React from 'react';
 import { startTransition, useEffect, useState } from 'react';
+import { armDeferredPostLcpTriggers } from './deferred-post-lcp-triggers';
 
 export interface DeferredActivationOptions {
   timeoutMs?: number;
@@ -9,6 +10,10 @@ export interface DeferredActivationOptions {
   activateOnIdle?: boolean;
   activateOnInteraction?: boolean;
   activateOnScroll?: boolean;
+  /** Immediately activates when true (e.g. when cart drawer opens). */
+  activateImmediately?: boolean;
+  /** Delays arming timeoutMs and viewportTargetRef until LCP settles. */
+  deferTimeoutUntilLcp?: boolean;
   deferInteractionActivationUntilNextPaint?: boolean;
   /**
    * When true, touch pointer gestures (`pointerType === 'touch'`, `touchstart`,
@@ -25,6 +30,9 @@ export interface DeferredActivationOptions {
    * existing callers.
    */
   interactionTargetRef?: React.RefObject<HTMLElement | null>;
+  /** Optional element observed with IntersectionObserver to activate on approach. */
+  viewportTargetRef?: React.RefObject<HTMLElement | null>;
+  viewportRootMargin?: string;
 }
 
 export function useDeferredActivation({
@@ -33,9 +41,13 @@ export function useDeferredActivation({
   activateOnIdle = true,
   activateOnInteraction = true,
   activateOnScroll = false,
+  activateImmediately = false,
+  deferTimeoutUntilLcp = false,
   deferInteractionActivationUntilNextPaint = false,
   ignoreTouchInteraction = false,
   interactionTargetRef,
+  viewportTargetRef,
+  viewportRootMargin = '400px 0px',
 }: DeferredActivationOptions) {
   const [isActivated, setIsActivated] = useState(false);
 
@@ -48,6 +60,9 @@ export function useDeferredActivation({
     if (!enabled) {
       setIsActivated(false);
     }
+  }
+  if (activateImmediately && enabled && !isActivated) {
+    setIsActivated(true);
   }
 
   useEffect(() => {
@@ -198,8 +213,13 @@ export function useDeferredActivation({
       scheduleIdleActivation();
     };
 
-    const timeoutId =
-      timeoutMs > 0 ? window.setTimeout(activate, timeoutMs) : undefined;
+    const disarmPostLcpTriggers = armDeferredPostLcpTriggers({
+      timeoutMs,
+      deferTimeoutUntilLcp,
+      viewportTargetRef,
+      viewportRootMargin,
+      onActivate: activate,
+    });
 
     if (activateOnIdle) {
       if (document.readyState === 'complete') {
@@ -233,7 +253,7 @@ export function useDeferredActivation({
 
     return () => {
       cancelled = true;
-      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      disarmPostLcpTriggers();
       if (idleCallbackId !== undefined) {
         if (typeof window.cancelIdleCallback === 'function') {
           window.cancelIdleCallback(idleCallbackId);
@@ -252,11 +272,14 @@ export function useDeferredActivation({
     activateOnInteraction,
     activateOnScroll,
     deferInteractionActivationUntilNextPaint,
+    deferTimeoutUntilLcp,
     enabled,
     ignoreTouchInteraction,
     interactionTargetRef,
     isActivated,
     timeoutMs,
+    viewportRootMargin,
+    viewportTargetRef,
   ]);
 
   return isActivated;

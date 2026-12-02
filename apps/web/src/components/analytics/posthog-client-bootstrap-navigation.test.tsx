@@ -72,18 +72,28 @@ afterEach(() => {
 });
 
 describe('PostHogClientBootstrap navigation', () => {
-  it('waits for the first LCP candidate before booting on idle', async () => {
-    vi.stubGlobal('location', { pathname: '/', href: 'https://usebaci.com/' });
-    const { PostHogClientBootstrap } = await importPostHogClientBootstrap();
+  it('waits for the first LCP candidate and staggers past UI island hydration before booting on idle', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('location', {
+        pathname: '/',
+        href: 'https://usebaci.com/',
+      });
+      const { PostHogClientBootstrap } = await importPostHogClientBootstrap();
 
-    render(<PostHogClientBootstrap />);
+      render(<PostHogClientBootstrap />);
 
-    fireDeferredBoot('idle');
+      fireDeferredBoot('idle');
 
-    await vi.waitFor(() => {
+      await vi.advanceTimersByTimeAsync(499);
+      expect(mocks.waitForLcpWindowEnd).toHaveBeenCalledOnce();
+      expect(mocks.initializePostHogBrowser).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
       expect(mocks.initializePostHogBrowser).toHaveBeenCalledOnce();
-    });
-    expect(mocks.waitForLcpWindowEnd).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('skips the LCP wait when the boot is triggered by an early interaction', async () => {

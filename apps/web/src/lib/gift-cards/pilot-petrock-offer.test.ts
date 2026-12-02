@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { PILOT_PRODUCT_ID } from './get-pilot-gift-card-offer';
 import { readPilotPetrockOffer } from './pilot-petrock-offer';
-import { PILOT_SUPPLIER_USD_CENTS } from './pilot-wallet-config';
 
 const getAccount = vi.hoisted(() => vi.fn());
 vi.mock('../imei-providers/petrock/petrock-client', () => ({
@@ -46,9 +46,39 @@ it.each([
   );
   await expect(
     readPilotPetrockOffer(
-      PILOT_SUPPLIER_USD_CENTS,
+      PILOT_PRODUCT_ID,
       'https://api.petrock.biz',
       'test-token'
     )
   ).resolves.toBe(allowed);
+});
+
+it('checks the supplier product ID, cost and denomination for the US $4 card', async () => {
+  getAccount.mockResolvedValue({
+    ok: true,
+    data: { currency: 'USD', balance: 4.42 },
+  });
+  const productFetch = vi.fn().mockImplementation(async () =>
+    Response.json({
+      data: {
+        currency: 'USD',
+        product: {
+          name: 'PlayStation Gift Card [PSN] USA $4',
+          price: '4.4200',
+          fields: [{ name: 'Quantity' }],
+        },
+      },
+    })
+  );
+  vi.stubGlobal('fetch', productFetch);
+  await expect(
+    readPilotPetrockOffer('3633', 'https://api.petrock.biz', 'test-token')
+  ).resolves.toBe(true);
+  expect(productFetch).toHaveBeenCalledWith(
+    'https://api.petrock.biz/products?product_id=3633',
+    expect.anything()
+  );
+  await expect(
+    readPilotPetrockOffer('2844', 'https://api.petrock.biz', 'test-token')
+  ).resolves.toBe(false);
 });

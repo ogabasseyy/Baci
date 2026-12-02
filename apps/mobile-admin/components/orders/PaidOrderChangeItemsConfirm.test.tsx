@@ -72,8 +72,8 @@ vi.mock('react-native', () => ({
   ),
 }));
 
-function showButton() {
-  render(
+function changeItems() {
+  return (
     <PaidOrderChangeItems
       colors={{} as ThemeColors}
       orderId={id}
@@ -82,6 +82,10 @@ function showButton() {
       formatPrice={(amount) => `₦${amount.toFixed(2)}`}
     />
   );
+}
+
+function showButton() {
+  return render(changeItems());
 }
 
 beforeEach(() => {
@@ -103,7 +107,7 @@ it.each([
 ])('submits the selected verified %s entry with the preview and consent when workspace is fresh=%s', async (method, label, workspaceFresh) => {
   mocks.workspace.mockReturnValue({
     canStart: true,
-    workspaceFresh,
+    workspaceFresh: true,
     canRefund: true,
     confirm: mocks.confirm,
     checkConfirmation: mocks.checkConfirmation,
@@ -130,7 +134,7 @@ it.each([
     bankEvidence: [{ id: bankEvidenceId, amountMinor: 2000000, method }],
   });
   mocks.confirm.mockResolvedValue('confirmed');
-  showButton();
+  const view = showButton();
   fireEvent.click(screen.getByRole('button', { name: 'Change items' }));
   fireEvent.change(
     screen.getByRole('textbox', { name: 'Find a replacement' }),
@@ -154,6 +158,14 @@ it.each([
     })
   );
   if (!workspaceFresh) {
+    mocks.workspace.mockReturnValue({
+      canStart: true,
+      workspaceFresh: false,
+      canRefund: true,
+      confirm: mocks.confirm,
+      checkConfirmation: mocks.checkConfirmation,
+    });
+    view.rerender(changeItems());
     expect(confirmation).toBeDisabled();
     expect(mocks.confirm).not.toHaveBeenCalled();
     return;

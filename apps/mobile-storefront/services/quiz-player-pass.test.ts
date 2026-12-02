@@ -229,4 +229,21 @@ describe('quiz-player-pass and tryEdgeCheckIn', () => {
     ).toBeNull();
     expect(fetch422).toHaveBeenCalledTimes(2);
   });
+
+  it('does not send another merchant pass when merchantId and event mapping are absent', async () => {
+    saveQuizPlayerPass('user-1', VALID_PASS, 'merchant-1');
+    const fetchSpy = jest.fn();
+    global.fetch = fetchSpy as unknown as typeof fetch;
+
+    const result = await tryEdgeCheckIn({
+      mode: 'live',
+      eventId: '99999999-9999-4999-8999-999999999999',
+      expectedUserId: 'user-1',
+      deviceFingerprint: 'a'.repeat(64),
+      body: { termsAccepted: true },
+    });
+
+    expect(result).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

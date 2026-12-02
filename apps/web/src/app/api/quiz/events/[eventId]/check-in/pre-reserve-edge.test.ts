@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { syncOriginAdmissionToEdge } from '@/lib/quiz/quiz-player-pass';
-import { preReserveOriginEdgeAdmission } from './pre-reserve-edge';
+import {
+  finalizePostCommitEdgeAdmission,
+  preReserveOriginEdgeAdmission,
+  reconcileInvalidProjectionOnEdge,
+} from './pre-reserve-edge';
 
 const mocks = vi.hoisted(() => ({
   getQuizInternalCoordinatorSecret: vi.fn(),
   syncOriginAdmissionToEdge: vi.fn(),
+  finalizeOriginAdmissionOnEdge: vi.fn(),
 }));
 
 vi.mock('@/lib/quiz/quiz-edge-config', () => ({
@@ -18,8 +23,38 @@ vi.mock('@/lib/quiz/quiz-player-pass', async (importOriginal) => {
   return {
     ...actual,
     syncOriginAdmissionToEdge: mocks.syncOriginAdmissionToEdge,
+    finalizeOriginAdmissionOnEdge: mocks.finalizeOriginAdmissionOnEdge,
   };
 });
+
+function makeCustomerChain(row: { id: string; email: string } | null) {
+  const spies = {
+    eq: vi.fn(),
+    is: vi.fn(),
+    order: vi.fn(),
+    limit: vi.fn(),
+  };
+  const chain = {
+    eq: (col: string, val: string) => {
+      spies.eq(col, val);
+      return chain;
+    },
+    is: (col: string, val: null) => {
+      spies.is(col, val);
+      return chain;
+    },
+    order: (col: string, opts: { ascending: boolean }) => {
+      spies.order(col, opts);
+      return chain;
+    },
+    limit: (count: number) => {
+      spies.limit(count);
+      return chain;
+    },
+    maybeSingle: async () => ({ data: row, error: null }),
+  };
+  return { chain, spies };
+}
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const USER_ID = '22222222-2222-4222-8222-222222222222';
@@ -42,23 +77,16 @@ describe('preReserveOriginEdgeAdmission', () => {
       error: 'Device already registered on edge',
     });
 
+    const { chain, spies } = makeCustomerChain({
+      id: CUSTOMER_ID,
+      email: 'runner@example.com',
+    });
     const supabase = {
       rpc: vi.fn().mockResolvedValue({
         data: { found: true, merchant_id: MERCHANT_ID, mode: 'live' },
         error: null,
       }),
-      from: vi.fn().mockReturnValue({
-        select: () => ({
-          eq: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({
-                data: { id: CUSTOMER_ID, email: 'runner@example.com' },
-                error: null,
-              }),
-            }),
-          }),
-        }),
-      }),
+      from: vi.fn().mockReturnValue({ select: () => chain }),
     };
 
     const result = await preReserveOriginEdgeAdmission({
@@ -69,6 +97,13 @@ describe('preReserveOriginEdgeAdmission', () => {
       deviceHash: DEVICE_HASH,
       checkInRequestId: REQ_ID,
     });
+
+    expect(spies.is).toHaveBeenCalledWith('deleted_at', null);
+    expect(spies.order).toHaveBeenCalledWith('created_at', {
+      ascending: false,
+    });
+    expect(spies.order).toHaveBeenCalledWith('id', { ascending: false });
+    expect(spies.limit).toHaveBeenCalledWith(1);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -122,5 +157,93 @@ describe('preReserveOriginEdgeAdmission', () => {
       code: 'QUIZ_ADMISSION_SYNC_INVALID_RESPONSE',
     });
     expect(syncOriginAdmissionToEdge).toBeDefined();
+  });
+
+  it('resyncs changed post-commit email with provisional: true before finalization', async () => {
+    mocks.syncOriginAdmissionToEdge.mockResolvedValueOnce({
+      ok: true,
+      reused: true,
+    });
+    mocks.finalizeOriginAdmissionOnEdge.mockResolvedValueOnce(true);
+    const { chain } = makeCustomerChain({
+      id: CUSTOMER_ID,
+      email: 'updated@example.com',
+    });
+    const res = await finalizePostCommitEdgeAdmission({
+      supabase: {
+        rpc: vi.fn(),
+        from: vi.fn().mockReturnValue({ select: () => chain }),
+      },
+      reserved: {
+        customerId: CUSTOMER_ID,
+        merchantId: MERCHANT_ID,
+        coordinatorSecret: 'coord-secret',
+        reused: false,
+      },
+      edgeBaseUrl: 'https://quiz-edge.ogabassey.com',
+      eventId: EVENT_ID,
+      merchantId: MERCHANT_ID,
+      userId: USER_ID,
+      admissionId: '55555555-5555-4555-8555-555555555555',
+      deviceHash: DEVICE_HASH,
+      checkInRequestId: REQ_ID,
+      preReservedEmailHash: 'old-hash',
+      retentionExpiresAtMs: 9_999_999,
+    });
+    expect(res.ok).toBe(true);
+    expect(mocks.syncOriginAdmissionToEdge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provisional: true,
+        checkInRequestId: REQ_ID,
+      })
+    );
+  });
+
+  it('derives reconcile retention from list_quiz_events_v2 or retains indefinitely when unavailable', async () => {
+    mocks.finalizeOriginAdmissionOnEdge.mockResolvedValue(true);
+    const farEndsAt = '2028-06-01T12:00:00.000Z';
+    const reserved = {
+      customerId: CUSTOMER_ID,
+      merchantId: MERCHANT_ID,
+      coordinatorSecret: 'coord-secret',
+      reused: false,
+    };
+
+    await reconcileInvalidProjectionOnEdge({
+      supabase: {
+        rpc: vi.fn().mockResolvedValue({
+          data: { events: [{ id: EVENT_ID, endsAt: farEndsAt }] },
+          error: null,
+        }),
+      },
+      reserved,
+      edgeBaseUrl: 'https://quiz-edge.ogabassey.com',
+      eventId: EVENT_ID,
+      checkInRequestId: REQ_ID,
+      deviceHash: DEVICE_HASH,
+      rawData: { admissionId: 'adm-1' },
+    });
+    expect(mocks.finalizeOriginAdmissionOnEdge).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        retentionExpiresAtMs: Date.parse(farEndsAt) + 7 * 24 * 60 * 60 * 1000,
+      })
+    );
+
+    await reconcileInvalidProjectionOnEdge({
+      supabase: {
+        rpc: vi.fn().mockResolvedValue({ data: null, error: { message: 'e' } }),
+      },
+      reserved,
+      edgeBaseUrl: 'https://quiz-edge.ogabassey.com',
+      eventId: EVENT_ID,
+      checkInRequestId: REQ_ID,
+      deviceHash: DEVICE_HASH,
+      rawData: { admissionId: 'adm-1' },
+    });
+    expect(mocks.finalizeOriginAdmissionOnEdge).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        retentionExpiresAtMs: Number.MAX_SAFE_INTEGER,
+      })
+    );
   });
 });

@@ -144,7 +144,7 @@ describe('edge-admission-release & finalizeOriginAdmissionInShards', () => {
       })
     ).rejects.toMatchObject({
       code: 'QUIZ_ADMISSION_FINALIZE_FAILED',
-      status: 503,
+      status: 409,
     });
 
     // Finalize extends retention to endsAt + 7d on cust, dev, and email shards

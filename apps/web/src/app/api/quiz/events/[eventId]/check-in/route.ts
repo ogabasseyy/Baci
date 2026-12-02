@@ -194,6 +194,7 @@ export async function POST(
   const parsedAdmission = quizEdgeAdmissionRpcResultSchema.safeParse(data);
   if (!parsedAdmission.success) {
     const reconcileRes = await reconcileInvalidProjectionOnEdge({
+      supabase: auth.supabase,
       reserved: preReservedEdge,
       edgeBaseUrl,
       eventId,

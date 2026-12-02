@@ -151,4 +151,83 @@ describe('edge-shard-claim', () => {
       })
     ).toEqual({ ok: true, created: true });
   });
+
+  it('restores promoted provisional unique_owner and customer claims when setAlarm fails', async () => {
+    const provOwner = { ownerId: 'cust-1', provisionalExpiresAtMs: 50_000 };
+    const { storage: ownerStorage, map: ownerMap } = makeStorage(
+      { 'dev:p1': provOwner },
+      { failSetAlarm: true }
+    );
+    await expect(
+      claimAtomicKeyInShard(ownerStorage, {
+        kind: 'unique_owner',
+        key: 'dev:p1',
+        ownerId: 'cust-1',
+        conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+        conflictMessage: 'taken',
+        nowMs: 1_000,
+      })
+    ).rejects.toThrow('alarm failed');
+    expect(ownerMap.get('dev:p1')).toEqual(provOwner);
+
+    const provCust = {
+      admissionId: 'adm-1',
+      customerId: 'cust-1',
+      userId: 'user-1',
+      deviceHash: 'a'.repeat(64),
+      checkInRequestId: 'req-1',
+      admittedAtMs: 1_000,
+      provisional: true,
+      provisionalExpiresAtMs: 31_000,
+    };
+    const { storage: custStorage, map: custMap } = makeStorage(
+      { 'cust:p1': provCust },
+      { failSetAlarm: true }
+    );
+    await expect(
+      claimAtomicKeyInShard(custStorage, {
+        kind: 'finalize_admission',
+        key: 'cust:p1',
+        checkInRequestId: 'req-1',
+        retentionExpiresAtMs: 999_999,
+      })
+    ).rejects.toThrow('alarm failed');
+    expect(custMap.get('cust:p1')).toEqual(provCust);
+  });
+
+  it('merges changed email into an existing provisional reservation on matching checkInRequestId', async () => {
+    const { storage, map } = makeStorage({
+      'cust:p2': {
+        admissionId: 'adm-1',
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: 'a'.repeat(64),
+        normalizedEmailHash: 'e1',
+        checkInRequestId: 'req-1',
+        admittedAtMs: 1_000,
+        provisional: true,
+        provisionalExpiresAtMs: 31_000,
+      },
+    });
+    const res = await claimAtomicKeyInShard(storage, {
+      kind: 'customer_admission',
+      key: 'cust:p2',
+      record: {
+        admissionId: 'adm-1',
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: 'a'.repeat(64),
+        normalizedEmailHash: 'e2',
+        checkInRequestId: 'req-1',
+        admittedAtMs: 2_000,
+        provisional: true,
+        provisionalExpiresAtMs: 32_000,
+      },
+    });
+    expect(res).toMatchObject({ ok: true, reused: true });
+    expect(
+      (map.get('cust:p2') as { normalizedEmailHashes?: string[] })
+        .normalizedEmailHashes
+    ).toEqual(['e1', 'e2']);
+  });
 });

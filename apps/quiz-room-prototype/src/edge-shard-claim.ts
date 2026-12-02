@@ -111,9 +111,9 @@ export async function claimAtomicKeyInShard(
     return next;
   };
 
-  const { outcome, createdNew, previousValue, nextExpiry } = await runAtomic<{
+  const { outcome, mutated, previousValue, nextExpiry } = await runAtomic<{
     outcome: EdgeShardClaimOutcome;
-    createdNew: boolean;
+    mutated: boolean;
     previousValue?: unknown;
     nextExpiry: number;
   }>(storage, async (txn) => {
@@ -122,7 +122,7 @@ export async function claimAtomicKeyInShard(
       if (existing === undefined) await txn.put(req.key, req.nowMs);
       return {
         outcome: { ok: true, created: existing === undefined },
-        createdNew: existing === undefined,
+        mutated: false,
         nextExpiry: await bumpTracked(txn, retAt),
       };
     }
@@ -150,7 +150,7 @@ export async function claimAtomicKeyInShard(
             error: req.conflictMessage,
             status: 409,
           },
-          createdNew: false,
+          mutated: false,
           nextExpiry: retAt,
         };
       }
@@ -162,17 +162,16 @@ export async function claimAtomicKeyInShard(
               provisionalExpiresAtMs: req.provisionalExpiresAtMs,
             }
           : req.ownerId;
-      // Write on creation OR when promoting a provisional owner record to permanent.
-      if (
+      const shouldWrite =
         created ||
-        (typeof rawExisting === 'object' && typeof valueToStore === 'string')
-      ) {
+        (typeof rawExisting === 'object' && typeof valueToStore === 'string');
+      if (shouldWrite) {
         await txn.put(req.key, valueToStore);
       }
       return {
         outcome: { ok: true, created },
-        createdNew: created,
-        ...(created && rawExisting !== undefined
+        mutated: shouldWrite,
+        ...(shouldWrite && rawExisting !== undefined
           ? { previousValue: rawExisting }
           : {}),
         nextExpiry: await bumpTracked(txn, retAt),
@@ -187,14 +186,14 @@ export async function claimAtomicKeyInShard(
             error: req.conflictMessage,
             status: 403,
           },
-          createdNew: false,
+          mutated: false,
           nextExpiry: retAt,
         };
       }
       await txn.put(req.key, req.nowMs);
       return {
         outcome: { ok: true, created: true },
-        createdNew: true,
+        mutated: true,
         nextExpiry: await bumpTracked(txn, retAt),
       };
     }
@@ -205,20 +204,28 @@ export async function claimAtomicKeyInShard(
     try {
       await ensureShardAlarmAt(storage, nextExpiry);
     } catch (alarmError) {
-      if ((createdNew && req.kind !== 'deletion_fence') || retentionAdvanced) {
+      if ((mutated && req.kind !== 'deletion_fence') || retentionAdvanced) {
         await runAtomic(storage, async (txn) => {
-          if (createdNew && req.kind !== 'deletion_fence') {
+          if (mutated && req.kind !== 'deletion_fence') {
             const cur = await txn.get<unknown>(req.key);
             const curOwner =
               typeof cur === 'string'
                 ? cur
                 : (cur as { ownerId?: string } | undefined)?.ownerId;
+            const prevReqId = (previousValue as StoredEdgeAdmission | undefined)
+              ?.checkInRequestId;
+            const curReqId = (cur as StoredEdgeAdmission | undefined)
+              ?.checkInRequestId;
             const matches =
               (req.kind === 'unique_owner' && curOwner === req.ownerId) ||
               (req.kind === 'single_use' && cur === req.nowMs) ||
+              (req.kind === 'finalize_admission' &&
+                curReqId === req.checkInRequestId &&
+                (cur as StoredEdgeAdmission | undefined)?.provisional ===
+                  false) ||
               (req.kind === 'customer_admission' &&
-                (cur as StoredEdgeAdmission | undefined)?.checkInRequestId ===
-                  req.record.checkInRequestId);
+                (curReqId === req.record.checkInRequestId ||
+                  (prevReqId !== undefined && curReqId === prevReqId)));
             if (matches) {
               if (previousValue !== undefined) {
                 await txn.put(req.key, previousValue);

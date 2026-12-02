@@ -134,18 +134,17 @@ const BASE_ADMISSION = {
 describe('POST /api/quiz/events/[eventId]/check-in', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.from.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({
-              data: { id: CUSTOMER_ID, email: 'runner@example.com' },
-              error: null,
-            }),
-          }),
-        }),
+    const customerChain = {
+      eq: () => customerChain,
+      is: () => customerChain,
+      order: () => customerChain,
+      limit: () => customerChain,
+      maybeSingle: async () => ({
+        data: { id: CUSTOMER_ID, email: 'runner@example.com' },
+        error: null,
       }),
-    });
+    };
+    mocks.from.mockReturnValue({ select: () => customerChain });
     mocks.requireQuizUser.mockResolvedValue({
       user: { id: USER_ID },
       authMethod: 'bearer',

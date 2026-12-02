@@ -93,6 +93,7 @@ export async function tryEdgeCheckIn(params: {
 
   const targetMerchant =
     merchantId ?? (await resolveCachedEventMerchant(eventId));
+  if (!targetMerchant) return null;
   const cachedPass = await getCachedQuizPlayerPass(
     expectedUserId,
     targetMerchant

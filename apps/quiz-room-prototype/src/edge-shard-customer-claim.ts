@@ -16,7 +16,7 @@ export function collectEmailHashes(record: StoredEdgeAdmission): string[] {
 function fail(code: string, error: string, status: number, retAt: number) {
   return {
     outcome: { ok: false as const, code, error, status },
-    createdNew: false,
+    mutated: false,
     nextExpiry: retAt,
   };
 }
@@ -28,7 +28,8 @@ export async function handleFinalizeAdmissionInTxn(
   bumpRetention: (txn: Txn, retAt: number) => Promise<number>
 ): Promise<{
   outcome: EdgeShardClaimOutcome;
-  createdNew: boolean;
+  mutated: boolean;
+  previousValue?: unknown;
   nextExpiry: number;
 }> {
   if (
@@ -59,6 +60,7 @@ export async function handleFinalizeAdmissionInTxn(
       retAt
     );
   }
+  let promoted = false;
   if (existing.provisional) {
     if (existing.checkInRequestId !== req.checkInRequestId) {
       return fail(
@@ -74,6 +76,7 @@ export async function handleFinalizeAdmissionInTxn(
       provisional: false,
       provisionalExpiresAtMs: undefined,
     });
+    promoted = true;
   } else if (req.deviceHash && existing.deviceHash !== req.deviceHash) {
     return fail(
       'QUIZ_DEVICE_BINDING_CONFLICT',
@@ -106,9 +109,33 @@ export async function handleFinalizeAdmissionInTxn(
       deviceHash: existing.deviceHash,
       normalizedEmailHashes: activeEmailHashes,
     },
-    createdNew: false,
+    mutated: promoted,
+    ...(promoted ? { previousValue: existing } : {}),
     nextExpiry: await bumpRetention(txn, retAt),
   };
+}
+
+async function mergeEmailIntoExisting(
+  txn: Txn,
+  key: string,
+  existing: StoredEdgeAdmission,
+  curEmail?: string
+): Promise<boolean> {
+  if (!curEmail) return false;
+  const tracked = collectEmailHashes(existing);
+  const prevStaleEmails = existing.staleEmailHashes ?? [];
+  const reactivatedStale = prevStaleEmails.includes(curEmail);
+  if (tracked.includes(curEmail) && !reactivatedStale) return false;
+  if (!tracked.includes(curEmail)) tracked.push(curEmail);
+  const nextStale = reactivatedStale
+    ? prevStaleEmails.filter((h) => h !== curEmail)
+    : prevStaleEmails;
+  await txn.put(key, {
+    ...existing,
+    normalizedEmailHashes: tracked,
+    staleEmailHashes: nextStale.length > 0 ? nextStale : undefined,
+  });
+  return true;
 }
 
 function pendingCleanupFrom(
@@ -133,7 +160,7 @@ export async function handleCustomerAdmissionInTxn(
   bumpRetention: (txn: Txn, retAt: number) => Promise<number>
 ): Promise<{
   outcome: EdgeShardClaimOutcome;
-  createdNew: boolean;
+  mutated: boolean;
   previousValue?: unknown;
   nextExpiry: number;
 }> {
@@ -164,26 +191,11 @@ export async function handleCustomerAdmissionInTxn(
     req.record.admittedAtMs >= existing.provisionalExpiresAtMs;
 
   if (existing && !existingExpiredProvisional) {
-    if (existing.provisional) {
-      if (
-        req.record.provisional &&
-        existing.checkInRequestId === req.record.checkInRequestId
-      ) {
-        const pending = pendingCleanupFrom(
-          existing,
-          req.record.normalizedEmailHash
-        );
-        return {
-          outcome: {
-            ok: true,
-            admissionId: existing.admissionId,
-            reused: true,
-            ...(pending ? { replacedProvisional: pending } : {}),
-          },
-          createdNew: false,
-          nextExpiry: await bumpRetention(txn, retAt),
-        };
-      }
+    if (
+      existing.provisional &&
+      (!req.record.provisional ||
+        existing.checkInRequestId !== req.record.checkInRequestId)
+    ) {
       return fail(
         'QUIZ_ADMISSION_IN_PROGRESS',
         'Check-in is already in progress; please retry shortly',
@@ -199,22 +211,12 @@ export async function handleCustomerAdmissionInTxn(
         retAt
       );
     }
-    const tracked = collectEmailHashes(existing);
-    const curEmail = req.record.normalizedEmailHash;
-    const prevStaleEmails = existing.staleEmailHashes ?? [];
-    const reactivatedStale =
-      Boolean(curEmail) && prevStaleEmails.includes(curEmail ?? '');
-    if (curEmail && (!tracked.includes(curEmail) || reactivatedStale)) {
-      if (!tracked.includes(curEmail)) tracked.push(curEmail);
-      const nextStale = reactivatedStale
-        ? prevStaleEmails.filter((h) => h !== curEmail)
-        : prevStaleEmails;
-      await txn.put(req.key, {
-        ...existing,
-        normalizedEmailHashes: tracked,
-        staleEmailHashes: nextStale.length > 0 ? nextStale : undefined,
-      });
-    }
+    const emailMutated = await mergeEmailIntoExisting(
+      txn,
+      req.key,
+      existing,
+      req.record.normalizedEmailHash
+    );
     const pending = pendingCleanupFrom(
       existing,
       req.record.normalizedEmailHash
@@ -226,62 +228,58 @@ export async function handleCustomerAdmissionInTxn(
         reused: true,
         ...(pending ? { replacedProvisional: pending } : {}),
       },
-      createdNew: false,
+      mutated: emailMutated,
+      ...(emailMutated ? { previousValue: existing } : {}),
       nextExpiry: await bumpRetention(txn, retAt),
     };
   }
 
-  const staleDevices =
-    existing && existingExpiredProvisional
-      ? Array.from(
-          new Set([
-            ...(existing.staleDeviceHashes ?? []),
-            ...(existing.deviceHash !== req.record.deviceHash
-              ? [existing.deviceHash]
-              : []),
-          ])
-        )
-      : [];
-  const staleEmails =
-    existing && existingExpiredProvisional
-      ? Array.from(
-          new Set([
-            ...(existing.staleEmailHashes ?? []),
-            ...collectEmailHashes(existing).filter(
-              (h) => h !== req.record.normalizedEmailHash
-            ),
-          ])
-        )
-      : [];
-  const mergedEmails =
-    existing && existingExpiredProvisional
-      ? Array.from(
-          new Set([
-            ...collectEmailHashes(existing),
-            ...collectEmailHashes(req.record),
-          ])
-        )
-      : [];
-  const recordToStore: StoredEdgeAdmission =
-    existing && existingExpiredProvisional
-      ? {
-          ...req.record,
-          ...(staleDevices.length > 0
-            ? { staleDeviceHashes: staleDevices }
-            : {}),
-          ...(staleEmails.length > 0 ? { staleEmailHashes: staleEmails } : {}),
-          ...(mergedEmails.length > 0
-            ? { normalizedEmailHashes: mergedEmails }
-            : {}),
-        }
-      : req.record;
+  const replacing = existing && existingExpiredProvisional ? existing : null;
+  const staleDevices = replacing
+    ? [
+        ...new Set([
+          ...(replacing.staleDeviceHashes ?? []),
+          ...(replacing.deviceHash !== req.record.deviceHash
+            ? [replacing.deviceHash]
+            : []),
+        ]),
+      ]
+    : [];
+  const staleEmails = replacing
+    ? [
+        ...new Set([
+          ...(replacing.staleEmailHashes ?? []),
+          ...collectEmailHashes(replacing).filter(
+            (h) => h !== req.record.normalizedEmailHash
+          ),
+        ]),
+      ]
+    : [];
+  const mergedEmails = replacing
+    ? [
+        ...new Set([
+          ...collectEmailHashes(replacing),
+          ...collectEmailHashes(req.record),
+        ]),
+      ]
+    : [];
+  const recordToStore: StoredEdgeAdmission = replacing
+    ? {
+        ...req.record,
+        ...(staleDevices.length > 0 ? { staleDeviceHashes: staleDevices } : {}),
+        ...(staleEmails.length > 0 ? { staleEmailHashes: staleEmails } : {}),
+        ...(mergedEmails.length > 0
+          ? { normalizedEmailHashes: mergedEmails }
+          : {}),
+      }
+    : req.record;
   await txn.put(req.key, recordToStore);
   return {
     outcome: {
       ok: true,
       admissionId: req.record.admissionId,
       reused: false,
-      ...(existing && existingExpiredProvisional
+      ...(replacing
         ? {
             replacedProvisional: {
               deviceHashes: staleDevices,
@@ -290,10 +288,8 @@ export async function handleCustomerAdmissionInTxn(
           }
         : {}),
     },
-    createdNew: true,
-    ...(existing && existingExpiredProvisional
-      ? { previousValue: existing }
-      : {}),
+    mutated: true,
+    ...(replacing ? { previousValue: replacing } : {}),
     nextExpiry: await bumpRetention(txn, retAt),
   };
 }

@@ -11,6 +11,8 @@ import {
   compileStorefrontTailwindCss,
   compileStorefrontWorker,
   isProhibitedImportSpecifier,
+  isValidCollectionRouteParams,
+  isValidProductRouteParams,
   remapReservedCatalogAssetId,
   validateAndNormalizeMerchantCss,
   type WorkerStorefrontManifest,
@@ -75,6 +77,47 @@ export function isDisallowedExperienceImport(
   return false;
 }
 
+function normalizeWorkerRouteDescriptor(
+  route: ExperienceManifest['routes'][number],
+  mode: 'composable' | 'full-code'
+): WorkerStorefrontManifest['routes'][number] {
+  if (mode === 'composable') {
+    return {
+      path: normalizeComposableRoutePath(route.path, route.view),
+      view: route.view,
+    };
+  }
+  if (route.view !== 'collection' && route.view !== 'product') {
+    return { path: route.path, view: route.view };
+  }
+  const segs = route.path.split('/').filter(Boolean);
+  const dynamicIndices: number[] = [];
+  const paramNames: string[] = [];
+  segs.forEach((seg, idx) => {
+    if (seg.startsWith('[') && seg.endsWith(']')) {
+      dynamicIndices.push(idx);
+      paramNames.push(seg.slice(1, -1));
+    }
+  });
+  if (dynamicIndices.length === 0) {
+    return { path: route.path, view: 'search' };
+  }
+  const validParams =
+    route.view === 'collection'
+      ? isValidCollectionRouteParams(paramNames)
+      : isValidProductRouteParams(paramNames);
+  if (validParams) {
+    return { path: route.path, view: route.view };
+  }
+  if (dynamicIndices.length === 1) {
+    const rewritten = [...segs];
+    const dynIdx = dynamicIndices[0];
+    if (dynIdx !== undefined) rewritten[dynIdx] = '[handle]';
+    return { path: `/${rewritten.join('/')}`, view: route.view };
+  }
+  return { path: route.path, view: 'search' };
+}
+
 function normalizeComposableRoutePath(
   routePath: string,
   view: ExperienceManifest['routes'][number]['view']
@@ -121,13 +164,9 @@ export function toWorkerStorefrontManifest(
     entry: parsed.entry,
     files,
     packages,
-    routes: parsed.routes.map((route) => ({
-      path:
-        mode === 'composable'
-          ? normalizeComposableRoutePath(route.path, route.view)
-          : route.path,
-      view: route.view,
-    })),
+    routes: parsed.routes.map((route) =>
+      normalizeWorkerRouteDescriptor(route, mode)
+    ),
     assets: parsed.assets.map((asset) => ({
       assetId: assetAliases[asset.assetId] ?? asset.assetId,
       alt: asset.alt || asset.assetId,

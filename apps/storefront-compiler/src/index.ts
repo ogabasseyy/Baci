@@ -29,10 +29,15 @@ export {
   type RunscDockerCompilerProfile,
 } from './sandbox/container-profiles';
 export {
+  isValidCollectionRouteParams,
+  isValidProductRouteParams,
+} from './schemas/origin-schemas';
+export {
   ALLOWED_STOREFRONT_PACKAGES,
   type AllowedStorefrontPackage,
   type CspAllowlist,
   type CspGovernanceSummary,
+  isValidStorefrontRoutePath,
   PLATFORM_VETTED_CSP_BY_DIRECTIVE,
   parseWorkerStorefrontManifest,
   summarizeCspGovernance,

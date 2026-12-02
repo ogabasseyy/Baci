@@ -13,6 +13,7 @@ import {
   type PrerenderPreviewOptions,
 } from './prerender-preview';
 import type { PreviewFile, PreviewVault } from './preview-service';
+import { recoverEvictedWorkerPreviewRelease } from './recover-worker-preview-release';
 import {
   consumeWorkerPreviewLaunch,
   normalizeWorkerCssForPreviewVault,
@@ -73,6 +74,17 @@ export async function createPreviewLaunch(
       ) {
         throw error;
       }
+      workerRelease = await recoverEvictedWorkerPreviewRelease(
+        ctx,
+        {
+          buildId: input.buildId,
+          buildDigest: build.data.build_digest,
+          jobId: build.data.job_id,
+          hostOrigin: build.data.host_origin as string,
+          manifest,
+        },
+        prerender
+      );
     }
   }
   let files: PreviewFile[];

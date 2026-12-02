@@ -1,4 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  clampAggregateDescriptions,
+  fitPreviewDocumentBaseline,
+  MAX_PREVIEW_DESCRIPTION_CHARS,
+  MAX_PREVIEW_DOCUMENT_BYTES,
+  sliceCleanUtf16,
+} from './worker-preview-document-budget';
 import { mapPreviewAssetUrl } from './worker-preview-html';
 import {
   executeBoundedPageQuery,
@@ -7,51 +14,6 @@ import {
 } from './worker-preview-query-abort';
 
 export { mapPreviewAssetUrl };
-
-const MAX_PREVIEW_DESCRIPTION_CHARS = 16384;
-const MAX_TOTAL_DESCRIPTION_BYTES = 786432;
-const MAX_PREVIEW_DOCUMENT_BYTES = 3932160;
-
-function sliceCleanUtf16(value: string, maxChars: number): string {
-  if (maxChars <= 0) return '';
-  if (value.length <= maxChars) return value;
-  const code = value.charCodeAt(maxChars - 1);
-  return value.slice(
-    0,
-    code >= 0xd800 && code <= 0xdbff ? maxChars - 1 : maxChars
-  );
-}
-
-function clampAggregateDescriptions(
-  byId: Map<string, Record<string, unknown>>
-) {
-  const entries = [...byId.values()].filter(
-    (p) => typeof p.description === 'string' && p.description.length > 0
-  );
-  if (entries.length === 0) return;
-  for (const p of entries)
-    p.description = sliceCleanUtf16(
-      p.description as string,
-      MAX_PREVIEW_DESCRIPTION_CHARS
-    );
-  const measure = () =>
-    entries.reduce(
-      (s, p) => s + Buffer.byteLength(String(p.description ?? ''), 'utf8'),
-      0
-    );
-  let cap = Math.max(
-    64,
-    Math.floor(MAX_TOTAL_DESCRIPTION_BYTES / entries.length)
-  );
-  while (measure() > MAX_TOTAL_DESCRIPTION_BYTES && cap >= 64) {
-    for (const p of entries)
-      p.description = sliceCleanUtf16(p.description as string, cap);
-    if (measure() <= MAX_TOTAL_DESCRIPTION_BYTES) break;
-    cap = Math.floor(cap / 2);
-  }
-  if (measure() > MAX_TOTAL_DESCRIPTION_BYTES)
-    for (const p of entries) delete p.description;
-}
 
 export function serializeBoundedPreviewDocument(
   prefix: string,
@@ -68,7 +30,9 @@ export function serializeBoundedPreviewDocument(
     | { products?: Record<string, unknown>[]; [k: string]: unknown }
     | undefined;
   const rawProducts = Array.isArray(rawCat?.products) ? rawCat.products : null;
-  if (!rawCat || !rawProducts) return initial;
+  if (!rawCat || !rawProducts) {
+    return fitPreviewDocumentBaseline(build, sanitizedState, rawCat, 0);
+  }
 
   const trimRow = (row: unknown, charCap: number) => {
     if (!row || typeof row !== 'object') return row;
@@ -145,7 +109,8 @@ export function serializeBoundedPreviewDocument(
               totalMatches: Math.max(upstreamTotal, prioritized.length),
             }
           : undefined;
-      let best = build({
+      let best: string | null = null;
+      const zeroProductsDoc = build({
         ...nextStateBase,
         previewCatalog: {
           ...rawCat,
@@ -154,6 +119,11 @@ export function serializeBoundedPreviewDocument(
           ...(preservedFacets ? { facets: preservedFacets } : {}),
         },
       });
+      if (
+        Buffer.byteLength(zeroProductsDoc, 'utf8') <= MAX_PREVIEW_DOCUMENT_BYTES
+      ) {
+        best = zeroProductsDoc;
+      }
       while (lo <= hi) {
         const mid = Math.floor((lo + hi) / 2);
         const sliced = prioritized.slice(0, mid);
@@ -175,10 +145,18 @@ export function serializeBoundedPreviewDocument(
           hi = mid - 1;
         }
       }
-      return best;
+      return (
+        best ??
+        fitPreviewDocumentBaseline(
+          build,
+          nextStateBase,
+          rawCat,
+          Math.max(upstreamTotal, prioritized.length)
+        )
+      );
     }
   }
-  return initial;
+  return fitPreviewDocumentBaseline(build, sanitizedState, rawCat, 0);
 }
 
 interface ProductTableBuilder extends PaginatableQueryLike {

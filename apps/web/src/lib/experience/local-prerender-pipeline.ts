@@ -120,6 +120,16 @@ function createPrerenderPipeline(
   const prerender = {
     artifacts,
     ...(workerArtifacts ? { workerArtifacts } : {}),
+    ...(settings.build.workerCompiler
+      ? {
+          workerCompiler: {
+            merchantSlug: settings.build.workerCompiler.merchantSlug,
+            mode: settings.build.workerCompiler.mode,
+            hostOrigin: settings.build.workerCompiler.hostOrigin,
+            previewOrigin: settings.build.workerCompiler.previewOrigin,
+          },
+        }
+      : {}),
     ...(settings.anonClient ? { anonClient: settings.anonClient } : {}),
     bootstrap: settings.bootstrap,
     execute: settings.build.execute,

@@ -23,7 +23,8 @@ export const BODYLESS_STATUSES: ReadonlySet<number> = new Set([
   101, 204, 205, 304,
 ]);
 
-export const MAX_WORKER_PREVIEW_BODY_BYTES = 4 * 1024 * 1024;
+// Reserves 256 KiB headroom below MAX_PREVIEW_DOCUMENT_BYTES (3.75 MiB) and 512 KiB below PreviewVault (4 MiB).
+export const MAX_WORKER_PREVIEW_BODY_BYTES = 3_670_016;
 
 export async function readBoundedWorkerBody(
   res: {

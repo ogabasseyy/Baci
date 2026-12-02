@@ -37,15 +37,22 @@ function BaciBridgeEntryAdapter(props: Record<string, unknown>) {
   const canonicalPath = typeof props.pathname === 'string' ? props.pathname : '/';
   const routePath = canonicalPath.split(/[?#]/)[0] || '/';
   const detailSlug = detailObj && typeof detailObj.slug === 'string' ? detailObj.slug : undefined;
+  const matchedOriginal = matchStorefrontRoute(routePath, ORIGINAL_ROUTES);
   const matchedParams =
-    matchStorefrontRoute(routePath, ORIGINAL_ROUTES)?.params ??
+    matchedOriginal?.params ??
     (props.view === 'product'
       ? matchCategorizedStorefrontProductAlias(routePath, ORIGINAL_ROUTES, detailSlug)?.params
       : undefined) ??
     {};
+  const resolvedView =
+    props.view !== 'not_found' && matchedOriginal?.view
+      ? matchedOriginal.view
+      : typeof props.view === 'string'
+        ? props.view
+        : 'home';
   const route = props.route ?? {
     epoch: 1,
-    routeId: typeof props.view === 'string' ? props.view : 'home',
+    routeId: resolvedView,
     canonicalPath,
     params: {
       ...matchedParams,

@@ -18,7 +18,14 @@ export type CatalogImageFetcher = (
 ) => Promise<{ bytes: Uint8Array; mime: string } | null>;
 
 function isPublicGlobalIpv4(address: string): boolean {
-  const [a = -1, b = -1, c = -1] = address.split('.').map(Number);
+  const octets = address.split('.').map(Number);
+  if (
+    octets.length !== 4 ||
+    !octets.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+  ) {
+    return false;
+  }
+  const [a = -1, b = -1, c = -1, d = -1] = octets;
   if (
     a === 0 ||
     a === 10 ||
@@ -26,7 +33,9 @@ function isPublicGlobalIpv4(address: string): boolean {
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    // IANA 192.0.0.0/24 IETF Protocol Assignments is non-global except 192.0.0.9/32 (PCP Anycast) and 192.0.0.10/32 (TURN Anycast).
+    (a === 192 && b === 0 && c === 0 && d !== 9 && d !== 10) ||
+    (a === 192 && b === 0 && c === 2) ||
     (a === 192 && b === 31 && c === 196) ||
     (a === 192 && b === 52 && c === 193) ||
     (a === 192 && b === 88 && c === 99) ||

@@ -10,6 +10,7 @@ import {
   type ExperienceContext,
   requireExperienceOwner,
 } from './authorization';
+import type { WorkerCompilerSettings } from './compile-worker-release-step';
 import type { PreviewVault } from './preview-service';
 import { createPrivatePrerenderDocument } from './private-prerender-document';
 import { buildPublicBootstrap } from './public-bootstrap';
@@ -17,6 +18,7 @@ import type { WorkerReleaseArtifacts } from './worker-release-artifacts';
 export interface PrerenderPreviewOptions {
   artifacts: LocalPrerenderArtifacts;
   workerArtifacts?: WorkerReleaseArtifacts;
+  workerCompiler?: Omit<WorkerCompilerSettings, 'artifacts'>;
   anonClient?: SupabaseClient;
   executionOrigin?: string;
   previewOrigin?: string;

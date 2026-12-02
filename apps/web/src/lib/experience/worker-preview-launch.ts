@@ -95,6 +95,7 @@ export async function consumeWorkerPreviewLaunch(
   options: {
     merchantSlug?: string;
     anonClient?: SupabaseClient;
+    renderTimeoutMs?: number;
     bootstrap(
       ctx: ExperienceContext,
       manifest: ExperienceManifest,
@@ -102,6 +103,7 @@ export async function consumeWorkerPreviewLaunch(
     ): Promise<PublicBootstrap>;
   }
 ) {
+  const deadlineMs = options.renderTimeoutMs ?? 5000;
   let bootstrap: PublicBootstrap | undefined;
   const launch = await vault.consumePrerender(
     ctx.actorUserId,
@@ -138,29 +140,45 @@ export async function consumeWorkerPreviewLaunch(
         ownerUserId: ctx.actorUserId,
         previewToken,
         release: input.release,
+        dispatchTimeoutMs: deadlineMs,
         anonClient:
           options.anonClient ??
           createBootstrapEdgeCatalogClient(ctx.merchantId, bootstrap),
       });
       let workerHtml: string;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const canonicalPath = bootstrap.route.canonicalPath.startsWith('/')
           ? bootstrap.route.canonicalPath
           : '/';
-        const res = await harness.fetch(
-          new Request(`https://${merchantSlug}.mybaci.store${canonicalPath}`, {
-            headers: {
-              authorization: `Bearer ${previewToken}`,
-              ...(ctx.actorUserId
-                ? { 'x-baci-preview-actor': ctx.actorUserId }
-                : {}),
-            },
-          })
-        );
-        if (res.status >= 500) throw new Error('BUILD_FAILED');
-        workerHtml = await res.text();
+        workerHtml = await Promise.race([
+          (async () => {
+            const res = await harness.fetch(
+              new Request(
+                `https://${merchantSlug}.mybaci.store${canonicalPath}`,
+                {
+                  headers: {
+                    authorization: `Bearer ${previewToken}`,
+                    ...(ctx.actorUserId
+                      ? { 'x-baci-preview-actor': ctx.actorUserId }
+                      : {}),
+                  },
+                }
+              )
+            );
+            if (res.status >= 500) throw new Error('BUILD_FAILED');
+            return res.text();
+          })(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              void harness.close().catch(() => undefined);
+              reject(new Error('BUILD_FAILED'));
+            }, deadlineMs);
+          }),
+        ]);
       } finally {
-        await harness.close();
+        if (timer) clearTimeout(timer);
+        await harness.close().catch(() => undefined);
       }
       if (!workerHtml.includes('id="root"')) throw new Error('BUILD_FAILED');
 
@@ -205,6 +223,9 @@ export function createWorkerPreviewSessionRegistry(deps: {
     string,
     {
       merchantId: string;
+      merchantSlug: string;
+      buildDigest: string;
+      sourceDigest: string;
       harness: ActiveWorkerPreviewHarness;
       previewToken: string;
     }
@@ -227,7 +248,18 @@ export function createWorkerPreviewSessionRegistry(deps: {
       });
       const key = keyOf(input.merchantId, input.buildId);
       const existing = sessions.get(key);
-      if (existing && existing.merchantId === input.merchantId) return existing;
+      if (existing) {
+        if (
+          existing.merchantId === input.merchantId &&
+          existing.merchantSlug === input.merchantSlug &&
+          existing.buildDigest === input.buildDigest &&
+          existing.sourceDigest === input.sourceDigest
+        ) {
+          return existing;
+        }
+        sessions.delete(key);
+        await existing.harness.close().catch(() => undefined);
+      }
       const previewToken = `prv_${randomBytes(24).toString('hex')}`;
       const harness = await startWorkerPreviewHarness({
         merchantId: input.merchantId,
@@ -238,7 +270,14 @@ export function createWorkerPreviewSessionRegistry(deps: {
         anonClient: deps.anonClient,
         declaredAssets: input.declaredAssets,
       });
-      const created = { merchantId: input.merchantId, harness, previewToken };
+      const created = {
+        merchantId: input.merchantId,
+        merchantSlug: input.merchantSlug,
+        buildDigest: input.buildDigest,
+        sourceDigest: input.sourceDigest,
+        harness,
+        previewToken,
+      };
       sessions.set(key, created);
       return created;
     },

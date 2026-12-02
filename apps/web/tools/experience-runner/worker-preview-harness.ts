@@ -19,8 +19,10 @@ import {
   matchDeclaredAssetId,
   type PreviewDeclaredAsset,
   readCookie,
+  runWithDeadline,
   safeTokenEquals,
   sanitizeWorkerHeaders,
+  serveStaticReleaseAsset,
 } from './worker-preview-helpers';
 
 export type { PreviewDeclaredAsset };
@@ -34,6 +36,7 @@ export interface WorkerPreviewHarnessOptions {
   anonClient: SupabaseClient;
   declaredAssets?: ReadonlyMap<string, PreviewDeclaredAsset>;
   isBindingActive?: () => Promise<boolean>;
+  dispatchTimeoutMs?: number;
 }
 
 export async function startWorkerPreviewHarness(
@@ -43,6 +46,8 @@ export async function startWorkerPreviewHarness(
   if (!/^[A-Za-z0-9_.-]{16,256}$/.test(options.previewToken)) {
     throw new Error('Preview token must be 16-256 safe URL/cookie characters');
   }
+  const timeoutMs = options.dispatchTimeoutMs ?? 5000;
+  let disposed = false;
 
   const mf = new Miniflare({
     modules: [
@@ -68,6 +73,16 @@ export async function startWorkerPreviewHarness(
     },
   });
   await mf.ready;
+  let disposePromise: Promise<void> | null = null;
+  const disposeRuntime = (): Promise<void> => {
+    if (disposePromise) return disposePromise;
+    disposed = true;
+    disposePromise = Promise.race([
+      mf.dispose().catch(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+    ]);
+    return disposePromise;
+  };
 
   const dispatchAuthorized = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
@@ -103,27 +118,12 @@ export async function startWorkerPreviewHarness(
       );
     }
 
-    if (url.pathname === release.assets.clientAssetPath) {
-      return new Response(
-        request.method === 'HEAD' ? null : release.clientCode,
-        {
-          status: 200,
-          headers: {
-            'content-type': 'text/javascript; charset=utf-8',
-            'cache-control': 'private, no-store',
-          },
-        }
-      );
-    }
-    if (url.pathname === release.assets.cssAssetPath) {
-      return new Response(request.method === 'HEAD' ? null : release.cssCode, {
-        status: 200,
-        headers: {
-          'content-type': 'text/css; charset=utf-8',
-          'cache-control': 'private, no-store',
-        },
-      });
-    }
+    const staticAsset = serveStaticReleaseAsset(
+      request.method,
+      url.pathname,
+      release
+    );
+    if (staticAsset) return staticAsset;
 
     const assetId = matchDeclaredAssetId(
       url.pathname,
@@ -151,30 +151,51 @@ export async function startWorkerPreviewHarness(
       );
     }
 
+    if (disposed) {
+      return Response.json({ error: 'Preview closed' }, { status: 503 });
+    }
     const workerUrl = new URL(url.href);
     workerUrl.searchParams.delete('preview_token');
-    const mfRes = await mf.dispatchFetch(workerUrl.href, {
-      method: request.method,
-      headers: sanitizeWorkerHeaders(request.headers),
-    });
-    const outHeaders = new Headers();
-    for (const [k, v] of mfRes.headers.entries()) outHeaders.set(k, v);
-    outHeaders.set('cache-control', 'private, no-store');
-    if (queryToken) {
-      outHeaders.append(
-        'set-cookie',
-        `baci_worker_preview=${options.previewToken}; Path=/; HttpOnly; SameSite=Lax`
+    try {
+      const { mfRes, bodyBytes } = await runWithDeadline(
+        async () => {
+          const res = await mf.dispatchFetch(workerUrl.href, {
+            method: request.method,
+            headers: sanitizeWorkerHeaders(request.headers),
+          });
+          const bodyless =
+            request.method === 'HEAD' || BODYLESS_STATUSES.has(res.status);
+          const bytes = bodyless ? null : Buffer.from(await res.arrayBuffer());
+          return { mfRes: res, bodyBytes: bytes };
+        },
+        timeoutMs,
+        () => void disposeRuntime()
       );
+      const outHeaders = new Headers();
+      for (const [k, v] of mfRes.headers.entries()) outHeaders.set(k, v);
+      outHeaders.set('cache-control', 'private, no-store');
+      if (queryToken) {
+        outHeaders.append(
+          'set-cookie',
+          `baci_worker_preview=${options.previewToken}; Path=/; HttpOnly; SameSite=Lax`
+        );
+      }
+      return new Response(bodyBytes, {
+        status: mfRes.status,
+        headers: outHeaders,
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === 'WORKER_PREVIEW_TIMEOUT'
+      ) {
+        return Response.json(
+          { error: 'Worker preview timed out' },
+          { status: 504, headers: { 'cache-control': 'no-store' } }
+        );
+      }
+      throw error;
     }
-    const isBodyless =
-      request.method === 'HEAD' || BODYLESS_STATUSES.has(mfRes.status);
-    const bodyBytes = isBodyless
-      ? null
-      : Buffer.from(await mfRes.arrayBuffer());
-    return new Response(bodyBytes, {
-      status: mfRes.status,
-      headers: outHeaders,
-    });
   };
 
   let httpServer: ReturnType<typeof createServer> | null = null;
@@ -266,7 +287,7 @@ export async function startWorkerPreviewHarness(
         httpServer = null;
         await closeServerInstance(srv);
       }
-      await mf.dispose();
+      await disposeRuntime();
     },
   };
 }

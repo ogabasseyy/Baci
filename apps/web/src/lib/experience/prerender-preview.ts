@@ -21,6 +21,7 @@ export interface PrerenderPreviewOptions {
   executionOrigin?: string;
   previewOrigin?: string;
   merchantSlug?: string;
+  renderTimeoutMs?: number;
   bootstrap(
     ctx: ExperienceContext,
     manifest: ExperienceManifest,

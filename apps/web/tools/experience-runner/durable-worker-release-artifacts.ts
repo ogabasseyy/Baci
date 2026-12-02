@@ -121,7 +121,7 @@ export function createDurableWorkerReleaseArtifacts(
     let entries = 0;
     let bytes = 0;
     for (const file of readdirSync(root)) {
-      if (!/^[a-f0-9]{64}\.json$/.test(file) && !file.startsWith('.tmp-')) {
+      if (!/^[a-f0-9]{64}\.json$/.test(file)) {
         continue;
       }
       const stat = lstatSync(join(root, file));

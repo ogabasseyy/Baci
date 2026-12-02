@@ -84,3 +84,54 @@ export function matchDeclaredAssetId(
   }
   return null;
 }
+
+export async function runWithDeadline<T>(
+  work: () => Promise<T>,
+  timeoutMs: number,
+  onTimeout: () => void
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          onTimeout();
+          reject(new Error('WORKER_PREVIEW_TIMEOUT'));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export function serveStaticReleaseAsset(
+  method: string,
+  pathname: string,
+  release: {
+    clientCode: string;
+    cssCode: string;
+    assets: { clientAssetPath: string; cssAssetPath: string };
+  }
+): Response | null {
+  if (pathname === release.assets.clientAssetPath) {
+    return new Response(method === 'HEAD' ? null : release.clientCode, {
+      status: 200,
+      headers: {
+        'content-type': 'text/javascript; charset=utf-8',
+        'cache-control': 'private, no-store',
+      },
+    });
+  }
+  if (pathname === release.assets.cssAssetPath) {
+    return new Response(method === 'HEAD' ? null : release.cssCode, {
+      status: 200,
+      headers: {
+        'content-type': 'text/css; charset=utf-8',
+        'cache-control': 'private, no-store',
+      },
+    });
+  }
+  return null;
+}

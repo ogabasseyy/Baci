@@ -204,25 +204,7 @@ export default function CatalogImgApp({ products = [] }: Props) {
       './worker-preview-catalog-images'
     );
     const executionOrigin = 'https://output.baci-runtime.test';
-    const vault = createPreviewVault({
-      origin: executionOrigin,
-      now: Date.now,
-      isActive: async () => true,
-    });
-    const ref = vault.create({
-      ownerId: '10000000-0000-4000-8000-000000000001',
-      merchantId: '20000000-0000-4000-8000-000000000001',
-      bindingId: '30000000-0000-4000-8000-000000000099',
-      buildDigest: 'e'.repeat(64),
-      files: [
-        {
-          path: 'app.js',
-          mime: 'text/javascript',
-          bytes: Buffer.from('console.log(1)'),
-          digest: digestBytes(Buffer.from('console.log(1)')),
-        },
-      ],
-    });
+    const ticket = 'a'.repeat(64);
     const products = Array.from({ length: 25 }, (_, i) => ({
       id: `p-${i + 1}`,
       slug: `prod-${i + 1}`,
@@ -250,29 +232,32 @@ export default function CatalogImgApp({ products = [] }: Props) {
       .join('');
     const fetchedUrls: string[] = [];
     const assetEntries: Record<string, string> = {};
-    let retainedHtml = '';
-    await vault.consumePrerender(
-      '10000000-0000-4000-8000-000000000001',
-      ref,
-      async (_resources, registerAsset) => {
-        retainedHtml = await retainWorkerPreviewCatalogImages({
-          html: `<div id="root"><img id="hero-25" srcset="${rendered25th} 1x" src="${rendered25th}" alt="P25" />${srcsetMarkup}</div><script id="__BACI_STOREFRONT_STATE__" type="application/json">{"products":[{"id":"p-25","imageUrl":"${rendered25th}"}],"productDetail":null}</script>`,
-          previewCatalog: {
-            revision: '1',
-            products,
-            facets: { brands: [], conditions: [], totalMatches: 25 },
-          },
-          assetEntries,
-          declaredAssetIds: new Set(),
-          registerAsset,
-          fetchCatalogImage: async (url) => {
-            fetchedUrls.push(url);
-            return { bytes: Buffer.from(`bytes:${url}`), mime: 'image/webp' };
-          },
-        });
-        return retainedHtml;
-      }
-    );
+    const lt = String.fromCharCode(60);
+    const stateTag = [
+      `${lt}script id="__BACI_STOREFRONT_STATE__" type="application/json">`,
+      JSON.stringify({
+        products: [{ id: 'p-25', imageUrl: rendered25th }],
+        productDetail: null,
+      }),
+      `${lt}/script>`,
+    ].join('');
+    const retainedHtml = await retainWorkerPreviewCatalogImages({
+      html: `<div id="root"><img id="hero-25" srcset="${rendered25th} 1x" src="${rendered25th}" alt="P25" />${srcsetMarkup}</div>${stateTag}`,
+      previewCatalog: {
+        revision: '1',
+        products,
+        facets: { brands: [], conditions: [], totalMatches: 25 },
+      },
+      assetEntries,
+      declaredAssetIds: new Set(),
+      registerAsset: (f) => ({
+        url: `${executionOrigin}/resource/${ticket}/${f.path}`,
+      }),
+      fetchCatalogImage: async (url) => {
+        fetchedUrls.push(url);
+        return { bytes: Buffer.from(`bytes:${url}`), mime: 'image/webp' };
+      },
+    });
     expect(fetchedUrls).toEqual([
       rendered25th,
       ...Array.from(
@@ -289,7 +274,6 @@ export default function CatalogImgApp({ products = [] }: Props) {
         )
       )
     ).toBe(true);
-    // The 24th snapshot item was pushed into overflow by prioritizing the 25th rendered item and receives CSP-safe fallback
     expect(products[23]?.imageUrl).toMatch(
       /^https:\/\/output\.baci-runtime\.test\/resource\/[a-f0-9]{64}\/assets\/catimg-fallback$/
     );

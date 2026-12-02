@@ -224,8 +224,7 @@ describe('Expo app config (Facebook SDK and merchant domain)', () => {
 
   it('declares SKAdNetwork identifiers for TikTok, Meta, AdMob, Pangle, AppLovin, and Mintegral attribution', () => {
     const {
-      MINTEGRAL_SKADNETWORK_IDS,
-      STOREFRONT_SKADNETWORK_ITEMS,
+      EXTRA_MINTEGRAL_SKADNETWORK_ITEMS,
     } = require('./config/mintegral-skadnetwork-ids.js');
     const appConfig = loadAppConfigWithEnv({
       EXPO_PUBLIC_POSTHOG_API_KEY: 'ph_test',
@@ -237,10 +236,8 @@ describe('Expo app config (Facebook SDK and merchant domain)', () => {
       (item: { SKAdNetworkIdentifier: string }) => item.SKAdNetworkIdentifier
     );
 
-    expect(config.ios?.infoPlist?.SKAdNetworkItems).toEqual(
-      STOREFRONT_SKADNETWORK_ITEMS
-    );
     expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(8 + EXTRA_MINTEGRAL_SKADNETWORK_ITEMS.length);
     expect(ids).toEqual(
       expect.arrayContaining([
         'ce2y4j37ch.skadnetwork',
@@ -252,7 +249,10 @@ describe('Expo app config (Facebook SDK and merchant domain)', () => {
         '238da6jt44.skadnetwork',
         'ludvb6z3bs.skadnetwork',
         'kbd757ywx3.skadnetwork',
-        ...MINTEGRAL_SKADNETWORK_IDS,
+        ...EXTRA_MINTEGRAL_SKADNETWORK_ITEMS.map(
+          (item: { SKAdNetworkIdentifier: string }) =>
+            item.SKAdNetworkIdentifier
+        ),
       ])
     );
   });

@@ -12,7 +12,7 @@ const {
 } = require('./android-intent-filters.js');
 const { createExpoPlugins } = require('./expo-plugins.js');
 const {
-  STOREFRONT_SKADNETWORK_ITEMS,
+  EXTRA_MINTEGRAL_SKADNETWORK_ITEMS,
 } = require('./mintegral-skadnetwork-ids.js');
 const {
   buildStorefrontOtaUpdatesConfiguration,
@@ -215,7 +215,17 @@ const buildStorefrontConfig = ({ config }) => ({
       ITSAppUsesNonExemptEncryption: false,
       NSUserTrackingUsageDescription:
         'We use your activity to measure advertising performance and show more relevant offers across apps and websites.',
-      SKAdNetworkItems: STOREFRONT_SKADNETWORK_ITEMS,
+      SKAdNetworkItems: [
+        { SKAdNetworkIdentifier: 'ce2y4j37ch.skadnetwork' },
+        { SKAdNetworkIdentifier: '282ce24gcd.skadnetwork' },
+        { SKAdNetworkIdentifier: 'v9wttpbfk9.skadnetwork' },
+        { SKAdNetworkIdentifier: 'n38lu8286q.skadnetwork' },
+        { SKAdNetworkIdentifier: 'cstr6suwn9.skadnetwork' },
+        { SKAdNetworkIdentifier: '22mmun2rn5.skadnetwork' },
+        { SKAdNetworkIdentifier: '238da6jt44.skadnetwork' },
+        { SKAdNetworkIdentifier: 'ludvb6z3bs.skadnetwork' },
+        ...EXTRA_MINTEGRAL_SKADNETWORK_ITEMS,
+      ],
     },
   },
   android: {

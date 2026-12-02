@@ -34,10 +34,10 @@ const utf8ByteLength = (value: string): number =>
   new TextEncoder().encode(value).length;
 
 export const WORKER_COMPILER_LIMITS = {
-  maxFiles: 64,
+  maxFiles: 128,
   maxFileBytes: 512 * 1024,
-  maxTotalSourceBytes: 1024 * 1024,
-  maxRoutes: 64,
+  maxTotalSourceBytes: 4 * 1024 * 1024,
+  maxRoutes: 128,
   maxAssets: 128,
   maxCspOriginsPerDirective: 16,
   maxWorkerGzipBytes: 1024 * 1024,
@@ -201,7 +201,7 @@ export const workerStorefrontManifestSchema = z
     if (totalBytes > WORKER_COMPILER_LIMITS.maxTotalSourceBytes) {
       ctx.addIssue({
         code: 'custom',
-        message: 'Total source payload exceeds 1 MiB Worker profile budget',
+        message: 'Total source payload exceeds 4 MiB Worker profile budget',
       });
     }
     const seenNormalizedRoutes = new Set<string>();

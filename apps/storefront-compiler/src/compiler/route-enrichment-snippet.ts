@@ -35,6 +35,7 @@ const STALE_WORKER_RETRY_DELAYS_MS = [300, 900, 2000];
 
 function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getState, applyEnriched) {
   const workerOrigin = resolveWorkerCatalogOrigin(initialProps);
+  const hasOfflinePreview = Boolean(initialProps && initialProps.workerOrigin === null);
   let enrichedKey = typeof initialProps?.pathname === 'string' && initialProps.pathname.startsWith('/') ? initialProps.pathname : '/';
   let enrichedWorkerRevision =
     typeof initialProps?.publicDataRevision === 'string' &&
@@ -122,8 +123,8 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
       Array.isArray(liveBootstrap?.catalog?.products) &&
       liveBootstrap.catalog.products.some((p) => isUncachedNarrowBootstrapRow(p, enrichedCache));
     if (
-      !workerOrigin ||
-      typeof fetch !== 'function' ||
+      (!workerOrigin && !hasOfflinePreview) ||
+      (!hasOfflinePreview && typeof fetch !== 'function') ||
       (!isStaleRetry && fullTarget === enrichedKey && !hasUncached && !revisionChanged) ||
       (reqToken === activePendingToken && !hasUncached && !isStaleRetry)
     ) {
@@ -152,7 +153,11 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
         }, delayMs);
       }
     };
-    void fetchWorkerRouteEnrichment(workerOrigin, fullTarget)
+    void (
+      hasOfflinePreview
+        ? Promise.resolve(resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, runtimeAssets, enrichedCache))
+        : fetchWorkerRouteEnrichment(workerOrigin, fullTarget)
+    )
       .then(async (payload) => {
         if (reqSeq !== activeEnrichSeq) return;
         const curBefore = getState();

@@ -1,3 +1,5 @@
+import { buildPreviewCatalogFallbackSnippet } from './preview-catalog-fallback-snippet';
+
 export function buildRouteEnrichmentMergeSnippet(): string {
   return `
 const HOST_BOOTSTRAP_CATALOG_CAP = 100;
@@ -7,13 +9,16 @@ function isDeclaredManifestAsset(id) {
 }
 
 function seedInitialCatalogAssets(target, state) {
-  const rows = Array.isArray(state?.products)
+  const baseRows = Array.isArray(state?.products)
     ? state.productDetail
       ? [...state.products, state.productDetail]
       : state.products
     : state?.productDetail
       ? [state.productDetail]
       : [];
+  const rows = Array.isArray(state?.previewCatalog?.products)
+    ? [...baseRows, ...state.previewCatalog.products]
+    : baseRows;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (r && typeof r === 'object' && typeof r.imageUrl === 'string' && r.imageUrl.length > 0) {
@@ -28,6 +33,7 @@ function seedInitialCatalogAssets(target, state) {
 }
 
 function resolveWorkerCatalogOrigin(initialProps) {
+  if (initialProps && initialProps.workerOrigin === null) return '';
   if (typeof initialProps?.workerOrigin === 'string' && /^https?:\\/\\//i.test(initialProps.workerOrigin)) {
     return initialProps.workerOrigin;
   }
@@ -39,6 +45,7 @@ function resolveWorkerCatalogOrigin(initialProps) {
   }
   return '';
 }
+${buildPreviewCatalogFallbackSnippet()}
 
 function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAsset) {
   const hostAid = live?.image && typeof live.image === 'object' && typeof live.image.assetId === 'string' ? live.image.assetId : '';

@@ -1,0 +1,174 @@
+import vm from 'node:vm';
+import { describe, expect, it } from 'vitest';
+import { buildHostBootstrapStateSnippet } from './host-bootstrap-state-snippet';
+import { buildRouteEnrichmentMergeSnippet } from './route-enrichment-merge-snippet';
+import { buildDeclaredRouteMatcherSnippet } from './route-matcher-snippet';
+
+describe('preview-catalog-fallback-snippet', () => {
+  it('suppresses workerOrigin fallback when workerOrigin is null and serves collection/product/variants/route queries offline', () => {
+    const ctx: Record<string, unknown> = {
+      ASSETS_MAP: { logo: '/assets/logo' },
+      DECLARED_ROUTES: [
+        { path: '/', view: 'home' },
+        { path: '/collections/[handle]', view: 'collection' },
+        { path: '/products/[handle]', view: 'product' },
+        { path: '/search', view: 'search' },
+      ],
+      document: {
+        baseURI: 'https://output.baci-runtime.test/resource/abc/index.html',
+      },
+      window: { location: { origin: 'https://output.baci-runtime.test' } },
+      URL,
+      URLSearchParams,
+      decodeURIComponent,
+      encodeURIComponent,
+      Number,
+      Array,
+      Object,
+      Map,
+      Set,
+      String,
+      Boolean,
+      Math,
+      Promise,
+    };
+    vm.runInNewContext(
+      `${buildDeclaredRouteMatcherSnippet()}\n${buildHostBootstrapStateSnippet()}\n${buildRouteEnrichmentMergeSnippet()}\nglobalThis.resolveOrigin = resolveWorkerCatalogOrigin; globalThis.queryPreview = queryEmbeddedPreviewCatalog; globalThis.resolveRoute = resolvePreviewRoutePayload;`,
+      ctx
+    );
+
+    const initialProps = {
+      workerOrigin: null,
+      publicDataRevision: '7:2',
+      previewCatalog: {
+        revision: '7:2',
+        products: [
+          {
+            id: 'prod-1',
+            slug: 'orbit-pro',
+            name: 'Orbit Pro',
+            brand: 'Orbit',
+            condition: 'New',
+            categorySlug: 'phones',
+            sku: 'ORB-PRO',
+            price: 900000,
+            priceNgn: 900000,
+            available: true,
+            inStock: true,
+            variants: [
+              {
+                id: 'v-1',
+                sku: 'ORB-PRO-256',
+                label: '256GB',
+                price: 900000,
+                available: true,
+              },
+            ],
+          },
+          {
+            id: 'prod-2',
+            slug: 'orbit-buds',
+            name: 'Orbit Buds',
+            brand: 'AudioLab',
+            condition: 'Refurbished',
+            categorySlug: 'audio',
+            sku: 'ORB-BUDS',
+            price: 120000,
+            priceNgn: 120000,
+            available: false,
+            inStock: false,
+            variants: [],
+          },
+        ],
+        facets: {
+          brands: [
+            { value: 'Orbit', count: 1 },
+            { value: 'AudioLab', count: 1 },
+          ],
+          conditions: [
+            { value: 'New', count: 1 },
+            { value: 'Refurbished', count: 1 },
+          ],
+          totalMatches: 2,
+        },
+      },
+    };
+
+    const resolveOrigin = ctx.resolveOrigin as (p: unknown) => string;
+    expect(resolveOrigin(initialProps)).toBe('');
+
+    const queryPreview = ctx.queryPreview as (
+      init: unknown,
+      op: string,
+      param: string,
+      assets: Record<string, string>,
+      cache: Map<string, unknown>
+    ) => { status: string; value?: unknown };
+
+    const col = queryPreview(
+      initialProps,
+      'collection',
+      'phones',
+      {},
+      new Map()
+    );
+    expect(col.status).toBe('ok');
+    expect(
+      (col.value as { products: Array<{ slug: string }> }).products.map(
+        (p) => p.slug
+      )
+    ).toEqual(['orbit-pro']);
+
+    const prod = queryPreview(
+      initialProps,
+      'product',
+      'orbit-pro',
+      {},
+      new Map()
+    );
+    expect(prod.status).toBe('ok');
+    expect((prod.value as { product: { sku: string } }).product.sku).toBe(
+      'ORB-PRO'
+    );
+
+    const vars = queryPreview(
+      initialProps,
+      'variants',
+      'prod-1',
+      {},
+      new Map()
+    );
+    expect(vars.status).toBe('ok');
+    expect(vars.value as unknown[]).toHaveLength(1);
+
+    const resolveRoute = ctx.resolveRoute as (
+      init: unknown,
+      target: string,
+      live: unknown,
+      assets: Record<string, string>,
+      cache: Map<string, unknown>
+    ) => { status: string; value: Record<string, unknown> };
+
+    const audioRoute = resolveRoute(
+      initialProps,
+      '/collections/audio',
+      null,
+      {},
+      new Map()
+    );
+    expect(audioRoute.value.view).toBe('collection');
+    expect(
+      (audioRoute.value.products as Array<{ slug: string }>)[0]?.slug
+    ).toBe('orbit-buds');
+
+    const pdpRoute = resolveRoute(
+      initialProps,
+      '/products/orbit-pro',
+      null,
+      {},
+      new Map()
+    );
+    expect(pdpRoute.value.view).toBe('product');
+    expect((pdpRoute.value.productDetail as { id: string }).id).toBe('prod-1');
+  });
+});

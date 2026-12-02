@@ -224,8 +224,8 @@ describe('storefront-compiler-bridge', () => {
     }
   });
 
-  it('excludes platform bridge code from the 64-file and 1 MiB merchant source limits', async () => {
-    const helperFiles = Array.from({ length: 63 }, (_, idx) => ({
+  it('accepts the full 128-file and >1 MiB experience manifest budgets without counting platform bridge code', async () => {
+    const helperFiles = Array.from({ length: 127 }, (_, idx) => ({
       path: `src/mod-${idx}.ts`,
       content: `export const V_${idx} = ${idx};`,
     }));
@@ -250,7 +250,7 @@ describe('storefront-compiler-bridge', () => {
       assets: [],
       capabilities: [],
     };
-    expect(maxFilesManifest.files).toHaveLength(64);
+    expect(maxFilesManifest.files).toHaveLength(128);
     const maxFilesRelease = await compileExperienceWorkerRelease({
       manifest: maxFilesManifest,
       merchantSlug: 'orbit-gadgets',
@@ -259,14 +259,9 @@ describe('storefront-compiler-bridge', () => {
     });
     expect(maxFilesRelease.buildDigest).toMatch(/^[a-f0-9]{64}$/);
 
-    const padChunk = `// ${'x'.repeat(200 * 1024)}`;
+    const padChunk = `// ${'x'.repeat(300 * 1024)}`;
     const nearLimitApp =
-      'export default function NearBudget(){ return <main>Near 1MiB</main>; }\n';
-    const remainingBytes =
-      1024 * 1024 -
-      Buffer.byteLength(padChunk, 'utf8') * 5 -
-      Buffer.byteLength(nearLimitApp, 'utf8') -
-      32;
+      'export default function LargeSource(){ return <main>Over 1MiB</main>; }\n';
     const nearBudgetManifest: ExperienceManifest = {
       format: 'baci.experience/v2',
       runtime: 'react-browser-sandbox/v1',
@@ -277,10 +272,7 @@ describe('storefront-compiler-bridge', () => {
         { path: 'src/pad-2.ts', content: padChunk },
         { path: 'src/pad-3.ts', content: padChunk },
         { path: 'src/pad-4.ts', content: padChunk },
-        {
-          path: 'src/pad-5.ts',
-          content: `${padChunk}\n// ${'y'.repeat(remainingBytes)}`,
-        },
+        { path: 'src/pad-5.ts', content: padChunk },
         { path: 'src/App.tsx', content: nearLimitApp },
       ],
       packages: [{ name: 'react', versionRef: 'platform-pinned' }],

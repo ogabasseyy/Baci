@@ -16,14 +16,23 @@ import type { PreviewVault } from './preview-service';
 import { buildPublicBootstrap } from './public-bootstrap';
 import type { VerifiedWorkerRelease } from './verify-worker-release';
 import { createBootstrapEdgeCatalogClient } from './worker-preview-catalog-client';
+import {
+  injectWorkerPreviewBootstrapState,
+  normalizeWorkerCssForPreviewVault,
+  rewriteWorkerPreviewAssetUrls,
+  snapshotWorkerPreviewCatalog,
+} from './worker-preview-state';
 import type { WorkerReleaseArtifacts } from './worker-release-artifacts';
 
-export { createBootstrapEdgeCatalogClient };
+export {
+  createBootstrapEdgeCatalogClient,
+  normalizeWorkerCssForPreviewVault,
+  rewriteWorkerPreviewAssetUrls,
+};
 
 type ActiveWorkerPreviewHarness = Awaited<
   ReturnType<typeof startWorkerPreviewHarness>
 >;
-
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 export async function resolveOwnedMerchantSlug(
@@ -39,46 +48,6 @@ export async function resolveOwnedMerchantSlug(
     throw new Error('NOT_FOUND');
   }
   return slug;
-}
-
-export function normalizeWorkerCssForPreviewVault(
-  cssCode: string,
-  workerBuildDigest: string
-): string {
-  const expected = workerBuildDigest.toLowerCase();
-  return cssCode.replace(
-    /\/published\/[a-z0-9-]+\/([a-f0-9]{64})\/assets\/([a-z0-9-]{1,80})(?![a-z0-9-])/gi,
-    (full, digest: string, assetId: string) =>
-      digest.toLowerCase() === expected ? `/assets/${assetId}` : full
-  );
-}
-
-export function rewriteWorkerPreviewAssetUrls(
-  html: string,
-  merchantSlug: string,
-  workerBuildDigest: string,
-  assetEntries: Readonly<Record<string, string>>
-): string {
-  const expectedSlug = merchantSlug.toLowerCase();
-  const expectedDigest = workerBuildDigest.toLowerCase();
-  return html.replace(
-    /(?:\/published\/([a-z0-9-]+)\/([a-f0-9]{64}))?\/assets\/([a-z0-9-]{1,80})(?![a-z0-9-])/gi,
-    (
-      full,
-      slug: string | undefined,
-      digest: string | undefined,
-      assetId: string
-    ) => {
-      if (
-        (slug && slug.toLowerCase() !== expectedSlug) ||
-        (digest && digest.toLowerCase() !== expectedDigest)
-      ) {
-        return full;
-      }
-      const target = assetEntries[assetId];
-      return target ? new URL(target).href : full;
-    }
-  );
 }
 
 export async function consumeWorkerPreviewLaunch(
@@ -205,6 +174,13 @@ export async function consumeWorkerPreviewLaunch(
         input.release.buildDigest,
         assetEntries
       );
+      const previewCatalog = await snapshotWorkerPreviewCatalog(
+        ctx,
+        bootstrap,
+        assetEntries,
+        options.anonClient
+      );
+      rewritten = injectWorkerPreviewBootstrapState(rewritten, previewCatalog);
       await requireExperienceOwner(ctx);
       return rewritten;
     }

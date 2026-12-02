@@ -76,7 +76,7 @@ function fixture(workerBuildDigest?: string | null) {
     wallMs: 1,
     output: { client: candidate(), renderer: candidate() },
   }));
-  const read = vi.fn(() => {
+  const read = vi.fn<() => ReturnType<typeof candidate>>(() => {
     throw Error('OUTPUT_NOT_RETAINED');
   });
   const retain = vi.fn();
@@ -207,16 +207,79 @@ it('rejects Worker recovery when the finalized Worker digest is missing or drift
     })
   ).toThrow('OUTPUT_NOT_RETAINED');
 
-  const unrecorded = fixture(null);
-  const unrecordedArtifacts = createWorkerReleaseArtifacts();
+  const missingEvidence = fixture(undefined);
+  const missingArtifacts = createWorkerReleaseArtifacts();
   await expect(
-    recoverFinalizedBuild(unrecorded.ctx, unrecorded.job, {
+    recoverFinalizedBuild(missingEvidence.ctx, missingEvidence.job, {
       hostOrigin,
       execute: driftedExecute as never,
       workerCompiler: {
         merchantSlug: 'orbit-gadgets',
-        artifacts: unrecordedArtifacts,
+        artifacts: missingArtifacts,
       },
     })
   ).rejects.toThrow('BUILD_FAILED');
+
+  const malformedDigest = fixture('not-a-sha256');
+  await expect(
+    recoverFinalizedBuild(malformedDigest.ctx, malformedDigest.job, {
+      hostOrigin,
+      execute: driftedExecute as never,
+      workerCompiler: {
+        merchantSlug: 'orbit-gadgets',
+        artifacts: missingArtifacts,
+      },
+    })
+  ).rejects.toThrow('BUILD_FAILED');
+});
+
+it('treats null worker_build_digest as a legacy prerender-only build without failing idempotent retries', async () => {
+  const healthyLegacy = fixture(null);
+  healthyLegacy.job.expires_at = '2000-01-01T00:00:00.000Z';
+  healthyLegacy.read.mockImplementation(() => candidate());
+  const workerArtifacts = createWorkerReleaseArtifacts();
+  await expect(
+    recoverFinalizedBuild(healthyLegacy.ctx, healthyLegacy.job, {
+      hostOrigin,
+      execute: healthyLegacy.execute as never,
+      artifacts: { read: healthyLegacy.read, retain: healthyLegacy.retain },
+      workerCompiler: {
+        merchantSlug: 'orbit-gadgets',
+        artifacts: workerArtifacts,
+      },
+    })
+  ).resolves.toMatchObject({
+    buildId: 'build',
+    buildDigest: candidate().digest,
+  });
+  expect(healthyLegacy.execute).not.toHaveBeenCalled();
+
+  const missingPrerenderLegacy = fixture(null);
+  await expect(
+    recoverFinalizedBuild(
+      missingPrerenderLegacy.ctx,
+      missingPrerenderLegacy.job,
+      {
+        hostOrigin,
+        execute: missingPrerenderLegacy.execute as never,
+        artifacts: {
+          read: missingPrerenderLegacy.read,
+          retain: missingPrerenderLegacy.retain,
+        },
+        workerCompiler: {
+          merchantSlug: 'orbit-gadgets',
+          artifacts: workerArtifacts,
+        },
+      }
+    )
+  ).resolves.toMatchObject({
+    buildId: 'build',
+    buildDigest: candidate().digest,
+  });
+  expect(missingPrerenderLegacy.execute).toHaveBeenCalledTimes(2);
+  expect(
+    missingPrerenderLegacy.execute.mock.calls.every(
+      (call) => (call as unknown[])[0] === 'prerender-build'
+    )
+  ).toBe(true);
 });

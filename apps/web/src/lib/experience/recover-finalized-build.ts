@@ -77,9 +77,30 @@ export async function recoverFinalizedBuild(
   const prerenderMissing = artifacts
     ? isCompanionMissing(() => artifacts.read(binding))
     : false;
-  const workerMissing = workerCompiler
-    ? isCompanionMissing(() => workerCompiler.artifacts.read(binding))
-    : false;
+  let expectedWorkerDigest: string | undefined;
+  let workerMissing = false;
+  if (
+    workerCompiler &&
+    isCompanionMissing(() => workerCompiler.artifacts.read(binding))
+  ) {
+    const evidence = await ctx.supabase
+      .from('experience_evidence')
+      .select('worker_build_digest')
+      .eq('merchant_id', ctx.merchantId)
+      .eq('job_id', job.id)
+      .eq('attempt_nonce', job.attempt_nonce)
+      .eq('build_digest', binding.buildDigest)
+      .maybeSingle();
+    if (evidence.error || !evidence.data) throw Error('BUILD_FAILED');
+    const recorded = evidence.data.worker_build_digest;
+    if (recorded !== null) {
+      if (typeof recorded !== 'string' || !/^[a-f0-9]{64}$/.test(recorded)) {
+        throw Error('BUILD_FAILED');
+      }
+      expectedWorkerDigest = recorded;
+      workerMissing = true;
+    }
+  }
   if (prerenderMissing || workerMissing) {
     if (
       !Number.isFinite(Date.parse(job.expires_at)) ||
@@ -139,26 +160,6 @@ export async function recoverFinalizedBuild(
           )
             throw Error('BUILD_FAILED');
           recoveredRenderer = first.renderer;
-        }
-        let expectedWorkerDigest: string | undefined;
-        if (workerMissing && workerCompiler) {
-          const evidence = await ctx.supabase
-            .from('experience_evidence')
-            .select('worker_build_digest')
-            .eq('merchant_id', ctx.merchantId)
-            .eq('job_id', job.id)
-            .eq('attempt_nonce', job.attempt_nonce)
-            .eq('build_digest', binding.buildDigest)
-            .maybeSingle();
-          const recorded = evidence.data?.worker_build_digest;
-          if (
-            evidence.error ||
-            typeof recorded !== 'string' ||
-            !/^[a-f0-9]{64}$/.test(recorded)
-          ) {
-            throw Error('BUILD_FAILED');
-          }
-          expectedWorkerDigest = recorded;
         }
         const recoveredWorker =
           workerMissing && workerCompiler

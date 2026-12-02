@@ -18,6 +18,14 @@ DECLARE
   ids jsonb;
   ordered_ids jsonb;
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = 'private'
+      AND indexname = 'paid_order_bank_evidence_merchant_transaction_idx'
+      AND indexdef LIKE '%(merchant_id, bank_transaction_id)%'
+  ) THEN
+    RAISE EXCEPTION 'Merchant-scoped tender replay index is missing';
+  END IF;
   IF has_function_privilege('authenticated','public.import_paid_order_tender_receipts(uuid,text,jsonb)','EXECUTE')
     OR has_function_privilege('anon','public.import_paid_order_tender_receipts(uuid,text,jsonb)','EXECUTE') THEN
     RAISE EXCEPTION 'Tender importer can bypass the trusted verification worker';

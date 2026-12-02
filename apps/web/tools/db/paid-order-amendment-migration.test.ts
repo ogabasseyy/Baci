@@ -23,6 +23,13 @@ const staffTenderMigration = readFileSync(
   ),
   'utf8'
 );
+const tenderReplayIndexMigration = readFileSync(
+  resolve(
+    process.cwd(),
+    '../../supabase/migrations/20261202211800_index_paid_order_tender_replay_lookup.sql'
+  ),
+  'utf8'
+);
 
 describe('paid-order amendment migration recovery guards', () => {
   it('continues when the verified-funding table was created by a partial repair', () => {
@@ -52,6 +59,12 @@ describe('paid-order amendment migration recovery guards', () => {
   it('does not offer a second staff tender while incoming bound evidence is unresolved', () => {
     expect(staffTenderMigration).toMatch(
       /e\.bound_order_id = p_order_id AND e\.direction = 'incoming'\s+AND e\.allocation IS NULL/
+    );
+  });
+
+  it('indexes merchant-scoped tender replay lookups', () => {
+    expect(tenderReplayIndexMigration).toMatch(
+      /CREATE INDEX IF NOT EXISTS paid_order_bank_evidence_merchant_transaction_idx\s+ON private\.paid_order_bank_evidence\s*\(merchant_id, bank_transaction_id\)/i
     );
   });
 });

@@ -68,3 +68,18 @@ export function replaceCompleteUrlTokens(
   );
   return html.replace(pattern, (matched) => tokenMap.get(matched) ?? matched);
 }
+
+export function stripUnretainedImageReferences(
+  html: string,
+  strippedUrls: ReadonlySet<string>
+): string {
+  if (strippedUrls.size === 0) return html;
+  const blankMap = new Map<string, string>();
+  for (const rawUrl of strippedUrls) blankMap.set(rawUrl, '');
+  const cleared = replaceCompleteUrlTokens(html, blankMap);
+  return cleared.replace(/<(?:img|source)\b[^>]*>/gi, (tag) =>
+    tag
+      .replace(/\s+src\s*=\s*(?:""|'')/gi, '')
+      .replace(/\s+srcset\s*=\s*(?:""|''|"[,\s]*"|'[,\s]*')/gi, '')
+  );
+}

@@ -21,7 +21,7 @@ it('serves discovery on a real loopback listener and shuts down cleanly', async 
     );
     expect(response.status).toBe(200);
     expect(await response.json()).toBeTruthy();
-    expect(runtime.server.requestTimeout).toBe(30000);
+    expect(runtime.server.requestTimeout).toBe(310000);
     expect(runtime.server.headersTimeout).toBe(10000);
 
     const toolsRes = await fetch(
@@ -77,6 +77,7 @@ it('serves discovery on a real loopback listener and shuts down cleanly', async 
     const disabledJson = (await disabledRes.json()) as {
       result: { tools: Array<{ name: string }> };
     };
+    expect(disabledRuntime.server.requestTimeout).toBe(30000);
     expect(disabledJson.result.tools).toHaveLength(8);
   } finally {
     await disabledRuntime.close();

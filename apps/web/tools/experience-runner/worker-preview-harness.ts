@@ -39,6 +39,8 @@ export interface WorkerPreviewHarnessOptions {
   declaredAssets?: ReadonlyMap<string, PreviewDeclaredAsset>;
   isBindingActive?: () => Promise<boolean>;
   dispatchTimeoutMs?: number;
+  /** Short-TTL bootstrap window (default 120s) for `?preview_token=` before steady-state HttpOnly cookie / Bearer auth is required. */
+  queryTokenTtlMs?: number;
   /** Server-side launches set true to require x-baci-preview-actor; loopback browser tabs authenticate via previewToken secret. */
   requireActorHeader?: boolean;
 }
@@ -51,6 +53,7 @@ export async function startWorkerPreviewHarness(
     throw new Error('Preview token must be 16-256 safe URL/cookie characters');
   }
   const timeoutMs = options.dispatchTimeoutMs ?? 5000;
+  const queryTokenExpiresAt = Date.now() + (options.queryTokenTtlMs ?? 120_000);
   let disposed = false;
   const outboundGuard = createPreviewCatalogOutboundGuard();
 
@@ -65,7 +68,7 @@ export async function startWorkerPreviewHarness(
       if (!ac || disposed) {
         if (ac) outboundGuard.release(ac);
         return new MiniflareResponse(
-          JSON.stringify({ error: 'Preview catalog egress budget exceeded' }),
+          '{"error":"Preview catalog egress budget exceeded"}',
           {
             status: 429,
             headers: {
@@ -133,7 +136,8 @@ export async function startWorkerPreviewHarness(
     ) {
       return jsonNoStore('Forbidden', 403);
     }
-    const queryToken = url.searchParams.get('preview_token') ?? '';
+    const rawQueryToken = url.searchParams.get('preview_token') ?? '';
+    const queryToken = Date.now() <= queryTokenExpiresAt ? rawQueryToken : '';
     const cookieToken = readCookie(
       request.headers.get('cookie'),
       'baci_worker_preview'
@@ -145,7 +149,7 @@ export async function startWorkerPreviewHarness(
     if (
       !safeTokenEquals(
         options.previewToken,
-        queryToken || bearerToken || cookieToken
+        bearerToken || cookieToken || queryToken
       )
     ) {
       return jsonNoStore('Not Found', 404);
@@ -169,7 +173,6 @@ export async function startWorkerPreviewHarness(
       release
     );
     if (staticAsset) return staticAsset;
-
     const assetId = matchDeclaredAssetId(
       url.pathname,
       options.merchantSlug,
@@ -207,7 +210,7 @@ export async function startWorkerPreviewHarness(
           const bytes = bodyless
             ? null
             : await readBoundedWorkerBody(
-                res as unknown as Parameters<typeof readBoundedWorkerBody>[0],
+                res as never,
                 MAX_WORKER_PREVIEW_BODY_BYTES,
                 () => void disposeRuntime()
               );
@@ -218,10 +221,10 @@ export async function startWorkerPreviewHarness(
       );
       const outHeaders = sanitizeWorkerResponseHeaders(mfRes.headers);
       if (queryToken) {
-        const secureAttr = url.protocol === 'https:' ? '; Secure' : '';
+        const sec = url.protocol === 'https:' ? '; Secure' : '';
         outHeaders.append(
           'set-cookie',
-          `baci_worker_preview=${options.previewToken}; Path=/; HttpOnly; SameSite=Lax${secureAttr}`
+          `baci_worker_preview=${options.previewToken}; Path=/; HttpOnly; SameSite=Lax${sec}`
         );
       }
       return new Response(bodyBytes, {
@@ -229,12 +232,10 @@ export async function startWorkerPreviewHarness(
         headers: outHeaders,
       });
     } catch (error) {
-      if (error instanceof Error && error.message === 'WORKER_PREVIEW_TIMEOUT')
+      const msg = error instanceof Error ? error.message : '';
+      if (msg === 'WORKER_PREVIEW_TIMEOUT')
         return jsonNoStore('Worker preview timed out', 504);
-      if (
-        error instanceof Error &&
-        error.message === 'WORKER_PREVIEW_BODY_TOO_LARGE'
-      )
+      if (msg === 'WORKER_PREVIEW_BODY_TOO_LARGE')
         return jsonNoStore('Worker preview response exceeded size limit', 502);
       throw error;
     } finally {

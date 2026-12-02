@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   matchDeclaredAssetId,
   readCookie,
+  redactPreviewRequestUrl,
   safeTokenEquals,
   sanitizeWorkerHeaders,
 } from './worker-preview-helpers';
@@ -43,5 +44,13 @@ describe('worker-preview-helpers', () => {
         'a'.repeat(64)
       )
     ).toBeNull();
+    expect(
+      redactPreviewRequestUrl('/products/phone?preview_token=secret&x=1')
+    ).toBe('/products/phone?preview_token=%5BREDACTED%5D&x=1');
+    expect(
+      redactPreviewRequestUrl(
+        'https://orbit.mybaci.store/?preview_token=secret'
+      )
+    ).toBe('https://orbit.mybaci.store/?preview_token=%5BREDACTED%5D');
   });
 });

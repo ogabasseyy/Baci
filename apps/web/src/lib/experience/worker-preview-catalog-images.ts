@@ -12,6 +12,7 @@ import {
   allocateNonCollidingAssetId,
   parseSrcsetUrls,
   replaceCompleteUrlTokens,
+  stripUnretainedImageReferences,
 } from './worker-preview-image-tokens';
 import type { EmbeddedPreviewCatalog } from './worker-preview-state';
 
@@ -57,11 +58,17 @@ export async function retainWorkerPreviewCatalogImages(options: {
   const fetcher = options.fetchCatalogImage ?? fetchSafePublicCatalogImage;
   const priorityUrls = new Set<string>();
   const secondaryUrls = new Set<string>();
+  const declaredVaultUrls = new Set(
+    [...declaredAssetIds].flatMap((id) => {
+      const val = assetEntries[id];
+      return typeof val === 'string' && val ? [val] : [];
+    })
+  );
   const normalizeExternalUrl = (val: unknown): string | null => {
     if (typeof val !== 'string' || !/^https?:\/\//i.test(val)) return null;
     try {
       const u = new URL(val);
-      return Object.values(assetEntries).includes(u.href) ? null : val;
+      return declaredVaultUrls.has(u.href) ? null : val;
     } catch {
       return null;
     }
@@ -167,9 +174,9 @@ export async function retainWorkerPreviewCatalogImages(options: {
   const maxTotalBytes =
     options.maxTotalImageBytes ?? MAX_TOTAL_CATALOG_IMAGE_BYTES;
   let retainedBytes = 0;
-  let sharedPlaceholderUrl: string | null = null;
-  const getSharedPlaceholderUrl = (): string => {
-    if (sharedPlaceholderUrl) return sharedPlaceholderUrl;
+  let sharedPlaceholderUrl: string | null | undefined;
+  const getSharedPlaceholderUrl = (): string | null => {
+    if (sharedPlaceholderUrl !== undefined) return sharedPlaceholderUrl;
     const fallbackAssetId = allocateNonCollidingAssetId(
       'catimg-fallback',
       declaredAssetIds,
@@ -185,12 +192,13 @@ export async function retainWorkerPreviewCatalogImages(options: {
       sharedPlaceholderUrl = new URL(fallbackRegistered.url).href;
       assetEntries[fallbackAssetId] = sharedPlaceholderUrl;
     } catch {
-      sharedPlaceholderUrl = `data:image/png;base64,${TRANSPARENT_PNG_1X1.toString('base64')}`;
+      sharedPlaceholderUrl = null;
     }
     return sharedPlaceholderUrl;
   };
 
   const rewrites = new Map<string, string>();
+  const strippedUrls = new Set<string>();
   for (const { rawUrl, fetched } of fetchedResults) {
     const hash24 = createHash('sha256')
       .update(rawUrl)
@@ -204,7 +212,7 @@ export async function retainWorkerPreviewCatalogImages(options: {
     const fitsBudget =
       fetched !== null &&
       retainedBytes + fetched.bytes.byteLength <= maxTotalBytes;
-    let vaultUrl: string;
+    let vaultUrl: string | null;
     if (fitsBudget && fetched) {
       const bytes = Buffer.from(fetched.bytes);
       try {
@@ -222,13 +230,21 @@ export async function retainWorkerPreviewCatalogImages(options: {
     } else {
       vaultUrl = getSharedPlaceholderUrl();
     }
-    rewrites.set(rawUrl, vaultUrl);
-    assetEntries[assetId] = vaultUrl;
+    if (vaultUrl) {
+      rewrites.set(rawUrl, vaultUrl);
+      assetEntries[assetId] = vaultUrl;
+    } else {
+      strippedUrls.add(rawUrl);
+    }
   }
 
   if (overflowUrls.length > 0) {
     const fallbackVaultUrl = getSharedPlaceholderUrl();
     for (const rawUrl of overflowUrls) {
+      if (!fallbackVaultUrl) {
+        strippedUrls.add(rawUrl);
+        continue;
+      }
       const hash24 = createHash('sha256')
         .update(rawUrl)
         .digest('hex')
@@ -244,25 +260,32 @@ export async function retainWorkerPreviewCatalogImages(options: {
   }
 
   for (const prod of previewCatalog.products) {
-    const mapped =
-      typeof prod.imageUrl === 'string'
-        ? rewrites.get(prod.imageUrl)
+    const rawImg = typeof prod.imageUrl === 'string' ? prod.imageUrl : '';
+    const mapped = rawImg ? rewrites.get(rawImg) : undefined;
+    const imgObj =
+      prod.image && typeof prod.image === 'object'
+        ? (prod.image as { assetId?: unknown })
         : undefined;
+    const nonDeclaredAid =
+      typeof imgObj?.assetId === 'string' &&
+      imgObj.assetId &&
+      !declaredAssetIds.has(imgObj.assetId)
+        ? imgObj.assetId
+        : '';
     if (mapped) {
       prod.imageUrl = mapped;
-      const imgObj =
-        prod.image && typeof prod.image === 'object'
-          ? (prod.image as { assetId?: unknown })
-          : undefined;
-      if (
-        typeof imgObj?.assetId === 'string' &&
-        imgObj.assetId &&
-        !declaredAssetIds.has(imgObj.assetId)
-      ) {
-        assetEntries[imgObj.assetId] = mapped;
+      if (nonDeclaredAid) assetEntries[nonDeclaredAid] = mapped;
+    } else if (rawImg && strippedUrls.has(rawImg)) {
+      prod.imageUrl = '';
+      if (nonDeclaredAid) {
+        delete assetEntries[nonDeclaredAid];
+        prod.image = null;
       }
     }
   }
 
-  return replaceCompleteUrlTokens(html, rewrites);
+  return stripUnretainedImageReferences(
+    replaceCompleteUrlTokens(html, rewrites),
+    strippedUrls
+  );
 }

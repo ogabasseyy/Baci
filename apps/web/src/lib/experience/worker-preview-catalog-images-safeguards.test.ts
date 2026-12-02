@@ -66,6 +66,44 @@ describe('worker-preview catalog image collision/quota budgets and outbound RPC 
     expect(
       registeredFiles.reduce((sum, f) => sum + f.bytes.byteLength, 0)
     ).toBeLessThanOrEqual(500_100);
+
+    // When PreviewVault cannot even register the 68-byte placeholder, external image references are stripped (never data: URLs)
+    const hardQuotaProducts = [
+      {
+        id: 'q1',
+        slug: 'q-slug',
+        name: 'Quota Phone',
+        imageUrl: imgUrl1,
+        image: { assetId: 'gen-q1', alt: 'Quota Phone' },
+        variants: [],
+      },
+    ];
+    const hardQuotaAssets: Record<string, string> = {
+      'gen-q1': imgUrl1,
+    };
+    const strippedHtml = await retainWorkerPreviewCatalogImages({
+      html: `<main><img src="${imgUrl1}" alt="Quota Phone"></main>`,
+      previewCatalog: {
+        revision: '1',
+        products: hardQuotaProducts,
+        facets: { brands: [], conditions: [], totalMatches: 1 },
+      },
+      assetEntries: hardQuotaAssets,
+      declaredAssetIds: new Set(),
+      registerAsset: () => {
+        throw new Error('QUOTA_EXCEEDED');
+      },
+      fetchCatalogImage: async () => ({
+        bytes: new Uint8Array([137, 80, 78, 71]),
+        mime: 'image/png',
+      }),
+    });
+    expect(strippedHtml).not.toContain('data:');
+    expect(strippedHtml).not.toContain(imgUrl1);
+    expect(strippedHtml).toBe('<main><img alt="Quota Phone"></main>');
+    expect(hardQuotaProducts[0]?.imageUrl).toBe('');
+    expect(hardQuotaProducts[0]?.image).toBeNull();
+    expect(hardQuotaAssets['gen-q1']).toBeUndefined();
   });
 
   it('caps concurrent and total catalog egress per Worker preview and aborts outstanding RPC signals on timeout', async () => {

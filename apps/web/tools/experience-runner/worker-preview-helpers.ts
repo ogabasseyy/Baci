@@ -10,30 +10,14 @@ export interface PreviewDeclaredAsset {
   contentType: string;
 }
 
-const SAFE_WORKER_HEADERS = [
-  'accept',
-  'accept-encoding',
-  'accept-language',
-  'content-type',
-  'if-modified-since',
-  'if-none-match',
-  'origin',
-  'referer',
-  'sec-fetch-dest',
-  'sec-fetch-mode',
-  'sec-fetch-site',
-  'user-agent',
-] as const;
-
-const SAFE_WORKER_RESPONSE_HEADERS = [
-  'content-language',
-  'content-security-policy',
-  'content-type',
-  'referrer-policy',
-  'vary',
-  'x-content-type-options',
-  'x-robots-tag',
-] as const;
+const SAFE_WORKER_HEADERS =
+  'accept|accept-encoding|accept-language|content-type|if-modified-since|if-none-match|origin|referer|sec-fetch-dest|sec-fetch-mode|sec-fetch-site|user-agent'.split(
+    '|'
+  );
+const SAFE_WORKER_RESPONSE_HEADERS =
+  'content-language|content-security-policy|content-type|referrer-policy|vary|x-content-type-options|x-robots-tag'.split(
+    '|'
+  );
 
 export const BODYLESS_STATUSES: ReadonlySet<number> = new Set([
   101, 204, 205, 304,
@@ -98,6 +82,20 @@ export function readCookie(cookieHeader: string | null, name: string): string {
     if (trimmed.startsWith(prefix)) return trimmed.slice(prefix.length);
   }
   return '';
+}
+
+export function redactPreviewRequestUrl(raw: string): string {
+  try {
+    const parsed = new URL(raw, 'http://127.0.0.1');
+    if (parsed.searchParams.has('preview_token')) {
+      parsed.searchParams.set('preview_token', '[REDACTED]');
+    }
+    return raw.startsWith('http://') || raw.startsWith('https://')
+      ? parsed.href
+      : `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return '[REDACTED_PREVIEW_URL]';
+  }
 }
 
 function sanitizeReferer(raw: string): string | null {

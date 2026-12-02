@@ -40,7 +40,9 @@ export function createBuilderMcpNodeServer(
       } else res.end();
     });
   });
-  server.requestTimeout = 30000;
+  // Match backend-client's 300s finalize_experience_build budget (+10s headroom) when experience
+  // tools are enabled; http.ts still enforces its 15s LARGE_BODY_READ_TIMEOUT_MS on request bodies.
+  server.requestTimeout = experience ? 310000 : 30000;
   server.headersTimeout = 10000;
   return {
     server,

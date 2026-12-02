@@ -75,64 +75,88 @@ function runAtomic<T>(
   return fn(storage);
 }
 
+import {
+  DEFAULT_EDGE_CLAIM_RETENTION_MS,
+  purgeAtomicKeyInShard,
+  scheduleShardRetentionAlarm,
+} from './edge-admission-purge';
+
+export { purgeAtomicKeyInShard };
+
 /**
  * Atomic sharded DO claim used across 256-way sharded DOs (`edge-adm-dev:*`,
  * `edge-adm-email:*`, `edge-adm-cust:*`, `edge-att-*`) so live check-ins never
  * funnel through a single hot coordinator object and never interleave reads/writes.
  */
-export function claimAtomicKeyInShard(
+export async function claimAtomicKeyInShard(
   storage: CoordinatorEdgeStorageLike,
   req: EdgeShardClaimRequest
 ): Promise<EdgeShardClaimOutcome> {
-  return runAtomic(storage, async (txn) => {
-    if (req.kind === 'unique_owner') {
-      const existingOwner = await txn.get<string>(req.key);
-      if (existingOwner && existingOwner !== req.ownerId) {
-        return {
-          ok: false,
-          code: req.conflictCode,
-          error: req.conflictMessage,
-          status: 409,
-        };
+  const outcome = await runAtomic<EdgeShardClaimOutcome>(
+    storage,
+    async (txn) => {
+      if (req.kind === 'unique_owner') {
+        const existingOwner = await txn.get<string>(req.key);
+        if (existingOwner && existingOwner !== req.ownerId) {
+          return {
+            ok: false,
+            code: req.conflictCode,
+            error: req.conflictMessage,
+            status: 409,
+          };
+        }
+        if (!existingOwner) {
+          await txn.put(req.key, req.ownerId);
+        }
+        return { ok: true };
       }
-      if (!existingOwner) {
-        await txn.put(req.key, req.ownerId);
-      }
-      return { ok: true };
-    }
 
-    if (req.kind === 'single_use') {
-      const existing = await txn.get<number>(req.key);
-      if (existing !== undefined) {
-        return {
-          ok: false,
-          code: req.conflictCode,
-          error: req.conflictMessage,
-          status: 403,
-        };
+      if (req.kind === 'single_use') {
+        const existing = await txn.get<number>(req.key);
+        if (existing !== undefined) {
+          return {
+            ok: false,
+            code: req.conflictCode,
+            error: req.conflictMessage,
+            status: 403,
+          };
+        }
+        await txn.put(req.key, req.nowMs);
+        return { ok: true };
       }
-      await txn.put(req.key, req.nowMs);
-      return { ok: true };
-    }
 
-    // Single-admission-per-customer-per-event parity with `check_in_quiz_event_v2`
-    // (lines 307-330): any repeat check-in by the same customer on the same device
-    // returns `reused: true` with the original admissionId regardless of request ID.
-    const existing = await txn.get<StoredEdgeAdmission>(req.key);
-    if (existing) {
-      if (existing.deviceHash !== req.record.deviceHash) {
-        return {
-          ok: false,
-          code: 'QUIZ_DEVICE_BINDING_CONFLICT',
-          error: 'This account is already checked in on another device',
-          status: 409,
-        };
+      // Single-admission-per-customer-per-event parity with `check_in_quiz_event_v2`
+      // (lines 307-330): any repeat check-in by the same customer on the same device
+      // returns `reused: true` with the original admissionId regardless of request ID.
+      const existing = await txn.get<StoredEdgeAdmission>(req.key);
+      if (existing) {
+        if (existing.deviceHash !== req.record.deviceHash) {
+          return {
+            ok: false,
+            code: 'QUIZ_DEVICE_BINDING_CONFLICT',
+            error: 'This account is already checked in on another device',
+            status: 409,
+          };
+        }
+        return { ok: true, admissionId: existing.admissionId, reused: true };
       }
-      return { ok: true, admissionId: existing.admissionId, reused: true };
+      await txn.put(req.key, req.record);
+      return { ok: true, admissionId: req.record.admissionId, reused: false };
     }
-    await txn.put(req.key, req.record);
-    return { ok: true, admissionId: req.record.admissionId, reused: false };
-  });
+  );
+  if (outcome.ok) {
+    const nowMs =
+      req.kind === 'single_use'
+        ? req.nowMs
+        : req.kind === 'customer_admission'
+          ? req.record.admittedAtMs
+          : Date.now();
+    await scheduleShardRetentionAlarm(
+      storage,
+      nowMs + DEFAULT_EDGE_CLAIM_RETENTION_MS
+    );
+  }
+  return outcome;
 }
 
 /**

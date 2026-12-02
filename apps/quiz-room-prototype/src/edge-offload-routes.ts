@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
 import { handleEdgeCheckInPost } from './edge-check-in';
-import { handleEdgeAdmissionSyncPost } from './edge-sharded-admission';
+import {
+  handleEdgeAdmissionSyncPost,
+  invalidateEdgeControlStateCache,
+  purgeDeletedCustomersFromAdmissionShards,
+} from './edge-sharded-admission';
 import { parseEventsSnapshotPayload } from './events-edge-cache';
 import {
   deleteCachedRawSnapshot,
@@ -192,7 +196,7 @@ export async function handleEdgeOffloadRoute(
       );
     }
     const { eventId, ...rest } = parsed.data;
-    return deps
+    const privacyRes = await deps
       .getCoordinatorStub(eventId)
       .fetch('https://coord.internal/internal/privacy-state', {
         method: 'POST',
@@ -202,6 +206,17 @@ export async function handleEdgeOffloadRoute(
           mode: rest.mode ?? 'append',
         }),
       });
+    if (privacyRes.ok) {
+      invalidateEdgeControlStateCache(eventId);
+      if (rest.deletedCustomerIds.length > 0) {
+        await purgeDeletedCustomersFromAdmissionShards({
+          getCoordinatorStub: deps.getCoordinatorStub,
+          eventId,
+          deletedCustomerIds: rest.deletedCustomerIds,
+        });
+      }
+    }
+    return privacyRes;
   }
 
   if (

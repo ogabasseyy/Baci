@@ -896,8 +896,16 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
   }
 
   async alarm(): Promise<void> {
+    const nowMs = Date.now();
+    const claimRetentionAt = await this.ctx.storage.get<number>(
+      'edge_claim_retention_at'
+    );
+    if (claimRetentionAt !== undefined && nowMs >= claimRetentionAt) {
+      await this.ctx.storage.deleteAll();
+      return;
+    }
     await this.alarmController.runAlarm();
-    const { nextExpiryMs } = this.engine.purgeExpiredPrivacyState(Date.now());
+    const { nextExpiryMs } = this.engine.purgeExpiredPrivacyState(nowMs);
     if (nextExpiryMs !== null) {
       const currentAlarm = await this.ctx.storage.getAlarm();
       if (currentAlarm === null || nextExpiryMs < currentAlarm) {

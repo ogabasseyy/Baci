@@ -74,16 +74,31 @@ async function readCachedControlState(
   getCoordinatorStub: (name: string) => { fetch: typeof fetch },
   eventId: string,
   nowMs: number
-): Promise<QuizControlStateSnapshot | null> {
+): Promise<QuizControlStateSnapshot> {
   const cached = controlStateCache.get(eventId);
   if (cached && nowMs - cached.fetchedAtMs < CONTROL_STATE_CACHE_TTL_MS) {
     return cached.snapshot;
   }
-  const res = await getCoordinatorStub(eventId).fetch(
-    `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`,
-    { method: 'GET' }
-  );
-  if (!res.ok) return null;
+  let res: Response;
+  try {
+    res = await getCoordinatorStub(eventId).fetch(
+      `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`,
+      { method: 'GET' }
+    );
+  } catch {
+    throw new QuizRoomError(
+      'QUIZ_CONTROL_STATE_UNAVAILABLE',
+      'Authoritative quiz control state is temporarily unavailable',
+      503
+    );
+  }
+  if (!res.ok) {
+    throw new QuizRoomError(
+      'QUIZ_CONTROL_STATE_UNAVAILABLE',
+      'Authoritative quiz control state is temporarily unavailable',
+      503
+    );
+  }
   const snapshot = (await res.json()) as QuizControlStateSnapshot;
   controlStateCache.set(eventId, { snapshot, fetchedAtMs: nowMs });
   return snapshot;
@@ -228,3 +243,9 @@ export async function handleEdgeAdmissionSyncPost(
   });
   return jsonResponse({ ok: true, ...result });
 }
+
+export function invalidateEdgeControlStateCache(eventId: string): void {
+  controlStateCache.delete(eventId);
+}
+
+export { purgeDeletedCustomersFromAdmissionShards } from './edge-admission-purge';

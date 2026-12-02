@@ -1,6 +1,9 @@
 import { createLogger } from '@/lib/logger';
 import { quizAttestationChallengeResponseSchema } from '@/schemas/quiz-attestation-schemas';
-import { requestQuizV2 } from '@/services/quiz-request';
+import {
+  QUIZ_EDGE_READ_TIMEOUT_MS,
+  requestQuizV2,
+} from '@/services/quiz-request';
 
 const log = createLogger('QuizAttestation');
 
@@ -73,11 +76,16 @@ export async function getEdgeQuizAttestationHeaders(
   edgeBaseUrl: string,
   accessToken: string,
   eventId: string,
-  tokenProvider: LimitedUseTokenProvider = defaultLimitedUseToken
+  tokenProvider: LimitedUseTokenProvider = defaultLimitedUseToken,
+  timeoutMs = QUIZ_EDGE_READ_TIMEOUT_MS
 ): Promise<Record<string, string> | null> {
   if (tokenProvider === defaultLimitedUseToken && !registeredProvider) {
     return null;
   }
+  const deadlineMs = Date.now() + timeoutMs;
+  const controller = new AbortController();
+  const fetchTimer = setTimeout(() => controller.abort(), timeoutMs);
+  let tokenTimer: ReturnType<typeof setTimeout> | undefined;
   try {
     const res = await fetch(
       `${edgeBaseUrl.replace(/\/+$/, '')}/api/quiz/attestation/challenge`,
@@ -89,14 +97,24 @@ export async function getEdgeQuizAttestationHeaders(
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ eventId }),
+        signal: controller.signal,
       }
     );
+    clearTimeout(fetchTimer);
     if (!res.ok) return null;
     const parsed = quizAttestationChallengeResponseSchema.safeParse(
       await res.json().catch(() => null)
     );
     if (!parsed.success) return null;
-    const token = await tokenProvider();
+
+    const remainingMs = deadlineMs - Date.now();
+    if (remainingMs <= 0) return null;
+    const token = await Promise.race<string | null>([
+      tokenProvider(),
+      new Promise<null>((resolve) => {
+        tokenTimer = setTimeout(() => resolve(null), remainingMs);
+      }),
+    ]);
     if (!token) return null;
     return {
       [QUIZ_APP_CHECK_HEADER]: token,
@@ -105,5 +123,8 @@ export async function getEdgeQuizAttestationHeaders(
   } catch (error) {
     log.warn('Could not obtain an edge quiz attestation', error);
     return null;
+  } finally {
+    clearTimeout(fetchTimer);
+    if (tokenTimer !== undefined) clearTimeout(tokenTimer);
   }
 }

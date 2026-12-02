@@ -5,6 +5,7 @@ import {
   claimAtomicKeyInShard,
   type EdgeAdmissionRequest,
   type EdgeShardClaimRequest,
+  purgeAtomicKeyInShard,
 } from './edge-admission-store';
 import {
   isEventsSnapshotFresh,
@@ -267,6 +268,21 @@ export async function handleCoordinatorEdgeInternalRoute(
       );
     }
     return deps.jsonResponse(outcome);
+  }
+
+  if (
+    request.method === 'POST' &&
+    url.pathname === '/internal/edge-claim-purge'
+  ) {
+    const body = await deps.readJsonBody<{ key: string }>(request);
+    if (!body?.key || typeof body.key !== 'string') {
+      return deps.jsonResponse(
+        { error: 'key is required', code: 'QUIZ_INVALID_INPUT' },
+        400
+      );
+    }
+    const result = await purgeAtomicKeyInShard(deps.storage, body.key);
+    return deps.jsonResponse(result);
   }
 
   return null;

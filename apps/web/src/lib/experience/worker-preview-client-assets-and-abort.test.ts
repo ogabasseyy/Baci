@@ -292,5 +292,6 @@ describe('worker preview client asset rewriting and snapshot abort propagation',
     expect(directText).toBe(
       `const a="${directHero.url}",b='/assets/missing',c=\`/assets/hero.png\`,re=/\\/assets\\/hero/;`
     );
+    expect(directJs.digest).toBe(digestBytes(directText));
   });
 });

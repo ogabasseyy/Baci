@@ -1,5 +1,6 @@
 'use client';
 
+import type { ImeiPaymentCurrency } from '@baci/shared/imei';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
@@ -28,6 +29,7 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
     availabilityFailed,
     availabilityLoading,
     retryAvailability,
+    usdtWalletEnabled,
     brand,
     canToggleServices,
     currentTier,
@@ -67,6 +69,11 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
     useState<ProductSuggestion | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [paymentCurrency, setPaymentCurrency] =
+    useState<ImeiPaymentCurrency>('NGN');
+  const activePaymentCurrency: ImeiPaymentCurrency = usdtWalletEnabled
+    ? paymentCurrency
+    : 'NGN';
 
   // Debounced search for product suggestions. Suggestions are cleared in the
   // query change handler, so this effect only syncs with the external API.
@@ -96,7 +103,7 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
   const handleCheck = (event: React.FormEvent) => {
     event.preventDefault();
     if (!selectedTier || !displayedTierKeys.includes(selectedTier)) return;
-    void runCheck(selectedTier, imei, device);
+    void runCheck(selectedTier, imei, device, false, activePaymentCurrency);
   };
 
   const body = (
@@ -138,6 +145,9 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
           onSelectDeviceSuggestion={handleSelectDeviceSuggestion}
           onSelectTier={onSelectTier}
           onToggleServices={onToggleServices}
+          paymentCurrency={activePaymentCurrency}
+          onSelectPaymentCurrency={setPaymentCurrency}
+          usdtWalletEnabled={usdtWalletEnabled}
           pendingPaused={pendingLookup.paused}
           pendingCanResume={pendingLookup.canResume}
           searchLoading={searchLoading}

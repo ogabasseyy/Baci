@@ -68,17 +68,20 @@ function pendingReplay(row: ImeiLookupRow) {
 export function errorBody({
   balance,
   code,
+  currency,
   error,
   required,
 }: {
   balance?: number;
   code: string;
+  currency?: 'NGN' | 'USDT';
   error: string;
   required?: number;
 }): ImeiLookupErrorBody {
   return {
     ...(balance !== undefined ? { balance } : {}),
     code,
+    ...(currency !== undefined ? { currency } : {}),
     error,
     ...(required !== undefined ? { required } : {}),
     status: 'error',

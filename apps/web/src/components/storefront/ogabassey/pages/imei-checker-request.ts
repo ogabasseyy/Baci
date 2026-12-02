@@ -1,4 +1,10 @@
-import type { ImeiDeviceCategory, ImeiServiceTierKey } from '@baci/shared/imei';
+import {
+  formatImeiUsdtPrice,
+  getImeiTierPriceUsdt,
+  type ImeiDeviceCategory,
+  type ImeiPaymentCurrency,
+  type ImeiServiceTierKey,
+} from '@baci/shared/imei';
 import { fetchWithCsrf } from '@/lib/api-client';
 import {
   DEFAULT_IMEI_CHECK_ERROR_MESSAGE,
@@ -25,6 +31,7 @@ interface ImeiCheckOutcome {
 interface ImeiApiPayload {
   balance?: number;
   code?: string;
+  currency?: ImeiPaymentCurrency;
   data?: ImeiResult;
   error?: string;
   lookupId?: string;
@@ -41,7 +48,8 @@ export type ImeiPollOutcome =
   | { kind: 'retry'; pollAfterMs: number };
 
 function describeCheckFailure(
-  outcome: ReturnType<typeof resolveImeiCheckFailure>
+  outcome: ReturnType<typeof resolveImeiCheckFailure>,
+  currency: ImeiPaymentCurrency
 ): string {
   if (outcome.errorMessage !== null) {
     return outcome.errorMessage;
@@ -52,6 +60,9 @@ function describeCheckFailure(
   }
 
   if (outcome.topUpAmount !== null) {
+    if (currency === 'USDT') {
+      return `Insufficient USDT wallet balance. You need ${formatImeiUsdtPrice(outcome.topUpAmount)} more to run this check.`;
+    }
     return `Insufficient wallet balance. You need ${currencyFormatter.format(outcome.topUpAmount)} more to run this check.`;
   }
 
@@ -64,7 +75,8 @@ export async function performImeiCheck(
   tierPrice: number,
   idempotencyKey: string,
   merchantSlug: string,
-  device?: ImeiDeviceCategory
+  device?: ImeiDeviceCategory,
+  paymentCurrency: ImeiPaymentCurrency = 'NGN'
 ): Promise<ImeiCheckOutcome> {
   try {
     const response = await fetchWithCsrf('/api/storefront/imei-check', {
@@ -78,6 +90,7 @@ export async function performImeiCheck(
         ...(device ? { device } : {}),
         imei,
         merchantSlug,
+        ...(paymentCurrency === 'USDT' ? { paymentCurrency } : {}),
         tier,
       }),
     });
@@ -105,8 +118,13 @@ export async function performImeiCheck(
     }
 
     if (!response.ok || !data.success) {
+      const effectiveCurrency = data.currency ?? paymentCurrency;
+      const effectivePrice =
+        effectiveCurrency === 'USDT'
+          ? getImeiTierPriceUsdt(tierPrice)
+          : tierPrice;
       const outcome = resolveImeiCheckFailure({
-        currentTierPrice: tierPrice,
+        currentTierPrice: effectivePrice,
         payload: data,
         responseStatus: response.status,
         walletBalance: 0,
@@ -114,7 +132,7 @@ export async function performImeiCheck(
 
       return {
         result: null,
-        error: describeCheckFailure(outcome),
+        error: describeCheckFailure(outcome, effectiveCurrency),
         keepRequestIdentity: outcome.shouldPreserveIdempotencyKey,
         lookupId: null,
         needsSignIn: outcome.shouldRedirectToLogin,

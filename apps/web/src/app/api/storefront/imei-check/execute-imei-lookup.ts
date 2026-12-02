@@ -1,4 +1,9 @@
-import type { ImeiDeviceCategory, ImeiServiceTierKey } from '@baci/shared/imei';
+import {
+  getImeiTierPriceUsdt,
+  type ImeiDeviceCategory,
+  type ImeiPaymentCurrency,
+  type ImeiServiceTierKey,
+} from '@baci/shared/imei';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { NextRequest } from 'next/server';
 import type { ImeiAccessClient } from '@/lib/imei-access';
@@ -40,6 +45,7 @@ export async function executeImeiLookup({
   imeiHash,
   merchantId,
   normalizedImei,
+  paymentCurrency = 'NGN',
   replayContext,
   request,
   requestedTier,
@@ -52,6 +58,7 @@ export async function executeImeiLookup({
   imeiHash: string;
   merchantId: string;
   normalizedImei: string;
+  paymentCurrency?: ImeiPaymentCurrency;
   replayContext: {
     customerId: string;
     deviceCategory?: ImeiDeviceCategory;
@@ -68,10 +75,16 @@ export async function executeImeiLookup({
   let activeLookup: ActiveImeiLookup | null = null;
   let debitSucceeded = false;
   try {
-    const amount = serviceTier.price;
+    const amountNgn = serviceTier.price;
+    const isUsdt = paymentCurrency === 'USDT';
+    const amountUsdt = isUsdt ? getImeiTierPriceUsdt(amountNgn) : undefined;
+    const amount = isUsdt ? (amountUsdt as number) : amountNgn;
     const { data: insertedLookup, error: insertError } =
       await supabaseAdmin.insertPending({
-        amount_ngn: amount,
+        amount_ngn: amountNgn,
+        ...(isUsdt
+          ? { amount_usdt: amountUsdt, payment_currency: 'USDT' }
+          : {}),
         customer_id: customer.id,
         idempotency_key: idempotencyKey,
         imei_hash: imeiHash,
@@ -117,6 +130,7 @@ export async function executeImeiLookup({
     let preflightBalance: number | undefined;
     try {
       preflightBalance = await readCustomerWalletBalance({
+        ...(isUsdt ? { currency: 'USDT' as const } : {}),
         customerId: customer.id,
         merchantId,
         supabase,
@@ -160,6 +174,7 @@ export async function executeImeiLookup({
         }
         return await cacheInsufficientBalanceResponse({
           amount,
+          ...(isUsdt ? { paymentCurrency: 'USDT' as const } : {}),
           customerId: customer.id,
           lookupId: activeLookup.id,
           merchantId,
@@ -189,6 +204,7 @@ export async function executeImeiLookup({
       }
       return await cacheInsufficientBalanceResponse({
         amount,
+        ...(isUsdt ? { paymentCurrency: 'USDT' as const } : {}),
         customerId: customer.id,
         lookupId: activeLookup.id,
         merchantId,

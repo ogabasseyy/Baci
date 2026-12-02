@@ -8,7 +8,7 @@ import {
   resolveInputIdentifier,
 } from '@baci/shared/imei';
 import type { NextRequest } from 'next/server';
-import { getRootDomain } from '@/env';
+import { getRootDomain, isUsdtWalletEnabled } from '@/env';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import {
@@ -112,6 +112,15 @@ export async function POST(request: NextRequest) {
           error: 'Invalid request body',
         }),
         400
+      );
+    }
+    if (bodyParse.data.paymentCurrency === 'USDT' && !isUsdtWalletEnabled()) {
+      return json(
+        errorBody({
+          code: 'USDT_WALLET_DISABLED',
+          error: 'USDT wallet payments are not available',
+        }),
+        404
       );
     }
     const merchantResolution = await resolveStorefrontMerchantFromRequest({
@@ -270,6 +279,7 @@ export async function POST(request: NextRequest) {
       imeiHash,
       merchantId,
       normalizedImei,
+      paymentCurrency: bodyParse.data.paymentCurrency,
       replayContext,
       request,
       requestedTier,
@@ -289,5 +299,6 @@ export async function POST(request: NextRequest) {
 export const GET = createImeiCapabilitiesHandler({
   getAccessSigningSecret: () => process.env.IMEI_ACCESS_SIGNING_SECRET,
   getImeiHashSalt,
+  isUsdtWalletEnabled,
   ...imeiProviderConfiguration,
 });

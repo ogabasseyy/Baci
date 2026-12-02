@@ -31,6 +31,7 @@ export interface UseImeiTierSelectionResult {
   availabilityFailed: boolean;
   availabilityLoading: boolean;
   retryAvailability: () => void;
+  usdtWalletEnabled: boolean;
   showAllServices: boolean;
   onChangeImei: (raw: string) => void;
   onClearImei: () => void;
@@ -150,6 +151,7 @@ export function useImeiTierSelection(): UseImeiTierSelectionResult {
     availabilityFailed: availability.failed,
     availabilityLoading: availability.loading,
     retryAvailability: availability.retry,
+    usdtWalletEnabled: availability.usdtWalletEnabled,
     brand,
     canToggleServices,
     currentTier,

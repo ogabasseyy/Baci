@@ -277,6 +277,7 @@ export async function POST(request: NextRequest) {
       requestedTier,
       supabase,
       supabaseAdmin,
+      usdtWalletEnabled: isUsdtWalletEnabled(),
       user: auth.user,
     });
   } catch (error) {

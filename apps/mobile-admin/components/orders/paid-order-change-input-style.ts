@@ -3,11 +3,13 @@ import { SPACING, type ThemeColors } from '@/constants/theme';
 
 export function paidOrderChangeInputStyle(colors: ThemeColors): TextStyle {
   return {
-    minHeight: 44,
-    borderRadius: 8,
+    minHeight: SPACING.touchTarget,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
     color: colors.text,
-    paddingHorizontal: SPACING.sm,
+    backgroundColor: colors.backgroundLight,
+    fontSize: 16,
+    paddingHorizontal: SPACING.md,
   };
 }

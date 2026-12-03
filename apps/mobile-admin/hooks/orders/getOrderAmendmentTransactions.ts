@@ -1,0 +1,88 @@
+import type {
+  OrderAmendmentPayment,
+  OrderAmendmentRefund,
+} from '@/components/orders/order-details.types';
+
+interface Transaction {
+  id: string | null;
+  amount: number | string | null;
+  created_at: string | null;
+  gateway: string | null;
+  gateway_reference: string | null;
+  metadata: unknown;
+  transaction_type: string | null;
+  status: string | null;
+}
+
+const methodLabels = {
+  bank_transfer: 'Bank transfer',
+  cash: 'Cash',
+  credit_direct: 'Credit Direct',
+  pos: 'POS',
+} as const;
+
+export function getOrderAmendmentTransactions(transactions: Transaction[]) {
+  const amendment_payments: OrderAmendmentPayment[] = [];
+  const amendment_refunds: OrderAmendmentRefund[] = [];
+  let refundedMinor = 0;
+
+  for (const transaction of transactions) {
+    const { id, created_at: recordedAt, metadata } = transaction;
+    const amount = Number(transaction.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const settledRefund =
+      transaction.transaction_type === 'refund' &&
+      (transaction.status === 'completed' || transaction.status === 'refunded');
+    if (settledRefund) refundedMinor += Math.round(amount * 100);
+    if (
+      !id ||
+      !recordedAt ||
+      !metadata ||
+      typeof metadata !== 'object' ||
+      Array.isArray(metadata)
+    ) {
+      continue;
+    }
+    const fields = metadata as Record<string, unknown>;
+    const entry = { id, amount, recordedAt };
+    const method = fields.payment_method;
+    // Top-up ledger rows come from bank evidence restricted to these three
+    // tenders. Credit Direct can fund the original payment or a verified refund.
+    if (
+      transaction.transaction_type === 'payment' &&
+      (transaction.status === 'success' ||
+        transaction.status === 'completed') &&
+      typeof fields.paid_order_amendment_id === 'string' &&
+      (method === 'cash' || method === 'pos' || method === 'bank_transfer')
+    ) {
+      amendment_payments.push({ ...entry, method: methodLabels[method] });
+    } else if (settledRefund) {
+      if (typeof fields.paid_order_amendment_refund_id === 'string') {
+        amendment_refunds.push({
+          ...entry,
+          provider: transaction.gateway === 'paystack' ? 'Paystack' : undefined,
+          reference: transaction.gateway_reference?.trim() || undefined,
+        });
+      } else if (typeof fields.verified_refund_evidence_id === 'string') {
+        // This marker is written only for verified refunds on an amended order,
+        // including the remaining refund after a cancellation.
+        const refundMethod = fields.method;
+        const knownMethod =
+          refundMethod === 'credit_direct' ||
+          refundMethod === 'bank_transfer' ||
+          refundMethod === 'cash' ||
+          refundMethod === 'pos';
+        amendment_refunds.push({
+          ...entry,
+          method: knownMethod ? methodLabels[refundMethod] : undefined,
+        });
+      }
+    }
+  }
+
+  return {
+    amount_refunded: refundedMinor / 100,
+    amendment_payments,
+    amendment_refunds,
+  };
+}

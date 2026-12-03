@@ -6,6 +6,7 @@ import { PaidOrderChangeAction } from './PaidOrderChangeAction';
 
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock('react-native', () => ({
+  View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
   Pressable: ({
     children,

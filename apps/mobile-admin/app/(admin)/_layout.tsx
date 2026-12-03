@@ -1,6 +1,7 @@
 import { Redirect, Stack } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import { MerchantAgentHost } from '@/components/agent/MerchantAgentHost';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { useAdminAnalyticsSync } from '@/hooks/useAdminAnalyticsSync';
 import { useAuth } from '@/hooks/useAuth';
@@ -215,6 +216,7 @@ export default function AdminLayout() {
         <Stack.Screen name="social-media" options={{ title: 'Social Media' }} />
         <Stack.Screen name="subscribe" options={{ title: 'Subscribe' }} />
       </Stack>
+      <MerchantAgentHost />
     </ErrorBoundary>
   );
 }

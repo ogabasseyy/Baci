@@ -47,6 +47,9 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   '/api/csrf': { maxRequests: 120, windowMs: 60_000 },
   '/api/orders': { maxRequests: 10, windowMs: 60_000 },
   '/api/products': { maxRequests: 30, windowMs: 60_000 },
+  // Merchant Agent Phase 1 pilot: IP ceiling sits above the per-user+merchant
+  // 25/min sliding window so multi-staff stores behind NAT don't starve.
+  '/api/merchant/agent': { maxRequests: 60, windowMs: 60_000 },
   // Keep autocomplete traffic from consuming the generic API budget before
   // the follow-up place-details request can complete.
   '/api/places': { maxRequests: 60, windowMs: 60_000 },

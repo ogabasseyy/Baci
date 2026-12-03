@@ -2,6 +2,7 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { usePathname } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet } from 'react-native';
+import { useAgentSearchBarClearance } from '@/components/agent/agent-layout';
 import { AppSheetModal } from '@/components/ui/AppSheetModal';
 import { SPACING } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -14,6 +15,7 @@ export const FEEDBACK_LAUNCHER_BOTTOM_OFFSET = 125;
 export function FeedbackLauncher() {
   const { colors, shadows } = useTheme();
   const pathname = usePathname();
+  const agentSearchBarClearance = useAgentSearchBarClearance();
   const [isOpen, setIsOpen] = useState(false);
   // Captured when opened so the report names the screen the merchant was on.
   const [screen, setScreen] = useState<string | null>(null);
@@ -50,6 +52,7 @@ export function FeedbackLauncher() {
           {
             backgroundColor: colors.card,
             borderColor: colors.border,
+            bottom: FEEDBACK_LAUNCHER_BOTTOM_OFFSET + agentSearchBarClearance,
             opacity: pressed ? 0.7 : 1,
           },
           shadows.md,

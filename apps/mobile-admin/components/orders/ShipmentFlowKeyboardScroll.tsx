@@ -1,6 +1,6 @@
+import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import type { ReactNode } from 'react';
 import { ScrollView } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { styles } from './ShipmentFlowSheet.styles';
 
 export function ShipmentFlowKeyboardScroll({
@@ -13,20 +13,17 @@ export function ShipmentFlowKeyboardScroll({
   isIos: boolean;
 }) {
   if (isIos) {
-    // The keyboard changes the scroll insets, leaving the sheet frame in place.
-    // The footer scrolls with the form so its actions remain reachable.
     return (
-      <KeyboardAwareScrollView
-        bottomOffset={16}
-        bounces={false}
-        keyboardDismissMode="interactive"
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        style={[styles.content, styles.shrinkingContent]}
-      >
-        {children}
+      <>
+        <BottomSheetScrollView
+          bounces={false}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {children}
+        </BottomSheetScrollView>
         {footer}
-      </KeyboardAwareScrollView>
+      </>
     );
   }
 

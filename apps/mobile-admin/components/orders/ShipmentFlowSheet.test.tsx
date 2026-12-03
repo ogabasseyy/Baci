@@ -77,20 +77,37 @@ vi.mock('@react-native-vector-icons/ionicons', () => ({
   __esModule: true,
 }));
 
-vi.mock('react-native-keyboard-controller', () => ({
-  KeyboardAvoidingView: ({ children }: { children: ReactNode }) => (
-    <div data-testid="native-keyboard">{children}</div>
-  ),
-  KeyboardAwareScrollView: ({
-    bottomOffset,
+vi.mock('@gorhom/bottom-sheet', () => ({
+  default: ({
     children,
+    keyboardBehavior,
+    keyboardBlurBehavior,
   }: {
-    bottomOffset: number;
     children: ReactNode;
+    keyboardBehavior: string;
+    keyboardBlurBehavior: string;
   }) => (
-    <div data-testid="focused-input-scroll" data-bottom-offset={bottomOffset}>
+    <div
+      data-testid="shipment-gorhom-sheet"
+      data-keyboard-behavior={keyboardBehavior}
+      data-keyboard-blur={keyboardBlurBehavior}
+    >
       {children}
     </div>
+  ),
+  BottomSheetScrollView: ({ children }: { children: ReactNode }) => (
+    <div data-testid="shipment-gorhom-scroll">{children}</div>
+  ),
+  BottomSheetTextInput: ({
+    accessibilityLabel,
+  }: {
+    accessibilityLabel?: string;
+  }) => <input aria-label={accessibilityLabel} data-testid="gorhom-input" />,
+}));
+
+vi.mock('react-native-gesture-handler', () => ({
+  GestureHandlerRootView: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
   ),
 }));
 
@@ -255,18 +272,44 @@ describe('ShipmentFlowSheet', () => {
     expect(onContinueFromMethod).not.toHaveBeenCalled();
   });
 
-  it('keeps the primary action in the iOS scroll region that tracks the focused input', () => {
+  it('moves the entire iOS shipping sheet with the keyboard and restores its position', () => {
     render(<ShipmentFlowSheet {...defaultProps} />);
 
-    const scroll = screen.getByTestId('focused-input-scroll');
-    expect(scroll).toHaveAttribute('data-bottom-offset', '16');
-    expect(scroll).toContainElement(
-      screen.getByRole('button', { name: 'Continue' })
+    const sheet = screen.getByTestId('shipment-gorhom-sheet');
+    expect(sheet).toHaveAttribute('data-keyboard-behavior', 'interactive');
+    expect(sheet).toHaveAttribute('data-keyboard-blur', 'restore');
+    const footer = screen.getByRole('button', { name: 'Continue' });
+    expect(sheet).toContainElement(footer);
+    expect(screen.getByTestId('shipment-gorhom-scroll')).not.toContainElement(
+      footer
     );
-    expect(screen.queryByTestId('native-keyboard')).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('keyboard-aware-container')
     ).not.toBeInTheDocument();
+  });
+
+  it('registers the iOS waybill field with Gorhom', () => {
+    render(
+      <ShipmentFlowSheet
+        {...defaultProps}
+        externalWaybill={{
+          check: vi.fn(),
+          error: null,
+          link: vi.fn(),
+          preview: null,
+          reset: vi.fn(),
+          setWaybill: vi.fn(),
+          state: 'idle',
+          waybill: '',
+        }}
+        selectedMode="external_waybill"
+        step="method"
+      />
+    );
+
+    expect(
+      screen.getByRole('textbox', { name: 'GIG waybill number' })
+    ).toHaveAttribute('data-testid', 'gorhom-input');
   });
 
   it('keeps the existing Android keyboard container', () => {
@@ -275,7 +318,9 @@ describe('ShipmentFlowSheet', () => {
     render(<ShipmentFlowSheet {...defaultProps} />);
 
     expect(screen.getByTestId('keyboard-aware-container')).toBeInTheDocument();
-    expect(screen.queryByTestId('native-keyboard')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('shipment-gorhom-sheet')
+    ).not.toBeInTheDocument();
   });
 
   it('closes when the outside cancel region is tapped', () => {

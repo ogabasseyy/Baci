@@ -93,8 +93,17 @@ vi.mock('@/config/runtime-platform', () => ({
   isRuntimePlatform: () => false,
 }));
 vi.mock('./ShipmentFlowKeyboardLayout', () => ({
-  ShipmentFlowKeyboardLayout: ({ children }: { children: ReactNode }) => (
-    <section>{children}</section>
+  ShipmentFlowKeyboardLayout: ({
+    backdrop,
+    children,
+  }: {
+    backdrop?: ReactNode;
+    children: ReactNode;
+  }) => (
+    <section>
+      {backdrop}
+      {children}
+    </section>
   ),
 }));
 vi.mock('./ShipmentFlowKeyboardScroll', () => ({

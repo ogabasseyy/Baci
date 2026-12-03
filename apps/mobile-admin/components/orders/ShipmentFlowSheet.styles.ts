@@ -24,7 +24,12 @@ export const styles = StyleSheet.create({
   },
   keyboardLayer: {
     flex: 1,
-    justifyContent: 'flex-end',
+  },
+  keyboardSheet: {
+    flex: 1,
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.lg,
   },
   dismissRegion: {
     flex: 1,
@@ -33,9 +38,6 @@ export const styles = StyleSheet.create({
   keyboardContent: {
     flexGrow: 1,
     justifyContent: 'flex-end',
-    // Override the keyboard container's default bottom padding so the sheet
-    // sits flush on top of the keyboard; the sheet's own paddingBottom still
-    // protects the safe area when no keyboard is shown.
     paddingBottom: 0,
   },
   sheet: {
@@ -117,9 +119,6 @@ export const styles = StyleSheet.create({
   },
   content: {
     flexGrow: 0,
-  },
-  shrinkingContent: {
-    flexShrink: 1,
   },
   infoCard: {
     borderRadius: RADIUS.lg,

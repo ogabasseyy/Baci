@@ -186,23 +186,28 @@ export function ShipmentFlowSheet({
       onShow={onPresented}
       visible={visible}
     >
-      <ShipmentFlowKeyboardLayout isIos={isIos}>
-        <Pressable
-          accessibilityLabel="Cancel shipment flow"
-          accessibilityRole="button"
-          accessibilityState={{ disabled: isBusy }}
-          disabled={isBusy}
-          onPress={handleRequestClose}
-          style={styles.dismissRegion}
-        />
+      <ShipmentFlowKeyboardLayout
+        isIos={isIos}
+        backdrop={
+          <Pressable
+            accessibilityLabel="Cancel shipment flow"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isBusy }}
+            disabled={isBusy}
+            onPress={handleRequestClose}
+            style={styles.dismissRegion}
+          />
+        }
+      >
         <View
           style={[
-            styles.sheet,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              paddingBottom: Math.max(insets.bottom, 16),
-            },
+            isIos
+              ? styles.keyboardSheet
+              : [
+                  styles.sheet,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ],
+            { paddingBottom: Math.max(insets.bottom, 16) },
           ]}
         >
           <ShipmentFlowHeader

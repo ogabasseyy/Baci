@@ -1,4 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
+import { useContext } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 import { normalizeFulfillmentIdentifier } from '@/lib/order-fulfillment-identifiers';
@@ -6,6 +7,7 @@ import type { ShipmentFulfillmentDetails } from '@/lib/order-shipment';
 import { withTwentyPercentAlpha } from '@/utils/colors/withTwentyPercentAlpha';
 import { ShipmentField } from './ShipmentField';
 import { identifierStyles } from './ShipmentFlowIdentifier.styles';
+import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 import { styles } from './ShipmentFlowSheet.styles';
 import { ShipmentInfoCard } from './ShipmentInfoCard';
 
@@ -28,6 +30,7 @@ export function ShipmentFlowDetailsStep({
   onScanIdentifier,
 }: ShipmentFlowDetailsStepProps) {
   const { colors } = useTheme();
+  const Input = useContext(ShipmentFlowInputContext) ?? TextInput;
   const activeItem = fulfillmentDetails.items[fulfillmentItemIndex];
   const imei = activeItem?.imei ?? fulfillmentDetails.imei;
   const serialNumber =
@@ -90,7 +93,7 @@ export function ShipmentFlowDetailsStep({
         withInnerPadding={false}
       >
         <View style={identifierStyles.inputRow}>
-          <TextInput
+          <Input
             keyboardType="numeric"
             maxLength={15}
             onChangeText={(value) =>
@@ -137,7 +140,7 @@ export function ShipmentFlowDetailsStep({
         withInnerPadding={false}
       >
         <View style={identifierStyles.inputRow}>
-          <TextInput
+          <Input
             autoCapitalize="characters"
             autoCorrect={false}
             onChangeText={(value) =>

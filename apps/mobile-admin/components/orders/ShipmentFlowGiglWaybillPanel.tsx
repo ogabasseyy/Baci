@@ -1,9 +1,10 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { OrderGiglExternalWaybill } from '@/hooks/orders/useOrderGiglExternalWaybill';
 import { useTheme } from '@/hooks/useTheme';
 import type { GiglExternalWaybillPreview } from '@/schemas/gigl-external-waybill';
+import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 import { ShipmentOptionCard } from './ShipmentOptionCard';
 
 interface Props {
@@ -131,6 +132,7 @@ function WaybillInput({
 }) {
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
+  const Input = useContext(ShipmentFlowInputContext) ?? TextInput;
 
   return (
     <View
@@ -142,7 +144,7 @@ function WaybillInput({
         },
       ]}
     >
-      <TextInput
+      <Input
         accessibilityLabel="GIG waybill number"
         autoCapitalize="characters"
         autoCorrect={false}

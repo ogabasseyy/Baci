@@ -1,4 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
+import { useContext } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 import type {
@@ -9,6 +10,7 @@ import type {
 import { getOrderGiglReceiverPin } from '@/lib/order-gigl-shipping-state';
 import { CheckoutRecoveryAddressInput } from './CheckoutRecoveryAddressInput';
 import { ShipmentFlowActionButton } from './ShipmentFlowActionButton';
+import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 
 interface Props {
   addressDraft: Partial<OrderGiglReceiver>;
@@ -43,6 +45,7 @@ export function ShipmentFlowGiglAddress({
   showsSavedAddressPreview,
 }: Props) {
   const { colors } = useTheme();
+  const Input = useContext(ShipmentFlowInputContext) ?? TextInput;
   const showPlacesSearch =
     missingFields.includes('address') &&
     Boolean(process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY);
@@ -176,7 +179,7 @@ export function ShipmentFlowGiglAddress({
       {manualFields.map((field) => (
         <View key={field} style={panelStyles.field}>
           <Text style={{ color: colors.text }}>{FIELD_LABELS[field]}</Text>
-          <TextInput
+          <Input
             accessibilityLabel={FIELD_LABELS[field]}
             editable={!loading}
             keyboardType={field === 'phone' ? 'phone-pad' : 'default'}

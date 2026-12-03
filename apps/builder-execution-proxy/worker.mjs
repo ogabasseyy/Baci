@@ -11,13 +11,12 @@ const resourceMimeTypes = {
 };
 // Uploaded assets use PNG/WOFF2. Catalog previews retain the raster MIME
 // accepted by worker-preview-image-fetcher.ts.
-const assetMimeTypes = [
+const imageMimeTypes = [
   'image/avif',
   'image/gif',
   'image/jpeg',
   'image/png',
   'image/webp',
-  'font/woff2',
 ];
 const resourceDestinations = { 'app.js': 'script', 'app.css': 'style' };
 
@@ -42,11 +41,13 @@ function unavailable(status) {
   });
 }
 
-function hasSafeResourceHeaders(response, resource) {
+function hasSafeResourceHeaders(response, resource, destination) {
   const contentType = response.headers.get('content-type');
   if (!contentType || contentType.includes(',')) return false;
   const mime = contentType.split(';', 1)[0].trim().toLowerCase();
-  const allowedTypes = resourceMimeTypes[resource] ?? assetMimeTypes;
+  const allowedTypes =
+    resourceMimeTypes[resource] ??
+    (destination === 'font' ? ['font/woff2'] : imageMimeTypes);
   return (
     allowedTypes.includes(mime) &&
     response.headers.get('x-content-type-options')?.toLowerCase() === 'nosniff'
@@ -146,7 +147,11 @@ export default {
         return unavailable(502);
       }
       if (
-        !hasSafeResourceHeaders(response, resource) ||
+        !hasSafeResourceHeaders(
+          response,
+          resource,
+          request.headers.get('sec-fetch-dest')
+        ) ||
         (isDocument &&
           (!hasDocumentPolicy(response) ||
             response.headers.get('cross-origin-embedder-policy') !==

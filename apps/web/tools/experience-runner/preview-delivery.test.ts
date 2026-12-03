@@ -14,6 +14,7 @@ it('serves immutable output on a separate HTTPS site, rechecking revocation and 
     isActive: async () => active,
   });
   const bytes = Buffer.from('export{}');
+  const style = Buffer.from('body {}');
   const ref = vault.create({
     ownerId: 'synthetic-owner',
     bindingId: 'binding',
@@ -25,10 +26,16 @@ it('serves immutable output on a separate HTTPS site, rechecking revocation and 
         bytes,
         digest: digestBytes(bytes),
       },
+      {
+        path: 'app.css',
+        mime: 'text/css',
+        bytes: style,
+        digest: digestBytes(style),
+      },
     ],
   });
   const launch = vault.consume('synthetic-owner', ref);
-  const file = launch.resources[0];
+  const [file, stylesheet] = launch.resources;
   const serve = createProductionPreviewDelivery({
     vault,
     executionOrigin,
@@ -38,6 +45,7 @@ it('serves immutable output on a separate HTTPS site, rechecking revocation and 
   const response = await serve(new Request(file.url));
   expect(response.status).toBe(200);
   expect(await response.text()).toBe('export{}');
+  expect((await serve(new Request(stylesheet.url))).status).toBe(200);
   expect(response.headers.get('content-security-policy')).toContain(
     "connect-src 'none'"
   );
@@ -72,6 +80,7 @@ it('serves immutable output on a separate HTTPS site, rechecking revocation and 
     new Request(`${file.url}?bypass=1`),
     new Request(file.url.replace(executionOrigin, 'https://untrusted.test')),
     new Request(`${executionOrigin}/resource/${file.ticket}/app.js.map`),
+    new Request(`${executionOrigin}/resource/${file.ticket}/app.css`),
   ])
     expect((await serve(request)).status).toBe(404);
   active = false;

@@ -244,6 +244,8 @@ test('rejects upstream success without the path-specific MIME and nosniff', asyn
     ['assets/logo', 'image/svg+xml', 'nosniff'],
     ['assets/logo', 'application/octet-stream', 'nosniff'],
     ['assets/font', null, 'nosniff', 'font'],
+    ['assets/font', 'font/woff2', 'nosniff', 'image'],
+    ['assets/logo', 'image/png', 'nosniff', 'font'],
     ['app.js', 'text/css', 'nosniff', 'script'],
     [
       'app.js',

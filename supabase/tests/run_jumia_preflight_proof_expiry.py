@@ -1,6 +1,7 @@
 """Proof-specific concurrency checks, called only by the socket-only fixture."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import uuid
 
 
 def install_receipt(sql, batch, expiry):
@@ -87,6 +88,121 @@ def expired_attempts_do_not_fill_shortlist(sql, seed, worker, claim):
         result = sql(f"BEGIN; DO $$ BEGIN PERFORM setseed({ordering}); END $$;" + worker() + claim + "ROLLBACK;")
         assert result and json.loads(result)["batchId"] == target, "expired contender starved the bounded shortlist"
     print("Expired unacquired destinations are absent from the bounded candidate shortlist")
+
+
+def bounded_worker_order(sql, seed, worker, claim):
+    continuing, merchant, user, _ = seed(sql, "continuing-order", with_destination=False)
+    install_receipt(sql, continuing, "clock_timestamp()+interval '20 seconds'")
+    first_page = json.loads(sql(worker() + claim))
+    assert first_page["batchId"] == continuing
+    assert sql(worker() + f"""SELECT public.finish_jumia_export_preflight(
+      '{json.dumps(first_page)}','{{"kind":"continue","nextCursor":"older-due-page"}}');""") == "t"
+    sibling = json.loads(sql(worker() + claim))
+    assert sibling["batchId"] == continuing and sibling["itemId"] != first_page["itemId"]
+    assert sql(worker() + f"""SELECT public.finish_jumia_export_preflight(
+      '{json.dumps(sibling)}','{{"kind":"absent"}}');""") == "t"
+
+    earliest, _, _, _ = seed(sql, "cold-order-earliest", with_destination=False)
+    batches = [earliest]
+    install_receipt(sql, earliest, "clock_timestamp()+interval '20 seconds'")
+    for i in range(9):
+        later, _, _, _ = seed(sql, f"cold-order-later-{i}", with_destination=False)
+        batches.append(later)
+        install_receipt(sql, later, "clock_timestamp()+interval '28 seconds'")
+    next_page = json.loads(sql(worker() + claim))
+    assert next_page["batchId"] == continuing and next_page["checkpoint"]["expectedCursor"] == "older-due-page"
+    assert sql(f"""SET request.jwt.claim.sub='{user}'; SET ROLE authenticated;
+      SELECT status FROM public.cancel_jumia_product_export_batch('{merchant}','{continuing}');""") == "cancelled"
+    # Distinct seeds change the old random-all shortlist. The nearest first
+    # acquisition deadline is protected even when all eight slots could fill.
+    for ordering in (-0.8, -0.2, 0.3, 0.9):
+        result = sql(f"BEGIN; DO $$ BEGIN PERFORM setseed({ordering}); END $$;" + worker() + claim + "ROLLBACK;")
+        assert result and json.loads(result)["batchId"] == earliest, "eligible cold claim depended on random selection"
+    batch_ids = ",".join(f"'{batch}'" for batch in batches)
+    sql(f"UPDATE public.jumia_product_export_batches SET status='preflight_blocked' WHERE id IN ({batch_ids})")
+    print("A due continuation still runs, then the earliest eligible cold claim wins deterministically with a full queue")
+
+
+def proof_writer(context, batch, receipt):
+    return f"""
+      SET SESSION AUTHORIZATION authenticator;
+      SET ROLE jumia_preflight_proof_writer;
+      DO $$ DECLARE n bigint:=floor(extract(epoch FROM clock_timestamp()));
+      BEGIN
+        PERFORM set_config('request.jwt.claims',jsonb_build_object('role','jumia_preflight_proof_writer',
+          'aud','jumia-preflight-proof','jumia_proof_context','{context}','jumia_proof_environment','production',
+          'jumia_proof_batch','{batch}','jti','{receipt}','iat',n,'exp',n+15)::text,false);
+      END $$;
+    """
+
+
+def real_receipt_races(sql, holder, seed, worker, send, line, claim):
+    def enrolled_batch(name):
+        batch, merchant, user, integration = seed(sql, name, with_destination=False)
+        sql(f"""
+          INSERT INTO jumia_pf.connection_epoch(epoch_id,integration_id,authorization_id,merchant_id,
+            environment,shop_id,business_client_code,country_code,established_at)
+          SELECT gen_random_uuid(),m.id,m.jumia_authorization_id,m.merchant_id,'production',
+            m.shop_id,m.marketplace_key,'NG',clock_timestamp()-interval '1 minute'
+          FROM public.marketplace_integrations m WHERE id='{integration}';
+        """)
+        scope = sql(proof_writer("read-candidate", batch, uuid.uuid4()) +
+                    "SELECT public.read_jumia_preflight_proof_candidate('production');")
+        assert json.loads(scope)["batchId"] == batch
+        return batch, merchant, user, scope
+
+    def insert_receipt(scope, seconds):
+        ident = uuid.uuid4()
+        deadline = sql(f"""
+          WITH observed AS MATERIALIZED (SELECT clock_timestamp() AS t)
+          INSERT INTO jumia_pf.proof_receipt(id,scope,observed_at,expires_at)
+            SELECT '{ident}','{scope}',t,t+interval '{seconds} seconds' FROM observed
+          RETURNING extract(epoch FROM expires_at);
+        """)
+        return ident, deadline
+
+    def stamp(batch, receipt):
+        return proof_writer("stamp-receipt", batch, receipt) + f"SELECT public.stamp_jumia_preflight_proof('{receipt}');"
+
+    def cancel(batch, merchant, user):
+        assert sql(f"""SET request.jwt.claim.sub='{user}'; SET ROLE authenticated;
+          SELECT status FROM public.cancel_jumia_product_export_batch('{merchant}','{batch}');""") == "cancelled"
+
+    batch, merchant, user, scope = enrolled_batch("cold-claim-winner")
+    old, expiry = insert_receipt(scope, 2)
+    assert sql(stamp(batch, old)) == "t"
+    with holder() as proc:
+        send(proc, "BEGIN;" + worker() + claim)
+        assert json.loads(line(proc))["batchId"] == batch
+        sql(f"SELECT pg_sleep_until(to_timestamp({expiry})+interval '1 millisecond')")
+        recovery, _ = insert_receipt(scope, 20)
+        assert sql(stamp(batch, recovery)) == "f", "replacement cannot race ahead of the held first claim"
+        send(proc, "COMMIT; SELECT 'committed';")
+        assert line(proc) == "committed"
+    assert sql(stamp(batch, recovery)) == "f", "an acquired winner remains ineligible after receipt expiry"
+    assert sql(f"SELECT acquired AND proof_receipt_id='{old}' FROM jumia_pf.destination WHERE batch_id='{batch}'") == "t"
+    assert sql(f"SELECT count(*) FROM jumia_pf.reservation WHERE batch_id='{batch}'") == "2"
+    cancel(batch, merchant, user)
+
+    batch, merchant, user, scope = enrolled_batch("cold-proof-winner")
+    old, expiry = insert_receipt(scope, 1)
+    assert sql(stamp(batch, old)) == "t"
+    sql(f"SELECT pg_sleep_until(to_timestamp({expiry})+interval '1 millisecond')")
+    first, _ = insert_receipt(scope, 20)
+    second, _ = insert_receipt(scope, 20)
+    with holder() as proc:
+        send(proc, "BEGIN;" + stamp(batch, first))
+        assert line(proc) == "t", "a missed first handoff should accept a fresh same-scope receipt"
+        assert sql(stamp(batch, second)) == "f", "second stamp cannot overwrite a concurrent replacement"
+        assert not sql(worker() + claim), "uncommitted receipt cannot admit the worker"
+        send(proc, "COMMIT; SELECT 'committed';")
+        assert line(proc) == "committed"
+    assert sql(stamp(batch, second)) == "f", "second stamp cannot extend the fresh winner"
+    assert sql(stamp(batch, first)) == "t", "lost acknowledgement of a current replacement is idempotent"
+    assert json.loads(sql(worker() + claim))["batchId"] == batch
+    assert sql(f"SELECT acquired AND proof_receipt_id='{first}' FROM jumia_pf.destination WHERE batch_id='{batch}'") == "t"
+    cancel(batch, merchant, user)
+    print("Independent sessions: an acquired winner stays fenced and concurrent recovery has one immutable winner")
 
 
 def proof_expiry_checks(sql, holder, seed, worker, send, line, claim, check):

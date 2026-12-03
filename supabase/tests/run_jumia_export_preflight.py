@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import uuid
 
-from run_jumia_preflight_proof_expiry import proof_expiry_checks
+from run_jumia_preflight_proof_expiry import bounded_worker_order, proof_expiry_checks, real_receipt_races
 
 HERE = Path(__file__).resolve().parent
 VERSIONS = ("20261022133541", "20261202222529", "20261203020137", "20261203020138",
@@ -144,16 +144,24 @@ def test(sql, holder, proof_only=False, proof_check="all"):
         " TO anon, authenticated, service_role;"
         " ALTER DEFAULT PRIVILEGES IN SCHEMA jumia_pf GRANT ALL ON TABLES"
         " TO anon, authenticated, service_role;")
-    for suffix in ("jumia_preflight_connection_proof", "jumia_preflight_first_acquisition_fences"):
+    for suffix in ("jumia_preflight_connection_proof", "jumia_preflight_first_acquisition_fences",
+                   "jumia_preflight_cold_start_recovery"):
         migration, = (HERE.parent / "migrations").glob(f"*_{suffix}.sql")
         sql(migration.read_text())
     if proof_only:
+        if proof_check in ("all", "recovery"):
+            sql((HERE / "jumia_preflight_cold_start_recovery.sql").read_text())
+            print("Cold-start recovery: fresh exact receipt, immutable history, and unchanged worker authority")
         if proof_check == "all":
             print(sql((HERE / "jumia_preflight_connection_proof.sql").read_text()))
             print("Connection proof: role, scope, epoch, freshness, immutability and launch SQL passed")
         if proof_check in ("all", "scope"):
             sql((HERE / "jumia_preflight_proof_source_scope.sql").read_text())
             print("Foreign child excluded from canonical family by candidate, stamp and claim")
+        if proof_check in ("all", "recovery-race"):
+            real_receipt_races(sql, holder, seed, worker, send, line, CLAIM)
+        if proof_check in ("all", "recovery-order"):
+            bounded_worker_order(sql, seed, worker, CLAIM)
         if proof_check in ("all", "race", "queue"):
             proof_expiry_checks(sql, holder, seed, worker, send, line, CLAIM, proof_check)
         return
@@ -229,7 +237,8 @@ def main():
         raise RuntimeError("Assertions required")
     args = argparse.ArgumentParser()
     args.add_argument("--proof-only", action="store_true")
-    args.add_argument("--proof-check", default="all", choices=("all", "scope", "race", "queue"))
+    args.add_argument("--proof-check", default="all",
+                      choices=("all", "scope", "race", "queue", "recovery", "recovery-race", "recovery-order"))
     options = args.parse_args()
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     with tempfile.TemporaryDirectory(prefix="jumia-pf-", dir="/tmp") as socket:

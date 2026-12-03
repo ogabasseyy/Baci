@@ -16,7 +16,8 @@ export interface QuizEventsKvEnv {
 }
 
 export function getEventsKvConfig(env: QuizEventsKvEnv) {
-  const mirrorEnabled = env.QUIZ_EVENTS_KV_MIRROR_ENABLED === 'true';
+  const mirrorEnabled =
+    !!env.QUIZ_EDGE_CONFIG_KV && env.QUIZ_EVENTS_KV_MIRROR_ENABLED === 'true';
   const mirrorKv = mirrorEnabled ? env.QUIZ_EDGE_CONFIG_KV : undefined;
   const readKv =
     env.QUIZ_EVENTS_KV_READ_ENABLED === 'true' ? mirrorKv : undefined;

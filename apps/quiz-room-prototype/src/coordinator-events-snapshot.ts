@@ -6,6 +6,7 @@ import {
   eventsSnapshotSlugKey,
   getSnapshotRevision,
   type QuizEventsKvNamespace,
+  readEventsSnapshotFromKv,
 } from './events-kv-store';
 
 export class CoordinatorEventsSnapshotWriter {
@@ -69,12 +70,19 @@ export class CoordinatorEventsSnapshotWriter {
     const serialized = JSON.stringify(snapshot);
     try {
       if (mirroredRevision === revision) {
-        try {
-          const stored = await this.kv.get(this.key, 'json');
-          if (JSON.stringify(stored) === serialized) return true;
-        } catch (error) {
-          if (!(error instanceof SyntaxError)) throw error;
-        }
+        const stored = await readEventsSnapshotFromKv(
+          this.kv,
+          this.key,
+          snapshot.updatedAtMs
+        );
+        if (
+          stored.status === 'hit' &&
+          stored.snapshot.merchantId === snapshot.merchantId &&
+          stored.snapshot.merchantSlug === snapshot.merchantSlug &&
+          stored.snapshot.updatedAtMs === snapshot.updatedAtMs &&
+          getSnapshotRevision(stored.snapshot) === revision
+        )
+          return true;
       }
       await this.kv.put(this.key, serialized);
     } catch {

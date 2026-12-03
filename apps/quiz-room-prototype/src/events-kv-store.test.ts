@@ -22,6 +22,15 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
     resetRawSnapshotCacheForTests();
   });
 
+  it('keeps coordinator reads and writes available when the namespace binding is absent', () => {
+    expect(
+      getEventsKvConfig({
+        QUIZ_EVENTS_KV_MIRROR_ENABLED: 'true',
+        QUIZ_EVENTS_KV_READ_ENABLED: 'true',
+      })
+    ).toEqual({ mirrorEnabled: false, mirrorKv: undefined, readKv: undefined });
+  });
+
   it.each([
     { mirrorEnabled: false, readEnabled: false, readsKv: false },
     { mirrorEnabled: true, readEnabled: false, readsKv: false },

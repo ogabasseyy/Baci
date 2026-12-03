@@ -18,3 +18,5 @@ pnpm exec wrangler kv key get "events-snapshot:slug:${QUIZ_MERCHANT_SLUG}" \
 ```
 
 While KV reads are enabled, a regional miss, malformed value, or stale snapshot returns 404 until a fresh publication becomes visible there. This deliberately bounds coordinator traffic during a burst. Disable KV reads during a namespace swap or prolonged propagation delay. After a slug rename, the previous alias remains readable with a matching merchant ticket for at most the remainder of its five-minute snapshot freshness window.
+
+The ID write commits before the slug write. During publication the aliases may briefly return different revisions. Use the revision comparison in step 3 after either publication or retry. Without a bound namespace the flags leave the coordinator as the reader and writer.

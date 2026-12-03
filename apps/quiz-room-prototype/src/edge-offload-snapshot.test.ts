@@ -1,0 +1,82 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createDeps,
+  EVENT_ID,
+  MERCHANT_ID,
+} from '../test/fixtures/edge-offload';
+import { handleEdgeOffloadRoute } from './edge-offload-routes';
+
+describe('snapshot publication routes', () => {
+  it('fans out events snapshot writes to id and slug stubs and requires coordinator auth', async () => {
+    const { deps, coordFetches } = createDeps();
+    const unauthReq = new Request(
+      'https://edge.test/api/quiz/admin/events-snapshot',
+      { method: 'POST', body: '{}' }
+    );
+    await expect(
+      handleEdgeOffloadRoute(unauthReq, new URL(unauthReq.url), deps)
+    ).rejects.toMatchObject({ status: 401 });
+
+    const req = new Request(
+      'https://edge.test/api/quiz/admin/events-snapshot',
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer coord-secret' },
+        body: JSON.stringify({
+          merchantId: MERCHANT_ID,
+          merchantSlug: 'ogabassey',
+          events: [{ id: EVENT_ID, status: 'scheduled' }],
+        }),
+      }
+    );
+    const res = await handleEdgeOffloadRoute(req, new URL(req.url), deps);
+    expect(res?.status).toBe(200);
+    expect(coordFetches.has(`events-snapshot:id:${MERCHANT_ID}`)).toBe(true);
+    expect(coordFetches.has('events-snapshot:slug:ogabassey')).toBe(true);
+  });
+
+  it('loads the canonical snapshot when a previous coordinator version returns a receipt only', async () => {
+    const current = {
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'ogabassey',
+      sourceUpdatedAtMs: 2,
+      updatedAtMs: Date.now(),
+      events: [],
+    };
+    const primary = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith('/internal/events-snapshot-raw')
+        ? Response.json(current)
+        : Response.json({ ok: true, applied: false })
+    );
+    const slug = vi.fn(async () => Response.json({ ok: true, applied: true }));
+    const getCoordinatorStub = vi.fn((name: string) => ({
+      fetch: (name.endsWith(MERCHANT_ID) ? primary : slug) as typeof fetch,
+    }));
+    const { deps } = createDeps({ getCoordinatorStub });
+    const url = new URL('https://edge.test/api/quiz/admin/events-snapshot');
+    const response = await handleEdgeOffloadRoute(
+      new Request(url, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer coord-secret' },
+        body: JSON.stringify({
+          ...current,
+          merchantSlug: 'old-slug',
+          sourceUpdatedAtMs: 1,
+        }),
+      }),
+      url,
+      deps
+    );
+
+    expect(await response?.json()).toMatchObject({
+      applied: false,
+      sourceUpdatedAtMs: 2,
+    });
+    expect(primary).toHaveBeenCalledTimes(2);
+    expect(getCoordinatorStub.mock.calls).toEqual([
+      [`events-snapshot:id:${MERCHANT_ID}`],
+      [`events-snapshot:id:${MERCHANT_ID}`],
+      ['events-snapshot:slug:ogabassey'],
+    ]);
+  });
+});

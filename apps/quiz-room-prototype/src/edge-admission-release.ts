@@ -69,6 +69,8 @@ export async function releaseOriginAdmissionFromShards(params: {
   eventId: string;
   customerId: string;
   checkInRequestId: string;
+  deviceHash?: string;
+  normalizedEmailHash?: string;
 }): Promise<{ released: boolean }> {
   const custHash = await sha256Hex(`${params.eventId}:${params.customerId}`);
   const custShard = `edge-adm-cust:${params.eventId}:${custHash.slice(0, 2)}`;
@@ -102,6 +104,33 @@ export async function releaseOriginAdmissionFromShards(params: {
     );
   }
   if (!delBody.deleted || !delBody.previous) {
+    // Even if custShard had no customer record (e.g., lost devClaim response
+    // before custShard was written), generation-safely roll back any uncertain
+    // dependent device/email claims matching this checkInRequestId.
+    const orphanCleanups: Promise<void>[] = [];
+    if (params.deviceHash) {
+      orphanCleanups.push(
+        rollbackShardOwner(
+          params.getCoordinatorStub,
+          `edge-adm-dev:${params.eventId}:${params.deviceHash.slice(0, 2)}`,
+          `dev:${params.eventId}:${params.deviceHash}`,
+          params.customerId,
+          params.checkInRequestId
+        )
+      );
+    }
+    if (params.normalizedEmailHash) {
+      orphanCleanups.push(
+        rollbackShardOwner(
+          params.getCoordinatorStub,
+          `edge-adm-email:${params.eventId}:${params.normalizedEmailHash.slice(0, 2)}`,
+          `email:${params.eventId}:${params.normalizedEmailHash}`,
+          params.customerId,
+          params.checkInRequestId
+        )
+      );
+    }
+    if (orphanCleanups.length > 0) await Promise.all(orphanCleanups);
     return { released: false };
   }
   const prev = delBody.previous;

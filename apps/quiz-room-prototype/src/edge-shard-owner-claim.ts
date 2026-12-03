@@ -195,7 +195,8 @@ export async function handleUniqueOwnerClaimInTxn(
     typeof rawExisting.provisionalExpiresAtMs === 'number' &&
     req.checkInRequestId &&
     rawExisting.checkInRequestId &&
-    rawExisting.checkInRequestId !== req.checkInRequestId
+    rawExisting.checkInRequestId !== req.checkInRequestId &&
+    !rawExisting.checkInRequestId.startsWith('email-reindex:')
   ) {
     return conflict(
       'QUIZ_ADMISSION_IN_PROGRESS',
@@ -214,8 +215,17 @@ export async function handleUniqueOwnerClaimInTxn(
             : {}),
         }
       : req.ownerId;
+  const extendingSameProvisional =
+    !created &&
+    typeof rawExisting === 'object' &&
+    rawExisting !== null &&
+    typeof rawExisting.provisionalExpiresAtMs === 'number' &&
+    typeof req.provisionalExpiresAtMs === 'number' &&
+    req.provisionalExpiresAtMs > rawExisting.provisionalExpiresAtMs &&
+    rawExisting.checkInRequestId === req.checkInRequestId;
   const shouldWrite =
     created ||
+    extendingSameProvisional ||
     (typeof rawExisting === 'object' && typeof valueToStore === 'string');
   if (shouldWrite) {
     await txn.put(req.key, valueToStore);

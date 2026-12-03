@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { quizAttestationChallengeResponseSchema } from '@/schemas/quiz-attestation-schemas';
 import {
@@ -72,6 +73,13 @@ export async function getQuizAttestationHeaders(
  * edge Worker before minting a fresh limited-use App Check token, so edge
  * check-in can verify both challenge and token locally without hitting origin.
  */
+const edgeQuizAttestationChallengeResponseSchema = z.object({
+  nonce: z
+    .string()
+    .regex(/^bqc1\.[A-Za-z0-9_-]{16,512}\.[A-Za-z0-9_-]{32,128}$/),
+  expiresAt: z.string().min(1),
+});
+
 export async function getEdgeQuizAttestationHeaders(
   edgeBaseUrl: string,
   accessToken: string,
@@ -101,7 +109,7 @@ export async function getEdgeQuizAttestationHeaders(
       }
     );
     if (!res.ok) return null;
-    const parsed = quizAttestationChallengeResponseSchema.safeParse(
+    const parsed = edgeQuizAttestationChallengeResponseSchema.safeParse(
       await res.json().catch(() => null)
     );
     clearTimeout(fetchTimer);

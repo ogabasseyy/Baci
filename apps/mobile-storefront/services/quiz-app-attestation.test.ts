@@ -67,13 +67,16 @@ describe('getEdgeQuizAttestationHeaders', () => {
     jest.useRealTimers();
   });
 
-  it('fetches an edge challenge then mints a fresh token and returns both headers', async () => {
+  const VALID_EDGE_NONCE =
+    'bqc1.eyJ1c2VySWQiOiJ1c2VyLTEiLCJldmVudElkIjoiMTExMTExMTEtMTExMS00MTExLTgxMTEtMTExMTExMTExMTExIiwiaWF0IjoxNzY0NjEyMDAwMDAwfQ.abcdef0123456789_-ABCDEF0123456789_-abcdef0';
+
+  it('fetches a signed bqc1 edge challenge then mints a fresh token and returns both headers', async () => {
     const mockFetch = global.fetch as jest.Mock;
     mockFetch.mockResolvedValue({
       ok: true,
       json: async () => ({
         expiresAt: '2026-12-01T18:05:00.000Z',
-        nonce: VALID_NONCE,
+        nonce: VALID_EDGE_NONCE,
       }),
     });
     const provider = jest.fn().mockResolvedValue('edge-appcheck-tok');
@@ -87,7 +90,7 @@ describe('getEdgeQuizAttestationHeaders', () => {
 
     expect(headers).toEqual({
       [QUIZ_APP_CHECK_HEADER]: 'edge-appcheck-tok',
-      [QUIZ_ATTESTATION_NONCE_HEADER]: VALID_NONCE,
+      [QUIZ_ATTESTATION_NONCE_HEADER]: VALID_EDGE_NONCE,
     });
     expect(mockFetch).toHaveBeenCalledWith(
       'https://quiz-edge.ogabassey.com/api/quiz/attestation/challenge',

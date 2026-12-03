@@ -47,7 +47,7 @@ export async function reindexCustomerEmailInShards(params: {
         newEmailShard,
         newEmailKey,
         params.customerId,
-        params.rollbackFenceRevisionId
+        `email-reindex:${params.rollbackFenceRevisionId}`
       ).catch(() => undefined);
     }
     if (params.normalizedEmailHash) {
@@ -150,6 +150,7 @@ export async function reindexCustomerEmailInShards(params: {
     params.commitFenceRevisionId ??
     params.fenceRevisionId ??
     crypto.randomUUID();
+  const ownerClaimReqId = `email-reindex:${reindexAttemptId}`;
   const upsertCustomerEmail = (stageOnly: boolean) =>
     postShardClaim(params.getCoordinatorStub, custShard, {
       kind: 'customer_admission',
@@ -181,7 +182,7 @@ export async function reindexCustomerEmailInShards(params: {
           conflictMessage:
             'An account with this email is already admitted to this quiz',
           provisionalExpiresAtMs,
-          checkInRequestId: reindexAttemptId,
+          checkInRequestId: ownerClaimReqId,
           nowMs,
           retentionExpiresAtMs: params.retentionExpiresAtMs,
         })
@@ -202,7 +203,7 @@ export async function reindexCustomerEmailInShards(params: {
           newEmailShard,
           newEmailKey,
           params.customerId,
-          reindexAttemptId
+          ownerClaimReqId
         ).catch(() => undefined);
       }
       throw error;
@@ -225,7 +226,7 @@ export async function reindexCustomerEmailInShards(params: {
         newEmailShard,
         newEmailKey,
         params.customerId,
-        reindexAttemptId
+        ownerClaimReqId
       ).catch(() => undefined);
     }
     throw error;
@@ -243,7 +244,7 @@ export async function reindexCustomerEmailInShards(params: {
           conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
           conflictMessage:
             'An account with this email is already admitted to this quiz',
-          requireProvisionalRequestId: reindexAttemptId,
+          requireProvisionalRequestId: ownerClaimReqId,
           retentionExpiresAtMs: params.retentionExpiresAtMs,
         });
         promoted = true;

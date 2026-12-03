@@ -212,6 +212,20 @@ export async function handleCustomerAdmissionInTxn(
       req.clearEmailHash,
       req.stageEmailHash
     );
+    let extendedProvisional = false;
+    if (
+      updated.provisional &&
+      typeof req.record.provisionalExpiresAtMs === 'number' &&
+      (typeof updated.provisionalExpiresAtMs !== 'number' ||
+        req.record.provisionalExpiresAtMs > updated.provisionalExpiresAtMs)
+    ) {
+      await txn.put(req.key, {
+        ...updated,
+        provisionalExpiresAtMs: req.record.provisionalExpiresAtMs,
+      });
+      extendedProvisional = true;
+    }
+    const mutated = emailMutated || extendedProvisional;
     const pending = pendingCleanupFrom(updated, req.record.normalizedEmailHash);
     return {
       outcome: {
@@ -220,8 +234,8 @@ export async function handleCustomerAdmissionInTxn(
         reused: true,
         ...(pending ? { replacedProvisional: pending } : {}),
       },
-      mutated: emailMutated,
-      ...(emailMutated ? { previousValue: existing } : {}),
+      mutated,
+      ...(mutated ? { previousValue: existing } : {}),
       nextExpiry: await bumpRetention(txn, retAt),
     };
   }

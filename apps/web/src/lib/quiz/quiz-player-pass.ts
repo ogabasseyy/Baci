@@ -222,6 +222,8 @@ export function releaseOriginAdmissionOnEdge(params: {
   eventId: string;
   customerId: string;
   checkInRequestId: string;
+  deviceHash?: string;
+  normalizedEmailHash?: string;
   fetchImpl?: typeof fetch;
 }): Promise<boolean> {
   return postEdgeAdmissionActionWithRetry(
@@ -232,6 +234,10 @@ export function releaseOriginAdmissionOnEdge(params: {
       eventId: params.eventId,
       customerId: params.customerId,
       checkInRequestId: params.checkInRequestId,
+      ...(params.deviceHash ? { deviceHash: params.deviceHash } : {}),
+      ...(params.normalizedEmailHash
+        ? { normalizedEmailHash: params.normalizedEmailHash }
+        : {}),
     },
     params.fetchImpl
   );

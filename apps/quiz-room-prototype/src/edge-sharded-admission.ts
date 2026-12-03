@@ -50,6 +50,8 @@ const edgeAdmissionReleaseBodySchema = z.object({
   eventId: z.string().trim().uuid(),
   customerId: z.string().trim().min(1).max(128),
   checkInRequestId: z.string().trim().uuid(),
+  deviceHash: hex64.optional(),
+  normalizedEmailHash: hex64.optional(),
 });
 
 const edgeAdmissionFinalizeBodySchema = z.object({
@@ -106,10 +108,7 @@ export async function admitAcrossShardedEdgeStores(params: {
     ? `email:${params.eventId}:${params.normalizedEmailHash}`
     : null;
 
-  // Origin pre-reservations (provisional: true with retentionExpiresAtMs) stay
-  // fail-closed for the full retention window so a post-commit finalization
-  // outage can never expose the device/email to another customer after 30s;
-  // RPC rollbacks still delete them explicitly via releaseOriginAdmissionFromShards.
+  // Origin pre-reservations stay fail-closed for retentionExpiresAtMs; RPC rollbacks release explicitly.
   const provisionalExpiresAtMs =
     params.provisional && typeof params.retentionExpiresAtMs === 'number'
       ? params.retentionExpiresAtMs
@@ -124,18 +123,24 @@ export async function admitAcrossShardedEdgeStores(params: {
     key: devKey,
     ownerId: params.customerId,
     conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
-    conflictMessage:
-      'This device is already registered to another player for this quiz',
+    conflictMessage: 'This device is already registered to another player',
     retentionExpiresAtMs: params.retentionExpiresAtMs,
   };
-  const devClaim = await postShardClaim(params.getCoordinatorStub, devShard, {
-    ...devBase,
-    ...provOpts,
-  });
-
+  let devCreated = false;
+  let devUncertain = false;
   let emailCreated = false;
+  let emailUncertain = false;
   try {
+    devUncertain = true;
+    const devClaim = await postShardClaim(params.getCoordinatorStub, devShard, {
+      ...devBase,
+      ...provOpts,
+    });
+    devUncertain = false;
+    devCreated = Boolean(devClaim.created);
+
     if (emailShard && emailKey) {
+      emailUncertain = true;
       const emailClaim = await postShardClaim(
         params.getCoordinatorStub,
         emailShard,
@@ -144,12 +149,12 @@ export async function admitAcrossShardedEdgeStores(params: {
           key: emailKey,
           ownerId: params.customerId,
           conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
-          conflictMessage:
-            'An account with this email is already admitted to this quiz',
+          conflictMessage: 'An account with this email is already admitted',
           retentionExpiresAtMs: params.retentionExpiresAtMs,
           ...provOpts,
         }
       );
+      emailUncertain = false;
       emailCreated = Boolean(emailClaim.created);
     }
 
@@ -205,13 +210,21 @@ export async function admitAcrossShardedEdgeStores(params: {
       reused: Boolean(custClaim.reused),
     };
   } catch (error) {
+    const isUncertain = !(
+      error instanceof QuizRoomError &&
+      error.status >= 400 &&
+      error.status < 500
+    );
     const committed = await readCommittedCustomerAdmissionWithRetry(
       params.getCoordinatorStub,
       custShard,
       custKey
     );
     const rollbacks: Promise<void>[] = [];
-    if (devClaim.created && committed?.deviceHash !== params.deviceHash) {
+    if (
+      (devCreated || (devUncertain && isUncertain)) &&
+      committed?.deviceHash !== params.deviceHash
+    ) {
       rollbacks.push(
         rollbackShardOwner(
           params.getCoordinatorStub,
@@ -229,7 +242,7 @@ export async function admitAcrossShardedEdgeStores(params: {
       ...(committed?.normalizedEmailHashes ?? []),
     ]);
     if (
-      emailCreated &&
+      (emailCreated || (emailUncertain && isUncertain)) &&
       emailShard &&
       emailKey &&
       (!params.normalizedEmailHash ||

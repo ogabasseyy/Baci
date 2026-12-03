@@ -193,6 +193,8 @@ export async function preReserveOriginEdgeAdmission(params: {
         eventId: params.eventId,
         customerId,
         checkInRequestId: params.checkInRequestId,
+        deviceHash: params.deviceHash,
+        normalizedEmailHash,
       });
     }
     return {

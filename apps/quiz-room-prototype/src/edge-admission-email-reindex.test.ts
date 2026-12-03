@@ -109,7 +109,7 @@ describe('edge-admission-email-reindex', () => {
       shards.get(emailShardName)?.get(`email:${EVENT_ID}:${EMAIL_B}`)
     ).toMatchObject({
       ownerId: 'cust-1',
-      checkInRequestId: 'rev-1',
+      checkInRequestId: 'email-reindex:rev-1',
       provisionalExpiresAtMs: retentionExpiresAtMs,
     });
     // Immediately after staging (before rollback), EMAIL_B is tracked for

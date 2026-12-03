@@ -18,7 +18,7 @@ export function TrackOrderLoadingState({ colors }: TrackOrderStateProps) {
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
     >
-      <TrackOrderScreenHeader colors={colors} title="Track order" />
+      <TrackOrderScreenHeader colors={colors} />
       <View style={styles.centered}>
         <ActivityIndicator size="large" color={BRAND.primary} />
         <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
@@ -41,7 +41,7 @@ export function TrackOrderErrorState({
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
     >
-      <TrackOrderScreenHeader colors={colors} title="Track order" />
+      <TrackOrderScreenHeader colors={colors} />
       <View style={styles.centered}>
         <Ionicons
           name="alert-circle-outline"

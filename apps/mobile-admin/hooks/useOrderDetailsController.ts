@@ -63,7 +63,7 @@ export function useOrderDetailsController() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const { data: order, error, isLoading } = useOrder(orderId ?? '');
-  const { merchant, storeUrl } = useMerchant();
+  const { merchant, storeUrl, isLoading: isMerchantLoading } = useMerchant();
   const giglEligibility = useGiglAdminShippingEligibility(merchant);
   const auditEventsQuery = useOrderAuditEvents({
     merchantId: order?.merchant_id ?? merchant?.id,
@@ -277,7 +277,7 @@ export function useOrderDetailsController() {
     isAuditEventsLoading: auditEventsQuery.isLoading,
     isAuditEventsError: auditEventsQuery.isError,
     isInvalidRoute,
-    isLoading,
+    isLoading: isLoading || (!order && isMerchantLoading),
     order,
     orderCurrency,
     orderId,

@@ -57,7 +57,7 @@ import {
   type OriginWinnerAwardPayload,
   ResultShardEngine,
 } from './result-shard';
-import { finishRoomArchive, writeArchivePart } from './room-archive';
+import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
 import { QuizRoomEngine } from './room-do';
 import {
   type CloudflareDoStorageLike,
@@ -415,40 +415,13 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
             endsAtMs: body.endsAtMs,
           }
         );
-        if (manifest.archive) return jsonResponse(manifest);
-        if (!manifest.archiveEvent) return jsonResponse(manifest);
-        const bucket = this.env.QUIZ_ARCHIVE_R2;
-        const secret = this.env.QUIZ_ARCHIVE_SIGNING_SECRET;
-        if (!bucket || !secret)
-          throw new QuizRoomError(
-            'QUIZ_ARCHIVE_UNAVAILABLE',
-            'Room archive unavailable',
-            503
-          );
-        let progress = this.engine.getArchiveProgress();
-        for (let i = 0; i < 8 && progress.count < manifest.attemptCount; i++) {
-          const rows = await this.engine.getSealedArchivePage(progress.cursor);
-          if (!rows?.length) throw new Error('Sealed archive page missing');
-          progress = await writeArchivePart(bucket, manifest, progress, rows);
-          this.engine.recordArchiveProgress(progress);
-        }
-        if (progress.count < manifest.attemptCount)
-          return jsonResponse(
-            {
-              archiveInProgress: true,
-              archivedAttemptCount: progress.count,
-              attemptCount: manifest.attemptCount,
-            },
-            202
-          );
-        const archive = await finishRoomArchive(
-          bucket,
-          secret,
+        const archive = await archiveRoomSealCheckpoint(
           manifest,
-          progress
+          this.engine,
+          this.env.QUIZ_ARCHIVE_R2,
+          this.env.QUIZ_ARCHIVE_SIGNING_SECRET
         );
-        this.engine.recordArchiveReceipt(archive);
-        return jsonResponse({ ...manifest, archive });
+        return jsonResponse(archive.body, archive.status);
       }
       if (
         request.method === 'POST' &&

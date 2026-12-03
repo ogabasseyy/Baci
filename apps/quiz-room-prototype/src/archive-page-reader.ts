@@ -1,6 +1,5 @@
-import { z } from 'zod';
 import type { ArchiveAttempt } from './archive-ranking';
-import type { QuizAttemptStatus, QuizRoomSealManifest } from './contracts';
+import type { QuizRoomSealManifest } from './contracts';
 import { sha256Hex, verifyHmacSha256Base64Url } from './crypto';
 import {
   ARCHIVE_PAGE_SIZE,
@@ -8,41 +7,8 @@ import {
   archiveSignaturePayload,
 } from './room-archive';
 
-const archiveRootSchema = z
-  .object({
-    parts: z.int().positive(),
-    count: z.int().positive(),
-    lastHash: z.string().regex(/^[0-9a-f]{64}$/),
-  })
-  .refine(
-    ({ parts, count }) => parts <= count && count <= parts * ARCHIVE_PAGE_SIZE
-  );
-
-const archiveAttemptSchema = z
-  .object({
-    attemptId: z.string().min(1),
-    customerId: z.string().min(1),
-    userId: z.string().min(1),
-    merchantId: z.string().min(1),
-    leaderboardUsername: z.string(),
-    status: z.enum([
-      'started',
-      'submitted',
-      'scored',
-      'disqualified',
-      'expired',
-      'test_reset',
-      'tester_revoked',
-      'event_cancelled',
-    ] satisfies readonly QuizAttemptStatus[]),
-    score: z.int().nonnegative(),
-    elapsedMs: z.int().nonnegative(),
-    submittedAtMs: z.int().nonnegative().max(8_640_000_000_000_000).nullable(),
-    blocked: z.boolean(),
-    deleted: z.boolean(),
-    totalQuestions: z.int().positive(),
-  })
-  .refine((row) => row.score <= row.totalQuestions);
+import { archiveAttemptSchema } from './schemas/archive-attempt';
+import { archiveRootSchema } from './schemas/archive-root';
 
 function parseArchiveJson(body: string, errorMessage: string): unknown {
   try {

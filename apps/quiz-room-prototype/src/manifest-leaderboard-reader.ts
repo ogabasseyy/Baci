@@ -1,14 +1,7 @@
-import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { computeResultShardIndex } from './result-shard';
+import { manifestLeaderboardReaderSchema } from './schemas/manifest-leaderboard-reader';
 import { verifyInternalCoordinatorAuth } from './ticket';
-
-const readerSchema = z.object({
-  eventId: z.uuid(),
-  userId: z.uuid(),
-  customerId: z.uuid(),
-  merchantId: z.uuid(),
-});
 
 export async function readManifestLeaderboard(
   request: Request,
@@ -22,7 +15,9 @@ export async function readManifestLeaderboard(
     request.headers.get('Authorization'),
     coordinatorSecret
   );
-  const reader = readerSchema.safeParse(await request.json().catch(() => null));
+  const reader = manifestLeaderboardReaderSchema.safeParse(
+    await request.json().catch(() => null)
+  );
   if (!reader.success)
     throw new QuizRoomError(
       'QUIZ_INVALID_INPUT',

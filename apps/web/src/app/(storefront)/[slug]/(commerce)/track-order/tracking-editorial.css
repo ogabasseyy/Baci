@@ -29,7 +29,7 @@
 .ogabassey-tracking h1 {
   font-size: clamp(1.9rem, 4vw, 3rem);
   line-height: 1.1;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
 }
 
 .ogabassey-tracking .bg-card {
@@ -106,7 +106,7 @@
 }
 
 .tracking-stage-label {
-  font-size: clamp(.7rem, 2.9vw, .875rem);
+  font-size: clamp(0.7rem, 2.9vw, 0.875rem);
 }
 
 .tracking-stage-label-current {

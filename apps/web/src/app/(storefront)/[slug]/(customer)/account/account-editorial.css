@@ -25,17 +25,19 @@ body:has(.ogabassey-account) .account-address-dialog {
   border-color: var(--account-line);
 }
 
-.ogabassey-account :is(.text-gray-900, .text-gray-800, .text-gray-700, .text-foreground) {
+.ogabassey-account
+  :is(.text-gray-900, .text-gray-800, .text-gray-700, .text-foreground) {
   color: var(--account-ink);
 }
 
-.ogabassey-account :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-muted-foreground),
+.ogabassey-account
+  :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-muted-foreground),
 body:has(.ogabassey-account) .account-address-dialog .text-muted-foreground {
   color: var(--account-muted);
 }
 
 .ogabassey-account :is(.text-primary, .text-red-600),
-.account-address-dialog [role='alert'] {
+.account-address-dialog [role="alert"] {
   color: var(--account-accent, currentColor);
 }
 
@@ -43,7 +45,7 @@ body:has(.ogabassey-account) .account-address-dialog .text-muted-foreground {
   border-color: var(--account-line);
 }
 
-.ogabassey-account :is([data-slot='card'], .bg-card),
+.ogabassey-account :is([data-slot="card"], .bg-card),
 body:has(.ogabassey-account) .account-address-dialog {
   background: var(--account-card);
   color: var(--account-ink);
@@ -68,10 +70,13 @@ body:has(.ogabassey-account) .account-address-dialog {
 .ogabassey-account .account-welcome h1 {
   font-size: clamp(1.5rem, 4vw, 2.75rem);
   line-height: 1.1;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
 }
 
-.ogabassey-account .account-shortcuts a:hover :is([data-slot='card'], .bg-card) {
+.ogabassey-account
+  .account-shortcuts
+  a:hover
+  :is([data-slot="card"], .bg-card) {
   border-color: var(--account-accent);
 }
 
@@ -79,7 +84,7 @@ body:has(.ogabassey-account) .account-address-dialog {
   color: var(--account-ink);
   font-size: clamp(1.6rem, 4vw, 2rem);
   line-height: 1.15;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
 }
 
 .account-sign-in :is(.text-gray-400, .text-gray-500, .text-gray-600) {
@@ -90,21 +95,25 @@ body:has(.ogabassey-account) .account-address-dialog {
   color: var(--account-ink);
 }
 
-.account-sign-in :is(input:not([type='checkbox']), .bg-gray-50),
-.ogabassey-account :is(input:not([type='checkbox']), textarea, select),
-body:has(.ogabassey-account) .account-address-dialog input:not([type='checkbox']) {
+.account-sign-in :is(input:not([type="checkbox"]), .bg-gray-50),
+.ogabassey-account :is(input:not([type="checkbox"]), textarea, select),
+body:has(.ogabassey-account)
+  .account-address-dialog
+  input:not([type="checkbox"]) {
   background: var(--account-soft);
   color: var(--account-ink);
   border-color: var(--account-line);
 }
 
-.account-sign-in input[inputmode='numeric'] {
+.account-sign-in input[inputmode="numeric"] {
   min-width: 0;
   width: min(3rem, 100%);
 }
 
 .ogabassey-account :is(button, a, input):focus-visible,
-body:has(.ogabassey-account) .account-address-dialog :is(button, a, input):focus-visible {
+body:has(.ogabassey-account)
+  .account-address-dialog
+  :is(button, a, input):focus-visible {
   outline: 2px solid var(--account-accent);
   outline-offset: 3px;
 }

@@ -321,7 +321,8 @@ body:has([data-blog-listing-filtered]) [data-blog-lcp-hero] {
   background: var(--editorial-card);
 }
 
-.ogabassey-blog-listing :is(.border-gray-50, .border-gray-100, .border-gray-200) {
+.ogabassey-blog-listing
+  :is(.border-gray-50, .border-gray-100, .border-gray-200) {
   border-color: var(--editorial-line);
 }
 
@@ -352,7 +353,7 @@ body:has([data-blog-listing-filtered]) [data-blog-lcp-hero] {
   border-radius: 999px;
 }
 
-.ogabassey-blog-filters a[aria-current='page'] {
+.ogabassey-blog-filters a[aria-current="page"] {
   background: light-dark(#a42127, #ffc1bb);
   color: light-dark(#fff, #321412);
   border-color: transparent;

@@ -171,6 +171,9 @@ test('admits GET browser subresources that omit Origin and keeps HEAD private', 
     assert.deepEqual(
       Object.fromEntries(fetch.mock.calls.at(-1).arguments[1].headers),
       {
+        'sec-fetch-dest': destination,
+        'sec-fetch-mode': 'no-cors',
+        'sec-fetch-site': 'cross-site',
         'x-baci-execution-origin-key': key,
       }
     );

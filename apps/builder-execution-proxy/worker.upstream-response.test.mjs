@@ -54,6 +54,9 @@ test('forwards private output and browser Origin without caller credentials', as
   assert.equal(init.signal, input.signal);
   assert.deepEqual(Object.fromEntries(init.headers), {
     origin: 'null',
+    'sec-fetch-dest': 'image',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'cross-site',
     'x-baci-execution-origin-key': key,
   });
   assert.equal(output.headers.get('Content-Security-Policy'), csp);

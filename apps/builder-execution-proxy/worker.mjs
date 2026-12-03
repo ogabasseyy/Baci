@@ -1,3 +1,5 @@
+import { hasPrivatePreviewFetchContext } from './worker.preview-fetch-context.mjs';
+
 const executionOrigin = 'https://baci-builder-output.ogabassey-ai.workers.dev';
 const origin = 'https://builder-output-origin.usebaci.com';
 const previewOrigin = 'https://builder-mcp.usebaci.com';
@@ -18,7 +20,6 @@ const imageMimeTypes = [
   'image/png',
   'image/webp',
 ];
-const resourceDestinations = { 'app.js': 'script', 'app.css': 'style' };
 
 const deliveryHeaders = [
   'access-control-allow-origin',
@@ -51,24 +52,6 @@ function hasSafeResourceHeaders(response, resource, destination) {
   return (
     allowedTypes.includes(mime) &&
     response.headers.get('x-content-type-options')?.toLowerCase() === 'nosniff'
-  );
-}
-
-function hasFetchContext(request, mode, destination) {
-  return (
-    request.headers.get('sec-fetch-mode') === mode &&
-    request.headers.get('sec-fetch-site') === 'cross-site' &&
-    request.headers.get('sec-fetch-dest') === destination
-  );
-}
-
-function hasSubresourceContext(request, resource, browserOrigin) {
-  const destination = resourceDestinations[resource] ?? 'image';
-  if (hasFetchContext(request, 'no-cors', destination)) return true;
-  if (browserOrigin !== 'null') return false;
-  return (
-    hasFetchContext(request, 'cors', destination) ||
-    (resource.startsWith('assets/') && hasFetchContext(request, 'cors', 'font'))
   );
 }
 
@@ -109,16 +92,12 @@ export default {
     const resource = match[1];
     const isDocument = resource === 'index.html';
     const browserOrigin = request.headers.get('Origin');
-    // Both CORS and no-CORS subresources carry Fetch Metadata. Opaque CORS
-    // requests also send Origin: null. The delivery listener validates the ticket.
-    if (browserOrigin !== null && browserOrigin !== 'null')
+    if (
+      !hasPrivatePreviewFetchContext(resource, (name) =>
+        request.headers.get(name)
+      )
+    )
       return unavailable(404);
-    if (isDocument) {
-      if (!hasFetchContext(request, 'navigate', 'iframe'))
-        return unavailable(404);
-    } else if (!hasSubresourceContext(request, resource, browserOrigin)) {
-      return unavailable(404);
-    }
     if (
       typeof env.EXECUTION_ORIGIN_KEY !== 'string' ||
       !/^[A-Za-z0-9_-]{43}$/.test(env.EXECUTION_ORIGIN_KEY)
@@ -130,6 +109,9 @@ export default {
       upstream.pathname = url.pathname;
       const headers = new Headers({
         'X-Baci-Execution-Origin-Key': env.EXECUTION_ORIGIN_KEY,
+        'Sec-Fetch-Dest': request.headers.get('sec-fetch-dest'),
+        'Sec-Fetch-Mode': request.headers.get('sec-fetch-mode'),
+        'Sec-Fetch-Site': request.headers.get('sec-fetch-site'),
       });
       if (browserOrigin === 'null') headers.set('Origin', 'null');
       const response = await fetch(upstream, {

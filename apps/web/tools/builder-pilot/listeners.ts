@@ -8,6 +8,7 @@ import {
 import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { hasPrivatePreviewFetchContext } from '../../../builder-execution-proxy/worker.preview-fetch-context.mjs';
 import type { createBuilderPilotMcpHttpHandler } from '../../builder-mcp-server/pilot-http';
 import {
   BUILDER_MCP_PATH,
@@ -202,6 +203,10 @@ export async function listenPilot(
       return;
     }
     const path = requestPath(request);
+    const resource =
+      /^\/resource\/[a-f0-9]{64}\/(index\.html|app\.(?:js|css)|assets\/[a-z0-9-]{1,80})$/.exec(
+        path
+      )?.[1];
     if (
       request.socket.remoteAddress !== loopback ||
       request.headers.host !== executionOrigin.host ||
@@ -209,9 +214,14 @@ export async function listenPilot(
       request.headers.authorization !== undefined ||
       request.headers.cookie !== undefined ||
       (request.method !== 'GET' && request.method !== 'HEAD') ||
-      !/^\/resource\/[a-f0-9]{64}\/(index\.html|app\.(?:js|css)|assets\/[a-z0-9-]{1,80})$/.test(
-        path
-      )
+      !resource ||
+      // The public Caddy vhost accepts GET only. Keep authenticated HEAD
+      // available for private loopback diagnostics without browser metadata.
+      (request.method === 'GET' &&
+        !hasPrivatePreviewFetchContext(
+          resource,
+          (name) => request.headers[name]
+        ))
     ) {
       deny(response);
       return;

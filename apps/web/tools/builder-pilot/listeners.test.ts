@@ -56,6 +56,12 @@ function get(
 
 const originKey = 'A'.repeat(43);
 const relay = { 'x-baci-execution-origin-key': originKey };
+const iframe = {
+  ...relay,
+  'sec-fetch-mode': 'navigate',
+  'sec-fetch-dest': 'iframe',
+  'sec-fetch-site': 'cross-site',
+};
 function fixture() {
   const authRuntime = {
     handler: vi
@@ -220,9 +226,20 @@ it('mounts each boundary on its own loopback port and only dispatches admitted r
         })
       ).status
     ).toBe(404);
+    expect(
+      (await get(output.port, executionHost, doc, 'GET', relay)).status
+    ).toBe(404);
+    expect(
+      (
+        await get(output.port, executionHost, doc, 'GET', {
+          ...iframe,
+          'sec-fetch-dest': 'document',
+        })
+      ).status
+    ).toBe(404);
     expect(deps.pilot.deliver).not.toHaveBeenCalled();
     const file = await get(output.port, executionHost, doc, 'GET', {
-      ...relay,
+      ...iframe,
       origin: 'null',
     });
     expect(file).toMatchObject({ status: 200, body: 'GET' });
@@ -264,7 +281,24 @@ it('mounts each boundary on its own loopback port and only dispatches admitted r
         })
       ).status
     ).toBe(404);
-    expect(deps.pilot.deliver).toHaveBeenCalledTimes(2);
+    const asset = doc.replace('index.html', 'assets/example');
+    for (const [mode, destination, origin] of [
+      ['no-cors', 'image', {}],
+      ['cors', 'font', { origin: 'null' }],
+    ] as const) {
+      expect(
+        (
+          await get(output.port, executionHost, asset, 'GET', {
+            ...relay,
+            ...origin,
+            'sec-fetch-mode': mode,
+            'sec-fetch-dest': destination,
+            'sec-fetch-site': 'cross-site',
+          })
+        ).status
+      ).toBe(200);
+    }
+    expect(deps.pilot.deliver).toHaveBeenCalledTimes(4);
   } finally {
     await close();
     await close();

@@ -23,7 +23,9 @@ const mock = vi.hoisted(() => ({
     type: 'legacy-secret',
     secret: 'synthetic-signing-key',
   })),
-  fetch: vi.fn<typeof fetch>(),
+  fetch: vi.fn<typeof fetch>(() => {
+    throw new Error('Unexpected global fetch');
+  }),
   wire: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(),
 }));
 const POSTGREST = 'https://preflight-fixture.invalid/rest/v1/rpc/';
@@ -51,7 +53,7 @@ const rpc = {
   scope: 'resolve_jumia_preflight_claim_scope',
   finish: 'finish_jumia_export_preflight',
 };
-const singleAttemptRpcs = new Set([rpc.credential, rpc.reserve]);
+const singleAttemptRpcs = new Set(Object.values(rpc));
 const { merchantId, authorizationId, epochId, businessClientCode, shopId } =
   ACCEPTED_TICKET.scope;
 const claim = {
@@ -173,30 +175,6 @@ function scenario(
       return replies[name];
     }
   );
-  const respond = (name: string, init?: RequestInit) => {
-    expect(init?.method).toBe('POST');
-    const headers = new Headers(init?.headers);
-    const payload = headers.get('authorization')?.split('.')[1];
-    if (!payload) throw new Error('Missing scoped JWT');
-    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString());
-    return Promise.resolve(
-      Response.json(
-        dispatch(name, JSON.parse(String(init?.body ?? '{}')), claims)
-      )
-    );
-  };
-  mock.fetch.mockImplementation((url, init) => {
-    const destination = String(url);
-    const name = destination.slice(POSTGREST.length);
-    if (
-      !destination.startsWith(POSTGREST) ||
-      singleAttemptRpcs.has(name) ||
-      !Object.values(rpc).includes(name)
-    ) {
-      throw new Error('Unexpected network request');
-    }
-    return respond(name, init);
-  });
   mock.wire.mockImplementation((url, init) => {
     const name = url.slice(POSTGREST.length);
     if (!url.startsWith(POSTGREST) || !singleAttemptRpcs.has(name)) {
@@ -209,7 +187,14 @@ function scenario(
       signal: expect.any(AbortSignal),
       body: name === rpc.reserve ? '{}' : expect.any(String),
     });
-    return respond(name, init);
+    expect(init.signal?.aborted).toBe(false);
+    const headers = new Headers(init.headers);
+    const payload = headers.get('authorization')?.split('.')[1];
+    if (!payload) throw new Error('Missing scoped JWT');
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    return Promise.resolve(
+      Response.json(dispatch(name, JSON.parse(String(init.body)), claims))
+    );
   });
   return {
     run,
@@ -244,13 +229,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
-  for (const [url] of mock.fetch.mock.calls) {
-    const destination = String(url);
-    expect(destination.startsWith(POSTGREST)).toBe(true);
-    expect(singleAttemptRpcs.has(destination.slice(POSTGREST.length))).toBe(
-      false
-    );
-  }
+  expect(mock.fetch).not.toHaveBeenCalled();
   for (const [url] of mock.wire.mock.calls) {
     expect(url.startsWith(POSTGREST)).toBe(true);
     expect(singleAttemptRpcs.has(url.slice(POSTGREST.length))).toBe(true);

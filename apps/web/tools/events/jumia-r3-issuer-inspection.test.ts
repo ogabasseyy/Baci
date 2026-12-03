@@ -31,6 +31,17 @@ it('accepts the exact proof issuer and unregistered composition without ordinary
   );
 });
 
+it('does not send a proof RPC to a different allowlisted wire target', () => {
+  const source = issuer.replace(
+    "'rest/v1/rpc/read_jumia_preflight_proof_candidate' },",
+    "'rest/v1/rpc/stamp_jumia_preflight_proof' },"
+  );
+  expect(source).not.toEqual(issuer);
+  expect(findings(source)).toContain(
+    `${proof}: Jumia R3 read_jumia_preflight_proof_candidate must use the scoped jumia_preflight_proof_writer issuer`
+  );
+});
+
 it.each([
   [
     "aud: 'jumia-preflight-proof'",

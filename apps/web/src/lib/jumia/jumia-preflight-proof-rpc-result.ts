@@ -37,11 +37,18 @@ async function checkedResponse(
     throw new Error('Unconfirmed RPC response');
   }
   const read = await readBoundedJumiaPreflightJson(response, signal, remaining);
-  // None of the proof RPCs return numbers; JSON.stringify would otherwise
-  // turn an overflowing number into a null acknowledgement.
+  // No RPC returns a bare number. Also reject nested overflow before
+  // serialization can turn a non-finite number into an apparently valid null.
   if (read.kind !== 'json' || typeof read.body === 'number')
     throw new Error('Unconfirmed RPC response');
-  return Response.json(read.body);
+  const json = JSON.stringify(read.body, (_key, value: unknown) => {
+    if (typeof value === 'number' && !Number.isFinite(value))
+      throw new Error('Unconfirmed RPC response');
+    return value;
+  });
+  return new Response(json, {
+    headers: { 'content-type': 'application/json' },
+  });
 }
 
 export const proofRpcResult = { canonicalTicket, checkedResponse };

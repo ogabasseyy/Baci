@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, vi } from 'vitest';
+import { beforeEach, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({
   auth: vi.fn(),
@@ -19,6 +19,9 @@ vi.mock('@/lib/cron-secret-auth', () => ({ hasValidCronSecret: mock.auth }));
 vi.mock('@/lib/supabase/scoped', () => ({ createScopedClient: mock.client }));
 vi.mock('@/lib/supabase/scoped-jwt', () => ({
   signScopedSupabaseJwt: mock.sign,
+}));
+vi.mock('./jumia-single-https-attempt', () => ({
+  sendJumiaSingleHttpsAttempt: mock.wire,
 }));
 async function create() {
   const { createJumiaPreflightProofRpcPorts } = await import(
@@ -66,6 +69,10 @@ const proof = {
   scope: candidate,
 } as const;
 const receipt = { receiptId, batchId, environment: 'staging' } as const;
+const stampWire = [
+  'https://fixture.invalid/rest/v1/rpc/stamp_jumia_preflight_proof',
+  { method: 'POST', body: JSON.stringify({ p_receipt_id: receiptId }) },
+] as const;
 const reply = (data: unknown) => ({ data, status: 200, error: null });
 const budget = (controller = new AbortController()) => ({
   deadline: performance.now() + 30000,
@@ -75,7 +82,6 @@ const budget = (controller = new AbortController()) => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubGlobal('fetch', mock.wire);
   mock.auth.mockReturnValue(true);
   mock.sign.mockReturnValue('synthetic-token');
   mock.client.mockReturnValue({ rpc: mock.rpc });
@@ -85,7 +91,6 @@ beforeEach(() => {
   mock.signal.mockReturnValue({ then: mock.execute });
   mock.execute.mockImplementation(async (resolve) => resolve(reply(null)));
 });
-afterEach(() => vi.unstubAllGlobals());
 
 export const proofRpcFixture = {
   integrationId,
@@ -96,6 +101,7 @@ export const proofRpcFixture = {
   enrollment,
   proof,
   receipt,
+  stampWire,
   budget,
   reply,
   mock,

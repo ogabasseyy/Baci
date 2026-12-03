@@ -1,11 +1,13 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
-import { getCronSecret } from '@/env';
+import { getCronSecret, getSupabaseUrl } from '@/env';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { createScopedClient } from '@/lib/supabase/scoped';
 import { signScopedSupabaseJwt } from '@/lib/supabase/scoped-jwt';
 import { jumiaPreflightWorkerSchemas } from '@/schemas/jumia/preflight-worker';
+import { proofRpcResult } from './jumia-preflight-proof-rpc-result';
+import { sendJumiaSingleHttpsAttempt } from './jumia-single-https-attempt';
 
 const PAGE_CAP = 32;
 const RPC_TIMEOUT_MS = 5000;
@@ -54,7 +56,7 @@ function buildRequest(
   args: Operation,
   iat: number,
   allowed: DispatchGate,
-  guardedFetch?: typeof fetch
+  guardedFetch: typeof fetch
 ) {
   if ('scopeClaim' in args) {
     const claim = args.scopeClaim;
@@ -69,9 +71,7 @@ function buildRequest(
       jti: randomUUID(),
     });
     if (!allowed()) return undefined;
-    const client = guardedFetch
-      ? createScopedClient(token, guardedFetch)
-      : createScopedClient(token);
+    const client = createScopedClient(token, guardedFetch);
     return client.rpc('resolve_jumia_preflight_claim_scope', {
       p_claim: claim,
     });
@@ -85,9 +85,7 @@ function buildRequest(
     jti: randomUUID(),
   });
   if (!allowed()) return undefined;
-  const client = guardedFetch
-    ? createScopedClient(token, guardedFetch)
-    : createScopedClient(token);
+  const client = createScopedClient(token, guardedFetch);
   return 'p_claim' in args
     ? client.rpc('finish_jumia_export_preflight', args)
     : client.rpc('claim_jumia_export_preflight', args);
@@ -100,19 +98,26 @@ async function dispatch(
   canDispatch?: DispatchGate
 ): Promise<unknown> {
   let refused = false;
+  let attempted = false;
   try {
+    const started = performance.now();
+    const expires = started + RPC_TIMEOUT_MS;
     const timeout = AbortSignal.timeout(RPC_TIMEOUT_MS);
     const signal = caller ? AbortSignal.any([caller, timeout]) : timeout;
+    const live = () => {
+      const now = performance.now();
+      return !signal.aborted && now >= started && now < expires;
+    };
     const allowed = () => {
       if (refused) return false;
       if (canDispatch) {
         try {
-          refused = signal.aborted || canDispatch() !== true;
+          refused = !live() || canDispatch() !== true || !live();
         } catch {
           refused = true;
         }
       }
-      return !signal.aborted && !refused;
+      return !refused && live();
     };
     if (!allowed()) return refused ? interrupted : undefined;
     const iat = Math.floor(Date.now() / 1000);
@@ -122,22 +127,41 @@ async function dispatch(
       iat + JWT_SECONDS > 99999999999
     )
       return undefined;
-    // The SDK's lazy builder serializes the request and awaits auth after
-    // query preparation. Fence its underlying fetch too, at the wire boundary.
-    let attempted = false;
-    const guardedFetch: typeof globalThis.fetch = (input, init) => {
-      if (attempted || !allowed()) {
+    const path =
+      'scopeClaim' in args
+        ? 'rest/v1/rpc/resolve_jumia_preflight_claim_scope'
+        : 'p_claim' in args
+          ? 'rest/v1/rpc/finish_jumia_export_preflight'
+          : 'rest/v1/rpc/claim_jumia_export_preflight';
+    const target = new URL(path, getSupabaseUrl().trim().replace(/\/?$/, '/'))
+      .href;
+    // Always fence lazy SDK auth and bypass fetch's implicit 421 replay.
+    const guardedFetch: typeof globalThis.fetch = async (input, init) => {
+      const body = init?.body;
+      if (
+        attempted ||
+        input !== target ||
+        init?.method !== 'POST' ||
+        typeof body !== 'string' ||
+        !allowed() ||
+        !(Date.now() < (iat + JWT_SECONDS) * 1000)
+      ) {
         throw new DOMException('Request not dispatched', 'AbortError');
       }
       attempted = true;
-      return globalThis.fetch(input, init);
+      const response = await sendJumiaSingleHttpsAttempt(target, {
+        method: 'POST',
+        headers: init.headers,
+        body,
+        signal,
+        redirect: 'error',
+        cache: 'no-store',
+      });
+      return proofRpcResult.checkedResponse(response, signal, () =>
+        allowed() ? Math.max(0, expires - performance.now()) : 0
+      );
     };
-    const builder = buildRequest(
-      args,
-      iat,
-      allowed,
-      canDispatch ? guardedFetch : undefined
-    );
+    const builder = buildRequest(args, iat, allowed, guardedFetch);
     if (!builder) return refused ? interrupted : undefined;
     const request = builder.retry(false).abortSignal(signal);
     let onAbort: () => void = () => undefined;
@@ -149,18 +173,19 @@ async function dispatch(
       if (!allowed()) return refused ? interrupted : undefined;
       const execution = request.then((response) => response);
       const reply = await Promise.race([execution, aborted]);
+      const current = allowed();
       // Abort can win while SDK auth is pending. The guarded fetch will
       // still refuse when auth resumes, so no dispatch is possible.
       if (canDispatch && !attempted && (refused || signal.aborted))
         return interrupted;
-      if (signal.aborted || reply?.status !== 200 || reply.error !== null)
+      if (!current || reply?.status !== 200 || reply.error !== null)
         return undefined;
       return reply.data;
     } finally {
       signal.removeEventListener('abort', onAbort);
     }
   } catch {
-    return refused ? interrupted : undefined;
+    return !attempted && refused ? interrupted : undefined;
   }
 }
 

@@ -5,7 +5,7 @@ import ts from '@typescript/typescript6';
 // including its owned fetch and every use of the SDK request. Re-review those
 // semantics before updating this receipt. Quota and worker dispatch are not pinned here.
 const reviewedDispatchSha256 =
-  '48d71fa9889a2299f8b7b26cae173457d0964b8b9275d70797a4ae4829b804bb';
+  '86843cda17d648c4ce9f6746553eb4273b8a1ec56e76f3e1c265a466735e1f7d';
 
 // The proof issuer is deliberately not a generic dataflow problem. Its one
 // allowed shape is an inline dispatch callback with single-use local authority.
@@ -99,7 +99,8 @@ export function createJumiaR3ProofAuthorityFlow(
 
   function isPinnedFetch(
     use: ts.Expression | undefined,
-    callback: ts.ArrowFunction
+    callback: ts.ArrowFunction,
+    target: string
   ) {
     if (!use || !ts.isIdentifier(use)) return false;
     const call = callback.parent;
@@ -108,6 +109,26 @@ export function createJumiaR3ProofAuthorityFlow(
       call.arguments.length !== 2 ||
       call.arguments[1] !== callback ||
       !ts.isIdentifier(call.expression)
+    )
+      return false;
+    const config = call.arguments[0];
+    if (
+      !config ||
+      !ts.isObjectLiteralExpression(config) ||
+      config.properties.length !== 2 ||
+      !config.properties.some(
+        (field) =>
+          ts.isShorthandPropertyAssignment(field) &&
+          field.name.text === 'budget'
+      ) ||
+      !config.properties.some(
+        (field) =>
+          ts.isPropertyAssignment(field) &&
+          ts.isIdentifier(field.name) &&
+          field.name.text === 'path' &&
+          ts.isStringLiteral(field.initializer) &&
+          field.initializer.text === `rest/v1/rpc/${target}`
+      )
     )
       return false;
     const dispatch = symbol(call.expression)?.valueDeclaration;
@@ -170,11 +191,14 @@ export function createJumiaR3ProofAuthorityFlow(
     )
       return false;
     const token = variable(call.arguments[0]);
+    const rpc = use.parent.arguments[0];
     return Boolean(
       token &&
+        rpc &&
+        ts.isStringLiteral(rpc) &&
         token.parent.parent.parent === block &&
         use.parent.parent.parent === block &&
-        isPinnedFetch(call.arguments[1], callback)
+        isPinnedFetch(call.arguments[1], callback, rpc.text)
     );
   };
 }

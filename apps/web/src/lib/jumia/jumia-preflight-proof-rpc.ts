@@ -1,13 +1,15 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
-import { getCronSecret } from '@/env';
+import { getCronSecret, getSupabaseUrl } from '@/env';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { createScopedClient } from '@/lib/supabase/scoped';
 import { signScopedSupabaseJwt } from '@/lib/supabase/scoped-jwt';
 import { jumiaPreflightProofRpcSchemas } from '@/schemas/jumia/preflight-proof-rpc';
 import type { JumiaPreflightObservationTicket as Ticket } from './jumia-preflight-observation-ticket';
+import type { ProofObservationPortBudget as Budget } from './jumia-preflight-proof-observation-fence';
 import { proofRpcResult } from './jumia-preflight-proof-rpc-result';
+import { sendJumiaSingleHttpsAttempt } from './jumia-single-https-attempt';
 
 const RPC_TIMEOUT_MS = 5000;
 const JWT_SECONDS = 15;
@@ -18,26 +20,25 @@ const {
   target: targetSchema,
   receipt: receiptSchema,
 } = jumiaPreflightProofRpcSchemas;
-type Budget = Readonly<{
-  deadline: number;
-  signal: AbortSignal;
-  isCurrent: () => boolean;
-}>;
 type Reply = { data: unknown; error: unknown; status: number };
-type Request = {
-  retry: (enabled: boolean) => {
-    abortSignal: (signal: AbortSignal) => PromiseLike<Reply>;
-  };
-};
+type Bound = { abortSignal(signal: AbortSignal): PromiseLike<Reply> };
+type Request = { retry(enabled: boolean): Bound };
+type Path =
+  | 'rest/v1/rpc/read_jumia_preflight_proof_candidate'
+  | 'rest/v1/rpc/begin_jumia_preflight_shops_observation'
+  | 'rest/v1/rpc/record_jumia_preflight_shops_observation'
+  | 'rest/v1/rpc/stamp_jumia_preflight_proof';
 type Issue = (issue: {
   iat: number;
   exp: number;
   current: () => boolean;
   guardedFetch: typeof globalThis.fetch;
 }) => Request | undefined;
-
 // Undefined is an unknown acknowledgement, never a SQL null/false.
-async function dispatch(budget: Budget, build: Issue): Promise<unknown> {
+async function dispatch(
+  { budget, path }: { budget: Budget; path: Path },
+  build: Issue
+): Promise<unknown> {
   try {
     const { deadline, signal: caller, isCurrent } = budget;
     const started = performance.now();
@@ -66,19 +67,30 @@ async function dispatch(budget: Budget, build: Issue): Promise<unknown> {
     const exp = iat + JWT_SECONDS;
     if (!Number.isSafeInteger(iat) || iat <= 0 || exp > 99999999999)
       return undefined;
-
-    // The SDK can suspend while preparing auth. Recheck at the actual wire
-    // boundary, and permit exactly one fetch without retries or redirects.
+    // Fence lazy SDK auth at the wire and bypass fetch's implicit 421 replay.
+    const target = new URL(path, getSupabaseUrl().trim().replace(/\/?$/, '/'))
+      .href;
     let sent = false;
     const guardedFetch: typeof globalThis.fetch = async (input, init) => {
-      if (sent || !current()) {
+      const body = init?.body;
+      if (
+        sent ||
+        input !== target ||
+        init?.method !== 'POST' ||
+        typeof body !== 'string' ||
+        !current() ||
+        !(Date.now() < exp * 1000)
+      ) {
         throw new DOMException('Request not dispatched', 'AbortError');
       }
       sent = true;
-      const response = await globalThis.fetch(input, {
-        ...init,
+      const response = await sendJumiaSingleHttpsAttempt(target, {
+        method: 'POST',
+        headers: init.headers,
+        body,
         signal,
         redirect: 'error',
+        cache: 'no-store',
       });
       return proofRpcResult.checkedResponse(response, signal, () =>
         current() ? Math.max(0, expires - performance.now()) : 0
@@ -88,17 +100,13 @@ async function dispatch(budget: Budget, build: Issue): Promise<unknown> {
       ?.retry(false)
       .abortSignal(signal);
     if (!request) return undefined;
-    let onAbort: () => void = () => undefined;
-    const aborted = new Promise<undefined>((resolve) => {
-      onAbort = () => resolve(undefined);
-      signal.addEventListener('abort', onAbort, { once: true });
-    });
+    const aborted = Promise.withResolvers<undefined>();
+    const onAbort = () => aborted.resolve(undefined);
+    signal.addEventListener('abort', onAbort, { once: true });
     try {
       if (!current()) return undefined;
-      const result = await Promise.race([
-        request.then((reply) => reply),
-        aborted,
-      ]);
+      const ack = request.then((reply) => reply);
+      const result = await Promise.race([ack, aborted.promise]);
       return current() && result?.status === 200 && result.error === null
         ? result.data
         : undefined;
@@ -110,7 +118,6 @@ async function dispatch(budget: Budget, build: Issue): Promise<unknown> {
     return undefined;
   }
 }
-
 type Environment = z.infer<typeof environment>;
 type Target = Readonly<z.infer<typeof targetSchema>>;
 type Receipt = Readonly<z.infer<typeof receiptSchema>>;
@@ -130,7 +137,6 @@ type Ports = Readonly<{
   ): Promise<string | null | undefined>;
   stampReceipt(receipt: Receipt, budget: Budget): Promise<boolean | undefined>;
 }>;
-
 export function createJumiaPreflightProofRpcPorts(
   headers: Headers
 ): Ports | null {
@@ -145,7 +151,7 @@ export function createJumiaPreflightProofRpcPorts(
     async readAnchoredCandidate(env, budget) {
       if (!environment.safeParse(env).success) return undefined;
       const data = await dispatch(
-        budget,
+        { budget, path: 'rest/v1/rpc/read_jumia_preflight_proof_candidate' },
         ({ iat, exp, current, guardedFetch }) => {
           const token = signScopedSupabaseJwt({
             aud: 'jumia-preflight-proof',
@@ -177,7 +183,7 @@ export function createJumiaPreflightProofRpcPorts(
       const targetId =
         target.kind === 'enrollment' ? target.integrationId : target.batchId;
       const data = await dispatch(
-        budget,
+        { budget, path: 'rest/v1/rpc/begin_jumia_preflight_shops_observation' },
         ({ iat, exp, current, guardedFetch }) => {
           const token =
             target.kind === 'enrollment'
@@ -225,7 +231,10 @@ export function createJumiaPreflightProofRpcPorts(
       const { observationId } = ticket;
       const env = ticket.scope.environment;
       const data = await dispatch(
-        budget,
+        {
+          budget,
+          path: 'rest/v1/rpc/record_jumia_preflight_shops_observation',
+        },
         ({ iat, exp, current, guardedFetch }) => {
           const token =
             ticket.kind === 'enrollment'
@@ -265,7 +274,7 @@ export function createJumiaPreflightProofRpcPorts(
       if (!parsed.success) return undefined;
       const { receiptId, batchId, environment: env } = parsed.data;
       const data = await dispatch(
-        budget,
+        { budget, path: 'rest/v1/rpc/stamp_jumia_preflight_proof' },
         ({ iat, exp, current, guardedFetch }) => {
           const token = signScopedSupabaseJwt({
             aud: 'jumia-preflight-proof',

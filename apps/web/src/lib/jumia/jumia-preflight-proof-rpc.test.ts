@@ -3,7 +3,7 @@ import { proofRpcFixture } from './jumia-preflight-proof-rpc.test-fixtures';
 
 const { integrationId, observationId, batchId, receiptId } = proofRpcFixture;
 const { candidate, enrollment, proof, receipt } = proofRpcFixture;
-const { budget, reply, mock, create, ports } = proofRpcFixture;
+const { budget, reply, mock, create, ports, stampWire } = proofRpcFixture;
 
 it('denies failed Cron auth without signing or constructing a client', async () => {
   mock.auth.mockReturnValue(false);
@@ -246,7 +246,7 @@ it('fences the lazy SDK fetch even after an awaited authorization continuation',
   mock.execute.mockImplementationOnce(async () => {
     await Promise.resolve();
     live.isCurrent.mockReturnValue(false);
-    return wireFetch?.('https://fixture.invalid');
+    return wireFetch?.(...stampWire);
   });
   expect(await p.stampReceipt(receipt, live)).toBeUndefined();
   expect(mock.wire).not.toHaveBeenCalled();
@@ -273,7 +273,7 @@ it('rechecks the absolute deadline after the last caller gate', async () => {
     mock.execute.mockImplementationOnce(async (resolve) => {
       await Promise.resolve();
       atWire = true;
-      await fetch('https://fixture.invalid');
+      await fetch(...stampWire);
       return resolve(reply(true));
     });
     return { rpc: mock.rpc };

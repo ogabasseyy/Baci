@@ -13,6 +13,8 @@ const wire = `${root}jumia-single-https-attempt.ts`;
 const wireConsumers = new Set([
   issuer,
   `${root}jumia-quota-client.ts`,
+  `${root}jumia-preflight-proof-rpc.ts`,
+  `${root}jumia-preflight-scheduler-client.ts`,
   `${root}jumia-fresh-oauth-shops.ts`,
   `${root}jumia-retained-destination-shops.ts`,
 ]);
@@ -39,6 +41,18 @@ const reviewedSources = new Map([
   [
     `${root}jumia-quota-client.ts`,
     'da7f4ded16d5ea720340b622eed568c921144c7fd90a1202bdf6bb3aadab5ecc',
+  ],
+  [
+    `${root}jumia-preflight-proof-rpc.ts`,
+    '79ca3877b2f8b92197b4b2b3a07394f37af7e4a05fee7247f17577bf18a1979a',
+  ],
+  [
+    `${root}jumia-preflight-scheduler-client.ts`,
+    '380ead0104c53f6749eddc94fb25c63348256444db468645a3825abb9596628f',
+  ],
+  [
+    `${root}jumia-preflight-proof-rpc-result.ts`,
+    'ad380cd06b8b02cd3483f3e0925d6c5af87ca4cc228305a146371a91deb30c66',
   ],
   [
     `${root}jumia-fresh-oauth-shops.ts`,

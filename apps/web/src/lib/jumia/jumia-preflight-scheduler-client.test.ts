@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   rpc: vi.fn(),
   retry: vi.fn(),
   send: vi.fn(),
+  wire: vi.fn(),
 }));
 vi.mock('@/env', () => ({
   getCronSecret: m.secret,
@@ -16,6 +17,9 @@ vi.mock('@/env', () => ({
 }));
 vi.mock('@/lib/supabase/scoped', () => ({ createScopedClient: m.client }));
 vi.mock('@/lib/supabase/scoped-jwt', () => ({ signScopedSupabaseJwt: m.sign }));
+vi.mock('./jumia-single-https-attempt', () => ({
+  sendJumiaSingleHttpsAttempt: m.wire,
+}));
 const headers = new Headers({ authorization: 'Bearer synthetic' });
 const id = '11111111-1111-4111-8111-111111111111';
 const scope = { bindingId: id, shopId: 'shop', sellerSku: ' sku ' };
@@ -121,7 +125,10 @@ it('binds immutable exact CAS evidence and signs separately per operation', asyn
     ],
   ]);
   expect(m.retry.mock.calls).toEqual([[false], [false]]);
-  expect(m.client.mock.calls).toEqual([['scoped'], ['scoped']]);
+  expect(m.client.mock.calls).toEqual([
+    ['scoped', expect.any(Function)],
+    ['scoped', expect.any(Function)],
+  ]);
   const [first, second] = m.sign.mock.calls.map(([jwt]) => jwt);
   for (const jwt of [first, second]) {
     expect(Number.isSafeInteger(jwt.iat)).toBe(true);
@@ -227,11 +234,10 @@ it.each([
     entered.resolve();
     return resume.promise;
   };
-  const fetch = vi.fn(async () => {
+  m.wire.mockImplementationOnce(async () => {
     await pause();
     throw new Error('synthetic fetch interrupted');
   });
-  vi.stubGlobal('fetch', fetch);
   m.client.mockImplementationOnce(
     (...args: Parameters<typeof sdk.createScopedClient>) => {
       const client = sdk.createScopedClient(...args);
@@ -251,9 +257,8 @@ it.each([
   } finally {
     resume.resolve();
     await new Promise<void>((resolve) => setImmediate(resolve));
-    vi.unstubAllGlobals();
   }
-  expect(fetch).toHaveBeenCalledTimes(wireCalls);
+  expect(m.wire).toHaveBeenCalledTimes(wireCalls);
   expect(result).toBe(expected);
   expect(await work.finish({ kind: 'blocked' })).toBe('used');
 });
@@ -273,11 +278,10 @@ it.each([
     '@/lib/supabase/scoped'
   );
   let live = true;
-  const fetch = vi.fn().mockImplementation(async () => {
+  m.wire.mockImplementationOnce(async () => {
     live = false;
     throw new Error('synthetic fetch attempted');
   });
-  vi.stubGlobal('fetch', fetch);
   m.client.mockImplementationOnce(
     (...args: Parameters<typeof sdk.createScopedClient>) => {
       const client = sdk.createScopedClient(...args);
@@ -289,12 +293,8 @@ it.each([
       return client;
     }
   );
-  try {
-    expect(await work.finish({ kind: 'blocked' }, undefined, () => live)).toBe(
-      expected
-    );
-    expect(fetch).toHaveBeenCalledTimes(wireCalls);
-  } finally {
-    vi.unstubAllGlobals();
-  }
+  expect(await work.finish({ kind: 'blocked' }, undefined, () => live)).toBe(
+    expected
+  );
+  expect(m.wire).toHaveBeenCalledTimes(wireCalls);
 });

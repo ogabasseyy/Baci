@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { proofRpcFixture as f } from './jumia-preflight-proof-rpc.test-fixtures';
+import { proofRpcResult } from './jumia-preflight-proof-rpc-result';
 
 beforeEach(async () => {
   const sdk = await vi.importActual<typeof import('@/lib/supabase/scoped')>(
@@ -37,6 +38,19 @@ it('keeps a literal SQL false stamp definite', async () => {
     false
   );
   expect(f.mock.wire).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  '{"rows":[{"value":1e400}]}',
+  '[{"value":-1e400}]',
+])('rejects nested non-finite JSON instead of emitting null (%s)', async (body) => {
+  await expect(
+    proofRpcResult.checkedResponse(
+      json(body),
+      new AbortController().signal,
+      () => 1000
+    )
+  ).rejects.toThrow('Unconfirmed RPC response');
 });
 
 it('refuses a body that arrives after caller cancellation', async () => {

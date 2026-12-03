@@ -10,8 +10,8 @@ import { jumiaR3ClaimScopeAuthority } from './jumia-r3-claim-scope-authority';
 import { jumiaR3CredentialAuthority } from './jumia-r3-credential-authority';
 import { jumiaR3IssuerInspection } from './jumia-r3-issuer-inspection';
 import { jumiaR3QuotaAuthority } from './jumia-r3-quota-authority';
+import { isReviewedJumiaScannerMetadata } from './jumia-r3-scanner-metadata';
 export const isR3Rpc = jumiaR3QuotaAuthority.isClassifiedRpc;
-
 const root = 'apps/web/src/lib/jumia/';
 // biome-ignore format: compact quota authority policy preserves the 300-line verifier gate.
 const { quota, quotaExport, quotaRpc, localQuotaSpecifier: quotaSpecifier } = jumiaR3QuotaAuthority;
@@ -34,6 +34,7 @@ const proofDeps = new Set([
   scopedModule,
   '@/schemas/jumia/preflight-proof-rpc',
   './jumia-preflight-proof-rpc-result',
+  './jumia-single-https-attempt',
 ]);
 const issuerDependencies = jumiaR3ClaimScopeAuthority.importAliases([
   signerModule,
@@ -90,6 +91,7 @@ function analyzeSource(
   const entry = boundaries.get(path);
   const issuer = issuers.get(path);
   const file = parseEventPipelineTypeScriptSource(path, source);
+  const scannerMetadata = isReviewedJumiaScannerMetadata(path, source);
   const inspection = issuer && jumiaR3IssuerInspection.create(file);
   const add = (message: string) => findings.add(`${path}: Jumia R3 ${message}`);
   jumiaR3QuotaAuthority.checkSource(file, freshPresent, add);
@@ -99,8 +101,8 @@ function analyzeSource(
   )
     add('unreviewed scheduler credential source');
   const reportAuthorityLiteral = (text: string, inspected: boolean) => {
-    // Exact fixed target compared by the byte-pinned quota wire, not a caller URL.
-    if (path === quota && text === `rest/v1/rpc/${quotaRpc}`) return;
+    // Only exact fixed targets from the byte-pinned reviewed wires.
+    if (issuer?.rpcs.some((name) => text === `rest/v1/rpc/${name}`)) return;
     if (jumiaR3CredentialAuthority.refusedLiteral(path, text))
       add('unauthorized scheduler credential authority');
     jumiaR3ClaimScopeAuthority.checkLiteral(
@@ -182,7 +184,7 @@ function analyzeSource(
         node.operatorToken.kind === ts.SyntaxKind.PlusToken)
     ) {
       const text = resolveLexicalModuleSpecifier(node, file, node);
-      if (text) {
+      if (text && !scannerMetadata) {
         if (
           path === proof &&
           !jumiaR3IssuerInspection.proofDependencyIsExact(node.parent, text)

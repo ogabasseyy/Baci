@@ -33,9 +33,8 @@ vi.mock('react-native', () => ({
   ),
 }));
 
-it('shows the quoted increase and keeps receipt entry tied to the POS choice', () => {
-  const selectMethod = vi.fn();
-  const props: Parameters<typeof PaidOrderChangePreview>[0] = {
+function previewProps(): Parameters<typeof PaidOrderChangePreview>[0] {
+  return {
     preview: {
       previewId: 'preview',
       beforeLine: {
@@ -60,11 +59,15 @@ it('shows the quoted increase and keeps receipt entry tied to the POS choice', (
     evidence: { id: '', select: vi.fn() },
     staffPayment: {
       method: null,
-      selectMethod,
+      selectMethod: vi.fn(),
       receiptReference: '',
       setReceiptReference: vi.fn(),
     },
   };
+}
+
+it('shows the quoted increase and keeps receipt entry tied to the POS choice', () => {
+  const props = previewProps();
   const { rerender } = render(<PaidOrderChangePreview {...props} />);
   expect(screen.getByText('Original item')).toBeTruthy();
   expect(screen.getByText('Replacement')).toBeTruthy();
@@ -82,7 +85,9 @@ it('shows the quoted increase and keeps receipt entry tied to the POS choice', (
   ).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
   fireEvent.click(screen.getByRole('button', { name: 'POS' }));
-  expect(selectMethod).toHaveBeenCalledExactlyOnceWith('pos');
+  expect(props.staffPayment.selectMethod).toHaveBeenCalledExactlyOnceWith(
+    'pos'
+  );
   rerender(
     <PaidOrderChangePreview
       {...props}
@@ -125,4 +130,49 @@ it('shows the quoted increase and keeps receipt entry tied to the POS choice', (
       /Finance must verify the incoming payment before this change can be confirmed/
     )
   ).toBeTruthy();
+});
+
+it.each([
+  ['cash', 'Cash'],
+  ['pos', 'POS'],
+] as const)('can return to manual %s after matching a payment', (method, label) => {
+  const props = previewProps();
+  const matchedPayment = {
+    id: 'matching-payment',
+    amountMinor: 2000000,
+    occurredAt: '2026-12-03T12:00:00Z',
+    method,
+  };
+  props.preview.bankEvidence = [matchedPayment];
+  const { rerender } = render(<PaidOrderChangePreview {...props} />);
+
+  const choose = () => {
+    fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
+    fireEvent.click(screen.getByRole('button', { name: label }));
+  };
+  choose();
+  const manualProps = {
+    ...props.staffPayment,
+    method,
+    receiptReference: 'receipt-123',
+  };
+  rerender(<PaidOrderChangePreview {...props} staffPayment={manualProps} />);
+  choose();
+  expect(props.staffPayment.selectMethod).toHaveBeenCalledExactlyOnceWith(
+    method
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: /matching-payment/ }));
+  expect(props.evidence.select).toHaveBeenCalledExactlyOnceWith(
+    matchedPayment.id
+  );
+  rerender(
+    <PaidOrderChangePreview
+      {...props}
+      evidence={{ ...props.evidence, id: matchedPayment.id }}
+    />
+  );
+  choose();
+  expect(props.staffPayment.selectMethod).toHaveBeenCalledTimes(2);
+  expect(props.staffPayment.selectMethod).toHaveBeenLastCalledWith(method);
 });

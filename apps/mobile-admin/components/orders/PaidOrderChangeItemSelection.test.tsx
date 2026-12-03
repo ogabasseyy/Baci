@@ -13,8 +13,8 @@ vi.mock('./PaidOrderReplacementPicker', () => ({
   ),
 }));
 
-it('selects which line to replace and supplies its ID to the search', () => {
-  const props = {
+function selectionProps() {
+  return {
     orderId: 'order',
     items: [
       { id: 'line-1', name: 'Tecno Pop 10' },
@@ -28,10 +28,27 @@ it('selects which line to replace and supplies its ID to the search', () => {
     onSearchChange: vi.fn(),
     onSelect: vi.fn(),
   };
+}
+
+it('selects which line to replace and supplies its ID to the search', () => {
+  const props = selectionProps();
   const { rerender } = render(<PaidOrderChangeItemSelection {...props} />);
   expect(screen.getByText('line-1')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Tecno Pop 20' }));
   expect(props.onLineChange).toHaveBeenCalledExactlyOnceWith('line-2');
   rerender(<PaidOrderChangeItemSelection {...props} lineId="line-2" />);
   expect(screen.getByText('line-2')).toBeInTheDocument();
+});
+
+it.each([
+  'busy',
+  'disabled',
+] as const)('blocks switching lines while %s', (state) => {
+  const props = { ...selectionProps(), [state]: true };
+  render(<PaidOrderChangeItemSelection {...props} />);
+
+  const button = screen.getByRole('button', { name: 'Tecno Pop 20' });
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(props.onLineChange).not.toHaveBeenCalled();
 });

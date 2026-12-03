@@ -63,11 +63,10 @@ export function PaidOrderChangePreview({
 
   function chooseMethod(next: PaymentMethod) {
     setMethodMenuOpen(false);
-    if (next === method) return;
     setMethod(next);
     if (canRecordStaffTopUp && next !== 'bank_transfer') {
-      staffPayment.selectMethod(next);
-    } else {
+      if (staffPayment.method !== next) staffPayment.selectMethod(next);
+    } else if (next !== method) {
       evidence.select('');
     }
   }

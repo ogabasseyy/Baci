@@ -1,6 +1,6 @@
 'use client';
 
-import { Loader2, Star } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { GoogleCustomerReviews } from '@/components/analytics/google-customer-reviews';
@@ -8,14 +8,12 @@ import { useStorefrontCustomerSession } from '@/components/storefront/ogabassey/
 import { useCurrencyWithCountry } from '@/hooks/use-currency';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { usePrivateSearchParamsState } from '@/hooks/use-private-search-params';
-import { BACI_GOOGLE_REVIEW_URL } from '@/lib/post-purchase-actions';
 import { asRoute } from '@/lib/routes';
 import {
   fetchStorefrontOrderData,
   type StorefrontOrderData as OrderData,
 } from './fetch-storefront-order';
 import { OrderSuccessInvoiceCta } from './order-success-invoice-cta';
-import { OrderSuccessNavigationLink } from './order-success-navigation-link';
 import { OrderSuccessOrderSummary } from './order-success-order-summary';
 import { buildPayerHandoff } from './order-success-payer-handoff';
 import { OrderSuccessPayerHandoff } from './order-success-payer-handoff-view';
@@ -24,6 +22,11 @@ import {
   buildOrderSuccessCopy,
   resolveInvoicePresentation,
 } from './order-success-presentation';
+import {
+  OrderSuccessContinueShoppingLink,
+  OrderSuccessGoogleReviewLink,
+  OrderSuccessRecoveryAction,
+} from './order-success-recovery-action';
 import { OrderSuccessRemainingCartSlot } from './order-success-remaining-cart-slot';
 import { OrderSuccessStatusIcon } from './order-success-status-icon';
 import { OrderSuccessTrackLink } from './order-success-track-link';
@@ -126,13 +129,9 @@ export function OrderSuccessContent() {
     setOrder,
   });
 
-  // Without an order id there is nothing to fetch, so we are never loading.
   const isLoading = !isReady || (loading && Boolean(orderId));
   const hasValidatedOrder = Boolean(order);
   const hasRecoveryState = !isLoading && !hasValidatedOrder;
-  // A tokenless revisit with an orderId happens when a scrubbed link is
-  // reopened in a new tab or after history.state is cleared: never push the
-  // customer back to checkout (duplicate-order risk).
   const hasExpiredLinkState =
     hasRecoveryState && Boolean(orderId) && !orderToken && !lookupEmail;
   const { isCancelled, isInvoice, isInvoiceMethod } =
@@ -241,24 +240,12 @@ export function OrderSuccessContent() {
           />
 
           <div className="flex flex-col gap-3">
-            {hasExpiredLinkState ? (
-              <OrderSuccessNavigationLink
-                href={getHref(
-                  customerSession.isAuthenticated
-                    ? '/account/orders'
-                    : '/track-order'
-                )}
-                primary
-              >
-                {customerSession.isAuthenticated
-                  ? 'View My Orders'
-                  : 'Track My Order'}
-              </OrderSuccessNavigationLink>
-            ) : hasRecoveryState ? (
-              <OrderSuccessNavigationLink href={getHref('/checkout')} primary>
-                Return to Checkout
-              </OrderSuccessNavigationLink>
-            ) : null}
+            <OrderSuccessRecoveryAction
+              getHref={getHref}
+              hasExpiredLinkState={hasExpiredLinkState}
+              hasRecoveryState={hasRecoveryState}
+              isAuthenticated={customerSession.isAuthenticated}
+            />
 
             {/* Cancelled or unvalidated orders show no invoice actions. */}
             {hasValidatedOrder &&
@@ -275,12 +262,10 @@ export function OrderSuccessContent() {
                 />
               )}
 
-            <OrderSuccessNavigationLink
-              href={getHref('/')}
-              primary={!hasRecoveryState}
-            >
-              Continue Shopping
-            </OrderSuccessNavigationLink>
+            <OrderSuccessContinueShoppingLink
+              getHref={getHref}
+              hasRecoveryState={hasRecoveryState}
+            />
 
             {hasValidatedOrder && customerSession.isAuthenticated ? (
               <Link
@@ -301,17 +286,7 @@ export function OrderSuccessContent() {
               </OrderSuccessTrackLink>
             ) : null}
 
-            {hasValidatedOrder && (
-              <a
-                href={BACI_GOOGLE_REVIEW_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 px-6 py-4 bg-store-background text-store-background-text font-bold rounded-xl border border-store-border hover:bg-store-secondary hover:text-store-secondary-text transition-colors w-full"
-              >
-                <Star size={18} />
-                Leave a Google Review
-              </a>
-            )}
+            <OrderSuccessGoogleReviewLink show={hasValidatedOrder} />
           </div>
         </div>
       </div>

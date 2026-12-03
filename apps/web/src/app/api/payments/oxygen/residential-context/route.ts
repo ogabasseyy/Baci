@@ -65,6 +65,8 @@ export async function GET(request: NextRequest) {
             order.data.shipping_address
           ),
       source: fromDraft ? 'saved' : 'checkout',
+      // Collection copy is for known pickup modes. Unknown fulfillment still
+      // receives no checkout address to reuse and requires a home address.
       pickup: isOxygenPickup(order.data.delivery_method),
     },
     { headers }

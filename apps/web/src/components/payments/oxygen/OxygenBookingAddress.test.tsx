@@ -67,6 +67,14 @@ it('lets delivery customers confirm their address without entering it again', ()
     expect.objectContaining({ street: '12 Olumo Street', city: 'Ikeja' })
   );
   expect(screen.queryByLabelText('Proof of address')).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Use a different address' })
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Enter address manually' })
+  );
+  expect(screen.getByLabelText('Street address')).toHaveValue('');
+  expect(screen.getByLabelText('House / flat number')).toHaveValue('');
 });
 
 it('asks only for missing details when the delivery address is incomplete', () => {

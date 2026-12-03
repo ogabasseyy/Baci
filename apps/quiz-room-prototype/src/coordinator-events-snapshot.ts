@@ -93,7 +93,8 @@ export class CoordinatorEventsSnapshotWriter {
       if (mirroredRevision === revision) {
         // Verify identity and revision independently of age. Retrying the same
         // publication must never extend the schedule's reader freshness.
-        const stored = await readStoredEventsSnapshot(kv, this.key);
+        const result = await readStoredEventsSnapshot(kv, this.key);
+        const stored = result.status === 'hit' ? result.snapshot : undefined;
         if (
           stored &&
           stored.merchantId === snapshot.merchantId &&

@@ -35,7 +35,7 @@ export function getEventsKvConfig(env: QuizEventsKvEnv) {
     if (now >= nextWarningAtMs) {
       console.warn(
         'Quiz schedule KV reads require a namespace binding and enabled mirroring; using coordinator reads.',
-        { suppressedWarnings }
+        { scope: 'isolate', suppressedWarnings }
       );
       nextWarningAtMs = now + WARNING_INTERVAL_MS;
       suppressedWarnings = 0;
@@ -65,12 +65,14 @@ export function eventsSnapshotSlugKey(merchantSlug: string): string {
 
 export type KvSnapshotReadResult =
   | { status: 'hit'; snapshot: QuizEventsSnapshot }
+  | { status: 'invalid' }
   | { status: 'not_found' }
   | { status: 'stale' }
   | { status: 'unavailable' };
 
 export const eventsKvFailureCodes = {
   stale: 'QUIZ_SNAPSHOT_STALE',
+  invalid: 'QUIZ_SNAPSHOT_INVALID',
   not_found: 'QUIZ_SNAPSHOT_NOT_FOUND',
   unavailable: 'QUIZ_SNAPSHOT_UNAVAILABLE',
 } as const;
@@ -84,13 +86,14 @@ export async function readEventsSnapshotFromKv(
   stubKey: string,
   nowMs: number
 ): Promise<KvSnapshotReadResult> {
-  let snapshot: QuizEventsSnapshot | undefined;
+  let stored: Awaited<ReturnType<typeof readStoredEventsSnapshot>>;
   try {
-    snapshot = await readStoredEventsSnapshot(kv, stubKey);
+    stored = await readStoredEventsSnapshot(kv, stubKey);
   } catch {
     return { status: 'unavailable' };
   }
-  if (!snapshot) return { status: 'not_found' };
+  if (stored.status !== 'hit') return stored;
+  const { snapshot } = stored;
   return isEventsSnapshotFresh(snapshot, nowMs)
     ? { status: 'hit', snapshot }
     : { status: 'stale' };
@@ -101,14 +104,17 @@ export async function readStoredEventsSnapshot(
   stubKey: string
 ) {
   const text = await kv.get(stubKey, 'text');
-  if (text === null) return undefined;
+  if (text === null) return { status: 'not_found' } as const;
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return undefined;
+    return { status: 'invalid' } as const;
   }
-  return parseStoredEventsSnapshot(raw, stubKey);
+  const snapshot = parseStoredEventsSnapshot(raw, stubKey);
+  return snapshot
+    ? ({ status: 'hit', snapshot } as const)
+    : ({ status: 'invalid' } as const);
 }
 
 export function parseStoredEventsSnapshot(

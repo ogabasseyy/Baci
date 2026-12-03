@@ -279,6 +279,9 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
     const kv = createInMemoryKv();
     const key = `events-snapshot:id:${MERCHANT_ID}`;
     const now = Date.now();
+    expect(await readEventsSnapshotFromKv(kv, key, now)).toEqual({
+      status: 'not_found',
+    });
     for (const value of [
       '{',
       JSON.stringify({
@@ -289,7 +292,7 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
     ]) {
       kv.store.set(key, value);
       await expect(readEventsSnapshotFromKv(kv, key, now)).resolves.toEqual({
-        status: 'not_found',
+        status: 'invalid',
       });
     }
   });

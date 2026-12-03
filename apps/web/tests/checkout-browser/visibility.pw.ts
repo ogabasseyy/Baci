@@ -32,7 +32,10 @@ for (const width of [390, 1023, 1024, 1440]) {
         await page.goto('/catalog');
         await page.getByRole('button', { name: 'Add test phone' }).click();
         await page.getByRole('link', { name: /View cart \(1\)/ }).click();
-        await page.getByRole('link', { name: 'Proceed to checkout' }).click();
+        const checkoutAction = page.getByRole(width < 768 ? 'link' : 'button', {
+          name: /^Proceed to checkout$/i,
+        });
+        await checkoutAction.click();
       } else await page.goto('/checkout');
       // Reproduce the production cascade condition: a base utility from a
       // later route chunk follows the generated responsive utilities.

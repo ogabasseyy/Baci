@@ -22,7 +22,10 @@ export async function BuilderOAuthConsent({
           Baci Storefront Builder reconnect stopped
         </h1>
         <p>Your existing Baci account permission remains in place.</p>
-        <p>You can return to ChatGPT to restart the reconnect.</p>
+        <p>
+          Contact your Baci pilot operator to remove the existing permission or
+          disconnect an existing ChatGPT connection.
+        </p>
       </main>
     );
   }

@@ -70,8 +70,8 @@ export function parseBuilderCallback(
       return null;
     const issuers = url.searchParams.getAll('iss');
     if (issuers.length) {
-      // GoTrue issues this response. The builder broker owns the callback,
-      // while the configured Supabase Auth server is the upstream issuer.
+      // GoTrue v2.197.0 redirects with code or error and the request state.
+      // Validate an issuer when provided by the configured Supabase Auth server.
       const upstream = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '');
       if (issuers.length !== 1 || issuers[0] !== `${upstream.origin}/auth/v1`)
         return null;

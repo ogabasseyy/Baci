@@ -22,6 +22,23 @@ describe('builder upstream authorization schemas', () => {
     ).toBe(false);
   });
 
+  it('accepts the pinned GoTrue lowercase Base32 output and hosted lowercase alphanumeric IDs', () => {
+    expect(
+      upstreamAuthorizationId.safeParse('abcdefghijklmnopqrstuvwxyz234567')
+        .success
+    ).toBe(true);
+    expect(upstreamAuthorizationId.safeParse(authId).success).toBe(true);
+  });
+
+  it.each([
+    authId.slice(1),
+    `${authId}a`,
+    `${authId.slice(1)}/`,
+    `${authId.slice(1)}%`,
+  ])('rejects malformed authorization request IDs before use as a path segment', (id) => {
+    expect(upstreamAuthorizationId.safeParse(id).success).toBe(false);
+  });
+
   it('recognizes only openid identity details for the dedicated consent route', () => {
     const details = {
       authorization_id: authId,

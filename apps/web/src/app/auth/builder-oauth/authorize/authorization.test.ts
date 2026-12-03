@@ -6,10 +6,13 @@ import {
   consentDetails,
   getAuthorizationDetails,
   otherId,
+  upstream,
 } from './authorization.test-support';
 
 const { createClient } = await import('@/lib/supabase/server');
-const { readBuilderConsent } = await import('./authorization');
+const { parseBuilderCallback, readBuilderConsent } = await import(
+  './authorization'
+);
 
 async function readConsent() {
   const { auth } = await createClient();
@@ -73,4 +76,28 @@ it('allows additive metadata on a redirect-only response to the registered pilot
     kind: 'approved',
     destination,
   });
+});
+
+it.each([
+  ['approve', 'code=example&state=fixture'],
+  [
+    'deny',
+    'error=access_denied&error_description=User+denied+the+request&state=fixture',
+  ],
+] as const)('accepts the GoTrue %s callback without iss and verifies iss if supplied', (decision, query) => {
+  const destination = `${callback}?${query}`;
+  const expectedIssuer = encodeURIComponent(`${upstream}/auth/v1`);
+  const withIssuer = `${destination}&iss=${expectedIssuer}`;
+
+  expect(parseBuilderCallback(destination, decision)).toBe(destination);
+  expect(parseBuilderCallback(withIssuer, decision)).toBe(withIssuer);
+  expect(
+    parseBuilderCallback(`${withIssuer}&iss=${expectedIssuer}`, decision)
+  ).toBeNull();
+  expect(
+    parseBuilderCallback(
+      `${destination}&iss=https%3A%2F%2Fexample.com%2Fauth%2Fv1`,
+      decision
+    )
+  ).toBeNull();
 });

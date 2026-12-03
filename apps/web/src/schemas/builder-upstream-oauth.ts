@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-// Supabase sends this opaque ID to the authorization UI, separate from the
-// UUIDs identifying the OAuth client and signed-in user.
+// GoTrue v2.197.0 creates this opaque ID with SecureAlphanumeric(32).
+// Accept the observed hosted lowercase alphanumeric form without decoding it.
+// The registered OAuth client and signed-in user use separate UUIDs.
 export const upstreamAuthorizationId = z
   .string()
   .length(32)

@@ -84,6 +84,11 @@ it('renders local cancellation without fetching the account or OAuth authorizati
   expect(
     screen.getByText('Your existing Baci account permission remains in place.')
   ).toBeVisible();
+  expect(
+    screen.getByText(
+      /contact your Baci pilot operator to remove the existing permission/i
+    )
+  ).toBeVisible();
   expect(getUser).not.toHaveBeenCalled();
   expect(getAuthorizationDetails).not.toHaveBeenCalled();
 });

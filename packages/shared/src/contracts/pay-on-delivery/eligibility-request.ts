@@ -3,6 +3,7 @@ import {
   type PayOnDeliveryCartItemLike,
   partitionCartByPayOnDelivery,
 } from './cart-groups';
+import type { PayOnDeliveryDestinationInput } from './locations';
 import type { PayOnDeliveryEligibilityResult } from './policy';
 
 const UUID_REGEX =
@@ -34,6 +35,7 @@ export interface BuildPayOnDeliveryEligibilityRequestOptions {
   podMasterEnabled: boolean;
   currency?: string | null;
   discountAmount?: number;
+  destination?: PayOnDeliveryDestinationInput | null;
   items: readonly PayOnDeliveryEligibilitySourceItem[];
 }
 
@@ -69,6 +71,7 @@ export function buildPayOnDeliveryEligibilityRequest({
   podMasterEnabled,
   currency,
   discountAmount = 0,
+  destination,
   items,
 }: BuildPayOnDeliveryEligibilityRequestOptions): PayOnDeliveryEligibilityRequestDescriptor {
   const normalizedItems: NormalizedPayOnDeliveryEligibilityItem[] = items
@@ -120,6 +123,33 @@ export function buildPayOnDeliveryEligibilityRequest({
     )
     .join(',');
 
+  const normalizedDestination = (() => {
+    if (!destination) return null;
+    const deliveryMethod = destination.deliveryMethod?.trim() || undefined;
+    const country = destination.country?.trim() || undefined;
+    const state = destination.state?.trim() || undefined;
+    const countryCode =
+      destination.countryCode?.trim().toUpperCase() || undefined;
+    const subdivisionCode =
+      destination.subdivisionCode?.trim().toUpperCase() || undefined;
+    if (
+      !deliveryMethod &&
+      !country &&
+      !state &&
+      !countryCode &&
+      !subdivisionCode
+    ) {
+      return null;
+    }
+    return {
+      ...(deliveryMethod ? { deliveryMethod } : {}),
+      ...(country ? { country } : {}),
+      ...(state ? { state } : {}),
+      ...(countryCode ? { countryCode } : {}),
+      ...(subdivisionCode ? { subdivisionCode } : {}),
+    };
+  })();
+
   const requestBody =
     podMasterEnabled &&
     (hasValidMerchantId || Boolean(trimmedMerchantSlug)) &&
@@ -131,6 +161,9 @@ export function buildPayOnDeliveryEligibilityRequest({
           ...(trimmedMerchantSlug ? { merchantSlug: trimmedMerchantSlug } : {}),
           ...(normalizedCurrency ? { currency: normalizedCurrency } : {}),
           discountAmount,
+          ...(normalizedDestination
+            ? { destination: normalizedDestination }
+            : {}),
           items: normalizedItems,
         })
       : '';

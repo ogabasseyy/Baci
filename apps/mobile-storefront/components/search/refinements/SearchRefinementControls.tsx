@@ -9,20 +9,12 @@ import { formatMoney } from '@baci/shared/money';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useEffect, useRef, useState } from 'react';
 import type { ScrollViewInstance } from 'react-native';
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { ShortcutTileBackdrop } from '@/components/storefront/ShortcutTileBackdrop';
-import AppKeyboardContainer from '@/components/ui/AppKeyboardContainer';
 import type Colors from '@/constants/Colors';
 import { useKeyboard } from '@/hooks/use-keyboard';
 import { SearchRefinementFields } from './SearchRefinementFields';
+import { SearchRefinementSheet } from './SearchRefinementSheet';
 import { SearchRefinementToolbar } from './SearchRefinementToolbar';
 import { styles } from './search-refinement-styles';
 
@@ -63,8 +55,6 @@ export function SearchRefinementControls({
   const [maximum, setMaximum] = useState('');
   const [brandQuery, setBrandQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const { dismissKeyboard } = useKeyboard();
   const scroll = useRef<ScrollViewInstance>(null);
   const positions = useRef<Record<string, number>>({});
@@ -222,148 +212,65 @@ export function SearchRefinementControls({
           {action('Retry filters', () => onRetryFacets?.())}
         </View>
       )}
-      <Modal
-        visible={panel !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setPanel(null)}
+      <SearchRefinementSheet
+        panel={panel}
+        colors={colors}
+        error={error}
+        scrollRef={scroll}
+        onClose={() => setPanel(null)}
         onShow={() =>
           scroll.current?.scrollTo({
             y: positions.current[group.current] ?? 0,
             animated: false,
           })
         }
-        accessibilityViewIsModal
+        onClear={() => {
+          setDraft({ ...emptySearchRefinements(), sort: draft.sort });
+          setMinimum('');
+          setMaximum('');
+          setError(null);
+        }}
+        onApply={apply}
       >
-        <View style={styles.overlay}>
-          <AppKeyboardContainer style={styles.keyboard}>
-            <View
-              testID="search-refinement-panel"
-              style={[
-                styles.panel,
-                {
-                  backgroundColor: colors.card,
-                  paddingTop: 12,
-                  paddingBottom: insets.bottom + 12,
-                  maxHeight: height * 0.72,
-                  height: panel === 'filters' ? height * 0.72 : undefined,
-                },
-              ]}
-              accessibilityViewIsModal
-            >
-              <View style={styles.panelHeader}>
-                <Text
-                  accessibilityRole="header"
-                  style={[styles.heading, labelStyle]}
-                >
-                  {panel === 'sort' ? 'Sort results' : 'Filters'}
-                </Text>
-                {action(panel === 'sort' ? 'Close sort' : 'Close filters', () =>
-                  setPanel(null)
-                )}
-              </View>
-              <ScrollView
-                ref={scroll}
-                style={styles.body}
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={styles.section}
-              >
-                {panel === 'sort' ? (
-                  SEARCH_SORT_OPTIONS.map((option) =>
-                    action(
-                      option.label,
-                      () => {
-                        setPanel(null);
-                        // Commit from the prepared draft, not the stale
-                        // criteria prop: onPrepare may have committed a new
-                        // query and reset refinements for it.
-                        onCommit({ ...draft, sort: option.value });
-                      },
-                      draft.sort === option.value,
-                      'radio'
-                    )
-                  )
-                ) : (
-                  <SearchRefinementFields
-                    focusGroup={group.current}
-                    {...{
-                      brands,
-                      conditions,
-                      processors,
-                      categories,
-                      draft,
-                      setDraft,
-                      minimum,
-                      maximum,
-                      setMinimum,
-                      setMaximum,
-                      brandQuery,
-                      setBrandQuery,
-                      setError,
-                      colors,
-                      positions,
-                      action,
-                    }}
-                  />
-                )}
-              </ScrollView>
-              {panel === 'filters' && (
-                <View style={[styles.footer, { borderColor: colors.border }]}>
-                  {error && (
-                    <Text accessibilityRole="alert" style={labelStyle}>
-                      {error}
-                    </Text>
-                  )}
-                  <View style={styles.footerActions}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Clear"
-                      style={styles.footerAction}
-                      onPress={() => {
-                        setDraft({
-                          ...emptySearchRefinements(),
-                          sort: draft.sort,
-                        });
-                        setMinimum('');
-                        setMaximum('');
-                        setError(null);
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.footerLabel,
-                          { color: colors.textSecondary },
-                        ]}
-                      >
-                        Clear
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Apply filters"
-                      onPress={apply}
-                      style={[
-                        styles.footerAction,
-                        styles.footerPrimary,
-                        { backgroundColor: colors.primary },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.footerLabel,
-                          { color: colors.primaryForeground },
-                        ]}
-                      >
-                        Apply filters
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-              )}
-            </View>
-          </AppKeyboardContainer>
-        </View>
-      </Modal>
+        {panel === 'sort' ? (
+          SEARCH_SORT_OPTIONS.map((option) =>
+            action(
+              option.label,
+              () => {
+                setPanel(null);
+                // Commit from the prepared draft, not the stale
+                // criteria prop: onPrepare may have committed a new
+                // query and reset refinements for it.
+                onCommit({ ...draft, sort: option.value });
+              },
+              draft.sort === option.value,
+              'radio'
+            )
+          )
+        ) : (
+          <SearchRefinementFields
+            focusGroup={group.current}
+            {...{
+              brands,
+              conditions,
+              processors,
+              categories,
+              draft,
+              setDraft,
+              minimum,
+              maximum,
+              setMinimum,
+              setMaximum,
+              brandQuery,
+              setBrandQuery,
+              setError,
+              colors,
+              positions,
+              action,
+            }}
+          />
+        )}
+      </SearchRefinementSheet>
     </>
   );
 }

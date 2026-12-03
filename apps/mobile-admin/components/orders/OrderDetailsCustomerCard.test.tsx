@@ -20,11 +20,13 @@ vi.mock('react-native', async () => {
     ActivityIndicator: () => React.createElement('span', null, 'loading'),
     Pressable: ({
       accessibilityLabel,
+      accessibilityState,
       children,
       disabled,
       onPress,
     }: {
       accessibilityLabel?: string;
+      accessibilityState?: { busy?: boolean };
       children?: React.ReactNode;
       disabled?: boolean;
       onPress?: () => void;
@@ -33,6 +35,7 @@ vi.mock('react-native', async () => {
         'button',
         {
           'aria-label': accessibilityLabel,
+          'aria-busy': accessibilityState?.busy,
           disabled,
           onClick: () => onPress?.(),
           type: 'button',
@@ -191,6 +194,9 @@ describe('OrderDetailsCustomerCard', () => {
     renderCard({ isGeneratingReceipt: true });
 
     expect(screen.getByText('Generating...')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /send receipt to customer/i })
+    ).toHaveAttribute('aria-busy', 'true');
     expect(
       screen.getByRole('button', { name: /send receipt to customer/i })
     ).toBeDisabled();

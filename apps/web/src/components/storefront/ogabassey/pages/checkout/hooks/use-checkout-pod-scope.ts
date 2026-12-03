@@ -4,6 +4,7 @@ import {
   hasCompletePayOnDeliveryClassification,
   normalizePayOnDeliveryCheckoutGroup,
   type PayOnDeliveryCheckoutGroup,
+  type PayOnDeliveryDestinationInput,
   type PayOnDeliveryEligibilityResult,
   payOnDeliveryReasonCopy,
   selectCheckoutGroupItems,
@@ -111,6 +112,7 @@ interface UseActiveGroupPodEligibilityOptions {
   checkoutGroup: PayOnDeliveryCheckoutGroup;
   checkoutCart: readonly CartItem[];
   discountAmount: number;
+  destination?: PayOnDeliveryDestinationInput | null;
   merchantId?: string | null;
   merchantSlug?: string | null;
   podMasterEnabled: boolean;
@@ -125,6 +127,7 @@ export function useActiveGroupPodEligibility({
   checkoutGroup,
   checkoutCart,
   discountAmount,
+  destination,
   merchantId,
   merchantSlug,
   podMasterEnabled,
@@ -138,11 +141,19 @@ export function useActiveGroupPodEligibility({
   podLoading: boolean;
   podReasonMessage: string | null;
 } {
+  const hasDestination = Boolean(
+    destination &&
+      (destination.deliveryMethod?.trim() ||
+        destination.country?.trim() ||
+        destination.state?.trim() ||
+        destination.countryCode?.trim() ||
+        destination.subdivisionCode?.trim())
+  );
   const needsDiscountReeval =
     podMasterEnabled &&
     checkoutGroup !== 'prepaid' &&
     hasEvaluableItems &&
-    discountAmount > 0 &&
+    (discountAmount > 0 || hasDestination) &&
     checkoutCart.length > 0;
 
   const discountedPod = usePayOnDeliveryEligibility({
@@ -151,6 +162,7 @@ export function useActiveGroupPodEligibility({
     podMasterEnabled: needsDiscountReeval,
     currency: currencyCode,
     discountAmount,
+    destination: hasDestination ? destination : undefined,
     items: needsDiscountReeval ? checkoutCart : [],
   });
 

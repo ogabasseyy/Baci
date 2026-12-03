@@ -41,6 +41,49 @@ function createMockNamespace(
 }
 
 describe('worker entrypoint (index.ts)', () => {
+  it.each([
+    'coordinator',
+    'mirror',
+  ])('sets retry guidance on admin publication 503 from the %s', async (failure) => {
+    const coordinatorSecret = 'local-coordinator-secret';
+    const response = await worker.fetch(
+      new Request('https://edge.test/api/quiz/admin/events-snapshot', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${coordinatorSecret}` },
+        body: JSON.stringify({ merchantId: MERCHANT_ID, events: [] }),
+      }),
+      {
+        QUIZ_INTERNAL_COORDINATOR_SECRET: coordinatorSecret,
+        EVENT_COORDINATOR: createMockNamespace(async () =>
+          failure === 'coordinator'
+            ? Response.json(
+                { code: 'COORDINATOR_UNAVAILABLE' },
+                { status: 503 }
+              )
+            : Response.json({
+                applied: true,
+                mirrored: false,
+                snapshot: {
+                  merchantId: MERCHANT_ID,
+                  updatedAtMs: Date.now(),
+                  events: [],
+                },
+              })
+        ),
+      } as never
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Retry-After')).toBe('60');
+    expect(await response.json()).toMatchObject({
+      code:
+        failure === 'coordinator'
+          ? 'COORDINATOR_UNAVAILABLE'
+          : 'QUIZ_SNAPSHOT_MIRROR_FAILED',
+    });
+  });
+
   it('enforces edge attestation on POST /api/quiz/events/:eventId/start when QUIZ_REQUIRE_EDGE_ATTESTATION=true', async () => {
     const roomFetch = vi.fn(
       async () =>

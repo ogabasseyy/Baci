@@ -65,6 +65,31 @@ describe('ChatProductCards', () => {
     expect(screen.queryByText('₦200,000')).toBeNull();
   });
 
+  it('shows placeholders for unavailable and non-HTTPS thumbnails', () => {
+    render(
+      <ChatProductCards
+        events={[
+          {
+            ...events[0],
+            products: [
+              {
+                ...events[0].products[0],
+                imageUrl: 'http://example.com/phone.jpg',
+              },
+              events[0].products[1],
+            ],
+          },
+        ]}
+        colors={colors}
+      />
+    );
+    expect(
+      screen.getAllByTestId('chat-product-image-placeholder', {
+        includeHiddenElements: true,
+      })
+    ).toHaveLength(2);
+  });
+
   it('closes chat and opens the native product page for variant selection', () => {
     render(<ChatProductCards events={events} colors={colors} />);
     fireEvent.press(

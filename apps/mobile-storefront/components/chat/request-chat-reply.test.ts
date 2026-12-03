@@ -1,11 +1,6 @@
 import { requestChatReply } from './request-chat-reply';
 import type { ChatMessage } from './types';
 
-jest.mock('expo-haptics', () => ({
-  notificationAsync: jest.fn().mockResolvedValue(undefined),
-  NotificationFeedbackType: { Success: 'success' },
-}));
-
 jest.mock('@/lib/config', () => ({ CONFIG: { MERCHANT_SLUG: 'ogabassey' } }));
 
 const originalFetch = global.fetch;
@@ -13,21 +8,54 @@ afterEach(() => {
   global.fetch = originalFetch;
 });
 
-async function request(tenant?: string) {
-  const body = jest.fn(async () => 'Another store’s iPhone price');
+async function request(tenant?: string, rich = false) {
+  const body = jest.fn(async () =>
+    rich
+      ? JSON.stringify({
+          version: 1,
+          text: 'Here is an iPhone.',
+          events: [
+            {
+              type: 'present_products',
+              intent: 'details',
+              title: 'Phone',
+              products: [
+                {
+                  id: 'iphone',
+                  name: 'iPhone 11',
+                  slug: 'iphone-11',
+                  imageUrl: null,
+                  category: 'Phones',
+                  brand: 'Apple',
+                  description: null,
+                  hasVariants: true,
+                  manageStock: true,
+                  price: 250000,
+                  stock: 3,
+                },
+              ],
+            },
+          ],
+        })
+      : 'Here is your price.'
+  );
   global.fetch = jest.fn().mockResolvedValue({
     ok: true,
     status: 200,
     text: body,
-    headers: new Headers(
-      tenant ? { 'x-baci-santa-merchant-slug': tenant } : {}
-    ),
+    headers: new Headers({
+      ...(tenant ? { 'x-baci-santa-merchant-slug': tenant } : {}),
+      ...(rich
+        ? { 'Content-Type': 'application/vnd.baci.storefront-agent-ui+json' }
+        : {}),
+    }),
   });
   let messages: ChatMessage[] = [];
   await requestChatReply({
     createMessageId: (prefix) => prefix,
     history: [],
     messageText: 'How much is iPhone 11?',
+    onReply: jest.fn(),
     santaMode: false,
     scrollToBottom: jest.fn(),
     setIsLoading: jest.fn(),
@@ -48,6 +76,16 @@ it('keeps support for a legacy text response without a tenant header', async () 
   const { messages } = await request();
   expect(messages[0]).toMatchObject({
     id: 'ai',
-    text: 'Another store’s iPhone price',
+    text: 'Here is your price.',
   });
+});
+
+it('shows rich reply text without enabling cards when the storefront header is missing', async () => {
+  const { messages } = await request(undefined, true);
+  expect(messages[0]).toMatchObject({
+    id: 'ai',
+    text: 'Here is an iPhone.',
+  });
+  expect(messages[0].events).toBeUndefined();
+  expect((await request('ogabassey', true)).messages[0].events).toHaveLength(1);
 });

@@ -21,6 +21,14 @@ function createWelcomeMessage(santaMode: boolean): ChatMessage {
   };
 }
 
+function notifyReply() {
+  if (Platform.OS === 'ios') {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+      () => undefined
+    );
+  }
+}
+
 export function useChat(santaMode: boolean) {
   const { isChatOpen, chatInitialMessage } = useUIStore(
     useShallow((state) => ({
@@ -77,6 +85,7 @@ export function useChat(santaMode: boolean) {
       createMessageId: (prefix) => `${prefix}-${++_msgCounter.current}`,
       history: messages,
       messageText,
+      onReply: notifyReply,
       santaMode,
       scrollToBottom,
       setIsLoading,

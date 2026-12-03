@@ -1,5 +1,6 @@
 import type { StorefrontAgentUiEvent } from '@baci/shared/contracts/storefront-agent-ui';
 import { requiresProductSelection } from '@baci/shared/lib';
+import Ionicons from '@react-native-vector-icons/ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -45,13 +46,26 @@ export function ChatProductCards({ events, colors }: Props) {
         }}
         style={[cardStyles.card, { borderColor: colors.border }]}
       >
-        {product.imageUrl?.startsWith('https://') && (
+        {product.imageUrl?.startsWith('https://') ? (
           <Image
             source={product.imageUrl}
             contentFit="contain"
             accessible={false}
             style={[cardStyles.image, { backgroundColor: colors.muted }]}
           />
+        ) : (
+          <View
+            testID="chat-product-image-placeholder"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              cardStyles.image,
+              cardStyles.placeholder,
+              { backgroundColor: colors.muted },
+            ]}
+          >
+            <Ionicons name="image-outline" size={20} color={colors.text} />
+          </View>
         )}
         <View style={cardStyles.description}>
           <Text style={[cardStyles.name, { color: colors.text }]}>
@@ -78,4 +92,5 @@ const cardStyles = StyleSheet.create({
   description: { flex: 1, gap: 4 },
   image: { borderRadius: 6, height: 52, width: 52 },
   name: { fontSize: 14, fontWeight: '600' },
+  placeholder: { alignItems: 'center', justifyContent: 'center' },
 });

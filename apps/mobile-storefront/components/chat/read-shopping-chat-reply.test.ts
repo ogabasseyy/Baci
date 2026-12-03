@@ -91,6 +91,24 @@ describe('iOS shopping chat transport', () => {
     ).resolves.toEqual({ text: 'New protocol', events: [] });
   });
 
+  it('preserves plain text sent with the versioned content type', async () => {
+    await expect(
+      readShoppingChatReply(response('The catalog is temporarily unavailable.'))
+    ).resolves.toEqual({
+      text: 'The catalog is temporarily unavailable.',
+      events: [],
+    });
+  });
+
+  it('keeps truncated JSON out of the conversation', async () => {
+    await expect(
+      readShoppingChatReply(response('{"version":1,"text":"'))
+    ).resolves.toEqual({
+      text: 'I received an incomplete reply. Please try again.',
+      events: [],
+    });
+  });
+
   it('rejects a malformed text field', async () => {
     await expect(
       readShoppingChatReply(

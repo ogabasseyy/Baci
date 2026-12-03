@@ -21,9 +21,21 @@ export async function readShoppingChatReply(response: {
     ?.split(';', 1)[0]
     .trim()
     .toLowerCase();
-  if (mediaType !== storefrontAgentUiContract.mediaType)
+  if (!text || mediaType !== storefrontAgentUiContract.mediaType)
     return { text, events: [] };
-  const envelope = shoppingReplyEnvelope.parse(JSON.parse(text));
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    // An intermediary can preserve the media type but replace the body.
+    // Render readable plain text while keeping partial protocol JSON out of chat.
+    const fallback =
+      text.startsWith('{') || text.startsWith('[')
+        ? 'I received an incomplete reply. Please try again.'
+        : storefrontAgentUiContract.responseSchema.shape.text.parse(text);
+    return { text: fallback, events: [] };
+  }
+  const envelope = shoppingReplyEnvelope.parse(payload);
   if (envelope.version !== 1 || !Array.isArray(envelope.events)) {
     return { text: envelope.text, events: [] };
   }

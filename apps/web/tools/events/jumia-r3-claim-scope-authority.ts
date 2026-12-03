@@ -95,6 +95,31 @@ const claimScopePolicy = {
   claimScope: true,
 } as const;
 
+const proofRpcPolicies = new Map([
+  [
+    'read_jumia_preflight_proof_candidate',
+    { contexts: ['read-anchored-candidate'] },
+  ],
+  [
+    'begin_jumia_preflight_shops_observation',
+    {
+      contexts: ['begin-enrollment', 'begin-accepted-proof'],
+      extraClaim: 'jumia_proof_target',
+    },
+  ],
+  [
+    'record_jumia_preflight_shops_observation',
+    { contexts: ['observe-enrollment', 'observe-accepted-proof'] },
+  ],
+  [
+    'stamp_jumia_preflight_proof',
+    {
+      contexts: ['stamp-receipt'],
+      extraClaim: 'jumia_proof_batch',
+    },
+  ],
+]);
+
 function policyFor(
   scope: boolean,
   legacyContext: string,
@@ -157,5 +182,6 @@ export const jumiaR3ClaimScopeAuthority = {
   isBlockedIssuerImport,
   matches,
   policyFor,
+  proofRpcPolicies,
   receiver,
 };

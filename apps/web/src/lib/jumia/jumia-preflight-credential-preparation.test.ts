@@ -123,7 +123,7 @@ describe('exact preflight credential preparation', () => {
   });
 
   it.each([
-    ['none', () => null],
+    ['none', (): null => null],
     ['another merchant', () => ({ ...projection(), merchantId: other })],
     ['another merchant AAD', () => projection(other)],
     ['another client AAD', () => projection(merchantId, 'a'.repeat(64))],

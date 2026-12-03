@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   abortSignal: vi.fn(),
 }));
 
+vi.mock('@/env', () => ({
+  getSupabaseUrl: () => 'https://quota-fixture.invalid/',
+}));
 vi.mock('@/lib/supabase/scoped', () => ({
   createScopedClient: mocks.createClient,
 }));
@@ -57,8 +60,8 @@ describe('reserveJumiaRequestSlot', () => {
     const jtis = mocks.sign.mock.calls.map(([claim]) => claim.jti);
     expect(new Set(jtis).size).toBe(2);
     expect(mocks.createClient.mock.calls).toEqual([
-      ['synthetic-quota-token'],
-      ['synthetic-quota-token'],
+      ['synthetic-quota-token', expect.any(Function)],
+      ['synthetic-quota-token', expect.any(Function)],
     ]);
     expect(mocks.rpc.mock.calls).toEqual([
       ['reserve_jumia_request_slot'],

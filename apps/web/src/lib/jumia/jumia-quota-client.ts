@@ -1,7 +1,13 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
+import { getSupabaseUrl } from '@/env';
 import { createScopedClient } from '@/lib/supabase/scoped';
 import { signScopedSupabaseJwt } from '@/lib/supabase/scoped-jwt';
+import {
+  discardJumiaPreflightBody,
+  readBoundedJumiaPreflightJson,
+} from './jumia-preflight-bounded-json';
+import { sendJumiaSingleHttpsAttempt } from './jumia-single-https-attempt';
 
 const MAX_RESERVATION_MS = 250;
 const TOKEN_TTL_SECONDS = 15;
@@ -10,6 +16,8 @@ type ReservationOptions = {
   /** Absolute local performance.now() deadline, in milliseconds. */
   deadline?: number;
   signal?: AbortSignal;
+  /** Trusted synchronous scope fence, checked again at the actual SDK wire. */
+  isCurrent?: () => boolean;
 };
 
 type JumiaRequestPermit = {
@@ -34,7 +42,11 @@ export async function reserveJumiaRequestSlot(
   options: ReservationOptions = {}
 ): Promise<JumiaRequestPermit | null> {
   try {
-    const { deadline: callerDeadline, signal: callerSignal } = options;
+    const {
+      deadline: callerDeadline,
+      signal: callerSignal,
+      isCurrent,
+    } = options;
     let lastNow = performance.now();
     const limit = lastNow + MAX_RESERVATION_MS;
     if (
@@ -46,10 +58,14 @@ export async function reserveJumiaRequestSlot(
       return null;
     }
     const deadline = Math.min(limit, callerDeadline ?? limit);
-    const remaining = () => {
+    const timeout = new AbortController();
+    const signal = callerSignal
+      ? AbortSignal.any([callerSignal, timeout.signal])
+      : timeout.signal;
+    const clockBudget = () => {
       const now = performance.now();
       if (
-        callerSignal?.aborted ||
+        signal.aborted ||
         !Number.isFinite(now) ||
         now < lastNow ||
         now >= deadline
@@ -58,6 +74,21 @@ export async function reserveJumiaRequestSlot(
       }
       lastNow = now;
       return deadline - now;
+    };
+    const remaining = () => {
+      try {
+        if (
+          clockBudget() &&
+          (isCurrent === undefined || isCurrent() === true)
+        ) {
+          const budget = clockBudget();
+          if (budget) return budget;
+        }
+      } catch {
+        // A scope that cannot confirm liveness is closed.
+      }
+      timeout.abort();
+      return 0;
     };
 
     if (!remaining()) return null;
@@ -73,11 +104,58 @@ export async function reserveJumiaRequestSlot(
     });
     if (!remaining()) return null;
 
-    const timeout = new AbortController();
-    const signal = callerSignal
-      ? AbortSignal.any([callerSignal, timeout.signal])
-      : timeout.signal;
-    const request = createScopedClient(token)
+    const base = new URL(getSupabaseUrl().trim());
+    if (
+      base.protocol !== 'https:' ||
+      base.username ||
+      base.password ||
+      base.search ||
+      base.hash
+    )
+      return null;
+    if (!base.pathname.endsWith('/')) base.pathname += '/';
+    const target = new URL('rest/v1/rpc/reserve_jumia_request_slot', base).href;
+
+    // The SDK awaits auth before it invokes fetch. Recheck the caller's fence
+    // immediately before this one wire attempt; fetch can also replay 421s
+    // below the SDK retry flag, so do not use it to send the reservation.
+    let attempted = false;
+    const guardedFetch: typeof globalThis.fetch = async (input, init) => {
+      if (
+        attempted ||
+        input !== target ||
+        init?.method !== 'POST' ||
+        init.body !== '{}' ||
+        init.signal !== signal ||
+        !remaining()
+      ) {
+        timeout.abort();
+        throw new Error('Quota reservation closed');
+      }
+      attempted = true;
+      const response = await sendJumiaSingleHttpsAttempt(target, {
+        method: 'POST',
+        headers: init.headers,
+        body: '{}',
+        cache: 'no-store',
+        signal,
+        redirect: 'error',
+      });
+      if (response.status !== 200) {
+        discardJumiaPreflightBody(response.body);
+        throw new Error('Quota reservation unavailable');
+      }
+      const result = await readBoundedJumiaPreflightJson(
+        response,
+        signal,
+        remaining
+      );
+      if (result.kind !== 'json')
+        throw new Error('Quota reservation unavailable');
+      return Response.json(result.body);
+    };
+    if (!remaining()) return null;
+    const request = createScopedClient(token, guardedFetch)
       .rpc('reserve_jumia_request_slot')
       .retry(false)
       .abortSignal(signal);
@@ -89,7 +167,7 @@ export async function reserveJumiaRequestSlot(
       onAbort = () => resolve(null);
       signal.addEventListener('abort', onAbort, { once: true });
     });
-    const timer = setTimeout(() => timeout.abort(), budget);
+    const timer = setTimeout(() => timeout.abort(), Math.ceil(budget));
     try {
       const reply = await Promise.race([request, aborted]);
       if (

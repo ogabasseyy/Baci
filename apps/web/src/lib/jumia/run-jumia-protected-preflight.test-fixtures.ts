@@ -51,6 +51,7 @@ const rpc = {
   scope: 'resolve_jumia_preflight_claim_scope',
   finish: 'finish_jumia_export_preflight',
 };
+const singleAttemptRpcs = new Set([rpc.credential, rpc.reserve]);
 const { merchantId, authorizationId, epochId, businessClientCode, shopId } =
   ACCEPTED_TICKET.scope;
 const claim = {
@@ -189,7 +190,7 @@ function scenario(
     const name = destination.slice(POSTGREST.length);
     if (
       !destination.startsWith(POSTGREST) ||
-      name === rpc.credential ||
+      singleAttemptRpcs.has(name) ||
       !Object.values(rpc).includes(name)
     ) {
       throw new Error('Unexpected network request');
@@ -197,7 +198,8 @@ function scenario(
     return respond(name, init);
   });
   mock.wire.mockImplementation((url, init) => {
-    if (url !== `${POSTGREST}${rpc.credential}`) {
+    const name = url.slice(POSTGREST.length);
+    if (!url.startsWith(POSTGREST) || !singleAttemptRpcs.has(name)) {
       throw new Error('Unexpected single-attempt network request');
     }
     expect(init).toMatchObject({
@@ -205,9 +207,9 @@ function scenario(
       redirect: 'error',
       cache: 'no-store',
       signal: expect.any(AbortSignal),
-      body: expect.any(String),
+      body: name === rpc.reserve ? '{}' : expect.any(String),
     });
-    return respond(rpc.credential, init);
+    return respond(name, init);
   });
   return {
     run,
@@ -243,11 +245,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   for (const [url] of mock.fetch.mock.calls) {
-    expect(String(url).startsWith(POSTGREST)).toBe(true);
-    expect(String(url)).not.toBe(`${POSTGREST}${rpc.credential}`);
+    const destination = String(url);
+    expect(destination.startsWith(POSTGREST)).toBe(true);
+    expect(singleAttemptRpcs.has(destination.slice(POSTGREST.length))).toBe(
+      false
+    );
   }
   for (const [url] of mock.wire.mock.calls) {
-    expect(url).toBe(`${POSTGREST}${rpc.credential}`);
+    expect(url.startsWith(POSTGREST)).toBe(true);
+    expect(singleAttemptRpcs.has(url.slice(POSTGREST.length))).toBe(true);
   }
 });
 

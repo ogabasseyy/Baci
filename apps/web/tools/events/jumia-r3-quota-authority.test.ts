@@ -39,7 +39,7 @@ const issuerSource = () => readSource(quota);
 function sources(): Map<string, string> {
   return new Map([
     [quota, issuerSource()],
-    [fresh, freshSource],
+    [fresh, readSource(fresh)],
     [callback, readSource(callback)],
     [mobile, readSource(mobile)],
     [destination, destinationSource],
@@ -90,7 +90,11 @@ it('classifies the literal scoped quota RPC only in its exact issuer', () => {
     `${lib}/sibling.ts: unclassified RPC ${reservationRpc}`
   );
   expect(
-    analyzeRpcSource(quota, source.replace(reservationRpc, 'another_rpc'), true)
+    analyzeRpcSource(
+      quota,
+      source.replace(`'${reservationRpc}'`, "'another_rpc'"),
+      true
+    )
   ).toContain(`${quota}: unclassified RPC another_rpc`);
   expect(
     analyzeRpcSource(

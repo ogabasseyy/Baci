@@ -14,6 +14,12 @@ BEGIN;
 DO $$
 DECLARE
   v_worker_table_privs integer;
+  v_worker_rpcs text[] := ARRAY[
+    'public.ingest_quiz_edge_attempt_batch_v2(uuid,text,text,text,integer,integer,jsonb,integer,integer)',
+    'public.record_quiz_edge_room_seal_v2(uuid,text,timestamp with time zone,text,integer,integer,text[],integer,text)',
+    'public.get_quiz_edge_reconciliation_status_v2(uuid)',
+    'public.score_quiz_edge_staged_batches_incremental_v2(uuid,integer)'
+  ];
   v_worker_funcs integer;
   v_other_funcs integer;
   v_public_acl_funcs integer;
@@ -60,33 +66,33 @@ BEGIN
       USING ERRCODE = 'S1003';
   END IF;
 
-  -- EXECUTE ONLY on the 4 narrow worker RPCs (and no other function in public/private)
-  WITH allowed_worker_rpcs(sig) AS (
-    VALUES
-      ('public.ingest_quiz_edge_attempt_batch_v2(uuid,text,text,text,integer,integer,jsonb,integer,integer)'),
-      ('public.record_quiz_edge_room_seal_v2(uuid,text,timestamp with time zone,text,integer,integer,text[],integer,text)'),
-      ('public.get_quiz_edge_reconciliation_status_v2(uuid)'),
-      ('public.score_quiz_edge_staged_batches_incremental_v2(uuid,integer)')
-  )
+  -- Include each archive capability only after its owning migration is installed.
+  IF pg_catalog.to_regclass('private.quiz_edge_archive_receipts') IS NOT NULL THEN
+    v_worker_rpcs := pg_catalog.array_append(v_worker_rpcs,
+      'public.record_quiz_room_archive_v2(uuid,text,text,text,integer,text,text)');
+  END IF;
+  IF pg_catalog.to_regprocedure('private.quiz_edge_candidate_proof_v3(uuid,text,text[],integer,boolean,jsonb)') IS NOT NULL THEN
+    v_worker_rpcs := pg_catalog.array_append(v_worker_rpcs,
+      'public.settle_quiz_edge_candidates_v3(uuid,text,text[],jsonb,integer,boolean,text)');
+  END IF;
+  IF pg_catalog.to_regclass('private.quiz_edge_exclusion_snapshots') IS NOT NULL THEN
+    v_worker_rpcs := pg_catalog.array_append(v_worker_rpcs,
+      'public.read_quiz_edge_exclusions_v3(uuid,text,text,integer)');
+  END IF;
+
+  -- EXECUTE only on the narrow worker RPCs, with no other grants in public/private.
   SELECT pg_catalog.count(*)::integer
   INTO v_worker_funcs
-  FROM allowed_worker_rpcs AS a
+  FROM pg_catalog.unnest(v_worker_rpcs) AS a(sig)
   WHERE pg_catalog.has_function_privilege(
     'quiz_edge_batch_worker', a.sig::pg_catalog.regprocedure, 'EXECUTE'
   );
 
-  IF v_worker_funcs <> 4 THEN
+  IF v_worker_funcs <> pg_catalog.cardinality(v_worker_rpcs) THEN
     RAISE EXCEPTION 'quiz_edge_batch_worker missing EXECUTE on one or more allowed RPCs (got %)', v_worker_funcs
       USING ERRCODE = 'S1004';
   END IF;
 
-  WITH allowed_worker_rpcs(sig) AS (
-    VALUES
-      ('public.ingest_quiz_edge_attempt_batch_v2(uuid,text,text,text,integer,integer,jsonb,integer,integer)'),
-      ('public.record_quiz_edge_room_seal_v2(uuid,text,timestamp with time zone,text,integer,integer,text[],integer,text)'),
-      ('public.get_quiz_edge_reconciliation_status_v2(uuid)'),
-      ('public.score_quiz_edge_staged_batches_incremental_v2(uuid,integer)')
-  )
   SELECT pg_catalog.count(*)::integer
   INTO v_other_funcs
   FROM pg_catalog.pg_proc AS p
@@ -97,7 +103,7 @@ BEGIN
   WHERE n.nspname IN ('public', 'private')
     AND p.prokind IN ('f', 'p')
     AND acl.grantee = 'quiz_edge_batch_worker'::regrole
-    AND p.oid NOT IN (SELECT sig::pg_catalog.regprocedure::oid FROM allowed_worker_rpcs);
+    AND p.oid NOT IN (SELECT sig::pg_catalog.regprocedure::oid FROM pg_catalog.unnest(v_worker_rpcs) AS a(sig));
 
   IF v_other_funcs <> 0 THEN
     RAISE EXCEPTION 'quiz_edge_batch_worker holds direct ACL grants on % unexpected functions', v_other_funcs
@@ -129,17 +135,10 @@ BEGIN
       USING ERRCODE = 'S1005';
   END IF;
 
-  -- anon, authenticated, service_role, PUBLIC must NOT execute the 4 worker RPCs
-  WITH allowed_worker_rpcs(sig) AS (
-    VALUES
-      ('public.ingest_quiz_edge_attempt_batch_v2(uuid,text,text,text,integer,integer,jsonb,integer,integer)'),
-      ('public.record_quiz_edge_room_seal_v2(uuid,text,timestamp with time zone,text,integer,integer,text[],integer,text)'),
-      ('public.get_quiz_edge_reconciliation_status_v2(uuid)'),
-      ('public.score_quiz_edge_staged_batches_incremental_v2(uuid,integer)')
-  )
+  -- anon, authenticated, service_role, PUBLIC must NOT execute the worker RPCs
   SELECT pg_catalog.count(*)::integer
   INTO v_public_acl_funcs
-  FROM allowed_worker_rpcs AS a
+  FROM pg_catalog.unnest(v_worker_rpcs) AS a(sig)
   JOIN pg_catalog.pg_proc AS p ON p.oid = a.sig::pg_catalog.regprocedure
   WHERE pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
      OR pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
@@ -199,10 +198,13 @@ BEGIN
   v_hook_proc := pg_catalog.to_regprocedure('public.enforce_gigl_tracking_worker_request_scope()');
   IF v_hook_proc IS NOT NULL THEN
     v_hook_def := pg_catalog.pg_get_functiondef(v_hook_proc);
-    IF pg_catalog.strpos(v_hook_def, '/rpc/ingest_quiz_edge_attempt_batch_v2') = 0
-      OR pg_catalog.strpos(v_hook_def, '/rpc/record_quiz_edge_room_seal_v2') = 0
-      OR pg_catalog.strpos(v_hook_def, '/rpc/get_quiz_edge_reconciliation_status_v2') = 0
-      OR pg_catalog.strpos(v_hook_def, '/rpc/score_quiz_edge_staged_batches_incremental_v2') = 0 THEN
+    IF EXISTS (
+      SELECT 1
+      FROM pg_catalog.unnest(v_worker_rpcs) AS a(sig)
+      WHERE pg_catalog.strpos(v_hook_def, '/rpc/' || pg_catalog.split_part(
+        pg_catalog.split_part(a.sig, '(', 1), '.', 2
+      )) = 0
+    ) THEN
       RAISE EXCEPTION 'PostgREST request scope hook missing quiz_edge_batch_worker allowlist'
         USING ERRCODE = 'S1011';
     END IF;

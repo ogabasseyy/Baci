@@ -1,6 +1,7 @@
 import BottomSheet, {
   BottomSheetFooter,
   type BottomSheetFooterProps,
+  useBottomSheetTimingConfigs,
 } from '@gorhom/bottom-sheet';
 import { createContext, type ReactNode, useContext } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -14,7 +15,7 @@ import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 import { styles } from './ShipmentFlowSheet.styles';
 
 const MAX_SHEET_HEIGHT_RATIO = 0.78;
-const EXPANDED_SNAP_POINT = ['92%'];
+const EXPANDED_SNAP_POINT = ['100%'];
 
 const FooterContentContext = createContext<ReactNode>(null);
 
@@ -51,6 +52,7 @@ export function ShipmentFlowKeyboardLayout({
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const snapAnimation = useBottomSheetTimingConfigs({ duration: 240 });
   const { colors } = useTheme();
 
   if (isIos) {
@@ -60,6 +62,7 @@ export function ShipmentFlowKeyboardLayout({
         <FooterContentContext.Provider value={footer}>
           <BottomSheet
             animateOnMount={false}
+            animationConfigs={snapAnimation}
             backgroundStyle={{
               backgroundColor: colors.card,
               borderColor: colors.border,
@@ -69,6 +72,7 @@ export function ShipmentFlowKeyboardLayout({
             }}
             enableContentPanningGesture
             enableDynamicSizing
+            enableOverDrag={false}
             footerComponent={ShippingSheetFooter}
             handleIndicatorStyle={{ backgroundColor: colors.textMuted }}
             handleStyle={{ paddingBottom: SPACING.xs }}

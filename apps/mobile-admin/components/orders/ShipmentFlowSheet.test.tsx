@@ -86,6 +86,8 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     maxDynamicContentSize,
     snapPoints,
     enableContentPanningGesture,
+    enableOverDrag,
+    animationConfigs,
     handleComponent,
     footerComponent: Footer,
   }: {
@@ -96,6 +98,8 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     maxDynamicContentSize?: number;
     snapPoints?: string[];
     enableContentPanningGesture?: boolean;
+    enableOverDrag?: boolean;
+    animationConfigs?: { duration: number };
     handleComponent?: unknown;
     footerComponent?: () => ReactNode;
   }) => (
@@ -107,12 +111,15 @@ vi.mock('@gorhom/bottom-sheet', () => ({
       data-max-height={maxDynamicContentSize}
       data-snap-points={snapPoints?.join(',')}
       data-content-pan={enableContentPanningGesture}
+      data-overdrag={enableOverDrag}
+      data-snap-duration={animationConfigs?.duration}
       data-drag-handle={handleComponent !== null}
     >
       {children}
       {Footer ? <Footer /> : null}
     </div>
   ),
+  useBottomSheetTimingConfigs: (configs: unknown) => configs,
   BottomSheetFooter: ({
     bottomInset,
     children,
@@ -338,7 +345,9 @@ describe('ShipmentFlowSheet', () => {
 
     expect(sheet).toHaveAttribute('data-fit-content', 'true');
     expect(sheet).toHaveAttribute('data-max-height', '624');
-    expect(sheet).toHaveAttribute('data-snap-points', '92%');
+    expect(sheet).toHaveAttribute('data-snap-points', '100%');
+    expect(sheet).toHaveAttribute('data-overdrag', 'false');
+    expect(sheet).toHaveAttribute('data-snap-duration', '240');
     expect(sheet).toHaveAttribute('data-content-pan', 'true');
     expect(sheet).toHaveAttribute('data-drag-handle', 'true');
     expect(scroll).toContainElement(screen.getByText(title));

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T13:26:41+00:00",
-  "source_revision": "318ddda20accf7accb218169d3431037024a772c",
-  "evidence_digest": "c098e4fcf9f033e7bbe9dcf5881b593d6784518381f3335044b586c9e902978e",
-  "claims_digest": "405b64d5f1915fd50f5c3cfdb93cd2884607081d92bc8cd4cefa040dfb88a75a",
-  "review_scope": "Source evidence only. Re-reviewed the bounded new-merchant onboarding path, existing synthetic owner access, isolated verifier enrollment checks, and signed-in preview delivery with path-specific MIME checks. Deployed ChatGPT access requires separate verification. Payment pilot restrictions still apply.",
+  "reviewed_at": "2026-12-03T13:39:22+00:00",
+  "source_revision": "502e59a9c2a87e4783fcd671cd1799b761374aee",
+  "evidence_digest": "919d369e31a5a8d882e6de5bb8718eb1e85f9f758503f6ef9fb0b1bdd8b9bdc6",
+  "claims_digest": "f63d3e5d970458915d525859393fc228bf5c86cb8a6b4bdc5c59c04d3ca49db8",
+  "review_scope": "Source evidence only. Re-reviewed the bounded new-merchant onboarding, existing synthetic owner access, first-store creation and receipt recovery, isolated verifier enrollment checks, and signed-in preview delivery. Deployed ChatGPT access requires separate verification. Payment pilot restrictions still apply.",
   "capabilities": [
     {
       "id": "payments",
@@ -241,13 +241,13 @@
       "title": "Full-code storefront MCP foundations",
       "status": "code_evidenced",
       "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email. Authorized owners can edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping.",
-      "limitations": "The pilot requires explicit activation, configured OAuth, scoped data access, isolated runner and verifier services, and a dedicated HTTPS preview relay. New-merchant onboarding requires a configured single enrollment with an exact email and enrollment start time, and the verifier must use the same enrollment ID with its restricted database check. The pilot MCP tools exclude store creation, applying drafts, publishing, rollback, orders, payments, and Baci AI. Private store creation happens in the onboarding flow. Source and synthetic tests do not establish deployed ChatGPT access, general merchant availability, or field Core Web Vitals.",
+      "limitations": "The pilot requires explicit activation, configured OAuth, scoped data access, isolated runner and verifier services, and a dedicated HTTPS preview relay. New-merchant onboarding requires a configured single enrollment with an exact email and enrollment start time, and the verifier must use the same enrollment ID with its restricted database check. The pilot MCP tools exclude store creation, applying drafts, publishing, rollback, orders, payments, and Baci AI. Private store creation happens in onboarding and excludes adoption of any existing store. Source and synthetic tests do not establish deployed ChatGPT access, general merchant availability, or field Core Web Vitals.",
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-tools.ts",
         "apps/web/src/lib/builder-gateway/pilot.ts",
         "apps/web/src/lib/experience/production-integration.ts",
-        "apps/web/src/lib/experience/production-pilot.ts",
         "apps/web/src/app/auth/builder-oauth/start/actions.ts",
+        "apps/web/src/app/auth/builder-oauth/start/page.tsx",
         "apps/web/src/app/auth/builder-oauth/authorize/actions.ts",
         "apps/web/src/schemas/builder-pilot.ts",
         "apps/web/tools/builder-auth/onboarding-receipt.ts",
@@ -256,10 +256,10 @@
         "apps/web/tools/builder-auth/runtime.ts",
         "apps/web/tools/builder-pilot/listeners.ts",
         "apps/web/tools/builder-pilot/service.ts",
-        "apps/web/tools/builder-pilot/runtime/runner.ts",
         "apps/web/tools/builder-pilot/runtime/verifier.ts",
         "apps/web/tools/builder-pilot/runtime/verifier-target.ts",
         "supabase/migrations/20261203131600_verify_builder_pilot_enrollment.sql",
+        "supabase/migrations/20261203144000_builder_pilot_create_only_enrollment.sql",
         "apps/builder-execution-proxy/worker.mjs",
         "apps/web/tools/experience-runner/linux-runner.ts",
         "apps/web/tools/experience-runner/preview-delivery.ts"

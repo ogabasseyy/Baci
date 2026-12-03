@@ -1,7 +1,7 @@
 # Bounded builder onboarding evidence
 
 Reviewed 3 December 2026 at source revision
-`318ddda20accf7accb218169d3431037024a772c`. This evidence covers the optional
+`502e59a9c2a87e4783fcd671cd1799b761374aee`. This evidence covers the optional
 private pilot enrollment for one configured synthetic address, with the existing
 synthetic owner and store still available through their existing flow.
 
@@ -13,7 +13,44 @@ synthetic owner and store still available through their existing flow.
 | Independent verifier | The loopback verifier accepted the exact enrolled actor and store and denied a cross-store request. Isolated PostgreSQL checked the boolean function and verified that the verifier role has no direct SELECT on the broker connection table. The runtime configuration test confirms only the enrollment ID is copied to the verifier. |
 | Private preview relay | The Worker and runner delivery tests passed for path-specific MIME enforcement and the sandbox document headers. |
 
-## Reproduce
+## First-store and reconnect recheck
+
+The first-store migration makes initial pilot provisioning create-only. It
+rejects a placeholder already owned by the enrolled actor and also rejects a
+native signup that inserts the same owner while pilot provisioning is in
+flight. An already committed private draft remains recoverable. Ordinary builder
+connections retain their existing placeholder handling.
+
+The web start route clears its approval and verification state if the receipt
+confirmation is lost and directs the user to start a fresh ChatGPT authorization.
+The targeted database and web tests passed four and twenty cases respectively.
+The final reviewed commit removes a trailing blank line from the new migration.
+
+From `apps/web/tools/builder-auth`:
+
+```sh
+BACI_BUILDER_LOCAL_PG=1 BACI_BUILDER_LOCAL_PG_MAJOR=17 \
+  BACI_BUILDER_LOCAL_PG_BIN=/opt/homebrew/opt/postgresql@17/bin \
+  node --test --test-concurrency=1 \
+  draft-provisioning.node.test.ts draft-races.node.test.ts
+```
+
+From the repository root:
+
+```sh
+pnpm --filter @baci/web exec vitest run --maxWorkers=1 \
+  src/app/auth/builder-oauth/start/actions.test.ts \
+  src/app/auth/builder-oauth/start/page.test.tsx
+```
+
+## Earlier onboarding qualification
+
+The following checks passed at `318ddda20accf7accb218169d3431037024a772c`.
+The production pilot entry point and isolated runner daemon were also reviewed
+via `apps/web/src/lib/experience/production-pilot.ts` and
+`apps/web/tools/builder-pilot/runtime/runner.ts`. The capability register binds
+the production integration and Linux runner paths within its reference limit.
+
 
 From `apps/web/tools/builder-auth`, use the isolated local PostgreSQL fixture
 with PostgreSQL 17 binaries. The Docker-backed fixture can run the same cases

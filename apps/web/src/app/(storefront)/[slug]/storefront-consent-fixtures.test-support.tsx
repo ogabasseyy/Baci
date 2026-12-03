@@ -29,8 +29,21 @@ export function shell(children: ReactNode) {
     </StorefrontShellFrame>
   );
 }
-export function revealPrompt() {
-  act(() => vi.advanceTimersByTime(1000));
+export async function revealPrompt() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+  act(() => vi.advanceTimersByTime(6000));
+}
+export function triggerDeferredPixels() {
+  act(() => {
+    window.dispatchEvent(new Event('pointerdown'));
+  });
+}
+export function expectConfiguredPixelsPresent() {
+  expect(screen.getByTestId('facebook-pixel-sdk')).toBeInTheDocument();
+  expect(screen.getByTestId('tiktok-pixel-CT123456789')).toBeInTheDocument();
+  expect(screen.getByTestId('chatgpt-measurement-sdk')).toBeInTheDocument();
 }
 export function expectNoPixels() {
   expect(screen.queryByTestId('facebook-pixel-sdk')).not.toBeInTheDocument();

@@ -17,6 +17,13 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
 }));
 
+vi.mock('next/dynamic', async () => {
+  const { createLazyDynamicMock } = await import(
+    './lazy-dynamic-mock.test-support'
+  );
+  return createLazyDynamicMock();
+});
+
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
 }));
@@ -109,6 +116,7 @@ describe('ChatwootWidget checkout tenant isolation', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
     await waitFor(() => expect(mocks.bridgeMounts).toEqual(['shop']));
@@ -166,6 +174,7 @@ describe('ChatwootWidget checkout tenant isolation', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
 
     mocks.pathname = '/shop/checkout';
@@ -203,6 +212,7 @@ describe('ChatwootWidget checkout tenant isolation', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
 
     mocks.pathname = '/shop/checkout';
@@ -243,6 +253,7 @@ describe('ChatwootWidget checkout tenant isolation', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 

@@ -28,6 +28,58 @@ describe('merchantHasFeature', () => {
     ).toBe(false);
   });
 
+  it('gates multi_branch and unlimited_products to Pro+ or explicit grants', () => {
+    expect(
+      merchantHasFeature(
+        { plan_tier: 'free', premium_features: [] },
+        'multi_branch'
+      )
+    ).toBe(false);
+    expect(
+      merchantHasFeature(
+        { plan_tier: 'starter', premium_features: [] },
+        'multi_branch'
+      )
+    ).toBe(false);
+    expect(
+      merchantHasFeature(
+        { plan_tier: 'pro', premium_features: [] },
+        'multi_branch'
+      )
+    ).toBe(true);
+    expect(
+      merchantHasFeature(
+        { plan_tier: 'free', premium_features: ['multi_branch'] },
+        'multi_branch'
+      )
+    ).toBe(true);
+
+    expect(
+      merchantHasFeature(
+        { plan_tier: 'free', premium_features: [] },
+        'unlimited_products'
+      )
+    ).toBe(false);
+    expect(
+      merchantHasFeature(
+        { plan_tier: 'pro', premium_features: [] },
+        'unlimited_products'
+      )
+    ).toBe(true);
+    expect(
+      merchantHasFeature(
+        { plan_tier: 'free', premium_features: ['product_limit'] },
+        'unlimited_products'
+      )
+    ).toBe(true);
+    expect(
+      merchantHasFeature(
+        { plan_tier: 'free', premium_features: ['bulk_product_import'] },
+        'unlimited_products'
+      )
+    ).toBe(true);
+  });
+
   it('keeps shared-cart enrollment disabled for every plan by default', () => {
     for (const planTier of [
       'free',
@@ -65,6 +117,7 @@ describe('merchantHasFeature', () => {
 });
 
 it.each([
+  'edge_anonymous_cart',
   'shared_cart',
   'shared_cart_accounts',
   'shared_cart_realtime',
@@ -93,6 +146,7 @@ describe('prerender-safe feature checks', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it.each([
+    'edge_anonymous_cart',
     'shared_cart',
     'shared_cart_accounts',
     'shared_cart_realtime',
@@ -157,6 +211,7 @@ describe('prerender-safe feature checks', () => {
 });
 
 it.each([
+  'edge_anonymous_cart',
   'shared_cart',
   'shared_cart_accounts',
   'shared_cart_realtime',

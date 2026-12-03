@@ -12,6 +12,13 @@ import { useViewportActivation } from '@/components/storefront/use-viewport-acti
 import { getProductUrl } from '@/lib/product-url';
 import { asRoute } from '@/lib/routes';
 import { useDeferredActivation } from './deferred-shell-feature';
+import {
+  HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT,
+  HOME_PRODUCT_GRID_CARD_IMAGE_SIZES,
+  HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH,
+  HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH,
+  HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH,
+} from './product-grid-image-sizes';
 import { resolveProductImageSource } from './product-image-source';
 
 const DeferredProductGridImageChrome = dynamic(
@@ -183,8 +190,11 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
           <CdnFormatImage
             src={currentImage.src}
             alt={currentImageAlt}
-            fill
-            sizes="(max-width: 480px) 40vw, (max-width: 768px) 33vw, (max-width: 1200px) 25vw, 20vw"
+            width={HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH}
+            height={HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT}
+            minSrcSetWidth={HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH}
+            maxSrcSetWidth={HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH}
+            sizes={HOME_PRODUCT_GRID_CARD_IMAGE_SIZES}
             loading="lazy"
             fetchPriority="low"
             disableAvifTier={disableAvifTier}
@@ -203,7 +213,7 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
               // If strictly needed, we'd switch src state. However, next/image validates src.
               setIsImageLoaded(true);
             }}
-            className={`object-contain p-4 transition-all duration-500 z-10 ${isImageLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}
+            className={`h-full w-full object-contain p-4 transition-all duration-500 z-10 ${isImageLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}
           />
         )}
 

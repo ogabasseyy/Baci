@@ -31,6 +31,7 @@ async function getCachedMerchantRobotsFlags(routeIdentifier: string): Promise<{
 
 export const STOREFRONT_DISALLOWED_PATHS = [
   '/api/',
+  '/checkout',
   '/checkout/',
   '/account/login/',
   '/cart',
@@ -136,6 +137,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
         '/onboarding/',
         '/_storefront/',
         '/api/',
+        '/checkout',
         '/checkout/',
         '/reset-password/',
         '/auth/',

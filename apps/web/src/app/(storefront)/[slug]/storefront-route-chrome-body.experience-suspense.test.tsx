@@ -6,6 +6,13 @@ const navigationState = vi.hoisted(() => ({
   value: '/acme/collections/phones',
 }));
 
+vi.mock('next/dynamic', async () => {
+  const { createLazyDynamicMock } = await import(
+    '@/components/storefront/lazy-dynamic-mock.test-support'
+  );
+  return createLazyDynamicMock();
+});
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   usePathname: () => {
@@ -33,7 +40,7 @@ describe('StorefrontRouteChromeBody ExperienceShell Suspense boundary', () => {
     navigationState.pending = new Promise<never>(() => undefined);
   });
 
-  it('keeps route children rendered under real ExperienceShell when usePathname suspends', () => {
+  it('keeps route children rendered under real ExperienceShell when usePathname suspends', async () => {
     render(
       <StorefrontRouteChromeBody
         bridgeState={null}
@@ -46,6 +53,12 @@ describe('StorefrontRouteChromeBody ExperienceShell Suspense boundary', () => {
       </StorefrontRouteChromeBody>
     );
 
+    // Children commit immediately without waiting for ExperienceShell to load.
+    expect(screen.getByText('Collections static shell')).toBeInTheDocument();
+    expect(screen.getByText('Storefront header')).toBeInTheDocument();
+
+    // Flush the dynamic import of real ExperienceShell and verify children stay mounted.
+    await Promise.resolve();
     expect(screen.getByText('Collections static shell')).toBeInTheDocument();
     expect(screen.getByText('Storefront header')).toBeInTheDocument();
   });

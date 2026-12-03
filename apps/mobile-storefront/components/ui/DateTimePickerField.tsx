@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { RADIUS, SPACING, withAlpha } from '@/constants/Colors';
+import { CalendarDateSheet } from './CalendarDateSheet';
 import {
   type DateTimeDisplayMode,
   formatDateTimeDisplay,
@@ -26,6 +27,8 @@ const DEFAULT_TIME_MINUTE = 20;
 
 type DateTimePickerFieldProps = {
   accessibilityLabel: string;
+  datePresentation?: 'calendar';
+  getCalendarMinimumDate?: () => string;
   displayFormattedValue?: boolean;
   fieldStyle?: StyleProp<ViewStyle>;
   fallbackDisplay: string;
@@ -100,9 +103,11 @@ function formatPickerValue(date: Date, mode: DateTimePickerFieldMode) {
 
 export function DateTimePickerField({
   accessibilityLabel,
+  datePresentation,
   displayFormattedValue = false,
   fallbackDisplay,
   fieldStyle,
+  getCalendarMinimumDate,
   label,
   labelStyle,
   mode,
@@ -187,7 +192,19 @@ export function DateTimePickerField({
       >
         <Text style={textStyle}>{displayValue}</Text>
       </Pressable>
-      {isPickerVisible && Platform.OS === 'ios' ? (
+      {isPickerVisible && mode === 'date' && datePresentation === 'calendar' ? (
+        <CalendarDateSheet
+          colors={colors}
+          initialDate={pickerValue}
+          label={label}
+          getMinimumDate={getCalendarMinimumDate}
+          onClose={() => setIsPickerVisible(false)}
+          onSelect={(selected) => {
+            if (selected !== value) onChangeText(selected);
+            setIsPickerVisible(false);
+          }}
+        />
+      ) : isPickerVisible && Platform.OS === 'ios' ? (
         <Modal
           accessibilityViewIsModal
           animationType="fade"

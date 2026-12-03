@@ -26,6 +26,7 @@ import { BlogPostBodyFallback } from './BlogPostBodyFallback';
 import { buildCanonicalBlogPostUrl } from './blog-post-content';
 import { BlogPostShell } from './blog-post-shell';
 import {
+  buildBlogPostSchemaGraph,
   buildBlogPostStructuredData,
   isOrganizationBlogAuthor,
 } from './blog-post-structured-data';
@@ -190,8 +191,7 @@ async function renderBlogPostContent({
           </Button>
         </div>
       )}
-      <JsonLd data={structuredData.organizationSchema} />
-      <JsonLd data={structuredData.blogSchema} />
+      <JsonLd data={buildBlogPostSchemaGraph(structuredData)} />
       <JsonLd data={structuredData.breadcrumbSchema} />
       {structuredData.faqSchema && <JsonLd data={structuredData.faqSchema} />}
       {structuredData.videoMetadata?.schema && (

@@ -1,0 +1,144 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  clearQuizEdgeSession,
+  getActiveQuizEdgeTicket,
+  type QuizEdgeCheckInSession,
+  resolveActiveQuizEdgeTicket,
+  saveQuizEdgeSession,
+} from '@/services/quiz-edge-session';
+
+jest.mock('@react-native-async-storage/async-storage', () => {
+  const store = new Map<string, string>();
+  return {
+    __esModule: true,
+    default: {
+      getItem: jest.fn(async (key: string) => store.get(key) ?? null),
+      setItem: jest.fn(async (key: string, value: string) => {
+        store.set(key, value);
+      }),
+      removeItem: jest.fn(async (key: string) => {
+        store.delete(key);
+      }),
+      clear: jest.fn(async () => {
+        store.clear();
+      }),
+    },
+  };
+});
+
+const MERCHANT_ID = '22222222-2222-4222-8222-222222222222';
+const EVENT_A = '11111111-1111-4111-8111-111111111111';
+const EVENT_B = '33333333-3333-4333-8333-333333333333';
+
+function makeSignedTicket(expiresAtMs: number): string {
+  const payload = Buffer.from(JSON.stringify({ expiresAtMs })).toString(
+    'base64url'
+  );
+  return `bqt1.${payload}.sig`;
+}
+
+function makeSession(
+  overrides: Partial<QuizEdgeCheckInSession> = {}
+): QuizEdgeCheckInSession {
+  return {
+    admissionId: '44444444-4444-4444-8444-444444444444',
+    eventId: EVENT_A,
+    merchantId: MERCHANT_ID,
+    roomId: 'room-1',
+    roomIndex: 0,
+    leaderboardUsername: 'Ada',
+    maxAttempts: 1,
+    startsAt: '2026-12-01T09:00:00.000Z',
+    endsAt: '2026-12-01T09:30:00.000Z',
+    rulesVersion: 'v2',
+    reused: false,
+    backendMode: 'edge_rooms',
+    edgeBaseUrl: 'https://quiz-edge.example.workers.dev',
+    ticket: makeSignedTicket(Date.parse('2026-12-01T10:00:00.000Z')),
+    expectedUserId: 'user-1',
+    ...overrides,
+  };
+}
+
+describe('quiz-edge-session merchant persistence', () => {
+  beforeEach(async () => {
+    clearQuizEdgeSession(EVENT_A, 'user-1');
+    clearQuizEdgeSession(EVENT_B, 'user-1');
+    await AsyncStorage.clear();
+    jest.clearAllMocks();
+  });
+
+  it('hydrates a persisted merchant ticket from AsyncStorage after cold start', async () => {
+    const persisted = makeSession();
+    await AsyncStorage.setItem(
+      `@baci/quiz-edge-merchant-latest:${MERCHANT_ID}`,
+      JSON.stringify(persisted)
+    );
+
+    const nowMs = Date.parse('2026-12-01T09:10:00.000Z');
+    expect(getActiveQuizEdgeTicket(nowMs, MERCHANT_ID)).toBeNull();
+    expect(await resolveActiveQuizEdgeTicket(MERCHANT_ID, nowMs)).toBe(
+      persisted.ticket
+    );
+    // Subsequent synchronous lookup hits hydrated in-memory map
+    expect(getActiveQuizEdgeTicket(nowMs, MERCHANT_ID)).toBe(persisted.ticket);
+  });
+
+  it('keeps the longest-lived merchant session persisted when overlapping events exist', async () => {
+    const longer = makeSession({
+      eventId: EVENT_A,
+      endsAt: '2026-12-01T10:00:00.000Z',
+      ticket: makeSignedTicket(Date.parse('2026-12-01T11:00:00.000Z')),
+    });
+    const shorter = makeSession({
+      eventId: EVENT_B,
+      endsAt: '2026-12-01T09:20:00.000Z',
+      ticket: makeSignedTicket(Date.parse('2026-12-01T09:30:00.000Z')),
+    });
+
+    saveQuizEdgeSession(EVENT_A, longer);
+    saveQuizEdgeSession(EVENT_B, shorter);
+
+    const raw = await AsyncStorage.getItem(
+      `@baci/quiz-edge-merchant-latest:${MERCHANT_ID}`
+    );
+    expect(raw).not.toBeNull();
+    expect(JSON.parse(raw as string).eventId).toBe(EVENT_A);
+
+    // Clearing the shorter event preserves the longer event pointer
+    clearQuizEdgeSession(EVENT_B, 'user-1');
+    const afterClear = await AsyncStorage.getItem(
+      `@baci/quiz-edge-merchant-latest:${MERCHANT_ID}`
+    );
+    expect(afterClear).not.toBeNull();
+    expect(JSON.parse(afterClear as string).eventId).toBe(EVENT_A);
+  });
+
+  it('rejects expired tickets and malformed persisted JSON gracefully', async () => {
+    const expired = makeSession({
+      ticket: makeSignedTicket(Date.parse('2026-12-01T09:05:00.000Z')),
+    });
+    await AsyncStorage.setItem(
+      `@baci/quiz-edge-merchant-latest:${MERCHANT_ID}`,
+      JSON.stringify(expired)
+    );
+    expect(
+      await resolveActiveQuizEdgeTicket(
+        MERCHANT_ID,
+        Date.parse('2026-12-01T09:10:00.000Z')
+      )
+    ).toBeNull();
+
+    clearQuizEdgeSession(EVENT_A, 'user-1');
+    await AsyncStorage.setItem(
+      `@baci/quiz-edge-merchant-latest:${MERCHANT_ID}`,
+      '{invalid-json'
+    );
+    expect(
+      await resolveActiveQuizEdgeTicket(
+        MERCHANT_ID,
+        Date.parse('2026-12-01T09:10:00.000Z')
+      )
+    ).toBeNull();
+  });
+});

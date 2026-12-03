@@ -91,9 +91,10 @@ export async function loadChatwootCartContext(
     const client = createAnonClient();
     cartContext = await resolveCartRequestContext(request, {
       merchant: {
+        loadMerchantFeatures: createAnonMerchantFeatureLookup(client),
+        requiredFeature: 'shared_cart',
         resolveAlias: getCurrentSlugForAlias,
         rpcClient: client,
-        loadMerchantFeatures: createAnonMerchantFeatureLookup(client),
       },
       requireScope: 'session',
       verify: (proof) => {

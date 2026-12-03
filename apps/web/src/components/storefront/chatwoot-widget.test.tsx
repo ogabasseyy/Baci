@@ -89,7 +89,7 @@ describe('ChatwootWidget', () => {
     expect(mocks.bridge).not.toHaveBeenCalled();
   });
 
-  it('loads the official SDK from the fixed platform and mounts the trusted bridge', () => {
+  it('loads the official SDK from the fixed platform and mounts the trusted bridge', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-27T12:00:00Z'));
     const run = vi.fn(({ websiteToken, baseUrl }) => {
@@ -115,6 +115,8 @@ describe('ChatwootWidget', () => {
       </ChatwootWidget>
     );
 
+    expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
+    fireEvent.pointerDown(window);
     const script = document.getElementById(
       'baci-chatwoot-sdk'
     ) as HTMLScriptElement;
@@ -130,10 +132,12 @@ describe('ChatwootWidget', () => {
     expect(mocks.bridge).not.toHaveBeenCalled();
     expect(screen.getByTestId('support-active')).toHaveTextContent('false');
     fireEvent(window, new Event('chatwoot:ready'));
-    expect(mocks.bridge).toHaveBeenCalledWith({
-      storeSlug: 'shop',
-      widgetOrigin: config.platformOrigin,
-      checkoutEnabled: false,
+    await waitFor(() => {
+      expect(mocks.bridge).toHaveBeenCalledWith({
+        storeSlug: 'shop',
+        widgetOrigin: config.platformOrigin,
+        checkoutEnabled: false,
+      });
     });
     expect(screen.getByTestId('support-active')).toHaveTextContent('true');
   });
@@ -155,6 +159,7 @@ describe('ChatwootWidget', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
 
     expect(run).toHaveBeenCalledOnce();
@@ -173,14 +178,16 @@ describe('ChatwootWidget', () => {
     fireEvent(window, new Event('chatwoot:ready'));
 
     expect(screen.getByTestId('support-active')).toHaveTextContent('true');
-    expect(mocks.bridge).toHaveBeenCalledWith({
-      storeSlug: config.storeSlug,
-      widgetOrigin: config.platformOrigin,
-      checkoutEnabled: false,
+    await waitFor(() => {
+      expect(mocks.bridge).toHaveBeenCalledWith({
+        storeSlug: config.storeSlug,
+        widgetOrigin: config.platformOrigin,
+        checkoutEnabled: false,
+      });
     });
   });
 
-  it('passes the server checkout flag to the bridge only when it is exactly true', () => {
+  it('passes the server checkout flag to the bridge only when it is exactly true', async () => {
     const run = vi.fn(({ websiteToken, baseUrl }) => {
       (window as Window & { $chatwoot?: Record<string, unknown> }).$chatwoot = {
         websiteToken,
@@ -196,13 +203,16 @@ describe('ChatwootWidget', () => {
         <span>storefront</span>
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 
-    expect(mocks.bridge).toHaveBeenCalledWith({
-      storeSlug: 'shop',
-      widgetOrigin: config.platformOrigin,
-      checkoutEnabled: true,
+    await waitFor(() => {
+      expect(mocks.bridge).toHaveBeenCalledWith({
+        storeSlug: 'shop',
+        widgetOrigin: config.platformOrigin,
+        checkoutEnabled: true,
+      });
     });
   });
 
@@ -219,24 +229,26 @@ describe('ChatwootWidget', () => {
     expect(mocks.bridge).not.toHaveBeenCalled();
   });
 
-  it('fails closed when an unowned SDK global already exists', () => {
-    const run = vi.fn();
-    (window as Window & { chatwootSDK?: { run: typeof run } }).chatwootSDK = {
-      run,
+  function installUnownedWidget(run: ReturnType<typeof vi.fn>) {
+    const win = window as Window & {
+      chatwootSDK?: { run: typeof run };
+      $chatwoot?: {
+        websiteToken: string;
+        baseUrl: string;
+        toggleBubbleVisibility: ReturnType<typeof vi.fn>;
+      };
     };
-    (
-      window as Window & {
-        $chatwoot?: {
-          websiteToken: string;
-          baseUrl: string;
-          toggleBubbleVisibility: ReturnType<typeof vi.fn>;
-        };
-      }
-    ).$chatwoot = {
+    win.chatwootSDK = { run };
+    win.$chatwoot = {
       websiteToken: 'another-widget-token-123456',
       baseUrl: config.platformOrigin,
       toggleBubbleVisibility: vi.fn(),
     };
+  }
+
+  it('fails closed when an unowned SDK global already exists', () => {
+    const run = vi.fn();
+    installUnownedWidget(run);
 
     render(
       <ChatwootWidget config={config}>
@@ -257,23 +269,9 @@ describe('ChatwootWidget', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
-    (window as Window & { chatwootSDK?: { run: typeof run } }).chatwootSDK = {
-      run,
-    };
-    (
-      window as Window & {
-        $chatwoot?: {
-          websiteToken: string;
-          baseUrl: string;
-          toggleBubbleVisibility: ReturnType<typeof vi.fn>;
-        };
-      }
-    ).$chatwoot = {
-      websiteToken: 'another-widget-token-123456',
-      baseUrl: config.platformOrigin,
-      toggleBubbleVisibility: vi.fn(),
-    };
+    installUnownedWidget(run);
 
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 

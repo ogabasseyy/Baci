@@ -260,16 +260,16 @@ describe('ChatWidget', () => {
     ).toBeTruthy();
   });
 
-  it('renders santa emoji when santaMode is true', () => {
+  it('renders santa head image when santaMode is true', () => {
     render(<ChatWidget santaMode={true} />);
 
-    expect(screen.getByText('🎅')).toBeTruthy();
+    expect(screen.getByTestId('santa-head-fab')).toBeTruthy();
   });
 
-  it('does not render santa emoji when santaMode is false', () => {
+  it('does not render santa head image when santaMode is false', () => {
     render(<ChatWidget santaMode={false} />);
 
-    expect(screen.queryByText('🎅')).toBeNull();
+    expect(screen.queryByTestId('santa-head-fab')).toBeNull();
   });
 
   it('returns null when chatbot is dismissed', () => {

@@ -7,7 +7,7 @@ export const frozenEventPipelineAuthoritySources = {
 
 export const eventPipelineFrozenRoutes = {
   'apps/web/src/app/api/analytics/ads/route.ts':
-    'dc74e421113d3447a816559282bcd0612c49d68d92403cafe5e9cb7001a35e50',
+    '5b988e74e349d2eb8178d1da9a06ed1d9105f52342b30279ed2ee399a5e74786',
   'apps/web/src/app/api/analytics/facebook-capi/route.ts':
     'd3f90424593ade0d945da79006044a1132779217e1144dc006056d9060f0715c',
   'apps/web/src/app/api/analytics/ga4/route.ts':
@@ -129,8 +129,16 @@ export const eventPipelineFrozenRoutes = {
   // Native Oxygen admission checks the authenticated order client and the
   // resolved merchant before replay. Bank-offer creation uses the existing
   // merchant-scoped signer and event recorder. Neither adds event authority.
+  // Re-pinned for edge_anonymous_cart server-cart checkout binding: delegates
+  // to resolveOrderCartAuthority (shared_cart or edge_anonymous_cart) on the
+  // existing caller RLS client. Adds no service-role, payment, notification,
+  // credential, or event-dispatch authority.
+  // Re-pinned for Phase 1 customizable Pay on Delivery (normalized POD method
+  // and catalog/subtotal error mapping) and optional invoice billing_company_name
+  // persistence via persistInvoiceBillingCompany (normal caller RLS client, no
+  // service-role, notification, credential, or event-dispatch authority).
   'apps/web/src/app/api/orders/route.ts':
-    '1cc9c7e8a3f14666efbff0197f6a3dc5d8ecb171402fffece882f96c590143e1',
+    'be0eb226bd39327fe71f65a77571bb773e9c71f7e8a601d62a49c17baef886bf',
   // Juicyway webhook settlement changed in the merchant-wallet feature. Bind
   // reviewed bytes to a content receipt so inherited-authority checks stay
   // squash-safe after merge.

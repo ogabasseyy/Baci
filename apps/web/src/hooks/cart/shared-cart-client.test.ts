@@ -62,7 +62,10 @@ describe('shared-cart-client snapshot', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/storefront/cart',
       expect.objectContaining({
-        headers: { 'x-baci-cart-probe': '1' },
+        headers: expect.objectContaining({
+          'x-baci-cart-probe': '1',
+          'x-baci-client-credential': expect.any(String),
+        }),
       })
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);

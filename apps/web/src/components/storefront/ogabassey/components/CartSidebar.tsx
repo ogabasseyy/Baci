@@ -1,12 +1,14 @@
 'use client';
 
-import { ShoppingBag, X } from 'lucide-react';
+import { ShoppingBag, Truck, X } from 'lucide-react';
+import Link from 'next/link';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { analytics } from '@/lib/analytics';
 import { asRoute } from '@/lib/routes';
+import { usePayOnDeliveryEligibility } from '../hooks/use-pay-on-delivery-eligibility';
 // import { ActionTooltip } from './Tooltip';
 import { hasCartMerchantContext } from './cart-sidebar-merchant-context';
 import { CartSidebarFooter } from './cart-sidebar-footer';
@@ -70,6 +72,18 @@ export const CartSidebar: React.FC = () => {
       !isQuizVoucherCartItem(item) &&
       !isProductNegotiable({ brand: item.brand, name: item.name })
   );
+
+  const { partitioned: podPartitioned } = usePayOnDeliveryEligibility({
+    merchantId: merchant?.id,
+    merchantSlug: merchant?.slug ?? cartMerchantSlug,
+    podMasterEnabled: Boolean(
+      isCartOpen &&
+        cartMerchantContextMatches &&
+        merchant?.feature_settings?.pay_on_delivery_enabled === true
+    ),
+    currency: merchant?.payout_currency ?? 'NGN',
+    items: displayCart,
+  });
 
   const getHref = (path: string) =>
     path.startsWith('http') ? path : `${basePath || ''}${path === '/' ? '' : path}`;
@@ -183,6 +197,31 @@ export const CartSidebar: React.FC = () => {
                 </div>
               ) : (
                 <>
+                  {podPartitioned.mode === 'split' && (
+                    <div className="rounded-xl border border-store-primary/25 bg-store-primary/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-store-background-text">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Truck
+                          size={15}
+                          className="text-store-primary shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="font-medium truncate">
+                          {podPartitioned.podItems.length}{' '}
+                          {podPartitioned.podItems.length === 1
+                            ? 'item qualifies'
+                            : 'items qualify'}{' '}
+                          for Pay on Delivery
+                        </span>
+                      </div>
+                      <Link
+                        href={asRoute(getHref('/cart'))}
+                        onClick={closeCart}
+                        className="font-bold text-store-primary hover:underline shrink-0"
+                      >
+                        Split in Cart
+                      </Link>
+                    </div>
+                  )}
                   {displayCart.map((item) => (
                     <CartSidebarLineItem
                       key={item.cartItemId}

@@ -1,17 +1,28 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { BLOG_POST_HERO_IMAGE_SIZES } from '@/components/storefront/ogabassey/config/blog-media';
+import {
+  BLOG_HERO_IMAGE_QUALITY,
+  BLOG_POST_HERO_IMAGE_HEIGHT,
+  BLOG_POST_HERO_IMAGE_SIZES,
+  BLOG_POST_HERO_IMAGE_WIDTH,
+  BLOG_POST_HERO_MAX_SRCSET_WIDTH,
+  BLOG_POST_HERO_MIN_SRCSET_WIDTH,
+} from '@/components/storefront/ogabassey/config/blog-media';
 
 interface MockImageProps {
   alt: string;
   fetchPriority?: string;
   fill?: boolean;
+  height?: number;
   loading?: string;
+  maxSrcSetWidth?: number;
+  minSrcSetWidth?: number;
   preload?: boolean;
   quality?: number;
   sizes?: string;
   src: string;
+  width?: number;
 }
 
 // The blog post hero now renders through CdnFormatImage (explicit per-format
@@ -23,29 +34,54 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
     alt,
     fetchPriority,
     fill,
+    height,
     loading,
+    maxSrcSetWidth,
+    minSrcSetWidth,
     preload,
     quality,
     sizes,
     src,
+    width,
   }: MockImageProps) => (
     // biome-ignore lint/performance/noImgElement: Test mock for CdnFormatImage intentionally uses <img>
     <img
       alt={alt}
       data-fetchpriority={fetchPriority ?? ''}
       data-fill={fill ? 'true' : 'false'}
+      data-height={height === undefined ? '' : String(height)}
       data-loading={loading ?? ''}
+      data-max-srcset-width={
+        maxSrcSetWidth === undefined ? '' : String(maxSrcSetWidth)
+      }
+      data-min-srcset-width={
+        minSrcSetWidth === undefined ? '' : String(minSrcSetWidth)
+      }
       data-preload={preload ? 'true' : 'false'}
       data-quality={quality === undefined ? '' : String(quality)}
       data-sizes={sizes}
+      data-width={width === undefined ? '' : String(width)}
       src={src}
     />
   ),
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ children, href }: { children: ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
+  default: ({
+    children,
+    href,
+    prefetch,
+  }: {
+    children: ReactNode;
+    href: string;
+    prefetch?: boolean;
+  }) => (
+    <a
+      data-prefetch={prefetch !== undefined ? String(prefetch) : undefined}
+      href={href}
+    >
+      {children}
+    </a>
   ),
 }));
 
@@ -115,8 +151,27 @@ describe('BlogPostShell', () => {
     expect(image).toHaveAttribute('data-preload', 'true');
     expect(image).toHaveAttribute('data-loading', '');
     expect(image).toHaveAttribute('data-fetchpriority', '');
-    expect(image).toHaveAttribute('data-fill', 'true');
-    expect(image).toHaveAttribute('data-quality', '50');
+    expect(image).toHaveAttribute('data-fill', 'false');
+    expect(image).toHaveAttribute(
+      'data-width',
+      String(BLOG_POST_HERO_IMAGE_WIDTH)
+    );
+    expect(image).toHaveAttribute(
+      'data-height',
+      String(BLOG_POST_HERO_IMAGE_HEIGHT)
+    );
+    expect(image).toHaveAttribute(
+      'data-min-srcset-width',
+      String(BLOG_POST_HERO_MIN_SRCSET_WIDTH)
+    );
+    expect(image).toHaveAttribute(
+      'data-max-srcset-width',
+      String(BLOG_POST_HERO_MAX_SRCSET_WIDTH)
+    );
+    expect(image).toHaveAttribute(
+      'data-quality',
+      String(BLOG_HERO_IMAGE_QUALITY)
+    );
     expect(image).toHaveAttribute('data-sizes', BLOG_POST_HERO_IMAGE_SIZES);
   });
 
@@ -153,6 +208,7 @@ describe('BlogPostShell', () => {
 
     for (const link of screen.getAllByRole('link')) {
       expect(link).toHaveAttribute('href', '/my-store/blog');
+      expect(link).toHaveAttribute('data-prefetch', 'false');
     }
     expect(screen.getByText('Back to Blog')).toBeInTheDocument();
     expect(screen.getByText('Back to all articles')).toBeInTheDocument();

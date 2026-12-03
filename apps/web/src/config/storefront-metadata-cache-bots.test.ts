@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getStorefrontForwardedBotUserAgent,
   getStorefrontMetadataCacheBucket,
+  isStorefrontMetadataBlockingBotUserAgent,
   NEXT_DOM_METADATA_BOT_USER_AGENT_PATTERN,
   STOREFRONT_BLOCKING_BOT_USER_AGENT_ANNOTATION,
   STOREFRONT_METADATA_BLOCKING_BOT_USER_AGENT_REGEX,
@@ -53,6 +54,7 @@ describe('storefront metadata cache bot classifier', () => {
       'Mozilla/5.0 (compatible; DotBot/1.2; +https://opensiteexplorer.org/dotbot)',
     ],
   ])('uses the metadata-blocking bucket for %s', (userAgent) => {
+    expect(isStorefrontMetadataBlockingBotUserAgent(userAgent)).toBe(true);
     expect(
       STOREFRONT_METADATA_BLOCKING_BOT_USER_AGENT_REGEX.test(userAgent)
     ).toBe(true);
@@ -61,10 +63,23 @@ describe('storefront metadata cache bot classifier', () => {
     );
   });
 
+  it('keeps Chrome-Lighthouse aligned with Next built-in htmlLimitedBots', () => {
+    const lighthouseUa =
+      'Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36 Chrome-Lighthouse';
+    expect(isStorefrontMetadataBlockingBotUserAgent(lighthouseUa)).toBe(true);
+    expect(getStorefrontMetadataCacheBucket(lighthouseUa)).toBe(
+      'metadata-blocking'
+    );
+  });
+
   it.each([
     ['Instagram 350.0.0.29.93 Android'],
     ['Mozilla/5.0 AppleWebKit/537.36 Chrome/125.0 Safari/537.36'],
+    [
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+    ],
   ])('keeps browser-like user agents in the streaming bucket for %s', (userAgent) => {
+    expect(isStorefrontMetadataBlockingBotUserAgent(userAgent)).toBe(false);
     expect(
       STOREFRONT_METADATA_BLOCKING_BOT_USER_AGENT_REGEX.test(userAgent)
     ).toBe(false);
@@ -72,6 +87,7 @@ describe('storefront metadata cache bot classifier', () => {
   });
 
   it('uses the streaming bucket when the user-agent header is missing', () => {
+    expect(isStorefrontMetadataBlockingBotUserAgent('')).toBe(false);
     expect(STOREFRONT_METADATA_BLOCKING_BOT_USER_AGENT_REGEX.test('')).toBe(
       false
     );

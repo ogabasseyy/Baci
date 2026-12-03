@@ -93,6 +93,12 @@ jobs:
             exit 1
           fi
 
+      - name: Refuse superseded main release before build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/refuse-superseded-android-build.sh
+
       - name: Pre-run cleanup of stale secrets
         run: |
           rm -f "${{ runner.temp }}/storefront-release-keystore."*
@@ -136,6 +142,9 @@ jobs:
       # Keep this runner's build state outside the shared ~/.gradle cleanup path.
       - name: Configure dedicated Gradle home
         run: bash "${{ github.workspace }}/.github/scripts/android-storefront-release.sh" configure-gradle-home
+
+      - name: Configure persistent ccache
+        run: bash "${{ github.workspace }}/.github/scripts/android-storefront-release.sh" configure-ccache
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
@@ -191,6 +200,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
           EXPO_PUBLIC_API_URL: https://usebaci.com
+          EXPO_PUBLIC_QUIZ_EDGE_URL: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_URL || 'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev' }}
           EXPO_PUBLIC_OTA_UPDATES_URL: https://ota.ogabassey.com/api/manifest
           EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH || './certs/ota-code-signing.crt' }}
           EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID || vars.OTA_SIGNING_KEY_ID || 'main' }}
@@ -272,6 +282,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
           EXPO_PUBLIC_API_URL: https://usebaci.com
+          EXPO_PUBLIC_QUIZ_EDGE_URL: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_URL || 'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev' }}
           EXPO_PUBLIC_OTA_UPDATES_URL: https://ota.ogabassey.com/api/manifest
           EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_CERTIFICATE_PATH || './certs/ota-code-signing.crt' }}
           EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID: ${{ vars.EXPO_PUBLIC_OTA_CODE_SIGNING_KEY_ID || vars.OTA_SIGNING_KEY_ID || 'main' }}
@@ -332,6 +343,7 @@ jobs:
         run: bash "${{ github.workspace }}/.github/scripts/android-storefront-release.sh" upload-guard
         env:
           GITHUB_SHA: ${{ github.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Upload to Google Play
         id: play_upload

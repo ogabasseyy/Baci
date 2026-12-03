@@ -1,20 +1,19 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useEffect, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
-import { AdSlot } from '@/components/ads/AdSlot';
 import { CheckoutIdentityModal } from '@/components/checkout/checkout-identity';
 import { PatternedBackground } from '@/components/storefront/PatternedBackground';
 import { palette, SPACING } from '@/constants/Colors';
-import { MODAL_DISMISS_FALLBACK_MS } from '@/constants/modal-dismiss';
 import type { ThemeColors } from '@/hooks/useTheme';
 import type { CartItem } from '@/stores/cart-store';
-import { useUIStore } from '@/stores/ui-store';
 import CartCheckoutFooter from './CartCheckoutFooter';
 import CartItemCard from './CartItemCard';
+import { CartPodSplitView, CartRemovedOnlineNotice } from './CartPodSplitView';
 import NegotiationWarningModal from './NegotiationWarningModal';
 import styles from './styles';
+import type { CartPodSplitState } from './use-cart-pod-split';
 
 interface CartLoadedViewProps {
+  checkoutGroupTarget?: 'pod' | 'prepaid' | 'all';
   colorScheme: 'light' | 'dark';
   colors: ThemeColors;
   enableNegotiationModal: boolean;
@@ -22,6 +21,7 @@ interface CartLoadedViewProps {
   grandTotal: number;
   isPreparingCheckout?: boolean;
   handleCheckout: () => void;
+  handleCheckoutGroup?: (group: 'pod' | 'prepaid' | 'all') => void;
   handleClearCart: () => void;
   handleReturnHome: () => void;
   handleQuantityChange: (item: CartItem, delta: number) => void;
@@ -29,7 +29,6 @@ interface CartLoadedViewProps {
   hasNonNegotiableCartItem: boolean;
   insetsTop: number;
   isIdentityModalOpen: boolean;
-  isPriceChangeModalOpen: boolean;
   itemCount: number;
   items: CartItem[];
   onCloseIdentityModal: () => void;
@@ -40,10 +39,12 @@ interface CartLoadedViewProps {
   onNegotiateTotal: () => void;
   onOpenItemNegotiation: (item: CartItem) => void;
   pendingNegotiateItem: CartItem | null;
+  podSplit?: CartPodSplitState;
   removeClippedSubviews: boolean;
   showNegotiateWarning: boolean;
   toggleAssurance: (itemId: string) => void;
   triggerHaptic: () => void;
+  triggerMediumHaptic?: () => void;
   updateQuantity: (itemId: string, quantity: number) => void;
 }
 
@@ -61,6 +62,7 @@ function getItemLayout(
 }
 
 export default function CartLoadedView({
+  checkoutGroupTarget = 'all',
   colorScheme,
   colors,
   enableNegotiationModal,
@@ -68,6 +70,7 @@ export default function CartLoadedView({
   grandTotal,
   isPreparingCheckout,
   handleCheckout,
+  handleCheckoutGroup,
   handleClearCart,
   handleReturnHome,
   handleQuantityChange,
@@ -75,7 +78,6 @@ export default function CartLoadedView({
   hasNonNegotiableCartItem,
   insetsTop,
   isIdentityModalOpen,
-  isPriceChangeModalOpen,
   itemCount,
   items,
   onCloseIdentityModal,
@@ -86,10 +88,12 @@ export default function CartLoadedView({
   onNegotiateTotal,
   onOpenItemNegotiation,
   pendingNegotiateItem,
+  podSplit,
   removeClippedSubviews,
   showNegotiateWarning,
   toggleAssurance,
   triggerHaptic,
+  triggerMediumHaptic,
   updateQuantity,
 }: CartLoadedViewProps) {
   const isDark = colorScheme === 'dark';
@@ -107,43 +111,40 @@ export default function CartLoadedView({
   const hasAcceptedNegotiation = items.some(
     (item) => item.negotiationStatus === 'accepted'
   );
-  // iOS keeps the native negotiation modal rendered through its fade
-  // dismissal, while the close handler clears the flag synchronously. Hold
-  // the ad gate until the modal reports dismissal.
-  const [negotiateDismissed, setNegotiateDismissed] = useState(true);
-  useEffect(() => {
-    if (showNegotiateWarning) setNegotiateDismissed(false);
-  }, [showNegotiateWarning]);
-  useEffect(() => {
-    if (showNegotiateWarning || negotiateDismissed) return undefined;
-    const fallback = setTimeout(
-      () => setNegotiateDismissed(true),
-      MODAL_DISMISS_FALLBACK_MS
-    );
-    return () => clearTimeout(fallback);
-  }, [showNegotiateWarning, negotiateDismissed]);
-  const isNegotiateWarningCovering =
-    showNegotiateWarning || !negotiateDismissed;
-  // The root-level negotiation modal outlives the warning that precedes
-  // it — and direct negotiation bypasses the warning entirely — so the
-  // slot must stay suppressed for the actual negotiation flow too. The
-  // modal reports no dismissal, so the fallback bound covers its fade.
-  const isNegotiationModalOpen = useUIStore(
-    (state) => state.isNegotiationModalOpen
+
+  const renderCartItemCard = (item: CartItem) => (
+    <CartItemCard
+      key={item.id}
+      item={item}
+      handleQuantityChange={handleQuantityChange}
+      handleRemoveItem={handleRemoveItem}
+      toggleAssurance={toggleAssurance}
+      openItemNegotiation={
+        enableNegotiationModal ? onOpenItemNegotiation : undefined
+      }
+      updateQuantity={updateQuantity}
+      formatPrice={formatPrice}
+      colors={colors}
+      surfaceInset={surfaceInset}
+      disabledIconColor={disabledIconColor}
+      negotiateSurface={negotiateSurface}
+      negotiateBorder={negotiateBorder}
+    />
   );
-  const [negotiationDismissed, setNegotiationDismissed] = useState(true);
-  useEffect(() => {
-    if (isNegotiationModalOpen) setNegotiationDismissed(false);
-  }, [isNegotiationModalOpen]);
-  useEffect(() => {
-    if (isNegotiationModalOpen || negotiationDismissed) return undefined;
-    const fallback = setTimeout(
-      () => setNegotiationDismissed(true),
-      MODAL_DISMISS_FALLBACK_MS
-    );
-    return () => clearTimeout(fallback);
-  }, [isNegotiationModalOpen, negotiationDismissed]);
-  const isNegotiationCovering = isNegotiationModalOpen || !negotiationDismissed;
+
+  const isSplitPodCart = podSplit?.isSplitPodCart === true;
+  const secureBadge = (
+    <View style={styles.secureBadgeInside}>
+      <Ionicons
+        name="shield-checkmark-outline"
+        size={14}
+        color={colors.textSecondary}
+      />
+      <Text style={[styles.secureBadgeText, { color: colors.textSecondary }]}>
+        Secure Checkout
+      </Text>
+    </View>
+  );
 
   return (
     <View style={styles.container}>
@@ -193,63 +194,44 @@ export default function CartLoadedView({
         </Pressable>
       </View>
 
-      <FlatList
-        data={items}
-        keyExtractor={(item) => item.id}
-        getItemLayout={getItemLayout}
-        removeClippedSubviews={removeClippedSubviews}
-        maxToRenderPerBatch={10}
-        windowSize={5}
-        initialNumToRender={5}
-        style={styles.scrollView}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: 180 }]}
-        showsVerticalScrollIndicator={false}
-        renderItem={({ item }) => (
-          <CartItemCard
-            item={item}
-            handleQuantityChange={handleQuantityChange}
-            handleRemoveItem={handleRemoveItem}
-            toggleAssurance={toggleAssurance}
-            openItemNegotiation={
-              enableNegotiationModal ? onOpenItemNegotiation : undefined
-            }
-            updateQuantity={updateQuantity}
-            formatPrice={formatPrice}
-            colors={colors}
-            surfaceInset={surfaceInset}
-            disabledIconColor={disabledIconColor}
-            negotiateSurface={negotiateSurface}
-            negotiateBorder={negotiateBorder}
-          />
-        )}
-        ListFooterComponent={
-          <>
-            {/* Any modal covers this screen; unmount the slot while one is
-                visible so no obscured delivery is requested. */}
-            {isIdentityModalOpen ||
-            isPriceChangeModalOpen ||
-            isNegotiateWarningCovering ||
-            isNegotiationCovering ? null : (
-              <AdSlot placement="CART_MPU" />
-            )}
-            <View style={styles.secureBadgeInside}>
-              <Ionicons
-                name="shield-checkmark-outline"
-                size={14}
-                color={colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.secureBadgeText,
-                  { color: colors.textSecondary },
-                ]}
-              >
-                Secure Checkout
-              </Text>
-            </View>
-          </>
-        }
-      />
+      {podSplit ? (
+        <CartRemovedOnlineNotice
+          count={podSplit.removedOnlineItemsCount}
+          colors={colors}
+          onUndo={podSplit.undoRemoveOnlineItems}
+        />
+      ) : null}
+
+      {isSplitPodCart && podSplit ? (
+        <CartPodSplitView
+          colors={colors}
+          formatPrice={formatPrice}
+          grandTotal={grandTotal}
+          handleCheckout={handleCheckout}
+          handleCheckoutGroup={handleCheckoutGroup}
+          isDark={isDark}
+          podSplit={podSplit}
+          renderCartItemCard={renderCartItemCard}
+          secureBadge={secureBadge}
+          triggerHaptic={triggerHaptic}
+          triggerMediumHaptic={triggerMediumHaptic}
+        />
+      ) : (
+        <FlatList
+          data={items}
+          keyExtractor={(item) => item.id}
+          getItemLayout={getItemLayout}
+          removeClippedSubviews={removeClippedSubviews}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          initialNumToRender={5}
+          style={styles.scrollView}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: 180 }]}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => renderCartItemCard(item)}
+          ListFooterComponent={secureBadge}
+        />
+      )}
 
       <CartCheckoutFooter
         checkoutDotColor={checkoutDotColor}
@@ -260,6 +242,7 @@ export default function CartLoadedView({
         hasAcceptedNegotiation={hasAcceptedNegotiation}
         hasNonNegotiableItem={hasNonNegotiableCartItem}
         isPreparingCheckout={isPreparingCheckout}
+        isSplitPodCart={isSplitPodCart}
         onCheckout={handleCheckout}
         onCheckoutPressIn={onCheckoutPressIn}
         onNegotiateTotal={onNegotiateTotal}
@@ -269,13 +252,13 @@ export default function CartLoadedView({
       <CheckoutIdentityModal
         isOpen={isIdentityModalOpen}
         onClose={onCloseIdentityModal}
+        checkoutGroup={checkoutGroupTarget}
       />
       <NegotiationWarningModal
         visible={showNegotiateWarning}
         pendingItem={pendingNegotiateItem}
         hasNonNegotiableCartItem={hasNonNegotiableCartItem}
         onClose={onCloseNegotiateWarning}
-        onDismissed={() => setNegotiateDismissed(true)}
         onNegotiateItem={onNegotiateItem}
         onBulkNegotiate={onBulkNegotiate}
         triggerHaptic={triggerHaptic}

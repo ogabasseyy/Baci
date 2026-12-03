@@ -1,6 +1,7 @@
 // Client-side API helper with CSRF protection
 // Use this for all API calls that modify data
 
+import { CART_CLIENT_CREDENTIAL_HEADER } from '@baci/shared/cart';
 import { CSRF_HEADER_NAME, getClientCsrfToken } from '@/lib/csrf';
 
 import {
@@ -15,12 +16,18 @@ export {
 } from './api-attempt-policy';
 
 export async function initializeCsrfToken(
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  extraHeaders?: HeadersInit
 ): Promise<string | null> {
+  const initHeaders = extraHeaders ? new Headers(extraHeaders) : undefined;
+  const hasInitHeaders = Boolean(
+    initHeaders && !initHeaders.entries().next().done
+  );
   try {
     const response = await fetch('/api/csrf', {
       credentials: 'include',
       cache: 'no-store',
+      ...(hasInitHeaders ? { headers: initHeaders } : {}),
       signal,
     });
 
@@ -71,6 +78,10 @@ export async function fetchWithCsrf<Code extends string = never>(
   const needsCsrf = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
 
   const headers = new Headers(options.headers);
+  const clientCredential = headers.get(CART_CLIENT_CREDENTIAL_HEADER);
+  const csrfInitHeaders = clientCredential
+    ? { [CART_CLIENT_CREDENTIAL_HEADER]: clientCredential }
+    : undefined;
 
   if (needsCsrf) {
     let csrfToken = getClientCsrfToken();
@@ -79,7 +90,10 @@ export async function fetchWithCsrf<Code extends string = never>(
       console.warn(
         `[CSRF] Missing csrfToken; attempting to initialize it before sending ${method} ${url}.`
       );
-      csrfToken = await initializeCsrfToken(options?.signal ?? undefined);
+      csrfToken = await initializeCsrfToken(
+        options?.signal ?? undefined,
+        csrfInitHeaders
+      );
     }
 
     if (csrfToken) {
@@ -125,7 +139,8 @@ export async function fetchWithCsrf<Code extends string = never>(
 
   if (needsCsrf && (await isInvalidCsrfResponse(response))) {
     const refreshedToken = await initializeCsrfToken(
-      options?.signal ?? undefined
+      options?.signal ?? undefined,
+      csrfInitHeaders
     );
 
     if (refreshedToken) {

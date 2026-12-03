@@ -30,5 +30,9 @@ describe('blog post layout', () => {
     );
 
     expect(screen.getByRole('main')).toHaveTextContent('Post');
+    const style = document.querySelector(
+      'style[href="storefront-blog-post-lcp"], style[data-href~="storefront-blog-post-lcp"]'
+    );
+    expect(style?.textContent).toContain('[data-cwv-lcp-copy="blog-post"]');
   });
 });

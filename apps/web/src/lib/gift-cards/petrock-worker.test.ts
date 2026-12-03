@@ -152,3 +152,21 @@ it('captures a confirmed rejection with an echoed supplier order ID and no merch
     'ciphertext'
   );
 });
+
+it('waits for a pending order that lacks a reference without recording a result', async () => {
+  const deps = setup();
+  deps.read.mockResolvedValue({
+    ...paid,
+    status: 'submitted',
+    providerOrderId: 'supplier-1',
+  });
+  deps.poll.mockResolvedValue({
+    ok: true,
+    data: { orderUuid: 'supplier-1', status: 'in-process', replay: '' },
+  });
+  await expect(
+    runGiftCardWorker({ mode: 'poll', orderId: paid.id }, deps)
+  ).resolves.toEqual({ status: 'pending' });
+  expect(deps.recordResult).not.toHaveBeenCalled();
+  expect(deps.submit).not.toHaveBeenCalled();
+});

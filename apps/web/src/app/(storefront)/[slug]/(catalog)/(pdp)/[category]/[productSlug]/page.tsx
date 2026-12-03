@@ -1,5 +1,6 @@
 import '@/app/(storefront)/storefront-pdp-critical.css';
 import '@/app/(storefront)/storefront-pdp-critical-summary.css';
+import '@/app/(storefront)/storefront-pdp-critical-summary-dark.css';
 import '@/app/(storefront)/storefront-pdp-description-critical.css';
 import '@/app/(storefront)/storefront-pdp-semantic.css';
 import type { Metadata } from 'next';
@@ -67,7 +68,6 @@ import {
   buildCriticalCommerceRouteProduct,
   getCachedProductRoutePrimaryImage,
 } from './category-product-lcp-projection';
-import { buildCategoryProductMetadata } from './category-product-metadata';
 import { CategoryProductQuerySynchronizer } from './category-product-query-synchronizer';
 import { getCategoryProductRedirectTargetPath } from './category-product-redirect-path';
 import {
@@ -80,7 +80,6 @@ import { resolveCriticalRouteOffer } from './critical-route-offer';
 import {
   getInitialCriticalVariantSelection,
   getInitialCriticalVariantSelectionPrimaryImage,
-  shouldRedirectVariantSelectionParams,
 } from './critical-variant-selection';
 import { OgabasseyPdpRequestScopedSemanticSections } from './ogabassey-pdp-request-scoped-semantic-sections';
 import { toOgabasseyProduct } from './ogabassey-product';
@@ -88,29 +87,7 @@ import {
   PRERENDER_PLACEHOLDER_PRODUCT_SLUG,
   resolveProductStaticParams,
 } from './product-static-params';
-
-const CANONICAL_PRODUCT_REDIRECT_METADATA: Metadata = {
-  // Replace root metadata alternates so noindex fallback pages do not inherit a canonical.
-  alternates: null,
-  robots: { index: false, follow: true },
-};
-
-const PRODUCT_NOT_FOUND_METADATA: Metadata = {
-  title: 'Product not found',
-  description: 'This product is unavailable or has moved.',
-  // Replace root metadata alternates so soft-404 pages do not inherit a canonical.
-  alternates: null,
-  robots: { index: false, follow: true },
-  openGraph: {
-    title: 'Product not found',
-    description: 'This product is unavailable or has moved.',
-  },
-  twitter: {
-    card: 'summary',
-    title: 'Product not found',
-    description: 'This product is unavailable or has moved.',
-  },
-};
+import { resolveCategoryProductPageMetadata } from './resolve-category-product-page-metadata';
 
 function renderCategoryProductNotFoundContent(slug: string) {
   // generateMetadata keeps missing PDPs noindex/hard-not-found before render.
@@ -303,75 +280,8 @@ export function generateStaticParams(): Promise<
   return resolveProductStaticParams();
 }
 
-export async function generateMetadata({
-  params,
-  searchParams,
-}: PageProps): Promise<Metadata> {
-  const { slug, category, productSlug } = await params;
-  if (!isValidMerchantIdentifier(slug)) {
-    notFound();
-  }
-
-  if (productSlug === PRERENDER_PLACEHOLDER_PRODUCT_SLUG) {
-    return PRODUCT_NOT_FOUND_METADATA;
-  }
-
-  // Gate only productSlug (the crash vector — it reaches `'use cache'`/Supabase
-  // lookups): skip getProductRouteControl for an unsafe product slug, then fall
-  // through to the shared missing-route handling below (which still runs the
-  // bounded merchant existence check, so a nonexistent tenant hard-404s). The
-  // category segment is NOT gated: it only feeds an in-memory string comparison
-  // (hasCategoryMismatch), never a cache/DB key, so a valid product under an
-  // over-long category must still reach getProductRouteControl to emit the
-  // canonical-category 308 redirect instead of a soft not-found.
-  const routeControl = evaluateStorefrontSlugSafety(productSlug).safe
-    ? await getProductRouteControl(slug, category, productSlug)
-    : null;
-
-  if (!routeControl) {
-    const merchant = await getRequestScopedMerchant(slug);
-
-    if (!merchant) {
-      notFound();
-    }
-
-    return PRODUCT_NOT_FOUND_METADATA;
-  }
-
-  // Don't redirect from generateMetadata — Next.js can't change HTTP status
-  // from here and falls back to an HTML <meta refresh>, which Google indexes
-  // as "Excluded by 'noindex' tag". The page component below runs the same
-  // permanentRedirect() before any HTML streams, producing a real HTTP 308.
-  // Return bare, noindex metadata here as a safety net for the race.
-  const { result } = routeControl;
-
-  if (!('product' in result)) {
-    return CANONICAL_PRODUCT_REDIRECT_METADATA;
-  }
-
-  const { product, merchant, categoryMismatch, needsValuesRedirect } = result;
-
-  if (categoryMismatch || needsValuesRedirect) {
-    return CANONICAL_PRODUCT_REDIRECT_METADATA;
-  }
-
-  const resolvedSearchParams = searchParams ? await searchParams : undefined;
-
-  if (
-    resolvedSearchParams &&
-    shouldRedirectVariantSelectionParams(product, resolvedSearchParams)
-  ) {
-    return CANONICAL_PRODUCT_REDIRECT_METADATA;
-  }
-
-  const baseUrl = buildStoreUrl(merchant);
-  return buildCategoryProductMetadata({
-    baseUrl,
-    merchant,
-    product,
-    searchParams: resolvedSearchParams,
-    storeSlug: slug,
-  });
+export function generateMetadata(props: PageProps): Promise<Metadata> {
+  return resolveCategoryProductPageMetadata(props);
 }
 
 interface CategoryProductPageContentProps {

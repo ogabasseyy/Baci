@@ -46,6 +46,7 @@ type PaymentSession = Pick<
   'method' | 'selectMethod' | 'setTab' | 'tab' | 'total'
 > & {
   payForMe: Pick<FullPaymentSession['payForMe'], 'details' | 'setDetails'>;
+  invoice?: FullPaymentSession['invoice'];
   redvault: Pick<FullPaymentSession['redvault'], 'status' | 'summary'>;
   wallet: Pick<FullPaymentSession['wallet'], 'remainingAmount'>;
 };
@@ -98,6 +99,9 @@ export interface CheckoutStepCompositionSession {
     currency: string;
     redvaultAvailable: boolean;
     redvaultOrderReady: boolean;
+    podEligible?: boolean;
+    podLoading?: boolean;
+    podReasonMessage?: string | null;
   };
 }
 
@@ -144,9 +148,9 @@ export function CheckoutStepComposition({
               <User size={20} className="text-store-primary" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-store-background-text">
+              <h2 className="text-sm font-bold text-store-background-text">
                 Already have an account?
-              </h4>
+              </h2>
               <p className="text-xs text-store-background-text/65">
                 Sign in to use your saved addresses and track orders.
               </p>
@@ -222,6 +226,8 @@ export function CheckoutStepComposition({
         isDeliveryValid={payment.isDeliveryValid}
         payForMeDetails={paymentSession.payForMe.details}
         setPayForMeDetails={paymentSession.payForMe.setDetails}
+        billingCompanyName={paymentSession.invoice?.companyName}
+        setBillingCompanyName={paymentSession.invoice?.setCompanyName}
         dva={{ isInitializingDva: payment.isInitializingDva }}
         newsletterOptIn={payment.newsletterOptIn}
         setNewsletterOptIn={payment.setNewsletterOptIn}
@@ -237,6 +243,9 @@ export function CheckoutStepComposition({
         redvaultStatus={paymentSession.redvault.status}
         redvaultSummary={paymentSession.redvault.summary}
         redvaultOrderReady={payment.redvaultOrderReady}
+        podEligible={payment.podEligible}
+        podLoading={payment.podLoading}
+        podReasonMessage={payment.podReasonMessage}
         completedSteps={flow.completedSteps}
         currentStep={flow.currentStep}
         focusOnActivate={flow.focusOnActivate}

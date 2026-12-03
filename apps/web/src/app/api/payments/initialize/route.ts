@@ -28,7 +28,6 @@ import {
 import { createStorefrontOrderRpcClient } from '@/lib/checkout/storefront-order-rpc-client';
 import {
   capturePaymentWithCrypto,
-  convertNgnKoboToUsdtCents,
   extractCryptoAddress,
   formatPhoneToE164,
   generatePaymentReference as generateJuicywayReference,
@@ -68,6 +67,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server';
 import { initializeBankCardOfferRequest } from './initialize-bank-card-offer-request';
 import { readOrderPayableState } from './read-order-payable-state';
+import { resolveJuicywaySessionAmount } from './resolve-juicyway-session-amount';
 import { retiredGatewayResponse } from './retired-gateway';
 
 // Types & Constants
@@ -500,13 +500,11 @@ async function initializeJuicyway(
   // Juicyway treats amounts LITERALLY in the session currency.
   // A USDT session with amount=100000 means $100,000 USDT, NOT ₦1,000.
   // We must convert NGN → USDT/USDC cents before creating the session.
-  let sessionAmount = amountInMinor;
-  let conversionRate: number | undefined;
-  if (isCryptoPayment) {
-    const conversion = await convertNgnKoboToUsdtCents(amountInMinor);
-    sessionAmount = conversion.usdtCents;
-    conversionRate = conversion.rate;
-  }
+  const { sessionAmount, conversionRate } = await resolveJuicywaySessionAmount({
+    isCryptoPayment: Boolean(isCryptoPayment),
+    amountInMinor,
+    cryptoCurrency,
+  });
 
   const juicywayData = await initializeJuicywayPayment({
     amount: sessionAmount,

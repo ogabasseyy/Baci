@@ -4,7 +4,9 @@ import {
   getMerchantIdForApiUser,
 } from '@/lib/api-auth';
 import { revalidateMerchantFeed } from '@/lib/cache-revalidation';
+import { readCloudflareSaasConfig } from '@/lib/cloudflare-saas';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { createDomainLifecycleWriter } from '@/lib/domain-lifecycle-writer';
 import { triggerDomainEdgeConfigSync } from '@/lib/edge-config-sync';
 import {
   getMerchantFeatureAccess,
@@ -12,6 +14,7 @@ import {
 } from '@/lib/merchant-feature-gates';
 import { vercel } from '@/lib/vercel';
 import { createDomainSchema } from '@/schemas/domains';
+import { handleSaasDomainOnboarding } from './saas-onboarding-handler';
 
 const DOMAIN_COLUMNS = [
   'id',
@@ -147,6 +150,23 @@ export async function POST(request: NextRequest) {
       return merchantFeatureUpgradeResponse('custom_domain');
     }
 
+    // ---------------------------------------------------------
+    // CLOUDFLARE FOR SAAS MULTI-TENANT ONBOARDING (when configured)
+    // ---------------------------------------------------------
+    const cfConfig = readCloudflareSaasConfig();
+    const writer = cfConfig ? createDomainLifecycleWriter() : null;
+    if (cfConfig && writer) {
+      return await handleSaasDomainOnboarding({
+        cfConfig,
+        domain,
+        domainSelect: DOMAIN_SELECT,
+        isPrimary,
+        merchantId,
+        supabase,
+        writer,
+      });
+    }
+
     // Extract TLD
     let tld = `.${domain.split('.').slice(-1)[0]}`;
     if (domain.endsWith('.ng') || domain.match(/\.[a-z]+\.ng$/)) {
@@ -224,7 +244,7 @@ export async function POST(request: NextRequest) {
         ssl_status: sslStatus,
         verification_token: verificationToken,
         verification_token_expires_at: verificationTokenExpiresAt,
-        is_primary: isPrimary,
+        is_primary: isPrimary ?? false,
       })
       .select(DOMAIN_SELECT)
       .single();

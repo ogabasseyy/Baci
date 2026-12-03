@@ -3,6 +3,7 @@
 import {
   IMEI_SERVICE_TIERS,
   type ImeiDeviceCategory,
+  type ImeiPaymentCurrency,
   type ImeiReport,
   type ImeiServiceTierDefinition,
   type ImeiServiceTierKey,
@@ -23,6 +24,8 @@ export function useImeiCheckRequest(merchantSlug?: string) {
   const [error, setError] = useState<string | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [needsWalletFunding, setNeedsWalletFunding] = useState(false);
+  const [fundingCurrency, setFundingCurrency] =
+    useState<ImeiPaymentCurrency>('NGN');
   const [result, setResult] = useState<ImeiResult | null>(null);
   const [resultLookupId, setResultLookupId] = useState<string | null>(null);
   // Snapshot of the tier that actually produced `result`, frozen at request
@@ -33,7 +36,7 @@ export function useImeiCheckRequest(merchantSlug?: string) {
   const [resultTier, setResultTier] =
     useState<ImeiServiceTierDefinition | null>(null);
   const requestIdentityRef = useRef<
-    (ImeiRequestIdentity & { scope: string }) | null
+    (ImeiRequestIdentity & { currency: ImeiPaymentCurrency; scope: string }) | null
   >(null);
   const requestScope = imeiAccountScope(merchantSlug, customerAuth);
   const submitting = useRef(false);
@@ -83,7 +86,8 @@ export function useImeiCheckRequest(merchantSlug?: string) {
     tier: ImeiServiceTierKey,
     imei: string,
     device: ImeiDeviceCategory,
-    preserveResult = false
+    preserveResult = false,
+    paymentCurrency: ImeiPaymentCurrency = 'NGN'
   ) => {
     if (submitting.current || pendingLookup.pending) return;
     const currentTier = IMEI_SERVICE_TIERS[tier];
@@ -110,7 +114,8 @@ export function useImeiCheckRequest(merchantSlug?: string) {
       const existingIdentityMatches =
         requestIdentity?.scope === requestScope &&
         requestIdentity?.imei === normalizedImei &&
-        requestIdentity.tier === selectedTier;
+        requestIdentity.tier === selectedTier &&
+        requestIdentity.currency === paymentCurrency;
 
       const idempotencyKey = existingIdentityMatches
         ? requestIdentity.key
@@ -118,6 +123,7 @@ export function useImeiCheckRequest(merchantSlug?: string) {
 
       if (idempotencyKey !== requestIdentity?.key) {
         requestIdentityRef.current = {
+          currency: paymentCurrency,
           imei: normalizedImei,
           tier: selectedTier,
           key: idempotencyKey,
@@ -131,7 +137,8 @@ export function useImeiCheckRequest(merchantSlug?: string) {
         currentTier.price,
         idempotencyKey,
         merchantSlug,
-        device
+        device,
+        paymentCurrency
       );
 
       if (activeScope.current !== requestScope) return;
@@ -154,6 +161,7 @@ export function useImeiCheckRequest(merchantSlug?: string) {
       }
       setNeedsSignIn(outcome.needsSignIn);
       setNeedsWalletFunding(outcome.needsWalletFunding);
+      setFundingCurrency(outcome.fundingCurrency);
       if (!outcome.keepRequestIdentity) {
         requestIdentityRef.current = null;
       }
@@ -172,6 +180,7 @@ export function useImeiCheckRequest(merchantSlug?: string) {
 
   return {
     error,
+    fundingCurrency,
     isLoading,
     needsSignIn,
     needsWalletFunding,

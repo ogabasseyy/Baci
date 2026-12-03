@@ -7,6 +7,8 @@
 
 @source "../../components/storefront/ogabassey/pages/product-details-page.tsx";
 @source "../../components/storefront/ogabassey/pages/product-details-page/**/*.tsx";
+@source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
+@source "../../components/storefront/ogabassey/storefront-layout-chrome.tsx";
 @source "../../components/storefront/ogabassey/components/AdUnit.tsx";
 @source "../../components/storefront/ogabassey/components/BannerCarousel.tsx";
 @source "../../components/storefront/ogabassey/components/banner-carousel-content.ts";
@@ -15,11 +17,16 @@
    source its h-11/min-w-11/rounded-full classes vanish from this partition. */
 @source "../../components/storefront/ogabassey/components/hero-mobile-geometry.ts";
 @source "../../components/storefront/ogabassey/components/FlyToCartAnimation.tsx";
+@source "../../components/storefront/ogabassey/components/Footer.tsx";
+@source "../../components/storefront/ogabassey/components/FooterAppPayments.tsx";
+@source "../../components/storefront/ogabassey/components/GadgetPattern.tsx";
+@source "../../components/storefront/ogabassey/components/Logo.tsx";
 @source "../../components/storefront/ogabassey/components/NegotiationModal.tsx";
 @source "../../components/storefront/ogabassey/components/ProductComparisonTable.tsx";
 @source "../../components/storefront/ogabassey/components/ProductVideo.tsx";
 @source "../../components/storefront/brand-products.tsx";
 @source "../../components/storefront/price-range-products.tsx";
+@source "../../components/storefront/product-rail-price.tsx";
 @source "../../components/ui/button.tsx";
 @source "../../components/ui/dialog.tsx";
 @source "../../components/ui/input.tsx";

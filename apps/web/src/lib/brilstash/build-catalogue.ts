@@ -1,4 +1,5 @@
 import { normalizeCanonicalProductCondition } from '@baci/shared/lib/product-condition';
+import { BRILSTASH_ON_DEMAND_CAPACITY } from '../../config/brilstash-feed';
 import {
   type BrilStashProduct,
   brilstashPriceSchema,
@@ -18,6 +19,7 @@ type Inventory =
   | { kind: 'quantity'; units: number | null; legacyUnits?: number | null }
   | { kind: 'serialized'; units: number | null }
   | { kind: 'untracked' }
+  | { kind: 'on-demand'; units: number }
   | { kind: 'withdrawn'; units: 0; approvalId: string };
 
 type ApprovedFacts = {
@@ -89,10 +91,15 @@ export type CatalogueBuildResult = {
   rejected: Rejection[];
 };
 
-// The upstream loader supplies a resolved authoritative count and excludes
-// aggregate parent rows. Neither condition offers nor variants inherit stock.
+// The upstream loader supplies tracked stock or explicitly approved sourcing
+// capacity. Neither condition offers nor variants inherit a parent count.
 function resolveStock(inventory: Inventory): number | null {
   if (inventory.kind === 'untracked') return null;
+  if (inventory.kind === 'on-demand') {
+    return inventory.units === BRILSTASH_ON_DEMAND_CAPACITY
+      ? BRILSTASH_ON_DEMAND_CAPACITY
+      : null;
+  }
   const { units } = inventory;
   if (units === null || !Number.isSafeInteger(units) || units < 0) return null;
   if (

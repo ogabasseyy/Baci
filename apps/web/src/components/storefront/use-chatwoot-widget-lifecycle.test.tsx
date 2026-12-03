@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config, resetChatwootGlobals } from './chatwoot-widget.test-support';
+import { requestChatwootOpen } from './request-chatwoot-open';
 import { useChatwootWidgetLifecycle } from './use-chatwoot-widget-lifecycle';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/shop' }));
@@ -35,6 +36,9 @@ describe('useChatwootWidgetLifecycle', () => {
     };
 
     const { result } = renderHook(() => useChatwootWidgetLifecycle(config));
+    expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
+
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     expect(result.current).toBe(false);
 
@@ -74,6 +78,7 @@ describe('useChatwootWidgetLifecycle', () => {
     w.chatwootSDK = { run };
 
     const { result } = renderHook(() => useChatwootWidgetLifecycle(config));
+    fireEvent.pointerDown(window);
     w.$chatwoot = { toggleBubbleVisibility };
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
 
@@ -89,6 +94,7 @@ describe('useChatwootWidgetLifecycle', () => {
     renderHook(() =>
       useChatwootWidgetLifecycle(config, { onFallbackKeyChange })
     );
+    fireEvent.pointerDown(window);
     const script = document.getElementById('baci-chatwoot-sdk') as HTMLElement;
     expect(script).not.toBeNull();
     expect(onFallbackKeyChange).toHaveBeenLastCalledWith(null);
@@ -103,6 +109,7 @@ describe('useChatwootWidgetLifecycle', () => {
         onFallbackKeyChange: onLoadMissingSdk,
       })
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     expect(onLoadMissingSdk).toHaveBeenLastCalledWith(expectedKey);
   });
@@ -117,6 +124,7 @@ describe('useChatwootWidgetLifecycle', () => {
       }
     );
 
+    fireEvent.pointerDown(window);
     const script = document.getElementById('baci-chatwoot-sdk') as HTMLElement;
     expect(script).not.toBeNull();
 
@@ -125,6 +133,7 @@ describe('useChatwootWidgetLifecycle', () => {
     expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
 
     view.rerender({ nextConfig: config });
+    fireEvent.pointerDown(window);
     const retriedScript = document.getElementById(
       'baci-chatwoot-sdk'
     ) as HTMLElement;
@@ -134,5 +143,64 @@ describe('useChatwootWidgetLifecycle', () => {
     expect(onFallbackKeyChange).toHaveBeenLastCalledWith(
       `${config.platformOrigin}|${config.storefrontOrigin}|${config.websiteToken}`
     );
+  });
+
+  it('retries explicit open after run() falls back and keeps queued open when toggle throws', () => {
+    const toggle = vi.fn().mockImplementationOnce(() => {
+      throw new Error('widget iframe not mounted');
+    });
+    const run = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error('transient SDK run failure');
+      })
+      .mockImplementationOnce(({ websiteToken, baseUrl }) => {
+        (window as Window & { $chatwoot?: Record<string, unknown> }).$chatwoot =
+          {
+            websiteToken,
+            baseUrl,
+            toggle,
+          };
+      });
+    (window as Window & { chatwootSDK?: { run: typeof run } }).chatwootSDK = {
+      run,
+    };
+
+    const { result } = renderHook(() => useChatwootWidgetLifecycle(config));
+
+    fireEvent.pointerDown(window);
+    fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(result.current).toBe(false);
+
+    // Explicit open retries after run() failure instead of staying stuck on loadTriggered.
+    act(() => {
+      requestChatwootOpen();
+    });
+    expect(run).toHaveBeenCalledTimes(2);
+
+    // First ready triggers toggle(), which throws -> queued open stays armed for retry.
+    act(() => {
+      window.dispatchEvent(new Event('chatwoot:ready'));
+    });
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(result.current).toBe(true);
+
+    act(() => {
+      window.dispatchEvent(new Event('chatwoot:ready'));
+    });
+    expect(toggle).toHaveBeenCalledTimes(2);
+    expect(toggle).toHaveBeenLastCalledWith('open');
+  });
+
+  it('invokes onLoadStart when widget boot begins before chatwoot:ready fires', () => {
+    const onLoadStart = vi.fn();
+
+    renderHook(() => useChatwootWidgetLifecycle(config, { onLoadStart }));
+
+    expect(onLoadStart).not.toHaveBeenCalled();
+    fireEvent.pointerDown(window);
+    expect(onLoadStart).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('baci-chatwoot-sdk')).not.toBeNull();
   });
 });

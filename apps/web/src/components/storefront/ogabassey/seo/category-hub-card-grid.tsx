@@ -44,7 +44,7 @@ export function CategoryHubCardGrid({
               <a
                 href={card.href}
                 aria-label={getDisambiguatedAriaLabel(card.title)}
-                className="ogabassey-category-hub-card__link"
+                className="ogabassey-category-hub-card__link inline-flex min-h-6 min-w-6 items-center"
               >
                 {card.title}
               </a>
@@ -57,7 +57,7 @@ export function CategoryHubCardGrid({
                 <a
                   href={card.secondaryHref}
                   aria-label={getDisambiguatedAriaLabel(card.secondaryLabel)}
-                  className="ogabassey-category-hub-card__link"
+                  className="ogabassey-category-hub-card__link inline-flex min-h-6 min-w-6 items-center"
                 >
                   {card.secondaryLabel}
                 </a>

@@ -25,6 +25,7 @@ interface CheckoutOrderState {
   };
   newsletterOptIn: boolean;
   paymentMethod: PaymentMethod;
+  billingCompanyName?: string;
   bankCardOffer?: BankCardOfferSelection;
   recoverSavedOffer?: boolean;
   total: number;
@@ -59,6 +60,7 @@ interface CheckoutOrderActions {
   setRedvaultStatus: CheckoutOrderLifecycleOptions['recoveryContext']['setRedvaultStatus'];
   clearCheckoutSession: () => void;
   clearCart: () => void;
+  clearCartForOrder?: (orderId: string) => void;
   pushSuccessRoute: (path: string) => void;
   onRedvaultSummary: CheckoutOrderLifecycleOptions['onRedvaultSummary'];
   onOrderCreated: CheckoutOrderLifecycleOptions['onOrderCreated'];
@@ -120,6 +122,7 @@ export function buildCheckoutOrderLifecycleOptions({
       clearPendingCheckoutOrder: actions.clearPendingCheckoutOrder,
       clearCheckoutSession: actions.clearCheckoutSession,
       clearCart: actions.clearCart,
+      clearCartForOrder: actions.clearCartForOrder,
       pushSuccessRoute: actions.pushSuccessRoute,
     },
     submit: {
@@ -129,6 +132,7 @@ export function buildCheckoutOrderLifecycleOptions({
         merchantId: state.merchant.id,
         items: identity.items,
         paymentMethod: identity.normalizedPaymentMethod,
+        billingCompanyName: state.billingCompanyName,
         bankCardOffer: state.bankCardOffer,
         acceptsMarketing: state.newsletterOptIn,
         customer: {

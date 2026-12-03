@@ -7,6 +7,7 @@ import { readHostedSavingsEnvironment } from '@/lib/hosted-savings-environment';
 import { isNonAgenticWorkerProfile } from '@/lib/is-non-agentic-worker-profile';
 import { buildLlmBearerAuthHeader } from '@/lib/llm-auth';
 import { isNegotiatedCheckoutProofSecretMissing } from '@/lib/quiz/negotiated-checkout-proof-env';
+import { defaultFalseBooleanStringSchema } from '@/schemas/default-false-boolean-string';
 import { supabaseAgenticJwtPrivateJwkStringSchema } from '@/schemas/supabase-agentic-jwt-private-jwk';
 import { walletPinPepperEnvSchema } from '@/schemas/wallet-pin-pepper';
 
@@ -52,13 +53,6 @@ const quizIntegrityTierOverridesSchema = z.preprocess((value) => {
 type QuizIntegrityTierOverrides = z.infer<
   typeof quizIntegrityTierOverridesSchema
 >;
-
-const defaultFalseBooleanStringSchema = z.preprocess((value) => {
-  if (value === undefined) return false;
-  if (typeof value !== 'string') return value;
-
-  return normalizeEnvBoolean(value) ?? value;
-}, z.boolean());
 
 const optionalTrimmedStringSchema = z.preprocess((value) => {
   if (typeof value !== 'string') return value;

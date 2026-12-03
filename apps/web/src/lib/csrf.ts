@@ -2,6 +2,7 @@
 // Implements Double Submit Cookie pattern for CSRF protection
 
 import type { NextRequest, NextResponse } from 'next/server';
+import { requestUsesSharedPlatformHost } from '@/lib/cart/body-proof-host';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
 const PRIMARY_CSRF_TOKEN_NAME = IS_PROD ? '__Host-csrf-token' : 'csrf-token';
@@ -153,6 +154,23 @@ export async function checkCsrfProtection(request: NextRequest): Promise<{
 
   // Skip CSRF check for certain endpoints (e.g., webhooks, public analytics)
   const pathname = request.nextUrl.pathname;
+  // Cookieless anonymous cart bootstrap on dedicated programmatic/edge API
+  // hosts (`api.usebaci.com`) carries zero ambient cookies and requires a
+  // preflighted JSON Content-Type, so cookie-riding CSRF cannot occur. Any
+  // request carrying cookies or targeting a web storefront host still
+  // requires Double-Submit CSRF verification below.
+  if (
+    method === 'POST' &&
+    pathname === '/api/storefront/cart/bootstrap' &&
+    requestUsesSharedPlatformHost(request) &&
+    !request.headers.get('cookie')?.trim() &&
+    request.headers
+      .get('content-type')
+      ?.toLowerCase()
+      .includes('application/json')
+  ) {
+    return { valid: true };
+  }
   // Use startsWith for directory-style routes, exact match for specific endpoints
   const skipPathPrefixes = ['/api/webhooks/', '/api/auth/'];
   const skipExactPaths = ['/api/platform/events']; // Public analytics endpoint

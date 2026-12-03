@@ -124,6 +124,9 @@ export async function POST(request: NextRequest) {
         cartId: parsedBody.data.cartId,
         expectedVersion: parsedBody.data.expectedVersion,
         operationId: parsedBody.data.operationId,
+        ...(parsedBody.data.selectedLineIds
+          ? { selectedLineIds: parsedBody.data.selectedLineIds }
+          : {}),
       }
     );
     if (!result.ok) {

@@ -22,7 +22,8 @@ for (const [index, release] of android.entries()) {
       return;
     }
     const guardIndex = steps.findIndex(step => step.name === 'Refuse superseded main release before build');
-    assert.equal(guardIndex, 1);
+    const expectedGuardIndex = steps[1]?.name === 'Refuse release sources that are not on main' ? 2 : 1;
+    assert.equal(guardIndex, expectedGuardIndex);
     const guard = steps[guardIndex];
     assert.equal(guard.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'");
     assert.equal(guard.run, 'bash .github/scripts/refuse-superseded-android-build.sh');

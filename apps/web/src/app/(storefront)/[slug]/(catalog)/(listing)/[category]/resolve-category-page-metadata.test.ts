@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockGetCachedMerchant = vi.fn();
+const mockGetCachedMerchantByDomain = vi.fn();
+const mockLoadFilteredCategoryPageData = vi.fn();
+
+vi.mock('@/lib/cached-data', () => ({
+  getCachedMerchant: (...args: unknown[]) => mockGetCachedMerchant(...args),
+  getCachedMerchantByDomain: (...args: unknown[]) =>
+    mockGetCachedMerchantByDomain(...args),
+}));
+
+vi.mock('./load-filtered-category-page-data', () => ({
+  loadFilteredCategoryPageData: (...args: unknown[]) =>
+    mockLoadFilteredCategoryPageData(...args),
+}));
+
+const { resolveCategoryPageMetadata } = await import(
+  './resolve-category-page-metadata'
+);
+
+const ogabasseyMerchant = {
+  id: 'merchant-ogabassey',
+  business_name: 'Ogabassey',
+  slug: 'ogabassey',
+  custom_domain: 'ogabassey.com',
+  country: 'NG',
+  is_published: true,
+  logo_url: 'https://cdn.ogabassey.com/logo.png',
+};
+
+const dynamicMerchant = {
+  id: 'merchant-zorvexa',
+  business_name: 'Zorvexa',
+  slug: 'zorvexa',
+  custom_domain: null,
+  country: 'NG',
+  is_published: true,
+  logo_url: null,
+};
+
+const activeCategoryResult = {
+  data: {
+    isCollection: false,
+    category: {
+      id: 'cat-1',
+      name: 'Smartphones',
+      slug: 'smartphones',
+      seo_description: null,
+    },
+    products: [
+      {
+        id: 'prod-1',
+        name: 'iPhone 16 Pro Max',
+        slug: 'iphone-16-pro-max',
+        price: 1850000,
+        images: ['https://cdn.ogabassey.com/iphone-16-pro-max.avif'],
+        brand: 'Apple',
+        stock: 5,
+      },
+    ],
+    productSlots: [
+      {
+        id: 'prod-1',
+        name: 'iPhone 16 Pro Max',
+        slug: 'iphone-16-pro-max',
+        price: 1850000,
+        images: ['https://cdn.ogabassey.com/iphone-16-pro-max.avif'],
+        brand: 'Apple',
+        stock: 5,
+      },
+    ],
+    productCount: 1,
+    productsArePrePaginated: false,
+    fallbackName: 'Smartphones',
+    fallbackDescription: '',
+    isInactiveCategory: false,
+    productsQueryFailed: false,
+    productIdsQueryFailed: false,
+    categoryQueryFailed: false,
+  },
+  graphicsOptions: [],
+  selectedGraphics: [],
+};
+
+describe('resolveCategoryPageMetadata', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockLoadFilteredCategoryPageData.mockResolvedValue(activeCategoryResult);
+  });
+
+  it.each([
+    'ogabassey',
+    'ogabassey.com',
+    ' OGABASSEY.COM ',
+  ])('does not await searchParams for static OgaBassey tenant %s so <meta name="description"> prerenders into <head>', async (slug) => {
+    mockGetCachedMerchant.mockResolvedValue(ogabasseyMerchant);
+    mockGetCachedMerchantByDomain.mockResolvedValue(ogabasseyMerchant);
+
+    // A never-resolving searchParams promise proves generateMetadata does not
+    // postpone on request searchParams for static OgaBassey tenants.
+    const pendingSearchParams = new Promise<
+      Record<string, string | string[] | undefined>
+    >(() => {});
+
+    const metadata = await resolveCategoryPageMetadata({
+      params: Promise.resolve({ slug, category: 'smartphones' }),
+      searchParams: pendingSearchParams,
+    });
+
+    expect(metadata.description).toBeTruthy();
+    expect(typeof metadata.description).toBe('string');
+    expect((metadata.description as string).length).toBeGreaterThanOrEqual(110);
+    expect(metadata.alternates).toEqual({
+      canonical: 'https://ogabassey.com/smartphones',
+    });
+    expect(metadata.robots).toMatchObject({
+      index: true,
+      follow: true,
+    });
+  });
+
+  it('awaits searchParams for non-static tenants so filtered queries emit noindex', async () => {
+    mockGetCachedMerchant.mockResolvedValue(dynamicMerchant);
+
+    const metadata = await resolveCategoryPageMetadata({
+      params: Promise.resolve({ slug: 'zorvexa', category: 'smartphones' }),
+      searchParams: Promise.resolve({ brand: 'Apple', sort: 'price-asc' }),
+    });
+
+    expect(metadata.robots).toMatchObject({
+      index: false,
+      follow: true,
+    });
+  });
+
+  it('returns noindex not-found metadata for unsafe category slugs', async () => {
+    const metadata = await resolveCategoryPageMetadata({
+      params: Promise.resolve({
+        slug: 'ogabassey.com',
+        category: 'a'.repeat(300),
+      }),
+      searchParams: Promise.resolve({}),
+    });
+
+    expect(metadata.title).toBe('Category not found');
+    expect(metadata.robots).toEqual({ index: false, follow: true });
+    expect(mockGetCachedMerchant).not.toHaveBeenCalled();
+    expect(mockGetCachedMerchantByDomain).not.toHaveBeenCalled();
+  });
+});

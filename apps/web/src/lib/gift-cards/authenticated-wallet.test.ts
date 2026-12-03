@@ -106,3 +106,33 @@ it.each([
     })
   ).rejects.toThrow(expected);
 });
+
+it('rejects a pilot preview price that differs from the supplier approval before fetching FX', async () => {
+  supabase.auth.getUser.mockResolvedValue({ data: { user: { id: userId } } });
+  vi.stubEnv('GIFT_CARD_WALLET_QUOTE_HMAC', hmacKey);
+  vi.stubEnv('JUICYWAY_EXCHANGE_RATE_READ_KEY', 'fixture-rate-key');
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW_MARKUP_BPS', '1000');
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW_USD_CENTS', '{"2844":1028}');
+  const fetchMock = vi.fn().mockResolvedValue(
+    Response.json({
+      data: { rate: 147999, symbol: 'USD-NGN', type: 'sell', locked: false },
+    })
+  );
+  vi.stubGlobal('fetch', fetchMock);
+
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await expect(
+      issueAuthenticatedGiftCardQuote(
+        { cardId: '2844' },
+        '50000000-0000-4000-8000-000000000001'
+      )
+    ).rejects.toThrow('Gift card pricing is temporarily unavailable');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      '[gift-card-wallet] Pilot supplier price does not match the catalog'
+    );
+  } finally {
+    warn.mockRestore();
+  }
+});

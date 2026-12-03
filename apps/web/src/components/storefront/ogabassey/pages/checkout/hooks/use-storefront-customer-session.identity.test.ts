@@ -45,6 +45,21 @@ describe('useStorefrontCustomerSession revision and account identity', () => {
     unsubscribe.mockClear();
   });
 
+  it('keeps revision stable across initial mount and settlement without spurious churn', async () => {
+    stubFetch({ body: { authenticated: false } });
+    const revisions: number[] = [];
+    const { result } = renderHook(() => {
+      const session = useStorefrontCustomerSession('test-store');
+      revisions.push(session.revision);
+      return session;
+    });
+
+    await waitFor(() => {
+      expect(result.current.status).toBe('guest');
+    });
+    expect(new Set(revisions).size).toBe(1);
+  });
+
   it('advances the revision when an auth transition settles to the same status', async () => {
     const fetchMock = stubFetch({ body: { authenticated: true } });
     const { result } = renderHook(() =>

@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-11-29T14:27:28+00:00",
-  "source_revision": "aeb477bb347ca9aca4b462e5d586f3685847c232",
-  "evidence_digest": "52197db9679e25919b334fe2ee8af67d7674f7d973bb405cbf33ba290e78105f",
-  "claims_digest": "082c4cc2bf22fdee49070b18d6a67d0462b7db5dbb187e06b9cfa36d694f143f",
-  "review_scope": "Source evidence only. Re-reviewed the web order detail page after adding the Ogabassey-only staff card that requests a one-time bank account number for an unpaid order (no agent-facing capability, claim or access change). Re-reviewed web checkout payment-step-availability.ts (vouchers/store credit allow Oxygen, Credit Direct, Klump when net payable > 0) alongside payment configuration, Oxygen admin enablement toggle, storefront availability, and workflow-start gates. Re-reviewed staff mobile manual-order address preservation, rapid street edits, duplicate-customer drafts, pending Places details, and GIG quote/save concurrency; current-main checkout quote rejection, destination/state matching, stale-quote recovery, paid partner pickup, parcel-binding, and prior expense evidence; and web order details, ordinary cancellation, invoice paths, and disabled paid-order item replacement. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-02T23:06:40+00:00",
+  "source_revision": "731a9f68c132a8d7cf53589da452c95e40430be5",
+  "evidence_digest": "c1de86870f0012433c7759bf1fb967e527f84c617d5b12d94d30f97df820f7fd",
+  "claims_digest": "07ee36789aa026057ae8374a7c8d9411f11e642ff83e5ba144397837db8973f8",
+  "review_scope": "Source evidence only. Re-reviewed payment configuration and checkout payment availability (apps/mobile-admin/app/(admin)/payment-methods.tsx, apps/web/src/components/storefront/ogabassey/pages/checkout/components/payment-step-availability.ts) after adding merchant-customizable Pay on Delivery catalog/subtotal rules and grouped checkout eligibility gating. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
       "title": "Checkout payment configuration",
       "status": "code_evidenced",
-      "claim": "Baci implements merchant-configured payment methods, including Paystack, Korapay, Credit Direct and pay on delivery, with country and provider eligibility checks.",
+      "claim": "Baci implements merchant-configured payment methods, including Paystack, Korapay, Credit Direct and pay on delivery (with merchant catalog/subtotal eligibility rules), with country and provider eligibility checks.",
       "limitations": "Not every gateway is enabled by default or available to every merchant. Country, currency, subaccount and provider configuration apply. Oxygen defaults disabled per merchant until enabled in admin payment settings (backfilled true only for enabled production bindings; staging-only bindings stay disabled until toggled). Production storefronts and mobile staging enforce oxygen_enabled, while localhost-only web staging checkout UI remains gated separately until the checkout follow-up (DB workflow start fails closed with 42501). Supports local staging plus a policy-controlled production rollout when runtime and merchant binding are enabled; pilot admission does not establish production readiness. Do not promise settlement timing or activation without live evidence.",
       "source_refs": [
         "apps/web/src/lib/checkout/payment-gateway-availability.ts",

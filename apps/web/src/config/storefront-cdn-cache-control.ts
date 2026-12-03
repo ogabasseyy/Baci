@@ -52,6 +52,11 @@ const CACHEABLE_SELF_HEALING_CDN_CACHE_CONTROL =
   'max-age=300, stale-while-revalidate=86400, stale-if-error=86400';
 const CACHEABLE_PDP_CDN_CACHE_CONTROL =
   'max-age=1800, stale-while-revalidate=86400, stale-if-error=86400';
+// Next.js htmlLimitedBots renders bypass Vercel's PPR shell (`x-vercel-cache: BYPASS`)
+// and emit `Cache-Control: private, no-cache, no-store`. Cloudflare honors
+// `CDN-Cache-Control` over `Cache-Control` without varying by User-Agent, so
+// bot responses MUST send `private, no-store` to prevent poisoning human bfcache.
+const METADATA_BLOCKING_BOT_CDN_CACHE_CONTROL = 'private, no-store';
 const NON_CACHEABLE_BROWSER_CACHE_CONTROL =
   'private, no-store, max-age=0, must-revalidate';
 
@@ -60,6 +65,7 @@ export type StorefrontDocumentCacheKind =
   | 'cacheable-pdp'
   | 'cacheable-self-healing'
   | 'cacheable-vercel-only'
+  | 'metadata-blocking-bot'
   | 'non-cacheable';
 
 export type StorefrontDocumentCacheHeaders = {
@@ -109,6 +115,14 @@ export function buildStorefrontDocumentCacheHeaders(
       cacheControl: CACHEABLE_BROWSER_CACHE_CONTROL,
       vercelCdnCacheControl: CACHEABLE_SELF_HEALING_VERCEL_CDN_CACHE_CONTROL,
       cdnCacheControl: null,
+    };
+  }
+
+  if (kind === 'metadata-blocking-bot') {
+    return {
+      cacheControl: NON_CACHEABLE_BROWSER_CACHE_CONTROL,
+      vercelCdnCacheControl: null,
+      cdnCacheControl: METADATA_BLOCKING_BOT_CDN_CACHE_CONTROL,
     };
   }
 

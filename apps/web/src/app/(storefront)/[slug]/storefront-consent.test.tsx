@@ -16,12 +16,14 @@ import { FAQPageClient } from './(content)/pages/faq/faq-page-client';
 import { PrivacyPageClient } from './(content)/pages/privacy/privacy-page-client';
 import { TermsPageClient } from './(content)/pages/terms/terms-page-client';
 import {
+  expectConfiguredPixelsPresent,
   expectMetaEventsBlocked,
   expectMetaPixelConfigured,
   expectNoPixels,
   merchant,
   revealPrompt,
   shell,
+  triggerDeferredPixels,
   withdrawOptionalConsent,
 } from './storefront-consent-fixtures.test-support';
 import { consentScriptMocks as sdkMocks } from './storefront-consent-script.test-support';
@@ -91,6 +93,9 @@ vi.mock('@/components/storefront/webmcp-storefront-tools', () => ({
 vi.mock('@/components/storefront/deferred-page-view-tracker', () => ({
   DeferredPageViewTracker: () => null,
 }));
+vi.mock('@/lib/posthog/wait-for-lcp', () => ({
+  waitForLcpWindowEnd: vi.fn(async () => undefined),
+}));
 vi.mock('./storefront-layout-renderer', () => ({
   StorefrontLayoutRenderer: ({ children }: { children: ReactNode }) => (
     <>
@@ -110,17 +115,17 @@ describe('storefront consent wiring', () => {
     cleanup();
     vi.restoreAllMocks();
     sdkMocks.onReady.clear();
-    Reflect.deleteProperty(window, 'gtag');
-    Reflect.deleteProperty(window, 'oaiq');
-    Reflect.deleteProperty(window, 'fbq');
-    Reflect.deleteProperty(window, '_fbq');
+    for (const key of ['gtag', 'oaiq', 'fbq', '_fbq']) {
+      Reflect.deleteProperty(window, key);
+    }
     vi.useRealTimers();
   });
 
-  it('waits for Meta readiness, then revokes consent and blocks later events', () => {
+  it('waits for Meta readiness, then revokes consent and blocks later events', async () => {
     render(shell(<main>Product</main>));
-    revealPrompt();
+    await revealPrompt();
     fireEvent.click(screen.getByRole('button', { name: 'Accept All' }));
+    triggerDeferredPixels();
     const fbq = window.fbq as unknown as { queue: unknown[][] };
     expect(screen.getByTestId('facebook-pixel-sdk')).toBeInTheDocument();
     act(() => sdkMocks.onReady.get('facebook-pixel-sdk')?.());
@@ -132,9 +137,9 @@ describe('storefront consent wiring', () => {
     expectMetaEventsBlocked(fbq.queue);
   });
 
-  it('does not initialize or revoke Meta when consent is withdrawn before SDK readiness', () => {
+  it('does not initialize or revoke Meta when consent is withdrawn before SDK readiness', async () => {
     render(shell(<main>Product</main>));
-    revealPrompt();
+    await revealPrompt();
     fireEvent.click(screen.getByRole('button', { name: 'Accept All' }));
     const fbq = window.fbq as unknown as { queue: unknown[][] };
     expect(fbq.queue).toEqual([]);
@@ -145,10 +150,10 @@ describe('storefront consent wiring', () => {
     expect(fbq.queue).toEqual([]);
   });
 
-  it('offers fresh visitors one consent prompt while both configured pixels remain denied', () => {
+  it('offers fresh visitors one consent prompt while both configured pixels remain denied', async () => {
     render(shell(<main>Home</main>));
     expectNoPixels();
-    revealPrompt();
+    await revealPrompt();
     expect(
       screen.getAllByRole('dialog', { name: 'Cookie consent' })
     ).toHaveLength(1);
@@ -156,10 +161,11 @@ describe('storefront consent wiring', () => {
     expect(getStoredConsent()).toBeNull();
   });
 
-  it('releases configured pixels after Accept All and preserves the choice through checkout navigation and remount', () => {
+  it('releases configured pixels after Accept All and preserves the choice through checkout navigation and remount', async () => {
     const view = render(shell(<main>Product</main>));
-    revealPrompt();
+    await revealPrompt();
     fireEvent.click(screen.getByRole('button', { name: 'Accept All' }));
+    triggerDeferredPixels();
     const metaSdk = screen.getByTestId('facebook-pixel-sdk');
     expect(metaSdk).toHaveAttribute(
       'data-src',
@@ -188,23 +194,19 @@ describe('storefront consent wiring', () => {
     act(() => vi.advanceTimersByTime(200));
     view.rerender(shell(<main>Checkout</main>));
     expect(screen.getByText('Checkout')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('dialog', { name: 'Cookie consent' })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Cookie consent' })).toBeNull();
     view.unmount();
     render(shell(<main>Checkout revisited</main>));
-    revealPrompt();
-    expect(
-      screen.queryByRole('dialog', { name: 'Cookie consent' })
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId('facebook-pixel-sdk')).toBeInTheDocument();
-    expect(screen.getByTestId('tiktok-pixel-CT123456789')).toBeInTheDocument();
-    expect(screen.getByTestId('chatgpt-measurement-sdk')).toBeInTheDocument();
+    expectNoPixels();
+    triggerDeferredPixels();
+    await revealPrompt();
+    expect(screen.queryByRole('dialog', { name: 'Cookie consent' })).toBeNull();
+    expectConfiguredPixelsPresent();
   });
 
-  it('keeps advertising denied after Necessary Only and a page reload', () => {
+  it('keeps advertising denied after Necessary Only and a page reload', async () => {
     const view = render(shell(<main>Checkout</main>));
-    revealPrompt();
+    await revealPrompt();
     fireEvent.click(screen.getByRole('button', { name: 'Necessary Only' }));
     expect(getStoredConsent()).toMatchObject({
       analytics: false,
@@ -213,19 +215,19 @@ describe('storefront consent wiring', () => {
     expectNoPixels();
     view.unmount();
     render(shell(<main>Home revisited</main>));
-    revealPrompt();
+    await revealPrompt();
     expect(
       screen.queryByRole('dialog', { name: 'Cookie consent' })
     ).not.toBeInTheDocument();
     expectNoPixels();
   });
 
-  it('keeps the storefront usable and pixels denied when reading consent storage throws', () => {
+  it('keeps the storefront usable and pixels denied when reading consent storage throws', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('Storage denied', 'SecurityError');
     });
     expect(() => render(shell(<main>Browse products</main>))).not.toThrow();
-    revealPrompt();
+    await revealPrompt();
     expect(screen.getByText('Browse products')).toBeInTheDocument();
     expect(
       screen.getByRole('dialog', { name: 'Cookie consent' })
@@ -233,7 +235,7 @@ describe('storefront consent wiring', () => {
     expectNoPixels();
   });
 
-  it('keeps tracking denied and offers retry when saving consent throws', () => {
+  it('keeps tracking denied and offers retry when saving consent throws', async () => {
     const consentEvents = vi.fn();
     const gtag = vi.fn();
     window.gtag = gtag;
@@ -245,7 +247,7 @@ describe('storefront consent wiring', () => {
       });
     try {
       render(shell(<main>Continue shopping</main>));
-      revealPrompt();
+      await revealPrompt();
       fireEvent.click(screen.getByRole('button', { name: 'Accept All' }));
       expect(screen.getByRole('alert')).toHaveTextContent(
         'Unable to save your cookie preferences'
@@ -261,15 +263,13 @@ describe('storefront consent wiring', () => {
       expect(consentEvents).not.toHaveBeenCalled();
       writeConsent.mockRestore();
       fireEvent.click(screen.getByRole('button', { name: 'Accept All' }));
+      triggerDeferredPixels();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(getStoredConsent()).toMatchObject({
         analytics: true,
         marketing: true,
       });
-      expect(screen.getByTestId('facebook-pixel-sdk')).toBeInTheDocument();
-      expect(
-        screen.getByTestId('tiktok-pixel-CT123456789')
-      ).toBeInTheDocument();
+      expectConfiguredPixelsPresent();
     } finally {
       window.removeEventListener('cookie-consent-updated', consentEvents);
     }
@@ -287,11 +287,11 @@ describe('storefront consent wiring', () => {
     ],
     ['contact', <ContactPageClient key="contact" merchant={merchant} />],
     ['faq', <FAQPageClient key="faq" merchant={merchant} faqItems={[]} />],
-  ])('keeps one prompt when navigating from home to generic %s content', (_page, content) => {
+  ])('keeps one prompt when navigating from home to generic %s content', async (_page, content) => {
     const view = render(shell(<main>Home</main>));
-    revealPrompt();
+    await revealPrompt();
     view.rerender(shell(content));
-    revealPrompt();
+    await revealPrompt();
     expect(
       screen.getAllByRole('dialog', { name: 'Cookie consent' })
     ).toHaveLength(1);

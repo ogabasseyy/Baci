@@ -23,9 +23,17 @@ export function readAppConfigSourceWithSplitFallback(projectRoot) {
     'config',
     'development-storefront-expo-config-production.js'
   );
+  const mintegralSkAdPath = path.join(
+    projectRoot,
+    'config',
+    'mintegral-skadnetwork-ids.js'
+  );
   const appConfigSource = readRequiredFile(appConfigPath);
   if (!existsSync(productionConfigPath)) {
     return appConfigSource;
   }
-  return `${appConfigSource}\n${readRequiredFile(productionConfigPath)}`;
+  const extraSkAdSource = existsSync(mintegralSkAdPath)
+    ? `\n${readRequiredFile(mintegralSkAdPath)}`
+    : '';
+  return `${appConfigSource}\n${readRequiredFile(productionConfigPath)}${extraSkAdSource}`;
 }

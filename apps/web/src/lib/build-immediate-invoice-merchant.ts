@@ -16,6 +16,7 @@ export interface ImmediateInvoiceMerchantRow {
   brand_colors?: unknown;
   business_address?: string | null;
   business_name?: string | null;
+  business_type?: string | null;
   cac_rc_number?: string | null;
   email?: string | null;
   legal_entity_name?: string | null;
@@ -41,6 +42,7 @@ export function buildImmediateInvoiceMerchant(
   const showBankDetails = showMerchantBankDetails(orderCurrency);
   return {
     business_name: merchant.business_name || null,
+    business_type: merchant.business_type || null,
     logo_url: merchant.logo_url || null,
     email: merchant.email || merchant.support_email || '',
     phone: merchant.phone || null,

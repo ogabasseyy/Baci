@@ -10,6 +10,13 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
 }));
 
+vi.mock('next/dynamic', async () => {
+  const { createLazyDynamicMock } = await import(
+    './lazy-dynamic-mock.test-support'
+  );
+  return createLazyDynamicMock();
+});
+
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
 }));
@@ -60,6 +67,7 @@ describe('ChatwootWidget disablement', () => {
         <span>storefront</span>
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     const loadedChatwoot = (window as Window & { $chatwoot?: object })
       .$chatwoot;

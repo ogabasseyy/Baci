@@ -53,6 +53,8 @@ interface PaymentStepProps {
     contact: string;
     note: string;
   }) => void;
+  billingCompanyName?: string;
+  setBillingCompanyName?: (v: string) => void;
   dva: { isInitializingDva: boolean };
   newsletterOptIn: boolean;
   setNewsletterOptIn: (v: boolean) => void;
@@ -75,6 +77,9 @@ interface PaymentStepProps {
   redvaultStatus: RedvaultPaymentStatus;
   redvaultSummary: RedvaultQuoteSummary | null;
   redvaultOrderReady: boolean;
+  podEligible?: boolean;
+  podLoading?: boolean;
+  podReasonMessage?: string | null;
 }
 
 export function PaymentStep({
@@ -88,6 +93,8 @@ export function PaymentStep({
   isProcessing,
   isPayForMeValid,
   isDeliveryValid,
+  billingCompanyName,
+  setBillingCompanyName,
   newsletterOptIn,
   setNewsletterOptIn,
   handlePlaceOrder,
@@ -102,6 +109,9 @@ export function PaymentStep({
   redvaultStatus,
   redvaultSummary,
   redvaultOrderReady,
+  podEligible = true,
+  podLoading = false,
+  podReasonMessage = null,
 }: PaymentStepProps) {
   // Paystack (and its DVA-backed bank transfer) settle NGN only — the
   // initialize API rejects them for non-NGN orders with UNSUPPORTED_CURRENCY,
@@ -129,6 +139,8 @@ export function PaymentStep({
     currency,
     orderAmount,
     payableAmount: remainingAmount,
+    podEligible,
+    podLoading,
   });
   const oxygenEligible = isPaymentMethodAvailable({
     paymentMethod: 'oxygen',
@@ -216,15 +228,25 @@ export function PaymentStep({
         redvaultAvailable={redvaultCheckoutAvailable}
         redvaultStatus={redvaultStatus}
         redvaultSummary={redvaultSummary}
+        podEligible={podEligible}
+        podLoading={podLoading}
+        podReasonMessage={podReasonMessage}
+        billingCompanyName={billingCompanyName}
+        setBillingCompanyName={setBillingCompanyName}
       />
 
       {/* Mobile/Inline Place Order Button for Payment Step */}
       <div className="pt-4 lg:hidden">
         {/* Newsletter Opt-in (Mobile) */}
         {!user && (
-          <label className="flex items-start gap-3 cursor-pointer group mb-4 px-1">
+          <label
+            htmlFor="newsletter-mobile-opt-in"
+            className="flex items-start gap-3 cursor-pointer group mb-4 px-1"
+          >
             <div className="relative flex items-center pt-0.5">
               <input
+                id="newsletter-mobile-opt-in"
+                name="newsletterOptIn"
                 type="checkbox"
                 checked={newsletterOptIn}
                 onChange={(e) => setNewsletterOptIn(e.target.checked)}

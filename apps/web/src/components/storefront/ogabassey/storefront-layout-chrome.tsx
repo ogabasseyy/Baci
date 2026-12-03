@@ -1,7 +1,9 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { lazy, Suspense } from 'react';
+import type React from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
+import { useCartSafe } from '@/hooks/cart';
 import type { MerchantData } from '@/hooks/merchant/types';
 import {
   buildMerchantTrustProfile,
@@ -11,6 +13,7 @@ import {
 } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { DeferredShellFeature } from './components/deferred-shell-feature';
 import { GoogleAdManager } from './components/GoogleAdManager';
+import { OfflineNotice } from './components/OfflineNotice';
 import { OgabasseyNavbar as Navbar } from './layout/navbar';
 import {
   type OgabasseyChromeSection,
@@ -93,9 +96,11 @@ function buildSemanticFooterFallbackLinks(
 
 function StorefrontSemanticFooterFallback({
   basePath,
+  footerRef,
   merchant,
 }: {
   basePath: string;
+  footerRef?: React.RefObject<HTMLElement | null>;
   merchant?: MerchantData;
 }) {
   const links = buildSemanticFooterFallbackLinks(basePath, merchant);
@@ -111,6 +116,7 @@ function StorefrontSemanticFooterFallback({
         data-testid="footer-ad-fallback-reserve"
       />
       <footer
+        ref={footerRef}
         aria-label="Semantic storefront footer"
         // Reserves the Ogabassey `<Footer />` height below the pre-footer ad
         // wrapper (`200+900 = 1100px`, `350+560 = 910px`, `350+420 = 770px`).
@@ -142,6 +148,11 @@ export function OgabasseyLayoutChrome({
   section,
 }: OgabasseyLayoutChromeProps) {
   const pathname = usePathname();
+  const cart = useCartSafe();
+  const isCartOpen = cart?.isCartOpen === true;
+  const footerFallbackRef = useRef<HTMLElement | null>(null);
+  const [overlayActivatedByInteraction, setOverlayActivatedByInteraction] =
+    useState(false);
   const resolvedHideNavigation = shouldHideOgabasseyNavigation(
     pathname,
     hideNavigation
@@ -168,19 +179,33 @@ export function OgabasseyLayoutChrome({
         fallback={
           <StorefrontSemanticFooterFallback
             basePath={basePath}
+            footerRef={footerFallbackRef}
             merchant={merchant}
           />
         }
-        timeoutMs={1600}
+        timeoutMs={8000}
+        activateOnIdle={false}
         activateOnInteraction
+        activateOnScroll
+        activateImmediately={isCartOpen}
+        deferTimeoutUntilLcp
         deferInteractionActivationUntilNextPaint
+        viewportTargetRef={footerFallbackRef}
       >
         <Suspense
           fallback={
-            <StorefrontSemanticFooterFallback
-              basePath={basePath}
-              merchant={merchant}
-            />
+            <>
+              <StorefrontSemanticFooterFallback
+                basePath={basePath}
+                merchant={merchant}
+              />
+              {isCartOpen && (
+                <output
+                  aria-label="Loading cart"
+                  className="fixed inset-y-0 right-0 z-[60] w-screen max-w-md bg-[var(--store-background)] shadow-2xl"
+                />
+              )}
+            </>
           }
         >
           <StorefrontDeferredFooterChrome
@@ -193,14 +218,23 @@ export function OgabasseyLayoutChrome({
   }
 
   return (
-    <DeferredShellFeature
-      timeoutMs={2200}
-      activateOnInteraction
-      deferInteractionActivationUntilNextPaint
-    >
-      <Suspense fallback={null}>
-        <StorefrontDeferredOverlayChrome />
-      </Suspense>
-    </DeferredShellFeature>
+    <>
+      <OfflineNotice />
+      <DeferredShellFeature
+        timeoutMs={6000}
+        activateOnIdle={false}
+        activateOnInteraction
+        activateOnScroll
+        deferTimeoutUntilLcp
+        deferInteractionActivationUntilNextPaint
+        onInteractionActivate={() => setOverlayActivatedByInteraction(true)}
+      >
+        <Suspense fallback={null}>
+          <StorefrontDeferredOverlayChrome
+            initialEngaged={overlayActivatedByInteraction}
+          />
+        </Suspense>
+      </DeferredShellFeature>
+    </>
   );
 }

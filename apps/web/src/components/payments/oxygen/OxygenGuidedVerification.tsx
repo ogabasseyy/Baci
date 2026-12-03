@@ -109,6 +109,7 @@ export function OxygenGuidedVerification({
       : 'selfie_link:missing';
     if (!state.kyc) {
       action = 'refresh_kyc';
+      delay = selfieConfirmed ? 20_000 : 0;
     } else if (
       selfieRequired &&
       (!state.selfieUrl || (expiredSelfie && !hostedRenewal)) &&
@@ -163,6 +164,7 @@ export function OxygenGuidedVerification({
     submit,
     hostedRenewal,
     lastUsableSelfie,
+    selfieConfirmed,
   ]);
 
   if (!active || error) return null;

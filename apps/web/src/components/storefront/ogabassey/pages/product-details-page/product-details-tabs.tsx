@@ -1,9 +1,34 @@
+'use client';
+
 import { ArrowRightLeft, Star, User } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import type { ReactNode } from 'react';
 import { formatCanonicalProductConditionLabel } from '@baci/shared/lib';
 import type { OgabasseyPdpDeferredTabProduct } from '@/components/storefront/ogabassey/pdp/deferred-product-payload';
-import { ProductComparisonTable } from '../../components/ProductComparisonTable';
 import type { ProductDetailsActiveTab } from './use-product-details-state';
+
+const ProductComparisonTable = dynamic(
+  () =>
+    import('../../components/ProductComparisonTable').then(
+      (mod) => mod.ProductComparisonTable
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        aria-label="Loading comparison table..."
+        className="animate-pulse space-y-4 py-6"
+      >
+        <div className="h-8 w-1/3 rounded bg-muted" />
+        <div className="h-4 w-full rounded bg-muted" />
+        <div className="h-4 w-5/6 rounded bg-muted" />
+      </div>
+    ),
+  }
+);
 
 interface ProductDetailsTabsProps {
   activeTab: ProductDetailsActiveTab;

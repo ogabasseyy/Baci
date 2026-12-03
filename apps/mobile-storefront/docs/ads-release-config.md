@@ -30,3 +30,7 @@ App ids: Android `ca-app-pub-9332275663101466~8068473535`, iOS `ca-app-pub-93322
 ## Consent order
 
 Google's consent message (UMP) runs before Apple's tracking prompt (`hooks/use-app-tracking-transparency.ts` calls `gatherConsentBeforeTracking`). Keep that order: both stores rejected earlier builds over tracking.
+
+## Mediation activation gate (`app-ads.txt`)
+
+Native mediation adapters (`Meta`, `Pangle`, `AppLovin`, `Mintegral`) are bundled into the storefront binaries ahead of console activation so enabling a network does not require a store binary review. Do **not** map a new bidding partner's ad units in AdMob Mediation Groups until its publisher seller records are live at `https://ogabassey.com/app-ads.txt` (`apps/web/src/app/app-ads.txt/route.ts`).

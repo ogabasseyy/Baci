@@ -44,6 +44,9 @@ interface UseCheckoutPaymentControllerParams {
   items: CartItems;
   merchantId: string;
   merchantSlug: string;
+  podEligible?: boolean;
+  podLoading?: boolean;
+  podReasonMessage?: string | null;
   step: CheckoutStep;
   subtotal: number;
   userId?: string;
@@ -59,13 +62,20 @@ export function useCheckoutPaymentController({
   items,
   merchantId,
   merchantSlug,
+  podEligible = true,
+  podLoading = false,
+  podReasonMessage = null,
   step,
   subtotal,
   userId,
 }: UseCheckoutPaymentControllerParams) {
   const { data: paymentSettings } = useMerchantPaymentSettings();
   const oxygenAvailability = useOxygenCheckoutAvailability(items);
-  const enabledPaymentMethods = getEnabledPaymentMethods(paymentSettings);
+  const rawMethods = getEnabledPaymentMethods(paymentSettings);
+  const enabledPaymentMethods =
+    podEligible && !podLoading
+      ? rawMethods
+      : rawMethods.filter((m) => m !== 'pay_on_delivery');
   const walletOrderAutoDebitEnabled = Boolean(
     paymentSettings?.paystack_enabled &&
       paymentSettings.wallet_paystack_dva_enabled &&
@@ -94,9 +104,8 @@ export function useCheckoutPaymentController({
   const [selectedPayment, setSelectedPaymentState] =
     useState<PaymentMethodType | null>(null);
   const [paymentTab, setPaymentTab] = useState<PaymentTab | null>(null);
-  const [walletSelection, setWalletSelection] = useState<
-    WalletSelection | undefined
-  >(undefined);
+  const [billingCompanyName, setBillingCompanyName] = useState('');
+  const [walletSelection, setWalletSelection] = useState<WalletSelection>();
   const [orderTotals, setOrderTotals] = useState<{
     total: number;
     taxAmount: number;
@@ -121,21 +130,17 @@ export function useCheckoutPaymentController({
       transferMode.clearSelection();
     }
   };
-
   const transferMode = useTransferModeAtSelection(setSelectedPaymentState);
   const handleSelectPaymentMethod = (method: PaymentMethodType) => {
     transferMode.capture(method, walletFundedBankTransferOptionEnabled);
     setSelectedPaymentState(method);
     setPaymentTab(getPaymentTabForMethod(method));
   };
-
   const resetPaymentSelection = () => {
     transferMode.clearSelection();
     setPaymentTab(null);
   };
-
-  // Render-phase adjustment (react.dev): every branch converges, so React
-  // settles on a valid payment selection before commit.
+  // Render-phase adjustment: every branch converges before commit.
   const currentTabMethods = availablePaymentMethods.filter(
     (method) => paymentTab && getPaymentTabForMethod(method) === paymentTab
   );
@@ -160,11 +165,10 @@ export function useCheckoutPaymentController({
   useEffect(() => {
     const fetchTotals = async () => {
       try {
-        const taxRate = getMerchantTaxRate(paymentSettings);
         const result = await calculateCommerce('calculate_order', {
           subtotal,
           shippingFee: deliveryFee,
-          taxRate,
+          taxRate: getMerchantTaxRate(paymentSettings),
           assuranceFee,
         });
         setOrderTotals(result);
@@ -253,10 +257,18 @@ export function useCheckoutPaymentController({
     orderTotals,
     paymentSettings,
     paymentTab,
+    podReasonMessage:
+      paymentSettings?.pay_on_delivery_enabled === true &&
+      !podLoading &&
+      !podEligible
+        ? podReasonMessage
+        : null,
     redvaultAvailable,
     resetPaymentSelection,
     savings,
     selectedPayment,
+    billingCompanyName,
+    setBillingCompanyName,
     setSelectedPayment: handleSelectPaymentMethod,
     setWalletSelection,
     total,

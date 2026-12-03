@@ -169,6 +169,7 @@ export async function cacheInsufficientBalanceResponse({
   customerId,
   lookupId,
   merchantId,
+  paymentCurrency,
   preflightBalance,
   supabase,
   supabaseAdmin,
@@ -177,6 +178,7 @@ export async function cacheInsufficientBalanceResponse({
   customerId: string;
   lookupId: string;
   merchantId: string;
+  paymentCurrency?: 'NGN' | 'USDT';
   preflightBalance?: number;
   supabase: SupabaseClient;
   supabaseAdmin: AdminSupabaseClient;
@@ -184,6 +186,7 @@ export async function cacheInsufficientBalanceResponse({
   let currentBalance = preflightBalance;
   try {
     currentBalance = await readCustomerWalletBalance({
+      ...(paymentCurrency === 'USDT' ? { currency: 'USDT' as const } : {}),
       customerId,
       merchantId,
       supabase,
@@ -195,7 +198,11 @@ export async function cacheInsufficientBalanceResponse({
   const body = errorBody({
     balance: currentBalance,
     code: 'WALLET_INSUFFICIENT',
-    error: 'Insufficient wallet balance',
+    ...(paymentCurrency ? { currency: paymentCurrency } : {}),
+    error:
+      paymentCurrency === 'USDT'
+        ? 'Insufficient USDT wallet balance'
+        : 'Insufficient wallet balance',
     required: amount,
   });
   const { error } = await supabaseAdmin.deletePending(lookupId);

@@ -12,15 +12,15 @@ import { NativeCartAccountPanel } from '@/components/cart/NativeCartAccountPanel
 import PriceChangeModal from '@/components/cart/PriceChangeModal';
 import { SharedCartStatusPanel } from '@/components/cart/SharedCartStatusPanel';
 import { unavailableCartActions } from '@/components/cart/unavailable-cart-actions';
-import { useCartCheckoutRecovery } from '@/components/cart/use-cart-checkout-recovery';
+import { useCartGroupedCheckout } from '@/components/cart/use-cart-grouped-checkout';
 import { useCartNegotiation } from '@/components/cart/use-cart-negotiation';
+import { useCartPodSplit } from '@/components/cart/use-cart-pod-split';
 import { useCartReprice } from '@/components/cart/use-cart-reprice';
 import { useCartScreenItemHandlers } from '@/components/cart/use-cart-screen-item-handlers';
 import { useCartStatusOnly } from '@/components/cart/use-cart-status-only';
 import { warmCheckoutEntry } from '@/components/checkout/checkout-entry-prefetch';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
-import { MODAL_DISMISS_FALLBACK_MS } from '@/constants/modal-dismiss';
 import { useAuthStatus } from '@/hooks/use-auth-guard';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useWarmMerchantPaymentSettings } from '@/hooks/use-warm-merchant-payment-settings';
@@ -42,18 +42,16 @@ export default function CartScreen({
   const queryClient = useQueryClient();
   const colorScheme = (useColorScheme() ?? 'light') as 'light' | 'dark';
   const colors = Colors[colorScheme];
-  const { light: triggerHaptic } = useHaptics();
+  const { light: triggerHaptic, medium: triggerMediumHaptic } = useHaptics();
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
   const [isRetryingCartLoad, setIsRetryingCartLoad] = useState(false);
-  // Keep CART_MPU unmounted until the iOS price-change modal's fade and
-  // native dismissal complete.
-  const [priceChangeDismissed, setPriceChangeDismissed] = useState(true);
 
   const cartStore = useCartStore(
     useShallow((state) => ({
       items: state.items,
       itemCount: state.itemCount,
       subtotal: state.subtotal,
+      addItem: state.addItem,
       updateQuantity: state.updateQuantity,
       removeItem: state.removeItem,
       clearCart: state.clearCart,
@@ -112,17 +110,22 @@ export default function CartScreen({
     triggerHaptic,
   });
 
-  const { recoverCheckout, isPreparing } = useCartCheckoutRecovery(() => {
-    if (isAuthenticated) {
-      router.push('/checkout');
-    } else {
-      setIsIdentityModalOpen(true);
-    }
+  const {
+    checkoutGroupTarget,
+    isPreparing,
+    handleCheckout,
+    handleCheckoutGroup,
+  } = useCartGroupedCheckout({
+    isAuthenticated,
+    triggerHaptic,
+    onRequireIdentity: () => setIsIdentityModalOpen(true),
   });
-  const handleCheckout = () => {
-    triggerHaptic();
-    void recoverCheckout();
-  };
+
+  const podSplit = useCartPodSplit({
+    items,
+    addItem: hasCartLoadError ? undefined : cartStore.addItem,
+    removeItem,
+  });
 
   const handleReturnHome = () => {
     triggerHaptic();
@@ -164,19 +167,6 @@ export default function CartScreen({
     priceChanges.length > 0 ||
     conditionChanges.length > 0 ||
     unavailableLines.length > 0;
-
-  useEffect(() => {
-    if (isPriceChangeVisible) setPriceChangeDismissed(false);
-  }, [isPriceChangeVisible]);
-
-  useEffect(() => {
-    if (isPriceChangeVisible || priceChangeDismissed) return undefined;
-    const fallback = setTimeout(
-      () => setPriceChangeDismissed(true),
-      MODAL_DISMISS_FALLBACK_MS
-    );
-    return () => clearTimeout(fallback);
-  }, [isPriceChangeVisible, priceChangeDismissed]);
 
   const handleRetryCartLoad = () => {
     setIsRetryingCartLoad(true);
@@ -227,6 +217,7 @@ export default function CartScreen({
       <SharedCartStatusPanel />
       <NativeCartAccountPanel />
       <CartLoadedView
+        checkoutGroupTarget={checkoutGroupTarget}
         colorScheme={colorScheme}
         colors={colors}
         enableNegotiationModal={enableNegotiationModal}
@@ -234,6 +225,7 @@ export default function CartScreen({
         grandTotal={grandTotal}
         isPreparingCheckout={isPreparing}
         handleCheckout={handleCheckout}
+        handleCheckoutGroup={handleCheckoutGroup}
         handleClearCart={() => {
           // Intent-to-open fencing: a confirmed clear must never land
           // under an in-flight checkout, even at the cost of one
@@ -250,7 +242,6 @@ export default function CartScreen({
         hasNonNegotiableCartItem={hasNonNegotiableCartItem}
         insetsTop={insets.top}
         isIdentityModalOpen={isIdentityModalOpen}
-        isPriceChangeModalOpen={isPriceChangeVisible || !priceChangeDismissed}
         itemCount={itemCount}
         items={items}
         onBulkNegotiate={openTotalNegotiation}
@@ -273,6 +264,7 @@ export default function CartScreen({
           openItemNegotiation(item);
         }}
         pendingNegotiateItem={pendingNegotiateItem}
+        podSplit={podSplit}
         removeClippedSubviews={Platform.OS === 'android'}
         showNegotiateWarning={showNegotiateWarning}
         toggleAssurance={(itemId) => {
@@ -280,6 +272,7 @@ export default function CartScreen({
           toggleAssurance(itemId);
         }}
         triggerHaptic={triggerHaptic}
+        triggerMediumHaptic={triggerMediumHaptic}
         updateQuantity={updateQuantity}
       />
       <PriceChangeModal
@@ -288,7 +281,6 @@ export default function CartScreen({
         conditionChanges={conditionChanges}
         unavailableLines={unavailableLines}
         onClose={dismissPriceChanges}
-        onDismissed={() => setPriceChangeDismissed(true)}
         colors={colors}
       />
     </>

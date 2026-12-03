@@ -1,14 +1,14 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Stack } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, Text, View } from 'react-native';
 import { AdSlot } from '@/components/ads/AdSlot';
 import { GoogleLogo } from '@/components/icons/GoogleLogo';
 import { SuccessIcon } from '@/components/icons/SuccessIcon';
 import { PermissionModal } from '@/components/ui/PermissionModal';
 import Colors, { BRAND } from '@/constants/Colors';
 import { OrderSuccessNextSteps } from './OrderSuccessNextSteps';
+import { OrderSuccessRemainingCartSlot } from './OrderSuccessRemainingCartNotice';
+import { OrderSuccessScroll } from './OrderSuccessScroll';
 import type { OrderSuccessViewProps } from './OrderSuccessView.types';
 import { orderSuccessStyles as styles } from './order-success.styles';
 import {
@@ -22,6 +22,7 @@ export function OrderSuccessView({
   deliveryEstimate,
   isDark,
   onContinueShopping,
+  onCheckoutRemaining,
   onLeaveGoogleReview,
   onPermissionDeny,
   onPermissionGrant,
@@ -30,6 +31,7 @@ export function OrderSuccessView({
   orderNumber,
   paymentMethod,
   reference,
+  remainingCartCount,
   isCommercialDocument = false,
   isDocumentLoading = false,
   isPaid = false,
@@ -155,6 +157,13 @@ export function OrderSuccessView({
                 : undefined
             }
           />
+          {!oxygenPlanConfirmed ? (
+            <OrderSuccessRemainingCartSlot
+              colors={colors}
+              remainingCartCount={remainingCartCount}
+              onCheckoutRemaining={onCheckoutRemaining}
+            />
+          ) : null}
           <View style={styles.actions}>
             {onViewDocument && successTone.documentLabel ? (
               <Pressable
@@ -262,32 +271,5 @@ export function OrderSuccessView({
         />
       ) : null}
     </>
-  );
-}
-
-function OrderSuccessScroll({
-  embedded,
-  color,
-  children,
-}: {
-  embedded: boolean;
-  color: string;
-  children: ReactNode;
-}) {
-  // OxygenCheckoutScreen already provides the theme and outer ScrollView.
-  if (embedded) return <SafeAreaView edges={['top']}>{children}</SafeAreaView>;
-  return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: color }]}
-      edges={['top', 'left', 'right']}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        bounces={false}
-      >
-        {children}
-      </ScrollView>
-    </SafeAreaView>
   );
 }

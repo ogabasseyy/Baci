@@ -8,10 +8,12 @@ import {
   logger,
   otherReference,
   reference,
+  removeItem,
   stored,
   trackError,
   useCartStore,
 } from './deferred-bank-offer-cart.test-utils';
+import { recordScopedOrderCartCleanup } from './scoped-order-cart-cleanup';
 
 it.each([
   'new checkout',
@@ -295,4 +297,19 @@ it('distinguishes a cleanup marker write failure from a cart clear failure', asy
       { operation: 'cleanup', stage: 'mark_consumed' },
     ],
   ]);
+});
+
+it('removes only recorded subset lines and preserves unpurchased items when clearing a partial checkout', async () => {
+  const identity = deferredBankOfferCart.capture() as string;
+  await deferredBankOfferCart.remember('order-subset', reference, identity);
+  recordScopedOrderCartCleanup('order-subset', ['line-1']);
+
+  await deferredBankOfferCart.clearIfUnchanged(
+    'order-subset',
+    reference,
+    () => true
+  );
+
+  expect(removeItem).toHaveBeenCalledWith('line-1');
+  expect(clearCart).not.toHaveBeenCalled();
 });

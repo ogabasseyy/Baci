@@ -9,10 +9,7 @@ import {
   confirmGiftCardPilot,
   issueGiftCardPilotQuote,
 } from '@/lib/gift-cards/pilot-wallet';
-import {
-  getGiftCardPilotConfig,
-  PILOT_SUPPLIER_USD,
-} from '@/lib/gift-cards/pilot-wallet-config';
+import { getGiftCardPilotConfig } from '@/lib/gift-cards/pilot-wallet-config';
 import { createClient } from '@/lib/supabase/server';
 
 type PilotWalletState =
@@ -41,7 +38,8 @@ export async function runPilotWalletAction(
 ): Promise<PilotWalletState> {
   const config = getGiftCardPilotConfig();
   const unavailable = 'The gift card pilot is currently unavailable.';
-  if (!config) return { status: 'error', message: unavailable };
+  if (!config || form.get('productId') !== config.productId)
+    return { status: 'error', message: unavailable };
 
   const dependencies = {
     async getUserId() {
@@ -49,7 +47,7 @@ export async function runPilotWalletAction(
       const { data, error } = await supabase.auth.getUser();
       return error ? undefined : data.user?.id;
     },
-    readPetrockOffer: () => readPilotPetrockOffer(PILOT_SUPPLIER_USD),
+    readPetrockOffer: () => readPilotPetrockOffer(config.productId),
     issue: issueAuthenticatedGiftCardQuote,
     confirm: confirmAuthenticatedGiftCardQuote,
   };

@@ -13,7 +13,7 @@ export type CartCheckoutReviewStatus =
   | 'error';
 
 /** Preparation reviews one exact tenant, session and revision; it never submits an order. */
-export function useCartCheckoutSnapshot() {
+export function useCartCheckoutSnapshot(selectedLineIds?: string[]) {
   const enabled = useNativeSharedCartStore((state) => state.enabled);
   const snapshot = useNativeSharedCartStore((state) => state.snapshot);
   const owner = useNativeSharedCartStore((state) => state.accountUserId);
@@ -32,6 +32,13 @@ export function useCartCheckoutSnapshot() {
   const merchantId = snapshot?.merchantId;
   const version = snapshot?.version;
   const offerKey = JSON.stringify(snapshot);
+  const isEmptySubset =
+    selectedLineIds !== undefined && selectedLineIds.length === 0;
+  const selectedLineIdsKey = isEmptySubset
+    ? '__empty__'
+    : selectedLineIds && selectedLineIds.length > 0
+      ? [...selectedLineIds].sort().join(',')
+      : '';
   const key = JSON.stringify([
     enabled,
     owner,
@@ -39,6 +46,8 @@ export function useCartCheckoutSnapshot() {
     cartId,
     version,
     offerKey,
+    isEmptySubset,
+    selectedLineIdsKey,
   ]);
   const latest = useRef(key);
   // Advance only after commit so an interrupted render cannot
@@ -67,7 +76,14 @@ export function useCartCheckoutSnapshot() {
     setSessionExpiresAt(null);
     setSessionExpired(false);
     useNativeSharedCartStore.setState({ checkoutReview: null });
-    if (!enabled || !cartId || !merchantId || !version || !prepare) {
+    if (
+      !enabled ||
+      !cartId ||
+      !merchantId ||
+      !version ||
+      !prepare ||
+      isEmptySubset
+    ) {
       setStatus('idle');
       return () => {
         active = false;
@@ -79,7 +95,12 @@ export function useCartCheckoutSnapshot() {
     setStatus('reviewing');
     void (async () => {
       try {
-        const result = await prepare(operationId);
+        const lineIds = selectedLineIdsKey
+          ? selectedLineIdsKey.split(',')
+          : undefined;
+        const result = lineIds
+          ? await prepare(operationId, lineIds)
+          : await prepare(operationId);
         if (!current()) return;
         if (
           result.snapshot.cartId !== cartId ||
@@ -116,6 +137,8 @@ export function useCartCheckoutSnapshot() {
     cartId,
     version,
     offerKey,
+    isEmptySubset,
+    selectedLineIdsKey,
     prepare,
     refresh,
     key,

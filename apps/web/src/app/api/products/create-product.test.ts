@@ -27,6 +27,16 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
   getMerchantForApiRequest: mocks.getMerchantForApiRequest,
 }));
 
+vi.mock('@/lib/merchant-feature-gates', async () => {
+  const actual = await vi.importActual<
+    typeof import('@/lib/merchant-feature-gates')
+  >('@/lib/merchant-feature-gates');
+  return {
+    ...actual,
+    requireProductCreationAccess: vi.fn().mockResolvedValue(null),
+  };
+});
+
 vi.mock('@/lib/embeddings', () => ({
   getProductEmbeddingText: mocks.getProductEmbeddingText,
 }));

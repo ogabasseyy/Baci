@@ -21,6 +21,11 @@ export interface CheckoutScreenProps extends OxygenCheckoutSlots {
     onReturnToCart: () => void;
     merchantName?: string | null;
     formatCurrency: (amount: number) => string;
+    checkoutGroupBanner?: {
+      group: 'pod' | 'prepaid';
+      activeCount: number;
+      remainingCount: number;
+    } | null;
   };
   auth: ComponentProps<typeof CheckoutAuthModal>;
   overlays: Omit<
@@ -64,6 +69,33 @@ export function CheckoutScreen({
       />
       <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <CheckoutPageHeading />
+        {page.checkoutGroupBanner && (
+          <div
+            role="status"
+            className="mb-4 rounded-2xl border border-store-primary/25 bg-store-primary/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-store-background-text"
+          >
+            <span>
+              Checking out{' '}
+              <strong>
+                {page.checkoutGroupBanner.activeCount}{' '}
+                {page.checkoutGroupBanner.group === 'pod'
+                  ? 'Pay on Delivery'
+                  : 'online-only'}{' '}
+                {page.checkoutGroupBanner.activeCount === 1 ? 'item' : 'items'}
+              </strong>{' '}
+              — {page.checkoutGroupBanner.remainingCount}{' '}
+              {page.checkoutGroupBanner.remainingCount === 1 ? 'item' : 'items'}{' '}
+              will remain in your cart.
+            </span>
+            <button
+              type="button"
+              onClick={page.onReturnToCart}
+              className="font-bold text-store-primary underline underline-offset-2 hover:opacity-85 transition-opacity"
+            >
+              Switch group
+            </button>
+          </div>
+        )}
         {oxygenStep
           ? oxygenMobileSummary && (
               <div className="lg:hidden">{oxygenMobileSummary}</div>

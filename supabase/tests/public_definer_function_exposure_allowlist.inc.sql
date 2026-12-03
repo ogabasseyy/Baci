@@ -210,6 +210,8 @@ SELECT * FROM (VALUES
    'public storefront/feed read; anon-safe projection'),
   ('public.resolve_storefront_auth_merchant(text)',
    'public storefront/feed read; anon-safe projection'),
+  ('public.resolve_storefront_cart_preview_merchant(uuid)',
+   'public storefront/feed read; published-only anon-safe projection for UUID preview cart origins'),
   ('public.resolve_storefront_custom_domain(text)',
    'public storefront/feed read; anon-safe projection'),
   ('public.resolve_storefront_domain_slug(text)',
@@ -259,6 +261,10 @@ SELECT * FROM (VALUES
   ('public.chat_event_mark_push_dispatch(text,bigint,uuid,text,uuid)',
    'signed chat push flow; action-bound HMAC proof verified in the body, no service role'),
   ('public.oxygen_storefront_pilot_available(uuid)',
-   'public storefront/feed read; anon-safe boolean display hint when mode=open')
+   'public storefront/feed read; anon-safe boolean display hint when mode=open'),
+  ('public.check_pay_on_delivery_catalog_eligibility_v1(uuid,jsonb,text,numeric)',
+   'public storefront/feed read; anon-safe POD catalog eligibility projection'),
+  ('public.set_storefront_order_billing_company(uuid,uuid,text,text)',
+   'guest or bearer flow; tracking token verified in the body, 10-minute invoice creation window')
 ) AS allowlist(signature, reason);
 ALTER TABLE definer_exposure_allowlist ADD PRIMARY KEY (signature);

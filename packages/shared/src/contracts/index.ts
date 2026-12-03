@@ -12,6 +12,7 @@ export * from './merchant-agent';
 export * from './merchant-settings';
 export * from './merchant-trust-profile';
 export * from './orders';
+export * from './pay-on-delivery';
 export * from './payment-method-settings';
 export * from './piggyvest-cancellation-recovery';
 export * from './piggyvest-cancellation-review';

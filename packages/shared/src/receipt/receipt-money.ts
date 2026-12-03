@@ -13,6 +13,7 @@ export type VatBreakdownOrder = Pick<
   ReceiptOrder,
   | 'currency'
   | 'discount_amount'
+  | 'gift_wrapping_fee'
   | 'shipping_fee'
   | 'subtotal'
   | 'tax_amount'
@@ -73,7 +74,12 @@ function almostEqual(left: number, right: number): boolean {
 }
 
 function getTaxExclusiveTotal(order: VatBreakdownOrder): number {
-  return order.subtotal - order.discount_amount + order.shipping_fee;
+  return (
+    order.subtotal -
+    order.discount_amount +
+    order.shipping_fee +
+    (order.gift_wrapping_fee ?? 0)
+  );
 }
 
 function getIncludedTaxAmount(total: number, taxRate: number): number {
@@ -151,10 +157,7 @@ export function shouldShowVatLine(
   order: VatBreakdownOrder,
   merchant: VatBreakdownMerchant
 ): boolean {
-  if (
-    merchant.vat_registration_status !== 'registered' ||
-    order.tax_amount <= 0
-  ) {
+  if (order.tax_amount <= 0) {
     return false;
   }
 
@@ -173,7 +176,11 @@ export function getReceiptDisplaySubtotal(
   }
 
   const displaySubtotal =
-    order.total - order.tax_amount - order.shipping_fee + order.discount_amount;
+    order.total -
+    order.tax_amount -
+    order.shipping_fee -
+    (order.gift_wrapping_fee ?? 0) +
+    order.discount_amount;
   return displaySubtotal >= 0 ? displaySubtotal : order.subtotal;
 }
 

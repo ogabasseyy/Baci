@@ -2,7 +2,7 @@ const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
 type BoundedJsonBodyResult =
   | { body: unknown; ok: true }
-  | { ok: false; reason: 'invalid_json' | 'too_large' };
+  | { ok: false; reason: 'invalid_json' | 'read_failed' | 'too_large' };
 
 export async function readBoundedJsonBody(
   request: Request,
@@ -34,7 +34,7 @@ export async function readBoundedJsonBody(
       chunks.push(value);
     }
   } catch {
-    return { ok: false, reason: 'invalid_json' };
+    return { ok: false, reason: 'read_failed' };
   }
 
   let bytes: Uint8Array;

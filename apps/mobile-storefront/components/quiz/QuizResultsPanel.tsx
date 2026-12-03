@@ -216,8 +216,13 @@ export function QuizResultsPanel({
               </Text>
             ) : null}
             {/* No wrapper: when the ad withholds itself the slot renders
-                nothing, so it leaves no empty gap in the card. */}
-            {lifecycle === 'pending_results' &&
+                nothing, so it leaves no empty gap in the card. Keep it visible
+                on final standings for non-winners while keeping prize-claim
+                cards distraction-free. */}
+            {(lifecycle === 'pending_results' ||
+              (lifecycle === 'final' &&
+                !(v2Result?.availability === 'final' && v2Result.prizeClaim) &&
+                !simulatedPrize)) &&
             v2Result?.availability !== 'unavailable'
               ? adSlot
               : null}

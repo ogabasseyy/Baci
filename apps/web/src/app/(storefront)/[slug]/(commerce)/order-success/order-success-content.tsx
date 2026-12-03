@@ -24,6 +24,7 @@ import {
   buildOrderSuccessCopy,
   resolveInvoicePresentation,
 } from './order-success-presentation';
+import { OrderSuccessRemainingCartSlot } from './order-success-remaining-cart-slot';
 import { OrderSuccessStatusIcon } from './order-success-status-icon';
 import { OrderSuccessTrackLink } from './order-success-track-link';
 import { useBnplSettlement } from './use-bnpl-settlement';
@@ -70,7 +71,9 @@ export function OrderSuccessContent() {
   const getHref = (path: string) =>
     path.startsWith('http')
       ? path
-      : `${basePath || ''}${path === '/' ? '' : path}`;
+      : path === '/'
+        ? basePath || '/'
+        : `${basePath || ''}${path}`;
 
   useEffect(() => {
     if (!isReady || !orderId) {
@@ -225,6 +228,10 @@ export function OrderSuccessContent() {
               order={order}
             />
           )}
+          <OrderSuccessRemainingCartSlot
+            getHref={getHref}
+            show={hasValidatedOrder && !isCancelled}
+          />
 
           <div className="flex flex-col gap-3">
             {hasRecoveryState && (

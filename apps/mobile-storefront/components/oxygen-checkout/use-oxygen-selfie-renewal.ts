@@ -10,8 +10,8 @@ type Options = {
   enabled: boolean;
   blocked: boolean;
   workflowId: string;
-  client: OxygenClient;
-  controller: OxygenWorkflowController;
+  client: Pick<OxygenClient, 'selfieStatus'>;
+  controller: Pick<OxygenWorkflowController, 'execute' | 'getState'>;
 };
 /** One automatic renewal per mounted checkout; at most two explicit retries. */
 export function useOxygenSelfieRenewal(options: Options) {
@@ -84,6 +84,13 @@ export function useOxygenSelfieRenewal(options: Options) {
       )
         return;
       if (result.confirmed) {
+        const latestSnapshot = p.controller.getState?.()?.snapshot;
+        if (
+          latestSnapshot &&
+          (latestSnapshot.pending ||
+            latestSnapshot.state.kyc?.selfie_status === 'DONE')
+        )
+          return;
         await p.controller.execute({ action: 'refresh_kyc' });
         if (p.controller.getState().error)
           throw new Error('Status unavailable');

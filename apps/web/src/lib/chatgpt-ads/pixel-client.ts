@@ -22,16 +22,22 @@ function queue(): PixelQueue | undefined {
 export function setChatgptMeasurementConsent(allowed: boolean): void {
   queue()?.('consent', allowed);
 }
+const CHATGPT_PIXEL_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+export function isValidChatgptPixelId(pixelId: string): boolean {
+  return CHATGPT_PIXEL_ID_PATTERN.test(pixelId);
+}
+
 export function initializeChatgptPixel(
   pixelId: string,
   allowed: boolean
 ): void {
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(pixelId)) return;
+  if (!isValidChatgptPixelId(pixelId)) return;
   const pixel = queue();
   pixel?.('consent', allowed);
   pixel?.('init', { pixelId });
 }
 export function measureChatgptPage(pixelId: string): void {
-  if (!isAnalyticsAllowed()) return;
+  if (!isValidChatgptPixelId(pixelId) || !isAnalyticsAllowed()) return;
   queue()?.('measureSingle', pixelId, 'page_viewed', { type: 'contents' });
 }

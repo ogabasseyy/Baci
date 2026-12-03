@@ -209,3 +209,57 @@ it('shows the reported statement review while eligibility is pending', () => {
     })
   ).toBeVisible();
 });
+
+it('defers competing refresh_kyc on mount and still polls after 20s if selfie_status remains PROCESSING', async () => {
+  vi.useFakeTimers();
+  try {
+    const submit = vi.fn().mockResolvedValue(true);
+    render(
+      <OxygenSelfieConfirmedContext.Provider value={base.workflowId}>
+        <OxygenGuidedVerification
+          snapshot={{
+            ...base,
+            stage: 'kyc_required',
+            state: {
+              validated: true,
+              kyc: { ...kyc, selfie_status: 'PROCESSING' },
+              selfieUrl: 'https://verify.example/selfie',
+            },
+          }}
+          busy={false}
+          error=""
+          submit={submit}
+        />
+      </OxygenSelfieConfirmedContext.Provider>
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(submit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(submit).toHaveBeenCalledExactlyOnceWith({ action: 'refresh_kyc' });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('defers initial refresh_kyc by 20s when selfie is confirmed before kyc snapshot arrives', async () => {
+  vi.useFakeTimers();
+  try {
+    const submit = vi.fn().mockResolvedValue(true);
+    render(
+      <OxygenSelfieConfirmedContext.Provider value={base.workflowId}>
+        <OxygenGuidedVerification
+          snapshot={base}
+          busy={false}
+          error=""
+          submit={submit}
+        />
+      </OxygenSelfieConfirmedContext.Provider>
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(submit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(submit).toHaveBeenCalledExactlyOnceWith({ action: 'refresh_kyc' });
+  } finally {
+    vi.useRealTimers();
+  }
+});

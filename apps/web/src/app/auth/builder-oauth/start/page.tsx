@@ -69,12 +69,6 @@ async function BuilderOnboarding({ searchParams }: StartProps) {
             Verify email
           </button>
         </form>
-        {error === 'connection' && (
-          <p role="alert">
-            Baci could not finish connecting. Send a new verification email to
-            continue.
-          </p>
-        )}
         {error === 'delivery' && (
           <p role="alert">
             Baci could not send the email. Try again in a few minutes.
@@ -108,7 +102,9 @@ async function BuilderOnboarding({ searchParams }: StartProps) {
       <>
         <h1 className="text-2xl font-semibold">Setup could not continue</h1>
         <p role="alert">
-          Start a new connection from ChatGPT in a few minutes to try again.
+          {error === 'connection'
+            ? 'Start a new connection from ChatGPT to try again.'
+            : 'Start a new connection from ChatGPT in a few minutes to try again.'}
         </p>
       </>
     );

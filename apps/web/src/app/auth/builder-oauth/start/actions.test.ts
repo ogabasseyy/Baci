@@ -211,12 +211,14 @@ it('declines without sending a verification email or advancing authorization', a
   expect(mocks.authorizeVerifiedOnboarding).not.toHaveBeenCalled();
 });
 
-it('preserves the existing approval if the broker cannot confirm receipt', async () => {
+it('requires a fresh ChatGPT connection if the broker cannot confirm receipt', async () => {
   mocks.authorizeVerifiedOnboarding.mockResolvedValueOnce(null);
   await expect(
     verifyBuilderOnboardingEmail(form({ code: '123456' }))
-  ).rejects.toThrow('stage=verify&error=connection');
-  expect(mocks.clearOnboardingFlow).not.toHaveBeenCalled();
+  ).rejects.toThrow('/auth/builder-oauth/start?error=connection');
+  expect(mocks.clearOnboardingFlow).toHaveBeenCalledOnce();
+  expect(mocks.setCookie).not.toHaveBeenCalled();
+  expect(mocks.signInWithOtp).not.toHaveBeenCalled();
 });
 
 it('can send a replacement verification email for an approved flow without repeating account creation', async () => {

@@ -110,8 +110,10 @@ export async function verifyBuilderOnboardingEmail(form: FormData) {
     supabase,
     user.id
   );
-  if (!destination) redirect(`${verifyPath}&error=connection`);
   await clearOnboardingFlow();
+  // The broker may have accepted the receipt before its response was lost.
+  // Restart with a fresh OAuth state instead of retrying the same approval.
+  if (!destination) redirect(`${ONBOARDING_PATH}?error=connection`);
   await continueBuilderOAuth({
     kind: 'onboarding-callback',
     value: destination,

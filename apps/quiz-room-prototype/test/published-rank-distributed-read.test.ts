@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { QuizLeaderboardApiResponse } from '../src/contracts';
 import { createEmptyControlState } from '../src/control-state';
+import worker from '../src/index';
 import { LiveRankIndexEngine } from '../src/live-rank';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
 import {
@@ -176,7 +177,6 @@ async function setup(eventId: string) {
     LIVE_RANK_INDEX: readNamespace(legacyRank),
     QUIZ_PUBLISHED_RANK_REPLICA: replica.namespace,
   };
-  const { default: worker } = await import('../src/index');
   async function read(index: number) {
     const entry = submission(eventId, index);
     const token = await signBearerJwt(

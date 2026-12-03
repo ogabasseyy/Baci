@@ -92,11 +92,19 @@ export class PublishedRankLocators {
     );
   }
 
+  projectionGroupVersion(eventId: string, group: string): number | undefined {
+    return this.storage.exec<{ version: number }>(
+      'SELECT version FROM live_rank_locator_groups WHERE event_id=? AND group_id=?',
+      eventId,
+      group
+    ).rows[0]?.version;
+  }
+
   projectionGroup(eventId: string, group: string): RankLocatorGroup {
     return Object.fromEntries(
       this.storage
         .exec<LocatorRow>(
-          'SELECT customer_id,merchant_id,attempt_id,score,elapsed_ms,submitted_at_ms FROM live_published_locators WHERE event_id=? AND substr(suffix,-2)=?',
+          'SELECT customer_id,merchant_id,attempt_id,score,elapsed_ms,submitted_at_ms FROM live_published_locators WHERE event_id=? AND substr(suffix,-2)=? ORDER BY customer_id',
           eventId,
           group
         )

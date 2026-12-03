@@ -6,7 +6,12 @@ import {
 } from './contracts';
 import type { QuizControlStateStore } from './control-state';
 import { sha256Hex } from './crypto';
+import type { LiveRankOrderingKey } from './live-rank';
 import { binarySearchEntries, findRangeIndexForKey } from './live-rank-order';
+import {
+  findPublishedRankRange,
+  type RangeDirectoryEntry,
+} from './published-rank-directory';
 import {
   locatorGroup,
   type PublishedRankEntry,
@@ -74,6 +79,24 @@ async function renderEntry(
     status: row.attemptStatus,
     submittedAt: new Date(row.submittedAtMs).toISOString(),
     totalTimeSeconds: row.elapsedMs / 1000,
+  };
+}
+
+function resolveRange(
+  manifest: PublishedRankProjection,
+  locator: LiveRankOrderingKey,
+  readPage: (key: string, version: number) => Promise<RangeDirectoryEntry[]>
+) {
+  if (manifest.rangeDirectory)
+    return findPublishedRankRange(manifest.rangeDirectory, locator, readPage);
+
+  const ranges = manifest.ranges ?? [];
+  const range = ranges[findRangeIndexForKey(ranges, locator)];
+  if (!range) return null;
+  return {
+    key: `range:${range.rangeId}`,
+    version: range.version,
+    prefixBeforeCount: range.prefixBeforeCount,
   };
 }
 
@@ -153,11 +176,12 @@ export async function readPublishedRank(options: {
     if (Object.hasOwn(locators, customerId)) {
       const locator = locators[customerId];
       if (!locator) projectionUnavailable();
-      const range =
-        manifest.ranges[findRangeIndexForKey(manifest.ranges, locator)];
+      const range = await resolveRange(manifest, locator, (key, version) =>
+        readPart<RangeDirectoryEntry[]>(key, version)
+      );
       if (!range) projectionUnavailable();
       const rows = await readPart<PublishedRankEntry[]>(
-        `range:${range.rangeId}`,
+        range.key,
         range.version
       );
       const position = binarySearchEntries(rows, locator);

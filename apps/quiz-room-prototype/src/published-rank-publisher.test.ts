@@ -87,3 +87,58 @@ it('replays a durable interrupted generation before exposing any manifest', asyn
   ).toHaveLength(RANK_MANIFEST_LANES);
   expect(publisher.hasPending(eventId)).toBe(false);
 });
+
+it('rebuilds lazily when a stalled renewal could have crossed the replica idle deadline', async ({
+  onTestFinished,
+}) => {
+  const db = new NodeSqliteAdapter();
+  onTestFinished(() => db.close());
+  const engine = new LiveRankIndexEngine({
+    storage: db,
+    projectionEnabled: true,
+  });
+  const fetch = vi.fn(
+    async (_url: string, _init?: RequestInit) =>
+      new Response(null, { status: 200 })
+  );
+  const replicas = {
+    idFromName: (id: string) => id,
+    get: () => ({ fetch }),
+  } as unknown as RankProjectionNamespace;
+  const publisher = new PublishedRankPublisher(db, replicas);
+  const eventId = 'event';
+  publisher.prepare(
+    eventId,
+    engine.getProjectionSource(eventId),
+    'policy',
+    1_000
+  );
+  await publisher.advance(eventId, 1_000);
+  fetch.mockClear();
+
+  const renewalAt = 1_000 + 12 * 60 * 60 * 1000;
+  publisher.prepare(
+    eventId,
+    engine.getProjectionSource(eventId),
+    'policy',
+    renewalAt
+  );
+  expect(publisher.hasPending(eventId)).toBe(true);
+  const afterExpiry = renewalAt + 12 * 60 * 60 * 1000;
+  await publisher.advance(eventId, afterExpiry);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(publisher.hasPending(eventId)).toBe(false);
+
+  publisher.prepare(
+    eventId,
+    engine.getProjectionSource(eventId),
+    'policy',
+    afterExpiry
+  );
+  await publisher.advance(eventId, afterExpiry);
+  expect(fetch).toHaveBeenCalledTimes(RANK_MANIFEST_LANES);
+  expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({
+    key: 'manifest',
+    version: 2,
+  });
+});

@@ -6,8 +6,10 @@ import type {
   LiveRankRangeMeta,
 } from './live-rank';
 
+import type { RangeDirectoryEntry } from './published-rank-directory';
+
 export const RANK_MANIFEST_LANES = 16;
-const RANK_COMPONENT_LANES = 128;
+export const RANK_COMPONENT_LANES = 128;
 
 export type PublishedRankEntry = Omit<LiveRankEntry, 'userId'>;
 
@@ -26,6 +28,7 @@ export interface PublishedRankProjection {
   moderationKey: string;
   top100: { rank: number; entry: PublishedRankEntry }[];
   ranges: Omit<LiveRankRangeMeta, 'minKey'>[];
+  rangeDirectory?: RangeDirectoryEntry[];
   locatorVersions: Record<string, number>;
 }
 
@@ -62,6 +65,15 @@ export function rankProjectionStub(
   const role = key === 'manifest' ? 'rank-manifest' : 'rank-part';
   const lane =
     key === 'manifest' ? manifestLane : laneOf(key, RANK_COMPONENT_LANES);
+  return rankProjectionLaneStub(ns, role, eventId, lane);
+}
+
+export function rankProjectionLaneStub(
+  ns: RankProjectionNamespace,
+  role: 'rank-manifest' | 'rank-part',
+  eventId: string,
+  lane: number
+) {
   const id = ns.idFromName(JSON.stringify([role, eventId, lane]));
   return ns.get(id, { locationHint: 'weur' });
 }

@@ -1,5 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  rankReplicaQuerySchema,
+  rankReplicaRenewSchema,
+  rankReplicaStageSchema,
+} from './schemas/published-rank-replica';
+import {
   type CloudflareDoStorageLike,
   CloudflareSqlStorageAdapter,
 } from './sqlite-adapter';
@@ -10,14 +15,6 @@ export const PUBLISHED_RANK_LANE_IDLE_MS = 24 * 60 * 60 * 1000;
 
 const MANIFEST_KEY = 'manifest';
 const encoder = new TextEncoder();
-
-function validKey(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= 256;
-}
-
-function validVersion(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
-}
 
 function error(status: number, message: string) {
   return Response.json({ error: message }, { status });
@@ -52,6 +49,9 @@ export class PublishedRankReplicaDO extends DurableObject<unknown> {
     if (request.method === 'POST' && url.pathname === '/internal/stage') {
       return this.stage(request);
     }
+    if (request.method === 'POST' && url.pathname === '/internal/renew') {
+      return this.renew(request);
+    }
     const latest = url.pathname === '/internal/latest';
     if (
       request.method !== 'GET' ||
@@ -60,18 +60,16 @@ export class PublishedRankReplicaDO extends DurableObject<unknown> {
       return error(404, 'Published rank part not found');
     }
 
-    const eventId = url.searchParams.get('eventId');
-    const key = latest ? MANIFEST_KEY : url.searchParams.get('key');
     const rawVersion = url.searchParams.get('version');
-    const version =
-      rawVersion && /^\d+$/.test(rawVersion) ? Number(rawVersion) : Number.NaN;
-    if (
-      !validKey(eventId) ||
-      !validKey(key) ||
-      (!latest && !validVersion(version))
-    ) {
-      return error(400, 'Invalid published rank part query');
-    }
+    const parsed = rankReplicaQuerySchema.safeParse({
+      eventId: url.searchParams.get('eventId'),
+      key: latest ? MANIFEST_KEY : url.searchParams.get('key'),
+      latest,
+      version:
+        rawVersion && /^\d+$/.test(rawVersion) ? Number(rawVersion) : undefined,
+    });
+    if (!parsed.success) return error(400, 'Invalid published rank part query');
+    const { eventId, key } = parsed.data;
 
     const now = Date.now();
     const active = this.storage.exec(
@@ -80,7 +78,7 @@ export class PublishedRankReplicaDO extends DurableObject<unknown> {
       now
     ).rows[0];
     if (!active) return error(404, 'Published rank part not found');
-    const part = latest
+    const part = parsed.data.latest
       ? this.storage.exec<{ payload: string }>(
           `SELECT payload FROM published_rank_parts
            WHERE event_id = ? AND part_key = ? ORDER BY version DESC LIMIT 1`,
@@ -93,13 +91,36 @@ export class PublishedRankReplicaDO extends DurableObject<unknown> {
            AND (expires_at IS NULL OR expires_at > ?)`,
           eventId,
           key,
-          version,
+          parsed.data.version,
           now
         ).rows[0];
     if (!part) return error(404, 'Published rank part not found');
     return new Response(part.payload, {
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
     });
+  }
+
+  private async renew(request: Request): Promise<Response> {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return error(400, 'Invalid published rank renewal JSON');
+    }
+    const parsed = rankReplicaRenewSchema.safeParse(body);
+    if (!parsed.success) return error(400, 'Invalid published rank renewal');
+    const { eventId } = parsed.data;
+
+    const now = Date.now();
+    const active = this.storage.exec<{ event_id: string }>(
+      `UPDATE published_rank_events SET expires_at = ?
+       WHERE event_id = ? AND expires_at > ? RETURNING event_id`,
+      now + PUBLISHED_RANK_LANE_IDLE_MS,
+      eventId,
+      now
+    ).rows[0];
+    if (active) await this.schedulePurge();
+    return Response.json({ ok: true });
   }
 
   private async stage(request: Request): Promise<Response> {
@@ -110,26 +131,15 @@ export class PublishedRankReplicaDO extends DurableObject<unknown> {
     )
       return error(413, 'Published rank part is too large');
 
-    let stage: {
-      eventId?: unknown;
-      key?: unknown;
-      version?: unknown;
-      payload?: unknown;
-    } | null;
+    let stage: unknown;
     try {
       stage = JSON.parse(body);
     } catch {
       return error(400, 'Invalid published rank part JSON');
     }
-    const { eventId, key, version, payload } = stage ?? {};
-    if (
-      !validKey(eventId) ||
-      !validKey(key) ||
-      !validVersion(version) ||
-      typeof payload !== 'string'
-    ) {
-      return error(400, 'Invalid published rank part');
-    }
+    const parsed = rankReplicaStageSchema.safeParse(stage);
+    if (!parsed.success) return error(400, 'Invalid published rank part');
+    const { eventId, key, version, payload } = parsed.data;
     if (encoder.encode(payload).byteLength > PUBLISHED_RANK_PAYLOAD_BYTES)
       return error(413, 'Published rank part is too large');
 

@@ -14,7 +14,12 @@ import {
   toOrderingKey,
 } from './live-rank-order';
 import { PublishedRankLocators } from './published-rank-locators';
+import { locatorGroup } from './published-rank-projection';
 import { PublishedRankView } from './published-rank-view';
+import {
+  ensureRankProjectionOutbox,
+  preservePendingRankParts,
+} from './rank-projection-outbox';
 import type { PlayerBucket, SharedStandings } from './read-fanout';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
@@ -180,6 +185,7 @@ export class LiveRankIndexEngine {
       ) WITHOUT ROWID;
     `);
     this.locators.initialize(this.projectionEnabled);
+    if (this.projectionEnabled) ensureRankProjectionOutbox(this.storage);
     this.schemaInitialized = true;
   }
 
@@ -670,6 +676,20 @@ export class LiveRankIndexEngine {
     let rowsWrittenThisTick = 0;
     let bytesWrittenThisTick = 0;
 
+    if (this.projectionEnabled)
+      rowsWrittenThisTick += preservePendingRankParts(this.storage, eventId, [
+        ...Array.from(
+          new Set(Array.from(state.dirtyLocators, locatorGroup)),
+          (group) => `locator:${group}`
+        ),
+        ...Array.from(
+          new Set([
+            ...state.deletedRangeIds,
+            ...dirtyRanges.map(({ rangeId }) => rangeId),
+          ]),
+          (rangeId) => `range:${rangeId}`
+        ),
+      ]);
     for (const id of state.dirtyLocators) {
       rowsWrittenThisTick += this.locators.publish(
         eventId,
@@ -901,18 +921,6 @@ export class LiveRankIndexEngine {
       manifest,
       locatorVersions: this.locators.projectionGroupVersions(eventId),
       top100: () => (manifest ? this.publishedView.topRows(manifest, 100) : []),
-      locators: (group: string) =>
-        this.locators.projectionGroup(eventId, group),
-      range: (id: string, version: number) => {
-        const row = this.storage.exec<RangeRow>(
-          'SELECT entries_json FROM live_rank_ranges WHERE event_id=? AND range_id=? AND version=?',
-          eventId,
-          id,
-          version
-        ).rows[0];
-        if (!row) throw new Error('Published rank range is missing');
-        return row.entries_json;
-      },
     };
   }
 

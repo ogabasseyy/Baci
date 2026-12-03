@@ -76,6 +76,14 @@ function fixture() {
         new Request(`https://replica.internal/internal/part?${query}`)
       );
     },
+    renew(eventId: unknown = 'event') {
+      return replica.fetch(
+        new Request('https://replica.internal/internal/renew', {
+          method: 'POST',
+          body: JSON.stringify({ eventId }),
+        })
+      );
+    },
     latest() {
       return replica.fetch(
         new Request('https://replica.internal/internal/latest?eventId=event')
@@ -179,4 +187,29 @@ it('extends the idle horizon on an exact replay of unchanged bytes', async ({
   replica.advance(PUBLISHED_RANK_LANE_IDLE_MS / 2);
   await replica.alarm();
   expect((await replica.part('range:a', 1)).status).toBe(404);
+});
+
+it('renews an active lane without reviving expired versions or expired lanes', async ({
+  onTestFinished,
+}) => {
+  const replica = fixture();
+  onTestFinished(replica.close);
+  expect((await replica.renew('empty')).status).toBe(200);
+  expect((await replica.renew(null)).status).toBe(400);
+  await replica.stage('range:a', 1, 'a1');
+  await replica.stage('range:a', 2, 'a2');
+  await replica.stage('range:a', 3, 'a3');
+
+  replica.advance(PUBLISHED_RANK_LANE_IDLE_MS / 2);
+  expect((await replica.renew()).status).toBe(200);
+  expect((await replica.part('range:a', 1)).status).toBe(404);
+
+  replica.advance(PUBLISHED_RANK_LANE_IDLE_MS / 2);
+  await replica.alarm();
+  expect(await (await replica.part('range:a', 2)).json()).toBe('a2');
+  expect(await (await replica.part('range:a', 3)).json()).toBe('a3');
+
+  replica.advance(PUBLISHED_RANK_LANE_IDLE_MS / 2);
+  expect((await replica.renew()).status).toBe(200);
+  expect((await replica.part('range:a', 3)).status).toBe(404);
 });

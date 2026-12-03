@@ -1,89 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThemeColors } from '@/constants/theme';
-import { PaidOrderChangeItems } from './PaidOrderChangeItems';
 
-const mocks = vi.hoisted(() => ({
-  workspace: vi.fn(),
-  search: vi.fn(),
-  preview: vi.fn(),
-  confirm: vi.fn(),
-  checkConfirmation: vi.fn(),
-}));
-const id = '42778a83-0ed7-4fa5-9e1d-4ea7a085b217';
+const { PaidOrderChangeItems } = await import('./PaidOrderChangeItems');
 
-vi.mock('@/hooks/orders/usePaidOrderAmendment', () => ({
-  usePaidOrderAmendment: mocks.workspace,
-}));
-vi.mock('@/lib/paid-order-amendment-api', async (load) => ({
-  ...(await load<typeof import('@/lib/paid-order-amendment-api')>()),
-  paidOrderAmendment: {
-    search: mocks.search,
-    preview: mocks.preview,
-  },
-}));
-vi.mock('@/hooks/orders/authenticated-fetch', () => ({
-  AuthenticatedFetchPreflightError: class extends Error {},
-}));
-vi.mock('@/lib/api-base-url', () => ({ BASE_URL: 'http://127.0.0.1' }));
-vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ colors: {} }) }));
-vi.mock('./PaidOrderVerifiedSettlement', () => ({
-  PaidOrderVerifiedSettlement: () => null,
-}));
-vi.mock('@/utils/uuid', () => ({ generateUUID: () => id }));
-vi.mock('@/components/ui/AppSheetModal', () => ({
-  AppSheetModal: ({ children }: { children: ReactNode }) => (
-    <section>{children}</section>
-  ),
-}));
-vi.mock('react-native', () => ({
-  Pressable: ({
-    children,
-    disabled,
-    onPress,
-  }: {
-    children: ReactNode;
-    disabled?: boolean;
-    onPress: () => void;
-  }) => (
-    <button disabled={disabled} onClick={onPress} type="button">
-      {children}
-    </button>
-  ),
-  Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
-  View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  TextInput: ({
-    accessibilityLabel,
-    value,
-    onChangeText,
-  }: {
-    accessibilityLabel: string;
-    value: string;
-    onChangeText: (text: string) => void;
-  }) => (
-    <input
-      aria-label={accessibilityLabel}
-      value={value}
-      onChange={(e) => onChangeText(e.target.value)}
-    />
-  ),
-}));
-
-function showButton(
-  items = [{ id, quantity: 1, name: 'Tecno Pop 10', price: 129867.5 }]
-) {
-  return render(
-    <PaidOrderChangeItems
-      colors={{} as ThemeColors}
-      orderId={id}
-      merchantId={id}
-      items={items}
-      formatPrice={(amount) => `₦${amount.toFixed(2)}`}
-    />
-  );
-}
+import { id, mocks, showButton } from './PaidOrderChangeItems.test-support';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -140,10 +62,62 @@ it('starts a fresh selection when the order lines change while the sheet is open
       target: { value: 'Tecno' },
     }
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Search catalog' }));
   await waitFor(() =>
-    expect(mocks.search).toHaveBeenCalledWith(id, replacementId, 'Tecno')
+    expect(mocks.search).toHaveBeenCalledWith(
+      id,
+      replacementId,
+      'Tecno',
+      expect.any(AbortSignal)
+    )
   );
+});
+
+it('shows eligible suggestions and ignores slower results from an old query', async () => {
+  let finishOldQuery: (
+    value: { id: string; kind: string; label: string }[]
+  ) => void = () => {};
+  const oldQuery = new Promise<{ id: string; kind: string; label: string }[]>(
+    (resolve) => {
+      finishOldQuery = resolve;
+    }
+  );
+  mocks.search.mockImplementation((_order, _line, query: string) => {
+    if (query === 'Tecno Pop') return oldQuery;
+    return Promise.resolve([
+      {
+        id,
+        kind: 'variant',
+        label: query === 'Tecno' ? 'Tecno Spark' : 'Tecno Pop 20',
+      },
+    ]);
+  });
+  showButton();
+  fireEvent.click(screen.getByRole('button', { name: 'Change items' }));
+  expect(
+    await screen.findByRole('button', { name: 'Tecno Spark' })
+  ).toBeVisible();
+  const input = screen.getByRole('textbox', { name: 'Find a replacement' });
+  fireEvent.change(input, { target: { value: 'Tecno Pop' } });
+  await waitFor(() =>
+    expect(mocks.search).toHaveBeenCalledWith(
+      id,
+      id,
+      'Tecno Pop',
+      expect.any(AbortSignal)
+    )
+  );
+  const oldSignal = mocks.search.mock.lastCall?.[3] as AbortSignal;
+  fireEvent.change(input, { target: { value: 'Tecno Pop 20' } });
+  expect(oldSignal.aborted).toBe(true);
+  expect(
+    await screen.findByRole('button', { name: 'Tecno Pop 20' })
+  ).toBeVisible();
+  await act(async () => {
+    finishOldQuery([{ id, kind: 'variant', label: 'Old result' }]);
+  });
+  expect(screen.queryByRole('button', { name: 'Old result' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Tecno Pop 20' })).toBeVisible();
+  expect(screen.getByText('Search results')).toBeVisible();
 });
 
 it('labels recovery cancellations as requiring follow-up', () => {

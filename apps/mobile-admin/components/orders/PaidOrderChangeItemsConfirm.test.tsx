@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 const id = '42778a83-0ed7-4fa5-9e1d-4ea7a085b217';
 const bankEvidenceId = 'f58ed34e-0761-4ffe-83f4-a4cb4bdcce14';
 
+vi.mock('@react-native-vector-icons/ionicons', () => ({ default: () => null }));
 vi.mock('@/hooks/orders/usePaidOrderAmendment', () => ({
   usePaidOrderAmendment: mocks.workspace,
 }));
@@ -41,15 +42,22 @@ vi.mock('@/components/ui/AppSheetModal', () => ({
 }));
 vi.mock('react-native', () => ({
   Pressable: ({
+    accessibilityLabel,
     children,
     disabled,
     onPress,
   }: {
+    accessibilityLabel?: string;
     children: ReactNode;
     disabled?: boolean;
     onPress: () => void;
   }) => (
-    <button disabled={disabled} onClick={onPress} type="button">
+    <button
+      aria-label={accessibilityLabel}
+      disabled={disabled}
+      onClick={onPress}
+      type="button"
+    >
       {children}
     </button>
   ),
@@ -140,11 +148,13 @@ it.each([
     screen.getByRole('textbox', { name: 'Find a replacement' }),
     { target: { value: 'Tecno' } }
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Search catalog' }));
   fireEvent.click(
     await screen.findByRole('button', { name: 'Tecno Pop 20 · 3 GB / 64 GB' })
   );
   expect(await screen.findByText('Extra payment ₦20000.00')).toBeVisible();
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Continue to payment/ })
+  );
   fireEvent.change(
     screen.getByRole('textbox', { name: 'Reason for the change' }),
     { target: { value: 'Customer upgrade' } }
@@ -152,6 +162,8 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: 'Customer agreed' }));
   const confirmation = screen.getByRole('button', { name: 'Confirm change' });
   expect(confirmation).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
+  fireEvent.click(screen.getByRole('button', { name: label }));
   fireEvent.click(
     screen.getByRole('button', {
       name: `${label} · ₦20000.00 · ${bankEvidenceId}`,
@@ -214,8 +226,12 @@ it.each([
       target: { value: 'Tecno' },
     }
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Search catalog' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Tecno Pop 20' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Continue to payment/ })
+  );
+  fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'Bank transfer' }));
   expect(
     await screen.findByRole('button', {
       name: `Bank transfer · ₦20000.00 · ${bankEvidenceId}`,
@@ -229,7 +245,10 @@ it.each([
   );
   fireEvent.click(screen.getByRole('button', { name: 'Customer agreed' }));
   if (finalSource === 'bank evidence') {
+    fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
+    fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bank transfer' }));
     fireEvent.click(
       screen.getByRole('button', {
         name: `Bank transfer · ₦20000.00 · ${bankEvidenceId}`,
@@ -241,6 +260,7 @@ it.each([
         name: `Bank transfer · ₦20000.00 · ${bankEvidenceId}`,
       })
     );
+    fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
   }
   fireEvent.click(

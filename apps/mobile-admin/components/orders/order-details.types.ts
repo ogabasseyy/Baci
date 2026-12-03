@@ -29,8 +29,27 @@ export interface OrderDetailsItem {
   variant_name?: string;
 }
 
+export interface OrderAmendmentPayment {
+  id: string;
+  amount: number;
+  method: 'Cash' | 'Bank transfer' | 'POS';
+  recordedAt: string;
+}
+
+export type OrderAmendmentRefund = Pick<
+  OrderAmendmentPayment,
+  'id' | 'amount' | 'recordedAt'
+> & {
+  method?: OrderAmendmentPayment['method'] | 'Credit Direct';
+  provider?: string;
+  reference?: string;
+};
+
 export interface OrderDetailsRecord {
   amount_paid: number;
+  amount_refunded?: number;
+  amendment_payments?: OrderAmendmentPayment[];
+  amendment_refunds?: OrderAmendmentRefund[];
   balance: number;
   billing_company_name?: string | null;
   cancel_refund_plan?: CancelRefundPlan;

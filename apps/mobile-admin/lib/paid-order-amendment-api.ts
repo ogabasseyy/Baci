@@ -91,9 +91,20 @@ export const paidOrderAmendment = {
   workspace(orderId: string, signal?: AbortSignal) {
     return request(orderId, '', workspaceSchema, undefined, signal);
   },
-  search(orderId: string, lineId: string, search: string) {
+  search(
+    orderId: string,
+    lineId: string,
+    search: string,
+    signal?: AbortSignal
+  ) {
     const query = new URLSearchParams({ lineId, search });
-    return request(orderId, `?${query.toString()}`, replacementsSchema);
+    return request(
+      orderId,
+      `?${query.toString()}`,
+      replacementsSchema,
+      undefined,
+      signal
+    );
   },
   preview(orderId: string, lineId: string, { id, kind }: AmendmentReplacement) {
     return request(orderId, '/preview', previewSchema, {

@@ -122,13 +122,14 @@ async function getMaterialization(
 }
 
 export const archivePublicationFixture = {
-  ready(version: string) {
-    return {
-      archiveMerchantId: 'm',
-      archiveMode: 'live',
-      archivePublicationVersion: version,
-      archiveReadyForActivation: true,
-    };
+  checkpoint(name: string, version: string) {
+    if (name === 'get_quiz_edge_reconciliation_status_v2')
+      return { archiveMerchantId: 'm', archiveMode: 'live' };
+    if (name === 'activate_quiz_edge_archive_v3')
+      return {
+        archivePublicationVersion: version,
+        archiveReadyForActivation: true,
+      };
   },
   makeSeal,
   getResult,

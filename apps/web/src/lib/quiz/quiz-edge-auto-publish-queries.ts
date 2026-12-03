@@ -118,23 +118,23 @@ export function fetchFinalizedEdgeEventsPage(
   cursor: string | null,
   pageSize: number
 ): Promise<{ data: unknown[] | null; error: unknown }> {
-  let query = untyped
+  // Match the archive reader's persisted close horizon for late seals.
+  const retained = `ends_at.gte.${cutoffIso},and(admission_settlement_version.eq.v2_edge_manifest,edge_persisted_close_at.gte.${cutoffIso})`;
+  const parsed = parseFinalizedEventCursor(cursor);
+  const filter = parsed
+    ? `and(or(${retained}),or(updated_at.gt.${parsed.updatedAt},and(updated_at.eq.${parsed.updatedAt},id.gt.${parsed.id})))`
+    : retained;
+  return untyped
     .from('quiz_events')
     .select(
-      'id, merchant_id, mode, status, finalization_state, admission_settlement_version, ends_at, updated_at, results_published_at, question_count, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, rules_version'
+      'id, merchant_id, mode, status, finalization_state, admission_settlement_version, ends_at, edge_persisted_close_at, updated_at, results_published_at, question_count, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, rules_version'
     )
     .eq('backend_mode', 'edge_rooms')
     .in('status', ['completed', 'cancelled'])
-    .gte('ends_at', cutoffIso)
+    .or(filter)
     .order('updated_at', { ascending: true })
-    .order('id', { ascending: true });
-  const parsed = parseFinalizedEventCursor(cursor);
-  if (parsed) {
-    query = query.or(
-      `updated_at.gt.${parsed.updatedAt},and(updated_at.eq.${parsed.updatedAt},id.gt.${parsed.id})`
-    );
-  }
-  return query.limit(pageSize);
+    .order('id', { ascending: true })
+    .limit(pageSize);
 }
 
 export async function fetchAllEventAttemptIds(

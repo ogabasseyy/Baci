@@ -6,6 +6,7 @@ import type { QuizV2Result } from '@/services/quiz-types';
 interface UseQuizFinalResultRefreshInput {
   attemptId: string | null;
   enabled: boolean;
+  eventId: string | null;
   expectedUserId: string | null;
   onResult: (result: QuizV2Result) => void;
 }
@@ -14,6 +15,7 @@ interface UseQuizFinalResultRefreshInput {
 export function useQuizFinalResultRefresh({
   attemptId,
   enabled,
+  eventId,
   expectedUserId,
   onResult,
 }: UseQuizFinalResultRefreshInput) {
@@ -27,7 +29,7 @@ export function useQuizFinalResultRefresh({
     if (!shouldRefresh || !enabled || !attemptId || !expectedUserId) return;
 
     let active = true;
-    void fetchQuizResult({ attemptId, expectedUserId })
+    void fetchQuizResult({ attemptId, eventId, expectedUserId })
       .then((result) => {
         if (active && result.availability !== 'pending') onResult(result);
       })
@@ -36,5 +38,5 @@ export function useQuizFinalResultRefresh({
     return () => {
       active = false;
     };
-  }, [attemptId, enabled, expectedUserId, isFocused, onResult]);
+  }, [attemptId, enabled, eventId, expectedUserId, isFocused, onResult]);
 }

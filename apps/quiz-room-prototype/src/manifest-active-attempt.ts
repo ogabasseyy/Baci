@@ -18,6 +18,15 @@ export function recoverManifestActiveAttempt(
     'SELECT metadata_json FROM shard_published_events WHERE event_id = ?',
     reader.eventId
   ).rows[0];
+  const committed = control.getPublishedEvent(reader.eventId);
+  if (!row && committed?.publicationVersion) {
+    return {
+      availability:
+        committed.eventStatus === 'cancelled' ? 'cancelled' : 'unavailable',
+      eventEndsAt: new Date(committed.publishedAtMs).toISOString(),
+      serverNow: new Date(nowMs).toISOString(),
+    };
+  }
   if (!row)
     throw new QuizRoomError(
       'QUIZ_MANIFEST_RESULTS_PENDING',
@@ -45,7 +54,6 @@ export function recoverManifestActiveAttempt(
   )
     return { availability: 'cancelled', ...timing };
 
-  const committed = control.getPublishedEvent(reader.eventId);
   if (
     committed?.publicationVersion !== event.publicationVersion ||
     committed.eventStatus !== 'completed'

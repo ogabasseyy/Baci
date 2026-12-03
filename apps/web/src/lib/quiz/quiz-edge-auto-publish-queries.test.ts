@@ -50,8 +50,18 @@ describe('quiz-edge-auto-publish-queries', () => {
     expect(calls).toContain('in:status=completed,cancelled');
     expect(calls).toContain('order:updated_at:asc');
     expect(calls).toContain('order:id:asc');
+    const retained =
+      'ends_at.gte.2026-11-24T00:00:00.000Z,and(admission_settlement_version.eq.v2_edge_manifest,edge_persisted_close_at.gte.2026-11-24T00:00:00.000Z)';
     expect(calls).toContain(
-      'or:updated_at.gt.2026-12-01T09:15:00.000Z,and(updated_at.eq.2026-12-01T09:15:00.000Z,id.gt.evt-1)'
+      `or:and(or(${retained}),or(updated_at.gt.2026-12-01T09:15:00.000Z,and(updated_at.eq.2026-12-01T09:15:00.000Z,id.gt.evt-1)))`
     );
+    calls.length = 0;
+    await fetchFinalizedEdgeEventsPage(
+      untyped,
+      '2026-11-24T00:00:00.000Z',
+      null,
+      25
+    );
+    expect(calls).toContain(`or:${retained}`);
   });
 });

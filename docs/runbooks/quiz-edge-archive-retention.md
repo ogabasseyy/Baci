@@ -2,6 +2,8 @@
 
 Keep live events on `v1_pg_admissions` until the retention and account-deletion decisions in the [live quiz production design](../superpowers/specs/2026-08-04-live-quiz-production-experience-design.md#open-approval-items) are approved for the R2 archive and the deletion procedure has been verified. The event column and preparation RPC default to `v1_pg_admissions`. Leave `admissionSettlementVersion` unset or explicitly select `v1_pg_admissions` in the Edge Rooms launch request. The equivalent direct RPC argument is `p_admission_settlement_version`. `v2_edge_manifest` is an explicit per-event choice, and the preparation RPC also requires the archive signing key to be provisioned. Existing live events keep their pinned settlement version.
 
+Keep `v1_pg_admissions` selected for mixed-version live audiences. Before separately approving a live `v2_edge_manifest` event, verify that all admitted mobile builds forward the event ID when recovering a result from origin. In older builds, a player can lose the Edge read ticket or ignore a pending Edge response. Their origin request then contains only an attempt ID, so it cannot distinguish a page that has yet to arrive from an unrelated ID. The launch pin does not enforce a mobile minimum build.
+
 ## Data and recovery
 
 `QUIZ_ARCHIVE_R2` stores a root and numbered NDJSON parts for each sealed room under `quiz-archive/v2/<eventId>/`. The parts contain per-player IDs, leaderboard usernames, outcomes, and attempt bundles with device hashes and answer transcripts. Treat the objects and any recovery copies as private player data. Restrict access to the Worker and authorized recovery operators.
@@ -12,7 +14,9 @@ The Worker addresses each coordinator by event ID, giving each event its own set
 
 ## Publication visibility
 
-Archive settlement stages each result page in both the attempt and event shard namespaces. Once all record and metadata writes and the materialization checkpoint succeed, the coordinator commits the publication version. The authenticated final result, leaderboard, and origin leaderboard redirect all require shard metadata to match that coordinator version before returning final results. A page retry may leave data staged on one shard while final reads remain gated.
+Manifest result shards and periodic privacy refreshes use the persisted event close plus seven days for expiry. A seal after the scheduled end keeps the privacy refresh active through the result retention window.
+
+Archive settlement stages each result page in both the attempt and event shard namespaces. After all record and metadata writes and the materialization checkpoint succeed, the Worker asks PostgreSQL to activate the exact staged version. PostgreSQL rechecks live readiness and transfers the prize or releases the reservation in the same transaction that publishes the origin result. An activation retry for that version cannot transfer a second prize. The coordinator commits its publication version after the origin acknowledges activation. Shard final results and leaderboard reads require shard metadata to match that coordinator version. A page retry may leave data staged on one shard while final reads remain gated.
 
 ## Room manifest compatibility
 

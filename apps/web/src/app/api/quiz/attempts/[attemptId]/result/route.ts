@@ -4,6 +4,7 @@ import {
   requireQuizV2Runtime,
 } from '@/app/api/quiz/_shared/quiz-v2-contract';
 import {
+  parseQuizV2ActiveAttempt,
   parseQuizV2PublicResult,
   parseQuizV2RawResult,
 } from '@/app/api/quiz/_shared/quiz-v2-projection';
@@ -16,7 +17,11 @@ import { logger } from '@/lib/logger';
 import { createQuizResultClaimToken } from '@/lib/quiz/quiz-result-claim';
 import { readQuizManifestAttempt } from '@/lib/quiz/read-quiz-manifest-attempt';
 import { QuizVoucherTokenConfigError } from '@/lib/quiz-voucher-token';
-import { quizAttemptParamsSchema } from '@/schemas/quiz';
+import {
+  quizActiveAttemptQuerySchema,
+  quizAttemptParamsSchema,
+} from '@/schemas/quiz';
+import { quizManifestLeaderboardReaderSchema } from '@/schemas/quiz-leaderboard';
 import { getAttemptPrizeAwardClaim } from '../answers/submit-answer-helpers';
 import {
   addSignedPrizeClaim,
@@ -58,6 +63,46 @@ export async function GET(
         userId: auth.user.id,
       })
     );
+    const missed =
+      !fromEdge.success ||
+      (fromEdge.data.availability === 'unavailable' &&
+        fromEdge.data.reason === 'not_found');
+    const event = quizActiveAttemptQuerySchema.safeParse({
+      eventId: request.nextUrl.searchParams.get('eventId'),
+    });
+    if (missed && event.success) {
+      const { data: scope, error: scopeError } = await auth.supabase.rpc(
+        'get_quiz_manifest_result_recovery_scope_v2',
+        { p_event_id: event.data.eventId }
+      );
+      if (scopeError) return rpcErrorResponse();
+      const reader = quizManifestLeaderboardReaderSchema.safeParse(scope);
+      if (reader.success) {
+        const terminal = parseQuizV2ActiveAttempt(
+          await readQuizManifestAttempt({
+            ...reader.data,
+            kind: 'active',
+            eventId: event.data.eventId,
+            userId: auth.user.id,
+          })
+        );
+        // No metadata or commit yet. If publication committed between the two
+        // shard reads, retry only when the event shard confirms this attempt.
+        if (
+          !terminal.success ||
+          (terminal.data.availability === 'pending_results' &&
+            terminal.data.attemptId === parsedParams.data.attemptId)
+        )
+          return NextResponse.json(
+            {
+              attemptId: parsedParams.data.attemptId,
+              availability: 'pending',
+              availableAt: null,
+            },
+            { headers: { 'Cache-Control': 'private, no-store' } }
+          );
+      }
+    }
     if (
       fromEdge.success &&
       fromEdge.data.attemptId === parsedParams.data.attemptId &&

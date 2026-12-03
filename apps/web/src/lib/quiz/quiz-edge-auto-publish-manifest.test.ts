@@ -26,6 +26,7 @@ it.each([
         finalization_state: 'awarded',
         admission_settlement_version: 'v2_edge_manifest',
         ends_at: '2026-12-01T09:15:00.000Z',
+        edge_persisted_close_at: '2026-12-01T09:16:00.000Z',
         results_published_at: '2026-12-01T09:16:00.000Z',
         question_count: 1,
         compliance_verified: true,
@@ -50,7 +51,7 @@ it.each([
   expect(
     await syncFinalizedEdgeQuizShards(client, {
       fetchImpl: fetchMock as unknown as typeof fetch,
-      nowMs: Date.parse('2026-12-01T09:17:00.000Z'),
+      nowMs: Date.parse('2026-12-08T09:15:30.000Z'),
     })
   ).toEqual({ eventsPublished: 0, eventsFailed: 0 });
   expect(
@@ -59,9 +60,13 @@ it.each([
         url.includes('/materialize-shards') && init?.method === 'POST'
     )
   ).toBe(false);
-  expect(
-    fetchMock.mock.calls.some(
-      ([url, init]) => url.includes('/privacy-state') && init?.method === 'POST'
-    )
-  ).toBe(materialized);
+  const privacy = fetchMock.mock.calls.find(
+    ([url, init]) => url.includes('/privacy-state') && init?.method === 'POST'
+  );
+  if (materialized) {
+    expect(JSON.parse(String(privacy?.[1]?.body))).toMatchObject({
+      suppressedAttemptIds: ['suppressed-later'],
+      retentionExpiresAtMs: Date.parse('2026-12-08T09:16:00.000Z'),
+    });
+  } else expect(privacy).toBeUndefined();
 });

@@ -29,7 +29,7 @@ export async function authenticateResultShardReader(
   request: Request,
   env: ResultReadAuthEnv,
   options: { expectedEventId?: string; nowMs?: number } = {}
-): Promise<QuizVerifiedBearerUser> {
+): Promise<QuizVerifiedBearerUser & { resultRoomId?: string }> {
   const nowMs = options.nowMs ?? Date.now();
   const ticketHeader = request.headers.get('X-Baci-Quiz-Ticket')?.trim();
   if (ticketHeader) {
@@ -49,6 +49,7 @@ export async function authenticateResultShardReader(
       customerId: ticket.customerId,
       merchantId: ticket.merchantId,
       eventId: ticket.eventId,
+      resultRoomId: ticket.roomId,
       expiresAtMs: ticket.expiresAtMs,
     };
   }

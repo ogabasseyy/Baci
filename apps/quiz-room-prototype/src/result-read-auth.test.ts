@@ -41,6 +41,7 @@ describe('authenticateResultShardReader', () => {
     );
 
     expect(caller.userId).toBe('user-1');
+    expect(caller.resultRoomId).toBe('room-0001');
     expect(caller.customerId).toBe('customer-1');
     expect(caller.merchantId).toBe('22222222-2222-4222-8222-222222222222');
     expect(caller.eventId).toBe('11111111-1111-4111-8111-111111111111');

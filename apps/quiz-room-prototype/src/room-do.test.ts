@@ -56,6 +56,22 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
   });
   const seal = await room.seal(endsAtMs);
   expect(seal.batchCount).toBe(0);
+  const reader = {
+    eventId: config.eventId,
+    customerId: ticket.customerId,
+    userId: ticket.userId,
+    attemptId: attempt.attemptId,
+  };
+  expect(room.getManifestAttemptPendingAt(reader)).toBe(endsAtMs);
+  expect(
+    room.getManifestAttemptPendingAt({ ...reader, attemptId: 'absent' })
+  ).toBeNull();
+  expect(
+    room.getManifestAttemptPendingAt({ ...reader, userId: 'other' })
+  ).toBeNull();
+  expect(
+    room.getManifestAttemptPendingAt({ ...reader, customerId: 'other' })
+  ).toBeNull();
   const [row] = (await room.getSealedArchivePage('')) ?? [];
   expect(row).toMatchObject({
     attemptId: attempt.attemptId,

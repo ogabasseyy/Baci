@@ -37,6 +37,7 @@ describe('useQuizFinalResultRefresh', () => {
         return useQuizFinalResultRefresh({
           attemptId: 'attempt-1',
           enabled: true,
+          eventId: 'event-1',
           expectedUserId: 'user-1',
           onResult,
         });
@@ -56,6 +57,7 @@ describe('useQuizFinalResultRefresh', () => {
     await waitFor(() => expect(fetchQuizResult).toHaveBeenCalledTimes(1));
     expect(fetchQuizResult).toHaveBeenCalledWith({
       attemptId: 'attempt-1',
+      eventId: 'event-1',
       expectedUserId: 'user-1',
     });
     await waitFor(() => expect(onResult).toHaveBeenCalledWith(finalResult));
@@ -73,6 +75,7 @@ describe('useQuizFinalResultRefresh', () => {
         return useQuizFinalResultRefresh({
           attemptId: 'attempt-1',
           enabled: true,
+          eventId: 'event-1',
           expectedUserId: 'user-1',
           onResult,
         });
@@ -103,6 +106,7 @@ describe('useQuizFinalResultRefresh', () => {
         return useQuizFinalResultRefresh({
           attemptId: 'attempt-1',
           enabled: true,
+          eventId: 'event-1',
           expectedUserId: 'user-1',
           onResult,
         });

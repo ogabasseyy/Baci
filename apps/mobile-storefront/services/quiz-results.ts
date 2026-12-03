@@ -11,6 +11,7 @@ import type { QuizServiceOptions, QuizV2Result } from './quiz-types';
 export interface FetchQuizResultInput extends QuizServiceOptions {
   attemptId: string;
   expectedUserId: string;
+  eventId?: string | null;
 }
 
 async function fetchQuizResultFromEdge(
@@ -94,13 +95,15 @@ async function fetchQuizResultFromEdge(
 export async function fetchQuizResult({
   attemptId,
   baseUrl,
+  eventId,
   expectedUserId,
 }: FetchQuizResultInput): Promise<QuizV2Result> {
   const edgeResult = await fetchQuizResultFromEdge(attemptId, expectedUserId);
   if (edgeResult) return edgeResult;
 
+  const eventQuery = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';
   return requestQuizV2(
-    `/api/quiz/attempts/${encodeURIComponent(attemptId)}/result`,
+    `/api/quiz/attempts/${encodeURIComponent(attemptId)}/result${eventQuery}`,
     { method: 'GET' },
     quizV2ResultResponseSchema,
     { baseUrl, expectedUserId }

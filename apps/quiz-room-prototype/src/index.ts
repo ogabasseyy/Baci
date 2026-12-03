@@ -377,6 +377,16 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
           })
         );
       }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/manifest-result-pending'
+      ) {
+        const reader =
+          await readJsonBody<
+            Parameters<QuizRoomEngine['getManifestAttemptPendingAt']>[0]
+          >(request);
+        return jsonResponse(this.engine.getManifestAttemptPendingAt(reader));
+      }
       if (request.method === 'POST' && url.pathname === '/internal/resume') {
         const body = await readJsonBody<{ ticket: QuizAdmissionTicket }>(
           request
@@ -807,8 +817,54 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
           expectedEventId?: string;
           manifestFallback?: boolean;
           authorizationHeader?: string;
+          ticketRoomId?: string;
+          ticketCustomerId?: string;
         }>(request);
         const eventId = this.defaultEngine.getEventIdForAttempt(body.attemptId);
+        if (
+          !eventId &&
+          body.expectedEventId &&
+          body.ticketRoomId &&
+          body.ticketCustomerId &&
+          this.env.EVENT_COORDINATOR
+        ) {
+          const { controlState } = await this.refreshControlStateIfStale(
+            body.expectedEventId,
+            Date.now()
+          );
+          if (
+            !controlState.getPublishedEvent(body.expectedEventId) &&
+            !controlState.isEventCancelled(body.expectedEventId) &&
+            !controlState.isCustomerDeleted(body.ticketCustomerId) &&
+            !controlState.isAttemptBlocked(
+              body.expectedEventId,
+              body.attemptId,
+              body.ticketCustomerId
+            ) &&
+            !controlState.isAttemptDisqualified(body.attemptId)
+          ) {
+            const room = getWeurStub(this.env.QUIZ_ROOM, body.ticketRoomId);
+            const probe = await room.fetch(
+              'https://room.internal/internal/manifest-result-pending',
+              {
+                method: 'POST',
+                body: JSON.stringify({
+                  eventId: body.expectedEventId,
+                  attemptId: body.attemptId,
+                  userId: body.callerUserId,
+                  customerId: body.ticketCustomerId,
+                }),
+              }
+            );
+            const endsAtMs = probe.ok ? await probe.json() : null;
+            if (typeof endsAtMs === 'number' && Number.isFinite(endsAtMs))
+              return jsonResponse({
+                attemptId: body.attemptId,
+                availability: 'pending',
+                availableAt: new Date(endsAtMs).toISOString(),
+              });
+          }
+        }
         const engine = eventId
           ? (await this.refreshControlStateIfStale(eventId, Date.now())).engine
           : this.defaultEngine;
@@ -1980,6 +2036,8 @@ export default {
             attemptId,
             callerUserId: user.userId,
             expectedEventId: user.eventId,
+            ticketRoomId: user.resultRoomId,
+            ticketCustomerId: user.resultRoomId ? user.customerId : undefined,
             authorizationHeader:
               request.headers.get('Authorization') ?? undefined,
           }),

@@ -80,6 +80,11 @@ BEGIN
       'public.read_quiz_edge_exclusions_v3(uuid,text,text,integer)');
   END IF;
 
+  IF pg_catalog.to_regprocedure('public.activate_quiz_edge_archive_v3(uuid,text)') IS NOT NULL THEN
+    v_worker_rpcs := pg_catalog.array_append(v_worker_rpcs,
+      'public.activate_quiz_edge_archive_v3(uuid,text)');
+  END IF;
+
   -- EXECUTE only on the narrow worker RPCs, with no other grants in public/private.
   SELECT pg_catalog.count(*)::integer
   INTO v_worker_funcs

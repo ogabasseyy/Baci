@@ -1427,6 +1427,28 @@ export class QuizRoomEngine {
     });
   }
 
+  getManifestAttemptPendingAt(reader: {
+    eventId: string;
+    attemptId: string;
+    userId: string;
+    customerId: string;
+  }): number | null {
+    const config = this.requireConfigSync();
+    if (
+      config.eventId !== reader.eventId ||
+      config.mode !== 'live' ||
+      config.admissionSettlementVersion !== 'v2_edge_manifest'
+    )
+      return null;
+    const owned = this.storage.exec(
+      "SELECT 1 FROM room_attempts WHERE attempt_id=? AND user_id=? AND customer_id=? AND status IN ('started','submitted')",
+      reader.attemptId,
+      reader.userId,
+      reader.customerId
+    ).rows[0];
+    return owned ? config.endsAtMs : null;
+  }
+
   resumeAttempt(
     ticket: QuizAdmissionTicket,
     nowMs = Date.now()

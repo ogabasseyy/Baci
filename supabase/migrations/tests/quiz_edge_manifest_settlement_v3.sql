@@ -10,8 +10,8 @@ RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE v_award uuid;
 BEGIN
   INSERT INTO public.quiz_awards (
-    event_id, attempt_id, customer_id, award_type, status, award_source, claim_expires_at
-  ) VALUES (p_event_id,p_attempt_id,p_customer_id,'store_credit','approved',
+    id, event_id, attempt_id, customer_id, award_type, status, award_source, claim_expires_at
+  ) VALUES ('a8400000-0000-4000-8000-000000000005',p_event_id,p_attempt_id,p_customer_id,'store_credit','approved',
     'ranked_product_v2',clock_timestamp()+interval '1 hour') RETURNING id INTO v_award;
   INSERT INTO pg_temp.award_transfers VALUES(p_event_id,p_attempt_id,v_award);
   RETURN v_award;
@@ -29,6 +29,16 @@ DECLARE
   seen_blocked uuid[]:='{}'; seen_customers uuid[]:='{}'; seen_deleted uuid[]:='{}'; seen_hidden uuid[]:='{}';
   rooms text[]:=ARRAY[e::text||':room-0000',e::text||':room-0001']; room text; key text; signature text;
   v text; digest text:=repeat('a',64); candidates jsonb; bad jsonb; response jsonb; expected_error boolean; attempt_count integer;
+  award_id uuid:='a8400000-0000-4000-8000-000000000005';
+  fixture_product_id uuid:=gen_random_uuid();
+  fixture_order_id uuid:=gen_random_uuid();
+  fixture_item_id uuid:=gen_random_uuid();
+  redeemed_order record;
+  proof_action text:='create_storefront_order_with_quiz_voucher';
+  proof_time text:=clock_timestamp()::text;
+  proof_hash text:=repeat('b',64);
+  proof_secret text:=repeat('p',32);
+  voucher_proof jsonb;
 BEGIN
   INSERT INTO public.quiz_events(id,merchant_id,slug,title,status,starts_at,ends_at,live_window_seconds,compliance_verified,
     mode,contract_version,rules_version,backend_mode,expected_room_count,admission_settlement_version,claim_window_seconds,
@@ -39,7 +49,7 @@ BEGIN
   INSERT INTO private.quiz_edge_event_manifests VALUES(e,'v2_edge_manifest',rooms);
   INSERT INTO public.customers(id,merchant_id,email,first_name,last_name,user_id) VALUES(c,m,'manifest@example.invalid','Quiz','Fixture',player);
   INSERT INTO public.quiz_prize_reservations(id,event_id,merchant_id,product_id,inventory_kind,state)
-    VALUES(gen_random_uuid(),e,m,gen_random_uuid(),'unlimited','reserved');
+    VALUES(gen_random_uuid(),e,m,fixture_product_id,'unlimited','reserved');
   UPDATE public.quiz_runtime_control_v2 SET production_phase=true,production_approved=true,updated_at=clock_timestamp() WHERE singleton;
   INSERT INTO auth.users(id,banned_until) VALUES(player,NULL),(viewer,NULL),(actor,now()+interval '1 day');
   INSERT INTO public.customers(id,merchant_id,email,first_name,last_name,user_id)
@@ -119,26 +129,66 @@ BEGIN
   IF response->'committed' IS DISTINCT FROM 'false'::jsonb OR response->'nextCursor' IS DISTINCT FROM '0'::jsonb
     OR response->'excludedAttemptIds' IS DISTINCT FROM jsonb_build_array(bad#>'{0,attemptId}')
     THEN RAISE EXCEPTION 'late exclusion failed to request rerank'; END IF;
-  UPDATE private.quiz_test_publication_control_v2 SET score_repair_ready=false WHERE singleton;
-  BEGIN
-    PERFORM public.settle_quiz_edge_candidates_v3(e,v,rooms,candidates,0,true,private.quiz_edge_candidate_proof_v3(e,v,rooms,0,true,candidates));
-    RAISE EXCEPTION 'closed publication gate accepted settlement';
-  EXCEPTION WHEN SQLSTATE '55000' THEN
-    IF SQLERRM <> 'quiz_live_score_publication_not_ready' THEN RAISE; END IF;
-  END;
-  IF EXISTS(SELECT 1 FROM pg_temp.award_transfers) OR EXISTS(SELECT 1 FROM private.quiz_edge_award_receipts WHERE event_id=e)
-    OR EXISTS(SELECT 1 FROM public.quiz_attempts WHERE id=a)
-    OR EXISTS(SELECT 1 FROM public.quiz_event_results_v2 WHERE attempt_id=a) THEN RAISE EXCEPTION 'blocked transaction leaked settlement state'; END IF;
-  UPDATE private.quiz_test_publication_control_v2 SET score_repair_ready=true WHERE singleton;
   response:=public.settle_quiz_edge_candidates_v3(e,v,rooms,candidates,0,true,private.quiz_edge_candidate_proof_v3(e,v,rooms,0,true,candidates));
   IF response->'awardAttemptIds' IS DISTINCT FROM jsonb_build_array(a) OR response IS DISTINCT FROM public.settle_quiz_edge_candidates_v3(e,v,rooms,candidates,0,true,private.quiz_edge_candidate_proof_v3(e,v,rooms,0,true,candidates))
-    OR (SELECT count(*) FROM pg_temp.award_transfers)<>1 THEN RAISE EXCEPTION 'award replay failed'; END IF;
+    THEN RAISE EXCEPTION 'provisional settlement replay failed'; END IF;
+  IF EXISTS(SELECT 1 FROM pg_temp.award_transfers)
+    OR EXISTS(SELECT 1 FROM public.quiz_awards WHERE event_id=e)
+    OR EXISTS(SELECT 1 FROM public.quiz_events WHERE id=e AND results_published_at IS NOT NULL)
+    THEN RAISE EXCEPTION 'provisional settlement exposed an award or publication'; END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.quiz_event_results_v2
     WHERE event_id=e AND attempt_id=a AND customer_id=c AND rank=1 AND score=10
       AND total_time_seconds=0.1 AND total_time_milliseconds=100
       AND submitted_at=to_timestamp(1700000000.1) AND attempt_status='scored'
   ) THEN RAISE EXCEPTION 'missing canonical winner result'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', player::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claims',
+    jsonb_build_object('sub',player,'role','authenticated')::text,true);
+  response:=public.get_quiz_attempt_result_v2(a);
+  IF response->>'availability' IS DISTINCT FROM 'pending'
+    OR response ? 'claimMetadata' OR response ? 'rank'
+    THEN RAISE EXCEPTION 'origin exposed the provisional winner'; END IF;
+
+  -- Even a valid, already-signed redemption proof cannot redeem an award
+  -- before the archive activation transaction creates it.
+  PERFORM set_config('app.quiz_rpc_server_secret_current',proof_secret,true);
+  voucher_proof := jsonb_build_object(
+    'version','quiz-rpc-proof:v1','scope','quiz_phase1a',
+    'action',proof_action,'subject_id',award_id,'user_id',player,
+    'issued_at',proof_time,'payload_hash',proof_hash,'proof_id','fixture-preactivation-proof',
+    'signature',encode(extensions.hmac(concat_ws(E'\n','quiz-rpc-proof:v1','quiz_phase1a',
+      proof_action,award_id::text,player::text,proof_time,proof_hash),proof_secret,'sha256'),'hex')
+  );
+  IF NOT public.quiz_route_proof_valid(voucher_proof,proof_action,award_id::text,player)
+    THEN RAISE EXCEPTION 'fixture redemption proof is invalid'; END IF;
+  BEGIN
+    PERFORM public.create_storefront_order_with_quiz_voucher(
+      m,'manifest@example.invalid','Quiz Fixture',
+      jsonb_build_array(jsonb_build_object('voucher_award_id',award_id,'product_id',fixture_product_id)),
+      p_user_id=>player,p_route_proof=>voucher_proof
+    );
+    RAISE EXCEPTION 'preactivation signed voucher created an order';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'quiz_voucher_award_not_found' THEN RAISE; END IF;
+  END;
+
+  PERFORM set_config('request.jwt.claim.role','quiz_edge_batch_worker',true);
+  PERFORM set_config('request.jwt.claims','{"role":"quiz_edge_batch_worker"}',true);
+
+  UPDATE private.quiz_test_publication_control_v2 SET score_repair_ready=false WHERE singleton;
+  BEGIN
+    PERFORM public.activate_quiz_edge_archive_v3(e,v);
+    RAISE EXCEPTION 'closed publication gate accepted archive activation';
+  EXCEPTION WHEN SQLSTATE '55000' THEN
+    IF SQLERRM <> 'quiz_live_score_publication_not_ready' THEN RAISE; END IF;
+  END;
+  IF EXISTS(SELECT 1 FROM pg_temp.award_transfers) OR EXISTS(SELECT 1 FROM public.quiz_awards WHERE event_id=e)
+    OR EXISTS(SELECT 1 FROM public.quiz_events WHERE id=e AND results_published_at IS NOT NULL)
+    THEN RAISE EXCEPTION 'blocked activation leaked award or publication state'; END IF;
+  UPDATE private.quiz_test_publication_control_v2 SET score_repair_ready=true WHERE singleton;
 
   response := public.get_quiz_edge_reconciliation_status_v2(e);
   IF response->>'archiveMerchantId' IS DISTINCT FROM m::text
@@ -147,20 +197,39 @@ BEGIN
 
   response := public.get_quiz_edge_reconciliation_status_v2(e);
   IF response->'archiveReadyForActivation' IS DISTINCT FROM 'true'::jsonb
+    OR response->'readyForPublication' IS DISTINCT FROM 'false'::jsonb
     OR response->>'archivePublicationVersion' IS DISTINCT FROM v
-    THEN RAISE EXCEPTION 'archive readiness did not match the committed award receipt'; END IF;
+    THEN RAISE EXCEPTION 'archive readiness exposed the provisional award receipt'; END IF;
+  BEGIN
+    PERFORM public.activate_quiz_edge_archive_v3(e,repeat('f',64));
+    RAISE EXCEPTION 'incorrect archive version activated';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   UPDATE public.quiz_events SET regulatory_basis=NULL,
     regulatory_jurisdiction=NULL, regulatory_evidence_ref=NULL WHERE id=e;
   response := public.get_quiz_edge_reconciliation_status_v2(e);
   IF response->'archiveReadyForActivation' IS DISTINCT FROM 'false'::jsonb
     OR response->>'archivePublicationVersion' IS DISTINCT FROM v
     THEN RAISE EXCEPTION 'revoked regulatory approval did not hold archive activation'; END IF;
+  response := public.activate_quiz_edge_archive_v3(e,v);
+  IF response->'archiveReadyForActivation' IS DISTINCT FROM 'false'::jsonb
+    OR response->>'archivePublicationVersion' IS DISTINCT FROM v
+    OR EXISTS(SELECT 1 FROM pg_temp.award_transfers)
+    THEN RAISE EXCEPTION 'regulatory hold transferred the provisional award'; END IF;
   UPDATE public.quiz_events SET regulatory_basis='free_skill_competition',
     regulatory_jurisdiction='Nigeria', regulatory_evidence_ref='synthetic fixture evidence' WHERE id=e;
   response := public.get_quiz_edge_reconciliation_status_v2(e);
   IF response->'archiveReadyForActivation' IS DISTINCT FROM 'true'::jsonb
     OR response->>'archivePublicationVersion' IS DISTINCT FROM v
     THEN RAISE EXCEPTION 'restored regulatory approval did not release archive activation'; END IF;
+  response := public.activate_quiz_edge_archive_v3(e,v);
+  IF response->'archiveReadyForActivation' IS DISTINCT FROM 'true'::jsonb
+    OR response->>'archivePublicationVersion' IS DISTINCT FROM v
+    OR response IS DISTINCT FROM public.activate_quiz_edge_archive_v3(e,v)
+    OR (SELECT count(*) FROM pg_temp.award_transfers)<>1
+    THEN RAISE EXCEPTION 'archive activation did not transfer exactly one award on replay'; END IF;
+  response := public.get_quiz_edge_reconciliation_status_v2(e);
+  IF response->'readyForPublication' IS DISTINCT FROM 'true'::jsonb
+    THEN RAISE EXCEPTION 'activated receipt did not release publication'; END IF;
 
   PERFORM set_config('request.jwt.claim.sub', player::text, true);
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
@@ -170,8 +239,36 @@ BEGIN
   IF response->>'availability' IS DISTINCT FROM 'final'
     OR response->'rank' IS DISTINCT FROM '1'::jsonb
     OR response#>>'{claimMetadata,awardId}' IS DISTINCT FROM
-      (SELECT award_id::text FROM pg_temp.award_transfers)
+      (SELECT transfer.award_id::text FROM pg_temp.award_transfers transfer)
   THEN RAISE EXCEPTION 'canonical winner result lacks claim metadata'; END IF;
+
+  -- The transfer stub does not create an order. Seed the reserved product order
+  -- it would have created so the real voucher checkout can process the same proof.
+  PERFORM set_config('session_replication_role','replica',true);
+  INSERT INTO public.orders (
+    id,merchant_id,customer_id,order_number,customer_name,customer_email,total,
+    subtotal,payment_status,shipping_status,source
+  ) VALUES (
+    fixture_order_id,m,c,'QUIZ-ACTIVATION-FIXTURE','Quiz Fixture','manifest@example.invalid',
+    0,0,'unpaid','pending','physical'
+  );
+  INSERT INTO public.order_items(id,order_id,name,price,quantity)
+    VALUES(fixture_item_id,fixture_order_id,'Synthetic quiz award',0,1);
+  UPDATE public.quiz_awards a SET reserved_order_id=fixture_order_id,
+    reserved_order_item_id=fixture_item_id WHERE a.id=award_id;
+  PERFORM set_config('session_replication_role','origin',true);
+  SELECT * INTO STRICT redeemed_order FROM public.create_storefront_order_with_quiz_voucher(
+    m,'manifest@example.invalid','Quiz Fixture',
+    jsonb_build_array(jsonb_build_object('voucher_award_id',award_id,'product_id',fixture_product_id)),
+    p_user_id=>player,p_route_proof=>voucher_proof
+  );
+  IF redeemed_order.id IS DISTINCT FROM fixture_order_id
+    OR redeemed_order.payment_status IS DISTINCT FROM 'paid'
+    OR redeemed_order.total IS DISTINCT FROM 0::numeric
+    OR NOT EXISTS (
+      SELECT 1 FROM public.quiz_awards a WHERE a.id=award_id AND a.status='claimed'
+        AND a.route_proof_id=voucher_proof->>'proof_id'
+    ) THEN RAISE EXCEPTION 'activated voucher did not claim its reserved product order'; END IF;
 
   PERFORM set_config('request.jwt.claim.sub', viewer::text, true);
   PERFORM set_config('request.jwt.claims',

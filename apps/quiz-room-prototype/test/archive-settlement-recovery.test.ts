@@ -260,8 +260,14 @@ it('keeps staged results hidden during an origin regulatory hold, then activates
     expect(job.committedVersion(eventId)).toBe(version);
     expect(job.pendingEvent()).toBeNull();
     expect(rpc.mock.calls).toEqual([
-      ['get_quiz_edge_reconciliation_status_v2', { p_event_id: eventId }],
-      ['get_quiz_edge_reconciliation_status_v2', { p_event_id: eventId }],
+      [
+        'activate_quiz_edge_archive_v3',
+        { p_event_id: eventId, p_publication_version: version },
+      ],
+      [
+        'activate_quiz_edge_archive_v3',
+        { p_event_id: eventId, p_publication_version: version },
+      ],
     ]);
     expect(deps.materialize).not.toHaveBeenCalled();
     expect(deps.metadata).not.toHaveBeenCalled();

@@ -45,9 +45,9 @@ const ATTEMPT_ID = '11111111-1111-4111-8111-111111111111';
 const USER_ID = '22222222-2222-4222-8222-222222222222';
 const AVAILABLE_AT = '2026-08-05T10:05:00.000Z';
 
-function request() {
+function request(eventId?: string) {
   return new NextRequest(
-    `https://shop.test/api/quiz/attempts/${ATTEMPT_ID}/result`,
+    `https://shop.test/api/quiz/attempts/${ATTEMPT_ID}/result${eventId ? `?eventId=${eventId}` : ''}`,
     { headers: { 'X-Baci-Quiz-Contract': '2' } }
   );
 }
@@ -63,6 +63,8 @@ function authenticated(
   const rpc = vi.fn((name: string) => {
     if (name === 'quiz_runtime_contract_version')
       return Promise.resolve({ data: 2, error: null });
+    if (name === 'get_quiz_manifest_result_recovery_scope_v2')
+      return Promise.resolve(award);
     if (name === 'get_quiz_attempt_prize_claim_v2')
       return Promise.resolve(award);
     return Promise.resolve(result);
@@ -109,6 +111,48 @@ describe('v2 quiz result route', () => {
       userId: USER_ID,
     });
     expect(createQuizResultClaimToken).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['before commit', null, true],
+    ['after commit', { availability: 'unavailable' }, false],
+  ])('classifies a missing result page %s within authorized event scope', async (_label, active, pending) => {
+    const eventId = '33333333-3333-4333-8333-333333333333';
+    const scope = { customerId: USER_ID, merchantId: eventId };
+    const missing = {
+      attemptId: ATTEMPT_ID,
+      availability: 'unavailable',
+      reason: 'not_found',
+    };
+    const rpc = authenticated(
+      { data: missing, error: null },
+      { data: scope, error: null }
+    );
+    vi.mocked(readQuizManifestAttempt)
+      .mockResolvedValueOnce(missing)
+      .mockResolvedValueOnce(
+        active && {
+          ...active,
+          eventEndsAt: AVAILABLE_AT,
+          serverNow: AVAILABLE_AT,
+        }
+      );
+    const response = await GET(request(eventId), context());
+    expect(rpc).toHaveBeenCalledWith(
+      'get_quiz_manifest_result_recovery_scope_v2',
+      { p_event_id: eventId }
+    );
+    expect(readQuizManifestAttempt).toHaveBeenLastCalledWith({
+      kind: 'active',
+      ...scope,
+      eventId,
+      userId: USER_ID,
+    });
+    expect(await response.json()).toEqual(
+      pending
+        ? { attemptId: ATTEMPT_ID, availability: 'pending', availableAt: null }
+        : missing
+    );
   });
 
   it('authenticates before params or result lookup', async () => {

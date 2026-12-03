@@ -1,10 +1,11 @@
-export async function assertArchiveActivationReady(
+export async function commitArchiveActivation(
   rpc: (name: string, body: Record<string, unknown>) => Promise<unknown>,
   eventId: string,
   version: string
 ) {
-  const decision = await rpc('get_quiz_edge_reconciliation_status_v2', {
+  const decision = await rpc('activate_quiz_edge_archive_v3', {
     p_event_id: eventId,
+    p_publication_version: version,
   });
   if (
     !decision ||

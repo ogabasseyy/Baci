@@ -56,6 +56,9 @@ it('recovers the owned terminal attempt and result without replaying origin read
     },
   });
   try {
+    expect(() => shard.recoverManifestAttempt(reader)).toThrow(
+      'Quiz result recovery is pending'
+    );
     shard.materializeResultsBatch(metadata, [attempt]);
     expect(() => shard.recoverManifestAttempt(reader)).toThrow(
       'Quiz result recovery is pending'
@@ -133,6 +136,13 @@ it('recovers the owned terminal attempt and result without replaying origin read
     ).resolves.toMatchObject({
       availability: 'unavailable',
       reason: 'not_found',
+    });
+    storage.exec(
+      'DELETE FROM shard_published_events WHERE event_id = ?',
+      reader.eventId
+    );
+    expect(shard.recoverManifestAttempt(reader)).toMatchObject({
+      availability: 'unavailable',
     });
     expect(origin).not.toHaveBeenCalled();
   } finally {

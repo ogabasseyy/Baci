@@ -19389,6 +19389,10 @@ export type Database = {
         Args: { p_attempt_id: string };
         Returns: Json;
       };
+      get_quiz_manifest_result_recovery_scope_v2: {
+        Args: { p_event_id: string };
+        Returns: Json;
+      };
       get_quiz_event_question_counts: {
         Args: { p_event_ids: string[] };
         Returns: {

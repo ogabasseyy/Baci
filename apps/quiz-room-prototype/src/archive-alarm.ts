@@ -30,7 +30,7 @@ const SAFE_RETRY_REASONS = new Set([
   'Room archive seal disagrees with the coordinator',
 ]);
 const SAFE_RPC_FAILURE =
-  /^Settlement RPC failed: (get_quiz_edge_reconciliation_status_v2|read_quiz_edge_exclusions_v3|settle_quiz_edge_candidates_v3) [1-5][0-9]{2}$/;
+  /^Settlement RPC failed: (activate_quiz_edge_archive_v3|get_quiz_edge_reconciliation_status_v2|read_quiz_edge_exclusions_v3|settle_quiz_edge_candidates_v3) [1-5][0-9]{2}$/;
 
 interface ArchiveAlarm {
   clock: () => number;

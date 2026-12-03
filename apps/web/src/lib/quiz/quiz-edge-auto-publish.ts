@@ -125,9 +125,14 @@ export async function syncFinalizedEdgeQuizShards(
       }
 
       if (alreadyMaterialized) {
-        const parsedEnd = Date.parse(event.ends_at);
+        const retentionStart = Date.parse(
+          event.admission_settlement_version === 'v2_edge_manifest'
+            ? (event.edge_persisted_close_at ?? event.ends_at)
+            : event.ends_at
+        );
         const eventRetentionMs =
-          (Number.isFinite(parsedEnd) ? parsedEnd : nowMs) + RETENTION_MS;
+          (Number.isFinite(retentionStart) ? retentionStart : nowMs) +
+          RETENTION_MS;
         const parsedPublished = event.results_published_at
           ? Date.parse(event.results_published_at)
           : Number.NaN;

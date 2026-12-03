@@ -39,6 +39,7 @@ export interface FinalizedEdgeEventRow {
   finalization_state?: string | null;
   admission_settlement_version?: string | null;
   ends_at: string;
+  edge_persisted_close_at?: string | null;
   updated_at?: string | null;
   results_published_at?: string | null;
   question_count: number | null;

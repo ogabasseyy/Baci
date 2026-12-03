@@ -144,6 +144,7 @@ it.each([
     expect(terminal).not.toBeNull();
     const result = await fetchQuizResult({
       attemptId: terminal?.attemptId ?? '',
+      eventId: terminal?.eventId,
       expectedUserId: 'user',
       baseUrl,
     });
@@ -156,7 +157,7 @@ it.each([
             `https://quiz-edge.example.workers.dev/api/quiz/attempts/${attemptId}/result`,
           ]
         : []),
-      `${baseUrl}/api/quiz/attempts/${attemptId}/result`,
+      `${baseUrl}/api/quiz/attempts/${attemptId}/result?eventId=${eventId}`,
     ]);
     for (const [url, init] of mockFetch.mock.calls) {
       const headers = new Headers(init?.headers);

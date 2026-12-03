@@ -80,7 +80,6 @@ BEGIN
   SET LOCAL ROLE jumia_preflight_worker;
   signed:=pg_temp.claim_scope_claims(claim);
   PERFORM set_config('request.jwt.claims',signed,true);
-  ASSERT public.claim_jumia_export_preflight('production') IS NULL,'scope context cannot claim';
   ASSERT NOT public.finish_jumia_export_preflight(claim,'{"kind":"absent"}'),'scope context cannot finish';
   FOR mode IN SELECT unnest(ARRAY['aud','role','jumia_preflight_environment','jumia_preflight_claim_token','jti','iat','exp']) LOOP
     bad:=signed::jsonb||jsonb_build_object(mode,CASE mode
@@ -153,10 +152,13 @@ BEGIN
     UPDATE public.jumia_product_export_batch_items SET preflight_claim_deadline=clock_timestamp() WHERE id=target;
     SET LOCAL SESSION AUTHORIZATION authenticator;
     SET LOCAL ROLE jumia_preflight_worker;
+    PERFORM set_config('request.jwt.claims',pg_temp.claim_scope_claims(claim),true);
+    ASSERT public.claim_jumia_export_preflight('production') IS NULL,'scope context cannot claim an eligible item';
     PERFORM set_config('request.jwt.claims',pg_temp.claim_scope_claims(NULL,'server-duplicate-preflight'),true);
     successor:=public.claim_jumia_export_preflight('production');
-    ASSERT successor->>'itemId'=target::text AND (successor->>'claimToken')::uuid<>tok,
-      'same item reclaimed through real worker';
+    ASSERT successor->>'itemId'=target::text AND (successor->>'claimToken')::uuid<>tok
+      AND (successor->>'generation')::bigint=(claim->>'generation')::bigint+1,
+      'same eligible item reclaimed exactly once through real worker';
     PERFORM set_config('request.jwt.claims',pg_temp.claim_scope_claims(claim),true);
     ASSERT public.resolve_jumia_preflight_claim_scope(claim) IS NULL,'previous lease cannot prepare a successor page';
     PERFORM set_config('request.jwt.claims',pg_temp.claim_scope_claims(successor),true);

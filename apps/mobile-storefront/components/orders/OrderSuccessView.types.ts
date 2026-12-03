@@ -32,6 +32,7 @@ export interface OrderSuccessViewProps {
    */
   isFullscreenAdActive?: boolean;
   onContinueShopping: () => void;
+  onCheckoutRemaining?: () => void;
   onLeaveGoogleReview?: () => void;
   onPermissionDeny: () => void;
   onPermissionGrant: () => void;
@@ -40,5 +41,6 @@ export interface OrderSuccessViewProps {
   orderNumber?: string;
   paymentMethod?: string;
   reference?: string;
+  remainingCartCount?: number;
   showPermissionModal: boolean;
 }

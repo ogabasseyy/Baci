@@ -74,6 +74,7 @@ import {
 } from '@/lib/immediate-order-notification';
 import { logger } from '@/lib/logger';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
+import { createPayOnDeliveryOrderErrorResponse } from '@/lib/pay-on-delivery/pay-on-delivery-errors';
 import { recordPreGatewayRedemption } from '@/lib/payments/record-pre-gateway-redemption';
 import {
   enforcePrizeProductionGuard,
@@ -104,12 +105,14 @@ import { finishBankCardOfferOrder } from './finish-bank-card-offer-order';
 import { rejectMobileOxygenCreditCombination } from './mobile-oxygen-order-admission';
 import { resolveOrderCreationMerchant } from './order-creation-merchant';
 import { authenticateOrderRequest } from './order-request-auth';
+import { persistInvoiceBillingCompany } from './persist-invoice-billing-company';
 import { prepareBankCardOfferOrder } from './prepare-bank-card-offer-order';
 import { replayAdmittedOxygenOrder } from './replay-admitted-oxygen-order';
 import { resolveOrderCartAuthority } from './resolve-order-cart-authority';
 
 function isPayOnDelivery(paymentMethod: string): boolean {
-  return paymentMethod === 'pod' || paymentMethod === 'pay_on_delivery';
+  const normalized = paymentMethod.trim().toLowerCase();
+  return normalized === 'pod' || normalized === 'pay_on_delivery';
 }
 
 // Both storefront clients mint high-entropy keys (web: UUID, native: 16
@@ -513,6 +516,7 @@ export async function POST(request: NextRequest) {
       shipping_address,
       source,
       notes,
+      billing_company_name,
       delivery_method,
       airport_type,
       // Ad tracking data for offline conversions
@@ -2595,6 +2599,12 @@ export async function POST(request: NextRequest) {
         'order_total_mismatch',
         '22P02', // PostgreSQL: Invalid text representation (e.g. invalid UUID format)
       ];
+      const podErrorResponse =
+        createPayOnDeliveryOrderErrorResponse(orderError);
+      if (podErrorResponse) {
+        return podErrorResponse;
+      }
+
       // create_storefront_order should return { message, code } for client errors.
       const isClientError =
         (code ? clientErrorCodes.includes(code) : false) ||
@@ -2684,6 +2694,14 @@ export async function POST(request: NextRequest) {
         );
       }
     }
+
+    await persistInvoiceBillingCompany({
+      supabase,
+      order,
+      merchantId: merchant_id,
+      effectivePaymentMethod,
+      billingCompanyName: billing_company_name,
+    });
 
     // Stamp the merchant-rate fulfillment provider post-create. Mirrors the
     // self-fulfill flow, which also writes orders.shipping_provider via an

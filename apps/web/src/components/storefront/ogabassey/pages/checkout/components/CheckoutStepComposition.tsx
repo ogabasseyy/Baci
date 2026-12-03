@@ -46,6 +46,7 @@ type PaymentSession = Pick<
   'method' | 'selectMethod' | 'setTab' | 'tab' | 'total'
 > & {
   payForMe: Pick<FullPaymentSession['payForMe'], 'details' | 'setDetails'>;
+  invoice?: FullPaymentSession['invoice'];
   redvault: Pick<FullPaymentSession['redvault'], 'status' | 'summary'>;
   wallet: Pick<FullPaymentSession['wallet'], 'remainingAmount'>;
 };
@@ -98,6 +99,9 @@ export interface CheckoutStepCompositionSession {
     currency: string;
     redvaultAvailable: boolean;
     redvaultOrderReady: boolean;
+    podEligible?: boolean;
+    podLoading?: boolean;
+    podReasonMessage?: string | null;
   };
 }
 
@@ -222,6 +226,8 @@ export function CheckoutStepComposition({
         isDeliveryValid={payment.isDeliveryValid}
         payForMeDetails={paymentSession.payForMe.details}
         setPayForMeDetails={paymentSession.payForMe.setDetails}
+        billingCompanyName={paymentSession.invoice?.companyName}
+        setBillingCompanyName={paymentSession.invoice?.setCompanyName}
         dva={{ isInitializingDva: payment.isInitializingDva }}
         newsletterOptIn={payment.newsletterOptIn}
         setNewsletterOptIn={payment.setNewsletterOptIn}
@@ -237,6 +243,9 @@ export function CheckoutStepComposition({
         redvaultStatus={paymentSession.redvault.status}
         redvaultSummary={paymentSession.redvault.summary}
         redvaultOrderReady={payment.redvaultOrderReady}
+        podEligible={payment.podEligible}
+        podLoading={payment.podLoading}
+        podReasonMessage={payment.podReasonMessage}
         completedSteps={flow.completedSteps}
         currentStep={flow.currentStep}
         focusOnActivate={flow.focusOnActivate}

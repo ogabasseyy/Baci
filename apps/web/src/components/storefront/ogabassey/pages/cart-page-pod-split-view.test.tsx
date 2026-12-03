@@ -1,0 +1,91 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { CartItem } from '@/hooks/cart';
+import {
+  CartPagePodSplitView,
+  CartRemovedOnlineNotice,
+} from './cart-page-pod-split-view';
+import type { CartPagePodSplitController } from './use-cart-page-pod-split';
+
+vi.mock('@/hooks/use-currency', () => ({
+  useCurrency: () => ({
+    formatCurrencyAuto: (amount: number) => `₦${amount.toLocaleString()}`,
+  }),
+}));
+
+describe('CartPagePodSplitView & CartRemovedOnlineNotice', () => {
+  it('renders split groups, divider actions, and triggers scoped checkout callbacks', () => {
+    const startCheckout = vi.fn();
+    const handleRemoveOnlineItems = vi.fn();
+    const podItem = { id: 'p1', cartItemId: 'c1', name: 'Tecno Phone' } as unknown as CartItem;
+    const onlineItem = { id: 'p2', cartItemId: 'c2', name: 'iPhone 16' } as unknown as CartItem;
+
+    const podSplit: CartPagePodSplitController = {
+      isSplitPodCart: true,
+      podItems: [podItem],
+      prepaidItems: [onlineItem],
+      podGroupTotal: 200000,
+      prepaidGroupTotal: 500000,
+      podGroupSummary: {
+        eligible: true,
+        reasonCode: null,
+        subtotal: '200000.00',
+        minimumProductSubtotal: null,
+        maximumProductSubtotal: null,
+        currency: 'NGN',
+      },
+      checkoutTargetUrl: '/checkout',
+      removedOnlineItems: null,
+      undoError: null,
+      startCheckout,
+      handleRemoveOnlineItems,
+      handleUndoRemoveOnlineItems: vi.fn(),
+    };
+
+    render(
+      <CartPagePodSplitView
+        displayCartTotal={700000}
+        podSplit={podSplit}
+        renderCartLineItem={(item) => <div key={item.cartItemId}>{item.name}</div>}
+      />
+    );
+
+    expect(screen.getByText('Tecno Phone')).toBeInTheDocument();
+    expect(screen.getByText('iPhone 16')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /checkout pay on delivery/i })
+    );
+    expect(startCheckout).toHaveBeenCalledWith(expect.anything(), 'pod');
+
+    fireEvent.click(screen.getByRole('button', { name: /prepay for all/i }));
+    expect(startCheckout).toHaveBeenCalledWith(expect.anything(), 'all');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /remove online-only item/i })
+    );
+    expect(handleRemoveOnlineItems).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders undo banner with optional alert and hides when count is zero', () => {
+    const onUndo = vi.fn();
+    const { rerender, container } = render(
+      <CartRemovedOnlineNotice removedCount={0} undoError={null} onUndo={onUndo} />
+    );
+    expect(container.firstChild).toBeNull();
+
+    rerender(
+      <CartRemovedOnlineNotice
+        removedCount={2}
+        undoError="1 item could not be restored."
+        onUndo={onUndo}
+      />
+    );
+    expect(screen.getByText(/removed 2 online-only items/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '1 item could not be restored.'
+    );
+    fireEvent.click(screen.getByRole('button', { name: /undo/i }));
+    expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+});

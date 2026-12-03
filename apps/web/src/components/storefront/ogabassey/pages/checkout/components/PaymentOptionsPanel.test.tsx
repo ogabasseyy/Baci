@@ -216,3 +216,31 @@ it('shows Oxygen only when the parent reports it eligible', () => {
   view.rerender(<PaymentOptionsPanel {...props} oxygenEligible={false} />);
   expect(screen.queryByRole('radio', { name: /oxygen/i })).toBeNull();
 });
+
+it('renders an optional Company Name input inside the Proforma Invoice section', () => {
+  const setBillingCompanyName = vi.fn();
+  render(
+    <PaymentOptionsPanel
+      paymentTab="invoice"
+      setPaymentTab={vi.fn()}
+      paymentMethod="invoice"
+      setPaymentMethod={vi.fn()}
+      paystackCheckoutAvailable={true}
+      korapayCheckoutAvailable={false}
+      bankTransferCheckoutAvailable={false}
+      klumpEligible={false}
+      redvaultAvailable={false}
+      redvaultStatus="idle"
+      redvaultSummary={null}
+      hasInstallmentOptions={false}
+      currency="NGN"
+      billingCompanyName="Acme Ltd"
+      setBillingCompanyName={setBillingCompanyName}
+    />
+  );
+
+  const input = screen.getByLabelText(/company name/i);
+  expect(input).toHaveValue('Acme Ltd');
+  fireEvent.change(input, { target: { value: 'Access Bank Plc' } });
+  expect(setBillingCompanyName).toHaveBeenCalledWith('Access Bank Plc');
+});

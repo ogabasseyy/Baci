@@ -1,14 +1,4 @@
-/**
- * useSignInForm Hook
- *
- * 2026 Best Practices:
- * - Separation of concerns (logic from UI)
- * - React Hook Form for form management
- * - Zod for validation (manual validation to avoid v4 resolver issues)
- * - Type-safe return values
- * - Testable business logic
- */
-
+import type { PayOnDeliveryCheckoutGroup } from '@baci/shared/contracts';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -22,6 +12,15 @@ import { useHapticFeedback } from './useHapticFeedback';
 
 interface UseSignInFormOptions {
   onSuccess: () => void;
+  checkoutGroup?: PayOnDeliveryCheckoutGroup;
+}
+
+function getCheckoutRouteDestination(
+  checkoutGroup?: PayOnDeliveryCheckoutGroup
+) {
+  return checkoutGroup && checkoutGroup !== 'all'
+    ? ({ pathname: '/checkout', params: { group: checkoutGroup } } as const)
+    : ('/checkout' as const);
 }
 
 /**
@@ -60,6 +59,7 @@ async function signInWithEmailPassword(
  */
 export function useSignInForm({
   onSuccess,
+  checkoutGroup = 'all',
 }: UseSignInFormOptions): UseSignInFormReturn {
   const { triggerHaptic } = useHapticFeedback();
   const [isLoading, setIsLoading] = useState(false);
@@ -140,11 +140,11 @@ export function useSignInForm({
       setIsLoading(false);
       triggerHaptic('success');
       onSuccess();
-      router.replace('/checkout');
+      router.replace(getCheckoutRouteDestination(checkoutGroup));
     });
 
     return unsubscribe;
-  }, [onSuccess, triggerHaptic]);
+  }, [checkoutGroup, onSuccess, triggerHaptic]);
 
   /**
    * Validate form data with Zod and set field errors
@@ -191,7 +191,7 @@ export function useSignInForm({
     } else {
       triggerHaptic('success');
       onSuccess();
-      router.replace('/checkout');
+      router.replace(getCheckoutRouteDestination(checkoutGroup));
     }
 
     setIsLoading(false);

@@ -69,6 +69,7 @@ export function useCheckoutPaymentSession({
     contact: '',
     note: '',
   });
+  const [billingCompanyName, setBillingCompanyName] = useState('');
 
   useEffect(() => {
     const fence = pendingCheckoutOrder?.redvaultReview?.recoveryFence;
@@ -252,6 +253,10 @@ export function useCheckoutPaymentSession({
         method === 'payforme'
           ? Boolean(payForMeDetails.name && payForMeDetails.contact)
           : true,
+    },
+    invoice: {
+      companyName: billingCompanyName,
+      setCompanyName: setBillingCompanyName,
     },
     checkoutValues,
     total: checkoutValues.total,

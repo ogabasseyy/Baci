@@ -73,6 +73,7 @@ async function verifyDvaTransferStatus({
 export interface CheckoutDvaSessionOptions {
   checkoutCart: CartItem[];
   clearCart: () => void;
+  clearCartForOrder?: (orderId: string) => void;
   clearCheckoutSession: () => void;
   clearPendingCheckoutOrder: () => void;
   currencyCode: string;
@@ -95,6 +96,7 @@ export interface CheckoutDvaSessionOptions {
 export function useCheckoutDvaSession({
   checkoutCart,
   clearCart,
+  clearCartForOrder,
   clearCheckoutSession,
   clearPendingCheckoutOrder,
   currencyCode,
@@ -191,7 +193,11 @@ export function useCheckoutDvaSession({
         // a delayed timer would survive navigation and could erase a
         // newer cart started in the window. No empty-cart redirect exists
         // on the checkout page, so this cannot race the push below.
-        clearCart();
+        if (clearCartForOrder) {
+          clearCartForOrder(orderId);
+        } else {
+          clearCart();
+        }
         const successQuery = new URLSearchParams({
           type: 'standard',
           orderId,

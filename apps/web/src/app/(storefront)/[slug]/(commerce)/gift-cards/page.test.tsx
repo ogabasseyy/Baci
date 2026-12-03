@@ -1,5 +1,6 @@
 import { renderToReadableStream } from 'react-dom/server.edge';
 import { afterEach, expect, it, vi } from 'vitest';
+import ReplacementPage from './buy/[giftCardSlug]/page';
 import GiftCardPage from './page';
 
 const { getGiftCardPreviewQuote, createClient } = vi.hoisted(() => ({
@@ -15,8 +16,11 @@ vi.mock('@/lib/storefront-path-prefix', () => ({
 }));
 vi.mock('@/lib/gift-cards/preview-quote', () => ({ getGiftCardPreviewQuote }));
 vi.mock('@/lib/gift-cards/pilot-wallet-config', () => ({
-  getGiftCardPilotConfig: () => ({ userId: 'fixture-user' }),
-  PILOT_PRODUCT_ID: '2844',
+  getGiftCardPilotConfig: () => ({
+    userId: 'fixture-user',
+    productId: '2844',
+    denomination: 10,
+  }),
 }));
 vi.mock('@/lib/supabase/server', () => ({ createClient }));
 vi.mock('./pilot-wallet-form', () => ({
@@ -45,4 +49,31 @@ it('preselects a result from search without quoting or exposing the pilot on an 
   expect(html).toContain('value="2844" selected=""');
   expect(html).not.toContain('Pilot checkout');
   expect(getGiftCardPreviewQuote).not.toHaveBeenCalled();
+});
+
+it('quotes the US $4 digital replacement on its own page without payment', async () => {
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW', 'true');
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW_USD_CENTS', '{"3633":442}');
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW_MARKUP_BPS', '1000');
+  vi.stubEnv('JUICYWAY_EXCHANGE_RATE_READ_KEY', 'fixture');
+  getGiftCardPreviewQuote.mockResolvedValue(705024);
+  const stream = await renderToReadableStream(
+    await ReplacementPage({
+      params: Promise.resolve({
+        slug: 'ogabassey',
+        giftCardSlug: 'playstation-store-us-gift-card-4',
+      }),
+      searchParams: Promise.resolve({ card: '3633' }),
+    })
+  );
+  await stream.allReady;
+  const html = await new Response(stream).text();
+
+  expect(html).toContain('Digital gift card for a United States account.');
+  expect(html).toContain('₦7,050.24');
+  expect(html).toContain(
+    '/ogabassey/gift-cards/buy/playstation-store-us-gift-card-4'
+  );
+  expect(html).not.toContain('Pilot checkout');
+  expect(getGiftCardPreviewQuote).toHaveBeenCalledExactlyOnceWith(442, 1000);
 });

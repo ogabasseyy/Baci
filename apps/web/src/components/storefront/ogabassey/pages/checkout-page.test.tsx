@@ -212,3 +212,75 @@ it.each([
     fetchMock.mockRestore();
   }
 });
+
+it('strips retained negotiatedPrice before checking POD eligibility when merchant lacks price-negotiation entitlement', async () => {
+  const { useCart } = await import('@/hooks/cart');
+  const { useMerchantSafe } = await import('@/hooks/use-merchant-client');
+  const PRODUCT_ID = '11111111-1111-4111-8111-111111111111';
+
+  vi.mocked(useMerchantSafe).mockReturnValue({
+    merchant: {
+      id: 'merchant-pod-1',
+      slug: 'ogabassey',
+      business_name: 'Ogabassey',
+      country: 'NG',
+      price_negotiation_enabled: false,
+      feature_settings: { pay_on_delivery_enabled: true },
+    },
+    basePath: '/ogabassey',
+    loading: false,
+  } as unknown as ReturnType<typeof useMerchantSafe>);
+
+  vi.mocked(useCart).mockReturnValue({
+    cart: [
+      {
+        id: PRODUCT_ID,
+        cartItemId: 'cart-line-1',
+        name: 'Phone',
+        price: 200000,
+        negotiatedPrice: 100000,
+        negotiationStatus: 'accepted',
+        quantity: 1,
+        image: '',
+      },
+    ],
+    cartTotal: 200000,
+    clearCart: vi.fn(),
+    isHydrated: true,
+    removeFromCart: vi.fn(),
+  } as unknown as ReturnType<typeof useCart>);
+
+  const fetchMock = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/storefront/pay-on-delivery/eligibility')) {
+        return Response.json({
+          eligible: true,
+          reasonCode: null,
+          ineligibleProductIds: [],
+          itemEligibility: { [PRODUCT_ID]: true },
+          podGroupSummary: null,
+        });
+      }
+      return Response.json({ states: [], locations: [] });
+    });
+
+  try {
+    render(<CheckoutPage />);
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          String(input).includes('/api/storefront/pay-on-delivery/eligibility')
+        )
+      ).toBe(true);
+    });
+    const eligibilityCall = fetchMock.mock.calls.find(([input]) =>
+      String(input).includes('/api/storefront/pay-on-delivery/eligibility')
+    );
+    const body = JSON.parse(String(eligibilityCall?.[1]?.body ?? '{}'));
+    expect(body.items?.[0]?.negotiatedPrice).toBeNull();
+  } finally {
+    fetchMock.mockRestore();
+  }
+});

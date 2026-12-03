@@ -43,6 +43,11 @@ export function PaymentOptionsPanel({
   redvaultAvailable,
   redvaultStatus,
   redvaultSummary,
+  podEligible = true,
+  podLoading = false,
+  podReasonMessage = null,
+  billingCompanyName = '',
+  setBillingCompanyName,
 }: PaymentOptionsPanelProps) {
   const bankOfferModel = useContext(BankCardOfferOptionsContext);
   useEffect(() => {
@@ -133,20 +138,46 @@ export function PaymentOptionsPanel({
                   icon={<JuicywayLogo className="size-6" />}
                 />
               )}
-            {featureSettings?.pay_on_delivery_enabled === true && (
-              <PaymentOptionCard
-                method="pod"
-                paymentMethod={paymentMethod}
-                setPaymentMethod={setPaymentMethod}
-                title="Pay on Delivery"
-                description="Pay when you receive your items"
-                icon={
-                  <div className="size-8 bg-store-background-text/10 rounded-lg flex items-center justify-center">
-                    <Truck size={16} className="text-store-background-text/70" />
-                  </div>
-                }
-              />
-            )}
+            {featureSettings?.pay_on_delivery_enabled === true &&
+              !podLoading &&
+              podEligible && (
+                <PaymentOptionCard
+                  method="pod"
+                  paymentMethod={paymentMethod}
+                  setPaymentMethod={setPaymentMethod}
+                  title="Pay on Delivery"
+                  description="Pay when you receive your items"
+                  icon={
+                    <div className="size-8 bg-store-background-text/10 rounded-lg flex items-center justify-center">
+                      <Truck
+                        size={16}
+                        className="text-store-background-text/70"
+                      />
+                    </div>
+                  }
+                />
+              )}
+            {featureSettings?.pay_on_delivery_enabled === true &&
+              !podLoading &&
+              !podEligible &&
+              podReasonMessage && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2.5 rounded-xl border border-store-border bg-store-background-text/5 px-3.5 py-2.5 text-xs text-store-background-text/75"
+                >
+                  <Truck
+                    size={15}
+                    className="mt-0.5 shrink-0 text-store-background-text/50"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong className="font-semibold text-store-background-text">
+                      Pay on Delivery unavailable:
+                    </strong>{' '}
+                    {podReasonMessage}
+                  </span>
+                </div>
+              )}
           </div>
         </div>
       </PaymentScheduleCard>
@@ -200,6 +231,34 @@ export function PaymentOptionsPanel({
               icon={<FileText className="size-6 text-store-foreground" />}
             />
           </div>
+          {setBillingCompanyName && (
+            <div className="pt-1">
+              <label
+                htmlFor="invoice-billing-company-name"
+                className="block text-xs font-medium text-store-foreground mb-1"
+              >
+                Company Name{' '}
+                <span className="font-normal text-store-background-text/60">
+                  (Optional)
+                </span>
+              </label>
+              <input
+                id="invoice-billing-company-name"
+                name="billingCompanyName"
+                type="text"
+                maxLength={200}
+                value={billingCompanyName}
+                onChange={(e) => setBillingCompanyName(e.target.value)}
+                placeholder="e.g. Acme Corporation Ltd"
+                autoComplete="organization"
+                className="w-full rounded-lg border border-store-border bg-store-surface px-3 py-2 text-sm text-store-foreground placeholder:text-store-background-text/45 focus:border-store-primary focus:outline-none focus:ring-1 focus:ring-store-primary"
+              />
+              <p className="mt-1 text-[11px] text-store-background-text/60">
+                Shown on your proforma invoice above your name for company or
+                procurement billing.
+              </p>
+            </div>
+          )}
         </div>
       </PaymentScheduleCard>
     </div>

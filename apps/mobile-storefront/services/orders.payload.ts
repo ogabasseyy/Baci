@@ -18,6 +18,10 @@ export function buildOrderPayload({
     customer_email: request.customer_email,
     customer_name: request.customer_name,
     customer_phone: request.customer_phone,
+    ...(request.payment_method === 'invoice' &&
+    request.billing_company_name?.trim()
+      ? { billing_company_name: request.billing_company_name.trim() }
+      : {}),
     items: request.items.map((item) => ({
       id: item.id,
       ...(item.cart_line_id ? { cart_line_id: item.cart_line_id } : {}),

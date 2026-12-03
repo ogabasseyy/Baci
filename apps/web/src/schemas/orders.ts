@@ -5,6 +5,7 @@ import {
   sanitizePhone,
   sanitizeText,
 } from '@/lib/sanitize-core';
+import { billingCompanyNameSchema } from './billing-company-name';
 import { orderDeliveryMetadataSchema } from './checkout-delivery-metadata';
 import { optionalVariantNameSchema } from './optional-variant-name-schema';
 import { optionalVoucherTokenSchema } from './optional-voucher-token-schema';
@@ -186,6 +187,7 @@ const orderCreateSchemaBase = z
       .string()
       .optional()
       .transform((val) => (val ? sanitizeText(val) : val)),
+    billing_company_name: billingCompanyNameSchema,
     ad_tracking: z
       .looseObject({
         fbp: z.string().optional(),

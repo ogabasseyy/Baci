@@ -19,6 +19,7 @@ export interface Merchant {
   registered_address?: RegisteredAddress | null;
   hero_image_ids?: string[];
   premium_features?: string[] | null;
+  payout_currency?: string | null;
 }
 
 export function useMerchant() {
@@ -32,7 +33,7 @@ export function useMerchant() {
           await supabase
             .from('merchants')
             .select(
-              'id, slug, business_name, social_media, email, phone, business_address, registered_address, hero_image_ids, premium_features'
+              'id, slug, business_name, social_media, email, phone, business_address, registered_address, hero_image_ids, premium_features, payout_currency'
             )
             .eq('slug', MERCHANT_SLUG)
             .single(),

@@ -79,6 +79,7 @@ export interface PrepareCartCheckoutInput {
   cartId: string;
   expectedVersion: number;
   operationId: string;
+  selectedLineIds?: readonly string[];
 }
 
 export const MAX_OPERATION_ID_LENGTH = 128;

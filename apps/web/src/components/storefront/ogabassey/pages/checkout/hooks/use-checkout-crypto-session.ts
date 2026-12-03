@@ -19,6 +19,7 @@ interface UseCheckoutCryptoSessionOptions {
   clearCheckoutSession: () => void;
   clearPendingCheckoutOrder: () => void;
   clearCart: () => void;
+  clearCartForOrder?: (orderId: string) => void;
   getHref: (path: string) => string;
   isOrderInFlightRef: { current: boolean };
 }
@@ -29,6 +30,7 @@ export function useCheckoutCryptoSession({
   clearCheckoutSession,
   clearPendingCheckoutOrder,
   clearCart,
+  clearCartForOrder,
   getHref,
   isOrderInFlightRef,
 }: UseCheckoutCryptoSessionOptions) {
@@ -50,6 +52,7 @@ export function useCheckoutCryptoSession({
     clearCheckoutSession,
     clearPendingCheckoutOrder,
     clearCart,
+    clearCartForOrder,
     routerPush: (url) => router.push(asRoute(url)),
     getHref,
   });

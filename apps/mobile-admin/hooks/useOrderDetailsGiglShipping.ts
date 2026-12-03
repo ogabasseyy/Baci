@@ -1,7 +1,11 @@
 import type { Order } from '@baci/shared';
+import { useGiglSavedAddressPreview } from '@/hooks/orders/useGiglSavedAddressPreview';
+import { useGiglSavedDeliveryAddress } from '@/hooks/orders/useGiglSavedDeliveryAddress';
 import { useOrderGiglPreviewPrefetch } from '@/hooks/orders/useOrderGiglPreviewPrefetch';
 import { useOrderGiglShipping } from '@/hooks/orders/useOrderGiglShipping';
 import type { Merchant } from '@/hooks/useMerchant';
+import { canEditOrderGiglAddress } from '@/lib/order-gigl-address-save-plan';
+import { toCompleteOrderGiglReceiver } from '@/lib/order-gigl-shipping-state';
 import { getOrderGiglShippingVisibility } from '@/lib/order-gigl-shipping-visibility';
 import {
   getOrderGiglInitialAddress,
@@ -11,7 +15,7 @@ import {
 interface UseOrderDetailsGiglShippingParams {
   giglEligible: boolean;
   merchant: Merchant | null;
-  order: Order | undefined;
+  order: (Order & { customer_id?: string | null }) | undefined;
   pendingShipmentMode: ShipmentCompletionMode;
   providerLabel: string | null;
   shipmentFlowStep: string;
@@ -53,10 +57,11 @@ export function useOrderDetailsGiglShipping({
     order,
     userId,
   });
+  const initialAddress = order ? getOrderGiglInitialAddress(order) : undefined;
   const giglShippingState = useOrderGiglShipping({
     enabled:
       walletFlowApplicable && showShipmentFlow && shipmentFlowStep === 'method',
-    initialAddress: order ? getOrderGiglInitialAddress(order) : undefined,
+    initialAddress,
     orderId: order?.id ?? '',
     preview: pendingShipmentMode !== 'provider',
     previewCacheScope,
@@ -64,11 +69,70 @@ export function useOrderDetailsGiglShipping({
   });
   // Saved non-wallet provider quotes must hide the wallet panel entirely so
   // Book uses canUseProvider instead of a disabled wallet hook state.
-  const giglShipping = walletFlowApplicable ? giglShippingState : undefined;
+  const { beginAddressEdit, selectAddressPlace } = giglShippingState;
+  const savedAddress = useGiglSavedDeliveryAddress({
+    enabled: Boolean(
+      walletFlowApplicable &&
+        (showStatusModal || showShipmentFlow) &&
+        canEditOrderGiglAddress(order) &&
+        !initialAddress?.address?.trim() &&
+        !order?.shipping_address?.address_line1?.trim() &&
+        merchant?.id === order?.merchant_id
+    ),
+    customerId: order?.customer_id,
+    merchantId: merchant?.id,
+    userId,
+  });
+  const suggestedReceiver = savedAddress
+    ? toCompleteOrderGiglReceiver({
+        ...savedAddress,
+        phone: initialAddress?.phone ?? undefined,
+      })
+    : undefined;
+  const savedPreview = useGiglSavedAddressPreview({
+    // Before processing, leave all pricing to the regular quote flow.
+    orderId: order?.shipping_status === 'processing' ? order.id : undefined,
+    cacheScope: previewCacheScope,
+    receiver: suggestedReceiver,
+  });
+  const editingSuggestedAddress =
+    savedAddress && beginAddressEdit
+      ? () => {
+          beginAddressEdit();
+          selectAddressPlace(savedAddress);
+        }
+      : undefined;
+  const suggestedQuote =
+    !giglShippingState.quote &&
+    !giglShippingState.isEditingAddress &&
+    !giglShippingState.addressDraft?.address?.trim()
+      ? savedPreview
+      : undefined;
+  const giglShipping = walletFlowApplicable
+    ? {
+        ...giglShippingState,
+        ...(suggestedQuote && suggestedReceiver
+          ? {
+              addressDraft: suggestedReceiver,
+              beginAddressEdit: editingSuggestedAddress,
+              missingFields: [],
+              error: null,
+              quote: suggestedQuote,
+              showsSavedAddressPreview: true,
+              confirmSavedAddress: editingSuggestedAddress
+                ? () => {
+                    editingSuggestedAddress();
+                    return giglShippingState.saveAddressAndRequestQuote();
+                  }
+                : undefined,
+            }
+          : {}),
+        useSavedAddress: editingSuggestedAddress,
+      }
+    : undefined;
 
   return {
-    effectiveProviderLabel:
-      providerLabel || (giglShipping?.quote ? 'GIG Logistics' : null),
+    effectiveProviderLabel: giglShipping ? 'GIG Logistics' : providerLabel,
     giglShipping,
     isMerchantOwner,
     providerBookingAvailable,

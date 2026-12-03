@@ -196,6 +196,48 @@ describe('ShipmentFlowSheet', () => {
     runtimeState.isIos = true;
   });
 
+  it('confirms the saved delivery address before allowing GIG booking', async () => {
+    const confirmSavedAddress = vi.fn().mockResolvedValue(undefined);
+    const onContinueFromMethod = vi.fn();
+    const bookingGate = vi.fn().mockResolvedValue(true);
+    render(
+      <ShipmentFlowSheet
+        {...defaultProps}
+        step="method"
+        selectedMode="provider"
+        giglShipping={{
+          addressDraft: {},
+          missingFields: [],
+          state: 'ready',
+          quote: null,
+          error: null,
+          fundingAccount: null,
+          wallet: null,
+          beginAddressEdit: undefined,
+          confirmSavedAddress,
+          ensureFreshQuoteForConfirmation: bookingGate,
+          saveAddressAndRequestQuote: vi.fn(),
+          refreshBalance: vi.fn(),
+          refreshFundingAccount: vi.fn(),
+          requestQuote: vi.fn(),
+          reset: vi.fn(),
+          startFunding: vi.fn(),
+          startTransferPoll: vi.fn(),
+          updateAddressField: vi.fn(),
+          selectAddressPlace: vi.fn(),
+        }}
+        onContinueFromMethod={onContinueFromMethod}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Confirm delivery address' })
+    );
+    expect(confirmSavedAddress).toHaveBeenCalledOnce();
+    expect(bookingGate).not.toHaveBeenCalled();
+    expect(onContinueFromMethod).not.toHaveBeenCalled();
+  });
+
   it('rests the iOS sheet on top of the keyboard instead of floating high', () => {
     render(<ShipmentFlowSheet {...defaultProps} />);
 

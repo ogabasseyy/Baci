@@ -15,17 +15,28 @@ const buildOrder = (overrides: Partial<HookOrder> = {}): HookOrder => ({
 
 const shippingHook = vi.hoisted(() => vi.fn());
 const prefetchHook = vi.hoisted(() => vi.fn(() => 'preview-scope'));
+const savedPreviewHook = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/orders/useOrderGiglShipping', () => ({
   useOrderGiglShipping: shippingHook,
 }));
 vi.mock('@/hooks/orders/useOrderGiglPreviewPrefetch', () => ({
   useOrderGiglPreviewPrefetch: prefetchHook,
 }));
+const savedAddressHook = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/orders/useGiglSavedDeliveryAddress', () => ({
+  useGiglSavedDeliveryAddress: savedAddressHook,
+}));
+vi.mock('@/hooks/orders/useGiglSavedAddressPreview', () => ({
+  useGiglSavedAddressPreview: savedPreviewHook,
+}));
 vi.mock('@/lib/order-shipment', async (importOriginal) => {
   const actual = await importOriginal<OrderShipmentModule>();
   return {
     ...actual,
-    getOrderGiglInitialAddress: vi.fn(() => ({ address: '1 Allen' })),
+    getOrderGiglInitialAddress: vi.fn((order) => ({
+      phone: order.customer_phone,
+      address: order.shipping_address?.address,
+    })),
   };
 });
 
@@ -60,6 +71,101 @@ describe('useOrderDetailsGiglShipping', () => {
       expect.objectContaining({ enabled: true, orderId: 'order-1' })
     );
     expect(result.current.isMerchantOwner).toBe(true);
+  });
+
+  it('shows the read-only saved-address price even when Self Fulfill is selected', () => {
+    const quote = { id: 'preview-1', price: 5000 };
+    const saveAddressAndRequestQuote = vi.fn();
+    const selectAddressPlace = vi.fn();
+    const savedAddress = {
+      address: '12 Example Road',
+      city: 'Port Harcourt',
+      state: 'Rivers',
+    };
+    savedAddressHook.mockReturnValueOnce(savedAddress);
+    savedPreviewHook.mockReturnValueOnce(quote);
+    shippingHook.mockReturnValue({
+      quote: null,
+      missingFields: ['address'],
+      addressDraft: { phone: '0801' },
+      beginAddressEdit: undefined,
+      saveAddressAndRequestQuote,
+      selectAddressPlace,
+    });
+
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          customer_id: 'customer-1',
+          customer_phone: '0801',
+        }),
+        pendingShipmentMode: 'self_fulfillment',
+        providerLabel: 'Dispatch Rider',
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+
+    expect(result.current.giglShipping).toMatchObject({
+      quote,
+      addressDraft: { ...savedAddress, phone: '0801' },
+      missingFields: [],
+      showsSavedAddressPreview: true,
+    });
+    expect(result.current.giglShipping?.confirmSavedAddress).toBeUndefined();
+    expect(selectAddressPlace).not.toHaveBeenCalled();
+    expect(saveAddressAndRequestQuote).not.toHaveBeenCalled();
+  });
+
+  it('prefills the saved address for review and keeps the quote action separate', () => {
+    const beginAddressEdit = vi.fn();
+    const selectAddressPlace = vi.fn();
+    const saveAddressAndRequestQuote = vi.fn();
+    const savedAddress = {
+      address: '12 Example Road',
+      city: 'Port Harcourt',
+      state: 'Rivers',
+    };
+    savedAddressHook.mockReturnValueOnce(savedAddress);
+    shippingHook.mockReturnValue({
+      quote: null,
+      missingFields: ['address'],
+      beginAddressEdit,
+      selectAddressPlace,
+      saveAddressAndRequestQuote,
+    });
+    const { result } = renderHook(() =>
+      useOrderDetailsGiglShipping({
+        giglEligible: true,
+        merchant: buildMerchant({ id: 'merchant-1' }),
+        order: buildOrder({
+          merchant_id: 'merchant-1',
+          customer_id: 'customer-1',
+        }),
+        pendingShipmentMode: 'provider',
+        providerLabel: 'Dispatch Rider',
+        shipmentFlowStep: 'method',
+        showShipmentFlow: true,
+        userId: 'owner-1',
+      })
+    );
+
+    expect(savedAddressHook).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        enabled: true,
+        merchantId: 'merchant-1',
+        customerId: 'customer-1',
+      })
+    );
+    expect(result.current.effectiveProviderLabel).toBe('GIG Logistics');
+    result.current.giglShipping?.useSavedAddress?.();
+    expect(beginAddressEdit).toHaveBeenCalledOnce();
+    expect(selectAddressPlace).toHaveBeenCalledWith(savedAddress);
+    expect(saveAddressAndRequestQuote).not.toHaveBeenCalled();
   });
 
   it('hides the wallet flow from non-owner staff', () => {

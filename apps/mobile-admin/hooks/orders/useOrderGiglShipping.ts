@@ -282,6 +282,7 @@ export function useOrderGiglShipping({
     ensureFreshQuoteForConfirmation: () =>
       confirm(previewRef.current, requestQuote),
     fundingAccount,
+    isEditingAddress: editingAddressRef.current,
     missingFields,
     quote,
     refreshBalance,

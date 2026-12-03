@@ -175,6 +175,37 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     expect(props.onRetryQuote).not.toHaveBeenCalled();
   });
 
+  it('offers the saved customer address only while the delivery street is missing', () => {
+    const onUseSavedAddress = vi.fn();
+    const onRetryQuote = vi.fn();
+    const { rerender } = render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        state="missing_address"
+        missingFields={['address']}
+        onUseSavedAddress={onUseSavedAddress}
+        onRetryQuote={onRetryQuote}
+      />
+    );
+    const label = "Use customer's saved address";
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(onUseSavedAddress).toHaveBeenCalledOnce();
+    expect(onRetryQuote).not.toHaveBeenCalled();
+
+    rerender(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        state="missing_address"
+        addressDraft={{ address: '1 Entered Street' }}
+        missingFields={['address']}
+        onUseSavedAddress={onUseSavedAddress}
+      />
+    );
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+  });
+
   it('sends address, city, state and pin from the selected place', () => {
     vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
     render(

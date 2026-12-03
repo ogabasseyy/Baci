@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const newOrderDefaultSavedAddressSchema = z.object({
+export const defaultSavedDeliveryAddressSchema = z.object({
   is_default: z.literal(true),
   address: z.string().trim().min(1),
   city: z.string().nullish(),

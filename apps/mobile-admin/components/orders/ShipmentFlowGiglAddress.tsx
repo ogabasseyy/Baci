@@ -18,7 +18,9 @@ interface Props {
   onEditAddress?: () => void;
   onPlaceSelect: (place: OrderGiglSelectedPlace) => void;
   onRetryQuote: () => void;
+  onUseSavedAddress?: () => void;
   selected: boolean;
+  showsSavedAddressPreview?: boolean;
 }
 
 const FIELD_LABELS: Record<OrderGiglMissingField, string> = {
@@ -36,7 +38,9 @@ export function ShipmentFlowGiglAddress({
   onEditAddress,
   onPlaceSelect,
   onRetryQuote,
+  onUseSavedAddress,
   selected,
+  showsSavedAddressPreview,
 }: Props) {
   const { colors } = useTheme();
   const showPlacesSearch =
@@ -64,7 +68,10 @@ export function ShipmentFlowGiglAddress({
   ]
     .filter(Boolean)
     .join(', ');
-  const showSummary = selected && missingFields.length === 0 && address;
+  const showSummary =
+    (selected || showsSavedAddressPreview) &&
+    missingFields.length === 0 &&
+    address;
   const showEdit =
     selected &&
     onEditAddress &&
@@ -116,6 +123,16 @@ export function ShipmentFlowGiglAddress({
             </Pressable>
           ) : null}
         </View>
+      ) : null}
+      {selected &&
+      !address &&
+      missingFields.includes('address') &&
+      onUseSavedAddress ? (
+        <ShipmentFlowActionButton
+          disabled={loading}
+          label="Use customer's saved address"
+          onPress={onUseSavedAddress}
+        />
       ) : null}
       {misplacedAddress ? (
         <ShipmentFlowActionButton

@@ -1,11 +1,11 @@
 import type { Order } from '@baci/shared';
 import type { OrderGiglExternalWaybill } from '@/hooks/orders/useOrderGiglExternalWaybill';
-import type { useOrderGiglShipping } from '@/hooks/orders/useOrderGiglShipping';
 import type {
   ShipmentCompletionMode,
   ShipmentFlowStep,
   ShipmentFulfillmentDetails,
 } from '@/lib/order-shipment';
+import type { ShipmentFlowGiglShipping } from './ShipmentFlowGiglMethod';
 
 export interface ShipmentFlowSheetProps {
   recoveryOrder?: Order;
@@ -15,7 +15,7 @@ export interface ShipmentFlowSheetProps {
   externalWaybill?: OrderGiglExternalWaybill;
   fulfillmentDetails: ShipmentFulfillmentDetails;
   fulfillmentItemIndex: number;
-  giglShipping?: ReturnType<typeof useOrderGiglShipping>;
+  giglShipping?: ShipmentFlowGiglShipping;
   hasExistingFulfillment: boolean;
   isSubmitting: boolean;
   onClose: () => void;

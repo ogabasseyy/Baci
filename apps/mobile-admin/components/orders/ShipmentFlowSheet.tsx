@@ -103,6 +103,7 @@ export function ShipmentFlowSheet({
     externalWaybill,
     fulfillmentItemIndex,
     hasGiglQuote: Boolean(giglShipping?.quote),
+    needsSavedAddressConfirmation: Boolean(giglShipping?.confirmSavedAddress),
     providerLabel,
     selectedMode,
     step,
@@ -129,6 +130,10 @@ export function ShipmentFlowSheet({
       return externalWaybill.preview?.linkable
         ? externalWaybill.link()
         : externalWaybill.check();
+    }
+    if (selectedMode === 'provider' && giglShipping?.confirmSavedAddress) {
+      await giglShipping.confirmSavedAddress();
+      return;
     }
     if (
       selectedMode === 'provider' &&

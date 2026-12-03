@@ -52,10 +52,12 @@ interface Props {
   onModeChange: () => void;
   onRetryQuote: () => void;
   onTransferred: () => void;
+  onUseSavedAddress?: () => void;
   /** Merchant-facing provider name, e.g. "GIG" — shown as "Ship with …". */
   providerName: string;
   quote: OrderGiglQuote | null;
   selected: boolean;
+  showsSavedAddressPreview?: boolean;
   state: OrderGiglShippingState;
   wallet: {
     availableBalance: number;
@@ -78,9 +80,11 @@ export function ShipmentFlowGiglPanel({
   onModeChange,
   onRetryQuote,
   onTransferred,
+  onUseSavedAddress,
   providerName,
   quote,
   selected,
+  showsSavedAddressPreview,
   state,
   wallet,
 }: Props) {
@@ -125,6 +129,8 @@ export function ShipmentFlowGiglPanel({
         onEditAddress={onEditAddress}
         onPlaceSelect={onPlaceSelect}
         onRetryQuote={onRetryQuote}
+        onUseSavedAddress={onUseSavedAddress}
+        showsSavedAddressPreview={showsSavedAddressPreview}
         selected={selected}
       />
 

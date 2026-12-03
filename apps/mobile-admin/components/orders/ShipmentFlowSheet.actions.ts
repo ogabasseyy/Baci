@@ -10,6 +10,7 @@ interface PrimaryActionInput {
   externalWaybill?: OrderGiglExternalWaybill;
   fulfillmentItemIndex: number;
   hasGiglQuote: boolean;
+  needsSavedAddressConfirmation?: boolean;
   providerLabel: string | null;
   selectedMode: ShipmentCompletionMode;
   step: ShipmentFlowStep;
@@ -20,6 +21,7 @@ export function getShipmentFlowPrimaryActionLabel({
   externalWaybill,
   fulfillmentItemIndex,
   hasGiglQuote,
+  needsSavedAddressConfirmation,
   providerLabel,
   selectedMode,
   step,
@@ -36,6 +38,7 @@ export function getShipmentFlowPrimaryActionLabel({
       ? 'Attach Waybill'
       : 'Check Waybill';
   }
+  if (needsSavedAddressConfirmation) return 'Confirm delivery address';
   return `Book with ${providerLabel || (hasGiglQuote ? 'GIG Logistics' : 'Shipping Provider')}`;
 }
 
@@ -67,6 +70,7 @@ export function isShipmentFlowPrimaryDisabled({
   }
   if (selectedMode !== 'provider') return false;
   if (!giglShipping) return !canUseProvider;
+  if (giglShipping.confirmSavedAddress) return giglShipping.state === 'loading';
   return (
     !giglShipping.wallet?.canBook ||
     giglShipping.state === 'loading' ||

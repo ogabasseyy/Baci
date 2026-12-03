@@ -23,6 +23,7 @@ import {
 } from './event-pipeline-service-authority-graph';
 import { serviceRoleCredentialAuthority } from './event-pipeline-service-role-credential-analysis';
 import { isTestSourcePath } from './event-pipeline-source-path';
+import { jumiaR3AuthorityFindings } from './jumia-r3-authority';
 
 function queryCall(
   call: ts.CallExpression,
@@ -137,9 +138,7 @@ export function analyzeRpcSource(
         findings.push(`${path}: unauthorized direct RPC ${name}`);
     }
     if (production && ts.isCallExpression(node)) {
-      const query = queryCall(node, sourceFile);
-      const operation = query?.operation;
-      const fromCall = query?.fromCall;
+      const { operation, fromCall } = queryCall(node, sourceFile) ?? {};
       // biome-ignore format: compact receiver trace preserves the 300-line verifier gate.
       if (fromCall && tracedContains(fromCall.expression, sourceFile, node, assertionNode))
         findings.push(`${path}: forbidden asserted query boundary`);
@@ -190,7 +189,7 @@ function sourceViewFindings(
   frozenSources: ReadonlyMap<string, string>,
   authorityByteSources: ReadonlyMap<string, string>
 ): string[] {
-  const findings: string[] = [];
+  const findings = jumiaR3AuthorityFindings(sources);
   if (governed.fixtureRecordCount !== 154) {
     findings.push(
       `fixture: expected 154 records, found ${governed.fixtureRecordCount}`

@@ -68,7 +68,7 @@ describe('getRepairsFeedData', () => {
     await expect(getRepairsFeedData('merchant-1')).rejects.toThrow(dbError);
   });
 
-  it('maps one feed item per active quote, joined to its device and service type name', async () => {
+  it('maps active quotes with a device link and skips unlinked devices', async () => {
     mocks.createAnonClient.mockReturnValue(
       makeClient({
         repair_devices: {
@@ -80,6 +80,12 @@ describe('getRepairsFeedData', () => {
               slug: 'apple-iphone-13',
               image_url: 'https://cdn.example.com/iphone-13.jpg',
               product_id: 'product-1',
+            },
+            {
+              id: 'device-without-slug',
+              brand: 'Apple',
+              model: 'iPhone 12',
+              slug: ' ',
             },
           ],
           error: null,
@@ -94,6 +100,12 @@ describe('getRepairsFeedData', () => {
               is_from_price: true,
               part_quality: 'Original screen',
               description: 'OEM screen replacement',
+            },
+            {
+              id: 'quote-without-slug',
+              device_id: 'device-without-slug',
+              service_type_id: 'type-1',
+              price: 20000,
             },
           ],
           error: null,

@@ -34,9 +34,11 @@ describe('RepairQuoteCard', () => {
       />
     );
 
-    expect(
-      screen.getByText('Screen Replacement').closest('[id]')
-    ).toHaveAttribute('id', 'repair-quote-1');
+    const card = document.getElementById('repair-quote-1');
+    expect(card).toHaveClass('scroll-mt-32');
+    expect(card).toContainElement(
+      screen.getByRole('heading', { name: 'Screen Replacement' })
+    );
     expect(screen.getByText(/from/i)).toBeInTheDocument();
     expect(screen.getByText(/25,000/)).toBeInTheDocument();
   });

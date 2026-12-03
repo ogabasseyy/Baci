@@ -178,7 +178,7 @@ export async function getRepairsFeedData(
     const serviceTypeName = typeNameById.get(
       asString(quoteRow.service_type_id)
     );
-    if (!device || !serviceTypeName) {
+    if (!device?.slug.trim() || !serviceTypeName) {
       continue;
     }
 

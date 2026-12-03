@@ -88,6 +88,11 @@ describe('repair feed descriptions', () => {
           quoteId: 'quote-6',
           description: 'From £99 including fitting.',
         },
+        {
+          ...baseItem,
+          quoteId: 'quote-7',
+          description: 'Starting at 25,000 including fitting.',
+        },
       ],
       merchant,
       'https://ogabassey.com'
@@ -97,6 +102,9 @@ describe('repair feed descriptions', () => {
     expect(xml).toContain('<g:description>Starting prices depend on the part');
     expect(xml).toContain('<g:description>Includes fitting. Starting at');
     expect(xml).toContain('<g:description>From £99 including fitting.');
+    expect(xml).toContain(
+      '<g:description>Starting at 25,000 including fitting.'
+    );
     expect(xml).toContain(
       '<g:description>Starting from ₦25,000. View repair details and book online.</g:description>'
     );

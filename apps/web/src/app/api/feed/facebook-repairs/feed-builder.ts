@@ -47,18 +47,21 @@ function buildItemDescription(
     META_DESCRIPTION_LIMIT
   );
   const amountMatches = description.matchAll(
-    /\b(?:starting (?:at|from)|prices? (?:starts? (?:at|from)|from)|from)\s+(\p{Sc}|[a-z]{1,3})?\s*\d[\d.,]*\s*(\p{Sc}|[a-z]{3}\b)?/giu
+    /\b(?:starting (?:at|from)|prices? (?:starts? (?:at|from)|from)|from)\s+(\p{Sc}|naira|[a-z]{1,3})?\s*(\d+(?:[.,]\d+)*)(?![\w:]|[.,]\d)\s*(\p{Sc}|naira\b|[a-z]{3}\b)?/giu
   );
   const hasStartingPriceNotice =
     /\bstarting prices?\b/i.test(description) ||
-    Array.from(amountMatches).some(([, prefix, suffix]) =>
-      [prefix, suffix].some(
-        (marker) =>
-          marker &&
-          (/\p{Sc}/u.test(marker) ||
-            marker.toUpperCase() === currency ||
-            (currency === 'NGN' && marker.toUpperCase() === 'N'))
-      )
+    Array.from(amountMatches).some(
+      ([, prefix, amount, suffix]) =>
+        [prefix, suffix].some(
+          (marker) =>
+            marker &&
+            (/\p{Sc}/u.test(marker) ||
+              marker.toUpperCase() === currency ||
+              (currency === 'NGN' && /^(?:n|naira)$/i.test(marker)))
+        ) ||
+        // Without a currency marker, require the amount to match this quote.
+        Number(amount.replaceAll(',', '')) === item.price
     );
   const listingDescription =
     item.isFromPrice && !hasStartingPriceNotice

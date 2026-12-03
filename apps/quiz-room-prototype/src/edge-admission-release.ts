@@ -6,6 +6,7 @@ import {
   reindexCustomerEmailInShards,
 } from './edge-admission-email-reindex';
 import { rollbackShardOwner } from './edge-admission-purge';
+import { deterministicUuidFromHex } from './edge-control-state-cache';
 
 export interface StoredCustomerSummary {
   admissionId?: string;
@@ -59,6 +60,42 @@ export async function readCommittedCustomerAdmissionWithRetry(
   );
 }
 
+export async function readCancelledRequestReplacementId(
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch },
+  eventId: string,
+  customerId: string,
+  rootCheckInRequestId: string
+): Promise<string | null> {
+  const custHash = await sha256Hex(`${eventId}:${customerId}`);
+  const custShard = `edge-adm-cust:${eventId}:${custHash.slice(0, 2)}`;
+  const res = await getCoordinatorStub(custShard)
+    .fetch('https://coord.internal/internal/edge-claim-purge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        key: `chk_req_gen:${rootCheckInRequestId}`,
+        readOnly: true,
+      }),
+    })
+    .catch(() => null);
+  if (!res?.ok) return null;
+  const body = (await res.json().catch(() => null)) as {
+    previous?: unknown;
+  } | null;
+  const gen =
+    typeof body?.previous === 'number' &&
+    Number.isInteger(body.previous) &&
+    body.previous >= 1
+      ? body.previous
+      : 0;
+  if (gen < 1) return null;
+  return deterministicUuidFromHex(
+    await sha256Hex(
+      `chk-req-retry:${eventId}:${customerId}:${rootCheckInRequestId}:${gen}`
+    )
+  );
+}
+
 /**
  * Atomically releases a PROVISIONAL origin-reserved admission on edge when the
  * subsequent origin PostgreSQL RPC rolls back. The check-and-delete of the customer
@@ -69,6 +106,7 @@ export async function releaseOriginAdmissionFromShards(params: {
   eventId: string;
   customerId: string;
   checkInRequestId: string;
+  rootCheckInRequestId?: string;
   deviceHash?: string;
   normalizedEmailHash?: string;
 }): Promise<{ released: boolean }> {
@@ -83,6 +121,9 @@ export async function releaseOriginAdmissionFromShards(params: {
       body: JSON.stringify({
         key: custKey,
         requireProvisionalRequestId: params.checkInRequestId,
+        ...(params.rootCheckInRequestId
+          ? { rootCheckInRequestId: params.rootCheckInRequestId }
+          : {}),
       }),
     });
   if (!delRes.ok) {

@@ -180,6 +180,7 @@ describe('preReserveOriginEdgeAdmission', () => {
         customerId: CUSTOMER_ID,
         merchantId: MERCHANT_ID,
         coordinatorSecret: 'coord-secret',
+        edgeCheckInRequestId: REQ_ID,
         reused: false,
       },
       edgeBaseUrl: 'https://quiz-edge.ogabassey.com',
@@ -223,6 +224,7 @@ describe('preReserveOriginEdgeAdmission', () => {
         customerId: CUSTOMER_ID,
         merchantId: MERCHANT_ID,
         coordinatorSecret: 'coord-secret',
+        edgeCheckInRequestId: REQ_ID,
         reused: false,
       },
       edgeBaseUrl: 'https://quiz-edge.ogabassey.com',
@@ -252,6 +254,7 @@ describe('preReserveOriginEdgeAdmission', () => {
       customerId: CUSTOMER_ID,
       merchantId: MERCHANT_ID,
       coordinatorSecret: 'coord-secret',
+      edgeCheckInRequestId: REQ_ID,
       reused: false,
     };
 
@@ -289,6 +292,58 @@ describe('preReserveOriginEdgeAdmission', () => {
     expect(mocks.finalizeOriginAdmissionOnEdge).toHaveBeenLastCalledWith(
       expect.objectContaining({
         retentionExpiresAtMs: Number.MAX_SAFE_INTEGER,
+      })
+    );
+  });
+
+  it('reuses edge-persisted nextCheckInRequestId on 409 cancellation conflict and forwards rootCheckInRequestId on 5xx release', async () => {
+    const NEXT_REQ_ID = '77777777-7777-4777-8777-777777777777';
+    mocks.syncOriginAdmissionToEdge
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        code: 'QUIZ_ADMISSION_CONFLICT',
+        error: 'Check-in reservation was already cancelled; please retry',
+        nextCheckInRequestId: NEXT_REQ_ID,
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        code: 'QUIZ_ADMISSION_SYNC_UNAVAILABLE',
+        error: 'Temporarily unavailable',
+      });
+    mocks.releaseOriginAdmissionOnEdge.mockResolvedValueOnce(true);
+
+    const { chain } = makeCustomerChain({
+      id: CUSTOMER_ID,
+      email: 'runner@example.com',
+    });
+    const supabase = {
+      rpc: vi.fn().mockResolvedValue({
+        data: { found: true, merchant_id: MERCHANT_ID, mode: 'live' },
+        error: null,
+      }),
+      from: vi.fn().mockReturnValue({ select: () => chain }),
+    };
+
+    const result = await preReserveOriginEdgeAdmission({
+      supabase,
+      edgeBaseUrl: 'https://quiz-edge.ogabassey.com',
+      eventId: EVENT_ID,
+      userId: USER_ID,
+      deviceHash: DEVICE_HASH,
+      checkInRequestId: REQ_ID,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(mocks.syncOriginAdmissionToEdge).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ checkInRequestId: NEXT_REQ_ID })
+    );
+    expect(mocks.releaseOriginAdmissionOnEdge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkInRequestId: NEXT_REQ_ID,
+        rootCheckInRequestId: REQ_ID,
       })
     );
   });

@@ -155,25 +155,25 @@ export async function POST(
   const { reserved: preReservedEdge, normalizedEmailHash } = preReserve;
 
   const releaseIfNeeded = async () => {
-    if (preReservedEdge) {
-      const released = await releaseOriginAdmissionOnEdge({
-        edgeBaseUrl,
-        coordinatorSecret: preReservedEdge.coordinatorSecret,
+    if (!preReservedEdge) return;
+    const released = await releaseOriginAdmissionOnEdge({
+      edgeBaseUrl,
+      coordinatorSecret: preReservedEdge.coordinatorSecret,
+      eventId,
+      customerId: preReservedEdge.customerId,
+      checkInRequestId: preReservedEdge.edgeCheckInRequestId,
+      rootCheckInRequestId: parsedBody.data.checkInRequestId,
+      deviceHash,
+      normalizedEmailHash,
+    });
+    if (!released) {
+      logger.error({
+        event: 'quiz_edge_provisional_release_failed',
+        message:
+          'Failed to release provisional edge reservation after RPC rollback',
         eventId,
         customerId: preReservedEdge.customerId,
-        checkInRequestId: preReservedEdge.edgeCheckInRequestId,
-        deviceHash,
-        normalizedEmailHash,
       });
-      if (!released) {
-        logger.error({
-          event: 'quiz_edge_provisional_release_failed',
-          message:
-            'Failed to release provisional edge reservation after RPC rollback; will auto-expire in 30s',
-          eventId,
-          customerId: preReservedEdge.customerId,
-        });
-      }
     }
   };
 

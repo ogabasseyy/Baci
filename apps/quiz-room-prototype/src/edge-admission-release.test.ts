@@ -10,7 +10,10 @@ import {
   claimAtomicKeyInShard,
   type EdgeShardClaimRequest,
 } from './edge-shard-claim';
-import { admitAcrossShardedEdgeStores } from './edge-sharded-admission';
+import {
+  admitAcrossShardedEdgeStores,
+  handleEdgeAdmissionSyncPost,
+} from './edge-sharded-admission';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const MERCHANT_ID = '22222222-2222-4222-8222-222222222222';
@@ -76,7 +79,8 @@ function createCluster(options?: {
           body.readOnly,
           body.installDeletionFenceKey,
           body.fenceNowMs,
-          body.requireProvisionalRequestId
+          body.requireProvisionalRequestId,
+          body.rootCheckInRequestId
         );
         return new Response(JSON.stringify(res), { status: 200 });
       }
@@ -287,5 +291,108 @@ describe('edge-admission-release & finalizeOriginAdmissionInShards', () => {
         .get(`edge-adm-email:${EVENT_ID}:ff`)
         ?.map.get(`email:${EVENT_ID}:${EMAIL_2}`)
     ).toBe('cust-1');
+  });
+
+  it('recovers the persisted replacement reservation ID across retries after a finalization outage', async () => {
+    const cluster = createCluster();
+    const jsonRes = (data: unknown, status = 200) =>
+      new Response(JSON.stringify(data), { status });
+    const baseSyncPayload = {
+      eventId: EVENT_ID,
+      merchantId: MERCHANT_ID,
+      customerId: 'cust-1',
+      userId: 'user-1',
+      deviceHash: DEV_1,
+      normalizedEmailHash: EMAIL_1,
+      provisional: true,
+      retentionExpiresAtMs: NOW_MS + 7 * 24 * 60 * 60 * 1000,
+    };
+
+    // 1. Reserve A, then cancel A (simulating origin PG rollback)
+    const res1 = await handleEdgeAdmissionSyncPost(
+      { ...baseSyncPayload, checkInRequestId: REQ_1 },
+      cluster.getCoordinatorStub,
+      jsonRes
+    );
+    expect(res1.status).toBe(200);
+
+    const rel1 = await handleEdgeAdmissionSyncPost(
+      {
+        action: 'release',
+        eventId: EVENT_ID,
+        customerId: 'cust-1',
+        checkInRequestId: REQ_1,
+        rootCheckInRequestId: REQ_1,
+        deviceHash: DEV_1,
+        normalizedEmailHash: EMAIL_1,
+      },
+      cluster.getCoordinatorStub,
+      jsonRes
+    );
+    expect(rel1.status).toBe(200);
+
+    // 2. Retry with original A -> returns deterministic replacement ID B
+    const retryA1 = await handleEdgeAdmissionSyncPost(
+      { ...baseSyncPayload, checkInRequestId: REQ_1 },
+      cluster.getCoordinatorStub,
+      jsonRes
+    );
+    expect(retryA1.status).toBe(409);
+    const retryA1Body = (await retryA1.json()) as {
+      code: string;
+      nextCheckInRequestId?: string;
+    };
+    expect(retryA1Body.code).toBe('QUIZ_ADMISSION_CONFLICT');
+    const reqB = retryA1Body.nextCheckInRequestId;
+    expect(reqB).toBeTruthy();
+    expect(reqB).not.toBe(REQ_1);
+
+    // 3. Reserve B provisionally (then finalization fails before sealing)
+    const resB1 = await handleEdgeAdmissionSyncPost(
+      { ...baseSyncPayload, checkInRequestId: reqB },
+      cluster.getCoordinatorStub,
+      jsonRes
+    );
+    expect(resB1.status).toBe(200);
+
+    // 4. Next mobile retry still sends original A -> device shard sees B,
+    //    sync handler still resolves the SAME replacement ID B!
+    const retryA2 = await handleEdgeAdmissionSyncPost(
+      { ...baseSyncPayload, checkInRequestId: REQ_1 },
+      cluster.getCoordinatorStub,
+      jsonRes
+    );
+    expect(retryA2.status).toBe(409);
+    const retryA2Body = (await retryA2.json()) as {
+      code: string;
+      nextCheckInRequestId?: string;
+    };
+    expect(retryA2Body.code).toBe('QUIZ_ADMISSION_CONFLICT');
+    expect(retryA2Body.nextCheckInRequestId).toBe(reqB);
+
+    // 5. Retrying with B reuses the provisional reservation and allows finalize
+    const resB2 = await handleEdgeAdmissionSyncPost(
+      { ...baseSyncPayload, checkInRequestId: reqB },
+      cluster.getCoordinatorStub,
+      jsonRes
+    );
+    expect(resB2.status).toBe(200);
+    expect(await resB2.json()).toMatchObject({ ok: true, reused: true });
+
+    const finB = await handleEdgeAdmissionSyncPost(
+      {
+        action: 'finalize',
+        eventId: EVENT_ID,
+        customerId: 'cust-1',
+        checkInRequestId: reqB,
+        admissionId: ADMISSION_ID,
+        deviceHash: DEV_1,
+        retentionExpiresAtMs: NOW_MS + 14 * 24 * 60 * 60 * 1000,
+      },
+      cluster.getCoordinatorStub,
+      jsonRes
+    );
+    expect(finB.status).toBe(200);
+    expect(await finB.json()).toEqual({ ok: true, finalized: true });
   });
 });

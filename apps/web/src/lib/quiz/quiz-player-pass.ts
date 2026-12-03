@@ -82,7 +82,13 @@ export function signQuizPlayerPass(
 
 export type OriginEdgeAdmissionSyncResult =
   | { ok: true; reused: boolean }
-  | { ok: false; status: number; code: string; error: string };
+  | {
+      ok: false;
+      status: number;
+      code: string;
+      error: string;
+      nextCheckInRequestId?: string;
+    };
 
 /**
  * Reserves/mirrors a live origin admission in the sharded Cloudflare edge
@@ -156,12 +162,17 @@ export async function syncOriginAdmissionToEdge(params: {
     const err = (await res.json().catch(() => null)) as {
       code?: string;
       error?: string;
+      nextCheckInRequestId?: unknown;
     } | null;
     return {
       ok: false,
       status: res.status >= 400 ? res.status : 503,
       code: err?.code || 'QUIZ_ADMISSION_SYNC_FAILED',
       error: err?.error || 'Could not synchronize quiz admission with edge',
+      ...(typeof err?.nextCheckInRequestId === 'string' &&
+      err.nextCheckInRequestId.trim()
+        ? { nextCheckInRequestId: err.nextCheckInRequestId.trim() }
+        : {}),
     };
   } catch {
     return {
@@ -222,6 +233,7 @@ export function releaseOriginAdmissionOnEdge(params: {
   eventId: string;
   customerId: string;
   checkInRequestId: string;
+  rootCheckInRequestId?: string;
   deviceHash?: string;
   normalizedEmailHash?: string;
   fetchImpl?: typeof fetch;
@@ -234,6 +246,9 @@ export function releaseOriginAdmissionOnEdge(params: {
       eventId: params.eventId,
       customerId: params.customerId,
       checkInRequestId: params.checkInRequestId,
+      ...(params.rootCheckInRequestId
+        ? { rootCheckInRequestId: params.rootCheckInRequestId }
+        : {}),
       ...(params.deviceHash ? { deviceHash: params.deviceHash } : {}),
       ...(params.normalizedEmailHash
         ? { normalizedEmailHash: params.normalizedEmailHash }

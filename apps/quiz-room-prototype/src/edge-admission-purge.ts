@@ -99,6 +99,16 @@ export async function rollbackShardOwner(
   );
 }
 
+export interface EdgeClaimPurgeBody {
+  key: string;
+  expectedOwnerId?: string;
+  readOnly?: boolean;
+  installDeletionFenceKey?: string;
+  fenceNowMs?: number;
+  requireProvisionalRequestId?: string;
+  rootCheckInRequestId?: string;
+}
+
 export async function purgeAtomicKeyInShard(
   storage: CoordinatorEdgeStorageLike,
   key: string,
@@ -106,7 +116,8 @@ export async function purgeAtomicKeyInShard(
   readOnly?: boolean,
   installDeletionFenceKey?: string,
   fenceNowMs?: number,
-  requireProvisionalRequestId?: string
+  requireProvisionalRequestId?: string,
+  rootCheckInRequestId?: string
 ): Promise<{ deleted: boolean; previous?: unknown }> {
   let nextFenceRetention: number | null = null;
   const run = async (
@@ -128,6 +139,7 @@ export async function purgeAtomicKeyInShard(
       }
       nextFenceRetention = targetRet;
     }
+    const previous = await txn.get<unknown>(key);
     if (
       !readOnly &&
       requireProvisionalRequestId !== undefined &&
@@ -135,10 +147,17 @@ export async function purgeAtomicKeyInShard(
       key.startsWith('cust:')
     ) {
       // Persist cancellation tombstone so a delayed pre-reservation for this
-      // abandoned checkInRequestId cannot recreate a 7d lock after release.
-      await txn.put(`cancelled_chk_req:${requireProvisionalRequestId}`, 1);
+      // abandoned checkInRequestId cannot recreate a 7d lock after release, and
+      // advance the root request generation once so retries derive a stable ID.
+      const cancelKey = `cancelled_chk_req:${requireProvisionalRequestId}`;
+      const alreadyCancelled = (await txn.get<number>(cancelKey)) !== undefined;
+      await txn.put(cancelKey, 1);
+      if (!alreadyCancelled) {
+        const rootKey = `chk_req_gen:${rootCheckInRequestId ?? requireProvisionalRequestId}`;
+        const prevGen = (await txn.get<number>(rootKey)) ?? 0;
+        await txn.put(rootKey, prevGen + 1);
+      }
     }
-    const previous = await txn.get<unknown>(key);
     if (previous === undefined) return { deleted: false };
     if (readOnly) return { deleted: false, previous };
     if (

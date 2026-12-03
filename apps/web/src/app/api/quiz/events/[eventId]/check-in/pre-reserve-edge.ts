@@ -192,12 +192,14 @@ export async function preReserveOriginEdgeAdmission(params: {
   if (
     !synced.ok &&
     synced.status === 409 &&
-    synced.code === 'QUIZ_ADMISSION_CONFLICT'
+    synced.nextCheckInRequestId &&
+    synced.nextCheckInRequestId !== edgeCheckInRequestId
   ) {
     // Previous attempt with this client startRequestId was cancelled via
-    // cancelled_chk_req tombstone; rotate to a fresh edge reservation ID so the
-    // mobile client can recover while preserving delayed-request fencing.
-    edgeCheckInRequestId = crypto.randomUUID();
+    // cancelled_chk_req tombstone; reuse the edge-persisted replacement
+    // generation ID so retries reconcile any provisional reservation across
+    // finalization outages while preserving delayed-request fencing.
+    edgeCheckInRequestId = synced.nextCheckInRequestId;
     synced = await attemptSync(edgeCheckInRequestId);
   }
   if (!synced.ok) {
@@ -210,6 +212,7 @@ export async function preReserveOriginEdgeAdmission(params: {
         eventId: params.eventId,
         customerId,
         checkInRequestId: edgeCheckInRequestId,
+        rootCheckInRequestId: params.checkInRequestId,
         deviceHash: params.deviceHash,
         normalizedEmailHash,
       });

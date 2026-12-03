@@ -1,14 +1,19 @@
-import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
 import { rollbackShardOwner } from './edge-admission-purge';
 import {
   cleanupReplacedProvisionalClaims,
   finalizeOriginAdmissionInShards,
+  readCancelledRequestReplacementId,
   readCommittedCustomerAdmissionWithRetry,
   releaseOriginAdmissionFromShards,
   tryHandleEmailOrAttestationSync,
 } from './edge-admission-release';
+import {
+  edgeAdmissionFinalizeBodySchema,
+  edgeAdmissionReleaseBodySchema,
+  edgeAdmissionSyncBodySchema,
+} from './edge-admission-schemas';
 import {
   assertEdgeControlStateEligible,
   deterministicUuidFromHex,
@@ -25,42 +30,6 @@ export {
 };
 
 const PROVISIONAL_TTL_MS = 30_000;
-const hex64 = z
-  .string()
-  .trim()
-  .regex(/^[0-9a-f]{64}$/i);
-const edgeAdmissionSyncBodySchema = z.object({
-  eventId: z.string().trim().uuid(),
-  merchantId: z.string().trim().uuid(),
-  customerId: z.string().trim().min(1).max(128),
-  userId: z.string().trim().min(1).max(128),
-  admissionId: z.string().trim().uuid().optional(),
-  deviceHash: hex64,
-  checkInRequestId: z.string().trim().uuid(),
-  normalizedEmailHash: hex64.optional(),
-  clearEmailHash: hex64.optional(),
-  retentionExpiresAtMs: z.number().finite().positive().optional(),
-  provisional: z.boolean().optional(),
-});
-
-const edgeAdmissionReleaseBodySchema = z.object({
-  action: z.literal('release'),
-  eventId: z.string().trim().uuid(),
-  customerId: z.string().trim().min(1).max(128),
-  checkInRequestId: z.string().trim().uuid(),
-  deviceHash: hex64.optional(),
-  normalizedEmailHash: hex64.optional(),
-});
-
-const edgeAdmissionFinalizeBodySchema = z.object({
-  action: z.literal('finalize'),
-  eventId: z.string().trim().uuid(),
-  customerId: z.string().trim().min(1).max(128),
-  checkInRequestId: z.string().trim().uuid(),
-  admissionId: z.string().trim().uuid().optional(),
-  deviceHash: hex64.optional(),
-  retentionExpiresAtMs: z.number().finite().positive(),
-});
 
 export async function admitAcrossShardedEdgeStores(params: {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
@@ -288,12 +257,39 @@ export async function handleEdgeAdmissionSyncPost(
   if (!parsed.success) {
     throw new QuizRoomError('QUIZ_INVALID_INPUT', 'Invalid sync payload', 400);
   }
-  const result = await admitAcrossShardedEdgeStores({
-    getCoordinatorStub,
-    ...parsed.data,
-    admissionIdOverride: parsed.data.admissionId,
-    skipControlStateCheck: true,
-    nowMs: Date.now(),
-  });
-  return jsonResponse({ ok: true, ...result });
+  try {
+    const result = await admitAcrossShardedEdgeStores({
+      getCoordinatorStub,
+      ...parsed.data,
+      admissionIdOverride: parsed.data.admissionId,
+      skipControlStateCheck: true,
+      nowMs: Date.now(),
+    });
+    return jsonResponse({ ok: true, ...result });
+  } catch (error) {
+    if (
+      error instanceof QuizRoomError &&
+      error.status === 409 &&
+      (error.code === 'QUIZ_ADMISSION_CONFLICT' ||
+        error.code === 'QUIZ_ADMISSION_IN_PROGRESS')
+    ) {
+      const nextCheckInRequestId = await readCancelledRequestReplacementId(
+        getCoordinatorStub,
+        parsed.data.eventId,
+        parsed.data.customerId,
+        parsed.data.checkInRequestId
+      );
+      if (nextCheckInRequestId) {
+        return jsonResponse(
+          {
+            error: error.message,
+            code: 'QUIZ_ADMISSION_CONFLICT',
+            nextCheckInRequestId,
+          },
+          409
+        );
+      }
+    }
+    throw error;
+  }
 }

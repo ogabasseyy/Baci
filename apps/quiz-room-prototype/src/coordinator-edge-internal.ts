@@ -1,5 +1,6 @@
 import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
 import type { EventCoordinatorEngine } from './coordinator';
+import type { EdgeClaimPurgeBody } from './edge-admission-purge';
 import {
   admitEdgePlayerInCoordinator,
   claimAtomicKeyInShard,
@@ -269,14 +270,7 @@ export async function handleCoordinatorEdgeInternalRoute(
     request.method === 'POST' &&
     url.pathname === '/internal/edge-claim-purge'
   ) {
-    const body = await deps.readJsonBody<{
-      key: string;
-      expectedOwnerId?: string;
-      readOnly?: boolean;
-      installDeletionFenceKey?: string;
-      fenceNowMs?: number;
-      requireProvisionalRequestId?: string;
-    }>(request);
+    const body = await deps.readJsonBody<EdgeClaimPurgeBody>(request);
     if (!body?.key || typeof body.key !== 'string') {
       return deps.jsonResponse(
         { error: 'key is required', code: 'QUIZ_INVALID_INPUT' },
@@ -291,10 +285,10 @@ export async function handleCoordinatorEdgeInternalRoute(
         body.readOnly,
         body.installDeletionFenceKey,
         body.fenceNowMs,
-        body.requireProvisionalRequestId
+        body.requireProvisionalRequestId,
+        body.rootCheckInRequestId
       )
     );
   }
-
   return null;
 }

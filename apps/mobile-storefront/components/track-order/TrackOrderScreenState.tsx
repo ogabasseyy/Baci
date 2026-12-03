@@ -52,7 +52,11 @@ export function TrackOrderErrorState({
           {errorMessage}
         </Text>
         <Pressable
-          style={[styles.retryBtn, { backgroundColor: BRAND.primary }]}
+          style={({ pressed }) => [
+            styles.retryBtn,
+            { backgroundColor: BRAND.primary },
+            pressed && { opacity: 0.8 },
+          ]}
           onPress={() => router.replace('/')}
           accessibilityRole="button"
           accessibilityLabel="Return to home page"

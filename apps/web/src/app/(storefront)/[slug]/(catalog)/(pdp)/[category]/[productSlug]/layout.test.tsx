@@ -27,17 +27,15 @@ function mockRoute(result: unknown) {
 describe('category product static image hint', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('prepares the responsive default image independently of selection queries', async () => {
+  it.each([
+    'ogabassey.com',
+    'Ogabassey.COM',
+  ])('prepares the responsive default image independently of selection queries for %s', async (slug) => {
     mockRoute(published);
 
-    const hint = await ResponsiveProductImageHint({
-      params: params('ogabassey.com'),
-    });
+    const hint = await ResponsiveProductImageHint({ params: params(slug) });
 
-    expect(hint?.props).toEqual({
-      src,
-      fetchPriority: 'low',
-    });
+    expect(hint?.props).toEqual({ src, fetchPriority: 'low' });
   });
 
   it('skips category redirects, unpublished products and external images', async () => {

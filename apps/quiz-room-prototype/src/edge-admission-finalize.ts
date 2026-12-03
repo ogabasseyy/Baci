@@ -46,11 +46,7 @@ function assertFinalizableCustomerRecord(
   }
 }
 
-/**
- * Verifies the customer reservation generation FIRST, promotes and verifies
- * dependent device/email owner shards, then finalizes the customer shard so a
- * stale finalizer never promotes a newer reservation's dependent claims.
- */
+/** Promotes dependent shards and finalizes the customer shard atomically. */
 export async function finalizeOriginAdmissionInShards(params: {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
   eventId: string;
@@ -295,10 +291,7 @@ export async function finalizeOriginAdmissionInShards(params: {
       503
     );
   }
-  // Customer shard is now permanently committed: seal all promoted owner shards
-  // to irreversible bare strings so no late finalizer can ever downgrade them.
-  if (existing.provisional) {
-    await sealPromotedTargets();
-  }
+  // Seal promoted owner shards to irreversible bare strings after customer commit.
+  if (existing.provisional) await sealPromotedTargets();
   return { finalized: true };
 }

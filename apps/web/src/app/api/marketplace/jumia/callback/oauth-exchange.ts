@@ -1,5 +1,6 @@
 import {
   exchangeJumiaCode,
+  type JumiaEnvironment,
   sanitizeJumiaErrorDetails,
 } from '@/lib/jumia/helpers';
 import { logger } from '@/lib/logger';
@@ -8,6 +9,7 @@ export async function exchangeJumiaOAuthTokens({
   clientId,
   clientSecret,
   code,
+  environment,
   merchantId,
   redirectUri,
   variant,
@@ -15,6 +17,7 @@ export async function exchangeJumiaOAuthTokens({
   clientId: string;
   clientSecret: string;
   code: string;
+  environment?: JumiaEnvironment;
   merchantId: string;
   redirectUri: string;
   variant?: string;
@@ -25,6 +28,7 @@ export async function exchangeJumiaOAuthTokens({
       clientId,
       clientSecret,
       redirectUri,
+      ...(environment === undefined ? {} : { environment }),
     });
 
     if (variant) {

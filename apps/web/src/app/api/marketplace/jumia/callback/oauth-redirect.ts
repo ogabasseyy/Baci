@@ -11,6 +11,21 @@ const OAUTH_COOKIE_NAMES = [
   jumiaOAuthDiagnostic.cookieName,
 ] as const;
 
+/** RFC 6749 standard error codes plus common Jumia-specific ones. */
+const KNOWN_OAUTH_ERRORS = new Set([
+  'access_denied',
+  'invalid_request',
+  'unauthorized_client',
+  'server_error',
+  'temporarily_unavailable',
+  'invalid_scope',
+]);
+
+function safeOAuthError(rawError: string | null): string | undefined {
+  if (!rawError) return undefined;
+  return KNOWN_OAUTH_ERRORS.has(rawError) ? rawError : 'oauth_error';
+}
+
 function clear(response: NextResponse): NextResponse {
   for (const cookieName of OAUTH_COOKIE_NAMES) {
     response.cookies.delete(cookieName);
@@ -47,4 +62,28 @@ function create(
   return response;
 }
 
-export const jumiaOAuthCallbackRedirect = { clear, create };
+/** Builds the mobile handoff redirect after the callback state check. */
+function mobileHandoff(
+  request: NextRequest,
+  code: string | null,
+  safeError?: string
+): NextResponse {
+  if (safeError) return clear(create(request, { error: safeError }));
+  if (!code || code.length > 2048) {
+    return clear(create(request, { error: 'no_code' }));
+  }
+
+  const ticketId = request.cookies.get('jumia_ticket_id')?.value;
+  if (!ticketId || ticketId.length > 200) {
+    return clear(create(request, { error: 'ticket_invalid' }));
+  }
+
+  return clear(create(request, { code, ticketId }));
+}
+
+export const jumiaOAuthCallbackRedirect = {
+  clear,
+  create,
+  mobileHandoff,
+  safeOAuthError,
+};

@@ -8,8 +8,9 @@ type Session = Readonly<{
   query: (text: string, values?: unknown[]) => Promise<Result>;
   /** The most recent raw PostgreSQL ReadyForQuery status. */
   getTransactionStatus: () => 'I' | 'T' | 'E' | null;
-  /** Discard must physically destroy the connection, not return it to a pool. */
-  dispose: (disposition: Disposition) => void;
+  /** Return literal true only after synchronously releasing for reuse or
+   * physically destroying for discard. Never pool a discarded session. */
+  dispose: (disposition: Disposition) => boolean;
 }>;
 type Acquire = (signal: AbortSignal) => Promise<Session | null>;
 
@@ -57,8 +58,13 @@ function hasTag(response: Result | null, command: string) {
 
 function dispose(session: Session, disposition: Disposition) {
   try {
-    session.dispose(disposition);
-    return true;
+    const acknowledged: unknown = session.dispose(disposition);
+    if (acknowledged === true) return true;
+    // Drain malformed promises or thenables without accepting a late release.
+    void Promise.resolve()
+      .then(() => acknowledged)
+      .catch(() => undefined);
+    return false;
   } catch {
     // The trusted driver owns teardown. Never release a session twice.
     return false;

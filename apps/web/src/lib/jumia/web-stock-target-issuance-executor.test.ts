@@ -58,7 +58,7 @@ function setup(initial: State = 'I') {
     vi.fn<
       (sql: string, values?: unknown[]) => Promise<ReturnType<typeof result>>
     >();
-  const dispose = vi.fn<(use: 'reuse' | 'discard') => void>();
+  const dispose = vi.fn((_use: 'reuse' | 'discard') => true);
   const session = { query, dispose, getTransactionStatus: () => state };
   const acquire = vi.fn(async (_signal: AbortSignal) => session);
   const controller = new AbortController();

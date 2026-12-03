@@ -37,7 +37,7 @@ describe('OrderDetailsPaymentCard amendment summaries', () => {
     expect(screen.getByText('Paid')).toBeInTheDocument();
   });
 
-  it('shows the recorded refund and omits net paid when paid data is incomplete', () => {
+  it('shows that net paid is unavailable when paid data is incomplete', () => {
     render(
       <OrderDetailsPaymentCard
         amountPaid={2000}
@@ -59,7 +59,9 @@ describe('OrderDetailsPaymentCard amendment summaries', () => {
     expect(screen.getByText('Refunded').parentElement).toHaveTextContent(
       '−₦5,000'
     );
-    expect(screen.queryByText('Net Paid')).not.toBeInTheDocument();
+    expect(screen.getByText('Net Paid').parentElement).toHaveTextContent(
+      'Unavailable'
+    );
   });
 
   it('shows gross paid, completed item-change refunds, and net paid', () => {

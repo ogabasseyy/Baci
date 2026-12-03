@@ -11,6 +11,7 @@ interface Transaction {
   gateway_reference: string | null;
   metadata: unknown;
   transaction_type: string | null;
+  status: string | null;
 }
 
 const methodLabels = {
@@ -42,12 +43,16 @@ export function getOrderAmendmentTransactions(transactions: Transaction[]) {
     const method = fields.payment_method;
     if (
       transaction.transaction_type === 'payment' &&
+      (transaction.status === 'success' ||
+        transaction.status === 'completed') &&
       typeof fields.paid_order_amendment_id === 'string' &&
       (method === 'cash' || method === 'pos' || method === 'bank_transfer')
     ) {
       amendment_payments.push({ ...entry, method: methodLabels[method] });
     } else if (
       transaction.transaction_type === 'refund' &&
+      (transaction.status === 'completed' ||
+        transaction.status === 'refunded') &&
       typeof fields.paid_order_amendment_refund_id === 'string'
     ) {
       amendment_refunds.push({

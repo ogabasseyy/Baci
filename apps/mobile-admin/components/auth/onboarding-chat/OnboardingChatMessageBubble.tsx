@@ -1,6 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { Image } from 'expo-image';
-import { Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import type { ThemeColors } from '@/constants/theme';
 import { getOnboardingChatStyles } from './onboarding-chat.styles';
 import {
@@ -66,7 +65,7 @@ export function OnboardingChatMessageBubble({
           <View style={styles.logoPreviewWrapper}>
             <Image
               accessibilityLabel="Generated store logo preview"
-              contentFit="contain"
+              resizeMode="contain"
               source={{ uri: message.logoPreviewUri }}
               style={styles.logoPreviewImage}
             />

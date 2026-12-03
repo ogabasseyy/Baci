@@ -30,19 +30,15 @@ export function OrderDetailsRefundSummary({
           {`−${formatPrice(refundedMinor / 100)}`}
         </Text>
       </View>
-      {netPaid >= 0 && (
-        <>
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
-          <View style={styles.summaryRow}>
-            <Text style={[styles.totalLabel, { color: colors.text }]}>
-              Net Paid
-            </Text>
-            <Text style={[styles.totalLabel, { color: colors.text }]}>
-              {formatPrice(netPaid)}
-            </Text>
-          </View>
-        </>
-      )}
+      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+      <View style={styles.summaryRow}>
+        <Text style={[styles.totalLabel, { color: colors.text }]}>
+          Net Paid
+        </Text>
+        <Text style={[styles.totalLabel, { color: colors.text }]}>
+          {netPaid >= 0 ? formatPrice(netPaid) : 'Unavailable'}
+        </Text>
+      </View>
     </>
   );
 }

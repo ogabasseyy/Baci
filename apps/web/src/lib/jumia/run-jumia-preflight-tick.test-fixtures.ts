@@ -9,7 +9,10 @@ const send = vi.fn();
 const retry = vi.fn();
 const scopeSend = vi.fn();
 const scopeRetry = vi.fn();
-vi.mock('@/env', () => ({ getCronSecret: () => 'synthetic' }));
+vi.mock('@/env', () => ({
+  getCronSecret: () => 'synthetic',
+  getSupabaseUrl: () => 'https://synthetic.invalid',
+}));
 vi.mock('@/lib/supabase/scoped', () => ({
   createScopedClient: () => ({ rpc }),
 }));

@@ -27,7 +27,10 @@ const mock = vi.hoisted(() => ({
     throw new Error('Unexpected network request');
   }),
 }));
-vi.mock('@/env', () => ({ getCronSecret: mock.cronSecret }));
+vi.mock('@/env', () => ({
+  getCronSecret: mock.cronSecret,
+  getSupabaseUrl: () => 'https://synthetic.invalid',
+}));
 vi.mock('@/lib/supabase/scoped', () => ({ createScopedClient: mock.client }));
 vi.mock('@/lib/supabase/scoped-jwt', () => ({
   signScopedSupabaseJwt: mock.sign,

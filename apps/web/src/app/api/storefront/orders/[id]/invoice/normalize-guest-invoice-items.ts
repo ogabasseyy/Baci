@@ -20,8 +20,8 @@ export function normalizeGuestInvoiceItems(
 ): ReceiptOrder['items'] {
   if (!Array.isArray(rawItems)) return [];
 
-  // Guest tracking exposes a reduced item projection. SKU and fulfillment
-  // identifiers stay on the authenticated order-document path.
+  // The tracking RPC projects public item names, options and amounts.
+  // Staff-entered descriptions, SKUs and device IDs stay on the account copy.
   return itemizeReceiptAssurance(
     rawItems.map((entry) => {
       const item = (entry ?? {}) as TrackingOrderItemRow;

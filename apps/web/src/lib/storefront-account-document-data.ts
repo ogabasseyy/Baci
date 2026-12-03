@@ -21,11 +21,11 @@ import {
   normalizePaymentStatus,
   normalizeShippingStatus,
 } from '@/lib/storefront-account-document-eligibility';
+import { finalizeAccountDocument } from '@/lib/storefront-account-document-finalize';
 import { toOrderPaymentAccount } from '@/lib/storefront-customer-payment-account-adapter';
 import { loadStorefrontCustomerPaymentAccounts } from '@/lib/storefront-customer-payment-accounts';
 import { loadStorefrontCustomerTaxSubtotals } from '@/lib/storefront-customer-tax-subtotals';
 import { loadStorefrontCustomerTransactions } from '@/lib/storefront-customer-transactions';
-import { resolveReceiptPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
 import type { PaidOrderDocumentVersion } from '@/schemas/order-amendment-document';
 
 const MERCHANT_COLUMNS =
@@ -287,23 +287,13 @@ export async function getStorefrontAccountDocumentData({
     currentDocumentKind,
     canCancel,
   });
-  if (documentNumber) {
-    bundle.invoiceData.invoice_number += `-R${documentNumber}`;
-    bundle.receiptOrder.order_number += `-R${documentNumber}`;
-    bundle.invoiceData.notes = `Revised invoice R${documentNumber} for order ${order.order_number}`;
-  } else if (amendment) {
-    bundle.invoiceData.notes = 'Archived copy of the original order';
-  }
-  const receiptPolicyLinks =
-    includeReceiptPolicyLinks && bundle.order.receipt_eligible
-      ? await resolveReceiptPolicyLinks(
-          merchantSlug,
-          merchant.trust_profile
-        ).catch(() => undefined)
-      : undefined;
-  return {
-    ...bundle,
-    ...(receiptPolicyLinks ? { receiptPolicyLinks } : {}),
-    order: { ...bundle.order, ...(amendment ? { amendment } : {}) },
-  };
+  return finalizeAccountDocument({
+    bundle,
+    orderNumber: order.order_number,
+    documentNumber,
+    amendment,
+    merchantSlug,
+    trustProfile: merchant.trust_profile,
+    includeReceiptPolicyLinks,
+  });
 }

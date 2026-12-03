@@ -13,4 +13,16 @@ describe('DocumentPolicyLinksSchema', () => {
     };
     expect(DocumentPolicyLinksSchema.parse(links)).toEqual(links);
   });
+
+  it.each([
+    '/returns',
+    'javascript:alert(1)',
+    'https://user:secret@store.example/returns',
+  ])('rejects an unsafe policy URL (%s)', (url) => {
+    expect(
+      DocumentPolicyLinksSchema.safeParse({
+        receiptPolicyLinks: { returns: url },
+      }).success
+    ).toBe(false);
+  });
 });

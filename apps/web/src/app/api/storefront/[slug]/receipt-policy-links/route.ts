@@ -27,6 +27,8 @@ export async function GET(
     return createRateLimitResponse(rate.limit, rate.remaining, rate.resetTime);
   }
 
+  // Unknown stores, disabled links and optional lookup failures all yield
+  // an empty payload so previews can use the same fallback for each case.
   const links = await loadPublicDocumentPolicyLinks(slug.data.merchantSlug);
   return Response.json(links, { headers: { 'Cache-Control': 'no-store' } });
 }

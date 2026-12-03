@@ -1,5 +1,4 @@
 import {
-  DocumentPolicyLinksSchema,
   generateReceiptHtml,
   itemizeReceiptAssurance,
   type ReceiptOrder,
@@ -7,12 +6,12 @@ import {
 } from '@baci/shared';
 import { Alert } from 'react-native';
 import type { OrderDetailsRecord } from '@/components/orders/order-details.types';
-import { apiClient } from '@/lib/api-client';
 import { supabase } from '@/lib/supabase';
 import {
   buildOrderReceiptMerchant,
   type ReceiptMerchantDetails,
 } from './buildOrderReceiptMerchant';
+import { loadOrderReceiptPolicyLinks } from './loadOrderReceiptPolicyLinks';
 import { resolveOrderReceiptLogo } from './resolveOrderReceiptLogo';
 import { resolveOrderReceiptVirtualAccount } from './resolveOrderReceiptVirtualAccount';
 import { resolveReceiptItemFulfillmentDetails } from './resolveReceiptItemFulfillmentDetails';
@@ -181,19 +180,12 @@ export function createOrderDetailsReceiptActions({
       }
 
       const policySlug = merchant.slug;
-      const [{ logoUrl, svgXml }, policyData] = await Promise.all([
+      const [{ logoUrl, svgXml }, policyLinks] = await Promise.all([
         resolveOrderReceiptLogo(merchant.logo_url),
         policySlug && document.kind !== 'invoice'
-          ? apiClient(
-              `/api/storefront/${encodeURIComponent(policySlug)}/receipt-policy-links`,
-              {
-                requiresAuth: false,
-                timeout: 1500,
-              }
-            ).catch(() => undefined)
+          ? loadOrderReceiptPolicyLinks(policySlug)
           : undefined,
       ]);
-      const policyLinks = DocumentPolicyLinksSchema.safeParse(policyData).data;
       const receiptMerchant = await buildOrderReceiptMerchant(
         merchant,
         logoUrl,

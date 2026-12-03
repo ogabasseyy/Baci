@@ -1,16 +1,23 @@
 import { z } from 'zod';
 
+const publicPolicyUrl = z.url({ protocol: /^https?$/ }).pipe(
+  z.string().refine((value) => {
+    const url = new URL(value);
+    return !url.username && !url.password;
+  }, 'Policy links must not include credentials')
+);
+
 export const DocumentPolicyLinksSchema = z.object({
   receiptPolicyLinks: z
     .object({
-      warranty: z.string().optional(),
-      returns: z.string().optional(),
+      warranty: publicPolicyUrl.optional(),
+      returns: publicPolicyUrl.optional(),
     })
     .optional(),
   proformaPolicyLinks: z
     .object({
-      terms: z.string().optional(),
-      returns: z.string().optional(),
+      terms: publicPolicyUrl.optional(),
+      returns: publicPolicyUrl.optional(),
     })
     .optional(),
 });

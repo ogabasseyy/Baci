@@ -281,7 +281,7 @@ export function OxygenWorkflowBody({
         <OxygenPendingRecovery
           snapshot={snapshot}
           controller={controller}
-          disabled={busy}
+          disabled={busy || !focused}
           onRecoverBooking={() =>
             bookingAddress.run(
               (homeAddress) => void controller.recover(homeAddress)

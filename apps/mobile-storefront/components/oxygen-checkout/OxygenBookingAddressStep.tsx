@@ -22,6 +22,7 @@ export function OxygenBookingAddressStep({
 }) {
   const colors = useOxygenColors();
   const [fields, setFields] = useState<OxygenFields>(prefill ?? {});
+  const [searchPending, setSearchPending] = useState(false);
   const address = oxygenBookingHomeAddressSchema.safeParse({
     street: fields.home_street,
     house_number: fields.home_house_number,
@@ -37,14 +38,16 @@ export function OxygenBookingAddressStep({
       <OxygenHomeAddress
         fields={fields}
         onChange={(patch) => setFields((current) => ({ ...current, ...patch }))}
+        onSearchPendingChange={setSearchPending}
         busy={disabled}
       />
       <OxygenActionFooter>
         <OxygenButton
           title="Confirm home address"
-          disabled={disabled || !address.success}
+          disabled={disabled || searchPending || !address.success}
           onPress={() => {
-            if (address.success && !disabled) onConfirm(address.data);
+            if (address.success && !disabled && !searchPending)
+              onConfirm(address.data);
           }}
         />
         <OxygenButton

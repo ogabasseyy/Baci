@@ -9,7 +9,6 @@ import type {
   QuizLiveRankSubmission,
   QuizPackedQueueMessage,
   QuizPlatform,
-  QuizPrivateResultRecord,
   QuizRoomSealMode,
 } from './contracts';
 import { QuizRoomError } from './contracts';
@@ -18,21 +17,39 @@ import {
   QuizControlStateStore,
 } from './control-state';
 import { EventCoordinatorEngine } from './coordinator';
+import {
+  CoordinatorAlarmController,
+  type CoordinatorAlarmStorageLike,
+} from './coordinator-alarm-controller';
+import {
+  handleCoordinatorEdgeInternalRoute,
+  propagatePrivacyUpdateToResultShards,
+} from './coordinator-edge-internal';
+import { CoordinatorEventsSnapshotWriter } from './coordinator-events-snapshot';
 import { handleDemoWorkerRoute } from './demo-routes';
 import {
   type DemoRoundState,
   DemoStateEngine,
   type DemoTelemetryInput,
 } from './demo-state';
+import { verifyEdgeAttestationChallenge } from './edge-attestation';
+import { handleEdgeOffloadRoute } from './edge-offload-routes';
+import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
+import { orchestrateInitRooms } from './init-rooms-orchestrator';
+import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
+import {
+  orchestrateMaterializeShards,
+  parseMaterializeShardsPayload,
+} from './materialize-shards-orchestrator';
 import {
   handleQuizQueueBatch,
   type QuizQueueBatchLike,
 } from './queue-consumer';
+import { authenticateResultShardReader } from './result-read-auth';
 import {
   computeResultShardIndex,
   type OriginWinnerAwardPayload,
-  type PublishedShardEventMetadata,
   ResultShardEngine,
 } from './result-shard';
 import { QuizRoomEngine } from './room-do';
@@ -65,7 +82,7 @@ export type * from './room-do';
 export type * from './sqlite-adapter';
 export type * from './ticket';
 
-interface WorkerEnv {
+interface WorkerEnv extends QuizEventsKvEnv {
   QUIZ_ROOM: DurableObjectNamespace<QuizRoomDO>;
   LIVE_RANK_INDEX: DurableObjectNamespace<LiveRankIndexDO>;
   RESULT_SHARD: DurableObjectNamespace<ResultShardDO>;
@@ -81,6 +98,7 @@ interface WorkerEnv {
   SUPABASE_ANON_KEY?: string;
   RESULT_SHARD_COUNT?: string;
   ORIGIN_BASE_URL?: string;
+  QUIZ_REQUIRE_EDGE_ATTESTATION?: string;
 }
 
 const WEUR_LOCATION_HINT = { locationHint: 'weur' } as const;
@@ -108,6 +126,18 @@ function jsonResponse(
     mergedHeaders.set('Content-Type', 'application/json; charset=utf-8');
   }
   return new Response(JSON.stringify(body), { status, headers: mergedHeaders });
+}
+
+function withPublicationRetryGuidance(response: Response): Response {
+  if (response.status !== 503) return response;
+  const headers = new Headers(response.headers);
+  headers.set('Cache-Control', 'no-store');
+  if (!headers.has('Retry-After')) headers.set('Retry-After', '60');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 function errorResponse(error: unknown): Response {
@@ -270,7 +300,20 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
       const url = new URL(request.url);
       if (request.method === 'POST' && url.pathname === '/internal/init') {
         const config = await readJsonBody<QuizEventConfig>(request);
-        this.engine.initialize(config);
+        const epochHeader = request.headers.get('X-Quiz-Provisioning-Epoch');
+        let provisioningEpoch: number | undefined;
+        if (epochHeader !== null) {
+          const parsedEpoch = Number(epochHeader);
+          if (!Number.isInteger(parsedEpoch) || parsedEpoch <= 0) {
+            throw new QuizRoomError(
+              'QUIZ_INVALID_INPUT',
+              'X-Quiz-Provisioning-Epoch must be a positive integer',
+              400
+            );
+          }
+          provisioningEpoch = parsedEpoch;
+        }
+        this.engine.initialize(config, provisioningEpoch);
         if (this.env.EVENT_COORDINATOR) {
           await this.refreshControlStateIfStale(config.eventId, Date.now());
         }
@@ -573,6 +616,27 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     return entry;
   }
 
+  private async scheduleRetentionAlarm(
+    retentionExpiresAtMs: number
+  ): Promise<void> {
+    if (!Number.isFinite(retentionExpiresAtMs)) return;
+    const currentAlarm = await this.ctx.storage.getAlarm();
+    if (currentAlarm === null || retentionExpiresAtMs < currentAlarm) {
+      await this.ctx.storage.setAlarm(retentionExpiresAtMs);
+    }
+  }
+
+  async alarm(): Promise<void> {
+    const { nextRetentionMs } = this.defaultEngine.purgeExpiredEvents(
+      Date.now()
+    );
+    if (nextRetentionMs !== null) {
+      await this.ctx.storage.setAlarm(nextRetentionMs);
+    }
+  }
+
+  private readonly lastMissingCommitRefreshMs = new Map<string, number>();
+
   private async refreshControlStateIfStale(
     eventId: string,
     nowMs: number
@@ -581,17 +645,34 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
     engine: ResultShardEngine;
   }> {
     const shard = this.getEventShard(eventId);
-    if (shard.controlState.isFresh(nowMs) || !this.env.EVENT_COORDINATOR) {
+    if (!this.env.EVENT_COORDINATOR) {
       return shard;
+    }
+    const missingCommitMarker =
+      !shard.controlState.getPublishedEvent(eventId) &&
+      nowMs - (this.lastMissingCommitRefreshMs.get(eventId) ?? 0) >= 2_000;
+    if (shard.controlState.isFresh(nowMs) && !missingCommitMarker) {
+      return shard;
+    }
+    if (missingCommitMarker) {
+      this.lastMissingCommitRefreshMs.set(eventId, nowMs);
     }
     const coordStub = getWeurStub(this.env.EVENT_COORDINATOR, eventId);
     const csRes = await coordStub.fetch(
       `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`
     );
-    if (csRes.ok) {
-      const snapshot = (await csRes.json()) as QuizControlStateSnapshot;
-      shard.controlState.applySnapshot(snapshot);
+    if (!csRes.ok) {
+      if (csRes.status === 404) {
+        return shard;
+      }
+      throw new QuizRoomError(
+        'QUIZ_CONTROL_STATE_UNAVAILABLE',
+        'Unable to verify latest privacy/control state for quiz event',
+        503
+      );
     }
+    const snapshot = (await csRes.json()) as QuizControlStateSnapshot;
+    shard.controlState.applySnapshot(snapshot);
     return shard;
   }
 
@@ -627,16 +708,62 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         });
       }
       if (
+        request.method === 'GET' &&
+        url.pathname === '/internal/is-materialized'
+      ) {
+        const eventId = url.searchParams.get('eventId')?.trim() ?? '';
+        if (!eventId) {
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'eventId query parameter is required',
+            400
+          );
+        }
+        return jsonResponse(this.defaultEngine.isEventMaterialized(eventId));
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/mark-materialized'
+      ) {
+        const body = await readJsonBody<{
+          eventId?: string;
+          nextOffset?: number;
+          completed?: boolean;
+          completedAtMs?: number;
+        }>(request);
+        if (
+          typeof body.eventId !== 'string' ||
+          body.eventId.trim().length === 0
+        ) {
+          throw new QuizRoomError(
+            'QUIZ_INVALID_INPUT',
+            'eventId is required',
+            400
+          );
+        }
+        this.defaultEngine.recordMaterializationProgress(
+          body.eventId.trim(),
+          typeof body.nextOffset === 'number' ? body.nextOffset : 0,
+          body.completed === true,
+          typeof body.completedAtMs === 'number'
+            ? body.completedAtMs
+            : Date.now()
+        );
+        return jsonResponse({ ok: true });
+      }
+      if (
         request.method === 'POST' &&
         url.pathname === '/internal/materialize'
       ) {
-        const body = await readJsonBody<{
-          eventMeta: PublishedShardEventMetadata;
-          records: readonly QuizPrivateResultRecord[];
-        }>(request);
+        const rawBody = await readJsonBody<unknown>(request);
+        const validated = parseMaterializeShardsPayload(rawBody);
         this.defaultEngine.materializeResultsBatch(
-          body.eventMeta,
-          body.records
+          validated.eventMeta,
+          validated.records,
+          { publishMetadata: validated.publishMetadata }
+        );
+        await this.scheduleRetentionAlarm(
+          validated.eventMeta.retentionExpiresAtMs
         );
         return jsonResponse({ ok: true });
       }
@@ -644,6 +771,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         const body = await readJsonBody<{
           attemptId: string;
           callerUserId: string;
+          expectedEventId?: string;
           authorizationHeader?: string;
         }>(request);
         const eventId = this.defaultEngine.getEventIdForAttempt(body.attemptId);
@@ -666,6 +794,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
           callerUserId: string;
           callerCustomerId?: string;
           callerMerchantId?: string;
+          callerAuthorizedEventId?: string;
         }>(request);
         const { engine } = await this.refreshControlStateIfStale(
           body.eventId,
@@ -682,6 +811,8 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
 
 export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
   private readonly engine: EventCoordinatorEngine;
+  private readonly alarmController: CoordinatorAlarmController;
+  private readonly eventsSnapshotWriter: CoordinatorEventsSnapshotWriter;
 
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env);
@@ -767,6 +898,26 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         },
       },
     });
+    this.eventsSnapshotWriter = new CoordinatorEventsSnapshotWriter(
+      ctx.storage,
+      ctx.id.name,
+      () => getEventsKvConfig(this.env).mirrorKv
+    );
+    this.alarmController = new CoordinatorAlarmController(
+      ctx.storage as unknown as CoordinatorAlarmStorageLike,
+      this.engine
+    );
+  }
+
+  async alarm(): Promise<void> {
+    await this.alarmController.runAlarm();
+    const { nextExpiryMs } = this.engine.purgeExpiredPrivacyState(Date.now());
+    if (nextExpiryMs !== null) {
+      const currentAlarm = await this.ctx.storage.getAlarm();
+      if (currentAlarm === null || nextExpiryMs < currentAlarm) {
+        await this.ctx.storage.setAlarm(nextExpiryMs);
+      }
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -779,6 +930,74 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           expectedRoomIds: readonly string[];
         }>(request);
         this.engine.freezeExpectedRooms(body);
+        await this.alarmController.scheduleForEndsAt(body.endsAtMs);
+        return jsonResponse({ ok: true });
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/init-rooms/begin'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          endsAtMs: number;
+          expectedRoomIds: readonly string[];
+          configDigest: string;
+          attemptId: string;
+          nowMs?: number;
+        }>(request);
+        const nowMs = body.nowMs ?? Date.now();
+        const result = this.engine.beginInitProvisioning({
+          ...body,
+          nowMs,
+        });
+        if (result.status === 'already_frozen') {
+          await this.alarmController.ensureForEvent(body.eventId, nowMs);
+        }
+        return jsonResponse({ ok: true, ...result });
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/init-rooms/renew'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          attemptId: string;
+          nowMs?: number;
+        }>(request);
+        this.engine.renewInitProvisioning({
+          ...body,
+          nowMs: body.nowMs ?? Date.now(),
+        });
+        return jsonResponse({ ok: true });
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/init-rooms/commit'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          endsAtMs: number;
+          expectedRoomIds: readonly string[];
+          configDigest: string;
+          attemptId: string;
+          nowMs?: number;
+        }>(request);
+        this.engine.commitInitProvisioning({
+          ...body,
+          nowMs: body.nowMs ?? Date.now(),
+        });
+        await this.alarmController.scheduleForEndsAt(body.endsAtMs);
+        return jsonResponse({ ok: true });
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/init-rooms/release'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          attemptId: string;
+        }>(request);
+        this.engine.releaseInitProvisioning(body);
         return jsonResponse({ ok: true });
       }
       if (request.method === 'POST' && url.pathname === '/internal/sweep') {
@@ -787,12 +1006,13 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           mode?: QuizRoomSealMode;
           maxRoomsPerSweep?: number;
         }>(request);
-        return jsonResponse(
-          await this.engine.sweepClose({
+        const snapshot = await this.alarmController.runManualSweep(() =>
+          this.engine.sweepClose({
             ...body,
             nowMs: Date.now(),
           })
         );
+        return jsonResponse(snapshot);
       }
       if (
         request.method === 'GET' &&
@@ -806,7 +1026,8 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             400
           );
         }
-        const snapshot = this.engine.getControlState(eventId);
+        const snapshot =
+          await this.alarmController.readControlStateWithSelfHeal(eventId);
         if (!snapshot) {
           return jsonResponse(
             { error: 'Control state not initialized', code: 'NOT_FOUND' },
@@ -823,9 +1044,9 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           eventId: string;
           snapshot: QuizControlStateSnapshot;
         }>(request);
-        return jsonResponse(
-          this.engine.setControlState(body.eventId, body.snapshot)
-        );
+        const result = this.engine.setControlState(body.eventId, body.snapshot);
+        await this.alarmController.ensureForEvent(body.eventId);
+        return jsonResponse(result);
       }
       if (
         request.method === 'POST' &&
@@ -835,6 +1056,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           eventId: string;
           updatedAtMs?: number;
         }>(request);
+        await this.alarmController.ensureForEvent(body.eventId);
         return jsonResponse(
           this.engine.refreshControlStateFreshness(
             body.eventId,
@@ -842,6 +1064,29 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           )
         );
       }
+      const edgeInternalRes = await handleCoordinatorEdgeInternalRoute(
+        request,
+        url,
+        {
+          storage: this.ctx.storage,
+          eventsSnapshotWriter: this.eventsSnapshotWriter,
+          engine: this.engine,
+          ensureAlarmForEvent: (eventId) =>
+            this.alarmController.ensureForEvent(eventId),
+          onPrivacyStateUpdated: async (eventId, snapshot) => {
+            if (!this.env.RESULT_SHARD) return;
+            await propagatePrivacyUpdateToResultShards({
+              eventId,
+              snapshot,
+              shardCount: getShardCount(this.env),
+              getShardStub: (name) => getWeurStub(this.env.RESULT_SHARD, name),
+            });
+          },
+          readJsonBody,
+          jsonResponse,
+        }
+      );
+      if (edgeInternalRes) return edgeInternalRes;
       return jsonResponse({ error: 'Not found', code: 'NOT_FOUND' }, 404);
     } catch (error) {
       return errorResponse(error);
@@ -905,10 +1150,11 @@ function getShardCount(env: WorkerEnv): number {
 
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const isSchedulePublication =
+      request.method === 'POST' && path === '/api/quiz/admin/events-snapshot';
     try {
-      const url = new URL(request.url);
-      const path = url.pathname;
-
       const demoRes = await handleDemoWorkerRoute(request, url, {
         QUIZ_TICKET_SECRET: env.QUIZ_TICKET_SECRET,
         QUIZ_JWT_SECRET: env.QUIZ_JWT_SECRET,
@@ -1049,6 +1295,30 @@ export default {
             );
           }
         },
+        publishEventCommitMarker: async (eventId, publishedAtMs) => {
+          const coordStub = getWeurStub(env.EVENT_COORDINATOR, eventId);
+          const res = await coordStub.fetch(
+            'https://coord.internal/internal/privacy-state',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                eventId,
+                suppressedAttemptIds: [],
+                deletedCustomerIds: [],
+                mode: 'append',
+                publishedStatus: 'completed',
+                publishedAtMs,
+              }),
+            }
+          );
+          if (!res.ok) {
+            throw new QuizRoomError(
+              'QUIZ_DEMO_COMMIT_FAILED',
+              `Failed to publish demo commit marker for ${eventId}`,
+              res.status
+            );
+          }
+        },
         markRoundReconciled: async (eventId, publishedAtMs) => {
           const stub = getWeurStub(env.DEMO_STATE, DEMO_STATE_DO_NAME);
           await stub.fetch('https://demo.internal/internal/demo/reconciled', {
@@ -1064,73 +1334,81 @@ export default {
           request.headers.get('Authorization'),
           env.QUIZ_INTERNAL_COORDINATOR_SECRET
         );
-        const body = await readJsonBody<{
-          roomIds: readonly string[];
-          config: QuizEventConfig;
-        }>(request);
-        await Promise.all(
-          body.roomIds.map(async (roomId) => {
-            const stub = getWeurStub(env.QUIZ_ROOM, roomId);
+        const rawBody = await readJsonBody<unknown>(request);
+        const { roomIds, config } = parseInitRoomsPayload(rawBody);
+        return jsonResponse(
+          await orchestrateInitRooms({
+            roomIds,
+            config,
+            getCoordinatorStub: (eventId) =>
+              getWeurStub(env.EVENT_COORDINATOR, eventId),
+            getRoomStub: (roomId) => getWeurStub(env.QUIZ_ROOM, roomId),
+          })
+        );
+      }
+
+      if (
+        request.method === 'POST' &&
+        path === '/api/quiz/admin/materialize-shards'
+      ) {
+        verifyInternalCoordinatorAuth(
+          request.headers.get('Authorization'),
+          env.QUIZ_INTERNAL_COORDINATOR_SECRET
+        );
+        const body = parseMaterializeShardsPayload(await readJsonBody(request));
+        const shardCount = getShardCount(env);
+        const result = await orchestrateMaterializeShards(body, {
+          shardCount,
+          materializeShard: async (
+            shardName,
+            eventMeta,
+            records,
+            publishMetadata
+          ) => {
+            const stub = getWeurStub(env.RESULT_SHARD, shardName);
             const res = await stub.fetch(
-              'https://room.internal/internal/init',
+              'https://shard.internal/internal/materialize',
               {
                 method: 'POST',
-                body: JSON.stringify(body.config),
+                body: JSON.stringify({ eventMeta, records, publishMetadata }),
               }
             );
             if (!res.ok) {
               throw new QuizRoomError(
-                'QUIZ_ROOM_INIT_FAILED',
-                `Failed to init room ${roomId}`,
+                'QUIZ_SHARD_MATERIALIZE_FAILED',
+                `Failed to materialize shard ${shardName}`,
                 res.status
               );
             }
-          })
-        );
-        const coordStub = getWeurStub(
-          env.EVENT_COORDINATOR,
-          body.config.eventId
-        );
-        const freezeRes = await coordStub.fetch(
-          'https://coord.internal/internal/freeze',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              eventId: body.config.eventId,
-              endsAtMs: body.config.endsAtMs,
-              expectedRoomIds: body.roomIds,
-            }),
-          }
-        );
-        if (!freezeRes.ok) {
-          throw new QuizRoomError(
-            'QUIZ_COORDINATOR_FREEZE_FAILED',
-            `Failed to freeze coordinator for ${body.config.eventId}`,
-            freezeRes.status
-          );
-        }
-        const refreshRes = await coordStub.fetch(
-          'https://coord.internal/internal/control-state/refresh',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              eventId: body.config.eventId,
-              updatedAtMs: Date.now(),
-            }),
-          }
-        );
-        if (!refreshRes.ok) {
-          throw new QuizRoomError(
-            'QUIZ_CONTROL_STATE_REFRESH_FAILED',
-            `Failed to refresh coordinator control state for ${body.config.eventId}`,
-            refreshRes.status
-          );
-        }
-        return jsonResponse({
-          ok: true,
-          eventId: body.config.eventId,
-          roomCount: body.roomIds.length,
+          },
         });
+        if (body.markComplete || typeof body.nextOffset === 'number') {
+          const shard0 = getWeurStub(
+            env.RESULT_SHARD,
+            `${body.eventMeta.eventId}:shard:0`
+          );
+          const completeRes = await shard0.fetch(
+            'https://shard.internal/internal/mark-materialized',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                eventId: body.eventMeta.eventId,
+                nextOffset:
+                  typeof body.nextOffset === 'number' ? body.nextOffset : 0,
+                completed: body.markComplete === true,
+                completedAtMs: body.eventMeta.publishedAtMs ?? Date.now(),
+              }),
+            }
+          );
+          if (!completeRes.ok) {
+            throw new QuizRoomError(
+              'QUIZ_SHARD_MATERIALIZE_FAILED',
+              'Failed to persist shard materialization progress',
+              completeRes.status
+            );
+          }
+        }
+        return jsonResponse(result);
       }
 
       if (request.method === 'POST' && path === '/api/quiz/admin/seal-room') {
@@ -1229,6 +1507,24 @@ export default {
           updatedAtMs: snapshot.updatedAtMs,
           snapshot,
         });
+      }
+
+      const eventsKvConfig = getEventsKvConfig(env);
+      const offloadRes = await handleEdgeOffloadRoute(request, url, {
+        getCoordinatorStub: (name) => getWeurStub(env.EVENT_COORDINATOR, name),
+        getResultShardStub: (name) => getWeurStub(env.RESULT_SHARD, name),
+        readJsonBody,
+        jsonResponse,
+        coordinatorSecret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+        eventsKv: eventsKvConfig.readKv,
+        requireEventsKvMirror: eventsKvConfig.mirrorEnabled,
+        supabaseUrl: env.SUPABASE_URL,
+        ticketSecret: env.QUIZ_TICKET_SECRET,
+      });
+      if (offloadRes) {
+        return isSchedulePublication
+          ? withPublicationRetryGuidance(offloadRes)
+          : offloadRes;
       }
 
       if (
@@ -1430,6 +1726,25 @@ export default {
           nowMs: Date.now(),
         });
         const rawBody = await readJsonBody<Record<string, unknown>>(request);
+        const attestationNonce =
+          request.headers.get('X-Baci-Quiz-Attestation-Nonce')?.trim() ||
+          (typeof rawBody.attestationNonce === 'string'
+            ? rawBody.attestationNonce.trim()
+            : '');
+        if (attestationNonce) {
+          await verifyEdgeAttestationChallenge(attestationNonce, {
+            secret: ticketSecret,
+            expectedUserId: ticket.userId,
+            expectedEventId: eventId,
+            nowMs: Date.now(),
+          });
+        } else if (env.QUIZ_REQUIRE_EDGE_ATTESTATION === 'true') {
+          throw new QuizRoomError(
+            'QUIZ_ATTESTATION_REQUIRED',
+            'Attestation challenge nonce is required',
+            401
+          );
+        }
         const startRequestId =
           typeof rawBody.startRequestId === 'string'
             ? rawBody.startRequestId.trim()
@@ -1558,14 +1873,7 @@ export default {
       const resultMatch = /^\/api\/quiz\/attempts\/([^/]+)\/result$/.exec(path);
       if (request.method === 'GET' && resultMatch?.[1]) {
         const attemptId = resultMatch[1];
-        const jwtSecret = requireConfiguredSecret(
-          env.QUIZ_JWT_SECRET,
-          'QUIZ_JWT_SECRET'
-        );
-        const user = await verifyBearerJwt(
-          request.headers.get('Authorization'),
-          { secret: jwtSecret, nowMs: Date.now() }
-        );
+        const user = await authenticateResultShardReader(request, env);
         const shardIdx = await computeResultShardIndex(
           attemptId,
           user.userId,
@@ -1580,6 +1888,7 @@ export default {
           body: JSON.stringify({
             attemptId,
             callerUserId: user.userId,
+            expectedEventId: user.eventId,
             authorizationHeader:
               request.headers.get('Authorization') ?? undefined,
           }),
@@ -1595,18 +1904,13 @@ export default {
             400
           );
         }
-        const jwtSecret = requireConfiguredSecret(
-          env.QUIZ_JWT_SECRET,
-          'QUIZ_JWT_SECRET'
-        );
-        const user = await verifyBearerJwt(
-          request.headers.get('Authorization'),
-          { secret: jwtSecret, nowMs: Date.now() }
-        );
+        const user = await authenticateResultShardReader(request, env, {
+          expectedEventId: eventId,
+        });
         if (!user.merchantId || !user.customerId) {
           throw new QuizRoomError(
             'QUIZ_JWT_CLAIMS_MISSING',
-            'Bearer JWT missing required merchantId or customerId claims',
+            'Caller credentials missing required merchantId or customerId claims',
             403
           );
         }
@@ -1626,6 +1930,7 @@ export default {
             callerUserId: user.userId,
             callerCustomerId: user.customerId,
             callerMerchantId: user.merchantId,
+            callerAuthorizedEventId: user.eventId,
           }),
         });
       }
@@ -1725,7 +2030,10 @@ export default {
 
       return jsonResponse({ error: 'Not found', code: 'NOT_FOUND' }, 404);
     } catch (error) {
-      return errorResponse(error);
+      const response = errorResponse(error);
+      return isSchedulePublication
+        ? withPublicationRetryGuidance(response)
+        : response;
     }
   },
 

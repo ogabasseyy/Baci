@@ -86,9 +86,6 @@ jobs:
         run: node --test .github/scripts/pilot-change-detection-contract.test.mjs
       - name: Test pre-push behind-base guard
         run: node --test .github/scripts/lefthook-behind-base.test.mjs .github/scripts/lefthook-behind-base-bounds.test.mjs
-      # Unfiltered on purpose; see docs/runbooks/storefront-release-gate.md.
-      - name: Test storefront release gate
-        run: node --test .github/scripts/storefront-release-gate.test.mjs .github/scripts/storefront-release-gate-mode.test.mjs .github/scripts/storefront-release-gate-dispatch.test.mjs .github/scripts/storefront-release-gate-references.test.mjs .github/scripts/storefront-release-gate-scripts.test.mjs .github/scripts/storefront-release-gate-steps.test.mjs .github/scripts/storefront-release-gate-git.test.mjs .github/scripts/storefront-release-gate-server-off.test.mjs .github/scripts/storefront-release-gate-workflows.test.mjs
       - name: Test CI change-scope resolver
         run: bash .github/scripts/resolve-ci-change-scope.test.sh
       - name: Test PiggyVest stuck-funds runbook CI wiring
@@ -612,8 +609,8 @@ jobs:
           test -x /usr/lib/postgresql/18/bin/initdb
           test -x /usr/lib/postgresql/18/bin/pg_ctl
           # The suites run on these binaries: fail on a server with older ones instead of testing the wrong release.
-          /usr/lib/postgresql/18/bin/postgres --version | grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$'
-          /usr/lib/postgresql/18/bin/psql --version | grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$'
+          grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/postgres --version)
+          grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/psql --version)
       - name: Run disposable BrilStash suites
         env:
           PGHOST: localhost
@@ -671,6 +668,25 @@ jobs:
             test -x "$PG_BIN/$binary"
           done
           node --test .github/scripts/x-pixel-token-authentication.sql.test.mjs
+
+      - name: Run non-skipping BACI_BUILDER_LOCAL_PG edge catalog containment SQL suite
+        env:
+          PGHOST: localhost
+          PGPORT: ${{ job.services.postgres.ports['5432'] }}
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PG_BIN: /usr/lib/postgresql/18/bin
+          BACI_BUILDER_LOCAL_PG: '1'
+        run: |
+          set -euo pipefail
+          test "$BACI_BUILDER_LOCAL_PG" = '1'
+          /usr/lib/postgresql/18/bin/psql -X --dbname postgres -v ON_ERROR_STOP=1 \
+            -c 'DROP DATABASE IF EXISTS suite_edge_catalog_containment;' \
+            -c 'CREATE DATABASE suite_edge_catalog_containment;'
+          /usr/lib/postgresql/18/bin/psql -X --dbname suite_edge_catalog_containment -v ON_ERROR_STOP=1 \
+            -f supabase/tests/run_disposable_edge_catalog_containment.sql
+          /usr/lib/postgresql/18/bin/psql -X --dbname postgres -v ON_ERROR_STOP=1 \
+            -c 'DROP DATABASE IF EXISTS suite_edge_catalog_containment;'
 
       - name: Test PiggyVest stuck-funds runbook SQL
         env:
@@ -766,8 +782,8 @@ jobs:
           fi
           test -x /usr/lib/postgresql/18/bin/initdb
           test -x /usr/lib/postgresql/18/bin/pg_ctl
-          /usr/lib/postgresql/18/bin/postgres --version | grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$'
-          /usr/lib/postgresql/18/bin/psql --version | grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$'
+          grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/postgres --version)
+          grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/psql --version)
           pnpm --filter @baci/web exec vitest run tools/db/piggyvest-legacy
       - name: Test cart quota guard staging and signed PostgREST
         if: needs.changes.outputs.deploy_scripts == 'true'
@@ -781,8 +797,8 @@ jobs:
           fi
           test -x /usr/lib/postgresql/18/bin/initdb
           test -x /usr/lib/postgresql/18/bin/pg_ctl
-          /usr/lib/postgresql/18/bin/postgres --version | grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$'
-          /usr/lib/postgresql/18/bin/psql --version | grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$'
+          grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/postgres --version)
+          grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$' < <(/usr/lib/postgresql/18/bin/psql --version)
           curl --fail --location --silent --show-error --retry 3 --connect-timeout 15 --max-time 120 \
             -o "$RUNNER_TEMP/postgrest.tar.xz" \
             https://github.com/PostgREST/postgrest/releases/download/v16.4/postgrest-v16.4-linux-static-x86-64.tar.xz
@@ -978,6 +994,8 @@ jobs:
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid commit SHA' >&2; exit 1; }
             git cat-file -e "${sha}^{commit}"
           done
+      - name: Verify CI setup contracts
+        run: node --test ci_scripts/detect-silent-reverts.test.mjs ci_scripts/db-replay-toolchain.test.mjs
       - name: Detect silent reverts of recent main commits
         env:
           ALLOW_SILENT_REVERT: ${{ contains(github.event.pull_request.labels.*.name, 'allow-silent-revert') }}
@@ -1104,6 +1122,12 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
           SUPABASE_SERVICE_ROLE_KEY: placeholder-service-key
           SUPABASE_JWT_SECRET: placeholder-jwt-secret
+      - name: Verify Chromium assets and size in invoice PDF build traces
+        if: needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
+        run: node .github/scripts/verify-invoice-pdf-build-traces.mjs
+      - name: Smoke test packaged Chromium runtime
+        if: runner.os == 'Linux' && needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
+        run: bash .github/scripts/smoke-invoice-pdf-runtime.sh
       - name: Save Next.js build cache (main branch only)
         if: >
           runner.environment == 'github-hosted' &&

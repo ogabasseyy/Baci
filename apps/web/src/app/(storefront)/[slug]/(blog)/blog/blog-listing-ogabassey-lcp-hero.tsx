@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import {
   BLOG_HERO_IMAGE_QUALITY,
+  BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH,
+  BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/blog-media';
 import { asRoute, joinRouteBasePath } from '@/lib/routes';
@@ -52,6 +54,8 @@ export function BlogListingOgabasseyLcpHero() {
               fetchPriority="high"
               fill
               loading="eager"
+              maxSrcSetWidth={BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH}
+              minSrcSetWidth={BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH}
               quality={BLOG_HERO_IMAGE_QUALITY}
               sizes={BLOG_LISTING_FEATURED_IMAGE_SIZES}
               src={imageSrc}

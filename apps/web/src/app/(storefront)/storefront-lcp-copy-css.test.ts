@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { STOREFRONT_LCP_COPY_CSS } from './storefront-lcp-copy-css';
+import { AUTHORITY_HUB_LCP_CSS } from './authority-hub-lcp-css';
+import { BLOG_LISTING_LCP_CSS } from './blog-listing-lcp-css';
+import { BLOG_POST_LCP_CSS } from './blog-post-lcp-css';
+import { REPAIR_BOOKING_LCP_CSS } from './repair-booking-lcp-css';
+import {
+  STOREFRONT_LCP_COPY_CSS,
+  STOREFRONT_SHARED_LCP_COPY_CSS,
+} from './storefront-lcp-copy-css';
 
 describe('STOREFRONT_LCP_COPY_CSS', () => {
   it('does not reserve an empty viewport below the IMEI heading', () => {
@@ -164,6 +171,20 @@ describe('STOREFRONT_LCP_COPY_CSS', () => {
     );
     expect(STOREFRONT_LCP_COPY_CSS).toMatch(
       /\.ogabassey-blog-post-hero-frame\s*\{[^}]*aspect-ratio:\s*16\s*\/\s*9;/
+    );
+    expect(STOREFRONT_LCP_COPY_CSS).toMatch(
+      /\.ogabassey-blog-post-hero-frame img\s*\{[^}]*height:\s*100%;[^}]*object-fit:\s*cover;[^}]*width:\s*100%;/
+    );
+  });
+  it('separates shared and route-scoped LCP slices with newlines', () => {
+    expect(STOREFRONT_LCP_COPY_CSS).toBe(
+      [
+        STOREFRONT_SHARED_LCP_COPY_CSS,
+        REPAIR_BOOKING_LCP_CSS,
+        AUTHORITY_HUB_LCP_CSS,
+        BLOG_LISTING_LCP_CSS,
+        BLOG_POST_LCP_CSS,
+      ].join('\n')
     );
   });
 });

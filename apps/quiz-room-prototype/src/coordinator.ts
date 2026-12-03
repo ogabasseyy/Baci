@@ -7,6 +7,15 @@ import {
   type QuizRoomSealMode,
 } from './contracts';
 import { createEmptyControlState } from './control-state';
+import { CoordinatorLifecycleDriver } from './coordinator-lifecycle';
+import { CoordinatorPrivacyStore } from './coordinator-privacy-store';
+import {
+  assertValidEndsAtMs,
+  type BeginInitProvisioningParams,
+  type CommitInitProvisioningParams,
+  CoordinatorProvisioningStore,
+  type FreezeCompatibilityParams,
+} from './coordinator-provisioning';
 import { sha256Hex } from './crypto';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
@@ -62,6 +71,9 @@ interface CoordRoomSealRow extends SqlRow {
 export class EventCoordinatorEngine {
   private readonly storage: RoomStorageBackend;
   private readonly roomClient: CoordinatorRoomClient;
+  private readonly provisioning: CoordinatorProvisioningStore;
+  private readonly lifecycle: CoordinatorLifecycleDriver;
+  private readonly privacyStore: CoordinatorPrivacyStore;
   private schemaInitialized = false;
 
   constructor(options: {
@@ -70,6 +82,20 @@ export class EventCoordinatorEngine {
   }) {
     this.storage = options.storage;
     this.roomClient = options.roomClient;
+    this.privacyStore = new CoordinatorPrivacyStore(options.storage);
+    this.provisioning = new CoordinatorProvisioningStore({
+      storage: options.storage,
+      ensureSchemaSync: () => this.ensureSchemaSync(),
+      getControlState: (eventId) => this.getControlState(eventId),
+    });
+    this.lifecycle = new CoordinatorLifecycleDriver({
+      storage: options.storage,
+      ensureSchemaSync: () => this.ensureSchemaSync(),
+      getControlState: (eventId) => this.getControlState(eventId),
+      refreshControlStateFreshness: (eventId, updatedAtMs) =>
+        this.refreshControlStateFreshness(eventId, updatedAtMs),
+      sweepClose: (params) => this.sweepClose(params),
+    });
   }
 
   private ensureSchemaSync(): void {
@@ -98,11 +124,32 @@ export class EventCoordinatorEngine {
         event_id TEXT PRIMARY KEY,
         snapshot_json TEXT NOT NULL
       ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS coordinator_event_digests (
+        event_id TEXT PRIMARY KEY,
+        config_digest TEXT NOT NULL
+      ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS coordinator_init_leases (
+        event_id TEXT PRIMARY KEY,
+        attempt_id TEXT NOT NULL,
+        ends_at_ms INTEGER NOT NULL,
+        expected_rooms_json TEXT NOT NULL,
+        config_digest TEXT NOT NULL,
+        expires_at_ms INTEGER NOT NULL
+      ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS coordinator_init_epochs (
+        event_id TEXT PRIMARY KEY,
+        epoch INTEGER NOT NULL
+      ) WITHOUT ROWID;
     `);
     this.schemaInitialized = true;
   }
 
-  getControlState(eventId: string): QuizControlStateSnapshot | null {
+  private getAuthoritativeControlState(
+    eventId: string
+  ): QuizControlStateSnapshot | null {
     this.ensureSchemaSync();
     const row = this.storage.exec<{ snapshot_json: string }>(
       `SELECT snapshot_json FROM coordinator_control_state WHERE event_id = ?`,
@@ -113,21 +160,36 @@ export class EventCoordinatorEngine {
       : null;
   }
 
+  getControlState(eventId: string): QuizControlStateSnapshot | null {
+    return this.privacyStore.applyOverlay(
+      eventId,
+      this.getAuthoritativeControlState(eventId)
+    );
+  }
+
   setControlState(
     eventId: string,
     next: QuizControlStateSnapshot
   ): { applied: boolean; snapshot: QuizControlStateSnapshot } {
     return this.storage.transactionSync(() => {
-      const current = this.getControlState(eventId);
+      const current = this.getAuthoritativeControlState(eventId);
       if (current) {
         if (next.version < current.version) {
-          return { applied: false, snapshot: current };
+          return {
+            applied: false,
+            snapshot:
+              this.privacyStore.applyOverlay(eventId, current) ?? current,
+          };
         }
         if (
           next.version === current.version &&
           next.updatedAtMs <= current.updatedAtMs
         ) {
-          return { applied: false, snapshot: current };
+          return {
+            applied: false,
+            snapshot:
+              this.privacyStore.applyOverlay(eventId, current) ?? current,
+          };
         }
       }
       this.storage.exec(
@@ -137,7 +199,10 @@ export class EventCoordinatorEngine {
         eventId,
         JSON.stringify(next)
       );
-      return { applied: true, snapshot: next };
+      return {
+        applied: true,
+        snapshot: this.privacyStore.applyOverlay(eventId, next) ?? next,
+      };
     });
   }
 
@@ -146,7 +211,7 @@ export class EventCoordinatorEngine {
     updatedAtMs: number
   ): QuizControlStateSnapshot {
     return this.storage.transactionSync(() => {
-      const current = this.getControlState(eventId);
+      const current = this.getAuthoritativeControlState(eventId);
       const next: QuizControlStateSnapshot = current
         ? {
             ...current,
@@ -160,8 +225,54 @@ export class EventCoordinatorEngine {
         eventId,
         JSON.stringify(next)
       );
-      return next;
+      return this.privacyStore.applyOverlay(eventId, next) ?? next;
     });
+  }
+
+  mergePrivacyState(
+    eventId: string,
+    suppressedAttemptIds: readonly string[],
+    deletedCustomerIds: readonly string[],
+    updatedAtMs: number,
+    mode: 'append' | 'replace' = 'append',
+    retentionExpiresAtMs = updatedAtMs + 7 * 24 * 60 * 60 * 1000,
+    publishedStatus?: 'completed' | 'cancelled',
+    publishedAtMs?: number
+  ): QuizControlStateSnapshot {
+    return this.privacyStore.mergePrivacyState({
+      eventId,
+      authoritative: this.getAuthoritativeControlState(eventId),
+      suppressedAttemptIds,
+      deletedCustomerIds,
+      updatedAtMs,
+      mode,
+      retentionExpiresAtMs,
+      publishedStatus,
+      publishedAtMs,
+    });
+  }
+
+  purgeExpiredPrivacyState(nowMs = Date.now()): {
+    purgedEventIds: string[];
+    nextExpiryMs: number | null;
+  } {
+    this.ensureSchemaSync();
+    return this.privacyStore.purgeExpiredPrivacyState(nowMs);
+  }
+
+  getPendingLifecycleTargetMs(eventId: string, nowMs: number): number | null {
+    return this.lifecycle.getPendingLifecycleTargetMs(eventId, nowMs);
+  }
+
+  isActiveUnsealedEvent(eventId: string, nowMs: number): boolean {
+    return this.lifecycle.isActiveUnsealedEvent(eventId, nowMs);
+  }
+
+  async tickLifecycle(
+    nowMs: number,
+    options?: { maxRoomsPerSweep?: number; clock?: () => number }
+  ): Promise<{ nextAlarmAtMs: number | null }> {
+    return await this.lifecycle.tickLifecycle(nowMs, options);
   }
 
   getBillingCounters(): BillingCounters {
@@ -173,19 +284,54 @@ export class EventCoordinatorEngine {
     };
   }
 
+  assertFreezeCompatible(params: FreezeCompatibilityParams): {
+    frozen: boolean;
+  } {
+    return this.provisioning.assertFreezeCompatible(params);
+  }
+
+  beginInitProvisioning(
+    params: BeginInitProvisioningParams
+  ):
+    | { status: 'reserved'; provisioningEpoch: number }
+    | { status: 'already_frozen' } {
+    return this.provisioning.beginInitProvisioning(params);
+  }
+
+  renewInitProvisioning(params: {
+    eventId: string;
+    attemptId: string;
+    nowMs: number;
+    leaseTtlMs?: number;
+  }): void {
+    this.provisioning.renewInitProvisioning(params);
+  }
+
+  commitInitProvisioning(params: CommitInitProvisioningParams): void {
+    this.provisioning.commitInitProvisioning(params);
+  }
+
+  releaseInitProvisioning(params: {
+    eventId: string;
+    attemptId: string;
+  }): void {
+    this.provisioning.releaseInitProvisioning(params);
+  }
+
   freezeExpectedRooms(params: {
     eventId: string;
     endsAtMs: number;
     expectedRoomIds: readonly string[];
+    nowMs?: number;
   }): void {
+    assertValidEndsAtMs(params.endsAtMs);
+    const nowMs = params.nowMs ?? Date.now();
+    this.ensureSchemaSync();
     this.storage.transactionSync(() => {
-      this.ensureSchemaSync();
+      const check = this.assertFreezeCompatible(params);
+      if (check.frozen) return;
+      this.provisioning.assertNoActiveLeaseInsideTxSync(params.eventId, nowMs);
       const uniqueRooms = Array.from(new Set(params.expectedRoomIds)).sort();
-      const existing = this.storage.exec<CoordMetaRow>(
-        `SELECT * FROM coordinator_events WHERE event_id = ?`,
-        params.eventId
-      ).rows[0];
-      if (existing) return;
 
       this.storage.exec(
         `INSERT INTO coordinator_events (
@@ -208,6 +354,12 @@ export class EventCoordinatorEngine {
         );
       }
     });
+    if (nowMs < params.endsAtMs) {
+      const currentControlState = this.getControlState(params.eventId);
+      if (!currentControlState?.cancelledEvents[params.eventId]) {
+        this.refreshControlStateFreshness(params.eventId, nowMs);
+      }
+    }
   }
 
   /**

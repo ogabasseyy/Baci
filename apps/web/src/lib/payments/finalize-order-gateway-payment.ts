@@ -21,6 +21,7 @@ import { persistPrePushRetryMarkers } from '@/lib/payments/persist-pre-push-retr
 import { resolveOrderGatewayCompletion } from '@/lib/payments/resolve-order-gateway-completion';
 import { runPaidOrderSideEffects } from '@/lib/payments/run-paid-order-side-effects';
 import { settleCapturedOrderPayment } from '@/lib/payments/settle-captured-order-payment';
+import { hasIncompleteSideEffects } from '@/lib/payments/side-effect-completion';
 
 export async function finalizeOrderGatewayPayment({
   supabase,
@@ -92,19 +93,13 @@ export async function finalizeOrderGatewayPayment({
     };
   }
 
-  const { data: order, error: orderFetchError } = await supabase
-    .from('orders')
-    .select(PAID_ORDER_RICH_SELECT)
-    .eq('id', orderId)
-    .single();
-
-  if (orderFetchError || !order) {
-    // Order IS paid, side effects have not run: persist pre-push markers so
-    // the cron drain finds it even after redeliveries are exhausted (the
-    // wedge sweep only scans NOT-paid orders).
+  const recordPostCompletionFailure = async (
+    error: unknown,
+    logMessage: string
+  ) => {
     if (capturedOnAlreadyPaidOrder) {
       await fileSettlementCaptureFailureReview({
-        error: orderFetchError,
+        error,
         gateway,
         orderId,
         reference: transaction.gateway_reference ?? reference,
@@ -112,14 +107,29 @@ export async function finalizeOrderGatewayPayment({
       });
     } else if (wonTransactionFlip || completion.order_updated) {
       await persistPrePushRetryMarkers({
-        error: orderFetchError,
-        logMessage: 'Paid order fetch failed after atomic completion',
+        error,
+        logMessage,
         orderId,
         reference,
         supabase,
         transactionId: transaction.id,
       });
     }
+  };
+
+  const { data: order, error: orderFetchError } = await supabase
+    .from('orders')
+    .select(PAID_ORDER_RICH_SELECT)
+    .eq('id', orderId)
+    .single();
+
+  if (orderFetchError || !order) {
+    // Order IS paid, side effects have not run: persist pre-push markers so the
+    // cron drain finds it past redeliveries (the wedge sweep skips paid orders).
+    await recordPostCompletionFailure(
+      orderFetchError,
+      'Paid order fetch failed after atomic completion'
+    );
     return { error: orderFetchError, kind: 'order_fetch_failed' };
   }
 
@@ -130,24 +140,10 @@ export async function finalizeOrderGatewayPayment({
     });
   } catch (normalizationError) {
     // Same recovery contract as a failed fetch.
-    if (capturedOnAlreadyPaidOrder) {
-      await fileSettlementCaptureFailureReview({
-        error: normalizationError,
-        gateway,
-        orderId,
-        reference: transaction.gateway_reference ?? reference,
-        transactionId: transaction.id,
-      });
-    } else if (wonTransactionFlip || completion.order_updated) {
-      await persistPrePushRetryMarkers({
-        error: normalizationError,
-        logMessage: 'Paid order payload failed normalization after completion',
-        orderId,
-        reference,
-        supabase,
-        transactionId: transaction.id,
-      });
-    }
+    await recordPostCompletionFailure(
+      normalizationError,
+      'Paid order payload failed normalization after completion'
+    );
     return { error: normalizationError, kind: 'order_fetch_failed' };
   }
 
@@ -203,6 +199,7 @@ export async function finalizeOrderGatewayPayment({
       healed,
       kind: 'completed',
       orderNumber: completion.order_number ?? null,
+      sideEffectsIncomplete: true,
     };
   }
 
@@ -227,6 +224,7 @@ export async function finalizeOrderGatewayPayment({
     },
   };
 
+  let sideEffectsIncomplete = true;
   try {
     if (capturedOnAlreadyPaidOrder) {
       await settleCapturedOrderPayment(sideEffectArgs);
@@ -244,6 +242,7 @@ export async function finalizeOrderGatewayPayment({
     }
 
     const sideEffectsResult = await runPaidOrderSideEffects(sideEffectArgs);
+    sideEffectsIncomplete = hasIncompleteSideEffects(sideEffectsResult);
     logger.info({
       concurrentTakeoverSteps: sideEffectsResult.concurrentTakeoverSteps,
       failedSteps: sideEffectsResult.failedSteps,
@@ -296,5 +295,6 @@ export async function finalizeOrderGatewayPayment({
     healed,
     kind: 'completed',
     orderNumber: completion.order_number ?? null,
+    ...(sideEffectsIncomplete && { sideEffectsIncomplete: true as const }),
   };
 }

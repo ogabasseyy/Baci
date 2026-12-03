@@ -50,14 +50,17 @@ vi.mock('../products/product-index-card', () => ({
   ProductIndexCard: ({
     pathPrefix,
     product,
+    imageLoading,
     imagePriority,
   }: {
     pathPrefix: string;
     product: { name: string };
+    imageLoading?: 'eager' | 'lazy';
     imagePriority?: boolean;
   }) => (
     <article
       aria-label={product.name}
+      data-image-loading={imageLoading ?? 'lazy'}
       data-image-priority={String(Boolean(imagePriority))}
     >
       <span>{product.name}</span>
@@ -127,8 +130,8 @@ describe('SearchPageContent', () => {
       payout_currency: 'NGN',
     } as never);
     mockGetStorefrontSearchProducts.mockResolvedValue({
-      count: 3,
-      products: createSearchProducts(3),
+      count: 5,
+      products: createSearchProducts(5),
       query: 'iphone',
     } as never);
     render(
@@ -137,18 +140,25 @@ describe('SearchPageContent', () => {
         searchParams: Promise.resolve({ q: 'iphone' }),
       })) as React.ReactElement
     );
-    const expected = slug === 'ogabassey' ? 'true' : 'false';
-    expect(screen.getByRole('article', { name: 'iPhone 16' })).toHaveAttribute(
+    const isOgabassey = slug === 'ogabassey';
+    const articles = screen.getAllByRole('article');
+    expect(articles).toHaveLength(5);
+    expect(articles[0]).toHaveAttribute(
       'data-image-priority',
-      expected
+      String(isOgabassey)
     );
-    expect(screen.getByRole('article', { name: 'iPhone 18' })).toHaveAttribute(
-      'data-image-priority',
-      expected
+    expect(articles[0]).toHaveAttribute(
+      'data-image-loading',
+      isOgabassey ? 'eager' : 'lazy'
     );
-    expect(screen.getByRole('article', { name: 'iPhone 19' })).toHaveAttribute(
-      'data-image-priority',
-      'false'
-    );
+    for (const article of articles.slice(1, 4)) {
+      expect(article).toHaveAttribute('data-image-priority', 'false');
+      expect(article).toHaveAttribute(
+        'data-image-loading',
+        isOgabassey ? 'eager' : 'lazy'
+      );
+    }
+    expect(articles[4]).toHaveAttribute('data-image-priority', 'false');
+    expect(articles[4]).toHaveAttribute('data-image-loading', 'lazy');
   });
 });

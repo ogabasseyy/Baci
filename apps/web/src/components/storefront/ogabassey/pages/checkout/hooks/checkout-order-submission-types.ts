@@ -42,6 +42,16 @@ export interface CheckoutOrderSubmissionContext {
     /** Authoritative cart identity for bound checkout; absent for legacy carts. */
     sharedCartEnabled?: boolean;
     sharedCartRef?: { cartId: string; version: number } | null;
+    /** Subset of shared-cart server line IDs when checking out a single POD/prepaid group. */
+    selectedSharedCartLineIds?: string[];
+    /** True when a partial shared-cart checkout is missing one or more server line IDs (fail closed). */
+    hasUnresolvedSharedCartSubset?: boolean;
+    /** True when a scoped checkout (?group=pod|prepaid) has not resolved eligibility yet (fail closed). */
+    scopedGroupBlocked?: boolean;
+    /** Records this order's cleanup mode (full vs subset line IDs) keyed by orderId/reference. */
+    recordOrderCleanup?: (keys: readonly (string | null | undefined)[]) => void;
+    /** Executes order-scoped cleanup for a previously fenced paid order ID. */
+    clearCartForOrder?: (orderId: string) => void;
     /** Refetches the authoritative snapshot; absent for legacy carts. */
     refreshSharedCart?: () => Promise<void>;
     /** Sync state of the shared cart; bound submit requires 'synced'. */

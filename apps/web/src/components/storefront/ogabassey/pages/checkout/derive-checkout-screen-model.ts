@@ -44,6 +44,7 @@ export interface CheckoutScreenModelInput {
     sharedCartEnabled?: boolean;
     sharedCartRef?: { cartId: string; version: number } | null;
     isHydrated: boolean;
+    checkoutGroupBanner?: CheckoutScreenProps['page']['checkoutGroupBanner'];
   };
   identity: {
     merchant: MerchantData | null | undefined;
@@ -59,6 +60,9 @@ export interface CheckoutScreenModelInput {
   availability: {
     oxygenAllowed?: boolean;
     redvaultAvailable: boolean;
+    podEligible?: boolean;
+    podLoading?: boolean;
+    podReasonMessage?: string | null;
   };
 }
 
@@ -164,6 +168,9 @@ export function deriveCheckoutScreenModel({
       oxygenAllowed: availability.oxygenAllowed,
       redvaultAvailable: availability.redvaultAvailable,
       redvaultOrderReady: Boolean(paymentSession.redvault.orderReady),
+      podEligible: availability.podEligible,
+      podLoading: availability.podLoading,
+      podReasonMessage: availability.podReasonMessage,
     },
   };
 
@@ -172,6 +179,7 @@ export function deriveCheckoutScreenModel({
       onReturnToCart: actions.onReturnToCart,
       merchantName: merchant?.business_name,
       formatCurrency: identity.formatCurrencyAuto,
+      checkoutGroupBanner: display.checkoutGroupBanner,
     },
     auth: {
       isOpen: form.auth.isOpen,

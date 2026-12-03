@@ -52,6 +52,23 @@ describe('buildStorefrontDocumentCacheHeaders', () => {
     expect(headers.cdnCacheControl).toBeNull();
   });
 
+  describe('metadata-blocking bot document (Cloudflare cache-poisoning guard)', () => {
+    const headers = buildStorefrontDocumentCacheHeaders(
+      'metadata-blocking-bot'
+    );
+
+    it('emits private, no-store on CDN-Cache-Control so Cloudflare never caches BYPASS responses', () => {
+      expect(headers.cdnCacheControl).toBe('private, no-store');
+    });
+
+    it('keeps Vercel CDN and browser headers non-cacheable', () => {
+      expect(headers.vercelCdnCacheControl).toBeNull();
+      expect(headers.cacheControl).toBe(
+        'private, no-store, max-age=0, must-revalidate'
+      );
+    });
+  });
+
   describe('non-cacheable storefront document (never-cache exclusions)', () => {
     const headers = buildStorefrontDocumentCacheHeaders('non-cacheable');
 

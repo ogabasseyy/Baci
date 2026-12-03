@@ -267,4 +267,32 @@ describe('buildBlogPostStructuredData', () => {
 
     expect(data.blogSchema['@type']).toBe('BlogPosting');
   });
+
+  it('derives timeRequired from word_count when reading_time_minutes is missing', () => {
+    const data = buildBlogPostStructuredData({
+      author: {
+        name: 'Bassey John',
+        url: 'https://ogabassey.com/blog/author/bassey',
+      },
+      baseUrl: 'https://ogabassey.com',
+      blogIndexUrl: 'https://ogabassey.com/blog',
+      content: '<p>Buying guide content.</p>',
+      merchant: {
+        business_name: 'Ogabassey',
+        logo_url: null,
+        slug: 'ogabassey',
+        social_media: null,
+      },
+      post: {
+        category: 'Buying Guides',
+        published_at: '2026-11-09T13:00:00.000Z',
+        reading_time_minutes: null,
+        title: 'Dell Precision Guide',
+        word_count: 1000,
+      },
+      postUrl: 'https://ogabassey.com/blog/dell-precision-guide',
+    });
+
+    expect(data.blogSchema.timeRequired).toBe('PT5M');
+  });
 });

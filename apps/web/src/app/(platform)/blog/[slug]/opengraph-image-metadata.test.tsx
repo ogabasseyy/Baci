@@ -18,7 +18,7 @@ import {
   contentType,
   generateImageMetadata,
   size,
-} from '@/app/(platform)/blog/[slug]/opengraph-image';
+} from '@/app/(platform)/blog/[slug]/opengraph-image-renderer';
 
 describe('platform blog OG image metadata', () => {
   beforeEach(() => {

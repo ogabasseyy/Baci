@@ -79,6 +79,7 @@ export function ExperienceFrame({
             p.canonicalPath ? [p.canonicalPath] : []
           ) ?? []),
       ],
+      privatePreview: !host,
       state: () => ({ ...state() }),
       now: Date.now,
     });
@@ -251,6 +252,8 @@ export function ExperienceFrame({
         <ExperiencePreviewNavigation
           canonicalBase={launch.canonicalBase}
           routes={launch.routes}
+          products={launch.bootstrap.catalog.products}
+          initialRoute={launch.bootstrap.route}
           onNavigate={(href) => sameTab.current?.(href)}
         />
       )}

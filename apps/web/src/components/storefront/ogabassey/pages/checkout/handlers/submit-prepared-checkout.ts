@@ -66,6 +66,7 @@ export async function submitPreparedCheckout(
       merchantId: merchant?.id ?? '',
     },
     onRedvaultPaymentStarted: ({ orderId, currency, reference, total: paymentTotal, orderNumber }) => {
+      cart.recordOrderCleanup?.([orderId, reference]);
       captureCheckoutPaymentStarted({
         currency,
         orderId,
@@ -90,6 +91,7 @@ export async function submitPreparedCheckout(
         },
         newsletterOptIn,
         paymentMethod,
+        billingCompanyName: paymentSession.invoice?.companyName,
         bankCardOffer,
         recoverSavedOffer: payment.recoverSavedOffer,
         total: bankCardOffer ? bankCardOffer.payableKobo / 100 : total,
@@ -123,9 +125,11 @@ export async function submitPreparedCheckout(
         setRedvaultStatus: redvault.setStatus,
         clearCheckoutSession: order.clearCheckoutSession,
         clearCart: cart.clearCart,
+        clearCartForOrder: cart.clearCartForOrder,
         pushSuccessRoute: (path) => navigation.pushSuccessRoute(navigation.getHref(path)),
         onRedvaultSummary: redvault.setSummary,
-        onOrderCreated: () => {
+        onOrderCreated: (created) => {
+          cart.recordOrderCleanup?.([created.orderId]);
           rotateCheckoutAttemptGeneration();
           order.setOrderCreated(true);
         },
@@ -147,6 +151,7 @@ export async function submitPreparedCheckout(
         orderChargeCurrency,
         billingAddress,
       } = lifecycle;
+      cart.recordOrderCleanup?.([createdOrder.id]);
       const signupAttempt = { current: false };
       const signUpCustomer = (logSuccess = false) =>
         signUpCheckoutCustomer({
@@ -201,6 +206,7 @@ export async function submitPreparedCheckout(
         paymentMethod,
         setWalletBalance: wallet.setBalance,
         capturePaymentStarted: (reference?: string) => {
+          cart.recordOrderCleanup?.([createdOrder.id, reference]);
           captureCheckoutPaymentStarted({
             currency: orderChargeCurrency,
             orderId: createdOrder.id,

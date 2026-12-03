@@ -74,7 +74,8 @@ export function useCheckoutRedvaultAvailability({
     merchantId,
     pilotCartProductId,
     `${userId ?? ''}:${storefrontCustomerSession.status}:${storefrontCustomerSession.revision}:${cartFingerprint}`,
-    `${userId ?? ''}:${storefrontCustomerSession.accountId ?? ''}:${cartFingerprint}`
+    `${userId ?? ''}:${storefrontCustomerSession.accountId ?? ''}:${cartFingerprint}`,
+    storefrontCustomerSession.status === 'loading'
   );
   // The live pilot requires zero fees, but general REDVAULT does not: hide
   // the method only when the resolved reason is the pilot and a fee applies.

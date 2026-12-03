@@ -73,7 +73,7 @@ describe('sendChatEventPush', () => {
     expect(mocks.notify).toHaveBeenCalledWith(
       { store: true },
       input.merchantId,
-      'New message from Ada',
+      'Ada',
       'Is it in stock?',
       {
         type: 'customer_message',
@@ -90,8 +90,8 @@ describe('sendChatEventPush', () => {
     expect(mocks.notify).toHaveBeenCalledWith(
       expect.anything(),
       input.merchantId,
-      'New customer message',
-      'A customer sent a message to your store.',
+      'New message',
+      'A customer sent you a message. Tap to reply.',
       expect.anything(),
       'general',
       { categoryId: 'chat_reply', onDeliveryStart: expect.any(Function) }
@@ -111,8 +111,8 @@ describe('sendChatEventPush', () => {
     expect(mocks.notify).toHaveBeenCalledWith(
       { store: true },
       input.merchantId,
-      'Ada needs a person',
-      'The assistant handed this chat to your team. Open it to reply.',
+      'Ada is asking for you',
+      'Your assistant passed this chat to you. Tap to reply.',
       {
         type: 'customer_message',
         conversation_id: 21,
@@ -132,8 +132,8 @@ describe('sendChatEventPush', () => {
     expect(mocks.notify).toHaveBeenCalledWith(
       expect.anything(),
       input.merchantId,
-      'A customer needs a person',
-      'The assistant handed this chat to your team. Open it to reply.',
+      'A customer is asking for you',
+      'Your assistant passed this chat to you. Tap to reply.',
       expect.objectContaining({ handover: true }),
       'general',
       { categoryId: 'chat_reply', onDeliveryStart: expect.any(Function) }
@@ -153,8 +153,8 @@ describe('sendChatEventPush', () => {
     expect(mocks.notify).toHaveBeenCalledWith(
       { store: true },
       input.merchantId,
-      'Follow up: Ada',
-      'This chat is due for a follow-up. Open it to reply.',
+      'Check in with Ada',
+      'This chat is due for a follow-up. Tap to reply.',
       {
         type: 'customer_message',
         conversation_id: 21,

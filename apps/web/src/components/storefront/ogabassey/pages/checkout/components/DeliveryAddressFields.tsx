@@ -83,6 +83,7 @@ export function DeliveryAddressFields({
             addresses.map((addr) => (
               <label
                 key={addr.id}
+                htmlFor={`checkout-saved-address-${addr.id}`}
                 className={`flex items-start p-4 rounded-xl border cursor-pointer transition-all focus-within:ring-2 focus-within:ring-store-primary focus-within:ring-offset-2 ${
                   selectedAddressId === addr.id
                     ? 'border-store-primary bg-store-primary/5'
@@ -90,6 +91,7 @@ export function DeliveryAddressFields({
                 }`}
               >
                 <input
+                  id={`checkout-saved-address-${addr.id}`}
                   type="radio"
                   name="address"
                   checked={selectedAddressId === addr.id}
@@ -122,6 +124,7 @@ export function DeliveryAddressFields({
           <AddressAutocomplete
             selectionRevision={selectionRevision}
             id="checkout-delivery-address"
+            name="deliveryAddress"
             autoComplete="street-address"
             value={newAddressStreet}
             useThemedInput={true}
@@ -145,6 +148,7 @@ export function DeliveryAddressFields({
               </label>
               <ThemedInput
                 id="checkout-delivery-city"
+                name="deliveryCity"
                 autoComplete="address-level2"
                 value={newAddressCity}
                 onChange={(event) =>
@@ -164,6 +168,7 @@ export function DeliveryAddressFields({
               {states.length ? (
                 <select
                   id="checkout-delivery-state"
+                  name="deliveryState"
                   autoComplete="address-level1"
                   value={newAddressState}
                   onChange={(event) =>
@@ -187,6 +192,7 @@ export function DeliveryAddressFields({
               ) : (
                 <ThemedInput
                   id="checkout-delivery-state"
+                  name="deliveryState"
                   autoComplete="address-level1"
                   value={newAddressState}
                   onChange={(event) =>

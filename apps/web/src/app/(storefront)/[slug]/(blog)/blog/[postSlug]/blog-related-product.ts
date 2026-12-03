@@ -1,6 +1,8 @@
 export interface BlogRelatedProduct {
   category_slug?: string | null;
+  condition?: string | null;
   id: string;
+  images?: Array<string | { url?: string | null }> | null;
   name: string;
   price?: number | null;
   compare_at_price?: number | null;

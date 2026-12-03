@@ -125,6 +125,7 @@ export async function signAdmissionTicket(
 export interface VerifyAdmissionTicketOptions {
   secret: string;
   nowMs?: number;
+  expiryGraceMs?: number;
   expectedEventId?: string;
   expectedRoomId?: string;
   expectedDeviceHash?: string;
@@ -180,7 +181,8 @@ export async function verifyAdmissionTicket(
   }
 
   const nowMs = options.nowMs ?? Date.now();
-  if (nowMs >= ticket.expiresAtMs) {
+  const expiryGraceMs = options.expiryGraceMs ?? 0;
+  if (nowMs >= ticket.expiresAtMs + expiryGraceMs) {
     throw new QuizRoomError(
       'QUIZ_TICKET_EXPIRED',
       'Quiz admission ticket has expired',

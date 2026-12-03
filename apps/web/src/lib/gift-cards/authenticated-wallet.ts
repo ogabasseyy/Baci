@@ -4,6 +4,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { createClient } from '@/lib/supabase/server';
+import { getPilotGiftCardOffer } from './get-pilot-gift-card-offer';
 import { getGiftCardPreviewCatalog } from './preview-catalog';
 import { getGiftCardQuote } from './quote';
 
@@ -34,6 +35,17 @@ export async function issueAuthenticatedGiftCardQuote(
   const rateKey = process.env.JUICYWAY_EXCHANGE_RATE_READ_KEY?.trim();
   const markupRaw = process.env.OGABASSEY_GIFT_CARD_PREVIEW_MARKUP_BPS;
   const markup = Number(markupRaw);
+  if (
+    merchant?.slug === 'ogabassey' &&
+    card &&
+    orderId !== undefined &&
+    card.usdCents !== getPilotGiftCardOffer(cardId)?.usdCents
+  ) {
+    console.warn(
+      '[gift-card-wallet] Pilot supplier price does not match the catalog'
+    );
+    throw new Error('Gift card pricing is temporarily unavailable');
+  }
   if (
     merchant?.slug !== 'ogabassey' ||
     !card ||

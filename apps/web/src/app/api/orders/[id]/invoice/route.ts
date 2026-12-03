@@ -3,14 +3,12 @@ import {
   isDeviceReceiptItemName,
   normalizeReceiptFulfillmentDetails,
   type ReceiptMerchant,
-  type ReceiptOrder,
   resolveReceiptItemFulfillmentAttachment,
 } from '@baci/shared';
 import { formatOrderItemDisplayName } from '@baci/shared/lib';
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { buildPdfContentDisposition } from '@/lib/download-filename';
 import {
   buildAssuranceInvoiceLineItem,
   nextInvoiceLineId,
@@ -26,18 +24,14 @@ import { resolveInvoicePaymentAccount } from '@/lib/invoice-payment-account';
 import { deriveTaxSubtotalsFromInvoiceItems } from '@/lib/invoice-tax-subtotals';
 import { ORDER_COLUMNS } from '@/lib/order-queries';
 import { loadPaidOrderDocument } from '@/lib/orders/paid-order-amendment-document';
-import {
-  generatePeppolInvoiceXml,
-  PEPPOL_BIS_BILLING_COMPLIANCE_NOTE,
-} from '@/lib/peppol-ubl-invoice';
-import {
-  generateReceiptBlob,
-  resolveReceiptLogoDataUri,
-} from '@/lib/receipt-pdf-generator';
+import { checkRateLimit } from '@/lib/rate-limiter';
+import { receiptPdfUnavailableResponse } from '@/lib/receipt-html-to-pdf';
 import { resolveInvoiceTypeCode } from '@/lib/resolve-invoice-type-code';
 import { createClient } from '@/lib/supabase/server';
 import { unamendedOrderSummarySchema } from '@/schemas/order-amendment';
 import { paidOrderDocumentVersionSchema } from '@/schemas/order-amendment-document';
+import { buildInvoicePdfResponse } from './build-invoice-pdf-response';
+import { buildInvoiceReceiptOrder } from './build-invoice-receipt-order';
 
 const paramsSchema = z.object({
   id: z.string().uuid(),
@@ -114,6 +108,19 @@ export async function GET(
       return NextResponse.json(
         { error: 'Invalid order ID', code: 'INVALID_ID' },
         { status: 400 }
+      );
+    }
+    const isAllowed = await checkRateLimit(
+      supabase,
+      user.id,
+      'merchant_invoice_download',
+      10,
+      1
+    );
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': '60' } }
       );
     }
     const orderId = parsed.data.id;
@@ -651,8 +658,8 @@ export async function GET(
           merchant.tax_identification_number || undefined,
         cac_rc_number: merchant.cac_rc_number || undefined,
         vat_registration_status:
-          merchant.vat_registration_status || 'not_registered',
-        vat_rate: merchant.vat_rate || 7.5,
+          merchant.vat_registration_status || 'unregistered',
+        vat_rate: merchant.vat_rate ?? 0,
         registered_address: merchant.registered_address || undefined,
         support_email: merchant.support_email || undefined,
         support_phone: merchant.support_phone || undefined,
@@ -713,64 +720,16 @@ export async function GET(
       firs_qr_code: order.firs_qr_code || undefined,
     };
 
-    const receiptOrder: ReceiptOrder = {
-      order_number: invoiceData.invoice_number,
-      created_at: String(order.created_at),
-      currency: invoiceData.currency,
-      total: invoiceData.total,
-      subtotal: invoiceData.subtotal,
-      shipping_fee: invoiceData.shipping_fee,
-      tax_amount: invoiceData.tax_amount,
-      discount_amount: invoiceData.discount_amount,
-      amount_paid: amountPaid,
-      balance: Math.max(invoiceData.total - amountPaid, 0),
-      payment_status: order.payment_status || 'unpaid',
-      payment_method: order.payment_method || null,
-      is_credit_order: Boolean(order.is_credit_order),
-      customer_name: invoiceData.customer.name,
-      customer_email: invoiceData.customer.email || '',
-      customer_phone: invoiceData.customer.phone || null,
-      shipping_address: shippingAddr
-        ? {
-            address_line1: shippingAddr.address || shippingAddr.street,
-            city: shippingAddr.city,
-            state: shippingAddr.state,
-            postal_code: shippingAddr.postal_code,
-            country: shippingAddr.country || 'NG',
-          }
-        : null,
-      virtual_account: paymentAccount
-        ? {
-            account_number: paymentAccount.account_number,
-            bank_name: paymentAccount.bank_name || '',
-            account_name: paymentAccount.account_name || '',
-          }
-        : null,
-      fulfillment_details: orderFulfillment,
-      // `items` is built one-for-one from `typedOrderItems` above. Receipt
-      // metadata must use that same positional relationship so generated
-      // invoice line ids cannot collide with nullable source line ids.
-      items: items.map((item, index) => {
-        const sourceItem = typedOrderItems[index];
-
-        return {
-          id: sourceItem?.id,
-          line_id: sourceItem?.line_id ?? item.line_id ?? undefined,
-          product_id: sourceItem?.product_id ?? undefined,
-          product_name: item.name || 'Item',
-          description: item.description,
-          line_extension_amount: item.line_extension_amount,
-          quantity: item.quantity,
-          price: Number(item.price),
-          sellers_item_id: item.sellers_item_id,
-          unit_code: item.unit_code,
-          vat_amount: item.vat_amount,
-          vat_category_code: item.vat_category_code,
-          vat_rate: item.vat_rate,
-        };
-      }),
-      transactions: [],
-    };
+    const receiptOrder = buildInvoiceReceiptOrder({
+      order,
+      invoiceData,
+      amountPaid,
+      shippingAddress: shippingAddr,
+      paymentAccount,
+      fulfillmentDetails: orderFulfillment,
+      items,
+      sourceItems: typedOrderItems,
+    });
     const receiptMerchant: ReceiptMerchant = {
       business_name: merchant.business_name,
       logo_url: merchant.logo_url,
@@ -797,68 +756,15 @@ export async function GET(
       social_media: merchant.social_media,
       pages: merchant.pages,
     };
-    let complianceNote: string | undefined;
-    // Peppol UBL is a commercial-invoice artifact: proforma (325)
-    // documents skip the XML call and carry no compliance note.
-    if (invoiceData.invoice_type_code !== '325') {
-      try {
-        generatePeppolInvoiceXml(invoiceData);
-        complianceNote = PEPPOL_BIS_BILLING_COMPLIANCE_NOTE;
-      } catch (peppolError) {
-        console.error(
-          'Failed to generate Peppol UBL invoice XML:',
-          peppolError
-        );
-      }
-    }
-
-    // Generate the branded PDF
-    let logoDataUri: string | null = null;
-    try {
-      logoDataUri = await resolveReceiptLogoDataUri(receiptMerchant);
-    } catch (logoError) {
-      console.warn(
-        'Failed to resolve invoice logo; using fallback PDF branding',
-        {
-          orderId,
-          error: logoError,
-        }
-      );
-    }
-
-    const pdfBlob = generateReceiptBlob(receiptOrder, receiptMerchant, {
-      buyerReference: invoiceData.buyer_reference,
-      complianceNote,
-      documentDate: invoiceData.issue_date,
-      documentKind:
-        invoiceData.invoice_type_code === '325'
-          ? 'proforma_invoice'
-          : 'invoice',
-      dueDate: invoiceData.due_date,
-      firsCsid: invoiceData.firs_csid,
-      firsIrn: invoiceData.firs_irn,
-      invoiceTypeCode: invoiceData.invoice_type_code,
-      invoiceNotes: invoiceData.notes,
-      logoDataUri,
-      paymentTerms: invoiceData.payment_terms,
-      taxSubtotals: invoiceData.tax_subtotals,
-    });
-
-    // Return the PDF as a response
-    const pdfArrayBuffer = await pdfBlob.arrayBuffer();
-
-    return new NextResponse(pdfArrayBuffer, {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': buildPdfContentDisposition(
-          invoiceData.invoice_type_code === '325' ? 'proforma' : 'invoice',
-          invoiceData.invoice_number
-        ),
-        'Cache-Control': 'no-cache',
-      },
-    });
+    return await buildInvoicePdfResponse(
+      orderId,
+      invoiceData,
+      receiptOrder,
+      receiptMerchant
+    );
   } catch (error) {
+    const unavailable = receiptPdfUnavailableResponse(error);
+    if (unavailable) return unavailable;
     console.error('Error generating invoice:', error);
     return NextResponse.json(
       { error: 'Failed to generate invoice' },

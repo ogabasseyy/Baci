@@ -15,12 +15,15 @@ it('binds the checked-in inventory snapshot to current committed source content'
     expectedPilotCandidateHostnames: ['baci-edge-pilot.usebaci.com'],
   });
 
+  // #4644 changed storefront blog/shell bytes and the hashed analytics pixel
+  // and blog renderers. That refresh changed both input hashes with all 660
+  // routing decisions intact. The check above regenerates from committed bytes.
   expect(result).toEqual({
     validationKind: 'repository_snapshot',
     snapshotSha256:
-      '80c7399d7cc2903b00b31af8e5cf70c1f7a4fa899b61638ccdb7abdd7ffa707c',
+      '74ccf195f13ce9df0d921019542b253c5f458cbe740d45cccc47ef7dfe3df99a',
     validatedSourceSha: expect.stringMatching(/^[a-f0-9]{40}$/),
-    rowCount: 656,
+    rowCount: 660,
   });
 });
 

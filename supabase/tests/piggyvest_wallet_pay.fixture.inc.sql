@@ -171,3 +171,24 @@ $$;
 CREATE FUNCTION pg_temp.wp_refunds(p_op text) RETURNS integer LANGUAGE sql AS $$
   SELECT pg_catalog.count(*)::integer FROM piggyvest_primary.wallet_payment_refunds WHERE payment_id = p_op::uuid;
 $$;
+
+-- Wallet activity uses a separate goal for the held add. The authenticated
+-- subject is already set when it seeds this goal, so use the Lagos date.
+CREATE FUNCTION pg_temp.seed_wallet_activity_held_add_goal(
+  p_merchant_id uuid,
+  p_customer_id uuid
+)
+RETURNS void
+LANGUAGE sql
+AS $seed$
+  INSERT INTO public.customer_savings_goals (
+    id, merchant_id, customer_id, product_id, title, target_amount, current_amount,
+    contribution_amount, contribution_frequency, start_date, maturity_date,
+    source_mode, terms_accepted_at, non_withdrawable_accepted_at
+  )
+  SELECT
+    'f9a10000-0000-4000-8000-0000000000f9', p_merchant_id, p_customer_id,
+    'f9a10000-0000-4000-8000-0000000000a4', 'Held add goal',
+    10000, 0, 1000, 'daily', today, today + 30, 'manual', now(), now()
+  FROM (SELECT (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date AS today) AS fixture;
+$seed$;

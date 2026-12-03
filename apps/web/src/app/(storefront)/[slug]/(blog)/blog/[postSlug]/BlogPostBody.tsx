@@ -1,23 +1,25 @@
 import { Tag } from 'lucide-react';
-import type { Route } from 'next';
-import Image from 'next/image';
-import Link from 'next/link';
 import { BlogContentRenderer } from '@/components/blog/renderer/BlogContentRenderer';
 import { TableOfContents } from '@/components/blog/table-of-contents';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { rewriteStorefrontContentHref } from '@/lib/storefront-content-link-rewriting';
 import { isDeadStorefrontContentHref } from '@/lib/storefront-content-link-targets';
 import { isOgabasseyBlogStaticTenant } from '../blog-category-routing';
+import { BlogContextualCommerceCallout } from './BlogContextualCommerceCallout';
 import { BlogLegacyContent } from './BlogLegacyContent';
 import { OgabasseyBlogPostAdLayout } from './BlogPostAdLayout';
 import { OgabasseyBlogEndAd } from './BlogPostEndAd';
+import {
+  type BlogRelatedArticle,
+  BlogRelatedArticles,
+} from './BlogRelatedArticles';
 import { BlogRelatedProducts } from './BlogRelatedProducts';
 import { BlogVideoPanel } from './BlogVideoPanel';
 import { resolveContentLinks } from './blog-content-link-resolution';
 import { buildBlogUrl, resolveBlogPostContent } from './blog-post-content';
 import type { BlogRelatedProduct } from './blog-related-product';
+import { prepareLegacyBlogPostMarkup } from './prepare-legacy-blog-post-markup';
 import { renderOgabasseyBlogInlineAdSlot } from './render-blog-inline-ad-slot';
 
 export interface BlogPostBodyProps {
@@ -31,6 +33,7 @@ export interface BlogPostBodyProps {
   postUrl?: string;
   post: {
     author_bio?: string | null;
+    category?: string | null;
     id: string;
     slug: string;
     tags?: string[] | null;
@@ -44,15 +47,7 @@ export interface BlogPostBodyProps {
     watchUrl: string;
   } | null;
   relatedProducts?: BlogRelatedProduct[];
-  relatedPosts: Array<{
-    category?: string | null;
-    featured_image_url?: string | null;
-    id: string;
-    published_at?: string | null;
-    reading_time_minutes?: number | null;
-    slug: string;
-    title: string;
-  }>;
+  relatedPosts: BlogRelatedArticle[];
 }
 
 const EMPTY_RELATED_PRODUCTS: NonNullable<
@@ -137,6 +132,21 @@ export async function BlogPostBody({
   });
 
   const showOgabasseyBlogAds = isOgabasseyBlogStaticTenant(merchantSlug);
+  const preparedLegacy = !isJson
+    ? prepareLegacyBlogPostMarkup({
+        featuredImageUrl: post.featured_image_url,
+        html: legacyHtml,
+        trustedPriorityImageSources: legacyPriorityImageSources,
+      })
+    : null;
+  const renderInlineAdSlot = showOgabasseyBlogAds
+    ? (slotIndex: number) =>
+        renderOgabasseyBlogInlineAdSlot(
+          post.id,
+          showOgabasseyBlogAds,
+          slotIndex
+        )
+    : undefined;
 
   return (
     <div className="content-auto [contain-intrinsic-size:1152px_2400px]">
@@ -144,7 +154,11 @@ export async function BlogPostBody({
         enabled={showOgabasseyBlogAds}
         postId={post.id}
       >
-        {isJson && <TableOfContents />}
+        {isJson ? (
+          <TableOfContents />
+        ) : preparedLegacy && preparedLegacy.headings.length >= 3 ? (
+          <TableOfContents items={preparedLegacy.headings} />
+        ) : null}
 
         <div className="mb-8">
           {isJson ? (
@@ -158,21 +172,26 @@ export async function BlogPostBody({
               deadContentLinks={
                 hasDeadContentLinks ? deadContentLinks : undefined
               }
-              inArticleAdSlot={renderOgabasseyBlogInlineAdSlot(
-                post.id,
-                showOgabasseyBlogAds
-              )}
+              renderInArticleAdSlot={renderInlineAdSlot}
               merchantSlug={merchantSlug}
               priorityInlineImageSrc={hasPreloadedHeroImage ? null : undefined}
             />
           ) : (
             <BlogLegacyContent
-              html={legacyHtml}
-              featuredImageUrl={post.featured_image_url}
+              sanitizedHtml={preparedLegacy?.html}
+              renderInArticleAdSlot={renderInlineAdSlot}
               trustedPriorityImageSources={legacyPriorityImageSources}
             />
           )}
         </div>
+
+        <BlogContextualCommerceCallout
+          basePath={basePath}
+          category={post.category}
+          enabled={showOgabasseyBlogAds}
+          slug={post.slug}
+          title={post.title}
+        />
 
         <OgabasseyBlogEndAd enabled={showOgabasseyBlogAds} postId={post.id} />
 
@@ -228,58 +247,11 @@ export async function BlogPostBody({
         </div>
       </OgabasseyBlogPostAdLayout>
 
-      {relatedPosts.length > 0 && (
-        <section>
-          <h2 className="mb-6 text-2xl font-bold">Related Articles</h2>
-          <div className="grid gap-6 md:grid-cols-3">
-            {relatedPosts.map((related) => (
-              <Link
-                key={related.id}
-                href={`${basePath}/blog/${related.slug}` as Route}
-                prefetch={false}
-              >
-                <Card className="group h-full transition-shadow hover:shadow-lg">
-                  {related.featured_image_url && (
-                    <div className="relative aspect-video overflow-hidden rounded-t-lg">
-                      <Image
-                        src={related.featured_image_url}
-                        alt={related.title}
-                        fill
-                        sizes="(max-width: 768px) 100vw, 33vw"
-                        className="object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    </div>
-                  )}
-                  <CardHeader>
-                    {related.category && (
-                      <Badge variant="secondary" className="mb-2 w-fit">
-                        {related.category}
-                      </Badge>
-                    )}
-                    <h3 className="line-clamp-2 text-lg font-semibold leading-none tracking-tight transition-colors group-hover:text-primary">
-                      {related.title}
-                    </h3>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                      {related.published_at && (
-                        <span>
-                          {new Date(related.published_at).toLocaleDateString(
-                            locale?.trim() || undefined
-                          )}
-                        </span>
-                      )}
-                      {related.reading_time_minutes && (
-                        <span>{related.reading_time_minutes} min read</span>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
+      <BlogRelatedArticles
+        basePath={basePath}
+        locale={locale}
+        posts={relatedPosts}
+      />
 
       {safeRelatedProducts.length > 0 && (
         <BlogRelatedProducts

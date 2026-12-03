@@ -53,4 +53,16 @@ describe('snow styles', () => {
     );
     expect(SNOW_CSS).not.toContain('min-width: 768px');
   });
+
+  it('uses white flakes in dark mode and keeps ice blue in light mode', () => {
+    expect(SNOW_CSS).toContain('--oga-snow-color:rgb(148 190 232 / 0.9)');
+    expect(SNOW_CSS).toContain(
+      '.dark .oga-snow{--oga-snow-color:rgb(255 255 255 / 0.85)}'
+    );
+    expect(SNOW_CSS).toContain(
+      '@media (prefers-color-scheme: dark){.storefront-mode-system .oga-snow{--oga-snow-color:rgb(255 255 255 / 0.85)}}'
+    );
+    expect(SNOW_CSS).not.toContain('.storefront-light .oga-snow');
+    expect(SNOW_CSS).not.toContain('.light .oga-snow');
+  });
 });

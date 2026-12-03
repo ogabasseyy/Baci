@@ -3,6 +3,14 @@ import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CookieConsent, useCookieConsent } from './cookie-consent';
 
+const mocks = vi.hoisted(() => ({
+  waitForLcpWindowEnd: vi.fn(async () => undefined),
+}));
+
+vi.mock('@/lib/posthog/wait-for-lcp', () => ({
+  waitForLcpWindowEnd: mocks.waitForLcpWindowEnd,
+}));
+
 // Mock dependencies required by module imports for export tests
 vi.mock('@/hooks/use-merchant-client', () => ({
   useMerchantSafe: () => ({ basePath: '' }),
@@ -29,10 +37,21 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+async function showConsentBanner() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+  act(() => {
+    vi.advanceTimersByTime(6000);
+  });
+}
+
 describe('CookieConsent', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     localStorage.clear();
+    mocks.waitForLcpWindowEnd.mockReset();
+    mocks.waitForLcpWindowEnd.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -49,21 +68,19 @@ describe('CookieConsent', () => {
     expect(typeof useCookieConsent).toBe('function');
   });
 
-  it('links the banner policy CTA to the canonical privacy route', () => {
+  it('links the banner policy CTA to the canonical privacy route with a >= 24px touch target', async () => {
     render(<CookieConsent />);
-
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
+    await showConsentBanner();
 
     const policyLink = screen.getByRole('link', { name: /read our policy/i });
     expect(policyLink).toHaveAttribute('href', '/privacy');
     expect(policyLink).toHaveAttribute('data-prefetch', 'false');
+    expect(policyLink).toHaveClass('inline-flex', 'min-h-6', 'items-center');
   });
 
-  it('mounts outside document flow before deferred utility styles arrive', () => {
+  it('mounts outside document flow before deferred utility styles arrive', async () => {
     render(<CookieConsent />);
-    act(() => vi.advanceTimersByTime(1000));
+    await showConsentBanner();
 
     expect(screen.getByRole('dialog', { name: 'Cookie consent' })).toHaveStyle({
       position: 'fixed',
@@ -73,9 +90,9 @@ describe('CookieConsent', () => {
     });
   });
 
-  it('uses composited transitions and splits banner copy into smaller text blocks to avoid LCP hijacking', () => {
+  it('uses composited transitions and splits banner copy into smaller text blocks to avoid LCP hijacking', async () => {
     render(<CookieConsent />);
-    act(() => vi.advanceTimersByTime(1000));
+    await showConsentBanner();
 
     const dialog = screen.getByRole('dialog', { name: 'Cookie consent' });
     const card = dialog.firstElementChild;

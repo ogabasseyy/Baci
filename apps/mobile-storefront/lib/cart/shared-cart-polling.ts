@@ -1,5 +1,7 @@
 import { AppState } from 'react-native';
 
+export const SHARED_CART_POLL_INTERVAL_MS = 120_000;
+
 /**
  * Background refresh cadence for the native shared cart: poll while
  * foregrounded with a snapshot, and refresh on every foreground
@@ -13,7 +15,7 @@ export function startSharedCartPolling(deps: {
     const controller = deps.getController();
     if (AppState.currentState === 'active' && controller && deps.hasSnapshot())
       void controller.refresh().catch(() => undefined);
-  }, 30000);
+  }, SHARED_CART_POLL_INTERVAL_MS);
   const foreground = AppState.addEventListener('change', (state) => {
     const controller = deps.getController();
     if (state === 'active' && controller)

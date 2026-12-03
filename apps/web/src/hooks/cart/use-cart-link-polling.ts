@@ -6,6 +6,7 @@ import { fetchSharedCartSnapshot } from './shared-cart-client';
 import {
   FALLBACK_POLL_MS,
   jittered,
+  PROVISION_RETRY_MS,
   RECONCILE_POLL_MS,
 } from './shared-cart-hook-support';
 import type { createCartProvisioning } from './shared-cart-provisioning';
@@ -68,7 +69,7 @@ export function useCartLinkPolling(
               break;
             }
             await new Promise((resolve) =>
-              setTimeout(resolve, jittered(baseMs))
+              setTimeout(resolve, jittered(PROVISION_RETRY_MS))
             );
           }
           // Exhausted retries must not leave the import pending with

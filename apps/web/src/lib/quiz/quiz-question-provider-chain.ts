@@ -1,13 +1,17 @@
 import { generateText } from 'ai';
 import { getCopilotTextProviderChain } from '@/ai/copilot-provider-chain';
+import {
+  buildOgabasseyModelProviderOptions,
+  getOgabasseyPreferredProviders,
+} from '@/app/api/chat/ogabassey-model-providers';
 import { logger } from '@/lib/logger';
 
 /**
- * Runs quiz question generation on the HOSTED Gemma chain — Cerebras Gemma 4
- * first, then Groq / Gemini / OpenRouter — reusing the exact provider chain the
- * AI copilot already uses (`getCopilotTextProviderChain`). Cerebras serves
- * Gemma 4 at roughly sub-second latency, which matters here because question
- * generation blocks the merchant in the dashboard.
+ * Runs quiz question generation on the hosted provider chain — putting the
+ * preferred Ogabassey chat provider (`openai:gpt-6-luna` via `OPENAI_API_KEY`,
+ * then `meta:muse-ember-1.0` if configured) first, followed by the platform
+ * text chain (`getCopilotTextProviderChain`: Cerebras / Groq / Gemini /
+ * OpenRouter).
  *
  * This deliberately returns the RAW model text rather than a parsed object: the
  * caller owns the Zod validation (`generatedQuizQuestionsSchema`), so a model
@@ -55,10 +59,14 @@ function hasGoogleProviderCredentials(): boolean {
 }
 
 function getConfiguredProviderChain() {
-  return getCopilotTextProviderChain().filter(
+  const preferred = getOgabasseyPreferredProviders();
+  const seen = new Set(preferred.map((provider) => provider.name));
+  const fallbacks = getCopilotTextProviderChain().filter(
     (provider) =>
-      !provider.name.startsWith('google:') || hasGoogleProviderCredentials()
+      !seen.has(provider.name) &&
+      (!provider.name.startsWith('google:') || hasGoogleProviderCredentials())
   );
+  return [...preferred, ...fallbacks];
 }
 
 function getSafeErrorFields(error: unknown) {
@@ -124,12 +132,21 @@ export async function runQuizQuestionProviderChain<TResult>({
         abortSignal: attemptSignal,
         maxOutputTokens,
         maxRetries: 0,
+        providerOptions: buildOgabasseyModelProviderOptions({
+          promptCacheKey: 'baci:quiz-questions:v1',
+        }),
         temperature,
       });
 
       const content = text?.trim();
       if (content) {
-        return parseContent(content);
+        const parsed = parseContent(content);
+        logger.info({
+          event: 'quiz_question_generation',
+          message: 'Quiz question provider succeeded',
+          provider: provider.name,
+        });
+        return parsed;
       }
 
       // An empty completion is a provider failure, not a merchant error — fall

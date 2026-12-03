@@ -208,7 +208,10 @@ async function requestHandoff(
     : '/api/storefront/cart/handoff/redeem';
   const response = await fetchWithCsrf(url, {
     body: JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...cartClientCredentialHeaders(slug),
+    },
     method: 'POST',
     referrerPolicy: 'no-referrer',
     signal,

@@ -1,10 +1,11 @@
-import { oxygenRuntimeSnapshotSchema } from '@baci/shared/oxygen';
 import { act, renderHook } from '@testing-library/react-native';
 import { usePreventRemove } from 'expo-router/react-navigation';
-import type { OxygenClient } from '@/services/oxygen/client';
-import type { OxygenWorkflowController } from '@/services/oxygen/workflow';
 import { recordOxygenSelfieDiagnostic } from './oxygen-selfie-diagnostics';
 import { useOxygenHostedStep } from './use-oxygen-hosted-step';
+import {
+  setupHostedStep as setup,
+  hostedStepSnapshot as snapshot,
+} from './use-oxygen-hosted-step.test-support';
 
 jest.mock('./oxygen-selfie-diagnostics', () => ({
   recordOxygenSelfieDiagnostic: jest.fn(),
@@ -13,45 +14,6 @@ jest.mock('./oxygen-selfie-diagnostics', () => ({
 jest.mock('expo-router/react-navigation', () => ({
   usePreventRemove: jest.fn(),
 }));
-
-const snapshot = oxygenRuntimeSnapshotSchema.parse({
-  workflowId: '11111111-1111-4111-8111-111111111111',
-  stage: 'kyc_required',
-  version: 2,
-  environment: 'staging',
-  executionEnabled: true,
-  approvalOtpReady: false,
-  activationEnabled: false,
-  settlementEnabled: false,
-  state: {
-    validated: true,
-    applicationReference: '22222222-2222-4222-8222-222222222222',
-    selfieUrl: 'https://selfie.example/verify',
-  },
-});
-function setup(confirmed: boolean) {
-  const selfieStatus = jest.fn().mockResolvedValue({ confirmed });
-  const execute = jest.fn().mockResolvedValue(undefined);
-  const refresh = jest.fn().mockResolvedValue(undefined);
-  const pollHostedStatus = jest.fn().mockResolvedValue(undefined);
-  return {
-    selfieStatus,
-    execute,
-    refresh,
-    pollHostedStatus,
-    options: {
-      snapshot,
-      ready: true,
-      disabled: false,
-      client: { selfieStatus } as unknown as OxygenClient,
-      controller: {
-        execute,
-        refresh,
-        pollHostedStatus,
-      } as unknown as OxygenWorkflowController,
-    },
-  };
-}
 it('handles a navigator Back action by closing only the selfie surface', () => {
   const { options, execute, refresh } = setup(false);
   const { result } = renderHook(() => useOxygenHostedStep(options));
@@ -201,7 +163,10 @@ it('records confirmed and pending status distinctly without logging provider pay
   await act(async () => result.current.refresh());
   expect(recordOxygenSelfieDiagnostic).toHaveBeenCalledTimes(1);
   expect(recordOxygenSelfieDiagnostic).toHaveBeenLastCalledWith('pending');
-  selfieStatus.mockResolvedValue({ confirmed: true });
+  selfieStatus.mockResolvedValue({
+    confirmed: true,
+    checkedAt: '2026-11-30T12:00:00.000Z',
+  });
   await act(async () => result.current.refresh());
   expect(recordOxygenSelfieDiagnostic).toHaveBeenLastCalledWith('confirmed');
 });

@@ -12,7 +12,6 @@ import {
   selectOrderBindingVariant,
 } from '@/lib/cart/order-binding';
 import { dispatchOrderCreation } from '@/lib/cart/order-creation-dispatch';
-import { resolveSharedCartOrderAuthority } from '@/lib/cart/order-route-binding';
 import { addStorefrontOrderLineOrdinals } from '@/lib/checkout/add-storefront-order-line-ordinals';
 import { buildTransactionDiscountAdTracking } from '@/lib/checkout/build-transaction-discount-ad-tracking';
 import {
@@ -45,6 +44,7 @@ import { redvaultOrderDraftFulfillment } from '@/lib/checkout/redvault-order-dra
 import { getRedvaultPaymentAvailability } from '@/lib/checkout/redvault-payment-availability';
 import { resolveEffectiveCheckoutShippingProvider } from '@/lib/checkout/resolve-effective-checkout-shipping-provider';
 import { resolveOfferReplayForOrderRoute } from '@/lib/checkout/resolve-idempotent-offer-replay-route';
+import { resolveStorefrontOrderDeliveryAdTracking } from '@/lib/checkout/resolve-order-delivery-ad-tracking';
 import { scheduleCheckoutProductBlogPurge } from '@/lib/checkout/schedule-checkout-product-blog-purge';
 import { selectIdempotencyShippingAddress } from '@/lib/checkout/select-idempotency-shipping-address';
 import { createStorefrontOrderRpcClient } from '@/lib/checkout/storefront-order-rpc-client';
@@ -74,8 +74,8 @@ import {
   toFiniteNumber,
 } from '@/lib/immediate-order-notification';
 import { logger } from '@/lib/logger';
-import { getMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
+import { createPayOnDeliveryOrderErrorResponse } from '@/lib/pay-on-delivery/pay-on-delivery-errors';
 import { recordPreGatewayRedemption } from '@/lib/payments/record-pre-gateway-redemption';
 import {
   enforcePrizeProductionGuard,
@@ -106,11 +106,14 @@ import { finishBankCardOfferOrder } from './finish-bank-card-offer-order';
 import { rejectMobileOxygenCreditCombination } from './mobile-oxygen-order-admission';
 import { resolveOrderCreationMerchant } from './order-creation-merchant';
 import { authenticateOrderRequest } from './order-request-auth';
+import { persistInvoiceBillingCompany } from './persist-invoice-billing-company';
 import { prepareBankCardOfferOrder } from './prepare-bank-card-offer-order';
 import { replayAdmittedOxygenOrder } from './replay-admitted-oxygen-order';
+import { resolveOrderCartAuthority } from './resolve-order-cart-authority';
 
 function isPayOnDelivery(paymentMethod: string): boolean {
-  return paymentMethod === 'pod' || paymentMethod === 'pay_on_delivery';
+  const normalized = paymentMethod.trim().toLowerCase();
+  return normalized === 'pod' || normalized === 'pay_on_delivery';
 }
 
 // Both storefront clients mint high-entropy keys (web: UUID, native: 16
@@ -514,6 +517,7 @@ export async function POST(request: NextRequest) {
       shipping_address,
       source,
       notes,
+      billing_company_name,
       delivery_method,
       airport_type,
       // Ad tracking data for offline conversions
@@ -538,24 +542,15 @@ export async function POST(request: NextRequest) {
     // Do NOT trust user_id from body if user is unauthenticated (guest).
     const resolvedUserId = user?.id || null;
 
-    const cartAuthority = await resolveSharedCartOrderAuthority(
+    const cartAuthority = await resolveOrderCartAuthority({
+      merchantId: merchant_id,
+      paymentMethod: payment_method,
       request,
-      shared_cart,
-      merchant_id,
-      async () => {
-        const access = await getMerchantFeatureAccess(
-          supabase,
-          merchant_id,
-          'shared_cart'
-        );
-        return access.error ? true : access.allowed;
-      },
-      {
-        userId: resolvedUserId,
-        paymentMethod: payment_method,
-        requireRecoveryProof,
-      }
-    );
+      requireRecoveryProof,
+      sharedCart: shared_cart,
+      supabase,
+      userId: resolvedUserId,
+    });
     if (!cartAuthority.ok) return cartAuthority.response;
     const sharedCartPrincipalId = cartAuthority.principalId;
 
@@ -2176,7 +2171,11 @@ export async function POST(request: NextRequest) {
       p_shipping_address: shippingAddressForOrder || null,
       p_source: source,
       p_notes: notes || null,
-      p_ad_tracking: orderAdTrackingPayload,
+      p_ad_tracking: resolveStorefrontOrderDeliveryAdTracking(
+        orderAdTrackingPayload,
+        canonicalDeliveryMethod,
+        verifiedMerchantShippingRate?.kind
+      ),
       p_selected_quote_id: resolvedSelectedQuoteId,
       p_shipping_provider: rpcShippingProvider,
       p_tracking_number: resolvedTrackingNumber || null,
@@ -2605,6 +2604,12 @@ export async function POST(request: NextRequest) {
         'order_total_mismatch',
         '22P02', // PostgreSQL: Invalid text representation (e.g. invalid UUID format)
       ];
+      const podErrorResponse =
+        createPayOnDeliveryOrderErrorResponse(orderError);
+      if (podErrorResponse) {
+        return podErrorResponse;
+      }
+
       // create_storefront_order should return { message, code } for client errors.
       const isClientError =
         (code ? clientErrorCodes.includes(code) : false) ||
@@ -2694,6 +2699,14 @@ export async function POST(request: NextRequest) {
         );
       }
     }
+
+    await persistInvoiceBillingCompany({
+      supabase,
+      order,
+      merchantId: merchant_id,
+      effectivePaymentMethod,
+      billingCompanyName: billing_company_name,
+    });
 
     // Stamp the merchant-rate fulfillment provider post-create. Mirrors the
     // self-fulfill flow, which also writes orders.shipping_provider via an

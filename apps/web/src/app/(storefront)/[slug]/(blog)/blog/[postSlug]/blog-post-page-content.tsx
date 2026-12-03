@@ -10,6 +10,7 @@ import { hasBlogAuthorPage } from '@/lib/blog-authors';
 import { getBlogPostRedirect } from '@/lib/blog-post-redirects';
 import { isTecnoSponsoredBlogUrl } from '@/lib/posthog/is-tecno-sponsored-blog-url';
 import { getRequestLocale } from '@/lib/request-locale';
+import { resolveBlogReadingTimeMinutes } from '@/lib/resolve-blog-reading-time';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
 import { generateSlug } from '@/lib/seo-utils';
@@ -26,6 +27,7 @@ import { BlogPostBodyFallback } from './BlogPostBodyFallback';
 import { buildCanonicalBlogPostUrl } from './blog-post-content';
 import { BlogPostShell } from './blog-post-shell';
 import {
+  buildBlogPostSchemaGraph,
   buildBlogPostStructuredData,
   isOrganizationBlogAuthor,
 } from './blog-post-structured-data';
@@ -190,8 +192,7 @@ async function renderBlogPostContent({
           </Button>
         </div>
       )}
-      <JsonLd data={structuredData.organizationSchema} />
-      <JsonLd data={structuredData.blogSchema} />
+      <JsonLd data={buildBlogPostSchemaGraph(structuredData)} />
       <JsonLd data={structuredData.breadcrumbSchema} />
       {structuredData.faqSchema && <JsonLd data={structuredData.faqSchema} />}
       {structuredData.videoMetadata?.schema && (
@@ -226,6 +227,7 @@ async function renderBlogPostContent({
           postUrl={postUrl}
           post={{
             author_bio: post.author_bio,
+            category: post.category,
             id: post.id,
             slug: post.slug,
             tags: post.tags,
@@ -265,7 +267,11 @@ async function renderBlogPostContent({
         category: post.category,
         locale,
         published_at: post.published_at,
-        reading_time_minutes: post.reading_time_minutes,
+        reading_time_minutes: resolveBlogReadingTimeMinutes({
+          content,
+          reading_time_minutes: post.reading_time_minutes,
+          word_count: post.word_count,
+        }),
         title: post.title,
       }}
       hero={{

@@ -67,3 +67,32 @@ it('hides an expired QR and offers a fresh code instead of showing a stale image
   expect(screen.queryByRole('img')).toBeNull();
   expect(screen.getByRole('button', { name: 'Get a fresh QR' })).toBeEnabled();
 });
+
+it('hides the retry button when phone handoff is unavailable (404)', async () => {
+  fetchMock.mockResolvedValue(
+    new Response(JSON.stringify({ error: 'Phone handoff unavailable' }), {
+      status: 404,
+    })
+  );
+  render(<OxygenPhoneHandoff workflowId="same-workflow" onBack={vi.fn()} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'isn’t available right now'
+  );
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  expect(
+    screen.getByRole('button', { name: /Use this laptop instead/i })
+  ).toBeEnabled();
+});
+
+it('shows cooldown guidance when phone handoff is rate limited (429)', async () => {
+  fetchMock.mockResolvedValue(
+    new Response(JSON.stringify({ error: 'Please wait before trying again' }), {
+      status: 429,
+    })
+  );
+  render(<OxygenPhoneHandoff workflowId="same-workflow" onBack={vi.fn()} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Wait a minute before trying again'
+  );
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+});

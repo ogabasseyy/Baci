@@ -85,6 +85,12 @@ export function isNextRuntimeRecognizedBotUserAgent(
   );
 }
 
+export function isStorefrontMetadataBlockingBotUserAgent(
+  userAgent: string
+): boolean {
+  return STOREFRONT_METADATA_BLOCKING_BOT_USER_AGENT_REGEX.test(userAgent);
+}
+
 /**
  * Returns the forwarded user-agent for a storefront request: bots we force
  * into the metadata-blocking bucket that Next's runtime would NOT classify as
@@ -94,7 +100,7 @@ export function isNextRuntimeRecognizedBotUserAgent(
  */
 export function getStorefrontForwardedBotUserAgent(userAgent: string): string {
   if (
-    STOREFRONT_METADATA_BLOCKING_BOT_USER_AGENT_REGEX.test(userAgent) &&
+    isStorefrontMetadataBlockingBotUserAgent(userAgent) &&
     !isNextRuntimeRecognizedBotUserAgent(userAgent)
   ) {
     return `${userAgent}${STOREFRONT_BLOCKING_BOT_USER_AGENT_ANNOTATION}`;
@@ -108,7 +114,7 @@ export type StorefrontMetadataCacheBucket = 'metadata-blocking' | 'streaming';
 export function getStorefrontMetadataCacheBucket(
   userAgent: string
 ): StorefrontMetadataCacheBucket {
-  return STOREFRONT_METADATA_BLOCKING_BOT_USER_AGENT_REGEX.test(userAgent)
+  return isStorefrontMetadataBlockingBotUserAgent(userAgent)
     ? 'metadata-blocking'
     : 'streaming';
 }

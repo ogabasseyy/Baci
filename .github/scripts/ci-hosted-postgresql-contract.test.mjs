@@ -59,8 +59,8 @@ test('jobs that need PostgreSQL verify the pre-installed toolchain on the privat
     const afterInstall = script.slice(script.lastIndexOf('\nfi\n'));
     // Every suite starts its own server with initdb and pg_ctl, so a server missing either fails here, not inside a suite.
     assert.match(afterInstall, /^test -x \/usr\/lib\/postgresql\/18\/bin\/pg_ctl$/m, `${job} / ${name} checks that pg_ctl exists`);
-    assert.match(afterInstall, /^\/usr\/lib\/postgresql\/18\/bin\/postgres --version \| grep -Eq '\^postgres /m, `${job} / ${name} checks the postgres release`);
-    assert.match(afterInstall, /^\/usr\/lib\/postgresql\/18\/bin\/psql --version \| grep -Eq '\^psql /m, `${job} / ${name} checks the psql release`);
+    assert.match(afterInstall, /^grep -Eq '\^postgres .* < <\(\/usr\/lib\/postgresql\/18\/bin\/postgres --version\)$/m, `${job} / ${name} checks the postgres release`);
+    assert.match(afterInstall, /^grep -Eq '\^psql .* < <\(\/usr\/lib\/postgresql\/18\/bin\/psql --version\)$/m, `${job} / ${name} checks the psql release`);
   }
 });
 

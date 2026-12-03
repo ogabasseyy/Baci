@@ -12,7 +12,7 @@ import { OgabasseyHomeStyleLoader } from './ogabassey-home-style-loader';
 export const ogabasseyStaticHomepageSchema = {
   '@context': 'https://schema.org',
   '@type': 'WebPage',
-  '@id': buildStorefrontEntityId(OGABASSEY_HOME_URL, 'homepage'),
+  '@id': buildStorefrontEntityId(OGABASSEY_HOME_URL, 'webpage'),
   name: OGABASSEY_TITLE,
   description: OGABASSEY_DESCRIPTION,
   url: OGABASSEY_HOME_URL,
@@ -20,10 +20,10 @@ export const ogabasseyStaticHomepageSchema = {
     '@id': buildStorefrontEntityId(OGABASSEY_HOME_URL, 'online-store'),
   },
   isPartOf: {
-    '@type': 'WebSite',
     '@id': buildStorefrontEntityId(OGABASSEY_HOME_URL, 'website'),
-    name: 'OgaBassey',
-    url: OGABASSEY_HOME_URL,
+  },
+  mainEntity: {
+    '@id': buildStorefrontEntityId(OGABASSEY_HOME_URL, 'homepage'),
   },
   primaryImageOfPage: {
     '@type': 'ImageObject',

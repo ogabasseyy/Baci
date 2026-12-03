@@ -100,4 +100,21 @@ describe('mountEditorialOutOfPageAds', () => {
       'INTERSTITIAL_ENUM'
     );
   });
+
+  it('aborts pending GPT boot when cleaned up before boot resolves', () => {
+    ensureGoogleAdManagerBoot.mockImplementationOnce(
+      () => new Promise<void>(() => undefined)
+    );
+
+    const cleanup = mountEditorialOutOfPageAds();
+    expect(ensureGoogleAdManagerBoot).toHaveBeenCalledOnce();
+    const firstCall = ensureGoogleAdManagerBoot.mock.calls[0] as unknown as [
+      { signal?: AbortSignal }?,
+    ];
+    const bootSignal = firstCall?.[0]?.signal;
+    expect(bootSignal?.aborted).toBe(false);
+
+    cleanup();
+    expect(bootSignal?.aborted).toBe(true);
+  });
 });

@@ -33,11 +33,22 @@ describe('storefront route-scoped listing, content, utility, and blog-post CSS',
     // Deferred shell chrome (CartSidebar / PopupSystem / NegotiationModal) must
     // remain styled on listing routes without StorefrontFullStyleLoader.
     expect(result.css).toContain('.w-screen');
+    expect(result.css).toContain('.h-full');
+    expect(result.css).toContain('.w-full');
+    expect(result.css).toContain('.min-h-6');
+    expect(result.css).toContain('.min-w-6');
+    expect(result.css).toContain('.text-store-background-text\\/65');
     expect(result.css).toContain('.z-60');
     expect(result.css).toContain('.z-70');
     expect(result.css).toContain('.space-y-0\\.5');
     expect(result.css).toContain('.slide-in-from-bottom-2');
     expect(result.css).toContain('.file\\:mr-4');
+    // Search autocomplete popup/clear, checkout identity modal, and cart assurance sources.
+    expect(result.css).toContain('.max-h-\\[400px\\]');
+    expect(result.css).toContain('.-translate-y-1\\/2');
+    expect(result.css).toContain('.max-h-\\[90dvh\\]');
+    expect(result.css).toContain('.tracking-\\[0\\.12em\\]');
+    expect(result.css).toContain('.max-w-\\[70\\%\\]');
     expect(result.css).not.toContain(`.${['border', '14'].join('-')}`);
   }, 20_000);
 

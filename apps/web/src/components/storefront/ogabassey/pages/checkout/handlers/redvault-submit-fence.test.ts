@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCheckoutIdempotencyKey } from '../checkout-idempotency';
 import type { ResolvePendingCheckoutOrderResult } from '../pending-checkout-order';
 import {
+  executeWebOrderCartCleanup,
+  recordScopedCheckoutOrderCleanup,
+} from '../pod-checkout-subset';
+import {
   resolveRedvaultSubmitFence,
   type ResolveRedvaultSubmitFenceOptions,
 } from './redvault-submit-fence';
@@ -98,6 +102,46 @@ describe('resolveRedvaultSubmitFence', () => {
     expect(String(pushSuccessRoute.mock.calls[0]?.[0])).toContain(
       'trackingToken=track-1'
     );
+  });
+
+  it('removes only recorded paid-order subset lines and preserves unrelated cart lines', async () => {
+    window.localStorage.clear();
+    let cartLineIds = ['line-prepaid-paid', 'line-pod-unrelated'];
+    recordScopedCheckoutOrderCleanup(
+      ['order-subset-rv'],
+      ['line-prepaid-paid'],
+      true
+    );
+
+    const options = buildOptions(
+      {
+        reusableOrder: null,
+        clearStoredOrder: true,
+        paidOrder: {
+          orderId: 'order-subset-rv',
+          orderNumber: 'RV-SUB',
+          trackingToken: 'track-sub',
+          customerEmail: 'ada@example.com',
+        },
+      },
+      {
+        clearCartForOrder: (orderId) =>
+          executeWebOrderCartCleanup({
+            orderKeys: [orderId],
+            clearCart: () => {
+              cartLineIds = [];
+            },
+            removeFromCart: (id) => {
+              cartLineIds = cartLineIds.filter((lineId) => lineId !== id);
+            },
+            sharedCartEnabled: false,
+          }),
+      }
+    );
+
+    await expect(resolveRedvaultSubmitFence(options)).resolves.toBe(true);
+    expect(cartLineIds).toEqual(['line-pod-unrelated']);
+    expect(options.clearCart).not.toHaveBeenCalled();
   });
 
   it('routes saved bank offer to payment verification and leaves checkout intact', async () => {

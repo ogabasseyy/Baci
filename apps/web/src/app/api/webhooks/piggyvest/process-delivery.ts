@@ -208,6 +208,7 @@ export async function processVerifiedDelivery(
       families,
       keyScope,
       env: deps.env ?? process.env,
+      createClient,
     });
     // Not completed: the owning intake did not run, so whatever else
     // answered (a legacy path's successful no-op, or an inflow credit that is

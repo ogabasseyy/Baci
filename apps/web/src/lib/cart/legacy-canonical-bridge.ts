@@ -9,6 +9,10 @@ import {
 } from './cart-runtime-env';
 import { issueCartHandoff } from './handoff';
 import {
+  buildLegacyHandoffMerchantRef,
+  type LegacyHandoffMerchantInput,
+} from './legacy-handoff-merchant';
+import {
   hashLegacyToken,
   type LegacyCartProvider,
   migrateLegacyCart,
@@ -28,12 +32,7 @@ export interface LegacyBridgeOwner {
   provider: LegacyCartProvider;
   handle: string;
   agentId?: string | null;
-  merchant: {
-    id: string;
-    slug: string;
-    customDomain?: string | null;
-    rootDomain?: string;
-  };
+  merchant: LegacyHandoffMerchantInput & { id: string };
 }
 export interface LegacyBridgeEdit {
   productId: string;
@@ -260,11 +259,7 @@ export async function operateLegacyCanonicalCart(
       {
         client: cart.client,
         environment: getCartProofEnvironment(),
-        merchant: {
-          slug: cart.owner.merchant.slug,
-          customDomain: cart.owner.merchant.customDomain ?? null,
-          rootDomain: cart.owner.merchant.rootDomain ?? 'usebaci.com',
-        },
+        merchant: buildLegacyHandoffMerchantRef(cart.owner.merchant),
       },
       cart.principal,
       {

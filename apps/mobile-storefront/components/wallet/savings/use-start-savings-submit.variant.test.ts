@@ -36,7 +36,7 @@ describe('submit exact variant boundary', () => {
       initialContributionIdempotencyKey: null,
       goalIdempotencyKey: null,
       setGoalIdempotencyKey: jest.fn(),
-      maturityDate: '2026-12-01',
+      maturityDate: '2099-12-01',
       preferredDebitTime: '06:20',
       refetch: jest.fn(async () => undefined),
       requiredTopUpAmount: 0,
@@ -57,7 +57,7 @@ describe('submit exact variant boundary', () => {
       setShowSuccessModal: jest.fn(),
       setShowTransferModal: jest.fn(),
       sourceMode: 'manual',
-      startDate: '2026-09-12',
+      startDate: '2099-09-12',
       targetValue: 800,
     };
     const { result, rerender, unmount } = renderHook(

@@ -7,11 +7,13 @@ export function OxygenWorkflowError({
   busy,
   capabilityUnavailable,
   statementLinkSent,
+  rateLimited = false,
   onRefresh,
 }: {
   busy: boolean;
   capabilityUnavailable: boolean;
   statementLinkSent: boolean;
+  rateLimited?: boolean;
   onRefresh: () => void;
 }) {
   const colors = useOxygenColors();
@@ -32,9 +34,11 @@ export function OxygenWorkflowError({
       >
         {statementLinkSent
           ? 'Check your email'
-          : capabilityUnavailable
-            ? 'Oxygen is temporarily unavailable'
-            : 'We couldn’t confirm this step'}
+          : rateLimited
+            ? 'Please wait a moment'
+            : capabilityUnavailable
+              ? 'Oxygen is temporarily unavailable'
+              : 'We couldn’t confirm this step'}
       </Text>
       <Text
         style={{
@@ -46,7 +50,9 @@ export function OxygenWorkflowError({
       >
         {statementLinkSent
           ? 'Oxygen emailed you instructions for bank-statement linking. Complete those steps, then return here to check your payment options.'
-          : 'Check your saved progress before trying again. You don’t need to restart your application.'}
+          : rateLimited
+            ? 'You’ve checked several times in a row. Wait a minute before checking your saved progress again.'
+            : 'Check your saved progress before trying again. You don’t need to restart your application.'}
       </Text>
       <OxygenActionFooter>
         <OxygenButton

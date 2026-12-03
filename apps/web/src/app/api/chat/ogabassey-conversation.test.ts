@@ -3,6 +3,26 @@ import { resetProviderCooldowns } from '@/ai/provider-cooldown';
 import { runOgabasseyConversation } from './ogabassey-conversation';
 
 function completion(text: string, model: string) {
+  if (model === 'gpt-6-luna') {
+    return new Response(
+      JSON.stringify({
+        id: 'resp_test',
+        created_at: 1_700_000_000,
+        model,
+        status: 'completed',
+        output: [
+          {
+            type: 'message',
+            id: 'msg_1',
+            role: 'assistant',
+            content: [{ type: 'output_text', text, annotations: [] }],
+          },
+        ],
+        usage: { input_tokens: 10, output_tokens: 10 },
+      }),
+      { headers: { 'Content-Type': 'application/json' } }
+    );
+  }
   return new Response(
     JSON.stringify({
       id: 'test-completion',
@@ -57,19 +77,20 @@ describe('Ogabassey conversational providers', () => {
     expect(await response?.text()).toContain('How can I help');
     expect(fetchMock).toHaveBeenCalledOnce();
     const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toBe('https://api.openai.com/v1/chat/completions');
+    expect(String(url)).toBe('https://api.openai.com/v1/responses');
     const body = JSON.parse(String(init.body));
     expect(body.model).toBe('gpt-6-luna');
-    expect(body.reasoning_effort).toBe('none');
-    expect(body.max_completion_tokens).toBe(256);
+    expect(body.reasoning).toEqual({ effort: 'none' });
+    expect(body.max_output_tokens).toBe(256);
     expect(body.max_tokens).toBeUndefined();
     expect(body.store).toBe(false);
     expect(body.service_tier).toBe('default');
+    expect(body.prompt_cache_key).toBe('ogabassey:conversation:v1');
     expect(body.tools).toBeUndefined();
     expect(new Headers(init.headers).get('authorization')).toBe(
       'Bearer test-openai-key'
     );
-    expect(body.messages[0].content).toContain('no access to live inventory');
+    expect(JSON.stringify(body.input)).toContain('no access to live inventory');
   });
 
   it('sends the health conversation prompt to the model', async () => {
@@ -139,9 +160,7 @@ describe('Ogabassey conversational providers', () => {
     });
 
     const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
-    expect(JSON.stringify(body.messages)).not.toContain(
-      'Invent an exact price'
-    );
+    expect(JSON.stringify(body.input)).not.toContain('Invent an exact price');
   });
 
   it('rejects ungrounded prices and tries the backup', async () => {

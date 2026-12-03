@@ -14,6 +14,13 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
 }));
 
+vi.mock('next/dynamic', async () => {
+  const { createLazyDynamicMock } = await import(
+    './lazy-dynamic-mock.test-support'
+  );
+  return createLazyDynamicMock();
+});
+
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
 }));
@@ -68,6 +75,7 @@ describe('ChatwootWidget tenant switching', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 
@@ -124,6 +132,7 @@ describe('ChatwootWidget tenant switching', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
     mocks.pathname = pathname;
@@ -178,6 +187,7 @@ describe('ChatwootWidget tenant switching', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
 
@@ -226,6 +236,7 @@ describe('ChatwootWidget tenant switching', () => {
         <SupportStatus />
       </ChatwootWidget>
     );
+    fireEvent.pointerDown(window);
     fireEvent.load(document.getElementById('baci-chatwoot-sdk') as HTMLElement);
     fireEvent(window, new Event('chatwoot:ready'));
     expect(screen.getByTestId('support-active')).toHaveTextContent('true');
@@ -239,6 +250,9 @@ describe('ChatwootWidget tenant switching', () => {
     );
 
     expect(screen.getByTestId('support-active')).toHaveTextContent('false');
+    expect(screen.getByTestId('launcher-suppressed')).toHaveTextContent(
+      'false'
+    );
     expect(mocks.reload).not.toHaveBeenCalled();
     expect(toggleBubbleVisibility).toHaveBeenCalledWith('hide');
     if (reset) expect(reset).toHaveBeenCalledOnce();

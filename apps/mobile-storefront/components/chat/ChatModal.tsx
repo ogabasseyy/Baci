@@ -21,6 +21,7 @@ import Colors, { BRAND } from '@/constants/Colors';
 import { ChatMessageRow } from './ChatMessageRow';
 import { ChatSuggestionsRow } from './ChatSuggestionsRow';
 import { CHAT_POWERED_BY_LABEL } from './constants';
+import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import { TypingIndicator } from './TypingIndicator';
 import type { ChatMessage } from './types';
@@ -121,9 +122,11 @@ function ChatModalContent({
               },
             ]}
           >
-            <Text style={styles.headerAvatarEmoji}>
-              {santaMode ? '🎅' : '✨'}
-            </Text>
+            {santaMode ? (
+              <SantaAvatar size={28} testID="santa-head-header" />
+            ) : (
+              <Text style={styles.headerAvatarEmoji}>✨</Text>
+            )}
           </View>
           <View>
             <Text

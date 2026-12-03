@@ -46,6 +46,7 @@ const createOrderRequestSchemaBase = z.object({
   customer_email: z.email('Invalid email address'),
   customer_name: z.string().min(1, 'Name is required'),
   customer_phone: z.string().min(10, 'Valid phone number required'),
+  billing_company_name: z.string().trim().max(200).optional(),
   idempotency_key: z.string().trim().min(1).max(128).optional(),
   items: z.array(OrderItemSchema).min(1, 'At least one item required'),
   subtotal: z.number().min(0),
@@ -69,7 +70,9 @@ const createOrderRequestSchemaBase = z.object({
   selected_quote_id: z.uuid().optional(),
   shipping_rate_id: z.uuid().optional(),
   shipping_provider: z.string().optional(),
-  delivery_method: z.enum(['door', 'airport', 'pickup_station']).optional(),
+  delivery_method: z
+    .enum(['door', 'airport', 'pickup_station', 'pickup'])
+    .optional(),
   airport_type: z.enum(['delivery', 'pickup']).optional(),
   source: z.string().default('mobile_app'),
   use_wallet_credit: z.boolean().optional(),

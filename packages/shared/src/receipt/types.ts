@@ -1,5 +1,6 @@
 export interface ReceiptMerchant {
   business_name: string | null;
+  business_type?: string | null;
   logo_url: string | null;
   email: string;
   phone: string | null;
@@ -61,6 +62,7 @@ export interface ReceiptOrder {
   total: number;
   subtotal: number;
   shipping_fee: number;
+  gift_wrapping_fee?: number;
   tax_amount: number;
   discount_amount: number;
   amount_paid: number;
@@ -77,6 +79,7 @@ export interface ReceiptOrder {
   firs_irn?: string | null;
   firs_csid?: string | null;
   is_credit_order?: boolean;
+  billing_company_name?: string | null;
   customer_name: string;
   customer_email: string | null;
   customer_phone: string | null;
@@ -150,14 +153,15 @@ export interface ReceiptOrder {
 export type ReceiptDocumentKind = 'receipt' | 'invoice' | 'proforma';
 
 export interface ReceiptOptions {
+  invoiceTypeCode?: string | null;
+  complianceNote?: string;
   qrCodeDataUri?: string;
   storeUrl?: string;
   paymentLink?: string;
   svgXml?: string;
   /**
-   * Explicit document kind. Only `proforma` changes the output today: an
-   * unpaid order opened behind a "View / Download Proforma Invoice" action
-   * must read as a proforma, not a commercial invoice.
+   * Explicit invoices also apply to paid orders. Proformas apply to unpaid
+   * orders. By default, paid orders produce receipts and others produce invoices.
    */
   documentKind?: ReceiptDocumentKind;
 }

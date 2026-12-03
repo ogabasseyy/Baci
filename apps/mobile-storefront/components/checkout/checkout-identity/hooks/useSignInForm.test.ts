@@ -155,4 +155,56 @@ describe('useSignInForm', () => {
     expect(result.current.isLoading).toBe(false);
     expect(result.current.error).toBe('Sign-in timed out. Please try again.');
   });
+
+  it('preserves checkoutGroup when email/password sign-in succeeds', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { supabase } = require('@/lib/supabase');
+    supabase.auth.signInWithPassword.mockResolvedValue({
+      error: null,
+      data: { user: makeUser('email-user'), session: {} },
+    });
+
+    const onSuccess = jest.fn();
+    const { result } = renderHook(() =>
+      useSignInForm({ onSuccess, checkoutGroup: 'pod' })
+    );
+
+    await act(async () => {
+      result.current.setValue('email', 'buyer@example.com');
+      result.current.setValue('password', 'ValidPassword123!');
+    });
+
+    await act(async () => {
+      await result.current.handleSignIn();
+    });
+
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(mockRouterReplace).toHaveBeenCalledWith({
+      pathname: '/checkout',
+      params: { group: 'pod' },
+    });
+  });
+
+  it('preserves checkoutGroup when social sign-in succeeds', async () => {
+    const onSuccess = jest.fn();
+    const { result } = renderHook(() =>
+      useSignInForm({ onSuccess, checkoutGroup: 'prepaid' })
+    );
+
+    await act(async () => {
+      await result.current.handleGoogleSignIn();
+    });
+
+    act(() => {
+      useAuthStore.setState({ user: makeUser('social-user') });
+    });
+
+    await waitFor(() => {
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+      expect(mockRouterReplace).toHaveBeenCalledWith({
+        pathname: '/checkout',
+        params: { group: 'prepaid' },
+      });
+    });
+  });
 });

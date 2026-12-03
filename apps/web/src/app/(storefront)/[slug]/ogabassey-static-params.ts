@@ -7,7 +7,8 @@ export const OGABASSEY_STATIC_TENANTS = [
 ] as const;
 
 export function isOgabasseyStaticTenant(slug: string): boolean {
-  return OGABASSEY_STATIC_TENANTS.some((tenant) => tenant === slug);
+  const normalizedSlug = slug.trim().toLowerCase();
+  return OGABASSEY_STATIC_TENANTS.some((tenant) => tenant === normalizedSlug);
 }
 
 export function getOgabasseyStaticParams(): Array<{ slug: string }> {

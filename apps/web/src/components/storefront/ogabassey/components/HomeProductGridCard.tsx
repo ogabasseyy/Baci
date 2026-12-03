@@ -9,7 +9,13 @@ import { getProductUrl } from '@/lib/product-url';
 import { asRoute } from '@/lib/routes';
 import type { Product } from '../types';
 import { getProductConditionClass } from './product-condition-class';
-import { HOME_PRODUCT_GRID_CARD_IMAGE_SIZES } from './product-grid-image-sizes';
+import {
+  HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT,
+  HOME_PRODUCT_GRID_CARD_IMAGE_SIZES,
+  HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH,
+  HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH,
+  HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH,
+} from './product-grid-image-sizes';
 import { resolveProductImageSource } from './product-image-source';
 import { ProductRatingRow } from './ProductRatingRow';
 
@@ -84,7 +90,10 @@ export function HomeProductGridCard({
           <CdnFormatImage
             src={productImage.src}
             alt={productImageAlt}
-            fill
+            width={HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH}
+            height={HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT}
+            minSrcSetWidth={HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH}
+            maxSrcSetWidth={HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH}
             sizes={HOME_PRODUCT_GRID_CARD_IMAGE_SIZES}
             loading="lazy"
             fetchPriority="low"

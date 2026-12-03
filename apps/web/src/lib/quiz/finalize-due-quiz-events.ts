@@ -8,6 +8,11 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/types/supabase';
 import { isQuizDeadlineClockHealthy } from './is-quiz-deadline-clock-healthy';
 import {
+  resetQuizEdgeSweepStateForTests,
+  runBestEffortQuizEdgeSync,
+} from './quiz-edge-sweep-runner';
+
+import {
   addStepPayload,
   emptySummary,
   type FinalizationStep,
@@ -40,6 +45,7 @@ const activeSweepRuns = new Map<
 export function resetQuizSweepStateForTests() {
   activeSweepRuns.clear();
   resetQuizSweepBaselineForTests();
+  resetQuizEdgeSweepStateForTests();
 }
 
 function logRpcFailure(name: FinalizationStep['name'], error: PostgrestError) {
@@ -254,6 +260,8 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
       hasPendingRecoverySweep: false,
     });
   }
+
+  await runBestEffortQuizEdgeSync(client);
 
   if (summary.failed > 0) {
     return {

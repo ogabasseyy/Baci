@@ -180,6 +180,9 @@ describe('loadChatwootCartContext', () => {
     expect(mocks.resolveCartRequestContext).toHaveBeenCalledWith(
       expect.any(NextRequest),
       expect.objectContaining({
+        merchant: expect.objectContaining({
+          requiredFeature: 'shared_cart',
+        }),
         requireScope: 'session',
         wrongScopeError: 'unauthorized',
       })
@@ -273,6 +276,23 @@ describe('loadChatwootCartContext', () => {
         code: 'binding_unavailable',
       }
     );
+    expect(mocks.getCart).not.toHaveBeenCalled();
+  });
+
+  it('rejects edge_anonymous_cart-only merchants lacking paid shared_cart enrollment', async () => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
+    mocks.resolveCartRequestContext.mockImplementationOnce(
+      async (_req, deps) => {
+        expect(deps.merchant.requiredFeature).toBe('shared_cart');
+        return { error: 'merchant_unavailable', ok: false };
+      }
+    );
+
+    await expect(loadChatwootCartContext(makeRequest())).resolves.toEqual({
+      code: 'merchant_unavailable',
+      ok: false,
+      status: 404,
+    });
     expect(mocks.getCart).not.toHaveBeenCalled();
   });
 });

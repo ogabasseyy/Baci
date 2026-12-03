@@ -64,4 +64,45 @@ describe('useDeferredActivation', () => {
 
     expect(button).toHaveTextContent('Activated');
   });
+
+  it('activates immediately when activateImmediately flips true and latches on subsequent renders', () => {
+    function ImmediateHarness({ open }: { open: boolean }) {
+      const isActivated = useDeferredActivation({
+        activateImmediately: open,
+        activateOnIdle: false,
+        activateOnInteraction: false,
+        timeoutMs: 0,
+      });
+      return <span>{isActivated ? 'Activated' : 'Idle'}</span>;
+    }
+
+    const { rerender } = render(<ImmediateHarness open={false} />);
+    expect(screen.getByText('Idle')).toBeInTheDocument();
+
+    rerender(<ImmediateHarness open />);
+    expect(screen.getByText('Activated')).toBeInTheDocument();
+
+    rerender(<ImmediateHarness open={false} />);
+    expect(screen.getByText('Activated')).toBeInTheDocument();
+  });
+
+  it('activates on scroll when activateOnScroll is enabled', () => {
+    function ScrollHarness() {
+      const isActivated = useDeferredActivation({
+        activateOnIdle: false,
+        activateOnInteraction: false,
+        activateOnScroll: true,
+        timeoutMs: 0,
+      });
+      return <span>{isActivated ? 'Activated' : 'Idle'}</span>;
+    }
+
+    render(<ScrollHarness />);
+    expect(screen.getByText('Idle')).toBeInTheDocument();
+
+    act(() => {
+      fireEvent.scroll(window);
+    });
+    expect(screen.getByText('Activated')).toBeInTheDocument();
+  });
 });

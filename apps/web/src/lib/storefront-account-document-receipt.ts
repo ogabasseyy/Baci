@@ -97,6 +97,7 @@ export function buildReceiptOrder(input: BuildReceiptOrderInput): ReceiptOrder {
     payment_status: input.paymentStatus,
     payment_method: input.order.payment_method,
     is_credit_order: Boolean(input.order.is_credit_order),
+    billing_company_name: input.order.billing_company_name ?? null,
     customer_name: input.customerName,
     customer_email: input.customerEmail,
     customer_phone: input.customerPhone,

@@ -38,6 +38,13 @@ export const WALLET_PAY_WORKER_STATEMENTS = {
     'SELECT piggyvest_primary.imei_wallet_payment_delivered($1::uuid,$2::text,$3::uuid) AS result',
   vtuDeliveryState:
     'SELECT piggyvest_primary.vtu_wallet_payment_delivery_state($1::uuid,$2::text,$3::uuid) AS result',
+  // Petrock IMEI checks: open the refund of a definite failure (the poller
+  // holding the lookup's lease; '' = no lease), and whether an order is
+  // still in flight.
+  failPetrockImei:
+    "SELECT piggyvest_primary.fail_petrock_imei_wallet_payment($1::uuid,$2::text,$3::uuid,NULLIF($4::text,'')::uuid) AS result",
+  petrockInFlight:
+    'SELECT piggyvest_primary.imei_wallet_payment_petrock_in_flight($1::uuid,$2::text,$3::uuid) AS result',
 } as const;
 
 /** Evidence login, (integration id, environment, one value). */

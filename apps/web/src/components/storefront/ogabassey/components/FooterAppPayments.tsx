@@ -20,14 +20,14 @@ export function FooterAppPayments() {
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Download on the App Store"
-            className="inline-flex transition-opacity hover:opacity-90"
+            className="inline-flex min-h-6 min-w-6 items-center justify-center transition-opacity hover:opacity-90"
           >
             <Image
               src={APP_STORE_BADGE_SRC}
               alt="Download on the App Store"
               width={120}
               height={40}
-              className="h-10 w-auto"
+              className="h-10 w-[120px]"
             />
           </a>
         ) : null}
@@ -36,14 +36,14 @@ export function FooterAppPayments() {
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Get it on Google Play"
-          className="inline-flex transition-opacity hover:opacity-90"
+          className="inline-flex min-h-6 min-w-6 items-center justify-center transition-opacity hover:opacity-90"
         >
           <Image
             src={GOOGLE_PLAY_BADGE_SRC}
             alt="Get it on Google Play"
             width={135}
             height={40}
-            className="h-10 w-auto"
+            className="h-10 w-[135px]"
           />
         </a>
       </div>

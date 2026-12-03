@@ -2,10 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const generateTextMock = vi.hoisted(() => vi.fn());
 const getCopilotTextProviderChainMock = vi.hoisted(() => vi.fn());
+const getOgabasseyPreferredProvidersMock = vi.hoisted(() => vi.fn());
+const MOCK_PROVIDER_OPTIONS = vi.hoisted(() => ({
+  openai: { reasoningEffort: 'none', store: false, service_tier: 'default' },
+}));
 
 vi.mock('ai', () => ({ generateText: generateTextMock }));
 vi.mock('@/ai/copilot-provider-chain', () => ({
   getCopilotTextProviderChain: getCopilotTextProviderChainMock,
+}));
+vi.mock('@/app/api/chat/ogabassey-model-providers', () => ({
+  getOgabasseyPreferredProviders: getOgabasseyPreferredProvidersMock,
+  OGABASSEY_MODEL_PROVIDER_OPTIONS: MOCK_PROVIDER_OPTIONS,
+  buildOgabasseyModelProviderOptions: () => MOCK_PROVIDER_OPTIONS,
 }));
 vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -30,6 +39,7 @@ describe('quiz question provider chain', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv('CEREBRAS_API_KEY', 'cerebras-key');
+    getOgabasseyPreferredProvidersMock.mockReturnValue([]);
     getCopilotTextProviderChainMock.mockReturnValue([CEREBRAS, GROQ]);
   });
 
@@ -56,6 +66,7 @@ describe('quiz question provider chain', () => {
         maxOutputTokens: 2400,
         maxRetries: 0,
         temperature: 0.35,
+        providerOptions: MOCK_PROVIDER_OPTIONS,
       })
     );
   });

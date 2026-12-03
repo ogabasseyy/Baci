@@ -91,9 +91,19 @@ describe('mapStorefrontProductsToOgabasseyProducts', () => {
     expect(result[0].description).toHaveLength(
       OGABASSEY_HOME_PRODUCT_DESCRIPTION_TEASER_LIMIT
     );
-    expect(result[0].description.startsWith('Great phone.')).toBe(true);
+    expect(result[0].description?.startsWith('Great phone.')).toBe(true);
     expect(result[0].description).not.toContain('<');
     expect(result[0].description).not.toContain('Price in Nigeria');
+  });
+
+  it('omits description completely when descriptionMode is omit', () => {
+    const result = mapStorefrontProductsToOgabasseyProducts(
+      [createStorefrontProduct({ description: 'Should be omitted' })],
+      undefined,
+      { descriptionMode: 'omit' }
+    );
+
+    expect(result[0]).not.toHaveProperty('description');
   });
 
   it('omits the rating instead of fabricating a default', () => {

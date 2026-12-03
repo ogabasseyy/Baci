@@ -14,17 +14,22 @@ import { palette } from '@/constants/Colors';
 import { SEASONAL } from '@/lib/seasonal';
 import { useThemeStore } from '@/stores/theme-store';
 import { getSnowflakeShadowStyle } from './SnowEffect.shadows';
+import { useStartupMotionEnabled } from './useStartupMotionEnabled';
 
-const NUM_SNOWFLAKES = 40; // Optimized for performance
+const NUM_SNOWFLAKES_ANDROID = 18;
+const NUM_SNOWFLAKES_DEFAULT = 32;
 // Static decorative list: positional ids are stable keys because the
 // flakes never reorder (module scope — allocated once, not per render).
-const SNOWFLAKE_IDS: number[] = Array.from(
-  { length: NUM_SNOWFLAKES },
+const ANDROID_SNOWFLAKE_IDS: number[] = Array.from(
+  { length: NUM_SNOWFLAKES_ANDROID },
   (_, position) => position
 );
-const snowflakeShadowStyle = getSnowflakeShadowStyle(
-  Platform.OS === 'web' ? 'web' : 'native'
+const DEFAULT_SNOWFLAKE_IDS: number[] = Array.from(
+  { length: NUM_SNOWFLAKES_DEFAULT },
+  (_, position) => position
 );
+const WEB_SNOWFLAKE_SHADOW = getSnowflakeShadowStyle('web');
+const NATIVE_SNOWFLAKE_SHADOW = getSnowflakeShadowStyle('native');
 
 /**
  * Individual Snowflake with Parallax properties
@@ -38,11 +43,13 @@ function Snowflake({
   color,
   screenWidth,
   screenHeight,
+  shadowStyle,
 }: {
   index: number;
   color: string;
   screenWidth: number;
   screenHeight: number;
+  shadowStyle: ReturnType<typeof getSnowflakeShadowStyle> | null;
 }) {
   // Use index to determine "layer" (0 = back, 1 = mid, 2 = front)
   const layer = index % 3;
@@ -62,7 +69,7 @@ function Snowflake({
   const startY = -seededRandom(1) * 200;
   const duration = (6000 + seededRandom(2) * 4000) / speedMultiplier;
   const delay = seededRandom(3) * 8000;
-  const size = (3 + seededRandom(4) * 4) * scale;
+  const size = 2.5 + seededRandom(4) * 2.5;
 
   // 2026 Best Practice: Initialize shared values with stable starting values
   const translateY = useSharedValue(startY);
@@ -96,7 +103,7 @@ function Snowflake({
     <Animated.View
       style={[
         styles.snowflake,
-        snowflakeShadowStyle,
+        shadowStyle,
         {
           left: xPosition,
           width: size,
@@ -120,18 +127,31 @@ export function SnowEffect() {
   // M34 fix: Use useWindowDimensions() hook instead of stale Dimensions.get('window')
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
+  const startupMotionEnabled = useStartupMotionEnabled();
 
-  if (!tokens.isSanta || reducedMotion) return null;
+  if (!tokens.isSanta || reducedMotion || !startupMotionEnabled) return null;
+
+  // Android caps animated flakes and skips elevation shadows to prevent GPU
+  // overdraw over the scrolling Home FlashList; web uses CSS box-shadow.
+  const flakeIds =
+    Platform.OS === 'android' ? ANDROID_SNOWFLAKE_IDS : DEFAULT_SNOWFLAKE_IDS;
+  const shadowStyle =
+    Platform.OS === 'android'
+      ? null
+      : Platform.OS === 'web'
+        ? WEB_SNOWFLAKE_SHADOW
+        : NATIVE_SNOWFLAKE_SHADOW;
 
   return (
     <View style={styles.container}>
-      {SNOWFLAKE_IDS.map((id) => (
+      {flakeIds.map((id) => (
         <Snowflake
           key={id}
           index={id}
           color={tokens.snowColor ?? palette.white}
           screenWidth={screenWidth}
           screenHeight={screenHeight}
+          shadowStyle={shadowStyle}
         />
       ))}
     </View>

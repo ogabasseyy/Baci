@@ -12,6 +12,7 @@ import {
 } from './contracts';
 import { QuizControlStateStore } from './control-state';
 import { computeShardHashUint32 } from './crypto';
+import { ResultShardPersistence } from './result-shard-persistence';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
 export interface PublishedShardEventMetadata {
@@ -111,6 +112,7 @@ export async function computeResultShardIndex(
 export class ResultShardEngine {
   readonly shardIndex: number;
   private readonly storage: RoomStorageBackend;
+  private readonly persistence: ResultShardPersistence;
   private readonly controlState: QuizControlStateStore;
   private readonly hooks: ResultShardHooks;
   private schemaInitialized = false;
@@ -124,6 +126,7 @@ export class ResultShardEngine {
   }) {
     this.shardIndex = options.shardIndex;
     this.storage = options.storage;
+    this.persistence = new ResultShardPersistence(options.storage);
     this.controlState = options.controlState ?? new QuizControlStateStore();
     this.hooks = options.hooks ?? {};
   }
@@ -160,6 +163,7 @@ export class ResultShardEngine {
       CREATE INDEX IF NOT EXISTS idx_shard_results_attempt
         ON shard_results(attempt_id);
     `);
+    this.persistence.ensureProgressSchemaSync();
     this.schemaInitialized = true;
   }
 
@@ -181,19 +185,52 @@ export class ResultShardEngine {
     this.originCalls = 0;
   }
 
+  recordMaterializationProgress(
+    eventId: string,
+    nextOffset: number,
+    completed: boolean,
+    updatedAtMs = Date.now()
+  ): void {
+    this.ensureSchemaSync();
+    this.persistence.recordMaterializationProgress(
+      eventId,
+      nextOffset,
+      completed,
+      updatedAtMs
+    );
+  }
+
+  markEventMaterialized(eventId: string, completedAtMs = Date.now()): void {
+    this.ensureSchemaSync();
+    this.persistence.markEventMaterialized(eventId, completedAtMs);
+  }
+
+  isEventMaterialized(eventId: string): {
+    materialized: boolean;
+    nextOffset: number;
+    publishedAtMs: number | null;
+  } {
+    this.ensureSchemaSync();
+    return this.persistence.isEventMaterialized(eventId);
+  }
+
   materializeResultsBatch(
     eventMeta: PublishedShardEventMetadata,
-    records: readonly QuizPrivateResultRecord[]
+    records: readonly QuizPrivateResultRecord[],
+    options: { publishMetadata?: boolean } = {}
   ): void {
+    const publishMetadata = options.publishMetadata ?? true;
     this.storage.transactionSync(() => {
       this.ensureSchemaSync();
-      this.storage.exec(
-        `INSERT INTO shard_published_events (event_id, metadata_json)
-         VALUES (?, ?)
-         ON CONFLICT(event_id) DO UPDATE SET metadata_json = excluded.metadata_json`,
-        eventMeta.eventId,
-        JSON.stringify(eventMeta)
-      );
+      if (publishMetadata) {
+        this.storage.exec(
+          `INSERT INTO shard_published_events (event_id, metadata_json)
+           VALUES (?, ?)
+           ON CONFLICT(event_id) DO UPDATE SET metadata_json = excluded.metadata_json`,
+          eventMeta.eventId,
+          JSON.stringify(eventMeta)
+        );
+      }
 
       for (const r of records) {
         this.storage.exec(
@@ -244,6 +281,7 @@ export class ResultShardEngine {
   async getAttemptResult(params: {
     attemptId: string;
     callerUserId: string;
+    expectedEventId?: string;
     nowMs?: number;
     authorizationHeader?: string;
     pendingEventEndsAtMs?: number | null;
@@ -280,6 +318,14 @@ export class ResultShardEngine {
         availability: 'unavailable',
         reason: 'not_found',
       };
+    }
+
+    if (params.expectedEventId && row.event_id !== params.expectedEventId) {
+      throw new QuizRoomError(
+        'QUIZ_EVENT_MISMATCH',
+        'Caller credentials are not scoped to this attempt event',
+        403
+      );
     }
 
     if (
@@ -334,7 +380,16 @@ export class ResultShardEngine {
       };
     }
 
-    if (!eventMeta) {
+    const committed = this.controlState.getPublishedEvent(row.event_id);
+    if (committed && committed.eventStatus !== 'completed') {
+      return {
+        attemptId: row.attempt_id,
+        availability: 'unavailable',
+        reason: 'event_cancelled',
+      };
+    }
+
+    if (!eventMeta || !committed) {
       return {
         attemptId: row.attempt_id,
         availability: 'pending',
@@ -346,11 +401,13 @@ export class ResultShardEngine {
       };
     }
 
-    if (nowMs >= row.retention_expires_at_ms) {
-      this.storage.exec(
-        `DELETE FROM shard_results WHERE attempt_id = ?`,
-        row.attempt_id
-      );
+    if (
+      nowMs >= row.retention_expires_at_ms ||
+      (typeof eventMeta.retentionExpiresAtMs === 'number' &&
+        Number.isFinite(eventMeta.retentionExpiresAtMs) &&
+        nowMs >= eventMeta.retentionExpiresAtMs)
+    ) {
+      this.purgeEventData(row.event_id);
       if (this.hooks.recoverExpiredResultFromOrigin) {
         this.originCalls += 1;
         return this.hooks.recoverExpiredResultFromOrigin({
@@ -404,8 +461,20 @@ export class ResultShardEngine {
     callerUserId: string;
     callerCustomerId?: string;
     callerMerchantId?: string;
+    callerAuthorizedEventId?: string;
+    nowMs?: number;
   }): Promise<QuizLeaderboardApiResponse> {
     this.ensureSchemaSync();
+    if (
+      params.callerCustomerId &&
+      this.controlState.isCustomerDeleted(params.callerCustomerId)
+    ) {
+      throw new QuizRoomError(
+        'QUIZ_CUSTOMER_DELETED',
+        'Customer account is no longer active',
+        403
+      );
+    }
     if (this.controlState.isEventCancelled(params.eventId)) {
       return {
         status: 'unavailable',
@@ -432,6 +501,21 @@ export class ResultShardEngine {
       eventRow.metadata_json
     ) as PublishedShardEventMetadata;
 
+    const effectiveNowMs = params.nowMs ?? Date.now();
+    if (
+      typeof eventMeta.retentionExpiresAtMs === 'number' &&
+      Number.isFinite(eventMeta.retentionExpiresAtMs) &&
+      effectiveNowMs >= eventMeta.retentionExpiresAtMs
+    ) {
+      this.purgeEventData(params.eventId);
+      return {
+        status: 'unavailable',
+        entries: [],
+        currentPlayer: null,
+        participantCount: null,
+      };
+    }
+
     if (
       params.callerMerchantId &&
       eventMeta.merchantId !== params.callerMerchantId
@@ -440,11 +524,32 @@ export class ResultShardEngine {
     }
     if (
       eventMeta.mode === 'test' &&
-      this.controlState.isTesterRevoked(params.eventId, params.callerUserId)
+      (params.callerAuthorizedEventId !== params.eventId ||
+        this.controlState.isTesterRevoked(params.eventId, params.callerUserId))
     ) {
       throw new QuizRoomError('QZ031', 'not_authorized', 403);
     }
     if (eventMeta.eventStatus === 'cancelled') {
+      return {
+        status: 'unavailable',
+        entries: [],
+        currentPlayer: null,
+        participantCount: null,
+      };
+    }
+
+    // Gate reads on the shared coordinator commit marker (also reflects live
+    // regulatory readiness and post-publication revocations).
+    const committed = this.controlState.getPublishedEvent(params.eventId);
+    if (!committed) {
+      return {
+        status: 'live_hidden',
+        entries: [],
+        currentPlayer: null,
+        participantCount: null,
+      };
+    }
+    if (committed.eventStatus !== 'completed') {
       return {
         status: 'unavailable',
         entries: [],
@@ -517,6 +622,19 @@ export class ResultShardEngine {
       currentPlayer,
       participantCount: eventMeta.participantCount,
     };
+  }
+
+  purgeEventData(eventId: string): void {
+    this.ensureSchemaSync();
+    this.persistence.purgeEventData(eventId);
+  }
+
+  purgeExpiredEvents(nowMs = Date.now()): {
+    purgedEventIds: string[];
+    nextRetentionMs: number | null;
+  } {
+    this.ensureSchemaSync();
+    return this.persistence.purgeExpiredEvents(nowMs);
   }
 
   /**

@@ -19,6 +19,10 @@ vi.mock('@/lib/expo-push', () => ({
   notifyNewReview: vi.fn(() => Promise.resolve()),
 }));
 
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: vi.fn(),
+}));
+
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(),
 }));
@@ -258,10 +262,11 @@ describe('GET /api/reviews response shape', () => {
     vi.clearAllMocks();
   });
 
-  it('uses an explicit review projection instead of selecting every column', async () => {
+  it('uses an explicit review projection on the stateless public client without reading cookies', async () => {
     const supabase = buildReviewsGetSupabase();
-    const supabaseMod = await import('@/lib/supabase/server');
-    vi.mocked(supabaseMod.createClient).mockReturnValue(
+    const publicSupabaseMod = await import('@/lib/supabase/public');
+    const serverSupabaseMod = await import('@/lib/supabase/server');
+    vi.mocked(publicSupabaseMod.createPublicClient).mockReturnValue(
       supabase as unknown as never
     );
 
@@ -272,6 +277,10 @@ describe('GET /api/reviews response shape', () => {
     );
 
     expect(res.status).toBe(200);
+    expect(publicSupabaseMod.createPublicClient).toHaveBeenCalledWith({
+      clientInfo: 'baci-web-public-reviews',
+    });
+    expect(serverSupabaseMod.createClient).not.toHaveBeenCalled();
     expect(supabase._selectCalls).toHaveLength(1);
     expect(supabase._selectCalls[0]?.columns).not.toContain('customer_email');
     expect(supabase._selectCalls[0]?.columns).not.toContain('order_id');

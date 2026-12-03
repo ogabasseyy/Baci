@@ -92,6 +92,7 @@ export function mockFlashListModule(): unknown {
       renderItem?: (info: {
         item: { id: string };
         index: number;
+        target: string;
       }) => React.ReactNode;
       ListEmptyComponent?: React.ReactNode | (() => React.ReactNode);
     }) => {
@@ -109,7 +110,7 @@ export function mockFlashListModule(): unknown {
               React.createElement(
                 View,
                 { key: item.id },
-                renderItem ? renderItem({ item, index }) : null
+                renderItem ? renderItem({ item, index, target: 'Cell' }) : null
               )
             );
 

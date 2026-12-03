@@ -1,5 +1,6 @@
 import type { OxygenRuntimeSnapshot } from '@baci/shared/oxygen';
 import { useEffect, useRef, useState } from 'react';
+import { OxygenClientError } from '@/services/oxygen/errors';
 import type { OxygenWorkflowController } from '@/services/oxygen/workflow';
 import { oxygenPrebookingStep } from './oxygen-checkout-presentation';
 
@@ -40,9 +41,17 @@ export function useOxygenEligibilityProgress(
       void controller.execute({ action: 'refresh_eligibility' }).then(() => {
         const result = controller.getState();
         if (
+          result.error instanceof OxygenClientError &&
+          (result.error.status === 409 || result.error.status === 429)
+        ) {
+          setDelayedWorkflow(snapshot.workflowId);
+          return;
+        }
+        if (
           count === 0 &&
           result.error &&
-          result.snapshot?.state.eligibilityStatus !== 'pending'
+          result.snapshot?.state.eligibilityStatus !== 'pending' &&
+          result.snapshot?.state.eligibilityStatus !== 'failed'
         )
           attempts.current.delete(snapshot.workflowId);
       });

@@ -39,23 +39,37 @@ export function OrderSuccessInvoiceCta({
 }) {
   if (!isAuthed) {
     const recipient = order?.customer_email || 'your email';
+    const guestProformaHref =
+      isInvoice && order?.id && order?.tracking_token && merchantSlug
+        ? `/api/storefront/orders/${order.id}/invoice?merchant_slug=${encodeURIComponent(merchantSlug)}&token=${encodeURIComponent(order.tracking_token)}`
+        : null;
     // Only the proforma lane is delivery-gated: its artifacts build in
     // after(), after the first lookup. Other methods keep their existing
     // copy (unchanged behavior, out of scope for the delivery race).
-    if (isInvoice && !isDelivered) {
-      return (
+    const emailNotice =
+      isInvoice && !isDelivered
+        ? `Your proforma invoice PDF is being prepared — we'll email it to ${recipient} as soon as it's ready.`
+        : isInvoice
+          ? `Your proforma invoice PDF was sent to ${recipient}.`
+          : `Your order confirmation was sent to ${recipient}.`;
+
+    return (
+      <div className="flex flex-col gap-3">
+        {guestProformaHref && (
+          <a
+            href={guestProformaHref}
+            rel="noreferrer"
+            referrerPolicy="no-referrer"
+            className={CTA_CLASS}
+          >
+            <Download size={18} />
+            Download Proforma Invoice PDF
+          </a>
+        )}
         <div className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-store-border bg-store-secondary px-6 py-4 text-sm font-medium text-store-background-text/55">
           <Mail size={18} />
-          {`Your proforma invoice PDF is being prepared — we'll email it to ${recipient} as soon as it's ready.`}
+          {emailNotice}
         </div>
-      );
-    }
-    return (
-      <div className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-store-border bg-store-secondary px-6 py-4 text-sm font-medium text-store-background-text/55">
-        <Mail size={18} />
-        {isInvoice
-          ? `Your proforma invoice PDF was sent to ${recipient}.`
-          : `Your order confirmation was sent to ${recipient}.`}
       </div>
     );
   }

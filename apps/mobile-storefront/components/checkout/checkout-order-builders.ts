@@ -2,7 +2,10 @@ import {
   areLocationStateLabelsEquivalent,
   parseMerchantRateQuoteId,
 } from '@baci/shared/lib';
-import { isProviderStationPickupQuote } from '@/components/checkout/checkout-station-pickup';
+import {
+  getPickupStationMode,
+  isProviderStationPickupQuote,
+} from '@/components/checkout/checkout-station-pickup';
 import { isGiglGoFasterQuote } from '@/components/checkout/checkout-step-helpers';
 import type {
   DeliveryMethod,
@@ -25,6 +28,7 @@ export interface CheckoutSnapshot {
 
 interface BuildOrderRequestParams {
   address: ShippingAddressInput;
+  billingCompanyName?: string;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -172,6 +176,7 @@ export function mapCartItemsToOrderItems(
 
 export function buildCheckoutOrderRequest({
   address,
+  billingCompanyName,
   customerEmail,
   customerName,
   customerPhone,
@@ -200,16 +205,33 @@ export function buildCheckoutOrderRequest({
       (deliveryMethod === 'pickup_station' &&
         isProviderStationPickupQuote(selectedQuote)));
 
+  const isMerchantOfficePickup =
+    deliveryMethod === 'pickup_station' &&
+    !isMerchantRateQuote &&
+    !canUseCarrierQuote &&
+    getPickupStationMode({
+      city: address.city ?? '',
+      deliveryMethod,
+      state: address.state ?? '',
+      stationPickupQuote: selectedQuote,
+    }).usesMerchantPickup;
+
+  const trimmedBillingCompanyName =
+    paymentMethodForOrder === 'invoice' ? billingCompanyName?.trim() || '' : '';
+
   return {
     customer_email: customerEmail,
     customer_name: customerName,
     customer_phone: customerPhone,
+    ...(trimmedBillingCompanyName
+      ? { billing_company_name: trimmedBillingCompanyName }
+      : {}),
     items: mapCartItemsToOrderItems(itemsSnapshot, sharedCartBinding),
     ...(sharedCartBinding ? { shared_cart: sharedCartBinding } : {}),
     subtotal: snapshot.subtotal,
     shipping_fee: snapshot.deliveryFee,
     tax_amount: snapshot.taxAmount,
-    delivery_method: deliveryMethod,
+    delivery_method: isMerchantOfficePickup ? 'pickup' : deliveryMethod,
     ...(deliveryMethod === 'airport' && !isGiglGoFasterQuote(selectedQuote)
       ? { airport_type: 'delivery' as const }
       : {}),

@@ -28,7 +28,11 @@ export async function tryReplaySavingsGoalCreation({
   supabase: SupabaseClient;
 }): Promise<
   | { kind: 'replayed'; response: NextResponse }
-  | { kind: 'continue'; requestFingerprint: string | null }
+  | {
+      kind: 'continue';
+      requestFingerprint: string | null;
+      hasFingerprintMismatch?: true;
+    }
 > {
   const requestFingerprint = goalInput.goalIdempotencyKey
     ? buildGoalRequestFingerprint({
@@ -66,11 +70,16 @@ export async function tryReplaySavingsGoalCreation({
   if (replayResult.error) {
     throw replayResult.error;
   }
-  if (
-    !replayResult.data ||
-    replayResult.data.goal_request_fingerprint !== requestFingerprint
-  ) {
+  const retainedGoal = replayResult.data;
+  if (!retainedGoal || retainedGoal.goal_request_fingerprint == null) {
     return { kind: 'continue', requestFingerprint };
+  }
+  if (retainedGoal.goal_request_fingerprint !== requestFingerprint) {
+    return {
+      kind: 'continue',
+      requestFingerprint,
+      hasFingerprintMismatch: true,
+    };
   }
 
   const walletResult = await supabase
@@ -86,13 +95,13 @@ export async function tryReplaySavingsGoalCreation({
     kind: 'replayed',
     response: NextResponse.json({
       contributionAmount: toSavingsRouteNumber(
-        replayResult.data.contribution_amount
+        retainedGoal.contribution_amount
       ),
-      contributionFrequency: replayResult.data.contribution_frequency,
+      contributionFrequency: retainedGoal.contribution_frequency,
       contributionId: null,
-      currentAmount: toSavingsRouteNumber(replayResult.data.current_amount),
-      goalId: replayResult.data.id,
-      goalStatus: replayResult.data.status,
+      currentAmount: toSavingsRouteNumber(retainedGoal.current_amount),
+      goalId: retainedGoal.id,
+      goalStatus: retainedGoal.status,
       success: true,
       walletBalance: toSavingsRouteNumber(
         walletResult.data?.available_balance ?? 0

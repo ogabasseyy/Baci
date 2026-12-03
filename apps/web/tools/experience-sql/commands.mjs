@@ -3,7 +3,13 @@ export function experienceSqlCommands(requested = []) {
   if (
     requested.some(
       (v) =>
-        !['private-foundation', 'uploads', 'jobs', 'publication'].includes(v)
+        ![
+          'private-foundation',
+          'uploads',
+          'jobs',
+          'publication',
+          'edge-catalog-containment',
+        ].includes(v)
     )
   )
     throw Error('Unknown local SQL suite');
@@ -17,7 +23,14 @@ export function experienceSqlCommands(requested = []) {
           )
         ),
       ]
-    : ['private-foundation', 'upload', 'jobs', 'fixture', 'draft-approval'];
+    : [
+        'private-foundation',
+        'upload',
+        'jobs',
+        'fixture',
+        'draft-approval',
+        'edge-catalog-containment',
+      ];
   return [
     [
       process.execPath,

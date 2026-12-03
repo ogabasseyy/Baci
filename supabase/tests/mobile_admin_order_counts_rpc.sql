@@ -51,15 +51,15 @@ BEGIN
       '{}'::jsonb, '{}'::jsonb);
 
   INSERT INTO public.merchants (
-    id, user_id, email, business_name, slug, is_platform_admin
+    id, user_id, email, business_name, slug, is_platform_admin, plan_tier
   ) VALUES
     (v_merchant_id, v_owner_id, 'order-count-owner@example.com',
-      'Order Count Fixture', 'order-count-fixture', false),
+      'Order Count Fixture', 'order-count-fixture', false, 'pro'),
     (v_other_merchant_id, v_other_owner_id, 'order-count-other@example.com',
-      'Other Order Count Fixture', 'other-order-count-fixture', false),
+      'Other Order Count Fixture', 'other-order-count-fixture', false, 'pro'),
     (v_platform_merchant_id, v_platform_admin_id,
       'order-count-admin@example.com', 'Platform Admin Order Count Fixture',
-      'platform-admin-order-count-fixture', true);
+      'platform-admin-order-count-fixture', true, 'pro');
 
   INSERT INTO public.staff_members (
     merchant_id, user_id, email, name, role, permissions, status

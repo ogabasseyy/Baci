@@ -44,7 +44,21 @@ async function waitForUI(assertion: () => void) {
 }
 
 async function open(fixture: ReturnType<typeof createProviderJourney>) {
-  api.fetch.mockImplementation(fixture.fetch);
+  api.fetch.mockImplementation((url: string, init?: RequestInit) =>
+    url.includes('/residential-context?')
+      ? Promise.resolve(
+          Response.json({
+            address: {
+              street: '4 Example Road',
+              city: 'Ikeja',
+              state: 'Lagos',
+              lga: 'Ikeja',
+              house_number: '4',
+            },
+          })
+        )
+      : fixture.fetch(url, init)
+  );
   vi.useFakeTimers();
   render(<OxygenProviderFlow orderId={fixtureId} productAmount={400000} />);
   await waitForUI(() =>
@@ -81,6 +95,14 @@ it('guides OTP to selfie and runs the nonfinancial eligibility and NIN checks on
   await act(async () => {
     await vi.advanceTimersByTimeAsync(20_000);
   });
+  await waitForUI(() =>
+    expect(
+      screen.getByRole('button', { name: 'Use this as my home address' })
+    ).toBeEnabled()
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Use this as my home address' })
+  );
   await waitForUI(() =>
     expect(
       screen.getByRole('form', { name: 'Choose payment plan' })

@@ -13,6 +13,7 @@ import { getOptionalGestureHandlerRuntime } from '@/lib/optional-gesture-handler
 import { useUIStore } from '@/stores/ui-store';
 import { ChatModal } from './ChatModal';
 import { EDGE_MARGIN, isChatHiddenRoute } from './constants';
+import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import type { ChatWidgetProps } from './types';
 import { useChat } from './use-chat';
@@ -120,7 +121,7 @@ export function ChatWidget({
   const fabContent = (
     <>
       {santaMode ? (
-        <Text style={styles.fabEmoji}>🎅</Text>
+        <SantaAvatar size={38} testID="santa-head-fab" />
       ) : (
         <Ionicons name="sparkles" size={28} color={BRAND.primary} />
       )}

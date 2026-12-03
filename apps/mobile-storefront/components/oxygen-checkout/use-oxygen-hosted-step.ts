@@ -19,8 +19,11 @@ export function useOxygenHostedStep({
   selfieRetryAttempt = 0,
 }: {
   snapshot: OxygenRuntimeSnapshot;
-  client: OxygenClient;
-  controller: OxygenWorkflowController;
+  client: Pick<OxygenClient, 'selfieStatus'>;
+  controller: Pick<
+    OxygenWorkflowController,
+    'execute' | 'refresh' | 'pollHostedStatus' | 'getState'
+  >;
   disabled: boolean;
   ready: boolean;
   paymentUrl?: string;
@@ -34,6 +37,10 @@ export function useOxygenHostedStep({
   const requestedAttempt = useRef<number | null>(null);
   const opened = useRef<string | null>(null);
   const lastStatus = useRef<string | null>(null);
+  const latestRef = useRef({ hosted, snapshot });
+  latestRef.current = { hosted, snapshot };
+  const selfieSyncInFlight = useRef(false);
+  const syncedSelfieWorkflow = useRef<string | null>(null);
   const state = snapshot.state;
   useEffect(() => {
     if (
@@ -78,6 +85,9 @@ export function useOxygenHostedStep({
       !disabled &&
       ready &&
       !requesting &&
+      snapshot.executionEnabled &&
+      !snapshot.pending &&
+      !controller.getState?.()?.error &&
       state.validated &&
       !state.selfieUrl &&
       !state.bookingReference &&
@@ -97,6 +107,8 @@ export function useOxygenHostedStep({
     ready,
     requesting,
     selfieRetryAttempt,
+    snapshot.executionEnabled,
+    snapshot.pending,
     state.validated,
     state.selfieUrl,
     state.bookingReference,
@@ -104,7 +116,15 @@ export function useOxygenHostedStep({
     controller,
   ]);
   useEffect(() => {
+    if (
+      state.kyc?.selfie_status !== 'DONE' &&
+      !selfieSyncInFlight.current &&
+      syncedSelfieWorkflow.current
+    ) {
+      syncedSelfieWorkflow.current = null;
+    }
     if (hosted === 'selfie' && state.kyc?.selfie_status === 'DONE') {
+      syncedSelfieWorkflow.current = snapshot.workflowId;
       setHosted(null);
     } else if (
       !disabled &&
@@ -120,6 +140,7 @@ export function useOxygenHostedStep({
   }, [
     disabled,
     ready,
+    snapshot.workflowId,
     state.validated,
     state.selfieUrl,
     state.kyc?.selfie_status,
@@ -127,31 +148,64 @@ export function useOxygenHostedStep({
   ]);
 
   async function refresh() {
+    const current = latestRef.current;
     if (
-      hosted === 'selfie' &&
-      !snapshot.pending &&
-      snapshot.executionEnabled &&
-      state.kyc?.selfie_status !== 'DONE'
+      current.hosted === 'selfie' &&
+      !current.snapshot.pending &&
+      current.snapshot.executionEnabled &&
+      current.snapshot.state.kyc?.selfie_status !== 'DONE'
     ) {
-      let result: Awaited<ReturnType<OxygenClient['selfieStatus']>>;
+      if (
+        selfieSyncInFlight.current ||
+        syncedSelfieWorkflow.current === current.snapshot.workflowId
+      )
+        return;
+      selfieSyncInFlight.current = true;
       try {
-        result = await client.selfieStatus(snapshot.workflowId);
-      } catch (error) {
-        if (lastStatus.current !== 'status_unavailable') {
-          lastStatus.current = 'status_unavailable';
-          recordOxygenSelfieDiagnostic('status_unavailable');
+        let result: Awaited<ReturnType<OxygenClient['selfieStatus']>>;
+        try {
+          result = await client.selfieStatus(current.snapshot.workflowId);
+        } catch (error) {
+          if (lastStatus.current !== 'status_unavailable') {
+            lastStatus.current = 'status_unavailable';
+            recordOxygenSelfieDiagnostic('status_unavailable');
+          }
+          throw error;
         }
-        throw error;
+        const status = result.confirmed ? 'confirmed' : 'pending';
+        if (lastStatus.current !== status) {
+          lastStatus.current = status;
+          recordOxygenSelfieDiagnostic(status);
+        }
+        if (!result.confirmed) return;
+        const latestSnapshot =
+          controller.getState?.()?.snapshot ?? latestRef.current.snapshot;
+        if (
+          latestSnapshot.workflowId !== current.snapshot.workflowId ||
+          !latestSnapshot.executionEnabled ||
+          latestSnapshot.pending ||
+          latestSnapshot.state.kyc?.selfie_status === 'DONE'
+        ) {
+          if (latestSnapshot.state.kyc?.selfie_status === 'DONE')
+            syncedSelfieWorkflow.current = current.snapshot.workflowId;
+          return;
+        }
+        // Only the authenticated provider read can advance the persisted KYC.
+        // Browser launch or dismissal does not confirm verification.
+        syncedSelfieWorkflow.current = current.snapshot.workflowId;
+        await controller.execute({ action: 'refresh_kyc' });
+        const after = controller.getState?.();
+        if (
+          !after ||
+          after.error ||
+          after.snapshot?.state.kyc?.selfie_status !== 'DONE'
+        ) {
+          syncedSelfieWorkflow.current = null;
+        }
+        return;
+      } finally {
+        selfieSyncInFlight.current = false;
       }
-      const status = result.confirmed ? 'confirmed' : 'pending';
-      if (lastStatus.current !== status) {
-        lastStatus.current = status;
-        recordOxygenSelfieDiagnostic(status);
-      }
-      // Only the authenticated provider read can advance the persisted KYC.
-      // Browser launch or dismissal does not confirm verification.
-      if (result.confirmed) await controller.execute({ action: 'refresh_kyc' });
-      return;
     }
     await controller.pollHostedStatus();
   }

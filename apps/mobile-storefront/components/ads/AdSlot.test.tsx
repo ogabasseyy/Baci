@@ -28,6 +28,7 @@ jest.mock('react-native-google-mobile-ads', () => ({
   BannerAd: 'BannerAd',
   BannerAdSize: {
     ANCHORED_ADAPTIVE_BANNER: 'anchored-adaptive-banner',
+    INLINE_ADAPTIVE_BANNER: 'inline-adaptive-banner',
   },
 }));
 jest.mock('@/services/analytics-core', () => ({
@@ -89,6 +90,25 @@ describe('AdSlot', () => {
     ).not.toBe(true);
     expect(screen.getByText('Sponsored')).toBeTruthy();
     expect(screen.getByTestId('ad-slot-cart-mpu')).toBeTruthy();
+    setAdsEnabled(ORIGINAL_ENV);
+  });
+
+  it('uses INLINE_ADAPTIVE_BANNER for inline placements and ANCHORED_ADAPTIVE_BANNER for edge slots', () => {
+    setAdsEnabled('true');
+    const { unmount } = render(<AdSlot placement="PRODUCT_GRID_IN_FEED" />);
+    measureSlot('ad-slot-product-grid-in-feed', 360);
+    expect(
+      (screen.UNSAFE_getByType('BannerAd' as never).props as { size: string })
+        .size
+    ).toBe('inline-adaptive-banner');
+    unmount();
+
+    render(<AdSlot placement="FOOTER_ANCHOR" />);
+    measureSlot('ad-slot-footer-anchor', 360);
+    expect(
+      (screen.UNSAFE_getByType('BannerAd' as never).props as { size: string })
+        .size
+    ).toBe('anchored-adaptive-banner');
     setAdsEnabled(ORIGINAL_ENV);
   });
 
@@ -263,9 +283,6 @@ describe('AdSlot', () => {
   });
 
   it('suspends slots behind the chat modal even while the route stays focused', () => {
-    // Regression: the full-screen chat modal leaves the Expo route
-    // focused, so focus alone cannot stop banners refreshing behind chat
-    // — including drawer-owned slots, which chat covers too.
     setAdsEnabled('true');
     mockIsChatOpen = true;
     try {

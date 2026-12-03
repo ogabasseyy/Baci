@@ -364,7 +364,7 @@ describe('PaymentStep', () => {
       expect(screen.queryByText('Bank Transfer')).not.toBeInTheDocument();
     });
 
-    it('shows Juicyway when enabled in feature settings', () => {
+    it('shows Pay with Crypto when Juicyway is enabled in feature settings', () => {
       // Arrange
       const merchant = {
         feature_settings: { juicyway_enabled: true } as FeatureSettings,
@@ -374,11 +374,12 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       // Assert
-      expect(screen.getByText('Juicyway')).toBeInTheDocument();
+      expect(screen.getByText('Pay with Crypto')).toBeInTheDocument();
+      expect(screen.queryByText('Juicyway')).not.toBeInTheDocument();
       expect(screen.getByTestId('juicyway-logo')).toBeInTheDocument();
     });
 
-    it('hides Juicyway when not enabled in feature settings', () => {
+    it('hides Pay with Crypto when Juicyway is not enabled in feature settings', () => {
       // Arrange
       const merchant = {
         feature_settings: { juicyway_enabled: false } as FeatureSettings,
@@ -388,7 +389,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       // Assert
-      expect(screen.queryByText('Juicyway')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Crypto')).not.toBeInTheDocument();
     });
 
     it('shows Pay on Delivery when enabled in feature settings', () => {

@@ -261,4 +261,15 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
+
+  @media (prefers-color-scheme: dark) {
+    .storefront-variant-ogabassey.storefront-mode-system
+      :is(
+        [data-ogabassey-pdp-server-details-eyebrow],
+        .ogabassey-pdp-semantic-card__link,
+        .ogabassey-pdp-semantic-card-grid__eyebrow
+      ) {
+      color: var(--storefront-dark-accent, var(--store-primary, #d62027));
+    }
+  }
 }

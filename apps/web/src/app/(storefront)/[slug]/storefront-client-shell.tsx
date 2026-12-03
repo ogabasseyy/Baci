@@ -2,6 +2,7 @@
 
 import type React from 'react';
 import { useState } from 'react';
+import { StorefrontShellAnalyticsProvider } from '@/components/analytics/storefront-shell-analytics-context';
 import { ChatwootWidget } from '@/components/storefront/chatwoot-widget';
 import { OgabasseyLayoutProviders } from '@/components/storefront/ogabassey/storefront-layout-providers';
 import type { StorefrontAppearance } from '@/components/storefront/storefront-appearance';
@@ -67,20 +68,28 @@ export function StorefrontClientShell({
             merchantSlug={merchantSlug}
             sharedCartAccountsEnabled={
               merchant
-                ? merchantHasFeature(merchant, 'shared_cart_accounts')
+                ? merchantHasFeature(merchant, 'shared_cart') &&
+                  merchantHasFeature(merchant, 'shared_cart_accounts')
                 : false
             }
             sharedCartEnabled={
-              merchant ? merchantHasFeature(merchant, 'shared_cart') : false
+              merchant
+                ? merchantHasFeature(merchant, 'shared_cart') ||
+                  merchantHasFeature(merchant, 'edge_anonymous_cart')
+                : false
             }
             sharedCartRealtimeEnabled={
               merchant
-                ? merchantHasFeature(merchant, 'shared_cart_realtime')
+                ? merchantHasFeature(merchant, 'shared_cart') &&
+                  merchantHasFeature(merchant, 'shared_cart_realtime')
                 : false
             }
           >
             <OgabasseyLayoutProviders enabled={enableOgabasseyProviders}>
-              <ChatwootWidget config={readyState?.chatwootConfig ?? null}>
+              <ChatwootWidget
+                config={readyState?.chatwootConfig ?? null}
+                configPending={bridgeState === null}
+              >
                 <StorefrontRouteChromeBody
                   bridgeState={bridgeState}
                   dynamicSlot={dynamicSlot}
@@ -88,7 +97,9 @@ export function StorefrontClientShell({
                   headerSlot={headerSlot}
                   shellSnapshot={shellSnapshot}
                 >
-                  {children}
+                  <StorefrontShellAnalyticsProvider>
+                    {children}
+                  </StorefrontShellAnalyticsProvider>
                 </StorefrontRouteChromeBody>
               </ChatwootWidget>
             </OgabasseyLayoutProviders>

@@ -1,5 +1,4 @@
 import { DEFAULT_BLOG_MEDIA_CDN_ORIGIN } from '@/config/cdn';
-import { env } from '@/env';
 import {
   type BlogStorageScope,
   extractManagedBlogStoragePath,
@@ -13,9 +12,9 @@ export { getBlogCacheTag } from '@/lib/blog-cache-tags';
 // Discover-readiness accept default-CDN images under an override,
 // so OG must too or published posts lose their social preview.
 const trustedOriginCandidates = [
-  env.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN,
+  process.env.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN,
   DEFAULT_BLOG_MEDIA_CDN_ORIGIN,
-  env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.NEXT_PUBLIC_SUPABASE_URL,
 ];
 
 const TRUSTED_OG_IMAGE_ORIGINS = new Set(

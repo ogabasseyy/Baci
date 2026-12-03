@@ -26,6 +26,7 @@ export const imeiCheckSchema = z
       .enum(['store_credit', 'piggyvest_wallet'])
       .optional()
       .default('store_credit'),
+    paymentCurrency: z.enum(['NGN', 'USDT']).optional().default('NGN'),
     tier: z
       .string()
       .default('full')
@@ -37,6 +38,16 @@ export const imeiCheckSchema = z
       ),
   })
   .superRefine((value, context) => {
+    if (
+      value.paymentCurrency === 'USDT' &&
+      value.paymentMethod !== 'store_credit'
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'USDT is only supported with store wallet payments',
+        path: ['paymentCurrency'],
+      });
+    }
     if (
       value.device &&
       isImeiServiceTierKey(value.tier) &&

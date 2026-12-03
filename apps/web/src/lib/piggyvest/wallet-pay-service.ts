@@ -245,5 +245,9 @@ export function walletPayDelivery(runtime: WalletPayRuntime) {
       worker.isImeiDelivered(operationId),
     vtuDeliveryState: (operationId: string) =>
       worker.vtuDeliveryState(operationId),
+    failPetrockImei: (lookupId: string, leaseToken: string | null) =>
+      worker.failPetrockImei(lookupId, leaseToken),
+    isPetrockInFlight: (operationId: string) =>
+      worker.isPetrockInFlight(operationId),
   };
 }

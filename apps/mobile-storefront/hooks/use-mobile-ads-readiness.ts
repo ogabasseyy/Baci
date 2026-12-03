@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { isQuizMobileAdsAvailable } from '@/components/quiz/is-quiz-mobile-ads-available';
+import { attAuthorizationGate } from '@/lib/att-authorization-gate';
 import { initializeQuizMobileAds } from '@/services/initialize-quiz-mobile-ads';
+import { useCustomerAgeVerified } from './use-customer-age-verified';
 
 export interface MobileAdsReadiness {
   /** UMP consent resolved and the shopper can be served ads. */
@@ -11,8 +13,9 @@ export interface MobileAdsReadiness {
 
 interface UseMobileAdsReadinessOptions {
   /**
-   * Only a locally validated adult DOB may opt out of under-age treatment.
-   * Defaults to the protective under-age request configuration.
+   * Optional override for 18+ verification. When omitted, resolves reactively
+   * from the signed-in customer's stored date of birth so verified 18+ shoppers
+   * never overwrite the SDK back to under-age mode.
    */
   ageVerified?: boolean;
   /** Build-time placement gate (e.g. `EXPO_PUBLIC_MOBILE_ADS_ENABLED`). */
@@ -26,26 +29,34 @@ const NOT_READY: MobileAdsReadiness = {
 
 /**
  * Shared consent readiness for the general ad placements (banners and
- * interstitials outside the quiz rewarded flow). Gathers UMP consent once,
- * applies the protective under-age request configuration, and initializes
- * the native SDK — mirroring the quiz flow — so no banner or interstitial
- * requests Google ads before consent is gathered. Render nothing until
+ * interstitials outside the quiz rewarded flow). Waits for any active iOS ATT
+ * prompt to settle, gathers UMP consent once, applies the appropriate age/rating
+ * request configuration, and initializes the native SDK. Render nothing until
  * `canRequestAds` is true.
  */
 export function useMobileAdsReadiness({
-  ageVerified = false,
+  ageVerified,
   enabled,
 }: UseMobileAdsReadinessOptions): MobileAdsReadiness {
+  const customerAgeVerified = useCustomerAgeVerified();
+  const isAttPending = useSyncExternalStore(
+    attAuthorizationGate.subscribe,
+    attAuthorizationGate.isPending,
+    attAuthorizationGate.isPending
+  );
+  const resolvedAgeVerified = ageVerified ?? customerAgeVerified;
   const [readiness, setReadiness] = useState<MobileAdsReadiness>(NOT_READY);
 
   useEffect(() => {
-    if (!enabled || !isQuizMobileAdsAvailable()) {
+    if (!enabled || isAttPending || !isQuizMobileAdsAvailable()) {
       setReadiness(NOT_READY);
       return;
     }
     setReadiness(NOT_READY);
     const controller = new AbortController();
-    void initializeQuizMobileAds(controller.signal, { ageVerified })
+    void initializeQuizMobileAds(controller.signal, {
+      ageVerified: resolvedAgeVerified,
+    })
       .then((result) => {
         if (!controller.signal.aborted) {
           setReadiness({
@@ -62,7 +73,7 @@ export function useMobileAdsReadiness({
     return () => {
       controller.abort();
     };
-  }, [ageVerified, enabled]);
+  }, [enabled, isAttPending, resolvedAgeVerified]);
 
-  return readiness;
+  return !enabled || isAttPending ? NOT_READY : readiness;
 }

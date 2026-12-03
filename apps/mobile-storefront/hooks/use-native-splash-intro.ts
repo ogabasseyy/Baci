@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import SplashMotion from 'react-native-splash-motion';
 import { recordCrashBreadcrumb } from '@/lib/crash-diagnostics';
+import { getSplashMotion } from '@/lib/splash-motion';
 import { markStartupTiming } from '@/lib/startup-timing';
 import { SPLASH_TIMEOUT_MS } from './splash-constants';
 
@@ -18,8 +18,9 @@ export function useNativeSplashIntro(initialVisible: boolean) {
     let active = true;
     if (!promiseRef.current) {
       try {
-        if (typeof SplashMotion.waitForIntro === 'function') {
-          promiseRef.current = Promise.resolve(SplashMotion.waitForIntro());
+        const splashMotion = getSplashMotion();
+        if (splashMotion && typeof splashMotion.waitForIntro === 'function') {
+          promiseRef.current = Promise.resolve(splashMotion.waitForIntro());
         } else {
           recordCrashBreadcrumb('root_layout:native_intro_api_unavailable');
           promiseRef.current = Promise.resolve(false);

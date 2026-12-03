@@ -1,4 +1,4 @@
-import { PLATFORM_ROOT_ROUTE_SEGMENTS } from '@/lib/posthog/platform-root-routes';
+import { PLATFORM_ROOT_ROUTE_SEGMENTS } from '@/lib/posthog/platform-root-route-segments';
 
 const PLATFORM_PATH_MODE_HOSTS = new Set([
   '127.0.0.1',

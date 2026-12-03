@@ -228,4 +228,32 @@ describe('REDVAULT availability', () => {
       vi.useRealTimers();
     }
   });
+  it('defers fetching while session loading is in flight so mount performs a single non-aborted fetch', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ available: true, reason: 'private_live_pilot' })
+      );
+    vi.stubGlobal('fetch', request);
+    const { result, rerender } = renderHook(
+      ({ status, deferFetch }: { status: string; deferFetch: boolean }) =>
+        useRedvaultPaymentAvailability(
+          merchant,
+          product,
+          `:${status}:1:cart`,
+          '::cart',
+          deferFetch
+        ),
+      { initialProps: { status: 'loading', deferFetch: true } }
+    );
+    expect(request).not.toHaveBeenCalled();
+    expect(result.current.available).toBe(false);
+
+    rerender({ status: 'guest', deferFetch: false });
+    await waitFor(() => expect(result.current.available).toBe(true));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect((request.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(
+      false
+    );
+  });
 });

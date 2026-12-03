@@ -1,12 +1,31 @@
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getStoredConsent } from '@/lib/consent-mode';
 import { useCookieConsentController } from './use-cookie-consent-controller';
+
+const mocks = vi.hoisted(() => ({
+  waitForLcpWindowEnd: vi.fn(async () => undefined),
+}));
+
+vi.mock('@/lib/posthog/wait-for-lcp', () => ({
+  waitForLcpWindowEnd: mocks.waitForLcpWindowEnd,
+}));
+
+async function settlePromptDelay() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+  act(() => {
+    vi.advanceTimersByTime(6000);
+  });
+}
 
 describe('useCookieConsentController', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.useFakeTimers();
+    mocks.waitForLcpWindowEnd.mockReset();
+    mocks.waitForLcpWindowEnd.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -16,12 +35,12 @@ describe('useCookieConsentController', () => {
     vi.useRealTimers();
   });
 
-  it('persists edited categories and publishes only the saved choice', () => {
+  it('persists edited categories and publishes only the saved choice', async () => {
     const onConsent = vi.fn();
     window.addEventListener('cookie-consent-updated', onConsent);
     try {
       const { result } = renderHook(useCookieConsentController);
-      act(() => vi.advanceTimersByTime(1000));
+      await settlePromptDelay();
       expect(result.current.isVisible).toBe(true);
       act(() => {
         result.current.setShowDetails(true);
@@ -55,7 +74,7 @@ describe('useCookieConsentController', () => {
     }
   });
 
-  it('retains the prompt without granting consent after a failed write and permits retry', () => {
+  it('retains the prompt without granting consent after a failed write and permits retry', async () => {
     const gtag = vi.fn();
     vi.stubGlobal('gtag', gtag);
     const writeConsent = vi
@@ -64,7 +83,7 @@ describe('useCookieConsentController', () => {
         throw new DOMException('Storage full', 'QuotaExceededError');
       });
     const { result } = renderHook(useCookieConsentController);
-    act(() => vi.advanceTimersByTime(1000));
+    await settlePromptDelay();
     act(() => result.current.acceptAll());
     expect(result.current.hasStorageError).toBe(true);
     expect(result.current.isVisible).toBe(true);
@@ -90,12 +109,12 @@ describe('useCookieConsentController', () => {
     );
   });
 
-  it('offers consent when reading storage is denied', () => {
+  it('offers consent when reading storage is denied', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('Storage denied', 'SecurityError');
     });
     const { result } = renderHook(useCookieConsentController);
-    act(() => vi.advanceTimersByTime(1000));
+    await settlePromptDelay();
     expect(result.current.isVisible).toBe(true);
     expect(result.current.preferences).toMatchObject({
       analytics: false,
@@ -113,24 +132,82 @@ describe('useCookieConsentController', () => {
       functional: true,
     }),
     JSON.stringify({ analytics: true }),
-  ])('offers a fresh prompt for invalid stored preferences %s', (saved) => {
+  ])('offers a fresh prompt for invalid stored preferences %s', async (saved) => {
     localStorage.setItem('baci-cookie-consent', saved);
     const { result } = renderHook(useCookieConsentController);
-    act(() => vi.advanceTimersByTime(1000));
+    await settlePromptDelay();
     expect(result.current.isVisible).toBe(true);
     expect(result.current.preferences.marketing).toBe(false);
   });
 
-  it('cancels the pending prompt timer on unmount', () => {
+  it('waits for LCP window end plus 6000ms on cold loads', async () => {
+    let resolveLcp: () => void = () => undefined;
+    mocks.waitForLcpWindowEnd.mockReturnValueOnce(
+      new Promise<undefined>((resolve) => {
+        resolveLcp = () => resolve(undefined);
+      })
+    );
+
+    const { result } = renderHook(useCookieConsentController);
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(result.current.isVisible).toBe(false);
+
+    await act(async () => {
+      resolveLcp();
+      await Promise.resolve();
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(5999);
+    });
+    expect(result.current.isVisible).toBe(false);
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current.isVisible).toBe(true);
+  });
+
+  it('waits for the first click to complete instead of mounting synchronously on pointerdown', () => {
+    mocks.waitForLcpWindowEnd.mockReturnValueOnce(new Promise(() => undefined));
+
+    const { result } = renderHook(useCookieConsentController);
+    expect(result.current.isVisible).toBe(false);
+
+    // pointerdown must NOT mount the fixed bottom banner synchronously or it
+    // would intercept the completing pointerup/click on a bottom control.
+    act(() => {
+      fireEvent.pointerDown(window);
+    });
+    expect(result.current.isVisible).toBe(false);
+
+    act(() => {
+      fireEvent.click(window);
+    });
+    expect(result.current.isVisible).toBe(false);
+
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(result.current.isVisible).toBe(true);
+  });
+
+  it('cancels the pending prompt timer on unmount', async () => {
     const { unmount } = renderHook(useCookieConsentController);
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(vi.getTimerCount()).toBe(1);
     unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('cancels the pending exit timer on unmount', () => {
+  it('cancels the pending exit timer on unmount', async () => {
     const { result, unmount } = renderHook(useCookieConsentController);
-    act(() => vi.advanceTimersByTime(1000));
+    await settlePromptDelay();
     const schedule = vi.spyOn(window, 'setTimeout');
     const cancel = vi.spyOn(window, 'clearTimeout');
     act(() => result.current.acceptAll());

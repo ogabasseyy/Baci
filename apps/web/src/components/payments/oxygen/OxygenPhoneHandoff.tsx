@@ -21,6 +21,7 @@ export function OxygenPhoneHandoff({
   const [handoff, setHandoff] = useState<z.infer<typeof schema> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [unavailable, setUnavailable] = useState(false);
   const [now, setNow] = useState(Date.now());
   const alive = useRef(true);
   const locked = useRef(false);
@@ -41,6 +42,7 @@ export function OxygenPhoneHandoff({
   });
   useEffect(() => {
     void workflowId;
+    setUnavailable(false);
     void prepareRequest.current();
   }, [workflowId]);
   async function prepare() {
@@ -48,6 +50,7 @@ export function OxygenPhoneHandoff({
     locked.current = true;
     setBusy(true);
     setError('');
+    setUnavailable(false);
     setHandoff(null);
     try {
       const response = await fetchWithCsrf(
@@ -59,6 +62,23 @@ export function OxygenPhoneHandoff({
           signal: AbortSignal.timeout(30_000),
         }
       );
+      if (response.status === 404) {
+        if (alive.current) {
+          setUnavailable(true);
+          setError(
+            'Phone QR verification isn’t available right now. Your application is saved—use this device’s camera instead.'
+          );
+        }
+        return;
+      }
+      if (response.status === 429) {
+        if (alive.current) {
+          setError(
+            'Too many QR requests. Wait a minute before trying again, or use this device’s camera instead.'
+          );
+        }
+        return;
+      }
       if (!response.ok) throw new Error('Unavailable');
       const result = schema.parse(await response.json());
       if (alive.current) {
@@ -118,11 +138,13 @@ export function OxygenPhoneHandoff({
                 <p className="max-w-48 text-sm text-gray-500">
                   {expired
                     ? 'This QR has expired. Get a fresh one to continue.'
-                    : error
-                      ? 'We couldn’t prepare your QR.'
-                      : 'Preparing your secure QR…'}
+                    : unavailable
+                      ? 'Phone QR verification isn’t available right now.'
+                      : error
+                        ? 'We couldn’t prepare your QR.'
+                        : 'Preparing your secure QR…'}
                 </p>
-                {(expired || error) && (
+                {(expired || (error && !unavailable)) && (
                   <button
                     type="button"
                     onClick={() => void prepare()}

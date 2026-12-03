@@ -853,6 +853,15 @@ describe('Queue consumer and Demo UI / Telemetry routes', () => {
         entry.engine.materializeResultsBatch(eventMeta, records);
         return Promise.resolve();
       },
+      publishEventCommitMarker: (eventId: string, ms: number) => {
+        controlState.applySnapshot({
+          ...createEmptyControlState(ms, controlState.getVersion() + 1),
+          publishedEvents: {
+            [eventId]: { publishedAtMs: ms, eventStatus: 'completed' },
+          },
+        });
+        return Promise.resolve();
+      },
       markRoundReconciled: (eventId: string, ms: number) => {
         demoState.markRoundReconciled(eventId, ms);
         return Promise.resolve();

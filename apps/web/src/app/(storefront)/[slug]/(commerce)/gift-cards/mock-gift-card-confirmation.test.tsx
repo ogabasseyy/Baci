@@ -7,8 +7,8 @@ it('shows a synthetic voucher only after simulated confirmation and delivery', a
     <MockGiftCardConfirmation
       quote={{
         id: 'fixture',
-        cardId: '2844',
-        totalKobo: 1673573,
+        cardId: '3633',
+        totalKobo: 705024,
         expiresAt: Date.now() + 60_000,
       }}
     />

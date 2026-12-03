@@ -70,3 +70,26 @@ it('labels the UBA confirmation while keeping delivery validation', () => {
   rerender(<DesktopCheckoutActions {...props} isDeliveryValid />);
   expect(action).toBeEnabled();
 });
+
+it('wires id, name, and label association on the desktop newsletter opt-in checkbox', () => {
+  render(
+    <DesktopCheckoutActions
+      hasUser={false}
+      newsletterOptIn={false}
+      setNewsletterOptIn={vi.fn()}
+      handlePlaceOrder={vi.fn()}
+      isProcessing={false}
+      isDeliveryValid
+      remainingAmount={1000}
+      paymentMethod="paystack"
+      redvaultOrderReady={false}
+      isPayForMeValid
+    />
+  );
+
+  const checkbox = screen.getByLabelText(
+    /Email me with exclusive offers and new product drops/i
+  );
+  expect(checkbox).toHaveAttribute('id', 'newsletter-summary-opt-in');
+  expect(checkbox).toHaveAttribute('name', 'newsletterOptIn');
+});

@@ -14,7 +14,63 @@ case "$operation" in
     umask 077
     mkdir -p "$GRADLE_RELEASE_HOME"
     chmod 700 "$GRADLE_RELEASE_HOME"
+    cat > "$GRADLE_RELEASE_HOME/gradle.properties" <<'EOF'
+org.gradle.caching=true
+org.gradle.parallel=true
+EOF
+    chmod 600 "$GRADLE_RELEASE_HOME/gradle.properties"
     printf 'GRADLE_USER_HOME=%s\n' "$GRADLE_RELEASE_HOME" >> "$GITHUB_ENV"
+    ;;
+  configure-ccache)
+    if [[ "${RUNNER_TEMP:-}" != /*/_temp ]]; then
+      echo "::error::Expected an absolute runner-owned _temp directory" >&2
+      exit 1
+    fi
+    RUNNER_STATE_DIR="$(dirname "$RUNNER_TEMP")"
+    CCACHE_RELEASE_DIR="$RUNNER_STATE_DIR/ccache"
+    umask 077
+    mkdir -p "$CCACHE_RELEASE_DIR"
+    chmod 700 "$CCACHE_RELEASE_DIR"
+    CCACHE_BIN="$(command -v ccache || true)"
+    if [ -z "$CCACHE_BIN" ] && [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ]; then
+      CCACHE_VERSION="4.14.4"
+      CCACHE_SHA256="0bc8e7d2f7f23a9c31d824955d51e6b61eb4ffbe32ae2615696769d87c3a07a2"
+      CCACHE_INSTALL_DIR="$RUNNER_STATE_DIR/ccache-bin/$CCACHE_VERSION"
+      if [ ! -x "$CCACHE_INSTALL_DIR/ccache" ]; then
+        CCACHE_TMP="$(mktemp -d "${RUNNER_TEMP}/ccache-install.XXXXXX")"
+        if curl --fail --location --retry 3 --retry-all-errors \
+          --connect-timeout 10 --max-time 60 \
+          "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-linux-x86_64-musl-static.tar.gz" \
+          --output "$CCACHE_TMP/ccache.tar.gz" &&
+          printf '%s  %s\n' "$CCACHE_SHA256" "$CCACHE_TMP/ccache.tar.gz" | sha256sum --check &&
+          tar -xzf "$CCACHE_TMP/ccache.tar.gz" --strip-components=1 -C "$CCACHE_TMP" &&
+          [ -x "$CCACHE_TMP/ccache" ]; then
+          mkdir -p "$CCACHE_INSTALL_DIR"
+          mv "$CCACHE_TMP/ccache" "$CCACHE_INSTALL_DIR/ccache"
+          chmod 755 "$CCACHE_INSTALL_DIR/ccache"
+        else
+          echo "::warning::ccache bootstrap unavailable; continuing without C++ compiler cache"
+        fi
+        rm -rf "$CCACHE_TMP"
+      fi
+      if [ -x "$CCACHE_INSTALL_DIR/ccache" ]; then
+        echo "$CCACHE_INSTALL_DIR" >> "$GITHUB_PATH"
+        CCACHE_BIN="$CCACHE_INSTALL_DIR/ccache"
+      fi
+    fi
+    if [ -n "$CCACHE_BIN" ]; then
+      {
+        printf 'CCACHE_DIR=%s\n' "$CCACHE_RELEASE_DIR"
+        printf 'CCACHE_BASEDIR=%s\n' "$RUNNER_STATE_DIR"
+        printf 'CCACHE_NOHASHDIR=true\n'
+        printf 'CCACHE_COMPILERCHECK=content\n'
+        printf 'CCACHE_SLOPPINESS=file_macro,time_macros,include_file_mtime,include_file_ctime\n'
+        printf 'CCACHE_MAXSIZE=10G\n'
+        printf 'CCACHE_COMPRESS=true\n'
+        printf 'BACI_HERMES_CCACHE=1\n'
+      } >> "$GITHUB_ENV"
+      "$CCACHE_BIN" --zero-stats >/dev/null 2>&1 || true
+    fi
     ;;
   expose-posthog-cli)
     POSTHOG_CLI_BIN="$GITHUB_WORKSPACE/node_modules/.bin/posthog-cli"
@@ -35,33 +91,7 @@ case "$operation" in
     # meta-hermes-*. RN 0.86 only strips the former, leaving CMakeLists.txt
     # one directory too deep. Keep accepting both archive names.
     HERMES_GRADLE="$GITHUB_WORKSPACE/node_modules/react-native/ReactAndroid/hermes-engine/build.gradle.kts"
-    node - "$HERMES_GRADLE" <<'NODE'
-const fs = require('node:fs');
-const file = process.argv[2];
-const original = 'if (this.path.startsWith("facebook-hermes-")) {';
-const updated = 'if (this.path.startsWith("facebook-hermes-") || this.path.startsWith("meta-hermes-")) {';
-const content = fs.readFileSync(file, 'utf8');
-const count = (text) => content.split(text).length - 1;
-if (count(updated) === 1 && count(original) === 0) process.exit(0);
-if (count(original) !== 1 || count(updated) !== 0) {
-  throw new Error('Unexpected Hermes archive extraction rule');
-}
-// Replace the file atomically: pnpm may hard-link dependency files to its
-// shared store, which must not be modified by this release-only workaround.
-const temporary = `${file}.${process.pid}.tmp`;
-let wroteTemporary = false;
-try {
-  fs.writeFileSync(temporary, content.replace(original, updated), {
-    mode: fs.statSync(file).mode & 0o777,
-    flag: 'wx',
-  });
-  wroteTemporary = true;
-  fs.renameSync(temporary, file);
-  wroteTemporary = false;
-} finally {
-  if (wroteTemporary) fs.rmSync(temporary, { force: true });
-}
-NODE
+    node "$release_script_dir/patch-hermes-gradle.mjs" "$HERMES_GRADLE"
     ;;
   link-cmdline-tools-latest)
     SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/.android/sdk}}"
@@ -137,26 +167,40 @@ NODE
     echo "ANDROID_STOREFRONT_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
     ;;
   build-native|build)
+    ANDROID_RELEASE_ABIS="${ANDROID_RELEASE_ABIS:-armeabi-v7a,arm64-v8a}"
     if [ "$operation" = build-native ]; then
       # Compile the included source build before the app's packaging budget.
       GRADLE_TASKS=":react-native:packages:react-native:ReactAndroid:assembleRelease :react-native:packages:react-native:ReactAndroid:hermes-engine:assembleRelease"
     else
       GRADLE_TASKS="app:bundleRelease"
     fi
-    GRADLE_ARGS="$GRADLE_TASKS -x lint -x lintVitalAnalyzeRelease -x test --configure-on-demand --build-cache --max-workers=2 --no-daemon --stacktrace"
+    GRADLE_ARGS="$GRADLE_TASKS -PreactNativeArchitectures=$ANDROID_RELEASE_ABIS -x lint -x lintVitalAnalyzeRelease -x test --configure-on-demand --build-cache --max-workers=2 --no-daemon --stacktrace"
     # shellcheck disable=SC2086
     ./gradlew $GRADLE_ARGS
+    if [ "$operation" = build-native ] && command -v ccache >/dev/null 2>&1; then
+      ccache --show-stats || true
+    fi
     if [ "$operation" = build ]; then
       release_bundle="app/build/outputs/bundle/release/app-release.aab"
       if [ ! -f "$release_bundle" ]; then
         echo "::error::Expected the release bundle at $release_bundle after app:bundleRelease" >&2
         exit 1
       fi
-      node "$release_script_dir/android-native-library-check.mjs" "$release_bundle"
+      node "$release_script_dir/android-native-library-check.mjs" "$release_bundle" --abis "$ANDROID_RELEASE_ABIS"
     fi
     ;;
   upload-guard)
-    CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+    if [ -n "${GITHUB_TOKEN:-}" ]; then
+      AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\r\n')"
+      CURRENT_MAIN_SHA="$(
+        GIT_CONFIG_COUNT=1 \
+        GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+        GIT_CONFIG_VALUE_0="$AUTH_HEADER" \
+        git ls-remote origin refs/heads/main | cut -f1
+      )"
+    else
+      CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+    fi
     if [ -z "$CURRENT_MAIN_SHA" ]; then
       echo "::error::Unable to determine current main HEAD"
       exit 1

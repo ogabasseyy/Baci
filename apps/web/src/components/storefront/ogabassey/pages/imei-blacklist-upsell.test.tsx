@@ -128,6 +128,7 @@ describe('blacklist result upsell', () => {
       expect.any(String),
       'ogabassey',
       'smartphone',
+      'NGN',
     ]);
     await waitFor(() =>
       expect(
@@ -249,6 +250,7 @@ describe('blacklist result upsell', () => {
       expect.any(String),
       'ogabassey',
       'smartphone',
+      'NGN',
     ]);
   });
 

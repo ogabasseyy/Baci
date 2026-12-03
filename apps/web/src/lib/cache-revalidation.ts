@@ -14,6 +14,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { after } from 'next/server';
 
 export { revalidateCategories } from '@/lib/revalidate-categories';
+export { revalidatePlatformBlog } from '@/lib/revalidate-platform-blog';
 
 import {
   type BlogRevalidationOptions,
@@ -22,13 +23,6 @@ import {
 import { purgeCloudflareUrls } from '@/lib/cloudflare-purge';
 import { buildMerchantPublicationDataCacheTags } from '@/lib/merchant-publication-data-cache-tags';
 import { normalizeMerchantId } from '@/lib/normalize-merchant-id';
-import {
-  getPlatformBlogPostCacheTag,
-  PLATFORM_BLOG_CACHE_TAG,
-  PLATFORM_BLOG_FEED_CACHE_TAG,
-  PLATFORM_BLOG_LIST_CACHE_TAG,
-  PLATFORM_BLOG_SITEMAP_CACHE_TAG,
-} from '@/lib/platform-blog';
 import { productCacheRevalidation } from '@/lib/product-cache-revalidation';
 import { buildStorefrontBlogPurgeUrls } from '@/lib/storefront-purge-urls';
 import {
@@ -229,24 +223,6 @@ export function revalidateBlogPosts(
   } catch (error) {
     console.warn('Skipped Cloudflare blog purge scheduling', { error });
   }
-}
-
-export function revalidatePlatformBlog(slug?: string) {
-  revalidateTag(PLATFORM_BLOG_CACHE_TAG, 'merchant');
-  revalidateTag(PLATFORM_BLOG_LIST_CACHE_TAG, 'merchant');
-  revalidateTag(PLATFORM_BLOG_SITEMAP_CACHE_TAG, 'merchant');
-  revalidateTag(PLATFORM_BLOG_FEED_CACHE_TAG, 'merchant');
-
-  const normalizedSlug = slug?.trim().toLowerCase();
-  if (normalizedSlug) {
-    revalidateTag(getPlatformBlogPostCacheTag(normalizedSlug), 'merchant');
-    revalidatePath(`/blog/${normalizedSlug}`);
-    revalidatePath(`/blog/${normalizedSlug}/opengraph-image`);
-  }
-
-  revalidatePath('/blog');
-  revalidatePath('/blog/feed.xml');
-  revalidatePath('/sitemap.xml');
 }
 
 /**

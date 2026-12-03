@@ -1,4 +1,4 @@
-import { useIsFocused } from 'expo-router';
+import * as expoRouter from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { PaidEvent } from 'react-native-google-mobile-ads';
@@ -28,6 +28,19 @@ type AdSlotProps = {
    */
   visibleWhileDrawerOpen?: boolean;
 };
+
+const INLINE_ADAPTIVE_PLACEMENTS = new Set<MobileAdBannerPlacementKey>([
+  'ORDER_SUCCESS_BANNER',
+  'PRODUCT_GRID_IN_FEED',
+  'PRODUCT_GRID_MPU',
+]);
+
+// Fail closed when a partial mock or non-router harness omits `useIsFocused`
+// so an unverified navigation context cannot mount a hidden native banner.
+const useOptionalIsFocused =
+  typeof expoRouter.useIsFocused === 'function'
+    ? expoRouter.useIsFocused
+    : () => false;
 
 function getAdErrorCode(error: Error): string {
   if ('code' in error && typeof error.code === 'string') return error.code;
@@ -78,7 +91,7 @@ export function AdSlot({
   // A pushed route keeps the previous screen mounted: without this gate a
   // consent/SDK initialization resolving after navigation would mount a
   // native banner and request an ad on the hidden screen.
-  const isFocused = useIsFocused();
+  const isFocused = useOptionalIsFocused();
   // The chat modal is a full-screen native modal that leaves the Expo
   // route focused, so focus alone cannot suspend banners behind chat —
   // including drawer-owned slots, which chat covers too.
@@ -104,6 +117,11 @@ export function AdSlot({
     return null;
   }
   const { BannerAd, BannerAdSize } = bannerModule;
+  const bannerSize =
+    INLINE_ADAPTIVE_PLACEMENTS.has(placement) &&
+    BannerAdSize.INLINE_ADAPTIVE_BANNER
+      ? BannerAdSize.INLINE_ADAPTIVE_BANNER
+      : BannerAdSize.ANCHORED_ADAPTIVE_BANNER;
 
   const handlePaid = (event: PaidEvent) => {
     trackEvent('mobile_ad_paid', {
@@ -166,7 +184,7 @@ export function AdSlot({
                 })
               }
               onPaid={handlePaid}
-              size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
+              size={bannerSize}
               unitId={config.unitId}
               width={slotWidth}
             />

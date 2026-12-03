@@ -104,7 +104,7 @@ export function OrderDetailsCustomerCard({
               size={18}
             />
           )}
-          <Text style={[styles.receiptButtonText, { color: colors.primary }]}>
+          <Text style={[styles.receiptButtonText, { color: colors.text }]}>
             {isGeneratingReceipt ? 'Generating...' : 'Receipt'}
           </Text>
         </Pressable>

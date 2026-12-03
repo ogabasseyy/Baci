@@ -221,6 +221,27 @@ describe('OrderAuditTrailCard', () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it('keeps a settled transaction visible when its date is unavailable', () => {
+    const formatDate = vi.fn(String);
+    render(
+      <OrderAuditTrailCard
+        colors={colors}
+        events={[]}
+        amendmentRefunds={[
+          { id: 'refund', amount: 5000, recordedAt: 'invalid' },
+        ]}
+        formatDate={formatDate}
+        isError={false}
+        isLoading={false}
+      />
+    );
+    expect(screen.getByText('Date unavailable')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Refund completed' })
+    ).toHaveAttribute('aria-description', '−5000, Date unavailable');
+    expect(formatDate).not.toHaveBeenCalled();
+  });
+
   it('does not render when there are no audit events', () => {
     render(
       <OrderAuditTrailCard

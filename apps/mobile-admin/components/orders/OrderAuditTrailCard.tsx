@@ -113,6 +113,9 @@ export function OrderAuditTrailCard({
           row.amount !== null && row.amount < 0 ? colors.error : colors.success;
 
         const expanded = expandedId === row.id;
+        const dateLabel = Number.isFinite(Date.parse(row.timestamp))
+          ? formatDate(row.timestamp)
+          : 'Date unavailable';
         const amountLabel =
           row.amount === null
             ? null
@@ -127,7 +130,7 @@ export function OrderAuditTrailCard({
                 {row.detail}
               </Text>
               <Text style={[styles.date, { color: colors.textMuted }]}>
-                {formatDate(row.timestamp)}
+                {dateLabel}
               </Text>
             </View>
             {amountLabel !== null && (
@@ -169,7 +172,7 @@ export function OrderAuditTrailCard({
                 accessibilityRole="button"
                 accessibilityLabel={row.title}
                 accessibilityValue={{
-                  text: `${amountLabel}, ${formatDate(row.timestamp)}`,
+                  text: `${amountLabel}, ${dateLabel}`,
                 }}
                 accessibilityState={{ expanded }}
                 onPress={() => setExpandedId(expanded ? null : row.id)}

@@ -1,3 +1,4 @@
+import { buildRepairQuoteFeedLink } from './repair-quote-link';
 import type { RepairFeedItem } from './repairs-feed-data';
 
 export interface AgentRepairsFeedMerchant {
@@ -24,14 +25,6 @@ export interface AgentRepairsFeedEntry {
   description?: string;
   merchant_name: string;
   related_product_id?: string;
-}
-
-const REPAIRS_FEED_UTM_QUERY =
-  'utm_source=agent&utm_medium=feed&utm_campaign=repairs_catalog';
-
-function buildDeviceLink(baseUrl: string, deviceSlug: string): string {
-  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
-  return `${normalizedBaseUrl}/repairs/${deviceSlug}?${REPAIRS_FEED_UTM_QUERY}`;
 }
 
 function buildEntry(
@@ -62,7 +55,12 @@ function buildEntry(
     is_from_price: item.isFromPrice,
     ...(partQuality ? { part_quality: partQuality } : {}),
     availability: 'in_stock',
-    link: buildDeviceLink(baseUrl, item.deviceSlug),
+    link: buildRepairQuoteFeedLink(
+      baseUrl,
+      item.deviceSlug,
+      item.quoteId,
+      'agent'
+    ),
     ...(imageLink ? { image_link: imageLink } : {}),
     ...(item.description ? { description: item.description } : {}),
     merchant_name: merchant.business_name,

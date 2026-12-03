@@ -51,7 +51,7 @@ describe('generateAgentRepairsFeed', () => {
       price_currency: 'NGN',
       is_from_price: true,
       availability: 'in_stock',
-      link: 'https://ogabassey.com/repairs/apple-iphone-13?utm_source=agent&utm_medium=feed&utm_campaign=repairs_catalog',
+      link: 'https://ogabassey.com/repairs/apple-iphone-13?utm_source=agent&utm_medium=feed&utm_campaign=repairs_catalog#repair-quote-1',
       image_link: 'https://cdn.example.com/product-1.jpg',
       description: 'OEM screen replacement',
       merchant_name: 'Ogabassey',
@@ -86,10 +86,12 @@ describe('generateAgentRepairsFeed', () => {
         title:
           'Apple iPhone 13 Screen Replacement – Aftermarket OLED (Grade B)',
         part_quality: 'Aftermarket OLED (Grade B)',
+        link: expect.stringMatching(/#repair-quote-1$/),
       },
       {
         title: 'Apple iPhone 13 Screen Replacement – Original screen',
         part_quality: 'Original screen',
+        link: expect.stringMatching(/#repair-quote-2$/),
       },
     ]);
   });

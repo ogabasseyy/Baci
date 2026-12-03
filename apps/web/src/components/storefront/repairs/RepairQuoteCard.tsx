@@ -2,6 +2,7 @@ import type { RepairQuoteSummary } from '@baci/shared/repairs';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
+import { repairQuoteAnchor } from '@/lib/storefront-repairs/repair-quote-link';
 
 interface RepairQuoteCardProps {
   quote: RepairQuoteSummary;
@@ -23,8 +24,8 @@ export function RepairQuoteCard({
 
   return (
     <div
-      className="rounded-2xl border border-store-border bg-store-background p-5"
-      id={`repair-${quote.id}`}
+      className="scroll-mt-32 rounded-2xl border border-store-border bg-store-background p-5"
+      id={repairQuoteAnchor(quote.id)}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

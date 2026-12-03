@@ -123,6 +123,16 @@ describe('generateRepairsFacebookFeed', () => {
           quoteId: 'quote-4',
           description: 'Starting from ₦25,000.',
         },
+        {
+          ...baseItem,
+          quoteId: 'quote-5',
+          description: 'Includes fitting. Starting at ₦25,000.',
+        },
+        {
+          ...baseItem,
+          quoteId: 'quote-6',
+          description: 'From ₦25,000 including fitting.',
+        },
       ],
       merchant,
       'https://ogabassey.com'
@@ -130,6 +140,8 @@ describe('generateRepairsFacebookFeed', () => {
 
     expect(xml).toContain('<g:description>Starting price – includes fitting.');
     expect(xml).toContain('<g:description>Starting prices depend on the part');
+    expect(xml).toContain('<g:description>Includes fitting. Starting at');
+    expect(xml).toContain('<g:description>From ₦25,000 including fitting.');
     expect(xml).toContain(
       '<g:description>Starting from ₦25,000.</g:description>'
     );

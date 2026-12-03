@@ -1,3 +1,4 @@
+import { buildRepairQuoteFeedLink } from '@/lib/storefront-repairs/repair-quote-link';
 import type { RepairFeedItem } from '@/lib/storefront-repairs/repairs-feed-data';
 import { escapeXml } from '@/lib/xml-utils';
 
@@ -7,8 +8,6 @@ export interface RepairsFeedMerchant {
   logo_url?: string | null;
 }
 
-const REPAIRS_FEED_UTM_QUERY =
-  'utm_source=facebook&utm_medium=feed&utm_campaign=repairs_catalog';
 // Placeholder Google product taxonomy path for repair services. Meta treats
 // service-as-product listings as policy-gray — validate this feed in a Meta
 // Commerce Manager test catalog before pointing a live page at it.
@@ -20,11 +19,6 @@ const META_CUSTOM_LABEL_LIMIT = 100;
 
 function limitText(value: string, limit: number): string {
   return Array.from(value).slice(0, limit).join('').trimEnd();
-}
-
-function buildQuoteLink(baseUrl: string, item: RepairFeedItem): string {
-  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
-  return `${normalizedBaseUrl}/repairs/${item.deviceSlug}?${REPAIRS_FEED_UTM_QUERY}#repair-${encodeURIComponent(item.quoteId)}`;
 }
 
 function buildItemTitle(item: RepairFeedItem): string {
@@ -46,10 +40,12 @@ function buildItemDescription(
   item: RepairFeedItem,
   merchantName: string
 ): string {
-  const description =
-    item.description?.trim() || `${buildItemTitle(item)} from ${merchantName}.`;
+  const description = limitText(
+    item.description?.trim() || `${buildItemTitle(item)} from ${merchantName}.`,
+    META_DESCRIPTION_LIMIT
+  );
   const hasStartingPriceNotice =
-    /^(?:starting (?:prices?|at|from)|prices? (?:starts? at|from))\b/i.test(
+    /\b(?:starting (?:prices?|at|from)|prices? (?:starts? (?:at|from)|from))\b|^from\s+(?:(?:₦|NGN|N)\s*)?\d/i.test(
       description
     );
   const listingDescription =
@@ -139,7 +135,12 @@ export function generateRepairsFacebookFeed(
         currency,
         imageUrl,
         item,
-        link: buildQuoteLink(normalizedBaseUrl, item),
+        link: buildRepairQuoteFeedLink(
+          normalizedBaseUrl,
+          item.deviceSlug,
+          item.quoteId,
+          'facebook'
+        ),
         merchantName: brandName,
       });
     })

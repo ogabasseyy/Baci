@@ -13,6 +13,25 @@ synthetic owner and store still available through their existing flow.
 | Independent verifier | The loopback verifier accepted the exact enrolled actor and store and denied a cross-store request. Isolated PostgreSQL checked the boolean function and verified that the verifier role has no direct SELECT on the broker connection table. The runtime configuration test confirms only the enrollment ID is copied to the verifier. |
 | Private preview relay | The Worker and runner delivery tests passed for path-specific MIME enforcement and the sandbox document headers. |
 
+## Private preview relay recheck
+
+Reviewed at `1b638e0e0ac92c30215ebbef4c66495656bf9775`. The Worker forwards the validated Fetch Metadata
+values. The production origin listener checks the same context before invoking
+delivery for GET requests. The origin still requires the relay key and the
+delivery service validates the ticket against the resource and active binding.
+Authenticated HEAD remains a private loopback diagnostic. The pilot service
+entry point is documented in the agent access map.
+
+From the repository root, 16 Worker cases and two listener cases passed.
+
+```sh
+node --test apps/builder-execution-proxy/worker.preview-fetch-context.test.mjs \
+  apps/builder-execution-proxy/worker.request-context.test.mjs \
+  apps/builder-execution-proxy/worker.upstream-response.test.mjs
+pnpm --filter @baci/web exec vitest run --maxWorkers=1 \
+  tools/builder-pilot/listeners.test.ts
+```
+
 ## First-store and reconnect recheck
 
 The first-store migration makes initial pilot provisioning create-only. It

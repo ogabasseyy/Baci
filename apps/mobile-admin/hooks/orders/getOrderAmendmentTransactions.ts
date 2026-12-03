@@ -1,0 +1,62 @@
+import type {
+  OrderAmendmentPayment,
+  OrderAmendmentRefund,
+} from '@/components/orders/order-details.types';
+
+interface Transaction {
+  id: string | null;
+  amount: number | string | null;
+  created_at: string | null;
+  gateway: string | null;
+  gateway_reference: string | null;
+  metadata: unknown;
+  transaction_type: string | null;
+}
+
+const methodLabels = {
+  bank_transfer: 'Bank transfer',
+  cash: 'Cash',
+  pos: 'POS',
+} as const;
+
+export function getOrderAmendmentTransactions(transactions: Transaction[]) {
+  const amendment_payments: OrderAmendmentPayment[] = [];
+  const amendment_refunds: OrderAmendmentRefund[] = [];
+
+  for (const transaction of transactions) {
+    const { id, created_at: recordedAt, metadata } = transaction;
+    const amount = Number(transaction.amount);
+    if (
+      !id ||
+      !recordedAt ||
+      !metadata ||
+      typeof metadata !== 'object' ||
+      Array.isArray(metadata) ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      continue;
+    }
+    const fields = metadata as Record<string, unknown>;
+    const entry = { id, amount, recordedAt };
+    const method = fields.payment_method;
+    if (
+      transaction.transaction_type === 'payment' &&
+      typeof fields.paid_order_amendment_id === 'string' &&
+      (method === 'cash' || method === 'pos' || method === 'bank_transfer')
+    ) {
+      amendment_payments.push({ ...entry, method: methodLabels[method] });
+    } else if (
+      transaction.transaction_type === 'refund' &&
+      typeof fields.paid_order_amendment_refund_id === 'string'
+    ) {
+      amendment_refunds.push({
+        ...entry,
+        provider: transaction.gateway === 'paystack' ? 'Paystack' : undefined,
+        reference: transaction.gateway_reference?.trim() || undefined,
+      });
+    }
+  }
+
+  return { amendment_payments, amendment_refunds };
+}

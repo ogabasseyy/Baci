@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 const id = '42778a83-0ed7-4fa5-9e1d-4ea7a085b217';
 
+vi.mock('@react-native-vector-icons/ionicons', () => ({ default: () => null }));
 vi.mock('@/hooks/orders/usePaidOrderAmendment', () => ({
   usePaidOrderAmendment: mocks.workspace,
 }));
@@ -40,15 +41,22 @@ vi.mock('@/components/ui/AppSheetModal', () => ({
 }));
 vi.mock('react-native', () => ({
   Pressable: ({
+    accessibilityLabel,
     children,
     disabled,
     onPress,
   }: {
+    accessibilityLabel?: string;
     children: ReactNode;
     disabled?: boolean;
     onPress: () => void;
   }) => (
-    <button disabled={disabled} onClick={onPress} type="button">
+    <button
+      aria-label={accessibilityLabel}
+      disabled={disabled}
+      onClick={onPress}
+      type="button"
+    >
       {children}
     </button>
   ),
@@ -120,13 +128,29 @@ it.each([
       target: { value: 'Tecno' },
     }
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Search catalog' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Tecno Pop 20' }));
-  fireEvent.click(await screen.findByRole('button', { name: method }));
-  fireEvent.change(
-    screen.getByRole('textbox', { name: 'Reason for the change' }),
-    { target: { value: 'Customer upgrade' } }
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Continue to payment/ })
   );
+  fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
+  fireEvent.click(await screen.findByRole('button', { name: method }));
+  const reason = screen.getByRole('textbox', { name: 'Reason for the change' });
+  expect(
+    screen.queryByRole('button', { name: 'Customer requested an upgrade' })
+  ).toBeNull();
+  const chosenReason =
+    method === 'Cash' ? 'Customer requested an upgrade' : 'Customer upgrade';
+  fireEvent.change(reason, {
+    target: { value: method === 'Cash' ? 'upgr' : chosenReason },
+  });
+  if (method === 'Cash') {
+    expect(
+      screen.queryByRole('button', { name: 'Wrong item was ordered' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: chosenReason }));
+    expect(screen.queryByRole('button', { name: chosenReason })).toBeNull();
+  }
+  expect(reason).toHaveValue(chosenReason);
   fireEvent.click(screen.getByRole('button', { name: 'Customer agreed' }));
   const confirm = screen.getByRole('button', {
     name: 'Record payment and confirm change',
@@ -144,7 +168,7 @@ it.each([
   expect(mocks.confirm).toHaveBeenCalledWith({
     previewId: id,
     idempotencyKey: id,
-    reason: 'Customer upgrade',
+    reason: chosenReason,
     customerAgreed: true,
     staffTopUp:
       method === 'Cash'

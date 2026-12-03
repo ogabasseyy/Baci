@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 const id = '42778a83-0ed7-4fa5-9e1d-4ea7a085b217';
 
+vi.mock('@react-native-vector-icons/ionicons', () => ({ default: () => null }));
 vi.mock('@/hooks/orders/usePaidOrderAmendment', () => ({
   usePaidOrderAmendment: mocks.workspace,
 }));
@@ -40,15 +41,22 @@ vi.mock('@/components/ui/AppSheetModal', () => ({
 }));
 vi.mock('react-native', () => ({
   Pressable: ({
+    accessibilityLabel,
     children,
     disabled,
     onPress,
   }: {
+    accessibilityLabel?: string;
     children: ReactNode;
     disabled?: boolean;
     onPress: () => void;
   }) => (
-    <button disabled={disabled} onClick={onPress} type="button">
+    <button
+      aria-label={accessibilityLabel}
+      disabled={disabled}
+      onClick={onPress}
+      type="button"
+    >
       {children}
     </button>
   ),
@@ -119,13 +127,15 @@ it.each([
       target: { value: 'Tecno' },
     }
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Search catalog' }));
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Tecno Pop 20' })).toBeEnabled()
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Tecno Pop 20' }));
   expect(mocks.preview).toHaveBeenCalledOnce();
   expect(await screen.findByText('Extra payment ₦20000.00')).toBeVisible();
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Continue to payment/ })
+  );
   fireEvent.change(
     screen.getByRole('textbox', { name: 'Reason for the change' }),
     {
@@ -140,6 +150,7 @@ it.each([
   });
   expect(confirm).toBeDisabled();
   if (canRecordStaffTopUp) {
+    fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
     expect(confirm).toBeEnabled();
     fireEvent.click(confirm);
@@ -148,6 +159,9 @@ it.each([
       method: 'cash',
     });
   } else {
+    fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
+    expect(screen.getByRole('button', { name: 'Cash' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Bank transfer' }));
     expect(
       await screen.findByText(/Finance must verify the incoming payment/)
     ).toBeVisible();

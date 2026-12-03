@@ -71,7 +71,33 @@ describe('fetchOrderById core details', () => {
       error: null,
     });
     supabaseMock.setTableResult('transactions', {
-      data: [{ amount: 15, transaction_type: 'payment' }],
+      data: [
+        {
+          id: 'original-payment',
+          amount: 15,
+          transaction_type: 'payment',
+          created_at: '2026-12-03T12:00:00Z',
+          metadata: { payment_method: 'cash' },
+        },
+        {
+          id: 'item-refund',
+          gateway: 'paystack',
+          gateway_reference: '19275788',
+          amount: 5,
+          transaction_type: 'refund',
+          status: 'completed',
+          created_at: '2026-12-03T12:05:00Z',
+          metadata: { paid_order_amendment_refund_id: 'refund-1' },
+        },
+        {
+          id: 'ordinary-refund',
+          amount: 5,
+          transaction_type: 'refund',
+          status: 'completed',
+          created_at: '2026-12-03T12:05:00Z',
+          metadata: {},
+        },
+      ],
       error: null,
     });
     supabaseMock.setTableResult('order_payment_accounts', {
@@ -98,6 +124,16 @@ describe('fetchOrderById core details', () => {
       expect.objectContaining({
         amount_paid: 35,
         balance: 65,
+        amendment_payments: [],
+        amendment_refunds: [
+          {
+            id: 'item-refund',
+            amount: 5,
+            recordedAt: '2026-12-03T12:05:00Z',
+            provider: 'Paystack',
+            reference: '19275788',
+          },
+        ],
         virtual_account: expect.objectContaining({
           account_name: 'Baci Store',
           account_number: '1234567890',
@@ -130,8 +166,12 @@ describe('fetchOrderById core details', () => {
       expect.arrayContaining([
         { method: 'eq', args: ['order_id', 'order-1'] },
         { method: 'eq', args: ['merchant_id', 'merchant-1'] },
-        { method: 'eq', args: ['transaction_type', 'payment'] },
-        { method: 'in', args: ['status', ['success', 'completed']] },
+        {
+          method: 'or',
+          args: [
+            'and(transaction_type.eq.payment,status.in.(success,completed)),and(transaction_type.eq.refund,status.in.(completed,refunded),metadata->>paid_order_amendment_refund_id.not.is.null)',
+          ],
+        },
       ])
     );
   });

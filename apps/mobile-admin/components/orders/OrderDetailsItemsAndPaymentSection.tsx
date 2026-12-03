@@ -1,17 +1,26 @@
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import type { ThemeColors } from '@/constants/theme';
 import { OrderDetailsItemsCard } from './OrderDetailsItemsCard';
 import { OrderDetailsPaymentCard } from './OrderDetailsPaymentCard';
-import type { OrderDetailsItem } from './order-details.types';
+import type {
+  OrderAmendmentPayment,
+  OrderAmendmentRefund,
+  OrderDetailsItem,
+} from './order-details.types';
+import { PaidOrderChangeItems } from './PaidOrderChangeItems';
 
 interface OrderDetailsItemsAndPaymentSectionProps {
   amountPaid: number;
+  amendmentPayments?: OrderAmendmentPayment[];
+  amendmentRefunds?: OrderAmendmentRefund[];
   balance: number;
   colors: ThemeColors;
   discountAmount: number;
   formatPrice: (amount: number) => string;
   giftWrappingFee?: number;
   items: OrderDetailsItem[];
+  amendment?: { orderId: string; merchantId: string; deferWorkspace: boolean };
   onRecordPayment: () => void;
   onRequestPayment: () => void;
   onSelectItem: (item: OrderDetailsItem) => void;
@@ -30,12 +39,15 @@ interface OrderDetailsItemsAndPaymentSectionProps {
 
 export function OrderDetailsItemsAndPaymentSection({
   amountPaid,
+  amendmentPayments,
+  amendmentRefunds,
   balance,
   colors,
   discountAmount,
   formatPrice,
   giftWrappingFee,
   items,
+  amendment,
   onRecordPayment,
   onRequestPayment,
   onSelectItem,
@@ -51,16 +63,33 @@ export function OrderDetailsItemsAndPaymentSection({
   vatLabel,
   walletAmountUsed,
 }: OrderDetailsItemsAndPaymentSectionProps) {
+  const renderItems = (headerAction?: ReactNode) => (
+    <OrderDetailsItemsCard
+      colors={colors}
+      formatPrice={formatPrice}
+      headerAction={headerAction}
+      items={items}
+      onSelectItem={onSelectItem}
+    />
+  );
   return (
     <View>
-      <OrderDetailsItemsCard
-        colors={colors}
-        formatPrice={formatPrice}
-        items={items}
-        onSelectItem={onSelectItem}
-      />
+      {amendment ? (
+        <PaidOrderChangeItems
+          key={`${amendment.merchantId}:${amendment.orderId}`}
+          {...amendment}
+          colors={colors}
+          items={items}
+          formatPrice={formatPrice}
+          renderItems={renderItems}
+        />
+      ) : (
+        renderItems()
+      )}
       <OrderDetailsPaymentCard
         amountPaid={amountPaid}
+        amendmentPayments={amendmentPayments}
+        amendmentRefunds={amendmentRefunds}
         balance={balance}
         colors={colors}
         discountAmount={discountAmount}

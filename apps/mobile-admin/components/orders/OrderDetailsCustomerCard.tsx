@@ -88,24 +88,21 @@ export function OrderDetailsCustomerCard({
           style={[
             styles.receiptButton,
             {
-              backgroundColor: isGeneratingReceipt
-                ? colors.textMuted
-                : colors.primary,
+              backgroundColor: colors.primaryLight,
+              borderColor: colors.border,
             },
           ]}
         >
           {isGeneratingReceipt ? (
-            <ActivityIndicator color={colors.textOnPrimary} size="small" />
+            <ActivityIndicator color={colors.primary} size="small" />
           ) : (
             <Ionicons
-              color={colors.textOnPrimary}
+              color={colors.primary}
               name="document-text-outline"
               size={18}
             />
           )}
-          <Text
-            style={[styles.receiptButtonText, { color: colors.textOnPrimary }]}
-          >
+          <Text style={[styles.receiptButtonText, { color: colors.primary }]}>
             {isGeneratingReceipt ? 'Generating...' : 'Receipt'}
           </Text>
         </Pressable>

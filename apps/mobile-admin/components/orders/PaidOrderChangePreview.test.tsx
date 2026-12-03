@@ -3,8 +3,29 @@ import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import { PaidOrderChangePreview } from './PaidOrderChangePreview';
 
+vi.mock('@react-native-vector-icons/ionicons', () => ({ default: () => null }));
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock('react-native', () => ({
+  Pressable: ({
+    accessibilityLabel,
+    children,
+    disabled,
+    onPress,
+  }: {
+    accessibilityLabel?: string;
+    children: ReactNode;
+    disabled: boolean;
+    onPress: () => void;
+  }) => (
+    <button
+      aria-label={accessibilityLabel}
+      type="button"
+      disabled={disabled}
+      onClick={onPress}
+    >
+      {children}
+    </button>
+  ),
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   TextInput: ({ accessibilityLabel }: { accessibilityLabel: string }) => (
@@ -33,11 +54,6 @@ it('shows the quoted increase and keeps receipt entry tied to the POS choice', (
       canRecordStaffTopUp: true,
     },
     formatPrice: (amount) => `₦${amount.toFixed(2)}`,
-    action: (label, onClick) => (
-      <button onClick={onClick} type="button">
-        {label}
-      </button>
-    ),
     inputStyle: {},
     busy: false,
     canRefund: false,
@@ -48,20 +64,23 @@ it('shows the quoted increase and keeps receipt entry tied to the POS choice', (
       receiptReference: '',
       setReceiptReference: vi.fn(),
     },
-    reason: '',
-    setReason: vi.fn(),
   };
   const { rerender } = render(<PaidOrderChangePreview {...props} />);
-  expect(
-    screen.getByText('Original · Tecno Pop 10 × 1 · ₦1000.00')
-  ).toBeTruthy();
-  expect(
-    screen.getByText('Revised · Tecno Pop 20 × 1 · ₦1200.00')
-  ).toBeTruthy();
-  expect(screen.getByText('Extra payment ₦20000.00')).toBeTruthy();
+  expect(screen.getByText('Original item')).toBeTruthy();
+  expect(screen.getByText('Replacement')).toBeTruthy();
+  for (const value of [
+    'Tecno Pop 10 × 1',
+    'Tecno Pop 20 × 1',
+    '₦1000.00',
+    '₦1200.00',
+    'Extra payment ₦20000.00',
+  ]) {
+    expect(screen.getByText(value)).toBeTruthy();
+  }
   expect(
     screen.queryByRole('textbox', { name: 'POS receipt reference' })
   ).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
   fireEvent.click(screen.getByRole('button', { name: 'POS' }));
   expect(selectMethod).toHaveBeenCalledExactlyOnceWith('pos');
   rerender(
@@ -99,9 +118,11 @@ it('shows the quoted increase and keeps receipt entry tied to the POS choice', (
       }}
     />
   );
+  fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'Bank transfer' }));
   expect(
     screen.getByText(
-      'No matching payment has been verified. Finance must verify the incoming payment before this change can be confirmed.'
+      /Finance must verify the incoming payment before this change can be confirmed/
     )
   ).toBeTruthy();
 });

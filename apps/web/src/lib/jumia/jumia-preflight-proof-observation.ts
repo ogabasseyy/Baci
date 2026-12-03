@@ -1,6 +1,10 @@
 import 'server-only';
 import { types } from 'node:util';
 import {
+  type JumiaPreflightAdmissionBudget,
+  narrowJumiaPreflightAdmissionBudget,
+} from './jumia-preflight-admission-budget';
+import {
   type JumiaPreflightObservationTicket,
   parseJumiaPreflightObservationTicket,
 } from './jumia-preflight-observation-ticket';
@@ -17,6 +21,7 @@ type Target =
 type Prepared = Readonly<{
   observationId: string;
   grantRevision: string;
+  getAdmissionBudget?: JumiaPreflightAdmissionBudget;
   observe: (budget: Budget, admit: () => boolean) => Promise<boolean>;
 }>;
 type Receipt = Readonly<{
@@ -109,27 +114,23 @@ function readObserver(
     !prepared ||
     typeof prepared !== 'object' ||
     types.isProxy(prepared) ||
-    Object.getPrototypeOf(prepared) !== Object.prototype ||
-    Reflect.ownKeys(prepared).length !== 3
+    Object.getPrototypeOf(prepared) !== Object.prototype
   ) {
     return null;
   }
-  const observationId: unknown = Object.getOwnPropertyDescriptor(
-    prepared,
-    'observationId'
-  )?.value;
-  const grantRevision: unknown = Object.getOwnPropertyDescriptor(
-    prepared,
-    'grantRevision'
-  )?.value;
-  const observe: unknown = Object.getOwnPropertyDescriptor(
-    prepared,
-    'observe'
-  )?.value;
-  return observationId === ticket.observationId &&
-    grantRevision === ticket.grantRevision &&
-    typeof observe === 'function'
-    ? (observe as Prepared['observe'])
+  const field = (key: keyof Prepared): unknown =>
+    Object.getOwnPropertyDescriptor(prepared, key)?.value;
+  const dispatch = field('observe');
+  const open = field('getAdmissionBudget');
+  const count = typeof open === 'function' ? 4 : 3;
+  return Reflect.ownKeys(prepared).length === count &&
+    field('observationId') === ticket.observationId &&
+    field('grantRevision') === ticket.grantRevision &&
+    typeof dispatch === 'function'
+    ? {
+        dispatch: dispatch as Prepared['observe'],
+        open: open as Prepared['getAdmissionBudget'],
+      }
     : null;
 }
 
@@ -218,18 +219,29 @@ export async function runJumiaPreflightProofObservation(
       ports.prepareObservation(ticket, budget)
     );
     if (prepared === fence.stopped) return stopped();
-    const dispatch = readObserver(prepared, ticket);
-    if (!dispatch) return { kind: 'unavailable' };
-    const stillPrepared = () => readObserver(prepared, ticket) === dispatch;
-    const permit = await fence.invoke((budget) =>
-      ports.reserveObservation(budget)
-    );
-    if (permit === fence.stopped) return stopped();
-    const consume = permit?.consume;
-    if (typeof consume !== 'function' || !stillPrepared())
+    const observer = readObserver(prepared, ticket);
+    if (!observer) return { kind: 'unavailable' };
+    const { dispatch, open } = observer;
+    const stillPrepared = () => {
+      const current = readObserver(prepared, ticket);
+      return current?.dispatch === dispatch && current.open === open;
+    };
+    const reservation = await fence.invoke(async (budget) => {
+      const admission = narrowJumiaPreflightAdmissionBudget(budget, open);
+      return admission
+        ? { admission, permit: await ports.reserveObservation(admission) }
+        : null;
+    });
+    if (reservation === fence.stopped) return stopped();
+    const consume = reservation?.permit?.consume;
+    if (
+      !reservation?.admission.isCurrent() ||
+      typeof consume !== 'function' ||
+      !stillPrepared()
+    )
       return { kind: 'unavailable' };
-    const observed = await fence.invoke((budget) =>
-      observeOnce(budget, dispatch, stillPrepared, consume)
+    const observed = await fence.invoke(() =>
+      observeOnce(reservation.admission, dispatch, stillPrepared, consume)
     );
     if (observed === fence.stopped) return stopped();
     if (observed !== true || !stillPrepared()) return { kind: 'unavailable' };

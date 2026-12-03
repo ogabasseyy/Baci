@@ -35,6 +35,7 @@ describe('exact preflight credential preparation', () => {
     expect(s.readClaim).not.toHaveBeenCalled();
     expect(s.send).not.toHaveBeenCalled();
     expect(prepared && Object.keys(prepared).sort()).toEqual([
+      'getAdmissionBudget',
       'grantRevision',
       'observationId',
       'observe',
@@ -71,7 +72,12 @@ describe('exact preflight credential preparation', () => {
     expect(s.readObservation).not.toHaveBeenCalled();
     expect(s.send).not.toHaveBeenCalled();
     if (prepared.kind !== 'prepared') throw new Error('page unavailable');
-    expect(Object.keys(prepared).sort()).toEqual(['kind', 'request', 'send']);
+    expect(Object.keys(prepared).sort()).toEqual([
+      'getAdmissionBudget',
+      'kind',
+      'request',
+      'send',
+    ]);
     expect(prepared.request).toEqual(request);
     const pending = prepared.send(s.admit);
     expect(s.send).toHaveBeenCalledExactlyOnceWith(

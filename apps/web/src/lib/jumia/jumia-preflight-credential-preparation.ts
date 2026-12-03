@@ -19,6 +19,7 @@ import {
 import type { runJumiaPreflightProofObservation as runProof } from './jumia-preflight-proof-observation';
 import type { ProofObservationPortBudget as ReaderFence } from './jumia-preflight-proof-observation-fence';
 import { createJumiaPreflightShopsTransport } from './jumia-preflight-shops-transport';
+import { compareJumiaPreflightUtcExpiry as compareExpiry } from './jumia-preflight-utc-expiry';
 import type { runJumiaPreflightTick } from './run-jumia-preflight-tick';
 
 type Ticket = JumiaPreflightObservationTicket;
@@ -124,6 +125,7 @@ function sealObservation(
   return Object.freeze({
     observationId: ticket.observationId,
     grantRevision: ticket.grantRevision,
+    getAdmissionBudget: () => (observe ? fence.admission() : null),
     async observe(budget: ReaderFence, admit: () => boolean) {
       const dispatch = observe;
       observe = undefined;
@@ -183,6 +185,7 @@ function sealPage(
   return Object.freeze({
     kind: 'prepared',
     request,
+    getAdmissionBudget: () => (lookup ? fence.admission() : null),
     async send(admit: () => boolean) {
       const dispatch = lookup;
       lookup = undefined;
@@ -240,7 +243,8 @@ export function createJumiaPreflightCredentialPreparation(
         const raw = await readObservation(ticket, fence.reader());
         if (!fence.remaining()) return null;
         const row = readProjection(raw, ticket.scope.merchantId);
-        if (!row) return null;
+        if (!row || compareExpiry(row.scopeExpiresAt, ticket.expiresAt) !== 0)
+          return null;
         const expiry = Date.parse(row.tokenExpiresAt);
         if (!fence.cap(expiry)) return null;
         const token = openAccessToken(row, getEncryptionKey);
@@ -274,7 +278,12 @@ export function createJumiaPreflightCredentialPreparation(
         const raw = await readClaim(claim, scope, fence.reader());
         if (!fence.remaining()) return unavailablePage;
         const row = readProjection(raw, claim.merchantId, scope.tokenExpiresAt);
-        const token = row && openAccessToken(row, getEncryptionKey);
+        // The database traversal cutoff can precede the signed worker lease.
+        const withinClaim =
+          row && compareExpiry(row.scopeExpiresAt, claim.deadline) <= 0;
+        if (!withinClaim || !fence.cap(Date.parse(row.scopeExpiresAt)))
+          return unavailablePage;
+        const token = openAccessToken(row, getEncryptionKey);
         return token && fence.remaining()
           ? sealPage(request, fence, token, send)
           : unavailablePage;

@@ -56,6 +56,8 @@ export function createJumiaPreflightCredentialFence(
     return Math.min(deadline - mono, wallExpiry - wall);
   }
 
+  const reader = () =>
+    Object.freeze({ deadline, signal, isCurrent: () => !!remaining() });
   return {
     remaining,
     cap(expiry: number) {
@@ -68,8 +70,8 @@ export function createJumiaPreflightCredentialFence(
       );
       return !!remaining();
     },
-    reader: () =>
-      Object.freeze({ deadline, signal, isCurrent: () => !!remaining() }),
+    reader,
+    admission: () => (remaining() ? reader() : null),
   };
 }
 

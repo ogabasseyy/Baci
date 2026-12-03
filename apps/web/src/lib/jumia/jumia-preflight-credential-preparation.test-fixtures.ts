@@ -127,6 +127,7 @@ function projection(
     merchantId,
     clientKeyHash,
     tokenExpiresAt: metadata.tokenExpiresAt,
+    scopeExpiresAt: ticket.expiresAt,
     credentialCiphertext: jumiaAuthorizationCrypto.encrypt(
       { ...secrets, accessToken },
       key,
@@ -135,11 +136,18 @@ function projection(
   };
 }
 
-function setup(row: unknown = projection()) {
+function setup(
+  row: unknown = projection(),
+  pageRow: unknown = row && typeof row === 'object'
+    ? { ...row, scopeExpiresAt: claim.deadline }
+    : row
+) {
   const readObservation = vi.fn<Parameters<Factory>[0]['readObservation']>(
     async () => row
   );
-  const readClaim = vi.fn<Parameters<Factory>[0]['readClaim']>(async () => row);
+  const readClaim = vi.fn<Parameters<Factory>[0]['readClaim']>(
+    async () => pageRow
+  );
   const send = vi.fn<Parameters<Factory>[0]['send']>((url) => {
     const response = Response.json(
       url.endsWith('/shops') ? validShops : lastPage

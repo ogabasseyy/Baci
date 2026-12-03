@@ -89,6 +89,43 @@ describe('proof observation scheduler fences', () => {
     expect(consume).not.toHaveBeenCalled();
   });
 
+  it('does not reserve quota when the sealed observation window has elapsed', async () => {
+    const { input, prepared, observe, ports } = scenario();
+    ports.prepareObservation.mockResolvedValueOnce({
+      ...prepared,
+      getAdmissionBudget: () => null,
+    });
+    await expect(
+      runJumiaPreflightProofObservation(input, ports)
+    ).resolves.toEqual({ kind: 'unavailable' });
+    expect(ports.reserveObservation).not.toHaveBeenCalled();
+    expect(observe).not.toHaveBeenCalled();
+  });
+
+  it('narrows the observation reservation and rejects a late quota grant without send', async () => {
+    const { input, prepared, consume, observe, ports } = scenario();
+    const cutoff = performance.now() + 2_000;
+    const isCurrent = vi.fn(() => true);
+    ports.prepareObservation.mockImplementationOnce(
+      async (_ticket, budget) => ({
+        ...prepared,
+        getAdmissionBudget: () => ({ ...budget, deadline: cutoff, isCurrent }),
+      })
+    );
+    ports.reserveObservation.mockImplementationOnce(async () => {
+      isCurrent.mockReturnValue(false);
+      return { consume };
+    });
+    await expect(
+      runJumiaPreflightProofObservation(input, ports)
+    ).resolves.toEqual({ kind: 'unavailable' });
+    expect(ports.reserveObservation).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ deadline: cutoff })
+    );
+    expect(consume).not.toHaveBeenCalled();
+    expect(observe).not.toHaveBeenCalled();
+  });
+
   it.each([
     'missing',
     'late',

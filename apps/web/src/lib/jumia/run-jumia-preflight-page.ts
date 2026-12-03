@@ -2,6 +2,10 @@ import 'server-only';
 
 import { advanceSellerSkuLookup } from './advance-seller-sku-lookup';
 import type { JumiaEnvironment } from './helpers';
+import {
+  type JumiaPreflightAdmissionBudget,
+  narrowJumiaPreflightAdmissionBudget,
+} from './jumia-preflight-admission-budget';
 import type { createJumiaPreflightLookupTransport } from './jumia-preflight-lookup-transport';
 import type { reserveJumiaRequestSlot } from './jumia-quota-client';
 
@@ -28,6 +32,7 @@ type PageRequest = Connection &
 type PreparedPage = Readonly<{
   kind: 'prepared';
   request: PageRequest;
+  getAdmissionBudget?: JumiaPreflightAdmissionBudget;
   /** Admit synchronously and dispatch the prepared GET immediately on approval. */
   send: (
     admit: () => boolean
@@ -168,12 +173,22 @@ export async function runJumiaPreflightPage(
     ) {
       return { kind: 'defer' };
     }
-    const permit = await Promise.race([reserve(budget), aborted]);
+    const open = prepared.getAdmissionBudget;
+    const admission = narrowJumiaPreflightAdmissionBudget(
+      { ...budget, isCurrent: () => !!remaining() },
+      open
+    );
+    if (!admission) return { kind: 'defer' };
+    const permit = await Promise.race([
+      reserve(open ? admission : budget),
+      aborted,
+    ]);
     if (
       typeof permit?.consume !== 'function' ||
       prepared.send !== dispatch ||
+      prepared.getAdmissionBudget !== open ||
       !matchesRequest(request, prepared.request) ||
-      !remaining()
+      !admission.isCurrent()
     ) {
       return { kind: 'defer' };
     }
@@ -183,16 +198,16 @@ export async function runJumiaPreflightPage(
       admissionClosed = true;
       admitted =
         matchesRequest(request, prepared.request) &&
-        Boolean(remaining()) &&
+        admission.isCurrent() &&
         permit.consume() === true &&
-        Boolean(remaining());
+        admission.isCurrent();
       return admitted;
     };
     const pending = dispatch(admit);
     // Once dispatch yields, it is too late to request admission.
     admissionClosed = true;
     const reply = await Promise.race([pending, aborted]);
-    if (!remaining() || !admitted || !reply) {
+    if (!admission.isCurrent() || !admitted || !reply) {
       return { kind: 'defer' };
     }
     if (reply.kind !== 'success') {

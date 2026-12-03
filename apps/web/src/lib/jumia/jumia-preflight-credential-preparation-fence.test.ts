@@ -1,4 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  claim,
+  metadata,
+  projection,
+  request,
+  setup,
+  ticket,
+} from './jumia-preflight-credential-preparation.test-fixtures';
 import { createJumiaPreflightCredentialFence } from './jumia-preflight-credential-preparation-fence';
 
 const wall = Date.UTC(2030, 0, 1);
@@ -60,4 +68,61 @@ it('does not reopen a reader after the caller withdrew authority', () => {
   expect(reader.isCurrent()).toBe(false);
   canContinue.mockReturnValue(true);
   expect(reader.isCurrent()).toBe(false);
+});
+
+const longClaim = { ...claim, deadline: '2030-01-01T00:01:30.123000+00:00' };
+const traversalExpiry = '2030-01-01T00:00:03.123001+00:00';
+
+it.each([
+  'wall',
+  'monotonic',
+] as const)('refuses admission at the SQL traversal cutoff independently of the live claim (%s)', async (clock) => {
+  const s = setup(undefined, {
+    ...projection(),
+    scopeExpiresAt: traversalExpiry,
+  });
+  const page = await s.preparePage(request, s.budget, longClaim, metadata);
+  if (page.kind !== 'prepared')
+    throw new Error('early traversal page unavailable');
+
+  if (clock === 'wall') vi.setSystemTime(wall + 3_123);
+  else vi.spyOn(performance, 'now').mockReturnValue(3_123);
+
+  await expect(page.send(s.admit)).resolves.toMatchObject({
+    phase: 'not-sent',
+    reason: 'deadline',
+  });
+  expect(s.admit).not.toHaveBeenCalled();
+  expect(s.send).not.toHaveBeenCalled();
+});
+
+it('rejects a credential cap later than the claim by one PostgreSQL microsecond', async () => {
+  const s = setup(undefined, {
+    ...projection(),
+    scopeExpiresAt: '2030-01-01T00:01:30.123001+00:00',
+  });
+  await expect(
+    s.preparePage(request, s.budget, longClaim, metadata)
+  ).resolves.toEqual({ kind: 'not-prepared' });
+  expect(s.getEncryptionKey).not.toHaveBeenCalled();
+});
+
+it('requires the observation cap to equal the ticket at PostgreSQL precision', async () => {
+  const s = setup({
+    ...projection(),
+    scopeExpiresAt: '2030-01-01T00:00:30.000001+00:00',
+  });
+  await expect(s.prepareObservation(ticket, s.budget)).resolves.toBeNull();
+  expect(s.getEncryptionKey).not.toHaveBeenCalled();
+});
+
+it('accepts equivalent UTC ticket and SQL cutoff spellings', async () => {
+  const s = setup({
+    ...projection(),
+    scopeExpiresAt: '2030-01-01T00:00:30.000000+00:00',
+  });
+  const canonicalTicket = { ...ticket, expiresAt: '2030-01-01T00:00:30Z' };
+  await expect(
+    s.prepareObservation(canonicalTicket, s.budget)
+  ).resolves.toMatchObject({ observationId: canonicalTicket.observationId });
 });

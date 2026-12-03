@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
 import type { EventCoordinatorEngine } from './coordinator';
 import type { CoordinatorEventsSnapshotWriter } from './coordinator-events-snapshot';
@@ -8,6 +7,7 @@ import {
   projectEventsSnapshotAtTime,
   type QuizEventsSnapshot,
 } from './events-edge-cache';
+import { snapshotPublicationSchema } from './schemas/snapshot-publication';
 
 export interface CoordinatorEdgeStorageLike {
   get<T>(key: string): Promise<T | undefined>;
@@ -33,10 +33,6 @@ export interface CoordinatorEdgeInternalDeps {
     headers?: Record<string, string>
   ): Response;
 }
-
-const publicationSchema = z.looseObject({
-  updatedAtMs: z.number().optional().catch(undefined),
-});
 
 const DEFAULT_PRIVACY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -124,7 +120,7 @@ export async function handleCoordinatorEdgeInternalRoute(
     url.pathname === '/internal/events-snapshot'
   ) {
     // The Worker stamps the publication before forwarding it to either alias.
-    const body = publicationSchema.safeParse(
+    const body = snapshotPublicationSchema.safeParse(
       await deps.readJsonBody<unknown>(request)
     );
     if (!body.success)

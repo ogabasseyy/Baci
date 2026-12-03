@@ -12,6 +12,9 @@ Environment=NODE_ENV=production
 Environment=TSX_TSCONFIG_PATH=./apps/web/tsconfig.builder-pilot.json
 UMask=0077
 KillMode=control-group
+Delegate=cpu memory pids
+DelegateSubgroup=manager
+OOMPolicy=continue
 CPUQuota=200%
 MemoryMax=4G
 MemorySwapMax=0

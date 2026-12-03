@@ -23,6 +23,7 @@ import { makeOCISpec } from '../../experience-runner/oci-policy';
 import { createRunnerHandler } from '../../experience-runner/runner-transport';
 import { assertPrivateDirectory } from '../private-directory';
 import { startPilotLoopback } from './loopback';
+import { initializeRunnerCgroups } from './runner-cgroup';
 
 const installationRoot = '/var/tmp/baci-experience-builder-pilot';
 const jobRoot = '/var/lib/baci-builder-pilot/jobs';
@@ -50,41 +51,32 @@ async function assertRootOwned(path: string, sticky = false) {
     throw Error('UNTRUSTED_RUNNER_INSTALLATION');
 }
 
-async function assertServiceCgroup() {
-  const memberships = (await readFile('/proc/self/cgroup', 'utf8')).trim();
-  const scope =
-    /^0::(\/system\.slice\/baci-builder-pilot-runner\.service)$/.exec(
-      memberships
-    )?.[1];
-  if (!scope) throw Error('PILOT_RUNNER_CGROUP_REQUIRED');
-  const directory = `/sys/fs/cgroup${scope}`;
-  const [memory, swap, tasks, cpu] = await Promise.all(
-    ['memory.max', 'memory.swap.max', 'pids.max', 'cpu.max'].map((file) =>
-      readFile(join(directory, file), 'utf8')
-    )
-  );
-  const [quota, period] = cpu.trim().split(' ').map(Number);
-  if (
-    !(Number(memory) > 0 && Number(memory) <= 4 * 1024 ** 3) ||
-    swap.trim() !== '0' ||
-    !(Number(tasks) > 0 && Number(tasks) <= 256) ||
-    !(quota > 0 && period > 0 && quota / period <= 2)
-  )
-    throw Error('PILOT_RUNNER_CGROUP_LIMITS_REQUIRED');
-}
-
 function runSandbox(
+  cgroup: string,
   args: string[],
   input: string,
   limit: number,
   seconds: number
 ) {
   return new Promise<string>((resolve, reject) => {
-    const child = spawn(rootlessKit, args, {
-      detached: true,
-      env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', NODE_ENV: 'production' },
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
+    // Enter the child cgroup before rootlesskit starts. The trusted shell
+    // exits on migration failure and never interprets the arguments.
+    const child = spawn(
+      '/bin/sh',
+      [
+        '-ec',
+        'printf "%s\n" "$$" > "$1/cgroup.procs"; shift; exec "$@"',
+        'pilot-sandbox',
+        cgroup,
+        rootlessKit,
+        ...args,
+      ],
+      {
+        detached: true,
+        env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', NODE_ENV: 'production' },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      }
+    );
     let failure = false;
     let bytes = 0;
     const chunks: Buffer[] = [];
@@ -128,7 +120,7 @@ export async function startBuilderPilotRunner(settings: {
 }) {
   if (process.platform !== 'linux' || process.getuid?.() === 0)
     throw Error('PILOT_RUNNER_UNPRIVILEGED_LINUX_REQUIRED');
-  await assertServiceCgroup();
+  const cgroups = await initializeRunnerCgroups();
   if (!/^\/opt\/baci-experience-[a-z0-9-]+\/pin\.json$/.test(settings.pinFile))
     throw Error('INVALID_RUNNER_PIN');
   for (const [path, sticky] of [
@@ -200,13 +192,17 @@ export async function startBuilderPilotRunner(settings: {
         );
       running = true;
       let bundle: string | undefined;
+      let jobCgroup: Awaited<ReturnType<typeof cgroups.create>> | undefined;
       const execute = async () => {
+        jobCgroup = await cgroups.create(jobId);
+        await jobCgroup.setLimits(spec.linux.resources);
         bundle = await mkdtemp(join(jobRoot, 'job-'));
         await writeFile(join(bundle, 'config.json'), JSON.stringify(spec), {
           mode: 0o600,
         });
         const started = performance.now();
         const stdout = await runSandbox(
+          jobCgroup.path,
           [
             '--net=host',
             '--pidns',
@@ -236,7 +232,11 @@ export async function startBuilderPilotRunner(settings: {
       };
       const cleanup = async () => {
         try {
-          if (bundle) await rm(bundle, { recursive: true, force: true });
+          try {
+            await jobCgroup?.close();
+          } finally {
+            if (bundle) await rm(bundle, { recursive: true, force: true });
+          }
         } catch {
           cleanupFailed = true;
           throw Error('PILOT_RUNNER_CLEANUP_FAILED');

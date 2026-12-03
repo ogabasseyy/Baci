@@ -48,7 +48,7 @@ Run the basic offline sandbox rehearsal as the pilot account:
 runuser -u baci-builder-pilot -- /opt/baci-builder-pilot/rehearse-rootless.sh
 ```
 
-The smoke runs a non-root OCI guest with a read-only root and loopback only. The outer RootlessKit wrapper uses the host network; runsc disables guest networking. The runner unit enforces memory, swap, CPU and process limits around the one-at-a-time guest. Qualify the signed end-to-end build and independent verification against the exact staged release.
+The smoke runs a non-root OCI guest with a read-only root and loopback only. The outer RootlessKit wrapper uses the host network; runsc disables guest networking. The runner unit uses systemd 254 or newer to delegate CPU, memory and process controllers and place the supervisor in its own manager subgroup. The service keeps its outer 4 GiB, 2-CPU, 256-task limit. Before launching the rootless sandbox, the supervisor enforces the OCI profile in a separate host cgroup (build: 2 GiB, 1 CPU, 128 tasks; capture: 3 GiB, 2 CPUs, 256 tasks). Both profiles disable swap. The sandbox inherits the child cgroup, so runsc does not configure a second one. Install the reviewed runner unit and reload systemd before restarting this release. Qualify the signed end-to-end build and independent verification against the exact staged release.
 
 ## Public routing and rollback
 

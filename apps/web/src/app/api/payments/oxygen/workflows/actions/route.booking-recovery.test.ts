@@ -9,7 +9,7 @@ const m = vi.hoisted(() => ({
   perform: vi.fn(),
 }));
 vi.mock('@/lib/api-auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api-auth')>()),
+  ...(await importOriginal<object>()),
   authenticateApiRequest: m.auth,
 }));
 vi.mock('@/lib/csrf', () => ({ checkCsrfProtection: m.csrf }));

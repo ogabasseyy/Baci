@@ -36,9 +36,10 @@ const input = {
     house_number: '4',
   },
 };
-const request = (body: unknown = input) =>
+const request = (body: unknown = input, authorization?: string) =>
   new NextRequest('http://localhost/api/payments/oxygen/plans/quote', {
     method: 'POST',
+    headers: authorization ? { authorization } : undefined,
     body: JSON.stringify(body),
   });
 beforeEach(() => {
@@ -85,7 +86,10 @@ it('bounds input, rate-limits quotes and hides provider details', async () => {
   expect(await response.text()).not.toContain('private');
 });
 
-it('rejects a new pickup quote without a confirmed home address', async () => {
+it.each([
+  undefined,
+  'Bearer app-access-token',
+])('rejects a pickup quote without a confirmed home address (authorization: %s)', async (authorization) => {
   const from = vi.fn();
   const row = (data: object) => {
     const query = {
@@ -108,7 +112,9 @@ it('rejects a new pickup quote without a confirmed home address', async () => {
     )
     .mockReturnValueOnce(row({ delivery_method: 'pickup' }));
   m.auth.mockResolvedValue({ user: { id: 'customer' }, supabase: { from } });
-  const response = await POST(request({ ...input, homeAddress: undefined }));
+  const response = await POST(
+    request({ ...input, homeAddress: undefined }, authorization)
+  );
   expect(response.status).toBe(409);
   expect(await response.json()).toMatchObject({
     code: 'OXYGEN_ACTION_NOT_DISPATCHED',

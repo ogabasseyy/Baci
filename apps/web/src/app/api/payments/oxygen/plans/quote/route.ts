@@ -51,6 +51,8 @@ export async function POST(request: NextRequest) {
       { status: 503, headers }
     );
   try {
+    // Plan quotes are a web checkout feature. Installed apps book and
+    // recover through workflows/actions; this route always applies the gate.
     await assertWebBookingHomeAddress(
       auth.supabase,
       input.data.workflowId,

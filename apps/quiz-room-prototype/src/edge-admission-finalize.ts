@@ -177,12 +177,17 @@ export async function finalizeOriginAdmissionInShards(params: {
         custShard,
         custKey
       );
-      if (latest && latest.provisional === false) {
+      if (
+        latest?.provisional === false &&
+        latest.deviceHash === existing.deviceHash &&
+        latest.checkInRequestId === params.checkInRequestId
+      ) {
         await sealPromotedTargets().catch(() => undefined);
         return;
       }
       stillProvisional =
         latest === null ||
+        latest.provisional === false ||
         (latest.provisional === true &&
           latest.checkInRequestId === params.checkInRequestId);
     } catch {

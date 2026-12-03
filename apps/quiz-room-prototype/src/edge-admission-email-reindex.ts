@@ -38,9 +38,16 @@ export async function reindexCustomerEmailInShards(params: {
     : null;
 
   if (params.rollbackFenceRevisionId) {
-    // Keep the pending fence locked while rolling back the staged email owner
-    // and marking staleEmailHashes so no subsequent edit B can adopt/race
-    // cleanup before this revision finishes tearing down.
+    // 1) Mark revision cancelled FIRST while keeping pending: true locked so
+    //    neither delayed staging nor a new edit B can race cleanup.
+    await postShardClaim(params.getCoordinatorStub, custShard, {
+      kind: 'email_fence',
+      key: fenceKey,
+      rollbackRevisionId: params.rollbackFenceRevisionId,
+      cancelOnly: true,
+      normalizedEmailHash: '',
+      retentionExpiresAtMs: params.retentionExpiresAtMs,
+    });
     if (newEmailShard && newEmailKey) {
       await rollbackShardOwner(
         params.getCoordinatorStub,

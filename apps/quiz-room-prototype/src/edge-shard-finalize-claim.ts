@@ -181,6 +181,9 @@ export async function handleEmailFenceInTxn(
   };
   if (req.rollbackRevisionId) {
     await txn.put(`cancelled_ef_rev:${req.rollbackRevisionId}`, 1);
+    if (req.cancelOnly) {
+      return { ...noop, nextExpiry: await bumpRetention(txn, retAt) };
+    }
     const cur = await txn.get<FenceVal>(req.key);
     if (typeof cur === 'object' && cur?.revisionId === req.rollbackRevisionId) {
       if (cur.previousCommitted) {

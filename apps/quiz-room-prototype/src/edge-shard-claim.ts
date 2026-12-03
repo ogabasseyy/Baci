@@ -69,6 +69,7 @@ export type EdgeShardClaimRequest =
       pending?: boolean;
       nowMs?: number;
       rollbackRevisionId?: string;
+      cancelOnly?: boolean;
       expiresAtMs?: number;
       retentionExpiresAtMs?: number;
     }

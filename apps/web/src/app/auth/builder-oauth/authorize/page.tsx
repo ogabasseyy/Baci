@@ -7,7 +7,9 @@ import {
 export const metadata = {
   title: 'Connect Baci Storefront Builder',
   robots: { index: false, follow: false },
-  referrer: 'no-referrer',
+  // Preserve Origin on native same-origin form POSTs while suppressing the
+  // referrer when a callback navigates to the broker.
+  referrer: 'same-origin',
 } as const;
 
 export default function BuilderOAuthAuthorization(

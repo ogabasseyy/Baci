@@ -1,6 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
-import { sanitizeRelativeRedirectPath } from '@/lib/auth-redirect';
+import { expect, it, vi } from 'vitest';
 import {
   approveAuthorization,
   authorizationId,
@@ -11,6 +10,15 @@ import {
   redirect,
 } from './authorization.test-support';
 
+vi.mock('@/components/login-form', () => ({
+  default: ({ redirectTo }: { redirectTo: string }) => (
+    <output>{redirectTo}</output>
+  ),
+}));
+
+const { LoginPageContent } = await import(
+  '@/app/(auth)/login/login-page-content'
+);
 const { BuilderOAuthConsent } = await import('./builder-oauth-consent');
 
 function page(value: string | string[] = authorizationId) {
@@ -23,7 +31,13 @@ it('sends signed-out users through the normal login flow with the validated cons
   getUser.mockResolvedValue({ data: { user: null }, error: null });
   await expect(page()).rejects.toThrow('/login?');
   const login = new URL(redirect.mock.calls[0][0], 'https://usebaci.com');
-  expect(sanitizeRelativeRedirectPath(login.searchParams.get('redirect'))).toBe(
+  expect(login.pathname).toBe('/login');
+  render(
+    await LoginPageContent({
+      searchParams: Promise.resolve(Object.fromEntries(login.searchParams)),
+    })
+  );
+  expect(screen.getByRole('status')).toHaveTextContent(
     `/auth/builder-oauth/authorize?authorization_id=${authorizationId}`
   );
   expect(getAuthorizationDetails).not.toHaveBeenCalled();
@@ -81,22 +95,19 @@ it('rejects duplicate authorization query parameters', async () => {
   expect(getAuthorizationDetails).not.toHaveBeenCalled();
 });
 
-it('explains existing permission and lets the owner stop reconnecting without following the callback', async () => {
-  getAuthorizationDetails.mockResolvedValue({
-    data: { redirect_url: `${callback}?code=test&state=test` },
-    error: null,
-  });
-  render(await page());
-  expect(
-    screen.getByRole('button', { name: 'Stop reconnecting' })
-  ).toBeVisible();
-  expect(
-    screen.getByRole('button', { name: 'Continue reconnecting' })
-  ).toBeVisible();
-  expect(
-    screen.getByText(
-      /stopping here leaves your existing Baci account permission in place/i
-    )
-  ).toBeVisible();
-  expect(redirect).not.toHaveBeenCalled();
+it('continues an existing grant to the dedicated broker after exactly one authorization lookup', async () => {
+  const destination = `${callback}?code=test&state=test`;
+  getAuthorizationDetails
+    .mockResolvedValueOnce({ data: { redirect_url: destination }, error: null })
+    .mockResolvedValue({
+      data: null,
+      error: Error('Authorization is no longer pending'),
+    });
+  await expect(page()).rejects.toThrow(destination);
+  expect(redirect).toHaveBeenCalledExactlyOnceWith(destination);
+  expect(getAuthorizationDetails).toHaveBeenCalledExactlyOnceWith(
+    authorizationId
+  );
+  expect(approveAuthorization).not.toHaveBeenCalled();
+  expect(denyAuthorization).not.toHaveBeenCalled();
 });

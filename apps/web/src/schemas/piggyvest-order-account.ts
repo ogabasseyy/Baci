@@ -10,7 +10,10 @@ const activeAccountFields = {
 /** Result of public.request_piggyvest_order_account. */
 export const requestOrderAccountResultSchema = z.discriminatedUnion('outcome', [
   z.object({ outcome: z.literal('active'), ...activeAccountFields }),
-  z.object({ outcome: z.literal('pending') }),
+  z.object({
+    outcome: z.literal('pending'),
+    reference: z.string().min(1).optional(),
+  }),
   z.object({
     outcome: z.literal('created'),
     reference: z.string().min(1),

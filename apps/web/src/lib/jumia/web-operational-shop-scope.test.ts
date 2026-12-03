@@ -64,7 +64,7 @@ describe('Jumia operational shop evidence', () => {
   it.each([
     oauth,
     selfAuthorization,
-  ])('keeps $connectionType scope when an unrelated shop has no business clients', (selection) => {
+  ])('keeps $connectionType orders but withholds stock when the bearer sees a sibling shop', (selection) => {
     expect(
       projectJumiaOperationalShopScope(
         200,
@@ -74,11 +74,11 @@ describe('Jumia operational shop evidence', () => {
     ).toEqual({
       shopId,
       orderCountries: ['NG'],
-      stockMarketplace: { marketplaceKey: ng.code, countryCode: 'NG' },
+      stockMarketplace: null,
     });
   });
 
-  it('accepts a complete shops envelope without treating pagination metadata as completeness', () => {
+  it('does not treat an undocumented shops envelope as stock routing evidence', () => {
     const result = projectJumiaOperationalShopScope(
       200,
       { shops: shops(ng) },
@@ -87,7 +87,7 @@ describe('Jumia operational shop evidence', () => {
     expect(result).toEqual({
       shopId,
       orderCountries: ['NG'],
-      stockMarketplace: { marketplaceKey: ng.code, countryCode: 'NG' },
+      stockMarketplace: null,
     });
   });
 

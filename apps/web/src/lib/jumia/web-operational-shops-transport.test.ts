@@ -42,7 +42,7 @@ describe('fixed metered Jumia operational shop evidence', () => {
       );
       expect(new Headers(init.headers).get('accept')).toBe('application/json');
       expect(init.signal).toBe(ports.reserve.mock.calls[0]?.[0]?.signal);
-      return response([shop(shopId, ng), shop(otherShop)], {
+      return response([shop(shopId, ng)], {
         headers: { 'Content-Type': 'Application/JSON; charset=utf-8' },
       });
     });

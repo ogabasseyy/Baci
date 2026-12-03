@@ -75,8 +75,8 @@ export function projectJumiaOperationalShopScope(
   body: unknown,
   selection: Selection
 ): ShopScope | null {
-  // Current Vendor Center docs show an array; the legacy vendor collection
-  // also supplies an exact shops envelope. Any metadata may mean partial data.
+  // Preserve exact legacy envelope handling for selected-shop orders only.
+  // Vendor Center documents a bare array, not a shops envelope.
   const rows =
     isRecord(body) &&
     Reflect.ownKeys(body).length === 1 &&
@@ -142,8 +142,13 @@ export function projectJumiaOperationalShopScope(
   } else {
     return null;
   }
+  // The global stock request has no shop/market selector. A sole active
+  // client on one selected shop is insufficient when the grant sees others.
   const sole =
-    active.length === 1 && !selected.some(({ status }) => status === 'PENDING')
+    Array.isArray(body) &&
+    shops.size === 1 &&
+    active.length === 1 &&
+    !selected.some(({ status }) => status === 'PENDING')
       ? active[0]
       : undefined;
   return Object.freeze({

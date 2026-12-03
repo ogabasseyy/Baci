@@ -104,19 +104,14 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
     if (entry.slug) categoriesBySlug.set(entry.slug.toLowerCase(), entry);
   };
 
-  const COLLECTION_KEYS = [
-    'category',
-    'categorySlug',
-    'collection',
-    'collectionSlug',
-    'department',
-    'handle',
-    'slug',
-  ] as const;
+  const colKeys =
+    'category|categorySlug|collection|collectionSlug|department|handle|slug'.split(
+      '|'
+    );
   const rParams = bootstrap.route.params ?? {};
   const isCol = bootstrap.route.routeId === 'collection';
   const bootColSlug = isCol
-    ? (COLLECTION_KEYS.map((k) => rParams[k]).find(Boolean) ?? '')
+    ? (colKeys.map((k) => rParams[k]).find(Boolean) ?? '')
     : '';
   const bootColId = isCol
     ? (rParams.categoryId ?? rParams.collectionId ?? '')
@@ -278,7 +273,11 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
       const cat = categoriesBySlug.get(cslug.toLowerCase());
       if (cat?.id) addCleanToken(sets.ids, cat.id);
     }
-    if (sets.slugs.size > 0) prod.categorySlugs = [...sets.slugs];
+    if (sets.slugs.size > 0) {
+      prod.categorySlugs = [...sets.slugs];
+      if (!prod.categorySlug || prod.categorySlug === 'catalog')
+        prod.categorySlug = sets.slugs.values().next().value;
+    }
     if (sets.ids.size > 0) prod.categoryIds = [...sets.ids];
   }
 
@@ -289,9 +288,10 @@ export async function enrichWorkerPreviewCategoryMemberships(options: {
     ...categoriesBySlug.values(),
   ]) {
     const key = `${cat.id}:${cat.slug.toLowerCase()}`;
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
-    out.push(cat);
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      out.push(cat);
+    }
   }
   return out;
 }

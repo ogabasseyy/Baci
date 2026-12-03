@@ -149,6 +149,30 @@ export function resolveCompilerPackageRoot(
       '[GRAPH_ESCAPE_BLOCKED] Unable to locate @baci/storefront-compiler or sandbox rootfs'
     );
   }
+  const pinnedSet = new Set(
+    allowedSandboxRoots.flatMap((r) => {
+      try {
+        return [realpathSync(r)];
+      } catch {
+        return [];
+      }
+    })
+  );
+  // Production compiles inside /opt/experience; enforce realpath-pinned sandbox SDK verification first
+  // so no nested package.json can bypass SDK export verification inside a pinned sandbox root.
+  for (
+    let dir = startReal;
+    dir !== path.dirname(dir);
+    dir = path.dirname(dir)
+  ) {
+    if (pinnedSet.has(dir)) {
+      if (hasVerifiedSandboxSdk(dir)) return dir;
+      throw new Error(
+        '[GRAPH_ESCAPE_BLOCKED] Unable to locate @baci/storefront-compiler or sandbox rootfs'
+      );
+    }
+  }
+  // Local monorepo fallback outside pinned sandbox roots (production always runs inside /opt/experience).
   for (
     let dir = startReal;
     dir !== path.dirname(dir);
@@ -170,22 +194,6 @@ export function resolveCompilerPackageRoot(
         // Ignore broken candidate and continue walking.
       }
     }
-  }
-  const pinnedSet = new Set(
-    allowedSandboxRoots.flatMap((r) => {
-      try {
-        return [realpathSync(r)];
-      } catch {
-        return [];
-      }
-    })
-  );
-  for (
-    let dir = startReal;
-    dir !== path.dirname(dir);
-    dir = path.dirname(dir)
-  ) {
-    if (pinnedSet.has(dir) && hasVerifiedSandboxSdk(dir)) return dir;
   }
   throw new Error(
     '[GRAPH_ESCAPE_BLOCKED] Unable to locate @baci/storefront-compiler or sandbox rootfs'

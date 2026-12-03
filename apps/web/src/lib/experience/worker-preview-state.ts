@@ -98,6 +98,7 @@ export async function snapshotWorkerPreviewCatalog(
             merchantId: ctx.merchantId,
             byId,
             currency: bootstrap.currency,
+            assetEntries,
             supabase: ctx.supabase,
             deadlineAt,
             signal,

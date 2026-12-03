@@ -4,7 +4,16 @@ import { enrichUnpublishedOwnerDraftProducts } from './worker-preview-unpublishe
 
 describe('worker-preview-unpublished', () => {
   it('enriches active owner-draft parent products with canonical variant labels and serialized inventory policies', async () => {
-    const byId = new Map<string, Record<string, unknown>>();
+    const byId = new Map<string, Record<string, unknown>>([
+      [
+        'prod-var',
+        {
+          id: 'prod-var',
+          image: { assetId: 'old-black-phone', alt: 'Old Black Phone' },
+          imageUrl: 'https://preview.test/resource/old-black-phone',
+        },
+      ],
+    ]);
     const mockSupabase = {
       from: () => {
         const q = {
@@ -18,6 +27,12 @@ describe('worker-preview-unpublished', () => {
                 name: 'Draft Variant Phone',
                 slug: 'draft-var-phone',
                 price: 600_000,
+                images: [
+                  {
+                    url: 'https://cdn.example.com/draft-var-phone.webp',
+                    alt: 'Draft Variant Phone Hero',
+                  },
+                ],
                 manage_stock: true,
                 has_variants: true,
                 is_parent: true,
@@ -28,6 +43,7 @@ describe('worker-preview-unpublished', () => {
                 name: 'Draft Serialized Laptop',
                 slug: 'draft-serial-laptop',
                 price: 1_100_000,
+                images: ['https://cdn.example.com/draft-serial-laptop.webp'],
                 manage_stock: true,
                 has_variants: false,
                 stock_quantity: 5,
@@ -76,12 +92,18 @@ describe('worker-preview-unpublished', () => {
       merchantId: '11111111-1111-4111-8111-111111111111',
       byId,
       currency: 'USD',
+      assetEntries: {
+        'old-black-phone': 'https://preview.test/resource/old-black-phone',
+      },
       supabase: mockSupabase,
       deadlineAt: Date.now() + 5_000,
     });
     expect(res.complete).toBe(true);
     expect(byId.get('prod-var')).toMatchObject({
       currency: 'USD',
+      image: null,
+      imageUrl: 'https://cdn.example.com/draft-var-phone.webp',
+      imageAlt: 'Draft Variant Phone Hero',
       available: true,
       requiresVariant: true,
       variants: [
@@ -94,6 +116,10 @@ describe('worker-preview-unpublished', () => {
       ],
     });
     // serialized_strict with 0 available_units overrides scalar stock_quantity=5 to false
-    expect(byId.get('prod-serial')?.available).toBe(false);
+    expect(byId.get('prod-serial')).toMatchObject({
+      available: false,
+      imageUrl: 'https://cdn.example.com/draft-serial-laptop.webp',
+      imageAlt: 'Draft Serialized Laptop',
+    });
   });
 });

@@ -117,6 +117,41 @@ export function injectWorkerPreviewBootstrapState(
   );
 }
 
+export function formatCanonicalVariantLabel(
+  attrs: unknown,
+  cond: unknown
+): string {
+  if (attrs && typeof attrs === 'object' && !Array.isArray(attrs)) {
+    const parts = Object.entries(attrs as Record<string, unknown>)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([, v]) => (typeof v === 'string' ? v.trim() : ''))
+      .filter(Boolean);
+    if (parts.length > 0) return parts.join(' / ');
+  }
+  return (typeof cond === 'string' && cond.trim()) || 'Option';
+}
+
+export function extractPrimaryProductImage(
+  images: unknown,
+  fallbackAlt: string
+): { url: string; alt: string } | null {
+  if (!Array.isArray(images)) return null;
+  for (const elem of images) {
+    if (typeof elem === 'string' && elem.trim()) {
+      return { url: elem.trim(), alt: fallbackAlt };
+    }
+    if (elem && typeof elem === 'object' && !Array.isArray(elem)) {
+      const rec = elem as Record<string, unknown>;
+      const url = typeof rec.url === 'string' ? rec.url.trim() : '';
+      if (url) {
+        const alt = typeof rec.alt === 'string' ? rec.alt.trim() : '';
+        return { url, alt: alt || fallbackAlt };
+      }
+    }
+  }
+  return null;
+}
+
 export function mapPreviewAssetUrl(
   rawUrl: unknown,
   assetId: unknown,

@@ -143,12 +143,16 @@ export function initializePostHogBrowser(
       const previousSessionRecording = getActiveCheckoutSessionRecording();
       posthog.set_config(runtimeConfig);
       lastConfiguredPostHogLightweight = lightweight;
-      setActiveCheckoutSessionRecording(sessionRecording);
-      syncPostHogSessionRecording(
-        posthog,
-        previousSessionRecording,
-        sessionRecording
-      );
+      if (previousSessionRecording === true && sessionRecording === false) {
+        stopCheckoutSessionRecording(posthog);
+      } else {
+        setActiveCheckoutSessionRecording(sessionRecording);
+        syncPostHogSessionRecording(
+          posthog,
+          previousSessionRecording,
+          sessionRecording
+        );
+      }
       maybeReloadPostHogRemoteConfig(previousLightweight, lightweight);
       maybeReloadPostHogFeatureFlags(previousLightweight, lightweight);
     }

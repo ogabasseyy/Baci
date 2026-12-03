@@ -82,8 +82,11 @@ export function syncPostHogSessionRecording(
 export function stopCheckoutSessionRecording(
   posthogInstance: PostHogRecordingController
 ): void {
-  activeCheckoutSessionRecording = false;
-  posthogInstance.stopSessionRecording?.();
+  try {
+    posthogInstance.stopSessionRecording?.();
+  } finally {
+    activeCheckoutSessionRecording = false;
+  }
 }
 
 /**

@@ -44,4 +44,22 @@ describe('dropLateCheckoutSnapshot', () => {
     expect(result).toBe(pageview);
     expect(stopSessionRecording).not.toHaveBeenCalled();
   });
+
+  it('preserves synchronous buffered checkout snapshots flushed during stop', async () => {
+    const { stopCheckoutSessionRecording } = await import(
+      './checkout-replay-lifecycle'
+    );
+    const snapshot = { event: '$snapshot', properties: {} } as CaptureResult;
+    let flushedResult: CaptureResult | null = null;
+    setActiveCheckoutSessionRecording(true);
+
+    stopCheckoutSessionRecording({
+      stopSessionRecording: () => {
+        flushedResult = dropLateCheckoutSnapshot(snapshot, {});
+      },
+    });
+
+    expect(flushedResult).toBe(snapshot);
+    expect(dropLateCheckoutSnapshot(snapshot, {})).toBeNull();
+  });
 });

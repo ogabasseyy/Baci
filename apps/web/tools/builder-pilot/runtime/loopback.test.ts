@@ -1,0 +1,119 @@
+import { createServer } from 'node:net';
+import { afterEach, expect, it, vi } from 'vitest';
+import { startPilotLoopback } from './loopback';
+
+let close: (() => Promise<void>) | undefined;
+
+afterEach(async () => {
+  await close?.();
+  close = undefined;
+});
+
+async function start(
+  settings: Omit<Parameters<typeof startPilotLoopback>[0], 'port'>
+) {
+  const probe = createServer();
+  const port = await new Promise<number>((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      if (!address || typeof address === 'string') {
+        reject(Error('TCP port was not assigned'));
+        return;
+      }
+      probe.close((error) => (error ? reject(error) : resolve(address.port)));
+    });
+  });
+  const server = await startPilotLoopback({ ...settings, port });
+  close = server.close;
+  return `http://127.0.0.1:${port}`;
+}
+
+it('accepts only an exact POST route and dispatches bounded UTF-8 with no-store', async () => {
+  const handle = vi.fn(async (request: Request, raw: string) =>
+    Response.json({
+      raw,
+      body: await request.text(),
+      fixture: request.headers.get('x-fixture'),
+    })
+  );
+  const base = await start({
+    paths: ['/v1/build'],
+    maxConcurrent: 1,
+    inputLimit: 4,
+    handle,
+  });
+  expect((await fetch(`${base}/v1/build`)).status).toBe(404);
+  expect(
+    (await fetch(`${base}/v1/build?extra`, { method: 'POST' })).status
+  ).toBe(404);
+  expect(
+    (await fetch(`${base}/v1/build`, { method: 'POST', body: 'abcde' })).status
+  ).toBe(403);
+  expect(
+    (
+      await fetch(`${base}/v1/build`, {
+        method: 'POST',
+        body: new Uint8Array([0xff]),
+      })
+    ).status
+  ).toBe(403);
+  const result = await fetch(`${base}/v1/build`, {
+    method: 'POST',
+    headers: { 'x-fixture': 'synthetic' },
+    body: 'éé',
+  });
+  expect(result.status).toBe(200);
+  expect(result.headers.get('cache-control')).toBe('no-store');
+  await expect(result.json()).resolves.toEqual({
+    raw: 'éé',
+    body: 'éé',
+    fixture: 'synthetic',
+  });
+  expect(handle).toHaveBeenCalledTimes(1);
+});
+
+it('streams requests, rejects excess concurrency, and aborts pending work on close', async () => {
+  const entered = Promise.withResolvers<string>();
+  const aborted = Promise.withResolvers<void>();
+  const handle = vi.fn(async (request: Request, raw: string) => {
+    request.signal.addEventListener('abort', () => aborted.resolve(), {
+      once: true,
+    });
+    entered.resolve(await request.text());
+    expect(raw).toBe('');
+    await aborted.promise;
+    return new Response(null, { status: 204 });
+  });
+  const base = await start({
+    paths: ['/v1/execute'],
+    maxConcurrent: 1,
+    handle,
+  });
+  const request = fetch(`${base}/v1/execute`, {
+    method: 'POST',
+    body: 'synthetic payload',
+  }).catch(() => null);
+  await expect(entered.promise).resolves.toBe('synthetic payload');
+  expect((await fetch(`${base}/v1/execute`, { method: 'POST' })).status).toBe(
+    429
+  );
+  await close?.();
+  await expect(aborted.promise).resolves.toBeUndefined();
+  await expect(request).resolves.toBeNull();
+  await expect(
+    fetch(`${base}/v1/execute`, { method: 'POST' })
+  ).rejects.toThrow();
+  await close?.();
+});
+
+it('fails before binding an invalid port', async () => {
+  await expect(
+    startPilotLoopback({
+      port: 0,
+      paths: ['/v1/execute'],
+      maxConcurrent: 1,
+      handle: async () => new Response(),
+    })
+  ).rejects.toThrow('INVALID_PILOT_PORT');
+});

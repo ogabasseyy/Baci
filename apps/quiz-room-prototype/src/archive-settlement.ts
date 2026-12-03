@@ -1,6 +1,10 @@
 import { settleArchiveCandidates } from './archive-candidates';
 import { ArchiveExclusions } from './archive-exclusions';
-import { type ArchiveCursor, readArchivePage } from './archive-page-reader';
+import {
+  type ArchiveCursor,
+  readArchivePage,
+  verifySignedRoomSeal,
+} from './archive-page-reader';
 import { ArchiveRanking } from './archive-ranking';
 import { archiveResultMetadata } from './archive-result-metadata';
 import type { QuizRoomSealManifest } from './contracts';
@@ -24,6 +28,7 @@ type Step = {
     | 'award'
     | 'publish'
     | 'metadata'
+    | 'cancelled_receipts'
     | 'cancelled_metadata'
     | 'done';
   version?: string;
@@ -55,6 +60,7 @@ export class ArchiveSettlement {
         seal.roomId,
         JSON.stringify(seal)
       );
+      // The coordinator is addressed by event ID, so each SQLite database owns one job.
       this.db.exec(
         'INSERT OR IGNORE INTO settlement_archive_job(id,event,state) VALUES(1,?,?)',
         seal.eventId,
@@ -96,9 +102,10 @@ export class ArchiveSettlement {
   }
   async advance(event: ArchiveEvent, deps: Services) {
     if (!event.allRoomsSealed || !event.manifestChecksumSha256) return;
+    const { eventId } = event;
     const row = this.db.exec<{ state: string }>(
       'SELECT state FROM settlement_archive_job WHERE event=?',
-      event.eventId
+      eventId
     ).rows[0];
     if (!row) return;
     const state = JSON.parse(row.state) as Step;
@@ -123,7 +130,7 @@ export class ArchiveSettlement {
           part,
           exclusionCursor,
         }),
-        event.eventId,
+        eventId,
         row.state
       );
       // A stale step must roll back any writes in its checkpoint transaction.
@@ -144,14 +151,24 @@ export class ArchiveSettlement {
     const exclusions = new ArchiveExclusions(this.db);
     if (
       (event.cancelled || first.eventStatus === 'cancelled') &&
+      state.phase !== 'cancelled_receipts' &&
       state.phase !== 'cancelled_metadata'
     ) {
-      save('cancelled_metadata', 0, []);
+      save('cancelled_receipts', 0, []);
+      return;
+    }
+    if (state.phase === 'cancelled_receipts') {
+      const room = event.expectedRoomIds[state.cursor];
+      if (!room) throw new Error('Expected room archive missing');
+      await verifySignedRoomSeal(sealFor(room), eventId, room, deps.secret);
+      const next = state.cursor + 1;
+      if (next === event.expectedRoomIds.length) save('cancelled_metadata', 0);
+      else save('cancelled_receipts', next);
       return;
     }
     if (state.phase === 'exclusions') {
       const result = await deps.rpc('read_quiz_edge_exclusions_v3', {
-        p_event_id: event.eventId,
+        p_event_id: eventId,
         p_publication_version: version,
         p_after_key: state.exclusionCursor ?? null,
         p_limit: 500,
@@ -175,7 +192,7 @@ export class ArchiveSettlement {
       const seal = sealFor(room);
       const { rows, next } = await readArchivePage(
         seal,
-        event.eventId,
+        eventId,
         room,
         state.part,
         deps
@@ -184,7 +201,7 @@ export class ArchiveSettlement {
         save('load', state.cursor + 1);
         return;
       }
-      const eligible = await exclusions.eligible(event.eventId, rows);
+      const eligible = await exclusions.eligible(eventId, rows);
       this.db.transactionSync(() => {
         rank.add(eligible);
         if (next) save('load', state.cursor, state.awards, next);
@@ -193,7 +210,6 @@ export class ArchiveSettlement {
       return;
     }
     if (state.phase === 'award') {
-      // The origin settles one winner and starts over after excluding candidates.
       const decision = await settleArchiveCandidates(
         event,
         version,
@@ -226,7 +242,7 @@ export class ArchiveSettlement {
         return;
       }
       const records = page.map((r) => ({
-        eventId: event.eventId,
+        eventId,
         merchantId: r.merchantId,
         customerId: r.customerId,
         userId: r.userId,
@@ -255,10 +271,10 @@ export class ArchiveSettlement {
       save(state.phase, state.cursor + 1);
       return;
     }
-    await deps.markMaterialized(event.eventId, meta.participantCount);
+    await deps.markMaterialized(eventId, meta.participantCount);
     this.db.transactionSync(() => {
       const privacy = new CoordinatorPrivacyStore(this.db).mergePrivacyState({
-        eventId: event.eventId,
+        eventId,
         authoritative: null,
         suppressedAttemptIds: [],
         deletedCustomerIds: [],
@@ -272,11 +288,10 @@ export class ArchiveSettlement {
       this.db.exec(
         "UPDATE settlement_archive_job SET state=json_set(state,'$.publishedAtMs',?,'$.eventStatus',?) WHERE event=?",
         first.persistedCloseAtMs,
-        privacy.publishedEvents[event.eventId]?.eventStatus ?? meta.eventStatus,
-        event.eventId
+        privacy.publishedEvents[eventId]?.eventStatus ?? meta.eventStatus,
+        eventId
       );
-      // The signed R2 archive remains the recovery source. Remove the transient
-      // per-player staging data immediately after both result copies commit.
+      // The signed R2 archive remains the recovery source.
       this.db.exec(
         'DROP TABLE IF EXISTS archive_exclusions; DROP TABLE IF EXISTS archive_best; DROP TABLE IF EXISTS archive_candidates; DROP TABLE IF EXISTS archive_rank_anchors; DELETE FROM settlement_archive_seals; DELETE FROM settlement_archive_metadata;'
       );

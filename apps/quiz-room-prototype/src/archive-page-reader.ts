@@ -12,13 +12,12 @@ export interface ArchiveCursor {
   hash: string;
   remaining: number;
 }
-export async function readArchivePage(
+export async function verifySignedRoomSeal(
   seal: QuizRoomSealManifest,
   eventId: string,
   room: string,
-  cursor: ArchiveCursor | undefined,
-  deps: { read(key: string): Promise<string>; secret: string }
-): Promise<{ rows: ArchiveAttempt[]; next?: ArchiveCursor }> {
+  secret: string
+) {
   const receipt = seal.archive;
   if (
     !receipt ||
@@ -27,10 +26,21 @@ export async function readArchivePage(
     !(await verifyHmacSha256Base64Url(
       archiveSignaturePayload(seal, receipt.archiveKey, receipt.archiveSha256),
       receipt.signature,
-      deps.secret
+      secret
     ))
   )
     throw new Error('Invalid signed room seal');
+  return receipt;
+}
+
+export async function readArchivePage(
+  seal: QuizRoomSealManifest,
+  eventId: string,
+  room: string,
+  cursor: ArchiveCursor | undefined,
+  deps: { read(key: string): Promise<string>; secret: string }
+): Promise<{ rows: ArchiveAttempt[]; next?: ArchiveCursor }> {
+  const receipt = await verifySignedRoomSeal(seal, eventId, room, deps.secret);
   let part = cursor;
   if (!part) {
     const body = await deps.read(receipt.archiveKey);

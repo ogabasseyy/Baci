@@ -41,3 +41,26 @@ it('continues successful pages immediately and preserves the failed-page deadlin
   await continueArchiveSettlement(deps);
   expect(times.at(-1)).toBe(14000);
 });
+
+it('preserves increasing backoff when a partially successful batch still fails', async () => {
+  const now = 20_000;
+  const writeRetry = vi.fn();
+  const schedule = vi.fn();
+  const step = vi
+    .fn<() => Promise<void>>()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('Intermittent storage failure'));
+
+  await continueArchiveSettlement({
+    clock: () => now,
+    pending: () => true,
+    step,
+    loadRetry: async () => ({ failures: 2, retryAtMs: now }),
+    saveRetry: writeRetry,
+    schedule,
+  });
+
+  expect(step).toHaveBeenCalledTimes(2);
+  expect(writeRetry).toHaveBeenCalledWith({ failures: 3, retryAtMs: 24_000 });
+  expect(schedule).toHaveBeenCalledWith(24_000);
+});

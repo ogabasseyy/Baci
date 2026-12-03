@@ -1,0 +1,164 @@
+import { expect, it, vi } from 'vitest';
+import { ArchiveSettlement } from '../src/archive-settlement';
+import type { QuizRoomSealManifest } from '../src/contracts';
+import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
+import { finishRoomArchive, initialArchiveProgress } from '../src/room-archive';
+
+it('rolls back exclusion writes from a concurrent stale settlement step', async () => {
+  const db = new NodeSqliteAdapter(':memory:');
+  try {
+    const job = new ArchiveSettlement(db);
+    const eventId = 'event';
+    db.exec(
+      'INSERT INTO settlement_archive_job(id,event,state) VALUES(1,?,?)',
+      eventId,
+      JSON.stringify({ phase: 'exclusions', cursor: 0, awards: [] })
+    );
+    db.exec(
+      'INSERT INTO settlement_archive_seals(room,manifest) VALUES(?,?)',
+      'empty',
+      JSON.stringify({
+        eventStatus: 'completed',
+        archiveEvent: { merchantId: 'm', mode: 'live' },
+      })
+    );
+    const snapshot = {
+      eventId,
+      expectedRoomIds: ['empty'],
+      endsAtMs: Date.now(),
+      allRoomsSealed: true,
+      manifestChecksumSha256: 'a'.repeat(64),
+    };
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const page = (blockedAttemptIds: string[]) => ({
+      blockedAttemptIds,
+      deletedCustomerIds: [],
+      blockedCustomerIds: [],
+      suppressedAttemptIds: [],
+      nextCursor: null,
+    });
+    const deps = {
+      secret: 'key',
+      shards: 1,
+      read: vi.fn(),
+      materialize: vi.fn(),
+      metadata: vi.fn(),
+      markMaterialized: vi.fn(),
+      rpc: vi
+        .fn()
+        .mockImplementationOnce(async () => {
+          await gate;
+          return page(['stale']);
+        })
+        .mockResolvedValueOnce(page(['winner'])),
+    };
+    const stale = job.advance(snapshot, deps);
+    await job.advance(snapshot, deps);
+    release();
+    await expect(stale).rejects.toThrow('Archive settlement step changed');
+    expect(db.exec('SELECT id FROM archive_exclusions').rows).toEqual([
+      { id: 'winner' },
+    ]);
+  } finally {
+    db.close();
+  }
+});
+
+it.each([
+  ['exclusions', false],
+  ['metadata', false],
+  ['exclusions', true],
+])('publishes an empty cancellation from %s (cancelled seal: %s)', async (phase, sealedCancelled) => {
+  const db = new NodeSqliteAdapter(':memory:');
+  const job = new ArchiveSettlement(db);
+  let body = '';
+  const bucket = {
+    async put(_key: string, value: string) {
+      body = value;
+    },
+    async get() {
+      return { size: Buffer.byteLength(body), text: async () => body };
+    },
+  };
+  const seal: QuizRoomSealManifest = {
+    roomId: 'empty',
+    eventId: 'event',
+    persistedCloseAtMs: Date.now(),
+    eventStatus: sealedCancelled ? 'cancelled' : 'completed',
+    sealMode: sealedCancelled ? 'cancelled' : 'scheduled_ends_at',
+    attemptCount: 0,
+    answerCount: 0,
+    batchIds: [],
+    batchCount: 0,
+    roomChecksumSha256: 'b'.repeat(64),
+    archiveEvent: { merchantId: 'm', mode: 'live' },
+  };
+  job.record({
+    ...seal,
+    archive: await finishRoomArchive(
+      bucket,
+      'key',
+      seal,
+      initialArchiveProgress
+    ),
+  });
+  if (phase === 'metadata') {
+    db.exec(
+      'UPDATE settlement_archive_job SET state=? WHERE event=?',
+      JSON.stringify({ phase, cursor: 1, awards: ['stale'] }),
+      seal.eventId
+    );
+    db.exec(
+      'INSERT INTO settlement_archive_metadata(event,metadata) VALUES(?,?)',
+      seal.eventId,
+      JSON.stringify({
+        eventStatus: 'completed',
+        publicationVersion: 'a'.repeat(64),
+        participantCount: 1,
+        top100: [{ leaderboardUsername: 'Must not republish' }],
+      })
+    );
+  }
+  const metadata = vi.fn();
+  const read = vi.fn(async () => body);
+  const materialize = vi.fn();
+  const rpc = vi.fn().mockRejectedValue(new Error('Unexpected award request'));
+  const snapshot = {
+    eventId: 'event',
+    expectedRoomIds: ['empty'],
+    endsAtMs: seal.persistedCloseAtMs,
+    allRoomsSealed: true,
+    manifestChecksumSha256: 'a'.repeat(64),
+    cancelled: !sealedCancelled,
+  };
+  const deps = {
+    secret: 'key',
+    shards: 1,
+    read,
+    rpc,
+    metadata,
+    markMaterialized: vi.fn(),
+    materialize,
+  };
+  for (let n = 0; n < 10 && job.pendingEvent(); n++)
+    await job.advance(snapshot, deps);
+  expect(rpc).not.toHaveBeenCalled();
+  expect(job.publishedEvent('event')).toMatchObject({
+    eventStatus: 'cancelled',
+    publicationVersion: snapshot.manifestChecksumSha256,
+  });
+  expect(read).not.toHaveBeenCalled();
+  expect(materialize).not.toHaveBeenCalled();
+  expect(metadata).toHaveBeenCalledExactlyOnceWith(
+    0,
+    expect.objectContaining({
+      eventStatus: 'cancelled',
+      participantCount: 0,
+      top100: [],
+    })
+  );
+  db.close();
+});

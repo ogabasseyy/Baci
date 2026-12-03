@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { type ArchiveEvent, ArchiveSettlement } from './archive-settlement';
 import type { QuizRoomSealManifest } from './contracts';
+import { hmacSha256Base64Url } from './crypto';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
+import { archiveSignaturePayload } from './room-archive';
 
 const seal: QuizRoomSealManifest = {
   eventId: 'event',
@@ -15,12 +17,18 @@ const seal: QuizRoomSealManifest = {
   batchCount: 0,
   roomChecksumSha256: 'a'.repeat(64),
   archiveEvent: { merchantId: 'merchant', mode: 'live' },
-  archive: {
-    archiveKey: 'sealed-root',
-    archiveSha256: 'b'.repeat(64),
-    signature: 'unused-by-cancellation',
-  },
 };
+
+async function signedSeal(roomId = seal.roomId): Promise<QuizRoomSealManifest> {
+  const room = { ...seal, roomId };
+  const archiveKey = `sealed-root/${roomId}`;
+  const archiveSha256 = 'b'.repeat(64);
+  const signature = await hmacSha256Base64Url(
+    archiveSignaturePayload(room, archiveKey, archiveSha256),
+    'fixture'
+  );
+  return { ...room, archive: { archiveKey, archiveSha256, signature } };
+}
 
 const event: ArchiveEvent = {
   eventId: seal.eventId,
@@ -46,10 +54,11 @@ it('resumes the completion marker after a failed write without repeating the sha
   const db = new NodeSqliteAdapter(':memory:');
   try {
     const job = new ArchiveSettlement(db);
-    job.record(seal);
+    job.record(await signedSeal());
     const deps = services();
     deps.markMaterialized.mockRejectedValueOnce(new Error('Shard unavailable'));
 
+    await job.advance(event, deps);
     await job.advance(event, deps);
     await job.advance(event, deps);
     await expect(job.advance(event, deps)).rejects.toThrow('Shard unavailable');
@@ -77,7 +86,7 @@ it('keeps a checkpoint bound to its original manifest version', async () => {
   const db = new NodeSqliteAdapter(':memory:');
   try {
     const job = new ArchiveSettlement(db);
-    job.record(seal);
+    job.record(await signedSeal());
     const deps = services();
 
     await job.advance(event, deps);
@@ -93,7 +102,40 @@ it('keeps a checkpoint bound to its original manifest version', async () => {
     expect(job.pendingEvent()).toBe(event.eventId);
     expect(deps.metadata).not.toHaveBeenCalled();
     await job.advance(event, deps);
+    await job.advance(event, deps);
     expect(deps.metadata).toHaveBeenCalledOnce();
+  } finally {
+    db.close();
+  }
+});
+
+it('refuses a cancelled tombstone when a later room receipt signature is invalid', async () => {
+  const db = new NodeSqliteAdapter(':memory:');
+  try {
+    const job = new ArchiveSettlement(db);
+    job.record(await signedSeal());
+    const second = await signedSeal('room-2');
+    if (!second.archive) throw new Error('Missing fixture receipt');
+    job.record({
+      ...second,
+      archive: { ...second.archive, archiveSha256: 'e'.repeat(64) },
+    });
+    const deps = services();
+    const cancelled = {
+      ...event,
+      expectedRoomIds: [seal.roomId, second.roomId],
+    };
+
+    await job.advance(cancelled, deps);
+    await job.advance(cancelled, deps);
+    await expect(job.advance(cancelled, deps)).rejects.toThrow(
+      'Invalid signed room seal'
+    );
+    expect(job.publishedEvent(event.eventId)).toBeNull();
+    expect(deps.metadata).not.toHaveBeenCalled();
+    expect(deps.markMaterialized).not.toHaveBeenCalled();
+    expect(deps.read).not.toHaveBeenCalled();
+    expect(deps.rpc).not.toHaveBeenCalled();
   } finally {
     db.close();
   }

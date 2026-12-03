@@ -1,0 +1,128 @@
+import { expect } from 'vitest';
+import type { ArchiveAttempt } from '../../src/archive-ranking';
+import type { QuizRoomSealManifest } from '../../src/contracts';
+import type { ResultShardEngine } from '../../src/result-shard';
+import {
+  ARCHIVE_PAGE_SIZE,
+  finishRoomArchive,
+  initialArchiveProgress,
+  writeArchivePart,
+} from '../../src/room-archive';
+import { signBearerJwt } from '../../src/ticket';
+
+type Worker = typeof import('../../src/index').default;
+type Shard = (name: string) => ResultShardEngine;
+
+async function makeSeal(
+  eventId: string,
+  roomId: string,
+  rows: ArchiveAttempt[],
+  now: number,
+  secret: string,
+  bucket: Parameters<typeof finishRoomArchive>[0]
+) {
+  const seal: QuizRoomSealManifest = {
+    eventId,
+    roomId,
+    persistedCloseAtMs: now,
+    eventStatus: 'completed',
+    sealMode: 'persisted_close',
+    attemptCount: rows.length,
+    answerCount: 0,
+    batchIds: [],
+    batchCount: 0,
+    roomChecksumSha256: 'b'.repeat(64),
+    archiveEvent: { mode: 'live', merchantId: 'm' },
+  };
+  let progress = initialArchiveProgress;
+  for (let i = 0; i < rows.length; i += ARCHIVE_PAGE_SIZE)
+    progress = await writeArchivePart(
+      bucket,
+      seal,
+      progress,
+      rows.slice(i, i + ARCHIVE_PAGE_SIZE)
+    );
+  return {
+    ...seal,
+    archive: await finishRoomArchive(bucket, secret, seal, progress),
+  };
+}
+
+async function getResult(
+  worker: Worker,
+  path: string,
+  getShard: Shard,
+  now: number
+) {
+  const jwt = await signBearerJwt(
+    {
+      sub: 'u701',
+      customerId: 'c701',
+      merchantId: 'm',
+      exp: Math.floor(now / 1000) + 3600,
+    },
+    'jwt-secret'
+  );
+  const env = {
+    QUIZ_JWT_SECRET: 'jwt-secret',
+    RESULT_SHARD_COUNT: '1',
+    RESULT_SHARD: {
+      idFromName: (name: string) => name,
+      get: (name: string) => ({
+        fetch: async (url: string, init: RequestInit) => {
+          const body = JSON.parse(String(init.body));
+          return Response.json(
+            url.endsWith('/internal/result')
+              ? await getShard(name).getAttemptResult(body)
+              : await getShard(name).getPublishedLeaderboard(body)
+          );
+        },
+      }),
+    },
+  };
+  const response = await worker.fetch(
+    new Request(`https://quiz.test${path}`, {
+      headers: { authorization: `Bearer ${jwt}` },
+    }),
+    env as never
+  );
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+async function getMaterialization(
+  worker: Worker,
+  eventId: string,
+  getShard: Shard
+) {
+  const materialized = await worker.fetch(
+    new Request(
+      `https://quiz.test/api/quiz/admin/materialize-shards?eventId=${eventId}`,
+      {
+        headers: { Authorization: 'Bearer coordinator-secret' },
+      }
+    ),
+    {
+      QUIZ_INTERNAL_COORDINATOR_SECRET: 'coordinator-secret',
+      RESULT_SHARD: {
+        idFromName: (name: string) => name,
+        get: (name: string) => ({
+          fetch: async (url: string) =>
+            Response.json(
+              getShard(name).isEventMaterialized(
+                new URL(url).searchParams.get('eventId') ?? ''
+              )
+            ),
+        }),
+      },
+    } as never
+  );
+  expect(materialized.status).toBe(200);
+  return materialized.json();
+}
+
+export const archivePublicationFixture = {
+  makeSeal,
+  getResult,
+  getMaterialization,
+};

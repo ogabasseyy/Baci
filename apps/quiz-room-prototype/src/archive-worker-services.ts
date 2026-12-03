@@ -77,7 +77,7 @@ export function archiveWorkerServices(
       await write(`${meta.eventId}:shard:${shard}`, meta, [], true);
     },
     async markMaterialized(eventId: string, participantCount: number) {
-      const response = await getShard('shard:0').fetch(
+      const response = await getShard(`${eventId}:shard:0`).fetch(
         'https://shard.internal/internal/mark-materialized',
         {
           method: 'POST',

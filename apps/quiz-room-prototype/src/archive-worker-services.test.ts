@@ -62,7 +62,7 @@ it('rejects oversized archive objects before reading their text', async () => {
   expect(text).not.toHaveBeenCalled();
 });
 
-it('requires shard zero to acknowledge the archive completion marker', async () => {
+it('requires the event-specific shard zero to acknowledge the archive completion marker', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
   const shard = vi.fn(() => ({ fetch }));
   const services = archiveWorkerServices(
@@ -74,7 +74,7 @@ it('requires shard zero to acknowledge the archive completion marker', async () 
   await expect(services.markMaterialized('event', 700)).rejects.toThrow(
     'Failed to mark archive results materialized'
   );
-  expect(shard).toHaveBeenCalledExactlyOnceWith('shard:0');
+  expect(shard).toHaveBeenCalledExactlyOnceWith('event:shard:0');
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
     'https://shard.internal/internal/mark-materialized',
     {

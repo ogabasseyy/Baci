@@ -41,6 +41,40 @@ function createMockNamespace(
 }
 
 describe('worker entrypoint (index.ts)', () => {
+  it('routes different events to isolated settlement coordinators', async () => {
+    const coordinatorSecret = 'local-coordinator-secret';
+    const routed = vi.fn(async (request: Request, name: string) => {
+      const body = (await request.json()) as { eventId: string };
+      return Response.json({
+        path: new URL(request.url).pathname,
+        name,
+        ...body,
+      });
+    });
+    const env = {
+      QUIZ_INTERNAL_COORDINATOR_SECRET: coordinatorSecret,
+      EVENT_COORDINATOR: createMockNamespace(routed),
+    } as never;
+
+    for (const eventId of [EVENT_ID, '44444444-4444-4444-8444-444444444444']) {
+      for (const action of ['freeze', 'sweep']) {
+        const response = await worker.fetch(
+          new Request(`https://edge.test/api/quiz/coordinator/${action}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${coordinatorSecret}` },
+            body: JSON.stringify({ eventId }),
+          }),
+          env
+        );
+        expect(await response.json()).toEqual({
+          path: `/internal/${action}`,
+          name: eventId,
+          eventId,
+        });
+      }
+    }
+  });
+
   it.each([
     'coordinator',
     'mirror',

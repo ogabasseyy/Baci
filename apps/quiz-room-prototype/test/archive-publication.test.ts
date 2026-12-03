@@ -2,7 +2,6 @@ import { createHmac } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import type { ArchiveAttempt } from '../src/archive-ranking';
 import { ArchiveSettlement } from '../src/archive-settlement';
-import type { QuizRoomSealManifest } from '../src/contracts';
 import {
   createEmptyControlState,
   QuizControlStateStore,
@@ -18,13 +17,7 @@ import {
   type PublishedShardEventMetadata,
   ResultShardEngine,
 } from '../src/result-shard';
-import {
-  ARCHIVE_PAGE_SIZE,
-  finishRoomArchive,
-  initialArchiveProgress,
-  writeArchivePart,
-} from '../src/room-archive';
-import { signBearerJwt } from '../src/ticket';
+import { archivePublicationFixture } from './fixtures/archive-publication-fixture';
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
 const { default: worker } = await import('../src/index');
@@ -71,33 +64,15 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
     allRoomsSealed: false,
   };
   const secret = 'archive-key';
-  const makeSeal = async (roomId: string, rows: ArchiveAttempt[]) => {
-    const seal: QuizRoomSealManifest = {
+  const makeSeal = (roomId: string, rows: ArchiveAttempt[]) =>
+    archivePublicationFixture.makeSeal(
       eventId,
       roomId,
-      persistedCloseAtMs: now,
-      eventStatus: 'completed',
-      sealMode: 'persisted_close',
-      attemptCount: rows.length,
-      answerCount: 0,
-      batchIds: [],
-      batchCount: 0,
-      roomChecksumSha256: 'b'.repeat(64),
-      archiveEvent: { mode: 'live', merchantId: 'm' },
-    };
-    let progress = initialArchiveProgress;
-    for (let i = 0; i < rows.length; i += ARCHIVE_PAGE_SIZE)
-      progress = await writeArchivePart(
-        bucket,
-        seal,
-        progress,
-        rows.slice(i, i + ARCHIVE_PAGE_SIZE)
-      );
-    return {
-      ...seal,
-      archive: await finishRoomArchive(bucket, secret, seal, progress),
-    };
-  };
+      rows,
+      now,
+      secret,
+      bucket
+    );
   const rows = Array.from({ length: 701 }, (_, index) => ({
     attemptId: `a${index + 1}`,
     customerId: `c${index + 1}`,
@@ -225,7 +200,7 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
       getShard(`event:shard:${n}`).materializeResultsBatch(meta, []),
     markMaterialized: vi.fn(async (id: string, participantCount: number) => {
       expect(job.committedVersion(id)).toBeNull();
-      getShard('shard:0').recordMaterializationProgress(
+      getShard(`${id}:shard:0`).recordMaterializationProgress(
         id,
         participantCount,
         true,
@@ -233,42 +208,8 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
       );
     }),
   };
-  const get = async (path: string) => {
-    const jwt = await signBearerJwt(
-      {
-        sub: 'u701',
-        customerId: 'c701',
-        merchantId: 'm',
-        exp: Math.floor(now / 1000) + 3600,
-      },
-      'jwt-secret'
-    );
-    const env = {
-      QUIZ_JWT_SECRET: 'jwt-secret',
-      RESULT_SHARD_COUNT: '1',
-      RESULT_SHARD: {
-        idFromName: (name: string) => name,
-        get: (name: string) => ({
-          fetch: async (url: string, init: RequestInit) => {
-            const body = JSON.parse(String(init.body));
-            return Response.json(
-              url.endsWith('/internal/result')
-                ? await getShard(name).getAttemptResult(body)
-                : await getShard(name).getPublishedLeaderboard(body)
-            );
-          },
-        }),
-      },
-    };
-    const response = await worker.fetch(
-      new Request(`https://quiz.test${path}`, {
-        headers: { authorization: `Bearer ${jwt}` },
-      }),
-      env as never
-    );
-    expect(response.status).toBe(200);
-    return response.json();
-  };
+  const get = (path: string) =>
+    archivePublicationFixture.getResult(worker, path, getShard, now);
   await job.advance(snapshot, deps);
   expect(awards).toBe(0);
   expect(shards.size).toBe(0);
@@ -304,9 +245,13 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
     await resumed.advance(snapshot, deps);
   expect(resumed.committedVersion(eventId)).toBe(version);
   expect(deps.markMaterialized).toHaveBeenCalledExactlyOnceWith(eventId, 700);
-  expect(getShard('shard:0').isEventMaterialized(eventId)).toMatchObject({
-    materialized: true,
-  });
+  expect(
+    await archivePublicationFixture.getMaterialization(
+      worker,
+      eventId,
+      getShard
+    )
+  ).toMatchObject({ materialized: true, nextOffset: 700 });
   const privacy = new CoordinatorPrivacyStore(db);
   const authoritative = createEmptyControlState(now + 1, 2);
   const published = privacy.applyOverlay(eventId, authoritative);
@@ -345,250 +290,4 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
     reason: 'event_cancelled',
   });
   db.close();
-});
-
-it('rolls back exclusion writes from a concurrent stale settlement step', async () => {
-  const db = new NodeSqliteAdapter(':memory:');
-  try {
-    const job = new ArchiveSettlement(db);
-    const eventId = 'event';
-    db.exec(
-      'INSERT INTO settlement_archive_job(id,event,state) VALUES(1,?,?)',
-      eventId,
-      JSON.stringify({ phase: 'exclusions', cursor: 0, awards: [] })
-    );
-    db.exec(
-      'INSERT INTO settlement_archive_seals(room,manifest) VALUES(?,?)',
-      'empty',
-      JSON.stringify({
-        eventStatus: 'completed',
-        archiveEvent: { merchantId: 'm', mode: 'live' },
-      })
-    );
-    const snapshot = {
-      eventId,
-      expectedRoomIds: ['empty'],
-      endsAtMs: Date.now(),
-      allRoomsSealed: true,
-      manifestChecksumSha256: 'a'.repeat(64),
-    };
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const page = (blockedAttemptIds: string[]) => ({
-      blockedAttemptIds,
-      deletedCustomerIds: [],
-      blockedCustomerIds: [],
-      suppressedAttemptIds: [],
-      nextCursor: null,
-    });
-    const deps = {
-      secret: 'key',
-      shards: 1,
-      read: vi.fn(),
-      materialize: vi.fn(),
-      metadata: vi.fn(),
-      markMaterialized: vi.fn(),
-      rpc: vi
-        .fn()
-        .mockImplementationOnce(async () => {
-          await gate;
-          return page(['stale']);
-        })
-        .mockResolvedValueOnce(page(['winner'])),
-    };
-    const stale = job.advance(snapshot, deps);
-    await job.advance(snapshot, deps);
-    release();
-    await expect(stale).rejects.toThrow('Archive settlement step changed');
-    expect(db.exec('SELECT id FROM archive_exclusions').rows).toEqual([
-      { id: 'winner' },
-    ]);
-  } finally {
-    db.close();
-  }
-});
-
-it.each([
-  ['exclusions', false],
-  ['metadata', false],
-  ['exclusions', true],
-])('publishes an empty cancellation from %s (cancelled seal: %s)', async (phase, sealedCancelled) => {
-  const db = new NodeSqliteAdapter(':memory:');
-  const job = new ArchiveSettlement(db);
-  let body = '';
-  const bucket = {
-    async put(_key: string, value: string) {
-      body = value;
-    },
-    async get() {
-      return { size: Buffer.byteLength(body), text: async () => body };
-    },
-  };
-  const seal: QuizRoomSealManifest = {
-    roomId: 'empty',
-    eventId: 'event',
-    persistedCloseAtMs: Date.now(),
-    eventStatus: sealedCancelled ? 'cancelled' : 'completed',
-    sealMode: sealedCancelled ? 'cancelled' : 'scheduled_ends_at',
-    attemptCount: 0,
-    answerCount: 0,
-    batchIds: [],
-    batchCount: 0,
-    roomChecksumSha256: 'b'.repeat(64),
-    archiveEvent: { merchantId: 'm', mode: 'live' },
-  };
-  job.record({
-    ...seal,
-    archive: await finishRoomArchive(
-      bucket,
-      'key',
-      seal,
-      initialArchiveProgress
-    ),
-  });
-  if (phase === 'metadata') {
-    db.exec(
-      'UPDATE settlement_archive_job SET state=? WHERE event=?',
-      JSON.stringify({ phase, cursor: 1, awards: ['stale'] }),
-      seal.eventId
-    );
-    db.exec(
-      'INSERT INTO settlement_archive_metadata(event,metadata) VALUES(?,?)',
-      seal.eventId,
-      JSON.stringify({
-        eventStatus: 'completed',
-        publicationVersion: 'a'.repeat(64),
-        participantCount: 1,
-        top100: [{ leaderboardUsername: 'Must not republish' }],
-      })
-    );
-  }
-  const metadata = vi.fn();
-  const read = vi.fn(async () => body);
-  const materialize = vi.fn();
-  const rpc = vi.fn().mockRejectedValue(new Error('Unexpected award request'));
-  const snapshot = {
-    eventId: 'event',
-    expectedRoomIds: ['empty'],
-    endsAtMs: seal.persistedCloseAtMs,
-    allRoomsSealed: true,
-    manifestChecksumSha256: 'a'.repeat(64),
-    cancelled: !sealedCancelled,
-  };
-  const deps = {
-    secret: 'key',
-    shards: 1,
-    read,
-    rpc,
-    metadata,
-    markMaterialized: vi.fn(),
-    materialize,
-  };
-  for (let n = 0; n < 10 && job.pendingEvent(); n++)
-    await job.advance(snapshot, deps);
-  expect(rpc).not.toHaveBeenCalled();
-  expect(job.publishedEvent('event')).toMatchObject({
-    eventStatus: 'cancelled',
-    publicationVersion: snapshot.manifestChecksumSha256,
-  });
-  expect(read).not.toHaveBeenCalled();
-  expect(materialize).not.toHaveBeenCalled();
-  expect(metadata).toHaveBeenCalledExactlyOnceWith(
-    0,
-    expect.objectContaining({
-      eventStatus: 'cancelled',
-      participantCount: 0,
-      top100: [],
-    })
-  );
-  db.close();
-});
-
-it('returns HTTP 202 after eight archived parts and finishes the ninth from the durable cursor', async () => {
-  const { QuizRoomDO } = await import('../src/index');
-  const seal: QuizRoomSealManifest = {
-    roomId: 'r',
-    eventId: 'e',
-    persistedCloseAtMs: 1,
-    eventStatus: 'completed',
-    sealMode: 'scheduled_ends_at',
-    attemptCount: 9,
-    answerCount: 0,
-    batchIds: [],
-    batchCount: 0,
-    roomChecksumSha256: 'a'.repeat(64),
-    archiveEvent: { merchantId: 'm', mode: 'live' },
-  };
-  let progress = initialArchiveProgress;
-  const parts = new Map<string, string>();
-  const pages = vi.fn(async (cursor: string) => [
-    { attemptId: String(Number(cursor) + 1) },
-  ]);
-  const doWithCheckpoint = () => {
-    const room = Object.create(QuizRoomDO.prototype) as InstanceType<
-      typeof QuizRoomDO
-    >;
-    Object.assign(room, {
-      env: {
-        QUIZ_ARCHIVE_SIGNING_SECRET: 's',
-        QUIZ_ARCHIVE_R2: {
-          async put(key: string, body: string) {
-            if (!parts.has(key)) parts.set(key, body);
-          },
-          async get(key: string) {
-            const value = parts.get(key) ?? '';
-            return { size: Buffer.byteLength(value), text: async () => value };
-          },
-        },
-      },
-      engine: {
-        seal: async () => seal,
-        getArchiveProgress: () => progress,
-        getSealedArchivePage: pages,
-        recordArchiveProgress: (next: typeof progress) => {
-          progress = next;
-        },
-        recordArchiveReceipt: (value: QuizRoomSealManifest['archive']) => {
-          seal.archive = value;
-        },
-      },
-    });
-    return room;
-  };
-  const request = () =>
-    new Request('https://room.internal/internal/seal', {
-      method: 'POST',
-      body: JSON.stringify({
-        eventId: 'e',
-        endsAtMs: 1,
-        persistedCloseAtMs: 1,
-        mode: 'scheduled_ends_at',
-      }),
-    });
-  const pending = await doWithCheckpoint().fetch(request());
-  expect(pending.status).toBe(202);
-  expect(await pending.json()).toMatchObject({
-    archiveInProgress: true,
-    archivedAttemptCount: 8,
-    attemptCount: 9,
-  });
-  const done = await doWithCheckpoint().fetch(request());
-  expect(done.status).toBe(200);
-  expect(await done.json()).toMatchObject({
-    attemptCount: 9,
-    archive: { archiveSha256: expect.any(String) },
-  });
-  expect(pages.mock.calls.map(([cursor]) => cursor)).toEqual([
-    '',
-    '1',
-    '2',
-    '3',
-    '4',
-    '5',
-    '6',
-    '7',
-    '8',
-  ]);
 });

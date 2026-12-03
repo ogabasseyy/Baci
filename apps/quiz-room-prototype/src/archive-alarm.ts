@@ -28,7 +28,7 @@ export async function continueArchiveSettlement(
       completed++;
     }
   } catch {
-    const failures = Math.min(10, (completed ? 0 : (retry?.failures ?? 0)) + 1);
+    const failures = Math.min(10, (retry?.failures ?? 0) + 1);
     const retryAtMs =
       deps.clock() + Math.min(300_000, 1000 * 2 ** (failures - 1));
     await deps.saveRetry({ failures, retryAtMs });

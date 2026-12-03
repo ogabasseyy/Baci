@@ -889,7 +889,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
     this.eventsSnapshotWriter = new CoordinatorEventsSnapshotWriter(
       ctx.storage,
       ctx.id.name,
-      getEventsKvConfig(env).mirrorKv
+      () => getEventsKvConfig(this.env).mirrorKv
     );
     this.alarmController = new CoordinatorAlarmController(
       ctx.storage as unknown as CoordinatorAlarmStorageLike,

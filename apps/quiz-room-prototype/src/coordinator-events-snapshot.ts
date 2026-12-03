@@ -32,7 +32,7 @@ export class CoordinatorEventsSnapshotWriter {
   constructor(
     private readonly storage: Pick<CoordinatorEdgeStorageLike, 'get' | 'put'>,
     private readonly key?: string,
-    private readonly kv?: QuizEventsKvNamespace
+    private readonly getMirrorKv?: () => QuizEventsKvNamespace | undefined
   ) {}
 
   publish(incoming: QuizEventsSnapshot) {
@@ -79,7 +79,8 @@ export class CoordinatorEventsSnapshotWriter {
   private async mirror(
     snapshot: QuizEventsSnapshot
   ): Promise<boolean | undefined> {
-    if (!this.kv || !this.key) return undefined;
+    const kv = this.getMirrorKv?.();
+    if (!kv || !this.key) return undefined;
     const revision = getSnapshotRevision(snapshot);
     const mirroredRevision = await this.storage.get<number>(
       'events_snapshot_mirrored_revision'
@@ -90,7 +91,7 @@ export class CoordinatorEventsSnapshotWriter {
       if (mirroredRevision === revision) {
         // Verify identity and revision independently of age. Retrying the same
         // publication must never extend the schedule's reader freshness.
-        const stored = await readStoredEventsSnapshot(this.kv, this.key);
+        const stored = await readStoredEventsSnapshot(kv, this.key);
         if (
           stored &&
           stored.merchantId === snapshot.merchantId &&
@@ -102,13 +103,13 @@ export class CoordinatorEventsSnapshotWriter {
       }
       operation = 'put';
       try {
-        await this.kv.put(this.key, serialized, { expirationTtl: 600 });
+        await kv.put(this.key, serialized, { expirationTtl: 600 });
       } catch (error) {
         // This alias has one serialized writer. One full same-key window
         // covers a collision with its preceding publication or a DO restart.
         if (kvStatus(error) !== '429') throw error;
         await new Promise<void>((resolve) => setTimeout(resolve, 1050));
-        await this.kv.put(this.key, serialized, { expirationTtl: 600 });
+        await kv.put(this.key, serialized, { expirationTtl: 600 });
       }
     } catch (error) {
       console.warn('Quiz schedule KV mirror failed', {

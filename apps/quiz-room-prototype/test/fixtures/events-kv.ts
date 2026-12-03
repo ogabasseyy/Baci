@@ -63,7 +63,7 @@ export function createInMemoryCoordinator(
     };
     let writer = writers.get(stubName);
     if (!writer) {
-      writer = new CoordinatorEventsSnapshotWriter(storage, stubName, kv);
+      writer = new CoordinatorEventsSnapshotWriter(storage, stubName, () => kv);
       writers.set(stubName, writer);
     }
     const eventsSnapshotWriter = writer;

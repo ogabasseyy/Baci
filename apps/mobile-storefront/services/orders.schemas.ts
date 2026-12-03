@@ -70,7 +70,9 @@ const createOrderRequestSchemaBase = z.object({
   selected_quote_id: z.uuid().optional(),
   shipping_rate_id: z.uuid().optional(),
   shipping_provider: z.string().optional(),
-  delivery_method: z.enum(['door', 'airport', 'pickup_station']).optional(),
+  delivery_method: z
+    .enum(['door', 'airport', 'pickup_station', 'pickup'])
+    .optional(),
   airport_type: z.enum(['delivery', 'pickup']).optional(),
   source: z.string().default('mobile_app'),
   use_wallet_credit: z.boolean().optional(),

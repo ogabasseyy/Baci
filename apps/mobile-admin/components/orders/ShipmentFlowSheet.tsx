@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isRuntimePlatform } from '@/config/runtime-platform';
 import { useTheme } from '@/hooks/useTheme';
@@ -8,6 +8,7 @@ import { ShipmentFlowFooter } from './ShipmentFlowFooter';
 import { ShipmentFlowGiglMethod } from './ShipmentFlowGiglMethod';
 import { ShipmentFlowHeader } from './ShipmentFlowHeader';
 import { ShipmentFlowKeyboardLayout } from './ShipmentFlowKeyboardLayout';
+import { ShipmentFlowKeyboardScroll } from './ShipmentFlowKeyboardScroll';
 import { ShipmentFlowProgress } from './ShipmentFlowProgress';
 import {
   getShipmentFlowPrimaryActionLabel,
@@ -144,6 +145,26 @@ export function ShipmentFlowSheet({
       setRecoveryRequiredOrderId(recoveryOrder.id);
     }
   };
+  const footer = (
+    <ShipmentFlowFooter
+      colors={colors}
+      isSubmitting={isBusy}
+      isPrimaryDisabled={isShipmentFlowPrimaryDisabled({
+        canUseProvider,
+        externalWaybill,
+        giglShipping,
+        isRecoveryBlocking,
+        selectedMode,
+        step,
+      })}
+      onBack={handleBack}
+      onPrimaryAction={() => void handlePrimaryAction()}
+      primaryActionLabel={primaryActionLabel}
+      selectedMode={selectedMode}
+      showBack={showBack}
+      step={step}
+    />
+  );
   return (
     <ShipmentFlowSheetPresence
       accessory={
@@ -196,15 +217,7 @@ export function ShipmentFlowSheet({
             currentStepIndex={currentStepIndex}
             steps={steps}
           />
-          <ScrollView
-            bounces={false}
-            keyboardDismissMode={isIos ? 'interactive' : 'none'}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            style={
-              isIos ? [styles.content, styles.shrinkingContent] : styles.content
-            }
-          >
+          <ShipmentFlowKeyboardScroll footer={footer} isIos={isIos}>
             {step === 'details' ? (
               <ShipmentFlowDetailsStep
                 fulfillmentDetails={fulfillmentDetails}
@@ -260,25 +273,7 @@ export function ShipmentFlowSheet({
                 savedRiders={savedRiders}
               />
             ) : null}
-          </ScrollView>
-          <ShipmentFlowFooter
-            colors={colors}
-            isSubmitting={isBusy}
-            isPrimaryDisabled={isShipmentFlowPrimaryDisabled({
-              canUseProvider,
-              externalWaybill,
-              giglShipping,
-              isRecoveryBlocking,
-              selectedMode,
-              step,
-            })}
-            onBack={handleBack}
-            onPrimaryAction={() => void handlePrimaryAction()}
-            primaryActionLabel={primaryActionLabel}
-            selectedMode={selectedMode}
-            showBack={showBack}
-            step={step}
-          />
+          </ShipmentFlowKeyboardScroll>
         </View>
       </ShipmentFlowKeyboardLayout>
     </ShipmentFlowSheetPresence>

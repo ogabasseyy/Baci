@@ -78,14 +78,17 @@ vi.mock('@react-native-vector-icons/ionicons', () => ({
 }));
 
 vi.mock('react-native-keyboard-controller', () => ({
-  KeyboardAvoidingView: ({
-    behavior,
+  KeyboardAvoidingView: ({ children }: { children: ReactNode }) => (
+    <div data-testid="native-keyboard">{children}</div>
+  ),
+  KeyboardAwareScrollView: ({
+    bottomOffset,
     children,
   }: {
-    behavior: string;
+    bottomOffset: number;
     children: ReactNode;
   }) => (
-    <div data-testid="native-keyboard" data-behavior={behavior}>
+    <div data-testid="focused-input-scroll" data-bottom-offset={bottomOffset}>
       {children}
     </div>
   ),
@@ -252,13 +255,15 @@ describe('ShipmentFlowSheet', () => {
     expect(onContinueFromMethod).not.toHaveBeenCalled();
   });
 
-  it('uses the native keyboard animation without an outer scroll view on iOS', () => {
+  it('keeps the primary action in the iOS scroll region that tracks the focused input', () => {
     render(<ShipmentFlowSheet {...defaultProps} />);
 
-    expect(screen.getByTestId('native-keyboard')).toHaveAttribute(
-      'data-behavior',
-      'padding'
+    const scroll = screen.getByTestId('focused-input-scroll');
+    expect(scroll).toHaveAttribute('data-bottom-offset', '16');
+    expect(scroll).toContainElement(
+      screen.getByRole('button', { name: 'Continue' })
     );
+    expect(screen.queryByTestId('native-keyboard')).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('keyboard-aware-container')
     ).not.toBeInTheDocument();

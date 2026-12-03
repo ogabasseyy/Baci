@@ -97,6 +97,20 @@ vi.mock('./ShipmentFlowKeyboardLayout', () => ({
     <section>{children}</section>
   ),
 }));
+vi.mock('./ShipmentFlowKeyboardScroll', () => ({
+  ShipmentFlowKeyboardScroll: ({
+    children,
+    footer,
+  }: {
+    children: ReactNode;
+    footer: ReactNode;
+  }) => (
+    <section>
+      {children}
+      {footer}
+    </section>
+  ),
+}));
 vi.mock('./ShipmentIdentifierScanner', () => ({
   ShipmentIdentifierScanner: () => null,
 }));

@@ -11,6 +11,7 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { reindexCustomerEmailOnQuizEdge } from '@/lib/quiz/quiz-edge-customer-email-reindex';
 import { createClient } from '@/lib/supabase/server';
 import { formatZodErrors, updateCustomerSchema } from '@/schemas/customers';
 
@@ -237,6 +238,16 @@ export async function PATCH(
         },
         { status: 409 }
       );
+    }
+
+    if (body.email !== undefined) {
+      await reindexCustomerEmailOnQuizEdge({
+        supabase,
+        merchantId,
+        customerId: id,
+        previousEmail: existingCustomer.email,
+        nextEmail: customer.email,
+      });
     }
 
     return NextResponse.json({ customer });

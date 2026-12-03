@@ -169,7 +169,7 @@ describe('edge-shard-owner-claim generation-atomic promotion and restore', () =>
       requireProvisionalRequestId: 'req-1',
       finalizeAttemptId: 'att-A',
     });
-    await claimAtomicKeyInShard(storage, {
+    const retagged = await claimAtomicKeyInShard(storage, {
       kind: 'unique_owner',
       key: 'dev:fence',
       ownerId: 'cust-1',
@@ -178,6 +178,7 @@ describe('edge-shard-owner-claim generation-atomic promotion and restore', () =>
       requireProvisionalRequestId: 'req-1',
       finalizeAttemptId: 'att-B',
     });
+    expect(retagged).toMatchObject({ ok: true, previousProvisional: prov });
     await claimAtomicKeyInShard(storage, {
       kind: 'unique_owner',
       key: 'dev:fence',
@@ -190,6 +191,7 @@ describe('edge-shard-owner-claim generation-atomic promotion and restore', () =>
     expect(map.get('dev:fence')).toEqual({
       ownerId: 'cust-1',
       finalizedByAttemptId: 'att-B',
+      rollbackProvisional: prov,
     });
   });
 

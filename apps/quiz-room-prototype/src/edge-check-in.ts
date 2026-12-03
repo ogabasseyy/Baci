@@ -80,9 +80,10 @@ export function edgeCheckInPreflightResponse(): Response {
 export async function handleEdgeCheckInPost(
   request: Request,
   url: URL,
-  eventId: string,
+  rawEventId: string,
   deps: EdgeCheckInDeps
 ): Promise<Response> {
+  const eventId = rawEventId.toLowerCase();
   const supabaseUrl = requireConfiguredSecret(deps.supabaseUrl, 'SUPABASE_URL');
   const ticketSecret = requireConfiguredSecret(
     deps.ticketSecret,

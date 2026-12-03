@@ -186,11 +186,26 @@ export async function handleUniqueOwnerClaimInTxn(
         retAt
       );
     }
+    const rollbackProvisional = isProvisionalObj
+      ? {
+          ownerId: rawExisting.ownerId,
+          provisionalExpiresAtMs: rawExisting.provisionalExpiresAtMs,
+          ...(rawExisting.checkInRequestId
+            ? { checkInRequestId: rawExisting.checkInRequestId }
+            : {}),
+        }
+      : typeof rawExisting === 'object'
+        ? rawExisting.rollbackProvisional
+        : undefined;
     const promotedValue: string | ProvisionalOwnerRecord = req.finalizeAttemptId
-      ? { ownerId: req.ownerId, finalizedByAttemptId: req.finalizeAttemptId }
+      ? {
+          ownerId: req.ownerId,
+          finalizedByAttemptId: req.finalizeAttemptId,
+          ...(rollbackProvisional ? { rollbackProvisional } : {}),
+        }
       : req.ownerId;
-    // Always advance finalizedByAttemptId so a concurrent finalizer fences out
-    // any earlier stalled attempt's restoreProvisional rollback.
+    // Always advance finalizedByAttemptId (preserving rollbackProvisional) so a
+    // concurrent finalizer fences out stalled rollbacks while retaining recovery.
     if (isProvisionalObj || req.finalizeAttemptId) {
       await txn.put(req.key, promotedValue);
     }
@@ -198,7 +213,9 @@ export async function handleUniqueOwnerClaimInTxn(
       outcome: {
         ok: true,
         created: false,
-        ...(isProvisionalObj ? { previousProvisional: rawExisting } : {}),
+        ...(rollbackProvisional
+          ? { previousProvisional: rollbackProvisional }
+          : {}),
       },
       mutated: Boolean(isProvisionalObj || req.finalizeAttemptId),
       ...(isProvisionalObj || req.finalizeAttemptId

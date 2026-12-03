@@ -70,7 +70,7 @@ export async function POST(
   if (!parsedParams.success) {
     return invalidInputResponse(parsedParams.error.flatten().fieldErrors);
   }
-  const { eventId } = parsedParams.data;
+  const eventId = parsedParams.data.eventId.toLowerCase();
 
   const { body, response } = await parseJsonBody(request);
   if (response) return response;

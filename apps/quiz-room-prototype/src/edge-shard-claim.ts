@@ -16,6 +16,11 @@ export interface ProvisionalOwnerRecord {
   provisionalExpiresAtMs?: number;
   checkInRequestId?: string;
   finalizedByAttemptId?: string;
+  rollbackProvisional?: {
+    ownerId: string;
+    provisionalExpiresAtMs?: number;
+    checkInRequestId?: string;
+  };
 }
 
 export type EdgeShardClaimRequest =

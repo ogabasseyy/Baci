@@ -113,7 +113,7 @@ Use the [shared receipt and invoice styles](../../packages/shared/src/receipt/re
 
 | Product detail | [Product route](<../../apps/mobile-storefront/app/product/[slug].tsx>) and [product controls](../../apps/mobile-storefront/components/product/) | Condition, SIM type and storage use the same pill treatment as web. Exercise thumbnails, colour swatches, unavailable combinations, pricing updates, sticky Add to Cart and the handoff to Cart. |
 | Browse, search and compare | Home search, category and product links, search results and comparison | Capture results, empty and loading states. Verify in-stock selection, filters, compare start and product navigation. |
-| Cart, checkout and post-purchase | Cart tab, checkout, payment return, order history, and order detail | Capture empty and populated cart and checkout states. Use synthetic accounts, orders and payment references for actions that change state. |
+| Cart, checkout and post-purchase | Cart tab, checkout, payment return, order history, order detail, and [order tracking](../../apps/mobile-storefront/app/track-order/index.tsx) | Capture empty and populated cart and checkout states. Verify valid, missing, and expired tracking links. Use synthetic accounts, orders and payment references for actions that change state. |
 | Saved items, services and account | Saved tab, wallet and savings, repair, trade-in, IMEI checker, and account settings | Capture both themes and relevant guest and signed-in states. Check shared shell, sheets, form errors and navigation back to the shopping flow. |
 
 ## Design and performance evidence

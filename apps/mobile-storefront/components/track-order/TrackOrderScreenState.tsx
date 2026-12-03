@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type Colors from '@/constants/Colors';
 import { BRAND } from '@/constants/Colors';
 import { trackOrderScreenStyles as styles } from './TrackOrderScreen.styles';
+import { TrackOrderScreenHeader } from './TrackOrderScreenHeader';
 
 type ColorsScheme = (typeof Colors)['light'];
 
@@ -17,6 +18,7 @@ export function TrackOrderLoadingState({ colors }: TrackOrderStateProps) {
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
     >
+      <TrackOrderScreenHeader colors={colors} title="Track order" />
       <View style={styles.centered}>
         <ActivityIndicator size="large" color={BRAND.primary} />
         <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
@@ -39,6 +41,7 @@ export function TrackOrderErrorState({
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
     >
+      <TrackOrderScreenHeader colors={colors} title="Track order" />
       <View style={styles.centered}>
         <Ionicons
           name="alert-circle-outline"
@@ -49,11 +52,7 @@ export function TrackOrderErrorState({
           {errorMessage}
         </Text>
         <Pressable
-          style={({ pressed }) => [
-            styles.retryBtn,
-            { backgroundColor: BRAND.primary },
-            pressed && { opacity: 0.8 },
-          ]}
+          style={[styles.retryBtn, { backgroundColor: BRAND.primary }]}
           onPress={() => router.replace('/')}
           accessibilityRole="button"
           accessibilityLabel="Return to home page"

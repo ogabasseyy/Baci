@@ -8,10 +8,12 @@ type ColorsScheme = (typeof Colors)['light'];
 
 interface TrackOrderScreenHeaderProps {
   colors: ColorsScheme;
+  title?: string;
 }
 
 export function TrackOrderScreenHeader({
   colors,
+  title = 'Order Details',
 }: TrackOrderScreenHeaderProps) {
   return (
     <View style={[styles.header, { borderBottomColor: colors.border }]}>
@@ -24,8 +26,11 @@ export function TrackOrderScreenHeader({
       >
         <Ionicons name="arrow-back" size={22} color={colors.text} />
       </Pressable>
-      <Text style={[styles.headerTitle, { color: colors.text }]}>
-        Order Details
+      <Text
+        accessibilityRole="header"
+        style={[styles.headerTitle, { color: colors.text }]}
+      >
+        {title}
       </Text>
       <View style={styles.headerSpacer} />
     </View>

@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
-import { parseEventsSnapshotPayload } from './events-edge-cache';
 import {
-  deleteCachedRawSnapshot,
   eventsPreflightResponse,
   handleEdgeEventsGet,
   resetRawSnapshotCacheForTests,
 } from './events-edge-query';
+import type { QuizEventsKvNamespace } from './events-kv-store';
+import { publishEventsSnapshot } from './publish-events-snapshot';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import {
   requireConfiguredSecret,
@@ -42,17 +42,12 @@ export interface EdgeOffloadRouteDeps {
     headers?: Record<string, string>
   ) => Response;
   coordinatorSecret?: string;
+  eventsKv?: QuizEventsKvNamespace;
+  requireEventsKvMirror?: boolean;
   supabaseUrl?: string;
   ticketSecret?: string;
 }
 
-/**
- * Handles edge-offload Worker routes:
- * - `POST /api/quiz/admin/events-snapshot`
- * - `GET  /api/quiz/events`
- * - `GET  /api/quiz/admin/materialize-shards`
- * - `POST /api/quiz/attestation/challenge`
- */
 export async function handleEdgeOffloadRoute(
   request: Request,
   url: URL,
@@ -61,45 +56,7 @@ export async function handleEdgeOffloadRoute(
   const path = url.pathname;
 
   if (request.method === 'POST' && path === '/api/quiz/admin/events-snapshot') {
-    verifyInternalCoordinatorAuth(
-      request.headers.get('Authorization'),
-      deps.coordinatorSecret
-    );
-    const snapshot = parseEventsSnapshotPayload(
-      await deps.readJsonBody(request),
-      Date.now()
-    );
-    const writes: Promise<Response>[] = [
-      deps
-        .getCoordinatorStub(`events-snapshot:id:${snapshot.merchantId}`)
-        .fetch('https://coord.internal/internal/events-snapshot', {
-          method: 'POST',
-          body: JSON.stringify(snapshot),
-        }),
-    ];
-    if (snapshot.merchantSlug) {
-      writes.push(
-        deps
-          .getCoordinatorStub(`events-snapshot:slug:${snapshot.merchantSlug}`)
-          .fetch('https://coord.internal/internal/events-snapshot', {
-            method: 'POST',
-            body: JSON.stringify(snapshot),
-          })
-      );
-    }
-    const results = await Promise.all(writes);
-    const failed = results.find((res) => !res.ok);
-    if (failed) return failed;
-    deleteCachedRawSnapshot(`events-snapshot:id:${snapshot.merchantId}`);
-    if (snapshot.merchantSlug) {
-      deleteCachedRawSnapshot(`events-snapshot:slug:${snapshot.merchantSlug}`);
-    }
-    return deps.jsonResponse({
-      ok: true,
-      merchantId: snapshot.merchantId,
-      eventCount: snapshot.events.length,
-      updatedAtMs: snapshot.updatedAtMs,
-    });
+    return publishEventsSnapshot(request, deps);
   }
 
   if (request.method === 'OPTIONS' && path === '/api/quiz/events') {

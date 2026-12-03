@@ -117,6 +117,8 @@ export async function PATCH(request: NextRequest) {
             ? Number(parsed.data.maximumProductSubtotal)
             : null,
         p_currency: parsed.data.currency ?? null,
+        p_location_mode: parsed.data.locationMode ?? null,
+        p_locations: parsed.data.locations ?? null,
       }
     );
 

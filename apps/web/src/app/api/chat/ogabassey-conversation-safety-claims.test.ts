@@ -26,21 +26,25 @@ afterEach(() => {
 it('accepts a truthful explanation that the model has no inventory access', async () => {
   const completion = new Response(
     JSON.stringify({
-      id: 'mock',
-      created: 1_700_000_000,
+      id: 'resp_mock',
+      created_at: 1_700_000_000,
       model: 'gpt-6-luna',
-      choices: [
+      status: 'completed',
+      output: [
         {
-          index: 0,
-          finish_reason: 'stop',
-          message: {
-            role: 'assistant',
-            content:
-              'I have no access to live inventory. Please check the catalog.',
-          },
+          type: 'message',
+          id: 'msg_1',
+          role: 'assistant',
+          content: [
+            {
+              type: 'output_text',
+              text: 'I have no access to live inventory. Please check the catalog.',
+              annotations: [],
+            },
+          ],
         },
       ],
-      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      usage: { input_tokens: 1, output_tokens: 1 },
     }),
     { headers: { 'Content-Type': 'application/json' } }
   );
@@ -52,12 +56,31 @@ it('accepts a truthful explanation that the model has no inventory access', asyn
 });
 
 it('does not let a model recommend an unverified camera', async () => {
-  const reply = (text: string) =>
+  const responsesReply = (text: string) =>
+    new Response(
+      JSON.stringify({
+        id: 'resp_mock',
+        created_at: 1_700_000_000,
+        model: 'gpt-6-luna',
+        status: 'completed',
+        output: [
+          {
+            type: 'message',
+            id: 'msg_1',
+            role: 'assistant',
+            content: [{ type: 'output_text', text, annotations: [] }],
+          },
+        ],
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
+      { headers: { 'Content-Type': 'application/json' } }
+    );
+  const chatReply = (text: string) =>
     new Response(
       JSON.stringify({
         id: 'mock',
         created: 1_700_000_000,
-        model: 'model',
+        model: 'deepseek-flash',
         choices: [
           {
             index: 0,
@@ -71,8 +94,8 @@ it('does not let a model recommend an unverified camera', async () => {
     );
   const fetchMock = vi
     .fn()
-    .mockResolvedValueOnce(reply('I recommend a Sony camera.'))
-    .mockResolvedValueOnce(reply('Please check the catalog.'));
+    .mockResolvedValueOnce(responsesReply('I recommend a Sony camera.'))
+    .mockResolvedValueOnce(chatReply('Please check the catalog.'));
   vi.stubGlobal('fetch', fetchMock);
 
   const result = await runOgabasseyConversation(options());
@@ -83,22 +106,41 @@ it('does not let a model recommend an unverified camera', async () => {
 
 it('rejects a model assertion that a specific product can be bought from the store', async () => {
   const mockCompletion = (text: string, model: string) =>
-    new Response(
-      JSON.stringify({
-        id: 'mock',
-        created: 1_700_000_000,
-        model,
-        choices: [
-          {
-            index: 0,
-            finish_reason: 'stop',
-            message: { role: 'assistant', content: text },
-          },
-        ],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-      }),
-      { headers: { 'Content-Type': 'application/json' } }
-    );
+    model === 'gpt-6-luna'
+      ? new Response(
+          JSON.stringify({
+            id: 'resp_mock',
+            created_at: 1_700_000_000,
+            model,
+            status: 'completed',
+            output: [
+              {
+                type: 'message',
+                id: 'msg_1',
+                role: 'assistant',
+                content: [{ type: 'output_text', text, annotations: [] }],
+              },
+            ],
+            usage: { input_tokens: 1, output_tokens: 1 },
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        )
+      : new Response(
+          JSON.stringify({
+            id: 'mock',
+            created: 1_700_000_000,
+            model,
+            choices: [
+              {
+                index: 0,
+                finish_reason: 'stop',
+                message: { role: 'assistant', content: text },
+              },
+            ],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
   const fetchMock = vi
     .fn()
     .mockResolvedValueOnce(

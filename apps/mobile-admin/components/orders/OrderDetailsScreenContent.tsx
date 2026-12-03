@@ -12,7 +12,6 @@ import { OrderDetailsOverviewSection } from './OrderDetailsOverviewSection';
 import { OrderDetailsScreenModals } from './OrderDetailsScreenModals';
 import { OrderDetailsShippingSection } from './OrderDetailsShippingSection';
 import { shouldHideOrderDetailsContentFromAccessibility } from './order-details-accessibility';
-import { PaidOrderChangeItems } from './PaidOrderChangeItems';
 
 interface OrderDetailsScreenContentProps {
   controller: ReturnType<typeof useOrderDetailsController>;
@@ -74,7 +73,10 @@ export function OrderDetailsScreenContent({
         style={{ flex: 1 }}
         testID="order-details-main-content"
       >
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+        <ScrollView
+          contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
+          keyboardShouldPersistTaps="handled"
+        >
           <OrderDetailsOverviewSection
             colors={controller.colors}
             placedOnLabel={formatOrderPlacedDate(order, merchant?.country)}
@@ -106,12 +108,28 @@ export function OrderDetailsScreenContent({
           />
           <OrderDetailsItemsAndPaymentSection
             amountPaid={Number(order.amount_paid) || 0}
+            amendmentPayments={order.amendment_payments}
+            amountRefunded={order.amount_refunded}
             balance={order.balance}
             colors={controller.colors}
             discountAmount={order.discount_amount}
             formatPrice={controller.formatPrice}
             giftWrappingFee={paymentBreakdown.giftWrappingFee}
             items={order.items || []}
+            amendment={
+              merchant?.id && order.currency === 'NGN'
+                ? {
+                    orderId: order.id,
+                    merchantId: merchant.id,
+                    deferWorkspace:
+                      (order.payment_status === 'unpaid' ||
+                        order.payment_status === 'pending') &&
+                      (Number(order.amount_paid) || 0) === 0 &&
+                      order.shipping_status === 'pending' &&
+                      !order.cancelled_at,
+                  }
+                : undefined
+            }
             onRecordPayment={() => {
               const amount = Math.round(order.balance ?? order.total);
               if (amount > 0) {
@@ -138,23 +156,6 @@ export function OrderDetailsScreenContent({
             vatLabel={paymentBreakdown.vatLabel}
             walletAmountUsed={paymentBreakdown.walletAmountUsed}
           />
-          {merchant?.id && order.currency === 'NGN' && (
-            <PaidOrderChangeItems
-              key={`${merchant.id}:${order.id}`}
-              orderId={order.id}
-              merchantId={merchant.id}
-              deferWorkspace={
-                (order.payment_status === 'unpaid' ||
-                  order.payment_status === 'pending') &&
-                (Number(order.amount_paid) || 0) === 0 &&
-                order.shipping_status === 'pending' &&
-                !order.cancelled_at
-              }
-              colors={controller.colors}
-              items={order.items ?? []}
-              formatPrice={controller.formatPrice}
-            />
-          )}
           <OrderDetailsShippingSection
             address={controller.formatAddress(order.shipping_address)}
             airportType={order.airport_type}
@@ -163,6 +164,9 @@ export function OrderDetailsScreenContent({
           />
 
           <OrderAuditTrailCard
+            amendmentPayments={order.amendment_payments}
+            amendmentRefunds={order.amendment_refunds}
+            formatPrice={controller.formatPrice}
             colors={controller.colors}
             events={controller.auditEvents}
             formatDate={controller.formatDate}

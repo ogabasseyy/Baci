@@ -188,10 +188,14 @@ const BASE_STATE: PayOnDeliveryManagementState = {
     minimumProductSubtotal: '10000.00',
     maximumProductSubtotal: '1000000.00',
     currency: 'NGN',
+    locationMode: 'all',
     settingsVersion: 3,
     activeAllowRuleCount: 1,
   },
   rules: [ACTIVE_RULE],
+  locations: [],
+  shippingZones: [],
+  merchantCountryCode: 'NG',
 };
 
 describe('PayOnDeliveryScreen (mobile-admin)', () => {

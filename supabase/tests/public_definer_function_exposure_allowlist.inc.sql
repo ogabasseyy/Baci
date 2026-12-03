@@ -262,9 +262,15 @@ SELECT * FROM (VALUES
    'signed chat push flow; action-bound HMAC proof verified in the body, no service role'),
   ('public.oxygen_storefront_pilot_available(uuid)',
    'public storefront/feed read; anon-safe boolean display hint when mode=open'),
-  ('public.check_pay_on_delivery_catalog_eligibility_v1(uuid,jsonb,text,numeric)',
+  ('public.check_pay_on_delivery_catalog_eligibility_v1(uuid,jsonb,text,numeric,text,text,text)',
    'public storefront/feed read; anon-safe POD catalog eligibility projection'),
   ('public.set_storefront_order_billing_company(uuid,uuid,text,text)',
-   'guest or bearer flow; tracking token verified in the body, 10-minute invoice creation window')
+   'guest or bearer flow; tracking token verified in the body, 10-minute invoice creation window'),
+  ('public.request_storefront_piggyvest_invoice_account(uuid,text,jsonb)',
+   'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body'),
+  ('public.get_storefront_piggyvest_invoice_account_status(uuid,text,text)',
+   'guest or bearer flow; Ogabassey invoice tracking token verified in the body'),
+  ('public.fail_storefront_piggyvest_invoice_account_request(uuid,text,text,jsonb)',
+   'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body')
 ) AS allowlist(signature, reason);
 ALTER TABLE definer_exposure_allowlist ADD PRIMARY KEY (signature);

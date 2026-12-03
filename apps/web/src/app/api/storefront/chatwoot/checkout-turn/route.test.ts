@@ -38,8 +38,9 @@ vi.mock('@/lib/cart/request-quota', () => ({
   checkCartQuota: mocks.checkQuota,
 }));
 vi.mock('@/app/api/chat/ogabassey-model-providers', () => ({
-  getOgabasseyPreferredProviders: () => [{ name: 'openai:gpt-5-mini' }],
+  getOgabasseyPreferredProviders: () => [{ name: 'openai:gpt-6-luna' }],
   OGABASSEY_MODEL_PROVIDER_OPTIONS: { openai: {} },
+  buildOgabasseyOpenAIProviderOptions: () => ({}),
 }));
 vi.mock('@/ai/generate-object-with-chain', () => ({
   generateObjectWithChain: mocks.generate,

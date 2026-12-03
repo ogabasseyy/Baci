@@ -1,4 +1,3 @@
-// Migrated from temp-source/components/AdUnit.tsx
 'use client';
 
 import type React from 'react';
@@ -28,6 +27,7 @@ export interface AdUnitProps {
   placementKey: keyof typeof AD_CONFIG;
   /** Distinguishes repeats of one placement on a page (see resolveAdSlotId). */
   slotInstance?: string | number;
+  slotTargeting?: Readonly<Record<string, string>>;
   className?: string;
   refreshKey?: string | number;
   isActive?: boolean;
@@ -35,8 +35,7 @@ export interface AdUnitProps {
   bootDelayMs?: number;
 }
 
-// TODO: REPLACE WITH YOUR ACTUAL GOOGLE AD MANAGER NETWORK CODE
-const NETWORK_CODE = '/23331099951'; // Updated from screenshot
+const NETWORK_CODE = '/23331099951';
 
 // Track defined slots globally to prevent duplicates in React StrictMode
 const definedSlots = new Set<string>();
@@ -44,6 +43,7 @@ const definedSlots = new Set<string>();
 export const AdUnit: React.FC<AdUnitProps> = ({
   placementKey,
   slotInstance,
+  slotTargeting,
   className = '',
   refreshKey,
   isActive = true,
@@ -56,6 +56,8 @@ export const AdUnit: React.FC<AdUnitProps> = ({
   const adRef = useRef<HTMLDivElement>(null);
   const slotRef = useRef<googletag.Slot | null>(null);
   const isActiveRef = useRef(isActive);
+  const slotTargetingRef = useRef(slotTargeting);
+  slotTargetingRef.current = slotTargeting;
   const listenerCleanupsRef = useRef<Array<() => void>>([]);
   const slotLifecycleRef = useRef(0);
   const slotRestoreNeededRef = useRef(false);
@@ -183,7 +185,13 @@ export const AdUnit: React.FC<AdUnitProps> = ({
               return;
             }
 
-            const slot = defineGptAdSlot(googletag, slotPath, id, config);
+            const slot = defineGptAdSlot(
+              googletag,
+              slotPath,
+              id,
+              config,
+              slotTargetingRef.current
+            );
 
             if (slot) {
               // Track this slot as defined
@@ -274,10 +282,7 @@ export const AdUnit: React.FC<AdUnitProps> = ({
 
   if (!config || !configId) return null;
 
-  // The reserved box is rendered by the shared AdSlotShell so the loaded ad and
-  // the deferred fallback occupy an identical, height-locked box -> no CLS on
-  // either the fallback->ad swap or the ad fill. The live GPT slot is passed as
-  // children; `containerRef` (on the box) drives viewport activation.
+  // Reserved AdSlotShell matches the deferred fallback height so neither swap shifts layout.
   return (
     <AdSlotShell
       boxRef={containerRef}
@@ -289,7 +294,6 @@ export const AdUnit: React.FC<AdUnitProps> = ({
       showPlaceholder={!isAdLoaded}
       width={config.width}
     >
-      {/* THE ACTUAL GOOGLE AD SLOT */}
       <div className="z-10" id={configId} ref={adRef} />
     </AdSlotShell>
   );

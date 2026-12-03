@@ -4,6 +4,7 @@ import { buildMerchantAnalyticsSettings } from '@/components/analytics/analytics
 import { ChatgptPixel } from '@/components/analytics/chatgpt-pixel';
 import { DeferredGoogleStoreWidget } from '@/components/analytics/deferred-google-store-widget';
 import { FacebookPixel } from '@/components/analytics/facebook-pixel';
+import { GoogleAnalytics } from '@/components/analytics/google-analytics';
 import { SnapchatPixel } from '@/components/analytics/snapchat-pixel';
 import { TikTokPixel } from '@/components/analytics/tiktok-pixel';
 import { TwitterPixel } from '@/components/analytics/twitter-pixel';
@@ -56,6 +57,11 @@ export function StorefrontBridgeHeadEffects({
       />
       {shellSnapshot.chatgptPixelId ? (
         <ChatgptPixel pixelId={shellSnapshot.chatgptPixelId} />
+      ) : null}
+      {analyticsSettings?.google_analytics_id ? (
+        <GoogleAnalytics
+          measurementId={analyticsSettings.google_analytics_id}
+        />
       ) : null}
       {facebookPixelId ? <FacebookPixel pixelId={facebookPixelId} /> : null}
       {analyticsSettings?.twitter_pixel_id ? (

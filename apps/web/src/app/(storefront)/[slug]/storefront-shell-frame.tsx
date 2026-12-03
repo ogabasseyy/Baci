@@ -3,7 +3,9 @@ import type React from 'react';
 import { buildMerchantAnalyticsSettings } from '@/components/analytics/analytics-merchant-settings';
 import { ChatgptPixel } from '@/components/analytics/chatgpt-pixel';
 import { FacebookPixel } from '@/components/analytics/facebook-pixel';
+import { GoogleAnalytics } from '@/components/analytics/google-analytics';
 import { SnapchatPixel } from '@/components/analytics/snapchat-pixel';
+import { StorefrontShellAnalyticsProvider } from '@/components/analytics/storefront-shell-analytics-context';
 import { TikTokPixel } from '@/components/analytics/tiktok-pixel';
 import { TwitterPixel } from '@/components/analytics/twitter-pixel';
 import { ChatwootWidget } from '@/components/storefront/chatwoot-widget';
@@ -71,6 +73,11 @@ export function StorefrontShellFrame({
         {shellSnapshot.chatgptPixelId ? (
           <ChatgptPixel pixelId={shellSnapshot.chatgptPixelId} />
         ) : null}
+        {analyticsSettings?.google_analytics_id ? (
+          <GoogleAnalytics
+            measurementId={analyticsSettings.google_analytics_id}
+          />
+        ) : null}
         {facebookPixelId ? <FacebookPixel pixelId={facebookPixelId} /> : null}
         {analyticsSettings?.twitter_pixel_id ? (
           <TwitterPixel
@@ -103,7 +110,9 @@ export function StorefrontShellFrame({
             preloadHeroLcpImages={preloadHeroLcpImages}
             routingMode={routingMode}
           >
-            {children}
+            <StorefrontShellAnalyticsProvider>
+              {children}
+            </StorefrontShellAnalyticsProvider>
           </Layout>
         </ChatwootWidget>
       </StorefrontCartProvider>

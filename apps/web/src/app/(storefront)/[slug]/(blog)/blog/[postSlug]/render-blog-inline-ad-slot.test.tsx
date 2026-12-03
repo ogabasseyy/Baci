@@ -50,4 +50,15 @@ describe('renderOgabasseyBlogInlineAdSlot', () => {
     expect(ad).toHaveAttribute('data-activate-on-scroll', 'true');
     expect(ad).toHaveAttribute('data-timeout-ms', '0');
   });
+
+  it('suffixes subsequent mid-article slots with a 1-based index so multiple inline ads have distinct GPT element ids', () => {
+    const secondSlot = renderOgabasseyBlogInlineAdSlot('post-3', true, 1);
+    render(secondSlot);
+
+    const ad = screen.getByTestId('inline-ad-unit');
+    expect(ad).toHaveAttribute(
+      'data-slot-instance',
+      'blog-post-inline-post-3-2'
+    );
+  });
 });

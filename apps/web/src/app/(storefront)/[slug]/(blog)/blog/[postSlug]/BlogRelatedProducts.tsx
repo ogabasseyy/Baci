@@ -1,4 +1,5 @@
 import type { Route } from 'next';
+import Image from 'next/image';
 import { HoverPrefetchLink } from '@/components/ui/hover-prefetch-link';
 import { isInventoryTrackedProduct } from '@/lib/is-inventory-tracked-product';
 import { getEffectiveStock } from '@/lib/product-stock';
@@ -13,19 +14,44 @@ type BlogRelatedProductsProps = {
   products: BlogRelatedProduct[];
 };
 
+const CONDITION_LABELS: Record<string, string> = {
+  new: 'Brand New',
+  brand_new: 'Brand New',
+  open_box: 'Open Box',
+  refurbished: 'Refurbished',
+  uk_used: 'UK Used',
+  used: 'Pre-Owned',
+};
+
+function formatConditionLabel(condition?: string | null): string | null {
+  if (!condition) return null;
+  const normalized = condition
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  return CONDITION_LABELS[normalized] ?? null;
+}
+
+function extractPrimaryProductImageUrl(
+  images?: BlogRelatedProduct['images']
+): string | null {
+  if (!Array.isArray(images) || images.length === 0) return null;
+  const first = images[0];
+  const candidate =
+    typeof first === 'string'
+      ? first.trim()
+      : typeof first?.url === 'string'
+        ? first.url.trim()
+        : '';
+  return /^https?:\/\//i.test(candidate) ? candidate : null;
+}
+
 function formatRelatedProductPrice(
   product: BlogRelatedProduct,
   currencySource: BlogRelatedProductsProps['currencySource']
 ) {
   if (!currencySource) return null;
 
-  // A variant-selling product has no meaningful parent price until its
-  // variants resolve: a confirmed-empty set has no selectable SKU, and an
-  // unresolved set (hydration error/skipped leaves variants unset without
-  // the purchasable flag) may have none at the parent amount. Skip the
-  // fallback in both cases, matching the inline-token path (which prints
-  // "Check current price" there). Inline-supplied variants without summary
-  // flags still price from their rows.
   if (
     product.has_variants === true &&
     product.has_purchasable_variant !== true &&
@@ -34,12 +60,6 @@ function formatRelatedProductPrice(
     return null;
   }
 
-  // Unresolved-offer guard: when the offer projection never resolved
-  // (hydration error/skipped leaves offers unset without the purchasable
-  // flag), stocked offers may exist, so a depleted base price must not
-  // print as the fallback. A confirmed-empty projection (offers: []) is
-  // different: the base SKU itself remains directly purchasable, so the
-  // base price still shows (matching the inline-token path).
   if (
     product.has_condition_offers === true &&
     product.offers === undefined &&
@@ -48,10 +68,6 @@ function formatRelatedProductPrice(
     return null;
   }
 
-  // The price-range helper reserves unlimited semantics for explicit
-  // `manage_stock: false`; legacy null is managed inventory (PDP parity).
-  // Pass the original policy through so variant and offer prices follow
-  // that contract (availability is normalized separately below).
   const range = getProductPriceRange(product);
   if (range) {
     const min = formatMerchantCurrency(range.min, currencySource);
@@ -88,11 +104,7 @@ function isRelatedProductUnavailable(product: BlogRelatedProduct) {
       inventory_tracking_policy: variant.inventory_tracking_policy,
     }))
   );
-  // The categorized PDP normalizes legacy null manage_stock to managed
-  // inventory (`manage_stock ?? true`); match it so the card cannot
-  // advertise a zero-stock legacy row as available. The normalized policy
-  // also governs the variant gate: a null-policy product with no
-  // purchasable variant is unavailable even when the parent holds stock.
+
   const manageStock = product.manage_stock ?? true;
   const hasConfirmedUnavailableVariant =
     product.has_variants === true &&
@@ -148,27 +160,54 @@ export function BlogRelatedProducts({
             product,
             currencySource
           );
+          const unavailable = isRelatedProductUnavailable(product);
+          const imageUrl = extractPrimaryProductImageUrl(product.images);
+          const conditionLabel = formatConditionLabel(product.condition);
 
           return (
-            <li key={product.id}>
-              <HoverPrefetchLink
-                href={href as Route}
-                className="block rounded-xl border border-border px-4 py-3 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
-              >
-                <span className="flex items-center justify-between gap-3">
-                  <span>{product.name}</span>
-                  {formattedPrice ? (
-                    <span className="text-muted-foreground text-xs">
-                      {formattedPrice}
-                    </span>
-                  ) : null}
-                </span>
-              </HoverPrefetchLink>
-              {isRelatedProductUnavailable(product) ? (
-                <span className="mt-1 block px-4 text-xs text-muted-foreground">
-                  Currently unavailable
-                </span>
+            <li
+              key={product.id}
+              className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/60"
+            >
+              {imageUrl ? (
+                <Image
+                  alt=""
+                  aria-hidden="true"
+                  src={imageUrl}
+                  width={56}
+                  height={56}
+                  loading="lazy"
+                  unoptimized
+                  className="size-14 shrink-0 rounded-lg border border-border/50 bg-muted/30 object-cover"
+                />
               ) : null}
+
+              <div className="min-w-0 flex-1">
+                <HoverPrefetchLink
+                  href={href as Route}
+                  className="block text-sm font-semibold text-foreground transition-colors hover:text-primary"
+                >
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="truncate">{product.name}</span>
+                    {formattedPrice ? (
+                      <span className="shrink-0 font-bold text-primary text-xs">
+                        {formattedPrice}
+                      </span>
+                    ) : null}
+                  </span>
+                </HoverPrefetchLink>
+
+                {conditionLabel || unavailable ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    {conditionLabel ? (
+                      <span className="rounded bg-muted px-1.5 py-0.5 font-medium">
+                        {conditionLabel}
+                      </span>
+                    ) : null}
+                    {unavailable ? <span>Currently unavailable</span> : null}
+                  </div>
+                ) : null}
+              </div>
             </li>
           );
         })}

@@ -20,4 +20,46 @@ describe('BlogLegacyContent', () => {
       'prose-baci'
     );
   });
+
+  it('injects spaced mid-article ad slots into multi-paragraph HTML articles', () => {
+    const fifteenParas = Array.from(
+      { length: 15 },
+      (_, idx) => `<p>Paragraph ${idx + 1}</p>`
+    ).join('');
+
+    render(
+      <BlogLegacyContent
+        html={fifteenParas}
+        renderInArticleAdSlot={(slotIndex) => (
+          <aside
+            aria-label={`Inline ad ${slotIndex + 1}`}
+            data-testid="legacy-inline-ad"
+          />
+        )}
+      />
+    );
+
+    const ads = screen.getAllByTestId('legacy-inline-ad');
+    expect(ads).toHaveLength(2);
+    expect(ads[0]).toHaveAttribute('aria-label', 'Inline ad 1');
+    expect(ads[1]).toHaveAttribute('aria-label', 'Inline ad 2');
+
+    const p3 = screen.getByText('Paragraph 3');
+    const p4 = screen.getByText('Paragraph 4');
+    const p11 = screen.getByText('Paragraph 11');
+    const p12 = screen.getByText('Paragraph 12');
+
+    expect(
+      p3.compareDocumentPosition(ads[0]) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      ads[0].compareDocumentPosition(p4) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      p11.compareDocumentPosition(ads[1]) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      ads[1].compareDocumentPosition(p12) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
 });

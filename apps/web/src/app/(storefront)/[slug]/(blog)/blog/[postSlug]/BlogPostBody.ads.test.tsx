@@ -30,7 +30,15 @@ vi.mock('next/image', () => ({
 }));
 
 vi.mock('@/components/blog/table-of-contents', () => ({
-  TableOfContents: () => <nav aria-label="Table of contents">TOC</nav>,
+  TableOfContents: ({
+    items,
+  }: {
+    items?: Array<{ id: string; text: string }>;
+  }) => (
+    <nav aria-label="Table of contents" data-item-count={items?.length ?? 0}>
+      TOC
+    </nav>
+  ),
 }));
 
 vi.mock('@/components/blog/renderer/BlogContentRenderer', () => ({
@@ -128,6 +136,53 @@ describe('BlogPostBody Ogabassey article ad placements', () => {
     expect(sidebarRail.parentElement).toHaveClass(
       'lg:grid-cols-[minmax(0,1fr)_300px]'
     );
+  });
+
+  it('renders spaced mid-article ads, SSR table of contents, post-end ad, and sticky rail on HTML blog posts', async () => {
+    const htmlWith15ParasAnd3Headings = [
+      '<h2>Design and Build</h2>',
+      ...Array.from({ length: 5 }, (_, i) => `<p>Paragraph ${i + 1}</p>`),
+      '<h2>Camera Performance</h2>',
+      ...Array.from({ length: 5 }, (_, i) => `<p>Paragraph ${i + 6}</p>`),
+      '<h2>Battery and Verdict</h2>',
+      ...Array.from({ length: 5 }, (_, i) => `<p>Paragraph ${i + 11}</p>`),
+    ].join('');
+
+    mockResolveBlogPostContent.mockResolvedValue({
+      isJson: false,
+      legacyHtml: htmlWith15ParasAnd3Headings,
+      renderedContent: null,
+    });
+
+    render(
+      await BlogPostBody({
+        basePath: '/ogabassey',
+        baseUrl: 'https://ogabassey.com',
+        content: htmlWith15ParasAnd3Headings,
+        merchantSlug: 'ogabassey',
+        post: {
+          id: 'post-html-812',
+          slug: 'xiaomi-15-ultra-review',
+          tags: null,
+          title: 'Xiaomi 15 Ultra Review',
+        },
+        relatedProducts: [],
+        relatedPosts: [],
+      })
+    );
+
+    const toc = screen.getByRole('navigation', { name: /table of contents/i });
+    expect(toc).toHaveAttribute('data-item-count', '3');
+
+    const adUnits = screen.getAllByTestId('blog-deferred-ad-unit');
+    expect(
+      adUnits.map((unit) => unit.getAttribute('data-slot-instance'))
+    ).toEqual([
+      'blog-post-inline-post-html-812',
+      'blog-post-inline-post-html-812-2',
+      'blog-post-end-post-html-812',
+      'blog-post-rail-post-html-812',
+    ]);
   });
 
   it('never injects Ogabassey GAM ad units into third-party merchant blog posts', async () => {

@@ -3,6 +3,23 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { BlogRelatedProducts } from './BlogRelatedProducts';
 
+vi.mock('next/image', () => ({
+  default: ({
+    unoptimized: _unoptimized,
+    ...props
+  }: {
+    alt: string;
+    height?: number;
+    loading?: 'eager' | 'lazy';
+    src: string;
+    unoptimized?: boolean;
+    width?: number;
+  }) => (
+    // biome-ignore lint/performance/noImgElement: test stub for next/image
+    <img {...props} alt={props.alt} />
+  ),
+}));
+
 vi.mock('next/link', () => ({
   default: ({ children, ...props }: { children: ReactNode; href: string }) => (
     <a {...props}>{children}</a>
@@ -245,5 +262,37 @@ describe('BlogRelatedProducts', () => {
     // The PDP normalizes null to managed, which requires a selectable
     // stocked variant; the stocked parent alone must not read as available.
     expect(screen.getByText('Currently unavailable')).toBeInTheDocument();
+  });
+
+  it('renders a lazy fixed-dimension product thumbnail and condition label without polluting the accessible product link text', () => {
+    const { container } = render(
+      <BlogRelatedProducts
+        basePath="/ogabassey"
+        products={[
+          {
+            id: 'product-thumb',
+            name: 'iPhone 16 Pro',
+            slug: 'iphone-16-pro',
+            category_slug: 'smartphones',
+            condition: 'uk_used',
+            images: ['https://cdn.ogabassey.com/products/iphone-16-pro.webp'],
+          },
+        ]}
+      />
+    );
+
+    const link = screen.getByRole('link', { name: 'iPhone 16 Pro' });
+    expect(link).toHaveTextContent(/^iPhone 16 Pro$/);
+    expect(screen.getByText('UK Used')).toBeInTheDocument();
+
+    const thumb = container.querySelector('img');
+    expect(thumb).not.toBeNull();
+    expect(thumb).toHaveAttribute(
+      'src',
+      'https://cdn.ogabassey.com/products/iphone-16-pro.webp'
+    );
+    expect(thumb).toHaveAttribute('loading', 'lazy');
+    expect(thumb).toHaveAttribute('width', '56');
+    expect(thumb).toHaveAttribute('height', '56');
   });
 });

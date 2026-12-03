@@ -13,6 +13,80 @@ synthetic owner and store still available through their existing flow.
 | Independent verifier | The loopback verifier accepted the exact enrolled actor and store and denied a cross-store request. Isolated PostgreSQL checked the boolean function and verified that the verifier role has no direct SELECT on the broker connection table. The runtime configuration test confirms only the enrollment ID is copied to the verifier. |
 | Private preview relay | The Worker and runner delivery tests passed for path-specific MIME enforcement and the sandbox document headers. |
 
+## Bounded qualification and sandbox limits
+
+Reviewed at `1a46b086cdce0d2399ae3c3316a4017a0f398c0f`.
+
+The pilot renews a live build’s 10-minute lease every three minutes while
+finalization is active. The database requires a broker-stamped connection
+with the exact owner and store, and refuses renewal after the attempt expires
+or settles. The request budget is 54 minutes and the database caps the
+attempt at 55 minutes. Independent verification has a 22-minute budget.
+Optional performance sampling is limited to five minutes. Ordinary builds
+retain their existing lease. A pilot connection made before the stamp was
+introduced must reconnect. ChatGPT’s ability to keep an entire qualification
+request open remains unverified.
+
+The runner requires a systemd-delegated cgroup v2 subtree. Each job’s
+CPU, memory, swap, and process limits are checked against the values written
+to its own child cgroup. Cleanup kills and removes that child. The parent
+service retains its aggregate resource limits. In an isolated Contabo
+rehearsal of `1d5e372d96c394e7e635c01d4b87af71757e4e37`, the kernel reported
+2 GiB, one CPU, and 128 tasks for build jobs and 3 GiB, two CPUs, and 256 tasks
+for capture jobs. Both allowed zero swap, and both child cgroups were removed
+after exit. The transient systemd service used the same limits and changed
+only the unit name expected by the helper. The rehearsal used offline
+non-root guests and did not change the deployed service or traffic.
+
+The Worker checks response policies before serving preview resources. Local
+Worker tests passed 18 cases. A separate local workerd, Caddy, listener, and
+vault rehearsal exercised an iframe and opaque-origin script, font, and
+image requests. That rehearsal used synthetic resources with the bundled
+runtime’s supported 29 July 2026 compatibility date. It did not verify the
+deployed relay or ChatGPT client.
+
+The focused lease, independent verifier, and runner suites passed 18 cases,
+including expired attempts and child cgroup limit read-back. Four new pilot
+migration entries were checked against both replay inventories using their
+exact SHA-256 digests. The replay registry and manifest suites passed 54
+cases. These tests used local fixtures and made no production migration change.
+
+```sh
+node --test apps/builder-execution-proxy/worker.*.test.mjs
+pnpm --filter @baci/web exec vitest run --maxWorkers=1 \
+  src/lib/experience/pilot-build-lease.test.ts \
+  tools/builder-pilot/runtime/runner-cgroup.test.ts \
+  tools/builder-pilot/runtime/runner.test.ts \
+  tools/builder-pilot/runtime/verifier-deadlines.test.ts \
+  tools/builder-pilot/runtime/build-verifier.test.ts
+pnpm --filter @baci/web exec vitest run --maxWorkers=1 \
+  tools/db/replay-registry.test.ts tools/db/replay-registry-baseline.test.ts \
+  tools/db/supabase-history-replay-manifest.test.ts \
+  tools/db/supabase-history-replay-sources.test.ts
+```
+
+From `apps/web`, the isolated PostgreSQL 17 broker and pilot lease suites
+passed three tests, including refusal to renew an expired or non-pilot attempt.
+
+```sh
+BACI_BUILDER_LOCAL_PG=1 BACI_BUILDER_LOCAL_PG_MAJOR=17 \
+  BACI_BUILDER_LOCAL_PG_BIN=/opt/homebrew/opt/postgresql@17/bin \
+  node --test --test-concurrency=1 \
+  tools/experience-sql/pilot-qualification-lease.node.test.ts \
+  tools/builder-auth/database.node.test.ts
+```
+
+The three tests for the final extracted build-qualification and guarded
+runner helpers passed at the reviewed revision. The following earlier paths remain part of the
+review evidence. The register prioritizes the new migrations, lease and
+runner controls within its 20-reference limit.
+
+- `apps/web/src/app/auth/builder-oauth/start/page.tsx`
+- `apps/web/src/schemas/builder-pilot.ts`
+- `apps/web/tools/builder-pilot/provision-private-store.ts`
+- `apps/web/tools/builder-pilot/runtime/verifier-target.ts`
+- `apps/web/tools/experience-runner/linux-runner.ts`
+
 ## Preview CORS and OAuth binding recheck
 
 Reviewed at `281fb97c6ce2f8b4f4212f5a15946fcd4cffb21f`. Sandboxed private preview resources

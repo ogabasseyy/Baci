@@ -31,13 +31,26 @@ async function mergeEmailIntoExisting(
   key: string,
   existing: StoredEdgeAdmission,
   curEmail?: string,
-  clearEmailHash?: string
+  clearEmailHash?: string,
+  stageEmailHash?: string
 ): Promise<{ mutated: boolean; updated: StoredEdgeAdmission }> {
   const tracked = collectEmailHashes(existing);
   const prevStaleEmails = existing.staleEmailHashes ?? [];
   let nextStale = [...prevStaleEmails];
   let changed = false;
 
+  if (stageEmailHash) {
+    const wasActive =
+      tracked.includes(stageEmailHash) && !nextStale.includes(stageEmailHash);
+    if (!tracked.includes(stageEmailHash)) {
+      tracked.push(stageEmailHash);
+      changed = true;
+    }
+    if (!wasActive && !nextStale.includes(stageEmailHash)) {
+      nextStale.push(stageEmailHash);
+      changed = true;
+    }
+  }
   if (clearEmailHash && !nextStale.includes(clearEmailHash)) {
     nextStale.push(clearEmailHash);
     changed = true;
@@ -183,7 +196,8 @@ export async function handleCustomerAdmissionInTxn(
       req.key,
       existing,
       req.record.normalizedEmailHash,
-      req.clearEmailHash
+      req.clearEmailHash,
+      req.stageEmailHash
     );
     const pending = pendingCleanupFrom(updated, req.record.normalizedEmailHash);
     return {

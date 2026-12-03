@@ -112,6 +112,14 @@ describe('edge-admission-email-reindex', () => {
       checkInRequestId: 'rev-1',
       provisionalExpiresAtMs: retentionExpiresAtMs,
     });
+    // Immediately after staging (before rollback), EMAIL_B is tracked for
+    // privacy purge yet already excluded from active finalizer promotion targets.
+    expect(
+      shards.get(custShardName)?.get(`cust:${EVENT_ID}:cust-1`)
+    ).toMatchObject({
+      normalizedEmailHashes: expect.arrayContaining([EMAIL_B]),
+      staleEmailHashes: [EMAIL_B],
+    });
 
     // Phase 2B: rollback removes both email_fence and provisional EMAIL_B claim.
     await reindexCustomerEmailInShards({

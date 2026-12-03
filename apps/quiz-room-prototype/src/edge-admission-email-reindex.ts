@@ -144,18 +144,21 @@ export async function reindexCustomerEmailInShards(params: {
     params.commitFenceRevisionId ??
     params.fenceRevisionId ??
     crypto.randomUUID();
-  const upsertCustomerEmail = () =>
+  const upsertCustomerEmail = (stageOnly: boolean) =>
     postShardClaim(params.getCoordinatorStub, custShard, {
       kind: 'customer_admission',
       key: custKey,
       deletionFenceKey: `deleted_cust:${eventId}:${params.customerId}`,
+      ...(stageOnly && params.normalizedEmailHash
+        ? { stageEmailHash: params.normalizedEmailHash }
+        : {}),
       retentionExpiresAtMs: params.retentionExpiresAtMs,
       record: {
         admissionId: existing.admissionId ?? custHash,
         customerId: params.customerId,
         userId: existing.userId ?? params.customerId,
         deviceHash: existingDeviceHash,
-        ...(params.normalizedEmailHash
+        ...(!stageOnly && params.normalizedEmailHash
           ? { normalizedEmailHash: params.normalizedEmailHash }
           : {}),
         checkInRequestId: existing.checkInRequestId ?? custHash,
@@ -180,7 +183,7 @@ export async function reindexCustomerEmailInShards(params: {
 
   if (params.stageOnly) {
     await writeFence(false, true, true);
-    await upsertCustomerEmail();
+    await upsertCustomerEmail(true);
     const stagedClaim = await claimEmailOwner(params.retentionExpiresAtMs);
     // Post-claim fence verification: if privacy purge or rollback cancelled
     // this revision while claiming newEmailShard, roll back immediately.
@@ -208,7 +211,7 @@ export async function reindexCustomerEmailInShards(params: {
   }
 
   try {
-    await upsertCustomerEmail();
+    await upsertCustomerEmail(false);
   } catch (error) {
     if (newEmailCreated && newEmailShard && newEmailKey) {
       await rollbackShardOwner(

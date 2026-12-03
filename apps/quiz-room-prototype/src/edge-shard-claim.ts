@@ -91,6 +91,7 @@ export type EdgeShardClaimRequest =
       deletionFenceKey?: string;
       emailFenceKey?: string;
       clearEmailHash?: string;
+      stageEmailHash?: string;
       record: StoredEdgeAdmission;
       retentionExpiresAtMs?: number;
     };

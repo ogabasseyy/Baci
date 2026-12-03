@@ -84,7 +84,16 @@ export class CoordinatorEventsSnapshotWriter {
         )
           return true;
       }
-      await this.kv.put(this.key, serialized);
+      try {
+        await this.kv.put(this.key, serialized);
+      } catch (error) {
+        // This alias has one serialized writer. One full same-key window
+        // covers a collision with its preceding publication or a DO restart.
+        if (!(error instanceof Error && /\b429\b/.test(error.message)))
+          throw error;
+        await new Promise<void>((resolve) => setTimeout(resolve, 1050));
+        await this.kv.put(this.key, serialized);
+      }
     } catch {
       return false;
     }

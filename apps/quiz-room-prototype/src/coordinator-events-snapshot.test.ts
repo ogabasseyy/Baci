@@ -17,6 +17,69 @@ import { signAdmissionTicket } from './ticket';
 
 describe('CoordinatorEventsSnapshotWriter publication', () => {
   beforeEach(resetRawSnapshotCacheForTests);
+  it('retries a same-key rate limit during the original publication', async () => {
+    const kv = createInMemoryKv();
+    const put = vi
+      .spyOn(kv, 'put')
+      .mockRejectedValueOnce(new Error('KV PUT failed: 429 Too Many Requests'));
+    const deps = makeDeps(kv, createInMemoryCoordinator(kv).getCoordinatorStub);
+    const url = new URL('https://edge.example/api/quiz/admin/events-snapshot');
+    const response = await handleEdgeOffloadRoute(
+      new Request(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${COORD_SECRET}` },
+        body: JSON.stringify(snapshotBody(Date.now(), 'Retry')),
+      }),
+      url,
+      deps
+    );
+    expect(response?.status).toBe(200);
+    expect(put).toHaveBeenCalledTimes(3);
+    expect(kv.store.size).toBe(2);
+  });
+
+  it('bounds repeated throttling and recovers the same revision on retry', async () => {
+    vi.useFakeTimers();
+    try {
+      const kv = createInMemoryKv();
+      const limit = new Error('KV PUT failed: 429 Too Many Requests');
+      const put = vi
+        .spyOn(kv, 'put')
+        .mockRejectedValueOnce(limit)
+        .mockRejectedValueOnce(limit);
+      const coordinator = createInMemoryCoordinator(kv);
+      const deps = makeDeps(kv, coordinator.getCoordinatorStub);
+      const url = new URL(
+        'https://edge.example/api/quiz/admin/events-snapshot'
+      );
+      const body = JSON.stringify(snapshotBody(Date.now(), 'Recover'));
+      const publish = () =>
+        handleEdgeOffloadRoute(
+          new Request(url, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${COORD_SECRET}` },
+            body,
+          }),
+          url,
+          deps
+        );
+      const failure = expect(publish()).rejects.toMatchObject({ status: 503 });
+      await vi.advanceTimersByTimeAsync(999);
+      expect(
+        put.mock.calls.filter(([key]) => key.endsWith(MERCHANT_ID))
+      ).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1000);
+      await failure;
+      expect(
+        put.mock.calls.filter(([key]) => key.endsWith(MERCHANT_ID))
+      ).toHaveLength(2);
+      expect((await publish())?.status).toBe(200);
+      expect(kv.store.size).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reseeds both aliases at the same revision after a namespace swap', async () => {
     const kv = createInMemoryKv();
     const deps = makeDeps(kv, createInMemoryCoordinator(kv).getCoordinatorStub);

@@ -1,4 +1,3 @@
-import { createHmac } from 'node:crypto';
 import type { ReceiptOrder } from '@baci/shared';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { getPiggyvestApiConfig, getSupabaseServiceRoleKey } from '@/env';
@@ -10,9 +9,9 @@ import {
   orderAccountStatusResultSchema,
   requestOrderAccountResultSchema,
 } from '@/schemas/piggyvest-order-account';
+import { createStorefrontPiggyvestWorkerProof } from './storefront-piggyvest-worker-proof';
 
 const ACCOUNT_LABEL = 'Ogabassey';
-const WORKER_PROOF_VERSION = 'storefront-piggyvest-invoice:v1';
 const DEFAULT_POLL_ATTEMPTS = 20;
 const DEFAULT_POLL_INTERVAL_MS = 1000;
 
@@ -70,9 +69,11 @@ function createWorkerProof(input: {
   scope: 'request' | 'fail';
   reference?: string;
 }): Record<string, string> | null {
-  let secret: string;
   try {
-    secret = getSupabaseServiceRoleKey();
+    return createStorefrontPiggyvestWorkerProof({
+      ...input,
+      secret: getSupabaseServiceRoleKey(),
+    });
   } catch (error) {
     logger.warn({
       message: 'Storefront PiggyVest worker proof secret unavailable',
@@ -81,29 +82,6 @@ function createWorkerProof(input: {
     });
     return null;
   }
-  const issuedAt = new Date().toISOString();
-  const trimmedToken = input.trackingToken.trim();
-  const trimmedRef = input.reference?.trim() ?? '';
-  const canonical = [
-    WORKER_PROOF_VERSION,
-    input.scope,
-    input.orderId,
-    trimmedToken,
-    trimmedRef,
-    issuedAt,
-  ].join('\n');
-  const signature = createHmac('sha256', secret)
-    .update(canonical)
-    .digest('hex');
-  return {
-    version: WORKER_PROOF_VERSION,
-    scope: input.scope,
-    order_id: input.orderId,
-    tracking_token: trimmedToken,
-    reference: trimmedRef,
-    issued_at: issuedAt,
-    signature,
-  };
 }
 
 function isDefiniteRefusal(caught: unknown): boolean {
@@ -227,24 +205,18 @@ export async function provisionOgabasseyPiggyvestInvoiceAccount({
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   sleep = defaultSleep,
 }: ProvisionOgabasseyPiggyvestInvoiceInput): Promise<OgabasseyPiggyvestInvoiceProvisionResult> {
-  if (merchantId !== OGABASSEY_MERCHANT_ID || !trackingToken?.trim()) {
-    return { outcome: 'fallback' };
-  }
-  if (isPiggyvestKilled()) {
+  if (
+    merchantId !== OGABASSEY_MERCHANT_ID ||
+    !trackingToken?.trim() ||
+    isPiggyvestKilled()
+  ) {
     return { outcome: 'fallback' };
   }
   const config = getPiggyvestApiConfig();
-  if (!config) {
-    return { outcome: 'fallback' };
-  }
-  const requestProof = createWorkerProof({
-    orderId,
-    trackingToken,
-    scope: 'request',
-  });
-  if (!requestProof) {
-    return { outcome: 'fallback' };
-  }
+  const requestProof = config
+    ? createWorkerProof({ orderId, trackingToken, scope: 'request' })
+    : null;
+  if (!config || !requestProof) return { outcome: 'fallback' };
 
   const { data, error } = await supabase.rpc(
     'request_storefront_piggyvest_invoice_account',
@@ -275,20 +247,18 @@ export async function provisionOgabasseyPiggyvestInvoiceAccount({
       ? { outcome: 'payment_received' }
       : { outcome: 'fallback' };
   }
-  if (result.outcome === 'active') {
-    return toActiveResult(result);
-  }
-  if (result.outcome === 'pending') {
-    return pollForWebhookAttachment(
+  if (result.outcome === 'active') return toActiveResult(result);
+  const poll = (reference?: string) =>
+    pollForWebhookAttachment(
       supabase,
       orderId,
       trackingToken,
-      result.reference,
+      reference,
       pollAttempts,
       pollIntervalMs,
       sleep
     );
-  }
+  if (result.outcome === 'pending') return poll(result.reference);
 
   try {
     await reservePiggyvestDisposableAccount(config, {
@@ -307,24 +277,10 @@ export async function provisionOgabasseyPiggyvestInvoiceAccount({
       definite,
       code: caught instanceof PiggyvestApiError ? caught.code : 'UNKNOWN',
     });
-    if (definite) {
-      return closeRejectedRequest(
-        supabase,
-        orderId,
-        trackingToken,
-        result.reference
-      );
-    }
-    return { outcome: 'pending' };
+    return definite
+      ? closeRejectedRequest(supabase, orderId, trackingToken, result.reference)
+      : { outcome: 'pending' };
   }
 
-  return pollForWebhookAttachment(
-    supabase,
-    orderId,
-    trackingToken,
-    result.reference,
-    pollAttempts,
-    pollIntervalMs,
-    sleep
-  );
+  return poll(result.reference);
 }

@@ -117,7 +117,7 @@ export default {
       typeof env.EXECUTION_ORIGIN_KEY !== 'string' ||
       !/^[A-Za-z0-9_-]{43}$/.test(env.EXECUTION_ORIGIN_KEY)
     ) {
-      return unavailable(503);
+      return unavailable(404);
     }
     try {
       const upstream = new URL(origin);

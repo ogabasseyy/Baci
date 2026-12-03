@@ -155,17 +155,28 @@ test('denies alternate hosts, routes, query shapes and methods before an upstrea
   for (const input of invalid) {
     assert.equal((await worker.fetch(input, env)).status, 404);
   }
-  for (const secret of [undefined, 'wrong', '*']) {
-    assert.equal(
-      (
-        await worker.fetch(request(file, { headers: iframeHeaders }), {
-          EXECUTION_ORIGIN_KEY: secret,
-        })
-      ).status,
-      503
-    );
-  }
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('hides missing and malformed origin bindings behind the normal denial', async (t) => {
+  const fetch = t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(null, { status: 404 })
+  );
+  const input = request(`/resource/${ticket}/index.html`, {
+    headers: iframeHeaders,
+  });
+  const denied = await worker.fetch(input, env);
+  for (const secret of [undefined, 'wrong', '*']) {
+    const response = await worker.fetch(input, {
+      EXECUTION_ORIGIN_KEY: secret,
+    });
+    assert.equal(response.status, denied.status);
+    assert.deepEqual([...response.headers], [...denied.headers]);
+    assert.equal(await response.text(), '');
+  }
+  assert.equal(fetch.mock.callCount(), 1);
 });
 
 test('fails closed on upstream redirects and transport errors', async (t) => {

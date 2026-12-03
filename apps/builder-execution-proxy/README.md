@@ -5,9 +5,9 @@ The browser loads ticket-bound preview output at
 requests for `/resource/<ticket>/index.html`, its script and stylesheet, and
 allowlisted asset paths to the fixed TLS origin
 `https://builder-output-origin.usebaci.com`. The delivery listener validates the
-ticket and session. Browser-facing delivery supports GET only. The
-secret-protected origin can answer HEAD for its own diagnostics after the same
-ticket checks. Preview launch runs on the authenticated builder host.
+ticket and session. The Worker and public Caddy origin accept GET only.
+The secret-protected loopback listener can also answer HEAD diagnostics after
+the same ticket checks. Preview launch runs on the authenticated builder host.
 
 Asset URLs contain the manifest or catalog asset ID rather than the source
 filename. Declared IDs use lowercase ASCII letters, digits, and hyphens.
@@ -25,8 +25,10 @@ same generated 32-byte base64url value through the Worker
 credential. The worker forwards only that key and the opaque browser Origin,
 and the listener validates and removes the key before delivery. The output
 proxy intentionally passes this header for listener authentication. The broker
-and web proxy routes strip it. Direct GET and HEAD requests without the key
-receive an empty 404 before ticket lookup.
+and web proxy routes strip it. Caddy rejects HEAD before proxying. Direct GET
+without the key receives an empty 404 before ticket lookup. The Worker returns
+the same empty, uncached 404 for a missing or malformed origin binding and
+an invalid ticket.
 
 The Worker serves HTML only for cross-site iframe navigation and requires the
 document CSP to include `sandbox allow-scripts`. The listener controls
@@ -47,7 +49,8 @@ A handled HTTP 404, 502, or 503 can still count as a successful invocation.
 For an HTTP-level check, use a synthetic frame and record only the status
 and time. A known valid synthetic preview should load. An expired or invalid
 ticket should return 404, as should an unauthenticated direct origin request.
-An unexpected 502 from the synthetic frame calls for checking origin reachability
+If a fresh synthetic preview returns 404, verify both secret bindings by name and
+check ticket liveness. An unexpected 502 calls for checking origin reachability
 and the response policy using the local regression below. These checks provide
 health signals without retaining request paths or headers. Per-request forensic
 history and counts by rejection cause are unavailable with invocation logs,

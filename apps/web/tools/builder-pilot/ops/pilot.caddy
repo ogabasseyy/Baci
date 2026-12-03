@@ -69,7 +69,7 @@ builder-output-origin.usebaci.com {
 		output discard
 	}
 	@output {
-		method GET HEAD
+		method GET
 		path_regexp output ^/resource/[a-f0-9]{64}/
 		expression {http.request.uri.query} == ""
 	}

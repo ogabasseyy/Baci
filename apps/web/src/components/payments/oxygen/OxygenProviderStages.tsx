@@ -7,6 +7,7 @@ import {
 import type { OxygenCustomerPrefill } from '@/schemas/oxygen-customer-prefill';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 import { OxygenAddressProgress } from './OxygenAddressProgress';
+import { OxygenBookingAddress } from './OxygenBookingAddress';
 import { OxygenCustomerForm } from './OxygenCustomerForm';
 import { OxygenGuidedVerification } from './OxygenGuidedVerification';
 import { OxygenLoanSummary } from './OxygenLoanSummary';
@@ -20,11 +21,12 @@ import {
 import { OxygenSavedPlans } from './OxygenSavedPlans';
 import { OxygenVerificationForms } from './OxygenVerificationForms';
 import { canRefreshSavedOxygenOffers } from './oxygen-offer-refresh';
+import type { ResidentialAddress } from './oxygen-residential-address';
 import type { submitOxygenVerificationForm } from './submit-oxygen-verification-form';
 import type { useOxygenApprovedPayment } from './use-oxygen-approved-payment';
 import type { useOxygenBookingProgress } from './use-oxygen-booking-progress';
 import type { useOxygenProvider } from './use-oxygen-provider';
-import type { useOxygenResidentialContext } from './use-oxygen-residential-context';
+import { useOxygenResidentialContext } from './use-oxygen-residential-context';
 import type { useOxygenResidentialSubmission } from './use-oxygen-residential-submission';
 
 type Provider = ReturnType<typeof useOxygenProvider>;
@@ -61,7 +63,8 @@ type Props = {
   };
   approval: ReturnType<typeof useOxygenApprovedPayment>;
   bookingProgress: ReturnType<typeof useOxygenBookingProgress>;
-  residentialContext?: ReturnType<typeof useOxygenResidentialContext>;
+  bookingAddress?: ResidentialAddress;
+  onBookingAddressChange: (address?: ResidentialAddress) => void;
   residential: ReturnType<typeof useOxygenResidentialSubmission>;
 };
 export function OxygenProviderStages({
@@ -71,6 +74,8 @@ export function OxygenProviderStages({
   actions,
   approval,
   bookingProgress,
+  bookingAddress,
+  onBookingAddressChange,
   residential,
 }: Props) {
   const {
@@ -103,6 +108,11 @@ export function OxygenProviderStages({
     setComparingPlans,
   } = actions;
   const s = snapshot.state;
+  const showPlan = snapshot.stage === 'plan_required' && !activeLoanError;
+  const needsHome = showPlan && Boolean(s?.offers?.length) && !bookingAddress;
+  const home = useOxygenResidentialContext(
+    needsHome ? snapshot.workflowId : undefined
+  );
   return (
     <>
       {!snapshot.executionEnabled && (
@@ -134,14 +144,44 @@ export function OxygenProviderStages({
         error={error}
         submit={submit}
       />
-      {snapshot.stage === 'plan_required' && !activeLoanError && (
-        <OxygenPlanRequired
-          state={s}
-          productAmount={productAmount}
-          disabled={disabled}
-          submit={submit}
-        />
-      )}
+      {showPlan &&
+        (needsHome ? (
+          home.ready ? (
+            <OxygenBookingAddress
+              address={home.address}
+              pickup={home.pickup}
+              disabled={disabled}
+              onConfirm={onBookingAddressChange}
+            />
+          ) : (
+            <p role="status">Preparing your address…</p>
+          )
+        ) : (
+          <>
+            {bookingAddress && (
+              <button
+                type="button"
+                className="min-h-11 text-sm font-semibold text-store-primary"
+                disabled={disabled}
+                onClick={() => onBookingAddressChange()}
+              >
+                Change home address
+              </button>
+            )}
+            <OxygenPlanRequired
+              state={s}
+              productAmount={productAmount}
+              disabled={disabled}
+              submit={(command, ...options) => {
+                if (command.action !== 'book')
+                  return submit(command, ...options);
+                if (!bookingAddress) return Promise.resolve(false);
+                const { landmark: _, ...homeAddress } = bookingAddress;
+                return submit({ ...command, homeAddress }, ...options);
+              }}
+            />
+          </>
+        ))}
       {s?.booking &&
         products &&
         !['payment_required', 'ready_for_activation'].includes(
@@ -230,6 +270,7 @@ export function OxygenProviderStages({
         address={{}}
         workflowId={snapshot.workflowId}
         residentialProof={replacingAddress ? undefined : residential.proof}
+        confirmedAddress={replacingAddress ? undefined : bookingAddress}
         approvalOtpReady={snapshot.approvalOtpReady}
         validated={s?.validated}
         phoneError={phoneError}

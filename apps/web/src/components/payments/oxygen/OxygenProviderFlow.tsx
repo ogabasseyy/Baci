@@ -15,6 +15,7 @@ import { shouldReviewOxygenBooking } from './oxygen-booking-review';
 import { canRefreshSavedOxygenOffers } from './oxygen-offer-refresh';
 import type { OxygenProviderFlowProps } from './oxygen-provider-flow-types';
 import { awaitingOxygenConfirmation } from './oxygen-read-recovery';
+import type { ResidentialAddress } from './oxygen-residential-address';
 import { submitOxygenVerificationForm } from './submit-oxygen-verification-form';
 import { useOxygenApprovedPayment } from './use-oxygen-approved-payment';
 import { useOxygenBookingProgress } from './use-oxygen-booking-progress';
@@ -66,6 +67,14 @@ function OxygenProviderSession({
   const s = snapshot?.state;
   const [acceptedPlanReference, setAcceptedPlanReference] = useState<string>();
   const acceptance = useOxygenPlanAcceptance();
+  const [confirmedHome, setConfirmedHome] = useState<{
+    workflowId: string;
+    address: ResidentialAddress;
+  }>();
+  const bookingAddress =
+    confirmedHome?.workflowId === snapshot?.workflowId
+      ? confirmedHome?.address
+      : undefined;
   const reviewBookedPlan = shouldReviewOxygenBooking(
     snapshot,
     acceptedPlanReference
@@ -241,6 +250,12 @@ function OxygenProviderSession({
       {snapshot && (
         <OxygenProviderStages
           snapshot={snapshot}
+          bookingAddress={bookingAddress}
+          onBookingAddressChange={(address) =>
+            setConfirmedHome(
+              address ? { workflowId: snapshot.workflowId, address } : undefined
+            )
+          }
           flow={{
             orderId,
             productAmount,

@@ -3,7 +3,10 @@ import type { FormEvent } from 'react';
 import type { OxygenRuntimeAction } from '@/schemas/oxygen-runtime';
 import { OxygenPhoneVerification } from './OxygenPhoneVerification';
 import { OxygenResidentialForm } from './OxygenResidentialForm';
-import type { ResidentialProof } from './oxygen-residential-address';
+import type {
+  ResidentialAddress,
+  ResidentialProof,
+} from './oxygen-residential-address';
 export type SubmitOxygenForm = (
   command: OxygenRuntimeAction,
   file?: File,
@@ -19,6 +22,7 @@ export function OxygenVerificationForms({
   stage,
   workflowId,
   residentialProof,
+  confirmedAddress,
   approvalOtpReady,
   busy,
   submit,
@@ -30,6 +34,7 @@ export function OxygenVerificationForms({
   address: Record<string, string>;
   workflowId?: string;
   residentialProof?: ResidentialProof;
+  confirmedAddress?: ResidentialAddress;
   approvalOtpReady: boolean;
   busy: boolean;
   submit: SubmitOxygenForm;
@@ -59,6 +64,7 @@ export function OxygenVerificationForms({
       <OxygenResidentialForm
         workflowId={workflowId}
         prepared={residentialProof}
+        confirmedAddress={confirmedAddress}
         busy={busy}
         submit={submit}
       />

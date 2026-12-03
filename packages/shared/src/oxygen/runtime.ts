@@ -39,6 +39,16 @@ export const oxygenRuntimeActionSchema = z.discriminatedUnion('action', [
         .max(90)
         .refine((n) => /^\d+(?:\.\d{1,2})?$/.test(String(n))),
       tenure: z.number().int().min(1).max(12),
+      homeAddress: z
+        .object({
+          street: field,
+          city: field,
+          state: field,
+          lga: z.string().trim().max(200).optional(),
+          house_number: z.string().trim().max(200).optional(),
+        })
+        .strict()
+        .optional(),
     })
     .strict(),
   z

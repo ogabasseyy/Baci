@@ -13,6 +13,13 @@ export async function bookOxygenPlan(
   a: Extract<OxygenRuntimeAction, { action: 'book' }>,
   p: OxygenProvider
 ): Promise<void> {
+  const home = a.homeAddress;
+  const address = home
+    ? [
+        [home.house_number, home.street].filter(Boolean).join(' '),
+        ...new Set([home.city, home.lga, home.state].filter(Boolean)),
+      ].join(', ')
+    : c.address;
   const amount = toOxygenMinorUnits(c.productAmount, 'NGN');
   const equity = Number(
     (BigInt(amount) * BigInt(Math.round(a.equityPercentage * 100)) + 5000n) /
@@ -26,7 +33,7 @@ export async function bookOxygenPlan(
     a.tenure > requireValue(s.maxTenure) ||
     !offer ||
     principal > toOxygenMinorUnits(offer.loanAmount, 'NGN') ||
-    !c.address.trim()
+    !address.trim()
   )
     throw new Error('Plan exceeds eligible terms or checkout address missing');
   const result = oxygenBookingSchema.parse(
@@ -41,7 +48,7 @@ export async function bookOxygenPlan(
       equity_percentage: a.equityPercentage,
       loan_tenure: a.tenure,
       product_information: { name: c.productName, model: c.productName },
-      address: c.address,
+      address,
     })
   );
   if (

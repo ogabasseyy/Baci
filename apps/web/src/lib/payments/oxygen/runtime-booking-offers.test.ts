@@ -79,3 +79,37 @@ it.each([
   ).rejects.toThrow();
   expect(call).not.toHaveBeenCalled();
 });
+
+it('sends the confirmed residential address instead of the pickup label', async () => {
+  const call = vi.fn().mockResolvedValue({
+    loan_reference: '11111111-1111-4111-8111-111111111111',
+    product_amount: 198000,
+    loan_amount: 148500,
+    equity_percentage: 25,
+    equity_amount: 49500,
+    loan_tenure: 3,
+    status: 'BOOKED',
+  });
+  await bookOxygenPlan(
+    { ...context, address: 'Store Pickup' },
+    structuredClone(state),
+    {
+      action: 'book',
+      equityPercentage: 25,
+      tenure: 3,
+      homeAddress: {
+        street: 'Olumo Street',
+        house_number: '12',
+        city: 'Ikeja',
+        state: 'Lagos',
+      },
+    },
+    { call }
+  );
+  expect(call).toHaveBeenCalledWith(
+    'book',
+    expect.objectContaining({
+      address: '12 Olumo Street, Ikeja, Lagos',
+    })
+  );
+});

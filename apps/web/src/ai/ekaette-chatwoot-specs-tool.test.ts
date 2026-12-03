@@ -148,4 +148,30 @@ describe('createManufacturerSpecsTool', () => {
     expect(result).toEqual({ specs: [] });
     expect(specHighlights).toHaveLength(0);
   });
+
+  it('forwards the execution abortSignal to researchEkaetteProductSpecs', async () => {
+    const controller = new AbortController();
+    const specHighlights: ChatSpecHighlight[] = [];
+    const discoveredProducts = new Map<string, ChatProductResult>([
+      ['iphone-13', makeProduct('iphone-13', 'iPhone 13')],
+    ]);
+    mocks.researchSpecs.mockResolvedValueOnce(null);
+
+    const specsTool = createManufacturerSpecsTool({
+      modelId: 'gpt-6-luna',
+      discoveredProducts,
+      specHighlights,
+    });
+
+    await specsTool.execute?.(
+      { productSlugs: ['iphone-13'], topic: 'MagSafe support' },
+      { ...execCtx, abortSignal: controller.signal }
+    );
+
+    expect(mocks.researchSpecs).toHaveBeenCalledWith(
+      expect.objectContaining({
+        abortSignal: controller.signal,
+      })
+    );
+  });
 });

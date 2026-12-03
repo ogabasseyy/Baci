@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { tool } from 'ai';
-import { z } from 'zod';
 import { withLookupDeadline } from '@/ai/chat-auto-reply-shopping';
 import { loadPublicMerchantRates } from '@/app/api/shipping/quotes/load-public-merchant-rates';
 import {
@@ -12,6 +11,7 @@ import type {
   ChatDeliveryQuote,
   ChatDeliveryQuoteOption,
 } from '@/schemas/chat-auto-reply';
+import { getDeliveryEstimateToolInputSchema } from '@/schemas/ekaette-chatwoot-tools';
 
 const DELIVERY_LOOKUP_BUDGET_MS = 4_000;
 const UNCONFIRMED_TIMELINE_NOTE =
@@ -24,6 +24,7 @@ function buildTimelineNote(
   const ranges = [
     ...new Set(
       options
+        .filter((option) => !option.isPickup)
         .map((option) => option.deliveryRange?.trim())
         .filter((range): range is string => Boolean(range))
     ),
@@ -45,19 +46,7 @@ export function createDeliveryEstimateTool(input: {
   return tool({
     description:
       'Look up store shipping rates and configured delivery timelines for a Nigerian state (e.g. Lagos, Abuja/FCT, Rivers). Never invent a fee, carrier, or timeline if none is returned.',
-    inputSchema: z.object({
-      state: z
-        .string()
-        .trim()
-        .min(2)
-        .max(100)
-        .describe('Nigerian destination state (e.g. "Lagos", "Abuja", "Oyo")'),
-      subtotal: z
-        .number()
-        .nonnegative()
-        .optional()
-        .describe('Optional order value in store currency for tiered rates'),
-    }),
+    inputSchema: getDeliveryEstimateToolInputSchema,
     execute: async ({ state, subtotal }) => {
       if (input.currency !== 'NGN') {
         return {

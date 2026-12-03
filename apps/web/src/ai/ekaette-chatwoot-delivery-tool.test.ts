@@ -153,4 +153,45 @@ describe('createDeliveryEstimateTool', () => {
     });
     expect(onDeliveryQuote).not.toHaveBeenCalled();
   });
+
+  it('excludes pickup readiness ranges from delivery timelineNote', async () => {
+    const onDeliveryQuote = vi.fn();
+    mocks.loadMerchantRates.mockResolvedValueOnce({
+      quotes: [
+        {
+          id: 'q-pickup',
+          provider: 'MERCHANT',
+          serviceTier: 'Pickup',
+          carrierName: 'Store Pickup',
+          displayName: 'Ikeja Pickup',
+          deliveryRange: 'Ready in 2 hours',
+          price: 0,
+          currency: 'NGN',
+          isStationPickup: true,
+        },
+        {
+          id: 'q-ship',
+          provider: 'MERCHANT',
+          serviceTier: 'Standard',
+          carrierName: 'Courier',
+          displayName: 'Standard Delivery',
+          price: 4000,
+          currency: 'NGN',
+          isStationPickup: false,
+        },
+      ],
+    });
+
+    const deliveryTool = createDeliveryEstimateTool({
+      merchantId: MERCHANT_ID,
+      currency: 'NGN',
+      onDeliveryQuote,
+    });
+
+    const result = await deliveryTool.execute?.({ state: 'Lagos' }, execCtx);
+    expect(result).toMatchObject({
+      available: true,
+      timelineNote: 'Delivery timeline will be confirmed at checkout.',
+    });
+  });
 });

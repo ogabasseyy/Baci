@@ -1,16 +1,13 @@
 import 'server-only';
 
 import { tool } from 'ai';
-import { z } from 'zod';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import {
   type EkaetteProductSpecResult,
   researchEkaetteProductSpecs,
 } from '@/ai/ekaette-product-research';
-import {
-  type ChatSpecHighlight,
-  ekaetteSpecTopics,
-} from '@/schemas/chat-auto-reply';
+import type { ChatSpecHighlight } from '@/schemas/chat-auto-reply';
+import { lookupManufacturerSpecsToolInputSchema } from '@/schemas/ekaette-chatwoot-tools';
 
 export const MAX_SPEC_HIGHLIGHTS = 3;
 
@@ -22,17 +19,8 @@ export function createManufacturerSpecsTool(input: {
   return tool({
     description:
       'Look up official manufacturer technical specifications for 1 to 3 catalog products (supports single-product spec questions and multi-product spec comparisons). Uses only official brand domains.',
-    inputSchema: z.object({
-      productSlugs: z
-        .array(z.string().trim().min(1).max(160))
-        .min(1)
-        .max(3)
-        .describe('1 to 3 exact catalog product slugs to research'),
-      topic: z
-        .enum(ekaetteSpecTopics)
-        .describe('The technical specification topic to verify'),
-    }),
-    execute: async ({ productSlugs, topic }) => {
+    inputSchema: lookupManufacturerSpecsToolInputSchema,
+    execute: async ({ productSlugs, topic }, { abortSignal }) => {
       const uniqueSlugs = [...new Set(productSlugs)].slice(0, 3);
       const targets = uniqueSlugs
         .map((slug) => input.discoveredProducts.get(slug.toLowerCase()))
@@ -49,6 +37,7 @@ export function createManufacturerSpecsTool(input: {
             model: input.modelId,
             topic,
             product,
+            abortSignal,
           })
         )
       );

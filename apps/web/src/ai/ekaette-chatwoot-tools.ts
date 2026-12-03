@@ -2,7 +2,6 @@ import 'server-only';
 
 import { requiresProductSelection } from '@baci/shared/lib';
 import { type ToolSet, tool } from 'ai';
-import { z } from 'zod';
 import { withLookupDeadline } from '@/ai/chat-auto-reply-shopping';
 import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import type { ChatProductResult } from '@/ai/chat-product-result';
@@ -19,6 +18,10 @@ import type {
   ChatSpecHighlight,
 } from '@/schemas/chat-auto-reply';
 import { chatwootProductSlugSchema } from '@/schemas/chatwoot-product-slug';
+import {
+  getProductVariantsToolInputSchema,
+  searchCatalogToolInputSchema,
+} from '@/schemas/ekaette-chatwoot-tools';
 
 const VARIANT_LOOKUP_BUDGET_MS = 3_500;
 const MAX_TOOL_RESULTS = 6;
@@ -94,27 +97,7 @@ export function createEkaetteChatwootTools(input: {
   const searchCatalog = tool({
     description:
       'Search the live store catalog by keyword, optional category, and optional price range. Use this for product comparisons, finding accessories, or checking another model not listed in the initial snippet.',
-    inputSchema: z.object({
-      query: z
-        .string()
-        .trim()
-        .max(120)
-        .describe('Singular product or brand search query (e.g. "iPhone 15")'),
-      category: z
-        .enum(['smartphones', 'laptops', 'tablets', 'accessories'])
-        .optional()
-        .describe('Optional category filter'),
-      minPrice: z
-        .number()
-        .nonnegative()
-        .optional()
-        .describe('Minimum price in store currency'),
-      maxPrice: z
-        .number()
-        .positive()
-        .optional()
-        .describe('Maximum price in store currency'),
-    }),
+    inputSchema: searchCatalogToolInputSchema,
     execute: async (params) => {
       if (!input.currency) {
         return {
@@ -154,14 +137,7 @@ export function createEkaetteChatwootTools(input: {
   const getProductVariantsAndStock = tool({
     description:
       'Inspect live variants (storage, color, condition), exact variant prices, and in-stock status for a specific catalog product slug.',
-    inputSchema: z.object({
-      slug: z
-        .string()
-        .trim()
-        .min(1)
-        .max(160)
-        .describe('Exact product slug from the catalog'),
-    }),
+    inputSchema: getProductVariantsToolInputSchema,
     execute: async ({ slug }) => {
       const parsedSlug = chatwootProductSlugSchema.safeParse(slug);
       if (!parsedSlug.success || !input.currency) {

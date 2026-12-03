@@ -45,13 +45,15 @@ vi.mock('@/components/blog/renderer/BlogContentRenderer', () => ({
   BlogContentRenderer: ({
     inArticleAdSlot,
     json,
+    renderInArticleAdSlot,
   }: {
     inArticleAdSlot?: ReactNode;
     json: unknown;
+    renderInArticleAdSlot?: (slotIndex: number) => ReactNode;
   }) => (
     <div data-testid="blog-json-renderer">
       {JSON.stringify(json)}
-      {inArticleAdSlot}
+      {renderInArticleAdSlot ? renderInArticleAdSlot(0) : inArticleAdSlot}
     </div>
   ),
 }));

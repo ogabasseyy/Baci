@@ -125,6 +125,7 @@ export function prepareSanitizedBlogHtmlHeadings(
   return {
     headings,
     html: sanitizeForSafeHtml(parts.join(''), {
+      normalizeSeoAnchors: true,
       trustedPriorityImageSources: options?.trustedPriorityImageSources,
     }),
   };
@@ -270,6 +271,7 @@ export function splitSanitizedBlogHtmlForInlineAds(
           )}>${rawChunk}</div>`
         : rawChunk;
     return sanitizeForSafeHtml(wrappedChunk, {
+      normalizeSeoAnchors: true,
       trustedPriorityImageSources: options?.trustedPriorityImageSources,
     });
   });

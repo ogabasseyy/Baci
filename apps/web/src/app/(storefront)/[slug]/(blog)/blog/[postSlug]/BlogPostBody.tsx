@@ -172,10 +172,6 @@ export async function BlogPostBody({
               deadContentLinks={
                 hasDeadContentLinks ? deadContentLinks : undefined
               }
-              inArticleAdSlot={renderOgabasseyBlogInlineAdSlot(
-                post.id,
-                showOgabasseyBlogAds
-              )}
               renderInArticleAdSlot={renderInlineAdSlot}
               merchantSlug={merchantSlug}
               priorityInlineImageSrc={hasPreloadedHeroImage ? null : undefined}

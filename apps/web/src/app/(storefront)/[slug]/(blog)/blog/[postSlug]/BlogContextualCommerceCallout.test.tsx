@@ -78,6 +78,17 @@ describe('BlogContextualCommerceCallout', () => {
     );
     expect(newsContainer).toBeEmptyDOMElement();
 
+    const { container: softwareUpgradeContainer } = render(
+      <BlogContextualCommerceCallout
+        basePath="/ogabassey"
+        category="Buying Guides"
+        enabled={true}
+        slug="cloud-crm-software-upgrade-swap-guide"
+        title="How to Upgrade and Swap Your Cloud CRM Software"
+      />
+    );
+    expect(softwareUpgradeContainer).toBeEmptyDOMElement();
+
     const { container: otherStoreContainer } = render(
       <BlogContextualCommerceCallout
         basePath="/other-store"

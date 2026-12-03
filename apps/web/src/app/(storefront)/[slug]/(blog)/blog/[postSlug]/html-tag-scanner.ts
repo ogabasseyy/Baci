@@ -33,6 +33,18 @@ export interface ParsedHtmlAttribute {
   value: string;
 }
 
+function decodeNumericCodePoint(rawCodePoint: number): string {
+  if (
+    !Number.isInteger(rawCodePoint) ||
+    rawCodePoint <= 0 ||
+    rawCodePoint > 0x10ffff ||
+    (rawCodePoint >= 0xd800 && rawCodePoint <= 0xdfff)
+  ) {
+    return '';
+  }
+  return String.fromCodePoint(rawCodePoint);
+}
+
 export function decodeBasicHtmlEntities(value: string): string {
   return value
     .replace(/&nbsp;/gi, ' ')
@@ -40,6 +52,12 @@ export function decodeBasicHtmlEntities(value: string): string {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
+    .replace(/&#(\d{1,7});/g, (_match, dec: string) =>
+      decodeNumericCodePoint(Number.parseInt(dec, 10))
+    )
+    .replace(/&#x([0-9a-f]{1,6});/gi, (_match, hex: string) =>
+      decodeNumericCodePoint(Number.parseInt(hex, 16))
+    )
     .replace(/&amp;/gi, '&');
 }
 

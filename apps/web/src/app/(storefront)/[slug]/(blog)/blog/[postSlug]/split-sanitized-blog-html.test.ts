@@ -59,6 +59,32 @@ describe('prepareSanitizedBlogHtmlHeadings', () => {
       { name: 'class', value: 'scroll-mt-24' },
     ]);
   });
+
+  it('decodes hex and decimal numeric HTML entities cleanly before generating heading ids and ToC labels', () => {
+    const raw = sanitizeForSafeHtml('<h2>Don&#x27;t &amp; Won&#39;t Fail</h2>');
+    const { headings, html } = prepareSanitizedBlogHtmlHeadings(raw);
+
+    expect(headings).toEqual([
+      { id: 'dont-wont-fail', level: 2, text: "Don't & Won't Fail" },
+    ]);
+    expect(html).toContain('id="dont-wont-fail"');
+  });
+
+  it('preserves injected heading ids and scroll-mt-24 across ad-split re-sanitization', () => {
+    const raw = sanitizeForSafeHtml(
+      '<h2>Intro Section</h2><p>P1</p><p>P2</p><p>P3</p><h2>Deep Dive</h2><p>P4</p><p>P5</p>'
+    );
+    const prepared = prepareSanitizedBlogHtmlHeadings(raw);
+    const chunks = splitSanitizedBlogHtmlForInlineAds(prepared.html, true);
+
+    expect(chunks).toHaveLength(2);
+    expect(chunks[0]).toContain(
+      '<h2 id="intro-section" class="scroll-mt-24">Intro Section</h2>'
+    );
+    expect(chunks[1]).toContain(
+      '<h2 id="deep-dive" class="scroll-mt-24">Deep Dive</h2>'
+    );
+  });
 });
 
 describe('splitSanitizedBlogHtmlForInlineAds', () => {

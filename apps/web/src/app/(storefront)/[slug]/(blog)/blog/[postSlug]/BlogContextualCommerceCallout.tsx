@@ -11,10 +11,10 @@ interface BlogContextualCommerceCalloutProps {
 
 const PHONE_SIGNAL_REGEX =
   /\b(iphone|samsung|galaxy|pixel|xiaomi|redmi|poco|tecno|infinix|itel|oppo|vivo|oneplus|smartphone|phones?|imei|ios|android|esim|carrier[- ]lock)\b/i;
-const HARDWARE_UPGRADE_SIGNAL_REGEX =
-  /\b(macbook|laptop|ipad|tablet|airpods|playstation|ps5|xbox|starlink|upgrade|trade[- ]in|swap|buying[- ]guide|worth[- ]buying)\b/i;
+const HARDWARE_DEVICE_SIGNAL_REGEX =
+  /\b(macbook|laptops?|notebooks?|imac|ipads?|tablets?|airpods|earbuds|headphones?|smartwatch|apple[- ]watch|playstation|ps5|xbox|nintendo|consoles?|gaming[- ]pc|starlink|routers?|power[- ]banks?|chargers?)\b/i;
 const REPAIR_SIGNAL_REGEX =
-  /\b(repair|fix|fixing|broken|cracked|screen[- ]replacement|battery[- ]replacement|battery[- ]health|battery[- ]drain|charging[- ]port|not[- ]charging|overheating|water[- ]damage|speaker[- ]issue|diagnostics?)\b/i;
+  /\b(repair|screen[- ]replacement|battery[- ]replacement|battery[- ]health|battery[- ]drain|charging[- ]port|not[- ]charging|overheating|water[- ]damage|speaker[- ]issue|cracked[- ]screen)\b/i;
 
 /**
  * Pure server-rendered contextual buyer utility bar for OgaBassey device and
@@ -33,11 +33,10 @@ export function BlogContextualCommerceCallout({
 
   const combinedText = `${title} ${slug.replace(/-/g, ' ')} ${category ?? ''}`;
   const isPhoneTopic = PHONE_SIGNAL_REGEX.test(combinedText);
-  const isHardwareUpgradeTopic =
-    HARDWARE_UPGRADE_SIGNAL_REGEX.test(combinedText);
+  const isHardwareDeviceTopic = HARDWARE_DEVICE_SIGNAL_REGEX.test(combinedText);
   const showRepairLink = REPAIR_SIGNAL_REGEX.test(combinedText);
 
-  if (!isPhoneTopic && !isHardwareUpgradeTopic && !showRepairLink) {
+  if (!isPhoneTopic && !isHardwareDeviceTopic && !showRepairLink) {
     return null;
   }
 

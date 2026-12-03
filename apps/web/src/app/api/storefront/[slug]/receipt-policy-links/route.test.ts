@@ -4,10 +4,10 @@ import { applyRateLimit } from '@/lib/rate-limit';
 import { loadPublicReceiptPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
 import { GET } from './route';
 
-vi.mock('@/lib/rate-limit', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/rate-limit')>()),
-  applyRateLimit: vi.fn(),
-}));
+vi.mock('@/lib/rate-limit', async (importOriginal) => {
+  const actual: typeof import('@/lib/rate-limit') = await importOriginal();
+  return { ...actual, applyRateLimit: vi.fn() };
+});
 
 vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
   loadPublicReceiptPolicyLinks: vi.fn(),

@@ -16,9 +16,8 @@ export function createInMemoryKv(options?: { failKeyOnce?: string }) {
   let failedOnce = false;
   const kv: QuizEventsKvNamespace & { store: Map<string, string> } = {
     store,
-    async get(key, _type) {
-      const raw = await Promise.resolve(store.get(key));
-      return raw ? JSON.parse(raw) : null;
+    get(key, _type) {
+      return Promise.resolve(store.get(key) ?? null);
     },
     put(key, value) {
       if (options?.failKeyOnce === key && !failedOnce) {

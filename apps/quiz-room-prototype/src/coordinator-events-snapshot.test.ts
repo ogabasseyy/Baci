@@ -157,7 +157,7 @@ describe('CoordinatorEventsSnapshotWriter publication', () => {
       await Promise.all([older, newer]);
     }
     expect(slugWrites).toEqual([rev1, rev2]);
-    expect(await kv.get(slugKey, 'json')).toMatchObject({
+    expect(JSON.parse(kv.store.get(slugKey) ?? 'null')).toMatchObject({
       sourceUpdatedAtMs: rev2,
     });
   });
@@ -226,11 +226,13 @@ describe('CoordinatorEventsSnapshotWriter publication', () => {
       status: 503,
     });
     expect(
-      (await kv.get(`events-snapshot:id:${MERCHANT_ID}`, 'json')) as {
+      JSON.parse(
+        kv.store.get(`events-snapshot:id:${MERCHANT_ID}`) ?? 'null'
+      ) as {
         sourceUpdatedAtMs: number;
       }
     ).toMatchObject({ sourceUpdatedAtMs: rev2 });
-    expect(await kv.get('events-snapshot:slug:ogabassey', 'json')).toBeNull();
+    expect(await kv.get('events-snapshot:slug:ogabassey', 'text')).toBeNull();
 
     resetWriters();
 

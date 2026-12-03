@@ -240,7 +240,13 @@ export async function handleEdgeEventsGet(
                 ? 'QUIZ_SNAPSHOT_STALE'
                 : 'QUIZ_SNAPSHOT_NOT_FOUND',
           },
-          404
+          404,
+          {
+            'Cache-Control': 'no-store',
+            'Retry-After': '60',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Expose-Headers': 'Retry-After',
+          }
         );
       }
       snapshot = kvResult.snapshot;

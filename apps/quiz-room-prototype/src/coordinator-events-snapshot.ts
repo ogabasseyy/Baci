@@ -68,6 +68,7 @@ export class CoordinatorEventsSnapshotWriter {
       'events_snapshot_mirrored_revision'
     );
     const serialized = JSON.stringify(snapshot);
+    let operation = 'verify';
     try {
       if (mirroredRevision === revision) {
         const stored = await readEventsSnapshotFromKv(
@@ -84,6 +85,7 @@ export class CoordinatorEventsSnapshotWriter {
         )
           return true;
       }
+      operation = 'put';
       try {
         await this.kv.put(this.key, serialized);
       } catch (error) {
@@ -94,7 +96,17 @@ export class CoordinatorEventsSnapshotWriter {
         await new Promise<void>((resolve) => setTimeout(resolve, 1050));
         await this.kv.put(this.key, serialized);
       }
-    } catch {
+    } catch (error) {
+      const status =
+        error instanceof Error
+          ? /\b([45]\d\d)\b/.exec(error.message)?.[1]
+          : undefined;
+      console.warn('Quiz schedule KV mirror failed', {
+        alias: this.key,
+        revision,
+        operation,
+        status: status ?? 'unknown',
+      });
       return false;
     }
     await this.storage.put('events_snapshot_mirrored_revision', revision);

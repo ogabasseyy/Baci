@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   COORD_SECRET,
   createInMemoryCoordinator,
@@ -196,6 +196,17 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
     });
   });
 
+  it('reads raw text and propagates transport failures independently of JSON decoding', async () => {
+    const kv = createInMemoryKv();
+    const key = `events-snapshot:id:${MERCHANT_ID}`;
+    const get = vi
+      .spyOn(kv, 'get')
+      .mockRejectedValueOnce(new SyntaxError('binding failure'));
+    await expect(readEventsSnapshotFromKv(kv, key, Date.now())).rejects.toThrow(
+      'binding failure'
+    );
+    expect(get).toHaveBeenCalledWith(key, 'text');
+  });
   it('rejects malformed JSON and invalid snapshot records from KV', async () => {
     const kv = createInMemoryKv();
     const key = `events-snapshot:id:${MERCHANT_ID}`;

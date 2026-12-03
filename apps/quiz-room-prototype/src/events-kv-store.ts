@@ -5,7 +5,7 @@ import {
 } from './events-edge-cache';
 
 export interface QuizEventsKvNamespace {
-  get(key: string, type: 'json'): Promise<unknown>;
+  get(key: string, type: 'text'): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
 }
 
@@ -52,12 +52,13 @@ export async function readEventsSnapshotFromKv(
   stubKey: string,
   nowMs: number
 ): Promise<KvSnapshotReadResult> {
+  const text = await kv.get(stubKey, 'text');
+  if (text === null) return { status: 'not_found' };
   let raw: unknown;
   try {
-    raw = await kv.get(stubKey, 'json');
-  } catch (error) {
-    if (error instanceof SyntaxError) return { status: 'not_found' };
-    throw error;
+    raw = JSON.parse(text);
+  } catch {
+    return { status: 'not_found' };
   }
   if (
     !raw ||

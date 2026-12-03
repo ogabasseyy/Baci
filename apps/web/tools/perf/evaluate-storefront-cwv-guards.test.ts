@@ -29,6 +29,8 @@ import { OgabasseyHomeCriticalShell } from '@/app/(storefront)/ogabassey/ogabass
 import { OgabasseyHomeHeroPreloadLink } from '@/app/(storefront)/ogabassey/ogabassey-home-hero-preload-link';
 import { STOREFRONT_LCP_COPY_CSS } from '@/app/(storefront)/storefront-lcp-copy-css';
 import { Hero } from '@/components/storefront/ogabassey/components/Hero';
+import { ACCESS_HERO_AVIF } from '@/components/storefront/ogabassey/redesign/access-hero-image';
+import { Hero as AccessHero } from '@/components/storefront/ogabassey/redesign/access-home-hero';
 import {
   countStorefrontRouteCssImports,
   evaluateHeadJsGuard,
@@ -38,6 +40,11 @@ import {
   loadHeadChunkContentsFromBuildDir,
 } from './evaluate-storefront-cwv-guards';
 import { STOREFRONT_CWV_GUARD_BUDGETS } from './storefront-cwv-guard-budgets';
+import {
+  extractAttribute,
+  extractHeadSection,
+  extractImagePreloadTags,
+} from './storefront-cwv-html-utils';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_SRC_DIR = path.resolve(__dirname, '../../src');
@@ -45,7 +52,7 @@ const SAMPLE_HERO_URL =
   'https://cdn.ogabassey.com/core-assets/products/iphone-16-pro-max.avif';
 
 describe('evaluate-storefront-cwv-guards', () => {
-  it('passes against real rendered OgaBassey homepage shell, preload link, and full Hero (mobile + desktop grid)', () => {
+  it('passes against the responsive preload and legacy Hero (mobile + desktop grid)', () => {
     const preloadHtml = renderToStaticMarkup(
       createElement(OgabasseyHomeHeroPreloadLink, {
         src: SAMPLE_HERO_URL,
@@ -55,7 +62,6 @@ describe('evaluate-storefront-cwv-guards', () => {
       createElement(
         'div',
         null,
-        createElement(OgabasseyHomeCriticalShell),
         createElement(
           'main',
           null,
@@ -95,6 +101,40 @@ describe('evaluate-storefront-cwv-guards', () => {
     expect(
       STOREFRONT_CWV_GUARD_BUDGETS.homepageHtml.maxInlineRscBytes
     ).toBeLessThanOrEqual(190_000);
+  });
+
+  it('preloads the redesigned illustration once and keeps the carousel preload low and media-scoped', () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        'html',
+        { lang: 'en' },
+        createElement('head'),
+        createElement(
+          'body',
+          null,
+          createElement(OgabasseyHomeCriticalShell),
+          createElement(OgabasseyHomeHeroPreloadLink, { src: SAMPLE_HERO_URL }),
+          createElement(AccessHero, {
+            omitDocumentHeading: true,
+            slides: [],
+          })
+        )
+      )
+    );
+    const preloads = extractImagePreloadTags(extractHeadSection(html));
+    const high = preloads.filter(
+      (tag) => extractAttribute(tag, 'fetchPriority') === 'high'
+    );
+    expect(high.map((tag) => extractAttribute(tag, 'href'))).toEqual([
+      ACCESS_HERO_AVIF,
+    ]);
+    expect(html).toContain(`srcSet="${ACCESS_HERO_AVIF}"`);
+    const secondary = preloads.filter((tag) => !high.includes(tag));
+    expect(secondary).toHaveLength(1);
+    expect(extractAttribute(secondary[0] ?? '', 'fetchPriority')).toBe('low');
+    expect(extractAttribute(secondary[0] ?? '', 'media')).toBe(
+      '(max-width: 767px) and (min-height: 900px)'
+    );
   });
 
   it('passes real storefront CSS source guards for all 5 monitored routes at current baseline', () => {

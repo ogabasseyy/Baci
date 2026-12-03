@@ -43,12 +43,11 @@ function hasSafeResourceHeaders(response, resource) {
   );
 }
 
-function isBrowserSubresource(request, resource) {
+function hasFetchContext(request, mode, destination) {
   return (
-    request.headers.get('sec-fetch-mode') === 'no-cors' &&
+    request.headers.get('sec-fetch-mode') === mode &&
     request.headers.get('sec-fetch-site') === 'cross-site' &&
-    request.headers.get('sec-fetch-dest') ===
-      (resourceDestinations[resource] ?? 'image')
+    request.headers.get('sec-fetch-dest') === destination
   );
 }
 
@@ -87,12 +86,20 @@ export default {
     const browserOrigin = request.headers.get('Origin');
     // Opaque CORS requests send Origin: null. Browser no-CORS subresources
     // omit it and carry Fetch Metadata. The delivery listener validates the ticket.
-    if (browserOrigin !== 'null') {
-      if (
-        browserOrigin !== null ||
-        (!isDocument && !isBrowserSubresource(request, resource))
-      )
+    if (browserOrigin !== null && browserOrigin !== 'null')
+      return unavailable(404);
+    if (isDocument) {
+      if (!hasFetchContext(request, 'navigate', 'iframe'))
         return unavailable(404);
+    } else if (
+      browserOrigin === null &&
+      !hasFetchContext(
+        request,
+        'no-cors',
+        resourceDestinations[resource] ?? 'image'
+      )
+    ) {
+      return unavailable(404);
     }
     if (
       typeof env.EXECUTION_ORIGIN_KEY !== 'string' ||

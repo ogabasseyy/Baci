@@ -17,8 +17,9 @@ same generated 32-byte base64url value through the Worker
 credential. The worker forwards only that key and the opaque browser Origin,
 and the listener validates and removes the key before delivery.
 
-The Worker requires an HTML document CSP with `sandbox allow-scripts`. The
-listener controls `frame-ancestors`. Subresource CORS grants apply only to the
+The Worker serves HTML only for cross-site iframe navigation and requires the
+document CSP to include `sandbox allow-scripts`. The listener controls
+`frame-ancestors`. Subresource CORS grants apply only to the
 opaque sandbox. Browser subresources that omit Origin must carry Fetch Metadata
 matching the requested resource.
 Fetch Metadata restricts browser request context. The delivery ticket and live

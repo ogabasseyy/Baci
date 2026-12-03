@@ -9,6 +9,11 @@ const env = { EXECUTION_ORIGIN_KEY: key };
 const digest = 'a'.repeat(64);
 const ticket = 'b'.repeat(64);
 const opaqueOrigin = { Origin: 'null' };
+const iframeHeaders = {
+  'Sec-Fetch-Mode': 'navigate',
+  'Sec-Fetch-Dest': 'iframe',
+  'Sec-Fetch-Site': 'cross-site',
+};
 
 function request(path, init) {
   return new Request(executionOrigin + path, init);
@@ -94,7 +99,9 @@ test('preserves the allowed MIME types and nosniff', async (t) => {
         })
     );
     const response = await worker.fetch(
-      request(`/resource/${ticket}/${file}`, { headers: opaqueOrigin }),
+      request(`/resource/${ticket}/${file}`, {
+        headers: opaqueOrigin,
+      }),
       env
     );
     assert.equal(response.status, 200);
@@ -126,8 +133,11 @@ test('denies alternate hosts, routes, query shapes and methods before an upstrea
   }
   for (const secret of [undefined, 'wrong', '*']) {
     assert.equal(
-      (await worker.fetch(request(file), { EXECUTION_ORIGIN_KEY: secret }))
-        .status,
+      (
+        await worker.fetch(request(file, { headers: iframeHeaders }), {
+          EXECUTION_ORIGIN_KEY: secret,
+        })
+      ).status,
       503
     );
   }
@@ -229,7 +239,10 @@ test('serves private documents only with the expected opaque sandbox policy', as
       })
   );
   const path = `/resource/${ticket}/index.html`;
-  const accepted = await worker.fetch(request(path), env);
+  const accepted = await worker.fetch(
+    request(path, { headers: iframeHeaders }),
+    env
+  );
   assert.equal(accepted.status, 200);
   assert.equal(
     accepted.headers.get('Content-Security-Policy'),
@@ -256,7 +269,10 @@ test('serves private documents only with the expected opaque sandbox policy', as
           },
         })
     );
-    const denied = await worker.fetch(request(path), env);
+    const denied = await worker.fetch(
+      request(path, { headers: iframeHeaders }),
+      env
+    );
     assert.equal(denied.status, 502);
     assert.equal(await denied.text(), '');
   }
@@ -270,7 +286,10 @@ test('serves private documents only with the expected opaque sandbox policy', as
         },
       })
   );
-  assert.equal((await worker.fetch(request(path), env)).status, 502);
+  assert.equal(
+    (await worker.fetch(request(path, { headers: iframeHeaders }), env)).status,
+    502
+  );
 });
 
 test('rejects published output and launch shells before contacting the origin', async (t) => {
@@ -308,7 +327,9 @@ test('rejects upstream success without the path-specific MIME and nosniff', asyn
       async () => new Response(new Uint8Array([1, 2, 3]), { headers })
     );
     const result = await worker.fetch(
-      request(`/resource/${ticket}/${file}`, { headers: opaqueOrigin }),
+      request(`/resource/${ticket}/${file}`, {
+        headers: file === 'index.html' ? iframeHeaders : opaqueOrigin,
+      }),
       env
     );
     assert.equal(result.status, 502, `${file}: ${mime}, ${options}`);
@@ -397,4 +418,35 @@ test('admits GET browser subresources that omit Origin and keeps HEAD private', 
     );
   }
   assert.equal(fetch.mock.callCount(), 3);
+});
+
+test('rejects HTML reads outside cross-site iframe navigation', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response());
+  const path = `/resource/${ticket}/index.html`;
+  for (const headers of [
+    {},
+    opaqueOrigin,
+    {
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Dest': 'document',
+      'Sec-Fetch-Site': 'none',
+    },
+    { 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'iframe' },
+    {
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Dest': 'iframe',
+      'Sec-Fetch-Site': 'same-origin',
+    },
+    {
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Dest': 'iframe',
+      'Sec-Fetch-Site': 'cross-site',
+    },
+  ]) {
+    assert.equal(
+      (await worker.fetch(request(path, { headers }), env)).status,
+      404
+    );
+  }
+  assert.equal(fetch.mock.callCount(), 0);
 });

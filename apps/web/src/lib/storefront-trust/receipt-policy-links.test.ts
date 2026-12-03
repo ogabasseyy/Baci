@@ -38,28 +38,43 @@ describe('resolveReceiptPolicyLinks', () => {
   });
 });
 
+function mockPublishedStore() {
+  const row = {
+    slug: 'ogabassey',
+    trust_profile: { receipt_policy_links: { warranty: true } },
+  };
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }),
+  };
+  vi.mocked(createPublicClient).mockReturnValueOnce({
+    from: () => query,
+  } as unknown as ReturnType<typeof createPublicClient>);
+  return row.slug;
+}
+
+it('normalizes the public document policy base URL', async () => {
+  const slug = mockPublishedStore();
+  vi.mocked(resolveInvoiceStoreUrl).mockResolvedValueOnce(
+    'https://merchant.example.com/'
+  );
+  expect(await loadPublicDocumentPolicyLinks(slug)).toMatchObject({
+    receiptPolicyLinks: { warranty: 'https://merchant.example.com/warranty' },
+  });
+});
+
 it('omits optional public links when domain resolution exceeds the deadline', async () => {
   vi.useFakeTimers();
   try {
-    const row = {
-      slug: 'ogabassey',
-      trust_profile: { receipt_policy_links: { warranty: true } },
-    };
-    const query = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }),
-    };
-    vi.mocked(createPublicClient).mockReturnValueOnce({
-      from: () => query,
-    } as unknown as ReturnType<typeof createPublicClient>);
+    const slug = mockPublishedStore();
     const resolveDomain = vi.mocked(resolveInvoiceStoreUrl);
     resolveDomain.mockClear();
     resolveDomain.mockReturnValueOnce(new Promise(() => {}));
 
-    const links = loadPublicDocumentPolicyLinks(row.slug, 50);
+    const links = loadPublicDocumentPolicyLinks(slug, 50);
     await vi.advanceTimersByTimeAsync(50);
-    expect(resolveDomain).toHaveBeenCalledWith(row.slug);
+    expect(resolveDomain).toHaveBeenCalledWith(slug);
     await expect(links).resolves.toEqual({});
   } finally {
     vi.useRealTimers();

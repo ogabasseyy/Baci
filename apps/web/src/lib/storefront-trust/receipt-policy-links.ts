@@ -56,10 +56,9 @@ export async function loadPublicDocumentPolicyLinks(
     const proforma = getPublishedProformaPolicyLinks(data);
     if (!receipt && !proforma) return {};
 
-    const base = await withDeadline(
-      resolveInvoiceStoreUrl(data.slug),
-      deadline
-    );
+    const base = (
+      await withDeadline(resolveInvoiceStoreUrl(data.slug), deadline)
+    ).replace(/\/+$/, '');
     const absolute = (path?: string) => (path ? `${base}${path}` : undefined);
     return {
       ...(receipt

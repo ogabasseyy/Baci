@@ -158,6 +158,7 @@ export function TrustSettingsForm({
               </legend>
               <p className="text-sm text-muted-foreground">
                 Choose which published policies appear on paid receipts.
+                Commercial invoices and credit notes omit receipt policy links.
                 Proforma invoices automatically link to your published Terms and
                 Conditions and Return Policy when available.
               </p>

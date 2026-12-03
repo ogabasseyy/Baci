@@ -63,6 +63,8 @@ BEGIN
     'productIds',jsonb_build_array(p),'sourceVersions',jsonb_build_array(jsonb_build_object('productId',p,'sourceVersion',version)),
     'items',jsonb_build_array(jsonb_build_object('productId',p,'variantId',v,'parentSku','R3-E2E-VARIANT',
       'sellerSku','R3-E2E-VARIANT','jumiaCategoryCode','1900','mappingIntent','{}'::jsonb)));
+  ASSERT NOT has_function_privilege(current_user,'public.begin_jumia_preflight_shops_observation(text,uuid)','EXECUTE'),
+    'effective authenticated role has no enrollment EXECUTE';
   BEGIN
     PERFORM public.begin_jumia_preflight_shops_observation('production',g);
     RAISE EXCEPTION 'authenticated acceptance principal unexpectedly has enrollment EXECUTE';
@@ -86,6 +88,8 @@ BEGIN
     'businessClientCode','intent-e2e-client','countryCode','NG');
   SET LOCAL SESSION AUTHORIZATION authenticator;
   SET LOCAL ROLE jumia_preflight_proof_writer;
+  ASSERT NOT has_function_privilege(current_user,'public.create_jumia_product_export_batch_intent(jsonb)','EXECUTE'),
+    'effective proof role has no authenticated acceptance EXECUTE';
   BEGIN
     PERFORM public.create_jumia_product_export_batch_intent(f.request);
     RAISE EXCEPTION 'proof principal unexpectedly has authenticated acceptance EXECUTE';

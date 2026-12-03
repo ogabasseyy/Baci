@@ -7,6 +7,9 @@ import {
   QuizRoomError,
 } from './contracts';
 import { QuizControlStateStore } from './control-state';
+import { sha256Hex } from './crypto';
+import { PublishedRankLocators } from './published-rank-locators';
+import type { FanoutEntry, PlayerBucket, SharedStandings } from './read-fanout';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
 export interface LiveRankOrderingKey {
@@ -160,6 +163,7 @@ export class LiveRankIndexEngine {
   private readonly targetRangeSize: number;
   private readonly maxRangeSize: number;
   private schemaInitialized = false;
+  private readonly locators: PublishedRankLocators;
 
   // In-memory working buffer of ranges per event, persisted durably on publishSnapshot().
   private eventStates = new Map<
@@ -175,6 +179,7 @@ export class LiveRankIndexEngine {
         version: number;
       }[];
       deletedRangeIds: Set<string>;
+      dirtyLocators: Set<string>;
       dirtyStructure: boolean;
       customerCurrentEntry: Map<string, LiveRankEntry>;
       attemptToCustomer: Map<string, string>;
@@ -188,6 +193,7 @@ export class LiveRankIndexEngine {
     maxRangeSize?: number;
   }) {
     this.storage = options.storage;
+    this.locators = new PublishedRankLocators(this.storage);
     this.controlState = options.controlState ?? new QuizControlStateStore();
     this.targetRangeSize = options.targetRangeSize ?? DEFAULT_TARGET_RANGE_SIZE;
     this.maxRangeSize = options.maxRangeSize ?? DEFAULT_MAX_RANGE_SIZE;
@@ -223,6 +229,7 @@ export class LiveRankIndexEngine {
         manifest_json TEXT NOT NULL
       ) WITHOUT ROWID;
     `);
+    this.locators.initialize();
     this.schemaInitialized = true;
   }
 
@@ -296,6 +303,7 @@ export class LiveRankIndexEngine {
       nextRangeSeq: maxSeq + 1,
       ranges,
       deletedRangeIds: new Set<string>(),
+      dirtyLocators: new Set<string>(),
       dirtyStructure: false,
       customerCurrentEntry,
       attemptToCustomer,
@@ -315,6 +323,7 @@ export class LiveRankIndexEngine {
       if (!committedCustomerIds.has(snapshotEntry.customerId)) {
         this.removeEntryFromRanges(state, snapshotEntry);
         state.customerCurrentEntry.delete(snapshotEntry.customerId);
+        state.dirtyLocators.add(snapshotEntry.customerId);
         state.attemptToCustomer.delete(snapshotEntry.attemptId);
       }
     }
@@ -348,6 +357,7 @@ export class LiveRankIndexEngine {
       }
       this.insertEntryIntoRanges(state, entry);
       state.customerCurrentEntry.set(entry.customerId, entry);
+      state.dirtyLocators.add(entry.customerId);
       state.attemptToCustomer.set(entry.attemptId, entry.customerId);
     }
 
@@ -572,6 +582,7 @@ export class LiveRankIndexEngine {
 
     this.insertEntryIntoRanges(state, candidate);
     state.customerCurrentEntry.set(submission.customerId, candidate);
+    state.dirtyLocators.add(submission.customerId);
     state.attemptToCustomer.set(submission.attemptId, submission.customerId);
     return { accepted: true, replacedPreviousBest: prev !== undefined };
   }
@@ -649,6 +660,7 @@ export class LiveRankIndexEngine {
 
       this.removeEntryFromRanges(state, entry);
       state.customerCurrentEntry.delete(customerId);
+      state.dirtyLocators.add(customerId);
       state.attemptToCustomer.delete(attemptId);
       this.storage.exec(
         `DELETE FROM live_submissions WHERE event_id = ? AND customer_id = ?`,
@@ -661,7 +673,7 @@ export class LiveRankIndexEngine {
 
   /**
    * Publishes a new range-partitioned snapshot version.
-   * Writes ONLY dirty ranges + 1 manifest (`O(ranges)`), and writes 0 rows when
+   * Writes changed player locators, dirty ranges and one manifest, or zero rows when
    * nothing changed since the previous version.
    */
   publishSnapshot(eventId: string, nowMs = Date.now()): LiveRankPublishResult {
@@ -696,6 +708,13 @@ export class LiveRankIndexEngine {
     let rowsWrittenThisTick = 0;
     let bytesWrittenThisTick = 0;
 
+    for (const id of state.dirtyLocators) {
+      rowsWrittenThisTick += this.locators.publish(
+        eventId,
+        id,
+        state.customerCurrentEntry.get(id)
+      );
+    }
     for (const deletedId of state.deletedRangeIds) {
       const res = this.storage.exec(
         `DELETE FROM live_rank_ranges WHERE event_id = ? AND range_id = ?`,
@@ -762,6 +781,7 @@ export class LiveRankIndexEngine {
     );
     rowsWrittenThisTick += manifestRes.rowsWritten;
 
+    state.dirtyLocators.clear();
     state.version = nextVersion;
     state.dirtyStructure = false;
 
@@ -801,11 +821,7 @@ export class LiveRankIndexEngine {
     totalCount: number;
   } | null {
     this.ensureSchemaSync();
-    const subRow = this.storage.exec<SubmissionRow>(
-      `SELECT * FROM live_submissions WHERE event_id = ? AND customer_id = ?`,
-      eventId,
-      customerId
-    ).rows[0];
+    const subRow = this.locators.player(eventId, customerId);
     if (!subRow) return null;
     if (expectedMerchantId && subRow.merchant_id !== expectedMerchantId) {
       throw new QuizRoomError('QZ031', 'not_authorized', 403);
@@ -910,6 +926,134 @@ export class LiveRankIndexEngine {
     this.lastPrunedControlMarker.set(eventId, marker);
   }
 
+  private topRows(manifest: LiveRankManifest, limit: number) {
+    const topRaw: { rank: number; entry: LiveRankEntry }[] = [];
+
+    for (const meta of manifest.ranges) {
+      if (topRaw.length >= limit) break;
+      const rangeRow = this.storage.exec<RangeRow>(
+        `SELECT range_id, entries_json, version FROM live_rank_ranges WHERE event_id = ? AND range_id = ?`,
+        manifest.eventId,
+        meta.rangeId
+      ).rows[0];
+      if (!rangeRow) continue;
+      const entries = JSON.parse(rangeRow.entries_json) as LiveRankEntry[];
+      for (let i = 0; i < entries.length && topRaw.length < limit; i += 1) {
+        const item = entries[i];
+        if (!item) continue;
+        topRaw.push({
+          rank: meta.prefixBeforeCount + i + 1,
+          entry: item,
+        });
+      }
+    }
+
+    return topRaw;
+  }
+  private async sharedEntry(
+    eventId: string,
+    rank: number,
+    item: LiveRankEntry
+  ): Promise<FanoutEntry> {
+    return {
+      match: await sha256Hex(JSON.stringify([eventId, item.customerId])),
+      entry: {
+        displayName: await this.controlState.resolveDisplayName(
+          eventId,
+          item.attemptId,
+          item.customerId,
+          item.leaderboardUsername
+        ),
+        rank,
+        score: item.score,
+        status: item.attemptStatus,
+        submittedAt: new Date(item.submittedAtMs).toISOString(),
+        totalTimeSeconds: item.elapsedMs / 1000,
+      },
+    };
+  }
+  async getSharedStandings(eventId: string): Promise<SharedStandings> {
+    this.pruneRestrictedAttemptsForEvent(eventId);
+    const manifest = this.getPublishedManifest(eventId);
+    if (!manifest)
+      return {
+        merchantId: 'unknown',
+        version: 0,
+        participantCount: 0,
+        top100: [],
+      };
+    return {
+      merchantId: manifest.merchantId,
+      version: manifest.version,
+      participantCount: manifest.totalCount,
+      top100: await Promise.all(
+        this.topRows(manifest, 100).map((row) =>
+          this.sharedEntry(eventId, row.rank, row.entry)
+        )
+      ),
+    };
+  }
+  async getPositionBucket(
+    eventId: string,
+    suffix: string,
+    version: number
+  ): Promise<PlayerBucket> {
+    this.pruneRestrictedAttemptsForEvent(eventId);
+    const manifest = this.getPublishedManifest(eventId);
+    if (!manifest)
+      return {
+        version: 0,
+        players: [],
+        refreshedStandings: await this.getSharedStandings(eventId),
+      };
+    // Capture both the replacement top 100 and bucket from the same SQLite state
+    // before yielding to another publication.
+    const refreshed =
+      manifest.version === version
+        ? undefined
+        : this.getSharedStandings(eventId);
+    const locators = this.locators.bucket(eventId, suffix);
+    const ranges = new Map<string, LiveRankEntry[]>();
+    const positions: Promise<FanoutEntry>[] = [];
+    for (const row of locators) {
+      const target = {
+        score: row.score,
+        elapsedMs: row.elapsed_ms,
+        submittedAtMs: row.submitted_at_ms,
+        attemptId: row.attempt_id,
+      };
+      const range =
+        manifest.ranges[findRangeIndexForKey(manifest.ranges, target)];
+      if (!range || range.prefixBeforeCount + range.count <= 100) continue;
+      let entries = ranges.get(range.rangeId);
+      if (!entries) {
+        const stored = this.storage.exec<RangeRow>(
+          'SELECT entries_json FROM live_rank_ranges WHERE event_id=? AND range_id=?',
+          eventId,
+          range.rangeId
+        ).rows[0];
+        if (!stored) continue;
+        entries = JSON.parse(stored.entries_json) as LiveRankEntry[];
+        ranges.set(range.rangeId, entries);
+      }
+      const position = binarySearchEntries(entries, target);
+      const item = position.found ? entries[position.index] : undefined;
+      const rank = range.prefixBeforeCount + position.index + 1;
+      if (
+        item &&
+        rank > 100 &&
+        item.customerId === row.customer_id &&
+        item.merchantId === manifest.merchantId
+      ) {
+        positions.push(this.sharedEntry(eventId, rank, item));
+      }
+    }
+    return {
+      version: manifest.version,
+      players: await Promise.all(positions),
+      refreshedStandings: await refreshed,
+    };
+  }
   /**
    * Serves the shared live leaderboard view (top-100 + caller's `currentPlayer`)
    * with merchant isolation, tester revocation check, and <60s identity masking.
@@ -954,28 +1098,10 @@ export class LiveRankIndexEngine {
       throw new QuizRoomError('QZ031', 'not_authorized', 403);
     }
 
-    const limit = Math.min(100, Math.max(1, options.limit ?? 100));
-    const topRaw: { rank: number; entry: LiveRankEntry }[] = [];
-
-    for (const meta of manifest.ranges) {
-      if (topRaw.length >= limit) break;
-      const rangeRow = this.storage.exec<RangeRow>(
-        `SELECT range_id, entries_json, version FROM live_rank_ranges WHERE event_id = ? AND range_id = ?`,
-        options.eventId,
-        meta.rangeId
-      ).rows[0];
-      if (!rangeRow) continue;
-      const entries = JSON.parse(rangeRow.entries_json) as LiveRankEntry[];
-      for (let i = 0; i < entries.length && topRaw.length < limit; i += 1) {
-        const item = entries[i];
-        if (!item) continue;
-        topRaw.push({
-          rank: meta.prefixBeforeCount + i + 1,
-          entry: item,
-        });
-      }
-    }
-
+    const topRaw = this.topRows(
+      manifest,
+      Math.min(100, Math.max(1, options.limit ?? 100))
+    );
     const projectEntry = async (
       rank: number,
       item: LiveRankEntry

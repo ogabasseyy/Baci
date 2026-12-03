@@ -59,6 +59,12 @@ import {
 } from './queue-consumer';
 import { readArchiveResultRetention } from './read-archive-result-retention';
 import { readSourceControl } from './read-source-control';
+import {
+  assertReadSourceFresh,
+  edgeReadCache,
+  readLiveFanout,
+} from './read-fanout';
+import { type QuizReadReplicaDO, readViaReplica } from './read-replica';
 import { authenticateResultShardReader } from './result-read-auth';
 import { computeResultShardIndex, ResultShardEngine } from './result-shard';
 import { archiveRoomSealCheckpoint } from './room-archive-checkpoint';
@@ -95,6 +101,7 @@ export { DeviceCapDO } from './device-cap';
 export { EmailAdmissionDO } from './email-admission';
 export type * from './live-rank';
 export type * from './queue-consumer';
+export { QuizReadReplicaDO } from './read-replica';
 export type * from './result-shard';
 export type * from './room-do';
 export { RoomSlotDO } from './room-slot';
@@ -103,6 +110,7 @@ export type * from './sqlite-adapter';
 export type * from './ticket';
 
 interface WorkerEnv extends AdmissionBindings, QuizEventsKvEnv {
+  QUIZ_READ_REPLICA?: DurableObjectNamespace<QuizReadReplicaDO>;
   QUIZ_EDGE_ADMISSION_ENABLED?: string;
   QUIZ_APP_CHECK_PROJECT_NUMBER?: string;
   QUIZ_APP_CHECK_APP_IDS?: string;
@@ -137,6 +145,20 @@ function getWeurStub<
   return ns.get(ns.idFromName(name) as never, WEUR_LOCATION_HINT) as ReturnType<
     T['get']
   >;
+}
+
+async function readFanoutControl(
+  env: WorkerEnv,
+  eventId: string
+): Promise<QuizControlStateSnapshot> {
+  const res = await readViaReplica(env, { kind: 'control', eventId });
+  if (!res.ok)
+    throw new QuizRoomError(
+      'QUIZ_STATUS_UNAVAILABLE',
+      'Coordinator status unavailable',
+      503
+    );
+  return (await res.json()) as QuizControlStateSnapshot;
 }
 
 const DEMO_STATE_DO_NAME = 'demo-state-weur-v2';
@@ -589,6 +611,28 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
         const body = await readJsonBody<{ eventId: string }>(request);
         return jsonResponse(
           this.engine.publishSnapshot(body.eventId, Date.now())
+        );
+      }
+      if (
+        request.method === 'POST' &&
+        (url.pathname === '/internal/standings' ||
+          url.pathname === '/internal/positions')
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          bucket: string;
+          version: number;
+          control: QuizControlStateSnapshot;
+        }>(request);
+        this.controlState.applySnapshot(body.control);
+        return jsonResponse(
+          url.pathname === '/internal/standings'
+            ? await this.engine.getSharedStandings(body.eventId)
+            : await this.engine.getPositionBucket(
+                body.eventId,
+                body.bucket,
+                body.version
+              )
         );
       }
       if (
@@ -2199,6 +2243,9 @@ export default {
             request.headers.get('Authorization'),
             { secret: jwtSecret, nowMs: Date.now() }
           );
+          if (user.eventId && user.eventId !== eventId) {
+            throw new QuizRoomError('QZ031', 'not_authorized', 403);
+          }
           if (!user.merchantId || !user.customerId) {
             throw new QuizRoomError(
               'QUIZ_JWT_CLAIMS_MISSING',
@@ -2210,39 +2257,51 @@ export default {
           customerId = user.customerId;
           userId = user.userId;
         }
-        const rankStub = getWeurStub(env.LIVE_RANK_INDEX, eventId);
-        return rankStub.fetch('https://rank.internal/internal/leaderboard', {
-          method: 'POST',
-          body: JSON.stringify({
-            eventId,
-            merchantId,
-            callerCustomerId: customerId,
-            callerUserId: userId,
-          }),
+        const cached = edgeReadCache(url.origin);
+        const control = await cached(`control:${eventId}`, () =>
+          readFanoutControl(env, eventId)
+        );
+        const board = await readLiveFanout({
+          eventId,
+          merchantId,
+          customerId,
+          userId,
+          control,
+          cached,
+          load: async (path, bucket, version) => {
+            const res = await readViaReplica(env, {
+              kind: path,
+              eventId,
+              bucket,
+              version,
+              control,
+            });
+            if (!res.ok)
+              throw new QuizRoomError(
+                'QUIZ_RANK_UNAVAILABLE',
+                'Live standings unavailable',
+                503
+              );
+            return res.json();
+          },
+        });
+        return jsonResponse(board, 200, {
+          'Cache-Control': 'private, no-store',
         });
       }
 
       const statusMatch = /^\/api\/quiz\/events\/([^/]+)\/status$/.exec(path);
       if (request.method === 'GET' && statusMatch?.[1]) {
         const eventId = statusMatch[1];
-        const coordStub = getWeurStub(env.EVENT_COORDINATOR, eventId);
-        const csRes = await coordStub.fetch(
-          `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`
+        const snapshot = await edgeReadCache(url.origin)(
+          `control:${eventId}`,
+          () => readFanoutControl(env, eventId)
         );
-        if (!csRes.ok) {
-          return jsonResponse(
-            {
-              error: 'Coordinator status unavailable',
-              code: 'QUIZ_STATUS_UNAVAILABLE',
-            },
-            503
-          );
-        }
-        const snapshot = (await csRes.json()) as QuizControlStateSnapshot;
         const pub = snapshot?.publishedEvents?.[eventId];
         const cancelled =
           Boolean(snapshot?.cancelledEvents?.[eventId]) ||
           pub?.eventStatus === 'cancelled';
+        if (!pub && !cancelled) assertReadSourceFresh(snapshot, Date.now());
         return jsonResponse(
           {
             eventId,

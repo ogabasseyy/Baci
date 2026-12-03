@@ -1,0 +1,163 @@
+import {
+  type QuizControlStateSnapshot,
+  type QuizLeaderboardApiEntry,
+  type QuizLeaderboardApiResponse,
+  QuizRoomError,
+} from './contracts';
+import {
+  DEFAULT_CONTROL_STATE_MAX_AGE_MS,
+  QuizControlStateStore,
+} from './control-state';
+import { sha256Hex } from './crypto';
+
+export type FanoutEntry = {
+  match: string;
+  entry: Omit<QuizLeaderboardApiEntry, 'isCurrentCustomer'>;
+};
+export interface SharedStandings {
+  merchantId: string;
+  version: number;
+  participantCount: number;
+  top100: FanoutEntry[];
+}
+export interface PlayerBucket {
+  refreshedStandings?: SharedStandings;
+  version: number;
+  players: FanoutEntry[];
+}
+export type CachedRead = <T>(key: string, fill: () => Promise<T>) => Promise<T>;
+export function edgeReadCache(origin: string): CachedRead {
+  return async <T>(key: string, fill: () => Promise<T>) => {
+    if (typeof caches === 'undefined') return fill();
+    const cache = await caches.open('quiz-private-reads-v1');
+    const url = new URL(`/__quiz_read_cache/${await sha256Hex(key)}`, origin)
+      .href;
+    const hit = await cache.match(url);
+    if (hit) return (await hit.json()) as T;
+    const value = await fill();
+    await cache.put(
+      url,
+      Response.json(value, { headers: { 'cache-control': 'max-age=3' } })
+    );
+    return value;
+  };
+}
+export function assertReadSourceFresh(
+  control: QuizControlStateSnapshot,
+  nowMs: number
+) {
+  if (!control.sourceControlRequired) return;
+  const confirmed = control.sourceConfirmedAtMs;
+  if (
+    typeof confirmed !== 'number' ||
+    !Number.isSafeInteger(confirmed) ||
+    confirmed <= 0 ||
+    confirmed > nowMs ||
+    nowMs - confirmed > DEFAULT_CONTROL_STATE_MAX_AGE_MS
+  ) {
+    throw new QuizRoomError(
+      'QUIZ_CONTROL_STATE_STALE',
+      'Quiz control source is stale',
+      503
+    );
+  }
+}
+export async function readLiveFanout(options: {
+  eventId: string;
+  merchantId: string;
+  customerId: string;
+  userId: string;
+  control: QuizControlStateSnapshot;
+  cached: CachedRead;
+  load: (
+    path: 'standings' | 'positions',
+    bucket?: string,
+    version?: number
+  ) => Promise<unknown>;
+}): Promise<QuizLeaderboardApiResponse> {
+  const { eventId, merchantId, customerId, userId, control, cached, load } =
+    options;
+  if (
+    control.cancelledEvents[eventId] ||
+    control.publishedEvents[eventId]?.eventStatus === 'cancelled'
+  )
+    return {
+      status: 'unavailable',
+      entries: [],
+      currentPlayer: null,
+      participantCount: 0,
+    };
+  assertReadSourceFresh(control, Date.now());
+  const state = new QuizControlStateStore(control);
+  if (!state.isFresh(Date.now()))
+    throw new QuizRoomError(
+      'QUIZ_CONTROL_STATE_STALE',
+      'Leaderboard control state is stale',
+      503
+    );
+  if (
+    state.isTesterRevoked(eventId, userId) ||
+    control.blockedCustomerKeys.includes(`${eventId}:${customerId}`)
+  )
+    throw new QuizRoomError('QZ031', 'not_authorized', 403);
+  const key = JSON.stringify([
+    eventId,
+    control.version,
+    control.privacyRevision ?? 0,
+    control.updatedAtMs,
+    control.sourceConfirmedAtMs,
+  ]);
+  let board = await cached(
+    `standings:${key}`,
+    async () => (await load('standings')) as SharedStandings
+  );
+  const match = await sha256Hex(JSON.stringify([eventId, customerId]));
+  function personalize(snapshot: SharedStandings) {
+    if (snapshot.merchantId !== 'unknown' && snapshot.merchantId !== merchantId)
+      throw new QuizRoomError('QZ031', 'not_authorized', 403);
+    return snapshot.top100.map((row) => ({
+      ...row.entry,
+      isCurrentCustomer: row.match === match,
+    }));
+  }
+  let entries = personalize(board);
+  let currentPlayer: QuizLeaderboardApiEntry | null = null;
+  if (
+    board.participantCount > entries.length &&
+    !entries.some((row) => row.isCurrentCustomer)
+  ) {
+    const suffix = Array.from(customerId).slice(-3).join('');
+    const positions = await cached(
+      JSON.stringify(['positions', key, board.version, suffix]),
+      async () => {
+        const result = (await load(
+          'positions',
+          suffix,
+          board.version
+        )) as PlayerBucket;
+        if (
+          result.version !== board.version &&
+          result.refreshedStandings?.version !== result.version
+        )
+          throw new QuizRoomError(
+            'QUIZ_STANDINGS_CHANGED',
+            'Standings changed during read',
+            503
+          );
+        return result;
+      }
+    );
+    if (positions.refreshedStandings) {
+      board = positions.refreshedStandings;
+      entries = personalize(board);
+    }
+    const own = positions.players.find((row) => row.match === match);
+    if (own) currentPlayer = { ...own.entry, isCurrentCustomer: true };
+  }
+  return {
+    status: 'live',
+    entries,
+    currentPlayer,
+    participantCount: board.participantCount,
+  };
+}

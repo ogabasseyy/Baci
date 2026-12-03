@@ -1,0 +1,48 @@
+{
+  "runtime": "isolated-local-workerd",
+  "offeredRps": 80,
+  "durationMs": 800,
+  "routes": {
+    "status": {
+      "scheduled": 16,
+      "success": 16,
+      "failed": 0,
+      "dropped": 0,
+      "achievedRps": 20,
+      "p50Ms": 2.6971659999999247,
+      "p95Ms": 19.143208000000072,
+      "p99Ms": 19.143208000000072
+    },
+    "live": {
+      "scheduled": 16,
+      "success": 16,
+      "failed": 0,
+      "dropped": 0,
+      "achievedRps": 20,
+      "p50Ms": 13.88654100000008,
+      "p95Ms": 36.148708000000056,
+      "p99Ms": 36.148708000000056
+    },
+    "start": {
+      "scheduled": 16,
+      "success": 16,
+      "failed": 0,
+      "dropped": 0,
+      "achievedRps": 20,
+      "p50Ms": 6.469875000000002,
+      "p95Ms": 22.991540999999984,
+      "p99Ms": 22.991540999999984
+    },
+    "checkIn": {
+      "scheduled": 16,
+      "success": 16,
+      "failed": 0,
+      "dropped": 0,
+      "achievedRps": 20,
+      "p50Ms": 12.832916000000068,
+      "p95Ms": 33.25070800000003,
+      "p99Ms": 33.25070800000003
+    }
+  },
+  "waves": 16
+}

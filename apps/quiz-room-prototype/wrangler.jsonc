@@ -9,6 +9,7 @@
   ],
   "durable_objects": {
     "bindings": [
+      { "name": "QUIZ_READ_REPLICA", "class_name": "QuizReadReplicaDO" },
       { "name": "QUIZ_ROOM", "class_name": "QuizRoomDO" },
       { "name": "LIVE_RANK_INDEX", "class_name": "LiveRankIndexDO" },
       { "name": "RESULT_SHARD", "class_name": "ResultShardDO" },
@@ -57,6 +58,10 @@
         "RoomSlotDO",
         "SlotAllocatorDO"
       ]
+    },
+    {
+      "tag": "v3-quiz-read-replicas",
+      "new_sqlite_classes": ["QuizReadReplicaDO"]
     }
   ]
 }

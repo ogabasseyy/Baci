@@ -70,6 +70,7 @@ export interface StorefrontRenderProps {
   facets: StorefrontFacets;
   productDetail: StorefrontProduct | null;
   publicDataRevision: string;
+  snapshotIncomplete?: boolean;
 }
 
 export interface StorefrontViewProps extends StorefrontRenderProps {

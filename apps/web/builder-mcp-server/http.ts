@@ -9,6 +9,14 @@ import {
   resolveClientIp,
 } from '../tools/connector-gateway/rate-limit';
 import {
+  createLargeBodyConcurrencyGate,
+  DEFAULT_MCP_REQUEST_BYTES,
+  EXPERIENCE_SOURCE_REQUEST_BYTES,
+  LARGE_BODY_READ_TIMEOUT_MS,
+  resolveAllowedMcpBodyBytes,
+  resolveStreamingPrefixCap,
+} from './body-budget';
+import {
   BUILDER_METADATA_PATH,
   BUILDER_RESOURCE,
   builderProtectedResource,
@@ -21,13 +29,15 @@ const allowedOrigins = new Set([
   'https://usebaci.com',
   'https://mcp.usebaci.com',
 ]);
+
 export function createBuilderMcpHttpHandler(
-  deps: Pick<BuilderMcpDependencies, 'executeBuilderTool'> & {
+  deps: Pick<BuilderMcpDependencies, 'executeBuilderTool' | 'experience'> & {
     verifyAccessToken: (token: string) => Promise<void>;
     trustedProxies?: readonly string[];
   }
 ) {
   let closing = false;
+  const largeBodyGate = createLargeBodyConcurrencyGate();
   const active = new Set<() => Promise<void>>();
   const rate = createRateLimiter({
     windowMs: 60000,
@@ -136,16 +146,58 @@ export function createBuilderMcpHttpHandler(
         reply(res, 415, 'JSON required');
         return;
       }
+      let streamBudget =
+        deps.experience?.enabled && token
+          ? EXPERIENCE_SOURCE_REQUEST_BYTES
+          : DEFAULT_MCP_REQUEST_BYTES;
+      let checkedPrefixCap = false;
+      let prefixBuf = Buffer.alloc(0);
       let body: unknown;
       let size = 0;
+      let releaseClaimedSlot: (() => void) | null = null;
+      let bodyReadSucceeded = false;
+      const releaseLargeSlot = () => {
+        if (!releaseClaimedSlot) return;
+        const fn = releaseClaimedSlot;
+        releaseClaimedSlot = null;
+        fn();
+      };
+      let readTimedOut = false;
+      const readTimer = setTimeout(() => {
+        readTimedOut = true;
+        req.destroy(new Error('Body read timeout'));
+      }, LARGE_BODY_READ_TIMEOUT_MS);
       const chunks: Buffer[] = [];
       try {
         for await (const chunk of req) {
           const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
           size += bytes.length;
-          if (size > 65536) {
-            // Returning from this for-await closes the Readable iterator, which
-            // destroys IncomingMessage by default (destroyOnReturn is not disabled).
+          if (prefixBuf.length < 8192) {
+            const take = Math.min(bytes.length, 8192 - prefixBuf.length);
+            prefixBuf = Buffer.concat([prefixBuf, bytes.subarray(0, take)]);
+          }
+          if (size > DEFAULT_MCP_REQUEST_BYTES && !checkedPrefixCap) {
+            checkedPrefixCap = true;
+            streamBudget = Math.min(
+              streamBudget,
+              resolveStreamingPrefixCap(prefixBuf.toString('utf8'))
+            );
+          }
+          if (
+            size > DEFAULT_MCP_REQUEST_BYTES &&
+            size <= streamBudget &&
+            !releaseClaimedSlot
+          ) {
+            releaseClaimedSlot = largeBodyGate.tryClaim(token, streamBudget);
+            if (!releaseClaimedSlot) {
+              clearTimeout(readTimer);
+              reply(res, 429, 'Too many concurrent source uploads');
+              return;
+            }
+          }
+          if (size > streamBudget) {
+            clearTimeout(readTimer);
+            releaseLargeSlot();
             reply(res, 413, 'Request too large');
             return;
           }
@@ -156,8 +208,29 @@ export function createBuilderMcpHttpHandler(
             Buffer.concat(chunks)
           )
         );
+        bodyReadSucceeded = true;
       } catch {
-        reply(res, 400, 'Invalid JSON');
+        if (!res.headersSent)
+          reply(
+            res,
+            readTimedOut ? 408 : 400,
+            readTimedOut ? 'Request timeout' : 'Invalid JSON'
+          );
+        return;
+      } finally {
+        clearTimeout(readTimer);
+        if (!bodyReadSucceeded) releaseLargeSlot();
+      }
+      if (
+        size >
+        resolveAllowedMcpBodyBytes(
+          body,
+          Boolean(deps.experience?.enabled),
+          Boolean(token)
+        )
+      ) {
+        releaseLargeSlot();
+        reply(res, 413, 'Request too large');
         return;
       }
       const controller = new AbortController();
@@ -174,6 +247,7 @@ export function createBuilderMcpHttpHandler(
       const cleanup = async () => {
         if (cleaned) return;
         cleaned = true;
+        releaseLargeSlot();
         controller.abort();
         active.delete(cleanup);
         await Promise.allSettled([transport.close(), server.close()]);
@@ -197,6 +271,7 @@ export function createBuilderMcpHttpHandler(
       } catch {
         if (!res.headersSent)
           reply(res, 500, 'Operation could not be completed. Read its status.');
+        else if (!res.writableEnded) res.end();
       } finally {
         if (res.writableEnded) await cleanup();
       }

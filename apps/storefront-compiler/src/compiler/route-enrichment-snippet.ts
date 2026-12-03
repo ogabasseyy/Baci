@@ -35,11 +35,10 @@ const STALE_WORKER_RETRY_DELAYS_MS = [300, 900, 2000];
 
 function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getState, applyEnriched) {
   const workerOrigin = resolveWorkerCatalogOrigin(initialProps);
+  const hasOfflinePreview = Boolean(initialProps && initialProps.workerOrigin === null);
   let enrichedKey = typeof initialProps?.pathname === 'string' && initialProps.pathname.startsWith('/') ? initialProps.pathname : '/';
   let enrichedWorkerRevision =
-    typeof initialProps?.publicDataRevision === 'string' &&
-    initialProps.publicDataRevision.length > 0 &&
-    initialProps.publicDataRevision !== '0'
+    typeof initialProps?.publicDataRevision === 'string' && initialProps.publicDataRevision && initialProps.publicDataRevision !== '0'
       ? initialProps.publicDataRevision
       : '';
   let enrichedHostRevision = '';
@@ -122,8 +121,8 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
       Array.isArray(liveBootstrap?.catalog?.products) &&
       liveBootstrap.catalog.products.some((p) => isUncachedNarrowBootstrapRow(p, enrichedCache));
     if (
-      !workerOrigin ||
-      typeof fetch !== 'function' ||
+      (!workerOrigin && !hasOfflinePreview) ||
+      (!hasOfflinePreview && typeof fetch !== 'function') ||
       (!isStaleRetry && fullTarget === enrichedKey && !hasUncached && !revisionChanged) ||
       (reqToken === activePendingToken && !hasUncached && !isStaleRetry)
     ) {
@@ -152,7 +151,11 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
         }, delayMs);
       }
     };
-    void fetchWorkerRouteEnrichment(workerOrigin, fullTarget)
+    void (
+      hasOfflinePreview
+        ? Promise.resolve(resolvePreviewRoutePayload(initialProps, fullTarget, liveBootstrap, runtimeAssets, enrichedCache))
+        : fetchWorkerRouteEnrichment(workerOrigin, fullTarget)
+    )
       .then(async (payload) => {
         if (reqSeq !== activeEnrichSeq) return;
         const curBefore = getState();
@@ -169,9 +172,7 @@ function createRouteEnricher(initialProps, runtimeAssets, enrichedCache, getStat
             : '';
         const comparableRev = isComparableRevisionNamespace(liveRev, payloadWorkerRev);
         const correlatableRev = [payload.value.catalogRevision, payload.value.hostCatalogRevision, payload.value.snapshotRevision].find((v) => typeof v === 'string' && v.length > 0 && isComparableRevisionNamespace(liveRev, v)) || '';
-        const isStaleWorker =
-          Boolean(liveRev && payloadWorkerRev) &&
-          (comparableRev ? payloadWorkerRev !== liveRev : !correlatableRev || correlatableRev !== liveRev);
+        const isStaleWorker = Boolean(liveRev && payloadWorkerRev) && (comparableRev ? payloadWorkerRev !== liveRev : correlatableRev ? correlatableRev !== liveRev : Boolean(enrichedHostRevision && liveRev !== enrichedHostRevision && enrichedWorkerRevision && payloadWorkerRev === enrichedWorkerRevision));
         const bootForMerge = liveBootstrap || (typeof lastHostBootstrap !== 'undefined' ? lastHostBootstrap : null);
         const merged = await mergeEnrichedRouteWithLiveBootstrap(
           payload.value,

@@ -22,12 +22,14 @@ export type QualificationKind =
   | 'prerender'
   | 'prerender-checks'
   | 'prerender-build'
+  | 'storefront-worker-build'
   | 'prerender-private-checks'
   | 'durable-public-checks';
 export type LocalTransport = (
   args: string[],
   input?: string,
-  timeoutMs?: number
+  timeoutMs?: number,
+  maxOutputBytes?: number
 ) => Promise<string>;
 /** One allowance shared by both child output streams. */
 export function outputBudgetExceeded(limit = 16 * 1024 * 1024) {
@@ -41,7 +43,8 @@ const exec = promisify(execFile);
 const localTransport: LocalTransport = async (
   args,
   input,
-  timeoutMs = 10000
+  timeoutMs = 10000,
+  maxOutputBytes = 16 * 1024 * 1024
 ) => {
   const child = exec('colima', args, {
     env: {
@@ -51,10 +54,10 @@ const localTransport: LocalTransport = async (
       NODE_ENV: 'test',
     },
     timeout: timeoutMs,
-    maxBuffer: 16 * 1024 * 1024,
+    maxBuffer: maxOutputBytes,
     encoding: 'utf8',
   });
-  const exceeds = outputBudgetExceeded();
+  const exceeds = outputBudgetExceeded(maxOutputBytes);
   let overflow = false;
   const account = (chunk: Buffer | string) => {
     if (exceeds(chunk)) {
@@ -122,12 +125,16 @@ export async function runLocalQualification(
   payload: unknown,
   transport: LocalTransport = localTransport
 ): Promise<{ output: unknown; wallMs: number; jobId: string }> {
+  const isBuild =
+    kind === 'compile' ||
+    kind === 'prerender' ||
+    kind === 'prerender-build' ||
+    kind === 'storefront-worker-build';
   const input = JSON.stringify(payload);
-  if (Buffer.byteLength(input) > 8 * 1024 * 1024)
+  // Build inputs carry up to 4 MiB UTF-8 source (26 MiB worst-case JSON-escaped wire cap).
+  if (Buffer.byteLength(input) > (isBuild ? 26 : 8) * 1024 * 1024)
     throw new Error('Input budget');
   const name = `baci-experience-${randomUUID()}`;
-  const isBuild =
-    kind === 'compile' || kind === 'prerender' || kind === 'prerender-build';
   const root = isBuild ? 'node24' : 'browser';
   const entry =
     kind === 'performance'
@@ -138,15 +145,17 @@ export async function runLocalQualification(
           ? 'private-preview-browser-worker.mjs'
           : kind === 'prerender-build'
             ? 'prerender-build-worker.mjs'
-            : kind === 'compile'
-              ? 'compile-runtime.mjs'
-              : kind === 'prerender'
-                ? 'prerender-worker.mjs'
-                : kind === 'prerender-checks'
-                  ? 'prerender-browser-worker.mjs'
-                  : kind === 'capture'
-                    ? 'capture-worker.mjs'
-                    : 'browser-checks.mjs';
+            : kind === 'storefront-worker-build'
+              ? 'storefront-worker-build.mjs'
+              : kind === 'compile'
+                ? 'compile-runtime.mjs'
+                : kind === 'prerender'
+                  ? 'prerender-worker.mjs'
+                  : kind === 'prerender-checks'
+                    ? 'prerender-browser-worker.mjs'
+                    : kind === 'capture'
+                      ? 'capture-worker.mjs'
+                      : 'browser-checks.mjs';
   const spec = makeOCISpec(
     `${ROOT}/${root}/rootfs`,
     ['/usr/local/bin/node', `/opt/experience/${entry}`],
@@ -163,6 +172,9 @@ export async function runLocalQualification(
   );
   const started = performance.now();
   let executionFailed = false;
+  // storefront-worker-build accepts up to 16 MiB decoded code -> 98 MiB worst-case JSON-escaped wire budget.
+  const maxOutputBytes =
+    (kind === 'storefront-worker-build' ? 98 : 16) * 1024 * 1024;
   try {
     const stdout = await transport(
       [
@@ -177,9 +189,10 @@ export async function runLocalQualification(
         name,
       ],
       input,
-      isBuild ? 60000 : 30000
+      isBuild ? 60000 : 30000,
+      maxOutputBytes
     );
-    if (Buffer.byteLength(stdout) > 16 * 1024 * 1024)
+    if (Buffer.byteLength(stdout) > maxOutputBytes)
       throw new Error('Output budget');
     const output: unknown = JSON.parse(stdout);
     if (!output || typeof output !== 'object' || Array.isArray(output))

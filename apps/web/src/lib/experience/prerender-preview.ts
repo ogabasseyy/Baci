@@ -3,19 +3,27 @@ import type {
   PublicBootstrap,
 } from '@baci/shared/experience';
 import { sourceDigest } from '@baci/shared/experience';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
 import type { LocalPrerenderArtifacts } from '../../../tools/experience-runner/prerender-artifacts';
 import {
   type ExperienceContext,
   requireExperienceOwner,
 } from './authorization';
+import type { WorkerCompilerSettings } from './compile-worker-release-step';
 import type { PreviewVault } from './preview-service';
 import { createPrivatePrerenderDocument } from './private-prerender-document';
 import { buildPublicBootstrap } from './public-bootstrap';
+import type { WorkerReleaseArtifacts } from './worker-release-artifacts';
 export interface PrerenderPreviewOptions {
   artifacts: LocalPrerenderArtifacts;
+  workerArtifacts?: WorkerReleaseArtifacts;
+  workerCompiler?: Omit<WorkerCompilerSettings, 'artifacts'>;
+  anonClient?: SupabaseClient;
   executionOrigin?: string;
   previewOrigin?: string;
+  merchantSlug?: string;
+  renderTimeoutMs?: number;
   bootstrap(
     ctx: ExperienceContext,
     manifest: ExperienceManifest,
@@ -52,7 +60,8 @@ export async function consumePrerenderPreview(
           fresh.route,
           fresh.catalog,
           input.manifest.capabilities,
-          fresh.currency
+          fresh.currency,
+          options.merchantSlug ?? fresh.merchantSlug
         ),
         assets: Object.fromEntries(
           resources

@@ -57,6 +57,6 @@ history and counts by rejection cause are unavailable with invocation logs,
 traces, and Logpush disabled.
 
 Run the local relay regression with
-`node --test apps/builder-execution-proxy/worker.test.mjs`. Before opening
+`node --test apps/builder-execution-proxy/worker.*.test.mjs`. Before opening
 pilot access, verify a synthetic preview renders through the builder frame,
 and verify expired tickets and direct origin requests are denied.

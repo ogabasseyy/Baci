@@ -1,10 +1,22 @@
 // @vitest-environment node
-import { randomBytes } from 'node:crypto';
 import { createServer, request } from 'node:http';
 import { rootCertificates } from 'node:tls';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { createIndependentBuildVerifier } from './build-verifier';
 import { startBuilderPilotVerifier } from './verifier';
+import {
+  build,
+  buildId,
+  capture,
+  connectionId,
+  digest,
+  envelope,
+  key,
+  merchantId,
+  otherId,
+  ownerId,
+  previewOrigin,
+} from './verifier.test-support';
 import {
   type VerifierKind,
   verifierHost,
@@ -46,44 +58,6 @@ vi.mock('./capture-recorder', () => ({
 vi.mock('@/lib/experience/private-capture-service', () => ({
   createPrivateExperienceCapture: () => boundary.capture,
 }));
-
-const key = Buffer.alloc(32, 7);
-const merchantId = '643a070c-5828-4f47-bccd-2f5ab1e680ba';
-const ownerId = '8654114b-4c4d-44c1-985a-8a2abf375ee6';
-const otherId = '14623823-ad54-4b52-b9b8-c695c3d41e14';
-const connectionId = 'fe613c69-ff94-4ee6-b59f-53497aa93127';
-const jobId = 'aba89920-e8c6-42d5-b840-efcd26e901f8';
-const buildId = '3656216a-256a-4aa6-84ba-f5ca5100a590';
-const digest = 'a'.repeat(64);
-const previewOrigin = 'https://builder.baci.test';
-
-const build = {
-  jobId,
-  attemptNonce: 'd12d58dc-0a4d-4cb6-905f-39452aacdcaa',
-  buildDigest: digest,
-  receiptDigest: 'b'.repeat(64),
-  hostOrigin: 'https://synthetic.mybaci.store',
-  workerBuildDigest: 'c'.repeat(64),
-};
-
-const capture = {
-  buildId,
-  routeId: '/',
-  idempotencyKey: '206df900-f6b7-4b73-ae3c-57ec56056e0c',
-};
-
-function envelope() {
-  return {
-    version: 1,
-    nonce: randomBytes(32).toString('hex'),
-    expiresAt: Date.now() + 15000,
-    accessToken: 'synthetic.linked.token',
-    actorUserId: ownerId,
-    merchantId,
-    connectionId,
-    grantVersion: 3,
-  };
-}
 
 const client = {
   auth: {

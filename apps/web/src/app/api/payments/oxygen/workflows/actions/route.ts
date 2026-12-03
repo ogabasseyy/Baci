@@ -4,10 +4,7 @@ import {
 } from '@baci/shared/oxygen';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import {
-  authenticateApiRequest,
-  getBearerTokenFromRequest,
-} from '@/lib/api-auth';
+import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { OxygenActionPreflightError } from '@/lib/payments/oxygen/action-preflight-error';
 import {
@@ -171,18 +168,12 @@ export async function POST(request: NextRequest) {
   const userClient = auth.supabase;
   try {
     const { command, workflowId } = input.submission;
-    // Preserve the standalone bearer API used by installed apps. Browser
-    // requests still need the address when they also supply a bearer token.
-    if (
-      command.action === 'book' &&
-      (request.headers.has('origin') ||
-        request.headers.has('cookie') ||
-        !getBearerTokenFromRequest(request))
-    )
+    if (command.action === 'book')
       await assertWebBookingHomeAddress(
         userClient,
         workflowId,
-        command.homeAddress
+        command.homeAddress,
+        request
       );
     let snapshot = await performOxygenAction(
       userClient,

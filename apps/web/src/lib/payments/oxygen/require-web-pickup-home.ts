@@ -4,6 +4,7 @@ import {
   oxygenBookingHomeAddressSchema,
 } from '@baci/shared/oxygen';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getBearerTokenFromRequest } from '@/lib/api-auth';
 import { OxygenActionPreflightError } from './action-preflight-error';
 
 /** Resolve fulfillment from the owned workflow and order, never from the request. */
@@ -29,8 +30,19 @@ async function needsWebHomeAddress(client: SupabaseClient, workflowId: string) {
 export async function assertWebBookingHomeAddress(
   client: SupabaseClient,
   workflowId: string,
-  homeAddress?: OxygenBookingHomeAddress
+  homeAddress?: OxygenBookingHomeAddress,
+  actionRequest?: Request
 ) {
+  // During rollout only, installed legacy apps can still use the standalone
+  // bearer action API. Web quotes omit actionRequest and always enforce.
+  if (
+    actionRequest &&
+    process.env.OXYGEN_ENFORCE_BOOKING_HOME_ADDRESS !== 'true' &&
+    !actionRequest.headers.has('origin') &&
+    !actionRequest.headers.has('cookie') &&
+    getBearerTokenFromRequest(actionRequest)
+  )
+    return;
   const valid = homeAddress
     ? oxygenBookingHomeAddressSchema.safeParse(homeAddress).success
     : !(await needsWebHomeAddress(client, workflowId));

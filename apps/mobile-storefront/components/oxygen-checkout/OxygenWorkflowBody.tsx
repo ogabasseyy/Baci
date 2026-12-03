@@ -16,11 +16,11 @@ import { OxygenHostedModal } from './OxygenHostedModal';
 import { OxygenIdentityStep } from './OxygenIdentityStep';
 import { OxygenOfferRefresh } from './OxygenOfferRefresh';
 import { OxygenPaymentStep } from './OxygenPaymentStep';
+import { OxygenPendingRecovery } from './OxygenPendingRecovery';
 import { OxygenPlanStep } from './OxygenPlanStep';
 import {
   canRefreshOxygenSavedApprovalOffers,
   oxygenPrebookingStep,
-  oxygenRecoveryMode,
   oxygenSavedApprovalOffersMissing,
   oxygenSelfieRequired,
   oxygenUnfinishedPayment,
@@ -28,7 +28,7 @@ import {
 import type { OxygenFields } from './oxygen-form-utils';
 import { canOpenOxygenHostedUrl } from './oxygen-hosted-navigation';
 import { defaultOxygenEquity } from './oxygen-plan';
-import { OxygenAction } from './oxygen-presentation';
+import { useOxygenBookingAddress } from './use-oxygen-booking-address';
 import { useOxygenEligibilityProgress } from './use-oxygen-eligibility-progress';
 import { useOxygenHostedStep } from './use-oxygen-hosted-step';
 import { useOxygenInitialNin } from './use-oxygen-initial-nin';
@@ -63,6 +63,12 @@ export function OxygenWorkflowBody({
   const colors = useOxygenColors();
   const phoneMarker = useOxygenPhoneMarker(
     `${scopeKey}:${snapshot.workflowId}`
+  );
+  const bookingAddress = useOxygenBookingAddress(
+    `${scopeKey}:${snapshot.workflowId}`,
+    snapshot.version,
+    !focused || busy || !snapshot.executionEnabled,
+    prefill
   );
   const [equity, setEquity] = useState<number | null>(null);
   const [tenure, setTenure] = useState<number | null>(null);
@@ -120,7 +126,6 @@ export function OxygenWorkflowBody({
   );
   const initialNinRunning = useOxygenInitialNin(snapshot, controller, disabled);
   const selfieRequired = oxygenSelfieRequired(snapshot);
-  const recoveryMode = oxygenRecoveryMode(snapshot);
   const url = hosted === 'selfie' ? s.selfieUrl : paymentUrl;
   const command = async (
     action:
@@ -132,6 +137,7 @@ export function OxygenWorkflowBody({
   ) => {
     await controller.execute({ action });
   };
+  if (bookingAddress.prompt) return bookingAddress.prompt;
   return (
     <View style={{ gap: 16 }}>
       <OxygenApplicationFlow
@@ -197,13 +203,19 @@ export function OxygenWorkflowBody({
             setTenure(value);
           }}
           busy={disabled}
-          onBook={(value) => void controller.execute(value)}
+          onBook={(value) =>
+            bookingAddress.run(
+              (homeAddress) =>
+                void controller.execute({ ...value, homeAddress })
+            )
+          }
         />
       ) : null}
       {snapshot.stage === 'booked' ? (
         <OxygenBookedAddress
           snapshot={snapshot}
           client={client}
+          bookingAddress={bookingAddress.address}
           checkoutAddress={
             prefill?.home_street ? { kind: 'delivery', fields: prefill } : null
           }
@@ -266,31 +278,16 @@ export function OxygenWorkflowBody({
         />
       ) : null}
       {snapshot.pending ? (
-        <>
-          <Text style={{ color: colors.textSecondary }}>
-            Your previous request is saved. Check its status before continuing.
-          </Text>
-          <OxygenAction
-            label={
-              recoveryMode === 'address'
-                ? 'Replace missing address proof'
-                : recoveryMode === 'phone'
-                  ? 'Enter a new phone code'
-                  : recoveryMode === 'recover'
-                    ? 'Recover saved progress'
-                    : 'Check saved request status'
-            }
-            disabled={busy}
-            onPress={() => {
-              if (recoveryMode === 'address')
-                void controller.retireQueuedAddress();
-              else if (recoveryMode === 'phone')
-                void controller.retireQueuedPhone();
-              else if (recoveryMode === 'recover') void controller.recover();
-              else void controller.refresh();
-            }}
-          />
-        </>
+        <OxygenPendingRecovery
+          snapshot={snapshot}
+          controller={controller}
+          disabled={busy}
+          onRecoverBooking={() =>
+            bookingAddress.run(
+              (homeAddress) => void controller.recover(homeAddress)
+            )
+          }
+        />
       ) : null}
     </View>
   );

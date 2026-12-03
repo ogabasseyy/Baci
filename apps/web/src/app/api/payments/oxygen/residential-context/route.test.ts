@@ -53,6 +53,7 @@ it.each([
   });
   const order = query({
     delivery_method: method,
+    airport_type: method === 'airport' ? 'pickup' : null,
     shipping_address: { address: 'Merchant office' },
   });
   mocks.from.mockReturnValueOnce(workflow).mockReturnValueOnce(order);
@@ -67,6 +68,28 @@ it.each([
     ['merchant_id', 'merchant'],
     ['customer_id', 'customer'],
   ]);
+});
+
+it.each([
+  'delivery',
+  null,
+])('uses neutral address copy for airport fulfillment with subtype %s', async (airportType) => {
+  mocks.from
+    .mockReturnValueOnce(
+      query({ order_id: 'o', merchant_id: 'm', customer_id: 'c' })
+    )
+    .mockReturnValueOnce(
+      query({
+        delivery_method: 'airport',
+        airport_type: airportType,
+        shipping_address: { address: 'Airport Delivery' },
+      })
+    );
+  expect(await (await GET(request())).json()).toEqual({
+    address: {},
+    source: 'checkout',
+    pickup: false,
+  });
 });
 it('only returns a safe editable address projection for door delivery', async () => {
   mocks.from

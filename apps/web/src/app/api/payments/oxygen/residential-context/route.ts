@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     );
   const order = await auth.supabase
     .from('orders')
-    .select('shipping_address, delivery_method')
+    .select('shipping_address, delivery_method, airport_type')
     .eq('id', workflow.data.order_id)
     .eq('merchant_id', workflow.data.merchant_id)
     .eq('customer_id', workflow.data.customer_id)
@@ -67,7 +67,10 @@ export async function GET(request: NextRequest) {
       source: fromDraft ? 'saved' : 'checkout',
       // Collection copy is for known pickup modes. Unknown fulfillment still
       // receives no checkout address to reuse and requires a home address.
-      pickup: isOxygenPickup(order.data.delivery_method),
+      pickup: isOxygenPickup(
+        order.data.delivery_method,
+        order.data.airport_type
+      ),
     },
     { headers }
   );

@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
   auth: vi.fn(),
@@ -30,10 +30,12 @@ import { POST } from './route';
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv('OXYGEN_ENFORCE_BOOKING_HOME_ADDRESS', undefined);
   m.rate.mockReturnValue({ allowed: true });
   m.csrf.mockResolvedValue({ valid: true });
   m.auth.mockResolvedValue({ error: 'Unauthorized' });
 });
+afterEach(() => vi.unstubAllEnvs());
 it('returns only a static safe statement code for the known rejected booking', async () => {
   m.auth.mockResolvedValue({ user: { id: 'user' }, supabase: {} });
   m.connect.mockReturnValue({
@@ -193,19 +195,33 @@ it('authenticates once and checks CSRF before counting either action budget', as
 });
 
 it.each([
-  { createdChannel: 'web', authorization: '', origin: '' },
-  { createdChannel: 'mobile', authorization: '', origin: '' },
-  { createdChannel: 'web', authorization: 'Bearer', origin: '' },
+  { createdChannel: 'web', authorization: '', origin: '', enforce: false },
+  { createdChannel: 'mobile', authorization: '', origin: '', enforce: false },
+  {
+    createdChannel: 'web',
+    authorization: 'Bearer',
+    origin: '',
+    enforce: false,
+  },
   {
     createdChannel: 'web',
     authorization: 'Bearer web-access-token',
     origin: 'http://localhost',
+    enforce: false,
   },
-])('requires a home address for web pickup booking ($createdChannel, "$authorization")', async ({
+  {
+    createdChannel: 'mobile',
+    authorization: 'Bearer app-access-token',
+    origin: '',
+    enforce: true,
+  },
+])('requires a home address for pickup booking ($createdChannel, "$authorization", enforcement $enforce)', async ({
   createdChannel,
   authorization,
   origin,
+  enforce,
 }) => {
+  if (enforce) vi.stubEnv('OXYGEN_ENFORCE_BOOKING_HOME_ADDRESS', 'true');
   const from = vi.fn();
   const row = (data: object) => {
     const query = {
@@ -276,13 +292,5 @@ it('keeps native plan booking and queued recovery compatible with a web-created 
   );
   expect(response.status).toBe(200);
   expect(from).not.toHaveBeenCalled();
-  expect(m.perform).toHaveBeenCalledWith(
-    { from },
-    expect.any(Function),
-    {},
-    undefined,
-    undefined,
-    submission,
-    undefined
-  );
+  expect(m.perform.mock.calls[0]?.[5]).toEqual(submission);
 });

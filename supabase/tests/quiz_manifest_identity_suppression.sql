@@ -1,0 +1,96 @@
+BEGIN;
+SET LOCAL request.jwt.claim.role = 'service_role';
+SET LOCAL request.jwt.claims = '{"role":"service_role"}';
+
+DO $test$
+DECLARE
+  fixture_event_id uuid := gen_random_uuid();
+  other_event_id uuid := gen_random_uuid();
+  merchant_id uuid := gen_random_uuid();
+  customer_id uuid := gen_random_uuid();
+  actor_id uuid := gen_random_uuid();
+  canonical_id uuid := gen_random_uuid();
+  nonwinner_id uuid := gen_random_uuid();
+  publication_version text := repeat('a', 64);
+  suppression_function regprocedure :=
+    'private.suppress_quiz_manifest_identity_v3(uuid,text,uuid,uuid,text)'::regprocedure;
+BEGIN
+  IF has_function_privilege('anon', suppression_function, 'EXECUTE')
+    OR has_function_privilege('authenticated', suppression_function, 'EXECUTE')
+    OR has_function_privilege('quiz_edge_batch_worker', suppression_function, 'EXECUTE')
+    OR NOT has_function_privilege('service_role', suppression_function, 'EXECUTE')
+    OR NOT has_table_privilege('service_role','public.quiz_edge_effective_identity_suppressions','SELECT')
+    OR has_table_privilege('authenticated','public.quiz_edge_effective_identity_suppressions','SELECT')
+    OR has_table_privilege('service_role','public.quiz_manifest_identity_suppressions','INSERT')
+  THEN RAISE EXCEPTION 'manifest suppression privileges exceed their operator scope'; END IF;
+
+  PERFORM set_config('session_replication_role','replica',true);
+  INSERT INTO auth.users(id,email) VALUES(actor_id,'manifest-operator@example.invalid');
+  INSERT INTO public.customers(id,merchant_id,email,first_name,last_name,user_id)
+    VALUES(customer_id,merchant_id,'manifest-player@example.invalid','Manifest','Player',actor_id);
+  INSERT INTO public.quiz_events(
+    id,merchant_id,slug,title,status,mode,contract_version,rules_version,
+    backend_mode,expected_room_count,admission_settlement_version,starts_at,ends_at,
+    live_window_seconds,compliance_verified,regulatory_basis,regulatory_jurisdiction,
+    regulatory_evidence_ref,edge_persisted_close_at
+  ) VALUES (
+    fixture_event_id,merchant_id,'manifest-suppression-fixture','Manifest suppression fixture',
+    'finalizing','live',2,'instant-v2','edge_rooms',1,'v2_edge_manifest',
+    now()-interval '2 minutes',now()-interval '1 minute',60,true,
+    'free_skill_competition','Nigeria','synthetic fixture',now()-interval '1 minute'
+  );
+  INSERT INTO private.quiz_edge_event_manifests VALUES
+    (fixture_event_id,'v2_edge_manifest',ARRAY[fixture_event_id::text||':room-0000']);
+  INSERT INTO private.quiz_edge_award_receipts(event_id,publication_version,outcome)
+    VALUES(fixture_event_id,publication_version,'{"awardAttemptIds":[]}');
+  INSERT INTO public.quiz_attempts(id,event_id,customer_id,status,score,started_at,submitted_at,rules_version,backend_mode)
+    VALUES(canonical_id,fixture_event_id,customer_id,'scored',5,now()-interval '2 minutes',now()-interval '1 minute','instant-v2','edge_rooms');
+  INSERT INTO public.quiz_leaderboard_identity_suppressions(event_id,attempt_id,customer_id,merchant_id,reason,suppressed_by)
+    VALUES(fixture_event_id,canonical_id,customer_id,merchant_id,'existing suppression',actor_id);
+  PERFORM set_config('session_replication_role','origin',true);
+
+  BEGIN
+    PERFORM private.suppress_quiz_manifest_identity_v3(fixture_event_id,publication_version,nonwinner_id,actor_id,'pending archive');
+    RAISE EXCEPTION 'provisional publication allowed suppression';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+
+  PERFORM set_config('session_replication_role','replica',true);
+  UPDATE public.quiz_events event
+    SET status='completed',results_published_at=now() WHERE event.id=fixture_event_id;
+  UPDATE private.quiz_edge_award_receipts receipt
+    SET activated_at=now() WHERE receipt.event_id=fixture_event_id;
+  PERFORM set_config('session_replication_role','origin',true);
+
+  BEGIN
+    PERFORM private.suppress_quiz_manifest_identity_v3(fixture_event_id,repeat('b',64),nonwinner_id,actor_id,'wrong version');
+    RAISE EXCEPTION 'wrong archive version allowed suppression';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  BEGIN
+    PERFORM private.suppress_quiz_manifest_identity_v3(other_event_id,publication_version,nonwinner_id,actor_id,'wrong event');
+    RAISE EXCEPTION 'wrong event allowed suppression';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+
+  SET LOCAL ROLE service_role;
+  PERFORM private.suppress_quiz_manifest_identity_v3(
+    fixture_event_id,publication_version,nonwinner_id,actor_id,'privacy request');
+  PERFORM private.suppress_quiz_manifest_identity_v3(
+    fixture_event_id,publication_version,nonwinner_id,actor_id,'retry reason');
+  IF (SELECT count(*) FROM public.quiz_edge_effective_identity_suppressions s
+      WHERE s.event_id=fixture_event_id AND s.attempt_id IN (nonwinner_id,canonical_id)) <> 2
+  THEN RAISE EXCEPTION 'privacy refresh cannot see both legacy and manifest suppressions'; END IF;
+  RESET ROLE;
+
+  IF EXISTS (SELECT 1 FROM public.quiz_attempts WHERE id=nonwinner_id) THEN
+    RAISE EXCEPTION 'suppression materialized a canonical nonwinner attempt';
+  END IF;
+  IF (SELECT count(*) FROM public.quiz_manifest_identity_suppressions s WHERE s.attempt_id=nonwinner_id) <> 1
+    OR NOT EXISTS (SELECT 1 FROM public.quiz_manifest_identity_suppressions s
+      WHERE s.attempt_id=nonwinner_id AND s.reason='privacy request')
+  THEN RAISE EXCEPTION 'nonwinner suppression did not preserve the first audit entry'; END IF;
+END;
+$test$;
+
+ROLLBACK;

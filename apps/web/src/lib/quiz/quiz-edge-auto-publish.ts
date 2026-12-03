@@ -140,6 +140,8 @@ export async function syncFinalizedEdgeQuizShards(
           client,
           eventId: event.id,
           merchantId: event.merchant_id,
+          manifestSettlement:
+            event.admission_settlement_version === 'v2_edge_manifest',
           retentionExpiresAtMs: eventRetentionMs,
           publishedStatus:
             event.status === 'completed' &&

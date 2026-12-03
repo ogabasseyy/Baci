@@ -39,7 +39,8 @@ it.each([
     results: [],
     customers: [],
     awards: [],
-    suppressions: [{ attempt_id: 'suppressed-later' }],
+    suppressions: [{ attempt_id: 'suppressed-canonical' }],
+    manifestSuppressions: [{ attempt_id: 'suppressed-nonwinner' }],
   });
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'GET' && url.includes('/sync-cursor'))
@@ -65,7 +66,7 @@ it.each([
   );
   if (materialized) {
     expect(JSON.parse(String(privacy?.[1]?.body))).toMatchObject({
-      suppressedAttemptIds: ['suppressed-later'],
+      suppressedAttemptIds: ['suppressed-canonical', 'suppressed-nonwinner'],
       retentionExpiresAtMs: Date.parse('2026-12-08T09:16:00.000Z'),
     });
   } else expect(privacy).toBeUndefined();

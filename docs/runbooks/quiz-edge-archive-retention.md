@@ -12,6 +12,10 @@ Archive RPCs require the project `SUPABASE_ANON_KEY` at the gateway and `QUIZ_BA
 
 The Worker addresses each coordinator by event ID, giving each event its own settlement job and storage. The Worker verifies a signed root and checksums for the parts before reading attempts. It excludes deleted or blocked attempts and aliases suppressed names when materializing results. The private shard metadata retains player and attempt IDs to apply later privacy updates and recognize the caller’s own result. Leaderboard responses expose display names, rank and score fields, and an own-player flag. The signed R2 objects remain intact. Settlement clears its temporary SQLite staging data, and the room and result shards have separate expiry rules. The repository defines no R2 expiry or account-deletion job for these objects.
 
+## Suppress a published participant’s name
+
+For a manifest-only participant, an authorized operator verifies the event ID, publication version and attempt ID against the signed room archive. Call the private database function `private.suppress_quiz_manifest_identity_v3(event_id, publication_version, attempt_id, actor_id, reason)` with the operator’s identity and the approved reason. The function accepts an activated live event with that exact version and preserves the first audit entry on retry. The periodic privacy refresh delivers the event-scoped attempt ID to result shards. Verify the alias on the public leaderboard after refresh. The canonical attempt suppression workflow remains available for origin-backed attempts.
+
 ## Publication visibility
 
 Manifest result shards and periodic privacy refreshes use the persisted event close plus seven days for expiry. A seal after the scheduled end keeps the privacy refresh active through the result retention window.

@@ -18,6 +18,7 @@ interface PrivacyRefreshParams {
   client: QuizFinalizationClient;
   eventId: string;
   merchantId: string;
+  manifestSettlement?: boolean;
   retentionExpiresAtMs?: number;
   publishedStatus?: 'completed' | 'cancelled';
   publishedAtMs?: number;
@@ -50,7 +51,9 @@ export async function refreshMaterializedEventPrivacy(
 
   const suppressionsRes = await fetchAllEventAttemptIds(
     params.client,
-    'quiz_leaderboard_identity_suppressions',
+    params.manifestSettlement
+      ? 'quiz_edge_effective_identity_suppressions'
+      : 'quiz_leaderboard_identity_suppressions',
     params.eventId
   );
   if (!suppressionsRes.ok) return false;

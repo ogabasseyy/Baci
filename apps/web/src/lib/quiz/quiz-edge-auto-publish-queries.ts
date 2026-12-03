@@ -139,21 +139,35 @@ export function fetchFinalizedEdgeEventsPage(
 
 export async function fetchAllEventAttemptIds(
   client: QuizFinalizationClient,
-  table: 'quiz_awards' | 'quiz_leaderboard_identity_suppressions',
+  table:
+    | 'quiz_awards'
+    | 'quiz_leaderboard_identity_suppressions'
+    | 'quiz_edge_effective_identity_suppressions',
   eventId: string
 ): Promise<{ ok: true; ids: Set<string> } | { ok: false }> {
   const ids = new Set<string>();
   let offset = 0;
   for (;;) {
-    const { data, error } = await client
-      .from(table)
+    const rows =
+      table === 'quiz_edge_effective_identity_suppressions'
+        ? (client as unknown as UntypedTableClient).from(table)
+        : client.from(table);
+    const { data, error } = await rows
       .select('attempt_id')
       .eq('event_id', eventId)
       .order('attempt_id', { ascending: true })
       .range(offset, offset + CHUNK_SIZE - 1);
     if (error || !data) return { ok: false };
     for (const row of data) {
-      if (row.attempt_id) ids.add(row.attempt_id);
+      if (
+        row &&
+        typeof row === 'object' &&
+        'attempt_id' in row &&
+        typeof row.attempt_id === 'string' &&
+        row.attempt_id
+      ) {
+        ids.add(row.attempt_id);
+      }
     }
     if (data.length < CHUNK_SIZE) break;
     offset += data.length;

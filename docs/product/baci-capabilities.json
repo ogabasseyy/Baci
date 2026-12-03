@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T04:59:56+00:00",
-  "source_revision": "1022a97916d60a5140a20e8fbe869e5045be48fa",
-  "evidence_digest": "689a1f7fdfc7eb6783d7d7c48223475941891379235aa0d671899b478d12a8de",
-  "claims_digest": "23d2fba98aac43988127b820919474238ff663a9466e302814c08454c5e8fbc0",
+  "reviewed_at": "2026-12-03T05:09:05+00:00",
+  "source_revision": "5e4e1444a57ad27d212d4eb841a2e897762647e3",
+  "evidence_digest": "e78b9e031c0c73c7e10cf5a32d2b043b416efcc8e01cb10b386c063998f18356",
+  "claims_digest": "058490a2de159e26d2c899c573508d190207d8d420af04c26546d94ec010d103",
   "review_scope": "Source evidence only. Re-reviewed the private storefront MCP pilot, its owner and merchant authorization, isolated build verification, and owner preview delivery. The production availability and payment pilot restrictions still apply.",
   "capabilities": [
     {

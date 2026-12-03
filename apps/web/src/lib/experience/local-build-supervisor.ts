@@ -28,6 +28,7 @@ import type { ExperienceBuildDependencies } from './local-build-supervisor-types
 import { digestBytes } from './manifest-digest';
 import { productionOrigin } from './production-origins';
 import { qualifyBuildRender } from './qualify-build-render';
+import { recordBuildReceipt } from './record-build-receipt';
 import { recoverFinalizedBuild } from './recover-finalized-build';
 import { createExperienceRepository } from './repository';
 
@@ -233,20 +234,12 @@ export async function runExperienceBuild(
         proofs,
       })
     );
-    await deps.recordVerifiedEvidence(
-      {
-        merchantId: ctx.merchantId,
-        jobId: job.id,
-        attemptNonce: job.attempt_nonce,
-        buildDigest: candidate.digest,
-        receiptDigest,
-        hostOrigin,
-        ...(verifiedWorker
-          ? { workerBuildDigest: verifiedWorker.release.buildDigest }
-          : {}),
-      },
-      ctx
-    );
+    await recordBuildReceipt(ctx, job, deps, {
+      buildDigest: candidate.digest,
+      receiptDigest,
+      hostOrigin,
+      workerBuildDigest: verifiedWorker?.release.buildDigest,
+    });
     const result = await finalizeExperienceBuild(ctx, input, {
       jobId: job.id,
       attemptNonce: job.attempt_nonce,

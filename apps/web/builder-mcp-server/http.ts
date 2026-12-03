@@ -3,14 +3,7 @@ import {
   hostHeaderValidation,
   NodeStreamableHTTPServerTransport,
 } from '@modelcontextprotocol/node';
-import {
-  BUILDER_MCP_HOST,
-  BUILDER_MCP_PATH,
-  BUILDER_PILOT_ISSUER,
-  BUILDER_PILOT_MCP_HOST,
-  BUILDER_PILOT_METADATA_URL,
-  BUILDER_PILOT_RESOURCE,
-} from '../src/lib/builder-connector/resource';
+import { BUILDER_MCP_PATH } from '../src/lib/builder-connector/resource';
 import { builderAuthChallenge } from '../src/lib/builder-connector/tool-policy';
 import {
   createRateLimiter,
@@ -24,11 +17,8 @@ import {
   resolveAllowedMcpBodyBytes,
   resolveStreamingPrefixCap,
 } from './body-budget';
-import {
-  BUILDER_METADATA_PATH,
-  BUILDER_RESOURCE,
-  builderProtectedResource,
-} from './metadata';
+import { resolveBuilderHttpProfile } from './http-profile';
+import { BUILDER_METADATA_PATH } from './metadata';
 import type { BuilderMcpDependencies } from './registry';
 import { createBuilderMcpServer } from './server';
 
@@ -49,21 +39,8 @@ export function createBuilderMcpHttpHandler(
     maxPerKey: 120,
     maxPerIp: 120,
   });
-  const host = deps.pilot ? BUILDER_PILOT_MCP_HOST : BUILDER_MCP_HOST;
-  const resource = deps.pilot ? BUILDER_PILOT_RESOURCE : BUILDER_RESOURCE;
-  const protectedResource = deps.pilot
-    ? {
-        ...builderProtectedResource,
-        resource: BUILDER_PILOT_RESOURCE,
-        authorization_servers: [BUILDER_PILOT_ISSUER],
-        scopes_supported: ['storefront.read', 'storefront.write'],
-      }
-    : builderProtectedResource;
-  const allowedOrigins = new Set([
-    'https://chatgpt.com',
-    ...(deps.pilot ? [] : ['https://usebaci.com']),
-    `https://${host}`,
-  ]);
+  const { host, resource, protectedResource, allowedOrigins, metadataUrl } =
+    resolveBuilderHttpProfile(deps.pilot);
   const validHost = hostHeaderValidation([
     host,
     '127.0.0.1',
@@ -83,7 +60,7 @@ export function createBuilderMcpHttpHandler(
       builderAuthChallenge(
         'CONNECTION_REVOKED',
         'list_storefronts',
-        deps.pilot ? BUILDER_PILOT_METADATA_URL : undefined
+        metadataUrl
       )._meta['mcp/www_authenticate'][0]
     );
     reply(res, 401, 'Reconnect Baci to continue.');

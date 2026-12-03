@@ -14,7 +14,7 @@ import { compileExperienceWorkerRelease } from '../../../tools/experience-runner
 import { createTransientOutputStore } from '../../../tools/experience-runner/transient-output-store';
 import { digestBytes } from './manifest-digest';
 import type { createPreviewLaunch } from './preview-launch';
-import { createProductionExperiencePilot } from './production-integration';
+import { createProductionExperiencePilot } from './production-pilot';
 
 const directories: string[] = [];
 

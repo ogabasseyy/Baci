@@ -15,7 +15,7 @@ import {
   BUILDER_PILOT_ISSUER,
   BUILDER_PILOT_MCP_HOST,
 } from '../../src/lib/builder-connector/resource';
-import type { createProductionExperiencePilot } from '../../src/lib/experience/production-integration';
+import type { createProductionExperiencePilot } from '../../src/lib/experience/production-pilot';
 import { acceptBuilderPilotIngress } from '../builder-auth/pilot-ingress';
 import type { createBuilderAuthRuntime } from '../builder-auth/runtime';
 

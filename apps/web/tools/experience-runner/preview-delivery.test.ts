@@ -6,10 +6,11 @@ import { createProductionPreviewDelivery } from './preview-delivery';
 
 it('serves immutable output on a separate HTTPS site, rechecking revocation and blocking mutations', async () => {
   let active = true;
+  let now = 10_000;
   const executionOrigin = 'https://artifacts.baci-execution.net';
   const vault = createPreviewVault({
     origin: executionOrigin,
-    now: Date.now,
+    now: () => now,
     isActive: async () => active,
   });
   const bytes = Buffer.from('export{}');
@@ -75,6 +76,13 @@ it('serves immutable output on a separate HTTPS site, rechecking revocation and 
     expect((await serve(request)).status).toBe(404);
   active = false;
   expect((await serve(new Request(file.url))).status).toBe(404);
+  active = true;
+  now += 600_000;
+  for (const url of [file.url, launch.src]) {
+    const expired = await serve(new Request(url));
+    expect(expired.status).toBe(404);
+    expect(expired.headers.get('cache-control')).toBe('private, no-store');
+  }
 });
 
 it.each([

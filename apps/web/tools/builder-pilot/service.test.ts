@@ -34,7 +34,7 @@ vi.mock('./runtime/ports', () => ({
 vi.mock('../../src/lib/builder-gateway/pilot', () => ({
   createBuilderPilotGateway: () => ({ createMcpDependencies: () => ({}) }),
 }));
-vi.mock('../../src/lib/experience/production-integration', () => ({
+vi.mock('../../src/lib/experience/production-pilot', () => ({
   createProductionExperiencePilot: (settings: unknown) => ({
     settings,
     dispose: () => state.events.push('dispose'),

@@ -187,7 +187,11 @@ it('mounts each boundary on its own loopback port and only dispatches admitted r
     ).toBe(404);
     expect(deps.nextHandler).toHaveBeenCalledOnce();
 
-    expect((await get(output.port, executionHost, doc)).status).toBe(404);
+    for (const method of ['GET', 'HEAD']) {
+      const unsigned = await get(output.port, executionHost, doc, method);
+      expect(unsigned).toMatchObject({ status: 404, body: '' });
+      expect(unsigned.headers).not.toHaveProperty('content-type');
+    }
     expect(
       (
         await get(output.port, executionHost, doc, 'GET', {
@@ -195,6 +199,7 @@ it('mounts each boundary on its own loopback port and only dispatches admitted r
         })
       ).status
     ).toBe(404);
+    expect(deps.pilot.deliver).not.toHaveBeenCalled();
     const file = await get(output.port, executionHost, doc, 'GET', {
       ...relay,
       origin: 'null',

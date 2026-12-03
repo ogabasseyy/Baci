@@ -9,7 +9,7 @@ import { createBuilderPilotGateway } from '../../src/lib/builder-gateway/pilot';
 import {
   createProductionExperiencePilot,
   installProductionExperiencePilotPreview,
-} from '../../src/lib/experience/production-integration';
+} from '../../src/lib/experience/production-pilot';
 import { builderRuntimeSchema } from '../../src/schemas/builder-runtime';
 import { openPilotAuth } from './auth-service';
 import { pilotLifecycle } from './lifecycle';

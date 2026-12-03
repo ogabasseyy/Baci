@@ -10,11 +10,13 @@ Install the pinned workspace dependencies and the separate frozen lockfile under
 
 Run `pnpm exec tsc -p tsconfig.builder-pilot.json` from `apps/web`. Check the separate broker, verifier and runner units before exposing the public hosts. The signed runner waits 91 seconds on startup before accepting work. Check the actual endpoint after this interval. A running process alone does not prove readiness.
 
+The normal Supabase consent route at `https://usebaci.com/auth/builder-oauth/authorize` is deployed separately with the platform release. Verify that route before repeating the full ChatGPT browser flow through discovery, consent, private edit, build, and preview. Local tests cover the isolated contracts and cannot establish live acceptance.
+
 The pilot accepts one existing synthetic store and its owner. Preserve the legacy builder and commerce registrations. Register the exact ChatGPT callback shown for the dedicated public PKCE client. Verify issuer discovery, protected-resource metadata and consent before testing upload, build, revision and authenticated preview. Stop before publication or checkout submission. Keep reviewer credentials and ticket URLs out of logs and evidence.
 
 When refreshing the active Caddy fragment, retain the host-local OpenAI domain verification matcher, response and import. Keep its proof value on the host. Compare the effective configuration before reloading, then confirm the existing proof URL still returns its expected response without recording the value.
 
-The MCP proxy writes a single client IP from its immediate socket peer for rate limiting. The Node listener strips forwarded headers and restores only this validated IP for MCP requests. Keep the MCP ingress direct to Caddy unless a separate trusted proxy identity policy has been reviewed.
+The MCP proxy writes a single client IP from its immediate socket peer for rate limiting. The Node listener strips forwarded headers and restores only this validated IP for MCP requests. Keep the MCP ingress direct to Caddy unless a separate trusted proxy identity policy has been reviewed. Treat local access to port 18790 as trusted for rate-limit attribution. Keep direct access limited to the managed host and allow Caddy as the sole application caller. OAuth and merchant authorization are checked independently.
 
 ## Operator inputs
 

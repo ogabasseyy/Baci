@@ -3,7 +3,6 @@ import type {
   PublicBootstrap,
 } from '@baci/shared/experience';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { BUILDER_PILOT_MCP_ORIGIN } from '@/lib/builder-connector/resource';
 import { captureExperience } from '../../../tools/experience-runner/capture-route';
 import { createProductionPreviewDelivery } from '../../../tools/experience-runner/preview-delivery';
 import { createRunnerExecutor } from '../../../tools/experience-runner/runner-transport';
@@ -12,15 +11,11 @@ import {
   requireExperienceOwner,
 } from './authorization';
 import type { ExperienceCompositionSettings } from './compose-runtime';
-import { installExperienceExecutionOrigin } from './execution-origin-runtime';
 import {
   createProductionPrerenderPipeline,
   type PrerenderPipelineSettings,
 } from './local-prerender-pipeline';
-import {
-  type ExperienceOwnerRuntime,
-  installPilotExperienceOwnerRuntime,
-} from './owner-runtime';
+import type { ExperienceOwnerRuntime } from './owner-runtime';
 import { createPreviewVault } from './preview-service';
 import {
   createPrivateExperienceCapture,
@@ -30,7 +25,7 @@ import { productionDeliveryOrigins } from './production-origins';
 import { createProductionStorefront } from './production-storefront';
 import type { ExperienceDispatcherDependencies } from './tool-dispatcher';
 
-interface PrivateExperienceSettings {
+export interface PrivateExperienceSettings {
   hostOrigin: string;
   previewOrigin?: string;
   executionOrigin: string;
@@ -56,7 +51,7 @@ interface PilotOwner {
   ownerId: string;
 }
 
-function createProductionPrivateExperience(
+export function createProductionPrivateExperience(
   settings: PrivateExperienceSettings,
   pilot?: PilotOwner
 ) {
@@ -235,50 +230,6 @@ function createProductionPrivateExperience(
       pipelines.clear();
     },
   };
-}
-
-/** Private pilot ports share the same in-process vault. The only supported
- * ingress for its untrusted output is the dedicated HTTPS origin. */
-export function createProductionExperiencePilot(
-  settings: Omit<
-    PrivateExperienceSettings,
-    'previewOrigin' | 'recordCapture' | 'remoteCapture'
-  > &
-    PilotOwner & {
-      remoteCapture: NonNullable<PrivateExperienceSettings['remoteCapture']>;
-    }
-) {
-  if (
-    settings.hostOrigin !== BUILDER_PILOT_MCP_ORIGIN ||
-    settings.executionOrigin !==
-      'https://baci-builder-output.ogabassey-ai.workers.dev'
-  )
-    throw Error('INVALID_PILOT_ORIGINS');
-  const runtime = createProductionPrivateExperience(settings, settings);
-  return {
-    dispatcher: runtime.dispatcher,
-    owner: runtime.owner,
-    executionOrigin: settings.executionOrigin,
-    deliver: (request: Request) =>
-      runtime.guardedDelivery(() => runtime.privateDelivery(request)),
-    dispose: runtime.dispose,
-  };
-}
-
-export function installProductionExperiencePilotPreview(
-  pilot: ReturnType<typeof createProductionExperiencePilot>
-) {
-  const removeOrigin = installExperienceExecutionOrigin(pilot.executionOrigin);
-  try {
-    const removeOwner = installPilotExperienceOwnerRuntime(pilot.owner);
-    return () => {
-      removeOwner();
-      removeOrigin();
-    };
-  } catch (error) {
-    removeOrigin();
-    throw error;
-  }
 }
 
 /** Explicit, disabled-by-default production composition for the complete

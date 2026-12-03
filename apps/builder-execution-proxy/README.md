@@ -15,16 +15,23 @@ Configure the origin-only Caddy virtual host to pass the dedicated
 same generated 32-byte base64url value through the Worker
 `EXECUTION_ORIGIN_KEY` secret binding and the private listener’s systemd
 credential. The worker forwards only that key and the opaque browser Origin,
-and the listener validates and removes the key before delivery.
+and the listener validates and removes the key before delivery. The output
+proxy intentionally passes this header for listener authentication. The broker
+and web proxy routes strip it. Direct GET and HEAD requests without the key
+receive an empty 404 before ticket lookup.
 
 The Worker serves HTML only for cross-site iframe navigation and requires the
 document CSP to include `sandbox allow-scripts`. The listener controls
 `frame-ancestors`. Browser subresources must carry Fetch Metadata matching the
 requested resource. CORS requests must also send the sandbox's opaque Origin.
 Fetch Metadata restricts browser request context. The delivery ticket and live
-session checks authorize the read. Responses are private and uncached. Verify
-that both hosts suppress request paths and secret headers in logs and traffic
-exports before using real tickets.
+session checks authorize the read. Each URL is a bearer credential for one
+resource path and one preview binding. Its lifetime ends at most ten minutes
+after launch creation, even when the frame opens later. A new launch issues
+new resource URLs. The listener checks binding liveness and expiry on each
+read. Keep ticket URLs out of messages and evidence. Responses are private and
+uncached. Verify that both hosts suppress request paths and secret headers in
+logs and traffic exports before using real tickets.
 
 Run the local relay regression with
 `node --test apps/builder-execution-proxy/worker.test.mjs`. Before opening

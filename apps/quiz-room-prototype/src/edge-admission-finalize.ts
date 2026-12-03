@@ -18,32 +18,30 @@ function assertFinalizableCustomerRecord(
   if (!existing?.deviceHash) {
     throw new QuizRoomError(
       'QUIZ_ADMISSION_FINALIZE_FAILED',
-      'No customer admission reservation found to finalize',
+      'No reservation',
       503
     );
   }
   const conflict = (msg: string): never => {
     throw new QuizRoomError('QUIZ_ADMISSION_FINALIZE_FAILED', msg, 409);
   };
-  if (existing.releasing) {
-    conflict('Provisional reservation is currently being released');
-  }
+  if (existing.releasing) conflict('Reservation is being released');
   if (
     existing.provisional &&
     existing.checkInRequestId !== params.checkInRequestId
   ) {
-    conflict('Provisional reservation was superseded by another request');
+    conflict('Provisional reservation superseded');
   }
   if (!existing.provisional) {
     if (params.deviceHash && existing.deviceHash !== params.deviceHash) {
-      conflict('Committed admission is bound to another device');
+      conflict('Committed admission bound to another device');
     }
     if (
       !params.deviceHash &&
       existing.checkInRequestId !== params.checkInRequestId &&
       (!params.admissionId || existing.admissionId !== params.admissionId)
     ) {
-      conflict('Committed admission does not match finalization request');
+      conflict('Committed admission mismatch');
     }
   }
 }
@@ -103,6 +101,7 @@ export async function finalizeOriginAdmissionInShards(params: {
   ];
 
   const finalizeAttemptId = crypto.randomUUID();
+  let finalizeGeneration: number | undefined;
   if (existing.provisional) {
     const leaseRes = await params
       .getCoordinatorStub(custShard)
@@ -131,6 +130,12 @@ export async function finalizeOriginAdmissionInShards(params: {
           : 503
       );
     }
+    const leaseBody = (await leaseRes.json().catch(() => null)) as {
+      finalizingGeneration?: number;
+    } | null;
+    if (typeof leaseBody?.finalizingGeneration === 'number') {
+      finalizeGeneration = leaseBody.finalizingGeneration;
+    }
   }
   const settledPromotes = await Promise.allSettled(
     promotionTargets.map((target) =>
@@ -145,6 +150,7 @@ export async function finalizeOriginAdmissionInShards(params: {
           ? {
               requireProvisionalRequestId: params.checkInRequestId,
               finalizeAttemptId,
+              finalizeGeneration,
             }
           : {}),
       })
@@ -202,6 +208,7 @@ export async function finalizeOriginAdmissionInShards(params: {
           conflictMessage: target.conflictMessage,
           retentionExpiresAtMs: params.retentionExpiresAtMs,
           expectedFinalizeAttemptId: finalizeAttemptId,
+          expectedFinalizeGeneration: finalizeGeneration,
           restoreProvisional: res.value.previousProvisional,
         });
       })

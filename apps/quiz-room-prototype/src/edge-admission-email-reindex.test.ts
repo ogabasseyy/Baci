@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import type { CoordinatorEdgeStorageLike } from './coordinator-edge-internal';
+import {
+  consumeAttestationTokenInShard,
+  reindexCustomerEmailInShards,
+} from './edge-admission-email-reindex';
+import { purgeAtomicKeyInShard } from './edge-admission-purge';
+import {
+  claimAtomicKeyInShard,
+  type EdgeShardClaimRequest,
+} from './edge-shard-claim';
+
+function makeShardCluster() {
+  const shards = new Map<string, Map<string, unknown>>();
+  const getStorage = (name: string): CoordinatorEdgeStorageLike => {
+    let map = shards.get(name);
+    if (!map) {
+      map = new Map();
+      shards.set(name, map);
+    }
+    const ops = {
+      get: async <T>(k: string) => map.get(k) as T | undefined,
+      put: async (k: string, v: unknown) => {
+        map.set(k, v);
+      },
+      delete: async (k: string) => map.delete(k),
+    };
+    return {
+      ...ops,
+      transaction: (fn) => fn(ops),
+      getAlarm: async () => null,
+      setAlarm: async () => {},
+    };
+  };
+  const getCoordinatorStub = (name: string) => ({
+    fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      const storage = getStorage(name);
+      if (url.endsWith('/internal/edge-claim-purge')) {
+        const res = await purgeAtomicKeyInShard(
+          storage,
+          body.key,
+          body.expectedOwnerId,
+          body.readOnly,
+          body.installDeletionFenceKey,
+          body.fenceNowMs,
+          body.requireProvisionalRequestId
+        );
+        return new Response(JSON.stringify(res), { status: 200 });
+      }
+      const outcome = await claimAtomicKeyInShard(
+        storage,
+        body as EdgeShardClaimRequest
+      );
+      return new Response(JSON.stringify(outcome), {
+        status: outcome.ok ? 200 : outcome.status,
+      });
+    }) as typeof fetch,
+  });
+  return { shards, getStorage, getCoordinatorStub };
+}
+
+const EVENT_ID = '11111111-1111-4111-8111-111111111111';
+const EMAIL_B = 'b'.repeat(64);
+const TOKEN_HASH = 'c'.repeat(64);
+
+describe('edge-admission-email-reindex', () => {
+  it('stages provisional email claim and rolls it back cleanly when PATCH loses CAS', async () => {
+    const { shards, getCoordinatorStub } = makeShardCluster();
+    // Seed a committed admission for cust-1 on custShard.
+    const { sha256Hex } = await import('./crypto');
+    const custHash = await sha256Hex(`${EVENT_ID}:cust-1`);
+    const custShardName = `edge-adm-cust:${EVENT_ID}:${custHash.slice(0, 2)}`;
+    shards.set(
+      custShardName,
+      new Map([
+        [
+          `cust:${EVENT_ID}:cust-1`,
+          {
+            admissionId: 'adm-1',
+            customerId: 'cust-1',
+            userId: 'user-1',
+            deviceHash: 'a'.repeat(64),
+            normalizedEmailHash: 'd'.repeat(64),
+            checkInRequestId: 'req-1',
+            admittedAtMs: 1_000,
+            provisional: false,
+          },
+        ],
+      ])
+    );
+
+    // Phase 1: stageOnly claims EMAIL_B provisionally without mutating custShard.
+    const staged = await reindexCustomerEmailInShards({
+      getCoordinatorStub,
+      eventId: EVENT_ID,
+      customerId: 'cust-1',
+      normalizedEmailHash: EMAIL_B,
+      fenceRevisionId: 'rev-1',
+      stageOnly: true,
+      retentionExpiresAtMs: Date.now() + 60_000,
+    });
+    expect(staged).toEqual({ updated: false });
+    const emailShardName = `edge-adm-email:${EVENT_ID}:${EMAIL_B.slice(0, 2)}`;
+    expect(
+      shards.get(emailShardName)?.get(`email:${EVENT_ID}:${EMAIL_B}`)
+    ).toMatchObject({ ownerId: 'cust-1', checkInRequestId: 'rev-1' });
+
+    // Phase 2B: rollback removes both email_fence and provisional EMAIL_B claim.
+    await reindexCustomerEmailInShards({
+      getCoordinatorStub,
+      eventId: EVENT_ID,
+      customerId: 'cust-1',
+      normalizedEmailHash: EMAIL_B,
+      rollbackFenceRevisionId: 'rev-1',
+      retentionExpiresAtMs: Date.now() + 60_000,
+    });
+    expect(
+      shards.get(emailShardName)?.has(`email:${EVENT_ID}:${EMAIL_B}`)
+    ).toBe(false);
+    expect(
+      shards.get(custShardName)?.has(`email_fence:${EVENT_ID}:cust-1`)
+    ).toBe(false);
+  });
+
+  it('records App Check token consumption once and rejects replay with 403', async () => {
+    const { getCoordinatorStub } = makeShardCluster();
+    await expect(
+      consumeAttestationTokenInShard({
+        getCoordinatorStub,
+        tokenHash: TOKEN_HASH,
+        tokenIssuedAtMs: 1_700_000_000_000,
+        nowMs: 1_700_000_001_000,
+      })
+    ).resolves.toEqual({ consumed: true });
+
+    await expect(
+      consumeAttestationTokenInShard({
+        getCoordinatorStub,
+        tokenHash: TOKEN_HASH,
+        tokenIssuedAtMs: 1_700_000_000_000,
+        nowMs: 1_700_000_002_000,
+      })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_APP_ATTESTATION_REQUIRED',
+      status: 403,
+    });
+  });
+});

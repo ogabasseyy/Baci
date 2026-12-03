@@ -162,6 +162,10 @@ export async function releaseOriginAdmissionFromShards(params: {
   return { released: true };
 }
 
-export { reindexCustomerEmailInShards } from './edge-admission-email-reindex';
+export {
+  consumeAttestationTokenInShard,
+  reindexCustomerEmailInShards,
+  tryHandleEmailOrAttestationSync,
+} from './edge-admission-email-reindex';
 export { finalizeOriginAdmissionInShards } from './edge-admission-finalize';
 export { cleanupReplacedProvisionalClaims } from './edge-control-state-cache';

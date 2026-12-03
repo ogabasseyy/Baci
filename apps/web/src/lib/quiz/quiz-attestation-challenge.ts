@@ -1,5 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { ServerSupabaseClient } from '@/app/api/quiz/_shared/route-helpers-guards';
+import {
+  getQuizEdgeWorkerUrl,
+  getQuizInternalCoordinatorSecret,
+} from './quiz-edge-config';
 
 const NONCE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -65,17 +69,48 @@ export async function consumeQuizAttestationChallenge(
     nonce: string;
     token: string;
     tokenIssuedAt: Date;
+    fetchImpl?: typeof fetch;
   }
 ): Promise<boolean> {
   if (!isValidQuizAttestationNonce(input.nonce)) return false;
   const token = canonicalQuizAppCheckToken(input.token);
   if (!token) return false;
+  const tokenHash = hashQuizAttestationValue(token);
+  const edgeBaseUrl = getQuizEdgeWorkerUrl();
+  const coordinatorSecret = getQuizInternalCoordinatorSecret();
+  if (edgeBaseUrl && coordinatorSecret) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3_000);
+    try {
+      const res = await (input.fetchImpl ?? fetch)(
+        `${edgeBaseUrl.replace(/\/+$/, '')}/api/quiz/admin/edge-admission-sync`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${coordinatorSecret}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            action: 'consume_attestation_token',
+            tokenHash,
+            tokenIssuedAtMs: input.tokenIssuedAt.getTime(),
+          }),
+          signal: controller.signal,
+        }
+      );
+      if (!res.ok) return false;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   const { data, error } = await supabase.rpc(
     'consume_quiz_app_attestation_challenge_v1',
     {
       p_event_id: input.eventId,
       p_nonce_hash: hashQuizAttestationValue(input.nonce),
-      p_token_hash: hashQuizAttestationValue(token),
+      p_token_hash: tokenHash,
       p_token_issued_at: input.tokenIssuedAt.toISOString(),
     }
   );

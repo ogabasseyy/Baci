@@ -17,6 +17,7 @@ export interface ProvisionalOwnerRecord {
   provisionalExpiresAtMs?: number;
   checkInRequestId?: string;
   finalizedByAttemptId?: string;
+  finalizedByGeneration?: number;
   rollbackProvisional?: {
     ownerId: string;
     provisionalExpiresAtMs?: number;
@@ -36,7 +37,9 @@ export type EdgeShardClaimRequest =
       checkInRequestId?: string;
       requireProvisionalRequestId?: string;
       finalizeAttemptId?: string;
+      finalizeGeneration?: number;
       expectedFinalizeAttemptId?: string;
+      expectedFinalizeGeneration?: number;
       sealPermanent?: boolean;
       restoreProvisional?: ProvisionalOwnerRecord;
       nowMs?: number;
@@ -96,6 +99,7 @@ export type EdgeShardClaimOutcome =
       reused?: boolean;
       deviceHash?: string;
       normalizedEmailHashes?: string[];
+      finalizingGeneration?: number;
       previousProvisional?: ProvisionalOwnerRecord;
       replacedProvisional?: {
         deviceHashes: string[];

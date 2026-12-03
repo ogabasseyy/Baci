@@ -72,7 +72,10 @@ export async function handleUniqueOwnerClaimInTxn(
           rawExisting !== null &&
           rawExisting.ownerId === req.ownerId &&
           typeof rawExisting.provisionalExpiresAtMs !== 'number' &&
-          rawExisting.finalizedByAttemptId === req.expectedFinalizeAttemptId
+          rawExisting.finalizedByAttemptId === req.expectedFinalizeAttemptId &&
+          (req.expectedFinalizeGeneration === undefined ||
+            rawExisting.finalizedByGeneration ===
+              req.expectedFinalizeGeneration)
         : rawExisting === req.ownerId;
     if (canRestoreFenced) {
       await txn.put(req.key, req.restoreProvisional);
@@ -124,6 +127,17 @@ export async function handleUniqueOwnerClaimInTxn(
         retAt
       );
     }
+    if (
+      typeof req.finalizeGeneration === 'number' &&
+      typeof rawExisting.finalizedByGeneration === 'number' &&
+      req.finalizeGeneration < rawExisting.finalizedByGeneration
+    ) {
+      return conflict(
+        'QUIZ_ADMISSION_CONFLICT',
+        'Finalizer generation was superseded by a newer leader',
+        retAt
+      );
+    }
     const rollbackProvisional = isProvisionalObj
       ? {
           ownerId: rawExisting.ownerId,
@@ -137,6 +151,9 @@ export async function handleUniqueOwnerClaimInTxn(
       ? {
           ownerId: req.ownerId,
           finalizedByAttemptId: req.finalizeAttemptId,
+          ...(typeof req.finalizeGeneration === 'number'
+            ? { finalizedByGeneration: req.finalizeGeneration }
+            : {}),
           ...(rollbackProvisional ? { rollbackProvisional } : {}),
         }
       : req.ownerId;

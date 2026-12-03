@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
 import { rollbackShardOwner } from './edge-admission-purge';
@@ -10,6 +11,8 @@ import { postShardClaim } from './edge-control-state-cache';
 /**
  * Reindexes a customer's email owner shards for a single event on edge, covering
  * both origin-synced and edge-only committed admissions stored in Durable Objects.
+ * Supports two-phase staging (`stageOnly: true`) + `commitFenceRevisionId` /
+ * `rollbackFenceRevisionId` so rejected profile edits leave zero permanent claims.
  */
 export async function reindexCustomerEmailInShards(params: {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
@@ -18,6 +21,8 @@ export async function reindexCustomerEmailInShards(params: {
   normalizedEmailHash?: string;
   clearEmailHash?: string;
   fenceRevisionId?: string;
+  stageOnly?: boolean;
+  commitFenceRevisionId?: string;
   rollbackFenceRevisionId?: string;
   retentionExpiresAtMs: number;
 }): Promise<{ updated: boolean }> {
@@ -26,6 +31,13 @@ export async function reindexCustomerEmailInShards(params: {
   const custShard = `edge-adm-cust:${eventId}:${custHash.slice(0, 2)}`;
   const custKey = `cust:${eventId}:${params.customerId}`;
   const fenceKey = `email_fence:${eventId}:${params.customerId}`;
+  const newEmailShard = params.normalizedEmailHash
+    ? `edge-adm-email:${eventId}:${params.normalizedEmailHash.slice(0, 2)}`
+    : null;
+  const newEmailKey = params.normalizedEmailHash
+    ? `email:${eventId}:${params.normalizedEmailHash}`
+    : null;
+
   if (params.rollbackFenceRevisionId) {
     await postShardClaim(params.getCoordinatorStub, custShard, {
       kind: 'email_fence',
@@ -34,8 +46,18 @@ export async function reindexCustomerEmailInShards(params: {
       normalizedEmailHash: '',
       retentionExpiresAtMs: params.retentionExpiresAtMs,
     });
+    if (newEmailShard && newEmailKey) {
+      await rollbackShardOwner(
+        params.getCoordinatorStub,
+        newEmailShard,
+        newEmailKey,
+        params.customerId,
+        params.rollbackFenceRevisionId
+      ).catch(() => undefined);
+    }
     return { updated: false };
   }
+
   const writeFence = (requireAbsent: boolean) =>
     postShardClaim(params.getCoordinatorStub, custShard, {
       kind: 'email_fence',
@@ -53,7 +75,7 @@ export async function reindexCustomerEmailInShards(params: {
     custKey
   );
   if (!existing?.deviceHash) {
-    await writeFence(true);
+    if (!params.commitFenceRevisionId) await writeFence(true);
     return { updated: false };
   }
   if (existing.provisional) {
@@ -69,7 +91,7 @@ export async function reindexCustomerEmailInShards(params: {
         checkInRequestId: existing.checkInRequestId,
       });
       if (released.released) {
-        await writeFence(true);
+        if (!params.commitFenceRevisionId) await writeFence(true);
         return { updated: false };
       }
     }
@@ -81,16 +103,13 @@ export async function reindexCustomerEmailInShards(params: {
   }
 
   const nowMs = Date.now();
-  const reindexAttemptId = crypto.randomUUID();
-  const newEmailShard = params.normalizedEmailHash
-    ? `edge-adm-email:${eventId}:${params.normalizedEmailHash.slice(0, 2)}`
-    : null;
-  const newEmailKey = params.normalizedEmailHash
-    ? `email:${eventId}:${params.normalizedEmailHash}`
-    : null;
+  const reindexAttemptId =
+    params.commitFenceRevisionId ??
+    params.fenceRevisionId ??
+    crypto.randomUUID();
 
   let newEmailCreated = false;
-  if (newEmailShard && newEmailKey) {
+  if (newEmailShard && newEmailKey && !params.commitFenceRevisionId) {
     const claim = await postShardClaim(
       params.getCoordinatorStub,
       newEmailShard,
@@ -108,6 +127,11 @@ export async function reindexCustomerEmailInShards(params: {
       }
     );
     newEmailCreated = Boolean(claim.created);
+  }
+
+  if (params.stageOnly) {
+    await writeFence(false);
+    return { updated: false };
   }
 
   try {
@@ -166,4 +190,80 @@ export async function reindexCustomerEmailInShards(params: {
   }
   await writeFence(false).catch(() => undefined);
   return { updated: true };
+}
+
+/** Records single-use Firebase App Check token consumption in the shared edge replay ledger. */
+export async function consumeAttestationTokenInShard(params: {
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch };
+  tokenHash: string;
+  tokenIssuedAtMs: number;
+  nowMs?: number;
+}): Promise<{ consumed: true }> {
+  const tokenBucket = Math.floor(params.tokenIssuedAtMs / 86_400_000);
+  await postShardClaim(
+    params.getCoordinatorStub,
+    `edge-att-tok:${tokenBucket}:${params.tokenHash.slice(0, 2)}`,
+    {
+      kind: 'single_use',
+      key: `att_tok:${params.tokenHash}`,
+      nowMs: params.nowMs ?? Date.now(),
+      conflictCode: 'QUIZ_APP_ATTESTATION_REQUIRED',
+      conflictMessage: 'Limited-use App Check token has already been used',
+    }
+  );
+  return { consumed: true };
+}
+
+const hex64 = z
+  .string()
+  .trim()
+  .regex(/^[0-9a-f]{64}$/i)
+  .transform((s) => s.toLowerCase());
+const shortId = z.string().trim().min(1).max(128);
+
+const reindexEmailSchema = z.object({
+  action: z.literal('reindex_email'),
+  eventId: z.string().trim().uuid(),
+  customerId: shortId,
+  normalizedEmailHash: hex64.optional(),
+  clearEmailHash: hex64.optional(),
+  fenceRevisionId: shortId.optional(),
+  stageOnly: z.boolean().optional(),
+  commitFenceRevisionId: shortId.optional(),
+  rollbackFenceRevisionId: shortId.optional(),
+  retentionExpiresAtMs: z.number().finite().positive(),
+});
+
+const attestationTokenSchema = z.object({
+  action: z.literal('consume_attestation_token'),
+  tokenHash: hex64,
+  tokenIssuedAtMs: z.number().finite().nonnegative(),
+});
+
+export async function tryHandleEmailOrAttestationSync(
+  rawBody: unknown,
+  getCoordinatorStub: (name: string) => { fetch: typeof fetch },
+  jsonResponse: (data: unknown, status?: number) => Response
+): Promise<Response | null> {
+  const att = attestationTokenSchema.safeParse(rawBody);
+  if (att.success) {
+    return jsonResponse({
+      ok: true,
+      ...(await consumeAttestationTokenInShard({
+        getCoordinatorStub,
+        ...att.data,
+      })),
+    });
+  }
+  const reindex = reindexEmailSchema.safeParse(rawBody);
+  if (reindex.success) {
+    return jsonResponse({
+      ok: true,
+      ...(await reindexCustomerEmailInShards({
+        getCoordinatorStub,
+        ...reindex.data,
+      })),
+    });
+  }
+  return null;
 }

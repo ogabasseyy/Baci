@@ -44,6 +44,7 @@ export interface StoredEdgeAdmission {
   provisionalExpiresAtMs?: number;
   finalizingAttemptId?: string;
   finalizingExpiresAtMs?: number;
+  finalizingGeneration?: number;
 }
 
 export type EdgeAdmissionOutcome =

@@ -56,7 +56,7 @@ describe('reindexCustomerEmailOnQuizEdge', () => {
       async () => new Response(JSON.stringify({ ok: true, updated: true }))
     );
 
-    await reindexCustomerEmailOnQuizEdge({
+    const res = await reindexCustomerEmailOnQuizEdge({
       supabase: { from: () => chain } as unknown as SupabaseClient,
       merchantId: 'merch-1',
       customerId: 'cust-1',
@@ -65,6 +65,7 @@ describe('reindexCustomerEmailOnQuizEdge', () => {
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
 
+    expect(res.ok).toBe(true);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({
@@ -74,8 +75,20 @@ describe('reindexCustomerEmailOnQuizEdge', () => {
       normalizedEmailHash: hashNormalizedQuizEmail('new@example.com'),
       clearEmailHash: hashNormalizedQuizEmail('old@example.com'),
       fenceRevisionId: expect.any(String),
+      stageOnly: true,
       retentionExpiresAtMs:
         Date.parse('2026-12-10T10:00:00.000Z') + 7 * 24 * 60 * 60 * 1000,
+    });
+    await res.commit();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(
+      JSON.parse(
+        String((fetchImpl.mock.calls[1] as [string, RequestInit])[1].body)
+      )
+    ).toMatchObject({
+      action: 'reindex_email',
+      eventId: '11111111-1111-4111-8111-111111111111',
+      commitFenceRevisionId: expect.any(String),
     });
   });
 

@@ -214,6 +214,7 @@ export async function PATCH(
       }
     }
 
+    let commitEdgeEmailFence: (() => Promise<void>) | null = null;
     let rollbackEdgeEmailFence: (() => Promise<void>) | null = null;
     if (body.email !== undefined) {
       const reindexResult = await reindexCustomerEmailOnQuizEdge({
@@ -232,6 +233,7 @@ export async function PATCH(
           { status: 503 }
         );
       }
+      commitEdgeEmailFence = reindexResult.commit;
       rollbackEdgeEmailFence = reindexResult.rollback;
     }
 
@@ -263,6 +265,7 @@ export async function PATCH(
       );
     }
 
+    await commitEdgeEmailFence?.();
     return NextResponse.json({ customer });
   } catch {
     return NextResponse.json(

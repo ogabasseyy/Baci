@@ -71,10 +71,12 @@ export async function handleFinalizeAdmissionInTxn(
           retAt
         );
       }
+      const nextGeneration = (existing.finalizingGeneration ?? 0) + 1;
       await txn.put(req.key, {
         ...existing,
         finalizingAttemptId: req.finalizeAttemptId,
         finalizingExpiresAtMs: nowMs + req.claimFinalizerLeaseMs,
+        finalizingGeneration: nextGeneration,
       });
       return {
         outcome: {
@@ -82,6 +84,7 @@ export async function handleFinalizeAdmissionInTxn(
           admissionId: existing.admissionId,
           deviceHash: existing.deviceHash,
           normalizedEmailHashes: activeEmailHashes,
+          finalizingGeneration: nextGeneration,
         },
         mutated: true,
         previousValue: existing,

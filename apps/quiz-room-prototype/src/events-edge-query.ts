@@ -251,31 +251,28 @@ async function loadSchedule(
       }
       snapshot = kvResult.snapshot;
     } else {
-      const res = await deps
-        .getCoordinatorStub(stubKey)
-        .fetch('https://coord.internal/internal/events-snapshot-raw', {
-          method: 'GET',
-        });
+      let res: Response;
+      try {
+        res = await deps
+          .getCoordinatorStub(stubKey)
+          .fetch('https://coord.internal/internal/events-snapshot-raw', {
+            method: 'GET',
+          });
+      } catch {
+        return coordinatorUnavailable(deps);
+      }
       if (res.status === 404) {
         const headers = new Headers(res.headers);
         for (const [name, value] of Object.entries(scheduleRetryHeaders))
           headers.set(name, value);
         return new Response(res.body, { status: res.status, headers });
       }
-      if (!res.ok) return res;
+      if (!res.ok) return coordinatorUnavailable(deps);
       snapshot = parseStoredEventsSnapshot(
         await res.json().catch(() => undefined),
         stubKey
       );
-      if (!snapshot)
-        return deps.jsonResponse(
-          {
-            error: 'Invalid coordinator schedule',
-            code: 'QUIZ_SNAPSHOT_UNAVAILABLE',
-          },
-          503,
-          scheduleRetryHeaders
-        );
+      if (!snapshot) return coordinatorUnavailable(deps);
       if (!isEventsSnapshotFresh(snapshot, nowMs)) {
         return deps.jsonResponse(
           {
@@ -290,4 +287,15 @@ async function loadSchedule(
     cacheRawSnapshot(stubKey, snapshot, nowMs);
   }
   return snapshot;
+}
+
+function coordinatorUnavailable(deps: EventsReaderDeps) {
+  return deps.jsonResponse(
+    {
+      error: 'Coordinator schedule unavailable',
+      code: 'QUIZ_SNAPSHOT_UNAVAILABLE',
+    },
+    503,
+    scheduleRetryHeaders
+  );
 }

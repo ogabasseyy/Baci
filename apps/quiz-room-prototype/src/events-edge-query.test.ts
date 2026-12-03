@@ -32,6 +32,8 @@ describe('events-edge-query', () => {
   it.each([
     'corrupt',
     'misbound',
+    'upstream failure',
+    'transport failure',
   ])('rejects %s coordinator snapshots with retry guidance', async (mode) => {
     const merchantId = '22222222-2222-4222-8222-222222222222';
     const ticket = await signAdmissionTicket(
@@ -64,6 +66,9 @@ describe('events-edge-query', () => {
             if (String(input).includes('/internal/control-state'))
               return Response.json({ deletedCustomerIds: [] });
             if (key.endsWith(merchantId)) return Response.json(snapshot);
+            if (mode === 'upstream failure')
+              return new Response('unavailable', { status: 502 });
+            if (mode === 'transport failure') throw new Error('network');
             return mode === 'corrupt'
               ? new Response('{')
               : Response.json({ ...snapshot, merchantSlug: 'other' });

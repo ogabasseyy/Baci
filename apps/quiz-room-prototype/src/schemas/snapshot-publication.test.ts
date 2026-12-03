@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { snapshotPublicationSchema } from './snapshot-publication';
 
 const snapshot = {
-  merchantId: 'm',
+  merchantId: '22222222-2222-4222-8222-222222222222',
   events: [{ id: 'event', status: 'active', title: 'Quiz' }],
 };
 
@@ -21,6 +21,7 @@ it.each([
   null,
   {},
   { ...snapshot, merchantId: ' ' },
+  { ...snapshot, merchantId: 'bad:key' },
   { ...snapshot, events: [{ id: 'event' }] },
   {
     ...snapshot,

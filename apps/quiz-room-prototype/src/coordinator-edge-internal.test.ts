@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MERCHANT_ID } from '../test/fixtures/events-kv';
 import { EventCoordinatorEngine } from './coordinator';
 import {
   type CoordinatorEdgeStorageLike,
@@ -45,7 +46,7 @@ describe('handleCoordinatorEdgeInternalRoute', () => {
       storage,
       eventsSnapshotWriter: new CoordinatorEventsSnapshotWriter(
         storage,
-        'events-snapshot:id:m-1'
+        `events-snapshot:id:${MERCHANT_ID}`
       ),
       engine,
       ensureAlarmForEvent: vi.fn(async () => undefined),
@@ -84,7 +85,7 @@ describe('handleCoordinatorEdgeInternalRoute', () => {
       new Request('https://coord.internal/internal/events-snapshot', {
         method: 'POST',
         body: JSON.stringify({
-          merchantId: 'm-1',
+          merchantId: MERCHANT_ID,
           sourceUpdatedAtMs: 5_000,
           events: [],
         }),
@@ -98,7 +99,7 @@ describe('handleCoordinatorEdgeInternalRoute', () => {
       new Request('https://coord.internal/internal/events-snapshot', {
         method: 'POST',
         body: JSON.stringify({
-          merchantId: 'm-1',
+          merchantId: MERCHANT_ID,
           sourceUpdatedAtMs: 4_000,
           events: [],
         }),

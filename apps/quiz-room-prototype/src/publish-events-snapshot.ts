@@ -11,6 +11,7 @@ import {
   eventsSnapshotSlugKey,
   parseStoredEventsSnapshot,
 } from './events-kv-store';
+import { scheduleMerchantIdSchema } from './schemas/schedule-merchant-id';
 import { snapshotReceiptSchema } from './schemas/snapshot-receipt';
 import { verifyInternalCoordinatorAuth } from './ticket';
 
@@ -39,6 +40,12 @@ export async function publishEventsSnapshot(
     await deps.readJsonBody(request),
     Date.now()
   );
+  if (!scheduleMerchantIdSchema.safeParse(snapshot.merchantId).success)
+    throw new QuizRoomError(
+      'QUIZ_INVALID_INPUT',
+      'A merchant UUID is required',
+      400
+    );
   const writeAlias = (key: string, value: QuizEventsSnapshot) =>
     deps
       .getCoordinatorStub(key)

@@ -179,6 +179,89 @@ describe('createNewOrderCustomerActions', () => {
     });
   });
 
+  const customerWithSavedAddresses = {
+    id: 'customer-1',
+    address: null,
+    city: 'Stale city',
+    latitude: 6.6,
+    longitude: 3.35,
+    company_name: null,
+    customer_type: 'individual' as const,
+    email: null,
+    first_name: 'Ada',
+    full_name: 'Ada Merchant',
+    last_name: 'Merchant',
+    phone: '08030000000',
+    saved_addresses: [
+      null,
+      { is_default: false, address: '1 Other Street' },
+      {
+        is_default: true,
+        address: '12 Example Road',
+        city: 'Port Harcourt',
+        state: 'Rivers',
+        country: 'Nigeria',
+        postal_code: '500102',
+      },
+    ],
+  };
+
+  it('uses the default saved delivery address when the profile street is blank', () => {
+    const setCustomer = vi.fn();
+    makeActions({ setCustomer }).handleSelectCustomer(
+      customerWithSavedAddresses
+    );
+
+    expect(setCustomer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: '12 Example Road',
+        city: 'Port Harcourt',
+        state: 'Rivers',
+        country: 'Nigeria',
+        postalCode: '500102',
+        latitude: undefined,
+        longitude: undefined,
+      })
+    );
+  });
+
+  it('keeps a complete profile address ahead of the saved-address fallback', () => {
+    const setCustomer = vi.fn();
+    makeActions({ setCustomer }).handleSelectCustomer({
+      ...customerWithSavedAddresses,
+      address: '9 Profile Road',
+      city: 'Ikeja',
+      state: 'Lagos',
+    });
+    expect(setCustomer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: '9 Profile Road',
+        city: 'Ikeja',
+        state: 'Lagos',
+      })
+    );
+  });
+
+  it('keeps a delivery address entered by staff ahead of the saved address', () => {
+    const setCustomer = vi.fn();
+    makeActions({
+      setCustomer,
+      newCustomer: {
+        ...createEmptyNewCustomerDraft(),
+        address: '7 New Street',
+        city: 'Abuja',
+        state: 'FCT',
+      },
+    }).handleSelectCustomer(customerWithSavedAddresses, true);
+    expect(setCustomer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: '7 New Street',
+        city: 'Abuja',
+        state: 'FCT',
+      })
+    );
+  });
+
   it.each([
     ['12 Allen Avenue', 'Ikeja', 'Lagos', 6.6, 3.35],
     [' 12 allen avenue, ', 'Ikeja', 'Lagos', 6.6, 3.35],

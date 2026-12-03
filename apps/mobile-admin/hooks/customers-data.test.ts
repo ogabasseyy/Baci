@@ -90,6 +90,27 @@ describe('customers-data', () => {
     });
   });
 
+  it('loads saved addresses only when requested for order entry', async () => {
+    await fetchCustomers('merchant-1');
+    await fetchCustomers('merchant-1', 0, { includeSavedAddresses: true });
+
+    expect(
+      mocks.calls.filter(({ method }) => method === 'customers.select')
+    ).toEqual([
+      {
+        method: 'customers.select',
+        args: ['id, merchant_id, full_name', { count: 'exact' }],
+      },
+      {
+        method: 'customers.select',
+        args: [
+          'id, merchant_id, full_name, saved_addresses',
+          { count: 'exact' },
+        ],
+      },
+    ]);
+  });
+
   it('filters by customer type when a type segment is active', async () => {
     await fetchCustomers('merchant-1', 0, { customerType: 'company' });
 

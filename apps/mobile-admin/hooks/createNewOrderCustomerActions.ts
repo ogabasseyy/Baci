@@ -13,6 +13,7 @@ import type {
   SelectableCustomer,
 } from '@/components/orders/new-order.types';
 import { normalizeStreetAddressForComparison } from '@/lib/normalize-street-address';
+import { resolveNewOrderCustomerAddress } from '@/lib/resolve-new-order-customer-address';
 import {
   sanitizeAddress,
   sanitizeCustomerName,
@@ -104,9 +105,10 @@ export function createNewOrderCustomerActions({
   };
 
   const handleSelectCustomer = (
-    item: SelectableCustomer,
+    selectedCustomer: SelectableCustomer,
     keepEnteredAddress = false
   ) => {
+    const item = resolveNewOrderCustomerAddress(selectedCustomer);
     const entered = keepEnteredAddress
       ? normalizeNewCustomerDraft(newCustomer)
       : null;
@@ -201,7 +203,7 @@ export function createNewOrderCustomerActions({
         let query = supabase
           .from('customers')
           .select(
-            'id, customer_type, company_name, full_name, first_name, last_name, email, phone, address, city, state, zip_code, country, country_code, latitude, longitude'
+            'id, customer_type, company_name, full_name, first_name, last_name, email, phone, address, city, state, zip_code, country, country_code, latitude, longitude, saved_addresses'
           )
           .eq('merchant_id', merchantId)
           .is('deleted_at', null);

@@ -134,6 +134,20 @@ export function toCompleteOrderGiglReceiver(
   };
 }
 
+export function getOrderGiglAddressSaveError(
+  draft: Partial<OrderGiglReceiver>
+) {
+  if (toCompleteOrderGiglReceiver(draft)) return null;
+
+  const missing = [
+    !draft.address?.trim() && 'the street address',
+    !draft.phone?.trim() && 'the recipient phone',
+    !draft.city?.trim() && 'the city',
+    !draft.state?.trim() && 'the state',
+  ].find(Boolean);
+  return `Enter ${missing} to get a quote.`;
+}
+
 export function isOrderGiglQuoteFresh(quote: OrderGiglQuote, now = Date.now()) {
   const expiry = new Date(quote.expiresAt).getTime();
   return Number.isFinite(expiry) && expiry - now > GIGL_CONFIRMATION_SAFETY_MS;

@@ -100,6 +100,7 @@ export type SelectableCustomer = Pick<
   | 'email'
   | 'phone'
   | 'address'
+  | 'saved_addresses'
 > & {
   city?: string | null;
   state?: string | null;

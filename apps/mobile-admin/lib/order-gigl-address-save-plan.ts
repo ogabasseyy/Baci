@@ -11,13 +11,14 @@ export interface OrderGiglStoredAddressSource {
   tracking_number?: string | null;
 }
 
-export function canEditOrderGiglAddress(order: OrderGiglStoredAddressSource) {
-  return (
-    !order.shipment_id &&
-    !order.tracking_number &&
-    order.shipping_funding_source !== 'customer_checkout' &&
-    (!order.selected_quote_id ||
-      order.shipping_funding_source === 'merchant_wallet')
+export function canEditOrderGiglAddress(order?: OrderGiglStoredAddressSource) {
+  return Boolean(
+    order &&
+      !order.shipment_id &&
+      !order.tracking_number &&
+      order.shipping_funding_source !== 'customer_checkout' &&
+      (!order.selected_quote_id ||
+        order.shipping_funding_source === 'merchant_wallet')
   );
 }
 

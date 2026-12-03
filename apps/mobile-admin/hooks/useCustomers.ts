@@ -9,17 +9,17 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
-import { fetchCustomerStats, fetchCustomers } from './customers-data';
+import {
+  type CustomerFilters,
+  fetchCustomerStats,
+  fetchCustomers,
+} from './customers-data';
 import { useMerchant } from './useMerchant';
 
 export type { Customer } from './customers-data';
 export { useCreateCustomer } from './useCreateCustomer';
 
-export function useCustomers(filters?: {
-  customerType?: 'individual' | 'company';
-  search?: string;
-  sortBy?: 'recent' | 'orders' | 'spent' | 'alpha';
-}) {
+export function useCustomers(filters?: CustomerFilters) {
   const { merchant } = useMerchant();
   const merchantId = merchant?.id;
 

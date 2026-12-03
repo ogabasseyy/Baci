@@ -12,11 +12,11 @@ import {
 } from '@/lib/order-gigl-shipping';
 import { bindOrderGiglShippingAppState } from '@/lib/order-gigl-shipping-app-state';
 import {
+  getOrderGiglAddressSaveError,
   getOrderGiglAddressSignature,
   invalidateOrderGiglFundingQueries,
   type OrderGiglShippingParams,
   type OrderGiglShippingState,
-  toCompleteOrderGiglReceiver,
   toOrderGiglWalletState,
 } from '@/lib/order-gigl-shipping-state';
 import { getOrderGiglWalletShortfall } from './getOrderGiglWalletShortfall';
@@ -61,11 +61,8 @@ export function useOrderGiglShipping({
     missingFields,
     setMissingFields,
   } = addressEditor;
-  const canEditAddress = Boolean(
-    storedOrder &&
-      canEditOrderGiglAddress(storedOrder) &&
-      !wallet?.boundChargeRecovery
-  );
+  const canEditAddress =
+    canEditOrderGiglAddress(storedOrder) && !wallet?.boundChargeRecovery;
   const requester = useOrderGiglQuoteRequester({
     addressRef,
     previewCacheScope,
@@ -115,15 +112,10 @@ export function useOrderGiglShipping({
   ) => {
     if (!enabledRef.current || !orderId) return null;
     if (editingAddressRef.current && !saveAddress) return null;
-    const draft = addressRef.current;
-    if (saveAddress && !toCompleteOrderGiglReceiver(draft)) {
-      const missing = [
-        !draft.address?.trim() && 'the street address',
-        !draft.phone?.trim() && 'the recipient phone',
-        !draft.city?.trim() && 'the city',
-        !draft.state?.trim() && 'the state',
-      ].find(Boolean);
-      setError(`Enter ${missing} to get a quote.`);
+    const addressError =
+      saveAddress && getOrderGiglAddressSaveError(addressRef.current);
+    if (addressError) {
+      setError(addressError);
       return null;
     }
     if (saveAddress) editingAddressRef.current = true;

@@ -55,6 +55,7 @@ describe('useNewOrderLookupData', () => {
     expect(mocks.useCustomers).toHaveBeenCalledWith({
       search: 'Ada',
       sortBy: 'alpha',
+      includeSavedAddresses: true,
     });
     expect(mocks.useProductPicker).toHaveBeenCalledWith('phone');
     expect(mocks.useProductPickerVariants).toHaveBeenCalledWith(

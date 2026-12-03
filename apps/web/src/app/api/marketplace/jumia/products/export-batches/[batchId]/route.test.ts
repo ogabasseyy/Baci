@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerCachedStreamTests } from './cached-stream-test-support';
+import { registerCachedStreamTests } from './cached-stream.test-support';
 
 type ApiAuthModule = typeof import('@/lib/api-auth');
 type MerchantForApiRequestModule =

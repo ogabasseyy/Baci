@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerScopedRpcTests } from './scoped-rpc-test-support';
+import { registerScopedRpcTests } from './scoped-rpc.test-support';
 
 type ApiAuthModule = typeof import('@/lib/api-auth');
 type MerchantForApiRequestModule =

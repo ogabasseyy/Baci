@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T19:35:27+00:00",
-  "source_revision": "058c1c55f826c5c42e504d380e7468d6deca0e3e",
-  "evidence_digest": "a27a33f4b1edfd0daea46d8cfdb0247d758a7a480dd0b8e52b66a2259cc2b621",
-  "claims_digest": "ae17f59f3fc3fced81d54c4311e82dd95a1e02373d39dab40c1d02f9c968e1d7",
-  "review_scope": "Source evidence only. Re-reviewed the bounded Builder pilot and the shared browser-context check on the private preview Worker and origin listener. Retains the Pay on Delivery rules and the shared invoice and receipt layout review from main. Deployed ChatGPT access requires separate verification. No production capability promotion.",
+  "reviewed_at": "2026-12-03T19:42:59+00:00",
+  "source_revision": "281fb97c6ce2f8b4f4212f5a15946fcd4cffb21f",
+  "evidence_digest": "30d91b692825456d85d183a1fc6cc1adf71286cdc06c72ff2cb3565bc9289548",
+  "claims_digest": "a8fb10712f89a22dce568e0a45b8d0773e36e0426f628874eae976dbb6c49526",
+  "review_scope": "Source evidence only. Re-reviewed the bounded Builder pilot, private preview browser context and opaque-origin subresource CORS, and upstream OAuth actor and code binding. Retains the Pay on Delivery rules and shared invoice and receipt layout review from main. Deployed ChatGPT access requires separate verification. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
@@ -241,7 +241,7 @@
       "title": "Full-code storefront MCP foundations",
       "status": "code_evidenced",
       "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email. Authorized owners can edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping.",
-      "limitations": "The pilot requires explicit activation, configured OAuth, scoped data access, isolated runner and verifier services, and a dedicated HTTPS preview relay. Both relay entry points check browser request context, and the origin also requires the relay key and an active preview ticket. New-merchant onboarding requires a configured single enrollment with an exact email and enrollment start time, and the verifier must use the same enrollment ID with its restricted database check. The pilot MCP tools exclude store creation, applying drafts, publishing, rollback, orders, payments, and Baci AI. Private store creation happens in onboarding and excludes adoption of any existing store. Source and synthetic tests do not establish deployed ChatGPT access, general merchant availability, or field Core Web Vitals.",
+      "limitations": "The pilot requires explicit activation, configured OAuth, scoped data access, isolated runner and verifier services, and a dedicated HTTPS preview relay. Both relay entry points check browser request context, and the origin also requires the relay key and an active preview ticket. Sandboxed private-preview subresource CORS permits the opaque origin only. New-merchant onboarding requires a configured single enrollment with an exact email and enrollment start time, and the verifier must use the same enrollment ID with its restricted database check. The pilot MCP tools exclude store creation, applying drafts, publishing, rollback, orders, payments, and Baci AI. Private store creation happens in onboarding and excludes adoption of any existing store. Source and synthetic tests do not establish deployed ChatGPT access, general merchant availability, or field Core Web Vitals.",
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-tools.ts",
         "apps/web/src/lib/builder-gateway/pilot.ts",

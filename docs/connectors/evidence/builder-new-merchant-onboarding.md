@@ -13,6 +13,33 @@ synthetic owner and store still available through their existing flow.
 | Independent verifier | The loopback verifier accepted the exact enrolled actor and store and denied a cross-store request. Isolated PostgreSQL checked the boolean function and verified that the verifier role has no direct SELECT on the broker connection table. The runtime configuration test confirms only the enrollment ID is copied to the verifier. |
 | Private preview relay | The Worker and runner delivery tests passed for path-specific MIME enforcement and the sandbox document headers. |
 
+## Preview CORS and OAuth binding recheck
+
+Reviewed at `281fb97c6ce2f8b4f4212f5a15946fcd4cffb21f`. Sandboxed private preview resources
+grant CORS to the opaque origin only. The embedder keeps its existing ability
+to frame the document. The Worker forwards Fetch Metadata as present, without
+serializing absent headers. Focused OAuth tests cover rejecting a callback when
+the ID and access tokens identify different actors, refusing a remote grant,
+and binding the code exchange to the configured upstream client.
+
+From the repository root, 17 Worker cases and six runner delivery cases passed.
+
+```sh
+node --test apps/builder-execution-proxy/worker.preview-fetch-context.test.mjs \
+  apps/builder-execution-proxy/worker.request-context.test.mjs \
+  apps/builder-execution-proxy/worker.upstream-response.test.mjs
+pnpm --filter @baci/web exec vitest run --maxWorkers=1 \
+  --config vitest.experience-runner.config.ts \
+  tools/experience-runner/preview-delivery.test.ts
+```
+
+From `apps/web/tools/builder-auth`, all 13 focused OAuth cases passed.
+
+```sh
+node --test --test-concurrency=1 onboarding-interaction.node.test.ts \
+  onboarding-receipt.node.test.ts upstream-client.node.test.ts
+```
+
 ## Private preview relay recheck
 
 Reviewed at `1b638e0e0ac92c30215ebbef4c66495656bf9775`. The Worker forwards the validated Fetch Metadata

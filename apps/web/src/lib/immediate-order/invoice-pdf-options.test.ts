@@ -8,12 +8,28 @@ vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
   loadPublicProformaPolicyLinks: vi.fn(),
 }));
 
-const invoice = {
+const invoice: InvoiceData = {
+  invoice_number: 'INV-001',
   issue_date: new Date('2026-12-03T09:00:00Z'),
   invoice_type_code: '325',
+  currency: 'NGN',
+  merchant: {
+    business_name: 'Example Store',
+    vat_registration_status: 'unregistered',
+    vat_rate: 0,
+  },
+  customer: { name: 'Example Customer' },
+  items: [],
   payment_terms: 'Payment due in seven days',
   tax_subtotals: [],
-} as InvoiceData;
+  subtotal: 0,
+  tax_exclusive_amount: 0,
+  tax_amount: 0,
+  tax_inclusive_amount: 0,
+  shipping_fee: 0,
+  discount_amount: 0,
+  total: 0,
+};
 
 beforeEach(() => vi.resetAllMocks());
 

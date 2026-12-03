@@ -72,3 +72,25 @@ it('rejects cancellation from a shadowed request', () => {
     .replace('    });', '    }); }');
   expect(checkDestination(shadowed)).toBe(false);
 });
+
+it.each([
+  "'staging'",
+  'getJumiaEnvironment()',
+  'request.headers.get("x-environment")',
+  'process.env.OTHER_ENVIRONMENT',
+  'process.env.JUMIA_ENVIRONMENT ?? "staging"',
+])('rejects environment %s in place of the explicit server setting', (environment) => {
+  expect(
+    checkDestination(
+      destination.replace('process.env.JUMIA_ENVIRONMENT', environment)
+    )
+  ).toBe(false);
+});
+
+it('rejects a local process object shadowing the explicit server setting', () => {
+  const source = destination.replace(
+    'const auth',
+    'const process = { env: { JUMIA_ENVIRONMENT: request.environment } }; const auth'
+  );
+  expect(checkDestination(source)).toBe(false);
+});

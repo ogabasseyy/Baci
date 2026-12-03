@@ -1,5 +1,6 @@
 import ts from '@typescript/typescript6';
 import { analyticsDeliveryModuleGraph } from './analytics-delivery-module-graph';
+import { frozenRouteHashFinding } from './event-pipeline-boundary-hash';
 import { eventPipelineProductionSurface } from './event-pipeline-production-surface';
 import { jumiaR3IssuerInspection } from './jumia-r3-issuer-inspection';
 import { jumiaR3QuotaPermitUse } from './jumia-r3-quota-permit-use';
@@ -22,6 +23,13 @@ const selection = 'isJumiaFreshOAuthShopQuotaSelected';
 const freshExports = [discovery, selection];
 const freshSpecifier = '@/lib/jumia/jumia-fresh-oauth-shops';
 const localQuotaSpecifier = './jumia-quota-client';
+
+// Reviewed Q1 source from 24aaeecde4: pin the auth, selection, exchange and
+// discovery as one flow. Repin only after reviewing changes to that flow.
+const oauthFlowReceipts = new Map([
+  [browser, 'bce97d6e21754212c15d98aa352fd8797b1cc91505784773599d7ef62b30a7b2'],
+  [mobile, '43a0ac898c0a61ad4363a831862dcb979333b1cd3e65fd75e03befb8cdef8b1e'],
+]);
 
 type Edge = Readonly<{
   target: string;
@@ -160,16 +168,21 @@ function hasExactRelayExport(file: ts.SourceFile, alias: string): boolean {
 function checkSource(file: ts.SourceFile, freshPresent: boolean, add: Report) {
   const path = file.fileName;
   if (!targets.has(path)) return;
-  if (jumiaR3IssuerInspection.hasUseClient(file))
+  if (
+    jumiaR3IssuerInspection.hasUseClient(file) ||
+    ((path === browser || path === fresh) &&
+      eventPipelineProductionSurface.isIndependent(path, file.text))
+  )
     add('unexpected runtime entrypoint');
+  const receipt = oauthFlowReceipts.get(path);
+  if (receipt && frozenRouteHashFinding(path, file.text, receipt))
+    add('unreviewed OAuth quota flow');
   const entry = approvedRoutes.get(path);
   if (entry && !jumiaR3IssuerInspection.exactExports(file, entry))
     add('unreviewed export');
   const relay = browserRelays.get(path);
   if (relay && !hasExactRelayExport(file, relay)) add('unreviewed export');
   if (path === fresh) {
-    if (eventPipelineProductionSurface.isIndependent(path, file.text))
-      add('unexpected runtime entrypoint');
     if (
       !file.statements.some(
         (node) =>
@@ -197,6 +210,8 @@ function checkSource(file: ts.SourceFile, freshPresent: boolean, add: Report) {
   }
   const edge = edges.get(path);
   if (!edge) return;
+  if (edge === freshEdge && !freshPresent)
+    add('fresh quota transport is missing');
   const count = file.statements.filter((node) =>
     matchesImport(node, edge)
   ).length;
@@ -206,13 +221,12 @@ function checkSource(file: ts.SourceFile, freshPresent: boolean, add: Report) {
     path === destination &&
     (file.text.includes(retainedDestinationMethod) ||
       file.text.includes('retainedDestinationQuotaEnabled'));
-  if (
-    count > 1 ||
-    ((path === fresh ||
-      destinationUsesQuota ||
-      (freshPresent && (edge === freshEdge || browserRelays.has(path)))) &&
-      count !== 1)
-  )
+  const requiresImport =
+    path === fresh ||
+    edge === freshEdge ||
+    relay !== undefined ||
+    destinationUsesQuota;
+  if (count > 1 || (requiresImport && count !== 1))
     add('expected one exact static quota capability import');
   if (
     (path === fresh || (path === destination && count > 0)) &&

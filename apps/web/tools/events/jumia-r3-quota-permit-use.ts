@@ -74,6 +74,26 @@ function authorizesDestination(
   );
 }
 
+function explicitDestinationEnvironment(
+  checker: ts.TypeChecker,
+  expression: ts.Expression
+): boolean {
+  if (
+    !ts.isPropertyAccessExpression(expression) ||
+    expression.questionDotToken ||
+    expression.name.text !== 'JUMIA_ENVIRONMENT'
+  )
+    return false;
+  const env = expression.expression;
+  return (
+    ts.isPropertyAccessExpression(env) &&
+    !env.questionDotToken &&
+    env.name.text === 'env' &&
+    identifier(env.expression, 'process') &&
+    !checker.getSymbolAtLocation(env.expression)
+  );
+}
+
 function destinationUse(
   file: ts.SourceFile,
   node: ts.Identifier,
@@ -102,7 +122,9 @@ function destinationUse(
     options.properties.length === 3 &&
     options.properties.some(
       (entry) =>
-        ts.isPropertyAssignment(entry) && identifier(entry.name, 'environment')
+        ts.isPropertyAssignment(entry) &&
+        identifier(entry.name, 'environment') &&
+        explicitDestinationEnvironment(checker, entry.initializer)
     ) &&
     options.properties.some(
       (entry) =>

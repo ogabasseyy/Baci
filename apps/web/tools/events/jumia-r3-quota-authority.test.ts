@@ -32,18 +32,16 @@ const destinationSource = `${quotaImport}
     const client = auth.client;
     return client.getRetainedDestinationShops({ environment: process.env.JUMIA_ENVIRONMENT, signal: request.signal, reserveVendorSlot: ${reserve} });
   }`;
-const issuerSource = () =>
-  readFileSync(
-    new URL('../../src/lib/jumia/jumia-quota-client.ts', import.meta.url),
-    'utf8'
-  );
+const readSource = (path: string) =>
+  readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8');
+const issuerSource = () => readSource(quota);
 
 function sources(): Map<string, string> {
   return new Map([
     [quota, issuerSource()],
     [fresh, freshSource],
-    [callback, `${freshImport} export function GET() {}`],
-    [mobile, `${freshImport} export function POST() {}`],
+    [callback, readSource(callback)],
+    [mobile, readSource(mobile)],
     [destination, destinationSource],
     [
       `${api}/callback/runtime.ts`,
@@ -70,10 +68,7 @@ it('accepts only the exact reviewed transports as new retained quota consumers',
 
 it('accepts the quota graph from the real source files', () => {
   const files = new Map(
-    [...sources().keys()].map((path) => [
-      path,
-      readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8'),
-    ])
+    [...sources().keys()].map((path) => [path, readSource(path)])
   );
   expect(jumiaR3AuthorityFindings(files)).toEqual([]);
 });

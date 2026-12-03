@@ -1,7 +1,7 @@
 # Bounded builder onboarding evidence
 
 Reviewed 3 December 2026 at source revision
-`cecb8e7f48113db6f5269cefdcc7a3eba058ac32`. This evidence covers the optional
+`318ddda20accf7accb218169d3431037024a772c`. This evidence covers the optional
 private pilot enrollment for one configured synthetic address, with the existing
 synthetic owner and store still available through their existing flow.
 
@@ -10,6 +10,8 @@ synthetic owner and store still available through their existing flow.
 | Broker interaction and signed receipt | Unit cases passed for one approval, denial, expired and replayed proofs, wrong binding, and reconnect under fresh OAuth state. |
 | Local PostgreSQL and real broker OIDC server | Integration cases passed for atomic storage of the receipt and replay marker, failure recovery, enrollment, decline, reconnect and bound code exchange. The harness uses synthetic upstream identity and exchange fixtures. |
 | Web enrollment and private store provisioning | Focused cases passed for the web enrollment flow, first-store eligibility, private draft RPC input, recovery after an interrupted response or retirement, and exact gateway and preview ownership. The application tests use controlled Auth and RPC fixtures. |
+| Independent verifier | The loopback verifier accepted the exact enrolled actor and store and denied a cross-store request. Isolated PostgreSQL checked the boolean function and verified that the verifier role has no direct SELECT on the broker connection table. The runtime configuration test confirms only the enrollment ID is copied to the verifier. |
+| Private preview relay | The Worker and runner delivery tests passed for path-specific MIME enforcement and the sandbox document headers. |
 
 ## Reproduce
 
@@ -22,22 +24,37 @@ BACI_BUILDER_LOCAL_PG=1 BACI_BUILDER_LOCAL_PG_MAJOR=17 \
   BACI_BUILDER_LOCAL_PG_BIN=/opt/homebrew/opt/postgresql@17/bin \
   node --test --test-concurrency=1 \
   onboarding-interaction.node.test.ts onboarding-receipt.node.test.ts \
-  onboarding-receipt-storage.node.test.ts onboarding-server.node.test.ts
+  onboarding-receipt-storage.node.test.ts onboarding-server.node.test.ts \
+  verifier-enrollment.node.test.ts
 ```
 
-All 12 tests passed using isolated local PostgreSQL 17. The default Docker
+All 13 tests passed using isolated local PostgreSQL 17. The default Docker
 attempt could not start its database fixtures because the Docker daemon was
 unavailable.
 
-From the repository root, all 24 tests in these five files passed.
+From the repository root, all 47 tests in these ten files passed.
 
 ```sh
 pnpm --filter @baci/web exec vitest run --maxWorkers=1 \
   src/app/auth/builder-oauth/onboarding-flow.test.ts \
+  src/app/auth/builder-oauth/continuation.test.ts \
+  src/app/auth/builder-oauth/onboarding-session.test.ts \
+  src/lib/builder-connector/onboarding-proof.test.ts \
   tools/builder-pilot/enrolled-store.test.ts \
   tools/builder-pilot/provision-private-store.test.ts \
   src/lib/builder-gateway/pilot.test.ts \
-  src/lib/experience/production-integration.test.ts
+  src/lib/experience/production-integration.test.ts \
+  tools/builder-pilot/runtime/verifier.test.ts \
+  tools/builder-pilot/ops/generate-runtime-config.test.mjs
+```
+
+The relay and runner delivery suites passed six tests each.
+
+```sh
+node --test apps/builder-execution-proxy/worker.upstream-response.test.mjs
+pnpm --filter @baci/web exec vitest run --maxWorkers=1 \
+  --config vitest.experience-runner.config.ts \
+  tools/experience-runner/preview-delivery.test.ts
 ```
 
 Deployed ChatGPT authorization and delivery of a real synthetic mailbox

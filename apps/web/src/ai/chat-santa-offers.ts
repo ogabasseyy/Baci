@@ -4,6 +4,10 @@ import {
   stripSantaActions,
 } from '@baci/shared/lib';
 import {
+  parseSantaTeamRequests,
+  stripSantaTeamRequests,
+} from '@/ai/chat-santa-team-request';
+import {
   fetchSantaProductEntry,
   getCachedSantaProductList,
 } from '@/ai/santa-data';
@@ -22,17 +26,24 @@ import {
 
 /** Shown instead of Santa's own words when a price could not be verified. */
 export const SANTA_NO_DEAL_REPLY =
-  'Ho ho ho! The elves checked the workshop and I cannot approve that price. Tell me another wish or a budget and we will see what we can do, or ask about payment plans.';
+  "Ho ho ho! The elves checked the workshop, and that price would put us both on the naughty list, so I can't approve it. Tell me another wish or a budget and we'll see what Santa can do.";
 
-const SANTA_GRANTED_FALLBACK_TEXT =
+export const SANTA_GRANTED_FALLBACK_TEXT =
   'Ho ho ho! Your wish is granted. Your offer is below.';
 
 export type SantaVerifiedAnswer = {
-  /** What the customer sees: Santa's words with no directives in them. */
+  /**
+   * Santa's words with no directives in them, or the fixed refusal when
+   * dropped. Not shown to the shopper in the store chat.
+   */
   reply: string;
   offers: ChatSantaOffer[];
   /** True when the model tried to grant a price the store would not honour. */
   dropped: boolean;
+  /** True when Santa wrote an ASK_TEAM line: it wants a person. */
+  askedTeam?: boolean;
+  /** A listed product a directive named, for the team's note (no price). */
+  productHint?: string;
 };
 
 /**
@@ -118,13 +129,44 @@ async function verifySantaOffer(input: {
   );
 }
 
-const UNPARSED_ACTION_RE = /\bACTION\s*:\s*ADD_TO_CART\b/i;
+const UNPARSED_ACTION_RE = /\bACTION\s*:\s*(?:ADD_TO_CART|ASK_TEAM)\b/i;
+
+const HINT_TIMEOUT_MS = 1_500;
+
+/** The first name a directive used that Santa's catalog lists, if any. */
+async function listedProductHint(
+  input: {
+    merchantId: string;
+    priceNegotiationEnabled: boolean;
+    timeoutMs?: number;
+  },
+  names: readonly string[]
+): Promise<string | undefined> {
+  if (names.length === 0) return undefined;
+  try {
+    // Only a hint for the team's note: it never holds the handover back.
+    const listed = await withTimeout(
+      getCachedSantaProductList(
+        input.merchantId,
+        input.priceNegotiationEnabled
+      ),
+      Math.min(HINT_TIMEOUT_MS, input.timeoutMs ?? HINT_TIMEOUT_MS),
+      'Santa product hint timed out'
+    );
+    const known = new Set(listed.map((product) => product.name));
+    return names.find((name) => known.has(name));
+  } catch {
+    return undefined;
+  }
+}
 
 /**
- * Turns Santa's raw text into what the customer may see. Every ACTION line is
- * checked here against the catalog and the product's maximum discount; if any
- * line fails or any malformed ACTION marker remains, none is honoured and
- * Santa's own words are replaced by a fixed refusal. No directive: plain chat.
+ * Checks Santa's directives. Every ACTION line is checked here against the
+ * catalog and the product's maximum discount; if any line fails or any
+ * malformed ACTION marker remains, none is honoured and the answer is marked
+ * dropped. An ASK_TEAM line grants nothing: it only marks that Santa wants a
+ * person. Santa's words never reach the shopper: `decideSantaWishReply` sends
+ * store-written lines.
  */
 export async function verifySantaAnswer(input: {
   text: string;
@@ -134,17 +176,36 @@ export async function verifySantaAnswer(input: {
   timeoutMs?: number;
 }): Promise<SantaVerifiedAnswer> {
   const actions = parseSantaActions(input.text);
-  const visible = stripSantaActions(input.text);
-  const refused: SantaVerifiedAnswer = {
+  const teamNames = parseSantaTeamRequests(input.text);
+  const visible = stripSantaTeamRequests(stripSantaActions(input.text));
+  // Only looked up when the answer goes to a person, after any price check.
+  const hint = async () => {
+    const productHint = await listedProductHint(input, [
+      ...actions.map((action) => action.productName),
+      ...teamNames,
+    ]);
+    return productHint ? { productHint } : {};
+  };
+  const refuse = async (): Promise<SantaVerifiedAnswer> => ({
     reply: SANTA_NO_DEAL_REPLY,
     offers: [],
     dropped: true,
-  };
-  if (UNPARSED_ACTION_RE.test(visible)) return refused;
+    ...(await hint()),
+  });
+  if (UNPARSED_ACTION_RE.test(visible)) return refuse();
+  if (teamNames.length > 0) {
+    return {
+      reply: visible,
+      offers: [],
+      dropped: false,
+      askedTeam: true,
+      ...(await hint()),
+    };
+  }
   if (actions.length === 0) {
     return { reply: visible, offers: [], dropped: false };
   }
-  if (actions.length > CHAT_SANTA_MAX_OFFERS) return refused;
+  if (actions.length > CHAT_SANTA_MAX_OFFERS) return refuse();
   try {
     const verifyAll = Promise.all(
       actions.map((action) =>
@@ -167,13 +228,13 @@ export async function verifySantaAnswer(input: {
     const offers = checked.filter(
       (offer): offer is ChatSantaOffer => offer !== null
     );
-    if (offers.length !== actions.length) return refused;
+    if (offers.length !== actions.length) return refuse();
     return {
       reply: visible || SANTA_GRANTED_FALLBACK_TEXT,
       offers,
       dropped: false,
     };
   } catch {
-    return refused;
+    return refuse();
   }
 }

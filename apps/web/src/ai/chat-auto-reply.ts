@@ -28,6 +28,7 @@ import {
   checkRateLimit,
   sanitizePromptInput,
 } from '@/ai/provider';
+import type { SantaHandover } from '@/ai/santa-wish-handover';
 import {
   getOgabasseyPreferredProviders,
   OGABASSEY_MODEL_PROVIDER_OPTIONS,
@@ -78,12 +79,7 @@ const isWishIntent = (intent: string | undefined) => intent === 'wish';
 /** A failed wish falls back to the normal answer, which never offers a deal. */
 async function answerSantaWishSafely(
   tenant: AgenticChatTenant,
-  input: {
-    conversationId: number;
-    question: string;
-    history: readonly ChatAutoReplyTurn[];
-    deadlineMs?: number;
-  }
+  input: Omit<Parameters<typeof answerSantaWish>[0], 'tenant'>
 ) {
   try {
     return await answerSantaWish({ tenant, ...input });
@@ -100,6 +96,7 @@ export type ChatAutoReplyResult =
       ok: true;
       reply: ChatAutoReply;
       santaOffers?: ChatSantaOffer[];
+      santaHandover?: SantaHandover;
       cards?: ChatAutoReplyProduct[];
       suggestions?: ChatSuggestion[];
       checkoutName?: ReturnType<typeof checkoutNameSchema.parse>;
@@ -116,6 +113,8 @@ export async function generateChatAutoReply(input: {
   conversationId: number;
   question: string;
   history: readonly ChatAutoReplyTurn[];
+  /** Everything the shopper wrote, for Santa's money check. */
+  santaContext?: Parameters<typeof answerSantaWish>[0]['santaContext'];
 }): Promise<ChatAutoReplyResult> {
   // Check per-conversation before per-merchant so one chat cannot drain store quota.
   const perConversation = checkRateLimit(

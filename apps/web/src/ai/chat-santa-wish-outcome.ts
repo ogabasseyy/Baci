@@ -6,6 +6,7 @@ import {
 } from '@/schemas/chat-auto-reply';
 import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 import type { ChatAutoReplyProduct } from './chat-auto-reply';
+import type { SantaHandover } from './santa-wish-handover';
 
 function money(amount: number, currency: string): string {
   return new Intl.NumberFormat('en-NG', {
@@ -35,7 +36,11 @@ function onePerProduct(offers: readonly ChatSantaOffer[]): ChatSantaOffer[] {
  */
 export function santaWishOutcome(
   object: ChatAutoReply,
-  wish: { reply: string; offers: ChatSantaOffer[] }
+  wish: {
+    reply: string;
+    offers: ChatSantaOffer[];
+    handover?: SantaHandover;
+  }
 ) {
   const shown = onePerProduct(wish.offers);
   const priced = shown.filter(
@@ -62,6 +67,7 @@ export function santaWishOutcome(
     ok: true as const,
     reply: { ...object, reply: reply.slice(0, CHAT_AUTO_REPLY_MAX_LENGTH) },
     santaOffers: wish.offers,
+    ...(wish.handover ? { santaHandover: wish.handover } : {}),
     ...(cards.length ? { cards } : {}),
   };
 }

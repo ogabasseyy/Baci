@@ -60,8 +60,18 @@ async function providerPost(
   return isOk(await providerPostStatus(binding, path, token, body));
 }
 
-/** Posts as the assistant bot: a public reply, or a private staff note. */
-export function postAssistantMessage(
+/** The bot credential was refused and there is another one to try. */
+const botRefused = (binding: ChatAutoReplyBinding, status: number | null) =>
+  (status === 401 || status === 403) &&
+  binding.apiAccessToken !== binding.botApiAccessToken;
+
+/**
+ * Posts as the assistant bot: a public reply, or a private staff note. A note
+ * the bot is refused is written with the agent credential, so a warning that
+ * the bot could not reply still reaches the team. Customers are never spoken
+ * to with it.
+ */
+export async function postAssistantMessage(
   binding: ChatAutoReplyBinding,
   input: {
     conversationId: number;
@@ -82,77 +92,81 @@ export function postAssistantMessage(
     followUps?: { for_message_id: number; actions: readonly ChatSuggestion[] };
   }
 ): Promise<boolean> {
-  return providerPost(
-    binding,
-    `/conversations/${input.conversationId}/messages`,
-    binding.botApiAccessToken,
-    {
-      content: input.content,
-      message_type: 'outgoing',
-      private: input.isPrivate === true,
-      ...(input.cards?.length
+  const path = `/conversations/${input.conversationId}/messages`;
+  const message = {
+    content: input.content,
+    message_type: 'outgoing',
+    private: input.isPrivate === true,
+    ...(input.cards?.length
+      ? {
+          content_type: 'cards',
+          content_attributes: {
+            ...(input.contentAttributes ?? {}),
+            ...(input.cards.some((card) => card.initialProduct)
+              ? {
+                  ekaette_product_options: {
+                    prepared_at: Date.now(),
+                    products: input.cards.flatMap((card) =>
+                      card.initialProduct ? [card.initialProduct] : []
+                    ),
+                  },
+                }
+              : {}),
+            ...(input.cartAction
+              ? { ekaette_cart_action: input.cartAction }
+              : {}),
+            items: input.cards.map((card) => ({
+              title: card.name,
+              ...(card.imageUrl ? { media_url: card.imageUrl } : {}),
+              description: [card.brand ?? '', card.priceLabel ?? ''].join('\n'),
+              actions: [
+                ...(card.productPath
+                  ? [
+                      {
+                        type: 'link',
+                        text: 'View product',
+                        uri: card.productPath,
+                        payload: 'baci-storefront-product',
+                      },
+                    ]
+                  : []),
+                ...(card.storefrontOnly
+                  ? []
+                  : [
+                      {
+                        type: 'postback',
+                        text: 'Options',
+                        payload: `product:${card.slug}`,
+                      },
+                    ]),
+              ],
+            })),
+          },
+        }
+      : input.contentAttributes || input.followUps || input.checkoutName
         ? {
-            content_type: 'cards',
             content_attributes: {
               ...(input.contentAttributes ?? {}),
-              ...(input.cards.some((card) => card.initialProduct)
-                ? {
-                    ekaette_product_options: {
-                      prepared_at: Date.now(),
-                      products: input.cards.flatMap((card) =>
-                        card.initialProduct ? [card.initialProduct] : []
-                      ),
-                    },
-                  }
+              ...(input.followUps
+                ? { ekaette_follow_ups: input.followUps }
                 : {}),
-              ...(input.cartAction
-                ? { ekaette_cart_action: input.cartAction }
+              ...(input.checkoutName
+                ? { ekaette_checkout_name: input.checkoutName }
                 : {}),
-              items: input.cards.map((card) => ({
-                title: card.name,
-                ...(card.imageUrl ? { media_url: card.imageUrl } : {}),
-                description: [card.brand ?? '', card.priceLabel ?? ''].join(
-                  '\n'
-                ),
-                actions: [
-                  ...(card.productPath
-                    ? [
-                        {
-                          type: 'link',
-                          text: 'View product',
-                          uri: card.productPath,
-                          payload: 'baci-storefront-product',
-                        },
-                      ]
-                    : []),
-                  ...(card.storefrontOnly
-                    ? []
-                    : [
-                        {
-                          type: 'postback',
-                          text: 'Options',
-                          payload: `product:${card.slug}`,
-                        },
-                      ]),
-                ],
-              })),
             },
           }
-        : input.contentAttributes || input.followUps || input.checkoutName
-          ? {
-              content_attributes: {
-                ...(input.contentAttributes ?? {}),
-                ...(input.followUps
-                  ? { ekaette_follow_ups: input.followUps }
-                  : {}),
-                ...(input.checkoutName
-                  ? { ekaette_checkout_name: input.checkoutName }
-                  : {}),
-              },
-            }
-          : {}),
-    }
+        : {}),
+  };
+  const status = await providerPostStatus(
+    binding,
+    path,
+    binding.botApiAccessToken,
+    message
   );
+  if (isOk(status)) return true;
+  return input.isPrivate && botRefused(binding, status)
+    ? providerPost(binding, path, binding.apiAccessToken, message)
+    : false;
 }
 
 /** Moves a conversation to a person's queue (`open`) or back (`pending`). */
@@ -169,10 +183,7 @@ export async function setConversationStatus(
     body
   );
   if (isOk(status)) return true;
-  if (
-    (status === 401 || status === 403) &&
-    binding.apiAccessToken !== binding.botApiAccessToken
-  ) {
+  if (botRefused(binding, status)) {
     return providerPost(binding, path, binding.apiAccessToken, body);
   }
   return false;

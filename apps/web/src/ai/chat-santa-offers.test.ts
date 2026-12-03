@@ -104,7 +104,7 @@ describe('verifySantaAnswer', () => {
       error: null,
     });
     const result = await verifySantaAnswer(input(grant(90000)));
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       reply: SANTA_NO_DEAL_REPLY,
       offers: [],
       dropped: true,
@@ -182,7 +182,7 @@ describe('verifySantaAnswer', () => {
 
   it('drops a price below the floor and does not promise the deal', async () => {
     const result = await verifySantaAnswer(input(grant(89999)));
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       reply: SANTA_NO_DEAL_REPLY,
       offers: [],
       dropped: true,

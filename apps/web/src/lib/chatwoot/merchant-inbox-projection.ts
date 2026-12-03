@@ -9,7 +9,7 @@ import { INBOX_PRIORITIES } from '@/schemas/merchant-inbox-manage';
 
 import { hasFollowUpLabel, tagsFromLabels } from './merchant-inbox-labels';
 
-const MAX_TEXT_LENGTH = 4_000;
+export const MERCHANT_INBOX_MAX_TEXT_LENGTH = 4_000;
 const MAX_NAME_LENGTH = 80;
 const INCOMING = 0;
 const OUTGOING = 1;
@@ -124,7 +124,7 @@ export function projectMerchantInboxMessage(
     id: message.id,
     sender,
     kind,
-    text: truncateByCodePoint(text, MAX_TEXT_LENGTH),
+    text: truncateByCodePoint(text, MERCHANT_INBOX_MAX_TEXT_LENGTH),
     createdAt,
     ...(sender === 'assistant' &&
     Array.isArray(actions) &&

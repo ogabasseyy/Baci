@@ -11,6 +11,7 @@ import {
   createChatEventPushStore,
 } from './chat-event-push-store';
 import { reminderCustomerName } from './chat-follow-up-reminder-name';
+import { handoverPushBody } from './chat-handover-push-body';
 
 export type ChatEventPushInput = {
   merchantId: string;
@@ -36,8 +37,6 @@ export type ChatEventPushResult =
   /** `nothingSent`: the push provably never reached the delivery provider. */
   | { status: 'failed'; nothingSent: boolean };
 
-const HANDOVER_PUSH_BODY =
-  'Your assistant passed this chat to you. Tap to reply.';
 const FOLLOW_UP_PUSH_BODY = 'This chat is due for a follow-up. Tap to reply.';
 const NAMELESS_MESSAGE_PUSH_BODY =
   'A customer sent you a message. Tap to reply.';
@@ -55,7 +54,7 @@ function pushContent(input: ChatEventPushInput) {
       title: name
         ? `${name} is asking for you`
         : 'A customer is asking for you',
-      body: HANDOVER_PUSH_BODY,
+      body: handoverPushBody(input.preview),
       data: {
         type: 'customer_message',
         conversation_id: input.conversationId,

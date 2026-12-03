@@ -1,25 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  history: vi.fn(),
   generate: vi.fn(),
   post: vi.fn(),
+  status: vi.fn(),
+  alert: vi.fn(),
+}));
+vi.mock('./chat-handover-alert', () => ({
+  alertMerchantOfHandover: mocks.alert,
 }));
 vi.mock('@/ai/chat-auto-reply', () => ({
   generateChatAutoReply: mocks.generate,
 }));
 vi.mock('./chat-auto-reply-history', () => ({
-  loadChatAutoReplyHistory: vi.fn().mockResolvedValue([]),
+  loadChatAutoReplyHistoryWithStatus: mocks.history,
   isLatestChatMessage: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('./chat-auto-reply-client', () => ({
   postAssistantMessage: mocks.post,
-  setConversationStatus: vi.fn().mockResolvedValue(true),
+  setConversationStatus: mocks.status,
   setConversationLabels: vi.fn().mockResolvedValue(true),
   getConversationSnapshot: vi
     .fn()
     .mockResolvedValue({ status: 'pending', labels: [] }),
 }));
 
+import {
+  SANTA_ELF_HANDOVER_REPLY,
+  SANTA_NEUTRAL_REPLY,
+} from '@/ai/santa-wish-handover';
 import { runChatAutoReply } from './chat-auto-reply';
 
 const binding = {
@@ -53,7 +63,14 @@ const reply = { reply: 'Deal!', confidence: 0.9, needsHuman: false };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.history.mockResolvedValue({
+    turns: [],
+    shopperMessages: [],
+    complete: true,
+  });
   mocks.post.mockResolvedValue(true);
+  mocks.status.mockResolvedValue(true);
+  mocks.alert.mockResolvedValue('notified');
 });
 
 describe('runChatAutoReply with Santa offers', () => {
@@ -74,5 +91,111 @@ describe('runChatAutoReply with Santa offers', () => {
       conversationId: 7,
       content: 'Deal!',
     });
+  });
+
+  it('hands a wish Santa asked about to the team, with the offer in a private note', async () => {
+    mocks.generate.mockResolvedValue({
+      ok: true,
+      reply: { ...reply, reply: SANTA_ELF_HANDOVER_REPLY },
+      santaOffers: [],
+      santaHandover: {
+        reason: 'the shopper asked Santa to check a lower price with the team',
+        currency: 'NGN',
+        productName: 'Demo Phone X',
+        shopperOffer: 70000,
+        catalogPrice: 100000,
+      },
+    });
+
+    expect(await runChatAutoReply(binding, event)).toBe('handed_over');
+
+    // The shopper hears Santa once; no second generic handover message.
+    const publicPosts = mocks.post.mock.calls.filter(
+      ([, msg]) => !msg.isPrivate
+    );
+    expect(publicPosts).toEqual([
+      [binding, { conversationId: 7, content: SANTA_ELF_HANDOVER_REPLY }],
+    ]);
+    const note = mocks.post.mock.calls.find(([, msg]) => msg.isPrivate)?.[1];
+    expect(note.content).toContain('Santa passed this wish to the team');
+    expect(note.content).toContain('Nothing has been agreed');
+    expect(note.content).toContain('Demo Phone X');
+    expect(note.content).toContain('₦70,000');
+    expect(note.content).toContain('₦100,000');
+    expect(mocks.status).toHaveBeenCalledWith(binding, {
+      conversationId: 7,
+      status: 'open',
+    });
+    // The admin app hides private notes, so the push itself carries the wish.
+    expect(mocks.alert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 7,
+        merchantId: binding.merchantId,
+      }),
+      {
+        pushBody:
+          'Santa wish: Demo Phone X, mentioned ₦70,000 (usual ₦100,000). Nothing agreed yet. Open the chat to answer.',
+      }
+    );
+  });
+
+  describe('bugfix: Santa promised the team before the chat was queued', () => {
+    const teamResult = {
+      ok: true,
+      reply: { ...reply, reply: SANTA_ELF_HANDOVER_REPLY },
+      santaOffers: [],
+      santaHandover: {
+        reason: 'the shopper asked Santa to check a lower price with the team',
+        currency: 'NGN',
+        productName: 'Demo Phone X',
+        shopperOffer: 70000,
+        catalogPrice: 100000,
+      },
+    };
+
+    it('moves the chat to the team before telling the shopper', async () => {
+      const order: string[] = [];
+      mocks.status.mockImplementation(async () => {
+        order.push('queued');
+        return true;
+      });
+      mocks.post.mockImplementation(async (_binding, message) => {
+        if (!message.isPrivate) order.push('told shopper');
+        return true;
+      });
+      mocks.generate.mockResolvedValue(teamResult);
+      await runChatAutoReply(binding, event);
+      expect(order).toEqual(['queued', 'told shopper']);
+    });
+
+    it('sends only the neutral line when the queue move fails', async () => {
+      mocks.status.mockResolvedValue(false);
+      mocks.generate.mockResolvedValue(teamResult);
+      expect(await runChatAutoReply(binding, event)).toBe('failed');
+      expect(mocks.post.mock.calls).toEqual([
+        [binding, { conversationId: 7, content: SANTA_NEUTRAL_REPLY }],
+      ]);
+      expect(mocks.alert).not.toHaveBeenCalled();
+    });
+  });
+
+  it('gives Santa every shopper message, the current one whole', async () => {
+    mocks.history.mockResolvedValue({
+      turns: [],
+      shopperMessages: ['I offer 50k'],
+      complete: true,
+    });
+    mocks.generate.mockResolvedValue({ ok: true, reply, santaOffers: [] });
+    const content = `${'a '.repeat(1100)}yes`;
+    await runChatAutoReply(binding, { ...event, content });
+    expect(mocks.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        santaContext: {
+          earlierShopperMessages: ['I offer 50k'],
+          currentMessage: content,
+          complete: true,
+        },
+      })
+    );
   });
 });

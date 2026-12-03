@@ -135,12 +135,21 @@ export async function handleUniqueOwnerClaimInTxn(
   const rawExisting = await txn.get<string | ProvisionalOwnerRecord>(req.key);
 
   if (req.sealPermanent) {
-    if (
+    if (rawExisting === req.ownerId) {
+      return {
+        outcome: { ok: true, created: false },
+        mutated: false,
+        nextExpiry: await bumpRetention(txn, retAt),
+      };
+    }
+    const canSealObj =
       typeof rawExisting === 'object' &&
       rawExisting !== null &&
       rawExisting.ownerId === req.ownerId &&
-      typeof rawExisting.provisionalExpiresAtMs !== 'number'
-    ) {
+      (typeof rawExisting.provisionalExpiresAtMs !== 'number' ||
+        !rawExisting.checkInRequestId ||
+        rawExisting.checkInRequestId === req.requireProvisionalRequestId);
+    if (canSealObj) {
       await txn.put(req.key, req.ownerId);
       return {
         outcome: { ok: true, created: false },
@@ -149,11 +158,11 @@ export async function handleUniqueOwnerClaimInTxn(
         nextExpiry: await bumpRetention(txn, retAt),
       };
     }
-    return {
-      outcome: { ok: true, created: false },
-      mutated: false,
-      nextExpiry: retAt,
-    };
+    return conflict(
+      'QUIZ_ADMISSION_CONFLICT',
+      'Dependent owner claim could not be sealed permanently',
+      retAt
+    );
   }
 
   if (req.restoreProvisional) {

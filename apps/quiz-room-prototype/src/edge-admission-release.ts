@@ -224,9 +224,6 @@ export async function reindexCustomerEmailInShards(params: {
       kind: 'customer_admission',
       key: custKey,
       deletionFenceKey: `deleted_cust:${eventId}:${params.customerId}`,
-      ...(params.clearEmailHash
-        ? { clearEmailHash: params.clearEmailHash }
-        : {}),
       retentionExpiresAtMs: params.retentionExpiresAtMs,
       record: {
         admissionId: existing.admissionId ?? custHash,
@@ -254,27 +251,27 @@ export async function reindexCustomerEmailInShards(params: {
   }
 
   if (newEmailShard && newEmailKey) {
-    await postShardClaim(params.getCoordinatorStub, newEmailShard, {
-      kind: 'unique_owner',
-      key: newEmailKey,
-      ownerId: params.customerId,
-      conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
-      conflictMessage:
-        'An account with this email is already admitted to this quiz',
-      requireProvisionalRequestId: reindexAttemptId,
-      retentionExpiresAtMs: params.retentionExpiresAtMs,
-    });
-  }
-  if (
-    params.clearEmailHash &&
-    params.clearEmailHash !== params.normalizedEmailHash
-  ) {
-    await rollbackShardOwner(
-      params.getCoordinatorStub,
-      `edge-adm-email:${eventId}:${params.clearEmailHash.slice(0, 2)}`,
-      `email:${eventId}:${params.clearEmailHash}`,
-      params.customerId
-    );
+    let promoted = false;
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        await postShardClaim(params.getCoordinatorStub, newEmailShard, {
+          kind: 'unique_owner',
+          key: newEmailKey,
+          ownerId: params.customerId,
+          conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
+          conflictMessage:
+            'An account with this email is already admitted to this quiz',
+          requireProvisionalRequestId: reindexAttemptId,
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+        });
+        promoted = true;
+        break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    if (!promoted) throw lastError;
   }
   return { updated: true };
 }

@@ -123,7 +123,7 @@ export async function finalizeOriginAdmissionInShards(params: {
   );
 
   const sealPromotedTargets = () =>
-    Promise.allSettled(
+    Promise.all(
       promotionTargets.map((target) =>
         postShardClaim(params.getCoordinatorStub, target.shardName, {
           kind: 'unique_owner',
@@ -132,6 +132,7 @@ export async function finalizeOriginAdmissionInShards(params: {
           conflictCode: target.conflictCode,
           conflictMessage: target.conflictMessage,
           retentionExpiresAtMs: params.retentionExpiresAtMs,
+          requireProvisionalRequestId: params.checkInRequestId,
           sealPermanent: true,
         })
       )
@@ -146,7 +147,7 @@ export async function finalizeOriginAdmissionInShards(params: {
         custKey
       );
       if (latest && latest.provisional === false) {
-        await sealPromotedTargets();
+        await sealPromotedTargets().catch(() => undefined);
         return;
       }
       stillProvisional =

@@ -214,6 +214,25 @@ export async function PATCH(
       }
     }
 
+    if (body.email !== undefined) {
+      const reindexed = await reindexCustomerEmailOnQuizEdge({
+        supabase,
+        merchantId,
+        customerId: id,
+        previousEmail: existingCustomer.email,
+        nextEmail: body.email,
+      });
+      if (!reindexed) {
+        return NextResponse.json(
+          {
+            error:
+              'Could not synchronize updated customer email with active live quiz events. Please retry.',
+          },
+          { status: 503 }
+        );
+      }
+    }
+
     const { data: customer, error } = await supabase
       .from('customers')
       .update(updates)
@@ -238,16 +257,6 @@ export async function PATCH(
         },
         { status: 409 }
       );
-    }
-
-    if (body.email !== undefined) {
-      await reindexCustomerEmailOnQuizEdge({
-        supabase,
-        merchantId,
-        customerId: id,
-        previousEmail: existingCustomer.email,
-        nextEmail: customer.email,
-      });
     }
 
     return NextResponse.json({ customer });

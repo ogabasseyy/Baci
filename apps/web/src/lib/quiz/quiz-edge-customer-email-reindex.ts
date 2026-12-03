@@ -23,14 +23,14 @@ export async function reindexCustomerEmailOnQuizEdge(params: {
   previousEmail: string | null | undefined;
   nextEmail: string | null | undefined;
   fetchImpl?: typeof fetch;
-}): Promise<void> {
+}): Promise<boolean> {
   const oldEmailHash = hashNormalizedQuizEmail(params.previousEmail);
   const newEmailHash = hashNormalizedQuizEmail(params.nextEmail);
-  if (oldEmailHash === newEmailHash) return;
+  if (oldEmailHash === newEmailHash) return true;
 
   const edgeBaseUrl = getQuizEdgeWorkerUrl();
   const coordinatorSecret = getQuizInternalCoordinatorSecret();
-  if (!edgeBaseUrl || !coordinatorSecret) return;
+  if (!edgeBaseUrl || !coordinatorSecret) return true;
 
   const { data, error } = await params.supabase
     .from('quiz_events')
@@ -40,7 +40,8 @@ export async function reindexCustomerEmailOnQuizEdge(params: {
     .eq('backend_mode', 'edge_rooms')
     .in('status', ['scheduled', 'active']);
 
-  if (error || !Array.isArray(data) || data.length === 0) return;
+  if (error) return false;
+  if (!Array.isArray(data) || data.length === 0) return true;
 
   const fetchImpl = params.fetchImpl ?? fetch;
   const endpoint = `${edgeBaseUrl.replace(/\/+$/, '')}/api/quiz/admin/edge-admission-sync`;
@@ -80,6 +81,7 @@ export async function reindexCustomerEmailOnQuizEdge(params: {
           eventId: row.id,
           status: res.status,
         });
+        return false;
       }
     } catch {
       logger.warn({
@@ -89,8 +91,10 @@ export async function reindexCustomerEmailOnQuizEdge(params: {
         customerId: params.customerId,
         eventId: row.id,
       });
+      return false;
     } finally {
       clearTimeout(timer);
     }
   }
+  return true;
 }

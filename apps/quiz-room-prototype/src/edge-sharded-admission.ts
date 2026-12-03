@@ -209,7 +209,8 @@ export async function admitAcrossShardedEdgeStores(params: {
           params.getCoordinatorStub,
           devShard,
           devKey,
-          params.customerId
+          params.customerId,
+          params.checkInRequestId
         )
       );
     }
@@ -231,7 +232,8 @@ export async function admitAcrossShardedEdgeStores(params: {
           params.getCoordinatorStub,
           emailShard,
           emailKey,
-          params.customerId
+          params.customerId,
+          params.checkInRequestId
         )
       );
     }

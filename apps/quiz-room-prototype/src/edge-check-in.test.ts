@@ -37,6 +37,7 @@ const LIVE_SNAPSHOT = {
       expectedRoomCount: 8,
       maxEntrants: null,
       prizeApproved: true,
+      edgeCheckInReady: true,
     },
   },
   guardPolicy: {

@@ -129,6 +129,13 @@ export function validateEdgeSnapshotEvent(params: {
       422
     );
   }
+  if (edgeMeta.edgeCheckInReady !== true) {
+    throw new QuizRoomError(
+      'QUIZ_EDGE_CHECK_IN_ORIGIN_REQUIRED',
+      'Event predates edge admission indexing and must check in via origin',
+      422
+    );
+  }
   if (edgeMeta.maxEntrants !== null && edgeMeta.maxEntrants !== undefined) {
     throw new QuizRoomError(
       'QUIZ_EDGE_CHECK_IN_ORIGIN_REQUIRED',

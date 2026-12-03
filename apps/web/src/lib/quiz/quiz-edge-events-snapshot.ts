@@ -131,7 +131,7 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
     untyped
       .from('quiz_events')
       .select(
-        'id, title, mode, status, backend_mode, expected_room_count, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, starts_at, ends_at, live_window_seconds, max_attempts, maximum_play_seconds, question_count, results_published_at, rules_version, time_per_question_seconds, time_zone, settings'
+        'id, title, mode, status, backend_mode, expected_room_count, compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, created_at, starts_at, ends_at, live_window_seconds, max_attempts, maximum_play_seconds, question_count, results_published_at, rules_version, time_per_question_seconds, time_zone, settings'
       )
       .eq('merchant_id', merchantId)
       .eq('contract_version', 2)

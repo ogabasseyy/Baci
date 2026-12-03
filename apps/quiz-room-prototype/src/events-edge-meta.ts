@@ -2,6 +2,7 @@ export interface CachedQuizEventEdgeMeta {
   expectedRoomCount: number;
   maxEntrants: number | null;
   prizeApproved: boolean;
+  edgeCheckInReady?: boolean;
 }
 
 export interface QuizEdgeGuardPolicy {
@@ -37,6 +38,7 @@ export function parseEventEdgeMeta(
       expectedRoomCount: m.expectedRoomCount,
       maxEntrants,
       prizeApproved: m.prizeApproved === true,
+      edgeCheckInReady: m.edgeCheckInReady === true,
     };
   }
   return parsedMeta;

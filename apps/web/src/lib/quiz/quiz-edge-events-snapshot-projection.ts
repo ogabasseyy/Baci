@@ -45,6 +45,7 @@ export interface SnapshotQuizEventRow {
   regulatory_basis?: string | null;
   regulatory_jurisdiction?: string | null;
   regulatory_evidence_ref?: string | null;
+  created_at?: string | null;
   starts_at: string | null;
   ends_at: string | null;
   live_window_seconds: number | null;
@@ -79,10 +80,19 @@ export function isLiveEventRegulatoryReady(row: SnapshotQuizEventRow): boolean {
   );
 }
 
+/**
+ * Events created before edge admission indexing went live keep origin check-in
+ * so pre-existing PostgreSQL admissions can never be bypassed on edge.
+ */
+export const QUIZ_EDGE_CHECK_IN_CUTOFF_MS = Date.parse(
+  '2026-12-03T00:00:00.000Z'
+);
+
 export interface SnapshotEventEdgeMeta {
   expectedRoomCount: number;
   maxEntrants: number | null;
   prizeApproved: boolean;
+  edgeCheckInReady: boolean;
 }
 
 export function extractSnapshotEventEdgeMeta(
@@ -113,10 +123,17 @@ export function extractSnapshotEventEdgeMeta(
   ) {
     maxEntrants = rawMax;
   }
+  const createdAtMs =
+    typeof row.created_at === 'string'
+      ? Date.parse(row.created_at)
+      : Number.NaN;
   return {
     expectedRoomCount: roomCount,
     maxEntrants,
     prizeApproved: isLiveEventRegulatoryReady(row),
+    edgeCheckInReady:
+      Number.isFinite(createdAtMs) &&
+      createdAtMs >= QUIZ_EDGE_CHECK_IN_CUTOFF_MS,
   };
 }
 

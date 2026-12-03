@@ -54,6 +54,7 @@ export type EdgeShardClaimRequest =
       checkInRequestId: string;
       admissionId?: string;
       deviceHash?: string;
+      promotedEmailHashes?: string[];
       deletionFenceKey?: string;
       retentionExpiresAtMs: number;
     }

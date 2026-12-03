@@ -19,6 +19,7 @@ const BASE_ROW: SnapshotQuizEventRow = {
   regulatory_basis: 'free_skill_competition',
   regulatory_jurisdiction: 'NG-LA',
   regulatory_evidence_ref: 'REF-12345',
+  created_at: '2026-12-04T09:00:00.000Z',
   starts_at: '2026-12-01T09:00:00.000Z',
   ends_at: '2026-12-01T09:04:00.000Z',
   live_window_seconds: 240,
@@ -103,6 +104,18 @@ describe('quiz-edge-events-snapshot-projection', () => {
       expectedRoomCount: 8,
       maxEntrants: null,
       prizeApproved: true,
+      edgeCheckInReady: true,
+    });
+    expect(
+      extractSnapshotEventEdgeMeta({
+        ...BASE_ROW,
+        created_at: '2026-11-01T00:00:00.000Z',
+      })
+    ).toEqual({
+      expectedRoomCount: 8,
+      maxEntrants: null,
+      prizeApproved: true,
+      edgeCheckInReady: false,
     });
     expect(
       extractSnapshotEventEdgeMeta({
@@ -113,6 +126,7 @@ describe('quiz-edge-events-snapshot-projection', () => {
       expectedRoomCount: 8,
       maxEntrants: 2500,
       prizeApproved: true,
+      edgeCheckInReady: true,
     });
     expect(
       extractSnapshotEventEdgeMeta({
@@ -124,6 +138,7 @@ describe('quiz-edge-events-snapshot-projection', () => {
       expectedRoomCount: 8,
       maxEntrants: 500,
       prizeApproved: false,
+      edgeCheckInReady: true,
     });
     // Invalid room counts, non-live, or non-edge modes return null
     expect(
@@ -165,6 +180,7 @@ describe('quiz-edge-events-snapshot-projection', () => {
       expectedRoomCount: 8,
       maxEntrants: null,
       prizeApproved: true,
+      edgeCheckInReady: true,
     });
     expect(payload.eventEdgeMeta[testRow.id]).toBeUndefined();
 

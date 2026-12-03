@@ -261,4 +261,37 @@ describe('edge-shard-owner-claim generation-atomic promotion and restore', () =>
       expectedFinalizeAttemptId: expect.any(String),
     });
   });
+
+  it('rejects finalize_admission with 409 when promotedEmailHashes omits a concurrently resynced email', async () => {
+    const { storage, map } = makeStorage({
+      'cust:email-race': {
+        admissionId: 'adm-1',
+        customerId: 'cust-1',
+        userId: 'user-1',
+        deviceHash: 'a'.repeat(64),
+        normalizedEmailHash: 'email-a',
+        normalizedEmailHashes: ['email-a', 'email-b'],
+        checkInRequestId: 'req-1',
+        admittedAtMs: 1_000,
+        provisional: true,
+        provisionalExpiresAtMs: 31_000,
+      },
+    });
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'finalize_admission',
+        key: 'cust:email-race',
+        checkInRequestId: 'req-1',
+        promotedEmailHashes: ['email-a'],
+        retentionExpiresAtMs: 999_999,
+      })
+    ).toMatchObject({
+      ok: false,
+      status: 409,
+      code: 'QUIZ_ADMISSION_CONFLICT',
+    });
+    expect(
+      (map.get('cust:email-race') as { provisional?: boolean }).provisional
+    ).toBe(true);
+  });
 });

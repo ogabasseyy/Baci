@@ -78,10 +78,15 @@ describe('handleEdgeCheckInPost production & snapshot guards', () => {
           ticketSecret: SECRET,
           deviceHashPepper: PEPPER,
           nowMs: NOW_MS,
-          fetchImpl: (async () =>
-            new Response(JSON.stringify({ id: 'user-1' }), {
-              status: 200,
-            })) as unknown as typeof fetch,
+          fetchImpl: (async (input: RequestInfo | URL) =>
+            new Response(
+              JSON.stringify(
+                String(input).includes('/rest/v1/customers')
+                  ? [{ id: 'cust-1', email: null, date_of_birth: '1995-05-01' }]
+                  : { id: 'user-1', email: null }
+              ),
+              { status: 200 }
+            )) as unknown as typeof fetch,
           readJsonBody: async <T>(req: Request) => (await req.json()) as T,
           jsonResponse: (data: unknown, status = 200) =>
             new Response(JSON.stringify(data), { status }),
@@ -108,6 +113,7 @@ describe('handleEdgeCheckInPost production & snapshot guards', () => {
                         expectedRoomCount: 8,
                         maxEntrants: null,
                         prizeApproved: true,
+                        edgeCheckInReady: true,
                       },
                     },
                     guardPolicy: {

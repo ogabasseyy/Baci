@@ -59,6 +59,10 @@ export async function handleFinalizeAdmissionInTxn(
       retAt
     );
   }
+  const staleEmails = new Set(existing.staleEmailHashes ?? []);
+  const activeEmailHashes = collectEmailHashes(existing).filter(
+    (h) => !staleEmails.has(h)
+  );
   let promoted = false;
   if (existing.provisional) {
     if (existing.checkInRequestId !== req.checkInRequestId) {
@@ -67,6 +71,16 @@ export async function handleFinalizeAdmissionInTxn(
         'Provisional reservation was superseded by another request',
         retAt
       );
+    }
+    if (req.promotedEmailHashes) {
+      const promotedSet = new Set(req.promotedEmailHashes);
+      if (activeEmailHashes.some((h) => !promotedSet.has(h))) {
+        return conflict(
+          'QUIZ_ADMISSION_CONFLICT',
+          'Reservation email set changed during finalization; retry',
+          retAt
+        );
+      }
     }
     await txn.put(req.key, {
       ...existing,
@@ -92,10 +106,6 @@ export async function handleFinalizeAdmissionInTxn(
       retAt
     );
   }
-  const staleEmails = new Set(existing.staleEmailHashes ?? []);
-  const activeEmailHashes = collectEmailHashes(existing).filter(
-    (h) => !staleEmails.has(h)
-  );
   return {
     outcome: {
       ok: true,

@@ -163,6 +163,7 @@ export async function finalizeOriginAdmissionInShards(params: {
         key: custKey,
         deletionFenceKey: `deleted_cust:${params.eventId}:${params.customerId}`,
         checkInRequestId: params.checkInRequestId,
+        promotedEmailHashes: activeEmails,
         ...(params.admissionId ? { admissionId: params.admissionId } : {}),
         ...(params.deviceHash ? { deviceHash: params.deviceHash } : {}),
         retentionExpiresAtMs: params.retentionExpiresAtMs,

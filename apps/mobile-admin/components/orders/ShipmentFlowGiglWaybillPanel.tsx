@@ -128,55 +128,55 @@ export function ShipmentFlowGiglWaybillPanel({
   const { error, preview, setWaybill, state, waybill } = externalWaybill;
   const busy = state === 'checking' || state === 'linking';
 
-  return (
-    <View>
-      <ShipmentOptionCard
-        colors={colors}
-        description="Booked it in the GIG app? Enter the waybill. Baci checks it with GIG, then tracks the parcel."
-        icon="document-text-outline"
-        onPress={onSelect}
-        selected={selected}
-        title="Already booked on GIG?"
+  const footer = selected ? (
+    <View style={styles.body}>
+      <Text style={{ color: colors.text }}>GIG waybill number</Text>
+      <TextInput
+        accessibilityLabel="GIG waybill number"
+        autoCapitalize="characters"
+        autoCorrect={false}
+        editable={!busy}
+        onChangeText={setWaybill}
+        placeholder="e.g. 1349639588"
+        placeholderTextColor={colors.textMuted}
+        style={[
+          styles.input,
+          { borderColor: colors.border, color: colors.text },
+        ]}
+        value={waybill}
       />
-      {selected ? (
-        <View style={styles.body}>
-          <Text style={{ color: colors.text }}>GIG waybill number</Text>
-          <TextInput
-            accessibilityLabel="GIG waybill number"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            editable={!busy}
-            onChangeText={setWaybill}
-            placeholder="e.g. 1349639588"
-            placeholderTextColor={colors.textMuted}
-            style={[
-              styles.input,
-              { borderColor: colors.border, color: colors.text },
-            ]}
-            value={waybill}
-          />
-          {state === 'checking' ? (
-            <Text style={[styles.message, { color: colors.textSecondary }]}>
-              Checking with GIG Logistics…
-            </Text>
-          ) : null}
-          {error ? (
-            <Text
-              accessibilityRole="alert"
-              style={[styles.message, { color: colors.error }]}
-            >
-              {error}
-            </Text>
-          ) : null}
-          {preview ? <PreviewCard preview={preview} /> : null}
-        </View>
+      {state === 'checking' ? (
+        <Text style={[styles.message, { color: colors.textSecondary }]}>
+          Checking with GIG Logistics…
+        </Text>
       ) : null}
+      {error ? (
+        <Text
+          accessibilityRole="alert"
+          style={[styles.message, { color: colors.error }]}
+        >
+          {error}
+        </Text>
+      ) : null}
+      {preview ? <PreviewCard preview={preview} /> : null}
     </View>
+  ) : undefined;
+
+  return (
+    <ShipmentOptionCard
+      colors={colors}
+      description="Enter a GIG waybill to track this parcel."
+      footer={footer}
+      icon="document-text-outline"
+      onPress={onSelect}
+      selected={selected}
+      title="Already booked on GIG?"
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  body: { gap: 8, marginBottom: 12, paddingHorizontal: 4 },
+  body: { gap: 8 },
   card: { borderRadius: 12, borderWidth: 1, gap: 8, padding: 12 },
   input: {
     borderRadius: 10,

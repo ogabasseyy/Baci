@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import type { OrderGiglExternalWaybill } from '@/hooks/orders/useOrderGiglExternalWaybill';
 import { useTheme } from '@/hooks/useTheme';
@@ -28,6 +28,13 @@ export function ShipmentFlowMethodStep({
   selectedMode,
 }: ShipmentFlowMethodStepProps) {
   const { colors } = useTheme();
+  const [lastPrimaryMode, setLastPrimaryMode] = useState<
+    Exclude<ShipmentCompletionMode, 'external_waybill'>
+  >(selectedMode === 'provider' ? 'provider' : 'self_fulfillment');
+  useEffect(() => {
+    if (selectedMode !== 'external_waybill') setLastPrimaryMode(selectedMode);
+  }, [selectedMode]);
+
   const providerDescription = providerLabel
     ? `This will book the shipment with ${providerLabel} using the saved shipping quote for this order.`
     : 'This will use the selected provider and saved shipping quote for this order.';
@@ -72,15 +79,11 @@ export function ShipmentFlowMethodStep({
       />
     ),
   };
-  const modes: ShipmentCompletionMode[] = [
-    'provider',
-    'external_waybill',
-    'self_fulfillment',
-  ];
-  const orderedModes = [
-    selectedMode,
-    ...modes.filter((mode) => mode !== selectedMode),
-  ];
+  // The waybill editor opens below its own heading without moving the options.
+  const first =
+    selectedMode === 'external_waybill' ? lastPrimaryMode : selectedMode;
+  const second = first === 'provider' ? 'self_fulfillment' : 'provider';
+  const orderedModes = [first, second, 'external_waybill'] as const;
   return (
     <View accessibilityRole="radiogroup">
       {orderedModes.map((mode) => (

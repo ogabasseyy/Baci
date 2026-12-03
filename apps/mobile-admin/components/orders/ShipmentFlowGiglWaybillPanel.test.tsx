@@ -85,7 +85,16 @@ describe('ShipmentFlowGiglWaybillPanel', () => {
         selected
       />
     );
-    fireEvent.change(screen.getByLabelText('GIG waybill number'), {
+    const waybillInput = screen.getByRole('textbox', {
+      name: 'GIG waybill number',
+    });
+    const option = screen.getByRole('radio', {
+      name: /^Already booked on GIG/,
+    });
+    expect(option.parentElement?.parentElement?.contains(waybillInput)).toBe(
+      true
+    );
+    fireEvent.change(waybillInput, {
       target: { value: '1349639588' },
     });
     expect(state.setWaybill).toHaveBeenCalledWith('1349639588');

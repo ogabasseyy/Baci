@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T13:39:22+00:00",
-  "source_revision": "502e59a9c2a87e4783fcd671cd1799b761374aee",
-  "evidence_digest": "4c2ce41a69faadedfd65c1fa513366de1da5781c656baf1a5d0e33f674e020bb",
-  "claims_digest": "7afd38206afdf62174454bd27de78acd2ea098c18d48f0b814fc6e319b1bbd9e",
-  "review_scope": "Source evidence only. Re-reviewed bounded Builder pilot onboarding, create-only provisioning, receipt recovery, the isolated verifier, and signed-in preview delivery. Retains main’s Pay on Delivery location and shipping-zone rules with Store Pickup bypass. Deployed ChatGPT access requires separate verification. No production capability promotion.",
+  "reviewed_at": "2026-12-03T19:15:23+00:00",
+  "source_revision": "a8f329db77fbf581ddac5ecb910caa6895d846e8",
+  "evidence_digest": "fc191d8d79dd26d99a5df2a39dac4ea9cea6032c2e0a5157f3836b52acb1bb22",
+  "claims_digest": "df6bc2ad260577ab0d2f99818451de78da2e2eb6043f31b488de4cd84e242c38",
+  "review_scope": "Source evidence only. Re-reviewed the merged Builder pilot onboarding, create-only provisioning, receipt recovery, the isolated verifier, and signed-in preview delivery alongside current main’s Pay on Delivery location and shipping-zone rules with Store Pickup bypass. Deployed ChatGPT access requires separate verification. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

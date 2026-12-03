@@ -41,6 +41,16 @@ describe('normalizeGuestInvoiceItems', () => {
     expect(item).not.toHaveProperty('line_extension_amount');
   });
 
+  it('omits voided and missing-quantity lines with their Assurance fees', () => {
+    expect(
+      normalizeGuestInvoiceItems([
+        { name: 'Voided', quantity: 0, price: 1000, assurance_fee: 100 },
+        { name: 'Missing quantity', price: 1000, assurance_fee: 100 },
+        { name: 'Phone', quantity: 1, price: 1000 },
+      ])
+    ).toMatchObject([{ product_name: 'Phone', quantity: 1 }]);
+  });
+
   it('omits unrecorded Assurance and preserves an explicit negotiated line extension', () => {
     expect(
       normalizeGuestInvoiceItems([

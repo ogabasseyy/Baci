@@ -157,8 +157,9 @@ export function TrustSettingsForm({
                 Receipt policy links
               </legend>
               <p className="text-sm text-muted-foreground">
-                Each link appears on paid receipts after its policy is
-                published. These settings apply to receipts only.
+                Choose which published policies appear on paid receipts.
+                Proforma invoices automatically link to your published Terms and
+                Conditions and Return Policy when available.
               </p>
               <label className="flex w-fit items-center gap-2 text-sm">
                 <input

@@ -25,12 +25,10 @@ export {
 };
 
 const PROVISIONAL_TTL_MS = 30_000;
-
 const hex64 = z
   .string()
   .trim()
   .regex(/^[0-9a-f]{64}$/i);
-
 const edgeAdmissionSyncBodySchema = z.object({
   eventId: z.string().trim().uuid(),
   merchantId: z.string().trim().uuid(),

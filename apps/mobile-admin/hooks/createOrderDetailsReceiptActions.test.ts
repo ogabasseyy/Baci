@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   mocks,
   resetReceiptActionMocks,
-} from './createOrderDetailsReceiptActions.test-mocks';
+} from './createOrderDetailsReceiptActions.test-support';
 
 const { createOrderDetailsReceiptActions } = await import(
   './createOrderDetailsReceiptActions'

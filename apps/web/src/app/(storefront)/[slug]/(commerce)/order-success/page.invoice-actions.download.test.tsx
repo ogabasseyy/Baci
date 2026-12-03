@@ -5,7 +5,7 @@ import {
   mockSearchParams,
   orderSuccessTestContext,
   resetOrderSuccessMocks,
-} from './page.invoice-actions.test-mocks';
+} from './page.invoice-actions.test-support';
 
 const { OrderSuccessContent: OrderSuccessPage } = await import(
   './order-success-content'

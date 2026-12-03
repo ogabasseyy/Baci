@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({
   environment: vi.fn<() => 'staging' | 'production' | undefined>(),
   reserve: vi.fn(),
   consume: vi.fn(),
-  send: vi.fn<typeof fetch>(),
+  send: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(),
+  legacySend: vi.fn<typeof fetch>(),
   legacyLimiter: vi.fn(),
   refresh: vi.fn(),
   selectRetained: undefined as boolean | undefined,
@@ -28,6 +29,9 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
 }));
 vi.mock('@/lib/jumia/jumia-quota-client', () => ({
   reserveJumiaRequestSlot: mocks.reserve,
+}));
+vi.mock('@/lib/jumia/jumia-single-https-attempt', () => ({
+  sendJumiaSingleHttpsAttempt: mocks.send,
 }));
 vi.mock('@/lib/jumia/jumia-rate-limiter', () => ({
   waitForJumiaRequestSlot: mocks.legacyLimiter,
@@ -109,7 +113,7 @@ function integration(overrides: Record<string, unknown> = {}) {
 describe('destination context shared quota cutover', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubGlobal('fetch', mocks.send);
+    vi.stubGlobal('fetch', mocks.legacySend);
     vi.stubEnv('JUMIA_ENVIRONMENT', 'production');
     mocks.selectRetained = true;
     mocks.environment.mockReturnValue('production');
@@ -120,6 +124,7 @@ describe('destination context shared quota cutover', () => {
     mocks.consume.mockReturnValue(true);
     mocks.reserve.mockResolvedValue({ consume: mocks.consume });
     mocks.send.mockResolvedValue(Response.json({ shops: [shop] }));
+    mocks.legacySend.mockResolvedValue(Response.json({ shops: [shop] }));
     mocks.refresh.mockResolvedValue({});
   });
   afterEach(() => {
@@ -142,6 +147,8 @@ describe('destination context shared quota cutover', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(expected);
     expect(mocks.legacyLimiter).toHaveBeenCalledExactlyOnceWith(merchantId);
+    expect(mocks.legacySend).toHaveBeenCalledOnce();
+    expect(mocks.send).not.toHaveBeenCalled();
     expect(mocks.reserve).not.toHaveBeenCalled();
   });
 
@@ -184,6 +191,7 @@ describe('destination context shared quota cutover', () => {
       })
     );
     expect(mocks.legacyLimiter).not.toHaveBeenCalled();
+    expect(mocks.legacySend).not.toHaveBeenCalled();
     expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
@@ -250,7 +258,7 @@ describe('destination context shared quota cutover', () => {
   });
 
   it.each([
-    401, 429, 500,
+    401, 421, 429, 500,
   ])('does not refresh, replay or disclose the provider response to %s', async (status) => {
     mocks.send.mockResolvedValueOnce(
       new Response('synthetic-provider-private-body', { status })
@@ -265,6 +273,7 @@ describe('destination context shared quota cutover', () => {
     expect(mocks.reserve).toHaveBeenCalledTimes(1);
     expect(mocks.send).toHaveBeenCalledTimes(1);
     expect(mocks.legacyLimiter).not.toHaveBeenCalled();
+    expect(mocks.legacySend).not.toHaveBeenCalled();
     expect(mocks.refresh).not.toHaveBeenCalled();
   });
 

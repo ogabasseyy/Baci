@@ -13,6 +13,9 @@ const { reserve, consume, send } = vi.hoisted(() => ({
 vi.mock('./jumia-quota-client', () => ({
   reserveJumiaRequestSlot: reserve,
 }));
+vi.mock('./jumia-single-https-attempt', () => ({
+  sendJumiaSingleHttpsAttempt: send,
+}));
 
 const STAGING = 'https://vendor-api-staging.jumia.com/shops';
 const PRODUCTION = 'https://vendor-api.jumia.com/shops';
@@ -56,13 +59,11 @@ function upstream(
 describe('fresh OAuth shops quota transport', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.stubGlobal('fetch', send);
     consume.mockReturnValue(true);
     reserve.mockResolvedValue({ consume });
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
@@ -161,6 +162,7 @@ describe('fresh OAuth shops quota transport', () => {
 
   it.each([
     ['unauthorized', { status: 401 }],
+    ['misdirected request', { status: 421 }],
     ['rate limit', { status: 429 }],
     ['redirect', { redirected: true }],
     ['wrong URL', { url: PRODUCTION }],
@@ -173,7 +175,7 @@ describe('fresh OAuth shops quota transport', () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
-  it('ends a hung fetch at its deadline even if the sender ignores abort', async () => {
+  it('ends a hung HTTPS attempt at its deadline even if the sender ignores abort', async () => {
     vi.useFakeTimers();
     send.mockImplementation(() => new Promise(() => undefined));
     const operation = discoverFreshJumiaOAuthShops(credential());

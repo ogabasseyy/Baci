@@ -6,6 +6,7 @@ import {
   readBoundedJumiaPreflightJson,
 } from './jumia-preflight-bounded-json';
 import { reserveJumiaRequestSlot } from './jumia-quota-client';
+import { sendJumiaSingleHttpsAttempt } from './jumia-single-https-attempt';
 
 const MAX_DISCOVERY_MS = 10_000;
 
@@ -53,7 +54,7 @@ export async function discoverFreshJumiaOAuthShops({
   const budget = remaining();
   if (!budget) return null;
 
-  // Covers provider fetch even if an underlying sender is slow to observe abort.
+  // Covers the provider request even if a sender is slow to observe abort.
   let stop: () => void = () => undefined;
   const interrupted = new Promise<null>((resolve) => {
     stop = () => resolve(null);
@@ -76,11 +77,13 @@ export async function discoverFreshJumiaOAuthShops({
     // No intervening await after consuming the one permit, and never retry.
     if (!permit || !remaining() || !permit.consume() || !remaining())
       return null;
-    const attempt = fetch(url, request).then((response) => {
-      if (remaining()) return response;
-      discardJumiaPreflightBody(response.body);
-      return null;
-    });
+    const attempt = sendJumiaSingleHttpsAttempt(url, request).then(
+      (response) => {
+        if (remaining()) return response;
+        discardJumiaPreflightBody(response.body);
+        return null;
+      }
+    );
     const response = await Promise.race([attempt, interrupted]);
     if (
       !response ||

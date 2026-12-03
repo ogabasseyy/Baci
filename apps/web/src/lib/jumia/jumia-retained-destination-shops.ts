@@ -12,6 +12,7 @@ import {
   JumiaRetainedTransportError,
   type JumiaRetainedTransportPorts,
 } from './jumia-retained-transport';
+import { sendJumiaSingleHttpsAttempt } from './jumia-single-https-attempt';
 
 const MAX_LOOKUP_MS = 30_000;
 
@@ -105,7 +106,7 @@ export async function getJumiaRetainedDestinationShops(
       sendVendorAttempt: (url, init) => {
         if (!remaining()) throw cancelled();
         dispatched = true;
-        return fetch(url, init);
+        return sendJumiaSingleHttpsAttempt(url, init);
       },
     },
     async (response) => {

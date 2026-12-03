@@ -5,6 +5,13 @@ import {
 } from './jumia-retained-destination-shops';
 
 vi.mock('@/env', () => ({ getJumiaEnvironment: () => 'staging' }));
+const { attemptBoundary } = vi.hoisted(() => ({
+  attemptBoundary:
+    vi.fn<(url: string, init: RequestInit) => Promise<Response>>(),
+}));
+vi.mock('./jumia-single-https-attempt', () => ({
+  sendJumiaSingleHttpsAttempt: attemptBoundary,
+}));
 
 const connection = {
   integrationId: 'integration-1',
@@ -16,7 +23,6 @@ const connection = {
 };
 const token = 'synthetic-access-token';
 const tokenExpiry = () => Date.now() + 60_000;
-const fetchBoundary = vi.fn<typeof fetch>();
 const shop = {
   id: 'shop-1',
   name: 'Shop',
@@ -43,16 +49,14 @@ function ports(overrides?: Partial<RetainedDestinationShopsOptions>) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubGlobal('fetch', fetchBoundary);
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 describe('fixed retained destination shop attempt', () => {
   it('rejects a well-formed but oversized shops reply with no partial payload', async () => {
-    fetchBoundary.mockResolvedValueOnce(
+    attemptBoundary.mockResolvedValueOnce(
       Response.json({
         shops: [shop],
         extra: 'x'.repeat(1_048_576),
@@ -67,7 +71,7 @@ describe('fixed retained destination shop attempt', () => {
         ports()
       )
     ).rejects.toMatchObject({ phase: 'attempted', reason: 'malformed' });
-    expect(fetchBoundary).toHaveBeenCalledTimes(1);
+    expect(attemptBoundary).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -77,7 +81,7 @@ describe('fixed retained destination shop attempt', () => {
       status === 202
         ? Response.json({ shops: [shop] }, { status })
         : new Response(null, { status });
-    fetchBoundary.mockResolvedValueOnce(response);
+    attemptBoundary.mockResolvedValueOnce(response);
     const options = ports();
 
     await expect(
@@ -93,11 +97,11 @@ describe('fixed retained destination shop attempt', () => {
       reason: 'malformed',
     });
     expect(options.reserveVendorSlot).toHaveBeenCalledTimes(1);
-    expect(fetchBoundary).toHaveBeenCalledTimes(1);
+    expect(attemptBoundary).toHaveBeenCalledTimes(1);
   });
 
   it('remaps a malformed vendor payload to a safe typed error', async () => {
-    fetchBoundary.mockResolvedValueOnce(
+    attemptBoundary.mockResolvedValueOnce(
       Response.json({ shops: [{ secret: 'synthetic-private-vendor-body' }] })
     );
 
@@ -116,7 +120,7 @@ describe('fixed retained destination shop attempt', () => {
         'Jumia API Error (502): Retained Jumia request attempted: malformed',
       details: undefined,
     });
-    expect(fetchBoundary).toHaveBeenCalledTimes(1);
+    expect(attemptBoundary).toHaveBeenCalledTimes(1);
   });
 
   it('never reserves a mismatched trusted environment or an unsafe bearer', async () => {
@@ -141,7 +145,7 @@ describe('fixed retained destination shop attempt', () => {
       )
     ).rejects.toMatchObject({ phase: 'not-sent', reason: 'credential' });
     expect(matching.reserveVendorSlot).not.toHaveBeenCalled();
-    expect(fetchBoundary).not.toHaveBeenCalled();
+    expect(attemptBoundary).not.toHaveBeenCalled();
   });
 
   it('does not dispatch if the token expires synchronously during permit consumption', async () => {
@@ -156,7 +160,7 @@ describe('fixed retained destination shop attempt', () => {
       getJumiaRetainedDestinationShops(connection, token, expiresAt, options)
     ).rejects.toMatchObject({ phase: 'not-sent' });
     expect(consume).toHaveBeenCalledTimes(1);
-    expect(fetchBoundary).not.toHaveBeenCalled();
+    expect(attemptBoundary).not.toHaveBeenCalled();
   });
 
   it('cancels promptly and discards a late response from a transport that ignored the signal', async () => {
@@ -164,7 +168,7 @@ describe('fixed retained destination shop attempt', () => {
     const sent = Promise.withResolvers<void>();
     const late = Promise.withResolvers<Response>();
     const bodyCancelled = Promise.withResolvers<void>();
-    fetchBoundary.mockImplementationOnce(() => {
+    attemptBoundary.mockImplementationOnce(() => {
       sent.resolve();
       return late.promise;
     });
@@ -187,6 +191,6 @@ describe('fixed retained destination shop attempt', () => {
       )
     );
     await bodyCancelled.promise;
-    expect(fetchBoundary).toHaveBeenCalledTimes(1);
+    expect(attemptBoundary).toHaveBeenCalledTimes(1);
   });
 });

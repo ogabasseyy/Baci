@@ -19,12 +19,16 @@ const SAMPLE_STATE: PayOnDeliveryManagementState = {
   settings: {
     masterEnabled: true,
     currency: 'NGN',
+    locationMode: 'all',
     minimumProductSubtotal: null,
     maximumProductSubtotal: null,
     settingsVersion: 2,
     activeAllowRuleCount: 1,
   },
   rules: [],
+  locations: [],
+  shippingZones: [],
+  merchantCountryCode: 'NG',
 };
 
 describe('pod-api client', () => {

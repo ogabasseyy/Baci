@@ -1,12 +1,14 @@
 import {
   buildAllowAllPayOnDeliveryRuleInput,
+  type PayOnDeliveryLocationInput,
+  type PayOnDeliveryLocationMode,
   type PayOnDeliveryManagementState,
   type PayOnDeliveryRule,
   validatePayOnDeliverySubtotalBoundsInput,
 } from '@baci/shared/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import {
   deleteMobilePodRule,
@@ -39,11 +41,36 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     null
   );
 
+  const lastSyncedRef = useRef<{
+    merchantId: string | undefined;
+    masterEnabled: boolean;
+    minimumProductSubtotal: string;
+    maximumProductSubtotal: string;
+  } | null>(null);
+
   useEffect(() => {
     if (!state) return;
-    setEnabled(state.settings.masterEnabled);
-    setMinSubtotal(state.settings.minimumProductSubtotal ?? '');
-    setMaxSubtotal(state.settings.maximumProductSubtotal ?? '');
+    const nextMin = state.settings.minimumProductSubtotal ?? '';
+    const nextMax = state.settings.maximumProductSubtotal ?? '';
+    const prev =
+      lastSyncedRef.current?.merchantId === merchantId
+        ? lastSyncedRef.current
+        : null;
+    if (!prev || prev.masterEnabled !== state.settings.masterEnabled) {
+      setEnabled(state.settings.masterEnabled);
+    }
+    if (!prev || prev.minimumProductSubtotal !== nextMin) {
+      setMinSubtotal(nextMin);
+    }
+    if (!prev || prev.maximumProductSubtotal !== nextMax) {
+      setMaxSubtotal(nextMax);
+    }
+    lastSyncedRef.current = {
+      merchantId,
+      masterEnabled: state.settings.masterEnabled,
+      minimumProductSubtotal: nextMin,
+      maximumProductSubtotal: nextMax,
+    };
     if (editingRule) {
       const refreshed =
         state.rules.find((rule) => rule.id === editingRule.id) ?? null;
@@ -93,6 +120,36 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
       void refetch();
       Alert.alert(
         'Could not save settings',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveLocations = async (input: {
+    locationMode: PayOnDeliveryLocationMode;
+    locations: PayOnDeliveryLocationInput[];
+  }) => {
+    if (!state || !merchantId) return;
+    setBusy(true);
+    try {
+      const updated = await saveMobilePodSettings({
+        merchantId,
+        expectedSettingsVersion: state.settings.settingsVersion,
+        enabled: state.settings.masterEnabled,
+        minimumProductSubtotal: state.settings.minimumProductSubtotal,
+        maximumProductSubtotal: state.settings.maximumProductSubtotal,
+        currency: state.settings.currency,
+        locationMode: input.locationMode,
+        locations: input.locations,
+      });
+      applyState(updated);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (error) {
+      void refetch();
+      Alert.alert(
+        'Could not save locations',
         error instanceof Error ? error.message : 'Please try again.'
       );
     } finally {
@@ -191,6 +248,7 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
       setEditingRule(null);
     },
     handleSaveSettings,
+    handleSaveLocations,
     handleAllowAllProducts,
     handleUpsertRule,
     handleDeleteRule,

@@ -21,17 +21,21 @@ function buildDeviceLink(baseUrl: string, deviceSlug: string): string {
 }
 
 function buildItemTitle(item: RepairFeedItem): string {
-  return `${item.deviceBrand} ${item.deviceModel} ${item.serviceTypeName}`.trim();
+  const service = [item.deviceBrand, item.deviceModel, item.serviceTypeName]
+    .filter(Boolean)
+    .join(' ');
+  return item.partQuality ? `${service} – ${item.partQuality}` : service;
 }
 
 function buildItemDescription(
   item: RepairFeedItem,
   merchantName: string
 ): string {
-  return (
-    item.description ||
-    `${buildItemTitle(item)} repair service from ${merchantName}. Transparent, upfront pricing.`
-  );
+  const description =
+    item.description || `${buildItemTitle(item)} from ${merchantName}.`;
+  return item.isFromPrice
+    ? `Starting price. Final quote is confirmed after inspection. ${description}`
+    : description;
 }
 
 function resolveItemImage(
@@ -61,6 +65,8 @@ function buildItemXml(args: {
     `        <g:link>${escapeXml(link)}</g:link>`,
     `        <g:image_link>${escapeXml(imageUrl)}</g:image_link>`,
     `        <g:brand>${escapeXml(merchantName)}</g:brand>`,
+    `        <g:custom_label_0>${escapeXml(item.deviceBrand.slice(0, 100))}</g:custom_label_0>`,
+    `        <g:custom_label_1>${escapeXml(item.serviceTypeName.slice(0, 100))}</g:custom_label_1>`,
     '        <g:condition>new</g:condition>',
     `        <g:google_product_category>${escapeXml(REPAIRS_GOOGLE_PRODUCT_CATEGORY)}</g:google_product_category>`,
   ];

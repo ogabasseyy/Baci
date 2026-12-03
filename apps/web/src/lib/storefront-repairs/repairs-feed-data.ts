@@ -13,6 +13,7 @@ export interface RepairFeedItem {
   quoteId: string;
   price: number;
   isFromPrice: boolean;
+  partQuality: string | null;
   description: string | null;
   serviceTypeName: string;
   deviceId: string;
@@ -133,7 +134,7 @@ export async function getRepairsFeedData(
     supabase
       .from('repair_quotes')
       .select(
-        'id, device_id, service_type_id, price, is_from_price, description'
+        'id, device_id, service_type_id, price, is_from_price, part_quality, description'
       )
       .eq('merchant_id', merchantId)
       .eq('is_active', true)
@@ -185,6 +186,7 @@ export async function getRepairsFeedData(
       quoteId: asString(quoteRow.id),
       price: asNumber(quoteRow.price),
       isFromPrice: quoteRow.is_from_price !== false,
+      partQuality: asNullableString(quoteRow.part_quality),
       description: asNullableString(quoteRow.description),
       serviceTypeName,
       deviceId: device.id,

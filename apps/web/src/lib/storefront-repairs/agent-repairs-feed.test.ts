@@ -12,6 +12,7 @@ const baseItem: RepairFeedItem = {
   quoteId: 'quote-1',
   price: 25000,
   isFromPrice: true,
+  partQuality: null,
   description: 'OEM screen replacement',
   serviceTypeName: 'Screen Replacement',
   deviceId: 'device-1',

@@ -12,6 +12,7 @@ const baseItem: RepairFeedItem = {
   quoteId: 'quote-1',
   price: 25000,
   isFromPrice: true,
+  partQuality: null,
   description: null,
   serviceTypeName: 'Screen Replacement',
   deviceId: 'device-1',
@@ -56,6 +57,48 @@ describe('generateRepairsFacebookFeed', () => {
       '<g:link>https://ogabassey.com/repairs/apple-iphone-13?utm_source=facebook&amp;utm_medium=feed&amp;utm_campaign=repairs_catalog</g:link>'
     );
     expect(xml).toContain('<g:brand>Ogabassey</g:brand>');
+    expect(xml).toContain('<g:custom_label_0>Apple</g:custom_label_0>');
+    expect(xml).toContain(
+      '<g:custom_label_1>Screen Replacement</g:custom_label_1>'
+    );
+  });
+
+  it('identifies screen grades and explains that the listed price is a starting price', () => {
+    const aftermarket = {
+      ...baseItem,
+      partQuality: 'Aftermarket OLED (Grade B)',
+    };
+    const premium = {
+      ...baseItem,
+      quoteId: 'quote-2',
+      partQuality: 'Premium screen (Grade A)',
+    };
+    const xml = generateRepairsFacebookFeed(
+      [aftermarket, premium],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    expect(xml).toContain('<g:id>quote-1</g:id>');
+    expect(xml).toContain('<g:id>quote-2</g:id>');
+    expect(xml).toContain(
+      '<g:title>Apple iPhone 13 Screen Replacement – Aftermarket OLED (Grade B)</g:title>'
+    );
+    expect(xml).toContain(
+      '<g:title>Apple iPhone 13 Screen Replacement – Premium screen (Grade A)</g:title>'
+    );
+    expect(xml).toContain('<g:description>Starting price.');
+  });
+
+  it('keeps fixed-price descriptions free of a starting-price notice', () => {
+    const xml = generateRepairsFacebookFeed(
+      [{ ...baseItem, isFromPrice: false, description: 'Includes fitting.' }],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    expect(xml).toContain('<g:description>Includes fitting.</g:description>');
+    expect(xml).not.toContain('Starting price.');
   });
 
   it('falls back to the device image when no product is linked', () => {
@@ -126,7 +169,7 @@ describe('generateRepairsFacebookFeed', () => {
     );
 
     expect(xml).toContain(
-      '<g:description>Genuine OEM screen with 90-day warranty.</g:description>'
+      '<g:description>Starting price. Final quote is confirmed after inspection. Genuine OEM screen with 90-day warranty.</g:description>'
     );
   });
 });

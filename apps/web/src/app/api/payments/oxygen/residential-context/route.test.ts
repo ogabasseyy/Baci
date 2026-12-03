@@ -44,6 +44,7 @@ it('does not read an order when the workflow is not owned', async () => {
 it.each([
   'pickup',
   'pickup_station',
+  'airport',
 ])('scopes the order and excludes %s addresses', async (method) => {
   const workflow = query({
     order_id: 'order',

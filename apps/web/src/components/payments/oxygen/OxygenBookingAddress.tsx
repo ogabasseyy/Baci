@@ -84,8 +84,8 @@ export function OxygenBookingAddress({
     >
       {pickup && (
         <p>
-          You’ll still collect your order at the pickup station. Enter your home
-          address for Oxygen.
+          You’ll still collect your order at your collection point. Enter your
+          home address for Oxygen.
         </p>
       )}
       <OxygenResidentialFields collectProof={false} disabled={disabled} />

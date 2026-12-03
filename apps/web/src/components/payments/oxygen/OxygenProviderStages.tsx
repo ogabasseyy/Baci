@@ -145,29 +145,23 @@ export function OxygenProviderStages({
         submit={submit}
       />
       {showPlan &&
-        (needsHome ? (
-          home.ready ? (
-            <OxygenBookingAddress
-              address={home.address}
-              pickup={home.pickup}
-              disabled={disabled}
-              onConfirm={onBookingAddressChange}
-            />
-          ) : (
-            <p role="status">Preparing your address…</p>
-          )
-        ) : (
+        (!s?.offers?.length ? (
+          <OxygenPlanRequired
+            state={s}
+            productAmount={productAmount}
+            disabled={disabled}
+            submit={submit}
+          />
+        ) : bookingAddress ? (
           <>
-            {bookingAddress && (
-              <button
-                type="button"
-                className="min-h-11 text-sm font-semibold text-store-primary"
-                disabled={disabled}
-                onClick={() => onBookingAddressChange()}
-              >
-                Change home address
-              </button>
-            )}
+            <button
+              type="button"
+              className="min-h-11 text-sm font-semibold text-store-primary"
+              disabled={disabled}
+              onClick={() => onBookingAddressChange()}
+            >
+              Change home address
+            </button>
             <OxygenPlanRequired
               state={s}
               productAmount={productAmount}
@@ -175,12 +169,20 @@ export function OxygenProviderStages({
               submit={(command, ...options) => {
                 if (command.action !== 'book')
                   return submit(command, ...options);
-                if (!bookingAddress) return Promise.resolve(false);
                 const { landmark: _, ...homeAddress } = bookingAddress;
                 return submit({ ...command, homeAddress }, ...options);
               }}
             />
           </>
+        ) : home.ready ? (
+          <OxygenBookingAddress
+            address={home.address}
+            pickup={home.pickup}
+            disabled={disabled}
+            onConfirm={onBookingAddressChange}
+          />
+        ) : (
+          <p role="status">Preparing your address…</p>
         ))}
       {s?.booking &&
         products &&

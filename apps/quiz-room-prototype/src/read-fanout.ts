@@ -62,31 +62,25 @@ export function assertReadSourceFresh(
     );
   }
 }
-export async function readLiveFanout(options: {
+export const unavailableLiveLeaderboard = {
+  status: 'unavailable',
+  entries: [],
+  currentPlayer: null,
+  participantCount: 0,
+} satisfies QuizLeaderboardApiResponse;
+
+export function resolveLiveReadAccess(options: {
   eventId: string;
-  merchantId: string;
   customerId: string;
   userId: string;
   control: QuizControlStateSnapshot;
-  cached: CachedRead;
-  load: (
-    path: 'standings' | 'positions',
-    bucket?: string,
-    version?: number
-  ) => Promise<unknown>;
-}): Promise<QuizLeaderboardApiResponse> {
-  const { eventId, merchantId, customerId, userId, control, cached, load } =
-    options;
+}): QuizControlStateStore | null {
+  const { eventId, customerId, userId, control } = options;
   if (
     control.cancelledEvents[eventId] ||
     control.publishedEvents[eventId]?.eventStatus === 'cancelled'
   )
-    return {
-      status: 'unavailable',
-      entries: [],
-      currentPlayer: null,
-      participantCount: 0,
-    };
+    return null;
   assertReadSourceFresh(control, Date.now());
   const state = new QuizControlStateStore(control);
   if (!state.isFresh(Date.now()))
@@ -101,6 +95,24 @@ export async function readLiveFanout(options: {
     state.isCustomerBlocked(eventId, customerId)
   )
     throw new QuizRoomError('QZ031', 'not_authorized', 403);
+  return state;
+}
+
+export async function readLiveFanout(options: {
+  eventId: string;
+  merchantId: string;
+  customerId: string;
+  userId: string;
+  control: QuizControlStateSnapshot;
+  cached: CachedRead;
+  load: (
+    path: 'standings' | 'positions',
+    bucket?: string,
+    version?: number
+  ) => Promise<unknown>;
+}): Promise<QuizLeaderboardApiResponse> {
+  const { eventId, merchantId, customerId, control, cached, load } = options;
+  if (!resolveLiveReadAccess(options)) return unavailableLiveLeaderboard;
   const key = JSON.stringify([
     eventId,
     control.version,

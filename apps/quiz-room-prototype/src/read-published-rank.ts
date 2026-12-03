@@ -1,0 +1,188 @@
+import {
+  type QuizControlStateSnapshot,
+  type QuizLeaderboardApiEntry,
+  type QuizLeaderboardApiResponse,
+  QuizRoomError,
+} from './contracts';
+import type { QuizControlStateStore } from './control-state';
+import { sha256Hex } from './crypto';
+import { binarySearchEntries, findRangeIndexForKey } from './live-rank-order';
+import {
+  locatorGroup,
+  type PublishedRankEntry,
+  type PublishedRankProjection,
+  type RankLocatorGroup,
+  type RankProjectionNamespace,
+  rankManifestLane,
+  rankModerationKey,
+  rankProjectionStub,
+} from './published-rank-projection';
+import {
+  type CachedRead,
+  type FanoutEntry,
+  resolveLiveReadAccess,
+  unavailableLiveLeaderboard,
+} from './read-fanout';
+
+function projectionUnavailable(): never {
+  throw new QuizRoomError(
+    'QUIZ_RANK_PROJECTION_PENDING',
+    'Published standings are temporarily unavailable',
+    503
+  );
+}
+
+async function readReplica<T>(
+  namespace: RankProjectionNamespace,
+  eventId: string,
+  key: string,
+  version?: number,
+  lane?: number
+): Promise<T> {
+  const endpoint = version === undefined ? 'latest' : 'part';
+  const url = new URL(`https://projection.internal/internal/${endpoint}`);
+  url.searchParams.set('eventId', eventId);
+  if (version !== undefined) {
+    url.searchParams.set('key', key);
+    url.searchParams.set('version', String(version));
+  }
+  const response = await rankProjectionStub(
+    namespace,
+    eventId,
+    key,
+    lane
+  ).fetch(url.href);
+  if (!response.ok) projectionUnavailable();
+  return response.json() as Promise<T>;
+}
+
+async function renderEntry(
+  eventId: string,
+  row: PublishedRankEntry,
+  rank: number,
+  state: QuizControlStateStore
+): Promise<FanoutEntry['entry']> {
+  return {
+    displayName: await state.resolveDisplayName(
+      eventId,
+      row.attemptId,
+      row.customerId,
+      row.leaderboardUsername
+    ),
+    rank,
+    score: row.score,
+    status: row.attemptStatus,
+    submittedAt: new Date(row.submittedAtMs).toISOString(),
+    totalTimeSeconds: row.elapsedMs / 1000,
+  };
+}
+
+export async function readPublishedRank(options: {
+  eventId: string;
+  merchantId: string;
+  customerId: string;
+  userId: string;
+  control: QuizControlStateSnapshot;
+  cached: CachedRead;
+  namespace: RankProjectionNamespace;
+}): Promise<QuizLeaderboardApiResponse> {
+  const { eventId, merchantId, customerId, control, cached, namespace } =
+    options;
+  const state = resolveLiveReadAccess(options);
+  if (!state) return unavailableLiveLeaderboard;
+
+  const manifest = await cached<PublishedRankProjection>(
+    JSON.stringify(['rank-projection-manifest', eventId]),
+    () =>
+      readReplica(
+        namespace,
+        eventId,
+        'manifest',
+        undefined,
+        rankManifestLane(customerId)
+      )
+  );
+  if (manifest.merchantId !== 'unknown' && manifest.merchantId !== merchantId)
+    throw new QuizRoomError('QZ031', 'not_authorized', 403);
+
+  // A newer block/revocation may change rank positions. Never serve that
+  // older generation, even if its parts are still warm at this edge.
+  if (manifest.moderationKey !== (await rankModerationKey(eventId, control)))
+    projectionUnavailable();
+
+  const top = await cached<FanoutEntry[]>(
+    JSON.stringify([
+      'rank-projection-standings',
+      eventId,
+      manifest.generation,
+      control.version,
+      control.privacyRevision,
+      control.updatedAtMs,
+    ]),
+    () =>
+      Promise.all(
+        manifest.top100.map(async ({ entry, rank }) => ({
+          match: await sha256Hex(JSON.stringify([eventId, entry.customerId])),
+          entry: await renderEntry(eventId, entry, rank, state),
+        }))
+      )
+  );
+  const match = await sha256Hex(JSON.stringify([eventId, customerId]));
+  const entries = top.map((row) => ({
+    ...row.entry,
+    isCurrentCustomer: row.match === match,
+  }));
+  let currentPlayer: QuizLeaderboardApiEntry | null = null;
+  const group = locatorGroup(customerId);
+  const locatorVersion = manifest.locatorVersions[group];
+  if (
+    manifest.participantCount > entries.length &&
+    !entries.some((row) => row.isCurrentCustomer) &&
+    Object.hasOwn(manifest.locatorVersions, group) &&
+    locatorVersion !== undefined
+  ) {
+    const readPart = <T>(key: string, version: number) =>
+      cached<T>(
+        JSON.stringify(['rank-projection-part', eventId, key, version]),
+        () => readReplica(namespace, eventId, key, version)
+      );
+    const locators = await readPart<RankLocatorGroup>(
+      `locator:${group}`,
+      locatorVersion
+    );
+    if (Object.hasOwn(locators, customerId)) {
+      const locator = locators[customerId];
+      if (!locator) projectionUnavailable();
+      const range =
+        manifest.ranges[findRangeIndexForKey(manifest.ranges, locator)];
+      if (!range) projectionUnavailable();
+      const rows = await readPart<PublishedRankEntry[]>(
+        `range:${range.rangeId}`,
+        range.version
+      );
+      const position = binarySearchEntries(rows, locator);
+      const own = rows[position.index];
+      if (
+        !position.found ||
+        own?.customerId !== customerId ||
+        own.merchantId !== merchantId
+      )
+        projectionUnavailable();
+      currentPlayer = {
+        ...(await renderEntry(
+          eventId,
+          own,
+          range.prefixBeforeCount + position.index + 1,
+          state
+        )),
+        isCurrentCustomer: true,
+      };
+    }
+  }
+  return {
+    status: 'live',
+    entries,
+    currentPlayer,
+    participantCount: manifest.participantCount,
+  };
+}

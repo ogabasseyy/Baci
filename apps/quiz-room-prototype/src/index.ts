@@ -53,6 +53,9 @@ import {
 } from './materialize-shards-orchestrator';
 import { parseResultEventScope } from './parse-result-event-scope';
 import { persistRoomArchiveReceipt } from './persist-room-archive-receipt';
+import { PublishedRankAlarm } from './published-rank-alarm';
+import { PublishedRankPublisher } from './published-rank-publisher';
+import type { PublishedRankReplicaDO } from './published-rank-replica';
 import {
   handleQuizQueueBatch,
   type QuizQueueBatchLike,
@@ -95,6 +98,7 @@ export type * from './demo-ui';
 export { DeviceCapDO } from './device-cap';
 export { EmailAdmissionDO } from './email-admission';
 export type * from './live-rank';
+export { PublishedRankReplicaDO } from './published-rank-replica';
 export type * from './queue-consumer';
 export { QuizReadReplicaDO } from './read-replica';
 export type * from './result-shard';
@@ -106,6 +110,7 @@ export type * from './ticket';
 
 interface WorkerEnv extends AdmissionBindings, QuizEventsKvEnv {
   QUIZ_READ_REPLICA?: DurableObjectNamespace<QuizReadReplicaDO>;
+  QUIZ_PUBLISHED_RANK_REPLICA?: DurableObjectNamespace<PublishedRankReplicaDO>;
   QUIZ_EDGE_ADMISSION_ENABLED?: string;
   QUIZ_APP_CHECK_PROJECT_NUMBER?: string;
   QUIZ_APP_CHECK_APP_IDS?: string;
@@ -520,6 +525,7 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
 export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
   private readonly controlState: QuizControlStateStore;
   private readonly engine: LiveRankIndexEngine;
+  private readonly projection?: PublishedRankAlarm;
 
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env);
@@ -530,7 +536,20 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
     this.engine = new LiveRankIndexEngine({
       storage: adapter,
       controlState: this.controlState,
+      projectionEnabled: env.QUIZ_PUBLISHED_RANK_REPLICA !== undefined,
     });
+    if (env.QUIZ_PUBLISHED_RANK_REPLICA)
+      this.projection = new PublishedRankAlarm(
+        ctx.storage,
+        new PublishedRankPublisher(adapter, env.QUIZ_PUBLISHED_RANK_REPLICA),
+        this.engine,
+        this.controlState,
+        (eventId) => this.refreshControlState(eventId)
+      );
+  }
+
+  async alarm(): Promise<void> {
+    await this.projection?.run();
   }
 
   private async refreshControlState(eventId: string): Promise<void> {
@@ -560,6 +579,18 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
       const url = new URL(request.url);
       if (
         request.method === 'POST' &&
+        url.pathname === '/internal/start-projection'
+      ) {
+        const body = await readJsonBody<{
+          eventId: string;
+          startsAtMs: number;
+          endsAtMs: number;
+        }>(request);
+        await this.projection?.schedule(body.eventId, body);
+        return jsonResponse({ ok: true });
+      }
+      if (
+        request.method === 'POST' &&
         url.pathname === '/internal/control-state'
       ) {
         const snapshot = await readJsonBody<QuizControlStateSnapshot>(request);
@@ -580,9 +611,14 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
           publish?: boolean;
         }>(request);
         const publishNowMs = body.publish === false ? undefined : Date.now();
-        return jsonResponse(
-          this.engine.recordSubmissionsBatch(body.submissions, publishNowMs)
+        const result = this.engine.recordSubmissionsBatch(
+          body.submissions,
+          publishNowMs
         );
+        const eventId = body.submissions[0]?.eventId;
+        if (eventId && publishNowMs !== undefined)
+          await this.projection?.schedule(eventId);
+        return jsonResponse(result);
       }
       if (request.method === 'POST' && url.pathname === '/internal/submit') {
         const body = await readJsonBody<QuizLiveRankSubmission>(request);
@@ -590,9 +626,9 @@ export class LiveRankIndexDO extends DurableObject<WorkerEnv> {
       }
       if (request.method === 'POST' && url.pathname === '/internal/publish') {
         const body = await readJsonBody<{ eventId: string }>(request);
-        return jsonResponse(
-          this.engine.publishSnapshot(body.eventId, Date.now())
-        );
+        const result = this.engine.publishSnapshot(body.eventId, Date.now());
+        await this.projection?.schedule(body.eventId);
+        return jsonResponse(result);
       }
       if (
         request.method === 'POST' &&
@@ -1576,15 +1612,34 @@ export default {
         );
         const rawBody = await readJsonBody<unknown>(request);
         const { roomIds, config } = parseInitRoomsPayload(rawBody);
-        return jsonResponse(
-          await orchestrateInitRooms({
-            roomIds,
-            config,
-            getCoordinatorStub: (eventId) =>
-              getWeurStub(env.EVENT_COORDINATOR, eventId),
-            getRoomStub: (roomId) => getWeurStub(env.QUIZ_ROOM, roomId),
-          })
-        );
+        const result = await orchestrateInitRooms({
+          roomIds,
+          config,
+          getCoordinatorStub: (eventId) =>
+            getWeurStub(env.EVENT_COORDINATOR, eventId),
+          getRoomStub: (roomId) => getWeurStub(env.QUIZ_ROOM, roomId),
+        });
+        if (env.QUIZ_PUBLISHED_RANK_REPLICA) {
+          const rank = getWeurStub(env.LIVE_RANK_INDEX, config.eventId);
+          const started = await rank.fetch(
+            'https://rank.internal/internal/start-projection',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                eventId: config.eventId,
+                startsAtMs: config.startsAtMs,
+                endsAtMs: config.endsAtMs,
+              }),
+            }
+          );
+          if (!started.ok)
+            throw new QuizRoomError(
+              'QUIZ_RANK_PROJECTION_PENDING',
+              'Unable to schedule quiz rank publication',
+              503
+            );
+        }
+        return jsonResponse(result);
       }
 
       if (

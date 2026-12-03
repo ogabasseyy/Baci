@@ -7,10 +7,18 @@ import {
   QuizRoomError,
 } from './contracts';
 import { QuizControlStateStore } from './control-state';
+import {
+  binarySearchEntries,
+  compareLiveRankKeys,
+  findRangeIndexForKey,
+  toOrderingKey,
+} from './live-rank-order';
 import { PublishedRankLocators } from './published-rank-locators';
 import { PublishedRankView } from './published-rank-view';
 import type { PlayerBucket, SharedStandings } from './read-fanout';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
+
+export { compareLiveRankKeys } from './live-rank-order';
 
 export interface LiveRankOrderingKey {
   score: number;
@@ -79,75 +87,6 @@ interface ManifestRow extends SqlRow {
   manifest_json: string;
 }
 
-/**
- * Exact rank comparator matching `private.quiz_ranked_candidates_v2`:
- * `(score DESC, elapsedMs ASC, submittedAtMs ASC, attemptId ASC)`.
- * Returns `< 0` if `a` ranks better (higher) than `b`.
- */
-export function compareLiveRankKeys(
-  a: LiveRankOrderingKey,
-  b: LiveRankOrderingKey
-): number {
-  if (a.score !== b.score) return b.score - a.score;
-  if (a.elapsedMs !== b.elapsedMs) return a.elapsedMs - b.elapsedMs;
-  if (a.submittedAtMs !== b.submittedAtMs)
-    return a.submittedAtMs - b.submittedAtMs;
-  if (a.attemptId < b.attemptId) return -1;
-  if (a.attemptId > b.attemptId) return 1;
-  return 0;
-}
-
-function toOrderingKey(entry: LiveRankOrderingKey): LiveRankOrderingKey {
-  return {
-    score: entry.score,
-    elapsedMs: entry.elapsedMs,
-    submittedAtMs: entry.submittedAtMs,
-    attemptId: entry.attemptId,
-  };
-}
-
-function binarySearchEntries(
-  entries: readonly LiveRankEntry[],
-  target: LiveRankOrderingKey
-): { found: boolean; index: number } {
-  let lo = 0;
-  let hi = entries.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    const item = entries[mid];
-    if (!item) break;
-    const cmp = compareLiveRankKeys(item, target);
-    if (cmp < 0) {
-      lo = mid + 1;
-    } else if (cmp > 0) {
-      hi = mid;
-    } else {
-      return { found: true, index: mid };
-    }
-  }
-  return { found: false, index: lo };
-}
-
-function findRangeIndexForKey(
-  ranges: readonly LiveRankRangeMeta[],
-  key: LiveRankOrderingKey
-): number {
-  if (ranges.length === 0) return 0;
-  let lo = 0;
-  let hi = ranges.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    const r = ranges[mid];
-    if (!r) break;
-    if (compareLiveRankKeys(key, r.maxKey) <= 0) {
-      hi = mid;
-    } else {
-      lo = mid + 1;
-    }
-  }
-  return lo;
-}
-
 const DEFAULT_TARGET_RANGE_SIZE = 250;
 const DEFAULT_MAX_RANGE_SIZE = 500;
 
@@ -165,6 +104,7 @@ export class LiveRankIndexEngine {
   private schemaInitialized = false;
   private readonly locators: PublishedRankLocators;
   private readonly publishedView: PublishedRankView;
+  private readonly projectionEnabled: boolean;
 
   // In-memory working buffer of ranges per event, persisted durably on publishSnapshot().
   private eventStates = new Map<
@@ -192,8 +132,10 @@ export class LiveRankIndexEngine {
     controlState?: QuizControlStateStore;
     targetRangeSize?: number;
     maxRangeSize?: number;
+    projectionEnabled?: boolean;
   }) {
     this.storage = options.storage;
+    this.projectionEnabled = options.projectionEnabled ?? false;
     this.locators = new PublishedRankLocators(this.storage);
     this.controlState = options.controlState ?? new QuizControlStateStore();
     this.publishedView = new PublishedRankView(
@@ -237,7 +179,7 @@ export class LiveRankIndexEngine {
         manifest_json TEXT NOT NULL
       ) WITHOUT ROWID;
     `);
-    this.locators.initialize();
+    this.locators.initialize(this.projectionEnabled);
     this.schemaInitialized = true;
   }
 
@@ -735,6 +677,12 @@ export class LiveRankIndexEngine {
         state.customerCurrentEntry.get(id)
       );
     }
+    if (this.projectionEnabled)
+      rowsWrittenThisTick += this.locators.markProjectionGroups(
+        eventId,
+        state.dirtyLocators,
+        nextVersion
+      );
     for (const deletedId of state.deletedRangeIds) {
       const res = this.storage.exec(
         `DELETE FROM live_rank_ranges WHERE event_id = ? AND range_id = ?`,
@@ -944,6 +892,28 @@ export class LiveRankIndexEngine {
       this.publishSnapshot(eventId, Date.now());
     }
     this.lastPrunedControlMarker.set(eventId, marker);
+  }
+
+  getProjectionSource(eventId: string) {
+    this.pruneRestrictedAttemptsForEvent(eventId);
+    const manifest = this.getPublishedManifest(eventId);
+    return {
+      manifest,
+      locatorVersions: this.locators.projectionGroupVersions(eventId),
+      top100: () => (manifest ? this.publishedView.topRows(manifest, 100) : []),
+      locators: (group: string) =>
+        this.locators.projectionGroup(eventId, group),
+      range: (id: string, version: number) => {
+        const row = this.storage.exec<RangeRow>(
+          'SELECT entries_json FROM live_rank_ranges WHERE event_id=? AND range_id=? AND version=?',
+          eventId,
+          id,
+          version
+        ).rows[0];
+        if (!row) throw new Error('Published rank range is missing');
+        return row.entries_json;
+      },
+    };
   }
 
   getSharedStandings(eventId: string): Promise<SharedStandings> {

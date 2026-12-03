@@ -10,6 +10,10 @@
   "durable_objects": {
     "bindings": [
       { "name": "QUIZ_READ_REPLICA", "class_name": "QuizReadReplicaDO" },
+      {
+        "name": "QUIZ_PUBLISHED_RANK_REPLICA",
+        "class_name": "PublishedRankReplicaDO"
+      },
       { "name": "QUIZ_ROOM", "class_name": "QuizRoomDO" },
       { "name": "LIVE_RANK_INDEX", "class_name": "LiveRankIndexDO" },
       { "name": "RESULT_SHARD", "class_name": "ResultShardDO" },
@@ -62,6 +66,10 @@
     {
       "tag": "v3-quiz-read-replicas",
       "new_sqlite_classes": ["QuizReadReplicaDO"]
+    },
+    {
+      "tag": "v4-published-rank-replicas",
+      "new_sqlite_classes": ["PublishedRankReplicaDO"]
     }
   ]
 }

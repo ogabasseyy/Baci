@@ -1,9 +1,11 @@
 import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
+import type { RankProjectionNamespace } from './published-rank-projection';
 import {
   assertReadSourceFresh,
   edgeReadCache,
   readLiveFanout,
 } from './read-fanout';
+import { readPublishedRank } from './read-published-rank';
 import { readViaReplica } from './read-replica';
 import {
   requireConfiguredSecret,
@@ -13,6 +15,7 @@ import {
 
 type ReadEnv = Parameters<typeof readViaReplica>[0] & {
   QUIZ_JWT_SECRET?: string;
+  QUIZ_PUBLISHED_RANK_REPLICA?: RankProjectionNamespace;
   QUIZ_TICKET_SECRET?: string;
 };
 
@@ -96,30 +99,31 @@ export async function handleReadFanoutRoute(
     const control = await cached(`control:${eventId}`, () =>
       readFanoutControl(env, eventId)
     );
-    const board = await readLiveFanout({
-      eventId,
-      merchantId,
-      customerId,
-      userId,
-      control,
-      cached,
-      load: async (path, bucket, version) => {
-        const res = await readViaReplica(env, {
-          kind: path,
-          eventId,
-          bucket,
-          version,
-          control,
+    const input = { eventId, merchantId, customerId, userId, control, cached };
+    const board = env.QUIZ_PUBLISHED_RANK_REPLICA
+      ? await readPublishedRank({
+          ...input,
+          namespace: env.QUIZ_PUBLISHED_RANK_REPLICA,
+        })
+      : await readLiveFanout({
+          ...input,
+          load: async (path, bucket, version) => {
+            const res = await readViaReplica(env, {
+              kind: path,
+              eventId,
+              bucket,
+              version,
+              control,
+            });
+            if (!res.ok)
+              throw new QuizRoomError(
+                'QUIZ_RANK_UNAVAILABLE',
+                'Live standings unavailable',
+                503
+              );
+            return res.json();
+          },
         });
-        if (!res.ok)
-          throw new QuizRoomError(
-            'QUIZ_RANK_UNAVAILABLE',
-            'Live standings unavailable',
-            503
-          );
-        return res.json();
-      },
-    });
     return jsonResponse(board, 200, {
       'Cache-Control': 'private, no-store',
     });

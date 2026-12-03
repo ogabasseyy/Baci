@@ -1,0 +1,73 @@
+import { expect, it, vi } from 'vitest';
+import {
+  createEmptyControlState,
+  QuizControlStateStore,
+} from './control-state';
+import { LiveRankIndexEngine } from './live-rank';
+import { NodeSqliteAdapter } from './node-sqlite-adapter';
+import { PublishedRankAlarm } from './published-rank-alarm';
+import {
+  RANK_MANIFEST_LANES,
+  type RankProjectionNamespace,
+} from './published-rank-projection';
+import { PublishedRankPublisher } from './published-rank-publisher';
+
+it('coalesces ranking work and stops polling after a terminal source confirmation', async ({
+  onTestFinished,
+}) => {
+  let now = 10_000;
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  onTestFinished(() => clock.mockRestore());
+  const db = new NodeSqliteAdapter();
+  onTestFinished(() => db.close());
+  const control = new QuizControlStateStore(createEmptyControlState(now, 1));
+  const engine = new LiveRankIndexEngine({
+    storage: db,
+    controlState: control,
+    projectionEnabled: true,
+  });
+  const fetch = vi.fn(async () => new Response(null, { status: 200 }));
+  const replicas = {
+    idFromName: (id: string) => id,
+    get: () => ({ fetch }),
+  } as unknown as RankProjectionNamespace;
+  const publisher = new PublishedRankPublisher(db, replicas);
+  let atMs: number | null = null;
+  const storage = {
+    get: async () => undefined,
+    put: vi.fn(),
+    getAlarm: async () => atMs,
+    setAlarm: async (at: number | Date) => {
+      atMs = Number(at);
+    },
+  };
+  const refresh = vi.fn(async () => undefined);
+  const alarm = new PublishedRankAlarm(
+    storage as never,
+    publisher,
+    engine,
+    control,
+    refresh
+  );
+  await alarm.schedule('event', { startsAtMs: 20_000, endsAtMs: 50_000 });
+  now++;
+  await alarm.schedule('event');
+  expect(storage.put).toHaveBeenCalledTimes(1);
+  expect(atMs).toBe(15_000);
+  now = 15_000;
+  atMs = null;
+  await alarm.run();
+  expect(fetch).toHaveBeenCalledTimes(RANK_MANIFEST_LANES);
+  expect(atMs).toBe(20_000);
+  now = 20_000;
+  atMs = null;
+  control.applySnapshot({
+    ...createEmptyControlState(now, 2),
+    publishedEvents: {
+      event: { publishedAtMs: now, eventStatus: 'completed' },
+    },
+  });
+  await alarm.run();
+  expect(fetch).toHaveBeenCalledTimes(RANK_MANIFEST_LANES);
+  expect(atMs).toBeNull();
+});

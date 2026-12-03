@@ -2,6 +2,7 @@
 // endpoints below are intercepted by Miniflare with an ephemeral public key.
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -109,6 +110,7 @@ async function actor() {
     .setJti(randomUUID())
     .sign(privateKey);
   return {
+    rankIdentity: { userId, customerId },
     headers: {
       Authorization: `Bearer ${access}`,
       'X-Baci-Quiz-Contract': '2',
@@ -192,22 +194,8 @@ try {
       },
     ],
   });
-  await seed('LIVE_RANK_INDEX', eventId, 'submit-batch', {
-    eventId,
-    submissions: Array.from({ length: 101 }, (_, i) => ({
-      eventId,
-      merchantId,
-      userId: randomUUID(),
-      customerId: randomUUID(),
-      attemptId: randomUUID(),
-      score: i,
-      elapsedMs: 100,
-      submittedAtMs: now,
-      attemptStatus: 'submitted',
-      leaderboardUsername: `Player ${i}`,
-    })),
-  });
   const waves = [];
+  const rankedReaders = [];
   const waveCount = Number(process.argv[2] ?? 8);
   const wavesPerSecond = Number(process.argv[3] ?? 20);
   if (
@@ -219,6 +207,7 @@ try {
     throw Error('Invalid wave count or rate');
   for (let i = 0; i < waveCount; i++) {
     const pre = await actor();
+    rankedReaders.push(pre.rankIdentity);
     const res = await fetch(
       new URL(`/api/quiz/events/${eventId}/check-in`, url),
       { method: 'POST', headers: pre.headers, body: JSON.stringify(pre.body) }
@@ -243,6 +232,40 @@ try {
       checkIn: await actor(),
     });
   }
+  const otherReaders = Array.from({ length: 100 }, () => ({
+    userId: randomUUID(),
+    customerId: randomUUID(),
+  }));
+  await seed('LIVE_RANK_INDEX', eventId, 'submit-batch', {
+    submissions: [...rankedReaders, ...otherReaders].map((identity, i) => ({
+      ...identity,
+      eventId,
+      merchantId,
+      attemptId: randomUUID(),
+      score: i,
+      elapsedMs: 100,
+      submittedAtMs: now,
+      attemptStatus: 'submitted',
+      leaderboardUsername: `Player ${i}`,
+    })),
+  });
+  // Wait on private pointers directly so the measured Worker caches are cold.
+  const replicas = await mf.getDurableObjectNamespace(
+    'QUIZ_PUBLISHED_RANK_REPLICA'
+  );
+  const lastLane = replicas.get(
+    replicas.idFromName(JSON.stringify(['rank-manifest', eventId, 15]))
+  );
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    const pointer = await lastLane.fetch(
+      `https://projection.internal/internal/latest?eventId=${encodeURIComponent(eventId)}`
+    );
+    if (pointer.ok) break;
+    if (Date.now() >= deadline)
+      throw new Error('Local rank projection did not publish');
+    await delay(100);
+  }
   const report = await measureMixedBurst({
     port: Number(url.port),
     eventId,
@@ -252,7 +275,13 @@ try {
   });
   console.log(
     JSON.stringify(
-      { ...report, runtime: 'isolated-local-workerd', waves: waveCount },
+      {
+        ...report,
+        runtime: 'isolated-local-workerd',
+        rankReadPath: 'published-rank-replicas',
+        rankedParticipants: rankedReaders.length + otherReaders.length,
+        waves: waveCount,
+      },
       null,
       2
     )

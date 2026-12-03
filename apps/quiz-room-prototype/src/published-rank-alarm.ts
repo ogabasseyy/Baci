@@ -1,0 +1,122 @@
+import type { QuizControlStateStore } from './control-state';
+import type { LiveRankIndexEngine } from './live-rank';
+import { rankModerationKey } from './published-rank-projection';
+import type { PublishedRankPublisher } from './published-rank-publisher';
+import { assertReadSourceFresh } from './read-fanout';
+
+const PROJECTION_COALESCE_MS = 5_000;
+const PROJECTION_DRAIN_MS = 250;
+const PROJECTION_RETRY_MS = 5_000;
+const AFTER_EVENT_MS = 120_000;
+const UNSCHEDULED_EVENT_MS = 30 * 60 * 1000;
+const EVENT_KEY = 'rank-projection-event';
+
+interface ProjectionEvent {
+  eventId: string;
+  stopAtMs: number;
+  startAtMs?: number;
+  scheduled: boolean;
+}
+
+type ProjectionAlarmStorage = Pick<
+  DurableObjectStorage,
+  'get' | 'put' | 'getAlarm' | 'setAlarm'
+>;
+
+export class PublishedRankAlarm {
+  private event?: ProjectionEvent;
+  private running?: Promise<void>;
+
+  constructor(
+    private readonly storage: ProjectionAlarmStorage,
+    private readonly publisher: PublishedRankPublisher,
+    private readonly engine: LiveRankIndexEngine,
+    private readonly control: QuizControlStateStore,
+    private readonly refreshControlState: (eventId: string) => Promise<void>
+  ) {}
+
+  async schedule(
+    eventId: string,
+    timing?: { startsAtMs: number; endsAtMs: number }
+  ) {
+    const previous = await this.readEvent();
+    if (previous && previous.eventId !== eventId)
+      throw new Error('Quiz rank projection event changed');
+    if (!previous || (timing && !previous.scheduled)) {
+      this.event = {
+        eventId,
+        stopAtMs:
+          timing === undefined
+            ? Date.now() + UNSCHEDULED_EVENT_MS
+            : timing.endsAtMs + AFTER_EVENT_MS,
+        startAtMs: timing?.startsAtMs,
+        scheduled: timing !== undefined,
+      };
+      await this.storage.put(EVENT_KEY, this.event);
+    }
+    await this.arm(
+      Math.max(
+        Date.now() + PROJECTION_COALESCE_MS,
+        (this.event?.startAtMs ?? 0) - PROJECTION_COALESCE_MS
+      )
+    );
+  }
+
+  run(): Promise<void> {
+    if (!this.running) {
+      this.running = this.tick().finally(() => {
+        this.running = undefined;
+      });
+    }
+    return this.running;
+  }
+
+  private async readEvent() {
+    this.event ??= await this.storage.get<ProjectionEvent>(EVENT_KEY);
+    return this.event;
+  }
+
+  private async arm(atMs: number) {
+    const current = await this.storage.getAlarm();
+    if (current === null || current > atMs) await this.storage.setAlarm(atMs);
+  }
+
+  private async tick() {
+    const event = await this.readEvent();
+    if (!event) return;
+    const { eventId, stopAtMs } = event;
+    let terminal = false;
+    try {
+      if (!this.publisher.hasPending(eventId)) {
+        await this.refreshControlState(eventId);
+        const snapshot = this.control.getSnapshot();
+        const nowMs = Date.now();
+        assertReadSourceFresh(snapshot, nowMs);
+        if (!this.control.isFresh(nowMs))
+          throw new Error('Unable to verify quiz rank projection control');
+        terminal =
+          this.control.isEventCancelled(eventId) ||
+          this.control.getPublishedEvent(eventId) !== null;
+        const moderation = await rankModerationKey(eventId, snapshot);
+        if (snapshot !== this.control.getSnapshot())
+          throw new Error('Quiz rank projection control changed');
+        this.publisher.prepare(
+          eventId,
+          this.engine.getProjectionSource(eventId),
+          moderation,
+          nowMs
+        );
+      }
+      await this.publisher.advance(eventId);
+    } catch {
+      console.warn('[quiz] Published ranks awaiting retry', { eventId });
+      if (Date.now() < stopAtMs)
+        await this.arm(Date.now() + PROJECTION_RETRY_MS);
+      return;
+    }
+    if (this.publisher.hasPending(eventId))
+      await this.arm(Date.now() + PROJECTION_DRAIN_MS);
+    else if (!terminal && Date.now() < stopAtMs)
+      await this.arm(Date.now() + PROJECTION_COALESCE_MS);
+  }
+}

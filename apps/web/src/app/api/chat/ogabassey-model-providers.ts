@@ -94,20 +94,40 @@ function createOpenAIFailoverFetch(backupKey: string): typeof fetch {
 
     if (useBackup) return sendWithBackup();
 
-    const response = await fetch(url, init);
-    const canFailOver =
-      OPENAI_FAILOVER_STATUSES.has(response.status) || response.status >= 500;
-    if (!canFailOver || init?.signal?.aborted) return response;
+    const response = await fetch(url, init).catch((error: unknown) => {
+      // Fetch reports transport failures as TypeError. Other exceptions
+      // leave the existing provider error handling in charge.
+      if (!(error instanceof TypeError)) throw error;
+      return null;
+    });
+    if (
+      response &&
+      (init?.signal?.aborted ||
+        (!OPENAI_FAILOVER_STATUSES.has(response.status) &&
+          response.status < 500))
+    ) {
+      return response;
+    }
+    init?.signal?.throwIfAborted();
 
     // The SDK sends a reusable JSON body. Retry the same request once, within
-    // its original deadline, before the SDK consumes the failed response.
-    void response.body?.cancel().catch(() => undefined);
-    const backupResponse = await sendWithBackup();
-    const details = {
+    // its original deadline, before the SDK consumes a failed HTTP response.
+    void response?.body?.cancel().catch(() => undefined);
+    const primaryDetails = {
       event: 'ogabassey_openai_key_failover',
-      primaryStatus: response.status,
-      backupStatus: backupResponse.status,
+      ...(response
+        ? { primaryStatus: response.status }
+        : { primaryFailure: 'transport' }),
     };
+    const backupResponse = await sendWithBackup().catch((error: unknown) => {
+      logger.warn({
+        ...primaryDetails,
+        message: 'OpenAI backup request ended before an HTTP response',
+        backupFailure: init?.signal?.aborted ? 'aborted' : 'transport',
+      });
+      throw error;
+    });
+    const details = { ...primaryDetails, backupStatus: backupResponse.status };
     if (backupResponse.ok) {
       useBackup = true;
       logger.info({ ...details, message: 'OpenAI backup key accepted' });
@@ -118,6 +138,7 @@ function createOpenAIFailoverFetch(backupKey: string): typeof fetch {
   };
 }
 
+/** OpenAI credentials for the storefront chat and Ekaette’s product research. */
 export function createOgabasseyOpenAIProvider(
   apiKey?: string,
   { allowOpenAIBackup = true }: { allowOpenAIBackup?: boolean } = {}

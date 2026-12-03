@@ -9,6 +9,12 @@ import {
 } from 'ai';
 import type { ZodType } from 'zod';
 import {
+  type ChainTokenUsage,
+  extractChainUsage,
+  logPromptCacheUsage,
+  raceWithAbort,
+} from './generate-object-with-chain-helpers';
+import {
   clearProviderCooldown,
   recordProviderFailure,
 } from './provider-cooldown';
@@ -18,6 +24,8 @@ import {
   getTextProviderChain,
   type TextProvider,
 } from './text-provider-chain';
+
+export type { ChainTokenUsage };
 
 // Generic chain executor for structured (JSON) generation. Uses
 // `output: 'no-schema'` (or `Output.json()` when tools are attached) and
@@ -39,13 +47,6 @@ const DEFAULT_PER_PROVIDER_TIMEOUT_MS = 25_000;
 const DEFAULT_PROVIDER_OPTIONS: ChainProviderOptions = {
   google: { thinkingConfig: { thinkingBudget: 0 } },
 };
-
-export interface ChainTokenUsage {
-  inputTokens?: number;
-  cachedInputTokens?: number;
-  outputTokens?: number;
-  steps?: number;
-}
 
 export interface GenerateObjectWithChainOptions<T> {
   /** In-code validation gate applied to each provider's raw JSON. */
@@ -95,72 +96,6 @@ export interface ChainObjectResult<T> {
   providerName: string;
   /** Token usage reported by the provider, including prompt-cache hits. */
   usage?: ChainTokenUsage;
-}
-
-function readPromptCacheKey(
-  providerOptions: Record<string, unknown> | undefined
-): string | undefined {
-  const openai = providerOptions?.openai;
-  if (!openai || typeof openai !== 'object') return undefined;
-  const key = (openai as { promptCacheKey?: unknown }).promptCacheKey;
-  return typeof key === 'string' && key.length > 0 ? key : undefined;
-}
-
-function extractChainUsage(
-  rawUsage: unknown,
-  steps?: number
-): ChainTokenUsage | undefined {
-  if (!rawUsage || typeof rawUsage !== 'object') return undefined;
-  const usage = rawUsage as {
-    inputTokens?: unknown;
-    outputTokens?: unknown;
-    inputTokenDetails?: { cacheReadTokens?: unknown } | null;
-  };
-  const inputTokens =
-    typeof usage.inputTokens === 'number' ? usage.inputTokens : undefined;
-  const cachedInputTokens =
-    typeof usage.inputTokenDetails?.cacheReadTokens === 'number'
-      ? usage.inputTokenDetails.cacheReadTokens
-      : undefined;
-  const outputTokens =
-    typeof usage.outputTokens === 'number' ? usage.outputTokens : undefined;
-  if (
-    inputTokens === undefined &&
-    cachedInputTokens === undefined &&
-    outputTokens === undefined
-  ) {
-    return undefined;
-  }
-  return {
-    ...(inputTokens !== undefined ? { inputTokens } : {}),
-    ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
-    ...(outputTokens !== undefined ? { outputTokens } : {}),
-    ...(steps !== undefined ? { steps } : {}),
-  };
-}
-
-function raceWithAbort<T>(
-  promise: Promise<T>,
-  signal: AbortSignal
-): Promise<T> {
-  if (signal.aborted) {
-    return Promise.reject(signal.reason ?? new Error('operation aborted'));
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () =>
-      reject(signal.reason ?? new Error('operation aborted'));
-    signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
-      },
-      (error) => {
-        signal.removeEventListener('abort', onAbort);
-        reject(error);
-      }
-    );
-  });
 }
 
 function buildExhaustionError(failures: string[]): Error {
@@ -267,24 +202,11 @@ export async function generateObjectWithChain<T>(
 
       if (usage) {
         options.onUsage?.(provider.name, usage);
-        const promptCacheKey = readPromptCacheKey(providerOptions);
-        if (promptCacheKey) {
-          const cacheHitRate =
-            usage.inputTokens &&
-            usage.inputTokens > 0 &&
-            usage.cachedInputTokens !== undefined
-              ? Number((usage.cachedInputTokens / usage.inputTokens).toFixed(3))
-              : undefined;
-          console.info(
-            'ai_chain_usage',
-            JSON.stringify({
-              provider: provider.name,
-              promptCacheKey,
-              ...usage,
-              ...(cacheHitRate !== undefined ? { cacheHitRate } : {}),
-            })
-          );
-        }
+        logPromptCacheUsage({
+          providerName: provider.name,
+          providerOptions,
+          usage,
+        });
       }
 
       const parsed = options.schema.safeParse(raw);

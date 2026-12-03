@@ -14,6 +14,7 @@ import {
 } from '@/app/api/quiz/_shared/route-auth';
 import { logger } from '@/lib/logger';
 import { createQuizResultClaimToken } from '@/lib/quiz/quiz-result-claim';
+import { readQuizManifestAttempt } from '@/lib/quiz/read-quiz-manifest-attempt';
 import { QuizVoucherTokenConfigError } from '@/lib/quiz-voucher-token';
 import { quizAttemptParamsSchema } from '@/schemas/quiz';
 import { getAttemptPrizeAwardClaim } from '../answers/submit-answer-helpers';
@@ -45,6 +46,28 @@ export async function GET(
   if (error) return rpcErrorResponse();
   const raw = parseQuizV2RawResult(data);
   if (!raw.success) return rpcErrorResponse();
+
+  if (
+    raw.data.availability === 'unavailable' &&
+    raw.data.reason === 'not_found'
+  ) {
+    const fromEdge = parseQuizV2PublicResult(
+      await readQuizManifestAttempt({
+        kind: 'result',
+        attemptId: parsedParams.data.attemptId,
+        userId: auth.user.id,
+      })
+    );
+    if (
+      fromEdge.success &&
+      fromEdge.data.attemptId === parsedParams.data.attemptId &&
+      (fromEdge.data.availability !== 'final' ||
+        (!fromEdge.data.claim && !fromEdge.data.prizeClaim))
+    )
+      return NextResponse.json(fromEdge.data, {
+        headers: { 'Cache-Control': 'private, no-store' },
+      });
+  }
 
   const { claimMetadata, ...publicResult } = raw.data;
   let claim: { expiresAt: string; token: string } | undefined;

@@ -12,6 +12,7 @@ import {
 } from './contracts';
 import { QuizControlStateStore } from './control-state';
 import { computeShardHashUint32 } from './crypto';
+import { recoverManifestActiveAttempt } from './manifest-active-attempt';
 import { ResultShardPersistence } from './result-shard-persistence';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
@@ -201,6 +202,17 @@ export class ResultShardEngine {
     return row?.event_id ?? null;
   }
 
+  recoverManifestAttempt(
+    reader: Parameters<typeof recoverManifestActiveAttempt>[2]
+  ) {
+    this.persistence.ensureSchemaSync();
+    return recoverManifestActiveAttempt(
+      this.storage,
+      this.controlState,
+      reader
+    );
+  }
+
   async getAttemptResult(params: {
     attemptId: string;
     callerUserId: string;
@@ -208,6 +220,7 @@ export class ResultShardEngine {
     nowMs?: number;
     authorizationHeader?: string;
     pendingEventEndsAtMs?: number | null;
+    manifestFallback?: boolean;
   }): Promise<QuizAttemptResultResponse> {
     this.persistence.ensureSchemaSync();
     const nowMs = params.nowMs ?? Date.now();
@@ -218,7 +231,10 @@ export class ResultShardEngine {
     ).rows[0];
 
     if (!row) {
-      if (this.hooks.recoverExpiredResultFromOrigin) {
+      if (
+        !params.manifestFallback &&
+        this.hooks.recoverExpiredResultFromOrigin
+      ) {
         this.originCalls += 1;
         return this.hooks.recoverExpiredResultFromOrigin({
           attemptId: params.attemptId,
@@ -253,6 +269,8 @@ export class ResultShardEngine {
 
     if (
       row.user_id !== params.callerUserId ||
+      (params.manifestFallback &&
+        (!row.publication_version || row.has_award === 1)) ||
       this.controlState.isCustomerDeleted(row.customer_id)
     ) {
       return {
@@ -341,6 +359,12 @@ export class ResultShardEngine {
         nowMs >= eventMeta.retentionExpiresAtMs)
     ) {
       this.purgeEventData(row.event_id);
+      if (params.manifestFallback)
+        return {
+          attemptId: params.attemptId,
+          availability: 'unavailable',
+          reason: 'not_found',
+        };
       if (this.hooks.recoverExpiredResultFromOrigin) {
         this.originCalls += 1;
         return this.hooks.recoverExpiredResultFromOrigin({

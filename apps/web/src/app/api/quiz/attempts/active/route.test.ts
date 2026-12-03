@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetQuizV2RuntimeCheckForTests } from '@/app/api/quiz/_shared/quiz-v2-contract';
 import { requireQuizUser } from '@/app/api/quiz/_shared/route-auth';
 import { resolveQuizDevice } from '@/lib/quiz/quiz-device-hash';
+import { readQuizManifestAttempt } from '@/lib/quiz/read-quiz-manifest-attempt';
 import { GET } from './route';
+
+vi.mock('@/lib/quiz/read-quiz-manifest-attempt', () => ({
+  readQuizManifestAttempt: vi.fn(),
+}));
 
 vi.mock('@/app/api/quiz/_shared/route-auth', async () => {
   const actual = await vi.importActual<
@@ -61,6 +66,32 @@ beforeEach(() => {
 });
 
 describe('active v2 quiz attempt route', () => {
+  it('recovers an owned terminal manifest attempt without a gameplay ticket', async () => {
+    const merchantId = '33333333-3333-4333-8333-333333333333';
+    const customerId = '44444444-4444-4444-8444-444444444444';
+    authenticated({ manifest_reader: { merchantId, customerId } });
+    const terminal = {
+      availability: 'pending_results',
+      attemptId: ATTEMPT_ID,
+      eventEndsAt: '2026-08-05T10:04:00.000Z',
+      serverNow: '2026-08-05T10:05:00.000Z',
+    };
+    vi.mocked(readQuizManifestAttempt)
+      .mockResolvedValueOnce(terminal)
+      .mockResolvedValueOnce(null);
+
+    const result = await GET(request());
+    expect(await result.json()).toEqual(terminal);
+    expect(readQuizManifestAttempt).toHaveBeenCalledWith({
+      kind: 'active',
+      eventId: EVENT_ID,
+      userId: 'user-1',
+      customerId,
+      merchantId,
+    });
+    expect((await GET(request())).status).toBe(503);
+  });
+
   it('authenticates before validation or resume', async () => {
     vi.mocked(requireQuizUser).mockResolvedValue({
       response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),

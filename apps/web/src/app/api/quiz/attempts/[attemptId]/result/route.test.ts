@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetQuizV2RuntimeCheckForTests } from '@/app/api/quiz/_shared/quiz-v2-contract';
 import { requireQuizUser } from '@/app/api/quiz/_shared/route-auth';
 import { createQuizResultClaimToken } from '@/lib/quiz/quiz-result-claim';
+import { readQuizManifestAttempt } from '@/lib/quiz/read-quiz-manifest-attempt';
 import { GET } from './route';
+
+vi.mock('@/lib/quiz/read-quiz-manifest-attempt', () => ({
+  readQuizManifestAttempt: vi.fn(),
+}));
 
 vi.mock('@/app/api/quiz/_shared/route-auth', async () => {
   const actual = await vi.importActual<
@@ -78,6 +83,34 @@ beforeEach(() => {
 });
 
 describe('v2 quiz result route', () => {
+  it('recovers an authenticated nonwinner result when no canonical attempt exists', async () => {
+    authenticated({
+      data: {
+        attemptId: ATTEMPT_ID,
+        availability: 'unavailable',
+        reason: 'not_found',
+      },
+      error: null,
+    });
+    const result = {
+      attemptId: ATTEMPT_ID,
+      availability: 'final',
+      availableAt: AVAILABLE_AT,
+      rank: 7,
+      score: 4,
+      totalQuestions: 5,
+    };
+    vi.mocked(readQuizManifestAttempt).mockResolvedValue(result);
+    const response = await GET(request(), context());
+    expect(await response.json()).toEqual(result);
+    expect(readQuizManifestAttempt).toHaveBeenCalledWith({
+      kind: 'result',
+      attemptId: ATTEMPT_ID,
+      userId: USER_ID,
+    });
+    expect(createQuizResultClaimToken).not.toHaveBeenCalled();
+  });
+
   it('authenticates before params or result lookup', async () => {
     vi.mocked(requireQuizUser).mockResolvedValue({
       response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),

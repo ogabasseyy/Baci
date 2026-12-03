@@ -42,6 +42,7 @@ import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
 import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
+import { readManifestAttempt } from './manifest-attempt-reader';
 import { readManifestLeaderboard } from './manifest-leaderboard-reader';
 import {
   orchestrateMaterializeShards,
@@ -785,11 +786,26 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         );
         return jsonResponse({ ok: true });
       }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/manifest-active'
+      ) {
+        const reader =
+          await readJsonBody<
+            Parameters<ResultShardEngine['recoverManifestAttempt']>[0]
+          >(request);
+        const { engine } = await this.refreshControlStateIfStale(
+          reader.eventId,
+          Date.now()
+        );
+        return jsonResponse(engine.recoverManifestAttempt(reader));
+      }
       if (request.method === 'POST' && url.pathname === '/internal/result') {
         const body = await readJsonBody<{
           attemptId: string;
           callerUserId: string;
           expectedEventId?: string;
+          manifestFallback?: boolean;
           authorizationHeader?: string;
         }>(request);
         const eventId = this.defaultEngine.getEventIdForAttempt(body.attemptId);
@@ -1968,6 +1984,18 @@ export default {
               request.headers.get('Authorization') ?? undefined,
           }),
         });
+      }
+
+      if (
+        request.method === 'POST' &&
+        path === '/api/quiz/admin/manifest-attempt'
+      ) {
+        return await readManifestAttempt(
+          request,
+          env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+          getShardCount(env),
+          (name) => getWeurStub(env.RESULT_SHARD, name)
+        );
       }
 
       if (

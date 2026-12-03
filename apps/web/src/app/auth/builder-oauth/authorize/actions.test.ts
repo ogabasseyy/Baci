@@ -27,6 +27,16 @@ it('rejects invalid authorization IDs and cross-origin actions before looking up
   expect(approveAuthorization).not.toHaveBeenCalled();
 });
 
+it.each([
+  'https://preview.usebaci.com',
+  'https://www.usebaci.com',
+  'https://builder-mcp.usebaci.com',
+])('confines consent submissions to the configured production origin and rejects %s', async (origin) => {
+  getOrigin.mockReturnValue(origin);
+  await expect(decision('approve')).rejects.toThrow('not-found');
+  expect(getAuthorizationDetails).not.toHaveBeenCalled();
+});
+
 it('rejects a form with competing choices before touching Supabase OAuth', async () => {
   const form = new FormData();
   form.append('authorizationId', authorizationId);

@@ -25,6 +25,13 @@ export const upstreamAuthorizationConsent = z.object({
   scope: z.literal('openid'),
 });
 
-export const upstreamApprovedRedirect = z.strictObject({
+// Redirect-only responses may acquire extra metadata. Pending authorization
+// fields must still pass the dedicated client, actor, scope and callback checks.
+export const upstreamApprovedRedirect = z.object({
   redirect_url: z.string().max(8192).url(),
+  authorization_id: z.never().optional(),
+  client: z.never().optional(),
+  user: z.never().optional(),
+  redirect_uri: z.never().optional(),
+  scope: z.never().optional(),
 });

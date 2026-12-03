@@ -19,9 +19,10 @@ export async function BuilderOAuthConsent({
     return (
       <main className="mx-auto max-w-md space-y-6 px-6 py-16">
         <h1 className="text-2xl font-semibold">
-          Baci Storefront Builder connection cancelled
+          Baci Storefront Builder reconnect stopped
         </h1>
-        <p>You can return to ChatGPT to start a new connection.</p>
+        <p>Your existing Baci account permission remains in place.</p>
+        <p>You can return to ChatGPT to restart the reconnect.</p>
       </main>
     );
   }
@@ -49,17 +50,27 @@ export async function BuilderOAuthConsent({
   );
   if (!consent) notFound();
 
+  const reconnecting = consent.kind === 'approved';
   return (
     <main className="mx-auto max-w-md space-y-6 px-6 py-16">
       <h1 className="text-2xl font-semibold">
         Connect Baci Storefront Builder
       </h1>
-      <p>
-        Allow Baci Storefront Builder to link to your signed-in Baci account and
-        work on private storefront drafts under your existing account
-        permissions. Next, you’ll confirm which store ChatGPT can access and
-        which permissions it can use.
-      </p>
+      {reconnecting ? (
+        <p>
+          You already allowed Baci Storefront Builder to access this Baci
+          account. If you continue, you’ll confirm which store ChatGPT can
+          access and which permissions it can use. Stopping here leaves your
+          existing Baci account permission in place.
+        </p>
+      ) : (
+        <p>
+          Allow Baci Storefront Builder to link to your signed-in Baci account
+          and work on private storefront drafts under your existing account
+          permissions. Next, you’ll confirm which store ChatGPT can access and
+          which permissions it can use.
+        </p>
+      )}
       <form action={decideBuilderOAuthAuthorization} className="flex gap-3">
         <input type="hidden" name="authorizationId" value={authorizationId} />
         <button
@@ -68,7 +79,7 @@ export async function BuilderOAuthConsent({
           value="approve"
           className="rounded-md bg-primary px-4 py-2 text-primary-foreground"
         >
-          Allow linked access
+          {reconnecting ? 'Continue reconnecting' : 'Allow linked access'}
         </button>
         <button
           type="submit"
@@ -76,7 +87,7 @@ export async function BuilderOAuthConsent({
           value="deny"
           className="rounded-md border px-4 py-2"
         >
-          Decline
+          {reconnecting ? 'Stop reconnecting' : 'Decline'}
         </button>
       </form>
     </main>

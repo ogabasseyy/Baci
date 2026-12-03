@@ -2,6 +2,8 @@
 
 Supabase sends the browser to `/auth/builder-oauth/authorize` on the configured site. The dedicated Contabo broker handles the later store grant. Keep the shared site URL, commerce issuer and existing connector registrations unchanged.
 
+The exact production consent origin is `https://usebaci.com`. The upstream app registers `https://builder-auth.usebaci.com/upstream/callback` as its dedicated return URL. The route pins both values so preview hosts and other Baci connectors do not acquire the ability to submit this pilot consent or receive its authorization code. The issuer check uses the deployed Supabase project URL.
+
 ## Release
 
 Configure these server-only settings on the Baci web project before building the reviewed release.

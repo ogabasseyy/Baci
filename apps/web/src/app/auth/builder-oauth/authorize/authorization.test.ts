@@ -22,7 +22,7 @@ it('accepts the pending authorization only for the configured client and owner',
 });
 
 it.each([
-  { client: { id: otherId } },
+  { client: { id: otherId }, redirect_url: `${callback}?code=test&state=test` },
   { user: { id: otherId } },
   { redirect_uri: 'https://example.com/callback' },
   { scope: 'openid email' },
@@ -46,6 +46,7 @@ it.each([
 it.each([
   'malformed',
   'https://unrelated.example/upstream/callback?code=test&state=test',
+  'https://auth.usebaci.com/upstream/callback?code=test&state=test',
   'https://user@builder-auth.usebaci.com/upstream/callback?code=test&state=test',
   `${callback}?code=test&state=test#fragment`,
   `${callback}?code=test&code=another&state=test`,
@@ -60,4 +61,16 @@ it.each([
     error: null,
   });
   await expect(readConsent()).resolves.toBeNull();
+});
+
+it('allows additive metadata on a redirect-only response to the registered pilot callback', async () => {
+  const destination = `${callback}?code=test&state=test`;
+  getAuthorizationDetails.mockResolvedValue({
+    data: { redirect_url: destination, expires_in: 60 },
+    error: null,
+  });
+  await expect(readConsent()).resolves.toEqual({
+    kind: 'approved',
+    destination,
+  });
 });

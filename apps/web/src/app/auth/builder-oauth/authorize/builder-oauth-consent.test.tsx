@@ -64,8 +64,11 @@ it('renders local cancellation without fetching the account or OAuth authorizati
   );
   expect(
     screen.getByRole('heading', {
-      name: 'Baci Storefront Builder connection cancelled',
+      name: 'Baci Storefront Builder reconnect stopped',
     })
+  ).toBeVisible();
+  expect(
+    screen.getByText('Your existing Baci account permission remains in place.')
   ).toBeVisible();
   expect(getUser).not.toHaveBeenCalled();
   expect(getAuthorizationDetails).not.toHaveBeenCalled();
@@ -78,12 +81,22 @@ it('rejects duplicate authorization query parameters', async () => {
   expect(getAuthorizationDetails).not.toHaveBeenCalled();
 });
 
-it('lets the owner decline on reconnect without automatically following an approval URL', async () => {
+it('explains existing permission and lets the owner stop reconnecting without following the callback', async () => {
   getAuthorizationDetails.mockResolvedValue({
     data: { redirect_url: `${callback}?code=test&state=test` },
     error: null,
   });
   render(await page());
-  expect(screen.getByRole('button', { name: 'Decline' })).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Stop reconnecting' })
+  ).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Continue reconnecting' })
+  ).toBeVisible();
+  expect(
+    screen.getByText(
+      /stopping here leaves your existing Baci account permission in place/i
+    )
+  ).toBeVisible();
   expect(redirect).not.toHaveBeenCalled();
 });

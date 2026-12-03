@@ -35,6 +35,8 @@ export async function decideBuilderOAuthAuthorization(formData: FormData) {
   const consent = await readBuilderConsent(oauth, authorizationId, user.id);
   if (!consent) notFound();
   if (consent.kind === 'approved') {
+    // Stopping a reconnect discards this redirect. Existing grants are managed
+    // separately and this action never follows the approval URL on a stop.
     if (decision === 'deny') redirect(`${AUTHORIZATION_PATH}?cancelled=1`);
     redirect(consent.destination);
   }

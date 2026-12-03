@@ -6,6 +6,8 @@ import {
   upstreamAuthorizationConsent,
 } from '@/schemas/builder-upstream-oauth';
 
+// This production-only route is the configured Supabase authorization UI.
+// The registered upstream client returns exclusively to the dedicated broker.
 export const SITE_ORIGIN = 'https://usebaci.com';
 export const AUTHORIZATION_PATH = '/auth/builder-oauth/authorize';
 const BUILDER_CALLBACK = 'https://builder-auth.usebaci.com/upstream/callback';

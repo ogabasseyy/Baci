@@ -214,8 +214,10 @@ async function exerciseBroker(isPilot: boolean) {
         `/upstream/callback?code=synthetic&state=${expectedState}`
       );
       assert.equal(innerReturn.status, 303);
+      assert.equal(innerReturn.referrerPolicy, 'no-referrer');
       const consent = await send(requireString(innerReturn.location));
       assert.equal(consent.status, 200);
+      assert.equal(consent.referrerPolicy, 'strict-origin');
       assert(!consent.text.includes('dedicated-upstream'));
       assert(!consent.text.includes('refreshToken'));
       if (pilot) {

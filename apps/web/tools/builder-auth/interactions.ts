@@ -186,6 +186,9 @@ export function createInteractionHandler(deps: {
     };
     if (req.method === 'GET') {
       await put(res, { ...pending, consentMerchantId: ownedMerchantId });
+      // Native form POSTs need the broker Origin for the consent check.
+      // Keep the interaction path out of the browser's Referer.
+      res.setHeader('referrer-policy', 'strict-origin');
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(renderConsentPage(state, url.pathname));
       return true;

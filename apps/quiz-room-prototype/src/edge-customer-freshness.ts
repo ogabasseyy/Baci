@@ -62,7 +62,7 @@ export async function verifyFreshMerchantCustomer(
     nowMs?: number;
     fetchImpl?: typeof fetch;
   }
-): Promise<{ customerId: string; email: string | null }> {
+): Promise<{ customerId: string; email: string | null; username: string }> {
   const anonKey = options.supabaseAnonKey?.trim();
   if (!anonKey || !authorizationHeader) {
     throw new QuizRoomError(
@@ -74,7 +74,7 @@ export async function verifyFreshMerchantCustomer(
   const base = options.supabaseUrl.replace(/\/+$/, '');
   const fetchImpl = options.fetchImpl ?? fetch;
   const url =
-    `${base}/rest/v1/customers?select=id,email,date_of_birth` +
+    `${base}/rest/v1/customers?select=id,email,date_of_birth,username` +
     `&user_id=eq.${encodeURIComponent(options.expectedUserId)}` +
     `&merchant_id=eq.${encodeURIComponent(options.merchantId)}` +
     '&deleted_at=is.null&order=created_at.desc,id.desc&limit=1';
@@ -108,6 +108,7 @@ export async function verifyFreshMerchantCustomer(
       id?: unknown;
       email?: unknown;
       date_of_birth?: unknown;
+      username?: unknown;
     }> | null;
     if (!Array.isArray(rows)) {
       throw new QuizRoomError(
@@ -133,11 +134,20 @@ export async function verifyFreshMerchantCustomer(
         401
       );
     }
+    const username =
+      typeof active.username === 'string' ? active.username.trim() : '';
+    if (!username) {
+      throw new QuizRoomError(
+        'QUIZ_PLAYER_PASS_EXPIRED',
+        'Player pass username is missing or cleared; please refresh via origin',
+        401
+      );
+    }
     const email =
       typeof active.email === 'string' && active.email.trim().length > 0
         ? active.email
         : null;
-    return { customerId: options.expectedCustomerId, email };
+    return { customerId: options.expectedCustomerId, email, username };
   } catch (error) {
     if (error instanceof QuizRoomError) throw error;
     throw new QuizRoomError(

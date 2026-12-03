@@ -242,6 +242,7 @@ export async function handleEdgeCheckInPost(
   );
   const roomId = formatEdgeRoomId(eventId, roomIndex);
 
+  const leaderboardUsername = freshCustomer.username;
   const ticket = await signAdmissionTicket(
     {
       userId: pass.userId,
@@ -251,7 +252,7 @@ export async function handleEdgeCheckInPost(
       roomId,
       admissionId: admResult.admissionId,
       deviceHash,
-      leaderboardUsername: pass.leaderboardUsername,
+      leaderboardUsername,
       expiresAtMs: endsAtMs + TICKET_GRACE_MS,
       mode: 'live',
       issuedAtMs: nowMs,
@@ -266,7 +267,7 @@ export async function handleEdgeCheckInPost(
       merchantId: pass.merchantId,
       roomId,
       roomIndex,
-      leaderboardUsername: pass.leaderboardUsername,
+      leaderboardUsername,
       maxAttempts: event.maxAttempts,
       startsAt: event.startsAt,
       endsAt: event.endsAt,

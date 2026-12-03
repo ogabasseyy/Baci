@@ -73,12 +73,23 @@ function makeRequest(pass: string, extraHeaders?: Record<string, string>) {
   );
 }
 
-function makeAuthFetch(authEmail: string, custEmail: string): typeof fetch {
+function makeAuthFetch(
+  authEmail: string,
+  custEmail: string,
+  username = 'Ada'
+): typeof fetch {
   return (async (input: RequestInfo | URL) =>
     new Response(
       JSON.stringify(
         String(input).includes('/rest/v1/customers')
-          ? [{ id: 'cust-1', email: custEmail, date_of_birth: '1995-05-01' }]
+          ? [
+              {
+                id: 'cust-1',
+                email: custEmail,
+                date_of_birth: '1995-05-01',
+                username,
+              },
+            ]
           : { id: 'user-1', email: authEmail }
       ),
       { status: 200 }

@@ -179,5 +179,22 @@ describe('edge-shard-finalize-claim', () => {
       revisionId: 'rev-y',
       pending: false,
     });
+
+    // Delayed staging for already-cancelled rev-z is rejected with 409.
+    expect(
+      await claimAtomicKeyInShard(storage, {
+        kind: 'email_fence',
+        key: 'ef:ev:cust-1',
+        normalizedEmailHash: 'email-z',
+        revisionId: 'rev-z',
+        pending: true,
+        nowMs: 3_000,
+        expiresAtMs: 33_000,
+      })
+    ).toMatchObject({
+      ok: false,
+      status: 409,
+      code: 'QUIZ_ADMISSION_CONFLICT',
+    });
   });
 });

@@ -175,6 +175,7 @@ export async function handleEmailFenceInTxn(
         previousCommitted?: CommittedFence;
       });
   if (req.rollbackRevisionId) {
+    await txn.put(`cancelled_ef_rev:${req.rollbackRevisionId}`, 1);
     const cur = await txn.get<FenceVal>(req.key);
     if (
       typeof cur === 'object' &&
@@ -196,10 +197,22 @@ export async function handleEmailFenceInTxn(
     return {
       outcome: { ok: true, created: false },
       mutated: false,
-      nextExpiry: retAt,
+      nextExpiry: await bumpRetention(txn, retAt),
     };
   }
   const nowMs = req.nowMs ?? Date.now();
+  if (
+    req.pending === true &&
+    req.revisionId &&
+    (await txn.get<number>(`cancelled_ef_rev:${req.revisionId}`)) !== undefined
+  ) {
+    return failClaim(
+      'QUIZ_ADMISSION_CONFLICT',
+      'Email update revision was already cancelled',
+      409,
+      retAt
+    );
+  }
   const prev = await txn.get<FenceVal>(req.key);
   if (
     req.pending === true &&

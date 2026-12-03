@@ -22,12 +22,17 @@ describe('edge-customer-freshness', () => {
     expect(await hashNormalizedQuizEmailEdge('invalid')).toBeUndefined();
   });
 
-  it('queries active latest customer row with exact RLS filters and returns email', async () => {
+  it('queries active latest customer row with exact RLS filters and returns email and username', async () => {
     const fetchImpl = vi.fn(
       async () =>
         new Response(
           JSON.stringify([
-            { id: 'cust-1', email: 'a@b.com', date_of_birth: '1995-05-01' },
+            {
+              id: 'cust-1',
+              email: 'a@b.com',
+              date_of_birth: '1995-05-01',
+              username: 'AdaNew',
+            },
           ]),
           {
             status: 200,
@@ -40,12 +45,16 @@ describe('edge-customer-freshness', () => {
       nowMs: Date.parse('2026-12-01T00:00:00.000Z'),
       fetchImpl,
     });
-    expect(res).toEqual({ customerId: 'cust-1', email: 'a@b.com' });
+    expect(res).toEqual({
+      customerId: 'cust-1',
+      email: 'a@b.com',
+      username: 'AdaNew',
+    });
     const calledUrl = String(
       (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]
     );
     expect(calledUrl).toContain(
-      '/rest/v1/customers?select=id,email,date_of_birth&user_id=eq.user-1&merchant_id=eq.merch-1&deleted_at=is.null&order=created_at.desc,id.desc&limit=1'
+      '/rest/v1/customers?select=id,email,date_of_birth,username&user_id=eq.user-1&merchant_id=eq.merch-1&deleted_at=is.null&order=created_at.desc,id.desc&limit=1'
     );
   });
 

@@ -246,5 +246,8 @@ export async function updateCustomerWithQuizEdgeEmailSync(params: {
     };
   }
   await reindex.commit();
-  return { status: 200, customer: customer as Record<string, unknown> };
+  return {
+    status: 200,
+    customer: customer as unknown as Record<string, unknown>,
+  };
 }

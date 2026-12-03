@@ -111,57 +111,13 @@ export async function reindexCustomerEmailInShards(params: {
   }
 
   const nowMs = Date.now();
+  const existingDeviceHash = existing.deviceHash;
   const reindexAttemptId =
     params.commitFenceRevisionId ??
     params.fenceRevisionId ??
     crypto.randomUUID();
-
-  let newEmailCreated = false;
-  if (newEmailShard && newEmailKey && !params.commitFenceRevisionId) {
-    const claim = await postShardClaim(
-      params.getCoordinatorStub,
-      newEmailShard,
-      {
-        kind: 'unique_owner',
-        key: newEmailKey,
-        ownerId: params.customerId,
-        conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
-        conflictMessage:
-          'An account with this email is already admitted to this quiz',
-        // Keep staged email claims fail-closed for the full event retention
-        // so a post-update commit timeout can never expose the email to another
-        // customer; rejected edits still remove it via rollbackFenceRevisionId.
-        provisionalExpiresAtMs: params.stageOnly
-          ? params.retentionExpiresAtMs
-          : nowMs + 30_000,
-        checkInRequestId: reindexAttemptId,
-        nowMs,
-        retentionExpiresAtMs: params.retentionExpiresAtMs,
-      }
-    );
-    newEmailCreated = Boolean(claim.created);
-  }
-
-  if (params.stageOnly) {
-    try {
-      await writeFence(false, true);
-    } catch (error) {
-      if (newEmailCreated && newEmailShard && newEmailKey) {
-        await rollbackShardOwner(
-          params.getCoordinatorStub,
-          newEmailShard,
-          newEmailKey,
-          params.customerId,
-          reindexAttemptId
-        ).catch(() => undefined);
-      }
-      throw error;
-    }
-    return { updated: false };
-  }
-
-  try {
-    await postShardClaim(params.getCoordinatorStub, custShard, {
+  const upsertCustomerEmail = () =>
+    postShardClaim(params.getCoordinatorStub, custShard, {
       kind: 'customer_admission',
       key: custKey,
       deletionFenceKey: `deleted_cust:${eventId}:${params.customerId}`,
@@ -170,7 +126,7 @@ export async function reindexCustomerEmailInShards(params: {
         admissionId: existing.admissionId ?? custHash,
         customerId: params.customerId,
         userId: existing.userId ?? params.customerId,
-        deviceHash: existing.deviceHash,
+        deviceHash: existingDeviceHash,
         ...(params.normalizedEmailHash
           ? { normalizedEmailHash: params.normalizedEmailHash }
           : {}),
@@ -178,6 +134,37 @@ export async function reindexCustomerEmailInShards(params: {
         admittedAtMs: nowMs,
       },
     });
+  const claimEmailOwner = (provisionalExpiresAtMs: number) =>
+    newEmailShard && newEmailKey
+      ? postShardClaim(params.getCoordinatorStub, newEmailShard, {
+          kind: 'unique_owner',
+          key: newEmailKey,
+          ownerId: params.customerId,
+          conflictCode: 'QUIZ_IDENTITY_ATTEMPT_LIMIT',
+          conflictMessage:
+            'An account with this email is already admitted to this quiz',
+          provisionalExpiresAtMs,
+          checkInRequestId: reindexAttemptId,
+          nowMs,
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+        })
+      : Promise.resolve({ ok: true as const, created: false });
+
+  if (params.stageOnly) {
+    await writeFence(false, true);
+    await upsertCustomerEmail();
+    await claimEmailOwner(params.retentionExpiresAtMs);
+    return { updated: false };
+  }
+
+  let newEmailCreated = false;
+  if (!params.commitFenceRevisionId) {
+    const claim = await claimEmailOwner(nowMs + 30_000);
+    newEmailCreated = Boolean(claim.created);
+  }
+
+  try {
+    await upsertCustomerEmail();
   } catch (error) {
     if (newEmailCreated && newEmailShard && newEmailKey) {
       await rollbackShardOwner(

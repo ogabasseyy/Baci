@@ -55,6 +55,7 @@ export function OxygenCheckoutWorkflow({
     Boolean(workflow.error) ||
     capabilityUnavailable ||
     refreshing === 'recovery';
+  const statementLinkSent = workflow.error?.code === 'statement_link_sent';
   const activated = workflow.snapshot?.stage === 'activated';
   const currentStage: OxygenJourneyStage = workflow.snapshot
     ? deriveOxygenJourneyStage(workflow.snapshot)
@@ -123,10 +124,21 @@ export function OxygenCheckoutWorkflow({
     context.orderPaymentStatus
   );
   const refresh = async () => {
-    if (refreshing || workflow.busy) return;
+    if (!focused || refreshing || workflow.busy) return;
     const previousError = workflow.error;
     setRefreshing(showRecovery ? 'recovery' : 'progress');
     try {
+      if (
+        statementLinkSent &&
+        capabilities &&
+        workflow.snapshot?.stage === 'eligibility_required' &&
+        workflow.snapshot.executionEnabled &&
+        !workflow.snapshot.pending &&
+        workflow.execute
+      ) {
+        await workflow.execute({ action: 'refresh_eligibility' });
+        return;
+      }
       await workflow.refresh?.();
       const state = workflow.controller?.getState();
       const previousErrorStatus =
@@ -177,7 +189,7 @@ export function OxygenCheckoutWorkflow({
           <OxygenWorkflowError
             busy={workflow.busy || Boolean(refreshing)}
             capabilityUnavailable={capabilityUnavailable}
-            statementLinkSent={workflow.error?.code === 'statement_link_sent'}
+            statementLinkSent={statementLinkSent}
             rateLimited={
               workflow.error instanceof OxygenClientError &&
               workflow.error.status === 429

@@ -1,100 +1,17 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createJumiaWebStockPostTransport } from './web-stock-post-transport';
-import { runJumiaWebStockSend } from './web-stock-sync-send';
-
-const leaseId = '00000000-0000-4000-8000-000000000001';
-const batchId = '00000000-0000-4000-8000-000000000002';
-const proofId = '00000000-0000-4000-8000-000000000003';
-const attemptId = '00000000-0000-4000-8000-000000000004';
-const feedId = '00000000-0000-4000-8000-000000000005';
-const productsBody =
-  '{"products":[{"sellerSku":" Écran-新 ","id":"00000000-0000-4000-8000-000000000006","stock":0}]}';
-
-type Coordinator = Parameters<typeof runJumiaWebStockSend>[0];
-type Wire = Parameters<typeof createJumiaWebStockPostTransport>[0];
-function mockJob(
-  mode: 'oauth' | 'self_authorization' = 'oauth',
-  environment: 'production' | 'staging' = 'staging'
-) {
-  const expiresAt = Date.now() + 10_000;
-  const work = {
-    state: 'new' as const,
-    leaseId,
-    batchId,
-    scope: {
-      environment,
-      merchantId: '00000000-0000-4000-8000-000000000011',
-      integrationId: '00000000-0000-4000-8000-000000000012',
-      shopId: '00000000-0000-4000-8000-000000000013',
-      marketplaceKey: 'jumia-ng',
-      connectionType: mode,
-      grantRevision: '3',
-    },
-    expiresAt,
-    mappings: [
-      {
-        mappingId: '00000000-0000-4000-8000-000000000014',
-        id: '00000000-0000-4000-8000-000000000006',
-        sellerSku: ' Écran-新 ',
-        stock: 0,
-      },
-    ],
-  };
-  const acknowledged = (request: Parameters<Wire['commitExactFrame']>[0]) => ({
-    status: 'committed',
-    attemptId,
-    batchId: request.batchId,
-    leaseId: request.leaseId,
-    proofId: request.proofId,
-    permitId: request.permitId,
-    wireSha256: request.wireSha256,
-  });
-  const loadCredential = vi.fn<Wire['loadCredential']>(async () => ({
-    accessToken: 'synthetic.bearer',
-    tokenExpiresAt: expiresAt,
-    scope: work.scope,
-  }));
-  const commitExactFrame = vi.fn<Wire['commitExactFrame']>(async (request) =>
-    acknowledged(request)
-  );
-  const send = vi.fn(async (_url: string, _init: RequestInit) =>
-    Response.json({ feedId }, { status: 201 })
-  );
-  const recordStockAcceptance = vi.fn<Coordinator['recordStockAcceptance']>(
-    async () => ({ leaseId, batchId, attemptId, feedId })
-  );
-  const transport = createJumiaWebStockPostTransport(
-    { commitExactFrame, loadCredential },
-    send
-  );
-  const ports: { -readonly [K in keyof Coordinator]: Coordinator[K] } = {
-    loadLeaseWork: async () => work,
-    proveSingleActiveMarketplace: async () => ({
-      leaseId,
-      batchId,
-      scope: work.scope,
-      proofId,
-      expiresAt,
-      activeMarketplaceKeys: ['jumia-ng'],
-    }),
-    ...transport,
-    recordStockAcceptance,
-  };
-  const signal = new AbortController().signal;
-  return {
-    acknowledged,
-    commitExactFrame,
-    loadCredential,
-    ports,
-    recordStockAcceptance,
-    run: () => runJumiaWebStockSend(ports, signal),
-    send,
-    transport,
-    work,
-  };
-}
+import { createJumiaWebStockCommitStore } from './web-stock-commit-store';
+import {
+  attemptId,
+  authorityId,
+  batchId,
+  feedId,
+  leaseId,
+  mockJob,
+  productsBody,
+  proofId,
+} from './web-stock-post-transport.test-helpers';
 
 afterEach(() => vi.restoreAllMocks());
 it.each([
@@ -108,6 +25,7 @@ it.each([
       batchId,
       leaseId,
       proofId,
+      authorityId,
       scope: job.work.scope,
       wireSha256: createHash('sha256').update(productsBody).digest('hex'),
     }),
@@ -130,11 +48,11 @@ it.each([
     job.send.mock.invocationCallOrder[0]
   );
 });
-
 it.each([
   'missing',
   'wrong wire bytes',
   'wrong proof',
+  'wrong authority',
   'rollback',
 ] as const)('does not dispatch with %s transaction evidence', async (reason) => {
   const job = mockJob();
@@ -144,17 +62,19 @@ it.each([
     if (reason === 'wrong wire bytes')
       return { ...result, wireSha256: 'a'.repeat(64) };
     if (reason === 'wrong proof') return { ...result, proofId: attemptId };
+    if (reason === 'wrong authority')
+      return { ...result, authorityId: attemptId };
     return { ...result, status: 'rolled-back' };
   });
   expect(await job.run()).toBe('held');
   expect(job.send).not.toHaveBeenCalled();
   expect(job.recordStockAcceptance).not.toHaveBeenCalled();
 });
-
 it('does not load a credential from a different grant revision', async () => {
   const job = mockJob();
   job.loadCredential.mockResolvedValueOnce({
     accessToken: 'synthetic.bearer',
+    authorityId,
     tokenExpiresAt: job.work.expiresAt,
     scope: { ...job.work.scope, grantRevision: '4' },
   });
@@ -162,7 +82,6 @@ it('does not load a credential from a different grant revision', async () => {
   expect(job.commitExactFrame).not.toHaveBeenCalled();
   expect(job.send).not.toHaveBeenCalled();
 });
-
 it('does not send on a late commit even if wall time did not advance', async () => {
   let elapsed = 10;
   vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
@@ -174,7 +93,6 @@ it('does not send on a late commit even if wall time did not advance', async () 
   expect(await job.run()).toBe('held');
   expect(job.send).not.toHaveBeenCalled();
 });
-
 it('returns held when the transaction adapter ignores its abort signal', async () => {
   const job = mockJob();
   const receipt = Promise.withResolvers<unknown>();
@@ -295,4 +213,52 @@ it('does not record an otherwise valid ID from a ranged response', async () => {
   );
   expect(await job.run()).toBe('held');
   expect(job.recordStockAcceptance).not.toHaveBeenCalled();
+});
+
+it.each([
+  true,
+  false,
+])('the real commit store gates the coordinator wire (ack: %s)', async (ack) => {
+  const job = mockJob();
+  const events: string[] = [];
+  const store = createJumiaWebStockCommitStore(async () => ({
+    query: async (sql, parameters) => {
+      const command = sql.split(' ')[0];
+      events.push(command);
+      if (command === 'COMMIT' && !ack)
+        throw Error('synthetic lost COMMIT response');
+      if (command !== 'SELECT') return { command, rows: [] };
+      const [batchId, leaseId, proofId, authorityId, permitId, , , wireSha256] =
+        parameters ?? [];
+      return {
+        command,
+        rows: [
+          {
+            receipt: {
+              status: 'provisional',
+              batchId,
+              leaseId,
+              proofId,
+              authorityId,
+              permitId,
+              wireSha256,
+              attemptId,
+            },
+          },
+        ],
+      };
+    },
+    dispose: (disposition) => events.push(disposition),
+  }));
+  job.commitExactFrame.mockImplementation(store.commitExactFrame);
+  job.send.mockImplementationOnce(async () => {
+    events.push('wire');
+    return Response.json({ feedId }, { status: 201 });
+  });
+  expect(await job.run()).toBe(ack ? 'accepted' : 'held');
+  expect(events).toEqual(
+    ack
+      ? ['BEGIN', 'SET', 'SELECT', 'COMMIT', 'reuse', 'wire']
+      : ['BEGIN', 'SET', 'SELECT', 'COMMIT', 'discard']
+  );
 });

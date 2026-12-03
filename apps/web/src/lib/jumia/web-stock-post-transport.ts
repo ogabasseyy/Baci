@@ -28,6 +28,7 @@ type Frame = Readonly<
   Key & {
     proofId: string;
     permitId: string;
+    authorityId: string;
     scope: Scope;
     mappings: readonly JumiaStockLeaseMapping[];
     wireSha256: string;
@@ -45,6 +46,8 @@ type WireStore = Readonly<{
     signal: AbortSignal
   ) => Promise<{
     accessToken: string;
+    /** Exact Self Authorization grant or canonical OAuth family used for this token. */
+    authorityId: string;
     scope: Scope;
     tokenExpiresAt: number;
   } | null>;
@@ -103,6 +106,7 @@ function committedId(value: unknown, frame: Frame): string | null {
     row.leaseId === frame.leaseId &&
     row.batchId === frame.batchId &&
     row.proofId === frame.proofId &&
+    row.authorityId === frame.authorityId &&
     row.permitId === frame.permitId &&
     row.wireSha256 === frame.wireSha256 &&
     validId(row.attemptId)
@@ -150,6 +154,7 @@ export function createJumiaWebStockPostTransport(
       if (
         !credential ||
         !sameScope(scope, credential.scope) ||
+        !validId(credential.authorityId) ||
         !Number.isSafeInteger(credential.tokenExpiresAt) ||
         typeof credential.accessToken !== 'string' ||
         credential.accessToken.length > 16_384 ||
@@ -177,6 +182,7 @@ export function createJumiaWebStockPostTransport(
       const { expiresAt: _, ...identity } = permit;
       const frame = Object.freeze({
         ...identity,
+        authorityId: credential.authorityId,
         scope,
         mappings,
         wireSha256: createHash('sha256').update(body).digest('hex'),

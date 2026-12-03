@@ -103,12 +103,20 @@ describe('fetchOrderById core details', () => {
           },
         },
         {
-          id: 'ordinary-refund',
+          id: 'cancellation-refund',
           amount: 5,
           transaction_type: 'refund',
           status: 'completed',
-          created_at: '2026-12-03T12:05:00Z',
-          metadata: {},
+          created_at: '2026-12-03T12:15:00Z',
+          metadata: { payment_transaction_id: 'original-payment' },
+        },
+        {
+          id: 'pending-cancellation',
+          amount: 7,
+          transaction_type: 'refund',
+          status: 'refund_pending',
+          created_at: '2026-12-03T12:15:00Z',
+          metadata: null,
         },
       ],
       error: null,
@@ -136,6 +144,7 @@ describe('fetchOrderById core details', () => {
     await expect(fetchOrderById('order-1', 'merchant-1')).resolves.toEqual(
       expect.objectContaining({
         amount_paid: 35,
+        amount_refunded: 13,
         balance: 65,
         amendment_payments: [],
         amendment_refunds: [
@@ -188,7 +197,7 @@ describe('fetchOrderById core details', () => {
         {
           method: 'or',
           args: [
-            'and(transaction_type.eq.payment,status.in.(success,completed)),and(transaction_type.eq.refund,status.in.(completed,refunded),or(metadata->>paid_order_amendment_refund_id.not.is.null,metadata->>verified_refund_evidence_id.not.is.null))',
+            'and(transaction_type.eq.payment,status.in.(success,completed)),and(transaction_type.eq.refund,status.in.(completed,refunded))',
           ],
         },
       ])
@@ -261,6 +270,7 @@ describe('fetchOrderById core details', () => {
       { id: 'cash-top-up', amount: 20000, recordedAt, method: 'Cash' },
     ]);
     expect(result.amendment_refunds).toHaveLength(2);
+    expect(result.amount_refunded).toBe(result.amount_paid);
     expect(
       result.amendment_refunds.reduce((sum, refund) => sum + refund.amount, 0)
     ).toBe(result.amount_paid);

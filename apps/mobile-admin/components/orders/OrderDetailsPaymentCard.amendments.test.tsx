@@ -41,9 +41,7 @@ describe('OrderDetailsPaymentCard amendment summaries', () => {
     render(
       <OrderDetailsPaymentCard
         amountPaid={2000}
-        amendmentRefunds={[
-          { id: 'refund-1', amount: 5000, recordedAt: '2026-12-03T12:04:00Z' },
-        ]}
+        amountRefunded={5000}
         balance={0}
         colors={colors}
         discountAmount={0}
@@ -67,13 +65,14 @@ describe('OrderDetailsPaymentCard amendment summaries', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows gross paid, completed item-change refunds, and net paid', () => {
+  it.each([
+    [5000, '−₦5,000', '₦125,000'],
+    [130000, '−₦130,000', '₦0'],
+  ])('shows gross paid and net with %s in completed refunds', (amountRefunded, displayRefund, displayNet) => {
     render(
       <OrderDetailsPaymentCard
         amountPaid={130000}
-        amendmentRefunds={[
-          { id: 'refund-1', amount: 5000, recordedAt: '2026-12-03T12:04:00Z' },
-        ]}
+        amountRefunded={amountRefunded}
         balance={0}
         colors={colors}
         discountAmount={0}
@@ -91,10 +90,10 @@ describe('OrderDetailsPaymentCard amendment summaries', () => {
       '₦130,000'
     );
     expect(screen.getByText('Refunded').parentElement).toHaveTextContent(
-      '−₦5,000'
+      displayRefund
     );
     expect(screen.getByText('Net Paid').parentElement).toHaveTextContent(
-      '₦125,000'
+      displayNet
     );
   });
 });

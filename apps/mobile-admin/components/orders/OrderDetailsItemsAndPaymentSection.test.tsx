@@ -127,15 +127,13 @@ describe('OrderDetailsItemsAndPaymentSection', () => {
       },
     ];
 
-    const amendmentRefunds = [
-      { id: 'refund-1', amount: 5000, recordedAt: '2026-12-03T12:04:00Z' },
-    ];
+    const amountRefunded = 5000;
 
     render(
       <OrderDetailsItemsAndPaymentSection
         amountPaid={200000}
         amendmentPayments={amendmentPayments}
-        amendmentRefunds={amendmentRefunds}
+        amountRefunded={amountRefunded}
         balance={50000}
         colors={colors}
         discountAmount={10000}
@@ -158,7 +156,7 @@ describe('OrderDetailsItemsAndPaymentSection', () => {
     expect(mocks.paymentCard).toHaveBeenCalledWith({
       amountPaid: 200000,
       amendmentPayments,
-      amendmentRefunds,
+      amountRefunded,
       balance: 50000,
       colors,
       discountAmount: 10000,

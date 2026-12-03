@@ -55,7 +55,11 @@ it('ignores untagged initial payments and malformed amounts or metadata', () => 
         },
       },
     ])
-  ).toEqual({ amendment_payments: [], amendment_refunds: [] });
+  ).toEqual({
+    amount_refunded: 0,
+    amendment_payments: [],
+    amendment_refunds: [],
+  });
 });
 
 it('labels verified refunds by their actual recorded method', () => {

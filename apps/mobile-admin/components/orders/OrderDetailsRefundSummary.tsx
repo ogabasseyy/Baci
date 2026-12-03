@@ -1,23 +1,19 @@
 import { Text, View } from 'react-native';
 import type { ThemeColors } from '@/constants/theme';
-import type { OrderAmendmentRefund } from './order-details.types';
 import { orderDetailsItemsStyles as styles } from './order-details-items.styles';
 
 export function OrderDetailsRefundSummary({
   amountPaid,
-  amendmentRefunds,
+  amountRefunded,
   colors,
   formatPrice,
 }: {
   amountPaid: number;
-  amendmentRefunds: OrderAmendmentRefund[];
+  amountRefunded: number;
   colors: ThemeColors;
   formatPrice: (amount: number) => string;
 }) {
-  const refundedMinor = amendmentRefunds.reduce(
-    (sum, refund) => sum + Math.round(refund.amount * 100),
-    0
-  );
+  const refundedMinor = Math.round(amountRefunded * 100);
   const netPaid = (Math.round(amountPaid * 100) - refundedMinor) / 100;
   if (refundedMinor <= 0) return null;
   return (

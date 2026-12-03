@@ -109,7 +109,7 @@ export function OrderDetailsScreenContent({
           <OrderDetailsItemsAndPaymentSection
             amountPaid={Number(order.amount_paid) || 0}
             amendmentPayments={order.amendment_payments}
-            amendmentRefunds={order.amendment_refunds}
+            amountRefunded={order.amount_refunded}
             balance={order.balance}
             colors={controller.colors}
             discountAmount={order.discount_amount}

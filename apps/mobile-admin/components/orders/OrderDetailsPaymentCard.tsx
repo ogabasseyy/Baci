@@ -3,16 +3,13 @@ import { Pressable, Text, View } from 'react-native';
 import type { ThemeColors } from '@/constants/theme';
 import { getTranslucentColor } from '@/lib/colors/sanitize-css-color';
 import { OrderDetailsRefundSummary } from './OrderDetailsRefundSummary';
-import type {
-  OrderAmendmentPayment,
-  OrderAmendmentRefund,
-} from './order-details.types';
+import type { OrderAmendmentPayment } from './order-details.types';
 import { orderDetailsItemsStyles as styles } from './order-details-items.styles';
 
 interface OrderDetailsPaymentCardProps {
   amountPaid: number;
   amendmentPayments?: OrderAmendmentPayment[];
-  amendmentRefunds?: OrderAmendmentRefund[];
+  amountRefunded?: number;
   balance: number;
   colors: ThemeColors;
   discountAmount: number;
@@ -64,7 +61,7 @@ function formatPaymentMethodLabel(paymentMethod: string | null | undefined) {
 export function OrderDetailsPaymentCard({
   amountPaid,
   amendmentPayments = [],
-  amendmentRefunds = [],
+  amountRefunded = 0,
   balance,
   colors,
   discountAmount,
@@ -275,7 +272,7 @@ export function OrderDetailsPaymentCard({
       ) : null}
       <OrderDetailsRefundSummary
         amountPaid={amountPaid}
-        amendmentRefunds={amendmentRefunds}
+        amountRefunded={amountRefunded}
         colors={colors}
         formatPrice={formatPrice}
       />

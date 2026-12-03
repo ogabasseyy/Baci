@@ -24,18 +24,22 @@ const methodLabels = {
 export function getOrderAmendmentTransactions(transactions: Transaction[]) {
   const amendment_payments: OrderAmendmentPayment[] = [];
   const amendment_refunds: OrderAmendmentRefund[] = [];
+  let refundedMinor = 0;
 
   for (const transaction of transactions) {
     const { id, created_at: recordedAt, metadata } = transaction;
     const amount = Number(transaction.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const settledRefund =
+      transaction.transaction_type === 'refund' &&
+      (transaction.status === 'completed' || transaction.status === 'refunded');
+    if (settledRefund) refundedMinor += Math.round(amount * 100);
     if (
       !id ||
       !recordedAt ||
       !metadata ||
       typeof metadata !== 'object' ||
-      Array.isArray(metadata) ||
-      !Number.isFinite(amount) ||
-      amount <= 0
+      Array.isArray(metadata)
     ) {
       continue;
     }
@@ -52,10 +56,7 @@ export function getOrderAmendmentTransactions(transactions: Transaction[]) {
       (method === 'cash' || method === 'pos' || method === 'bank_transfer')
     ) {
       amendment_payments.push({ ...entry, method: methodLabels[method] });
-    } else if (
-      transaction.transaction_type === 'refund' &&
-      (transaction.status === 'completed' || transaction.status === 'refunded')
-    ) {
+    } else if (settledRefund) {
       if (typeof fields.paid_order_amendment_refund_id === 'string') {
         amendment_refunds.push({
           ...entry,
@@ -79,5 +80,9 @@ export function getOrderAmendmentTransactions(transactions: Transaction[]) {
     }
   }
 
-  return { amendment_payments, amendment_refunds };
+  return {
+    amount_refunded: refundedMinor / 100,
+    amendment_payments,
+    amendment_refunds,
+  };
 }

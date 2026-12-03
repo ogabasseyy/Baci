@@ -5,7 +5,6 @@ import { OrderDetailsItemsCard } from './OrderDetailsItemsCard';
 import { OrderDetailsPaymentCard } from './OrderDetailsPaymentCard';
 import type {
   OrderAmendmentPayment,
-  OrderAmendmentRefund,
   OrderDetailsItem,
 } from './order-details.types';
 import { PaidOrderChangeItems } from './PaidOrderChangeItems';
@@ -13,7 +12,7 @@ import { PaidOrderChangeItems } from './PaidOrderChangeItems';
 interface OrderDetailsItemsAndPaymentSectionProps {
   amountPaid: number;
   amendmentPayments?: OrderAmendmentPayment[];
-  amendmentRefunds?: OrderAmendmentRefund[];
+  amountRefunded?: number;
   balance: number;
   colors: ThemeColors;
   discountAmount: number;
@@ -40,7 +39,7 @@ interface OrderDetailsItemsAndPaymentSectionProps {
 export function OrderDetailsItemsAndPaymentSection({
   amountPaid,
   amendmentPayments,
-  amendmentRefunds,
+  amountRefunded,
   balance,
   colors,
   discountAmount,
@@ -89,7 +88,7 @@ export function OrderDetailsItemsAndPaymentSection({
       <OrderDetailsPaymentCard
         amountPaid={amountPaid}
         amendmentPayments={amendmentPayments}
-        amendmentRefunds={amendmentRefunds}
+        amountRefunded={amountRefunded}
         balance={balance}
         colors={colors}
         discountAmount={discountAmount}

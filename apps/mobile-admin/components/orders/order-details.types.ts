@@ -47,6 +47,7 @@ export type OrderAmendmentRefund = Pick<
 
 export interface OrderDetailsRecord {
   amount_paid: number;
+  amount_refunded?: number;
   amendment_payments?: OrderAmendmentPayment[];
   amendment_refunds?: OrderAmendmentRefund[];
   balance: number;

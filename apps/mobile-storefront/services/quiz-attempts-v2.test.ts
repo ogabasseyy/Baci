@@ -2,7 +2,6 @@ import { describe, expect, it, jest } from '@jest/globals';
 import type { FetchImplementation } from '@/types/fetch';
 
 const mockFetch = jest.fn<FetchImplementation>();
-global.fetch = mockFetch;
 jest.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
@@ -38,7 +37,11 @@ const activeAttempt = {
 };
 
 describe('quiz v2 attempt service', () => {
-  beforeEach(() => mockFetch.mockReset());
+  beforeEach(() => {
+    mockFetch.mockReset();
+    // Importing the native Expo module installs fetch globals first.
+    global.fetch = mockFetch;
+  });
 
   it('sends contract 2, literal acceptance, app metadata, and a stable request id', async () => {
     mockFetch.mockResolvedValueOnce(

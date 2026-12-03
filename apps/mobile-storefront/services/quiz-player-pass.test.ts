@@ -11,6 +11,7 @@ const pass = {
   edgeBaseUrl: 'https://quiz.example',
   expiresAtMs: 2001,
 };
+const scope = { origin: 'https://origin.example', rulesVersion: 'rules-1' };
 
 afterEach(() => {
   jest.restoreAllMocks();
@@ -29,10 +30,27 @@ it('isolates stored passes by event, user, and device and rejects incomplete key
 
 it('serves a valid pass until its exact expiry', async () => {
   const now = jest.spyOn(Date, 'now').mockReturnValue(2000);
-  jest.mocked(SecureStore.getItemAsync).mockResolvedValue(JSON.stringify(pass));
-  await expect(readPlayerPass('key')).resolves.toEqual(pass);
+  jest
+    .mocked(SecureStore.getItemAsync)
+    .mockResolvedValue(JSON.stringify({ ...scope, bootstrap: pass }));
+  await expect(readPlayerPass('key', scope)).resolves.toEqual(pass);
   now.mockReturnValue(2001);
-  await expect(readPlayerPass('key')).resolves.toBeNull();
+  await expect(readPlayerPass('key', scope)).resolves.toBeNull();
+});
+
+it('treats older unscoped records and records for another origin or rules version as misses', async () => {
+  jest.spyOn(Date, 'now').mockReturnValue(2000);
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValue(JSON.stringify(pass));
+  await expect(readPlayerPass('key', scope)).resolves.toBeNull();
+  jest
+    .mocked(SecureStore.getItemAsync)
+    .mockResolvedValue(JSON.stringify({ ...scope, bootstrap: pass }));
+  await expect(
+    readPlayerPass('key', { ...scope, origin: 'https://different.example' })
+  ).resolves.toBeNull();
+  await expect(
+    readPlayerPass('key', { ...scope, rulesVersion: 'rules-2' })
+  ).resolves.toBeNull();
 });
 
 it('can recover with a new pass when secure storage is unreadable', async () => {
@@ -40,6 +58,6 @@ it('can recover with a new pass when secure storage is unreadable', async () => 
     .mocked(SecureStore.getItemAsync)
     .mockResolvedValueOnce('corrupt')
     .mockRejectedValueOnce(new Error('unavailable'));
-  await expect(readPlayerPass('key')).resolves.toBeNull();
-  await expect(readPlayerPass('key')).resolves.toBeNull();
+  await expect(readPlayerPass('key', scope)).resolves.toBeNull();
+  await expect(readPlayerPass('key', scope)).resolves.toBeNull();
 });

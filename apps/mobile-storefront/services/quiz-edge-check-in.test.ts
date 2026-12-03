@@ -4,12 +4,21 @@ import {
   forgetPlayerPass,
   readPlayerPass,
 } from './quiz-player-pass';
+import { prewarmQuizPlayerPass } from './quiz-player-prewarm';
 import { requestQuizV2 } from './quiz-request';
 import { QuizServiceError } from './quiz-types';
 
 jest.mock('./quiz-app-attestation', () => ({
   getQuizAttestationHeaders: async () => ({}),
 }));
+jest.mock('./quiz-edge-session', () => ({
+  ...jest.requireActual('./quiz-edge-session'),
+  saveQuizEdgeSession: jest.fn(),
+}));
+jest.mock('@/lib/get-quiz-device-fingerprint', () => ({
+  getQuizDeviceFingerprint: async () => 'a'.repeat(64),
+}));
+jest.mock('expo-crypto', () => ({ randomUUID: () => 'warm-request' }));
 jest.mock('./quiz-player-pass', () => ({
   admitWithPlayerPass: jest.fn(),
   forgetPlayerPass: jest.fn(),
@@ -18,6 +27,7 @@ jest.mock('./quiz-player-pass', () => ({
   savePlayerPass: jest.fn(),
 }));
 jest.mock('./quiz-request', () => ({
+  getQuizApiBaseUrl: (url?: string) => url ?? 'https://origin.example',
   getQuizAppMetadata: () => ({ appVersion: '1', platform: 'ios' }),
   isSafeQuizEdgeBaseUrl: () => true,
   requestQuizV2: jest.fn(),
@@ -77,4 +87,81 @@ it('requires a live device identity before contacting either service', async () 
   ).rejects.toMatchObject({ code: 'QUIZ_DEVICE_REQUIRED' });
   expect(requestQuizV2).not.toHaveBeenCalled();
   expect(admitWithPlayerPass).not.toHaveBeenCalled();
+});
+
+it.each([
+  { label: 'reuses a matching prewarm', warmResult: pass, originRequests: 1 },
+  {
+    label: 'falls back to authoritative check-in when prewarm is ineligible',
+    warmResult: { enabled: false },
+    originRequests: 2,
+  },
+  {
+    label: 'falls back to authoritative check-in when prewarm fails',
+    warmResult: new Error('offline'),
+    originRequests: 2,
+  },
+  {
+    label: 'ignores a prewarm for a different origin',
+    warmResult: pass,
+    originRequests: 2,
+    override: { baseUrl: 'https://other.example' },
+  },
+  {
+    label: 'ignores a prewarm for a different device',
+    warmResult: pass,
+    originRequests: 2,
+    override: { deviceFingerprint: 'b'.repeat(64) },
+  },
+  {
+    label: 'ignores a prewarm for different rules',
+    warmResult: pass,
+    originRequests: 2,
+    override: { acceptedRulesVersion: 'other' },
+  },
+])('$label while the warm request is in flight', async ({
+  warmResult,
+  originRequests,
+  override,
+}) => {
+  let finishWarm!: () => void;
+  let warmStarted!: () => void;
+  const warmRequest = new Promise<typeof warmResult>((resolve, reject) => {
+    finishWarm = () => {
+      if (warmResult instanceof Error) reject(warmResult);
+      else resolve(warmResult);
+    };
+  });
+  const started = new Promise<void>((resolve) => {
+    warmStarted = resolve;
+  });
+  const request = jest.mocked(requestQuizV2);
+  request
+    .mockImplementationOnce(() => {
+      warmStarted();
+      return warmRequest as ReturnType<typeof requestQuizV2>;
+    })
+    .mockResolvedValue(pass);
+  jest.mocked(readPlayerPass).mockResolvedValue(null);
+  jest.mocked(admitWithPlayerPass).mockResolvedValue({
+    eventId: input.eventId,
+    edgeBaseUrl: pass.edgeBaseUrl,
+  } as Awaited<ReturnType<typeof admitWithPlayerPass>>);
+  const warming = prewarmQuizPlayerPass(
+    input.eventId,
+    input.expectedUserId,
+    input.acceptedRulesVersion
+  );
+  await started;
+  const checkIn = checkInQuizEdgeEvent({ ...input, ...override });
+  await Promise.resolve();
+  finishWarm();
+  await Promise.all([warming, checkIn]);
+  expect(request).toHaveBeenCalledTimes(originRequests);
+  expect(
+    JSON.parse(jest.mocked(admitWithPlayerPass).mock.calls[0]?.[2] ?? '{}')
+  ).toMatchObject({
+    termsAccepted: true,
+    checkInRequestId: input.checkInRequestId,
+  });
 });

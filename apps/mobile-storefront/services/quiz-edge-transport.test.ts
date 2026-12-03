@@ -1,3 +1,4 @@
+import * as SecureStore from 'expo-secure-store';
 import {
   checkInQuizEdgeEvent,
   clearQuizEdgeSession,
@@ -15,6 +16,7 @@ jest.mock('./quiz-request', () => ({
   QUIZ_CONTRACT_VERSION: '2',
   QUIZ_EDGE_READ_TIMEOUT_MS: 4_000,
   QUIZ_REQUEST_TIMEOUT_MS: 15_000,
+  getQuizApiBaseUrl: (url?: string) => url ?? 'https://origin.example',
   getQuizAppMetadata: () => ({ appVersion: '2.11.0', platform: 'android' }),
   isSafeQuizEdgeBaseUrl: (url: string) => url.startsWith('https://'),
   requestQuizV2: (...args: unknown[]) => mockRequestQuizV2(...args),
@@ -262,6 +264,57 @@ it('renews an expired cached player pass once and completes admission on the wor
     expect(mockRequestQuizV2).toHaveBeenCalledTimes(1);
   } finally {
     cache.mockRestore();
+    bridge.mockRestore();
+    if (old === undefined)
+      delete process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = old;
+  }
+});
+
+it('loads a pass from the current origin before sending credentials to its worker', async () => {
+  const storedPass = jest.spyOn(SecureStore, 'getItemAsync').mockResolvedValue(
+    JSON.stringify({
+      origin: 'https://old-origin.example',
+      rulesVersion: 'live-v1',
+      bootstrap: {
+        pass: 'bqp1.old.sig',
+        expiresAtMs: Date.now() + 1000,
+        edgeBaseUrl: 'https://old-edge.example',
+      },
+    })
+  );
+  const bridge = jest
+    .spyOn(require('./quiz-player-pass'), 'admitWithPlayerPass')
+    .mockResolvedValue(MOCK_CHECK_IN);
+  const newPass = {
+    pass: 'bqp1.new.sig',
+    expiresAtMs: Date.now() + 1000,
+    edgeBaseUrl: 'https://new-edge.example',
+  };
+  const old = process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
+  process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = 'true';
+  try {
+    mockRequestQuizV2.mockReset().mockResolvedValue(newPass);
+    await checkInQuizEdgeEvent({
+      acceptedRulesVersion: 'live-v1',
+      baseUrl: 'https://new-origin.example',
+      checkInRequestId: 'request',
+      deviceFingerprint: 'a'.repeat(64),
+      eventId: EVENT_ID,
+      expectedUserId: USER_ID,
+      integrityTier: 'device',
+      mode: 'live',
+      startRequestId: 'start',
+      termsAccepted: true,
+    });
+    expect(mockRequestQuizV2).toHaveBeenCalledTimes(1);
+    expect(mockRequestQuizV2.mock.calls[0]?.[3]).toMatchObject({
+      baseUrl: 'https://new-origin.example',
+    });
+    expect(bridge).toHaveBeenCalledTimes(1);
+    expect(bridge.mock.calls[0]?.[0]).toBe(newPass);
+  } finally {
+    storedPass.mockRestore();
     bridge.mockRestore();
     if (old === undefined)
       delete process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;

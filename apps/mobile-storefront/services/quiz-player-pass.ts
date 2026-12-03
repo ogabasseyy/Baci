@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { quizPlayerBootstrapSchema } from '@/schemas/quiz-player-pass';
 import { getQuizLimitedUseToken } from './quiz-app-attestation';
 import { getQuizAuthHeaders } from './quiz-auth-headers';
@@ -13,6 +13,16 @@ import {
 import { QuizServiceError } from './quiz-types';
 
 type Bootstrap = z.infer<typeof quizPlayerBootstrapSchema>;
+const storedPlayerPassSchema = z.object({
+  origin: z.string(),
+  rulesVersion: z.string(),
+  bootstrap: quizPlayerBootstrapSchema,
+});
+export type PlayerPassScope = Pick<
+  z.infer<typeof storedPlayerPassSchema>,
+  'origin' | 'rulesVersion'
+>;
+
 export function passStorageKey(
   eventId: string,
   userId: string | undefined,
@@ -27,25 +37,34 @@ export function passStorageKey(
     : null;
 }
 export async function readPlayerPass(
-  key: string | null
+  key: string | null,
+  scope: PlayerPassScope
 ): Promise<Bootstrap | null> {
   if (!key) return null;
   try {
-    const data = quizPlayerBootstrapSchema.safeParse(
+    const data = storedPlayerPassSchema.safeParse(
       JSON.parse((await SecureStore.getItemAsync(key)) ?? 'null')
     );
-    return data.success && data.data.expiresAtMs > Date.now()
-      ? data.data
+    return data.success &&
+      data.data.origin === scope.origin &&
+      data.data.rulesVersion === scope.rulesVersion &&
+      data.data.bootstrap.expiresAtMs > Date.now()
+      ? data.data.bootstrap
       : null;
   } catch {
     return null;
   }
 }
-export async function savePlayerPass(key: string | null, pass: Bootstrap) {
+export async function savePlayerPass(
+  key: string | null,
+  scope: PlayerPassScope,
+  bootstrap: Bootstrap
+) {
   if (key)
-    await SecureStore.setItemAsync(key, JSON.stringify(pass)).catch(
-      () => undefined
-    );
+    await SecureStore.setItemAsync(
+      key,
+      JSON.stringify({ ...scope, bootstrap })
+    ).catch(() => undefined);
 }
 export async function admitWithPlayerPass(
   pass: Bootstrap,

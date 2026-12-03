@@ -14,6 +14,7 @@ jest.mock('./quiz-player-pass', () => ({
   savePlayerPass: jest.fn(),
 }));
 jest.mock('./quiz-request', () => ({
+  getQuizApiBaseUrl: () => 'https://origin.example',
   isSafeQuizEdgeBaseUrl: () => true,
   getQuizAppMetadata: () => ({ platform: 'android', appVersion: '1' }),
   requestQuizV2: jest.fn(),
@@ -40,7 +41,11 @@ it('coalesces prewarming and requests only a player pass without consenting to r
     expectedUserId: 'user',
     termsAccepted: false,
   });
-  expect(savePlayerPass).toHaveBeenCalledWith('key', pass);
+  expect(savePlayerPass).toHaveBeenCalledWith(
+    'key',
+    { origin: 'https://origin.example', rulesVersion: 'rules' },
+    pass
+  );
 });
 
 it('allows another waiting-room entry to prewarm after a transient failure', async () => {

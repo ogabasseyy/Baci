@@ -57,13 +57,24 @@ export interface EdgeOffloadRouteDeps {
   ticketSecret?: string;
 }
 
-/**
- * Handles edge-offload Worker routes:
- * - `POST /api/quiz/admin/events-snapshot`
- * - `GET  /api/quiz/events`
- * - `GET  /api/quiz/admin/materialize-shards`
- * - `POST /api/quiz/attestation/challenge`
- */
+const snapshotReceiptSchema = z.object({
+  applied: z.boolean(),
+  mirrored: z.boolean().optional(),
+  snapshot: z.unknown().optional(),
+});
+async function readSnapshotReceipt(response: Response) {
+  const receipt = snapshotReceiptSchema.safeParse(
+    await response.json().catch(() => undefined)
+  );
+  if (!receipt.success)
+    throw new QuizRoomError(
+      'QUIZ_SNAPSHOT_INVALID',
+      'Invalid coordinator receipt',
+      503
+    );
+  return receipt.data;
+}
+
 export async function handleEdgeOffloadRoute(
   request: Request,
   url: URL,
@@ -92,11 +103,7 @@ export async function handleEdgeOffloadRoute(
     const primary = await writeAlias(idKey, snapshot);
     deleteCachedRawSnapshot(idKey);
     if (!primary.ok) return primary;
-    const receipt = (await primary.json()) as {
-      applied: boolean;
-      mirrored?: boolean;
-      snapshot?: QuizEventsSnapshot;
-    };
+    const receipt = await readSnapshotReceipt(primary);
     let stored: unknown = receipt.snapshot;
     if (!stored) {
       // During a rolling deploy the prior coordinator returns only a receipt.
@@ -121,9 +128,7 @@ export async function handleEdgeOffloadRoute(
       const alias = await writeAlias(slugKey, authoritativeSnapshot);
       deleteCachedRawSnapshot(slugKey);
       if (!alias.ok) return alias;
-      ({ mirrored: slugMirrored } = (await alias.json()) as {
-        mirrored?: boolean;
-      });
+      slugMirrored = (await readSnapshotReceipt(alias)).mirrored;
     }
     if (
       receipt.mirrored === false ||

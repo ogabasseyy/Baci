@@ -31,7 +31,10 @@ export function getEventsKvConfig(env: QuizEventsKvEnv) {
 export function getSnapshotRevision(
   snapshot: Pick<QuizEventsSnapshot, 'sourceUpdatedAtMs' | 'updatedAtMs'>
 ): number {
-  return snapshot.sourceUpdatedAtMs ?? snapshot.updatedAtMs;
+  return Math.min(
+    snapshot.sourceUpdatedAtMs ?? snapshot.updatedAtMs,
+    snapshot.updatedAtMs
+  );
 }
 
 export function eventsSnapshotIdKey(merchantId: string): string {

@@ -7,6 +7,34 @@ import {
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
 
 describe('snapshot publication routes', () => {
+  it.each([
+    'id',
+    'slug',
+  ])('returns 503 for an unreadable %s receipt', async (alias) => {
+    const url = new URL('https://edge.test/api/quiz/admin/events-snapshot');
+    const snapshot = {
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'store',
+      updatedAtMs: Date.now(),
+      events: [],
+    };
+    const fetch = vi.fn();
+    if (alias === 'slug')
+      fetch.mockResolvedValueOnce(Response.json({ applied: true, snapshot }));
+    fetch.mockResolvedValueOnce(new Response(''));
+    const { deps } = createDeps({ getCoordinatorStub: () => ({ fetch }) });
+    await expect(
+      handleEdgeOffloadRoute(
+        new Request(url, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer coord-secret' },
+          body: JSON.stringify(snapshot),
+        }),
+        url,
+        deps
+      )
+    ).rejects.toMatchObject({ status: 503 });
+  });
   it('refuses a legacy response with a mismatched merchant before publishing the slug', async () => {
     const url = new URL('https://edge.test/api/quiz/admin/events-snapshot');
     const fetch = vi

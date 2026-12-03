@@ -142,7 +142,7 @@ export function parseEventsSnapshotPayload(
     typeof obj.sourceUpdatedAtMs === 'number' &&
     Number.isFinite(obj.sourceUpdatedAtMs) &&
     obj.sourceUpdatedAtMs > 0
-      ? Math.trunc(obj.sourceUpdatedAtMs)
+      ? Math.min(nowMs, Math.trunc(obj.sourceUpdatedAtMs))
       : nowMs;
 
   return {

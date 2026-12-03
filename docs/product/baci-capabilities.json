@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T05:59:36+00:00",
-  "source_revision": "14c1fb7e13c838c74703eb1eac677378e02dc88a",
-  "evidence_digest": "42aea907e26133c113116d67ba98be12e401fae4728e151ce0e564dfb051d3b3",
-  "claims_digest": "acadd7d61e505f60e8b6c722b001b20ccb8b1a6a69909572e8552deb2919948c",
+  "reviewed_at": "2026-12-03T06:28:59+00:00",
+  "source_revision": "af6189917ecc92e8d50adb113a6eaad0c6a4c353",
+  "evidence_digest": "00812e68ecf47bcf2c4a1c880b5f0afc7c6fb63cc90aa5d48f14926498c0462d",
+  "claims_digest": "f8a8c09736949bf0bf9a096eef7f551ce8489f1a087147a171adeec53c8f668a",
   "review_scope": "Source evidence only. Re-reviewed the private storefront MCP pilot, its owner and merchant authorization, isolated build verification, and credentialless iframe document delivery through the dedicated preview relay. Production access still requires verification. Payment pilot restrictions still apply.",
   "capabilities": [
     {
@@ -247,6 +247,7 @@
         "apps/web/builder-mcp-server/pilot-tools.ts",
         "apps/web/src/lib/builder-gateway/pilot.ts",
         "apps/web/src/lib/experience/production-integration.ts",
+        "apps/web/src/lib/experience/production-pilot.ts",
         "apps/web/tools/builder-auth/runtime.ts",
         "apps/web/tools/builder-pilot/listeners.ts",
         "apps/web/tools/builder-pilot/service.ts",

@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { BRAND } from '@/constants/Colors';
+import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import type { ChatMessage } from './types';
 
@@ -99,7 +100,11 @@ export function ChatMessageRow({
             { backgroundColor: santaMode ? BRAND.primary : colors.muted },
           ]}
         >
-          <Text style={styles.avatarEmoji}>{santaMode ? '🎅' : '✨'}</Text>
+          {santaMode ? (
+            <SantaAvatar size={22} testID="santa-head-avatar" />
+          ) : (
+            <Text style={styles.avatarEmoji}>✨</Text>
+          )}
         </View>
       )}
       <View

@@ -1,9 +1,12 @@
 'use client';
 
 import {
+  formatImeiUsdtPrice,
+  getImeiTierPriceUsdt,
   type ImeiBrandFilter,
   type ImeiDeviceCategory,
   type ImeiIdentifierType,
+  type ImeiPaymentCurrency,
   type ImeiServiceTierKey,
   isValidDeviceIdentifier,
 } from '@baci/shared/imei';
@@ -11,6 +14,7 @@ import { Loader2, Sparkles } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useId, useRef } from 'react';
 import { ImeiCheckerBrandChips } from './imei-checker-brand-chips';
+import { ImeiCheckerCurrencyToggle } from './imei-checker-currency-toggle';
 import { ImeiCheckerDeviceSearch } from './imei-checker-device-search';
 import { ImeiCheckerDeviceTabs } from './imei-checker-device-tabs';
 import { ImeiCheckerError } from './imei-checker-error';
@@ -30,6 +34,7 @@ interface OgabasseyImeiEntryProps {
   device: ImeiDeviceCategory;
   displayedTierKeys: readonly ImeiServiceTierKey[];
   error: string | null;
+  fundingCurrency?: ImeiPaymentCurrency;
   identifier: ImeiIdentifierType;
   imei: string;
   isLoading: boolean;
@@ -47,6 +52,9 @@ interface OgabasseyImeiEntryProps {
   onSelectDeviceSuggestion: (device: ProductSuggestion) => void;
   onSelectTier: (tier: ImeiServiceTierKey) => void;
   onToggleServices: () => void;
+  paymentCurrency?: ImeiPaymentCurrency;
+  onSelectPaymentCurrency?: (currency: ImeiPaymentCurrency) => void;
+  usdtWalletEnabled?: boolean;
   pendingPaused: boolean;
   pendingCanResume?: boolean;
   searchLoading: boolean;
@@ -70,6 +78,7 @@ export const OgabasseyImeiEntry = ({
   deviceQuery,
   displayedTierKeys,
   error,
+  fundingCurrency = 'NGN',
   identifier,
   imei,
   isLoading,
@@ -86,6 +95,9 @@ export const OgabasseyImeiEntry = ({
   onSelectDeviceSuggestion,
   onSelectTier,
   onToggleServices,
+  paymentCurrency = 'NGN',
+  onSelectPaymentCurrency,
+  usdtWalletEnabled = false,
   pendingPaused,
   pendingCanResume = true,
   searchLoading,
@@ -96,6 +108,10 @@ export const OgabasseyImeiEntry = ({
   suggestions,
 }: OgabasseyImeiEntryProps) => {
   const currentTier = getDisplayTier(selectedTier ?? 'full');
+  const activePriceDisplay =
+    paymentCurrency === 'USDT'
+      ? formatImeiUsdtPrice(getImeiTierPriceUsdt(currentTier.price))
+      : currentTier.priceDisplay;
   const canVerify =
     selectedTier !== null &&
     displayedTierKeys.includes(selectedTier) &&
@@ -126,9 +142,9 @@ export const OgabasseyImeiEntry = ({
       />
 
       <div className="mx-auto mb-8 max-w-4xl">
-        <p className="mb-4 text-center text-sm font-medium text-gray-500">
+        <h2 className="mb-4 text-center text-sm font-medium text-gray-500">
           What are you checking?
-        </p>
+        </h2>
         <ImeiCheckerDeviceTabs
           onSelect={onSelectDevice}
           selected={device}
@@ -173,11 +189,18 @@ export const OgabasseyImeiEntry = ({
                 ) : null}
               </div>
             ) : null}
+            {usdtWalletEnabled && onSelectPaymentCurrency ? (
+              <ImeiCheckerCurrencyToggle
+                onSelect={onSelectPaymentCurrency}
+                selected={paymentCurrency}
+              />
+            ) : null}
             <ImeiCheckerTierSelector
               canToggleServices={canToggleServices}
               displayedTierKeys={displayedTierKeys}
               onSelectTier={onSelectTier}
               onToggleServices={onToggleServices}
+              paymentCurrency={paymentCurrency}
               selectedTier={selectedTier}
               showAllServices={showAllServices}
             />
@@ -200,7 +223,7 @@ export const OgabasseyImeiEntry = ({
                   : isPending
                     ? 'Checking device status'
                     : selectedTier
-                      ? `Verify Now · ${currentTier.priceDisplay}`
+                      ? `Verify Now · ${activePriceDisplay}`
                       : 'Choose a check'
               }
               className="flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[var(--store-primary)] px-8 py-4 text-base font-bold text-[var(--store-primary-text,#ffffff)] shadow-lg shadow-[var(--store-primary)]/20 transition-all hover:bg-[var(--store-primary)]/90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-70"
@@ -212,7 +235,7 @@ export const OgabasseyImeiEntry = ({
               ) : (
                 <>
                   {selectedTier
-                    ? `Verify Now · ${currentTier.priceDisplay}`
+                    ? `Verify Now · ${activePriceDisplay}`
                     : 'Choose a check'}
                   <Sparkles size={18} />
                 </>
@@ -231,6 +254,7 @@ export const OgabasseyImeiEntry = ({
             error={error}
             needsSignIn={needsSignIn}
             needsWalletFunding={needsWalletFunding}
+            paymentCurrency={fundingCurrency}
           />
         ) : null}
         <ImeiCheckerFindImei />
@@ -246,7 +270,7 @@ export const OgabasseyImeiEntry = ({
               className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm"
               key={title}
             >
-              <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-[var(--store-primary)]/5 text-[var(--store-primary)]">
+              <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-[var(--store-primary)]/5 text-store-primary">
                 <Icon size={24} />
               </div>
               <h3 className="mb-2 font-bold text-gray-900">{title}</h3>

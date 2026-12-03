@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getStoredConsent, updateConsentMode } from '@/lib/consent-mode';
+import { waitForLcpWindowEnd } from '@/lib/posthog/wait-for-lcp';
 
 import {
   COOKIE_CONSENT_KEY,
@@ -9,11 +10,13 @@ import {
 } from './cookie-consent-types';
 import { parseCookiePreferences } from './parse-cookie-preferences';
 
+const POST_LCP_CONSENT_DELAY_MS = 6000;
+
 const defaultPreferences: CookiePreferences = {
   necessary: true,
   analytics: false,
   marketing: false,
-  functional: true,
+  functional: false,
 };
 
 /** Owns consent persistence, prompt timing and preference actions. */
@@ -29,11 +32,69 @@ export function useCookieConsentController() {
   useEffect(() => {
     // Check if consent has already been given
     const savedConsent = parseCookiePreferences(getStoredConsent());
-    if (!savedConsent) {
-      // Small delay to prevent flash on page load
-      const timer = setTimeout(() => setIsVisible(true), 1000);
-      return () => clearTimeout(timer);
+    if (savedConsent) {
+      return;
     }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const cleanupListeners = () => {
+      window.removeEventListener('click', schedulePromptAfterInteraction);
+      window.removeEventListener('keydown', schedulePromptAfterInteraction);
+    };
+
+    const showPrompt = () => {
+      if (cancelled) {
+        return;
+      }
+      cancelled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      cleanupListeners();
+      setIsVisible(true);
+    };
+
+    // Defer mounting until after the current click/keydown finishes so the
+    // fixed bottom banner never intercepts a first tap on a bottom control.
+    const schedulePromptAfterInteraction = () => {
+      if (cancelled) {
+        return;
+      }
+      cleanupListeners();
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+      timer = setTimeout(showPrompt, 0);
+    };
+
+    window.addEventListener('click', schedulePromptAfterInteraction, {
+      once: true,
+      passive: true,
+    });
+    window.addEventListener('keydown', schedulePromptAfterInteraction, {
+      once: true,
+    });
+
+    // Defer cold-load consent prompt until after LCP settles + 6s so the
+    // backdrop-blur dialog never competes with hydration or obscures links
+    // during Lighthouse audits. First completed interaction opens it cleanly.
+    void waitForLcpWindowEnd().then(() => {
+      if (cancelled || timer !== undefined) {
+        return;
+      }
+      timer = setTimeout(showPrompt, POST_LCP_CONSENT_DELAY_MS);
+    });
+
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+      cleanupListeners();
+    };
   }, []);
 
   // Clean up exit animation timer on unmount

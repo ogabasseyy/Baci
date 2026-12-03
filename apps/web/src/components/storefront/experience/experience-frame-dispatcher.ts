@@ -1,15 +1,67 @@
-import { resolveExperienceRoute } from '@/lib/experience/route-ownership';
 import type {
   ExperienceFrameLaunch,
+  ExperiencePreviewRouteView,
   PublishedExperienceFrameHost,
 } from './experience-frame-types';
 import {
   canonicalExperiencePath,
   type createNavigationPresentation,
   type PresentedCanonicalLink,
+  splitExperienceOpenPath,
 } from './experience-navigation-open';
 import { createPreviewDispatcher } from './experience-preview-dispatch';
 import type { createRouteCoordinator } from './experience-route-coordinator';
+
+function isDynamicPreviewSegment(seg: string): boolean {
+  return (
+    /^\[[a-zA-Z_][a-zA-Z0-9_]*\]$/.test(seg) ||
+    /^:[a-zA-Z_][a-zA-Z0-9_]*$/.test(seg)
+  );
+}
+
+function matchDeclaredPreviewRoute(
+  routes: ExperienceFrameLaunch['routes'],
+  pathname: string
+): {
+  view: ExperiencePreviewRouteView;
+  params: Record<string, string>;
+} | null {
+  const reqSegs = pathname === '/' ? [] : pathname.slice(1).split('/');
+  const ranked = routes
+    .map((route, idx) => {
+      const segs = route.path === '/' ? [] : route.path.slice(1).split('/');
+      const dynFlags = segs.map(isDynamicPreviewSegment);
+      const staticCount = dynFlags.filter((d) => !d).length;
+      return { route, idx, segs, dynFlags, staticCount };
+    })
+    .sort((a, b) => {
+      if (b.staticCount !== a.staticCount) return b.staticCount - a.staticCount;
+      const minLen = Math.min(a.dynFlags.length, b.dynFlags.length);
+      for (let i = 0; i < minLen; i++) {
+        if (a.dynFlags[i] !== b.dynFlags[i]) return a.dynFlags[i] ? 1 : -1;
+      }
+      return a.idx - b.idx;
+    });
+  for (const { route, segs, dynFlags } of ranked) {
+    if (segs.length !== reqSegs.length) continue;
+    const params: Record<string, string> = {};
+    const matches = segs.every((part, idx) => {
+      const seg = reqSegs[idx] ?? '';
+      if (dynFlags[idx]) {
+        if (!seg) return false;
+        const paramName = part.startsWith(':')
+          ? part.slice(1)
+          : part.slice(1, -1);
+        params[paramName] = seg;
+        return true;
+      }
+      return part === seg;
+    });
+    if (matches) return { view: route.view, params };
+  }
+  return null;
+}
+
 /** Private commerce stays simulated; published requests use the trusted host. */
 export function createFrameDispatcher({
   host,
@@ -27,11 +79,14 @@ export function createFrameDispatcher({
   return host
     ? async (request: import('@baci/shared/experience').BridgeRequest) => {
         if (request.method === 'navigation.open') {
-          const path = await host.resolveNavigation(String(request.args.path));
+          const { pathname, suffix } = splitExperienceOpenPath(
+            String(request.args.path)
+          );
+          const path = await host.resolveNavigation(pathname);
           const presented = nav.presentCanonicalLink(
             {
               requestId: request.requestId,
-              path,
+              path: `${path}${suffix}`,
             },
             path
           );
@@ -52,17 +107,20 @@ export function createFrameDispatcher({
         go(path) {
           nav.cancel();
           setLink(null);
+          const { pathname, suffix } = splitExperienceOpenPath(path);
           canonicalExperiencePath(
             launch.canonicalBase,
             launch.routes.map((r) => r.path),
-            path
+            pathname,
+            { privatePreview: true }
           );
+          const matched = matchDeclaredPreviewRoute(launch.routes, pathname);
           return routes
             .transitionRoute(
-              path,
+              `${pathname}${suffix}`,
               async () => launch.bootstrap.catalog.revision,
-              resolveExperienceRoute(launch.routes, path)?.view ?? path,
-              resolveExperienceRoute(launch.routes, path)?.params ?? {}
+              matched?.view ?? pathname,
+              matched?.params ?? {}
             )
             .then((route) => ({ status: 'ok' as const, value: route }));
         },

@@ -10,7 +10,6 @@ import type { CartMergeConflict } from '@/lib/cart/merge';
 import type { Product } from '@/lib/products';
 import type {
   AddToCartOptions,
-  CartItem,
   SharedCartDisplayItem,
   SharedCartImportStatus,
   SharedCartSyncStatus,
@@ -29,6 +28,7 @@ export interface UseSharedCartOptions {
   merchantSlug: string | null;
   sessionGeneration: number;
   enabled?: boolean;
+  bindingPending?: boolean;
   /** Task 8 wires the live subscription; until then the fallback poll owns convergence. */
   realtimeConnected?: boolean;
   realtimeEnabled?: boolean;
@@ -39,6 +39,12 @@ export interface UseSharedCartOptions {
 export interface UseSharedCartResult {
   experienceCommandPort?: ExperienceCartHostPort;
   cart: SharedCartDisplayItem[];
+  /**
+   * This tab's own lines without a sibling tab's preview. Anything that
+   * issues a command or checks capacity reads this, never the previewed
+   * `cart`. Absent when it is the same list as `cart`.
+   */
+  ownCart?: SharedCartDisplayItem[];
   cartId: string | null;
   version: number | null;
   isTerminal: boolean;
@@ -72,6 +78,8 @@ export interface UseSharedCartResult {
   ) => void;
   /** Refetches the authoritative snapshot (checkout review refresh). */
   refreshSharedCart: () => Promise<void>;
+  /** Ensures the delegated cart has an active session proof for host integrations. */
+  ensureCartSession: () => Promise<EnsureCartResult>;
 }
 
 export type AdoptOutcome =
@@ -92,9 +100,11 @@ export type EnsureCartResult =
   | { ok: false; code: CartErrorCode; retryable: boolean }
   | null;
 
-export const FALLBACK_POLL_MS = 15_000;
+export const FALLBACK_POLL_MS = 60_000;
 
-export const RECONCILE_POLL_MS = 60_000;
+export const RECONCILE_POLL_MS = 180_000;
+
+export const PROVISION_RETRY_MS = 15_000;
 
 export const FETCH_COALESCE_MS = 5_000;
 
@@ -146,9 +156,18 @@ export function targetForLine(
   return { kind: 'identity', key: cartLineIdentity(cartItemToIdentity(line)) };
 }
 
-export function seedProducts(cached: CartItem[]): Record<string, Product> {
+export function seedProducts(
+  cached: SharedCartDisplayItem[]
+): Record<string, Product> {
   const products: Record<string, Product> = {};
   for (const item of cached) {
+    // Old confirmed entries carry no catalog status. Recheck them once
+    // instead of treating the cached display fields as catalog data.
+    if (
+      item.catalogPlaceholder === true ||
+      (item.serverLineId && item.catalogPlaceholder !== false)
+    )
+      continue;
     products[cartLineIdentity(cartItemToIdentity(item))] = item as Product;
   }
   return products;

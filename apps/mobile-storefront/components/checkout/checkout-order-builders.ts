@@ -1,4 +1,7 @@
-import { parseMerchantRateQuoteId } from '@baci/shared/lib';
+import {
+  areLocationStateLabelsEquivalent,
+  parseMerchantRateQuoteId,
+} from '@baci/shared/lib';
 import { isProviderStationPickupQuote } from '@/components/checkout/checkout-station-pickup';
 import { isGiglGoFasterQuote } from '@/components/checkout/checkout-step-helpers';
 import type {
@@ -22,6 +25,7 @@ export interface CheckoutSnapshot {
 
 interface BuildOrderRequestParams {
   address: ShippingAddressInput;
+  billingCompanyName?: string;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -103,27 +107,33 @@ export function buildOrderShippingAddress(
   deliveryMethod: DeliveryMethod,
   selectedQuote?: ShippingQuote
 ): ShippingAddressInput {
+  const quotedState = selectedQuote?.receiverState;
+  const deliveryAddress =
+    quotedState &&
+    areLocationStateLabelsEquivalent(quotedState.requested, address.state)
+      ? { ...address, state: quotedState.quoted }
+      : address;
   if (deliveryMethod === 'pickup_station') {
     if (isProviderStationPickupQuote(selectedQuote)) {
       return {
-        ...address,
+        ...deliveryAddress,
         // The selected quote carries station booking metadata separately.
         // Replacing the receiver street with its display address breaks validation.
         address: selectedQuote.receiverAddress ?? address.address,
       };
     }
 
-    return address;
+    return deliveryAddress;
   }
 
   if (deliveryMethod === 'airport') {
     return {
-      ...address,
+      ...deliveryAddress,
       address: address.address || 'Airport Delivery (Outside Lagos)',
     };
   }
 
-  return address;
+  return deliveryAddress;
 }
 
 export function mapCartItemsToOrderItems(
@@ -163,6 +173,7 @@ export function mapCartItemsToOrderItems(
 
 export function buildCheckoutOrderRequest({
   address,
+  billingCompanyName,
   customerEmail,
   customerName,
   customerPhone,
@@ -191,10 +202,16 @@ export function buildCheckoutOrderRequest({
       (deliveryMethod === 'pickup_station' &&
         isProviderStationPickupQuote(selectedQuote)));
 
+  const trimmedBillingCompanyName =
+    paymentMethodForOrder === 'invoice' ? billingCompanyName?.trim() || '' : '';
+
   return {
     customer_email: customerEmail,
     customer_name: customerName,
     customer_phone: customerPhone,
+    ...(trimmedBillingCompanyName
+      ? { billing_company_name: trimmedBillingCompanyName }
+      : {}),
     items: mapCartItemsToOrderItems(itemsSnapshot, sharedCartBinding),
     ...(sharedCartBinding ? { shared_cart: sharedCartBinding } : {}),
     subtotal: snapshot.subtotal,
@@ -214,7 +231,7 @@ export function buildCheckoutOrderRequest({
     shipping_address: buildOrderShippingAddress(
       address,
       deliveryMethod,
-      selectedQuote
+      canUseCarrierQuote ? selectedQuote : undefined
     ),
     // Intentionally omit expected_total/client_total here: the web order API
     // derives and validates the final payable total at the tax boundary.

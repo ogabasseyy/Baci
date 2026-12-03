@@ -15,7 +15,6 @@ import {
   type CachedMerchant,
   getCachedStorefrontHomeProducts,
 } from '@/lib/cached-data';
-import { toTemplateMerchantData } from '@/lib/merchant-template-data';
 import type { Product } from '@/lib/products';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
@@ -26,7 +25,8 @@ import {
 } from '@/lib/seo-utils';
 import { buildRequestScopedStoreUrl } from '@/lib/store-url';
 import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
-import type { TemplateComponents } from '@/templates/registry';
+import { renderStorefrontFallbackHome } from './storefront-fallback-home';
+import { renderStorefrontGenericTemplateHome } from './storefront-generic-template-home';
 
 interface StorefrontContentProps {
   merchant: CachedMerchant;
@@ -175,26 +175,6 @@ function getFirstStorefrontHomeCategory(
   }
 
   return Array.isArray(category) ? (category[0] ?? null) : category;
-}
-
-async function renderDefaultStorefrontWrapper({
-  categories,
-  initialTheme,
-  merchantProducts,
-}: {
-  categories: { name: string; slug: string }[];
-  initialTheme?: V2ThemeMode;
-  merchantProducts: Product[];
-}) {
-  const { StorefrontWrapper } = await import('./storefront-wrapper');
-
-  return (
-    <StorefrontWrapper
-      products={merchantProducts}
-      categories={categories}
-      initialTheme={initialTheme}
-    />
-  );
 }
 
 /**
@@ -482,6 +462,9 @@ export async function StorefrontContent({
             <AnalyticsProvider />
             <OgabasseyHome
               basePath={pathPrefix}
+              currency={merchantCurrency}
+              homeSort={usesOgabasseyRecentHomeSort ? 'newest' : 'price-desc'}
+              merchantId={merchant.id}
               storeSlug={merchant.slug}
               products={ogabasseyHomeProducts}
               categories={categories || []}
@@ -491,55 +474,22 @@ export async function StorefrontContent({
         );
       }
     } else if (genericComponentsPromise) {
-      let TemplateHome: TemplateComponents['Home'] | null = null;
-      let templateMerchant: ReturnType<typeof toTemplateMerchantData> | null =
-        null;
+      const renderedTemplateHome = await renderStorefrontGenericTemplateHome({
+        categories: categories || [],
+        discoveryLinksSection,
+        genericComponentsPromise,
+        homepageSchema,
+        initialTheme,
+        merchant,
+        merchantProducts,
+        onMissingTemplate: warnMissingTemplate,
+        onTemplateError: reportTemplateRenderFailure,
+        pathPrefix,
+        templateId,
+      });
 
-      try {
-        const components: TemplateComponents | null =
-          await genericComponentsPromise;
-
-        if (components) {
-          TemplateHome = components.Home;
-          templateMerchant = toTemplateMerchantData(merchant);
-        } else {
-          warnMissingTemplate({
-            merchantId: merchant.id,
-            merchantTemplateId: merchant.template_id,
-            resolvedTemplateId: templateId,
-          });
-        }
-      } catch (error) {
-        reportTemplateRenderFailure({
-          error,
-          merchantId: merchant.id,
-          templateId,
-        });
-        console.error('Failed to server-render storefront template:', {
-          merchantId: merchant.id,
-          templateId,
-          error,
-        });
-        TemplateHome = null;
-        templateMerchant = null;
-      }
-
-      if (TemplateHome && templateMerchant) {
-        return (
-          <>
-            {homepageSchema}
-            <AnalyticsProvider />
-            <TemplateHome
-              storeSlug={merchant.slug}
-              merchant={templateMerchant}
-              products={merchantProducts}
-              categories={categories || []}
-              isPreview={false}
-              initialTheme={initialTheme}
-            />
-            {discoveryLinksSection}
-          </>
-        );
+      if (renderedTemplateHome) {
+        return renderedTemplateHome;
       }
     } else {
       warnMissingTemplate({
@@ -550,19 +500,15 @@ export async function StorefrontContent({
     }
   }
 
-  return (
-    <>
-      {homepageSchema}
-      {
-        await renderDefaultStorefrontWrapper({
-          merchantProducts,
-          categories: categories || [],
-          initialTheme,
-        })
-      }
-      {discoveryLinksSection}
-    </>
-  );
+  return renderStorefrontFallbackHome({
+    categories: categories || [],
+    discoveryLinksSection,
+    homepageSchema,
+    initialTheme,
+    merchant,
+    merchantProducts,
+    pathPrefix,
+  });
 }
 
 /**

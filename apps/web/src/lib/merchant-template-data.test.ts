@@ -1,99 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { toTemplateMerchantData } from './merchant-template-data';
-
-const BASE_MERCHANT: CachedMerchant = {
-  id: 'merchant-123',
-  business_name: 'Ogabassey Electronics',
-  site_title: 'Ogabassey',
-  site_tagline: 'Best gadgets in Lagos',
-  site_description: 'We sell quality electronics.',
-  business_type: 'electronics',
-  logo_url: 'https://example.com/logo.png',
-  phone: '+2348012345678',
-  email: 'info@ogabassey.com',
-  slug: 'ogabassey',
-  business_address: '5 Tech Street, Lagos',
-  payout_currency: 'NGN',
-  is_published: true,
-  template_id: 'ogabassey-v2',
-  plan_tier: 'pro',
-  premium_features: null,
-  country: 'NG',
-  brand_colors: {
-    primary: '#FF6B00',
-    secondary: '#1A1A2E',
-    accent: '#E94560',
-    background: '#FFFFFF',
-  },
-  social_media: {
-    instagram: 'https://instagram.com/ogabassey',
-    twitter: 'https://twitter.com/ogabassey',
-  },
-  support_email: 'support@ogabassey.com',
-  support_phone: '+2348099999999',
-  custom_domain: 'ogabassey.com',
-  favicon_svg_url: 'https://example.com/favicon.svg',
-  favicon_png_32_url: 'https://example.com/favicon-32.png',
-  favicon_apple_touch_url: 'https://example.com/apple-touch-icon.png',
-  paystack_subaccount_code: 'subacct_123',
-  legal_entity_name: 'Ogabassey Technologies Ltd',
-  registered_address: {
-    street: '5 Tech Street',
-    city: 'Lagos',
-    state: 'Lagos',
-    country: 'Nigeria',
-    postal_code: '100001',
-  },
-  tax_identification_number: 'TIN-12345',
-  trust_profile: {
-    return_policy: {
-      summary: '7-day returns',
-    },
-  },
-  vat_registration_status: 'registered',
-  vat_rate: 7.5,
-  feature_settings: {
-    blog_enabled: true,
-    shipping_insurance_enabled: false,
-    google_store_widget_enabled: true,
-    wallet_paystack_dva_enabled: true,
-    custom_settings: {
-      google_merchant_id: '112524323',
-      google_store_widget_enabled: false,
-      paypal_secret_key: 'server-only-paypal-secret',
-      tiktok_access_token: 'server-only-tiktok-token',
-    },
-    facebook_capi_token: 'server-only-facebook-token',
-    ga4_api_secret: 'server-only-ga4-secret',
-    paypal_secret_key: 'server-only-nested-secret',
-  },
-  published_config: {
-    google_site_verification: 'google-token',
-  },
-  pages: {
-    about: 'About us content',
-    contact: 'Contact page content',
-  },
-  hero_slides: [
-    {
-      id: 'slide-1',
-      imageUrl: 'https://example.com/hero1.jpg',
-      headline: 'New Arrivals',
-      description: 'Check out the latest products',
-      cta: 'Shop Now',
-    },
-  ],
-  mobile_hero_slides: [
-    {
-      id: 'slide-m1',
-      imageUrl: 'https://example.com/hero-mobile1.jpg',
-      headline: 'Mobile Sale',
-      description: 'Exclusive mobile deals',
-      cta: 'View Deals',
-    },
-  ],
-};
+import { BASE_MERCHANT } from './merchant-template-data.test-fixtures';
 
 describe('toTemplateMerchantData', () => {
   it('maps all CachedMerchant fields to MerchantData correctly', () => {
@@ -165,17 +73,16 @@ describe('toTemplateMerchantData', () => {
     expect(result.user_id).toBe('');
   });
 
-  it('preserves hero_slides array', () => {
+  it('omits unused hero_slides from storefront template merchant data', () => {
     const result = toTemplateMerchantData(BASE_MERCHANT);
-    expect(result.hero_slides).toEqual(BASE_MERCHANT.hero_slides);
-    expect(result.hero_slides).toHaveLength(1);
-    expect(result.hero_slides?.[0].headline).toBe('New Arrivals');
+    expect(result.hero_slides).toBeUndefined();
+    expect(result).not.toHaveProperty('hero_slides');
   });
 
-  it('preserves mobile_hero_slides array', () => {
+  it('omits unused mobile_hero_slides from storefront template merchant data', () => {
     const result = toTemplateMerchantData(BASE_MERCHANT);
-    expect(result.mobile_hero_slides).toEqual(BASE_MERCHANT.mobile_hero_slides);
-    expect(result.mobile_hero_slides?.[0].id).toBe('slide-m1');
+    expect(result.mobile_hero_slides).toBeUndefined();
+    expect(result).not.toHaveProperty('mobile_hero_slides');
   });
 
   it('preserves brand_colors object', () => {

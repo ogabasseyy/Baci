@@ -109,6 +109,7 @@ export function OxygenGuidedVerification({
       : 'selfie_link:missing';
     if (!state.kyc) {
       action = 'refresh_kyc';
+      delay = selfieConfirmed ? 20_000 : 0;
     } else if (
       selfieRequired &&
       (!state.selfieUrl || (expiredSelfie && !hostedRenewal)) &&
@@ -163,6 +164,7 @@ export function OxygenGuidedVerification({
     submit,
     hostedRenewal,
     lastUsableSelfie,
+    selfieConfirmed,
   ]);
 
   if (!active || error) return null;
@@ -213,7 +215,7 @@ export function OxygenGuidedVerification({
       ) : (
         <OxygenVerificationActivity />
       )}
-      <div className="space-y-2">
+      <div className="space-y-2" aria-live="polite">
         <h3 className="text-xl font-bold text-gray-900">
           {oxygenVerificationHeading({
             selfie: Boolean(selfie),
@@ -226,6 +228,10 @@ export function OxygenGuidedVerification({
             identityComplete,
             bvnDone: state.kyc?.bvn_status === 'DONE',
             eligibilityFailed,
+            eligibilityProgress:
+              state.eligibilityStatus === 'pending'
+                ? state.eligibilityProgress
+                : undefined,
           })}
         </h3>
         <p className="text-sm leading-relaxed text-gray-500">
@@ -248,7 +254,10 @@ export function OxygenGuidedVerification({
                             ? 'Getting Oxygen’s secure camera check ready for you.'
                             : 'We’re confirming your BVN with Oxygen.'
                       : eligibilityFailed
-                        ? 'Oxygen is taking longer than expected. Your details and verification are saved. Try again to continue.'
+                        ? state.eligibilityFailureReason ===
+                          'financial_details_mismatch'
+                          ? 'Oxygen says your financial details do not match. Please contact your bank to check and update your details, or contact support for help. Then try again.'
+                          : 'Oxygen couldn’t complete the check. Try again, or contact support for help. Your progress is saved.'
                         : review
                           ? 'Oxygen is still processing your check. Your details are saved, and you can check again when you’re ready.'
                           : selfieConfirmed
@@ -273,7 +282,7 @@ export function OxygenGuidedVerification({
             ? 'Continue NIN check'
             : ninRetry
               ? 'Try NIN check again'
-              : retryStatus
+              : retryStatus || (review && !eligibilityFailed)
                 ? 'Check for an update'
                 : 'Try again'}
         </OxygenLoadingButton>

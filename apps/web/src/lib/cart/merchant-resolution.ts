@@ -1,14 +1,11 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import {
-  type MerchantFeatureSource,
-  merchantHasFeature,
-} from '@/lib/merchant-has-feature';
 import {
   isSlugShapedIdentifier,
   isValidMerchantIdentifier,
 } from '@/lib/validation';
 
 import { storefrontAuthMerchantRpcRowSchema } from '@/schemas/storefront-auth-merchant';
+import { hasRequiredCartEnrollment } from './cart-feature-enrollment';
+import { isMerchantEdgeStorefrontEnabled } from './edge-storefront-enabled';
 
 import {
   isHintPlatformHost,
@@ -22,40 +19,22 @@ import type {
   MerchantRpcClient,
   ResolveCartMerchantDeps,
 } from './merchant-resolution-types';
+import { originMerchantHint } from './origin-merchant-hint';
+import { previewOriginMerchantUuid } from './preview-origin-merchant-uuid';
 
+export { createAnonMerchantFeatureLookup } from './anon-merchant-feature-lookup';
 export {
   isPrivateLanHost,
   normalizeHeader,
   normalizeHost,
   requestHost,
 } from './merchant-host';
-
 export type {
   CartRouteMerchant,
   MerchantResolutionError,
   MerchantRpcClient,
   ResolveCartMerchantDeps,
 } from './merchant-resolution-types';
-
-/**
- * Enrollment lookup backed by the public merchants read (the same
- * feature fields the storefront shell already receives client-side).
- */
-export function createAnonMerchantFeatureLookup(
-  client: SupabaseClient
-): NonNullable<ResolveCartMerchantDeps['loadMerchantFeatures']> {
-  return async (merchantId: string) => {
-    const { data, error } = await client
-      .from('merchants')
-      .select('premium_features, plan_tier, plan_expires_at')
-      .eq('id', merchantId)
-      .maybeSingle();
-    if (error) {
-      throw new Error('merchant feature lookup failed', { cause: error });
-    }
-    return (data as MerchantFeatureSource | null) ?? null;
-  };
-}
 
 export type ResolveCartMerchantResult =
   | { ok: true; merchant: CartRouteMerchant }
@@ -110,15 +89,17 @@ export function queryHint(request: Request): string | null {
 export async function resolvePublished(
   rpcClient: MerchantRpcClient,
   identifier: string,
-  allowUnpublished = false
+  allowUnpublished = false,
+  rpcName:
+    | 'resolve_storefront_auth_merchant'
+    | 'resolve_storefront_cart_preview_merchant' = 'resolve_storefront_auth_merchant'
 ): Promise<
   | { merchant: CartRouteMerchant; ok: true }
   | { error: 'merchant_unresolved' | 'merchant_unavailable'; ok: false }
 > {
-  const { data, error } = await rpcClient.rpc(
-    'resolve_storefront_auth_merchant',
-    { p_identifier: identifier }
-  );
+  const { data, error } = await rpcClient.rpc(rpcName, {
+    p_identifier: identifier,
+  });
   if (error) {
     throw new Error('merchant lookup failed', { cause: error });
   }
@@ -173,15 +154,27 @@ export async function resolveCartMerchant(
       identifier,
       deps.allowUnpublished
     );
-    if (!resolved.ok || sharedHost) return resolved;
-    const merchant = resolved.merchant;
+    const withAlias =
+      resolved.ok &&
+      requestedIdentifier !== undefined &&
+      requestedIdentifier !== resolved.merchant.slug
+        ? {
+            merchant: {
+              ...resolved.merchant,
+              matchedAliasSlug: requestedIdentifier,
+            },
+            ok: true as const,
+          }
+        : resolved;
+    if (!withAlias.ok || sharedHost) return withAlias;
+    const merchant = withAlias.merchant;
     const domain = merchant.customDomain?.toLowerCase();
     if (
       host === `${merchant.slug}.${rootDomain}` ||
       host === `${merchant.slug}.localhost` ||
       (domain && (host === domain || host === `www.${domain}`))
     )
-      return resolved;
+      return withAlias;
     // A retired slug still routes to this merchant (the alias table is
     // merchant-owned server data recorded at rename time), and shoppers
     // may still be on the old host: cookies are namespaced by merchant
@@ -195,7 +188,7 @@ export async function resolveCartMerchant(
       (host === `${requestedIdentifier}.${rootDomain}` ||
         host === `${requestedIdentifier}.localhost`)
     )
-      return resolved;
+      return withAlias;
     return { error: 'merchant_unresolved', ok: false };
   };
   const withEnrollment = async (
@@ -204,18 +197,27 @@ export async function resolveCartMerchant(
     if (!result.ok || !deps.loadMerchantFeatures) return result;
     const features = await deps.loadMerchantFeatures(result.merchant.id);
     if (!features) return { error: 'temporarily_unavailable', ok: false };
-    if (!merchantHasFeature(features, 'shared_cart')) {
+    if (!hasRequiredCartEnrollment(features, deps.requiredFeature)) {
       return { error: 'merchant_unavailable', ok: false };
     }
-    return result;
+    return isMerchantEdgeStorefrontEnabled(features)
+      ? {
+          merchant: { ...result.merchant, edgeStorefrontEnabled: true },
+          ok: true,
+        }
+      : result;
   };
   // Hints select a tenant only on native API hosts (or dev hosts); on
   // shared hosts the host identifies the merchant, except path-routed
   // storefronts where a same-host Referer slug is the (unauthenticated,
   // selection-only) signal. Forging it gains no cross-tenant authority.
-  const hintCandidate =
+  const explicitHint =
     queryHint(request) ?? deps.bodyHint?.trim().toLowerCase() ?? null;
-  let hintAllowed = isHintPlatformHost(host, rootDomain);
+  const hintPlatform = isHintPlatformHost(host, rootDomain);
+  const previewUuid = hintPlatform ? previewOriginMerchantUuid(request) : null;
+  const hintCandidate =
+    explicitHint ?? (hintPlatform ? originMerchantHint(request) : null);
+  let hintAllowed = hintPlatform;
   if (!hintAllowed && hintCandidate && isSharedPlatformHost(host, rootDomain)) {
     const referer = request.headers.get('referer');
     if (referer) {
@@ -257,6 +259,16 @@ export async function resolveCartMerchant(
         }
       }
       return await withEnrollment(direct);
+    }
+    if (sharedHost && previewUuid && hint === previewUuid) {
+      return await withEnrollment(
+        await resolvePublished(
+          deps.rpcClient,
+          previewUuid,
+          false,
+          'resolve_storefront_cart_preview_merchant'
+        )
+      );
     }
     if (!isValidMerchantIdentifier(hint)) {
       if (isSlugShapedIdentifier(hint)) {

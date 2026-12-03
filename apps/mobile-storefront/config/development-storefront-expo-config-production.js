@@ -11,6 +11,12 @@ const {
   buildStorefrontAndroidIntentFilters,
 } = require('./android-intent-filters.js');
 const { createExpoPlugins } = require('./expo-plugins.js');
+const {
+  EXTRA_MINTEGRAL_SKADNETWORK_ITEMS,
+} = require('./mintegral-skadnetwork-ids.js');
+const {
+  buildStorefrontOtaUpdatesConfiguration,
+} = require('./ota-updates-config.js');
 const { resolveUpdateChannel } = require('./resolve-update-channel.js');
 const { buildSentryExpoConfiguration } = require('./sentry-expo-config.js');
 const {
@@ -118,6 +124,9 @@ const posthogHost =
 const merchantDomain =
   process.env.EXPO_PUBLIC_MERCHANT_DOMAIN?.trim() || 'ogabassey.com';
 const updateChannel = resolveUpdateChannel(process.env);
+const updatesConfig = buildStorefrontOtaUpdatesConfiguration(process.env, {
+  updateChannel,
+});
 
 const isContinuousIntegration =
   process.env.CI === 'true' || process.env.CI === '1';
@@ -207,18 +216,15 @@ const buildStorefrontConfig = ({ config }) => ({
       NSUserTrackingUsageDescription:
         'We use your activity to measure advertising performance and show more relevant offers across apps and websites.',
       SKAdNetworkItems: [
-        {
-          SKAdNetworkIdentifier: 'ce2y4j37ch.skadnetwork',
-        },
-        {
-          SKAdNetworkIdentifier: '282ce24gcd.skadnetwork',
-        },
-        {
-          SKAdNetworkIdentifier: 'v9wttpbfk9.skadnetwork',
-        },
-        {
-          SKAdNetworkIdentifier: 'n38lu8286q.skadnetwork',
-        },
+        { SKAdNetworkIdentifier: 'ce2y4j37ch.skadnetwork' },
+        { SKAdNetworkIdentifier: '282ce24gcd.skadnetwork' },
+        { SKAdNetworkIdentifier: 'v9wttpbfk9.skadnetwork' },
+        { SKAdNetworkIdentifier: 'n38lu8286q.skadnetwork' },
+        { SKAdNetworkIdentifier: 'cstr6suwn9.skadnetwork' },
+        { SKAdNetworkIdentifier: '22mmun2rn5.skadnetwork' },
+        { SKAdNetworkIdentifier: '238da6jt44.skadnetwork' },
+        { SKAdNetworkIdentifier: 'ludvb6z3bs.skadnetwork' },
+        ...EXTRA_MINTEGRAL_SKADNETWORK_ITEMS,
       ],
     },
   },
@@ -280,14 +286,7 @@ const buildStorefrontConfig = ({ config }) => ({
       projectId: 'c6c1897b-cac8-49b0-85f9-3d277aecc379',
     },
   },
-  updates: {
-    url: 'https://u.expo.dev/c6c1897b-cac8-49b0-85f9-3d277aecc379',
-    checkAutomatically: 'ON_ERROR_RECOVERY',
-    fallbackToCacheTimeout: 0,
-    requestHeaders: {
-      'expo-channel-name': updateChannel,
-    },
-  },
+  updates: updatesConfig,
   runtimeVersion,
 });
 

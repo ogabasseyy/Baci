@@ -69,6 +69,7 @@ export function useCheckoutPaymentSession({
     contact: '',
     note: '',
   });
+  const [billingCompanyName, setBillingCompanyName] = useState('');
 
   useEffect(() => {
     const fence = pendingCheckoutOrder?.redvaultReview?.recoveryFence;
@@ -135,7 +136,10 @@ export function useCheckoutPaymentSession({
     ) {
       // A persisted Redvault fence remains authoritative during method
       // changes; the submit-time recovery resolver alone can clear it.
-      if (pendingCheckoutOrder?.paymentMethod !== 'uba_redvault') {
+      if (
+        pendingCheckoutOrder?.paymentMethod !== 'uba_redvault' &&
+        pendingCheckoutOrder?.paymentMethod !== 'bank_card_offer'
+      ) {
         clearPendingCheckoutOrder();
       }
       setRedvaultSummary(null);
@@ -249,6 +253,10 @@ export function useCheckoutPaymentSession({
         method === 'payforme'
           ? Boolean(payForMeDetails.name && payForMeDetails.contact)
           : true,
+    },
+    invoice: {
+      companyName: billingCompanyName,
+      setCompanyName: setBillingCompanyName,
     },
     checkoutValues,
     total: checkoutValues.total,

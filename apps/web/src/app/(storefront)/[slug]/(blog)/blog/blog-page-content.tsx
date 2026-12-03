@@ -11,6 +11,7 @@ import { asRoute } from '@/lib/routes';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildBlogClusterCollections } from '@/lib/storefront-content/build-blog-cluster-collections';
 import { loadClassifiedClusterPosts } from '@/lib/storefront-content/load-classified-cluster-posts';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   clampBlogSearchQuery,
   evaluateStorefrontSlugSafety,
@@ -84,6 +85,9 @@ export async function BlogPageContent({
     notFound();
   }
   const { merchant, posts, categories, totalPosts, searchQuery } = data;
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const liveFeaturedSlug = posts[0]?.slug;
   const snapshotSlug = ogabasseyBlogLcpSnapshot.featuredPost.slug;
   const hideLiveFeatured = shouldHideLiveBlogFeaturedStory({
@@ -228,6 +232,7 @@ export async function BlogPageContent({
       hideLiveFeatured,
       itemListSchema: schemas.itemListSchema as JsonLdScriptData | undefined,
       merchantName: merchant.business_name,
+      merchantSlug: merchant.slug || slug,
       organizationSchema: organizationSchema as JsonLdScriptData,
       paginationHeadLinks,
       posts,

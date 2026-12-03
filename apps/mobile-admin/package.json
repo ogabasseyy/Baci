@@ -23,7 +23,8 @@
     "check:module-size": "node ./scripts/check-module-size.mjs",
     "lint": "biome check .",
     "test": "node --test config/expo-tab-preload.node-test.mjs && vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "typecheck:ci": "pnpm run typecheck"
   },
   "dependencies": {
     "@baci/shared": "workspace:*",
@@ -45,6 +46,7 @@
     "@tanstack/query-sync-storage-persister": "^5.101.0",
     "@tanstack/react-query": "^5.101.0",
     "@tanstack/react-query-persist-client": "^5.101.0",
+    "base64-js": "1.5.1",
     "date-fns": "^4.4.0",
     "dotenv": "^17.4.2",
     "expo": "~58.0.19",
@@ -86,6 +88,7 @@
     "react-native-country-picker-modal": "^2.0.0",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-google-places-autocomplete": "^2.6.4",
+    "react-native-keyboard-controller": "1.22.7",
     "react-native-mmkv": "4.3.1",
     "react-native-nitro-modules": "0.35.9",
     "react-native-pager-view": "9.0.7",
@@ -131,6 +134,7 @@
         "@react-native-async-storage/async-storage",
         "@shopify/flash-list",
         "react-native-gesture-handler",
+        "react-native-keyboard-controller",
         "react-native-reanimated",
         "react-native-safe-area-context",
         "react-native-svg",

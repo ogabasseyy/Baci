@@ -124,6 +124,9 @@ export function expectedRouteTextForRoute(route: string): ExpectedRouteText {
     );
     return { description: [authorName], title: [authorName] };
   }
+  if (/^\/blog\/[^/]+$/.test(normalizedRoute)) {
+    return { description: [], title: [] };
+  }
   return { description: ['Ogabassey'], title: ['Blog'] };
 }
 

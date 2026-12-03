@@ -11,6 +11,7 @@ import {
   getBlogStructuredDataImageUrls,
 } from '@/lib/blog-structured-data-images';
 import { buildBlogVideoMetadata } from '@/lib/blog-video-metadata';
+import type { JsonLdGraphData, JsonLdGraphNode } from '@/lib/json-ld-types';
 import type { resolveBlogCatalogPrices } from '@/lib/resolve-blog-catalog-prices';
 import { resolveBlogPostKeywords } from '@/lib/resolve-blog-post-keywords';
 import {
@@ -204,5 +205,87 @@ export function buildBlogPostStructuredData({
     faqSchema,
     organizationSchema,
     videoMetadata,
+  };
+}
+
+function stripSchemaContext(
+  schema: Record<string, unknown>
+): Record<string, unknown> {
+  const { '@context': _context, ...rest } = schema;
+  return rest;
+}
+
+const PUBLISHER_FALLBACK_KEYS = ['logo', 'name', 'url', 'sameAs'] as const;
+
+function collapseOrganizationRef(
+  value: unknown,
+  organizationId: string,
+  targetOrgNode?: Record<string, unknown>
+): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return value;
+  }
+  const record = value as Record<string, unknown>;
+  if (record['@id'] !== organizationId) {
+    return value;
+  }
+  if (targetOrgNode) {
+    for (const key of PUBLISHER_FALLBACK_KEYS) {
+      if (targetOrgNode[key] === undefined && record[key] !== undefined) {
+        targetOrgNode[key] = record[key];
+      }
+    }
+  }
+  return { '@id': organizationId };
+}
+
+function isGraphNode(node: Record<string, unknown>): node is JsonLdGraphNode {
+  return (
+    typeof node['@type'] === 'string' ||
+    Array.isArray(node['@type']) ||
+    typeof node['@id'] === 'string'
+  );
+}
+
+/**
+ * Combine `organizationSchema` and `blogSchema` into one `@graph` where
+ * `https://...#organization` is defined exactly once and referenced by `@id`
+ * from `publisher` (and `author` for organization-authored posts), preserving
+ * fallback publisher metadata (such as default logo) when absent from the org.
+ */
+export function buildBlogPostSchemaGraph(
+  structuredData: Pick<
+    ReturnType<typeof buildBlogPostStructuredData>,
+    'blogSchema' | 'organizationSchema'
+  >
+): JsonLdGraphData {
+  const orgNode = { ...stripSchemaContext(structuredData.organizationSchema) };
+  const organizationId =
+    typeof orgNode['@id'] === 'string' && orgNode['@id'].length > 0
+      ? orgNode['@id']
+      : '';
+
+  const blogNode: Record<string, unknown> = stripSchemaContext(
+    structuredData.blogSchema
+  );
+  if (organizationId) {
+    if ('publisher' in blogNode) {
+      blogNode.publisher = collapseOrganizationRef(
+        blogNode.publisher,
+        organizationId,
+        orgNode
+      );
+    }
+    if ('author' in blogNode) {
+      blogNode.author = collapseOrganizationRef(
+        blogNode.author,
+        organizationId
+      );
+    }
+  }
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [orgNode, blogNode].filter(isGraphNode),
   };
 }

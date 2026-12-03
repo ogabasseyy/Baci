@@ -57,6 +57,7 @@ const PUBLIC_FEATURE_SETTING_KEYS = [
   'loyalty_enabled',
   'low_stock_threshold',
   'order_tracking_enabled',
+  'oxygen_enabled',
   'pay_on_delivery_enabled',
   'paystack_enabled',
   'wallet_paystack_dva_enabled',
@@ -224,8 +225,6 @@ export function toTemplateMerchantData(merchant: CachedMerchant): MerchantData {
     published_config: merchant.published_config,
     vat_registration_status: merchant.vat_registration_status,
     vat_rate: merchant.vat_rate,
-    hero_slides: merchant.hero_slides,
-    mobile_hero_slides: merchant.mobile_hero_slides,
     about_page: merchant.about_page,
     faq_items: merchant.faq_items,
   };

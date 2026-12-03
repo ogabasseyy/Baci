@@ -138,6 +138,7 @@ describe('performImeiCheck', () => {
       )
     ).resolves.toEqual({
       error: null,
+      fundingCurrency: 'NGN',
       keepRequestIdentity: false,
       lookupId: '11111111-1111-4111-8111-111111111111',
       needsSignIn: false,

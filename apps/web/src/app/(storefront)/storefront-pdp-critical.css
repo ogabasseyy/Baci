@@ -165,4 +165,30 @@
   [data-ogabassey-pdp-price-live]:empty {
     display: none;
   }
+
+  @media (prefers-color-scheme: dark) {
+    .storefront-variant-ogabassey.storefront-mode-system
+      :is([data-ogabassey-pdp-brand], [data-ogabassey-pdp-price]) {
+      color: var(--storefront-dark-accent, var(--store-primary, #d62027));
+    }
+  }
+}
+
+@supports selector(:has(*)) {
+  .storefront-ppr-static-shell:has([data-ogabassey-pdp-critical-shell])
+    .storefront-header-slot:not([data-hide-navigation="true"]):not(
+      :has(header, nav)
+    ) {
+    background: var(--storefront-shell-background, #0f0f0f);
+    min-height: 132px;
+  }
+
+  @media (min-width: 768px) {
+    .storefront-ppr-static-shell:has([data-ogabassey-pdp-critical-shell])
+      .storefront-header-slot:not([data-hide-navigation="true"]):not(
+        :has(header, nav)
+      ) {
+      min-height: 128px;
+    }
+  }
 }

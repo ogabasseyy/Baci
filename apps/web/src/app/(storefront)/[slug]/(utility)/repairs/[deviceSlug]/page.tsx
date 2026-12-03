@@ -14,7 +14,12 @@ import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { buildRepairsDeviceSchema } from '@/lib/storefront-repairs/repairs-schema';
+import {
+  getStorefrontOpenGraphImages,
+  getStorefrontTwitterImages,
+} from '@/lib/storefront-social-images';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -107,15 +112,39 @@ export async function generateMetadata({
 
   const { title, description } = buildDeviceMetaTitle(resolved);
   const baseUrl = buildStoreUrl(resolved.merchant);
+  const canonicalUrl = `${baseUrl}/repairs/${resolved.detail.device.slug}`;
+  const { metadataTitle, title: resolvedTitle } = buildStorefrontMetadataTitle({
+    fallback: `Fix ${resolved.detail.device.brand} ${resolved.detail.device.model}`,
+    title,
+  });
+  const imageCandidates = [
+    resolved.detail.device.imageUrl,
+    resolved.merchant.logo_url,
+  ];
 
   return {
-    title: buildStorefrontMetadataTitle({
-      fallback: `Fix ${resolved.detail.device.brand} ${resolved.detail.device.model}`,
-      title,
-    }).metadataTitle,
+    title: metadataTitle,
     description,
     alternates: {
-      canonical: `${baseUrl}/repairs/${resolved.detail.device.slug}`,
+      canonical: canonicalUrl,
+    },
+    openGraph: {
+      title: resolvedTitle,
+      description,
+      url: canonicalUrl,
+      type: 'website',
+      siteName: resolved.merchant.business_name,
+      images: getStorefrontOpenGraphImages(
+        baseUrl,
+        resolvedTitle,
+        ...imageCandidates
+      ),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: resolvedTitle,
+      description,
+      images: getStorefrontTwitterImages(baseUrl, ...imageCandidates),
     },
   };
 }
@@ -130,6 +159,9 @@ export default async function RepairDeviceDetailPage({
   }
 
   const { detail, merchant } = resolved;
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const baseUrl = buildStoreUrl(merchant);
   const repairsUrl = `${baseUrl}/repairs`;
   const deviceUrl = `${repairsUrl}/${detail.device.slug}`;

@@ -159,6 +159,9 @@ export async function getLiveBlogPost(
       country: merchant.country,
       payout_currency: merchant.payout_currency,
       social_media: merchant.social_media,
+      ...(typeof merchant.is_published === 'boolean'
+        ? { is_published: merchant.is_published }
+        : {}),
     },
     post,
     relatedPosts: relatedPostsError

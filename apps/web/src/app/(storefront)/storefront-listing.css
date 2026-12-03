@@ -24,12 +24,15 @@
 @source "./[slug]/storefront-route-not-found-content.tsx";
 @source "../../components/storefront/blocks/ogabassey-nav.tsx";
 @source "../../components/storefront/cdn-format-image.tsx";
-@source "../../components/storefront/search-autocomplete.tsx";
+@source "../../components/storefront/search-autocomplete*.tsx";
 @source "../../components/storefront/search-refinements";
 @source "../../components/storefront/search-submission-link.tsx";
 @source "../../components/storefront/ogabassey/components/AdUnit.tsx";
 @source "../../components/storefront/ogabassey/components/ad-slot-shell.tsx";
 @source "../../components/storefront/ogabassey/components/CartSidebar.tsx";
+@source "../../components/storefront/ogabassey/components/CheckoutIdentityModal.tsx";
+@source "../../components/storefront/ogabassey/components/cart-item-badge-style.ts";
+@source "../../components/storefront/ogabassey/components/cart-item-condition-badge.ts";
 @source "../../components/storefront/ogabassey/components/cart-sidebar*.tsx";
 @source "../../components/storefront/ogabassey/components/cart-variant-details.tsx";
 @source "../../components/storefront/ogabassey/components/CategoryFiltersSidebar.tsx";
@@ -69,6 +72,7 @@
 @source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-deferred-overlay-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-layout-chrome.tsx";
+@source "../../components/storefront/ogabassey/pages/cart-assurance-row.tsx";
 @source "../../components/storefront/ogabassey/pages/category-page*.tsx";
 @source "../../components/storefront/ogabassey/pages/category-page*.ts";
 @source "../../components/storefront/ogabassey/providers";

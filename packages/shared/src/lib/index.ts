@@ -5,6 +5,7 @@ export * from './build-refined-search-href';
 export * from './cac-registration';
 export * from './cancel-refund-attribution';
 export * from './cancel-refund-plan';
+export * from './chat-reply-notification';
 export * from './coerce-offer-authority-row';
 export * from './commerce-variant-axis';
 export * from './compare-condition-offer-identity';
@@ -27,6 +28,8 @@ export * from './is-finite-number';
 export * from './is-same-facet-choice';
 export * from './kuda-data-plan-bill-items';
 export * from './kuda-electricity-bill-items';
+export * from './kuda-electricity-meter-item-code';
+export * from './latest-open-disbursement-claim';
 export * from './location-state-aliases';
 export * from './merchant-contact-phone';
 export * from './merchant-sender-phone';
@@ -125,6 +128,7 @@ export {
   readAssistanceStream,
   type SearchAssistanceFrame,
 } from './shopping-assistance-stream';
+export * from './store-credit-ledger';
 export * from './string-values';
 export * from './strip-provider-names';
 export * from './supabase-error-log';

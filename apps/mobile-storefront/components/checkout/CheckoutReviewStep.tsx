@@ -4,6 +4,7 @@ import { SHADOWS } from '@/constants/Colors';
 import type { ShippingAddressInput } from '@/lib/validation';
 import { type CartItem, formatPrice } from '@/stores/cart-store';
 import { checkoutReviewStyles as styles } from './CheckoutReviewStep.styles';
+import { CheckoutReviewTotals } from './CheckoutReviewTotals';
 import {
   getPickupStationAddressText,
   isProviderStationPickupQuote,
@@ -17,6 +18,7 @@ import type { PaymentMethodType } from './PaymentMethodSelector';
 import type { DeliveryMethod, ShippingQuote } from './types';
 
 const PAYMENT_METHOD_LABELS: Record<PaymentMethodType, string> = {
+  oxygen: 'Oxygen',
   uba_redvault: 'Pay with UBA — review final price before payment',
   // Same words the Payment step shows; the gateway name is not shopper-facing.
   paystack: 'Pay with Card',
@@ -26,7 +28,7 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethodType, string> = {
   credpal: 'CredPal (Installments)',
   credit_direct: 'Credit Direct (Installments)',
   klump: 'Klump (Installments)',
-  juicyway: 'Crypto (Juicyway)',
+  juicyway: 'Pay with Crypto',
   invoice: 'Proforma Invoice',
   payforme: 'Pay for Me',
 };
@@ -65,6 +67,8 @@ type CheckoutReviewStepProps = {
   merchantPickupLocation?: MerchantPickupLocation;
   onEditAddress: () => void;
   onEditPayment: () => void;
+  /** A real winner claiming a prize: nothing is charged. */
+  prizeCheckout?: boolean;
   prizeSimulation?: boolean;
   selectedPayment: PaymentMethodType | null;
   selectedQuote?: ShippingQuote;
@@ -86,6 +90,7 @@ export function CheckoutReviewStep({
   merchantPickupLocation,
   onEditAddress,
   onEditPayment,
+  prizeCheckout = false,
   prizeSimulation = false,
   selectedPayment,
   selectedQuote,
@@ -94,6 +99,7 @@ export function CheckoutReviewStep({
   taxRate,
   total,
 }: CheckoutReviewStepProps) {
+  const noPaymentRequired = prizeSimulation || prizeCheckout;
   const cardSurface = {
     backgroundColor: colors.card,
     borderColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'transparent',
@@ -183,7 +189,7 @@ export function CheckoutReviewStep({
           <Text style={[styles.reviewTitle, { color: colors.text }]}>
             Payment Method
           </Text>
-          {!prizeSimulation ? (
+          {!noPaymentRequired ? (
             <Pressable
               accessibilityLabel="Edit payment method"
               accessibilityRole="button"
@@ -201,12 +207,12 @@ export function CheckoutReviewStep({
         <Text
           style={[styles.reviewText, { color: colors.textSecondary }]}
           testID={
-            selectedPayment && !prizeSimulation
+            selectedPayment && !noPaymentRequired
               ? `review-payment-method-${selectedPayment}`
               : undefined
           }
         >
-          {prizeSimulation
+          {noPaymentRequired
             ? 'Quiz prize · no payment required'
             : selectedPayment
               ? PAYMENT_METHOD_LABELS[selectedPayment]
@@ -237,58 +243,17 @@ export function CheckoutReviewStep({
         ))}
       </View>
 
-      <View style={[styles.totalCard, cardSurface]}>
-        <View style={styles.totalRow}>
-          <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>
-            Subtotal
-          </Text>
-          <Text style={[styles.totalValue, { color: colors.text }]}>
-            {formatPrice(subtotal)}
-          </Text>
-        </View>
-        <View style={styles.totalRow}>
-          <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>
-            Delivery
-          </Text>
-          <Text style={[styles.totalValue, { color: colors.text }]}>
-            {formatPrice(deliveryFee)}
-          </Text>
-        </View>
-        {assuranceFee > 0 ? (
-          <View style={styles.totalRow}>
-            <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>
-              Device Assurance
-            </Text>
-            <Text style={[styles.totalValue, { color: colors.text }]}>
-              {formatPrice(assuranceFee)}
-            </Text>
-          </View>
-        ) : null}
-        {taxAmount !== null && taxRate > 0 ? (
-          <View style={styles.totalRow}>
-            <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>
-              VAT ({(taxRate * 100).toFixed(1)}%)
-            </Text>
-            <Text style={[styles.totalValue, { color: colors.text }]}>
-              {formatPrice(taxAmount)}
-            </Text>
-          </View>
-        ) : null}
-        <View
-          style={[
-            styles.totalRow,
-            styles.grandTotalRow,
-            { borderTopColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.grandTotalLabel, { color: colors.text }]}>
-            Total
-          </Text>
-          <Text style={[styles.grandTotalValue, { color: colors.primary }]}>
-            {formatPrice(total)}
-          </Text>
-        </View>
-      </View>
+      <CheckoutReviewTotals
+        assuranceFee={assuranceFee}
+        colors={colors}
+        deliveryFee={deliveryFee}
+        isDark={isDark}
+        prizeCheckout={prizeCheckout}
+        subtotal={subtotal}
+        taxAmount={taxAmount}
+        taxRate={taxRate}
+        total={total}
+      />
     </ScrollView>
   );
 }

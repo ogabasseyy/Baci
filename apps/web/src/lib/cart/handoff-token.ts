@@ -39,12 +39,22 @@ export interface HandoffTokenPayload extends HandoffTokenInput {
   env: string;
 }
 
-export type HandoffChoice = 'connect' | 'merge' | 'keep_existing';
+export type HandoffChoice =
+  | 'connect'
+  | 'merge'
+  | 'keep_existing'
+  | 'import_mcp';
 
 export interface HandoffMerchantRef {
   slug: string;
   customDomain: string | null;
   rootDomain: string;
+  /**
+   * When true (custom-code / edge storefronts), forces the continuation URL
+   * onto the trusted Baci platform subdomain (`https://<slug>.usebaci.com/cart`)
+   * so checkout handoff never loops back to an untrusted custom/edge host.
+   */
+  forceTrustedPlatformHost?: boolean;
 }
 
 /**
@@ -195,9 +205,10 @@ export function buildHandoffContinueUrl(
   token: string,
   handoffId: string
 ): string {
-  const host =
-    merchant.customDomain?.trim().toLowerCase() ||
-    `${merchant.slug}.${merchant.rootDomain}`.toLowerCase();
+  const slugHost = `${merchant.slug}.${merchant.rootDomain}`.toLowerCase();
+  const host = merchant.forceTrustedPlatformHost
+    ? slugHost
+    : merchant.customDomain?.trim().toLowerCase() || slugHost;
   return `https://${host}/cart#handoff=${encodeURIComponent(token)}&hid=${encodeURIComponent(handoffId)}`;
 }
 

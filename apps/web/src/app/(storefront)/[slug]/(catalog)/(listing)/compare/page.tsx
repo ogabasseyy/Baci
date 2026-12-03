@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { getOgabasseyStaticParams } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
@@ -18,6 +17,11 @@ import {
 import { buildStoreUrl } from '@/lib/store-url';
 import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import {
+  getStorefrontOpenGraphImages,
+  getStorefrontTwitterImages,
+} from '@/lib/storefront-social-images';
 import { isValidMerchantIdentifier } from '@/lib/validation';
 import CategoryPageRoute, {
   generateMetadata as generateCategoryMetadata,
@@ -172,17 +176,22 @@ export async function generateMetadata({
       url: `${storeUrl}/compare`,
       type: 'website',
       siteName: merchant.business_name,
+      images: getStorefrontOpenGraphImages(
+        storeUrl,
+        compareTitle,
+        merchant.logo_url
+      ),
     },
     twitter: {
-      card: 'summary',
+      card: 'summary_large_image',
       title: compareTitle,
       description,
+      images: getStorefrontTwitterImages(storeUrl, merchant.logo_url),
     },
   };
 }
 
 export async function CompareIndexRuntime(props: CompareIndexPageProps) {
-  await connection();
   const { slug } = await props.params;
 
   if (!isValidMerchantIdentifier(slug)) {
@@ -190,6 +199,10 @@ export async function CompareIndexRuntime(props: CompareIndexPageProps) {
   }
 
   const merchant = await getRequestScopedMerchant(slug);
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
 
   if (merchant) {
     const { categories, queryFailed } = await getStorefrontCategories(
@@ -230,6 +243,9 @@ async function CompareHubResolvedIntro({
   }
 
   const merchant = await getRequestScopedMerchant(slug);
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const merchantName = merchant?.business_name?.trim();
   if (!merchantName) {
     return null;

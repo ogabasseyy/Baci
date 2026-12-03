@@ -80,7 +80,7 @@ describe('getPublishedClusterPosts', () => {
 
     expect(mockCreatePublicClient).toHaveBeenCalledWith({
       clientInfo: 'baci-web-storefront-cluster-guides',
-      timeoutMs: 3000,
+      timeoutMs: 5000,
     });
 
     expect(mockRpc).toHaveBeenCalledWith(

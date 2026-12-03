@@ -7,6 +7,7 @@ import type {
   QuizTerminalContext,
   QuizV2LifecycleStatus,
 } from '@/stores/quiz-recovery-envelope';
+import { QuizGameplayAdFooter } from './QuizGameplayAdFooter';
 import { QuizResultsPanel } from './QuizResultsPanel';
 import type { createQuizStyles } from './QuizScreen.styles';
 import { canPlayAnotherQuizAttempt } from './QuizScreen.utils';
@@ -20,6 +21,8 @@ import {
 type QuizStyles = ReturnType<typeof createQuizStyles>;
 
 interface QuizResultRouteProps {
+  /** A failed pre-start ad warmup also withholds the finished-screen ad. */
+  adsPrewarmFailed?: boolean;
   backHandlerRef?: QuizBackHandlerRef;
   dismissRecovery: (eventId: string) => void;
   events: QuizEvent[];
@@ -35,6 +38,7 @@ interface QuizResultRouteProps {
 }
 
 export function QuizResultRoute({
+  adsPrewarmFailed = false,
   backHandlerRef,
   dismissRecovery,
   events,
@@ -72,8 +76,29 @@ export function QuizResultRoute({
     onRetryRecovery();
   };
   useQuizBackHandler(backHandlerRef, returnToLobby);
+  const simulatedPrize =
+    event?.mode === 'test' &&
+    v2Result?.availability === 'final' &&
+    v2Result.rank === 1
+      ? (event.prizeProduct ?? null)
+      : null;
+  const hasPrizeOffer = Boolean(
+    (v2Result?.availability === 'final' && v2Result.prizeClaim) ||
+      simulatedPrize
+  );
+  const showResultsAd =
+    (lifecycle === 'pending_results' || lifecycle === 'final') &&
+    v2Result?.availability !== 'unavailable' &&
+    !hasPrizeOffer;
   return (
     <QuizResultsPanel
+      adSlot={
+        <QuizGameplayAdFooter
+          active={showResultsAd}
+          layout="inline"
+          prewarmFailed={adsPrewarmFailed}
+        />
+      }
       allowPendingResultsExit={canPlayAgain}
       eventId={terminalContext?.eventId}
       eventEndsAt={terminalContext?.eventEndsAt}
@@ -84,13 +109,7 @@ export function QuizResultRoute({
       onReturnToQuizList={returnToLobby}
       serverNow={terminalContext?.serverNow}
       submittedAt={terminalContext?.submittedAt}
-      simulatedPrize={
-        event?.mode === 'test' &&
-        v2Result?.availability === 'final' &&
-        v2Result.rank === 1
-          ? (event.prizeProduct ?? null)
-          : null
-      }
+      simulatedPrize={simulatedPrize}
       styles={styles}
       v2Result={v2Result}
     />

@@ -1,50 +1,85 @@
 import 'server-only';
-import { getImageProps } from 'next/image';
 import { preload } from 'react-dom';
 import { rewriteOgabasseyTransformUrlFormat } from '@/lib/ogabassey-cdn-image-url';
 import { ogabasseyFallbackImageLoader } from '@/lib/ogabassey-image-fallback-loader';
-import { buildOgabasseyAvifSrcSet } from '@/lib/ogabassey-image-format-sources';
+import { getOgabasseyImageFormatProps } from '@/lib/ogabassey-image-format-sources';
 import { getOgabasseyImagePreloadType } from './ogabassey-image-preload-type';
 
 interface EmitOgabasseyImagePreloadInput {
+  maxSrcSetWidth?: number;
+  minSrcSetWidth?: number;
   preloadWidth: number;
   quality: number;
   sizes: string;
   src: string;
 }
 
+const DEFAULT_PRELOAD_WIDTH = 750;
+
+function clampPreloadWidth(
+  preloadWidth: number,
+  minSrcSetWidth?: number,
+  maxSrcSetWidth?: number
+): number {
+  let width =
+    Number.isFinite(preloadWidth) && preloadWidth > 0
+      ? Math.round(preloadWidth)
+      : DEFAULT_PRELOAD_WIDTH;
+  if (
+    typeof minSrcSetWidth === 'number' &&
+    Number.isFinite(minSrcSetWidth) &&
+    minSrcSetWidth > 0
+  ) {
+    width = Math.max(width, minSrcSetWidth);
+  }
+  if (
+    typeof maxSrcSetWidth === 'number' &&
+    Number.isFinite(maxSrcSetWidth) &&
+    maxSrcSetWidth > 0
+  ) {
+    width = Math.min(width, maxSrcSetWidth);
+  }
+  return width;
+}
+
 export function emitOgabasseyImagePreload({
+  maxSrcSetWidth,
+  minSrcSetWidth,
   preloadWidth,
   quality,
   sizes,
   src,
 }: EmitOgabasseyImagePreloadInput): void {
-  const {
-    props: { sizes: resolvedSizes, srcSet },
-  } = getImageProps({
+  const { avifSource, imgProps } = getOgabasseyImageFormatProps({
     alt: '',
     fill: true,
-    loader: ogabasseyFallbackImageLoader,
+    maxSrcSetWidth,
+    minSrcSetWidth,
     quality,
     sizes,
     src,
   });
+  const boundedPreloadWidth = clampPreloadWidth(
+    preloadWidth,
+    minSrcSetWidth,
+    maxSrcSetWidth
+  );
   const fallbackHref = ogabasseyFallbackImageLoader({
     quality,
     src,
-    width: preloadWidth,
+    width: boundedPreloadWidth,
   });
-  const imageSizes = resolvedSizes ?? sizes;
-  const fallbackSrcSet = srcSet ?? `${fallbackHref} ${preloadWidth}w`;
+  const imageSizes = imgProps.sizes ?? sizes;
+  const fallbackSrcSet =
+    imgProps.srcSet ?? `${fallbackHref} ${boundedPreloadWidth}w`;
   const avifHref = rewriteOgabasseyTransformUrlFormat(fallbackHref, 'avif');
-  const avifSrcSet = buildOgabasseyAvifSrcSet(fallbackSrcSet);
 
-  if (avifHref && avifSrcSet) {
+  if (avifHref && avifSource) {
     preload(avifHref, {
       as: 'image',
       fetchPriority: 'high',
-      imageSizes,
-      imageSrcSet: avifSrcSet,
+      imageSizes: avifSource.sizes ?? imageSizes,
+      imageSrcSet: avifSource.srcSet,
       type: 'image/avif',
     });
     return;

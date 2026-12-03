@@ -1,174 +1,243 @@
 'use client';
 
-import { waitForLcpWindowEnd } from '@/lib/posthog/wait-for-lcp';
+import { runWhenPageActivated } from '@/lib/dom/run-when-page-activated';
+import {
+  hasGptPageInteracted,
+  resolveGptIdleDelayMs,
+} from './gpt-page-lifecycle';
+import {
+  configureGoogleTagServices,
+  ensureAdConsentModeSynced,
+  ensureGoogleTag,
+  isGoogleTagServicesConfigured,
+  setGoogleAdManagerPath,
+} from './gpt-tag-configuration';
+import {
+  DEFAULT_GPT_IDLE_DELAY_MS,
+  scheduleGptLoad,
+} from './schedule-gpt-load';
 
 const GPT_SCRIPT_SRC = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
 
-let googleAdManagerBootPromise: Promise<void> | null = null;
-let servicesConfigured = false;
-let targetedPath = '/';
+export { ensureGoogleTag, setGoogleAdManagerPath };
 
-export function ensureGoogleTag() {
-  window.googletag =
-    window.googletag ||
-    ({
-      cmd: [] as unknown as googletag.CommandArray,
-    } as typeof window.googletag);
-
-  return window.googletag;
+export interface EnsureGoogleAdManagerBootOptions {
+  signal?: AbortSignal;
 }
 
-function configurePageAdSettings(
-  googletag: typeof window.googletag,
-  pubAdsService: googletag.PubAdsService
-) {
-  if (typeof googletag.setConfig === 'function') {
-    googletag.setConfig({
-      collapseDiv: 'ON_NO_FILL',
-      singleRequest: true,
-    });
-    return;
-  }
-
-  pubAdsService.enableSingleRequest();
-  pubAdsService.collapseEmptyDivs();
+interface BootAttempt {
+  promise: Promise<void>;
+  waiters: number;
+  scriptStarted: boolean;
+  cancelSchedule: (() => void) | null;
+  abort: () => void;
 }
 
-function setPagePathTargeting(
-  googletag: typeof window.googletag,
-  pubAdsService: googletag.PubAdsService
-) {
-  if (typeof googletag.setConfig === 'function') {
-    googletag.setConfig({
-      targeting: {
-        path: targetedPath,
-      },
-    });
-    return;
-  }
+let activeAttempt: BootAttempt | null = null;
 
-  pubAdsService.setTargeting('path', targetedPath);
+function createAbortError(): Error {
+  if (typeof DOMException !== 'undefined') {
+    return new DOMException('Aborted', 'AbortError');
+  }
+  const error = new Error('Aborted');
+  error.name = 'AbortError';
+  return error;
 }
 
-function configureGoogleTagServices(resolve: () => void) {
-  const googletag = ensureGoogleTag();
+function createBootAttempt(googletag: typeof window.googletag): BootAttempt {
+  let resolveAttempt!: () => void;
+  let rejectAttempt!: (error: unknown) => void;
+  let settled = false;
 
-  googletag.cmd.push(() => {
-    const pubAdsService = googletag.pubads();
-
-    if (!servicesConfigured) {
-      configurePageAdSettings(googletag, pubAdsService);
-      googletag.enableServices();
-      servicesConfigured = true;
-    }
-
-    setPagePathTargeting(googletag, pubAdsService);
-    resolve();
-  });
-}
-
-export function ensureGoogleAdManagerBoot() {
-  if (typeof window === 'undefined') {
-    return Promise.resolve();
-  }
-
-  const googletag = ensureGoogleTag();
-
-  if (servicesConfigured && typeof googletag.pubads === 'function') {
-    return Promise.resolve();
-  }
-
-  if (googleAdManagerBootPromise) {
-    return googleAdManagerBootPromise;
-  }
-
-  googleAdManagerBootPromise = new Promise<void>((resolve, reject) => {
-    const existingScript = document.querySelector<HTMLScriptElement>(
-      `script[src="${GPT_SCRIPT_SRC}"]`
-    );
-
-    const configureServices = () => configureGoogleTagServices(resolve);
-
-    const attachExistingScript = (scriptEl: HTMLScriptElement) => {
-      if (
-        scriptEl.dataset.baciLoaded === 'true' ||
-        typeof googletag.pubads === 'function'
-      ) {
-        configureServices();
+  const attempt: BootAttempt = {
+    promise: Promise.resolve(),
+    waiters: 0,
+    scriptStarted: false,
+    cancelSchedule: null,
+    abort: () => {
+      if (settled || attempt.scriptStarted) {
         return;
       }
+      const cancel = attempt.cancelSchedule;
+      attempt.cancelSchedule = null;
+      cancel?.();
+      if (activeAttempt === attempt) {
+        activeAttempt = null;
+      }
+      rejectAttempt(createAbortError());
+    },
+  };
 
-      scriptEl.addEventListener(
-        'load',
-        () => {
-          scriptEl.dataset.baciLoaded = 'true';
-          configureServices();
-        },
-        { once: true }
-      );
-      scriptEl.addEventListener(
-        'error',
-        () => reject(new Error('Failed to load Google Publisher Tag')),
-        { once: true }
-      );
+  const rawPromise = new Promise<void>((resolve, reject) => {
+    resolveAttempt = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
     };
+    rejectAttempt = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+  });
 
-    if (existingScript) {
-      attachExistingScript(existingScript);
+  attempt.promise = rawPromise.finally(() => {
+    if (activeAttempt === attempt) {
+      activeAttempt = null;
+    }
+  });
+  // Keep unused internal rejections quiet when every signalled waiter aborts.
+  attempt.promise.catch(() => undefined);
+
+  const configureServices = () => configureGoogleTagServices(resolveAttempt);
+  const attachScript = (scriptEl: HTMLScriptElement) => {
+    if (
+      scriptEl.dataset.baciLoaded === 'true' ||
+      typeof googletag.pubads === 'function'
+    ) {
+      configureServices();
       return;
     }
 
-    void waitForLcpWindowEnd().then(() => {
-      const scriptAfterLcp = document.querySelector<HTMLScriptElement>(
-        `script[src="${GPT_SCRIPT_SRC}"]`
-      );
-      if (scriptAfterLcp) {
-        attachExistingScript(scriptAfterLcp);
+    scriptEl.addEventListener(
+      'load',
+      () => {
+        scriptEl.dataset.baciLoaded = 'true';
+        configureServices();
+      },
+      { once: true }
+    );
+    scriptEl.addEventListener(
+      'error',
+      () => {
+        scriptEl.dataset.baciErrored = 'true';
+        if (scriptEl.isConnected) {
+          scriptEl.remove();
+        }
+        rejectAttempt(new Error('Failed to load Google Publisher Tag'));
+      },
+      { once: true }
+    );
+  };
+
+  const injectOrAttachGptScript = () => {
+    if (settled) return;
+    attempt.scriptStarted = true;
+    attempt.cancelSchedule = null;
+
+    const existing = document.querySelector<HTMLScriptElement>(
+      `script[src="${GPT_SCRIPT_SRC}"]`
+    );
+    if (existing) {
+      if (existing.dataset.baciErrored === 'true') {
+        if (existing.isConnected) {
+          existing.remove();
+        }
+      } else {
+        attachScript(existing);
         return;
       }
+    }
 
-      const script = document.createElement('script');
-      script.src = GPT_SCRIPT_SRC;
-      script.async = true;
-      script.type = 'text/javascript';
-      script.dataset.baciGpt = 'true';
-      script.addEventListener(
-        'load',
-        () => {
-          script.dataset.baciLoaded = 'true';
-          configureServices();
-        },
-        { once: true }
-      );
-      script.addEventListener(
-        'error',
-        () => reject(new Error('Failed to load Google Publisher Tag')),
-        { once: true }
-      );
-      document.head.appendChild(script);
-    }).catch(reject);
-  }).catch((error) => {
-    googleAdManagerBootPromise = null;
-    throw error;
-  });
+    const script = document.createElement('script');
+    script.src = GPT_SCRIPT_SRC;
+    script.async = true;
+    script.type = 'text/javascript';
+    script.dataset.baciGpt = 'true';
+    attachScript(script);
+    document.head.appendChild(script);
+  };
 
-  return googleAdManagerBootPromise;
-}
-
-export function setGoogleAdManagerPath(pathname?: string | null) {
-  if (typeof window === 'undefined') {
-    return;
+  const existingScript = document.querySelector<HTMLScriptElement>(
+    `script[src="${GPT_SCRIPT_SRC}"]`
+  );
+  if (existingScript && existingScript.dataset.baciErrored !== 'true') {
+    attempt.scriptStarted = true;
+    attachScript(existingScript);
+  } else if (hasGptPageInteracted()) {
+    attempt.cancelSchedule = runWhenPageActivated(() => {
+      injectOrAttachGptScript();
+    });
+  } else {
+    attempt.cancelSchedule = scheduleGptLoad(
+      () => {
+        injectOrAttachGptScript();
+      },
+      {
+        idleDelayMs: resolveGptIdleDelayMs(DEFAULT_GPT_IDLE_DELAY_MS),
+      }
+    );
   }
 
-  targetedPath = pathname || '/';
+  return attempt;
+}
+
+function awaitBootAttempt(
+  attempt: BootAttempt,
+  signal?: AbortSignal
+): Promise<void> {
+  if (!signal) {
+    return attempt.promise.finally(() => {
+      attempt.waiters = Math.max(0, attempt.waiters - 1);
+    });
+  }
+
+  return new Promise<void>((resolve, reject) => {
+    let finished = false;
+    const finish = () => {
+      if (finished) return false;
+      finished = true;
+      signal.removeEventListener('abort', onAbort);
+      attempt.waiters = Math.max(0, attempt.waiters - 1);
+      return true;
+    };
+    const onAbort = () => {
+      if (!finish()) return;
+      if (attempt.waiters === 0 && !attempt.scriptStarted) {
+        attempt.abort();
+      }
+      reject(createAbortError());
+    };
+
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    void (async () => {
+      try {
+        await attempt.promise;
+        if (finish()) {
+          resolve();
+        }
+      } catch (error) {
+        if (finish()) {
+          reject(error);
+        }
+      }
+    })();
+  });
+}
+
+export function ensureGoogleAdManagerBoot(
+  options?: EnsureGoogleAdManagerBootOptions
+): Promise<void> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.resolve();
+  }
+
+  if (options?.signal?.aborted) {
+    return Promise.reject(createAbortError());
+  }
+
+  ensureAdConsentModeSynced();
 
   const googletag = ensureGoogleTag();
 
-  if (!servicesConfigured || typeof googletag.pubads !== 'function') {
-    return;
+  if (isGoogleTagServicesConfigured(googletag)) {
+    return Promise.resolve();
   }
 
-  googletag.cmd.push(() => {
-    setPagePathTargeting(googletag, googletag.pubads());
-  });
+  const attempt = activeAttempt ?? createBootAttempt(googletag);
+  activeAttempt = attempt;
+  attempt.waiters += 1;
+
+  return awaitBootAttempt(attempt, options?.signal);
 }

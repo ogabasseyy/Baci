@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import type { WebPage, WithContext } from 'schema-dts';
 import { JsonLd } from '@/components/seo/json-ld';
 import { TrustPolicyPageClient } from '@/components/storefront/trust/trust-policy-page-client';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { getContactHref, getTrustRouteContext } from '../trust-route-context';
 
 interface PageProps {
@@ -10,10 +11,14 @@ interface PageProps {
 
 export async function ReturnsPageContent({ params }: PageProps) {
   const { slug } = await params;
-  const context = await getTrustRouteContext(slug, { requestScopedUrl: true });
+  const context = await getTrustRouteContext(slug);
 
   if (!context) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(context.merchant)) {
+    return null;
   }
 
   const returnPolicy = context.trustProfile.returnPolicy;
@@ -49,6 +54,7 @@ export async function ReturnsPageContent({ params }: PageProps) {
       <JsonLd data={jsonLd} />
       <TrustPolicyPageClient
         kind="returns"
+        ogabasseyCare={context.merchant.slug === 'ogabassey'}
         merchantName={context.merchant.business_name}
         contactHref={getContactHref(context.merchant, context.baseUrl)}
         trustProfile={context.trustProfile}

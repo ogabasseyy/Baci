@@ -15,6 +15,7 @@ export type PaymentMethodType =
   | 'pay_on_delivery'
   | 'credpal'
   | 'credit_direct'
+  | 'oxygen'
   | 'klump'
   | 'juicyway'
   | 'invoice'
@@ -59,6 +60,10 @@ export interface PaymentMethodSelectorProps {
   onSavingsToggle?: (selection: SavingsSelection) => void;
   suppressedSelectedMethods?: PaymentMethodType[];
   hiddenMethods?: PaymentMethodType[];
+  klumpLimits?: {
+    minAmount?: number | null;
+    maxAmount?: number | null;
+  };
   methodBadgeOverrides?: Partial<Record<PaymentMethodType, string>>;
   methodDescriptionOverrides?: Partial<Record<PaymentMethodType, string>>;
   methodDisabledReasons?: Partial<Record<PaymentMethodType, string>>;
@@ -75,6 +80,9 @@ export interface PaymentMethodSelectorProps {
   paymentScrollOffsetRef?: RefObject<number>;
   /** Open the intent accordion fully collapsed (all options at a glance). */
   initiallyCollapsed?: boolean;
+  /** Optional company name billed on a proforma invoice order. */
+  billingCompanyName?: string;
+  onBillingCompanyNameChange?: (value: string) => void;
 }
 
 export const BNPL_MIN_AMOUNT = 10000;

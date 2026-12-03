@@ -1,13 +1,23 @@
+import {
+  oxygenEligibilityProgressHeader,
+  oxygenRuntimeUnavailableCode,
+} from '@baci/shared/oxygen';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { OxygenActionPreflightError } from '@/lib/payments/oxygen/action-preflight-error';
 import {
+  OxygenActiveLoanPreflightError,
   oxygenActiveLoanCode,
   oxygenActiveLoanMessage,
   oxygenStatementRequiredCode,
   oxygenStatementRequiredMessage,
 } from '@/lib/payments/oxygen/booking-rejection';
+import {
+  oxygenEligibilityReasonHeader,
+  oxygenSnapshotForClient,
+} from '@/lib/payments/oxygen/eligibility-reason-contract';
 import { readOxygenNinRetryStatus } from '@/lib/payments/oxygen/nin-retry-status';
 import {
   oxygenInvalidOtpCode,
@@ -28,6 +38,10 @@ import {
   performOxygenAction,
   readOxygenSnapshot,
 } from '@/lib/payments/oxygen/runtime-service';
+import {
+  oxygenStatementLinkSentCode,
+  oxygenStatementLinkSentMessage,
+} from '@/lib/payments/oxygen/statement-linking';
 import { checkOxygenProviderRateLimit } from '@/lib/rate-limit';
 import { oxygenPlanQuoteSchema } from '@/schemas/oxygen-plan-quote';
 
@@ -76,7 +90,11 @@ export async function GET(request: NextRequest) {
     }
     return NextResponse.json(
       {
-        ...snapshot,
+        ...oxygenSnapshotForClient(
+          snapshot,
+          request.headers.get(oxygenEligibilityReasonHeader) === '1',
+          request.headers.get(oxygenEligibilityProgressHeader) === '1'
+        ),
         pending,
         ninAttemptStatus: await readOxygenNinRetryStatus(
           auth.supabase,
@@ -140,7 +158,10 @@ export async function POST(request: NextRequest) {
   const connection = connectOxygenRuntime();
   if (!connection)
     return NextResponse.json(
-      { error: 'Provider connection unavailable' },
+      {
+        code: oxygenRuntimeUnavailableCode,
+        error: 'Provider connection unavailable',
+      },
       { status: 503, headers }
     );
   const userClient = auth.supabase;
@@ -183,12 +204,28 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json(
       {
-        ...snapshot,
+        ...oxygenSnapshotForClient(
+          snapshot,
+          request.headers.get(oxygenEligibilityReasonHeader) === '1',
+          request.headers.get(oxygenEligibilityProgressHeader) === '1'
+        ),
         ninAttemptStatus: await readOxygenNinRetryStatus(userClient, snapshot),
       },
       { headers }
     );
   } catch (failure) {
+    if (
+      failure instanceof OxygenActiveLoanPreflightError ||
+      failure instanceof OxygenActionPreflightError
+    )
+      return NextResponse.json(
+        {
+          code: failure.code,
+          error: failure.message,
+          dispatchState: 'not_dispatched',
+        },
+        { status: 409, headers }
+      );
     if (failure instanceof OxygenPaymentOriginUnverifiedError)
       return NextResponse.json(
         { code: oxygenPaymentOriginCode, error: oxygenPaymentOriginMessage },
@@ -202,6 +239,19 @@ export async function POST(request: NextRequest) {
     )
       return NextResponse.json(
         { error: oxygenInvalidOtpMessage, code: oxygenInvalidOtpCode },
+        { status: 409, headers }
+      );
+    if (
+      input.submission.command.action === 'refresh_eligibility' &&
+      failure instanceof OxygenProviderFailure &&
+      failure.outcome === 'rejected' &&
+      failure.code === oxygenStatementLinkSentCode
+    )
+      return NextResponse.json(
+        {
+          error: oxygenStatementLinkSentMessage,
+          code: oxygenStatementLinkSentCode,
+        },
         { status: 409, headers }
       );
     if (

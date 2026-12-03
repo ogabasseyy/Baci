@@ -162,12 +162,31 @@ export default function AdminLayout() {
           name="shipping"
           options={{ title: 'Shipping Settings' }}
         />
+        <Stack.Screen
+          name="pay-on-delivery"
+          options={{ title: 'Pay on Delivery Rules' }}
+        />
         <Stack.Screen name="staff" options={{ title: 'Staff Management' }} />
         <Stack.Screen
           name="staff-accounts"
           options={{ title: 'Payment Accounts' }}
         />
         <Stack.Screen name="negotiations" options={{ title: 'Negotiations' }} />
+        <Stack.Screen
+          name="messages/index"
+          options={{
+            title: 'Messages',
+            headerBackButtonDisplayMode: 'minimal',
+          }}
+        />
+        <Stack.Screen
+          name="messages/[id]"
+          options={{
+            title: 'Conversation',
+            presentation: 'card',
+            headerBackButtonDisplayMode: 'minimal',
+          }}
+        />
         <Stack.Screen
           name="repairs/index"
           options={{ title: 'Repair Bookings' }}

@@ -1,3 +1,4 @@
+import type { PayOnDeliveryCheckoutGroup } from '@baci/shared/contracts';
 import type { RefObject } from 'react';
 import type {
   PaymentMethodType,
@@ -30,8 +31,10 @@ export interface UseCheckoutSubmitParams {
   onRedvaultOrder?: (
     input: import('./redvault/RedvaultOrderReview').RedvaultReviewInput
   ) => void;
+  onShippingQuoteRejected?: () => void;
   accountPassword: string;
   appliedDiscountCode?: string | null;
+  billingCompanyName?: string;
   availablePaymentMethods: PaymentMethodType[];
   clearCart: () => void | Promise<void>;
   currentShippingQuoteContextKey: string;
@@ -56,6 +59,9 @@ export interface UseCheckoutSubmitParams {
   requiresShippingQuote: boolean;
   saveAsDefaultAddress: boolean;
   saveDetails: boolean;
+  checkoutGroup?: PayOnDeliveryCheckoutGroup;
+  scopedGroupBlocked?: boolean;
+  scopedItemIds?: string[];
   selectedPayment: PaymentMethodType | null;
   selectedQuote: ShippingQuote | undefined;
   selectedSavedAddressId: string | null;

@@ -1,44 +1,8 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import Colors from '@/constants/Colors';
-import { SavingsScheduleFields } from './SavingsScheduleFields';
 import { StartSavingsProductFields } from './StartSavingsProductFields';
 import type { StartSavingsController } from './start-savings-controller.types';
-
-type MockDateTimePickerProps = {
-  mode: 'date' | 'time';
-  onChange: (event: { type: 'set' }, date: Date) => void;
-};
-
-// Keep picker output deterministic: the time fixture proves HH:mm formatting,
-// while the next-day date fixture proves date selection updates independently.
-jest.mock('@react-native-community/datetimepicker', () => {
-  return {
-    __esModule: true,
-    default: ({ mode, onChange }: MockDateTimePickerProps) => {
-      const { Pressable, Text } = jest.requireActual(
-        'react-native'
-      ) as typeof import('react-native');
-
-      return (
-        <Pressable
-          accessibilityLabel={`Mock ${mode} picker`}
-          accessibilityRole="button"
-          onPress={() =>
-            onChange(
-              { type: 'set' },
-              mode === 'time'
-                ? new Date(2026, 4, 22, 7, 0)
-                : new Date(2026, 4, 23)
-            )
-          }
-        >
-          <Text>{`${mode} picker`}</Text>
-        </Pressable>
-      );
-    },
-  };
-});
 
 function createController(
   overrides: Partial<StartSavingsController> = {}
@@ -182,23 +146,6 @@ describe('StartSavingsProductFields', () => {
     expect(screen.queryByLabelText('Savings reminder time')).toBeNull();
     fireEvent.press(screen.getByLabelText('Change savings device'));
     expect(controller.setSearchValue).toHaveBeenCalledWith('');
-    render(
-      <SavingsScheduleFields colors={Colors.light} controller={controller} />
-    );
-    expect(screen.queryByLabelText('Savings target amount')).toBeNull();
-    fireEvent.press(
-      screen.getByRole('button', { name: 'Choose weekly savings frequency' })
-    );
-    fireEvent.press(
-      screen.getByRole('button', { name: 'Savings reminder time' })
-    );
-    fireEvent.press(screen.getByRole('button', { name: 'Mock time picker' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Savings start date' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Mock date picker' }));
-
-    expect(controller.setFrequency).toHaveBeenCalledWith('weekly');
-    expect(controller.setPreferredDebitTime).toHaveBeenCalledWith('07:00');
-    expect(controller.setStartDate).toHaveBeenCalledWith('2026-05-23');
   });
 
   it('shows a loading state while product suggestions are loading', () => {

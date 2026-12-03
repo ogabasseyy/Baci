@@ -1,7 +1,8 @@
 import { QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS } from '@baci/shared/constants';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
-import { useTheme } from '@/hooks/useTheme';
+import { AdSlot } from '@/components/ads/AdSlot';
+import { useModalDismissed } from '@/hooks/use-modal-dismissed';
 import type { QuizEvent } from '@/services/quiz-types';
 import { GadgetPatternBackground } from '../storefront/GadgetPatternBackground';
 import type { createQuizLobbyStyles } from './QuizLobby.styles';
@@ -9,6 +10,7 @@ import { QuizLobbyEventCard } from './QuizLobbyEventCard';
 import { QuizMissionHero } from './QuizMissionHero';
 import { QuizRulesModal } from './QuizRulesModal';
 import { QuizWaitingRoom } from './QuizWaitingRoom';
+import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
 
 type QuizStyles = ReturnType<typeof createQuizLobbyStyles>;
 
@@ -50,9 +52,20 @@ export function QuizEventsList({
   styles,
 }: QuizEventsListProps) {
   const [rules, setRules] = useState<RulesState>(null);
+  const [rulesVisible, setRulesVisible] = useState(false);
+  const {
+    isModalActive: isRulesModalActive,
+    onModalDismiss: handleRulesDismissed,
+  } = useModalDismissed(rulesVisible);
   const [waitingEvent, setWaitingEvent] = useState<QuizEvent | null>(null);
   const [displayEvents, setDisplayEvents] = useState(events);
-  const { colors, isDark } = useTheme();
+  const colors = QUIZ_STAGE_COLORS;
+  const isDark = true;
+
+  const openRules = (nextRules: NonNullable<RulesState>) => {
+    setRules(nextRules);
+    setRulesVisible(true);
+  };
 
   useEffect(() => {
     setDisplayEvents(events);
@@ -126,27 +139,30 @@ export function QuizEventsList({
             ) : null}
           </View>
         }
-        ListHeaderComponent={
+        ListFooterComponent={
           <>
             <QuizMissionHero />
-            {isSignedIn &&
-            resumeEventId &&
-            onResume &&
-            !displayEvents.some((event) => event.id === resumeEventId) ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Recover quiz attempt"
-                accessibilityState={{ disabled: isStarting }}
-                disabled={isStarting}
-                onPress={() => onResume(resumeEventId)}
-                style={[styles.primaryButtonBox, styles.primaryButton]}
-              >
-                <Text style={styles.primaryButtonText}>
-                  Recover quiz attempt
-                </Text>
-              </Pressable>
-            ) : null}
+            {isRulesModalActive ? null : (
+              <AdSlot clearance="wide" placement="FOOTER_ANCHOR" />
+            )}
           </>
+        }
+        ListHeaderComponent={
+          isSignedIn &&
+          resumeEventId &&
+          onResume &&
+          !displayEvents.some((event) => event.id === resumeEventId) ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Recover quiz attempt"
+              accessibilityState={{ disabled: isStarting }}
+              disabled={isStarting}
+              onPress={() => onResume(resumeEventId)}
+              style={[styles.primaryButtonBox, styles.primaryButton]}
+            >
+              <Text style={styles.primaryButtonText}>Recover quiz attempt</Text>
+            </Pressable>
+          ) : undefined
         }
         onRefresh={onRefresh}
         refreshing={false}
@@ -158,10 +174,10 @@ export function QuizEventsList({
             isStarting={isStarting}
             locale={locale}
             onOpenRules={(requiresAcceptance) =>
-              setRules({ action: 'start', event: item, requiresAcceptance })
+              openRules({ action: 'start', event: item, requiresAcceptance })
             }
             onEnterWaitingRoom={() =>
-              setRules({
+              openRules({
                 action: 'waiting',
                 event: item,
                 requiresAcceptance: true,
@@ -176,24 +192,25 @@ export function QuizEventsList({
         )}
         showsVerticalScrollIndicator={false}
       />
-      {rules ? (
+      {rules && isRulesModalActive ? (
         <QuizRulesModal
           eventTitle={rules.event.title}
-          onClose={() => setRules(null)}
+          onClose={() => setRulesVisible(false)}
           onConfirm={() => {
-            setRules(null);
+            setRulesVisible(false);
             if (rules.action === 'waiting') {
               setWaitingEvent(rules.event);
             } else {
               onStart(rules.event.id, true);
             }
           }}
+          onDismissed={handleRulesDismissed}
           requiresAcceptance={rules.requiresAcceptance}
           timePerQuestionSeconds={
             rules.event.timePerQuestionSeconds ??
             QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS
           }
-          visible
+          visible={rulesVisible}
         />
       ) : null}
     </View>

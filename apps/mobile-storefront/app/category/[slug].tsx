@@ -10,6 +10,12 @@ import {
   View,
 } from 'react-native';
 import { AdSlot } from '@/components/ads/AdSlot';
+import {
+  buildCategoryFeedItems,
+  type CategoryFeedListItem,
+  getCategoryTitle,
+  PHONE_CATEGORY_SLUGS,
+} from '@/components/category/build-category-feed-items';
 import { ProductCard } from '@/components/storefront/ProductCard';
 import { StorefrontScreenShell } from '@/components/storefront/StorefrontScreenShell';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -22,53 +28,51 @@ const handleProductPress = (product: Product): void => {
   router.push(`/product/${product.slug}`);
 };
 
-const getCategoryTitle = (slug: string): string => {
-  // BUG-2-005 FIX: Add basic sanitization and fallback to "Category"
-  if (!slug || typeof slug !== 'string' || slug.trim().length === 0) {
-    return 'Category';
-  }
-
-  const titles: Record<string, string> = {
-    all: 'All Products',
-    iphones: 'iPhones',
-    samsung: 'Samsung',
-    laptops: 'Laptops',
-    accessories: 'Accessories',
-    tablets: 'Tablets',
-    smartwatches: 'Smart Watches',
-  };
-
-  // Basic sanitization: remove special chars except hyphens
-  const sanitized = slug.replace(/[^a-zA-Z0-9-]/g, '').toLowerCase();
-
-  return (
-    titles[sanitized] ||
-    sanitized.charAt(0).toUpperCase() + sanitized.slice(1).replace(/-/g, ' ') ||
-    'Category'
-  );
-};
-
 export default function CategoryScreen() {
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const { slug: slugParam, sort } = useLocalSearchParams<{
+    slug: string;
+    sort?: string;
+  }>();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const { getListContentStyle } = useStorefrontInsets();
 
-  // BUG-2-004 FIX: Validate slug is non-empty before use
-  const isValidSlug = Boolean(
-    slug && typeof slug === 'string' && slug.length > 0
-  );
+  const slug =
+    typeof slugParam === 'string' ? slugParam.trim().toLowerCase() : '';
+  const isValidSlug = Boolean(slug);
 
   // H10 FIX: Resolve category slug to UUID since Supabase query uses category_id
   const { data: categories = [], isLoading: categoriesLoading } =
     useCategories();
-  const categoryId = categories.find((c) => c.slug === slug)?.id;
+  // Prefer the exact slug, then the catalog preference in PHONE_CATEGORY_SLUGS.
+  const categoryId =
+    categories.find((category) => category.slug === slug)?.id ??
+    (PHONE_CATEGORY_SLUGS.includes(slug)
+      ? PHONE_CATEGORY_SLUGS.map(
+          (alias) => categories.find((category) => category.slug === alias)?.id
+        ).find(Boolean)
+      : undefined);
+  const isCategoryResolved = slug === 'all' || Boolean(categoryId);
+  // Accept web price-sort aliases while keeping the catalog's RPC keys.
+  const normalizedSort =
+    sort === 'price-asc'
+      ? 'price_asc'
+      : sort === 'price-desc'
+        ? 'price_desc'
+        : sort;
+  const sortBy =
+    normalizedSort === 'price_asc' ||
+    normalizedSort === 'price_desc' ||
+    normalizedSort === 'newest'
+      ? normalizedSort
+      : undefined;
 
   const { products, isLoading, error, hasMore, refetch, loadMore } =
     useProducts({
       category: isValidSlug ? categoryId : undefined,
       limit: 20,
-      enabled: !categoriesLoading,
+      sortBy,
+      enabled: isValidSlug && !categoriesLoading && isCategoryResolved,
     });
 
   const [refreshing, setRefreshing] = React.useState(false);
@@ -85,26 +89,6 @@ export default function CategoryScreen() {
     }
   };
 
-  const renderProduct = ({ item, index }: { item: Product; index: number }) => (
-    <View
-      style={[
-        styles.productWrapper,
-        index % 2 === 0 ? styles.productLeft : styles.productRight,
-      ]}
-    >
-      <ProductCard product={item} onPress={() => handleProductPress(item)} />
-    </View>
-  );
-
-  // The MPU mounts only on a valid, successfully resolved category with at
-  // least one product: while the slug is invalid or unresolved, products
-  // are loading, the fetch errored, or a successful query returned zero
-  // products, FlashList renders the footer alongside the empty component
-  // and the slot would request under an invalid/loading/error/empty
-  // message. The supported 'all' slug intentionally resolves no category
-  // ID (the catalog fetch is unfiltered), so it counts as resolved;
-  // unknown slugs stay withheld.
-  const isCategoryResolved = slug === 'all' || Boolean(categoryId);
   const canShowCategoryMpu =
     isValidSlug &&
     !categoriesLoading &&
@@ -113,27 +97,57 @@ export default function CategoryScreen() {
     !error &&
     products.length > 0;
 
-  const renderFooter = () => {
-    if (!canShowCategoryMpu) return null;
-    // The MPU renders independently of pagination: categories that fit in the
-    // initial page (or finish loading) must still show the placement.
-    // AdSlot renders nothing while ads are disabled or misconfigured.
-    if (!hasMore) {
-      return <AdSlot placement="PRODUCT_GRID_MPU" />;
+  const feedItems = buildCategoryFeedItems(products, canShowCategoryMpu, slug);
+
+  const renderFeedItem = ({
+    item,
+    target,
+  }: {
+    item: CategoryFeedListItem;
+    target?: string;
+  }) => {
+    if (item.kind === 'category-mpu') {
+      if (target !== 'Cell') {
+        return (
+          <View
+            style={[styles.adRow, styles.adMeasurementPlaceholder]}
+            testID="category-ad-measurement-placeholder"
+          />
+        );
+      }
+      return (
+        <View style={styles.adRow}>
+          <AdSlot placement="PRODUCT_GRID_MPU" />
+        </View>
+      );
     }
     return (
-      <View>
-        <AdSlot placement="PRODUCT_GRID_MPU" />
-        <View style={styles.footer}>
-          <ActivityIndicator size="small" color={BRAND.primary} />
-        </View>
+      <View
+        style={[
+          styles.productWrapper,
+          item.columnIndex === 0 ? styles.productLeft : styles.productRight,
+        ]}
+      >
+        <ProductCard
+          product={item.product}
+          onPress={() => handleProductPress(item.product)}
+        />
+      </View>
+    );
+  };
+
+  const renderFooter = () => {
+    if (!hasMore || error) return null;
+    return (
+      <View style={styles.footer}>
+        <ActivityIndicator size="small" color={BRAND.primary} />
       </View>
     );
   };
 
   const renderEmpty = () => {
     // BUG-2-004 FIX: Show error for invalid slug
-    if (!isValidSlug) {
+    if (!isValidSlug || (!categoriesLoading && !isCategoryResolved)) {
       return (
         <View style={styles.emptyContainer}>
           <Ionicons
@@ -152,7 +166,7 @@ export default function CategoryScreen() {
       );
     }
 
-    if (isLoading) {
+    if (categoriesLoading || isLoading) {
       return (
         <View style={styles.emptyContainer}>
           <ActivityIndicator size="large" color={BRAND.primary} />
@@ -205,9 +219,15 @@ export default function CategoryScreen() {
         }}
       />
       <FlashList
-        data={products}
-        renderItem={renderProduct}
+        data={feedItems}
+        renderItem={renderFeedItem}
         keyExtractor={(item) => item.id}
+        getItemType={(item) => item.kind}
+        overrideItemLayout={(layout, item) => {
+          if (item.kind === 'category-mpu') {
+            layout.span = 2;
+          }
+        }}
         numColumns={2}
         ListFooterComponent={renderFooter}
         ListEmptyComponent={renderEmpty}
@@ -244,6 +264,12 @@ const styles = StyleSheet.create({
   },
   productRight: {
     paddingLeft: 8,
+  },
+  adRow: {
+    width: '100%',
+  },
+  adMeasurementPlaceholder: {
+    minHeight: 82,
   },
   footer: {
     paddingVertical: 20,

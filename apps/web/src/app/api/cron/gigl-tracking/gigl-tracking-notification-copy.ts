@@ -24,6 +24,10 @@ const notificationCopy: Record<string, { title: string; body: string }> = {
     title: 'Order in transit',
     body: 'Your order is moving through GIG Logistics.',
   },
+  arrived_in_city: {
+    title: 'Arrived in your city',
+    body: 'Your order has reached your delivery city. We will update you on the next step.',
+  },
   delivery_attempt_failed: {
     title: 'Delivery attempt unsuccessful',
     body: 'GIG Logistics could not complete the delivery attempt.',
@@ -83,6 +87,10 @@ const audienceCopy: Record<
       title: 'GIG pickup delayed',
       body: 'Your GIG Logistics pickup is taking longer than expected.',
     },
+    cancelled: {
+      title: 'GIG shipment cancelled',
+      body: 'GIG Logistics cancelled the shipment. If the order still needs delivery, book a new shipment.',
+    },
     waybill_changed: {
       title: 'GIG waybill updated',
       body: 'The shipment now uses a new GIG waybill.',
@@ -90,11 +98,22 @@ const audienceCopy: Record<
   },
 };
 
+// A repair pickup has no order, so the merchant's cancellation alert is about
+// collecting the device, not delivering an order.
+const repairPickupCancelledCopy = {
+  title: 'GIG pickup cancelled',
+  body: 'GIG Logistics cancelled the repair pickup. If the device still needs collecting, book a new pickup.',
+};
+
 export function copyFor(
   kind: string,
   description: string,
-  audience?: Audience
+  audience?: Audience,
+  isRepairPickup = false
 ) {
+  if (isRepairPickup && audience === 'merchant' && kind === 'cancelled') {
+    return repairPickupCancelledCopy;
+  }
   return (
     (audience ? audienceCopy[audience][kind] : undefined) ??
     notificationCopy[kind] ?? {

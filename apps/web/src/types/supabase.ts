@@ -4289,33 +4289,39 @@ export type Database = {
           app_version: string | null;
           categories: string[] | null;
           created_at: string | null;
+          device: string | null;
           id: string;
           merchant_id: string | null;
           message: string | null;
           platform: string | null;
-          rating: number;
+          rating: number | null;
+          screen: string | null;
           user_id: string | null;
         };
         Insert: {
           app_version?: string | null;
           categories?: string[] | null;
           created_at?: string | null;
+          device?: string | null;
           id?: string;
           merchant_id?: string | null;
           message?: string | null;
           platform?: string | null;
-          rating: number;
+          rating?: number | null;
+          screen?: string | null;
           user_id?: string | null;
         };
         Update: {
           app_version?: string | null;
           categories?: string[] | null;
           created_at?: string | null;
+          device?: string | null;
           id?: string;
           merchant_id?: string | null;
           message?: string | null;
           platform?: string | null;
-          rating?: number;
+          rating?: number | null;
+          screen?: string | null;
           user_id?: string | null;
         };
         Relationships: [
@@ -6267,6 +6273,7 @@ export type Database = {
           loyalty_enabled: boolean | null;
           merchant_id: string;
           order_tracking_enabled: boolean | null;
+          oxygen_enabled: boolean;
           pay_on_delivery_enabled: boolean | null;
           paystack_enabled: boolean | null;
           preferred_international_gateway: string | null;
@@ -6352,6 +6359,7 @@ export type Database = {
           loyalty_enabled?: boolean | null;
           merchant_id: string;
           order_tracking_enabled?: boolean | null;
+          oxygen_enabled?: boolean;
           pay_on_delivery_enabled?: boolean | null;
           paystack_enabled?: boolean | null;
           preferred_international_gateway?: string | null;
@@ -6437,6 +6445,7 @@ export type Database = {
           loyalty_enabled?: boolean | null;
           merchant_id?: string;
           order_tracking_enabled?: boolean | null;
+          oxygen_enabled?: boolean;
           pay_on_delivery_enabled?: boolean | null;
           paystack_enabled?: boolean | null;
           preferred_international_gateway?: string | null;
@@ -7585,6 +7594,8 @@ export type Database = {
       notification_preferences: {
         Row: {
           banner_enabled: boolean | null;
+          chat_message_notifications: string;
+          chat_message_push_enabled: boolean;
           follow_up_notifications_enabled: boolean;
           in_app_enabled: boolean | null;
           merchant_id: string;
@@ -7596,6 +7607,8 @@ export type Database = {
         };
         Insert: {
           banner_enabled?: boolean | null;
+          chat_message_notifications?: string;
+          chat_message_push_enabled?: boolean;
           follow_up_notifications_enabled?: boolean;
           in_app_enabled?: boolean | null;
           merchant_id: string;
@@ -7607,6 +7620,8 @@ export type Database = {
         };
         Update: {
           banner_enabled?: boolean | null;
+          chat_message_notifications?: string;
+          chat_message_push_enabled?: boolean;
           follow_up_notifications_enabled?: boolean;
           in_app_enabled?: boolean | null;
           merchant_id?: string;
@@ -9321,6 +9336,110 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: 'top_merchants';
             referencedColumns: ['merchant_id'];
+          },
+        ];
+      };
+      pay_on_delivery_rules: {
+        Row: {
+          active: boolean;
+          brand_id: string | null;
+          canonical_target_id: string | null;
+          category_id: string | null;
+          created_at: string;
+          effect: string;
+          id: string;
+          maximum_product_subtotal: number | null;
+          merchant_id: string;
+          minimum_product_subtotal: number | null;
+          product_id: string | null;
+          row_version: number;
+          target_label_snapshot: string | null;
+          target_type: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          active?: boolean;
+          brand_id?: string | null;
+          category_id?: string | null;
+          created_at?: string;
+          effect: string;
+          id?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id: string;
+          minimum_product_subtotal?: number | null;
+          product_id?: string | null;
+          row_version?: number;
+          target_label_snapshot?: string | null;
+          target_type: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          active?: boolean;
+          brand_id?: string | null;
+          category_id?: string | null;
+          created_at?: string;
+          effect?: string;
+          id?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id?: string;
+          minimum_product_subtotal?: number | null;
+          product_id?: string | null;
+          row_version?: number;
+          target_label_snapshot?: string | null;
+          target_type?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'pay_on_delivery_rules_merchant_id_fkey';
+            columns: ['merchant_id'];
+            isOneToOne: false;
+            referencedRelation: 'merchants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      pay_on_delivery_settings: {
+        Row: {
+          created_at: string;
+          currency: string;
+          maximum_product_subtotal: number | null;
+          merchant_id: string;
+          minimum_product_subtotal: number | null;
+          settings_version: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          currency?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id: string;
+          minimum_product_subtotal?: number | null;
+          settings_version?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          currency?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id?: string;
+          minimum_product_subtotal?: number | null;
+          settings_version?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'pay_on_delivery_settings_merchant_id_fkey';
+            columns: ['merchant_id'];
+            isOneToOne: true;
+            referencedRelation: 'merchants';
+            referencedColumns: ['id'];
           },
         ];
       };
@@ -16409,6 +16528,67 @@ export type Database = {
       };
     };
     Functions: {
+      check_pay_on_delivery_catalog_eligibility_v1: {
+        Args: {
+          p_currency?: string | null;
+          p_discount_amount?: number;
+          p_items: Json;
+          p_merchant_id: string;
+        };
+        Returns: Json;
+      };
+      commerce_cart_prepare_checkout_subset: {
+        Args: {
+          p_cart_id: string;
+          p_expected_version: number;
+          p_operation_id: string;
+          p_selected_line_ids?: string[] | null;
+        };
+        Returns: Json;
+      };
+      delete_pay_on_delivery_rule_v1: {
+        Args: {
+          p_expected_row_version: number;
+          p_expected_settings_version: number;
+          p_merchant_id: string;
+          p_rule_id: string;
+        };
+        Returns: Json;
+      };
+      is_storefront_pod_order_idempotency_hash: {
+        Args: {
+          p_checkout_idempotency_key: string;
+          p_checkout_request_hash: string;
+          p_merchant_id: string;
+        };
+        Returns: boolean;
+      };
+      update_pay_on_delivery_settings_v1: {
+        Args: {
+          p_currency?: string | null;
+          p_enabled: boolean;
+          p_expected_settings_version: number;
+          p_maximum_product_subtotal: number | null;
+          p_merchant_id: string;
+          p_minimum_product_subtotal: number | null;
+        };
+        Returns: Json;
+      };
+      upsert_pay_on_delivery_rule_v1: {
+        Args: {
+          p_active: boolean;
+          p_effect: string;
+          p_expected_row_version: number;
+          p_expected_settings_version: number;
+          p_maximum_product_subtotal: number | null;
+          p_merchant_id: string;
+          p_minimum_product_subtotal: number | null;
+          p_rule_id: string | null;
+          p_target_id: string | null;
+          p_target_type: string;
+        };
+        Returns: Json;
+      };
       search_repair_devices: {
         Args: { p_merchant_id: string; p_query: string };
         Returns: {
@@ -18496,6 +18676,22 @@ export type Database = {
           total_sent: number;
         }[];
       };
+      get_chat_message_alert_level: {
+        Args: { p_merchant_id: string };
+        Returns: string;
+      };
+      get_chat_message_push_preference: {
+        Args: { p_merchant_id: string };
+        Returns: boolean;
+      };
+      set_chat_message_alert_level: {
+        Args: { p_level: string; p_merchant_id: string };
+        Returns: string;
+      };
+      set_chat_message_push_preference: {
+        Args: { p_enabled: boolean; p_merchant_id: string };
+        Returns: boolean;
+      };
       get_follow_up_notification_preference: {
         Args: { p_order_id: string };
         Returns: boolean;
@@ -18733,6 +18929,18 @@ export type Database = {
       get_merchant_analytics_config: {
         Args: { p_merchant_id: string };
         Returns: Json;
+      };
+      get_merchant_integration_secret_presence: {
+        Args: { p_merchant_id: string };
+        Returns: Json;
+      };
+      get_merchant_zoho_refresh_token: {
+        Args: { p_merchant_id: string };
+        Returns: string | null;
+      };
+      set_merchant_zoho_refresh_token: {
+        Args: { p_merchant_id: string; p_refresh_token: string };
+        Returns: undefined;
       };
       get_google_ads_connection_secret: {
         Args: { p_merchant_id: string };
@@ -19426,6 +19634,7 @@ export type Database = {
           klump_max_amount: number;
           klump_min_amount: number;
           korapay_enabled: boolean;
+          oxygen_enabled: boolean;
           pay_on_delivery_enabled: boolean;
           paystack_enabled: boolean;
           vat_rate: number;

@@ -8,17 +8,24 @@ import { experienceCapabilitySchema } from './experience-manifest';
 
 const id = z.string().min(1).max(100);
 const quantity = z.number().int().min(1).max(999);
-const path = z
+const navigationPath = z
   .string()
   .min(1)
   .max(500)
-  .refine(
-    (p) =>
-      p.startsWith('/') &&
-      !p.startsWith('//') &&
-      !/[\\%]/.test(p) &&
-      [...p].every((c) => c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127)
-  );
+  .refine((p) => {
+    if (
+      !p.startsWith('/') ||
+      p.startsWith('//') ||
+      p.includes('\\') ||
+      [...p].some((c) => c.charCodeAt(0) <= 32 || c.charCodeAt(0) === 127)
+    ) {
+      return false;
+    }
+    const cut = p.search(/[?#]/);
+    const pathname = cut === -1 ? p : p.slice(0, cut);
+    if (!pathname || pathname.includes('%')) return false;
+    return cut === -1 || !/%(?![0-9a-fA-F]{2})/.test(p.slice(cut));
+  });
 const args = {
   'catalog.collection': z.strictObject({
     handle: id,
@@ -43,8 +50,8 @@ const args = {
   'cart.set_quantity': z.strictObject({ lineId: id, quantity }),
   'checkout.prepare': z.strictObject({}),
   'checkout.open': z.strictObject({}),
-  'navigation.go': z.strictObject({ path }),
-  'navigation.open': z.strictObject({ path }),
+  'navigation.go': z.strictObject({ path: navigationPath }),
+  'navigation.open': z.strictObject({ path: navigationPath }),
 } as const;
 const envelope = z.strictObject({
   protocol: z.literal('baci-commerce/1'),

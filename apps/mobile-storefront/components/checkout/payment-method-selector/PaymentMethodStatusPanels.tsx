@@ -1,5 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { Text, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import type Colors from '@/constants/Colors';
 import { BRAND } from '@/constants/Colors';
 import { formatPrice } from '@/stores/cart-store';
@@ -15,9 +15,11 @@ import {
 type ThemeColors = (typeof Colors)['light'];
 
 interface PaymentMethodStatusPanelsProps {
+  billingCompanyName?: string;
   colors: ThemeColors;
   hasValidTotal: boolean;
   isBNPLEligible: boolean;
+  onBillingCompanyNameChange?: (value: string) => void;
   orderTotal: number;
   selectedMethod: PaymentMethodType;
   selectedTab: PaymentTab;
@@ -29,9 +31,11 @@ interface PaymentMethodStatusPanelsProps {
 }
 
 export function PaymentMethodStatusPanels({
+  billingCompanyName = '',
   colors,
   hasValidTotal,
   isBNPLEligible,
+  onBillingCompanyNameChange,
   orderTotal,
   selectedMethod,
   selectedTab,
@@ -154,6 +158,48 @@ export function PaymentMethodStatusPanels({
           <Ionicons name="calendar-outline" size={18} color={BRAND.primary} />
           <Text style={[styles.bankInfoText, { color: colors.textSecondary }]}>
             Salary Earners Only. 30-40% downpayment.
+          </Text>
+        </View>
+      ) : null}
+
+      {selectedMethod === 'invoice' && onBillingCompanyNameChange ? (
+        <View style={styles.invoiceCompanyContainer}>
+          <Text style={[styles.invoiceCompanyLabel, { color: colors.text }]}>
+            Company Name{' '}
+            <Text
+              style={[
+                styles.invoiceCompanyOptional,
+                { color: colors.textSecondary },
+              ]}
+            >
+              (Optional)
+            </Text>
+          </Text>
+          <TextInput
+            accessibilityLabel="Company Name (Optional)"
+            autoCapitalize="words"
+            autoComplete="organization"
+            maxLength={200}
+            onChangeText={onBillingCompanyNameChange}
+            placeholder="e.g. Acme Corporation Ltd"
+            placeholderTextColor={colors.placeholder}
+            returnKeyType="done"
+            style={[
+              styles.invoiceCompanyInput,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                color: colors.text,
+              },
+            ]}
+            testID="invoice-billing-company-name-input"
+            value={billingCompanyName}
+          />
+          <Text
+            style={[styles.invoiceCompanyHint, { color: colors.textSecondary }]}
+          >
+            Shown on your proforma invoice above your name for company or
+            procurement billing.
           </Text>
         </View>
       ) : null}

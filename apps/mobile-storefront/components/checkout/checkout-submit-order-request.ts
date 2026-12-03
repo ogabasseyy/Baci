@@ -20,6 +20,7 @@ import {
 export type CheckoutSubmitOrderRequestInput = {
   address: ShippingAddressInput;
   appliedDiscountCode?: string | null;
+  billingCompanyName?: string;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -34,9 +35,17 @@ export type CheckoutSubmitOrderRequestInput = {
   sharedCartBinding?: CartCheckoutBinding;
 };
 
+export function resolveEffectiveSavingsSelection(
+  liveSavingsSelection: SavingsSelection | undefined,
+  appliedDiscountCode?: string | null
+): SavingsSelection | undefined {
+  return appliedDiscountCode ? undefined : liveSavingsSelection;
+}
+
 export function buildCheckoutSubmitOrderRequest({
   address,
   appliedDiscountCode,
+  billingCompanyName,
   customerEmail,
   customerName,
   customerPhone,
@@ -56,9 +65,12 @@ export function buildCheckoutSubmitOrderRequest({
   // The credit fields are returned separately so the submit rollback path
   // can re-freeze them if finalization emptied the cart before failing.
   const creditFields: Record<string, unknown> = {
-    ...(appliedDiscountCode
-      ? {}
-      : buildSavingsOrderFields(liveSavingsSelection)),
+    ...buildSavingsOrderFields(
+      resolveEffectiveSavingsSelection(
+        liveSavingsSelection,
+        appliedDiscountCode
+      )
+    ),
     ...buildWalletOrderFields(liveWalletSelection),
   };
   return {
@@ -66,6 +78,7 @@ export function buildCheckoutSubmitOrderRequest({
     orderRequest: {
       ...buildCheckoutOrderRequest({
         address,
+        billingCompanyName,
         customerEmail,
         customerName,
         customerPhone,

@@ -26,7 +26,7 @@ vi.mock('next/image', () => ({
       sizes?: string;
       src: string;
     }) => {
-      const widths = [384, 640, 750, 828, 1080, 1200, 1440];
+      const widths = [384, 640, 750, 828, 1080, 1200, 1440, 1920, 2048, 3840];
       return {
         props: {
           sizes: props.sizes,
@@ -61,16 +61,16 @@ describe('preloadOgabasseyBlogPostHeroResources', () => {
     expect(preconnect).toHaveBeenCalledWith(CDN_ORIGIN);
     // The href/srcSet must be the explicit `format=avif` twin the rendered
     // `<source type="image/avif">` requests — never the poisonable `format=auto`
-    // body (Cloudflare Free ignores Vary: Accept). Quality stays 50 so the
+    // body (Cloudflare Free ignores Vary: Accept). Quality stays 35 so the
     // preload and the lockstep <picture> resolve to the same transform.
     expect(preload).toHaveBeenCalledWith(
-      'https://cdn.ogabassey.com/image/width=1200,quality=50,format=avif/core-assets/blog/post/hero.jpg',
+      'https://cdn.ogabassey.com/image/width=750,quality=35,format=avif/core-assets/blog/post/hero.jpg',
       expect.objectContaining({
         as: 'image',
         fetchPriority: 'high',
         imageSizes: BLOG_POST_HERO_IMAGE_SIZES,
         imageSrcSet: expect.stringContaining(
-          'https://cdn.ogabassey.com/image/width=1200,quality=50,format=avif/core-assets/blog/post/hero.jpg 1200w'
+          'https://cdn.ogabassey.com/image/width=750,quality=35,format=avif/core-assets/blog/post/hero.jpg 750w'
         ),
         type: 'image/avif',
       })
@@ -78,6 +78,11 @@ describe('preloadOgabasseyBlogPostHeroResources', () => {
 
     const options = vi.mocked(preload).mock.calls[0]?.[1];
     expect(options?.imageSrcSet).toContain('format=avif');
+    expect(options?.imageSrcSet).toContain('384w');
+    expect(options?.imageSrcSet).toContain('1200w');
+    expect(options?.imageSrcSet).toContain('2048w');
+    expect(options?.imageSrcSet).not.toContain('3840w');
+    expect(options?.imageSrcSet).not.toContain('256w');
     expect(options?.imageSrcSet).not.toContain('format=auto');
     expect(options?.imageSrcSet).not.toContain('format=jpeg');
   });

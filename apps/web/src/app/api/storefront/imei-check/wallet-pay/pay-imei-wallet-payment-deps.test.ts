@@ -40,7 +40,11 @@ vi.mock('./deliver-paid-imei-lookup', () => ({
   deliverPaidImeiLookup: mocks.deliver,
 }));
 
-const auth = { supabase: {} as never, user: { id: 'u' } as never };
+const auth = {
+  supabase: {} as never,
+  user: { id: 'u' } as never,
+  origin: 'https://shop.example',
+};
 const identity = { merchantId: 'm', customerId: 'c', userId: 'u' };
 
 beforeEach(() => vi.resetAllMocks());

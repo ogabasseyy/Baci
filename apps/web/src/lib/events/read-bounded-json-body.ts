@@ -1,6 +1,8 @@
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
+
 type BoundedJsonBodyResult =
   | { body: unknown; ok: true }
-  | { ok: false; reason: 'invalid_json' | 'too_large' };
+  | { ok: false; reason: 'invalid_json' | 'read_failed' | 'too_large' };
 
 export async function readBoundedJsonBody(
   request: Request,
@@ -32,19 +34,24 @@ export async function readBoundedJsonBody(
       chunks.push(value);
     }
   } catch {
-    return { ok: false, reason: 'invalid_json' };
+    return { ok: false, reason: 'read_failed' };
   }
 
-  const bytes = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
+  let bytes: Uint8Array;
+  if (chunks.length === 1) {
+    bytes = chunks[0];
+  } else {
+    bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
   }
 
   try {
     return {
-      body: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
+      body: JSON.parse(UTF8_DECODER.decode(bytes)),
       ok: true,
     };
   } catch {

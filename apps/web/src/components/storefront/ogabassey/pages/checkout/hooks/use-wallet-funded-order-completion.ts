@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { stashPrivateParamsForNavigation } from '@/lib/privacy/private-url-param-handoff';
 import { asRoute } from '@/lib/routes';
 import { captureCheckoutPaymentCompleted } from '../capture-checkout-payment-completed';
 import { clearCheckoutIdempotencyKey } from '../checkout-idempotency';
@@ -13,15 +14,19 @@ import type { WalletFundedOrderPaidPayload } from './use-wallet-funded-bank-tran
  */
 export function useWalletFundedOrderCompletion({
   clearCart,
+  clearCartForOrder,
   clearCheckoutSession,
   clearPendingCheckoutOrder,
   getHref,
+  merchantSlug,
   paymentMethod,
 }: {
   clearCart: () => void;
+  clearCartForOrder?: (orderId: string) => void;
   clearCheckoutSession: () => void;
   clearPendingCheckoutOrder: () => void;
   getHref: (path: string) => string;
+  merchantSlug: string | undefined;
   paymentMethod: string;
 }) {
   const router = useRouter();
@@ -50,7 +55,20 @@ export function useWalletFundedOrderCompletion({
     if (trackingToken) {
       successQuery.set('trackingToken', trackingToken);
     }
-    router.push(asRoute(getHref(`/order-success?${successQuery.toString()}`)));
-    setTimeout(clearCart, 500);
+    router.push(
+      asRoute(
+        stashPrivateParamsForNavigation(
+          getHref(`/order-success?${successQuery.toString()}`),
+          merchantSlug
+        )
+      )
+    );
+    setTimeout(() => {
+      if (clearCartForOrder) {
+        clearCartForOrder(orderId);
+      } else {
+        clearCart();
+      }
+    }, 500);
   };
 }

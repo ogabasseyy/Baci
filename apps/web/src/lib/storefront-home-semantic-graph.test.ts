@@ -158,7 +158,8 @@ describe('buildStorefrontHomeSemanticGraph', () => {
       '@id': 'https://ogabassey.com/#site-navigation',
       hasPart: expect.arrayContaining([
         expect.objectContaining({ url: 'https://ogabassey.com/products' }),
-        expect.objectContaining({ url: 'https://ogabassey.com/blog' }),
+        { '@id': 'https://ogabassey.com/smartphones#collection' },
+        { '@id': 'https://ogabassey.com/blog#blog' },
       ]),
     });
     expect(blog).toMatchObject({

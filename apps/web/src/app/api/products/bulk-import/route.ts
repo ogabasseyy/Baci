@@ -11,6 +11,11 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import {
+  isPlanUpgradeDbError,
+  merchantFeatureUpgradeResponse,
+  requireProductCreationAccess,
+} from '@/lib/merchant-feature-gates';
 import { scheduleProductBlogPurgeAfterResponse } from '@/lib/schedule-product-blog-purge-after-response';
 import { generateProductSlug } from '@/lib/seo-utils';
 import { scheduleStorefrontProductPurge } from '@/lib/storefront-product-purge';
@@ -19,56 +24,7 @@ import {
   type StorefrontProductPurgeEntry,
 } from '@/lib/storefront-product-purge-urls';
 import { createClient } from '@/lib/supabase/server';
-
-interface CSVRow {
-  name: string;
-  description?: string;
-  price: string;
-  stock_quantity?: string;
-  category?: string;
-  sku?: string;
-  status?: string;
-}
-
-/**
- * Parse CSV text into rows
- */
-function parseCSV(csvText: string): CSVRow[] {
-  const lines = csvText.split('\n').filter((line) => line.trim());
-  if (lines.length < 2) return [];
-
-  const headers = lines[0]
-    .split(',')
-    .map((h) => h.trim().replace(/^"|"$/g, ''));
-  const rows: CSVRow[] = [];
-
-  for (let i = 1; i < lines.length; i++) {
-    const values: string[] = [];
-    let currentValue = '';
-    let insideQuotes = false;
-
-    for (const char of lines[i]) {
-      if (char === '"') {
-        insideQuotes = !insideQuotes;
-      } else if (char === ',' && !insideQuotes) {
-        values.push(currentValue.trim());
-        currentValue = '';
-      } else {
-        currentValue += char;
-      }
-    }
-    values.push(currentValue.trim());
-
-    const row: Record<string, string> = {};
-    headers.forEach((header, index) => {
-      row[header] = (values[index] || '').replace(/^"|"$/g, '');
-    });
-
-    rows.push(row as unknown as CSVRow);
-  }
-
-  return rows;
-}
+import { parseBulkImportCSV } from './parse-csv';
 
 /**
  * POST /api/products/bulk-import
@@ -122,13 +78,33 @@ export async function POST(request: NextRequest) {
 
     // Read CSV file
     const csvText = await file.text();
-    const rows = parseCSV(csvText);
+    const rows = parseBulkImportCSV(csvText);
 
     if (rows.length === 0) {
       return NextResponse.json(
         { error: 'No valid rows found in CSV' },
         { status: 400 }
       );
+    }
+
+    // Every valid CSV row is inserted as either 'draft' or 'active' (never
+    // 'archived'), so every valid row consumes an active-product slot.
+    const importableActiveRowCount = rows.filter((row) => {
+      if (!row.name || !row.price) return false;
+      const parsedPrice = Number.parseFloat(row.price);
+      if (Number.isNaN(parsedPrice) || parsedPrice < 0) return false;
+      const parsedStock = row.stock_quantity
+        ? Number.parseInt(row.stock_quantity, 10)
+        : 0;
+      return !Number.isNaN(parsedStock) && parsedStock >= 0;
+    }).length;
+    if (importableActiveRowCount > 0) {
+      const limitResponse = await requireProductCreationAccess(
+        supabase,
+        merchantId,
+        importableActiveRowCount
+      );
+      if (limitResponse) return limitResponse;
     }
 
     // Import products
@@ -190,6 +166,21 @@ export async function POST(request: NextRequest) {
           .maybeSingle();
 
         if (insertError) {
+          if (isPlanUpgradeDbError(insertError)) {
+            if (successCount === 0) {
+              return merchantFeatureUpgradeResponse('unlimited_products');
+            }
+            const remainingRows = rows.length - i;
+            const remainingLabel =
+              remainingRows > 1
+                ? `Row ${i + 2} (${remainingRows} remaining rows skipped)`
+                : `Row ${i + 2}`;
+            errors.push(
+              `${remainingLabel}: Your current plan is limited to 10 products. Upgrade to Baci Pro for unlimited products.`
+            );
+            failedCount += remainingRows;
+            break;
+          }
           errors.push(`Row ${i + 2}: ${insertError.message}`);
           failedCount++;
         } else {
@@ -219,8 +210,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Invalidate product caches after bulk import
-    if (successCount > 0) {
+    // Invalidate draft-only imports cleanly; active imports run scoped immediate
+    // expiry below without wiping unrelated merchant PDPs.
+    if (successCount > 0 && publicPurgeEntries.length === 0) {
       revalidateProducts(merchantId);
     }
 
@@ -230,31 +222,49 @@ export async function POST(request: NextRequest) {
       // An edge purge is always best-effort: its failure must never turn a
       // completed CSV import into an API error.
       try {
-        revalidateProductSlugs(
-          merchantId,
-          publicPurgeEntries.map((entry) => entry.slug)
-        );
+        const slugsExpired =
+          revalidateProductSlugs(
+            merchantId,
+            publicPurgeEntries.map((entry) => entry.slug),
+            { expireImmediately: true }
+          ) === true;
+        const originHardExpired =
+          (slugsExpired &&
+            revalidateProducts(merchantId, undefined, {
+              expireImmediately: true,
+              omitMerchantWidePdpDetails: true,
+            }) === true) ||
+          revalidateProducts(merchantId, undefined, {
+            expireImmediately: true,
+          }) === true;
         // Expire the merchant-scoped related-blog data before an edge MISS can
         // refill a stale article while the deferred lookup is still queued.
         expireProductBlogCache(merchantId);
-        scheduleStorefrontProductPurge(
-          merchantContext.merchantSlug,
-          publicPurgeEntries
-        );
-        scheduleProductBlogPurgeAfterResponse({
-          supabase,
-          merchantId,
-          merchantSlug: merchantContext.merchantSlug,
-          productIds: publicPurgeProductIds,
-          entries: publicPurgeEntries,
-          categorySlugs: publicPurgeEntries.map(
-            (entry) => entry.categorySegment
-          ),
-          // skipProductPurge alone: the core purge ran above, and omitting
-          // skipWhenNoLinkedPosts keeps the scheduler's hostname fallback
-          // when the deferred article lookup fails.
-          skipProductPurge: true,
-        });
+        if (!originHardExpired) {
+          console.warn(
+            'Skipped Cloudflare product purge after bulk import because origin hard expiry failed',
+            { merchantId }
+          );
+        } else {
+          scheduleStorefrontProductPurge(
+            merchantContext.merchantSlug,
+            publicPurgeEntries
+          );
+          scheduleProductBlogPurgeAfterResponse({
+            supabase,
+            merchantId,
+            merchantSlug: merchantContext.merchantSlug,
+            productIds: publicPurgeProductIds,
+            entries: publicPurgeEntries,
+            categorySlugs: publicPurgeEntries.map(
+              (entry) => entry.categorySegment
+            ),
+            // skipProductPurge alone: the core purge ran above, and omitting
+            // skipWhenNoLinkedPosts keeps the scheduler's hostname fallback
+            // when the deferred article lookup fails.
+            skipProductPurge: true,
+          });
+        }
       } catch (purgeError) {
         console.warn('Skipped Cloudflare product purge after bulk import', {
           purgeError,

@@ -1,5 +1,6 @@
 'use client';
 
+import type { ImeiPaymentCurrency } from '@baci/shared/imei';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
@@ -7,6 +8,7 @@ import { fetchDeviceSuggestions } from './fetch-imei-device-suggestions';
 import { OgabasseyImeiEntry } from './imei-checker-entry';
 import { OgabasseyImeiCheckerShell } from './imei-checker-shell';
 import type { ProductSuggestion } from './imei-checker-types';
+import { ImeiReportHistory } from './imei-report-history';
 import { OgabasseyImeiResults } from './imei-results';
 import { useImeiCheckRequest } from './use-imei-check-request';
 import { useImeiTierSelection } from './use-imei-tier-selection';
@@ -27,6 +29,7 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
     availabilityFailed,
     availabilityLoading,
     retryAvailability,
+    usdtWalletEnabled,
     brand,
     canToggleServices,
     currentTier,
@@ -46,6 +49,7 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
 
   const {
     error,
+    fundingCurrency,
     isLoading,
     needsSignIn,
     needsWalletFunding,
@@ -56,6 +60,7 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
     resultTier,
     runCheck,
     reset,
+    openReport,
   } = useImeiCheckRequest(merchantSlug);
 
   // Device search autocomplete state
@@ -65,6 +70,11 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
     useState<ProductSuggestion | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [paymentCurrency, setPaymentCurrency] =
+    useState<ImeiPaymentCurrency>('NGN');
+  const activePaymentCurrency: ImeiPaymentCurrency = usdtWalletEnabled
+    ? paymentCurrency
+    : 'NGN';
 
   // Debounced search for product suggestions. Suggestions are cleared in the
   // query change handler, so this effect only syncs with the external API.
@@ -94,11 +104,16 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
   const handleCheck = (event: React.FormEvent) => {
     event.preventDefault();
     if (!selectedTier || !displayedTierKeys.includes(selectedTier)) return;
-    void runCheck(selectedTier, imei, device);
+    void runCheck(selectedTier, imei, device, false, activePaymentCurrency);
   };
 
   const body = (
     <>
+      <ImeiReportHistory
+        merchantSlug={merchantSlug}
+        onOpen={openReport}
+        disabled={isLoading || pendingLookup.pending !== null}
+      />
       {!result && (
         <OgabasseyImeiEntry
           availabilityFailed={availabilityFailed}
@@ -110,6 +125,7 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
           deviceQuery={deviceQuery}
           displayedTierKeys={displayedTierKeys}
           error={error}
+          fundingCurrency={fundingCurrency}
           identifier={identifier}
           imei={imei}
           isLoading={isLoading}
@@ -131,6 +147,9 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
           onSelectDeviceSuggestion={handleSelectDeviceSuggestion}
           onSelectTier={onSelectTier}
           onToggleServices={onToggleServices}
+          paymentCurrency={activePaymentCurrency}
+          onSelectPaymentCurrency={setPaymentCurrency}
+          usdtWalletEnabled={usdtWalletEnabled}
           pendingPaused={pendingLookup.paused}
           pendingCanResume={pendingLookup.canResume}
           searchLoading={searchLoading}
@@ -151,7 +170,13 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
         onCheckBlacklist={
           result && resultDevice === 'smartphone'
             ? () => {
-                void runCheck('blacklist', result.imei, resultDevice, true);
+                void runCheck(
+                  'blacklist',
+                  result.imei,
+                  resultDevice,
+                  true,
+                  activePaymentCurrency
+                );
               }
             : undefined
         }
@@ -159,6 +184,8 @@ export const OgabasseyImeiChecker: React.FC<OgabasseyImeiCheckerProps> = ({
         pendingPaused={pendingLookup.paused}
         pendingCanResume={pendingLookup.canResume}
         checkError={error}
+        fundingCurrency={fundingCurrency}
+        paymentCurrency={activePaymentCurrency}
         needsSignIn={needsSignIn}
         needsWalletFunding={needsWalletFunding}
         lookupId={resultLookupId}

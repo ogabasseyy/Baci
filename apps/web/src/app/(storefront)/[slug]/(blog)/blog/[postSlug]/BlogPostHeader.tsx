@@ -49,6 +49,7 @@ export function BlogPostHeader({
             {authorHref ? (
               <Link
                 href={asRoute(authorHref)}
+                prefetch={false}
                 className="font-medium text-foreground hover:underline"
               >
                 {author_name}

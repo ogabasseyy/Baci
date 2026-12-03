@@ -16,6 +16,7 @@ const deps = {
   worker: () => worker as never,
   reconcilePayment: vi.fn(),
   refund: vi.fn(),
+  midVtuVend: vi.fn(),
 };
 
 beforeEach(() => {
@@ -24,6 +25,7 @@ beforeEach(() => {
   worker.releaseStale.mockResolvedValue(false);
   deps.reconcilePayment.mockResolvedValue('pending');
   deps.refund.mockResolvedValue('pending');
+  deps.midVtuVend.mockResolvedValue(false);
 });
 
 describe('runWalletPayDrain', () => {
@@ -74,6 +76,23 @@ describe('runWalletPayDrain', () => {
     });
   });
 
+  it('bugfix: takes no claim on a VTU purchase that is mid-vend, leaving it to the recovery pass (Codex P1)', async () => {
+    worker.listWork.mockResolvedValue({
+      settle: [],
+      refund: [],
+      deliver: [{ operationId: B, purpose: 'vtu' }],
+    });
+    deps.midVtuVend.mockResolvedValue(true);
+    const vtu = vi.fn(async () => undefined);
+    const summary = await runWalletPayDrain(
+      { runtime, deliverers: { vtu } },
+      deps
+    );
+    expect(worker.claim).not.toHaveBeenCalled();
+    expect(vtu).not.toHaveBeenCalled();
+    expect(summary).toMatchObject({ delivered: 0, skipped: 1 });
+  });
+
   it('hands an uncollected payment to its product, and skips products without a deliverer', async () => {
     worker.listWork.mockResolvedValue({
       settle: [],
@@ -105,6 +124,27 @@ describe('runWalletPayDrain', () => {
       reclaimed: false,
     });
     expect(summary).toMatchObject({ delivered: 1, skipped: 1 });
+  });
+
+  it('counts a claim left open on purpose (Petrock in flight) as pending, not delivered', async () => {
+    worker.listWork.mockResolvedValue({
+      settle: [],
+      refund: [],
+      deliver: [{ operationId: A, purpose: 'imei_check' }],
+    });
+    worker.claim.mockResolvedValue({
+      status: 'reclaimed',
+      purpose: 'imei_check',
+      purchaseRef: 'lookup-1',
+      amountKobo: 50000,
+      claimToken: C,
+    });
+    const imei = vi.fn(async () => 'pending' as const);
+    const summary = await runWalletPayDrain(
+      { runtime, deliverers: { imei_check: imei } },
+      deps
+    );
+    expect(summary).toMatchObject({ delivered: 0, pending: 1 });
   });
 
   it('leaves a payment alone when the claim is lost (a customer request is delivering)', async () => {

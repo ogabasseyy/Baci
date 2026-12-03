@@ -47,3 +47,30 @@ it('retains matched dynamic parameters in the committed route state', async () =
     )
   ).toMatchObject({ routeId: 'product', params: { handle: 'device' } });
 });
+
+it('permits percent-encoded query suffixes while still rejecting percent-encoded pathnames or malformed escapes', async () => {
+  const routes = createRouteCoordinator({
+    epoch: 1,
+    routeId: 'home',
+    params: {},
+    canonicalPath: '/',
+    publicDataRevision: '1',
+  });
+  await expect(
+    routes.transitionRoute(
+      '/search?q=%E2%9C%93#results',
+      async () => '2',
+      'search'
+    )
+  ).resolves.toMatchObject({
+    epoch: 2,
+    routeId: 'search',
+    canonicalPath: '/search?q=%E2%9C%93#results',
+  });
+  await expect(
+    routes.transitionRoute('/%2f/evil', async () => '3')
+  ).rejects.toThrow('INVALID_REQUEST');
+  await expect(
+    routes.transitionRoute('/search?q=%ZZ', async () => '3')
+  ).rejects.toThrow('INVALID_REQUEST');
+});

@@ -6,6 +6,7 @@ import { fetchSharedCartSnapshot } from './shared-cart-client';
 import {
   FALLBACK_POLL_MS,
   jittered,
+  PROVISION_RETRY_MS,
   RECONCILE_POLL_MS,
 } from './shared-cart-hook-support';
 import type { createCartProvisioning } from './shared-cart-provisioning';
@@ -21,6 +22,7 @@ export function useCartLinkPolling(
     Pick<ReturnType<typeof createCartSnapshotActions>, 'hydrateMissing'>
 ) {
   const {
+    bindingPending,
     enabled,
     realtimeConnected,
     sessionGeneration,
@@ -35,7 +37,8 @@ export function useCartLinkPolling(
   } = context;
   // biome-ignore lint/correctness/useExhaustiveDependencies: hydrateMissing/ensureCart close over refs and stable dispatch only; listing them would restart polling every render.
   useEffect(() => {
-    if (!enabled || !state.cartId || surfaceActive === false) return;
+    if (!enabled || bindingPending || !state.cartId || surfaceActive === false)
+      return;
     const generation = sessionGeneration;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -66,7 +69,7 @@ export function useCartLinkPolling(
               break;
             }
             await new Promise((resolve) =>
-              setTimeout(resolve, jittered(baseMs))
+              setTimeout(resolve, jittered(PROVISION_RETRY_MS))
             );
           }
           // Exhausted retries must not leave the import pending with
@@ -118,6 +121,7 @@ export function useCartLinkPolling(
       if (timer) clearTimeout(timer);
     };
   }, [
+    bindingPending,
     enabled,
     realtimeConnected,
     sessionGeneration,

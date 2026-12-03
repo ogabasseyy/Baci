@@ -1,15 +1,17 @@
 import { AUTHORITY_HUB_LCP_CSS } from './authority-hub-lcp-css';
 import { BLOG_LISTING_LCP_CSS } from './blog-listing-lcp-css';
 import { BLOG_POST_LCP_CSS } from './blog-post-lcp-css';
+import { compactStorefrontLcpCss } from './compact-storefront-lcp-css';
 import { OGABASSEY_DARK_MODE_LCP_CSS } from './ogabassey-dark-mode-lcp-css';
 import { REPAIR_BOOKING_LCP_CSS } from './repair-booking-lcp-css';
 
 /**
- * Committed LCP copy CSS. Keep this a TS string so Next does not emit a
- * render-blocking stylesheet request on Slow-4G (the former .css import
- * cost ~300ms wasted). Inject via StorefrontLcpCopyStyle.
+ * Shared first-paint LCP copy CSS injected via StorefrontLcpCopyStyle. Keep
+ * this a TS string so Next does not emit a render-blocking stylesheet request
+ * on Slow-4G (the former .css import cost ~300ms wasted). Route-only slices
+ * live in their respective route layouts.
  */
-export const STOREFRONT_LCP_COPY_CSS = `
+export const STOREFRONT_SHARED_LCP_COPY_CSS = compactStorefrontLcpCss(`
 /*
   Lock committed LCP copy to the Inter fallback face so Slow-4G LCP does not
   wait on the 48KB latin Inter file (font-display:swap still made the webfont
@@ -72,8 +74,6 @@ html:has([data-storefront-shell]) *::after {
   margin: 0 !important;
 }
 
-${REPAIR_BOOKING_LCP_CSS}${AUTHORITY_HUB_LCP_CSS}
-
 [data-cwv-lcp-copy="imei"] {
   color: var(--store-background-text, #111827) !important;
   font-size: 1.875rem !important;
@@ -122,10 +122,6 @@ ${REPAIR_BOOKING_LCP_CSS}${AUTHORITY_HUB_LCP_CSS}
   line-height: 1.5 !important;
   max-width: 36rem;
 }
-
-${BLOG_LISTING_LCP_CSS}
-
-${BLOG_POST_LCP_CSS}
 
 ${OGABASSEY_DARK_MODE_LCP_CSS}
 
@@ -221,10 +217,65 @@ body:has([data-compare-hub-intro-resolved]) [data-compare-hub-intro-pending] {
   .storefront-ppr-static-shell__content:has(
       .ogabassey-storefront-shell,
       #main-content,
-      main
+      main,
+      section,
+      [role="status"],
+      .storefront-route-body > *
     )
     ~ .storefront-ppr-static-shell__fallback {
     display: none;
   }
+
+  .storefront-ppr-static-shell:has(
+      [data-ogabassey-home-lcp-shell],
+      [data-ogabassey-home-hero-reserve-fallback],
+      [data-ogabassey-pdp-critical-shell],
+      [data-blog-lcp-hero]
+    )
+    .storefront-header-slot:not([data-hide-navigation="true"]):not(
+      :has(header, nav)
+    ) {
+    background: var(--storefront-shell-background, #0f0f0f);
+    min-height: 132px;
+  }
+
+  @media (min-width: 768px) {
+    .storefront-ppr-static-shell:has(
+        [data-ogabassey-home-lcp-shell],
+        [data-ogabassey-home-hero-reserve-fallback],
+        [data-ogabassey-pdp-critical-shell],
+        [data-blog-lcp-hero]
+      )
+      .storefront-header-slot:not([data-hide-navigation="true"]):not(
+        :has(header, nav)
+      ) {
+      min-height: 128px;
+    }
+  }
+
+  /* Dissolve the slot box once the header streams so sticky navbars travel the full shell height. */
+  .storefront-header-slot:has(header, nav) {
+    display: contents;
+  }
+
+  body:has([data-storefront-unpublished-gate]) .storefront-header-slot,
+  body:has([data-storefront-unpublished-gate]) .storefront-route-body,
+  body:has([data-storefront-unpublished-gate]) .ogabassey-storefront-main,
+  body:has([data-storefront-unpublished-gate]) .storefront-footer-slot,
+  body:has([data-storefront-unpublished-gate]) .storefront-ppr-static-shell__fallback {
+    display: none;
+  }
 }
-`;
+`);
+
+/**
+ * Full combined LCP copy CSS contract (shared + route-scoped slices) preserved
+ * for repository CSS guard and partition test suites.
+ */
+export const STOREFRONT_LCP_COPY_CSS = [
+  STOREFRONT_SHARED_LCP_COPY_CSS,
+  REPAIR_BOOKING_LCP_CSS,
+  AUTHORITY_HUB_LCP_CSS,
+  BLOG_LISTING_LCP_CSS,
+  BLOG_POST_LCP_CSS,
+].join('\n');

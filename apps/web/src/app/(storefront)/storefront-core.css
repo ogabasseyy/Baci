@@ -1,5 +1,6 @@
 @import "./storefront-ogabassey-dark-mode.css";
 @import "./storefront-header-loading.css";
+@import "./storefront-footer-targets.css";
 /* Deferred with this sheet so first-paint CSS has no woff2 url() for Lantern. */
 @import "../inter-naira-font.css";
 
@@ -82,7 +83,8 @@
 }
 
 @layer components {
-  .ogabassey-storefront-shell {
+  .ogabassey-storefront-shell,
+  .ogabassey-navbar {
     --ogabassey-brand: var(--store-primary, #d62027);
     --ogabassey-brand-text: var(
       --store-primary-text,
@@ -109,6 +111,9 @@
       --store-border,
       color-mix(in srgb, var(--ogabassey-surface-text) 12%, transparent)
     );
+  }
+
+  .ogabassey-storefront-shell {
     background: var(--ogabassey-shell-background);
     color: var(--ogabassey-surface-text);
     display: flex;
@@ -172,9 +177,13 @@
   }
 
   .ogabassey-category-hub-card__link {
+    align-items: center;
     color: var(--store-primary, #d62027);
+    display: inline-flex;
     font-size: 0.9375rem;
     font-weight: 700;
+    min-height: 1.5rem;
+    min-width: 1.5rem;
     text-decoration: none;
     text-underline-offset: 4px;
   }
@@ -1058,9 +1067,51 @@
   .storefront-ppr-static-shell__content:has(
       .ogabassey-storefront-shell,
       #main-content,
-      main
+      main,
+      section,
+      [role="status"],
+      .storefront-route-body > *
     )
     ~ .storefront-ppr-static-shell__fallback {
+    display: none;
+  }
+
+  .storefront-ppr-static-shell:has(
+      [data-ogabassey-home-lcp-shell],
+      [data-ogabassey-home-hero-reserve-fallback],
+      [data-blog-lcp-hero]
+    )
+    .storefront-header-slot:not([data-hide-navigation="true"]):not(
+      :has(header, nav)
+    ) {
+    background: var(--storefront-shell-background, #0f0f0f);
+    min-height: 132px;
+  }
+
+  @media (min-width: 768px) {
+    .storefront-ppr-static-shell:has(
+        [data-ogabassey-home-lcp-shell],
+        [data-ogabassey-home-hero-reserve-fallback],
+        [data-blog-lcp-hero]
+      )
+      .storefront-header-slot:not([data-hide-navigation="true"]):not(
+        :has(header, nav)
+      ) {
+      min-height: 128px;
+    }
+  }
+
+  /* Dissolve the slot box once the header streams so sticky navbars travel the full shell height. */
+  .storefront-header-slot:has(header, nav) {
+    display: contents;
+  }
+
+  body:has([data-storefront-unpublished-gate]) .storefront-header-slot,
+  body:has([data-storefront-unpublished-gate]) .storefront-route-body,
+  body:has([data-storefront-unpublished-gate]) .ogabassey-storefront-main,
+  body:has([data-storefront-unpublished-gate]) .storefront-footer-slot,
+  body:has([data-storefront-unpublished-gate])
+    .storefront-ppr-static-shell__fallback {
     display: none;
   }
 }

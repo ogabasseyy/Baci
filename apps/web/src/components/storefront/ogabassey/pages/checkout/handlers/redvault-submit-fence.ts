@@ -32,6 +32,7 @@ export interface ResolveRedvaultSubmitFenceOptions {
   clearPendingCheckoutOrder: () => void;
   clearCheckoutSession: () => void;
   clearCart: () => void;
+  clearCartForOrder?: (orderId: string) => void;
   pushSuccessRoute: (path: string) => void;
 }
 
@@ -64,12 +65,21 @@ export async function resolveRedvaultSubmitFence({
   clearPendingCheckoutOrder,
   clearCheckoutSession,
   clearCart,
+  clearCartForOrder,
   pushSuccessRoute,
 }: ResolveRedvaultSubmitFenceOptions): Promise<boolean> {
   if (fence.redvaultUnresolved) {
     raiseRedvaultSubmitError(
       'Your UBA payment is still being verified. Do not pay again with another method until it completes.'
     );
+  }
+
+  if (fence.bankOfferVerification) {
+    setIsProcessing(false);
+    isOrderInFlightRef.current = false;
+    const query = new URLSearchParams(fence.bankOfferVerification);
+    pushSuccessRoute(`/checkout/success?${query.toString()}`);
+    return true;
   }
 
   // The fenced order already committed money (e.g. the webhook marked it
@@ -80,7 +90,11 @@ export async function resolveRedvaultSubmitFence({
     clearPendingCheckoutOrder();
     await clearCheckoutIdempotencyKey(checkoutFingerprint);
     clearCheckoutSession();
-    clearCart();
+    if (clearCartForOrder) {
+      clearCartForOrder(paidOrder.orderId);
+    } else {
+      clearCart();
+    }
     setIsProcessing(false);
     isOrderInFlightRef.current = false;
     const successQuery = new URLSearchParams({

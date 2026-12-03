@@ -6,10 +6,14 @@ import { useState } from 'react';
 import type {
   QuizAnswerKeyReview,
   QuizDraftConfiguration,
+  QuizEdgeLaunchOptions,
   QuizLaunchInput,
 } from './quiz-admin-actions';
 import { quizDatetimeLocalToIso } from './quiz-datetime-local';
 import { formatQuizDuration } from './quiz-format-duration';
+import { parseQuizRetryMaxAttempts } from './quiz-launch-retry';
+import { QUIZ_RETRY_DEFAULT_ATTEMPTS } from './quiz-launch-retry-constants';
+import { QuizLaunchRetrySection } from './quiz-launch-retry-section';
 
 function formatPolicyInstant(value: string): string {
   // The offset-free field value is a policy-zone wall clock, not a
@@ -44,9 +48,20 @@ export function QuizLaunchDialog({
   onCancel: () => void;
   onConfirm: (
     review: QuizAnswerKeyReview,
-    regulatoryCompliance?: QuizLaunchInput['regulatoryCompliance']
+    regulatoryCompliance?: QuizLaunchInput['regulatoryCompliance'],
+    edgeOptions?: QuizEdgeLaunchOptions
   ) => void;
 }) {
+  const [backendMode, setBackendMode] = useState<'postgres' | 'edge_rooms'>(
+    'postgres'
+  );
+  const [edgeRoomCount, setEdgeRoomCount] = useState(
+    configuration.mode === 'live' ? 16 : 4
+  );
+  const [allowRetries, setAllowRetries] = useState(false);
+  const [retryMaxAttempts, setRetryMaxAttempts] = useState(
+    String(QUIZ_RETRY_DEFAULT_ATTEMPTS)
+  );
   const [regulatoryBasis, setRegulatoryBasis] = useState<
     NonNullable<QuizLaunchInput['regulatoryCompliance']>['basis']
   >('free_skill_competition');
@@ -55,18 +70,47 @@ export function QuizLaunchDialog({
   const liveEvidenceComplete = Boolean(
     jurisdiction.trim().length >= 2 && evidenceReference.trim().length >= 3
   );
+  const parsedRetryMaxAttempts = parseQuizRetryMaxAttempts(retryMaxAttempts);
+  const hasRetries = configuration.mode === 'test' && allowRetries;
+  const retryInputInvalid = hasRetries && parsedRetryMaxAttempts === null;
 
   const confirm = () => {
+    if (retryInputInvalid) return;
+    const hasEdge = backendMode === 'edge_rooms';
+    const clampedEdgeRoomCount = Math.min(
+      256,
+      Math.max(1, Math.round(edgeRoomCount))
+    );
+    const edgeOptions: QuizEdgeLaunchOptions | undefined = hasEdge
+      ? {
+          backendMode: 'edge_rooms',
+          edgeRoomCount: clampedEdgeRoomCount,
+          ...(hasRetries && parsedRetryMaxAttempts !== null
+            ? { maxAttempts: parsedRetryMaxAttempts }
+            : {}),
+        }
+      : hasRetries && parsedRetryMaxAttempts !== null
+        ? { maxAttempts: parsedRetryMaxAttempts }
+        : undefined;
     if (configuration.mode === 'test') {
-      onConfirm(answerKeyReview);
+      if (edgeOptions) {
+        onConfirm(answerKeyReview, undefined, edgeOptions);
+      } else {
+        onConfirm(answerKeyReview);
+      }
       return;
     }
     if (!liveEvidenceComplete) return;
-    onConfirm(answerKeyReview, {
+    const compliance = {
       basis: regulatoryBasis,
       evidenceReference: evidenceReference.trim(),
       jurisdiction: jurisdiction.trim(),
-    });
+    };
+    if (edgeOptions) {
+      onConfirm(answerKeyReview, compliance, edgeOptions);
+    } else {
+      onConfirm(answerKeyReview, compliance);
+    }
   };
 
   return (
@@ -103,6 +147,52 @@ export function QuizLaunchDialog({
           <dt className="text-muted-foreground">Mode</dt>
           <dd className="capitalize">{configuration.mode}</dd>
         </dl>
+        <div className="mt-4 grid gap-3 rounded-md border bg-muted/30 p-3 text-sm">
+          <label className="grid gap-1.5 font-medium">
+            Execution engine
+            <select
+              className="h-10 min-w-0 rounded-md border bg-background px-3 text-base md:text-sm"
+              onChange={(event) =>
+                setBackendMode(
+                  event.target.value === 'edge_rooms'
+                    ? 'edge_rooms'
+                    : 'postgres'
+                )
+              }
+              value={backendMode}
+            >
+              <option value="postgres">Standard Postgres</option>
+              <option value="edge_rooms">
+                Cloudflare Edge Rooms (100k+ scale)
+              </option>
+            </select>
+          </label>
+          {backendMode === 'edge_rooms' ? (
+            <label className="grid gap-1.5 font-medium">
+              Edge room count (1–256)
+              <input
+                className="h-10 min-w-0 rounded-md border bg-background px-3 text-base md:text-sm"
+                max={256}
+                min={1}
+                onChange={(event) => {
+                  const parsed = Number.parseInt(event.target.value, 10);
+                  if (Number.isFinite(parsed)) {
+                    setEdgeRoomCount(parsed);
+                  }
+                }}
+                type="number"
+                value={edgeRoomCount}
+              />
+            </label>
+          ) : null}
+          <QuizLaunchRetrySection
+            allowRetries={allowRetries}
+            mode={configuration.mode}
+            onAllowRetriesChange={setAllowRetries}
+            onRetryMaxAttemptsChange={setRetryMaxAttempts}
+            retryMaxAttempts={retryMaxAttempts}
+          />
+        </div>
         {configuration.mode === 'live' ? (
           <div className="mt-4 grid gap-4 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
             <p>
@@ -183,6 +273,7 @@ export function QuizLaunchDialog({
             className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60"
             disabled={
               isLaunching ||
+              retryInputInvalid ||
               (configuration.mode === 'live' && !liveEvidenceComplete)
             }
             onClick={confirm}

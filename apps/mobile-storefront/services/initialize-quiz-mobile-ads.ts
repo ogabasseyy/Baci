@@ -19,6 +19,21 @@ function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new Error('Quiz ad preparation was cancelled.');
 }
 
+async function syncMediationPrivacyAfterAdsInit(): Promise<void> {
+  try {
+    const { NativeModules } =
+      require('react-native') as typeof import('react-native');
+    const bridge = NativeModules?.BaciAdMobMediationPrivacy as
+      | { syncAfterAdsInitialize?: () => Promise<unknown> }
+      | undefined;
+    if (typeof bridge?.syncAfterAdsInitialize === 'function') {
+      await bridge.syncAfterAdsInitialize();
+    }
+  } catch (error) {
+    log.warn('Mediation post-init privacy sync failed.', error);
+  }
+}
+
 function initialize(
   signal?: AbortSignal,
   options: QuizMobileAdsInitializationOptions = {}
@@ -41,13 +56,15 @@ function initialize(
 
       const ads = mobileAds();
       const underAgeOfConsent = options.ageVerified !== true;
+      const maxAdContentRating = underAgeOfConsent
+        ? MaxAdContentRating.T
+        : (MaxAdContentRating.MA ?? MaxAdContentRating.T);
       if (configuredUnderAgeOfConsent !== underAgeOfConsent) {
         await ads.setRequestConfiguration({
-          maxAdContentRating: MaxAdContentRating.T,
+          maxAdContentRating,
           tagForChildDirectedTreatment: false,
-          // Unknown or under-age shoppers stay in the protective configuration.
-          // The quiz API remains the authority for participation; this only
-          // prevents an unverified client from configuring the SDK as an adult.
+          // Unknown or under-age shoppers stay in the protective configuration;
+          // verified 18+ adults unlock Mature Audience & personalized bidding.
           tagForUnderAgeOfConsent: underAgeOfConsent,
           testDeviceIdentifiers: __DEV__ ? ['EMULATOR'] : [],
         });
@@ -57,7 +74,7 @@ function initialize(
       if (!nativeInitializationPromise) {
         nativeInitializationPromise = ads
           .initialize()
-          .then(() => undefined)
+          .then(() => syncMediationPrivacyAfterAdsInit())
           .catch((error) => {
             nativeInitializationPromise = null;
             throw error;

@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { cache } from 'react';
+import { cache, Suspense } from 'react';
 import type { BreadcrumbList, ItemList } from 'schema-dts';
+import { CatalogListingLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
 import { JsonLd, type JsonLdData } from '@/components/seo/json-ld';
 import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
 import { asRoute } from '@/lib/routes';
@@ -11,10 +12,16 @@ import {
   generateMetaDescription,
   getIndexableRobotsMetadata,
 } from '@/lib/seo-utils';
+import { buildStoreUrl } from '@/lib/store-url';
 import {
   getStorefrontPathPrefix,
   resolveStorefrontPathHref,
 } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import {
+  getStorefrontOpenGraphImages,
+  getStorefrontTwitterImages,
+} from '@/lib/storefront-social-images';
 import { buildCategoryCompareHubLinks } from './category-compare-hub-links';
 import { CompareIndexPageContent } from './compare-index-page-content';
 import { loadCategoryCompareHubData } from './load-category-compare-hub-data';
@@ -146,6 +153,8 @@ export async function generateMetadata({
     }
   );
 
+  const baseUrl = buildStoreUrl(data.merchant);
+
   return {
     title,
     description,
@@ -168,16 +177,22 @@ export async function generateMetadata({
       url: data.canonicalUrl,
       type: 'website',
       siteName: data.merchant.business_name,
+      images: getStorefrontOpenGraphImages(
+        baseUrl,
+        title,
+        data.merchant.logo_url
+      ),
     },
     twitter: {
-      card: 'summary',
+      card: 'summary_large_image',
       title,
       description,
+      images: getStorefrontTwitterImages(baseUrl, data.merchant.logo_url),
     },
   };
 }
 
-export default async function CategoryCompareIndexPage({
+export async function CategoryCompareIndexRuntime({
   params,
 }: CategoryCompareIndexPageProps) {
   const { slug, category } = await params;
@@ -185,6 +200,10 @@ export default async function CategoryCompareIndexPage({
 
   if (!data) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(data.merchant)) {
+    return null;
   }
 
   // Anti-thin-page guard (curated-indexability parity): a category with zero
@@ -232,5 +251,15 @@ export default async function CategoryCompareIndexPage({
         pathPrefix={pathPrefix}
       />
     </>
+  );
+}
+
+export default function CategoryCompareIndexPage(
+  props: CategoryCompareIndexPageProps
+) {
+  return (
+    <Suspense fallback={<CatalogListingLoading />}>
+      <CategoryCompareIndexRuntime {...props} />
+    </Suspense>
   );
 }

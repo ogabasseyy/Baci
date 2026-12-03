@@ -2,38 +2,33 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { isQuizRewardedFlowActive } from '@/lib/quiz-fullscreen-ownership';
 import type { QuizEvent } from '@/services/quiz-types';
+import { randomDelay } from './quiz-random-delay';
+import {
+  WAITING_ROOM_KICKOFF_SPREAD_MS,
+  WAITING_ROOM_LATE_JOIN_SPREAD_MS,
+} from './quiz-waiting-room-constants';
+import {
+  waitingRoomPendingDelay,
+  waitingRoomRetryDelay,
+} from './quiz-waiting-room-retry-delay';
+import { getRemainingSeconds, isTerminal } from './quiz-waiting-room-timing';
+import { withSpread } from './quiz-with-spread';
 import { calculateQuizServerClockOffset } from './use-quiz-server-clock';
 import { useQuizStartHold } from './use-quiz-start-hold';
 import { useQuizStartInterstitialRequest } from './use-quiz-start-interstitial-request';
 
 const CLOCK_TICK_MS = 250;
-const BOUNDARY_REFRESH_MIN_INTERVAL_MS = 1_000;
-
-function getRemainingMs(event: QuizEvent, offsetMs: number): number {
-  if (!event.startsAt) return 0;
-  const startsAtMs = Date.parse(event.startsAt);
-  if (!Number.isFinite(startsAtMs)) return 0;
-  return Math.max(0, startsAtMs - (Date.now() + offsetMs));
-}
-
-function getRemainingSeconds(event: QuizEvent, offsetMs: number): number {
-  return Math.ceil(getRemainingMs(event, offsetMs) / 1_000);
-}
-
-function isTerminal(status: QuizEvent['status']): boolean {
-  return ['closed', 'completed', 'cancelled', 'finalizing'].includes(status);
-}
+const BOUNDARY_REFRESH_INTERVAL_MS = 1_000;
 
 type RefreshEvents = () => Promise<QuizEvent[]>;
 
 export interface QuizWaitingRoomState {
   error: string | null;
   event: QuizEvent;
-  /**
-   * While true a presented pre-quiz interstitial owns the full screen, so
-   * banner slots must stay unmounted until it closes.
-   */
+  /** True while a pre-quiz interstitial owns the screen (hides banners). */
   isFullscreenAdActive: boolean;
+  /** True while the non-interactive pre-interstitial ad-break notice is up. */
+  isAdBreakNoticeVisible: boolean;
   isRefreshing: boolean;
   remainingSeconds: number;
 }
@@ -52,23 +47,18 @@ export function useQuizWaitingRoom({
   onExit: () => void;
   onStart: (eventId: string, termsAccepted: true) => void;
   refresh: RefreshEvents;
-  /**
-   * While true (e.g. the rules modal covers the lobby) a pending
-   * interstitial load is abandoned instead of presenting a full-screen ad
-   * over the modal.
-   */
+  /** While true, a pending interstitial load is abandoned. */
   suspended?: boolean;
-  /**
-   * While true (rewarded video or end card open) a start boundary waits in
-   * the pending-start path instead of starting timed play behind the
-   * full-screen ad; it flushes when the rewarded ad closes.
-   */
+  /** While true, a start boundary waits until the rewarded ad closes. */
   isRewardedAdActive?: boolean;
 }): QuizWaitingRoomState {
   const [event, setEvent] = useState(initialEvent);
   const [offsetMs, setOffsetMs] = useState(() =>
     initialEvent.serverNow
-      ? calculateQuizServerClockOffset(initialEvent.serverNow)
+      ? calculateQuizServerClockOffset(
+          initialEvent.serverNow,
+          initialEvent.serverNowReceivedAtMs
+        )
       : 0
   );
   const [remainingSeconds, setRemainingSeconds] = useState(() =>
@@ -77,6 +67,7 @@ export function useQuizWaitingRoom({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isFullscreenAdActive, setIsFullscreenAdActive] = useState(false);
   const isFullscreenAdActiveRef = useRef(false);
+  const [isAdBreakNoticeVisible, setIsAdBreakNoticeVisible] = useState(false);
   // A start boundary that lands while the interstitial owns the screen waits
   // here until the ad closes instead of starting timed play behind it.
   const pendingStartRef = useRef<QuizEvent | null>(null);
@@ -99,7 +90,9 @@ export function useQuizWaitingRoom({
   const startedRef = useRef(false);
   const stoppedRef = useRef(false);
   const suspendedRef = useRef(suspended);
-  const lastBoundaryRefreshAtRef = useRef(0);
+  const nextBoundaryRefreshAtRef = useRef(0);
+  const boundaryFailuresRef = useRef(0);
+  const boundaryPendingRef = useRef(0);
   const appStateRef = useRef<typeof AppState.currentState>(
     AppState.currentState
   );
@@ -114,7 +107,10 @@ export function useQuizWaitingRoom({
     eventRef.current = nextEvent;
     setEvent(nextEvent);
     if (nextEvent.serverNow) {
-      const nextOffset = calculateQuizServerClockOffset(nextEvent.serverNow);
+      const nextOffset = calculateQuizServerClockOffset(
+        nextEvent.serverNow,
+        nextEvent.serverNowReceivedAtMs
+      );
       offsetRef.current = nextOffset;
       setOffsetMs(nextOffset);
     }
@@ -128,13 +124,10 @@ export function useQuizWaitingRoom({
       appStateRef.current === 'active' &&
       (nextEvent.status === 'active' || nextEvent.status === 'open')
     ) {
-      // Starting live play behind a presented interstitial, a rewarded ad,
-      // or the rules modal would burn the shopper's timed window under a
-      // covering surface: hold the transition until it clears (flushed by
-      // the interstitial onClosed handler or the start-hold hook). The
-      // rewarded prop arrives via a passive effect after the tap, so also
-      // read the synchronously claimed ownership: a refresh resolving in
-      // that window must still hold.
+      // Hold start while a covering surface owns the screen (interstitial,
+      // rewarded ad, or rules modal); the start-hold hook or ad close flushes
+      // it. Read synchronous rewarded ownership too since the prop arrives via
+      // a passive effect. The 1.5 s ad-break notice is cleared below.
       if (
         isFullscreenAdActiveRef.current ||
         isStartBlockedRef.current ||
@@ -144,6 +137,7 @@ export function useQuizWaitingRoom({
         return;
       }
       startedRef.current = true;
+      setIsAdBreakNoticeVisible(false);
       onStartRef.current(nextEvent.id, true);
     }
   };
@@ -166,20 +160,32 @@ export function useQuizWaitingRoom({
       const nextEvent = events.find(
         (candidate) => candidate.id === eventRef.current.id
       );
+      boundaryFailuresRef.current = 0;
       if (nextEvent) {
         setError(null);
         applyRefreshedEvent(nextEvent);
+        if (!stoppedRef.current && nextEvent.status === 'scheduled') {
+          // Answered but not active yet: widen the gap on each such answer.
+          boundaryPendingRef.current += 1;
+          nextBoundaryRefreshAtRef.current =
+            Date.now() + waitingRoomPendingDelay(boundaryPendingRef.current);
+        }
       } else {
         setError('This quiz is no longer available.');
         stoppedRef.current = true;
         onExitRef.current();
       }
-    } catch {
+    } catch (error) {
       if (
         requestGeneration === refreshGenerationRef.current &&
         inFlightRequestRef.current === requestId
-      )
+      ) {
         setError('Waiting for the latest quiz status.');
+        boundaryFailuresRef.current += 1;
+        nextBoundaryRefreshAtRef.current =
+          Date.now() +
+          waitingRoomRetryDelay(boundaryFailuresRef.current, error);
+      }
     } finally {
       if (inFlightRequestRef.current === requestId) {
         inFlightRequestRef.current = null;
@@ -201,12 +207,14 @@ export function useQuizWaitingRoom({
 
   useQuizStartInterstitialRequest({
     appStateRef,
+    eventId: initialEvent.id,
     getRemainingSeconds: () =>
       getRemainingSeconds(eventRef.current, offsetRef.current),
     isFullscreenAdActiveRef,
     isStartBlockedRef,
     onStartRef,
     pendingStartRef,
+    setIsAdBreakNoticeVisible,
     setIsFullscreenAdActive,
     startedRef,
     stoppedRef,
@@ -215,6 +223,10 @@ export function useQuizWaitingRoom({
 
   useEffect(() => {
     let mounted = true;
+    const enteredAfterStart =
+      eventRef.current.startsAt != null &&
+      Number.isFinite(Date.parse(eventRef.current.startsAt)) &&
+      getRemainingSeconds(eventRef.current, offsetRef.current) === 0;
     const tick = () => {
       if (
         !mounted ||
@@ -228,13 +240,24 @@ export function useQuizWaitingRoom({
         offsetRef.current
       );
       setRemainingSeconds(nextRemainingSeconds);
+      // While counting down, re-arm: each time the countdown reaches zero the
+      // first refresh waits a fresh random offset, to spread the phones.
+      if (nextRemainingSeconds !== 0) {
+        nextBoundaryRefreshAtRef.current = 0;
+        boundaryPendingRef.current = 0;
+      }
       if (nextRemainingSeconds === 0) {
         const now = Date.now();
-        if (
-          now - lastBoundaryRefreshAtRef.current >=
-          BOUNDARY_REFRESH_MIN_INTERVAL_MS
-        ) {
-          lastBoundaryRefreshAtRef.current = now;
+        nextBoundaryRefreshAtRef.current ||=
+          now +
+          randomDelay(
+            enteredAfterStart
+              ? WAITING_ROOM_LATE_JOIN_SPREAD_MS
+              : WAITING_ROOM_KICKOFF_SPREAD_MS
+          );
+        if (now >= nextBoundaryRefreshAtRef.current) {
+          nextBoundaryRefreshAtRef.current =
+            now + withSpread(BOUNDARY_REFRESH_INTERVAL_MS);
           void refreshAuthoritativeRef.current();
         }
       }
@@ -263,6 +286,7 @@ export function useQuizWaitingRoom({
   return {
     error,
     event,
+    isAdBreakNoticeVisible,
     isFullscreenAdActive,
     isRefreshing,
     remainingSeconds,

@@ -5,64 +5,52 @@ import { getMobileAdUnitId } from '@/config/mobile-ad-placements';
 import { trackEvent } from '@/services/analytics-core';
 import { initializeQuizMobileAds } from '@/services/initialize-quiz-mobile-ads';
 import { trackInterstitialPaidEvent } from './interstitial-paid-event';
+import { isCurrentCustomerAgeVerified } from './is-current-customer-age-verified';
 import { isQuizRewardedFlowActive } from './quiz-fullscreen-ownership';
+import type { QuizStartInterstitialOptions } from './quiz-start-interstitial.types';
+
+export type { QuizStartInterstitialOptions } from './quiz-start-interstitial.types';
 
 /**
- * Pre-quiz interstitial, shown when the waiting room opens and capped to one
- * presentation per app session so lobby visits never turn into an ad loop.
- * Fire-and-forget: callers must not await it before starting play. No-ops
- * while ads are disabled, on web, or when the native ads module is
- * unavailable.
+ * Pre-quiz interstitial shown when the waiting room opens. Capped to one
+ * presentation per event and a 30-minute cross-event cooldown so lobby visits
+ * never turn into an ad loop while multi-event daily players stay monetized.
  */
-let didShowThisSession = false;
-// Attempt lifecycle: 'idle' (session cap free), 'loading' (reservation held
-// while consent/SDK init and the ad load are in flight, so overlapping lobby
-// visits must not create a second interstitial), 'owned' (LOADED fired and
-// the attempt is claimed through presentation, so a load finishing just
-// before the deadline cannot release the cap and allow a second
-// presentation in the same session).
+export const QUIZ_INTERSTITIAL_COOLDOWN_MS = 30 * 60 * 1_000;
+let lastShownAtMs: number | null = null;
+const shownEventIds = new Set<string>();
 type QuizStartAttemptState = 'idle' | 'loading' | 'owned';
 let attemptState: QuizStartAttemptState = 'idle';
 
+// Longest a host's pre-present notice may hold the attempt.
+const QUIZ_NOTICE_MAX_MS = 5_000;
+
+function isCappedForRequest(eventId?: string): boolean {
+  if (
+    lastShownAtMs !== null &&
+    Date.now() - lastShownAtMs < QUIZ_INTERSTITIAL_COOLDOWN_MS
+  ) {
+    return true;
+  }
+  return eventId ? shownEventIds.has(eventId) : lastShownAtMs !== null;
+}
+
 export function resetQuizStartInterstitialForTests(): void {
-  didShowThisSession = false;
+  lastShownAtMs = null;
+  shownEventIds.clear();
   attemptState = 'idle';
 }
 
-export function wasQuizStartInterstitialShown(): boolean {
-  return didShowThisSession;
-}
-
-export interface QuizStartInterstitialOptions {
-  /**
-   * Polled before presenting a loaded interstitial. When it returns true the
-   * load is abandoned as `skipped` instead of showing an ad over live play
-   * or an unmounted lobby.
-   */
-  isCancelled?: () => boolean;
-  /**
-   * Invoked when a presented interstitial closes so hosts can remount
-   * banner slots withheld while the full-screen ad owned the screen.
-   */
-  onClosed?: () => void;
-  /**
-   * Invoked synchronously when LOADED claims the attempt and presentation
-   * begins, before the show() bridge round-trip resolves. Hosts claim
-   * fullscreen ownership here so a start boundary landing in that window
-   * holds instead of starting behind the presenting ad.
-   */
-  onPresenting?: () => void;
+export function wasQuizStartInterstitialShown(eventId?: string): boolean {
+  return eventId ? shownEventIds.has(eventId) : lastShownAtMs !== null;
 }
 
 export async function maybeShowQuizStartInterstitial(
   options: QuizStartInterstitialOptions = {}
 ): Promise<'shown' | 'skipped'> {
-  if (didShowThisSession || attemptState !== 'idle') {
+  if (isCappedForRequest(options.eventId) || attemptState !== 'idle') {
     return 'skipped';
   }
-  // Reserve the session cap synchronously: the consent/SDK initialization
-  // below awaits, and a second invocation arriving during that window must
-  // see the reservation instead of loading a second interstitial.
   attemptState = 'loading';
 
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
@@ -82,14 +70,14 @@ export async function maybeShowQuizStartInterstitial(
     return 'skipped';
   }
 
-  // Consent gate: never request the interstitial before UMP consent is
-  // gathered and the protective under-age configuration is applied.
   try {
     if (!isQuizMobileAdsAvailable()) {
       attemptState = 'idle';
       return 'skipped';
     }
-    const { canRequestAds } = await initializeQuizMobileAds();
+    const { canRequestAds } = await initializeQuizMobileAds(undefined, {
+      ageVerified: isCurrentCustomerAgeVerified(),
+    });
     if (!canRequestAds) {
       attemptState = 'idle';
       return 'skipped';
@@ -112,9 +100,7 @@ export async function maybeShowQuizStartInterstitial(
     return 'skipped';
   }
 
-  // Recheck the cap after the awaited initialization: a finished attempt
-  // must not be followed by a second presentation in the same session.
-  if (didShowThisSession) {
+  if (isCappedForRequest(options.eventId)) {
     attemptState = 'idle';
     return 'skipped';
   }
@@ -123,16 +109,10 @@ export async function maybeShowQuizStartInterstitial(
     let settled = false;
     let loadTimer: ReturnType<typeof setTimeout> | null = null;
     const cleanups: Array<() => void> = [];
-    // Idempotent release: dismissal and owned-presentation failure both
-    // land here, and CLOSED can race an already-settled show().
     const unsubscribeAll = () => {
       for (const unsubscribe of cleanups) unsubscribe();
       cleanups.length = 0;
     };
-    // Pre-presentation exits release the loading reservation without
-    // consuming the session cap: a failed, cancelled, timed-out, or
-    // rewarded-preempted load must leave a later lobby visit able to show
-    // the interstitial.
     const abandon = () => {
       if (settled) return;
       settled = true;
@@ -144,8 +124,6 @@ export async function maybeShowQuizStartInterstitial(
       attemptState = 'idle';
       resolve('skipped');
     };
-    // Presentation claims the session cap even when it ends as 'skipped':
-    // once LOADED fires the attempt is owned through show()/close.
     const finish = (outcome: 'shown' | 'skipped') => {
       if (settled) return;
       settled = true;
@@ -155,7 +133,8 @@ export async function maybeShowQuizStartInterstitial(
       }
       attemptState = 'owned';
       if (outcome === 'shown') {
-        didShowThisSession = true;
+        lastShownAtMs = Date.now();
+        if (options.eventId) shownEventIds.add(options.eventId);
         trackEvent('mobile_ad_impression', {
           format: 'interstitial',
           placement: 'QUIZ_START_INTERSTITIAL',
@@ -163,60 +142,65 @@ export async function maybeShowQuizStartInterstitial(
       }
       resolve(outcome);
     };
-    // An owned attempt whose presentation fails never produces CLOSED, so
-    // no dismissal will arrive to release its listeners; unsubscribe now
-    // while the session cap stays consumed.
     const failOwnedPresentation = () => {
       unsubscribeAll();
       finish('skipped');
+      attemptState = 'idle';
     };
 
     try {
       const interstitial = mobileAds.InterstitialAd.createForAdRequest(
         config.unitId
       );
-      // The deadline below guards the load phase only (see finish): a load
-      // that never completes releases the reservation for a later visit.
       loadTimer = setTimeout(() => {
         loadTimer = null;
         abandon();
       }, 30_000);
-      // Store each unsubscribe before registering the next listener: a
-      // multi-argument push() evaluates every registration first, so a
-      // throw partway through would strand installed listeners that
-      // abandon() can no longer release.
       cleanups.push(
         interstitial.addAdEventListener(mobileAds.AdEventType.LOADED, () => {
-          // A LOADED racing a fired deadline must not present: the deadline
-          // already abandoned the attempt and unsubscribed this listener.
           if (settled) return;
-          // The lobby may have moved into live play (or unmounted) while the
-          // ad was loading; presenting now would steal timed-question time or
-          // surface an ad on an unrelated screen. The rewarded-badge flow
-          // likewise owns the full screen while loading or presented.
           if (options.isCancelled?.() || isQuizRewardedFlowActive()) {
             abandon();
             return;
           }
-          // Claim the session cap before presenting: from here the attempt
-          // is owned through show()/close even if presentation fails.
-          attemptState = 'owned';
+          const present = () => {
+            attemptState = 'owned';
+            if (loadTimer !== null) {
+              clearTimeout(loadTimer);
+              loadTimer = null;
+            }
+            try {
+              options.onPresenting?.();
+              void interstitial
+                .show()
+                .then(() => finish('shown'), failOwnedPresentation);
+            } catch {
+              failOwnedPresentation();
+            }
+          };
+          if (!options.beforePresent) {
+            present();
+            return;
+          }
           if (loadTimer !== null) {
             clearTimeout(loadTimer);
-            loadTimer = null;
           }
+          loadTimer = setTimeout(() => {
+            loadTimer = null;
+            abandon();
+          }, QUIZ_NOTICE_MAX_MS);
+          const presentAfterNotice = () => {
+            if (settled) return;
+            if (options.isCancelled?.() || isQuizRewardedFlowActive()) {
+              abandon();
+              return;
+            }
+            present();
+          };
           try {
-            // Claim host ownership synchronously: show() resolves over a
-            // native bridge round-trip after presentation begins, and a
-            // start boundary landing in that window must already see the
-            // presenting ad. Inside try so a host throw degrades to an
-            // owned-presentation failure instead of a stuck attempt.
-            options.onPresenting?.();
-            void interstitial
-              .show()
-              .then(() => finish('shown'), failOwnedPresentation);
+            void options.beforePresent().then(presentAfterNotice, abandon);
           } catch {
-            failOwnedPresentation();
+            abandon();
           }
         })
       );
@@ -229,29 +213,23 @@ export async function maybeShowQuizStartInterstitial(
         interstitial.addAdEventListener(mobileAds.AdEventType.PAID, (payload) =>
           trackInterstitialPaidEvent(
             'QUIZ_START_INTERSTITIAL',
-            // The SDK types the PAID payload as undefined, but the native
-            // bridge delivers { currency, precision, value } for
-            // full-screen ads (verified in the installed v16 sources).
             payload as unknown as PaidEvent
           )
         )
       );
       cleanups.push(
         interstitial.addAdEventListener(mobileAds.AdEventType.CLOSED, () => {
-          // Dismissal ends the owned attempt: no further SDK events can
-          // arrive, so release every listener (including this one) instead
-          // of leaving native subscriptions installed after dismissal.
+          const wasShown = options.eventId
+            ? shownEventIds.has(options.eventId)
+            : lastShownAtMs !== null;
           unsubscribeAll();
           options.onClosed?.();
-          finish(didShowThisSession ? 'shown' : 'skipped');
+          finish(wasShown ? 'shown' : 'skipped');
+          attemptState = 'idle';
         })
       );
       interstitial.load();
     } catch {
-      // A synchronous setup throw (createForAdRequest, addAdEventListener,
-      // or load) must release the timer and any installed listeners exactly
-      // like a load error; abandon() is settled-guarded and safe when
-      // nothing was installed yet.
       abandon();
     }
   });

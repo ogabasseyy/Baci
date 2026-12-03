@@ -16,6 +16,9 @@ function createExpoPlugins({
         source: './assets/splash-scene/native-splash.json',
         background: '#20000b',
         width: 420,
+        // Fill the whole screen (cropping the scene's edges) instead of a
+        // framed box at 90% of the screen.
+        fit: 'cover',
         loop: false,
       },
     ],
@@ -72,8 +75,13 @@ function createExpoPlugins({
           enableShrinkResourcesInReleaseBuilds: true,
           // AGP 9.1 enables this by default. Keep the same DEX compaction on
           // Expo's AGP 8.12 toolchain without forcing an unsupported upgrade.
-          extraProguardRules:
-            '-repackageclasses\n-keep class com.google.android.gms.internal.consent_sdk.** { *; }',
+          extraProguardRules: [
+            '-repackageclasses',
+            '-keep class com.google.android.gms.internal.consent_sdk.** { *; }',
+            '-keep class com.google.ads.mediation.** { *; }',
+            '-keep class com.margelo.nitro.splashmotion.** { *; }',
+            '-keep class * extends com.margelo.nitro.core.HybridObject { public <init>(...); }',
+          ].join('\n'),
         },
         ios: {
           deploymentTarget: '16.4',
@@ -87,7 +95,10 @@ function createExpoPlugins({
       },
     ],
     ...(tiktokBusinessPlugin ? [tiktokBusinessPlugin] : []),
-    ...(googleMobileAdsPlugin ? [googleMobileAdsPlugin] : []),
+    // Google Mobile Ads and its native mediation adapters are always linked in
+    // native builds (using Google sample IDs outside production).
+    googleMobileAdsPlugin,
+    './config/withGoogleMobileAdsMediation.js',
     './config/withFirebaseModularHeaders.js',
     './config/withObjCLinkerFlag.js',
     './config/withAdaptiveAndroidManifest.js',

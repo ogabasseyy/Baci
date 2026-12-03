@@ -3,9 +3,12 @@
 import {
   IMEI_SERVICE_TIERS,
   type ImeiDeviceCategory,
+  type ImeiPaymentCurrency,
+  type ImeiReport,
   type ImeiServiceTierDefinition,
   type ImeiServiceTierKey,
   isValidDeviceIdentifier,
+  resolveImeiReportDevice,
 } from '@baci/shared/imei';
 import { useEffect, useRef, useState } from 'react';
 import { useOptionalCustomerAuth } from '@/contexts/customer-auth-context';
@@ -13,6 +16,7 @@ import { createImeiIdempotencyKey } from './imei-checker-idempotency-key';
 import { performImeiCheck } from './imei-checker-request';
 import type { ImeiRequestIdentity, ImeiResult } from './imei-checker-types';
 import { useImeiPendingLookup } from './use-imei-pending-lookup';
+import { imeiAccountScope } from './imei-account-scope';
 
 export function useImeiCheckRequest(merchantSlug?: string) {
   const customerAuth = useOptionalCustomerAuth();
@@ -20,6 +24,8 @@ export function useImeiCheckRequest(merchantSlug?: string) {
   const [error, setError] = useState<string | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [needsWalletFunding, setNeedsWalletFunding] = useState(false);
+  const [fundingCurrency, setFundingCurrency] =
+    useState<ImeiPaymentCurrency>('NGN');
   const [result, setResult] = useState<ImeiResult | null>(null);
   const [resultLookupId, setResultLookupId] = useState<string | null>(null);
   // Snapshot of the tier that actually produced `result`, frozen at request
@@ -30,15 +36,24 @@ export function useImeiCheckRequest(merchantSlug?: string) {
   const [resultTier, setResultTier] =
     useState<ImeiServiceTierDefinition | null>(null);
   const requestIdentityRef = useRef<
-    (ImeiRequestIdentity & { scope: string }) | null
+    (ImeiRequestIdentity & { currency: ImeiPaymentCurrency; scope: string }) | null
   >(null);
-  const requestScope = `${merchantSlug ?? ''}:${customerAuth?.customer?.id ?? 'anonymous'}`;
+  const requestScope = imeiAccountScope(merchantSlug, customerAuth);
   const submitting = useRef(false);
+  const [resultScope, setResultScope] = useState('');
+  const activeScope = useRef(requestScope);
+  useEffect(() => {
+    activeScope.current = requestScope;
+    setResult(null);
+    setResultLookupId(null);
+    setError(null);
+  }, [requestScope]);
   const [resultDevice, setResultDevice] = useState<ImeiDeviceCategory | null>(
     null
   );
   const pendingLookup = useImeiPendingLookup({
     customerId: customerAuth?.customer?.id,
+    userId: customerAuth?.user?.id,
     merchantSlug,
   });
 
@@ -51,6 +66,7 @@ export function useImeiCheckRequest(merchantSlug?: string) {
     setIsLoading(false);
     if (terminal.kind === 'complete') {
       setError(null);
+      setResultScope(requestScope);
       setResult(terminal.result);
       setResultLookupId(terminal.lookupId);
       setResultTier(IMEI_SERVICE_TIERS[terminal.tier]);
@@ -64,13 +80,14 @@ export function useImeiCheckRequest(merchantSlug?: string) {
       setError(terminal.error);
     }
     pendingLookup.clearTerminal();
-  }, [pendingLookup]);
+  }, [pendingLookup, requestScope]);
 
   const runCheck = async (
     tier: ImeiServiceTierKey,
     imei: string,
     device: ImeiDeviceCategory,
-    preserveResult = false
+    preserveResult = false,
+    paymentCurrency: ImeiPaymentCurrency = 'NGN'
   ) => {
     if (submitting.current || pendingLookup.pending) return;
     const currentTier = IMEI_SERVICE_TIERS[tier];
@@ -97,7 +114,8 @@ export function useImeiCheckRequest(merchantSlug?: string) {
       const existingIdentityMatches =
         requestIdentity?.scope === requestScope &&
         requestIdentity?.imei === normalizedImei &&
-        requestIdentity.tier === selectedTier;
+        requestIdentity.tier === selectedTier &&
+        requestIdentity.currency === paymentCurrency;
 
       const idempotencyKey = existingIdentityMatches
         ? requestIdentity.key
@@ -105,6 +123,7 @@ export function useImeiCheckRequest(merchantSlug?: string) {
 
       if (idempotencyKey !== requestIdentity?.key) {
         requestIdentityRef.current = {
+          currency: paymentCurrency,
           imei: normalizedImei,
           tier: selectedTier,
           key: idempotencyKey,
@@ -118,9 +137,11 @@ export function useImeiCheckRequest(merchantSlug?: string) {
         currentTier.price,
         idempotencyKey,
         merchantSlug,
-        device
+        device,
+        paymentCurrency
       );
 
+      if (activeScope.current !== requestScope) return;
       if (outcome.pending) {
         pendingLookup.start({
           lookupId: outcome.pending.lookupId,
@@ -131,6 +152,7 @@ export function useImeiCheckRequest(merchantSlug?: string) {
       } else if (outcome.error !== null) {
         setError(outcome.error);
       } else {
+        setResultScope(requestScope);
         setResult(outcome.result);
         setResultLookupId(outcome.lookupId);
         // `currentTier` here is the value closed over at submit time, not the
@@ -139,10 +161,12 @@ export function useImeiCheckRequest(merchantSlug?: string) {
       }
       setNeedsSignIn(outcome.needsSignIn);
       setNeedsWalletFunding(outcome.needsWalletFunding);
+      setFundingCurrency(outcome.fundingCurrency);
       if (!outcome.keepRequestIdentity) {
         requestIdentityRef.current = null;
       }
     } catch {
+      if (activeScope.current !== requestScope) return;
       // An uncertain outcome keeps its identity for an explicit safe retry.
       setError('Network error. Please check your connection and try again.');
       setNeedsWalletFunding(false);
@@ -156,15 +180,33 @@ export function useImeiCheckRequest(merchantSlug?: string) {
 
   return {
     error,
+    fundingCurrency,
     isLoading,
     needsSignIn,
     needsWalletFunding,
     pendingLookup,
-    result,
-    resultDevice,
-    resultLookupId,
-    resultTier,
+    // Everything about a shown result belongs to the account that opened it.
+    result: resultScope === requestScope ? result : null,
+    resultDevice: resultScope === requestScope ? resultDevice : null,
+    resultLookupId: resultScope === requestScope ? resultLookupId : null,
+    resultTier: resultScope === requestScope ? resultTier : null,
     runCheck,
+    openReport(report: ImeiReport, listedFor: string) {
+      if (submitting.current || pendingLookup.pending) return;
+      // Only a report listed for the account signed in right now (Muse).
+      if (listedFor !== requestScope || activeScope.current !== requestScope)
+        return;
+      setResultScope(requestScope);
+      setResult(report.result);
+      setResultLookupId(report.lookupId);
+      setResultTier(IMEI_SERVICE_TIERS[report.tier]);
+      // Same fallback as the pending path: a legacy null-device report on a
+      // single-category tier still belongs to that category.
+      setResultDevice(resolveImeiReportDevice(report.tier, report.device));
+      setError(null);
+      setNeedsSignIn(false);
+      setNeedsWalletFunding(false);
+    },
     reset() {
       pendingLookup.clear();
       setResult(null);

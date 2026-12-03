@@ -24,6 +24,7 @@ export type ImeiLookupStatus =
 
 export interface ImeiLookupRow {
   amount_ngn: number | string;
+  amount_usdt?: number | string | null;
   cached_response: ImeiLookupResponseBody | null;
   cached_status: number | null;
   customer_id: string;
@@ -31,6 +32,9 @@ export interface ImeiLookupRow {
   id: string;
   imei_hash: string;
   merchant_id: string;
+  payment_currency?: 'NGN' | 'USDT' | null;
+  /** The provider a wallet-paid start priced (null for older lookups). */
+  provider?: 'sickw' | 'petrock' | null;
   status: ImeiLookupStatus;
   tier: ImeiServiceTierKey;
 }
@@ -40,6 +44,7 @@ interface LookupContext {
   deviceCategory?: ImeiDeviceCategory;
   imeiHash: string;
   merchantId: string;
+  paymentCurrency?: 'NGN' | 'USDT';
   tier: ImeiServiceTierKey;
 }
 
@@ -66,17 +71,20 @@ function pendingReplay(row: ImeiLookupRow) {
 export function errorBody({
   balance,
   code,
+  currency,
   error,
   required,
 }: {
   balance?: number;
   code: string;
+  currency?: 'NGN' | 'USDT';
   error: string;
   required?: number;
 }): ImeiLookupErrorBody {
   return {
     ...(balance !== undefined ? { balance } : {}),
     code,
+    ...(currency !== undefined ? { currency } : {}),
     error,
     ...(required !== undefined ? { required } : {}),
     status: 'error',
@@ -132,7 +140,8 @@ export function mapExistingLookup(row: ImeiLookupRow, context: LookupContext) {
   if (
     row.tier !== context.tier ||
     row.imei_hash !== context.imeiHash ||
-    (row.device_category ?? null) !== (context.deviceCategory ?? null)
+    (row.device_category ?? null) !== (context.deviceCategory ?? null) ||
+    (row.payment_currency ?? 'NGN') !== (context.paymentCurrency ?? 'NGN')
   ) {
     return json(
       errorBody({

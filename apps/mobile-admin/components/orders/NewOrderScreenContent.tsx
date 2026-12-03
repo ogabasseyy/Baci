@@ -9,6 +9,7 @@ import {
 import { AppFormScreen } from '@/components/ui/AppFormScreen';
 import { SuccessModal } from '@/components/ui/SuccessModal';
 import type { useNewOrderController } from '@/hooks/useNewOrderController';
+import { NewOrderBillingCompanyField } from './NewOrderBillingCompanyField';
 import { NewOrderChannelSection } from './NewOrderChannelSection';
 import { NewOrderCustomerSheet } from './NewOrderCustomerSheet';
 import { NewOrderDetailsSection } from './NewOrderDetailsSection';
@@ -80,9 +81,26 @@ export function NewOrderScreenContent({
       >
         <ScrollView
           contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <NewOrderDetailsSection controller={controller} />
+          <NewOrderDetailsSection
+            allowOrderAddressEdit
+            controller={controller}
+          />
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.card, marginTop: 16 },
+            ]}
+          >
+            <NewOrderBillingCompanyField
+              colors={colors}
+              customerName={controller.customer?.name ?? ''}
+              onChange={controller.setBillingCompanyName}
+              value={controller.billingCompanyName}
+            />
+          </View>
           <NewOrderChannelSection controller={controller} />
           <NewOrderItemsSection controller={controller} />
           <NewOrderNotesSection controller={controller} />

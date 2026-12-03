@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { useMerchant } from '@/hooks/useMerchant';
 import type { useOrderDetailsController } from '@/hooks/useOrderDetailsController';
+import { formatOrderPlacedDate } from '@/lib/format-order-placed-date';
 import { buildOrderPaymentBreakdown } from '@/lib/order-payment-breakdown';
 import { OrderAuditTrailCard } from './OrderAuditTrailCard';
 import { OrderDetailsFooterBar } from './OrderDetailsFooterBar';
@@ -11,6 +12,7 @@ import { OrderDetailsOverviewSection } from './OrderDetailsOverviewSection';
 import { OrderDetailsScreenModals } from './OrderDetailsScreenModals';
 import { OrderDetailsShippingSection } from './OrderDetailsShippingSection';
 import { shouldHideOrderDetailsContentFromAccessibility } from './order-details-accessibility';
+import { PaidOrderChangeItems } from './PaidOrderChangeItems';
 
 interface OrderDetailsScreenContentProps {
   controller: ReturnType<typeof useOrderDetailsController>;
@@ -75,7 +77,7 @@ export function OrderDetailsScreenContent({
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
           <OrderDetailsOverviewSection
             colors={controller.colors}
-            createdAtLabel={controller.formatDate(order.created_at)}
+            placedOnLabel={formatOrderPlacedDate(order, merchant?.country)}
             customerEmail={order.customer_email}
             customerName={order.customer_name}
             customerPhone={order.customer_phone}
@@ -136,6 +138,23 @@ export function OrderDetailsScreenContent({
             vatLabel={paymentBreakdown.vatLabel}
             walletAmountUsed={paymentBreakdown.walletAmountUsed}
           />
+          {merchant?.id && order.currency === 'NGN' && (
+            <PaidOrderChangeItems
+              key={`${merchant.id}:${order.id}`}
+              orderId={order.id}
+              merchantId={merchant.id}
+              deferWorkspace={
+                (order.payment_status === 'unpaid' ||
+                  order.payment_status === 'pending') &&
+                (Number(order.amount_paid) || 0) === 0 &&
+                order.shipping_status === 'pending' &&
+                !order.cancelled_at
+              }
+              colors={controller.colors}
+              items={order.items ?? []}
+              formatPrice={controller.formatPrice}
+            />
+          )}
           <OrderDetailsShippingSection
             address={controller.formatAddress(order.shipping_address)}
             airportType={order.airport_type}

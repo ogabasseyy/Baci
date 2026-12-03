@@ -1,4 +1,3 @@
-import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { JsonLd } from '@/components/seo/json-ld';
@@ -8,7 +7,7 @@ import { CategoryHubSections } from '@/components/storefront/ogabassey/seo/categ
 import { getMerchantByIdentifier } from '@/lib/cached-data';
 import type { RawDbProduct } from '@/lib/normalize-product';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
-import { buildRequestScopedStoreUrl, buildStoreUrl } from '@/lib/store-url';
+import { buildStoreUrl } from '@/lib/store-url';
 import {
   buildHubPaginationBasePath,
   resolveCarriedHubSlug,
@@ -17,9 +16,8 @@ import {
   parseStorefrontPageParam,
   STOREFRONT_PRODUCTS_PER_PAGE,
 } from '@/lib/storefront-pagination';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
-import { isDomainIdentifier } from '@/lib/validation';
-import { StorefrontRouteNotFoundContent } from '../../../storefront-route-not-found-content';
 import {
   buildCategoryPageHubModel,
   getCategoryPageProductSlots,
@@ -34,8 +32,14 @@ import { buildCategoryPageContentSchemas } from './category-page-content-schema'
 import { CategoryPageCrawlSummary } from './category-page-crawl-summary';
 import { CategoryPageDeferredCompareLinks } from './category-page-deferred-compare-links';
 import { loadGraphicsHubLinks } from './category-page-graphics-hub-links';
+import { CategoryPageMerchantShell } from './category-page-merchant-shell';
+import {
+  renderMissingCategoryPageContent,
+  renderStaticCategoryQueryHeadTags,
+} from './category-static-query-noindex';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
+import { renderCategoryNotFoundContent } from './render-category-not-found-content';
 
 interface PageProps {
   params: Promise<{ slug: string; category: string }>;
@@ -45,24 +49,13 @@ interface PageProps {
   seoPageName?: string;
   trustedGraphics?: boolean;
   hubSlug?: string;
-}
-
-function renderCategoryNotFound(
-  slug: string,
-  title = 'Category not found',
-  message = 'This category is unavailable or has moved.'
-) {
-  return (
-    <StorefrontRouteNotFoundContent
-      backHref={isDomainIdentifier(slug) ? '/' : `/${slug}`}
-      message={message}
-      title={title}
-    />
-  );
+  /** Only true on the dynamic `[category]/page.tsx` route; false on curated hubs. */
+  emitStaticQuerySeoTags?: boolean;
 }
 
 export async function CategoryPageContent({
   canonicalBaseUrl,
+  emitStaticQuerySeoTags = false,
   params,
   searchParams,
   seoPageName,
@@ -71,25 +64,28 @@ export async function CategoryPageContent({
   hubSlug,
 }: PageProps) {
   const { slug, category } = await params;
-  const { graphics, graphicsHub, page } = await searchParams;
+  const resolvedSearchParams = await searchParams;
+  const { graphics, graphicsHub, page } = resolvedSearchParams;
   const merchant = await getMerchantByIdentifier(slug);
 
   if (!merchant) {
     notFound();
   }
 
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
+
   if (!evaluateStorefrontSlugSafety(category).safe) {
-    return renderCategoryNotFound(slug);
+    return renderCategoryNotFoundContent({ slug });
   }
 
   const currentPage = parseStorefrontPageParam(page);
 
+  const allowStaticQuerySeoTags = emitStaticQuerySeoTags && !trustedGraphics;
+
   if (!currentPage) {
-    return renderCategoryNotFound(
-      slug,
-      'Category page not found',
-      'This category page is unavailable or has moved.'
-    );
+    return renderMissingCategoryPageContent(slug, allowStaticQuerySeoTags);
   }
 
   const productOffset = (currentPage - 1) * STOREFRONT_PRODUCTS_PER_PAGE;
@@ -106,7 +102,7 @@ export async function CategoryPageContent({
     });
 
   if (!data.isCollection && data.isInactiveCategory) {
-    return renderCategoryNotFound(slug);
+    return renderCategoryNotFoundContent({ slug });
   }
 
   if (
@@ -116,7 +112,7 @@ export async function CategoryPageContent({
     !data.productsQueryFailed &&
     !data.categoryQueryFailed
   ) {
-    return renderCategoryNotFound(slug);
+    return renderCategoryNotFoundContent({ slug });
   }
 
   const { guidePosts, brandAuthorityEntries, hubProducts, compareProducts } =
@@ -142,11 +138,7 @@ export async function CategoryPageContent({
   const pageStartIndex = data.productsArePrePaginated ? 0 : productOffset;
 
   if (!data.productIdsQueryFailed && currentPage > totalPages) {
-    return renderCategoryNotFound(
-      slug,
-      'Category page not found',
-      'This category page is unavailable or has moved.'
-    );
+    return renderMissingCategoryPageContent(slug, allowStaticQuerySeoTags);
   }
 
   const categoryName = resolveCategoryPageName(data, category);
@@ -178,10 +170,7 @@ export async function CategoryPageContent({
   );
 
   const baseUrl = buildStoreUrl(merchant);
-  const requestScopedBaseUrl = buildRequestScopedStoreUrl(
-    merchant,
-    await headers()
-  );
+  const requestScopedBaseUrl = baseUrl;
   const graphicsHubLinks = await loadGraphicsHubLinks({
     category,
     graphicsOptions,
@@ -234,46 +223,56 @@ export async function CategoryPageContent({
 
   return (
     <>
+      {renderStaticCategoryQueryHeadTags({
+        currentPage,
+        enabled: emitStaticQuerySeoTags,
+        paginatedCategoryUrl,
+        searchParams: resolvedSearchParams,
+        slug,
+        trustedGraphics,
+      })}
       <JsonLd data={collectionSchema} />
       <JsonLd data={breadcrumbSchema} />
       {faqSchema && <JsonLd data={faqSchema} />}
 
-      <V2ComparisonScope storageNamespace={merchant.id}>
-        <OgabasseyCategoryPage
-          prioritizeFirstRowImages={merchant.slug === 'ogabassey'}
-          hubSections={<CategoryHubSections hub={hubContent} />}
-          hubSlug={resolveCarriedHubSlug({
-            graphicsOptions,
-            hubSlug,
-            rawGraphics: graphics,
-            trustedHubSlug:
-              typeof graphicsHub === 'string' ? graphicsHub : undefined,
-          })}
-          // Curated hub pages keep their own pagination route
-          // (/gaming-laptops/graphics/[slug]?page=N) instead of the generic
-          // listing pagination path (?graphics=...), which is noindex.
-          paginationBasePath={buildHubPaginationBasePath({
-            baseUrl,
-            canonicalBaseUrl,
-            requestScopedBaseUrl,
-          })}
-          currentPage={currentPage}
-          productsArePrePaginated={productsArePrePaginated}
-          categoryImage={
-            !data.isCollection ? data.category?.image_url : undefined
-          }
-          itemsPerPage={STOREFRONT_PRODUCTS_PER_PAGE}
-          products={toClientCategoryPageProducts(categoryPageProducts)}
-          graphicsOptions={graphicsOptions}
-          selectedGraphics={selectedGraphics}
-          titleHeading={titleHeading}
-          totalProductCount={
-            productsArePrePaginated
-              ? (data.productCount ?? productSlots.length)
-              : undefined
-          }
-        />
-      </V2ComparisonScope>
+      <CategoryPageMerchantShell merchant={merchant} storeSlug={slug}>
+        <V2ComparisonScope storageNamespace={merchant.id}>
+          <OgabasseyCategoryPage
+            prioritizeFirstRowImages={merchant.slug === 'ogabassey'}
+            hubSections={<CategoryHubSections hub={hubContent} />}
+            hubSlug={resolveCarriedHubSlug({
+              graphicsOptions,
+              hubSlug,
+              rawGraphics: graphics,
+              trustedHubSlug:
+                typeof graphicsHub === 'string' ? graphicsHub : undefined,
+            })}
+            // Curated hub pages keep their own pagination route
+            // (/gaming-laptops/graphics/[slug]?page=N) instead of the generic
+            // listing pagination path (?graphics=...), which is noindex.
+            paginationBasePath={buildHubPaginationBasePath({
+              baseUrl,
+              canonicalBaseUrl,
+              requestScopedBaseUrl,
+            })}
+            currentPage={currentPage}
+            productsArePrePaginated={productsArePrePaginated}
+            categoryImage={
+              !data.isCollection ? data.category?.image_url : undefined
+            }
+            itemsPerPage={STOREFRONT_PRODUCTS_PER_PAGE}
+            products={toClientCategoryPageProducts(categoryPageProducts)}
+            graphicsOptions={graphicsOptions}
+            selectedGraphics={selectedGraphics}
+            titleHeading={titleHeading}
+            totalProductCount={
+              productsArePrePaginated
+                ? (data.productCount ?? productSlots.length)
+                : undefined
+            }
+          />
+        </V2ComparisonScope>
+      </CategoryPageMerchantShell>
       <CategoryPageCrawlSummary
         categoryName={categoryName}
         merchantName={merchant.business_name}

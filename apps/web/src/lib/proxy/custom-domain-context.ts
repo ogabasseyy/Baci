@@ -1,15 +1,14 @@
 import type { NextRequest } from 'next/server';
 import { getSlugForCustomDomain } from '@/lib/domain-cache-simple';
-import { getCustomDomainAliasPrefix } from '@/lib/proxy/custom-domain-alias-routing';
 import { isValidCustomDomain, normalizeHostname } from '@/lib/proxy/host';
 import { annotateMerchantTrace } from '@/lib/proxy/merchant-tracing';
+import { isBrilStashFeedPath } from '@/lib/proxy/routing-policy';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 
 export interface CustomDomainContext {
   domain: string;
   domainPathSegments: string[];
   domainMerchantSlug: string | null;
-  pathAliasCurrentSlug: string | null;
   normalizedRequestHost: string;
   requestHostHadWww: boolean;
 }
@@ -18,39 +17,25 @@ export async function resolveCustomDomainContext(
   request: NextRequest,
   hostname: string
 ): Promise<CustomDomainContext | null> {
-  if (!isValidCustomDomain(hostname)) {
+  if (
+    isBrilStashFeedPath(request.nextUrl.pathname) ||
+    !isValidCustomDomain(hostname)
+  ) {
     return null;
   }
 
   const normalizedRequestHost = normalizeHostname(hostname);
   const domain = normalizedRequestHost.replace(/^www\./, '');
-  const domainPathSegments = request.nextUrl.pathname
-    .split('/')
-    .filter(Boolean);
-  const domainSlug = await getSlugForCustomDomain(domain);
-  let domainMerchantSlug = domainSlug;
-  let pathAliasCurrentSlug: string | null = null;
+  let domainMerchantSlug = await getSlugForCustomDomain(domain);
 
-  if (domainSlug) {
-    // The reverse-domain cache can still contain a retired slug after a rename.
-    const domainAlias = getCurrentSlugForAlias(domainSlug);
-    const prefix = getCustomDomainAliasPrefix(
-      request.method,
-      domainPathSegments
-    );
-    let prefixAlias: Promise<string | null> | null = null;
-    if (prefix) {
-      prefixAlias =
-        prefix === domainSlug.toLowerCase()
-          ? domainAlias
-          : getCurrentSlugForAlias(prefix);
+  // The reverse-domain cache can briefly return a retired slug after a rename.
+  // Follow the authoritative alias to retain a routable storefront destination.
+  if (domainMerchantSlug) {
+    const currentForDomainSlug =
+      await getCurrentSlugForAlias(domainMerchantSlug);
+    if (currentForDomainSlug && currentForDomainSlug !== domainMerchantSlug) {
+      domainMerchantSlug = currentForDomainSlug;
     }
-    const [currentSlug, currentPrefixSlug] = await Promise.all([
-      domainAlias,
-      prefixAlias,
-    ]);
-    domainMerchantSlug = currentSlug ?? domainSlug;
-    pathAliasCurrentSlug = currentPrefixSlug;
   }
   if (domainMerchantSlug) {
     annotateMerchantTrace(domainMerchantSlug, domain);
@@ -58,8 +43,7 @@ export async function resolveCustomDomainContext(
 
   return {
     domain,
-    domainPathSegments,
-    pathAliasCurrentSlug,
+    domainPathSegments: request.nextUrl.pathname.split('/').filter(Boolean),
     domainMerchantSlug,
     normalizedRequestHost,
     requestHostHadWww: normalizedRequestHost.startsWith('www.'),

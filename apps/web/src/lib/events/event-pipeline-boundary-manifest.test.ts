@@ -61,7 +61,7 @@ describe('event pipeline authority manifest', () => {
     );
     expect(manifest.frozenRoutes).toEqual({
       'apps/web/src/app/api/analytics/ads/route.ts':
-        'dc74e421113d3447a816559282bcd0612c49d68d92403cafe5e9cb7001a35e50',
+        '5b988e74e349d2eb8178d1da9a06ed1d9105f52342b30279ed2ee399a5e74786',
       'apps/web/src/app/api/analytics/facebook-capi/route.ts':
         'd3f90424593ade0d945da79006044a1132779217e1144dc006056d9060f0715c',
       'apps/web/src/app/api/analytics/ga4/route.ts':
@@ -73,7 +73,7 @@ describe('event pipeline authority manifest', () => {
       'apps/web/src/app/api/platform/events/route.ts':
         '0e62bed087fd29cb290af99f39dbc8589f9739ff06adde55598045945df7b7b1',
       'apps/web/src/app/api/orders/route.ts':
-        'a5589c0931eb28e0e579925aa97978be7faec6246fefada2c781a9217bd38b90',
+        'be0eb226bd39327fe71f65a77571bb773e9c71f7e8a601d62a49c17baef886bf',
       'apps/web/src/app/api/payments/juicyway/webhook/route.ts':
         'a8748056acf57c8fe4aea5b5dbf6a2bbcd1599e7aa57af3130cf95c277e61ef5',
     });

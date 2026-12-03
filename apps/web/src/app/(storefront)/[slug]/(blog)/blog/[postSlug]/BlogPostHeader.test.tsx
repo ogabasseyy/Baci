@@ -3,8 +3,21 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({
-  default: ({ children, href }: { children: ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
+  default: ({
+    children,
+    href,
+    prefetch,
+  }: {
+    children: ReactNode;
+    href: string;
+    prefetch?: boolean;
+  }) => (
+    <a
+      data-prefetch={prefetch !== undefined ? String(prefetch) : undefined}
+      href={href}
+    >
+      {children}
+    </a>
   ),
 }));
 
@@ -78,9 +91,11 @@ describe('BlogPostHeader', () => {
       />
     );
 
-    expect(screen.getByRole('link', { name: 'Bassey John' })).toHaveAttribute(
+    const authorLink = screen.getByRole('link', { name: 'Bassey John' });
+    expect(authorLink).toHaveAttribute(
       'href',
       '/ogabassey/blog/author/bassey-john'
     );
+    expect(authorLink).toHaveAttribute('data-prefetch', 'false');
   });
 });

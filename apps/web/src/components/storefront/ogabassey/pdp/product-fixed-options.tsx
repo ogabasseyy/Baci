@@ -1,4 +1,4 @@
-import type { Product } from '@/lib/products';
+import type { CriticalCartVariantInput } from './critical-cart-product';
 import {
   formatVariantAxisLabel,
   formatVariantOptionLabel,
@@ -9,7 +9,7 @@ export function ProductFixedOptions({
   variants,
   selectableAxes,
 }: {
-  variants: Product['variants'];
+  variants: CriticalCartVariantInput[] | undefined;
   selectableAxes: string[];
 }) {
   const facts = [

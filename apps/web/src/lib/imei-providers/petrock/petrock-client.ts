@@ -106,6 +106,64 @@ export function createPetrockClient({
     }
   }
 
+  async function submit(
+    submission: Pick<
+      PetrockOrderSubmission,
+      'productId' | 'feedbackUrl' | 'referenceId'
+    >,
+    productFields: Record<string, string> = {},
+    requireSingleReferenceEcho = false
+  ): Promise<PetrockClientResult<PetrockSubmittedOrder>> {
+    const result = await request('/order', {
+      body: JSON.stringify([
+        {
+          fields: [
+            {
+              ...productFields,
+              feedback_url: submission.feedbackUrl,
+              reference_id: submission.referenceId,
+              Quantity: 1,
+            },
+          ],
+          ...(/^\d+$/.test(submission.productId)
+            ? { product_id: Number(submission.productId) }
+            : { product_uuid: submission.productId }),
+        },
+      ]),
+      method: 'POST',
+      redirect: 'error',
+    });
+    if (!result.ok) return result;
+
+    const parsed = petrockSubmitOrderResponseSchema.safeParse(result.data);
+    const groups = parsed.success ? parsed.data.data : undefined;
+    const order = groups?.[0]?.[0];
+    if (
+      !order ||
+      (requireSingleReferenceEcho &&
+        (groups?.length !== 1 ||
+          groups[0]?.length !== 1 ||
+          order.reference_id !== submission.referenceId)) ||
+      (order.reference_id !== undefined &&
+        order.reference_id !== submission.referenceId)
+    ) {
+      return {
+        kind: 'invalid_response',
+        message: 'Petrock submit response did not identify the accepted order',
+        ok: false,
+      };
+    }
+
+    return {
+      data: {
+        orderUuid: order.order_uuid,
+        referenceId: order.reference_id,
+      },
+      ok: true,
+      rawText: result.rawText,
+    };
+  }
+
   return {
     async getAccount(): Promise<PetrockClientResult<PetrockAccount>> {
       const result = await request('/account');
@@ -122,32 +180,56 @@ export function createPetrockClient({
     },
 
     async getOrder(
-      orderUuid: string
+      orderUuid: string,
+      {
+        requireOrderUuid = false,
+        requireTerminalOrderUuid = false,
+        allowLegacyGiftCardRejection = false,
+      } = {}
     ): Promise<PetrockClientResult<PetrockOrder>> {
       const result = await request(
-        `/order?order_uuid=${encodeURIComponent(orderUuid)}`
+        `/order?order_uuid=${encodeURIComponent(orderUuid)}`,
+        { redirect: 'error' }
       );
       if (!result.ok) return result;
 
       const parsed = petrockOrderResponseSchema.safeParse(result.data);
-      if (
-        !parsed.success ||
-        (parsed.data.data.order_uuid !== undefined &&
-          parsed.data.data.order_uuid !== orderUuid)
-      ) {
+      if (!parsed.success) {
         return {
           kind: 'invalid_response',
           message: 'Petrock order response did not match the expected schema',
           ok: false,
         };
       }
+      const { data: order } = parsed.data;
+      const terminal = order.status === 'success' || order.status === 'reject';
+      const legacyRejection =
+        allowLegacyGiftCardRejection &&
+        order.status === 'reject' &&
+        parsed.data.status === 'success' &&
+        parsed.data.code === 200 &&
+        order.quantity === 1;
+      if (
+        ((requireOrderUuid || order.order_uuid !== undefined) &&
+          order.order_uuid !== orderUuid) ||
+        (terminal &&
+          requireTerminalOrderUuid &&
+          order.order_uuid === undefined &&
+          !legacyRejection)
+      ) {
+        return {
+          kind: 'invalid_response',
+          message: 'Petrock order response did not identify the expected order',
+          ok: false,
+        };
+      }
 
       return {
         data: {
-          orderUuid: parsed.data.data.order_uuid ?? orderUuid,
-          referenceId: parsed.data.data.reference_id,
-          replay: parsed.data.data.replay,
-          status: parsed.data.data.status,
+          orderUuid: order.order_uuid ?? orderUuid,
+          referenceId: order.reference_id,
+          replay: order.replay,
+          status: order.status,
         },
         ok: true,
         rawText: result.rawText,
@@ -173,51 +255,19 @@ export function createPetrockClient({
       return { data: parsed.data, ok: true, rawText: result.rawText };
     },
 
-    async submitOrder(
-      submission: PetrockOrderSubmission
-    ): Promise<PetrockClientResult<PetrockSubmittedOrder>> {
-      const result = await request('/order', {
-        body: JSON.stringify([
-          {
-            fields: [
-              {
-                [submission.orderFieldName]: submission.identifier,
-                feedback_url: submission.feedbackUrl,
-                reference_id: submission.referenceId,
-                Quantity: 1,
-              },
-            ],
-            ...(/^\d+$/.test(submission.productId)
-              ? { product_id: Number(submission.productId) }
-              : { product_uuid: submission.productId }),
-          },
-        ]),
-        method: 'POST',
+    submitOrder(submission: PetrockOrderSubmission) {
+      return submit(submission, {
+        [submission.orderFieldName]: submission.identifier,
       });
-      if (!result.ok) return result;
+    },
 
-      const parsed = petrockSubmitOrderResponseSchema.safeParse(result.data);
-      const order = parsed.success ? parsed.data.data[0]?.[0] : undefined;
-      if (
-        !order ||
-        (order.reference_id !== undefined &&
-          order.reference_id !== submission.referenceId)
-      ) {
-        return {
-          kind: 'invalid_response',
-          message: 'Petrock submit response did not include an order UUID',
-          ok: false,
-        };
-      }
-
-      return {
-        data: {
-          orderUuid: order.order_uuid,
-          referenceId: order.reference_id,
-        },
-        ok: true,
-        rawText: result.rawText,
-      };
+    submitGiftCardOrder(
+      submission: Pick<
+        PetrockOrderSubmission,
+        'productId' | 'feedbackUrl' | 'referenceId'
+      >
+    ) {
+      return submit(submission, {}, true);
     },
   };
 }

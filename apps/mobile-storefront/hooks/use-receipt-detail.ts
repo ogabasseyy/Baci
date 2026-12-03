@@ -80,6 +80,7 @@ async function fetchReceiptDetail(
           transaction_date,
           invoice_issue_date,
           notes,
+          billing_company_name,
           customer_name,
           customer_email,
           customer_phone,

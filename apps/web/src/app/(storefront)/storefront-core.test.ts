@@ -73,4 +73,35 @@ describe('storefront-core OgaBassey navbar layering', () => {
       'z-index: 10'
     );
   });
+
+  it('dissolves the header slot wrapper once a header streams so sticky navbars keep full shell travel', () => {
+    expect(cssRuleFor('.storefront-header-slot:has(header, nav)')).toContain(
+      'display: contents'
+    );
+  });
+
+  it('guarantees 24x24px minimum touch targets for Ogabassey and semantic fallback footer links', () => {
+    const footerTargetsCss = readFileSync(
+      join(dirname(cssPath), 'storefront-footer-targets.css'),
+      'utf8'
+    );
+    expect(storefrontCoreCss).toMatch(
+      /@import\s+['"]\.\/storefront-footer-targets\.css['"]\s*;/
+    );
+
+    const footerLinkRule = cssRuleFor(
+      '.ogabassey-footer a,\n  footer[aria-label="Semantic storefront footer"] a',
+      footerTargetsCss
+    );
+    expect(footerLinkRule).toContain('display: inline-flex');
+    expect(footerLinkRule).toContain('min-height: 1.5rem');
+    expect(footerLinkRule).toContain('min-width: 1.5rem');
+
+    const addressLinkRule = cssRuleFor(
+      '.ogabassey-footer address a',
+      footerTargetsCss
+    );
+    expect(addressLinkRule).toContain('display: inline-block');
+    expect(addressLinkRule).toContain('line-height: 1.5rem');
+  });
 });

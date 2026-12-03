@@ -1,5 +1,5 @@
 /** Local prototype entries. Compilation never evaluates merchant modules. */
-export function prerenderRuntimeEntry(entry: string) {
+export function prerenderRuntimeEntry(entry: string, hostMerchantSlug = '') {
   return `
 import {renderToReadableStream} from 'react-dom/server.browser';
 import {CommerceProvider,createCommerceClient} from '@baci/experience-sdk';
@@ -7,7 +7,7 @@ import Experience from './${entry}';
 export async function prerender(bootstrap){
   const commerce=createCommerceClient(async()=>({status:'error',code:'LAUNCH_EXPIRED',message:'Commerce is unavailable during prerender.'}));
   let failed=false;
-  const stream=await renderToReadableStream(<CommerceProvider commerce={commerce} assets={bootstrap.assets??{}}><Experience route={bootstrap.route} catalog={bootstrap.catalog}/></CommerceProvider>,{onError(){failed=true}});
+  const stream=await renderToReadableStream(<CommerceProvider commerce={commerce} assets={bootstrap.assets??{}}><Experience route={bootstrap.route} catalog={bootstrap.catalog} merchantSlug={bootstrap.merchantSlug||${JSON.stringify(hostMerchantSlug)}}/></CommerceProvider>,{onError(){failed=true}});
   await stream.allReady;
   const html=await new Response(stream).text();
   if(failed||new TextEncoder().encode(html).byteLength>2097152)throw Error('PRERENDER_FAILED');
@@ -17,7 +17,8 @@ export async function prerender(bootstrap){
 export function hydrationRuntimeEntry(
   entry: string,
   hostOrigin: string,
-  previewOrigin?: string
+  previewOrigin?: string,
+  hostMerchantSlug = ''
 ) {
   return `
 import {useEffect,useLayoutEffect,useState} from 'react';
@@ -38,7 +39,7 @@ function Runtime({initial}){
   useEffect(()=>{let active=true;bridge.ready.then(value=>{if(active){setData(value);setBridgeReady(true)}});const off=bridge.onBootstrap(value=>{if(active){setData(value);setBridgeReady(true)}});const offRoute=bridge.onRoute(route=>{if(active)setData(current=>({...current,route}))});return()=>{active=false;off();offRoute()}},[]);
   useLayoutEffect(()=>{if(!bridgeReady||!data||hydrationFailed)return;if(bridge.acknowledgeRenderCommit(data.route.epoch)){root.inert=false;document.documentElement.dataset.baciHydration='ready'}},[data,bridgeReady]);
   if(!data)return null;
-  return <CommerceProvider commerce={bridge.commerce} assets={data.assets??{}}><Experience route={data.route} catalog={data.catalog}/></CommerceProvider>;
+  return <CommerceProvider commerce={bridge.commerce} assets={data.assets??{}}><Experience route={data.route} catalog={data.catalog} merchantSlug={data.merchantSlug||${JSON.stringify(hostMerchantSlug)}}/></CommerceProvider>;
 }
 if(bootstrap)hydrateRoot(root,<Runtime initial={bootstrap.publicData}/>,{onRecoverableError:failHydration,onUncaughtError:failHydration});
 else createRoot(root,{onRecoverableError:failHydration,onUncaughtError:failHydration}).render(<Runtime initial={null}/>);

@@ -51,7 +51,7 @@ describe('subdomain routing', () => {
       'shop'
     );
     expect(response?.headers.get('x-middleware-rewrite')).toBe(
-      'https://shop.usebaci.com/shop/products/phone?__baci_metadata_cache_bucket=streaming'
+      'https://shop.usebaci.com/shop.usebaci.com/products/phone?__baci_metadata_cache_bucket=streaming'
     );
     expect(getCustomDomainForSlug).not.toHaveBeenCalled();
   });
@@ -77,6 +77,28 @@ describe('subdomain routing', () => {
     expect(getCustomDomainForSlug).toHaveBeenCalledExactlyOnceWith('shop');
   });
 
+  it.each([
+    '/cart',
+    '/checkout',
+    '/order-success/123',
+    '/track-order',
+  ])('keeps %s on the trusted platform subdomain instead of 301-redirecting back to the custom domain', async (pathname) => {
+    vi.mocked(getCustomDomainForSlug).mockResolvedValue('shop.example');
+    const response = await runSubdomainRouting(
+      new NextRequest(`https://shop.usebaci.com${pathname}`),
+      pathname,
+      'shop.usebaci.com',
+      'Mozilla',
+      'shop'
+    );
+    expect(response?.status).not.toBe(301);
+    expect(response?.headers.get('location')).toBeNull();
+    expect(response?.headers.get('x-middleware-rewrite')).toContain(
+      `https://shop.usebaci.com/shop.usebaci.com${pathname}`
+    );
+    expect(getCustomDomainForSlug).not.toHaveBeenCalled();
+  });
+
   it('preserves the terms alias redirect on the custom domain', async () => {
     vi.mocked(getCustomDomainForSlug).mockResolvedValue('shop.example');
     const response = await runSubdomainRouting(
@@ -96,6 +118,21 @@ describe('subdomain routing', () => {
     expect(getRequestSubdomain('shop.localhost')).toBe('shop');
     expect(getRequestSubdomain('shop.usebaci.com')).toBe('shop');
     expect(getRequestSubdomain('deep.shop.usebaci.com')).toBeNull();
+  });
+
+  it('strips port from localhost subdomain hostnames before rewriting', async () => {
+    const response = await runSubdomainRouting(
+      new NextRequest('http://shop.localhost:3000/products', {
+        method: 'POST',
+      }),
+      '/products',
+      'shop.localhost:3000',
+      'Mozilla',
+      'shop'
+    );
+    expect(response?.headers.get('x-middleware-rewrite')).toBe(
+      'http://shop.localhost:3000/shop.localhost/products?__baci_metadata_cache_bucket=streaming'
+    );
   });
 
   it('does not claim requests without a subdomain', async () => {

@@ -33,6 +33,7 @@ export async function POST(request: NextRequest) {
     const launchReadiness = await loadStoreLaunchReadiness({
       supabase,
       merchantId,
+      includeRecommended: false,
     });
 
     if (!launchReadiness.isReady) {

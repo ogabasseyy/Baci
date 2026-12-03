@@ -1,5 +1,6 @@
 import '@/app/(storefront)/storefront-pdp-critical.css';
 import '@/app/(storefront)/storefront-pdp-critical-summary.css';
+import '@/app/(storefront)/storefront-pdp-critical-summary-dark.css';
 import '@/app/(storefront)/storefront-pdp-description-critical.css';
 import '@/app/(storefront)/storefront-pdp-semantic.css';
 import type { Metadata } from 'next';
@@ -30,6 +31,7 @@ import {
 } from '@/components/storefront/ogabassey/variant-attributes';
 import { OGABASSEY_DOMAIN } from '@/config/ogabassey';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
+import type { MerchantData } from '@/hooks/merchant/types';
 import {
   type CachedProductLcpHint,
   getCachedProductLcpHint,
@@ -42,6 +44,7 @@ import { loadPublishedExperience } from '@/lib/experience/published-manifest';
 import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runtime';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
 import { isKorapayConfigured } from '@/lib/korapay';
+import { toTemplateMerchantData } from '@/lib/merchant-template-data';
 import { getKnownOgaBasseyMerchantId } from '@/lib/ogabassey-route-identity';
 import { isPaystackConfigured } from '@/lib/paystack';
 import type { Product } from '@/lib/products';
@@ -53,6 +56,7 @@ import {
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { stripVolatileProductPriceSentences } from '@/lib/storefront-product-description';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import {
@@ -64,21 +68,18 @@ import {
   buildCriticalCommerceRouteProduct,
   getCachedProductRoutePrimaryImage,
 } from './category-product-lcp-projection';
-import { buildCategoryProductMetadata } from './category-product-metadata';
-import { serializeRedirectSearchParams } from './category-product-redirect-query';
+import { CategoryProductQuerySynchronizer } from './category-product-query-synchronizer';
+import { getCategoryProductRedirectTargetPath } from './category-product-redirect-path';
 import {
   type CategoryProductRouteControl,
   getProductRouteControl,
 } from './category-product-route-control';
 import { buildCategoryProductStructuredData } from './category-product-structured-data';
-import {
-  resolveCriticalRouteOffer,
-  seedCriticalRouteOfferCondition,
-} from './critical-route-offer';
+import { redirectInvalidCategoryProductVariantParams } from './category-product-variant-redirect';
+import { resolveCriticalRouteOffer } from './critical-route-offer';
 import {
   getInitialCriticalVariantSelection,
   getInitialCriticalVariantSelectionPrimaryImage,
-  shouldRedirectVariantSelectionParams,
 } from './critical-variant-selection';
 import { OgabasseyPdpRequestScopedSemanticSections } from './ogabassey-pdp-request-scoped-semantic-sections';
 import { toOgabasseyProduct } from './ogabassey-product';
@@ -86,29 +87,7 @@ import {
   PRERENDER_PLACEHOLDER_PRODUCT_SLUG,
   resolveProductStaticParams,
 } from './product-static-params';
-
-const CANONICAL_PRODUCT_REDIRECT_METADATA: Metadata = {
-  // Replace root metadata alternates so noindex fallback pages do not inherit a canonical.
-  alternates: null,
-  robots: { index: false, follow: true },
-};
-
-const PRODUCT_NOT_FOUND_METADATA: Metadata = {
-  title: 'Product not found',
-  description: 'This product is unavailable or has moved.',
-  // Replace root metadata alternates so soft-404 pages do not inherit a canonical.
-  alternates: null,
-  robots: { index: false, follow: true },
-  openGraph: {
-    title: 'Product not found',
-    description: 'This product is unavailable or has moved.',
-  },
-  twitter: {
-    card: 'summary',
-    title: 'Product not found',
-    description: 'This product is unavailable or has moved.',
-  },
-};
+import { resolveCategoryProductPageMetadata } from './resolve-category-product-page-metadata';
 
 function renderCategoryProductNotFoundContent(slug: string) {
   // generateMetadata keeps missing PDPs noindex/hard-not-found before render.
@@ -139,6 +118,7 @@ type TemplateProductRenderMode = 'full' | 'belowFold';
  */
 async function renderTemplateProductPage({
   currency,
+  merchant,
   product,
   serverPrimaryDetails,
   semanticSections,
@@ -146,6 +126,7 @@ async function renderTemplateProductPage({
   templateId,
 }: {
   currency: CurrencyConfig;
+  merchant?: MerchantData;
   product: Product;
   renderMode?: TemplateProductRenderMode;
   serverPrimaryDetails: ReactNode;
@@ -173,8 +154,11 @@ async function renderTemplateProductPage({
 
   return (
     <DefaultProductPageRenderer
+      merchant={merchant}
       product={product}
+      routingMode={isDomainIdentifier(storeSlug) ? 'domain' : 'path'}
       semanticSections={semanticSections}
+      storeSlug={storeSlug}
     />
   );
 }
@@ -190,35 +174,6 @@ interface PageProps {
 
 function getCategoryProductBasePath(slug: string): '' | `/${string}` {
   return isDomainIdentifier(slug) ? '' : `/${slug}`;
-}
-
-function getRedirectTargetPath(
-  storeSlug: string,
-  product: {
-    id: string;
-    name: string;
-    slug?: string;
-    category?: string | null;
-    categories?: { name?: string; slug?: string } | null;
-    category_slug?: string;
-  },
-  searchParams?: Record<string, string | string[] | undefined>
-) {
-  const productPath = getProductUrl(product);
-  const base = `${getCategoryProductBasePath(storeSlug)}${productPath}`;
-  if (!searchParams) return base as `/${string}`;
-  const serialized = serializeRedirectSearchParams(searchParams);
-  return (serialized ? `${base}?${serialized}` : base) as `/${string}`;
-}
-
-function redirectInvalidVariantSelectionParams(
-  storeSlug: string,
-  product: Product,
-  searchParams: Awaited<PageProps['searchParams']>
-) {
-  if (shouldRedirectVariantSelectionParams(product, searchParams)) {
-    permanentRedirect(getRedirectTargetPath(storeSlug, product));
-  }
 }
 
 interface StartedKnownOgaBasseyPdpProductPreload {
@@ -266,10 +221,11 @@ function startKnownOgaBasseyPdpProductPreload(
   };
 }
 
+const EMPTY_SEARCH_PARAMS: Record<string, string | string[] | undefined> = {};
+
 async function resolveKnownOgaBasseyPdpProductPreload(
   preload: StartedKnownOgaBasseyPdpProductPreload,
-  routeControlPromise: Promise<CategoryProductRouteControl | null>,
-  searchParamsPromise?: PageProps['searchParams']
+  routeControlPromise: Promise<CategoryProductRouteControl | null>
 ): Promise<string | null> {
   const { isKnownOgaBasseyCustomDomain, knownOgaBasseyImageLcpHintPromise } =
     preload;
@@ -279,20 +235,11 @@ async function resolveKnownOgaBasseyPdpProductPreload(
   }
 
   const earlyPreloadResult = await Promise.race([
-    Promise.all([
-      knownOgaBasseyImageLcpHintPromise,
-      searchParamsPromise
-        ? searchParamsPromise.catch(() => undefined)
-        : Promise.resolve(undefined),
-    ])
-      .then(([cachedProduct, resolvedSearchParams]) => ({
+    knownOgaBasseyImageLcpHintPromise
+      .then((cachedProduct) => ({
         cachedProduct,
         kind: 'lcp-hint' as const,
-        primaryImage: getCachedProductRoutePrimaryImage(
-          cachedProduct,
-          undefined,
-          resolvedSearchParams
-        ),
+        primaryImage: getCachedProductRoutePrimaryImage(cachedProduct),
       }))
       .catch(() => ({
         cachedProduct: null,
@@ -333,75 +280,8 @@ export function generateStaticParams(): Promise<
   return resolveProductStaticParams();
 }
 
-export async function generateMetadata({
-  params,
-  searchParams,
-}: PageProps): Promise<Metadata> {
-  const { slug, category, productSlug } = await params;
-  if (!isValidMerchantIdentifier(slug)) {
-    notFound();
-  }
-
-  if (productSlug === PRERENDER_PLACEHOLDER_PRODUCT_SLUG) {
-    return PRODUCT_NOT_FOUND_METADATA;
-  }
-
-  // Gate only productSlug (the crash vector — it reaches `'use cache'`/Supabase
-  // lookups): skip getProductRouteControl for an unsafe product slug, then fall
-  // through to the shared missing-route handling below (which still runs the
-  // bounded merchant existence check, so a nonexistent tenant hard-404s). The
-  // category segment is NOT gated: it only feeds an in-memory string comparison
-  // (hasCategoryMismatch), never a cache/DB key, so a valid product under an
-  // over-long category must still reach getProductRouteControl to emit the
-  // canonical-category 308 redirect instead of a soft not-found.
-  const routeControl = evaluateStorefrontSlugSafety(productSlug).safe
-    ? await getProductRouteControl(slug, category, productSlug)
-    : null;
-
-  if (!routeControl) {
-    const merchant = await getRequestScopedMerchant(slug);
-
-    if (!merchant) {
-      notFound();
-    }
-
-    return PRODUCT_NOT_FOUND_METADATA;
-  }
-
-  // Don't redirect from generateMetadata — Next.js can't change HTTP status
-  // from here and falls back to an HTML <meta refresh>, which Google indexes
-  // as "Excluded by 'noindex' tag". The page component below runs the same
-  // permanentRedirect() before any HTML streams, producing a real HTTP 308.
-  // Return bare, noindex metadata here as a safety net for the race.
-  const { result } = routeControl;
-
-  if (!('product' in result)) {
-    return CANONICAL_PRODUCT_REDIRECT_METADATA;
-  }
-
-  const { product, merchant, categoryMismatch, needsValuesRedirect } = result;
-
-  if (categoryMismatch || needsValuesRedirect) {
-    return CANONICAL_PRODUCT_REDIRECT_METADATA;
-  }
-
-  const resolvedSearchParams = searchParams ? await searchParams : undefined;
-
-  if (
-    resolvedSearchParams &&
-    shouldRedirectVariantSelectionParams(product, resolvedSearchParams)
-  ) {
-    return CANONICAL_PRODUCT_REDIRECT_METADATA;
-  }
-
-  const baseUrl = buildStoreUrl(merchant);
-  return buildCategoryProductMetadata({
-    baseUrl,
-    merchant,
-    product,
-    searchParams: resolvedSearchParams,
-    storeSlug: slug,
-  });
+export function generateMetadata(props: PageProps): Promise<Metadata> {
+  return resolveCategoryProductPageMetadata(props);
 }
 
 interface CategoryProductPageContentProps {
@@ -425,7 +305,7 @@ async function getRenderableCategoryProductResult({
   const resolvedSearchParams = await searchParams;
   if (!('product' in result)) {
     permanentRedirect(
-      getRedirectTargetPath(
+      getCategoryProductRedirectTargetPath(
         slug,
         result.legacyRedirectTarget,
         resolvedSearchParams
@@ -440,11 +320,15 @@ async function getRenderableCategoryProductResult({
   // 2. If the URL category doesn't match the product's actual category -> Redirect
   if (categoryMismatch || needsValuesRedirect) {
     permanentRedirect(
-      getRedirectTargetPath(slug, product, resolvedSearchParams)
+      getCategoryProductRedirectTargetPath(slug, product, resolvedSearchParams)
     );
   }
 
-  redirectInvalidVariantSelectionParams(slug, product, resolvedSearchParams);
+  redirectInvalidCategoryProductVariantParams(
+    slug,
+    product,
+    resolvedSearchParams
+  );
 
   return { merchant, product, resolvedSearchParams };
 }
@@ -484,6 +368,10 @@ async function CategoryProductPageContent({
     searchParams,
     productResultPromise,
   });
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
 
   const baseUrl = buildStoreUrl(merchant);
   const renderableProduct: Product = {
@@ -544,6 +432,7 @@ async function CategoryProductPageContent({
     });
   const productPage = await renderTemplateProductPage({
     currency: currencyConfig,
+    merchant: toTemplateMerchantData(merchant),
     product: renderableProduct,
     renderMode,
     serverPrimaryDetails: (
@@ -595,6 +484,10 @@ export default async function CategoryProductPage({
       notFound();
     }
 
+    if (isStorefrontUnpublished(merchant)) {
+      return null;
+    }
+
     return renderCategoryProductNotFoundContent(slug);
   }
 
@@ -610,8 +503,7 @@ export default async function CategoryProductPage({
   const preloadedProductResourceKeyPromise =
     resolveKnownOgaBasseyPdpProductPreload(
       knownOgaBasseyProductPreload,
-      routeControlPromise,
-      searchParams
+      routeControlPromise
     );
   const routeControl = await routeControlPromise;
 
@@ -622,15 +514,23 @@ export default async function CategoryProductPage({
       notFound();
     }
 
+    if (isStorefrontUnpublished(merchant)) {
+      return null;
+    }
+
     return renderCategoryProductNotFoundContent(slug);
   }
 
   const { result: productResult, loadProductResult } = routeControl;
-  const resolvedSearchParams = await searchParams;
+
+  if (isStorefrontUnpublished(productResult.merchant)) {
+    return null;
+  }
 
   if (!('product' in productResult)) {
+    const resolvedSearchParams = await searchParams;
     permanentRedirect(
-      getRedirectTargetPath(
+      getCategoryProductRedirectTargetPath(
         slug,
         productResult.legacyRedirectTarget,
         resolvedSearchParams
@@ -642,8 +542,9 @@ export default async function CategoryProductPage({
     productResult;
 
   if (categoryMismatch || needsValuesRedirect) {
+    const resolvedSearchParams = await searchParams;
     permanentRedirect(
-      getRedirectTargetPath(slug, product, resolvedSearchParams)
+      getCategoryProductRedirectTargetPath(slug, product, resolvedSearchParams)
     );
   }
 
@@ -691,22 +592,12 @@ export default async function CategoryProductPage({
     ? resolveMerchantCurrencyConfig(merchant)
     : null;
   const commerceProduct = buildCriticalCommerceRouteProduct(product);
-  // Exact-offer deep links (?offer_id=) resolve against the hydrated
-  // active offers: the critical buy box prices from the matched offer
-  // and the server shell fallback converges on the same price so the
-  // two surfaces never diverge.
   const criticalRouteOffer = resolveCriticalRouteOffer({
     offers: commerceProduct.offers,
-    searchParams: resolvedSearchParams,
+    searchParams: EMPTY_SEARCH_PARAMS,
   });
   const criticalInitialVariantSelection = criticalProduct
-    ? seedCriticalRouteOfferCondition(
-        getInitialCriticalVariantSelection(
-          commerceProduct,
-          resolvedSearchParams
-        ),
-        criticalRouteOffer
-      )
+    ? getInitialCriticalVariantSelection(commerceProduct, EMPTY_SEARCH_PARAMS)
     : undefined;
   const selectedVariantProductImage = criticalProduct
     ? getInitialCriticalVariantSelectionPrimaryImage(
@@ -744,12 +635,6 @@ export default async function CategoryProductPage({
     : Promise.resolve<'' | `/${string}`>('');
   const productResultPromise = loadProductResult();
 
-  redirectInvalidVariantSelectionParams(
-    slug,
-    commerceProduct,
-    resolvedSearchParams
-  );
-  const resolvedSearchParamsPromise = Promise.resolve(resolvedSearchParams);
   const criticalCommerceContext = criticalProduct
     ? (() => {
         const rawVariantAttributes = (
@@ -767,14 +652,6 @@ export default async function CategoryProductPage({
           initialVariantSelection: criticalInitialVariantSelection,
           product: {
             ...criticalProduct,
-            // Converge the shell's static price/condition fallback on
-            // the pinned route offer (mirrors the client override).
-            ...(criticalRouteOffer.offerPrice != null
-              ? { price: criticalRouteOffer.offerPrice }
-              : null),
-            ...(criticalRouteOffer.offerCondition
-              ? { condition: criticalRouteOffer.offerCondition }
-              : null),
             variantCount,
           },
           variantAxes: getFirstViewportVariantAxes(
@@ -792,6 +669,7 @@ export default async function CategoryProductPage({
     <>
       {criticalCommerceContext ? (
         <OgabasseyPdpCriticalCommerceProvider
+          awaitingQuerySelectionSync
           cartProduct={criticalCommerceContext.cartProduct}
           currency={criticalCurrency ?? undefined}
           initialVariantSelection={
@@ -803,6 +681,15 @@ export default async function CategoryProductPage({
           variantAxisOptions={criticalCommerceContext.variantAxisOptions}
           variantCount={criticalCommerceContext.variantCount}
         >
+          <Suspense fallback={null}>
+            <CategoryProductQuerySynchronizer
+              basePreloadImage={pagePreloadProductImage}
+              canonicalSelection={criticalInitialVariantSelection}
+              commerceProduct={commerceProduct}
+              searchParams={searchParams}
+              slug={slug}
+            />
+          </Suspense>
           <OgabasseyPdpCriticalShell
             basePath={getCategoryProductBasePath(slug)}
             basePathPromise={criticalBasePathPromise}
@@ -820,7 +707,7 @@ export default async function CategoryProductPage({
             <CategoryProductPageContent
               renderMode="belowFold"
               slug={slug}
-              searchParams={resolvedSearchParamsPromise}
+              searchParams={searchParams}
               productResultPromise={productResultPromise}
             />
           </Suspense>
@@ -842,7 +729,7 @@ export default async function CategoryProductPage({
           <CategoryProductPageContent
             renderMode="full"
             slug={slug}
-            searchParams={resolvedSearchParamsPromise}
+            searchParams={searchParams}
             productResultPromise={productResultPromise}
           />
         </Suspense>

@@ -1,6 +1,8 @@
+import { BANK_CARD_OFFER_REFERENCE_PATTERN } from '@baci/shared/constants';
 import { router } from 'expo-router';
 import type { PaymentMethodType } from '@/components/checkout/PaymentMethodSelector';
 import type { WalletTransferFallback } from '@/components/checkout/wallet-transfer-fallback';
+import { deferredBankOfferCart } from '@/lib/deferred-bank-offer-cart';
 import { trackCheckoutPaymentStarted } from '@/services/analytics';
 import { OrderError, type OrderResponse } from '@/services/orders';
 import {
@@ -19,6 +21,7 @@ function trimmedOrEmpty(value: unknown): string {
 }
 
 export interface InitializeGatewayAndRouteParams {
+  checkoutCartIdentity?: string | null;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -36,6 +39,7 @@ export interface InitializeGatewayAndRouteParams {
 // and routes to the payment surface. payment_started is recorded only once
 // the provider initializes — never speculatively before this runs.
 export async function initializeGatewayAndRoute({
+  checkoutCartIdentity,
   customerEmail,
   customerName,
   customerPhone,
@@ -48,6 +52,7 @@ export async function initializeGatewayAndRoute({
   walletTransferFallback,
 }: InitializeGatewayAndRouteParams): Promise<void> {
   const isBankTransfer = selectedPayment === 'bank_transfer';
+  const validTrackingToken = trackingToken?.trim() ? trackingToken : undefined;
   const gateway = isBankTransfer ? 'paystack' : selectedPayment;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), PAYMENT_INIT_TIMEOUT_MS);
@@ -76,6 +81,9 @@ export async function initializeGatewayAndRoute({
           gateway,
           billing_address: { country: 'NG' },
           ...(isBankTransfer && { payment_type: 'dva' }),
+          ...(isBankTransfer && validTrackingToken
+            ? { tracking_token: validTrackingToken }
+            : {}),
         }),
       }
     );
@@ -145,6 +153,20 @@ export async function initializeGatewayAndRoute({
     );
   }
 
+  // A replay can reuse an older order whose cart snapshot is missing.
+  // Only a fresh checkout can bind its submitted cart to the reference.
+  if (
+    selectedPayment === 'paystack' &&
+    !orderResponse.idempotency?.replayed &&
+    checkoutCartIdentity &&
+    BANK_CARD_OFFER_REFERENCE_PATTERN.test(reference)
+  ) {
+    // The helper reports the storage failure and keeps gateway navigation available.
+    await deferredBankOfferCart
+      .remember(orderId, reference, checkoutCartIdentity)
+      .catch(() => undefined);
+  }
+
   // The provider initialized: record the start now, never speculatively.
   // Stamped with the issued reference so retried attempts for one order
   // reconcile at attempt level instead of producing identical starts.
@@ -175,7 +197,7 @@ export async function initializeGatewayAndRoute({
         bankName,
         accountNumber,
         accountName,
-        ...(trackingToken && { trackingToken }),
+        ...(validTrackingToken && { trackingToken: validTrackingToken }),
         ...(walletTransferFallback && { walletTransferFallback }),
       },
     });
@@ -194,7 +216,7 @@ export async function initializeGatewayAndRoute({
       // Canonical order total for revenue-accurate purchase reporting; the
       // gateway `amount` above is only the residual due after credits.
       orderTotal: String(orderResponse.order.total),
-      ...(trackingToken && { trackingToken }),
+      ...(validTrackingToken && { trackingToken: validTrackingToken }),
     },
   });
 }

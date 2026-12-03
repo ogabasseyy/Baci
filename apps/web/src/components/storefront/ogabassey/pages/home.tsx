@@ -1,8 +1,12 @@
 // Template preview
 import { LAUNCH_CAROUSEL_LIMIT } from '@baci/shared/storefront/launch-carousel';
+import { prioritizeSmartphoneProducts } from '@baci/shared/storefront/prioritize-smartphone-products';
 import type React from 'react';
 import { Suspense } from 'react';
+import type { CurrencyConfig } from '@/lib/currency';
 import { normalizeRouteBasePath } from '@/lib/routes';
+import { OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT } from '../config/products';
+import type { HomeGridProductSort } from '../components/build-home-grid-products-endpoint';
 import { buildLaunchSlides } from '../components/build-launch-slides';
 import { DeferredAdUnit } from '../components/deferred-ad-unit';
 import { HeroUtilityPanelGate } from '../components/hero-utility-panel-gate';
@@ -18,8 +22,12 @@ import type { Product } from '../types';
 // Define the expected props
 interface HomePageProps {
   basePath?: string;
+  merchantId?: string;
   storeSlug?: string;
+  currency?: CurrencyConfig;
+  homeSort?: HomeGridProductSort;
   products?: Product[];
+  totalProductCount?: number;
   /** Newly-released / pinned launch devices, newest-first, pre-selected upstream. */
   launchProducts?: Product[];
   categories?: { name: string; slug: string }[];
@@ -28,8 +36,12 @@ interface HomePageProps {
 
 export const OgabasseyHomePage: React.FC<HomePageProps> = ({
   basePath,
+  merchantId,
   storeSlug,
+  currency,
+  homeSort,
   products,
+  totalProductCount,
   launchProducts,
   renderHero = true,
 }) => {
@@ -46,6 +58,27 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
         LAUNCH_CAROUSEL_LIMIT
       )
     : [];
+  const canFetchRemoteFeed = Boolean(merchantId || storeSlug);
+  const prioritizedProducts = products
+    ? prioritizeSmartphoneProducts(products)
+    : undefined;
+  const initialProducts = canFetchRemoteFeed
+    ? prioritizedProducts?.slice(0, OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT)
+    : prioritizedProducts;
+  const resolvedTotalCount = canFetchRemoteFeed
+    ? typeof totalProductCount === 'number'
+      ? Math.max(totalProductCount, prioritizedProducts?.length ?? 0)
+      : prioritizedProducts?.length
+    : prioritizedProducts?.length;
+  const remainingProductIds =
+    canFetchRemoteFeed &&
+    merchantId &&
+    prioritizedProducts &&
+    prioritizedProducts.length > OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT
+      ? prioritizedProducts
+          .slice(OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT)
+          .map((product) => String(product.id))
+      : undefined;
 
   return (
     <>
@@ -77,15 +110,22 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
       >
         <HomeProductGridGate
           basePath={routeBasePath}
+          currency={currency}
+          homeSort={homeSort}
+          merchantId={merchantId}
+          remainingProductIds={remainingProductIds}
           storeSlug={storeSlug}
-          products={products}
-          initialDisplayCount={8}
-          inlineAdBreakpoints={[12, 24]}
+          products={initialProducts}
+          totalProductCount={resolvedTotalCount}
+          initialDisplayCount={OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT}
+          inlineAdBreakpoints={[8, 16, 24]}
           fallback={
             <HomeProductGridStaticFallback
               basePath={routeBasePath}
-              products={products}
-              initialDisplayCount={8}
+              products={initialProducts}
+              totalProductCount={resolvedTotalCount}
+              initialDisplayCount={OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT}
+              inlineAdBreakpoints={[8, 16, 24]}
             />
           }
         />
@@ -98,6 +138,8 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
       <div className="max-w-[1400px] mx-auto px-4 md:px-6 py-4">
         <DeferredAdUnit
           activateOnInteraction
+          activateOnScroll
+          deferInteractionActivationUntilNextPaint
           placementKey="HOMEPAGE_STRIP"
           bootDelayMs={HOMEPAGE_STRIP_AD_BOOT_DELAY_MS}
           timeoutMs={0}

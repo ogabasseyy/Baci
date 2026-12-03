@@ -5,6 +5,7 @@ import {
   sanitizePhone,
   sanitizeText,
 } from '@/lib/sanitize-core';
+import { billingCompanyNameSchema } from './billing-company-name';
 import { orderDeliveryMetadataSchema } from './checkout-delivery-metadata';
 import { optionalVariantNameSchema } from './optional-variant-name-schema';
 import { optionalVoucherTokenSchema } from './optional-voucher-token-schema';
@@ -171,6 +172,10 @@ const orderCreateSchemaBase = z
       .string()
       .min(1)
       .transform((val) => sanitizeText(val)),
+    bank_card_offer_id: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]{1,63}$/)
+      .optional(),
     payment_status: z.string().default('unpaid'),
     shipping_status: z.string().default('pending'),
     shipping_address: orderShippingAddressSchema.optional(),
@@ -182,6 +187,7 @@ const orderCreateSchemaBase = z
       .string()
       .optional()
       .transform((val) => (val ? sanitizeText(val) : val)),
+    billing_company_name: billingCompanyNameSchema,
     ad_tracking: z
       .looseObject({
         fbp: z.string().optional(),
@@ -243,6 +249,20 @@ const orderCreateSchemaBase = z
   })
   .and(orderDeliveryMetadataSchema)
   .superRefine((data, ctx) => {
+    if (data.payment_method === 'bank_card_offer' && !data.bank_card_offer_id) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'A bank card offer ID is required for this payment method',
+        path: ['bank_card_offer_id'],
+      });
+    }
+    if (data.bank_card_offer_id && data.payment_method !== 'bank_card_offer') {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'A bank card offer requires bank card offer payment',
+        path: ['bank_card_offer_id'],
+      });
+    }
     if (!data.use_savings_credit) {
       return;
     }

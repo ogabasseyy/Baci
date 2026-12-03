@@ -18,6 +18,7 @@ interface AppDialogModalProps {
   keyboardAware?: boolean;
   keyboardVerticalOffset?: number;
   onClose: () => void;
+  scrollEnabled?: boolean;
   visible: boolean;
 }
 
@@ -28,6 +29,7 @@ export function AppDialogModal({
   keyboardAware = false,
   keyboardVerticalOffset = SPACING['2xl'],
   onClose,
+  scrollEnabled = false,
   visible,
 }: AppDialogModalProps) {
   const { colors } = useTheme();
@@ -64,7 +66,7 @@ export function AppDialogModal({
             align="center"
             contentContainerStyle={styles.keyboardContent}
             keyboardVerticalOffset={keyboardVerticalOffset}
-            scrollEnabled={false}
+            scrollEnabled={scrollEnabled}
             style={styles.keyboardContainer}
           >
             <Pressable

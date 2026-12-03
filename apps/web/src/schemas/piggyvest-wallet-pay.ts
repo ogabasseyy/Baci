@@ -151,6 +151,9 @@ export const piggyvestWalletPaySchemas = {
   reserveRows: oneResultRow(reserveResult),
   issuedRows: oneResultRow(issuedBinding.nullable()),
   manageRows: oneResultRow(z.boolean()),
+  vtuDeliveryRows: oneResultRow(
+    z.enum(['success', 'failed', 'processing', 'mismatch'])
+  ),
   statusRows: oneResultRow(paymentStatus.nullable()),
   forPurchaseRows: oneResultRow(
     z
@@ -161,6 +164,15 @@ export const piggyvestWalletPaySchemas = {
       .nullable()
   ),
   claimRows: oneResultRow(claimResult),
+  petrockFailRows: oneResultRow(
+    z.union([
+      z.strictObject({
+        status: z.enum(['refund_owed', 'duplicate']),
+        operationId: z.uuid(),
+      }),
+      z.strictObject({ status: z.enum(['none', 'not_found', 'conflict']) }),
+    ])
+  ),
   finishRows: oneResultRow(
     z.enum(['fulfilled', 'refund_owed', 'duplicate', 'conflict'])
   ),

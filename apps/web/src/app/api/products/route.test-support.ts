@@ -19,7 +19,10 @@ vi.mock('next/cache', () => ({
   revalidatePath: vi.fn(),
   revalidateTag: vi.fn(),
 }));
-vi.mock('@/lib/cache-revalidation', () => ({ revalidateProducts: vi.fn() }));
+vi.mock('@/lib/cache-revalidation', () => ({
+  revalidateProductSlugs: vi.fn().mockReturnValue(true),
+  revalidateProducts: vi.fn().mockReturnValue(true),
+}));
 
 const mockScheduleStorefrontProductPurge = vi.fn();
 const mockGenerateProductSlug = vi.hoisted(() =>
@@ -40,6 +43,15 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
     Promise.resolve(productRouteTestState.merchantContext.current)
   ),
 }));
+vi.mock('@/lib/merchant-feature-gates', async () => {
+  const actual = await vi.importActual<
+    typeof import('@/lib/merchant-feature-gates')
+  >('@/lib/merchant-feature-gates');
+  return {
+    ...actual,
+    requireProductCreationAccess: vi.fn().mockResolvedValue(null),
+  };
+});
 vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: vi.fn(() =>
     Promise.resolve({

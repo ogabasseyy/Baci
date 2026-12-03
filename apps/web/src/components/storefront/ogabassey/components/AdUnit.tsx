@@ -16,6 +16,7 @@ import {
   ensureGoogleTag,
 } from './google-ad-bootstrap';
 import { resolveAdSlotId } from './resolve-ad-slot-id';
+import { useGptSlotRefresh } from './use-gpt-slot-refresh';
 
 // GPT teardown must run before React removes the slot element, but this client
 // component is also pre-rendered by Next.js. Keep the ordering guarantee in
@@ -58,6 +59,7 @@ export const AdUnit: React.FC<AdUnitProps> = ({
   const listenerCleanupsRef = useRef<Array<() => void>>([]);
   const slotLifecycleRef = useRef(0);
   const slotRestoreNeededRef = useRef(false);
+  const bootAbortControllerRef = useRef<AbortController | null>(null);
   const [isAdLoaded, setIsAdLoaded] = useState(false);
   const [shouldLoadSlot, setShouldLoadSlot] = useState(
     loadStrategy === 'immediate'
@@ -159,27 +161,25 @@ export const AdUnit: React.FC<AdUnitProps> = ({
       return;
     }
 
+    const controller = new AbortController();
+    bootAbortControllerRef.current = controller;
+    const isSlotStale = () =>
+      isDisposed ||
+      lifecycle !== slotLifecycleRef.current ||
+      !isActiveRef.current ||
+      definedSlots.has(id);
+
     const cancelActivationGate = runWhenPageActivated(() => {
-      void ensureGoogleAdManagerBoot()
+      void ensureGoogleAdManagerBoot({ signal: controller.signal })
         .then(() => {
-          if (
-            isDisposed ||
-            lifecycle !== slotLifecycleRef.current ||
-            !isActiveRef.current ||
-            definedSlots.has(id)
-          ) {
+          if (isSlotStale()) {
             return;
           }
 
           const googletag = ensureGoogleTag();
 
           googletag.cmd.push(() => {
-            if (
-              isDisposed ||
-              lifecycle !== slotLifecycleRef.current ||
-              !isActiveRef.current ||
-              definedSlots.has(id)
-            ) {
+            if (isSlotStale()) {
               return;
             }
 
@@ -209,12 +209,16 @@ export const AdUnit: React.FC<AdUnitProps> = ({
           });
         })
         .catch(() => {
-          setIsAdLoaded(false);
+          if (!isDisposed) {
+            setIsAdLoaded(false);
+          }
         });
     });
 
     return () => {
       isDisposed = true;
+      controller.abort();
+      if (bootAbortControllerRef.current === controller) bootAbortControllerRef.current = null;
       cancelActivationGate();
     };
   }, [
@@ -240,6 +244,8 @@ export const AdUnit: React.FC<AdUnitProps> = ({
     return () => {
       slotLifecycleRef.current += 1;
       slotRestoreNeededRef.current = true;
+      bootAbortControllerRef.current?.abort();
+      bootAbortControllerRef.current = null;
       // Cleanup only on unmount or placement changes. Carousel visibility changes
       // should keep an already loaded GPT slot mounted.
       const slotToDestroy = slotRef.current;
@@ -259,21 +265,12 @@ export const AdUnit: React.FC<AdUnitProps> = ({
     };
   }, [config, configId]);
 
-  // Effect to handle manual refresh triggers
-  useEffect(() => {
-    if (!config || !isActive || !slotRef.current || !window.googletag?.pubads) {
-      return;
-    }
-
-    // Check if we have a refresh trigger and a valid slot
-    const slot = slotRef.current;
-
-    if (refreshKey && slot) {
-      window.googletag.cmd.push(() => {
-        window.googletag.pubads().refresh([slot]);
-      });
-    }
-  }, [refreshKey, config, isActive]);
+  useGptSlotRefresh({
+    config,
+    isActive,
+    refreshKey,
+    slotRef,
+  });
 
   if (!config || !configId) return null;
 

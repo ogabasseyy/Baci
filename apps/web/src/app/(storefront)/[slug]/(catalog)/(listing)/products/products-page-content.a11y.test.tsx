@@ -35,18 +35,16 @@ vi.mock('next/link', () => ({
     href: string;
   }) => <a href={href}>{children}</a>,
 }));
-vi.mock('next/image', () => ({
-  default: ({
+vi.mock('@/components/storefront/cdn-format-image', () => ({
+  CdnFormatImage: ({
     alt,
     src,
-    fill: _fill,
-    priority: _priority,
+    maxSrcSetWidth: _maxSrcSetWidth,
     ...props
   }: React.ImgHTMLAttributes<HTMLImageElement> & {
-    fill?: boolean;
-    priority?: boolean;
+    maxSrcSetWidth?: number;
   }) => (
-    // biome-ignore lint/performance/noImgElement: test mock for next/image
+    // biome-ignore lint/performance/noImgElement: test mock for CdnFormatImage
     <img alt={alt} src={typeof src === 'string' ? src : ''} {...props} />
   ),
 }));
@@ -95,7 +93,10 @@ vi.mock('@/lib/storefront-path-prefix', () => ({
   getStorefrontPathPrefix: (...args: unknown[]) =>
     mockGetStorefrontPathPrefix(...args),
 }));
-vi.mock('@/lib/validation', () => ({ isValidMerchantIdentifier: () => true }));
+vi.mock('@/lib/validation', () => ({
+  isDomainIdentifier: (value: string) => value.includes('.'),
+  isValidMerchantIdentifier: () => true,
+}));
 
 const { ProductsPageContent } = await import('./products-page-content');
 
@@ -141,7 +142,7 @@ describe('ProductsPageContent accessibility & heading outline semantics', () => 
     mockGetStorefrontPathPrefix.mockReturnValue('');
 
     const page = await ProductsPageContent({
-      params: Promise.resolve({ slug: 'ogabassey' }),
+      params: Promise.resolve({ slug: 'ogabassey.com' }),
       searchParams: Promise.resolve({ page: '1' }),
     });
 

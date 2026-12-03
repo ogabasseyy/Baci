@@ -3,54 +3,48 @@ import { storefrontRouteSegments } from '@/config/storefront-route-segments';
 import type { CustomDomainContext } from '@/lib/proxy/custom-domain-context';
 import { isValidSubdomain } from '@/lib/proxy/host';
 import { normalizeStorefrontTermsAliasPath } from '@/lib/proxy/terms-redirects';
-
-export function getCustomDomainAliasPrefix(
-  method: string,
-  segments: string[]
-): string | null {
-  const prefix = segments[0]?.toLowerCase();
-  if (
-    !prefix ||
-    (method !== 'GET' && method !== 'HEAD') ||
-    segments[1]?.toLowerCase() === 'api' ||
-    !isValidSubdomain(prefix) ||
-    !storefrontRouteSegments.shouldStripRetiredSlugPrefix(
-      prefix,
-      segments.length
-    )
-  ) {
-    return null;
-  }
-  return prefix;
-}
+import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 
 /** Applies custom-domain slug-prefix canonicalization before API routing. */
-export function runCustomDomainAliasRouting(
+export async function runCustomDomainAliasRouting(
   request: NextRequest,
   pathname: string,
   context: CustomDomainContext
-): NextResponse | null {
-  const {
-    domain,
-    domainMerchantSlug,
-    domainPathSegments,
-    pathAliasCurrentSlug,
-  } = context;
+): Promise<NextResponse | null> {
+  const { domain, domainMerchantSlug, domainPathSegments } = context;
   const firstSegment = domainPathSegments[0];
-  const prefix = getCustomDomainAliasPrefix(request.method, domainPathSegments);
+  const isSafeMethod = request.method === 'GET' || request.method === 'HEAD';
+
   if (
-    !prefix ||
-    !domainMerchantSlug ||
-    prefix === domainMerchantSlug.toLowerCase() ||
-    pathAliasCurrentSlug?.toLowerCase() !== domainMerchantSlug.toLowerCase()
+    domainMerchantSlug &&
+    firstSegment &&
+    domainPathSegments[1]?.toLowerCase() !== 'api' &&
+    isSafeMethod
   ) {
-    return null;
+    const aliasPrefix = firstSegment.toLowerCase();
+    if (
+      aliasPrefix !== domainMerchantSlug.toLowerCase() &&
+      isValidSubdomain(aliasPrefix) &&
+      storefrontRouteSegments.shouldStripRetiredSlugPrefix(
+        aliasPrefix,
+        domainPathSegments.length
+      )
+    ) {
+      const currentSlug = await getCurrentSlugForAlias(aliasPrefix);
+      if (
+        currentSlug &&
+        currentSlug.toLowerCase() === domainMerchantSlug.toLowerCase()
+      ) {
+        const stripped = pathname.slice(`/${firstSegment}`.length) || '/';
+        return NextResponse.redirect(
+          `https://${domain}${normalizeStorefrontTermsAliasPath(stripped)}${request.nextUrl.search}`,
+          301
+        );
+      }
+    }
   }
-  const stripped = pathname.slice(`/${firstSegment}`.length) || '/';
-  return NextResponse.redirect(
-    `https://${domain}${normalizeStorefrontTermsAliasPath(stripped)}${request.nextUrl.search}`,
-    301
-  );
+
+  return null;
 }
 
 /** Canonicalizes a current slug prefix after machine-readable paths pass through. */

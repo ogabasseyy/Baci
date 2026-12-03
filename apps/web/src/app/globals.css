@@ -1,5 +1,6 @@
 @layer ui-sdk;
 @import 'tailwindcss';
+@import './(storefront)/storefront-theme-tokens.css';
 
 @config '../../tailwind.config.mjs';
 

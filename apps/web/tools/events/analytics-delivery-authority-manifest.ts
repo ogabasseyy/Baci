@@ -9,9 +9,9 @@ export const analyticsDeliveryAuthorityManifest = {
     eventPipelineAuthorityCutover.queueOnlyDeliveryActivated,
   authorityClosureHashes: {
     'apps/web/src/app/api/analytics/conversion/route.ts':
-      'ab0d2ea5784e8b349efd559786591bb9ae0f2a79617a80323d5881bb25bb0169',
+      '0382cfd476b65bb5ce3020387db2bc35623da13878d73f98c392336c8e23e74e',
     'apps/web/src/app/api/events/route.ts':
-      'a1ec09444503991598ccee27138400814a1b867bf83a9c1ae5e2d3eff92b72ad',
+      '6be2f0a7c5919446ba68568637340aa6e99225f3394deeb45bcb3f43da12d892',
     'apps/web/src/lib/analytics/fetch-analytics-platform-config.ts':
       '95cc62af2d374bfed4b9b89b5b745e2dbd4c34ada1f3a25cf0c398e3cb376c1e',
     'apps/web/src/lib/analytics/trusted-server-ad-platform-fanout.ts':
@@ -21,7 +21,7 @@ export const analyticsDeliveryAuthorityManifest = {
   },
   callerScopedRouteHashes: {
     'apps/web/src/app/api/analytics/ads/route.ts':
-      'dc74e421113d3447a816559282bcd0612c49d68d92403cafe5e9cb7001a35e50',
+      '5b988e74e349d2eb8178d1da9a06ed1d9105f52342b30279ed2ee399a5e74786',
     'apps/web/src/app/api/analytics/facebook-capi/route.ts':
       'd3f90424593ade0d945da79006044a1132779217e1144dc006056d9060f0715c',
     'apps/web/src/app/api/analytics/ga4/route.ts':

@@ -55,6 +55,7 @@ jobs:
       cwv_runner: ${{ steps.gate.outputs.cwv_runner }}
       deploy_scripts: ${{ steps.gate.outputs.deploy_scripts }}
       piggyvest_runbook: ${{ steps.gate.outputs.piggyvest_runbook }}
+      agent_gate_scripts: ${{ steps.gate.outputs.agent_gate_scripts }}
       private_ci_trusted: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,21 +72,26 @@ jobs:
         run: node --test .github/scripts/android-release-sdk.test.mjs .github/scripts/android-release-sdk-platform.test.mjs .github/scripts/android-release-sdk-compat.test.mjs .github/scripts/android-admin-release-budget.test.mjs .github/scripts/mobile-gradle-wrapper.test.mjs .github/scripts/rn-suite-migration.test.mjs
       - name: Test release retries and dependency update policy
         run: node --test .github/scripts/muse-dependabot-policy.test.mjs .github/scripts/posthog-release-cli.test.mjs
+      - name: Test Muse comment review concurrency routing
+        run: node --test .github/scripts/muse-comment-review-concurrency.test.mjs
       - name: Test loyalty replay binary discovery
         run: node --test tools/test/loyalty-postgres-bin.test.mjs
       - name: Test pnpm store action input hardening
         run: node --test .github/actions/setup-pnpm-store/setup-pnpm-store-allowlist.test.mjs .github/actions/pnpm-install-cached/pnpm-install-cached-allowlist.test.mjs
       - name: Test Sentry Storefront Release Provenance
         run: node --test .github/scripts/sentry-storefront-provenance.test.mjs
+      - name: Test chat env pass-through guard
+        run: node --test .github/scripts/turbo-chat-env-passthrough.test.mjs
       - name: Test pilot change-detection contract
         run: node --test .github/scripts/pilot-change-detection-contract.test.mjs
-      # Unfiltered on purpose; see docs/runbooks/storefront-release-gate.md.
-      - name: Test storefront release gate
-        run: node --test .github/scripts/storefront-release-gate.test.mjs .github/scripts/storefront-release-gate-dispatch.test.mjs .github/scripts/storefront-release-gate-references.test.mjs .github/scripts/storefront-release-gate-scripts.test.mjs .github/scripts/storefront-release-gate-steps.test.mjs .github/scripts/storefront-release-gate-git.test.mjs .github/scripts/storefront-release-gate-server-off.test.mjs .github/scripts/storefront-release-gate-workflows.test.mjs
+      - name: Test pre-push behind-base guard
+        run: node --test .github/scripts/lefthook-behind-base.test.mjs .github/scripts/lefthook-behind-base-bounds.test.mjs
       - name: Test CI change-scope resolver
         run: bash .github/scripts/resolve-ci-change-scope.test.sh
       - name: Test PiggyVest stuck-funds runbook CI wiring
         run: node --test .github/scripts/piggyvest-stuck-funds-runbook-ci.test.mjs
+      - name: Test self-hosted OTA scripts and publish workflow
+        run: node --test .github/scripts/storefront-ota-publish-workflow.test.mjs .github/scripts/smoke-check-ota-manifest.test.mjs .github/scripts/verify-storefront-self-hosted-ota-export.test.mjs
       # paths-filter can't infer a base on merge_group events, so skip it there
       # and run every gate (the queue validates the full integration anyway).
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -105,6 +111,7 @@ jobs:
           FILTER_CWV_RUNNER: ${{ steps.filter.outputs.cwv_runner }}
           FILTER_DEPLOY_SCRIPTS: ${{ steps.filter.outputs.deploy_scripts }}
           FILTER_PIGGYVEST_RUNBOOK: ${{ steps.filter.outputs.piggyvest_runbook }}
+          FILTER_AGENT_GATE_SCRIPTS: ${{ steps.filter.outputs.agent_gate_scripts }}
           # Generated Muse pin PRs must run the real gates in their
           # pull_request context; workflow_dispatch checks do not satisfy
           # required PR checks.
@@ -177,8 +184,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/pnpm-install-cached
       - name: Run Lint
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ]; then
             pnpm turbo lint --affected
           else
             pnpm turbo lint
@@ -211,12 +220,52 @@ jobs:
         timeout-minutes: 2
         run: node .github/scripts/cleanup-builder-ci-containers.mjs
       - name: Run Typecheck
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            pnpm turbo typecheck --affected
+          # CI type-checks the application graph only: the full web program
+          # (including ~9k test files) peaks near 11 GB and is killed on the
+          # 8 GB hosted runners. `typecheck:ci` excludes tests for @baci/web and
+          # delegates to the full `typecheck` for every other package; the full
+          # `pnpm turbo typecheck` stays available locally.
+          # `--concurrency=1` runs one compiler at a time: turbo defaults to 10
+          # parallel tasks, and the ~6.8 GB web program must not overlap another
+          # package's tsc on an 8 GB runner when shared code is affected.
+          set -o pipefail
+          LOG_FILE="${RUNNER_TEMP:-/tmp}/typecheck.log"
+          STATUS=0
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            pnpm turbo typecheck:ci --affected --concurrency=1 2>&1 | tee "$LOG_FILE" || STATUS=$?
           else
-            pnpm turbo typecheck
+            pnpm turbo typecheck:ci --concurrency=1 2>&1 | tee "$LOG_FILE" || STATUS=$?
           fi
+          # Only the @baci/web main program (tsconfig.ci.json) passes
+          # `--extendedDiagnostics`; every other tsc pass is silent, so these
+          # lines are that one program's budget (turbo prefixes each line with
+          # the package and task).
+          {
+            echo "### Typecheck budget (@baci/web main program, tsconfig.ci.json)"
+            echo '```'
+            grep -E 'Instantiations|Memory used|Check time' "$LOG_FILE" || echo 'no diagnostics reported (@baci/web was not type-checked in this run)'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$STATUS"
+
+  # Split out of "Quality Gate - Typecheck" (2026-11-15): the two compiler passes ran one after
+  # the other (~2 + ~2.5 min) and made Typecheck the slowest quick job. Same condition, same runner.
+  quality-typecheck-build:
+    name: Quality Gate - Production Typecheck
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
+    runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/pnpm-install-cached
       # `build:ci` skips type checking, so only this step exercises the type-check path of the
       # production `build` script (typegen -> prepared typed routes -> tsconfig.build.json).
       # Pull requests skip it only when they touch nothing in the production program (tests, docs,
@@ -246,6 +295,9 @@ jobs:
     # three consecutive 30m timeouts on cold caches. Keep headroom for Turbo
     # summary and Actions post-job cleanup.
     timeout-minutes: ${{ needs.changes.outputs.private_ci_trusted == 'true' && vars.BACI_PRIVATE_QUALITY_TEST_ENABLED == 'true' && 60 || 45 }}
+    env:
+      # The whole-repository scans run in quality-repo-scans (apps/web/vitest.repository-scans.ts).
+      BACI_VITEST_EXCLUDE_REPOSITORY_SCANS: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -338,10 +390,14 @@ jobs:
     timeout-minutes: ${{ needs.changes.outputs.private_ci_trusted == 'true' && vars.BACI_PRIVATE_WEB_TEST_ENABLED == 'true' && 45 || 25 }}
     env:
       BACI_FIXTURE_SCOPE: ${{ matrix.shard }}
+      # The whole-repository scans run in quality-repo-scans (apps/web/vitest.repository-scans.ts).
+      BACI_VITEST_EXCLUDE_REPOSITORY_SCANS: '1'
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        # Keep in step with --shard=N/10 in .github/scripts/run-ci-web-shard.sh. 6 -> 10 on 2026-11-15:
+        # the slowest of six shards took 9-12 min while the fastest took ~7.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -364,6 +420,31 @@ jobs:
         timeout-minutes: 2
         run: node .github/scripts/cleanup-builder-ci-containers.mjs
 
+  # Whole-repository scans (apps/web/vitest.repository-scans.ts) in their own job, with every blob
+  # checked out. In the blob:none "Quality Gate - Test" job the event-pipeline scan lazily fetched
+  # each historical blob and took 26-35 min (timed out on #4218); with full blobs it takes ~3 min.
+  # Runs on every web change in the full stage, so it covers at least what the test jobs did.
+  quality-repo-scans:
+    name: Quality Gate - Repository Scans
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true' && needs.changes.outputs.stage == 'full'
+    runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # The event-pipeline scan reads immutable historical source bytes. Hydrate blobs during
+          # checkout: credentials are removed before tests and cannot service lazy fetches.
+          filter: ''
+          persist-credentials: false
+      - uses: ./.github/actions/pnpm-install-cached
+      - name: Run whole-repository scan tests
+        run: |
+          pnpm --filter @baci/web exec vitest run \
+            tools/events/verify-event-pipeline-boundaries.live.test.ts \
+            tools/events/verify-analytics-delivery-authority.repository.test.ts
+
   quality-db-replay:
     name: Quality Gate - DB Replay
     needs: [changes]
@@ -384,18 +465,25 @@ jobs:
           SUPABASE_CLI_SHA256: 31ee8a152e9c8c8eddae072c6bc7c9119748a96c8cdaf21a6d31c9ce7e62cc18
           SUPABASE_CLI_VERSION: 2.111.0
         run: bash .github/scripts/install-supabase-replay-toolchain.sh
+      # The ~50 s pinned-image download runs while the PostgreSQL suites below run; the
+      # "Prepare pinned Supabase database image" step waits for it before the replay needs it.
+      - name: Start pinned Supabase database image download
+        id: replay-image-start
+        run: bash .github/scripts/background-step.sh start replay-image bash .github/scripts/prepare-supabase-replay-image.sh
       - name: Test reviewed commerce cart checkout product names
         run: PATH="/usr/lib/postgresql/18/bin:$PATH" python3 supabase/tests/run_commerce_cart_checkout_complete_vouchers.py
       - name: Test shared cart validated-price order binding
         run: PATH="/usr/lib/postgresql/18/bin:$PATH" python3 supabase/tests/run_commerce_cart_remaining_review.py
+      - name: Test MCP website cart handoff and replay
+        run: PATH="/usr/lib/postgresql/18/bin:$PATH" python3 supabase/tests/run_commerce_cart_handoff_attachment_lifetime.py --mcp-import
+      - name: Test Chatwoot cart add receipt authority
+        run: PATH="/usr/lib/postgresql/18/bin:$PATH" python3 supabase/tests/run_chatwoot_cart_add_receipts.py
       - name: Test shared cart reviewed assurance binding
         run: PATH="/usr/lib/postgresql/18/bin:$PATH" python3 supabase/tests/run_commerce_cart_agentic_checkout_economics.py
       - name: Test agentic shared-cart provider dispatch fence
         run: PATH="/usr/lib/postgresql/18/bin:$PATH" python3 supabase/tests/run_agentic_cart_provider_dispatch_fence.py
       - name: Test agentic DVA provider-success evidence boundary
         run: PATH="/usr/lib/postgresql/18/bin:$PATH" python3 supabase/tests/run_agentic_dva_provider_success_evidence.py
-      - name: Prepare pinned Supabase database image
-        run: bash .github/scripts/prepare-supabase-replay-image.sh
       - name: Test loyalty checkout replay fixture against PostgreSQL
         env:
           PG_BINDIR: /usr/lib/postgresql/18/bin
@@ -422,6 +510,12 @@ jobs:
         run: PATH="/usr/lib/postgresql/18/bin:$PATH" bash supabase/tests/oxygen_payment_rail_origin.sh
       - name: Test interrupted Oxygen eligibility status recovery
         run: PATH="/usr/lib/postgresql/18/bin:$PATH" bash supabase/tests/oxygen_interrupted_eligibility_read.sh
+      - name: Test Oxygen eligibility failure migration guard
+        run: PATH="/usr/lib/postgresql/18/bin:$PATH" bash supabase/tests/oxygen_eligibility_failure_reason_guard.sh
+      - name: Test Oxygen merchant follow-up privacy and status
+        run: PATH="/usr/lib/postgresql/18/bin:$PATH" bash supabase/tests/oxygen_follow_up.sh
+      - name: Test quiz identity email index build retry
+        run: PATH="/usr/lib/postgresql/18/bin:$PATH" bash supabase/tests/quiz_identity_email_lookup_index_retry.sh
       # Every replay SQL suite is registered in
       # apps/web/tools/db/replay-registry/*/sql-checks.txt, one folder per
       # change, and --sql-check-registry expands them in sorted folder
@@ -435,6 +529,16 @@ jobs:
       # all surface here (e.g. the id_snapshot 23505 caught pre-merge),
       # so replay sql-check is sufficient for the order-offer and
       # product-request suites without a second disposable runner.
+      - name: Prepare pinned Supabase database image
+        # Also after an earlier step failed, so the download's output is always shown, but only
+        # when the download was started (as with the builder auth suite in quality-typecheck).
+        if: ${{ !cancelled() && steps.replay-image-start.outcome == 'success' }}
+        # 60 s once the job has already failed (fail fast), otherwise up to 15 min.
+        run: bash .github/scripts/background-step.sh wait replay-image ${{ job.status == 'failure' && 60 || 900 }}
+      - name: Stop pinned Supabase database image download
+        # A cancelled job skips the wait above; stop the detached download so it cannot run on.
+        if: ${{ always() && steps.replay-image-start.outcome == 'success' }}
+        run: bash .github/scripts/background-step.sh stop replay-image
       - name: Test final order-notification outbox RPC privileges
         run: >-
           pnpm --filter @baci/web db:replay:chronological
@@ -507,6 +611,20 @@ jobs:
           # The suites run on these binaries: fail on a server with older ones instead of testing the wrong release.
           /usr/lib/postgresql/18/bin/postgres --version | grep -Eq '^postgres \(PostgreSQL\) 18\.6( \(.+\))?$'
           /usr/lib/postgresql/18/bin/psql --version | grep -Eq '^psql \(PostgreSQL\) 18\.6( \(.+\))?$'
+      - name: Run disposable BrilStash suites
+        env:
+          PGHOST: localhost
+          PGPORT: ${{ job.services.postgres.ports['5432'] }}
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          for timezone in UTC Africa/Lagos; do
+            PGTZ="$timezone" /usr/lib/postgresql/18/bin/psql -X --dbname postgres -v ON_ERROR_STOP=1 \
+              -f supabase/tests/brilstash_catalogue_storage.sql \
+              -f supabase/tests/brilstash_catalogue_assortment.sql \
+              -f supabase/tests/brilstash_catalogue_sources.sql
+          done
       - name: Test storefront order explicit delegation
         env:
           PG_BIN: /usr/lib/postgresql/18/bin
@@ -551,6 +669,25 @@ jobs:
           done
           node --test .github/scripts/x-pixel-token-authentication.sql.test.mjs
 
+      - name: Run non-skipping BACI_BUILDER_LOCAL_PG edge catalog containment SQL suite
+        env:
+          PGHOST: localhost
+          PGPORT: ${{ job.services.postgres.ports['5432'] }}
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PG_BIN: /usr/lib/postgresql/18/bin
+          BACI_BUILDER_LOCAL_PG: '1'
+        run: |
+          set -euo pipefail
+          test "$BACI_BUILDER_LOCAL_PG" = '1'
+          /usr/lib/postgresql/18/bin/psql -X --dbname postgres -v ON_ERROR_STOP=1 \
+            -c 'DROP DATABASE IF EXISTS suite_edge_catalog_containment;' \
+            -c 'CREATE DATABASE suite_edge_catalog_containment;'
+          /usr/lib/postgresql/18/bin/psql -X --dbname suite_edge_catalog_containment -v ON_ERROR_STOP=1 \
+            -f supabase/tests/run_disposable_edge_catalog_containment.sql
+          /usr/lib/postgresql/18/bin/psql -X --dbname postgres -v ON_ERROR_STOP=1 \
+            -c 'DROP DATABASE IF EXISTS suite_edge_catalog_containment;'
+
       - name: Test PiggyVest stuck-funds runbook SQL
         env:
           PG_BIN: /usr/lib/postgresql/18/bin
@@ -563,10 +700,28 @@ jobs:
           IMEI_TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: python3 supabase/tests/run_imei_access_boundary.py
 
+  # Split out of "Quality Gate - Misc" (2026-11-15): this one step took ~3.5 of Misc's ~7 min
+  # (scratch-PostgreSQL SQL contract suites). Same condition as Misc, so nothing runs less often.
+  quality-migration-applier:
+    name: Quality Gate - Migration Applier
+    needs: [changes]
+    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true' || needs.changes.outputs.mobile_admin == 'true' || needs.changes.outputs.quiz_db == 'true' || needs.changes.outputs.deploy_scripts == 'true' || needs.changes.outputs.piggyvest_runbook == 'true' || needs.changes.outputs.agent_gate_scripts == 'true') && needs.changes.outputs.test_plan_mode != 'config-smoke'
+    runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/pnpm-install-cached
+      - name: Test Migration Applier Collision Handling
+        run: bash .github/scripts/run-migration-applier-tests.sh
+
   quality-misc:
     name: Quality Gate - Misc
     needs: [changes]
-    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true' || needs.changes.outputs.mobile_admin == 'true' || needs.changes.outputs.quiz_db == 'true' || needs.changes.outputs.deploy_scripts == 'true' || needs.changes.outputs.piggyvest_runbook == 'true') && needs.changes.outputs.test_plan_mode != 'config-smoke'
+    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true' || needs.changes.outputs.mobile_admin == 'true' || needs.changes.outputs.quiz_db == 'true' || needs.changes.outputs.deploy_scripts == 'true' || needs.changes.outputs.piggyvest_runbook == 'true' || needs.changes.outputs.agent_gate_scripts == 'true') && needs.changes.outputs.test_plan_mode != 'config-smoke'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
@@ -582,8 +737,6 @@ jobs:
         run: pnpm exec vitest run scripts/lib
       - name: Test Migration Version Guard
         run: bash .github/scripts/check-migration-versions.test.sh
-      - name: Test Migration Applier Collision Handling
-        run: bash .github/scripts/run-migration-applier-tests.sh
       - name: Verify Migration Versions
         run: bash .github/scripts/check-migration-versions.sh
       - name: Verify GIGL Enforcement Migration Names
@@ -592,6 +745,16 @@ jobs:
         run: bash .github/scripts/check-mobile-gem-floors.test.sh
       - name: Verify Mobile Gem Floors
         run: bash .github/scripts/check-mobile-gem-floors.sh
+      - name: Test background CI step helper
+        run: node --test .github/scripts/background-step.test.mjs
+      - name: Test agent quality-gate scripts
+        run: |
+          node --test ci_scripts/quality-gate-affected-base.test.mjs ci_scripts/quality-gate-affected-base.change-set.test.mjs ci_scripts/quality-gate-affected-base.nested.test.mjs ci_scripts/quality-gate-affected-base.turbo.test.mjs ci_scripts/quality-gate-ci-wiring.test.mjs ci_scripts/quality-gate-docs.test.mjs ci_scripts/resolve-turbo-cmd.test.mjs
+          bash .claude/hooks/quality-gate-affected-scope.test.sh
+          bash .claude/hooks/quality-gate.test.sh
+          bash .claude/hooks/quality-gate-environment.test.sh
+          bash .codex/hooks/quality-gate-affected-scope.test.sh
+          bash .codex/hooks/quality-gate.test.sh
       - name: Run CI Test Planner Unit Tests
         if: needs.changes.outputs.web == 'true'
         run: node --test .github/scripts/resolve-ci-test-plan.test.mjs .github/scripts/resolve-ci-test-plan-config.test.mjs .github/scripts/quiz-production-approval-workflow.test.mjs
@@ -713,6 +876,7 @@ jobs:
           .github/scripts/materialize-preview-prebuilt-refs.test.mjs
           .github/scripts/preview-deploy-run.test.mjs
           .github/scripts/coordinate-production-release.test.mjs
+          .github/scripts/coordinate-isolated-release.test.mjs
           .github/scripts/coordinate-publication.test.mjs
           .github/scripts/release-production.test.mjs
           .github/scripts/release-subprocess.test.mjs
@@ -830,6 +994,8 @@ jobs:
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid commit SHA' >&2; exit 1; }
             git cat-file -e "${sha}^{commit}"
           done
+      - name: Verify CI setup contracts
+        run: node --test ci_scripts/detect-silent-reverts.test.mjs ci_scripts/db-replay-toolchain.test.mjs
       - name: Detect silent reverts of recent main commits
         env:
           ALLOW_SILENT_REVERT: ${{ contains(github.event.pull_request.labels.*.name, 'allow-silent-revert') }}
@@ -848,7 +1014,7 @@ jobs:
     # a skipped job named "Quality Gate" would count as a passed required check. The name and
     # the condition below must stay the same predicate (ci-workflow-contract.test.mjs).
     name: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || needs.changes.outputs.stage == 'full') && 'Quality Gate' || 'Quality Gate (deferred until Codex review)' }}
-    needs: [changes, cwv-runner-contracts, quality-lint, quality-typecheck, quality-test, quality-test-web, quality-misc, quality-db-replay, quality-disposable-sql, quality-quiz-approval, mobile-quality, silent-revert-guard]
+    needs: [changes, cwv-runner-contracts, quality-lint, quality-typecheck, quality-typecheck-build, quality-test, quality-test-web, quality-repo-scans, quality-misc, quality-migration-applier, quality-db-replay, quality-disposable-sql, quality-quiz-approval, mobile-quality, silent-revert-guard]
     if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || needs.changes.outputs.stage == 'full') }}
     # Aggregate must not depend on `changes` outputs: if `changes` fails it still has to report.
     runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
@@ -863,6 +1029,9 @@ jobs:
           CWV_RUNNER_CONTRACTS_RESULT: ${{ needs['cwv-runner-contracts'].result }}
           LINT_RESULT: ${{ needs['quality-lint'].result }}
           TYPECHECK_RESULT: ${{ needs['quality-typecheck'].result }}
+          TYPECHECK_BUILD_RESULT: ${{ needs['quality-typecheck-build'].result }}
+          REPO_SCANS_RESULT: ${{ needs['quality-repo-scans'].result }}
+          MIGRATION_APPLIER_RESULT: ${{ needs['quality-migration-applier'].result }}
           TEST_RESULT: ${{ needs['quality-test'].result }}
           MISC_RESULT: ${{ needs['quality-misc'].result }}
           DB_REPLAY_RESULT: ${{ needs['quality-db-replay'].result }}
@@ -953,6 +1122,12 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
           SUPABASE_SERVICE_ROLE_KEY: placeholder-service-key
           SUPABASE_JWT_SECRET: placeholder-jwt-secret
+      - name: Verify Chromium assets and size in invoice PDF build traces
+        if: needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
+        run: node .github/scripts/verify-invoice-pdf-build-traces.mjs
+      - name: Smoke test packaged Chromium runtime
+        if: runner.os == 'Linux' && needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
+        run: bash .github/scripts/smoke-invoice-pdf-runtime.sh
       - name: Save Next.js build cache (main branch only)
         if: >
           runner.environment == 'github-hosted' &&

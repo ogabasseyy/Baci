@@ -3,14 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { ProductFixedOptions } from './product-fixed-options';
 
 describe('ProductFixedOptions', () => {
-  it('shows catalog configuration facts without creating fake selectable options', () => {
+  it('shows configuration facts from the critical cart projection without fake selectors', () => {
     render(
       <ProductFixedOptions
         variants={[
           {
             id: 'a',
-            product_id: 'product-id',
-            merchant_id: 'merchant-id',
             attributes: { ram: '6GB', storage: '128GB' },
             price_override: 100,
             stock_quantity: 2,

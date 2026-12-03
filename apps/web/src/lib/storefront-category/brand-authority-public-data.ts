@@ -2,6 +2,7 @@ import { cacheLife, cacheTag } from 'next/cache';
 import { readStorefrontMerchantSnapshot } from '@/lib/storefront-merchant-snapshot';
 import { unwrapStorefrontReadResultForCache } from '@/lib/storefront-read-result';
 import { createPublicClient } from '@/lib/supabase/public';
+import { buildResolvedMerchantScopeTags } from '@/lib/tenant-cache-tags';
 import { isValidMerchantIdentifier } from '@/lib/validation';
 
 export interface BrandAuthorityMerchant {
@@ -9,6 +10,7 @@ export interface BrandAuthorityMerchant {
   country?: string;
   custom_domain?: string;
   id: string;
+  is_published?: boolean;
   payout_currency: string;
   slug: string;
 }
@@ -56,6 +58,14 @@ async function getCachedMerchant(
   }
 
   cacheTag(`merchant-${merchant.slug}`);
+  cacheTag(
+    ...buildResolvedMerchantScopeTags({
+      id: merchant.id,
+      slug: merchant.slug,
+      custom_domain:
+        typeof row.custom_domain === 'string' ? row.custom_domain : null,
+    })
+  );
   return {
     business_name: merchant.business_name,
     country:
@@ -63,6 +73,9 @@ async function getCachedMerchant(
     custom_domain:
       typeof row.custom_domain === 'string' ? row.custom_domain : undefined,
     id: merchant.id,
+    ...(typeof merchant.is_published === 'boolean'
+      ? { is_published: merchant.is_published }
+      : {}),
     payout_currency:
       typeof merchant.payout_currency === 'string'
         ? merchant.payout_currency

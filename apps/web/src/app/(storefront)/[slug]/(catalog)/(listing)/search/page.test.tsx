@@ -65,6 +65,9 @@ describe('storefront search page metadata', () => {
       searchParams: Promise.resolve({ q: 'iphone 16' }),
     });
 
+    expect(metadata.description).toBe(
+      'Search results for "iphone 16" at Ogabassey.'
+    );
     expect(metadata.robots).toMatchObject({
       index: false,
       follow: true,
@@ -97,6 +100,7 @@ describe('storefront search page metadata', () => {
     });
 
     expect(metadata.title).toEqual({ absolute: 'Search | Ogabassey' });
+    expect(metadata.description).toBe('Search products at Ogabassey.');
     expect(metadata.alternates).toMatchObject({
       canonical: 'https://shop.example.ng/search',
     });

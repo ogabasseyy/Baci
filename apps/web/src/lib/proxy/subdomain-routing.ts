@@ -24,8 +24,10 @@ import {
 } from '@/lib/proxy/request-headers';
 import { applySecurityHeaders } from '@/lib/proxy/response-headers';
 import { resolveRetiredSlugRedirect } from '@/lib/proxy/retired-slug';
+import { STOREFRONT_METADATA_CACHE_NON_SEO_SEGMENTS } from '@/lib/proxy/routing-constants';
 import {
   getRouteType,
+  isBrilStashFeedPath,
   isPublicMachineReadablePath,
   matchesMainAppRoute,
   shouldPartitionStorefrontMetadataCache,
@@ -72,6 +74,18 @@ function annotateSubdomainTrace(subdomain: string, hostname: string): void {
   );
 }
 
+const TRUSTED_PLATFORM_COMMERCE_SEGMENTS = new Set([
+  ...STOREFRONT_METADATA_CACHE_NON_SEO_SEGMENTS,
+  'gift-cards',
+]);
+
+function isTrustedPlatformCommercePath(pathname: string): boolean {
+  const firstSegment = pathname.split('/').filter(Boolean)[0]?.toLowerCase();
+  return Boolean(
+    firstSegment && TRUSTED_PLATFORM_COMMERCE_SEGMENTS.has(firstSegment)
+  );
+}
+
 /** Runs the reserved-alias and storefront subdomain branches in their former order. */
 async function runSubdomainRoutingInternal(
   request: NextRequest,
@@ -80,7 +94,7 @@ async function runSubdomainRoutingInternal(
   userAgent: string,
   subdomain: string | null
 ): Promise<NextResponse | null> {
-  if (!subdomain) return null;
+  if (!subdomain || isBrilStashFeedPath(pathname)) return null;
   annotateSubdomainTrace(subdomain, hostname);
   if (RESERVED_SUBDOMAINS.has(subdomain) && !isLocalhost(hostname)) {
     if (pathname.startsWith('/api')) {
@@ -133,6 +147,7 @@ async function runSubdomainRoutingInternal(
   if (
     !isLocalhost(hostname) &&
     !pathname.startsWith('/api') &&
+    !isTrustedPlatformCommercePath(pathname) &&
     (request.method === 'GET' || request.method === 'HEAD')
   ) {
     const customDomain = await getCustomDomainForSlug(subdomain);
@@ -186,8 +201,9 @@ async function runSubdomainRoutingInternal(
     merchantIdentifier: subdomain,
   });
   if (preflight) return preflight;
+  const normalizedHostname = normalizeHostname(hostname);
   const url = request.nextUrl.clone();
-  url.pathname = `/${subdomain}${pathname}`;
+  url.pathname = `/${normalizedHostname}${pathname}`;
   if (
     shouldPartitionStorefrontMetadataCache(
       pathname,

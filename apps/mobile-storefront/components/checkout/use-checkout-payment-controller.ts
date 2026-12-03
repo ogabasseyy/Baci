@@ -22,18 +22,20 @@ import {
   getKlumpDisabledReason,
   shouldHideKlumpPaymentMethod,
 } from '@/lib/klump-checkout';
-import { isStoreCreditCompatiblePayment } from '@/lib/store-credit-compatible-payment';
 import type { WalletSelection } from '@/lib/wallet-payment-helpers';
 import type { useCartStore } from '@/stores/cart-store';
 import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
+import { computeCheckoutDisplayAndKlumpGateTotals } from './checkout-store-credit';
 import { isEligibleForWalletFundedBankTransfer } from './is-eligible-for-wallet-funded-bank-transfer';
 import { submitWalletTransferChecks } from './is-submit-wallet-transfer-held';
+import { useOxygenCheckoutAvailability } from './use-oxygen-checkout-availability';
 import { useRedvaultAvailability } from './use-redvault-availability';
 import { useTransferModeAtSelection } from './use-transfer-mode-at-selection';
 
 type CartItems = ReturnType<typeof useCartStore.getState>['items'];
 
 interface UseCheckoutPaymentControllerParams {
+  appliedDiscountCode?: string | null;
   assuranceFee: number;
   customerId?: string;
   customerPhone?: string | null;
@@ -42,12 +44,16 @@ interface UseCheckoutPaymentControllerParams {
   items: CartItems;
   merchantId: string;
   merchantSlug: string;
+  podEligible?: boolean;
+  podLoading?: boolean;
+  podReasonMessage?: string | null;
   step: CheckoutStep;
   subtotal: number;
   userId?: string;
 }
 
 export function useCheckoutPaymentController({
+  appliedDiscountCode,
   assuranceFee,
   customerId,
   customerPhone,
@@ -56,12 +62,20 @@ export function useCheckoutPaymentController({
   items,
   merchantId,
   merchantSlug,
+  podEligible = true,
+  podLoading = false,
+  podReasonMessage = null,
   step,
   subtotal,
   userId,
 }: UseCheckoutPaymentControllerParams) {
   const { data: paymentSettings } = useMerchantPaymentSettings();
-  const enabledPaymentMethods = getEnabledPaymentMethods(paymentSettings);
+  const oxygenAvailability = useOxygenCheckoutAvailability(items);
+  const rawMethods = getEnabledPaymentMethods(paymentSettings);
+  const enabledPaymentMethods =
+    podEligible && !podLoading
+      ? rawMethods
+      : rawMethods.filter((m) => m !== 'pay_on_delivery');
   const walletOrderAutoDebitEnabled = Boolean(
     paymentSettings?.paystack_enabled &&
       paymentSettings.wallet_paystack_dva_enabled &&
@@ -76,13 +90,12 @@ export function useCheckoutPaymentController({
     merchantId,
     userId,
   });
-  // Bound shared-cart orders have no REDVAULT path; offering it only
-  // defers a deterministic server rejection to submit time.
   const sharedCartEnabled = useNativeSharedCartStore((state) => state.enabled);
   const redvaultAvailable = redvaultAvailability && !sharedCartEnabled;
   const availablePaymentMethods: PaymentMethodType[] = Array.from(
     new Set<PaymentMethodType>([
       ...enabledPaymentMethods,
+      ...(oxygenAvailability.visible ? ['oxygen' as const] : []),
       ...(redvaultAvailable ? ['uba_redvault' as const] : []),
       'invoice',
       'payforme',
@@ -91,9 +104,8 @@ export function useCheckoutPaymentController({
   const [selectedPayment, setSelectedPaymentState] =
     useState<PaymentMethodType | null>(null);
   const [paymentTab, setPaymentTab] = useState<PaymentTab | null>(null);
-  const [walletSelection, setWalletSelection] = useState<
-    WalletSelection | undefined
-  >(undefined);
+  const [billingCompanyName, setBillingCompanyName] = useState('');
+  const [walletSelection, setWalletSelection] = useState<WalletSelection>();
   const [orderTotals, setOrderTotals] = useState<{
     total: number;
     taxAmount: number;
@@ -106,11 +118,9 @@ export function useCheckoutPaymentController({
     merchantSlug,
   });
   const walletQuery = useWallet();
-  // Orders spend the older balance: store credit for PiggyVest customers.
   const walletBalance = walletQuery.data?.wallet?.balance ?? 0;
   const piggyvestPossible = usePiggyvestPossible(merchantId);
   const verdictNow = usePiggyvestCapabilityNow(merchantId);
-  // A live ruling-out overrides a stale cached PiggyVest wallet (Codex).
   const walletIsStoreCredit =
     verdictNow !== false && isStoreCreditPurchaseCopy(walletQuery.data?.wallet);
 
@@ -120,28 +130,25 @@ export function useCheckoutPaymentController({
       transferMode.clearSelection();
     }
   };
-
   const transferMode = useTransferModeAtSelection(setSelectedPaymentState);
   const handleSelectPaymentMethod = (method: PaymentMethodType) => {
     transferMode.capture(method, walletFundedBankTransferOptionEnabled);
     setSelectedPaymentState(method);
     setPaymentTab(getPaymentTabForMethod(method));
   };
-
   const resetPaymentSelection = () => {
     transferMode.clearSelection();
     setPaymentTab(null);
   };
-
-  // Render-phase adjustment (react.dev): every branch converges, so React
-  // settles on a valid payment selection before commit.
+  // Render-phase adjustment: every branch converges before commit.
   const currentTabMethods = availablePaymentMethods.filter(
     (method) => paymentTab && getPaymentTabForMethod(method) === paymentTab
   );
   if (
     selectedPayment &&
     selectedPayment !== 'uba_redvault' &&
-    !availablePaymentMethods.includes(selectedPayment)
+    (!availablePaymentMethods.includes(selectedPayment) ||
+      (selectedPayment === 'oxygen' && oxygenAvailability.disabledReason))
   ) {
     transferMode.clearSelection();
   } else if (selectedPayment === 'uba_redvault' && !redvaultAvailable) {
@@ -158,11 +165,10 @@ export function useCheckoutPaymentController({
   useEffect(() => {
     const fetchTotals = async () => {
       try {
-        const taxRate = getMerchantTaxRate(paymentSettings);
         const result = await calculateCommerce('calculate_order', {
           subtotal,
           shippingFee: deliveryFee,
-          taxRate,
+          taxRate: getMerchantTaxRate(paymentSettings),
           assuranceFee,
         });
         setOrderTotals(result);
@@ -209,66 +215,60 @@ export function useCheckoutPaymentController({
             walletQuery.isRefetching ||
             walletQuery.isError)),
     });
-  const storeCreditCompatible = isStoreCreditCompatiblePayment({
-    paymentTab,
-    selectedPayment,
-  });
-  const liveSavingsSelectionForKlumpGate = savings.getLiveSavingsSelection({
-    isStoreCreditCompatible: storeCreditCompatible,
+  const {
+    liveSavingsSelectionForKlumpGate,
+    liveWalletSelectionForKlumpGate,
+    netPayableForKlumpGate,
+    stepDisplayTotal,
+  } = computeCheckoutDisplayAndKlumpGateTotals({
+    appliedDiscountCode,
+    assuranceFee,
+    checkoutSavingsBalance: savings.checkoutSavingsBalance,
+    deliveryFee,
+    getLiveSavingsSelection: savings.getLiveSavingsSelection,
     items,
-    orderTotal: total,
+    paymentTab,
+    savingsSelectionUse: savings.savingsSelection?.use === true,
+    selectedPayment,
+    step,
+    subtotal,
+    total,
+    walletBalance,
+    walletSelection,
   });
-  const walletResidualForKlumpGate = Math.max(
-    total - (liveSavingsSelectionForKlumpGate?.amount ?? 0),
-    0
-  );
-  const liveWalletSelectionForKlumpGate: WalletSelection | undefined =
-    walletSelection?.use === true && storeCreditCompatible
-      ? {
-          use: true,
-          amount: Math.max(
-            0,
-            Math.min(walletBalance, walletResidualForKlumpGate)
-          ),
-        }
-      : undefined;
-
-  const baseTotal =
-    step === 'review' ? total : subtotal + deliveryFee + assuranceFee;
-  const activeSavings =
-    storeCreditCompatible && savings.savingsSelection?.use === true
-      ? Math.min(savings.checkoutSavingsBalance, baseTotal)
-      : 0;
-  const baseResidualAfterSavings = Math.max(baseTotal - activeSavings, 0);
-  const activeWallet =
-    storeCreditCompatible && walletSelection?.use === true
-      ? Math.min(walletBalance, baseResidualAfterSavings)
-      : 0;
-  const stepDisplayTotal = Math.max(
-    baseTotal - activeSavings - activeWallet,
-    0
-  );
 
   return {
     availablePaymentMethods,
     displayTotal: stepDisplayTotal,
     handleSelectPaymentTab,
-    hiddenPaymentMethods: shouldHideKlumpPaymentMethod(paymentSettings, total)
+    hiddenPaymentMethods: shouldHideKlumpPaymentMethod(
+      paymentSettings,
+      netPayableForKlumpGate
+    )
       ? (['klump'] satisfies PaymentMethodType[])
       : [],
     klumpDisabledReason: getKlumpDisabledReason(
       paymentSettings,
-      total,
+      netPayableForKlumpGate,
       liveWalletSelectionForKlumpGate,
       liveSavingsSelectionForKlumpGate
     ),
+    oxygenDisabledReason: oxygenAvailability.disabledReason,
     orderTotals,
     paymentSettings,
     paymentTab,
+    podReasonMessage:
+      paymentSettings?.pay_on_delivery_enabled === true &&
+      !podLoading &&
+      !podEligible
+        ? podReasonMessage
+        : null,
     redvaultAvailable,
     resetPaymentSelection,
     savings,
     selectedPayment,
+    billingCompanyName,
+    setBillingCompanyName,
     setSelectedPayment: handleSelectPaymentMethod,
     setWalletSelection,
     total,

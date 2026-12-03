@@ -1,183 +1,259 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const GPT_SCRIPT_SRC = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
-const mockWaitForLcpWindowEnd = vi.fn(() => Promise.resolve());
-
-vi.mock('@/lib/posthog/wait-for-lcp', () => ({
-  waitForLcpWindowEnd: () => mockWaitForLcpWindowEnd(),
-}));
 
 async function loadBootstrap() {
   vi.resetModules();
-  return import('./google-ad-bootstrap');
+  const lifecycle = await import('./gpt-page-lifecycle');
+  const bootstrap = await import('./google-ad-bootstrap');
+  const schedule = await import('./schedule-gpt-load');
+  return { ...bootstrap, ...lifecycle, ...schedule };
 }
 
-function addLoadedGptScript() {
-  const script = document.createElement('script');
-  script.src = GPT_SCRIPT_SRC;
-  script.dataset.baciLoaded = 'true';
-  document.head.appendChild(script);
+function setDocumentPrerendering(value: boolean): void {
+  Object.defineProperty(document, 'prerendering', {
+    configurable: true,
+    value,
+  });
+}
+
+function setupMockGptRuntime() {
+  const pubAdsService = {
+    collapseEmptyDivs: vi.fn(),
+    enableSingleRequest: vi.fn(),
+    setTargeting: vi.fn(),
+  };
+  const setConfig = vi.fn();
+  const enableServices = vi.fn();
+
+  window.googletag = {
+    cmd: {
+      push: (callback: () => void) => {
+        callback();
+        return 1;
+      },
+    },
+    enableServices,
+    pubads: vi.fn(() => pubAdsService),
+    setConfig,
+  } as unknown as typeof window.googletag;
+
+  return { enableServices, pubAdsService, setConfig };
 }
 
 describe('google-ad-bootstrap', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     vi.restoreAllMocks();
-    mockWaitForLcpWindowEnd.mockReset();
-    mockWaitForLcpWindowEnd.mockImplementation(() => Promise.resolve());
+    localStorage.clear();
+    window.dataLayer = [];
+    Reflect.deleteProperty(window, 'gtag');
+    Reflect.deleteProperty(document, 'prerendering');
     document.head.replaceChildren();
     delete (window as { googletag?: typeof window.googletag }).googletag;
   });
 
-  it('configures GPT page settings through setConfig before enabling services', async () => {
-    addLoadedGptScript();
-    const pubAdsService = {
-      collapseEmptyDivs: vi.fn(),
-      enableSingleRequest: vi.fn(),
-      setTargeting: vi.fn(),
-    };
-    const setConfig = vi.fn();
-    const enableServices = vi.fn();
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(document, 'prerendering');
+  });
 
-    window.googletag = {
-      cmd: {
-        push: (callback: () => void) => {
-          callback();
-          return 1;
-        },
-      },
-      enableServices,
-      pubads: vi.fn(() => pubAdsService),
-      setConfig,
-    } as unknown as typeof window.googletag;
+  it('defers gpt.js injection until post-load idle fallback when no interaction occurs', async () => {
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+    const { DEFAULT_GPT_IDLE_DELAY_MS, ensureGoogleAdManagerBoot } =
+      await loadBootstrap();
 
-    const { ensureGoogleAdManagerBoot } = await loadBootstrap();
+    void ensureGoogleAdManagerBoot();
 
-    await ensureGoogleAdManagerBoot();
+    vi.advanceTimersByTime(10_000);
+    expect(
+      document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
+    ).toBeNull();
 
+    window.dispatchEvent(new Event('load'));
+    vi.advanceTimersByTime(DEFAULT_GPT_IDLE_DELAY_MS - 1);
+    expect(
+      document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
+    ).toBeNull();
+
+    vi.advanceTimersByTime(1);
+    expect(
+      document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
+    ).not.toBeNull();
+  });
+
+  it('injects gpt.js immediately on first user interaction and only once across concurrent callers', async () => {
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+    const { enableServices, setConfig } = setupMockGptRuntime();
+    const { DEFAULT_GPT_IDLE_DELAY_MS, ensureGoogleAdManagerBoot } =
+      await loadBootstrap();
+
+    const firstBoot = ensureGoogleAdManagerBoot();
+    const secondBoot = ensureGoogleAdManagerBoot();
+    expect(
+      document.head.querySelectorAll(`script[src="${GPT_SCRIPT_SRC}"]`)
+    ).toHaveLength(0);
+
+    window.dispatchEvent(new Event('pointerdown'));
+    const scripts = document.head.querySelectorAll<HTMLScriptElement>(
+      `script[src="${GPT_SCRIPT_SRC}"]`
+    );
+    expect(scripts).toHaveLength(1);
+
+    scripts[0]?.dispatchEvent(new Event('load'));
+    await Promise.all([firstBoot, secondBoot]);
+
+    expect(enableServices).toHaveBeenCalledOnce();
     expect(setConfig).toHaveBeenCalledWith({
       collapseDiv: 'ON_NO_FILL',
       singleRequest: true,
     });
-    expect(setConfig).toHaveBeenCalledWith({
-      targeting: {
-        path: '/',
-      },
-    });
-    expect(pubAdsService.enableSingleRequest).not.toHaveBeenCalled();
-    expect(pubAdsService.collapseEmptyDivs).not.toHaveBeenCalled();
-    expect(pubAdsService.setTargeting).not.toHaveBeenCalled();
-    expect(enableServices).toHaveBeenCalledOnce();
+
+    window.dispatchEvent(new Event('load'));
+    vi.advanceTimersByTime(DEFAULT_GPT_IDLE_DELAY_MS + 5_000);
+    expect(
+      document.head.querySelectorAll(`script[src="${GPT_SCRIPT_SRC}"]`)
+    ).toHaveLength(1);
   });
 
-  it('updates path targeting through setConfig after services are configured', async () => {
-    addLoadedGptScript();
-    const pubAdsService = {
-      collapseEmptyDivs: vi.fn(),
-      enableSingleRequest: vi.fn(),
-      setTargeting: vi.fn(),
-    };
-    const setConfig = vi.fn();
-
-    window.googletag = {
-      cmd: {
-        push: (callback: () => void) => {
-          callback();
-          return 1;
-        },
-      },
-      enableServices: vi.fn(),
-      pubads: vi.fn(() => pubAdsService),
-      setConfig,
-    } as unknown as typeof window.googletag;
-
-    const { ensureGoogleAdManagerBoot, setGoogleAdManagerPath } =
+  it('injects gpt.js immediately when prior page interaction was already recorded', async () => {
+    const { ensureGoogleAdManagerBoot, observeGptPageLifecycle } =
       await loadBootstrap();
 
-    await ensureGoogleAdManagerBoot();
-    setGoogleAdManagerPath('/ogabassey/quiz');
+    const stop = observeGptPageLifecycle();
+    window.dispatchEvent(new Event('scroll'));
 
-    expect(setConfig).toHaveBeenLastCalledWith({
-      targeting: {
-        path: '/ogabassey/quiz',
-      },
+    void ensureGoogleAdManagerBoot();
+    expect(
+      document.head.querySelectorAll(`script[src="${GPT_SCRIPT_SRC}"]`)
+    ).toHaveLength(1);
+
+    stop();
+  });
+
+  it('does not inject gpt.js while document.prerendering is true', async () => {
+    setDocumentPrerendering(true);
+    const { DEFAULT_GPT_IDLE_DELAY_MS, ensureGoogleAdManagerBoot } =
+      await loadBootstrap();
+
+    void ensureGoogleAdManagerBoot();
+    window.dispatchEvent(new Event('pointerdown'));
+    vi.advanceTimersByTime(DEFAULT_GPT_IDLE_DELAY_MS + 5_000);
+    expect(
+      document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
+    ).toBeNull();
+
+    setDocumentPrerendering(false);
+    document.dispatchEvent(new Event('prerenderingchange'));
+    vi.advanceTimersByTime(DEFAULT_GPT_IDLE_DELAY_MS);
+    expect(
+      document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
+    ).not.toBeNull();
+  });
+
+  it('cancels the pending schedule when all signalled waiters abort before injection and retries cleanly', async () => {
+    const { DEFAULT_GPT_IDLE_DELAY_MS, ensureGoogleAdManagerBoot } =
+      await loadBootstrap();
+
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+    const firstBoot = ensureGoogleAdManagerBoot({
+      signal: firstController.signal,
     });
-    expect(pubAdsService.setTargeting).not.toHaveBeenCalled();
-  });
+    const secondBoot = ensureGoogleAdManagerBoot({
+      signal: secondController.signal,
+    });
 
-  it('falls back to legacy GPT settings when setConfig is unavailable', async () => {
-    addLoadedGptScript();
-    const pubAdsService = {
-      collapseEmptyDivs: vi.fn(),
-      enableSingleRequest: vi.fn(),
-      setTargeting: vi.fn(),
-    };
+    firstController.abort();
+    await expect(firstBoot).rejects.toThrow('Aborted');
 
-    window.googletag = {
-      cmd: {
-        push: (callback: () => void) => {
-          callback();
-          return 1;
-        },
-      },
-      enableServices: vi.fn(),
-      pubads: vi.fn(() => pubAdsService),
-    } as unknown as typeof window.googletag;
+    secondController.abort();
+    await expect(secondBoot).rejects.toThrow('Aborted');
 
-    const { ensureGoogleAdManagerBoot } = await loadBootstrap();
-
-    await ensureGoogleAdManagerBoot();
-
-    expect(pubAdsService.enableSingleRequest).toHaveBeenCalledOnce();
-    expect(pubAdsService.collapseEmptyDivs).toHaveBeenCalledOnce();
-    expect(pubAdsService.setTargeting).toHaveBeenCalledWith('path', '/');
-  });
-
-  it('waits for the LCP window to end before injecting gpt.js into document.head', async () => {
-    let resolveLcpGate: (() => void) | undefined;
-    mockWaitForLcpWindowEnd.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveLcpGate = resolve;
-        })
-    );
-
-    const { ensureGoogleAdManagerBoot } = await loadBootstrap();
-
-    void ensureGoogleAdManagerBoot();
-
-    expect(mockWaitForLcpWindowEnd).toHaveBeenCalledOnce();
-    expect(
-      document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
-    ).toBeNull();
-
-    resolveLcpGate?.();
-    await Promise.resolve();
-
-    expect(
-      document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
-    ).not.toBeNull();
-  });
-
-  it('rejects and resets the boot promise when waitForLcpWindowEnd rejects', async () => {
-    mockWaitForLcpWindowEnd.mockRejectedValueOnce(
-      new Error('LCP observer failed')
-    );
-
-    const { ensureGoogleAdManagerBoot } = await loadBootstrap();
-
-    await expect(ensureGoogleAdManagerBoot()).rejects.toThrow(
-      'LCP observer failed'
-    );
+    vi.advanceTimersByTime(DEFAULT_GPT_IDLE_DELAY_MS + 5_000);
     expect(
       document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
     ).toBeNull();
 
     void ensureGoogleAdManagerBoot();
-    await Promise.resolve();
-
-    expect(mockWaitForLcpWindowEnd).toHaveBeenCalledTimes(2);
+    window.dispatchEvent(new Event('keydown'));
     expect(
       document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
     ).not.toBeNull();
+  });
+
+  it('removes a failed gpt.js script and resets state so a subsequent boot can retry', async () => {
+    const { ensureGoogleAdManagerBoot } = await loadBootstrap();
+
+    const firstBoot = ensureGoogleAdManagerBoot();
+    window.dispatchEvent(new Event('pointerdown'));
+
+    const failedScript = document.head.querySelector<HTMLScriptElement>(
+      `script[src="${GPT_SCRIPT_SRC}"]`
+    );
+    expect(failedScript).not.toBeNull();
+    failedScript?.dispatchEvent(new Event('error'));
+
+    await expect(firstBoot).rejects.toThrow(
+      'Failed to load Google Publisher Tag'
+    );
+    expect(
+      document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
+    ).toBeNull();
+
+    setupMockGptRuntime();
+    const retryBoot = ensureGoogleAdManagerBoot();
+    window.dispatchEvent(new Event('pointerdown'));
+    const retryScript = document.head.querySelector<HTMLScriptElement>(
+      `script[src="${GPT_SCRIPT_SRC}"]`
+    );
+    expect(retryScript).not.toBeNull();
+    retryScript?.dispatchEvent(new Event('load'));
+
+    await expect(retryBoot).resolves.toBeUndefined();
+  });
+
+  it('rejects immediately when given an already-aborted signal without injecting gpt.js', async () => {
+    const { ensureGoogleAdManagerBoot } = await loadBootstrap();
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      ensureGoogleAdManagerBoot({ signal: controller.signal })
+    ).rejects.toThrow('Aborted');
+    expect(
+      document.head.querySelector(`script[src="${GPT_SCRIPT_SRC}"]`)
+    ).toBeNull();
+  });
+
+  it('clears the resolved boot attempt so subsequent checks do not retain a stale attempt', async () => {
+    setupMockGptRuntime();
+    const { ensureGoogleAdManagerBoot } = await loadBootstrap();
+
+    const firstBoot = ensureGoogleAdManagerBoot();
+    window.dispatchEvent(new Event('pointerdown'));
+    const script = document.head.querySelector<HTMLScriptElement>(
+      `script[src="${GPT_SCRIPT_SRC}"]`
+    );
+    script?.dispatchEvent(new Event('load'));
+    await expect(firstBoot).resolves.toBeUndefined();
+
+    // Remove the script and googletag.pubads to verify activeAttempt was cleared
+    // on resolution rather than returning the cached resolved promise.
+    script?.remove();
+    delete (window.googletag as { pubads?: unknown }).pubads;
+
+    const controller = new AbortController();
+    const nextBoot = ensureGoogleAdManagerBoot({ signal: controller.signal });
+    controller.abort();
+    await expect(nextBoot).rejects.toThrow('Aborted');
+  });
+
+  it('returns resolved promise in SSR without window or document', async () => {
+    vi.stubGlobal('window', undefined);
+    const { ensureGoogleAdManagerBoot } = await loadBootstrap();
+
+    await expect(ensureGoogleAdManagerBoot()).resolves.toBeUndefined();
   });
 });

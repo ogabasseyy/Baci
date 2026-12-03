@@ -7,10 +7,21 @@ import {
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import {
+  getStorefrontOpenGraphImages,
+  getStorefrontTwitterImages,
+} from '@/lib/storefront-social-images';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
 } from '@/lib/validation';
+import { getOgabasseyStaticParams } from '../../ogabassey-static-params';
+import { UtilitySponsoredBreak } from '../UtilitySponsoredBreak';
+
+export function generateStaticParams(): Array<{ slug: string }> {
+  return getOgabasseyStaticParams();
+}
 
 export async function generateMetadata({
   params,
@@ -37,12 +48,29 @@ export async function generateMetadata({
   }
 
   const baseUrl = buildStoreUrl(merchant);
+  const canonicalUrl = `${baseUrl}/swap`;
+  const title = 'Swap Your Device';
+  const description =
+    'Trade in an eligible phone, laptop, console or tablet, review valuation requirements, and use your device value toward an upgrade.';
 
   return {
-    title: 'Swap Your Device',
-    description:
-      'Trade in an eligible phone, laptop, console or tablet, review valuation requirements, and use your device value toward an upgrade.',
-    alternates: { canonical: `${baseUrl}/swap` },
+    title,
+    description,
+    alternates: { canonical: canonicalUrl },
+    openGraph: {
+      title,
+      description,
+      url: canonicalUrl,
+      type: 'website',
+      siteName: merchant.business_name,
+      images: getStorefrontOpenGraphImages(baseUrl, title, merchant.logo_url),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: getStorefrontTwitterImages(baseUrl, merchant.logo_url),
+    },
   };
 }
 
@@ -68,6 +96,10 @@ export default async function SwapPage({
     notFound();
   }
 
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
+
   // Only show for Ogabassey template (merchant-specific feature)
   if (merchant.template_id !== OGABASSEY_TEMPLATE_ID) {
     notFound();
@@ -76,6 +108,12 @@ export default async function SwapPage({
   return (
     <>
       <OgabasseyV2Swap />
+      <UtilitySponsoredBreak
+        className="mx-auto max-w-[1400px] px-4 pb-10 md:px-6"
+        merchantSlug={merchant.slug}
+        placementKey="PRODUCT_GRID_MPU"
+        slotInstance="swap-break"
+      />
       <section className="mx-auto max-w-[1400px] px-4 pb-20 md:px-6">
         <div className="rounded-2xl border border-store-border bg-store-background-text/5 p-6 shadow-sm md:p-8">
           <h2 className="text-xl font-bold text-store-background-text">

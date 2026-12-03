@@ -1,4 +1,5 @@
 import { OGABASSEY_DARK_TOKENS } from '@/components/storefront/ogabassey/dark-mode-tokens';
+import { compactStorefrontLcpCss } from './compact-storefront-lcp-css';
 
 const DARK_BG = OGABASSEY_DARK_TOKENS.background.toLowerCase();
 const DARK_FG = OGABASSEY_DARK_TOKENS.foreground.toLowerCase();
@@ -30,7 +31,7 @@ const DARK_ERROR = OGABASSEY_DARK_TOKENS.error.toLowerCase();
  * `var(--store-secondary, #f3f4f6)` flash white/light-gray on initial paint
  * before flipping to dark mode after hydration.
  */
-export const OGABASSEY_DARK_MODE_LCP_CSS = `
+export const OGABASSEY_DARK_MODE_LCP_CSS = compactStorefrontLcpCss(`
 .storefront-variant-ogabassey {
   --storefront-dark-background: ${DARK_BG};
   --storefront-dark-foreground: ${DARK_FG};
@@ -56,13 +57,33 @@ export const OGABASSEY_DARK_MODE_LCP_CSS = `
   body:has(.storefront-variant-ogabassey.storefront-mode-system),
   body:has([data-ogabassey-home-lcp-shell]),
   body:has([data-ogabassey-home-hero-reserve-fallback]),
+  body:has([data-ogabassey-pdp-critical-shell]),
+  body:has([data-blog-lcp-hero]),
   .storefront-ppr-static-shell:has(
     .storefront-variant-ogabassey.storefront-mode-system
   ),
   .storefront-ppr-static-shell:has([data-ogabassey-home-lcp-shell]),
-  .storefront-ppr-static-shell:has([data-ogabassey-home-hero-reserve-fallback]) {
+  .storefront-ppr-static-shell:has([data-ogabassey-home-hero-reserve-fallback]),
+  .storefront-ppr-static-shell:has([data-ogabassey-pdp-critical-shell]),
+  .storefront-ppr-static-shell:has([data-blog-lcp-hero]),
+  .storefront-ppr-static-shell:has(
+      [data-ogabassey-home-lcp-shell],
+      [data-ogabassey-home-hero-reserve-fallback],
+      [data-ogabassey-pdp-critical-shell],
+      [data-blog-lcp-hero]
+    )
+    .storefront-light {
     background-color: ${DARK_BG};
     color-scheme: dark;
+    --background: 0 0% 4% !important;
+    --foreground: 210 40% 98% !important;
+    --card: 0 0% 10% !important;
+    --card-foreground: 210 40% 98% !important;
+    --popover: 0 0% 10% !important;
+    --popover-foreground: 210 40% 98% !important;
+    --muted: 0 0% 15% !important;
+    --muted-foreground: 216 12% 84% !important;
+    --border: 215 28% 17% !important;
     --store-background: ${DARK_BG} !important;
     --store-background-text: ${DARK_FG} !important;
     --store-foreground: ${DARK_FG} !important;
@@ -144,4 +165,4 @@ export const OGABASSEY_DARK_MODE_LCP_CSS = `
     color: var(--storefront-dark-foreground);
   }
 }
-`;
+`);

@@ -39,9 +39,9 @@ type SocialPlatform =
 // Monochrome at rest (clean on the dark footer); full contrast on hover
 // so links pass WCAG 2.1 AA on the dark chrome surface.
 const SOCIAL_LINK_CLASS =
-  'text-current/65 hover:text-current transition-colors';
+  'inline-flex min-h-6 min-w-6 items-center justify-center text-current/65 hover:text-current transition-colors';
 const FOOTER_TEXT_LINK_CLASS =
-  'hover:text-current hover:underline underline-offset-4 transition-colors';
+  'inline-flex min-h-6 min-w-6 items-center justify-center hover:text-current hover:underline underline-offset-4 transition-colors';
 
 interface FooterProps {
   merchant?: MerchantData;
@@ -64,7 +64,7 @@ function firstNonEmptyTrimmed(
 }
 
 const DEFAULT_OGABASSEY_SOCIAL_LINKS: Record<string, string> = {
-  instagram: 'https://instagram.com/ogabasseyy',
+  instagram: 'https://www.instagram.com/ogabasseyy',
   facebook: 'https://www.facebook.com/ogabasseyyy',
   tiktok: 'https://www.tiktok.com/@ogabasseyy',
   twitter: 'https://x.com/ogabasseyy',
@@ -144,7 +144,8 @@ export const Footer: React.FC<FooterProps> = ({ merchant, storeSlug }) => {
           <div className="space-y-4">
             <Link
               href={asRoute(basePath || '/')}
-              className="flex items-center cursor-pointer select-none"
+              prefetch={false}
+              className="inline-flex min-h-6 min-w-6 items-center cursor-pointer select-none"
             >
               <Logo className="h-8 w-auto" />
             </Link>
@@ -199,12 +200,12 @@ export const Footer: React.FC<FooterProps> = ({ merchant, storeSlug }) => {
                 Menu
               </h3>
               <ul className="space-y-2 text-xs text-current/65">
-                <li><Link href={asRoute(`${basePath}/products`)} className={FOOTER_TEXT_LINK_CLASS}>All Products</Link></li>
-                <li><Link href={asRoute(`${basePath}/swap`)} className={FOOTER_TEXT_LINK_CLASS}>Swap / Trade-in</Link></li>
-                <li><Link href={asRoute(`${basePath}/imei-check`)} className={FOOTER_TEXT_LINK_CLASS}>IMEI Checker</Link></li>
-                <li><Link href={asRoute(`${basePath}/repairs`)} className={FOOTER_TEXT_LINK_CLASS}>Repairs</Link></li>
-                <li><Link href={asRoute(`${basePath}/blog`)} className={FOOTER_TEXT_LINK_CLASS}>Blog</Link></li>
-                <li><Link href={asRoute(`${basePath}/about`)} className={FOOTER_TEXT_LINK_CLASS}>About Us</Link></li>
+                <li><Link href={asRoute(`${basePath}/products`)} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>All Products</Link></li>
+                <li><Link href={asRoute(`${basePath}/swap`)} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>Swap / Trade-in</Link></li>
+                <li><Link href={asRoute(`${basePath}/imei-check`)} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>IMEI Checker</Link></li>
+                <li><Link href={asRoute(`${basePath}/repairs`)} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>Repairs</Link></li>
+                <li><Link href={asRoute(`${basePath}/blog`)} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>Blog</Link></li>
+                <li><Link href={asRoute(`${basePath}/about`)} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>About Us</Link></li>
               </ul>
             </div>
             <div>
@@ -212,14 +213,14 @@ export const Footer: React.FC<FooterProps> = ({ merchant, storeSlug }) => {
                 Support
               </h3>
               <ul className="space-y-2 text-xs text-current/65">
-                <li><Link href={asRoute(`${basePath}/track-order`)} className={FOOTER_TEXT_LINK_CLASS}>Track Order</Link></li>
-                <li><Link href={asRoute(`${basePath}/faq`)} className={FOOTER_TEXT_LINK_CLASS}>Help Center</Link></li>
-                <li><Link href={asRoute(`${basePath}/contact`)} className={FOOTER_TEXT_LINK_CLASS}>Contact Us</Link></li>
-                <li><Link href={asRoute(`${basePath}/terms`)} className={FOOTER_TEXT_LINK_CLASS}>Terms of Service</Link></li>
-                <li><Link href={asRoute(`${basePath}/privacy`)} className={FOOTER_TEXT_LINK_CLASS}>Privacy Policy</Link></li>
+                <li><Link href={asRoute(`${basePath}/track-order`)} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>Track Order</Link></li>
+                <li><Link href={asRoute(`${basePath}/faq`)} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>Help Center</Link></li>
+                <li><Link href={asRoute(`${basePath}/contact`)} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>Contact Us</Link></li>
+                <li><Link href={asRoute(`${basePath}/terms`)} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>Terms of Service</Link></li>
+                <li><Link href={asRoute(`${basePath}/privacy`)} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>Privacy Policy</Link></li>
                 {trustLinks.map((link) => (
                   <li key={link.label}>
-                    <Link href={link.href} className={FOOTER_TEXT_LINK_CLASS}>
+                    <Link href={link.href} prefetch={false} className={FOOTER_TEXT_LINK_CLASS}>
                       {link.label}
                     </Link>
                   </li>
@@ -241,14 +242,17 @@ export const Footer: React.FC<FooterProps> = ({ merchant, storeSlug }) => {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Open ${contactAddress} in Google Maps`}
-                  className="hover:text-current transition-colors"
+                  className="inline-block min-h-6 min-w-6 leading-6 hover:text-current transition-colors"
                 >
                   {contactAddress}
                 </a>
               </li>
               <li className="flex items-center gap-2">
                 <Phone className="shrink-0 text-store-primary" size={16} />
-                <a href={`tel:${contactPhone.replace(/\s/g, '')}`} className="hover:text-current transition-colors">
+                <a
+                  href={`tel:${contactPhone.replace(/\s/g, '')}`}
+                  className="inline-block min-h-6 min-w-6 leading-6 hover:text-current transition-colors"
+                >
                   {contactPhone}
                 </a>
               </li>
@@ -256,7 +260,7 @@ export const Footer: React.FC<FooterProps> = ({ merchant, storeSlug }) => {
                 <Mail className="shrink-0 text-store-primary" size={16} />
                 <a
                   href={`mailto:${contactEmail}`}
-                  className="hover:text-current transition-colors"
+                  className="inline-block min-h-6 min-w-6 leading-6 hover:text-current transition-colors"
                 >
                   {contactEmail}
                 </a>

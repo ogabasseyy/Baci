@@ -1,4 +1,11 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
 import { act, renderHook } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import type { QuizEvent } from '@/services/quiz-types';
@@ -9,8 +16,20 @@ jest.mock('@/lib/quiz-start-interstitial', () => ({
   maybeShowQuizStartInterstitial: jest.fn(async () => 'skipped'),
 }));
 
+// The spy type is inferred from the call so it never has to be named.
+const spyOnRandom = () => jest.spyOn(Math, 'random');
+
 describe('useQuizWaitingRoom', () => {
+  let randomSpy: ReturnType<typeof spyOnRandom>;
+
+  beforeEach(() => {
+    // Zero offset keeps the boundary refresh immediate for the legacy cases;
+    // the timing cases below override it explicitly.
+    randomSpy = spyOnRandom().mockReturnValue(0);
+  });
+
   afterEach(() => {
+    randomSpy.mockRestore();
     jest.useRealTimers();
   });
 
@@ -35,6 +54,61 @@ describe('useQuizWaitingRoom', () => {
     });
     expect(onStart).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it('uses serverNowReceivedAtMs so late joiners get the universal clock (0s) instead of a stale personal countdown', async () => {
+    jest.useFakeTimers();
+    const previousAppState = AppState.currentState;
+    AppState.currentState = 'active';
+    try {
+      // User loaded the lobby at 09:57 when serverNow was 09:57, then entered
+      // the waiting room at 10:01 (after the 10:00 universal start).
+      const lobbyLoadedAtMs = Date.parse('2026-12-01T08:57:00.000Z');
+      const enteredAtMs = Date.parse('2026-12-01T09:01:00.000Z');
+      jest.setSystemTime(new Date(enteredAtMs));
+      randomSpy.mockReturnValue(0.99);
+
+      const refresh = jest
+        .fn<() => Promise<QuizEvent[]>>()
+        .mockResolvedValueOnce([
+          event({
+            endsAt: '2026-12-01T09:15:00.000Z',
+            serverNow: '2026-12-01T09:01:00.000Z',
+            serverNowReceivedAtMs: enteredAtMs,
+            startsAt: '2026-12-01T09:00:00.000Z',
+            status: 'active',
+          }),
+        ]);
+      const onStart = jest.fn();
+
+      const { result } = renderHook(() =>
+        useQuizWaitingRoom({
+          event: event({
+            endsAt: '2026-12-01T09:15:00.000Z',
+            serverNow: '2026-12-01T08:57:00.000Z',
+            serverNowReceivedAtMs: lobbyLoadedAtMs,
+            startsAt: '2026-12-01T09:00:00.000Z',
+            status: 'scheduled',
+          }),
+          onExit: jest.fn(),
+          onStart,
+          refresh,
+        })
+      );
+
+      expect(result.current.remainingSeconds).toBe(0);
+      // Bounded late-join jitter (<= 500ms) avoids a 0ms thundering herd while
+      // still refreshing well before the 3s kickoff spread.
+      expect(refresh).not.toHaveBeenCalled();
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+        await Promise.resolve();
+      });
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(onStart).toHaveBeenCalledWith('event-1', true);
+    } finally {
+      AppState.currentState = previousAppState;
+    }
   });
 
   it('starts once after refreshed event becomes active', async () => {

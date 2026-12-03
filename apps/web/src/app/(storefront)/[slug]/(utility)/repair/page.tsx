@@ -10,6 +10,11 @@ import { getRepairDeviceDetailBySlug } from '@/lib/repairs/repairs-catalog-data'
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import {
+  getStorefrontOpenGraphImages,
+  getStorefrontTwitterImages,
+} from '@/lib/storefront-social-images';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -91,15 +96,32 @@ export async function generateMetadata({
   }
 
   const baseUrl = buildStoreUrl(merchant);
+  const canonicalUrl = `${baseUrl}/repair`;
+  const { metadataTitle, title } = buildStorefrontMetadataTitle({
+    title: `Book a Repair - ${merchant.business_name}`,
+    fallback: 'Book a Repair',
+  });
+  const description = `Book phone, laptop, console and gadget repairs with ${merchant.business_name}. Check diagnosis, fault details, service expectations and support before submitting a repair request.`;
 
   return {
-    title: buildStorefrontMetadataTitle({
-      title: `Book a Repair - ${merchant.business_name}`,
-      fallback: 'Book a Repair',
-    }).metadataTitle,
-    description: `Book phone, laptop, console and gadget repairs with ${merchant.business_name}. Check diagnosis, fault details, service expectations and support before submitting a repair request.`,
+    title: metadataTitle,
+    description,
     alternates: {
-      canonical: `${baseUrl}/repair`,
+      canonical: canonicalUrl,
+    },
+    openGraph: {
+      title,
+      description,
+      url: canonicalUrl,
+      type: 'website',
+      siteName: merchant.business_name,
+      images: getStorefrontOpenGraphImages(baseUrl, title, merchant.logo_url),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: getStorefrontTwitterImages(baseUrl, merchant.logo_url),
     },
   };
 }
@@ -107,6 +129,9 @@ export async function generateMetadata({
 export async function RepairPageResolved(props: RepairPageRouteProps) {
   const { slug } = await props.params;
   const merchant = await getRepairMerchant(slug);
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const { canUseRepairBooking, RepairPageContent } = await import(
     './repair-page-content'
   );

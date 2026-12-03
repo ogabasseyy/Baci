@@ -3,13 +3,12 @@ import {
   isDeviceReceiptItemName,
   normalizeReceiptFulfillmentDetails,
   type ReceiptMerchant,
-  type ReceiptOrder,
   resolveReceiptItemFulfillmentAttachment,
 } from '@baci/shared';
+import { formatOrderItemDisplayName } from '@baci/shared/lib';
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { buildPdfContentDisposition } from '@/lib/download-filename';
 import {
   buildAssuranceInvoiceLineItem,
   nextInvoiceLineId,
@@ -24,16 +23,15 @@ import type {
 import { resolveInvoicePaymentAccount } from '@/lib/invoice-payment-account';
 import { deriveTaxSubtotalsFromInvoiceItems } from '@/lib/invoice-tax-subtotals';
 import { ORDER_COLUMNS } from '@/lib/order-queries';
-import {
-  generatePeppolInvoiceXml,
-  PEPPOL_BIS_BILLING_COMPLIANCE_NOTE,
-} from '@/lib/peppol-ubl-invoice';
-import {
-  generateReceiptBlob,
-  resolveReceiptLogoDataUri,
-} from '@/lib/receipt-pdf-generator';
+import { loadPaidOrderDocument } from '@/lib/orders/paid-order-amendment-document';
+import { checkRateLimit } from '@/lib/rate-limiter';
+import { receiptPdfUnavailableResponse } from '@/lib/receipt-html-to-pdf';
 import { resolveInvoiceTypeCode } from '@/lib/resolve-invoice-type-code';
 import { createClient } from '@/lib/supabase/server';
+import { unamendedOrderSummarySchema } from '@/schemas/order-amendment';
+import { paidOrderDocumentVersionSchema } from '@/schemas/order-amendment-document';
+import { buildInvoicePdfResponse } from './build-invoice-pdf-response';
+import { buildInvoiceReceiptOrder } from './build-invoice-receipt-order';
 
 const paramsSchema = z.object({
   id: z.string().uuid(),
@@ -44,6 +42,8 @@ interface OrderItem {
   line_id: number | null;
   name: string;
   item_description: string | null;
+  condition?: string | null;
+  variant_name?: string | null;
   quantity: number;
   price: number;
   unit_code: string | null;
@@ -87,7 +87,7 @@ interface ShippingAddress {
  */
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -110,11 +110,33 @@ export async function GET(
         { status: 400 }
       );
     }
+    const isAllowed = await checkRateLimit(
+      supabase,
+      user.id,
+      'merchant_invoice_download',
+      10,
+      1
+    );
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': '60' } }
+      );
+    }
     const orderId = parsed.data.id;
+    const revisionValue = new URL(request.url).searchParams.get('revision');
+    const version = paidOrderDocumentVersionSchema.safeParse(
+      revisionValue ?? 'original'
+    );
+    if (!version.success) {
+      return NextResponse.json(
+        { error: 'Invalid invoice revision' },
+        { status: 400 }
+      );
+    }
 
-    // Fetch order with all related data. `orders.merchant_id` stores the
-    // merchant UUID, not the auth user UUID, so the explicit tenant scope is
-    // enforced through the inner merchant ownership filter below.
+    // Fetch through the authenticated order RLS policy. That policy also
+    // admits customers, so separately require merchant order-view access.
     const { data: order, error: orderError } = await supabase
       .from('orders')
       .select(
@@ -147,7 +169,6 @@ export async function GET(
       `
       )
       .eq('id', orderId)
-      .eq('merchants.user_id', user.id)
       .single();
 
     if (orderError || !order) {
@@ -217,17 +238,53 @@ export async function GET(
     const merchant = md as MerchantData;
 
     if (merchant.user_id !== user.id) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      const permission = await supabase.rpc('check_staff_permission', {
+        p_user_id: user.id,
+        p_merchant_id: merchant.id,
+        p_resource: 'orders',
+        p_action: 'view',
+      });
+      if (permission.error || permission.data !== true) {
+        return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+      }
     }
 
-    // Fetch order items
-    const { data: orderItems, error: itemsError } = await supabase
+    const projection =
+      order.source === 'online_store' || revisionValue
+        ? await loadPaidOrderDocument(supabase, orderId, version.data)
+        : { data: null, error: null };
+    const checkUnamendedFallback =
+      projection.error === 'unavailable' && version.data === 'original';
+    if (projection.error && !checkUnamendedFallback) {
+      return NextResponse.json(
+        { error: 'Unable to load invoice revision' },
+        { status: projection.error === 'not_found' ? 404 : 503 }
+      );
+    }
+    // The document reader validates money and strips fields outside the
+    // invoice snapshot before applying historical values.
+    if (projection.data) Object.assign(order, projection.data.inputs.order);
+    const sellerTax = projection.data?.inputs.sellerTax;
+    if (sellerTax) {
+      merchant.vat_registration_status = sellerTax.registrationStatus;
+      merchant.vat_rate = sellerTax.rate;
+    }
+    const documentNumber = projection.data?.documentNumber ?? null;
+    const itemsQuery = supabase
       .from('order_items')
       .select(
         'id, line_id, name, item_description, quantity, price, assurance_fee, unit_code, line_extension_amount, vat_category_code, vat_rate, vat_amount, sellers_item_id, product_id'
       )
       .eq('order_id', orderId)
       .order('line_id', { ascending: true });
+    const { data: orderItems, error: itemsError } = projection.data
+      ? {
+          data: projection.data.inputs.items as unknown as Awaited<
+            typeof itemsQuery
+          >['data'],
+          error: null,
+        }
+      : await itemsQuery;
 
     if (itemsError) {
       console.error('Error fetching order items:', itemsError);
@@ -236,10 +293,13 @@ export async function GET(
         { status: 500 }
       );
     }
-
     // Fetch tax subtotals if VAT registered
-    let taxSubtotals: TaxSubtotalRow[] = [];
-    if (merchant.vat_registration_status === 'registered') {
+    const pinnedTaxSubtotals = projection.data?.inputs.taxSubtotals;
+    let taxSubtotals: TaxSubtotalRow[] = pinnedTaxSubtotals ?? [];
+    if (
+      merchant.vat_registration_status === 'registered' &&
+      pinnedTaxSubtotals == null
+    ) {
       const { data: subtotals, error: taxError } = await supabase
         .from('order_tax_subtotals')
         .select(
@@ -262,9 +322,28 @@ export async function GET(
       taxSubtotals = subtotals || [];
     }
 
+    if (checkUnamendedFallback) {
+      // Verify after reading the live invoice data. An amendment leaves durable
+      // history, so a null summary also rules out a swap during those reads.
+      const status = await supabase.rpc('read_paid_order_amendment', {
+        p_order_id: orderId,
+      });
+      if (
+        status.error ||
+        !unamendedOrderSummarySchema.safeParse(status.data).success
+      ) {
+        return NextResponse.json(
+          { error: 'Unable to load invoice revision' },
+          { status: 503 }
+        );
+      }
+    }
+
     const typedOrderItems = orderItems as OrderItem[];
     const orderFulfillment = normalizeReceiptFulfillmentDetails(
-      order.fulfillment_details
+      projection.data
+        ? projection.data.inputs.order.fulfillment_details
+        : order.fulfillment_details
     );
     const hasDeviceItem = typedOrderItems.some((item) =>
       isDeviceReceiptItemName(item.name || '')
@@ -379,7 +458,13 @@ export async function GET(
       return {
         line_id: invoiceLineId,
         product_id: item.product_id || undefined,
-        name: item.name || '',
+        name: projection.data?.amendment
+          ? formatOrderItemDisplayName({
+              baseName: item.name,
+              condition: item.condition,
+              variantName: item.variant_name,
+            })
+          : item.name || '',
         description: desc,
         quantity: item.quantity,
         unit_code: item.unit_code || 'EA',
@@ -393,15 +478,22 @@ export async function GET(
     });
 
     // Build tax subtotals for invoice
-    const invoiceTaxSubtotals: TaxSubtotal[] = taxSubtotals.map((st) => ({
+    const isRevisedAmendment =
+      Boolean(projection.data?.amendment) &&
+      version.data !== 'original' &&
+      !projection.data?.inputs.revisedTaxPinned;
+    const storedTaxSubtotals: TaxSubtotal[] = taxSubtotals.map((st) => ({
       vat_category_code: st.vat_category_code,
       vat_rate: st.vat_rate,
       taxable_amount: Number(st.taxable_amount),
       tax_amount: Number(st.tax_amount),
       exemption_reason: st.exemption_reason || undefined,
     }));
-
-    const derivedLineTaxSubtotals = deriveTaxSubtotalsFromInvoiceItems(items);
+    const invoiceTaxSubtotals = isRevisedAmendment ? [] : storedTaxSubtotals;
+    const derivedLineTaxSubtotals = deriveTaxSubtotalsFromInvoiceItems(
+      items,
+      storedTaxSubtotals
+    );
     if (
       invoiceTaxSubtotals.length === 0 &&
       derivedLineTaxSubtotals.length > 0 &&
@@ -494,7 +586,9 @@ export async function GET(
       error: paymentAccountError,
       transactionError,
       paymentAccount,
-    } = await resolveInvoicePaymentAccount(supabase, orderId, isPaidOrder);
+    } = projection.data?.amendment
+      ? { error: null, transactionError: null, paymentAccount: null }
+      : await resolveInvoicePaymentAccount(supabase, orderId, isPaidOrder);
 
     if (paymentAccountError || transactionError) {
       console.error('Error fetching invoice payment account data:', orderId, {
@@ -527,7 +621,8 @@ export async function GET(
     const invoiceData: InvoiceData = {
       // Document identifiers
       invoice_number:
-        order.order_number || `INV-${order.id.slice(0, 8).toUpperCase()}`,
+        (order.order_number || `INV-${order.id.slice(0, 8).toUpperCase()}`) +
+        (documentNumber ? `-R${documentNumber}` : ''),
       invoice_type_code: resolveInvoiceTypeCode({
         paymentMethod: order.payment_method,
         isPaid: isPaidOrder,
@@ -563,8 +658,8 @@ export async function GET(
           merchant.tax_identification_number || undefined,
         cac_rc_number: merchant.cac_rc_number || undefined,
         vat_registration_status:
-          merchant.vat_registration_status || 'not_registered',
-        vat_rate: merchant.vat_rate || 7.5,
+          merchant.vat_registration_status || 'unregistered',
+        vat_rate: merchant.vat_rate ?? 0,
         registered_address: merchant.registered_address || undefined,
         support_email: merchant.support_email || undefined,
         support_phone: merchant.support_phone || undefined,
@@ -596,7 +691,11 @@ export async function GET(
       amount_paid: amountPaid,
 
       // Additional info
-      notes: order.invoice_note || order.notes || undefined,
+      notes: documentNumber
+        ? `Revised invoice R${documentNumber} for order ${order.order_number}`
+        : projection.data?.amendment
+          ? 'Archived copy of the original order'
+          : order.invoice_note || order.notes || undefined,
       payment_terms: order.payment_terms || undefined,
       payment_account: paymentAccount
         ? {
@@ -604,7 +703,7 @@ export async function GET(
             account_name: paymentAccount.account_name || undefined,
             bank_name: paymentAccount.bank_name || undefined,
           }
-        : merchant.bank_account_number
+        : !projection.data?.amendment && merchant.bank_account_number
           ? {
               account_number: merchant.bank_account_number,
               account_name:
@@ -621,64 +720,16 @@ export async function GET(
       firs_qr_code: order.firs_qr_code || undefined,
     };
 
-    const receiptOrder: ReceiptOrder = {
-      order_number: invoiceData.invoice_number,
-      created_at: String(order.created_at),
-      currency: invoiceData.currency,
-      total: invoiceData.total,
-      subtotal: invoiceData.subtotal,
-      shipping_fee: invoiceData.shipping_fee,
-      tax_amount: invoiceData.tax_amount,
-      discount_amount: invoiceData.discount_amount,
-      amount_paid: amountPaid,
-      balance: Math.max(invoiceData.total - amountPaid, 0),
-      payment_status: order.payment_status || 'unpaid',
-      payment_method: order.payment_method || null,
-      is_credit_order: Boolean(order.is_credit_order),
-      customer_name: invoiceData.customer.name,
-      customer_email: invoiceData.customer.email || '',
-      customer_phone: invoiceData.customer.phone || null,
-      shipping_address: shippingAddr
-        ? {
-            address_line1: shippingAddr.address || shippingAddr.street,
-            city: shippingAddr.city,
-            state: shippingAddr.state,
-            postal_code: shippingAddr.postal_code,
-            country: shippingAddr.country || 'NG',
-          }
-        : null,
-      virtual_account: paymentAccount
-        ? {
-            account_number: paymentAccount.account_number,
-            bank_name: paymentAccount.bank_name || '',
-            account_name: paymentAccount.account_name || '',
-          }
-        : null,
-      fulfillment_details: orderFulfillment,
-      // `items` is built one-for-one from `typedOrderItems` above. Receipt
-      // metadata must use that same positional relationship so generated
-      // invoice line ids cannot collide with nullable source line ids.
-      items: items.map((item, index) => {
-        const sourceItem = typedOrderItems[index];
-
-        return {
-          id: sourceItem?.id,
-          line_id: sourceItem?.line_id ?? item.line_id ?? undefined,
-          product_id: sourceItem?.product_id ?? undefined,
-          product_name: item.name || 'Item',
-          description: item.description,
-          line_extension_amount: item.line_extension_amount,
-          quantity: item.quantity,
-          price: Number(item.price),
-          sellers_item_id: item.sellers_item_id,
-          unit_code: item.unit_code,
-          vat_amount: item.vat_amount,
-          vat_category_code: item.vat_category_code,
-          vat_rate: item.vat_rate,
-        };
-      }),
-      transactions: [],
-    };
+    const receiptOrder = buildInvoiceReceiptOrder({
+      order,
+      invoiceData,
+      amountPaid,
+      shippingAddress: shippingAddr,
+      paymentAccount,
+      fulfillmentDetails: orderFulfillment,
+      items,
+      sourceItems: typedOrderItems,
+    });
     const receiptMerchant: ReceiptMerchant = {
       business_name: merchant.business_name,
       logo_url: merchant.logo_url,
@@ -694,75 +745,26 @@ export async function GET(
       brand_colors: merchant.brand_colors || undefined,
       vat_registration_status: merchant.vat_registration_status,
       vat_rate: merchant.vat_rate,
-      bank_code: merchant.bank_code,
-      bank_account_number: merchant.bank_account_number,
-      bank_name: merchant.bank_name,
-      bank_account_name: merchant.bank_account_name,
+      bank_code: projection.data?.amendment ? null : merchant.bank_code,
+      bank_account_number: projection.data?.amendment
+        ? null
+        : merchant.bank_account_number,
+      bank_name: projection.data?.amendment ? null : merchant.bank_name,
+      bank_account_name: projection.data?.amendment
+        ? null
+        : merchant.bank_account_name,
       social_media: merchant.social_media,
       pages: merchant.pages,
     };
-    let complianceNote: string | undefined;
-    // Peppol UBL is a commercial-invoice artifact: proforma (325)
-    // documents skip the XML call and carry no compliance note.
-    if (invoiceData.invoice_type_code !== '325') {
-      try {
-        generatePeppolInvoiceXml(invoiceData);
-        complianceNote = PEPPOL_BIS_BILLING_COMPLIANCE_NOTE;
-      } catch (peppolError) {
-        console.error(
-          'Failed to generate Peppol UBL invoice XML:',
-          peppolError
-        );
-      }
-    }
-
-    // Generate the branded PDF
-    let logoDataUri: string | null = null;
-    try {
-      logoDataUri = await resolveReceiptLogoDataUri(receiptMerchant);
-    } catch (logoError) {
-      console.warn(
-        'Failed to resolve invoice logo; using fallback PDF branding',
-        {
-          orderId,
-          error: logoError,
-        }
-      );
-    }
-
-    const pdfBlob = generateReceiptBlob(receiptOrder, receiptMerchant, {
-      buyerReference: invoiceData.buyer_reference,
-      complianceNote,
-      documentDate: invoiceData.issue_date,
-      documentKind:
-        invoiceData.invoice_type_code === '325'
-          ? 'proforma_invoice'
-          : 'invoice',
-      dueDate: invoiceData.due_date,
-      firsCsid: invoiceData.firs_csid,
-      firsIrn: invoiceData.firs_irn,
-      invoiceTypeCode: invoiceData.invoice_type_code,
-      invoiceNotes: invoiceData.notes,
-      logoDataUri,
-      paymentTerms: invoiceData.payment_terms,
-      taxSubtotals: invoiceData.tax_subtotals,
-    });
-
-    // Return the PDF as a response
-    const pdfArrayBuffer = await pdfBlob.arrayBuffer();
-
-    return new NextResponse(pdfArrayBuffer, {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': buildPdfContentDisposition(
-          invoiceData.invoice_type_code === '325' ? 'proforma' : 'invoice',
-          invoiceData.invoice_number
-        ),
-        'Cache-Control': 'no-cache',
-      },
-    });
+    return await buildInvoicePdfResponse(
+      orderId,
+      invoiceData,
+      receiptOrder,
+      receiptMerchant
+    );
   } catch (error) {
+    const unavailable = receiptPdfUnavailableResponse(error);
+    if (unavailable) return unavailable;
     console.error('Error generating invoice:', error);
     return NextResponse.json(
       { error: 'Failed to generate invoice' },

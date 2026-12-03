@@ -5,6 +5,11 @@ let mockBlogEnabled = true;
 let mockRepairsEnabled = false;
 let mockBusinessType: string | null = 'electronics';
 
+vi.mock('next/cache', () => ({
+  cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
+}));
+
 vi.mock('next/headers', () => ({
   headers: vi.fn(() =>
     Promise.resolve({
@@ -52,6 +57,7 @@ describe('robots crawl policy', () => {
 
     expect(disallows).toEqual([...STOREFRONT_DISALLOWED_PATHS]);
     expect(disallows).toContain('/api/');
+    expect(disallows).toContain('/checkout');
     expect(disallows).toContain('/checkout/');
     expect(disallows).toContain('/cart');
     expect(disallows).toContain('/wishlist');

@@ -13,6 +13,7 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import { createClient } from '@/lib/supabase/server';
 import { adsAnalyticsQuerySchema } from '@/schemas/ads-analytics-query';
 import { calculatePlatformStats } from './calculate-platform-stats';
@@ -103,6 +104,15 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
     const merchantId = merchantContext.merchantId;
+
+    const featureGateResponse = await requireMerchantFeatureAccess(
+      supabase,
+      merchantId,
+      'growth_integrations'
+    );
+    if (featureGateResponse) {
+      return featureGateResponse;
+    }
 
     // Fetch merchant analytics config, preferring dashboard feature settings.
     const merchant = await fetchAnalyticsPlatformConfig(supabase, merchantId);

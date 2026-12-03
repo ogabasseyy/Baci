@@ -21,7 +21,7 @@ import {
 import {
   getPostHogAssetsHost,
   getPostHogIngestHost,
-  getPostHogProxyPath,
+  getPostHogLocalProxyPath,
   getPostHogPublicBuildEnv,
   getPostHogReleaseVersion,
   getPostHogUiHost,
@@ -101,7 +101,7 @@ const NEXT_DEPLOYMENT_ID = applyNextDeploymentIdEnv();
 const POSTHOG_PUBLIC_BUILD_ENV = getPostHogPublicBuildEnv();
 
 function getPostHogRewriteRules() {
-  const proxyPath = getPostHogProxyPath();
+  const proxyPath = getPostHogLocalProxyPath();
   const assetsHost = getPostHogAssetsHost();
   const ingestHost = getPostHogIngestHost();
 
@@ -126,6 +126,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['127.0.0.1'],
   deploymentId: NEXT_DEPLOYMENT_ID,
   env: POSTHOG_PUBLIC_BUILD_ENV,
+  poweredByHeader: false,
   typescript: BUILD_TYPESCRIPT_CONFIG,
 
   // Keep heavy server-only packages external to reduce function bundle size and peak memory.
@@ -133,10 +134,14 @@ const nextConfig: NextConfig = {
   // entrypoint without Turbopack bundling fflate's worker path into app code.
   // These packages are only used in specific API routes and should not be bundled into every function.
   serverExternalPackages: [
+    '@sparticuz/chromium',
+    'puppeteer-core',
     'jspdf',
     'jspdf-autotable',
     'sharp',
     'expo-server-sdk',
+    'miniflare',
+    'workerd',
   ],
 
   // Enable React Compiler for automatic memoization (Next.js 16 stable)
@@ -187,6 +192,7 @@ const nextConfig: NextConfig = {
 
   // Fix Vercel middleware tracing issue with Next.js 16
   // See: https://github.com/vercel/next.js/issues/71818
+  outputFileTracingRoot: path.join(__dirname, '../..'),
   outputFileTracingIncludes: {
     '/middleware': ['./node_modules/@supabase/**/*'],
   },

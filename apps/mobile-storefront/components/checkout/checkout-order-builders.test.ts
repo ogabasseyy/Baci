@@ -3,6 +3,7 @@ import { buildOrderPayload } from '@/services/orders.payload';
 import { CreateOrderRequestSchema } from '@/services/orders.schemas';
 import {
   buildCheckoutOrderRequest,
+  buildOrderShippingAddress,
   createCheckoutSnapshot,
 } from './checkout-order-builders';
 
@@ -17,6 +18,18 @@ const address = {
 };
 
 describe('checkout order builders', () => {
+  it('uses the quote canonical state when current casing differs', () => {
+    expect(
+      buildOrderShippingAddress({ ...address, state: 'abuja' }, 'door', {
+        id: 'quote-1',
+        displayName: 'GIGL Standard',
+        price: 2500,
+        provider: 'GIGL',
+        receiverState: { requested: 'Abuja', quoted: 'FCT - Abuja' },
+      }).state
+    ).toBe('FCT - Abuja');
+  });
+
   it('uses negotiated line prices but leaves expected_total to the API tax boundary', () => {
     const itemsSnapshot = [
       {
@@ -569,5 +582,56 @@ describe('checkout order builders', () => {
       has_assurance: true,
       assurance_fee: 5.05,
     });
+  });
+
+  it('forwards trimmed billing_company_name only for invoice orders', () => {
+    const itemsSnapshot = [
+      {
+        id: 'line-1',
+        product_id: 'prod-1',
+        slug: 'charger',
+        name: 'Charger',
+        price: 2400,
+        quantity: 1,
+      },
+    ];
+    const invoiceRequest = buildCheckoutOrderRequest({
+      address,
+      billingCompanyName: '  Access Bank Plc  ',
+      customerEmail: 'ada@example.com',
+      customerName: 'Ada Lovelace',
+      customerPhone: '08012345678',
+      deliveryMethod: 'door',
+      itemsSnapshot,
+      paymentMethodForOrder: 'invoice',
+      selectedQuote: undefined,
+      shippingProvider: undefined,
+      snapshot: createCheckoutSnapshot(itemsSnapshot, 0, 0),
+    });
+    expect(invoiceRequest.billing_company_name).toBe('Access Bank Plc');
+
+    const invoicePayload = buildOrderPayload({
+      merchantId: 'merchant-1',
+      request: CreateOrderRequestSchema.parse(invoiceRequest),
+    });
+    expect(invoicePayload).toMatchObject({
+      payment_method: 'invoice',
+      billing_company_name: 'Access Bank Plc',
+    });
+
+    const cardRequest = buildCheckoutOrderRequest({
+      address,
+      billingCompanyName: 'Access Bank Plc',
+      customerEmail: 'ada@example.com',
+      customerName: 'Ada Lovelace',
+      customerPhone: '08012345678',
+      deliveryMethod: 'door',
+      itemsSnapshot,
+      paymentMethodForOrder: 'paystack',
+      selectedQuote: undefined,
+      shippingProvider: undefined,
+      snapshot: createCheckoutSnapshot(itemsSnapshot, 0, 0),
+    });
+    expect(cardRequest.billing_company_name).toBeUndefined();
   });
 });

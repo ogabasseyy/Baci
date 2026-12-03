@@ -167,7 +167,11 @@ export async function resolveCartRequestContext(
   }
 
   if (deps.requireScope !== 'any' && principal.scope !== deps.requireScope) {
-    return { error: deps.wrongScopeError, ok: false };
+    return {
+      error: deps.wrongScopeError,
+      merchant: merchant.merchant,
+      ok: false,
+    };
   }
   return { merchant: merchant.merchant, ok: true, principal };
 }

@@ -12,7 +12,6 @@ import {
   selectOrderBindingVariant,
 } from '@/lib/cart/order-binding';
 import { dispatchOrderCreation } from '@/lib/cart/order-creation-dispatch';
-import { resolveSharedCartOrderAuthority } from '@/lib/cart/order-route-binding';
 import { addStorefrontOrderLineOrdinals } from '@/lib/checkout/add-storefront-order-line-ordinals';
 import { buildTransactionDiscountAdTracking } from '@/lib/checkout/build-transaction-discount-ad-tracking';
 import {
@@ -50,6 +49,7 @@ import { selectIdempotencyShippingAddress } from '@/lib/checkout/select-idempote
 import { createStorefrontOrderRpcClient } from '@/lib/checkout/storefront-order-rpc-client';
 import { validateLocalAirportDeliveryFee } from '@/lib/checkout/validate-local-airport-delivery-fee';
 import { validateRedvaultRequest } from '@/lib/checkout/validate-redvault-request';
+import { checkCsrfProtection } from '@/lib/csrf';
 import { recordPlatformOrderCreatedEvent } from '@/lib/events/record-platform-order-created-event';
 import { hasPriceNegotiationEntitlement } from '@/lib/feature-flags';
 import { detectPrivacyRegion } from '@/lib/geo-privacy';
@@ -73,8 +73,8 @@ import {
   toFiniteNumber,
 } from '@/lib/immediate-order-notification';
 import { logger } from '@/lib/logger';
-import { getMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
+import { createPayOnDeliveryOrderErrorResponse } from '@/lib/pay-on-delivery/pay-on-delivery-errors';
 import { recordPreGatewayRedemption } from '@/lib/payments/record-pre-gateway-redemption';
 import {
   enforcePrizeProductionGuard,
@@ -100,10 +100,19 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createPublicClient } from '@/lib/supabase/public';
 import { createClient } from '@/lib/supabase/server';
 import { type OrderCreateInput, orderCreateSchema } from '@/schemas/orders';
+import { checkoutOrderNotReusable } from './checkout-order-not-reusable';
+import { finishBankCardOfferOrder } from './finish-bank-card-offer-order';
+import { rejectMobileOxygenCreditCombination } from './mobile-oxygen-order-admission';
+import { resolveOrderCreationMerchant } from './order-creation-merchant';
 import { authenticateOrderRequest } from './order-request-auth';
+import { persistInvoiceBillingCompany } from './persist-invoice-billing-company';
+import { prepareBankCardOfferOrder } from './prepare-bank-card-offer-order';
+import { replayAdmittedOxygenOrder } from './replay-admitted-oxygen-order';
+import { resolveOrderCartAuthority } from './resolve-order-cart-authority';
 
 function isPayOnDelivery(paymentMethod: string): boolean {
-  return paymentMethod === 'pod' || paymentMethod === 'pay_on_delivery';
+  const normalized = paymentMethod.trim().toLowerCase();
+  return normalized === 'pod' || normalized === 'pay_on_delivery';
 }
 
 // Both storefront clients mint high-entropy keys (web: UUID, native: 16
@@ -438,7 +447,7 @@ export async function GET(request: NextRequest) {
 
 // POST /api/orders - Create new order from storefront
 // CSRF exemption: This endpoint is called by unauthenticated storefront guests during checkout.
-// Guest users do not have CSRF tokens. Abuse is mitigated by rate limiting in proxy.ts,
+// Signed-in bank offers require CSRF validation below. Guest users do not have CSRF tokens. Abuse is mitigated by rate limiting in proxy.ts,
 // Zod validates input shape, while the SECURITY DEFINER RPC enforces merchant + item authorization server-side.
 
 export async function POST(request: NextRequest) {
@@ -477,7 +486,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = parseResult.data;
+    const parsedOrder = parseResult.data;
+    if (parsedOrder.payment_method === 'bank_card_offer' && user) {
+      const csrf = await checkCsrfProtection(request);
+      if (!csrf.valid) {
+        return (
+          csrf.response ??
+          NextResponse.json({ error: 'Invalid CSRF token' }, { status: 403 })
+        );
+      }
+    }
+    // Bank-offer config stores canonical UUIDs. Preserve standard checkout's
+    // existing payload identity so old standard idempotency keys still replay.
+    const body =
+      parsedOrder.payment_method === 'bank_card_offer'
+        ? { ...parsedOrder, merchant_id: parsedOrder.merchant_id.toLowerCase() }
+        : parsedOrder;
 
     const {
       merchant_id,
@@ -492,6 +516,7 @@ export async function POST(request: NextRequest) {
       shipping_address,
       source,
       notes,
+      billing_company_name,
       delivery_method,
       airport_type,
       // Ad tracking data for offline conversions
@@ -516,28 +541,25 @@ export async function POST(request: NextRequest) {
     // Do NOT trust user_id from body if user is unauthenticated (guest).
     const resolvedUserId = user?.id || null;
 
-    const cartAuthority = await resolveSharedCartOrderAuthority(
+    const cartAuthority = await resolveOrderCartAuthority({
+      merchantId: merchant_id,
+      paymentMethod: payment_method,
       request,
-      shared_cart,
-      merchant_id,
-      async () => {
-        const access = await getMerchantFeatureAccess(
-          supabase,
-          merchant_id,
-          'shared_cart'
-        );
-        return access.error ? true : access.allowed;
-      },
-      {
-        userId: resolvedUserId,
-        paymentMethod: payment_method,
-        requireRecoveryProof,
-      }
-    );
+      requireRecoveryProof,
+      sharedCart: shared_cart,
+      supabase,
+      userId: resolvedUserId,
+    });
     if (!cartAuthority.ok) return cartAuthority.response;
     const sharedCartPrincipalId = cartAuthority.principalId;
 
     const hasVoucherItem = hasQuizVoucherItem(items);
+    const oxygenCombinationRejection = rejectMobileOxygenCreditCombination(
+      request,
+      body,
+      hasVoucherItem
+    );
+    if (oxygenCombinationRejection) return oxygenCombinationRejection;
     const requestIdempotencyKey = hasVoucherItem
       ? null
       : getRequestIdempotencyKey(request);
@@ -549,6 +571,22 @@ export async function POST(request: NextRequest) {
       );
       if (invalidKeyResponse) return invalidKeyResponse;
     }
+    const bankOfferOrder = await prepareBankCardOfferOrder({
+      body,
+      merchantId: merchant_id,
+      customerEmail: customer_email,
+      userId: resolvedUserId,
+      userEmail: user?.email,
+      requestIdempotencyKey,
+      hasVoucherItem,
+      clientIp,
+      clientUserAgent,
+      supabase,
+      createScopedClient: createStorefrontOrderRpcClient,
+      recordOrderCreated: recordPlatformOrderCreatedEvent,
+    });
+    if (bankOfferOrder.kind === 'response') return bankOfferOrder.response;
+    const bankCardOfferRequested = bankOfferOrder.kind === 'checkout';
     const verifiedQuizVoucherAwardIdsByIndex = new Map<number, string>();
     if (payment_method === 'uba_redvault') {
       const availability = getRedvaultPaymentAvailability();
@@ -964,25 +1002,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Fetch merchant to verify it exists (include business_name, slug for email)
-    const { data: merchant, error: merchantFetchError } = await supabase
-      .from('merchants')
-      .select(
-        'id, phone, rider_phone_number, business_name, business_address, slug, support_email, email_sender_name, email, tax_identification_number, cac_rc_number, plan_tier, vat_registration_status, vat_rate, registered_address, support_phone, logo_url, legal_entity_name, brand_colors, bank_code, bank_account_number, bank_name, bank_account_name, social_media, pages, payout_currency, country'
-      )
-      .eq('id', merchant_id)
-      .single();
-
-    if (merchantFetchError || !merchant) {
-      logger.error({
-        message: 'Failed to fetch merchant for order creation',
-        error: merchantFetchError,
-      });
-      return NextResponse.json(
-        { error: 'Merchant not found' },
-        { status: 404 }
-      );
-    }
+    const merchantResult = await resolveOrderCreationMerchant({
+      request,
+      supabase,
+      order: body,
+      userId: resolvedUserId,
+      allowReadOnlyOxygenReplay: Boolean(requestIdempotencyKey),
+    });
+    if (!merchantResult.ok) return merchantResult.response;
+    const { merchant } = merchantResult;
 
     // Canonical merchant currency (payout_currency -> country -> NGN). The
     // order-create RPC stamps orders.currency the same way, so this is the
@@ -1379,6 +1407,7 @@ export async function POST(request: NextRequest) {
     //   decides whether the validated discount should be charged.
     const shouldApplyServerDerivedDiscount =
       !redvaultRequested &&
+      !bankCardOfferRequested &&
       merchantCanAutoNegotiate &&
       !requestedDiscountCode &&
       (typeof body.expected_total === 'number' || source === 'mobile_app');
@@ -2075,6 +2104,16 @@ export async function POST(request: NextRequest) {
       requestIdempotencyKey,
       supabase,
     });
+    if (merchantResult.oxygenAdmission)
+      return replayAdmittedOxygenOrder({
+        client: supabase,
+        merchantId: merchant_id,
+        userId: resolvedUserId,
+        key: requestIdempotencyKey,
+        hash: checkoutRequestHash,
+        rejection: merchantResult.oxygenAdmission,
+      });
+
     // When the replay probe adopts a per-provider alternate, that matched
     // carrier is the original order's provider: the RPC must receive the
     // same carrier the adopted hash encodes, never a leftover null.
@@ -2273,6 +2312,39 @@ export async function POST(request: NextRequest) {
         ? { merchantRateAttestation: checkoutContext.merchantRateAttestation }
         : {}),
     });
+    if (bankOfferOrder.kind === 'checkout') {
+      return await finishBankCardOfferOrder({
+        ...bankOfferOrder,
+        client: orderRpcClient,
+        orderArgs: {
+          ...orderRpcArgs,
+          ...(checkoutContext.shippingRateMarker ?? {}),
+          ...redvaultOrderDraftFulfillment(
+            verifiedMerchantShippingRate,
+            body.shipping_rate_id
+          ),
+        },
+        items: orderItemsRpcPayload,
+        fees: [effectiveShippingFee, orderTaxAmount, giftWrappingFeeValue],
+        currency: merchantResolvedCurrency,
+        expectedTotal: body.expected_total,
+        hasIncompatibleDiscount: Boolean(
+          discountCodeId ||
+            loyaltyRedemptionId ||
+            requestedSavingsRedemption ||
+            (negotiationDiscount?.totalDiscount ?? 0) > 0 ||
+            hasVoucherItem ||
+            body.shared_cart ||
+            body.discount_code ||
+            body.use_wallet_credit ||
+            body.wallet_amount ||
+            body.use_savings_credit ||
+            body.savings_amount
+        ),
+        merchantId: merchant_id,
+        merchantSlug: merchant.slug,
+      });
+    }
     if (redvaultRequested && redvaultQuote) {
       if (merchantResolvedCurrency !== 'NGN') {
         return NextResponse.json(
@@ -2427,6 +2499,18 @@ export async function POST(request: NextRequest) {
           }
         );
       }
+      if (
+        code === '23514' &&
+        message === 'oxygen_order_total_must_be_positive'
+      ) {
+        return NextResponse.json(
+          {
+            code: 'OXYGEN_MOBILE_ZERO_BALANCE',
+            error: 'Choose another payment option for this zero-balance order.',
+          },
+          { status: 400 }
+        );
+      }
       if (message === 'checkout_idempotency_conflict') {
         return NextResponse.json(
           {
@@ -2437,16 +2521,7 @@ export async function POST(request: NextRequest) {
           { status: 409 }
         );
       }
-      if (message === 'order_not_reusable') {
-        return NextResponse.json(
-          {
-            code: 'CHECKOUT_ORDER_NOT_REUSABLE',
-            error:
-              'This checkout order can no longer be reused. Refresh checkout and start a new order.',
-          },
-          { status: 409 }
-        );
-      }
+      if (message === 'order_not_reusable') return checkoutOrderNotReusable();
       // Discount-code limit outcomes are race/state conflicts, not malformed
       // input — surface as 409 so the client shows "no longer available".
       if (
@@ -2524,6 +2599,12 @@ export async function POST(request: NextRequest) {
         'order_total_mismatch',
         '22P02', // PostgreSQL: Invalid text representation (e.g. invalid UUID format)
       ];
+      const podErrorResponse =
+        createPayOnDeliveryOrderErrorResponse(orderError);
+      if (podErrorResponse) {
+        return podErrorResponse;
+      }
+
       // create_storefront_order should return { message, code } for client errors.
       const isClientError =
         (code ? clientErrorCodes.includes(code) : false) ||
@@ -2613,6 +2694,14 @@ export async function POST(request: NextRequest) {
         );
       }
     }
+
+    await persistInvoiceBillingCompany({
+      supabase,
+      order,
+      merchantId: merchant_id,
+      effectivePaymentMethod,
+      billingCompanyName: billing_company_name,
+    });
 
     // Stamp the merchant-rate fulfillment provider post-create. Mirrors the
     // self-fulfill flow, which also writes orders.shipping_provider via an

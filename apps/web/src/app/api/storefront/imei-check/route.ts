@@ -8,7 +8,7 @@ import {
   resolveInputIdentifier,
 } from '@baci/shared/imei';
 import type { NextRequest } from 'next/server';
-import { getImeiHashSalt, getRootDomain } from '@/env';
+import { getRootDomain, isUsdtWalletEnabled } from '@/env';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import {
@@ -20,7 +20,10 @@ import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import { resolveStorefrontMerchantFromRequest } from '@/lib/storefront-merchant';
 import { imeiCheckSchema } from '@/schemas/imei-check';
 import { createImeiCapabilitiesHandler } from './capabilities-handler';
-import { imeiProviderConfiguration } from './imei-provider-configuration';
+import {
+  getImeiHashSalt,
+  imeiProviderConfiguration,
+} from './imei-provider-configuration';
 import { prepareImeiProvider } from './prepare-imei-provider';
 import {
   errorBody,
@@ -230,6 +233,7 @@ export async function POST(request: NextRequest) {
       deviceCategory,
       imeiHash,
       merchantId,
+      paymentCurrency: bodyParse.data.paymentCurrency,
       tier: requestedTier,
     };
     const existingLookup = await findLookupByIdempotencyKey(
@@ -267,11 +271,13 @@ export async function POST(request: NextRequest) {
       imeiHash,
       merchantId,
       normalizedImei,
+      paymentCurrency: bodyParse.data.paymentCurrency,
       replayContext,
       request,
       requestedTier,
       supabase,
       supabaseAdmin,
+      usdtWalletEnabled: isUsdtWalletEnabled(),
       user: auth.user,
     });
   } catch (error) {
@@ -286,5 +292,6 @@ export async function POST(request: NextRequest) {
 export const GET = createImeiCapabilitiesHandler({
   getAccessSigningSecret: () => process.env.IMEI_ACCESS_SIGNING_SECRET,
   getImeiHashSalt,
+  isUsdtWalletEnabled,
   ...imeiProviderConfiguration,
 });

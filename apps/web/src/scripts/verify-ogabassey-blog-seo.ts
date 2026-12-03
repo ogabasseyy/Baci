@@ -56,6 +56,8 @@ export const DEFAULT_BLOG_ROUTES = [
 
 export const DEFAULT_USER_AGENTS: Record<string, string> = {
   browser: 'Mozilla/5.0',
+  mobile:
+    'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36',
   googlebot: 'Googlebot/2.1 (+http://www.google.com/bot.html)',
 };
 
@@ -200,7 +202,12 @@ export async function verifyRoute({
   // Measure the real UTF-8 payload, not UTF-16 code units (html.length).
   const htmlByteLength = Buffer.byteLength(html, 'utf8');
   const title = extractTitle(html);
-  const description = extractMetaContent(html, 'description');
+  const isArticle = /^\/blog\/[^/]+\/?$/.test(route);
+  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? '';
+  const description = extractMetaContent(
+    isArticle ? head : html,
+    'description'
+  );
   const expectedRouteText = expectedRouteTextForRoute(route);
   const vary = headerValue(response, 'vary');
   const metadataBucket = headerValue(response, 'x-baci-metadata-cache-bucket');
@@ -219,7 +226,7 @@ export async function verifyRoute({
   );
   assert(
     description.length >= 30,
-    `${uaName} ${route}: missing route description`
+    `${uaName} ${route}: missing route description${isArticle ? ' in the document head' : ''}`
   );
   assert(
     containsAllText(description, expectedRouteText.description),
@@ -296,5 +303,10 @@ export async function runVerifier(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await runVerifier();
+  const config = buildVerifierConfig();
+  const routes = process.argv.slice(2);
+  runVerifier(routes.length ? { ...config, routes } : config).catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
 }

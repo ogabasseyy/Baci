@@ -119,6 +119,7 @@ describe('QuizAdminClient', () => {
     expect(mockApiPost).toHaveBeenLastCalledWith(
       '/api/merchant/quiz/activate',
       expect.objectContaining({
+        maxAttempts: 1,
         mode: 'test',
         rulesVersion: 'test-v1',
         timing: { kind: 'immediate', liveWindowSeconds: 900 },
@@ -128,6 +129,45 @@ describe('QuizAdminClient', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     );
     expect(screen.getByText('Quiz launched')).toBeInTheDocument();
+  });
+
+  it('posts the configured maxAttempts when retries are enabled in test mode', async () => {
+    mockApiPost.mockResolvedValueOnce(generated).mockResolvedValueOnce({
+      event: { ...generated.event, status: 'active' },
+    });
+    const user = userEvent.setup();
+    render(<QuizAdminClient initialPrizeProducts={[prize]} />);
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Launch timing' }),
+      'immediate'
+    );
+    await user.click(screen.getByRole('button', { name: /generate draft/i }));
+    await user.click(
+      await screen.findByRole('checkbox', {
+        name: /reviewed every correct answer/i,
+      })
+    );
+    await user.click(screen.getByRole('button', { name: /launch quiz/i }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: /allow retries/i })
+    );
+    const attemptsInput = within(dialog).getByLabelText(
+      /max attempts per player/i
+    );
+    await user.clear(attemptsInput);
+    await user.type(attemptsInput, '5');
+    await user.click(
+      within(dialog).getByRole('button', { name: /launch quiz/i })
+    );
+    await waitFor(() => expect(mockApiPost).toHaveBeenCalledTimes(2));
+    expect(mockApiPost).toHaveBeenLastCalledWith(
+      '/api/merchant/quiz/activate',
+      expect.objectContaining({
+        maxAttempts: 5,
+        mode: 'test',
+      })
+    );
   });
 
   it('uses the launch policy for a live selection instead of test rules', async () => {

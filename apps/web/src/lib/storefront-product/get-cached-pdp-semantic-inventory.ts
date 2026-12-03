@@ -16,8 +16,8 @@ import {
 import { PDP_SEMANTIC_INVENTORY_LIMIT } from './pdp-semantic-inventory-limit';
 import type { ProductSemanticCandidate } from './product-semantic-types';
 
-const PDP_SEMANTIC_INVENTORY_TIMEOUT_MS = 3_000;
-export const PDP_SEMANTIC_TOTAL_TIMEOUT_MS = 5_000;
+const PDP_SEMANTIC_INVENTORY_TIMEOUT_MS = 4_500;
+export const PDP_SEMANTIC_TOTAL_TIMEOUT_MS = 7_000;
 
 type BoundedInventoryQuery = {
   order: (

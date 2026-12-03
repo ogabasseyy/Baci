@@ -215,4 +215,63 @@ describe('HomeProductGridStaticFallback', () => {
       HOME_PRODUCT_GRID_CARD_IMAGE_SIZES
     );
   });
+
+  it('reserves a matching AdSlotShell at configured inlineAdBreakpoints so swap causes zero CLS', () => {
+    const eightProducts: Product[] = Array.from({ length: 8 }, (_, idx) => ({
+      ...baseProduct,
+      id: `product-${idx + 1}`,
+      name: `Phone ${idx + 1}`,
+      slug: `phone-${idx + 1}`,
+    }));
+
+    const { container } = render(
+      <HomeProductGridStaticFallback
+        basePath=""
+        products={eightProducts}
+        initialDisplayCount={8}
+        inlineAdBreakpoints={[8, 16, 24]}
+      />
+    );
+
+    const adSlot = container.querySelector('.ogabassey-ad-slot') as HTMLElement;
+    expect(adSlot).not.toBeNull();
+    expect(adSlot.style.getPropertyValue('--ad-slot-h')).toBe('250px');
+  });
+
+  it('uses totalProductCount for Load More parity and caps SSR images to 640x640 with [128..640] srcSet', () => {
+    const eightProducts: Product[] = Array.from({ length: 8 }, (_, idx) => ({
+      ...baseProduct,
+      id: `product-${idx + 1}`,
+      name: `Phone ${idx + 1}`,
+      slug: `phone-${idx + 1}`,
+      image:
+        'https://cdn.ogabassey.com/core-assets/products/iphone-15-pro-max-black-titanium.avif',
+    }));
+
+    const { container } = render(
+      <HomeProductGridStaticFallback
+        basePath=""
+        products={eightProducts}
+        totalProductCount={24}
+        initialDisplayCount={8}
+      />
+    );
+
+    expect(screen.getByText('Showing 8 of 24 products')).toBeInTheDocument();
+    expect(
+      container.querySelector('[data-ogabassey-home-products-more="true"]')
+    ).not.toBeNull();
+
+    const images = container.querySelectorAll('.ogabassey-home-product-card img');
+    expect(images).toHaveLength(2);
+    for (const img of images) {
+      expect(img).toHaveAttribute('width', '640');
+      expect(img).toHaveAttribute('height', '640');
+      const srcSet = img.getAttribute('srcset') ?? '';
+      expect(srcSet).toContain('128w');
+      expect(srcSet).toContain('640w');
+      expect(srcSet).not.toContain('750w');
+      expect(srcSet).not.toContain('1920w');
+    }
+  });
 });

@@ -337,6 +337,7 @@ describe('Middleware Proxy', () => {
   it('forwards auth route CSP and nonce headers for Next script nonces', async () => {
     const req = new NextRequest(`https://${ROOT_DOMAIN}/login`);
     req.headers.set('host', ROOT_DOMAIN);
+    req.cookies.set('sb-project-auth-token', 'session');
 
     const res = await proxy(req);
     expect(updateSession).toHaveBeenCalledTimes(1);
@@ -396,6 +397,7 @@ describe('Middleware Proxy', () => {
     for (let index = 0; index < 3; index += 1) {
       const req = new NextRequest(`https://${ROOT_DOMAIN}/login`);
       req.headers.set('host', ROOT_DOMAIN);
+      req.cookies.set('sb-project-auth-token', 'session');
 
       await proxy(req);
       const forwardedRequest = vi.mocked(updateSession).mock.calls[index]?.[0];
@@ -419,6 +421,7 @@ describe('Middleware Proxy', () => {
 
     const req = new NextRequest(`https://${ROOT_DOMAIN}/login`);
     req.headers.set('host', ROOT_DOMAIN);
+    req.cookies.set('sb-project-auth-token', 'session');
 
     try {
       const res = await proxy(req);
@@ -480,6 +483,7 @@ describe('Middleware Proxy', () => {
       `https://${ROOT_DOMAIN}/login?redirect=%2Fadmin&redirectTo=%2Fdashboard`
     );
     req.headers.set('host', ROOT_DOMAIN);
+    req.cookies.set('sb-project-auth-token', 'session');
 
     const res = await proxy(req);
 
@@ -497,6 +501,7 @@ describe('Middleware Proxy', () => {
       `https://${ROOT_DOMAIN}/login?redirectTo=%2Fadmin`
     );
     req.headers.set('host', ROOT_DOMAIN);
+    req.cookies.set('sb-project-auth-token', 'session');
 
     const res = await proxy(req);
 
@@ -552,6 +557,7 @@ describe('Middleware Proxy', () => {
         `https://${ROOT_DOMAIN}/login?redirect=${encodeURIComponent(rawRedirect)}`
       );
       req.headers.set('host', ROOT_DOMAIN);
+      req.cookies.set('sb-project-auth-token', 'session');
 
       const res = await proxy(req);
       const location = res.headers.get('location');
@@ -574,6 +580,7 @@ describe('Middleware Proxy', () => {
         `https://${ROOT_DOMAIN}/login?redirect=${encodeURIComponent('/admin\r\nx-test:1')}`
       );
       req.headers.set('host', ROOT_DOMAIN);
+      req.cookies.set('sb-project-auth-token', 'session');
 
       const res = await proxy(req);
       const location = res.headers.get('location');
@@ -743,8 +750,15 @@ describe('Middleware Proxy', () => {
     );
   });
 
-  it('matches PostHog relay static assets so rewrites cannot bypass header stripping', () => {
-    expect(config.matcher).toContain('/baci-relay/:path*');
+  it('matches default PostHog relay paths in proxy matcher so credential stripping runs in-repo', async () => {
+    const { unstable_doesMiddlewareMatch: unstable_doesProxyMatch } =
+      await import('next/experimental/testing/server');
+    expect(
+      unstable_doesProxyMatch({ config, url: '/baci-relay/e/capture/' })
+    ).toBe(true);
+    expect(
+      unstable_doesProxyMatch({ config, url: '/baci-relay/static/recorder.js' })
+    ).toBe(true);
   });
 
   it('does not force no-cache on default PostHog relay static assets', async () => {
@@ -865,7 +879,7 @@ describe('Middleware Proxy', () => {
 
     expect(res.headers.get('location')).toBeNull();
     expect(res.headers.get('x-middleware-rewrite')).toBe(
-      `https://ogabassey.${ROOT_DOMAIN}/ogabassey/checkout`
+      `https://ogabassey.${ROOT_DOMAIN}/ogabassey.${ROOT_DOMAIN}/checkout`
     );
     expect(res.headers.get('x-middleware-request-x-merchant-slug')).toBe(
       'ogabassey'
@@ -1422,7 +1436,7 @@ describe('Middleware Proxy', () => {
 
       expect(res.status).not.toBe(404);
       expect(res.headers.get('x-middleware-rewrite')).toContain(
-        '/ogabassey/smartphones/compare'
+        `/ogabassey.${ROOT_DOMAIN}/smartphones/compare`
       );
       expect(resolutionMock).not.toHaveBeenCalled();
       expect(canonicalRedirectMock).not.toHaveBeenCalled();
@@ -2220,7 +2234,9 @@ describe('Middleware Proxy', () => {
     expect(checkRateLimit).not.toHaveBeenCalled();
     expect(getCustomDomainForSlug).toHaveBeenCalledWith('ogabassey');
     expect(rewriteUrl.origin).toBe(`https://ogabassey.${ROOT_DOMAIN}`);
-    expect(rewriteUrl.pathname).toBe('/ogabassey/analytics/conversion');
+    expect(rewriteUrl.pathname).toBe(
+      `/ogabassey.${ROOT_DOMAIN}/analytics/conversion`
+    );
     expect(rewriteUrl.searchParams.get('ref')).toBe('organic');
     expect(rewriteUrl.searchParams.get('__baci_metadata_cache_bucket')).toBe(
       'streaming'
@@ -2934,14 +2950,14 @@ describe('Middleware Proxy', () => {
     [
       'subdomain category listing',
       `https://ogabassey.${ROOT_DOMAIN}/gaming-laptops`,
-      '/ogabassey/gaming-laptops',
+      `/ogabassey.${ROOT_DOMAIN}/gaming-laptops`,
       'streaming',
       'Mozilla/5.0 AppleWebKit/537.36 Chrome/125.0 Safari/537.36',
     ],
     [
       'subdomain storefront home',
       `https://ogabassey.${ROOT_DOMAIN}/`,
-      '/ogabassey',
+      `/ogabassey.${ROOT_DOMAIN}`,
       'streaming',
       'Mozilla/5.0 AppleWebKit/537.36 Chrome/125.0 Safari/537.36',
     ],
@@ -3008,7 +3024,7 @@ describe('Middleware Proxy', () => {
     'https://ogabassey.com/new-category/new-product',
     `https://ogabassey.${ROOT_DOMAIN}/smartphones/samsung-galaxy-z-fold-4`,
     `https://${ROOT_DOMAIN}/ogabassey/smartphones/samsung-galaxy-z-fold-4`,
-  ])('retains five-minute downstream PDP freshness until purge qualification for %s', async (url) => {
+  ])('serves thirty-minute downstream PDP freshness with durable purge for %s', async (url) => {
     const req = new NextRequest(url);
     req.headers.set('host', new URL(url).host);
 
@@ -3023,10 +3039,10 @@ describe('Middleware Proxy', () => {
       'public, max-age=0, must-revalidate'
     );
     expect(res.headers.get('Vercel-CDN-Cache-Control')).toBe(
-      'max-age=300, stale-while-revalidate=86400'
+      'max-age=1800, stale-while-revalidate=86400'
     );
     expect(res.headers.get('CDN-Cache-Control')).toBe(
-      'max-age=300, stale-while-revalidate=86400, stale-if-error=86400'
+      'max-age=1800, stale-while-revalidate=86400, stale-if-error=86400'
     );
     expect(res.headers.get('Vary') ?? '').not.toContain('Cookie');
   });
@@ -3050,7 +3066,7 @@ describe('Middleware Proxy', () => {
       'public, max-age=0, must-revalidate'
     );
     expect(res.headers.get('Vercel-CDN-Cache-Control')).toBe(
-      'max-age=300, stale-while-revalidate=86400'
+      'max-age=3600, stale-while-revalidate=86400'
     );
     expect(res.headers.get('CDN-Cache-Control')).toBe(
       'max-age=3600, stale-while-revalidate=86400, stale-if-error=86400'
@@ -3207,9 +3223,10 @@ describe('Middleware Proxy', () => {
     { edgeCached: true, url: 'https://ogabassey.com/smartphones' },
     {
       downstreamCacheControl:
-        'max-age=300, stale-while-revalidate=86400, stale-if-error=86400',
+        'max-age=1800, stale-while-revalidate=86400, stale-if-error=86400',
       edgeCached: true,
       url: 'https://ogabassey.com/smartphones/samsung-galaxy-z-fold-4',
+      vercelCacheControl: 'max-age=1800, stale-while-revalidate=86400',
     },
     // Nested SEO listing subroutes keep their own (legacy) cacheable header.
     {
@@ -3224,6 +3241,7 @@ describe('Middleware Proxy', () => {
     downstreamCacheControl = 'max-age=3600, stale-while-revalidate=86400, stale-if-error=86400',
     edgeCached,
     url,
+    vercelCacheControl = 'max-age=3600, stale-while-revalidate=86400',
   }) => {
     const req = new NextRequest(url);
     req.headers.set('host', new URL(url).host);
@@ -3236,7 +3254,7 @@ describe('Middleware Proxy', () => {
     if (edgeCached) {
       expect(cacheControl).toBe('public, max-age=0, must-revalidate');
       expect(res.headers.get('Vercel-CDN-Cache-Control')).toBe(
-        'max-age=300, stale-while-revalidate=86400'
+        vercelCacheControl
       );
       expect(res.headers.get('CDN-Cache-Control')).toBe(downstreamCacheControl);
     } else {

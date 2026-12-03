@@ -27,7 +27,9 @@ vi.mock('next/image', () => ({
       sizes?: string;
       src: string;
     }) => {
-      const widths = [384, 640, 750, 828, 1080, 1200, 1440];
+      const widths = [
+        32, 256, 384, 640, 750, 828, 1080, 1200, 1440, 1920, 2048, 3840,
+      ];
       return {
         props: {
           sizes: props.sizes,
@@ -63,19 +65,22 @@ describe('preloadBlogListingFeaturedImage', () => {
     // Explicit `format=avif` twin at the 750 preload width — never the
     // poisonable `format=auto` body (Cloudflare Free ignores Vary: Accept).
     expect(preload).toHaveBeenCalledWith(
-      'https://cdn.ogabassey.com/image/width=750,quality=50,format=avif/core-assets/blog/post/hero.jpg',
+      'https://cdn.ogabassey.com/image/width=750,quality=35,format=avif/core-assets/blog/post/hero.jpg',
       expect.objectContaining({
         as: 'image',
         fetchPriority: 'high',
         imageSizes: BLOG_LISTING_FEATURED_IMAGE_SIZES,
         imageSrcSet: expect.stringContaining(
-          'https://cdn.ogabassey.com/image/width=750,quality=50,format=avif/core-assets/blog/post/hero.jpg 750w'
+          'https://cdn.ogabassey.com/image/width=750,quality=35,format=avif/core-assets/blog/post/hero.jpg 750w'
         ),
         type: 'image/avif',
       })
     );
     const options = vi.mocked(preload).mock.calls[0]?.[1];
+    expect(options?.imageSrcSet).toContain('384w');
     expect(options?.imageSrcSet).toContain('640w');
+    expect(options?.imageSrcSet).toContain('1920w');
+    expect(options?.imageSrcSet).not.toMatch(/\b(?:32|256|2048|3840)w\b/);
     expect(options?.imageSrcSet).toContain('format=avif');
     expect(options?.imageSrcSet).not.toContain('format=auto');
     expect(options?.imageSrcSet).not.toContain('format=jpeg');
@@ -88,7 +93,7 @@ describe('preloadBlogListingFeaturedImage', () => {
     expect(preconnect).not.toHaveBeenCalled();
 
     expect(preload).toHaveBeenCalledWith(
-      '/uploads/blog/hero.jpg?w=750&q=50',
+      '/uploads/blog/hero.jpg?w=750&q=35',
       expect.objectContaining({
         as: 'image',
         fetchPriority: 'high',

@@ -18,7 +18,7 @@ jest.mock('react-native-google-mobile-ads', () => ({
     loadAndShowConsentFormIfRequired: mockLoadForm,
     getConsentInfo: mockGetConsentInfo,
   },
-  MaxAdContentRating: { T: 'T' },
+  MaxAdContentRating: { MA: 'MA', T: 'T' },
   default: () => ({
     initialize: mockInitialize,
     setRequestConfiguration: mockSetRequestConfiguration,
@@ -53,7 +53,7 @@ describe('initializeQuizMobileAds', () => {
     expect(mockLoadForm).toHaveBeenCalledTimes(1);
     expect(mockGetConsentInfo).toHaveBeenCalledTimes(1);
     expect(mockSetRequestConfiguration).toHaveBeenCalledWith({
-      maxAdContentRating: 'T',
+      maxAdContentRating: 'MA',
       tagForChildDirectedTreatment: false,
       tagForUnderAgeOfConsent: false,
       testDeviceIdentifiers: ['EMULATOR'],
@@ -73,6 +73,7 @@ describe('initializeQuizMobileAds', () => {
 
     expect(mockSetRequestConfiguration).toHaveBeenCalledWith(
       expect.objectContaining({
+        maxAdContentRating: 'T',
         tagForChildDirectedTreatment: false,
         tagForUnderAgeOfConsent: true,
       })
@@ -244,5 +245,57 @@ describe('initializeQuizMobileAds', () => {
     });
 
     expect(mockInitialize).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-syncs Android mediation privacy after ads.initialize() resolves and before returning ready', async () => {
+    const order: string[] = [];
+    let notifyPrivacySyncStarted!: () => void;
+    let releasePrivacySync!: () => void;
+    const privacySyncStarted = new Promise<void>((resolve) => {
+      notifyPrivacySyncStarted = resolve;
+    });
+    const mockSyncAfterAdsInitialize = jest.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          order.push('privacySyncStart');
+          notifyPrivacySyncStarted();
+          releasePrivacySync = () => {
+            order.push('privacySyncDone');
+            resolve();
+          };
+        })
+    );
+    mockInitialize.mockImplementationOnce(async () => {
+      order.push('adsInitializeDone');
+      return {};
+    });
+    jest.doMock('react-native', () => ({
+      NativeModules: {
+        BaciAdMobMediationPrivacy: {
+          syncAfterAdsInitialize: mockSyncAfterAdsInitialize,
+        },
+      },
+    }));
+
+    const { initializeQuizMobileAds } = await loadInitializer();
+    let settled = false;
+    const initPromise = initializeQuizMobileAds().then((res) => {
+      settled = true;
+      order.push('callerReady');
+      return res;
+    });
+
+    await privacySyncStarted;
+    expect(mockSyncAfterAdsInitialize).toHaveBeenCalledTimes(1);
+    expect(settled).toBe(false);
+
+    releasePrivacySync();
+    await expect(initPromise).resolves.toEqual({ canRequestAds: true });
+    expect(order).toEqual([
+      'adsInitializeDone',
+      'privacySyncStart',
+      'privacySyncDone',
+      'callerReady',
+    ]);
   });
 });

@@ -6,6 +6,7 @@ import {
 } from 'react-native-safe-area-context';
 import { CheckoutBottomAction } from '@/components/checkout/CheckoutBottomAction';
 import { CheckoutHeader } from '@/components/checkout/CheckoutHeader';
+import { CheckoutPaymentReplay } from '@/components/checkout/CheckoutPaymentReplay';
 import { CheckoutStepContent } from '@/components/checkout/CheckoutStepContent';
 import {
   type CheckoutStep,
@@ -17,17 +18,16 @@ import { AddressSuggestionsProvider } from '@/components/ui/address-suggestions-
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useAuthStatus } from '@/hooks/use-auth-guard';
-import { useCartCheckoutSnapshot } from '@/hooks/use-cart-checkout-snapshot';
 import { useMerchant } from '@/hooks/use-merchant';
 import { useWarmMerchantPaymentSettings } from '@/hooks/use-warm-merchant-payment-settings';
 import type { MobileCheckoutIdempotencyState } from '@/lib/checkout-order-idempotency';
-import { CartCheckoutReviewNotice } from './CartCheckoutReviewNotice';
 import { CheckoutOverlays } from './CheckoutOverlays';
 import { checkoutScreenViewStyles as styles } from './CheckoutScreenView.styles';
-import { CheckoutSimulationBanner } from './CheckoutSimulationBanner';
+import { CheckoutTopNotices } from './CheckoutTopNotices';
+import { isPrizeOnlyCheckout } from './checkout-prize-display';
 import type { CheckoutScreenViewProps } from './checkout-prize-simulation.types';
 import type { AppliedDiscount } from './DiscountCodeInput';
-import { isCheckoutContinueReady } from './is-checkout-address-continue-ready';
+import { isCheckoutScreenContinueReady } from './is-checkout-address-continue-ready';
 import { getMerchantPickupLocation } from './merchant-pickup-location';
 import { CheckoutDiscount } from './redvault/CheckoutDiscount';
 import {
@@ -37,8 +37,8 @@ import {
 import { useCheckoutAddressState } from './use-checkout-address-state';
 import { useCheckoutCryptoPayment } from './use-checkout-crypto-payment';
 import { useCheckoutCtaAnimation } from './use-checkout-cta-animation';
-import { useCheckoutDisplayCart } from './use-checkout-display-cart';
 import { useCheckoutNavigation } from './use-checkout-navigation';
+import { useCheckoutScopedCart } from './use-checkout-scoped-cart';
 import { useCheckoutScreenPayment } from './use-checkout-screen-payment';
 import { useCheckoutStepActions } from './use-checkout-step-actions';
 import { useRedvaultReview } from './use-redvault-review';
@@ -47,18 +47,12 @@ import { walletFundedTransferSubmitParams } from './wallet-funded-transfer-submi
 export function CheckoutScreenView({
   prizeSimulation,
 }: CheckoutScreenViewProps = {}) {
-  // Reconcile lines stamped pending while the setting was unknown: a
-  // cold deep link to /checkout never mounts the tab layout's warm-up.
+  // Reconcile pending lines on cold deep links to /checkout.
   useWarmMerchantPaymentSettings();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const isDark = (colorScheme ?? 'light') === 'dark';
   const insets = useSafeAreaInsets();
-  const { clearCart, items, subtotal } =
-    useCheckoutDisplayCart(prizeSimulation);
-  // Canonical preparation/review for shared-cart devices; preparation
-  // never submits an order, and the submit path refuses stale reviews.
-  const cartReview = useCartCheckoutSnapshot();
   const { customer, isAuthenticated, user } = useAuthStatus();
   const { data: merchant } = useMerchant();
   const merchantPickupLocation = getMerchantPickupLocation(merchant);
@@ -66,6 +60,14 @@ export function CheckoutScreenView({
   const [isProcessing, setIsProcessing] = React.useState(false);
   const [appliedDiscount, setAppliedDiscount] =
     React.useState<AppliedDiscount | null>(null);
+  const { cartReview, clearCart, items, podScope, subtotal } =
+    useCheckoutScopedCart({
+      appliedDiscountAmount: appliedDiscount?.discountAmount ?? 0,
+      currency: merchant?.payout_currency,
+      merchantId: merchant?.id,
+      merchantSlug: merchant?.slug,
+      prizeSimulation,
+    });
   const isOrderInFlight = useRef(false);
   const mobileCheckoutIdempotencyRef =
     useRef<MobileCheckoutIdempotencyState | null>(null);
@@ -84,28 +86,18 @@ export function CheckoutScreenView({
     saveDetails,
     savedAddresses: savedAddressState,
     shipping,
-    isAddressComplete,
     watchedCity,
     watchedState,
   } = addressState;
-  const { handleSubmit, setValue } = form;
   const {
     currentShippingQuoteContextKey,
     deliveryFee,
     deliveryMethod,
-    isCurrentQuoteContext,
     isLoadingQuotes,
     resolvedShippingQuoteContextKey,
     requiresShippingQuote,
     selectedQuote,
   } = shipping;
-  const formContentPaddingBottom = 116 + insets.bottom;
-  const {
-    saveAsDefaultAddress,
-    selectedSavedAddressId,
-    setIsContactCollapsed,
-    setIsDeliveryCollapsed,
-  } = savedAddressState;
   const { handleBack } = useCheckoutNavigation({
     isOrderInFlight,
     isPrizeSimulation: Boolean(prizeSimulation),
@@ -127,36 +119,37 @@ export function CheckoutScreenView({
     walletBalance,
     walletSelection,
   } = useCheckoutScreenPayment({
+    appliedDiscountCode: appliedDiscount?.code ?? null,
     customerId: customer?.id,
     customerPhone: customer?.phone,
     deliveryFee,
     isAuthenticated,
     items,
     merchantId: merchant?.id,
+    podEligible: podScope.podEligible,
+    podLoading: podScope.podLoading,
+    podReasonMessage: podScope.podReasonMessage,
     step,
     subtotal,
     userId: user?.id,
   });
   const { getLiveSavingsSelection } = savings;
-  const { closeRedvaultReview, openRedvaultReview, redvaultReview } =
-    useRedvaultReview({
-      resetPaymentSelection,
-      setStep,
-    });
+  const redvault = useRedvaultReview({ resetPaymentSelection, setStep });
   const crypto = useCheckoutCryptoPayment({
     isOrderInFlight,
     setIsProcessing,
     total,
   });
-  const { setPendingOrder, setShowCryptoSelection } = crypto;
   const compatibleDiscount = getRedvaultCompatibleDiscount(
     selectedPayment,
     appliedDiscount
   );
   const { handleContinue, handlePlaceOrder } = useCheckoutStepActions({
-    onRedvaultOrder: openRedvaultReview,
+    onRedvaultOrder: redvault.openRedvaultReview,
+    invalidateShippingQuote: shipping.invalidateShippingQuote,
     accountPassword,
     appliedDiscountCode: compatibleDiscount?.code ?? null,
+    billingCompanyName: paymentController.billingCompanyName,
     availablePaymentMethods,
     clearCart,
     currentShippingQuoteContextKey,
@@ -179,27 +172,36 @@ export function CheckoutScreenView({
     resolvedShippingQuoteContextKey,
     requiresShippingQuote,
     resetPaymentSelection,
-    saveAsDefaultAddress,
+    saveAsDefaultAddress: savedAddressState.saveAsDefaultAddress,
     saveDetails,
+    checkoutGroup: podScope.checkoutGroup,
+    scopedGroupBlocked: podScope.scopedGroupBlocked,
+    scopedItemIds: podScope.scopedItemIds,
     selectedPayment,
     selectedQuote,
-    selectedSavedAddressId,
+    selectedSavedAddressId: savedAddressState.selectedSavedAddressId,
     setIsProcessing,
-    setPendingOrder,
-    setShowCryptoSelection,
+    setPendingOrder: crypto.setPendingOrder,
+    setShowCryptoSelection: crypto.setShowCryptoSelection,
     setStep,
     user,
     walletBalance,
     ...walletFundedTransferSubmitParams(paymentController),
     walletSelection,
-    handleSubmit,
-    setIsContactCollapsed,
-    setIsDeliveryCollapsed,
-    setValue,
+    handleSubmit: form.handleSubmit,
+    setIsContactCollapsed: savedAddressState.setIsContactCollapsed,
+    setIsDeliveryCollapsed: savedAddressState.setIsDeliveryCollapsed,
+    setValue: form.setValue,
     step,
   });
   return (
     <AddressSuggestionsProvider>
+      {process.env.EXPO_PUBLIC_CHECKOUT_REPLAY_ENABLED === 'true' &&
+        merchant?.slug === 'ogabassey' &&
+        !prizeSimulation &&
+        !isProcessing &&
+        step === 'payment' &&
+        paymentTab === 'installments' && <CheckoutPaymentReplay />}
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         <PatternedBackground
           backgroundColor={colors.background}
@@ -209,13 +211,12 @@ export function CheckoutScreenView({
         <AppKeyboardContainer
           style={[styles.contentShell, { backgroundColor: 'transparent' }]}
         >
-          {prizeSimulation ? (
-            <CheckoutSimulationBanner colors={colors} />
-          ) : null}
-          <CartCheckoutReviewNotice
-            status={cartReview.status}
-            review={cartReview.review}
-            onRetry={cartReview.retry}
+          <CheckoutTopNotices
+            cartReview={cartReview}
+            checkoutGroupBanner={podScope.checkoutGroupBanner}
+            scopedGroupStatus={podScope.scopedGroupStatus}
+            items={items}
+            simulation={Boolean(prizeSimulation)}
             textColor={colors.text}
           />
           <CheckoutStepper
@@ -230,7 +231,7 @@ export function CheckoutScreenView({
             addressState={addressState}
             assuranceFee={assuranceFee}
             colors={colors}
-            formContentPaddingBottom={formContentPaddingBottom}
+            formContentPaddingBottom={116 + insets.bottom}
             isAuthenticated={isAuthenticated}
             isDark={isDark}
             items={items}
@@ -254,16 +255,11 @@ export function CheckoutScreenView({
           />
           <CheckoutBottomAction
             animatedCtaArrowStyle={animatedCtaArrowStyle}
-            canContinue={isCheckoutContinueReady({
+            canContinue={isCheckoutScreenContinueReady({
+              scopedGroupBlocked: podScope.scopedGroupBlocked,
               step,
               selectedPayment,
-              hasSelectedShippingQuote: Boolean(selectedQuote),
-              hasContactIdentity: addressState.hasContactIdentity,
-              isAddressComplete,
-              isCurrentQuoteContext,
-              isLoadingQuotes,
-              isPickupStation: deliveryMethod === 'pickup_station',
-              requiresShippingQuote,
+              addressState,
             })}
             colors={colors}
             displayTotal={discountedCheckoutTotal(
@@ -275,7 +271,9 @@ export function CheckoutScreenView({
             itemCount={items.length}
             onContinue={handleContinue}
             onPlaceOrder={handlePlaceOrder}
+            scopedGroupBlocked={podScope.scopedGroupBlocked}
             selectedPayment={selectedPayment}
+            prizeCheckout={!prizeSimulation && isPrizeOnlyCheckout(items)}
             prizeSimulation={Boolean(prizeSimulation)}
             step={step}
             total={discountedCheckoutTotal(total, compatibleDiscount)}
@@ -283,8 +281,8 @@ export function CheckoutScreenView({
         </AppKeyboardContainer>
       </SafeAreaView>
       <CheckoutOverlays
-        redvaultReview={redvaultReview}
-        closeRedvaultReview={closeRedvaultReview}
+        redvaultReview={redvault.redvaultReview}
+        closeRedvaultReview={redvault.closeRedvaultReview}
         colors={colors}
         isDark={isDark}
         shipping={shipping}

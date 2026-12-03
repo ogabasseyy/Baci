@@ -26,6 +26,7 @@ export interface CheckoutPaymentExecutionOptions {
     session: ReturnType<typeof useCheckoutFormSession>['form'];
     account: ReturnType<typeof useCheckoutFormSession>['account'];
     user: Submission['account']['user'];
+    openAuthModal?: () => void;
   };
   cart: Submission['cart'];
   delivery: Omit<
@@ -91,6 +92,7 @@ export function useCheckoutPaymentExecution({
   const dva = useCheckoutDvaSession({
     checkoutCart: cart.checkoutCart,
     clearCart: cart.clearCart,
+    clearCartForOrder: cart.clearCartForOrder,
     clearCheckoutSession: form.session.clear,
     clearPendingCheckoutOrder: attempt.clearPendingCheckoutOrder,
     currencyCode: identity.currencyCode,
@@ -102,14 +104,17 @@ export function useCheckoutPaymentExecution({
     clearCheckoutSession: form.session.clear,
     clearPendingCheckoutOrder: attempt.clearPendingCheckoutOrder,
     clearCart: cart.clearCart,
+    clearCartForOrder: cart.clearCartForOrder,
     getHref: navigation.getHref,
     isOrderInFlightRef: attempt.isOrderInFlightRef,
   });
   const completeWalletFundedOrder = useWalletFundedOrderCompletion({
     clearCart: cart.clearCart,
+    clearCartForOrder: cart.clearCartForOrder,
     clearCheckoutSession: form.session.clear,
     clearPendingCheckoutOrder: attempt.clearPendingCheckoutOrder,
     getHref: navigation.getHref,
+    merchantSlug: identity.merchantSlug,
     paymentMethod: payment.session.method,
   });
   const walletFundedTransfer = useWalletFundedBankTransfer({
@@ -174,6 +179,7 @@ export function useCheckoutPaymentExecution({
       password: form.account.password,
       user: form.user,
       waitForResolvedCustomerAuth: customerSession.waitForResolvedAuthenticated,
+      openAuthModal: form.openAuthModal,
     },
     cart,
     contact: {

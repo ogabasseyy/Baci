@@ -147,6 +147,8 @@ describe('createPiggyvestWebhookIntakeExecutor', () => {
         'inflow_credit_read',
         'interest_payout_insert',
         'interest_payout_read',
+        'order_account_attach',
+        'order_account_claim_inflow',
         'outbox_apply_terminal',
         'plan_wallet_read',
         'plan_wallet_set_status',

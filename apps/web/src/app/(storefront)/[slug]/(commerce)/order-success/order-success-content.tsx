@@ -1,19 +1,19 @@
 'use client';
 
-import { Loader2, Star } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { GoogleCustomerReviews } from '@/components/analytics/google-customer-reviews';
 import { useStorefrontCustomerSession } from '@/components/storefront/ogabassey/pages/checkout/hooks/use-storefront-customer-session';
 import { useCurrencyWithCountry } from '@/hooks/use-currency';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
-import { BACI_GOOGLE_REVIEW_URL } from '@/lib/post-purchase-actions';
+import { usePrivateSearchParamsState } from '@/hooks/use-private-search-params';
 import { asRoute } from '@/lib/routes';
 import {
   fetchStorefrontOrderData,
   type StorefrontOrderData as OrderData,
 } from './fetch-storefront-order';
+import { OrderSuccessGoogleReviewLink } from './order-success-google-review-link';
 import { OrderSuccessInvoiceCta } from './order-success-invoice-cta';
 import { OrderSuccessNavigationLink } from './order-success-navigation-link';
 import { OrderSuccessOrderSummary } from './order-success-order-summary';
@@ -24,7 +24,10 @@ import {
   buildOrderSuccessCopy,
   resolveInvoicePresentation,
 } from './order-success-presentation';
+import { OrderSuccessRecoveryAction } from './order-success-recovery-action';
+import { OrderSuccessRemainingCartSlot } from './order-success-remaining-cart-slot';
 import { OrderSuccessStatusIcon } from './order-success-status-icon';
+import { OrderSuccessTrackLink } from './order-success-track-link';
 import { useBnplSettlement } from './use-bnpl-settlement';
 import { useInvoiceGeneratedCapture } from './use-invoice-generated-capture';
 import { usePayformeHandoffRefresh } from './use-payforme-handoff-refresh';
@@ -33,7 +36,9 @@ import { usePayformeHandoffRefresh } from './use-payforme-handoff-refresh';
 const DELIVERY_ESTIMATE_MS = 5 * 24 * 60 * 60 * 1000;
 
 export function OrderSuccessContent() {
-  const searchParams = useSearchParams();
+  // `isReady` is false while hydrating a reloaded link, before the stashed
+  // order id/token are readable; showing "order not found" then is wrong.
+  const { searchParams, isReady } = usePrivateSearchParamsState();
   const orderId = searchParams.get('orderId');
   const orderToken =
     searchParams.get('trackingToken') || searchParams.get('token');
@@ -67,10 +72,12 @@ export function OrderSuccessContent() {
   const getHref = (path: string) =>
     path.startsWith('http')
       ? path
-      : `${basePath || ''}${path === '/' ? '' : path}`;
+      : path === '/'
+        ? basePath || '/'
+        : `${basePath || ''}${path}`;
 
   useEffect(() => {
-    if (!orderId) {
+    if (!isReady || !orderId) {
       return;
     }
 
@@ -106,7 +113,7 @@ export function OrderSuccessContent() {
     return () => {
       cancelled = true;
     };
-  }, [orderId, merchant?.slug, orderToken, lookupEmail]);
+  }, [isReady, orderId, merchant?.slug, orderToken, lookupEmail]);
 
   useBnplSettlement({
     checkoutType: _type,
@@ -120,10 +127,11 @@ export function OrderSuccessContent() {
     setOrder,
   });
 
-  // Without an order id there is nothing to fetch, so we are never loading.
-  const isLoading = loading && Boolean(orderId);
+  const isLoading = !isReady || (loading && Boolean(orderId));
   const hasValidatedOrder = Boolean(order);
   const hasRecoveryState = !isLoading && !hasValidatedOrder;
+  const hasExpiredLinkState =
+    hasRecoveryState && Boolean(orderId) && !orderToken && !lookupEmail;
   const { isCancelled, isInvoice, isInvoiceMethod } =
     resolveInvoicePresentation({
       order,
@@ -163,6 +171,7 @@ export function OrderSuccessContent() {
     orderToken,
   });
   const { description, heading } = buildOrderSuccessCopy({
+    hasExpiredLinkState,
     hasRecoveryState,
     hasValidatedOrder,
     isDelivered: order?.notification_delivered ?? false,
@@ -189,6 +198,7 @@ export function OrderSuccessContent() {
       <div className="max-w-xl mx-auto px-4">
         <div className="bg-store-background rounded-3xl shadow-xl border border-store-border p-8 text-center">
           <OrderSuccessStatusIcon
+            hasExpiredLinkState={hasExpiredLinkState}
             hasValidatedOrder={hasValidatedOrder}
             hasRecoveryState={hasRecoveryState}
           />
@@ -222,17 +232,22 @@ export function OrderSuccessContent() {
               order={order}
             />
           )}
+          <OrderSuccessRemainingCartSlot
+            getHref={getHref}
+            show={hasValidatedOrder && !isCancelled}
+          />
 
           <div className="flex flex-col gap-3">
-            {hasRecoveryState && (
-              <OrderSuccessNavigationLink href={getHref('/checkout')} primary>
-                Return to Checkout
-              </OrderSuccessNavigationLink>
-            )}
+            <OrderSuccessRecoveryAction
+              getHref={getHref}
+              hasExpiredLinkState={hasExpiredLinkState}
+              hasRecoveryState={hasRecoveryState}
+              isAuthenticated={customerSession.isAuthenticated}
+            />
 
-            {/* Cancelled orders are terminal and non-payable: no invoice
-                actions at all, even though the method is still invoice. */}
-            {isInvoiceMethod &&
+            {/* Cancelled or unvalidated orders show no invoice actions. */}
+            {hasValidatedOrder &&
+              isInvoiceMethod &&
               !isCancelled &&
               customerSession.status !== 'loading' && (
                 <OrderSuccessInvoiceCta
@@ -260,29 +275,18 @@ export function OrderSuccessContent() {
                 View My Orders
               </Link>
             ) : hasValidatedOrder && order?.tracking_token ? (
-              <Link
-                href={asRoute(
-                  getHref(
-                    `/track-order?token=${encodeURIComponent(order.tracking_token)}`
-                  )
+              <OrderSuccessTrackLink
+                slug={merchant?.slug}
+                href={getHref(
+                  `/track-order?token=${encodeURIComponent(order.tracking_token)}`
                 )}
                 className="inline-flex items-center justify-center gap-2 px-6 py-4 bg-store-background text-store-background-text font-bold rounded-xl border border-store-border hover:bg-store-secondary hover:text-store-secondary-text transition-colors w-full"
               >
                 Track My Order
-              </Link>
+              </OrderSuccessTrackLink>
             ) : null}
 
-            {hasValidatedOrder && (
-              <a
-                href={BACI_GOOGLE_REVIEW_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 px-6 py-4 bg-store-background text-store-background-text font-bold rounded-xl border border-store-border hover:bg-store-secondary hover:text-store-secondary-text transition-colors w-full"
-              >
-                <Star size={18} />
-                Leave a Google Review
-              </a>
-            )}
+            <OrderSuccessGoogleReviewLink show={hasValidatedOrder} />
           </div>
         </div>
       </div>

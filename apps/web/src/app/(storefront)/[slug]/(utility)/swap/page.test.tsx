@@ -25,12 +25,23 @@ vi.mock('next/navigation', () => ({
   notFound: () => notFound(),
 }));
 
-const { default: SwapPage, generateMetadata } = await import('./page');
+const {
+  default: SwapPage,
+  generateMetadata,
+  generateStaticParams,
+} = await import('./page');
 
 describe('SwapPage', () => {
   beforeEach(() => {
     vi.mocked(getCachedMerchant).mockReset();
     notFound.mockClear();
+  });
+
+  it('generates static params for OgaBassey static tenants so metadata prerenders into <head>', () => {
+    expect(generateStaticParams()).toEqual([
+      { slug: 'ogabassey.com' },
+      { slug: 'ogabassey' },
+    ]);
   });
 
   it('renders swap UI with crawler-visible preparation guidance', async () => {
@@ -83,6 +94,21 @@ describe('SwapPage', () => {
 
     expect(metadata.alternates).toEqual({
       canonical: 'https://ogabassey.com/swap',
+    });
+    expect(metadata.openGraph).toMatchObject({
+      title: 'Swap Your Device',
+      url: 'https://ogabassey.com/swap',
+      type: 'website',
+      images: [
+        {
+          url: 'https://ogabassey.com/opengraph-image',
+          alt: 'Swap Your Device',
+        },
+      ],
+    });
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      images: ['https://ogabassey.com/opengraph-image'],
     });
   });
 

@@ -1,3 +1,4 @@
+import { DocumentPolicyLinksSchema } from '@baci/shared/receipt';
 import { useQuery } from '@tanstack/react-query';
 import { EXPO_PUBLIC_API_URL } from '@/env';
 import { withSupabaseRetry } from '@/lib/api';
@@ -5,10 +6,7 @@ import { CONFIG } from '@/lib/config';
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout';
 import { createLogger } from '@/lib/logger';
 import { supabase } from '@/lib/supabase';
-import {
-  MerchantReceiptInfoSchema,
-  ReceiptPolicyLinksSchema,
-} from '@/schemas/receipt';
+import { MerchantReceiptInfoSchema } from '@/schemas/receipt';
 import type { MerchantReceiptInfo } from '@/types/receipt';
 
 const log = createLogger('Receipts');
@@ -45,7 +43,7 @@ async function fetchReceiptPolicyLinks(signal: AbortSignal) {
       { signal, timeout: 1500 }
     );
     if (!response.ok) return undefined;
-    const parsed = ReceiptPolicyLinksSchema.safeParse(await response.json());
+    const parsed = DocumentPolicyLinksSchema.safeParse(await response.json());
     return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;
@@ -58,7 +56,7 @@ export function useMerchantReceiptInfo() {
     queryFn: async ({ signal }) => {
       log.info('Fetching merchant receipt info for:', MERCHANT_SLUG);
 
-      const [{ data, error }, receiptPolicyLinks] = await Promise.all([
+      const [{ data, error }, policyLinks] = await Promise.all([
         withSupabaseRetry(
           async () =>
             await supabase
@@ -89,7 +87,11 @@ export function useMerchantReceiptInfo() {
         throw result.error;
       }
 
-      return { ...result.data, receipt_policy_links: receiptPolicyLinks };
+      return {
+        ...result.data,
+        receipt_policy_links: policyLinks?.receiptPolicyLinks,
+        proforma_policy_links: policyLinks?.proformaPolicyLinks,
+      };
     },
     // Refresh receipt policy opt-ins when customers reopen a document.
     staleTime: 60_000,

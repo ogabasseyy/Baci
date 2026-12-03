@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyRateLimit } from '@/lib/rate-limit';
-import { loadPublicReceiptPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
+import { loadPublicDocumentPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
 import { GET } from './route';
 
 vi.mock('@/lib/rate-limit', async (importOriginal) => {
@@ -10,7 +10,7 @@ vi.mock('@/lib/rate-limit', async (importOriginal) => {
 });
 
 vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
-  loadPublicReceiptPolicyLinks: vi.fn(),
+  loadPublicDocumentPolicyLinks: vi.fn(),
 }));
 
 function requestPolicyLinks(slug: string) {
@@ -31,13 +31,17 @@ describe('public receipt policy links', () => {
   });
 
   it('returns the links for the requested store', async () => {
-    const links = { warranty: 'https://store.example.com/warranty' };
-    vi.mocked(loadPublicReceiptPolicyLinks).mockResolvedValue(links);
+    const links = {
+      receiptPolicyLinks: { warranty: 'https://store.example.com/warranty' },
+      proformaPolicyLinks: { terms: 'https://store.example.com/terms' },
+    };
+    vi.mocked(loadPublicDocumentPolicyLinks).mockResolvedValue(links);
 
     const response = await requestPolicyLinks('store');
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(links);
-    expect(loadPublicReceiptPolicyLinks).toHaveBeenCalledWith('store');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(loadPublicDocumentPolicyLinks).toHaveBeenCalledWith('store');
   });
 
   it('rejects rate-limited requests before reading merchant data', async () => {
@@ -49,10 +53,11 @@ describe('public receipt policy links', () => {
     });
 
     expect((await requestPolicyLinks('store')).status).toBe(429);
-    expect(loadPublicReceiptPolicyLinks).not.toHaveBeenCalled();
+    expect(loadPublicDocumentPolicyLinks).not.toHaveBeenCalled();
   });
 
   it('returns an empty object when there are no links', async () => {
+    vi.mocked(loadPublicDocumentPolicyLinks).mockResolvedValueOnce({});
     const response = await requestPolicyLinks('store');
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({});
@@ -60,6 +65,6 @@ describe('public receipt policy links', () => {
 
   it('rejects invalid slugs before the lookup', async () => {
     expect((await requestPolicyLinks('../store')).status).toBe(400);
-    expect(loadPublicReceiptPolicyLinks).not.toHaveBeenCalled();
+    expect(loadPublicDocumentPolicyLinks).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import type { MerchantTrustProfileDraft } from '@baci/shared';
 import type {
+  DocumentPolicyLinks,
   ProformaPolicyLinks,
   ReceiptPolicyLinks,
 } from '@baci/shared/receipt';
@@ -26,36 +27,16 @@ export async function resolveReceiptPolicyLinks(
   };
 }
 
-export async function loadPublicReceiptPolicyLinks(
+export async function loadPublicDocumentPolicyLinks(
   slug: string,
   timeoutMs = 1500
-): Promise<ReceiptPolicyLinks | undefined> {
-  if (timeoutMs <= 0) return undefined;
+): Promise<DocumentPolicyLinks> {
+  if (timeoutMs <= 0) return {};
 
-  const supabase = createPublicClient({
-    clientInfo: 'baci-receipt-policy-links',
-    timeoutMs,
-  });
-  const { data, error } = await supabase
-    .from('merchants')
-    .select('slug, trust_profile')
-    .eq('slug', slug)
-    .eq('is_published', true)
-    .maybeSingle();
-
-  if (error) throw error;
-  return data
-    ? resolveReceiptPolicyLinks(data.slug, data.trust_profile)
-    : undefined;
-}
-
-export async function loadPublicProformaPolicyLinks(
-  slug: string
-): Promise<ProformaPolicyLinks | undefined> {
   try {
     const supabase = createPublicClient({
-      clientInfo: 'baci-proforma-policy-links',
-      timeoutMs: 1500,
+      clientInfo: 'baci-document-policy-links',
+      timeoutMs,
     });
     const { data, error } = await supabase
       .from('merchants')
@@ -63,17 +44,48 @@ export async function loadPublicProformaPolicyLinks(
       .eq('slug', slug)
       .eq('is_published', true)
       .maybeSingle();
-    if (error || !data) return undefined;
+    if (error || !data) return {};
 
-    const links = getPublishedProformaPolicyLinks(data);
-    if (!links) return undefined;
-    const baseUrl = await resolveInvoiceStoreUrl(data.slug);
+    const receipt = getEnabledReceiptPolicyLinks(data);
+    const proforma = getPublishedProformaPolicyLinks(data);
+    if (!receipt && !proforma) return {};
+
+    const base = await resolveInvoiceStoreUrl(data.slug);
+    const absolute = (path?: string) => (path ? `${base}${path}` : undefined);
     return {
-      terms: links.terms ? `${baseUrl}${links.terms}` : undefined,
-      returns: links.returns ? `${baseUrl}${links.returns}` : undefined,
+      ...(receipt
+        ? {
+            receiptPolicyLinks: {
+              warranty: absolute(receipt.warranty),
+              returns: absolute(receipt.returns),
+            },
+          }
+        : {}),
+      ...(proforma
+        ? {
+            proformaPolicyLinks: {
+              terms: absolute(proforma.terms),
+              returns: absolute(proforma.returns),
+            },
+          }
+        : {}),
     };
   } catch {
-    // Policy links are optional and must not prevent document delivery.
-    return undefined;
+    // The document can still be rendered when optional policy links are unavailable.
+    return {};
   }
+}
+
+export async function loadPublicReceiptPolicyLinks(
+  slug: string,
+  timeoutMs?: number
+): Promise<ReceiptPolicyLinks | undefined> {
+  return (await loadPublicDocumentPolicyLinks(slug, timeoutMs))
+    .receiptPolicyLinks;
+}
+
+export async function loadPublicProformaPolicyLinks(
+  slug: string
+): Promise<ProformaPolicyLinks | undefined> {
+  return (await loadPublicDocumentPolicyLinks(slug)).proformaPolicyLinks;
 }

@@ -56,7 +56,10 @@ describe('useMerchantReceiptInfo', () => {
     jest.clearAllMocks();
     mockFetchWithTimeout.mockResolvedValue({
       ok: true,
-      json: async () => ({ warranty: 'https://example.com/warranty' }),
+      json: async () => ({
+        receiptPolicyLinks: { warranty: 'https://example.com/warranty' },
+        proformaPolicyLinks: { terms: 'https://example.com/terms' },
+      }),
     });
   });
 
@@ -102,6 +105,7 @@ describe('useMerchantReceiptInfo', () => {
       bank_account_number: string;
       brand_colors: unknown;
       receipt_policy_links: unknown;
+      proforma_policy_links: unknown;
     };
 
     expect(mockRpc).toHaveBeenCalledWith(
@@ -113,6 +117,9 @@ describe('useMerchantReceiptInfo', () => {
     // merchants table read (removed by S0-A).
     expect(mockFrom).not.toHaveBeenCalledWith('merchants');
     expect(info.bank_account_number).toBe('0123456789');
+    expect(info.proforma_policy_links).toEqual({
+      terms: 'https://example.com/terms',
+    });
     expect(info.receipt_policy_links).toEqual({
       warranty: 'https://example.com/warranty',
     });

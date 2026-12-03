@@ -264,6 +264,7 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
     html = generateReceiptHtml(orderData, merchant, {
       documentKind,
       receiptPolicyLinks: merchantInfo.receipt_policy_links,
+      proformaPolicyLinks: merchantInfo.proforma_policy_links,
     });
     isPaid = isPaidReceipt;
   }

@@ -4,7 +4,7 @@ import {
   createRateLimitResponse,
   getRateLimitBucketKey,
 } from '@/lib/rate-limit';
-import { loadPublicReceiptPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
+import { loadPublicDocumentPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
 import { storefrontAccountDocumentQuerySchema } from '@/schemas/storefront-account-document';
 
 export async function GET(
@@ -27,13 +27,6 @@ export async function GET(
     return createRateLimitResponse(rate.limit, rate.remaining, rate.resetTime);
   }
 
-  try {
-    const links = await loadPublicReceiptPolicyLinks(slug.data.merchantSlug);
-    return Response.json(links ?? {});
-  } catch {
-    return Response.json(
-      { error: 'Receipt policy links are temporarily unavailable' },
-      { status: 503 }
-    );
-  }
+  const links = await loadPublicDocumentPolicyLinks(slug.data.merchantSlug);
+  return Response.json(links, { headers: { 'Cache-Control': 'no-store' } });
 }

@@ -1,4 +1,5 @@
 import {
+  DocumentPolicyLinksSchema,
   generateReceiptHtml,
   itemizeReceiptAssurance,
   type ReceiptOrder,
@@ -6,6 +7,7 @@ import {
 } from '@baci/shared';
 import { Alert } from 'react-native';
 import type { OrderDetailsRecord } from '@/components/orders/order-details.types';
+import { apiClient } from '@/lib/api-client';
 import { supabase } from '@/lib/supabase';
 import {
   buildOrderReceiptMerchant,
@@ -178,9 +180,20 @@ export function createOrderDetailsReceiptActions({
         // Ignore merchant-page refresh failures and fall back to the local merchant payload.
       }
 
-      const { logoUrl, svgXml } = await resolveOrderReceiptLogo(
-        merchant.logo_url
-      );
+      const policySlug = merchant.slug;
+      const [{ logoUrl, svgXml }, policyData] = await Promise.all([
+        resolveOrderReceiptLogo(merchant.logo_url),
+        policySlug && document.kind !== 'invoice'
+          ? apiClient(
+              `/api/storefront/${encodeURIComponent(policySlug)}/receipt-policy-links`,
+              {
+                requiresAuth: false,
+                timeout: 1500,
+              }
+            ).catch(() => undefined)
+          : undefined,
+      ]);
+      const policyLinks = DocumentPolicyLinksSchema.safeParse(policyData).data;
       const receiptMerchant = await buildOrderReceiptMerchant(
         merchant,
         logoUrl,
@@ -192,6 +205,7 @@ export function createOrderDetailsReceiptActions({
         generateReceiptHtml(receiptOrder, receiptMerchant, {
           documentKind: document.kind,
           invoiceTypeCode: document.invoiceTypeCode,
+          ...policyLinks,
           storeUrl,
           svgXml,
         })

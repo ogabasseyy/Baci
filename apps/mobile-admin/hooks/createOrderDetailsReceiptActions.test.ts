@@ -66,6 +66,7 @@ vi.mock('expo-file-system', () => ({
   },
 }));
 
+import { apiClient } from '@/lib/api-client';
 import { createOrderDetailsReceiptActions } from './createOrderDetailsReceiptActions';
 
 describe('createOrderDetailsReceiptActions', () => {
@@ -324,8 +325,12 @@ describe('createOrderDetailsReceiptActions', () => {
     expect(penRow).not.toContain('5CG3274K21');
   });
 
-  it('passes the store URL into receipt terms links', async () => {
+  it('uses published receipt policy links for a signed-in merchant preview', async () => {
     const setReceiptHtml = vi.fn();
+    vi.mocked(apiClient).mockResolvedValueOnce({
+      receiptPolicyLinks: { warranty: 'https://ogabassey.com/warranty' },
+      proformaPolicyLinks: { terms: 'https://ogabassey.com/terms' },
+    });
 
     const actions = createOrderDetailsReceiptActions({
       isGeneratingReceipt: false,
@@ -333,6 +338,7 @@ describe('createOrderDetailsReceiptActions', () => {
         business_name: 'Ogabassey',
         email: 'merchant@example.com',
         id: 'merchant-1',
+        slug: 'ogabassey',
       },
       order: {
         amount_paid: 15000,
@@ -359,6 +365,12 @@ describe('createOrderDetailsReceiptActions', () => {
     });
 
     await actions.handleSendReceipt();
+
+    expect(apiClient).toHaveBeenCalledWith(
+      '/api/storefront/ogabassey/receipt-policy-links',
+      { requiresAuth: false, timeout: 1500 }
+    );
+    expect(setReceiptHtml.mock.calls[0]?.[0]).toContain('>Warranty Policy</a>');
 
     expect(setReceiptHtml).toHaveBeenCalledWith(
       expect.stringContaining('https://ogabassey.com/terms')

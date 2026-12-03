@@ -2170,7 +2170,14 @@ export async function POST(request: NextRequest) {
       p_shipping_address: shippingAddressForOrder || null,
       p_source: source,
       p_notes: notes || null,
-      p_ad_tracking: orderAdTrackingPayload,
+      p_ad_tracking:
+        verifiedMerchantShippingRate?.kind === 'pickup' &&
+        canonicalDeliveryMethod === 'pickup_station'
+          ? {
+              ...(orderAdTrackingPayload ?? {}),
+              __baci_delivery_method: 'pickup',
+            }
+          : orderAdTrackingPayload,
       p_selected_quote_id: resolvedSelectedQuoteId,
       p_shipping_provider: rpcShippingProvider,
       p_tracking_number: resolvedTrackingNumber || null,

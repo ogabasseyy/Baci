@@ -42,9 +42,10 @@ export async function readBuilderConsent(
   )
     return { kind: 'pending' };
 
-  // GoTrue may issue a code for an existing grant even with prompt=consent.
-  // The callback is exclusive to the configured client. The broker also
-  // validates the code, client identity, state and PKCE before linking.
+  // GoTrue can return an auto-approved code without client metadata. This
+  // route pins the pilot owner and callback. Only the broker verifies the
+  // code's client binding, by exchanging it as the dedicated Supabase client.
+  // Keep the callback exclusive to that upstream OAuth registration.
   const approved = upstreamApprovedRedirect.safeParse(data);
   if (!approved.success) return null;
   const destination = parseBuilderCallback(

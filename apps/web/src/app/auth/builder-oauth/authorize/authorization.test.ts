@@ -25,13 +25,24 @@ it('accepts the pending authorization only for the configured client and owner',
 });
 
 it.each([
-  { client: { id: otherId }, redirect_url: `${callback}?code=test&state=test` },
+  { client: { id: otherId } },
   { user: { id: otherId } },
   { redirect_uri: 'https://example.com/callback' },
   { scope: 'openid email' },
 ])('rejects invalid consent details %j', async (changed) => {
   getAuthorizationDetails.mockResolvedValue({
     data: { ...consentDetails, ...changed },
+    error: null,
+  });
+  await expect(readConsent()).resolves.toBeNull();
+});
+
+it('rejects a wrong-client field even on an otherwise valid redirect-only response', async () => {
+  getAuthorizationDetails.mockResolvedValue({
+    data: {
+      redirect_url: `${callback}?code=test&state=test`,
+      client: { id: otherId },
+    },
     error: null,
   });
   await expect(readConsent()).resolves.toBeNull();

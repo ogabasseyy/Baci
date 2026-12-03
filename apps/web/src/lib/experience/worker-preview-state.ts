@@ -97,6 +97,7 @@ export async function snapshotWorkerPreviewCatalog(
           const ownerDraft = await enrichUnpublishedOwnerDraftProducts({
             merchantId: ctx.merchantId,
             byId,
+            currency: bootstrap.currency,
             supabase: ctx.supabase,
             deadlineAt,
             signal,
@@ -142,6 +143,13 @@ export async function snapshotWorkerPreviewCatalog(
             ...row,
             price: priceVal,
             priceNgn: priceVal,
+            ...(typeof row.currency === 'string' && row.currency
+              ? { currency: row.currency }
+              : typeof existing.currency === 'string' && existing.currency
+                ? { currency: existing.currency }
+                : bootstrap.currency
+                  ? { currency: bootstrap.currency }
+                  : {}),
             available: inStockVal,
             inStock: inStockVal,
             ...(imageUrl ? { imageUrl } : {}),

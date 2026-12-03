@@ -75,11 +75,13 @@ describe('worker-preview-unpublished', () => {
     const res = await enrichUnpublishedOwnerDraftProducts({
       merchantId: '11111111-1111-4111-8111-111111111111',
       byId,
+      currency: 'USD',
       supabase: mockSupabase,
       deadlineAt: Date.now() + 5_000,
     });
     expect(res.complete).toBe(true);
     expect(byId.get('prod-var')).toMatchObject({
+      currency: 'USD',
       available: true,
       requiresVariant: true,
       variants: [

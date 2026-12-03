@@ -21,37 +21,33 @@ interface OwnerSupabaseClientLike {
 }
 
 const parseFiniteNumber = (raw: unknown): number | undefined => {
-  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
-  const parsed =
-    typeof raw === 'string' && raw.trim() ? Number(raw) : Number.NaN;
-  return Number.isFinite(parsed) ? parsed : undefined;
+  const n =
+    typeof raw === 'number' ? raw : trimStr(raw) ? Number(raw) : Number.NaN;
+  return Number.isFinite(n) ? n : undefined;
 };
-
 const trimStr = (raw: unknown): string =>
   typeof raw === 'string' ? raw.trim() : '';
 
-function formatCanonicalVariantLabel(
-  attrs: unknown,
-  condition: unknown
-): string {
+function formatCanonicalVariantLabel(attrs: unknown, cond: unknown): string {
   if (attrs && typeof attrs === 'object' && !Array.isArray(attrs)) {
     const parts = Object.entries(attrs as Record<string, unknown>)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .sort(([a], [b]) => a.localeCompare(b))
       .map(([, v]) => trimStr(v))
       .filter(Boolean);
     if (parts.length > 0) return parts.join(' / ');
   }
-  return trimStr(condition) || 'Option';
+  return trimStr(cond) || 'Option';
 }
 
 export async function enrichUnpublishedOwnerDraftProducts(options: {
   merchantId: string;
   byId: Map<string, Record<string, unknown>>;
+  currency?: string;
   supabase?: unknown;
   deadlineAt: number;
   signal?: AbortSignal;
 }): Promise<{ complete: boolean }> {
-  const { merchantId, byId, supabase, deadlineAt, signal } = options;
+  const { merchantId, byId, currency, supabase, deadlineAt, signal } = options;
   const cand = supabase as Partial<OwnerSupabaseClientLike> | undefined;
   const db =
     cand && typeof cand.from === 'function' && typeof cand.rpc === 'function'
@@ -130,6 +126,8 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
         const sku = trimStr(r.sku);
         const brand = trimStr(r.brand);
         const condition = trimStr(r.condition);
+        const rowCurrency =
+          trimStr(prev.currency) || trimStr(currency) || undefined;
         byId.set(id, {
           ...prev,
           id,
@@ -137,6 +135,7 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
           name: typeof r.name === 'string' ? r.name : prev.name,
           price,
           priceNgn: price,
+          ...(rowCurrency ? { currency: rowCurrency } : {}),
           available: avail,
           inStock: avail,
           ...(hasVariants ? { has_variants: true, requiresVariant: true } : {}),

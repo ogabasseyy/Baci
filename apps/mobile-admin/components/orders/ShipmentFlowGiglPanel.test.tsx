@@ -109,7 +109,7 @@ describe('ShipmentFlowGiglPanel', () => {
     expect(screen.getByText('Ship with GIG')).toBeTruthy();
     expect(screen.getByText('Express · 2 days')).toBeTruthy();
     expect(
-      screen.getByText('Deliver to 12 Example Road, Port Harcourt, Rivers')
+      screen.getByText('12 Example Road, Port Harcourt, Rivers')
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh GIG quote' }));
     expect(onRefreshQuote).toHaveBeenCalledOnce();

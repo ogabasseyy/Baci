@@ -106,8 +106,8 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
         onEditAddress={onEditAddress}
       />
     );
-    expect(screen.getByText('Deliver to 1 Allen, Ikeja, Lagos')).toBeTruthy();
-    expect(screen.getByText('08012345678')).toBeTruthy();
+    expect(screen.getByText('1 Allen, Ikeja, Lagos')).toBeTruthy();
+    expect(screen.queryByText('08012345678')).toBeNull();
     expect(screen.queryByLabelText('Recipient phone')).toBeNull();
     expect(screen.queryByLabelText('Shipping address')).toBeNull();
     fireEvent.click(

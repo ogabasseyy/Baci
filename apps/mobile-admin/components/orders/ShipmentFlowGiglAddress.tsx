@@ -56,7 +56,6 @@ export function ShipmentFlowGiglAddress({
     return true;
   });
   const address = addressDraft.address?.trim() ?? '';
-  const phone = addressDraft.phone?.trim();
   const city = addressDraft.city?.trim();
   const state = addressDraft.state?.trim();
   const addressParts = address
@@ -96,17 +95,20 @@ export function ShipmentFlowGiglAddress({
         <View style={panelStyles.destinationRow}>
           {showSummary ? (
             <View style={panelStyles.destination}>
-              <Text style={{ color: colors.text }}>
-                Deliver to {destination}
+              <Ionicons
+                accessible={false}
+                color={colors.textSecondary}
+                name="location-outline"
+                size={18}
+              />
+              <Text
+                accessibilityLabel={`Deliver to ${destination}`}
+                ellipsizeMode="tail"
+                numberOfLines={1}
+                style={[panelStyles.destinationText, { color: colors.text }]}
+              >
+                {destination}
               </Text>
-              {phone ? (
-                <Text
-                  accessibilityLabel={`Recipient phone ${phone}`}
-                  style={{ color: colors.textSecondary }}
-                >
-                  {phone}
-                </Text>
-              ) : null}
             </View>
           ) : null}
           {showEdit ? (
@@ -209,7 +211,14 @@ const panelStyles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
-  destination: { flex: 1, gap: 4 },
+  destination: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    gap: 8,
+    minWidth: 0,
+  },
+  destinationText: { flex: 1, minWidth: 0 },
   editButton: {
     alignItems: 'center',
     justifyContent: 'center',

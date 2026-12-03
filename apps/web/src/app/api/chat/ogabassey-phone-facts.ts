@@ -1,6 +1,8 @@
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 
-type Selection = { storage: number[]; colors: string[]; conditions: string[] };
+import { parsePhoneOptions } from './ogabassey-phone-options';
+
+type Selection = ReturnType<typeof parsePhoneOptions>;
 type Budget = { amount: number; exclusive: boolean };
 const CONDITION_LABEL = { new: 'new', used: 'used', open_box: 'open box' };
 
@@ -10,13 +12,25 @@ export function summarizePhoneFacts(
   budget: Budget | undefined,
   money: Intl.NumberFormat
 ): { line: string; min?: number; storage: number[] } {
+  const listing = parsePhoneOptions(card.name);
   const variants = card.variants.length
     ? card.variants
     : [
         {
-          attributes: {} as Record<string, string>,
+          attributes: {
+            ...(listing.storage.length === 1
+              ? { storage: `${listing.storage[0]} GB` }
+              : {}),
+            ...(listing.colors.length === 1
+              ? { color: listing.colors[0] }
+              : {}),
+          } as Record<string, string>,
           availability: card.availability,
-          condition: card.condition,
+          condition:
+            card.condition ??
+            (listing.conditions.length === 1
+              ? (listing.conditions[0] as keyof typeof CONDITION_LABEL)
+              : undefined),
           price: card.price,
         },
       ];

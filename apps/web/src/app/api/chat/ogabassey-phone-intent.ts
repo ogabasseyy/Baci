@@ -6,6 +6,7 @@ import {
   TABLET_SIGNAL,
 } from './fast-catalog-language';
 import { isIndependentTopic } from './ogabassey-commerce-context';
+import { parsePhoneOptions } from './ogabassey-phone-options';
 
 type Message = { role: 'user' | 'assistant' | 'system'; content: string };
 
@@ -36,6 +37,7 @@ function phoneMentions(text: string) {
     .map((match) => ({
       model: canonicalModel(match[0]),
       start: match.index,
+      end: match.index + match[0].length,
     }));
 }
 
@@ -54,27 +56,6 @@ const DETAIL =
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 const UNSUPPORTED_REFINEMENT =
   /\b(?:dual.sim|single.sim|e.?sim|unlocked|wi.?fi.only|exclude|except|without|not|refurbished)\b/i;
-const STORAGE = /\b(\d{1,4})\s*([gt]b)\b/gi;
-const COLOR =
-  /\b(black|white|silver|gold|green|yellow|purple|blue|red|pink|gray|grey|graphite|lavender|orange|teal|bronze|cream)\b/gi;
-
-function options(text: string) {
-  const storage = [...text.matchAll(STORAGE)].map(
-    ([, size, unit]) => Number(size) * (unit.toLowerCase() === 'tb' ? 1024 : 1)
-  );
-  const colors = [...text.matchAll(COLOR)].map(([color]) =>
-    color.toLowerCase().replace('grey', 'gray')
-  );
-  const conditions = [
-    ...(/\b(?:brand[ -]+new|new)\b/i.test(text) ? ['new'] : []),
-    ...(/\b(?:used|pre[ -]?owned|second[ -]?hand)\b/i.test(text)
-      ? ['used']
-      : []),
-    ...(/\bopen[ -]?box\b/i.test(text) ? ['open_box'] : []),
-  ];
-  return { storage, colors, conditions };
-}
-
 export function resolvePhoneIntent(messages: Message[]) {
   if (messages.at(-1)?.role !== 'user') return null;
   const turns = messages
@@ -100,7 +81,7 @@ export function resolvePhoneIntent(messages: Message[]) {
   const compare =
     COMPARE.test(latest) ||
     (budgetRefinement && /\b(?:which|either)\b/i.test(latest));
-  const refinements = options(latest);
+  const refinements = parsePhoneOptions(latest);
   const referencesPhone =
     DETAIL.test(latest) ||
     budgetRefinement ||
@@ -118,7 +99,7 @@ export function resolvePhoneIntent(messages: Message[]) {
     return null;
 
   let previous: string[] = [];
-  let inherited = options('');
+  let inherited = parsePhoneOptions('');
   const comparisonWithReference =
     compare &&
     models.length === 1 &&
@@ -158,7 +139,7 @@ export function resolvePhoneIntent(messages: Message[]) {
         if (/\b(?:first|former)\b/i.test(prior.content)) ordinal = 0;
         else if (/\b(?:second|latter)\b/i.test(prior.content)) ordinal = 1;
       }
-      const priorOptions = options(prior.content);
+      const priorOptions = parsePhoneOptions(prior.content);
       inherited = {
         storage: inherited.storage.length
           ? inherited.storage
@@ -226,12 +207,17 @@ export function resolvePhoneIntent(messages: Message[]) {
         /\b(?:both|each)\b/i.test(latest)
       )
         return selection;
-      const index = mentions.findIndex((mention) => mention.model === model);
-      // Use the clause beside each named phone when the shopper gives
-      // different configurations for the two models.
-      const start = index === 0 ? 0 : mentions[index].start;
-      const end = mentions[index + 1]?.start;
-      return options(latest.slice(start, end));
+      const [first, second] = mentions;
+      const between = latest.slice(first.end, second.start);
+      const separator =
+        /\b(?:vs\.?|versus|against)\b/i.exec(between) ??
+        /\b(?:and|or|with|to)\b|,/i.exec(between);
+      const boundary = separator ? first.end + separator.index : second.start;
+      return parsePhoneOptions(
+        model === first.model
+          ? latest.slice(0, boundary)
+          : latest.slice(boundary)
+      );
     },
     unsupportedSelection: UNSUPPORTED_REFINEMENT.test(latest),
     compareWithMissingReference:

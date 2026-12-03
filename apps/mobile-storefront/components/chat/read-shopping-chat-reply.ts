@@ -2,14 +2,8 @@ import {
   type StorefrontAgentUiEvent,
   storefrontAgentUiContract,
 } from '@baci/shared/contracts/storefront-agent-ui';
-import { z } from 'zod';
+import { shoppingReplyEnvelope } from '@/schemas/shopping-reply-envelope';
 import { readChatResponseText } from './read-chat-response';
-
-const shoppingReplyEnvelope = z.object({
-  text: storefrontAgentUiContract.responseSchema.shape.text,
-  version: z.unknown(),
-  events: z.unknown(),
-});
 
 export async function readShoppingChatReply(response: {
   headers: Pick<Headers, 'get'>;

@@ -7,6 +7,7 @@ import { ACCESSORY_SIGNAL } from './fast-catalog-language';
 import type { FastCatalogReply } from './fast-catalog-reply';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { namedPhones, resolvePhoneIntent } from './ogabassey-phone-intent';
+import { parsePhoneOptions } from './ogabassey-phone-options';
 
 export type PhoneSpecTopic = EkaetteProductSpecResult['topic'];
 
@@ -19,7 +20,7 @@ function specTopic(text: string): PhoneSpecTopic | undefined {
     return 'camera specifications';
   if (/\b(?:battery|battery life)\b/i.test(text))
     return 'battery and charging specifications';
-  if (/\b(?:gaming|performance|processor|chipset)\b/i.test(text))
+  if (/\b(?:gaming|performance|processor|chipset|ram|memory)\b/i.test(text))
     return 'processor and memory specifications';
   if (/\b(?:display|screen|refresh rate)\b/i.test(text))
     return 'display specifications';
@@ -63,8 +64,9 @@ export async function answerPhoneShopping(input: {
   const topic = specTopic(intent.latest);
   const results = await Promise.all(
     intent.targets.map(async (model) => {
+      const selection = intent.selectionFor(model);
       const products = await input.search(model);
-      const matches = products.filter((candidate) => {
+      const exactMatches = products.filter((candidate) => {
         const names = namedPhones(candidate.name);
         return (
           candidate.slug &&
@@ -76,6 +78,34 @@ export async function answerPhoneShopping(input: {
           !ACCESSORY_SIGNAL.test(candidate.name)
         );
       });
+      const qualifierKeys = ['storage', 'conditions', 'colors'] as const;
+      const matchingListings = exactMatches.flatMap((candidate) => {
+        const listing = parsePhoneOptions(candidate.name);
+        let score = 0;
+        for (const key of qualifierKeys) {
+          const wanted: Array<string | number> = selection[key];
+          const offered: Array<string | number> = listing[key];
+          if (!wanted.length || !offered.length) continue;
+          if (!offered.some((option) => wanted.includes(option))) return [];
+          score++;
+        }
+        return [{ candidate, score }];
+      });
+      // Prefer listings that name the requested configuration. Listings with
+      // no name-level qualifier can still be checked via their live variants.
+      const bestScore = Math.max(
+        0,
+        ...matchingListings.map(({ score }) => score)
+      );
+      const matches = matchingListings
+        .filter(({ score }) => score === bestScore)
+        .map(({ candidate }) => candidate);
+      if (!matches.length && exactMatches.length) {
+        return {
+          line: `I couldn’t verify that configuration for ${model}.`,
+          products: exactMatches.slice(0, 3),
+        };
+      }
       // More than one exact-model listing may carry a different condition or
       // edition. Let the shopper inspect the listings instead of guessing.
       const [product] = matches;
@@ -96,12 +126,7 @@ export async function answerPhoneShopping(input: {
         topic ? input.research?.(product, topic) : undefined,
       ]);
       const facts = card
-        ? summarizePhoneFacts(
-            card,
-            intent.selectionFor(model),
-            budget.price,
-            money
-          )
+        ? summarizePhoneFacts(card, selection, budget.price, money)
         : null;
       return {
         facts,

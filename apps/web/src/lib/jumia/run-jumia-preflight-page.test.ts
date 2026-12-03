@@ -25,10 +25,15 @@ function setup() {
   const reserve = vi
     .fn<Dependencies['reserve']>()
     .mockResolvedValue({ consume });
-  const getPage = vi.fn<Dependencies['getPage']>().mockResolvedValue({
-    kind: 'success',
-    body: { products: [], isLastPage: false, nextToken: ' next +/= ' },
-  });
+  const getPage = vi.fn<Dependencies['getPage']>(
+    async (_query, _budget, admit) =>
+      admit()
+        ? {
+            kind: 'success',
+            body: { products: [], isLastPage: false, nextToken: ' next +/= ' },
+          }
+        : { kind: 'temporary-failure' }
+  );
   const run = () => runJumiaPreflightPage(claim, budget, { reserve, getPage });
   return { claim, controller, budget, consume, reserve, getPage, run };
 }
@@ -36,6 +41,39 @@ function setup() {
 describe('runJumiaPreflightPage', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it('never accepts even a terminal payload if the transport omits quota admission', async () => {
+    const { consume, getPage, run } = setup();
+    getPage.mockResolvedValueOnce({ kind: 'success', body: terminalPage });
+    await expect(run()).resolves.toEqual({ kind: 'defer' });
+    expect(consume).not.toHaveBeenCalled();
+  });
+
+  it('does not offer a second admission or leave a permit available after returning', async () => {
+    const { consume, getPage, run } = setup();
+    let saved: () => boolean = () => false;
+    getPage.mockImplementationOnce(async (_query, _budget, admit) => {
+      saved = admit;
+      expect(admit()).toBe(true);
+      expect(admit()).toBe(false);
+      return { kind: 'success', body: terminalPage };
+    });
+    await expect(run()).resolves.toEqual({ kind: 'absent' });
+    expect(saved()).toBe(false);
+    expect(consume).toHaveBeenCalledOnce();
+  });
+
+  it('closes unused quota admission when the transport returns without a send', async () => {
+    const { consume, getPage, run } = setup();
+    let saved: () => boolean = () => false;
+    getPage.mockImplementationOnce(async (_query, _budget, admit) => {
+      saved = admit;
+      return { kind: 'temporary-failure' };
+    });
+    await expect(run()).resolves.toEqual({ kind: 'defer' });
+    expect(saved()).toBe(false);
+    expect(consume).not.toHaveBeenCalled();
+  });
 
   it('consumes once immediately before the exact authorized lookup and preserves the checkpoint', async () => {
     const { claim, budget, consume, reserve, getPage, run } = setup();
@@ -48,7 +86,8 @@ describe('runJumiaPreflightPage', () => {
       queueMicrotask(() => events.push('microtask'));
       return true;
     });
-    getPage.mockImplementation(async () => {
+    getPage.mockImplementation(async (_query, _budget, admit) => {
+      expect(admit()).toBe(true);
       events.push('GET');
       return {
         kind: 'success',
@@ -68,7 +107,8 @@ describe('runJumiaPreflightPage', () => {
     });
     expect(getPage).toHaveBeenCalledExactlyOnceWith(
       { shopId: 'shop-1', sellerSku: 'sku-1', cursor: ' opaque +/= ' },
-      reserve.mock.calls[0]?.[0]
+      reserve.mock.calls[0]?.[0],
+      expect.any(Function)
     );
     expect(claim.checkpoint).toEqual(original);
   });
@@ -88,7 +128,9 @@ describe('runJumiaPreflightPage', () => {
       reserve.mockRejectedValue(new Error('private'));
 
     await expect(run()).resolves.toEqual({ kind: 'defer' });
-    expect(getPage).not.toHaveBeenCalled();
+    expect(getPage).toHaveBeenCalledTimes(
+      mode === 'expired or consumed' ? 1 : 0
+    );
     expect(consume).toHaveBeenCalledTimes(
       mode === 'expired or consumed' ? 1 : 0
     );
@@ -136,8 +178,9 @@ describe('runJumiaPreflightPage', () => {
     const { controller, getPage, run } = setup();
     let finish: () => void = () => undefined;
     getPage.mockImplementation(
-      () =>
+      (_query, _budget, admit) =>
         new Promise((resolve) => {
+          expect(admit()).toBe(true);
           finish = () =>
             resolve({
               kind: 'success',
@@ -186,7 +229,10 @@ describe('runJumiaPreflightPage', () => {
 
   it('blocks malformed successful content without disclosing the body', async () => {
     const { getPage, run } = setup();
-    getPage.mockResolvedValue({ kind: 'success', body: { raw: 'private' } });
+    getPage.mockImplementationOnce(async (_query, _budget, admit) => {
+      expect(admit()).toBe(true);
+      return { kind: 'success', body: { raw: 'private' } };
+    });
     await expect(run()).resolves.toEqual({ kind: 'blocked' });
   });
 
@@ -199,15 +245,16 @@ describe('runJumiaPreflightPage', () => {
       claim.checkpoint.tokenHistory[0] = 'changed';
       return { consume };
     });
-    getPage.mockResolvedValue({
-      kind: 'success',
-      body: terminalPage,
+    getPage.mockImplementationOnce(async (_query, _budget, admit) => {
+      expect(admit()).toBe(true);
+      return { kind: 'success', body: terminalPage };
     });
 
     await expect(run()).resolves.toEqual({ kind: 'absent' });
     expect(getPage).toHaveBeenCalledWith(
       { shopId: 'shop-1', sellerSku: 'sku-1', cursor: ' opaque +/= ' },
-      expect.anything()
+      expect.anything(),
+      expect.any(Function)
     );
   });
 });

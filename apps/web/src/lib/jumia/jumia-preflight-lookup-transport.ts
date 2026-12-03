@@ -20,7 +20,7 @@ type Failure =
   | Readonly<{
       kind: 'temporary-failure';
       phase: 'not-sent';
-      reason: 'binding' | 'deadline' | 'used';
+      reason: 'binding' | 'deadline' | 'used' | 'admission';
     }>
   | Readonly<{
       kind: 'temporary-failure';
@@ -166,7 +166,7 @@ export function createJumiaPreflightLookupTransport(
   scope: Destination & Query,
   credential: Credential,
   send: Send
-) {
+): (query: Query, budget: Budget, admit: () => boolean) => Promise<Reply> {
   const { environment, shopId, businessClientCode, sellerSku, cursor } = scope;
   const { accessToken } = credential;
   if (
@@ -183,7 +183,7 @@ export function createJumiaPreflightLookupTransport(
     !/^[\w.~+/-]+=*$/.test(accessToken) ||
     typeof send !== 'function'
   ) {
-    return async (_query: Query, _budget: Budget): Promise<Reply> => ({
+    return async () => ({
       kind: 'temporary-failure',
       phase: 'not-sent',
       reason: 'binding',
@@ -197,7 +197,7 @@ export function createJumiaPreflightLookupTransport(
   const requestUrl = url.toString();
   let used = false;
 
-  return async (query: Query, budget: Budget): Promise<Reply> => {
+  return async (query, budget, admit) => {
     if (used)
       return { kind: 'temporary-failure', phase: 'not-sent', reason: 'used' };
     if (
@@ -238,20 +238,33 @@ export function createJumiaPreflightLookupTransport(
       };
     }
 
+    const options: RequestInit = {
+      method: 'GET',
+      redirect: 'error',
+      cache: 'no-store',
+      signal,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+      },
+    };
     used = true;
+    let allowed: boolean;
+    try {
+      allowed = admit() === true;
+    } catch {
+      allowed = false;
+    }
+    if (!allowed) {
+      return {
+        kind: 'temporary-failure',
+        phase: 'not-sent',
+        reason: 'admission',
+      };
+    }
     let response: Response;
     try {
-      // No await between the page runner consuming its permit and this send.
-      response = await send(requestUrl, {
-        method: 'GET',
-        redirect: 'error',
-        cache: 'no-store',
-        signal,
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          Accept: 'application/json',
-        },
-      });
+      response = await send(requestUrl, options);
     } catch {
       return attempted(remaining() ? 'transport' : 'deadline');
     }

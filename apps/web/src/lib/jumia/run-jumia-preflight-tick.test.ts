@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createJumiaPreflightLookupTransport } from './jumia-preflight-lookup-transport';
 import { runJumiaPreflightTick } from './run-jumia-preflight-tick';
 
 const rpc = vi.hoisted(() => vi.fn());
@@ -46,7 +47,7 @@ const finishCall = (transition: object) => [
   { p_claim: claim, p_transition: transition },
 ];
 const quotaCall = ['reserve_jumia_request_slot'];
-const getPage = vi.fn();
+const getPage = vi.fn<Parameters<typeof runJumiaPreflightTick>[0]['getPage']>();
 beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers({
@@ -60,7 +61,11 @@ beforeEach(() => {
     .mockResolvedValueOnce(reply(claim))
     .mockResolvedValueOnce(reply({ granted: true }))
     .mockResolvedValueOnce(reply(true));
-  getPage.mockResolvedValue({ kind: 'success', body: continuing });
+  getPage.mockImplementation(async (_target, _query, _budget, admit) =>
+    admit()
+      ? { kind: 'success', body: continuing }
+      : { kind: 'temporary-failure' }
+  );
 });
 afterEach(() => vi.useRealTimers());
 it('does not prepare or send a claim after signing exhausts the monotonic budget', async () => {
@@ -144,7 +149,8 @@ it('uses one quota grant for one exact GET and finishes the same claim', async (
       businessClientCode: 'NG',
     },
     { shopId: ' exact shop ', sellerSku: ' SKU/ + ', cursor: ' cursor +/% ' },
-    { deadline: 2000, signal: expect.any(AbortSignal) }
+    { deadline: 2000, signal: expect.any(AbortSignal) },
+    expect.any(Function)
   );
   expect(rpc.mock.calls).toEqual([
     claimCall,
@@ -178,6 +184,56 @@ it('defers quota denial without dispatch or cursor progress', async () => {
 });
 
 it.each([
+  'within budget',
+  'expired permit',
+  'expired lease',
+] as const)('composes the real exact GET with final admission and original claim (%s)', async (timing) => {
+  const { input } = setup();
+  const outbound = vi.fn(async () => Response.json(continuing));
+  getPage.mockImplementationOnce((target, query, budget, admit) => {
+    const prepared = createJumiaPreflightLookupTransport(
+      { ...target, ...query },
+      {
+        environment: 'staging',
+        shopId: ' exact shop ',
+        businessClientCode: 'NG',
+        accessToken: 'synthetic',
+      },
+      outbound
+    );
+    if (timing === 'expired permit') vi.advanceTimersByTime(250);
+    if (timing === 'expired lease') vi.setSystemTime(epoch + 60_000);
+    return prepared(query, budget, admit);
+  });
+
+  expect(await runJumiaPreflightTick(input)).toEqual({
+    kind: timing === 'expired lease' ? 'interrupted' : 'applied',
+  });
+  if (timing === 'within budget') {
+    expect(outbound).toHaveBeenCalledExactlyOnceWith(
+      'https://vendor-api-staging.jumia.com/catalog/products?shopId=+exact+shop+&sellerSku=+SKU%2F+%2B+&token=+cursor+%2B%2F%25+',
+      expect.objectContaining({ method: 'GET', redirect: 'error' })
+    );
+    expect(rpc.mock.calls).toEqual([
+      claimCall,
+      quotaCall,
+      finishCall({ kind: 'continue', nextCursor: ' next ' }),
+    ]);
+  } else {
+    expect(outbound).not.toHaveBeenCalled();
+    expect(rpc.mock.calls).toEqual(
+      timing === 'expired lease'
+        ? [claimCall, quotaCall]
+        : [
+            claimCall,
+            quotaCall,
+            finishCall({ kind: 'defer', delaySeconds: 30 }),
+          ]
+    );
+  }
+});
+
+it.each([
   [{ kind: 'success', body: terminal }, { kind: 'absent' }],
   [
     { kind: 'success', body: { ...terminal, isLastPage: 'true' } },
@@ -185,7 +241,9 @@ it.each([
   ],
   [{ kind: 'temporary-failure' }, { kind: 'defer', delaySeconds: 30 }],
 ] as const)('applies only the corresponding validated page transition (%#)', async (response, transition) => {
-  getPage.mockResolvedValueOnce(response);
+  getPage.mockImplementationOnce(async (_target, _query, _budget, admit) =>
+    admit() ? response : { kind: 'temporary-failure' }
+  );
   expect(await runJumiaPreflightTick(setup().input)).toEqual({
     kind: 'applied',
   });
@@ -217,7 +275,8 @@ it.each([
   'abort',
 ] as const)('discards a page if the tick loses its fence (%s)', async (loss) => {
   const { input, controller } = setup();
-  getPage.mockImplementationOnce(() => {
+  getPage.mockImplementationOnce((_target, _query, _budget, admit) => {
+    expect(admit()).toBe(true);
     if (loss === 'lease') vi.setSystemTime(epoch + 60_001);
     if (loss === 'task') vi.advanceTimersByTime(2_001);
     if (loss === 'abort') controller.abort();

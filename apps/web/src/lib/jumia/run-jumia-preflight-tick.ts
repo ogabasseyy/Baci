@@ -145,9 +145,15 @@ export async function runJumiaPreflightTick(input: Input): Promise<Result> {
       {
         reserve: (budget) =>
           remaining() ? reserveJumiaRequestSlot(budget) : Promise.resolve(null),
-        getPage: (query, budget) =>
+        getPage: (query, budget, admit) =>
           remaining()
-            ? input.getPage(target, query, budget)
+            ? input.getPage(
+                target,
+                query,
+                budget,
+                // The transport can prepare before invoking this synchronously.
+                () => canDispatch() && admit() && canDispatch()
+              )
             : Promise.resolve({ kind: 'temporary-failure' }),
       }
     );

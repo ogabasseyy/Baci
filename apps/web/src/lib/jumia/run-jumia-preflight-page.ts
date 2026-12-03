@@ -16,10 +16,11 @@ type PageQuery = Readonly<{
 }>;
 type Dependencies = Readonly<{
   reserve: (budget: PageBudget) => ReturnType<typeof reserveJumiaRequestSlot>;
-  /** One authorized GET for this exact query. No refresh, redirect or retry. */
+  /** One exact GET. Admit only after preparation, immediately before send. */
   getPage: (
     query: PageQuery,
-    budget: PageBudget
+    budget: PageBudget,
+    admit: () => boolean
   ) => Promise<
     { kind: 'success'; body: unknown } | { kind: 'temporary-failure' }
   >;
@@ -109,14 +110,26 @@ export async function runJumiaPreflightPage(
     signal.addEventListener('abort', onAbort, { once: true });
   });
   const timer = setTimeout(() => timeout.abort(), Math.ceil(delay));
+  let admissionClosed = false;
   try {
     const permit = await Promise.race([reserve(budget), aborted]);
     if (!remaining() || typeof permit?.consume !== 'function') {
       return { kind: 'defer' };
     }
-    if (permit.consume() !== true || !remaining()) return { kind: 'defer' };
-    const reply = await Promise.race([getPage(query, budget), aborted]);
-    if (!remaining() || reply?.kind !== 'success') return { kind: 'defer' };
+    let admitted = false;
+    const admit = () => {
+      if (admissionClosed) return false;
+      admissionClosed = true;
+      admitted =
+        Boolean(remaining()) &&
+        permit.consume() === true &&
+        Boolean(remaining());
+      return admitted;
+    };
+    const reply = await Promise.race([getPage(query, budget, admit), aborted]);
+    if (!remaining() || !admitted || reply?.kind !== 'success') {
+      return { kind: 'defer' };
+    }
 
     const result = advanceSellerSkuLookup({
       kind: 'page',
@@ -141,6 +154,7 @@ export async function runJumiaPreflightPage(
   } catch {
     return { kind: 'defer' };
   } finally {
+    admissionClosed = true;
     clearTimeout(timer);
     signal.removeEventListener('abort', onAbort);
   }

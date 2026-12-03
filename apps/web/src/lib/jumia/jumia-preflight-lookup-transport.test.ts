@@ -21,6 +21,17 @@ function budget(signal = new AbortController().signal) {
   return { deadline: performance.now() + 10_000, signal };
 }
 
+function createTestTransport(
+  ...args: Parameters<typeof createJumiaPreflightLookupTransport>
+) {
+  const sendPage = createJumiaPreflightLookupTransport(...args);
+  return (
+    request: Parameters<typeof sendPage>[0],
+    limit: Parameters<typeof sendPage>[1],
+    admit = () => true
+  ) => sendPage(request, limit, admit);
+}
+
 function setup() {
   const send = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
   send.mockImplementation(async () => Response.json(finalPage));
@@ -28,11 +39,26 @@ function setup() {
   return {
     send,
     scope,
-    getPage: createJumiaPreflightLookupTransport(scope, credential, send),
+    getPage: createTestTransport(scope, credential, send),
   };
 }
 
 describe('createJumiaPreflightLookupTransport', () => {
+  it('does not invoke the exact GET when final quota admission is denied', async () => {
+    const { send, getPage } = setup();
+    const admit = vi.fn(() => false);
+    await expect(getPage(query, budget(), admit)).resolves.toMatchObject({
+      kind: 'temporary-failure',
+      phase: 'not-sent',
+    });
+    expect(admit).toHaveBeenCalledOnce();
+    expect(send).not.toHaveBeenCalled();
+    await expect(getPage(query, budget())).resolves.toMatchObject({
+      phase: 'not-sent',
+      reason: 'used',
+    });
+  });
+
   it('dispatches a bodyless staging GET immediately with the exact authorized shop and SKU', async () => {
     const { send, getPage } = setup();
     const limit = budget();
@@ -57,7 +83,7 @@ describe('createJumiaPreflightLookupTransport', () => {
     const { send, scope } = setup();
     const production = 'production' as const;
     const cursor = ' opaque +/=?& ';
-    const getPage = createJumiaPreflightLookupTransport(
+    const getPage = createTestTransport(
       { ...scope, environment: production, cursor },
       { ...credential, environment: production },
       send
@@ -79,7 +105,7 @@ describe('createJumiaPreflightLookupTransport', () => {
     { accessToken: 'invalid\r\nheader' },
   ])('refuses nonmatching or invalid prepared credentials: %j', async (edit) => {
     const { send, scope } = setup();
-    const getPage = createJumiaPreflightLookupTransport(
+    const getPage = createTestTransport(
       scope,
       { ...credential, ...edit },
       send
@@ -97,11 +123,7 @@ describe('createJumiaPreflightLookupTransport', () => {
     { cursor: 'unexpected' },
   ])('refuses to relabel the bound query: %j', async (edit) => {
     const { send, scope } = setup();
-    const getPage = createJumiaPreflightLookupTransport(
-      scope,
-      credential,
-      send
-    );
+    const getPage = createTestTransport(scope, credential, send);
     await expect(
       getPage({ ...query, ...edit }, budget())
     ).resolves.toMatchObject({ kind: 'temporary-failure', phase: 'not-sent' });
@@ -111,7 +133,7 @@ describe('createJumiaPreflightLookupTransport', () => {
   it('refuses an unknown environment and does not silently choose staging', async () => {
     const { send, scope } = setup();
     const invalid = 'unrecognized' as typeof scope.environment;
-    const getPage = createJumiaPreflightLookupTransport(
+    const getPage = createTestTransport(
       { ...scope, environment: invalid },
       { ...credential, environment: invalid },
       send
@@ -130,11 +152,7 @@ describe('createJumiaPreflightLookupTransport', () => {
     'abc\0def',
   ])('rejects an invalid opaque token before URL normalization', async (cursor) => {
     const { send, scope } = setup();
-    const getPage = createJumiaPreflightLookupTransport(
-      { ...scope, cursor },
-      credential,
-      send
-    );
+    const getPage = createTestTransport({ ...scope, cursor }, credential, send);
     await expect(
       getPage({ ...query, cursor }, budget())
     ).resolves.toMatchObject({ kind: 'temporary-failure', phase: 'not-sent' });
@@ -143,11 +161,7 @@ describe('createJumiaPreflightLookupTransport', () => {
 
   it('rejects a cancelled or elapsed budget before outbound dispatch', async () => {
     const { send, scope } = setup();
-    const getPage = createJumiaPreflightLookupTransport(
-      scope,
-      credential,
-      send
-    );
+    const getPage = createTestTransport(scope, credential, send);
     const aborted = AbortSignal.abort();
     for (const limit of [
       budget(aborted),

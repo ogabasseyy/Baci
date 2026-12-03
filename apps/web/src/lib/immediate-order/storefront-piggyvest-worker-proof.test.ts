@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   createStorefrontPiggyvestWorkerProof,
@@ -8,7 +8,7 @@ import {
 describe('createStorefrontPiggyvestWorkerProof', () => {
   it('signs canonical request and fail payloads with HMAC-SHA256', () => {
     const issuedAt = '2026-12-03T05:00:00.000Z';
-    const secret = 'test-secret-key';
+    const secret = randomBytes(16).toString('hex');
     const proof = createStorefrontPiggyvestWorkerProof({
       orderId: '11111111-1111-4111-8111-111111111111',
       trackingToken: '  tok-123  ',
@@ -47,7 +47,7 @@ describe('createStorefrontPiggyvestWorkerProof', () => {
       orderId: '11111111-1111-4111-8111-111111111111',
       trackingToken: 'tok-123',
       scope: 'request',
-      secret: 'test-secret-key',
+      secret: randomBytes(16).toString('hex'),
       issuedAt: '2026-12-03T05:00:00.000Z',
     });
 

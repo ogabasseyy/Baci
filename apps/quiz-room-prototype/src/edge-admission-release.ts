@@ -12,6 +12,7 @@ export interface StoredCustomerSummary {
   staleEmailHashes?: string[];
   checkInRequestId?: string;
   provisional?: boolean;
+  provisionalExpiresAtMs?: number;
   releasing?: boolean;
 }
 
@@ -186,8 +187,27 @@ export async function reindexCustomerEmailInShards(params: {
     custShard,
     custKey
   );
-  // Skip absent or provisional reservations (in-flight origin check-in re-reads email post-commit).
-  if (!existing?.deviceHash || existing.provisional) return { updated: false };
+  if (!existing?.deviceHash) return { updated: false };
+  if (existing.provisional) {
+    if (
+      typeof existing.provisionalExpiresAtMs === 'number' &&
+      existing.provisionalExpiresAtMs <= Date.now() &&
+      existing.checkInRequestId
+    ) {
+      const released = await releaseOriginAdmissionFromShards({
+        getCoordinatorStub: params.getCoordinatorStub,
+        eventId,
+        customerId: params.customerId,
+        checkInRequestId: existing.checkInRequestId,
+      });
+      if (released.released) return { updated: false };
+    }
+    throw new QuizRoomError(
+      'QUIZ_ADMISSION_CONFLICT',
+      'Cannot update email while a quiz check-in is in progress',
+      409
+    );
+  }
 
   const nowMs = Date.now();
   const reindexAttemptId = crypto.randomUUID();

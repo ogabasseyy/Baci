@@ -134,49 +134,60 @@ export async function claimAtomicKeyInShard(
     return next;
   };
 
-  const { outcome, mutated, previousValue, nextExpiry } = await runAtomic<{
-    outcome: EdgeShardClaimOutcome;
-    mutated: boolean;
-    previousValue?: unknown;
-    nextExpiry: number;
-  }>(storage, async (txn) => {
-    if (req.kind === 'deletion_fence') {
-      const existing = await txn.get<number>(req.key);
-      if (existing === undefined) await txn.put(req.key, req.nowMs);
-      return {
-        outcome: { ok: true, created: existing === undefined },
-        mutated: false,
-        nextExpiry: await bumpTracked(txn, retAt),
-      };
-    }
-    if (req.kind === 'finalize_admission') {
-      return handleFinalizeAdmissionInTxn(txn, req, retAt, bumpTracked);
-    }
-    if (req.kind === 'unique_owner') {
-      return handleUniqueOwnerClaimInTxn(txn, req, retAt, bumpTracked);
-    }
-    if (req.kind === 'single_use') {
-      if ((await txn.get<number>(req.key)) !== undefined) {
-        return {
-          outcome: {
-            ok: false,
-            code: req.conflictCode,
-            error: req.conflictMessage,
-            status: 403,
-          },
-          mutated: false,
-          nextExpiry: retAt,
-        };
-      }
-      await txn.put(req.key, req.nowMs);
-      return {
-        outcome: { ok: true, created: true },
-        mutated: true,
-        nextExpiry: await bumpTracked(txn, retAt),
-      };
-    }
-    return handleCustomerAdmissionInTxn(txn, req, retAt, bumpTracked);
-  });
+  const { outcome, mutated, previousValue, writtenValue, nextExpiry } =
+    await runAtomic<{
+      outcome: EdgeShardClaimOutcome;
+      mutated: boolean;
+      previousValue?: unknown;
+      writtenValue?: unknown;
+      nextExpiry: number;
+    }>(storage, async (txn) => {
+      const result = await (async () => {
+        if (req.kind === 'deletion_fence') {
+          const existing = await txn.get<number>(req.key);
+          if (existing === undefined) await txn.put(req.key, req.nowMs);
+          return {
+            outcome: {
+              ok: true as const,
+              created: existing === undefined,
+            },
+            mutated: false,
+            nextExpiry: await bumpTracked(txn, retAt),
+          };
+        }
+        if (req.kind === 'finalize_admission') {
+          return handleFinalizeAdmissionInTxn(txn, req, retAt, bumpTracked);
+        }
+        if (req.kind === 'unique_owner') {
+          return handleUniqueOwnerClaimInTxn(txn, req, retAt, bumpTracked);
+        }
+        if (req.kind === 'single_use') {
+          if ((await txn.get<number>(req.key)) !== undefined) {
+            return {
+              outcome: {
+                ok: false as const,
+                code: req.conflictCode,
+                error: req.conflictMessage,
+                status: 403,
+              },
+              mutated: false,
+              nextExpiry: retAt,
+            };
+          }
+          await txn.put(req.key, req.nowMs);
+          return {
+            outcome: { ok: true as const, created: true },
+            mutated: true,
+            nextExpiry: await bumpTracked(txn, retAt),
+          };
+        }
+        return handleCustomerAdmissionInTxn(txn, req, retAt, bumpTracked);
+      })();
+      const wrote = result.mutated
+        ? await txn.get<unknown>(req.key)
+        : undefined;
+      return { ...result, writtenValue: wrote };
+    });
 
   if (outcome.ok) {
     try {
@@ -186,25 +197,7 @@ export async function claimAtomicKeyInShard(
         await runAtomic(storage, async (txn) => {
           if (mutated && req.kind !== 'deletion_fence') {
             const cur = await txn.get<unknown>(req.key);
-            const curOwner =
-              typeof cur === 'string'
-                ? cur
-                : (cur as { ownerId?: string } | undefined)?.ownerId;
-            const prevReqId = (previousValue as StoredEdgeAdmission | undefined)
-              ?.checkInRequestId;
-            const curReqId = (cur as StoredEdgeAdmission | undefined)
-              ?.checkInRequestId;
-            const matches =
-              (req.kind === 'unique_owner' && curOwner === req.ownerId) ||
-              (req.kind === 'single_use' && cur === req.nowMs) ||
-              (req.kind === 'finalize_admission' &&
-                curReqId === req.checkInRequestId &&
-                (cur as StoredEdgeAdmission | undefined)?.provisional ===
-                  false) ||
-              (req.kind === 'customer_admission' &&
-                (curReqId === req.record.checkInRequestId ||
-                  (prevReqId !== undefined && curReqId === prevReqId)));
-            if (matches) {
+            if (JSON.stringify(cur) === JSON.stringify(writtenValue)) {
               if (previousValue !== undefined) {
                 await txn.put(req.key, previousValue);
               } else {

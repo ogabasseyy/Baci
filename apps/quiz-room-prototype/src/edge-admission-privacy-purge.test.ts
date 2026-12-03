@@ -165,26 +165,30 @@ describe('edge-admission-privacy-purge & indefinite retention', () => {
     ]);
   });
 
-  it('reindexCustomerEmailInShards skips provisional reservations and rolls back new email claim on 403 deletion fence', async () => {
-    const provRes = await reindexCustomerEmailInShards({
-      getCoordinatorStub: () => ({
-        fetch: vi.fn(
-          async () =>
-            new Response(
-              JSON.stringify({
-                deleted: false,
-                previous: { deviceHash: DEV_HASH, provisional: true },
-              }),
-              { status: 200 }
-            )
-        ) as unknown as typeof fetch,
-      }),
-      eventId: EVENT_ID,
-      customerId: 'cust-1',
-      normalizedEmailHash: 'e'.repeat(64),
-      retentionExpiresAtMs: 9_999_999,
+  it('reindexCustomerEmailInShards rejects provisional reservations with 409 and rolls back new email claim on 403 deletion fence', async () => {
+    await expect(
+      reindexCustomerEmailInShards({
+        getCoordinatorStub: () => ({
+          fetch: vi.fn(
+            async () =>
+              new Response(
+                JSON.stringify({
+                  deleted: false,
+                  previous: { deviceHash: DEV_HASH, provisional: true },
+                }),
+                { status: 200 }
+              )
+          ) as unknown as typeof fetch,
+        }),
+        eventId: EVENT_ID,
+        customerId: 'cust-1',
+        normalizedEmailHash: 'e'.repeat(64),
+        retentionExpiresAtMs: 9_999_999,
+      })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_ADMISSION_CONFLICT',
+      status: 409,
     });
-    expect(provRes).toEqual({ updated: false });
 
     const rolledBack: unknown[] = [];
     await expect(

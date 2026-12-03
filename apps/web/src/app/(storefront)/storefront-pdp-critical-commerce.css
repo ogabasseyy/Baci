@@ -329,6 +329,15 @@
       grid-template-columns: 8rem minmax(0, 1fr);
     }
 
+    /* Match the CTA, its gap, and one line of assurance text before the
+       cart preference check finishes. Keep the financing links in place. */
+    [data-ogabassey-pdp-commerce-controls]:has(
+        > [data-ogabassey-pdp-commerce-primary-action]
+      ) {
+      align-content: start;
+      min-block-size: 5.75rem;
+    }
+
     [data-ogabassey-pdp-commerce-controls]
       > :not([data-ogabassey-pdp-commerce-quantity]):not(
         [data-ogabassey-pdp-commerce-primary-action]

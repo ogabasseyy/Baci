@@ -1,0 +1,82 @@
+import { z } from 'zod';
+import {
+  jumiaProductExportBatchFeedResponseSchema,
+  jumiaProductExportBatchItemResponseSchema,
+  jumiaProductExportBatchResponseSchema,
+} from './product-export-batch-control-response';
+
+// Reuse the actual R2 scalar validators while checking the transformed
+// camelCase JSON, not the route's snake_case database projection.
+const batch = jumiaProductExportBatchResponseSchema.in.shape;
+const item = jumiaProductExportBatchItemResponseSchema.in.shape;
+const feed = jumiaProductExportBatchFeedResponseSchema.in.shape;
+
+const batchSchema = z
+  .strictObject({
+    id: batch.id,
+    status: batch.status,
+    totalItems: batch.total_items,
+    cancelledItems: batch.cancelled_items,
+    businessClientCode: batch.business_client_code,
+    countryCode: batch.country_code,
+    integrationId: batch.integration_id,
+    createdAt: batch.created_at,
+    updatedAt: batch.updated_at,
+  })
+  .refine((row) => row.cancelledItems <= row.totalItems, {
+    path: ['cancelledItems'],
+  });
+
+const itemSchema = z.strictObject({
+  id: item.id,
+  sourceProductId: item.source_product_id,
+  sourceVariantId: item.source_variant_id,
+  batchFeedId: item.batch_feed_id,
+  submissionStatus: item.submission_status,
+  duplicateCheckStatus: item.duplicate_check_status,
+  createdAt: item.created_at,
+});
+
+const feedSchema = z.strictObject({
+  id: feed.id,
+  feedId: feed.feed_id,
+  status: feed.status,
+  chunkIndex: feed.chunk_index,
+  createdAt: feed.created_at,
+});
+
+// Match the R2 route cap and cursor syntax without bringing the server-only
+// cursor decoder into this client-facing path.
+const MAX_DETAIL_ROWS = 50;
+const page = {
+  batch: batchSchema,
+  nextCursor: z
+    .string()
+    .min(1)
+    .max(256)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .nullable(),
+};
+
+export const jumiaProductExportBatchDetailWireSchema = z.discriminatedUnion(
+  'section',
+  [
+    z.strictObject({
+      ...page,
+      section: z.literal('items'),
+      items: z.array(itemSchema).max(MAX_DETAIL_ROWS),
+      feeds: z.tuple([]),
+    }),
+    z.strictObject({
+      ...page,
+      section: z.literal('feeds'),
+      items: z.tuple([]),
+      feeds: z.array(feedSchema).max(MAX_DETAIL_ROWS),
+    }),
+  ]
+);
+
+export const jumiaProductExportBatchDetailRequestScopeSchema = z.strictObject({
+  batchId: batch.id.transform((id) => id.toLowerCase()),
+  section: z.enum(['items', 'feeds']),
+});

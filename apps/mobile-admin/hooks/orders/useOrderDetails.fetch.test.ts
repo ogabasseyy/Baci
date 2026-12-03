@@ -194,4 +194,75 @@ describe('fetchOrderById core details', () => {
       ])
     );
   });
+
+  it('includes the cash top-up once in gross paid alongside a verified refund', async () => {
+    supabaseMock.setOrderDetailResult({
+      data: {
+        id: 'order-1',
+        recorded_by_user_id: null,
+        total: 149867.5,
+        amount_paid: 149867.5,
+        payment_status: 'refunded',
+      },
+      error: null,
+    });
+    const recordedAt = '2026-12-03T12:04:00Z';
+    supabaseMock.setTableResult('transactions', {
+      data: [
+        {
+          id: 'credit-direct-payment',
+          amount: 129867.5,
+          transaction_type: 'payment',
+          status: 'completed',
+          created_at: recordedAt,
+          metadata: { payment_method: 'credit_direct' },
+        },
+        {
+          id: 'cash-top-up',
+          amount: 20000,
+          transaction_type: 'payment',
+          status: 'completed',
+          created_at: recordedAt,
+          metadata: {
+            paid_order_amendment_id: 'change-1',
+            payment_method: 'cash',
+          },
+        },
+        {
+          id: 'verified-funding-refund',
+          amount: 129867.5,
+          transaction_type: 'refund',
+          status: 'completed',
+          created_at: recordedAt,
+          metadata: {
+            verified_refund_evidence_id: 'verified-credit-return',
+            method: 'credit_direct',
+          },
+        },
+        {
+          id: 'verified-cash-refund',
+          amount: 20000,
+          transaction_type: 'refund',
+          status: 'completed',
+          created_at: recordedAt,
+          metadata: {
+            verified_refund_evidence_id: 'verified-cash-return',
+            method: 'cash',
+          },
+        },
+      ],
+      error: null,
+    });
+
+    const result = await fetchOrderById('order-1', 'merchant-1');
+
+    expect(result.amount_paid).toBe(129867.5 + 20000);
+    expect(result.amendment_payments).toEqual([
+      { id: 'cash-top-up', amount: 20000, recordedAt, method: 'Cash' },
+    ]);
+    expect(result.amendment_refunds).toHaveLength(2);
+    expect(
+      result.amendment_refunds.reduce((sum, refund) => sum + refund.amount, 0)
+    ).toBe(result.amount_paid);
+  });
 });

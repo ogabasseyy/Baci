@@ -80,7 +80,11 @@ it.each([
   expect(call).not.toHaveBeenCalled();
 });
 
-it('sends the confirmed residential address instead of the pickup label', async () => {
+it.each([
+  ['Olumo Street', '12 Olumo Street'],
+  ['12, Olumo Street', '12, Olumo Street'],
+  ['120 Olumo Street', '12 120 Olumo Street'],
+])('uses the confirmed home address with street %s', async (street, line) => {
   const call = vi.fn().mockResolvedValue({
     loan_reference: '11111111-1111-4111-8111-111111111111',
     product_amount: 198000,
@@ -98,7 +102,7 @@ it('sends the confirmed residential address instead of the pickup label', async 
       equityPercentage: 25,
       tenure: 3,
       homeAddress: {
-        street: 'Olumo Street',
+        street,
         house_number: '12',
         lga: 'Ikeja',
         city: 'Ikeja',
@@ -110,7 +114,7 @@ it('sends the confirmed residential address instead of the pickup label', async 
   expect(call).toHaveBeenCalledWith(
     'book',
     expect.objectContaining({
-      address: '12 Olumo Street, Ikeja, Lagos',
+      address: `${line}, Ikeja, Lagos`,
     })
   );
 });

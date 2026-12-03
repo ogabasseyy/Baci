@@ -7,6 +7,18 @@ import {
 import { toOxygenMinorUnits } from './money';
 import type { OxygenProvider } from './provider';
 import { requireValue } from './runtime-policy';
+
+function formatHomeStreet(street: string, houseNumber: string): string {
+  const line = street.trim().replace(/\s+/g, ' ');
+  const number = houseNumber.trim().replace(/\s+/g, ' ');
+  const prefix = line.slice(0, number.length).toLowerCase();
+  const next = line[number.length];
+  const alreadyPrefixed =
+    prefix === number.toLowerCase() &&
+    (next === undefined || next === ' ' || next === ',');
+  return alreadyPrefixed ? line : `${number} ${line}`;
+}
+
 export async function bookOxygenPlan(
   c: OxygenProviderContext,
   s: OxygenProviderState,
@@ -16,9 +28,7 @@ export async function bookOxygenPlan(
   const home = a.homeAddress;
   const address = home
     ? [
-        home.street.startsWith(`${home.house_number} `)
-          ? home.street
-          : `${home.house_number} ${home.street}`,
+        formatHomeStreet(home.street, home.house_number),
         ...new Set([home.city, home.lga, home.state].filter(Boolean)),
       ].join(', ')
     : c.address;

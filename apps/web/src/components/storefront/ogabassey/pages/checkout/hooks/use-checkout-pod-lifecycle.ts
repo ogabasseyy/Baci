@@ -2,6 +2,33 @@
 
 import type { PayOnDeliveryDestinationInput } from '@baci/shared/contracts';
 import { useRef } from 'react';
+
+export function resolvePodCheckoutDestination(
+  delivery: {
+    method: { selected?: string | null };
+    address: {
+      isNewMode: boolean;
+      selectedId?: string | number | null;
+      addresses: readonly { id: string | number; state?: string | null }[];
+    };
+  },
+  formState: {
+    values: { newAddressState?: string | null };
+    inferredLocation?: { state?: string | null } | null;
+  },
+  merchantCountry: string
+): PayOnDeliveryDestinationInput {
+  const newState = formState.values.newAddressState;
+  const state = delivery.address.isNewMode
+    ? newState || formState.inferredLocation?.state
+    : delivery.address.addresses.find((a) => a.id === delivery.address.selectedId)
+        ?.state || newState;
+  return {
+    deliveryMethod: delivery.method.selected,
+    country: merchantCountry,
+    state: state || undefined,
+  };
+}
 import type { CartItem } from '@/hooks/cart';
 import { sanitizeCartItems } from '@/lib/checkout/cart-entitlement-sanitizer';
 import { deriveCheckoutCartModel } from '../derive-checkout-cart-model';

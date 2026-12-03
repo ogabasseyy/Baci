@@ -65,18 +65,15 @@ export default function PayOnDeliverySettingsPage() {
       if (error.state) {
         setState(error.state);
         if (editingRule) {
-          const refreshedRule =
-            error.state.rules.find((rule) => rule.id === editingRule.id) ??
-            null;
-          if (refreshedRule) {
-            setEditingRule(refreshedRule);
-          } else {
-            setEditingRule(null);
+          const refreshed =
+            error.state.rules.find((r) => r.id === editingRule.id) ?? null;
+          setEditingRule(refreshed);
+          if (!refreshed) {
             setEditorOpen(false);
             toast({
               title: 'Rule removed elsewhere',
               description:
-                'This Pay on Delivery rule was deleted in another session. Your rules list has been refreshed.',
+                'This Pay on Delivery rule was deleted in another session.',
               variant: 'destructive',
             });
             return;
@@ -98,73 +95,64 @@ export default function PayOnDeliverySettingsPage() {
     });
   };
 
-  const handleSaveSettings = async (input: {
-    enabled: boolean;
-    minimumProductSubtotal: string | null;
-    maximumProductSubtotal: string | null;
-  }) => {
-    if (!merchant?.id || !state) return;
+  const withBusy = async (task: () => Promise<void>, fallbackTitle: string) => {
     setBusy(true);
     try {
-      const updated = await savePodSettings({
-        merchantId: merchant.id,
-        expectedSettingsVersion: state.settings.settingsVersion,
-        enabled: input.enabled,
-        minimumProductSubtotal: input.minimumProductSubtotal,
-        maximumProductSubtotal: input.maximumProductSubtotal,
-        currency: state.settings.currency,
-      });
-      setState(updated);
-      toast({ title: 'Pay on Delivery settings saved' });
+      await task();
     } catch (error) {
-      handleMutationError(error, 'Failed to save settings');
+      handleMutationError(error, fallbackTitle);
     } finally {
       setBusy(false);
     }
   };
 
-  const handleSaveLocations = async (input: {
-    locationMode: PayOnDeliveryLocationMode;
-    locations: PayOnDeliveryLocationInput[];
+  const handleSaveSettings = async (input: {
+    enabled?: boolean;
+    minimumProductSubtotal?: string | null;
+    maximumProductSubtotal?: string | null;
+    locationMode?: PayOnDeliveryLocationMode;
+    locations?: PayOnDeliveryLocationInput[];
   }) => {
     if (!merchant?.id || !state) return;
-    setBusy(true);
-    try {
-      const updated = await savePodSettings({
-        merchantId: merchant.id,
-        expectedSettingsVersion: state.settings.settingsVersion,
-        enabled: state.settings.masterEnabled,
-        minimumProductSubtotal: state.settings.minimumProductSubtotal,
-        maximumProductSubtotal: state.settings.maximumProductSubtotal,
-        currency: state.settings.currency,
-        locationMode: input.locationMode,
-        locations: input.locations,
+    await withBusy(async () => {
+      setState(
+        await savePodSettings({
+          merchantId: merchant.id,
+          expectedSettingsVersion: state.settings.settingsVersion,
+          enabled: input.enabled ?? state.settings.masterEnabled,
+          minimumProductSubtotal:
+            'minimumProductSubtotal' in input
+              ? (input.minimumProductSubtotal ?? null)
+              : state.settings.minimumProductSubtotal,
+          maximumProductSubtotal:
+            'maximumProductSubtotal' in input
+              ? (input.maximumProductSubtotal ?? null)
+              : state.settings.maximumProductSubtotal,
+          currency: state.settings.currency,
+          ...(input.locationMode ? { locationMode: input.locationMode } : {}),
+          ...(input.locations ? { locations: input.locations } : {}),
+        })
+      );
+      toast({
+        title: input.locationMode
+          ? 'Pay on Delivery locations saved'
+          : 'Pay on Delivery settings saved',
       });
-      setState(updated);
-      toast({ title: 'Pay on Delivery locations saved' });
-    } catch (error) {
-      handleMutationError(error, 'Failed to save locations');
-    } finally {
-      setBusy(false);
-    }
+    }, 'Failed to save settings');
   };
 
   const handleAllowAllProducts = async () => {
     if (!merchant?.id || !state) return;
-    setBusy(true);
-    try {
-      const updated = await upsertPodRule({
-        merchantId: merchant.id,
-        expectedSettingsVersion: state.settings.settingsVersion,
-        ...buildAllowAllPayOnDeliveryRuleInput(state.rules),
-      });
-      setState(updated);
+    await withBusy(async () => {
+      setState(
+        await upsertPodRule({
+          merchantId: merchant.id,
+          expectedSettingsVersion: state.settings.settingsVersion,
+          ...buildAllowAllPayOnDeliveryRuleInput(state.rules),
+        })
+      );
       toast({ title: 'All products enabled for Pay on Delivery' });
-    } catch (error) {
-      handleMutationError(error, 'Failed to add rule');
-    } finally {
-      setBusy(false);
-    }
+    }, 'Failed to add rule');
   };
 
   const handleUpsertRule = async (input: {
@@ -178,59 +166,33 @@ export default function PayOnDeliverySettingsPage() {
     active: boolean;
   }) => {
     if (!merchant?.id || !state) return;
-    setBusy(true);
-    try {
-      const updated = await upsertPodRule({
-        merchantId: merchant.id,
-        expectedSettingsVersion: state.settings.settingsVersion,
-        ...input,
-      });
-      setState(updated);
+    await withBusy(async () => {
+      setState(
+        await upsertPodRule({
+          merchantId: merchant.id,
+          expectedSettingsVersion: state.settings.settingsVersion,
+          ...input,
+        })
+      );
       setEditorOpen(false);
       setEditingRule(null);
-      toast({
-        title: input.ruleId ? 'Rule updated' : 'Rule created',
-      });
-    } catch (error) {
-      handleMutationError(error, 'Failed to save rule');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleToggleRule = async (
-    rule: PayOnDeliveryRule,
-    nextActive: boolean
-  ) => {
-    await handleUpsertRule({
-      ruleId: rule.id,
-      expectedRowVersion: rule.rowVersion,
-      targetType: rule.targetType,
-      targetId: rule.targetId,
-      effect: rule.effect,
-      minimumProductSubtotal: rule.minimumProductSubtotal,
-      maximumProductSubtotal: rule.maximumProductSubtotal,
-      active: nextActive,
-    });
+      toast({ title: input.ruleId ? 'Rule updated' : 'Rule created' });
+    }, 'Failed to save rule');
   };
 
   const handleDeleteRule = async (rule: PayOnDeliveryRule) => {
     if (!merchant?.id || !state) return;
-    setBusy(true);
-    try {
-      const updated = await deletePodRule({
-        merchantId: merchant.id,
-        ruleId: rule.id,
-        expectedSettingsVersion: state.settings.settingsVersion,
-        expectedRowVersion: rule.rowVersion,
-      });
-      setState(updated);
+    await withBusy(async () => {
+      setState(
+        await deletePodRule({
+          merchantId: merchant.id,
+          ruleId: rule.id,
+          expectedSettingsVersion: state.settings.settingsVersion,
+          expectedRowVersion: rule.rowVersion,
+        })
+      );
       toast({ title: 'Rule deleted' });
-    } catch (error) {
-      handleMutationError(error, 'Failed to delete rule');
-    } finally {
-      setBusy(false);
-    }
+    }, 'Failed to delete rule');
   };
 
   return (
@@ -291,7 +253,7 @@ export default function PayOnDeliverySettingsPage() {
             merchantCountryCode={state.merchantCountryCode}
             settingsVersion={state.settings.settingsVersion}
             saving={busy}
-            onSaveLocations={handleSaveLocations}
+            onSaveLocations={handleSaveSettings}
           />
           <PodRulesList
             settings={state.settings}
@@ -306,8 +268,13 @@ export default function PayOnDeliverySettingsPage() {
               setEditingRule(rule);
               setEditorOpen(true);
             }}
-            onToggleRule={(rule, nextActive) =>
-              void handleToggleRule(rule, nextActive)
+            onToggleRule={(rule, active) =>
+              void handleUpsertRule({
+                ...rule,
+                ruleId: rule.id,
+                expectedRowVersion: rule.rowVersion,
+                active,
+              })
             }
             onDeleteRule={(rule) => void handleDeleteRule(rule)}
           />

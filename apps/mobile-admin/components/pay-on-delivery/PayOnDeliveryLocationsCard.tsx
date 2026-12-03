@@ -65,33 +65,32 @@ export function PayOnDeliveryLocationsCard({
       )
     : subdivisions;
 
-  const toggleZone = (id: string) =>
-    setSelectedZoneIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  const toggleSubdivision = (code: string) =>
-    setSelectedSubdivisions((prev) =>
-      prev.includes(code)
-        ? prev.filter((item) => item !== code)
-        : [...prev, code]
+  const toggle = (
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    value: string
+  ) =>
+    setter((prev) =>
+      prev.includes(value) ? prev.filter((i) => i !== value) : [...prev, value]
     );
 
   const handleSave = () => {
-    const nextLocations: PayOnDeliveryLocationInput[] = [
-      ...selectedZoneIds.map((shippingZoneId) => ({
-        locationType: 'shipping_zone' as const,
-        shippingZoneId,
-        countryCode: null,
-        subdivisionCode: null,
-      })),
-      ...selectedSubdivisions.map((subdivisionCode) => ({
-        locationType: 'subdivision' as const,
-        shippingZoneId: null,
-        countryCode: subdivisionCode.slice(0, 2),
-        subdivisionCode,
-      })),
-    ];
-    void onSaveLocations({ locationMode: mode, locations: nextLocations });
+    void onSaveLocations({
+      locationMode: mode,
+      locations: [
+        ...selectedZoneIds.map((shippingZoneId) => ({
+          locationType: 'shipping_zone' as const,
+          shippingZoneId,
+          countryCode: null,
+          subdivisionCode: null,
+        })),
+        ...selectedSubdivisions.map((subdivisionCode) => ({
+          locationType: 'subdivision' as const,
+          shippingZoneId: null,
+          countryCode: subdivisionCode.slice(0, 2),
+          subdivisionCode,
+        })),
+      ],
+    });
   };
 
   return (
@@ -162,7 +161,7 @@ export function PayOnDeliveryLocationsCard({
                     <Pressable
                       key={zone.id}
                       disabled={busy}
-                      onPress={() => toggleZone(zone.id)}
+                      onPress={() => toggle(setSelectedZoneIds, zone.id)}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                       style={[
@@ -217,7 +216,7 @@ export function PayOnDeliveryLocationsCard({
                     <Pressable
                       key={sub.code}
                       disabled={busy}
-                      onPress={() => toggleSubdivision(sub.code)}
+                      onPress={() => toggle(setSelectedSubdivisions, sub.code)}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                       style={[
@@ -270,12 +269,7 @@ export function PayOnDeliveryLocationsCard({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 16,
-    gap: 12,
-  },
+  card: { borderRadius: 14, borderWidth: 1, padding: 16, gap: 12 },
   title: { fontSize: 16, fontWeight: '700' },
   subtitle: { fontSize: 12 },
   modeRow: { flexDirection: 'row', gap: 8 },

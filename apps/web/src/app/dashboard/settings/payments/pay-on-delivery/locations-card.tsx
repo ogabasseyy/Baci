@@ -45,31 +45,21 @@ export function PodLocationsCard({
   onSaveLocations,
 }: PodLocationsCardProps) {
   const [mode, setMode] = useState<PayOnDeliveryLocationMode>(locationMode);
-  const [selectedZoneIds, setSelectedZoneIds] = useState<string[]>(() =>
-    locations
-      .filter(
-        (loc) => loc.locationType === 'shipping_zone' && loc.shippingZoneId
-      )
-      .map((loc) => loc.shippingZoneId as string)
-  );
-  const [selectedSubdivisions, setSelectedSubdivisions] = useState<string[]>(
-    () =>
-      locations
-        .filter(
-          (loc) => loc.locationType === 'subdivision' && loc.subdivisionCode
-        )
-        .map((loc) => loc.subdivisionCode as string)
-  );
-  const [stateSearch, setStateSearch] = useState('');
-
   const zoneIdsKey = locations
-    .filter((loc) => loc.locationType === 'shipping_zone' && loc.shippingZoneId)
-    .map((loc) => loc.shippingZoneId as string)
+    .filter((l) => l.locationType === 'shipping_zone' && l.shippingZoneId)
+    .map((l) => l.shippingZoneId as string)
     .join(',');
   const subdivisionsKey = locations
-    .filter((loc) => loc.locationType === 'subdivision' && loc.subdivisionCode)
-    .map((loc) => loc.subdivisionCode as string)
+    .filter((l) => l.locationType === 'subdivision' && l.subdivisionCode)
+    .map((l) => l.subdivisionCode as string)
     .join(',');
+  const [selectedZoneIds, setSelectedZoneIds] = useState<string[]>(() =>
+    zoneIdsKey ? zoneIdsKey.split(',') : []
+  );
+  const [selectedSubdivisions, setSelectedSubdivisions] = useState<string[]>(
+    () => (subdivisionsKey ? subdivisionsKey.split(',') : [])
+  );
+  const [stateSearch, setStateSearch] = useState('');
 
   useEffect(() => {
     setMode(locationMode);
@@ -88,40 +78,34 @@ export function PodLocationsCard({
       )
     : subdivisions;
 
-  const toggleZone = (zoneId: string) => {
-    setSelectedZoneIds((prev) =>
-      prev.includes(zoneId)
-        ? prev.filter((id) => id !== zoneId)
-        : [...prev, zoneId]
-    );
-  };
-
-  const toggleSubdivision = (code: string) => {
-    setSelectedSubdivisions((prev) =>
-      prev.includes(code)
-        ? prev.filter((item) => item !== code)
-        : [...prev, code]
+  const toggleItem = (
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    value: string
+  ) => {
+    setter((prev) =>
+      prev.includes(value)
+        ? prev.filter((item) => item !== value)
+        : [...prev, value]
     );
   };
 
   const handleSave = async () => {
-    const nextLocations: PayOnDeliveryLocationInput[] = [
-      ...selectedZoneIds.map((shippingZoneId) => ({
-        locationType: 'shipping_zone' as const,
-        shippingZoneId,
-        countryCode: null,
-        subdivisionCode: null,
-      })),
-      ...selectedSubdivisions.map((subdivisionCode) => ({
-        locationType: 'subdivision' as const,
-        shippingZoneId: null,
-        countryCode: subdivisionCode.slice(0, 2),
-        subdivisionCode,
-      })),
-    ];
     await onSaveLocations({
       locationMode: mode,
-      locations: nextLocations,
+      locations: [
+        ...selectedZoneIds.map((shippingZoneId) => ({
+          locationType: 'shipping_zone' as const,
+          shippingZoneId,
+          countryCode: null,
+          subdivisionCode: null,
+        })),
+        ...selectedSubdivisions.map((subdivisionCode) => ({
+          locationType: 'subdivision' as const,
+          shippingZoneId: null,
+          countryCode: subdivisionCode.slice(0, 2),
+          subdivisionCode,
+        })),
+      ],
     });
   };
 
@@ -147,48 +131,43 @@ export function PodLocationsCard({
       <CardContent className="space-y-4">
         <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-0 p-0 m-0">
           <legend className="sr-only">Pay on Delivery location mode</legend>
-          <label
-            className={`cursor-pointer text-left rounded-lg border p-3.5 transition-colors ${
-              mode === 'all'
-                ? 'border-primary bg-primary/5'
-                : 'border-border hover:border-primary/40'
-            }`}
-          >
-            <input
-              type="radio"
-              name="pod-location-mode"
-              value="all"
-              checked={mode === 'all'}
-              disabled={saving}
-              onChange={() => setMode('all')}
-              className="sr-only"
-            />
-            <p className="font-medium text-sm">All locations</p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              No delivery-location restrictions applied.
-            </p>
-          </label>
-          <label
-            className={`cursor-pointer text-left rounded-lg border p-3.5 transition-colors ${
-              mode === 'selected'
-                ? 'border-primary bg-primary/5'
-                : 'border-border hover:border-primary/40'
-            }`}
-          >
-            <input
-              type="radio"
-              name="pod-location-mode"
-              value="selected"
-              checked={mode === 'selected'}
-              disabled={saving}
-              onChange={() => setMode('selected')}
-              className="sr-only"
-            />
-            <p className="font-medium text-sm">Selected states &amp; zones</p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Restrict door delivery to chosen states or shipping zones.
-            </p>
-          </label>
+          {(
+            [
+              {
+                key: 'all',
+                title: 'All locations',
+                desc: 'No delivery-location restrictions applied.',
+              },
+              {
+                key: 'selected',
+                title: 'Selected states & zones',
+                desc: 'Restrict door delivery to chosen states or shipping zones.',
+              },
+            ] as const
+          ).map((option) => (
+            <label
+              key={option.key}
+              className={`cursor-pointer text-left rounded-lg border p-3.5 transition-colors ${
+                mode === option.key
+                  ? 'border-primary bg-primary/5'
+                  : 'border-border hover:border-primary/40'
+              }`}
+            >
+              <input
+                type="radio"
+                name="pod-location-mode"
+                value={option.key}
+                checked={mode === option.key}
+                disabled={saving}
+                onChange={() => setMode(option.key)}
+                className="sr-only"
+              />
+              <p className="font-medium text-sm">{option.title}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {option.desc}
+              </p>
+            </label>
+          ))}
         </fieldset>
 
         {mode === 'selected' && (
@@ -228,7 +207,7 @@ export function PodLocationsCard({
                         type="button"
                         aria-pressed={checked}
                         disabled={saving}
-                        onClick={() => toggleZone(zone.id)}
+                        onClick={() => toggleItem(setSelectedZoneIds, zone.id)}
                         className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                           checked
                             ? 'border-primary bg-primary text-primary-foreground'
@@ -270,7 +249,9 @@ export function PodLocationsCard({
                         type="button"
                         aria-pressed={checked}
                         disabled={saving}
-                        onClick={() => toggleSubdivision(sub.code)}
+                        onClick={() =>
+                          toggleItem(setSelectedSubdivisions, sub.code)
+                        }
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors ${
                           checked
                             ? 'border-primary bg-primary text-primary-foreground font-medium'

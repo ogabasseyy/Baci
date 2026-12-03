@@ -9,6 +9,7 @@ import { ShipmentFlowGiglMethod } from './ShipmentFlowGiglMethod';
 import { ShipmentFlowHeader } from './ShipmentFlowHeader';
 import { ShipmentFlowKeyboardLayout } from './ShipmentFlowKeyboardLayout';
 import { ShipmentFlowKeyboardScroll } from './ShipmentFlowKeyboardScroll';
+import { ShipmentFlowMeasuredHeader } from './ShipmentFlowMeasuredHeader';
 import { ShipmentFlowProgress } from './ShipmentFlowProgress';
 import {
   getShipmentFlowPrimaryActionLabel,
@@ -23,7 +24,6 @@ import {
   ShipmentFlowRiderStep,
 } from './ShipmentFlowSheetSections';
 import { ShipmentIdentifierScanner } from './ShipmentIdentifierScanner';
-
 export function ShipmentFlowSheet({
   recoveryOrder,
   canUseProvider,
@@ -143,7 +143,7 @@ export function ShipmentFlowSheet({
     }
   };
   const header = (
-    <>
+    <ShipmentFlowMeasuredHeader>
       <ShipmentFlowHeader
         colors={colors}
         isSubmitting={isBusy}
@@ -166,7 +166,7 @@ export function ShipmentFlowSheet({
         }
         steps={steps}
       />
-    </>
+    </ShipmentFlowMeasuredHeader>
   );
   const footer = (
     <ShipmentFlowFooter
@@ -235,7 +235,7 @@ export function ShipmentFlowSheet({
             !isIos && { paddingBottom: Math.max(insets.bottom, 16) },
           ]}
         >
-          {isIos ? <View style={styles.keyboardSheet}>{header}</View> : header}
+          {header}
           <ShipmentFlowKeyboardScroll footer={footer} isIos={isIos} step={step}>
             {step === 'details' ? (
               <ShipmentFlowDetailsStep

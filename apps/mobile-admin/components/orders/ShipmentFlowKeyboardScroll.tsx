@@ -4,7 +4,7 @@ import { ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SPACING } from '@/constants/theme';
 import type { ShipmentFlowStep } from '@/lib/order-shipment';
-import { ShipmentFlowFooterHeightContext } from './ShipmentFlowFooterHeightContext';
+import { ShipmentFlowMeasurementsContext } from './ShipmentFlowMeasurementsContext';
 import { styles } from './ShipmentFlowSheet.styles';
 
 export function ShipmentFlowKeyboardScroll({
@@ -19,7 +19,8 @@ export function ShipmentFlowKeyboardScroll({
   step: ShipmentFlowStep;
 }) {
   const { bottom } = useSafeAreaInsets();
-  const footerHeight = useContext(ShipmentFlowFooterHeightContext);
+  const measurements = useContext(ShipmentFlowMeasurementsContext);
+  const footerSpace = bottom + (measurements?.footerHeight ?? 0);
   if (isIos && step === 'method') {
     return (
       <ScrollView
@@ -27,12 +28,15 @@ export function ShipmentFlowKeyboardScroll({
         bounces={false}
         contentContainerStyle={{
           gap: SPACING.md,
-          paddingBottom: bottom + footerHeight,
+          paddingBottom: footerSpace,
           paddingHorizontal: SPACING.lg,
         }}
         decelerationRate="fast"
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
+        onContentSizeChange={(_, height) =>
+          measurements?.setOptionsHeight(Math.max(0, height - footerSpace))
+        }
         testID="shipment-options-scroll"
       >
         {children}

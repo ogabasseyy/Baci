@@ -1,11 +1,21 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShipmentFlowSheet } from './ShipmentFlowSheet';
 
 const runtimeState = vi.hoisted(() => ({
   isIos: true,
+}));
+
+const sizeEvents = vi.hoisted(() => ({
+  header: undefined as
+    | ((event: { nativeEvent: { layout: { height: number } } }) => void)
+    | undefined,
+  footer: undefined as
+    | ((event: { nativeEvent: { layout: { height: number } } }) => void)
+    | undefined,
+  options: undefined as ((width: number, height: number) => void) | undefined,
 }));
 
 vi.mock('./ShipmentFlowSheetPresence', () => ({
@@ -236,16 +246,22 @@ vi.mock('react-native', () => {
     ScrollView: ({
       children,
       decelerationRate,
+      onContentSizeChange,
       testID,
     }: {
       children?: ReactNode;
       decelerationRate?: string;
+      onContentSizeChange?: (width: number, height: number) => void;
       testID?: string;
-    }) => (
-      <div data-testid={testID} data-deceleration={decelerationRate}>
-        {children}
-      </div>
-    ),
+    }) => {
+      if (testID === 'shipment-options-scroll')
+        sizeEvents.options = onContentSizeChange;
+      return (
+        <div data-testid={testID} data-deceleration={decelerationRate}>
+          {children}
+        </div>
+      );
+    },
     StyleSheet: {
       absoluteFill: {},
       create: (styles: Record<string, unknown>) => styles,
@@ -269,7 +285,21 @@ vi.mock('react-native', () => {
         value={value}
       />
     ),
-    View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+    useWindowDimensions: () => ({ height: 808, width: 390 }),
+    View: ({
+      children,
+      onLayout,
+      testID,
+    }: {
+      children?: ReactNode;
+      onLayout?: typeof sizeEvents.header;
+      testID?: string;
+    }) => {
+      if (testID === 'shipment-sheet-header') sizeEvents.header = onLayout;
+      if (testID === 'shipment-sheet-footer-content')
+        sizeEvents.footer = onLayout;
+      return <div data-testid={testID}>{children}</div>;
+    },
   };
 });
 
@@ -393,6 +423,26 @@ describe('ShipmentFlowSheet', () => {
     rerender(<ShipmentFlowSheet {...defaultProps} step="rider" />);
     expect(sheet).toHaveAttribute('data-index', '0');
     expect(screen.getByText('Dispatch Rider')).toBeInTheDocument();
+  });
+
+  it('fits Shipping to the measured cards and grows when the waybill card expands', () => {
+    render(<ShipmentFlowSheet {...defaultProps} step="method" />);
+    const sheet = screen.getByTestId('shipment-gorhom-sheet');
+
+    act(() => {
+      sizeEvents.header?.({ nativeEvent: { layout: { height: 160 } } });
+      sizeEvents.footer?.({ nativeEvent: { layout: { height: 70 } } });
+    });
+    act(() => sizeEvents.options?.(390, 320));
+    expect(sheet).toHaveAttribute('data-snap-points', '452,500');
+
+    act(() => sizeEvents.options?.(390, 450));
+    expect(sheet).toHaveAttribute('data-snap-points', '480,630');
+
+    act(() => sizeEvents.options?.(390, 900));
+    expect(sheet).toHaveAttribute('data-snap-points', '480,736');
+    expect(sheet).toHaveAttribute('data-index', '1');
+    expect(sheet).toHaveAttribute('data-content-pan', 'false');
   });
 
   it('lets the step circles navigate without performing a GIG booking', () => {

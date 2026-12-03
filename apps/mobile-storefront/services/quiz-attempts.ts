@@ -2,6 +2,7 @@ import { QUIZ_FREE_ENTRY_MODE } from '@baci/shared/constants';
 import * as Crypto from 'expo-crypto';
 import { quizV2AttemptResponseSchema } from '@/schemas/quiz-schemas';
 import {
+  getQuizApiBaseUrl,
   getQuizAppMetadata,
   requestQuizV2,
   startQuizAttempt,
@@ -51,8 +52,11 @@ export async function startQuizAttemptV2(
   } = input;
   if (backendMode === 'edge_rooms') {
     const existingSession = getQuizEdgeSession(eventId, expectedUserId);
+    const sessionMatchesOrigin = existingSession?.apiOrigin
+      ? existingSession.apiOrigin === getQuizApiBaseUrl(baseUrl)
+      : baseUrl === undefined;
     const session =
-      existingSession ??
+      (sessionMatchesOrigin ? existingSession : undefined) ??
       (await checkInQuizEdgeEvent({
         ...input,
         checkInRequestId: startRequestId,

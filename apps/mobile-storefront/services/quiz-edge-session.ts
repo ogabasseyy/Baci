@@ -21,6 +21,7 @@ export const quizEdgeCheckInResponseSchema = z.object({
 export type QuizEdgeCheckInSession = z.infer<
   typeof quizEdgeCheckInResponseSchema
 > & {
+  apiOrigin?: string;
   expectedUserId?: string;
 };
 
@@ -131,6 +132,8 @@ function parseStoredEdgeSession(
   if (!parsed.success) return undefined;
   return {
     ...parsed.data,
+    apiOrigin:
+      typeof rawJson.apiOrigin === 'string' ? rawJson.apiOrigin : undefined,
     edgeBaseUrl: parsed.data.edgeBaseUrl.replace(/\/$/, ''),
     expectedUserId:
       typeof rawJson.expectedUserId === 'string'

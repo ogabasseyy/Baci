@@ -1,4 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
+import { startQuizAttemptV2 } from './quiz-attempts';
+import { saveQuizEdgeSession } from './quiz-edge-session';
 import {
   checkInQuizEdgeEvent,
   clearQuizEdgeSession,
@@ -116,6 +118,7 @@ describe('quiz-edge-transport', () => {
     });
 
     expect(session.edgeBaseUrl).toBe('https://quiz-edge.ogabassey.com');
+    expect(session.apiOrigin).toBe('https://origin.example');
     expect(getQuizEdgeSession(EVENT_ID, USER_ID)?.ticket).toBe(
       MOCK_CHECK_IN.ticket
     );
@@ -138,6 +141,73 @@ describe('quiz-edge-transport', () => {
         }),
       })
     );
+  });
+
+  it.each([
+    {
+      label: 'refreshes an untagged ticket under an explicit origin',
+      apiOrigin: undefined,
+      baseUrl: 'https://new-origin.example',
+      refresh: true,
+    },
+    {
+      label: 'refreshes a ticket tagged for a different origin',
+      apiOrigin: 'https://old-origin.example',
+      baseUrl: 'https://new-origin.example',
+      refresh: true,
+    },
+    {
+      label: 'reuses an untagged ticket under the default origin',
+      apiOrigin: undefined,
+      baseUrl: undefined,
+      refresh: false,
+    },
+    {
+      label: 'reuses a ticket tagged for the current origin',
+      apiOrigin: 'https://old-origin.example',
+      baseUrl: 'https://old-origin.example',
+      refresh: false,
+    },
+  ])('$label before starting an edge attempt', async ({
+    apiOrigin,
+    baseUrl,
+    refresh,
+  }) => {
+    saveQuizEdgeSession(EVENT_ID, {
+      ...MOCK_CHECK_IN,
+      edgeBaseUrl: 'https://old-edge.example',
+      expectedUserId: USER_ID,
+      apiOrigin,
+    });
+    mockRequestQuizV2.mockResolvedValue({
+      ...MOCK_CHECK_IN,
+      edgeBaseUrl: 'https://new-edge.example',
+    });
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => MOCK_ATTEMPT_RESPONSE,
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await startQuizAttemptV2({
+      acceptedRulesVersion: 'live-v1',
+      backendMode: 'edge_rooms',
+      baseUrl,
+      deviceFingerprint: 'a'.repeat(64),
+      eventId: EVENT_ID,
+      expectedUserId: USER_ID,
+      integrityTier: 'device',
+      mode: 'test',
+      startRequestId: '88888888-8888-4888-8888-888888888888',
+      termsAccepted: true,
+    });
+    expect(mockRequestQuizV2).toHaveBeenCalledTimes(refresh ? 1 : 0);
+    if (refresh)
+      expect(mockRequestQuizV2.mock.calls[0]?.[3]).toMatchObject({ baseUrl });
+    const edgeHost = refresh ? 'new-edge' : 'old-edge';
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `https://${edgeHost}.example/api/quiz/events/${EVENT_ID}/start`,
+    ]);
   });
 
   it('retries submitQuizEdgeAnswer once on transient network drop and succeeds idempotently', async () => {

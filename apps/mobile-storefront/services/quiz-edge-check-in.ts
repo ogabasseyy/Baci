@@ -46,13 +46,13 @@ async function checkInWithCachedPass(
   const usePlayerPass =
     input.mode === 'live' &&
     process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED === 'true';
+  const baseUrl = getQuizApiBaseUrl(input.baseUrl);
   const scope = usePlayerPass
     ? {
-        origin: getQuizApiBaseUrl(input.baseUrl),
+        origin: baseUrl,
         rulesVersion: input.acceptedRulesVersion,
       }
     : null;
-  const baseUrl = scope?.origin ?? input.baseUrl;
   const cached =
     scope && useCache
       ? ((await readWarmingQuizPlayerPass(
@@ -100,6 +100,7 @@ async function checkInWithCachedPass(
     if ('ticket' in origin) {
       const session = {
         ...origin,
+        apiOrigin: baseUrl,
         edgeBaseUrl: origin.edgeBaseUrl.replace(/\/$/, ''),
         expectedUserId: input.expectedUserId,
       };
@@ -131,6 +132,7 @@ async function checkInWithCachedPass(
   }
   const session: QuizEdgeCheckInSession = {
     ...admitted,
+    apiOrigin: baseUrl,
     edgeBaseUrl: admitted.edgeBaseUrl.replace(/\/$/, ''),
     expectedUserId: input.expectedUserId,
   };

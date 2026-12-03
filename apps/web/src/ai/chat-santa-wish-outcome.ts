@@ -1,5 +1,8 @@
 import 'server-only';
 
+import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
+import { answerSantaWish } from '@/ai/chat-auto-reply-santa';
+import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import {
   CHAT_AUTO_REPLY_MAX_LENGTH,
   type ChatAutoReply,
@@ -14,6 +17,26 @@ function money(amount: number, currency: string): string {
     maximumFractionDigits: 2,
     minimumFractionDigits: 0,
   }).format(amount);
+}
+
+/** A failed wish falls back to the normal answer, which never offers a deal. */
+export async function answerSantaWishSafely(
+  tenant: AgenticChatTenant,
+  input: {
+    conversationId: number;
+    question: string;
+    history: readonly ChatAutoReplyTurn[];
+    deadlineMs?: number;
+  }
+) {
+  try {
+    return await answerSantaWish({ tenant, ...input });
+  } catch {
+    console.error('[chat-auto-reply] santa wish failed', {
+      conversationId: input.conversationId,
+    });
+    return null;
+  }
 }
 
 /** The best grant per product, which is the one the cart add charges. */

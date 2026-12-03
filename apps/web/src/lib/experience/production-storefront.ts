@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createDurablePrerenderArtifacts } from '../../../tools/experience-runner/durable-prerender-artifacts';
-import type { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import type { QualificationExecutor } from '../../../tools/experience-runner/local-oci-executor';
 import { createProductionPublishedDelivery } from '../../../tools/experience-runner/published-delivery';
 import { createPrivatePrerenderDocument } from './private-prerender-document';
 import { createPublicOutputReader } from './public-output-reader';
@@ -15,7 +15,7 @@ export function createProductionStorefront(settings: {
   executionOrigin: string;
   canonicalBase: (slug: string) => string;
   catalogImages?: ReadonlyMap<string, { assetId: string; alt: string }>;
-  execute: typeof runLocalQualification;
+  execute: QualificationExecutor;
 }) {
   const artifacts = createDurablePrerenderArtifacts(settings.artifactDirectory);
   const reader = createPublicOutputReader(settings.client);

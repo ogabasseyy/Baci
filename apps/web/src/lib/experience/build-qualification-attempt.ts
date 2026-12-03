@@ -1,4 +1,7 @@
-import { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import {
+  type QualificationExecutor,
+  runLocalQualification,
+} from '../../../tools/experience-runner/local-oci-executor';
 import { type ExperienceContext, ownerRpcArgs } from './authorization';
 import type { ExperienceBuildDependencies } from './local-build-supervisor-types';
 import { claimPilotBuildLease } from './pilot-build-lease';
@@ -28,13 +31,13 @@ export async function startBuildQualificationAttempt(
     };
   }
   const lease = await claimPilotBuildLease(ctx, job);
-  const execute: typeof runLocalQualification = async (kind, payload) => {
+  const execute: QualificationExecutor = async (kind, payload) => {
     lease.signal.throwIfAborted();
     const result = await pilot(kind, payload, lease.signal);
     lease.signal.throwIfAborted();
     return result;
   };
-  const createPerformanceExecutor = (): typeof runLocalQualification => {
+  const createPerformanceExecutor = (): QualificationExecutor => {
     const signal = AbortSignal.any([
       lease.signal,
       AbortSignal.timeout(300_000),

@@ -2,7 +2,7 @@ import type {
   ExperienceManifest,
   PublicBootstrap,
 } from '@baci/shared/experience';
-import type { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import type { QualificationExecutor } from '../../../tools/experience-runner/local-oci-executor';
 import type { LocalPrerenderArtifacts } from '../../../tools/experience-runner/prerender-artifacts';
 import type { TransientOutputStore } from '../../../tools/experience-runner/transient-output-store';
 import type { ExperienceContext, OwnerRequestContext } from './authorization';
@@ -39,10 +39,10 @@ export type ExperienceBuildDependencies = {
         ctx: OwnerRequestContext,
         manifest: ExperienceManifest
       ) => Promise<PublicBootstrap>);
-  execute?: typeof runLocalQualification;
+  execute?: QualificationExecutor;
   executePilot?(
-    kind: Parameters<typeof runLocalQualification>[0],
+    kind: Parameters<QualificationExecutor>[0],
     payload: unknown,
     signal: AbortSignal
-  ): ReturnType<typeof runLocalQualification>;
+  ): ReturnType<QualificationExecutor>;
 } & BuildPerformanceDependencies;

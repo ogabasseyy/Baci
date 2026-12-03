@@ -20,17 +20,17 @@ import { createExperienceRepository } from '@/lib/experience/repository';
 import { createWorkerReleaseArtifacts } from '@/lib/experience/worker-release-artifacts';
 import { verifierReceipt } from '@/schemas/builder-pilot-verifier';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
-import type { runLocalQualification } from '../../experience-runner/local-oci-executor';
+import type { QualificationExecutor } from '../../experience-runner/local-oci-executor';
 import { unpackPrerenderBuild } from '../../experience-runner/prerender-artifacts';
 import { packPrivateBuild } from '../../experience-runner/private-build-payload';
 
 /** Separately trusted verifier: re-reads source and independently runs qualification. */
 export function createIndependentBuildVerifier(settings: {
   execute(
-    kind: Parameters<typeof runLocalQualification>[0],
+    kind: Parameters<QualificationExecutor>[0],
     payload: unknown,
     signal?: AbortSignal
-  ): ReturnType<typeof runLocalQualification>;
+  ): ReturnType<QualificationExecutor>;
   bootstrap(
     ctx: OwnerRequestContext,
     manifest: ExperienceManifest,
@@ -50,7 +50,7 @@ export function createIndependentBuildVerifier(settings: {
     signal?: AbortSignal
   ) => {
     signal?.throwIfAborted();
-    const execute: typeof runLocalQualification = async (kind, payload) => {
+    const execute: QualificationExecutor = async (kind, payload) => {
       signal?.throwIfAborted();
       const result = await settings.execute(kind, payload, signal);
       signal?.throwIfAborted();

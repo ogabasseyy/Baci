@@ -119,6 +119,12 @@ async function cleanupQualification(
   }
 }
 
+/** Injected qualification executors receive only the job kind and payload. */
+export type QualificationExecutor = (
+  kind: QualificationKind,
+  payload: unknown
+) => ReturnType<typeof runLocalQualification>;
+
 /** Local test CLI only. No daemon changes, host binds, credentials or readiness grants. */
 export async function runLocalQualification(
   kind: QualificationKind,

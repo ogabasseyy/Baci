@@ -4,7 +4,10 @@ import type {
 } from '@baci/shared/experience';
 import type { ExperienceSnapshotKey } from '../../src/lib/experience/snapshot-freshness';
 import { createVisualEvidence } from '../../src/lib/experience/visual-evidence';
-import { runLocalQualification } from './local-oci-executor';
+import {
+  type QualificationExecutor,
+  runLocalQualification,
+} from './local-oci-executor';
 import type { OfflineAsset } from './materialize-assets';
 import { validateSemanticSnapshot } from './semantic-snapshot';
 export async function captureExperience(
@@ -23,7 +26,7 @@ export async function captureExperience(
   execute: (
     kind: 'capture',
     payload: unknown
-  ) => ReturnType<typeof runLocalQualification> = runLocalQualification
+  ) => ReturnType<QualificationExecutor> = runLocalQualification
 ) {
   if (![360, 390, 768, 1280, 1440].includes(input.width))
     throw Error('INVALID_VIEWPORT');

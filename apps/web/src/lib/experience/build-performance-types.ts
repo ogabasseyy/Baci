@@ -1,6 +1,6 @@
 import type { ExperienceManifest } from '@baci/shared/experience';
 import type { ExperiencePerformanceReport } from '@/schemas/experience-performance';
-import type { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import type { QualificationExecutor } from '../../../tools/experience-runner/local-oci-executor';
 import type { loadOfflineAssets } from './asset-service';
 import type { OwnerRequestContext } from './authorization';
 import type { verifyCompiledCandidate } from './build-service';
@@ -14,7 +14,7 @@ export interface BuildPerformanceDependencies {
     rendererKind: 'client' | 'prerender';
     assets: Awaited<ReturnType<typeof loadOfflineAssets>>;
     sourceDigest: string;
-    execute?: typeof runLocalQualification;
+    execute?: QualificationExecutor;
   }) => Promise<{
     status: 'measured' | 'failed' | 'not-measured';
     report?: ExperiencePerformanceReport;

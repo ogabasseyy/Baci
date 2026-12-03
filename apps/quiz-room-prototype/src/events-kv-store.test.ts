@@ -191,6 +191,22 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
       stubCalls.filter((c) => c.stubName.startsWith('events-snapshot:'))
     ).toHaveLength(0);
 
+    vi.spyOn(kv, 'get').mockRejectedValueOnce(
+      new Error('transport interrupted')
+    );
+    const outage = await handleEdgeOffloadRoute(
+      new Request(eventsUrl, {
+        headers: { 'X-Baci-Quiz-Ticket': validTicket },
+      }),
+      eventsUrl,
+      deps
+    );
+    expect(outage?.status).toBe(503);
+    expect(outage?.headers.get('Retry-After')).toBe('60');
+    expect(outage?.headers.get('Cache-Control')).toBe('no-store');
+    expect(
+      stubCalls.filter((c) => c.stubName.startsWith('events-snapshot:'))
+    ).toHaveLength(0);
     // During seeding only the coordinator writes to KV. Reads still use DO.
     stubCalls.length = 0;
     resetRawSnapshotCacheForTests();
@@ -212,15 +228,15 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
     });
   });
 
-  it('reads raw text and propagates transport failures independently of JSON decoding', async () => {
+  it('distinguishes transport failures from JSON decoding errors', async () => {
     const kv = createInMemoryKv();
     const key = `events-snapshot:id:${MERCHANT_ID}`;
     const get = vi
       .spyOn(kv, 'get')
       .mockRejectedValueOnce(new SyntaxError('binding failure'));
-    await expect(readEventsSnapshotFromKv(kv, key, Date.now())).rejects.toThrow(
-      'binding failure'
-    );
+    await expect(
+      readEventsSnapshotFromKv(kv, key, Date.now())
+    ).resolves.toEqual({ status: 'unavailable' });
     expect(get).toHaveBeenCalledWith(key, 'text');
   });
   it('rejects malformed JSON and invalid snapshot records from KV', async () => {

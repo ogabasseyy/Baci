@@ -5,6 +5,7 @@ import {
   type QuizEventsSnapshot,
 } from './events-edge-cache';
 import {
+  eventsKvFailureCodes,
   type QuizEventsKvNamespace,
   readEventsSnapshotFromKv,
 } from './events-kv-store';
@@ -235,12 +236,9 @@ export async function handleEdgeEventsGet(
         return deps.jsonResponse(
           {
             error: 'No fresh cached quiz events snapshot',
-            code:
-              kvResult.status === 'stale'
-                ? 'QUIZ_SNAPSHOT_STALE'
-                : 'QUIZ_SNAPSHOT_NOT_FOUND',
+            code: eventsKvFailureCodes[kvResult.status],
           },
-          404,
+          kvResult.status === 'unavailable' ? 503 : 404,
           {
             'Cache-Control': 'no-store',
             'Retry-After': '60',

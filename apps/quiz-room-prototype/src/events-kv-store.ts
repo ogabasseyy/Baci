@@ -45,7 +45,14 @@ export function eventsSnapshotSlugKey(merchantSlug: string): string {
 export type KvSnapshotReadResult =
   | { status: 'hit'; snapshot: QuizEventsSnapshot }
   | { status: 'not_found' }
-  | { status: 'stale' };
+  | { status: 'stale' }
+  | { status: 'unavailable' };
+
+export const eventsKvFailureCodes = {
+  stale: 'QUIZ_SNAPSHOT_STALE',
+  not_found: 'QUIZ_SNAPSHOT_NOT_FOUND',
+  unavailable: 'QUIZ_SNAPSHOT_UNAVAILABLE',
+} as const;
 
 /**
  * Reads a merchant schedule snapshot directly from Cloudflare KV without
@@ -56,7 +63,12 @@ export async function readEventsSnapshotFromKv(
   stubKey: string,
   nowMs: number
 ): Promise<KvSnapshotReadResult> {
-  const snapshot = await readStoredEventsSnapshot(kv, stubKey);
+  let snapshot: QuizEventsSnapshot | undefined;
+  try {
+    snapshot = await readStoredEventsSnapshot(kv, stubKey);
+  } catch {
+    return { status: 'unavailable' };
+  }
   if (!snapshot) return { status: 'not_found' };
   return isEventsSnapshotFresh(snapshot, nowMs)
     ? { status: 'hit', snapshot }

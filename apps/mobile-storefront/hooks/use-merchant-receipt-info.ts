@@ -1,3 +1,4 @@
+import { withDeadline } from '@baci/shared';
 import { DocumentPolicyLinksSchema } from '@baci/shared/receipt';
 import { useQuery } from '@tanstack/react-query';
 import { EXPO_PUBLIC_API_URL } from '@/env';
@@ -36,14 +37,18 @@ function normalizeLegacyBrandColors(data: unknown): unknown {
 
 async function fetchReceiptPolicyLinks(signal: AbortSignal) {
   try {
-    const origin = EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+    const origin = EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
+    if (!origin) return undefined;
+
     const slug = encodeURIComponent(MERCHANT_SLUG);
+    const deadlineMs = Date.now() + 1500;
     const response = await fetchWithTimeout(
       `${origin}/api/storefront/${slug}/receipt-policy-links`,
-      { signal, timeout: 1500 }
+      { signal, deadlineMs }
     );
     if (!response.ok) return undefined;
-    const parsed = DocumentPolicyLinksSchema.safeParse(await response.json());
+    const data = await withDeadline(response.json(), deadlineMs);
+    const parsed = DocumentPolicyLinksSchema.safeParse(data);
     return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;

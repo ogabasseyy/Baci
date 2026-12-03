@@ -149,7 +149,8 @@ function renderVariantChips(parts: string[]) {
 }
 
 function renderDeviceIdTicket(rows: ReceiptFulfillmentRow[]) {
-  // The document shows one identifier per item: IMEI where available, S/N otherwise.
+  // Use one device identifier per printed item: IMEI where available, S/N
+  // otherwise. This is a display preference; the stored IDs are untouched.
   const row = rows.find(({ label }) => label === 'IMEI') ?? rows[0];
   if (!row) return '';
 

@@ -63,7 +63,16 @@ describe('useMerchantReceiptInfo', () => {
     });
   });
 
-  it('reads receipt merchant info via the bounded RPC, not a raw merchants select', async () => {
+  it.each([
+    'available',
+    'stalled',
+  ] as const)('loads merchant info via the RPC when optional policy links are %s', async (policyState) => {
+    if (policyState === 'stalled') {
+      mockFetchWithTimeout.mockResolvedValueOnce({
+        ok: true,
+        json: () => new Promise(() => {}),
+      });
+    }
     const { useMerchantReceiptInfo } = await import(
       '@/hooks/use-merchant-receipt-info'
     );
@@ -117,12 +126,16 @@ describe('useMerchantReceiptInfo', () => {
     // merchants table read (removed by S0-A).
     expect(mockFrom).not.toHaveBeenCalledWith('merchants');
     expect(info.bank_account_number).toBe('0123456789');
-    expect(info.proforma_policy_links).toEqual({
-      terms: 'https://example.com/terms',
-    });
-    expect(info.receipt_policy_links).toEqual({
-      warranty: 'https://example.com/warranty',
-    });
+    expect(info.proforma_policy_links).toEqual(
+      policyState === 'available'
+        ? { terms: 'https://example.com/terms' }
+        : undefined
+    );
+    expect(info.receipt_policy_links).toEqual(
+      policyState === 'available'
+        ? { warranty: 'https://example.com/warranty' }
+        : undefined
+    );
     expect(info.brand_colors).toEqual({
       primary: '#111111',
       accent: '#222222',

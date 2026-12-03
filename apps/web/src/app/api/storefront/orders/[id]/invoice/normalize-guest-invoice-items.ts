@@ -23,11 +23,8 @@ export function normalizeGuestInvoiceItems(
   // Guest tracking exposes a reduced item projection. SKU and fulfillment
   // identifiers stay on the authenticated order-document path.
   return itemizeReceiptAssurance(
-    rawItems.flatMap((entry) => {
+    rawItems.map((entry) => {
       const item = (entry ?? {}) as TrackingOrderItemRow;
-      const quantity = toFiniteNumber(item.quantity);
-      if (quantity == null || quantity <= 0) return [];
-
       const extension =
         item.line_extension_amount == null
           ? null
@@ -36,7 +33,8 @@ export function normalizeGuestInvoiceItems(
         product_name: item.product_name || item.name || 'Item',
         variant_name: item.variant_name ?? null,
         condition: item.condition ?? null,
-        quantity,
+        // Keep stored amounts without inventing a unit for a voided line.
+        quantity: Math.max(0, toFiniteNumber(item.quantity) ?? 0),
         price: toFiniteNumber(item.price) ?? 0,
         assurance_fee: Math.max(0, toFiniteNumber(item.assurance_fee) ?? 0),
         ...(extension != null ? { line_extension_amount: extension } : {}),

@@ -159,6 +159,7 @@ describe('storefront order success page', () => {
     expect(
       screen.queryByRole('link', { name: /track my order/i })
     ).not.toBeInTheDocument();
+    expect(screen.getByText('#ORD-123')).toBeInTheDocument();
   });
 
   it('links Continue Shopping to "/" on custom domains where basePath is empty', async () => {

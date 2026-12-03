@@ -269,6 +269,8 @@ export function OrderSuccessContent() {
               Continue Shopping
             </OrderSuccessNavigationLink>
 
+            {/* Unpaid proformas show the order number and PDF for payment.
+                Tracking becomes a confirmation action after payment. */}
             {hasValidatedOrder && customerSession.isAuthenticated ? (
               <Link
                 href={asRoute(getHref('/account/orders'))}

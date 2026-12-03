@@ -31,12 +31,13 @@ jest.mock('./use-receipts', () => ({
       bank_account_name: 'Baci Store Ltd',
       social_media: null,
       pages: null,
+      proforma_policy_links: { terms: 'https://example.com/terms' },
     },
   }),
   useReceiptDetail: () => ({ data: mockReceiptDetail }),
 }));
 
-it('waits for stale merchant policy settings before opening the document', async () => {
+it('opens without stale policy links and adds them after a refresh', async () => {
   mockReceiptDetail = unpaidProformaDetail('NGN');
   mockMerchantInfoIsStale = true;
   let finishRefresh = () => {};
@@ -46,14 +47,20 @@ it('waits for stale merchant policy settings before opening the document', async
     })
   );
   try {
-    const { result } = renderHook(() => useReceiptPreview());
+    const { result, rerender } = renderHook(() =>
+      useReceiptPreview({ documentKind: 'proforma' })
+    );
 
     act(() => result.current.openPreviewByOrderId('order-1'));
-    expect(result.current.isOpen).toBe(false);
-    expect(result.current.isLoading).toBe(true);
-
-    await act(async () => finishRefresh());
     expect(result.current.isOpen).toBe(true);
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.html).not.toContain('https://example.com/terms');
+
+    mockMerchantInfoIsStale = false;
+    await act(async () => finishRefresh());
+    rerender(undefined);
+    expect(result.current.isOpen).toBe(true);
+    expect(result.current.html).toContain('https://example.com/terms');
   } finally {
     mockMerchantInfoIsStale = false;
   }

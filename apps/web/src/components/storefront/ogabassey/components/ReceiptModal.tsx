@@ -63,19 +63,19 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   if (!isModalVisible || !orderData || !merchantData) return null;
 
-  const kind = resolveReceiptDocumentKind(
-    orderData.payment_status === 'paid',
-    documentKind ?? undefined
-  );
+  const isPaid =
+    typeof orderData.payment_status === 'string' &&
+    orderData.payment_status.trim().toLowerCase() === 'paid';
+  const kind = resolveReceiptDocumentKind(isPaid, documentKind ?? undefined);
   const documentTitle =
     kind === 'receipt' ? 'Receipt' : kind === 'proforma' ? 'Proforma Invoice' : 'Invoice';
   const documentLabel = documentTitle.toLowerCase();
 
-  const html = generateReceiptHtml(orderData, merchantData, {
-    documentKind: kind,
-    proformaPolicyLinks,
-    receiptPolicyLinks,
-  });
+  const html = generateReceiptHtml(
+    isPaid ? { ...orderData, payment_status: 'paid' } : orderData,
+    merchantData,
+    { documentKind: kind, proformaPolicyLinks, receiptPolicyLinks }
+  );
 
   const downloadForPaymentInstructions =
     invoiceDownloadUrl &&

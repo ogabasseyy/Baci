@@ -32,7 +32,6 @@ export interface ReceiptPreviewOptions {
 
 export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [refreshingMerchant, setRefreshingMerchant] = useState(false);
   const {
     data: merchantInfo,
     isStale: merchantInfoIsStale,
@@ -48,7 +47,6 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
     selectedOrderId !== null &&
     !!receiptDetail &&
     !!merchantInfo &&
-    !refreshingMerchant &&
     receiptDetail.id === selectedOrderId;
 
   // A validation-failed detail resolves null (fail closed): stop the
@@ -261,22 +259,23 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
       pages: merchantInfo.pages,
     };
 
+    // Optional policy links may have been disabled since the last fetch.
+    // Open from cached merchant details while fresh links load.
     html = generateReceiptHtml(orderData, merchant, {
       documentKind,
-      receiptPolicyLinks: merchantInfo.receipt_policy_links,
-      proformaPolicyLinks: merchantInfo.proforma_policy_links,
+      receiptPolicyLinks: merchantInfoIsStale
+        ? undefined
+        : merchantInfo.receipt_policy_links,
+      proformaPolicyLinks: merchantInfoIsStale
+        ? undefined
+        : merchantInfo.proforma_policy_links,
     });
     isPaid = isPaidReceipt;
   }
 
   const openPreviewByOrderId = (orderId: string) => {
-    if (merchantInfoIsStale) {
-      setRefreshingMerchant(true);
-      const finishRefresh = () => setRefreshingMerchant(false);
-      void refreshMerchantInfo({ cancelRefetch: false }).then(
-        finishRefresh,
-        finishRefresh
-      );
+    if (merchantInfo && merchantInfoIsStale) {
+      void refreshMerchantInfo({ cancelRefetch: false });
     }
     setSelectedOrderId(orderId);
   };

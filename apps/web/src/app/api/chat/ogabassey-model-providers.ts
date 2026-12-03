@@ -5,11 +5,12 @@ import type {
   ChainProviderOptions,
   TextProvider,
 } from '@/ai/text-provider-chain';
+import { logger } from '@/lib/logger';
 
 export const OGABASSEY_OPENAI_MODEL_ID = 'gpt-6-luna';
 
 const OPENAI_API_BASE_URL = 'https://api.openai.com/v1';
-const OPENAI_FAILOVER_STATUSES = new Set([401, 403, 404, 408, 429]);
+const OPENAI_FAILOVER_STATUSES = new Set([401, 408, 429]);
 
 export const OGABASSEY_NEGOTIATION =
   /\b(?:negotiat\w*|discount\w*|haggl\w*|(?:last|final)\s+price|(?:reduce|lower)\s+(?:the\s+|your\s+)?(?:price|cost)|bargain|deal)\b/i;
@@ -102,11 +103,16 @@ function createOpenAIFailoverFetch(backupKey: string): typeof fetch {
     // its original deadline, before the SDK consumes the failed response.
     void response.body?.cancel().catch(() => undefined);
     const backupResponse = await sendWithBackup();
+    const details = {
+      event: 'ogabassey_openai_key_failover',
+      primaryStatus: response.status,
+      backupStatus: backupResponse.status,
+    };
     if (backupResponse.ok) {
       useBackup = true;
-      console.info('[ogabassey-openai] switched to backup key', {
-        primaryStatus: response.status,
-      });
+      logger.info({ ...details, message: 'OpenAI backup key accepted' });
+    } else {
+      logger.warn({ ...details, message: 'OpenAI backup request failed' });
     }
     return backupResponse;
   };

@@ -1,5 +1,6 @@
 import { generateText } from 'ai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { logger } from '@/lib/logger';
 import {
   buildOgabasseyModelProviderOptions,
   buildOgabasseyOpenAIProviderOptions,
@@ -149,10 +150,11 @@ describe('Ogabassey OpenAI key failover', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it.each([
-    401, 403, 404, 429, 503,
+    401, 408, 429, 503,
   ])('uses the backup to answer after a primary HTTP %s without changing the request body', async (status) => {
     vi.stubEnv('OPENAI_API_KEY', primaryKey);
     vi.stubEnv('OPENAI_API_KEY_BACKUP', backupKey);
@@ -203,7 +205,8 @@ describe('Ogabassey OpenAI key failover', () => {
     );
   });
 
-  it('stops after the backup is also rejected', async () => {
+  it('stops after the backup is also rejected and logs both HTTP statuses', async () => {
+    const warn = vi.spyOn(logger, 'warn');
     vi.stubEnv('OPENAI_API_KEY', primaryKey);
     vi.stubEnv('OPENAI_API_KEY_BACKUP', backupKey);
     const fetchMock = vi
@@ -213,6 +216,13 @@ describe('Ogabassey OpenAI key failover', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(sendPrompt()).rejects.toMatchObject({ statusCode: 429 });
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'ogabassey_openai_key_failover',
+        primaryStatus: 401,
+        backupStatus: 429,
+      })
+    );
     expect(fetchMock.mock.calls.map(([, init]) => authorization(init))).toEqual(
       [`Bearer ${primaryKey}`, `Bearer ${backupKey}`]
     );
@@ -248,6 +258,8 @@ describe('Ogabassey OpenAI key failover', () => {
 
   it.each([
     { status: 400, configuredBackup: backupKey, overrideKey: undefined },
+    { status: 403, configuredBackup: backupKey, overrideKey: undefined },
+    { status: 404, configuredBackup: backupKey, overrideKey: undefined },
     { status: 401, configuredBackup: primaryKey, overrideKey: undefined },
     { status: 401, configuredBackup: backupKey, overrideKey: 'test-override' },
   ])('preserves the first failure when the request is invalid or no distinct backup applies ($status)', async ({

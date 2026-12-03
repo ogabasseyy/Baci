@@ -6,6 +6,7 @@ import {
   item,
   order,
 } from './order-sync.test-helpers';
+import type { MarketplaceIntegrationRow } from './order-sync-mappers';
 import type { JumiaMerchantNotificationSender } from './order-sync-operations';
 import { runJumiaWebOrderSync } from './web-order-sync';
 import type { JumiaWebOrderCredentialScope } from './web-order-sync-credential';
@@ -39,19 +40,20 @@ const orderItems = {
 function setup(
   options: {
     credential?: Record<string, unknown>;
-    integrations?: Record<string, unknown>[];
+    integrations?: MarketplaceIntegrationRow[];
     processOrder?: boolean;
     refreshAuthority?: JumiaWebOrderSyncTransportPorts['prepareOAuthRefresh'];
     expireCredential?: boolean;
   } = {}
 ) {
-  const list = Object.assign(createQuery(null), {
-    abortSignal: async () => ({
-      data: options.integrations ?? [integration],
-      error: null,
-    }),
-  });
-  const cursor = createQuery({ error: null }, { terminalEqCall: 1 });
+  const cursor = { update: vi.fn(async (_update: unknown) => true) };
+  const selectActiveIntegrations = vi.fn(async () =>
+    (options.integrations ?? [integration]).map((row) => ({
+      row: { ...row, platform: 'jumia' as const, is_active: true as const },
+      environment: 'staging' as const,
+      compareAndSetCursor: (update: unknown) => cursor.update(update),
+    }))
+  );
   const cache = createQuery({ error: null }, { terminalUpsert: true });
   const marker = createQuery({
     data: { jumia_order_id: order.id },
@@ -68,7 +70,6 @@ function setup(
   const absent = () => createQuery({ data: [], error: null });
   const supabase = createSupabaseMock(
     {
-      marketplace_integrations: [list, cursor],
       jumia_orders: options.processOrder ? [absent(), cache, marker] : [],
       orders: options.processOrder ? [absent(), canonical] : [],
       push_notification_attempts: options.processOrder
@@ -148,6 +149,7 @@ function setup(
   ) =>
     runJumiaWebOrderSync(scope, {
       supabase,
+      selectActiveIntegrations,
       loadCredential,
       sendNotification,
       reserveVendorSlot,
@@ -161,6 +163,7 @@ function setup(
     loadCredential,
     sendNotification,
     cursor,
+    selectActiveIntegrations,
     canonical,
     cache,
     marker,
@@ -340,7 +343,7 @@ describe('Web Jumia order-sync composition', () => {
     expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
     expect(job.sendVendorRead).toHaveBeenCalledTimes(1);
     expect(job.cursor.update).toHaveBeenCalledExactlyOnceWith({
-      sync_config: expect.any(Object),
+      fullFailure: expect.objectContaining({ count: 1 }),
       sync_error: expect.stringContaining('cursor not advanced'),
     });
     expect(job.canonical.insert).not.toHaveBeenCalled();
@@ -363,7 +366,7 @@ describe('Web Jumia order-sync composition', () => {
     expect(consume).not.toHaveBeenCalled();
     expect(job.sendVendorRead).not.toHaveBeenCalled();
     expect(job.cursor.update).not.toHaveBeenCalled();
-    expect(job.supabase.from).toHaveBeenCalledExactlyOnceWith(
+    expect(job.supabase.from).not.toHaveBeenCalledWith(
       'marketplace_integrations'
     );
     expect(job.loadCredential).toHaveBeenCalledTimes(1);
@@ -556,6 +559,151 @@ describe('Web Jumia order-sync composition', () => {
     });
   });
 
+  it.each([
+    'stale',
+    'lost acknowledgement',
+  ])('does not replay a %s cursor write or fall back to the generic client', async (kind) => {
+    const job = setup();
+    job.sendVendorRead.mockResolvedValueOnce(Response.json(emptyPage));
+    if (kind === 'stale') job.cursor.update.mockResolvedValueOnce(false);
+    else job.cursor.update.mockRejectedValueOnce(new Error('indeterminate'));
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.cursor.update).toHaveBeenCalledTimes(1);
+    expect(job.supabase.from).not.toHaveBeenCalledWith(
+      'marketplace_integrations'
+    );
+  });
+
+  it('rejects a conflicting integration owner before credential, cursor or order access', async () => {
+    const job = setup({
+      integrations: [
+        integration,
+        { ...integration, merchant_id: 'merchant-2' },
+      ],
+    });
+    await expect(job.run()).rejects.toThrow();
+    expect(job.loadCredential).not.toHaveBeenCalled();
+    expect(job.cursor.update).not.toHaveBeenCalled();
+    expect(job.supabase.from).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    undefined,
+    null,
+    '',
+    '  ',
+    42,
+    'oauth',
+    ' OAuth ',
+  ])('rejects an unbound Self Authorization shop (%s) before processing even a good sibling', async (shop) => {
+    const job = setup({
+      integrations: [
+        integration,
+        {
+          ...integration,
+          id: 'integration-2',
+          connection_method: 'self_authorization',
+          jumia_authorization_id: 'grant-2',
+          shop_id: shop as string | null,
+        },
+      ],
+    });
+    await expect(job.run()).rejects.toThrow();
+    expect(job.loadCredential).not.toHaveBeenCalled();
+    expect(job.reserveVendorSlot).not.toHaveBeenCalled();
+    expect(job.supabase.from).not.toHaveBeenCalled();
+    expect(job.cursor.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects two merchants claiming one Self Authorization grant before opening either real shop', async () => {
+    const first = {
+      ...integration,
+      connection_method: 'self_authorization',
+      jumia_authorization_id: 'grant-1',
+    };
+    const job = setup({
+      integrations: [
+        first,
+        {
+          ...first,
+          id: 'integration-2',
+          merchant_id: 'merchant-2',
+          shop_id: 'shop-2',
+        },
+      ],
+    });
+    await expect(job.run()).rejects.toThrow();
+    expect(job.loadCredential).not.toHaveBeenCalled();
+    expect(job.reserveVendorSlot).not.toHaveBeenCalled();
+    expect(job.supabase.from).not.toHaveBeenCalled();
+    expect(job.cursor.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps two real shops on the same merchant grant filtered while the legacy OAuth placeholder stays unfiltered', async () => {
+    const first = {
+      ...integration,
+      connection_method: 'self_authorization',
+      marketplace_key: 'NG',
+      jumia_authorization_id: 'grant-1',
+    };
+    const job = setup({
+      integrations: [
+        first,
+        { ...first, id: 'integration-2', shop_id: 'shop-2' },
+        { ...integration, id: 'integration-3', shop_id: null },
+      ],
+    });
+    job.sendVendorRead.mockImplementation(async () => Response.json(emptyPage));
+    expect(await job.run()).toEqual({ failed: false, stockHeld: 0 });
+    expect(
+      job.sendVendorRead.mock.calls.map(([url]) =>
+        new URL(url).searchParams.get('shopId')
+      )
+    ).toEqual(['shop-1', 'shop-2', null]);
+    expect(
+      job.loadCredential.mock.calls.map(([scope]) => scope.shopId)
+    ).toEqual(['shop-1', 'shop-2', 'oauth']);
+  });
+
+  it('selects only active Jumia rows in the trusted environment and stops on a cancelled discovery', async () => {
+    const job = setup();
+    job.selectActiveIntegrations.mockImplementationOnce(async () => {
+      job.controller.abort();
+      throw new Error('cancelled');
+    });
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.selectActiveIntegrations).toHaveBeenCalledExactlyOnceWith(
+      { platform: 'jumia', isActive: true, environment: 'staging' },
+      job.controller.signal
+    );
+    expect(job.loadCredential).not.toHaveBeenCalled();
+    expect(job.supabase.from).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'platform',
+    'inactive',
+    'environment',
+  ] as const)('rejects a returned %s mismatch without opening the selected integration', async (field) => {
+    const job = setup();
+    const selection = {
+      row: {
+        ...integration,
+        platform: field === 'platform' ? 'other' : 'jumia',
+        is_active: field !== 'inactive',
+      },
+      environment: field === 'environment' ? 'production' : 'staging',
+      compareAndSetCursor: job.cursor.update,
+    };
+    job.selectActiveIntegrations.mockResolvedValueOnce([selection] as Awaited<
+      ReturnType<typeof job.selectActiveIntegrations>
+    >);
+    await expect(job.run()).rejects.toThrow();
+    expect(job.loadCredential).not.toHaveBeenCalled();
+    expect(job.cursor.update).not.toHaveBeenCalled();
+    expect(job.supabase.from).not.toHaveBeenCalled();
+  });
+
   it('explicitly holds retained OAuth and self-authorized stock instead of invoking stock or feed calls', async () => {
     const job = setup({
       integrations: [
@@ -564,6 +712,7 @@ describe('Web Jumia order-sync composition', () => {
           ...integration,
           id: 'integration-2',
           connection_method: 'self_authorization',
+          jumia_authorization_id: 'grant-2',
           sync_config: { orders: false, stock: true },
         },
         {
@@ -575,7 +724,7 @@ describe('Web Jumia order-sync composition', () => {
     });
 
     expect(await job.run()).toEqual({ failed: false, stockHeld: 2 });
-    expect(job.supabase.from).toHaveBeenCalledExactlyOnceWith(
+    expect(job.supabase.from).not.toHaveBeenCalledWith(
       'marketplace_integrations'
     );
     expect(job.reserveVendorSlot).not.toHaveBeenCalled();

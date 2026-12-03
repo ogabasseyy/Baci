@@ -39,6 +39,10 @@ export type SyncUpdatePayload = Partial<{ last_sync_at: string }> & {
 };
 
 export type SyncJumiaOrderIntegrationDependencies = Readonly<{
+  commitSelectedCursor?: (
+    row: MarketplaceIntegrationRow,
+    patch: SyncUpdatePayload | { sync_error: string }
+  ) => Promise<boolean>;
   createClient: (
     supabase: SupabaseClient,
     merchantId: string,
@@ -259,6 +263,15 @@ export async function syncJumiaOrderIntegration(
     };
   }
 
+  if (dependencies.commitSelectedCursor) {
+    if (!(await dependencies.commitSelectedCursor(integration, syncUpdate))) {
+      throw new JumiaSyncCursorUpdateError(
+        'Selected Jumia cursor write not confirmed',
+        syncUpdate
+      );
+    }
+    return;
+  }
   const { error: syncError } = await supabase
     .from('marketplace_integrations')
     .update(syncUpdate)

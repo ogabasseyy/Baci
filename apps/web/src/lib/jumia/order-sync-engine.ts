@@ -22,6 +22,20 @@ import {
 
 export const JUMIA_ORDER_SYNC_ROUTE = 'jumia/order-sync';
 
+async function discoverLegacyIntegrations(
+  supabase: SupabaseClient,
+  signal?: AbortSignal
+) {
+  const discovery = supabase
+    .from('marketplace_integrations')
+    .select(
+      'id, merchant_id, shop_id, country_code, marketplace_key, connection_method, jumia_authorization_id, last_sync_at, sync_config'
+    )
+    .eq('platform', JUMIA_EXTERNAL_SOURCE)
+    .eq('is_active', true);
+  return await (signal ? discovery.abortSignal(signal) : discovery);
+}
+
 /** Shared order-only engine. Each scheduler supplies provider and notification ports. */
 export async function syncJumiaOrderIntegrations(
   supabase: SupabaseClient,
@@ -30,6 +44,12 @@ export async function syncJumiaOrderIntegrations(
     'createClient' | 'notifySyncedJumiaOrder'
   > & {
     signal?: AbortSignal;
+    selected?: {
+      rows: MarketplaceIntegrationRow[];
+      commit: NonNullable<
+        SyncJumiaOrderIntegrationDependencies['commitSelectedCursor']
+      >;
+    };
   }
 ) {
   const { createClient, notifySyncedJumiaOrder, signal } = ports;
@@ -43,16 +63,9 @@ export async function syncJumiaOrderIntegrations(
     orderErrors: 0,
     errors: [],
   };
-  const discovery = supabase
-    .from('marketplace_integrations')
-    .select(
-      'id, merchant_id, shop_id, country_code, marketplace_key, connection_method, jumia_authorization_id, last_sync_at, sync_config'
-    )
-    .eq('platform', JUMIA_EXTERNAL_SOURCE)
-    .eq('is_active', true);
-  const { data, error } = await (signal
-    ? discovery.abortSignal(signal)
-    : discovery);
+  const { data, error } = ports.selected
+    ? { data: ports.selected.rows, error: null }
+    : await discoverLegacyIntegrations(supabase, signal);
 
   if (signal?.aborted) return { integrations: [], result };
 
@@ -62,6 +75,7 @@ export async function syncJumiaOrderIntegrations(
   const integrations = (data || []) as MarketplaceIntegrationRow[];
   result.integrations = integrations.length;
   const dependencies = {
+    commitSelectedCursor: ports.selected?.commit,
     createClient,
     getAllOrders,
     getOrderItems,
@@ -96,6 +110,14 @@ export async function syncJumiaOrderIntegrations(
         route: JUMIA_ORDER_SYNC_ROUTE,
         sync_error: message,
       });
+      if (ports.selected) {
+        // An unconfirmed cursor write can already have committed. Never
+        // retry it as an error stamp or fall back to a generic table update.
+        if (!(error instanceof JumiaSyncCursorUpdateError)) {
+          await ports.selected.commit(integration, { sync_error: message });
+        }
+        continue;
+      }
       const syncErrorPatch =
         error instanceof JumiaSyncCursorUpdateError
           ? { ...error.syncUpdate, sync_error: message }

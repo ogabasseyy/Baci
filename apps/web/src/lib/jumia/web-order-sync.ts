@@ -12,6 +12,11 @@ import type {
   JumiaWebOrderCredentialScope,
 } from './web-order-sync-credential';
 import {
+  getWebOrderSyncShop,
+  type SelectActiveJumiaOrderIntegrations,
+  selectWebOrderSyncRows,
+} from './web-order-sync-selection';
+import {
   createJumiaWebOrderSyncTransport,
   type JumiaWebOrderSyncTransportPorts,
 } from './web-order-sync-transport';
@@ -22,6 +27,8 @@ type WebJobScope = { environment: JumiaEnvironment; signal: AbortSignal };
 export async function runJumiaWebOrderSync(
   { environment, signal }: WebJobScope,
   ports: JumiaWebOrderSyncTransportPorts & {
+    selectActiveIntegrations: SelectActiveJumiaOrderIntegrations;
+    // Remaining order/cache/notification work still uses this client.
     supabase: SupabaseClient;
     loadCredential: (
       scope: JumiaWebOrderCredentialScope,
@@ -33,6 +40,7 @@ export async function runJumiaWebOrderSync(
   if (
     (environment !== 'staging' && environment !== 'production') ||
     signal.aborted ||
+    typeof ports.selectActiveIntegrations !== 'function' ||
     typeof ports.loadCredential !== 'function' ||
     typeof ports.sendNotification !== 'function' ||
     typeof ports.prepareOAuthRefresh !== 'function' ||
@@ -47,26 +55,34 @@ export async function runJumiaWebOrderSync(
     signal,
     ports
   );
+  let selected: Awaited<ReturnType<typeof selectWebOrderSyncRows>>;
+  try {
+    selected = await selectWebOrderSyncRows(
+      ports.selectActiveIntegrations,
+      environment,
+      signal
+    );
+  } catch {
+    if (signal.aborted) return { failed: true, stockHeld: 0 };
+    throw new Error('Jumia Web order selection unavailable');
+  }
   const { integrations, result } = await syncJumiaOrderIntegrations(
     ports.supabase,
     {
+      selected,
       signal,
       notifySyncedJumiaOrder: createJumiaOrderNotifier(ports.sendNotification),
       createClient: async (_db, merchantId, integrationId, selected) => {
         if (signal.aborted)
           throw new Error('Order read not attempted: cancelled');
-        const selfAuthorized =
-          selected.connection_method === 'self_authorization';
-        if (
-          (!selfAuthorized && selected.connection_method !== 'oauth') ||
-          selfAuthorized !== Boolean(selected.jumia_authorization_id)
-        ) {
+        const shopId = getWebOrderSyncShop(selected);
+        if (shopId === null) {
           throw new Error('Invalid Jumia connection scope');
         }
         const scope: JumiaWebOrderCredentialScope = Object.freeze({
           merchantId,
           integrationId,
-          shopId: selected.shop_id || 'oauth',
+          shopId,
           countryCode: selected.country_code ?? null,
           marketplaceKey: selected.marketplace_key ?? null,
           authorizationId: selected.jumia_authorization_id ?? null,

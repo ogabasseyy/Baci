@@ -1,13 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 import { expect, it, vi } from 'vitest';
-import { runJumiaWebOrderSync } from './web-order-sync';
+import { syncJumiaOrderIntegrations } from './order-sync-engine';
 
 vi.mock('@/env', () => ({}));
 
 function setup(fetch: typeof globalThis.fetch) {
   const controller = new AbortController();
-  const loadCredential = vi.fn(async () => null);
-  const reserveVendorSlot = vi.fn(async () => null);
   const unexpected = vi.fn(async () => {
     throw new Error('Unexpected downstream work');
   });
@@ -17,26 +15,17 @@ function setup(fetch: typeof globalThis.fetch) {
   });
   return {
     controller,
-    loadCredential,
-    reserveVendorSlot,
     unexpected,
     run: () =>
-      runJumiaWebOrderSync(
-        { environment: 'staging', signal: controller.signal },
-        {
-          supabase,
-          loadCredential,
-          reserveVendorSlot,
-          sendNotification: unexpected,
-          sendVendorRead: unexpected,
-          sendTokenRefresh: unexpected,
-          prepareOAuthRefresh: unexpected,
-        }
-      ),
+      syncJumiaOrderIntegrations(supabase, {
+        signal: controller.signal,
+        createClient: unexpected,
+        notifySyncedJumiaOrder: unexpected,
+      }),
   };
 }
 
-it('aborts the active-integration database read and leaves the Web job incomplete', async () => {
+it('preserves the legacy active Jumia query filters and propagates discovery cancellation', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
     job.controller.abort();
     init?.signal?.throwIfAborted();
@@ -47,7 +36,7 @@ it('aborts the active-integration database read and leaves the Web job incomplet
   });
   const job = setup(fetch);
 
-  await expect(job.run()).resolves.toEqual({ failed: true, stockHeld: 0 });
+  await expect(job.run()).resolves.toMatchObject({ integrations: [] });
 
   expect(fetch).toHaveBeenCalledTimes(1);
   const [input, init] = fetch.mock.calls[0] ?? [];
@@ -57,12 +46,10 @@ it('aborts the active-integration database read and leaves the Web job incomplet
   expect(url.searchParams.get('is_active')).toBe('eq.true');
   expect(init?.method).toBe('GET');
   expect(init?.signal).toBe(job.controller.signal);
-  expect(job.loadCredential).not.toHaveBeenCalled();
-  expect(job.reserveVendorSlot).not.toHaveBeenCalled();
   expect(job.unexpected).not.toHaveBeenCalled();
 });
 
-it('preserves a real database discovery error on an uncancelled Web job', async () => {
+it('preserves a database discovery error for the legacy adapter', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () =>
     Response.json(
       { code: '42501', message: 'Scope unavailable' },
@@ -75,5 +62,5 @@ it('preserves a real database discovery error on an uncancelled Web job', async 
     'Failed to load Jumia integrations: Scope unavailable'
   );
   expect(fetch).toHaveBeenCalledTimes(1);
-  expect(job.loadCredential).not.toHaveBeenCalled();
+  expect(job.unexpected).not.toHaveBeenCalled();
 });

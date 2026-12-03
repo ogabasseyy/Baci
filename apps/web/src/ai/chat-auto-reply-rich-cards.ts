@@ -176,13 +176,22 @@ export function resolveAutoReplyCardsAndComparison(input: {
   comparisonCard?: ChatComparisonCard;
 } {
   const listedProducts = new Map<string, ChatProductResult>();
-  for (const item of input.catalogProducts.slice(0, 5)) {
-    if (item.slug) listedProducts.set(item.slug, item);
-  }
-  for (const item of input.discoveredProducts) {
-    if (item.slug) {
-      listedProducts.set(item.slug, item);
+  const addCatalog = () => {
+    for (const item of input.catalogProducts.slice(0, 5)) {
+      if (item.slug) listedProducts.set(item.slug, item);
     }
+  };
+  const addDiscovered = () => {
+    for (const item of input.discoveredProducts) {
+      if (item.slug) listedProducts.set(item.slug, item);
+    }
+  };
+  if (input.preferCatalogFallback) {
+    addDiscovered();
+    addCatalog();
+  } else {
+    addCatalog();
+    addDiscovered();
   }
   const selected =
     input.canSelectSlugs && input.productSlugs?.length

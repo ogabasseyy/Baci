@@ -205,6 +205,7 @@ export function ShipmentFlowSheet({
       <ShipmentFlowKeyboardLayout
         isIos={isIos}
         footer={footer}
+        step={step}
         backdrop={
           <Pressable
             accessibilityLabel="Cancel shipment flow"
@@ -227,9 +228,8 @@ export function ShipmentFlowSheet({
             !isIos && { paddingBottom: Math.max(insets.bottom, 16) },
           ]}
         >
-          {!isIos && header}
-          <ShipmentFlowKeyboardScroll footer={footer} isIos={isIos} step={step}>
-            {isIos && header}
+          {isIos ? <View style={styles.keyboardSheet}>{header}</View> : header}
+          <ShipmentFlowKeyboardScroll footer={footer} isIos={isIos}>
             {step === 'details' ? (
               <ShipmentFlowDetailsStep
                 fulfillmentDetails={fulfillmentDetails}

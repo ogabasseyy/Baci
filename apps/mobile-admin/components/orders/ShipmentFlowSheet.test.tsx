@@ -6,7 +6,6 @@ import { ShipmentFlowSheet } from './ShipmentFlowSheet';
 
 const runtimeState = vi.hoisted(() => ({
   isIos: true,
-  sheetTop: 420,
 }));
 
 vi.mock('./ShipmentFlowSheetPresence', () => ({
@@ -84,7 +83,7 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     keyboardBehavior,
     keyboardBlurBehavior,
     enableDynamicSizing,
-    maxDynamicContentSize,
+    index,
     snapPoints,
     enableContentPanningGesture,
     enableHandlePanningGesture,
@@ -97,7 +96,7 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     keyboardBehavior: string;
     keyboardBlurBehavior: string;
     enableDynamicSizing: boolean;
-    maxDynamicContentSize?: number;
+    index?: number;
     snapPoints?: string[];
     enableContentPanningGesture?: boolean;
     enableHandlePanningGesture?: boolean;
@@ -111,7 +110,7 @@ vi.mock('@gorhom/bottom-sheet', () => ({
       data-keyboard-behavior={keyboardBehavior}
       data-keyboard-blur={keyboardBlurBehavior}
       data-fit-content={enableDynamicSizing}
-      data-max-height={maxDynamicContentSize}
+      data-index={index}
       data-snap-points={snapPoints?.join(',')}
       data-content-pan={enableContentPanningGesture}
       data-handle-pan={enableHandlePanningGesture}
@@ -139,13 +138,11 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     </footer>
   ),
   BottomSheetScrollView: ({
-    alwaysBounceVertical,
     bounces,
     children,
     contentContainerStyle,
     keyboardDismissMode,
   }: {
-    alwaysBounceVertical?: boolean;
     bounces?: boolean;
     children: ReactNode;
     contentContainerStyle?: { paddingBottom?: number };
@@ -153,7 +150,6 @@ vi.mock('@gorhom/bottom-sheet', () => ({
   }) => (
     <div
       data-testid="shipment-gorhom-scroll"
-      data-always-bounce={alwaysBounceVertical}
       data-bounces={bounces}
       data-bottom-space={contentContainerStyle?.paddingBottom}
       data-dismiss-mode={keyboardDismissMode}
@@ -166,26 +162,6 @@ vi.mock('@gorhom/bottom-sheet', () => ({
   }: {
     accessibilityLabel?: string;
   }) => <input aria-label={accessibilityLabel} data-testid="gorhom-input" />,
-}));
-
-vi.mock('react-native-reanimated', () => ({
-  default: {
-    View: ({
-      children,
-      style,
-      testID,
-    }: {
-      children: ReactNode;
-      style: Record<string, unknown>[];
-      testID: string;
-    }) => (
-      <div data-testid={testID} data-max-height={style.at(-1)?.maxHeight}>
-        {children}
-      </div>
-    ),
-  },
-  useAnimatedStyle: (build: () => object) => build(),
-  useSharedValue: () => ({ get: () => runtimeState.sheetTop }),
 }));
 
 vi.mock('react-native-gesture-handler', () => ({
@@ -283,7 +259,6 @@ vi.mock('react-native', () => {
         value={value}
       />
     ),
-    useWindowDimensions: () => ({ height: 808, width: 390 }),
     View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   };
 });
@@ -380,39 +355,39 @@ describe('ShipmentFlowSheet', () => {
     ).not.toBeInTheDocument();
   });
 
-  it.each([
-    ['details', 'Fulfillment Details'],
-    ['method', 'Choose Shipping Method'],
-    ['rider', 'Dispatch Rider'],
-  ] as const)('sizes the %s step to its content with a height cap', (step, title) => {
-    render(<ShipmentFlowSheet {...defaultProps} step={step} />);
+  it('opens Shipping at the scrollable position and keeps the header and footer outside the form', () => {
+    const { rerender } = render(<ShipmentFlowSheet {...defaultProps} />);
     const sheet = screen.getByTestId('shipment-gorhom-sheet');
-    const scroll = screen.getByTestId('shipment-gorhom-scroll');
-
-    expect(sheet).toHaveAttribute('data-fit-content', 'true');
-    expect(sheet).toHaveAttribute('data-max-height', '656');
-    expect(sheet).toHaveAttribute('data-snap-points', '100%');
+    expect(sheet).toHaveAttribute('data-fit-content', 'false');
+    expect(sheet).toHaveAttribute('data-snap-points', '60%,88%');
+    expect(sheet).toHaveAttribute('data-index', '0');
+    expect(sheet).toHaveAttribute('data-content-pan', 'true');
+    expect(sheet).toHaveAttribute('data-handle-pan', 'true');
     expect(sheet).toHaveAttribute('data-overdrag', 'false');
     expect(sheet).toHaveAttribute('data-snap-duration', '240');
-    expect(sheet).toHaveAttribute('data-content-pan', 'false');
-    expect(sheet).toHaveAttribute('data-handle-pan', 'true');
-    expect(screen.getByTestId('shipment-scroll-viewport')).toHaveAttribute(
-      'data-max-height',
-      '388'
-    );
     expect(sheet).toHaveAttribute('data-drag-handle', 'true');
-    expect(scroll).toContainElement(screen.getByText(title));
+
+    rerender(<ShipmentFlowSheet {...defaultProps} step="method" />);
+    const scroll = screen.getByTestId('shipment-gorhom-scroll');
+    expect(sheet).toHaveAttribute('data-index', '1');
+    expect(scroll).not.toContainElement(
+      screen.getByText('Choose Shipping Method')
+    );
     expect(scroll).not.toContainElement(
       screen.getByTestId('shipment-gorhom-footer')
     );
+    expect(scroll).toContainElement(screen.getByText('Self Fulfill'));
+
+    rerender(<ShipmentFlowSheet {...defaultProps} step="rider" />);
+    expect(sheet).toHaveAttribute('data-index', '0');
+    expect(screen.getByText('Dispatch Rider')).toBeInTheDocument();
   });
 
-  it('allows a short swipe in Details and keeps the last field above Continue', () => {
+  it('keeps the last Details field above Continue with the keyboard open', () => {
     render(<ShipmentFlowSheet {...defaultProps} />);
 
     const scroll = screen.getByTestId('shipment-gorhom-scroll');
-    expect(scroll).toHaveAttribute('data-always-bounce', 'true');
-    expect(scroll).toHaveAttribute('data-bounces', 'true');
+    expect(scroll).toHaveAttribute('data-bounces', 'false');
     expect(scroll).toHaveAttribute('data-bottom-space', '34');
     expect(scroll).toHaveAttribute('data-dismiss-mode', 'interactive');
   });

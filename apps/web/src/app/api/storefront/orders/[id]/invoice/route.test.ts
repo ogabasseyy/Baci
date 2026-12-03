@@ -4,6 +4,7 @@ import { GET } from './route';
 
 const mockRpc = vi.fn();
 const mockMerchantMaybeSingle = vi.fn();
+const mockMerchantFilter = vi.fn();
 const mockGenerateReceiptBlob = vi.fn();
 const mockResolveReceiptLogoDataUri = vi.fn();
 const mockCheckGuestInvoiceRateLimit = vi.fn();
@@ -18,11 +19,16 @@ vi.mock('@/lib/supabase/anon', () => ({
   createAnonClient: () => ({
     rpc: (...args: unknown[]) => mockRpc(...args),
     from: () => ({
-      select: () => ({
-        eq: () => ({
+      select: () => {
+        const query = {
+          eq: (...args: unknown[]) => {
+            mockMerchantFilter(...args);
+            return query;
+          },
           maybeSingle: () => mockMerchantMaybeSingle(),
-        }),
-      }),
+        };
+        return query;
+      },
     }),
   }),
 }));
@@ -204,6 +210,18 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
       });
       expect(response.status).toBe(409);
     }
+  });
+
+  it('does not render an invoice for an unpublished storefront', async () => {
+    mockMerchantMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
+
+    const response = await GET(makeRequest(), {
+      params: Promise.resolve({ id: ORDER_ID }),
+    });
+
+    expect(response.status).toBe(404);
+    expect(mockMerchantFilter).toHaveBeenCalledWith('is_published', true);
+    expect(mockGenerateReceiptBlob).not.toHaveBeenCalled();
   });
 
   it('returns 429 when the per-order Chromium render quota is exceeded', async () => {

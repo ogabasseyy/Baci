@@ -70,7 +70,17 @@ export function itemizeReceiptAssurance(
       : item;
   });
 
-  return [...productItems, buildAssuranceReceiptItem(assuranceTotal)];
+  const hasItemizedPremium = productItems.some(
+    (item) =>
+      !item.id &&
+      !item.product_id &&
+      item.product_name === ASSURANCE_LINE_NAME &&
+      item.vat_category_code === 'O' &&
+      item.line_extension_amount === assuranceTotal
+  );
+  return hasItemizedPremium
+    ? productItems
+    : [...productItems, buildAssuranceReceiptItem(assuranceTotal)];
 }
 
 export function reconcileAssuranceTaxSubtotals(

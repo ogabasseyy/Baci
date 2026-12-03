@@ -1,12 +1,4 @@
-/**
- * useReceiptPreview — manages the receipt preview state machine
- *
- * State transitions (selectedOrderId is the only state; the rest is derived):
- *   idle → loading (user taps a receipt; orderId selected)
- *   loading → open (detail data arrives, HTML derived during render)
- *   open → idle (user closes the preview)
- *   loading → loading (user taps a different receipt while loading)
- */
+/** Opens the shared receipt or invoice preview after order and merchant data load. */
 
 import type {
   ReceiptDocumentKind,
@@ -40,6 +32,7 @@ export interface ReceiptPreviewOptions {
 
 export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [refreshingMerchant, setRefreshingMerchant] = useState(false);
   const {
     data: merchantInfo,
     isStale: merchantInfoIsStale,
@@ -55,6 +48,7 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
     selectedOrderId !== null &&
     !!receiptDetail &&
     !!merchantInfo &&
+    !refreshingMerchant &&
     receiptDetail.id === selectedOrderId;
 
   // A validation-failed detail resolves null (fail closed): stop the
@@ -269,15 +263,20 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
 
     html = generateReceiptHtml(orderData, merchant, {
       documentKind,
-      receiptPolicyLinks: merchantInfoIsStale
-        ? undefined
-        : merchantInfo.receipt_policy_links,
+      receiptPolicyLinks: merchantInfo.receipt_policy_links,
     });
     isPaid = isPaidReceipt;
   }
 
   const openPreviewByOrderId = (orderId: string) => {
-    if (merchantInfoIsStale) void refreshMerchantInfo();
+    if (merchantInfoIsStale) {
+      setRefreshingMerchant(true);
+      const finishRefresh = () => setRefreshingMerchant(false);
+      void refreshMerchantInfo({ cancelRefetch: false }).then(
+        finishRefresh,
+        finishRefresh
+      );
+    }
     setSelectedOrderId(orderId);
   };
   const openPreview = (item: ReceiptListItem) => openPreviewByOrderId(item.id);

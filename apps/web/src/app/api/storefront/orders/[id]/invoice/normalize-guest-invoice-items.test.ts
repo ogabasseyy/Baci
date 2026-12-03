@@ -1,3 +1,4 @@
+import { itemizeReceiptAssurance } from '@baci/shared/receipt';
 import { describe, expect, it } from 'vitest';
 import { normalizeGuestInvoiceItems } from './normalize-guest-invoice-items';
 
@@ -24,6 +25,13 @@ describe('normalizeGuestInvoiceItems', () => {
         vat_amount: 0,
       },
     ]);
+  });
+
+  it('does not duplicate the premium on a repeated document pass', () => {
+    const itemized = normalizeGuestInvoiceItems([
+      { name: 'Phone', quantity: 1, price: 1000, assurance_fee: 100 },
+    ]);
+    expect(itemizeReceiptAssurance(itemized)).toEqual(itemized);
   });
 
   it('lets a missing stored extension fall back to quantity times price', () => {

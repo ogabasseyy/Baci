@@ -4,9 +4,13 @@ import { useReceiptPreview } from './use-receipt-preview';
 import { unpaidProformaDetail } from './use-receipt-preview.test-fixture';
 
 let mockReceiptDetail: Record<string, unknown> | null = null;
+let mockMerchantInfoIsStale = false;
+const mockRefreshMerchantInfo = jest.fn<() => Promise<void>>();
 
 jest.mock('./use-receipts', () => ({
   useMerchantReceiptInfo: () => ({
+    isStale: mockMerchantInfoIsStale,
+    refetch: mockRefreshMerchantInfo,
     data: {
       business_name: 'Baci Store',
       logo_url: null,
@@ -31,6 +35,29 @@ jest.mock('./use-receipts', () => ({
   }),
   useReceiptDetail: () => ({ data: mockReceiptDetail }),
 }));
+
+it('waits for stale merchant policy settings before opening the document', async () => {
+  mockReceiptDetail = unpaidProformaDetail('NGN');
+  mockMerchantInfoIsStale = true;
+  let finishRefresh = () => {};
+  mockRefreshMerchantInfo.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      finishRefresh = resolve;
+    })
+  );
+  try {
+    const { result } = renderHook(() => useReceiptPreview());
+
+    act(() => result.current.openPreviewByOrderId('order-1'));
+    expect(result.current.isOpen).toBe(false);
+    expect(result.current.isLoading).toBe(true);
+
+    await act(async () => finishRefresh());
+    expect(result.current.isOpen).toBe(true);
+  } finally {
+    mockMerchantInfoIsStale = false;
+  }
+});
 
 describe('useReceiptPreview foreign-currency bank details', () => {
   it('omits the NGN merchant account from USD previews', () => {

@@ -154,6 +154,7 @@ export async function GET(
       .from('merchants')
       .select(PUBLIC_MERCHANT_INVOICE_COLUMNS)
       .eq('id', order.merchant_id)
+      .eq('is_published', true)
       .maybeSingle();
 
     if (

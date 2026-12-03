@@ -70,10 +70,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          # shellcheck disable=SC2337 # Single 40-char hex SHA cannot trigger a SIGPIPE race; run block is base-pinned.
           if [ -n "${{ github.event.pull_request.head.sha }}" ]; then
             rm -rf /tmp/cg-check && mkdir -p /tmp/cg-check
             base_sha=$(jq -r .pull_request.base.sha "$GITHUB_EVENT_PATH")
-            # shellcheck disable=SC2337 # Single 40-char hex SHA cannot trigger a SIGPIPE race; run block is base-pinned.
             printf '%s' "$base_sha" | LC_ALL=C grep -Eq '^[0-9a-f]{40}$'
             [ "$GITHUB_SERVER_URL" = "https://github.com" ]
             [ "$(jq -r .repository.full_name "$GITHUB_EVENT_PATH")" = "$GITHUB_REPOSITORY" ]

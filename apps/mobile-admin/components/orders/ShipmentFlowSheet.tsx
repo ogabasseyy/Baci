@@ -228,7 +228,7 @@ export function ShipmentFlowSheet({
           ]}
         >
           {!isIos && header}
-          <ShipmentFlowKeyboardScroll footer={footer} isIos={isIos}>
+          <ShipmentFlowKeyboardScroll footer={footer} isIos={isIos} step={step}>
             {isIos && header}
             {step === 'details' ? (
               <ShipmentFlowDetailsStep

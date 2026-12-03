@@ -138,8 +138,28 @@ vi.mock('@gorhom/bottom-sheet', () => ({
       {children}
     </footer>
   ),
-  BottomSheetScrollView: ({ children }: { children: ReactNode }) => (
-    <div data-testid="shipment-gorhom-scroll">{children}</div>
+  BottomSheetScrollView: ({
+    alwaysBounceVertical,
+    bounces,
+    children,
+    contentContainerStyle,
+    keyboardDismissMode,
+  }: {
+    alwaysBounceVertical?: boolean;
+    bounces?: boolean;
+    children: ReactNode;
+    contentContainerStyle?: { paddingBottom?: number };
+    keyboardDismissMode?: string;
+  }) => (
+    <div
+      data-testid="shipment-gorhom-scroll"
+      data-always-bounce={alwaysBounceVertical}
+      data-bounces={bounces}
+      data-bottom-space={contentContainerStyle?.paddingBottom}
+      data-dismiss-mode={keyboardDismissMode}
+    >
+      {children}
+    </div>
   ),
   BottomSheetTextInput: ({
     accessibilityLabel,
@@ -243,6 +263,8 @@ vi.mock('react-native', () => {
     StyleSheet: {
       absoluteFill: {},
       create: (styles: Record<string, unknown>) => styles,
+      flatten: (styles: Record<string, unknown>[]) =>
+        Object.assign({}, ...styles),
       hairlineWidth: 1,
     },
     Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
@@ -383,6 +405,16 @@ describe('ShipmentFlowSheet', () => {
     expect(scroll).not.toContainElement(
       screen.getByTestId('shipment-gorhom-footer')
     );
+  });
+
+  it('allows a short swipe in Details and keeps the last field above Continue', () => {
+    render(<ShipmentFlowSheet {...defaultProps} />);
+
+    const scroll = screen.getByTestId('shipment-gorhom-scroll');
+    expect(scroll).toHaveAttribute('data-always-bounce', 'true');
+    expect(scroll).toHaveAttribute('data-bounces', 'true');
+    expect(scroll).toHaveAttribute('data-bottom-space', '34');
+    expect(scroll).toHaveAttribute('data-dismiss-mode', 'interactive');
   });
 
   it('registers the iOS waybill field with Gorhom', () => {

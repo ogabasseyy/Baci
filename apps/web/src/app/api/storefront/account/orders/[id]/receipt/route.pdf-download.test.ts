@@ -53,6 +53,28 @@ describe('storefront receipt PDF downloads', () => {
     );
   });
 
+  it('passes the merchant’s enabled policy links to the PDF renderer', async () => {
+    vi.mocked(authenticateApiRequest).mockResolvedValue(
+      createAuthenticatedAuthResult()
+    );
+    const receiptPolicyLinks = { returns: 'https://store.example.com/returns' };
+    vi.mocked(getStorefrontAccountDocumentData).mockResolvedValue({
+      ...createDocumentData({}),
+      receiptPolicyLinks,
+    });
+    vi.mocked(generateReceiptBlob).mockResolvedValue(new Blob(['receipt']));
+
+    expect((await requestReceipt()).status).toBe(200);
+    expect(getStorefrontAccountDocumentData).toHaveBeenCalledWith(
+      expect.objectContaining({ includeReceiptPolicyLinks: true })
+    );
+    expect(generateReceiptBlob).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ receiptPolicyLinks })
+    );
+  });
+
   it.each([
     undefined,
     'current',

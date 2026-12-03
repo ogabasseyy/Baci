@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "01298d870a41a39e35ab916f1b6ab7935b609f83",
+  "originMainSha": "c3787df49f3a2cf36a52bf89918f074b99f45ae6",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "c5b3ff2c2409d90e80922725536eb766bb260ee08fabd9da56453eff94e3bcd8",
-  "routingProxyInputSha256": "7c8289cd6d6b245245b2cc68f0666aeeb10ef7d200cc0eadcac97b2007b438fc",
+  "routeTreeSha256": "6bfe9c737dd1423a288cde936c77410458455e55ff0f2c305c22934ecdeb800e",
+  "routingProxyInputSha256": "afaa1330bf513a5540a54bebc075956040769950fcbf79b39084ff4201428a4b",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -2430,6 +2430,19 @@
       "routePattern": "/api/storefront/{slug}/products",
       "sourceKind": "api_route",
       "sourcePath": "apps/web/src/app/api/storefront/[slug]/products/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "api-route:storefront/[slug]/receipt-policy-links/route.ts",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/{slug}/receipt-policy-links",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/[slug]/receipt-policy-links/route.ts"
     },
     {
       "decision": "origin_dynamic",
@@ -6318,18 +6331,6 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
-      "id": "storefront:(customer)/account/notifications/page.tsx",
-      "methods": [
-        "GET",
-        "HEAD"
-      ],
-      "routePattern": "/account/notifications",
-      "sourceKind": "storefront_entrypoint",
-      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(customer)/account/notifications/page.tsx"
-    },
-    {
-      "decision": "origin_dynamic",
-      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(customer)/account/orders/page.tsx",
       "methods": [
         "GET",
@@ -8051,22 +8052,6 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
-      "id": "storefront:(customer)/account/notifications/page.tsx:slug-prefixed",
-      "methods": [
-        "GET",
-        "HEAD"
-      ],
-      "routePattern": "/{storefrontIdentifier}/account/notifications",
-      "sourceKind": "storefront_entrypoint",
-      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(customer)/account/notifications/page.tsx",
-      "hostCondition": {
-        "hostKind": "platform_root_domain",
-        "precedence": "before_path_decision"
-      }
-    },
-    {
-      "decision": "origin_dynamic",
-      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(customer)/account/orders/page.tsx:slug-prefixed",
       "methods": [
         "GET",
@@ -9640,5 +9625,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "04d9c30228fbd6dd9a3573af2d148f0260172fe4a96305abc3b223091c3fd88f"
+  "inventorySha256": "b1bf8b4150795875a408b6cc56f03cf48e188a62e66418491234c20f3228d8a8"
 }

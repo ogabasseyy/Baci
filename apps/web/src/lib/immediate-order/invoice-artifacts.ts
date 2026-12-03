@@ -3,10 +3,7 @@ import { buildImmediateInvoiceMerchant } from '@/lib/build-immediate-invoice-mer
 import { mergeReceiptItemsWithInvoiceMetadata } from '@/lib/invoice-receipt-item-metadata';
 import { logger } from '@/lib/logger';
 import { persistPaystackDvaAssignment } from '@/lib/payments/persist-paystack-dva-assignment';
-import {
-  generatePeppolInvoiceXml,
-  PEPPOL_BIS_BILLING_COMPLIANCE_NOTE,
-} from '@/lib/peppol-ubl-invoice';
+import { generatePeppolInvoiceXml } from '@/lib/peppol-ubl-invoice';
 import { provisionInvoiceMethodDva } from '@/lib/provision-invoice-method-dva';
 import {
   generateReceiptBlob,
@@ -18,6 +15,7 @@ import {
   getImmediateEmailAmountDue,
 } from './invoice-credit';
 import { buildImmediatePeppolInvoiceData } from './invoice-data';
+import { buildImmediateInvoicePdfOptions } from './invoice-pdf-options';
 import type {
   ImmediateInvoiceArtifacts,
   ImmediateOrderNotificationContext,
@@ -209,25 +207,12 @@ export async function buildImmediateInvoiceArtifacts(
     const pdfBlob = await generateReceiptBlob(
       invoiceReceiptOrder,
       receiptMerchant,
-      {
-        buyerReference: peppolInvoiceData.buyer_reference,
-        complianceNote: peppolInvoiceXml
-          ? PEPPOL_BIS_BILLING_COMPLIANCE_NOTE
-          : undefined,
-        documentDate: peppolInvoiceData.issue_date,
-        documentKind:
-          peppolInvoiceData.invoice_type_code === '325'
-            ? 'proforma_invoice'
-            : 'invoice',
-        dueDate: peppolInvoiceData.due_date,
-        firsCsid: peppolInvoiceData.firs_csid,
-        firsIrn: peppolInvoiceData.firs_irn,
-        invoiceTypeCode: peppolInvoiceData.invoice_type_code,
-        invoiceNotes: peppolInvoiceData.notes,
+      await buildImmediateInvoicePdfOptions(
+        peppolInvoiceData,
+        merchant.slug,
         logoDataUri,
-        paymentTerms: peppolInvoiceData.payment_terms,
-        taxSubtotals: peppolInvoiceData.tax_subtotals,
-      }
+        Boolean(peppolInvoiceXml)
+      )
     );
     const arrayBuffer = await pdfBlob.arrayBuffer();
     const base64Content = Buffer.from(arrayBuffer).toString('base64');

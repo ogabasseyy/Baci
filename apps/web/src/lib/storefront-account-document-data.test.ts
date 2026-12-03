@@ -4,6 +4,11 @@ import { getStorefrontAccountDocumentData } from '@/lib/storefront-account-docum
 import { loadStorefrontCustomerPaymentAccounts } from '@/lib/storefront-customer-payment-accounts';
 import { loadStorefrontCustomerTaxSubtotals } from '@/lib/storefront-customer-tax-subtotals';
 import { loadStorefrontCustomerTransactions } from '@/lib/storefront-customer-transactions';
+import { resolveReceiptPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
+
+vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
+  resolveReceiptPolicyLinks: vi.fn(),
+}));
 
 vi.mock('@/lib/storefront-customer-transactions', () => ({
   loadStorefrontCustomerTransactions: vi.fn(),
@@ -77,7 +82,13 @@ describe('storefront account document data fetching', () => {
     });
   });
 
-  it('classifies a covered order with a rejected payment as invoice', async () => {
+  it.each([
+    { amount: -50, receiptEligible: false },
+    { amount: 100, receiptEligible: true },
+  ])('preserves document eligibility for a settled transaction of $amount even when optional policy links fail', async ({
+    amount,
+    receiptEligible,
+  }) => {
     const order = {
       id: 'order-1',
       order_number: 'ORD-1',
@@ -149,7 +160,7 @@ describe('storefront account document data fetching', () => {
         {
           id: 'txn-1',
           order_id: 'order-1',
-          amount: -50,
+          amount,
           created_at: '2026-09-30T09:00:00Z',
           description: null,
           metadata: null,
@@ -170,15 +181,25 @@ describe('storefront account document data fetching', () => {
       error: null,
     });
 
+    vi.mocked(resolveReceiptPolicyLinks)
+      .mockReset()
+      .mockRejectedValue(new Error('Domain lookup unavailable'));
     const data = await getStorefrontAccountDocumentData({
       supabase: supabase as unknown as SupabaseClient,
       userId: 'user-1',
       merchantSlug: 'ogabassey',
       orderId: 'order-1',
+      includeReceiptPolicyLinks: true,
     });
 
-    expect(data.order.current_document_kind).toBe('invoice');
-    expect(data.order.receipt_eligible).toBe(false);
+    expect(data.order.current_document_kind).toBe(
+      receiptEligible ? 'receipt' : 'invoice'
+    );
+    expect(data.order.receipt_eligible).toBe(receiptEligible);
+    expect(data.receiptPolicyLinks).toBeUndefined();
+    expect(resolveReceiptPolicyLinks).toHaveBeenCalledTimes(
+      receiptEligible ? 1 : 0
+    );
     expect(data.receiptOrder.items[0]?.description).toBe('Midnight 128GB');
   });
 

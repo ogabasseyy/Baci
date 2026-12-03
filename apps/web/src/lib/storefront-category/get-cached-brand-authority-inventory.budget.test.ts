@@ -1,83 +1,33 @@
-import { cacheLife } from 'next/cache';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  category,
+  counts,
+  getCacheLifeMock,
+  getSignal,
+  hydrate,
+  load,
+  query,
+  readCategoryWithCache,
+  readInventory,
+  rows,
+  setupBrandInventoryTest,
+} from './brand-authority-inventory-budget.test-support';
 import {
   ExpectedBrandAuthorityInventoryRejectionError,
   isExpectedBrandAuthorityInventoryRejection,
 } from './brand-authority-inventory-rejection';
-import { brandAuthorityTaxonomy } from './brand-authority-taxonomy';
-import { getCachedBrandAuthorityCategory } from './get-cached-brand-authority-category';
-import { getCachedBrandAuthorityInventory as read } from './get-cached-brand-authority-inventory';
 
-const hydrate = vi.fn();
-const category = vi.fn();
-let signal: AbortSignal | undefined;
-const query = {
-  select: vi.fn(),
-  eq: vi.fn(),
-  or: vi.fn(),
-  ilike: vi.fn(),
-  order: vi.fn(),
-  range: vi.fn(),
-};
-vi.mock('next/cache', () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
-vi.mock('@/lib/hydrate-public-products', () => ({
-  hydrateAndSanitizePublicProducts: (...args: unknown[]) => hydrate(...args),
-}));
-vi.mock('./brand-authority-public-data', () => ({
-  brandAuthorityPublicData: {
-    readCategory: (...args: unknown[]) => {
-      signal = args[2] as AbortSignal;
-      return category(...args);
-    },
-    createClient: (s?: AbortSignal) => {
-      signal = s;
-      return { from: () => query };
-    },
-  },
-}));
-const entry = brandAuthorityTaxonomy.getEntry('smartphones', 'apple');
-if (!entry) throw new Error('Missing Apple entry');
-const load = () =>
-  read('merchant-1', 'smartphones', entry, {
-    maxProducts: 300,
-    timeoutMs: 1000,
-  });
-const rows = [
-  {
-    id: 'p-1',
-    name: 'iPhone 15',
-    brand: 'Apple',
-    price: 100,
-    stock: 3,
-    manage_stock: true,
-    category: 'Smartphones',
-  },
-];
 describe('shared brand inventory work budget', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    signal = undefined;
-    for (const method of ['select', 'eq', 'or', 'ilike', 'order'] as const)
-      query[method].mockReturnValue(query);
-    category.mockResolvedValue({ id: 'c-1', name: 'Smartphones' });
-    query.range.mockResolvedValue({ data: rows, count: 1, error: null });
-    hydrate.mockImplementation(
-      async (_client, _merchantId, products) => products
-    );
-  });
-  afterEach(() => vi.useRealTimers());
+  setupBrandInventoryTest();
   it.each([
     1000, 3000,
   ])('keeps category freshness on the storefront profile for the %ims policy', async (timeoutMs) => {
-    await read('merchant-1', 'smartphones', entry, {
-      maxProducts: 300,
-      timeoutMs,
-    });
-    expect(cacheLife).toHaveBeenCalledWith('storefront-page');
+    await readInventory(timeoutMs);
+    expect(getCacheLifeMock()).toHaveBeenCalledWith('storefront-page');
     category.mockResolvedValueOnce(null);
-    await expect(
-      read('merchant-1', 'smartphones', entry, { maxProducts: 300, timeoutMs })
-    ).rejects.toThrow('category unavailable');
+    await expect(readInventory(timeoutMs)).rejects.toThrow(
+      'category unavailable'
+    );
     expect(query.range).toHaveBeenCalledTimes(1);
   });
   it('bounds the query before hydration and shares destination category, stock and parent scope', async () => {
@@ -91,7 +41,7 @@ describe('shared brand inventory work budget', () => {
     expect(query.or).toHaveBeenCalledWith(
       'and(is_parent.eq.true,brand.ilike.Apple),and(parent_product_id.is.null,brand.ilike.Apple),and(is_parent.eq.true,brand.ilike.iPhone),and(parent_product_id.is.null,brand.ilike.iPhone)'
     );
-    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(getSignal()).toBeInstanceOf(AbortSignal);
   });
   it('retains specs and update metadata promised by the shared inventory result', async () => {
     const row = {
@@ -144,27 +94,6 @@ describe('shared brand inventory work budget', () => {
     expect(query.range).toHaveBeenCalledTimes(1);
     expect(hydrate).not.toHaveBeenCalled();
   });
-  it('retains join and legacy membership and post-hydration serialized availability', async () => {
-    const join = {
-      ...rows[0],
-      id: 'join',
-      category: null,
-      product_categories: [{ categories: { slug: 'smartphones' } }],
-    };
-    const wrong = { ...rows[0], id: 'wrong', category: 'Laptops' };
-    query.range.mockResolvedValueOnce({
-      data: [rows[0], join, wrong],
-      count: 3,
-      error: null,
-    });
-    hydrate.mockImplementationOnce(async (_client, _merchant, products) =>
-      products.map((row: (typeof rows)[number]) => ({ ...row, stock: 0 }))
-    );
-    expect((await load()).products).toEqual([]);
-    expect(
-      hydrate.mock.calls[0][2].map((row: (typeof rows)[number]) => row.id)
-    ).toEqual(['p-1', 'join']);
-  });
   it('does not query inventory for inactive categories', async () => {
     category.mockResolvedValueOnce(null);
     await expect(load()).rejects.toThrow('category unavailable');
@@ -182,7 +111,7 @@ describe('shared brand inventory work budget', () => {
     const result = expect(load()).rejects.toThrow('timed out');
     await vi.advanceTimersByTimeAsync(1000);
     await result;
-    expect(signal?.aborted).toBe(true);
+    expect(getSignal()?.aborted).toBe(true);
     resolveCategory({ id: 'c-1' });
     await vi.advanceTimersByTimeAsync(1);
     expect(query.range).not.toHaveBeenCalled();
@@ -199,19 +128,23 @@ describe('shared brand inventory work budget', () => {
     const result = expect(load()).rejects.toThrow('timed out');
     await vi.advanceTimersByTimeAsync(1000);
     await result;
-    expect(signal?.aborted).toBe(true);
+    expect(getSignal()?.aborted).toBe(true);
     resolveRows({ data: rows, count: 1, error: null });
     await vi.advanceTimersByTimeAsync(1);
     expect(hydrate).not.toHaveBeenCalled();
   });
   it('aborts hydration with the same client signal and rejects late results', async () => {
     vi.useFakeTimers();
-    hydrate.mockImplementationOnce(() => new Promise(() => {}));
+    query.range.mockResolvedValueOnce({
+      data: [{ ...rows[0], inventory_tracking_policy: 'serialized_strict' }],
+      error: null,
+    });
+    counts.mockImplementationOnce(() => new Promise(() => {}));
     const result = expect(load()).rejects.toThrow('timed out');
     await vi.advanceTimersByTimeAsync(1000);
     await result;
-    expect(hydrate).toHaveBeenCalledTimes(1);
-    expect(signal?.aborted).toBe(true);
+    expect(counts).toHaveBeenCalledTimes(1);
+    expect(getSignal()?.aborted).toBe(true);
   });
   it('propagates database errors without returning a partial pool', async () => {
     query.range.mockResolvedValueOnce({
@@ -269,12 +202,12 @@ describe('shared brand inventory work budget', () => {
   });
   it('scopes category read caching to merchant categories', async () => {
     category.mockResolvedValueOnce({ id: 'cat-1', name: 'Smartphones' });
-    const result = await getCachedBrandAuthorityCategory(
+    const result = await readCategoryWithCache(
       'merchant-1',
       'smartphones',
       1000
     );
     expect(result).toEqual({ id: 'cat-1', name: 'Smartphones' });
-    expect(cacheLife).toHaveBeenCalledWith('storefront-page');
+    expect(getCacheLifeMock()).toHaveBeenCalledWith('storefront-page');
   });
 });

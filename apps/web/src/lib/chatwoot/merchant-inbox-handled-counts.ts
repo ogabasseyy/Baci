@@ -4,7 +4,8 @@ import { providerHandledCountSchema } from '@/schemas/merchant-inbox-handled-pro
 import { CHAT_LABEL_AI, CHAT_LABEL_MERCHANT } from './chat-auto-reply-labels';
 import type { MerchantInboxBinding } from './merchant-inbox-config';
 
-const REQUEST_TIMEOUT_MS = 8_000;
+import { readMerchantInboxProvider } from './merchant-inbox-provider-read';
+
 const MS_PER_DAY = 86_400_000;
 
 export type HandledCounts = {
@@ -21,10 +22,11 @@ async function countLabelled(
     `/api/v1/accounts/${binding.accountId}/conversations/filter`,
     binding.apiOrigin
   );
-  try {
-    const response = await fetch(url, {
+  const response = await readMerchantInboxProvider(
+    url,
+    '/conversations/filter',
+    {
       method: 'POST',
-      cache: 'no-store',
       headers: {
         accept: 'application/json',
         'content-type': 'application/json',
@@ -54,21 +56,11 @@ async function countLabelled(
           },
         ],
       }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      console.error('[merchant-inbox] handled count failed', {
-        status: response.status,
-      });
-      return null;
     }
-    const parsed = providerHandledCountSchema.safeParse(await response.json());
-    return parsed.success ? parsed.data.meta.all_count : null;
-  } catch {
-    console.error('[merchant-inbox] handled count failed', { status: null });
-    return null;
-  }
+  );
+  if (!response.ok) return null;
+  const parsed = providerHandledCountSchema.safeParse(response.body);
+  return parsed.success ? parsed.data.meta.all_count : null;
 }
 
 /**

@@ -10,6 +10,11 @@ import { isBrandAuthorityProductInStock } from '@/lib/storefront-category/brand-
 import { brandAuthorityTaxonomy } from '@/lib/storefront-category/brand-authority-taxonomy';
 import type { BrandAuthorityEntry } from '@/lib/storefront-category/category-hub-types';
 import { getCachedBrandAuthorityCategory } from '@/lib/storefront-category/get-cached-brand-authority-category';
+import {
+  BRAND_AUTHORITY_ELIGIBILITY_SELECT,
+  type BrandAuthorityEligibilityRow,
+  hydrateProjectedBrandAuthorityStock,
+} from './projected-brand-authority-stock';
 
 export { BRAND_AUTHORITY_PRODUCT_LIMIT } from '@/lib/storefront-category/brand-authority-product-limit';
 export const BRAND_AUTHORITY_MAX_QUERY_PAGES = 20;
@@ -23,16 +28,6 @@ export const BRAND_AUTHORITY_PRODUCTS_SELECT = `
   has_condition_offers, updated_at,
   categories:category_id(id, name, slug),
   product_categories(categories(id, name, slug))
-`;
-
-// Same scope, hydration and semantic metadata as destination cards, without images/descriptions.
-const BRAND_AUTHORITY_ELIGIBILITY_SELECT = `
-  id, name, slug, brand, price, stock, stock_quantity, manage_stock,
-  is_parent, parent_product_id, category, updated_at,
-  compare_at_price, condition, has_condition_offers,
-  ${PRODUCT_KEY_SPECS_RELATION_SELECT},
-  categories:category_id(id, slug),
-  product_categories(categories(id, slug))
 `;
 
 export function matchesBrandAuthorityCategory(
@@ -201,7 +196,13 @@ async function readInventory(
               ])
               .join(',')
           );
-    const { data, error } = await brandQuery
+    // The left embed keeps ordinary products without an anchor.
+    const scopedQuery = budget
+      ? brandQuery
+          .eq('inventory_anchor.merchant_id', merchantId)
+          .eq('inventory_anchor.is_inventory_anchor', true)
+      : brandQuery;
+    const { data, error } = await scopedQuery
       .order('updated_at', { ascending: false })
       .order('id', { ascending: true })
       .range(
@@ -215,7 +216,8 @@ async function readInventory(
       throw error;
     }
 
-    const rawProducts = (data ?? []) as unknown as RawDbProduct[];
+    const rawProducts = (data ??
+      []) as unknown as BrandAuthorityEligibilityRow[];
     // Deterministic oversized pools resolve inside 'use cache' via the
     // maxProducts + 1 row probe (range(0, maxProducts)) without a COUNT(*) scan.
     // Because budget.maxProducts (300) is below PostgREST's 1000-row cap and
@@ -241,11 +243,17 @@ async function readInventory(
     );
 
     if (matchingProducts.length > 0) {
-      const hydratedProducts = await hydrateAndSanitizePublicProducts(
-        supabase,
-        merchantId,
-        matchingProducts
-      );
+      const hydratedProducts = budget
+        ? await hydrateProjectedBrandAuthorityStock(
+            supabase,
+            merchantId,
+            matchingProducts
+          )
+        : await hydrateAndSanitizePublicProducts(
+            supabase,
+            merchantId,
+            matchingProducts
+          );
       signal?.throwIfAborted();
       inStockProducts.push(
         ...hydratedProducts.filter(isBrandAuthorityProductInStock)

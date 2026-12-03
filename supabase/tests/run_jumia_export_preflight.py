@@ -12,6 +12,7 @@ import uuid
 
 from run_jumia_preflight_claim_scope_locks import verify_claim_scope_locks
 from run_jumia_preflight_observation_races import observation_races
+from run_jumia_preflight_scheduler_credential_races import credential_races
 from run_jumia_preflight_proof_expiry import (bounded_worker_order, proof_expiry_checks,
                                              real_receipt_races, rejection_fences, stale_cold_shortlist)
 
@@ -155,6 +156,13 @@ def test(sql, holder, proof_only=False, proof_check="all"):
         migration, = (HERE.parent / "migrations").glob(f"*_{suffix}.sql")
         sql(migration.read_text())
     if proof_only:
+        if proof_check in ("all", "scheduler-credential"):
+            migration, = (HERE.parent / "migrations").glob("*_jumia_preflight_scheduler_credential.sql")
+            sql(migration.read_text())
+            sql(test_path=HERE / "jumia_preflight_scheduler_credential.sql")
+            print("Scheduler credential: exact pending ticket and live claim, role and replay fences passed")
+        if proof_check == "scheduler-credential":
+            credential_races(sql, holder, seed, worker, send, line, CLAIM)
         if proof_check in ("all", "intent-e2e"):
             sql(test_path=HERE / "jumia_preflight_intent_e2e.sql")
             print("Authenticated R2 acceptance to R3 proof, scope and worker completion passed")
@@ -266,7 +274,8 @@ def main():
     args.add_argument("--proof-only", action="store_true")
     args.add_argument("--proof-check", default="all",
                       choices=("all", "scope", "race", "queue", "recovery", "recovery-race", "recovery-order",
-                               "recovery-stale-shortlist", "issuance", "anchored", "claim-scope", "intent-e2e"))
+                               "recovery-stale-shortlist", "issuance", "anchored", "claim-scope", "intent-e2e",
+                               "scheduler-credential"))
     options = args.parse_args()
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     with tempfile.TemporaryDirectory(prefix="jumia-pf-", dir="/tmp") as socket:

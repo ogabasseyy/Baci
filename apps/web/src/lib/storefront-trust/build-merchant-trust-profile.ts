@@ -1,5 +1,4 @@
 import type { RegisteredAddress } from '@baci/shared';
-import type { ReceiptPolicyLinks } from '@baci/shared/receipt';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { normalizeGooglePlaceId } from '@/lib/google-place-id-normalization';
 import { hasPublishableFaqContent } from '@/lib/has-publishable-faq-content';
@@ -292,21 +291,4 @@ export function buildMerchantTrustProfile(
   result.derivedLinks = buildDerivedLinks(merchant, normalizedBaseUrl, result);
 
   return result;
-}
-
-export function getEnabledReceiptPolicyLinks(
-  merchant: MerchantTrustProfileSource,
-  baseUrl?: string
-): ReceiptPolicyLinks | undefined {
-  const preferences = merchant.trust_profile?.receipt_policy_links;
-  if (preferences?.warranty !== true && preferences?.returns !== true) {
-    return undefined;
-  }
-
-  const { derivedLinks } = buildMerchantTrustProfile(merchant, baseUrl);
-  const warranty =
-    preferences.warranty === true ? derivedLinks.warranty : undefined;
-  const returns =
-    preferences.returns === true ? derivedLinks.returns : undefined;
-  return warranty || returns ? { warranty, returns } : undefined;
 }

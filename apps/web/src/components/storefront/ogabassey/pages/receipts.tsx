@@ -68,7 +68,7 @@ export const OgabasseyV2Receipts: React.FC = () => {
     invoiceDownloadUrl,
     merchantReceiptData,
     receiptPolicyLinks,
-    storeUrl,
+    proformaPolicyLinks,
     searchQuery,
     selectedDocumentKind,
     selectedOrder,
@@ -272,7 +272,7 @@ export const OgabasseyV2Receipts: React.FC = () => {
         merchantData={merchantReceiptData}
         documentKind={selectedDocumentKind}
         receiptPolicyLinks={receiptPolicyLinks}
-        storeUrl={storeUrl}
+        proformaPolicyLinks={proformaPolicyLinks}
         invoiceDownloadUrl={invoiceDownloadUrl}
       />
     </div>

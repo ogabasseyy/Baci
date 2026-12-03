@@ -8,8 +8,10 @@ const mockGenerateReceiptBlob = vi.fn();
 const mockResolveReceiptLogoDataUri = vi.fn();
 const mockCheckGuestInvoiceRateLimit = vi.fn();
 
-vi.mock('@/lib/domain-cache-simple', () => ({
-  getCustomDomainForSlug: vi.fn().mockResolvedValue('ogabassey.com'),
+vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
+  loadPublicProformaPolicyLinks: vi.fn(async () => ({
+    terms: 'https://ogabassey.com/terms',
+  })),
 }));
 
 vi.mock('@/lib/supabase/anon', () => ({
@@ -271,7 +273,7 @@ describe('GET /api/storefront/orders/[id]/invoice', () => {
       }),
       expect.objectContaining({
         documentKind: 'proforma_invoice',
-        storeUrl: 'https://ogabassey.com',
+        proformaPolicyLinks: { terms: 'https://ogabassey.com/terms' },
         dueDate: expect.any(String),
       })
     );

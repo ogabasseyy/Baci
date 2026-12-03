@@ -101,6 +101,24 @@ describe('reconcileAssuranceTaxSubtotal', () => {
     expect(subtotals[1].taxable_amount).toBe(30);
   });
 
+  it('keeps the full recorded premium when an order-level discount reduces the total', () => {
+    const subtotals: TaxSubtotal[] = [
+      {
+        vat_category_code: 'S',
+        vat_rate: 7.5,
+        taxable_amount: 1000,
+        tax_amount: 75,
+      },
+    ];
+    reconcileAssuranceTaxSubtotal(subtotals, 1050, 100);
+    reconcileAssuranceTaxSubtotal(subtotals, 1050, 100);
+    expect(subtotals[1]).toMatchObject({
+      vat_category_code: 'O',
+      taxable_amount: 100,
+      tax_amount: 0,
+    });
+  });
+
   it('does not fold shipping/discount into O for VAT orders', () => {
     // S already includes shipping/discount (products 100 + shipping 50 - disc 10
     // = 140); BT-109 = 140 + assurance(30) = 170. Only 30 (the premium) is O.

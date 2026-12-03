@@ -78,7 +78,7 @@ describe('OrderSuccessInvoiceCta', () => {
     );
   });
 
-  it('keeps the archive proforma link for unpaid orders', () => {
+  it('downloads the full account proforma for signed-in unpaid orders', () => {
     render(
       <OrderSuccessInvoiceCta
         archiveHref={asRoute('/test-store/receipts')}
@@ -91,8 +91,11 @@ describe('OrderSuccessInvoiceCta', () => {
     );
 
     expect(
-      screen.getByRole('link', { name: /view proforma invoice/i })
-    ).toHaveAttribute('href', '/test-store/receipts');
+      screen.getByRole('link', { name: /download proforma invoice pdf/i })
+    ).toHaveAttribute(
+      'href',
+      '/api/storefront/account/orders/order-123/invoice?merchantSlug=test-store'
+    );
   });
 
   it('falls back to the archive when the direct document is unavailable', () => {

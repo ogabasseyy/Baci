@@ -1,6 +1,7 @@
 import { sanitizeHtmlToPlainText } from '../lib/sanitize-html-text';
 import { escapeHtml } from './escape-html';
 import type {
+  ProformaPolicyLinks,
   ReceiptMerchant,
   ReceiptOptions,
   ReceiptPolicyLinks,
@@ -30,35 +31,37 @@ function parseStoreUrl(rawStoreUrl: string | undefined): URL | null {
   }
 }
 
-export function renderReceiptPolicyLinks(storeUrl: string | undefined): string {
-  const parsed = parseStoreUrl(storeUrl);
-  if (!parsed) return '';
-
-  const pathPrefix =
-    parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'
-      ? parsed.pathname.replace(/\/+$/, '')
-      : '';
-  const base = escapeHtml(`${parsed.origin}${pathPrefix}`);
-  return `<div class="footer-row"><a href="${base}/terms">Terms &amp; Conditions</a><a href="${base}/returns">Return Policy</a></div>`;
-}
-
-export function renderOptionalReceiptPolicyLinks(
-  policies: ReceiptPolicyLinks | undefined
+function renderPolicyLinkRow(
+  policies: ReadonlyArray<readonly [string | undefined, string]>
 ): string {
   const links: string[] = [];
-  const policiesWithLabels = [
-    [policies?.warranty, 'Warranty Policy'],
-    [policies?.returns, 'Return Policy'],
-  ] as const;
-  for (const [href, label] of policiesWithLabels) {
+  for (const [href, label] of policies) {
     if (!href) continue;
     const url = parseStoreUrl(href);
     if (!url || url.username || url.password) continue;
-    links.push(`<a href="${escapeHtml(url.href)}">${label}</a>`);
+    links.push(`<a href="${escapeHtml(url.href)}">${escapeHtml(label)}</a>`);
   }
   return links.length
     ? `<div class="footer-row receipt-policies">${links.join('<span class="footer-sep">&middot;</span>')}</div>`
     : '';
+}
+
+export function renderProformaPolicyLinks(
+  policies?: ProformaPolicyLinks
+): string {
+  return renderPolicyLinkRow([
+    [policies?.terms, 'Terms & Conditions'],
+    [policies?.returns, 'Return Policy'],
+  ]);
+}
+
+export function renderOptionalReceiptPolicyLinks(
+  policies?: ReceiptPolicyLinks
+): string {
+  return renderPolicyLinkRow([
+    [policies?.warranty, 'Warranty Policy'],
+    [policies?.returns, 'Return Policy'],
+  ]);
 }
 
 export function renderTermsHtml(

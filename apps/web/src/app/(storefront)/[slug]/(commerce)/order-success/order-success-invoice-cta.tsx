@@ -36,10 +36,14 @@ export function OrderSuccessInvoiceCta({
   merchantSlug?: string | null;
   order: OrderData | null;
 }) {
-  const proformaHref =
-    isInvoice && order?.id && order?.tracking_token && merchantSlug
-      ? `/api/storefront/orders/${order.id}/invoice?merchant_slug=${encodeURIComponent(merchantSlug)}&token=${encodeURIComponent(order.tracking_token)}`
-      : null;
+  let proformaHref: string | undefined;
+  if (isInvoice && order?.id && merchantSlug) {
+    if (isAuthed) {
+      proformaHref = `/api/storefront/account/orders/${order.id}/invoice?merchantSlug=${encodeURIComponent(merchantSlug)}`;
+    } else if (order.tracking_token) {
+      proformaHref = `/api/storefront/orders/${order.id}/invoice?merchant_slug=${encodeURIComponent(merchantSlug)}&token=${encodeURIComponent(order.tracking_token)}`;
+    }
+  }
   const proformaDownload = proformaHref ? (
     <a
       href={proformaHref}

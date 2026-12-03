@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { useCustomerAuth } from '@/contexts/customer-auth-context';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { buildStoreUrl } from '@/lib/store-url';
-import { getEnabledReceiptPolicyLinks } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import { getPublishedProformaPolicyLinks } from '@/lib/storefront-trust/proforma-policy-selection';
+import { getEnabledReceiptPolicyLinks } from '@/lib/storefront-trust/receipt-policy-selection';
 import {
   fetchReceiptListItems,
   type ReceiptListItem,
@@ -104,7 +105,7 @@ export function useReceiptList() {
     isModalOpen,
     merchantReceiptData,
     receiptPolicyLinks,
-    storeUrl,
+    proformaPolicyLinks: m && storeUrl ? getPublishedProformaPolicyLinks(m, storeUrl) : undefined,
     searchQuery,
     selectedDocumentKind,
     selectedOrder,

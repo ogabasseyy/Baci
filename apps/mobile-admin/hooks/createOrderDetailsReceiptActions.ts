@@ -71,12 +71,16 @@ function getOrderReceiptDate(order: OrderDetailsRecord | undefined) {
 }
 
 function getDocumentDetails(order: OrderDetailsRecord | undefined) {
-  const isPaid = order?.payment_status === 'paid';
+  const paymentStatus =
+    typeof order?.payment_status === 'string'
+      ? order.payment_status.trim().toLowerCase()
+      : 'unpaid';
+  const isPaid = paymentStatus === 'paid';
   const invoiceTypeCode = resolveInvoiceTypeCode({
     paymentMethod: order?.payment_method,
     isPaid,
-    wasPaid: order?.payment_status === 'refunded',
-    paymentStatus: order?.payment_status,
+    wasPaid: paymentStatus === 'refunded',
+    paymentStatus,
     amountPaid: order?.amount_paid,
     storedTypeCode: order?.invoice_type_code,
   });
@@ -90,7 +94,7 @@ function getDocumentDetails(order: OrderDetailsRecord | undefined) {
       : !isPaid && invoiceTypeCode === '325'
         ? 'proforma'
         : 'invoice';
-  return { kind, invoiceTypeCode } as const;
+  return { kind, invoiceTypeCode, paymentStatus } as const;
 }
 
 export function createOrderDetailsReceiptActions({
@@ -149,7 +153,7 @@ export function createOrderDetailsReceiptActions({
         ),
         order_number: order.order_number,
         payment_method: order.payment_method ?? null,
-        payment_status: order.payment_status,
+        payment_status: document.paymentStatus,
         shipping_fee: Number(order.shipping_fee) || 0,
         subtotal: Number(order.subtotal) || Number(order.total) || 0,
         tax_amount: Number(order.tax_amount) || 0,
@@ -181,7 +185,7 @@ export function createOrderDetailsReceiptActions({
         merchant,
         logoUrl,
         merchantPages ?? undefined,
-        order.payment_status !== 'paid' && receiptOrder.balance > 0
+        document.paymentStatus !== 'paid' && receiptOrder.balance > 0
       );
 
       setReceiptHtml(

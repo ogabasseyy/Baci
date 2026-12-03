@@ -93,23 +93,28 @@ export function reconcileAssuranceTaxSubtotals(
     (subtotal) =>
       typeof subtotal?.vat_rate === 'number' && subtotal.vat_rate > 0
   );
-  // `gap` is already rounded to currency precision, so only a
-  // non-positive gap means "nothing to reconcile". A genuine 0.01
-  // shortfall must still be folded in (skipping it would leave the
-  // document a cent short).
-  const unreconciledAmount = Number(
-    (documentTaxExclusive - existingTaxable).toFixed(2)
-  );
-  const gap = hasTaxableCategory
-    ? Math.min(Number(assuranceTotal.toFixed(2)), unreconciledAmount)
-    : unreconciledAmount;
-  if (gap <= 0) return;
-
   const existing = taxSubtotals.find(
     (subtotal) =>
       subtotal?.vat_category_code === 'O' && (subtotal?.tax_amount ?? 0) === 0
   );
+  const alreadyItemized = existing?.exemption_reason?.includes(
+    ASSURANCE_TAX_EXEMPTION_REASON
+  );
+  // Stored taxable product rows can exclude shipping and discounts.
+  // Those adjustments must never change the recorded insurance premium.
+  const gap = hasTaxableCategory
+    ? alreadyItemized
+      ? 0
+      : Number(assuranceTotal.toFixed(2))
+    : Number((documentTaxExclusive - existingTaxable).toFixed(2));
+  if (gap <= 0) return;
+
   if (existing) {
+    if (hasTaxableCategory) {
+      existing.exemption_reason = existing.exemption_reason
+        ? `${existing.exemption_reason}; ${ASSURANCE_TAX_EXEMPTION_REASON}`
+        : ASSURANCE_TAX_EXEMPTION_REASON;
+    }
     existing.taxable_amount = Number(
       (
         (typeof existing.taxable_amount === 'number' &&

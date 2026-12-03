@@ -615,7 +615,13 @@ describe('generateReceiptHtml', () => {
         cac_rc_number: 'SAMPLE-RC',
         tax_identification_number: 'SAMPLE-TIN',
       }),
-      { documentKind: 'proforma', storeUrl: 'https://shop.example.com' }
+      {
+        documentKind: 'proforma',
+        proformaPolicyLinks: {
+          terms: 'https://shop.example.com/terms',
+          returns: 'https://shop.example.com/returns',
+        },
+      }
     );
 
     expect(html).toContain('<div class="doc-title">Proforma Invoice</div>');
@@ -644,6 +650,17 @@ describe('generateReceiptHtml', () => {
     expect(footer).not.toContain('SAMPLE-RC');
     expect(footer).not.toContain('SAMPLE-TIN');
     expect(html).not.toContain('<div class="doc-title">Invoice</div>');
+  });
+
+  it('does not guess proforma policy links from the storefront URL', () => {
+    const html = generateReceiptHtml(
+      createReceiptOrder({ payment_status: 'unpaid' }),
+      createReceiptMerchant(),
+      { documentKind: 'proforma', storeUrl: 'https://shop.example.com' }
+    );
+
+    expect(html).not.toContain('https://shop.example.com/terms');
+    expect(html).not.toContain('https://shop.example.com/returns');
   });
 
   it('keeps the commercial invoice title when no proforma kind is passed', () => {

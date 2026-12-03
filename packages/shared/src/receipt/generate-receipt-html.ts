@@ -27,7 +27,7 @@ import {
 } from './receipt-status';
 import {
   renderOptionalReceiptPolicyLinks,
-  renderReceiptPolicyLinks,
+  renderProformaPolicyLinks,
 } from './receipt-terms';
 import type { ReceiptMerchant, ReceiptOptions, ReceiptOrder } from './types';
 
@@ -201,7 +201,7 @@ export function generateReceiptHtml(
       : { ...merchant, business_address: invoiceAddress };
 
   const policyLinksHtml = isProforma
-    ? renderReceiptPolicyLinks(options.storeUrl)
+    ? renderProformaPolicyLinks(options.proformaPolicyLinks)
     : isReceipt
       ? renderOptionalReceiptPolicyLinks(options.receiptPolicyLinks)
       : '';
@@ -248,7 +248,12 @@ export function generateReceiptHtml(
     ),
     policyLinksHtml,
     termsHtml:
-      isProforma && policyLinksHtml ? '' : renderTermsHtml(merchant, options),
+      isProforma && policyLinksHtml
+        ? ''
+        : renderTermsHtml(
+            merchant,
+            isProforma ? { ...options, storeUrl: undefined } : options
+          ),
     timeStr,
   });
 }

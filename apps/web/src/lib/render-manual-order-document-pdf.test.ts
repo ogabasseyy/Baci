@@ -14,6 +14,7 @@ vi.mock('@/lib/receipt-pdf-generator', () => ({
 
 vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
   loadPublicReceiptPolicyLinks: vi.fn(async () => undefined),
+  loadPublicProformaPolicyLinks: vi.fn(async () => undefined),
 }));
 
 import { generateReceiptBlob } from '@/lib/receipt-pdf-generator';

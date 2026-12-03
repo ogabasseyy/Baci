@@ -12,7 +12,6 @@ import {
   buildImmediateInvoiceShippingAddress,
   getImmediateInvoiceDueDate,
 } from '@/lib/immediate-order/order-item-primitives';
-import { resolveInvoiceStoreUrl } from '@/lib/invoice-store-url';
 import { logger } from '@/lib/logger';
 import { createRateLimitResponse } from '@/lib/rate-limit';
 import { receiptPdfUnavailableResponse } from '@/lib/receipt-html-to-pdf';
@@ -20,6 +19,7 @@ import {
   generateReceiptBlob,
   resolveReceiptLogoDataUri,
 } from '@/lib/receipt-pdf-generator';
+import { loadPublicProformaPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {
   storefrontGuestInvoiceParamsSchema,
@@ -229,7 +229,7 @@ export async function GET(
     };
 
     const blob = await generateReceiptBlob(receiptOrder, receiptMerchant, {
-      storeUrl: await resolveInvoiceStoreUrl(merchantSlug),
+      proformaPolicyLinks: await loadPublicProformaPolicyLinks(merchantSlug),
       documentKind: 'proforma_invoice',
       dueDate,
       logoDataUri,

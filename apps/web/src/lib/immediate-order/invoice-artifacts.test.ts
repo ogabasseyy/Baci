@@ -4,8 +4,10 @@ import { buildImmediateInvoiceArtifacts } from './invoice-artifacts';
 import { loadPersistedInvoiceOrderItems } from './persisted-invoice-items';
 import { provisionOgabasseyPiggyvestInvoiceAccount } from './provision-ogabassey-piggyvest-invoice-account';
 
-vi.mock('@/lib/domain-cache-simple', () => ({
-  getCustomDomainForSlug: vi.fn().mockResolvedValue('ogabassey.com'),
+vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
+  loadPublicProformaPolicyLinks: vi.fn(async () => ({
+    terms: 'https://ogabassey.com/terms',
+  })),
 }));
 
 vi.mock('@/lib/receipt-html-to-pdf', () => ({

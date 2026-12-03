@@ -1,7 +1,6 @@
 import { isDeviceReceiptItemName, type ReceiptOrder } from '@baci/shared';
 import { buildImmediateInvoiceMerchant } from '@/lib/build-immediate-invoice-merchant';
 import { mergeReceiptItemsWithInvoiceMetadata } from '@/lib/invoice-receipt-item-metadata';
-import { resolveInvoiceStoreUrl } from '@/lib/invoice-store-url';
 import { logger } from '@/lib/logger';
 import { persistPaystackDvaAssignment } from '@/lib/payments/persist-paystack-dva-assignment';
 import {
@@ -14,6 +13,7 @@ import {
   resolveReceiptLogoDataUri,
 } from '@/lib/receipt-pdf-generator';
 import { redactOrderTrackingLinkForLog } from '@/lib/redact-order-tracking-link-for-log';
+import { loadPublicProformaPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
 import {
   getCreditedAmountPaid,
   getImmediateEmailAmountDue,
@@ -212,9 +212,9 @@ export async function buildImmediateInvoiceArtifacts(
       receiptMerchant,
       {
         buyerReference: peppolInvoiceData.buyer_reference,
-        storeUrl:
+        proformaPolicyLinks:
           peppolInvoiceData.invoice_type_code === '325'
-            ? await resolveInvoiceStoreUrl(merchant.slug)
+            ? await loadPublicProformaPolicyLinks(merchant.slug)
             : undefined,
         complianceNote: peppolInvoiceXml
           ? PEPPOL_BIS_BILLING_COMPLIANCE_NOTE

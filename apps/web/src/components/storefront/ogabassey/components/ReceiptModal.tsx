@@ -2,6 +2,7 @@
 
 import {
   generateReceiptHtml,
+  type ProformaPolicyLinks,
   type ReceiptDocumentKind,
   type ReceiptMerchant,
   type ReceiptOrder,
@@ -23,7 +24,7 @@ interface ReceiptModalProps {
   merchantData: ReceiptMerchant | null;
   /** Resolved kind from the orders API. */
   documentKind?: ReceiptDocumentKind | null;
-  storeUrl?: string;
+  proformaPolicyLinks?: ProformaPolicyLinks;
   receiptPolicyLinks?: ReceiptPolicyLinks;
   invoiceDownloadUrl?: string;
 }
@@ -34,7 +35,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   orderData,
   merchantData,
   documentKind,
-  storeUrl,
+  proformaPolicyLinks,
   receiptPolicyLinks,
   invoiceDownloadUrl,
 }) => {
@@ -72,7 +73,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   const html = generateReceiptHtml(orderData, merchantData, {
     documentKind: kind,
-    storeUrl: kind === 'proforma' ? storeUrl : undefined,
+    proformaPolicyLinks,
     receiptPolicyLinks,
   });
 

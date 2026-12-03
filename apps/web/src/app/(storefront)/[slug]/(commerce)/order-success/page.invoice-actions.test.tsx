@@ -278,7 +278,7 @@ describe('storefront order success page', () => {
     expect(screen.queryByText(/was sent to/i)).toBeNull();
   });
 
-  it('offers the direct download for authenticated proforma orders with a tracking token', async () => {
+  it('offers the direct download for authenticated proforma orders without leaking the tracking token', async () => {
     mockCustomerSessionStatus = 'authenticated';
     mockSearchParams.mockReturnValue(
       new URLSearchParams({
@@ -311,7 +311,7 @@ describe('storefront order success page', () => {
       })
     ).toHaveAttribute(
       'href',
-      '/api/storefront/orders/order-123/invoice?merchant_slug=test-store&token=track-token-123'
+      '/api/storefront/account/orders/order-123/invoice?merchantSlug=test-store'
     );
     expect(screen.queryByText(/was sent to/i)).toBeNull();
   });

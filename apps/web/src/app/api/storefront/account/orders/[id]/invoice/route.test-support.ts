@@ -10,8 +10,10 @@ const { mockGeneratePeppolInvoiceXml, mockResolveReceiptLogoDataUri } =
     ),
   }));
 
-vi.mock('@/lib/domain-cache-simple', () => ({
-  getCustomDomainForSlug: vi.fn().mockResolvedValue('ogabassey.com'),
+vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
+  loadPublicProformaPolicyLinks: vi.fn(async () => ({
+    terms: 'https://ogabassey.com/terms',
+  })),
 }));
 
 vi.mock('@/lib/api-auth', () => ({

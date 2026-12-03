@@ -157,7 +157,13 @@ export interface ReceiptPolicyLinks {
   returns?: string;
 }
 
+export interface ProformaPolicyLinks {
+  terms?: string;
+  returns?: string;
+}
+
 export interface ReceiptOptions {
+  proformaPolicyLinks?: ProformaPolicyLinks;
   receiptPolicyLinks?: ReceiptPolicyLinks;
   invoiceTypeCode?: string | null;
   complianceNote?: string;

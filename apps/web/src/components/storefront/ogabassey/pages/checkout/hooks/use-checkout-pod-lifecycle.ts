@@ -14,13 +14,12 @@ export function resolvePodCheckoutDestination(
   },
   formState: {
     values: { newAddressState?: string | null };
-    inferredLocation?: { state?: string | null } | null;
   },
   merchantCountry: string
 ): PayOnDeliveryDestinationInput {
   const newState = formState.values.newAddressState;
   const state = delivery.address.isNewMode
-    ? newState || formState.inferredLocation?.state
+    ? newState
     : delivery.address.addresses.find((a) => a.id === delivery.address.selectedId)
         ?.state || newState;
   return {

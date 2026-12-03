@@ -1,7 +1,7 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useState } from 'react';
 import { Image, Text, View } from 'react-native';
-import { LIGHT_COLORS, type ThemeColors } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
 import { getOnboardingChatStyles } from './onboarding-chat.styles';
 import {
   getBusinessTypeLabel,
@@ -25,6 +25,7 @@ export function OnboardingChatMessageBubble({
   const isUser = message.role === 'user';
   const [failedLogoUri, setFailedLogoUri] = useState<string | null>(null);
   const logoUri = message.logoPreviewUri;
+  const logoFailed = failedLogoUri === logoUri;
   const isSystem = message.role === 'system';
 
   return (
@@ -65,9 +66,14 @@ export function OnboardingChatMessageBubble({
         </Text>
 
         {logoUri ? (
-          <View style={styles.logoPreviewWrapper}>
-            {failedLogoUri === logoUri ? (
-              <Text style={{ color: LIGHT_COLORS.textSecondary }}>
+          <View
+            style={[
+              styles.logoPreviewWrapper,
+              logoFailed && { backgroundColor: colors.backgroundLight },
+            ]}
+          >
+            {logoFailed ? (
+              <Text style={{ color: colors.text }}>
                 Logo preview unavailable
               </Text>
             ) : (

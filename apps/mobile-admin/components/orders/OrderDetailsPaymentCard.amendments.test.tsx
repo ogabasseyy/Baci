@@ -31,7 +31,7 @@ describe('OrderDetailsPaymentCard amendment summaries', () => {
         total={149867.5}
       />
     );
-    expect(screen.getByText('Includes cash top-up')).toBeInTheDocument();
+    expect(screen.getByText('Cash top-up included')).toBeInTheDocument();
     expect(screen.getByText('₦20000')).toBeInTheDocument();
     expect(screen.getByText('Credit Direct')).toBeInTheDocument();
     expect(screen.getByText('Paid')).toBeInTheDocument();

@@ -60,13 +60,23 @@ describe('prepareSanitizedBlogHtmlHeadings', () => {
     ]);
   });
 
-  it('preserves valid fragment-linked heading ids verbatim while slugifying whitespace-containing ids and decoding entities', () => {
+  it('preserves valid fragment-linked heading ids verbatim — even after an unanchored heading with the same text — while slugifying whitespace ids', () => {
     const raw = sanitizeForSafeHtml(
-      '<h2 id="Camera_Specs">Camera Specs</h2><h2 id="Custom ID With Spaces!">Don&#x27;t &mdash; Won&#39;t Fail&hellip;</h2>'
+      '<h2>Camera</h2><h2 id="camera">Detailed camera specs</h2><h2 id="Camera_Specs">Camera Specs</h2><h2 id="Custom ID With Spaces!">Don&#x27;t &mdash; Won&#39;t Fail&hellip;</h2>'
     );
     const { headings, html } = prepareSanitizedBlogHtmlHeadings(raw);
 
     expect(headings).toEqual([
+      {
+        id: 'camera-2',
+        level: 2,
+        text: 'Camera',
+      },
+      {
+        id: 'camera',
+        level: 2,
+        text: 'Detailed camera specs',
+      },
       {
         id: 'Camera_Specs',
         level: 2,
@@ -78,6 +88,12 @@ describe('prepareSanitizedBlogHtmlHeadings', () => {
         text: "Don't — Won't Fail…",
       },
     ]);
+    expect(html).toContain(
+      '<h2 id="camera-2" class="scroll-mt-24">Camera</h2>'
+    );
+    expect(html).toContain(
+      '<h2 id="camera" class="scroll-mt-24">Detailed camera specs</h2>'
+    );
     expect(html).toContain('id="Camera_Specs"');
     expect(html).toContain('id="custom-id-with-spaces"');
   });

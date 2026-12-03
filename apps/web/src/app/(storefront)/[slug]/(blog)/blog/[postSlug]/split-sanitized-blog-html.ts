@@ -40,8 +40,19 @@ export function prepareSanitizedBlogHtmlHeadings(
   html: SanitizedHtml;
 } {
   const headings: TocItem[] = [];
-  const usedIds = new Set<string>();
   const tokens = scanHtmlTokens(sanitized);
+  const usedIds = new Set<string>();
+  const claimedExistingIds = new Set<string>();
+
+  for (const token of tokens) {
+    if (token.isClosing) continue;
+    const id =
+      parseHtmlTagAttributes(token.attrSlice)
+        .find((attr) => attr.name === 'id')
+        ?.value.trim() ?? '';
+    if (id && !/\s/.test(id)) usedIds.add(id);
+  }
+
   const parts: string[] = [];
   let cursor = 0;
 
@@ -90,10 +101,18 @@ export function prepareSanitizedBlogHtmlHeadings(
     let parsedAttrs = parseHtmlTagAttributes(token.attrSlice);
     const existingId =
       parsedAttrs.find((attr) => attr.name === 'id')?.value.trim() ?? '';
-    const resolvedId =
-      existingId && !/\s/.test(existingId)
-        ? uniqueHeadingId(existingId, usedIds)
-        : uniqueHeadingId(generateHeadingId(existingId || text), usedIds);
+    const hasValidExistingId = Boolean(existingId && !/\s/.test(existingId));
+    const canClaimExistingId =
+      hasValidExistingId && !claimedExistingIds.has(existingId);
+    if (canClaimExistingId) claimedExistingIds.add(existingId);
+    const resolvedId = canClaimExistingId
+      ? existingId
+      : uniqueHeadingId(
+          hasValidExistingId
+            ? existingId
+            : generateHeadingId(existingId || text),
+          usedIds
+        );
 
     headings.push({ id: resolvedId, level, text });
 

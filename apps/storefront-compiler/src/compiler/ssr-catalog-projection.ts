@@ -81,6 +81,8 @@ function normalizeSsrCatalogProduct(p, targetAssets) {
     name: p.name,
     categorySlug: typeof p.categorySlug === 'string' ? p.categorySlug : '',
     ...(typeof p.categoryId === 'string' && p.categoryId.length > 0 ? { categoryId: p.categoryId } : {}),
+    ...(Array.isArray(p.categorySlugs) ? { categorySlugs: p.categorySlugs.filter((s) => typeof s === 'string' && s.length > 0) } : {}),
+    ...(Array.isArray(p.categoryIds) ? { categoryIds: p.categoryIds.filter((id) => typeof id === 'string' && id.length > 0) } : {}),
     ...(typeof p.categoryName === 'string' ? { categoryName: p.categoryName } : {}),
     brand: typeof p.brand === 'string' ? p.brand : '',
     condition: typeof p.condition === 'string' ? p.condition : '',

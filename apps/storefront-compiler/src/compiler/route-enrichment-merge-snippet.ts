@@ -1,3 +1,5 @@
+import { buildPreviewCatalogFallbackSnippet } from './preview-catalog-fallback-snippet';
+
 export function buildRouteEnrichmentMergeSnippet(): string {
   return `
 const HOST_BOOTSTRAP_CATALOG_CAP = 100;
@@ -7,13 +9,21 @@ function isDeclaredManifestAsset(id) {
 }
 
 function seedInitialCatalogAssets(target, state) {
-  const rows = Array.isArray(state?.products)
+  if (state?.previewAssets && typeof state.previewAssets === 'object' && !Array.isArray(state.previewAssets)) {
+    for (const [aid, aurl] of Object.entries(state.previewAssets)) {
+      if (typeof aurl === 'string' && /^(?:https?:\\/\\/|\\/(?!\\/))/i.test(aurl)) target[aid] = aurl;
+    }
+  }
+  const baseRows = Array.isArray(state?.products)
     ? state.productDetail
       ? [...state.products, state.productDetail]
       : state.products
     : state?.productDetail
       ? [state.productDetail]
       : [];
+  const rows = Array.isArray(state?.previewCatalog?.products)
+    ? [...baseRows, ...state.previewCatalog.products]
+    : baseRows;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (r && typeof r === 'object' && typeof r.imageUrl === 'string' && r.imageUrl.length > 0) {
@@ -28,6 +38,7 @@ function seedInitialCatalogAssets(target, state) {
 }
 
 function resolveWorkerCatalogOrigin(initialProps) {
+  if (initialProps && initialProps.workerOrigin === null) return '';
   if (typeof initialProps?.workerOrigin === 'string' && /^https?:\\/\\//i.test(initialProps.workerOrigin)) {
     return initialProps.workerOrigin;
   }
@@ -39,8 +50,9 @@ function resolveWorkerCatalogOrigin(initialProps) {
   }
   return '';
 }
+${buildPreviewCatalogFallbackSnippet()}
 
-function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAsset) {
+function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAsset, allowCacheWrite = true) {
   const hostAid = live?.image && typeof live.image === 'object' && typeof live.image.assetId === 'string' ? live.image.assetId : '';
   const hostAssetUrl = hostAid && assetsTarget && typeof assetsTarget[hostAid] === 'string' ? assetsTarget[hostAid] : '';
   const keepRowCanon =
@@ -59,14 +71,43 @@ function applyLiveRowOverlay(row, live, assetsTarget, cacheToRead, preferHostAss
       brand: row.brand,
       condition: row.condition,
       shortSpecs: row.shortSpecs,
-      sku: typeof row.sku === 'string' ? row.sku : '',
-      categoryId: typeof row.categoryId === 'string' ? row.categoryId : '',
+      description: typeof live?.description === 'string' ? live.description : row.description,
+      sku:
+        typeof live?.sku === 'string' && live.sku.length > 0
+          ? live.sku
+          : typeof row.sku === 'string' && !(typeof live?.sku === 'string' && live.sku === '')
+            ? row.sku
+            : '',
+      categoryId: typeof live?.categoryId === 'string' ? live.categoryId : typeof row.categoryId === 'string' ? row.categoryId : '',
+      categorySlugs: Array.isArray(live?.categorySlugs)
+        ? live.categorySlugs
+        : Array.isArray(row.categorySlugs) &&
+            typeof live?.categorySlug === 'string' &&
+            live.categorySlug &&
+            live.categorySlug !== 'catalog' &&
+            typeof row.categorySlug === 'string' &&
+            row.categorySlug &&
+            row.categorySlug.toLowerCase() !== live.categorySlug.toLowerCase()
+          ? row.categorySlugs.filter(
+              (s) => typeof s === 'string' && s.toLowerCase() !== row.categorySlug.toLowerCase()
+            )
+          : row.categorySlugs,
+      categoryIds: Array.isArray(live?.categoryIds)
+        ? live.categoryIds
+        : Array.isArray(row.categoryIds) &&
+            typeof live?.categoryId === 'string' &&
+            typeof row.categoryId === 'string' &&
+            row.categoryId &&
+            row.categoryId !== live.categoryId
+          ? row.categoryIds.filter((id) => String(id || '') !== row.categoryId)
+          : row.categoryIds,
       imageUrl: preferHostAsset && hostAssetUrl ? hostAssetUrl : row.imageUrl,
       imageAlt: preferHostAsset && typeof live?.image?.alt === 'string' && live.image.alt ? live.image.alt : row.imageAlt,
     },
     assetsTarget,
     row.categorySlug || '',
-    cacheToRead
+    cacheToRead,
+    allowCacheWrite
   );
 }
 
@@ -81,20 +122,36 @@ async function mergeEnrichedRouteWithLiveBootstrap(
   const allowCacheWrite = options?.allowCacheWrite !== false;
   const verifyHostProduct = typeof options?.verifyHostProduct === 'function' ? options.verifyHostProduct : null;
   const baseRows = Array.isArray(enrichedValue.products) ? enrichedValue.products : [];
+  const effectiveAssetsTarget = allowCacheWrite ? assetsTarget : { ...(assetsTarget || {}) };
+  const isIncompleteSnap = Boolean(enrichedValue.snapshotIncomplete);
+  const fetchMissingHostDetail = async () => {
+    if (enrichedValue.view !== 'product' || !verifyHostProduct || !targetPathname) return { detail: null, missing: false };
+    const tail = targetPathname.replace(/^\\/+|\\/+$/g, '').split('/').filter(Boolean).pop() || '';
+    if (!tail) return { detail: null, missing: false };
+    const res = await Promise.resolve(verifyHostProduct(tail)).catch(() => null);
+    if (res && res.status === 'ok' && res.value && typeof res.value === 'object') {
+      return { detail: normalizeHostBootstrapProduct(res.value, effectiveAssetsTarget, res.value.categorySlug || '', enrichedCache, allowCacheWrite), missing: false };
+    }
+    return { detail: null, missing: Boolean(res && res.status === 'error' && res.code === 'NOT_FOUND') };
+  };
   const hostRows = Array.isArray(liveBootstrap?.catalog?.products) ? liveBootstrap.catalog.products : null;
   if (!hostRows) {
+    const hostLookup = !enrichedValue.productDetail ? await fetchMissingHostDetail() : { detail: null, missing: false };
+    const fallbackDetail = enrichedValue.productDetail ?? hostLookup.detail;
+    const confirmedHostMissing = hostLookup.missing;
     if (enrichedCache && allowCacheWrite) {
       rememberEnrichedProducts(enrichedCache, {
         products: baseRows,
-        productDetail: enrichedValue.productDetail ?? null,
+        productDetail: fallbackDetail,
       });
     }
     return {
       products: baseRows,
       facets: enrichedValue.facets || buildFacetsFromProducts(baseRows),
-      productDetail: enrichedValue.productDetail ?? null,
-      title: enrichedValue.title,
-      view: enrichedValue.view,
+      productDetail: fallbackDetail,
+      title: fallbackDetail?.name || (confirmedHostMissing ? 'Product Not Found' : enrichedValue.title),
+      view: confirmedHostMissing ? 'not_found' : enrichedValue.view,
+      ...(isIncompleteSnap && !confirmedHostMissing ? { snapshotIncomplete: true } : {}),
     };
   }
   const hasBootRoutePath =
@@ -125,12 +182,11 @@ async function mergeEnrichedRouteWithLiveBootstrap(
       if (typeof h.slug === 'string' && h.slug) hostBySlug.set(h.slug, h);
     }
   }
-  const effectiveAssetsTarget = allowCacheWrite ? assetsTarget : { ...(assetsTarget || {}) };
   const verifiedBySlug = new Map();
   const resolveUncappedRow = async (row, isExhaustive) => {
     if (!row || typeof row !== 'object') return null;
     const live = (row.id && hostById.get(row.id)) || (row.slug && hostBySlug.get(row.slug)) || null;
-    if (live) return applyLiveRowOverlay(row, live, effectiveAssetsTarget, enrichedCache, !allowCacheWrite);
+    if (live) return applyLiveRowOverlay(row, live, effectiveAssetsTarget, enrichedCache, !allowCacheWrite, allowCacheWrite);
     if (isExhaustive) return null;
     const slug = typeof row.slug === 'string' ? row.slug.trim() : '';
     if (verifyHostProduct && slug.length > 0) {
@@ -142,7 +198,7 @@ async function mergeEnrichedRouteWithLiveBootstrap(
       const res = await checkPromise;
       if (res && res.status === 'error' && res.code === 'NOT_FOUND') return null;
       if (res && res.status === 'ok' && res.value && typeof res.value === 'object') {
-        return applyLiveRowOverlay(row, res.value, effectiveAssetsTarget, enrichedCache, !allowCacheWrite);
+        return applyLiveRowOverlay(row, res.value, effectiveAssetsTarget, enrichedCache, !allowCacheWrite, allowCacheWrite);
       }
     }
     return normalizeHostBootstrapProduct(
@@ -153,7 +209,8 @@ async function mergeEnrichedRouteWithLiveBootstrap(
       },
       effectiveAssetsTarget,
       row.categorySlug || '',
-      enrichedCache
+      enrichedCache,
+      allowCacheWrite
     );
   };
   const products = [];
@@ -163,13 +220,28 @@ async function mergeEnrichedRouteWithLiveBootstrap(
       if (chunk[j]) products.push(chunk[j]);
     }
   }
-  const productDetail = enrichedValue.productDetail
+  let confirmedUncappedMissing = false;
+  let productDetail = enrichedValue.productDetail
     ? await resolveUncappedRow(enrichedValue.productDetail, isExhaustiveDetail)
     : null;
+  if (!productDetail && enrichedValue.view === 'product' && !isExhaustiveDetail) {
+    const tail = targetPathname.replace(/^\\/+|\\/+$/g, '').split('/').filter(Boolean).pop() || '';
+    const liveMatch = (tail && (hostBySlug.get(tail) || hostById.get(tail))) || null;
+    if (liveMatch) {
+      productDetail = normalizeHostBootstrapProduct(liveMatch, effectiveAssetsTarget, liveMatch.categorySlug || '', enrichedCache, allowCacheWrite);
+    } else {
+      const hostLookup = await fetchMissingHostDetail();
+      productDetail = hostLookup.detail;
+      confirmedUncappedMissing = hostLookup.missing;
+    }
+  }
   if (enrichedCache && allowCacheWrite) {
     rememberEnrichedProducts(enrichedCache, { products, productDetail });
   }
-  const isMissingProd = enrichedValue.view === 'product' && !productDetail;
+  const isMissingProd =
+    enrichedValue.view === 'product' &&
+    !productDetail &&
+    (isExhaustiveDetail || confirmedUncappedMissing || !isIncompleteSnap);
   const facets =
     products.length === baseRows.length && enrichedValue.facets
       ? enrichedValue.facets
@@ -178,8 +250,9 @@ async function mergeEnrichedRouteWithLiveBootstrap(
     products,
     facets,
     productDetail,
-    title: isMissingProd ? 'Product Not Found' : enrichedValue.title,
+    title: isMissingProd ? 'Product Not Found' : (productDetail?.name || enrichedValue.title),
     view: isMissingProd ? 'not_found' : enrichedValue.view,
+    ...(isIncompleteSnap && !isExhaustiveList && !isExhaustiveDetail ? { snapshotIncomplete: true } : {}),
   };
 }
 `;

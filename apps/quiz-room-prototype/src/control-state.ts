@@ -156,6 +156,7 @@ export class QuizControlStateStore {
     publishedAtMs: number;
     eventStatus: 'completed' | 'cancelled';
     manifestChecksumSha256?: string;
+    publicationVersion?: string;
   } | null {
     return this.snapshot.publishedEvents[eventId] ?? null;
   }

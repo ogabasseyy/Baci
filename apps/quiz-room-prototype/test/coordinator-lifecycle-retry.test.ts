@@ -26,6 +26,51 @@ function buildManifest(
 }
 
 describe('Coordinator lifecycle retries, batching, and early cancellation', () => {
+  it('continues a checkpointed room immediately and backs off only when the checkpoint stalls', async () => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    const pending = {
+      archiveInProgress: true as const,
+      archivedAttemptCount: 256,
+      attemptCount: 320,
+    };
+    const sealRoom = vi
+      .fn<import('../src/coordinator').CoordinatorRoomClient['sealRoom']>()
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce({ ...pending, archivedAttemptCount: 288 })
+      .mockImplementation(
+        async ({ eventId, roomId, persistedCloseAtMs, mode }) =>
+          buildManifest(eventId, roomId, persistedCloseAtMs, mode)
+      );
+    const room = 'evt:room';
+    const now = 1750000000000;
+    const coord = new EventCoordinatorEngine({
+      storage,
+      roomClient: { sealRoom },
+    });
+    coord.freezeExpectedRooms({
+      eventId: 'evt',
+      endsAtMs: now - 1,
+      expectedRoomIds: [room],
+      nowMs: now - 100,
+    });
+    expect(await coord.tickLifecycle(now)).toEqual({ nextAlarmAtMs: now });
+    expect((await coord.getSnapshot('evt')).allRoomsSealed).toBe(false);
+    expect(await coord.tickLifecycle(now + 1)).toEqual({
+      nextAlarmAtMs: now + 1 + 15000,
+    });
+    expect((await coord.getSnapshot('evt')).failedRooms[room]).toMatch(
+      /progress/i
+    );
+    expect(await coord.tickLifecycle(now + 15001)).toEqual({
+      nextAlarmAtMs: now + 15001,
+    });
+    expect(await coord.tickLifecycle(now + 15002)).toEqual({
+      nextAlarmAtMs: null,
+    });
+    storage.close();
+  });
+
   it('retries partial early cancellations before endsAtMs with exponential backoff', async () => {
     const storage = new NodeSqliteAdapter(':memory:');
     let failSecondRoom = true;

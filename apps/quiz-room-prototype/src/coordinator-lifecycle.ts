@@ -180,6 +180,9 @@ export class CoordinatorLifecycleDriver {
         );
         if (result.allRoomsSealed) {
           this.sweepFailures.delete(row.event_id);
+        } else if (result.archiveInProgress) {
+          this.sweepFailures.delete(row.event_id);
+          schedule(getCompletionTimeMs());
         } else if (hasUntouchedPending) {
           this.sweepFailures.delete(row.event_id);
           schedule(getCompletionTimeMs() + LIFECYCLE_BATCH_CONTINUE_DELAY_MS);

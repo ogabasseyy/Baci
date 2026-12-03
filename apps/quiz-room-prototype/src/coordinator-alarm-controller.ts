@@ -98,7 +98,10 @@ export class CoordinatorAlarmController {
     try {
       const snapshot = await sweep();
       if (!snapshot.allRoomsSealed) {
-        await this.scheduleEarlier(Date.now() + ALARM_FALLBACK_RETRY_MS);
+        await this.scheduleEarlier(
+          Date.now() +
+            (snapshot.archiveInProgress ? 0 : ALARM_FALLBACK_RETRY_MS)
+        );
       }
       return snapshot;
     } finally {

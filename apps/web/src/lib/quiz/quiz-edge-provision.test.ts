@@ -78,7 +78,7 @@ describe('provisionQuizEdgeRooms', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('calls prepare_quiz_edge_rooms_v2 and POSTs to /api/quiz/admin/init-rooms', async () => {
+  it('calls prepare_quiz_edge_rooms_v3 and POSTs to /api/quiz/admin/init-rooms', async () => {
     process.env.QUIZ_EDGE_WORKER_URL = 'https://quiz-edge.example.com/';
     process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = 'coord-secret-xyz';
     expect(isQuizEdgeProvisioningConfigured()).toBe(true);
@@ -99,7 +99,7 @@ describe('provisionQuizEdgeRooms', () => {
     });
 
     expect(result).toEqual({ ok: true, roomCount: 2 });
-    expect(rpc).toHaveBeenCalledWith('prepare_quiz_edge_rooms_v2', {
+    expect(rpc).toHaveBeenCalledWith('prepare_quiz_edge_rooms_v3', {
       p_event_id: 'evt-1',
       p_expected_room_count: 2,
       p_merchant_id: 'merch-1',
@@ -112,6 +112,66 @@ describe('provisionQuizEdgeRooms', () => {
       'Bearer coord-secret-xyz'
     );
     expect(JSON.parse(init.body as string)).toEqual(validPayload);
+  });
+
+  it('passes only the database-pinned manifest through room initialization', async () => {
+    process.env.QUIZ_EDGE_WORKER_URL = 'https://quiz-edge.example.com';
+    process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = 'coord-secret';
+    const config = {
+      ...validPayload.config,
+      admissionSettlementVersion: 'v2_edge_manifest',
+      mode: 'live',
+      maxEntrants: 400,
+      deviceCap: 1,
+      expectedRoomIds: validPayload.roomIds,
+    };
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ data: { ...validPayload, config }, error: null });
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(Response.json({ ok: true, roomCount: 2 }));
+    await provisionQuizEdgeRooms({
+      eventId: 'evt-1',
+      merchantId: 'merch-1',
+      expectedRoomCount: 2,
+      fetchImpl,
+      supabase: { rpc },
+      admissionSettlementVersion: 'v2_edge_manifest',
+    });
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).config).toEqual(config);
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      'prepare_quiz_edge_rooms_v3',
+      'prepare_quiz_edge_rooms_v3',
+    ]);
+  });
+
+  it('rejects a manifest payload missing its entrant cap before contacting the worker', async () => {
+    process.env.QUIZ_EDGE_WORKER_URL = 'https://quiz-edge.example.com';
+    process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = 'coord-secret';
+    const config = {
+      ...validPayload.config,
+      mode: 'live',
+      deviceCap: 1,
+      admissionSettlementVersion: 'v2_edge_manifest',
+      expectedRoomIds: validPayload.roomIds,
+    };
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ data: { ...validPayload, config }, error: null });
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(Response.json({ ok: true, roomCount: 2 }));
+    const result = await provisionQuizEdgeRooms({
+      eventId: 'evt-1',
+      merchantId: 'merch-1',
+      expectedRoomCount: 2,
+      fetchImpl,
+      supabase: { rpc },
+      admissionSettlementVersion: 'v2_edge_manifest',
+    });
+    expect(result.ok).toBe(false);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('returns QUIZ_BACKEND_MODE_LOCKED when RPC raises QZ060', async () => {
@@ -236,7 +296,7 @@ describe('provisionQuizEdgeRooms', () => {
 
     let draftBackendMode: 'postgres' | 'edge_rooms' = 'postgres';
     const rpc = vi.fn().mockImplementation(async (fn: string) => {
-      if (fn === 'prepare_quiz_edge_rooms_v2') {
+      if (fn === 'prepare_quiz_edge_rooms_v3') {
         draftBackendMode = 'edge_rooms';
         return { data: validPayload, error: null };
       }
@@ -300,7 +360,7 @@ describe('provisionQuizEdgeRooms', () => {
       .fn()
       .mockImplementation(
         async (fn: string, rpcArgs?: Record<string, unknown>) => {
-          if (fn === 'prepare_quiz_edge_rooms_v2') {
+          if (fn === 'prepare_quiz_edge_rooms_v3') {
             const count = Number(rpcArgs?.p_expected_room_count ?? 2);
             dbExpectedRoomCount = count;
             return {
@@ -351,7 +411,7 @@ describe('provisionQuizEdgeRooms', () => {
     await aInFlight;
     expect(dbExpectedRoomCount).toBe(4);
 
-    // B overlaps with 8 rooms: prepare_quiz_edge_rooms_v2 overwrites DB to 8,
+    // B overlaps with 8 rooms: prepare_quiz_edge_rooms_v3 overwrites DB to 8,
     // then Worker rejects B with 409 QUIZ_PROVISIONING_IN_PROGRESS.
     const resB = await provisionQuizEdgeRooms({
       eventId: 'evt-1',
@@ -426,7 +486,7 @@ describe('provisionQuizEdgeRooms', () => {
     });
   });
 
-  it('forwards launchConfig parameters to prepare_quiz_edge_rooms_v2', async () => {
+  it('forwards launchConfig parameters to prepare_quiz_edge_rooms_v3', async () => {
     process.env.QUIZ_EDGE_WORKER_URL = 'https://quiz-edge.example.com';
     process.env.QUIZ_INTERNAL_COORDINATOR_SECRET = 'coord-secret-xyz';
 
@@ -456,7 +516,7 @@ describe('provisionQuizEdgeRooms', () => {
     });
 
     expect(result).toEqual({ ok: true, roomCount: 2 });
-    expect(rpc).toHaveBeenCalledWith('prepare_quiz_edge_rooms_v2', {
+    expect(rpc).toHaveBeenCalledWith('prepare_quiz_edge_rooms_v3', {
       p_ends_at: '2026-11-22T10:05:00.000Z',
       p_event_id: 'evt-1',
       p_expected_room_count: 2,

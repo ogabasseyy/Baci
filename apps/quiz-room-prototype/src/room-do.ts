@@ -1,3 +1,4 @@
+import type { ArchiveAttempt } from './archive-ranking';
 import {
   computeAttemptBundleChecksumSha256,
   type PackedMessageWithMetrics,
@@ -30,7 +31,13 @@ import {
   md5Hex,
   quizAnswerKeyHash,
   sha256Hex,
+  utf8ByteLength,
 } from './crypto';
+import {
+  ARCHIVE_PAGE_SIZE,
+  type ArchiveProgress,
+  initialArchiveProgress,
+} from './room-archive';
 import { resolveRoomInitializeTransition } from './room-init-lifecycle';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
@@ -539,6 +546,68 @@ export class QuizRoomEngine {
 
   getNextAlarmMs(): number | null {
     return this.storage.getAlarm();
+  }
+
+  async getSealedArchivePage(
+    cursor: string
+  ): Promise<(ArchiveAttempt & { bundle: QuizAttemptBundle })[] | null> {
+    if (!this.getSealManifest()?.archiveEvent) return null;
+    const config = this.requireConfigSync();
+    const rows = this.storage.exec<
+      AttemptRow & { blocked: number; deleted: number }
+    >(
+      `SELECT a.attempt_id,a.customer_id,a.admission_id,a.user_id,a.device_hash,a.leaderboard_username,
+          a.attempt_number,a.rules_version,a.integrity_tier,a.app_version,a.platform,a.start_request_id,
+          a.started_at_ms,a.submitted_at_ms,a.close_reason,a.score,a.status,f.blocked,f.deleted
+       FROM room_attempts a JOIN archive_flags f USING(attempt_id) WHERE a.attempt_id>? ORDER BY a.attempt_id LIMIT ?`,
+      cursor,
+      ARCHIVE_PAGE_SIZE
+    ).rows;
+    const result = [];
+    let pageBytes = 0;
+    for (const row of rows) {
+      const { answerRows } = this.readAttemptAndAnswersSync(row);
+      const archived = {
+        attemptId: row.attempt_id,
+        customerId: row.customer_id,
+        userId: row.user_id,
+        merchantId: config.merchantId,
+        leaderboardUsername: row.leaderboard_username,
+        status: row.status,
+        score: row.score,
+        elapsedMs:
+          (row.submitted_at_ms ?? row.started_at_ms) - row.started_at_ms,
+        submittedAtMs: row.submitted_at_ms,
+        totalQuestions: config.questionCount,
+        blocked: !!row.blocked,
+        deleted: !!row.deleted,
+        bundle: await this.finalizeBundleChecksum(row, answerRows, config),
+      };
+      const bytes = utf8ByteLength(JSON.stringify(archived)) + 1;
+      if (result.length && pageBytes + bytes > 1024 * 1024) break;
+      result.push(archived);
+      pageBytes += bytes;
+    }
+    return result;
+  }
+
+  getArchiveProgress(): ArchiveProgress {
+    return (
+      this.readMetaSync<ArchiveProgress>('archive_progress') ??
+      initialArchiveProgress
+    );
+  }
+  recordArchiveProgress(progress: ArchiveProgress) {
+    if (progress.parts > this.getArchiveProgress().parts)
+      this.writeMetaSync('archive_progress', progress);
+  }
+
+  recordArchiveReceipt(
+    receipt: NonNullable<QuizRoomSealManifest['archive']>
+  ): void {
+    const seal = this.getSealManifest();
+    if (!seal?.archiveEvent) throw new Error('Missing v2 seal');
+    this.writeMetaSync('seal_manifest', { ...seal, archive: receipt });
   }
 
   getSealManifest(): QuizRoomSealManifest | null {
@@ -1638,6 +1707,19 @@ export class QuizRoomEngine {
   private async flushPendingBatchesSerialized(
     nowMs: number
   ): Promise<PackedMessageWithMetrics[]> {
+    const config = this.readMetaSync<QuizEventConfig>('config');
+    if (config?.admissionSettlementVersion === 'v2_edge_manifest') {
+      this.storage.transactionSync(() => {
+        this.storage.exec('DELETE FROM room_outbox');
+        const alarm = this.getAlarmStateSync(config);
+        if (alarm.nextFlushTickMs !== null) {
+          const next = { ...alarm, nextFlushTickMs: null };
+          this.writeAlarmStateSync(next);
+          this.scheduleNextAlarmSync(config, next);
+        }
+      });
+      return [];
+    }
     const pendingRaw = this.storage.transactionSync(() => {
       const config = this.readMetaSync<QuizEventConfig>('config');
       if (!config)
@@ -2014,6 +2096,16 @@ export class QuizRoomEngine {
       }
 
       const alarmState = this.getAlarmStateSync(config);
+      if (
+        alarmState.sealed &&
+        (alarmState.persistedCloseAtMs !== persistedCloseAtMs ||
+          alarmState.sealMode !== mode)
+      )
+        throw new QuizRoomError(
+          'QUIZ_SEAL_CONFLICT',
+          'Conflicting concurrent seal',
+          409
+        );
       const effectiveCloseMs =
         mode === 'scheduled_ends_at' ? config.endsAtMs : persistedCloseAtMs;
       const closeReason: QuizAttemptCloseReason =
@@ -2143,6 +2235,9 @@ export class QuizRoomEngine {
     );
 
     const manifest: QuizRoomSealManifest = {
+      ...(prep.admissionSettlementVersion === 'v2_edge_manifest'
+        ? { archiveEvent: { merchantId: prep.merchantId, mode: prep.mode } }
+        : {}),
       eventId: prep.eventId,
       roomId: this.roomId,
       persistedCloseAtMs,
@@ -2155,10 +2250,34 @@ export class QuizRoomEngine {
       roomChecksumSha256,
     };
 
-    this.storage.transactionSync(() => {
+    return this.storage.transactionSync(() => {
+      const prior = this.getSealManifest();
+      if (prior) return prior;
+      if (prep.admissionSettlementVersion === 'v2_edge_manifest') {
+        this.storage.exec(
+          'CREATE TABLE IF NOT EXISTS archive_flags(attempt_id TEXT PRIMARY KEY,blocked INTEGER NOT NULL,deleted INTEGER NOT NULL)'
+        );
+        const rows = this.storage.exec<{
+          attempt_id: string;
+          customer_id: string;
+        }>('SELECT attempt_id,customer_id FROM room_attempts').rows;
+        for (const row of rows)
+          this.storage.exec(
+            'INSERT OR REPLACE INTO archive_flags VALUES(?,?,?)',
+            row.attempt_id,
+            Number(
+              this.controlState.isAttemptBlocked(
+                prep.eventId,
+                row.attempt_id,
+                row.customer_id
+              ) || this.controlState.isAttemptDisqualified(row.attempt_id)
+            ),
+            Number(this.controlState.isCustomerDeleted(row.customer_id))
+          );
+      }
       this.writeMetaSync('seal_manifest', manifest);
+      return manifest;
     });
-    return manifest;
   }
 
   /**
@@ -2369,6 +2488,7 @@ export class QuizRoomEngine {
     if (
       !alarmState.sealed ||
       !sealManifest ||
+      (!!sealManifest.archiveEvent && !sealManifest.archive) ||
       unackedBatches > 0 ||
       alarmState.retentionExpiresAtMs === null
     ) {

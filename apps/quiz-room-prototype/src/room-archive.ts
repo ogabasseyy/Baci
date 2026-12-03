@@ -1,0 +1,110 @@
+import type { ArchiveAttempt } from './archive-ranking';
+import type { QuizRoomSealManifest } from './contracts';
+import { hmacSha256Base64Url, sha256Hex } from './crypto';
+
+type Seal = Pick<
+  QuizRoomSealManifest,
+  'eventId' | 'roomId' | 'attemptCount' | 'roomChecksumSha256'
+>;
+interface ArchiveBucket {
+  get(key: string): Promise<{ text(): Promise<string> } | null>;
+  put(key: string, value: string, options: R2PutOptions): Promise<unknown>;
+}
+export const ARCHIVE_PAGE_SIZE = 32;
+export interface ArchiveReceipt {
+  archiveKey: string;
+  archiveSha256: string;
+  signature: string;
+}
+export interface ArchiveProgress {
+  parts: number;
+  count: number;
+  cursor: string;
+  lastHash: string | null;
+}
+export const initialArchiveProgress: ArchiveProgress = {
+  parts: 0,
+  count: 0,
+  cursor: '',
+  lastHash: null,
+};
+
+export function archiveSignaturePayload(
+  seal: Seal,
+  key: string,
+  checksum: string
+) {
+  return JSON.stringify([
+    seal.eventId,
+    seal.roomId,
+    seal.attemptCount,
+    seal.roomChecksumSha256,
+    key,
+    checksum,
+  ]);
+}
+function archiveKey(seal: Seal) {
+  return `quiz-archive/v2/${encodeURIComponent(seal.eventId)}/${encodeURIComponent(seal.roomId)}.ndjson`;
+}
+export function archivePartKey(key: string, part: number) {
+  return `${key}.parts/${part}.ndjson`;
+}
+async function writeVerified(bucket: ArchiveBucket, key: string, body: string) {
+  const checksum = await sha256Hex(body);
+  await bucket.put(key, body, {
+    onlyIf: { etagDoesNotMatch: '*' },
+    sha256: checksum,
+  });
+  const stored = await bucket.get(key);
+  if (!stored || (await sha256Hex(await stored.text())) !== checksum)
+    throw new Error('Room archive checksum mismatch');
+  return checksum;
+}
+export async function writeArchivePart(
+  bucket: ArchiveBucket,
+  seal: Seal,
+  progress: ArchiveProgress,
+  rows: readonly ArchiveAttempt[]
+): Promise<ArchiveProgress> {
+  if (!rows.length || rows.length > ARCHIVE_PAGE_SIZE)
+    throw new Error('Invalid archive page');
+  const part = progress.parts + 1;
+  const body = [
+    JSON.stringify({ previous: progress.lastHash }),
+    ...rows.map((r) => JSON.stringify(r)),
+    '',
+  ].join('\n');
+  const lastHash = await writeVerified(
+    bucket,
+    archivePartKey(archiveKey(seal), part),
+    body
+  );
+  return {
+    parts: part,
+    count: progress.count + rows.length,
+    cursor: rows[rows.length - 1]?.attemptId ?? progress.cursor,
+    lastHash,
+  };
+}
+export async function finishRoomArchive(
+  bucket: ArchiveBucket,
+  secret: string,
+  seal: Seal,
+  progress: ArchiveProgress
+): Promise<ArchiveReceipt> {
+  if (!secret || progress.count !== seal.attemptCount)
+    throw new Error('Room archive seal mismatch');
+  const key = archiveKey(seal);
+  const body = progress.count
+    ? `${JSON.stringify({ parts: progress.parts, count: progress.count, lastHash: progress.lastHash })}\n`
+    : '';
+  const archiveSha256 = await writeVerified(bucket, key, body);
+  return {
+    archiveKey: key,
+    archiveSha256,
+    signature: await hmacSha256Base64Url(
+      archiveSignaturePayload(seal, key, archiveSha256),
+      secret
+    ),
+  };
+}

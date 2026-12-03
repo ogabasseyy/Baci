@@ -131,6 +131,7 @@ export async function launchMerchantQuizDraftV2(args: {
     const edgeOutcome = await prepareEdgeRoomsBeforeLaunch({
       eventId: input.eventId,
       expectedRoomCount,
+      admissionSettlementVersion: input.admissionSettlementVersion,
       launchConfig: {
         endsAt: timing.endsAt,
         maxAttempts: input.maxAttempts,
@@ -179,6 +180,7 @@ export async function launchMerchantQuizDraftV2(args: {
         ? await resolveLateEdgeLaunchFallback({
             eventId: input.eventId,
             expectedRoomCount,
+            admissionSettlementVersion: input.admissionSettlementVersion,
             merchantId,
             raceLabel: 'live',
             supabase,
@@ -264,6 +266,7 @@ export async function launchMerchantQuizDraftV2(args: {
     const fallback = await resolveLateEdgeLaunchFallback({
       eventId: input.eventId,
       expectedRoomCount,
+      admissionSettlementVersion: input.admissionSettlementVersion,
       merchantId,
       raceLabel: 'test-mode',
       supabase,

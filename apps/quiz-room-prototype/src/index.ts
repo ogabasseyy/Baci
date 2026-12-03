@@ -1,5 +1,8 @@
 /// <reference path="../.wrangler-types/worker-configuration.d.ts" />
 import { DurableObject } from 'cloudflare:workers';
+import { type ArchiveRetry, continueArchiveSettlement } from './archive-alarm';
+import { ArchiveSettlement } from './archive-settlement';
+import { archiveWorkerServices } from './archive-worker-services';
 import type {
   QuizAdmissionTicket,
   QuizAttemptBundle,
@@ -52,6 +55,7 @@ import {
   type OriginWinnerAwardPayload,
   ResultShardEngine,
 } from './result-shard';
+import { finishRoomArchive, writeArchivePart } from './room-archive';
 import { QuizRoomEngine } from './room-do';
 import {
   type CloudflareDoStorageLike,
@@ -88,6 +92,8 @@ interface WorkerEnv extends QuizEventsKvEnv {
   RESULT_SHARD: DurableObjectNamespace<ResultShardDO>;
   EVENT_COORDINATOR: DurableObjectNamespace<EventCoordinatorDO>;
   DEMO_STATE: DurableObjectNamespace<DemoStateDO>;
+  QUIZ_ARCHIVE_SIGNING_SECRET?: string;
+  QUIZ_ARCHIVE_R2?: R2Bucket;
   QUIZ_BATCH_QUEUE?: Queue<QuizPackedQueueMessage>;
   QUIZ_TICKET_SECRET?: string;
   QUIZ_JWT_SECRET?: string;
@@ -399,12 +405,48 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
           const snapshot = (await csRes.json()) as QuizControlStateSnapshot;
           this.controlState.applySnapshot(snapshot);
         }
-        return jsonResponse(
-          await this.engine.seal(body.persistedCloseAtMs, body.mode, {
+        const manifest = await this.engine.seal(
+          body.persistedCloseAtMs,
+          body.mode,
+          {
             eventId: body.eventId,
             endsAtMs: body.endsAtMs,
-          })
+          }
         );
+        if (manifest.archive) return jsonResponse(manifest);
+        if (!manifest.archiveEvent) return jsonResponse(manifest);
+        const bucket = this.env.QUIZ_ARCHIVE_R2;
+        const secret = this.env.QUIZ_ARCHIVE_SIGNING_SECRET;
+        if (!bucket || !secret)
+          throw new QuizRoomError(
+            'QUIZ_ARCHIVE_UNAVAILABLE',
+            'Room archive unavailable',
+            503
+          );
+        let progress = this.engine.getArchiveProgress();
+        for (let i = 0; i < 8 && progress.count < manifest.attemptCount; i++) {
+          const rows = await this.engine.getSealedArchivePage(progress.cursor);
+          if (!rows?.length) throw new Error('Sealed archive page missing');
+          progress = await writeArchivePart(bucket, manifest, progress, rows);
+          this.engine.recordArchiveProgress(progress);
+        }
+        if (progress.count < manifest.attemptCount)
+          return jsonResponse(
+            {
+              archiveInProgress: true,
+              archivedAttemptCount: progress.count,
+              attemptCount: manifest.attemptCount,
+            },
+            202
+          );
+        const archive = await finishRoomArchive(
+          bucket,
+          secret,
+          manifest,
+          progress
+        );
+        this.engine.recordArchiveReceipt(archive);
+        return jsonResponse({ ...manifest, archive });
       }
       if (
         request.method === 'POST' &&
@@ -810,6 +852,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
 }
 
 export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
+  private readonly archive: ArchiveSettlement;
   private readonly engine: EventCoordinatorEngine;
   private readonly alarmController: CoordinatorAlarmController;
   private readonly eventsSnapshotWriter: CoordinatorEventsSnapshotWriter;
@@ -819,6 +862,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
     const adapter = new CloudflareSqlStorageAdapter(
       ctx.storage as unknown as CloudflareDoStorageLike
     );
+    this.archive = new ArchiveSettlement(adapter);
     this.engine = new EventCoordinatorEngine({
       storage: adapter,
       roomClient: {
@@ -839,6 +883,13 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
               endsAtMs,
             }),
           });
+          if (res.status === 202) {
+            const pending =
+              (await res.json()) as import('./coordinator').RoomArchivePending;
+            if (pending?.archiveInProgress !== true)
+              throw new Error('Invalid archive continuation');
+            return pending;
+          }
           if (!res.ok) {
             throw new QuizRoomError(
               'QUIZ_ROOM_SEAL_FAILED',
@@ -893,6 +944,38 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
                 502
               );
             }
+            if (manifest.archive) {
+              const archiveRes = await fetch(
+                new URL('record_quiz_room_archive_v2', sealUrl),
+                {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${env.QUIZ_BATCH_WORKER_JWT}`,
+                    apikey: env.SUPABASE_ANON_KEY ?? env.QUIZ_BATCH_WORKER_JWT,
+                  },
+                  body: JSON.stringify({
+                    p_event_id: eventId,
+                    p_room_id: roomId,
+                    p_room_checksum_sha256: manifest.roomChecksumSha256,
+                    p_archive_key: manifest.archive.archiveKey,
+                    p_archive_sha256: manifest.archive.archiveSha256,
+                    p_attempt_count: manifest.attemptCount,
+                    p_seal_signature: manifest.archive.signature,
+                  }),
+                }
+              );
+              if (!archiveRes.ok)
+                throw new QuizRoomError(
+                  'QUIZ_ARCHIVE_PERSIST_FAILED',
+                  'Failed to persist room archive seal',
+                  502
+                );
+            }
+          }
+          if (manifest.archive) {
+            this.archive.record(manifest);
+            await this.alarmController.scheduleEarlier(Date.now());
           }
           return manifest;
         },
@@ -911,6 +994,40 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
 
   async alarm(): Promise<void> {
     await this.alarmController.runAlarm();
+    const archiveEvent = this.archive.pendingEvent();
+    if (archiveEvent) {
+      const snapshot = await this.engine.getSnapshot(archiveEvent);
+      if (snapshot.allRoomsSealed) {
+        await continueArchiveSettlement({
+          clock: Date.now,
+          pending: () => !!this.archive.pendingEvent(),
+          loadRetry: () => this.ctx.storage.get<ArchiveRetry>('archive-retry'),
+          saveRetry: async (value) => {
+            if (value) {
+              await this.ctx.storage.put('archive-retry', value);
+              console.warn(
+                '[EventCoordinatorDO] Archive settlement awaiting retry',
+                { eventId: archiveEvent, ...value }
+              );
+            } else await this.ctx.storage.delete('archive-retry');
+          },
+          schedule: (at) => this.alarmController.scheduleEarlier(at),
+          step: async () => {
+            const deps = archiveWorkerServices(
+              this.env,
+              getShardCount(this.env),
+              (name) => getWeurStub(this.env.RESULT_SHARD, name)
+            );
+            const cancelled = Boolean(
+              this.engine.getControlState(archiveEvent)?.cancelledEvents[
+                archiveEvent
+              ]
+            );
+            await this.archive.advance({ ...snapshot, cancelled }, deps);
+          },
+        });
+      }
+    }
     const { nextExpiryMs } = this.engine.purgeExpiredPrivacyState(Date.now());
     if (nextExpiryMs !== null) {
       const currentAlarm = await this.ctx.storage.getAlarm();
@@ -1034,6 +1151,16 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             404
           );
         }
+        const published = this.archive.publishedEvent(eventId);
+        if (published)
+          return jsonResponse({
+            ...snapshot,
+            privacyRevision: (snapshot.privacyRevision ?? 0) + 1,
+            publishedEvents: {
+              ...snapshot.publishedEvents,
+              [eventId]: published,
+            },
+          });
         return jsonResponse(snapshot);
       }
       if (

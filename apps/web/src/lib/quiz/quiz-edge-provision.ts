@@ -27,6 +27,12 @@ const edgeProvisionPayloadSchema = z.object({
     merchantId: z.string().min(1),
     mode: z.enum(['test', 'live']),
     contractVersion: z.literal(2),
+    admissionSettlementVersion: z
+      .enum(['v1_pg_admissions', 'v2_edge_manifest'])
+      .optional(),
+    expectedRoomIds: z.array(z.string().min(1)).min(1).max(256).optional(),
+    deviceCap: z.number().int().positive().optional(),
+    maxEntrants: z.number().int().positive().nullable().optional(),
     rulesVersion: z.string().min(1),
     questionCount: z.number().int().positive(),
     timePerQuestionSeconds: z.number().int().positive(),
@@ -64,6 +70,7 @@ export interface QuizEdgeProvisionSupabase {
   }>;
 }
 
+export type QuizSettlementVersion = 'v1_pg_admissions' | 'v2_edge_manifest';
 export interface QuizEdgeLaunchConfig {
   endsAt: string;
   maxAttempts: number;
@@ -156,6 +163,7 @@ function mapPrepareRpcError(code?: string): QuizEdgeProvisionResult {
 export async function provisionQuizEdgeRooms(args: {
   eventId: string;
   expectedRoomCount: number;
+  admissionSettlementVersion?: QuizSettlementVersion;
   fetchImpl?: typeof fetch;
   launchConfig?: QuizEdgeLaunchConfig;
   merchantId: string;
@@ -175,6 +183,9 @@ export async function provisionQuizEdgeRooms(args: {
   const rpcArgs: Record<string, unknown> = {
     p_event_id: args.eventId,
     p_expected_room_count: args.expectedRoomCount,
+    ...(args.admissionSettlementVersion && {
+      p_admission_settlement_version: args.admissionSettlementVersion,
+    }),
     p_merchant_id: args.merchantId,
     ...(args.launchConfig
       ? {
@@ -191,28 +202,42 @@ export async function provisionQuizEdgeRooms(args: {
   };
 
   const { data, error } = await args.supabase.rpc(
-    'prepare_quiz_edge_rooms_v2',
+    'prepare_quiz_edge_rooms_v3',
     rpcArgs
   );
   if (error) {
     logger.error({
       code: error.code,
-      event: 'prepare_quiz_edge_rooms_v2_failed',
+      event: 'prepare_quiz_edge_rooms_v3_failed',
       eventId: args.eventId,
       merchantId: args.merchantId,
-      message: 'prepare_quiz_edge_rooms_v2 RPC failed',
+      message: 'prepare_quiz_edge_rooms_v3 RPC failed',
     });
     return mapPrepareRpcError(error.code);
   }
 
   const parsed = edgeProvisionPayloadSchema.safeParse(data);
-  if (!parsed.success) {
+  const pinValid =
+    parsed.success &&
+    (parsed.data.config.admissionSettlementVersion ?? 'v1_pg_admissions') ===
+      (args.admissionSettlementVersion ?? 'v1_pg_admissions') &&
+    (parsed.data.config.admissionSettlementVersion !== 'v2_edge_manifest' ||
+      (parsed.data.config.mode === 'live' &&
+        parsed.data.config.deviceCap === 1 &&
+        parsed.data.config.maxEntrants !== undefined &&
+        parsed.data.config.eventId === args.eventId &&
+        parsed.data.config.merchantId === args.merchantId &&
+        parsed.data.roomIds.length === args.expectedRoomCount &&
+        new Set(parsed.data.roomIds).size === parsed.data.roomIds.length &&
+        JSON.stringify(parsed.data.config.expectedRoomIds) ===
+          JSON.stringify(parsed.data.roomIds)));
+  if (!parsed.success || !pinValid) {
     logger.error({
-      event: 'prepare_quiz_edge_rooms_v2_invalid_payload',
+      event: 'prepare_quiz_edge_rooms_v3_invalid_payload',
       eventId: args.eventId,
-      issues: parsed.error.issues,
+      issues: parsed.success ? [] : parsed.error.issues,
       merchantId: args.merchantId,
-      message: 'prepare_quiz_edge_rooms_v2 returned an invalid payload',
+      message: 'prepare_quiz_edge_rooms_v3 returned an invalid payload',
     });
     const rolledBack = await rollbackQuizEdgeDraftBackendMode(args);
     return {

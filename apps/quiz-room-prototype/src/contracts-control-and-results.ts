@@ -18,6 +18,7 @@ export interface QuizControlStateSnapshot {
         publishedAtMs: number;
         eventStatus: 'completed' | 'cancelled';
         manifestChecksumSha256?: string;
+        publicationVersion?: string;
       }
     >
   >;

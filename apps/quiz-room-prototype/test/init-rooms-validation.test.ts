@@ -61,6 +61,30 @@ function expectInvalid(payload: unknown, messagePattern: RegExp) {
 }
 
 describe('parseInitRoomsPayload', () => {
+  it('preserves the v2 settlement pin and rejects room set drift', () => {
+    const pin = {
+      admissionSettlementVersion: 'v2_edge_manifest',
+      expectedRoomIds: ['evt-1:room-0000', 'evt-1:room-0001'],
+      deviceCap: 1,
+      maxEntrants: 77,
+    };
+    expect(
+      parseInitRoomsPayload(makeValidPayload({ config: pin })).config
+    ).toMatchObject(pin);
+    expectInvalid(
+      makeValidPayload({
+        config: { ...pin, expectedRoomIds: ['evt-1:room-0000'] },
+      }),
+      /manifest/i
+    );
+    expectInvalid(
+      makeValidPayload({
+        config: { ...pin, admissionSettlementVersion: 'typo' },
+      }),
+      /settlement/i
+    );
+  });
+
   it('parses a valid payload, trims/dedupes roomIds, and preserves optional numeric fields', () => {
     const parsed = parseInitRoomsPayload(
       makeValidPayload({

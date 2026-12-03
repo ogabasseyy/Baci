@@ -16,6 +16,7 @@ import { ResultShardPersistence } from './result-shard-persistence';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
 export interface PublishedShardEventMetadata {
+  publicationVersion?: string;
   eventId: string;
   merchantId: string;
   mode: QuizMode;
@@ -66,6 +67,7 @@ export interface ResultShardHooks {
 }
 
 interface ShardResultRow extends SqlRow {
+  publication_version: string | null;
   event_id: string;
   attempt_id: string;
   merchant_id: string;
@@ -153,6 +155,7 @@ export class ResultShardEngine {
         submitted_at_ms INTEGER NOT NULL,
         total_time_seconds REAL NOT NULL,
         has_award INTEGER NOT NULL DEFAULT 0,
+        publication_version TEXT,
         retention_expires_at_ms INTEGER NOT NULL,
         PRIMARY KEY (event_id, attempt_id)
       ) WITHOUT ROWID;
@@ -163,6 +166,13 @@ export class ResultShardEngine {
       CREATE INDEX IF NOT EXISTS idx_shard_results_attempt
         ON shard_results(attempt_id);
     `);
+    const columns = this.storage.exec<{ name: string }>(
+      "SELECT name FROM pragma_table_info('shard_results')"
+    ).rows;
+    if (!columns.some((c) => c.name === 'publication_version'))
+      this.storage.exec(
+        'ALTER TABLE shard_results ADD COLUMN publication_version TEXT'
+      );
     this.persistence.ensureProgressSchemaSync();
     this.schemaInitialized = true;
   }
@@ -222,6 +232,16 @@ export class ResultShardEngine {
     const publishMetadata = options.publishMetadata ?? true;
     this.storage.transactionSync(() => {
       this.ensureSchemaSync();
+      const prior = this.storage.exec<{ version: string | null }>(
+        "SELECT json_extract(metadata_json,'$.publicationVersion') AS version FROM shard_published_events WHERE event_id=?",
+        eventMeta.eventId
+      ).rows[0]?.version;
+      if (prior && prior !== eventMeta.publicationVersion)
+        throw new QuizRoomError(
+          'QUIZ_PUBLICATION_VERSION_CONFLICT',
+          'Result publication version conflict',
+          409
+        );
       if (publishMetadata) {
         this.storage.exec(
           `INSERT INTO shard_published_events (event_id, metadata_json)
@@ -237,9 +257,10 @@ export class ResultShardEngine {
           `INSERT INTO shard_results (
             event_id, attempt_id, merchant_id, user_id, customer_id,
             leaderboard_username, rank, score, total_questions, attempt_status,
-            submitted_at_ms, total_time_seconds, has_award, retention_expires_at_ms
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            submitted_at_ms, total_time_seconds, has_award, retention_expires_at_ms, publication_version
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(event_id, attempt_id) DO UPDATE SET
+            publication_version = excluded.publication_version,
             rank = excluded.rank,
             score = excluded.score,
             attempt_status = excluded.attempt_status,
@@ -258,7 +279,8 @@ export class ResultShardEngine {
           r.submittedAtMs,
           r.totalTimeSeconds,
           r.hasAward ? 1 : 0,
-          r.retentionExpiresAtMs
+          r.retentionExpiresAtMs,
+          eventMeta.publicationVersion ?? null
         );
       }
     });
@@ -389,7 +411,11 @@ export class ResultShardEngine {
       };
     }
 
-    if (!eventMeta || !committed) {
+    if (
+      !eventMeta ||
+      !committed ||
+      committed.publicationVersion !== eventMeta.publicationVersion
+    ) {
       return {
         attemptId: row.attempt_id,
         availability: 'pending',
@@ -401,6 +427,12 @@ export class ResultShardEngine {
       };
     }
 
+    if ((row.publication_version ?? undefined) !== eventMeta.publicationVersion)
+      return {
+        attemptId: row.attempt_id,
+        availability: 'unavailable',
+        reason: 'not_found',
+      };
     if (
       nowMs >= row.retention_expires_at_ms ||
       (typeof eventMeta.retentionExpiresAtMs === 'number' &&
@@ -541,7 +573,10 @@ export class ResultShardEngine {
     // Gate reads on the shared coordinator commit marker (also reflects live
     // regulatory readiness and post-publication revocations).
     const committed = this.controlState.getPublishedEvent(params.eventId);
-    if (!committed) {
+    if (
+      !committed ||
+      committed.publicationVersion !== eventMeta.publicationVersion
+    ) {
       return {
         status: 'live_hidden',
         entries: [],
@@ -559,9 +594,10 @@ export class ResultShardEngine {
     }
 
     const callerRows = this.storage.exec<ShardResultRow>(
-      `SELECT * FROM shard_results WHERE event_id = ? AND user_id = ? ORDER BY rank ASC LIMIT 1`,
+      `SELECT * FROM shard_results WHERE event_id = ? AND user_id = ? AND publication_version IS ? ORDER BY rank ASC LIMIT 1`,
       params.eventId,
-      params.callerUserId
+      params.callerUserId,
+      eventMeta.publicationVersion ?? null
     ).rows;
     const callerRow = callerRows[0];
     const resolvedCustomerId =

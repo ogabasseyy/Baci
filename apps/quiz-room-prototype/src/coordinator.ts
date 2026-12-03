@@ -19,6 +19,12 @@ import {
 import { sha256Hex } from './crypto';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
+export interface RoomArchivePending {
+  archiveInProgress: true;
+  archivedAttemptCount: number;
+  attemptCount: number;
+}
+
 export interface CoordinatorRoomClient {
   sealRoom(params: {
     eventId: string;
@@ -26,7 +32,7 @@ export interface CoordinatorRoomClient {
     persistedCloseAtMs: number;
     mode: QuizRoomSealMode;
     endsAtMs: number;
-  }): Promise<QuizRoomSealManifest>;
+  }): Promise<QuizRoomSealManifest | RoomArchivePending>;
 }
 
 export interface CoordinatorStateSnapshot {
@@ -41,6 +47,7 @@ export interface CoordinatorStateSnapshot {
   totalAnswers: number;
   totalBatches: number;
   manifestChecksumSha256: string | null;
+  archiveInProgress?: boolean;
   pendingRoomIds: readonly string[];
   failedRooms: Readonly<Record<string, string>>;
 }
@@ -426,11 +433,15 @@ export class EventCoordinatorEngine {
         endsAtMs: meta.ends_at_ms,
         persistedCloseAtMs,
         sealMode: (meta.seal_mode as QuizRoomSealMode | null) ?? mode,
-        pendingRoomIds: pendingRows.slice(0, limit).map((r) => r.room_id),
+        pendingRooms: (pendingRows.some((r) => r.status !== 'retry')
+          ? pendingRows.filter((r) => r.status !== 'retry')
+          : pendingRows
+        ).slice(0, limit),
       };
     });
 
-    for (const roomId of prep.pendingRoomIds) {
+    for (const room of prep.pendingRooms) {
+      const roomId = room.room_id;
       try {
         const manifest = await this.roomClient.sealRoom({
           eventId: params.eventId,
@@ -439,6 +450,30 @@ export class EventCoordinatorEngine {
           mode: prep.sealMode,
           endsAtMs: prep.endsAtMs,
         });
+        if ('archiveInProgress' in manifest) {
+          const before = room.manifest_json
+            ? (JSON.parse(room.manifest_json) as RoomArchivePending)
+            : null;
+          if (
+            manifest.archiveInProgress !== true ||
+            !Number.isSafeInteger(manifest.archivedAttemptCount) ||
+            !Number.isSafeInteger(manifest.attemptCount) ||
+            manifest.archivedAttemptCount <=
+              (before?.archivedAttemptCount ?? 0) ||
+            manifest.archivedAttemptCount >= manifest.attemptCount ||
+            (before && before.attemptCount !== manifest.attemptCount)
+          )
+            throw new Error('Room archive checkpoint made no valid progress');
+          this.storage.exec(
+            `UPDATE coordinator_room_seals SET status='archiving',manifest_json=?,last_error=NULL,attempts=attempts+1
+             WHERE event_id=? AND room_id=? AND attempts=? AND status<>'sealed'`,
+            JSON.stringify(manifest),
+            params.eventId,
+            roomId,
+            room.attempts
+          );
+          continue;
+        }
         this.storage.transactionSync(() => {
           this.storage.exec(
             `UPDATE coordinator_room_seals
@@ -456,10 +491,11 @@ export class EventCoordinatorEngine {
           this.storage.exec(
             `UPDATE coordinator_room_seals
              SET status = 'retry', last_error = ?, attempts = attempts + 1
-             WHERE event_id = ? AND room_id = ? AND status <> 'sealed'`,
+             WHERE event_id = ? AND room_id = ? AND status <> 'sealed' AND attempts = ?`,
             message,
             params.eventId,
-            roomId
+            roomId,
+            room.attempts
           );
         });
       }
@@ -548,6 +584,9 @@ export class EventCoordinatorEngine {
       totalAnswers,
       totalBatches,
       manifestChecksumSha256,
+      ...(rows.some((r) => r.status === 'archiving')
+        ? { archiveInProgress: true }
+        : {}),
       pendingRoomIds,
       failedRooms,
     };

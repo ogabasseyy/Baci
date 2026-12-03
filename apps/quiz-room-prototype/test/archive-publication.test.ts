@@ -1,0 +1,407 @@
+import { expect, it, vi } from 'vitest';
+import type { ArchiveAttempt } from '../src/archive-ranking';
+import { ArchiveSettlement } from '../src/archive-settlement';
+import type { QuizRoomSealManifest } from '../src/contracts';
+import {
+  createEmptyControlState,
+  QuizControlStateStore,
+} from '../src/control-state';
+import {
+  type MaterializeShardsPayload,
+  orchestrateMaterializeShards,
+} from '../src/materialize-shards-orchestrator';
+import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
+import {
+  type PublishedShardEventMetadata,
+  ResultShardEngine,
+} from '../src/result-shard';
+import {
+  ARCHIVE_PAGE_SIZE,
+  finishRoomArchive,
+  initialArchiveProgress,
+  writeArchivePart,
+} from '../src/room-archive';
+import { signBearerJwt } from '../src/ticket';
+
+vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
+const { default: worker } = await import('../src/index');
+
+it('waits for an empty room, resumes interrupted dual writes, and publishes compact rank 700 on both authenticated GET routes', async () => {
+  const db = new NodeSqliteAdapter(':memory:');
+  const job = new ArchiveSettlement(db);
+  const storage = new Map<string, string>();
+  const bucket = {
+    async put(key: string, value: string) {
+      if (!storage.has(key)) storage.set(key, value);
+    },
+    async get(key: string) {
+      const value = storage.get(key);
+      return value === undefined ? null : { text: async () => value };
+    },
+  };
+  const now = Date.now();
+  const eventId = 'event';
+  const version = 'a'.repeat(64);
+  const snapshot = {
+    eventId,
+    endsAtMs: now,
+    expectedRoomIds: ['room-a', 'room-b'],
+    manifestChecksumSha256: version,
+    allRoomsSealed: false,
+  };
+  const secret = 'archive-key';
+  const makeSeal = async (roomId: string, rows: ArchiveAttempt[]) => {
+    const seal: QuizRoomSealManifest = {
+      eventId,
+      roomId,
+      persistedCloseAtMs: now,
+      eventStatus: 'completed',
+      sealMode: 'persisted_close',
+      attemptCount: rows.length,
+      answerCount: 0,
+      batchIds: [],
+      batchCount: 0,
+      roomChecksumSha256: 'b'.repeat(64),
+      archiveEvent: { mode: 'live', merchantId: 'm' },
+    };
+    let progress = initialArchiveProgress;
+    for (let i = 0; i < rows.length; i += ARCHIVE_PAGE_SIZE)
+      progress = await writeArchivePart(
+        bucket,
+        seal,
+        progress,
+        rows.slice(i, i + ARCHIVE_PAGE_SIZE)
+      );
+    return {
+      ...seal,
+      archive: await finishRoomArchive(bucket, secret, seal, progress),
+    };
+  };
+  const rows = Array.from({ length: 701 }, (_, index) => ({
+    attemptId: `a${index + 1}`,
+    customerId: `c${index + 1}`,
+    userId: `u${index + 1}`,
+    merchantId: 'm',
+    leaderboardUsername: `Player ${index}`,
+    status: 'submitted',
+    score: 701 - index,
+    elapsedMs: 100,
+    submittedAtMs: now,
+    blocked: false,
+    deleted: false,
+    totalQuestions: 701,
+  }));
+  job.record(await makeSeal('room-a', rows));
+  const control = new QuizControlStateStore({
+    ...createEmptyControlState(now, 1),
+    publishedEvents: {
+      event: {
+        publishedAtMs: now,
+        eventStatus: 'completed',
+        publicationVersion: 'wrong',
+      },
+    },
+  });
+  const shards = new Map<string, ResultShardEngine>();
+  const getShard = (name: string) => {
+    let shard = shards.get(name);
+    if (!shard) {
+      shard = new ResultShardEngine({
+        storage: new NodeSqliteAdapter(':memory:'),
+        controlState: control,
+        shardIndex: 0,
+      });
+      shards.set(name, shard);
+    }
+    return shard;
+  };
+  let shouldInterrupt = true;
+  let awards = 0;
+  const deps = {
+    secret,
+    shards: 1,
+    read: async (key: string) => {
+      const body = storage.get(key);
+      if (body === undefined) throw new Error('Missing test archive');
+      return body;
+    },
+    rpc: async (name: string, body: Record<string, unknown>) => {
+      const candidates = body.p_candidates as ArchiveAttempt[];
+      if (name === 'read_quiz_edge_exclusions_v3') {
+        expect(body).not.toHaveProperty('p_candidates');
+        if (body.p_after_key === null)
+          return {
+            blockedAttemptIds: [],
+            deletedCustomerIds: [],
+            blockedCustomerIds: [],
+            suppressedAttemptIds: [],
+            nextCursor: 'part-two',
+          };
+        expect(body.p_after_key).toBe('part-two');
+        return {
+          blockedAttemptIds: ['a700'],
+          deletedCustomerIds: [],
+          blockedCustomerIds: [],
+          suppressedAttemptIds: [],
+          nextCursor: null,
+        };
+      }
+      expect(name).toBe('settle_quiz_edge_candidates_v3');
+      expect(candidates).toHaveLength(500);
+      awards++;
+      return {
+        committed: true,
+        excludedAttemptIds: [],
+        awardAttemptIds: ['a1'],
+      };
+    },
+    materialize: async (payload: MaterializeShardsPayload) => {
+      await orchestrateMaterializeShards(payload, {
+        shardCount: 1,
+        materializeShard: async (name, meta, records) => {
+          if (
+            shouldInterrupt &&
+            name === 'event:shard:0' &&
+            records.some((r) => r.attemptId === 'a701')
+          ) {
+            shouldInterrupt = false;
+            throw new Error('Injected interruption');
+          }
+          getShard(name).materializeResultsBatch(meta, records);
+        },
+      });
+    },
+    metadata: async (n: number, meta: PublishedShardEventMetadata) =>
+      getShard(`event:shard:${n}`).materializeResultsBatch(meta, []),
+  };
+  const get = async (path: string) => {
+    const jwt = await signBearerJwt(
+      {
+        sub: 'u701',
+        customerId: 'c701',
+        merchantId: 'm',
+        exp: Math.floor(now / 1000) + 3600,
+      },
+      'jwt-secret'
+    );
+    const env = {
+      QUIZ_JWT_SECRET: 'jwt-secret',
+      RESULT_SHARD_COUNT: '1',
+      RESULT_SHARD: {
+        idFromName: (name: string) => name,
+        get: (name: string) => ({
+          fetch: async (url: string, init: RequestInit) => {
+            const body = JSON.parse(String(init.body));
+            return Response.json(
+              url.endsWith('/internal/result')
+                ? await getShard(name).getAttemptResult(body)
+                : await getShard(name).getPublishedLeaderboard(body)
+            );
+          },
+        }),
+      },
+    };
+    const response = await worker.fetch(
+      new Request(`https://quiz.test${path}`, {
+        headers: { authorization: `Bearer ${jwt}` },
+      }),
+      env as never
+    );
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  await job.advance(snapshot, deps);
+  expect(awards).toBe(0);
+  expect(shards.size).toBe(0);
+  job.record(await makeSeal('room-b', []));
+  snapshot.allRoomsSealed = true;
+  for (let i = 0; i < 90 && shouldInterrupt; i++) {
+    try {
+      await job.advance(snapshot, deps);
+    } catch (e) {
+      expect((e as Error).message).toBe('Injected interruption');
+    }
+  }
+  expect(shouldInterrupt).toBe(false);
+  expect(job.committedVersion(eventId)).toBeNull();
+  expect(await get('/api/quiz/attempts/a701/result')).toMatchObject({
+    availability: 'pending',
+  });
+  expect(await get('/api/quiz/leaderboard?eventId=event')).toMatchObject({
+    status: 'live_hidden',
+  });
+  const resumed = new ArchiveSettlement(db);
+  for (let i = 0; i < 10 && resumed.pendingEvent(); i++)
+    await resumed.advance(snapshot, deps);
+  expect(resumed.committedVersion(eventId)).toBe(version);
+  control.applySnapshot({
+    ...createEmptyControlState(now + 1, 2),
+    publishedEvents: {
+      event: {
+        eventStatus: 'completed',
+        publishedAtMs: now,
+        publicationVersion: version,
+      },
+    },
+  });
+  expect(await get('/api/quiz/attempts/a701/result')).toMatchObject({
+    availability: 'final',
+    rank: 700,
+  });
+  expect(await get('/api/quiz/leaderboard?eventId=event')).toMatchObject({
+    status: 'published',
+    participantCount: 700,
+    currentPlayer: { rank: 700 },
+  });
+  expect(awards).toBe(1);
+  db.close();
+});
+
+it('publishes cancellation without requesting awards when the event is cancelled after its room seals', async () => {
+  const db = new NodeSqliteAdapter(':memory:');
+  const job = new ArchiveSettlement(db);
+  let body = '';
+  const bucket = {
+    async put(_key: string, value: string) {
+      body = value;
+    },
+    async get() {
+      return { text: async () => body };
+    },
+  };
+  const seal: QuizRoomSealManifest = {
+    roomId: 'empty',
+    eventId: 'event',
+    persistedCloseAtMs: Date.now(),
+    eventStatus: 'completed',
+    sealMode: 'scheduled_ends_at',
+    attemptCount: 0,
+    answerCount: 0,
+    batchIds: [],
+    batchCount: 0,
+    roomChecksumSha256: 'b'.repeat(64),
+    archiveEvent: { merchantId: 'm', mode: 'live' },
+  };
+  job.record({
+    ...seal,
+    archive: await finishRoomArchive(
+      bucket,
+      'key',
+      seal,
+      initialArchiveProgress
+    ),
+  });
+  const metadata = vi.fn();
+  const rpc = vi.fn().mockRejectedValue(new Error('Unexpected award request'));
+  const snapshot = {
+    eventId: 'event',
+    expectedRoomIds: ['empty'],
+    endsAtMs: seal.persistedCloseAtMs,
+    allRoomsSealed: true,
+    manifestChecksumSha256: 'a'.repeat(64),
+    cancelled: true,
+  };
+  const deps = {
+    secret: 'key',
+    shards: 1,
+    read: async () => body,
+    rpc,
+    metadata,
+    materialize: vi.fn(),
+  };
+  for (let n = 0; n < 10 && job.pendingEvent(); n++)
+    await job.advance(snapshot, deps);
+  expect(rpc).not.toHaveBeenCalled();
+  expect(job.publishedEvent('event')).toMatchObject({
+    eventStatus: 'cancelled',
+    publicationVersion: snapshot.manifestChecksumSha256,
+  });
+  expect(metadata).toHaveBeenCalledOnce();
+  db.close();
+});
+
+it('returns HTTP 202 after eight archived parts and finishes the ninth from the durable cursor', async () => {
+  const { QuizRoomDO } = await import('../src/index');
+  const seal: QuizRoomSealManifest = {
+    roomId: 'r',
+    eventId: 'e',
+    persistedCloseAtMs: 1,
+    eventStatus: 'completed',
+    sealMode: 'scheduled_ends_at',
+    attemptCount: 9,
+    answerCount: 0,
+    batchIds: [],
+    batchCount: 0,
+    roomChecksumSha256: 'a'.repeat(64),
+    archiveEvent: { merchantId: 'm', mode: 'live' },
+  };
+  let progress = initialArchiveProgress;
+  const parts = new Map<string, string>();
+  const pages = vi.fn(async (cursor: string) => [
+    { attemptId: String(Number(cursor) + 1) },
+  ]);
+  const doWithCheckpoint = () => {
+    const room = Object.create(QuizRoomDO.prototype) as InstanceType<
+      typeof QuizRoomDO
+    >;
+    Object.assign(room, {
+      env: {
+        QUIZ_ARCHIVE_SIGNING_SECRET: 's',
+        QUIZ_ARCHIVE_R2: {
+          async put(key: string, body: string) {
+            if (!parts.has(key)) parts.set(key, body);
+          },
+          async get(key: string) {
+            return { text: async () => parts.get(key) ?? '' };
+          },
+        },
+      },
+      engine: {
+        seal: async () => seal,
+        getArchiveProgress: () => progress,
+        getSealedArchivePage: pages,
+        recordArchiveProgress: (next: typeof progress) => {
+          progress = next;
+        },
+        recordArchiveReceipt: (value: QuizRoomSealManifest['archive']) => {
+          seal.archive = value;
+        },
+      },
+    });
+    return room;
+  };
+  const request = () =>
+    new Request('https://room.internal/internal/seal', {
+      method: 'POST',
+      body: JSON.stringify({
+        eventId: 'e',
+        endsAtMs: 1,
+        persistedCloseAtMs: 1,
+        mode: 'scheduled_ends_at',
+      }),
+    });
+  const pending = await doWithCheckpoint().fetch(request());
+  expect(pending.status).toBe(202);
+  expect(await pending.json()).toMatchObject({
+    archiveInProgress: true,
+    archivedAttemptCount: 8,
+    attemptCount: 9,
+  });
+  const done = await doWithCheckpoint().fetch(request());
+  expect(done.status).toBe(200);
+  expect(await done.json()).toMatchObject({
+    attemptCount: 9,
+    archive: { archiveSha256: expect.any(String) },
+  });
+  expect(pages.mock.calls.map(([cursor]) => cursor)).toEqual([
+    '',
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+    '7',
+    '8',
+  ]);
+});

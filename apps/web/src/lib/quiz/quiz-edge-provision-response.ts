@@ -111,13 +111,13 @@ export async function handleInitRoomsWorkerResponse(args: {
   // Postgres after Worker commit so an overlapping losing activation (which
   // received 409 without rolling back) cannot leave a stale room count in DB.
   const { error: confirmError } = await args.supabase.rpc(
-    'prepare_quiz_edge_rooms_v2',
+    'prepare_quiz_edge_rooms_v3',
     args.rpcArgs
   );
   if (confirmError && confirmError.code !== 'QZ061') {
     logger.error({
       code: confirmError.code,
-      event: 'prepare_quiz_edge_rooms_v2_confirm_failed',
+      event: 'prepare_quiz_edge_rooms_v3_confirm_failed',
       eventId: args.eventId,
       merchantId: args.merchantId,
       message:

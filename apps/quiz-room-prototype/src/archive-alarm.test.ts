@@ -1,0 +1,43 @@
+import { expect, it, vi } from 'vitest';
+import { type ArchiveRetry, continueArchiveSettlement } from './archive-alarm';
+
+it('continues successful pages immediately and preserves the failed-page deadline across unrelated wakeups', async () => {
+  let now = 10000;
+  let remaining = 10;
+  let fail = true;
+  let retry: ArchiveRetry | undefined;
+  const times: number[] = [];
+  const step = vi.fn(async () => {
+    if (fail) throw new Error('R2 unavailable');
+    remaining--;
+  });
+  const deps = {
+    clock: () => now,
+    pending: () => remaining > 0,
+    step,
+    loadRetry: async () => retry,
+    saveRetry: async (value: ArchiveRetry | undefined) => {
+      retry = value;
+    },
+    schedule: async (at: number) => {
+      times.push(at);
+    },
+  };
+  await continueArchiveSettlement(deps);
+  expect(times.at(-1)).toBe(11000);
+  now = 10001;
+  await continueArchiveSettlement(deps);
+  expect(step).toHaveBeenCalledTimes(1);
+  now = 11000;
+  await continueArchiveSettlement(deps);
+  expect(times.at(-1)).toBe(13000);
+  now = 13000;
+  fail = false;
+  await continueArchiveSettlement(deps);
+  expect(remaining).toBe(6);
+  expect(times.at(-1)).toBe(now);
+  expect(retry).toBeUndefined();
+  fail = true;
+  await continueArchiveSettlement(deps);
+  expect(times.at(-1)).toBe(14000);
+});

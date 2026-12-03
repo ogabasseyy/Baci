@@ -4,6 +4,9 @@
   "compatibility_date": "2026-07-29",
   "compatibility_flags": ["nodejs_compat"],
   "kv_namespaces": [{ "binding": "QUIZ_EDGE_CONFIG_KV" }],
+  "r2_buckets": [
+    { "binding": "QUIZ_ARCHIVE_R2", "bucket_name": "baci-quiz-archive-stage1" }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "QUIZ_ROOM", "class_name": "QuizRoomDO" },

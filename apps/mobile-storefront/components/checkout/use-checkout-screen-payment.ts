@@ -27,6 +27,10 @@ export function useCheckoutScreenPayment({
   isAuthenticated,
   items,
   merchant,
+  merchantId: legacyMerchantId,
+  podEligible: legacyPodEligible,
+  podLoading: legacyPodLoading,
+  podReasonMessage: legacyPodReasonMessage,
   podScope,
   step,
   subtotal,
@@ -47,7 +51,11 @@ export function useCheckoutScreenPayment({
     country?: string | null;
     payout_currency?: string | null;
   } | null;
-  podScope: {
+  merchantId?: string | null;
+  podEligible?: boolean;
+  podLoading?: boolean;
+  podReasonMessage?: string | null;
+  podScope?: {
     podEligible?: boolean;
     podLoading?: boolean;
     podReasonMessage?: string | null;
@@ -56,8 +64,10 @@ export function useCheckoutScreenPayment({
   subtotal: number;
   userId?: string;
 }) {
-  const { podEligible, podLoading, podReasonMessage } = podScope;
-  const merchantId = merchant?.id;
+  const podEligible = podScope?.podEligible ?? legacyPodEligible;
+  const podLoading = podScope?.podLoading ?? legacyPodLoading;
+  const podReasonMessage = podScope?.podReasonMessage ?? legacyPodReasonMessage;
+  const merchantId = merchant?.id ?? legacyMerchantId;
   const merchantSlug = merchant?.slug;
   const merchantCountry = merchant?.country;
   const currency = merchant?.payout_currency;
@@ -80,8 +90,9 @@ export function useCheckoutScreenPayment({
     items: shouldCheckDestination ? items : [],
   });
 
-  const resolvedPodLoading =
-    Boolean(podLoading) || (shouldCheckDestination && destinationPod.loading);
+  const resolvedPodLoading = shouldCheckDestination
+    ? Boolean(podLoading) || destinationPod.loading
+    : podLoading;
   const resolvedPodEligible = shouldCheckDestination
     ? !destinationPod.loading &&
       !destinationPod.failed &&

@@ -6,8 +6,8 @@ import type { PaidOrderAmendmentStatus } from '@/schemas/order-amendment-documen
 interface FinalizeAccountDocumentInput {
   bundle: ReturnType<typeof buildStorefrontAccountDocumentBundle>;
   orderNumber: string;
-  documentNumber?: number;
-  amendment?: PaidOrderAmendmentStatus;
+  documentNumber?: number | null;
+  amendment?: PaidOrderAmendmentStatus | null;
   merchantSlug: string;
   trustProfile?: MerchantTrustProfileDraft | null;
   includeReceiptPolicyLinks?: boolean;

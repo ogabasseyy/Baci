@@ -1,4 +1,7 @@
 builder-auth.usebaci.com {
+	log {
+		output discard
+	}
 	@broker path /.well-known/openid-configuration /.well-known/oauth-authorization-server /auth /token /jwks /token/revocation /session/end /interaction/* /upstream/callback
 	handle @broker {
 		reverse_proxy 127.0.0.1:18791 {
@@ -8,9 +11,15 @@ builder-auth.usebaci.com {
 	handle {
 		respond 404
 	}
+	handle_errors {
+		respond "Service unavailable" 503
+	}
 }
 
 builder-mcp.usebaci.com {
+	log {
+		output discard
+	}
 	@mcp path /builder/mcp /.well-known/oauth-protected-resource/builder/mcp
 	@owner {
 		method GET HEAD
@@ -38,9 +47,15 @@ builder-mcp.usebaci.com {
 	handle {
 		respond 404
 	}
+	handle_errors {
+		respond "Service unavailable" 503
+	}
 }
 
 builder-output-origin.usebaci.com {
+	log {
+		output discard
+	}
 	@output {
 		method GET HEAD
 		path_regexp output ^/resource/[a-f0-9]{64}/
@@ -56,5 +71,8 @@ builder-output-origin.usebaci.com {
 	}
 	handle {
 		respond 404
+	}
+	handle_errors {
+		respond "Service unavailable" 503
 	}
 }

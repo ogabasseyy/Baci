@@ -4,6 +4,9 @@
 }
 
 https://builder-runner.baci.internal:18795 {
+	log {
+		output discard
+	}
 	bind 127.0.0.1
 	tls /run/credentials/baci-builder-pilot-runner-tls.service/runner.crt /run/credentials/baci-builder-pilot-runner-tls.service/runner.key
 	@runner {
@@ -20,5 +23,8 @@ https://builder-runner.baci.internal:18795 {
 	}
 	handle {
 		respond 404
+	}
+	handle_errors {
+		respond "Service unavailable" 503
 	}
 }

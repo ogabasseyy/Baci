@@ -109,8 +109,7 @@ Use the [shared receipt and invoice styles](../../packages/shared/src/receipt/re
 
 | Surface | Entry point | Verification scope |
 | --- | --- | --- |
-| Ogabassey homepage | [Home tab](../../apps/mobile-storefront/app/(tabs)/index.tsx) and [homepage intro](../../apps/mobile-storefront/components/home/OgabasseyHomeIntro.tsx) | Light and dark intro, branded search entry, and sustainability note above the existing catalog feed. Tests cover the production electronics template and the handoff to native search. |
-
+| Ogabassey homepage | [Home tab](<../../apps/mobile-storefront/app/(tabs)/index.tsx>) and [homepage intro](../../apps/mobile-storefront/components/home/OgabasseyHomeIntro.tsx) | Verify light and dark themes, branded search, and the two rows of service shortcuts at the top of Home. Check each shortcut target and the handoff to native search. |
 | Product detail | [Product route](<../../apps/mobile-storefront/app/product/[slug].tsx>) and [product controls](../../apps/mobile-storefront/components/product/) | Condition, SIM type and storage use the same pill treatment as web. Exercise thumbnails, colour swatches, unavailable combinations, pricing updates, sticky Add to Cart and the handoff to Cart. |
 | Browse, search and compare | Home search, category and product links, search results and comparison | Capture results, empty and loading states. Verify in-stock selection, filters, compare start and product navigation. |
 | Cart, checkout and post-purchase | Cart tab, checkout, payment return, order history, order detail, and [order tracking](../../apps/mobile-storefront/app/track-order/index.tsx) | Capture empty and populated cart and checkout states. Verify valid, missing, and expired tracking links. Use synthetic accounts, orders and payment references for actions that change state. |

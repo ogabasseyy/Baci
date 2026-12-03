@@ -176,3 +176,45 @@ it.each([
         : { method: 'pos', receiptReference: 'POS-123456' },
   });
 });
+
+it('starts the next quote with no payment method selected', async () => {
+  mocks.search.mockResolvedValue([
+    { id, kind: 'variant', label: 'Tecno Pop 20' },
+    { id: 'second', kind: 'variant', label: 'Tecno Pop 30' },
+  ]);
+  mocks.preview.mockImplementation(
+    async (_order, _line, item: { id: string }) => ({
+      previewId: `quote-${item.id}`,
+      beforeLine: { name: 'Tecno Pop 10', unitPriceMinor: 100000, quantity: 1 },
+      afterLine: { name: 'Replacement', unitPriceMinor: 120000, quantity: 1 },
+      beforeTotalMinor: 100000,
+      afterTotalMinor: 120000,
+      adjustmentMinor: 20000,
+      canRecordStaffTopUp: true,
+    })
+  );
+  showButton();
+  fireEvent.click(screen.getByRole('button', { name: 'Change items' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Tecno Pop 20' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Continue to payment/ })
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Payment method' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
+  expect(
+    screen.getByRole('button', { name: 'Payment method' })
+  ).toHaveTextContent('Cash');
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Back to replacement review' })
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Choose another replacement' })
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Tecno Pop 30' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Continue to payment/ })
+  );
+  expect(
+    screen.getByRole('button', { name: 'Payment method' })
+  ).toHaveTextContent('Choose payment method');
+});

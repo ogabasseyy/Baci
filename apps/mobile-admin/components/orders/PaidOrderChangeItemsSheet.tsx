@@ -110,7 +110,6 @@ export function PaidOrderChangeItemsSheet({
 
   const hasTopUp = (preview?.adjustmentMinor ?? 0) > 0;
   const isTopUpReview = hasTopUp && !showPayment;
-
   const inputStyle = paidOrderChangeInputStyle(colors);
   return (
     <AppSheetModal
@@ -206,6 +205,7 @@ export function PaidOrderChangeItemsSheet({
                   </Text>
                 )}
                 <PaidOrderChangePreview
+                  key={preview.previewId}
                   preview={preview}
                   section={
                     hasTopUp ? (showPayment ? 'payment' : 'comparison') : 'all'

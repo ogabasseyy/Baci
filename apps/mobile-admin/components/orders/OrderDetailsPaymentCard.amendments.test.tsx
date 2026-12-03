@@ -62,6 +62,9 @@ describe('OrderDetailsPaymentCard amendment summaries', () => {
     expect(screen.getByText('Net Paid').parentElement).toHaveTextContent(
       'Unavailable'
     );
+    expect(
+      screen.getByText('Recorded refunds exceed the amount paid.')
+    ).toBeInTheDocument();
   });
 
   it('shows gross paid, completed item-change refunds, and net paid', () => {

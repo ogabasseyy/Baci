@@ -39,6 +39,11 @@ export function OrderDetailsRefundSummary({
           {netPaid >= 0 ? formatPrice(netPaid) : 'Unavailable'}
         </Text>
       </View>
+      {netPaid < 0 && (
+        <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>
+          Recorded refunds exceed the amount paid.
+        </Text>
+      )}
     </>
   );
 }

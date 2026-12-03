@@ -16,11 +16,13 @@ vi.mock('react-native', async () => {
     Pressable: ({
       accessibilityLabel,
       accessibilityState,
+      accessibilityValue,
       children,
       onPress,
     }: {
       accessibilityLabel: string;
       accessibilityState: { expanded: boolean };
+      accessibilityValue: { text: string };
       children?: ReactNode;
       onPress: () => void;
     }) =>
@@ -29,6 +31,7 @@ vi.mock('react-native', async () => {
         {
           'aria-label': accessibilityLabel,
           'aria-expanded': accessibilityState.expanded,
+          'aria-description': accessibilityValue.text,
           onClick: onPress,
         },
         children
@@ -118,6 +121,10 @@ describe('OrderAuditTrailCard', () => {
     expect(screen.getByText(timestamp)).toBeInTheDocument();
 
     const refund = screen.getByRole('button', { name: 'Refund completed' });
+    expect(refund).toHaveAttribute(
+      'aria-description',
+      '−₦5,000, 2026-12-03T12:05:00Z'
+    );
     expect(refund).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('19275788')).not.toBeInTheDocument();
     fireEvent.click(refund);

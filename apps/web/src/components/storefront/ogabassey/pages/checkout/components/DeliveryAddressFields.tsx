@@ -170,6 +170,7 @@ export function DeliveryAddressFields({
                   id="checkout-delivery-state"
                   name="deliveryState"
                   autoComplete="address-level1"
+                  data-ph-block
                   value={newAddressState}
                   onChange={(event) =>
                     editLocality(onStateChange, event.target.value)

@@ -1,6 +1,6 @@
 // What a checkout recording may carry from payment and delivery pieces. Values
 // here are synthetic; see replay-exposure.test-support for the recorder's rules.
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -42,9 +42,18 @@ describe('checkout pieces in a recording', () => {
     const qr = document.body.querySelector('img');
 
     expect(
-      findReplayExposures(document.body, ['SecretDepositAddress123'])
+      findReplayExposures(document.body, [
+        'SecretDepositAddress123',
+        'REF-CRYPTO-001',
+      ])
     ).toEqual([]);
     expect(isMarkedReplayBlocked(qr)).toBe(true);
+    expect(
+      isMarkedReplayBlocked(screen.getByText('SecretDepositAddress123'))
+    ).toBe(true);
+    expect(
+      isMarkedReplayBlocked(screen.getByText('Reference: REF-CRYPTO-001'))
+    ).toBe(true);
   });
 
   it('keeps a delivery state added from the shopper address out', () => {
@@ -71,6 +80,8 @@ describe('checkout pieces in a recording', () => {
 
     render(<DeliveryAddressFields {...props} />);
 
-    expect(findReplayExposures(document.body, ['SecretState'])).toEqual([]);
+    expect(
+      findReplayExposures(document.body, ['SecretState', 'Lagos'])
+    ).toEqual([]);
   });
 });

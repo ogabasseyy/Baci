@@ -109,7 +109,10 @@ export function CryptoPaymentModal({
               Recipient Address
             </p>
             <div className="relative group">
-              <div className="w-full bg-gray-50 border border-gray-200 rounded-xl py-3 pl-3 pr-12 font-mono text-xs text-gray-600 break-all">
+              <div
+                data-ph-block
+                className="w-full bg-gray-50 border border-gray-200 rounded-xl py-3 pl-3 pr-12 font-mono text-xs text-gray-600 break-all"
+              >
                 {data.address}
               </div>
               <button
@@ -157,7 +160,7 @@ export function CryptoPaymentModal({
           </div>
 
           {/* Reference */}
-          <div className="text-center text-xs text-gray-400">
+          <div data-ph-block className="text-center text-xs text-gray-400">
             Reference: {data.reference}
           </div>
 

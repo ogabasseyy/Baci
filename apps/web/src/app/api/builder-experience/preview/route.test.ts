@@ -49,6 +49,19 @@ const statusRequest = () =>
     'https://builder-mcp.usebaci.com/api/builder-experience/preview?merchantId=10000000-0000-4000-8000-000000000001&bindingId=20000000-0000-4000-8000-000000000001'
   );
 
+const launchRequest = () =>
+  new NextRequest(
+    'https://builder-mcp.usebaci.com/api/builder-experience/preview',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        merchantId: '10000000-0000-4000-8000-000000000001',
+        buildId: '20000000-0000-4000-8000-000000000001',
+        routeId: 'home',
+      }),
+    }
+  );
+
 it('GET never launches; uninstalled POST503; installed POST calls owner-scoped runtime', async () => {
   const body = {
     merchantId: '10000000-0000-4000-8000-000000000001',
@@ -139,6 +152,40 @@ it.each([
     expect(merchant.rpc).not.toHaveBeenCalled();
   } finally {
     cleanup?.();
+  }
+});
+
+it('refuses pilot launch when the runtime lacks the pilot owner fence', async () => {
+  vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
+  const createPreviewLaunch = vi.fn();
+  const cleanup = installExperienceOwnerRuntime({ createPreviewLaunch });
+  try {
+    expect((await POST(launchRequest())).status).toBe(503);
+    expect(createPreviewLaunch).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+  }
+});
+
+it('checks pilot owner scope before launch', async () => {
+  vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
+  const createPreviewLaunch = vi.fn(async () => ({ launchRef: 'private-ref' }));
+  const assertPreviewScope = vi.fn(() => {
+    throw Error('NOT_FOUND');
+  });
+  const cleanup = installExperienceOwnerRuntime({
+    createPreviewLaunch,
+    assertPreviewScope,
+  });
+  try {
+    expect((await POST(launchRequest())).status).toBe(403);
+    expect(assertPreviewScope).toHaveBeenCalledWith(
+      '10000000-0000-4000-8000-000000000001',
+      'owner'
+    );
+    expect(createPreviewLaunch).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
   }
 });
 

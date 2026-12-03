@@ -69,6 +69,7 @@ class InstallOriginKeyTest(unittest.TestCase):
             SYNTHETIC_VALUE[:-1] + b"=",
             SYNTHETIC_VALUE + b"\n\n",
             SYNTHETIC_VALUE + b"\r\n",
+            SYNTHETIC_VALUE + b"\n" + b"extra data" * 20,
         ):
             with self.subTest(value=value):
                 with self.assertRaisesRegex(SystemExit, "Invalid pilot origin key format"):

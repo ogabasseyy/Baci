@@ -76,7 +76,10 @@ export async function POST(request: NextRequest) {
       { status: 401, headers }
     );
   const runtime = getExperienceOwnerRuntime();
-  if (!runtime)
+  if (
+    !runtime ||
+    (process.env.BUILDER_PRIVATE_PILOT === '1' && !runtime.assertPreviewScope)
+  )
     return Response.json(
       { error: 'Private preview is not installed.' },
       { status: 503, headers }
@@ -92,6 +95,7 @@ export async function POST(request: NextRequest) {
       { status: 400, headers }
     );
   try {
+    runtime.assertPreviewScope?.(parsed.data.merchantId, data.user.id);
     const merchant = await getMerchantForApiRequest(supabase, data.user.id, {
       requestedMerchantId: parsed.data.merchantId,
     });

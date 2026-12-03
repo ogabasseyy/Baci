@@ -6,6 +6,7 @@ import sys
 
 if os.getuid() != 0:
     sys.exit("Pilot origin key installation requires root.")
+# The 45th byte makes any input beyond the key and optional newline invalid.
 value = sys.stdin.buffer.read(45)
 if value.endswith(b"\n"):
     value = value[:-1]

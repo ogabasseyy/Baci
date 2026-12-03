@@ -40,6 +40,7 @@ export type OrderAmendmentRefund = Pick<
   OrderAmendmentPayment,
   'id' | 'amount' | 'recordedAt'
 > & {
+  method?: OrderAmendmentPayment['method'] | 'Credit Direct';
   provider?: string;
   reference?: string;
 };

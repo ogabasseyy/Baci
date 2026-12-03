@@ -71,10 +71,11 @@ export function OrderAuditTrailCard({
       id: refund.id,
       title: 'Refund completed',
       timestamp: refund.recordedAt,
-      detail: 'Item change refund',
+      detail: refund.method ? 'Verified refund' : 'Item change refund',
       amount: -refund.amount,
       transactionDetails: [
         { label: 'Status', value: 'Completed' },
+        { label: 'Refund method', value: refund.method },
         { label: 'Refund provider', value: refund.provider },
         { label: 'Refund reference', value: refund.reference },
       ],

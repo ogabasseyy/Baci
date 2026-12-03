@@ -17,6 +17,7 @@ interface Transaction {
 const methodLabels = {
   bank_transfer: 'Bank transfer',
   cash: 'Cash',
+  credit_direct: 'Credit Direct',
   pos: 'POS',
 } as const;
 
@@ -51,15 +52,26 @@ export function getOrderAmendmentTransactions(transactions: Transaction[]) {
       amendment_payments.push({ ...entry, method: methodLabels[method] });
     } else if (
       transaction.transaction_type === 'refund' &&
-      (transaction.status === 'completed' ||
-        transaction.status === 'refunded') &&
-      typeof fields.paid_order_amendment_refund_id === 'string'
+      (transaction.status === 'completed' || transaction.status === 'refunded')
     ) {
-      amendment_refunds.push({
-        ...entry,
-        provider: transaction.gateway === 'paystack' ? 'Paystack' : undefined,
-        reference: transaction.gateway_reference?.trim() || undefined,
-      });
+      if (typeof fields.paid_order_amendment_refund_id === 'string') {
+        amendment_refunds.push({
+          ...entry,
+          provider: transaction.gateway === 'paystack' ? 'Paystack' : undefined,
+          reference: transaction.gateway_reference?.trim() || undefined,
+        });
+      } else if (typeof fields.verified_refund_evidence_id === 'string') {
+        const refundMethod = fields.method;
+        const knownMethod =
+          refundMethod === 'credit_direct' ||
+          refundMethod === 'bank_transfer' ||
+          refundMethod === 'cash' ||
+          refundMethod === 'pos';
+        amendment_refunds.push({
+          ...entry,
+          method: knownMethod ? methodLabels[refundMethod] : undefined,
+        });
+      }
     }
   }
 

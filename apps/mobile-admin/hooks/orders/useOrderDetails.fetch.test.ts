@@ -90,6 +90,19 @@ describe('fetchOrderById core details', () => {
           metadata: { paid_order_amendment_refund_id: 'refund-1' },
         },
         {
+          id: 'verified-refund',
+          gateway: 'credit_direct',
+          gateway_reference: 'verified-refund:merchant-evidence',
+          amount: 3,
+          transaction_type: 'refund',
+          status: 'completed',
+          created_at: '2026-12-03T12:10:00Z',
+          metadata: {
+            method: 'bank_transfer',
+            verified_refund_evidence_id: 'merchant-evidence',
+          },
+        },
+        {
           id: 'ordinary-refund',
           amount: 5,
           transaction_type: 'refund',
@@ -133,6 +146,12 @@ describe('fetchOrderById core details', () => {
             provider: 'Paystack',
             reference: '19275788',
           },
+          {
+            id: 'verified-refund',
+            amount: 3,
+            recordedAt: '2026-12-03T12:10:00Z',
+            method: 'Bank transfer',
+          },
         ],
         virtual_account: expect.objectContaining({
           account_name: 'Baci Store',
@@ -169,7 +188,7 @@ describe('fetchOrderById core details', () => {
         {
           method: 'or',
           args: [
-            'and(transaction_type.eq.payment,status.in.(success,completed)),and(transaction_type.eq.refund,status.in.(completed,refunded),metadata->>paid_order_amendment_refund_id.not.is.null)',
+            'and(transaction_type.eq.payment,status.in.(success,completed)),and(transaction_type.eq.refund,status.in.(completed,refunded),or(metadata->>paid_order_amendment_refund_id.not.is.null,metadata->>verified_refund_evidence_id.not.is.null))',
           ],
         },
       ])

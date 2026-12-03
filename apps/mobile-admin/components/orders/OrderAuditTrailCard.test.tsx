@@ -140,6 +140,31 @@ describe('OrderAuditTrailCard', () => {
     expect(screen.queryByText('Refund reference')).not.toBeInTheDocument();
   });
 
+  it('shows the merchant-verified refund method', () => {
+    render(
+      <OrderAuditTrailCard
+        colors={colors}
+        events={[]}
+        amendmentRefunds={[
+          {
+            id: 'verified-refund',
+            amount: 5000,
+            method: 'Bank transfer',
+            recordedAt: '2026-12-03T12:05:00Z',
+          },
+        ]}
+        formatDate={String}
+        isError={false}
+        isLoading={false}
+      />
+    );
+    expect(screen.getByText('Verified refund')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refund completed' }));
+    expect(screen.getByText('Refund method')).toBeInTheDocument();
+    expect(screen.getByText('Bank transfer')).toBeInTheDocument();
+    expect(screen.queryByText('Refund provider')).not.toBeInTheDocument();
+  });
+
   it('orders adjustment and audit rows by actual time across UTC offsets', () => {
     render(
       <OrderAuditTrailCard

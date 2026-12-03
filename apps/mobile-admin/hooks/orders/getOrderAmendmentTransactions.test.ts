@@ -57,3 +57,27 @@ it('ignores untagged initial payments and malformed amounts or metadata', () => 
     ])
   ).toEqual({ amendment_payments: [], amendment_refunds: [] });
 });
+
+it('labels verified refunds by their actual recorded method', () => {
+  const refund = {
+    amount: 5000,
+    created_at: '2026-12-03T12:04:00Z',
+    gateway: 'credit_direct',
+    gateway_reference: 'verified-refund:internal-evidence-id',
+    transaction_type: 'refund',
+    metadata: { verified_refund_evidence_id: 'evidence-id', method: 'pos' },
+  };
+  expect(
+    getOrderAmendmentTransactions([
+      { ...refund, id: 'completed-refund', status: 'completed' },
+      { ...refund, id: 'pending-refund', status: 'pending' },
+    ]).amendment_refunds
+  ).toEqual([
+    {
+      id: 'completed-refund',
+      amount: 5000,
+      method: 'POS',
+      recordedAt: '2026-12-03T12:04:00Z',
+    },
+  ]);
+});

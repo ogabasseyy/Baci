@@ -70,7 +70,7 @@ export async function fetchOrderById(
       .eq('order_id', orderId)
       .eq('merchant_id', merchantId)
       .or(
-        'and(transaction_type.eq.payment,status.in.(success,completed)),and(transaction_type.eq.refund,status.in.(completed,refunded),metadata->>paid_order_amendment_refund_id.not.is.null)'
+        'and(transaction_type.eq.payment,status.in.(success,completed)),and(transaction_type.eq.refund,status.in.(completed,refunded),or(metadata->>paid_order_amendment_refund_id.not.is.null,metadata->>verified_refund_evidence_id.not.is.null))'
       ),
     supabase
       .from('order_payment_accounts')

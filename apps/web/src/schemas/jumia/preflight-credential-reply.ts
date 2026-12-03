@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { jumiaPreflightProofRpcSchemas } from './preflight-proof-rpc';
 import { jumiaPreflightWorkerSchemas } from './preflight-worker';
 
+const { tokenExpiresAt: utcTimestamp } =
+  jumiaPreflightWorkerSchemas.claimScopeSchema.unwrap().shape;
+
 // Mirrors the protected reader projection, not the fields inside the envelope.
 export const jumiaPreflightCredentialReplySchema = z
   .strictObject({
@@ -17,8 +20,7 @@ export const jumiaPreflightCredentialReplySchema = z
       .string()
       .length(64)
       .regex(/^[a-f0-9]{64}$/),
-    tokenExpiresAt:
-      jumiaPreflightWorkerSchemas.claimScopeSchema.unwrap().shape
-        .tokenExpiresAt,
+    tokenExpiresAt: utcTimestamp,
+    scopeExpiresAt: utcTimestamp,
   })
   .readonly();

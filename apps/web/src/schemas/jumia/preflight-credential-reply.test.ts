@@ -6,6 +6,7 @@ const reply = {
   merchantId: 'a0000000-0000-4000-8000-000000000001',
   clientKeyHash: 'a'.repeat(64),
   tokenExpiresAt: '2030-01-01T00:15:00.123456+00:00',
+  scopeExpiresAt: '2030-01-01T00:00:15.123457+00:00',
 };
 
 it('accepts the exact frozen encrypted projection at the stored ciphertext limit', () => {
@@ -24,6 +25,8 @@ it.each([
   { clientKeyHash: 'A'.repeat(64) },
   { tokenExpiresAt: '2030-02-30T00:15:00.123456+00:00' },
   { tokenExpiresAt: '2030-01-01T00:15:00.1234567+00:00' },
+  { scopeExpiresAt: undefined },
+  { scopeExpiresAt: '2030-01-01T00:00:15.123457Z' },
   { refreshToken: 'synthetic' },
 ])('rejects a malformed wire projection %#', (changes) => {
   expect(

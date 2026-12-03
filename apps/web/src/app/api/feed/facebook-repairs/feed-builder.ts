@@ -1,3 +1,4 @@
+import { metaRepairFeed } from '@/config/meta-repair-feed';
 import { buildRepairQuoteFeedLink } from '@/lib/storefront-repairs/repair-quote-link';
 import type { RepairFeedItem } from '@/lib/storefront-repairs/repairs-feed-data';
 import { escapeXml } from '@/lib/xml-utils';
@@ -8,33 +9,43 @@ export interface RepairsFeedMerchant {
   logo_url?: string | null;
 }
 
-// Placeholder Google product taxonomy path for repair services. Meta treats
-// service-as-product listings as policy-gray — validate this feed in a Meta
-// Commerce Manager test catalog before pointing a live page at it.
-const REPAIRS_GOOGLE_PRODUCT_CATEGORY =
-  'Service > Repair & Installation Service';
-const META_TITLE_LIMIT = 150;
-const META_DESCRIPTION_MINIMUM = 30;
-const META_DESCRIPTION_LIMIT = 5000;
-const META_CUSTOM_LABEL_LIMIT = 100;
-
 function limitText(value: string, limit: number): string {
   return Array.from(value).slice(0, limit).join('').trimEnd();
 }
 
 function buildItemTitle(item: RepairFeedItem): string {
-  const service = [item.deviceBrand, item.deviceModel, item.serviceTypeName]
+  const { titleMax, deviceTitleReserve, gradeSeparator } = metaRepairFeed;
+  const device = [item.deviceBrand, item.deviceModel]
     .map((value) => value.trim())
     .filter(Boolean)
     .join(' ');
-  const quality = item.partQuality?.trim();
-  if (!quality || !service) {
-    return limitText(service || quality || '', META_TITLE_LIMIT);
+  const service = item.serviceTypeName.trim();
+  const quality = item.partQuality?.trim() || '';
+  const offer = [service, quality].filter(Boolean).join(gradeSeparator);
+  const title = [device, offer].filter(Boolean).join(' ');
+  if (Array.from(title).length <= titleMax) {
+    return title;
   }
 
-  // Reserve room for the full catalog grade when truncating the device and service.
-  const suffix = ` – ${limitText(quality, META_TITLE_LIMIT - 4)}`;
-  return `${limitText(service, META_TITLE_LIMIT - Array.from(suffix).length)}${suffix}`;
+  const deviceSpace = device
+    ? Math.min(Array.from(device).length, deviceTitleReserve) + 1
+    : 0;
+  const offerBudget = titleMax - deviceSpace;
+  const serviceBudget =
+    service && quality ? Math.floor(offerBudget / 2) : offerBudget;
+  const serviceTitle = limitText(service, serviceBudget);
+  const gradeBudget =
+    offerBudget -
+    Array.from(serviceTitle).length -
+    (serviceTitle && quality ? gradeSeparator.length : 0);
+  const offerTitle = [serviceTitle, limitText(quality, gradeBudget)]
+    .filter(Boolean)
+    .join(gradeSeparator);
+  const deviceBudget =
+    titleMax - Array.from(offerTitle).length - (offerTitle ? 1 : 0);
+  return [limitText(device, deviceBudget), offerTitle]
+    .filter(Boolean)
+    .join(' ');
 }
 
 function buildItemDescription(
@@ -44,7 +55,7 @@ function buildItemDescription(
 ): string {
   const description = limitText(
     item.description?.trim() || `${buildItemTitle(item)} from ${merchantName}.`,
-    META_DESCRIPTION_LIMIT
+    metaRepairFeed.descriptionMax
   );
   const amountMatches = description.matchAll(
     /\b(?:starting (?:at|from)|prices? (?:starts? (?:at|from)|from)|from)\s+(\p{Sc}|naira|[a-z]{1,3})?\s*(\d+(?:[.,]\d+)*)(?![\w:]|[.,]\d)\s*(\p{Sc}|naira\b|[a-z]{3}\b)?/giu
@@ -67,10 +78,10 @@ function buildItemDescription(
     item.isFromPrice && !hasStartingPriceNotice
       ? `Starting price. Final quote is confirmed after inspection. ${description}`
       : description;
-  if (Array.from(listingDescription).length < META_DESCRIPTION_MINIMUM) {
+  if (Array.from(listingDescription).length < metaRepairFeed.descriptionMin) {
     return `${listingDescription} View repair details and book online.`;
   }
-  return limitText(listingDescription, META_DESCRIPTION_LIMIT);
+  return limitText(listingDescription, metaRepairFeed.descriptionMax);
 }
 
 function resolveItemImage(
@@ -90,11 +101,11 @@ function buildItemXml(args: {
   const { currency, imageUrl, item, link, merchantName } = args;
   const brandLabel = limitText(
     item.deviceBrand.trim(),
-    META_CUSTOM_LABEL_LIMIT
+    metaRepairFeed.customLabelMax
   );
   const serviceLabel = limitText(
     item.serviceTypeName.trim(),
-    META_CUSTOM_LABEL_LIMIT
+    metaRepairFeed.customLabelMax
   );
 
   const lines = [
@@ -119,7 +130,7 @@ function buildItemXml(args: {
         ]
       : []),
     '        <g:condition>new</g:condition>',
-    `        <g:google_product_category>${escapeXml(REPAIRS_GOOGLE_PRODUCT_CATEGORY)}</g:google_product_category>`,
+    `        <g:google_product_category>${escapeXml(metaRepairFeed.googleProductCategory)}</g:google_product_category>`,
   ];
 
   return `    <item>\n${lines.join('\n')}\n    </item>`;

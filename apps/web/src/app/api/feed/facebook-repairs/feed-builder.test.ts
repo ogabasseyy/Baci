@@ -111,6 +111,7 @@ describe('generateRepairsFacebookFeed', () => {
     const description =
       /<g:description>([^<]+)<\/g:description>/.exec(xml)?.[1] ?? '';
     expect([...title]).toHaveLength(150);
+    expect(title).toContain('Screen Replacement');
     expect(title.endsWith(` – ${quality}`)).toBe(true);
     expect(description).toHaveLength(5000);
     expect(description.startsWith('Starting price.')).toBe(true);

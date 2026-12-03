@@ -17,6 +17,20 @@ const connection = {
 const token = 'synthetic-access-token';
 const tokenExpiry = () => Date.now() + 60_000;
 const fetchBoundary = vi.fn<typeof fetch>();
+const shop = {
+  id: 'shop-1',
+  name: 'Shop',
+  email: 'shop@example.test',
+  businessClients: [
+    {
+      name: 'Nigeria',
+      code: 'jumia-ng',
+      countryCode: 'NG',
+      status: 'active',
+      shortCode: 'NG',
+    },
+  ],
+};
 
 function ports(overrides?: Partial<RetainedDestinationShopsOptions>) {
   return {
@@ -40,22 +54,7 @@ describe('fixed retained destination shop attempt', () => {
   it('rejects a well-formed but oversized shops reply with no partial payload', async () => {
     fetchBoundary.mockResolvedValueOnce(
       Response.json({
-        shops: [
-          {
-            id: 'shop-1',
-            name: 'Shop',
-            email: 'shop@example.test',
-            businessClients: [
-              {
-                name: 'Nigeria',
-                code: 'jumia-ng',
-                countryCode: 'NG',
-                status: 'active',
-                shortCode: 'NG',
-              },
-            ],
-          },
-        ],
+        shops: [shop],
         extra: 'x'.repeat(1_048_576),
       })
     );
@@ -68,6 +67,32 @@ describe('fixed retained destination shop attempt', () => {
         ports()
       )
     ).rejects.toMatchObject({ phase: 'attempted', reason: 'malformed' });
+    expect(fetchBoundary).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    202, 204,
+  ])('treats HTTP %i as an attempted malformed shops response', async (status) => {
+    const response =
+      status === 202
+        ? Response.json({ shops: [shop] }, { status })
+        : new Response(null, { status });
+    fetchBoundary.mockResolvedValueOnce(response);
+    const options = ports();
+
+    await expect(
+      getJumiaRetainedDestinationShops(
+        connection,
+        token,
+        tokenExpiry(),
+        options
+      )
+    ).rejects.toMatchObject({
+      status: 502,
+      phase: 'attempted',
+      reason: 'malformed',
+    });
+    expect(options.reserveVendorSlot).toHaveBeenCalledTimes(1);
     expect(fetchBoundary).toHaveBeenCalledTimes(1);
   });
 

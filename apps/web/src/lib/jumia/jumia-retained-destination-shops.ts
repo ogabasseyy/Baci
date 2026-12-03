@@ -109,11 +109,13 @@ export async function getJumiaRetainedDestinationShops(
       },
     },
     async (response) => {
+      // Only HTTP 200 can carry a complete shops payload. Unexpected 2xx
+      // responses are malformed, as are other retained response-reader failures.
       if (response.status !== 200) {
         discardJumiaPreflightBody(response.body);
         throw new JumiaRetainedTransportError({
           phase: 'attempted',
-          reason: 'upstream',
+          reason: 'malformed',
         });
       }
       const read = await readBoundedJumiaPreflightJson(

@@ -81,8 +81,24 @@ export async function publishEventsSnapshot(
   let slugMirrored: boolean | undefined = true;
   if (authoritativeSnapshot.merchantSlug) {
     const slugKey = eventsSnapshotSlugKey(authoritativeSnapshot.merchantSlug);
-    const alias = await writeAlias(slugKey, authoritativeSnapshot);
-    if (!alias.ok) return alias;
+    let alias: Response;
+    try {
+      alias = await writeAlias(slugKey, authoritativeSnapshot);
+    } catch {
+      throw new QuizRoomError(
+        'QUIZ_SNAPSHOT_MIRROR_FAILED',
+        'The slug coordinator is unavailable',
+        503
+      );
+    }
+    if (!alias.ok) {
+      if (alias.status === 400) return alias;
+      throw new QuizRoomError(
+        'QUIZ_SNAPSHOT_MIRROR_FAILED',
+        'The slug schedule could not be published',
+        503
+      );
+    }
     if (!deps.eventsKv) deleteCachedRawSnapshot(slugKey);
     const slugReceipt = await readSnapshotReceipt(alias);
     slugMirrored = slugReceipt.mirrored;

@@ -135,6 +135,7 @@ describe('snapshot publication routes', () => {
   it.each([
     'stale legacy primary',
     'conflicting slug',
+    'offline slug',
   ])('reports %s as retryable', async (mode) => {
     const snapshot = {
       merchantId: MERCHANT_ID,
@@ -143,7 +144,10 @@ describe('snapshot publication routes', () => {
       events: [],
     };
     const fetch = vi.fn();
-    if (mode === 'conflicting slug') {
+    if (mode === 'offline slug') {
+      fetch.mockResolvedValueOnce(Response.json({ applied: true, snapshot }));
+      fetch.mockResolvedValueOnce(new Response(null, { status: 502 }));
+    } else if (mode === 'conflicting slug') {
       fetch.mockResolvedValueOnce(Response.json({ applied: true, snapshot }));
       fetch.mockResolvedValueOnce(
         Response.json({

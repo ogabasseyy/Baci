@@ -21,7 +21,11 @@ it('serves the new slug owner and refuses an earlier owner after delayed publica
   const kv = createInMemoryKv();
   const deps = makeDeps(kv, createInMemoryCoordinator(kv).getCoordinatorStub);
   const now = Date.now();
-  const publish = (merchantId: string, revision: number) => {
+  const publish = (
+    merchantId: string,
+    revision: number,
+    merchantSlug = 'ogabassey'
+  ) => {
     const url = new URL('https://edge.test/api/quiz/admin/events-snapshot');
     return handleEdgeOffloadRoute(
       new Request(url, {
@@ -29,6 +33,7 @@ it('serves the new slug owner and refuses an earlier owner after delayed publica
         headers: { Authorization: `Bearer ${COORD_SECRET}` },
         body: JSON.stringify({
           ...snapshotBody(revision, merchantId),
+          merchantSlug,
           merchantId,
         }),
       }),
@@ -36,7 +41,7 @@ it('serves the new slug owner and refuses an earlier owner after delayed publica
       deps
     );
   };
-  const read = async (merchantId: string) => {
+  const read = async (merchantId: string, query = 'merchantSlug=ogabassey') => {
     const ticket = await signAdmissionTicket(
       {
         userId: 'user',
@@ -50,9 +55,7 @@ it('serves the new slug owner and refuses an earlier owner after delayed publica
       },
       TICKET_SECRET
     );
-    const url = new URL(
-      'https://edge.test/api/quiz/events?merchantSlug=ogabassey'
-    );
+    const url = new URL(`https://edge.test/api/quiz/events?${query}`);
     return handleEdgeOffloadRoute(
       new Request(url, { headers: { 'X-Baci-Quiz-Ticket': ticket } }),
       url,
@@ -68,4 +71,15 @@ it('serves the new slug owner and refuses an earlier owner after delayed publica
     events: [{ title: OTHER_MERCHANT_ID }],
   });
   await expect(read(MERCHANT_ID)).rejects.toMatchObject({ status: 403 });
+  await expect(
+    read(MERCHANT_ID, 'merchantId=88888888-8888-4888-8888-888888888888')
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    read(OTHER_MERCHANT_ID, 'merchantSlug=never-existed')
+  ).rejects.toMatchObject({ status: 403 });
+  expect((await publish(OTHER_MERCHANT_ID, now, 'renamed'))?.status).toBe(200);
+  await expect(read(OTHER_MERCHANT_ID)).rejects.toMatchObject({ status: 403 });
+  expect((await read(OTHER_MERCHANT_ID, 'merchantSlug=renamed'))?.status).toBe(
+    200
+  );
 });

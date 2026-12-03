@@ -1,3 +1,7 @@
+import { parseEventsListQuery } from './parse-events-list-query';
+
+export { parseEventsListQuery };
+
 import { QuizRoomError } from './contracts';
 import {
   isEventsSnapshotFresh,
@@ -6,15 +10,14 @@ import {
 } from './events-edge-cache';
 import {
   eventsKvFailureCodes,
+  eventsSnapshotIdKey,
+  eventsSnapshotSlugKey,
   type QuizEventsKvNamespace,
   readEventsSnapshotFromKv,
   scheduleRetryHeaders,
 } from './events-kv-store';
 import { requireConfiguredSecret, verifyAdmissionTicket } from './ticket';
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const RAW_SNAPSHOT_CACHE_TTL_MS = 2_000;
 const MAX_CACHED_SNAPSHOTS = 200;
 const rawSnapshotCache = new Map<
@@ -56,56 +59,6 @@ export function cacheRawSnapshot(
     if (oldest !== undefined) rawSnapshotCache.delete(oldest);
   }
   rawSnapshotCache.set(key, { fetchedAtMs: nowMs, snapshot });
-}
-
-export function parseEventsListQuery(url: URL): {
-  stubKey: string;
-  limit: number;
-  offset: number;
-} {
-  const merchantId = url.searchParams.get('merchantId')?.trim();
-  const merchantSlug = url.searchParams
-    .get('merchantSlug')
-    ?.trim()
-    .toLowerCase();
-  if (!merchantId && !merchantSlug) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      'merchantId or merchantSlug query parameter is required',
-      400
-    );
-  }
-  if (merchantId && !UUID_RE.test(merchantId)) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      'merchantId must be a valid UUID',
-      400
-    );
-  }
-  if (merchantSlug && !SLUG_RE.test(merchantSlug)) {
-    throw new QuizRoomError(
-      'QUIZ_INVALID_INPUT',
-      'merchantSlug must be a valid store slug',
-      400
-    );
-  }
-  const parsedLimit = Number.parseInt(
-    url.searchParams.get('limit') ?? '50',
-    10
-  );
-  const parsedOffset = Number.parseInt(
-    url.searchParams.get('offset') ?? '0',
-    10
-  );
-  return {
-    stubKey: merchantId
-      ? `events-snapshot:id:${merchantId}`
-      : `events-snapshot:slug:${merchantSlug}`,
-    limit: Number.isFinite(parsedLimit)
-      ? Math.min(100, Math.max(1, parsedLimit))
-      : 50,
-    offset: Number.isFinite(parsedOffset) ? Math.max(0, parsedOffset) : 0,
-  };
 }
 
 export function eventsPreflightResponse(): Response {
@@ -193,19 +146,21 @@ async function assertEventsCustomerNotDeleted(
   }
 }
 
+type EventsReaderDeps = {
+  eventsKv?: QuizEventsKvNamespace;
+  ticketSecret?: string;
+  getCoordinatorStub(name: string): { fetch: typeof fetch };
+  jsonResponse(
+    data: unknown,
+    status?: number,
+    headers?: Record<string, string>
+  ): Response;
+};
+
 export async function handleEdgeEventsGet(
   request: Request,
   url: URL,
-  deps: {
-    eventsKv?: QuizEventsKvNamespace;
-    ticketSecret?: string;
-    getCoordinatorStub(name: string): { fetch: typeof fetch };
-    jsonResponse(
-      data: unknown,
-      status?: number,
-      headers?: Record<string, string>
-    ): Response;
-  }
+  deps: EventsReaderDeps
 ): Promise<Response> {
   const nowMs = Date.now();
   const caller = await authenticateEventsReader(
@@ -224,6 +179,57 @@ export async function handleEdgeEventsGet(
     nowMs,
     deps.getCoordinatorStub
   );
+  const callerKey = eventsSnapshotIdKey(caller.merchantId);
+  if (stubKey !== callerKey) {
+    if (!stubKey.startsWith('events-snapshot:slug:')) throw forbiddenStore();
+    // Verify the slug against the caller's own schedule before probing an alias.
+    const canonical = await loadSchedule(callerKey, nowMs, deps);
+    if (canonical instanceof Response) return canonical;
+    if (
+      canonical.merchantId !== caller.merchantId ||
+      !canonical.merchantSlug ||
+      eventsSnapshotSlugKey(canonical.merchantSlug) !== stubKey
+    )
+      throw forbiddenStore();
+  }
+  const snapshot = await loadSchedule(stubKey, nowMs, deps);
+  if (snapshot instanceof Response) return snapshot;
+  if (caller.merchantId !== snapshot.merchantId) throw forbiddenStore();
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Expose-Headers':
+      'X-Baci-Quiz-Has-Test-Events, X-Baci-Quiz-Snapshot-Version',
+    'Cache-Control': 'no-store',
+    'X-Baci-Quiz-Snapshot-Version': String(
+      snapshot.sourceUpdatedAtMs ?? snapshot.updatedAtMs
+    ),
+  };
+  if (snapshot.hasActiveTestEvents) {
+    headers['X-Baci-Quiz-Has-Test-Events'] = '1';
+  }
+  return deps.jsonResponse(
+    projectEventsSnapshotAtTime(snapshot, nowMs, {
+      limit: normLimit,
+      offset: normOffset,
+    }),
+    200,
+    headers
+  );
+}
+
+function forbiddenStore() {
+  return new QuizRoomError(
+    'QUIZ_FORBIDDEN',
+    'Not authorized for this store',
+    403
+  );
+}
+
+async function loadSchedule(
+  stubKey: string,
+  nowMs: number,
+  deps: EventsReaderDeps
+) {
   let snapshot = getCachedRawSnapshot(stubKey, nowMs);
   if (!snapshot) {
     if (deps.eventsKv) {
@@ -270,31 +276,5 @@ export async function handleEdgeEventsGet(
     }
     cacheRawSnapshot(stubKey, snapshot, nowMs);
   }
-  if (caller.merchantId !== snapshot.merchantId) {
-    throw new QuizRoomError(
-      'QUIZ_FORBIDDEN',
-      'Not authorized for this store',
-      403
-    );
-  }
-  const headers: Record<string, string> = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Expose-Headers':
-      'X-Baci-Quiz-Has-Test-Events, X-Baci-Quiz-Snapshot-Version',
-    'Cache-Control': 'no-store',
-    'X-Baci-Quiz-Snapshot-Version': String(
-      snapshot.sourceUpdatedAtMs ?? snapshot.updatedAtMs
-    ),
-  };
-  if (snapshot.hasActiveTestEvents) {
-    headers['X-Baci-Quiz-Has-Test-Events'] = '1';
-  }
-  return deps.jsonResponse(
-    projectEventsSnapshotAtTime(snapshot, nowMs, {
-      limit: normLimit,
-      offset: normOffset,
-    }),
-    200,
-    headers
-  );
+  return snapshot;
 }

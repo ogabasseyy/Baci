@@ -4,7 +4,6 @@ import {
   deleteCachedRawSnapshot,
   getCachedRawSnapshot,
   handleEdgeEventsGet,
-  parseEventsListQuery,
   resetRawSnapshotCacheForTests,
 } from './events-edge-query';
 import { signAdmissionTicket } from './ticket';
@@ -12,29 +11,6 @@ import { signAdmissionTicket } from './ticket';
 describe('events-edge-query', () => {
   beforeEach(() => {
     resetRawSnapshotCacheForTests();
-  });
-
-  it('validates merchantId/merchantSlug and normalizes pagination bounds', () => {
-    expect(
-      parseEventsListQuery(
-        new URL(
-          'https://edge.test/api/quiz/events?merchantSlug=Ogabassey&limit=250&offset=-1'
-        )
-      )
-    ).toEqual({
-      stubKey: 'events-snapshot:slug:ogabassey',
-      limit: 100,
-      offset: 0,
-    });
-
-    expect(() =>
-      parseEventsListQuery(new URL('https://edge.test/api/quiz/events'))
-    ).toThrow(/required/);
-    expect(() =>
-      parseEventsListQuery(
-        new URL('https://edge.test/api/quiz/events?merchantId=bad-uuid')
-      )
-    ).toThrow(/valid UUID/);
   });
 
   it('caches fresh raw snapshots for 2s and supports invalidation', () => {

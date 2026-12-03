@@ -1,5 +1,6 @@
 import {
   isEventsSnapshotFresh,
+  parseEventsSnapshotPayload,
   type QuizEventsSnapshot,
 } from './events-edge-cache';
 
@@ -50,12 +51,36 @@ export async function readEventsSnapshotFromKv(
   stubKey: string,
   nowMs: number
 ): Promise<KvSnapshotReadResult> {
-  const raw = (await kv.get(stubKey, 'json')) as QuizEventsSnapshot | null;
-  if (!raw || typeof raw !== 'object' || typeof raw.merchantId !== 'string') {
+  let raw: unknown;
+  try {
+    raw = await kv.get(stubKey, 'json');
+  } catch (error) {
+    if (error instanceof SyntaxError) return { status: 'not_found' };
+    throw error;
+  }
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    !('updatedAtMs' in raw) ||
+    typeof raw.updatedAtMs !== 'number' ||
+    !Number.isFinite(raw.updatedAtMs)
+  ) {
     return { status: 'not_found' };
   }
-  if (!isEventsSnapshotFresh(raw, nowMs)) {
-    return { status: 'stale' };
+  let snapshot: QuizEventsSnapshot;
+  try {
+    snapshot = parseEventsSnapshotPayload(raw, raw.updatedAtMs);
+  } catch {
+    return { status: 'not_found' };
   }
-  return { status: 'hit', snapshot: raw };
+  if (
+    stubKey !== eventsSnapshotIdKey(snapshot.merchantId) &&
+    (!snapshot.merchantSlug ||
+      stubKey !== eventsSnapshotSlugKey(snapshot.merchantSlug))
+  ) {
+    return { status: 'not_found' };
+  }
+  return isEventsSnapshotFresh(snapshot, nowMs)
+    ? { status: 'hit', snapshot }
+    : { status: 'stale' };
 }

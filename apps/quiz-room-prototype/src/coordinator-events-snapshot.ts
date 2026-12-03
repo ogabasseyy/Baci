@@ -66,11 +66,17 @@ export class CoordinatorEventsSnapshotWriter {
     const mirroredRevision = await this.storage.get<number>(
       'events_snapshot_mirrored_revision'
     );
-    if (mirroredRevision !== undefined && revision <= mirroredRevision) {
-      return true;
-    }
+    const serialized = JSON.stringify(snapshot);
     try {
-      await this.kv.put(this.key, JSON.stringify(snapshot));
+      if (mirroredRevision === revision) {
+        try {
+          const stored = await this.kv.get(this.key, 'json');
+          if (JSON.stringify(stored) === serialized) return true;
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+        }
+      }
+      await this.kv.put(this.key, serialized);
     } catch {
       return false;
     }

@@ -12,6 +12,7 @@ import {
 import {
   getEventsKvConfig,
   type QuizEventsKvNamespace,
+  readEventsSnapshotFromKv,
 } from './events-kv-store';
 import { signAdmissionTicket } from './ticket';
 
@@ -313,6 +314,46 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
       method: 'GET',
       path: '/internal/events-snapshot-raw',
     });
+  });
+
+  it('rejects malformed JSON and invalid snapshot records from KV', async () => {
+    const kv = createInMemoryKv();
+    const key = `events-snapshot:id:${MERCHANT_ID}`;
+    const now = Date.now();
+    for (const value of [
+      '{',
+      JSON.stringify({
+        ...snapshotBody(now, 'Invalid'),
+        updatedAtMs: now,
+        events: [null],
+      }),
+    ]) {
+      kv.store.set(key, value);
+      await expect(readEventsSnapshotFromKv(kv, key, now)).resolves.toEqual({
+        status: 'not_found',
+      });
+    }
+  });
+
+  it('reseeds both aliases at the same revision after a namespace swap', async () => {
+    const kv = createInMemoryKv();
+    const deps = makeDeps(kv, createInMemoryCoordinator(kv).getCoordinatorStub);
+    const url = new URL('https://edge.example/api/quiz/admin/events-snapshot');
+    const body = JSON.stringify(snapshotBody(Date.now(), 'Reseed'));
+    const publish = () =>
+      handleEdgeOffloadRoute(
+        new Request(url, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${COORD_SECRET}` },
+          body,
+        }),
+        url,
+        deps
+      );
+    await publish();
+    kv.store.clear();
+    await publish();
+    expect(kv.store.size).toBe(2);
   });
 
   it('serializes overlapping writes to the slug alias', async () => {

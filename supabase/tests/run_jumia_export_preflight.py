@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import uuid
 
+from run_jumia_preflight_proof_expiry import proof_expiry_checks
+
 HERE = Path(__file__).resolve().parent
 VERSIONS = ("20261022133541", "20261202222529", "20261203020137", "20261203020138",
             "20261203020140", "20261203020141", "20261203033941", "20261203035327",
@@ -36,15 +38,16 @@ def finish(claim):
         '{json.dumps(claim)}','{{"kind":"absent"}}');"""
 
 
-def seed(sql, name):
+def seed(sql, name, with_destination=True):
     merchant, user, grant, integration, category, batch = [str(uuid.uuid4()) for _ in range(6)]
     sql(f"""
       INSERT INTO auth.users(id) VALUES('{user}');
       INSERT INTO merchants(id,user_id,plan_tier) VALUES('{merchant}','{user}','pro');
       INSERT INTO categories(id,merchant_id,name,is_active) VALUES('{category}','{merchant}','Gaming',true);
       INSERT INTO jumia_authorizations(id,merchant_id) VALUES('{grant}','{merchant}');
-      INSERT INTO marketplace_integrations VALUES('{integration}','{merchant}','jumia','shop',
-        '{name}','NG',true,'self_authorization','{grant}');
+      INSERT INTO marketplace_integrations(id,merchant_id,platform,shop_id,marketplace_key,country_code,
+        is_active,connection_method,jumia_authorization_id) VALUES('{integration}','{merchant}','jumia','shop',
+          '{name}','NG',true,'self_authorization','{grant}');
       INSERT INTO jumia_product_export_batches(id,merchant_id,integration_id,jumia_shop_id,
         business_client_code,country_code,selection_id,source_category_id,idempotency_key,
         request_contract,request_fingerprint,total_items)
@@ -57,9 +60,10 @@ def seed(sql, name):
         product_id,source_version,parent_sku,seller_sku,jumia_category_code,mapping_intent)
         SELECT '{batch}','{merchant}',id,id,private.jumia_product_export_source_version_v1(merchant_id,id),
           sku,sku,'1900','{{}}' FROM products WHERE merchant_id='{merchant}';
-      INSERT INTO jumia_pf.destination(batch_id,environment,authorization_id)
-        VALUES('{batch}','production','{grant}');
     """)
+    if with_destination:
+        sql(f"INSERT INTO jumia_pf.destination(batch_id,environment,authorization_id)"
+            f" VALUES('{batch}','production','{grant}')")
     return batch, merchant, user, integration
 
 
@@ -129,22 +133,29 @@ def release_when_blocked(proc):
     assert line(proc) == "released"
 
 
-def test(sql, holder, proof_only=False):
+def test(sql, holder, proof_only=False, proof_check="all"):
     sql((HERE / "jumia_export_preflight_fixture.inc.sql").read_text())
     for version in VERSIONS:
         migration, = (HERE.parent / "migrations").glob(version + "_*.sql")
         sql(migration.read_text())
-    if proof_only:
-        sql("ALTER TABLE public.marketplace_integrations ADD access_token text,"
-            " ADD refresh_token text, ADD token_expires_at timestamptz;"
-            " ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS"
-            " TO anon, authenticated, service_role;"
-            " ALTER DEFAULT PRIVILEGES IN SCHEMA jumia_pf GRANT ALL ON TABLES"
-            " TO anon, authenticated, service_role;")
-        migration, = (HERE.parent / "migrations").glob("*_jumia_preflight_connection_proof.sql")
+    sql("ALTER TABLE public.marketplace_integrations ADD access_token text,"
+        " ADD refresh_token text, ADD token_expires_at timestamptz;"
+        " ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS"
+        " TO anon, authenticated, service_role;"
+        " ALTER DEFAULT PRIVILEGES IN SCHEMA jumia_pf GRANT ALL ON TABLES"
+        " TO anon, authenticated, service_role;")
+    for suffix in ("jumia_preflight_connection_proof", "jumia_preflight_first_acquisition_fences"):
+        migration, = (HERE.parent / "migrations").glob(f"*_{suffix}.sql")
         sql(migration.read_text())
-        print(sql((HERE / "jumia_preflight_connection_proof.sql").read_text()))
-        print("Connection proof: role, scope, epoch, freshness, immutability and launch SQL passed")
+    if proof_only:
+        if proof_check == "all":
+            print(sql((HERE / "jumia_preflight_connection_proof.sql").read_text()))
+            print("Connection proof: role, scope, epoch, freshness, immutability and launch SQL passed")
+        if proof_check in ("all", "scope"):
+            sql((HERE / "jumia_preflight_proof_source_scope.sql").read_text())
+            print("Foreign child excluded from canonical family by candidate, stamp and claim")
+        if proof_check in ("all", "race", "queue"):
+            proof_expiry_checks(sql, holder, seed, worker, send, line, CLAIM, proof_check)
         return
     print(sql((HERE / "jumia_export_preflight.sql").read_text()))
     a, merchant, user, _ = seed(sql, "a")
@@ -218,6 +229,7 @@ def main():
         raise RuntimeError("Assertions required")
     args = argparse.ArgumentParser()
     args.add_argument("--proof-only", action="store_true")
+    args.add_argument("--proof-check", default="all", choices=("all", "scope", "race", "queue"))
     options = args.parse_args()
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     with tempfile.TemporaryDirectory(prefix="jumia-pf-", dir="/tmp") as socket:
@@ -241,7 +253,7 @@ def main():
                     proc.stdin.close()
 
         try:
-            test(sql, holder, options.proof_only)
+            test(sql, holder, options.proof_only, options.proof_check)
         finally:
             subprocess.run(ctl + ["stop", "-m", "fast"], check=True, env=env)
 

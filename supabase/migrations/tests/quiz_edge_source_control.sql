@@ -38,6 +38,8 @@ BEGIN
     THEN RAISE EXCEPTION 'completion must close admission without cancelling prizes'; END IF;
   IF has_function_privilege('authenticated','public.read_quiz_edge_source_control_v2(uuid)','EXECUTE')
     OR has_function_privilege('anon','public.read_quiz_edge_source_control_v2(uuid)','EXECUTE')
+    OR has_function_privilege('service_role','public.read_quiz_edge_source_control_v2(uuid)','EXECUTE')
+    OR NOT has_function_privilege('quiz_edge_batch_worker','public.read_quiz_edge_source_control_v2(uuid)','EXECUTE')
     THEN RAISE EXCEPTION 'source snapshot must be private'; END IF;
 END;
 $test$;

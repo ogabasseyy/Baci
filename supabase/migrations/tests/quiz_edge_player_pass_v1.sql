@@ -22,6 +22,11 @@ SET LOCAL ROLE authenticated;
 DO $$
 DECLARE v jsonb;
 BEGIN
+ IF NOT has_function_privilege('authenticated','public.get_quiz_edge_pass_subject_v1(uuid)','EXECUTE')
+   OR has_function_privilege('anon','public.get_quiz_edge_pass_subject_v1(uuid)','EXECUTE')
+   OR has_function_privilege('service_role','public.get_quiz_edge_pass_subject_v1(uuid)','EXECUTE')
+   OR has_function_privilege('quiz_edge_batch_worker','public.get_quiz_edge_pass_subject_v1(uuid)','EXECUTE')
+ THEN RAISE EXCEPTION 'player pass projection must be restricted to authenticated players'; END IF;
  v:=public.get_quiz_edge_pass_subject_v1('ad200000-0000-4000-8000-000000000004');
  IF v->>'normalizedEmail' IS DISTINCT FROM 'quizfixture@gmail.com' OR v->>'customerId' IS DISTINCT FROM 'ad200000-0000-4000-8000-000000000002'
  OR v->>'roomId' IS DISTINCT FROM (ARRAY['r0','r1'])[(v->>'roomIndex')::int+1] THEN RAISE EXCEPTION 'incorrect pass projection'; END IF;

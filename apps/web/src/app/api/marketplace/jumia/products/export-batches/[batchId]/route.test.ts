@@ -1,6 +1,10 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+type ApiAuthModule = typeof import('@/lib/api-auth');
+type MerchantForApiRequestModule =
+  typeof import('@/lib/get-merchant-for-api-request');
+
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(),
   merchant: vi.fn(),
@@ -10,13 +14,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/api-auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api-auth')>()),
+  ...(await importOriginal<ApiAuthModule>()),
   authenticateApiRequest: mocks.authenticate,
 }));
 vi.mock('@/lib/get-merchant-for-api-request', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('@/lib/get-merchant-for-api-request')
-  >()),
+  ...(await importOriginal<MerchantForApiRequestModule>()),
   getMerchantForApiRequest: mocks.merchant,
 }));
 

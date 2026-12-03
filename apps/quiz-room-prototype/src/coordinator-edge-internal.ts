@@ -1,11 +1,13 @@
 import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
 import type { EventCoordinatorEngine } from './coordinator';
+import type { CoordinatorEventsSnapshotWriter } from './coordinator-events-snapshot';
 import {
   isEventsSnapshotFresh,
   parseEventsSnapshotPayload,
   projectEventsSnapshotAtTime,
   type QuizEventsSnapshot,
 } from './events-edge-cache';
+import { snapshotPublicationSchema } from './schemas/snapshot-publication';
 
 export interface CoordinatorEdgeStorageLike {
   get<T>(key: string): Promise<T | undefined>;
@@ -17,6 +19,7 @@ export interface CoordinatorEdgeStorageLike {
 
 export interface CoordinatorEdgeInternalDeps {
   storage: CoordinatorEdgeStorageLike;
+  eventsSnapshotWriter: CoordinatorEventsSnapshotWriter;
   engine: EventCoordinatorEngine;
   ensureAlarmForEvent(eventId: string): Promise<void>;
   onPrivacyStateUpdated?: (
@@ -116,30 +119,22 @@ export async function handleCoordinatorEdgeInternalRoute(
     request.method === 'POST' &&
     url.pathname === '/internal/events-snapshot'
   ) {
-    const snapshot = parseEventsSnapshotPayload(
-      await deps.readJsonBody(request),
-      Date.now()
+    // The Worker stamps the publication before forwarding it to either alias.
+    const body = snapshotPublicationSchema.safeParse(
+      await deps.readJsonBody<unknown>(request)
     );
-    const existing =
-      await deps.storage.get<QuizEventsSnapshot>('events_snapshot');
-    const existingRev = existing?.sourceUpdatedAtMs ?? existing?.updatedAtMs;
-    const incomingRev = snapshot.sourceUpdatedAtMs ?? snapshot.updatedAtMs;
-    if (existingRev !== undefined && incomingRev <= existingRev) {
-      return deps.jsonResponse({
-        ok: true,
-        applied: false,
-        merchantId: existing?.merchantId ?? snapshot.merchantId,
-        updatedAtMs: existing?.updatedAtMs ?? snapshot.updatedAtMs,
-      });
-    }
-    await deps.storage.put('events_snapshot', snapshot);
-    return deps.jsonResponse({
-      ok: true,
-      applied: true,
-      merchantId: snapshot.merchantId,
-      eventCount: snapshot.events.length,
-      updatedAtMs: snapshot.updatedAtMs,
-    });
+    if (!body.success)
+      throw new QuizRoomError(
+        'QUIZ_INVALID_INPUT',
+        'Expected an events snapshot object',
+        400
+      );
+    const nowMs = Date.now();
+    const snapshot = parseEventsSnapshotPayload(
+      body.data,
+      Math.min(nowMs, body.data.updatedAtMs ?? nowMs)
+    );
+    return deps.jsonResponse(await deps.eventsSnapshotWriter.publish(snapshot));
   }
 
   if (

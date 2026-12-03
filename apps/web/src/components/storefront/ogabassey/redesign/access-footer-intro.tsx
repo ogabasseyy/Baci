@@ -1,5 +1,7 @@
 import { Leaf } from 'lucide-react';
+import Link from 'next/link';
 import type { MerchantData } from '@/hooks/merchant/types';
+import { asRoute } from '@/lib/routes';
 import { AccessStoreReviews } from './access-store-reviews';
 
 export function AccessFooterIntro({
@@ -39,7 +41,13 @@ export function AccessFooterIntro({
           </p>
           <p>Digital receipts. One less piece of paper.</p>
         </div>
-        <a href={`${basePath}/repairs`}>Meet your repair team ↗</a>
+        <Link
+          className="inline-flex min-h-6 min-w-6 items-center"
+          href={asRoute(`${basePath}/repairs`)}
+          prefetch={false}
+        >
+          Meet your repair team ↗
+        </Link>
       </section>
     </>
   );

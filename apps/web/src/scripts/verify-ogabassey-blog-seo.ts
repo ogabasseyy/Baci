@@ -2,16 +2,13 @@ import http from 'node:http';
 import https from 'node:https';
 import { pathToFileURL } from 'node:url';
 import {
-  containsAllText,
-  expectedRouteTextForRoute,
   extractCanonicalHref,
-  extractMetaContent,
-  extractTitle,
   hasBlogLinks,
   hasJsonLd,
   isCanonicalForRoute,
   normalizeResponseHeaders,
   routePath,
+  verifyBlogMetadata,
 } from './verify-ogabassey-blog-seo-html';
 
 export * from './verify-ogabassey-blog-seo-html';
@@ -201,14 +198,6 @@ export async function verifyRoute({
   const html = await response.text();
   // Measure the real UTF-8 payload, not UTF-16 code units (html.length).
   const htmlByteLength = Buffer.byteLength(html, 'utf8');
-  const title = extractTitle(html);
-  const isArticle = /^\/blog\/[^/]+\/?$/.test(route);
-  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? '';
-  const description = extractMetaContent(
-    isArticle ? head : html,
-    'description'
-  );
-  const expectedRouteText = expectedRouteTextForRoute(route);
   const vary = headerValue(response, 'vary');
   const metadataBucket = headerValue(response, 'x-baci-metadata-cache-bucket');
 
@@ -216,22 +205,7 @@ export async function verifyRoute({
     response.status === 200,
     `${uaName} ${route}: expected 200, got ${response.status}`
   );
-  assert(
-    Boolean(title) && title !== 'Ogabassey',
-    `${uaName} ${route}: generic or missing title: ${title}`
-  );
-  assert(
-    containsAllText(title, expectedRouteText.title),
-    `${uaName} ${route}: missing route-specific title text: ${title}`
-  );
-  assert(
-    description.length >= 30,
-    `${uaName} ${route}: missing route description${isArticle ? ' in the document head' : ''}`
-  );
-  assert(
-    containsAllText(description, expectedRouteText.description),
-    `${uaName} ${route}: missing route-specific description text`
-  );
+  const title = verifyBlogMetadata(html, route, uaName);
   const canonicalHref = extractCanonicalHref(html);
   assert(
     Boolean(canonicalHref),

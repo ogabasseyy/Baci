@@ -20,7 +20,9 @@ const mockHomeProductGrid = vi.hoisted(() =>
   )
 );
 
-vi.mock('../components/Hero', () => ({
+vi.mock('next/link', () => import('./home-link.test-support'));
+
+vi.mock('../redesign/access-home-hero', () => ({
   Hero: () => <section aria-label="Launch hero" />,
 }));
 

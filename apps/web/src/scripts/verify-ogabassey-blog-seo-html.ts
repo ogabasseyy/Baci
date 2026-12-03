@@ -137,6 +137,35 @@ export function containsAllText(value: string, needles: string[]): boolean {
   );
 }
 
+export function verifyBlogMetadata(
+  html: string,
+  route: string,
+  userAgentName: string
+): string {
+  const title = extractTitle(html);
+  const expected = expectedRouteTextForRoute(route);
+  const context = `${userAgentName} ${route}`;
+  if (!title || title === 'Ogabassey') {
+    throw new Error(`${context}: generic or missing title: ${title}`);
+  }
+  if (!containsAllText(title, expected.title)) {
+    throw new Error(`${context}: missing route-specific title text: ${title}`);
+  }
+
+  // A description streamed after the head does not pass the mobile SEO audit.
+  const isArticle = /^\/blog\/[^/]+\/?$/.test(route);
+  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? '';
+  const description = extractMetaContent(isArticle ? head : html, 'description');
+  if (description.length < 30) {
+    const location = isArticle ? ' in the document head' : '';
+    throw new Error(`${context}: missing route description${location}`);
+  }
+  if (!containsAllText(description, expected.description)) {
+    throw new Error(`${context}: missing route-specific description text`);
+  }
+  return title;
+}
+
 export function normalizeResponseHeaders(
   rawHeaders: NodeJS.Dict<string | string[]>
 ): Headers {

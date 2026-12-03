@@ -50,6 +50,23 @@ const claimReceipt = z.discriminatedUnion('status', [
   }),
 ]);
 
+async function waitForReceipt(
+  signal: AbortSignal,
+  start: () => Promise<unknown>
+): Promise<unknown> {
+  const interrupted = Promise.withResolvers<null>();
+  const onAbort = () => interrupted.resolve(null);
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    if (signal.aborted) return null;
+    // Releasing the caller does not undo a send or a committed RPC. The
+    // persistent claim (and its consumed closure) still prevents replay.
+    return await Promise.race([start(), interrupted.promise]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 /** No in-process decision may replay a durable RPC reservation. */
 export function createJumiaWebOrderNotificationDelivery({
   write_jumia_order_scheduler_notification: writeReceipt,
@@ -72,10 +89,12 @@ export function createJumiaWebOrderNotificationDelivery({
 
     try {
       const now = createJumiaDeadlineClock();
-      const raw = await writeReceipt(
-        'notification_claim',
-        Object.freeze({ ...binding, p_attempt_id: null }),
-        claimSignal
+      const raw = await waitForReceipt(claimSignal, () =>
+        writeReceipt(
+          'notification_claim',
+          Object.freeze({ ...binding, p_attempt_id: null }),
+          claimSignal
+        )
       );
       if (claimSignal.aborted) return null;
       const receipt = claimReceipt.safeParse(raw);
@@ -108,16 +127,20 @@ export function createJumiaWebOrderNotificationDelivery({
 
           try {
             if (!isLive()) return false;
-            const acknowledged = await sendNotification(
-              Object.freeze({ leaseId, jumiaOrderId, canonicalId }),
-              signal
+            const acknowledged = await waitForReceipt(signal, () =>
+              sendNotification(
+                Object.freeze({ leaseId, jumiaOrderId, canonicalId }),
+                signal
+              )
             );
             if (acknowledged !== true || !isLive()) return false;
 
-            const confirmed = await writeReceipt(
-              'notification_confirm',
-              Object.freeze({ ...binding, p_attempt_id: attemptId }),
-              signal
+            const confirmed = await waitForReceipt(signal, () =>
+              writeReceipt(
+                'notification_confirm',
+                Object.freeze({ ...binding, p_attempt_id: attemptId }),
+                signal
+              )
             );
             return isLive() && deliveryReceipt.safeParse(confirmed).success;
           } catch {
@@ -125,6 +148,7 @@ export function createJumiaWebOrderNotificationDelivery({
             return false;
           } finally {
             clearTimeout(timer);
+            deadline.abort();
           }
         },
       };

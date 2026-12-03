@@ -21,9 +21,10 @@ function kvStatus(error: unknown): string | undefined {
     )
       return String(value);
   }
-  return 'message' in error && typeof error.message === 'string'
-    ? /^KV (?:PUT|GET) failed:\s*([45]\d\d)\b/i.exec(error.message)?.[1]
-    : undefined;
+  if (!('message' in error) || typeof error.message !== 'string')
+    return undefined;
+  if (/\b429 Too Many Requests\b/i.test(error.message)) return '429';
+  return /^KV (?:PUT|GET) failed:\s*([45]\d\d)\b/i.exec(error.message)?.[1];
 }
 
 export class CoordinatorEventsSnapshotWriter {

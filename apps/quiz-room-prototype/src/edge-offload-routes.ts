@@ -17,6 +17,7 @@ import {
   parseStoredEventsSnapshot,
   type QuizEventsKvNamespace,
 } from './events-kv-store';
+import { snapshotReceiptSchema } from './schemas/snapshot-receipt';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import {
   requireConfiguredSecret,
@@ -57,11 +58,6 @@ export interface EdgeOffloadRouteDeps {
   ticketSecret?: string;
 }
 
-const snapshotReceiptSchema = z.object({
-  applied: z.boolean(),
-  mirrored: z.boolean().optional(),
-  snapshot: z.unknown().optional(),
-});
 async function readSnapshotReceipt(response: Response) {
   const receipt = snapshotReceiptSchema.safeParse(
     await response.json().catch(() => undefined)

@@ -8,8 +8,8 @@
     var(--card-ink)
   );
   min-width: 0;
-  border: 1px solid var(--card-line);
-  border-radius: 1.35rem;
+  border: 1px solid var(--ogabassey-ticket-border, var(--card-line));
+  border-radius: var(--ogabassey-ticket-radius, 1.25rem);
   background: var(--card-paper);
   color: var(--card-ink);
 }

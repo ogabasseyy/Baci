@@ -15,7 +15,7 @@
 .wallet-savings > h2 {
   font-size: clamp(1.6rem, 3vw, 2.5rem);
   line-height: 1.15;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
 }
 
 .ogabassey-wallet .wallet-balance {
@@ -30,7 +30,7 @@
 
 .wallet-balance .wallet-balance-amount {
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
   overflow-wrap: anywhere;
 }
 
@@ -44,9 +44,9 @@
 }
 
 .ogabassey-wallet :is(.bg-white, .bg-card),
+.wallet-savings-local .bg-store-background,
 .wallet-savings section > .bg-store-background,
-.wallet-savings > div > .bg-store-background,
-.wallet-savings-local .bg-store-background {
+.wallet-savings > div > .bg-store-background {
   background: var(--wallet-card);
   color: var(--wallet-ink);
 }
@@ -60,7 +60,8 @@
   color: var(--wallet-ink);
 }
 
-.ogabassey-wallet :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-gray-700) {
+.ogabassey-wallet
+  :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-gray-700) {
   color: var(--wallet-muted);
 }
 
@@ -74,7 +75,8 @@
 }
 
 .ogabassey-wallet .wallet-panel {
-  border-radius: 24px;
+  border-color: var(--ogabassey-ticket-border, var(--wallet-line));
+  border-radius: var(--ogabassey-ticket-radius, 1.25rem);
   box-shadow: none;
 }
 
@@ -103,13 +105,14 @@
   color: var(--wallet-ink);
 }
 
-.wallet-savings :is(input:not([type='checkbox'], [type='radio']), select) {
+.wallet-savings :is(input:not([type="checkbox"], [type="radio"]), select) {
   background: var(--wallet-card);
   color: var(--wallet-ink);
   border-color: var(--wallet-line);
 }
 
-:is(.ogabassey-wallet, .wallet-savings) :is(button, a, input, select):focus-visible {
+:is(.ogabassey-wallet, .wallet-savings)
+  :is(button, a, input, select):focus-visible {
   outline: 2px solid var(--wallet-accent);
   outline-offset: 3px;
 }
@@ -124,13 +127,13 @@
   color: var(--wallet-accent);
 }
 
-.wallet-savings [aria-label='Customer savings'] dl:last-of-type {
+.wallet-savings [aria-label="Customer savings"] dl:last-of-type {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 12px;
 }
 
-.wallet-savings [aria-label='Customer savings'] dl:last-of-type > div {
+.wallet-savings [aria-label="Customer savings"] dl:last-of-type > div {
   margin: 0;
   padding: 12px;
   border-radius: 12px;

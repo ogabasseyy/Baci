@@ -99,6 +99,10 @@ Choose the rendering path first. Record the merchant, storefront type, enabled c
 
 For each inventory row, record the entry point, source fields, state changes, fallback and fixture. Mark a capability out of scope with the merchant decision that disables it. An agent should be able to trace a shopper from the homepage to a completed order and through each enabled alternate journey.
 
+### Receipt and invoice card style
+
+Use the [shared receipt and invoice styles](../../packages/shared/src/receipt/receipt-styles.ts) as the visual reference for storefront cards. Transaction summaries, order history, and receipt cards use a warm surface, a clear outline, dashed separators, and aligned figures. Reserve the red offset shadow for a prominent summary. Keep status labels readable in both themes and rely on text alongside colour.
+
 ## Expo storefront
 
 | Surface | Entry point | Verification scope |

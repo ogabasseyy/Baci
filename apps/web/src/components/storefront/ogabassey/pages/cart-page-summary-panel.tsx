@@ -26,7 +26,7 @@ export function CartPageSummaryPanel({
   return (
     <section
       aria-labelledby="ogabassey-cart-summary-title"
-      className="ogabassey-cart-page__summary"
+      className="ogabassey-cart-page__summary oga-ticket-card oga-ticket-card--featured"
     >
       <h2 id="ogabassey-cart-summary-title">Order summary</h2>
       {isSplitPodCart && (
@@ -49,9 +49,9 @@ export function CartPageSummaryPanel({
           </p>
         </div>
       )}
-      <dl className="ogabassey-cart-page__summary-total">
+      <dl className="ogabassey-cart-page__summary-total oga-ticket-divider">
         <dt>Cart total</dt>
-        <dd>₦{(displayCartTotal || 0).toLocaleString()}</dd>
+        <dd className="oga-ticket-value">₦{(displayCartTotal || 0).toLocaleString()}</dd>
       </dl>
       <button
         type="button"

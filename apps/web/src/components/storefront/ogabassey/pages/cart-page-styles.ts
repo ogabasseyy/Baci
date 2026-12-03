@@ -49,8 +49,8 @@ export const cartPageStyles = `
 .ogabassey-cart-page__line,
 .ogabassey-cart-page__summary {
   background: var(--cart-surface);
-  border: 1px solid var(--cart-border);
-  border-radius: 20px;
+  border: 1px solid var(--ogabassey-ticket-border, var(--cart-border));
+  border-radius: var(--ogabassey-ticket-radius, 20px);
   padding: 16px;
   min-width: 0;
 }
@@ -192,6 +192,7 @@ export const cartPageStyles = `
   outline-offset: 3px;
 }
 .ogabassey-cart-page__summary { display: none; }
+.ogabassey-cart-page__summary { box-shadow: var(--ogabassey-ticket-shadow, none); }
 .ogabassey-cart-page__summary h2 { font-size: 1.25rem; font-weight: 800; }
 .ogabassey-cart-page__summary-total {
   display: flex;
@@ -201,7 +202,7 @@ export const cartPageStyles = `
   gap: 8px;
   padding-block: 16px;
   margin-block: 8px 4px;
-  border-top: 1px solid var(--cart-border);
+  border-top: 1px dashed var(--ogabassey-ticket-border, var(--cart-border));
   font-weight: 650;
 }
 .ogabassey-cart-page__summary-total dd {

@@ -114,6 +114,35 @@
   }
 
   .ogabassey-storefront-shell {
+    --ogabassey-ticket-radius: 1.25rem;
+    --ogabassey-ticket-border: color-mix(
+      in srgb,
+      var(--ogabassey-surface-text) 24%,
+      transparent
+    );
+    --ogabassey-ticket-shadow: 3px 3px 0
+      color-mix(in srgb, var(--ogabassey-brand) 75%, var(--ogabassey-surface));
+  }
+
+  .ogabassey-storefront-shell .oga-ticket-card {
+    border: 1px solid var(--ogabassey-ticket-border);
+    border-radius: var(--ogabassey-ticket-radius);
+  }
+
+  .ogabassey-storefront-shell .oga-ticket-card--featured {
+    box-shadow: var(--ogabassey-ticket-shadow);
+  }
+
+  .ogabassey-storefront-shell .oga-ticket-divider {
+    border-color: var(--ogabassey-ticket-border);
+    border-style: dashed;
+  }
+
+  .ogabassey-storefront-shell .oga-ticket-value {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ogabassey-storefront-shell {
     background: var(--ogabassey-shell-background);
     color: var(--ogabassey-surface-text);
     display: flex;

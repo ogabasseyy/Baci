@@ -233,17 +233,20 @@ export async function runExperienceBuild(
         proofs,
       })
     );
-    await deps.recordVerifiedEvidence({
-      merchantId: ctx.merchantId,
-      jobId: job.id,
-      attemptNonce: job.attempt_nonce,
-      buildDigest: candidate.digest,
-      receiptDigest,
-      hostOrigin,
-      ...(verifiedWorker
-        ? { workerBuildDigest: verifiedWorker.release.buildDigest }
-        : {}),
-    });
+    await deps.recordVerifiedEvidence(
+      {
+        merchantId: ctx.merchantId,
+        jobId: job.id,
+        attemptNonce: job.attempt_nonce,
+        buildDigest: candidate.digest,
+        receiptDigest,
+        hostOrigin,
+        ...(verifiedWorker
+          ? { workerBuildDigest: verifiedWorker.release.buildDigest }
+          : {}),
+      },
+      ctx
+    );
     const result = await finalizeExperienceBuild(ctx, input, {
       jobId: job.id,
       attemptNonce: job.attempt_nonce,

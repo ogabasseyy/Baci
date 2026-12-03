@@ -101,10 +101,10 @@ export async function draftFixture(
     throw error;
   }
 }
-export async function asActor(
+export async function asActor<T>(
   client: PoolClient,
   actor: string,
-  run: () => Promise<unknown>
+  run: () => Promise<T>
 ) {
   await client.query('BEGIN');
   try {

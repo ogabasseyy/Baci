@@ -1,7 +1,16 @@
 import type { IncomingMessage } from 'node:http';
 import type { Pool } from 'pg';
+import { z } from 'zod';
+import {
+  BUILDER_ISSUER,
+  BUILDER_RESOURCE,
+} from '../../src/lib/builder-connector/resource.ts';
 import { createLinkedEditRunner } from './edit-runner.ts';
 import { createOpaqueVault } from './opaque-vault.ts';
+import {
+  type BuilderPilotTarget,
+  matchesBuilderPilotTarget,
+} from './pilot-policy.ts';
 import { createBuilderProvider, type ProviderSettings } from './provider.ts';
 import { createBuilderAuthHandler } from './server.ts';
 import { createLinkedSessionService } from './session-service.ts';
@@ -22,8 +31,23 @@ export async function createBuilderAuthRuntime(settings: {
   };
   supabase: { url: string; anonKey: string };
   connectionTtlSeconds: number;
+  pilot?: BuilderPilotTarget;
   authenticateDisconnect: (request: IncomingMessage) => Promise<string>;
 }) {
+  const pilot = settings.pilot
+    ? {
+        actorUserId: z.uuid().parse(settings.pilot.actorUserId),
+        merchantId: z.uuid().parse(settings.pilot.merchantId),
+      }
+    : undefined;
+  const canonicalIssuer = settings.provider.issuer === BUILDER_ISSUER;
+  const canonicalResource = settings.provider.resource === BUILDER_RESOURCE;
+  if (
+    pilot
+      ? !canonicalIssuer || !canonicalResource
+      : canonicalIssuer || canonicalResource
+  )
+    throw new Error('Invalid builder pilot issuer or resource');
   const check = await settings.pool.query<{
     role: string;
     member: boolean;
@@ -58,16 +82,28 @@ export async function createBuilderAuthRuntime(settings: {
   const storage = createAuthStorage(
     settings.pool,
     createSessionVault(settings.vault),
-    createOpaqueVault(settings.vault.activeKeyId, settings.vault.keys)
+    createOpaqueVault(settings.vault.activeKeyId, settings.vault.keys),
+    pilot
   );
   const upstream = await createUpstreamOAuth(settings.upstream);
-  const provider = createBuilderProvider(settings.provider, storage);
-  const resolveLinkedAccessToken = createLinkedSessionService({
+  const provider = createBuilderProvider(settings.provider, storage, pilot);
+  const readConnection: typeof storage.readConnection = async (id) => {
+    const row = await storage.readConnection(id);
+    return row && (!pilot || matchesBuilderPilotTarget(row, pilot))
+      ? row
+      : null;
+  };
+  const resolveSession = createLinkedSessionService({
     storage,
     refresh: upstream.refresh,
     verifyUser: async (token) =>
       (await getLinkedUser(settings.supabase, token)).actorUserId,
   });
+  const resolveLinkedAccessToken: typeof resolveSession = async (identity) => {
+    if (pilot && !(await readConnection(identity.connectionId)))
+      throw new Error('Reconnect Baci to continue.');
+    return resolveSession(identity);
+  };
   const handler = createBuilderAuthHandler({
     provider,
     storage,
@@ -77,14 +113,15 @@ export async function createBuilderAuthRuntime(settings: {
     supabase: settings.supabase,
     connectionTtlSeconds: settings.connectionTtlSeconds,
     authenticateDisconnect: settings.authenticateDisconnect,
+    pilot,
   });
   return {
     handler,
-    readConnection: storage.readConnection,
+    readConnection,
     resolveLinkedAccessToken,
     editRunner: createLinkedEditRunner({
       listConnections: storage.listActiveEditConnections,
-      readConnection: storage.readConnection,
+      readConnection,
       resolveLinkedAccessToken,
       resolveUser: (token) => getLinkedUser(settings.supabase, token),
     }),

@@ -81,3 +81,27 @@ it('authenticates malformed status requests before parsing their locator', async
     merchant.user = true;
   }
 });
+
+it('applies the installed pilot owner fence to binding status', async () => {
+  const assertPreviewScope = vi.fn(() => {
+    throw Error('NOT_FOUND');
+  });
+  const cleanup = installExperienceOwnerRuntime({
+    assertPreviewScope,
+    createPreviewLaunch: vi.fn(),
+  });
+  try {
+    const response = await GET(
+      new NextRequest(
+        'https://builder-mcp.usebaci.com/api/builder-experience/preview?merchantId=10000000-0000-4000-8000-000000000001&bindingId=20000000-0000-4000-8000-000000000001'
+      )
+    );
+    expect(response.status).toBe(403);
+    expect(assertPreviewScope).toHaveBeenCalledWith(
+      '10000000-0000-4000-8000-000000000001',
+      'owner'
+    );
+  } finally {
+    cleanup();
+  }
+});

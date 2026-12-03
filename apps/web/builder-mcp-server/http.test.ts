@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { expect, it, vi } from 'vitest';
 import { createBuilderMcpHttpHandler } from './http';
 import { BUILDER_METADATA_PATH } from './metadata';
+import { createBuilderPilotMcpHttpHandler } from './pilot-http';
+import { pilotBuilderTools, pilotExperienceTools } from './pilot-tools';
 
 it.each([
   true,
@@ -279,6 +281,58 @@ it('admits >100 KiB begin_experience_upload payloads while rejecting >64 KiB leg
       }
     );
     expect(postReleaseUpload.status).toBe(200);
+  } finally {
+    await handler.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it('discovers exactly the pilot tools and rejects a hidden publication call', async () => {
+  const executeBuilderTool = vi.fn();
+  const handler = createBuilderPilotMcpHttpHandler({
+    experience: { enabled: true },
+    executeBuilderTool,
+    verifyAccessToken: vi.fn(),
+  });
+  const server = createServer((req, res) => {
+    void handler.handle(req, res);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('fixture');
+  const origin = `http://127.0.0.1:${address.port}`;
+  const rpc = async (method: string, params?: unknown) => {
+    const response = await fetch(`${origin}/builder/mcp`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        authorization: 'Bearer valid.outer.token',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    return response.json();
+  };
+
+  try {
+    const metadata = await fetch(`${origin}${BUILDER_METADATA_PATH}`);
+    expect(await metadata.json()).toMatchObject({
+      scopes_supported: ['storefront.read', 'storefront.write'],
+    });
+    const discovery = await rpc('tools/list');
+    expect(
+      discovery.result.tools.map((tool: { name: string }) => tool.name)
+    ).toEqual([...pilotBuilderTools, ...pilotExperienceTools]);
+    const result = await rpc('tools/call', {
+      name: 'publish_experience',
+      arguments: {},
+    });
+    expect(result.error).toEqual(
+      expect.objectContaining({ code: expect.any(Number) })
+    );
+    expect(executeBuilderTool).not.toHaveBeenCalled();
   } finally {
     await handler.close();
     server.closeAllConnections();

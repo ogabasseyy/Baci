@@ -1,0 +1,170 @@
+import { randomBytes } from 'node:crypto';
+import { request } from 'node:http';
+import type { BuilderIdentity } from '@/lib/builder-connector/types';
+import { requireExperienceOwner } from '@/lib/experience/authorization';
+import type { ExperienceBuildDependencies } from '@/lib/experience/local-build-supervisor-types';
+import type { createPrivateExperienceCapture } from '@/lib/experience/private-capture-service';
+import { productionOrigin } from '@/lib/experience/production-origins';
+import {
+  buildMessage,
+  captureMessage,
+  captureResult,
+  captureSelection,
+  verifierReceipt,
+} from '@/schemas/builder-pilot-verifier';
+import {
+  type createRunnerExecutor,
+  runnerEndpoint,
+} from '../../experience-runner/runner-transport';
+import { createTransientOutputStore } from '../../experience-runner/transient-output-store';
+import { loadOwnerPreviewBootstrap } from './bootstrap';
+import {
+  isPrivatePort,
+  type VerifierKind,
+  verifierHost,
+  verifierSignature,
+  verifierSignatureHeader,
+} from './verifier-wire';
+
+export function createBuilderPilotRuntimePorts(settings: {
+  runner: Pick<
+    Parameters<typeof createRunnerExecutor>[0],
+    'endpoint' | 'key' | 'toolchainDigest'
+  >;
+  buildKey: Uint8Array;
+  verifierKey: Uint8Array;
+  verifierPort: number;
+  previewOrigin: string;
+  resolveLinkedAccessToken(identity: BuilderIdentity): Promise<string>;
+}) {
+  runnerEndpoint(settings.runner.endpoint);
+  const previewOrigin = productionOrigin(settings.previewOrigin);
+  const keys = [settings.buildKey, settings.verifierKey, settings.runner.key];
+  if (
+    keys.some((key) => key.byteLength !== 32) ||
+    new Set(keys.map((key) => Buffer.from(key).toString('hex'))).size !== 3 ||
+    !isPrivatePort(settings.verifierPort) ||
+    !/^[a-f0-9]{64}$/.test(settings.runner.toolchainDigest)
+  )
+    throw Error('INVALID_PILOT_RUNTIME_CONFIG');
+
+  const key = Uint8Array.from(settings.verifierKey);
+  const controller = new AbortController();
+  const call = async (
+    kind: VerifierKind,
+    identity: BuilderIdentity,
+    selection: Record<string, unknown>
+  ) => {
+    controller.signal.throwIfAborted();
+    const accessToken = await settings.resolveLinkedAccessToken(identity);
+    const payload = {
+      version: 1,
+      nonce: randomBytes(32).toString('hex'),
+      expiresAt: Date.now() + 30000,
+      accessToken,
+      actorUserId: identity.actorUserId,
+      connectionId: identity.connectionId,
+      grantVersion: identity.grantVersion,
+      ...selection,
+    };
+    const body = JSON.stringify(
+      (kind === 'build' ? buildMessage : captureMessage).parse(payload)
+    );
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(300000),
+    ]);
+    return new Promise<string>((resolve, reject) => {
+      const req = request(
+        {
+          host: '127.0.0.1',
+          port: settings.verifierPort,
+          path: `/v1/${kind}`,
+          method: 'POST',
+          signal,
+          headers: {
+            host: verifierHost,
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(body),
+            [verifierSignatureHeader]: verifierSignature(key, kind, body),
+          },
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          let bytes = 0;
+          res.on('error', reject);
+          res.on('data', (chunk: Buffer) => {
+            bytes += chunk.length;
+            if (bytes > 4096) res.destroy(Error('VERIFIER_UNAVAILABLE'));
+            else chunks.push(chunk);
+          });
+          res.on('end', () => {
+            const expected = kind === 'build' ? 204 : 200;
+            if (res.statusCode === expected)
+              resolve(Buffer.concat(chunks).toString('utf8'));
+            else reject(Error('VERIFIER_UNAVAILABLE'));
+          });
+        }
+      );
+      req.on('error', reject);
+      req.end(body);
+    }).catch(() => {
+      throw Error('VERIFIER_UNAVAILABLE');
+    });
+  };
+
+  const recordVerifiedEvidence: ExperienceBuildDependencies['recordVerifiedEvidence'] =
+    async (receipt, inputCtx) => {
+      const parsed = verifierReceipt.parse(receipt);
+      const ctx = await requireExperienceOwner(inputCtx);
+      if (!ctx.identity || ctx.merchantId !== parsed.merchantId)
+        throw Error('VERIFIER_UNAVAILABLE');
+      await call('build', ctx.identity, parsed);
+      await requireExperienceOwner(ctx);
+    };
+
+  const remoteCapture: ReturnType<
+    typeof createPrivateExperienceCapture
+  > = async (inputCtx, input) => {
+    const selection = captureSelection.parse(input);
+    const ctx = await requireExperienceOwner(inputCtx);
+    if (!ctx.identity) throw Error('VERIFIER_UNAVAILABLE');
+    const result = captureResult.parse(
+      JSON.parse(
+        await call('capture', ctx.identity, {
+          ...selection,
+          merchantId: ctx.merchantId,
+        })
+      )
+    );
+    const expected = new URL('/builder/experience/preview', previewOrigin);
+    expected.search = new URLSearchParams({
+      merchant: ctx.merchantId,
+      build: selection.buildId,
+      routeId: selection.routeId,
+    }).toString();
+    if (
+      result.buildId !== selection.buildId ||
+      result.previewUrl !== expected.href
+    )
+      throw Error('VERIFIER_UNAVAILABLE');
+    await requireExperienceOwner(ctx);
+    return result;
+  };
+
+  return {
+    runner: { ...settings.runner, key: Uint8Array.from(settings.runner.key) },
+    build: {
+      key: Uint8Array.from(settings.buildKey),
+      toolchainDigest: settings.runner.toolchainDigest,
+      transient: createTransientOutputStore(),
+      recordVerifiedEvidence,
+    },
+    bootstrap: loadOwnerPreviewBootstrap,
+    remoteCapture,
+    close() {
+      controller.abort();
+      return Promise.resolve();
+    },
+  };
+}

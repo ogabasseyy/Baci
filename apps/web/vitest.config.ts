@@ -146,6 +146,7 @@ export default defineConfig({
     exclude: [
       ...configDefaults.exclude,
       'tools/builder-auth/*.node.test.ts',
+      'tools/builder-pilot/*.node.test.ts',
       'experience-runtime/*.test.mjs',
       'tools/experience-runner/**',
       'tools/experience-sql/**',

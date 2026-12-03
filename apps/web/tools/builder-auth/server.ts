@@ -3,6 +3,8 @@ import type Provider from 'oidc-provider';
 import { z } from 'zod';
 import { createInteractionHandler, readForm } from './interactions.ts';
 import { validateConsentPost } from './linking.ts';
+import { acceptBuilderPilotIngress } from './pilot-ingress.ts';
+import type { BuilderPilotTarget } from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
 import type { createUpstreamOAuth } from './upstream-client.ts';
 /** Mounted only by the separate TLS auth process after deployment authorization. */
@@ -14,10 +16,13 @@ export function createBuilderAuthHandler(deps: {
   resource: string;
   supabase: { url: string; anonKey: string; fetchImpl?: typeof fetch };
   connectionTtlSeconds: number;
+  pilot?: BuilderPilotTarget;
   /** Returns a normal Baci owner after cookie authentication + CSRF verification. */
   authenticateDisconnect: (req: IncomingMessage) => Promise<string>;
 }) {
   const interactions = createInteractionHandler(deps);
+  const authority = new URL(deps.issuer).host;
+  if (deps.pilot) deps.provider.proxy = true;
   return async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader('cache-control', 'no-store');
     res.setHeader('referrer-policy', 'no-referrer');
@@ -26,6 +31,11 @@ export function createBuilderAuthHandler(deps: {
       'content-security-policy',
       "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     );
+    if (deps.pilot && !acceptBuilderPilotIngress(req, authority)) {
+      res.writeHead(400);
+      res.end();
+      return;
+    }
     try {
       const path = new URL(req.url ?? '/', deps.issuer).pathname;
       if (path === '/disconnect' && req.method === 'POST') {

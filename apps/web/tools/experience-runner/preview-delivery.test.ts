@@ -32,6 +32,7 @@ it('serves immutable output on a separate HTTPS site, rechecking revocation and 
     vault,
     executionOrigin,
     hostOrigins: ['https://builder.baci.test', 'https://shop.merchant.test'],
+    sandboxDocument: true,
   });
   const response = await serve(new Request(file.url));
   expect(response.status).toBe(200);
@@ -56,6 +57,9 @@ it('serves immutable output on a separate HTTPS site, rechecking revocation and 
   const document = await serve(new Request(launch.src));
   expect(document.status).toBe(200);
   expect(document.headers.has('access-control-allow-origin')).toBe(false);
+  expect(document.headers.get('content-security-policy')).toContain(
+    'sandbox allow-scripts'
+  );
   expect(response.headers.has('set-cookie')).toBe(false);
   expect(response.headers.has('access-control-allow-credentials')).toBe(false);
   for (const request of [

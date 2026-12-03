@@ -3,6 +3,10 @@ import {
   hostHeaderValidation,
   NodeStreamableHTTPServerTransport,
 } from '@modelcontextprotocol/node';
+import {
+  BUILDER_MCP_HOST,
+  BUILDER_MCP_PATH,
+} from '../src/lib/builder-connector/resource';
 import { builderAuthChallenge } from '../src/lib/builder-connector/tool-policy';
 import {
   createRateLimiter,
@@ -27,11 +31,14 @@ import { createBuilderMcpServer } from './server';
 const allowedOrigins = new Set([
   'https://chatgpt.com',
   'https://usebaci.com',
-  'https://mcp.usebaci.com',
+  `https://${BUILDER_MCP_HOST}`,
 ]);
 
 export function createBuilderMcpHttpHandler(
-  deps: Pick<BuilderMcpDependencies, 'executeBuilderTool' | 'experience'> & {
+  deps: Pick<
+    BuilderMcpDependencies,
+    'executeBuilderTool' | 'experience' | 'pilot'
+  > & {
     verifyAccessToken: (token: string) => Promise<void>;
     trustedProxies?: readonly string[];
   }
@@ -45,7 +52,7 @@ export function createBuilderMcpHttpHandler(
     maxPerIp: 120,
   });
   const validHost = hostHeaderValidation([
-    'mcp.usebaci.com',
+    BUILDER_MCP_HOST,
     '127.0.0.1',
     'localhost',
     '[::1]',
@@ -103,10 +110,19 @@ export function createBuilderMcpHttpHandler(
       }
       if (url.pathname === BUILDER_METADATA_PATH && req.method === 'GET') {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(builderProtectedResource));
+        res.end(
+          JSON.stringify(
+            deps.pilot
+              ? {
+                  ...builderProtectedResource,
+                  scopes_supported: ['storefront.read', 'storefront.write'],
+                }
+              : builderProtectedResource
+          )
+        );
         return;
       }
-      if (url.pathname !== '/builder/mcp') {
+      if (url.pathname !== BUILDER_MCP_PATH) {
         reply(res, 404, 'Not found');
         return;
       }

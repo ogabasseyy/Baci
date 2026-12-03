@@ -14,7 +14,7 @@ import { compileExperienceWorkerRelease } from '../../../tools/experience-runner
 import { createTransientOutputStore } from '../../../tools/experience-runner/transient-output-store';
 import { digestBytes } from './manifest-digest';
 import type { createPreviewLaunch } from './preview-launch';
-import { createProductionExperienceIntegration } from './production-integration';
+import { createProductionExperiencePilot } from './production-integration';
 
 const directories: string[] = [];
 
@@ -24,10 +24,13 @@ afterEach(() => {
   }
 });
 
-describe('worker-preview-launch + production composition', () => {
+describe('worker-preview-launch + production pilot', () => {
   it('compiles Worker release in production finalizeBuild, records workerBuildDigest, and serves workerd SSR + client bundle via createPreviewLaunch and deliver', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'baci-prod-worker-e2e-'));
     directories.push(directory);
+    const hostOrigin = 'https://builder-mcp.usebaci.com';
+    const executionOrigin =
+      'https://baci-builder-output.ogabassey-ai.workers.dev';
     const merchantId = '11111111-1111-4111-8111-111111111111';
     const jobId = '22222222-2222-4222-8222-222222222222';
     const buildId = '33333333-3333-4333-8333-333333333333';
@@ -58,7 +61,7 @@ describe('worker-preview-launch + production composition', () => {
       merchantSlug: 'orbit-gadgets',
       mode: 'full-code',
       hostOrigin: 'https://orbit-gadgets.mybaci.store',
-      previewOrigin: 'https://builder.baci.test',
+      previewOrigin: hostOrigin,
     });
 
     const js = 'export default function Legacy(){}';
@@ -102,24 +105,16 @@ describe('worker-preview-launch + production composition', () => {
     );
 
     const recordVerifiedEvidence = vi.fn(async () => {});
-    const integration = createProductionExperienceIntegration({
-      hostOrigin: 'https://builder.baci.test',
-      executionOrigin: 'https://output.baci-runtime.test',
+    const integration = createProductionExperiencePilot({
+      hostOrigin,
+      executionOrigin,
+      merchantId,
+      ownerId: 'owner-user',
       canonicalBase: (slug) => `https://${slug}.mybaci.store`,
       artifactDirectory: directory,
       publicClient: {
         rpc: vi.fn(async () => ({ data: true, error: null })),
       } as never,
-      authenticate: vi.fn(),
-      resolveUserClient: vi.fn(),
-      legacyGateway: vi.fn(),
-      approval: {
-        load: vi.fn(),
-        confirm: vi.fn(),
-        loadLifecycle: vi.fn(),
-        confirmPublication: vi.fn(),
-        confirmModeExit: vi.fn(),
-      },
       runner: {
         endpoint: 'https://runner.baci-runtime.test/v1/execute',
         key: new Uint8Array(32).fill(1),
@@ -158,14 +153,14 @@ describe('worker-preview-launch + production composition', () => {
           ],
         },
       }),
-      recordCapture: vi.fn(),
+      remoteCapture: vi.fn(),
     });
 
     let jobStatus = 'queued';
     const ctx = {
       merchantId,
       actorUserId: 'owner-user',
-      requestOrigin: 'https://builder.baci.test',
+      requestOrigin: hostOrigin,
       supabase: {
         auth: {
           getUser: async () => ({
@@ -247,7 +242,7 @@ describe('worker-preview-launch + production composition', () => {
       } as never,
     };
 
-    const finalize = integration.composition.dispatcher.finalizeBuild;
+    const finalize = integration.dispatcher.finalizeBuild;
     if (!finalize) throw new Error('Missing finalizeBuild');
     const finalized = await finalize(ctx, {
       jobId,
@@ -260,17 +255,21 @@ describe('worker-preview-launch + production composition', () => {
     expect(recordVerifiedEvidence).toHaveBeenCalledWith(
       expect.objectContaining({
         workerBuildDigest: compiledWorker.buildDigest,
-      })
+      }),
+      expect.objectContaining({ actorUserId: 'owner-user', merchantId })
     );
 
-    const launch = (await integration.composition.owner.createPreviewLaunch(
-      ctx,
-      { buildId, routeId: 'home' }
-    )) as Awaited<ReturnType<typeof createPreviewLaunch>>;
+    const launch = (await integration.owner.createPreviewLaunch(ctx, {
+      buildId,
+      routeId: 'home',
+    })) as Awaited<ReturnType<typeof createPreviewLaunch>>;
     expect('renderMode' in launch && launch.renderMode).toBe('worker');
 
     const htmlRes = await integration.deliver(new Request(launch.src));
     expect(htmlRes.status).toBe(200);
+    expect(htmlRes.headers.get('Content-Security-Policy')).toContain(
+      'sandbox allow-scripts'
+    );
     const html = (await htmlRes.text()).replaceAll('<!-- -->', '');
     expect(html).toContain('Prod Worker:Orbit X1 Edge');
     expect(html).not.toContain('<main>Legacy</main>');
@@ -279,7 +278,7 @@ describe('worker-preview-launch + production composition', () => {
     expect(jsResource).toBeDefined();
     const jsRes = await integration.deliver(
       new Request(jsResource?.url ?? '', {
-        headers: { origin: 'https://builder.baci.test' },
+        headers: { origin: 'null' },
       })
     );
     expect(jsRes.status).toBe(200);

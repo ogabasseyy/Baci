@@ -8,6 +8,7 @@ export function createProductionPreviewDelivery(config: {
   vault: PreviewVault;
   executionOrigin: string;
   hostOrigins: readonly string[];
+  sandboxDocument?: boolean;
 }) {
   const { executionOrigin, hostOrigins } = productionDeliveryOrigins(config);
   if (config.vault.origin !== executionOrigin)
@@ -49,6 +50,11 @@ export function createProductionPreviewDelivery(config: {
         headers: {
           ...headers,
           'Content-Type': file.mime,
+          ...(config.sandboxDocument && file.mime === 'text/html'
+            ? {
+                'Content-Security-Policy': `${headers['Content-Security-Policy']}; sandbox allow-scripts`,
+              }
+            : {}),
           // Sandboxed module/font requests carry the opaque Origin: null.
           // Documents never grant CORS read access; ordinary foreign origins are rejected.
           ...(file.mime !== 'text/html' && origin

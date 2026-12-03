@@ -5,7 +5,7 @@ import type {
 import type { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
 import type { LocalPrerenderArtifacts } from '../../../tools/experience-runner/prerender-artifacts';
 import type { TransientOutputStore } from '../../../tools/experience-runner/transient-output-store';
-import type { OwnerRequestContext } from './authorization';
+import type { ExperienceContext, OwnerRequestContext } from './authorization';
 import type { BuildPerformanceDependencies } from './build-performance-types';
 import type { WorkerCompilerSettings } from './compile-worker-release-step';
 
@@ -28,7 +28,10 @@ export type ExperienceBuildDependencies = {
   toolchainDigest: string;
   hostOrigin: string;
   transient: TransientOutputStore;
-  recordVerifiedEvidence: (receipt: VerifierReceipt) => Promise<void>;
+  recordVerifiedEvidence: (
+    receipt: VerifierReceipt,
+    ctx: ExperienceContext
+  ) => Promise<void>;
   bootstrap:
     | PublicBootstrap
     | ((

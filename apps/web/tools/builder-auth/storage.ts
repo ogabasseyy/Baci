@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import type { createOpaqueVault } from './opaque-vault.ts';
+import { type BuilderPilotTarget, builderPilotScopes } from './pilot-policy.ts';
 import {
   createProviderAdapter,
   providerLookupKey,
@@ -58,7 +59,8 @@ async function transaction<T>(
 export function createAuthStorage(
   pool: Pool,
   vault: ReturnType<typeof createSessionVault>,
-  opaque: ReturnType<typeof createOpaqueVault>
+  opaque: ReturnType<typeof createOpaqueVault>,
+  pilot?: BuilderPilotTarget
 ) {
   async function readConnection(id: string) {
     const r = await pool.query(
@@ -107,8 +109,14 @@ export function createAuthStorage(
         throw new Error('Invalid connection limit');
       if (after !== null) z.uuid().parse(after);
       const rows = await pool.query<{ id: string }>(
-        "SELECT id FROM builder_authorization.connections WHERE status='active' AND revoked_at IS NULL AND expires_at>clock_timestamp() AND 'storefront.write'=ANY(scopes) AND ($1::uuid IS NULL OR id>$1) ORDER BY id LIMIT $2",
-        [after, limit]
+        "SELECT id FROM builder_authorization.connections WHERE status='active' AND revoked_at IS NULL AND expires_at>clock_timestamp() AND 'storefront.write'=ANY(scopes) AND ($1::uuid IS NULL OR id>$1) AND ($3::uuid IS NULL OR (actor_user_id=$3 AND allowed_merchant_ids=ARRAY[$4::uuid] AND NOT allow_create_store AND 'storefront.read'=ANY(scopes) AND scopes <@ $5::text[])) ORDER BY id LIMIT $2",
+        [
+          after,
+          limit,
+          pilot?.actorUserId ?? null,
+          pilot?.merchantId ?? null,
+          builderPilotScopes,
+        ]
       );
       return rows.rows.map((row) => row.id);
     },

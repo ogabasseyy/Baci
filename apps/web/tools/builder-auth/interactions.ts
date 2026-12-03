@@ -4,6 +4,7 @@ import type Provider from 'oidc-provider';
 import { z } from 'zod';
 import { renderConsentPage } from './consent-page.ts';
 import { buildConsentDecision, validateConsentPost } from './linking.ts';
+import { type BuilderPilotTarget, builderPilotScopes } from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
 import type { createUpstreamOAuth } from './upstream-client.ts';
 import { getLinkedUser, getOwnedMerchant } from './user-client.ts';
@@ -51,6 +52,7 @@ export function createInteractionHandler(deps: {
   resource: string;
   supabase: { url: string; anonKey: string; fetchImpl?: typeof fetch };
   connectionTtlSeconds: number;
+  pilot?: BuilderPilotTarget;
 }) {
   if (
     !Number.isSafeInteger(deps.connectionTtlSeconds) ||
@@ -94,7 +96,10 @@ export function createInteractionHandler(deps: {
         deps.supabase,
         tokens.accessToken
       );
-      if (actorUserId !== subject)
+      if (
+        actorUserId !== subject ||
+        (deps.pilot && subject !== deps.pilot.actorUserId)
+      )
         throw new Error('Reconnect Baci to continue.');
       await put(res, {
         ...pending,
@@ -121,11 +126,11 @@ export function createInteractionHandler(deps: {
       !requestedScopes.includes('storefront.read') ||
       requestedScopes.some(
         (s) =>
-          ![
-            'storefront.read',
-            'storefront.write',
-            'storefront.publish',
-          ].includes(s)
+          !(
+            deps.pilot
+              ? builderPilotScopes
+              : ['storefront.read', 'storefront.write', 'storefront.publish']
+          ).includes(s)
       )
     )
       throw new Error('Invalid builder scope');
@@ -158,21 +163,26 @@ export function createInteractionHandler(deps: {
       pending.stage !== 'consent' ||
       !pending.tokens ||
       !pending.subject ||
-      !pending.csrf
+      !pending.csrf ||
+      (deps.pilot && pending.subject !== deps.pilot.actorUserId)
     )
       throw new Error('Reconnect Baci to continue.');
     const ownedMerchantId =
       (await getOwnedMerchant(
         deps.supabase,
         pending.tokens.accessToken,
-        pending.subject
+        pending.subject,
+        deps.pilot?.merchantId
       )) ?? null;
+    if (deps.pilot && ownedMerchantId !== deps.pilot.merchantId)
+      throw new Error('Reconnect Baci to continue.');
     const state = {
       actorUserId: pending.subject,
       ownedMerchantId,
       requestedScopes,
       csrf: pending.csrf,
       resource: deps.resource,
+      existingStoreOnly: Boolean(deps.pilot),
     };
     if (req.method === 'GET') {
       await put(res, { ...pending, consentMerchantId: ownedMerchantId });

@@ -29,6 +29,10 @@ export async function GET(request?: NextRequest) {
         { status: 405, headers }
       );
 
+    getExperienceOwnerRuntime()?.assertPreviewScope?.(
+      parsed.data.merchantId,
+      data.user.id
+    );
     const merchant = await getMerchantForApiRequest(supabase, data.user.id, {
       requestedMerchantId: parsed.data.merchantId,
     });

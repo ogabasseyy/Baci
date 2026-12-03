@@ -215,6 +215,10 @@ jobs:
         run: |
           node --test .github/scripts/ci-builder-container-labels.test.mjs .github/scripts/cleanup-builder-ci-containers.test.mjs .github/scripts/ci-typecheck-runner-contract.test.mjs
           pnpm --dir apps/web/tools/builder-auth test
+          node --test apps/builder-execution-proxy/worker.test.mjs
+          cd apps/web
+          pnpm exec tsc -p tsconfig.builder-pilot.json
+          node --test --test-concurrency=1 tools/builder-pilot/*.node.test.ts
       - name: Clean builder auth test containers
         if: ${{ always() && runner.environment == 'self-hosted' && (steps.builder-auth-tests.outcome == 'success' || steps.builder-auth-tests.outcome == 'failure' || steps.builder-auth-tests.outcome == 'cancelled') }}
         timeout-minutes: 2

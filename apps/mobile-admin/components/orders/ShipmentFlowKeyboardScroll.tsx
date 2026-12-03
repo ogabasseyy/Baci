@@ -16,6 +16,7 @@ export function ShipmentFlowKeyboardScroll({
     return (
       <BottomSheetScrollView
         bounces={false}
+        contentContainerStyle={styles.keyboardSheet}
         enableFooterMarginAdjustment
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"

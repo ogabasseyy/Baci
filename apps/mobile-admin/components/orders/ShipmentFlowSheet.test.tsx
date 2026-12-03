@@ -82,17 +82,26 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     children,
     keyboardBehavior,
     keyboardBlurBehavior,
+    enableDynamicSizing,
+    maxDynamicContentSize,
+    snapPoints,
     footerComponent: Footer,
   }: {
     children: ReactNode;
     keyboardBehavior: string;
     keyboardBlurBehavior: string;
+    enableDynamicSizing: boolean;
+    maxDynamicContentSize?: number;
+    snapPoints?: string[];
     footerComponent?: () => ReactNode;
   }) => (
     <div
       data-testid="shipment-gorhom-sheet"
       data-keyboard-behavior={keyboardBehavior}
       data-keyboard-blur={keyboardBlurBehavior}
+      data-fit-content={enableDynamicSizing}
+      data-max-height={maxDynamicContentSize}
+      data-snap-points={snapPoints?.join(',')}
     >
       {children}
       {Footer ? <Footer /> : null}
@@ -161,6 +170,9 @@ vi.mock('./ShipmentIdentifierScanner', () => ({
 vi.mock('react-native', () => {
   return {
     ActivityIndicator: () => <span aria-label="Loading" role="status" />,
+    KeyboardAvoidingView: ({ children }: { children: ReactNode }) => (
+      <div>{children}</div>
+    ),
     Modal: ({
       children,
       visible,
@@ -212,6 +224,7 @@ vi.mock('react-native', () => {
         value={value}
       />
     ),
+    useWindowDimensions: () => ({ height: 808, width: 390 }),
     View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   };
 });
@@ -306,6 +319,24 @@ describe('ShipmentFlowSheet', () => {
     expect(
       screen.queryByTestId('keyboard-aware-container')
     ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['details', 'Fulfillment Details'],
+    ['method', 'Choose Shipping Method'],
+    ['rider', 'Dispatch Rider'],
+  ] as const)('sizes the %s step to its content with a height cap', (step, title) => {
+    render(<ShipmentFlowSheet {...defaultProps} step={step} />);
+    const sheet = screen.getByTestId('shipment-gorhom-sheet');
+    const scroll = screen.getByTestId('shipment-gorhom-scroll');
+
+    expect(sheet).toHaveAttribute('data-fit-content', 'true');
+    expect(sheet).toHaveAttribute('data-max-height', '624');
+    expect(sheet).not.toHaveAttribute('data-snap-points');
+    expect(scroll).toContainElement(screen.getByText(title));
+    expect(scroll).not.toContainElement(
+      screen.getByTestId('shipment-gorhom-footer')
+    );
   });
 
   it('registers the iOS waybill field with Gorhom', () => {

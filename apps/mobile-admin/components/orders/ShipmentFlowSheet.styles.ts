@@ -26,7 +26,6 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   keyboardSheet: {
-    flex: 1,
     gap: SPACING.md,
     paddingHorizontal: SPACING.lg,
     paddingTop: SPACING.lg,

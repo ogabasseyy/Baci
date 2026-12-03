@@ -145,6 +145,22 @@ export function ShipmentFlowSheet({
       setRecoveryRequiredOrderId(recoveryOrder.id);
     }
   };
+  const header = (
+    <>
+      <ShipmentFlowHeader
+        colors={colors}
+        isSubmitting={isBusy}
+        onClose={handleRequestClose}
+        orderNumber={orderNumber}
+        step={step}
+      />
+      <ShipmentFlowProgress
+        colors={colors}
+        currentStepIndex={currentStepIndex}
+        steps={steps}
+      />
+    </>
+  );
   const footer = (
     <ShipmentFlowFooter
       colors={colors}
@@ -189,7 +205,6 @@ export function ShipmentFlowSheet({
       <ShipmentFlowKeyboardLayout
         isIos={isIos}
         footer={footer}
-        step={step}
         backdrop={
           <Pressable
             accessibilityLabel="Cancel shipment flow"
@@ -204,7 +219,7 @@ export function ShipmentFlowSheet({
         <View
           style={[
             isIos
-              ? styles.keyboardSheet
+              ? styles.keyboardLayer
               : [
                   styles.sheet,
                   { backgroundColor: colors.card, borderColor: colors.border },
@@ -212,19 +227,9 @@ export function ShipmentFlowSheet({
             !isIos && { paddingBottom: Math.max(insets.bottom, 16) },
           ]}
         >
-          <ShipmentFlowHeader
-            colors={colors}
-            isSubmitting={isBusy}
-            onClose={handleRequestClose}
-            orderNumber={orderNumber}
-            step={step}
-          />
-          <ShipmentFlowProgress
-            colors={colors}
-            currentStepIndex={currentStepIndex}
-            steps={steps}
-          />
+          {!isIos && header}
           <ShipmentFlowKeyboardScroll footer={footer} isIos={isIos}>
+            {isIos && header}
             {step === 'details' ? (
               <ShipmentFlowDetailsStep
                 fulfillmentDetails={fulfillmentDetails}

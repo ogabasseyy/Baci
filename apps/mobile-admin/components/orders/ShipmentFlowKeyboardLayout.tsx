@@ -3,22 +3,17 @@ import BottomSheet, {
   type BottomSheetFooterProps,
 } from '@gorhom/bottom-sheet';
 import { createContext, type ReactNode, useContext } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareModalContainer } from '@/components/ui/KeyboardAwareModalContainer';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { RADIUS, SPACING } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
-import type { ShipmentFlowStep } from '@/lib/order-shipment';
 import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 import { styles } from './ShipmentFlowSheet.styles';
 
-const SHEET_SNAP_POINTS: Record<ShipmentFlowStep, string[]> = {
-  details: ['62%'],
-  method: ['76%'],
-  rider: ['62%'],
-};
+const MAX_SHEET_HEIGHT_RATIO = 0.78;
 
 const FooterContentContext = createContext<ReactNode>(null);
 
@@ -47,15 +42,14 @@ export function ShipmentFlowKeyboardLayout({
   children,
   footer,
   isIos,
-  step,
 }: {
   backdrop: ReactNode;
   children: ReactNode;
   footer: ReactNode;
   isIos: boolean;
-  step: ShipmentFlowStep;
 }) {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const { colors } = useTheme();
 
   if (isIos) {
@@ -73,12 +67,15 @@ export function ShipmentFlowKeyboardLayout({
               borderWidth: StyleSheet.hairlineWidth,
             }}
             enableContentPanningGesture={false}
-            enableDynamicSizing={false}
+            enableDynamicSizing
             footerComponent={ShippingSheetFooter}
             handleComponent={null}
             keyboardBehavior="interactive"
             keyboardBlurBehavior="restore"
-            snapPoints={SHEET_SNAP_POINTS[step]}
+            maxDynamicContentSize={Math.max(
+              1,
+              (height - insets.top) * MAX_SHEET_HEIGHT_RATIO
+            )}
             topInset={insets.top}
           >
             <ShipmentFlowInputContext.Provider value={SheetTextInput}>

@@ -8,6 +8,8 @@ import time
 
 HERE = Path(__file__).resolve().parent
 MIGRATION = HERE.parent / "migrations/20261203033941_jumia_request_quota.sql"
+TRANSACTION_MIGRATION = HERE.parent / "migrations/20261203170000_jumia_shared_quota_transaction.sql"
+STOCK_MIGRATION = HERE.parent / "migrations/20261203171000_jumia_stock_atomic_attempt.sql"
 FIXTURE = """
 CREATE ROLE authenticator NOINHERIT;
 CREATE ROLE anon;
@@ -33,6 +35,10 @@ BEGIN
     'iat',n,'exp',n+15,'jti',gen_random_uuid())::text,false);
 END $$;
 SELECT public.reserve_jumia_request_slot()->>'granted';
+"""
+PRIVATE_CALL = """
+SELECT jumia_quota_private.take_slot(gen_random_uuid(),n,n+15)::text
+FROM (SELECT floor(extract(epoch FROM clock_timestamp())) AS n) clock;
 """
 
 
@@ -81,6 +87,7 @@ def expiry_under_lock(sql, pool):
 def test(sql):
     sql(FIXTURE)
     sql(MIGRATION.read_text())
+    sql(TRANSACTION_MIGRATION.read_text())
     print(sql(HERE.joinpath("jumia_request_quota.sql").read_text()))
     with ThreadPoolExecutor(max_workers=6) as pool:
         def race(expected):
@@ -88,6 +95,10 @@ def test(sql):
             assert decisions == sorted(expected), decisions
 
         race(["true"] * 4 + ["false"])
+        sql("TRUNCATE jumia_quota_private.slots")
+        mixed = sorted(pool.map(sql, [CALL, PRIVATE_CALL, CALL, PRIVATE_CALL, CALL]))
+        assert mixed == sorted(["true"] * 4 + ["false"]), mixed
+        print("Public RPC and private transaction callers contend for the same four short-window slots")
         sql("""TRUNCATE jumia_quota_private.slots;
             INSERT INTO jumia_quota_private.slots
             SELECT gen_random_uuid(),clock_timestamp()-interval '10 seconds'
@@ -126,6 +137,72 @@ def test(sql):
         expiry_under_lock(sql, pool)
 
 
+def seed_stock_batch(sql, proof_until):
+    # proof_until is a fixed fixture expression, never external input.
+    return sql(f"""
+      INSERT INTO jumia_stock_private.batch(id,lease_id,proof_id,lease_until,proof_until,environment,merchant_id,
+        integration_id,shop_id,marketplace_key,connection_type,credential_revision,payload_sha256)
+      SELECT gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),clock_timestamp()+interval '30 seconds',
+        deadline,'production',gen_random_uuid(),
+        gen_random_uuid(),gen_random_uuid(),'jumia-ng','self_authorization',1,sha256('other synthetic payload'::bytea)
+      FROM (SELECT {proof_until} AS deadline) fixture
+      RETURNING concat_ws(',',id,lease_id,proof_id,extract(epoch FROM proof_until)::bigint)
+    """).split(',')
+
+
+def test_stock_attempt(sql):
+    """Seed only private fixtures; no public stock authorizer exists yet."""
+    sql(STOCK_MIGRATION.read_text())
+    print(sql(HERE.joinpath("jumia_stock_atomic_attempt.sql").read_text()))
+    sql("TRUNCATE jumia_quota_private.slots")
+    batch, lease, proof, _ = seed_stock_batch(sql, "clock_timestamp()+interval '29 seconds'")
+    attempt = f"""
+      SELECT (jumia_stock_private.claim_attempt('{batch}','{lease}','{proof}',gen_random_uuid(),n,n+15)
+        IS NOT NULL)::text
+      FROM (SELECT floor(extract(epoch FROM clock_timestamp())) AS n) clock
+    """
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        decisions = sorted(pool.map(sql, [attempt] * 5))
+    assert decisions == ["false"] * 4 + ["true"], decisions
+    assert sql("SELECT count(*) FROM jumia_quota_private.slots") == "1"
+    assert sql(f"SELECT state FROM jumia_stock_private.batch WHERE id='{batch}'") == "unknown"
+    print("Independent stock claimers: exactly one durable attempt and one shared slot")
+
+    sql("TRUNCATE jumia_quota_private.slots")
+    batch, lease, proof, cutoff = seed_stock_batch(
+        sql, "to_timestamp(floor(extract(epoch FROM clock_timestamp()))+2)"
+    )
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        holder = pool.submit(sql, f"""BEGIN;
+            SELECT FROM jumia_quota_private.bucket FOR UPDATE;
+            DO $$ BEGIN
+              LOOP
+                PERFORM pg_stat_clear_snapshot();
+                EXIT WHEN EXISTS (SELECT FROM pg_stat_activity
+                  WHERE application_name='stock_expiring_proof'
+                    AND pg_backend_pid() = ANY(pg_blocking_pids(pid)));
+                IF clock_timestamp()>=to_timestamp({cutoff}) THEN
+                  RAISE EXCEPTION 'stock claim did not wait on shared quota before proof expiry';
+                END IF;
+                PERFORM pg_sleep(0.002);
+              END LOOP;
+              PERFORM pg_sleep_until(to_timestamp({cutoff}));
+            END $$;
+            COMMIT""")
+        response = sql(f"""
+            SET application_name='stock_expiring_proof';
+            SELECT pg_sleep_until(to_timestamp({cutoff})-interval '90 milliseconds');
+            SELECT (jumia_stock_private.claim_attempt('{batch}','{lease}','{proof}',gen_random_uuid(),n,n+15)
+              IS NOT NULL)::text
+            FROM (SELECT floor(extract(epoch FROM clock_timestamp())) AS n) clock
+        """)
+        holder.result()
+    assert response == "false", response
+    assert sql("SELECT count(*) FROM jumia_quota_private.slots") == "0"
+    assert sql(f"SELECT state FROM jumia_stock_private.batch WHERE id='{batch}'") == "new"
+    print("Stock proof expired during shared quota contention; provisional slot and claim did not commit")
+
+
 def main():
     if not __debug__:
         raise RuntimeError("Run without Python optimization so assertions are enabled")
@@ -146,6 +223,7 @@ def main():
                      "-U", "postgres", "-d", "postgres"], input=statement,
                     text=True, env=env, timeout=10).strip()
             test(sql)
+            test_stock_attempt(sql)
         finally:
             subprocess.run(ctl + ["stop", "-m", "fast"], check=True, env=env)
 

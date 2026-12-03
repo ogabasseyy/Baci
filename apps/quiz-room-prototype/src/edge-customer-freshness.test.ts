@@ -25,13 +25,19 @@ describe('edge-customer-freshness', () => {
   it('queries active latest customer row with exact RLS filters and returns email', async () => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(JSON.stringify([{ id: 'cust-1', email: 'a@b.com' }]), {
-          status: 200,
-        })
+        new Response(
+          JSON.stringify([
+            { id: 'cust-1', email: 'a@b.com', date_of_birth: '1995-05-01' },
+          ]),
+          {
+            status: 200,
+          }
+        )
     ) as unknown as typeof fetch;
 
     const res = await verifyFreshMerchantCustomer('Bearer jwt', {
       ...BASE_OPTS,
+      nowMs: Date.parse('2026-12-01T00:00:00.000Z'),
       fetchImpl,
     });
     expect(res).toEqual({ customerId: 'cust-1', email: 'a@b.com' });
@@ -39,8 +45,39 @@ describe('edge-customer-freshness', () => {
       (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]
     );
     expect(calledUrl).toContain(
-      '/rest/v1/customers?select=id,email&user_id=eq.user-1&merchant_id=eq.merch-1&deleted_at=is.null&order=created_at.desc,id.desc&limit=1'
+      '/rest/v1/customers?select=id,email,date_of_birth&user_id=eq.user-1&merchant_id=eq.merch-1&deleted_at=is.null&order=created_at.desc,id.desc&limit=1'
     );
+  });
+
+  it('rejects underage or missing date_of_birth with 401 QUIZ_PLAYER_PASS_EXPIRED', async () => {
+    const nowMs = Date.parse('2026-12-01T00:00:00.000Z');
+    await expect(
+      verifyFreshMerchantCustomer('Bearer jwt', {
+        ...BASE_OPTS,
+        nowMs,
+        fetchImpl: (async () =>
+          new Response(
+            JSON.stringify([
+              { id: 'cust-1', email: 'a@b.com', date_of_birth: '2015-05-01' },
+            ]),
+            { status: 200 }
+          )) as typeof fetch,
+      })
+    ).rejects.toMatchObject({ code: 'QUIZ_PLAYER_PASS_EXPIRED', status: 401 });
+
+    await expect(
+      verifyFreshMerchantCustomer('Bearer jwt', {
+        ...BASE_OPTS,
+        nowMs,
+        fetchImpl: (async () =>
+          new Response(
+            JSON.stringify([
+              { id: 'cust-1', email: 'a@b.com', date_of_birth: null },
+            ]),
+            { status: 200 }
+          )) as typeof fetch,
+      })
+    ).rejects.toMatchObject({ code: 'QUIZ_PLAYER_PASS_EXPIRED', status: 401 });
   });
 
   it('rejects missing or replaced customer with 401 QUIZ_PLAYER_PASS_EXPIRED', async () => {

@@ -150,4 +150,45 @@ describe('edge-shard-owner-claim generation-atomic promotion and restore', () =>
         .staleEmailHashes
     ).toEqual(['email-b']);
   });
+
+  it('fences restoreProvisional with finalizeAttemptId so a concurrent finalizer is never downgraded', async () => {
+    const prov = {
+      ownerId: 'cust-1',
+      provisionalExpiresAtMs: 50_000,
+      checkInRequestId: 'req-1',
+    };
+    const { storage, map } = makeStorage({ 'dev:fence': prov });
+
+    await claimAtomicKeyInShard(storage, {
+      kind: 'unique_owner',
+      key: 'dev:fence',
+      ownerId: 'cust-1',
+      conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+      conflictMessage: 'taken',
+      requireProvisionalRequestId: 'req-1',
+      finalizeAttemptId: 'att-A',
+    });
+    await claimAtomicKeyInShard(storage, {
+      kind: 'unique_owner',
+      key: 'dev:fence',
+      ownerId: 'cust-1',
+      conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+      conflictMessage: 'taken',
+      requireProvisionalRequestId: 'req-1',
+      finalizeAttemptId: 'att-B',
+    });
+    await claimAtomicKeyInShard(storage, {
+      kind: 'unique_owner',
+      key: 'dev:fence',
+      ownerId: 'cust-1',
+      conflictCode: 'QUIZ_DEVICE_LIMIT_REACHED',
+      conflictMessage: 'taken',
+      expectedFinalizeAttemptId: 'att-A',
+      restoreProvisional: prov,
+    });
+    expect(map.get('dev:fence')).toEqual({
+      ownerId: 'cust-1',
+      finalizedByAttemptId: 'att-B',
+    });
+  });
 });

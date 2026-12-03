@@ -125,7 +125,15 @@ export async function handleUniqueOwnerClaimInTxn(
   const rawExisting = await txn.get<string | ProvisionalOwnerRecord>(req.key);
 
   if (req.restoreProvisional) {
-    if (rawExisting === req.ownerId) {
+    const canRestoreFenced =
+      req.expectedFinalizeAttemptId !== undefined
+        ? typeof rawExisting === 'object' &&
+          rawExisting !== null &&
+          rawExisting.ownerId === req.ownerId &&
+          typeof rawExisting.provisionalExpiresAtMs !== 'number' &&
+          rawExisting.finalizedByAttemptId === req.expectedFinalizeAttemptId
+        : rawExisting === req.ownerId;
+    if (canRestoreFenced) {
       await txn.put(req.key, req.restoreProvisional);
       return {
         outcome: { ok: true, created: false },
@@ -149,20 +157,16 @@ export async function handleUniqueOwnerClaimInTxn(
         retAt
       );
     }
-    if (typeof rawExisting === 'string') {
-      if (rawExisting !== req.ownerId) {
-        return conflict(req.conflictCode, req.conflictMessage, retAt);
-      }
-      return {
-        outcome: { ok: true, created: false },
-        mutated: false,
-        nextExpiry: await bumpRetention(txn, retAt),
-      };
-    }
-    if (rawExisting.ownerId !== req.ownerId) {
+    const existingOwner =
+      typeof rawExisting === 'string' ? rawExisting : rawExisting.ownerId;
+    if (existingOwner !== req.ownerId) {
       return conflict(req.conflictCode, req.conflictMessage, retAt);
     }
+    const isProvisionalObj =
+      typeof rawExisting === 'object' &&
+      typeof rawExisting.provisionalExpiresAtMs === 'number';
     if (
+      isProvisionalObj &&
       rawExisting.checkInRequestId &&
       rawExisting.checkInRequestId !== req.requireProvisionalRequestId
     ) {
@@ -172,11 +176,24 @@ export async function handleUniqueOwnerClaimInTxn(
         retAt
       );
     }
-    await txn.put(req.key, req.ownerId);
+    const promotedValue: string | ProvisionalOwnerRecord = req.finalizeAttemptId
+      ? { ownerId: req.ownerId, finalizedByAttemptId: req.finalizeAttemptId }
+      : req.ownerId;
+    // Always advance finalizedByAttemptId so a concurrent finalizer fences out
+    // any earlier stalled attempt's restoreProvisional rollback.
+    if (isProvisionalObj || req.finalizeAttemptId) {
+      await txn.put(req.key, promotedValue);
+    }
     return {
-      outcome: { ok: true, created: false, previousProvisional: rawExisting },
-      mutated: true,
-      previousValue: rawExisting,
+      outcome: {
+        ok: true,
+        created: false,
+        ...(isProvisionalObj ? { previousProvisional: rawExisting } : {}),
+      },
+      mutated: Boolean(isProvisionalObj || req.finalizeAttemptId),
+      ...(isProvisionalObj || req.finalizeAttemptId
+        ? { previousValue: rawExisting }
+        : {}),
       nextExpiry: await bumpRetention(txn, retAt),
     };
   }

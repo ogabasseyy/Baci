@@ -144,8 +144,10 @@ export async function purgeAtomicKeyInShard(
       const ownerRec = previous as {
         ownerId?: string;
         checkInRequestId?: string;
+        provisionalExpiresAtMs?: number;
       };
       if (
+        typeof ownerRec.provisionalExpiresAtMs !== 'number' ||
         ownerRec.ownerId !== expectedOwnerId ||
         ownerRec.checkInRequestId !== requireProvisionalRequestId
       ) {

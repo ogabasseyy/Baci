@@ -102,6 +102,7 @@ export async function finalizeOriginAdmissionInShards(params: {
     })),
   ];
 
+  const finalizeAttemptId = crypto.randomUUID();
   const settledPromotes = await Promise.allSettled(
     promotionTargets.map((target) =>
       postShardClaim(params.getCoordinatorStub, target.shardName, {
@@ -112,7 +113,10 @@ export async function finalizeOriginAdmissionInShards(params: {
         conflictMessage: target.conflictMessage,
         retentionExpiresAtMs: params.retentionExpiresAtMs,
         ...(existing.provisional
-          ? { requireProvisionalRequestId: params.checkInRequestId }
+          ? {
+              requireProvisionalRequestId: params.checkInRequestId,
+              finalizeAttemptId,
+            }
           : {}),
       })
     )
@@ -120,42 +124,28 @@ export async function finalizeOriginAdmissionInShards(params: {
 
   const failedIdx = settledPromotes.findIndex((r) => r.status === 'rejected');
   if (failedIdx !== -1) {
-    // Only restore fulfilled sibling promotions if the customer shard has NOT
-    // been concurrently finalized (or replaced) by a sibling request.
-    let canRestore = false;
-    try {
-      const latest = await readCommittedCustomerAdmissionWithRetry(
-        params.getCoordinatorStub,
-        custShard,
-        custKey
-      );
-      canRestore =
-        latest === null ||
-        (latest.provisional === true &&
-          latest.checkInRequestId === params.checkInRequestId);
-    } catch {
-      canRestore = false;
-    }
-    if (canRestore) {
-      await Promise.allSettled(
-        settledPromotes.map((res, idx) => {
-          if (res.status !== 'fulfilled' || !res.value.previousProvisional) {
-            return Promise.resolve();
-          }
-          const target = promotionTargets[idx];
-          if (!target) return Promise.resolve();
-          return postShardClaim(params.getCoordinatorStub, target.shardName, {
-            kind: 'unique_owner',
-            key: target.key,
-            ownerId: params.customerId,
-            conflictCode: target.conflictCode,
-            conflictMessage: target.conflictMessage,
-            retentionExpiresAtMs: params.retentionExpiresAtMs,
-            restoreProvisional: res.value.previousProvisional,
-          });
-        })
-      );
-    }
+    // Generation-fenced restoration: each shard only downgrades if its
+    // finalizedByAttemptId still equals THIS attempt's finalizeAttemptId, so
+    // any concurrent finalizer that adopted the claim is strictly preserved.
+    await Promise.allSettled(
+      settledPromotes.map((res, idx) => {
+        if (res.status !== 'fulfilled' || !res.value.previousProvisional) {
+          return Promise.resolve();
+        }
+        const target = promotionTargets[idx];
+        if (!target) return Promise.resolve();
+        return postShardClaim(params.getCoordinatorStub, target.shardName, {
+          kind: 'unique_owner',
+          key: target.key,
+          ownerId: params.customerId,
+          conflictCode: target.conflictCode,
+          conflictMessage: target.conflictMessage,
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+          expectedFinalizeAttemptId: finalizeAttemptId,
+          restoreProvisional: res.value.previousProvisional,
+        });
+      })
+    );
     throw new QuizRoomError(
       'QUIZ_ADMISSION_FINALIZE_FAILED',
       'Failed to verify/extend dependent shard ownership before finalization',

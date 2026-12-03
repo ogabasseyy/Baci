@@ -204,6 +204,7 @@ export async function handleEdgeCheckInPost(
       expectedUserId: caller.userId,
       merchantId: pass.merchantId,
       expectedCustomerId: pass.customerId,
+      nowMs,
       fetchImpl: deps.fetchImpl,
     }),
   ]);

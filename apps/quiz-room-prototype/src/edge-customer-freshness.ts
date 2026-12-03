@@ -2,6 +2,32 @@ import { QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
 
 const FRESH_CUSTOMER_TIMEOUT_MS = 2_500;
+const QUIZ_MINIMUM_AGE_YEARS = 18;
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function isAdultDateOfBirth(dob: unknown, nowMs: number): boolean {
+  if (typeof dob !== 'string') return false;
+  const match = ISO_DATE_RE.exec(dob.trim());
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return false;
+  }
+  const now = new Date(nowMs);
+  let age = now.getUTCFullYear() - year;
+  const monthDiff = now.getUTCMonth() + 1 - month;
+  if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < day)) {
+    age -= 1;
+  }
+  return age >= QUIZ_MINIMUM_AGE_YEARS;
+}
 
 export async function hashNormalizedQuizEmailEdge(
   email: string | null | undefined
@@ -33,6 +59,7 @@ export async function verifyFreshMerchantCustomer(
     expectedUserId: string;
     merchantId: string;
     expectedCustomerId: string;
+    nowMs?: number;
     fetchImpl?: typeof fetch;
   }
 ): Promise<{ customerId: string; email: string | null }> {
@@ -47,7 +74,7 @@ export async function verifyFreshMerchantCustomer(
   const base = options.supabaseUrl.replace(/\/+$/, '');
   const fetchImpl = options.fetchImpl ?? fetch;
   const url =
-    `${base}/rest/v1/customers?select=id,email` +
+    `${base}/rest/v1/customers?select=id,email,date_of_birth` +
     `&user_id=eq.${encodeURIComponent(options.expectedUserId)}` +
     `&merchant_id=eq.${encodeURIComponent(options.merchantId)}` +
     '&deleted_at=is.null&order=created_at.desc,id.desc&limit=1';
@@ -80,6 +107,7 @@ export async function verifyFreshMerchantCustomer(
     const rows = (await res.json().catch(() => null)) as Array<{
       id?: unknown;
       email?: unknown;
+      date_of_birth?: unknown;
     }> | null;
     if (!Array.isArray(rows)) {
       throw new QuizRoomError(
@@ -93,6 +121,15 @@ export async function verifyFreshMerchantCustomer(
       throw new QuizRoomError(
         'QUIZ_PLAYER_PASS_EXPIRED',
         'Player pass customer is out of date; please refresh via origin',
+        401
+      );
+    }
+    if (
+      !isAdultDateOfBirth(active.date_of_birth, options.nowMs ?? Date.now())
+    ) {
+      throw new QuizRoomError(
+        'QUIZ_PLAYER_PASS_EXPIRED',
+        'Player pass age eligibility must be revalidated via origin',
         401
       );
     }

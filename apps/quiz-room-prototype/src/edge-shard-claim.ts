@@ -15,6 +15,7 @@ export interface ProvisionalOwnerRecord {
   ownerId: string;
   provisionalExpiresAtMs?: number;
   checkInRequestId?: string;
+  finalizedByAttemptId?: string;
 }
 
 export type EdgeShardClaimRequest =
@@ -28,6 +29,8 @@ export type EdgeShardClaimRequest =
       provisionalExpiresAtMs?: number;
       checkInRequestId?: string;
       requireProvisionalRequestId?: string;
+      finalizeAttemptId?: string;
+      expectedFinalizeAttemptId?: string;
       restoreProvisional?: ProvisionalOwnerRecord;
       nowMs?: number;
     }

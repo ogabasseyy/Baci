@@ -77,7 +77,7 @@ function makeAuthFetch(authEmail: string, custEmail: string): typeof fetch {
     new Response(
       JSON.stringify(
         String(input).includes('/rest/v1/customers')
-          ? [{ id: 'cust-1', email: custEmail }]
+          ? [{ id: 'cust-1', email: custEmail, date_of_birth: '1995-05-01' }]
           : { id: 'user-1', email: authEmail }
       ),
       { status: 200 }

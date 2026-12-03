@@ -78,8 +78,8 @@ BEGIN
     RAISE EXCEPTION 'Pre-evidence replacement search failed' USING ERRCODE = 'P1101';
   END;
   IF NOT results @> jsonb_build_array(jsonb_build_object('id',equal_variant,'kind','variant'))
-    OR NOT results @> jsonb_build_array(jsonb_build_object('id',f->>'variant','kind','variant')) THEN
-    RAISE EXCEPTION 'Enabled equal-price scenario did not return its stocked replacement'
+    OR results @> jsonb_build_array(jsonb_build_object('id',f->>'variant','kind','variant')) THEN
+    RAISE EXCEPTION 'Unfunded upgrade was offered or equal-price replacement was hidden'
       USING ERRCODE = 'P1102';
   END IF;
   SELECT bank_account_id INTO STRICT bank_account

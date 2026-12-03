@@ -17,6 +17,7 @@ export interface AgentRepairsFeedEntry {
   price: number;
   price_currency: string;
   is_from_price: boolean;
+  part_quality?: string;
   availability: 'in_stock';
   link: string;
   image_link?: string;
@@ -57,6 +58,7 @@ function buildEntry(
     price: item.price,
     price_currency: currency,
     is_from_price: item.isFromPrice,
+    ...(item.partQuality ? { part_quality: item.partQuality } : {}),
     availability: 'in_stock',
     link: buildDeviceLink(baseUrl, item.deviceSlug),
     ...(imageLink ? { image_link: imageLink } : {}),

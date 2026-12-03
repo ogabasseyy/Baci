@@ -14,6 +14,13 @@ const REPAIRS_FEED_UTM_QUERY =
 // Commerce Manager test catalog before pointing a live page at it.
 const REPAIRS_GOOGLE_PRODUCT_CATEGORY =
   'Service > Repair & Installation Service';
+const META_TITLE_LIMIT = 150;
+const META_DESCRIPTION_LIMIT = 5000;
+const META_CUSTOM_LABEL_LIMIT = 100;
+
+function limitText(value: string, limit: number): string {
+  return Array.from(value).slice(0, limit).join('').trimEnd();
+}
 
 function buildDeviceLink(baseUrl: string, deviceSlug: string): string {
   const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
@@ -22,9 +29,17 @@ function buildDeviceLink(baseUrl: string, deviceSlug: string): string {
 
 function buildItemTitle(item: RepairFeedItem): string {
   const service = [item.deviceBrand, item.deviceModel, item.serviceTypeName]
+    .map((value) => value.trim())
     .filter(Boolean)
     .join(' ');
-  return item.partQuality ? `${service} – ${item.partQuality}` : service;
+  const quality = item.partQuality?.trim();
+  if (!quality) {
+    return limitText(service, META_TITLE_LIMIT);
+  }
+
+  // Reserve room for the full catalog grade when truncating the device and service.
+  const suffix = ` – ${limitText(quality, META_TITLE_LIMIT - 4)}`;
+  return `${limitText(service, META_TITLE_LIMIT - Array.from(suffix).length)}${suffix}`;
 }
 
 function buildItemDescription(
@@ -33,9 +48,10 @@ function buildItemDescription(
 ): string {
   const description =
     item.description || `${buildItemTitle(item)} from ${merchantName}.`;
-  return item.isFromPrice
+  const listingDescription = item.isFromPrice
     ? `Starting price. Final quote is confirmed after inspection. ${description}`
     : description;
+  return limitText(listingDescription, META_DESCRIPTION_LIMIT);
 }
 
 function resolveItemImage(
@@ -53,6 +69,14 @@ function buildItemXml(args: {
   merchantName: string;
 }): string {
   const { currency, imageUrl, item, link, merchantName } = args;
+  const brandLabel = limitText(
+    item.deviceBrand.trim(),
+    META_CUSTOM_LABEL_LIMIT
+  );
+  const serviceLabel = limitText(
+    item.serviceTypeName.trim(),
+    META_CUSTOM_LABEL_LIMIT
+  );
 
   const lines = [
     `        <g:id>${escapeXml(item.quoteId)}</g:id>`,
@@ -65,8 +89,16 @@ function buildItemXml(args: {
     `        <g:link>${escapeXml(link)}</g:link>`,
     `        <g:image_link>${escapeXml(imageUrl)}</g:image_link>`,
     `        <g:brand>${escapeXml(merchantName)}</g:brand>`,
-    `        <g:custom_label_0>${escapeXml(item.deviceBrand.slice(0, 100))}</g:custom_label_0>`,
-    `        <g:custom_label_1>${escapeXml(item.serviceTypeName.slice(0, 100))}</g:custom_label_1>`,
+    ...(brandLabel
+      ? [
+          `        <g:custom_label_0>${escapeXml(brandLabel)}</g:custom_label_0>`,
+        ]
+      : []),
+    ...(serviceLabel
+      ? [
+          `        <g:custom_label_1>${escapeXml(serviceLabel)}</g:custom_label_1>`,
+        ]
+      : []),
     '        <g:condition>new</g:condition>',
     `        <g:google_product_category>${escapeXml(REPAIRS_GOOGLE_PRODUCT_CATEGORY)}</g:google_product_category>`,
   ];

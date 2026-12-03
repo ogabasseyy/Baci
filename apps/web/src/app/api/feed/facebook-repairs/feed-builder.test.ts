@@ -101,6 +101,43 @@ describe('generateRepairsFacebookFeed', () => {
     expect(xml).not.toContain('Starting price.');
   });
 
+  it('keeps the full part quality in long titles and bounds descriptions', () => {
+    const quality = `Grade A ${'q'.repeat(112)}`;
+    const xml = generateRepairsFacebookFeed(
+      [
+        {
+          ...baseItem,
+          deviceModel: '📱'.repeat(160),
+          partQuality: quality,
+          description: 'd'.repeat(5000),
+        },
+      ],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    const title = /<g:title>([^<]+)<\/g:title>/.exec(xml)?.[1] ?? '';
+    const description =
+      /<g:description>([^<]+)<\/g:description>/.exec(xml)?.[1] ?? '';
+    expect([...title]).toHaveLength(150);
+    expect(title.endsWith(` – ${quality}`)).toBe(true);
+    expect(description).toHaveLength(5000);
+    expect(description.startsWith('Starting price.')).toBe(true);
+  });
+
+  it('omits blank labels and limits populated ones', () => {
+    const xml = generateRepairsFacebookFeed(
+      [{ ...baseItem, deviceBrand: '   ', serviceTypeName: 's'.repeat(120) }],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    expect(xml).not.toContain('<g:custom_label_0>');
+    expect(xml).toContain(
+      `<g:custom_label_1>${'s'.repeat(100)}</g:custom_label_1>`
+    );
+  });
+
   it('falls back to the device image when no product is linked', () => {
     const item: RepairFeedItem = {
       ...baseItem,

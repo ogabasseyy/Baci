@@ -71,6 +71,16 @@ describe('generateAgentRepairsFeed', () => {
     expect(entry.image_link).toBe('https://cdn.example.com/iphone-13.jpg');
   });
 
+  it('includes the part quality when a quote specifies it', () => {
+    const [line] = generateAgentRepairsFeed(
+      [{ ...baseItem, partQuality: 'Aftermarket OLED (Grade B)' }],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    expect(JSON.parse(line).part_quality).toBe('Aftermarket OLED (Grade B)');
+  });
+
   it('omits optional fields when no image or description is available', () => {
     const [line] = generateAgentRepairsFeed(
       [

@@ -271,6 +271,8 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
       );
       assert.deepEqual(connection?.allowedMerchantIds, [enrolled.merchantId]);
       assert.equal(connection?.allowCreateStore, false);
+      assert.equal(connection?.status, 'active');
+      assert.equal(connection?.revokedAt, null);
       assert.notEqual(connection?.connectionId, previousConnectionId);
       previousConnectionId = connection?.connectionId;
     }

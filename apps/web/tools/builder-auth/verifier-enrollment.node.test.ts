@@ -35,9 +35,20 @@ test('the isolated verifier receives only a boolean for the retired exact provis
       INSERT INTO builder_authorization.connections (
         id, actor_user_id, provider_grant_id, scopes, allowed_merchant_ids,
         allow_create_store, expires_at
-      ) VALUES ($1,$2,$3,ARRAY['storefront.read','storefront.write'],ARRAY[$4::uuid],true,now())
+      ) VALUES ($1,$2,$3,ARRAY['storefront.read','storefront.write'],ARRAY[$4::uuid],true,now()+interval '5 minutes')
     `,
       [enrollment, actor, `pilot-private-store:${enrollment}`, merchant]
+    );
+
+    await pool.query(
+      `
+      INSERT INTO builder_authorization.connections (
+        id, actor_user_id, provider_grant_id, scopes, allowed_merchant_ids,
+        allow_create_store, status, expires_at, revoked_at
+      ) VALUES ($1,$2,'fixture-user-authorized-grant',ARRAY['storefront.read','storefront.write'],
+        ARRAY[$3::uuid],false,'revoked',now()+interval '5 minutes',now())
+    `,
+      [other, actor, merchant]
     );
 
     const grants = await pool.query(
@@ -79,6 +90,7 @@ test('the isolated verifier receives only a boolean for the retired exact provis
         [enrollment]
       );
       assert.equal(await admits(enrollment, actor, merchant), true);
+      // A revoked user connection for the same actor and store is a different record.
       assert.equal(await admits(other, actor, merchant), false);
       assert.equal(await admits(enrollment, other, merchant), false);
       assert.equal(await admits(enrollment, actor, other), false);

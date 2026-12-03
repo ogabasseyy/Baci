@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PayOnDeliveryLocationsCard } from '@/components/pay-on-delivery/PayOnDeliveryLocationsCard';
 import { PayOnDeliveryRuleCard } from '@/components/pay-on-delivery/PayOnDeliveryRuleCard';
 import { PayOnDeliveryRuleEditorModal } from '@/components/pay-on-delivery/PayOnDeliveryRuleEditorModal';
 import { payOnDeliveryScreenStyles as styles } from '@/components/pay-on-delivery/pay-on-delivery-screen.styles';
@@ -40,6 +41,7 @@ export default function PayOnDeliveryScreen() {
     openEditRule,
     closeEditor,
     handleSaveSettings,
+    handleSaveLocations,
     handleAllowAllProducts,
     handleUpsertRule,
     handleDeleteRule,
@@ -171,6 +173,16 @@ export default function PayOnDeliveryScreen() {
               </Text>
             </Pressable>
           </View>
+
+          <PayOnDeliveryLocationsCard
+            locationMode={state.settings.locationMode}
+            locations={state.locations}
+            shippingZones={state.shippingZones}
+            merchantCountryCode={state.merchantCountryCode}
+            settingsVersion={state.settings.settingsVersion}
+            busy={busy}
+            onSaveLocations={handleSaveLocations}
+          />
 
           {showEmptyBanner && (
             <View

@@ -119,4 +119,59 @@ describe('POST /api/storefront/pay-on-delivery/eligibility', () => {
     expect(json.eligible).toBe(false);
     expect(json.reasonCode).toBe('POD_CONFIGURATION_UNAVAILABLE');
   });
+
+  it('resolves destination country/state and forwards to RPC', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: {
+        eligible: false,
+        reasonCode: 'POD_LOCATION_INELIGIBLE',
+        locationEligible: false,
+        ineligibleProductIds: [],
+        itemEligibility: { [TECNO_ID]: true },
+        podGroupSummary: {
+          eligible: false,
+          reasonCode: 'POD_LOCATION_INELIGIBLE',
+          subtotal: '320000.00',
+          minimumProductSubtotal: null,
+          maximumProductSubtotal: null,
+          currency: 'NGN',
+        },
+      },
+      error: null,
+    });
+    mocks.createAnonClient.mockReturnValue({ rpc });
+
+    const res = await POST(
+      new NextRequest(
+        'http://localhost/api/storefront/pay-on-delivery/eligibility',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            merchantId: MERCHANT_ID,
+            destination: {
+              deliveryMethod: 'door',
+              country: 'Nigeria',
+              state: 'FCT - Abuja',
+            },
+            items: [{ productId: TECNO_ID, quantity: 1 }],
+          }),
+        }
+      )
+    );
+
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith(
+      'check_pay_on_delivery_catalog_eligibility_v1',
+      expect.objectContaining({
+        p_delivery_method: 'door',
+        p_country_code: 'NG',
+        p_subdivision_code: 'NG-FC',
+      })
+    );
+    const json = await res.json();
+    expect(json.eligible).toBe(false);
+    expect(json.reasonCode).toBe('POD_LOCATION_INELIGIBLE');
+    expect(json.locationEligible).toBe(false);
+  });
 });

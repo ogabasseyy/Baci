@@ -410,6 +410,12 @@ it.each([
     expect(
       (await get(host, BUILDER_METADATA_PATH, `https://${otherHost}`)).status
     ).toBe(403);
+    expect(
+      (await get(host, BUILDER_METADATA_PATH, 'https://usebaci.com')).status
+    ).toBe(pilot ? 403 : 200);
+    expect(
+      (await get(host, BUILDER_METADATA_PATH, 'https://chatgpt.com')).status
+    ).toBe(200);
     const challenge = await get(host, '/builder/mcp');
     expect(challenge.status).toBe(401);
     expect(challenge.challenge).toContain(

@@ -35,6 +35,7 @@ builder-mcp.usebaci.com {
 	}
 	handle @mcp {
 		reverse_proxy 127.0.0.1:18790 {
+			header_up X-Baci-Pilot-Client-IP {http.request.remote.host}
 			header_up -X-Baci-Execution-Origin-Key
 		}
 	}

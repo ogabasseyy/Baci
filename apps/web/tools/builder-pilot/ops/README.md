@@ -12,6 +12,10 @@ Run `pnpm exec tsc -p tsconfig.builder-pilot.json` from `apps/web`. Check the se
 
 The pilot accepts one existing synthetic store and its owner. Preserve the legacy builder and commerce registrations. Register the exact ChatGPT callback shown for the dedicated public PKCE client. Verify issuer discovery, protected-resource metadata and consent before testing upload, build, revision and authenticated preview. Stop before publication or checkout submission. Keep reviewer credentials and ticket URLs out of logs and evidence.
 
+When refreshing the active Caddy fragment, retain the host-local OpenAI domain verification matcher, response and import. Keep its proof value on the host. Compare the effective configuration before reloading, then confirm the existing proof URL still returns its expected response without recording the value.
+
+The MCP proxy writes a single client IP from its immediate socket peer for rate limiting. The Node listener strips forwarded headers and restores only this validated IP for MCP requests. Keep the MCP ingress direct to Caddy unless a separate trusted proxy identity policy has been reviewed.
+
 ## Operator inputs
 
 Put `auth-input.json` under root-only `/etc/baci-builder-pilot` with mode `0600`. It takes the dedicated synthetic `actorUserId` and `merchantId`, the exact ChatGPT `callback`, Supabase `publishableKey`, and `connectionTtlSeconds`. Run `node --import tsx tools/builder-pilot/ops/generate-auth-config.mjs` from the staged `apps/web` directory as root. It selects fields from the existing upstream and broker registrations and installs newly generated signing, cookie and vault configuration. It copies the existing Supabase CA and creates the root-only `web.env` for Next's public project settings. Verify the operator's upstream OAuth registration has the exact `https://builder-auth.usebaci.com/upstream/callback` before startup.

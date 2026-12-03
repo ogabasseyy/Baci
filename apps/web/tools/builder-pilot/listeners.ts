@@ -5,6 +5,7 @@ import {
   type Server,
   type ServerResponse,
 } from 'node:http';
+import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { createBuilderPilotMcpHttpHandler } from '../../builder-mcp-server/pilot-http';
@@ -155,19 +156,19 @@ export async function listenPilot(
 
   const web = serve((request, response) => {
     const path = requestPath(request);
-    if (
-      request.socket.remoteAddress !== loopback ||
-      request.headers.host !== BUILDER_PILOT_MCP_HOST
-    ) {
+    const clientIp = request.headers['x-baci-pilot-client-ip'];
+    delete request.headers['x-baci-pilot-client-ip'];
+    if (!acceptBuilderPilotIngress(request, BUILDER_PILOT_MCP_HOST)) {
       deny(response);
       return;
     }
-    if (path === BUILDER_MCP_PATH || path === BUILDER_METADATA_PATH)
+    if (path === BUILDER_MCP_PATH || path === BUILDER_METADATA_PATH) {
+      // Only the dedicated loopback proxy sets this trusted input from its socket peer.
+      if (typeof clientIp === 'string' && isIP(clientIp))
+        request.headers['x-forwarded-for'] = clientIp;
       return deps.mcp.handle(request, response);
-    if (
-      !allowsNext(path, request.method) ||
-      !acceptBuilderPilotIngress(request, BUILDER_PILOT_MCP_HOST)
-    ) {
+    }
+    if (!allowsNext(path, request.method)) {
       deny(response);
       return;
     }

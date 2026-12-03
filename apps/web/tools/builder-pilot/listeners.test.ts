@@ -114,6 +114,49 @@ it('mounts each boundary on its own loopback port and only dispatches admitted r
     expect(
       (await get(web.port, BUILDER_PILOT_MCP_HOST, '/builder/mcp')).body
     ).toBe('mcp');
+    for (const [path, clientIp, expectedFor] of [
+      ['/builder/mcp', '192.0.2.1, 198.51.100.2', undefined],
+      [
+        '/.well-known/oauth-protected-resource/builder/mcp',
+        '192.0.2.2',
+        '192.0.2.2',
+      ],
+      ['/builder/mcp', 'arbitrary-client-label', undefined],
+      ['/builder/mcp', '2001:db8::1', '2001:db8::1'],
+    ] as const) {
+      const response = await get(
+        web.port,
+        BUILDER_PILOT_MCP_HOST,
+        path,
+        'GET',
+        {
+          'x-forwarded-for': '203.0.113.123',
+          'x-baci-pilot-client-ip': clientIp,
+          'x-forwarded-host': 'wrong.example',
+          'x-forwarded-proto': 'http',
+          'x-forwarded-port': '9999',
+          forwarded: 'for=192.0.2.10;host=wrong.example;proto=http',
+        }
+      );
+      expect(response.status).toBe(200);
+      const [received] = deps.mcp.handle.mock.lastCall ?? [];
+      expect(received?.headers).toMatchObject({
+        'x-forwarded-host': BUILDER_PILOT_MCP_HOST,
+        'x-forwarded-proto': 'https',
+      });
+      expect(received?.headers['x-forwarded-for']).toBe(expectedFor);
+      expect(received?.headers).not.toHaveProperty('x-forwarded-port');
+      expect(received?.headers).not.toHaveProperty('forwarded');
+      expect(received?.headers).not.toHaveProperty('x-baci-pilot-client-ip');
+    }
+    expect(
+      (
+        await get(web.port, 'wrong.example', '/builder/mcp', 'GET', {
+          'x-forwarded-host': BUILDER_PILOT_MCP_HOST,
+        })
+      ).status
+    ).toBe(404);
+
     const next = await get(
       web.port,
       BUILDER_PILOT_MCP_HOST,

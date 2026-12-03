@@ -61,7 +61,7 @@ export function createBuilderMcpHttpHandler(
     : builderProtectedResource;
   const allowedOrigins = new Set([
     'https://chatgpt.com',
-    'https://usebaci.com',
+    ...(deps.pilot ? [] : ['https://usebaci.com']),
     `https://${host}`,
   ]);
   const validHost = hostHeaderValidation([

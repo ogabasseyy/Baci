@@ -195,3 +195,72 @@ it.each([
     }),
   });
 });
+
+it('keeps a confirmed home address out of the durable booking command', async () => {
+  const state = {
+    workflowId: id,
+    stage: 'plan_required',
+    version: 1,
+    environment: 'staging',
+    executionEnabled: true,
+    state: {
+      eligible: true,
+      validated: true,
+      offers: [{ tenure: 3, loanAmount: 180000 }],
+      kyc: {
+        bvn_status: 'DONE',
+        nin_status: 'DONE',
+        bank_status: 'DONE',
+        phone_status: 'DONE',
+        selfie_status: 'DONE',
+        address_status: 'NOT_DONE',
+      },
+    },
+    approvalOtpReady: false,
+    activationEnabled: false,
+    settlementEnabled: false,
+  };
+  const rpc = vi.fn(async (_name: string, args: Record<string, unknown>) => ({
+    data:
+      args.p_operation === 'enqueue'
+        ? { commandId: id, status: 'queued' }
+        : state,
+    error: null,
+  }));
+  const worker = async () => ({
+    rpc: async () => ({ data: null, error: null }),
+  });
+  await performOxygenAction(
+    { rpc },
+    worker,
+    { call: vi.fn() },
+    'partner',
+    new Set(),
+    {
+      workflowId: id,
+      version: 1,
+      idempotencyKey: id,
+      command: {
+        action: 'book',
+        equityPercentage: 25,
+        tenure: 3,
+        homeAddress: {
+          street: 'Example Road',
+          city: 'Ikeja',
+          state: 'Lagos',
+          lga: 'Ikeja',
+          house_number: '4',
+        },
+      },
+    }
+  );
+  expect(rpc).toHaveBeenCalledWith(
+    'oxygen_runtime',
+    expect.objectContaining({
+      p_operation: 'enqueue',
+      p_payload: expect.objectContaining({
+        command: { action: 'book', equityPercentage: 25, tenure: 3 },
+      }),
+    })
+  );
+});

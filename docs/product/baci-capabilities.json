@@ -2,15 +2,15 @@
   "schema_version": 1,
   "reviewed_at": "2026-12-03T13:39:22+00:00",
   "source_revision": "502e59a9c2a87e4783fcd671cd1799b761374aee",
-  "evidence_digest": "919d369e31a5a8d882e6de5bb8718eb1e85f9f758503f6ef9fb0b1bdd8b9bdc6",
-  "claims_digest": "f63d3e5d970458915d525859393fc228bf5c86cb8a6b4bdc5c59c04d3ca49db8",
-  "review_scope": "Source evidence only. Re-reviewed the bounded new-merchant onboarding, existing synthetic owner access, first-store creation and receipt recovery, isolated verifier enrollment checks, and signed-in preview delivery. Deployed ChatGPT access requires separate verification. Payment pilot restrictions still apply.",
+  "evidence_digest": "4c2ce41a69faadedfd65c1fa513366de1da5781c656baf1a5d0e33f674e020bb",
+  "claims_digest": "7afd38206afdf62174454bd27de78acd2ea098c18d48f0b814fc6e319b1bbd9e",
+  "review_scope": "Source evidence only. Re-reviewed bounded Builder pilot onboarding, create-only provisioning, receipt recovery, the isolated verifier, and signed-in preview delivery. Retains main’s Pay on Delivery location and shipping-zone rules with Store Pickup bypass. Deployed ChatGPT access requires separate verification. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
       "title": "Checkout payment configuration",
       "status": "code_evidenced",
-      "claim": "Baci implements merchant-configured payment methods, including Paystack, Korapay, Credit Direct and pay on delivery (with merchant catalog/subtotal eligibility rules), with country and provider eligibility checks.",
+      "claim": "Baci implements merchant-configured payment methods, including Paystack, Korapay, Credit Direct and pay on delivery (with merchant catalog, subtotal, and location/shipping-zone eligibility rules), with country and provider eligibility checks.",
       "limitations": "Not every gateway is enabled by default or available to every merchant. Country, currency, subaccount and provider configuration apply. Oxygen defaults disabled per merchant until enabled in admin payment settings (backfilled true only for enabled production bindings; staging-only bindings stay disabled until toggled). Production storefronts and mobile staging enforce oxygen_enabled, while localhost-only web staging checkout UI remains gated separately until the checkout follow-up (DB workflow start fails closed with 42501). Supports local staging plus a policy-controlled production rollout when runtime and merchant binding are enabled; pilot admission does not establish production readiness. Do not promise settlement timing or activation without live evidence.",
       "source_refs": [
         "apps/web/src/lib/checkout/payment-gateway-availability.ts",

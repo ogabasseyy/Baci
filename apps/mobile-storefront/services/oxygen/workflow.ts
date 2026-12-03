@@ -1,4 +1,5 @@
 import {
+  type OxygenBookingHomeAddress,
   type OxygenRuntimeAction,
   type OxygenRuntimeSnapshot,
   type OxygenTransientFile,
@@ -6,6 +7,7 @@ import {
   pendingReadRecovery,
 } from '@baci/shared/oxygen';
 import { assertOxygenActionFile } from './action-file';
+import { bookingJournalTerms } from './booking-journal-terms';
 import { readVerifiedOxygenCapabilities } from './capability-readiness';
 import type { OxygenClient } from './client';
 import { dispatchOxygenAction } from './dispatch';
@@ -171,6 +173,8 @@ export function createOxygenWorkflow(options: {
       run(async (generation) => {
         if (!state.capabilities) throw new OxygenClientError('recovery');
         const parsed = oxygenRuntimeActionSchema.parse(command);
+        if (parsed.action === 'book' && !parsed.homeAddress)
+          throw new OxygenClientError('invalid', undefined, 'not_dispatched');
         assertOxygenActionFile(parsed, file);
         const snapshot = await read(generation);
         if (!alive || generation !== revision) return;
@@ -216,14 +220,7 @@ export function createOxygenWorkflow(options: {
           version: snapshot.version,
           key,
           time: (options.now ?? Date.now)(),
-          ...(parsed.action === 'book'
-            ? {
-                terms: {
-                  equityPercentage: parsed.equityPercentage,
-                  tenure: parsed.tenure,
-                },
-              }
-            : {}),
+          ...bookingJournalTerms(parsed),
         });
         if (!alive || generation !== revision) return;
         accept(
@@ -243,7 +240,7 @@ export function createOxygenWorkflow(options: {
         );
         if (alive && generation === revision) await options.journal.clear();
       }),
-    recover: () =>
+    recover: (homeAddress?: OxygenBookingHomeAddress) =>
       run(async (generation) => {
         const snapshot = await read(generation);
         if (!alive || generation !== revision) return;
@@ -253,8 +250,12 @@ export function createOxygenWorkflow(options: {
         // File commands require an explicit new proof/retirement flow. Never replay OTP/signature.
         if (!action || !pending || action === 'submit_address')
           throw new OxygenClientError('recovery');
+        if (action === 'book' && !homeAddress)
+          throw new OxygenClientError('invalid', undefined, 'not_dispatched');
         const command = oxygenRuntimeActionSchema.parse(
-          action === 'book' ? { action, ...pending.bookingTerms } : { action }
+          action === 'book'
+            ? { action, ...pending.bookingTerms, homeAddress }
+            : { action }
         );
         await options.journal.write({
           scope: options.journal.scope,
@@ -263,14 +264,7 @@ export function createOxygenWorkflow(options: {
           version: snapshot.version,
           key: pending.idempotencyKey,
           time: (options.now ?? Date.now)(),
-          ...(command.action === 'book'
-            ? {
-                terms: {
-                  equityPercentage: command.equityPercentage,
-                  tenure: command.tenure,
-                },
-              }
-            : {}),
+          ...bookingJournalTerms(command),
         });
         if (!alive || generation !== revision) return;
         accept(

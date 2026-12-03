@@ -1,4 +1,8 @@
-import { payOnDeliveryPolicy } from '@baci/shared/contracts';
+import {
+  normalizePayOnDeliveryCountryCode,
+  payOnDeliveryPolicy,
+  resolvePayOnDeliverySubdivisionCode,
+} from '@baci/shared/contracts';
 import { type NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -55,8 +59,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { merchantId, merchantSlug, items, currency, discountAmount } =
-      parsed.data;
+    const {
+      merchantId,
+      merchantSlug,
+      items,
+      currency,
+      discountAmount,
+      destination,
+    } = parsed.data;
     if (!merchantId && !merchantSlug) {
       return jsonNoStore(
         { error: 'Either merchantId or merchantSlug is required.' },
@@ -73,6 +83,35 @@ export async function POST(request: NextRequest) {
     }
 
     const anonClient = createAnonClient();
+    let resolvedCountryCode =
+      normalizePayOnDeliveryCountryCode(destination?.countryCode) ??
+      normalizePayOnDeliveryCountryCode(destination?.country) ??
+      null;
+    if (destination && !resolvedCountryCode && destination.state) {
+      const { data: merchantRow, error: merchantLookupError } = await anonClient
+        .from('merchants')
+        .select('country')
+        .eq('id', storefront.merchantId)
+        .maybeSingle();
+      if (merchantLookupError) {
+        logger.error({
+          message: 'Pay on Delivery merchant country lookup failed',
+          merchantId: storefront.merchantId,
+          error: merchantLookupError,
+        });
+        return jsonNoStore(unavailableResult(), 200);
+      }
+      resolvedCountryCode =
+        normalizePayOnDeliveryCountryCode(merchantRow?.country) ?? null;
+    }
+    const resolvedSubdivisionCode =
+      destination?.subdivisionCode ??
+      resolvePayOnDeliverySubdivisionCode(
+        resolvedCountryCode,
+        destination?.state
+      ) ??
+      null;
+
     const { data, error } = await anonClient.rpc(
       'check_pay_on_delivery_catalog_eligibility_v1',
       {
@@ -87,6 +126,17 @@ export async function POST(request: NextRequest) {
         })),
         p_currency: currency ?? null,
         p_discount_amount: discountAmount,
+        ...(destination
+          ? {
+              p_delivery_method:
+                destination.deliveryMethod ??
+                (!resolvedCountryCode && !resolvedSubdivisionCode
+                  ? 'door'
+                  : null),
+              p_country_code: resolvedCountryCode,
+              p_subdivision_code: resolvedSubdivisionCode,
+            }
+          : {}),
       }
     );
 

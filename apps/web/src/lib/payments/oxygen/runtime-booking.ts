@@ -7,12 +7,31 @@ import {
 import { toOxygenMinorUnits } from './money';
 import type { OxygenProvider } from './provider';
 import { requireValue } from './runtime-policy';
+
+function formatHomeStreet(street: string, houseNumber: string): string {
+  const line = street.trim().replace(/\s+/g, ' ');
+  const number = houseNumber.trim().replace(/\s+/g, ' ');
+  const prefix = line.slice(0, number.length).toLowerCase();
+  const next = line[number.length];
+  const alreadyPrefixed =
+    prefix === number.toLowerCase() &&
+    (next === undefined || next === ' ' || next === ',');
+  return alreadyPrefixed ? line : `${number} ${line}`;
+}
+
 export async function bookOxygenPlan(
   c: OxygenProviderContext,
   s: OxygenProviderState,
   a: Extract<OxygenRuntimeAction, { action: 'book' }>,
   p: OxygenProvider
 ): Promise<void> {
+  const home = a.homeAddress;
+  const address = home
+    ? [
+        formatHomeStreet(home.street, home.house_number),
+        ...new Set([home.city, home.lga, home.state].filter(Boolean)),
+      ].join(', ')
+    : c.address;
   const amount = toOxygenMinorUnits(c.productAmount, 'NGN');
   const equity = Number(
     (BigInt(amount) * BigInt(Math.round(a.equityPercentage * 100)) + 5000n) /
@@ -26,7 +45,7 @@ export async function bookOxygenPlan(
     a.tenure > requireValue(s.maxTenure) ||
     !offer ||
     principal > toOxygenMinorUnits(offer.loanAmount, 'NGN') ||
-    !c.address.trim()
+    !address.trim()
   )
     throw new Error('Plan exceeds eligible terms or checkout address missing');
   const result = oxygenBookingSchema.parse(
@@ -41,7 +60,7 @@ export async function bookOxygenPlan(
       equity_percentage: a.equityPercentage,
       loan_tenure: a.tenure,
       product_information: { name: c.productName, model: c.productName },
-      address: c.address,
+      address,
     })
   );
   if (

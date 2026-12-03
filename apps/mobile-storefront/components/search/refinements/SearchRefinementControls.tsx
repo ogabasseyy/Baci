@@ -5,6 +5,8 @@ import {
   SEARCH_SORT_OPTIONS,
   type SearchRefinements,
 } from '@baci/shared/lib';
+import { formatMoney } from '@baci/shared/money';
+import Ionicons from '@react-native-vector-icons/ionicons';
 import { useEffect, useRef, useState } from 'react';
 import type { ScrollViewInstance } from 'react-native';
 import {
@@ -16,6 +18,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ShortcutTileBackdrop } from '@/components/storefront/ShortcutTileBackdrop';
 import AppKeyboardContainer from '@/components/ui/AppKeyboardContainer';
 import type Colors from '@/constants/Colors';
 import { useKeyboard } from '@/hooks/use-keyboard';
@@ -103,36 +106,61 @@ export function SearchRefinementControls({
     selected = false,
     role: 'button' | 'checkbox' | 'radio' = 'button',
     key = label
-  ) => (
-    <Pressable
-      key={key}
-      accessibilityRole={role}
-      accessibilityLabel={label}
-      accessibilityState={
-        role === 'button' ? { selected } : { checked: selected }
-      }
-      onPress={onPress}
-      style={[
-        styles.choice,
-        {
-          borderColor: selected ? colors.primary : colors.border,
-          backgroundColor: selected ? colors.muted : colors.card,
-        },
-      ]}
-    >
-      <Text style={labelStyle}>
-        {selected ? '✓ ' : ''}
-        {label}
-      </Text>
-    </Pressable>
-  );
-  const chips = getSearchRefinementChips(criteria, categories);
+  ) => {
+    const isSortChoice = panel === 'sort' && role === 'radio';
+    const labelColor =
+      isSortChoice && selected ? colors.primaryForeground : colors.text;
+    return (
+      <Pressable
+        key={key}
+        accessibilityRole={role}
+        accessibilityLabel={label}
+        accessibilityState={
+          role === 'button' ? { selected } : { checked: selected }
+        }
+        onPress={onPress}
+        style={
+          isSortChoice
+            ? styles.puzzleChoice
+            : [
+                styles.choice,
+                {
+                  borderColor: selected ? colors.primary : colors.border,
+                  backgroundColor: selected ? colors.muted : colors.card,
+                },
+              ]
+        }
+      >
+        {isSortChoice && (
+          <ShortcutTileBackdrop
+            color={selected ? colors.primary : colors.input}
+            shortEdgesOnly
+            shortEdgeWidth={14}
+          />
+        )}
+        <Text
+          style={[isSortChoice && styles.headerDetail, { color: labelColor }]}
+        >
+          {selected && !isSortChoice ? '✓ ' : ''}
+          {label}
+        </Text>
+        {selected && isSortChoice && (
+          <Ionicons name="checkmark" size={20} color={labelColor} />
+        )}
+      </Pressable>
+    );
+  };
+  const formatPrice = (price: number) =>
+    formatMoney(price, 'NGN', { minimumFractionDigits: 0 });
+  const chips = getSearchRefinementChips(criteria, categories, formatPrice);
   return (
     <>
       <SearchRefinementToolbar
         criteria={criteria}
         categories={categories}
         processors={processors}
+        brands={brands}
+        conditions={conditions}
         colors={colors}
         chipsCount={chips.length}
         filtersExpandedKey={panel === 'filters' ? group.current : null}
@@ -147,19 +175,45 @@ export function SearchRefinementControls({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chips}
         >
-          {chips.map((chip) =>
-            action(
-              `Remove ${chip.label} filter`,
-              () => onCommit(chip.next),
-              false,
-              'button',
-              chip.key
-            )
+          {chips.map((chip) => {
+            const label =
+              chip.key === 'price' &&
+              criteria.minPrice === undefined &&
+              criteria.maxPrice !== undefined
+                ? `Up to ${formatPrice(criteria.maxPrice)}`
+                : chip.label;
+            return (
+              <Pressable
+                key={chip.key}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${label} filter`}
+                onPress={() => onCommit(chip.next)}
+                style={[
+                  styles.appliedPill,
+                  {
+                    backgroundColor: colors.primaryLowOpacity,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.headerDetail, labelStyle]}>{label}</Text>
+                <Ionicons name="close" size={14} color={colors.icon} />
+              </Pressable>
+            );
+          })}
+          {(chips.length > 1 || invalidFilters) && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                onCommit({ ...emptySearchRefinements(), sort: criteria.sort })
+              }
+              style={[styles.appliedPill, { borderColor: 'transparent' }]}
+            >
+              <Text style={[styles.headerDetail, { color: colors.primary }]}>
+                Clear all
+              </Text>
+            </Pressable>
           )}
-          {(chips.length > 0 || invalidFilters) &&
-            action('Clear filters', () =>
-              onCommit({ ...emptySearchRefinements(), sort: criteria.sort })
-            )}
         </ScrollView>
       )}
       {facetError && (
@@ -254,23 +308,55 @@ export function SearchRefinementControls({
                 )}
               </ScrollView>
               {panel === 'filters' && (
-                <View style={styles.footer}>
+                <View style={[styles.footer, { borderColor: colors.border }]}>
                   {error && (
                     <Text accessibilityRole="alert" style={labelStyle}>
                       {error}
                     </Text>
                   )}
-                  <View style={styles.quick}>
-                    {action('Clear', () => {
-                      setDraft({
-                        ...emptySearchRefinements(),
-                        sort: draft.sort,
-                      });
-                      setMinimum('');
-                      setMaximum('');
-                      setError(null);
-                    })}
-                    {action('Apply filters', apply)}
+                  <View style={styles.footerActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear"
+                      style={styles.footerAction}
+                      onPress={() => {
+                        setDraft({
+                          ...emptySearchRefinements(),
+                          sort: draft.sort,
+                        });
+                        setMinimum('');
+                        setMaximum('');
+                        setError(null);
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.footerLabel,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
+                        Clear
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Apply filters"
+                      onPress={apply}
+                      style={[
+                        styles.footerAction,
+                        styles.footerPrimary,
+                        { backgroundColor: colors.primary },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.footerLabel,
+                          { color: colors.primaryForeground },
+                        ]}
+                      >
+                        Apply filters
+                      </Text>
+                    </Pressable>
                   </View>
                 </View>
               )}

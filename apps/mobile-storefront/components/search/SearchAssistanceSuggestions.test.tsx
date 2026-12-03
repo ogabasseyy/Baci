@@ -1,20 +1,13 @@
 import type { SearchAssistanceProposal } from '@baci/shared/lib';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import Colors from '@/constants/Colors';
-
-const mockAssistance = {
-  enabled: false,
-  pending: false,
-  error: undefined as string | undefined,
-  proposal: undefined as SearchAssistanceProposal | undefined,
-  ask: jest.fn(),
-  dismiss: jest.fn(),
-};
-jest.mock('@/hooks/use-search-assistance', () => ({
-  useSearchAssistance: () => mockAssistance,
-}));
-
 import SearchAssistanceSuggestions from './SearchAssistanceSuggestions';
+
+const proposal: SearchAssistanceProposal = {
+  query: 'iphone',
+  explanation: 'Try Apple phones',
+  filters: { brands: ['Apple'] },
+};
 
 const props = {
   query: 'iphone',
@@ -22,55 +15,68 @@ const props = {
   products: [],
   colors: Colors.light,
   onApply: jest.fn(),
+  showCatalogSuggestions: false,
 };
-beforeEach(() => {
-  mockAssistance.enabled = false;
-  mockAssistance.pending = false;
-  mockAssistance.proposal = undefined;
-  mockAssistance.error = undefined;
-  jest.clearAllMocks();
-});
-it('keeps assistance hidden when it is disabled', () => {
-  render(<SearchAssistanceSuggestions {...props} />);
-  expect(screen.queryByText('Ask about this search')).toBeNull();
-  expect(mockAssistance.ask).not.toHaveBeenCalled();
-});
-it('asks only after an explicit tap and applies a proposal only after approval', () => {
-  mockAssistance.enabled = true;
-  const view = render(<SearchAssistanceSuggestions {...props} />);
-  expect(mockAssistance.ask).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByText('Ask about this search'));
-  expect(mockAssistance.ask).toHaveBeenCalledTimes(1);
-  mockAssistance.proposal = {
-    query: 'iphone',
-    explanation: 'Try Apple phones',
-    filters: { brands: ['Apple'] },
-  };
-  view.rerender(<SearchAssistanceSuggestions {...props} />);
+
+const assistance = {
+  query: 'iphone',
+  enabled: true,
+  pending: false,
+  ask: jest.fn(),
+  dismiss: jest.fn(),
+};
+
+beforeEach(() => jest.clearAllMocks());
+
+it('applies a streamed proposal only after an explicit tap', () => {
+  render(
+    <SearchAssistanceSuggestions
+      {...props}
+      assistance={{ ...assistance, proposal }}
+    />
+  );
   expect(props.onApply).not.toHaveBeenCalled();
   fireEvent.press(screen.getByText('Apply search suggestions'));
-  expect(props.onApply).toHaveBeenCalledWith(mockAssistance.proposal);
-  expect(mockAssistance.dismiss).toHaveBeenCalled();
+  expect(props.onApply).toHaveBeenCalledWith(proposal);
+  expect(assistance.dismiss).toHaveBeenCalledTimes(1);
 });
-it('keeps search available when assistance fails', () => {
-  mockAssistance.enabled = true;
-  mockAssistance.error = 'Keep searching or try again.';
-  render(<SearchAssistanceSuggestions {...props} />);
-  expect(screen.getByRole('alert')).toBeTruthy();
-  expect(screen.getByText('Ask about this search')).toBeTruthy();
+
+it('keeps a failed follow-up visible without replacing search', () => {
+  render(
+    <SearchAssistanceSuggestions
+      {...props}
+      assistance={{ ...assistance, error: 'Keep searching or try again.' }}
+    />
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Keep searching or try again.'
+  );
 });
-it.each([
-  'a',
-  'a'.repeat(121),
-  '!!',
-])('hides the action for queries the request schema rejects (%s)', (query) => {
-  mockAssistance.enabled = true;
-  render(<SearchAssistanceSuggestions {...props} query={query} />);
+
+it('keeps streamed feedback visible when the catalog suggestions hide', () => {
+  const pending = {
+    ...assistance,
+    pending: true,
+    status: 'Checking the catalog…',
+  };
+  const view = render(
+    <SearchAssistanceSuggestions
+      {...props}
+      showCatalogSuggestions
+      assistance={pending}
+    />
+  );
+  expect(screen.getByText('Checking the catalog…')).toBeTruthy();
+  view.rerender(
+    <SearchAssistanceSuggestions {...props} assistance={pending} />
+  );
+  expect(screen.getByText('Checking the catalog…')).toBeTruthy();
+  view.rerender(
+    <SearchAssistanceSuggestions
+      {...props}
+      assistance={{ ...assistance, proposal }}
+    />
+  );
+  expect(screen.getByText('Try Apple phones')).toBeTruthy();
   expect(screen.queryByText('Ask about this search')).toBeNull();
-  expect(mockAssistance.ask).not.toHaveBeenCalled();
-});
-it('shows the action at the 120-character bound', () => {
-  mockAssistance.enabled = true;
-  render(<SearchAssistanceSuggestions {...props} query={'a'.repeat(120)} />);
-  expect(screen.getByText('Ask about this search')).toBeTruthy();
 });

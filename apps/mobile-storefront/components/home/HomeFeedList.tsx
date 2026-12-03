@@ -61,7 +61,6 @@ export function HomeFeedList({
   resolvedHeaderHeight,
   contentBottomPadding,
   blockWrapperStyle,
-  intro,
 }: HomeFeedListProps) {
   const { colors } = useTheme();
   const { width: screenWidth } = useWindowDimensions();
@@ -178,7 +177,6 @@ export function HomeFeedList({
         testID="home-feed-header-spacer"
         style={{ height: resolvedHeaderHeight }}
       />
-      {intro}
       {nextDrop && !isSearchOpen && (
         <HomeServiceCards placement="underSearch" />
       )}

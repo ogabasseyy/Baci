@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
-import { ScrollView } from 'react-native';
 import Colors from '@/constants/Colors';
 import type { Category, Product } from '@/types/product';
 import SearchScreenBody from './SearchScreenBody';
@@ -82,6 +81,25 @@ describe('SearchScreenBody', () => {
     expect(onRecentSearch).toHaveBeenCalledWith('iphone');
     expect(screen.getByLabelText('Category: Phones')).toBeTruthy();
   });
+  it('shows real category shortcuts and lets shoppers clear their recent searches', () => {
+    const clear = jest.fn();
+    const onCategoryPress = jest.fn();
+    renderBody({
+      hasSearchQuery: false,
+      onClearRecentSearches: clear,
+      onCategoryPress,
+    });
+    expect(screen.getByText('Explore categories')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Clear recent searches'));
+    expect(clear).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByLabelText('Category: Phones'));
+    expect(onCategoryPress).toHaveBeenCalledWith('phones');
+  });
+  it('omits the recent-search section for shoppers with no history', () => {
+    renderBody({ hasSearchQuery: false, recentSearches: [] });
+    expect(screen.queryByText('Recent searches')).toBeNull();
+    expect(screen.getByText('Explore categories')).toBeTruthy();
+  });
   it('blocks results behind invalid filters, offline, and loading states', () => {
     const invalid = renderBody({ invalidFilters: true });
     expect(invalid.getByRole('alert')).toBeTruthy();
@@ -119,7 +137,7 @@ describe('SearchScreenBody', () => {
       isKeyboardVisible: false,
       keyboardHeight: 0,
     });
-    const scroller = view.UNSAFE_getByType(ScrollView);
+    const scroller = view.getByTestId('search-discovery-scroll');
     expect(scroller.props.keyboardShouldPersistTaps).toBe('handled');
     expect(scroller.props.contentContainerStyle).toEqual({
       paddingBottom: 134,
@@ -131,7 +149,8 @@ describe('SearchScreenBody', () => {
       keyboardHeight: 300,
     });
     expect(
-      keyboard.UNSAFE_getByType(ScrollView).props.contentContainerStyle
+      keyboard.getByTestId('search-discovery-scroll').props
+        .contentContainerStyle
     ).toEqual({ paddingBottom: 400 });
   });
 });

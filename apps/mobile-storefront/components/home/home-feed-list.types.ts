@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import type { ScrollHandlerProcessed } from 'react-native-reanimated';
 import type { Block } from '@/types/blocks';
@@ -12,7 +11,6 @@ export type HomeFeedListItem =
 export interface HomeFeedListProps {
   blocks: Block[];
   nextDrop?: boolean;
-  intro?: ReactNode;
   primaryProductGridIndex: number;
   selectedCategoryId: string | null;
   onCategorySelect: (id: string | null) => void;

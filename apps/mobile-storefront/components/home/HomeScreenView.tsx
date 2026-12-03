@@ -27,7 +27,6 @@ import { CONFIG } from '@/lib/config';
 import type { Block } from '@/types/blocks';
 import { HomeFeedList } from './HomeFeedList';
 import { homeScreenStyles as styles } from './home-screen.styles';
-import { OgabasseyHomeIntro } from './OgabasseyHomeIntro';
 import { useHomeNavigationBarStyle } from './useHomeNavigationBarStyle';
 
 interface HomeScreenViewProps {
@@ -58,7 +57,6 @@ interface HomeScreenViewProps {
   searchQuery: string;
   searchVisible: boolean;
   showSearchMinLengthHint: boolean;
-  showOgabasseyIntro?: boolean;
   selectedCategoryId: string | null;
   shouldRenderDecorations: boolean;
 }
@@ -92,7 +90,6 @@ export function HomeScreenView({
   searchVisible,
   selectedCategoryId,
   shouldRenderDecorations,
-  showOgabasseyIntro = false,
   showSearchMinLengthHint,
 }: HomeScreenViewProps) {
   const nextDrop = CONFIG.MERCHANT_SLUG === 'ogabassey' && isElite;
@@ -197,7 +194,7 @@ export function HomeScreenView({
       >
         <View onLayout={onHeaderLayout}>
           <Header
-            showSearch={!showOgabasseyIntro || isScrolled || searchVisible}
+            showSearch
             onSearchPress={onSearch}
             isSearchActive={searchVisible}
             searchFocusTimer={searchFocusTimer}
@@ -235,14 +232,6 @@ export function HomeScreenView({
       <HomeFeedList
         blocks={blocks}
         nextDrop={nextDrop}
-        intro={
-          showOgabasseyIntro ? (
-            <OgabasseyHomeIntro
-              dark={colorScheme === 'dark'}
-              onSearch={onSearch}
-            />
-          ) : null
-        }
         primaryProductGridIndex={primaryProductGridIndex}
         selectedCategoryId={selectedCategoryId}
         onCategorySelect={onCategorySelect}

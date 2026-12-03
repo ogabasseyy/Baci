@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
 import type { SharedValue } from 'react-native-reanimated';
 import type { Block } from '@/types/blocks';
 import { HomeScreenView } from './HomeScreenView';
@@ -48,15 +47,12 @@ jest.mock('./HomeFeedList', () => {
   return {
     HomeFeedList: ({
       blocks,
-      intro,
       onRefresh,
     }: {
       blocks: Block[];
-      intro?: ReactNode;
       onRefresh: () => void;
     }) => (
       <View testID="home-feed-list">
-        {intro}
         {blocks.map((block) => (
           <View key={block.props.id}>
             <Text>{`Block ${block.type}`}</Text>
@@ -77,19 +73,8 @@ jest.mock('@/components/storefront/Header', () => {
   ) as typeof import('react-native');
 
   return {
-    Header: ({
-      onSearchPress,
-      showSearch,
-    }: {
-      onSearchPress?: () => void;
-      showSearch?: boolean;
-    }) => (
-      <>
-        <Text onPress={onSearchPress}>Header</Text>
-        {showSearch ? (
-          <Text testID="header-search-row">Header search</Text>
-        ) : null}
-      </>
+    Header: ({ onSearchPress }: { onSearchPress?: () => void }) => (
+      <Text onPress={onSearchPress}>Header</Text>
     ),
   };
 });
@@ -203,32 +188,4 @@ describe('HomeScreenView', () => {
 
     expect(onSearchCancel).toHaveBeenCalledTimes(1);
   });
-});
-
-it('opens the existing search from the Ogabassey intro in light and dark mode', () => {
-  for (const theme of ['light', 'dark'] as const) {
-    mockColorScheme = theme;
-    const props = createProps();
-    const { unmount } = render(
-      <HomeScreenView {...props} showOgabasseyIntro />
-    );
-    expect(screen.getByText('Small price tags.')).toBeTruthy();
-    fireEvent.press(
-      screen.getByRole('button', {
-        name: 'Search smartphones, laptops and gadgets',
-      })
-    );
-    expect(props.onSearch).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Block ProductGrid')).toBeTruthy();
-    unmount();
-  }
-});
-
-it('restores header search when the Ogabassey intro has scrolled away', () => {
-  const props = createProps();
-  const { rerender } = render(<HomeScreenView {...props} showOgabasseyIntro />);
-  expect(screen.queryByTestId('header-search-row')).toBeNull();
-
-  rerender(<HomeScreenView {...props} showOgabasseyIntro isScrolled />);
-  expect(screen.getByTestId('header-search-row')).toBeTruthy();
 });

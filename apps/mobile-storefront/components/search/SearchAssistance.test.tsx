@@ -57,9 +57,7 @@ describe('SearchAssistance', () => {
         currency="USD"
       />
     );
-    fireEvent.press(
-      screen.getByLabelText('Search suggestion: iphone up to $400')
-    );
+    fireEvent.press(screen.getByLabelText('Search suggestion: Up to $400'));
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
         filters: { maxPrice: 400 },

@@ -13,6 +13,8 @@ export interface SearchSuggestion {
 }
 export interface CatalogSearchSuggestionOptions {
   currency?: string;
+  /** When supplied, suggest only filters that narrow the current selection. */
+  activeFilters?: SearchAssistanceProposal['filters'];
 }
 
 function roundBudgetToMagnitude(value: number): number {
@@ -47,17 +49,20 @@ export function buildCatalogSearchSuggestions(
   )
     return [];
   const suggestions: SearchSuggestion[] = [];
+  const active = options?.activeFilters;
   for (const condition of ['used', 'new', 'open_box'] as const) {
     // The RPC returns raw matched conditions including catalog aliases
     // (uk_used, refurbished); canonicalize before comparing so aliased
     // rows still surface their Used / Open-box suggestion.
+    if (active?.condition) break;
+    const matchesCondition = (product: SearchSuggestionProduct) =>
+      normalizeCanonicalProductCondition(product.condition) === condition;
     if (
-      !products.some(
-        (product) =>
-          normalizeCanonicalProductCondition(product.condition) === condition
-      )
-    )
+      !products.some(matchesCondition) ||
+      (active && products.every(matchesCondition))
+    ) {
       continue;
+    }
     const prefix =
       condition === 'open_box'
         ? 'Open-box'
@@ -86,9 +91,15 @@ export function buildCatalogSearchSuggestions(
       currency === 'NGN'
         ? Math.ceil(median / 100000) * 100000
         : roundBudgetToMagnitude(median);
-    if (budget < prices[prices.length - 1]) {
+    if (
+      budget < prices[prices.length - 1] &&
+      (active?.maxPrice === undefined || budget < active.maxPrice) &&
+      (active?.minPrice === undefined || budget >= active.minPrice)
+    ) {
       suggestions.push({
-        label: `${term} up to ${formatBudgetAmount(budget, currency)}`,
+        label: active
+          ? `Up to ${formatBudgetAmount(budget, currency)}`
+          : `${term} up to ${formatBudgetAmount(budget, currency)}`,
         proposal: {
           query: term,
           explanation: 'Refine by your budget.',

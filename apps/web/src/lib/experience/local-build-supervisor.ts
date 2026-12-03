@@ -1,7 +1,6 @@
 import type { ExperienceManifest } from '@baci/shared/experience';
 import { sourceDigest } from '@baci/shared/experience';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
-import { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
 import {
   acceptJobOutput,
   signJobTicket,
@@ -12,10 +11,10 @@ import { packPrivateBuild } from '../../../tools/experience-runner/private-build
 import { loadOfflineAssets } from './asset-service';
 import {
   type OwnerRequestContext,
-  ownerRpcArgs,
   requireExperienceOwner,
 } from './authorization';
 import { retainBuildPerformanceReport } from './build-performance-retention';
+import { startBuildQualificationAttempt } from './build-qualification-attempt';
 import { verifyCompiledCandidate } from './build-service';
 import { assertCandidatePerformanceBudget } from './candidate-performance-budget';
 import {
@@ -26,7 +25,6 @@ import {
 import { finalizeExperienceBuild } from './finalize-build';
 import type { ExperienceBuildDependencies } from './local-build-supervisor-types';
 import { digestBytes } from './manifest-digest';
-import { claimPilotBuildLease } from './pilot-build-lease';
 import { productionOrigin } from './production-origins';
 import { qualifyBuildRender } from './qualify-build-render';
 import { recordBuildReceipt } from './record-build-receipt';
@@ -66,21 +64,10 @@ export async function runExperienceBuild(
     });
   if (job.status !== 'queued' || Date.parse(job.expires_at) <= Date.now())
     throw Error('BUILD_FAILED');
-  let lease: Awaited<ReturnType<typeof claimPilotBuildLease>> | undefined;
-  let claimed = false;
+  const { lease, execute, createPerformanceExecutor, fail } =
+    await startBuildQualificationAttempt(ctx, job, deps);
   let transientId: string | undefined;
   try {
-    if (deps.executePilot) {
-      lease = await claimPilotBuildLease(ctx, job);
-    } else {
-      const claim = await ctx.supabase.rpc('experience_claim_build', {
-        ...ownerRpcArgs(ctx),
-        p_job: job.id,
-        p_attempt: job.attempt_nonce,
-      });
-      if (claim.error) throw Error('BUILD_FAILED');
-    }
-    claimed = true;
     const source = await ctx.supabase
       .from('experience_artifacts')
       .select('manifest')
@@ -98,17 +85,6 @@ export async function runExperienceBuild(
         ? await deps.bootstrap(ctx, manifest)
         : deps.bootstrap;
     await requireExperienceOwner(ctx);
-    const pilot = deps.executePilot;
-    const leaseSignal = lease?.signal;
-    const execute: typeof runLocalQualification =
-      pilot && leaseSignal
-        ? async (kind, payload) => {
-            leaseSignal.throwIfAborted();
-            const result = await pilot(kind, payload, leaseSignal);
-            leaseSignal.throwIfAborted();
-            return result;
-          }
-        : (deps.execute ?? runLocalQualification);
     const compilationStartedAt = Date.now();
     const first = await execute(
       deps.prerenderArtifacts ? 'prerender-build' : 'compile',
@@ -176,13 +152,7 @@ export async function runExperienceBuild(
           deps.workerCompiler
         )
       : undefined;
-    const performanceSignal =
-      leaseSignal &&
-      AbortSignal.any([leaseSignal, AbortSignal.timeout(300_000)]);
-    const measure: typeof runLocalQualification | undefined =
-      pilot && performanceSignal
-        ? (kind, payload) => pilot(kind, payload, performanceSignal)
-        : undefined;
+    const measure = createPerformanceExecutor();
     const performance = deps.performanceMeasurement
       ? await deps.performanceMeasurement({
           ctx,
@@ -196,7 +166,7 @@ export async function runExperienceBuild(
         })
       : { status: 'not-measured' as const, jobIds: [] };
     await requireExperienceOwner(ctx);
-    leaseSignal?.throwIfAborted();
+    lease?.signal.throwIfAborted();
     const ticket = signJobTicket(
       {
         jobId: job.id,
@@ -321,13 +291,7 @@ export async function runExperienceBuild(
       },
     };
   } catch (error) {
-    await lease?.stop();
-    if (claimed)
-      await ctx.supabase.rpc('experience_fail_build', {
-        ...ownerRpcArgs(ctx),
-        p_job: job.id,
-        p_attempt: job.attempt_nonce,
-      });
+    await fail();
     throw error;
   } finally {
     await lease?.stop();

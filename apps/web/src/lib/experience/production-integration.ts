@@ -15,6 +15,7 @@ import {
   requireExperienceOwner,
 } from './authorization';
 import type { ExperienceCompositionSettings } from './compose-runtime';
+import { guardProductionRunner } from './guarded-production-runner';
 import {
   createProductionPrerenderPipeline,
   type PrerenderPipelineSettings,
@@ -64,16 +65,8 @@ export function createProductionPrivateExperience(
   if (settings.build.toolchainDigest !== settings.runner.toolchainDigest)
     throw Error('TOOLCHAIN_MISMATCH');
   let active = true;
-  const guarded =
-    (
-      remoteExecute: ReturnType<typeof createRunnerExecutor>
-    ): typeof remoteExecute =>
-    async (kind, payload, signal) => {
-      if (!active) throw Error('PROFILE_DISABLED');
-      const result = await remoteExecute(kind, payload, signal);
-      if (!active) throw Error('PROFILE_DISABLED');
-      return result;
-    };
+  const guarded = (execute: ReturnType<typeof createRunnerExecutor>) =>
+    guardProductionRunner(() => active, execute);
   const executeWithSignal = guarded(
     createRunnerExecutor({ ...settings.runner, lane: 'owner' })
   );

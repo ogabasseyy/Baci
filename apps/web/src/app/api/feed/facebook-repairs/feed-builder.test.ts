@@ -54,7 +54,7 @@ describe('generateRepairsFacebookFeed', () => {
       '<g:image_link>https://cdn.example.com/product-1.jpg</g:image_link>'
     );
     expect(xml).toContain(
-      '<g:link>https://ogabassey.com/repairs/apple-iphone-13?utm_source=facebook&amp;utm_medium=feed&amp;utm_campaign=repairs_catalog</g:link>'
+      '<g:link>https://ogabassey.com/repairs/apple-iphone-13?utm_source=facebook&amp;utm_medium=feed&amp;utm_campaign=repairs_catalog#repair-quote-1</g:link>'
     );
     expect(xml).toContain('<g:brand>Ogabassey</g:brand>');
     expect(xml).toContain('<g:custom_label_0>Apple</g:custom_label_0>');
@@ -81,6 +81,8 @@ describe('generateRepairsFacebookFeed', () => {
 
     expect(xml).toContain('<g:id>quote-1</g:id>');
     expect(xml).toContain('<g:id>quote-2</g:id>');
+    expect(xml).toContain('repairs_catalog#repair-quote-1</g:link>');
+    expect(xml).toContain('repairs_catalog#repair-quote-2</g:link>');
     expect(xml).toContain(
       '<g:title>Apple iPhone 13 Screen Replacement – Aftermarket OLED (Grade B)</g:title>'
     );
@@ -116,6 +118,11 @@ describe('generateRepairsFacebookFeed', () => {
           quoteId: 'quote-3',
           description: 'Starting prices depend on the part selected.',
         },
+        {
+          ...baseItem,
+          quoteId: 'quote-4',
+          description: 'Starting from ₦25,000.',
+        },
       ],
       merchant,
       'https://ogabassey.com'
@@ -123,6 +130,9 @@ describe('generateRepairsFacebookFeed', () => {
 
     expect(xml).toContain('<g:description>Starting price – includes fitting.');
     expect(xml).toContain('<g:description>Starting prices depend on the part');
+    expect(xml).toContain(
+      '<g:description>Starting from ₦25,000.</g:description>'
+    );
     expect(xml.match(/Starting price/gi)).toHaveLength(3);
   });
 
@@ -148,6 +158,24 @@ describe('generateRepairsFacebookFeed', () => {
     expect(title.endsWith(` – ${quality}`)).toBe(true);
     expect(description).toHaveLength(5000);
     expect(description.startsWith('Starting price.')).toBe(true);
+  });
+
+  it('renders a grade without a separator when all service fields are blank', () => {
+    const xml = generateRepairsFacebookFeed(
+      [
+        {
+          ...baseItem,
+          deviceBrand: ' ',
+          deviceModel: ' ',
+          serviceTypeName: ' ',
+          partQuality: 'Grade A',
+        },
+      ],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    expect(xml).toContain('<g:title>Grade A</g:title>');
   });
 
   it('omits blank labels and limits populated ones', () => {

@@ -34,7 +34,9 @@ describe('RepairQuoteCard', () => {
       />
     );
 
-    expect(screen.getByText('Screen Replacement')).toBeInTheDocument();
+    expect(
+      screen.getByText('Screen Replacement').closest('[id]')
+    ).toHaveAttribute('id', 'repair-quote-1');
     expect(screen.getByText(/from/i)).toBeInTheDocument();
     expect(screen.getByText(/25,000/)).toBeInTheDocument();
   });

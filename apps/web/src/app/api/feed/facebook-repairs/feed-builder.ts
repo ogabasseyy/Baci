@@ -22,9 +22,9 @@ function limitText(value: string, limit: number): string {
   return Array.from(value).slice(0, limit).join('').trimEnd();
 }
 
-function buildDeviceLink(baseUrl: string, deviceSlug: string): string {
+function buildQuoteLink(baseUrl: string, item: RepairFeedItem): string {
   const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
-  return `${normalizedBaseUrl}/repairs/${deviceSlug}?${REPAIRS_FEED_UTM_QUERY}`;
+  return `${normalizedBaseUrl}/repairs/${item.deviceSlug}?${REPAIRS_FEED_UTM_QUERY}#repair-${encodeURIComponent(item.quoteId)}`;
 }
 
 function buildItemTitle(item: RepairFeedItem): string {
@@ -33,8 +33,8 @@ function buildItemTitle(item: RepairFeedItem): string {
     .filter(Boolean)
     .join(' ');
   const quality = item.partQuality?.trim();
-  if (!quality) {
-    return limitText(service, META_TITLE_LIMIT);
+  if (!quality || !service) {
+    return limitText(service || quality || '', META_TITLE_LIMIT);
   }
 
   // Reserve room for the full catalog grade when truncating the device and service.
@@ -49,7 +49,7 @@ function buildItemDescription(
   const description =
     item.description?.trim() || `${buildItemTitle(item)} from ${merchantName}.`;
   const hasStartingPriceNotice =
-    /^(?:starting (?:prices?|at)|prices? (?:starts? at|from))\b/i.test(
+    /^(?:starting (?:prices?|at|from)|prices? (?:starts? at|from))\b/i.test(
       description
     );
   const listingDescription =
@@ -113,7 +113,9 @@ function buildItemXml(args: {
 
 /**
  * Builds a Meta (Facebook/Instagram) Commerce Manager-compatible RSS/XML
- * catalog feed, one `<item>` per active repair quote. Mirrors
+ * catalog feed, one `<item>` per active repair quote. Part grades are
+ * independently bookable offers with their own prices and landing anchors, so
+ * each gets its own catalog card. Mirrors
  * `generateFacebookCatalogFeed` (the product feed) structurally.
  */
 export function generateRepairsFacebookFeed(
@@ -137,7 +139,7 @@ export function generateRepairsFacebookFeed(
         currency,
         imageUrl,
         item,
-        link: buildDeviceLink(normalizedBaseUrl, item.deviceSlug),
+        link: buildQuoteLink(normalizedBaseUrl, item),
         merchantName: brandName,
       });
     })

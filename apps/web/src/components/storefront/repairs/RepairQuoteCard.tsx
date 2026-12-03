@@ -22,7 +22,10 @@ export function RepairQuoteCard({
   const priceLabel = `${quote.isFromPrice ? 'From ' : ''}${formatDisplayCurrency(quote.price, currency, { minimumFractionDigits: 0 })}`;
 
   return (
-    <div className="rounded-2xl border border-store-border bg-store-background p-5">
+    <div
+      className="rounded-2xl border border-store-border bg-store-background p-5"
+      id={`repair-${quote.id}`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-store-background-text">

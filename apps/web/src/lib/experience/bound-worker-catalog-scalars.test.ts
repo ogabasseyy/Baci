@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   boundWorkerCatalogProductPayload,
+  boundWorkerCatalogSearchPayload,
   MAX_WORKER_CATALOG_RESPONSE_BYTES,
 } from './bound-worker-catalog-payload';
 import { handleWorkerEdgeCatalogOutbound } from './worker-edge-catalog-bridge';
@@ -95,5 +96,39 @@ describe('bound-worker-catalog-scalars and variantId PDP preservation', () => {
     expect(byteLen).toBeLessThanOrEqual(MAX_WORKER_CATALOG_RESPONSE_BYTES);
     expect(bounded.product.name.length).toBeLessThanOrEqual(512);
     expect(bounded.product.variants[0]?.id).toBe('var-huge');
+
+    // 48-product search page with 6,000-character variant labels bounds scalars without dropping products
+    const search48 = boundWorkerCatalogSearchPayload({
+      merchantId: TRUSTED_MERCHANT_ID,
+      generation: 1,
+      availabilityGeneration: 1,
+      products: Array.from({ length: 48 }, (_, idx) => ({
+        id: `prod-page-${idx}`,
+        slug: `slug-page-${idx}`,
+        name: `Product ${idx}`,
+        priceNgn: 100_000,
+        price: 100_000,
+        available: true,
+        inStock: true,
+        variants: [
+          {
+            id: `v-page-${idx}`,
+            label: 'V'.repeat(6_000),
+            priceNgn: 100_000,
+            price: 100_000,
+            available: true,
+            inStock: true,
+          },
+        ],
+      })),
+      facets: { brands: [], conditions: [], totalMatches: 96 },
+    }) as { products: Array<{ id: string; slug: string }> };
+    expect(search48.products).toHaveLength(48);
+    expect(search48.products.map((p) => p.id)).toEqual(
+      Array.from({ length: 48 }, (_, idx) => `prod-page-${idx}`)
+    );
+    expect(
+      Buffer.byteLength(JSON.stringify(search48), 'utf8')
+    ).toBeLessThanOrEqual(MAX_WORKER_CATALOG_RESPONSE_BYTES);
   });
 });

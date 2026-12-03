@@ -187,3 +187,55 @@ export function boundEmergencyProductRecord(
   }
   return out;
 }
+
+const MINIMAL_SEARCH_PRODUCT_LIMITS: Readonly<Record<string, number>> = {
+  id: 256,
+  slug: 256,
+  sku: 64,
+  name: 48,
+  currency: 8,
+};
+
+const MINIMAL_SEARCH_VARIANT_LIMITS: Readonly<Record<string, number>> = {
+  id: 128,
+  sku: 48,
+  label: 32,
+};
+
+export function boundCompactSearchProductRecord(
+  product: Record<string, unknown>
+): Record<string, unknown> {
+  const {
+    description: _desc,
+    shortSpecs: _specs,
+    categorySlug: _cslug,
+    categoryId: _cid,
+    categorySlugs: _cslugs,
+    categoryIds: _cids,
+    categoryName: _cname,
+    brand: _brand,
+    condition: _cond,
+    imageUrl: _imgUrl,
+    imageAlt: _imgAlt,
+    image: _img,
+    canonicalPath: _canon,
+    ...rest
+  } = capScalarFields(product, MINIMAL_SEARCH_PRODUCT_LIMITS);
+  const out: Record<string, unknown> = { ...rest };
+  if (Array.isArray(out.variants)) {
+    out.variants = (out.variants as unknown[]).slice(0, 1).map((v) => {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+      const {
+        storage: _s,
+        color: _c,
+        condition: _vc,
+        ...vRest
+      } = capScalarFields(
+        v as Record<string, unknown>,
+        MINIMAL_SEARCH_VARIANT_LIMITS
+      );
+      return vRest;
+    });
+  }
+  return out;
+}

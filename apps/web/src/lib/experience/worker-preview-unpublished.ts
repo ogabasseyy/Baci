@@ -33,6 +33,13 @@ const parseFiniteNumber = (raw: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
+interface LoadedDraftMeta {
+  manageStock: boolean | null;
+  hasVariants: boolean;
+  stockScalar: number;
+  inventoryPolicy: string | null;
+}
+
 export async function enrichUnpublishedOwnerDraftProducts(options: {
   merchantId: string;
   byId: Map<string, Record<string, unknown>>;
@@ -42,15 +49,8 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
   deadlineAt: number;
   signal?: AbortSignal;
 }): Promise<{ complete: boolean }> {
-  const {
-    merchantId,
-    byId,
-    currency,
-    assetEntries = {},
-    supabase,
-    deadlineAt,
-    signal,
-  } = options;
+  const { merchantId, byId, currency, supabase, deadlineAt, signal } = options;
+  const assetEntries = options.assetEntries ?? {};
   const cand = supabase as Partial<OwnerSupabaseClientLike> | undefined;
   const db =
     cand && typeof cand.from === 'function' && typeof cand.rpc === 'function'
@@ -59,16 +59,9 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
   if (!db) return { complete: false };
   try {
     const pageSize = 100;
-    const loadedRows = new Map<
-      string,
-      {
-        manageStock: boolean | null;
-        hasVariants: boolean;
-        stockScalar: number;
-        inventoryPolicy: string | null;
-      }
-    >();
+    const loadedRows = new Map<string, LoadedDraftMeta>();
     let catalogComplete = false;
+    let cappedOverflow = false;
     for (let page = 0; page < 6; page++) {
       if (isPreviewDeadlineReached(deadlineAt, signal))
         return { complete: false };
@@ -96,7 +89,11 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
         const r = raw as Record<string, unknown>;
         if (r.is_parent !== true && r.parent_product_id != null) continue;
         const id = typeof r.id === 'string' ? r.id : '';
-        if (!id || byId.size >= 512) continue;
+        if (!id) continue;
+        if (!byId.has(id) && byId.size >= 512) {
+          cappedOverflow = true;
+          continue;
+        }
         const prev = byId.get(id) ?? {};
         const price = parseFiniteNumber(r.price) ?? Number(prev.price ?? 0);
         const manageStock =
@@ -112,8 +109,11 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
           stockScalar,
           inventoryPolicy: trimStr(r.inventory_tracking_policy) || null,
         });
+        const prevVars = Array.isArray(prev.variants) ? prev.variants : [];
         const avail = hasVariants
-          ? false
+          ? prevVars.some((v) =>
+              Boolean((v as { available?: unknown })?.available)
+            )
           : manageStock === false
             ? true
             : stockScalar > 0;
@@ -162,18 +162,18 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
           ...(typeof r.category_id === 'string' && r.category_id
             ? { categoryId: r.category_id }
             : {}),
-          variants: Array.isArray(prev.variants) ? prev.variants : [],
+          variants: prevVars,
         });
       }
-      if (byId.size >= 512) return { complete: false };
       if (res.data.length < pageSize) {
-        catalogComplete = typeof ordered.range === 'function' || page === 0;
+        catalogComplete =
+          !cappedOverflow &&
+          (typeof ordered.range === 'function' || page === 0);
         break;
       }
-      if (typeof ordered.range !== 'function') return { complete: false };
+      if (cappedOverflow || typeof ordered.range !== 'function') break;
     }
-    if (!catalogComplete) return { complete: false };
-    if (loadedRows.size === 0) return { complete: true };
+    if (loadedRows.size === 0) return { complete: catalogComplete };
 
     const allIds = [...loadedRows.keys()];
     const batchSize = 50;
@@ -291,7 +291,7 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
         }
       }
     }
-    return { complete: true };
+    return { complete: catalogComplete };
   } catch {
     return { complete: false };
   }

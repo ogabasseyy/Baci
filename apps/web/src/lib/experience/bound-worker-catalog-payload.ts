@@ -1,5 +1,6 @@
 // Matches MAX_CATALOG_RESPONSE_BYTES (262_144) and MAX_PRODUCT_VARIANTS (100) in @baci/storefront-compiler.
 import {
+  boundCompactSearchProductRecord,
   boundEmergencyEnvelopeScalars,
   boundEmergencyFacetScalars,
   boundEmergencyProductRecord,
@@ -171,39 +172,33 @@ export function boundWorkerCatalogSearchPayload(rawPayload: unknown): unknown {
     if (fitsCatalogBudget(attempt)) return attempt;
   }
 
-  let lo = 0;
-  let hi = compactList.length;
-  let best: Record<string, unknown> = {
-    ...base,
-    products: [],
-    ...(facets !== undefined ? { facets } : {}),
+  const emergencyBase = boundEmergencyEnvelopeScalars(base);
+  const emergencyFacets =
+    facets !== undefined ? boundEmergencyFacetScalars(facets) : undefined;
+  const scalarBoundedSearch = {
+    ...emergencyBase,
+    products: compactList.map((p) =>
+      p && typeof p === 'object' && !Array.isArray(p)
+        ? boundEmergencyProductRecord(p as Record<string, unknown>)
+        : p
+    ),
+    ...(emergencyFacets !== undefined ? { facets: emergencyFacets } : {}),
   };
-  while (lo <= hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    const attempt: Record<string, unknown> = {
-      ...base,
-      products: compactList.slice(0, mid),
-      ...(facets !== undefined ? { facets } : {}),
-    };
-    if (fitsCatalogBudget(attempt)) {
-      best = attempt;
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  if (fitsCatalogBudget(best)) return best;
-  const emergencySearch = {
-    ...boundEmergencyEnvelopeScalars(base),
-    products: [],
-    ...(facets !== undefined
-      ? { facets: boundEmergencyFacetScalars(facets) }
-      : {}),
+  if (fitsCatalogBudget(scalarBoundedSearch)) return scalarBoundedSearch;
+
+  const minimalIdentitySearch = {
+    ...emergencyBase,
+    products: compactList.map((p) =>
+      p && typeof p === 'object' && !Array.isArray(p)
+        ? boundCompactSearchProductRecord(p as Record<string, unknown>)
+        : {}
+    ),
+    ...(emergencyFacets !== undefined ? { facets: emergencyFacets } : {}),
   };
-  if (!fitsCatalogBudget(emergencySearch)) {
+  if (!fitsCatalogBudget(minimalIdentitySearch)) {
     throw new Error('CATALOG_PAYLOAD_OVERSIZE');
   }
-  return emergencySearch;
+  return minimalIdentitySearch;
 }
 
 export function boundWorkerCatalogProductPayload(

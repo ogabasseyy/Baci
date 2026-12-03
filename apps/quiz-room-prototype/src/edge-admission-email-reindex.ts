@@ -197,24 +197,38 @@ export async function reindexCustomerEmailInShards(params: {
         })
       : Promise.resolve({ ok: true as const, created: false });
 
-  if (params.stageOnly) {
-    await writeFence(false, true, true);
-    await upsertCustomerEmail(true);
-    const stagedClaim = await claimEmailOwner(params.retentionExpiresAtMs);
-    // Post-claim fence verification: if privacy purge or rollback cancelled
-    // this revision while claiming newEmailShard, roll back immediately.
-    try {
-      await writeFence(false, true, true);
-    } catch (error) {
-      if (stagedClaim.created && newEmailShard && newEmailKey) {
-        await rollbackShardOwner(
+  const rollbackStagedEmail = () =>
+    newEmailShard && newEmailKey
+      ? rollbackShardOwner(
           params.getCoordinatorStub,
           newEmailShard,
           newEmailKey,
           params.customerId,
           ownerClaimReqId
-        ).catch(() => undefined);
-      }
+        ).catch(() => undefined)
+      : Promise.resolve();
+
+  if (params.stageOnly) {
+    await writeFence(false, true, true);
+    await upsertCustomerEmail(true);
+    let stagedClaim: { created?: boolean };
+    try {
+      stagedClaim = await claimEmailOwner(params.retentionExpiresAtMs);
+    } catch (error) {
+      const isUncertain = !(
+        error instanceof QuizRoomError &&
+        error.status >= 400 &&
+        error.status < 500
+      );
+      if (isUncertain) await rollbackStagedEmail();
+      throw error;
+    }
+    // Post-claim fence verification: if privacy purge or rollback cancelled
+    // this revision while claiming newEmailShard, roll back immediately.
+    try {
+      await writeFence(false, true, true);
+    } catch (error) {
+      if (stagedClaim.created) await rollbackStagedEmail();
       throw error;
     }
     return { updated: false };
@@ -229,15 +243,7 @@ export async function reindexCustomerEmailInShards(params: {
   try {
     await upsertCustomerEmail(false);
   } catch (error) {
-    if (newEmailCreated && newEmailShard && newEmailKey) {
-      await rollbackShardOwner(
-        params.getCoordinatorStub,
-        newEmailShard,
-        newEmailKey,
-        params.customerId,
-        ownerClaimReqId
-      ).catch(() => undefined);
-    }
+    if (newEmailCreated) await rollbackStagedEmail();
     throw error;
   }
 

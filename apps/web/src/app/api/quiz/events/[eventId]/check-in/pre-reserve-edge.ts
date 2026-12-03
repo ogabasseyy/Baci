@@ -45,6 +45,7 @@ interface MinimalCustomerOrderChain {
 
 interface MinimalCustomerFilterChain extends MinimalCustomerOrderChain {
   is?: (col: string, val: null) => MinimalCustomerOrderChain;
+  maybeSingle?: () => PromiseLike<{ data: unknown; error: unknown }>;
 }
 
 export interface MinimalSupabaseClient {
@@ -236,4 +237,59 @@ export async function preReserveOriginEdgeAdmission(params: {
     },
     normalizedEmailHash,
   };
+}
+
+/**
+ * Reconciles an RPC error from `check_in_quiz_event_v2`: releases the edge
+ * reservation only when PostgreSQL confirmed rejection (client error) or when a
+ * post-error lookup confirms no admission row was committed. Fails closed on
+ * uncertain transport/outage errors so a committed admission is never unlocked.
+ */
+export async function handleCheckInRpcError(params: {
+  supabase: MinimalSupabaseClient;
+  reserved: PreReservedEdgeAdmission | null;
+  edgeBaseUrl: string;
+  eventId: string;
+  rootCheckInRequestId: string;
+  deviceHash: string;
+  normalizedEmailHash?: string;
+  error: unknown;
+}): Promise<{ response: NextResponse; releaseFailed: boolean }> {
+  const clientError = quizRpcClientErrorResponse(params.error);
+  let releaseFailed = false;
+  if (params.reserved) {
+    let shouldRelease = clientError !== null;
+    if (!shouldRelease) {
+      const query = params.supabase.from?.('quiz_event_admissions');
+      if (query) {
+        try {
+          const filter = query
+            .select('id')
+            .eq('event_id', params.eventId)
+            .eq('customer_id', params.reserved.customerId);
+          const res =
+            typeof filter.maybeSingle === 'function'
+              ? await filter.maybeSingle()
+              : await filter.limit(1).maybeSingle();
+          shouldRelease = res.error === null && res.data === null;
+        } catch {
+          shouldRelease = false;
+        }
+      }
+    }
+    if (shouldRelease) {
+      const released = await releaseOriginAdmissionOnEdge({
+        edgeBaseUrl: params.edgeBaseUrl,
+        coordinatorSecret: params.reserved.coordinatorSecret,
+        eventId: params.eventId,
+        customerId: params.reserved.customerId,
+        checkInRequestId: params.reserved.edgeCheckInRequestId,
+        rootCheckInRequestId: params.rootCheckInRequestId,
+        deviceHash: params.deviceHash,
+        normalizedEmailHash: params.normalizedEmailHash,
+      });
+      releaseFailed = !released;
+    }
+  }
+  return { response: clientError ?? rpcErrorResponse(), releaseFailed };
 }

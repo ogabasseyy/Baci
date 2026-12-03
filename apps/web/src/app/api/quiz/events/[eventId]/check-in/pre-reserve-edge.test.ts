@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { syncOriginAdmissionToEdge } from '@/lib/quiz/quiz-player-pass';
 import {
   finalizePostCommitEdgeAdmission,
+  handleCheckInRpcError,
   preReserveOriginEdgeAdmission,
   reconcileInvalidProjectionOnEdge,
 } from './pre-reserve-edge';
@@ -343,6 +344,81 @@ describe('preReserveOriginEdgeAdmission', () => {
     expect(mocks.releaseOriginAdmissionOnEdge).toHaveBeenCalledWith(
       expect.objectContaining({
         checkInRequestId: NEXT_REQ_ID,
+        rootCheckInRequestId: REQ_ID,
+      })
+    );
+  });
+
+  it('retains provisional reservation on uncertain RPC error when admission exists or lookup fails, and releases when confirmed absent', async () => {
+    const reserved = {
+      customerId: CUSTOMER_ID,
+      merchantId: MERCHANT_ID,
+      coordinatorSecret: 'coord-secret',
+      edgeCheckInRequestId: REQ_ID,
+      reused: false,
+    };
+    const makeAdmissionsSupabase = (result: {
+      data: unknown;
+      error: unknown;
+    }) => ({
+      rpc: vi.fn(),
+      from: vi.fn().mockReturnValue({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              order: () => ({
+                limit: () => ({ maybeSingle: async () => result }),
+              }),
+              limit: () => ({ maybeSingle: async () => result }),
+              maybeSingle: async () => result,
+            }),
+          }),
+        }),
+      }),
+    });
+
+    // 1. Lost PG response after commit: admission row exists -> do NOT release.
+    await handleCheckInRpcError({
+      supabase: makeAdmissionsSupabase({ data: { id: 'adm-1' }, error: null }),
+      reserved,
+      edgeBaseUrl: 'https://quiz-edge.ogabassey.com',
+      eventId: EVENT_ID,
+      rootCheckInRequestId: REQ_ID,
+      deviceHash: DEVICE_HASH,
+      error: { message: 'fetch failed' },
+    });
+    expect(mocks.releaseOriginAdmissionOnEdge).not.toHaveBeenCalled();
+
+    // 2. PG still unreachable during reconciliation -> fail closed, do NOT release.
+    await handleCheckInRpcError({
+      supabase: makeAdmissionsSupabase({
+        data: null,
+        error: { message: 'connection reset' },
+      }),
+      reserved,
+      edgeBaseUrl: 'https://quiz-edge.ogabassey.com',
+      eventId: EVENT_ID,
+      rootCheckInRequestId: REQ_ID,
+      deviceHash: DEVICE_HASH,
+      error: { message: 'fetch failed' },
+    });
+    expect(mocks.releaseOriginAdmissionOnEdge).not.toHaveBeenCalled();
+
+    // 3. Post-error lookup confirms no admission row -> safe to release.
+    mocks.releaseOriginAdmissionOnEdge.mockResolvedValueOnce(true);
+    await handleCheckInRpcError({
+      supabase: makeAdmissionsSupabase({ data: null, error: null }),
+      reserved,
+      edgeBaseUrl: 'https://quiz-edge.ogabassey.com',
+      eventId: EVENT_ID,
+      rootCheckInRequestId: REQ_ID,
+      deviceHash: DEVICE_HASH,
+      error: { message: 'fetch failed' },
+    });
+    expect(mocks.releaseOriginAdmissionOnEdge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customerId: CUSTOMER_ID,
+        checkInRequestId: REQ_ID,
         rootCheckInRequestId: REQ_ID,
       })
     );

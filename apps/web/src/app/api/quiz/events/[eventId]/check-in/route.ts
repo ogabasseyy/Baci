@@ -18,7 +18,6 @@ import {
   parseJsonBody,
   prizeGuardErrorResponse,
   quizAgeGateErrorResponse,
-  quizRpcClientErrorResponse,
   rejectQuizIdentityMismatch,
   requireQuizCsrf,
   requireQuizUser,
@@ -32,10 +31,7 @@ import {
   getQuizTicketSecret,
 } from '@/lib/quiz/quiz-edge-config';
 import { signQuizEdgeAdmissionTicket } from '@/lib/quiz/quiz-edge-ticket';
-import {
-  releaseOriginAdmissionOnEdge,
-  signQuizPlayerPass,
-} from '@/lib/quiz/quiz-player-pass';
+import { signQuizPlayerPass } from '@/lib/quiz/quiz-player-pass';
 import { QuizProductionNotApprovedError } from '@/lib/quiz-compliance-gate';
 import {
   quizEdgeAdmissionRpcResultSchema,
@@ -44,6 +40,7 @@ import {
 } from '@/schemas/quiz-edge-check-in';
 import {
   finalizePostCommitEdgeAdmission,
+  handleCheckInRpcError,
   preReserveOriginEdgeAdmission,
   reconcileInvalidProjectionOnEdge,
 } from './pre-reserve-edge';
@@ -154,29 +151,6 @@ export async function POST(
   if (!preReserve.ok) return withCookie(preReserve.response);
   const { reserved: preReservedEdge, normalizedEmailHash } = preReserve;
 
-  const releaseIfNeeded = async () => {
-    if (!preReservedEdge) return;
-    const released = await releaseOriginAdmissionOnEdge({
-      edgeBaseUrl,
-      coordinatorSecret: preReservedEdge.coordinatorSecret,
-      eventId,
-      customerId: preReservedEdge.customerId,
-      checkInRequestId: preReservedEdge.edgeCheckInRequestId,
-      rootCheckInRequestId: parsedBody.data.checkInRequestId,
-      deviceHash,
-      normalizedEmailHash,
-    });
-    if (!released) {
-      logger.error({
-        event: 'quiz_edge_provisional_release_failed',
-        message:
-          'Failed to release provisional edge reservation after RPC rollback',
-        eventId,
-        customerId: preReservedEdge.customerId,
-      });
-    }
-  };
-
   const { data, error } = await auth.supabase.rpc('check_in_quiz_event_v2', {
     p_event_id: eventId,
     p_device_hash: deviceHash,
@@ -189,8 +163,26 @@ export async function POST(
   });
 
   if (error) {
-    await releaseIfNeeded();
-    return withCookie(quizRpcClientErrorResponse(error) ?? rpcErrorResponse());
+    const rpcErr = await handleCheckInRpcError({
+      supabase: auth.supabase,
+      reserved: preReservedEdge,
+      edgeBaseUrl,
+      eventId,
+      rootCheckInRequestId: parsedBody.data.checkInRequestId,
+      deviceHash,
+      normalizedEmailHash,
+      error,
+    });
+    if (rpcErr.releaseFailed && preReservedEdge) {
+      logger.error({
+        event: 'quiz_edge_provisional_release_failed',
+        message:
+          'Failed to release provisional edge reservation after RPC rollback',
+        eventId,
+        customerId: preReservedEdge.customerId,
+      });
+    }
+    return withCookie(rpcErr.response);
   }
 
   const parsedAdmission = quizEdgeAdmissionRpcResultSchema.safeParse(data);

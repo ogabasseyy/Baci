@@ -2,9 +2,9 @@
   "schema_version": 1,
   "reviewed_at": "2026-12-03T19:15:23+00:00",
   "source_revision": "a8f329db77fbf581ddac5ecb910caa6895d846e8",
-  "evidence_digest": "fc191d8d79dd26d99a5df2a39dac4ea9cea6032c2e0a5157f3836b52acb1bb22",
-  "claims_digest": "df6bc2ad260577ab0d2f99818451de78da2e2eb6043f31b488de4cd84e242c38",
-  "review_scope": "Source evidence only. Re-reviewed the merged Builder pilot onboarding, create-only provisioning, receipt recovery, the isolated verifier, and signed-in preview delivery alongside current main’s Pay on Delivery location and shipping-zone rules with Store Pickup bypass. Deployed ChatGPT access requires separate verification. No production capability promotion.",
+  "evidence_digest": "d2e543825d97c9d7c078957050ce206099c621161efb098f75a49be3648dd300",
+  "claims_digest": "8f6902ccc903fc816f9767419361a38fb50431f3ef1842c52708dc71075fd865",
+  "review_scope": "Source evidence only. Retains the bounded Builder pilot and current main’s Pay on Delivery rules, shared invoice and receipt layout, and mobile-admin document classification reviews. Deployed ChatGPT access requires separate verification. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

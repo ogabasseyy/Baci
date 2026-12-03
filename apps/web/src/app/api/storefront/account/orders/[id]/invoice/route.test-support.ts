@@ -10,6 +10,12 @@ const { mockGeneratePeppolInvoiceXml, mockResolveReceiptLogoDataUri } =
     ),
   }));
 
+vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
+  loadPublicProformaPolicyLinks: vi.fn(async () => ({
+    terms: 'https://ogabassey.com/terms',
+  })),
+}));
+
 vi.mock('@/lib/api-auth', () => ({
   authenticateApiRequest: vi.fn(),
 }));

@@ -1,3 +1,6 @@
+import { ASSURANCE_LINE_NAME } from './assurance-line-name';
+import type { ReceiptOrder } from './types';
+
 /**
  * VAT-free assurance premium reconciliation for the shared VAT breakdown.
  * Mirrors apps/web's insurance-assurance-line so every renderer (emailed
@@ -30,6 +33,68 @@ export function sumAssuranceFeeTotals(
   return Number(total.toFixed(2));
 }
 
+export function buildAssuranceReceiptItem(
+  total: number
+): ReceiptOrder['items'][number] {
+  return {
+    product_name: ASSURANCE_LINE_NAME,
+    name: ASSURANCE_LINE_NAME,
+    quantity: 1,
+    price: total,
+    line_extension_amount: total,
+    unit_code: 'EA',
+    vat_category_code: 'O',
+    vat_rate: 0,
+    vat_amount: 0,
+  };
+}
+
+export function getReceiptProductExtension(
+  item: Pick<
+    ReceiptOrder['items'][number],
+    'price' | 'quantity' | 'line_extension_amount' | 'assurance_fee'
+  >
+): number {
+  const productAmount = Math.round(item.price * item.quantity * 100);
+  const extension = item.line_extension_amount;
+  if (extension == null) return productAmount / 100;
+
+  // Some older writers folded the premium into the stored extension.
+  // Preserve other explicit prices and negotiated line totals.
+  const premium = Math.round(sumAssuranceFeeTotals([item]) * 100);
+  return premium > 0 && Math.round(extension * 100) === productAmount + premium
+    ? productAmount / 100
+    : extension;
+}
+
+export function itemizeReceiptAssurance(
+  items: ReceiptOrder['items']
+): ReceiptOrder['items'] {
+  const assuranceTotal = sumAssuranceFeeTotals(items);
+  if (assuranceTotal <= 0) return items;
+
+  const productItems = items.map((item) => {
+    const extension = item.line_extension_amount;
+    if (extension == null) return item;
+    const productExtension = getReceiptProductExtension(item);
+    return productExtension !== extension
+      ? { ...item, line_extension_amount: productExtension }
+      : item;
+  });
+
+  const hasItemizedPremium = productItems.some(
+    (item) =>
+      !item.id &&
+      !item.product_id &&
+      item.product_name === ASSURANCE_LINE_NAME &&
+      item.vat_category_code === 'O' &&
+      item.line_extension_amount === assuranceTotal
+  );
+  return hasItemizedPremium
+    ? productItems
+    : [...productItems, buildAssuranceReceiptItem(assuranceTotal)];
+}
+
 export function reconcileAssuranceTaxSubtotals(
   taxSubtotals: Array<AssuranceTaxSubtotalRow | null>,
   documentTaxExclusive: number,
@@ -50,20 +115,28 @@ export function reconcileAssuranceTaxSubtotals(
     (subtotal) =>
       typeof subtotal?.vat_rate === 'number' && subtotal.vat_rate > 0
   );
-  // `gap` is already rounded to currency precision, so only a
-  // non-positive gap means "nothing to reconcile". A genuine 0.01
-  // shortfall must still be folded in (skipping it would leave the
-  // document a cent short).
-  const gap = hasTaxableCategory
-    ? Number(assuranceTotal.toFixed(2))
-    : Number((documentTaxExclusive - existingTaxable).toFixed(2));
-  if (gap <= 0) return;
-
   const existing = taxSubtotals.find(
     (subtotal) =>
       subtotal?.vat_category_code === 'O' && (subtotal?.tax_amount ?? 0) === 0
   );
+  const alreadyItemized = existing?.exemption_reason?.includes(
+    ASSURANCE_TAX_EXEMPTION_REASON
+  );
+  // Stored taxable product rows can exclude shipping and discounts.
+  // Those adjustments must never change the recorded insurance premium.
+  const gap = hasTaxableCategory
+    ? alreadyItemized
+      ? 0
+      : Number(assuranceTotal.toFixed(2))
+    : Number((documentTaxExclusive - existingTaxable).toFixed(2));
+  if (gap <= 0) return;
+
   if (existing) {
+    if (hasTaxableCategory) {
+      existing.exemption_reason = existing.exemption_reason
+        ? `${existing.exemption_reason}; ${ASSURANCE_TAX_EXEMPTION_REASON}`
+        : ASSURANCE_TAX_EXEMPTION_REASON;
+    }
     existing.taxable_amount = Number(
       (
         (typeof existing.taxable_amount === 'number' &&

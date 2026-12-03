@@ -5,6 +5,7 @@ import { COLORS } from '@/constants/theme';
 import { OnboardingChatMessageBubble } from './OnboardingChatMessageBubble';
 import { createInitialConversation } from './onboarding-chat.types';
 
+// Match admin binaries that do not register ExpoImage. Reintroducing the import fails this test.
 vi.mock('expo-image', () => {
   throw new Error("Cannot find native module 'ExpoImage'");
 });

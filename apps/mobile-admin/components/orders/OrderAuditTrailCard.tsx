@@ -48,7 +48,7 @@ export function OrderAuditTrailCard({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const rows = [
     ...(isError || isLoading ? [] : events).map((event) => ({
-      id: event.id,
+      id: `audit:${event.id}`,
       amount: null,
       transactionDetails: [],
       title: labelValue(event.change_category),
@@ -57,7 +57,7 @@ export function OrderAuditTrailCard({
         event.changed_fields.map(labelValue).join(', ') || 'Order details',
     })),
     ...amendmentPayments.map((payment) => ({
-      id: payment.id,
+      id: `payment:${payment.id}`,
       title: `${payment.method} payment recorded`,
       timestamp: payment.recordedAt,
       detail: 'Item change top-up',
@@ -68,7 +68,7 @@ export function OrderAuditTrailCard({
       ],
     })),
     ...amendmentRefunds.map((refund) => ({
-      id: refund.id,
+      id: `refund:${refund.id}`,
       title: 'Refund completed',
       timestamp: refund.recordedAt,
       detail: refund.method ? 'Verified refund' : 'Item change refund',

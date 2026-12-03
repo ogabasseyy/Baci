@@ -61,6 +61,8 @@ export function getOrderAmendmentTransactions(transactions: Transaction[]) {
           reference: transaction.gateway_reference?.trim() || undefined,
         });
       } else if (typeof fields.verified_refund_evidence_id === 'string') {
+        // This marker is written only for verified refunds on an amended order,
+        // including the remaining refund after a cancellation.
         const refundMethod = fields.method;
         const knownMethod =
           refundMethod === 'credit_direct' ||

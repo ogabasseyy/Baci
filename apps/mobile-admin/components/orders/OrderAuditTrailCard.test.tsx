@@ -140,6 +140,36 @@ describe('OrderAuditTrailCard', () => {
     expect(screen.queryByText('Refund reference')).not.toBeInTheDocument();
   });
 
+  it('keeps audit events and refund transactions distinct when ids collide', () => {
+    const error = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    try {
+      render(
+        <OrderAuditTrailCard
+          colors={colors}
+          events={[auditEvent({ id: 'shared-id' })]}
+          amendmentRefunds={[
+            {
+              id: 'shared-id',
+              amount: 5000,
+              recordedAt: '2026-12-03T12:05:00Z',
+            },
+          ]}
+          formatDate={String}
+          isError={false}
+          isLoading={false}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Refund completed' }));
+      expect(screen.getByText('Financial')).toBeInTheDocument();
+      expect(screen.getByText('Completed')).toBeInTheDocument();
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('shows the merchant-verified refund method', () => {
     render(
       <OrderAuditTrailCard

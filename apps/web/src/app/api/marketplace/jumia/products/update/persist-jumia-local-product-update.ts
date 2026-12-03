@@ -19,16 +19,35 @@ export async function persistJumiaLocalProductUpdate({
   acceptedStatusFeedId?: string;
 }): Promise<Response | null> {
   try {
-    const { error } = await supabase
-      .from('jumia_product_mappings')
-      .update({
-        updated_at: updatedAt,
-        ...(isActive !== undefined && { is_active: isActive }),
-      })
-      .in('id', mappingIds)
+    const values = {
+      updated_at: updatedAt,
+      ...(isActive !== undefined && { is_active: isActive }),
+    };
+    const mappings = supabase.from('jumia_product_mappings');
+    const update = acceptedStatusFeedId
+      ? mappings.update(values, { count: 'exact' })
+      : mappings.update(values);
+    const scopedMappingIds = acceptedStatusFeedId
+      ? [...new Set(mappingIds)]
+      : mappingIds;
+    const { error, count } = await update
+      .in('id', scopedMappingIds)
       .eq('merchant_id', merchantId);
-    if (!error) return null;
-    logger.error({ message: 'Local mapping update failed', error });
+    if (error) {
+      logger.error({ message: 'Local mapping update failed', error });
+    } else if (
+      !acceptedStatusFeedId ||
+      (scopedMappingIds.length > 0 && count === scopedMappingIds.length)
+    ) {
+      return null;
+    } else {
+      logger.warn({
+        message:
+          'Local mapping update count did not match accepted status scope',
+        expected_count: scopedMappingIds.length,
+        updated_count: count,
+      });
+    }
   } catch (error) {
     if (!acceptedStatusFeedId) throw error;
     logger.error({

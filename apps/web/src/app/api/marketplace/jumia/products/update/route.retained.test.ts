@@ -39,6 +39,12 @@ describe('retained Jumia product update', () => {
     const { updatePrice, updateStatus } = harness.mocks;
     updateStatus.mockResolvedValue('status-accepted');
     updatePrice.mockResolvedValue('price-would-be-legacy');
+    if (acceptedStatus) {
+      harness.mocks.mappingUpdate.mockResolvedValueOnce({
+        error: null,
+        count: 1,
+      });
+    }
     harness.mocks.bind.mockImplementationOnce(() => {
       if (!acceptedStatus) updateStatus.mockRejectedValueOnce(denied);
       updatePrice.mockRejectedValueOnce(denied);
@@ -68,7 +74,8 @@ describe('retained Jumia product update', () => {
     expect(harness.mocks.mappingUpdate).toHaveBeenCalledTimes(statusWrites);
     if (acceptedStatus) {
       expect(harness.mocks.mappingUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ is_active: false })
+        expect.objectContaining({ is_active: false }),
+        { count: 'exact' }
       );
       expect(harness.mocks.mappingUpdate).toHaveBeenCalledAfter(updateStatus);
     }
@@ -99,6 +106,72 @@ describe('retained Jumia product update', () => {
       feedIds: ['status-accepted'],
       errors: [expect.stringMatching(/reconcile/i)],
     });
+  });
+
+  it.each([
+    0,
+    1,
+    null,
+    2,
+  ])('requires both accepted status mappings before sending price (status row count: %s)', async (count) => {
+    const helpers = await vi.importActual<
+      typeof import('./jumia-product-update-feeds')
+    >('./jumia-product-update-feeds');
+    const {
+      data: [firstMapping],
+    } = await harness.mocks.mappingsOrder();
+    harness.mocks.mappingsOrder.mockResolvedValue({
+      data: [
+        firstMapping,
+        {
+          ...firstMapping,
+          id: 'map-2',
+          jumia_sku: 'SKU-2',
+          jumia_seller_sku: 'SKU-2',
+          jumia_product_id: 'JUMIA-2',
+        },
+      ],
+      error: null,
+    });
+    harness.mocks.bind.mockReturnValue(true);
+    harness.mocks.pushStatusUpdates.mockImplementation(
+      helpers.pushStatusUpdates
+    );
+    harness.mocks.pushPriceUpdates.mockImplementation(helpers.pushPriceUpdates);
+    harness.mocks.updateStatus.mockResolvedValue('status-accepted');
+    harness.mocks.updatePrice.mockResolvedValue('price-accepted');
+    harness.mocks.mappingUpdate.mockResolvedValueOnce({ error: null, count });
+    vi.mocked(harness.loadCurrency).mockResolvedValue({
+      ok: true,
+      currency: 'NGN',
+    });
+
+    const response = await harness.post(
+      harness.makeRequest({
+        productId: harness.ids.PRODUCT_ID,
+        integrationId: harness.ids.INTEGRATION_ID,
+        overrides: { is_active: false, jumia_price: 1900 },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(harness.mocks.updateStatus).toHaveBeenCalledOnce();
+    if (count === 2) {
+      expect(await response.json()).toMatchObject({
+        success: true,
+        feedIds: ['status-accepted', 'price-accepted'],
+      });
+      expect(harness.mocks.updatePrice).toHaveBeenCalledOnce();
+      expect(harness.mocks.rpc).toHaveBeenCalledOnce();
+    } else {
+      expect(await response.json()).toMatchObject({
+        success: false,
+        feedIds: ['status-accepted'],
+        errors: [expect.stringMatching(/reconcile.*before retrying/i)],
+      });
+      expect(harness.mocks.updatePrice).not.toHaveBeenCalled();
+      expect(harness.mocks.rpc).not.toHaveBeenCalled();
+    }
   });
 
   it('reports an unknown selected submission without implying it is safe to replay', async () => {

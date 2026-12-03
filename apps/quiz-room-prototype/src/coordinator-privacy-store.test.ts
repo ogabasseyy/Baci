@@ -41,6 +41,51 @@ describe('CoordinatorPrivacyStore', () => {
     storage.close();
   });
 
+  it.each([
+    undefined,
+    'a'.repeat(64),
+  ])('lets origin lift a regulatory hold with publication version %s', (version) => {
+    const storage = new NodeSqliteAdapter(':memory:');
+    const store = new CoordinatorPrivacyStore(storage);
+    const initial = {
+      eventId: EVENT_ID,
+      authoritative: null,
+      suppressedAttemptIds: [],
+      deletedCustomerIds: [],
+      updatedAtMs: 1_000,
+    };
+    store.mergePrivacyState({
+      ...initial,
+      publishedStatus: 'completed',
+      publicationVersion: version,
+    });
+    store.mergePrivacyState({
+      ...initial,
+      updatedAtMs: 2_000,
+      publishedStatus: 'cancelled',
+    });
+    if (version) {
+      const delayedArchiveWrite = store.mergePrivacyState({
+        ...initial,
+        publishedStatus: 'completed',
+        publicationVersion: version,
+      });
+      expect(delayedArchiveWrite.publishedEvents[EVENT_ID]?.eventStatus).toBe(
+        'cancelled'
+      );
+    }
+    const restored = store.mergePrivacyState({
+      ...initial,
+      updatedAtMs: 3_000,
+      publishedStatus: 'completed',
+    });
+    expect(restored.publishedEvents[EVENT_ID]?.eventStatus).toBe('completed');
+    expect(restored.publishedEvents[EVENT_ID]?.publicationVersion).toBe(
+      version
+    );
+    storage.close();
+  });
+
   it('supports replace mode and purges expired privacy overlays while reporting nextExpiryMs', () => {
     const storage = new NodeSqliteAdapter(':memory:');
     const store = new CoordinatorPrivacyStore(storage);

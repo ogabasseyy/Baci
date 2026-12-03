@@ -46,8 +46,19 @@ export function archiveSignaturePayload(
     checksum,
   ]);
 }
+export function isArchiveRoomId(roomId: string): boolean {
+  return roomId.length > 0 && !/[^A-Za-z0-9._~:-]/.test(roomId);
+}
+
 function archiveKey(seal: Seal) {
-  return `quiz-archive/v2/${encodeURIComponent(seal.eventId)}/${encodeURIComponent(seal.roomId)}.ndjson`;
+  if (
+    !seal.eventId ||
+    /[^A-Za-z0-9._~-]/.test(seal.eventId) ||
+    !isArchiveRoomId(seal.roomId)
+  )
+    throw new Error('Invalid room archive key');
+  // Use the same encoder as the Postgres archive receipt RPC.
+  return `quiz-archive/v2/${seal.eventId}/${seal.roomId.replaceAll(':', '%3A')}.ndjson`;
 }
 export function archivePartKey(key: string, part: number) {
   return `${key}.parts/${part}.ndjson`;

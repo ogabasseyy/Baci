@@ -5,6 +5,11 @@ export const quizLeaderboardQuerySchema = z.object({
   eventId: z.uuid(),
 });
 
+export const quizManifestLeaderboardReaderSchema = z.object({
+  customerId: z.uuid(),
+  merchantId: z.uuid(),
+});
+
 export const quizLeaderboardStatusSchema = z.enum([
   'published',
   'live',

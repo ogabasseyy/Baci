@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { sha256Hex, utf8ByteLength } from './crypto';
 import {
   finishRoomArchive,
@@ -41,6 +41,27 @@ describe('room archive', () => {
     await expect(
       finishRoomArchive(bucket, 'secret', seal, initialArchiveProgress)
     ).rejects.toThrow(/checksum/i);
+  });
+
+  it('rejects reserved key characters before writing an archive', async () => {
+    const put = vi.fn();
+    const bucket = { put, get: async () => null };
+    for (const roomId of ['event:room%1', 'event:room/1', 'event:room?1']) {
+      await expect(
+        finishRoomArchive(
+          bucket,
+          'secret',
+          {
+            eventId: 'event',
+            roomId,
+            attemptCount: 0,
+            roomChecksumSha256: 'abc',
+          },
+          initialArchiveProgress
+        )
+      ).rejects.toThrow('Invalid room archive key');
+    }
+    expect(put).not.toHaveBeenCalled();
   });
 
   it('adopts the immutable part when a previous write lost its read-back', async () => {

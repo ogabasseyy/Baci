@@ -61,6 +61,38 @@ it('preserves increasing backoff when a partially successful batch still fails',
   });
 
   expect(step).toHaveBeenCalledTimes(2);
-  expect(writeRetry).toHaveBeenCalledWith({ failures: 3, retryAtMs: 24_000 });
+  expect(writeRetry).toHaveBeenCalledWith({
+    failures: 3,
+    retryAtMs: 24_000,
+    reason: 'Archive settlement step failed',
+  });
   expect(schedule).toHaveBeenCalledWith(24_000);
+});
+
+it('keeps a safe retry reason without copying provider diagnostics', async () => {
+  const saveRetry = vi.fn();
+  const step = vi
+    .fn<() => Promise<void>>()
+    .mockRejectedValueOnce(new Error('Missing sealed archive'))
+    .mockRejectedValueOnce(
+      new Error('Provider diagnostic contains private data')
+    );
+  const deps = {
+    clock: () => 5_000,
+    pending: () => true,
+    step,
+    loadRetry: async () => undefined,
+    saveRetry,
+    schedule: vi.fn(),
+  };
+  await continueArchiveSettlement(deps);
+  await continueArchiveSettlement(deps);
+  expect(saveRetry).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ reason: 'Missing sealed archive' })
+  );
+  expect(saveRetry).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ reason: 'Archive settlement step failed' })
+  );
 });

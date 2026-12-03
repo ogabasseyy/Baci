@@ -7,6 +7,7 @@ import {
   type QuizQuestionVariant,
   QuizRoomError,
 } from './contracts';
+import { isArchiveRoomId } from './room-archive';
 
 const MAX_INIT_ROOMS = 256;
 const MAX_ID_LENGTH = 128;
@@ -312,11 +313,9 @@ export function parseInitRoomsPayload(raw: unknown): ParsedInitRoomsPayload {
         `roomIds[${i}] must be scoped to config.eventId (${config.eventId}:...)`
       );
     }
-    // PostgreSQL's archive receipt encoder escapes only colons. Keep v2 IDs
-    // within the common alphabet so encodeURIComponent produces the same key.
     if (
       config.admissionSettlementVersion === 'v2_edge_manifest' &&
-      !/^[A-Za-z0-9._~:-]+$/.test(trimmed)
+      !isArchiveRoomId(trimmed)
     ) {
       invalid('Room ID cannot be used as a manifest archive key');
     }

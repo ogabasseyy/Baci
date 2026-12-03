@@ -1,7 +1,27 @@
 export interface ArchiveRetry {
   failures: number;
   retryAtMs: number;
+  reason?: string;
 }
+
+// Store only Worker-owned diagnostic messages. Provider and storage exceptions
+// may include object keys, request data, or other private values.
+const SAFE_RETRY_REASONS = new Set([
+  'Archive settlement bindings unavailable',
+  'Archive settlement publication version changed',
+  'Archive settlement step changed',
+  'Failed to mark archive results materialized',
+  'Failed to write result shard',
+  'Invalid archive part',
+  'Invalid archive root',
+  'Invalid signed room seal',
+  'Missing sealed archive',
+  'Room archive checksum mismatch',
+  'Room archive object exceeds size limit',
+  'Room archive part checksum mismatch',
+]);
+const SAFE_RPC_FAILURE =
+  /^Settlement RPC failed: (read_quiz_edge_exclusions_v3|settle_quiz_edge_candidates_v3) [1-5][0-9]{2}$/;
 
 interface ArchiveAlarm {
   clock: () => number;
@@ -27,11 +47,16 @@ export async function continueArchiveSettlement(
       await deps.step();
       completed++;
     }
-  } catch {
+  } catch (error) {
     const failures = Math.min(10, (retry?.failures ?? 0) + 1);
     const retryAtMs =
       deps.clock() + Math.min(300_000, 1000 * 2 ** (failures - 1));
-    await deps.saveRetry({ failures, retryAtMs });
+    const message = error instanceof Error ? error.message : '';
+    const reason =
+      SAFE_RETRY_REASONS.has(message) || SAFE_RPC_FAILURE.test(message)
+        ? message
+        : 'Archive settlement step failed';
+    await deps.saveRetry({ failures, retryAtMs, reason });
     await deps.schedule(retryAtMs);
     return;
   }

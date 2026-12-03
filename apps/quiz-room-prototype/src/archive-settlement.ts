@@ -7,16 +7,18 @@ import {
 } from './archive-page-reader';
 import { ArchiveRanking } from './archive-ranking';
 import { archiveResultMetadata } from './archive-result-metadata';
+import {
+  type ArchiveSealEvent,
+  loadArchiveSeals,
+} from './archive-seal-consistency';
 import type { QuizRoomSealManifest } from './contracts';
 import { CoordinatorPrivacyStore } from './coordinator-privacy-store';
 import type { MaterializeShardsPayload } from './materialize-shards-validation';
 import type { PublishedShardEventMetadata } from './result-shard';
 import type { RoomStorageBackend } from './sqlite-adapter';
 
-export interface ArchiveEvent {
-  eventId: string;
+export interface ArchiveEvent extends ArchiveSealEvent {
   endsAtMs: number;
-  expectedRoomIds: readonly string[];
   manifestChecksumSha256: string | null;
   allRoomsSealed: boolean;
   cancelled?: boolean;
@@ -137,20 +139,11 @@ export class ArchiveSettlement {
       if (updated.rows.length !== 1)
         throw new Error('Archive settlement step changed');
     };
-    const sealFor = (room: string) => {
-      const entry = this.db.exec<{ manifest: string }>(
-        'SELECT manifest FROM settlement_archive_seals WHERE room=?',
-        room
-      ).rows[0];
-      if (!entry) throw new Error('Expected room archive missing');
-      return JSON.parse(entry.manifest) as QuizRoomSealManifest;
-    };
-    const first = sealFor(event.expectedRoomIds[0] ?? '');
-    if (!first.archiveEvent) throw new Error('Missing archived event identity');
+    const { first, sealFor } = loadArchiveSeals(this.db, event, !state.version);
     const rank = new ArchiveRanking(this.db);
     const exclusions = new ArchiveExclusions(this.db);
     if (
-      (event.cancelled || first.eventStatus === 'cancelled') &&
+      (event.cancelled || event.sealMode === 'cancelled') &&
       state.phase !== 'cancelled_receipts' &&
       state.phase !== 'cancelled_metadata'
     ) {

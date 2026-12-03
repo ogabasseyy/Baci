@@ -23,6 +23,7 @@ DO $$
 DECLARE
   e uuid:='a8400000-0000-4000-8000-000000000001'; m uuid:='a8400000-0000-4000-8000-000000000002';
   c uuid:='a8400000-0000-4000-8000-000000000003'; a uuid:='a8400000-0000-4000-8000-000000000004';
+  viewer uuid:=gen_random_uuid(); viewer_customer uuid:=gen_random_uuid();
   player uuid:=gen_random_uuid(); banned uuid:=gen_random_uuid(); actor uuid:=gen_random_uuid(); removed uuid:=gen_random_uuid(); soft uuid:=gen_random_uuid();
   blocked uuid:=gen_random_uuid(); hidden uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); page jsonb; after_key text;
   seen_blocked uuid[]:='{}'; seen_customers uuid[]:='{}'; seen_deleted uuid[]:='{}'; seen_hidden uuid[]:='{}';
@@ -40,7 +41,9 @@ BEGIN
   INSERT INTO public.quiz_prize_reservations(id,event_id,merchant_id,product_id,inventory_kind,state)
     VALUES(gen_random_uuid(),e,m,gen_random_uuid(),'unlimited','reserved');
   UPDATE public.quiz_runtime_control_v2 SET production_phase=true,production_approved=true,updated_at=clock_timestamp() WHERE singleton;
-  INSERT INTO auth.users(id,banned_until) VALUES(player,NULL),(actor,now()+interval '1 day');
+  INSERT INTO auth.users(id,banned_until) VALUES(player,NULL),(viewer,NULL),(actor,now()+interval '1 day');
+  INSERT INTO public.customers(id,merchant_id,email,first_name,last_name,user_id)
+    VALUES(viewer_customer,m,'quiz-viewer@example.invalid','Quiz','Viewer',viewer);
   INSERT INTO public.customers(id,merchant_id,email,first_name,last_name,user_id,deleted_at) VALUES
     (banned,m,'banned@example.invalid','Banned','Fixture',actor,NULL),(soft,m,'soft@example.invalid','Deleted','Fixture',NULL,now());
   INSERT INTO public.quiz_deleted_customer_tombstones(merchant_id,customer_id) VALUES(m,removed),(gen_random_uuid(),other);
@@ -137,6 +140,24 @@ BEGIN
     OR response#>>'{claimMetadata,awardId}' IS DISTINCT FROM
       (SELECT award_id::text FROM pg_temp.award_transfers)
   THEN RAISE EXCEPTION 'canonical winner result lacks claim metadata'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', viewer::text, true);
+  PERFORM set_config('request.jwt.claims',
+    jsonb_build_object('sub',viewer,'role','authenticated')::text,true);
+  response := public.get_quiz_leaderboard_public_v2(e);
+  IF response->'manifest_reader' IS DISTINCT FROM jsonb_build_object(
+    'merchantId',m,'customerId',viewer_customer
+  ) OR response->'entries' IS DISTINCT FROM '[]'::jsonb
+    THEN RAISE EXCEPTION 'nonparticipant did not receive scoped manifest leaderboard routing'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', gen_random_uuid()::text, true);
+  PERFORM set_config('request.jwt.claims',
+    jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'role','authenticated')::text,true);
+  BEGIN
+    PERFORM public.get_quiz_leaderboard_public_v2(e);
+    RAISE EXCEPTION 'outsider received manifest leaderboard routing';
+  EXCEPTION WHEN SQLSTATE 'QZ031' THEN NULL;
+  END;
 END;
 $$;
 ROLLBACK;

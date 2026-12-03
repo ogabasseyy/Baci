@@ -4,6 +4,7 @@ import {
   quizLeaderboardQuerySchema,
   quizLeaderboardResponseSchema,
   quizLeaderboardRowSchema,
+  quizManifestLeaderboardReaderSchema,
 } from './quiz-leaderboard';
 
 const ROW = {
@@ -92,4 +93,25 @@ describe('quiz leaderboard schemas', () => {
       quizLeaderboardQuerySchema.safeParse({ eventId: 'not-a-uuid' }).success
     ).toBe(false);
   });
+});
+
+it('requires valid server-derived customer and merchant IDs for manifest routing', () => {
+  const customerId = '44444444-4444-4444-8444-444444444444';
+  const merchantId = '33333333-3333-4333-8333-333333333333';
+
+  expect(
+    quizManifestLeaderboardReaderSchema.parse({ customerId, merchantId })
+  ).toEqual({
+    customerId,
+    merchantId,
+  });
+  expect(
+    quizManifestLeaderboardReaderSchema.safeParse({
+      customerId: 'untrusted',
+      merchantId,
+    }).success
+  ).toBe(false);
+  expect(
+    quizManifestLeaderboardReaderSchema.safeParse({ customerId }).success
+  ).toBe(false);
 });

@@ -116,7 +116,9 @@ export class CoordinatorPrivacyStore {
                 params.publishedAtMs ??
                 priorPublication?.publishedAtMs ??
                 params.updatedAtMs,
+              // Only origin refreshes can lift an origin regulatory hold.
               eventStatus:
+                params.publicationVersion &&
                 priorPublication?.eventStatus === 'cancelled'
                   ? 'cancelled'
                   : params.publishedStatus,

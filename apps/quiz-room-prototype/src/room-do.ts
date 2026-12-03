@@ -1,4 +1,3 @@
-import type { ArchiveAttempt } from './archive-ranking';
 import {
   computeAttemptBundleChecksumSha256,
   type PackedMessageWithMetrics,
@@ -31,13 +30,9 @@ import {
   md5Hex,
   quizAnswerKeyHash,
   sha256Hex,
-  utf8ByteLength,
 } from './crypto';
-import {
-  ARCHIVE_PAGE_SIZE,
-  type ArchiveProgress,
-  initialArchiveProgress,
-} from './room-archive';
+import type { ArchiveProgress } from './room-archive';
+import { type AttemptRow, RoomArchiveStore } from './room-archive-store';
 import { resolveRoomInitializeTransition } from './room-init-lifecycle';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
@@ -58,30 +53,6 @@ interface RoomAlarmState {
   eventStatus: 'active' | 'completed' | 'cancelled';
   retentionExpiresAtMs: number | null;
   nextBatchSeq: number;
-}
-
-interface AttemptRow extends SqlRow {
-  attempt_id: string;
-  admission_id: string;
-  customer_id: string;
-  user_id: string;
-  device_hash: string;
-  leaderboard_username: string;
-  attempt_number: number;
-  rules_version: string;
-  integrity_tier: string;
-  app_version: string;
-  platform: string;
-  start_request_id: string;
-  status: string;
-  started_at_ms: number;
-  submitted_at_ms: number | null;
-  close_reason: string | null;
-  score: number;
-  current_position: number;
-  current_issued_at_ms: number | null;
-  questions_json: string;
-  exported_batch_id: string | null;
 }
 
 interface AnswerRow extends SqlRow {
@@ -241,6 +212,7 @@ function selectQuestionsForAttempt(
  */
 export class QuizRoomEngine {
   readonly roomId: string;
+  private readonly archiveStore: RoomArchiveStore;
   private readonly storage: RoomStorageBackend;
   private readonly controlState: QuizControlStateStore;
   private readonly hooks: QuizRoomHooks;
@@ -265,6 +237,20 @@ export class QuizRoomEngine {
     this.storage = options.storage;
     this.controlState = options.controlState ?? new QuizControlStateStore();
     this.hooks = options.hooks ?? {};
+    this.archiveStore = new RoomArchiveStore(
+      this.storage,
+      {
+        read: (key) => this.readMetaSync(key),
+        write: (key, value) => this.writeMetaSync(key, value),
+      },
+      () => this.requireConfigSync(),
+      (row, config) =>
+        this.finalizeBundleChecksum(
+          row,
+          this.readAttemptAndAnswersSync(row).answerRows,
+          config
+        )
+    );
   }
 
   private ensureSchemaSync(): void {
@@ -548,66 +534,20 @@ export class QuizRoomEngine {
     return this.storage.getAlarm();
   }
 
-  async getSealedArchivePage(
-    cursor: string
-  ): Promise<(ArchiveAttempt & { bundle: QuizAttemptBundle })[] | null> {
-    if (!this.getSealManifest()?.archiveEvent) return null;
-    const config = this.requireConfigSync();
-    const rows = this.storage.exec<
-      AttemptRow & { blocked: number; deleted: number }
-    >(
-      `SELECT a.attempt_id,a.customer_id,a.admission_id,a.user_id,a.device_hash,a.leaderboard_username,
-          a.attempt_number,a.rules_version,a.integrity_tier,a.app_version,a.platform,a.start_request_id,
-          a.started_at_ms,a.submitted_at_ms,a.close_reason,a.score,a.status,f.blocked,f.deleted
-       FROM room_attempts a JOIN archive_flags f USING(attempt_id) WHERE a.attempt_id>? ORDER BY a.attempt_id LIMIT ?`,
-      cursor,
-      ARCHIVE_PAGE_SIZE
-    ).rows;
-    const result = [];
-    let pageBytes = 0;
-    for (const row of rows) {
-      const { answerRows } = this.readAttemptAndAnswersSync(row);
-      const archived = {
-        attemptId: row.attempt_id,
-        customerId: row.customer_id,
-        userId: row.user_id,
-        merchantId: config.merchantId,
-        leaderboardUsername: row.leaderboard_username,
-        status: row.status,
-        score: row.score,
-        elapsedMs:
-          (row.submitted_at_ms ?? row.started_at_ms) - row.started_at_ms,
-        submittedAtMs: row.submitted_at_ms,
-        totalQuestions: config.questionCount,
-        blocked: !!row.blocked,
-        deleted: !!row.deleted,
-        bundle: await this.finalizeBundleChecksum(row, answerRows, config),
-      };
-      const bytes = utf8ByteLength(JSON.stringify(archived)) + 1;
-      if (result.length && pageBytes + bytes > 1024 * 1024) break;
-      result.push(archived);
-      pageBytes += bytes;
-    }
-    return result;
+  getSealedArchivePage(cursor: string) {
+    return this.archiveStore.getSealedArchivePage(cursor);
   }
 
-  getArchiveProgress(): ArchiveProgress {
-    return (
-      this.readMetaSync<ArchiveProgress>('archive_progress') ??
-      initialArchiveProgress
-    );
+  getArchiveProgress() {
+    return this.archiveStore.getArchiveProgress();
   }
+
   recordArchiveProgress(progress: ArchiveProgress) {
-    if (progress.parts > this.getArchiveProgress().parts)
-      this.writeMetaSync('archive_progress', progress);
+    this.archiveStore.recordArchiveProgress(progress);
   }
 
-  recordArchiveReceipt(
-    receipt: NonNullable<QuizRoomSealManifest['archive']>
-  ): void {
-    const seal = this.getSealManifest();
-    if (!seal?.archiveEvent) throw new Error('Missing v2 seal');
-    this.writeMetaSync('seal_manifest', { ...seal, archive: receipt });
+  recordArchiveReceipt(receipt: NonNullable<QuizRoomSealManifest['archive']>) {
+    this.archiveStore.recordArchiveReceipt(receipt);
   }
 
   getSealManifest(): QuizRoomSealManifest | null {
@@ -2254,26 +2194,7 @@ export class QuizRoomEngine {
       const prior = this.getSealManifest();
       if (prior) return prior;
       if (prep.admissionSettlementVersion === 'v2_edge_manifest') {
-        this.storage.exec(
-          'CREATE TABLE IF NOT EXISTS archive_flags(attempt_id TEXT PRIMARY KEY,blocked INTEGER NOT NULL,deleted INTEGER NOT NULL)'
-        );
-        const rows = this.storage.exec<{
-          attempt_id: string;
-          customer_id: string;
-        }>('SELECT attempt_id,customer_id FROM room_attempts').rows;
-        for (const row of rows)
-          this.storage.exec(
-            'INSERT OR REPLACE INTO archive_flags VALUES(?,?,?)',
-            row.attempt_id,
-            Number(
-              this.controlState.isAttemptBlocked(
-                prep.eventId,
-                row.attempt_id,
-                row.customer_id
-              ) || this.controlState.isAttemptDisqualified(row.attempt_id)
-            ),
-            Number(this.controlState.isCustomerDeleted(row.customer_id))
-          );
+        this.archiveStore.freezeFlags(prep.eventId, this.controlState);
       }
       this.writeMetaSync('seal_manifest', manifest);
       return manifest;

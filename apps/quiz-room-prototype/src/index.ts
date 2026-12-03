@@ -42,6 +42,7 @@ import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
 import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
+import { readManifestLeaderboard } from './manifest-leaderboard-reader';
 import {
   orchestrateMaterializeShards,
   parseMaterializeShardsPayload,
@@ -2017,6 +2018,18 @@ export default {
               request.headers.get('Authorization') ?? undefined,
           }),
         });
+      }
+
+      if (
+        request.method === 'POST' &&
+        path === '/api/quiz/admin/manifest-leaderboard'
+      ) {
+        return await readManifestLeaderboard(
+          request,
+          env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+          getShardCount(env),
+          (name) => getWeurStub(env.RESULT_SHARD, name)
+        );
       }
 
       if (request.method === 'GET' && path === '/api/quiz/leaderboard') {

@@ -1,6 +1,4 @@
 {
-  // Archive RPCs require the project SUPABASE_ANON_KEY for the gateway and
-  // QUIZ_BATCH_WORKER_JWT for the restricted database role.
   "name": "baci-quiz-room-prototype",
   "main": "src/index.ts",
   "compatibility_date": "2026-07-29",

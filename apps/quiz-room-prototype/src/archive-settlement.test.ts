@@ -33,6 +33,8 @@ async function signedSeal(roomId = seal.roomId): Promise<QuizRoomSealManifest> {
 const event: ArchiveEvent = {
   eventId: seal.eventId,
   endsAtMs: 2000,
+  persistedCloseAtMs: seal.persistedCloseAtMs,
+  sealMode: seal.sealMode,
   expectedRoomIds: [seal.roomId],
   manifestChecksumSha256: 'c'.repeat(64),
   allRoomsSealed: true,
@@ -136,6 +138,32 @@ it('refuses a cancelled tombstone when a later room receipt signature is invalid
     expect(deps.markMaterialized).not.toHaveBeenCalled();
     expect(deps.read).not.toHaveBeenCalled();
     expect(deps.rpc).not.toHaveBeenCalled();
+  } finally {
+    db.close();
+  }
+});
+
+it('does not publish a cancelled tombstone for rooms that disagree on the sealed close', async () => {
+  const db = new NodeSqliteAdapter(':memory:');
+  try {
+    const job = new ArchiveSettlement(db);
+    job.record(await signedSeal());
+    const second = await signedSeal('room-2');
+    job.record({ ...second, persistedCloseAtMs: seal.persistedCloseAtMs + 1 });
+    const deps = services();
+
+    await expect(
+      job.advance(
+        {
+          ...event,
+          expectedRoomIds: [seal.roomId, second.roomId],
+        },
+        deps
+      )
+    ).rejects.toThrow('Room archive seal disagrees with the coordinator');
+    expect(deps.metadata).not.toHaveBeenCalled();
+    expect(deps.rpc).not.toHaveBeenCalled();
+    expect(deps.read).not.toHaveBeenCalled();
   } finally {
     db.close();
   }

@@ -9,7 +9,7 @@ import {
   writeArchivePart,
 } from './room-archive';
 
-async function archiveFixture() {
+async function archiveFixture(overrides: Record<string, unknown> = {}) {
   const data = new Map<string, string>();
   const read = vi.fn(async (key: string) => {
     const value = data.get(key);
@@ -60,7 +60,11 @@ async function archiveFixture() {
     initialArchiveProgress,
     [first]
   );
-  const withBundle = { ...second, bundle: { transcript: 'private' } };
+  const withBundle = {
+    ...second,
+    bundle: { transcript: 'private' },
+    ...overrides,
+  };
   const published = await writeArchivePart(bucket, seal, progress, [
     withBundle,
   ]);
@@ -98,6 +102,46 @@ describe('readArchivePage', () => {
       readArchivePage(seal, 'event', 'other-room', undefined, { read, secret })
     ).rejects.toThrow('Invalid signed room seal');
     expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { customerId: 123 },
+    { attemptId: '' },
+    { score: undefined },
+    { score: 1.5 },
+    { score: 2 },
+    { elapsedMs: -1 },
+    { elapsedMs: '2' },
+    { submittedAtMs: 9_000_000_000_000_000 },
+    { totalQuestions: 0 },
+    { status: 'unknown' },
+    { blocked: 'false' },
+  ])('rejects a signed part with invalid attempt fields %j', async (overrides) => {
+    const { seal, read, secret } = await archiveFixture(overrides);
+    await expect(
+      readArchivePage(seal, 'event', 'room', undefined, { read, secret })
+    ).rejects.toThrow('Invalid archive part');
+  });
+
+  it('preserves an unsubmitted attempt for eligibility filtering', async () => {
+    const { seal, read, secret } = await archiveFixture({
+      status: 'expired',
+      score: 0,
+      submittedAtMs: null,
+      leaderboardUsername: '',
+    });
+    const page = await readArchivePage(seal, 'event', 'room', undefined, {
+      read,
+      secret,
+    });
+    expect(page.rows).toMatchObject([
+      {
+        status: 'expired',
+        score: 0,
+        submittedAtMs: null,
+        leaderboardUsername: '',
+      },
+    ]);
   });
 
   it('rejects a modified part before decoding it', async () => {

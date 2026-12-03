@@ -59,6 +59,8 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   const snapshot = {
     eventId,
     endsAtMs: now,
+    persistedCloseAtMs: now,
+    sealMode: 'persisted_close' as const,
     expectedRoomIds: frozen.expectedRoomIds,
     manifestChecksumSha256: version,
     allRoomsSealed: false,

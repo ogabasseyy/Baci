@@ -1,11 +1,52 @@
+import { z } from 'zod';
 import type { ArchiveAttempt } from './archive-ranking';
-import type { QuizRoomSealManifest } from './contracts';
+import type { QuizAttemptStatus, QuizRoomSealManifest } from './contracts';
 import { sha256Hex, verifyHmacSha256Base64Url } from './crypto';
 import {
   ARCHIVE_PAGE_SIZE,
   archivePartKey,
   archiveSignaturePayload,
 } from './room-archive';
+
+const archiveAttemptSchema = z
+  .object({
+    attemptId: z.string().min(1),
+    customerId: z.string().min(1),
+    userId: z.string().min(1),
+    merchantId: z.string().min(1),
+    leaderboardUsername: z.string(),
+    status: z.enum([
+      'started',
+      'submitted',
+      'scored',
+      'disqualified',
+      'expired',
+      'test_reset',
+      'tester_revoked',
+      'event_cancelled',
+    ] satisfies readonly QuizAttemptStatus[]),
+    score: z.int().nonnegative(),
+    elapsedMs: z.int().nonnegative(),
+    submittedAtMs: z.int().nonnegative().max(8_640_000_000_000_000).nullable(),
+    blocked: z.boolean(),
+    deleted: z.boolean(),
+    totalQuestions: z.int().positive(),
+  })
+  .refine((row) => row.score <= row.totalQuestions);
+
+function parseArchiveAttempt(line: string): ArchiveAttempt {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    throw new Error('Invalid archive part');
+  }
+  // Only the declared ranking fields are projected. The stored bundle remains
+  // in R2 and never enters the settlement SQLite rows.
+  const result = archiveAttemptSchema.safeParse(parsed);
+  if (!result.success) throw new Error('Invalid archive part');
+  return result.data;
+}
 
 export interface ArchiveCursor {
   number: number;
@@ -83,12 +124,7 @@ export async function readArchivePage(
         !/^[0-9a-f]{64}$/.test(previous)
   )
     throw new Error('Archive chain mismatch');
-  const rows = lines.map((line) => {
-    const { bundle: _transcript, ...attempt } = JSON.parse(
-      line
-    ) as ArchiveAttempt & { bundle?: unknown };
-    return attempt;
-  });
+  const rows = lines.map(parseArchiveAttempt);
   return {
     rows,
     next: previous

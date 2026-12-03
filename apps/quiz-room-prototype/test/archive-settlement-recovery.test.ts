@@ -18,14 +18,21 @@ it('rolls back exclusion writes from a concurrent stale settlement step', async 
       'INSERT INTO settlement_archive_seals(room,manifest) VALUES(?,?)',
       'empty',
       JSON.stringify({
+        eventId,
+        roomId: 'empty',
+        persistedCloseAtMs: 1000,
+        sealMode: 'persisted_close',
         eventStatus: 'completed',
+        archive: {},
         archiveEvent: { merchantId: 'm', mode: 'live' },
       })
     );
     const snapshot = {
       eventId,
       expectedRoomIds: ['empty'],
-      endsAtMs: Date.now(),
+      endsAtMs: 1000,
+      persistedCloseAtMs: 1000,
+      sealMode: 'persisted_close' as const,
       allRoomsSealed: true,
       manifestChecksumSha256: 'a'.repeat(64),
     };
@@ -130,6 +137,8 @@ it.each([
     eventId: 'event',
     expectedRoomIds: ['empty'],
     endsAtMs: seal.persistedCloseAtMs,
+    persistedCloseAtMs: seal.persistedCloseAtMs,
+    sealMode: seal.sealMode,
     allRoomsSealed: true,
     manifestChecksumSha256: 'a'.repeat(64),
     cancelled: !sealedCancelled,

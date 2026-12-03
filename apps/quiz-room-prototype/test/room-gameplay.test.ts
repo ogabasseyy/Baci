@@ -2,80 +2,20 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { QuizAdmissionTicket, QuizEventConfig } from '../src/contracts';
 import {
   createEmptyControlState,
   QuizControlStateStore,
 } from '../src/control-state';
-import { md5Hex, quizAnswerKeyHash } from '../src/crypto';
+import { md5Hex } from '../src/crypto';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
 import { QuizRoomEngine } from '../src/room-do';
+import {
+  buildEventConfig,
+  makeTicket,
+} from '../src/room-gameplay.test-support';
 import { signAdmissionTicket, verifyAdmissionTicket } from '../src/ticket';
 
 const TICKET_SECRET = 'test-stage1-hmac-secret-2026';
-
-async function buildEventConfig(
-  overrides?: Partial<QuizEventConfig>
-): Promise<QuizEventConfig> {
-  const correctHash = await quizAnswerKeyHash('opt-a');
-  const slots = Array.from({ length: 10 }, (_, idx) => {
-    const slotNum = idx + 1;
-    const slotId = `00000000-0000-4000-8000-${String(slotNum).padStart(12, '0')}`;
-    return {
-      id: slotId,
-      slotIndex: slotNum,
-      active: true,
-      variants: [1, 2, 3].map((vNum) => ({
-        id: `10000000-0000-4000-8000-${String(slotNum * 10 + vNum).padStart(12, '0')}`,
-        slotId,
-        prompt: `Question ${slotNum} variant ${vNum}?`,
-        options: [
-          { id: 'opt-a', label: 'Option A' },
-          { id: 'opt-b', label: 'Option B' },
-          { id: 'opt-c', label: 'Option C' },
-          { id: 'opt-d', label: 'Option D' },
-        ],
-        answerKeyHash: correctHash,
-        active: true,
-      })),
-    };
-  });
-
-  return {
-    eventId: 'evt-stage1-001',
-    merchantId: 'merch-ogabassey',
-    mode: 'live',
-    contractVersion: 2,
-    rulesVersion: 'live-v1',
-    questionCount: 10,
-    timePerQuestionSeconds: 10,
-    maxAttempts: 1,
-    startsAtMs: 1_700_000_000_000,
-    endsAtMs: 1_700_000_120_000,
-    status: 'active',
-    slots,
-    retentionPeriodMs: 60_000,
-    ...overrides,
-  };
-}
-
-function makeTicket(
-  overrides?: Partial<QuizAdmissionTicket>
-): QuizAdmissionTicket {
-  return {
-    userId: 'user-1',
-    customerId: 'cust-1',
-    merchantId: 'merch-ogabassey',
-    eventId: 'evt-stage1-001',
-    roomId: 'room-001',
-    deviceHash: 'a'.repeat(64),
-    leaderboardUsername: 'AdaLovelace',
-    expiresAtMs: 1_700_000_200_000,
-    admissionId: 'adm-1',
-    mode: 'live',
-    ...overrides,
-  };
-}
 
 const tempDirs: string[] = [];
 
@@ -662,53 +602,4 @@ describe('QuizRoomEngine gameplay, deadlines, restarts, and SQLite counters', ()
     expect(bundles[0]?.score).toBe(1);
     storage.close();
   });
-});
-
-it('refuses a previously admitted player at room start after source expiry or customer revocation', async () => {
-  const config = await buildEventConfig({
-    admissionSettlementVersion: 'v2_edge_manifest',
-    expectedRoomIds: ['room-001'],
-    deviceCap: 1,
-    maxEntrants: 2,
-  });
-  const storage = new NodeSqliteAdapter(':memory:');
-  const nowMs = config.startsAtMs + 1000;
-  const controlState = new QuizControlStateStore({
-    ...createEmptyControlState(nowMs, 1),
-    sourceConfirmedAtMs: nowMs - 60001,
-  });
-  const ticket = makeTicket();
-  const room = new QuizRoomEngine({
-    roomId: ticket.roomId,
-    storage,
-    controlState,
-  });
-  try {
-    room.initialize(config);
-    const start = () =>
-      room.startAttempt({
-        ticket,
-        integrityTier: 'device',
-        termsAccepted: true,
-        acceptedRulesVersion: config.rulesVersion,
-        startRequestId: 'request',
-        appVersion: '1',
-        platform: 'ios',
-        nowMs,
-      });
-    expect(start).toThrow('source is stale');
-    controlState.applySnapshot({
-      ...createEmptyControlState(nowMs, 2),
-      sourceConfirmedAtMs: nowMs,
-      blockedCustomerKeys: [`${config.eventId}:${ticket.customerId}`],
-    });
-    expect(start).toThrow('Admission unavailable');
-    controlState.applySnapshot({
-      ...createEmptyControlState(nowMs, 3),
-      sourceConfirmedAtMs: nowMs,
-    });
-    expect(start().status).toBe('in_progress');
-  } finally {
-    storage.close();
-  }
 });

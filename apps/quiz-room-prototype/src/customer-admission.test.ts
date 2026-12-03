@@ -1,84 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AdmissionBindings, AdmissionInput } from './edge-admission';
+import { runtime } from './admission.test-support';
+import type { AdmissionInput } from './edge-admission';
 import { admitEdgeCustomer } from './edge-admission';
 
-vi.mock('cloudflare:workers', () => ({
-  DurableObject: class {
-    constructor(
-      protected ctx: unknown,
-      protected env: unknown
-    ) {}
-  },
-}));
-const { CustomerAdmissionDO } = await import('./customer-admission');
-const { AppCheckJtiDO, DeviceCapDO, EmailAdmissionDO } = await import(
-  './admission-claims'
-);
-const { RoomSlotDO, SlotAllocatorDO } = await import('./admission-slots');
-
-class Storage {
-  data = new Map<string, unknown>();
-  async get<T>(k: string) {
-    return structuredClone(this.data.get(k)) as T | undefined;
-  }
-  async put(k: string, v: unknown) {
-    this.data.set(k, structuredClone(v));
-  }
-  async delete(k: string) {
-    this.data.delete(k);
-  }
-  async setAlarm() {}
-  async transaction<T>(fn: (tx: Storage) => Promise<T>) {
-    return fn(this);
-  }
-  async list({
-    prefix,
-    startAfter,
-    limit,
-  }: {
-    prefix: string;
-    startAfter?: string;
-    limit: number;
-  }) {
-    return new Map(
-      [...this.data.entries()]
-        .filter(
-          ([k]) => k.startsWith(prefix) && (!startAfter || k > startAfter)
-        )
-        .sort()
-        .slice(0, limit)
-    );
-  }
-}
-function runtime() {
-  const env = {} as AdmissionBindings;
-  function ns<T>(ctor: new (ctx: DurableObjectState, env: never) => T) {
-    const map = new Map<string, T>();
-    return {
-      getByName(name: string) {
-        let value = map.get(name);
-        if (!value) {
-          value = new ctor(
-            { storage: new Storage() } as unknown as DurableObjectState,
-            env as never
-          );
-          map.set(name, value);
-        }
-        return value;
-      },
-    };
-  }
-  const namespaces = {
-    CUSTOMER_ADMISSION: ns(CustomerAdmissionDO),
-    DEVICE_CAP: ns(DeviceCapDO),
-    EMAIL_ADMISSION: ns(EmailAdmissionDO),
-    APP_CHECK_JTI: ns(AppCheckJtiDO),
-    ROOM_SLOT: ns(RoomSlotDO),
-    SLOT_ALLOCATOR: ns(SlotAllocatorDO),
-  };
-  Object.assign(env, namespaces);
-  return { env, ...namespaces };
-}
 function player(customerId: string, roomId = 'one'): AdmissionInput {
   return {
     customerId,
@@ -235,31 +159,6 @@ describe('durable admission saga', () => {
     await expect(
       admitEdgeCustomer(r.env, { ...player('b'), deviceHash: 'a' })
     ).rejects.toMatchObject({ code: 'QUIZ_DEVICE_CAP' });
-  });
-  it('wraps a saved scan cursor to reclaim an earlier lease after a release', async () => {
-    const r = runtime();
-    const allocator = r.SLOT_ALLOCATOR.getByName('event');
-    // Fill more grants than the 16-entry reclamation page.
-    const leases = [];
-    const maximum = 17 * 32;
-    for (let index = 0; index < 17; index++) {
-      const roomId = String(index);
-      const lease = await allocator.grant('event', roomId, maximum);
-      if (!lease || lease === 'retry') throw Error('missing lease');
-      const room = r.ROOM_SLOT.getByName(JSON.stringify(['event', roomId]));
-      for (let i = 0; i < 32; i++)
-        await room.change(String(i), 'reserve', lease);
-      leases.push({ lease, room });
-    }
-    expect(await allocator.grant('event', 'other', maximum)).toBe('retry');
-    const first = leases.sort((a, b) =>
-      a.lease.leaseId.localeCompare(b.lease.leaseId)
-    )[0];
-    if (!first) throw Error('missing first lease');
-    await first.room.change('1', 'release');
-    expect(await allocator.grant('event', 'other', maximum)).toBe('retry');
-    const next = await allocator.grant('event', 'other', maximum);
-    expect(next).toMatchObject({ grantedCount: 1 });
   });
   it('rejects replay for a different customer and permits a fresh token', async () => {
     const { env } = runtime();

@@ -1,7 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import { issueQuizPlayerPass } from '../../web/src/lib/quiz/quiz-player-pass';
 import * as attestation from './edge-check-in-auth';
-import { edgePlayerCheckIn, verifyPlayerPass } from './edge-player-check-in';
+import {
+  edgePlayerCheckIn,
+  routeEdgePlayerCheckIn,
+  verifyPlayerPass,
+} from './edge-player-check-in';
 import * as supabase from './supabase-jwks';
 import { verifyAdmissionTicket } from './ticket';
 
@@ -143,4 +147,19 @@ it('binds a verified bearer and device to the pass, checks current rules, then m
     auth.mockRestore();
     attest.mockRestore();
   }
+});
+
+it('only handles the check-in POST route and rejects a disabled cutover before reading a room', () => {
+  const path = '/api/quiz/events/event/check-in';
+  const request = new Request(`https://edge.example${path}`, {
+    method: 'POST',
+  });
+  const env = {} as Parameters<typeof routeEdgePlayerCheckIn>[2];
+  const room = vi.fn();
+
+  expect(routeEdgePlayerCheckIn(request, '/health', env, room)).toBeNull();
+  expect(() => routeEdgePlayerCheckIn(request, path, env, room)).toThrow(
+    'Edge admission unavailable'
+  );
+  expect(room).not.toHaveBeenCalled();
 });

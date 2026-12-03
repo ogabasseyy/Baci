@@ -1,5 +1,6 @@
 /// <reference path="../.wrangler-types/worker-configuration.d.ts" />
 import { DurableObject } from 'cloudflare:workers';
+import { RoomAdmissionControlRefresh } from './admission-control-refresh';
 import { type ArchiveRetry, resumeArchiveActivation } from './archive-alarm';
 import { ArchiveSettlement } from './archive-settlement';
 import { archiveWorkerServices } from './archive-worker-services';
@@ -40,10 +41,7 @@ import type { AdmissionBindings } from './edge-admission';
 import { verifyEdgeAttestationChallenge } from './edge-attestation';
 import { assertAdmissionEligible } from './edge-check-in-auth';
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
-import {
-  type AdmissionRoomConfig,
-  edgePlayerCheckIn,
-} from './edge-player-check-in';
+import { routeEdgePlayerCheckIn } from './edge-player-check-in';
 import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
 import { fetchOriginWinnerAward } from './fetch-origin-winner-award';
 import { handleManifestArchiveRead } from './handle-manifest-archive-read';
@@ -198,8 +196,7 @@ async function readJsonBody<T>(request: Request): Promise<T> {
 export class QuizRoomDO extends DurableObject<WorkerEnv> {
   private readonly controlState: QuizControlStateStore;
   private readonly engine: QuizRoomEngine;
-  private admissionRefresh?: Promise<void>;
-  private admissionRefreshAfter = 0;
+  private readonly admissionRefresh = new RoomAdmissionControlRefresh();
 
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env);
@@ -320,24 +317,11 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
   }
 
   private refreshAdmissionControl(eventId: string) {
-    const nowMs = Date.now();
-    const confirmed = this.controlState.getSnapshot().sourceConfirmedAtMs;
-    if (confirmed && confirmed <= nowMs && nowMs - confirmed <= 30_000) return;
-    if (this.admissionRefresh) return this.admissionRefresh;
-    if (nowMs < this.admissionRefreshAfter) return;
-    this.admissionRefreshAfter = nowMs + 2000;
-    this.admissionRefresh = (async () => {
-      const res = await getWeurStub(this.env.EVENT_COORDINATOR, eventId).fetch(
+    return this.admissionRefresh.refresh(this.controlState, () =>
+      getWeurStub(this.env.EVENT_COORDINATOR, eventId).fetch(
         `https://coord.internal/internal/control-state?eventId=${encodeURIComponent(eventId)}`
-      );
-      if (res.ok)
-        this.controlState.applySnapshot(
-          await res.json<QuizControlStateSnapshot>()
-        );
-    })().finally(() => {
-      this.admissionRefresh = undefined;
-    });
-    return this.admissionRefresh;
+      )
+    );
   }
 
   async alarm(): Promise<void> {
@@ -1352,35 +1336,13 @@ export default {
     const isSchedulePublication =
       request.method === 'POST' && path === '/api/quiz/admin/events-snapshot';
     try {
-      const checkIn = /^\/api\/quiz\/events\/([\w-]+)\/check-in$/.exec(path);
-      if (request.method === 'POST' && checkIn?.[1]) {
-        if (env.QUIZ_EDGE_ADMISSION_ENABLED !== 'true')
-          throw new QuizRoomError(
-            'QUIZ_EDGE_ADMISSION_DISABLED',
-            'Edge admission unavailable',
-            503
-          );
-        return await edgePlayerCheckIn(
-          request,
-          checkIn[1],
-          env,
-          async (roomId, subject) => {
-            const response = await getWeurStub(env.QUIZ_ROOM, roomId).fetch(
-              'https://room.internal/internal/admission-context',
-              { method: 'POST', body: JSON.stringify(subject) }
-            );
-            if (!response.ok)
-              throw new QuizRoomError(
-                response.status === 403
-                  ? 'QUIZ_FORBIDDEN'
-                  : 'QUIZ_CONTROL_STATE_STALE',
-                'Quiz admission context unavailable',
-                response.status === 403 ? 403 : 503
-              );
-            return response.json<AdmissionRoomConfig>();
-          }
-        );
-      }
+      const checkIn = await routeEdgePlayerCheckIn(
+        request,
+        path,
+        env,
+        (roomId) => getWeurStub(env.QUIZ_ROOM, roomId)
+      );
+      if (checkIn) return checkIn;
       const demoRes = await handleDemoWorkerRoute(request, url, {
         QUIZ_TICKET_SECRET: env.QUIZ_TICKET_SECRET,
         QUIZ_JWT_SECRET: env.QUIZ_JWT_SECRET,

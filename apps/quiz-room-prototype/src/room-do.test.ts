@@ -6,6 +6,7 @@ import {
 } from './control-state';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
 import { QuizRoomEngine } from './room-do';
+import { buildEventConfig, makeTicket } from './room-gameplay.test-support';
 
 it('archives the v2 answer transcript while skipping the legacy queue', async () => {
   const endsAtMs = Date.now() + 30000;
@@ -92,4 +93,53 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
     bundle: { answers: [expect.objectContaining({ rawAnswer: 'opt-a' })] },
   });
   storage.close();
+});
+
+it('refuses a previously admitted player at room start after source expiry or customer revocation', async () => {
+  const config = await buildEventConfig({
+    admissionSettlementVersion: 'v2_edge_manifest',
+    expectedRoomIds: ['room-001'],
+    deviceCap: 1,
+    maxEntrants: 2,
+  });
+  const storage = new NodeSqliteAdapter(':memory:');
+  const nowMs = config.startsAtMs + 1000;
+  const controlState = new QuizControlStateStore({
+    ...createEmptyControlState(nowMs, 1),
+    sourceConfirmedAtMs: nowMs - 60001,
+  });
+  const ticket = makeTicket();
+  const room = new QuizRoomEngine({
+    roomId: ticket.roomId,
+    storage,
+    controlState,
+  });
+  try {
+    room.initialize(config);
+    const start = () =>
+      room.startAttempt({
+        ticket,
+        integrityTier: 'device',
+        termsAccepted: true,
+        acceptedRulesVersion: config.rulesVersion,
+        startRequestId: 'request',
+        appVersion: '1',
+        platform: 'ios',
+        nowMs,
+      });
+    expect(start).toThrow('source is stale');
+    controlState.applySnapshot({
+      ...createEmptyControlState(nowMs, 2),
+      sourceConfirmedAtMs: nowMs,
+      blockedCustomerKeys: [`${config.eventId}:${ticket.customerId}`],
+    });
+    expect(start).toThrow('Admission unavailable');
+    controlState.applySnapshot({
+      ...createEmptyControlState(nowMs, 3),
+      sourceConfirmedAtMs: nowMs,
+    });
+    expect(start().status).toBe('in_progress');
+  } finally {
+    storage.close();
+  }
 });

@@ -81,15 +81,18 @@ export async function verifyPlayerPass(
     throw invalid();
   return pass;
 }
+type CheckInEnv = AdmissionBindings & {
+  SUPABASE_URL?: string;
+  QUIZ_TICKET_SECRET?: string;
+  QUIZ_APP_CHECK_PROJECT_NUMBER?: string;
+  QUIZ_APP_CHECK_APP_IDS?: string;
+  QUIZ_EDGE_ADMISSION_ENABLED?: string;
+};
+
 export async function edgePlayerCheckIn(
   request: Request,
   eventId: string,
-  env: AdmissionBindings & {
-    SUPABASE_URL?: string;
-    QUIZ_TICKET_SECRET?: string;
-    QUIZ_APP_CHECK_PROJECT_NUMBER?: string;
-    QUIZ_APP_CHECK_APP_IDS?: string;
-  },
+  env: CheckInEnv,
   readRoom: (
     roomId: string,
     subject: Pick<PlayerPass, 'eventId' | 'userId' | 'customerId'>
@@ -238,5 +241,43 @@ export async function edgePlayerCheckIn(
       ticket,
     },
     { headers: { 'Cache-Control': 'private, no-store' } }
+  );
+}
+
+export function routeEdgePlayerCheckIn(
+  request: Request,
+  path: string,
+  env: CheckInEnv,
+  room: (roomId: string) => {
+    fetch(request: string, init: RequestInit): Promise<Response>;
+  }
+): Promise<Response> | null {
+  const checkIn = /^\/api\/quiz\/events\/([\w-]+)\/check-in$/.exec(path);
+  if (request.method !== 'POST' || !checkIn?.[1]) return null;
+  if (env.QUIZ_EDGE_ADMISSION_ENABLED !== 'true')
+    throw new QuizRoomError(
+      'QUIZ_EDGE_ADMISSION_DISABLED',
+      'Edge admission unavailable',
+      503
+    );
+  return edgePlayerCheckIn(
+    request,
+    checkIn[1],
+    env,
+    async (roomId, subject) => {
+      const response = await room(roomId).fetch(
+        'https://room.internal/internal/admission-context',
+        { method: 'POST', body: JSON.stringify(subject) }
+      );
+      if (!response.ok)
+        throw new QuizRoomError(
+          response.status === 403
+            ? 'QUIZ_FORBIDDEN'
+            : 'QUIZ_CONTROL_STATE_STALE',
+          'Quiz admission context unavailable',
+          response.status === 403 ? 403 : 503
+        );
+      return response.json() as Promise<AdmissionRoomConfig>;
+    }
   );
 }

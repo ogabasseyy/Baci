@@ -111,6 +111,20 @@ describe('worker entrypoint (index.ts)', () => {
     });
   });
 
+  it('reports that live edge check-in is disabled before reading an admission pass', async () => {
+    const response = await worker.fetch(
+      new Request(`https://edge.test/api/quiz/events/${EVENT_ID}/check-in`, {
+        method: 'POST',
+      }),
+      {} as never
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      code: 'QUIZ_EDGE_ADMISSION_DISABLED',
+    });
+  });
+
   it.each([
     'coordinator',
     'mirror',

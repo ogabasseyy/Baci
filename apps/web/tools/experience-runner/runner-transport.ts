@@ -1,13 +1,21 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
+  DEFAULT_RUNNER_INPUT_LIMIT,
   experienceRunnerExecution,
   experienceRunnerReply,
   experienceRunnerRequest,
+  resolveRunnerInputLimit,
+  resolveRunnerOutputLimit,
+  WORKER_BUILD_RUNNER_INPUT_LIMIT,
 } from '../../src/schemas/experience-runner-transport';
 import type { QualificationKind } from './local-oci-executor';
-
-const INPUT_LIMIT = 8 * 1024 * 1024;
-const OUTPUT_LIMIT = 16 * 1024 * 1024;
+import {
+  readBoundedRunnerText as boundedText,
+  claimWorkerInputPreflight,
+  formatWorkerInputPreflightHeader,
+  matchesClaimedWorkerInput,
+  type VerifiedWorkerInputPreflight,
+} from './runner-worker-input-preflight';
 
 export function runnerEndpoint(value: string): URL {
   const url = new URL(value);
@@ -43,37 +51,6 @@ function matches(
     Buffer.from(actual, 'hex')
   );
 }
-async function boundedText(
-  body: ReadableStream<Uint8Array> | null,
-  limit: number
-) {
-  if (!body) throw Error('INVALID_RUNNER_MESSAGE');
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    void reader.cancel().catch(() => undefined);
-  }, 10000);
-  try {
-    for (;;) {
-      const part = await reader.read();
-      if (timedOut) throw Error('RUNNER_MESSAGE_TIMEOUT');
-      if (part.done) break;
-      length += part.value.byteLength;
-      if (length > limit) throw Error('RUNNER_MESSAGE_BUDGET');
-      chunks.push(part.value);
-    }
-  } catch (error) {
-    await reader.cancel().catch(() => undefined);
-    throw error;
-  } finally {
-    clearTimeout(timer);
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
 function validateConfig(key: Uint8Array, digest: string) {
   if (key.length < 32 || !/^[a-f0-9]{64}$/.test(digest))
     throw Error('INVALID_RUNNER_CONFIG');
@@ -107,7 +84,8 @@ export function createRunnerExecutor(config: {
       payload,
     });
     const body = JSON.stringify(request);
-    if (Buffer.byteLength(body) > INPUT_LIMIT)
+    const bodyBytes = Buffer.byteLength(body);
+    if (bodyBytes > resolveRunnerInputLimit(kind))
       throw Error('RUNNER_MESSAGE_BUDGET');
     const response = await (config.fetch ?? fetch)(endpoint, {
       method: 'POST',
@@ -119,13 +97,28 @@ export function createRunnerExecutor(config: {
       headers: {
         'Content-Type': 'application/json',
         'X-Baci-Runner-Signature': signature(key, 'request', body),
+        ...(kind === 'storefront-worker-build' &&
+        bodyBytes > DEFAULT_RUNNER_INPUT_LIMIT
+          ? {
+              'X-Baci-Runner-Worker-Input': formatWorkerInputPreflightHeader(
+                key,
+                request.nonce,
+                request.expiresAt,
+                config.toolchainDigest
+              ),
+            }
+          : {}),
       },
     });
     if (response.status !== 200) {
       await response.body?.cancel();
       throw Error('RUNNER_UNAVAILABLE');
     }
-    const text = await boundedText(response.body, OUTPUT_LIMIT);
+    const text = await boundedText(
+      response.body,
+      resolveRunnerOutputLimit(kind),
+      kind === 'storefront-worker-build' ? 30000 : 10000
+    );
     if (
       !matches(
         key,
@@ -157,26 +150,68 @@ export function createRunnerHandler(config: {
   let active = 0;
   let publicActive = 0;
   let readers = 0;
+  let largeReaders = 0;
+  const purgeExpired = (time: number) => {
+    for (const [nonce, entry] of consumed) {
+      if (entry.expiry <= time) {
+        consumed.delete(nonce);
+        laneCounts.set(entry.lane, (laneCounts.get(entry.lane) ?? 1) - 1);
+      }
+    }
+  };
   return async (request: Request): Promise<Response> => {
     const headers = {
       'Cache-Control': 'no-store',
       'Content-Type': 'application/json',
       'X-Content-Type-Options': 'nosniff',
     };
+    const rejectUnread = (status: number) => {
+      void request.body?.cancel().catch(() => undefined);
+      return new Response('{}', { status, headers });
+    };
     if (
       request.method !== 'POST' ||
       new URL(request.url).pathname !== '/v1/execute'
     )
-      return new Response('{}', { status: 404, headers });
-    if (readers >= 4) return new Response('{}', { status: 429, headers });
+      return rejectUnread(404);
+    if (readers >= 4) return rejectUnread(429);
+    let verifiedPreflight: VerifiedWorkerInputPreflight | null = null;
+    const rawWorkerInput = request.headers.get('x-baci-runner-worker-input');
+    if (rawWorkerInput !== null) {
+      const preTime = now();
+      purgeExpired(preTime);
+      const claimed = claimWorkerInputPreflight({
+        rawHeader: rawWorkerInput,
+        key,
+        toolchainDigest: config.toolchainDigest,
+        time: preTime,
+        largeReaders,
+        consumed,
+        laneCounts,
+      });
+      if (!claimed.ok) return rejectUnread(claimed.status);
+      verifiedPreflight = claimed.preflight;
+    }
     readers++;
+    if (verifiedPreflight) largeReaders++;
     let reading = true;
+    let largeReading = Boolean(verifiedPreflight);
     let dispatched = false;
     let publicDispatch = false;
     try {
-      const text = await boundedText(request.body, INPUT_LIMIT);
+      const text = await boundedText(
+        request.body,
+        verifiedPreflight
+          ? WORKER_BUILD_RUNNER_INPUT_LIMIT
+          : DEFAULT_RUNNER_INPUT_LIMIT,
+        verifiedPreflight ? 30000 : 10000
+      );
       readers--;
       reading = false;
+      if (largeReading) {
+        largeReaders--;
+        largeReading = false;
+      }
       if (
         !matches(
           key,
@@ -187,25 +222,29 @@ export function createRunnerHandler(config: {
       )
         return new Response('{}', { status: 401, headers });
       const input = experienceRunnerRequest.parse(JSON.parse(text));
-      if (input.lane === 'public-render' && input.kind !== 'prerender')
+      if (Buffer.byteLength(text) > resolveRunnerInputLimit(input.kind))
+        return new Response('{}', { status: 400, headers });
+      if (
+        (input.lane === 'public-render' && input.kind !== 'prerender') ||
+        !matchesClaimedWorkerInput(
+          verifiedPreflight,
+          input,
+          config.toolchainDigest
+        )
+      )
         return new Response('{}', { status: 403, headers });
       const time = now();
-      for (const [nonce, entry] of consumed) {
-        if (entry.expiry <= time) {
-          consumed.delete(nonce);
-          laneCounts.set(entry.lane, (laneCounts.get(entry.lane) ?? 1) - 1);
-        }
-      }
+      purgeExpired(time);
       if (
         input.expiresAt <= time ||
         input.expiresAt > time + 90000 ||
         input.toolchainDigest !== config.toolchainDigest ||
-        consumed.has(input.nonce)
+        (!verifiedPreflight && consumed.has(input.nonce))
       )
         return new Response('{}', { status: 409, headers });
       // Reserve independent bounded replay capacity for each signed lane.
       // Never evict unexpired nonces to admit traffic: that would permit replay.
-      if ((laneCounts.get(input.lane) ?? 0) >= 4096)
+      if (!verifiedPreflight && (laneCounts.get(input.lane) ?? 0) >= 4096)
         return new Response('{}', { status: 429, headers });
       if (active >= 2 || (input.lane === 'public-render' && publicActive >= 1))
         return new Response('{}', { status: 429, headers });
@@ -213,11 +252,16 @@ export function createRunnerHandler(config: {
       dispatched = true;
       publicDispatch = input.lane === 'public-render';
       if (publicDispatch) publicActive++;
-      consumed.set(input.nonce, { expiry: input.expiresAt, lane: input.lane });
-      laneCounts.set(input.lane, (laneCounts.get(input.lane) ?? 0) + 1);
+      if (!verifiedPreflight) {
+        consumed.set(input.nonce, {
+          expiry: input.expiresAt,
+          lane: input.lane,
+        });
+        laneCounts.set(input.lane, (laneCounts.get(input.lane) ?? 0) + 1);
+      }
       const output = await config.execute(input.kind, input.payload);
       const body = JSON.stringify({ nonce: input.nonce, output });
-      if (Buffer.byteLength(body) > OUTPUT_LIMIT)
+      if (Buffer.byteLength(body) > resolveRunnerOutputLimit(input.kind))
         throw Error('RUNNER_MESSAGE_BUDGET');
       return new Response(body, {
         headers: {
@@ -229,6 +273,7 @@ export function createRunnerHandler(config: {
       return new Response('{}', { status: 400, headers });
     } finally {
       if (reading) readers--;
+      if (largeReading) largeReaders--;
       if (dispatched) active--;
       if (publicDispatch) publicActive--;
     }

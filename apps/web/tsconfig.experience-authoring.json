@@ -17,6 +17,7 @@
     "tests/builder-chatgpt/experience-upload.test.ts",
     "tests/experience-browser/checkpoint-b-*.ts",
     "tests/experience-browser/checkpoint-b-*.tsx",
+    "tests/experience-browser/milestone1-*.ts",
     "src/**/*.d.ts",
     "src/lib/consent-mode.ts",
     "tests/experience-lifecycle/**/*.ts",

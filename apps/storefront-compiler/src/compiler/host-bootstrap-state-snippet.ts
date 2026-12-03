@@ -25,7 +25,7 @@ function matchesBootstrapProductTarget(p, matched, routeObj, pathname, routeScop
   if (rParams) {
     for (const [k, v] of Object.entries(rParams)) {
       if (typeof v !== 'string' || v.length === 0) continue;
-      if (k === 'handle' && mParams && !('handle' in mParams) && Boolean(mParams.productId || mParams.sku)) continue;
+      if (k === 'handle' && mParams && !('handle' in mParams) && Boolean(mParams.productId || mParams.id || mParams.sku)) continue;
       merged[k] = v;
     }
   }
@@ -36,14 +36,16 @@ function matchesBootstrapProductTarget(p, matched, routeObj, pathname, routeScop
       merged[k] = v;
     }
   }
-  const NON_PROD_KEYS = new Set(['variant', 'variantId', 'category', 'categoryId', 'categorySlug', 'collection', 'collectionId', 'collectionSlug', 'brand', 'condition', 'filter', 'page', 'productId', 'sku']);
+  const NON_PROD_KEYS = new Set(['variant', 'variantId', 'category', 'categoryId', 'categorySlug', 'collection', 'collectionId', 'collectionSlug', 'brand', 'condition', 'filter', 'page', 'productId', 'id', 'sku']);
   const SLUG_KEYS = new Set(['productSlug', 'product', 'itemSlug', 'slug', 'handle']);
-  const hasRecognizedId = Boolean(merged.productId || merged.sku || Array.from(SLUG_KEYS).some((sk) => Boolean(merged[sk])));
+  const hasRecognizedId = Boolean(merged.productId || merged.id || merged.sku || Array.from(SLUG_KEYS).some((sk) => Boolean(merged[sk])));
   const fallbackSlugKey = !hasRecognizedId && mParams ? Object.keys(mParams).reverse().find((k) => !NON_PROD_KEYS.has(k)) || '' : '';
   let matchedIdentity = false;
-  if (merged.productId) {
-    if (String(p.id || '') !== merged.productId) return false;
-    matchedIdentity = true;
+  for (const ik of ['productId', 'id']) {
+    if (merged[ik]) {
+      if (String(p.id || '') !== merged[ik]) return false;
+      matchedIdentity = true;
+    }
   }
   for (const [k, v] of Object.entries(merged)) {
     if (SLUG_KEYS.has(k) || (fallbackSlugKey && k === fallbackSlugKey)) {
@@ -87,6 +89,8 @@ function matchesBootstrapProductTarget(p, matched, routeObj, pathname, routeScop
   };
   for (const ck of ['category', 'categorySlug', 'collection', 'collectionSlug']) {
     if (merged[ck]) {
+      const wantLower = merged[ck].toLowerCase();
+      if (Array.isArray(p.categorySlugs) && p.categorySlugs.some((s) => typeof s === 'string' && s.toLowerCase() === wantLower)) continue;
       const ownCat =
         (typeof p.categorySlug === 'string' && p.categorySlug.length > 0 && p.categorySlug !== 'catalog' ? p.categorySlug : '') ||
         pCanonParams?.category ||
@@ -99,6 +103,7 @@ function matchesBootstrapProductTarget(p, matched, routeObj, pathname, routeScop
   }
   for (const cik of ['categoryId', 'collectionId']) {
     if (merged[cik]) {
+      if (Array.isArray(p.categoryIds) && p.categoryIds.some((id) => String(id || '') === merged[cik])) continue;
       const ownCid = (typeof p.categoryId === 'string' && p.categoryId) || pCanonParams?.categoryId || pCanonParams?.collectionId || '';
       if (!verifyQual(merged[cik], ownCid)) return false;
     }
@@ -155,7 +160,22 @@ function deriveNextRenderProps(prevProps, routeObj, catalogObj, assetsTarget, en
           : prevProps.view
     : prevProps.view;
   const mergedParams = { ...(matched?.params || {}), ...(routeObj?.params && typeof routeObj.params === 'object' ? routeObj.params : {}) };
-  const rawCatParam = mergedParams.category || mergedParams.categorySlug || mergedParams.collection || mergedParams.handle || '';
+  const nonFilterMergedCol =
+    view === 'collection'
+      ? [...Object.entries(mergedParams)]
+          .reverse()
+          .find(([k]) => !/^(?:brand|condition|filter|page|categoryId|collectionId)$/.test(k))?.[1] || ''
+      : '';
+  const rawCatParam =
+    mergedParams.category ||
+    mergedParams.categorySlug ||
+    mergedParams.collection ||
+    mergedParams.collectionSlug ||
+    mergedParams.department ||
+    mergedParams.handle ||
+    mergedParams.slug ||
+    nonFilterMergedCol ||
+    '';
   const fallbackCat = view === 'collection' ? rawCatParam : '';
   const prevList = Array.isArray(prevProps.products) ? prevProps.products : [];
   const prevProductsPath =
@@ -232,11 +252,17 @@ function deriveNextRenderProps(prevProps, routeObj, catalogObj, assetsTarget, en
     const allowSingleNarrowSku = hasCatalog && products.length === 1;
     productDetail = products.find((p) => matchesBootstrapProductTarget(p, matched, routeObj, pathname, allowSingleNarrowSku)) || null;
   }
-  const effectiveView = view === 'product' && (hasCanonical || hasCatalog) && !productDetail ? 'not_found' : view;
+  const isIncompleteCatalog = hasCatalog
+    ? Boolean(catalogObj?.incomplete)
+    : Boolean(prevProps.snapshotIncomplete);
+  const effectiveView =
+    view === 'product' && (hasCanonical || hasCatalog) && !productDetail && !isIncompleteCatalog
+      ? 'not_found'
+      : view;
   let title = prevProps.title;
   const sameRouteView = pathname === prevProps.pathname && effectiveView === prevProps.view && typeof prevProps.title === 'string' && prevProps.title.length > 0;
   if ((hasCanonical || hasCatalog) && (!sameRouteView || (effectiveView === 'product' && productDetail && prevProps.title !== productDetail.name))) {
-    if (effectiveView === 'product') title = productDetail ? productDetail.name : 'Product Not Found';
+    if (effectiveView === 'product') title = productDetail ? productDetail.name : (mergedParams.productSlug || mergedParams.slug || mergedParams.handle || mergedParams.productId || mergedParams.id || mergedParams.sku || (isIncompleteCatalog ? 'Product' : 'Product Not Found'));
     else if (effectiveView === 'not_found') title = 'Page Not Found';
     else if (effectiveView === 'home') title = 'Featured Devices';
     else if (effectiveView === 'search') title = 'Search Catalog';
@@ -260,6 +286,7 @@ function deriveNextRenderProps(prevProps, routeObj, catalogObj, assetsTarget, en
     facets,
     productDetail,
     publicDataRevision,
+    snapshotIncomplete: isIncompleteCatalog,
     ...(routeObj ? { route: routeObj } : {}),
   };
   if (enrichedCache) rememberEnrichedProducts(enrichedCache, nextState, false);

@@ -211,7 +211,10 @@
     "whois-json": "^2.0.4",
     "zod": "4.6.6",
     "zustand": "^5.0.14",
-    "@baci/experience-sdk": "workspace:*"
+    "@baci/experience-sdk": "workspace:*",
+    "@baci/storefront-compiler": "workspace:*",
+    "miniflare": "4.20260722.1",
+    "workerd": "1.20260722.1"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.0",

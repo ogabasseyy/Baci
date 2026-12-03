@@ -1,0 +1,110 @@
+import { describe, expect, it, vi } from 'vitest';
+import { readArchivePage } from './archive-page-reader';
+import type { ArchiveAttempt } from './archive-ranking';
+import type { QuizRoomSealManifest } from './contracts';
+import {
+  archivePartKey,
+  finishRoomArchive,
+  initialArchiveProgress,
+  writeArchivePart,
+} from './room-archive';
+
+async function archiveFixture() {
+  const data = new Map<string, string>();
+  const read = vi.fn(async (key: string) => {
+    const value = data.get(key);
+    if (value === undefined) throw new Error('Missing fixture archive');
+    return value;
+  });
+  const bucket = {
+    async put(key: string, value: string) {
+      data.set(key, value);
+    },
+    async get(key: string) {
+      const value = data.get(key);
+      return value === undefined
+        ? null
+        : { size: Buffer.byteLength(value), text: async () => value };
+    },
+  };
+  const seal: QuizRoomSealManifest = {
+    eventId: 'event',
+    roomId: 'room',
+    persistedCloseAtMs: 10,
+    eventStatus: 'completed',
+    sealMode: 'persisted_close',
+    attemptCount: 2,
+    answerCount: 0,
+    batchIds: [],
+    batchCount: 0,
+    roomChecksumSha256: 'a'.repeat(64),
+  };
+  const first: ArchiveAttempt = {
+    attemptId: 'first',
+    customerId: 'customer-1',
+    userId: 'user-1',
+    merchantId: 'merchant',
+    leaderboardUsername: 'Player',
+    status: 'submitted',
+    score: 1,
+    elapsedMs: 2,
+    submittedAtMs: 3,
+    blocked: false,
+    deleted: false,
+    totalQuestions: 1,
+  };
+  const second = { ...first, attemptId: 'second', customerId: 'customer-2' };
+  const progress = await writeArchivePart(
+    bucket,
+    seal,
+    initialArchiveProgress,
+    [first]
+  );
+  const withBundle = { ...second, bundle: { transcript: 'private' } };
+  const published = await writeArchivePart(bucket, seal, progress, [
+    withBundle,
+  ]);
+  const secret = 'archive-test-secret';
+  const archive = await finishRoomArchive(bucket, secret, seal, published);
+  return {
+    archive,
+    seal: { ...seal, archive },
+    read,
+    secret,
+    data,
+    first,
+    second,
+  };
+}
+
+describe('readArchivePage', () => {
+  it('follows the authenticated cursor and omits transcripts from returned rows', async () => {
+    const { seal, read, secret, first, second } = await archiveFixture();
+    const page = await readArchivePage(seal, 'event', 'room', undefined, {
+      read,
+      secret,
+    });
+    expect(page.rows).toEqual([second]);
+    expect(page.next).toMatchObject({ number: 1, remaining: 1 });
+    expect(
+      await readArchivePage(seal, 'event', 'room', page.next, { read, secret })
+    ).toEqual({ rows: [first], next: undefined });
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('rejects a seal for a different room before reading storage', async () => {
+    const { seal, read, secret } = await archiveFixture();
+    await expect(
+      readArchivePage(seal, 'event', 'other-room', undefined, { read, secret })
+    ).rejects.toThrow('Invalid signed room seal');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('rejects a modified part before decoding it', async () => {
+    const { seal, archive, data, read, secret } = await archiveFixture();
+    data.set(archivePartKey(archive.archiveKey, 2), 'corrupted-part');
+    await expect(
+      readArchivePage(seal, 'event', 'room', undefined, { read, secret })
+    ).rejects.toThrow('Room archive part checksum mismatch');
+  });
+});

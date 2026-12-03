@@ -11,23 +11,34 @@ export function archiveResultMetadata(
   endsAtMs: number,
   cancelled: boolean
 ): PublishedShardEventMetadata {
-  const cached = db.exec<{ metadata: string | null }>(
-    'SELECT metadata FROM settlement_archive_metadata WHERE event=?',
-    seal.eventId
-  ).rows[0]?.metadata;
-  if (cached) {
-    const meta = JSON.parse(cached) as PublishedShardEventMetadata;
-    return cancelled ? { ...meta, eventStatus: 'cancelled' } : meta;
-  }
   if (!seal.archiveEvent) throw new Error('Missing archived event identity');
-  const metadata: PublishedShardEventMetadata = {
+  const identity = {
     publicationVersion: version,
     eventId: seal.eventId,
     ...seal.archiveEvent,
-    eventStatus: cancelled ? 'cancelled' : seal.eventStatus,
     publishedAtMs: seal.persistedCloseAtMs,
     endsAtMs,
     retentionExpiresAtMs: seal.persistedCloseAtMs + 7 * 24 * 3600 * 1000,
+  };
+  if (cancelled || seal.eventStatus === 'cancelled') {
+    return {
+      ...identity,
+      eventStatus: 'cancelled',
+      participantCount: 0,
+      top100: [],
+    };
+  }
+  const cached = db.exec<{ metadata: string }>(
+    'SELECT metadata FROM settlement_archive_metadata WHERE event=?',
+    seal.eventId
+  ).rows[0];
+  if (cached) {
+    const meta = JSON.parse(cached.metadata) as PublishedShardEventMetadata;
+    if (meta.publicationVersion === version) return meta;
+  }
+  const metadata: PublishedShardEventMetadata = {
+    ...identity,
+    eventStatus: seal.eventStatus,
     participantCount: ranking.count(),
     top100: ranking
       .page(0, 100)
@@ -56,7 +67,7 @@ export function archiveResultMetadata(
       ),
   };
   db.exec(
-    'INSERT INTO settlement_archive_metadata(event,metadata) VALUES(?,?)',
+    'INSERT INTO settlement_archive_metadata(event,metadata) VALUES(?,?) ON CONFLICT(event) DO UPDATE SET metadata=excluded.metadata',
     seal.eventId,
     JSON.stringify(metadata)
   );

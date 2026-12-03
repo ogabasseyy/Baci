@@ -1,10 +1,10 @@
+import { settleArchiveCandidates } from './archive-candidates';
 import { ArchiveExclusions } from './archive-exclusions';
 import { type ArchiveCursor, readArchivePage } from './archive-page-reader';
 import { ArchiveRanking } from './archive-ranking';
 import { archiveResultMetadata } from './archive-result-metadata';
 import type { QuizRoomSealManifest } from './contracts';
 import { CoordinatorPrivacyStore } from './coordinator-privacy-store';
-import { hmacSha256Base64Url } from './crypto';
 import type { MaterializeShardsPayload } from './materialize-shards-validation';
 import type { PublishedShardEventMetadata } from './result-shard';
 import type { RoomStorageBackend } from './sqlite-adapter';
@@ -18,7 +18,15 @@ export interface ArchiveEvent {
   cancelled?: boolean;
 }
 type Step = {
-  phase: 'exclusions' | 'load' | 'award' | 'publish' | 'metadata' | 'done';
+  phase:
+    | 'exclusions'
+    | 'load'
+    | 'award'
+    | 'publish'
+    | 'metadata'
+    | 'cancelled_metadata'
+    | 'done';
+  version?: string;
   cursor: number;
   awards: string[];
   part?: ArchiveCursor;
@@ -32,12 +40,6 @@ interface Services {
   metadata(shard: number, meta: PublishedShardEventMetadata): Promise<void>;
   markMaterialized(eventId: string, participantCount: number): Promise<void>;
   shards: number;
-}
-
-function ids(value: unknown): string[] {
-  if (!Array.isArray(value) || !value.every((v) => typeof v === 'string'))
-    throw new Error('Invalid settlement response');
-  return value;
 }
 
 export class ArchiveSettlement {
@@ -102,6 +104,8 @@ export class ArchiveSettlement {
     const state = JSON.parse(row.state) as Step;
     if (state.phase === 'done') return;
     const version = event.manifestChecksumSha256;
+    if (state.version && state.version !== version)
+      throw new Error('Archive settlement publication version changed');
     const save = (
       phase: Step['phase'],
       cursor: number,
@@ -134,13 +138,18 @@ export class ArchiveSettlement {
       if (!entry) throw new Error('Expected room archive missing');
       return JSON.parse(entry.manifest) as QuizRoomSealManifest;
     };
+    const first = sealFor(event.expectedRoomIds[0] ?? '');
+    if (!first.archiveEvent) throw new Error('Missing archived event identity');
     const rank = new ArchiveRanking(this.db);
     const exclusions = new ArchiveExclusions(this.db);
+    if (
+      (event.cancelled || first.eventStatus === 'cancelled') &&
+      state.phase !== 'cancelled_metadata'
+    ) {
+      save('cancelled_metadata', 0, []);
+      return;
+    }
     if (state.phase === 'exclusions') {
-      if (event.cancelled) {
-        save('load', 0);
-        return;
-      }
       const result = await deps.rpc('read_quiz_edge_exclusions_v3', {
         p_event_id: event.eventId,
         p_publication_version: version,
@@ -183,72 +192,22 @@ export class ArchiveSettlement {
       });
       return;
     }
-    const first = sealFor(event.expectedRoomIds[0] ?? '');
-    if (!first.archiveEvent) throw new Error('Missing archived event identity');
     if (state.phase === 'award') {
-      if (event.cancelled || first.eventStatus === 'cancelled') {
-        save('metadata', 0);
-        return;
-      }
-      const page = rank.page(state.cursor, 501);
-      const candidates = page
-        .slice(0, 500)
-        .map(({ attemptId, customerId, score, elapsedMs, submittedAtMs }) => ({
-          attemptId,
-          customerId,
-          score,
-          elapsedMs,
-          submittedAtMs,
-        }));
-      const signature = await hmacSha256Base64Url(
-        JSON.stringify([
-          event.eventId,
-          version,
-          event.expectedRoomIds,
-          state.cursor,
-          page.length <= 500,
-          candidates.map((c) => [
-            c.attemptId,
-            c.customerId,
-            c.score,
-            c.elapsedMs,
-            c.submittedAtMs,
-          ]),
-        ]),
-        deps.secret
+      // The origin settles one winner and starts over after excluding candidates.
+      const decision = await settleArchiveCandidates(
+        event,
+        version,
+        rank.page(0, 501),
+        deps
       );
-      const result = (await deps.rpc('settle_quiz_edge_candidates_v3', {
-        p_event_id: event.eventId,
-        p_publication_version: version,
-        p_expected_room_ids: event.expectedRoomIds,
-        p_cursor: state.cursor,
-        p_exhausted: page.length <= 500,
-        p_candidates: candidates,
-        p_candidate_signature: signature,
-      })) as {
-        committed: boolean;
-        excludedAttemptIds: unknown;
-        nextCursor: number | null;
-        awardAttemptIds: unknown;
-      };
-      const excluded = ids(result.excludedAttemptIds);
       this.db.transactionSync(() => {
-        if (excluded.length) {
-          rank.exclude(excluded);
+        if (decision.excludedAttemptIds.length) {
+          rank.exclude(decision.excludedAttemptIds);
           rank.prepare();
         }
-        if (result.committed === true) {
-          save('publish', 0, ids(result.awardAttemptIds));
-          return;
-        }
-        if (
-          !Number.isSafeInteger(result.nextCursor) ||
-          result.nextCursor === null ||
-          result.nextCursor < 0 ||
-          (!excluded.length && result.nextCursor <= state.cursor)
-        )
-          throw new Error('Invalid candidate continuation');
-        save('award', result.nextCursor);
+        if (decision.awardAttemptIds)
+          save('publish', 0, decision.awardAttemptIds);
+        else save('award', 0);
       });
       return;
     }
@@ -258,7 +217,7 @@ export class ArchiveSettlement {
       first,
       version,
       event.endsAtMs,
-      !!event.cancelled
+      state.phase === 'cancelled_metadata'
     );
     if (state.phase === 'publish') {
       const page = rank.page(state.cursor, 64);
@@ -293,7 +252,7 @@ export class ArchiveSettlement {
     }
     if (state.cursor < deps.shards) {
       await deps.metadata(state.cursor, meta);
-      save('metadata', state.cursor + 1);
+      save(state.phase, state.cursor + 1);
       return;
     }
     await deps.markMaterialized(event.eventId, meta.participantCount);

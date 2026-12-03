@@ -138,6 +138,7 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   };
   let shouldInterrupt = true;
   let awards = 0;
+  let invalidContinuation = true;
   const deps = {
     secret,
     shards: 1,
@@ -187,6 +188,16 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
       expect(body.p_candidate_signature).toBe(
         createHmac('sha256', secret).update(canonicalProof).digest('base64url')
       );
+      expect(body.p_cursor).toBe(0);
+      if (invalidContinuation) {
+        invalidContinuation = false;
+        return {
+          committed: false,
+          excludedAttemptIds: ['a701'],
+          nextCursor: 500,
+          awardAttemptIds: [],
+        };
+      }
       awards++;
       return {
         committed: true,
@@ -261,15 +272,25 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   await job.advance(snapshot, deps);
   expect(awards).toBe(0);
   expect(shards.size).toBe(0);
+  // A cached row for a different publication cannot be reused for this settlement.
+  db.exec(
+    'INSERT INTO settlement_archive_metadata(event,metadata) VALUES(?,?)',
+    eventId,
+    JSON.stringify({ publicationVersion: 'old-version', participantCount: 1 })
+  );
   job.record(await makeSeal(pinnedRoomIds[1], []));
   snapshot.allRoomsSealed = true;
   for (let i = 0; i < 90 && shouldInterrupt; i++) {
     try {
       await job.advance(snapshot, deps);
     } catch (e) {
-      expect((e as Error).message).toBe('Injected interruption');
+      expect([
+        'Invalid candidate continuation',
+        'Injected interruption',
+      ]).toContain((e as Error).message);
     }
   }
+  expect(invalidContinuation).toBe(false);
   expect(shouldInterrupt).toBe(false);
   expect(job.committedVersion(eventId)).toBeNull();
   expect(await get('/api/quiz/attempts/a701/result')).toMatchObject({
@@ -336,6 +357,14 @@ it('rolls back exclusion writes from a concurrent stale settlement step', async 
       eventId,
       JSON.stringify({ phase: 'exclusions', cursor: 0, awards: [] })
     );
+    db.exec(
+      'INSERT INTO settlement_archive_seals(room,manifest) VALUES(?,?)',
+      'empty',
+      JSON.stringify({
+        eventStatus: 'completed',
+        archiveEvent: { merchantId: 'm', mode: 'live' },
+      })
+    );
     const snapshot = {
       eventId,
       expectedRoomIds: ['empty'],
@@ -381,7 +410,11 @@ it('rolls back exclusion writes from a concurrent stale settlement step', async 
   }
 });
 
-it('publishes cancellation without requesting awards when the event is cancelled after its room seals', async () => {
+it.each([
+  ['exclusions', false],
+  ['metadata', false],
+  ['exclusions', true],
+])('publishes an empty cancellation from %s (cancelled seal: %s)', async (phase, sealedCancelled) => {
   const db = new NodeSqliteAdapter(':memory:');
   const job = new ArchiveSettlement(db);
   let body = '';
@@ -397,8 +430,8 @@ it('publishes cancellation without requesting awards when the event is cancelled
     roomId: 'empty',
     eventId: 'event',
     persistedCloseAtMs: Date.now(),
-    eventStatus: 'completed',
-    sealMode: 'scheduled_ends_at',
+    eventStatus: sealedCancelled ? 'cancelled' : 'completed',
+    sealMode: sealedCancelled ? 'cancelled' : 'scheduled_ends_at',
     attemptCount: 0,
     answerCount: 0,
     batchIds: [],
@@ -415,7 +448,26 @@ it('publishes cancellation without requesting awards when the event is cancelled
       initialArchiveProgress
     ),
   });
+  if (phase === 'metadata') {
+    db.exec(
+      'UPDATE settlement_archive_job SET state=? WHERE event=?',
+      JSON.stringify({ phase, cursor: 1, awards: ['stale'] }),
+      seal.eventId
+    );
+    db.exec(
+      'INSERT INTO settlement_archive_metadata(event,metadata) VALUES(?,?)',
+      seal.eventId,
+      JSON.stringify({
+        eventStatus: 'completed',
+        publicationVersion: 'a'.repeat(64),
+        participantCount: 1,
+        top100: [{ leaderboardUsername: 'Must not republish' }],
+      })
+    );
+  }
   const metadata = vi.fn();
+  const read = vi.fn(async () => body);
+  const materialize = vi.fn();
   const rpc = vi.fn().mockRejectedValue(new Error('Unexpected award request'));
   const snapshot = {
     eventId: 'event',
@@ -423,16 +475,16 @@ it('publishes cancellation without requesting awards when the event is cancelled
     endsAtMs: seal.persistedCloseAtMs,
     allRoomsSealed: true,
     manifestChecksumSha256: 'a'.repeat(64),
-    cancelled: true,
+    cancelled: !sealedCancelled,
   };
   const deps = {
     secret: 'key',
     shards: 1,
-    read: async () => body,
+    read,
     rpc,
     metadata,
     markMaterialized: vi.fn(),
-    materialize: vi.fn(),
+    materialize,
   };
   for (let n = 0; n < 10 && job.pendingEvent(); n++)
     await job.advance(snapshot, deps);
@@ -441,7 +493,16 @@ it('publishes cancellation without requesting awards when the event is cancelled
     eventStatus: 'cancelled',
     publicationVersion: snapshot.manifestChecksumSha256,
   });
-  expect(metadata).toHaveBeenCalledOnce();
+  expect(read).not.toHaveBeenCalled();
+  expect(materialize).not.toHaveBeenCalled();
+  expect(metadata).toHaveBeenCalledExactlyOnceWith(
+    0,
+    expect.objectContaining({
+      eventStatus: 'cancelled',
+      participantCount: 0,
+      top100: [],
+    })
+  );
   db.close();
 });
 

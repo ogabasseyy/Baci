@@ -8,6 +8,10 @@ Keep live events on `v1_pg_admissions` until the retention and account-deletion 
 
 The Worker verifies a signed root and checksums for the parts before reading attempts. It excludes deleted or blocked attempts and aliases suppressed names when materializing results. Those changes affect results and leaderboard reads. The signed R2 objects remain intact. Settlement clears its temporary SQLite staging data, and the room and result shards have separate expiry rules. The repository defines no R2 expiry or account-deletion job for these objects.
 
+## Room manifest compatibility
+
+The PostgreSQL preparation RPC generates room IDs by appending `:room-` and a four-digit, zero-padded index to the canonical event UUID. It preserves numeric order from room 0000 through at most room 0255, which also matches the coordinator's lexical order. The Worker rejects a v2 manifest if the supplied rooms and expected pin disagree, contain duplicates, arrive in a different order, or contain characters that make the Worker and SQL archive encoders disagree. For the generated IDs, the Worker encodes the colon as `%3A`, and the archive receipt RPC derives the same object key. Settlement compares the pinned array and verifies the candidate signature using that exact room order.
+
 ## Authorized cleanup
 
 1. Record the event ID, the deletion request or approved retention decision, and whether the event still needs the signed objects for settlement, reconciliation, or recovery. Check the event's terminal settlement and publication state before releasing the recovery copy. Escalate a request affecting an event still in recovery to the privacy and quiz operations owners.

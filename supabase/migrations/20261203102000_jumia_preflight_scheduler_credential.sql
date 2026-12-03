@@ -248,7 +248,7 @@ BEGIN
     OR private.merchant_has_marketplace_sync_v1(matched.merchant_id,finished_at) IS NOT TRUE
     OR jumia_pf.scheduler_credential_claims() IS DISTINCT FROM c THEN RAISE lock_not_available; END IF;
   RETURN pg_catalog.jsonb_build_object('credentialCiphertext',material,'merchantId',matched.merchant_id,
-    'clientKeyHash',key_hash,'tokenExpiresAt',matched.token_expiry);
+    'clientKeyHash',key_hash,'tokenExpiresAt',matched.token_expiry,'scopeExpiresAt',matched.scope_expiry);
 EXCEPTION WHEN lock_not_available OR data_exception THEN RETURN NULL;
 END $$;
 

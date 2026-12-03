@@ -1,86 +1,19 @@
 import 'server-only';
-import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
-import { z } from 'zod';
+import type { z } from 'zod';
 import { getCronSecret } from '@/env';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { createScopedClient } from '@/lib/supabase/scoped';
 import { signScopedSupabaseJwt } from '@/lib/supabase/scoped-jwt';
-import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
-import { advanceSellerSkuLookup } from './advance-seller-sku-lookup';
+import { jumiaPreflightWorkerSchemas } from '@/schemas/jumia/preflight-worker';
 
-const environment = z.enum(['staging', 'production']);
 const PAGE_CAP = 32;
 const RPC_TIMEOUT_MS = 5000;
 const JWT_SECONDS = 15;
-function exactText(bytes: number) {
-  return z
-    .string()
-    .max(bytes)
-    .refine(
-      (value) =>
-        value.trim().length > 0 &&
-        !value.includes('\0') &&
-        Buffer.byteLength(value) <= bytes &&
-        Buffer.from(value).toString() === value
-    );
-}
-const id = z.guid();
-const checkpoint = z
-  .strictObject({
-    scope: z
-      .strictObject({
-        bindingId: id,
-        shopId: exactText(2048),
-        sellerSku: exactText(512),
-      })
-      .readonly(),
-    pageCap: z.literal(PAGE_CAP),
-    successfulPages: z.int().min(0).lt(PAGE_CAP),
-    expectedCursor: jumiaPreflightCursorSchema.nullable(),
-    tokenHistory: z
-      .array(jumiaPreflightCursorSchema)
-      .max(PAGE_CAP - 1)
-      .readonly(),
-  })
-  .refine(
-    (value) =>
-      advanceSellerSkuLookup({
-        kind: 'defer',
-        scope: value.scope,
-        checkpoint: value,
-      }).status === 'pending'
-  )
-  .readonly();
-const claimSchema = z
-  .strictObject({
-    merchantId: id,
-    integrationId: id,
-    authorizationId: id,
-    batchId: id,
-    itemId: id,
-    environment,
-    businessClientCode: exactText(2048),
-    claimToken: id,
-    generation: z.int().positive(),
-    deadline: z.iso
-      .datetime({ offset: true })
-      .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?\+00:00$/),
-    checkpoint,
-  })
-  .readonly();
-const transitionSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('continue'),
-    nextCursor: jumiaPreflightCursorSchema,
-  }),
-  z.strictObject({
-    kind: z.enum(['retry', 'defer']),
-    delaySeconds: z.int().min(1).max(86400),
-  }),
-  z.strictObject({ kind: z.enum(['absent', 'collision', 'blocked', 'reset']) }),
-]);
+const { environment, claimSchema, claimScopeSchema, transitionSchema } =
+  jumiaPreflightWorkerSchemas;
 type Claim = z.infer<typeof claimSchema>;
+type ClaimScope = z.infer<typeof claimScopeSchema>;
 type Transition = z.infer<typeof transitionSchema>;
 type DispatchGate = () => boolean;
 type FinishResult =
@@ -93,6 +26,10 @@ type FinishResult =
 type Work = {
   kind: 'claimed';
   claim: Claim;
+  resolveScope: (
+    signal?: AbortSignal,
+    canDispatch?: DispatchGate
+  ) => Promise<ClaimScope | null>;
   finish: (
     transition: Transition,
     signal?: AbortSignal,
@@ -108,9 +45,53 @@ type Scheduler = {
 };
 type Operation =
   | { p_environment: Claim['environment'] }
-  | { p_claim: Claim; p_transition: Transition };
+  | { p_claim: Claim; p_transition: Transition }
+  | { scopeClaim: Claim };
 
 const interrupted = Symbol('interrupted before dispatch');
+
+function buildRequest(
+  args: Operation,
+  iat: number,
+  allowed: DispatchGate,
+  guardedFetch?: typeof fetch
+) {
+  if ('scopeClaim' in args) {
+    const claim = args.scopeClaim;
+    const token = signScopedSupabaseJwt({
+      aud: 'authenticated',
+      role: 'jumia_preflight_worker',
+      jumia_preflight_context: 'resolve-claim-scope',
+      jumia_preflight_environment: claim.environment,
+      jumia_preflight_claim_token: claim.claimToken,
+      iat,
+      exp: iat + JWT_SECONDS,
+      jti: randomUUID(),
+    });
+    if (!allowed()) return undefined;
+    const client = guardedFetch
+      ? createScopedClient(token, guardedFetch)
+      : createScopedClient(token);
+    return client.rpc('resolve_jumia_preflight_claim_scope', {
+      p_claim: claim,
+    });
+  }
+  const token = signScopedSupabaseJwt({
+    aud: 'authenticated',
+    role: 'jumia_preflight_worker',
+    jumia_preflight_context: 'server-duplicate-preflight',
+    iat,
+    exp: iat + JWT_SECONDS,
+    jti: randomUUID(),
+  });
+  if (!allowed()) return undefined;
+  const client = guardedFetch
+    ? createScopedClient(token, guardedFetch)
+    : createScopedClient(token);
+  return 'p_claim' in args
+    ? client.rpc('finish_jumia_export_preflight', args)
+    : client.rpc('claim_jumia_export_preflight', args);
+}
 
 // Undefined is always failure. Only a successful SQL null means no work.
 async function dispatch(
@@ -141,16 +122,6 @@ async function dispatch(
       iat + JWT_SECONDS > 99999999999
     )
       return undefined;
-    const token = signScopedSupabaseJwt({
-      aud: 'authenticated',
-      role: 'jumia_preflight_worker',
-      jumia_preflight_context: 'server-duplicate-preflight',
-      iat,
-      exp: iat + JWT_SECONDS,
-      jti: randomUUID(),
-    });
-    if (!allowed()) return refused ? interrupted : undefined;
-
     // The SDK's lazy builder serializes the request and awaits auth after
     // query preparation. Fence its underlying fetch too, at the wire boundary.
     let attempted = false;
@@ -161,16 +132,14 @@ async function dispatch(
       attempted = true;
       return globalThis.fetch(input, init);
     };
-    const client = canDispatch
-      ? createScopedClient(token, guardedFetch)
-      : createScopedClient(token);
-    const request = (
-      'p_claim' in args
-        ? client.rpc('finish_jumia_export_preflight', args)
-        : client.rpc('claim_jumia_export_preflight', args)
-    )
-      .retry(false)
-      .abortSignal(signal);
+    const builder = buildRequest(
+      args,
+      iat,
+      allowed,
+      canDispatch ? guardedFetch : undefined
+    );
+    if (!builder) return refused ? interrupted : undefined;
+    const request = builder.retry(false).abortSignal(signal);
     let onAbort: () => void = () => undefined;
     const aborted = new Promise<undefined>((resolve) => {
       onAbort = () => resolve(undefined);
@@ -197,9 +166,24 @@ async function dispatch(
 
 function bind(claim: Claim): Work {
   let used = false;
+  let resolved = false;
   return {
     kind: 'claimed',
     claim,
+    async resolveScope(signal, canDispatch) {
+      if (resolved || used) return null;
+      resolved = true;
+      try {
+        const scope = await dispatch(
+          { scopeClaim: claim },
+          signal,
+          canDispatch
+        );
+        return used ? null : (claimScopeSchema.safeParse(scope).data ?? null);
+      } catch {
+        return null;
+      }
+    },
     async finish(input, signal, canDispatch) {
       // Consume before parsing or awaiting: lost acknowledgements must not replay.
       if (used) return 'used';

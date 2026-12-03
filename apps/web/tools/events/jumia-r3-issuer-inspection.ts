@@ -1,4 +1,5 @@
 import ts from '@typescript/typescript6';
+import { jumiaR3ClaimScopeAuthority } from './jumia-r3-claim-scope-authority';
 import { createJumiaR3ProofAuthorityFlow } from './jumia-r3-proof-authority-flow';
 
 type Policy = Readonly<{
@@ -7,13 +8,12 @@ type Policy = Readonly<{
   contexts: readonly string[];
   audience?: string;
   extraClaim?: string;
+  claimScope?: true;
 }>;
-
 const signerModule = '@/lib/supabase/scoped-jwt';
 const scopedModule = '@/lib/supabase/scoped';
 const signerName = 'signScopedSupabaseJwt';
 const scopedName = 'createScopedClient';
-
 function checkerFor(file: ts.SourceFile): ts.TypeChecker {
   const options = { noResolve: true, noLib: true, types: [] };
   const host = ts.createCompilerHost(options);
@@ -63,8 +63,10 @@ function imported(
 }
 
 function claims(
+  checker: ts.TypeChecker,
   payload: ts.Expression | undefined,
-  policy: Policy
+  policy: Policy,
+  wire: ts.Expression | undefined
 ): string | undefined {
   if (!payload || !ts.isObjectLiteralExpression(payload)) return undefined;
   const fields = new Map<string, ts.Expression>();
@@ -97,20 +99,15 @@ function claims(
   )
     return undefined;
   if (policy.audience) {
-    const required = [
-      'role',
-      policy.claim,
-      'aud',
-      'jumia_proof_environment',
-      'iat',
-      'exp',
-      'jti',
-      ...(policy.extraClaim ? [policy.extraClaim] : []),
-    ];
     if (
       literal('aud') !== policy.audience ||
-      fields.size !== required.length ||
-      !required.every((name) => fields.has(name))
+      !jumiaR3ClaimScopeAuthority.hasExactFields(policy, fields) ||
+      (policy.claimScope &&
+        !jumiaR3ClaimScopeAuthority.matches(checker, wire, fields, {
+          constant: (node) => constValue(checker, node),
+          randomUUID: (node) =>
+            imported(checker, node, 'node:crypto', 'randomUUID'),
+        }))
     )
       return undefined;
   }
@@ -137,13 +134,14 @@ function create(file: ts.SourceFile) {
   const credited = new Set<ts.CallExpression>();
   function tokens(
     input: ts.Expression | undefined,
-    policy: Policy
+    policy: Policy,
+    wire: ts.Expression | undefined
   ): Issued | undefined {
     const token = constValue(checker, input);
     if (token && ts.isConditionalExpression(token) && policy.audience)
       return combine(
-        tokens(token.whenTrue, policy),
-        tokens(token.whenFalse, policy)
+        tokens(token.whenTrue, policy, wire),
+        tokens(token.whenFalse, policy, wire)
       );
     if (
       !token ||
@@ -152,19 +150,20 @@ function create(file: ts.SourceFile) {
       token.arguments.length !== 1
     )
       return undefined;
-    const context = claims(token.arguments[0], policy);
+    const context = claims(checker, token.arguments[0], policy, wire);
     return context ? { contexts: [context], calls: [token] } : undefined;
   }
 
   function client(
     input: ts.Expression | undefined,
-    policy: Policy
+    policy: Policy,
+    wire: ts.Expression | undefined
   ): Issued | undefined {
     const value = constValue(checker, input);
     if (value && ts.isConditionalExpression(value))
       return combine(
-        client(value.whenTrue, policy),
-        client(value.whenFalse, policy)
+        client(value.whenTrue, policy, wire),
+        client(value.whenFalse, policy, wire)
       );
     if (
       !value ||
@@ -172,11 +171,11 @@ function create(file: ts.SourceFile) {
       !imported(checker, value.expression, scopedModule, scopedName)
     )
       return undefined;
-    if (policy.audience) {
+    if (policy.audience && !policy.claimScope) {
       exactProofFlow ??= createJumiaR3ProofAuthorityFlow(checker, file);
       if (!exactProofFlow(input, value)) return undefined;
     }
-    const result = tokens(value.arguments[0], policy);
+    const result = tokens(value.arguments[0], policy, wire);
     return (
       result && { contexts: result.contexts, calls: [...result.calls, value] }
     );
@@ -184,14 +183,15 @@ function create(file: ts.SourceFile) {
 
   function check(
     input: ts.Expression | undefined,
-    policy: Policy
+    policy: Policy,
+    wire?: ts.Expression
   ): string[] | undefined {
-    const result = client(input, policy);
+    const result = client(input, policy, wire);
     if (result) for (const call of result.calls) credited.add(call);
     return result?.contexts;
   }
 
-  function hasUncreditedProofAuthority(): boolean {
+  function hasUncreditedAuthority(): boolean {
     function visit(node: ts.Node): boolean | undefined {
       if (
         ts.isIdentifier(node) &&
@@ -209,7 +209,7 @@ function create(file: ts.SourceFile) {
     }
     return visit(file) === true;
   }
-  return { check, hasUncreditedProofAuthority };
+  return { check, hasUncreditedAuthority };
 }
 
 function exactNamedImport(

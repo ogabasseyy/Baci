@@ -12,8 +12,9 @@ type Work = Extract<
   { kind: 'claimed' }
 >;
 type PagePrepare = Parameters<typeof runJumiaPreflightPage>[2]['preparePage'];
+type ClaimScope = NonNullable<Awaited<ReturnType<Work['resolveScope']>>>;
 type PreparePage = (
-  ...args: [...Parameters<PagePrepare>, claim: Work['claim']]
+  ...args: [...Parameters<PagePrepare>, claim: Work['claim'], scope: ClaimScope]
 ) => ReturnType<PagePrepare>;
 type Budget = Parameters<typeof runJumiaPreflightPage>[1];
 type PageTransition = Awaited<ReturnType<typeof runJumiaPreflightPage>>;
@@ -120,6 +121,19 @@ export async function runJumiaPreflightTick(input: Input): Promise<Result> {
     deadline = Math.min(taskDeadline, lastMono + leaseRemaining);
     leaseTimer = setTimeout(() => timeout.abort(), Math.ceil(leaseRemaining));
 
+    const scope = await work.resolveScope(signal, canDispatch);
+    if (!remaining()) return { kind: 'interrupted' };
+    if (!scope) return { kind: 'unavailable' };
+    // Floor fractional milliseconds and apply the same skew guard as the
+    // lease. The page is additionally fenced by wall time at each admission.
+    const scopeWall = Date.parse(scope.tokenExpiresAt) - LEASE_GUARD_MS;
+    if (!Number.isFinite(scopeWall) || scopeWall <= lastWall)
+      return { kind: 'interrupted' };
+    const pageDeadline = Math.min(deadline, lastMono + (scopeWall - lastWall));
+    const pageIsCurrent = () =>
+      canDispatch() && lastMono < pageDeadline && lastWall < scopeWall;
+    if (!pageIsCurrent()) return { kind: 'interrupted' };
+
     const {
       merchantId,
       environment,
@@ -139,15 +153,16 @@ export async function runJumiaPreflightTick(input: Input): Promise<Result> {
         checkpoint,
         scope: checkpoint.scope,
       },
-      { deadline, signal },
+      { deadline: pageDeadline, signal },
       {
         reserve: reserveJumiaRequestSlot,
         // The scheduler schema freezes the claim and its nested checkpoint.
-        preparePage: (request, budget) => preparePage(request, budget, claim),
-        isCurrent: canDispatch,
+        preparePage: (request, budget) =>
+          preparePage(request, budget, claim, scope),
+        isCurrent: pageIsCurrent,
       }
     );
-    if (!remaining()) return { kind: 'interrupted' };
+    if (!pageIsCurrent()) return { kind: 'interrupted' };
 
     const kind = await work.finish(
       toFinishTransition(transition),

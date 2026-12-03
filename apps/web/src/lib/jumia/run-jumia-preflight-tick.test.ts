@@ -14,11 +14,14 @@ import {
   retry,
   rpc,
   runJumiaPreflightTick,
+  scopeCall,
+  scopeCallFor,
   send,
   sendPage,
   setup,
   sign,
   terminal,
+  verifiedScope,
 } from './run-jumia-preflight-tick.test-fixtures';
 
 it('does not prepare or send a claim after signing exhausts the monotonic budget', async () => {
@@ -97,10 +100,12 @@ it('uses one quota grant for one exact GET and finishes the same claim', async (
       cursor: ' cursor +/% ',
     },
     { deadline: 2000, signal: expect.any(AbortSignal) },
-    claim
+    claim,
+    verifiedScope
   );
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     quotaCall,
     finishCall({ kind: 'continue', nextCursor: ' next ' }),
   ]);
@@ -121,6 +126,7 @@ it('defers quota denial without dispatch or cursor progress', async () => {
   expect(sendPage).not.toHaveBeenCalled();
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     quotaCall,
     finishCall({ kind: 'defer', delaySeconds: 30 }),
   ]);
@@ -147,6 +153,7 @@ it.each([
   });
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     quotaCall,
     finishCall(transition),
   ]);
@@ -166,6 +173,7 @@ it('finishes as blocked rather than retrying a page with an oversized continuati
   });
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     quotaCall,
     finishCall({ kind: 'blocked' }),
   ]);
@@ -200,7 +208,7 @@ it.each([
     return Promise.resolve({ kind: 'success', body: terminal });
   });
   expect(await runJumiaPreflightTick(input)).toEqual({ kind: 'interrupted' });
-  expect(rpc.mock.calls).toEqual([claimCall, quotaCall]);
+  expect(rpc.mock.calls).toEqual([claimCall, scopeCall, quotaCall]);
   expect(sendPage).toHaveBeenCalledTimes(1);
 });
 
@@ -228,7 +236,7 @@ it('suppresses the GET when the lease is lost while quota is in flight', async (
   expect(await runJumiaPreflightTick(setup().input)).toEqual({
     kind: 'interrupted',
   });
-  expect(rpc.mock.calls).toEqual([claimCall, quotaCall]);
+  expect(rpc.mock.calls).toEqual([claimCall, scopeCall, quotaCall]);
   expect(sendPage).not.toHaveBeenCalled();
 });
 
@@ -247,6 +255,7 @@ it('bounds a pending finish before fetch by the lease without resending it', asy
   expect(send.mock.calls[2][0].aborted).toBe(true);
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCallFor(shortLease),
     quotaCall,
     [
       'finish_jumia_export_preflight',
@@ -270,6 +279,7 @@ it.each([
   expect(await runJumiaPreflightTick(setup().input)).toEqual({ kind });
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     quotaCall,
     finishCall({ kind: 'continue', nextCursor: ' next ' }),
   ]);

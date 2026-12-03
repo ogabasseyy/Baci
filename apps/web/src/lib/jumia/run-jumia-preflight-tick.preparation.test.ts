@@ -11,9 +11,12 @@ import {
   reply,
   rpc,
   runJumiaPreflightTick,
+  scopeCall,
+  scopeCallFor,
   send,
   sendPage,
   setup,
+  verifiedScope,
 } from './run-jumia-preflight-tick.test-fixtures';
 
 it('waits past the quota permit lifetime before reserving for the exact prepared request', async () => {
@@ -43,7 +46,7 @@ it('waits past the quota permit lifetime before reserving for the exact prepared
   await vi.advanceTimersByTimeAsync(1);
   await expect(pending).resolves.toEqual({ kind: 'applied' });
 
-  expect(callsBeforePreparation).toEqual([claimCall]);
+  expect(callsBeforePreparation).toEqual([claimCall, scopeCall]);
   expect(preparePage).toHaveBeenCalledExactlyOnceWith(
     {
       merchantId: claim.merchantId,
@@ -56,7 +59,8 @@ it('waits past the quota permit lifetime before reserving for the exact prepared
       cursor: ' cursor +/% ',
     },
     { deadline: 2000, signal: expect.any(AbortSignal) },
-    claim
+    claim,
+    verifiedScope
   );
   expect(outbound).toHaveBeenCalledExactlyOnceWith(
     'https://vendor-api-staging.jumia.com/catalog/products?shopId=+exact+shop+&sellerSku=+SKU%2F+%2B+&token=+cursor+%2B%2F%25+',
@@ -64,6 +68,7 @@ it('waits past the quota permit lifetime before reserving for the exact prepared
   );
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     quotaCall,
     finishCall({ kind: 'continue', nextCursor: ' next ' }),
   ]);
@@ -123,11 +128,13 @@ it('passes the exact immutable worker claim to preparation and finishes that sam
       cursor: issued.checkpoint.expectedCursor,
     }),
     { deadline: 1123, signal: expect.any(AbortSignal) },
-    issued
+    issued,
+    verifiedScope
   );
   expect(mutationResults).toEqual([false, false, false, false, false]);
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCallFor(issued),
     quotaCall,
     [
       'finish_jumia_export_preflight',
@@ -156,6 +163,7 @@ it('does not reserve or send when preparation returns a different authorization'
   });
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     finishCall({ kind: 'defer', delaySeconds: 30 }),
   ]);
   expect(sendPage).not.toHaveBeenCalled();
@@ -195,8 +203,13 @@ it.each([
   expect(outbound).not.toHaveBeenCalled();
   expect(rpc.mock.calls).toEqual(
     timing === 'expired lease'
-      ? [claimCall, quotaCall]
-      : [claimCall, quotaCall, finishCall({ kind: 'defer', delaySeconds: 30 })]
+      ? [claimCall, scopeCall, quotaCall]
+      : [
+          claimCall,
+          scopeCall,
+          quotaCall,
+          finishCall({ kind: 'defer', delaySeconds: 30 }),
+        ]
   );
 });
 
@@ -215,14 +228,14 @@ it.each([
   const pending = runJumiaPreflightTick(input);
   await vi.advanceTimersByTimeAsync(0);
   expect(preparePage).toHaveBeenCalledOnce();
-  expect(rpc.mock.calls).toEqual([claimCall]);
+  expect(rpc.mock.calls).toEqual([claimCall, scopeCall]);
   if (loss === 'caller aborts') controller.abort();
   else vi.setSystemTime(epoch + 60_000);
   release();
 
   await expect(pending).resolves.toEqual({ kind: 'interrupted' });
   expect(preparePage.mock.calls[0]?.[1].signal.aborted).toBe(true);
-  expect(rpc.mock.calls).toEqual([claimCall]);
+  expect(rpc.mock.calls).toEqual([claimCall, scopeCall]);
   expect(sendPage).not.toHaveBeenCalled();
 });
 
@@ -243,6 +256,7 @@ it.each([
   });
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     finishCall({ kind: 'defer', delaySeconds: 30 }),
   ]);
   expect(sendPage).not.toHaveBeenCalled();

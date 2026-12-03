@@ -10,6 +10,7 @@ import {
   quotaCall,
   rpc,
   runJumiaPreflightTick,
+  scopeCall,
   sendPage,
   setup,
 } from './run-jumia-preflight-tick.test-fixtures';
@@ -65,6 +66,7 @@ it.each([
   });
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     quotaCall,
     finishCall({ kind: 'retry', delaySeconds }),
   ]);
@@ -81,6 +83,7 @@ it('schedules a durable retry after one admitted network rejection', async () =>
   });
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     quotaCall,
     finishCall({ kind: 'retry', delaySeconds: 30 }),
   ]);
@@ -131,6 +134,7 @@ it('does not follow or charge a retry for a real Fetch redirect', async () => {
     expect(outbound).toHaveBeenCalledTimes(1);
     expect(rpc.mock.calls).toEqual([
       claimCall,
+      scopeCall,
       quotaCall,
       finishCall({ kind: 'defer', delaySeconds: 30 }),
     ]);
@@ -158,6 +162,7 @@ it.each([
   });
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     quotaCall,
     finishCall({ kind: 'defer', delaySeconds: 30 }),
   ]);
@@ -178,6 +183,7 @@ it('does not charge a retry without synchronous admission', async () => {
   });
   expect(rpc.mock.calls).toEqual([
     claimCall,
+    scopeCall,
     quotaCall,
     finishCall({ kind: 'defer', delaySeconds: 30 }),
   ]);
@@ -192,6 +198,6 @@ it('does not finish a retry if the lease is lost during the GET', async () => {
   await expect(runJumiaPreflightTick(setup().input)).resolves.toEqual({
     kind: 'interrupted',
   });
-  expect(rpc.mock.calls).toEqual([claimCall, quotaCall]);
+  expect(rpc.mock.calls).toEqual([claimCall, scopeCall, quotaCall]);
   expect(outbound).toHaveBeenCalledTimes(1);
 });

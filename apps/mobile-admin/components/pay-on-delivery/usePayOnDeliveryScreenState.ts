@@ -42,6 +42,7 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
   );
 
   const lastSyncedRef = useRef<{
+    merchantId: string | undefined;
     masterEnabled: boolean;
     minimumProductSubtotal: string;
     maximumProductSubtotal: string;
@@ -51,7 +52,10 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     if (!state) return;
     const nextMin = state.settings.minimumProductSubtotal ?? '';
     const nextMax = state.settings.maximumProductSubtotal ?? '';
-    const prev = lastSyncedRef.current;
+    const prev =
+      lastSyncedRef.current?.merchantId === merchantId
+        ? lastSyncedRef.current
+        : null;
     if (!prev || prev.masterEnabled !== state.settings.masterEnabled) {
       setEnabled(state.settings.masterEnabled);
     }
@@ -62,6 +66,7 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
       setMaxSubtotal(nextMax);
     }
     lastSyncedRef.current = {
+      merchantId,
       masterEnabled: state.settings.masterEnabled,
       minimumProductSubtotal: nextMin,
       maximumProductSubtotal: nextMax,

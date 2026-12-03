@@ -121,6 +121,11 @@ BEGIN
     RAISE EXCEPTION 'Expected Store Pickup to bypass location restriction, got: %', v_eval;
   END IF;
 
+  -- 2e. Mismatched countryCode + subdivisionCode must not match the active NG-LA subdivision rule
+  IF private.evaluate_pay_on_delivery_location_v1(v_merchant, 'door', 'IN', 'NG-LA', true) THEN
+    RAISE EXCEPTION 'Expected mismatched country IN with active NG-LA subdivision rule to be ineligible';
+  END IF;
+
   -- 3. Shipping zone matching uses most-specific active zone precedence
   DELETE FROM public.pay_on_delivery_locations WHERE merchant_id = v_merchant;
 
@@ -343,11 +348,6 @@ BEGIN
   WHERE country_code = 'NG' AND subdivision_code IS NULL;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Expected space-separated NG LA not to resolve as a subdivision';
-  END IF;
-
-  -- Mismatched countryCode + subdivisionCode must not match a subdivision allowlist entry
-  IF private.evaluate_pay_on_delivery_location_v1(v_merchant, 'door', 'IN', 'NG-LA', true) THEN
-    RAISE EXCEPTION 'Expected mismatched country IN with NG-LA subdivision to be ineligible';
   END IF;
 END;
 $$;

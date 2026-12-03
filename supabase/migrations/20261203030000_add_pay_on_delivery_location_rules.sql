@@ -376,6 +376,10 @@ BEGIN
     RETURN false;
   END IF;
 
+  IF v_country = 'UK' THEN
+    v_country := 'GB';
+  END IF;
+
   SELECT s.location_mode INTO v_location_mode
   FROM public.pay_on_delivery_settings AS s
   WHERE s.merchant_id = p_merchant_id;
@@ -766,7 +770,7 @@ BEGIN
         FROM pg_catalog.jsonb_array_elements(p_locations) AS elem
         WHERE pg_catalog.jsonb_typeof(elem) = 'object'
           AND elem ->> 'locationType' = 'shipping_zone'
-          AND NULLIF(elem ->> 'shippingZoneId', '') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          AND pg_catalog.regexp_replace(COALESCE(elem ->> 'shippingZoneId', ''), '-', '', 'g') ~* '^[0-9a-f]{32}$'
       )
     ORDER BY z.id
     FOR KEY SHARE;
@@ -813,6 +817,9 @@ BEGIN
         ELSE NULL
       END;
       v_country := NULLIF(pg_catalog.upper(pg_catalog.btrim(COALESCE(v_loc ->> 'countryCode', ''))), '');
+      IF v_country = 'UK' THEN
+        v_country := 'GB';
+      END IF;
       v_subdivision := NULLIF(pg_catalog.upper(pg_catalog.btrim(COALESCE(v_loc ->> 'subdivisionCode', ''))), '');
 
       INSERT INTO public.pay_on_delivery_locations (
@@ -1058,6 +1065,7 @@ BEGIN
      AND OLD.ad_tracking IS NOT DISTINCT FROM NEW.ad_tracking
      AND OLD.delivery_method IS NOT DISTINCT FROM NEW.delivery_method
      AND OLD.shipping_address IS NOT DISTINCT FROM NEW.shipping_address
+     AND (OLD.shipping_provider = 'MERCHANT_PICKUP') IS NOT DISTINCT FROM (NEW.shipping_provider = 'MERCHANT_PICKUP')
      AND (
        OLD.shipping_rate_id IS NOT DISTINCT FROM NEW.shipping_rate_id
        OR (OLD.shipping_rate_id IS NOT NULL AND NEW.shipping_rate_id IS NULL)
@@ -1076,5 +1084,5 @@ REVOKE ALL ON FUNCTION private.enforce_order_pay_on_delivery_catalog_rules()
 
 DROP TRIGGER IF EXISTS orders_enforce_pay_on_delivery_catalog_rules ON public.orders;
 CREATE TRIGGER orders_enforce_pay_on_delivery_catalog_rules
-  AFTER INSERT OR UPDATE OF merchant_id, payment_method, discount_amount, currency, ad_tracking, delivery_method, shipping_address, shipping_rate_id ON public.orders
+  AFTER INSERT OR UPDATE OF merchant_id, payment_method, discount_amount, currency, ad_tracking, delivery_method, shipping_address, shipping_provider, shipping_rate_id ON public.orders
   FOR EACH ROW EXECUTE FUNCTION private.enforce_order_pay_on_delivery_catalog_rules();

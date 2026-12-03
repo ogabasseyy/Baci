@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
 
     const anonClient = createAnonClient();
     let resolvedCountryCode =
-      destination?.countryCode ??
+      normalizePayOnDeliveryCountryCode(destination?.countryCode) ??
       normalizePayOnDeliveryCountryCode(destination?.country) ??
       null;
     if (destination && !resolvedCountryCode && destination.state) {
@@ -128,7 +128,11 @@ export async function POST(request: NextRequest) {
         p_discount_amount: discountAmount,
         ...(destination
           ? {
-              p_delivery_method: destination.deliveryMethod ?? null,
+              p_delivery_method:
+                destination.deliveryMethod ??
+                (!resolvedCountryCode && !resolvedSubdivisionCode
+                  ? 'door'
+                  : null),
               p_country_code: resolvedCountryCode,
               p_subdivision_code: resolvedSubdivisionCode,
             }

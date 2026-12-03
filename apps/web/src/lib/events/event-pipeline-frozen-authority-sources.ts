@@ -138,7 +138,7 @@ export const eventPipelineFrozenRoutes = {
   // persistence via persistInvoiceBillingCompany (normal caller RLS client, no
   // service-role, notification, credential, or event-dispatch authority).
   'apps/web/src/app/api/orders/route.ts':
-    'fa3631fdde0e761cbdefdce1cbe4231a813c383f804e800c9dbb4bf27c31e416',
+    '41c205401af6055ce57cba933632bc6ef865db03e376807ff6565bedb84fca87',
   // Juicyway webhook settlement changed in the merchant-wallet feature. Bind
   // reviewed bytes to a content receipt so inherited-authority checks stay
   // squash-safe after merge.

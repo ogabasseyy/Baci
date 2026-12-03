@@ -17,7 +17,8 @@ interface BlogLegacyContentProps {
 /**
  * Renders sanitized legacy/HTML blog content using the resolved storefront
  * theme, optionally interleaving spaced `DeferredAdUnit` slots at balanced
- * top-level `</p>` boundaries with height-locked shells (`0.00` CLS).
+ * top-level `</p>` boundaries inside height-locked `AdSlotShell` containers to
+ * prevent ad-activation layout shift.
  */
 export function BlogLegacyContent({
   html = '',

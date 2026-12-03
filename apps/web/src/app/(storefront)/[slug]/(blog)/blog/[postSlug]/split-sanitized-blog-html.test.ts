@@ -60,14 +60,20 @@ describe('prepareSanitizedBlogHtmlHeadings', () => {
     ]);
   });
 
-  it('decodes hex and decimal numeric HTML entities cleanly before generating heading ids and ToC labels', () => {
-    const raw = sanitizeForSafeHtml('<h2>Don&#x27;t &amp; Won&#39;t Fail</h2>');
+  it('decodes hex, decimal, and named typography HTML entities and slugifies pre-existing heading ids', () => {
+    const raw = sanitizeForSafeHtml(
+      '<h2 id="Custom ID With Spaces!">Don&#x27;t &mdash; Won&#39;t Fail&hellip;</h2>'
+    );
     const { headings, html } = prepareSanitizedBlogHtmlHeadings(raw);
 
     expect(headings).toEqual([
-      { id: 'dont-wont-fail', level: 2, text: "Don't & Won't Fail" },
+      {
+        id: 'custom-id-with-spaces',
+        level: 2,
+        text: "Don't — Won't Fail…",
+      },
     ]);
-    expect(html).toContain('id="dont-wont-fail"');
+    expect(html).toContain('id="custom-id-with-spaces"');
   });
 
   it('preserves injected heading ids and scroll-mt-24 across ad-split re-sanitization', () => {

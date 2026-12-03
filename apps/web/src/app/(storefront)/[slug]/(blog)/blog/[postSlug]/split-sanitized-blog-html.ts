@@ -91,7 +91,7 @@ export function prepareSanitizedBlogHtmlHeadings(
     const existingId =
       parsedAttrs.find((attr) => attr.name === 'id')?.value.trim() ?? '';
     const resolvedId = existingId
-      ? uniqueHeadingId(existingId, usedIds)
+      ? uniqueHeadingId(generateHeadingId(existingId), usedIds)
       : uniqueHeadingId(generateHeadingId(text), usedIds);
 
     headings.push({ id: resolvedId, level, text });

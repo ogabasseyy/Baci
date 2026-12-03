@@ -65,6 +65,9 @@ describe('live standings fanout', () => {
       isCurrentCustomer: true,
     });
     expect(load.mock.calls.filter(([p]) => p === 'standings')).toHaveLength(1);
+    control.deletedCustomerIds = ['c100'];
+    await expect(read('c100')).rejects.toMatchObject({ status: 403 });
+    control.deletedCustomerIds = [];
     control.blockedCustomerKeys = ['event:c100'];
     await expect(read('c100')).rejects.toMatchObject({ status: 403 });
   });

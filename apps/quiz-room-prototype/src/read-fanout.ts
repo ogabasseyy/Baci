@@ -97,7 +97,8 @@ export async function readLiveFanout(options: {
     );
   if (
     state.isTesterRevoked(eventId, userId) ||
-    control.blockedCustomerKeys.includes(`${eventId}:${customerId}`)
+    state.isCustomerDeleted(customerId) ||
+    state.isCustomerBlocked(eventId, customerId)
   )
     throw new QuizRoomError('QZ031', 'not_authorized', 403);
   const key = JSON.stringify([

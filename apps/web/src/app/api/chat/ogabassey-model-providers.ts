@@ -8,6 +8,9 @@ import type {
 
 export const OGABASSEY_OPENAI_MODEL_ID = 'gpt-6-luna';
 
+const OPENAI_API_BASE_URL = 'https://api.openai.com/v1';
+const OPENAI_FAILOVER_STATUSES = new Set([401, 403, 404, 408, 429]);
+
 export const OGABASSEY_NEGOTIATION =
   /\b(?:negotiat\w*|discount\w*|haggl\w*|(?:last|final)\s+price|(?:reduce|lower)\s+(?:the\s+|your\s+)?(?:price|cost)|bargain|deal)\b/i;
 
@@ -70,19 +73,74 @@ export function buildOgabasseyModelProviderOptions(
   };
 }
 
+function createOpenAIFailoverFetch(backupKey: string): typeof fetch {
+  // Provider instances are created per operation. Stay on the working key
+  // for subsequent Responses tool steps without changing other chat turns.
+  let useBackup = false;
+
+  return async (url, init) => {
+    // The SDK also supports a custom OPENAI_BASE_URL. Keep the backup
+    // credential on the official OpenAI API, even if the primary uses a proxy.
+    if (!String(url).startsWith(`${OPENAI_API_BASE_URL}/`)) {
+      return fetch(url, init);
+    }
+
+    const sendWithBackup = () => {
+      const headers = new Headers(init?.headers);
+      headers.set('Authorization', `Bearer ${backupKey}`);
+      return fetch(url, { ...init, headers });
+    };
+
+    if (useBackup) return sendWithBackup();
+
+    const response = await fetch(url, init);
+    const canFailOver =
+      OPENAI_FAILOVER_STATUSES.has(response.status) || response.status >= 500;
+    if (!canFailOver || init?.signal?.aborted) return response;
+
+    // The SDK sends a reusable JSON body. Retry the same request once, within
+    // its original deadline, before the SDK consumes the failed response.
+    void response.body?.cancel().catch(() => undefined);
+    const backupResponse = await sendWithBackup();
+    if (backupResponse.ok) {
+      useBackup = true;
+      console.info('[ogabassey-openai] switched to backup key', {
+        primaryStatus: response.status,
+      });
+    }
+    return backupResponse;
+  };
+}
+
 export function createOgabasseyOpenAIProvider(
-  apiKey?: string
+  apiKey?: string,
+  { allowOpenAIBackup = true }: { allowOpenAIBackup?: boolean } = {}
 ): OpenAIProvider | null {
-  const resolvedKey = (apiKey ?? process.env.OPENAI_API_KEY)?.trim();
-  if (!resolvedKey) return null;
-  return createOpenAI({ apiKey: resolvedKey });
+  const primaryKey = (apiKey ?? process.env.OPENAI_API_KEY)?.trim();
+  const backupKey =
+    allowOpenAIBackup && apiKey === undefined
+      ? process.env.OPENAI_API_KEY_BACKUP?.trim()
+      : undefined;
+
+  if (!primaryKey) {
+    return backupKey
+      ? createOpenAI({ apiKey: backupKey, baseURL: OPENAI_API_BASE_URL })
+      : null;
+  }
+
+  return createOpenAI({
+    apiKey: primaryKey,
+    ...(backupKey && backupKey !== primaryKey
+      ? { fetch: createOpenAIFailoverFetch(backupKey) }
+      : {}),
+  });
 }
 
 export function getOgabasseyPreferredProviders(
-  options: { includeDeepSeek?: boolean } = {}
+  options: { includeDeepSeek?: boolean; allowOpenAIBackup?: boolean } = {}
 ): TextProvider[] {
   const providers: TextProvider[] = [];
-  const openaiProvider = createOgabasseyOpenAIProvider();
+  const openaiProvider = createOgabasseyOpenAIProvider(undefined, options);
   // Intentionally require Meta-scoped META_MODEL_API_KEY rather than Meta's
   // generic doc name (MODEL_API_KEY) so multi-provider deployments cannot
   // silently route an unrelated vendor's MODEL_API_KEY to https://api.meta.ai/v1.

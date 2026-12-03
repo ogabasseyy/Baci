@@ -4,7 +4,8 @@ import type {
   PayOnDeliveryRule,
   PayOnDeliverySettings,
 } from '@baci/shared/contracts';
-import { AlertTriangle, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
+import { ChevronDown, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,7 +22,6 @@ interface PodRulesListProps {
   rules: PayOnDeliveryRule[];
   busy: boolean;
   onAddRule: () => void;
-  onAllowAllProducts: () => void;
   onEditRule: (rule: PayOnDeliveryRule) => void;
   onToggleRule: (rule: PayOnDeliveryRule, nextActive: boolean) => void;
   onDeleteRule: (rule: PayOnDeliveryRule) => void;
@@ -31,11 +31,14 @@ const TARGET_TYPE_LABELS: Record<PayOnDeliveryRule['targetType'], string> = {
   all: 'All products',
   product: 'Product',
   brand: 'Brand',
-  category: 'Category (+ subcategories)',
+  category: 'Category',
 };
 
+const PRESSABLE_CLASS =
+  'transition-[transform,background-color,border-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100';
+
 function formatBounds(rule: PayOnDeliveryRule, currency: string): string {
-  if (rule.effect === 'deny') return 'Always denies POD';
+  if (rule.effect === 'deny') return 'Excluded from Pay on Delivery';
   if (rule.minimumProductSubtotal && rule.maximumProductSubtotal) {
     return `${currency} ${Number(rule.minimumProductSubtotal).toLocaleString()} – ${Number(rule.maximumProductSubtotal).toLocaleString()}`;
   }
@@ -48,159 +51,168 @@ function formatBounds(rule: PayOnDeliveryRule, currency: string): string {
   return 'Uses store limits';
 }
 
+function hasAdvancedRules(rules: PayOnDeliveryRule[]): boolean {
+  return rules.some(
+    (rule) =>
+      rule.effect === 'deny' ||
+      rule.targetType === 'product' ||
+      rule.targetType === 'category' ||
+      Boolean(rule.minimumProductSubtotal || rule.maximumProductSubtotal) ||
+      !rule.isTargetValid
+  );
+}
+
 export function PodRulesList({
   settings,
   rules,
   busy,
   onAddRule,
-  onAllowAllProducts,
   onEditRule,
   onToggleRule,
   onDeleteRule,
 }: PodRulesListProps) {
-  const showEmptyAllowBanner =
-    settings.masterEnabled && settings.activeAllowRuleCount === 0;
+  const [expanded, setExpanded] = useState(
+    () => rules.length > 0 && hasAdvancedRules(rules)
+  );
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="pb-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <CardTitle>Catalog Eligibility Rules</CardTitle>
-            <CardDescription>
-              Precedence: <strong>Product</strong> → <strong>Brand</strong> →{' '}
-              <strong>Deepest Category</strong> (includes subcategories) →{' '}
-              <strong>All products</strong>. More-specific rules override
-              broader ones; unmatched items require online payment.
-            </CardDescription>
-          </div>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((prev) => !prev)}
+            className="flex items-center gap-2 text-left group"
+          >
+            <ChevronDown
+              className={`size-4 text-muted-foreground shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
+                expanded ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+            <div>
+              <CardTitle className="text-base">
+                Rules &amp; exceptions ({rules.length})
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Specific product rules override brand and category rules.
+              </CardDescription>
+            </div>
+          </button>
           <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={onAddRule}
             disabled={busy}
-            className="shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+            className={`shrink-0 self-start sm:self-auto ${PRESSABLE_CLASS}`}
           >
-            <Plus className="size-4 mr-1.5" aria-hidden="true" />
+            <Plus className="size-3.5 mr-1.5" aria-hidden="true" />
             Add rule
           </Button>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4">
-        {showEmptyAllowBanner && (
-          <div
-            role="status"
-            className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-          >
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle
-                className="size-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
-                aria-hidden="true"
-              />
-              <div>
-                <p className="text-sm font-medium text-amber-950 dark:text-amber-100">
-                  Pay on Delivery is turned on, but no products are eligible yet
-                </p>
-                <p className="text-xs text-amber-900/80 dark:text-amber-200/80 mt-0.5">
-                  Add an Allow rule for specific devices, brands, or categories
-                  — or allow all products store-wide.
-                </p>
-              </div>
+
+      {expanded && (
+        <CardContent className="space-y-3 pt-1">
+          {rules.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border p-6 text-center space-y-1">
+              <p className="text-sm font-medium">No rules yet</p>
+              <p className="text-xs text-muted-foreground">
+                Pick a brand above or click &ldquo;Add rule&rdquo; to set
+                category, product, or exclusion rules.
+              </p>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onAllowAllProducts}
-              disabled={busy}
-              className="shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
-            >
-              Allow all products
-            </Button>
-          </div>
-        )}
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {rules.map((rule) => {
+                const displayLabel =
+                  rule.targetType === 'all'
+                    ? 'All products'
+                    : rule.targetLabel || 'Unknown target';
+                return (
+                  <li
+                    key={rule.id}
+                    className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge
+                          variant="outline"
+                          className={
+                            rule.effect === 'allow'
+                              ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'border-destructive/35 bg-destructive/15 text-destructive'
+                          }
+                        >
+                          {rule.effect === 'allow' ? 'Allow' : 'Exclude'}
+                        </Badge>
+                        {rule.targetType !== 'all' && (
+                          <Badge variant="secondary">
+                            {TARGET_TYPE_LABELS[rule.targetType]}
+                          </Badge>
+                        )}
+                        <span className="font-medium text-sm truncate">
+                          {displayLabel}
+                        </span>
+                        {!rule.isTargetValid && (
+                          <Badge
+                            variant="outline"
+                            className="border-amber-400 text-amber-700 dark:text-amber-300 gap-1"
+                          >
+                            <ShieldAlert
+                              className="size-3"
+                              aria-hidden="true"
+                            />
+                            Target inactive
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {formatBounds(rule, settings.currency)}
+                      </p>
+                    </div>
 
-        {rules.length === 0 ? (
-          <div className="rounded-lg border border-dashed p-8 text-center space-y-2">
-            <p className="text-sm font-medium">No eligibility rules yet</p>
-            <p className="text-xs text-muted-foreground max-w-md mx-auto">
-              Start by allowing a brand (e.g., Tecno), a category (e.g.,
-              Accessories), or a single device. Mixed carts will automatically
-              group into Pay on Delivery and Online items on the Cart page.
-            </p>
-          </div>
-        ) : (
-          <ul className="divide-y divide-border rounded-lg border">
-            {rules.map((rule) => (
-              <li
-                key={rule.id}
-                className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Badge
-                      variant={
-                        rule.effect === 'allow' ? 'default' : 'destructive'
-                      }
-                    >
-                      {rule.effect === 'allow' ? 'Allow' : 'Deny'}
-                    </Badge>
-                    <Badge variant="secondary">
-                      {TARGET_TYPE_LABELS[rule.targetType]}
-                    </Badge>
-                    <span className="font-medium text-sm truncate">
-                      {rule.targetLabel || 'All products'}
-                    </span>
-                    {!rule.isTargetValid && (
-                      <Badge
-                        variant="outline"
-                        className="text-amber-700 border-amber-400"
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Switch
+                        aria-label={`Toggle rule for ${displayLabel}`}
+                        checked={rule.active}
+                        disabled={busy || (!rule.active && !rule.isTargetValid)}
+                        onCheckedChange={(checked) =>
+                          onToggleRule(rule, checked)
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={busy}
+                        aria-label={`Edit rule for ${displayLabel}`}
+                        onClick={() => onEditRule(rule)}
+                        className={PRESSABLE_CLASS}
                       >
-                        <ShieldAlert
-                          className="size-3 mr-1"
-                          aria-hidden="true"
-                        />
-                        Target inactive
-                      </Badge>
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {formatBounds(rule, settings.currency)}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <Switch
-                    aria-label={`Toggle rule for ${rule.targetLabel || 'All products'}`}
-                    checked={rule.active}
-                    disabled={busy || (!rule.active && !rule.isTargetValid)}
-                    onCheckedChange={(checked) => onToggleRule(rule, checked)}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Edit rule for ${rule.targetLabel || 'All products'}`}
-                    onClick={() => onEditRule(rule)}
-                    disabled={busy}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Delete rule for ${rule.targetLabel || 'All products'}`}
-                    onClick={() => onDeleteRule(rule)}
-                    disabled={busy}
-                  >
-                    <Trash2 className="size-4 text-destructive" />
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={busy}
+                        aria-label={`Delete rule for ${displayLabel}`}
+                        onClick={() => onDeleteRule(rule)}
+                        className={`text-destructive hover:text-destructive ${PRESSABLE_CLASS}`}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      )}
     </Card>
   );
 }

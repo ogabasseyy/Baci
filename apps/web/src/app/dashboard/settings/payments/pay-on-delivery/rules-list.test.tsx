@@ -45,36 +45,31 @@ const INACTIVE_TARGET_RULE: PayOnDeliveryRule = {
 };
 
 describe('PodRulesList', () => {
-  it('shows empty state and allow-all banner when enabled with zero active allow rules', () => {
+  it('starts collapsed when empty and expands on click to show empty state', () => {
     const onAddRule = vi.fn();
-    const onAllowAllProducts = vi.fn();
     render(
       <PodRulesList
         settings={SETTINGS}
         rules={[]}
         busy={false}
         onAddRule={onAddRule}
-        onAllowAllProducts={onAllowAllProducts}
         onEditRule={vi.fn()}
         onToggleRule={vi.fn()}
         onDeleteRule={vi.fn()}
       />
     );
 
-    expect(
-      screen.getByText(/no products are eligible yet/i)
-    ).toBeInTheDocument();
-    expect(screen.getByText(/no eligibility rules yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no rules yet/i)).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /rules & exceptions \(0\)/i })
+    );
+    expect(screen.getByText(/no rules yet/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /add rule/i }));
-    fireEvent.click(
-      screen.getByRole('button', { name: /allow all products/i })
-    );
     expect(onAddRule).toHaveBeenCalledTimes(1);
-    expect(onAllowAllProducts).toHaveBeenCalledTimes(1);
   });
 
-  it('renders rule badges, disables re-enabling invalid targets, and invokes edit/toggle/delete callbacks', () => {
+  it('auto-expands when exclusions or custom limits exist and invokes edit/toggle/delete callbacks', () => {
     const onEditRule = vi.fn();
     const onToggleRule = vi.fn();
     const onDeleteRule = vi.fn();
@@ -85,7 +80,6 @@ describe('PodRulesList', () => {
         rules={[BRAND_RULE, INACTIVE_TARGET_RULE]}
         busy={false}
         onAddRule={vi.fn()}
-        onAllowAllProducts={vi.fn()}
         onEditRule={onEditRule}
         onToggleRule={onToggleRule}
         onDeleteRule={onDeleteRule}
@@ -93,7 +87,11 @@ describe('PodRulesList', () => {
     );
 
     expect(screen.getByText('Tecno')).toBeInTheDocument();
-    expect(screen.getByText(/always denies pod/i)).toBeInTheDocument();
+    expect(screen.getByText('Allow')).toBeInTheDocument();
+    expect(screen.getByText('Exclude')).toBeInTheDocument();
+    expect(
+      screen.getByText(/excluded from pay on delivery/i)
+    ).toBeInTheDocument();
     expect(screen.getByText(/target inactive/i)).toBeInTheDocument();
     expect(
       screen.getByRole('switch', { name: /toggle rule for archived phone/i })

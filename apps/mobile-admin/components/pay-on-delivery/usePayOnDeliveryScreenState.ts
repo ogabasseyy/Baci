@@ -4,6 +4,7 @@ import {
   type PayOnDeliveryLocationMode,
   type PayOnDeliveryManagementState,
   type PayOnDeliveryRule,
+  type PayOnDeliverySelectorItem,
   validatePayOnDeliverySubtotalBoundsInput,
 } from '@baci/shared/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,6 +17,7 @@ import {
   saveMobilePodSettings,
   upsertMobilePodRule,
 } from './pod-admin-api';
+import { buildMobilePodSettingsPatch } from './pod-summary';
 import type { PayOnDeliveryRuleSubmitInput } from './usePayOnDeliveryRuleEditorState';
 
 export function usePayOnDeliveryScreenState(merchantId: string) {
@@ -81,13 +83,49 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
         setEditingRule(refreshed);
       }
     }
-  }, [state, editingRule]);
+  }, [state, editingRule, merchantId]);
 
   const applyState = (next: PayOnDeliveryManagementState) => {
     queryClient.setQueryData(['pod-policy', merchantId], next);
     void queryClient.invalidateQueries({
       queryKey: ['payment-settings', merchantId],
     });
+  };
+
+  const runMutation = async (
+    task: () => Promise<PayOnDeliveryManagementState>,
+    errorTitle: string
+  ) => {
+    setBusy(true);
+    try {
+      applyState(await task());
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      return true;
+    } catch (error) {
+      void refetch();
+      Alert.alert(
+        errorTitle,
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleMaster = async (nextEnabled: boolean) => {
+    if (!state || !merchantId) return;
+    setEnabled(nextEnabled);
+    const ok = await runMutation(
+      () =>
+        saveMobilePodSettings(
+          buildMobilePodSettingsPatch(merchantId, state, {
+            enabled: nextEnabled,
+          })
+        ),
+      'Could not update Pay on Delivery'
+    );
+    if (!ok) setEnabled(state.settings.masterEnabled);
   };
 
   const handleSaveSettings = async () => {
@@ -97,34 +135,27 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
       maxSubtotal
     );
     if (!bounds.ok) {
-      if (bounds.code === 'MAXIMUM_BELOW_MINIMUM') {
-        Alert.alert('Invalid bounds', bounds.message);
-      } else {
-        Alert.alert('Invalid amount', 'Enter a valid non-negative subtotal.');
-      }
+      Alert.alert(
+        bounds.code === 'MAXIMUM_BELOW_MINIMUM'
+          ? 'Invalid bounds'
+          : 'Invalid amount',
+        bounds.code === 'MAXIMUM_BELOW_MINIMUM'
+          ? bounds.message
+          : 'Enter a valid non-negative subtotal.'
+      );
       return;
     }
-    setBusy(true);
-    try {
-      const updated = await saveMobilePodSettings({
-        merchantId,
-        expectedSettingsVersion: state.settings.settingsVersion,
-        enabled,
-        minimumProductSubtotal: bounds.minimumProductSubtotal,
-        maximumProductSubtotal: bounds.maximumProductSubtotal,
-        currency: state.settings.currency,
-      });
-      applyState(updated);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (error) {
-      void refetch();
-      Alert.alert(
-        'Could not save settings',
-        error instanceof Error ? error.message : 'Please try again.'
-      );
-    } finally {
-      setBusy(false);
-    }
+    await runMutation(
+      () =>
+        saveMobilePodSettings(
+          buildMobilePodSettingsPatch(merchantId, state, {
+            enabled,
+            minimumProductSubtotal: bounds.minimumProductSubtotal,
+            maximumProductSubtotal: bounds.maximumProductSubtotal,
+          })
+        ),
+      'Could not save settings'
+    );
   };
 
   const handleSaveLocations = async (input: {
@@ -132,58 +163,72 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     locations: PayOnDeliveryLocationInput[];
   }) => {
     if (!state || !merchantId) return;
-    setBusy(true);
-    try {
-      const updated = await saveMobilePodSettings({
-        merchantId,
-        expectedSettingsVersion: state.settings.settingsVersion,
-        enabled: state.settings.masterEnabled,
-        minimumProductSubtotal: state.settings.minimumProductSubtotal,
-        maximumProductSubtotal: state.settings.maximumProductSubtotal,
-        currency: state.settings.currency,
-        locationMode: input.locationMode,
-        locations: input.locations,
-      });
-      applyState(updated);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (error) {
-      void refetch();
-      Alert.alert(
-        'Could not save locations',
-        error instanceof Error ? error.message : 'Please try again.'
-      );
-    } finally {
-      setBusy(false);
-    }
+    await runMutation(
+      () =>
+        saveMobilePodSettings(
+          buildMobilePodSettingsPatch(merchantId, state, input)
+        ),
+      'Could not save locations'
+    );
   };
 
   const handleUpsertRule = async (input: PayOnDeliveryRuleSubmitInput) => {
     if (!state || !merchantId) return;
-    setBusy(true);
-    try {
-      const updated = await upsertMobilePodRule({
-        merchantId,
-        expectedSettingsVersion: state.settings.settingsVersion,
-        ...input,
-      });
-      applyState(updated);
+    const ok = await runMutation(
+      () =>
+        upsertMobilePodRule({
+          merchantId,
+          expectedSettingsVersion: state.settings.settingsVersion,
+          ...input,
+        }),
+      'Could not save rule'
+    );
+    if (ok) {
       setEditorOpen(false);
       setEditingRule(null);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (error) {
-      void refetch();
-      Alert.alert(
-        'Could not save rule',
-        error instanceof Error ? error.message : 'Please try again.'
-      );
-    } finally {
-      setBusy(false);
     }
   };
 
   const handleAllowAllProducts = async () => {
     if (!state) return;
     await handleUpsertRule(buildAllowAllPayOnDeliveryRuleInput(state.rules));
+  };
+
+  const handleSwitchToSelectedOnly = async (
+    allowAllRule: PayOnDeliveryRule
+  ) => {
+    if (!state || !merchantId) return;
+    await runMutation(
+      () =>
+        deleteMobilePodRule({
+          merchantId,
+          ruleId: allowAllRule.id,
+          expectedSettingsVersion: state.settings.settingsVersion,
+          expectedRowVersion: allowAllRule.rowVersion,
+        }),
+      'Could not update products'
+    );
+  };
+
+  const handleToggleBrandAllow = async (
+    brand: PayOnDeliverySelectorItem,
+    existingRule: PayOnDeliveryRule | null
+  ) => {
+    if (!state || !merchantId) return;
+    if (existingRule?.active) {
+      await handleSwitchToSelectedOnly(existingRule);
+      return;
+    }
+    await handleUpsertRule({
+      ruleId: existingRule?.id ?? null,
+      expectedRowVersion: existingRule?.rowVersion ?? 0,
+      targetType: 'brand',
+      targetId: brand.id,
+      effect: 'allow',
+      minimumProductSubtotal: existingRule?.minimumProductSubtotal ?? null,
+      maximumProductSubtotal: existingRule?.maximumProductSubtotal ?? null,
+      active: true,
+    });
   };
 
   const handleDeleteRule = (rule: PayOnDeliveryRule) => {
@@ -196,29 +241,34 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: async () => {
-            setBusy(true);
-            try {
-              const updated = await deleteMobilePodRule({
-                merchantId,
-                ruleId: rule.id,
-                expectedSettingsVersion: state.settings.settingsVersion,
-                expectedRowVersion: rule.rowVersion,
-              });
-              applyState(updated);
-            } catch (error) {
-              void refetch();
-              Alert.alert(
-                'Delete failed',
-                error instanceof Error ? error.message : 'Please try again.'
-              );
-            } finally {
-              setBusy(false);
-            }
+          onPress: () => {
+            void runMutation(
+              () =>
+                deleteMobilePodRule({
+                  merchantId,
+                  ruleId: rule.id,
+                  expectedSettingsVersion: state.settings.settingsVersion,
+                  expectedRowVersion: rule.rowVersion,
+                }),
+              'Delete failed'
+            );
           },
         },
       ]
     );
+  };
+
+  const openNewRule = () => {
+    setEditingRule(null);
+    setEditorOpen(true);
+  };
+  const openEditRule = (rule: PayOnDeliveryRule) => {
+    setEditingRule(rule);
+    setEditorOpen(true);
+  };
+  const closeEditor = () => {
+    setEditorOpen(false);
+    setEditingRule(null);
   };
 
   return {
@@ -235,21 +285,15 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     busy,
     editorOpen,
     editingRule,
-    openNewRule: () => {
-      setEditingRule(null);
-      setEditorOpen(true);
-    },
-    openEditRule: (rule: PayOnDeliveryRule) => {
-      setEditingRule(rule);
-      setEditorOpen(true);
-    },
-    closeEditor: () => {
-      setEditorOpen(false);
-      setEditingRule(null);
-    },
+    openNewRule,
+    openEditRule,
+    closeEditor,
+    handleToggleMaster,
     handleSaveSettings,
     handleSaveLocations,
     handleAllowAllProducts,
+    handleSwitchToSelectedOnly,
+    handleToggleBrandAllow,
     handleUpsertRule,
     handleDeleteRule,
   };

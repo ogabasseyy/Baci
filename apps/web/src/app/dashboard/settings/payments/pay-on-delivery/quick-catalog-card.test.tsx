@@ -1,0 +1,116 @@
+import type { PayOnDeliveryManagementState } from '@baci/shared/contracts';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  searchPodTargets: vi.fn(),
+}));
+
+vi.mock('./pod-api', () => ({
+  searchPodTargets: mocks.searchPodTargets,
+}));
+
+import { PodQuickCatalogCard } from './quick-catalog-card';
+
+const BASE_STATE: PayOnDeliveryManagementState = {
+  settings: {
+    masterEnabled: true,
+    currency: 'NGN',
+    locationMode: 'all',
+    minimumProductSubtotal: null,
+    maximumProductSubtotal: null,
+    settingsVersion: 2,
+    activeAllowRuleCount: 0,
+  },
+  locations: [],
+  shippingZones: [],
+  merchantCountryCode: 'NG',
+  rules: [],
+};
+
+describe('PodQuickCatalogCard', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.searchPodTargets.mockResolvedValue([
+      { id: 'brand-tecno', label: 'Tecno', subtitle: null, isActive: true },
+      { id: 'brand-samsung', label: 'Samsung', subtitle: null, isActive: true },
+    ]);
+  });
+
+  it('lets merchants allow Tecno in one click without opening a modal', async () => {
+    const onToggleBrandAllow = vi.fn();
+    render(
+      <PodQuickCatalogCard
+        merchantId="merchant-1"
+        state={BASE_STATE}
+        busy={false}
+        onAllowAllProducts={vi.fn()}
+        onSwitchToSelectedOnly={vi.fn()}
+        onToggleBrandAllow={onToggleBrandAllow}
+        onOpenRuleEditor={vi.fn()}
+      />
+    );
+
+    const tecnoChip = await screen.findByRole('button', { name: 'Tecno' });
+    expect(tecnoChip).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(tecnoChip);
+
+    expect(onToggleBrandAllow).toHaveBeenCalledWith(
+      { id: 'brand-tecno', label: 'Tecno', subtitle: null, isActive: true },
+      null
+    );
+  });
+
+  it('switches cleanly between All products and Selected only modes', async () => {
+    const onAllowAllProducts = vi.fn();
+    const onSwitchToSelectedOnly = vi.fn();
+    const allowAllRule = {
+      id: 'rule-all',
+      targetType: 'all' as const,
+      targetId: null,
+      targetLabel: 'All products',
+      isTargetValid: true,
+      effect: 'allow' as const,
+      minimumProductSubtotal: null,
+      maximumProductSubtotal: null,
+      active: true,
+      rowVersion: 1,
+      updatedAt: '2026-12-03T00:00:00Z',
+    };
+
+    const { rerender } = render(
+      <PodQuickCatalogCard
+        merchantId="merchant-1"
+        state={BASE_STATE}
+        busy={false}
+        onAllowAllProducts={onAllowAllProducts}
+        onSwitchToSelectedOnly={onSwitchToSelectedOnly}
+        onToggleBrandAllow={vi.fn()}
+        onOpenRuleEditor={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'All products' }));
+    expect(onAllowAllProducts).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <PodQuickCatalogCard
+        merchantId="merchant-1"
+        state={{ ...BASE_STATE, rules: [allowAllRule] }}
+        busy={false}
+        onAllowAllProducts={onAllowAllProducts}
+        onSwitchToSelectedOnly={onSwitchToSelectedOnly}
+        onToggleBrandAllow={vi.fn()}
+        onOpenRuleEditor={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/all products in your catalog qualify/i)
+      ).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Selected only' }));
+    expect(onSwitchToSelectedOnly).toHaveBeenCalledWith(allowAllRule);
+  });
+});

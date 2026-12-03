@@ -3,6 +3,13 @@ import { Pressable, Switch, Text, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 import { payOnDeliveryScreenStyles as styles } from './pay-on-delivery-screen.styles';
 
+const TARGET_LABELS: Record<PayOnDeliveryRule['targetType'], string> = {
+  all: 'All products',
+  brand: 'Brand',
+  category: 'Category',
+  product: 'Product',
+};
+
 export function PayOnDeliveryRuleCard({
   rule,
   busy,
@@ -17,7 +24,11 @@ export function PayOnDeliveryRuleCard({
   onDelete: (rule: PayOnDeliveryRule) => void;
 }) {
   const { colors, shadows } = useTheme();
-  const label = rule.targetLabel || 'All products';
+  const label =
+    rule.targetType === 'all'
+      ? 'All products'
+      : rule.targetLabel || 'Unknown target';
+  const isAllow = rule.effect === 'allow';
 
   return (
     <View
@@ -28,10 +39,36 @@ export function PayOnDeliveryRuleCard({
       ]}
     >
       <View style={styles.rowBetween}>
-        <View style={styles.flex1}>
+        <View style={[styles.flex1, { gap: 6 }]}>
+          <View style={styles.badgeRow}>
+            <View
+              style={[
+                styles.statusPill,
+                {
+                  backgroundColor: isAllow
+                    ? colors.successLight
+                    : colors.errorLight,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  color: isAllow ? colors.success : colors.notification,
+                  fontSize: 11,
+                  fontWeight: '700',
+                }}
+              >
+                {isAllow ? 'Allow' : 'Exclude'}
+              </Text>
+            </View>
+            {rule.targetType !== 'all' && (
+              <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                {TARGET_LABELS[rule.targetType]}
+              </Text>
+            )}
+          </View>
           <Text style={[styles.ruleTitle, { color: colors.text }]}>
-            {rule.effect === 'allow' ? 'ALLOW' : 'DENY'} ·{' '}
-            {rule.targetType.toUpperCase()} · {label}
+            {label}
           </Text>
           {!rule.isTargetValid && (
             <Text style={{ color: colors.warning, fontSize: 12 }}>

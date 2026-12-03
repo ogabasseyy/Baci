@@ -99,6 +99,9 @@ async function readBoundedBody(
   }
 }
 
+// Some receipts need to reject ambiguous duplicate JSON keys before parsing.
+export { readBoundedBody as readBoundedJumiaPreflightText };
+
 function boundedJsonTree(root: unknown): boolean {
   const pending = [root];
   let nodes = 1;

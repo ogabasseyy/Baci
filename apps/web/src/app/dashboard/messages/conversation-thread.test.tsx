@@ -149,3 +149,78 @@ describe('ConversationThread scrolling', () => {
     expect(window.scrollY).toBe(before);
   });
 });
+
+describe('ConversationThread rich Ekaette attachments', () => {
+  it('renders comparison card, official specs with safe https link, and delivery quote', () => {
+    const richMessage: MerchantInboxMessage = {
+      ...message(10, 'assistant'),
+      text: 'Here is how they compare.',
+      comparisonCard: {
+        title: 'Compare products',
+        items: [
+          {
+            slug: 'iphone-15-pro',
+            name: 'iPhone 15 Pro',
+            brand: 'Apple',
+            priceLabel: '₦1,450,000',
+            availability: 'in_stock',
+            variantSummary: '256GB · New',
+          },
+          {
+            slug: 'samsung-s24-ultra',
+            name: 'Samsung S24 Ultra',
+            brand: 'Samsung',
+            priceLabel: '₦1,350,000',
+            availability: 'out_of_stock',
+          },
+        ],
+      },
+      specHighlights: [
+        {
+          productName: 'iPhone 15 Pro',
+          topic: 'MagSafe support',
+          summary: 'Supports MagSafe up to 15W.',
+          source: 'https://support.apple.com/iphone-15-pro',
+        },
+        {
+          productName: 'Bad Link Device',
+          topic: 'display specifications',
+          summary: '6.1-inch OLED.',
+          source: 'javascript:alert(1)',
+        },
+      ],
+      deliveryQuote: {
+        state: 'Lagos',
+        currency: 'NGN',
+        timelineNote: 'Same-day or next-day delivery within Lagos.',
+        options: [
+          {
+            displayName: 'GIGL Express',
+            price: 4500,
+            currency: 'NGN',
+            deliveryRange: '1-2 business days',
+          },
+        ],
+      },
+    };
+
+    render(<ConversationThread state="ready" messages={[richMessage]} />);
+
+    expect(screen.getByRole('table')).toHaveTextContent('iPhone 15 Pro');
+    expect(screen.getByText('₦1,450,000')).toBeInTheDocument();
+    expect(screen.getByText('256GB · New')).toBeInTheDocument();
+    expect(screen.getByText('Out of stock')).toBeInTheDocument();
+
+    const sourceLinks = screen.getAllByRole('link', { name: 'Source' });
+    expect(sourceLinks).toHaveLength(1);
+    expect(sourceLinks[0]).toHaveAttribute(
+      'href',
+      'https://support.apple.com/iphone-15-pro'
+    );
+    expect(sourceLinks[0]).toHaveAttribute('rel', 'noopener noreferrer');
+
+    expect(screen.getByText('Delivery to Lagos')).toBeInTheDocument();
+    expect(screen.getByText(/GIGL Express/)).toBeInTheDocument();
+    expect(screen.getByText(/4,500/)).toBeInTheDocument();
+  });
+});

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import type { MerchantInboxThreadState } from '@/hooks/use-merchant-inbox';
 import { cn } from '@/lib/utils';
 import type { MerchantInboxMessage } from '@/schemas/merchant-inbox';
+import { EkaetteRichAttachments } from './ekaette-rich-attachments';
 import { formatInboxTime, senderLabel } from './inbox-format';
 
 type ConversationThreadProps = {
@@ -112,6 +113,11 @@ export function ConversationThread({
               >
                 {message.text || 'Attachment or unsupported message'}
               </p>
+              <EkaetteRichAttachments
+                comparisonCard={message.comparisonCard}
+                specHighlights={message.specHighlights}
+                deliveryQuote={message.deliveryQuote}
+              />
             </li>
           );
         })}

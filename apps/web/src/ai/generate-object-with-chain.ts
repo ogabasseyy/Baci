@@ -40,6 +40,13 @@ const DEFAULT_PROVIDER_OPTIONS: ChainProviderOptions = {
   google: { thinkingConfig: { thinkingBudget: 0 } },
 };
 
+export interface ChainTokenUsage {
+  inputTokens?: number;
+  cachedInputTokens?: number;
+  outputTokens?: number;
+  steps?: number;
+}
+
 export interface GenerateObjectWithChainOptions<T> {
   /** In-code validation gate applied to each provider's raw JSON. */
   schema: ZodType<T>;
@@ -74,6 +81,7 @@ export interface GenerateObjectWithChainOptions<T> {
    */
   validate?: (parsed: T, raw: unknown) => string | null;
   onProviderAttempt?: (providerName: string) => void;
+  onUsage?: (providerName: string, usage: ChainTokenUsage) => void;
   onProviderError?: (
     providerName: string,
     error: unknown,
@@ -85,6 +93,50 @@ export interface ChainObjectResult<T> {
   object: T;
   /** Which provider served the completion, e.g. "cerebras:gemma-4-31b". */
   providerName: string;
+  /** Token usage reported by the provider, including prompt-cache hits. */
+  usage?: ChainTokenUsage;
+}
+
+function readPromptCacheKey(
+  providerOptions: Record<string, unknown> | undefined
+): string | undefined {
+  const openai = providerOptions?.openai;
+  if (!openai || typeof openai !== 'object') return undefined;
+  const key = (openai as { promptCacheKey?: unknown }).promptCacheKey;
+  return typeof key === 'string' && key.length > 0 ? key : undefined;
+}
+
+function extractChainUsage(
+  rawUsage: unknown,
+  steps?: number
+): ChainTokenUsage | undefined {
+  if (!rawUsage || typeof rawUsage !== 'object') return undefined;
+  const usage = rawUsage as {
+    inputTokens?: unknown;
+    outputTokens?: unknown;
+    inputTokenDetails?: { cacheReadTokens?: unknown } | null;
+  };
+  const inputTokens =
+    typeof usage.inputTokens === 'number' ? usage.inputTokens : undefined;
+  const cachedInputTokens =
+    typeof usage.inputTokenDetails?.cacheReadTokens === 'number'
+      ? usage.inputTokenDetails.cacheReadTokens
+      : undefined;
+  const outputTokens =
+    typeof usage.outputTokens === 'number' ? usage.outputTokens : undefined;
+  if (
+    inputTokens === undefined &&
+    cachedInputTokens === undefined &&
+    outputTokens === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    ...(inputTokens !== undefined ? { inputTokens } : {}),
+    ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
+    ...(outputTokens !== undefined ? { outputTokens } : {}),
+    ...(steps !== undefined ? { steps } : {}),
+  };
 }
 
 function buildExhaustionError(failures: string[]): Error {
@@ -143,6 +195,7 @@ export async function generateObjectWithChain<T>(
         options.providerOptions ?? DEFAULT_PROVIDER_OPTIONS;
 
       let raw: unknown;
+      let usage: ChainTokenUsage | undefined;
       if (tools) {
         const result = await generateText({
           model: provider.model,
@@ -161,6 +214,10 @@ export async function generateObjectWithChain<T>(
           providerOptions,
         });
         raw = result.output;
+        usage = extractChainUsage(
+          result.totalUsage ?? result.usage,
+          Array.isArray(result.steps) ? result.steps.length : undefined
+        );
       } else {
         const result = await generateObject({
           model: provider.model,
@@ -176,6 +233,29 @@ export async function generateObjectWithChain<T>(
           providerOptions,
         });
         raw = result.object;
+        usage = extractChainUsage(result.usage, 1);
+      }
+
+      if (usage) {
+        options.onUsage?.(provider.name, usage);
+        const promptCacheKey = readPromptCacheKey(providerOptions);
+        if (promptCacheKey) {
+          const cacheHitRate =
+            usage.inputTokens &&
+            usage.inputTokens > 0 &&
+            usage.cachedInputTokens !== undefined
+              ? Number((usage.cachedInputTokens / usage.inputTokens).toFixed(3))
+              : undefined;
+          console.info(
+            'ai_chain_usage',
+            JSON.stringify({
+              provider: provider.name,
+              promptCacheKey,
+              ...usage,
+              ...(cacheHitRate !== undefined ? { cacheHitRate } : {}),
+            })
+          );
+        }
       }
 
       const parsed = options.schema.safeParse(raw);
@@ -193,7 +273,11 @@ export async function generateObjectWithChain<T>(
       }
 
       clearProviderCooldown(provider.name);
-      return { object: parsed.data, providerName: provider.name };
+      return {
+        object: parsed.data,
+        providerName: provider.name,
+        ...(usage ? { usage } : {}),
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       failures.push(`${provider.name}: ${message.slice(0, 200)}`);

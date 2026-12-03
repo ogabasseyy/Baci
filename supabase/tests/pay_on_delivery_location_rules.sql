@@ -253,8 +253,8 @@ BEGIN
   SET CONSTRAINTS ALL DEFERRED;
 
   -- 4e. Merchant store-pickup rate (pickup_station + kind='pickup' rate) bypasses location restrictions
-  INSERT INTO public.merchant_shipping_rates (id, merchant_id, zone_id, name, kind, currency, base_amount, active)
-  VALUES (v_pickup_rate, v_merchant, v_zone_lagos, 'Ikeja Store Pickup', 'pickup', 'NGN', 0, true);
+  INSERT INTO public.merchant_shipping_rates (id, merchant_id, zone_id, name, kind, currency, base_amount, active, pickup_address)
+  VALUES (v_pickup_rate, v_merchant, v_zone_lagos, 'Ikeja Store Pickup', 'pickup', 'NGN', 0, true, jsonb_build_object('label', 'Ikeja Store', 'address', '12 Allen Avenue, Ikeja'));
 
   INSERT INTO public.orders (
     id, merchant_id, order_number, customer_name, customer_email,

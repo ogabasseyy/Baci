@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T05:09:30+00:00",
-  "source_revision": "c81ee82685355112db6fe67c6ef5697f3edd5ea4",
-  "evidence_digest": "1c2695ef8f761cbc3a4bd680a4cd5979d224a7d574901a8f47d12be102619619",
-  "claims_digest": "9b92807ff223ec5f01a628a260adf625b0837d74de712ef5e38eec44db5d3a84",
-  "review_scope": "Source evidence only. Re-reviewed payment configuration and Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after adding merchant-customizable Pay on Delivery location and shipping-zone rules with Store Pickup bypass, preserving full-code storefront MCP and paid-order change evidence from main. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-03T19:11:42+00:00",
+  "source_revision": "8b9f3fbf596725384390762f65478d748da78806",
+  "evidence_digest": "32ed8c5dcd098039b48e4c13172b336589b476c33dec476cb3b226b23497c50f",
+  "claims_digest": "bd89b18e71ec47bac7e5db99342ad16d1cf99cd1ac2a68ee77967d07bffb5a3e",
+  "review_scope": "Source evidence only. Re-reviewed the delivery and fulfillment claim after the mobile admin shipping flow added direct navigation to earlier steps. Confirmed that the new navigation leaves shipment completion and carrier requirements as documented. Prior capability claims and evidence levels are retained.",
   "capabilities": [
     {
       "id": "payments",

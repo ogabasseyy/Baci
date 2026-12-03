@@ -1,9 +1,8 @@
 import {
-  ASSURANCE_LINE_NAME,
   generateReceiptHtml,
+  itemizeReceiptAssurance,
   type ReceiptOrder,
   resolveInvoiceTypeCode,
-  sumAssuranceFeeTotals,
 } from '@baci/shared';
 import { Alert } from 'react-native';
 import type { OrderDetailsRecord } from '@/components/orders/order-details.types';
@@ -131,20 +130,23 @@ export function createOrderDetailsReceiptActions({
         discount_amount: Number(order.discount_amount) || 0,
         fulfillment_details: order.fulfillment_details ?? null,
         is_credit_order: order.is_credit_order ?? false,
-        items: (order.items ?? []).map((item) => ({
-          condition: item.condition,
-          description: item.details ?? null,
-          line_extension_amount: item.line_extension_amount,
-          sellers_item_id: item.sellers_item_id,
-          fulfillment_details: resolveReceiptItemFulfillmentDetails(
-            order.fulfillment_details,
-            item
-          ),
-          price: Number(item.price) || 0,
-          product_name: item.product_name || item.name || 'Product',
-          quantity: item.quantity,
-          variant_name: item.variant_name,
-        })),
+        items: itemizeReceiptAssurance(
+          (order.items ?? []).map((item) => ({
+            assurance_fee: item.assurance_fee,
+            condition: item.condition,
+            description: item.details ?? null,
+            line_extension_amount: item.line_extension_amount,
+            sellers_item_id: item.sellers_item_id,
+            fulfillment_details: resolveReceiptItemFulfillmentDetails(
+              order.fulfillment_details,
+              item
+            ),
+            price: Number(item.price) || 0,
+            product_name: item.product_name || item.name || 'Product',
+            quantity: item.quantity,
+            variant_name: item.variant_name,
+          }))
+        ),
         order_number: order.order_number,
         payment_method: order.payment_method ?? null,
         payment_status: order.payment_status,
@@ -154,15 +156,6 @@ export function createOrderDetailsReceiptActions({
         total: Number(order.total) || 0,
         virtual_account: virtualAccount,
       };
-
-      const assuranceTotal = sumAssuranceFeeTotals(order.items ?? []);
-      if (assuranceTotal > 0) {
-        receiptOrder.items.push({
-          product_name: ASSURANCE_LINE_NAME,
-          quantity: 1,
-          price: assuranceTotal,
-        });
-      }
 
       let merchantPages = resolveMerchantPages(merchant.pages);
       try {

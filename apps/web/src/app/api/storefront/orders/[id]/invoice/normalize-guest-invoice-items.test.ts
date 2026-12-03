@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { normalizeGuestInvoiceItems } from './normalize-guest-invoice-items';
+
+describe('normalizeGuestInvoiceItems', () => {
+  it.each([
+    2000, 2100,
+  ])('shows one VAT-free premium when the stored extension is %s', (extension) => {
+    const items = normalizeGuestInvoiceItems([
+      {
+        name: 'Phone',
+        quantity: 2,
+        price: 1000,
+        assurance_fee: 100,
+        line_extension_amount: extension,
+      },
+    ]);
+
+    expect(items).toMatchObject([
+      { product_name: 'Phone', line_extension_amount: 2000 },
+      {
+        product_name: 'Ogabassey Assurance',
+        line_extension_amount: 100,
+        vat_category_code: 'O',
+        vat_amount: 0,
+      },
+    ]);
+  });
+
+  it('lets a missing stored extension fall back to quantity times price', () => {
+    const [item] = normalizeGuestInvoiceItems([
+      { name: 'Phone', quantity: 2, price: 1000, line_extension_amount: null },
+    ]);
+    expect(item).not.toHaveProperty('line_extension_amount');
+  });
+
+  it('omits unrecorded Assurance and preserves an explicit negotiated line extension', () => {
+    expect(
+      normalizeGuestInvoiceItems([
+        {
+          name: 'Phone',
+          quantity: 2,
+          price: 1000,
+          line_extension_amount: 1500,
+        },
+      ])
+    ).toMatchObject([{ product_name: 'Phone', line_extension_amount: 1500 }]);
+  });
+});

@@ -26,6 +26,8 @@ export { normalizeBillingCompanyName } from './normalize-billing-company-name';
 export {
   ASSURANCE_TAX_EXEMPTION_REASON,
   type AssuranceTaxSubtotalRow,
+  buildAssuranceReceiptItem,
+  itemizeReceiptAssurance,
   reconcileAssuranceTaxSubtotals,
   sumAssuranceFeeTotals,
 } from './receipt-assurance';

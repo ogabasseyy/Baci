@@ -1,3 +1,6 @@
+import { ASSURANCE_LINE_NAME } from './assurance-line-name';
+import type { ReceiptOrder } from './types';
+
 /**
  * VAT-free assurance premium reconciliation for the shared VAT breakdown.
  * Mirrors apps/web's insurance-assurance-line so every renderer (emailed
@@ -28,6 +31,46 @@ export function sumAssuranceFeeTotals(
     return sum + (Number.isFinite(fee) && fee > 0 ? fee : 0);
   }, 0);
   return Number(total.toFixed(2));
+}
+
+export function buildAssuranceReceiptItem(
+  total: number
+): ReceiptOrder['items'][number] {
+  return {
+    product_name: ASSURANCE_LINE_NAME,
+    name: ASSURANCE_LINE_NAME,
+    quantity: 1,
+    price: total,
+    line_extension_amount: total,
+    unit_code: 'EA',
+    vat_category_code: 'O',
+    vat_rate: 0,
+    vat_amount: 0,
+  };
+}
+
+export function itemizeReceiptAssurance(
+  items: ReceiptOrder['items']
+): ReceiptOrder['items'] {
+  const assuranceTotal = sumAssuranceFeeTotals(items);
+  if (assuranceTotal <= 0) return items;
+
+  const productItems = items.map((item) => {
+    const premium = sumAssuranceFeeTotals([item]);
+    const extension = item.line_extension_amount;
+    if (premium <= 0 || extension == null) return item;
+
+    // Some older writers folded the premium into the stored extension.
+    // Preserve other explicit prices and negotiated line totals.
+    const productAmount = Math.round(item.price * item.quantity * 100);
+    const bundled =
+      Math.round(extension * 100) === productAmount + Math.round(premium * 100);
+    return bundled
+      ? { ...item, line_extension_amount: productAmount / 100 }
+      : item;
+  });
+
+  return [...productItems, buildAssuranceReceiptItem(assuranceTotal)];
 }
 
 export function reconcileAssuranceTaxSubtotals(

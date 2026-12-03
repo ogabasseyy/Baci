@@ -12,10 +12,6 @@ import {
   buildImmediateInvoiceShippingAddress,
   getImmediateInvoiceDueDate,
 } from '@/lib/immediate-order/order-item-primitives';
-import {
-  buildAssuranceReceiptItem,
-  sumAssuranceFees,
-} from '@/lib/insurance-assurance-line';
 import { resolveInvoiceStoreUrl } from '@/lib/invoice-store-url';
 import { logger } from '@/lib/logger';
 import { createRateLimitResponse } from '@/lib/rate-limit';
@@ -31,22 +27,12 @@ import {
 } from '@/schemas/storefront-guest-invoice';
 import { mapTrackingPaymentAccounts } from '../map-tracking-payment-accounts';
 import { checkGuestInvoiceRateLimit } from './guest-invoice-rate-limit';
+import { normalizeGuestInvoiceItems } from './normalize-guest-invoice-items';
 
 const PUBLIC_MERCHANT_INVOICE_COLUMNS =
   'id, slug, business_name, business_type, logo_url, phone, support_email, support_phone, business_address, registered_address, cac_rc_number, tax_identification_number, legal_entity_name, brand_colors, vat_registration_status, vat_rate, bank_code, bank_account_number, bank_name, bank_account_name, social_media, pages';
 
 const PROFORMA_ALLOWED_PAYMENT_STATUSES = new Set(['unpaid', 'pending']);
-
-interface TrackingOrderItemRow {
-  product_name?: string | null;
-  name?: string | null;
-  variant_name?: string | null;
-  condition?: string | null;
-  quantity?: number | null;
-  price?: number | null;
-  assurance_fee?: number | null;
-  line_extension_amount?: number | null;
-}
 
 interface TrackingOrderRow {
   id: string;
@@ -83,47 +69,6 @@ function toNumber(value: unknown, fallback = 0): number {
 function isCancelledStatus(value: string | null | undefined): boolean {
   const normalized = (value ?? '').trim().toLowerCase();
   return normalized === 'cancelled' || normalized === 'canceled';
-}
-
-function normalizeItems(rawItems: unknown): ReceiptOrder['items'] {
-  if (!Array.isArray(rawItems)) return [];
-  // Guest tracking exposes a reduced item projection. SKU and fulfillment
-  // identifiers stay on the authenticated order-document path.
-  const items = rawItems.map((entry) => {
-    const item = (entry ?? {}) as TrackingOrderItemRow;
-    const quantity = Math.max(1, toNumber(item.quantity, 1));
-    const price = toNumber(item.price, 0);
-    const assuranceFee = Math.max(0, toNumber(item.assurance_fee, 0));
-    const explicitExtension =
-      item.line_extension_amount != null &&
-      Number.isFinite(Number(item.line_extension_amount))
-        ? Number(item.line_extension_amount)
-        : undefined;
-    const productAmount = Math.round(price * quantity * 100);
-    const hasBundledPremium =
-      assuranceFee > 0 &&
-      explicitExtension !== undefined &&
-      Math.round(explicitExtension * 100) ===
-        productAmount + Math.round(assuranceFee * 100);
-    const lineExtensionAmount = hasBundledPremium
-      ? productAmount / 100
-      : explicitExtension;
-    return {
-      product_name: item.product_name || item.name || 'Item',
-      variant_name: item.variant_name ?? null,
-      condition: item.condition ?? null,
-      quantity,
-      price,
-      assurance_fee: assuranceFee,
-      ...(lineExtensionAmount !== undefined
-        ? { line_extension_amount: lineExtensionAmount }
-        : {}),
-    };
-  });
-  const assuranceTotal = sumAssuranceFees(items);
-  return assuranceTotal > 0
-    ? [...items, buildAssuranceReceiptItem(assuranceTotal)]
-    : items;
 }
 
 export async function GET(
@@ -272,7 +217,7 @@ export async function GET(
           typeof buildImmediateInvoiceShippingAddress
         >[0]
       ),
-      items: normalizeItems(order.items),
+      items: normalizeGuestInvoiceItems(order.items),
       virtual_account: virtualAccount
         ? {
             account_name:

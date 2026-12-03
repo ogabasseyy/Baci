@@ -19,9 +19,12 @@ import {
   resolveReceiptDocumentKind,
   showMerchantBankDetails,
 } from '@baci/shared';
-import { ASSURANCE_LINE_NAME, isManualOrderRecord } from '@baci/shared/receipt';
+import {
+  isManualOrderRecord,
+  itemizeReceiptAssurance,
+} from '@baci/shared/receipt';
 import { useState } from 'react';
-import type { ReceiptDetail, ReceiptListItem } from '@/types/receipt';
+import type { ReceiptListItem } from '@/types/receipt';
 import { selectReceiptCompletionDate } from './receipt-completion-date';
 import { isPromotedManualReceipt } from './receipt-promotion-gates';
 import { useMerchantReceiptInfo, useReceiptDetail } from './use-receipts';
@@ -33,24 +36,6 @@ export interface ReceiptPreviewOptions {
    * the "View / Download Proforma Invoice" action that opened it.
    */
   documentKind?: ReceiptDocumentKind;
-}
-
-function appendAssuranceLine(
-  items: ReceiptDetail['items']
-): ReceiptOrder['items'] {
-  const total = items.reduce((sum, item) => {
-    const fee = Number(item?.assurance_fee ?? 0);
-    return sum + (Number.isFinite(fee) && fee > 0 ? fee : 0);
-  }, 0);
-  if (total <= 0) return items as ReceiptOrder['items'];
-  return [
-    ...(items as ReceiptOrder['items']),
-    {
-      product_name: ASSURANCE_LINE_NAME,
-      quantity: 1,
-      price: total,
-    },
-  ];
 }
 
 export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
@@ -240,7 +225,7 @@ export function useReceiptPreview(options: ReceiptPreviewOptions = {}) {
       // emailed PDF, web preview, and download so the receipt lines
       // reconcile with the displayed total. (ASSURANCE_LINE_NAME is the
       // shared canonical name; mobile cannot import apps/web.)
-      items: appendAssuranceLine(
+      items: itemizeReceiptAssurance(
         (Array.isArray(receiptDetail.items) ? receiptDetail.items : []).filter(
           (item) => item != null && typeof item === 'object'
         )

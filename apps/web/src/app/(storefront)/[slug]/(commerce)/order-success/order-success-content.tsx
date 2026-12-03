@@ -130,6 +130,11 @@ export function OrderSuccessContent() {
   const isLoading = !isReady || (loading && Boolean(orderId));
   const hasValidatedOrder = Boolean(order);
   const hasRecoveryState = !isLoading && !hasValidatedOrder;
+  // A tokenless revisit with an orderId happens when a scrubbed link is
+  // reopened in a new tab or after history.state is cleared: never push the
+  // customer back to checkout (duplicate-order risk).
+  const hasExpiredLinkState =
+    hasRecoveryState && Boolean(orderId) && !orderToken && !lookupEmail;
   const { isCancelled, isInvoice, isInvoiceMethod } =
     resolveInvoicePresentation({
       order,
@@ -169,6 +174,7 @@ export function OrderSuccessContent() {
     orderToken,
   });
   const { description, heading } = buildOrderSuccessCopy({
+    hasExpiredLinkState,
     hasRecoveryState,
     hasValidatedOrder,
     isDelivered: order?.notification_delivered ?? false,
@@ -195,6 +201,7 @@ export function OrderSuccessContent() {
       <div className="max-w-xl mx-auto px-4">
         <div className="bg-store-background rounded-3xl shadow-xl border border-store-border p-8 text-center">
           <OrderSuccessStatusIcon
+            hasExpiredLinkState={hasExpiredLinkState}
             hasValidatedOrder={hasValidatedOrder}
             hasRecoveryState={hasRecoveryState}
           />
@@ -234,15 +241,28 @@ export function OrderSuccessContent() {
           />
 
           <div className="flex flex-col gap-3">
-            {hasRecoveryState && (
+            {hasExpiredLinkState ? (
+              <OrderSuccessNavigationLink
+                href={getHref(
+                  customerSession.isAuthenticated
+                    ? '/account/orders'
+                    : '/track-order'
+                )}
+                primary
+              >
+                {customerSession.isAuthenticated
+                  ? 'View My Orders'
+                  : 'Track My Order'}
+              </OrderSuccessNavigationLink>
+            ) : hasRecoveryState ? (
               <OrderSuccessNavigationLink href={getHref('/checkout')} primary>
                 Return to Checkout
               </OrderSuccessNavigationLink>
-            )}
+            ) : null}
 
-            {/* Cancelled orders are terminal and non-payable: no invoice
-                actions at all, even though the method is still invoice. */}
-            {isInvoiceMethod &&
+            {/* Cancelled or unvalidated orders show no invoice actions. */}
+            {hasValidatedOrder &&
+              isInvoiceMethod &&
               !isCancelled &&
               customerSession.status !== 'loading' && (
                 <OrderSuccessInvoiceCta

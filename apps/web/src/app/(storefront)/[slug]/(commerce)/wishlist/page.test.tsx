@@ -32,7 +32,10 @@ describe('WishListPage', () => {
 
     render(
       <Suspense fallback={null}>
-        <WishListPage params={Promise.resolve({ slug: 'test-store' })} />
+        <WishListPage
+          params={Promise.resolve({ slug: 'test-store' })}
+          searchParams={Promise.resolve({})}
+        />
       </Suspense>
     );
 
@@ -44,7 +47,10 @@ describe('WishListPage', () => {
 
     render(
       <Suspense fallback={null}>
-        <WishListPage params={Promise.resolve({ slug: 'test-store' })} />
+        <WishListPage
+          params={Promise.resolve({ slug: 'test-store' })}
+          searchParams={Promise.resolve({})}
+        />
       </Suspense>
     );
 
@@ -56,7 +62,10 @@ describe('WishListPage', () => {
 
     render(
       <Suspense fallback={null}>
-        <WishListPage params={Promise.resolve({ slug: 'test-store' })} />
+        <WishListPage
+          params={Promise.resolve({ slug: 'test-store' })}
+          searchParams={Promise.resolve({})}
+        />
       </Suspense>
     );
 

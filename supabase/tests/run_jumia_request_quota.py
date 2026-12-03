@@ -11,6 +11,7 @@ MIGRATION = HERE.parent / "migrations/20261203033941_jumia_request_quota.sql"
 TRANSACTION_MIGRATION = HERE.parent / "migrations/20261203170000_jumia_shared_quota_transaction.sql"
 STOCK_MIGRATION = HERE.parent / "migrations/20261203171000_jumia_stock_atomic_attempt.sql"
 SETTLEMENT_MIGRATION = HERE.parent / "migrations/20261203174000_jumia_stock_feed_settlement.sql"
+TARGET_FENCE_MIGRATION = HERE.parent / "migrations/20261203175000_jumia_stock_remote_target_fence.sql"
 FIXTURE = """
 CREATE ROLE authenticator NOINHERIT;
 CREATE ROLE anon;
@@ -155,6 +156,7 @@ def test_stock_attempt(sql):
     """Seed only private fixtures; no public stock authorizer exists yet."""
     sql(STOCK_MIGRATION.read_text())
     sql(SETTLEMENT_MIGRATION.read_text())
+    sql(TARGET_FENCE_MIGRATION.read_text())
     print(sql(HERE.joinpath("jumia_stock_atomic_attempt.sql").read_text()))
     sql("TRUNCATE jumia_quota_private.slots")
     batch, lease, proof, _ = seed_stock_batch(sql, "clock_timestamp()+interval '29 seconds'")
@@ -227,6 +229,7 @@ def main():
             test(sql)
             test_stock_attempt(sql)
             print(sql(HERE.joinpath("jumia_stock_feed_settlement.sql").read_text()))
+            print(sql(HERE.joinpath("jumia_stock_remote_target_fence.sql").read_text()))
         finally:
             subprocess.run(ctl + ["stop", "-m", "fast"], check=True, env=env)
 

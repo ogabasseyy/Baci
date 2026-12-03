@@ -149,12 +149,30 @@ function analyzeModule(path: string, source: string): ModuleAnalysis {
 
 function create(sources: ReadonlyMap<string, string>) {
   const analyses = new Map<string, ModuleAnalysis>();
+  const resolvedImports = new Map<string, string[]>();
+  const resolvedReexports = new Map<string, string[]>();
   const analysis = (path: string): ModuleAnalysis => {
     const cached = analyses.get(path);
     if (cached) return cached;
     const value = analyzeModule(path, sources.get(path) ?? '');
     analyses.set(path, value);
     return value;
+  };
+  const moduleDependencies = (root: string, path: string): string[] => {
+    const current = analysis(path);
+    const asServerBoundary = path !== root && current.useServer;
+    const cache = asServerBoundary ? resolvedReexports : resolvedImports;
+    const cached = cache.get(path);
+    if (cached) return cached;
+    const references = asServerBoundary
+      ? current.reexports
+      : current.references;
+    const resolved = references.flatMap((specifier) => {
+      const target = moduleGraph.resolveLocalModule(path, specifier, sources);
+      return target ? [target] : [];
+    });
+    cache.set(path, resolved);
+    return resolved;
   };
   const importTargetPaths = (
     root: string,
@@ -170,18 +188,7 @@ function create(sources: ReadonlyMap<string, string>) {
       const current = path?.at(-1);
       if (!path || !current || visited.has(current)) continue;
       visited.add(current);
-      const currentAnalysis = analysis(current);
-      const references =
-        current !== root && currentAnalysis.useServer
-          ? currentAnalysis.reexports
-          : currentAnalysis.references;
-      for (const specifier of references) {
-        const target = moduleGraph.resolveLocalModule(
-          current,
-          specifier,
-          sources
-        );
-        if (!target) continue;
+      for (const target of moduleDependencies(root, current)) {
         if (targets.has(target)) {
           const edge = JSON.stringify([current, target]);
           if (!seenTargetEdges.has(edge)) {
@@ -227,6 +234,7 @@ function create(sources: ReadonlyMap<string, string>) {
       importPaths(root, targets).values().next().value as string[] | undefined,
     importPaths,
     importTargetPaths,
+    moduleDependencies,
     moduleReferences: (path: string) => analysis(path).references,
   };
 }

@@ -75,6 +75,42 @@ describe('worker entrypoint (index.ts)', () => {
     }
   });
 
+  it('forwards an archive activation retry only through the authorized event route', async () => {
+    const routed = vi.fn(async (request: Request, name: string) =>
+      Response.json({
+        path: new URL(request.url).pathname,
+        name,
+        body: await request.json(),
+      })
+    );
+    const env = {
+      QUIZ_INTERNAL_COORDINATOR_SECRET: 'local-coordinator-secret',
+      EVENT_COORDINATOR: createMockNamespace(routed),
+    } as never;
+    const body = {
+      eventId: EVENT_ID,
+      snapshot: {},
+      retryArchiveActivation: true,
+    };
+    const request = (secret: string) =>
+      new Request('https://edge.test/api/quiz/admin/control-state', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${secret}` },
+        body: JSON.stringify(body),
+      });
+    expect((await worker.fetch(request('wrong'), env)).status).toBe(403);
+    expect(routed).not.toHaveBeenCalled();
+    const response = await worker.fetch(
+      request('local-coordinator-secret'),
+      env
+    );
+    expect(await response.json()).toEqual({
+      path: '/internal/control-state',
+      name: EVENT_ID,
+      body,
+    });
+  });
+
   it.each([
     'coordinator',
     'mirror',

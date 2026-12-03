@@ -5,6 +5,7 @@ SET LOCAL session_replication_role=replica;
 SET LOCAL request.jwt.claim.role='quiz_edge_batch_worker';
 SET LOCAL request.jwt.claims='{"role":"quiz_edge_batch_worker"}';
 CREATE TEMP TABLE award_transfers (event_id uuid,attempt_id uuid,award_id uuid);
+\ir quiz_edge_manifest_settlement_v3_late_eligibility.sql
 CREATE OR REPLACE FUNCTION private.transfer_quiz_prize_to_winner_v2(p_event_id uuid,p_attempt_id uuid,p_customer_id uuid)
 RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE v_award uuid;
@@ -221,6 +222,9 @@ BEGIN
   IF response->'archiveReadyForActivation' IS DISTINCT FROM 'true'::jsonb
     OR response->>'archivePublicationVersion' IS DISTINCT FROM v
     THEN RAISE EXCEPTION 'restored regulatory approval did not release archive activation'; END IF;
+
+  PERFORM pg_temp.assert_late_archive_exclusions(e,v,a,c,player);
+
   response := public.activate_quiz_edge_archive_v3(e,v);
   IF response->'archiveReadyForActivation' IS DISTINCT FROM 'true'::jsonb
     OR response->>'archivePublicationVersion' IS DISTINCT FROM v

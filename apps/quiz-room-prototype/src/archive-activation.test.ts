@@ -1,5 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { commitArchiveActivation } from './archive-activation';
+import {
+  ArchiveWinnerIneligibleError,
+  commitArchiveActivation,
+} from './archive-activation';
 
 it('requires a current authoritative decision for the exact publication', async () => {
   const rpc = vi.fn().mockResolvedValue({
@@ -31,5 +34,22 @@ it.each([
       'event',
       'version'
     )
+  ).rejects.toThrow('Archive publication is not ready for activation');
+});
+
+it('holds only the exact version explicitly blocked by the origin', async () => {
+  const held = {
+    archiveReadyForActivation: false,
+    archiveBlockedReason: 'winner_ineligible',
+  };
+  const rpc = vi
+    .fn()
+    .mockResolvedValueOnce({ ...held, archivePublicationVersion: 'current' })
+    .mockResolvedValueOnce({ ...held, archivePublicationVersion: 'stale' });
+  await expect(
+    commitArchiveActivation(rpc, 'event', 'current')
+  ).rejects.toBeInstanceOf(ArchiveWinnerIneligibleError);
+  await expect(
+    commitArchiveActivation(rpc, 'event', 'current')
   ).rejects.toThrow('Archive publication is not ready for activation');
 });

@@ -1,6 +1,10 @@
 /// <reference path="../.wrangler-types/worker-configuration.d.ts" />
 import { DurableObject } from 'cloudflare:workers';
-import { type ArchiveRetry, continueArchiveSettlement } from './archive-alarm';
+import {
+  type ArchiveRetry,
+  continueArchiveSettlement,
+  resumeArchiveActivation,
+} from './archive-alarm';
 import { ArchiveSettlement } from './archive-settlement';
 import { archiveWorkerServices } from './archive-worker-services';
 import type {
@@ -1036,7 +1040,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
             if (value) {
               await this.ctx.storage.put('archive-retry', value);
               console.warn(
-                '[EventCoordinatorDO] Archive settlement awaiting retry',
+                '[EventCoordinatorDO] Archive settlement deferred',
                 { eventId: archiveEvent, ...value }
               );
             } else await this.ctx.storage.delete('archive-retry');
@@ -1190,8 +1194,24 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         const body = await readJsonBody<{
           eventId: string;
           snapshot: QuizControlStateSnapshot;
+          retryArchiveActivation?: boolean;
         }>(request);
         const result = this.engine.setControlState(body.eventId, body.snapshot);
+        if (
+          this.archive.pendingEvent() === body.eventId &&
+          (body.retryArchiveActivation === true ||
+            result.snapshot.cancelledEvents[body.eventId])
+        ) {
+          await resumeArchiveActivation({
+            clock: Date.now,
+            loadRetry: () =>
+              this.ctx.storage.get<ArchiveRetry>('archive-retry'),
+            saveRetry: async () => {
+              await this.ctx.storage.delete('archive-retry');
+            },
+            schedule: (at) => this.alarmController.scheduleEarlier(at),
+          });
+        }
         await this.alarmController.ensureForEvent(body.eventId);
         return jsonResponse(result);
       }
@@ -1593,6 +1613,7 @@ export default {
         const body = await readJsonBody<{
           eventId: string;
           snapshot: QuizControlStateSnapshot;
+          retryArchiveActivation?: boolean;
         }>(request);
         const coordStub = getWeurStub(env.EVENT_COORDINATOR, body.eventId);
         return coordStub.fetch(

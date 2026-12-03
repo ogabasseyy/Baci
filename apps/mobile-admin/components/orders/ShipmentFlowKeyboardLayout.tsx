@@ -14,6 +14,7 @@ import { ShipmentFlowInputContext } from './ShipmentFlowInputContext';
 import { styles } from './ShipmentFlowSheet.styles';
 
 const MAX_SHEET_HEIGHT_RATIO = 0.78;
+const EXPANDED_SNAP_POINT = ['92%'];
 
 const FooterContentContext = createContext<ReactNode>(null);
 
@@ -66,10 +67,12 @@ export function ShipmentFlowKeyboardLayout({
               borderTopRightRadius: RADIUS.xl,
               borderWidth: StyleSheet.hairlineWidth,
             }}
-            enableContentPanningGesture={false}
+            enableContentPanningGesture
             enableDynamicSizing
             footerComponent={ShippingSheetFooter}
-            handleComponent={null}
+            handleIndicatorStyle={{ backgroundColor: colors.textMuted }}
+            handleStyle={{ paddingBottom: SPACING.xs }}
+            snapPoints={EXPANDED_SNAP_POINT}
             keyboardBehavior="interactive"
             keyboardBlurBehavior="restore"
             maxDynamicContentSize={Math.max(

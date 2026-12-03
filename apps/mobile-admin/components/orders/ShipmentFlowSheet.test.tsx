@@ -85,6 +85,8 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     enableDynamicSizing,
     maxDynamicContentSize,
     snapPoints,
+    enableContentPanningGesture,
+    handleComponent,
     footerComponent: Footer,
   }: {
     children: ReactNode;
@@ -93,6 +95,8 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     enableDynamicSizing: boolean;
     maxDynamicContentSize?: number;
     snapPoints?: string[];
+    enableContentPanningGesture?: boolean;
+    handleComponent?: unknown;
     footerComponent?: () => ReactNode;
   }) => (
     <div
@@ -102,6 +106,8 @@ vi.mock('@gorhom/bottom-sheet', () => ({
       data-fit-content={enableDynamicSizing}
       data-max-height={maxDynamicContentSize}
       data-snap-points={snapPoints?.join(',')}
+      data-content-pan={enableContentPanningGesture}
+      data-drag-handle={handleComponent !== null}
     >
       {children}
       {Footer ? <Footer /> : null}
@@ -332,7 +338,9 @@ describe('ShipmentFlowSheet', () => {
 
     expect(sheet).toHaveAttribute('data-fit-content', 'true');
     expect(sheet).toHaveAttribute('data-max-height', '624');
-    expect(sheet).not.toHaveAttribute('data-snap-points');
+    expect(sheet).toHaveAttribute('data-snap-points', '92%');
+    expect(sheet).toHaveAttribute('data-content-pan', 'true');
+    expect(sheet).toHaveAttribute('data-drag-handle', 'true');
     expect(scroll).toContainElement(screen.getByText(title));
     expect(scroll).not.toContainElement(
       screen.getByTestId('shipment-gorhom-footer')

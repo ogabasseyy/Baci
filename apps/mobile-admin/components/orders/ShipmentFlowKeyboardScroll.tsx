@@ -20,7 +20,7 @@ export function ShipmentFlowKeyboardScroll({
         enableFooterMarginAdjustment
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator
       >
         {children}
       </BottomSheetScrollView>

@@ -28,6 +28,13 @@ export { JumiaApiError, jumiaErrorResponse } from '@/lib/jumia/helpers';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
+type RetainedTransportConfig = {
+  /** Trusted deployment/caller environment, supplied independently of the ports. */
+  environment: JumiaEnvironment;
+  /** Source-only opt-in for a trusted caller with an already-bound connection. */
+  retainedTransport: JumiaRetainedTransportPorts;
+};
+
 export class JumiaClient {
   readonly integrationId: string;
   readonly merchantId: string;
@@ -48,25 +55,37 @@ export class JumiaClient {
     | ReturnType<typeof createJumiaRetainedTransport>
     | undefined;
 
-  constructor(config: {
-    integrationId: string;
-    merchantId: string;
-    shopId: string;
-    countryCode?: string | null;
-    marketplaceKey: string;
-    accessToken: string | null;
-    refreshToken: string;
-    clientId?: string;
-    authorizationId?: string;
-    authorizationRotationVersion?: number;
-    tokenExpiresAt: Date | null;
-    refreshTokenExpiresAt?: Date | null;
-    environment?: JumiaEnvironment;
-    supabase?: SupabaseClient;
-    credentialClient?: JumiaCredentialServiceClient;
-    /** Source-only opt-in for a trusted caller with an already-bound connection. */
-    retainedTransport?: JumiaRetainedTransportPorts;
-  }) {
+  constructor(
+    config: {
+      integrationId: string;
+      merchantId: string;
+      shopId: string;
+      countryCode?: string | null;
+      marketplaceKey: string;
+      accessToken: string | null;
+      refreshToken: string;
+      clientId?: string;
+      authorizationId?: string;
+      authorizationRotationVersion?: number;
+      tokenExpiresAt: Date | null;
+      refreshTokenExpiresAt?: Date | null;
+      supabase?: SupabaseClient;
+      credentialClient?: JumiaCredentialServiceClient;
+    } & (
+      | { environment?: JumiaEnvironment; retainedTransport?: undefined }
+      | RetainedTransportConfig
+    )
+  ) {
+    if (
+      config.retainedTransport &&
+      config.environment !== 'production' &&
+      config.environment !== 'staging'
+    ) {
+      throw new JumiaRetainedTransportError({
+        phase: 'not-sent',
+        reason: 'binding',
+      });
+    }
     this.integrationId = config.integrationId;
     this.merchantId = config.merchantId;
     this.shopId = config.shopId;
@@ -82,10 +101,7 @@ export class JumiaClient {
     this.authorizationRotationVersion = config.authorizationRotationVersion;
     this.tokenExpiresAt = config.tokenExpiresAt;
     this.refreshTokenExpiresAt = config.refreshTokenExpiresAt ?? null;
-    this.environment =
-      config.environment ??
-      config.retainedTransport?.connection.environment ??
-      getJumiaEnvironment();
+    this.environment = config.environment ?? getJumiaEnvironment();
     this.supabase = config.supabase ?? null;
     this.credentialClient = config.credentialClient ?? null;
     if (config.retainedTransport) {
@@ -110,17 +126,20 @@ export class JumiaClient {
     integrationId: string,
     options?: {
       credentialClient?: JumiaCredentialServiceClient;
-      retainedTransport?: JumiaRetainedTransportPorts;
-    }
+    } & ({ retainedTransport?: undefined } | RetainedTransportConfig)
   ): Promise<JumiaClient> {
+    const config = await loadJumiaIntegrationConfig(
+      supabase,
+      merchantId,
+      integrationId,
+      options
+    );
+    if (!options?.retainedTransport) return new JumiaClient(config);
+
     return new JumiaClient({
-      ...(await loadJumiaIntegrationConfig(
-        supabase,
-        merchantId,
-        integrationId,
-        options
-      )),
-      retainedTransport: options?.retainedTransport,
+      ...config,
+      environment: options.environment,
+      retainedTransport: options.retainedTransport,
     });
   }
 

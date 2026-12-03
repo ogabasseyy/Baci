@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { retrievedProduct } from '@/schemas/jumia/catalog-products.test-fixtures';
@@ -5,7 +6,10 @@ import { getProducts } from './catalog';
 import { JumiaClient } from './client';
 import { sendJumiaRetainedTokenRefresh } from './jumia-retained-transport';
 
-vi.mock('@/env', () => ({ getJumiaEnvironment: () => 'production' }));
+vi.mock('@/env', () => ({
+  getJumiaEnvironment: () => 'production',
+  getJumiaClientId: () => 'synthetic-client',
+}));
 
 const connection = {
   integrationId: 'integration-1',
@@ -20,6 +24,30 @@ const connection = {
 const shopPage = z.object({ shops: z.array(z.object({ id: z.string() })) });
 const validShops = () => Response.json({ shops: [{ id: 'shop-1' }] });
 const allow = async () => ({ consume: () => true });
+
+function oauthIntegration() {
+  const query = {
+    eq: vi.fn().mockReturnThis(),
+    single: async () => ({
+      data: {
+        id: connection.integrationId,
+        merchant_id: connection.merchantId,
+        shop_id: connection.shopId,
+        country_code: connection.countryCode,
+        marketplace_key: connection.marketplaceKey,
+        access_token: 'synthetic-access-token',
+        refresh_token: 'synthetic-refresh-token',
+        token_expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+        connection_method: 'oauth',
+        jumia_authorization_id: null,
+      },
+      error: null,
+    }),
+  };
+  return {
+    from: vi.fn(() => ({ select: () => query })),
+  } as unknown as SupabaseClient;
+}
 
 function client(
   ports: NonNullable<
@@ -207,6 +235,81 @@ describe('explicit retained Jumia client transport', () => {
       expect.objectContaining({ phase: 'not-sent', reason: 'binding' })
     );
     expect(() => client(ports, { authorizationId: 'replaced-grant' })).toThrow(
+      expect.objectContaining({ phase: 'not-sent', reason: 'binding' })
+    );
+  });
+
+  it.each([
+    undefined,
+    'production',
+  ] as const)('does not let a staging transport choose the factory environment (explicit: %s)', async (environment) => {
+    const reserveVendorSlot = vi.fn(allow);
+    const sendVendorAttempt = vi.fn(async (url: string) =>
+      Response.json({ url })
+    );
+    const options = {
+      environment,
+      retainedTransport: {
+        connection: {
+          ...connection,
+          authorizationId: undefined,
+          environment: 'staging' as const,
+        },
+        reserveVendorSlot,
+        sendVendorAttempt,
+      },
+    } as Parameters<typeof JumiaClient.forIntegration>[3];
+    await expect(
+      JumiaClient.forIntegration(
+        oauthIntegration(),
+        connection.merchantId,
+        connection.integrationId,
+        options
+      ).then((instance) => instance.request('GET', '/shops'))
+    ).rejects.toMatchObject({ phase: 'not-sent', reason: 'binding' });
+    expect(reserveVendorSlot).not.toHaveBeenCalled();
+    expect(sendVendorAttempt).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['production', 'https://vendor-api.jumia.com/shops'],
+    ['staging', 'https://vendor-api-staging.jumia.com/shops'],
+  ] as const)('dispatches through the actual factory when the trusted %s environment matches', async (environment, expectedUrl) => {
+    const reserveVendorSlot = vi.fn(allow);
+    const sendVendorAttempt = vi.fn(async (url: string) =>
+      Response.json({ url })
+    );
+    const instance = await JumiaClient.forIntegration(
+      oauthIntegration(),
+      connection.merchantId,
+      connection.integrationId,
+      {
+        environment,
+        retainedTransport: {
+          connection: {
+            ...connection,
+            authorizationId: undefined,
+            environment,
+          },
+          reserveVendorSlot,
+          sendVendorAttempt,
+        },
+      }
+    );
+    await expect(instance.request('GET', '/shops')).resolves.toEqual({
+      url: expectedUrl,
+    });
+    expect(reserveVendorSlot).toHaveBeenCalledOnce();
+    expect(sendVendorAttempt).toHaveBeenCalledOnce();
+  });
+
+  it('requires an explicit environment on the opt-in constructor as well', () => {
+    const ports = {
+      connection,
+      reserveVendorSlot: allow,
+      sendVendorAttempt: async () => validShops(),
+    };
+    expect(() => client(ports, { environment: undefined })).toThrow(
       expect.objectContaining({ phase: 'not-sent', reason: 'binding' })
     );
   });

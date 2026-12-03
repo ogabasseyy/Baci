@@ -1,5 +1,7 @@
 import {
   buildAllowAllPayOnDeliveryRuleInput,
+  type PayOnDeliveryLocationInput,
+  type PayOnDeliveryLocationMode,
   type PayOnDeliveryManagementState,
   type PayOnDeliveryRule,
   validatePayOnDeliverySubtotalBoundsInput,
@@ -100,6 +102,36 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
     }
   };
 
+  const handleSaveLocations = async (input: {
+    locationMode: PayOnDeliveryLocationMode;
+    locations: PayOnDeliveryLocationInput[];
+  }) => {
+    if (!state || !merchantId) return;
+    setBusy(true);
+    try {
+      const updated = await saveMobilePodSettings({
+        merchantId,
+        expectedSettingsVersion: state.settings.settingsVersion,
+        enabled: state.settings.masterEnabled,
+        minimumProductSubtotal: state.settings.minimumProductSubtotal,
+        maximumProductSubtotal: state.settings.maximumProductSubtotal,
+        currency: state.settings.currency,
+        locationMode: input.locationMode,
+        locations: input.locations,
+      });
+      applyState(updated);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (error) {
+      void refetch();
+      Alert.alert(
+        'Could not save locations',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleUpsertRule = async (input: PayOnDeliveryRuleSubmitInput) => {
     if (!state || !merchantId) return;
     setBusy(true);
@@ -191,6 +223,7 @@ export function usePayOnDeliveryScreenState(merchantId: string) {
       setEditingRule(null);
     },
     handleSaveSettings,
+    handleSaveLocations,
     handleAllowAllProducts,
     handleUpsertRule,
     handleDeleteRule,

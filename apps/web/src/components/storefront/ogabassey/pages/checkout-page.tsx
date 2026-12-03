@@ -167,6 +167,16 @@ export const CheckoutPage: React.FC<
     checkoutCart,
     clearCart: cartState.clearCart,
     currencyCode,
+    destination: {
+      deliveryMethod: delivery.method.selected,
+      country: merchantCountry,
+      state: delivery.address.isNewMode
+        ? checkoutForm.newAddressState ||
+          checkoutFormState.inferredLocation?.state
+        : delivery.address.addresses.find(
+            (addr) => addr.id === delivery.address.selectedId
+          )?.state || checkoutForm.newAddressState,
+    },
     discountAmount: paymentSession.checkoutValues.discountAmount,
     merchantId: merchant?.id,
     merchantSlug: merchant?.slug,

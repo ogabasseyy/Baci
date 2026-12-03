@@ -1,5 +1,13 @@
 import { z } from 'zod';
 import {
+  PAY_ON_DELIVERY_COUNTRY_CODE_PATTERN,
+  PAY_ON_DELIVERY_MAX_LOCATIONS,
+  payOnDeliveryLocationInputSchema,
+  payOnDeliveryLocationModes,
+  payOnDeliveryLocationSchema,
+  payOnDeliveryShippingZoneOptionSchema,
+} from './locations';
+import {
   PAY_ON_DELIVERY_CURRENCY_PATTERN,
   PAY_ON_DELIVERY_DECIMAL_PATTERN,
   type PayOnDeliveryRule,
@@ -28,6 +36,11 @@ export const payOnDeliverySettingsPatchSchema = z
     minimumProductSubtotal: nullableDecimal,
     maximumProductSubtotal: nullableDecimal,
     currency: currency.optional(),
+    locationMode: z.enum(payOnDeliveryLocationModes).optional(),
+    locations: z
+      .array(payOnDeliveryLocationInputSchema)
+      .max(PAY_ON_DELIVERY_MAX_LOCATIONS)
+      .optional(),
   })
   .superRefine((value, context) => {
     validateSubtotalBounds(
@@ -131,6 +144,14 @@ export const payOnDeliverySelectorResponseSchema = z.strictObject({
 export const payOnDeliveryManagementStateSchema = z.strictObject({
   settings: payOnDeliverySettingsSchema,
   rules: z.array(payOnDeliveryRuleSchema),
+  locations: z.array(payOnDeliveryLocationSchema).default([]),
+  shippingZones: z.array(payOnDeliveryShippingZoneOptionSchema).default([]),
+  merchantCountryCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(PAY_ON_DELIVERY_COUNTRY_CODE_PATTERN)
+    .default('NG'),
 });
 
 export type PayOnDeliveryManagementState = z.infer<

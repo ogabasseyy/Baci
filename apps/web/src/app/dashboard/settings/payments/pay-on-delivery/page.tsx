@@ -2,6 +2,8 @@
 
 import {
   buildAllowAllPayOnDeliveryRuleInput,
+  type PayOnDeliveryLocationInput,
+  type PayOnDeliveryLocationMode,
   type PayOnDeliveryManagementState,
   type PayOnDeliveryRule,
 } from '@baci/shared/contracts';
@@ -12,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useMerchant } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
+import { PodLocationsCard } from './locations-card';
 import {
   deletePodRule,
   fetchPodManagementState,
@@ -115,6 +118,32 @@ export default function PayOnDeliverySettingsPage() {
       toast({ title: 'Pay on Delivery settings saved' });
     } catch (error) {
       handleMutationError(error, 'Failed to save settings');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveLocations = async (input: {
+    locationMode: PayOnDeliveryLocationMode;
+    locations: PayOnDeliveryLocationInput[];
+  }) => {
+    if (!merchant?.id || !state) return;
+    setBusy(true);
+    try {
+      const updated = await savePodSettings({
+        merchantId: merchant.id,
+        expectedSettingsVersion: state.settings.settingsVersion,
+        enabled: state.settings.masterEnabled,
+        minimumProductSubtotal: state.settings.minimumProductSubtotal,
+        maximumProductSubtotal: state.settings.maximumProductSubtotal,
+        currency: state.settings.currency,
+        locationMode: input.locationMode,
+        locations: input.locations,
+      });
+      setState(updated);
+      toast({ title: 'Pay on Delivery locations saved' });
+    } catch (error) {
+      handleMutationError(error, 'Failed to save locations');
     } finally {
       setBusy(false);
     }
@@ -254,6 +283,15 @@ export default function PayOnDeliverySettingsPage() {
             settings={state.settings}
             saving={busy}
             onSave={handleSaveSettings}
+          />
+          <PodLocationsCard
+            locationMode={state.settings.locationMode}
+            locations={state.locations}
+            shippingZones={state.shippingZones}
+            merchantCountryCode={state.merchantCountryCode}
+            settingsVersion={state.settings.settingsVersion}
+            saving={busy}
+            onSaveLocations={handleSaveLocations}
           />
           <PodRulesList
             settings={state.settings}

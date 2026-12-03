@@ -1,5 +1,6 @@
 'use client';
 
+import type { PayOnDeliveryDestinationInput } from '@baci/shared/contracts';
 import { useRef } from 'react';
 import type { CartItem } from '@/hooks/cart';
 import { sanitizeCartItems } from '@/lib/checkout/cart-entitlement-sanitizer';
@@ -58,6 +59,7 @@ export function useCheckoutPodLifecycle({
   checkoutCart,
   clearCart,
   currencyCode,
+  destination,
   discountAmount,
   merchantId,
   merchantSlug,
@@ -70,6 +72,7 @@ export function useCheckoutPodLifecycle({
   checkoutCart: CartItem[];
   clearCart: () => void;
   currencyCode: string;
+  destination?: PayOnDeliveryDestinationInput | null;
   discountAmount: number;
   merchantId?: string | null;
   merchantSlug?: string | null;
@@ -85,6 +88,7 @@ export function useCheckoutPodLifecycle({
     checkoutGroup: podScope.checkoutGroup,
     checkoutCart,
     discountAmount,
+    destination,
     merchantId,
     merchantSlug,
     podMasterEnabled,

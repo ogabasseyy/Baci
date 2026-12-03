@@ -2,9 +2,13 @@
 
 import {
   generateReceiptHtml,
+  type ProformaPolicyLinks,
   type ReceiptDocumentKind,
   type ReceiptMerchant,
   type ReceiptOrder,
+  type ReceiptPolicyLinks,
+  resolveReceiptDocumentKind,
+  showMerchantBankDetails,
 } from '@baci/shared/receipt';
 import { Printer, X } from 'lucide-react';
 import type React from 'react';
@@ -18,8 +22,11 @@ interface ReceiptModalProps {
   onClose: () => void;
   orderData: ReceiptOrder | null;
   merchantData: ReceiptMerchant | null;
-  /** Resolved kind from the orders API; only proforma changes the output. */
+  /** Resolved kind from the orders API. */
   documentKind?: ReceiptDocumentKind | null;
+  proformaPolicyLinks?: ProformaPolicyLinks;
+  receiptPolicyLinks?: ReceiptPolicyLinks;
+  invoiceDownloadUrl?: string;
 }
 
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({
@@ -28,6 +35,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   orderData,
   merchantData,
   documentKind,
+  proformaPolicyLinks,
+  receiptPolicyLinks,
+  invoiceDownloadUrl,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -53,20 +63,27 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   if (!isModalVisible || !orderData || !merchantData) return null;
 
-  const isPaid = orderData.payment_status === 'paid';
-  // Mirror the generator: paid always renders the commercial receipt even
-  // if a stale proforma kind travels with the order.
-  const isProforma = documentKind === 'proforma' && !isPaid;
-  const documentTitle = isPaid
-    ? 'Receipt'
-    : isProforma
-      ? 'Proforma Invoice'
-      : 'Invoice';
+  const isPaid =
+    typeof orderData.payment_status === 'string' &&
+    orderData.payment_status.trim().toLowerCase() === 'paid';
+  const kind = resolveReceiptDocumentKind(isPaid, documentKind ?? undefined);
+  const documentTitle =
+    kind === 'receipt' ? 'Receipt' : kind === 'proforma' ? 'Proforma Invoice' : 'Invoice';
   const documentLabel = documentTitle.toLowerCase();
 
-  const html = generateReceiptHtml(orderData, merchantData, {
-    documentKind: documentKind ?? undefined,
-  });
+  const html = generateReceiptHtml(
+    isPaid ? { ...orderData, payment_status: 'paid' } : orderData,
+    merchantData,
+    { documentKind: kind, proformaPolicyLinks, receiptPolicyLinks }
+  );
+
+  const downloadForPaymentInstructions =
+    invoiceDownloadUrl &&
+    kind !== 'receipt' &&
+    orderData.balance > 0 &&
+    showMerchantBankDetails(orderData.currency) &&
+    !orderData.virtual_account?.account_number &&
+    !merchantData.bank_account_number;
 
   const handlePrint = () => {
     const iframe = iframeRef.current;
@@ -190,6 +207,21 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             </button>
           </div>
         </div>
+
+        {downloadForPaymentInstructions ? (
+          <p className="px-4 py-2 text-sm text-[var(--store-muted-text,#6b7280)]">
+            The preview has no payment instructions. Check the{' '}
+            <a
+              className="font-semibold underline"
+              href={invoiceDownloadUrl}
+              rel="noreferrer"
+              referrerPolicy="no-referrer"
+            >
+              downloadable {documentLabel}
+            </a>{' '}
+            before making a transfer.
+          </p>
+        ) : null}
 
         {/* Shared HTML Receipt via iframe */}
         <div className="flex min-h-0 flex-1 flex-col items-center overflow-auto bg-[var(--store-muted-surface,#f9fafb)] p-3 md:p-5">

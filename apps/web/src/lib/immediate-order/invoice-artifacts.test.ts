@@ -4,6 +4,12 @@ import { buildImmediateInvoiceArtifacts } from './invoice-artifacts';
 import { loadPersistedInvoiceOrderItems } from './persisted-invoice-items';
 import { provisionOgabasseyPiggyvestInvoiceAccount } from './provision-ogabassey-piggyvest-invoice-account';
 
+vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
+  loadPublicProformaPolicyLinks: vi.fn(async () => ({
+    terms: 'https://ogabassey.com/terms',
+  })),
+}));
+
 vi.mock('@/lib/receipt-html-to-pdf', () => ({
   renderHtmlToPdf: vi.fn(async () => new TextEncoder().encode('%PDF-TEST')),
 }));

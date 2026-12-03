@@ -12,13 +12,51 @@ vi.mock('@/lib/receipt-pdf-generator', () => ({
   resolveReceiptLogoDataUri: vi.fn(async () => null),
 }));
 
+vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
+  loadPublicReceiptPolicyLinks: vi.fn(async () => undefined),
+  loadPublicProformaPolicyLinks: vi.fn(async () => undefined),
+}));
+
 import { generateReceiptBlob } from '@/lib/receipt-pdf-generator';
+import { loadPublicProformaPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
 
 const mockedPdf = vi.mocked(generateReceiptBlob);
 
 describe('render manual order document pdf VAT synthesis', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('caps the optional proforma policy lookup at the remaining PDF deadline', async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      await renderManualOrderDocumentPdf({
+        taxRows: [],
+        transactionRows: [],
+        order: manualDocumentOrderSchema.parse({
+          ...orderFixture,
+          payment_status: 'unpaid',
+        }),
+        merchant: manualDocumentMerchantSchema.parse(merchantFixture),
+        recipientEmail: 'ada@example.com',
+        preferredPaymentAccount: null,
+        isPaid: false,
+        pdfDocumentKind: 'proforma_invoice',
+        invoiceTypeCode: '325',
+        renderDeadline: now + 300,
+      });
+      expect(loadPublicProformaPolicyLinks).toHaveBeenCalledWith(
+        'ogabassey',
+        300
+      );
+      expect(mockedPdf.mock.calls[0]?.[2]).toMatchObject({
+        documentKind: 'proforma_invoice',
+        renderDeadline: now + 300,
+      });
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('synthesizes an S subtotal for direct manual orders like the download', async () => {

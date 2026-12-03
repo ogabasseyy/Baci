@@ -33,7 +33,7 @@ export async function fetchOrderById(
 ) {
   let orderQuery = supabase
     .from('orders')
-    .select(`${ORDER_COLUMNS}, cancelled_at`)
+    .select(`${ORDER_COLUMNS}, cancelled_at, invoice_type_code`)
     .eq('id', orderId)
     .eq('merchant_id', merchantId);
 
@@ -49,7 +49,7 @@ export async function fetchOrderById(
 
   // The offer_* columns may postdate the app binary's schema: retry once
   // without them instead of hard-failing order details on drift.
-  const orderItemsColumns = `${MOBILE_ADMIN_ORDER_ITEMS_COLUMNS}, products(name, images, condition, category, category_id, categories(name, slug))`;
+  const orderItemsColumns = `${MOBILE_ADMIN_ORDER_ITEMS_COLUMNS}, assurance_fee, line_extension_amount, sellers_item_id, products(name, images, condition, category, category_id, categories(name, slug))`;
   const [
     { data: items, error: itemsError },
     { data: transactions, error: transactionsError },

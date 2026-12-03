@@ -40,6 +40,7 @@ describe('buildGuestOrderResponse', () => {
 
     expect(response).toMatchObject({
       id: 'order-1',
+      account_document_eligible: false,
       short_id: 'ORD-1',
       tracking_token: 'tok-1',
       notification_delivered: true,

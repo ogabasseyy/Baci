@@ -16,7 +16,7 @@ def conflicting_sessions(psql, env):
         return subprocess.check_output(psql, env=env, text=True, input=statement,
                                        timeout=8).strip()
 
-    def seed():
+    def seed(external_id='collision'):
         merchant, grant, integration, lease, order = [str(uuid4()) for _ in range(5)]
         sql(f"""
           INSERT INTO public.merchants(id,plan_tier) VALUES('{merchant}','pro');
@@ -26,18 +26,18 @@ def conflicting_sessions(psql, env):
             is_active,connection_method,jumia_authorization_id,last_sync_at) VALUES('{integration}','{merchant}','jumia','shop','market','NG',
             true,'self_authorization','{grant}',clock_timestamp()-interval '1 hour');
           INSERT INTO public.orders(id,merchant_id,external_source,external_id,import_metadata)
-            VALUES('{order}','{merchant}','jumia','collision','{{"platform":"jumia","shopId":"shop","marketplaceKey":"market","jumiaOrderId":"collision"}}');
+            VALUES('{order}','{merchant}','jumia','{external_id}','{{"platform":"jumia","shopId":"shop","marketplaceKey":"market","jumiaOrderId":"{external_id}"}}');
           INSERT INTO jumia_order_private.lease(id,merchant_id,integration_id,authorization_id,environment,shop_id,marketplace_key,
             country_code,revision,integration_xmin,grant_xmin,prior_cursor,prior_config,upper_cursor,opened_at,expires_at,page_complete)
             SELECT '{lease}',i.merchant_id,i.id,a.id,'staging','shop','market','NG',1,i.xmin,a.xmin,i.last_sync_at,i.sync_config,
               date_trunc('second',clock_timestamp()),clock_timestamp(),clock_timestamp()+interval '2 minutes',true
               FROM public.marketplace_integrations i JOIN public.jumia_authorizations a ON a.id=i.jumia_authorization_id
               WHERE i.id='{integration}';
-          INSERT INTO jumia_order_private.member(lease_id,order_id,baci_order_id) VALUES('{lease}','collision','{order}');""")
-        return merchant, lease, order
+          INSERT INTO jumia_order_private.member(lease_id,order_id,baci_order_id) VALUES('{lease}','{external_id}','{order}');""")
+        return merchant, lease, order, external_id
 
     def write(tenant):
-        merchant, lease, order = tenant
+        merchant, lease, order, external_id = tenant
         return f"""
           SET SESSION AUTHORIZATION authenticator;
           SET ROLE jumia_order_scheduler;
@@ -45,9 +45,9 @@ def conflicting_sessions(psql, env):
           DO $$ DECLARE n bigint:=floor(extract(epoch FROM clock_timestamp()));
           BEGIN PERFORM set_config('request.jwt.claims',jsonb_build_object('role','jumia_order_scheduler',
             'aud','jumia-order-storage','operation','cache','environment','staging','lease','{lease}',
-            'order_id','collision','iat',n,'exp',n+15)::text,false); END $$;
+            'order_id','{external_id}','iat',n,'exp',n+15)::text,false); END $$;
           SELECT public.write_jumia_order_scheduler_cache('{lease}',jsonb_build_object(
-            'merchant_id','{merchant}','jumia_order_id','collision','jumia_order_number','1','jumia_shop_id','shop',
+            'merchant_id','{merchant}','jumia_order_id','{external_id}','jumia_order_number','1','jumia_shop_id','shop',
             'marketplace_key','market','status','new','customer_name','Fixture','customer_phone','','items','[{{"id":"fixture"}}]'::jsonb,
             'shipping_address','{{}}'::jsonb,'total_amount',1,'currency','NGN','created_at_jumia','2026-10-01T00:00:00Z',
             'baci_order_id','{order}','notification_sent',false));"""
@@ -74,6 +74,44 @@ def conflicting_sessions(psql, env):
         AND (SELECT count(*)=1 FROM jumia_order_private.cache_binding WHERE order_id='collision')""") != 't':
         raise RuntimeError('race changed the winner or left the losing lease available')
     print('Separate transactions: uncommitted global ID denied to second merchant; winner unchanged and loser fenced')
+
+    failures = []
+    for kind in ['ordinary', 'canonical-drift', 'cache-drift', 'deleted']:
+        tenant = seed(kind)
+        _, lease, order, external_id = tenant
+        first_write = sql(write(tenant))
+        if first_write != 't':
+            raise RuntimeError(f'could not establish initial {kind} receipt')
+        receipt = f"""SELECT concat_ws(':',cache_id,cache_xmin,canonical_xmin) FROM jumia_order_private.member
+                      WHERE lease_id='{lease}'"""
+        initial = sql(receipt)
+        checkpoint = sql(f"SELECT upper_cursor FROM jumia_order_private.lease WHERE id='{lease}'")
+        if kind == 'canonical-drift':
+            # A different committed row version with unchanged attribution.
+            sql(f"UPDATE public.orders SET total=42 WHERE id='{order}'")
+        elif kind == 'cache-drift':
+            sql(f"UPDATE public.jumia_orders SET status='delivered' WHERE jumia_order_id='{external_id}'")
+        elif kind == 'deleted':
+            sql(f"UPDATE public.jumia_orders SET notification_sent=true WHERE jumia_order_id='{external_id}'")
+            sql(f"DELETE FROM public.jumia_orders WHERE jumia_order_id='{external_id}'")
+        replay = sql(write(tenant))
+        final = sql(f"""
+          SET SESSION AUTHORIZATION authenticator; SET ROLE jumia_order_scheduler; SET request.method='POST';
+          DO $$ DECLARE n bigint:=floor(extract(epoch FROM clock_timestamp()));
+          BEGIN PERFORM set_config('request.jwt.claims',jsonb_build_object('role','jumia_order_scheduler',
+            'aud','jumia-order-storage','operation','finish','environment','staging','lease','{lease}',
+            'iat',n,'exp',n+15)::text,false); END $$;
+          SELECT public.finish_jumia_order_scheduler_cursor('{lease}','{checkpoint}');""")
+        decision = 't' if kind == 'ordinary' else 'f'
+        cursor = sql(f"""SELECT i.last_sync_at=l.upper_cursor FROM public.marketplace_integrations i
+                         JOIN jumia_order_private.lease l ON l.integration_id=i.id WHERE l.id='{lease}'""")
+        material = sql(f"SELECT status FROM public.jumia_orders WHERE jumia_order_id='{external_id}'")
+        if ((replay, final, cursor) != (decision,) * 3 or initial != sql(receipt) or
+                material != {'cache-drift': 'delivered', 'deleted': ''}.get(kind, 'new')):
+            failures.append(f'{kind}: replay={replay}, finish={final}, cursor={cursor}, preserved-receipt={initial == sql(receipt)}, status={material!r}')
+    if failures:
+        raise RuntimeError('; '.join(failures))
+    print('Committed identical replay preserved receipt; canonical/cache drift and deletion held without mutation or cursor advance')
 
 
 def main():

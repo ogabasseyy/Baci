@@ -93,11 +93,11 @@ BEGIN
     AND i.last_sync_at IS NOT DISTINCT FROM l.prior_cursor AND i.sync_config=l.prior_config
     AND (NOT i.sync_config ? 'orders' OR i.sync_config->'orders'='true'::jsonb) FOR UPDATE NOWAIT;
   IF NOT FOUND THEN RETURN NULL; END IF;
-  -- The orders API cannot distinguish business clients sharing a provider
-  -- shop. The future manifest attester must independently establish ownership.
+  -- The orders API cannot attribute a shop's orders to a business client.
+  -- Compare across grants; an unknown country can overlap this country.
   IF EXISTS(SELECT FROM public.marketplace_integrations i WHERE i.id<>l.integration_id AND i.merchant_id=l.merchant_id
-    AND i.is_active AND i.platform='jumia' AND i.jumia_authorization_id=l.authorization_id
-    AND i.shop_id=l.shop_id AND i.country_code=l.country_code) THEN RETURN NULL; END IF;
+    AND i.is_active AND i.platform='jumia' AND i.shop_id=l.shop_id
+    AND (i.country_code=l.country_code OR i.country_code IS NULL)) THEN RETURN NULL; END IF;
   SELECT a.token_expires_at INTO grant_expiry FROM public.jumia_authorizations a WHERE a.id=l.authorization_id
     AND a.merchant_id=l.merchant_id AND a.xmin=l.grant_xmin AND a.rotation_version=l.revision
     AND isfinite(a.token_expires_at) AND a.token_expires_at>clock_timestamp() FOR SHARE NOWAIT;
@@ -141,27 +141,35 @@ BEGIN
         'platform','jumia','shopId',l.shop_id,'marketplaceKey',l.marketplace_key,'jumiaOrderId',oid) FOR SHARE NOWAIT;
     IF NOT FOUND THEN RAISE lock_not_available; END IF;
     digest:=sha256(convert_to((p_cache-'notification_sent')::text,'UTF8'));
-    IF item.written_digest IS NOT NULL AND item.written_digest<>digest THEN RAISE lock_not_available; END IF;
-
-    INSERT INTO public.jumia_orders AS j(merchant_id,jumia_order_id,jumia_order_number,jumia_shop_id,marketplace_key,status,
-      customer_name,customer_phone,shipping_address,items,total_amount,currency,created_at_jumia,baci_order_id,notification_sent)
-      VALUES(l.merchant_id,oid,p_cache->>'jumia_order_number',l.shop_id,l.marketplace_key,p_cache->>'status',
-        p_cache->>'customer_name',p_cache->>'customer_phone',p_cache->'shipping_address',p_cache->'items',
-        (p_cache->>'total_amount')::numeric,p_cache->>'currency',(p_cache->>'created_at_jumia')::timestamptz,item.baci_order_id,false)
-      ON CONFLICT (jumia_order_id) DO UPDATE SET jumia_order_number=excluded.jumia_order_number,status=excluded.status,
-        customer_name=excluded.customer_name,customer_phone=excluded.customer_phone,shipping_address=excluded.shipping_address,
-        items=excluded.items,total_amount=excluded.total_amount,currency=excluded.currency,created_at_jumia=excluded.created_at_jumia
-      WHERE j.merchant_id=l.merchant_id AND j.jumia_shop_id=l.shop_id AND j.marketplace_key=l.marketplace_key
-        AND j.baci_order_id=item.baci_order_id AND EXISTS(SELECT FROM jumia_order_private.cache_binding s WHERE s.cache_id=j.id
-          AND s.merchant_id=l.merchant_id AND s.integration_id=l.integration_id AND s.authorization_id=l.authorization_id
-          AND s.environment=l.environment AND s.shop_id=l.shop_id AND s.marketplace_key=l.marketplace_key AND s.country_code=l.country_code
-          AND s.order_id=oid AND s.baci_order_id=item.baci_order_id)
-      RETURNING j.id,j.xmin INTO cached,cache_version;
-    IF NOT FOUND THEN RAISE lock_not_available; END IF;
-    INSERT INTO jumia_order_private.cache_binding VALUES(cached,l.merchant_id,l.integration_id,l.authorization_id,
-      l.environment,l.shop_id,l.marketplace_key,l.country_code,oid,item.baci_order_id) ON CONFLICT (cache_id) DO NOTHING;
-    UPDATE jumia_order_private.member SET written_digest=digest,cache_id=cached,cache_xmin=cache_version,canonical_xmin=order_version
-      WHERE lease_id=l.id AND order_id=oid;
+    IF item.written_digest IS NOT NULL THEN
+      -- A replay may acknowledge the original physical receipt; it may not
+      -- adopt a later canonical snapshot, rewrite a cache, or resurrect one.
+      IF item.written_digest<>digest OR item.canonical_xmin IS DISTINCT FROM order_version THEN RAISE lock_not_available; END IF;
+      PERFORM FROM public.jumia_orders j WHERE j.id=item.cache_id AND j.xmin=item.cache_xmin
+        AND j.merchant_id=l.merchant_id AND j.jumia_shop_id=l.shop_id AND j.marketplace_key=l.marketplace_key
+        AND j.jumia_order_id COLLATE "C"=oid AND j.baci_order_id=item.baci_order_id FOR SHARE NOWAIT;
+      IF NOT FOUND THEN RAISE lock_not_available; END IF;
+    ELSE
+      INSERT INTO public.jumia_orders AS j(merchant_id,jumia_order_id,jumia_order_number,jumia_shop_id,marketplace_key,status,
+        customer_name,customer_phone,shipping_address,items,total_amount,currency,created_at_jumia,baci_order_id,notification_sent)
+        VALUES(l.merchant_id,oid,p_cache->>'jumia_order_number',l.shop_id,l.marketplace_key,p_cache->>'status',
+          p_cache->>'customer_name',p_cache->>'customer_phone',p_cache->'shipping_address',p_cache->'items',
+          (p_cache->>'total_amount')::numeric,p_cache->>'currency',(p_cache->>'created_at_jumia')::timestamptz,item.baci_order_id,false)
+        ON CONFLICT (jumia_order_id) DO UPDATE SET jumia_order_number=excluded.jumia_order_number,status=excluded.status,
+          customer_name=excluded.customer_name,customer_phone=excluded.customer_phone,shipping_address=excluded.shipping_address,
+          items=excluded.items,total_amount=excluded.total_amount,currency=excluded.currency,created_at_jumia=excluded.created_at_jumia
+        WHERE j.merchant_id=l.merchant_id AND j.jumia_shop_id=l.shop_id AND j.marketplace_key=l.marketplace_key
+          AND j.baci_order_id=item.baci_order_id AND EXISTS(SELECT FROM jumia_order_private.cache_binding s WHERE s.cache_id=j.id
+            AND s.merchant_id=l.merchant_id AND s.integration_id=l.integration_id AND s.authorization_id=l.authorization_id
+            AND s.environment=l.environment AND s.shop_id=l.shop_id AND s.marketplace_key=l.marketplace_key AND s.country_code=l.country_code
+            AND s.order_id=oid AND s.baci_order_id=item.baci_order_id)
+        RETURNING j.id,j.xmin INTO cached,cache_version;
+      IF NOT FOUND THEN RAISE lock_not_available; END IF;
+      INSERT INTO jumia_order_private.cache_binding VALUES(cached,l.merchant_id,l.integration_id,l.authorization_id,
+        l.environment,l.shop_id,l.marketplace_key,l.country_code,oid,item.baci_order_id) ON CONFLICT (cache_id) DO NOTHING;
+      UPDATE jumia_order_private.member SET written_digest=digest,cache_id=cached,cache_xmin=cache_version,canonical_xmin=order_version
+        WHERE lease_id=l.id AND order_id=oid;
+    END IF;
     IF clock_timestamp()<l.opened_at OR clock_timestamp()>=deadline OR NOT jumia_order_private.allowed('cache',l.id,l.environment,oid)
       OR private.merchant_has_marketplace_sync_v1(l.merchant_id,clock_timestamp()) IS NOT TRUE THEN RAISE lock_not_available; END IF;
     RETURN true;

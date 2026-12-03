@@ -29,7 +29,7 @@ CREATE TRIGGER order_finish_delay BEFORE UPDATE OF state ON jumia_order_private.
 DO $test$
 DECLARE
   m uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); u uuid:=gen_random_uuid(); g uuid:=gen_random_uuid();
-  a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); l uuid; original jsonb; payload jsonb; ext text;
+  a uuid:=gen_random_uuid(); sibling_grant uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); l uuid; original jsonb; payload jsonb; ext text;
   checkpoint timestamptz:=date_trunc('second',clock_timestamp())-interval '1 second';
   mode text; permitted boolean; role_name text; ok boolean; cursor_ok boolean; repeat_ok boolean;
   cache_rpc text:='public.write_jumia_order_scheduler_cache(uuid,jsonb)';
@@ -65,15 +65,18 @@ BEGIN
   END LOOP;
   SELECT id INTO other FROM public.merchants WHERE business_name='Synthetic order storage' AND id<>m;
   INSERT INTO public.jumia_authorizations(id,merchant_id,client_key_hash,credential_ciphertext,token_expires_at,rotation_version)
-    VALUES(a,m,repeat('c',64),repeat('s',64),now()+interval '1 hour',9007199254740993);
+    VALUES(a,m,repeat('c',64),repeat('s',64),now()+interval '1 hour',9007199254740993),
+      (sibling_grant,m,repeat('d',64),repeat('s',64),now()+interval '1 hour',1);
   INSERT INTO public.marketplace_integrations(id,merchant_id,platform,shop_id,marketplace_key,country_code,is_active,
     connection_method,jumia_authorization_id,sync_config)
     VALUES(g,m,'jumia','fixture-shop','fixture-market','NG',true,'self_authorization',a,'{"orders":true,"unrelated":123}');
 
   FOREACH mode IN ARRAY ARRAY['foreign','legacy-scope','wrong-canonical','stale-cursor','stale-version','wrong-environment',
     'wrong-operation','rollback-request','expired','missing-member','unattested-empty','cache-reassigned',
-    'canonical-reassigned','notification-already-sent','replay','success','empty','initial-cursor','expires-during-finish'] LOOP
+    'canonical-reassigned','notification-already-sent','replay','success','empty','initial-cursor','expires-during-finish',
+    'unregistered-member','unknown-lease','other-grant','null-country','distinct-country'] LOOP
     DELETE FROM jumia_order_private.lease WHERE integration_id=g;
+    DELETE FROM public.marketplace_integrations WHERE merchant_id=m AND marketplace_key='sibling-market';
     UPDATE public.marketplace_integrations SET last_sync_at=CASE WHEN mode<>'initial-cursor' THEN checkpoint-interval '1 hour' END,
       sync_error='synthetic' WHERE id=g;
     UPDATE public.jumia_authorizations SET rotation_version=9007199254740993 WHERE id=a;
@@ -89,8 +92,11 @@ BEGIN
       INSERT INTO public.orders(id,merchant_id,order_number,total,external_source,external_id,import_metadata)
         VALUES(b,m,l::text,1,'jumia',ext,jsonb_build_object('platform','jumia','shopId','fixture-shop',
           'marketplaceKey',CASE WHEN mode='wrong-canonical' THEN 'other' ELSE 'fixture-market' END,'jumiaOrderId',ext));
-      INSERT INTO jumia_order_private.member(lease_id,order_id,baci_order_id) VALUES(l,ext,b);
+      IF mode<>'unregistered-member' THEN
+        INSERT INTO jumia_order_private.member(lease_id,order_id,baci_order_id) VALUES(l,ext,b);
+      END IF;
     END IF;
+    IF mode='unknown-lease' THEN DELETE FROM jumia_order_private.lease WHERE id=l; END IF;
     payload:=jsonb_build_object('merchant_id',m,'jumia_order_id',ext,'jumia_order_number','synthetic','jumia_shop_id','fixture-shop',
       'marketplace_key','fixture-market','status','shipped','customer_name','Fixture','customer_phone','','shipping_address','{}'::jsonb,
       'items','[{"id":"fixture"}]'::jsonb,'total_amount',1,'currency','NGN','created_at_jumia',checkpoint,'baci_order_id',b,'notification_sent',true);
@@ -116,16 +122,24 @@ BEGIN
         ASSERT repeat_ok,'same-tenant identical replay must be safe';
       END IF;
     END IF;
-    IF mode IN ('cache-reassigned','canonical-reassigned','notification-already-sent') THEN
+    IF mode IN ('cache-reassigned','canonical-reassigned','notification-already-sent','other-grant','null-country','distinct-country') THEN
       SET LOCAL ROLE NONE;
       SET LOCAL SESSION AUTHORIZATION DEFAULT;
       IF mode='cache-reassigned' THEN UPDATE public.jumia_orders SET merchant_id=other WHERE jumia_order_id=ext;
       ELSIF mode='canonical-reassigned' THEN UPDATE public.orders SET import_metadata='{}' WHERE id=b;
-      ELSE UPDATE public.jumia_orders SET notification_sent=true WHERE jumia_order_id=ext; END IF;
+      ELSIF mode='notification-already-sent' THEN UPDATE public.jumia_orders SET notification_sent=true WHERE jumia_order_id=ext;
+      ELSE
+        INSERT INTO public.marketplace_integrations(id,merchant_id,platform,shop_id,marketplace_key,country_code,is_active,
+          connection_method,jumia_authorization_id,sync_config)
+          VALUES(gen_random_uuid(),m,'jumia','fixture-shop','sibling-market',
+            CASE mode WHEN 'other-grant' THEN 'NG' WHEN 'distinct-country' THEN 'KE' ELSE NULL END,
+            true,'self_authorization',CASE WHEN mode='other-grant' THEN sibling_grant ELSE a END,'{"orders":true}');
+      END IF;
       SET LOCAL SESSION AUTHORIZATION authenticator;
       SET LOCAL ROLE jumia_order_scheduler;
       IF mode='notification-already-sent' THEN
-        ASSERT public.write_jumia_order_scheduler_cache(l,payload||'{"notification_sent":false}'),'legitimate cache replay';
+        ASSERT NOT public.write_jumia_order_scheduler_cache(l,payload||'{"notification_sent":false}'),
+          'replay after a receipt change must preserve the notification and hold for a fresh lease';
       END IF;
     END IF;
     PERFORM set_config('request.headers','{}',true);
@@ -139,8 +153,9 @@ BEGIN
       ASSERT (SELECT is_called FROM pg_temp.order_finish_delay_seen),'cursor UPDATE must have run before the expiry check';
       ASSERT (SELECT state='failed' FROM jumia_order_private.lease WHERE id=l),'post-write expiry must durably fail the lease';
     END IF;
-    ASSERT ok=(mode IN ('success','replay','cache-reassigned','canonical-reassigned','notification-already-sent')),mode||' cache decision';
-    ASSERT cursor_ok=(mode IN ('empty','success','replay','notification-already-sent')),mode||' cursor decision';
+    ASSERT ok=(mode IN ('success','replay','cache-reassigned','canonical-reassigned','notification-already-sent',
+      'other-grant','null-country','distinct-country')),mode||' cache decision';
+    ASSERT cursor_ok=(mode IN ('empty','success','replay','distinct-country')),mode||' cursor decision';
     ASSERT (SELECT (last_sync_at IS NOT DISTINCT FROM checkpoint)=cursor_ok AND sync_config->'unrelated'='123'::jsonb
       FROM public.marketplace_integrations WHERE id=g),mode||' cursor state';
     IF mode IN ('foreign','legacy-scope') THEN

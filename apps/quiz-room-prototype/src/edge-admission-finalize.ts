@@ -122,12 +122,8 @@ export async function finalizeOriginAdmissionInShards(params: {
     )
   );
 
-  const failedIdx = settledPromotes.findIndex((r) => r.status === 'rejected');
-  if (failedIdx !== -1) {
-    // Generation-fenced restoration: each shard only downgrades if its
-    // finalizedByAttemptId still equals THIS attempt's finalizeAttemptId, so
-    // any concurrent finalizer that adopted the claim is strictly preserved.
-    await Promise.allSettled(
+  const restorePromotedSiblings = () =>
+    Promise.allSettled(
       settledPromotes.map((res, idx) => {
         if (res.status !== 'fulfilled' || !res.value.previousProvisional) {
           return Promise.resolve();
@@ -146,6 +142,10 @@ export async function finalizeOriginAdmissionInShards(params: {
         });
       })
     );
+
+  const failedIdx = settledPromotes.findIndex((r) => r.status === 'rejected');
+  if (failedIdx !== -1) {
+    await restorePromotedSiblings();
     throw new QuizRoomError(
       'QUIZ_ADMISSION_FINALIZE_FAILED',
       'Failed to verify/extend dependent shard ownership before finalization',
@@ -169,7 +169,12 @@ export async function finalizeOriginAdmissionInShards(params: {
       }),
     });
   if (!res.ok) {
-    if (res.status === 403 || res.status === 404) {
+    if (res.status === 409) {
+      // Customer shard rejected due to in-progress release or superseding
+      // reservation: downgrade our own promoted claims back to provisional
+      // using finalizeAttemptId fencing so concurrent finalizers are preserved.
+      await restorePromotedSiblings();
+    } else if (res.status === 403 || res.status === 404) {
       const rollbackResults = await Promise.allSettled(
         promotionTargets.map((target) =>
           rollbackShardOwner(

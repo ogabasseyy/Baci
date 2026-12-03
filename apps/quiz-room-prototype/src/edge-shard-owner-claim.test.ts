@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CoordinatorEdgeStorageLike } from './coordinator-edge-internal';
+import { finalizeOriginAdmissionInShards } from './edge-admission-finalize';
 import { claimAtomicKeyInShard } from './edge-shard-claim';
 
 function makeStorage(initial: Record<string, unknown> = {}) {
@@ -189,6 +190,75 @@ describe('edge-shard-owner-claim generation-atomic promotion and restore', () =>
     expect(map.get('dev:fence')).toEqual({
       ownerId: 'cust-1',
       finalizedByAttemptId: 'att-B',
+    });
+  });
+
+  it('downgrades promoted owners back to provisional when finalize_admission returns 409 (in-progress release)', async () => {
+    const provDev = {
+      ownerId: 'cust-1',
+      provisionalExpiresAtMs: 50_000,
+      checkInRequestId: 'req-1',
+    };
+    const restored: unknown[] = [];
+    const getCoordinatorStub = (name: string) => ({
+      fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        if (url.endsWith('/internal/edge-claim-purge') && body.readOnly) {
+          return new Response(
+            JSON.stringify({
+              deleted: false,
+              previous: {
+                deviceHash: 'a'.repeat(64),
+                checkInRequestId: 'req-1',
+                provisional: true,
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (name.startsWith('edge-adm-dev:')) {
+          if (body.restoreProvisional) {
+            restored.push(body);
+            return new Response(JSON.stringify({ ok: true, created: false }), {
+              status: 200,
+            });
+          }
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              created: false,
+              previousProvisional: provDev,
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            code: 'QUIZ_ADMISSION_CONFLICT',
+            error: 'releasing',
+          }),
+          { status: 409 }
+        );
+      }) as unknown as typeof fetch,
+    });
+
+    await expect(
+      finalizeOriginAdmissionInShards({
+        getCoordinatorStub,
+        eventId: '11111111-1111-4111-8111-111111111111',
+        customerId: 'cust-1',
+        checkInRequestId: 'req-1',
+        retentionExpiresAtMs: 9_999_999,
+      })
+    ).rejects.toMatchObject({
+      code: 'QUIZ_ADMISSION_FINALIZE_FAILED',
+      status: 409,
+    });
+    expect(restored).toHaveLength(1);
+    expect(restored[0]).toMatchObject({
+      restoreProvisional: provDev,
+      expectedFinalizeAttemptId: expect.any(String),
     });
   });
 });

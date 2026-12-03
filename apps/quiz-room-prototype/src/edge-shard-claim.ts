@@ -78,6 +78,7 @@ export type EdgeShardClaimOutcome =
       replacedProvisional?: {
         deviceHashes: string[];
         normalizedEmailHashes: string[];
+        replacedRequestId?: string;
       };
     }
   | { ok: false; code: string; error: string; status: number };

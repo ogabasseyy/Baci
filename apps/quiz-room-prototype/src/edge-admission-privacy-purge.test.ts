@@ -5,6 +5,7 @@ import {
   ensureShardAlarmAt,
   purgeAtomicKeyInShard,
 } from './edge-admission-purge';
+import { cleanupReplacedProvisionalClaims } from './edge-control-state-cache';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const DEV_HASH = 'a'.repeat(64);
@@ -132,5 +133,34 @@ describe('edge-admission-privacy-purge & indefinite retention', () => {
       )
     ).toMatchObject({ deleted: true });
     expect(map.has('dev:match')).toBe(false);
+
+    // Delayed cleanupReplacedProvisionalClaims passes replacedRequestId so a
+    // newer finalized claim on the old device is never deleted.
+    const purgeBodies: unknown[] = [];
+    await cleanupReplacedProvisionalClaims({
+      getCoordinatorStub: () => ({
+        fetch: vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+          purgeBodies.push(JSON.parse(String(init?.body ?? '{}')));
+          return new Response(JSON.stringify({ deleted: false }), {
+            status: 200,
+          });
+        }) as unknown as typeof fetch,
+      }),
+      eventId: EVENT_ID,
+      customerId: 'cust-1',
+      currentDeviceHash: 'b'.repeat(64),
+      replaced: {
+        deviceHashes: [DEV_HASH],
+        normalizedEmailHashes: [],
+        replacedRequestId: 'req-old',
+      },
+    });
+    expect(purgeBodies).toEqual([
+      {
+        key: `dev:${EVENT_ID}:${DEV_HASH}`,
+        expectedOwnerId: 'cust-1',
+        requireProvisionalRequestId: 'req-old',
+      },
+    ]);
   });
 });

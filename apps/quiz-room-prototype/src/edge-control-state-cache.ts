@@ -56,6 +56,7 @@ export async function postShardClaim(
   replacedProvisional?: {
     deviceHashes: string[];
     normalizedEmailHashes: string[];
+    replacedRequestId?: string;
   };
 }> {
   const res = await getCoordinatorStub(shardName).fetch(
@@ -214,9 +215,14 @@ export async function cleanupReplacedProvisionalClaims(params: {
   customerId: string;
   currentDeviceHash: string;
   currentEmailHash?: string;
-  replaced: { deviceHashes: string[]; normalizedEmailHashes: string[] };
+  replaced: {
+    deviceHashes: string[];
+    normalizedEmailHashes: string[];
+    replacedRequestId?: string;
+  };
 }): Promise<void> {
   const cleanups: Promise<void>[] = [];
+  const gen = params.replaced.replacedRequestId;
   for (const oldDevice of params.replaced.deviceHashes) {
     if (oldDevice && oldDevice !== params.currentDeviceHash) {
       cleanups.push(
@@ -224,7 +230,8 @@ export async function cleanupReplacedProvisionalClaims(params: {
           params.getCoordinatorStub,
           `edge-adm-dev:${params.eventId}:${oldDevice.slice(0, 2)}`,
           `dev:${params.eventId}:${oldDevice}`,
-          params.customerId
+          params.customerId,
+          gen
         )
       );
     }
@@ -236,7 +243,8 @@ export async function cleanupReplacedProvisionalClaims(params: {
           params.getCoordinatorStub,
           `edge-adm-email:${params.eventId}:${oldEmail.slice(0, 2)}`,
           `email:${params.eventId}:${oldEmail}`,
-          params.customerId
+          params.customerId,
+          gen
         )
       );
     }

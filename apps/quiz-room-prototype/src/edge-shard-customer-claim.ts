@@ -66,7 +66,13 @@ async function mergeEmailIntoExisting(
 function pendingCleanupFrom(
   existing: StoredEdgeAdmission,
   currentEmailHash?: string
-): { deviceHashes: string[]; normalizedEmailHashes: string[] } | undefined {
+):
+  | {
+      deviceHashes: string[];
+      normalizedEmailHashes: string[];
+      replacedRequestId?: string;
+    }
+  | undefined {
   const deviceHashes = (existing.staleDeviceHashes ?? []).filter(
     (d) => d && d !== existing.deviceHash
   );
@@ -74,7 +80,11 @@ function pendingCleanupFrom(
     (h) => h && h !== currentEmailHash
   );
   return deviceHashes.length > 0 || normalizedEmailHashes.length > 0
-    ? { deviceHashes, normalizedEmailHashes }
+    ? {
+        deviceHashes,
+        normalizedEmailHashes,
+        replacedRequestId: existing.checkInRequestId,
+      }
     : undefined;
 }
 
@@ -203,6 +213,7 @@ export async function handleCustomerAdmissionInTxn(
             replacedProvisional: {
               deviceHashes: staleDevices,
               normalizedEmailHashes: staleEmails,
+              replacedRequestId: replacing.checkInRequestId,
             },
           }
         : {}),

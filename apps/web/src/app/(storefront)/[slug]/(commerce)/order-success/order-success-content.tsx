@@ -13,7 +13,9 @@ import {
   fetchStorefrontOrderData,
   type StorefrontOrderData as OrderData,
 } from './fetch-storefront-order';
+import { OrderSuccessGoogleReviewLink } from './order-success-google-review-link';
 import { OrderSuccessInvoiceCta } from './order-success-invoice-cta';
+import { OrderSuccessNavigationLink } from './order-success-navigation-link';
 import { OrderSuccessOrderSummary } from './order-success-order-summary';
 import { buildPayerHandoff } from './order-success-payer-handoff';
 import { OrderSuccessPayerHandoff } from './order-success-payer-handoff-view';
@@ -22,11 +24,7 @@ import {
   buildOrderSuccessCopy,
   resolveInvoicePresentation,
 } from './order-success-presentation';
-import {
-  OrderSuccessContinueShoppingLink,
-  OrderSuccessGoogleReviewLink,
-  OrderSuccessRecoveryAction,
-} from './order-success-recovery-action';
+import { OrderSuccessRecoveryAction } from './order-success-recovery-action';
 import { OrderSuccessRemainingCartSlot } from './order-success-remaining-cart-slot';
 import { OrderSuccessStatusIcon } from './order-success-status-icon';
 import { OrderSuccessTrackLink } from './order-success-track-link';
@@ -262,10 +260,12 @@ export function OrderSuccessContent() {
                 />
               )}
 
-            <OrderSuccessContinueShoppingLink
-              getHref={getHref}
-              hasRecoveryState={hasRecoveryState}
-            />
+            <OrderSuccessNavigationLink
+              href={getHref('/')}
+              primary={!hasRecoveryState}
+            >
+              Continue Shopping
+            </OrderSuccessNavigationLink>
 
             {hasValidatedOrder && customerSession.isAuthenticated ? (
               <Link

@@ -21,7 +21,6 @@ import { archivePublicationFixture } from './fixtures/archive-publication-fixtur
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }));
 const { default: worker } = await import('../src/index');
-
 it('waits for an empty room, resumes interrupted dual writes, and publishes compact rank 700 on both authenticated GET routes', async () => {
   const db = new NodeSqliteAdapter(':memory:');
   const job = new ArchiveSettlement(db);
@@ -124,7 +123,8 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
       return body;
     },
     rpc: async (name: string, body: Record<string, unknown>) => {
-      const candidates = body.p_candidates as ArchiveAttempt[];
+      if (name === 'get_quiz_edge_reconciliation_status_v2')
+        return archivePublicationFixture.ready(version);
       if (name === 'read_quiz_edge_exclusions_v3') {
         expect(body).not.toHaveProperty('p_candidates');
         if (body.p_after_key === null)
@@ -145,6 +145,7 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
         };
       }
       expect(name).toBe('settle_quiz_edge_candidates_v3');
+      const candidates = body.p_candidates as ArchiveAttempt[];
       expect(candidates).toHaveLength(500);
       expect(body.p_expected_room_ids).toEqual(pinnedRoomIds);
       const canonicalProof = JSON.stringify([
@@ -214,7 +215,6 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   await job.advance(snapshot, deps);
   expect(awards).toBe(0);
   expect(shards.size).toBe(0);
-  // A cached row for a different publication cannot be reused for this settlement.
   db.exec(
     'INSERT INTO settlement_archive_metadata(event,metadata) VALUES(?,?)',
     eventId,

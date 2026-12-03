@@ -66,7 +66,7 @@ export interface ResultShardHooks {
   }) => Promise<QuizAttemptResultResponse>;
 }
 
-interface ShardResultRow extends SqlRow {
+export interface ShardResultRow extends SqlRow {
   publication_version: string | null;
   event_id: string;
   attempt_id: string;
@@ -117,7 +117,6 @@ export class ResultShardEngine {
   private readonly persistence: ResultShardPersistence;
   private readonly controlState: QuizControlStateStore;
   private readonly hooks: ResultShardHooks;
-  private schemaInitialized = false;
   private originCalls = 0;
 
   constructor(options: {
@@ -131,50 +130,6 @@ export class ResultShardEngine {
     this.persistence = new ResultShardPersistence(options.storage);
     this.controlState = options.controlState ?? new QuizControlStateStore();
     this.hooks = options.hooks ?? {};
-  }
-
-  private ensureSchemaSync(): void {
-    if (this.schemaInitialized) return;
-    this.storage.exec(`
-      CREATE TABLE IF NOT EXISTS shard_published_events (
-        event_id TEXT PRIMARY KEY,
-        metadata_json TEXT NOT NULL
-      ) WITHOUT ROWID;
-
-      CREATE TABLE IF NOT EXISTS shard_results (
-        event_id TEXT NOT NULL,
-        attempt_id TEXT NOT NULL,
-        merchant_id TEXT NOT NULL,
-        user_id TEXT NOT NULL,
-        customer_id TEXT NOT NULL,
-        leaderboard_username TEXT NOT NULL,
-        rank INTEGER NOT NULL,
-        score INTEGER NOT NULL,
-        total_questions INTEGER NOT NULL,
-        attempt_status TEXT NOT NULL,
-        submitted_at_ms INTEGER NOT NULL,
-        total_time_seconds REAL NOT NULL,
-        has_award INTEGER NOT NULL DEFAULT 0,
-        publication_version TEXT,
-        retention_expires_at_ms INTEGER NOT NULL,
-        PRIMARY KEY (event_id, attempt_id)
-      ) WITHOUT ROWID;
-
-      CREATE INDEX IF NOT EXISTS idx_shard_results_user
-        ON shard_results(event_id, user_id);
-
-      CREATE INDEX IF NOT EXISTS idx_shard_results_attempt
-        ON shard_results(attempt_id);
-    `);
-    const columns = this.storage.exec<{ name: string }>(
-      "SELECT name FROM pragma_table_info('shard_results')"
-    ).rows;
-    if (!columns.some((c) => c.name === 'publication_version'))
-      this.storage.exec(
-        'ALTER TABLE shard_results ADD COLUMN publication_version TEXT'
-      );
-    this.persistence.ensureProgressSchemaSync();
-    this.schemaInitialized = true;
   }
 
   getOriginCallCount(): number {
@@ -201,7 +156,7 @@ export class ResultShardEngine {
     completed: boolean,
     updatedAtMs = Date.now()
   ): void {
-    this.ensureSchemaSync();
+    this.persistence.ensureSchemaSync();
     this.persistence.recordMaterializationProgress(
       eventId,
       nextOffset,
@@ -211,7 +166,7 @@ export class ResultShardEngine {
   }
 
   markEventMaterialized(eventId: string, completedAtMs = Date.now()): void {
-    this.ensureSchemaSync();
+    this.persistence.ensureSchemaSync();
     this.persistence.markEventMaterialized(eventId, completedAtMs);
   }
 
@@ -220,7 +175,7 @@ export class ResultShardEngine {
     nextOffset: number;
     publishedAtMs: number | null;
   } {
-    this.ensureSchemaSync();
+    this.persistence.ensureSchemaSync();
     return this.persistence.isEventMaterialized(eventId);
   }
 
@@ -229,61 +184,7 @@ export class ResultShardEngine {
     records: readonly QuizPrivateResultRecord[],
     options: { publishMetadata?: boolean } = {}
   ): void {
-    const publishMetadata = options.publishMetadata ?? true;
-    this.storage.transactionSync(() => {
-      this.ensureSchemaSync();
-      const prior = this.storage.exec<{ version: string | null }>(
-        "SELECT json_extract(metadata_json,'$.publicationVersion') AS version FROM shard_published_events WHERE event_id=?",
-        eventMeta.eventId
-      ).rows[0]?.version;
-      if (prior && prior !== eventMeta.publicationVersion)
-        throw new QuizRoomError(
-          'QUIZ_PUBLICATION_VERSION_CONFLICT',
-          'Result publication version conflict',
-          409
-        );
-      if (publishMetadata) {
-        this.storage.exec(
-          `INSERT INTO shard_published_events (event_id, metadata_json)
-           VALUES (?, ?)
-           ON CONFLICT(event_id) DO UPDATE SET metadata_json = excluded.metadata_json`,
-          eventMeta.eventId,
-          JSON.stringify(eventMeta)
-        );
-      }
-
-      for (const r of records) {
-        this.storage.exec(
-          `INSERT INTO shard_results (
-            event_id, attempt_id, merchant_id, user_id, customer_id,
-            leaderboard_username, rank, score, total_questions, attempt_status,
-            submitted_at_ms, total_time_seconds, has_award, retention_expires_at_ms, publication_version
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(event_id, attempt_id) DO UPDATE SET
-            publication_version = excluded.publication_version,
-            rank = excluded.rank,
-            score = excluded.score,
-            attempt_status = excluded.attempt_status,
-            has_award = excluded.has_award,
-            retention_expires_at_ms = excluded.retention_expires_at_ms`,
-          r.eventId,
-          r.attemptId,
-          r.merchantId,
-          r.userId,
-          r.customerId,
-          r.leaderboardUsername.trim(),
-          r.rank,
-          r.score,
-          r.totalQuestions,
-          r.attemptStatus,
-          r.submittedAtMs,
-          r.totalTimeSeconds,
-          r.hasAward ? 1 : 0,
-          r.retentionExpiresAtMs,
-          eventMeta.publicationVersion ?? null
-        );
-      }
-    });
+    this.persistence.materializeResultsBatch(eventMeta, records, options);
   }
 
   /**
@@ -292,7 +193,7 @@ export class ResultShardEngine {
    * Zero origin/PostgREST calls for ordinary non-winner viewers (`hasAward === false`).
    */
   getEventIdForAttempt(attemptId: string): string | null {
-    this.ensureSchemaSync();
+    this.persistence.ensureSchemaSync();
     const row = this.storage.exec<{ event_id: string }>(
       `SELECT event_id FROM shard_results WHERE attempt_id = ?`,
       attemptId
@@ -308,7 +209,7 @@ export class ResultShardEngine {
     authorizationHeader?: string;
     pendingEventEndsAtMs?: number | null;
   }): Promise<QuizAttemptResultResponse> {
-    this.ensureSchemaSync();
+    this.persistence.ensureSchemaSync();
     const nowMs = params.nowMs ?? Date.now();
 
     const row = this.storage.exec<ShardResultRow>(
@@ -496,7 +397,7 @@ export class ResultShardEngine {
     callerAuthorizedEventId?: string;
     nowMs?: number;
   }): Promise<QuizLeaderboardApiResponse> {
-    this.ensureSchemaSync();
+    this.persistence.ensureSchemaSync();
     if (
       params.callerCustomerId &&
       this.controlState.isCustomerDeleted(params.callerCustomerId)
@@ -593,13 +494,11 @@ export class ResultShardEngine {
       };
     }
 
-    const callerRows = this.storage.exec<ShardResultRow>(
-      `SELECT * FROM shard_results WHERE event_id = ? AND user_id = ? AND publication_version IS ? ORDER BY rank ASC LIMIT 1`,
+    const callerRow = this.persistence.getCurrentPlayer(
       params.eventId,
       params.callerUserId,
-      eventMeta.publicationVersion ?? null
-    ).rows;
-    const callerRow = callerRows[0];
+      eventMeta.publicationVersion
+    );
     const resolvedCustomerId =
       callerRow?.customer_id ?? params.callerCustomerId ?? '';
 
@@ -661,7 +560,7 @@ export class ResultShardEngine {
   }
 
   purgeEventData(eventId: string): void {
-    this.ensureSchemaSync();
+    this.persistence.ensureSchemaSync();
     this.persistence.purgeEventData(eventId);
   }
 
@@ -669,7 +568,7 @@ export class ResultShardEngine {
     purgedEventIds: string[];
     nextRetentionMs: number | null;
   } {
-    this.ensureSchemaSync();
+    this.persistence.ensureSchemaSync();
     return this.persistence.purgeExpiredEvents(nowMs);
   }
 
@@ -678,7 +577,7 @@ export class ResultShardEngine {
    * have passed `retention_expires_at_ms`.
    */
   deleteAllIfRetentionExpired(nowMs = Date.now()): void {
-    this.ensureSchemaSync();
+    this.persistence.ensureSchemaSync();
     const minRow = this.storage.exec<{ max_ret: number | null }>(
       `SELECT MAX(retention_expires_at_ms) AS max_ret FROM shard_results`
     ).rows[0];
@@ -690,7 +589,6 @@ export class ResultShardEngine {
         409
       );
     }
-    this.storage.deleteAll();
-    this.schemaInitialized = false;
+    this.persistence.deleteAll();
   }
 }

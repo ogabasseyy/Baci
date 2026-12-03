@@ -130,6 +130,23 @@ BEGIN
       AND submitted_at=to_timestamp(1700000000.1) AND attempt_status='scored'
   ) THEN RAISE EXCEPTION 'missing canonical winner result'; END IF;
 
+  response := public.get_quiz_edge_reconciliation_status_v2(e);
+  IF response->'archiveReadyForActivation' IS DISTINCT FROM 'true'::jsonb
+    OR response->>'archivePublicationVersion' IS DISTINCT FROM v
+    THEN RAISE EXCEPTION 'archive readiness did not match the committed award receipt'; END IF;
+  UPDATE public.quiz_events SET regulatory_basis=NULL,
+    regulatory_jurisdiction=NULL, regulatory_evidence_ref=NULL WHERE id=e;
+  response := public.get_quiz_edge_reconciliation_status_v2(e);
+  IF response->'archiveReadyForActivation' IS DISTINCT FROM 'false'::jsonb
+    OR response->>'archivePublicationVersion' IS DISTINCT FROM v
+    THEN RAISE EXCEPTION 'revoked regulatory approval did not hold archive activation'; END IF;
+  UPDATE public.quiz_events SET regulatory_basis='free_skill_competition',
+    regulatory_jurisdiction='Nigeria', regulatory_evidence_ref='synthetic fixture evidence' WHERE id=e;
+  response := public.get_quiz_edge_reconciliation_status_v2(e);
+  IF response->'archiveReadyForActivation' IS DISTINCT FROM 'true'::jsonb
+    OR response->>'archivePublicationVersion' IS DISTINCT FROM v
+    THEN RAISE EXCEPTION 'restored regulatory approval did not release archive activation'; END IF;
+
   PERFORM set_config('request.jwt.claim.sub', player::text, true);
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   PERFORM set_config('request.jwt.claims',

@@ -122,6 +122,12 @@ async function getMaterialization(
 }
 
 export const archivePublicationFixture = {
+  ready(version: string) {
+    return {
+      archivePublicationVersion: version,
+      archiveReadyForActivation: true,
+    };
+  },
   makeSeal,
   getResult,
   getMaterialization,

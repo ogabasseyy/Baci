@@ -1,3 +1,4 @@
+import { assertArchiveActivationReady } from './archive-activation';
 import { settleArchiveCandidates } from './archive-candidates';
 import { ArchiveExclusions } from './archive-exclusions';
 import {
@@ -269,6 +270,8 @@ export class ArchiveSettlement {
       return;
     }
     await deps.markMaterialized(eventId, meta.participantCount);
+    if (meta.eventStatus === 'completed')
+      await assertArchiveActivationReady(deps.rpc, eventId, version);
     this.db.transactionSync(() => {
       const privacy = new CoordinatorPrivacyStore(this.db).mergePrivacyState({
         eventId,

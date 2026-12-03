@@ -7,6 +7,11 @@ import {
   type QuizRoomSealMode,
 } from './contracts';
 import { createEmptyControlState } from './control-state';
+import {
+  persistArchiveCheckpoint,
+  type RoomArchivePending,
+  selectRoomsForSeal,
+} from './coordinator-archive-checkpoint';
 import { CoordinatorLifecycleDriver } from './coordinator-lifecycle';
 import { CoordinatorPrivacyStore } from './coordinator-privacy-store';
 import {
@@ -19,11 +24,7 @@ import {
 import { sha256Hex } from './crypto';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 
-export interface RoomArchivePending {
-  archiveInProgress: true;
-  archivedAttemptCount: number;
-  attemptCount: number;
-}
+export type { RoomArchivePending } from './coordinator-archive-checkpoint';
 
 export interface CoordinatorRoomClient {
   sealRoom(params: {
@@ -428,26 +429,11 @@ export class EventCoordinatorEngine {
         params.eventId
       ).rows;
 
-      const limit = params.maxRoomsPerSweep ?? pendingRows.length;
-      const archivingRoom = pendingRows.find((r) => r.status === 'archiving');
-      const retryRoom = pendingRows.find((r) => r.status === 'retry');
-      const pending = pendingRows.filter((r) => r.status !== 'retry');
-      let selected = archivingRoom || !pending.length ? pendingRows : pending;
-      if (archivingRoom && retryRoom && limit >= 2) {
-        // Give both queues a slot before filling the rest in attempt order.
-        selected = [
-          archivingRoom,
-          retryRoom,
-          ...selected.filter(
-            (room) => room !== archivingRoom && room !== retryRoom
-          ),
-        ];
-      }
       return {
         endsAtMs: meta.ends_at_ms,
         persistedCloseAtMs,
         sealMode: (meta.seal_mode as QuizRoomSealMode | null) ?? mode,
-        pendingRooms: selected.slice(0, limit),
+        pendingRooms: selectRoomsForSeal(pendingRows, params.maxRoomsPerSweep),
       };
     });
 
@@ -462,26 +448,11 @@ export class EventCoordinatorEngine {
           endsAtMs: prep.endsAtMs,
         });
         if ('archiveInProgress' in manifest) {
-          const before = room.manifest_json
-            ? (JSON.parse(room.manifest_json) as RoomArchivePending)
-            : null;
-          if (
-            manifest.archiveInProgress !== true ||
-            !Number.isSafeInteger(manifest.archivedAttemptCount) ||
-            !Number.isSafeInteger(manifest.attemptCount) ||
-            manifest.archivedAttemptCount <=
-              (before?.archivedAttemptCount ?? 0) ||
-            manifest.archivedAttemptCount >= manifest.attemptCount ||
-            (before && before.attemptCount !== manifest.attemptCount)
-          )
-            throw new Error('Room archive checkpoint made no valid progress');
-          this.storage.exec(
-            `UPDATE coordinator_room_seals SET status='archiving',manifest_json=?,last_error=NULL,attempts=attempts+1
-             WHERE event_id=? AND room_id=? AND attempts=? AND status<>'sealed'`,
-            JSON.stringify(manifest),
+          persistArchiveCheckpoint(
+            this.storage,
             params.eventId,
-            roomId,
-            room.attempts
+            room,
+            manifest
           );
           continue;
         }

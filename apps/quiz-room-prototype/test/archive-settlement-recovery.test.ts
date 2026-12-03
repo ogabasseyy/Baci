@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { ArchiveSettlement } from '../src/archive-settlement';
 import type { QuizRoomSealManifest } from '../src/contracts';
+import { CoordinatorPrivacyStore } from '../src/coordinator-privacy-store';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
 import { finishRoomArchive, initialArchiveProgress } from '../src/room-archive';
 
@@ -170,4 +171,88 @@ it.each([
     })
   );
   db.close();
+});
+
+it('keeps staged results hidden during an origin regulatory hold, then activates without replaying settlement', async () => {
+  const db = new NodeSqliteAdapter(':memory:');
+  try {
+    const job = new ArchiveSettlement(db);
+    const eventId = 'regulatory-restore';
+    const version = 'a'.repeat(64);
+    const roomId = 'room';
+    const now = 1000;
+    db.exec(
+      'INSERT INTO settlement_archive_job(id,event,state) VALUES(1,?,?)',
+      eventId,
+      JSON.stringify({
+        phase: 'metadata',
+        cursor: 1,
+        version,
+        sealsValidated: true,
+        awards: ['winner'],
+      })
+    );
+    db.exec(
+      'INSERT INTO settlement_archive_seals(room,manifest) VALUES(?,?)',
+      roomId,
+      JSON.stringify({
+        eventId,
+        roomId,
+        persistedCloseAtMs: now,
+        sealMode: 'persisted_close',
+        eventStatus: 'completed',
+        archive: {},
+        archiveEvent: { merchantId: 'm', mode: 'live' },
+      })
+    );
+    const snapshot = {
+      eventId,
+      expectedRoomIds: [roomId],
+      endsAtMs: now,
+      persistedCloseAtMs: now,
+      sealMode: 'persisted_close' as const,
+      allRoomsSealed: true,
+      manifestChecksumSha256: version,
+    };
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({
+        archivePublicationVersion: version,
+        archiveReadyForActivation: false,
+      })
+      .mockResolvedValueOnce({
+        archivePublicationVersion: version,
+        archiveReadyForActivation: true,
+      });
+    const deps = {
+      secret: 'key',
+      shards: 1,
+      read: vi.fn(),
+      materialize: vi.fn(),
+      metadata: vi.fn(),
+      markMaterialized: vi.fn(),
+      rpc,
+    };
+
+    await expect(job.advance(snapshot, deps)).rejects.toThrow(
+      'Archive publication is not ready for activation'
+    );
+    expect(job.committedVersion(eventId)).toBeNull();
+    expect(job.pendingEvent()).toBe(eventId);
+    expect(
+      new CoordinatorPrivacyStore(db).applyOverlay(eventId, null)
+    ).toBeNull();
+
+    await new ArchiveSettlement(db).advance(snapshot, deps);
+    expect(job.committedVersion(eventId)).toBe(version);
+    expect(job.pendingEvent()).toBeNull();
+    expect(rpc.mock.calls).toEqual([
+      ['get_quiz_edge_reconciliation_status_v2', { p_event_id: eventId }],
+      ['get_quiz_edge_reconciliation_status_v2', { p_event_id: eventId }],
+    ]);
+    expect(deps.materialize).not.toHaveBeenCalled();
+    expect(deps.metadata).not.toHaveBeenCalled();
+  } finally {
+    db.close();
+  }
 });

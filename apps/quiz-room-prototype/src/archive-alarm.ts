@@ -9,6 +9,7 @@ export interface ArchiveRetry {
 const SAFE_RETRY_REASONS = new Set([
   'Archive settlement bindings unavailable',
   'Archive settlement publication version changed',
+  'Archive publication is not ready for activation',
   'Archive settlement step changed',
   'Failed to mark archive results materialized',
   'Failed to write result shard',
@@ -21,7 +22,7 @@ const SAFE_RETRY_REASONS = new Set([
   'Room archive part checksum mismatch',
 ]);
 const SAFE_RPC_FAILURE =
-  /^Settlement RPC failed: (read_quiz_edge_exclusions_v3|settle_quiz_edge_candidates_v3) [1-5][0-9]{2}$/;
+  /^Settlement RPC failed: (get_quiz_edge_reconciliation_status_v2|read_quiz_edge_exclusions_v3|settle_quiz_edge_candidates_v3) [1-5][0-9]{2}$/;
 
 interface ArchiveAlarm {
   clock: () => number;

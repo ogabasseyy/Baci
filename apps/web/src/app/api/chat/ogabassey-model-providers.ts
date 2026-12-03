@@ -74,67 +74,86 @@ export function buildOgabasseyModelProviderOptions(
   };
 }
 
-function createOpenAIFailoverFetch(backupKey: string): typeof fetch {
+export function createOpenAIFailoverFetch(backupKey: string): typeof fetch {
   // Provider instances are created per operation. Stay on the working key
   // for subsequent Responses tool steps without changing other chat turns.
   let useBackup = false;
 
-  return async (url, init) => {
-    // The SDK also supports a custom OPENAI_BASE_URL. Keep the backup
-    // credential on the official OpenAI API, even if the primary uses a proxy.
-    if (!String(url).startsWith(`${OPENAI_API_BASE_URL}/`)) {
-      return fetch(url, init);
-    }
+  return async (input, init) => {
+    const request = input instanceof Request ? input : null;
+    const url = request?.url ?? String(input);
+    // Keep the backup credential on the official API.
+    if (!url.startsWith(`${OPENAI_API_BASE_URL}/`)) return fetch(input, init);
 
-    const sendWithBackup = () => {
-      const headers = new Headers(init?.headers);
+    const sendWithBackup = (target: RequestInfo | URL) => {
+      const headers = new Headers(init?.headers ?? request?.headers);
       headers.set('Authorization', `Bearer ${backupKey}`);
-      return fetch(url, { ...init, headers });
+      return fetch(target, { ...init, headers });
     };
+    if (useBackup) return sendWithBackup(input);
 
-    if (useBackup) return sendWithBackup();
-
-    const response = await fetch(url, init).catch((error: unknown) => {
-      // Fetch reports transport failures as TypeError. Other exceptions
-      // leave the existing provider error handling in charge.
-      if (!(error instanceof TypeError)) throw error;
-      return null;
-    });
     if (
-      response &&
-      (init?.signal?.aborted ||
-        (!OPENAI_FAILOVER_STATUSES.has(response.status) &&
-          response.status < 500))
+      init?.body instanceof ReadableStream ||
+      request?.bodyUsed ||
+      request?.body?.locked
     ) {
-      return response;
+      return fetch(input, init);
     }
-    init?.signal?.throwIfAborted();
 
-    // The SDK sends a reusable JSON body. Retry the same request once, within
-    // its original deadline, before the SDK consumes a failed HTTP response.
-    void response?.body?.cancel().catch(() => undefined);
-    const primaryDetails = {
-      event: 'ogabassey_openai_key_failover',
-      ...(response
-        ? { primaryStatus: response.status }
-        : { primaryFailure: 'transport' }),
-    };
-    const backupResponse = await sendWithBackup().catch((error: unknown) => {
-      logger.warn({
-        ...primaryDetails,
-        message: 'OpenAI backup request ended before an HTTP response',
-        backupFailure: init?.signal?.aborted ? 'aborted' : 'transport',
+    const signal = init?.signal === undefined ? request?.signal : init.signal;
+    const retryRequest =
+      request?.body && init?.body == null ? request.clone() : null;
+    try {
+      const response = await fetch(input, init).catch((error: unknown) => {
+        // Fetch reports transport failures as TypeError. Other exceptions
+        // leave the existing provider error handling in charge.
+        if (!(error instanceof TypeError)) throw error;
+        return null;
       });
-      throw error;
-    });
-    const details = { ...primaryDetails, backupStatus: backupResponse.status };
-    if (backupResponse.ok) {
-      useBackup = true;
-      logger.info({ ...details, message: 'OpenAI backup key accepted' });
-    } else {
-      logger.warn({ ...details, message: 'OpenAI backup request failed' });
+      if (
+        response &&
+        (signal?.aborted ||
+          (!OPENAI_FAILOVER_STATUSES.has(response.status) &&
+            response.status < 500))
+      ) {
+        return response;
+      }
+      signal?.throwIfAborted();
+
+      // Retry once within the original deadline before the SDK consumes the error.
+      void response?.body?.cancel().catch(() => undefined);
+      const primaryDetails = {
+        event: 'ogabassey_openai_key_failover',
+        ...(response
+          ? { primaryStatus: response.status }
+          : { primaryFailure: 'transport' }),
+      };
+      const backupResponse = await sendWithBackup(retryRequest ?? input).catch(
+        (error: unknown) => {
+          logger.warn({
+            ...primaryDetails,
+            message: 'OpenAI backup request ended before an HTTP response',
+            backupFailure: signal?.aborted ? 'aborted' : 'transport',
+          });
+          throw error;
+        }
+      );
+      const details = {
+        ...primaryDetails,
+        backupStatus: backupResponse.status,
+      };
+      if (backupResponse.ok) {
+        useBackup = true;
+        logger.info({ ...details, message: 'OpenAI backup key accepted' });
+      } else {
+        logger.warn({ ...details, message: 'OpenAI backup request failed' });
+      }
+      return backupResponse;
+    } finally {
+      if (retryRequest && !retryRequest.bodyUsed) {
+        void retryRequest.body?.cancel().catch(() => undefined);
+      }
     }
-    return backupResponse;
   };
 }
 
@@ -150,7 +169,8 @@ export function createOgabasseyOpenAIProvider(
       : undefined;
 
   if (!primaryKey) {
-    return backupKey
+    const baseURL = process.env.OPENAI_BASE_URL?.trim().replace(/\/$/, '');
+    return backupKey && (!baseURL || baseURL === OPENAI_API_BASE_URL)
       ? createOpenAI({ apiKey: backupKey, baseURL: OPENAI_API_BASE_URL })
       : null;
   }

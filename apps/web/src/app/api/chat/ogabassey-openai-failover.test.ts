@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logger } from '@/lib/logger';
 import {
   createOgabasseyOpenAIProvider,
+  createOpenAIFailoverFetch,
   getOgabasseyPreferredProviders,
 } from './ogabassey-model-providers';
 
@@ -215,6 +216,52 @@ describe('Ogabassey OpenAI key failover', () => {
     expect(authorization(fetchMock.mock.calls[0]?.[1])).toBe(
       `Bearer ${primaryKey}`
     );
+  });
+
+  it('replays a Request body and preserves its headers with the backup key', async () => {
+    const body = JSON.stringify({ input: prompt });
+    const input = new Request('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${primaryKey}`,
+        'Content-Type': 'application/json',
+      },
+      body,
+    });
+    const requests: Array<{
+      authorization: string | null;
+      body: string;
+      contentType: string | null;
+    }> = [];
+    const fetchMock = vi.fn<typeof fetch>(async (target, init) => {
+      const request = new Request(target, init);
+      requests.push({
+        authorization: request.headers.get('authorization'),
+        body: await request.text(),
+        contentType: request.headers.get('content-type'),
+      });
+      return requests.length === 1 ? failedResponse(401) : successResponse();
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await createOpenAIFailoverFetch(backupKey)(input);
+
+    expect(response.ok).toBe(true);
+    expect(requests).toEqual(
+      [primaryKey, backupKey].map((key) => ({
+        authorization: `Bearer ${key}`,
+        body,
+        contentType: 'application/json',
+      }))
+    );
+  });
+
+  it('does not use a direct backup connection if the deployment configured a proxy', () => {
+    vi.stubEnv('OPENAI_BASE_URL', 'https://proxy.example.test/v1');
+    vi.stubEnv('OPENAI_API_KEY', '');
+    vi.stubEnv('OPENAI_API_KEY_BACKUP', backupKey);
+
+    expect(createOgabasseyOpenAIProvider()).toBeNull();
   });
 
   it('keeps a chat-only backup out of provider lists that opt out', () => {

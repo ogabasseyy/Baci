@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { canEditOrderGiglAddress } from '@/lib/order-gigl-address-save-plan';
 import {
   OrderGiglFundingPoller,
   type OrderGiglPollContext,
@@ -62,8 +63,8 @@ export function useOrderGiglShipping({
   } = addressEditor;
   const canEditAddress = Boolean(
     storedOrder &&
-      !storedOrder.selected_quote_id &&
-      storedOrder.shipping_funding_source !== 'customer_checkout'
+      canEditOrderGiglAddress(storedOrder) &&
+      !wallet?.boundChargeRecovery
   );
   const requester = useOrderGiglQuoteRequester({
     addressRef,
@@ -114,8 +115,15 @@ export function useOrderGiglShipping({
   ) => {
     if (!enabledRef.current || !orderId) return null;
     if (editingAddressRef.current && !saveAddress) return null;
-    if (saveAddress && !toCompleteOrderGiglReceiver(addressRef.current)) {
-      setError('Complete the delivery address and phone before saving.');
+    const draft = addressRef.current;
+    if (saveAddress && !toCompleteOrderGiglReceiver(draft)) {
+      const missing = [
+        !draft.address?.trim() && 'the street address',
+        !draft.phone?.trim() && 'the recipient phone',
+        !draft.city?.trim() && 'the city',
+        !draft.state?.trim() && 'the state',
+      ].find(Boolean);
+      setError(`Enter ${missing} to get a quote.`);
       return null;
     }
     if (saveAddress) editingAddressRef.current = true;

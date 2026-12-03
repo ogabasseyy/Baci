@@ -97,11 +97,18 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
         onRetryQuote={onRetryQuote}
         selected
         missingFields={[]}
-        addressDraft={{ address: '1 Allen', city: 'Ikeja', state: 'Lagos' }}
+        addressDraft={{
+          address: '1 Allen, Ikeja, Lagos',
+          city: 'Ikeja',
+          state: 'Lagos',
+          phone: '08012345678',
+        }}
         onEditAddress={onEditAddress}
       />
     );
     expect(screen.getByText('Deliver to 1 Allen, Ikeja, Lagos')).toBeTruthy();
+    expect(screen.getByText('08012345678')).toBeTruthy();
+    expect(screen.queryByLabelText('Recipient phone')).toBeNull();
     expect(screen.queryByLabelText('Shipping address')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', { name: 'Edit shipping address' })
@@ -142,6 +149,32 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     expect(onEditAddress).toHaveBeenCalledOnce();
   });
 
+  it('lets staff recover a full street address entered in the city field', () => {
+    render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        state="missing_address"
+        addressDraft={{
+          city: '36 Bende Street Rumuola Port Harcourt 500102',
+          state: 'Rivers',
+          phone: '08012345678',
+        }}
+        missingFields={['address']}
+        onEditAddress={vi.fn()}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Use saved text as street address' })
+    );
+    expect(props.onAddressFieldChange.mock.calls).toEqual([
+      ['address', '36 Bende Street Rumuola Port Harcourt 500102'],
+      ['state', 'Rivers'],
+    ]);
+    expect(props.onRetryQuote).not.toHaveBeenCalled();
+  });
+
   it('sends address, city, state and pin from the selected place', () => {
     vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
     render(
@@ -161,6 +194,33 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       latitude: 6.6,
       longitude: 3.35,
     });
+  });
+
+  it('shows one address input and an editable phone when the saved place has a pin', () => {
+    vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
+    render(
+      <ShipmentFlowGiglPanel
+        {...props}
+        selected
+        onEditAddress={vi.fn()}
+        state="missing_address"
+        missingFields={['address', 'city', 'state', 'phone']}
+        addressDraft={{
+          address: '12 Allen Ave, Ikeja',
+          city: 'Ikeja',
+          state: 'Lagos',
+          phone: '08012345678',
+          latitude: 6.6,
+          longitude: 3.35,
+        }}
+      />
+    );
+    expect(screen.getByDisplayValue('12 Allen Ave, Ikeja')).toBeTruthy();
+    expect(
+      (screen.getByLabelText('Recipient phone') as HTMLInputElement).value
+    ).toBe('08012345678');
+    expect(screen.queryByLabelText('Shipping city')).toBeNull();
+    expect(screen.queryByLabelText('Shipping state')).toBeNull();
   });
 
   it('keeps typed search text in the address draft', () => {

@@ -157,8 +157,29 @@ describe('planOrderGiglAddressSave', () => {
     });
   });
 
+  it('can replace the delivery details for an unbooked wallet quote', () => {
+    expect(
+      planOrderGiglAddressSave(
+        {
+          selected_quote_id: 'quote-1',
+          shipping_funding_source: 'merchant_wallet',
+          shipping_address: { ...storedAddress, phone: '08011111111' },
+        },
+        receiver
+      )
+    ).toEqual({ kind: 'save', shippingAddress: storedAddress });
+  });
+
   it.each([
-    ['a saved quote', { selected_quote_id: 'quote-1' }],
+    ['a saved non-wallet quote', { selected_quote_id: 'quote-1' }],
+    [
+      'a booked wallet shipment',
+      {
+        selected_quote_id: 'quote-1',
+        shipping_funding_source: 'merchant_wallet',
+        shipment_id: 'shipment-1',
+      },
+    ],
     [
       'checkout-funded shipping',
       { shipping_funding_source: 'customer_checkout' },

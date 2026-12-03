@@ -1,10 +1,12 @@
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import Ionicons from '@react-native-vector-icons/ionicons';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 import type {
   OrderGiglMissingField,
   OrderGiglReceiver,
   OrderGiglSelectedPlace,
 } from '@/lib/order-gigl-shipping';
+import { getOrderGiglReceiverPin } from '@/lib/order-gigl-shipping-state';
 import { CheckoutRecoveryAddressInput } from './CheckoutRecoveryAddressInput';
 import { ShipmentFlowActionButton } from './ShipmentFlowActionButton';
 
@@ -23,7 +25,7 @@ const FIELD_LABELS: Record<OrderGiglMissingField, string> = {
   address: 'Shipping address',
   city: 'Shipping city',
   state: 'Shipping state',
-  phone: 'Shipping phone',
+  phone: 'Recipient phone',
 };
 
 export function ShipmentFlowGiglAddress({
@@ -40,28 +42,90 @@ export function ShipmentFlowGiglAddress({
   const showPlacesSearch =
     missingFields.includes('address') &&
     Boolean(process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY);
-  const manualFields = missingFields.filter(
-    (field) => field !== 'address' || !showPlacesSearch
-  );
+  const hasPin = Boolean(getOrderGiglReceiverPin(addressDraft));
+  const manualFields = missingFields.filter((field) => {
+    if (field === 'address') return !showPlacesSearch;
+    if (field === 'city' || field === 'state') return !hasPin;
+    return true;
+  });
+  const address = addressDraft.address?.trim() ?? '';
+  const phone = addressDraft.phone?.trim();
+  const city = addressDraft.city?.trim();
+  const state = addressDraft.state?.trim();
+  const addressParts = address
+    .toLowerCase()
+    .split(',')
+    .map((part) => part.trim());
   const destination = [
-    addressDraft.address,
-    addressDraft.city,
-    addressDraft.state,
+    address,
+    ...[city, state].filter(
+      (part) => part && !addressParts.includes(part.toLowerCase())
+    ),
   ]
     .filter(Boolean)
     .join(', ');
+  const showSummary = selected && missingFields.length === 0 && address;
+  const showEdit =
+    selected &&
+    onEditAddress &&
+    missingFields.length < Object.keys(FIELD_LABELS).length;
+  // A numbered street mistakenly entered as the city needs merchant review.
+  const misplacedAddress =
+    missingFields.includes('address') &&
+    !address &&
+    city &&
+    /^\d+[a-z]?\s+.+\b(?:street|road|avenue|close|lane|crescent|drive|way|blvd|boulevard|st|rd|ave)\b/.test(
+      city.toLowerCase()
+    )
+      ? city
+      : undefined;
+
   return (
     <>
-      {selected && missingFields.length === 0 && destination ? (
-        <Text style={{ color: colors.textSecondary }}>
-          Deliver to {destination}
-        </Text>
+      {showSummary || showEdit ? (
+        <View style={panelStyles.destinationRow}>
+          {showSummary ? (
+            <View style={panelStyles.destination}>
+              <Text style={{ color: colors.text }}>
+                Deliver to {destination}
+              </Text>
+              {phone ? (
+                <Text
+                  accessibilityLabel={`Recipient phone ${phone}`}
+                  style={{ color: colors.textSecondary }}
+                >
+                  {phone}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+          {showEdit ? (
+            <Pressable
+              accessibilityLabel="Edit shipping address"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: loading }}
+              disabled={loading}
+              onPress={onEditAddress}
+              style={panelStyles.editButton}
+            >
+              <Ionicons
+                name="pencil-outline"
+                size={20}
+                color={colors.primary}
+              />
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
-      {selected && onEditAddress ? (
+      {misplacedAddress ? (
         <ShipmentFlowActionButton
           disabled={loading}
-          label="Edit shipping address"
-          onPress={onEditAddress}
+          label="Use saved text as street address"
+          onPress={() => {
+            onEditAddress?.();
+            onAddressFieldChange('address', misplacedAddress);
+            if (state) onAddressFieldChange('state', state);
+          }}
         />
       ) : null}
       {showPlacesSearch ? (
@@ -98,6 +162,7 @@ export function ShipmentFlowGiglAddress({
           <TextInput
             accessibilityLabel={FIELD_LABELS[field]}
             editable={!loading}
+            keyboardType={field === 'phone' ? 'phone-pad' : 'default'}
             onChangeText={(value) => onAddressFieldChange(field, value)}
             style={[
               panelStyles.input,
@@ -119,6 +184,20 @@ export function ShipmentFlowGiglAddress({
 }
 
 const panelStyles = StyleSheet.create({
+  destinationRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 10,
+  },
+  destination: { flex: 1, gap: 4 },
+  editButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 'auto',
+    minHeight: 44,
+    minWidth: 44,
+  },
   field: { gap: 6, marginBottom: 10 },
   input: {
     borderRadius: 10,

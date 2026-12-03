@@ -60,11 +60,13 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
     expect(result.current.state).toBe('ready');
 
     act(() => result.current.beginAddressEdit?.());
-    expect(result.current.missingFields).not.toContain('phone');
+    expect(result.current.missingFields).toContain('phone');
+    expect(result.current.addressDraft.phone).toBe('0801');
     act(() => {
       result.current.updateAddressField('address', '10 Hospital Road');
       result.current.updateAddressField('city', 'Lokoja');
       result.current.updateAddressField('state', 'Kogi');
+      result.current.updateAddressField('phone', '08012345678');
     });
     expect(result.current.quote).toBeNull();
     expect(server.patch).not.toHaveBeenCalled();
@@ -75,6 +77,7 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
         address: '10 Hospital Road',
         city: 'Lokoja',
         state: 'Kogi',
+        phone: '08012345678',
       });
       return quoteResult;
     });
@@ -82,6 +85,49 @@ describe('bugfix: GIG bind refused typed address details as stale inputs', () =>
     expect(server.patch).toHaveBeenCalledOnce();
     expect(result.current.state).toBe('ready');
     expect(result.current.error).toBeNull();
+  });
+
+  it('can edit the recipient phone after a wallet quote was bound', async () => {
+    const { result } = renderBoundQuote({
+      customer_name: 'Ada',
+      customer_phone: '0801',
+      selected_quote_id: 'quote-1',
+      shipping_funding_source: 'merchant_wallet',
+      shipping_address: {
+        address: '1 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        name: 'Ada',
+      },
+    });
+    await flushPromises();
+    expect(result.current.state).toBe('ready');
+    expect(result.current.beginAddressEdit).toBeDefined();
+    act(() => {
+      result.current.beginAddressEdit?.();
+      result.current.updateAddressField('phone', '08012345678');
+    });
+    await act(() => result.current.saveAddressAndRequestQuote());
+
+    expect(server.storedAddress.phone).toBe('08012345678');
+    expect(result.current.state).toBe('ready');
+  });
+
+  it('asks for the missing street without suggesting the saved phone is missing', async () => {
+    const { result } = renderBoundQuote({
+      customer_phone: '0801',
+      customer_name: 'Ada',
+      shipping_address: { city: 'Port Harcourt', state: 'Rivers' },
+    });
+    await flushPromises();
+    act(() => result.current.beginAddressEdit?.());
+
+    await act(() => result.current.saveAddressAndRequestQuote());
+
+    expect(result.current.error).toBe(
+      'Enter the street address to get a quote.'
+    );
+    expect(server.patch).not.toHaveBeenCalled();
   });
 
   it('does not price a manual order when saving the edited destination fails', async () => {

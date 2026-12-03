@@ -40,6 +40,8 @@ type LocalPermit = Readonly<
   }
 >;
 type WireStore = Readonly<{
+  /** Additional trusted hold-only fence sampled at the physical POST edge. */
+  canDispatch?: () => boolean;
   loadCredential: (
     work: Work,
     proof: Proof,
@@ -266,7 +268,8 @@ export function createJumiaWebStockPostTransport(
       if (
         requestSignal.aborted ||
         !remaining() ||
-        !live(current.deadline, signal)
+        !live(current.deadline, signal) ||
+        (store.canDispatch !== undefined && store.canDispatch() !== true)
       )
         return null;
       try {

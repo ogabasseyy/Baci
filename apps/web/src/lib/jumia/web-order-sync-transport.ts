@@ -49,6 +49,20 @@ function orderUrl(origin: string, path: string): URL {
   ) {
     throw new JumiaApiError(500, 'Unsupported order read');
   }
+  const next = url.searchParams.getAll('nextToken');
+  if (
+    url.searchParams.has('token') ||
+    next.length > 1 ||
+    (next.length && url.pathname !== '/orders')
+  ) {
+    throw new JumiaApiError(500, 'Invalid order pagination request');
+  }
+  // The legacy read helper calls this nextToken; Vendor Center's query
+  // parameter is token. Translate only inside the dormant replacement.
+  if (next[0] !== undefined) {
+    url.searchParams.delete('nextToken');
+    url.searchParams.set('token', next[0]);
+  }
   return url;
 }
 
@@ -183,6 +197,13 @@ export function createJumiaWebOrderSyncTransport(
         try {
           const body: unknown = await response.json();
           if (signal.aborted) throw new Error('Order read timed out');
+          if (
+            url.pathname === '/orders' &&
+            (typeof body !== 'object' ||
+              body === null ||
+              !Object.hasOwn(body, 'nextToken'))
+          )
+            throw new Error('Order listing is missing continuation evidence');
           if (
             url.pathname === '/orders/items' &&
             (typeof body !== 'object' ||

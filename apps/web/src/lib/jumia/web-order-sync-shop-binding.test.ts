@@ -8,7 +8,7 @@ vi.mock('@/env', () => ({}));
 
 function setup(responseOrders: unknown[]) {
   const sendVendorRead = vi.fn(async (_url: string) =>
-    Response.json({ orders: responseOrders, isLastPage: true })
+    Response.json({ orders: responseOrders, isLastPage: true, nextToken: null })
   );
   const clientFor = createJumiaWebOrderSyncTransport(
     'staging',

@@ -34,8 +34,8 @@ export const itemsPage = {
   orderNumber: order.number,
   items: [item],
 };
-export const listing = { orders: [order], isLastPage: true };
-export const empty = { orders: [], isLastPage: true };
+export const listing = { orders: [order], isLastPage: true, nextToken: null };
+export const empty = { orders: [], isLastPage: true, nextToken: null };
 export function setup() {
   const controller = new AbortController();
   const scope = { environment: 'staging' as const, signal: controller.signal };

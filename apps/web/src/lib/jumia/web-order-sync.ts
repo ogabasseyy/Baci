@@ -1,5 +1,6 @@
 import 'server-only';
 import type { JumiaOrder, JumiaOrderItem } from '@/schemas/jumia';
+import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
 import type { JumiaEnvironment } from './helpers';
 import { getJumiaOrderQueryFilters } from './order-query-filters';
 import {
@@ -122,6 +123,7 @@ async function processSelection(
     ...getJumiaOrderQueryFilters(scope),
   };
   const orders: JumiaOrder[] = [];
+  const seenPageTokens = new Set<string>();
   let nextToken: string | undefined;
   for (let pages = 1; ; pages++) {
     requireLive();
@@ -129,8 +131,18 @@ async function processSelection(
     if (orders.length + page.orders.length > MAX_ORDER_LEASE_MEMBERS)
       return false;
     orders.push(...page.orders);
-    if (page.isLastPage) break;
-    if (!page.nextToken || pages >= MAX_PAGES) return false;
+    if (page.isLastPage) {
+      if (page.nextToken !== null) return false;
+      break;
+    }
+    if (
+      !page.nextToken ||
+      !jumiaPreflightCursorSchema.safeParse(page.nextToken).success ||
+      seenPageTokens.has(page.nextToken) ||
+      pages >= MAX_PAGES
+    )
+      return false;
+    seenPageTokens.add(page.nextToken);
     nextToken = page.nextToken;
   }
   requireLive();

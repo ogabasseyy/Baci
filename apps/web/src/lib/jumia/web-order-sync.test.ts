@@ -31,7 +31,7 @@ describe('dormant Web order leases', () => {
   it('meters all pages and items, then persists, settles and finishes the exact leased checkpoint', async () => {
     const job = setup();
     job.reply(
-      { ...listing, isLastPage: false, nextToken: 'n+=&' },
+      { ...listing, isLastPage: false, nextToken: ' n+=& é ' },
       empty,
       itemsPage
     );
@@ -68,7 +68,10 @@ describe('dormant Web order leases', () => {
       updatedAfter: '2026-04-25T06:50:00Z',
       updatedBefore: checkpoint,
     });
-    expect(urls[1]?.searchParams.get('nextToken')).toBe('n+=&');
+    expect(Object.fromEntries(urls[1]?.searchParams ?? [])).toEqual({
+      ...Object.fromEntries(urls[0]?.searchParams ?? []),
+      token: ' n+=& é ',
+    });
     expect(urls[2]?.searchParams.get('orderId')).toBe(order.id);
     for (const [, init] of p.sendVendorRead.mock.calls) {
       expect(init).toMatchObject({
@@ -114,6 +117,40 @@ describe('dormant Web order leases', () => {
       expect.any(AbortSignal)
     );
     expect(p.sendTokenRefresh).not.toHaveBeenCalled();
+  });
+  it.each([
+    { page: { ...listing, nextToken: undefined }, readCount: 1 },
+    { page: { ...listing, nextToken: 'still-more' }, readCount: 1 },
+    { page: { ...listing, isLastPage: false, nextToken: null }, readCount: 1 },
+    { page: { ...listing, isLastPage: false, nextToken: '  ' }, readCount: 1 },
+    {
+      page: { ...listing, isLastPage: false, nextToken: 'x'.repeat(2049) },
+      readCount: 1,
+    },
+    {
+      page: { ...listing, isLastPage: false, nextToken: 'é'.repeat(1025) },
+      readCount: 1,
+    },
+    {
+      page: { ...listing, isLastPage: false, nextToken: '\uD800' },
+      readCount: 1,
+    },
+    {
+      page: { ...listing, isLastPage: false, nextToken: 'cycle' },
+      readCount: 2,
+    },
+  ])('holds contradictory, invalid, or repeated page evidence before import', async ({
+    page,
+    readCount,
+  }) => {
+    const job = setup();
+    job.reply(page, page, empty, itemsPage);
+    expect(await job.run()).toEqual({ failed: true, stockHeld: 0 });
+    expect(job.ports.sendVendorRead).toHaveBeenCalledTimes(readCount);
+    expect(job.ports.persistCanonicalOrderAndItems).not.toHaveBeenCalled();
+    expect(
+      job.ports.finish_jumia_order_scheduler_cursor
+    ).not.toHaveBeenCalled();
   });
   it('does not confuse an empty successful listing with a failed listing', async () => {
     const job = setup();

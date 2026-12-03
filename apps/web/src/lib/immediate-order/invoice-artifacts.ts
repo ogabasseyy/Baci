@@ -88,7 +88,14 @@ export async function buildImmediateInvoiceArtifacts(
       if (piggyvestOutcome.outcome === 'active') {
         invoiceVirtualAccount = piggyvestOutcome.virtualAccount;
         invoiceAccountExpiresAt = piggyvestOutcome.expiresAt;
-      } else if (piggyvestOutcome.outcome === 'fallback') {
+      } else if (piggyvestOutcome.outcome === 'pending') {
+        logger.info({
+          message:
+            'Storefront PiggyVest invoice account still pending webhook attachment; deferring invoice notification for retry',
+          orderId: order.id,
+        });
+        throw new Error('PIGGYVEST_INVOICE_ACCOUNT_PENDING');
+      } else {
         const invoiceOutcome = await provisionInvoiceMethodDva({
           persistAssignment: (assignment) =>
             persistPaystackDvaAssignment(requestSupabase, assignment),

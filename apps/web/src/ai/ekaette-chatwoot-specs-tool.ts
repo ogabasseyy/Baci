@@ -12,7 +12,7 @@ import {
   ekaetteSpecTopics,
 } from '@/schemas/chat-auto-reply';
 
-export const MAX_EKAETTE_SPEC_HIGHLIGHTS = 3;
+export const MAX_SPEC_HIGHLIGHTS = 3;
 
 export function createManufacturerSpecsTool(input: {
   modelId: string;
@@ -56,7 +56,7 @@ export function createManufacturerSpecsTool(input: {
         (item): item is EkaetteProductSpecResult => item !== null
       );
       for (const spec of verified) {
-        if (input.specHighlights.length >= MAX_EKAETTE_SPEC_HIGHLIGHTS) break;
+        if (input.specHighlights.length >= MAX_SPEC_HIGHLIGHTS) break;
         if (
           !input.specHighlights.some(
             (existing) =>

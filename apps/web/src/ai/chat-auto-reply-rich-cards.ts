@@ -6,6 +6,7 @@ import type {
   ChatComparisonCard,
   ChatSpecHighlight,
 } from '@/schemas/chat-auto-reply';
+import { projectChatProductCard } from './project-chat-product-card';
 
 const MAX_SNAPSHOT_BYTES = 24_000;
 
@@ -121,4 +122,80 @@ export function buildComparisonCard(input: {
     title: 'Compare options',
     items,
   };
+}
+
+export function resolveAutoReplyCardsAndComparison(input: {
+  canShowCards: boolean;
+  currency?: string;
+  merchantSlug: string;
+  catalogProducts: readonly ChatProductResult[];
+  discoveredProducts: readonly ChatProductResult[];
+  canSelectSlugs: boolean;
+  productSlugs?: readonly string[];
+  namedProduct?: ChatProductResult;
+  preferCatalogFallback: boolean;
+  inspectedProducts?: ReadonlyMap<string, ChatwootProductCard>;
+  specHighlights?: readonly ChatSpecHighlight[];
+}): {
+  cards: ChatAutoReplyProduct[];
+  comparisonCard?: ChatComparisonCard;
+} {
+  const listedProducts = new Map<string, ChatProductResult>();
+  for (const item of input.catalogProducts.slice(0, 5)) {
+    if (item.slug) listedProducts.set(item.slug, item);
+  }
+  for (const item of input.discoveredProducts) {
+    if (item.slug && !listedProducts.has(item.slug)) {
+      listedProducts.set(item.slug, item);
+    }
+  }
+  const selected =
+    input.canSelectSlugs && input.productSlugs?.length
+      ? [...new Set(input.productSlugs)].flatMap((slug) => {
+          const item = listedProducts.get(slug);
+          return item ? [item] : [];
+        })
+      : [];
+  const picks = selected.length
+    ? selected
+    : input.namedProduct
+      ? [input.namedProduct]
+      : input.preferCatalogFallback
+        ? input.catalogProducts.slice(0, 3)
+        : [];
+  const currency = input.currency;
+  const cards =
+    input.canShowCards && currency
+      ? picks.flatMap((item) => {
+          const card = projectChatProductCard(
+            item,
+            input.merchantSlug,
+            currency
+          );
+          return card
+            ? [
+                enrichChatAutoReplyCard(
+                  card,
+                  input.inspectedProducts?.get(card.slug.toLowerCase())
+                ),
+              ]
+            : [];
+        })
+      : [];
+  const catalogBySlug = new Map(
+    [...listedProducts.entries()].map(([slug, item]) => [
+      slug.toLowerCase(),
+      item,
+    ])
+  );
+  const comparisonCard =
+    cards.length >= 2
+      ? buildComparisonCard({
+          cards,
+          inspectedProducts: input.inspectedProducts,
+          catalogProducts: catalogBySlug,
+          specHighlights: input.specHighlights,
+        })
+      : undefined;
+  return { cards, comparisonCard };
 }

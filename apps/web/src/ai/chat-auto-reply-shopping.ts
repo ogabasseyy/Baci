@@ -17,16 +17,13 @@ import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
   type ChatAutoReply,
-  type ChatComparisonCard,
-  type ChatDeliveryQuote,
-  type ChatSpecHighlight,
   type ChatSuggestion,
   checkoutNameDecisionSchema,
 } from '@/schemas/chat-auto-reply';
-import type { ChatAutoReplyProduct } from './chat-auto-reply';
+import type { ChatAutoReplyResult } from './chat-auto-reply';
 import {
-  buildComparisonCard,
   enrichChatAutoReplyCard,
+  resolveAutoReplyCardsAndComparison,
 } from './chat-auto-reply-rich-cards';
 import { resolveShoppingReply } from './chat-auto-reply-shopping-copy';
 import { projectChatProductCard } from './project-chat-product-card';
@@ -100,19 +97,7 @@ export async function buildShoppingAutoReplyOutcome(input: {
   checkoutEnabled: boolean;
   canGuidePaySmallSmall: boolean;
   toolCollector?: EkaetteToolCollector;
-}): Promise<{
-  ok: true;
-  reply: ChatAutoReply;
-  cards?: ChatAutoReplyProduct[];
-  comparisonCard?: ChatComparisonCard;
-  specHighlights?: ChatSpecHighlight[];
-  deliveryQuote?: ChatDeliveryQuote;
-  cartAction?: {
-    slug: string;
-    options: { axis: string; value: string }[];
-  };
-  suggestions?: ChatSuggestion[];
-}> {
+}): Promise<Extract<ChatAutoReplyResult, { ok: true }>> {
   const {
     object,
     search,
@@ -125,7 +110,6 @@ export async function buildShoppingAutoReplyOutcome(input: {
     canGuidePaySmallSmall,
     toolCollector,
   } = input;
-
   const isFirstTurn = !history.some((turn) => turn.role === 'assistant');
   const discoveredList = toolCollector
     ? [...toolCollector.discoveredProducts.values()]
@@ -248,59 +232,19 @@ export async function buildShoppingAutoReplyOutcome(input: {
           handleSearchProducts({ query: '', category: object.catalogCategory })
         )
       : search;
-  const listedProducts = new Map<string, ChatProductResult>();
-  for (const item of catalog.products.slice(0, 5)) {
-    if (item.slug) listedProducts.set(item.slug, item);
-  }
-  for (const item of discoveredList) {
-    if (item.slug && !listedProducts.has(item.slug)) {
-      listedProducts.set(item.slug, item);
-    }
-  }
-  const canSelectSlugs = recommended || object.intent === 'details';
-  const selected =
-    canSelectSlugs && object.productSlugs?.length
-      ? [...new Set(object.productSlugs)].flatMap((slug) => {
-          const item = listedProducts.get(slug);
-          return item ? [item] : [];
-        })
-      : [];
-  const picks = selected.length
-    ? selected
-    : namedProduct
-      ? [namedProduct]
-      : catalog !== search
-        ? catalog.products.slice(0, 3)
-        : [];
-  const cards =
-    canShowCards && currency
-      ? picks.flatMap((item) => {
-          const card = projectChatProductCard(item, merchantSlug, currency);
-          return card
-            ? [
-                enrichChatAutoReplyCard(
-                  card,
-                  inspectedProducts?.get(card.slug.toLowerCase())
-                ),
-              ]
-            : [];
-        })
-      : [];
-  const catalogBySlug = new Map(
-    [...listedProducts.entries()].map(([slug, item]) => [
-      slug.toLowerCase(),
-      item,
-    ])
-  );
-  const comparisonCard =
-    cards.length >= 2
-      ? buildComparisonCard({
-          cards,
-          inspectedProducts,
-          catalogProducts: catalogBySlug,
-          specHighlights,
-        })
-      : undefined;
+  const { cards, comparisonCard } = resolveAutoReplyCardsAndComparison({
+    canShowCards: Boolean(canShowCards),
+    currency,
+    merchantSlug,
+    catalogProducts: catalog.products,
+    discoveredProducts: discoveredList,
+    canSelectSlugs: recommended || object.intent === 'details',
+    productSlugs: object.productSlugs,
+    namedProduct,
+    preferCatalogFallback: catalog !== search,
+    inspectedProducts,
+    specHighlights,
+  });
   const draft =
     cards.some((card) => !card.storefrontOnly) &&
     object.intent === 'add_to_cart'

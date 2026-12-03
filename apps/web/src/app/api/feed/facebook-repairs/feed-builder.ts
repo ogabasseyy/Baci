@@ -39,15 +39,26 @@ function buildItemTitle(item: RepairFeedItem): string {
 
 function buildItemDescription(
   item: RepairFeedItem,
-  merchantName: string
+  merchantName: string,
+  currency: string
 ): string {
   const description = limitText(
     item.description?.trim() || `${buildItemTitle(item)} from ${merchantName}.`,
     META_DESCRIPTION_LIMIT
   );
+  const amountMatches = description.matchAll(
+    /\b(?:starting (?:at|from)|prices? (?:starts? (?:at|from)|from)|from)\s+(\p{Sc}|[a-z]{1,3})?\s*\d[\d.,]*\s*(\p{Sc}|[a-z]{3}\b)?/giu
+  );
   const hasStartingPriceNotice =
-    /\b(?:starting (?:prices?|at|from)|prices? (?:starts? (?:at|from)|from))\b|^from\s+(?:(?:₦|NGN|N)\s*)?\d/i.test(
-      description
+    /\bstarting prices?\b/i.test(description) ||
+    Array.from(amountMatches).some(([, prefix, suffix]) =>
+      [prefix, suffix].some(
+        (marker) =>
+          marker &&
+          (/\p{Sc}/u.test(marker) ||
+            marker.toUpperCase() === currency ||
+            (currency === 'NGN' && marker.toUpperCase() === 'N'))
+      )
     );
   const listingDescription =
     item.isFromPrice && !hasStartingPriceNotice
@@ -86,7 +97,7 @@ function buildItemXml(args: {
   const lines = [
     `        <g:id>${escapeXml(item.quoteId)}</g:id>`,
     `        <g:title>${escapeXml(buildItemTitle(item))}</g:title>`,
-    `        <g:description>${escapeXml(buildItemDescription(item, merchantName))}</g:description>`,
+    `        <g:description>${escapeXml(buildItemDescription(item, merchantName, currency))}</g:description>`,
     // Repair slots are always bookable — there is no inventory concept for a
     // service quote, unlike physical product stock.
     '        <g:availability>in stock</g:availability>',

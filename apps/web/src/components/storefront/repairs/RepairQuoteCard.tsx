@@ -2,7 +2,7 @@ import type { RepairQuoteSummary } from '@baci/shared/repairs';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
-import { repairQuoteAnchor } from '@/lib/storefront-repairs/repair-quote-link';
+import { repairQuoteAnchor } from '@/lib/storefront-repairs/repair-quote-anchor';
 
 interface RepairQuoteCardProps {
   quote: RepairQuoteSummary;

@@ -1,6 +1,4 @@
-export function repairQuoteAnchor(quoteId: string): string {
-  return `repair-${quoteId}`;
-}
+import { repairQuoteAnchor } from './repair-quote-anchor';
 
 export function buildRepairQuoteFeedLink(
   baseUrl: string,

@@ -153,7 +153,7 @@ describe('generateRepairsFacebookFeed', () => {
         {
           ...baseItem,
           quoteId: 'quote-6',
-          description: 'From ₦25,000 including fitting.',
+          description: 'From £99 including fitting.',
         },
       ],
       merchant,
@@ -163,11 +163,23 @@ describe('generateRepairsFacebookFeed', () => {
     expect(xml).toContain('<g:description>Starting price – includes fitting.');
     expect(xml).toContain('<g:description>Starting prices depend on the part');
     expect(xml).toContain('<g:description>Includes fitting. Starting at');
-    expect(xml).toContain('<g:description>From ₦25,000 including fitting.');
+    expect(xml).toContain('<g:description>From £99 including fitting.');
     expect(xml).toContain(
       '<g:description>Starting from ₦25,000. View repair details and book online.</g:description>'
     );
     expect(xml.match(/Starting price/gi)).toHaveLength(3);
+  });
+
+  it('still discloses a starting price when the description mentions booking times', () => {
+    const xml = generateRepairsFacebookFeed(
+      [{ ...baseItem, description: 'Appointments starting at 9am.' }],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    expect(xml).toContain(
+      '<g:description>Starting price. Final quote is confirmed after inspection. Appointments starting at 9am.'
+    );
   });
 
   it('keeps the full part quality in long titles and bounds descriptions', () => {

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildRepairQuoteFeedLink,
-  repairQuoteAnchor,
-} from './repair-quote-link';
+import { repairQuoteAnchor } from './repair-quote-anchor';
+import { buildRepairQuoteFeedLink } from './repair-quote-link';
 
 describe('buildRepairQuoteFeedLink', () => {
   it('normalizes trailing slashes and keeps the public quote anchor stable', () => {

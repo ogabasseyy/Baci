@@ -22,8 +22,7 @@ BEGIN
   -- The replacement-search cap is exercised with more than ten catalog items;
   -- the current free-plan product gate requires this synthetic merchant to be Pro.
   UPDATE public.merchants
-  SET plan_tier = 'pro', plan_expires_at = NULL,
-    premium_features = COALESCE(premium_features, '[]'::jsonb) || '["product_limit"]'::jsonb
+  SET plan_tier = 'pro', plan_expires_at = NULL
   WHERE id = (f->>'merchant')::uuid;
   UPDATE public.products SET name = 'Replacement Eligible'
   WHERE id = (SELECT product_id FROM public.product_variants WHERE id = (f->>'variant')::uuid);
@@ -115,6 +114,10 @@ DECLARE
   f jsonb := pg_temp.verified_funding_fixture('credit_direct');
   results jsonb;
 BEGIN
+  -- This cap check seeds more than ten products, so its synthetic merchant needs Pro.
+  UPDATE public.merchants
+  SET plan_tier = 'pro', plan_expires_at = NULL
+  WHERE id = (f->>'merchant')::uuid;
   UPDATE public.products SET name = 'Replacement Eligible'
   WHERE id = (SELECT product_id FROM public.product_variants WHERE id = (f->>'variant')::uuid);
   WITH inserted_products AS (

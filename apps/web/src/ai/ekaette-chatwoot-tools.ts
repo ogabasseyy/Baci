@@ -158,6 +158,9 @@ export function createEkaetteChatwootTools(input: {
           merchantId: input.merchantId,
           productSlug: parsedSlug.data,
         });
+        if (snapshot.status === 'unavailable') {
+          return { found: false, reason: 'temporarily_unavailable' };
+        }
         if (snapshot.status !== 'found' || snapshot.value.kind !== 'product') {
           return { found: false, reason: 'product_unavailable' };
         }

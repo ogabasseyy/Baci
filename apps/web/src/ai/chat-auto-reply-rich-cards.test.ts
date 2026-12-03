@@ -207,6 +207,23 @@ describe('chat-auto-reply-rich-cards', () => {
       inspectedProducts: new Map([['iphone-13', inspectedOnlyExpensive]]),
     });
     expect(comparison?.items[0]?.priceLabel).toBe('From ₦495,000');
+
+    const fractional = enrichChatAutoReplyCard(
+      { name: 'iPhone 13', slug: 'iphone-13', priceLabel: 'From ₦385,000' },
+      {
+        ...inspectedOnlyExpensive,
+        variants: [
+          {
+            id: 'v-frac',
+            attributes: { storage: '256GB' },
+            price: 495000.5,
+            availability: 'in_stock',
+            condition: 'new',
+          },
+        ],
+      }
+    );
+    expect(fractional.priceLabel).toBe('From ₦495,000.5');
   });
 
   it('returns undefined when fewer than 2 products are present', () => {

@@ -194,4 +194,36 @@ describe('createDeliveryEstimateTool', () => {
       timelineNote: 'Delivery timeline will be confirmed at checkout.',
     });
   });
+
+  it('returns no_shipping_options when quotes are empty or have blank displayName', async () => {
+    const onDeliveryQuote = vi.fn();
+    mocks.loadMerchantRates.mockResolvedValueOnce({
+      quotes: [
+        {
+          id: 'q-empty',
+          provider: 'MERCHANT',
+          serviceTier: 'Standard',
+          carrierName: 'Courier',
+          displayName: '   ',
+          price: 4000,
+          currency: 'NGN',
+        },
+      ],
+    });
+
+    const deliveryTool = createDeliveryEstimateTool({
+      merchantId: MERCHANT_ID,
+      currency: 'NGN',
+      onDeliveryQuote,
+    });
+
+    const result = await deliveryTool.execute?.({ state: 'Lagos' }, execCtx);
+    expect(result).toEqual({
+      available: false,
+      state: 'Lagos',
+      timelineNote: 'Delivery timeline will be confirmed at checkout.',
+      reason: 'no_shipping_options',
+    });
+    expect(onDeliveryQuote).not.toHaveBeenCalled();
+  });
 });

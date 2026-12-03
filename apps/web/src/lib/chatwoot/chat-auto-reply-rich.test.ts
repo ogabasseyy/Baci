@@ -25,6 +25,10 @@ vi.mock('./chat-auto-reply-client', () => ({
   setConversationLabels: mocks.labels,
   getConversationSnapshot: mocks.snapshot,
 }));
+vi.mock('./prepare-product-cards', () => ({
+  prepareChatwootProductCards: (_merchantId: string, cards: unknown) =>
+    Promise.resolve(cards),
+}));
 
 import { runChatAutoReply } from './chat-auto-reply';
 

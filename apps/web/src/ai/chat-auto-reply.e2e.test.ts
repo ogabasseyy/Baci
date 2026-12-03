@@ -207,6 +207,13 @@ describe('Ekaette Chatwoot Responses API end-to-end flow', () => {
       prompt_cache_key: `ekaette:chatwoot:v1:${MERCHANT_ID}`,
       max_output_tokens: 1000,
     });
+    const secondInput = JSON.stringify(openAiBodies[1]?.input ?? []);
+    expect(secondInput).toContain('call_search');
+    expect(secondInput).toContain('samsung-galaxy-s24');
+    expect(secondInput).toContain('call_variants');
+    expect(secondInput).toContain('128GB');
+    expect(secondInput).toContain('call_delivery');
+    expect(secondInput).toContain('Lagos Same-Day Delivery');
     expect(postedChatwootBodies).toHaveLength(2);
     expect(postedChatwootBodies[0]).toMatchObject({
       content: expect.stringContaining('Lagos same-day delivery is ₦4,500'),

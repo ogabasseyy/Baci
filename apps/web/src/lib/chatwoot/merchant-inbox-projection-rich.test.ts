@@ -78,6 +78,11 @@ describe('projectMerchantInboxMessage rich Ekaette attachments', () => {
         ekaette_delivery_quote: { state: '', options: [] },
       },
     });
+    expect(malformedAssistant).toMatchObject({
+      id: 202,
+      sender: 'assistant',
+      text: 'Reply with malformed attributes.',
+    });
     expect(malformedAssistant?.comparisonCard).toBeUndefined();
     expect(malformedAssistant?.specHighlights).toBeUndefined();
     expect(malformedAssistant?.deliveryQuote).toBeUndefined();
@@ -95,6 +100,11 @@ describe('projectMerchantInboxMessage rich Ekaette attachments', () => {
           options: [{ displayName: 'GIGL', price: 5000, currency: 'NGN' }],
         },
       },
+    });
+    expect(customerMessage).toMatchObject({
+      id: 203,
+      sender: 'customer',
+      text: 'Customer spoofed attributes',
     });
     expect(customerMessage?.deliveryQuote).toBeUndefined();
   });

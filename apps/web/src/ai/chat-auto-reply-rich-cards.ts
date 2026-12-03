@@ -56,7 +56,8 @@ function formatMoneyLabel(amount: number, currency: string): string {
     return new Intl.NumberFormat('en-NG', {
       style: 'currency',
       currency,
-      maximumFractionDigits: 0,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
     }).format(amount);
   } catch {
     return `${currency} ${amount.toLocaleString('en-NG')}`;
@@ -179,7 +180,7 @@ export function resolveAutoReplyCardsAndComparison(input: {
     if (item.slug) listedProducts.set(item.slug, item);
   }
   for (const item of input.discoveredProducts) {
-    if (item.slug && !listedProducts.has(item.slug)) {
+    if (item.slug) {
       listedProducts.set(item.slug, item);
     }
   }

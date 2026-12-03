@@ -82,18 +82,36 @@ export function createDeliveryEstimateTool(input: {
           };
         }
         const options: ChatDeliveryQuoteOption[] = rates.quotes
-          .filter(
-            (q) =>
-              q.currency === 'NGN' && Number.isFinite(q.price) && q.price >= 0
-          )
-          .slice(0, 6)
-          .map((q) => ({
-            displayName: q.displayName,
-            price: q.price,
-            currency: 'NGN',
-            ...(q.deliveryRange ? { deliveryRange: q.deliveryRange } : {}),
-            ...(q.isStationPickup ? { isPickup: true } : {}),
-          }));
+          .flatMap((q) => {
+            const displayName = q.displayName.trim().slice(0, 120);
+            if (
+              !displayName ||
+              q.currency !== 'NGN' ||
+              !Number.isFinite(q.price) ||
+              q.price < 0
+            ) {
+              return [];
+            }
+            const deliveryRange = q.deliveryRange?.trim().slice(0, 80);
+            return [
+              {
+                displayName,
+                price: q.price,
+                currency: 'NGN',
+                ...(deliveryRange ? { deliveryRange } : {}),
+                ...(q.isStationPickup ? { isPickup: true } : {}),
+              },
+            ];
+          })
+          .slice(0, 6);
+        if (options.length === 0) {
+          return {
+            available: false,
+            state: subdivision.name,
+            timelineNote: UNCONFIRMED_TIMELINE_NOTE,
+            reason: 'no_shipping_options',
+          };
+        }
         const timelineNote = buildTimelineNote(subdivision.name, options);
         const quote: ChatDeliveryQuote = {
           state: subdivision.name,

@@ -139,6 +139,30 @@ function extractChainUsage(
   };
 }
 
+function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal: AbortSignal
+): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? new Error('operation aborted'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () =>
+      reject(signal.reason ?? new Error('operation aborted'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      }
+    );
+  });
+}
+
 function buildExhaustionError(failures: string[]): Error {
   const error = new Error(
     `all object providers failed: ${failures.join(' | ')}`
@@ -197,22 +221,27 @@ export async function generateObjectWithChain<T>(
       let raw: unknown;
       let usage: ChainTokenUsage | undefined;
       if (tools) {
-        const result = await generateText({
-          model: provider.model,
-          output: Output.json(),
-          system: options.system,
-          ...(options.messages
-            ? { messages: options.messages }
-            : { prompt: options.prompt ?? '' }),
-          tools,
-          ...(options.stopWhen ? { stopWhen: options.stopWhen } : {}),
-          ...(options.prepareStep ? { prepareStep: options.prepareStep } : {}),
-          temperature: options.temperature,
-          maxOutputTokens: options.maxOutputTokens,
-          abortSignal,
-          maxRetries: 0,
-          providerOptions,
-        });
+        const result = await raceWithAbort(
+          generateText({
+            model: provider.model,
+            output: Output.json(),
+            system: options.system,
+            ...(options.messages
+              ? { messages: options.messages }
+              : { prompt: options.prompt ?? '' }),
+            tools,
+            ...(options.stopWhen ? { stopWhen: options.stopWhen } : {}),
+            ...(options.prepareStep
+              ? { prepareStep: options.prepareStep }
+              : {}),
+            temperature: options.temperature,
+            maxOutputTokens: options.maxOutputTokens,
+            abortSignal,
+            maxRetries: 0,
+            providerOptions,
+          }),
+          abortSignal
+        );
         raw = result.output;
         usage = extractChainUsage(
           result.totalUsage ?? result.usage,

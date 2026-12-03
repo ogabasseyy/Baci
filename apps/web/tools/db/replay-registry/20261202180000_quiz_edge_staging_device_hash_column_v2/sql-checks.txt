@@ -1,0 +1,1 @@
+supabase/migrations/tests/quiz_edge_staging_device_hash_v2.sql

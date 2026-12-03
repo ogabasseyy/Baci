@@ -131,3 +131,35 @@ it('retains caller cancellation and a finite deadline for build finalization', a
     timeout.mockRestore();
   }
 });
+
+it('admits >100 KiB begin_experience_upload payloads while rejecting >64 KiB legacy tool inputs', async () => {
+  const fetchImpl = vi.fn(async () =>
+    Response.json({ status: 'ok', value: {} })
+  );
+  const execute = createBuilderBackendClient({ fetchImpl });
+  await expect(
+    execute('outer.fixture', 'list_storefronts', { pad: 'x'.repeat(70_000) })
+  ).rejects.toThrow('Invalid backend request');
+  expect(fetchImpl).not.toHaveBeenCalled();
+
+  await expect(
+    execute('outer.fixture', 'begin_experience_upload', {
+      manifest: { content: 'x'.repeat(120_000) },
+    })
+  ).resolves.toEqual({ status: 'ok', value: {} });
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+  // 8 files x 512 KiB of backslashes = 4 MiB raw source (>8.38 MiB JSON-escaped) succeeds within 26 MiB budget
+  const backslash512k = '\\'.repeat(512 * 1024);
+  await expect(
+    execute('outer.fixture', 'begin_experience_upload', {
+      manifest: {
+        files: Array.from({ length: 8 }, (_, idx) => ({
+          path: `src/f${idx}.ts`,
+          content: backslash512k,
+        })),
+      },
+    })
+  ).resolves.toEqual({ status: 'ok', value: {} });
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+});

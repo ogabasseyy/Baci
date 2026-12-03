@@ -26,7 +26,36 @@ describe('worker-catalog-bridge', () => {
                   priceNgn: 1500000,
                   variants: [],
                 },
+                {
+                  id: 'p-empty-parent',
+                  slug: 'coming-soon-pro',
+                  name: 'Coming Soon Pro',
+                  priceNgn: 1900000,
+                  has_variants: true,
+                  requiresVariant: true,
+                  available: false,
+                  inStock: false,
+                  variants: [],
+                },
               ],
+            },
+          };
+        }
+        if (ep.includes('productSlug=invalid-avail-parent')) {
+          return {
+            ok: true,
+            data: {
+              product: {
+                id: 'p-bad',
+                slug: 'invalid-avail-parent',
+                name: 'Invalid Parent',
+                priceNgn: 100000,
+                has_variants: true,
+                requiresVariant: true,
+                available: true,
+                inStock: true,
+                variants: [],
+              },
             },
           };
         }
@@ -102,6 +131,20 @@ describe('worker-catalog-bridge', () => {
       value: { products: { id: string }[] };
     };
     expect(allBody.status).toBe('ok');
-    expect(allBody.value.products).toHaveLength(1);
+    expect(allBody.value.products).toHaveLength(2);
+    expect(allBody.value.products[1]).toMatchObject({
+      id: 'p-empty-parent',
+      requiresVariant: true,
+      available: false,
+      variants: [],
+    });
+
+    const badParentRes = await handle(
+      new URL(
+        'https://store.test/_baci/catalog?op=product&handle=invalid-avail-parent'
+      ),
+      'GET'
+    );
+    expect(badParentRes.status).toBe(502);
   });
 });

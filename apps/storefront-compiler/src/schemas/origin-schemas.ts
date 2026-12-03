@@ -89,7 +89,7 @@ export const NON_PRODUCT_IDENTIFIER_PARAMS: ReadonlySet<string> = new Set([
 ]);
 
 const EXPLICIT_PRODUCT_ID_PARAMS: ReadonlySet<string> = new Set(
-  'productSlug|product|itemSlug|productId|sku|slug|handle'.split('|')
+  'productSlug|product|itemSlug|productId|id|sku|slug|handle'.split('|')
 );
 
 const SLUG_STYLE_PRODUCT_PARAMS: ReadonlySet<string> = new Set(
@@ -111,7 +111,7 @@ const PRODUCT_VARIANT_PARAMS: ReadonlySet<string> = new Set([
 ]);
 
 const RECOGNIZED_PRODUCT_QUALIFIER_PARAMS: ReadonlySet<string> = new Set(
-  'category|categoryId|categorySlug|collection|collectionId|collectionSlug|brand|condition|variant|variantId|slug|handle|productSlug|product|itemSlug|productId|sku'.split(
+  'category|categoryId|categorySlug|collection|collectionId|collectionSlug|brand|condition|variant|variantId|slug|handle|productSlug|product|itemSlug|productId|id|sku'.split(
     '|'
   )
 );

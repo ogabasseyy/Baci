@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-02T23:06:40+00:00",
-  "source_revision": "731a9f68c132a8d7cf53589da452c95e40430be5",
-  "evidence_digest": "c1de86870f0012433c7759bf1fb967e527f84c617d5b12d94d30f97df820f7fd",
-  "claims_digest": "07ee36789aa026057ae8374a7c8d9411f11e642ff83e5ba144397837db8973f8",
-  "review_scope": "Source evidence only. Re-reviewed payment configuration and checkout payment availability (apps/mobile-admin/app/(admin)/payment-methods.tsx, apps/web/src/components/storefront/ogabassey/pages/checkout/components/payment-step-availability.ts) after adding merchant-customizable Pay on Delivery catalog/subtotal rules and grouped checkout eligibility gating. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-03T03:45:17+00:00",
+  "source_revision": "edc96ef34d3f91febe072bef3187bf121c6e7144",
+  "evidence_digest": "59988c91b0a6143c8d8c5860161542849221078959abdc55b2a37d630613809e",
+  "claims_digest": "0525a2873906c9ee6ad4a12832412baed7a2ba79d69479fec0f9bf851628cf87",
+  "review_scope": "Source evidence only. Re-reviewed the full-code storefront MCP claim and its per-kind Linux OCI output ceilings against the synced source. Preserved the paid-order change and Pay on Delivery evidence brought in from main. Production activation and payment pilot restrictions still apply.",
   "capabilities": [
     {
       "id": "payments",

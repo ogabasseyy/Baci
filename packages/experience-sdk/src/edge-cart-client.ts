@@ -48,7 +48,8 @@ export function createEdgeCartClient(
   const rootDomain = options.rootDomain ?? 'usebaci.com';
   const defaultCurrency = (options.defaultCurrency ?? 'NGN').toUpperCase();
   const timeoutMs = Math.max(1000, options.timeoutMs ?? 10_000);
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn: typeof fetch =
+    options.fetchImpl ?? ((u, i) => globalThis.fetch(u, i));
   const nowFn = options.now ?? Date.now;
   const navigateFn = options.navigate ?? defaultBrowserNavigate;
   const { requestJson, bootstrapSession, persistServerCart } =

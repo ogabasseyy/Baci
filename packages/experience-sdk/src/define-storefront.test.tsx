@@ -8,24 +8,26 @@ import {
   type StorefrontRenderProps,
 } from './define-storefront';
 
+const mkRoute = (
+  canonicalPath: string,
+  params: Record<string, string>,
+  routeId = 'product'
+) => ({ epoch: 1, routeId, canonicalPath, params, publicDataRevision: 'r' });
+
 afterEach(cleanup);
-
-function baseProps(
+const baseProps = (
   overrides: Partial<StorefrontRenderProps> = {}
-): StorefrontRenderProps {
-  return {
-    view: 'home',
-    pathname: '/',
-    merchantSlug: 'ogabassey',
-    title: 'Ogabassey',
-    products: [],
-    facets: { brands: [], conditions: [], totalMatches: 0 },
-    productDetail: null,
-    publicDataRevision: '3:8',
-    ...overrides,
-  };
-}
-
+): StorefrontRenderProps => ({
+  view: 'home',
+  pathname: '/',
+  merchantSlug: 'ogabassey',
+  title: 'Ogabassey',
+  products: [],
+  facets: { brands: [], conditions: [], totalMatches: 0 },
+  productDetail: null,
+  publicDataRevision: '3:8',
+  ...overrides,
+});
 describe('defineSection & defineStorefront (True-404 router)', () => {
   const HeroSection = defineSection({
     type: 'hero-banner',
@@ -102,49 +104,30 @@ describe('defineSection & defineStorefront (True-404 router)', () => {
       },
     });
 
-    const { unmount: u1 } = render(
-      <App {...baseProps({ pathname: '/a/b/c', view: 'home' })} />
-    );
-    expect(screen.getByRole('main').textContent).toBe('404 at /a/b/c');
-    u1();
-
-    const { unmount: u2 } = render(
-      <App
-        {...baseProps({ pathname: '/unknown-category', view: 'not_found' })}
-      />
-    );
-    expect(screen.getByRole('main').textContent).toBe(
-      '404 at /unknown-category'
-    );
-    u2();
-
-    const { unmount: u3 } = render(
-      <App
-        {...baseProps({
+    for (const [props, expected] of [
+      [{ pathname: '/a/b/c', view: 'home' as const }, '404 at /a/b/c'],
+      [
+        { pathname: '/unknown-category', view: 'not_found' as const },
+        '404 at /unknown-category',
+      ],
+      [
+        {
           pathname: '/phones/missing-phone',
-          view: 'product',
+          view: 'product' as const,
           productDetail: null,
-        })}
-      />
-    );
-    expect(screen.getByRole('main').textContent).toBe(
-      '404 at /phones/missing-phone'
-    );
-    u3();
-
-    // /search is declared in routes, but views.search is omitted -> True-404 + Shell notified
-    const { unmount: u4 } = render(
-      <App {...baseProps({ pathname: '/search', view: 'search' })} />
-    );
-    expect(screen.getByRole('main').textContent).toBe('404 at /search');
-    u4();
-
-    expect(shellCalls).toEqual([
-      { isNotFound: true, view: 'not_found' },
-      { isNotFound: true, view: 'not_found' },
-      { isNotFound: true, view: 'not_found' },
-      { isNotFound: true, view: 'not_found' },
-    ]);
+        },
+        '404 at /phones/missing-phone',
+      ],
+      [{ pathname: '/search', view: 'search' as const }, '404 at /search'],
+    ] as const) {
+      const { unmount } = render(<App {...baseProps(props)} />);
+      expect(screen.getByRole('main').textContent).toBe(expected);
+      unmount();
+    }
+    expect(shellCalls).toHaveLength(4);
+    expect(
+      shellCalls.every((c) => c.isNotFound && c.view === 'not_found')
+    ).toBe(true);
   });
 
   it('prefers static routes regardless of declaration order, blocks encoded /%5Fbaci, and binds __proto__ safely', () => {
@@ -171,5 +154,145 @@ describe('defineSection & defineStorefront (True-404 router)', () => {
       Object.getOwnPropertyDescriptor(protoMatch?.params ?? {}, '__proto__')
         ?.value
     ).toBe('example');
+  });
+
+  it('renders cleanly when invoked with { route, catalog } commerce-bridge props inside experience-runner', () => {
+    const App = defineStorefront({
+      routes: [
+        { path: '/', view: 'home' },
+        { path: '/products/[productSlug]', view: 'product' },
+      ],
+      views: {
+        home: ({ products }) => <h1>Bridge Home ({products.length})</h1>,
+        product: ({ productDetail }) => (
+          <h1>Bridge PDP: {productDetail?.name}</h1>
+        ),
+      },
+    });
+    const catalog = {
+      revision: 'rev-1',
+      products: [
+        {
+          id: 'prod-1',
+          slug: 'orbit-pro',
+          name: 'Orbit Pro Max',
+          price: 850000,
+          currency: 'NGN',
+          image: null,
+          variants: [{ id: 'var-1', label: '256GB Obsidian', available: true }],
+        },
+      ],
+    };
+    const { unmount } = render(
+      <App catalog={catalog} route={mkRoute('/', {}, 'home')} />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Bridge Home (1)' })
+    ).toBeDefined();
+    unmount();
+
+    render(
+      <App
+        catalog={catalog}
+        merchantSlug="orbit-gadgets"
+        route={mkRoute('/products/orbit-pro', { productSlug: 'orbit-pro' })}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Bridge PDP: Orbit Pro Max' })
+    ).toBeDefined();
+  });
+
+  it('resolves bridge product routes using productId or custom param names and renders 404 when param is missing', () => {
+    const App = defineStorefront({
+      routes: [{ path: '/products/[productId]', view: 'product' }],
+      views: {
+        product: ({ productDetail, merchantSlug }) => (
+          <h1>
+            {merchantSlug}:{productDetail?.name}
+          </h1>
+        ),
+        notFound: () => <h1>Missing Product 404</h1>,
+      },
+    });
+    const catalog = {
+      revision: 'rev-2',
+      products: [
+        {
+          id: 'prod-1',
+          slug: 'first',
+          name: 'First',
+          price: 10,
+          currency: 'NGN',
+          image: null,
+          variants: [],
+        },
+        {
+          id: 'prod-2',
+          slug: 'second',
+          name: 'Second',
+          price: 20,
+          currency: 'NGN',
+          image: null,
+          variants: [],
+        },
+      ],
+    };
+    const { unmount } = render(
+      <App
+        catalog={catalog}
+        merchantSlug="orbit-gadgets"
+        route={mkRoute('/products/prod-2', { productId: 'prod-2' })}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'orbit-gadgets:Second' })
+    ).toBeDefined();
+    unmount();
+
+    render(
+      <App
+        catalog={catalog}
+        merchantSlug="orbit-gadgets"
+        route={mkRoute('/products', {})}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Missing Product 404' })
+    ).toBeDefined();
+  });
+
+  it('selects the product segment rather than leading locale/category params on multi-segment product routes', () => {
+    const App = defineStorefront({
+      routes: [{ path: '/[locale]/products/[sku]', view: 'product' }],
+      views: {
+        product: ({ productDetail }) => (
+          <h1>Localized:{productDetail?.name}</h1>
+        ),
+        notFound: () => <h1>Localized 404</h1>,
+      },
+    });
+    render(
+      <App
+        catalog={{
+          revision: 'rev-3',
+          products: [
+            {
+              id: 'p-orbit',
+              slug: 'orbit',
+              name: 'OrbitLocalized',
+              price: 500,
+              currency: 'NGN',
+              image: null,
+              variants: [],
+            },
+          ],
+        }}
+        route={mkRoute('/en/products/orbit', { locale: 'en', sku: 'orbit' })}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Localized:OrbitLocalized' })
+    ).toBeDefined();
   });
 });

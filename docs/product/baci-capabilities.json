@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T03:36:28+00:00",
-  "source_revision": "8e973e4edfc2442166041e23b2379e2b84b7b8ef",
-  "evidence_digest": "0e2402ad5f1c4de80652561ecf68af14ae3bf27366aec64a1f3c1cc77e180b6c",
-  "claims_digest": "85a13c070e2526e0000e03651a58fe586982bb819b58bb91367ba68d71a4835b",
-  "review_scope": "Source evidence only. Re-reviewed the full-code storefront MCP claim against the builder tool registry, disabled production composition, preview delivery, runner qualification package and Linux OCI child output limits. The runner now applies its existing per-kind output ceilings to stdout and stderr. The synthetic qualification evidence and production activation restrictions are unchanged.",
+  "reviewed_at": "2026-12-03T00:44:41+01:00",
+  "source_revision": "1fd2947e2f4969931eabae8c4cef7b89832c5158",
+  "evidence_digest": "01e60ea97ded5a9c5a907b6e442a55543f951847e1b7f004fcd0e7fe5821e724",
+  "claims_digest": "231d52d6e78671006914467223cebf919759b19b161ade758e934956c45ea23b",
+  "review_scope": "Source evidence only. After syncing to main at 3b84a7017f975923ceb5cc88b601503fb59eee5c, re-reviewed the paid-order item replacement capability and current payment configuration / Pay on Delivery eligibility evidence. The Change items pilot remains disabled; no production capability was promoted and no real order or payment was touched.",
   "capabilities": [
     {
       "id": "payments",

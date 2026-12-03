@@ -36,6 +36,48 @@ SELECT public.reserve_jumia_request_slot()->>'granted';
 """
 
 
+def expiry_under_lock(sql, pool):
+    # Align both sessions to one integer NumericDate. Enter the RPC 90 ms
+    # before expiry, within its 200 ms lock timeout. Prove actual blocking
+    # while valid and actual release after expiry, not just elapsed sleep.
+    expiry = int(sql("""TRUNCATE jumia_quota_private.slots;
+        SELECT floor(extract(epoch FROM clock_timestamp()))::bigint + 2"""))
+    holder = pool.submit(sql, f"""BEGIN;
+        SELECT FROM jumia_quota_private.bucket FOR UPDATE;
+        DO $$ BEGIN
+          LOOP
+            PERFORM pg_stat_clear_snapshot();
+            EXIT WHEN EXISTS (SELECT FROM pg_stat_activity
+              WHERE application_name='expiring_reservation'
+                AND pg_backend_pid() = ANY(pg_blocking_pids(pid)));
+            IF clock_timestamp() >= to_timestamp({expiry}) THEN
+              RAISE EXCEPTION 'reservation did not block before expiry';
+            END IF;
+            PERFORM pg_sleep(0.002);
+          END LOOP;
+          ASSERT clock_timestamp() < to_timestamp({expiry}), 'already expired at lock wait';
+          PERFORM pg_sleep_until(to_timestamp({expiry}));
+          ASSERT clock_timestamp() >= to_timestamp({expiry});
+        END $$;
+        COMMIT""")
+    decision = sql(f"""
+        SET application_name='expiring_reservation';
+        SET SESSION AUTHORIZATION authenticator;
+        SET ROLE jumia_quota_reserver;
+        DO $$ BEGIN
+          ASSERT current_user = 'jumia_quota_reserver';
+          PERFORM set_config('request.jwt.claims',jsonb_build_object(
+            'role','jumia_quota_reserver','jumia_quota_context','server-quota-reserve',
+            'iat',{expiry}-3,'exp',{expiry},'jti',gen_random_uuid())::text,false);
+          PERFORM pg_sleep_until(to_timestamp({expiry}) - interval '90 ms');
+        END $$;
+        SELECT public.reserve_jumia_request_slot()""")
+    holder.result()
+    assert decision == '{"granted": false}', decision
+    assert sql("SELECT count(*) FROM jumia_quota_private.slots") == "0"
+    print("Authenticator switched role; token valid while blocked, denied uncharged after expiry")
+
+
 def test(sql):
     sql(FIXTURE)
     sql(MIGRATION.read_text())
@@ -81,6 +123,7 @@ def test(sql):
         assert sql("""SELECT admitted_at >= t FROM jumia_quota_private.slots
             CROSS JOIN marker""") == "t"
         print("Admission timestamp follows lock wait")
+        expiry_under_lock(sql, pool)
 
 
 def main():

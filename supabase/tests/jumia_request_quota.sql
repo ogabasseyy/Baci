@@ -10,6 +10,8 @@ BEGIN
   ASSERT to_regprocedure('public.reserve_jumia_request_slot()') IS NOT NULL,
     'shared reservation RPC missing';
   ASSERT pg_has_role('authenticator','jumia_quota_reserver','MEMBER');
+  ASSERT pg_has_role('authenticator','jumia_quota_reserver','SET');
+  ASSERT NOT pg_has_role('authenticator','jumia_quota_reserver','USAGE');
   ASSERT NOT has_function_privilege('authenticator','public.reserve_jumia_request_slot()','EXECUTE');
   ASSERT NOT (SELECT rolcanlogin FROM pg_roles WHERE rolname='jumia_quota_reserver');
   FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role','jumia_credential_loader','jumia_quota_reserver']

@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
+import argparse
 import json
 import os
 import select
@@ -128,11 +129,23 @@ def release_when_blocked(proc):
     assert line(proc) == "released"
 
 
-def test(sql, holder):
+def test(sql, holder, proof_only=False):
     sql((HERE / "jumia_export_preflight_fixture.inc.sql").read_text())
     for version in VERSIONS:
         migration, = (HERE.parent / "migrations").glob(version + "_*.sql")
         sql(migration.read_text())
+    if proof_only:
+        sql("ALTER TABLE public.marketplace_integrations ADD access_token text,"
+            " ADD refresh_token text, ADD token_expires_at timestamptz;"
+            " ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS"
+            " TO anon, authenticated, service_role;"
+            " ALTER DEFAULT PRIVILEGES IN SCHEMA jumia_pf GRANT ALL ON TABLES"
+            " TO anon, authenticated, service_role;")
+        migration, = (HERE.parent / "migrations").glob("*_jumia_preflight_connection_proof.sql")
+        sql(migration.read_text())
+        print(sql((HERE / "jumia_preflight_connection_proof.sql").read_text()))
+        print("Connection proof: role, scope, epoch, freshness, immutability and launch SQL passed")
+        return
     print(sql((HERE / "jumia_export_preflight.sql").read_text()))
     a, merchant, user, _ = seed(sql, "a")
     first = json.loads(sql(worker() + CLAIM))
@@ -203,6 +216,9 @@ def test(sql, holder):
 def main():
     if not __debug__:
         raise RuntimeError("Assertions required")
+    args = argparse.ArgumentParser()
+    args.add_argument("--proof-only", action="store_true")
+    options = args.parse_args()
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     with tempfile.TemporaryDirectory(prefix="jumia-pf-", dir="/tmp") as socket:
         data = socket + "/db"
@@ -225,7 +241,7 @@ def main():
                     proc.stdin.close()
 
         try:
-            test(sql, holder)
+            test(sql, holder, options.proof_only)
         finally:
             subprocess.run(ctl + ["stop", "-m", "fast"], check=True, env=env)
 

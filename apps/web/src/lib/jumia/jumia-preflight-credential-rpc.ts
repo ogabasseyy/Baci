@@ -41,7 +41,6 @@ type Ports = Readonly<{
 type Read =
   | { kind: 'observation'; ticket: Ticket }
   | { kind: 'claim'; claim: Claim; scope: Scope };
-
 const canonicalIds = (...ids: string[]) =>
   ids.every((id) => jumiaPreflightProofRpcSchemas.uuid.safeParse(id).success);
 
@@ -66,8 +65,8 @@ async function readCredential(read: Read, fence: Fence): Promise<Reply | null> {
     scope ? Date.parse(scope.tokenExpiresAt) : Number.POSITIVE_INFINITY
   );
   const { deadline, signal: caller, isCurrent } = fence;
-  let lastMono = performance.now();
-  let lastWall = Date.now();
+  const anchor = { mono: performance.now(), wall: Date.now() };
+  let { mono: lastMono, wall: lastWall } = anchor;
   if (
     !Number.isFinite(deadline) ||
     !Number.isFinite(lastMono) ||
@@ -79,7 +78,6 @@ async function readCredential(read: Read, fence: Fence): Promise<Reply | null> {
     caller.aborted
   )
     return null;
-
   const expires = Math.min(
     deadline,
     lastMono + MAX_RPC_MS,
@@ -217,20 +215,25 @@ async function readCredential(read: Read, fence: Fence): Promise<Reply | null> {
       return null;
     const parsed = jumiaPreflightCredentialReplySchema.safeParse(reply.data);
     if (!parsed.success) return null;
-
     const { data: envelope } = parsed;
     const order = compareJumiaPreflightUtcExpiry(
       envelope.scopeExpiresAt,
       cutoff
     );
+    // Retire at the earlier floored millisecond, also projected from the
+    // original anchor so a wall-clock correction cannot extend the read.
+    const usableMs =
+      Math.min(
+        Date.parse(envelope.scopeExpiresAt),
+        Date.parse(envelope.tokenExpiresAt)
+      ) - anchor.wall;
     if (
       envelope.merchantId !==
         (observation?.scope.merchantId ?? claim?.merchantId) ||
       (scope && envelope.tokenExpiresAt !== scope.tokenExpiresAt) ||
       !(observation ? order === 0 : order <= 0) ||
       !remaining() ||
-      Date.parse(envelope.scopeExpiresAt) <= lastWall ||
-      Date.parse(envelope.tokenExpiresAt) <= lastWall
+      !(usableMs > Math.max(lastWall - anchor.wall, lastMono - anchor.mono))
     )
       return null;
     return envelope;

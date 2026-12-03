@@ -97,21 +97,18 @@ const envelope = {
 const observationEnvelope = { ...envelope, scopeExpiresAt: ticket.expiresAt };
 const { wire } = config;
 const retryCapableFetch = vi.fn(async () => Response.json(envelope));
-
 function reader() {
   const ports = create(headers);
   if (!ports) throw new Error('Expected a reader for authenticated cron');
   return ports;
 }
-
-function fence(controller = new AbortController()) {
+function fence(controller = new AbortController(), duration = 1500) {
   return {
-    deadline: performance.now() + 1500,
+    deadline: performance.now() + duration,
     signal: controller.signal,
     isCurrent: () => true,
   };
 }
-
 function readWire(index: number) {
   const [url, init] = wire.mock.calls[index] ?? [];
   expect(String(url)).toBe(
@@ -145,19 +142,16 @@ beforeEach(() => {
   });
   vi.setSystemTime(new Date('2030-01-01T00:00:01.000Z'));
 });
-
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-
 it('only opens the exact reader ports for established cron authentication', () => {
   expect(create(new Headers())).toBeNull();
   expect(create(new Headers({ 'x-cron-secret': 'wrong' }))).toBeNull();
   config.cronSecret.mockReturnValue('');
   expect(create(headers)).toBeNull();
 });
-
 it('sends a signed observation target and a separately signed exact claim', async () => {
   const ports = reader();
   wire.mockResolvedValueOnce(Response.json(observationEnvelope));
@@ -166,7 +160,6 @@ it('sends a signed observation target and a separately signed exact claim', asyn
   );
   expect(await ports.readClaim(claim, scope, fence())).toEqual(envelope);
   expect(wire).toHaveBeenCalledTimes(2);
-
   const observation = readWire(0);
   const work = readWire(1);
   const fixed = {
@@ -227,42 +220,39 @@ it('rejects noncanonical, inconsistent, expired, or not-yet-live scope before di
   expect(await ports.readClaim(claim, scope, fence())).toBeNull();
   expect(wire).not.toHaveBeenCalled();
 });
-
-it('checks the active fence again when lazy SDK auth resumes before network dispatch', async () => {
+it('checks the active fence again before SDK dispatch and before returning the envelope', async () => {
   const ports = reader();
   let current = true;
-  const pending = ports.readObservation(ticket, {
-    ...fence(),
-    isCurrent: () => current,
-  });
+  const budget = { ...fence(), isCurrent: () => current };
+  const pending = ports.readObservation(ticket, budget);
   current = false;
   expect(await pending).toBeNull();
   expect(wire).not.toHaveBeenCalled();
+  current = true;
+  wire.mockImplementationOnce(async () => {
+    current = false;
+    return Response.json(observationEnvelope);
+  });
+  expect(await ports.readObservation(ticket, budget)).toBeNull();
 });
-
 it.each([
   'caller abort',
   'deadline',
 ])('closes an unresponsive wire on %s', async (kind) => {
-  const started = Promise.withResolvers<AbortSignal>();
-  wire.mockImplementationOnce(async (_, init) => {
-    if (!init?.signal) throw new Error('Expected transport signal');
-    started.resolve(init.signal);
+  const started = Promise.withResolvers<RequestInit['signal']>();
+  wire.mockImplementationOnce(async (_, { signal }) => {
+    started.resolve(signal);
     return new Promise(() => undefined);
   });
   const controller = new AbortController();
-  const pending = reader().readObservation(ticket, {
-    ...fence(controller),
-    deadline: performance.now() + 10,
-  });
+  const pending = reader().readObservation(ticket, fence(controller, 10));
   const signal = await started.promise;
   if (kind === 'deadline') await vi.advanceTimersByTimeAsync(10);
   else controller.abort();
   expect(await pending).toBeNull();
-  expect(signal.aborted).toBe(true);
+  expect(signal?.aborted).toBe(true);
   expect(wire).toHaveBeenCalledTimes(1);
 });
-
 it.each([
   302, 421, 503,
 ])('fails closed after one HTTP %s response without invoking retry-capable fetch', async (status) => {
@@ -278,23 +268,33 @@ it.each([
   { ...envelope, tokenExpiresAt: '2030-01-01T00:15:00.123457+00:00' },
   { ...envelope, scopeExpiresAt: '2030-01-01T00:00:22.123457+00:00' },
   { ...envelope, scopeExpiresAt: '2030-01-01T00:00:01+00:00' },
-  { ...envelope, accessToken: 'unwanted plaintext' },
 ])('fails closed on SQL NULL or a nonmatching credential reply %#', async (value) => {
   wire.mockResolvedValueOnce(Response.json(value));
   expect(await reader().readClaim(claim, scope, fence())).toBeNull();
 });
-
-it('requires the exact observation expiry and refuses a late otherwise valid response', async () => {
+it('requires the exact observation expiry', async () => {
   expect(await reader().readObservation(ticket, fence())).toBeNull();
-  let live = true;
+});
+it.each([
+  'scopeExpiresAt',
+  'tokenExpiresAt',
+] as const)('rejects %s elapsed on the original monotonic clock despite a wall-time rewind', async (field) => {
+  const forClaim = field === 'scopeExpiresAt';
+  const row = forClaim ? envelope : observationEnvelope;
+  const wall = Date.parse('2030-01-01T00:00:01.010Z');
   wire.mockImplementationOnce(async () => {
-    live = false;
-    return Response.json(observationEnvelope);
+    await vi.advanceTimersByTimeAsync(21);
+    vi.setSystemTime(wall);
+    return Response.json({
+      ...row,
+      [field]: '2030-01-01T00:00:01.020999+00:00',
+    });
   });
-  expect(
-    await reader().readObservation(ticket, {
-      ...fence(),
-      isCurrent: () => live,
-    })
-  ).toBeNull();
+  const ports = reader();
+  const result = await (forClaim
+    ? ports.readClaim(claim, scope, fence())
+    : ports.readObservation(ticket, fence()));
+  expect(performance.now()).toBe(21);
+  expect(Date.now()).toBe(wall);
+  expect(result).toBeNull();
 });

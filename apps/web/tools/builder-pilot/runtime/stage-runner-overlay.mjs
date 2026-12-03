@@ -1,4 +1,11 @@
-import { copyFile, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  symlink,
+} from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -85,6 +92,9 @@ try {
   ])
     await copyFile(join(app, source), join(overlay, node24, destination));
 
+  const modules = join(overlay, node24, 'node_modules');
+  const scopedModules = join(modules, '@baci');
+  await mkdir(scopedModules, { recursive: true });
   for (const [name, relative] of [
     ['experience-sdk', 'src'],
     ['shared', 'src/experience'],
@@ -103,6 +113,10 @@ try {
           join(target, relative, file)
         );
     }
+    await symlink(
+      `../../workspace/packages/${name}`,
+      join(scopedModules, name)
+    );
   }
 
   const cssRoot = dirname(requireFromApp.resolve('tailwindcss/package.json'));
@@ -120,6 +134,10 @@ try {
     'utilities.css',
   ])
     await copyFile(join(cssRoot, file), join(tailwindTarget, file));
+  await symlink(
+    '../workspace/packages/tailwindcss',
+    join(modules, 'tailwindcss')
+  );
   console.log(overlay);
 } catch (error) {
   await rm(overlay, { recursive: true, force: true });

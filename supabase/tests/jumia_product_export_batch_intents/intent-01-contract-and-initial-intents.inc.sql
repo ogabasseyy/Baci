@@ -76,6 +76,8 @@ INSERT INTO auth.users (
   ('11111111-1111-4111-8111-111111111202', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'jumia-batch-other@example.test', 'test', now(), now(), now(), '{}', '{}'),
   ('11111111-1111-4111-8111-111111111203', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'jumia-batch-viewer@example.test', 'test', now(), now(), now(), '{}', '{}'),
   ('11111111-1111-4111-8111-111111111204', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'jumia-batch-manager@example.test', 'test', now(), now(), now(), '{}', '{}');
+-- Attribute fixture-only merchant/staff writes before there is a caller JWT.
+SET LOCAL app.audit_actor_user_id = '11111111-1111-4111-8111-111111111201';
 INSERT INTO public.merchants (
   id, user_id, email, business_name, slug, plan_tier, premium_features
 ) VALUES
@@ -114,6 +116,7 @@ VALUES ('99999999-9999-4999-8999-999999999421', '44444444-4444-4444-8444-4444444
  ('99999999-9999-4999-8999-999999999411', '44444444-4444-4444-8444-444444444411',
   '22222222-2222-4222-8222-222222222211', '{"color":"Black"}', 'BATCH-1-BLACK', 5);
 
+SET LOCAL app.audit_actor_user_id TO DEFAULT;
 SELECT set_config('request.jwt.claims', jsonb_build_object(
   'role', 'authenticated', 'sub', '11111111-1111-4111-8111-111111111201'
 )::text, true);

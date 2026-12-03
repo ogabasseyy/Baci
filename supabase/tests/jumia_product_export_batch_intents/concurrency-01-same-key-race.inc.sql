@@ -1,4 +1,6 @@
 BEGIN;
+-- Rerunnable cleanup and seed use the fixture owner as their database audit actor.
+SET LOCAL app.audit_actor_user_id = '11111111-1111-4111-8111-111111111221';
 DELETE FROM public.jumia_product_export_batch_items
 WHERE merchant_id = '22222222-2222-4222-8222-222222222221';
 DELETE FROM public.jumia_product_export_batch_feeds
@@ -44,6 +46,7 @@ INSERT INTO public.marketplace_integrations (
   '55555555-5555-4555-8555-555555555221', '22222222-2222-4222-8222-222222222221',
   'jumia', 'shop-batch-race', 'business-client-race', 'NG', true
 );
+SET LOCAL app.audit_actor_user_id TO DEFAULT;
 SELECT pg_catalog.set_config('request.jwt.claims', jsonb_build_object(
   'role', 'authenticated', 'sub', '11111111-1111-4111-8111-111111111221'
 )::text, true);

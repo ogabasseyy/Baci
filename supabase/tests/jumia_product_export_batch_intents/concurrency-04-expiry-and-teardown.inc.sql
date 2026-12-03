@@ -62,6 +62,9 @@ SELECT is(current_setting('test.jumia_wait_expiry_plan'), '42501:Marketplace syn
 SELECT is(current_setting('test.jumia_wait_expiry_selection'), '22023:Jumia selection is unavailable or expired',
   'a selection expiring while the new intent waits cannot authorize fresh work');
 
+BEGIN;
+-- The caller transactions have ended; attribute the fixture cleanup independently.
+SET LOCAL app.audit_actor_user_id = '11111111-1111-4111-8111-111111111221';
 DELETE FROM public.products WHERE id = '44444444-4444-4444-8444-444444444221';
 SELECT ok((SELECT count(*) = 2 AND bool_and(product_id IS NULL AND variant_id IS NULL
   AND source_product_id IS NOT NULL AND source_variant_id IS NOT NULL)
@@ -81,3 +84,4 @@ DELETE FROM public.categories WHERE merchant_id = '22222222-2222-4222-8222-22222
 DELETE FROM public.marketplace_integrations WHERE merchant_id = '22222222-2222-4222-8222-222222222221';
 DELETE FROM public.merchants WHERE id = '22222222-2222-4222-8222-222222222221';
 DELETE FROM auth.users WHERE id = '11111111-1111-4111-8111-111111111221';
+COMMIT;

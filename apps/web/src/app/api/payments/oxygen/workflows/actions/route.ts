@@ -171,9 +171,14 @@ export async function POST(request: NextRequest) {
   const userClient = auth.supabase;
   try {
     const { command, workflowId } = input.submission;
-    // The bearer action API preserves the installed app's booking contract
-    // even when its customer resumes a workflow created in web checkout.
-    if (command.action === 'book' && !getBearerTokenFromRequest(request))
+    // Preserve the standalone bearer API used by installed apps. Browser
+    // requests still need the address when they also supply a bearer token.
+    if (
+      command.action === 'book' &&
+      (request.headers.has('origin') ||
+        request.headers.has('cookie') ||
+        !getBearerTokenFromRequest(request))
+    )
       await assertWebBookingHomeAddress(
         userClient,
         workflowId,

@@ -193,12 +193,18 @@ it('authenticates once and checks CSRF before counting either action budget', as
 });
 
 it.each([
-  { createdChannel: 'web', authorization: '' },
-  { createdChannel: 'mobile', authorization: '' },
-  { createdChannel: 'web', authorization: 'Bearer' },
-])('requires a home address for cookie-authenticated pickup booking ($createdChannel, "$authorization")', async ({
+  { createdChannel: 'web', authorization: '', origin: '' },
+  { createdChannel: 'mobile', authorization: '', origin: '' },
+  { createdChannel: 'web', authorization: 'Bearer', origin: '' },
+  {
+    createdChannel: 'web',
+    authorization: 'Bearer web-access-token',
+    origin: 'http://localhost',
+  },
+])('requires a home address for web pickup booking ($createdChannel, "$authorization")', async ({
   createdChannel,
   authorization,
+  origin,
 }) => {
   const from = vi.fn();
   const row = (data: object) => {
@@ -225,6 +231,7 @@ it.each([
   m.connect.mockReturnValue({ worker: vi.fn(), provider: {} });
   const headers = new Headers({ 'content-type': 'application/json' });
   if (authorization) headers.set('authorization', authorization);
+  if (origin) headers.set('origin', origin);
   const response = await POST(
     new NextRequest('http://localhost/api/payments/oxygen/workflows/actions', {
       method: 'POST',

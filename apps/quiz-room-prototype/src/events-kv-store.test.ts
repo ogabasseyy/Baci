@@ -1,14 +1,18 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type CoordinatorEdgeInternalDeps,
   handleCoordinatorEdgeInternalRoute,
 } from './coordinator-edge-internal';
+import { CoordinatorEventsSnapshotWriter } from './coordinator-events-snapshot';
 import {
   type EdgeOffloadRouteDeps,
   handleEdgeOffloadRoute,
   resetRawSnapshotCacheForTests,
 } from './edge-offload-routes';
-import type { QuizEventsKvNamespace } from './events-kv-store';
+import {
+  getEventsKvConfig,
+  type QuizEventsKvNamespace,
+} from './events-kv-store';
 import { signAdmissionTicket } from './ticket';
 
 const TICKET_SECRET = 'test-ticket-secret-32-chars-min!!';
@@ -37,7 +41,11 @@ function createInMemoryKv(options?: { failKeyOnce?: string }) {
   return kv;
 }
 
-function createInMemoryCoordinator(deletedCustomerIds: string[] = []) {
+function createInMemoryCoordinator(
+  kv: QuizEventsKvNamespace,
+  deletedCustomerIds: string[] = []
+) {
+  const writers = new Map<string, CoordinatorEventsSnapshotWriter>();
   const storageByStub = new Map<string, Map<string, unknown>>();
   const stubCalls: Array<{ stubName: string; method: string; path: string }> =
     [];
@@ -49,6 +57,21 @@ function createInMemoryCoordinator(deletedCustomerIds: string[] = []) {
       storageByStub.set(stubName, mem);
     }
     const stubStorage = mem;
+    const storage = {
+      get: async <T>(key: string) => stubStorage.get(key) as T | undefined,
+      put: async (key: string, value: unknown) => {
+        stubStorage.set(key, value);
+      },
+      delete: async (key: string) => stubStorage.delete(key),
+      getAlarm: async () => null,
+      setAlarm: async () => undefined,
+    };
+    let writer = writers.get(stubName);
+    if (!writer) {
+      writer = new CoordinatorEventsSnapshotWriter(storage, stubName, kv);
+      writers.set(stubName, writer);
+    }
+    const eventsSnapshotWriter = writer;
     return {
       fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
         const req = input instanceof Request ? input : new Request(input, init);
@@ -67,15 +90,8 @@ function createInMemoryCoordinator(deletedCustomerIds: string[] = []) {
         const internalRes = await handleCoordinatorEdgeInternalRoute(req, url, {
           engine: {} as CoordinatorEdgeInternalDeps['engine'],
           ensureAlarmForEvent: async () => undefined,
-          storage: {
-            get: async <T>(k: string) => stubStorage.get(k) as T | undefined,
-            put: async (k: string, v: unknown) => {
-              stubStorage.set(k, v);
-            },
-            delete: async (k: string) => stubStorage.delete(k),
-            getAlarm: async () => null,
-            setAlarm: async () => undefined,
-          },
+          storage,
+          eventsSnapshotWriter,
           readJsonBody: async <T>(r: Request) => (await r.json()) as T,
           jsonResponse: (
             data: unknown,
@@ -88,7 +104,7 @@ function createInMemoryCoordinator(deletedCustomerIds: string[] = []) {
     };
   };
 
-  return { getCoordinatorStub, stubCalls };
+  return { getCoordinatorStub, stubCalls, resetWriters: () => writers.clear() };
 }
 
 function makeDeps(
@@ -134,9 +150,31 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
     resetRawSnapshotCacheForTests();
   });
 
+  it.each([
+    { mirrorEnabled: false, readEnabled: false, readsKv: false },
+    { mirrorEnabled: true, readEnabled: false, readsKv: false },
+    { mirrorEnabled: false, readEnabled: true, readsKv: false },
+    { mirrorEnabled: true, readEnabled: true, readsKv: true },
+  ])('configures mirror and reads independently for $mirrorEnabled/$readEnabled', ({
+    mirrorEnabled,
+    readEnabled,
+    readsKv,
+  }) => {
+    const kv = createInMemoryKv();
+    const config = getEventsKvConfig({
+      QUIZ_EDGE_CONFIG_KV: kv,
+      QUIZ_EVENTS_KV_MIRROR_ENABLED: String(mirrorEnabled),
+      QUIZ_EVENTS_KV_READ_ENABLED: String(readEnabled),
+    });
+
+    expect(config.mirrorEnabled).toBe(mirrorEnabled);
+    expect(config.mirrorKv).toBe(mirrorEnabled ? kv : undefined);
+    expect(config.readKv).toBe(readsKv ? kv : undefined);
+  });
+
   it('preserves cold-cache auth checks (missing ticket 401, wrong merchant 403, deleted customer 403) and serves valid readers with 0 coordinator schedule calls', async () => {
     const kv = createInMemoryKv();
-    const { getCoordinatorStub, stubCalls } = createInMemoryCoordinator([
+    const { getCoordinatorStub, stubCalls } = createInMemoryCoordinator(kv, [
       'cust-deleted',
     ]);
     const deps = makeDeps(kv, getCoordinatorStub);
@@ -255,14 +293,128 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
       c.stubName.startsWith('events-snapshot:')
     );
     expect(scheduleDoCalls).toHaveLength(0);
+
+    // During seeding only the coordinator writes to KV. Reads still use DO.
+    stubCalls.length = 0;
+    resetRawSnapshotCacheForTests();
+    const seedRes = await handleEdgeOffloadRoute(
+      new Request(eventsUrl, {
+        headers: { 'X-Baci-Quiz-Ticket': validTicket },
+      }),
+      eventsUrl,
+      { ...deps, eventsKv: undefined }
+    );
+    expect(seedRes?.status).toBe(200);
+    expect(seedRes?.headers.get('X-Baci-Quiz-Snapshot-Version')).toBe(
+      okRes?.headers.get('X-Baci-Quiz-Snapshot-Version')
+    );
+    expect(stubCalls).toContainEqual({
+      stubName: `events-snapshot:id:${MERCHANT_ID}`,
+      method: 'GET',
+      path: '/internal/events-snapshot-raw',
+    });
+  });
+
+  it('serializes overlapping writes to the slug alias', async () => {
+    const kv = createInMemoryKv();
+    const { getCoordinatorStub } = createInMemoryCoordinator(kv, []);
+    const deps = makeDeps(kv, getCoordinatorStub);
+    const slugKey = 'events-snapshot:slug:ogabassey';
+    const rev1 = Date.now() - 10_000;
+    const rev2 = rev1 + 1;
+    const originalPut = kv.put;
+    let notifyOlderPutStarted!: () => void;
+    const olderPutStarted = new Promise<void>((resolve) => {
+      notifyOlderPutStarted = resolve;
+    });
+    let finishOlderPut!: () => void;
+    const olderPutCanFinish = new Promise<void>((resolve) => {
+      finishOlderPut = resolve;
+    });
+    const slugWrites: number[] = [];
+    kv.put = async (key, value) => {
+      if (key === slugKey && JSON.parse(value).sourceUpdatedAtMs === rev1) {
+        notifyOlderPutStarted();
+        await olderPutCanFinish;
+      }
+      await originalPut(key, value);
+      if (key === slugKey) slugWrites.push(JSON.parse(value).sourceUpdatedAtMs);
+    };
+
+    const publish = (rev: number, title: string) => {
+      const url = new URL(
+        'https://edge.example/api/quiz/admin/events-snapshot'
+      );
+      return handleEdgeOffloadRoute(
+        new Request(url, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${COORD_SECRET}` },
+          body: JSON.stringify(snapshotBody(rev, title)),
+        }),
+        url,
+        deps
+      );
+    };
+
+    const older = publish(rev1, 'Older');
+    await olderPutStarted;
+    const newer = publish(rev2, 'Newer');
+    try {
+      await vi.waitFor(() =>
+        expect(kv.store.get(`events-snapshot:id:${MERCHANT_ID}`)).toContain(
+          String(rev2)
+        )
+      );
+      expect(slugWrites).toEqual([]);
+    } finally {
+      finishOlderPut();
+      await Promise.all([older, newer]);
+    }
+    expect(slugWrites).toEqual([rev1, rev2]);
+    expect(await kv.get(slugKey, 'json')).toMatchObject({
+      sourceUpdatedAtMs: rev2,
+    });
+  });
+
+  it('publishes the canonical slug when a late update carries an old alias', async () => {
+    const kv = createInMemoryKv();
+    const { getCoordinatorStub, stubCalls } = createInMemoryCoordinator(kv);
+    const deps = makeDeps(kv, getCoordinatorStub);
+    const url = new URL('https://edge.example/api/quiz/admin/events-snapshot');
+    const publish = (body: ReturnType<typeof snapshotBody>) =>
+      handleEdgeOffloadRoute(
+        new Request(url, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${COORD_SECRET}` },
+          body: JSON.stringify(body),
+        }),
+        url,
+        deps
+      );
+
+    const revision = Date.now();
+    await publish(snapshotBody(revision, 'Current'));
+    const late = await publish({
+      ...snapshotBody(revision - 10_000, 'Old'),
+      merchantSlug: 'old-slug',
+    });
+
+    expect(await late?.json()).toMatchObject({
+      applied: false,
+      sourceUpdatedAtMs: revision,
+    });
+    expect(stubCalls.map(({ stubName }) => stubName)).not.toContain(
+      'events-snapshot:slug:old-slug'
+    );
   });
 
   it('converges both merchantId and merchantSlug KV keys monotonically on revision 2 across partial write failure, late revision 1, and retry', async () => {
     const kv = createInMemoryKv({
       failKeyOnce: 'events-snapshot:slug:ogabassey',
     });
-    const { getCoordinatorStub } = createInMemoryCoordinator([]);
+    const { getCoordinatorStub, resetWriters } = createInMemoryCoordinator(kv);
     const deps = makeDeps(kv, getCoordinatorStub);
+    const put = vi.spyOn(kv, 'put');
     const now = Date.now();
     const rev1 = now - 10_000;
     const rev2 = now;
@@ -283,15 +435,18 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
     };
 
     // 1. Publish revision 2 -> partial KV write (merchantId succeeds, slug throws once)
-    await expect(postSnapshot(rev2, 'Quiz Rev 2')).rejects.toThrow(
-      /Simulated partial KV write failure/
-    );
+    await expect(postSnapshot(rev2, 'Quiz Rev 2')).rejects.toMatchObject({
+      code: 'QUIZ_SNAPSHOT_MIRROR_FAILED',
+      status: 503,
+    });
     expect(
       (await kv.get(`events-snapshot:id:${MERCHANT_ID}`, 'json')) as {
         sourceUpdatedAtMs: number;
       }
     ).toMatchObject({ sourceUpdatedAtMs: rev2 });
     expect(await kv.get('events-snapshot:slug:ogabassey', 'json')).toBeNull();
+
+    resetWriters();
 
     // 2. Deliver revision 1 late -> must NEVER roll merchantId back or write rev 1 to slug!
     const lateRes = await postSnapshot(rev1, 'Quiz Rev 1');
@@ -300,6 +455,11 @@ describe('PR 1: Authenticated GET /api/quiz/events KV schedule store', () => {
     // 3. Retry the interrupted revision 2 write -> both lookups converge on revision 2!
     const retryRes = await postSnapshot(rev2, 'Quiz Rev 2');
     expect(retryRes?.status).toBe(200);
+    expect(put.mock.calls.map(([key]) => key)).toEqual([
+      `events-snapshot:id:${MERCHANT_ID}`,
+      'events-snapshot:slug:ogabassey',
+      'events-snapshot:slug:ogabassey',
+    ]);
 
     const validTicket = await signAdmissionTicket(
       {

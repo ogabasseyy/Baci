@@ -1,0 +1,18 @@
+# Quiz events KV rollout
+
+The coordinator owns the schedule and serializes mirror writes for each merchant ID and slug. Keep a single writer for each key throughout rollout. Use distinct KV namespaces for staging and production. Start with an empty namespace for this writer, including when replacing a namespace previously populated by the Worker-side writer.
+
+1. Bind the environment's namespace as `QUIZ_EDGE_CONFIG_KV`. Deploy the coordinator writer to all traffic before setting `QUIZ_EVENTS_KV_MIRROR_ENABLED=true`. Keep `QUIZ_EVENTS_KV_READ_ENABLED` unset while it seeds. Reads use the coordinator during this phase.
+2. Let the regular quiz finalization worker publish fresh schedules through the normal snapshot publisher. Use the publisher's database projection and source revision for any targeted reseed. Keep direct KV writes out of the seeding procedure. Retry a failed publish through the same authenticated `POST /api/quiz/admin/events-snapshot` route. The coordinator retries any missing mirror and uses the latest accepted snapshot for that alias.
+3. For each merchant in the rollout inventory, make authenticated Worker list requests by merchant ID and, where configured, current slug. Use the same query parameters for both and record the `X-Baci-Quiz-Snapshot-Version` header. The expected revision should match for both aliases. Query the bound remote namespace using the commands below. Verify that each snapshot belongs to that merchant, has the expected revision, is under five minutes old by `updatedAtMs`, and has equivalent event data and test-event metadata across aliases. Repeat the coordinator and KV reads if an intervening publication changes the expected revision.
+4. Enable `QUIZ_EVENTS_KV_READ_ENABLED=true` while keeping mirroring enabled only after the aliases in the rollout inventory pass. Repeat the authenticated ID and slug requests from the regions used by quiz clients and compare both schedules and revision headers. A remote KV lookup alone does not establish visibility in every Worker region. [Cloudflare KV write visibility](https://developers.cloudflare.com/kv/api/write-key-value-pairs/)
+5. If KV lookups are missing, stale, or diverge after propagation, unset `QUIZ_EVENTS_KV_READ_ENABLED` to restore coordinator reads and leave mirroring enabled for recovery. Recheck both aliases before enabling KV reads again. If the binding changes to a new namespace, publish newer source revisions through the regular publisher to seed it. The coordinator retains last successfully mirrored revisions across binding changes.
+
+From the quiz Worker package, inspect the two keys in the namespace selected above. Skip the second command for merchants without a slug. [Wrangler KV commands](https://developers.cloudflare.com/kv/reference/kv-commands/#kv-key-get)
+
+```sh
+pnpm exec wrangler kv key get "events-snapshot:id:${QUIZ_MERCHANT_ID}" \
+  --namespace-id "${QUIZ_KV_NAMESPACE_ID}" --remote --text
+pnpm exec wrangler kv key get "events-snapshot:slug:${QUIZ_MERCHANT_SLUG}" \
+  --namespace-id "${QUIZ_KV_NAMESPACE_ID}" --remote --text
+```

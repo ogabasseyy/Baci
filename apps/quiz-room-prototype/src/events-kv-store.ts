@@ -8,47 +8,32 @@ export interface QuizEventsKvNamespace {
   put(key: string, value: string): Promise<void>;
 }
 
+export interface QuizEventsKvEnv {
+  QUIZ_EDGE_CONFIG_KV?: QuizEventsKvNamespace;
+  QUIZ_EVENTS_KV_MIRROR_ENABLED?: string;
+  QUIZ_EVENTS_KV_READ_ENABLED?: string;
+}
+
+export function getEventsKvConfig(env: QuizEventsKvEnv) {
+  const mirrorEnabled = env.QUIZ_EVENTS_KV_MIRROR_ENABLED === 'true';
+  const mirrorKv = mirrorEnabled ? env.QUIZ_EDGE_CONFIG_KV : undefined;
+  const readKv =
+    env.QUIZ_EVENTS_KV_READ_ENABLED === 'true' ? mirrorKv : undefined;
+  return { mirrorEnabled, mirrorKv, readKv };
+}
+
 export function getSnapshotRevision(
   snapshot: Pick<QuizEventsSnapshot, 'sourceUpdatedAtMs' | 'updatedAtMs'>
 ): number {
   return snapshot.sourceUpdatedAtMs ?? snapshot.updatedAtMs;
 }
 
-function getSnapshotKeys(snapshot: QuizEventsSnapshot): string[] {
-  const keys = [`events-snapshot:id:${snapshot.merchantId}`];
-  if (snapshot.merchantSlug) {
-    keys.push(`events-snapshot:slug:${snapshot.merchantSlug}`);
-  }
-  return keys;
+export function eventsSnapshotIdKey(merchantId: string): string {
+  return `events-snapshot:id:${merchantId}`;
 }
 
-/**
- * Mirrors an authoritative merchant schedule snapshot into Cloudflare KV across
- * both `merchantId` and optional `merchantSlug` keys while enforcing monotonic
- * revision ordering per key so late out-of-order deliveries can never roll a
- * key backward and retries after a partial write heal missing/older keys.
- */
-export async function syncEventsSnapshotToKv(
-  kv: QuizEventsKvNamespace,
-  snapshot: QuizEventsSnapshot
-): Promise<{ keysWritten: string[]; keysSkipped: string[] }> {
-  const incomingRev = getSnapshotRevision(snapshot);
-  const serialized = JSON.stringify(snapshot);
-  const keysWritten: string[] = [];
-  const keysSkipped: string[] = [];
-
-  for (const key of getSnapshotKeys(snapshot)) {
-    const existing = (await kv.get(key, 'json')) as QuizEventsSnapshot | null;
-    const existingRev = existing ? getSnapshotRevision(existing) : undefined;
-    if (existingRev !== undefined && incomingRev <= existingRev) {
-      keysSkipped.push(key);
-      continue;
-    }
-    await kv.put(key, serialized);
-    keysWritten.push(key);
-  }
-
-  return { keysWritten, keysSkipped };
+export function eventsSnapshotSlugKey(merchantSlug: string): string {
+  return `events-snapshot:slug:${merchantSlug}`;
 }
 
 export type KvSnapshotReadResult =

@@ -5,6 +5,7 @@ import {
   handleCoordinatorEdgeInternalRoute,
   propagatePrivacyUpdateToResultShards,
 } from './coordinator-edge-internal';
+import { CoordinatorEventsSnapshotWriter } from './coordinator-events-snapshot';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
 
 function createMemoryDoStorage(): CoordinatorEdgeStorageLike & {
@@ -42,6 +43,10 @@ describe('handleCoordinatorEdgeInternalRoute', () => {
     const storage = createMemoryDoStorage();
     const deps = {
       storage,
+      eventsSnapshotWriter: new CoordinatorEventsSnapshotWriter(
+        storage,
+        'events-snapshot:id:m-1'
+      ),
       engine,
       ensureAlarmForEvent: vi.fn(async () => undefined),
       readJsonBody: async <T>(req: Request) => (await req.json()) as T,

@@ -25,6 +25,7 @@ import {
   handleCoordinatorEdgeInternalRoute,
   propagatePrivacyUpdateToResultShards,
 } from './coordinator-edge-internal';
+import { CoordinatorEventsSnapshotWriter } from './coordinator-events-snapshot';
 import { handleDemoWorkerRoute } from './demo-routes';
 import {
   type DemoRoundState,
@@ -33,6 +34,7 @@ import {
 } from './demo-state';
 import { verifyEdgeAttestationChallenge } from './edge-attestation';
 import { handleEdgeOffloadRoute } from './edge-offload-routes';
+import { getEventsKvConfig, type QuizEventsKvEnv } from './events-kv-store';
 import { orchestrateInitRooms } from './init-rooms-orchestrator';
 import { parseInitRoomsPayload } from './init-rooms-validation';
 import { LiveRankIndexEngine } from './live-rank';
@@ -80,13 +82,12 @@ export type * from './room-do';
 export type * from './sqlite-adapter';
 export type * from './ticket';
 
-interface WorkerEnv {
+interface WorkerEnv extends QuizEventsKvEnv {
   QUIZ_ROOM: DurableObjectNamespace<QuizRoomDO>;
   LIVE_RANK_INDEX: DurableObjectNamespace<LiveRankIndexDO>;
   RESULT_SHARD: DurableObjectNamespace<ResultShardDO>;
   EVENT_COORDINATOR: DurableObjectNamespace<EventCoordinatorDO>;
   DEMO_STATE: DurableObjectNamespace<DemoStateDO>;
-  QUIZ_EDGE_CONFIG_KV?: KVNamespace;
   QUIZ_BATCH_QUEUE?: Queue<QuizPackedQueueMessage>;
   QUIZ_TICKET_SECRET?: string;
   QUIZ_JWT_SECRET?: string;
@@ -799,6 +800,7 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
 export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
   private readonly engine: EventCoordinatorEngine;
   private readonly alarmController: CoordinatorAlarmController;
+  private readonly eventsSnapshotWriter: CoordinatorEventsSnapshotWriter;
 
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env);
@@ -884,6 +886,11 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         },
       },
     });
+    this.eventsSnapshotWriter = new CoordinatorEventsSnapshotWriter(
+      ctx.storage,
+      ctx.id.name,
+      getEventsKvConfig(env).mirrorKv
+    );
     this.alarmController = new CoordinatorAlarmController(
       ctx.storage as unknown as CoordinatorAlarmStorageLike,
       this.engine
@@ -1050,6 +1057,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
         url,
         {
           storage: this.ctx.storage,
+          eventsSnapshotWriter: this.eventsSnapshotWriter,
           engine: this.engine,
           ensureAlarmForEvent: (eventId) =>
             this.alarmController.ensureForEvent(eventId),
@@ -1488,13 +1496,15 @@ export default {
         });
       }
 
+      const eventsKvConfig = getEventsKvConfig(env);
       const offloadRes = await handleEdgeOffloadRoute(request, url, {
         getCoordinatorStub: (name) => getWeurStub(env.EVENT_COORDINATOR, name),
         getResultShardStub: (name) => getWeurStub(env.RESULT_SHARD, name),
         readJsonBody,
         jsonResponse,
         coordinatorSecret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
-        eventsKv: env.QUIZ_EDGE_CONFIG_KV,
+        eventsKv: eventsKvConfig.readKv,
+        requireEventsKvMirror: eventsKvConfig.mirrorEnabled,
         supabaseUrl: env.SUPABASE_URL,
         ticketSecret: env.QUIZ_TICKET_SECRET,
       });

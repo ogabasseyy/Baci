@@ -12,8 +12,9 @@ import {
   resetRawSnapshotCacheForTests,
 } from './events-edge-query';
 import {
+  eventsSnapshotIdKey,
+  eventsSnapshotSlugKey,
   type QuizEventsKvNamespace,
-  syncEventsSnapshotToKv,
 } from './events-kv-store';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import {
@@ -50,6 +51,7 @@ export interface EdgeOffloadRouteDeps {
   ) => Response;
   coordinatorSecret?: string;
   eventsKv?: QuizEventsKvNamespace;
+  requireEventsKvMirror?: boolean;
   supabaseUrl?: string;
   ticketSecret?: string;
 }
@@ -77,52 +79,62 @@ export async function handleEdgeOffloadRoute(
       await deps.readJsonBody(request),
       Date.now()
     );
-    const writes: Promise<Response>[] = [
+    const writeAlias = (key: string, value: QuizEventsSnapshot) =>
       deps
-        .getCoordinatorStub(`events-snapshot:id:${snapshot.merchantId}`)
+        .getCoordinatorStub(key)
         .fetch('https://coord.internal/internal/events-snapshot', {
           method: 'POST',
-          body: JSON.stringify(snapshot),
-        }),
-    ];
-    if (snapshot.merchantSlug) {
-      writes.push(
-        deps
-          .getCoordinatorStub(`events-snapshot:slug:${snapshot.merchantSlug}`)
-          .fetch('https://coord.internal/internal/events-snapshot', {
-            method: 'POST',
-            body: JSON.stringify(snapshot),
-          })
-      );
-    }
-    const results = await Promise.all(writes);
-    const failed = results.find((res) => !res.ok);
-    if (failed) return failed;
-    const primaryRes = (await results[0]
-      ?.clone()
-      .json()
-      .catch(() => null)) as {
-      applied?: boolean;
+          body: JSON.stringify(value),
+        });
+
+    const idKey = eventsSnapshotIdKey(snapshot.merchantId);
+    const primary = await writeAlias(idKey, snapshot);
+    deleteCachedRawSnapshot(idKey);
+    if (!primary.ok) return primary;
+    const receipt = (await primary.json()) as {
+      applied: boolean;
+      mirrored?: boolean;
       snapshot?: QuizEventsSnapshot;
-    } | null;
-    const authoritativeSnapshot = primaryRes?.snapshot ?? snapshot;
-    if (deps.eventsKv) {
-      await syncEventsSnapshotToKv(deps.eventsKv, authoritativeSnapshot);
+    };
+    let authoritativeSnapshot = receipt.snapshot;
+    if (!authoritativeSnapshot) {
+      // During a rolling deploy the prior coordinator returns only a receipt.
+      const raw = await deps
+        .getCoordinatorStub(idKey)
+        .fetch('https://coord.internal/internal/events-snapshot-raw');
+      if (!raw.ok) return raw;
+      authoritativeSnapshot = (await raw.json()) as QuizEventsSnapshot;
     }
-    deleteCachedRawSnapshot(
-      `events-snapshot:id:${authoritativeSnapshot.merchantId}`
-    );
+
+    let slugMirrored: boolean | undefined = true;
     if (authoritativeSnapshot.merchantSlug) {
-      deleteCachedRawSnapshot(
-        `events-snapshot:slug:${authoritativeSnapshot.merchantSlug}`
+      const slugKey = eventsSnapshotSlugKey(authoritativeSnapshot.merchantSlug);
+      const alias = await writeAlias(slugKey, authoritativeSnapshot);
+      deleteCachedRawSnapshot(slugKey);
+      if (!alias.ok) return alias;
+      ({ mirrored: slugMirrored } = (await alias.json()) as {
+        mirrored?: boolean;
+      });
+    }
+    if (
+      receipt.mirrored === false ||
+      slugMirrored === false ||
+      (deps.requireEventsKvMirror &&
+        (receipt.mirrored !== true || slugMirrored !== true))
+    ) {
+      throw new QuizRoomError(
+        'QUIZ_SNAPSHOT_MIRROR_FAILED',
+        'Failed to mirror the quiz events snapshot',
+        503
       );
     }
     return deps.jsonResponse({
       ok: true,
-      applied: primaryRes?.applied ?? true,
+      applied: receipt.applied,
       merchantId: authoritativeSnapshot.merchantId,
       eventCount: authoritativeSnapshot.events.length,
       updatedAtMs: authoritativeSnapshot.updatedAtMs,
+      sourceUpdatedAtMs: authoritativeSnapshot.sourceUpdatedAtMs,
     });
   }
 

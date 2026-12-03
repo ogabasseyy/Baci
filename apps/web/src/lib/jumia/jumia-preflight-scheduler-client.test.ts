@@ -9,7 +9,11 @@ const m = vi.hoisted(() => ({
   retry: vi.fn(),
   send: vi.fn(),
 }));
-vi.mock('@/env', () => ({ getCronSecret: m.secret }));
+vi.mock('@/env', () => ({
+  getCronSecret: m.secret,
+  getSupabaseAnonKey: () => 'synthetic',
+  getSupabaseUrl: () => 'https://synthetic.invalid',
+}));
 vi.mock('@/lib/supabase/scoped', () => ({ createScopedClient: m.client }));
 vi.mock('@/lib/supabase/scoped-jwt', () => ({ signScopedSupabaseJwt: m.sign }));
 const headers = new Headers({ authorization: 'Bearer synthetic' });
@@ -215,4 +219,41 @@ it('does not replay or expose a rejected finish transport', async () => {
   expect(await work.finish({ kind: 'collision' })).toBe('indeterminate');
   expect(await work.finish({ kind: 'collision' })).toBe('used');
   expect(m.rpc).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['auth', 'interrupted', 0],
+  ['fetch', 'indeterminate', 1],
+] as const)('classifies a finish when the gate closes during SDK %s', async (phase, expected, wireCalls) => {
+  const work = await claimed();
+  const sdk = await vi.importActual<typeof import('@/lib/supabase/scoped')>(
+    '@/lib/supabase/scoped'
+  );
+  let live = true;
+  const fetch = vi.fn().mockImplementation(async () => {
+    live = false;
+    throw new Error('synthetic fetch attempted');
+  });
+  vi.stubGlobal('fetch', fetch);
+  m.client.mockImplementationOnce(
+    (...args: Parameters<typeof sdk.createScopedClient>) => {
+      const client = sdk.createScopedClient(...args);
+      vi.spyOn(client.auth, 'getSession').mockImplementationOnce(async () => {
+        await Promise.resolve();
+        if (phase === 'auth') live = false;
+        return { data: { session: null }, error: null };
+      });
+      return client;
+    }
+  );
+  try {
+    expect(await work.finish({ kind: 'blocked' }, undefined, () => live)).toBe(
+      expected
+    );
+    expect(live).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(wireCalls);
+    expect(await work.finish({ kind: 'blocked' })).toBe('used');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

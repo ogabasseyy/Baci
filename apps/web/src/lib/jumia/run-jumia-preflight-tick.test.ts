@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { runJumiaPreflightTick } from './run-jumia-preflight-tick';
 
 const rpc = vi.hoisted(() => vi.fn());
+const sign = vi.hoisted(() => vi.fn());
 const send = vi.fn();
 const retry = vi.fn();
 vi.mock('@/env', () => ({ getCronSecret: () => 'synthetic' }));
@@ -9,7 +10,7 @@ vi.mock('@/lib/supabase/scoped', () => ({
   createScopedClient: () => ({ rpc }),
 }));
 vi.mock('@/lib/supabase/scoped-jwt', () => ({
-  signScopedSupabaseJwt: () => 'synthetic',
+  signScopedSupabaseJwt: sign,
 }));
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -46,13 +47,13 @@ const finishCall = (transition: object) => [
 ];
 const quotaCall = ['reserve_jumia_request_slot'];
 const getPage = vi.fn();
-
 beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers({
     toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'],
   });
   vi.setSystemTime(epoch);
+  sign.mockReturnValue('synthetic');
   rpc.mockReturnValue({ retry });
   retry.mockReturnValue({ abortSignal: send });
   send
@@ -62,6 +63,39 @@ beforeEach(() => {
   getPage.mockResolvedValue({ kind: 'success', body: continuing });
 });
 afterEach(() => vi.useRealTimers());
+it('does not prepare or send a claim after signing exhausts the monotonic budget', async () => {
+  const { input } = setup();
+  sign.mockImplementationOnce(() => {
+    vi.spyOn(performance, 'now').mockReturnValue(input.budget.deadline);
+    return 'synthetic';
+  });
+  try {
+    expect(await runJumiaPreflightTick(input)).toEqual({ kind: 'interrupted' });
+    expect(send).not.toHaveBeenCalled();
+    expect(getPage).not.toHaveBeenCalled();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it('does not execute finish if builder setup consumes the lease', async () => {
+  const execute = vi.fn((resolve: (value: unknown) => unknown) =>
+    Promise.resolve(resolve(reply(true)))
+  );
+  send
+    .mockReset()
+    .mockResolvedValueOnce(reply(claim))
+    .mockResolvedValueOnce(reply({ granted: true }))
+    .mockImplementationOnce(() => {
+      vi.setSystemTime(epoch + 60_000);
+      // biome-ignore lint/suspicious/noThenProperty: PostgREST builders are lazy thenables.
+      return { then: execute };
+    });
+  expect(await runJumiaPreflightTick(setup().input)).toEqual({
+    kind: 'interrupted',
+  });
+  expect(execute).not.toHaveBeenCalled();
+});
 
 function setup() {
   const controller = new AbortController();

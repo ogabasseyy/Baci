@@ -110,7 +110,8 @@ export async function runJumiaPreflightTick(input: Input): Promise<Result> {
 
   try {
     if (!remaining()) return { kind: 'interrupted' };
-    const work = await scheduler.claim(input.environment, signal);
+    const canDispatch = () => remaining() > 0;
+    const work = await scheduler.claim(input.environment, signal, canDispatch);
     if (!remaining()) return { kind: 'interrupted' };
     if (work.kind !== 'claimed') return { kind: work.kind };
 
@@ -152,7 +153,11 @@ export async function runJumiaPreflightTick(input: Input): Promise<Result> {
     );
     if (!remaining()) return { kind: 'interrupted' };
 
-    const kind = await work.finish(toFinishTransition(transition), signal);
+    const kind = await work.finish(
+      toFinishTransition(transition),
+      signal,
+      canDispatch
+    );
     // A finish already sent may have committed even if its acknowledgement
     // was lost. Do not reclassify it as an unsent interruption or replay it.
     return {

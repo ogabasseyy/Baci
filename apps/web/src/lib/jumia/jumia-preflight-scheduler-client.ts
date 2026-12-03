@@ -79,34 +79,58 @@ const transitionSchema = z.discriminatedUnion('kind', [
 ]);
 type Claim = z.infer<typeof claimSchema>;
 type Transition = z.infer<typeof transitionSchema>;
-type FinishResult = 'applied' | 'stale' | 'indeterminate' | 'invalid' | 'used';
+type DispatchGate = () => boolean;
+type FinishResult =
+  | 'applied'
+  | 'stale'
+  | 'indeterminate'
+  | 'interrupted'
+  | 'invalid'
+  | 'used';
 type Work = {
   kind: 'claimed';
   claim: Claim;
   finish: (
     transition: Transition,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    canDispatch?: DispatchGate
   ) => Promise<FinishResult>;
 };
 type Scheduler = {
   claim: (
     env: z.infer<typeof environment>,
-    signal?: AbortSignal
-  ) => Promise<Work | { kind: 'idle' | 'unavailable' }>;
+    signal?: AbortSignal,
+    canDispatch?: DispatchGate
+  ) => Promise<Work | { kind: 'idle' | 'unavailable' | 'interrupted' }>;
 };
 type Operation =
   | { p_environment: Claim['environment'] }
   | { p_claim: Claim; p_transition: Transition };
 
+const interrupted = Symbol('interrupted before dispatch');
+
 // Undefined is always failure. Only a successful SQL null means no work.
 async function dispatch(
   args: Operation,
-  caller?: AbortSignal
+  caller?: AbortSignal,
+  canDispatch?: DispatchGate
 ): Promise<unknown> {
+  let refused = false;
   try {
     const timeout = AbortSignal.timeout(RPC_TIMEOUT_MS);
     const signal = caller ? AbortSignal.any([caller, timeout]) : timeout;
-    signal.throwIfAborted();
+    const allowed = () => {
+      if (refused) return false;
+      if (canDispatch) {
+        try {
+          refused = signal.aborted || canDispatch() !== true;
+        } catch {
+          refused = true;
+        }
+      }
+      return !signal.aborted && !refused;
+    };
+    if (!allowed()) return refused ? interrupted : undefined;
     const iat = Math.floor(Date.now() / 1000);
     if (
       !Number.isSafeInteger(iat) ||
@@ -122,7 +146,21 @@ async function dispatch(
       exp: iat + JWT_SECONDS,
       jti: randomUUID(),
     });
-    const client = createScopedClient(token);
+    if (!allowed()) return refused ? interrupted : undefined;
+
+    // The SDK's lazy builder serializes the request and awaits auth after
+    // query preparation. Fence its underlying fetch too, at the wire boundary.
+    let attempted = false;
+    const guardedFetch: typeof globalThis.fetch = (input, init) => {
+      if (attempted || !allowed()) {
+        throw new DOMException('Request not dispatched', 'AbortError');
+      }
+      attempted = true;
+      return globalThis.fetch(input, init);
+    };
+    const client = canDispatch
+      ? createScopedClient(token, guardedFetch)
+      : createScopedClient(token);
     const request = (
       'p_claim' in args
         ? client.rpc('finish_jumia_export_preflight', args)
@@ -130,14 +168,16 @@ async function dispatch(
     )
       .retry(false)
       .abortSignal(signal);
-    signal.throwIfAborted();
     let onAbort: () => void = () => undefined;
     const aborted = new Promise<undefined>((resolve) => {
       onAbort = () => resolve(undefined);
       signal.addEventListener('abort', onAbort, { once: true });
     });
     try {
-      const reply = await Promise.race([request, aborted]);
+      if (!allowed()) return refused ? interrupted : undefined;
+      const execution = request.then((response) => response);
+      const reply = await Promise.race([execution, aborted]);
+      if (refused && !attempted) return interrupted;
       if (signal.aborted || reply?.status !== 200 || reply.error !== null)
         return undefined;
       return reply.data;
@@ -145,7 +185,7 @@ async function dispatch(
       signal.removeEventListener('abort', onAbort);
     }
   } catch {
-    return undefined;
+    return refused ? interrupted : undefined;
   }
 }
 
@@ -154,7 +194,7 @@ function bind(claim: Claim): Work {
   return {
     kind: 'claimed',
     claim,
-    async finish(input, signal) {
+    async finish(input, signal, canDispatch) {
       // Consume before parsing or awaiting: lost acknowledgements must not replay.
       if (used) return 'used';
       used = true;
@@ -171,8 +211,10 @@ function bind(claim: Claim): Work {
           return 'invalid';
         const result = await dispatch(
           { p_claim: claim, p_transition: transition },
-          signal
+          signal,
+          canDispatch
         );
+        if (result === interrupted) return 'interrupted';
         if (result === true) return 'applied';
         return result === false ? 'stale' : 'indeterminate';
       } catch {
@@ -191,9 +233,10 @@ export function createJumiaPreflightSchedulerClient(
     return null;
   }
   return {
-    async claim(env, signal) {
+    async claim(env, signal, canDispatch) {
       if (!environment.safeParse(env).success) return { kind: 'unavailable' };
-      const data = await dispatch({ p_environment: env }, signal);
+      const data = await dispatch({ p_environment: env }, signal, canDispatch);
+      if (data === interrupted) return { kind: 'interrupted' };
       if (data === null) return { kind: 'idle' };
       try {
         const claim = claimSchema.parse(data);

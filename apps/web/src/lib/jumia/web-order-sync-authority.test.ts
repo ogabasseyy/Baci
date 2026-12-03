@@ -51,11 +51,67 @@ it.each([
 it.each([
   '2026-04-25T06:49:59Z',
   '2026-04-25T09:00:01Z',
+  '2026-04-25T09:00:00.000001Z',
+  '2026-04-25T10:00:00.000001+01:00',
 ])('denies order outside leased listing window: %s', async (updatedAt) => {
   const j = setup();
   j.reply({ ...listing, orders: [{ ...order, updatedAt }] }, itemsPage);
   expect(await j.run()).toEqual({ failed: true, stockHeld: 0 });
   expect(j.ports.persistCanonicalOrderAndItems).not.toHaveBeenCalled();
+});
+it.each([
+  '2026-04-25T10:00:00.000000+01:00',
+  '2026-04-25T08:00:00-01:00',
+  '2026-04-25T08:59:59.999999Z',
+  '2026-04-25T07:50:00.000000+01:00',
+])('accepts an instant exactly on or within the bounded UTC window: %s', async (updatedAt) => {
+  const j = setup();
+  j.reply({ ...listing, orders: [{ ...order, updatedAt }] }, itemsPage);
+  expect(await j.run()).toEqual({ failed: false, stockHeld: 0 });
+  expect(j.ports.finish_jumia_order_scheduler_cursor).toHaveBeenCalledTimes(1);
+});
+it.each([
+  1000, 1001,
+])('enforces the SQL member limit while listing %i orders', async (count) => {
+  const j = setup();
+  const orders = Array.from({ length: 1000 }, (_, i) => ({
+    ...order,
+    id: i === 0 ? order.id : `order-${i}`,
+  }));
+  j.reply({
+    orders,
+    isLastPage: count === 1000,
+    nextToken: count === 1000 ? null : 'overflow',
+  });
+  if (count === 1001) {
+    j.reply(
+      {
+        orders: [{ ...order, id: 'overflow' }],
+        isLastPage: false,
+        nextToken: 'unused',
+      },
+      empty
+    );
+  } else {
+    j.reply(itemsPage);
+    // Stop after proving exactly 1,000 can start the per-order work.
+    j.ports.persistCanonicalOrderAndItems.mockRejectedValueOnce(
+      Error('synthetic stop')
+    );
+  }
+  expect(await j.run()).toEqual({ failed: true, stockHeld: 0 });
+  const paths = j.ports.sendVendorRead.mock.calls.map(
+    ([u]) => new URL(u).pathname
+  );
+  expect(paths).toEqual(
+    count === 1001 ? ['/orders', '/orders'] : ['/orders', '/orders/items']
+  );
+  expect(j.ports.persistCanonicalOrderAndItems).toHaveBeenCalledTimes(
+    count === 1000 ? 1 : 0
+  );
+  expect(j.ports.write_jumia_order_scheduler_cache).not.toHaveBeenCalled();
+  expect(j.ports.claimOrderNotification).not.toHaveBeenCalled();
+  expect(j.ports.finish_jumia_order_scheduler_cursor).not.toHaveBeenCalled();
 });
 it.each([
   'rejected',

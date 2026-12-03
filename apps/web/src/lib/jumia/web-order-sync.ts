@@ -9,7 +9,7 @@ import {
   readOrderSyncEnabled,
   readStockSyncEnabled,
 } from './order-sync-mappers';
-import { getAllOrders, getOrderItems } from './orders';
+import { getOrderItems, getOrders, MAX_PAGES } from './orders';
 import type {
   JumiaWebOrderCredential,
   JumiaWebOrderCredentialScope,
@@ -26,6 +26,8 @@ import {
 } from './web-order-sync-transport';
 
 type WebJobScope = { environment: JumiaEnvironment; signal: AbortSignal };
+// The SQL finish operation cannot attest a larger lease manifest.
+const MAX_ORDER_LEASE_MEMBERS = 1_000;
 type Selection = Awaited<ReturnType<typeof selectWebOrderSyncRows>>[number];
 /** No generic DB, caller-selected operations, production defaults, or notification replay.
  * Each implementation must revalidate its live lease (including tenant/shop,
@@ -113,12 +115,24 @@ async function processSelection(
   const upperMs = Date.parse(checkpoint);
   const lower = getJumiaSyncLowerBound(row.last_sync_at, upperMs);
   const lowerMs = Date.parse(lower);
-  const orders = await getAllOrders(client, {
+  const filters = {
     updatedAfter: lower,
     updatedBefore: checkpoint,
     size: 100,
     ...getJumiaOrderQueryFilters(scope),
-  });
+  };
+  const orders: JumiaOrder[] = [];
+  let nextToken: string | undefined;
+  for (let pages = 1; ; pages++) {
+    requireLive();
+    const page = await getOrders(client, { ...filters, nextToken });
+    if (orders.length + page.orders.length > MAX_ORDER_LEASE_MEMBERS)
+      return false;
+    orders.push(...page.orders);
+    if (page.isLastPage) break;
+    if (!page.nextToken || pages >= MAX_PAGES) return false;
+    nextToken = page.nextToken;
+  }
   requireLive();
   const orderIds = new Set<string>();
   for (const order of orders) {
@@ -127,6 +141,10 @@ async function processSelection(
       !Number.isFinite(updatedMs) ||
       updatedMs < lowerMs ||
       updatedMs > upperMs ||
+      // Date.parse honors offsets but truncates sub-millisecond precision.
+      // Both SQL bounds are whole seconds; only equality at the upper bound
+      // can incorrectly admit an instant with a positive fractional part.
+      (updatedMs === upperMs && /\.\d*[1-9]/.test(order.updatedAt)) ||
       !isBoundedJumiaStorageKey(order.id) ||
       orderIds.has(order.id) ||
       order.country.code !== scope.countryCode ||

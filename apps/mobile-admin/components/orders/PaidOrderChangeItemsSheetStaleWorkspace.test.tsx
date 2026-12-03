@@ -6,6 +6,7 @@ import { PaidOrderChangeItemsSheet } from './PaidOrderChangeItemsSheet';
 
 const mocks = vi.hoisted(() => ({ search: vi.fn(), preview: vi.fn() }));
 
+vi.mock('@react-native-vector-icons/ionicons', () => ({ default: () => null }));
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock('@/hooks/orders/authenticated-fetch', () => ({}));
 vi.mock('@/lib/api-base-url', () => ({ BASE_URL: 'https://test.invalid' }));
@@ -89,7 +90,7 @@ it('blocks catalog search while the order workspace is stale', () => {
   const search = screen.getByRole('textbox', { name: 'Find a replacement' });
   expect(search).toBeDisabled();
   fireEvent.change(search, { target: { value: 'phone' } });
-  expect(screen.getByRole('button', { name: 'Search catalog' })).toBeDisabled();
+  expect(screen.queryByText('Suggested replacements')).toBeNull();
 });
 
 it('disables customer agreement when a previously loaded preview becomes stale', async () => {
@@ -126,7 +127,6 @@ it('disables customer agreement when a previously loaded preview becomes stale',
       target: { value: 'phone' },
     }
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Search catalog' }));
   fireEvent.click(await screen.findByRole('button', { name: 'New phone' }));
   await waitFor(() => expect(screen.getByText('Same price')).toBeVisible());
 

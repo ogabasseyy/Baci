@@ -35,7 +35,9 @@ it('keeps check and retry actions separate and disables both while busy', () => 
     />
   );
 
-  expect(screen.getByText('A confirmation needs to be checked.')).toBeDefined();
+  expect(
+    screen.getByText('Check whether the change was saved before trying again.')
+  ).toBeDefined();
   expect(
     (
       screen.getByRole('button', {

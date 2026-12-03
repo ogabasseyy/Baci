@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import { PaidOrderChangeItemsSheet } from './PaidOrderChangeItemsSheet';
 
+vi.mock('@react-native-vector-icons/ionicons', () => ({ default: () => null }));
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock('@/hooks/orders/authenticated-fetch', () => ({}));
 vi.mock('@/lib/api-base-url', () => ({ BASE_URL: 'https://test.invalid' }));

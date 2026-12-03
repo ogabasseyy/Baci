@@ -7,6 +7,12 @@ import {
   TOKEN_REFRESH_BUFFER_MS,
 } from './helpers';
 import { JumiaApiError } from './jumia-api-error';
+import { parseBoundedUniqueJumiaJson } from './jumia-bounded-unique-json';
+import { createJumiaDeadlineClock } from './jumia-deadline-clock';
+import {
+  discardJumiaPreflightBody,
+  readBoundedJumiaPreflightText,
+} from './jumia-preflight-bounded-json';
 import type { JumiaOrderReadClient } from './orders';
 import {
   type JumiaWebOAuthRefreshPorts,
@@ -34,8 +40,20 @@ function notAttempted() {
   );
 }
 
-function discard(response: Response) {
-  void response.body?.cancel().catch(() => undefined);
+function readBudget(jobSignal: AbortSignal) {
+  const now = createJumiaDeadlineClock();
+  const deadline = now() + REQUEST_TIMEOUT_MS;
+  const signal = AbortSignal.any([
+    jobSignal,
+    AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  ]);
+  return {
+    signal,
+    remaining() {
+      const current = now();
+      return !signal.aborted && current < deadline ? deadline - current : 0;
+    },
+  };
 }
 
 function orderUrl(origin: string, path: string): URL {
@@ -101,8 +119,12 @@ export function createJumiaWebOrderSyncTransport(
   const origin = getJumiaBaseUrl(environment);
   let lastReservationAt = Number.NEGATIVE_INFINITY;
 
-  async function sendReadAttempt(url: URL, token: string, signal: AbortSignal) {
-    if (signal.aborted) throw notAttempted();
+  async function sendReadAttempt(
+    url: URL,
+    token: string,
+    { signal, remaining }: ReturnType<typeof readBudget>
+  ) {
+    if (!remaining()) throw notAttempted();
     const requestUrl = url.href;
     const init: RequestInit = {
       method: 'GET',
@@ -116,10 +138,10 @@ export function createJumiaWebOrderSyncTransport(
         READ_SPACING_MS - (performance.now() - lastReservationAt)
       );
       if (waitMs > 0) await delay(waitMs, undefined, { signal });
-      if (signal.aborted) throw notAttempted();
+      if (!remaining()) throw notAttempted();
       lastReservationAt = performance.now();
       const permit = await ports.reserveVendorSlot({ signal });
-      if (signal.aborted || permit?.consume() !== true || signal.aborted)
+      if (!remaining() || permit?.consume() !== true || !remaining())
         throw notAttempted();
     } catch {
       throw notAttempted();
@@ -177,31 +199,45 @@ export function createJumiaWebOrderSyncTransport(
         ) {
           await refresh();
         }
-        const requestSignal = () =>
-          AbortSignal.any([jobSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
-        let signal = requestSignal();
-        let response = await sendReadAttempt(url, currentToken(), signal);
-        if (response.status === 401) {
-          discard(response);
+        let budget = readBudget(jobSignal);
+        let response = await sendReadAttempt(url, currentToken(), budget);
+        if (response.status === 401 && budget.remaining()) {
+          discardJumiaPreflightBody(response.body);
           await refresh();
-          signal = requestSignal();
-          response = await sendReadAttempt(url, currentToken(), signal);
+          budget = readBudget(jobSignal);
+          response = await sendReadAttempt(url, currentToken(), budget);
         }
-        if (response.status !== 200 || signal.aborted) {
-          discard(response);
+        if (response.status !== 200) {
+          discardJumiaPreflightBody(response.body);
           throw new JumiaApiError(
             response.status,
             'Order read failed after dispatch'
           );
         }
-        // A range response cannot establish a full listing or item set.
-        if (response.headers.has('content-range')) {
-          discard(response);
+        // A range or non-JSON response cannot establish a full listing or item set.
+        if (
+          response.headers.has('content-range') ||
+          response.headers
+            .get('content-type')
+            ?.split(';')[0]
+            ?.trim()
+            .toLowerCase() !== 'application/json'
+        ) {
+          discardJumiaPreflightBody(response.body);
           throw new JumiaApiError(502, 'Invalid order read response');
         }
         try {
-          const body: unknown = await response.json();
-          if (signal.aborted) throw new Error('Order read timed out');
+          const raw = await readBoundedJumiaPreflightText(
+            response,
+            budget.signal,
+            budget.remaining
+          );
+          if (raw.kind !== 'read' || !budget.remaining())
+            throw new Error('Incomplete order response');
+          const decoded = parseBoundedUniqueJumiaJson(raw.text);
+          if (!decoded || !budget.remaining())
+            throw new Error('Unverified order response');
+          const { body } = decoded;
           if (
             url.pathname === '/orders' &&
             (typeof body !== 'object' ||
@@ -223,7 +259,8 @@ export function createJumiaWebOrderSyncTransport(
           if (
             parsed.success &&
             (!requestedShopId ||
-              !hasConflictingOrderShop(body, requestedShopId))
+              !hasConflictingOrderShop(body, requestedShopId)) &&
+            budget.remaining()
           ) {
             return parsed.data;
           }

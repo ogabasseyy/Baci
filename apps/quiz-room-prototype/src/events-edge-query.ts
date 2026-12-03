@@ -12,6 +12,7 @@ import {
   eventsKvFailureCodes,
   eventsSnapshotIdKey,
   eventsSnapshotSlugKey,
+  parseStoredEventsSnapshot,
   type QuizEventsKvNamespace,
   readEventsSnapshotFromKv,
   scheduleRetryHeaders,
@@ -262,7 +263,19 @@ async function loadSchedule(
         return new Response(res.body, { status: res.status, headers });
       }
       if (!res.ok) return res;
-      snapshot = (await res.json()) as QuizEventsSnapshot;
+      snapshot = parseStoredEventsSnapshot(
+        await res.json().catch(() => undefined),
+        stubKey
+      );
+      if (!snapshot)
+        return deps.jsonResponse(
+          {
+            error: 'Invalid coordinator schedule',
+            code: 'QUIZ_SNAPSHOT_UNAVAILABLE',
+          },
+          503,
+          scheduleRetryHeaders
+        );
       if (!isEventsSnapshotFresh(snapshot, nowMs)) {
         return deps.jsonResponse(
           {

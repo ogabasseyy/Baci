@@ -1,8 +1,8 @@
 import { QuizRoomError } from './contracts';
+import { merchantScheduleSlugSchema } from './schemas/merchant-schedule-slug';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export function parseEventsListQuery(url: URL): {
   stubKey: string;
@@ -28,7 +28,10 @@ export function parseEventsListQuery(url: URL): {
       400
     );
   }
-  if (merchantSlug && !SLUG_RE.test(merchantSlug)) {
+  if (
+    merchantSlug &&
+    !merchantScheduleSlugSchema.safeParse(merchantSlug).success
+  ) {
     throw new QuizRoomError(
       'QUIZ_INVALID_INPUT',
       'merchantSlug must be a valid store slug',

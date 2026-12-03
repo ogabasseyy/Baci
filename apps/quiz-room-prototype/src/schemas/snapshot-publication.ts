@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { MAX_SNAPSHOT_EVENTS } from '../events-edge-cache';
+import { merchantScheduleSlugSchema } from './merchant-schedule-slug';
 
 export const snapshotPublicationSchema = z.object({
   merchantId: z.string().trim().min(1),
-  merchantSlug: z.string().optional(),
+  merchantSlug: merchantScheduleSlugSchema.optional(),
   hasActiveTestEvents: z.boolean().optional(),
   events: z
     .array(

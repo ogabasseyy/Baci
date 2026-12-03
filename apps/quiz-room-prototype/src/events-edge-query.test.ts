@@ -29,6 +29,56 @@ describe('events-edge-query', () => {
     expect(getCachedRawSnapshot('k1', nowMs + 100)).toBeUndefined();
   });
 
+  it.each([
+    'corrupt',
+    'misbound',
+  ])('rejects %s coordinator snapshots with retry guidance', async (mode) => {
+    const merchantId = '22222222-2222-4222-8222-222222222222';
+    const ticket = await signAdmissionTicket(
+      {
+        merchantId,
+        customerId: 'customer',
+        userId: 'user',
+        eventId: 'event',
+        roomId: 'room',
+        deviceHash: 'device',
+        leaderboardUsername: 'Ada',
+        expiresAtMs: Date.now() + 60000,
+      },
+      'secret-123456'
+    );
+    const url = new URL('https://edge.test/api/quiz/events?merchantSlug=store');
+    const snapshot = {
+      merchantId,
+      merchantSlug: 'store',
+      events: [],
+      updatedAtMs: Date.now(),
+    };
+    const response = await handleEdgeEventsGet(
+      new Request(url, { headers: { 'X-Baci-Quiz-Ticket': ticket } }),
+      url,
+      {
+        ticketSecret: 'secret-123456',
+        getCoordinatorStub: (key) => ({
+          fetch: async (input) => {
+            if (String(input).includes('/internal/control-state'))
+              return Response.json({ deletedCustomerIds: [] });
+            if (key.endsWith(merchantId)) return Response.json(snapshot);
+            return mode === 'corrupt'
+              ? new Response('{')
+              : Response.json({ ...snapshot, merchantSlug: 'other' });
+          },
+        }),
+        jsonResponse: (data, status, headers) =>
+          Response.json(data, { status, headers }),
+      }
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('60');
+    expect(
+      getCachedRawSnapshot('events-snapshot:slug:store', Date.now())
+    ).toBeUndefined();
+  });
   it('rejects deleted customers with 403 QUIZ_CUSTOMER_DELETED on GET /api/quiz/events', async () => {
     const nowMs = Date.now();
     const merchantId = '22222222-2222-4222-8222-222222222222';

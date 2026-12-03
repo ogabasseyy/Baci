@@ -86,6 +86,7 @@ interface WorkerEnv {
   RESULT_SHARD: DurableObjectNamespace<ResultShardDO>;
   EVENT_COORDINATOR: DurableObjectNamespace<EventCoordinatorDO>;
   DEMO_STATE: DurableObjectNamespace<DemoStateDO>;
+  QUIZ_EDGE_CONFIG_KV?: KVNamespace;
   QUIZ_BATCH_QUEUE?: Queue<QuizPackedQueueMessage>;
   QUIZ_TICKET_SECRET?: string;
   QUIZ_JWT_SECRET?: string;
@@ -1493,6 +1494,7 @@ export default {
         readJsonBody,
         jsonResponse,
         coordinatorSecret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+        eventsKv: env.QUIZ_EDGE_CONFIG_KV,
         supabaseUrl: env.SUPABASE_URL,
         ticketSecret: env.QUIZ_TICKET_SECRET,
       });

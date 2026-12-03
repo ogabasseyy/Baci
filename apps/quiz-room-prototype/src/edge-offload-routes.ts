@@ -1,13 +1,20 @@
 import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
-import { parseEventsSnapshotPayload } from './events-edge-cache';
+import {
+  parseEventsSnapshotPayload,
+  type QuizEventsSnapshot,
+} from './events-edge-cache';
 import {
   deleteCachedRawSnapshot,
   eventsPreflightResponse,
   handleEdgeEventsGet,
   resetRawSnapshotCacheForTests,
 } from './events-edge-query';
+import {
+  type QuizEventsKvNamespace,
+  syncEventsSnapshotToKv,
+} from './events-kv-store';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import {
   requireConfiguredSecret,
@@ -42,6 +49,7 @@ export interface EdgeOffloadRouteDeps {
     headers?: Record<string, string>
   ) => Response;
   coordinatorSecret?: string;
+  eventsKv?: QuizEventsKvNamespace;
   supabaseUrl?: string;
   ticketSecret?: string;
 }
@@ -90,15 +98,31 @@ export async function handleEdgeOffloadRoute(
     const results = await Promise.all(writes);
     const failed = results.find((res) => !res.ok);
     if (failed) return failed;
-    deleteCachedRawSnapshot(`events-snapshot:id:${snapshot.merchantId}`);
-    if (snapshot.merchantSlug) {
-      deleteCachedRawSnapshot(`events-snapshot:slug:${snapshot.merchantSlug}`);
+    const primaryRes = (await results[0]
+      ?.clone()
+      .json()
+      .catch(() => null)) as {
+      applied?: boolean;
+      snapshot?: QuizEventsSnapshot;
+    } | null;
+    const authoritativeSnapshot = primaryRes?.snapshot ?? snapshot;
+    if (deps.eventsKv) {
+      await syncEventsSnapshotToKv(deps.eventsKv, authoritativeSnapshot);
+    }
+    deleteCachedRawSnapshot(
+      `events-snapshot:id:${authoritativeSnapshot.merchantId}`
+    );
+    if (authoritativeSnapshot.merchantSlug) {
+      deleteCachedRawSnapshot(
+        `events-snapshot:slug:${authoritativeSnapshot.merchantSlug}`
+      );
     }
     return deps.jsonResponse({
       ok: true,
-      merchantId: snapshot.merchantId,
-      eventCount: snapshot.events.length,
-      updatedAtMs: snapshot.updatedAtMs,
+      applied: primaryRes?.applied ?? true,
+      merchantId: authoritativeSnapshot.merchantId,
+      eventCount: authoritativeSnapshot.events.length,
+      updatedAtMs: authoritativeSnapshot.updatedAtMs,
     });
   }
 

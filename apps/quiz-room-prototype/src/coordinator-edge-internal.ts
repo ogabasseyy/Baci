@@ -130,6 +130,7 @@ export async function handleCoordinatorEdgeInternalRoute(
         applied: false,
         merchantId: existing?.merchantId ?? snapshot.merchantId,
         updatedAtMs: existing?.updatedAtMs ?? snapshot.updatedAtMs,
+        snapshot: existing ?? snapshot,
       });
     }
     await deps.storage.put('events_snapshot', snapshot);
@@ -139,6 +140,7 @@ export async function handleCoordinatorEdgeInternalRoute(
       merchantId: snapshot.merchantId,
       eventCount: snapshot.events.length,
       updatedAtMs: snapshot.updatedAtMs,
+      snapshot,
     });
   }
 

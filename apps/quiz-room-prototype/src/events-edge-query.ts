@@ -4,6 +4,10 @@ import {
   projectEventsSnapshotAtTime,
   type QuizEventsSnapshot,
 } from './events-edge-cache';
+import {
+  type QuizEventsKvNamespace,
+  readEventsSnapshotFromKv,
+} from './events-kv-store';
 import { requireConfiguredSecret, verifyAdmissionTicket } from './ticket';
 
 const UUID_RE =
@@ -192,6 +196,7 @@ export async function handleEdgeEventsGet(
   request: Request,
   url: URL,
   deps: {
+    eventsKv?: QuizEventsKvNamespace;
     ticketSecret?: string;
     getCoordinatorStub(name: string): { fetch: typeof fetch };
     jsonResponse(
@@ -220,21 +225,42 @@ export async function handleEdgeEventsGet(
   );
   let snapshot = getCachedRawSnapshot(stubKey, nowMs);
   if (!snapshot) {
-    const res = await deps
-      .getCoordinatorStub(stubKey)
-      .fetch('https://coord.internal/internal/events-snapshot-raw', {
-        method: 'GET',
-      });
-    if (!res.ok) return res;
-    snapshot = (await res.json()) as QuizEventsSnapshot;
-    if (!isEventsSnapshotFresh(snapshot, nowMs)) {
-      return deps.jsonResponse(
-        {
-          error: 'No fresh cached quiz events snapshot',
-          code: 'QUIZ_SNAPSHOT_STALE',
-        },
-        404
+    if (deps.eventsKv) {
+      const kvResult = await readEventsSnapshotFromKv(
+        deps.eventsKv,
+        stubKey,
+        nowMs
       );
+      if (kvResult.status !== 'hit') {
+        return deps.jsonResponse(
+          {
+            error: 'No fresh cached quiz events snapshot',
+            code:
+              kvResult.status === 'stale'
+                ? 'QUIZ_SNAPSHOT_STALE'
+                : 'QUIZ_SNAPSHOT_NOT_FOUND',
+          },
+          404
+        );
+      }
+      snapshot = kvResult.snapshot;
+    } else {
+      const res = await deps
+        .getCoordinatorStub(stubKey)
+        .fetch('https://coord.internal/internal/events-snapshot-raw', {
+          method: 'GET',
+        });
+      if (!res.ok) return res;
+      snapshot = (await res.json()) as QuizEventsSnapshot;
+      if (!isEventsSnapshotFresh(snapshot, nowMs)) {
+        return deps.jsonResponse(
+          {
+            error: 'No fresh cached quiz events snapshot',
+            code: 'QUIZ_SNAPSHOT_STALE',
+          },
+          404
+        );
+      }
     }
     cacheRawSnapshot(stubKey, snapshot, nowMs);
   }

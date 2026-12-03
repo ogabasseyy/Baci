@@ -1,0 +1,111 @@
+"""Run only against a fresh socket-only cluster. Requires local PostgreSQL tools."""
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+MIGRATION = HERE.parent / "migrations/20261203033941_jumia_request_quota.sql"
+FIXTURE = """
+CREATE ROLE authenticator NOINHERIT;
+CREATE ROLE anon;
+CREATE ROLE authenticated;
+CREATE ROLE service_role BYPASSRLS;
+CREATE ROLE jumia_credential_loader;
+CREATE TABLE public.jumia_authorizations(id uuid);
+CREATE TABLE public.jumia_product_export_batches(id uuid);
+CREATE TABLE public.jumia_product_export_batch_items(id uuid);
+CREATE TABLE public.jumia_product_export_batch_feeds(id uuid);
+CREATE FUNCTION public.load_jumia_authorization_credentials(uuid,uuid)
+RETURNS void LANGUAGE sql AS 'SELECT NULL::void';
+REVOKE ALL ON FUNCTION public.load_jumia_authorization_credentials(uuid,uuid) FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES GRANT ALL ON TABLES TO anon, authenticated, service_role;
+"""
+CALL = """
+SET ROLE jumia_quota_reserver;
+DO $$ DECLARE n bigint := floor(extract(epoch FROM clock_timestamp()));
+BEGIN
+  PERFORM set_config('request.jwt.claims',jsonb_build_object(
+    'role','jumia_quota_reserver','jumia_quota_context','server-quota-reserve',
+    'iat',n,'exp',n+15,'jti',gen_random_uuid())::text,false);
+END $$;
+SELECT public.reserve_jumia_request_slot()->>'granted';
+"""
+
+
+def test(sql):
+    sql(FIXTURE)
+    sql(MIGRATION.read_text())
+    print(sql(HERE.joinpath("jumia_request_quota.sql").read_text()))
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        def race(expected):
+            decisions = sorted(pool.map(sql, [CALL] * 5))
+            assert decisions == sorted(expected), decisions
+
+        race(["true"] * 4 + ["false"])
+        sql("""TRUNCATE jumia_quota_private.slots;
+            INSERT INTO jumia_quota_private.slots
+            SELECT gen_random_uuid(),clock_timestamp()-interval '10 seconds'
+            FROM generate_series(1,199)""")
+        race(["true"] + ["false"] * 4)
+        print("Independent connections: 4/5 second, 1/5 final minute slot")
+        sql("TRUNCATE jumia_quota_private.slots; CREATE TABLE marker(t timestamptz)")
+        holder = pool.submit(sql, """BEGIN;
+            SET application_name='quota_lock_fixture';
+            SELECT FROM jumia_quota_private.bucket FOR UPDATE;
+            DO $$ BEGIN
+              FOR i IN 1..500 LOOP
+                PERFORM pg_stat_clear_snapshot();
+                IF EXISTS (SELECT FROM pg_stat_activity
+                    WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))) THEN
+                  RETURN;
+                END IF;
+                PERFORM pg_sleep(0.005);
+              END LOOP;
+              RAISE EXCEPTION 'no competing reservation blocked';
+            END $$;
+            INSERT INTO marker VALUES(clock_timestamp());
+            COMMIT""")
+        for _ in range(50):
+            if sql("""SELECT 1 FROM pg_stat_activity WHERE
+                application_name='quota_lock_fixture' AND wait_event='PgSleep'"""):
+                break
+            time.sleep(0.005)
+        else:
+            raise RuntimeError("lock fixture did not start")
+        assert sql(CALL) == "true"
+        holder.result()
+        assert sql("""SELECT admitted_at >= t FROM jumia_quota_private.slots
+            CROSS JOIN marker""") == "t"
+        print("Admission timestamp follows lock wait")
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("Run without Python optimization so assertions are enabled")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
+    with tempfile.TemporaryDirectory(prefix="jumia-", dir="/tmp") as socket:
+        data = socket + "/db"
+        subprocess.run(["initdb", "-D", data, "-U", "postgres", "-A", "trust",
+                        "--no-locale", "-E", "UTF8"], check=True, env=env,
+                       stdout=subprocess.DEVNULL)
+        ctl = ["pg_ctl", "-D", data, "-w"]
+        subprocess.run(ctl + ["start", "-l", socket + "/postgres.log",
+                             "-o", f"-k {socket} -c listen_addresses=''"],
+                       check=True, env=env)
+        try:
+            def sql(statement):
+                return subprocess.check_output(
+                    ["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-h", socket,
+                     "-U", "postgres", "-d", "postgres"], input=statement,
+                    text=True, env=env, timeout=10).strip()
+            test(sql)
+        finally:
+            subprocess.run(ctl + ["stop", "-m", "fast"], check=True, env=env)
+
+
+if __name__ == "__main__":
+    main()

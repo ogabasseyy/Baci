@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-03T05:09:30+00:00",
-  "source_revision": "c81ee82685355112db6fe67c6ef5697f3edd5ea4",
-  "evidence_digest": "1c2695ef8f761cbc3a4bd680a4cd5979d224a7d574901a8f47d12be102619619",
-  "claims_digest": "9b92807ff223ec5f01a628a260adf625b0837d74de712ef5e38eec44db5d3a84",
-  "review_scope": "Source evidence only. Re-reviewed payment configuration and Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after adding merchant-customizable Pay on Delivery location and shipping-zone rules with Store Pickup bypass, preserving full-code storefront MCP and paid-order change evidence from main. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-03T15:50:56+00:00",
+  "source_revision": "9e5b8dcfecaef60bfd6a42c86d9e42d797d0401a",
+  "evidence_digest": "08126c57fe6cd08bd41dcc040934d382a8b8bcff1eb7a958853eb070943c0cca",
+  "claims_digest": "752135834a431df799724e6480713cab573648f20fa6bbd97205ebb86ae5ddf0",
+  "review_scope": "Source evidence only. Re-reviewed payment configuration and Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after adding merchant-customizable Pay on Delivery location and shipping-zone rules with Store Pickup bypass, preserving full-code storefront MCP and paid-order change evidence from main. Re-reviewed shared invoice, proforma, and receipt rendering and mobile-admin document classification. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

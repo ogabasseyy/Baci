@@ -182,7 +182,7 @@ jobs:
             | grep -Ex "${BRANCH_PREFIX}[a-f0-9]{12}-[a-f0-9]{12}" || true)"
           keep=""
           if [ "$CHANGED" = "true" ]; then
-            if ! printf '%s\n' "$DIGEST" | grep -Eqx '[a-f0-9]{64}'; then
+            if ! grep -Eqx '[a-f0-9]{64}' <<< "$DIGEST"; then
               echo "::error::invalid content digest" >&2
               exit 1
             fi

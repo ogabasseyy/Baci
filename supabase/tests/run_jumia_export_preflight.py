@@ -149,10 +149,13 @@ def test(sql, holder, proof_only=False, proof_check="all"):
         " TO anon, authenticated, service_role;")
     for suffix in ("jumia_preflight_connection_proof", "jumia_preflight_first_acquisition_fences",
                    "jumia_preflight_cold_start_recovery", "jumia_preflight_rejected_cold_receipts",
-                   "jumia_preflight_observation_issuance"):
+                   "jumia_preflight_observation_issuance", "jumia_preflight_anchored_candidate"):
         migration, = (HERE.parent / "migrations").glob(f"*_{suffix}.sql")
         sql(migration.read_text())
     if proof_only:
+        if proof_check in ("all", "anchored"):
+            sql(test_path=HERE / "jumia_preflight_anchored_candidate.sql")
+            print("Anchored candidate discovery: exact scope, pre-shortlist filtering, and role fences passed")
         if proof_check in ("all", "issuance"):
             sql(test_path=HERE / "jumia_preflight_observation_issuance.sql")
             print("Protected enrollment, prospective batch anchors and receipt issuance passed")
@@ -251,7 +254,7 @@ def main():
     args.add_argument("--proof-only", action="store_true")
     args.add_argument("--proof-check", default="all",
                       choices=("all", "scope", "race", "queue", "recovery", "recovery-race", "recovery-order",
-                               "recovery-stale-shortlist", "issuance"))
+                               "recovery-stale-shortlist", "issuance", "anchored"))
     options = args.parse_args()
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     with tempfile.TemporaryDirectory(prefix="jumia-pf-", dir="/tmp") as socket:

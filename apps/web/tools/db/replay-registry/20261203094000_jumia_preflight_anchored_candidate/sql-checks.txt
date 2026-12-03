@@ -1,0 +1,1 @@
+supabase/tests/jumia_preflight_anchored_candidate.sql

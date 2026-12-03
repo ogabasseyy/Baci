@@ -9,7 +9,7 @@ import { builderWireOutputs } from './contracts';
 export function builderToolResult(
   tool: ImplementedBuilderTool,
   value: unknown,
-  metadataUrl?: string
+  metadataUrl: string
 ): CallToolResult {
   const parsed = builderWireOutputs[tool].safeParse(value);
   const record = parsed.success
@@ -20,7 +20,11 @@ export function builderToolResult(
     : builderError('OPERATION_FAILED');
   const failure = builderFailureSchema.safeParse(result);
   if (result.status === 'error' && !failure.success)
-    return builderToolResult(tool, builderError('OPERATION_FAILED'));
+    return builderToolResult(
+      tool,
+      builderError('OPERATION_FAILED'),
+      metadataUrl
+    );
   if (failure.success) {
     const error = failure.data;
     if (

@@ -1,6 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { builderError } from '../src/lib/builder-connector/errors';
-import { BUILDER_PILOT_METADATA_URL } from '../src/lib/builder-connector/resource';
+import {
+  BUILDER_METADATA_URL,
+  BUILDER_PILOT_METADATA_URL,
+} from '../src/lib/builder-connector/resource';
 import { builderToolPolicy } from '../src/lib/builder-connector/tool-policy';
 import { experienceToolPolicy } from '../src/lib/experience/tool-policy';
 import { implementedBuilderTools } from '../src/schemas/builder-implemented-tools';
@@ -44,7 +47,9 @@ export function registerBuilderTools(
   server: McpServer,
   deps: BuilderMcpDependencies
 ) {
-  const metadataUrl = deps.pilot ? BUILDER_PILOT_METADATA_URL : undefined;
+  const metadataUrl = deps.pilot
+    ? BUILDER_PILOT_METADATA_URL
+    : BUILDER_METADATA_URL;
   const builderTools = deps.pilot ? pilotBuilderTools : implementedBuilderTools;
   const experienceTools = deps.pilot
     ? pilotExperienceTools
@@ -82,7 +87,11 @@ export function registerBuilderTools(
             metadataUrl
           );
         } catch {
-          return builderToolResult(name, builderError('OPERATION_FAILED'));
+          return builderToolResult(
+            name,
+            builderError('OPERATION_FAILED'),
+            metadataUrl
+          );
         }
       }
     );
@@ -92,8 +101,8 @@ export function registerBuilderTools(
       const policy = experienceToolPolicy[name];
       const formatResult = (
         result: unknown,
-        options?: Parameters<typeof experienceMcpToolResult>[2]
-      ) => experienceMcpToolResult(name, result, options, metadataUrl);
+        options?: Parameters<typeof experienceMcpToolResult>[3]
+      ) => experienceMcpToolResult(name, result, metadataUrl, options);
       server.registerTool(
         name,
         {

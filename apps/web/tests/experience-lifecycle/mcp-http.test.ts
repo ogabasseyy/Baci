@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
+import { BUILDER_METADATA_URL } from '@/lib/builder-connector/resource';
 import { createExperienceEvidenceReader } from '@/lib/experience/evidence-read';
 import { createPrivateExperienceCapture } from '@/lib/experience/private-capture-service';
 import { createExperienceEvidenceClient } from '../../builder-mcp-server/experience-evidence-client';
@@ -224,6 +225,7 @@ it('normal-auth HTTP upload -> real offline build -> private preview -> owner ap
     const native = await experienceMcpToolResult(
       'read_experience_evidence',
       { status: 'ok', value: descriptor },
+      BUILDER_METADATA_URL,
       { token: 'synthetic.outer', evidenceId: preview.evidenceId, readImage }
     );
     const image = native.content?.find((c) => c.type === 'image');

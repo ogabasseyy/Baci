@@ -1,5 +1,4 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import { BUILDER_METADATA_URL } from '../src/lib/builder-connector/resource';
 import { experienceToolPolicy } from '../src/lib/experience/tool-policy';
 import { experienceEvidenceId } from '../src/schemas/experience-evidence-row';
 import {
@@ -12,19 +11,23 @@ import type { createExperienceEvidenceClient } from './experience-evidence-clien
 export async function experienceMcpToolResult(
   name: ExperienceToolName,
   value: unknown,
+  metadataUrl: string,
   options?: {
     evidenceId?: string;
     token: string;
     readImage: ReturnType<typeof createExperienceEvidenceClient>;
     signal?: AbortSignal;
-  },
-  metadataUrl = BUILDER_METADATA_URL
+  }
 ): Promise<CallToolResult> {
   const parsed = experienceWireOutput.safeParse(value);
   const result = parsed.success ? parsed.data : experienceError('UNAVAILABLE');
   const json = JSON.stringify(result);
   if (Buffer.byteLength(json) > 98304)
-    return experienceMcpToolResult(name, experienceError('QUOTA_EXCEEDED'));
+    return experienceMcpToolResult(
+      name,
+      experienceError('QUOTA_EXCEEDED'),
+      metadataUrl
+    );
   const envelope = experienceMcpResultEnvelope.parse(result);
   const content: CallToolResult['content'] = [{ type: 'text', text: json }];
   if (name === 'read_experience_evidence' && envelope.status === 'ok') {
@@ -34,7 +37,11 @@ export async function experienceMcpToolResult(
       !experienceEvidenceId.safeParse(envelope.value?.evidenceId).success ||
       envelope.value?.evidenceId !== options.evidenceId
     )
-      return experienceMcpToolResult(name, experienceError('NOT_FOUND'));
+      return experienceMcpToolResult(
+        name,
+        experienceError('NOT_FOUND'),
+        metadataUrl
+      );
     try {
       content.push(
         await options.readImage(
@@ -44,7 +51,11 @@ export async function experienceMcpToolResult(
         )
       );
     } catch {
-      return experienceMcpToolResult(name, experienceError('UNAVAILABLE'));
+      return experienceMcpToolResult(
+        name,
+        experienceError('UNAVAILABLE'),
+        metadataUrl
+      );
     }
   }
   return {

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import type { ArchiveAttempt } from '../src/archive-ranking';
 import { ArchiveSettlement } from '../src/archive-settlement';
@@ -6,6 +7,7 @@ import {
   createEmptyControlState,
   QuizControlStateStore,
 } from '../src/control-state';
+import { EventCoordinatorEngine } from '../src/coordinator';
 import { CoordinatorPrivacyStore } from '../src/coordinator-privacy-store';
 import {
   type MaterializeShardsPayload,
@@ -43,10 +45,26 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   const now = Date.now();
   const eventId = 'event';
   const version = 'a'.repeat(64);
+  // The SQL manifest pins zero-padded room IDs in numeric index order.
+  const pinnedRoomIds = [
+    `${eventId}:room-0000`,
+    `${eventId}:room-0001`,
+  ] as const;
+  const coordinator = new EventCoordinatorEngine({
+    storage: new NodeSqliteAdapter(':memory:'),
+    roomClient: { sealRoom: vi.fn() },
+  });
+  coordinator.freezeExpectedRooms({
+    eventId,
+    endsAtMs: now,
+    expectedRoomIds: [...pinnedRoomIds].reverse(),
+    nowMs: now - 1,
+  });
+  const frozen = await coordinator.getSnapshot(eventId);
   const snapshot = {
     eventId,
     endsAtMs: now,
-    expectedRoomIds: ['room-a', 'room-b'],
+    expectedRoomIds: frozen.expectedRoomIds,
     manifestChecksumSha256: version,
     allRoomsSealed: false,
   };
@@ -92,7 +110,7 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
     deleted: false,
     totalQuestions: 701,
   }));
-  job.record(await makeSeal('room-a', rows));
+  job.record(await makeSeal(pinnedRoomIds[0], rows));
   const control = new QuizControlStateStore({
     ...createEmptyControlState(now, 1),
     publishedEvents: {
@@ -149,6 +167,24 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
       }
       expect(name).toBe('settle_quiz_edge_candidates_v3');
       expect(candidates).toHaveLength(500);
+      expect(body.p_expected_room_ids).toEqual(pinnedRoomIds);
+      const canonicalProof = JSON.stringify([
+        eventId,
+        version,
+        pinnedRoomIds,
+        body.p_cursor,
+        body.p_exhausted,
+        candidates.map((candidate) => [
+          candidate.attemptId,
+          candidate.customerId,
+          candidate.score,
+          candidate.elapsedMs,
+          candidate.submittedAtMs,
+        ]),
+      ]);
+      expect(body.p_candidate_signature).toBe(
+        createHmac('sha256', secret).update(canonicalProof).digest('base64url')
+      );
       awards++;
       return {
         committed: true,
@@ -214,7 +250,7 @@ it('waits for an empty room, resumes interrupted dual writes, and publishes comp
   await job.advance(snapshot, deps);
   expect(awards).toBe(0);
   expect(shards.size).toBe(0);
-  job.record(await makeSeal('room-b', []));
+  job.record(await makeSeal(pinnedRoomIds[1], []));
   snapshot.allRoomsSealed = true;
   for (let i = 0; i < 90 && shouldInterrupt; i++) {
     try {

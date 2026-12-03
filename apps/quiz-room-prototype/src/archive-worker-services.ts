@@ -4,6 +4,7 @@ import {
   orchestrateMaterializeShards,
 } from './materialize-shards-orchestrator';
 import type { PublishedShardEventMetadata } from './result-shard';
+import { requireConfiguredSecret } from './ticket';
 
 interface Bindings {
   QUIZ_ARCHIVE_R2?: R2Bucket;
@@ -28,6 +29,10 @@ export function archiveWorkerServices(
   } = env;
   if (!bucket || !secret || !jwt || !url?.startsWith('https://'))
     throw new Error('Archive settlement bindings unavailable');
+  const apiKey = requireConfiguredSecret(
+    env.SUPABASE_ANON_KEY,
+    'SUPABASE_ANON_KEY'
+  );
   const write: MaterializeShardsDeps['materializeShard'] = async (
     name,
     eventMeta,
@@ -57,7 +62,7 @@ export function archiveWorkerServices(
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${jwt}`,
-          apikey: env.SUPABASE_ANON_KEY ?? jwt,
+          apikey: apiKey,
         },
         body: JSON.stringify(body),
       });

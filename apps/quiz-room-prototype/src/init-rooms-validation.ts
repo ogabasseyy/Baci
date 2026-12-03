@@ -312,16 +312,31 @@ export function parseInitRoomsPayload(raw: unknown): ParsedInitRoomsPayload {
         `roomIds[${i}] must be scoped to config.eventId (${config.eventId}:...)`
       );
     }
+    // PostgreSQL's archive receipt encoder escapes only colons. Keep v2 IDs
+    // within the common alphabet so encodeURIComponent produces the same key.
+    if (
+      config.admissionSettlementVersion === 'v2_edge_manifest' &&
+      !/^[A-Za-z0-9._~:-]+$/.test(trimmed)
+    ) {
+      invalid('Room ID cannot be used as a manifest archive key');
+    }
     if (!seen.has(trimmed)) {
       seen.add(trimmed);
       roomIds.push(trimmed);
     }
   }
-  if (
-    config.admissionSettlementVersion === 'v2_edge_manifest' &&
-    (rawRoomIds.length !== roomIds.length ||
-      JSON.stringify(roomIds) !== JSON.stringify(config.expectedRoomIds))
-  )
-    invalid('Expected room manifest must exactly match provisioned rooms');
+  if (config.admissionSettlementVersion === 'v2_edge_manifest') {
+    if (
+      rawRoomIds.length !== roomIds.length ||
+      JSON.stringify(roomIds) !== JSON.stringify(config.expectedRoomIds)
+    ) {
+      invalid('Expected room manifest must exactly match provisioned rooms');
+    }
+    // The candidate proof uses the coordinator's sorted room manifest.
+    const coordinatorOrder = [...roomIds].sort();
+    if (roomIds.some((id, index) => id !== coordinatorOrder[index])) {
+      invalid('Expected room manifest must use coordinator room order');
+    }
+  }
   return { roomIds, config };
 }

@@ -55,6 +55,8 @@ async function writeVerified(bucket: ArchiveBucket, key: string, body: string) {
     onlyIf: { etagDoesNotMatch: '*' },
     sha256: checksum,
   });
+  // A failed conditional put returns null when an earlier write already won.
+  // Verify that same immutable object as part of the retry.
   const stored = await bucket.get(key);
   if (!stored || (await sha256Hex(await stored.text())) !== checksum)
     throw new Error('Room archive checksum mismatch');

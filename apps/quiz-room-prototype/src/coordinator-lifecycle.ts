@@ -4,7 +4,7 @@ import type { RoomStorageBackend } from './sqlite-adapter';
 
 const LIFECYCLE_REFRESH_INTERVAL_MS = 30_000;
 const LIFECYCLE_POST_CLOSE_GRACE_MS = 2_000;
-const LIFECYCLE_BATCH_CONTINUE_DELAY_MS = 1_000;
+export const LIFECYCLE_BATCH_CONTINUE_DELAY_MS = 1_000;
 const LIFECYCLE_RETRY_BASE_MS = 15_000;
 const LIFECYCLE_RETRY_MAX_MS = 300_000;
 const LIFECYCLE_MAX_ROOMS_PER_SWEEP = 32;
@@ -180,9 +180,6 @@ export class CoordinatorLifecycleDriver {
         );
         if (result.allRoomsSealed) {
           this.sweepFailures.delete(row.event_id);
-        } else if (result.archiveInProgress) {
-          this.sweepFailures.delete(row.event_id);
-          schedule(getCompletionTimeMs());
         } else if (hasUntouchedPending) {
           this.sweepFailures.delete(row.event_id);
           schedule(getCompletionTimeMs() + LIFECYCLE_BATCH_CONTINUE_DELAY_MS);

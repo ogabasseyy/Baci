@@ -429,13 +429,15 @@ export class EventCoordinatorEngine {
       ).rows;
 
       const limit = params.maxRoomsPerSweep ?? pendingRows.length;
+      const hasArchiveWork = pendingRows.some((r) => r.status === 'archiving');
+      const pending = pendingRows.filter((r) => r.status !== 'retry');
       return {
         endsAtMs: meta.ends_at_ms,
         persistedCloseAtMs,
         sealMode: (meta.seal_mode as QuizRoomSealMode | null) ?? mode,
-        pendingRooms: (pendingRows.some((r) => r.status !== 'retry')
-          ? pendingRows.filter((r) => r.status !== 'retry')
-          : pendingRows
+        pendingRooms: (hasArchiveWork || !pending.length
+          ? pendingRows
+          : pending
         ).slice(0, limit),
       };
     });

@@ -29,6 +29,7 @@ import {
   propagatePrivacyUpdateToResultShards,
 } from './coordinator-edge-internal';
 import { CoordinatorEventsSnapshotWriter } from './coordinator-events-snapshot';
+import { LIFECYCLE_BATCH_CONTINUE_DELAY_MS } from './coordinator-lifecycle';
 import { handleDemoWorkerRoute } from './demo-routes';
 import {
   type DemoRoundState,
@@ -945,6 +946,10 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
               );
             }
             if (manifest.archive) {
+              const apiKey = requireConfiguredSecret(
+                env.SUPABASE_ANON_KEY,
+                'SUPABASE_ANON_KEY'
+              );
               const archiveRes = await fetch(
                 new URL('record_quiz_room_archive_v2', sealUrl),
                 {
@@ -952,7 +957,7 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
                   headers: {
                     'Content-Type': 'application/json',
                     Authorization: `Bearer ${env.QUIZ_BATCH_WORKER_JWT}`,
-                    apikey: env.SUPABASE_ANON_KEY ?? env.QUIZ_BATCH_WORKER_JWT,
+                    apikey: apiKey,
                   },
                   body: JSON.stringify({
                     p_event_id: eventId,
@@ -975,7 +980,9 @@ export class EventCoordinatorDO extends DurableObject<WorkerEnv> {
           }
           if (manifest.archive) {
             this.archive.record(manifest);
-            await this.alarmController.scheduleEarlier(Date.now());
+            await this.alarmController.scheduleEarlier(
+              Date.now() + LIFECYCLE_BATCH_CONTINUE_DELAY_MS
+            );
           }
           return manifest;
         },

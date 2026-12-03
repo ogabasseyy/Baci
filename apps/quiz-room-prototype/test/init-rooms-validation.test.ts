@@ -85,6 +85,39 @@ describe('parseInitRoomsPayload', () => {
     );
   });
 
+  it('rejects matching v2 manifests that disagree with coordinator room order', () => {
+    const roomIds = ['evt-1:room-0001', 'evt-1:room-0000'];
+    expectInvalid(
+      makeValidPayload({
+        roomIds,
+        config: {
+          admissionSettlementVersion: 'v2_edge_manifest',
+          expectedRoomIds: roomIds,
+          deviceCap: 1,
+          maxEntrants: null,
+        },
+      }),
+      /order/i
+    );
+  });
+
+  it('rejects v2 room IDs that would use a different R2 key than the receipt RPC', () => {
+    const roomIds = ['evt-1:room?0000'];
+    expect(() =>
+      parseInitRoomsPayload(
+        makeValidPayload({
+          roomIds,
+          config: {
+            admissionSettlementVersion: 'v2_edge_manifest',
+            expectedRoomIds: roomIds,
+            deviceCap: 1,
+            maxEntrants: null,
+          },
+        })
+      )
+    ).toThrow(/archive/i);
+  });
+
   it('parses a valid payload, trims/dedupes roomIds, and preserves optional numeric fields', () => {
     const parsed = parseInitRoomsPayload(
       makeValidPayload({

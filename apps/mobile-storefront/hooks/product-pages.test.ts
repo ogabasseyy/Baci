@@ -212,3 +212,53 @@ describe('fetchProductsPage normalized-empty search', () => {
     expect(mockFrom).not.toHaveBeenCalled();
   });
 });
+
+describe('fetchProductsPage subsequent-page pagination without exact count', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    queryResult.count = null;
+    queryResult.data = [];
+    queryResult.error = null;
+    mockRpc.mockResolvedValue({ data: [], error: null });
+  });
+
+  it('skips count:exact on offset > 0, probes limit + 1 rows, and trims the probe row before hydration', async () => {
+    queryResult.data = [
+      { has_variants: false, id: 'p-13', name: 'Item 13' },
+      { has_variants: false, id: 'p-14', name: 'Item 14' },
+      { has_variants: true, id: 'p-15-probe', name: 'Probe Row' },
+    ];
+
+    const result = await fetchProductsPage('merchant-1', { limit: 2 }, 12);
+
+    expect(query.select).toHaveBeenCalledWith(PRODUCT_SELECT);
+    expect(query.range).toHaveBeenCalledWith(12, 14);
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(mockRpc).toHaveBeenCalledWith(
+      'get_storefront_product_base_inventory',
+      { p_product_ids: ['p-13', 'p-14'] }
+    );
+    expect(result).toEqual({
+      nextOffset: 14,
+      products: [
+        expect.objectContaining({ id: 'p-13' }),
+        expect.objectContaining({ id: 'p-14' }),
+      ],
+      total: 14,
+    });
+  });
+
+  it('returns nextOffset null on offset > 0 when no extra probe row is returned', async () => {
+    queryResult.data = [{ has_variants: false, id: 'p-13', name: 'Last Item' }];
+
+    const result = await fetchProductsPage('merchant-1', { limit: 2 }, 12);
+
+    expect(query.select).toHaveBeenCalledWith(PRODUCT_SELECT);
+    expect(query.range).toHaveBeenCalledWith(12, 14);
+    expect(result).toEqual({
+      nextOffset: null,
+      products: [expect.objectContaining({ id: 'p-13' })],
+      total: 13,
+    });
+  });
+});

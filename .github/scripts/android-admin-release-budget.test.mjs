@@ -33,6 +33,8 @@ test('configures runner-owned Gradle storage and persistent ccache before setup-
   );
   assert.match(workflow, /android-storefront-release\.sh" configure-ccache/);
   assert.match(workflow, /android-storefront-release\.sh" fix-hermes/);
+  assert.match(workflow, /-PreactNativeArchitectures=armeabi-v7a,arm64-v8a/);
+  assert.match(workflow, /runs-on: baci-private-ci/);
 });
 
 test('passes GITHUB_TOKEN to superseded main release guards', () => {

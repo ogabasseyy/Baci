@@ -56,12 +56,11 @@ env:
 jobs:
   build-and-deploy:
     name: Build AAB & Upload to Play Store
-    runs-on: baci-android
-    # Both Android releases and production share one four-core VPS.
-    # A shared group is the only mutual exclusion GitHub offers; a waiting run
-    # replaces an older pending one, and refuse-superseded guards stale builds.
+    runs-on: baci-private-ci
+    # Serialize Android native builds on the dedicated CI runners so they never
+    # block or cancel Web production deploys on baci-deploy.
     concurrency:
-      group: production-prebuilt-deploy
+      group: android-native-build
       cancel-in-progress: false
         # Patched React Native and Hermes compile from source for four ABIs.
     # Allow the cold build and subsequent upload to finish on the Android runner.
@@ -297,7 +296,7 @@ jobs:
           POSTHOG_CLI_HOST: ${{ secrets.POSTHOG_CLI_HOST || 'https://eu.posthog.com' }}
           VERSION_CODE: ${{ env.VERSION_CODE }}
         run: |
-          ./gradlew app:bundleRelease -x lint -x test --configure-on-demand --build-cache --max-workers=2 --no-daemon --stacktrace
+          ./gradlew app:bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a -x lint -x test --configure-on-demand --build-cache --max-workers=2 --no-daemon --stacktrace
           if command -v ccache >/dev/null 2>&1; then
             ccache --show-stats || true
           fi

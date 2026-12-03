@@ -11,6 +11,7 @@ const workflow = name => YAML.parse(readFileSync(new URL(`../workflows/${name}`,
 const deployment = workflow('deploy.yml');
 const android = ['android-release.yml', 'android-storefront-release.yml'].map(workflow);
 const shared = { group: 'production-prebuilt-deploy', 'cancel-in-progress': false };
+const androidGroup = { group: 'android-native-build', 'cancel-in-progress': false };
 
 for (const [index, release] of android.entries()) {
   test(`Android release ${index} refuses stale main builds before resource-heavy setup`, () => {
@@ -48,13 +49,13 @@ for (const [index, release] of android.entries()) {
   });
 }
 
-test('production and both Android builds share a non-cancelling VPS build group', () => {
+test('production deploys and Android builds are decoupled across dedicated runners and concurrency groups', () => {
   assert.deepEqual(deployment.jobs['deploy-production'].concurrency, shared);
-  for (const release of android) {
-    assert.deepEqual(release.jobs['build-and-deploy'].concurrency, shared);
-    assert.equal(release.jobs['build-and-deploy']['runs-on'], 'baci-android');
-  }
   assert.equal(deployment.jobs['deploy-production']['runs-on'], 'baci-deploy');
+  for (const release of android) {
+    assert.deepEqual(release.jobs['build-and-deploy'].concurrency, androidGroup);
+    assert.equal(release.jobs['build-and-deploy']['runs-on'], 'baci-private-ci');
+  }
 });
 
 test('no workflow uses concurrency.queue, which the pinned actionlint and CWV authority reject', () => {

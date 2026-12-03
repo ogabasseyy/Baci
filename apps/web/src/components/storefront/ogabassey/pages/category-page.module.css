@@ -1,6 +1,10 @@
 .page {
   color: var(--store-background-text, #171717);
-  background: color-mix(in srgb, var(--store-background, #fff) 97%, #f5ac79);
+  background: color-mix(
+    in srgb,
+    var(--store-background, #fff) 97%,
+    var(--store-accent, var(--store-primary))
+  );
 }
 
 .intro {
@@ -9,7 +13,11 @@
   justify-content: center;
   border-radius: 24px;
   padding: clamp(20px, 3vw, 40px);
-  background: color-mix(in srgb, var(--store-background, #fff) 89%, #f5ac79);
+  background: color-mix(
+    in srgb,
+    var(--store-background, #fff) 89%,
+    var(--store-accent, var(--store-primary))
+  );
 }
 
 .kicker {

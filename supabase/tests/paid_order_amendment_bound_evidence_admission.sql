@@ -74,7 +74,7 @@ BEGIN
       AND collection_method = 'pos'
   ) THEN
     RAISE EXCEPTION 'Rejected staff tender allocated a duplicate POS receipt';
-  END;
+  END IF;
 
   UPDATE private.paid_order_bank_evidence
   SET amount_minor = 1500000

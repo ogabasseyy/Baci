@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { QuizRoomError } from './contracts';
 import type { CoordinatorEdgeStorageLike } from './coordinator-edge-internal';
 import type { QuizEventsSnapshot } from './events-edge-cache';
@@ -98,7 +99,9 @@ export class CoordinatorEventsSnapshotWriter {
           stored.merchantId === snapshot.merchantId &&
           stored.merchantSlug === snapshot.merchantSlug &&
           stored.updatedAtMs === snapshot.updatedAtMs &&
-          getSnapshotRevision(stored) === revision
+          getSnapshotRevision(stored) === revision &&
+          !!stored.hasActiveTestEvents === !!snapshot.hasActiveTestEvents &&
+          isDeepStrictEqual(stored.events, snapshot.events)
         )
           return true;
       }
@@ -110,6 +113,9 @@ export class CoordinatorEventsSnapshotWriter {
         // covers a collision with its preceding publication or a DO restart.
         if (kvStatus(error) !== '429') throw error;
         await new Promise<void>((resolve) => setTimeout(resolve, 1050));
+        const latest =
+          await this.storage.get<QuizEventsSnapshot>('events_snapshot');
+        if (!isDeepStrictEqual(latest, snapshot)) return false;
         await kv.put(this.key, serialized, { expirationTtl: 600 });
       }
     } catch (error) {

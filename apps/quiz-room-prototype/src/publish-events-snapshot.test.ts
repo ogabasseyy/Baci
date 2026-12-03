@@ -86,6 +86,45 @@ describe('snapshot publication routes', () => {
     ).rejects.toMatchObject({ status: 503 });
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+  it.each([
+    'stale legacy primary',
+    'conflicting slug',
+  ])('reports %s as retryable', async (mode) => {
+    const snapshot = {
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'store',
+      updatedAtMs: Date.now(),
+      events: [],
+    };
+    const fetch = vi.fn();
+    if (mode === 'conflicting slug') {
+      fetch.mockResolvedValueOnce(Response.json({ applied: true, snapshot }));
+      fetch.mockResolvedValueOnce(
+        Response.json({
+          applied: false,
+          mirrored: true,
+          snapshot: { ...snapshot, merchantId: 'another-store' },
+        })
+      );
+    } else {
+      fetch.mockResolvedValueOnce(Response.json({ applied: false }));
+      fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    }
+    const { deps } = createDeps({ getCoordinatorStub: () => ({ fetch }) });
+    const url = new URL('https://edge.test/api/quiz/admin/events-snapshot');
+    await expect(
+      handleEdgeOffloadRoute(
+        new Request(url, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer coord-secret' },
+          body: JSON.stringify(snapshot),
+        }),
+        url,
+        deps
+      )
+    ).rejects.toMatchObject({ status: 503 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
   it('fans out events snapshot writes to id and slug stubs and requires coordinator auth', async () => {
     const { deps, coordFetches } = createDeps();
     const unauthReq = new Request(

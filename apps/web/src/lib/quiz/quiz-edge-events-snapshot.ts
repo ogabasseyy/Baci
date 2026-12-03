@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { QuizSupabaseClient } from '@/app/api/merchant/quiz/generate/quiz-generate-helpers';
-import { logger } from '@/lib/logger';
 import type { Database } from '@/types/supabase';
+import { pushQuizEventsSnapshotToEdge } from './push-quiz-events-snapshot';
 import {
   formatFinalizedEventCursor,
   parseFinalizedEventCursor,
@@ -17,78 +17,13 @@ import {
 import { refreshMaterializedEventPrivacy } from './quiz-edge-privacy-refresh';
 import { loadDurableCursor, saveDurableCursor } from './quiz-edge-sync-cursor';
 
-export interface QuizEdgeEventsSnapshotInput {
-  merchantId: string;
-  merchantSlug?: string;
-  hasActiveTestEvents?: boolean;
-  sourceUpdatedAtMs?: number;
-  events: readonly Record<string, unknown>[];
-}
+export {
+  pushQuizEventsSnapshotToEdge,
+  type QuizEdgeEventsSnapshotInput,
+} from './push-quiz-events-snapshot';
 
-const SNAPSHOT_TIMEOUT_MS = 10_000;
 const MAX_SNAPSHOT_EVENTS = 200;
 const SNAPSHOT_SWEEP_PAGE_SIZE = 100;
-
-export async function pushQuizEventsSnapshotToEdge(
-  input: QuizEdgeEventsSnapshotInput,
-  options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}
-): Promise<{ pushed: boolean; reason?: string }> {
-  const workerUrl = getQuizEdgeWorkerUrl();
-  const coordinatorSecret = getQuizInternalCoordinatorSecret();
-  if (!workerUrl || !coordinatorSecret) {
-    return { pushed: false, reason: 'edge_worker_not_configured' };
-  }
-
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const effectiveTimeout = Math.max(
-    1,
-    Math.min(SNAPSHOT_TIMEOUT_MS, options.timeoutMs ?? SNAPSHOT_TIMEOUT_MS)
-  );
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), effectiveTimeout);
-  try {
-    const response = await fetchImpl(
-      `${workerUrl}/api/quiz/admin/events-snapshot`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${coordinatorSecret}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          merchantId: input.merchantId,
-          ...(input.merchantSlug ? { merchantSlug: input.merchantSlug } : {}),
-          ...(input.hasActiveTestEvents ? { hasActiveTestEvents: true } : {}),
-          ...(input.sourceUpdatedAtMs !== undefined
-            ? { sourceUpdatedAtMs: input.sourceUpdatedAtMs }
-            : {}),
-          events: input.events,
-        }),
-        signal: controller.signal,
-      }
-    );
-    if (!response.ok) {
-      logger.error({
-        event: 'quiz_edge_events_snapshot_failed',
-        merchantId: input.merchantId,
-        message: 'Cloudflare events snapshot push returned non-OK',
-        status: response.status,
-      });
-      return { pushed: false, reason: `http_${response.status}` };
-    }
-    return { pushed: true };
-  } catch (error) {
-    logger.error({
-      error: error instanceof Error ? error.message : 'unknown',
-      event: 'quiz_edge_events_snapshot_error',
-      merchantId: input.merchantId,
-      message: 'Cloudflare events snapshot push failed',
-    });
-    return { pushed: false, reason: 'network_error' };
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 interface UntypedSnapshotQueryBuilder {
   eq(column: string, value: unknown): UntypedSnapshotQueryBuilder;
@@ -249,11 +184,13 @@ export async function syncActiveEdgeQuizEventSnapshots(
             timeoutMs: remainingBudgetMs(),
           }
         );
-        if (!res.pushed) {
+        // A mirror-only failure follows a durable coordinator write. Continue
+        // privacy work and revisit this merchant on the next sweep cycle.
+        if (!res.pushed && res.reason !== 'mirror_pending') {
           budgetExhausted = true;
           break;
         }
-        merchantsSynced += 1;
+        if (res.pushed) merchantsSynced += 1;
       }
       if (
         hasMerchant &&

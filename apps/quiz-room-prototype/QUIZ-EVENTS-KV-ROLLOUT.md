@@ -25,4 +25,10 @@ Before enabling reads, compare the namespace IDs reported for the prototype and 
 
 Ticket verification and the deleted-customer check run before the schedule lookup. A cold revocation check still reads coordinator control state. If that check cannot confirm revocation state, the Worker refuses the read. Monitor control-state failures separately from schedule-cache misses. A same-key throttle can add 1.05 seconds per alias to an admin publish, within the publisher’s ten-second timeout. Readers do not wait on this retry.
 
-During seeding a successful publish acknowledges both the coordinator commit and the KV mirror. A failed mirror returns 503 so the existing sweep keeps its cursor before that merchant and retries. Returning success for a partial mirror would advance the cursor. Monitor QUIZ_SNAPSHOT_MIRROR_FAILED during seeding. Storage expiry is ten minutes for cleanup. Readers enforce a five-minute freshness limit even when the stored key still exists.
+During seeding a successful publish acknowledges both the coordinator commit and the KV mirror. A failed mirror returns 503 to the publisher. The sweep records the incomplete publication, continues deletion and suppression refreshes for this event and subsequent merchants, and revisits eligible merchants on its next cycle. Monitor QUIZ_SNAPSHOT_MIRROR_FAILED during seeding. Storage expiry is ten minutes for cleanup. Readers enforce a five-minute freshness limit even when the stored key still exists.
+
+Upgrade the coordinator writer before enabling the new publication route. A legacy
+writer can confirm a write without returning the canonical snapshot. If its raw
+snapshot has expired, publication returns HTTP 503 until the coordinator is
+upgraded or a newer canonical schedule arrives. Retrying preserves the original
+publication timestamp.

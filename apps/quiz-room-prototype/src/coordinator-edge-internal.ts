@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
 import type { EventCoordinatorEngine } from './coordinator';
 import type { CoordinatorEventsSnapshotWriter } from './coordinator-events-snapshot';
@@ -32,6 +33,10 @@ export interface CoordinatorEdgeInternalDeps {
     headers?: Record<string, string>
   ): Response;
 }
+
+const publicationSchema = z.looseObject({
+  updatedAtMs: z.number().optional().catch(undefined),
+});
 
 const DEFAULT_PRIVACY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -119,16 +124,19 @@ export async function handleCoordinatorEdgeInternalRoute(
     url.pathname === '/internal/events-snapshot'
   ) {
     // The Worker stamps the publication before forwarding it to either alias.
-    const body = await deps.readJsonBody<{ updatedAtMs?: unknown } | null>(
-      request
+    const body = publicationSchema.safeParse(
+      await deps.readJsonBody<unknown>(request)
     );
+    if (!body.success)
+      throw new QuizRoomError(
+        'QUIZ_INVALID_INPUT',
+        'Expected an events snapshot object',
+        400
+      );
     const nowMs = Date.now();
-    const updatedAtMs = body?.updatedAtMs;
     const snapshot = parseEventsSnapshotPayload(
-      body,
-      typeof updatedAtMs === 'number' && Number.isFinite(updatedAtMs)
-        ? Math.min(nowMs, updatedAtMs)
-        : nowMs
+      body.data,
+      Math.min(nowMs, body.data.updatedAtMs ?? nowMs)
     );
     return deps.jsonResponse(await deps.eventsSnapshotWriter.publish(snapshot));
   }

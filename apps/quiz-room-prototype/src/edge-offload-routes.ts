@@ -2,22 +2,12 @@ import { z } from 'zod';
 import { QuizRoomError } from './contracts';
 import { issueEdgeAttestationChallenge } from './edge-attestation';
 import {
-  parseEventsSnapshotPayload,
-  type QuizEventsSnapshot,
-} from './events-edge-cache';
-import {
-  deleteCachedRawSnapshot,
   eventsPreflightResponse,
   handleEdgeEventsGet,
   resetRawSnapshotCacheForTests,
 } from './events-edge-query';
-import {
-  eventsSnapshotIdKey,
-  eventsSnapshotSlugKey,
-  parseStoredEventsSnapshot,
-  type QuizEventsKvNamespace,
-} from './events-kv-store';
-import { snapshotReceiptSchema } from './schemas/snapshot-receipt';
+import type { QuizEventsKvNamespace } from './events-kv-store';
+import { publishEventsSnapshot } from './publish-events-snapshot';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
 import {
   requireConfiguredSecret,
@@ -58,19 +48,6 @@ export interface EdgeOffloadRouteDeps {
   ticketSecret?: string;
 }
 
-async function readSnapshotReceipt(response: Response) {
-  const receipt = snapshotReceiptSchema.safeParse(
-    await response.json().catch(() => undefined)
-  );
-  if (!receipt.success)
-    throw new QuizRoomError(
-      'QUIZ_SNAPSHOT_INVALID',
-      'Invalid coordinator receipt',
-      503
-    );
-  return receipt.data;
-}
-
 export async function handleEdgeOffloadRoute(
   request: Request,
   url: URL,
@@ -79,73 +56,7 @@ export async function handleEdgeOffloadRoute(
   const path = url.pathname;
 
   if (request.method === 'POST' && path === '/api/quiz/admin/events-snapshot') {
-    verifyInternalCoordinatorAuth(
-      request.headers.get('Authorization'),
-      deps.coordinatorSecret
-    );
-    const snapshot = parseEventsSnapshotPayload(
-      await deps.readJsonBody(request),
-      Date.now()
-    );
-    const writeAlias = (key: string, value: QuizEventsSnapshot) =>
-      deps
-        .getCoordinatorStub(key)
-        .fetch('https://coord.internal/internal/events-snapshot', {
-          method: 'POST',
-          body: JSON.stringify(value),
-        });
-
-    const idKey = eventsSnapshotIdKey(snapshot.merchantId);
-    const primary = await writeAlias(idKey, snapshot);
-    if (!primary.ok) return primary;
-    deleteCachedRawSnapshot(idKey);
-    const receipt = await readSnapshotReceipt(primary);
-    let stored: unknown = receipt.snapshot;
-    if (!stored) {
-      // During a rolling deploy the prior coordinator returns only a receipt.
-      const raw = await deps
-        .getCoordinatorStub(idKey)
-        .fetch('https://coord.internal/internal/events-snapshot-raw');
-      if (!raw.ok) return raw;
-      stored = await raw.json().catch(() => undefined);
-    }
-
-    const authoritativeSnapshot = parseStoredEventsSnapshot(stored, idKey);
-    if (!authoritativeSnapshot) {
-      throw new QuizRoomError(
-        'QUIZ_SNAPSHOT_INVALID',
-        'Invalid coordinator snapshot',
-        503
-      );
-    }
-    let slugMirrored: boolean | undefined = true;
-    if (authoritativeSnapshot.merchantSlug) {
-      const slugKey = eventsSnapshotSlugKey(authoritativeSnapshot.merchantSlug);
-      const alias = await writeAlias(slugKey, authoritativeSnapshot);
-      if (!alias.ok) return alias;
-      deleteCachedRawSnapshot(slugKey);
-      slugMirrored = (await readSnapshotReceipt(alias)).mirrored;
-    }
-    if (
-      receipt.mirrored === false ||
-      slugMirrored === false ||
-      (deps.requireEventsKvMirror &&
-        (receipt.mirrored !== true || slugMirrored !== true))
-    ) {
-      throw new QuizRoomError(
-        'QUIZ_SNAPSHOT_MIRROR_FAILED',
-        'Failed to mirror the quiz events snapshot',
-        503
-      );
-    }
-    return deps.jsonResponse({
-      ok: true,
-      applied: receipt.applied,
-      merchantId: authoritativeSnapshot.merchantId,
-      eventCount: authoritativeSnapshot.events.length,
-      updatedAtMs: authoritativeSnapshot.updatedAtMs,
-      sourceUpdatedAtMs: authoritativeSnapshot.sourceUpdatedAtMs,
-    });
+    return publishEventsSnapshot(request, deps);
   }
 
   if (request.method === 'OPTIONS' && path === '/api/quiz/events') {

@@ -79,7 +79,10 @@ export function OrderAuditTrailCard({
         { label: 'Refund reference', value: refund.reference },
       ],
     })),
-  ].sort((left, right) => right.timestamp.localeCompare(left.timestamp));
+  ].sort(
+    (left, right) =>
+      (Date.parse(right.timestamp) || 0) - (Date.parse(left.timestamp) || 0)
+  );
 
   if (!isLoading && !isError && rows.length === 0) {
     return null;

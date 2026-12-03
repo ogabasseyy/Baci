@@ -256,7 +256,9 @@ export function OrderDetailsPaymentCard({
       {amendmentPayments.map((payment) => (
         <View key={payment.id} style={styles.summaryRow}>
           <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>
-            {payment.method} top-up
+            Includes{' '}
+            {payment.method === 'POS' ? 'POS' : payment.method.toLowerCase()}{' '}
+            top-up
           </Text>
           <Text style={[styles.summaryValue, { color: colors.text }]}>
             {formatPrice(payment.amount)}

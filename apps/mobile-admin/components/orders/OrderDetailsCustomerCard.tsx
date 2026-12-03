@@ -83,6 +83,7 @@ export function OrderDetailsCustomerCard({
         <Pressable
           accessibilityLabel="Send receipt to customer"
           accessibilityRole="button"
+          accessibilityState={{ busy: isGeneratingReceipt }}
           disabled={isGeneratingReceipt}
           onPress={onSendReceipt}
           style={[
@@ -90,6 +91,7 @@ export function OrderDetailsCustomerCard({
             {
               backgroundColor: colors.primaryLight,
               borderColor: colors.border,
+              opacity: isGeneratingReceipt ? 0.65 : 1,
             },
           ]}
         >

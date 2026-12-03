@@ -31,10 +31,35 @@ describe('OrderDetailsPaymentCard amendment summaries', () => {
         total={149867.5}
       />
     );
-    expect(screen.getByText('Cash top-up')).toBeInTheDocument();
+    expect(screen.getByText('Includes cash top-up')).toBeInTheDocument();
     expect(screen.getByText('₦20000')).toBeInTheDocument();
     expect(screen.getByText('Credit Direct')).toBeInTheDocument();
     expect(screen.getByText('Paid')).toBeInTheDocument();
+  });
+
+  it('shows the recorded refund and omits net paid when paid data is incomplete', () => {
+    render(
+      <OrderDetailsPaymentCard
+        amountPaid={2000}
+        amendmentRefunds={[
+          { id: 'refund-1', amount: 5000, recordedAt: '2026-12-03T12:04:00Z' },
+        ]}
+        balance={0}
+        colors={colors}
+        discountAmount={0}
+        formatPrice={(amount) => `₦${amount.toLocaleString('en-NG')}`}
+        onRecordPayment={vi.fn()}
+        onRequestPayment={vi.fn()}
+        paymentColor="#16a34a"
+        paymentLabel="Paid"
+        paymentStatus="paid"
+        total={2000}
+      />
+    );
+    expect(screen.getByText('Refunded').parentElement).toHaveTextContent(
+      '−₦5,000'
+    );
+    expect(screen.queryByText('Net Paid')).not.toBeInTheDocument();
   });
 
   it('shows gross paid, completed item-change refunds, and net paid', () => {

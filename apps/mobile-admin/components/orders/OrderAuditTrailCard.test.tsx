@@ -133,6 +133,32 @@ describe('OrderAuditTrailCard', () => {
     expect(screen.queryByText('Refund reference')).not.toBeInTheDocument();
   });
 
+  it('orders adjustment and audit rows by actual time across UTC offsets', () => {
+    render(
+      <OrderAuditTrailCard
+        colors={colors}
+        events={[auditEvent({ created_at: '2026-12-03T12:59:00Z' })]}
+        amendmentRefunds={[
+          {
+            id: 'refund-1',
+            amount: 5,
+            recordedAt: '2026-12-03T13:00:00+01:00',
+          },
+        ]}
+        formatDate={(date) => date}
+        isError={false}
+        isLoading={false}
+      />
+    );
+    expect(
+      screen
+        .getByText('Financial')
+        .compareDocumentPosition(
+          screen.getByRole('button', { name: 'Refund completed' })
+        )
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('does not render when there are no audit events', () => {
     render(
       <OrderAuditTrailCard
